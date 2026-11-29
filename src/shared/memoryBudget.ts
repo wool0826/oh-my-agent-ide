@@ -1,4 +1,4 @@
-// How much of each memory file goes into a prompt, and how recall ranks memory lines (decision 292).
+// How much of each memory file goes into a prompt, and how recall ranks memory lines (decision 293).
 
 /** Characters of preferences.md and of each repos/<repo>.md the Dispatcher's digest takes at most. */
 export const MEM_BUDGET = { preference: 2500, repo: 1200 } as const;

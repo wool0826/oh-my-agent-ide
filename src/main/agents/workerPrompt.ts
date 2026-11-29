@@ -13,7 +13,7 @@ import { prCandidates } from '../../shared/prOwner';
 
 /**
  * The user's preferences and the repository's note, newest kept, read when the session starts and fixed for it,
- * so the prompt's cached prefix does not change while the Worker runs (decision 292).
+ * so the prompt's cached prefix does not change while the Worker runs (decision 293).
  */
 function memoryLines(repo: string | null) {
   const digest = workerMemoryDigest(repo);
@@ -74,6 +74,7 @@ export function workerPrompt(w: Worker, codex = false) {
     '',
     'Memory:',
     "- Before choices the user may care about (naming, style, libraries, scope), search the user's preferences and past decisions with the recall tool.",
+    '- To find how something was done or fixed before (an error, a flaky check), search past conversations with the search_history tool; its excerpts are dated history, so check the current code before relying on one.',
     ...memoryLines(w.repo),
     ...(s.claudeMemory && !codex
       ? ["- Your Claude Code auto-memory folder is shared by every Worker on this repository and by the user's own Claude Code sessions in it. Save only durable facts about the repository or the user's preferences there; never task progress or anything specific to this branch. Update an existing memory instead of adding a duplicate."]
