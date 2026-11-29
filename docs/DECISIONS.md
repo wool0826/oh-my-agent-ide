@@ -1582,7 +1582,13 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
    - Edit and run again or duplicate from a done card switches to the chat, where the Dispatcher's composer is. A card's time uses `when()` (the time of day only, as everything on it is today).
    - Rejected: the mock-up's automation chip on at-work cards (no automation data on a Worker yet), and a board of its own window.
 
-289. **A dropdown or context menu lights one row at a time with a grey fill; the checked row shows only its accent tick** (T-0188).
+289. **Scrolled up in a chat, new items stay below and a floating down-arrow button with a count jumps to the latest; it shows only when something came in while scrolled up** (T-0189).
+   - **Where:** every thread drawn by `setThread` with a conversation in it: the Dispatcher chat, the Worker chat and the other pane of two side by side (287). The task board has no chat; the side question in the dock keeps following its answer while it streams.
+   - **Rule** (`shared/jump.ts`): a draw that follows the end clears the count; one that does not adds the items that came in at the end; scrolling back within 80px of the end (the same reach that follows) clears it; another Worker shown in the same thread starts from nothing. Being scrolled up with nothing new shows nothing.
+   - **Button:** icon only (the send arrow turned down) with a count badge in accent, `aria-label` and tooltip "Jump to latest · N new"; opaque overlay surface with a shadow so it reads over messages. It is the thread's last child, sticky at its bottom with no height of its own, so it sits where the thread's padding already clears the composer (and the dock) and the messages never move. Click scrolls smoothly to the end, instantly under reduced motion (system or Settings).
+   - Rejected: a text label such as "(more below)" (minimal-text rule); a button positioned over the view from outside the thread (it would need to track the composer's and dock's heights); counting height growth instead of items (status lines and expanded cards would show it with nothing new).
+
+290. **A dropdown or context menu lights one row at a time with a grey fill; the checked row shows only its accent tick** (T-0188).
    - The row under the pointer, or the keyboard-focused row while the pointer is off the rows, gets `--surface-selected`. A menu opened with the mouse lights no row until hover. Before, the checked row kept a solid accent fill from its focus and the hovered row got one as well, so two solid rows ran together.
    - The checked row is not filled, following the ring-not-fill rule: the tick is coloured `--accent-text`. Danger rows light with `--danger-soft`.
    - The menu sits on the opaque `--surface-overlay-solid` (no blur) with a hairline `--border-default` edge, rows are `--space-2` apart, and a popup sits 6px from its trigger and grows to 360px (from 320) so the trigger menu still fits without a scroll.

@@ -306,6 +306,15 @@ circle.lv-g { stroke: var(--meter-ok); } circle.lv-y { stroke: var(--meter-cauti
 .thread { --thread-mask: linear-gradient(to bottom, transparent 0, var(--mask-solid) 14px); }
 .content > .thread { --thread-mask: linear-gradient(to bottom, transparent 0, var(--mask-solid) 14px, var(--mask-solid) calc(100% - var(--space-16) - var(--space-12)), transparent calc(100% - var(--space-16))); }
 .thread > * { flex-shrink: 0; }
+/* Jump to latest (T-0189): stuck to the bottom of what shows, which the thread's padding keeps clear of the composer
+   (and of the dock); no height of its own, so the messages don't move when it shows. */
+.thread > .jump { position: sticky; bottom: 0; z-index: var(--z-composer); height: 0; margin-top: calc(-1 * var(--space-8)); display: flex; align-items: flex-end; justify-content: center; pointer-events: none; }
+.thread > .jump[hidden] { display: none; }
+.jump-btn { pointer-events: auto; box-sizing: border-box; height: var(--control-lg); min-width: var(--control-lg); padding: 0 var(--space-10); border: 0; border-radius: var(--radius-full); background: var(--surface-overlay-solid); box-shadow: var(--rim-strong), var(--shadow-3); color: var(--text-primary); display: inline-flex; align-items: center; justify-content: center; gap: var(--space-6); font: inherit; cursor: pointer; animation: rise-in var(--dur-base) var(--ease-out); }
+.jump-btn .sym { font-size: var(--icon-sm); transform: rotate(180deg); }
+.jump-btn .count { background: var(--accent); color: var(--text-on-solid); }
+.jump-btn:hover { color: var(--accent); }
+.jump-btn:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 /* The message that has the keyboard (↑/↓ move between messages). */
 :is(.thread, .br) > [tabindex="-1"]:focus { outline: none; }
 :is(.thread, .br) > [tabindex="-1"]:focus-visible { outline: var(--focus-outline); outline-offset: 2px; border-radius: var(--radius-xl); }
@@ -1558,9 +1567,9 @@ main.view:not([hidden]) > :not(.composer):not(.wk-session), .wk-session:not([hid
 .settings-win.closing { opacity: 0; scale: .985; pointer-events: none; transition: opacity var(--dur-fast) var(--ease-standard), scale var(--dur-fast) var(--ease-standard); }
 @keyframes sheet-in { from { opacity: 0; scale: .985; } }
 /* Messages that arrived since the thread was last drawn */
-.new-from ~ :not(.typing) { animation: rise-in var(--dur-slow) var(--ease-out) backwards; }
+.new-from ~ :not(.typing, .jump) { animation: rise-in var(--dur-slow) var(--ease-out) backwards; }
 /* The marker inside a reply card: what follows the card is new too. */
-.br:has(.new-from) ~ :not(.typing) { animation: rise-in var(--dur-slow) var(--ease-out) backwards; }
+.br:has(.new-from) ~ :not(.typing, .jump) { animation: rise-in var(--dur-slow) var(--ease-out) backwards; }
 .evrow.fresh, .evs-h.fresh { animation: rise-in var(--dur-slow) var(--ease-out) backwards; }
 /* What a message is a reply to, as it is picked */
 .rchip { animation: rise-in var(--dur-base) var(--ease-out); }

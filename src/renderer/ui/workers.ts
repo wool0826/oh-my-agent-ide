@@ -29,6 +29,7 @@ import { openPop } from './controls';
 import { layerClose, layerOpen } from './layer';
 import { sentFiles, shotsOf } from './shotview';
 import { $, acctLabel, ago, agoText, base, call, errText, esc, finishedToday, hhmm, ic, ide, inline, k, keepInputs, keepScroll, lang, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask } from './core';
+import { jumpAfterDraw, jumpHasFocus } from './jump';
 import { grantsHtml } from './repos';
 import { workerIcon } from './sidebar';
 import { refreshFind } from './find';
@@ -270,7 +271,9 @@ export function renderSession(force = false, older = false) {
   const seen = !older && ui.logSeen?.wid === w.id ? ui.logSeen.n - start : -1;
   const html = (start > 0 && log.length ? olderBtn('log', loading) : '') + logHtml(w, log, seen);
   ui.logSeen = { wid: w.id, n: start + log.length };
+  const jf = jumpHasFocus(th);
   setThread(th, html, nearBottom || force, older);
+  jumpAfterDraw(th, w.id, seen >= 0 ? log.length - seen : 0, nearBottom || force, jf);
   refreshFind('ws-thread');
   markReplyTarget('ws');
   watchTop(th, () => { if (ui.wSel) void olderLog(ui.wSel); });

@@ -180,7 +180,7 @@ flow('a conversation is one Tab stop, and the arrows move between its messages',
   const AT = `const a = document.activeElement; const th = document.querySelector('#chat-thread');
     if (a?.id === 'chat-input') return 'composer';
     if (!th.contains(a)) return 'out';
-    const rows = [...th.children].filter((x) => !x.matches('.stamp, .who, .new-from'));
+    const rows = [...th.children].filter((x) => !x.matches('.stamp, .who, .new-from, .jump'));
     const i = rows.findIndex((r) => r.contains(a));
     return (a === rows[i] ? 'message ' : 'control ') + (i - rows.length);`;
   // An empty conversation has no message to stop on: Tab goes on to what it offers.
