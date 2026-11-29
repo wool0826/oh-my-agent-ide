@@ -46,7 +46,10 @@ test('remoteBridge: a result goes to the owner as a card in HTML, its PR as a bu
   assert.equal(m.chat_id, 42);
   assert.equal(m.parse_mode, 'HTML');
   assert.equal(m.html, '✅ <b>Task 1</b>\n<i>done · W-01 · #T1</i>\n<blockquote>Did 1.\n…</blockquote>');
-  assert.deepEqual(m.reply_markup, { inline_keyboard: [[{ text: 'PR #1', url: 'https://github.com/o/r/pull/1' }]] });
+  assert.deepEqual(m.reply_markup, { inline_keyboard: [
+    [{ text: 'PR #1', url: 'https://github.com/o/r/pull/1' }],
+    [{ text: '💬 Follow up', callback_data: 'w:T-1' }, { text: '🖥 Open on PC', callback_data: 'o:T-1' }],
+  ] });
   assert.doesNotMatch(m.text, /secret code/);
   assert.equal(m.disable_notification, undefined);
 }));
@@ -58,7 +61,7 @@ test('remoteBridge: a review addressed comes without a sound', () => withOutbox(
   assert.match(s.state.sent[0].text, /^🔧 Task 1\nreview addressed · W-01 · #T1 · PR #1\n/);
 }));
 
-test('remoteBridge: HTML Telegram will not parse goes once more as plain text, with only its answer buttons', () => withOutbox(async (s, box) => {
+test('remoteBridge: HTML Telegram will not parse goes once more as plain text, without its link buttons', () => withOutbox(async (s, box) => {
   s.failNext('sendMessage', 400, "Bad Request: can't parse entities");
   box.tell(result(1, { title: 'A <b> title' }));
   await box.idle();
@@ -66,7 +69,7 @@ test('remoteBridge: HTML Telegram will not parse goes once more as plain text, w
   const m = s.state.sent[0];
   assert.equal(m.parse_mode, undefined);
   assert.equal(m.text, '✅ A <b> title\ndone · W-01 · #T1\nDid 1.\n…');
-  assert.equal(m.reply_markup, undefined);
+  assert.deepEqual(keys(m, true), ['w:T-1', 'o:T-1']);
   s.failNext('sendMessage', 400, "Bad Request: can't parse entities");
   box.tell(asked());
   await box.idle();
@@ -82,7 +85,7 @@ test('remoteBridge: a kind switched off is not sent, and title only leaves out t
   await box.idle();
   assert.equal(s.state.sent.length, 1);
   assert.equal(s.state.sent[0].text, '✅ Task 2\ndone · W-01 · #T2');
-  assert.equal(s.state.sent[0].reply_markup, undefined);
+  assert.deepEqual(keys(s.state.sent[0], true), ['w:T-2', 'o:T-2']);
 }));
 
 test('remoteBridge: do-not-disturb hours and the rest of a burst come without a sound', () => withOutbox(async (s, box, _link, cfg) => {
@@ -227,7 +230,9 @@ const asked = (o: { id?: string; source?: 'question' | 'plan' | 'permission'; wh
   { id: o.id ?? 'abc', source: o.source ?? 'question', workerId: o.who ?? 'W-01', title: 'Which database?', detail: '', options: [{ label: 'Postgres' }, { label: 'SQLite' }], code: o.code ?? null },
   o.source === 'permission' ? [] : o.source === 'plan' ? [{ label: 'Approve plan', answer: 'allow' }, { label: 'Deny', answer: 'deny' }] : [{ label: 'Postgres', answer: 'Postgres' }, { label: 'SQLite', answer: 'SQLite' }],
 );
-const keys = (m: { [k: string]: unknown }) => (m.reply_markup as { inline_keyboard: { text: string; callback_data: string }[][] } | undefined)?.inline_keyboard.flat().map((b) => b.callback_data) ?? [];
+/** The data of a message's buttons: its answers only, or with `all` every button with data (3A's second row too). */
+const keys = (m: { [k: string]: unknown }, all = false) => ((m.reply_markup as { inline_keyboard: { text: string; callback_data?: string }[][] } | undefined)?.inline_keyboard.flat().map((b) => b.callback_data ?? '') ?? [])
+  .filter((d) => d && (all || d.startsWith('d:')));
 
 test('remoteBridge: a question goes with its answers as buttons; answered, they come off and the answer is added', () => withOutbox(async (s, box) => {
   box.tell(asked());
@@ -250,7 +255,7 @@ test('remoteBridge: two decisions with buttons from one Worker stay two messages
   box.tell(asked({ id: 'one' }));
   box.tell(asked({ id: 'two' }));
   await box.idle();
-  assert.deepEqual(s.state.sent.slice(1).map(keys), [['d:one:0', 'd:one:1'], ['d:two:0', 'd:two:1']]);
+  assert.deepEqual(s.state.sent.slice(1).map((m) => keys(m)), [['d:one:0', 'd:one:1'], ['d:two:0', 'd:two:1']]);
 }));
 
 test('remoteBridge: a decision settled before its message went is not sent', () => withOutbox(async (s, box) => {
@@ -346,10 +351,75 @@ test('remoteBridge: a plan goes with its text and buttons at the summary level, 
   assert.deepEqual(keys(s.state.sent[1]), []);
 }));
 
-test('remoteBridge: with answers off a decision goes without buttons; a permission never has any', () => withOutbox(async (s, box, link) => {
+test('remoteBridge: with answers off a decision goes without answer buttons; a permission never has any', () => withOutbox(async (s, box, link) => {
   box.tell(asked({ id: 'perm', source: 'permission' }));
   link.setPrefs({ buttons: false });
   box.tell(asked({ id: 'q', who: 'W-02' }));
   await box.idle();
-  assert.deepEqual(s.state.sent.map(keys), [[], []]);
+  assert.deepEqual(s.state.sent.map((m) => keys(m)), [[], []]);
+  assert.deepEqual(s.state.sent.map((m) => keys(m, true)), [['o:d:perm'], ['o:d:q']]);
+}));
+
+const replyTo = (m: { [k: string]: unknown }) => (m.reply_parameters as { message_id: number } | undefined)?.message_id;
+
+test('remoteBridge: a task reads as one thread: its later news replies to its first message', () => withOutbox(async (s, box) => {
+  box.tell({ ...asked({ id: 'q7' }), task: 'T-7' } as RemoteNews);
+  box.tell(result(7));
+  box.tell({ type: 'pr', task: 'T-7', title: 'Task 7', merged: true, prUrl: null });
+  box.tell(result(8));
+  await box.idle();
+  const [first, done, merged, other] = s.state.sent;
+  assert.equal(replyTo(first), undefined);
+  assert.equal(replyTo(done), first.message_id);
+  assert.equal(replyTo(merged), first.message_id);
+  assert.equal(replyTo(other), undefined);
+  assert.deepEqual(done.reply_parameters, { message_id: first.message_id, allow_sending_without_reply: true });
+}));
+
+test('remoteBridge: a Dispatcher answer replies to the phone message that started the turn, with the decisions waiting', () => withOutbox(async (s, box) => {
+  box.replyHint = 77;
+  box.waiting = () => 2;
+  box.tell({ type: 'reply', id: 'c-1', text: 'Two Workers are busy.' });
+  await box.idle();
+  assert.equal(replyTo(s.state.sent[0]), 77);
+  assert.deepEqual(keys(s.state.sent[0], true), ['c:inbox']);
+}));
+
+test('remoteBridge: a write prompt opens the reply box and a reply to it finds its ref', () => withOutbox(async (s, box) => {
+  box.prompt('💬 <b>Follow up</b>', 'T-3');
+  await box.idle();
+  const m = s.state.sent[0];
+  assert.deepEqual(m.reply_markup, { force_reply: true });
+  assert.equal(m.disable_notification, true);
+  assert.equal(box.sent.get(m.message_id), 'T-3');
+}));
+
+test('remoteBridge: Refresh draws a message again with its buttons, as often as it is pressed', () => withOutbox(async (s, box) => {
+  box.answer('📊 <b>Status</b>');
+  await box.idle();
+  const id = s.state.sent[0].message_id;
+  const b = [[{ text: '🔄 Refresh', data: 'c:refresh' }]];
+  box.redraw(id, '📊 <b>Status</b>\n1', b);
+  await box.idle();
+  box.redraw(id, '📊 <b>Status</b>\n2', b);
+  await box.idle();
+  assert.deepEqual(s.state.edits.map((e) => [e.method, e.message_id, e.text]), [['editMessageText', id, '📊 Status\n1'], ['editMessageText', id, '📊 Status\n2']]);
+  assert.deepEqual(s.state.edits[1].reply_markup, { inline_keyboard: [[{ text: '🔄 Refresh', callback_data: 'c:refresh' }]] });
+}));
+
+test('remoteBridge: a decision asked for again goes even with its kind off, and the card before loses its buttons', () => withOutbox(async (s, box, link) => {
+  box.tell(asked());
+  await box.idle();
+  const before = s.state.sent[0].message_id;
+  link.setPrefs({ events: { decisions: false } });
+  assert.equal(box.tell(asked()), false);
+  assert.equal(box.tell(asked(), { again: true }), true);
+  await box.idle();
+  assert.equal(s.state.sent.length, 2);
+  assert.deepEqual(keys(s.state.sent[1]), ['d:abc:0', 'd:abc:1']);
+  assert.deepEqual(s.state.edits.map((e) => [e.method, e.message_id]), [['editMessageReplyMarkup', before]]);
+  // Answered now, the new card is the one that says so.
+  box.settle('abc', 'Postgres');
+  await box.idle();
+  assert.equal(s.state.edits[1].message_id, s.state.sent[1].message_id);
 }));

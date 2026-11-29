@@ -227,3 +227,16 @@ test('telegramApi: an odd path from getFile never goes into an address', () => w
   await assert.rejects(api.download('odd', 1_000), (e: unknown) => e instanceof TelegramError && e.method === 'getFile');
   assert.deepEqual(s.state.downloads, []);
 }));
+
+test('telegramApi: force opens the reply box when there are no buttons; an edit can put buttons back', () => withStub(async (s, api) => {
+  await api.sendMessage(42, 'write here', { force: true });
+  await api.sendMessage(42, 'pick', { force: true, buttons: [[{ text: 'A', data: 'd:x:0' }]] });
+  const sends = s.state.calls.filter((c) => c.method === 'sendMessage');
+  assert.deepEqual(sends[0].params.reply_markup, { force_reply: true });
+  assert.deepEqual(sends[1].params.reply_markup, { inline_keyboard: [[{ text: 'A', callback_data: 'd:x:0' }]] });
+  await api.editMessage(42, s.state.sent[1].message_id, 'again', undefined, false, [[{ text: '🔄', data: 'c:refresh' }]]);
+  await api.editMessage(42, s.state.sent[1].message_id, null);
+  const edits = s.state.calls.filter((c) => c.method.startsWith('edit'));
+  assert.deepEqual(edits[0].params.reply_markup, { inline_keyboard: [[{ text: '🔄', callback_data: 'c:refresh' }]] });
+  assert.deepEqual(edits[1].params.reply_markup, { inline_keyboard: [] });
+}));

@@ -5,10 +5,10 @@
 // remote/wire.ts.
 import type { Say } from '../../shared/askWhy';
 import { isStale, type TgCallback, type TgMessage, type TgUpdate } from '../../shared/remote';
-import { InboundLimit, forwardedBlock, heldText, readInbound, type RemoteCommand } from '../../shared/remoteChat';
+import { InboundLimit, forwardedBlock, heldText, readInbound, writeText, type RemoteCommand } from '../../shared/remoteChat';
 import { ALBUM_MAX, ALBUM_SETTLE_MS, pickFile, type PickedFile, type TgAttachment } from '../../shared/remoteFile';
 import { HELD_DROP, HELD_RUN, answersByReply, readPress, remoteChoices, type TgButton } from '../../shared/remoteDecision';
-import type { RemoteLevel } from '../../shared/remoteNotice';
+import { helloButtons, type RemoteLevel } from '../../shared/remoteNotice';
 import type { Decision } from '../../shared/types';
 import { note } from '../../shared/tgMessage';
 
@@ -18,8 +18,11 @@ export interface HeldMessage { text: string; replyTo: string | null; files?: str
 export interface InboundDeps {
   say: Say;
   now(): number;
-  /** Words for the Dispatcher, filed under `replyTo` (a task or a chat item); `held`: they wait for a usage limit. */
-  toDispatcher(text: string, replyTo: string | null, files: string[]): { held: boolean };
+  /**
+   * Words for the Dispatcher, filed under `replyTo` (a task or a chat item); `held`: they wait for a usage limit.
+   * `msg`: the phone's message, which the answer replies to.
+   */
+  toDispatcher(text: string, replyTo: string | null, files: string[], msg?: number): { held: boolean };
   /** Photos and files from the phone are taken. */
   files(): boolean;
   /** Downloads a file the owner sent and writes it on the computer; its path there. */
@@ -37,7 +40,7 @@ export interface InboundDeps {
   level(): RemoteLevel;
   /** The bot's answer, as a reply to the phone's message, with buttons under it. */
   answer(text: string, replyTo?: number, buttons?: TgButton[][]): void;
-  decision(id: string): Pick<Decision, 'id' | 'source' | 'options' | 'status'> | null;
+  decision(id: string): Pick<Decision, 'id' | 'source' | 'options' | 'status' | 'title'> | null;
   /** Answers a decision as the user, from the phone. */
   answerDecision(id: string, answer: string): void;
   /** Ends a button press's spinner, with a short note. */
@@ -47,9 +50,23 @@ export interface InboundDeps {
   /** What the bot's message with this id was about (remoteNotice newsRef), if it is still known. */
   refOf(messageId: number | undefined): string | null;
   statusText(): string;
+  /** /status's buttons: Refresh, the decisions that wait, Stop while the Dispatcher works. */
+  statusButtons(): TgButton[][];
+  /** Draws one of the bot's messages again (Refresh on /status). */
+  redraw(messageId: number, text: string, buttons: TgButton[][]): void;
   /** The card /start answers with: connected, on which computer, how many kinds of news. */
   connectedText(): string;
   inboxText(): string;
+  /** /inbox's buttons: one a decision listed, sending its card again. */
+  inboxButtons(): TgButton[][];
+  /** Sends a waiting decision's card again; false when it is no longer waiting. */
+  showDecision(id: string): boolean;
+  /** Shows the window on the computer, at a task's result when `task` is given. */
+  open(task: string | null): void;
+  /** Runs an ended task again; the new task's id, or null when it cannot run again. */
+  retry(task: string): Promise<string | null>;
+  /** A card with the phone's reply box under it; the words written there go to `ref` (a task, or `d:<id>`). */
+  write(text: string, ref: string): void;
   /** The update ids already taken, kept with the state. */
   seen: { has(id: number): boolean; add(id: number): void };
   /** The messages waiting for /run or /drop, kept with the state so a restart does not lose them. */
@@ -68,6 +85,8 @@ export class Inbound {
   /** "Too many" is said once until a message goes through again. */
   private slowTold = false;
   private stale: HeldMessage[];
+  /** Tasks Retry already ran again, and as which: a second press (or one on an older card) does not run another. */
+  private retried = new Map<string, string>();
   private staleTimer: NodeJS.Timeout | null = null;
   /** The album coming in: its photos and files go to the Dispatcher together once no more arrive. */
   private album: { id: string; text: string[]; files: string[]; to: string | null; msg: number; stale: boolean; timer: NodeJS.Timeout } | null = null;
@@ -107,7 +126,10 @@ export class Inbound {
     return false;
   }
 
-  /** A press on one of the bot's buttons: a decision's answer, or the held messages' send or drop. */
+  /**
+   * A press on one of the bot's buttons: a decision's answer, the held messages' send or drop, or one of 3A's second
+   * row (open on the computer, write in reply, retry, a command, a decision's card again).
+   */
   private async press(c: TgCallback) {
     const { say } = this.d;
     if (!this.allow(undefined, c.id)) return;
@@ -128,8 +150,49 @@ export class Inbound {
         this.d.answerDecision(d.id, choice.answer);
         note = choice.label;
       }
+    } else if (p?.kind === 'open') {
+      // Locked, the phone moves nothing on the computer.
+      if (!this.d.requests()) note = say('tg.r.locked');
+      else {
+        this.d.open(p.ref && !p.ref.startsWith('d:') ? p.ref : null);
+        note = say('tg.r.opened');
+      }
+    } else if (p?.kind === 'write') {
+      note = this.write(p.ref);
+    } else if (p?.kind === 'retry') {
+      if (!this.d.requests()) note = say('tg.r.locked');
+      else {
+        const id = this.retried.get(p.task) ?? (await this.d.retry(p.task).catch(() => null));
+        if (id) {
+          this.retried.set(p.task, id);
+          if (this.retried.size > 200) this.retried.delete(this.retried.keys().next().value!);
+        }
+        note = id ? say('tg.r.retried', { id }) : say('tg.r.cannotRetry');
+      }
+    } else if (p?.kind === 'show') {
+      if (!this.d.showDecision(p.id)) note = say('tg.r.handled');
+    } else if (p?.kind === 'command') {
+      // Refresh draws the /status card it is on again; the others answer as their slash command would.
+      if (p.name === 'refresh' && msg !== undefined) this.d.redraw(msg, this.d.statusText(), this.d.statusButtons());
+      else await this.command(p.name === 'refresh' ? 'status' : p.name);
     }
     this.d.ack(c.id, note);
+  }
+
+  /** Write in reply: a task's thread while requests are on, a decision's answer where a reply would answer it. */
+  private write(ref: string): string | undefined {
+    const { say } = this.d;
+    if (!ref.startsWith('d:')) {
+      if (!this.d.requests()) return say('tg.r.locked');
+      this.d.write(writeText(say, ref), ref);
+      return undefined;
+    }
+    if (!this.d.buttons()) return say('tg.r.answersOff');
+    const d = this.d.decision(ref.slice(2));
+    if (d?.status !== 'pending') return say('tg.r.handled');
+    if (!answersByReply(d, { level: this.d.level(), stale: false })) return say('tg.r.desktopOnly');
+    this.d.write(writeText(say, ref, d), ref);
+    return undefined;
   }
 
   private async take(m: TgMessage) {
@@ -243,7 +306,7 @@ export class Inbound {
   /** Hands words to the Dispatcher and says so when they wait; a failure is told, since the update is already taken. */
   private pass(text: string, to: string | null, msg?: number, files: string[] = []): boolean {
     try {
-      const { held } = this.d.toDispatcher(text, to, files);
+      const { held } = this.d.toDispatcher(text, to, files, msg);
       if (held) this.tell(this.d.say('tg.r.held'), msg);
       return held;
     } catch {
@@ -255,9 +318,9 @@ export class Inbound {
   private async command(name: RemoteCommand, msg?: number) {
     const { say } = this.d;
     switch (name) {
-      case 'status': return this.d.answer(this.d.statusText(), msg);
-      case 'inbox': return this.d.answer(this.d.inboxText(), msg);
-      case 'start': return this.d.answer(this.d.connectedText(), msg);
+      case 'status': return this.d.answer(this.d.statusText(), msg, this.d.statusButtons());
+      case 'inbox': return this.d.answer(this.d.inboxText(), msg, this.d.inboxButtons());
+      case 'start': return this.d.answer(this.d.connectedText(), msg, helloButtons(say));
       case 'help': return this.tell(say('tg.r.help'), msg);
       case 'lock':
         if (this.d.requests() || this.d.buttons()) this.d.lock();

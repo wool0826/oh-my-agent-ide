@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  FORWARD_CLOSE, FORWARD_OPEN, InboundLimit, SentRefs, forwardedBlock, inboxText, readInbound, remoteRefusal, statusText,
+  FORWARD_CLOSE, FORWARD_OPEN, InboundLimit, SentRefs, forwardedBlock, inboxButtons, inboxText, readInbound, remoteRefusal, statusButtons, statusText, writeText,
 } from '../src/shared/remoteChat';
 import type { Say } from '../src/shared/askWhy';
 
@@ -78,4 +78,28 @@ test('remoteChat: /inbox lists waiting decisions oldest first, or says there are
   const d = (title: string, at: string, workerId: string | null = 'W-01', status: 'pending' | 'answered' = 'pending') => ({ title, createdAt: at, workerId, status });
   assert.equal(inboxText(say, [d('B', '2026-01-02'), d('A', '2026-01-01', null), d('C', '2026-01-03', 'W-02', 'answered')]), '📥 <b>tg.inbox.title(2)</b>\n1. <b>tg.st.dispatcher</b> · A\n2. <b>W-01</b> · B');
   assert.match(inboxText(say, [d('1', 'a'), d('2', 'b'), d('3', 'c')], 2), /\+1$/);
+});
+
+test('remoteChat: /status has Refresh, the decisions that wait when there are any, and Stop while the Dispatcher works', () => {
+  assert.deepEqual(statusButtons(say, { waiting: 0, busy: false }), [[{ text: '🔄 tg.b.refresh', data: 'c:refresh' }]]);
+  assert.deepEqual(statusButtons(say, { waiting: 2, busy: true }), [[
+    { text: '🔄 tg.b.refresh', data: 'c:refresh' }, { text: '📥 tg.b.decisions(2)', data: 'c:inbox' }, { text: '⏹ tg.b.stop', data: 'c:stop' },
+  ]]);
+});
+
+test('remoteChat: /inbox has a button for each decision listed, numbered as the card, two a row', () => {
+  const d = (id: string, at: string, workerId: string | null, status: 'pending' | 'answered' = 'pending') => ({ id, status, workerId, title: id, createdAt: at });
+  const list = [d('c', '2026-01-03', 'W-03'), d('a', '2026-01-01', null), d('x', '2026-01-00', 'W-09', 'answered'), d('b', '2026-01-02', 'W-02')];
+  assert.deepEqual(inboxButtons(say, list), [
+    [{ text: '1 · tg.st.dispatcher', data: 'i:a' }, { text: '2 · W-02', data: 'i:b' }],
+    [{ text: '3 · W-03', data: 'i:c' }],
+  ]);
+  assert.deepEqual(inboxButtons(say, []), []);
+  assert.equal(inboxButtons(say, Array.from({ length: 12 }, (_, i) => d(`d${i}`, `2026-01-${10 + i}`, 'W-01'))).flat().length, 10);
+});
+
+test('remoteChat: the write prompt names the task or the decision it answers, escaped', () => {
+  assert.equal(writeText(say, 'T-0199'), '💬 <b>tg.b.follow</b>\n<i>#T0199</i>');
+  assert.equal(writeText(say, 'd:q1', { source: 'question', title: 'Use <Postgres>?' }), '💬 <b>tg.b.reply</b>\n<i>Use &lt;Postgres&gt;?</i>');
+  assert.equal(writeText(say, 'd:p1', { source: 'plan', title: 'Login' }), '💬 <b>tg.b.revise</b>\n<i>Login</i>');
 });

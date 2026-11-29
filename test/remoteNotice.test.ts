@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   REMOTE_PREFS_DEFAULT, SendQueue, cleanPrefs, connectedMessage, decisionNews, newsEvent, newsGroup, newsKey, newsMessage, newsRef, plainText,
-  platformName, settledMessage, type Outgoing, type RemoteNews,
+  helloButtons, platformName, settledMessage, type Outgoing, type RemoteNews,
 } from '../src/shared/remoteNotice';
-import { decisionButtons } from '../src/shared/remoteDecision';
+import { decisionButtons, readPress } from '../src/shared/remoteDecision';
 import { htmlProblem } from '../src/shared/tgMessage';
 
 const say = ((k: string, v?: Record<string, string | number>) => `${k}${v ? JSON.stringify(v) : ''}`) as never;
@@ -14,6 +14,10 @@ const result: RemoteNews = { type: 'result', task: 'T-1', who: 'W-03', title: 'A
 const answers = decisionButtons('d1', [{ label: 'foo', answer: 'foo' }, { label: 'bar', answer: 'bar' }]);
 const prButton = { text: 'noti.pr{"n":"7"}', url: 'https://github.com/o/r/pull/7' };
 const artifactButton = { text: 'tg.l.artifact', url: 'https://claude.ai/artifact/x' };
+/** 3A's second row. */
+const openQ = { text: '🖥 tg.b.open', data: 'o:T-0201' };
+const openT1 = { text: '🖥 tg.b.open', data: 'o:T-1' };
+const followT1 = { text: '💬 tg.b.follow', data: 'w:T-1' };
 
 test('remoteNotice: prefs default to every kind on and summaries; bad values fall back', () => {
   assert.deepEqual(cleanPrefs(null), REMOTE_PREFS_DEFAULT);
@@ -34,7 +38,7 @@ test('remoteNotice: code blocks and indented code never leave, and long text is 
 test('remoteNotice: a Worker question is a card with its facts, its detail quoted, and its options when it has no buttons', () => {
   assert.deepEqual(newsMessage(say, question, 'summary'), {
     text: '🟡 <b>Which name?</b>\n<i>tg.k.decide · W-03 · #T0201 · app</i>\n<blockquote expandable>Pick one:\n…\nFoo or bar\n\n· foo\n· bar</blockquote>',
-    buttons: [],
+    buttons: [[openQ]],
     quiet: false,
   });
 });
@@ -42,7 +46,7 @@ test('remoteNotice: a Worker question is a card with its facts, its detail quote
 test('remoteNotice: a question with buttons leaves its options to them', () => {
   assert.deepEqual(newsMessage(say, question, 'summary', answers), {
     text: '🟡 <b>Which name?</b>\n<i>tg.k.decide · W-03 · #T0201 · app</i>\n<blockquote>Pick one:\n…\nFoo or bar</blockquote>',
-    buttons: answers,
+    buttons: [...answers, [openQ]],
     quiet: false,
   });
 });
@@ -54,29 +58,37 @@ test('remoteNotice: at the title level a question is its title and facts only; a
 
 test('remoteNotice: a permission names who asks and never what it would run', () => {
   const m = newsMessage(say, { ...question, source: 'permission', title: 'Bash: rm -rf /' } as RemoteNews, 'summary', answers);
-  assert.deepEqual(m, { text: '🔐 <b>tg.k.perm</b>\n<i>tg.k.decide · W-03 · #T0201 · app</i>', buttons: [], quiet: false });
+  assert.deepEqual(m, { text: '🔐 <b>tg.k.perm</b>\n<i>tg.k.decide · W-03 · #T0201 · app</i>', buttons: [[openQ]], quiet: false });
+});
+
+test('remoteNotice: a Dispatcher question offers Answer here at the summary level, and Open on PC otherwise', () => {
+  const q = { ...question, who: null, task: null } as RemoteNews;
+  assert.deepEqual(newsMessage(say, q, 'summary', answers).buttons, [...answers, [{ text: '💬 tg.b.reply', data: 'w:d:d1' }]]);
+  assert.deepEqual(newsMessage(say, q, 'title', answers).buttons, [...answers, [{ text: '🖥 tg.b.open', data: 'o:d:d1' }]]);
 });
 
 test('remoteNotice: a plan comes in an expandable quote with its buttons', () => {
   const m = newsMessage(say, { ...question, source: 'plan', title: 'Login', plan: '1. a\n2. b' } as RemoteNews, 'summary', answers);
   assert.equal(m.text, '📝 <b>tg.k.plan{&quot;title&quot;:&quot;Login&quot;}</b>\n<i>tg.k.approve · W-03 · #T0201 · app</i>\n<blockquote expandable>1. a\n2. b</blockquote>');
-  assert.deepEqual(m.buttons, answers);
+  assert.deepEqual(m.buttons, [...answers, [{ text: '💬 tg.b.revise', data: 'w:d:d1' }]]);
+  // Without its buttons (title level, answers off), a plan is opened on the computer.
+  assert.deepEqual(newsMessage(say, { ...question, source: 'plan', title: 'Login' } as RemoteNews, 'title').buttons, [[openQ]]);
 });
 
 test('remoteNotice: a finished task has its facts, its summary without code, and its links as buttons', () => {
   assert.deepEqual(newsMessage(say, result, 'summary'), {
     text: '✅ <b>Add login</b>\n<i>res.doneLabel · W-03 · #T1 · app</i>\n<blockquote>Added the form.\n…</blockquote>',
-    buttons: [[prButton, artifactButton]],
+    buttons: [[prButton, artifactButton], [followT1, openT1]],
     quiet: false,
   });
-  assert.deepEqual(newsMessage(say, result, 'title'), { text: '✅ <b>Add login</b>\n<i>res.doneLabel · W-03 · #T1 · app</i>', buttons: [], quiet: false });
+  assert.deepEqual(newsMessage(say, result, 'title'), { text: '✅ <b>Add login</b>\n<i>res.doneLabel · W-03 · #T1 · app</i>', buttons: [[followT1, openT1]], quiet: false });
   assert.equal(newsMessage(say, { ...result, prUrl: null, links: [] } as RemoteNews, 'title').text, '✅ <b>Add login</b>\n<i>res.doneLabel · W-03 · #T1 · app · noti.noPr</i>');
 });
 
 test('remoteNotice: more than three links go as a list of links under the card', () => {
   const links = ['https://a.example/1', 'https://b.example/2', 'https://c.example/3'];
   const m = newsMessage(say, { ...result, links } as RemoteNews, 'summary');
-  assert.deepEqual(m.buttons, []);
+  assert.deepEqual(m.buttons, [[followT1, openT1]]);
   assert.match(m.text, /\n• <a href="https:\/\/github\.com\/o\/r\/pull\/7">noti\.pr\{&quot;n&quot;:&quot;7&quot;\}<\/a>\n• <a href="https:\/\/a\.example\/1">a\.example<\/a>/);
   assert.equal(htmlProblem(m.text), null);
 });
@@ -96,6 +108,7 @@ test('remoteNotice: a failed task sends its title, never its error text', () => 
   const m = newsMessage(say, { ...result, ok: false, summary: 'npm ERR! cat .env' } as RemoteNews, 'summary');
   assert.equal(m.text, '❌ <b>Add login</b>\n<i>noti.failed · W-03 · #T1 · app</i>');
   assert.equal(m.quiet, false);
+  assert.deepEqual(m.buttons, [[prButton, artifactButton], [{ text: '🔁 tg.b.retry', data: 'r:T-1' }, openT1]]);
 });
 
 test('remoteNotice: a merged PR rings with its button; a closed one comes without a sound', () => {
@@ -108,11 +121,14 @@ test('remoteNotice: an error is its first line, escaped, at either level', () =>
   const e: RemoteNews = { type: 'error', text: 'Boom & <b>\n$ cat secrets.txt\nhunter2', who: 'W-03' };
   assert.equal(newsMessage(say, e, 'summary').text, '⚠️ <b>tg.n.error</b>\n<i>W-03</i>\n<blockquote>Boom &amp; &lt;b&gt;</blockquote>');
   assert.equal(newsMessage(say, { type: 'error', text: 'Boom' }, 'title').text, '⚠️ <b>tg.n.error</b>\n<blockquote>Boom</blockquote>');
+  assert.deepEqual(newsMessage(say, e, 'title').buttons, [[{ text: '🖥 tg.b.open', data: 'o:-' }]]);
 });
 
 test('remoteNotice: a Dispatcher answer keeps its bold and code, without code blocks, at either level', () => {
   const n: RemoteNews = { type: 'reply', id: 'c-9', text: 'Gave **it** to `W-02`.\n```\nsecret\n```' };
   assert.deepEqual(newsMessage(say, n, 'title'), { text: 'Gave <b>it</b> to <code>W-02</code>.\n…', buttons: [], quiet: false });
+  // With decisions waiting, a button opens them.
+  assert.deepEqual(newsMessage(say, n, 'summary', [], { waiting: 2 }).buttons, [[{ text: '📥 tg.b.decisions{"n":2}', data: 'c:inbox' }]]);
 });
 
 test('remoteNotice: a settled decision is the same card marked decided with the answer under it', () => {
@@ -206,4 +222,19 @@ test('remoteNotice: what a reply on the phone is about', () => {
   assert.equal(newsRef(result), 'T-1');
   assert.equal(newsRef(question), 'd:d1');
   assert.equal(newsRef({ type: 'error', text: 'x' }), undefined);
+});
+
+test('remoteNotice: the hello has the status, inbox and commands buttons', () => {
+  assert.deepEqual(helloButtons(say), [[{ text: '📊 tg.b.status', data: 'c:status' }, { text: '📥 tg.b.inbox', data: 'c:inbox' }, { text: '❔ tg.b.help', data: 'c:help' }]]);
+});
+
+test('remoteNotice: every button of every kind fits Telegram\'s 64 bytes and reads back as a press', () => {
+  const kinds: RemoteNews[] = [question, { ...question, source: 'plan', plan: 'x' } as RemoteNews, { ...question, source: 'permission' } as RemoteNews, result, { ...result, ok: false } as RemoteNews, { type: 'error', text: 'x' }];
+  for (const n of kinds) {
+    for (const b of newsMessage(say, n, 'summary', answers).buttons.flat()) {
+      if (b.url) continue;
+      assert.ok(Buffer.byteLength(b.data!) <= 64, b.data!);
+      assert.notEqual(readPress(b.data), null, b.data!);
+    }
+  }
 });

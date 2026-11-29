@@ -62,8 +62,11 @@ function kindOf(status: number, telegram = true): TgErrorKind {
 }
 
 export interface CallOpts { timeoutMs?: number; signal?: AbortSignal }
-/** `plain`: the text goes as it is, not as HTML (the fallback for a message Telegram would not parse). */
-export interface SendOpts { silent?: boolean; replyTo?: number; buttons?: TgButton[][]; plain?: boolean }
+/**
+ * `plain`: the text goes as it is, not as HTML (the fallback for a message Telegram would not parse). `force`: the
+ * phone opens its reply box under it (no buttons then).
+ */
+export interface SendOpts { silent?: boolean; replyTo?: number; buttons?: TgButton[][]; plain?: boolean; force?: boolean }
 
 const keyboard = (rows: TgButton[][]) => ({ inline_keyboard: rows.map((r) => r.map((b) => (b.url !== undefined ? { text: b.text, url: b.url } : { text: b.text, callback_data: b.data }))) });
 
@@ -130,12 +133,16 @@ export class TelegramApi {
     if (s.silent) params.disable_notification = true;
     if (s.replyTo) params.reply_parameters = { message_id: s.replyTo, allow_sending_without_reply: true };
     if (s.buttons?.length) params.reply_markup = keyboard(s.buttons);
+    else if (s.force) params.reply_markup = { force_reply: true };
     return this.call('sendMessage', params, message.pick({ message_id: true }), o);
   }
 
-  /** Takes the buttons off one of the bot's messages, and with `text` (HTML unless `plain`) puts that text in its place. */
-  async editMessage(chatId: number, messageId: number, text: string | null, o?: CallOpts, plain = false): Promise<void> {
-    const base = { chat_id: chatId, message_id: messageId, reply_markup: keyboard([]) };
+  /**
+   * Takes the buttons off one of the bot's messages, and with `text` (HTML unless `plain`) puts that text in its place;
+   * `buttons` go under it instead of none.
+   */
+  async editMessage(chatId: number, messageId: number, text: string | null, o?: CallOpts, plain = false, buttons: TgButton[][] = []): Promise<void> {
+    const base = { chat_id: chatId, message_id: messageId, reply_markup: keyboard(buttons) };
     if (text === null) await this.call('editMessageReplyMarkup', base, z.unknown(), o);
     else await this.call('editMessageText', { ...base, text, link_preview_options: { is_disabled: true }, ...(plain ? {} : { parse_mode: 'HTML' }) }, z.unknown(), o);
   }
