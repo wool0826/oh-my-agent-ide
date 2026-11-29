@@ -4,6 +4,7 @@
 import type { Key } from '../../shared/i18n';
 import { middleName } from '../../shared/middleName';
 import { firstPick, isImagePath, isLocalPath, pickShot, setView, shotSets, shotTags, shotUrl, SHOT_AXES, type Shot, type ShotAxis, type ShotPick, type ShotRole, type ShotSet } from '../../shared/shots';
+import { fitView, isFit, panBy, stepZoom, toggleZoom, wheelZoom, zoomLabel, ZOOM_MAX, type Size, type ZoomView } from '../../shared/zoom';
 import { $, base, esc, sentChip, sym, t } from './core';
 import { layerClose, layerOpen } from './layer';
 
@@ -173,7 +174,8 @@ export function showShot(i: number) {
   const keep = a instanceof HTMLElement && $('#dlg').contains(a) ? a : null;
   const back = keep?.dataset.action === 'shot-pick' ? `[data-action="shot-pick"][data-i="${at}"]`
     : keep?.dataset.action === 'shot-axis' ? `[data-action="shot-axis"][data-axis="${keep.dataset.axis}"][data-v="${keep.dataset.v}"]`
-      : keep?.dataset.action ? `[data-action="${keep.dataset.action}"]` : '';
+      : keep?.dataset.action === 'shot-zoom' ? `[data-action="shot-zoom"][data-d="${keep.dataset.d}"]`
+        : keep?.dataset.action ? `[data-action="${keep.dataset.action}"]` : '';
   renderShot();
   $('#dlg').classList.remove('opening');
   if (back) $('#dlg').querySelector<HTMLElement>(back)?.focus();
@@ -202,6 +204,12 @@ function renderShot() {
   $('#dlg').innerHTML = `<div class="dlg-back" data-action="shot-close"></div>
   <div class="dlg shot-view" role="dialog" aria-modal="true" aria-labelledby="shot-t">
     <div class="shot-bar"><b id="shot-t">${esc(label(x))}</b><span class="gap"></span>
+      <span class="shot-zoom" role="group" aria-label="${esc(t('shot.zoom'))}">
+        <button type="button" class="btn btn-icon btn-sm btn-ghost" data-action="shot-zoom" data-d="-1" data-tip="${esc(t('shot.zoomOut'))}" aria-label="${esc(t('shot.zoomOut'))}"><svg aria-hidden="true"><use href="#s-minus"/></svg></button>
+        <output class="shot-pct"></output>
+        <button type="button" class="btn btn-icon btn-sm btn-ghost" data-action="shot-zoom" data-d="1" data-tip="${esc(t('shot.zoomIn'))}" aria-label="${esc(t('shot.zoomIn'))}"><svg aria-hidden="true"><use href="#s-plus"/></svg></button>
+        <button type="button" class="btn btn-icon btn-sm btn-ghost" data-action="shot-zoom" data-d="0" data-tip="${esc(t('shot.zoomFit'))}" aria-label="${esc(t('shot.zoomFit'))}"><svg aria-hidden="true"><use href="#s-fit"/></svg></button>
+      </span>
       <button type="button" class="btn btn-icon btn-sm btn-ghost" data-action="open-file" data-path="${esc(x.path)}" data-tip="${esc(x.path)}" aria-label="${esc(t('shot.openFile'))}"><svg aria-hidden="true"><use href="#s-open"/></svg></button>
       <button type="button" class="btn btn-icon btn-sm btn-ghost" data-action="shot-close" data-tip="${esc(t('close'))}" aria-label="${esc(t('close'))}"><svg aria-hidden="true"><use href="#s-x"/></svg></button>
     </div>
@@ -209,6 +217,144 @@ function renderShot() {
     <div class="shot-img"><img src="${esc(shotUrl(x.path))}" alt="${esc(base(x.path))}" draggable="false"></div>
     ${strip}
   </div>`;
+  // Every image opens fitted (T-0201).
+  view = null;
+  const img = $('#dlg').querySelector<HTMLImageElement>('.shot-img img')!;
+  if (img.complete && img.naturalWidth) fitShot();
+  else img.addEventListener('load', fitShot, { once: true });
+  paintZoom();
+}
+
+// Zoom and pan of the opened image (T-0201). The math is shared/zoom.ts; here it is read from and drawn on the page.
+let view: ZoomView | null = null;
+/** The box the view was laid out for, so a resize keeps a fitted image fitted. */
+let laidFor: Size = { w: 0, h: 0 };
+let resizer: ResizeObserver | null = null;
+
+/** The image's own size and the box it is drawn in, or nothing before it has loaded. */
+function sizes() {
+  const pane = $('#dlg').querySelector<HTMLElement>('.shot-img');
+  const el = pane?.querySelector<HTMLImageElement>('img');
+  if (!pane || !el?.naturalWidth || !pane.clientWidth) return null;
+  return { img: { w: el.naturalWidth, h: el.naturalHeight }, box: { w: pane.clientWidth, h: pane.clientHeight }, el, pane };
+}
+
+function fitShot() {
+  const s = sizes();
+  if (!shotOpen() || !s) return;
+  view = fitView(s.img, s.box);
+  paintZoom();
+  resizer ??= new ResizeObserver(refit);
+  resizer.disconnect();
+  resizer.observe(s.pane);
+}
+
+/** The box changed size: a fitted image stays fitted, a zoomed one stays inside the new limits. */
+function refit() {
+  const s = sizes();
+  if (!s || !view || (s.box.w === laidFor.w && s.box.h === laidFor.h)) return;
+  view = isFit(view, s.img, laidFor) ? fitView(s.img, s.box) : panBy(view, 0, 0, s.img, s.box);
+  paintZoom();
+}
+
+function paintZoom() {
+  const root = $('#dlg'), s = sizes();
+  const pct = root.querySelector<HTMLOutputElement>('.shot-pct');
+  const btn = (d: string) => root.querySelector<HTMLButtonElement>(`[data-action="shot-zoom"][data-d="${d}"]`);
+  const fit = !s || !view || isFit(view, s.img, s.box);
+  const had = document.activeElement;
+  for (const [d, off] of [['-1', fit], ['0', fit], ['1', !s || !view || view.scale >= ZOOM_MAX - 1e-6]] as const) {
+    const b = btn(d);
+    if (b) b.disabled = off;
+  }
+  // A button disabled by its own press hands the focus to one that still works, so it stays in the view.
+  if (had instanceof HTMLButtonElement && had.disabled && had.dataset.action === 'shot-zoom') {
+    (root.querySelector<HTMLButtonElement>('[data-action="shot-zoom"]:not(:disabled)') ?? root.querySelector<HTMLButtonElement>('[data-action="shot-close"].btn'))?.focus();
+  }
+  if (pct) pct.textContent = s && view ? zoomLabel(view.scale) : '';
+  if (!s || !view) return;
+  laidFor = s.box;
+  s.pane.classList.add('z');
+  s.pane.classList.toggle('pan', s.img.w * view.scale > s.box.w + 0.5 || s.img.h * view.scale > s.box.h + 0.5);
+  s.el.style.width = `${s.img.w}px`;
+  s.el.style.height = `${s.img.h}px`;
+  s.el.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
+}
+
+/** A button or key: +1 in, -1 out, 0 back to fit. */
+export function zoomShot(d: number) {
+  const s = sizes();
+  if (!shotOpen() || !s || !view) return;
+  view = d === 0 ? fitView(s.img, s.box) : stepZoom(view, d > 0 ? 1 : -1, s.img, s.box);
+  paintZoom();
+}
+
+/** The window point (x, y) in the box. */
+function inBox(pane: HTMLElement, x: number, y: number) {
+  const r = pane.getBoundingClientRect();
+  return [x - r.left - pane.clientLeft, y - r.top - pane.clientTop] as const;
+}
+
+/** The sizes when the event is on the opened image. */
+const onImage = (e: Event) => {
+  const s = shotOpen() ? sizes() : null;
+  return s && view && e.target instanceof Node && s.pane.contains(e.target) ? s : null;
+};
+
+/** Wheel, pinch, double click and drag on the opened image; the page behind it never scrolls or zooms. */
+export function wireShotZoom() {
+  const root = $('#dlg');
+  root.addEventListener('wheel', (e) => {
+    if (!shotOpen()) return;
+    const s = onImage(e);
+    // Outside the image only a list that scrolls (the strip of shots) keeps its wheel.
+    if (!s && !e.ctrlKey && e.target instanceof Element && e.target.closest('.shot-strip')) return;
+    e.preventDefault();
+    if (!s || !view) return;
+    const [cx, cy] = inBox(s.pane, e.clientX, e.clientY);
+    view = wheelZoom(view, e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY, e.ctrlKey, cx, cy, s.img, s.box);
+    paintZoom();
+  }, { passive: false });
+  root.addEventListener('dblclick', (e) => {
+    const s = onImage(e);
+    if (!s || !view) return;
+    const [cx, cy] = inBox(s.pane, e.clientX, e.clientY);
+    view = toggleZoom(view, cx, cy, s.img, s.box);
+    paintZoom();
+  });
+  let drag: { id: number; x: number; y: number } | null = null;
+  root.addEventListener('pointerdown', (e) => {
+    const s = onImage(e);
+    if (!s || e.button !== 0 || !s.pane.classList.contains('pan')) return;
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    s.pane.setPointerCapture(e.pointerId);
+    s.pane.classList.add('grabbing');
+    e.preventDefault();
+  });
+  root.addEventListener('pointermove', (e) => {
+    const s = drag?.id === e.pointerId ? sizes() : null;
+    if (!drag || !s || !view) return;
+    view = panBy(view, e.clientX - drag.x, e.clientY - drag.y, s.img, s.box);
+    drag = { id: drag.id, x: e.clientX, y: e.clientY };
+    paintZoom();
+  });
+  const end = (e: PointerEvent) => {
+    if (drag?.id !== e.pointerId) return;
+    drag = null;
+    root.querySelector('.shot-img')?.classList.remove('grabbing');
+  };
+  root.addEventListener('pointerup', end);
+  root.addEventListener('pointercancel', end);
+}
+
+/** + (or =) zooms in, - out, 0 back to fit; true when the key was one of them. */
+export function shotZoomKey(e: KeyboardEvent) {
+  if (!shotOpen() || !view || e.ctrlKey || e.metaKey || e.altKey) return false;
+  const d = e.key === '+' || e.key === '=' ? 1 : e.key === '-' || e.key === '_' ? -1 : e.key === '0' ? 0 : null;
+  if (d === null) return false;
+  e.preventDefault();
+  zoomShot(d);
+  return true;
 }
 
 export function closeShot() {
@@ -218,5 +364,7 @@ export function closeShot() {
   root.innerHTML = '';
   root.dataset.key = '';
   items = [];
+  view = null;
+  resizer?.disconnect();
   layerClose('shot');
 }

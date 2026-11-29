@@ -1497,6 +1497,14 @@ b.minus { color: var(--diff-del-text); font-weight: 600; }
 .shot-segs { display: flex; flex-wrap: wrap; gap: var(--space-8); }
 .shot-img { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: auto; border-radius: var(--radius-md); background: var(--surface-track); }
 .shot-img img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
+/* Zoom (T-0201): once loaded the image is placed by its view; wheel and touch stay in the box. */
+.shot-img { overscroll-behavior: contain; touch-action: none; }
+.shot-img.z { position: relative; display: block; overflow: hidden; }
+.shot-img.z img { position: absolute; left: 0; top: 0; max-width: none; max-height: none; transform-origin: 0 0; }
+.shot-img.pan { cursor: grab; }
+.shot-img.grabbing { cursor: grabbing; }
+.shot-zoom { display: inline-flex; align-items: center; gap: var(--space-2); }
+.shot-pct { min-width: 4.5em; text-align: center; font-size: var(--fs-caption); font-variant-numeric: tabular-nums; color: var(--text-secondary); }
 .shot-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: var(--space-6); flex: none; max-height: 30%; overflow: auto; }
 .shot-strip button { display: block; min-width: 0; padding: var(--space-2); border: 0; border-radius: var(--radius-sm); background: none; opacity: .7; cursor: pointer; }
 .shot-strip button:hover { opacity: 1; }

@@ -24,7 +24,7 @@ import { closeShortcuts, openShortcuts, shortcutsOpen } from './ui/shortcuts';
 import { bindQueueDrag, moveTask, queueKeys, queueMenuHtml } from './ui/queue';
 import { bindBoard, boardKeys, pickBoardCol, renderBoard } from './ui/board';
 import { copyRequest, leaveRerun, rerun, rerunInComposer, rerunMenuHtml, rerunnable } from './ui/rerun';
-import { closeShot, markBrokenShot, openShot, pickAxis, shotOpen, showShot, stepShot } from './ui/shotview';
+import { closeShot, markBrokenShot, openShot, pickAxis, shotOpen, shotZoomKey, showShot, stepShot, wireShotZoom, zoomShot } from './ui/shotview';
 import { cardKey, keyAnswer } from '../shared/decisionView';
 import { closePop, markFont, openFontPicker, pop, popKeys, stepValue, syncStep } from './ui/controls';
 import { leaveShell, pickShellFolder, shellInput, shellKeys, shellRepo, toggleShellAsk } from './ui/shell';
@@ -845,6 +845,7 @@ export async function act(el: HTMLElement, e: Event) {
     case 'shot-pick': showShot(Number(el.dataset.i)); break;
     case 'shot-axis': pickAxis(el); break;
     case 'shot-close': closeShot(); break;
+    case 'shot-zoom': zoomShot(Number(el.dataset.d)); break;
     case 'confirm-ok': await confirmOk(); break;
     case 'worker-unarchive': await call('worker:unarchive', id); break;
     case 'worker-msg': openWorker(id); setTimeout(() => $('#ws-input').focus(), 30); break;
@@ -1248,6 +1249,7 @@ export function init() {
   initTip();
   // An image that fails to load does not bubble its error: listen while it goes down.
   document.addEventListener('error', markBrokenShot, true);
+  wireShotZoom();
   document.addEventListener('click', (e) => {
     const tgt = e.target as HTMLElement;
     const segBtn = tgt.closest<HTMLButtonElement>('[data-segc]');
@@ -1413,6 +1415,8 @@ export function init() {
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'KeyE' && !ui.settingsShown && $('#dlg').hidden && !shotOpen() && ui.view === 'worker' && ui.wOpen && worker(ui.wSel)) { e.preventDefault(); void openPublish(ui.wSel!); return; }
     // An open screenshot goes to the report's previous or next one with the arrow keys.
     if (shotOpen() && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); stepShot(e.key === 'ArrowLeft' ? -1 : 1); return; }
+    // + - 0 zoom an open screenshot in, out and back to fit (T-0201).
+    if (shotZoomKey(e)) return;
     // Ctrl/Cmd+/ opens the list of keys, and closes it.
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'Slash') { e.preventDefault(); if (shortcutsOpen()) closeShortcuts(); else if (!ui.settingsShown) openShortcuts(); return; }
     // Ctrl/Cmd+J: the side question, over the chat. Again from inside it, it goes back behind its button.
