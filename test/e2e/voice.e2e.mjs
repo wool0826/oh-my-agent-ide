@@ -145,3 +145,70 @@ flow('with no voice model the row downloads it: its size, the progress, and then
   await app.until("!document.querySelector('#chat-vrow').hidden", 'a recording');
   await press(app, 'Escape', 'Escape', 27);
 });
+
+const FIXED = 'oh-my-agent-ide 저장소 chat.ts에서 planPaste가 줄바꿈을 잃어';
+const value = (box = 'chat') => `document.querySelector('#${box}-input').value`;
+const marks = (box = 'chat') => `[...document.querySelectorAll('#${box}-vmirror .fx')].map((s) => s.textContent)`;
+/** Records one sentence with a tap, and Enter puts it in: the correction pass starts from there. */
+const dictate = async (app) => {
+  await app.evaluate("document.querySelector('#chat-input').focus(); return 1;");
+  await keyDown(app);
+  await keyUp(app);
+  await app.until("!document.querySelector('#chat-vrow').hidden && document.querySelector('#chat-input').value.length > 0", 'the recording row with text');
+  await press(app, 'Enter', 'Enter', 13);
+};
+
+flow('after Enter the names Whisper got wrong are fixed: underlined, each back from its card, all back with Ctrl+Z', ON, async (app) => {
+  await app.evaluate(`await window.ide.call('e2e:voice', { fix: ${JSON.stringify(FIXED)}, fixMs: 800 }); return 1;`);
+  await dictate(app);
+  // The heard text is in at once, shimmering while the pass runs.
+  await app.until(`document.querySelector('#chat-vrow').classList.contains('vfix') && !!document.querySelector('#chat-vmirror .shim') && ${value()} === ${JSON.stringify(SAID)}`, 'the correcting row over the heard text');
+  assert.deepEqual(await app.evaluate("const r = document.querySelector('#chat-vrow'); return { label: r.querySelector('.vmode').textContent, skip: r.querySelector('[data-v=\"fx-x\"]').getAttribute('aria-label'), spin: !!r.querySelector('.vspark.spin'), ro: document.querySelector('#chat-input').readOnly };"),
+    { label: 'Correcting', skip: 'Skip correction', spin: true, ro: false });
+  await app.until(`${value()} === ${JSON.stringify(FIXED)} && document.querySelectorAll('#chat-vmirror .fx').length === 3`, 'the fixed text with three marks');
+  assert.deepEqual(await app.evaluate(`return ${marks()};`), ['oh-my-agent-ide', 'chat.ts', 'planPaste']);
+  assert.deepEqual(await app.evaluate("const r = document.querySelector('#chat-vrow'); return { label: r.querySelector('.vmode').textContent, all: r.querySelector('[data-v=\"fx-undo\"]').getAttribute('aria-label') };"),
+    { label: '3 fixed', all: 'Revert all' });
+  for (const w of [900, 1280]) {
+    await app.size(w);
+    const fit = await app.evaluate("const f = document.querySelector('#chat-form').getBoundingClientRect(), r = document.querySelector('#chat-vrow').getBoundingClientRect(), b = document.querySelector('#chat-vrow [data-v=\"fx-undo\"]').getBoundingClientRect(), s = document.querySelector('#chat-send').getBoundingClientRect(); return { left: Math.round(r.left - f.left), right: Math.round(f.right - r.right), btn: Math.round(b.left + b.width / 2 - s.left - s.width / 2), wide: document.documentElement.scrollWidth > innerWidth };");
+    assert.equal(fit.left, fit.right, `at ${w}px the row is ${fit.left}px from the left and ${fit.right}px from the right`);
+    assert.ok(Math.abs(fit.btn) <= 1, `at ${w}px the revert button is ${fit.btn}px off the send button`);
+    assert.equal(fit.wide, false, `at ${w}px the page scrolls sideways`);
+  }
+  // The card over a fixed word: what was heard, what it is now, and a button that puts the heard word back.
+  const at = await app.evaluate("const r = document.querySelector('#chat-vmirror .fx[data-i=\"1\"]').getClientRects()[0]; return { x: r.left + r.width / 2, y: r.top + r.height / 2 };");
+  await app.hover(at);
+  await app.until("!!document.querySelector('.vpop')", 'the card over chat.ts');
+  const pop = await app.evaluate("const p = document.querySelector('.vpop'), r = p.getBoundingClientRect(); return { from: p.querySelector('s').textContent, to: p.querySelector('b').textContent, back: p.querySelector('[data-v=\"fx-one\"]').getAttribute('aria-label'), inside: r.left >= 8 && r.right <= innerWidth - 8 && r.top >= 0 };");
+  assert.deepEqual(pop, { from: '챗.ts', to: 'chat.ts', back: 'Revert', inside: true });
+  await app.click('.vpop [data-v="fx-one"]');
+  await app.until(`${value()} === 'oh-my-agent-ide 저장소 챗.ts에서 planPaste가 줄바꿈을 잃어' && document.querySelectorAll('#chat-vmirror .fx').length === 2 && !document.querySelector('.vpop')`, 'chat.ts back as heard');
+  assert.equal(await app.evaluate("document.querySelector('#chat-vrow .vmode').textContent"), '2 fixed');
+  await app.evaluate("document.querySelector('#chat-input').focus(); return 1;");
+  await app.key('KeyZ', 'z', 90, MOD);
+  await app.until(`${value()} === ${JSON.stringify(SAID)} && document.querySelector('#chat-vrow').hidden && document.querySelector('#chat-vmirror').hidden`, 'all of it back as heard');
+});
+
+flow('a pass ends when the text changes meanwhile or Esc skips it, and typing into a fixed name drops its mark', ON, async (app) => {
+  await app.evaluate(`await window.ide.call('e2e:voice', { fix: ${JSON.stringify(FIXED)}, fixMs: 1500 }); return 1;`);
+  await dictate(app);
+  await app.until("!!document.querySelector('#chat-vmirror .shim')", 'the pass under way');
+  await app.cdp('Input.insertText', { text: '!' });
+  await app.until(`document.querySelector('#chat-vrow').hidden && ${value()} === ${JSON.stringify(`${SAID}!`)}`, 'the pass dropped by typing');
+
+  await app.evaluate("const i = document.querySelector('#chat-input'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); return 1;");
+  await dictate(app);
+  await app.until("!!document.querySelector('#chat-vmirror .shim')", 'a second pass under way');
+  await press(app, 'Escape', 'Escape', 27);
+  await app.until(`document.querySelector('#chat-vrow').hidden && ${value()} === ${JSON.stringify(SAID)}`, 'the pass skipped with Esc');
+
+  await app.evaluate("await window.ide.call('e2e:voice', { fixMs: 100 }); const i = document.querySelector('#chat-input'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); return 1;");
+  await dictate(app);
+  await app.until(`${value()} === ${JSON.stringify(FIXED)} && document.querySelectorAll('#chat-vmirror .fx').length === 3`, 'a third pass with its marks');
+  const end = FIXED.indexOf('chat.ts') + 'chat.ts'.length;
+  await app.evaluate(`const i = document.querySelector('#chat-input'); i.focus(); i.setSelectionRange(${end}, ${end}); return 1;`);
+  await app.cdp('Input.insertText', { text: 'x' });
+  await app.until(`${value()}.includes('chat.tsx') && JSON.stringify(${marks()}) === '["oh-my-agent-ide","planPaste"]'`, 'the chat.ts mark gone, the others kept');
+  assert.equal(await app.evaluate("document.querySelector('#chat-vrow .vmode').textContent"), '2 fixed');
+});
