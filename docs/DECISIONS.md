@@ -1573,3 +1573,11 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
     - The narrow toast uses the warning glyph (`.toast > .ic.k-err` in the warning colour), as in the mock-up; it is the first toast with that glyph.
     - `src/shared/split.ts` and `ui/split.ts` are named "split" because `ui/panes.ts` already holds the right sidebar's lists.
     - Rejected: two live panes with their own composers (every Worker id, key and draft handler would need a pane argument), and 15B, a Worker in its own window (not done here).
+
+288. **The task board is the fifth view (Ctrl/Cmd+5): five columns from what waits on the user to what ended today, the waiting column in the queue's one order with its menu, drag and keys, and a done card runs again from it** (T-0184, option 14A of the final mock-up; follows 284 and 286).
+   - **Columns:** waiting on me (pending decisions), waiting (the queue line from `queueOrder`, then the tasks a merge or a usage limit holds), at work (the Workers that can be stopped), PR (`prsInReview`), done today (done and failed, latest first). A task in PR review is only in the PR column, so none shows twice. A failed task with no finish time counts from its last change. The rules are in `shared/board.ts`.
+   - **Frame:** the left sidebar folds to its rail while the board is on and goes back to the user's choice after it (the fold is not stored); the right sidebar is off and its toggle disabled, so the five columns get the width.
+   - **Keys:** ←→ go to the next column with cards and keep the row as far as it reaches, ↑↓ Home End stay in the column, ↵ opens the card (one Tab stop, a roving tabindex). The selected card has the 2px accent ring. A waiting card has the queue row's keys (Alt+↑↓, P) and Shift+F10 menu; a done card's Shift+F10 opens the result menu.
+   - **Narrow (under 900px):** the view tabs show icons with their names in tooltips, and the board shows one column under segment tabs with counts; it starts on the first column with cards.
+   - Edit and run again or duplicate from a done card switches to the chat, where the Dispatcher's composer is. A card's time uses `when()` (the time of day only, as everything on it is today).
+   - Rejected: the mock-up's automation chip on at-work cards (no automation data on a Worker yet), and a board of its own window.

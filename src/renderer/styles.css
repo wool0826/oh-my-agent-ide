@@ -2113,6 +2113,57 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 #q-drop.bad { background: var(--danger); }
 #q-drop[hidden] { display: none; }
 
+/* The board (14A, ui/board.ts): the fifth view, five columns of cards below the strip. It has no right sidebar, so
+   that column closes; the left one is a rail. A card is its open button with its own buttons over its corner on hover
+   or focus; the selected one has the ring. Narrower than 900 one column shows at a time, picked on the tabs above. */
+#win.board-on { grid-template-columns: var(--side-col) minmax(0, 1fr) 0; }
+#win.board-on #rz-ins { display: none; }
+#board-main { gap: var(--space-8); padding: 0 var(--space-12) var(--space-12); }
+.board { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-10); }
+.bcol { display: flex; flex-direction: column; gap: var(--space-6); min-width: 0; min-height: 0; padding: var(--space-8); border-radius: var(--radius-xl); background: color-mix(in srgb, var(--surface-panel) 70%, transparent); box-shadow: var(--rim); }
+.bcol.drop { box-shadow: inset 0 0 0 2px var(--accent); }
+.bcol-h { display: flex; align-items: center; gap: var(--space-6); padding: var(--space-2) var(--space-4) var(--space-4); font-size: var(--fs-caption); font-weight: 600; }
+.bcol-h .ic { width: var(--icon-lg); height: var(--icon-lg); }
+.bcol-h b { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.bcol-h small { color: var(--text-tertiary); font-size: inherit; font-weight: 600; font-variant-numeric: tabular-nums; }
+.bcards { display: flex; flex-direction: column; gap: var(--space-6); min-height: 0; overflow-y: auto; }
+.bcard { position: relative; flex: none; display: flex; min-width: 0; border-radius: var(--radius-lg); background: var(--surface-card); box-shadow: var(--rim); }
+.bcard:hover, .bcard:focus-within { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-card); }
+.bcard.sel { box-shadow: inset 0 0 0 2px var(--accent); }
+.bcard.drag { z-index: var(--z-raised); box-shadow: var(--rim-strong), var(--shadow-4); rotate: -1.5deg; }
+.bcard.q-card .bmain { cursor: grab; }
+.bmain { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: var(--space-4); padding: var(--space-8) var(--space-10); border: 0; border-radius: inherit; background: none; font: inherit; font-size: var(--fs-caption2); color: var(--text-secondary); text-align: start; cursor: pointer; }
+/* The focused card is the selected one: its ring shows the focus. */
+.bmain:focus-visible { outline: var(--focus-outline); outline-offset: -2px; }
+.bcard.sel .bmain:focus-visible { outline: none; }
+.bmain b { font-size: var(--fs-caption); font-weight: 600; color: var(--text-primary); overflow-wrap: anywhere; }
+.bm { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-6); font-variant-numeric: tabular-nums; }
+.bm > i { font-style: normal; color: var(--text-tertiary); }
+.bm .sym { width: var(--icon-sm); height: var(--icon-sm); }
+.bm :is(.bpin, .bport, .bk) { display: inline-flex; align-items: center; gap: var(--space-2); }
+.bm .bpin .sym { color: var(--accent-text); }
+.bm .warn { color: var(--warning-text); }
+.bm .bad { color: var(--danger-text); }
+.bm .ok { color: var(--success-text); }
+.bm .run { color: var(--accent-text); }
+.bacts { position: absolute; top: var(--space-4); right: var(--space-4); display: none; gap: var(--space-2); border-radius: var(--radius-md); background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-card); }
+.bcard:is(:hover, :focus-within) .bacts, .bacts:has([aria-expanded="true"]) { display: flex; }
+.bempty { padding: var(--space-12) var(--space-4); text-align: center; color: var(--text-tertiary); font-size: var(--fs-caption2); }
+.board-tabs { display: none; }
+@media (max-width: 900px) {
+  .board-tabs { display: grid; flex: none; }
+  .board { display: flex; flex-direction: column; }
+  .bcol { flex: 1; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+  .bcol:not(.on), .bcol-h { display: none; }
+}
+/* The view tabs are words, and icons in a window narrower than 900 (their names in the tooltip, sidebar.ts viewTips). */
+#views .vic { display: none; width: var(--icon-md); height: var(--icon-md); }
+@media (max-width: 900px) {
+  #views .vl { display: none; }
+  #views .vic { display: block; }
+  #views > button { display: inline-grid; place-items: center; padding: 0 var(--space-8); }
+}
+
 /* Above a composer's text: what it answers while a decision is open (M7), and why the last send failed (L8). */
 .cstrip, .cerr { flex: 1 1 100%; display: flex; align-items: center; gap: var(--space-8); margin: var(--space-2) var(--space-2) 0 calc(-1 * var(--space-6)); padding: var(--space-4) var(--space-10); border-radius: var(--radius-lg); background: var(--surface-sunken); box-shadow: var(--well); font-size: var(--fs-caption); min-width: 0; animation: rise-in var(--dur-base) var(--ease-out); }
 .cstrip[hidden], .cerr[hidden] { display: none; }

@@ -2,7 +2,7 @@
 // Pure, so the renderer and the tests share it.
 import { restorePair, type Pair } from './split';
 
-export type View = 'chat' | 'worker' | 'repo' | 'memory';
+export type View = 'chat' | 'worker' | 'repo' | 'memory' | 'board';
 /** The Worker list shows only Workers that finished a task today, or only archived ones. */
 export type WorkerFilter = 'today' | 'archived';
 
@@ -29,7 +29,7 @@ export function sameScreen(a: Screen, b: Screen) {
     && a.pair?.id === b.pair?.id && a.pair?.tab === b.pair?.tab && a.pair?.left === b.pair?.left;
 }
 
-const VIEWS: readonly View[] = ['chat', 'worker', 'repo', 'memory'];
+const VIEWS: readonly View[] = ['chat', 'worker', 'repo', 'memory', 'board'];
 const TABS: readonly Screen['wTab'][] = ['chat', 'changes', 'summary'];
 const str = (v: unknown) => (typeof v === 'string' && v ? v : null);
 

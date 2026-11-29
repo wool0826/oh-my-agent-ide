@@ -3,7 +3,7 @@
 import { clampWidth, fitWidths, keyWidth, maxWidth, PANELS, parseWidth, type Layout, type Panel, type Widths } from '../../shared/panelWidth';
 import { $, t } from './core';
 import { glideAll } from './settings';
-import { applyNarrow } from './sidebar';
+import { applyNarrow, viewTips } from './sidebar';
 
 const KEY: Record<Panel, string> = { side: 'oma.sideW', ins: 'oma.insW' };
 const VAR: Record<Panel, string> = { side: '--sidebar-w', ins: '--inspector-w' };
@@ -102,7 +102,7 @@ export function initResize() {
       save(p);
     });
   }
-  window.addEventListener('resize', () => { still(); if (!applyNarrow()) applyWidths(); });
+  window.addEventListener('resize', () => { still(); if (!applyNarrow()) applyWidths(); viewTips(); });
   applyNarrow();
   applyWidths();
 }

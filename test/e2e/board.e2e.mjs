@@ -1,0 +1,79 @@
+// End-to-end flows: the task board (14A), the fifth view: its columns, its keys, and the queue and rerun actions on it.
+// Each flow starts the built app on its own empty profile with fake agents and a stand-in for gh. Run with `npm run e2e`.
+import assert from 'node:assert/strict';
+import { flow } from './harness.mjs';
+
+const MOD = process.platform === 'darwin' ? 4 : 2;
+const count = (col) => `document.querySelectorAll('#board-main .bcol[data-col="${col}"] .bcard').length`;
+const focused = "(document.activeElement?.closest('#board-main .bcard')?.dataset.key ?? '')";
+
+flow('the board shows each task in its column, the arrows move between cards and Enter opens one', { settings: { maxWorkers: 1 } }, async (app) => {
+  await app.say('@fake task - Write the release notes\n@@fake result Wrote the release notes.');
+  await app.until("window.ide.call('state').then((s) => s.tasks.some((x) => x.status === 'done'))", 'the first task done');
+  // The permission holds the only slot, so the next two wait in the queue.
+  await app.say('@fake task - Install the deps\n@@fake permission npm install\n@@fake result Installed.\n@fake task - Fix the login\n@@fake result Fixed.\n@fake task - Bump electron\n@@fake result Bumped.');
+  await app.until("window.ide.call('state').then((s) => s.tasks.filter((x) => x.status === 'queued').length === 2)", 'two tasks queued');
+
+  await app.key('Digit5', '5', 53, MOD);
+  await app.until("!document.getElementById('board-main').hidden && document.querySelector('#views [data-v=\"board\"]').getAttribute('aria-selected') === 'true'", 'the board on Ctrl/Cmd+5');
+  // The board has no right sidebar, and the left one is a rail while it is on.
+  await app.until("document.querySelector('#win').classList.contains('side-min') && document.querySelector('#win').classList.contains('board-on')", 'the rail beside the board');
+  await app.until(`${count('ask')} === 1 && ${count('wait')} === 2 && ${count('run')} === 1 && ${count('done')} === 1`, 'one decision, two queued, one at work, one done');
+  // The waiting column is the queue in its order: the task queued first is on top.
+  const titles = await app.evaluate("return [...document.querySelectorAll('#board-main .bcol[data-col=\"wait\"] .bmain b')].map((b) => b.textContent);");
+  assert.deepEqual(titles, ['Fix the login', 'Bump electron']);
+
+  // The first card has the focus and the ring; right goes to the next column with cards, down within it.
+  await app.until(`${focused}.startsWith('ask:')`, 'the focus on the decision card');
+  await app.key('ArrowRight', 'ArrowRight', 39);
+  await app.until(`${focused}.startsWith('wait:')`, 'the focus on the first queued card');
+  await app.key('ArrowDown', 'ArrowDown', 40);
+  await app.until(`(document.activeElement?.textContent ?? '').includes('Bump electron') && !!document.activeElement.closest('.bcard.sel')`, 'the second queued card focused and selected');
+  // P pins it, as on the sidebar's queue row: it goes to the top of the line.
+  await app.key('KeyP', 'p', 80);
+  await app.until("[...document.querySelectorAll('#board-main .bcol[data-col=\"wait\"] .bmain b')].map((b) => b.textContent).join() === 'Bump electron,Fix the login'", 'the pinned card on top');
+  await app.until("window.ide.call('state').then((s) => s.tasks.find((x) => x.title === 'Bump electron')?.queuePinned === true)", 'the task pinned');
+
+  // Enter on the done card opens its Worker.
+  await app.evaluate("document.querySelector('#board-main .bcol[data-col=\"done\"] .bmain').focus(); return 1;");
+  // A real Enter, with its character, as a key press clicks the focused button.
+  await app.cdp('Input.dispatchKeyEvent', { type: 'keyDown', code: 'Enter', key: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+  await app.cdp('Input.dispatchKeyEvent', { type: 'keyUp', code: 'Enter', key: 'Enter', windowsVirtualKeyCode: 13 });
+  await app.until("document.querySelector('#views [data-v=\"worker\"]').getAttribute('aria-selected') === 'true'", 'the Worker view');
+  await app.until("!document.querySelector('#win').classList.contains('side-min')", 'the left sidebar back as it was');
+});
+
+flow('a done card runs its task again at the back of the queue', { settings: { maxWorkers: 1 } }, async (app) => {
+  await app.say('@fake task - Write the release notes\n@@fake result Wrote the release notes.');
+  await app.until("window.ide.call('state').then((s) => s.tasks.some((x) => x.status === 'done'))", 'the first task done');
+  await app.say('@fake task - Install the deps\n@@fake permission npm install\n@@fake result Installed.\n@fake task - Fix the login\n@@fake result Fixed.');
+  await app.until("window.ide.call('state').then((s) => s.tasks.some((x) => x.status === 'queued'))", 'a task queued');
+  await app.click('#views [data-v="board"]');
+  await app.until(`${count('done')} === 1`, 'the done card');
+  await app.hover('#board-main .bcol[data-col="done"] .bcard');
+  await app.click('#board-main .bcol[data-col="done"] [data-action="res-rerun"]');
+  await app.until(`${count('wait')} === 2`, 'the rerun queued');
+  const last = await app.evaluate("return [...document.querySelectorAll('#board-main .bcol[data-col=\"wait\"] .bmain b')].at(-1)?.textContent;");
+  assert.equal(last, 'Write the release notes');
+  // Edit and run again goes to the Dispatcher's composer, on the chat.
+  await app.click('#board-main .bcol[data-col="done"] [data-action="res-menu"]');
+  await app.until("!document.querySelector('#ctxmenu').hidden", 'the result menu');
+  await app.click('#ctxmenu [data-action="res-rerun-edit"]');
+  await app.until("document.querySelector('#views [data-v=\"chat\"]').getAttribute('aria-selected') === 'true' && !document.querySelector('#chat-reply').hidden", 'the chat with the rerun chip');
+});
+
+flow('a narrow window shows one column under its tabs, and the arrows on the tabs choose another', { settings: { maxWorkers: 1 } }, async (app) => {
+  await app.say('@fake task - Write the release notes\n@@fake result Wrote the release notes.');
+  await app.until("window.ide.call('state').then((s) => s.tasks.some((x) => x.status === 'done'))", 'the first task done');
+  await app.size(860, 640);
+  await app.click('#views [data-v="board"]');
+  const shown = "[...document.querySelectorAll('#board-main .bcol')].filter((c) => getComputedStyle(c).display !== 'none').map((c) => c.dataset.col).join()";
+  // The first column with cards is the one shown.
+  await app.until(`${shown} === 'done'`, 'only the done column');
+  await app.evaluate("document.querySelector('#board-main .board-tabs [aria-selected=\"true\"]').focus(); return 1;");
+  await app.key('ArrowLeft', 'ArrowLeft', 37);
+  await app.until(`${shown} === 'pr' && document.activeElement?.dataset.v === 'pr' && document.activeElement.getAttribute('aria-selected') === 'true'`, 'the PR column, its tab focused');
+  await app.key('Home', 'Home', 36);
+  await app.until(`${shown} === 'ask' && document.activeElement?.dataset.v === 'ask'`, 'the first column on Home');
+  assert.equal(await app.evaluate('return document.documentElement.scrollWidth <= window.innerWidth;'), true);
+});

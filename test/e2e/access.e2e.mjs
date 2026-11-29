@@ -228,17 +228,17 @@ flow('the app starts in the message field, the views are one Tab stop, and a nar
   // K1: the focus starts in the message field, and Ctrl/Cmd+L brings it back there from another view.
   await app.until("document.activeElement?.id === 'chat-input'", 'the focus in the message field at start');
   const stops = "[...document.querySelectorAll('#views [role=\"tab\"]')].map((b) => b.tabIndex + (b.getAttribute('aria-selected') === 'true' ? '*' : '')).join()";
-  assert.equal(await app.evaluate(stops), '0*,-1,-1,-1');
+  assert.equal(await app.evaluate(stops), '0*,-1,-1,-1,-1');
   await app.evaluate("document.querySelector('#views [aria-selected=\"true\"]').focus(); return 1;");
   await app.key('ArrowRight', 'ArrowRight', 39);
   await app.until("document.activeElement?.dataset.v === 'worker' && !document.querySelector('[data-view=\"worker\"].content').hidden", 'the next view, chosen and focused');
-  assert.equal(await app.evaluate(stops), '-1,0*,-1,-1');
+  assert.equal(await app.evaluate(stops), '-1,0*,-1,-1,-1');
   await app.key('End', 'End', 35);
-  await app.until("document.activeElement?.dataset.v === 'memory' && document.activeElement.getAttribute('aria-selected') === 'true'", 'the last view');
+  await app.until("document.activeElement?.dataset.v === 'board' && document.activeElement.getAttribute('aria-selected') === 'true'", 'the last view');
   await app.key('ArrowRight', 'ArrowRight', 39);
   await app.until("document.activeElement?.dataset.v === 'chat'", 'round the end to the first view');
   await app.key('ArrowLeft', 'ArrowLeft', 37);
-  await app.until("document.activeElement?.dataset.v === 'memory'", 'round the start to the last view');
+  await app.until("document.activeElement?.dataset.v === 'board'", 'round the start to the last view');
   await app.key('KeyL', 'l', 76, mod);
   await app.until("document.activeElement?.id === 'chat-input' && !document.querySelector('[data-view=\"chat\"].content').hidden", 'the message field from Ctrl+L');
   // The list of keys names it.
