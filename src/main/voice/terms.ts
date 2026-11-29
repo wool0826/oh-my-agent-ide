@@ -10,14 +10,14 @@ const CHAT_KINDS = new Set(['user', 'dispatcher', 'result']);
 /** The words of the work now: the user's, the repositories, open tasks and Workers, their files, the last messages. */
 export function termSources(): VoiceTermSources {
   const d = store.data;
-  const tasks = d.tasks.filter((t) => OPEN.has(t.status)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const workers = d.workers.filter((w) => w.status !== 'archived').sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt));
+  const tasks = d.tasks.filter((t) => OPEN.has(t.status)).sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
+  const workers = d.workers.filter((w) => w.status !== 'archived').sort((a, b) => (b.lastActiveAt ?? '').localeCompare(a.lastActiveAt ?? ''));
   return {
     user: loadSettings().voiceTerms,
-    repos: d.repos.map((r) => r.name),
+    repos: d.repos.map((r) => r.name ?? ''),
     work: [...tasks.flatMap((t) => [t.id, t.branch ?? '']), ...workers.map((w) => w.id)].filter(Boolean),
     files: tasks.flatMap((t) => t.changedFiles ?? []),
-    chat: d.chat.filter((c) => CHAT_KINDS.has(c.kind)).slice(-30).reverse().map((c) => c.text.slice(0, 2000)),
+    chat: d.chat.filter((c) => CHAT_KINDS.has(c.kind)).slice(-30).reverse().map((c) => (c.text ?? '').slice(0, 2000)),
   };
 }
 
@@ -26,6 +26,17 @@ let last: { at: number; prompt: string } | null = null;
 /** Whisper's prompt for the next pass: worked out again at most every 5 s (a pass runs every second). */
 export function voicePromptNow(): string {
   if (last && Date.now() - last.at < 5000) return last.prompt;
-  last = { at: Date.now(), prompt: voicePrompt(VOICE_PROMPT, voiceTerms(termSources())).prompt };
-  return last.prompt;
+  let prompt = VOICE_PROMPT;
+  try {
+    prompt = voicePrompt(VOICE_PROMPT, voiceTerms(termSources())).prompt;
+  } catch {
+    // A store not loaded yet, or an odd record: the base sentence alone still helps.
+  }
+  last = { at: Date.now(), prompt };
+  return prompt;
+}
+
+/** A new recording works the prompt out again: the work may have changed since the last one. */
+export function forgetPrompt(): void {
+  last = null;
 }

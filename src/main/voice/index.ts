@@ -7,7 +7,7 @@ import type { VoiceModelView } from '../../shared/voiceModel';
 import { VoiceFailure, type VoiceEngine, type VoiceSession } from './engine';
 import { fakeEngine } from './fake';
 import { voiceModels, whisperBin } from './model';
-import { voicePromptNow } from './terms';
+import { forgetPrompt, voicePromptNow } from './terms';
 import { whisperEngine } from './whisper';
 
 /** The microphone as the OS has it for this app. 'granted' on systems that do not ask. */
@@ -80,6 +80,7 @@ export const voice = {
   async begin(): Promise<string> {
     const e = pickEngine();
     if (!e) throw new VoiceFailure('engine');
+    forgetPrompt();
     const why = await e.ready();
     if (why) throw new VoiceFailure(why);
     const id = uid();
