@@ -1196,6 +1196,10 @@ body.swipe-drag, body.swipe-drag * { user-select: none; -webkit-user-select: non
 .pub-btns .btn { min-width: 72px; }
 .pub-btns .btn svg { width: var(--icon-sm); height: var(--icon-sm); }
 .pub-btns .btn.busy { opacity: 1; }
+/* skill PR dialog (T-0200): the name, the saved lessons to pick, and the path the skill gets */
+.skf { display: flex; flex-direction: column; gap: var(--space-4); font-size: var(--fs-caption); color: var(--text-secondary); }
+.skrows { max-height: min(320px, 45vh); overflow-y: auto; overscroll-behavior: contain; }
+.skp { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: var(--fs-code); color: var(--text-secondary); }
 
 /* text preview */
 .fprev { padding: var(--space-16); border-radius: var(--radius-lg); background: var(--surface-sunken); box-shadow: var(--rim); display: flex; flex-direction: column; gap: var(--space-10); }

@@ -8,6 +8,7 @@ import { cleanMemo } from '../../shared/memos';
 import { PAGE } from '../../shared/paging';
 import { addPrompt, removePrompt, updatePrompt } from '../prompts';
 import type { PromptInput } from '../../shared/prompts';
+import { pickLessons, repoLessons, skillMd, skillName, skillPrPrompt } from '../../shared/skillPr';
 
 /** IDE memory and memos. */
 export function registerMemoryIpc() {
@@ -64,6 +65,24 @@ export function registerMemoryIpc() {
         '',
         notes,
       ].join('\n'),
+    });
+    store.handout(assignedEvent(task, worker, !!reused), task.id);
+    return task.id;
+  });
+  // The lessons the user picked go into a repository skill by the same kind of Worker task. They are matched by their
+  // text in the saved notes, so a card saved or a line edited while the dialog was open cannot swap one for another.
+  handle('memory:skill', async (repoName: string, rawName: string, texts: string[]) => {
+    const repo = store.repo(repoName);
+    if (!repo) throw new Error(t('err.noRepo', { name: repoName }));
+    const name = skillName(rawName);
+    const picked = pickLessons(repoLessons(readMemory(`repos/${repo.name}.md`)), texts);
+    if (!name || !picked.length) throw new Error(t('err.skillPick'));
+    if (picked.length < new Set(texts).size) throw new Error(t('err.skillGone'));
+    const { task, worker, reused } = await createTask({
+      title: t('task.skill', { name: repo.name, skill: name }),
+      kind: 'code',
+      repo: repo.name,
+      prompt: skillPrPrompt(repo.name, name, skillMd(name, repo.name, picked)),
     });
     store.handout(assignedEvent(task, worker, !!reused), task.id);
     return task.id;
