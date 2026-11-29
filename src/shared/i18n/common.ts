@@ -39,6 +39,8 @@ export const en = {
   'page.more': 'Show {n} more',
   'page.older': 'Show earlier messages',
   'page.loading': 'Loading…',
+  'jump.latest': 'Jump to latest',
+  'jump.new': '{n} new',
 
   // navigation
   'nav.chat': 'Chat',
@@ -227,6 +229,8 @@ export const ko: Record<keyof typeof en, string> = {
   'page.more': '{n}개 더 보기',
   'page.older': '이전 대화 보기',
   'page.loading': '불러오는 중…',
+  'jump.latest': '최신 메시지로 이동',
+  'jump.new': '새 메시지 {n}개',
 
   'nav.chat': '대화',
   'nav.repo': '저장소',

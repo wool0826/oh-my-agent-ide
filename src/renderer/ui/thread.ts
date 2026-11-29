@@ -16,7 +16,7 @@ const shown = (x: HTMLElement) => !!x.getClientRects().length;
  */
 function rows(th: HTMLElement): HTMLElement[] {
   const kids = (el: Element) => [...el.children].flatMap((x): Element[] => (x.matches('.br') ? kids(x) : [x]));
-  return kids(th).filter((x): x is HTMLElement => x instanceof HTMLElement && !x.matches('.stamp, .who, .new-from, .empty-view') && shown(x));
+  return kids(th).filter((x): x is HTMLElement => x instanceof HTMLElement && !x.matches('.stamp, .who, .new-from, .empty-view, .jump') && shown(x));
 }
 
 /** The controls inside a message. A message that is itself a button ("Earlier messages") has none. */
