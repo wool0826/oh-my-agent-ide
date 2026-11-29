@@ -204,6 +204,53 @@ flow('attached files with long names stay one-line chips that keep their extensi
   assert.match(chips[0].text, /^KakaoTalk_.*….*\.pdf$/);
 });
 
+flow('the + at the left of the composer picks files with the system dialog and attaches them, in the chat and a Worker', {}, async (app) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-pick-'));
+  const [a, b, c] = ['notes.md', 'login.log', 'plan.txt'].map((n) => { const f = path.join(dir, n); fs.writeFileSync(f, 'x'); return f; });
+  // The dialog comes to the flow instead of the screen.
+  await app.cdp('Page.enable');
+  await app.cdp('Page.setInterceptFileChooserDialog', { enabled: true });
+  const chips = (box) => `[...document.querySelectorAll('#${box}-files .fchip .fn')].map((n) => n.textContent).join()`;
+  // An icon-only button with its name, first in the bar: left of the field, the send button still last.
+  const bar = await app.evaluate(`const att = document.querySelector('#chat-att'), r = att.getBoundingClientRect(), f = document.querySelector('#chat-form').getBoundingClientRect();
+    return { name: att.getAttribute('aria-label'), text: att.textContent.trim(), key: att.dataset.tipKey, left: r.left - f.left, beforeField: r.right <= document.querySelector('#chat-input').getBoundingClientRect().left, sendLast: document.querySelector('#chat-send').getBoundingClientRect().right > document.querySelector('#chat-ctx').getBoundingClientRect().right };`);
+  assert.deepEqual({ ...bar, left: undefined }, { name: 'Attach files', text: '', key: process.platform === 'darwin' ? '⌘U' : 'Ctrl+U', left: undefined, beforeField: true, sendLast: true });
+  assert.ok(bar.left > 0 && bar.left < 12, `the + is ${bar.left}px from the bar's edge`);
+
+  // Enter on the focused button opens the dialog; the picked files are chips and the field has the focus back.
+  await app.evaluate("document.querySelector('#chat-att').focus(); return 1;");
+  let chooser = app.nextEvent('Page.fileChooserOpened', 'the file dialog from Enter');
+  await app.cdp('Input.dispatchKeyEvent', { type: 'keyDown', code: 'Enter', key: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+  await app.cdp('Input.dispatchKeyEvent', { type: 'keyUp', code: 'Enter', key: 'Enter', windowsVirtualKeyCode: 13 });
+  let opened = await chooser;
+  assert.equal(opened.mode, 'selectMultiple');
+  await app.cdp('DOM.setFileInputFiles', { files: [a, b], backendNodeId: opened.backendNodeId });
+  await app.until(`${chips('chat')} === 'notes.md,login.log' && document.activeElement?.id === 'chat-input'`, 'two chips and the focus in the field');
+  // Ctrl/Cmd+U does the same; a file attached already stays once.
+  chooser = app.nextEvent('Page.fileChooserOpened', 'the file dialog from Ctrl/Cmd+U');
+  await app.key('KeyU', 'u', 85, process.platform === 'darwin' ? 4 : 2);
+  opened = await chooser;
+  await app.cdp('DOM.setFileInputFiles', { files: [a, c], backendNodeId: opened.backendNodeId });
+  await app.until(`${chips('chat')} === 'notes.md,login.log,plan.txt'`, 'the third chip only');
+
+  // A Worker's composer has its own +, and the files go to its chips.
+  await app.say('@fake task - Check the build\n@@fake result Done.');
+  await app.until("(document.querySelectorAll('#chat-ins .res').length >= 1)", 'the task done');
+  const wid = (await app.state()).workers[0].id;
+  await app.click('#side [data-action="done-toggle"]');
+  await app.until(`!!document.querySelector('#side [data-action="open-worker"][data-id="${wid}"]')`, 'the Worker in the sidebar');
+  await app.click(`#side [data-action="open-worker"][data-id="${wid}"]`);
+  await app.until("!!document.querySelector('#ws-form').offsetParent", 'the Worker conversation');
+  chooser = app.nextEvent('Page.fileChooserOpened', "the file dialog from the Worker's +");
+  // Space activates it too (a script's click has no user gesture, and the dialog would not open).
+  await app.evaluate("document.querySelector('#ws-att').focus(); return 1;");
+  await app.key('Space', ' ', 32);
+  opened = await chooser;
+  await app.cdp('DOM.setFileInputFiles', { files: [b], backendNodeId: opened.backendNodeId });
+  await app.until(`${chips('ws')} === 'login.log' && document.activeElement?.id === 'ws-input'`, "the chip on the Worker's composer");
+  assert.equal(await app.evaluate(chips('chat')), 'notes.md,login.log,plan.txt');
+});
+
 flow('Up in an empty composer lists the prompts sent from it, narrows as typed and fills the composer', {}, async (app) => {
   const set = (box, v) => app.evaluate(`const i = document.querySelector('#${box}-input'); i.focus(); i.value = ${JSON.stringify(v)}; i.dispatchEvent(new Event('input', { bubbles: true })); return 1;`);
   const send = async (v) => { await set('chat', v); await app.evaluate("document.querySelector('#chat-form').requestSubmit(); return 1;"); };
