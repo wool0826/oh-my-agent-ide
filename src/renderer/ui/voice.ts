@@ -354,7 +354,7 @@ function drawText() {
   const gs = put.end - grey;
   input.value = put.value;
   autosize(input);
-  mirror.innerHTML = `${esc(put.value.slice(0, gs))}<span class="pend">${esc(put.value.slice(gs, put.end))}</span>${esc(put.value.slice(put.end))}​`;
+  mirror.innerHTML = `${esc(put.value.slice(0, gs))}<span class="pend">${esc(put.value.slice(gs, put.end))}</span>${esc(put.value.slice(put.end))}\u200b`;
   placeMirror(input, mirror);
   if (said) { input.setSelectionRange(put.end, put.end); input.scrollTop = input.scrollHeight; mirror.scrollTop = input.scrollTop; }
 }
