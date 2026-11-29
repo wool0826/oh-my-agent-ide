@@ -45,6 +45,11 @@ function card(col: BoardCol, id: string, open: string, title: string, meta: stri
   };
 }
 
+/** A task's card opens its Worker, or the task itself when it has none. */
+function openTask(x: Task): string {
+  return x.workerId ? `data-action="open-worker" data-id="${esc(x.workerId)}"` : `data-action="open-queued" data-id="${esc(x.id)}"`;
+}
+
 function askCard(d: Decision): Card {
   const kind = decisionKind(d);
   const label = t(`dec.kind.${kind}` as Key);
@@ -58,10 +63,9 @@ function waitCard(x: Task): Card {
   const warn = line?.cancelled || waitsForLimit(x);
   const text = `<span${warn ? ` class="${line?.cancelled ? 'bad' : 'warn'}"` : ''}>${esc(line?.text ?? '')}</span>`;
   const meta = pinned ? `<span class="bpin">${sym('s-pin')}${esc(t('side.qPinned'))}</span>${DOT}${text}` : text;
-  const open = x.workerId ? `data-action="open-worker" data-id="${esc(x.workerId)}"` : `data-action="open-queued" data-id="${esc(x.id)}"`;
   const menu = `<button type="button" class="btn btn-icon btn-sm btn-ghost" data-action="queue-menu" data-id="${esc(x.id)}" data-tip="${t('side.qMenu')}" aria-label="${esc(`${t('side.qMenu')}: ${x.title}`)}" aria-haspopup="menu">${sym('s-more')}</button>`;
   const moves = S ? inLine(S.tasks, x.id) : false;
-  return card('wait', x.id, open, x.title, meta, { acts: menu, ctx: ` data-ctx="queue" data-id="${esc(x.id)}"`, cls: `${moves ? ' q-card' : ''}${pinned ? ' pinned' : ''}`, tip: x.workerId ?? '' });
+  return card('wait', x.id, openTask(x), x.title, meta, { acts: menu, ctx: ` data-ctx="queue" data-id="${esc(x.id)}"`, cls: `${moves ? ' q-card' : ''}${pinned ? ' pinned' : ''}`, tip: x.workerId ?? '' });
 }
 
 function runCard(w: Worker): Card {
@@ -78,7 +82,7 @@ function runCard(w: Worker): Card {
 function prCard(x: Task): Card {
   const ci = x.prChecks ? CI_BADGE[x.prChecks.ci] : null;
   const meta = `<span>#${esc(prNum(x.prUrl))}</span>${ci ? `${DOT}<span class="${ci[0]}">${esc(t(ci[1]))}</span>` : ''}`;
-  return card('pr', x.id, `data-action="open-worker" data-id="${esc(x.workerId ?? '')}"`, x.title, meta, { tip: x.repo ?? '' });
+  return card('pr', x.id, openTask(x), x.title, meta, { tip: x.repo ?? '' });
 }
 
 function doneCard(x: Task): Card {
@@ -86,8 +90,7 @@ function doneCard(x: Task): Card {
   const end = endedAt(x);
   const time = end ? `<span>${esc(when(end))}</span>` : '';
   const meta = failed ? `<span class="bad">${esc(t('task.failed'))}</span>${time ? `${DOT}${time}` : ''}` : time;
-  const open = x.workerId ? `data-action="open-worker" data-id="${esc(x.workerId)}"` : '';
-  return card('done', x.id, open, x.title, meta, { acts: rerunActs(x), ctx: ` data-ctx="result" data-task="${esc(x.id)}"` });
+  return card('done', x.id, openTask(x), x.title, meta, { acts: rerunActs(x), ctx: ` data-ctx="result" data-task="${esc(x.id)}"` });
 }
 
 /** Every column's cards, in BOARD_COLS order. */
@@ -112,6 +115,7 @@ export function renderBoard() {
   const keys = cols.flat().map((c) => c.id);
   if (current && !keys.includes(current)) current = null;
   const focusedKey = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('#board-main .bcard')?.dataset.key ?? null;
+  const scrolls = new Map([...el.querySelectorAll<HTMLElement>('.bcol')].map((c) => [c.dataset.col, c.querySelector<HTMLElement>('.bcards')?.scrollTop ?? 0]));
   const shown = boardShown(counts, picked);
   const tabs = BOARD_COLS.map((c, i) => `<button type="button" role="tab" aria-selected="${c === shown}" data-action="board-col" data-v="${c}" tabindex="${c === shown ? 0 : -1}">${esc(t(HEAD[c][2]))} ${counts[i]}</button>`).join('');
   const body = BOARD_COLS.map((c, i) => {
@@ -120,6 +124,8 @@ export function renderBoard() {
     return `<section class="bcol${c === shown ? ' on' : ''}" data-col="${c}" aria-label="${esc(t(title))}"><div class="bcol-h">${ic(glyph)}<b role="heading" aria-level="2">${esc(t(title))}</b><small>${counts[i]}</small></div><div class="bcards${c === 'wait' ? ' q-board' : ''} scroll">${cols[i].map((x) => x.html).join('')}${empty}</div></section>`;
   }).join('');
   el.innerHTML = `<span class="seg seg-fill board-tabs" role="tablist" aria-label="${esc(t('nav.board'))}">${tabs}</span><div class="board" id="board">${body}</div>`;
+  // Each column keeps its scroll.
+  for (const c of el.querySelectorAll<HTMLElement>('.bcol')) { const top = scrolls.get(c.dataset.col); if (top) c.querySelector<HTMLElement>('.bcards')!.scrollTop = top; }
   // One Tab stop: the current card, else the first one shown.
   const start = (current && el.querySelector<HTMLElement>(`.bcard[data-key="${CSS.escape(current)}"] .bmain`))
     || el.querySelector<HTMLElement>(`.bcol.on .bmain`) || el.querySelector<HTMLElement>('.bmain');
@@ -149,6 +155,7 @@ function choose(key: string | null) {
 
 /** Arrow keys, Home and End between the cards (shared/board.ts boardStep); a narrow window walks only its column. */
 export function boardKeys(e: KeyboardEvent): boolean {
+  if (tabKeys(e)) return true;
   const main = (e.target as HTMLElement).closest<HTMLElement>('#board-main .bmain');
   if (!main || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return false;
   const cols = [...document.querySelectorAll<HTMLElement>('#board-main .bcol')];
@@ -158,6 +165,7 @@ export function boardKeys(e: KeyboardEvent): boolean {
   const lists = cols.map((c) => (one && !c.classList.contains('on') ? [] : [...c.querySelectorAll<HTMLElement>('.bcard')]));
   const card = main.closest<HTMLElement>('.bcard')!;
   const col = lists.findIndex((l) => l.includes(card));
+  if (col < 0) return false;
   const next = boardStep(lists.map((l) => l.length), { col, row: lists[col].indexOf(card) }, e.key);
   if (!next) return ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key) ? (e.preventDefault(), true) : false;
   e.preventDefault();
@@ -166,6 +174,19 @@ export function boardKeys(e: KeyboardEvent): boolean {
   const b = to.querySelector<HTMLElement>('.bmain')!;
   b.focus();
   b.scrollIntoView({ block: 'nearest' });
+  return true;
+}
+
+/** ←→ Home End on a narrow window's column tabs choose the column, as on the view tabs. */
+function tabKeys(e: KeyboardEvent): boolean {
+  const tab = (e.target as HTMLElement).closest<HTMLElement>('#board-main .board-tabs [role="tab"]');
+  if (!tab || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return false;
+  const i = BOARD_COLS.indexOf(tab.dataset.v as BoardCol);
+  const n = BOARD_COLS.length;
+  const to = e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i + n - 1) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
+  if (to < 0) return false;
+  e.preventDefault();
+  pickBoardCol(BOARD_COLS[to]);
   return true;
 }
 

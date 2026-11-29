@@ -61,3 +61,19 @@ flow('a done card runs its task again at the back of the queue', { settings: { m
   await app.click('#ctxmenu [data-action="res-rerun-edit"]');
   await app.until("document.querySelector('#views [data-v=\"chat\"]').getAttribute('aria-selected') === 'true' && !document.querySelector('#chat-reply').hidden", 'the chat with the rerun chip');
 });
+
+flow('a narrow window shows one column under its tabs, and the arrows on the tabs choose another', { settings: { maxWorkers: 1 } }, async (app) => {
+  await app.say('@fake task - Write the release notes\n@@fake result Wrote the release notes.');
+  await app.until("window.ide.call('state').then((s) => s.tasks.some((x) => x.status === 'done'))", 'the first task done');
+  await app.size(860, 640);
+  await app.click('#views [data-v="board"]');
+  const shown = "[...document.querySelectorAll('#board-main .bcol')].filter((c) => getComputedStyle(c).display !== 'none').map((c) => c.dataset.col).join()";
+  // The first column with cards is the one shown.
+  await app.until(`${shown} === 'done'`, 'only the done column');
+  await app.evaluate("document.querySelector('#board-main .board-tabs [aria-selected=\"true\"]').focus(); return 1;");
+  await app.key('ArrowLeft', 'ArrowLeft', 37);
+  await app.until(`${shown} === 'pr' && document.activeElement?.dataset.v === 'pr' && document.activeElement.getAttribute('aria-selected') === 'true'`, 'the PR column, its tab focused');
+  await app.key('Home', 'Home', 36);
+  await app.until(`${shown} === 'ask' && document.activeElement?.dataset.v === 'ask'`, 'the first column on Home');
+  assert.equal(await app.evaluate('return document.documentElement.scrollWidth <= window.innerWidth;'), true);
+});

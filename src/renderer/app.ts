@@ -72,9 +72,10 @@ export function focusComposer() {
   $('#chat-input').focus();
 }
 
-/** Shows a view tab. Navigation goes through go(), which calls this. */
 /** The board was on screen at the last setView (ui.view is already the new one when it is called from go()). */
 let onBoard = false;
+
+/** Shows a view tab. Navigation goes through go(), which calls this. */
 
 export function setView(v: View) {
   ui.view = v;
