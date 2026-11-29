@@ -47,23 +47,35 @@ export function age(ts: string, now: number): string {
   return Number.isFinite(days) && days > 0 ? `${days}d ago` : 'today';
 }
 
+/** A backstop only: the search already cut the excerpt from redacted text (Store.searchText). */
 function excerpt(text: string): string {
   const flat = redact(text).replace(/\s+/g, ' ').trim();
   return flat.length > HISTORY_EXCERPT_MAX ? `${flat.slice(0, HISTORY_EXCERPT_MAX - 1)}…` : flat;
 }
 
+/** A Worker's open task, whose lines in its own log are already in its context. */
+export interface OwnTask { id: string; workerId: string | null; createdAt: string }
+
+/**
+ * Whether a hit is from the caller's own open task: a line of its own log of that task, or written since the task
+ * was created (a task started again gets a new startedAt, so taskAt can give its earlier lines to the task before).
+ */
+export function isOwn(h: TextHit, own: OwnTask | null): boolean {
+  return !!own && h.where === own.workerId && (h.task === own.id || h.ts >= own.createdAt);
+}
+
 /**
  * The answer: newest first, one line per hit ("2026-11-21 (8d ago) T-0146 W-17: …"), at most `limit` lines and
- * HISTORY_TEXT_MAX characters. Hits of `skipTask` (the caller's own task, already in its context) are left out.
+ * HISTORY_TEXT_MAX characters, without the caller's own task (isOwn).
  */
-export function historyText(hits: readonly TextHit[], limit: number, now: number, skipTask: string | null = null): string {
-  const shown = hits.filter((h) => !skipTask || h.task !== skipTask)
+export function historyText(hits: readonly TextHit[], limit: number, now: number, own: OwnTask | null = null): string {
+  const shown = hits.filter((h) => !isOwn(h, own))
     .sort((a, b) => b.ts.localeCompare(a.ts))
     .slice(0, historyLimit(limit));
   if (!shown.length) return 'Nothing found in past conversations.';
-  const head = `${shown.length} excerpt(s) from past conversations, newest first. Each is dated history: check the current code or state before relying on it.`;
-  const lines = [head];
-  let size = head.length;
+  const head = (n: number) => `${n} excerpt(s) from past conversations, newest first. Each is dated history: check the current code or state before relying on it.`;
+  const lines: string[] = [];
+  let size = head(HISTORY_MAX).length;
   for (const h of shown) {
     const where = h.where === 'chat' ? 'Dispatcher chat' : h.where;
     const line = `- ${h.ts.slice(0, 10)} (${age(h.ts, now)})${h.task ? ` ${h.task}` : ''} ${where}: ${excerpt(h.snippet)}`;
@@ -71,5 +83,5 @@ export function historyText(hits: readonly TextHit[], limit: number, now: number
     lines.push(line);
     size += line.length + 1;
   }
-  return lines.join('\n');
+  return [head(lines.length), ...lines].join('\n');
 }

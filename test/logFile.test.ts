@@ -156,8 +156,10 @@ test("search_history: dated excerpts with their task, secrets out, the caller's 
   assert.match(lines[2], /^- 2026-11-12 .* T-0502 W-95: the release script fails again/);
   assert.match(lines[3], /^- 2026-11-10 .* T-0501 W-95: /);
   assert.ok(!text.includes('aaaaaaaa'), text);
-  const own = await searchHistory('release script', 5, 'T-0502');
-  assert.equal(own.split('\n').length, 2, own);
-  assert.match(own, /T-0501/);
+  // A Worker on T-0502: its own lines go, the Dispatcher's line about it stays.
+  const own = await searchHistory('release script', 5, store.data.tasks[1]);
+  assert.equal(own.split('\n').length, 3, own);
+  assert.match(own, /T-0502 Dispatcher chat/);
+  assert.match(own, /T-0501 W-95/);
   assert.match(await searchHistory('x', 5), /at least 2 characters/);
 });

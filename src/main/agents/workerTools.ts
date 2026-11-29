@@ -6,7 +6,7 @@ import { store } from '../store';
 import { searchMemory } from '../memory';
 import { memoryDirFor, searchClaudeMemory } from '../claudeContext';
 import { paths } from '../paths';
-import { HISTORY_MAX } from '../../shared/historySearch';
+import { HISTORY_MAX, type OwnTask } from '../../shared/historySearch';
 import { HISTORY_TOOL, searchHistory } from '../history';
 import { type Worker } from '../../shared/types';
 import { TellKind } from './workerText';
@@ -15,7 +15,7 @@ import { TellKind } from './workerText';
 export type StepsOp = { kind: 'set'; steps: unknown } | { kind: 'done'; step: unknown };
 export type StepsFn = (op: StepsOp) => string;
 /** The Worker's open task, whose own lines search_history leaves out. */
-export type CurrentFn = () => string | null;
+export type CurrentFn = () => OwnTask | null;
 
 const SET_STEPS = 'Declare or revise the planned steps of your current task (3–7 short labels, in order, at most 12), so the user sees how far you are. A step already marked done stays done when the revised plan names it again, or rewords the step at the same position and keeps its words (for example "Run checks" -> "Run checks (unit, e2e)"). Revise a plan, don\'t replace it: while some steps are done and others are not, a plan that keeps none of the done ones is refused.';
 const STEP_DONE = 'Mark a step of your current task done (its 1-based number from set_steps) as soon as you finish it. The Dispatcher is told without being interrupted.';

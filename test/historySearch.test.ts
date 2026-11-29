@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HISTORY_DEFAULT, HISTORY_EXCERPT_MAX, HISTORY_MAX, HISTORY_TEXT_MAX, age, chatTask, historyLimit, historyText, taskAt, taskIn } from '../src/shared/historySearch';
+import { HISTORY_DEFAULT, HISTORY_EXCERPT_MAX, HISTORY_MAX, HISTORY_TEXT_MAX, age, chatTask, historyLimit, historyText, isOwn, taskAt, taskIn } from '../src/shared/historySearch';
 import type { TextHit } from '../src/shared/textSearch';
 
 const NOW = Date.parse('2026-11-29T12:00:00Z');
@@ -46,10 +46,15 @@ test('history: each line carries its date, age, task and source, newest first', 
   assert.equal(age('bad', NOW), 'today');
 });
 
-test("history: the caller's own task is left out, and nothing found says so", () => {
-  assert.equal(historyText([hit()], 6, NOW, 'T-0140'), 'Nothing found in past conversations.');
+test("history: the caller's own task is left out of its own log only, and nothing found says so", () => {
+  const own = { id: 'T-0140', workerId: 'W-03', createdAt: '2026-11-21T08:00:00.000Z' };
+  assert.equal(historyText([hit()], 6, NOW, own), 'Nothing found in past conversations.');
   assert.equal(historyText([], 6, NOW), 'Nothing found in past conversations.');
-  assert.equal(historyText([hit()], 6, NOW, 'T-0999').split('\n').length, 2);
+  // Started again later: its early lines are given to the task before by taskAt, but they are still its own.
+  assert.equal(isOwn(hit({ task: 'T-0139' }), own), true);
+  assert.equal(isOwn(hit({ task: 'T-0139', ts: '2026-11-21T07:00:00.000Z' }), own), false);
+  // The Dispatcher chat about the task, and another Worker's log, are not in its context.
+  assert.equal(historyText([hit({ where: 'chat' }), hit({ where: 'W-04' })], 6, NOW, own).split('\n').length, 3);
 });
 
 test('history: hits, excerpts and the whole answer stay under their caps', () => {
