@@ -1,0 +1,60 @@
+# Development
+
+Back to the [README](../README.md).
+
+## Checks
+
+```bash
+npm install
+npm run typecheck
+npm run lint
+npm test
+npm run e2e
+npm start
+```
+
+Use Node.js 24, as CI does.
+
+`npm test` runs the unit tests of the rules in `src/shared`. `npm run e2e` starts the built app on an empty profile with fake agents and a stand-in for `gh`, and drives its window through whole flows (`test/e2e/*.e2e.mjs`, one file per area); it uses no account and no network. `npm run e2e:visual` (Windows) compares the main screens in both themes with the pictures in `test/e2e/visual/`; `npm run e2e:visual:update` writes them again after a change meant to change the look. `npm run readme:shots` draws the pictures in `docs/images/` again.
+
+## Build and data
+
+Build output goes to `dist/`, installers to `release/`.
+
+- `npm run dist:win` builds the Windows installer.
+- `npm run dist:mac` builds the macOS dmg (on a Mac).
+- To keep settings and data in another folder, set `OMA_DATA_DIR=<folder>`. Its `settings.json` holds `home`.
+- The saved state is in `<home>/data`: `state.json` holds what is live, and chat that left it and tasks that ended are in `chat.jsonl` and `tasks-done.jsonl`, one record a line, only appended to. All three are copied to `data/backups` once a day and kept for a week.
+- A build older than that layout (0.7.0 and before) opens such a folder read-only. To go back to one, close the app and start it once with `--state-v1`: it writes everything into one `state.json` again, keeps the files it was put together from beside it, and quits.
+- To run without accounts or usage, set `OMA_FAKE_AGENT=1`: every agent follows the `@fake` lines of the message it gets (see `src/shared/fakeScript.ts`), asking for permissions and reporting results through the app's real paths. The toolbar shows "Fake agents".
+
+## Layout
+
+| Path | What it does |
+|---|---|
+| `src/main/index.ts` | Start-up, the window, the state push and the wiring |
+| `src/main/ipc/` | The channels the window calls, one file per area, each with one register function |
+| `src/main/agents/session.ts` | One Claude Code session: account failover, compaction (80% of a 250K window, before a Worker's next task from 60K, and by Claude Code mid-turn), usage reading |
+| `src/main/agents/dispatcher.ts` | The Dispatcher session, its task-board MCP tools, and the turns Worker news starts |
+| `src/main/agents/workers.ts` | The Workers' state and sessions, and the methods the rest of the app calls |
+| `src/main/agents/workers/` | What Workers do, one file per area: permissions, questions to and from the Dispatcher, plans and steps, results, the queue and slots, messages, cancelling, archiving |
+| `src/main/agents/workerText.ts`, `workerPrompt.ts`, `workerTools.ts` | What Workers are told in fixed words, their standing instructions and report format, and the app's own tools they can call |
+| `src/main/agents/advisor.ts` | Decides whether a Worker's question can be answered from memory |
+| `src/main/agents/memorySuggest.ts` | Offers to remember reusable facts from decision answers and corrections |
+| `src/main/agents/permissions.ts` | Actions that always ask |
+| `src/shared/shellWords.ts` | Reads a Bash or PowerShell line into its commands, for the rules above and "Allow for this task" |
+| `src/main/accounts.ts` | Account pool, usage, assignment |
+| `src/main/prmonitor.ts` | PR status, cleanup after merge, review comments, failed CI |
+| `src/main/prchecks.ts` | Merge readiness from PR checks, which CI failures to hand back, log tails |
+| `src/main/attachments.ts` | Paths of files dropped into messages |
+| `src/main/memory.ts` | Markdown memory with git history |
+| `src/shared/stateSplit.ts`, `src/main/stateFiles.ts` | Where the saved state lives: what leaves `state.json` for `chat.jsonl` and `tasks-done.jsonl`, how the three read back as one state, and the way back to one file |
+| `src/shared/i18n.ts`, `src/shared/i18n/` | English and Korean UI text, by area |
+| `src/shared/askWhy.ts` | Why each decision needs the user, for its card, sidebar row and notification |
+| `src/shared/routing.ts` | Which idle Worker takes a new task, or whether to create one |
+| `src/main/voice/`, `src/shared/voice*.ts`, `scripts/build-whisper.mjs` | Voice input: the whisper.cpp server and its model download, the vocabulary, the Claude pass that fixes names, and the build of `whisper-server` |
+| `src/renderer/app.ts` | The window's entry: draws every screen, what each control does, start-up |
+| `src/renderer/ui/` | One module per screen or part (`sidebar`, `chat`, `workers`, `board`, `repos`, `memory`, `settings`, `palette`, `voice`, `terminal`, `shotview`, `diffView`), plus `core` (shared state and helpers), `controls` and `history` |
+| `test/e2e/` | End-to-end flows: the built app with fake agents and a stand-in for `gh` |
+| `src/main/agents/selfReview.ts` | Self-review before a PR: the task-message rule, skip limits, reviewer subagent |
+| `resources/plugin/` | Skills every Worker gets: token-saving habits and the self-review step |

@@ -1723,3 +1723,8 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
    - Chosen: `test/e2e/readme-shots.mjs` uses the e2e harness but is not `*.e2e.mjs`, so `npm run e2e` and CI leave it out; it compares nothing and only redraws `docs/images/`. WebP at quality 86 keeps 14 pictures near 430 KB in all. Lines with `@fake` and the fake-agents chip are hidden so no local path shows.
    - Why: the pictures can be redrawn after each release without a real account, and the repository stays small.
    - Rejected: PNG (several times larger), running it in CI (pictures change with every UI tweak and would need review anyway), light-theme and macOS copies (the README was dark-only; no Mac here).
+
+309. **The README is a one-minute page; the full feature list, settings, shortcuts, Telegram setup and development notes are pages under `docs/`** (T-0212, follows 308).
+   - Chosen: README keeps the title, a one-line description, 5 pictures (main window, Workers side by side, board, result card, usage), 8 feature lines, requirements, install, commands and a Docs list. The cut text moved word for word to `docs/features.md` (with all 14 pictures), `docs/shortcuts.md`, `docs/telegram.md` and `docs/development.md`.
+   - Why: the user found the 184-line README too long to read.
+   - Rejected: deleting the cut text or pictures (still accurate and useful), one page per feature such as voice or memory (short sections read better in one features page).
