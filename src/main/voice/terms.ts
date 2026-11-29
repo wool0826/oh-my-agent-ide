@@ -2,7 +2,7 @@ import { loadSettings } from '../settings';
 import { store } from '../store';
 import type { TaskStatus } from '../../shared/types';
 import { VOICE_PROMPT } from '../../shared/voiceModel';
-import { voicePrompt, voiceTerms, type VoiceTermSources } from '../../shared/voiceTerms';
+import { PROMPT_TOKENS, estTokens, voicePrompt, voiceTerms, type VoiceTermSources, type VoiceTermsView } from '../../shared/voiceTerms';
 
 const OPEN: ReadonlySet<TaskStatus> = new Set(['blocked', 'queued', 'running', 'waiting', 'pr_open']);
 const CHAT_KINDS = new Set(['user', 'dispatcher', 'result']);
@@ -34,6 +34,15 @@ export function voicePromptNow(): string {
   }
   last = { at: Date.now(), prompt };
   return prompt;
+}
+
+/** The prompt as it is now, for Settings › Voice: the automatic words in it (the user's own are listed there apart). */
+export function termsView(): VoiceTermsView {
+  const src = termSources();
+  const all = voiceTerms(src);
+  const p = voicePrompt(VOICE_PROMPT, all);
+  const mine = new Set(src.user.map((w) => w.toLowerCase()));
+  return { auto: all.slice(0, p.used).filter((w) => !mine.has(w.toLowerCase())), tokens: estTokens(p.prompt), budget: PROMPT_TOKENS };
 }
 
 /** A new recording works the prompt out again: the work may have changed since the last one. */

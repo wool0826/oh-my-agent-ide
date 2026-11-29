@@ -24,6 +24,8 @@ import { activeOf, allPaused, assignMode, runningOn } from '../../shared/account
 import { telegramClosed, telegramDialog, telegramGroup } from './telegram';
 import { EDITORS, cleanEditor, editorLabel, editorProgram, presetTemplate, terminalsFor, type EditorId } from '../../shared/openWith';
 import { badge, editorsFound, loadEditors, terminalName } from './openWith';
+import { cleanVoiceLang, cleanVoiceMode } from '../../shared/voice';
+import { loadVoicePane, voicePane } from './voiceSettings';
 
 /** Apply the UI font and text size as CSS variables. Also used for the live preview in Settings. */
 /** Puts the chosen appearance on the page; the tokens do the rest (tokens.css). */
@@ -53,6 +55,7 @@ export const PANES: { id: Pane; key: Key; glyph: string }[] = [
   { id: 'general', key: 'set.general', glyph: 's-gear' },
   { id: 'display', key: 'set.display', glyph: 's-textsize' },
   { id: 'alerts', key: 'set.alerts', glyph: 's-bell' },
+  { id: 'voice', key: 'set.voice', glyph: 's-mic' },
   { id: 'memory', key: 'set.memory', glyph: 's-sparkle' },
   { id: 'models', key: 'set.models', glyph: 's-cpu' },
 ];
@@ -471,7 +474,7 @@ export function settingsHtml() {
         <p class="snav-none" id="set-none" role="status" hidden>${t('search.none')}</p>
         <span class="ver"><span id="ver-n">${ui.version ? `v${esc(ui.version)}` : ''}</span><span id="ver-upd">${updateLink('upd')}</span></span>
       </nav>
-      <main class="spanes"><div class="sinner">${pane('accounts', accounts)}${pane('general', general)}${pane('display', display)}${pane('alerts', alerts)}${pane('memory', memory)}${pane('models', models)}</div></main>
+      <main class="spanes"><div class="sinner">${pane('accounts', accounts)}${pane('general', general)}${pane('display', display)}${pane('alerts', alerts)}${pane('voice', voicePane(row, grp, segc))}${pane('memory', memory)}${pane('models', models)}</div></main>
     </div>
     ${ui.accMenu || ui.accRename ? '<div class="click-catch" data-action="acc-dismiss"></div>' : ''}
     ${removeDialog()}
@@ -504,7 +507,7 @@ export function openSettings(pane?: Pane) {
   if (!pane && ui.settingsShown && holdWhileComposing($('#sheet'), () => { if (ui.settingsShown) openSettings(); }, 'input, textarea')) return;
   if (pane) ui.pane = pane;
   // Each time the window opens (button, shortcut or first run), not on every re-render.
-  if (!ui.settingsShown) { void loadClaudeInfo(); void loadPreflight(); void refreshEditors(); if (ui.pane === 'models') void loadModels('fresh'); }
+  if (!ui.settingsShown) { void loadClaudeInfo(); void loadPreflight(); void refreshEditors(); if (ui.pane === 'models') void loadModels('fresh'); if (ui.pane === 'voice') void loadVoicePane(); }
   closePop();
   const root = $('#sheet');
   const keep = new Map<string, string | boolean>();
@@ -703,6 +706,7 @@ export function showPane(id: Pane) {
   const sp = document.querySelector('.spanes');
   if (sp instanceof HTMLElement) scrollQuietly(sp, 0);
   if (id === 'models') void loadModels('fresh');
+  if (id === 'voice') void loadVoicePane();
 }
 
 export function closeSettings() {
@@ -758,6 +762,10 @@ export function readSettingsForm() {
     soundVolume: Number(v('set-vol')),
     memoryRemote: v('set-mem'),
     memorySuggest: ($('#set-msug') as HTMLInputElement).checked,
+    voiceOn: ($('#set-von') as HTMLInputElement).checked,
+    voiceMode: cleanVoiceMode(v('set-vmode')),
+    voiceLang: cleanVoiceLang(v('set-vlang')),
+    voiceCorrect: ($('#set-vfix') as HTMLInputElement).checked,
     dispatcherModel: v('set-dm'),
     workerModel: v('set-wm'),
     designModel: v('set-fm'),

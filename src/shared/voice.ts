@@ -12,6 +12,14 @@ export const VOICE_MODES: readonly VoiceMode[] = ['both', 'ptt', 'toggle'];
 export const VOICE_MODE_DEFAULT: VoiceMode = 'both';
 export const cleanVoiceMode = (v: unknown): VoiceMode => (VOICE_MODES.includes(v as VoiceMode) ? (v as VoiceMode) : VOICE_MODE_DEFAULT);
 
+/** The language Whisper listens for: Korean (English names in it come out in English), English, or its own guess. */
+export type VoiceLang = 'ko' | 'en' | 'auto';
+export const VOICE_LANGS: readonly VoiceLang[] = ['ko', 'en', 'auto'];
+export const cleanVoiceLang = (v: unknown): VoiceLang => (VOICE_LANGS.includes(v as VoiceLang) ? (v as VoiceLang) : 'ko');
+
+/** The voice key as the platform writes it. */
+export const voiceKeyLabel = (mac: boolean): string => (mac ? '⌘⇧M' : 'Ctrl+Shift+M');
+
 /** A press held this long or longer is push to talk. */
 export const HOLD_MS = 300;
 /** The rate the engine takes: whisper.cpp wants 16 kHz mono. */

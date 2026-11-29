@@ -34,6 +34,9 @@ export function cleanTerms(v: unknown): string[] {
 /** Whisper reads at most 224 prompt tokens (half its text context) and cuts the rest from the start; kept under it. */
 export const PROMPT_TOKENS = 200;
 
+/** What Settings › Voice shows: the work's own words that made it into the prompt, and the prompt's size. */
+export interface VoiceTermsView { auto: string[]; tokens: number; budget: number }
+
 /** A word that looks like code or a name: has a dot, an underscore, a dash or a capital inside, or is an ID. */
 const CODEISH = /^(?:[A-Za-z][\w$]*[._/-][\w$./-]*[A-Za-z0-9]|[a-z]+[A-Z][\w$]*|[A-Z][a-z0-9]+[A-Z][\w$]*|[A-Z]{2,}[a-z]*|[TW]-\d+|#\d+)$/;
 

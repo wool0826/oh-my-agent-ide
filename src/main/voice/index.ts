@@ -1,5 +1,6 @@
 import { shell, systemPreferences } from 'electron';
 import { fakeMode } from '../fake';
+import { loadSettings } from '../settings';
 import { log } from '../log';
 import { uid } from '../util';
 import type { VoiceError, VoicePartial } from '../../shared/voice';
@@ -7,7 +8,7 @@ import type { VoiceModelView } from '../../shared/voiceModel';
 import { VoiceFailure, type VoiceEngine, type VoiceSession } from './engine';
 import { fakeEngine } from './fake';
 import { voiceModels, whisperBin } from './model';
-import { forgetPrompt, voicePromptNow } from './terms';
+import { forgetPrompt, termsView, voicePromptNow } from './terms';
 import { whisperEngine } from './whisper';
 
 /** The microphone as the OS has it for this app. 'granted' on systems that do not ask. */
@@ -18,7 +19,7 @@ const whisper = whisperEngine({
   bin: whisperBin,
   model: () => voiceModels.model(),
   vad: () => voiceModels.vad(),
-  lang: () => 'ko',
+  lang: () => loadSettings().voiceLang,
   prompt: voicePromptNow,
   log: (msg, e) => log.warn(msg, e),
 });
@@ -39,6 +40,7 @@ export const voice = {
   /** The speech model: there or not, and its download (started and cancelled from the window). */
   model: (): VoiceModelView => voiceModels.view(),
   download: () => voiceModels.download(),
+  terms: () => termsView(),
   cancelDownload: () => voiceModels.cancel(),
   onModel(fn: (v: VoiceModelView) => void) { voiceModels.onChange(fn); },
   /** The app quits: the server goes with it. */
