@@ -199,8 +199,10 @@ flow('do-not-disturb hours are set in Settings and kept as times', {}, async (ap
     await app.until("!document.querySelector('#usage-warn').hidden", 'the limit chip');
     // From the time the account was given, not from now: the two can fall on either side of a minute.
     const back = await app.evaluate("const d = new Date(" + JSON.stringify(accounts[1].limitedUntil) + "); return d.toLocaleDateString('en-US', { weekday: 'short' }) + ' ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });");
+    // The label names the whole moment and its zone.
+    const full = await app.evaluate("return new Intl.DateTimeFormat('en-US', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'shortOffset' }).format(new Date(" + JSON.stringify(accounts[1].limitedUntil) + "));");
     assert.deepEqual(await app.evaluate("const c = document.querySelector('#usage-warn'); return [c.dataset.tone, c.textContent, c.getAttribute('aria-label')];"),
-      ['danger', `Limit · ${back}`, `Usage warning · Team B · Limit · ${back}`]);
+      ['danger', `Limit · ${back}`, `Usage warning · Team B · Limit · ${full}`]);
     assert.doesNotMatch(await app.evaluate("document.querySelector('#usage').textContent"), /%/);
     // The popover, with the foot: the last round, one of three failed, the interval chosen.
     await app.evaluate("document.querySelector('#usage .uacct').dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); return 1;");
