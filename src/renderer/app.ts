@@ -1182,18 +1182,25 @@ export function bindComposer(box: Box, formSel: string, inputSel: string, send: 
 const fileTarget = (): Box | null => (ui.settingsShown ? null : ui.view === 'chat' ? 'chat' : ui.view === 'worker' && ui.wOpen && ui.wSel ? 'ws' : null);
 
 /** The system's file dialog for a composer (item 1A): the files it picks attach as dropped ones do, and the field gets the focus back. */
-let pickFor: Box = 'chat';
+// The Worker composer is shared: the files are for the Worker that was on screen when the dialog opened.
+let pickFor: { box: Box; worker: string | null } = { box: 'chat', worker: null };
 export function pickFiles(box: Box) {
-  pickFor = box;
+  // A shell line takes no files, so the + is hidden then and Ctrl/Cmd+U does nothing.
+  if (box === 'chat' && ui.shell) return;
+  pickFor = { box, worker: box === 'ws' ? ui.wSel : null };
   $<HTMLInputElement>('#att-file').click();
 }
 
 function bindPicker() {
   const fi = $<HTMLInputElement>('#att-file');
   fi.addEventListener('change', () => {
-    addFiles(pickFor, fi.files);
+    const { box, worker } = pickFor;
+    const files = fi.files;
+    // Another Worker on screen by now: its composer does not take them.
+    if (box === 'ws' && ui.wSel !== worker) { fi.value = ''; return; }
+    addFiles(box, files);
     fi.value = '';
-    $(pickFor === 'chat' ? '#chat-input' : '#ws-input').focus();
+    if (fileTarget() === box) $(box === 'chat' ? '#chat-input' : '#ws-input').focus();
   });
 }
 
