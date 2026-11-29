@@ -1116,22 +1116,25 @@ body.swipe-drag, body.swipe-drag * { user-select: none; -webkit-user-select: non
 .acc-more { position: relative; flex: none; }
 /* Menus: one component (design system 2.9). Where a menu opens is its owner's: the account menu under its button,
    a popover list (.pop) and the context menu (.ctxmenu) at a place set in code. */
-.menu { display: flex; flex-direction: column; min-width: 180px; padding: var(--space-6); border-radius: var(--radius-lg); background: var(--surface-overlay); -webkit-backdrop-filter: var(--blur-overlay); backdrop-filter: var(--blur-overlay); box-shadow: var(--rim-strong), var(--shadow-4); animation: pop-in var(--dur-fast) var(--ease-out); }
+.menu { display: flex; flex-direction: column; gap: var(--space-2); min-width: 180px; padding: var(--space-6); border-radius: var(--radius-lg); background: var(--surface-overlay-solid); box-shadow: var(--rim-strong), 0 0 0 .5px var(--border-default), var(--shadow-4); animation: pop-in var(--dur-fast) var(--ease-out); }
 .menu-item { flex: none; display: flex; align-items: center; gap: var(--space-6); width: 100%; min-height: var(--control-md); padding: 0 var(--space-12) 0 var(--space-6); border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-primary); font-size: var(--fs-body); text-align: left; white-space: nowrap; cursor: default; }
 .menu-item .tick { flex: none; width: 14px; height: 14px; visibility: hidden; }
 .menu-item:is([aria-checked="true"], [aria-selected="true"]) .tick { visibility: visible; }
 .menu-item > span { overflow: hidden; text-overflow: ellipsis; }
 .menu-item small { margin-left: auto; padding-left: var(--space-16); font-size: var(--fs-caption2); color: var(--text-tertiary); font-family: var(--font-mono); }
-.menu-item:hover:not(:disabled), .menu-item:focus, .menu-item:focus-visible { background: var(--accent-solid); color: var(--text-on-accent); outline: none; }
-.menu-item:hover:not(:disabled) small, .menu-item:focus small { color: inherit; }
+/* One row lit at a time: under the pointer, or keyboard focus while the pointer is off the rows. The checked row has only its tick. */
+.menu-item:focus { outline: none; }
+.menu-item:hover:not(:disabled), .menu-item:focus-visible { background: var(--surface-selected); }
+.menu:has(.menu-item:hover) .menu-item:focus-visible:not(:hover) { background: none; }
+.menu-item .tick { color: var(--accent-text); }
 .menu-item.is-danger { color: var(--danger-text); }
-.menu-item.is-danger:hover, .menu-item.is-danger:focus { background: var(--danger-solid); color: var(--text-on-solid); }
+.menu-item.is-danger:is(:hover, :focus-visible) { background: var(--danger-soft); }
 .menu-item:disabled { color: var(--text-disabled); }
 .menu-sep { flex: none; height: .5px; margin: var(--space-4) var(--space-8); background: var(--border-subtle); }
 .menu-h { padding: var(--space-4) var(--space-8) var(--space-2) calc(14px + 2 * var(--space-6)); font-size: var(--fs-caption2); font-weight: 600; color: var(--text-tertiary); }
 /* Entries with an icon: the icon leads, the tick goes last, and the group headings line up with the icons. */
 .menu-item .mi { flex: none; width: 14px; height: 14px; color: var(--text-secondary); }
-.menu-item:is(:hover:not(:disabled), :focus) .mi { color: inherit; }
+.menu-item:is(:hover:not(:disabled), :focus-visible) .mi { color: var(--text-primary); }
 .menu-item .tick.end { margin-left: auto; padding-left: var(--space-12); box-sizing: content-box; }
 .menu:has(.mi) .menu-h { padding-left: var(--space-6); }
 .acc-more .menu { position: absolute; right: 0; top: 36px; z-index: var(--z-menu); min-width: 200px; }
@@ -1270,7 +1273,8 @@ body.swipe-drag, body.swipe-drag * { user-select: none; -webkit-user-select: non
 .ctxmenu { position: fixed; z-index: var(--z-ctxmenu); transform-origin: 0 0; }
 .ctxmenu .menu-item { padding-left: var(--space-10); }
 .ctxmenu .menu-item > svg { flex: none; width: 16px; height: 16px; color: var(--text-secondary); }
-.ctxmenu .menu-item:is(:hover, :focus):not(:disabled) > svg, .ctxmenu .menu-item.is-danger > svg { color: inherit; }
+.ctxmenu .menu-item:is(:hover, :focus-visible):not(:disabled) > svg { color: var(--text-primary); }
+.ctxmenu .menu-item.is-danger > svg { color: inherit; }
 .ctxmenu .menu-item:disabled > .ebadge { opacity: .5; }
 .menu-item .mtag + small { margin-left: 0; padding-left: var(--space-12); }
 /* Above a menu whose items can't be used now (the Worker's folder is gone): why, once. */
