@@ -64,11 +64,11 @@ export function wavFile(pcm: Int16Array, rate = VOICE_RATE): Uint8Array {
 
 /**
  * What Whisper says on silence or noise, learnt from subtitles: dropped when it is the whole of a line, never from
- * inside a sentence the user said.
+ * inside a sentence the user said. A bare "감사합니다" or "thank you" stays: the user may well say just that.
  */
 const HALLUCINATIONS = [
-  '시청해 주셔서 감사합니다', '시청해주셔서 감사합니다', '구독과 좋아요 부탁드립니다', '구독과 좋아요', '감사합니다',
-  'MBC 뉴스', '자막 제공', 'thanks for watching', 'thank you for watching', 'thank you', 'subtitles by',
+  '시청해 주셔서 감사합니다', '시청해주셔서 감사합니다', '구독과 좋아요 부탁드립니다', '구독과 좋아요',
+  'MBC 뉴스', '자막 제공', 'thanks for watching', 'thank you for watching', 'subtitles by',
 ];
 const norm = (s: string) => s.toLowerCase().replace(/[\s.,!?·…~"'()[\]-]+/g, '');
 const HALL = new Set(HALLUCINATIONS.map(norm));

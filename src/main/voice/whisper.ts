@@ -36,6 +36,8 @@ export function whisperEngine(setup: WhisperSetup): VoiceEngine & { stop(): void
   let srv: Server | null = null;
   let idle: NodeJS.Timeout | null = null;
   let open = 0;
+  // A server that failed to start is not started again for a while: no respawn every second of a recording.
+  let failedAt = 0;
 
   const stop = () => {
     const s = srv;
@@ -74,7 +76,12 @@ export function whisperEngine(setup: WhisperSetup): VoiceEngine & { stop(): void
         await new Promise((r) => setTimeout(r, 200));
       }
     })();
-    s.up.catch((e) => { setup.log('voice: whisper-server', e); if (srv === s) srv = null; });
+    s.up.catch((e) => {
+      if (srv !== s) return;
+      srv = null;
+      failedAt = Date.now();
+      setup.log('voice: whisper-server', e);
+    });
     return s;
   };
 
@@ -85,6 +92,7 @@ export function whisperEngine(setup: WhisperSetup): VoiceEngine & { stop(): void
     if (!bin) return Promise.reject(new VoiceFailure('engine'));
     if (!model) return Promise.reject(new VoiceFailure('model'));
     if (srv && srv.model !== model) stop();
+    if (!srv && Date.now() - failedAt < 10_000) return Promise.reject(new VoiceFailure('engine'));
     srv ??= start(bin, model);
     return srv.up;
   };
@@ -97,7 +105,8 @@ export function whisperEngine(setup: WhisperSetup): VoiceEngine & { stop(): void
     form.append('temperature', '0');
     form.append('language', setup.lang());
     form.append('prompt', setup.prompt());
-    const r = await fetch(`${url}/inference`, { method: 'POST', body: form, signal });
+    // A pass that hangs (a stuck server) gives up: two minutes is far more than a minute of sound takes on a CPU.
+    const r = await fetch(`${url}/inference`, { method: 'POST', body: form, signal: AbortSignal.any([signal, AbortSignal.timeout(120_000)]) });
     const j = (await r.json().catch(() => null)) as { text?: unknown; error?: unknown } | null;
     if (!r.ok || typeof j?.text !== 'string') throw new Error(`whisper-server: ${r.status} ${String(j?.error ?? '')}`);
     return cleanHeard(j.text);
@@ -115,8 +124,9 @@ export function whisperEngine(setup: WhisperSetup): VoiceEngine & { stop(): void
     async ready() {
       if (!setup.bin()) return 'engine';
       if (!setup.model()) return 'model';
-      // Warmed now, so the model is loaded while the user speaks.
+      // Warmed now, so the model is loaded while the user speaks; stopped again if no recording comes.
       ensure().catch(() => {});
+      touch(0);
       return null;
     },
     open(onPartial: (p: VoicePartial) => void): VoiceSession {
@@ -161,6 +171,7 @@ export function whisperEngine(setup: WhisperSetup): VoiceEngine & { stop(): void
             if (tooShort(samples)) return '';
             return await transcribe(all(), ac.signal);
           } catch (e) {
+            if (ac.signal.aborted) return '';
             if (e instanceof VoiceFailure) throw e;
             setup.log('voice: final pass', e);
             throw new VoiceFailure('engine');

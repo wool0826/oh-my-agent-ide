@@ -19,6 +19,8 @@ let job: { ac: AbortController; done: number } | null = null;
 let failed = false;
 let changed: (v: VoiceModelView) => void = () => {};
 let lastSent = 0;
+// The last download until it has let go of its .part file: a new one waits for it (a cancel and a quick retry).
+let settled: Promise<unknown> = Promise.resolve();
 
 const spec = () => voiceModel(VOICE_MODEL_DEFAULT);
 const total = () => spec().bytes + VAD_MODEL.bytes;
@@ -60,7 +62,11 @@ export const voiceModels = {
       changed(this.view());
     };
     send(true);
-    const run = fakeMode() ? fakeDownload(j, () => send()) : realDownload(j, () => send());
+    const run = settled.then(() => {
+      if (ac.signal.aborted) throw new Error('cancelled');
+      return fakeMode() ? fakeDownload(j, () => send()) : realDownload(j, () => send());
+    });
+    settled = run.catch(() => {});
     run.then(
       () => { if (job === j) job = null; send(true); },
       (e) => {
@@ -86,7 +92,7 @@ async function realDownload(j: { ac: AbortController; done: number }, progress: 
     await fetchFile(f, dir(), {
       fetch: (url, init) => net.fetch(url, init),
       signal: j.ac.signal,
-      onBytes: (n) => { j.done = base + n; progress(); },
+      onBytes: (n) => { j.done = base + n; if (job === j) progress(); },
     });
     base += f.bytes;
   }

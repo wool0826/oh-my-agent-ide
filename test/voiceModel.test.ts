@@ -32,6 +32,7 @@ test("voice model: Whisper's silence phrases and tags go, a sentence that has th
   assert.equal(cleanHeard(' Thanks for watching! '), '');
   assert.equal(cleanHeard('[음악]\n챗.ts 고쳐 줘'), '챗.ts 고쳐 줘');
   assert.equal(cleanHeard('도와줘서 감사합니다 이제 PR 올려'), '도와줘서 감사합니다 이제 PR 올려');
+  assert.equal(cleanHeard('감사합니다.'), '감사합니다.');
   assert.equal(cleanHeard('첫 줄\n둘째 줄'), '첫 줄 둘째 줄');
 });
 

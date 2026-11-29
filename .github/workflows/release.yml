@@ -164,6 +164,8 @@ jobs:
         run: |
           app=$(ls -d release/mac*/*.app | head -1)
           codesign --verify --deep --strict --verbose=2 "$app"
+          # The voice engine is a program of its own inside the app: signed too, or macOS kills it at launch.
+          codesign --verify --strict --verbose=2 "$app/Contents/Resources/whisper/whisper-server"
           codesign --display --verbose=2 "$app" 2>&1 | grep -E 'Authority|Signature|TeamIdentifier' || true
 
       - uses: actions/upload-artifact@v4
