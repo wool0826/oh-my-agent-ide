@@ -28,7 +28,7 @@ import { closeShot, markBrokenShot, openShot, pickAxis, shotOpen, shotZoomKey, s
 import { cardKey, keyAnswer } from '../shared/decisionView';
 import { closePop, markFont, openFontPicker, pop, popKeys, stepValue, syncStep } from './ui/controls';
 import { leaveShell, pickShellFolder, shellInput, shellKeys, shellRepo, toggleShellAsk } from './ui/shell';
-import { initVoice, syncVoice, voiceSubmit } from './ui/voice';
+import { initVoice, syncVoice, voiceCancel, voiceSubmit } from './ui/voice';
 import { closeCpop, cpopKeys, historyKeys, historyTyped, rememberSent } from './ui/cpop';
 import { $, ACTS, announce, fileTarget, isMac, applyStaticText, call, esc, hhmm, ide, lang, markBad, onScroll, Pane, playSound, readState, actedSinceWholeDraw, renderReply, replyText, S, scrollQuietly, setS, setSendErr, shownOf, store, swapIn, sym, t, task, toast, tryCall, ui, worker, workerTask, skipSameHtml, userActed } from './ui/core';
 import { midPath } from '../shared/pathText';
@@ -1022,6 +1022,8 @@ export const draftOf = (id: string) => wsDrafts.peek(id);
 export function swapDraft(from: string | null, to: string | null) {
   if (from === to) return;
   closeCpop('ws');
+  // A recording for the Worker going off screen ends first, so its draft is the text from before it.
+  voiceCancel('ws');
   const input = $<HTMLTextAreaElement>('#ws-input');
   if (from) wsDrafts.put(from, { text: input.value, files: ui.attach.ws, reply: ui.reply.ws, mentions: ui.mentions.ws });
   wsDrafts.keep((id) => !!worker(id));

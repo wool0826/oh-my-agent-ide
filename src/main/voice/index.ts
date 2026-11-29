@@ -66,7 +66,9 @@ export const voice = {
   feed(id: string, data: unknown) {
     const s = sessions.get(id);
     if (!s) return;
-    const pcm = data instanceof Int16Array ? data : data instanceof ArrayBuffer ? new Int16Array(data) : ArrayBuffer.isView(data) ? new Int16Array(data.buffer, data.byteOffset, Math.floor(data.byteLength / 2)) : null;
+    // A view may start at an odd byte (a pooled Buffer): copied, not viewed.
+    const pcm = data instanceof Int16Array ? data : data instanceof ArrayBuffer ? new Int16Array(data, 0, data.byteLength >> 1)
+      : ArrayBuffer.isView(data) ? new Int16Array(data.buffer.slice(data.byteOffset, data.byteOffset + (data.byteLength & ~1))) : null;
     if (pcm && pcm.length) s.feed(pcm);
   },
 
@@ -74,7 +76,7 @@ export const voice = {
   async end(id: string): Promise<{ text: string } | { error: VoiceError }> {
     const s = sessions.get(id);
     if (!s) return { error: 'engine' };
-    sessions.delete(id);
+    // Kept until the text is there, so a cancel meanwhile still reaches the engine.
     try {
       const text = (await s.finish()).trim();
       return text ? { text } : { error: 'nospeech' };
@@ -82,7 +84,14 @@ export const voice = {
       if (e instanceof VoiceFailure) return { error: e.code };
       log.warn('voice: transcribe', e);
       return { error: 'engine' };
+    } finally {
+      sessions.delete(id);
     }
+  },
+
+  /** Every recording ends with the page that made it (a reload, a crash, the window closed). */
+  cancelAll() {
+    for (const id of [...sessions.keys()]) this.cancel(id);
   },
 
   cancel(id: string) {

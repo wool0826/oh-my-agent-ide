@@ -158,6 +158,10 @@ function createWindow() {
   });
   setWindow(win);
   keepWindowPlace(win, place);
+  // A recording's engine session goes with the page that made it.
+  win.webContents.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) voice.cancelAll(); });
+  win.webContents.on('render-process-gone', () => voice.cancelAll());
+  win.on('closed', () => voice.cancelAll());
   watchWindow(win, () => quitting);
   win.on('session-end', holdInstallOnQuit);
   // The AppUserModelID has no Start-menu shortcut when run with `electron .`, so the taskbar gets the icon and name from the window.

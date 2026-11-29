@@ -59,6 +59,15 @@ export function voiceSubmit(box: Box): boolean {
   return true;
 }
 
+/** Throws away a recording in this composer now (the Worker composer is about to show another Worker's draft). */
+export function voiceCancel(box: Box) {
+  // The input still has this recording's text in it (the swap comes after), so it goes back to what it was.
+  if (rec?.box === box) cancel(true);
+}
+
+/** The composer the recording is for is no longer the one on screen: its text must not be touched. */
+const away = (r: Rec) => fileTarget() !== r.box || (r.box === 'ws' && ui.wSel !== r.worker);
+
 /** The mic shows with voice on; drawn with the state. */
 export function syncVoice() {
   for (const box of ['chat', 'ws'] as Box[]) {
@@ -171,7 +180,7 @@ function start(box: Box) {
   const tick = () => {
     if (rec !== r) return;
     // Gone from the screen (another view, another Worker, Settings): the recording goes with it.
-    if (fileTarget() !== r.box || (r.box === 'ws' && ui.wSel !== r.worker)) { cancel(); return; }
+    if (away(r)) { cancel(); return; }
     if (r.phase === 'rec' && performance.now() - r.t0 >= VOICE_MAX_MS) void stop();
     drawLive();
     r.raf = requestAnimationFrame(tick);
@@ -201,6 +210,8 @@ async function open(r: Rec) {
   try {
     const ctx = new AudioContext();
     r.ctx = ctx;
+    // A context made long after the press (a slow permission prompt) can start suspended and would hear nothing.
+    if (ctx.state === 'suspended') await ctx.resume();
     await ctx.audioWorklet.addModule(new URL('voiceWorklet.js', location.href).href);
     if (r.gone) return closeAudio(r);
     const node = new AudioWorkletNode(ctx, 'oma-voice');
@@ -242,10 +253,11 @@ async function stop() {
   if (rec !== r) return;
   if (r.node) {
     const node = r.node;
+    // The audio thread sends the rest of the sound and says it was the last; a busy one gets a second.
     await new Promise<void>((res) => {
-      r.flushed = res;
+      const late = setTimeout(res, 1000);
+      r.flushed = () => { clearTimeout(late); res(); };
       node.port.postMessage('flush');
-      setTimeout(res, 400);
     });
   }
   closeAudio(r);
@@ -256,22 +268,23 @@ async function stop() {
 }
 
 /** Esc or ✗: nothing goes in, the text is as it was. */
-function cancel() {
+function cancel(restore = false) {
   const r = rec;
   if (!r) return;
   r.gone = true;
   if (r.id) void tryCall('voice:cancel', r.id);
   closeAudio(r);
-  finish(r, null);
+  finish(r, null, restore);
 }
 
-function finish(r: Rec, out: { text: string } | { error: VoiceError } | null) {
+function finish(r: Rec, out: { text: string } | { error: VoiceError } | null, restore = false) {
   r.gone = true;
   cancelAnimationFrame(r.raf);
   closeAudio(r);
   rec = null;
   const { input } = els(r.box);
   input.readOnly = false;
+  if (away(r) && !restore) { drawAll(); return; }
   if (out && 'text' in out) {
     const put = insertSpoken(r.base, r.s, r.e, out.text);
     input.value = put.value;
@@ -345,7 +358,7 @@ function drawRow() {
 
 /** The input shows the text heard so far in place, the grey guess at its end drawn by the mirror over it. */
 function drawText() {
-  if (!rec) return;
+  if (!rec || away(rec)) return;
   const { input, mirror } = els(rec.box);
   const { done, pending } = rec.partial;
   const said = [done, pending].filter(Boolean).join(' ');
