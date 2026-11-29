@@ -196,6 +196,8 @@ export interface Task {
   overlaps?: TaskOverlap[] | null;
   /** The task this one runs again (4B, shared/queue.ts rerunInput); waiting unassigned, it prefers that task's Worker. Not set for a duplicate on a new Worker. */
   rerunOf?: string | null;
+  /** It was judged for a lesson card once (shared/lessons.ts); never again. */
+  lessonChecked?: boolean;
 }
 
 /** A task in progress whose branch already changes files a new task's prompt names. */
@@ -358,6 +360,8 @@ export interface MemorySuggestion {
   source: string;
   status: 'pending' | 'saved' | 'dismissed';
   createdAt: string;
+  /** A lesson from a task that got stuck (shared/lessons.ts), counted against the daily cap. */
+  lesson?: boolean;
 }
 
 export type ChatKind ='user' | 'dispatcher' | 'event' | 'result' | 'auto' | 'decision' | 'error' | 'shell';

@@ -13,23 +13,27 @@ import { log } from '../log';
 import { langName, t } from '../i18n';
 import { nowIso, oneLine, uid } from '../util';
 import { alreadyKnown, answerWorthChecking, canSuggest, pickSuggestion, sourceTag, trimSuggestions, type Picked } from '../../shared/memorySuggest';
+import { lessonAsk, lessonDue, lessonLines, lessonsToday, LESSONS_PER_DAY, stuckSignals, taskCorrections } from '../../shared/lessons';
 import { hasSpend, spendOf } from '../../shared/spend';
-import type { AutoAnswer, Decision } from '../../shared/types';
+import type { AutoAnswer, Decision, Task } from '../../shared/types';
 
 /**
  * "Remember this?" cards. After a decision answer or a correction, a low-effort structured-output call
  * (like advisor.ts) asks whether it holds a fact worth reusing. A card appears only when the model is sure,
  * memory does not already hold the fact, and the task has had no card yet. Nothing is saved until the user agrees.
+ * A task that got stuck on the way is judged once when it finishes, for a lesson about its repository (shared/lessons.ts).
  */
 
 interface Source {
   key: string;
   taskId: string | null;
   workerId: string | null;
-  kind: 'decision' | 'correction';
+  kind: 'decision' | 'correction' | 'lesson';
   id: string;
   /** The exchange, for the prompt. */
   lines: string[];
+  /** The question for the judge, in place of the one about the exchange (a lesson's). */
+  ask?: string[];
 }
 
 /** Keys being checked right now, so two quick answers in one task make one card at most. */
@@ -70,6 +74,24 @@ export function suggestFromCorrection(a: AutoAnswer) {
   });
 }
 
+/**
+ * A task finished (workers/results.ts finalize). When it got stuck on the way, one check looks for a lesson about
+ * its repository. Judged once per task, whatever the check says.
+ */
+export function suggestLesson(task: Task) {
+  if (fakeMode()) return;
+  const now = Date.now();
+  const signals = stuckSignals(task, store.data.autoAnswers, now);
+  if (!lessonDue({ task, signals, on: loadSettings().memorySuggest, list: store.data.memorySuggestions, busy, now })) return;
+  task.lessonChecked = true;
+  log.info(`${task.id}: checking for a lesson (${signals.join(', ')})`);
+  void consider({
+    key: task.id, taskId: task.id, workerId: task.workerId, kind: 'lesson', id: task.id,
+    lines: lessonLines(task, signals, taskCorrections(task, store.data.autoAnswers, now)),
+    ask: lessonAsk(task.repo!, langName()),
+  });
+}
+
 async function consider(src: Source) {
   if (!loadSettings().memorySuggest || !canSuggest(store.data.memorySuggestions, src.key, busy)) return;
   busy.add(src.key);
@@ -79,9 +101,12 @@ async function consider(src: Source) {
     // Recall again with the fact itself: skip what memory already says.
     if (!picked || alreadyKnown(picked.text, recall(picked.text, repo).map((h) => h.text))) return;
     if (!loadSettings().memorySuggest || !canSuggest(store.data.memorySuggestions, src.key)) return;
+    const lesson = src.kind === 'lesson';
+    // A lesson is a trait of the repository only, and the daily cap may have filled while the check ran.
+    if (lesson && (picked.scope !== 'repo' || lessonsToday(store.data.memorySuggestions) >= LESSONS_PER_DAY)) return;
     store.data.memorySuggestions = trimSuggestions([...store.data.memorySuggestions, {
       id: uid(), key: src.key, taskId: src.taskId, workerId: src.workerId, repo: picked.scope === 'repo' ? repo : null,
-      ...picked, source: sourceTag(src), status: 'pending', createdAt: nowIso(),
+      ...picked, source: sourceTag(src), status: 'pending', createdAt: nowIso(), ...(lesson ? { lesson: true } : {}),
     }]);
     store.changed();
   } catch (e) {
@@ -105,7 +130,7 @@ async function judge(src: Source, repo: string | null): Promise<Picked | null> {
   if (!acc) return null;
   const exchange = src.lines.filter(Boolean).join('\n');
   const related = recall(exchange, repo).map((h) => `- (${h.where}) ${h.text}`).join('\n');
-  const scopes = repo ? ['preference', 'repo'] : ['preference'];
+  const scopes = src.kind === 'lesson' ? ['repo'] : repo ? ['preference', 'repo'] : ['preference'];
   const prompt = [
     exchange,
     '',
@@ -115,12 +140,14 @@ async function judge(src: Source, repo: string | null): Promise<Picked | null> {
     'Memory lines that look related:',
     related || '(none)',
     '',
-    `Does this exchange reveal a fact worth reusing in later tasks: a lasting preference or principle of the user's${repo ? `, or a trait of the ${repo} repository (build, tests, conventions, constraints)` : ''}?`,
-    'Set remember=false for choices that only fit this task, guesses about why the user chose something, and secrets or personal data.',
-    'Set duplicate=true if the memory above already says it, even in other words.',
-    'Set confidence="high" only if the answer states or clearly implies a general rule. When in doubt, use "medium" or "low".',
-    repo ? 'scope is "preference" for how the user likes to work, "repo" for a trait of the repository.' : 'scope is "preference".',
-    `text is one short sentence in ${langName()} that stands on its own as a rule. reason is one sentence in ${langName()} on how it helps later.`,
+    ...(src.ask ?? [
+      `Does this exchange reveal a fact worth reusing in later tasks: a lasting preference or principle of the user's${repo ? `, or a trait of the ${repo} repository (build, tests, conventions, constraints)` : ''}?`,
+      'Set remember=false for choices that only fit this task, guesses about why the user chose something, and secrets or personal data.',
+      'Set duplicate=true if the memory above already says it, even in other words.',
+      'Set confidence="high" only if the answer states or clearly implies a general rule. When in doubt, use "medium" or "low".',
+      repo ? 'scope is "preference" for how the user likes to work, "repo" for a trait of the repository.' : 'scope is "preference".',
+      `text is one short sentence in ${langName()} that stands on its own as a rule. reason is one sentence in ${langName()} on how it helps later.`,
+    ]),
   ].join('\n');
 
   try {
