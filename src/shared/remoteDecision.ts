@@ -61,11 +61,14 @@ export type Press =
   | { kind: 'command'; name: PressCommand }
   /** Send a waiting decision's card again (from /inbox). */
   | { kind: 'show'; id: string }
+  /** Switch an automation off (under its result). */
+  | { kind: 'autoOff'; id: string }
   | null;
 
 /**
  * The data of the buttons that are not answers (3A's second row), each well under Telegram's 64 bytes: `o:` open,
- * `w:` write, `r:` retry, `c:` command, `i:` show a decision. A ref is a task id or `d:<decision id>`.
+ * `w:` write, `r:` retry, `c:` command, `i:` show a decision, `a:` switch an automation off. A ref is a task id or
+ * `d:<decision id>`.
  */
 export const pressData = {
   open: (ref: string | null) => `o:${ref ?? '-'}`,
@@ -73,6 +76,7 @@ export const pressData = {
   retry: (task: string) => `r:${task}`,
   command: (name: PressCommand) => `c:${name}`,
   show: (id: string) => `i:${id}`,
+  autoOff: (id: string) => `a:${id}`,
 };
 
 const REF = /^(?:d:)?[\w-]{1,48}$/;
@@ -89,6 +93,7 @@ export function readPress(data: string | undefined): Press {
   if (k === 'w:') return REF.test(v) ? { kind: 'write', ref: v } : null;
   if (k === 'r:') return /^[\w-]{1,48}$/.test(v) ? { kind: 'retry', task: v } : null;
   if (k === 'i:') return /^[\w-]{1,48}$/.test(v) ? { kind: 'show', id: v } : null;
+  if (k === 'a:') return /^[\w-]{1,48}$/.test(v) ? { kind: 'autoOff', id: v } : null;
   if (k === 'c:') return (COMMANDS as readonly string[]).includes(v) ? { kind: 'command', name: v as PressCommand } : null;
   return null;
 }
@@ -116,4 +121,7 @@ export const navButton = {
   status: (say: Say): B => ({ text: `📊 ${say('tg.b.status')}`, data: pressData.command('status') }),
   inbox: (say: Say): B => ({ text: `📥 ${say('tg.b.inbox')}`, data: pressData.command('inbox') }),
   help: (say: Say): B => ({ text: `❔ ${say('tg.b.help')}`, data: pressData.command('help') }),
+  /** An automation's result: the chat on the computer, where its whole answer is. */
+  result: (say: Say): B => ({ text: `📄 ${say('tg.b.result')}`, data: pressData.open(null) }),
+  autoOff: (say: Say, id: string): B => ({ text: `⏸ ${say('tg.b.autoOff')}`, data: pressData.autoOff(id) }),
 };

@@ -35,10 +35,26 @@ export type RemoteNews =
   | { type: 'pr'; task: string; title: string; merged: boolean; prUrl: string | null }
   | { type: 'error'; text: string; who?: string | null }
   /** What the Dispatcher said in a turn the phone started (chat item `id`). */
-  | { type: 'reply'; id: string; text: string };
+  | { type: 'reply'; id: string; text: string }
+  /**
+   * An account's window past the warning threshold (shared/usageForecast.ts newWarnings): `win` its short name,
+   * `reset` and `out` (when it runs out at the recent pace) as the computer shows times; null when unknown.
+   */
+  | { type: 'usage'; id: string; account: string; win: string; pct: number; reset: string | null; out: string | null }
+  /** Every account of a provider is at its limit (usageForecast.ts newLimits): back `until`, with `waiting` tasks held. `key`: the provider. */
+  | { type: 'limit'; key: string; until: string | null; waiting: number }
+  /** What an automation's turn said (`run`: its chat message), fired `at`; `id` the automation. */
+  | { type: 'auto'; id: string; run: string; title: string; at: string; ok: boolean; text: string };
 
 export function newsEvent(n: RemoteNews): RemoteEvent {
-  return n.type === 'decision' ? 'decisions' : n.type === 'result' ? 'results' : n.type === 'pr' ? 'prs' : n.type === 'reply' ? 'replies' : 'errors';
+  switch (n.type) {
+    case 'decision': return 'decisions';
+    // An automation's result is one of the results; usage is told with the errors (no switch of its own).
+    case 'result': case 'auto': return 'results';
+    case 'pr': return 'prs';
+    case 'reply': return 'replies';
+    case 'error': case 'usage': case 'limit': return 'errors';
+  }
 }
 
 /** A short stable hash, so a key names a text without holding it. */
@@ -56,6 +72,9 @@ export function newsKey(n: RemoteNews): string {
     case 'pr': return `pr:${n.task}:${n.merged ? 'merged' : 'closed'}`;
     case 'error': return `error:${hash(n.text)}`;
     case 'reply': return `reply:${n.id}`;
+    case 'usage': return `usage:${n.id}:${n.win}:${n.reset ?? ''}`;
+    case 'limit': return `limit:${n.key}`;
+    case 'auto': return `auto:${n.run}`;
   }
 }
 
@@ -67,6 +86,9 @@ export function newsGroup(n: RemoteNews): string {
     case 'pr': return 'pr';
     case 'error': return 'error';
     case 'reply': return 'reply';
+    // The limit right after a warning still rings: a group of its own.
+    case 'usage': case 'limit': return n.type;
+    case 'auto': return `auto:${n.id}`;
   }
 }
 
@@ -153,6 +175,28 @@ export function newsMessage(say: Say, n: RemoteNews, level: RemoteLevel, answers
     case 'reply':
       // The answer the phone asked for, at either level; code blocks stay on the desktop as everywhere else.
       return { text: replyHtml(plainText(n.text, REPLY_MAX)), buttons: o.waiting ? [[navButton.decisions(say, o.waiting)]] : [], quiet: false };
+    case 'usage':
+      // Worth a sound: the work may stop soon.
+      return {
+        text: card({ icon: '⏳', title: say('tg.k.usage', { p: Math.round(n.pct) }), meta: [say('tg.k.usageWin', { w: n.win }),
+          n.reset ? say('tg.k.usageReset', { t: n.reset }) : null, n.out ? say('tg.k.usageOut', { t: n.out }) : null, n.account] }),
+        buttons: [],
+        quiet: false,
+      };
+    case 'limit':
+      return {
+        text: card({ icon: '🛑', title: say('tg.k.limit'), meta: [n.until ? say('tg.k.limitUntil', { t: n.until }) : null, n.waiting ? say('tg.k.waiting', { n: n.waiting }) : null] }),
+        buttons: [],
+        quiet: false,
+      };
+    case 'auto':
+      // A run that went as planned comes without a sound; one that failed rings, as a failed task does.
+      return {
+        text: card({ icon: n.ok ? '🤖' : '❌', title: line(n.title), meta: [say('tg.k.auto'), n.at, say(n.ok ? 'tg.k.autoDone' : 'tg.k.autoFailed')],
+          quote: full && n.ok ? plainText(n.text, 800) : null }),
+        buttons: [[navButton.result(say), navButton.autoOff(say, n.id)]],
+        quiet: n.ok,
+      };
   }
 }
 
@@ -238,7 +282,7 @@ export function newsRef(n: RemoteNews): string | undefined {
     case 'decision': return `d:${n.id}`;
     case 'result': case 'pr': return n.task;
     case 'reply': return n.id;
-    case 'error': return undefined;
+    case 'error': case 'usage': case 'limit': case 'auto': return undefined;
   }
 }
 

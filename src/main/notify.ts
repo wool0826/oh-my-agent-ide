@@ -4,7 +4,8 @@ import { BrowserWindow, Notification, app, nativeImage } from 'electron';
 import { t, whenText } from './i18n';
 import { loadSettings } from './settings';
 import { Burst, inQuietHours } from '../shared/notifyRules';
-import { newWarnings, winName, type WarnAccount } from '../shared/usageForecast';
+import { newLimits, newWarnings, winName, type WarnAccount } from '../shared/usageForecast';
+import { tellRemote } from './remote/bridge';
 
 let win: BrowserWindow | null = null;
 export function setWindow(w: BrowserWindow) { win = w; if (last.n) setBadge(last.n, last.png); }
@@ -105,23 +106,33 @@ export function setBadge(n: number, png: string) {
 
 /** Account windows already past the threshold (shared/usageForecast.ts newWarnings); null until the first look. */
 let warned: Set<string> | null = null;
+/** The usage limits in force (usageForecast.ts newLimits), each told to the phone once. */
+const limits = new Set<string>();
 /** What the e2e checks: the usage warnings shown so far. */
 export const usageNotes: string[] = [];
 
 /**
  * An account crossed the usage warning threshold (T-0180, spec 8B): one OS notification per window period, with
  * its forecast. The first look after start only notes what is already past it: the strip's chip shows those.
+ * The phone gets the same as a card (3A), and one when every account of a provider is at its limit, with the
+ * `waiting` tasks; its own quiet hours apply there, not the computer's.
  */
-export function notifyUsage(list: readonly (WarnAccount & { label: string })[]) {
+export function notifyUsage(list: readonly (WarnAccount & { label: string; provider?: string })[], waiting = 0) {
   const s = loadSettings();
   const first = !warned;
   warned ??= new Set();
   const fresh = newWarnings(list, s.usageWarnAt, warned);
-  if (first || !s.usageNotify || quiet()) return;
+  const ended = newLimits(list, limits);
+  if (first || !s.usageNotify) return;
+  for (const l of ended) tellRemote({ type: 'limit', key: l.key, until: l.at ? whenText(Date.parse(l.at)) : null, waiting });
   for (const w of fresh) {
     const a = list.find((x) => x.id === w.id)!;
-    const vars = { name: a.label, w: winName(w.win, a.windowMins), p: w.pct };
-    const body = s.usageForecast && w.exhaust !== null ? t('usage.notify', { ...vars, t: whenText(w.exhaust) }) : t('usage.notifyPct', vars);
+    const span = winName(w.win, a.windowMins);
+    const out = s.usageForecast && w.exhaust !== null ? whenText(w.exhaust) : null;
+    tellRemote({ type: 'usage', id: a.id, account: a.label, win: span, pct: w.pct, reset: w.reset ? whenText(Date.parse(w.reset)) : null, out });
+    if (quiet()) continue;
+    const vars = { name: a.label, w: span, p: w.pct };
+    const body = out ? t('usage.notify', { ...vars, t: out }) : t('usage.notifyPct', vars);
     usageNotes.push(body);
     if (!Notification.isSupported()) continue;
     const n = new Notification({ title: body, silent: true });

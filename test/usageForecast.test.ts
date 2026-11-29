@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accountWarning, clampWarnAt, exhaustAt, forecastLines, nearLimit, newWarnings, leaveEarly, stripWarning, winName, type WarnAccount } from '../src/shared/usageForecast';
+import { accountWarning, clampWarnAt, exhaustAt, forecastLines, limitedProviders, nearLimit, newLimits, newWarnings, leaveEarly, stripWarning, winName, type WarnAccount } from '../src/shared/usageForecast';
 
 const NOW = Date.parse('2026-11-28T12:50:00Z');
 const at = (min: number) => new Date(NOW + min * 60_000).toISOString();
@@ -118,4 +118,28 @@ test('usageForecast: the warning runs out at the recent pace when the samples sh
   assert.ok(w?.kind === 'warn');
   assert.equal(w.basis, 'recent');
   assert.equal(w.exhaust, NOW + 30 * 60_000);
+});
+
+test('usageForecast: a provider is at its limit when every account switched on is, back at the soonest reset', () => {
+  const lim = (id: string, until: number, provider = 'claude') => ({ ...acc(id, 50, 90), limited: true, limitedUntil: at(until), provider });
+  assert.deepEqual(limitedProviders([lim('a', 60), lim('b', 30)], NOW), [{ provider: 'claude', at: at(30) }]);
+  // One account still free: no limit. One switched off: it does not count.
+  assert.deepEqual(limitedProviders([lim('a', 60), { ...acc('b', 50, 90), provider: 'claude' }], NOW), []);
+  assert.deepEqual(limitedProviders([lim('a', 60), { ...acc('b', 50, 90), provider: 'claude', paused: true }], NOW), [{ provider: 'claude', at: at(60) }]);
+  // Per provider; every account off is not a limit; a full window with no reset known is back at null.
+  assert.deepEqual(limitedProviders([lim('a', 60), { ...acc('c', 50, 90), provider: 'codex' }], NOW), [{ provider: 'claude', at: at(60) }]);
+  assert.deepEqual(limitedProviders([{ ...acc('a', 50, 90), paused: true }], NOW), []);
+  assert.deepEqual(limitedProviders([{ ...acc('a', 100, 90), fiveHour: { utilization: 100, resetsAt: null } }], NOW), [{ provider: 'claude', at: null }]);
+});
+
+test('usageForecast: a limit is told once while it lasts, and again when it comes back', () => {
+  const lim = { ...acc('a', 50, 90), limited: true, limitedUntil: at(60) };
+  const seen = new Set<string>();
+  assert.deepEqual(newLimits([lim], seen, NOW).map((l) => l.at), [at(60)]);
+  assert.deepEqual(newLimits([lim], seen, NOW), []);
+  // A reset estimate that moves while it lasts is the same limit.
+  assert.deepEqual(newLimits([{ ...lim, limitedUntil: at(75) }], seen, NOW), []);
+  // Over (an account is free again), then at the limit again: told again.
+  assert.deepEqual(newLimits([acc('a', 50, 90)], seen, NOW), []);
+  assert.equal(newLimits([lim], seen, NOW).length, 1);
 });

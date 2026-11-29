@@ -116,6 +116,42 @@ export function newWarnings(list: readonly WarnAccount[], warnAt: number, seen: 
   return out;
 }
 
+/**
+ * Each provider whose accounts that are switched on are all at their limit, so its work waits: back at the soonest
+ * of their resets (null when none is known). A provider with every account switched off is not at a limit.
+ */
+export function limitedProviders(list: readonly (Pick<WarnAccount, 'limited' | 'limitedUntil' | 'fiveHour' | 'sevenDay' | 'paused' | 'pausedUntil'> & { provider?: string })[], now = Date.now()): { provider: string; at: string | null }[] {
+  const by = new Map<string, (string | null)[] | false>();
+  for (const a of list) {
+    if (isPaused(a, now)) continue;
+    const p = a.provider ?? 'claude';
+    const out = usedUp(a, now);
+    const seen = by.get(p);
+    if (!out || seen === false) { by.set(p, false); continue; }
+    by.set(p, [...(seen ?? []), out.at]);
+  }
+  const res: { provider: string; at: string | null }[] = [];
+  for (const [provider, ats] of by) {
+    if (!ats) continue;
+    const known = ats.filter((x): x is string => !!x).sort((x, y) => Date.parse(x) - Date.parse(y));
+    res.push({ provider, at: known[0] ?? null });
+  }
+  return res;
+}
+
+/**
+ * The providers that came to their limit since the last look (limitedProviders), each once per limit: `key` is the
+ * provider (a reset estimate that moves while the limit lasts is the same limit). `seen` holds the limits in force
+ * and is updated in place, so one that ended and comes again is told again.
+ */
+export function newLimits(list: Parameters<typeof limitedProviders>[0], seen: Set<string>, now = Date.now()): { provider: string; at: string | null; key: string }[] {
+  const live = limitedProviders(list, now).map((l) => ({ ...l, key: l.provider }));
+  const out = live.filter((l) => !seen.has(l.key));
+  seen.clear();
+  for (const l of live) seen.add(l.key);
+  return out;
+}
+
 /** The account is past the threshold in a window: with "Switch accounts before the limit", it takes nothing new. */
 export function nearLimit(a: Pick<WarnAccount, 'fiveHour' | 'sevenDay'>, warnAt: number, now = Date.now()): boolean {
   return [a.fiveHour, a.sevenDay].some((w) => (w.utilization ?? 0) >= warnAt && !(w.resetsAt && Date.parse(w.resetsAt) <= now));

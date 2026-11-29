@@ -20,7 +20,7 @@ import { automations } from './automations';
 import { startPrMonitor, checkPrsSoon, prWatchChanged, resumeCiQuestion } from './prmonitor';
 import { notifyDecision, notifyInfo, notifyUsage, setWindow } from './notify';
 import { notifyActions } from '../shared/notifyActions';
-import { t } from './i18n';
+import { t, whenText } from './i18n';
 import { listModels, setSessionModelSource } from './models';
 import { log } from './log';
 import { windowIconFile } from '../shared/appIcon';
@@ -231,8 +231,10 @@ async function boot() {
   accounts.on('changed', pushState);
   accounts.on('changed', scheduleLimitRetry);
   // The first look notes the accounts already past the threshold; a crossing after it is told.
-  notifyUsage(accounts.views());
-  accounts.on('changed', () => notifyUsage(accounts.views()));
+  // Tasks under way or waiting: what a usage limit holds up.
+  const waiting = () => store.data.tasks.filter((x) => x.status === 'queued' || x.status === 'running').length;
+  notifyUsage(accounts.views(), waiting());
+  accounts.on('changed', () => notifyUsage(accounts.views(), waiting()));
   // An account switched back on (by hand or when its hour ends): work that waited for one goes on now.
   accounts.on('resumed', retryAfterLimits);
   store.on('workerLog', (id, item) => win?.webContents.send('workerLog', id, item));
@@ -275,7 +277,8 @@ async function boot() {
   startUpdateCheck(updateHooks);
   // What the app needs on this computer: checked once the window is up, so a missing tool shows before a task fails on it.
   setTimeout(() => void runPreflight().then(() => pushState()).catch((e) => log.warn('preflight', e)), 3_000);
-  automations.start((text) => dispatcher.send(text, [], null, 'auto'));
+  // Its result goes to the phone as one card when the turn that answers it ends.
+  automations.start((text, a) => dispatcher.send(text, [], null, 'auto', null, { id: a.id, title: a.title, at: whenText(Date.now()) }));
   setInterval(retryAfterLimits, 2 * 60_000).unref();
   scheduleLimitRetry();
   setInterval(() => { workers.autoArchive(); pruneDecisions(); }, 60 * 60_000).unref();

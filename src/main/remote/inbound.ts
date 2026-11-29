@@ -65,6 +65,8 @@ export interface InboundDeps {
   open(task: string | null): void;
   /** Runs an ended task again; the new task's id, or null when it cannot run again. */
   retry(task: string): Promise<string | null>;
+  /** Switches an automation off: its title, or null when there is no such automation. */
+  autoOff(id: string): string | null;
   /** A card with the phone's reply box under it; the words written there go to `ref` (a task, or `d:<id>`). */
   write(text: string, ref: string): void;
   /** The update ids already taken, kept with the state. */
@@ -128,7 +130,7 @@ export class Inbound {
 
   /**
    * A press on one of the bot's buttons: a decision's answer, the held messages' send or drop, or one of 3A's second
-   * row (open on the computer, write in reply, retry, a command, a decision's card again).
+   * row (open on the computer, write in reply, retry, a command, a decision's card again, an automation off).
    */
   private async press(c: TgCallback) {
     const { say } = this.d;
@@ -168,6 +170,12 @@ export class Inbound {
           if (this.retried.size > 200) this.retried.delete(this.retried.keys().next().value!);
         }
         note = id ? say('tg.r.retried', { id }) : say('tg.r.cannotRetry');
+      }
+    } else if (p?.kind === 'autoOff') {
+      if (!this.d.requests()) note = say('tg.r.locked');
+      else {
+        const title = this.d.autoOff(p.id);
+        note = title === null ? say('tg.r.autoGone') : say('tg.r.autoOff', { title });
       }
     } else if (p?.kind === 'show') {
       if (!this.d.showDecision(p.id)) note = say('tg.r.handled');

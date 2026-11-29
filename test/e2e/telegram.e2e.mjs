@@ -246,3 +246,45 @@ flow('the second row: Retry runs a failed task again, Follow up\'s reply goes to
   tg.push(tg.press(42, status.message_id, 'c:refresh'));
   await waitFor(() => tg.state.edits.some((e) => e.message_id === status.message_id && /^📊 Status\n/.test(e.text ?? '') && e.reply_markup?.inline_keyboard?.length), 'the status card drawn again with its buttons');
 });
+
+{
+  const at = (mins) => new Date(Date.now() + mins * 60_000).toISOString();
+  const account = { id: 'a', label: 'Team A', kind: 'token', plan: 'team', provider: 'claude', tokenEnc: '', planLabel: null, windowMins: null, usageSource: 'probe',
+    limitedUntil: null, lastAssignedAt: null, lastError: null, usageBackoffUntil: null, usageUpdatedAt: at(-2),
+    fiveHour: { utilization: 50, resetsAt: at(70) }, sevenDay: { utilization: 10, resetsAt: at(4500) } };
+
+  flow('an automation\'s result comes to the phone silent and Turn off switches it off; usage past the threshold and at the limit ring', { env: { OMA_TELEGRAM_API: tg.url }, settings: { accounts: [account] } }, async (app) => {
+    await pair(app);
+    const from = tg.state.sent.length;
+    const news = () => tg.state.sent.slice(from);
+    const find = (re) => news().find((m) => re.test(m.text));
+
+    await app.evaluate("await window.ide.call('auto:add', 'Morning PRs\\n@fake say Merged two PRs.', { kind: 'merged' }); return 1;");
+    const id = await app.evaluate("return (await window.ide.call('state')).automations[0].id;");
+    await app.evaluate(`await window.ide.call('auto:run', ${JSON.stringify(id)}); return 1;`);
+    await waitFor(() => find(/^🤖 /), "the automation's result on the phone");
+    const card = find(/^🤖 /);
+    assert.match(card.text, /^🤖 Morning PRs\nautomation · .+ · done\nMerged two PRs\.$/);
+    assert.equal(card.disable_notification, true);
+    // The answer goes as the result card, not as a Dispatcher answer of its own.
+    assert.equal(news().filter((m) => m.text.includes('Merged two PRs.')).length, 1);
+    assert.deepEqual(card.reply_markup.inline_keyboard.flat().map((b) => b.callback_data), ['o:-', `a:${id}`]);
+    tg.push(tg.press(42, card.message_id, `a:${id}`));
+    await waitFor(() => tg.state.acks.some((a) => a.text === 'Turned off "Morning PRs".'), 'Turn off acknowledged');
+    await app.until("return (await window.ide.call('state')).automations[0].enabled === false", 'the automation off');
+
+    const reset = JSON.stringify(account.fiveHour.resetsAt);
+    await app.evaluate(`await window.ide.call('e2e:usage', 'a', 91, ${reset}); return 1;`);
+    await waitFor(() => find(/^⏳ /), 'the usage warning on the phone');
+    assert.match(find(/^⏳ /).text, /^⏳ Usage 91%\n5h limit · resets .+ · Team A$/);
+    assert.notEqual(find(/^⏳ /).disable_notification, true);
+    await app.evaluate(`await window.ide.call('e2e:usage', 'a', 100, ${reset}); return 1;`);
+    await waitFor(() => find(/^🛑 /), 'the limit on the phone');
+    assert.match(find(/^🛑 /).text, /^🛑 Usage limit\nuntil .+$/);
+    assert.notEqual(find(/^🛑 /).disable_notification, true);
+    // A later reading in the same window tells nothing again.
+    await app.evaluate(`await window.ide.call('e2e:usage', 'a', 100, ${reset}); return 1;`);
+    await app.evaluate("await window.ide.call('state'); return 1;");
+    assert.equal(news().filter((m) => /^(⏳|🛑) /.test(m.text)).length, 2);
+  });
+}
