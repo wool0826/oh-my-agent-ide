@@ -14,7 +14,8 @@ import { reasonText } from '../../shared/askWhy';
 import { RING, ringArc, untilReset } from '../../shared/usageRing';
 import { USAGE_INTERVALS, limitWindow, usageFoot, usedUp, type UsageFoot } from '../../shared/usage';
 import { activeOf, allPaused } from '../../shared/accountPause';
-import { accountWarning, stripWarning, winName } from '../../shared/usageForecast';
+import { accountWarning, forecastLines, stripWarning, winName } from '../../shared/usageForecast';
+import { clockText, fullClockText } from '../../shared/clockText';
 import { queuedPrs, readyToQueue } from '../../shared/mergeQueue';
 import { DONE_SHOWN, groupByRepo, recentlyFinished } from '../../shared/sidebar';
 import { type WorkerFilter } from '../../shared/history';
@@ -333,37 +334,38 @@ export function limitText(a: AccountView) {
   return win ? t('usage.limitWinUntil', { w: win, t: until }) : t('usage.limitedShort', { t: until });
 }
 
-/** A time to come: "2:30 PM" today, "Tue 2:30 PM" within the week, a date after that. */
+/** A time to come in local time: "2:30 PM" today, "Tue 2:30 PM" within the week, a date after that (shared/clockText.ts). */
 export function untilText(iso: string) {
-  const d = new Date(iso);
-  const time = d.toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
-  if (d.toDateString() === new Date().toDateString()) return time;
-  if (d.getTime() - Date.now() < 6 * 86_400_000) return `${d.toLocaleDateString(locale(), { weekday: 'short' })} ${time}`;
-  return `${d.toLocaleDateString(locale(), { month: 'short', day: 'numeric' })} ${time}`;
+  return clockText(iso, { locale: locale() });
 }
+
+/** The whole moment with its zone, "Wed, Dec 2, 2026, 5:00 PM GMT+9": the tooltip of a shown time. */
+export const fullClock = (at: string | number) => fullClockText(at, { locale: locale() });
 
 /** The time left until `iso`, "2h 10m"; undefined when unknown or past. */
 const leftText = (iso: string | null) => untilReset(iso)?.map((p) => t(p.unit === 'd' ? 'time.day' : p.unit === 'h' ? 'time.hour' : 'time.min', { n: p.n })).join(' ');
 
-/** A clock time, "2:14 PM". */
-const clock = (iso: string) => new Date(iso).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
+/** A clock time, "2:14 PM", with the weekday or date when not today. */
+const clock = (at: string | number) => clockText(at, { locale: locale() });
 
 /** One account in the usage popover: its rings and name, a bar per window with the time to its reset, and how fresh the numbers are. */
 export function usageCard(a: AccountView) {
   const wins = [
-    ...(a.provider !== 'chatgpt' || a.windowMins?.[0] ? [{ label: a.provider === 'chatgpt' ? winLabel(a.windowMins?.[0], '5h') : '5h', w: a.fiveHour }] : []),
-    { label: a.provider === 'chatgpt' ? winLabel(a.windowMins?.[1], '7d') : '7d', w: a.sevenDay },
+    ...(a.provider !== 'chatgpt' || a.windowMins?.[0] ? [{ i: 0, label: a.provider === 'chatgpt' ? winLabel(a.windowMins?.[0], '5h') : '5h', w: a.fiveHour }] : []),
+    { i: 1, label: a.provider === 'chatgpt' ? winLabel(a.windowMins?.[1], '7d') : '7d', w: a.sevenDay },
   ];
-  // Past the warning threshold (T-0180, spec 8B): the block is marked, its window's note is orange, and a line says
-  // when it runs out at the pace so far.
+  // Past the warning threshold (T-0180, spec 8B): the block is marked and its window's note is orange. Under each
+  // window, when it runs out and from which pace, or a tick when it lasts to its reset (T-0207).
   const warn = accountWarning(a, S!.settings.usageWarnAt);
   const hot = warn?.kind === 'warn' ? (warn.win ? a.sevenDay : a.fiveHour) : null;
-  const rows = wins.map(({ label, w }) => {
+  const fcs = S!.settings.usageForecast ? forecastLines(a) : [];
+  const rows = wins.map(({ i, label, w }) => {
     const left = leftText(w.resetsAt);
     // A window without a figure looks unknown (a hatched track), never like 0%.
     const none = w.utilization === null;
     const note = none ? (a.usageUpdatedAt ? t('usage.noFigure') : '') : left ? t('usage.resetsIn', { t: left }) : '';
-    return `<div class="uw"><span class="wl">${label}</span><span class="meter${none ? ' none' : ''}"${meterLevel(w.utilization)}><i style="width:${Math.min(100, w.utilization ?? 0)}%"></i></span><b>${pct(w.utilization)}</b><small${w === hot ? ' class="warn"' : ''}>${esc(note)}</small></div>`;
+    const resetTip = left && w.resetsAt ? ` data-tip="${esc(fullClock(w.resetsAt))}"` : '';
+    return `<div class="uw"><span class="wl">${label}</span><span class="meter${none ? ' none' : ''}"${meterLevel(w.utilization)}><i style="width:${Math.min(100, w.utilization ?? 0)}%"></i></span><b>${pct(w.utilization)}</b><small${w === hot ? ' class="warn"' : ''}${resetTip}>${esc(note)}</small>${forecastHtml(fcs.find((f) => f.win === i), w === hot)}</div>`;
   }).join('');
   // A failed account keeps its last figures, dimmed, with the time they are from.
   const old = !!a.lastError && !!a.usageUpdatedAt;
@@ -376,11 +378,19 @@ export function usageCard(a: AccountView) {
     : `<time>${esc(fresh)}</time>`;
   const note = a.lastError ? `<p class="err">${esc(a.lastError)}</p>` : !a.usageUpdatedAt ? `<p>${t('usage.unknown')}</p>` : '';
   const how = a.provider === 'claude' ? ` · ${t(a.kind === 'token' ? 'usage.token' : 'usage.login')}` : '';
-  const fc = warn?.kind === 'warn' && warn.exhaust !== null && warn.reset && S!.settings.usageForecast
-    ? `<p class="ufc">${sym('e-clock')}<span>${esc(t('usage.forecast', { a: clock(new Date(warn.exhaust).toISOString()), b: clock(warn.reset) }))}</span></p>`
-    : '';
   const cls = `ua${a.id === usagePop.hover ? ' on' : ''}${a.limited ? ' limited' : ''}${old ? ' old' : ''}${hot ? ' warn' : ''}`;
-  return `<section class="${cls}" data-id="${esc(a.id)}"><header>${ringsSvg(a)}<span class="who"><b>${esc(a.label)}</b><small>${esc(planName(a) + how)}</small></span>${state}</header>${rows}${fc}${note}</section>`;
+  return `<section class="${cls}" data-id="${esc(a.id)}"><header>${ringsSvg(a)}<span class="who"><b>${esc(a.label)}</b><small>${esc(planName(a) + how)}</small></span>${state}</header>${rows}${note}</section>`;
+}
+
+/** A window's forecast under its bar: the basis icon and "Runs out Wed 9:48 PM", or a tick when it lasts to its reset. */
+function forecastHtml(f: ReturnType<typeof forecastLines>[number] | undefined, hot: boolean) {
+  if (!f) return '';
+  const basis = t(f.basis === 'recent' ? 'usage.basis.recent' : 'usage.basis.window');
+  if (f.at === null) {
+    const tip = `${t('usage.safe')} · ${basis}`;
+    return `<span class="ufc ok" role="img" data-tip="${esc(tip)}" aria-label="${esc(tip)}">${sym('s-tick')}</span>`;
+  }
+  return `<span class="ufc${hot ? ' warn' : ''}" data-basis="${f.basis}" data-tip="${esc(`${basis} · ${fullClock(f.at)}`)}">${sym(f.basis === 'recent' ? 's-pace' : 'e-clock')}<span>${esc(t('usage.runsOut', { t: clock(f.at) }))}</span></span>`;
 }
 
 /** The foot's line: when the figures were read and when they are read next, or why not. */
@@ -574,11 +584,15 @@ function renderUsageWarn() {
     if (!el.hidden) { el.hidden = true; warnKey = ''; if (usagePop.pinned) hideUsagePop(); }
     return;
   }
-  const fc = w.kind === 'warn' && st.usageForecast && w.exhaust !== null ? ` · ${clock(new Date(w.exhaust).toISOString())}` : '';
+  const fc = w.kind === 'warn' && st.usageForecast && w.exhaust !== null ? w.exhaust : null;
   const text = w.kind === 'limit'
     ? w.at ? t('usage.limitAt', { t: untilText(w.at) }) : t('usage.limited')
-    : `${winName(w.win, a.windowMins)} ${w.pct}%${fc}`;
-  const label = `${t('usage.warn')} · ${a.label} · ${text}`;
+    : `${winName(w.win, a.windowMins)} ${w.pct}%${fc !== null ? ` · ${clock(fc)}` : ''}`;
+  // The tooltip names the whole moment and its zone, and the forecast's pace.
+  const full = w.kind === 'limit'
+    ? w.at ? t('usage.limitAt', { t: fullClock(w.at) }) : t('usage.limited')
+    : `${winName(w.win, a.windowMins)} ${w.pct}%${fc !== null ? ` · ${t('usage.runsOut', { t: fullClock(fc) })} · ${t(w.basis === 'recent' ? 'usage.basis.recent' : 'usage.basis.window')}` : ''}`;
+  const label = `${t('usage.warn')} · ${a.label} · ${full}`;
   el.hidden = false;
   if (label === warnKey) return;
   warnKey = label;

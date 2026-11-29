@@ -9,6 +9,7 @@ import { accountWait, chooseAccount, clampUsageMins, isExhausted, limitEnd, live
 import { allPaused, isPaused, nextPauseEnd, pauseEnd, pauseFields, type AssignMode } from '../shared/accountPause';
 import { readUnifiedHeaders } from '../shared/usageHeaders';
 import { leaveEarly, nearLimit } from '../shared/usageForecast';
+import { addSample } from '../shared/usagePace';
 import { MAX_ACCOUNTS, type AccountPlan, type AccountView, type Provider, type UsageWindow } from '../shared/types';
 import { codexClient } from './codex/client';
 import { limitWindows, type CodexRateLimits } from '../shared/codexEvents';
@@ -20,6 +21,16 @@ const PROBE_MODEL = 'claude-haiku-5-5';
 
 /** What one read of a token account came to. */
 type Read = { ok: true } | { ok: false; status: number; retryAfter?: string | null; probe?: boolean };
+
+/**
+ * A new reading came in: note when, and keep it as a sample for the recent pace (shared/usagePace.ts, T-0207). Samples
+ * come only from the reads the app makes anyway, never from a read of their own.
+ */
+function stampUsage(a: StoredAccount) {
+  const now = Date.now();
+  a.usageUpdatedAt = new Date(now).toISOString();
+  a.pace = [addSample(a.pace?.[0], a.fiveHour, now), addSample(a.pace?.[1], a.sevenDay, now)];
+}
 
 class Accounts extends EventEmitter {
   /** The rounds of reading usage, for the popover's foot. */
@@ -41,7 +52,7 @@ class Accounts extends EventEmitter {
     return this.list().map((a) => ({
       id: a.id, label: a.label, kind: a.kind, plan: a.plan, provider: a.provider, planLabel: a.planLabel ?? null, windowMins: a.windowMins ?? null,
       fiveHour: liveWindow(a.fiveHour), sevenDay: liveWindow(a.sevenDay),
-      usageUpdatedAt: a.usageUpdatedAt, usageSource: a.usageSource, usageBackoffUntil: a.usageBackoffUntil ?? null,
+      usageUpdatedAt: a.usageUpdatedAt, usageSource: a.usageSource, pace: a.pace ?? null, usageBackoffUntil: a.usageBackoffUntil ?? null,
       limited: this.isLimited(a), limitedUntil: this.isLimited(a) ? a.limitedUntil : null, lastError: a.lastError,
       paused: isPaused(a), pausedUntil: pauseEnd(a) !== null ? a.pausedUntil : null,
     }));
@@ -117,7 +128,7 @@ class Accounts extends EventEmitter {
     a.sevenDay = long ? { utilization: long.utilization, resetsAt: long.resetsAt } : { utilization: null, resetsAt: null };
     a.windowMins = [short?.minutes ?? null, long?.minutes ?? null];
     a.planLabel = rl.planType ?? a.planLabel ?? null;
-    a.usageUpdatedAt = nowIso();
+    stampUsage(a);
     a.usageSource = 'endpoint';
     a.lastError = null;
     if (rl.rateLimitReachedType) {
@@ -317,7 +328,7 @@ class Accounts extends EventEmitter {
     if (win && pct !== null) {
       win.utilization = Math.round(pct);
       if (resets) win.resetsAt = resets;
-      a.usageUpdatedAt = nowIso();
+      stampUsage(a);
       if (a.usageSource !== 'endpoint' && a.usageSource !== 'probe') a.usageSource = 'events';
     }
     if (info.status === 'rejected') this.markLimited(a.id, info.resetsAt ? (info.resetsAt > 1e12 ? info.resetsAt : info.resetsAt * 1000) : undefined);
@@ -335,7 +346,7 @@ class Accounts extends EventEmitter {
     if (!f && !s) return;
     if (f) a.fiveHour = f;
     if (s) a.sevenDay = s;
-    a.usageUpdatedAt = nowIso();
+    stampUsage(a);
     if (a.kind !== 'token' || (a.usageSource !== 'endpoint' && a.usageSource !== 'probe')) a.usageSource = 'events';
     saveSettings();
     this.emit('changed');
@@ -398,7 +409,7 @@ class Accounts extends EventEmitter {
     const w = (x: any): UsageWindow => ({ utilization: typeof x?.utilization === 'number' ? Math.round(x.utilization) : null, resetsAt: x?.resets_at ?? null });
     a.fiveHour = w(j.five_hour);
     a.sevenDay = w(j.seven_day);
-    a.usageUpdatedAt = nowIso();
+    stampUsage(a);
     a.usageSource = 'endpoint';
     return { ok: true };
   }
@@ -429,7 +440,7 @@ class Accounts extends EventEmitter {
     if (!u || (!u.fiveHour && !u.sevenDay && !u.rejected)) return { ok: false, status: res.ok ? 0 : res.status, retryAfter: res.headers.get('retry-after'), probe: true };
     if (u.fiveHour) a.fiveHour = u.fiveHour;
     if (u.sevenDay) a.sevenDay = u.sevenDay;
-    a.usageUpdatedAt = nowIso();
+    stampUsage(a);
     a.usageSource = 'probe';
     if (u.rejected) this.markLimited(a.id, u.rejectedUntil ?? undefined);
     return { ok: true };
