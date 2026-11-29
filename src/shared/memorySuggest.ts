@@ -19,9 +19,9 @@ export function canSuggest(list: MemorySuggestion[], key: string, busy: Readonly
   return !busy.has(key) && !list.some((s) => s.key === key);
 }
 
-/** Where a fact came from, saved after it in memory: "T-0014 W-13 decision:1a2b3c4d". */
-export function sourceTag(p: { taskId: string | null; workerId: string | null; kind: 'decision' | 'correction'; id: string }) {
-  return [p.taskId, p.workerId, `${p.kind}:${p.id.slice(0, 8)}`].filter(Boolean).join(' ');
+/** Where a fact came from, saved after it in memory: "T-0014 W-13 decision:1a2b3c4d", or "T-0014 W-13 lesson" for a task's lesson. */
+export function sourceTag(p: { taskId: string | null; workerId: string | null; kind: 'decision' | 'correction' | 'lesson'; id: string }) {
+  return [p.taskId, p.workerId, p.kind === 'lesson' ? 'lesson' : `${p.kind}:${p.id.slice(0, 8)}`].filter(Boolean).join(' ');
 }
 
 export interface Picked { scope: 'preference' | 'repo'; text: string; reason: string }

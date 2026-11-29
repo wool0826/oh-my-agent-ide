@@ -4,6 +4,7 @@ import { changedFiles } from '../../gitwork';
 import { t } from '../../i18n';
 import { log } from '../../log';
 import { remember } from '../../memory';
+import { suggestLesson } from '../memorySuggest';
 import { notifyTaskEnd } from '../../notify';
 import { tellRemote } from '../../remote/bridge';
 import { store } from '../../store';
@@ -116,6 +117,8 @@ export function finalize(m: WorkerManager, w: Worker, task: Task, text: string, 
   tellRemote({ type: 'result', task: task.id, who: w.id, title: task.title, summary, ok: true, label, code: task.kind === 'code', prUrl: task.prUrl, links: task.links });
   followUp(m, task);
   store.changed();
+  // After the change, so the history holds this end too.
+  suggestLesson(task);
   m.fillSlots();
 }
 
