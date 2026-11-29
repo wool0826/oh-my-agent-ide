@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { writeJsonAtomic, debounce, nowIso, ensureDir, uid, month } from './util';
 import { backupDay, backupName, backupsNewestFirst, backupsToDrop, stateText, type BackupPart } from '../shared/backup';
 import { SEARCH_MIN, searchItems, type TextHit } from '../shared/textSearch';
+import { chatTask } from '../shared/historySearch';
 import { paths } from './paths';
 import { addSpend, type SessionSpend, type Spend } from '../shared/spend';
 import { PAGE, itemsBefore } from '../shared/paging';
@@ -471,16 +472,19 @@ class Store extends EventEmitter {
    * conversation, newest first. The chat in memory is searched first, then the older chat in chat.jsonl. Workers
    * that are not archived are read first; a Worker gives a few lines at most, read from the end of its log.
    */
-  async searchText(query: string, limit = 24): Promise<TextHit[]> {
+  async searchText(query: string, limit = 24, agent?: { radius: number; clean: (text: string) => string }): Promise<TextHit[]> {
     if (query.trim().length < SEARCH_MIN) return [];
     const said = (c: ChatItem) => c.kind === 'user' || c.kind === 'dispatcher';
     const half = Math.ceil(limit / 2);
-    const out = searchItems(this.data.chat.filter(said), query, half, (c) => c.id, 'chat');
-    if (out.length < half && this.olderCount > 0) out.push(...searchItems((await this.olderChat()).filter(said), query, half - out.length, (c) => c.id, 'chat'));
+    // For an agent (search_history): longer excerpts with secrets out, and the task each line was said in.
+    const chatOpts = agent ? { ...agent, task: chatTask } : {};
+    const logOpts = agent ? { ...agent, task: (x: WorkerLogItem) => x.task ?? null } : {};
+    const out = searchItems(this.data.chat.filter(said), query, half, (c) => c.id, 'chat', chatOpts);
+    if (out.length < half && this.olderCount > 0) out.push(...searchItems((await this.olderChat()).filter(said), query, half - out.length, (c) => c.id, 'chat', chatOpts));
     const workers = [...this.data.workers].sort((a, b) => Number(a.status === 'archived') - Number(b.status === 'archived') || b.lastActiveAt.localeCompare(a.lastActiveAt));
     for (const w of workers) {
       if (out.length >= limit) break;
-      out.push(...await searchLog(path.join(paths().workerLogs, `${w.id}.jsonl`), w.id, query, Math.min(4, limit - out.length)));
+      out.push(...await searchLog(path.join(paths().workerLogs, `${w.id}.jsonl`), w.id, query, Math.min(4, limit - out.length), logOpts));
     }
     return out.slice(0, limit);
   }
