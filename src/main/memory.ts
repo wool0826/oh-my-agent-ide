@@ -8,6 +8,7 @@ import { commitAll, syncRepo } from './memorySync';
 import { log } from './log';
 import { t } from './i18n';
 import { alreadySaved, cleanDecisionFile } from '../shared/decisionMemory';
+import { TASK_HITS_MAX, dispatcherDigest, memoryBudget, rankHits, workerDigest } from '../shared/memoryBudget';
 import type { MemoryFile, MemoryHit, MemoryHits, MemorySync } from '../shared/types';
 
 /**
@@ -170,9 +171,10 @@ export function listMemory(): MemoryFile[] {
   return walk(root()).map((p) => {
     const rel = path.relative(root(), p).replace(/\\/g, '/');
     const st = fs.statSync(p);
-    const first = fs.readFileSync(p, 'utf8').split('\n').find((l) => l.startsWith('# '));
+    const text = fs.readFileSync(p, 'utf8');
+    const first = text.split('\n').find((l) => l.startsWith('# '));
     const kind: MemoryFile['kind'] = rel === 'preferences.md' ? 'preference' : rel.startsWith('repos/') ? 'repo' : rel.startsWith('decisions/') ? 'decision' : rel.startsWith('tasks/') ? 'task' : 'other';
-    return { path: rel, title: first ? first.slice(2).trim() : rel, kind, size: st.size, updatedAt: st.mtime.toISOString() };
+    return { path: rel, title: first ? first.slice(2).trim() : rel, kind, size: st.size, chars: text.length, budget: memoryBudget(rel), updatedAt: st.mtime.toISOString() };
   }).sort((a, b) => (a.kind === 'preference' ? -1 : b.kind === 'preference' ? 1 : b.updatedAt.localeCompare(a.updatedAt)));
 }
 
@@ -195,14 +197,20 @@ function terms(q: string) {
   return q.toLowerCase().split(/[\s,.;:!?()"'`[\]{}]+/).filter((x) => x.length >= 2);
 }
 
+/** An agent's recall: newer lines first among equal matches, and at most TASK_HITS_MAX task summaries ahead of other files. */
 export function searchMemory(query: string, limit = 8): MemoryHit[] {
-  return searchMemoryPage(query, 0, limit).hits;
+  return rankHits(scoredHits(query), new Date(), TASK_HITS_MAX).slice(0, limit);
 }
 
 /** Hits `offset` to `offset + limit`, best first, out of `total` (the Memory view's "Show more", decision 85). */
 export function searchMemoryPage(query: string, offset: number, limit: number): MemoryHits {
+  const hits = rankHits(scoredHits(query), new Date());
+  return { hits: hits.slice(offset, offset + limit), total: hits.length };
+}
+
+function scoredHits(query: string): MemoryHit[] {
   const ts = terms(query);
-  if (!ts.length || !fs.existsSync(root())) return { hits: [], total: 0 };
+  if (!ts.length || !fs.existsSync(root())) return [];
   const hits: MemoryHit[] = [];
   for (const p of walk(root())) {
     const rel = path.relative(root(), p).replace(/\\/g, '/');
@@ -213,19 +221,24 @@ export function searchMemoryPage(query: string, offset: number, limit: number): 
       if (score > 0 && line.trim().length > 2) hits.push({ path: rel, line: i + 1, text: line.trim(), score: score + (rel === 'preferences.md' ? 1 : 0) });
     });
   }
-  hits.sort((a, b) => b.score - a.score);
-  return { hits: hits.slice(offset, offset + limit), total: hits.length };
+  return hits;
 }
 
-/** Digest for the Dispatcher system prompt: all preferences and the start of each repo note. */
+const readOr = (f: string) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
+
+/** Digest for the Dispatcher's (and the advisor's) prompt: preferences and repository notes, each in its budget, newest kept. */
 export function memoryDigest(maxChars = 6000) {
-  const parts: string[] = [];
-  try { parts.push(fs.readFileSync(fileFor('preference'), 'utf8')); } catch { /* none yet */ }
-  try {
-    for (const f of fs.readdirSync(path.join(root(), 'repos'))) {
-      parts.push(fs.readFileSync(path.join(root(), 'repos', f), 'utf8').slice(0, 1200));
-    }
-  } catch { /* none yet */ }
-  const s = parts.join('\n\n');
-  return s.length > maxChars ? s.slice(0, maxChars) + '\n…' : s;
+  const dir = path.join(root(), 'repos');
+  let names: string[] = [];
+  try { names = fs.readdirSync(dir).filter((n) => n.endsWith('.md')); } catch { /* none yet */ }
+  const repos = names.map((n) => {
+    const f = path.join(dir, n);
+    try { return { text: fs.readFileSync(f, 'utf8'), updatedAt: fs.statSync(f).mtime.toISOString() }; } catch { return { text: '', updatedAt: '' }; }
+  });
+  return dispatcherDigest(readOr(fileFor('preference')), repos, maxChars);
+}
+
+/** The short digest in a Worker's prompt: the preferences and its repository's note (decision 291). */
+export function workerMemoryDigest(repo: string | null) {
+  return workerDigest(readOr(fileFor('preference')), repo ? readOr(fileFor('repo', repo)) : '');
 }

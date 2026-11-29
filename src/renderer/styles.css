@@ -919,6 +919,7 @@ body.swipe-drag, body.swipe-drag * { user-select: none; -webkit-user-select: non
 .repo-rows { flex: none; display: grid; column-gap: var(--space-8); grid-template-columns: 22px minmax(0, 1.3fr) minmax(0, .6fr) minmax(0, 1fr) auto; }
 .li.repo, .li-cols.repo { grid-column: 1 / -1; grid-template-columns: subgrid; }
 .li.repo .r { justify-content: flex-end; }
+.li .r .mbud.over { color: var(--warning-text); }
 .li-cols { display: grid; gap: var(--space-8); padding: var(--space-8) var(--space-10) var(--space-4); font-size: var(--fs-caption2); font-weight: 600; color: var(--text-tertiary); }
 .li-cols > span, .li .c-br, .li .c-path { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .li .c-br, .li .c-path { font-family: var(--font-mono); font-size: var(--fs-caption); color: var(--text-secondary); }

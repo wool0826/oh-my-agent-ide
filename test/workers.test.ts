@@ -1612,6 +1612,27 @@ test('progress steps are required: the Worker prompt and every task message ask 
   assert.match(msg, /Progress: declare your expected steps with set_steps within your first few actions, even for a small task/);
 });
 
+test('worker prompt: holds the preferences and its repository note, and no other repository (T-0197)', async () => {
+  const { workerPrompt } = await import('../src/main/agents/workerPrompt');
+  const mem = paths().memory;
+  fs.mkdirSync(path.join(mem, 'repos'), { recursive: true });
+  const prefs = path.join(mem, 'preferences.md');
+  const before = fs.existsSync(prefs) ? fs.readFileSync(prefs, 'utf8') : null;
+  fs.writeFileSync(prefs, '# Prefs\n\n- answer in Korean _(2026-11-01)_\n');
+  fs.writeFileSync(path.join(mem, 'repos', 'dg.md'), '# dg\n\n- e2e needs a build first _(2026-11-02)_\n');
+  fs.writeFileSync(path.join(mem, 'repos', 'other.md'), '# other\n\n- other repository fact\n');
+  try {
+    for (const p of [workerPrompt(addWorker({ repo: 'dg' })), workerPrompt(addWorker({ repo: 'dg' }), true)]) {
+      assert.match(p, /<memory>\n# Prefs\n\n- answer in Korean[^]*- e2e needs a build first[^]*<\/memory>/);
+      assert.doesNotMatch(p, /other repository fact/);
+    }
+  } finally {
+    fs.rmSync(path.join(mem, 'repos', 'dg.md'));
+    fs.rmSync(path.join(mem, 'repos', 'other.md'));
+    if (before === null) fs.rmSync(prefs); else fs.writeFileSync(prefs, before);
+  }
+});
+
 test('worker prompt: a UI change is reported with before and after screenshots on FILE: lines (T-0102)', async () => {
   const { workerPrompt } = await import('../src/main/agents/workerPrompt');
   const w = addWorker({});
