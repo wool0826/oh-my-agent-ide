@@ -3,10 +3,11 @@ import { fakeMode } from '../fake';
 import { log } from '../log';
 import { uid } from '../util';
 import type { VoiceError, VoicePartial } from '../../shared/voice';
-import { VOICE_PROMPT, type VoiceModelView } from '../../shared/voiceModel';
+import type { VoiceModelView } from '../../shared/voiceModel';
 import { VoiceFailure, type VoiceEngine, type VoiceSession } from './engine';
 import { fakeEngine } from './fake';
 import { voiceModels, whisperBin } from './model';
+import { voicePromptNow } from './terms';
 import { whisperEngine } from './whisper';
 
 /** The microphone as the OS has it for this app. 'granted' on systems that do not ask. */
@@ -18,7 +19,7 @@ const whisper = whisperEngine({
   model: () => voiceModels.model(),
   vad: () => voiceModels.vad(),
   lang: () => 'ko',
-  prompt: () => VOICE_PROMPT,
+  prompt: voicePromptNow,
   log: (msg, e) => log.warn(msg, e),
 });
 let engine: VoiceEngine | null = whisper;

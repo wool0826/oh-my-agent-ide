@@ -482,6 +482,8 @@ export interface SettingsView {
   /** Voice input: the mic by the send button and its key (Ctrl/Cmd+Shift+M), and how a press of them works. */
   voiceOn: boolean;
   voiceMode: VoiceMode;
+  /** Words voice input should write as the user does (repository and code names), added in Settings › Voice. */
+  voiceTerms: string[];
   /** Jira site address, and the account's email (Jira Cloud; empty for a Data Center personal access token). */
   jiraUrl: string;
   jiraEmail: string;
