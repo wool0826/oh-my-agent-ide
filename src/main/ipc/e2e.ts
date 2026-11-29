@@ -36,7 +36,7 @@ export function registerE2eIpc(awake: { readonly held: boolean }) {
   handle('e2e:sleepTick', (ms: number) => autoSleep.e2e.tick(Number(ms)));
   handle('e2e:slept', () => autoSleep.e2e.slept);
   // Voice input: what the fake engine hears (or how it fails), and what the OS says about the microphone.
-  handle('e2e:voice', (o: { text?: unknown; fail?: unknown; notReady?: unknown; downloadFail?: unknown; stepMs?: unknown; fix?: unknown; fixMs?: unknown; access?: unknown }) => {
+  handle('e2e:voice', (o: { text?: unknown; fail?: unknown; notReady?: unknown; engine?: unknown; downloadFail?: unknown; stepMs?: unknown; fix?: unknown; fixMs?: unknown; access?: unknown }) => {
     fakeVoice.set(o ?? {});
     if (typeof o?.access === 'string') voice.setFakeAccess(o.access as MicAccess);
   });

@@ -36,6 +36,16 @@ jobs:
         run: npm run lint
       - run: npm test
       - run: npm run build
+      # Voice input's engine (scripts/build-whisper.mjs), without which packaging fails (scripts/after-pack.mjs). For the
+      # CPU only here (no Vulkan SDK; the release builds its own) and cached per system until the scripts change.
+      - id: whisper-cache
+        uses: actions/cache@v4
+        with:
+          path: vendor/whisper
+          key: whisper-ci-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-whisper.mjs', 'scripts/whisper-files.mjs') }}
+      - name: Build whisper.cpp
+        if: steps.whisper-cache.outputs.cache-hit != 'true'
+        run: node scripts/build-whisper.mjs
       # Packages the app without making an installer: proves the bundle can be put together here. On macOS it is signed
       # ad hoc, as the release without a certificate is (release.yml), so the checks below run what users get.
       - name: Package (unpacked)
@@ -44,7 +54,8 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
           CSC_FOR_PULL_REQUEST: 'true'
-      # The terminal's native parts (node-pty) are outside the asar, without debug symbols, and a shell starts from them.
+      # The terminal's native parts (node-pty) are outside the asar, without debug symbols, and a shell starts from them;
+      # the voice engine is in resources/whisper and starts from there.
       - run: node scripts/check-pack.mjs
       # The packaged app's own window: a terminal tab runs what is typed into it (T-0210).
       - name: Packaged app's terminal

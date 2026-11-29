@@ -1,6 +1,7 @@
 // After electron-builder (CI check job, release build): the terminal's native parts are in the packaged app, outside
 // the asar, where node-pty and the PTY host (main/ptyHost.ts) load them, the macOS helper can run, and a real shell
-// starts from that layout and prints what it ran (T-0210). `node scripts/check-pack.mjs [release dir]`.
+// starts from that layout and prints what it ran (T-0210); voice input's engine (whisper.cpp's server and its DLLs) is
+// in resources/whisper and starts from there (T-0213). `node scripts/check-pack.mjs [release dir]`.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -9,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fixHelperPath } from './node-pty-fix.mjs';
 import { packagedApps } from './packaged.mjs';
+import { engineBin, engineProblems } from './whisper-files.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const release = path.resolve(process.argv[2] ?? path.join(root, 'release'));
@@ -66,6 +68,14 @@ for (const { res, exe, arch } of apps) {
   if (!fs.existsSync(unix) || fixHelperPath(fs.readFileSync(unix, 'utf8')).state !== 'done') { console.error(`spawn-helper path not fixed: ${unix}`); bad++; }
   const pdb = fs.readdirSync(pty, { recursive: true }).filter((f) => String(f).endsWith('.pdb'));
   if (pdb.length) { console.error(`debug symbols packed: ${pdb.join(', ')}`); bad++; }
+  // Voice input's engine: every file in place, and the program runs from there (a missing DLL ends it at once).
+  const eng = path.join(res, 'whisper');
+  const lack = engineProblems(eng, process.platform);
+  for (const m of lack) { console.error(m); bad++; }
+  if (!lack.length) {
+    const r = spawnSync(path.join(eng, engineBin(process.platform)), ['--help'], { cwd: eng, encoding: 'utf8', timeout: 30_000 });
+    if (r.status !== 0) { console.error(`the packaged whisper-server does not start: ${r.error?.message ?? `exit ${r.status ?? r.signal}`} ${(r.stderr ?? '').trim().slice(-600)}`); bad++; }
+  }
   if (!bad) {
     const why = spawnSmoke(exe, pty);
     if (why) { console.error(`no shell from the packaged node-pty: ${why}`); bad++; }

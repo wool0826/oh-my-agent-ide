@@ -5,9 +5,10 @@ import { log } from '../log';
 import { uid } from '../util';
 import type { VoiceError, VoicePartial } from '../../shared/voice';
 import type { VoiceModelView } from '../../shared/voiceModel';
+import type { EngineView } from '../../shared/voiceEngine';
 import { VoiceFailure, type VoiceEngine, type VoiceSession } from './engine';
 import { fakeEngine } from './fake';
-import { voiceModels, whisperBin } from './model';
+import { voiceModels, whisperBin, whisperVersion, whisperWhere } from './model';
 import { forgetPrompt, termsView, voicePromptNow } from './terms';
 import { whisperEngine } from './whisper';
 
@@ -21,8 +22,13 @@ const whisper = whisperEngine({
   vad: () => voiceModels.vad(),
   lang: () => loadSettings().voiceLang,
   prompt: voicePromptNow,
-  log: (msg, e) => log.warn(msg, e),
+  where: whisperWhere,
+  version: whisperVersion,
+  log: (msg, e) => (e === undefined ? log.warn(msg) : log.warn(msg, e)),
+  note: (msg) => log.info(msg),
 });
+/** The engine's state when there is no engine at all (setEngine(null)). */
+const NO_ENGINE: EngineView = { ok: false, fault: 'bin', code: '', version: '' };
 let engine: VoiceEngine | null = whisper;
 const sessions = new Map<string, VoiceSession>();
 let onPartial: (id: string, p: VoicePartial) => void = () => {};
@@ -71,6 +77,13 @@ export const voice = {
     const url = process.platform === 'darwin' ? 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone'
       : process.platform === 'win32' ? 'ms-settings:privacy-microphone' : '';
     if (url) void shell.openExternal(url);
+  },
+
+  /** Whether the engine can run, and why not (Settings › Voice); `again` looks from scratch (its ↻ button). */
+  async engine(again = false): Promise<EngineView> {
+    const e = pickEngine();
+    if (!e) return NO_ENGINE;
+    return again ? e.check() : e.view();
   },
 
   /** Why a recording cannot start now, or null. */

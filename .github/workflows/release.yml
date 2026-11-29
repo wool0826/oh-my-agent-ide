@@ -79,7 +79,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: vendor/whisper
-          key: whisper-${{ matrix.platform }}-${{ runner.arch }}-${{ hashFiles('scripts/build-whisper.mjs') }}
+          key: whisper-${{ matrix.platform }}-${{ runner.arch }}-${{ hashFiles('scripts/build-whisper.mjs', 'scripts/whisper-files.mjs') }}
       - name: Install the Vulkan SDK
         if: matrix.platform == 'win' && steps.whisper-cache.outputs.cache-hit != 'true'
         shell: pwsh
@@ -158,8 +158,9 @@ jobs:
         run: npx electron-builder --${{ matrix.platform }} --publish never $MAC_SIGN_ARGS
 
       # The terminal's native parts outside the asar, and a real shell started from them (scripts/check-pack.mjs):
-      # 0.9.0 shipped a macOS terminal that could start no shell (T-0210).
-      - name: Check the packaged terminal
+      # 0.9.0 shipped a macOS terminal that could start no shell (T-0210). The voice engine in resources/whisper, and it
+      # starts from there (T-0213).
+      - name: Check the packaged terminal and voice engine
         run: node scripts/check-pack.mjs
 
       # A broken signature is what makes macOS call a downloaded app "damaged"; catch it here, not on a user's Mac.
