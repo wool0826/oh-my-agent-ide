@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { workers } from '../src/main/agents/workers';
 import { taskMessage } from '../src/main/agents/workers/messages';
 import { workerCodexTools } from '../src/main/agents/workerTools';
+import { suggestFromWorker } from '../src/main/agents/memorySuggest';
 import { STEPS_TASK_LINE } from '../src/main/agents/stepsReminder';
 import { AgentSession } from '../src/main/agents/session';
 import { store } from '../src/main/store';
@@ -1095,6 +1096,29 @@ test('steps: a Codex Worker has the same tools, with their input checked', () =>
   assert.equal(run('set_steps', { steps: ['a', 'b'] }), 'ok');
   assert.equal(run('step_done', { step: 2 }), 'ok');
   assert.deepEqual(ops, [{ kind: 'set', steps: ['a', 'b'] }, { kind: 'done', step: 2 }]);
+});
+
+test('suggest_memory: a Codex Worker proposes one lesson card for its task, and nothing is saved', () => {
+  store.data.memorySuggestions = [];
+  const w = addWorker({ repo: 'own' });
+  const x = addTask(w, OWN);
+  // A follow-up queued after it does not take the card.
+  const next = addTask(w, { ...OWN, status: 'queued' });
+  const tools = workerCodexTools(null, () => '', () => 'ok', () => workers.currentTask(w), (text, reason) => workers.suggest(w, text, reason));
+  const run = (a: unknown) => tools.find((t) => t.name === 'suggest_memory')!.run(a as never);
+  assert.throws(() => run({ reason: 'x' }), /needs text/);
+  assert.match(String(run({ text: 'Run npm run build before the e2e tests here.', reason: 'The e2e flows need dist.' })), /^Proposed/);
+  const [card] = store.data.memorySuggestions;
+  assert.deepEqual([card.key, card.repo, card.scope, card.status, card.lesson, card.source], [x.id, 'own', 'repo', 'pending', true, `${x.id} ${w.id} lesson`]);
+  assert.equal(x.lessonChecked, true);
+  assert.equal(next.lessonChecked, undefined);
+  // One card per task: a second proposal is refused.
+  assert.match(String(run({ text: 'Use npm, not pnpm, in this repository.', reason: '' })), /already has its one memory card/);
+  assert.equal(store.data.memorySuggestions.length, 1);
+  // With the task done, there is none to propose for.
+  x.status = 'pr_open';
+  assert.match(suggestFromWorker(null, w.id, 'Use npm, not pnpm, in this repository.', ''), /no open task/);
+  assert.match(String(run({ text: 'Use npm, not pnpm, in this repository.', reason: '' })), /no open task/);
 });
 
 test('steps: a follow-up on a finished task starts without the old plan, even one left half marked', () => {

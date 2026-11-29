@@ -1,11 +1,12 @@
-import { canSuggest } from './memorySuggest';
+import { alreadyKnown, canSuggest } from './memorySuggest';
 import { ciRetries, permKind, taskRounds } from './retro';
 import type { AutoAnswer, MemorySuggestion, Task } from './types';
 
 /**
  * The lesson card at a task's end (agents/memorySuggest.ts suggestLesson): a task that got stuck on the way may hold
  * one lesson about its repository. Only such tasks are judged, once each, and only a few cards a day are shown.
- * They reuse the "Remember this?" card and its one-card-per-task limit.
+ * They reuse the "Remember this?" card and its one-card-per-task limit. A Worker can also propose one with its
+ * suggest_memory tool (proposeRefusal), within the same limits.
  */
 
 /** Lesson cards made in one local day, answered ones too. */
@@ -109,4 +110,61 @@ export function lessonAsk(repo: string, lang: string): string[] {
     'scope is "repo".',
     `text is one short sentence in ${lang} that stands on its own as a rule. reason is one sentence in ${lang} on how it helps later.`,
   ];
+}
+
+/** Why a Worker's suggest_memory call made no card. */
+export type ProposeRefusal = 'off' | 'noTask' | 'noRepo' | 'taken' | 'cap' | 'short' | 'long' | 'specific' | 'duplicate';
+
+/** A Worker's lesson, one line; shorter or longer ones are refused. */
+export const LESSON_MIN = 12;
+export const LESSON_MAX = 300;
+
+/** Lines that name a task, a branch or a PR are about this work, not the repository. */
+const SPECIFIC = /\bT-\d{3,}\b|\bW-\d{2,}\b|\bagent\/t-\d+|\b[Pp][Rr] ?#\d+/;
+
+export interface ProposeCheck {
+  /** The memorySuggest setting. */
+  on: boolean;
+  task: Pick<Task, 'id' | 'repo'> | null;
+  /** The lesson, as one line. */
+  text: string;
+  list: readonly MemorySuggestion[];
+  busy?: ReadonlySet<string>;
+  /** What memory already says that looks related: IDE memory and the Claude Code memory. */
+  known: readonly string[];
+  now?: number;
+}
+
+/**
+ * Whether a Worker's suggest_memory call becomes a card: the setting is on, the Worker has a task in a repository
+ * with no card yet (the task-end lesson card counts), today's lesson cards are below the cap, the line is a
+ * lasting rule of fitting length, and memory does not say it already. Returns why not, or null.
+ */
+export function proposeRefusal(c: ProposeCheck): ProposeRefusal | null {
+  if (!c.on) return 'off';
+  if (!c.task) return 'noTask';
+  if (!c.task.repo) return 'noRepo';
+  if (!canSuggest([...c.list], c.task.id, c.busy)) return 'taken';
+  if (lessonsToday(c.list, c.now) >= LESSONS_PER_DAY) return 'cap';
+  if (c.text.length < LESSON_MIN) return 'short';
+  if (c.text.length > LESSON_MAX) return 'long';
+  if (SPECIFIC.test(c.text)) return 'specific';
+  if (alreadyKnown(c.text, [...c.known])) return 'duplicate';
+  return null;
+}
+
+/** The tool's reply to the Worker. */
+export function proposeReply(r: ProposeRefusal | null): string {
+  switch (r) {
+    case null: return 'Proposed: the user sees a "Remember this?" card and decides. Nothing is saved unless they agree. Do not propose again for this task.';
+    case 'off': return 'Memory suggestions are turned off. Nothing was proposed.';
+    case 'noTask': return 'Not proposed: you have no open task.';
+    case 'noRepo': return 'Not proposed: only lessons about a repository are proposed, and your task has none.';
+    case 'taken': return 'Not proposed: this task already has its one memory card. Do not propose again.';
+    case 'cap': return `Not proposed: ${LESSONS_PER_DAY} lessons were already proposed today.`;
+    case 'short': return 'Not proposed: write the lesson as one sentence that stands on its own as a rule.';
+    case 'long': return `Not proposed: keep the lesson to one sentence under ${LESSON_MAX} characters.`;
+    case 'specific': return 'Not proposed: it names a task, a Worker, a branch or a PR. Propose only a lasting rule of the repository, not progress on this work.';
+    case 'duplicate': return 'Not proposed: memory already says this.';
+  }
 }

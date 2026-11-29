@@ -29,6 +29,7 @@ import type { QueueMove } from '../../shared/queue';
 import { needsPlan, taskStarted, workerPrompt } from './workerPrompt';
 import { SHELL_OUTPUT_CHARS, type TellKind, UNUSED_TOOLS, WORKER_ENV } from './workerText';
 import { workerCodexTools, workerMemoryDir, workerTools, type StepsOp } from './workerTools';
+import { suggestFromWorker } from './memorySuggest';
 import * as archive from './workers/archive';
 import * as cancel from './workers/cancel';
 import * as messages from './workers/messages';
@@ -120,6 +121,12 @@ export class WorkerManager {
     return openTask(w, (id) => store.task(id));
   }
 
+  /** A suggest_memory call: for the task being worked on, never a queued follow-up after it. */
+  suggest(w: Worker, text: string, reason: string) {
+    const x = w.taskIds.map((id) => store.task(id)).find((t) => t?.status === 'running' || t?.status === 'waiting') ?? null;
+    return suggestFromWorker(x, w.id, text, reason);
+  }
+
   async create(opts: { title: string; repo: string | null; model: string }): Promise<Worker> {
     const id = store.nextWorkerId();
     let cwd: string;
@@ -183,7 +190,7 @@ export class WorkerManager {
       resume: w.sessionId,
       spent: w.sessionSpend,
       effort: loadSettings().workerEffort,
-      tools: workerCodexTools(loadSettings().claudeMemory ? memDir : null, (kind, text) => this.fromWorker(w, kind, text), (op) => this.steps(w, op), () => this.currentTask(w)),
+      tools: workerCodexTools(loadSettings().claudeMemory ? memDir : null, (kind, text) => this.fromWorker(w, kind, text), (op) => this.steps(w, op), () => this.currentTask(w), (text, reason) => this.suggest(w, text, reason)),
       // Files in the worktree are the Worker's to change; anything past it (the network for a push, other folders) is asked.
       sandbox: 'workspace-write',
       approvalPolicy: 'on-request',
@@ -196,7 +203,7 @@ export class WorkerManager {
       // One auto-memory per repository, shared with the user's own Claude Code sessions there (not one per worktree).
       // Off in Settings: no Claude Code auto-memory at all, rather than a separate one per worktree.
       settings: { ...(loadSettings().claudeMemory ? { autoMemoryDirectory: memDir } : { autoMemoryEnabled: false }), bashOutputMaxChars: SHELL_OUTPUT_CHARS },
-      mcpServers: { oma: workerTools(loadSettings().claudeMemory ? memDir : null, (kind, text) => this.fromWorker(w, kind, text), (op) => this.steps(w, op), () => this.currentTask(w)) },
+      mcpServers: { oma: workerTools(loadSettings().claudeMemory ? memDir : null, (kind, text) => this.fromWorker(w, kind, text), (op) => this.steps(w, op), () => this.currentTask(w), (text, reason) => this.suggest(w, text, reason)) },
       disallowedTools: UNUSED_TOOLS,
       env: WORKER_ENV,
       connectors: loadSettings().claudeConnectors,

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lessonAsk, lessonDue, lessonLines, lessonsToday, LESSONS_PER_DAY, stuckSignals, taskCorrections } from '../src/shared/lessons';
+import { LESSON_MAX, lessonAsk, lessonDue, lessonLines, lessonsToday, LESSONS_PER_DAY, proposeRefusal, proposeReply, stuckSignals, taskCorrections } from '../src/shared/lessons';
 import { sourceTag } from '../src/shared/memorySuggest';
 import { ALLOW, ALLOW_TASK, DENY, type AutoAnswer, type MemorySuggestion, type Task } from '../src/shared/types';
 
@@ -134,4 +134,48 @@ test('lessons: the judge is asked for a repository trait only', () => {
 
 test('lessons: a lesson\'s source names the task and the Worker', () => {
   assert.equal(sourceTag({ taskId: 'T-0196', workerId: 'W-14', kind: 'lesson', id: 'T-0196' }), 'T-0196 W-14 lesson');
+});
+
+const propose = (p: Partial<Parameters<typeof proposeRefusal>[0]> = {}) =>
+  proposeRefusal({ on: true, task: task(), text: 'Run npm run build before the e2e tests.', list: [], known: [], now: NOW, ...p });
+
+test('lessons: a Worker\'s lesson for its repository task is proposed', () => {
+  assert.equal(propose(), null);
+  assert.match(proposeReply(null), /^Proposed/);
+});
+
+test('lessons: a Worker\'s lesson needs the setting, a task and a repository', () => {
+  assert.equal(propose({ on: false }), 'off');
+  assert.equal(propose({ task: null }), 'noTask');
+  assert.equal(propose({ task: task({ repo: null }) }), 'noRepo');
+});
+
+test('lessons: a Worker\'s lesson shares the one card per task with the task-end lesson and other cards', () => {
+  assert.equal(propose({ list: [card({ key: 'T-0001' })] }), 'taken');
+  assert.equal(propose({ list: [card({ key: 'T-0001', lesson: undefined, source: 'T-0001 W-01 decision:1a2b3c4d' })] }), 'taken');
+  // The task-end check running right now.
+  assert.equal(propose({ busy: new Set(['T-0001']) }), 'taken');
+  assert.equal(propose({ list: [card({ key: 'T-0002' })] }), null);
+});
+
+test('lessons: a Worker\'s lesson counts against the same daily cap', () => {
+  const today = Array.from({ length: LESSONS_PER_DAY }, (_, i) => card({ id: `c${i}`, key: `T-01${i}` }));
+  assert.equal(propose({ list: today }), 'cap');
+  assert.equal(propose({ list: today.slice(1) }), null);
+});
+
+test('lessons: a Worker\'s lesson already in memory, IDE or Claude Code, is not proposed', () => {
+  assert.equal(propose({ known: ['Run npm run build before the e2e tests'] }), 'duplicate');
+  assert.equal(propose({ known: ['- Always run `npm run build` before the e2e tests.'] }), 'duplicate');
+  assert.equal(propose({ known: ['Commit subjects are imperative.'] }), null);
+});
+
+test('lessons: a progress note or a line of the wrong length is not a lesson', () => {
+  assert.equal(propose({ text: 'T-0199 is done.' }), 'specific');
+  assert.equal(propose({ text: 'Rebased agent/t-0199 onto main twice.' }), 'specific');
+  assert.equal(propose({ text: 'Opened PR #266 and it passed.' }), 'specific');
+  // Lowercase ids are something else (a flag, a part number).
+  assert.equal(propose({ text: 'Pass --target w-12 to the packager on macOS.' }), null);
+  assert.equal(propose({ text: 'Use npm.' }), 'short');
+  assert.equal(propose({ text: 'x'.repeat(LESSON_MAX + 1) }), 'long');
 });

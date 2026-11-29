@@ -13,7 +13,7 @@ import { log } from '../log';
 import { langName, t } from '../i18n';
 import { nowIso, oneLine, uid } from '../util';
 import { alreadyKnown, answerWorthChecking, canSuggest, pickSuggestion, sourceTag, trimSuggestions, type Picked } from '../../shared/memorySuggest';
-import { lessonAsk, lessonDue, lessonLines, lessonsToday, LESSONS_PER_DAY, stuckSignals, taskCorrections } from '../../shared/lessons';
+import { lessonAsk, lessonDue, lessonLines, lessonsToday, LESSONS_PER_DAY, proposeRefusal, proposeReply, stuckSignals, taskCorrections } from '../../shared/lessons';
 import { hasSpend, spendOf } from '../../shared/spend';
 import type { AutoAnswer, Decision, Task } from '../../shared/types';
 
@@ -91,6 +91,30 @@ export function suggestLesson(task: Task) {
     lines: lessonLines(task, signals, taskCorrections(task, store.data.autoAnswers, now)),
     ask: lessonAsk(task.repo!, langName()),
   });
+}
+
+/**
+ * A Worker's suggest_memory call: a lesson about its task's repository becomes a "Remember this?" card, with no judge
+ * (the Worker is the one that knows), under the same one-card-per-task limit and daily cap as the task-end lesson.
+ * Nothing is saved until the user agrees. Returns the tool's reply.
+ */
+export function suggestFromWorker(task: Task | null, workerId: string, text: string, reason: string) {
+  const line = oneLine(text ?? '', 2000);
+  const repo = task?.repo ?? null;
+  const r = proposeRefusal({
+    on: loadSettings().memorySuggest, task, text: line, list: store.data.memorySuggestions, busy,
+    known: task && repo ? recall(line, repo).map((h) => h.text) : [],
+  });
+  log.info(`${task?.id ?? workerId}: ${workerId} proposed a lesson${r ? ` (not proposed: ${r})` : ''}`);
+  if (r || !task) return proposeReply(r);
+  store.data.memorySuggestions = trimSuggestions([...store.data.memorySuggestions, {
+    id: uid(), key: task.id, taskId: task.id, workerId, repo, scope: 'repo', text: line, reason: oneLine(reason ?? '', 300),
+    source: sourceTag({ taskId: task.id, workerId, kind: 'lesson', id: task.id }), status: 'pending', createdAt: nowIso(), lesson: true,
+  }]);
+  // The task-end check has nothing left to add.
+  task.lessonChecked = true;
+  store.changed();
+  return proposeReply(null);
 }
 
 async function consider(src: Source) {
