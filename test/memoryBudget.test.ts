@@ -128,3 +128,21 @@ test('memoryBudget: the list label is characters over budget, or none', () => {
   assert.equal(budgetLabel(2431, 2500), '2,431/2,500');
   assert.equal(budgetLabel(10, null), null);
 });
+
+test('memoryBudget: the parts joined with blank lines stay within the total', () => {
+  const repos = Array.from({ length: 20 }, (_, i) => ({ text: file(`repo ${i}`, 30), updatedAt: `2026-11-${String(i + 1).padStart(2, '0')}T00:00:00Z` }));
+  for (const total of [3000, 4000, 5000]) assert.ok(dispatcherDigest(file('Prefs', 120), repos, total).length <= total);
+  const small = Array.from({ length: 20 }, (_, i) => ({ text: `# r${i}\n\n- one fact\n`, updatedAt: '' }));
+  assert.ok(dispatcherDigest('', small, 300).length <= 300);
+});
+
+test('memoryBudget: a file with Windows line ends is cut the same way', () => {
+  const crlf = file('Prefs', 100).replace(/\n/g, '\r\n');
+  assert.equal(fitNewest(crlf, 600), fitNewest(file('Prefs', 100), 600));
+  assert.ok(hasEntries('# T\r\n\r\n- x\r\n'));
+  assert.ok(!fitParts([{ text: crlf, budget: 900 }], 1500)[0].includes('\r'));
+});
+
+test('memoryBudget: a numbered list counts as entries', () => {
+  assert.ok(hasEntries('# T\n\n1. first rule\n'));
+});

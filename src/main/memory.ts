@@ -174,7 +174,7 @@ export function listMemory(): MemoryFile[] {
     const text = fs.readFileSync(p, 'utf8');
     const first = text.split('\n').find((l) => l.startsWith('# '));
     const kind: MemoryFile['kind'] = rel === 'preferences.md' ? 'preference' : rel.startsWith('repos/') ? 'repo' : rel.startsWith('decisions/') ? 'decision' : rel.startsWith('tasks/') ? 'task' : 'other';
-    return { path: rel, title: first ? first.slice(2).trim() : rel, kind, size: st.size, chars: text.length, budget: memoryBudget(rel), updatedAt: st.mtime.toISOString() };
+    return { path: rel, title: first ? first.slice(2).trim() : rel, kind, size: st.size, chars: text.replace(/\r\n/g, '\n').length, budget: memoryBudget(rel), updatedAt: st.mtime.toISOString() };
   }).sort((a, b) => (a.kind === 'preference' ? -1 : b.kind === 'preference' ? 1 : b.updatedAt.localeCompare(a.updatedAt)));
 }
 

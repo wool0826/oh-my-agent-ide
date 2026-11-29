@@ -17,7 +17,7 @@ export function memoryBudget(rel: string): number | null {
   return null;
 }
 
-const isEntry = (l: string) => /^[-*] /.test(l);
+const isEntry = (l: string) => /^(?:[-*]|\d+\.) /.test(l);
 
 /** A file's leading headings, then its blocks: an entry with its indented lines, or any other line. */
 function blocks(text: string) {
@@ -35,9 +35,9 @@ function blocks(text: string) {
   return { head: head.join('\n'), items };
 }
 
-/** Whether the file holds any entry ("- …" line); a file with only its title and intro adds nothing to a digest. */
+/** Whether the file holds any entry (a "- …" or "1. …" line); a file with only its title and intro adds nothing to a digest. */
 export function hasEntries(text: string) {
-  return text.split('\n').some(isEntry);
+  return text.split(/\r?\n/).some(isEntry);
 }
 
 /**
@@ -45,7 +45,7 @@ export function hasEntries(text: string) {
  * are last and the oldest go first; "…" after the title marks what was left out (recall still finds it).
  */
 export function fitNewest(text: string, max: number): string {
-  const all = text.trim();
+  const all = text.replace(/\r\n/g, '\n').trim();
   if (all.length <= max) return all;
   const { head, items } = blocks(all);
   const kept: string[] = [];
@@ -64,13 +64,16 @@ export interface DigestPart { text: string; budget: number }
 
 /**
  * Each part cut to its budget, newest entries first; room a short part leaves goes, in order, to the parts that were
- * cut, and the whole stays within `total` (the last parts give way first). Parts with no entries are left out.
+ * cut, and the whole, joined with blank lines, stays within `total` (the last parts give way first). Parts with no
+ * entries are left out.
  */
 export function fitParts(parts: DigestPart[], total: number): string[] {
-  const texts = parts.map((p) => (hasEntries(p.text) ? p.text.trim() : ''));
+  const texts = parts.map((p) => (hasEntries(p.text) ? p.text.replace(/\r\n/g, '\n').trim() : ''));
   const need = texts.map((t) => t.length);
   const give = parts.map((p, i) => Math.min(need[i], p.budget));
-  let left = total - give.reduce((a, b) => a + b, 0);
+  // The blank line between two parts counts too.
+  const gaps = Math.max(0, texts.filter(Boolean).length - 1) * 2;
+  let left = total - gaps - give.reduce((a, b) => a + b, 0);
   for (let i = give.length - 1; i >= 0 && left < 0; i--) {
     const cut = Math.min(give[i], -left);
     give[i] -= cut;
