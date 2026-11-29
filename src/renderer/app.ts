@@ -47,6 +47,7 @@ import { copyValue, folderThere, loadEditors, openFolder, openMenuHtml, rowOpenI
 import { besideKey, bindPanes, closePaneOf, keepPanes, openBesideOf, paneKey, renderPair, toggleBesideKey } from './ui/split';
 import { bindDiffKeys, foldAll, goTo, setLayout, setSeen, showFocused, startFileComment, toggleFold, watchDiffWidth } from './ui/diffView';
 import { closePublish, copyExport, exportMenuHtml, exportPartChanged, openPublish, publishGo, publishOpen, saveExport } from './ui/exportMd';
+import { closeSkillPr, openSkillPr, skillGo, skillNameTyped, skillPicked, skillPrOpen } from './ui/skillPr';
 import { applyPanels, boardRail, closeDrawer, hideUsagePop, hideUsageSoon, hoverUsage, renderAccountsOff, renderSidebar, renderUsage, showUsagePop, togglePanel, toggleUsagePin, usagePop } from './ui/sidebar';
 import { initResize } from './ui/resize';
 import { initSwipe } from './ui/swipe';
@@ -894,6 +895,13 @@ export async function act(el: HTMLElement, e: Event) {
       if (tid) toast(t('toast.promoted', { id: tid }));
       break;
     }
+    case 'mem-skill': {
+      if (!S!.repos.some((r) => r.name === id)) { toast(t('err.noRepo', { name: id }), true); return; }
+      await openSkillPr(id);
+      break;
+    }
+    case 'skill-go': void skillGo(); break;
+    case 'skill-close': closeSkillPr(); break;
     case 'acc-add': {
       const r = await call('account:add', $<HTMLInputElement>('#acc-label').value, 'token', $<HTMLInputElement>('#acc-token').value, $<HTMLInputElement>('#acc-plan').value);
       if (r) { $<HTMLInputElement>('#acc-token').value = ''; $<HTMLInputElement>('#acc-label').value = ''; toast(t('toast.accAdded')); }
@@ -1280,6 +1288,7 @@ export function init() {
     if (el.id === 'repo-step') syncPorts();
     if (el.dataset.change === 'sound-kind') syncSoundRows();
     if (el.dataset.change === 'export-part') { exportPartChanged(); return; }
+    if (el.dataset.change === 'skill-pick') { skillPicked(el as unknown as HTMLInputElement); return; }
     if (el.dataset.change === 'diff-seen') {
       const w = worker(ui.wSel);
       if (w && el.dataset.id) { setSeen(w, el.dataset.id, (el as unknown as HTMLInputElement).checked); renderDiff(w); }
@@ -1313,6 +1322,7 @@ export function init() {
   document.addEventListener('input', (e) => {
     const el = e.target as HTMLInputElement;
     if (el.id === 'cmdk-q') { renderPalette(el.value); return; }
+    if (el.id === 'skill-name') { skillNameTyped(el.value); return; }
     if (el.id === 'set-qkey') markBad(el, normalizeQuickKey(el.value) === null);
     if (el.id === 'repo-port') syncPorts();
     if (el.id === 'set-qfrom' || el.id === 'set-qto') markBad(el, !!el.value.trim() && !cleanTime(el.value));
@@ -1530,6 +1540,7 @@ export function init() {
       }
       return;
     }
+    if (el.id === 'skill-name' && e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); void skillGo(); return; }
     if (el.id === 'acc-rename' && e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
       e.preventDefault();
       void act(actionAs('acc-rename-save', el.dataset.id), e);
@@ -1540,6 +1551,7 @@ export function init() {
       if (pop.el) { closePop(true); return; }
       if (shortcutsOpen()) { closeShortcuts(); return; }
       if (publishOpen()) { closePublish(); return; }
+      if (skillPrOpen()) { closeSkillPr(); return; }
       if (shotOpen()) { closeShot(); return; }
       if (!$('#ctxmenu').hidden) { closeCtxMenu(true); return; }
       if (ui.cancelAsk) { ui.cancelAsk = null; renderCancelDialog(); return; }
