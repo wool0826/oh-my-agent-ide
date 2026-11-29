@@ -137,6 +137,8 @@ test('usageForecast: a limit is told once while it lasts, and again when it come
   const seen = new Set<string>();
   assert.deepEqual(newLimits([lim], seen, NOW).map((l) => l.at), [at(60)]);
   assert.deepEqual(newLimits([lim], seen, NOW), []);
+  // A reset estimate that moves while it lasts is the same limit.
+  assert.deepEqual(newLimits([{ ...lim, limitedUntil: at(75) }], seen, NOW), []);
   // Over (an account is free again), then at the limit again: told again.
   assert.deepEqual(newLimits([acc('a', 50, 90)], seen, NOW), []);
   assert.equal(newLimits([lim], seen, NOW).length, 1);

@@ -41,7 +41,7 @@ export type RemoteNews =
    * `reset` and `out` (when it runs out at the recent pace) as the computer shows times; null when unknown.
    */
   | { type: 'usage'; id: string; account: string; win: string; pct: number; reset: string | null; out: string | null }
-  /** Every account is at its limit (usageForecast.ts allLimited): back `until`, with `waiting` tasks held. `key`: the period. */
+  /** Every account of a provider is at its limit (usageForecast.ts newLimits): back `until`, with `waiting` tasks held. `key`: the provider. */
   | { type: 'limit'; key: string; until: string | null; waiting: number }
   /** What an automation's turn said (`run`: its chat message), fired `at`; `id` the automation. */
   | { type: 'auto'; id: string; run: string; title: string; at: string; ok: boolean; text: string };

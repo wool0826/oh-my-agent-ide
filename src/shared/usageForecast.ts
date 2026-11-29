@@ -140,12 +140,12 @@ export function limitedProviders(list: readonly (Pick<WarnAccount, 'limited' | '
 }
 
 /**
- * The providers that came to their limit since the last look (limitedProviders), each once per limit: `key` names
- * the provider and its reset. `seen` holds the limits in force and is updated in place, so one that ended and comes
- * again is told again.
+ * The providers that came to their limit since the last look (limitedProviders), each once per limit: `key` is the
+ * provider (a reset estimate that moves while the limit lasts is the same limit). `seen` holds the limits in force
+ * and is updated in place, so one that ended and comes again is told again.
  */
 export function newLimits(list: Parameters<typeof limitedProviders>[0], seen: Set<string>, now = Date.now()): { provider: string; at: string | null; key: string }[] {
-  const live = limitedProviders(list, now).map((l) => ({ ...l, key: `${l.provider}|${l.at ? Math.round(Date.parse(l.at) / 600_000) : ''}` }));
+  const live = limitedProviders(list, now).map((l) => ({ ...l, key: l.provider }));
   const out = live.filter((l) => !seen.has(l.key));
   seen.clear();
   for (const l of live) seen.add(l.key);
