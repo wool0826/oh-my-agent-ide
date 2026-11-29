@@ -32,6 +32,8 @@ contextBridge.exposeInMainWorld('ide', {
   /** A recording's sound (16 kHz Int16 samples) on its way to the voice engine, and the text it hears so far. */
   voicePcm: (id: string, pcm: ArrayBuffer) => ipcRenderer.send('voice:pcm', id, pcm),
   onVoicePartial: (fn: (id: string, p: { done: string; pending: string }) => void) => ipcRenderer.on('voice-partial', (_e, id, p) => fn(String(id), p)),
+  /** The voice model's download on its way, done or failed. */
+  onVoiceModel: (fn: (v: unknown) => void) => ipcRenderer.on('voice-model', (_e, v) => fn(v)),
   /** Absolute path of a dropped file or folder. */
   pathForFile: (f: File) => webUtils.getPathForFile(f),
 });

@@ -9,14 +9,18 @@ import { VoiceFailure, type VoiceEngine, type VoiceSession } from './engine';
 const DEFAULT_TEXT = '오마이 에이전트 IDE 저장소 챗.ts에서 플랜 페이스트가 줄바꿈을 잃어';
 const WORD_SAMPLES = Math.round(VOICE_RATE * 0.3);
 
-const conf: { text: string; fail: VoiceError | null; notReady: VoiceError | null } = { text: process.env.OMA_FAKE_VOICE ?? DEFAULT_TEXT, fail: null, notReady: null };
+const conf: { text: string; fail: VoiceError | null; notReady: VoiceError | null; downloadFail: boolean } = { text: process.env.OMA_FAKE_VOICE ?? DEFAULT_TEXT, fail: null, notReady: null, downloadFail: false };
 
 export const fakeVoice = {
-  set(o: { text?: unknown; fail?: unknown; notReady?: unknown }) {
+  set(o: { text?: unknown; fail?: unknown; notReady?: unknown; downloadFail?: unknown }) {
     if (typeof o.text === 'string') conf.text = o.text;
     if (o.fail !== undefined) conf.fail = (o.fail as VoiceError) || null;
     if (o.notReady !== undefined) conf.notReady = (o.notReady as VoiceError) || null;
+    if (o.downloadFail !== undefined) conf.downloadFail = o.downloadFail === true;
   },
+  notReady: () => conf.notReady,
+  /** The fake model download (voice/model.ts) fails on its way. */
+  downloadFails: () => conf.downloadFail,
 };
 
 export const fakeEngine: VoiceEngine = {

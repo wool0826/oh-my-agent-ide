@@ -53,4 +53,7 @@ export function registerChatIpc(ctx: IpcContext) {
   listen('voice:pcm', (id: string, data: unknown) => voice.feed(String(id), data));
   handle('voice:end', (id: string) => voice.end(String(id)));
   handle('voice:cancel', (id: string) => voice.cancel(String(id)));
+  handle('voice:model', () => voice.model());
+  handle('voice:download', () => voice.download());
+  handle('voice:download-cancel', () => voice.cancelDownload());
 }

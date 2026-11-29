@@ -2320,6 +2320,10 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .vrow.busy > .vdot::before { background: var(--text-tertiary); box-shadow: none; animation: none; }
 .vrow.busy > .vwave { color: var(--text-tertiary); }
 @media (prefers-reduced-motion: reduce) { .vrow > .vdot::before, .vrow > .vok.spin .sym { animation: none; } }
+/* The no-model row while the model downloads: a bar, how far it is, and ✗. */
+.cerr > .vbar { flex: 1 1 0%; min-width: 0; height: 4px; border-radius: var(--radius-full); background: var(--neutral-soft); overflow: hidden; }
+.cerr > .vbar > b { display: block; height: 100%; width: var(--p, 0%); border-radius: inherit; background: var(--accent); transition: width var(--dur-base) var(--ease-out); }
+.cerr > span.vdl { flex: none; font-variant-numeric: tabular-nums; color: var(--text-secondary); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .dock { animation: none; } .sq-spin { animation: none; } }
 /* The terminal in use: a grey edge round the dock, no accent line (T-0169). */
 .dock:has(.tm:focus-within) { box-shadow: var(--rim-strong), 0 0 0 1px var(--border-strong), var(--shadow-2); }

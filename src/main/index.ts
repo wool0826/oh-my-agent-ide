@@ -242,6 +242,7 @@ async function boot() {
   ptys.onChange((v) => win?.webContents.send('pty-state', v));
   ptys.onData((id, d, end) => win?.webContents.send('pty-data', id, d, end));
   voice.onPartial((id, p) => win?.webContents.send('voice-partial', id, p));
+  voice.onModel((v) => win?.webContents.send('voice-model', v));
   // Worker news worth a turn of its own: the Dispatcher starts one by itself.
   store.on('wake', () => dispatcher.wake());
   store.on('shell-done', () => dispatcher.shellDone());
@@ -327,6 +328,7 @@ else {
     shellRuns.stopAll();
     terminal.stopAll();
     ptys.stopAll();
+    voice.stop();
     side.reset();
     automations.stop();
     void telegram.halt();
