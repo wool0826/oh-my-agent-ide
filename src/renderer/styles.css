@@ -1125,7 +1125,7 @@ body.swipe-drag, body.swipe-drag * { user-select: none; -webkit-user-select: non
 /* One row lit at a time: under the pointer, or keyboard focus while the pointer is off the rows. The checked row has only its tick. */
 .menu-item:focus { outline: none; }
 .menu-item:hover:not(:disabled), .menu-item:focus-visible { background: var(--surface-selected); }
-.menu:has(.menu-item:hover) .menu-item:focus-visible:not(:hover) { background: none; }
+.menu:has(.menu-item:hover:not(:disabled)) .menu-item:focus-visible:not(:hover) { background: none; }
 .menu-item .tick { color: var(--accent-text); }
 .menu-item.is-danger { color: var(--danger-text); }
 .menu-item.is-danger:is(:hover, :focus-visible) { background: var(--danger-soft); }
@@ -1135,6 +1135,7 @@ body.swipe-drag, body.swipe-drag * { user-select: none; -webkit-user-select: non
 /* Entries with an icon: the icon leads, the tick goes last, and the group headings line up with the icons. */
 .menu-item .mi { flex: none; width: 14px; height: 14px; color: var(--text-secondary); }
 .menu-item:is(:hover:not(:disabled), :focus-visible) .mi { color: var(--text-primary); }
+.menu-item.is-danger .mi { color: inherit; }
 .menu-item .tick.end { margin-left: auto; padding-left: var(--space-12); box-sizing: content-box; }
 .menu:has(.mi) .menu-h { padding-left: var(--space-6); }
 .acc-more .menu { position: absolute; right: 0; top: 36px; z-index: var(--z-menu); min-width: 200px; }
