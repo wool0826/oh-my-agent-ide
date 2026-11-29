@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accountWarning, clampWarnAt, exhaustAt, nearLimit, newWarnings, leaveEarly, stripWarning, winName, type WarnAccount } from '../src/shared/usageForecast';
+import { accountWarning, clampWarnAt, exhaustAt, forecastLines, nearLimit, newWarnings, leaveEarly, stripWarning, winName, type WarnAccount } from '../src/shared/usageForecast';
 
 const NOW = Date.parse('2026-11-28T12:50:00Z');
 const at = (min: number) => new Date(NOW + min * 60_000).toISOString();
@@ -98,4 +98,24 @@ test('usageForecast: a session leaves an account past the threshold only for one
   assert.equal(leaveEarly([acc('a', 92, 90), acc('b', 40, 90, { paused: true })], 'a', 90, 'claude', NOW), false);
   assert.equal(leaveEarly([acc('a', 92, 90), acc('b', 40, 90, { limitedUntil: at(30) })], 'a', 90, 'claude', NOW), false);
   assert.equal(leaveEarly([acc('a', 92, 90), { ...acc('b', 40, 90), provider: 'chatgpt' }], 'a', 90, 'claude', NOW), false);
+});
+
+test('usageForecast: a forecast per window with a figure, under the threshold too, each with its own reset', () => {
+  // 5h: 92% two hours in, resets in 3h. 7d: 10% six days in, resets in a day: safe.
+  const a = acc('a', 92, 180, { sevenDay: { utilization: 10, resetsAt: at(24 * 60) } });
+  const lines = forecastLines(a, NOW);
+  assert.deepEqual(lines.map((l) => [l.win, l.reset, l.basis]), [[0, at(180), 'window'], [1, at(24 * 60), 'window']]);
+  assert.ok(lines[0].at! > NOW && lines[0].at! < Date.parse(at(180)));
+  assert.equal(lines[1].at, null);
+  assert.deepEqual(forecastLines({ ...a, paused: true }, NOW), []);
+});
+
+test('usageForecast: the warning runs out at the recent pace when the samples show one', () => {
+  const r = Date.parse(at(180));
+  // 80% to 90% over the last 30 minutes: 10% left at that pace is 30 minutes.
+  const pace: [{ t: number; u: number; r: number }[], never[]] = [[{ t: NOW - 30 * 60_000, u: 80, r }, { t: NOW, u: 90, r }], []];
+  const w = accountWarning(acc('a', 90, 180, { pace }), 90, NOW);
+  assert.ok(w?.kind === 'warn');
+  assert.equal(w.basis, 'recent');
+  assert.equal(w.exhaust, NOW + 30 * 60_000);
 });

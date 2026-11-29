@@ -13,6 +13,7 @@ import { MAX_WORKERS_DEFAULT, WAIT_SLOT_DEFAULT, clampMaxWorkers, clampWaitSlot 
 import { USAGE_INTERVAL_DEFAULT, clampUsageMins } from '../shared/usage';
 import { WARN_DEFAULT, clampWarnAt } from '../shared/usageForecast';
 import { cleanPause } from '../shared/accountPause';
+import { cleanPace, type PaceSamples } from '../shared/usagePace';
 import { EDITOR_DEFAULT, cleanEditor, cleanEditorCmd, cleanTerminal, terminalsFor } from '../shared/openWith';
 
 export interface StoredAccount {
@@ -37,6 +38,8 @@ export interface StoredAccount {
   usageBackoffUntil?: string | null;
   /** The usage endpoint refused this token (an inference-only setup token): read usage from a one-token request instead. */
   usageProbe?: boolean;
+  /** The last two hours of readings per window, for the recent pace (shared/usagePace.ts). */
+  pace?: PaceSamples | null;
   /** Switched off in Settings: nothing new starts on it (shared/accountPause.ts). */
   paused: boolean;
   /** An hour's pause: when it ends. */
@@ -169,6 +172,7 @@ function fixAccount(a: Partial<StoredAccount>): StoredAccount {
     lastError: a.lastError ?? null,
     usageBackoffUntil: a.usageBackoffUntil ?? null,
     usageProbe: a.usageProbe ?? false,
+    pace: cleanPace(a.pace),
     // Saved before the switch existed, or an hour that has passed: on.
     ...cleanPause(a),
   };

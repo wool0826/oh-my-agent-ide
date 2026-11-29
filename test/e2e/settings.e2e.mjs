@@ -289,7 +289,12 @@ flow('do-not-disturb hours are set in Settings and kept as times', {}, async (ap
     await app.until("!document.querySelector('#usage-pop').hidden && !document.querySelector('#usage-pop').classList.contains('out')", 'the popover from the chip');
     assert.deepEqual(await app.evaluate("const a = document.querySelector('#usage-pop .ua[data-id=\"a\"]'), c = document.querySelector('#usage-pop .ua[data-id=\"c\"]'); return [a.classList.contains('warn'), !!a.querySelector('.uw small.warn'), c.classList.contains('warn'), document.querySelector('#usage-warn').getAttribute('aria-expanded')];"),
       [true, true, false, 'true']);
-    assert.match(await app.evaluate("document.querySelector('#usage-pop .ua[data-id=\"a\"] .ufc').textContent"), /^Runs out \d{1,2}:\d\d [AP]M · resets \d{1,2}:\d\d [AP]M$/);
+    // The forecast sits under its own window's bar, from the window average (two readings are too close for a pace),
+    // and its tooltip names the date and the zone.
+    const fc = await app.evaluate("const f = document.querySelector('#usage-pop .ua[data-id=\"a\"] .uw .ufc.warn'); return { text: f.textContent, basis: f.dataset.basis, title: f.dataset.tip, win: f.parentElement.querySelector('.wl').textContent };");
+    assert.match(fc.text, /^Runs out (\w{3} )?\d{1,2}:\d\d\s[AP]M$/);
+    assert.deepEqual([fc.basis, fc.win], ['window', '5h']);
+    assert.match(fc.title, /^Window average · \w{3}, \w{3} \d{1,2}, \d{4}, \d{1,2}:\d\d\s[AP]M (GMT|UTC)/);
     const far = await app.evaluate("const r = document.querySelector('.content').getBoundingClientRect(); return { x: Math.round(r.left + 40), y: Math.round(r.bottom - 60) };");
     await app.hover('#usage .uacct');
     await app.hover(far);

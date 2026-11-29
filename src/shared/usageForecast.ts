@@ -3,6 +3,7 @@
 import type { UsageWindow } from './types';
 import { isPaused, type Pausable } from './accountPause';
 import { isExhausted, usedUp } from './usage';
+import { paceForecast, type PaceBasis, type PaceSamples } from './usagePace';
 
 /** The thresholds Settings offers, in percent. */
 export const WARN_LEVELS = [80, 90, 95] as const;
@@ -39,13 +40,15 @@ export interface WarnAccount extends Pausable {
   fiveHour: UsageWindow;
   sevenDay: UsageWindow;
   windowMins?: [number | null, number | null] | null;
+  /** Recent readings per window (shared/usagePace.ts), for the recent pace. */
+  pace?: PaceSamples | null;
 }
 
 export type UsageWarning =
   /** Used up: back at `at` (null when unknown). */
   | { kind: 'limit'; id: string; at: string | null }
   /** Past the threshold: the fuller window, its use, its reset and when it runs out (null: not before the reset). */
-  | { kind: 'warn'; id: string; win: 0 | 1; pct: number; reset: string | null; exhaust: number | null };
+  | { kind: 'warn'; id: string; win: 0 | 1; pct: number; reset: string | null; exhaust: number | null; basis: PaceBasis };
 
 /** One account's warning, or null when it is under the threshold or switched off. Win 0 is the 5h window, 1 the 7d. */
 export function accountWarning(a: WarnAccount, warnAt: number, now = Date.now()): UsageWarning | null {
@@ -59,9 +62,25 @@ export function accountWarning(a: WarnAccount, warnAt: number, now = Date.now())
     if (pct === null || pct < warnAt || (w.resetsAt && Date.parse(w.resetsAt) <= now)) continue;
     if (best && best.pct >= pct) continue;
     const span = a.windowMins?.[i] ?? SPANS[i];
-    best = { kind: 'warn', id: a.id, win: i, pct, reset: w.resetsAt, exhaust: exhaustAt(w, span, now) };
+    const f = paceForecast(w, span, a.pace?.[i], now);
+    best = { kind: 'warn', id: a.id, win: i, pct, reset: w.resetsAt, exhaust: f?.at ?? null, basis: f?.basis ?? 'window' };
   }
   return best;
+}
+
+/**
+ * The popover's forecast per window (T-0207), 5h first: when it runs out (null: not before its reset) and from which
+ * pace, for every window with a figure and a reset to come, under the threshold too.
+ */
+export function forecastLines(a: WarnAccount, now = Date.now()): { win: 0 | 1; at: number | null; basis: PaceBasis; reset: string | null }[] {
+  if (isPaused(a, now) || usedUp(a, now)) return [];
+  const out: { win: 0 | 1; at: number | null; basis: PaceBasis; reset: string | null }[] = [];
+  for (const i of [0, 1] as const) {
+    const w = i ? a.sevenDay : a.fiveHour;
+    const f = paceForecast(w, a.windowMins?.[i] ?? SPANS[i], a.pace?.[i], now);
+    if (f) out.push({ win: i, at: f.at, basis: f.basis, reset: w.resetsAt });
+  }
+  return out;
 }
 
 /**

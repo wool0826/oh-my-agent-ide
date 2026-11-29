@@ -2,6 +2,7 @@
 
 import type { SessionSpend, Spend } from './spend';
 import type { UsageClock } from './usage';
+import type { PaceSamples } from './usagePace';
 import type { UpdateView } from './update';
 import type { ChatEv } from './chatEvents';
 import type { SleepView } from './autoSleep';
@@ -44,6 +45,8 @@ export interface AccountView {
   usageSource: 'endpoint' | 'probe' | 'events' | null;
   /** The server asked the app to wait before reading usage again (429), until then. */
   usageBackoffUntil: string | null;
+  /** Recent readings per window (shared/usagePace.ts): the recent pace of the forecast. */
+  pace?: PaceSamples | null;
   /** A usage limit rejected the account. */
   limited: boolean;
   /** When that limit resets, while it holds. */
