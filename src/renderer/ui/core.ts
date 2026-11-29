@@ -54,6 +54,8 @@ declare global {
       onNav(fn: (dir: NavDir) => void): void;
       /** The window entered or left full screen (macOS hides the traffic lights then). */
       onFullScreen(fn: (on: boolean) => void): void;
+      voicePcm(id: string, pcm: ArrayBuffer): void;
+      onVoicePartial(fn: (id: string, p: { done: string; pending: string }) => void): void;
       pathForFile(f: File): string;
     };
   }
@@ -345,6 +347,9 @@ export function replyText(box: 'chat' | 'ws', text: string) {
 }
 
 /** A composer's last send failed, or it went (''): the error line above its text, until dismissed (L8). */
+/** The composer on screen that takes files and voice: the chat's, or the open Worker's. None while Settings covers it. */
+export const fileTarget = (): 'chat' | 'ws' | null => (ui.settingsShown ? null : ui.view === 'chat' ? 'chat' : ui.view === 'worker' && ui.wOpen && ui.wSel ? 'ws' : null);
+
 export function setSendErr(box: 'chat' | 'ws', msg: string) {
   ui.sendErr[box] = msg;
   const el = document.getElementById(box === 'chat' ? 'chat-err' : 'ws-err');

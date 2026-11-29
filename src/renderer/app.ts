@@ -28,8 +28,9 @@ import { closeShot, markBrokenShot, openShot, pickAxis, shotOpen, shotZoomKey, s
 import { cardKey, keyAnswer } from '../shared/decisionView';
 import { closePop, markFont, openFontPicker, pop, popKeys, stepValue, syncStep } from './ui/controls';
 import { leaveShell, pickShellFolder, shellInput, shellKeys, shellRepo, toggleShellAsk } from './ui/shell';
+import { initVoice, syncVoice, voiceSubmit } from './ui/voice';
 import { closeCpop, cpopKeys, historyKeys, historyTyped, rememberSent } from './ui/cpop';
-import { $, ACTS, announce, isMac, applyStaticText, call, esc, hhmm, ide, lang, markBad, onScroll, Pane, playSound, readState, actedSinceWholeDraw, renderReply, replyText, S, scrollQuietly, setS, setSendErr, shownOf, store, swapIn, sym, t, task, toast, tryCall, ui, worker, workerTask, skipSameHtml, userActed } from './ui/core';
+import { $, ACTS, announce, fileTarget, isMac, applyStaticText, call, esc, hhmm, ide, lang, markBad, onScroll, Pane, playSound, readState, actedSinceWholeDraw, renderReply, replyText, S, scrollQuietly, setS, setSendErr, shownOf, store, swapIn, sym, t, task, toast, tryCall, ui, worker, workerTask, skipSameHtml, userActed } from './ui/core';
 import { midPath } from '../shared/pathText';
 import type { Mention } from '../shared/types';
 import { drawComposerChips, dropMentionChip, mentionKeys, mentionsChanged, mentionsSent, mentionTyped, openMentionChips, withMentions } from './ui/mentions';
@@ -123,6 +124,7 @@ export function renderAll(force = false, parts: ReadonlySet<Part> | null = null)
   if (draw('usage')) renderUsage();
   // The chat's line for every account switched off counts the queue too: drawn with any change (it writes only a change).
   renderAccountsOff();
+  syncVoice();
   if (draw('dispatcher')) renderDispatcherStatus();
   if (draw('memSync')) renderMemSync();
   if (ui.cancelAsk && draw('cancel')) renderCancelDialog();
@@ -1137,6 +1139,7 @@ export function bindComposer(box: Box, formSel: string, inputSel: string, send: 
   });
   form.addEventListener('submit', (e) => void (async () => {
     e.preventDefault();
+    if (voiceSubmit(box)) return;
     // The Worker composer is shared: what comes after the send belongs to the Worker it went to.
     const target = box === 'ws' ? ui.wSel : null;
     const to = target ?? '';
@@ -1179,8 +1182,6 @@ export function bindComposer(box: Box, formSel: string, inputSel: string, send: 
   })());
 }
 
-/** The composer on screen that takes files: the chat's, or the open Worker's. None while Settings covers it. */
-const fileTarget = (): Box | null => (ui.settingsShown ? null : ui.view === 'chat' ? 'chat' : ui.view === 'worker' && ui.wOpen && ui.wSel ? 'ws' : null);
 
 /** The system's file dialog for a composer (item 1A): the files it picks attach as dropped ones do, and the field gets the focus back. */
 // The Worker composer is shared: the files are for the Worker that was on screen when the dialog opened.
@@ -1686,9 +1687,10 @@ export function init() {
   });
   // The same button as the chat's: with nothing typed, it stops the Worker (L3).
   $('#ws-send').addEventListener('click', (e) => {
-    if ($('#ws-send').classList.contains('stop') && ui.wSel) { e.preventDefault(); void call('worker:stop', ui.wSel); }
+    if ($('#ws-send').classList.contains('stop') && ui.wSel && !voiceSubmit('ws')) { e.preventDefault(); void call('worker:stop', ui.wSel); }
   });
   bindDrop();
+  initVoice();
 
   let memTimer: number | undefined;
   $<HTMLInputElement>('#mem-q').addEventListener('input', (e) => {

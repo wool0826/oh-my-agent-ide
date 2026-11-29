@@ -101,7 +101,12 @@
       ],
       "category": "public.app-category.developer-tools",
       "artifactName": "OhMyAgentIDE-${version}-${arch}.${ext}",
-      "icon": "build/icon.icns"
+      "icon": "build/icon.icns",
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Voice input turns what you say into text in the chat."
+      }
     }
   },
   "overrides": {

@@ -1,6 +1,6 @@
 // The list of keyboard shortcuts (K1): opened with Ctrl/Cmd+/ or from the palette, closed with Escape.
 import { type Key } from '../../shared/i18n';
-import { $, esc, isMac, t, ui } from './core';
+import { $, esc, isMac, S, t, ui } from './core';
 import { layerClose, layerOpen } from './layer';
 import { publishKeys } from './exportMd';
 
@@ -33,6 +33,7 @@ export function shortcutsHtml() {
     row(t('keys.mention'), ['@']),
     row(t('keys.chipErase'), ['⌫']),
     row(t('keys.attach'), [mod, 'U']),
+    ...(S?.settings.voiceOn ? [row(t('keys.voice'), [mod, isMac ? '⇧' : 'Shift', 'M'])] : []),
   ].join('')) + group('keys.queue', [
     row(t('side.qOrder'), [isMac ? '⌥' : 'Alt', '↑↓']),
     row(t('side.qTop'), isMac ? ['⇧', '⌥', '↑'] : ['Alt', 'Shift', '↑']),

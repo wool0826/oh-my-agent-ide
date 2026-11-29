@@ -46,6 +46,7 @@
     <symbol id="s-branch" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5" r="1.5"/><path d="M4.5 5v6M11.5 6.5c0 3-7 2-7 4.5"/></symbol>
     <symbol id="s-now" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5l3 3.5-3 3.5M8 11.5h5"/></symbol>
     <symbol id="s-minus" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 8h8"/></symbol>
+    <symbol id="s-mic" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="7.2" y="2.6" width="5.6" height="9.4" rx="2.8"/><path d="M4.6 9.6a5.4 5.4 0 0 0 10.8 0M10 15v2.6"/></symbol>
     <symbol id="s-plus" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 8h8M8 4v8"/></symbol>
     <symbol id="s-fit" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6V3.5a1 1 0 0 1 1-1H6M10 2.5h2.5a1 1 0 0 1 1 1V6M13.5 10v2.5a1 1 0 0 1-1 1H10M6 13.5H3.5a1 1 0 0 1-1-1V10"/></symbol>
     <symbol id="s-play" viewBox="0 0 16 16"><path d="M5 3.6v8.8a.6.6 0 0 0 .9.5l7-4.4a.6.6 0 0 0 0-1L5.9 3.1a.6.6 0 0 0-.9.5z" fill="currentColor"/></symbol>
@@ -150,12 +151,16 @@
       <div class="fchips" id="chat-files" hidden></div>
       <div class="fchips pchips" id="chat-preset" hidden></div>
       <div class="sh-bar" id="chat-shbar" hidden></div>
+      <div class="cerr" id="chat-verr" role="alert" hidden></div>
+      <div class="vrow" id="chat-vrow" role="status" hidden></div>
+      <div class="field input vmirror" id="chat-vmirror" aria-hidden="true" hidden></div>
       <button type="button" class="sqb att" id="chat-att" data-box="chat" data-i18n-tip="attach.button"><svg class="sym" aria-hidden="true"><use href="#s-plus"/></svg></button>
       <span class="sh-bang" id="chat-bang" aria-hidden="true" hidden>!</span>
       <textarea class="field input" id="chat-input" rows="1" aria-label="Message" data-i18n-aria="aria.message"></textarea>
       <button type="button" class="sqb" id="chat-tm" data-action="tm-toggle" aria-pressed="false" aria-label="Terminal"></button>
       <button type="button" class="sqb" id="chat-sq" data-action="sq-toggle" aria-pressed="false" aria-label="Side question"></button>
       <button type="button" class="ctx" id="chat-ctx" data-action="ctx-menu" aria-haspopup="menu"></button>
+      <button type="button" class="sqb mic" id="chat-mic" aria-pressed="false" hidden><svg class="sym" aria-hidden="true"><use href="#s-mic"/></svg></button>
       <button class="send" type="submit" id="chat-send" aria-label="Send" data-i18n-tip="send"><svg class="sym"><use href="#s-up"/></svg></button>
     </form>
   </main>
@@ -182,8 +187,12 @@
         <div class="rchip" id="ws-reply" hidden></div>
         <div class="fchips" id="ws-files" hidden></div>
         <div class="fchips pchips" id="ws-preset" hidden></div>
+        <div class="cerr" id="ws-verr" role="alert" hidden></div>
+        <div class="vrow" id="ws-vrow" role="status" hidden></div>
+        <div class="field input vmirror" id="ws-vmirror" aria-hidden="true" hidden></div>
         <button type="button" class="sqb att" id="ws-att" data-box="ws" data-i18n-tip="attach.button"><svg class="sym" aria-hidden="true"><use href="#s-plus"/></svg></button>
         <textarea class="field input" id="ws-input" rows="1" aria-label="Message to the Worker" data-i18n-aria="aria.wsMessage"></textarea>
+        <button type="button" class="sqb mic" id="ws-mic" aria-pressed="false" hidden><svg class="sym" aria-hidden="true"><use href="#s-mic"/></svg></button>
         <button class="send" type="submit" id="ws-send" aria-label="Send" data-i18n-tip="send"><svg class="sym"><use href="#s-up"/></svg></button>
       </form>
     </div>

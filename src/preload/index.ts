@@ -29,6 +29,9 @@ contextBridge.exposeInMainWorld('ide', {
   onNav: (fn: (dir: 'back' | 'forward') => void) => ipcRenderer.on('nav', (_e, dir) => fn(dir)),
   /** The window entered or left full screen. */
   onFullScreen: (fn: (on: boolean) => void) => ipcRenderer.on('fullscreen', (_e, on) => fn(on === true)),
+  /** A recording's sound (16 kHz Int16 samples) on its way to the voice engine, and the text it hears so far. */
+  voicePcm: (id: string, pcm: ArrayBuffer) => ipcRenderer.send('voice:pcm', id, pcm),
+  onVoicePartial: (fn: (id: string, p: { done: string; pending: string }) => void) => ipcRenderer.on('voice-partial', (_e, id, p) => fn(String(id), p)),
   /** Absolute path of a dropped file or folder. */
   pathForFile: (f: File) => webUtils.getPathForFile(f),
 });
