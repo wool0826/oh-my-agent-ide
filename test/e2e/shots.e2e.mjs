@@ -316,7 +316,8 @@ flow('an opened screenshot zooms with the wheel, a pinch, the keys, the buttons 
   const z = await app.evaluate(state);
   assert.ok(z.pan && z.left < 0, JSON.stringify(z));
   await app.drag(`${DLG} .shot-img`, 120, { dy: 0 });
-  await app.until(`window.__zoom().left > ${z.left + 60}`, 'the drag panned it');
+  // It moves right, up to the left edge (an image only a little wider than the view has less room to go).
+  await app.until(`window.__zoom().left >= ${Math.min(0, z.left + 60) - 0.5} && window.__zoom().left > ${z.left + 1}`, `the drag panned it from ${z.left}`);
   assert.ok((await app.evaluate(state)).left <= 0.5, 'no gap at the left edge');
   await app.evaluate(`const p = document.querySelector('${DLG} .shot-img'); p.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: 10, clientY: 10 })); return 1;`);
   await app.until(`window.__zoom().pct === '${fit.pct}'`, 'a second double click fitted it');
