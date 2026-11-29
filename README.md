@@ -21,7 +21,7 @@ Decisions made during implementation are in [docs/DECISIONS.md](docs/DECISIONS.m
 
 ## Install
 
-Download the installer from [Releases](https://github.com/wool0826/oh-my-agent-ide/releases/latest) (0.9.0 is the latest): `OhMyAgentIDE-Setup-<version>.exe` for Windows, `OhMyAgentIDE-<version>-arm64.dmg` for macOS on Apple silicon (no Intel build). The installers are unsigned:
+Download the installer from [Releases](https://github.com/wool0826/oh-my-agent-ide/releases/latest) (0.9.1 is the latest): `OhMyAgentIDE-Setup-<version>.exe` for Windows, `OhMyAgentIDE-<version>-arm64.dmg` for macOS on Apple silicon (no Intel build). The installers are unsigned:
 
 - Windows: if SmartScreen appears, choose "More info → Run anyway". Later versions download in the background and install when you quit.
 - macOS: the app is not notarized, so the first launch is blocked. Open System Settings → Privacy & Security → Open Anyway, or run `xattr -dr com.apple.quarantine "/Applications/Oh My Agent IDE.app"`. A newer version shows as a link to its release page.
