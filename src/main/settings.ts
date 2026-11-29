@@ -96,6 +96,7 @@ export const DEFAULTS: SettingsView = {
   voiceOn: false,
   voiceMode: VOICE_MODE_DEFAULT,
   voiceTerms: [],
+  voiceCorrect: true,
   jiraUrl: '',
   jiraEmail: '',
   jiraTokenSet: false,
@@ -157,6 +158,7 @@ function fix(s: SettingsView) {
   s.voiceOn = s.voiceOn === true;
   s.voiceMode = cleanVoiceMode(s.voiceMode);
   s.voiceTerms = cleanTerms(s.voiceTerms);
+  s.voiceCorrect = s.voiceCorrect !== false;
   s.editor = cleanEditor(s.editor);
   s.editorCmd = cleanEditorCmd(s.editorCmd);
   s.terminal = cleanTerminal(s.terminal, process.platform);

@@ -1,6 +1,9 @@
 // Voice input (T-0202, mock-up 2A): the mic by the send button, the recording row over the text, and the text heard
 // so far in the input, the still-guessed end grey. The key and button rules are shared/voice.ts; main has the engine.
+// Then a quick Claude pass fixes the names in it (shared/voiceCorrect.ts): each fixed word underlined until it is
+// changed, its original a hover away, all of them back with Ctrl/Cmd+Z.
 import { VOICE_MAX_MS, insertSpoken, levelBar, releaseAction, voiceClock, type VoiceError, type VoicePartial } from '../../shared/voice';
+import { CORRECT_MS, offsetMarks, revertAll, revertMark, shiftMarks, type VoiceFix, type VoiceMark } from '../../shared/voiceCorrect';
 import { downloadText, sizeText, type VoiceModelView } from '../../shared/voiceModel';
 import { $, esc, fileTarget, ide, isMac, S, sym, t, tryCall, ui } from './core';
 import { autosize } from '../app';
@@ -40,6 +43,14 @@ let model: VoiceModelView | null = null;
 /** The key is down (Ctrl/Cmd+Shift+M), so its release ends a hold. */
 let keyDown = false;
 
+/** A recording's text in a composer after it went in: the correction pass on its way (wait), then its fixed words. */
+interface Fix { box: Box; worker: string | null; value: string; start: number; end: number; wait: boolean; edited: boolean; marks: VoiceMark[] }
+const fixes: Record<Box, Fix | null> = { chat: null, ws: null };
+// The hover card of a fixed word: what was heard, what it became, and a button to put it back.
+let pop: { el: HTMLElement; box: Box; i: number } | null = null;
+let popHide = 0;
+const UNDO_KEY = isMac ? '⌘Z' : 'Ctrl+Z';
+
 const KEY = isMac ? '⌘⇧M' : 'Ctrl+Shift+M';
 const els = (box: Box) => ({
   form: $<HTMLFormElement>(box === 'chat' ? '#chat-form' : '#ws-form'),
@@ -57,7 +68,7 @@ const takes = (box: Box | null): box is Box => !!box && on() && !(box === 'chat'
 
 /** Send while a recording is on in this composer: it ends the recording, and the text waits to be sent. */
 export function voiceSubmit(box: Box): boolean {
-  if (rec?.box !== box) return false;
+  if (rec?.box !== box) { endFix(box); return false; }
   void stop();
   return true;
 }
@@ -66,6 +77,7 @@ export function voiceSubmit(box: Box): boolean {
 export function voiceCancel(box: Box) {
   // The input still has this recording's text in it (the swap comes after), so it goes back to what it was.
   if (rec?.box === box) cancel(true);
+  endFix(box);
 }
 
 /** The composer the recording is for is no longer the one on screen: its text must not be touched. */
@@ -81,12 +93,13 @@ export function syncVoice() {
     if (rec?.box !== box) { mic.setAttribute('aria-label', t('voice.mic')); mic.dataset.tip = t('voice.mic'); }
     if (!on() && rec?.box === box) cancel();
     if (!on() && lastErr[box]) showErr(box, null);
+    if (!on()) endFix(box);
   }
 }
 
 export function initVoice() {
   for (const box of ['chat', 'ws'] as Box[]) {
-    const { mic, row, err } = els(box);
+    const { mic, row, err, input, mirror } = els(box);
     mic.dataset.tipKey = KEY;
     mic.setAttribute('aria-keyshortcuts', isMac ? 'Meta+Shift+M' : 'Control+Shift+M');
     // Held is push to talk, a tap starts and a second one stops; the button keeps the focus where it was.
@@ -109,8 +122,30 @@ export function initVoice() {
     row.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-v]');
       if (!b) return;
-      if (b.dataset.v === 'x') cancel(); else void stop();
+      const v = b.dataset.v;
+      if (v === 'fx-x') endFix(box);
+      else if (v === 'fx-undo') undoFix(box);
+      else if (v === 'x') cancel(); else void stop();
     });
+    // The user's own change to the text: a pass still on its way is dropped, the fixed words it did not touch stay.
+    input.addEventListener('input', () => {
+      const f = fixes[box];
+      if (!f || input.value === f.value) return;
+      if (f.wait) { endFix(box); return; }
+      f.marks = shiftMarks(f.value, input.value, f.marks);
+      f.value = input.value;
+      f.edited = true;
+      hidePop();
+      if (f.marks.length) drawFix(box); else endFix(box);
+    });
+    input.addEventListener('scroll', () => { if (fixes[box]) { mirror.scrollTop = input.scrollTop; hidePop(); } });
+    input.addEventListener('mousemove', (e) => {
+      const f = fixes[box];
+      if (!f || f.wait) return;
+      const i = markAt(box, e.clientX, e.clientY);
+      if (i >= 0) showPop(box, i); else laterHidePop();
+    });
+    input.addEventListener('mouseleave', laterHidePop);
     err.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-v]');
       if (!b) return;
@@ -133,7 +168,19 @@ export function initVoice() {
       press(box);
       return;
     }
-    if (!rec) return;
+    if (!rec) {
+      const box = fileTarget();
+      const f = box ? fixes[box] : null;
+      if (!box || !f) return;
+      // Esc skips a pass on its way; Ctrl/Cmd+Z in the text, before the user changed it, puts every fixed word back.
+      if (e.key === 'Escape' && f.wait) { e.preventDefault(); e.stopPropagation(); endFix(box); return; }
+      if (!f.wait && !f.edited && e.code === 'KeyZ' && (isMac ? e.metaKey : e.ctrlKey) && !e.shiftKey && !e.altKey && document.activeElement === els(box).input) {
+        e.preventDefault();
+        e.stopPropagation();
+        undoFix(box);
+      }
+      return;
+    }
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel(); return; }
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.stopPropagation(); void stop(); }
   }, true);
@@ -175,6 +222,7 @@ function release(tap = false) {
 
 function start(box: Box) {
   showErr(box, null);
+  endFix(box);
   const { input } = els(box);
   const now = performance.now();
   const r: Rec = {
@@ -300,6 +348,7 @@ function finish(r: Rec, out: { text: string } | { error: VoiceError } | null, re
     input.value = put.value;
     input.setSelectionRange(put.end, put.end);
     input.dispatchEvent(new Event('input', { bubbles: true }));
+    if (S?.settings.voiceCorrect !== false && put.end > put.start) void startFix(r, put);
   } else {
     input.value = r.base;
     input.setSelectionRange(r.s, r.e);
@@ -358,9 +407,12 @@ function drawAll() {
     const label = mine ? t('voice.stop') : t('voice.mic');
     mic.setAttribute('aria-label', label);
     mic.dataset.tip = label;
-    row.hidden = !mine;
-    mirror.hidden = !mine;
-    if (!mine) { row.innerHTML = ''; mirror.innerHTML = ''; continue; }
+    if (!mine) { drawFix(box); continue; }
+    form.classList.remove('vfixing');
+    row.classList.remove('vfix');
+    mirror.classList.remove('vmarks');
+    row.hidden = false;
+    mirror.hidden = false;
     row.innerHTML = `<span class="vdot" aria-hidden="true"></span><canvas class="vwave" aria-hidden="true"></canvas><span class="vtime"></span><span class="vmode"></span>`
       + `<button type="button" class="sqb vx" data-v="x" aria-label="${esc(t('voice.cancel'))}" data-tip="${esc(t('voice.cancel'))}" data-tip-key="Esc">${sym('s-x')}</button>`
       + `<button type="button" class="sqb vok" data-v="ok" aria-label="${esc(t('voice.insert'))}" data-tip="${esc(t('voice.insert'))}" data-tip-key="Enter">${sym('s-tick')}</button>`;
@@ -447,3 +499,145 @@ function drawLive() {
   }
 }
 
+
+/** The text just put in goes to the correction pass; its answer takes the text's place if nobody changed it meanwhile. */
+async function startFix(r: Rec, put: { value: string; start: number; end: number }) {
+  const box = r.box;
+  const f: Fix = { box, worker: r.worker, value: put.value, start: put.start, end: put.end, wait: true, edited: false, marks: [] };
+  fixes[box] = f;
+  drawFix(box);
+  // Main ends the pass at CORRECT_MS; a little after it the shimmer goes whatever happens.
+  const late = new Promise<{ ok: false }>((res) => { window.setTimeout(() => res({ ok: false }), CORRECT_MS + 2000); });
+  const got = await Promise.race([tryCall<VoiceFix | null>('voice:correct', put.value.slice(put.start, put.end), box), late]);
+  if (fixes[box] !== f || !f.wait) return;
+  const { input } = els(box);
+  if (!got.ok || !got.v || input.value !== f.value || (box === 'ws' && ui.wSel !== f.worker)) { endFix(box); return; }
+  const caret = input.selectionEnd === f.end;
+  const v = f.value.slice(0, f.start) + got.v.text + f.value.slice(f.end);
+  f.marks = offsetMarks(got.v.marks, f.start);
+  f.end = f.start + got.v.text.length;
+  f.value = v;
+  f.wait = false;
+  input.value = v;
+  if (caret) input.setSelectionRange(f.end, f.end);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  drawFix(box);
+}
+
+/** The pass or its marks are over: skipped, sent, changed away, or every word put back. */
+function endFix(box: Box) {
+  const f = fixes[box];
+  if (!f) return;
+  fixes[box] = null;
+  if (f.wait) void tryCall('voice:correct-cancel', box);
+  hidePop();
+  drawFix(box);
+}
+
+function undoFix(box: Box) {
+  const f = fixes[box];
+  if (!f || f.wait) return;
+  const { input } = els(box);
+  const v = revertAll(f.value, f.marks);
+  const at = Math.max(0, Math.min(v.length, (input.selectionEnd ?? v.length) + v.length - f.value.length));
+  endFix(box);
+  input.value = v;
+  input.setSelectionRange(at, at);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.focus();
+}
+
+function undoOne(box: Box, i: number) {
+  const f = fixes[box];
+  if (!f || f.wait || !f.marks[i]) return;
+  const { input } = els(box);
+  const r = revertMark(f.value, f.marks, i);
+  f.value = r.value;
+  f.marks = r.marks;
+  input.value = r.value;
+  input.setSelectionRange(r.caret, r.caret);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.focus();
+  hidePop();
+  if (f.marks.length) drawFix(box); else endFix(box);
+}
+
+const sqbBtn = (v: string, label: string, icon: string, key: string) =>
+  `<button type="button" class="sqb" data-v="${v}" aria-label="${esc(label)}" data-tip="${esc(label)}"${key ? ` data-tip-key="${esc(key)}"` : ''}>${sym(icon)}</button>`;
+
+// A zero-width space ends the mirror, so a last empty line keeps its height.
+const ZW = String.fromCharCode(0x200b);
+
+/** The row and the mirror of a composer with no recording: the pass on its way, its fixed words, or nothing. */
+function drawFix(box: Box) {
+  if (rec?.box === box) return;
+  const f = fixes[box];
+  const { form, row, mirror, input } = els(box);
+  form.classList.toggle('vfixing', !!f?.wait);
+  row.classList.remove('busy');
+  row.classList.toggle('vfix', !!f);
+  mirror.classList.toggle('vmarks', !!f && !f.wait);
+  row.hidden = !f;
+  mirror.hidden = !f;
+  if (!f) { row.innerHTML = ''; mirror.innerHTML = ''; return; }
+  const n = f.marks.length;
+  const label = f.wait ? t('voice.fixing') : t('voice.fixed', { n });
+  row.setAttribute('aria-label', label);
+  row.innerHTML = `<span class="vspark${f.wait ? ' spin' : ''}" aria-hidden="true">${sym('s-sparkle')}</span><span class="vmode acc">${esc(label)}</span><span class="vfill"></span>`
+    + (f.wait ? sqbBtn('fx-x', t('voice.fixSkip'), 's-x', 'Esc') : sqbBtn('fx-undo', t('voice.revertAll'), 's-refresh', UNDO_KEY));
+  const v = f.value;
+  if (f.wait) {
+    mirror.innerHTML = `${esc(v.slice(0, f.start))}<span class="shim">${esc(v.slice(f.start, f.end))}</span>${esc(v.slice(f.end))}${ZW}`;
+  } else {
+    let h = '';
+    let at = 0;
+    f.marks.forEach((m, i) => { h += `${esc(v.slice(at, m.start))}<span class="fx" data-i="${i}">${esc(v.slice(m.start, m.end))}</span>`; at = m.end; });
+    mirror.innerHTML = `${h}${esc(v.slice(at))}${ZW}`;
+  }
+  placeMirror(input, mirror);
+  // Again once the input has its new height (autosize runs on the same input event).
+  requestAnimationFrame(() => { if (fixes[box] === f) placeMirror(input, mirror); });
+}
+
+/** The fixed word under the pointer, from the mirror's boxes of it. */
+function markAt(box: Box, x: number, y: number): number {
+  for (const s of els(box).mirror.querySelectorAll<HTMLElement>('.fx')) {
+    for (const r of s.getClientRects()) if (x >= r.left && x <= r.right && y >= r.top - 2 && y <= r.bottom + 2) return Number(s.dataset.i);
+  }
+  return -1;
+}
+
+function showPop(box: Box, i: number) {
+  clearTimeout(popHide);
+  if (pop?.box === box && pop.i === i) return;
+  const f = fixes[box];
+  const span = els(box).mirror.querySelector<HTMLElement>(`.fx[data-i="${i}"]`);
+  const m = f?.marks[i];
+  if (!f || !span || !m) return;
+  hidePop();
+  const el = document.createElement('div');
+  el.className = 'vpop';
+  el.innerHTML = `<s>${esc(m.from)}</s>${sym('s-chev', 'ar')}<b>${esc(f.value.slice(m.start, m.end))}</b>${sqbBtn('fx-one', t('voice.revert'), 's-refresh', '')}`;
+  el.addEventListener('pointerdown', (e) => e.preventDefault());
+  el.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-v="fx-one"]')) undoOne(box, i); });
+  el.addEventListener('mouseenter', () => clearTimeout(popHide));
+  el.addEventListener('mouseleave', laterHidePop);
+  document.body.append(el);
+  pop = { el, box, i };
+  // Over the word and inside the window: near an edge or in a narrow pane the card moves, it is never clipped.
+  const r = span.getClientRects()[0] ?? span.getBoundingClientRect();
+  const top = r.top - el.offsetHeight - 6;
+  el.style.top = `${top >= 8 ? top : r.bottom + 6}px`;
+  el.style.left = `${Math.max(8, Math.min(r.left - 8, innerWidth - el.offsetWidth - 8))}px`;
+}
+
+function hidePop() {
+  clearTimeout(popHide);
+  pop?.el.remove();
+  pop = null;
+}
+
+function laterHidePop() {
+  clearTimeout(popHide);
+  popHide = window.setTimeout(hidePop, 200);
+}

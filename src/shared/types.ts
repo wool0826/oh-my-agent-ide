@@ -484,6 +484,8 @@ export interface SettingsView {
   voiceMode: VoiceMode;
   /** Words voice input should write as the user does (repository and code names), added in Settings › Voice. */
   voiceTerms: string[];
+  /** A quick Claude pass fixes the names in what was heard (voice/correct.ts). */
+  voiceCorrect: boolean;
   /** Jira site address, and the account's email (Jira Cloud; empty for a Data Center personal access token). */
   jiraUrl: string;
   jiraEmail: string;

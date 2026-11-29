@@ -9,6 +9,7 @@ import { cleanPreset } from '../../shared/prompts';
 import { cachedModels } from '../models';
 import { mentionIndex } from '../mentions';
 import { voice } from '../voice';
+import { cancelCorrection, correctSpoken } from '../voice/correct';
 
 /** The chat with the Dispatcher, the quick message box and the state the window reads. */
 export function registerChatIpc(ctx: IpcContext) {
@@ -53,6 +54,8 @@ export function registerChatIpc(ctx: IpcContext) {
   listen('voice:pcm', (id: string, data: unknown) => voice.feed(String(id), data));
   handle('voice:end', (id: string) => voice.end(String(id)));
   handle('voice:cancel', (id: string) => voice.cancel(String(id)));
+  handle('voice:correct', (text: string, box: string) => correctSpoken(String(text ?? ''), String(box ?? '')));
+  handle('voice:correct-cancel', (box: string) => cancelCorrection(String(box ?? '')));
   handle('voice:model', () => voice.model());
   handle('voice:download', () => voice.download());
   handle('voice:download-cancel', () => voice.cancelDownload());

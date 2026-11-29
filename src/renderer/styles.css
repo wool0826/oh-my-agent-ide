@@ -2319,7 +2319,26 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .vrow > .vok.spin .sym { animation: spin var(--dur-spin) linear infinite; }
 .vrow.busy > .vdot::before { background: var(--text-tertiary); box-shadow: none; animation: none; }
 .vrow.busy > .vwave { color: var(--text-tertiary); }
-@media (prefers-reduced-motion: reduce) { .vrow > .vdot::before, .vrow > .vok.spin .sym { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .vrow > .vdot::before, .vrow > .vok.spin .sym, .vrow > .vspark.spin .sym, .vmirror .shim { animation: none; } }
+/* The correction pass (voice part 4): its row while it runs and after, the heard text shimmering while it runs, the
+   fixed words underlined in the mirror, and the card of one under the pointer. */
+.composer.vfixing > textarea.field.input { color: transparent; }
+.vrow > .vspark { flex: none; width: var(--control-lg); height: var(--control-lg); display: grid; place-items: center; color: var(--accent-text); }
+.vrow > .vspark .sym { font-size: var(--icon-md); }
+.vrow > .vspark.spin .sym { animation: vpulse 0.6s var(--ease-standard) infinite alternate; }
+.vrow > .vmode.acc { background: var(--accent-soft); color: var(--accent-text); }
+.vrow > .vfill { flex: 1 1 0%; min-width: 0; }
+.vrow.vfix > .sqb .sym { font-size: var(--icon-sm); }
+.vmirror .shim { background: linear-gradient(90deg, var(--text-tertiary) 0 30%, var(--text-primary) 45% 55%, var(--text-tertiary) 70%); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: vshim 1.6s linear infinite; }
+@keyframes vshim { from { background-position: 100% 0; } to { background-position: 0 0; } }
+.field.input.vmirror.vmarks { color: transparent; }
+.vmirror .fx { text-decoration: underline dotted var(--accent); text-decoration-thickness: 1.5px; text-underline-offset: 0.25em; }
+.vpop { position: fixed; z-index: var(--z-popover); display: flex; align-items: center; gap: var(--space-8); max-width: calc(100vw - 2 * var(--space-8)); padding: var(--space-4) var(--space-4) var(--space-4) var(--space-10); border-radius: var(--radius-md); background: var(--surface-overlay-solid); box-shadow: var(--rim-strong), var(--shadow-3); font-size: var(--fs-caption); white-space: nowrap; }
+.vpop > s { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-tertiary); }
+.vpop > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-mono); font-weight: 600; color: var(--accent-text); }
+.vpop > .ar { width: 0.5em; color: var(--text-tertiary); }
+.vpop > .sqb { flex: none; width: var(--control-sm); height: var(--control-sm); }
+.vpop > .sqb .sym { font-size: var(--icon-sm); }
 /* The no-model row while the model downloads: a bar, how far it is, and ✗. */
 .cerr > .vbar { flex: 1 1 0%; min-width: 0; height: 4px; border-radius: var(--radius-full); background: var(--neutral-soft); overflow: hidden; }
 .cerr > .vbar > b { display: block; height: 100%; width: var(--p, 0%); border-radius: inherit; background: var(--accent); transition: width var(--dur-base) var(--ease-out); }
