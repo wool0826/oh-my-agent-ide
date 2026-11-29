@@ -85,8 +85,8 @@ flow('a recording that puts nothing in says why over the input: no microphone ac
   await keyDown(app);
   await keyUp(app);
   await app.until("!document.querySelector('#chat-verr').hidden", 'the access row');
-  assert.deepEqual(await app.evaluate("const e = document.querySelector('#chat-verr'); return { text: e.querySelector('span').textContent, act: e.querySelector('[data-v=\"privacy\"]')?.textContent, off: document.querySelector('#chat-mic').classList.contains('off'), row: document.querySelector('#chat-vrow').hidden };"),
-    { text: 'No microphone access', act: 'Open settings', off: true, row: true });
+  assert.deepEqual(await app.evaluate("const e = document.querySelector('#chat-verr'); return { text: e.querySelector('span').textContent, act: e.querySelector('[data-v=\"privacy\"]')?.textContent, wide: e.querySelector('[data-v=\"privacy\"]').getBoundingClientRect().width > 60, off: document.querySelector('#chat-mic').classList.contains('off'), row: document.querySelector('#chat-vrow').hidden };"),
+    { text: 'No microphone access', act: 'Open settings', wide: true, off: true, row: true });
   await app.click('#chat-verr [data-v="x"]');
   await app.until("document.querySelector('#chat-verr').hidden", 'the row closed');
 
