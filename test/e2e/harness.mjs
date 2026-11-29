@@ -22,7 +22,8 @@ const electron = createRequire(import.meta.url)('electron'); // the path of the 
 function appCommand() {
   const want = process.env.OMA_E2E_APP;
   if (!want) return { file: electron, args: ['.'] };
-  const exe = fs.existsSync(want) && fs.statSync(want).isDirectory() ? packagedApps(path.resolve(want))[0]?.exe : want;
+  const apps = fs.existsSync(want) && fs.statSync(want).isDirectory() ? packagedApps(path.resolve(want)) : null;
+  const exe = apps ? (apps.find((a) => a.arch === process.arch) ?? apps[0])?.exe : want;
   if (!exe || !fs.existsSync(exe)) throw new Error(`e2e: no packaged app at ${want} (OMA_E2E_APP). Package it first: npx electron-builder --dir`);
   return { file: exe, args: [] };
 }

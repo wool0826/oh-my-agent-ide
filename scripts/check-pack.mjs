@@ -16,9 +16,7 @@ const asar = createRequire(import.meta.url)('@electron/asar');
 const mac = process.platform === 'darwin';
 const win = process.platform === 'win32';
 const apps = packagedApps(release);
-if (!apps.length) throw new Error(`no unpacked app in ${release}`);
-const arch = process.arch;
-
+if (!apps.some((a) => a.arch === process.arch)) throw new Error(`no unpacked ${process.arch} app in ${release}`);
 /**
  * node-pty as the PTY host loads it (from app.asar.unpacked), run by the app's own Electron as Node: a shell in a
  * pseudo terminal that works out `1+2`, so the line it was given never matches what it prints. Null when it printed
@@ -43,7 +41,9 @@ setTimeout(() => { console.log('no hello-3 within 20 s: ' + JSON.stringify(out.s
 }
 
 let failed = 0;
-for (const { res, exe } of apps) {
+for (const { res, exe, arch } of apps) {
+  // Only an app this machine runs can start a shell here; CI and the release build only the runner's own.
+  if (arch !== process.arch) { console.log(`${res}: skipped (${arch} app on a ${process.arch} machine)`); continue; }
   let bad = 0;
   const unpacked = path.join(res, 'app.asar.unpacked');
   const pty = path.join(unpacked, 'node_modules', 'node-pty');

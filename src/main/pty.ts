@@ -220,7 +220,8 @@ class Ptys {
    */
   private ended(tab: Tab, detail?: string) {
     const how = ptyEnded({ code: tab.code, error: tab.error, stopped: !!tab.stopped });
-    if (!how) { log.info(`pty ${tab.id} ended`, tab.code); return; }
+    // While the app quits every shell goes, whatever it ends with.
+    if (!how || this.quitting) { log.info(`pty ${tab.id} ended`, tab.code); return; }
     const ran = `after ${Math.max(0, Date.now() - Date.parse(tab.startedAt))} ms`;
     if (how === 'start') log.warn(`pty ${tab.id}: ${tab.name} could not start`, tab.error, ran, detail ?? '');
     else log.warn(`pty ${tab.id}: ${tab.name} ended by itself`, tab.code, ran);
