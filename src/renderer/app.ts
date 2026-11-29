@@ -40,6 +40,7 @@ import { closeFind, findOpen, stepFind } from './ui/find';
 import { closePalette, cmdk, findSeed, jumpToChat, openPalette, paletteKeys, renderPalette, runPalette } from './ui/palette';
 import { addRepo, jira, loadJira, loadPreflight, renderRepos, setJira, syncPorts } from './ui/repos';
 import { copyStatus, toggleStatus } from './ui/status';
+import { voiceAction, voiceTermKey } from './ui/voiceSettings';
 import { applyFont, applyTheme, closeSettings, drawUpdate, filterPanes, glideAll, glideSoon, hostOnly, loadModels, markQuiet, openModelPicker, openSettings, openWorkspacePicker, pickSeg, previewFont, readSettingsForm, saveSettingsNow, saveSoon, showPane, syncAccRows, syncSlider, syncSoundRows } from './ui/settings';
 import { drawTelegram, telegramAction, telegramChange } from './ui/telegram';
 import { renderSleep, setSleep } from './ui/sleep';
@@ -283,6 +284,7 @@ export async function act(el: HTMLElement, e: Event) {
   const a = el.dataset.action!;
   const id = el.dataset.id ?? '';
   if (a.startsWith('tg-') && await telegramAction(a, el, () => openSettings())) return;
+  if (a.startsWith('voice-') && voiceAction(a, el)) return;
   switch (a) {
     case 'view': go({ view: el.dataset.v as View }); break;
     case 'worker-filter': go({ view: 'worker', wOpen: false, wFilter: (el.dataset.v || null) as WorkerFilter | null }); break;
@@ -1418,6 +1420,7 @@ export function init() {
     // Ctrl/Cmd+F opens the same palette to find something said, with a short text selected on the page already in it.
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyF') { e.preventDefault(); if (cmdk.open) $('#cmdk-q').focus(); else openPalette(findSeed()); return; }
     if (cmdk.open) { paletteKeys(e); return; }
+    if (voiceTermKey(e)) return;
     // Ctrl/Cmd+I: the next waiting decision, with Shift the previous one (T-0180). Not while Settings covers the window.
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'KeyI' && !ui.settingsShown && $('#dlg').hidden && !shotOpen()) { e.preventDefault(); goWaiting(e.shiftKey ? -1 : 1); return; }
     // Ctrl/Cmd+Shift+U: the usage popover, held open with the focus in it (T-0180), and closed again.

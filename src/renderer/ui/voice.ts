@@ -2,7 +2,7 @@
 // so far in the input, the still-guessed end grey. The key and button rules are shared/voice.ts; main has the engine.
 // Then a quick Claude pass fixes the names in it (shared/voiceCorrect.ts): each fixed word underlined until it is
 // changed, its original a hover away, all of them back with Ctrl/Cmd+Z.
-import { VOICE_MAX_MS, insertSpoken, levelBar, releaseAction, voiceClock, type VoiceError, type VoicePartial } from '../../shared/voice';
+import { VOICE_MAX_MS, insertSpoken, levelBar, releaseAction, voiceClock, voiceKeyLabel, type VoiceError, type VoicePartial } from '../../shared/voice';
 import { CORRECT_MS, offsetMarks, revertAll, revertMark, shiftMarks, type VoiceFix, type VoiceMark } from '../../shared/voiceCorrect';
 import { downloadText, sizeText, type VoiceModelView } from '../../shared/voiceModel';
 import { $, esc, fileTarget, ide, isMac, S, sym, t, tryCall, ui } from './core';
@@ -40,6 +40,9 @@ let rec: Rec | null = null;
 const lastErr: Record<Box, VoiceError | null> = { chat: null, ws: null };
 // The speech model as main last said (voice:model, voice-model): drawn on a 'model' row.
 let model: VoiceModelView | null = null;
+let modelSeen: ((m: VoiceModelView) => void) | null = null;
+/** Settings › Voice draws the model row again on each change of it. */
+export const onVoiceModel = (fn: (m: VoiceModelView) => void) => { modelSeen = fn; };
 /** The key is down (Ctrl/Cmd+Shift+M), so its release ends a hold. */
 let keyDown = false;
 
@@ -51,7 +54,7 @@ let pop: { el: HTMLElement; box: Box; i: number } | null = null;
 let popHide = 0;
 const UNDO_KEY = isMac ? '⌘Z' : 'Ctrl+Z';
 
-const KEY = isMac ? '⌘⇧M' : 'Ctrl+Shift+M';
+const KEY = voiceKeyLabel(isMac);
 const els = (box: Box) => ({
   form: $<HTMLFormElement>(box === 'chat' ? '#chat-form' : '#ws-form'),
   input: $<HTMLTextAreaElement>(box === 'chat' ? '#chat-input' : '#ws-input'),
@@ -192,6 +195,7 @@ export function initVoice() {
   ide.onVoiceModel((v) => {
     model = v as VoiceModelView;
     for (const box of ['chat', 'ws'] as Box[]) if (lastErr[box] === 'model') showErr(box, model.ready ? null : 'model');
+    modelSeen?.(model);
   });
   ide.onVoicePartial((id, p) => {
     if (!rec || rec.id !== id || rec.phase !== 'rec') return;

@@ -121,7 +121,7 @@ export function store(key: string, on: boolean) {
   try { localStorage.setItem(key, on ? '1' : '0'); } catch { /* not kept */ }
 }
 
-export type Pane = 'accounts' | 'general' | 'display' | 'alerts' | 'memory' | 'models';
+export type Pane = 'accounts' | 'general' | 'display' | 'alerts' | 'voice' | 'memory' | 'models';
 
 export const ui = {
   // The screen fields (Screen in shared/history: view, wSel, wOpen, wTab, repoSel, memSel, wFilter, pair):

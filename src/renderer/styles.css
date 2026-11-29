@@ -1077,6 +1077,19 @@ body.swipe-drag, body.swipe-drag * { user-select: none; -webkit-user-select: non
 .srow .sval { min-width: 0; max-width: 320px; font-size: var(--fs-caption); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .srow .sval.muted { color: var(--text-tertiary); }
 .srow .sval.bad { color: var(--warning-text); }
+/* Settings › Voice: the model with its state or download, and the words as chips (the work's own ones greyed). */
+.srow .vmodel { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-8); flex: 0 1 280px; min-width: 0; }
+.vmodel > .vbar { flex: 1 1 60px; }
+.vmodel > .sval { font-variant-numeric: tabular-nums; }
+.vok-tag { display: inline-flex; align-items: center; gap: var(--space-4); flex: none; font-size: var(--fs-caption); color: var(--success-text); }
+.vok-tag .sym { width: 12px; height: 12px; }
+.srow.vterms { flex-wrap: wrap; }
+.srow.vterms > .lbl { flex: 1 0 auto; }
+.vchips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-6); flex: 1 1 100%; order: 3; min-width: 0; }
+.vchips:empty { display: none; }
+.fchip.vterm { font-family: var(--font-mono); font-size: var(--fs-caption); }
+.fchip.vterm.auto { color: var(--text-tertiary); }
+.fchip.vterm .sym { color: inherit; }
 .srow .tg-code { font-family: var(--font-mono); font-size: var(--fs-body); font-weight: 600; letter-spacing: 0.08em; color: var(--text-primary); }
 #tg-left { font-variant-numeric: tabular-nums; }
 #tg-news { margin-top: var(--space-12); }
@@ -2340,8 +2353,8 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .vpop > .sqb { flex: none; width: var(--control-sm); height: var(--control-sm); }
 .vpop > .sqb .sym { font-size: var(--icon-sm); }
 /* The no-model row while the model downloads: a bar, how far it is, and ✗. */
-.cerr > .vbar { flex: 1 1 0%; min-width: 0; height: 4px; border-radius: var(--radius-full); background: var(--neutral-soft); overflow: hidden; }
-.cerr > .vbar > b { display: block; height: 100%; width: var(--p, 0%); border-radius: inherit; background: var(--accent); transition: width var(--dur-base) var(--ease-out); }
+.cerr > .vbar, .vmodel > .vbar { flex: 1 1 0%; min-width: 0; height: 4px; border-radius: var(--radius-full); background: var(--neutral-soft); overflow: hidden; }
+.cerr > .vbar > b, .vmodel > .vbar > b { display: block; height: 100%; width: var(--p, 0%); border-radius: inherit; background: var(--accent); transition: width var(--dur-base) var(--ease-out); }
 .cerr > span.vdl { flex: none; font-variant-numeric: tabular-nums; color: var(--text-secondary); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .dock { animation: none; } .sq-spin { animation: none; } }
 /* The terminal in use: a grey edge round the dock, no accent line (T-0169). */

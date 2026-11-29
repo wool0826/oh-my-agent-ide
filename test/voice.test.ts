@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HOLD_MS, allowPermission, cleanVoiceMode, downsample, insertSpoken, levelBar, releaseAction, rms, toInt16, voiceClock } from '../src/shared/voice';
+import { HOLD_MS, allowPermission, cleanVoiceLang, cleanVoiceMode, downsample, insertSpoken, levelBar, releaseAction, rms, toInt16, voiceClock, voiceKeyLabel } from '../src/shared/voice';
 
 test('voice: a press held HOLD_MS or longer is push to talk in both mode, a shorter one keeps recording', () => {
   assert.equal(releaseAction('both', HOLD_MS - 1), 'keep');
@@ -64,4 +64,16 @@ test('voice: only the app page may use the microphone, never the camera; other p
   assert.equal(allowPermission('media', 'file:///app/index.html', []), false);
   assert.equal(allowPermission('media', 'https://example.com/', ['audio']), false);
   assert.equal(allowPermission('notifications', 'https://example.com/', undefined), true);
+});
+
+test('voice: the language is Korean, English or auto, and anything else is Korean', () => {
+  assert.equal(cleanVoiceLang('en'), 'en');
+  assert.equal(cleanVoiceLang('auto'), 'auto');
+  assert.equal(cleanVoiceLang('fr'), 'ko');
+  assert.equal(cleanVoiceLang(undefined), 'ko');
+});
+
+test('voice: the key is written as the platform writes it', () => {
+  assert.equal(voiceKeyLabel(true), '⌘⇧M');
+  assert.equal(voiceKeyLabel(false), 'Ctrl+Shift+M');
 });

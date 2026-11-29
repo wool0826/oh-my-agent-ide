@@ -212,3 +212,34 @@ flow('a pass ends when the text changes meanwhile or Esc skips it, and typing in
   await app.until(`${value()}.includes('chat.tsx') && JSON.stringify(${marks()}) === '["oh-my-agent-ide","planPaste"]'`, 'the chat.ts mark gone, the others kept');
   assert.equal(await app.evaluate("document.querySelector('#chat-vrow .vmode').textContent"), '2 fixed');
 });
+
+flow('Settings › Voice turns voice input on, sets how the key works, and keeps the words the user adds', { args: MIC }, async (app) => {
+  const saved = (k, v) => `return JSON.stringify((await window.ide.call('state')).settings.${k}) === ${JSON.stringify(JSON.stringify(v))};`;
+  await app.click('[data-action="open-settings"]');
+  await app.click('.snav-i[data-id="voice"]');
+  await app.until("!document.querySelector('.pane[data-pane=\"voice\"]').hidden && !!document.querySelector('#set-vmodel .vok-tag')", 'the voice pane with the model ready');
+  assert.equal(await app.evaluate("document.querySelector('#set-vkey').textContent"), process.platform === 'darwin' ? '⌘⇧M' : 'Ctrl+Shift+M');
+  await app.click('#set-von');
+  await app.until(saved('voiceOn', true), 'voice input on');
+  await app.click('[data-segc="set-vmode"][data-v="ptt"]');
+  await app.until(saved('voiceMode', 'ptt'), 'push to talk saved');
+  await app.click('[data-segc="set-vlang"][data-v="en"]');
+  await app.until(saved('voiceLang', 'en'), 'English saved');
+  await app.click('#set-vfix');
+  await app.until(saved('voiceCorrect', false), 'correction off');
+  // Words: Enter adds (a comma splits), × takes one off, Backspace in the empty field the last.
+  await app.evaluate("document.querySelector('#set-vterm').focus(); return 1;");
+  await app.cdp('Input.insertText', { text: 'planPaste, oh-my-agent-ide' });
+  await press(app, 'Enter', 'Enter', 13);
+  await app.until(saved('voiceTerms', ['planPaste', 'oh-my-agent-ide']), 'two words saved');
+  await app.until("document.querySelectorAll('#set-vmine .vterm').length === 2 && document.querySelector('#set-vterm').value === ''", 'two chips');
+  await app.click('#set-vmine [data-w="planPaste"]');
+  await app.until(saved('voiceTerms', ['oh-my-agent-ide']), 'one word removed');
+  await app.evaluate("document.querySelector('#set-vterm').focus(); return 1;");
+  await press(app, 'Backspace', 'Backspace', 8);
+  await app.until(saved('voiceTerms', []), 'the last word removed');
+  await app.until("!document.querySelector('#set-vmine .vterm')", 'no chips');
+  assert.equal(await app.evaluate("document.documentElement.scrollWidth > innerWidth"), false);
+  await app.click('[data-action="close-settings"]');
+  await app.until("!!document.querySelector('#chat-mic').offsetParent", 'the mic in the composer');
+});
