@@ -13,7 +13,7 @@ import { prCandidates } from '../../shared/prOwner';
 
 /**
  * The user's preferences and the repository's note, newest kept, read when the session starts and fixed for it,
- * so the prompt's cached prefix does not change while the Worker runs (decision 291).
+ * so the prompt's cached prefix does not change while the Worker runs (decision 292).
  */
 function memoryLines(repo: string | null) {
   const digest = workerMemoryDigest(repo);

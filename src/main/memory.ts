@@ -238,7 +238,7 @@ export function memoryDigest(maxChars = 6000) {
   return dispatcherDigest(readOr(fileFor('preference')), repos, maxChars);
 }
 
-/** The short digest in a Worker's prompt: the preferences and its repository's note (decision 291). */
+/** The short digest in a Worker's prompt: the preferences and its repository's note (decision 292). */
 export function workerMemoryDigest(repo: string | null) {
   return workerDigest(readOr(fileFor('preference')), repo ? readOr(fileFor('repo', repo)) : '');
 }
