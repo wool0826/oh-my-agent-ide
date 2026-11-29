@@ -2269,6 +2269,9 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
    button's corner can hold. */
 .sqb i { --fs: clamp(11px, var(--fs-caption2), 13px); position: absolute; right: -3px; top: -3px; min-width: calc(var(--fs) + 4px); height: calc(var(--fs) + 4px); padding: 0 var(--space-4); border-radius: var(--radius-full); background: var(--neutral-soft); box-shadow: var(--rim); color: var(--text-primary); font-style: normal; font-size: var(--fs); font-weight: 700; line-height: calc(var(--fs) + 4px); text-align: center; }
 .sqb:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+/* The attach + (item 1A): the composer's first control, a ghost circle as far left as the send button sits right. */
+.composer > .att { margin-left: calc(var(--space-6) - var(--space-16)); }
+.composer.shell > .att { display: none; }
 @media (prefers-reduced-motion: reduce) { .dock { animation: none; } .sq-spin { animation: none; } }
 /* The terminal in use: a grey edge round the dock, no accent line (T-0169). */
 .dock:has(.tm:focus-within) { box-shadow: var(--rim-strong), 0 0 0 1px var(--border-strong), var(--shadow-2); }
