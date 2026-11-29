@@ -28,8 +28,9 @@ export async function openSkillPr(repo: string) {
   root.querySelector<HTMLElement>('#skill-name')?.focus();
 }
 
+/** Not while the request is on its way: its task id still has to be told. */
 export function closeSkillPr() {
-  if (!skillPrOpen()) return;
+  if (!skillPrOpen() || sk?.busy) return;
   sk = null;
   const root = $('#dlg');
   root.hidden = true;
@@ -83,9 +84,14 @@ export async function skillGo() {
   // Drawn again in place: the dialog does not play its opening again.
   $('#dlg').classList.remove('opening');
   renderSkillPr();
-  const r = await tryCall<string>('memory:skill', s.repo, s.name, [...s.picked]);
-  if (sk !== s) return;
-  if (!r.ok) { s.busy = false; renderSkillPr(); toast(r.error, true); return; }
+  const texts = s.lessons.filter((l) => s.picked.has(l.line)).map((l) => l.text);
+  const r = await tryCall<string>('memory:skill', s.repo, s.name, texts);
+  s.busy = false;
+  if (!r.ok) {
+    if (sk === s) { renderSkillPr(); $('#dlg').querySelector<HTMLElement>('[data-action="skill-go"]')?.focus(); }
+    toast(r.error, true);
+    return;
+  }
   closeSkillPr();
   toast(t('toast.promoted', { id: r.v }));
 }

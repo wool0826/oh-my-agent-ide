@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultSkillName, repoLessons, skillDescription, skillMd, skillName, skillPath, skillPrPrompt, SKILL_DESC_MAX, SKILL_NAME_MAX } from '../src/shared/skillPr';
+import { defaultSkillName, pickLessons, repoLessons, skillDescription, skillMd, skillName, skillPath, skillPrPrompt, SKILL_DESC_MAX, SKILL_NAME_MAX } from '../src/shared/skillPr';
 
 const notes = [
   '# app repository',
@@ -87,4 +87,18 @@ test('skillPr: the Worker is told the path, the name rule, the CLAUDE.md split a
   assert.match(p, /always-on rule: leave it out of the skill and list it in the PR body as one for CLAUDE\.md/);
   assert.match(p, /already exists, add only the lessons it does not have yet/);
   assert.ok(p.endsWith(md));
+});
+
+test('skillPr: picked lessons are matched by text, once each, and a changed one is not there', () => {
+  const all = repoLessons(notes);
+  assert.deepEqual(pickLessons(all, ['Windows CI needs `shell: bash` for scripts', 'Run `npm ci` before the e2e suite.', 'Run `npm ci` before the e2e suite.']).map((l) => l.line), [3, 5]);
+  assert.deepEqual(pickLessons(all, ['Run npm ci first']), []);
+});
+
+test('skillPr: a cut description never ends in half of an emoji', () => {
+  for (let pad = 0; pad < 4; pad++) {
+    const d = skillDescription('app', [{ text: `${'x'.repeat(pad)}${'🚀'.repeat(600)}` }]);
+    assert.ok(d.length <= SKILL_DESC_MAX);
+    assert.ok(!/[\uD800-\uDBFF]…$/.test(d), `pad ${pad}`);
+  }
 });

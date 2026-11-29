@@ -58,6 +58,11 @@ flow('saved lessons go into a skill PR: picked lessons, a cleaned name, one Work
   // Esc closes it without a task.
   await app.click('[data-action="mem-skill"]');
   await app.until("!document.getElementById('dlg').hidden && !!document.querySelector('#dlg .skill')", 'the dialog again');
+  // A picked lesson edited in the file meanwhile: the request fails, nothing else goes in, and the dialog stays.
+  await app.evaluate(`return window.ide.call('memory:write', 'repos/app.md', ${JSON.stringify(notes.replace('Run `npm ci`', 'Run `npm install`'))}).then(() => 1);`);
+  await app.click('[data-action="skill-go"]');
+  await app.until("[...document.querySelectorAll('.toast')].some((x) => x.textContent.includes('A picked lesson changed'))", 'the error');
+  assert.equal(await app.evaluate("document.activeElement.dataset.action"), 'skill-go');
   await app.evaluate("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); return 1;");
   await app.until("document.getElementById('dlg').hidden", 'closed with Esc');
   assert.equal(await app.evaluate("return (await window.ide.call('state')).tasks.filter((x) => x.title.startsWith('Add lessons')).length;"), 1);

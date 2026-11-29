@@ -129,6 +129,7 @@ export const en = {
   // errors
   'err.noRepo': 'Repository is not registered: {name}',
   'err.skillPick': 'Pick a skill name in a–z, 0–9 and hyphens, and at least one lesson.',
+  'err.skillGone': 'A picked lesson changed in memory. Open the dialog again.',
   'err.noWorker': 'No such Worker: {id}',
   'err.wrongRepo': '{id} works on {has}, so it cannot take a {want} task.',
   'err.noTask': 'No such task: {id}',
@@ -316,6 +317,7 @@ export const ko: Record<keyof typeof en, string> = {
 
   'err.noRepo': '등록되지 않은 저장소예요: {name}',
   'err.skillPick': '스킬 이름(a–z, 0–9, -)과 교훈을 하나 이상 고르세요.',
+  'err.skillGone': '고른 교훈이 메모리에서 바뀌었어요. 창을 다시 여세요.',
   'err.noWorker': '없는 Worker예요: {id}',
   'err.wrongRepo': '{id}는 {has}용 Worker라 {want} 작업을 맡길 수 없어요.',
   'err.noTask': '없는 작업이에요: {id}',

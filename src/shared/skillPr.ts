@@ -27,6 +27,12 @@ export function repoLessons(md: string): Lesson[] {
   return out;
 }
 
+/** The lessons whose text was picked, once each, in file order: a line that is gone or was changed is not there. */
+export function pickLessons(lessons: readonly Lesson[], texts: readonly string[]): Lesson[] {
+  const want = new Set(texts);
+  return lessons.filter((l) => want.delete(l.text));
+}
+
 /** Agent Skills names: 1 to 64 of a-z, 0-9 and single hyphens, none at either end. */
 export const SKILL_NAME_MAX = 64;
 export const SKILL_DESC_MAX = 1024;
@@ -55,8 +61,9 @@ export function skillDescription(repo: string, lessons: readonly Pick<Lesson, 't
   for (const [i, l] of lessons.entries()) {
     const part = `${i ? '; ' : ''}${oneLine(l.text).replace(/\.$/, '')}`;
     if (out.length + part.length + 1 > SKILL_DESC_MAX) {
-      out = `${out.slice(0, SKILL_DESC_MAX - 1).trimEnd()}…`;
-      return out;
+      // Never half of a surrogate pair.
+      const cut = /[\uD800-\uDBFF]/.test(out[SKILL_DESC_MAX - 2] ?? '') ? SKILL_DESC_MAX - 2 : SKILL_DESC_MAX - 1;
+      return `${out.slice(0, cut).trimEnd()}…`;
     }
     out += part;
   }
