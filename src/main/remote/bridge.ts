@@ -107,14 +107,13 @@ export class Outbox {
     const silent = o.again ? this.quiet() : !this.bursts.allow(group, at) || this.quiet() || m.quiet;
     const thread = n.type === 'decision' ? n.task ?? undefined : n.type === 'result' || n.type === 'pr' ? n.task : undefined;
     const replyTo = n.type === 'reply' ? this.replyHint : undefined;
-    if (o.again && n.type === 'decision') {
-      const old = this.asked.get(n.id);
-      if (old) this.clearButtons(old.id);
-    }
+    const old = o.again && n.type === 'decision' ? this.asked.get(n.id) : undefined;
     const added = this.queue.add({
       key: o.again ? `${newsKey(n)}:again:${++this.answers}` : newsKey(n), group, text: m.text, silent, urgent: n.type === 'decision', ref: newsRef(n),
       buttons: m.buttons.length ? m.buttons : undefined, replyTo, thread,
     }, at);
+    // Sent again: the card before loses its buttons, so one card answers it.
+    if (added && old) this.clearButtons(old.id);
     if (added && n.type === 'decision' && answers.length) {
       this.told.set(n.id, { news, level: p.level });
       for (const old of this.told.keys()) {

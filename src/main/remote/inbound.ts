@@ -85,6 +85,8 @@ export class Inbound {
   /** "Too many" is said once until a message goes through again. */
   private slowTold = false;
   private stale: HeldMessage[];
+  /** Tasks Retry already ran again, and as which: a second press (or one on an older card) does not run another. */
+  private retried = new Map<string, string>();
   private staleTimer: NodeJS.Timeout | null = null;
   /** The album coming in: its photos and files go to the Dispatcher together once no more arrive. */
   private album: { id: string; text: string[]; files: string[]; to: string | null; msg: number; stale: boolean; timer: NodeJS.Timeout } | null = null;
@@ -149,14 +151,22 @@ export class Inbound {
         note = choice.label;
       }
     } else if (p?.kind === 'open') {
-      this.d.open(p.ref && !p.ref.startsWith('d:') ? p.ref : null);
-      note = say('tg.r.opened');
+      // Locked, the phone moves nothing on the computer.
+      if (!this.d.requests()) note = say('tg.r.locked');
+      else {
+        this.d.open(p.ref && !p.ref.startsWith('d:') ? p.ref : null);
+        note = say('tg.r.opened');
+      }
     } else if (p?.kind === 'write') {
       note = this.write(p.ref);
     } else if (p?.kind === 'retry') {
       if (!this.d.requests()) note = say('tg.r.locked');
       else {
-        const id = await this.d.retry(p.task).catch(() => null);
+        const id = this.retried.get(p.task) ?? (await this.d.retry(p.task).catch(() => null));
+        if (id) {
+          this.retried.set(p.task, id);
+          if (this.retried.size > 200) this.retried.delete(this.retried.keys().next().value!);
+        }
         note = id ? say('tg.r.retried', { id }) : say('tg.r.cannotRetry');
       }
     } else if (p?.kind === 'show') {

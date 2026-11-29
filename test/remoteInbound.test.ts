@@ -410,6 +410,10 @@ test('remoteInbound: Open on PC shows the window at the task, and a decision\'s 
   await inbound.handle(press('o:-'));
   assert.deepEqual(log.opened, ['T-0199', null, null]);
   assert.deepEqual(log.acks.map((a) => a[1]), ['tg.r.opened', 'tg.r.opened', 'tg.r.opened']);
+  const locked = setup({ requests: false });
+  await locked.inbound.handle(press('o:T-0199'));
+  assert.deepEqual(locked.log.opened, []);
+  assert.deepEqual(locked.log.acks.map((a) => a[1]), ['tg.r.locked']);
 });
 
 test('remoteInbound: Follow up opens the reply box for the task, and the words written there go to its thread', async () => {
@@ -452,8 +456,10 @@ test('remoteInbound: Answer here opens the reply box for a waiting decision only
 test('remoteInbound: Retry runs a failed task again and says its new id, or that it cannot', async () => {
   const ok = setup({ retry: 'T-0300' });
   await ok.inbound.handle(press('r:T-0199'));
+  // Pressed again (or on an older card): the same new task, not another.
+  await ok.inbound.handle(press('r:T-0199', 501));
   assert.deepEqual(ok.log.retried, ['T-0199']);
-  assert.deepEqual(ok.log.acks.map((a) => a[1]), ['tg.r.retried(T-0300)']);
+  assert.deepEqual(ok.log.acks.map((a) => a[1]), ['tg.r.retried(T-0300)', 'tg.r.retried(T-0300)']);
   const no = setup();
   await no.inbound.handle(press('r:T-0199'));
   assert.deepEqual(no.log.acks.map((a) => a[1]), ['tg.r.cannotRetry']);

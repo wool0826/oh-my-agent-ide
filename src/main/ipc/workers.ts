@@ -14,7 +14,6 @@ import { PAGE } from '../../shared/paging';
 import { canRerun, parseQueueMove, parseRerunMode, rerunInput } from '../../shared/queue';
 import { assignedEvent, createTask } from '../agents/dispatcher';
 
-/** A Worker's conversation, its tasks, checkpoints and archive, and the merge queue. */
 /**
  * Runs an ended task again as a new task (`again`: its Worker or any; `copy`: a new one), with `text` in place of its
  * request when given. Throws an error fit for the page. Also the Retry button on the phone (remote/wire.ts).
@@ -33,6 +32,7 @@ export async function rerunTask(id: string, mode: unknown, text?: string | null,
   return { id: task.id, worker: worker?.id ?? null, status: task.status };
 }
 
+/** A Worker's conversation, its tasks, checkpoints and archive, and the merge queue. */
 export function registerWorkerIpc(ctx: IpcContext) {
   // A page of a Worker's conversation: the latest, or the one before line `before` (decision 85).
   handle('worker:log', (id: string, opts?: { before?: number; limit?: number }) => store.readLog(id, opts?.before, Math.min(opts?.limit ?? PAGE.log, 1000)));
