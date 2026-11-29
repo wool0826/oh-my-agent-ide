@@ -5,24 +5,27 @@ import type { TgMessage, TgUpdate } from '../src/shared/remote';
 import { TG_FILE_MAX } from '../src/shared/remoteFile';
 import type { Decision } from '../src/shared/types';
 
-type Dec = Pick<Decision, 'id' | 'source' | 'options' | 'status'>;
+type Dec = Pick<Decision, 'id' | 'source' | 'options' | 'status' | 'title'>;
 
 const NOW = 1_800_000_000_000;
 
-function setup(o: { level?: 'title' | 'summary'; requests?: boolean; buttons?: boolean; held?: boolean; busy?: boolean; refs?: Record<number, string>; waiting?: HeldMessage[]; fail?: boolean; decisions?: Dec[]; files?: boolean; fetchFail?: boolean; fetchWait?: Promise<void>; say?: (k: string) => string } = {}) {
+function setup(o: { level?: 'title' | 'summary'; requests?: boolean; buttons?: boolean; held?: boolean; busy?: boolean; refs?: Record<number, string>; waiting?: HeldMessage[]; fail?: boolean; decisions?: Dec[]; files?: boolean; fetchFail?: boolean; fetchWait?: Promise<void>; say?: (k: string) => string; retry?: string | null } = {}) {
   const seen = new Set<number>();
   const kept = { list: o.waiting ?? [] };
   const log = {
     sent: [] as { text: string; replyTo: string | null; files?: string[] }[], fetched: [] as string[], dropped: [] as string[], answers: [] as { text: string; replyTo?: number; buttons?: unknown }[], flushes: 0, locked: 0, stops: 0,
     decided: [] as [string, string][], acks: [] as [string, string | undefined][], cleared: [] as number[],
+    opened: [] as (string | null)[], retried: [] as string[], shown: [] as string[], prompts: [] as [string, string][], redrawn: [] as [number, string, unknown][],
+    asks: [] as (number | undefined)[],
   };
   let requests = o.requests ?? true;
   let buttons = o.buttons ?? true;
   const deps: InboundDeps = {
     say: (k, v) => (o.say ? o.say(k) : v ? `${k}(${Object.values(v).join(',')})` : k),
     now: () => NOW,
-    toDispatcher: (text, replyTo, files) => {
+    toDispatcher: (text, replyTo, files, m) => {
       if (o.fail) throw new Error('no session');
+      log.asks.push(m);
       log.sent.push(files.length ? { text, replyTo, files } : { text, replyTo });
       return { held: !!o.held };
     },
@@ -46,7 +49,14 @@ function setup(o: { level?: 'title' | 'summary'; requests?: boolean; buttons?: b
     clearButtons: (id) => { log.cleared.push(id); },
     refOf: (id) => (id === undefined ? null : o.refs?.[id] ?? null),
     statusText: () => 'STATUS',
+    statusButtons: () => [[{ text: 'R', data: 'c:refresh' }]],
+    redraw: (id, text, b) => { log.redrawn.push([id, text, b]); },
     inboxText: () => 'INBOX',
+    inboxButtons: () => [[{ text: '1 · W-01', data: 'i:q1' }]],
+    showDecision: (id) => { const d = o.decisions?.find((x) => x.id === id); if (d?.status !== 'pending') return false; log.shown.push(id); return true; },
+    open: (task) => { log.opened.push(task); },
+    retry: async (task) => { if (o.retry === undefined) throw new Error('cannot'); if (o.retry) log.retried.push(task); return o.retry; },
+    write: (text, ref) => { log.prompts.push([text, ref]); },
     connectedText: () => 'HELLO',
     seen: { has: (id) => seen.has(id), add: (id) => { seen.add(id); } },
     waiting: { load: () => kept.list, save: (l) => { kept.list = [...l]; } },
@@ -74,7 +84,7 @@ const fileMsg = (fileId: string, o: { name?: string; caption?: string; group?: s
     },
   };
 };
-const question: Dec = { id: 'q1', source: 'question', status: 'pending', options: [{ label: 'Postgres' }, { label: 'SQLite' }] };
+const question: Dec = { id: 'q1', source: 'question', status: 'pending', title: 'Which database?', options: [{ label: 'Postgres' }, { label: 'SQLite' }] };
 const msg = (text: string | undefined, o: { date?: number; reply?: number; forwarded?: boolean } = {}): TgUpdate => ({
   update_id: next++,
   message: {
@@ -226,7 +236,7 @@ test('remoteInbound: with answers off a press answers nothing; a button the app 
 });
 
 test('remoteInbound: a reply to a waiting question answers it, even with requests off; to a permission it is refused', async () => {
-  const perm: Dec = { id: 'p1', source: 'permission', status: 'pending', options: [] };
+  const perm: Dec = { id: 'p1', source: 'permission', status: 'pending', title: 'Run npm', options: [] };
   const { inbound, log } = setup({ decisions: [question, perm], requests: false, refs: { 7: 'd:q1', 8: 'd:p1' } });
   await inbound.handle(msg('MySQL, please', { reply: 7 }));
   await inbound.handle(msg('yes', { reply: 8 }));
@@ -379,4 +389,111 @@ test('remoteInbound: /drop deletes the files the waiting messages brought', asyn
   const { inbound, log } = setup({ waiting: [{ text: 'look', replyTo: null, files: ['/saved/x/a.png'] }] });
   await inbound.handle(msg('/drop'));
   assert.deepEqual(log.dropped, ['/saved/x/a.png']);
+});
+
+test('remoteInbound: /status, /inbox and /start come with their buttons', async () => {
+  const { inbound, log } = setup();
+  await inbound.handle(msg('/status'));
+  await inbound.handle(msg('/inbox'));
+  await inbound.handle(msg('/start'));
+  assert.deepEqual(log.answers.map((a) => a.buttons), [
+    [[{ text: 'R', data: 'c:refresh' }]],
+    [[{ text: '1 · W-01', data: 'i:q1' }]],
+    [[{ text: '📊 tg.b.status', data: 'c:status' }, { text: '📥 tg.b.inbox', data: 'c:inbox' }, { text: '❔ tg.b.help', data: 'c:help' }]],
+  ]);
+});
+
+test('remoteInbound: Open on PC shows the window at the task, and a decision\'s just the window', async () => {
+  const { inbound, log } = setup();
+  await inbound.handle(press('o:T-0199'));
+  await inbound.handle(press('o:d:q1'));
+  await inbound.handle(press('o:-'));
+  assert.deepEqual(log.opened, ['T-0199', null, null]);
+  assert.deepEqual(log.acks.map((a) => a[1]), ['tg.r.opened', 'tg.r.opened', 'tg.r.opened']);
+});
+
+test('remoteInbound: Follow up opens the reply box for the task, and the words written there go to its thread', async () => {
+  const { inbound, log } = setup({ refs: { 600: 'T-0199' } });
+  await inbound.handle(press('w:T-0199'));
+  assert.equal(log.prompts.length, 1);
+  assert.equal(log.prompts[0][1], 'T-0199');
+  assert.match(log.prompts[0][0], /^💬 <b>tg\.b\.follow<\/b>\n<i>#T0199<\/i>$/);
+  // The prompt went out as message 600: a reply to it is filed under the task.
+  await inbound.handle(msg('also add a test', { reply: 600 }));
+  assert.deepEqual(log.sent, [{ text: 'also add a test', replyTo: 'T-0199' }]);
+});
+
+test('remoteInbound: Follow up is refused while requests are off', async () => {
+  const { inbound, log } = setup({ requests: false });
+  await inbound.handle(press('w:T-0199'));
+  assert.deepEqual(log.prompts, []);
+  assert.deepEqual(log.acks.map((a) => a[1]), ['tg.r.locked']);
+});
+
+test('remoteInbound: Answer here opens the reply box for a waiting decision only where a reply would answer it', async () => {
+  const plan: Dec = { id: 'pl', source: 'plan', status: 'pending', title: 'Plan <A>', options: [] };
+  const done: Dec = { ...question, id: 'q2', status: 'answered' };
+  const { inbound, log } = setup({ decisions: [question, plan, done] });
+  await inbound.handle(press('w:d:q1'));
+  await inbound.handle(press('w:d:pl'));
+  await inbound.handle(press('w:d:q2'));
+  assert.deepEqual(log.prompts.map((p) => p[1]), ['d:q1', 'd:pl']);
+  assert.match(log.prompts[0][0], /tg\.b\.reply<\/b>\n<i>Which database\?<\/i>$/);
+  assert.match(log.prompts[1][0], /tg\.b\.revise<\/b>\n<i>Plan &lt;A&gt;<\/i>$/);
+  assert.deepEqual(log.acks.map((a) => a[1]), [undefined, undefined, 'tg.r.handled']);
+  const title = setup({ decisions: [question], level: 'title' });
+  await title.inbound.handle(press('w:d:q1'));
+  assert.deepEqual(title.log.acks.map((a) => a[1]), ['tg.r.desktopOnly']);
+  const off = setup({ decisions: [question], buttons: false });
+  await off.inbound.handle(press('w:d:q1'));
+  assert.deepEqual(off.log.acks.map((a) => a[1]), ['tg.r.answersOff']);
+});
+
+test('remoteInbound: Retry runs a failed task again and says its new id, or that it cannot', async () => {
+  const ok = setup({ retry: 'T-0300' });
+  await ok.inbound.handle(press('r:T-0199'));
+  assert.deepEqual(ok.log.retried, ['T-0199']);
+  assert.deepEqual(ok.log.acks.map((a) => a[1]), ['tg.r.retried(T-0300)']);
+  const no = setup();
+  await no.inbound.handle(press('r:T-0199'));
+  assert.deepEqual(no.log.acks.map((a) => a[1]), ['tg.r.cannotRetry']);
+  const locked = setup({ retry: 'T-0300', requests: false });
+  await locked.inbound.handle(press('r:T-0199'));
+  assert.deepEqual(locked.log.retried, []);
+  assert.deepEqual(locked.log.acks.map((a) => a[1]), ['tg.r.locked']);
+});
+
+test('remoteInbound: Refresh draws the status card again in place; the command buttons answer as their commands', async () => {
+  const { inbound, log } = setup({ busy: true });
+  await inbound.handle(press('c:refresh', 321));
+  assert.deepEqual(log.redrawn, [[321, 'STATUS', [[{ text: 'R', data: 'c:refresh' }]]]]);
+  await inbound.handle(press('c:inbox'));
+  await inbound.handle(press('c:help'));
+  await inbound.handle(press('c:stop'));
+  assert.deepEqual(log.answers.map((a) => a.text), ['INBOX', 'tg.r.help', 'tg.r.stopped']);
+  assert.equal(log.stops, 1);
+  assert.equal(log.acks.length, 4);
+});
+
+test('remoteInbound: an /inbox button sends a waiting decision again, and says when it is settled', async () => {
+  const done: Dec = { ...question, id: 'q2', status: 'answered' };
+  const { inbound, log } = setup({ decisions: [question, done] });
+  await inbound.handle(press('i:q1'));
+  await inbound.handle(press('i:q2'));
+  assert.deepEqual(log.shown, ['q1']);
+  assert.deepEqual(log.acks.map((a) => a[1]), [undefined, 'tg.r.handled']);
+});
+
+test('remoteInbound: words for the Dispatcher carry the phone message, so the answer replies to it', async () => {
+  const { inbound, log } = setup();
+  const u = msg('what is running?');
+  await inbound.handle(u);
+  assert.deepEqual(log.asks, [u.message!.message_id]);
+});
+
+test('remoteInbound: a button the app did not send is only acknowledged', async () => {
+  const { inbound, log } = setup();
+  for (const d of ['o:../x', 'c:lock', 'r:', 'w:', 'x:1']) await inbound.handle(press(d));
+  assert.deepEqual([log.opened, log.prompts, log.retried, log.answers], [[], [], [], []]);
+  assert.equal(log.acks.length, 5);
 });

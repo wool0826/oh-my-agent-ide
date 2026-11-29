@@ -205,3 +205,44 @@ flow('a message sent while the app was off waits, and Send passes it to the Disp
   tg.push(tg.press(42, ask.message_id, send.callback_data));
   await waitFor(() => tg.state.sent.slice(from).some((m) => m.text === 'Picked up the old one.'), 'the answer on the phone');
 });
+
+flow('the second row: Retry runs a failed task again, Follow up\'s reply goes to its thread, and /status refreshes in place', { env: { OMA_TELEGRAM_API: tg.url } }, async (app) => {
+  await pair(app);
+  const from = tg.state.sent.length;
+  const news = () => tg.state.sent.slice(from);
+  const data = (m) => (m.reply_markup?.inline_keyboard ?? []).flat().map((b) => b.callback_data).filter(Boolean);
+  const acked = (text) => waitFor(() => tg.state.acks.some((a) => a.text === text), `the press acknowledged: ${text}`);
+
+  await app.say('@fake task - Break it\n@@fake fail The build is broken');
+  await waitFor(() => news().find((m) => /^❌ Break it\n/.test(m.text)), 'the failure on the phone');
+  const failed = news().find((m) => /^❌ Break it\n/.test(m.text));
+  const [retry, open] = data(failed);
+  assert.match(retry, /^r:T-\d+$/);
+  assert.equal(open, `o:${retry.slice(2)}`);
+  tg.push(tg.press(42, failed.message_id, open));
+  await acked('Opened on the computer.');
+  tg.push(tg.press(42, failed.message_id, retry));
+  await waitFor(() => tg.state.acks.some((a) => /^Queued again as T-\d+\.$/.test(a.text ?? '')), 'the retry acknowledged');
+  await app.until("return (await window.ide.call('state')).tasks.filter((x) => x.title === 'Break it').length === 2", 'the task run again');
+
+  await app.say('@fake task - Write a note\n@@fake result Wrote it.');
+  await waitFor(() => news().find((m) => /^✅ Write a note\n/.test(m.text)), 'the result on the phone');
+  const done = news().find((m) => /^✅ Write a note\n/.test(m.text));
+  const follow = data(done).find((d) => d.startsWith('w:'));
+  const task = follow.slice(2);
+  tg.push(tg.press(42, done.message_id, follow));
+  await waitFor(() => news().find((m) => m.reply_markup?.force_reply), 'the reply box opened');
+  const prompt = news().find((m) => m.reply_markup?.force_reply);
+  assert.equal(prompt.text, `💬 Follow up\n#${task.replace('-', '')}`);
+  const words = tg.user(42, '@fake say Noted.');
+  words.message.reply_to_message = { message_id: prompt.message_id };
+  tg.push(words);
+  await app.until(`return (await window.ide.call('state')).chat.some((m) => m.kind === 'user' && m.via === 'telegram' && m.replyTo === ${JSON.stringify(task)})`, 'the words in the task thread');
+
+  tg.push(tg.user(42, '/status'));
+  await waitFor(() => news().find((m) => /^📊 Status\n/.test(m.text)), 'the status card');
+  const status = news().find((m) => /^📊 Status\n/.test(m.text));
+  assert.equal(data(status)[0], 'c:refresh');
+  tg.push(tg.press(42, status.message_id, 'c:refresh'));
+  await waitFor(() => tg.state.edits.some((e) => e.message_id === status.message_id && /^📊 Status\n/.test(e.text ?? '') && e.reply_markup?.inline_keyboard?.length), 'the status card drawn again with its buttons');
+});

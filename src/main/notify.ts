@@ -82,6 +82,15 @@ const last = { n: 0, png: '' };
  * The waiting decisions on the app's taskbar button (T-0180, spec 2bA). Windows takes an overlay image, which the
  * window draws (a PNG data URL, 9+ past nine); macOS and Linux take the number. 0 clears it.
  */
+/** Shows the window, at a task's result card when `taskId` is given (the Open on PC button on the phone). */
+export function openOnScreen(taskId?: string | null) {
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+  if (taskId) win.webContents.send('open-result', taskId);
+}
+
 export function setBadge(n: number, png: string) {
   badge.n = Math.min(9999, Math.max(0, Math.floor(Number(n) || 0)));
   // A 32px badge is a few kB; anything far bigger is not one.

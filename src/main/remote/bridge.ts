@@ -20,8 +20,11 @@ export interface Channel {
   readonly ready: boolean;
   prefs(): RemotePrefs;
   send(text: string, o?: SendOpts): Promise<number>;
-  /** Takes the buttons off one of the bot's messages; with `text` (HTML unless `plain`), changes its text too. */
-  edit(messageId: number, text: string | null, plain?: boolean): Promise<void>;
+  /**
+   * Takes the buttons off one of the bot's messages (or puts `buttons` there); with `text` (HTML unless `plain`),
+   * changes its text too.
+   */
+  edit(messageId: number, text: string | null, plain?: boolean, buttons?: TgButton[][]): Promise<void>;
 }
 
 export interface OutboxOpts {
@@ -51,6 +54,12 @@ export class Outbox {
   private told = new Map<string, { news: RemoteNews; level: RemoteLevel }>();
   /** The decision whose message is on its way, and how it ended if it was settled meanwhile (undefined: not yet). */
   private sending: { id: string; shown?: string | null } | null = null;
+  /** Each task's first message on the phone: its later news replies to it, so a task reads as one thread. */
+  private firsts = new Map<string, number>();
+  /** The phone's message that started the Dispatcher's turn: its answers reply to it. */
+  replyHint: number | undefined;
+  /** How many decisions wait: a button under a Dispatcher answer (set by remote/wire.ts). */
+  waiting: () => number = () => 0;
   private bursts = new Burst();
   private running = false;
   private lastSent = 0;
@@ -76,12 +85,14 @@ export class Outbox {
   /**
    * Queues the news as a card (3A) when the channel is paired and its kind is switched on; false when it is not sent.
    * It goes without a sound in do-not-disturb hours, after the first of a burst, and when it is of little weight
-   * (a review addressed, CI fixed, a PR closed).
+   * (a review addressed, CI fixed, a PR closed). A task's news after its first message replies to that one.
+   * `again`: a waiting decision's card asked for from /inbox; it goes whatever kinds are on, and the card sent before
+   * loses its buttons.
    */
-  tell(n: RemoteNews): boolean {
+  tell(n: RemoteNews, o: { again?: boolean } = {}): boolean {
     if (!this.ch.ready) return false;
     const p = this.ch.prefs();
-    if (!p.events[newsEvent(n)]) return false;
+    if (!o.again && !p.events[newsEvent(n)]) return false;
     const group = newsGroup(n);
     const at = this.now();
     // A decision carries its answers as buttons while they are on; a plan only with its text, at the summary level.
@@ -92,10 +103,17 @@ export class Outbox {
       if (offer) answers = decisionButtons(n.id, n.choices!);
       else news = { ...n, plan: undefined };
     }
-    const m = newsMessage(this.say, news, p.level, answers);
-    const silent = !this.bursts.allow(group, at) || this.quiet() || m.quiet;
+    const m = newsMessage(this.say, news, p.level, answers, { waiting: n.type === 'reply' ? this.waiting() : 0 });
+    const silent = o.again ? this.quiet() : !this.bursts.allow(group, at) || this.quiet() || m.quiet;
+    const thread = n.type === 'decision' ? n.task ?? undefined : n.type === 'result' || n.type === 'pr' ? n.task : undefined;
+    const replyTo = n.type === 'reply' ? this.replyHint : undefined;
+    if (o.again && n.type === 'decision') {
+      const old = this.asked.get(n.id);
+      if (old) this.clearButtons(old.id);
+    }
     const added = this.queue.add({
-      key: newsKey(n), group, text: m.text, silent, urgent: n.type === 'decision', ref: newsRef(n), buttons: m.buttons.length ? m.buttons : undefined,
+      key: o.again ? `${newsKey(n)}:again:${++this.answers}` : newsKey(n), group, text: m.text, silent, urgent: n.type === 'decision', ref: newsRef(n),
+      buttons: m.buttons.length ? m.buttons : undefined, replyTo, thread,
     }, at);
     if (added && n.type === 'decision' && answers.length) {
       this.told.set(n.id, { news, level: p.level });
@@ -145,6 +163,26 @@ export class Outbox {
     return added;
   }
 
+  /**
+   * A card with Telegram's reply box opened under it (a Follow up or Answer here press): the words written there reply
+   * to it, and `ref` says where they go.
+   */
+  prompt(text: string, ref: string): boolean {
+    if (!this.ch.ready) return false;
+    const key = `answer:${++this.answers}`;
+    const added = this.queue.add({ key, group: key, text, silent: true, urgent: true, ref, force: true }, this.now());
+    if (added) this.kick();
+    return added;
+  }
+
+  /** One of the bot's messages drawn again with new text and buttons (/status's Refresh). */
+  redraw(messageId: number, text: string, buttons: TgButton[][]): boolean {
+    if (!this.ch.ready) return false;
+    const added = this.queue.add({ key: `redraw:${messageId}:${++this.answers}`, group: `edit:${messageId}`, text, silent: true, urgent: true, edit: messageId, buttons }, this.now());
+    if (added) this.kick();
+    return added;
+  }
+
   private remember(id: string, a: { id: number; news: RemoteNews; level: RemoteLevel }) {
     this.asked.set(id, a);
     for (const old of this.asked.keys()) {
@@ -153,8 +191,16 @@ export class Outbox {
     }
   }
 
+  private first(task: string, id: number) {
+    this.firsts.set(task, id);
+    for (const old of this.firsts.keys()) {
+      if (this.firsts.size <= ASKED_MAX) break;
+      this.firsts.delete(old);
+    }
+  }
+
   /** Waiting messages are dropped (the channel was turned off or disconnected). */
-  clear() { this.queue.clear(); this.asked.clear(); this.told.clear(); this.fails = 0; this.rates = 0; }
+  clear() { this.queue.clear(); this.asked.clear(); this.told.clear(); this.firsts.clear(); this.fails = 0; this.rates = 0; }
 
   /** Resolves when nothing waits and nothing is on its way (for tests). */
   async idle() { while (this.running || this.queue.size) await new Promise((r) => setTimeout(r, 5)); }
@@ -194,7 +240,7 @@ export class Outbox {
   private async sendOne(o: Outgoing): Promise<number | null> {
     try {
       if (o.edit !== undefined) {
-        await this.ch.edit(o.edit, o.text || null, o.plain);
+        await this.ch.edit(o.edit, o.text || null, o.plain, o.buttons);
         this.lastSent = this.now();
         this.fails = 0;
         this.rates = 0;
@@ -208,9 +254,11 @@ export class Outbox {
       for (const [i, part] of parts.entries()) {
         if (i < (o.done ?? 0)) continue;
         const last = i === parts.length - 1;
-        const id = await this.ch.send(part, { silent: o.silent || i > 0, replyTo: i === 0 ? o.replyTo : undefined, buttons: last ? o.buttons : undefined, plain: o.plain });
+        const id = await this.ch.send(part, { silent: o.silent || i > 0, replyTo: i === 0 ? o.replyTo ?? (o.thread ? this.firsts.get(o.thread) : undefined) : undefined, buttons: last ? o.buttons : undefined, plain: o.plain, force: last && o.force });
         this.lastSent = this.now();
         if (o.ref) this.sent.add(id, o.ref);
+        // The thread's first message is known only once it lands, so a reply to it is found when each goes.
+        if (o.thread && !this.firsts.has(o.thread)) this.first(o.thread, id);
         const told = asking ? this.told.get(asking) : undefined;
         if (last && asking && told) { this.told.delete(asking); this.remember(asking, { id, ...told }); }
         o.done = i + 1;

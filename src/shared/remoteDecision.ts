@@ -45,13 +45,52 @@ export function decisionButtons(id: string, choices: Choice[]): TgButton[][] {
   return [choices.map((c, i) => ({ text: `${mark(c.answer)}${c.label}`, data: `d:${id}:${i}` }))];
 }
 
-export type Press = { kind: 'decision'; id: string; n: number } | { kind: 'held'; run: boolean } | null;
+/** A command a button runs as its slash command would; `refresh` redraws the /status card it is on. */
+export type PressCommand = 'status' | 'inbox' | 'help' | 'stop' | 'refresh';
+const COMMANDS: readonly PressCommand[] = ['status', 'inbox', 'help', 'stop', 'refresh'];
+
+export type Press =
+  | { kind: 'decision'; id: string; n: number }
+  | { kind: 'held'; run: boolean }
+  /** Show the window on the computer, at a task's result when `ref` is a task. */
+  | { kind: 'open'; ref: string | null }
+  /** Ask for words in reply (Telegram's reply box): to a task's thread, or answering a decision (`d:<id>`). */
+  | { kind: 'write'; ref: string }
+  /** Run a failed task again. */
+  | { kind: 'retry'; task: string }
+  | { kind: 'command'; name: PressCommand }
+  /** Send a waiting decision's card again (from /inbox). */
+  | { kind: 'show'; id: string }
+  | null;
+
+/**
+ * The data of the buttons that are not answers (3A's second row), each well under Telegram's 64 bytes: `o:` open,
+ * `w:` write, `r:` retry, `c:` command, `i:` show a decision. A ref is a task id or `d:<decision id>`.
+ */
+export const pressData = {
+  open: (ref: string | null) => `o:${ref ?? '-'}`,
+  write: (ref: string) => `w:${ref}`,
+  retry: (task: string) => `r:${task}`,
+  command: (name: PressCommand) => `c:${name}`,
+  show: (id: string) => `i:${id}`,
+};
+
+const REF = /^(?:d:)?[\w-]{1,48}$/;
 
 /** What a pressed button means; anything the app did not send is null. */
 export function readPress(data: string | undefined): Press {
   if (data === HELD_RUN || data === HELD_DROP) return { kind: 'held', run: data === HELD_RUN };
-  const m = /^d:([\w-]{1,48}):(\d{1,2})$/.exec(data ?? '');
-  return m ? { kind: 'decision', id: m[1], n: Number(m[2]) } : null;
+  const d = data ?? '';
+  const m = /^d:([\w-]{1,48}):(\d{1,2})$/.exec(d);
+  if (m) return { kind: 'decision', id: m[1], n: Number(m[2]) };
+  const k = d.slice(0, 2);
+  const v = d.slice(2);
+  if (k === 'o:') return v === '-' ? { kind: 'open', ref: null } : REF.test(v) ? { kind: 'open', ref: v } : null;
+  if (k === 'w:') return REF.test(v) ? { kind: 'write', ref: v } : null;
+  if (k === 'r:') return /^[\w-]{1,48}$/.test(v) ? { kind: 'retry', task: v } : null;
+  if (k === 'i:') return /^[\w-]{1,48}$/.test(v) ? { kind: 'show', id: v } : null;
+  if (k === 'c:') return (COMMANDS as readonly string[]).includes(v) ? { kind: 'command', name: v as PressCommand } : null;
+  return null;
 }
 
 /** An answer as the user would read it: the app's words for allow, allow for the task and deny, else as it is. */
@@ -61,3 +100,20 @@ export function shownAnswer(say: Say, d: Pick<Decision, 'source'>, ans: string):
   if (ans === DENY) return say('deny');
   return ans;
 }
+
+type B = { text: string; data: string };
+
+/** 3A's second-row buttons, in the app's language, each with its icon. */
+export const navButton = {
+  open: (say: Say, ref: string | null): B => ({ text: `🖥 ${say('tg.b.open')}`, data: pressData.open(ref) }),
+  follow: (say: Say, task: string): B => ({ text: `💬 ${say('tg.b.follow')}`, data: pressData.write(task) }),
+  reply: (say: Say, id: string): B => ({ text: `💬 ${say('tg.b.reply')}`, data: pressData.write(`d:${id}`) }),
+  revise: (say: Say, id: string): B => ({ text: `💬 ${say('tg.b.revise')}`, data: pressData.write(`d:${id}`) }),
+  retry: (say: Say, task: string): B => ({ text: `🔁 ${say('tg.b.retry')}`, data: pressData.retry(task) }),
+  refresh: (say: Say): B => ({ text: `🔄 ${say('tg.b.refresh')}`, data: pressData.command('refresh') }),
+  decisions: (say: Say, n: number): B => ({ text: `📥 ${say('tg.b.decisions', { n })}`, data: pressData.command('inbox') }),
+  stop: (say: Say): B => ({ text: `⏹ ${say('tg.b.stop')}`, data: pressData.command('stop') }),
+  status: (say: Say): B => ({ text: `📊 ${say('tg.b.status')}`, data: pressData.command('status') }),
+  inbox: (say: Say): B => ({ text: `📥 ${say('tg.b.inbox')}`, data: pressData.command('inbox') }),
+  help: (say: Say): B => ({ text: `❔ ${say('tg.b.help')}`, data: pressData.command('help') }),
+};

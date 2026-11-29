@@ -6,7 +6,8 @@ import type { Say } from './askWhy';
 import type { Decision, Task, Worker } from './types';
 import type { TgMessage } from './remote';
 import { plainText } from './remoteNotice';
-import { card, esc, note } from './tgMessage';
+import { card, esc, note, taskTag } from './tgMessage';
+import { navButton, pressData, type TgButton } from './remoteDecision';
 
 /** What the bot answers by itself, without a Dispatcher turn. `run` and `drop` settle messages held as stale. */
 export const REMOTE_COMMANDS = ['status', 'inbox', 'stop', 'lock', 'run', 'drop', 'start', 'help'] as const;
@@ -107,13 +108,38 @@ export function statusText(say: Say, s: { dispatcherBusy: boolean; workers: Pick
   return card({ icon: '📊', title: say('tg.st.title'), rows, foot: [`${say('tg.st.queued')} ${queued}`, `${say('tg.st.decisions')} ${asks}`, s.at].filter(Boolean).join(' · ') });
 }
 
+/** /status's buttons (3A): refresh it in place, the decisions that wait, and stop while the Dispatcher works. */
+export function statusButtons(say: Say, s: { waiting: number; busy: boolean }): TgButton[][] {
+  return [[navButton.refresh(say), ...(s.waiting ? [navButton.decisions(say, s.waiting)] : []), ...(s.busy ? [navButton.stop(say)] : [])]];
+}
+
+type Waiting = Pick<Decision, 'status' | 'workerId' | 'title' | 'createdAt'>;
+const waitingOnes = <T extends Waiting>(decisions: T[]) => decisions.filter((d) => d.status === 'pending').sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+
 /** /inbox as a card: the decisions that wait, oldest first and numbered, at most `max`. */
-export function inboxText(say: Say, decisions: Pick<Decision, 'status' | 'workerId' | 'title' | 'createdAt'>[], max = 10): string {
-  const open = decisions.filter((d) => d.status === 'pending').sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+export function inboxText(say: Say, decisions: Waiting[], max = 10): string {
+  const open = waitingOnes(decisions);
   if (!open.length) return note(say('tg.inbox.none'), '📥');
   const rows = open.slice(0, max).map((d, i) => `${i + 1}. <b>${esc(d.workerId ?? say('tg.st.dispatcher'))}</b> · ${esc(line(d.title))}`);
   if (open.length > max) rows.push(`+${open.length - max}`);
   return card({ icon: '📥', title: say('tg.inbox.title', { n: open.length }), rows });
+}
+
+/** /inbox's buttons: one per decision listed ("2 · W-03"), two a row, each sending that decision's card again. */
+export function inboxButtons(say: Say, decisions: (Waiting & Pick<Decision, 'id'>)[], max = 10): TgButton[][] {
+  const b = waitingOnes(decisions).slice(0, max).map((d, i) => ({ text: `${i + 1} · ${d.workerId ?? say('tg.st.dispatcher')}`, data: pressData.show(d.id) }));
+  const rows: TgButton[][] = [];
+  for (let i = 0; i < b.length; i += 2) rows.push(b.slice(i, i + 2));
+  return rows;
+}
+
+/**
+ * The card a Follow up / Answer here button sends: Telegram's reply box opens under it, and the words written there
+ * reply to it, so they go where the button pointed (remote/inbound.ts: a task's thread, or the decision's answer).
+ */
+export function writeText(say: Say, ref: string, d?: Pick<Decision, 'source' | 'title'> | null): string {
+  if (!ref.startsWith('d:')) return card({ icon: '💬', title: say('tg.b.follow'), meta: [taskTag(ref)] });
+  return card({ icon: '💬', title: say(d?.source === 'plan' ? 'tg.b.revise' : 'tg.b.reply'), meta: [d ? line(d.title) : null] });
 }
 
 /** The messages sent while the app was off, waiting for Send or Drop: how many, and their words in a quote. */

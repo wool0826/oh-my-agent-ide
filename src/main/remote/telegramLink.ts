@@ -13,7 +13,8 @@ import {
   type PairCandidate, type Pairing, type RemoteTrouble, type TelegramStored, type TelegramView, type TgUpdate,
 } from '../../shared/remote';
 import { esc } from '../../shared/tgMessage';
-import { cleanPrefs, connectedMessage, platformName, type RemoteEvent, type RemoteLevel, type RemotePrefs } from '../../shared/remoteNotice';
+import type { TgButton } from '../../shared/remoteDecision';
+import { cleanPrefs, connectedMessage, helloButtons, platformName, type RemoteEvent, type RemoteLevel, type RemotePrefs } from '../../shared/remoteNotice';
 import { TelegramApi, TelegramError, type SendOpts } from './telegramApi';
 import { TelegramPoller, type PollState } from './telegram';
 
@@ -256,7 +257,7 @@ export class TelegramLink extends EventEmitter {
     log.info('telegram paired');
     this.syncPoll();
     this.changed();
-    await this.send(connectedMessage(t, platformName(process.platform), this.prefs())).catch((e) => log.warn('telegram hello', (e as Error).message));
+    await this.send(connectedMessage(t, platformName(process.platform), this.prefs()), { buttons: helloButtons(t) }).catch((e) => log.warn('telegram hello', (e as Error).message));
   }
 
   /** Not the right person: forget them and open a fresh code. */
@@ -295,12 +296,12 @@ export class TelegramLink extends EventEmitter {
     }
   }
 
-  /** Takes the buttons off one of the bot's messages to the owner, and with `text` changes its text. */
-  async edit(messageId: number, text: string | null, plain = false): Promise<void> {
+  /** Takes the buttons off one of the bot's messages to the owner (or puts `buttons` there), and with `text` changes its text. */
+  async edit(messageId: number, text: string | null, plain = false, buttons?: TgButton[][]): Promise<void> {
     const c = this.cfg;
     const api = this.client();
     if (!api || !c.enabled || c.ownerId === null) throw new Error(t('tg.err.notReady'));
-    try { await api.editMessage(c.ownerId, messageId, text, undefined, plain); } catch (e) { this.noteFailure(e); throw e; }
+    try { await api.editMessage(c.ownerId, messageId, text, undefined, plain, buttons); } catch (e) { this.noteFailure(e); throw e; }
   }
 
   /** A file the owner sent, as bytes, at most `max` of them. */

@@ -6,14 +6,16 @@ import { dispatcher } from '../agents/dispatcher';
 import { store } from '../store';
 import { log } from '../log';
 import { t } from '../i18n';
-import { inboxText, statusText } from '../../shared/remoteChat';
-import { connectedMessage, platformName } from '../../shared/remoteNotice';
+import { inboxButtons, inboxText, statusButtons, statusText } from '../../shared/remoteChat';
+import { connectedMessage, decisionNews, platformName } from '../../shared/remoteNotice';
 import { Inbound } from './inbound';
 import { outbox } from './bridge';
 import { telegram } from './telegramLink';
 import { onDecisionSettled } from '../decisions';
 import { userAnswer } from '../ipc/decisions';
-import { shownAnswer } from '../../shared/remoteDecision';
+import { remoteChoices, shownAnswer } from '../../shared/remoteDecision';
+import { rerunTask } from '../ipc/workers';
+import { openOnScreen } from '../notify';
 import { TG_FILE_MAX } from '../../shared/remoteFile';
 import { paths } from '../paths';
 import { dropRemoteFiles, saveRemoteFile } from './files';
@@ -26,11 +28,14 @@ const SEEN_MAX = 200;
 const clock = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 export function wireRemote() {
   const remote = () => (store.data.remote ??= {});
+  const waiting = () => store.data.decisions.filter((d) => d.status === 'pending').length;
+  outbox.waiting = waiting;
   const seenList = () => (remote().telegramSeen ??= []);
   const inbound = new Inbound({
     say: t,
     now: Date.now,
-    toDispatcher: (text, replyTo, files) => {
+    toDispatcher: (text, replyTo, files, msg) => {
+      outbox.replyHint = msg;
       dispatcher.send(text, files, replyTo, 'telegram');
       return { held: dispatcher.holding };
     },
@@ -53,6 +58,18 @@ export function wireRemote() {
     clearButtons: (id) => outbox.clearButtons(id),
     refOf: (id) => outbox.sent.get(id),
     statusText: () => statusText(t, { dispatcherBusy: dispatcher.busy, workers: store.data.workers, tasks: store.data.tasks, decisions: store.data.decisions, at: clock(new Date()) }),
+    statusButtons: () => statusButtons(t, { waiting: waiting(), busy: dispatcher.busy }),
+    redraw: (id, text, buttons) => { outbox.redraw(id, text, buttons); },
+    inboxButtons: () => inboxButtons(t, store.data.decisions),
+    showDecision: (id) => {
+      const d = store.data.decisions.find((x) => x.id === id);
+      if (d?.status !== 'pending') return false;
+      const task = d.taskId ? store.data.tasks.find((x) => x.id === d.taskId) : undefined;
+      return outbox.tell(decisionNews(d, remoteChoices(t, d), task?.repo ?? null), { again: true });
+    },
+    open: (task) => openOnScreen(task),
+    retry: async (task) => (await rerunTask(task, 'again', null, [], 'The user (from the phone)')).id,
+    write: (text, ref) => { outbox.prompt(text, ref); },
     connectedText: () => connectedMessage(t, platformName(process.platform), telegram.prefs()),
     inboxText: () => inboxText(t, store.data.decisions),
     seen: {

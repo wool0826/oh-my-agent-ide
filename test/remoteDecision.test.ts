@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  HELD_DROP, HELD_RUN, answersByReply, decisionButtons, readPress, remoteChoices, shownAnswer,
+  HELD_DROP, HELD_RUN, answersByReply, decisionButtons, navButton, pressData, readPress, remoteChoices, shownAnswer,
 } from '../src/shared/remoteDecision';
 import { fromOwner } from '../src/shared/remote';
 import type { Say } from '../src/shared/askWhy';
@@ -62,4 +62,28 @@ test('remoteDecision: only the owner pressing in their private chat counts', () 
   assert.equal(fromOwner(cb(42, -42, 'group'), 42), false);
   assert.equal(fromOwner({ update_id: 1, callback_query: { id: 'c', from: { id: 42 } } }, 42), false);
   assert.equal(fromOwner(cb(42, 42), null), false);
+});
+
+test('remoteDecision: the second row\'s buttons read back as what they do', () => {
+  assert.deepEqual(readPress(pressData.open('T-0199')), { kind: 'open', ref: 'T-0199' });
+  assert.deepEqual(readPress(pressData.open('d:abc')), { kind: 'open', ref: 'd:abc' });
+  assert.deepEqual(readPress(pressData.open(null)), { kind: 'open', ref: null });
+  assert.deepEqual(readPress(pressData.write('T-0199')), { kind: 'write', ref: 'T-0199' });
+  assert.deepEqual(readPress(pressData.write('d:abc')), { kind: 'write', ref: 'd:abc' });
+  assert.deepEqual(readPress(pressData.retry('T-0199')), { kind: 'retry', task: 'T-0199' });
+  assert.deepEqual(readPress(pressData.show('abc')), { kind: 'show', id: 'abc' });
+  for (const name of ['status', 'inbox', 'help', 'stop', 'refresh'] as const) assert.deepEqual(readPress(pressData.command(name)), { kind: 'command', name });
+});
+
+test('remoteDecision: data the app did not send is no press', () => {
+  for (const d of ['c:lock', 'c:run', 'o:', 'o:a/b', 'w:', 'w:d:', 'r:d:x', 'i:', `o:${'x'.repeat(49)}`, 'z:1', undefined]) assert.equal(readPress(d), null, String(d));
+});
+
+test('remoteDecision: a second-row button carries its icon and fits in 64 bytes with a uuid', () => {
+  const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  const all = [navButton.open(say, `d:${id}`), navButton.follow(say, 'T-0199'), navButton.reply(say, id), navButton.revise(say, id), navButton.retry(say, 'T-0199'),
+    navButton.refresh(say), navButton.decisions(say, 3), navButton.stop(say), navButton.status(say), navButton.inbox(say), navButton.help(say)];
+  assert.deepEqual(all.map((b) => b.text.split(' ')[0]), ['🖥', '💬', '💬', '💬', '🔁', '🔄', '📥', '⏹', '📊', '📥', '❔']);
+  for (const b of all) assert.ok(Buffer.byteLength(b.data!) <= 64, b.data);
+  assert.deepEqual(readPress(navButton.reply(say, id).data), { kind: 'write', ref: `d:${id}` });
 });

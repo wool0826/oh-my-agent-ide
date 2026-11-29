@@ -15,6 +15,24 @@ import { canRerun, parseQueueMove, parseRerunMode, rerunInput } from '../../shar
 import { assignedEvent, createTask } from '../agents/dispatcher';
 
 /** A Worker's conversation, its tasks, checkpoints and archive, and the merge queue. */
+/**
+ * Runs an ended task again as a new task (`again`: its Worker or any; `copy`: a new one), with `text` in place of its
+ * request when given. Throws an error fit for the page. Also the Retry button on the phone (remote/wire.ts).
+ */
+export async function rerunTask(id: string, mode: unknown, text?: string | null, files?: string[], from = 'The user') {
+  const x = store.task(String(id));
+  const how = parseRerunMode(mode);
+  if (!x) throw new Error(t('err.noTask', { id: String(id) }));
+  if (!how || !canRerun(x)) throw new Error(t('err.rerun', { id: x.id }));
+  if (x.kind === 'code' && x.repo && !store.repo(x.repo)) throw new Error(t('err.noRepo', { name: x.repo }));
+  const body = typeof text === 'string' && text.trim() ? text + attachmentBlock(registerAttachments(files ?? [])) : null;
+  const model = x.model ?? (x.workerId ? store.worker(x.workerId)?.model : null) ?? null;
+  const { task, worker } = await createTask(rerunInput(x, how, model, body));
+  store.handout(assignedEvent(task, worker, false), task.id);
+  store.pushUpdate(`${from} ran ${x.id} again as ${task.id}${how === 'copy' ? ' on a new Worker' : ''}${body ? ', with an edited request' : ''}.`);
+  return { id: task.id, worker: worker?.id ?? null, status: task.status };
+}
+
 export function registerWorkerIpc(ctx: IpcContext) {
   // A page of a Worker's conversation: the latest, or the one before line `before` (decision 85).
   handle('worker:log', (id: string, opts?: { before?: number; limit?: number }) => store.readLog(id, opts?.before, Math.min(opts?.limit ?? PAGE.log, 1000)));
@@ -35,19 +53,7 @@ export function registerWorkerIpc(ctx: IpcContext) {
   });
   // Running a finished task again (4B): to the back of the queue, on its Worker ("again") or a new one ("copy"). The
   // text the composer edited, and its files, replace the request; without them it is the same request.
-  handle('task:rerun', async (id: string, mode: unknown, text?: string | null, files?: string[]) => {
-    const x = store.task(String(id));
-    const how = parseRerunMode(mode);
-    if (!x) throw new Error(t('err.noTask', { id: String(id) }));
-    if (!how || !canRerun(x)) throw new Error(t('err.rerun', { id: x.id }));
-    if (x.kind === 'code' && x.repo && !store.repo(x.repo)) throw new Error(t('err.noRepo', { name: x.repo }));
-    const body = typeof text === 'string' && text.trim() ? text + attachmentBlock(registerAttachments(files ?? [])) : null;
-    const model = x.model ?? (x.workerId ? store.worker(x.workerId)?.model : null) ?? null;
-    const { task, worker } = await createTask(rerunInput(x, how, model, body));
-    store.handout(assignedEvent(task, worker, false), task.id);
-    store.pushUpdate(`The user ran ${x.id} again as ${task.id}${how === 'copy' ? ' on a new Worker' : ''}${body ? ', with an edited request' : ''}.`);
-    return { id: task.id, worker: worker?.id ?? null, status: task.status };
-  });
+  handle('task:rerun', (id: string, mode: unknown, text?: string | null, files?: string[]) => rerunTask(id, mode, text, files));
   handle('worker:diff', (id: string) => workers.diff(id));
   // Exporting a Worker's work (item 12A): the window writes the Markdown from this, then copies, saves or publishes it.
   handle('worker:export', (id: string) => exportSource(id));

@@ -3,7 +3,7 @@
 // src/main/remote/bridge.ts sends what this decides.
 import type { Say } from './askWhy';
 import type { Decision } from './types';
-import type { Choice, TgButton } from './remoteDecision';
+import { navButton, type Choice, type TgButton } from './remoteDecision';
 import { TG_TEXT_MAX, card, clip, esc, linkParts, prLabel, replyHtml, taskTag } from './tgMessage';
 
 export const REMOTE_EVENTS = ['decisions', 'results', 'prs', 'errors', 'replies'] as const;
@@ -95,19 +95,25 @@ export type ResultStep = 'done' | 'review' | 'ci' | 'followup';
 
 /**
  * The message for one piece of news at the chosen level, as a card (shared/tgMessage.ts): a decision with `answers`
- * (its buttons, when it offers them), a result or a PR with its links as buttons at the summary level.
+ * (its buttons, when it offers them), a result or a PR with its links as buttons at the summary level, and under
+ * them 3A's second row (open on the computer, follow up, retry, answer in words). `waiting`: the decisions that wait,
+ * a button under a Dispatcher answer.
  */
-export function newsMessage(say: Say, n: RemoteNews, level: RemoteLevel, answers: TgButton[][] = []): NewsMessage {
+export function newsMessage(say: Say, n: RemoteNews, level: RemoteLevel, answers: TgButton[][] = [], o: { waiting?: number } = {}): NewsMessage {
   const full = level === 'summary';
   const tag = (id: string | null | undefined) => (id ? taskTag(id) : null);
   switch (n.type) {
     case 'decision': {
       const meta = [say(n.source === 'plan' ? 'tg.k.approve' : 'tg.k.decide'), n.who ?? say('tg.st.dispatcher'), tag(n.task), n.repo];
+      const open = navButton.open(say, n.task ?? `d:${n.id}`);
       // A permission asks to run something: the command and its files stay on the desktop.
-      if (n.source === 'permission') return { text: card({ icon: '🔐', title: say('tg.k.perm'), meta }), buttons: [], quiet: false };
+      if (n.source === 'permission') return { text: card({ icon: '🔐', title: say('tg.k.perm'), meta }), buttons: [[open]], quiet: false };
+      // Words in reply answer a decision only at the summary level (answersByReply), where its text was shown.
+      const nav = n.source === 'plan' ? (answers.length ? [navButton.revise(say, n.id)] : [open])
+        : !n.who && full ? [navButton.reply(say, n.id)] : [open];
       return {
         text: card({ icon: n.source === 'plan' ? '📝' : '🟡', title: decisionTitle(say, n), meta, quote: full ? decisionQuote(n, answers) : null, fold: n.source === 'plan' }),
-        buttons: answers,
+        buttons: [...answers, nav],
         quiet: false,
       };
     }
@@ -117,14 +123,19 @@ export function newsMessage(say: Say, n: RemoteNews, level: RemoteLevel, answers
       const links = full ? linkParts(say, [n.prUrl, ...(n.links ?? [])]) : { buttons: [], rows: [] };
       if (!n.ok) {
         // A failed task's summary is its error text, which can quote a command or a file: only the title goes.
-        return { text: card({ icon: '❌', title: line(n.title), meta: [say('noti.failed'), n.who, tag(n.task), n.repo] }), buttons: links.buttons, quiet: false };
+        return {
+          text: card({ icon: '❌', title: line(n.title), meta: [say('noti.failed'), n.who, tag(n.task), n.repo] }),
+          buttons: [...links.buttons, [navButton.retry(say, n.task), navButton.open(say, n.task)]],
+          quiet: false,
+        };
       }
       const fix = step === 'review' || step === 'ci';
       const label = n.label ?? say('res.doneLabel');
       const meta = fix ? [label, n.who, tag(n.task), pr] : [label, n.who, tag(n.task), n.repo, !pr && n.code ? say('noti.noPr') : null];
       return {
         text: card({ icon: fix ? '🔧' : '✅', title: line(n.title), meta, quote: full ? plainText(n.summary, 800) : null, rows: links.rows }),
-        buttons: links.buttons,
+        // A fix is a step of a task told already: its PR only.
+        buttons: fix ? links.buttons : [...links.buttons, [navButton.follow(say, n.task), navButton.open(say, n.task)]],
         quiet: fix,
       };
     }
@@ -138,10 +149,10 @@ export function newsMessage(say: Say, n: RemoteNews, level: RemoteLevel, answers
     }
     case 'error':
       // One line at either level: what follows it (stderr, output, paths) stays on the desktop.
-      return { text: card({ icon: '⚠️', title: say('tg.n.error'), meta: [n.who], quote: line(plainText(n.text, 600).split(/\r?\n/)[0] ?? '', 120) }), buttons: [], quiet: false };
+      return { text: card({ icon: '⚠️', title: say('tg.n.error'), meta: [n.who], quote: line(plainText(n.text, 600).split(/\r?\n/)[0] ?? '', 120) }), buttons: [[navButton.open(say, null)]], quiet: false };
     case 'reply':
       // The answer the phone asked for, at either level; code blocks stay on the desktop as everywhere else.
-      return { text: replyHtml(plainText(n.text, REPLY_MAX)), buttons: [], quiet: false };
+      return { text: replyHtml(plainText(n.text, REPLY_MAX)), buttons: o.waiting ? [[navButton.decisions(say, o.waiting)]] : [], quiet: false };
   }
 }
 
@@ -184,6 +195,11 @@ export function connectedMessage(say: Say, platform: string, prefs: RemotePrefs)
   return card({ icon: '🟢', title: say('tg.k.connected'), meta: [platform, say('tg.k.kinds', { n: kinds })] });
 }
 
+/** The hello's buttons: /status, /inbox and the list of commands. */
+export function helloButtons(say: Say): TgButton[][] {
+  return [[navButton.status(say), navButton.inbox(say), navButton.help(say)]];
+}
+
 /** The computer's name in the hello. */
 export function platformName(p: string): string {
   return p === 'win32' ? 'Windows' : p === 'darwin' ? 'macOS' : p === 'linux' ? 'Linux' : p;
@@ -207,6 +223,10 @@ export interface Outgoing {
   plain?: boolean;
   /** How many of its parts already went (a retry goes on from there). */
   done?: number;
+  /** Opens Telegram's reply box under it, so the words written next reply to it. */
+  force?: boolean;
+  /** The task it is news of: the first message of a task, the rest reply to it (one thread a task on the phone). */
+  thread?: string;
 }
 
 /**
