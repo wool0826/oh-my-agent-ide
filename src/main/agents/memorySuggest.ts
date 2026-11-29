@@ -84,6 +84,7 @@ export function suggestLesson(task: Task) {
   const signals = stuckSignals(task, store.data.autoAnswers, now);
   if (!lessonDue({ task, signals, on: loadSettings().memorySuggest, list: store.data.memorySuggestions, busy, now })) return;
   task.lessonChecked = true;
+  store.changed();
   log.info(`${task.id}: checking for a lesson (${signals.join(', ')})`);
   void consider({
     key: task.id, taskId: task.id, workerId: task.workerId, kind: 'lesson', id: task.id,

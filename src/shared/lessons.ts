@@ -22,7 +22,7 @@ const WORKING = new Set(['running', 'waiting']);
 function duringTask(x: TaskPart, at: string, now: number) {
   const t = Date.parse(at);
   const h = x.history ?? [];
-  if (!h.length) return t >= Date.parse(x.startedAt ?? x.createdAt);
+  if (!h.length) return t >= Date.parse(x.startedAt ?? x.createdAt) && t <= now;
   return h.some((m, i) => WORKING.has(m.status) && t >= Date.parse(m.at) && t <= (i + 1 < h.length ? Date.parse(h[i + 1].at) : now));
 }
 
