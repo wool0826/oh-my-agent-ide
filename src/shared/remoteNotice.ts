@@ -205,6 +205,8 @@ export interface Outgoing {
   ref?: string; replyTo?: number; buttons?: TgButton[][]; edit?: number;
   /** Sent as it is, not as HTML: the second try of a message Telegram would not parse. */
   plain?: boolean;
+  /** How many of its parts already went (a retry goes on from there). */
+  done?: number;
 }
 
 /**

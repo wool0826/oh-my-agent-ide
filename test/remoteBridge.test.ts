@@ -280,6 +280,36 @@ test('remoteBridge: a decision settled while its message is on its way loses its
   assert.match(edits[0][1]!, /\n→ <b>SQLite<\/b>$/);
 });
 
+test('remoteBridge: a part refused after the first went is sent again from there, as plain text', async () => {
+  const ch = fakeChannel((n) => (n === 1 ? new TelegramError('sendMessage', 'bad', 400, "can't parse entities", 0) : null));
+  const box = new Outbox(ch, { quiet: () => false, gapMs: 0 });
+  box.tell({ type: 'reply', id: 'c-1', text: Array.from({ length: 500 }, (_, i) => `line ${i} ${'w'.repeat(10)}`).join('\n') });
+  await box.idle();
+  assert.equal(ch.calls, 3);
+  assert.equal(ch.sent.length, 2);
+  assert.match(ch.sent[0], /^<blockquote expandable>line 0 [\s\S]*\n<i>1\/3<\/i>$/);
+  assert.doesNotMatch(ch.sent[1], /line 0 |<|\d\/3$/);
+  assert.match(ch.sent[1], /^line [1-9]\d+ w+\n[\s\S]*…$/);
+  assert.ok(ch.sent[1].length <= 4096);
+});
+
+test('remoteBridge: a decision settled while its send fails is not sent again', async () => {
+  let fail = (_e: Error) => {};
+  let calls = 0;
+  const edits: unknown[] = [];
+  const ch = { ready: true, prefs: () => cleanTelegram(null).prefs,
+    send: (_text: string) => { calls++; return new Promise<number>((_r, j) => { fail = j; }); },
+    async edit(...a: unknown[]) { edits.push(a); } };
+  const box = new Outbox(ch, { quiet: () => false, gapMs: 0 });
+  box.tell(asked());
+  while (!calls) await new Promise((r) => setTimeout(r, 1));
+  box.settle('abc', 'SQLite');
+  fail(new TelegramError('sendMessage', 'bad', 400, "can't parse entities", 0));
+  await box.idle();
+  assert.equal(calls, 1);
+  assert.deepEqual(edits, []);
+});
+
 test('remoteBridge: only the latest decisions with buttons are kept track of', async () => {
   const ch = fakeChannel();
   const edits: number[] = [];

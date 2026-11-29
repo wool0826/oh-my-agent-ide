@@ -12,6 +12,7 @@ test('tgMessage: escaping covers what Telegram reads as markup, and the shown te
   assert.equal(plainOf('<b>a &lt; b</b> &amp; &#128512;'), 'a < b & 😀');
   assert.equal(plainLength('<b>a&amp;b</b>'), 3);
   assert.equal(plainLength('😀'), 2);
+  assert.equal(plainLength('&#128512;&#65;'), 3);
 });
 
 test('tgMessage: a task id is a hashtag', () => {
@@ -154,4 +155,12 @@ test('tgMessage: the checker refuses what Telegram would', () => {
   assert.equal(htmlProblem('a < b'), 'unescaped <');
   assert.equal(htmlProblem('&nbsp;'), 'bad entity &nbsp;');
   assert.equal(htmlProblem('<a href="javascript:x">y</a>'), 'bad link');
+  assert.equal(htmlProblem('<blockquote>a<blockquote>b</blockquote></blockquote>'), 'nested blockquote');
+  assert.equal(htmlProblem('<code><b>x</b></code>'), 'b inside code');
+  assert.equal(htmlProblem('<pre><code>x</code></pre>'), null);
+  assert.equal(htmlProblem('<span style="x">y</span>'), 'bad span');
+  assert.equal(htmlProblem('<span class="tg-spoiler">y</span>'), null);
+  assert.equal(htmlProblem('&#0;'), 'bad entity &#0;');
+  // A long answer folds its rest: bold may sit inside the quote, as Telegram allows.
+  assert.equal(htmlProblem(replyHtml(`lead\n\n${'**b** line\n'.repeat(40)}`)), null);
 });

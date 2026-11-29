@@ -31,6 +31,13 @@ function unesc(s: string): string {
   });
 }
 
+/** An entity's length as Telegram counts it: one, or two for a character past U+FFFF. */
+function entityLength(e: string): number {
+  if (e[1] !== '#') return 1;
+  const code = e[2] === 'x' || e[2] === 'X' ? parseInt(e.slice(3, -1), 16) : Number(e.slice(2, -1));
+  return code > 0xffff ? 2 : 1;
+}
+
 type Tok = { k: 'open' | 'close'; raw: string; name: string } | { k: 'text'; raw: string; n: number };
 
 /** Tags, entities and characters (an emoji's surrogate pair is one, counted as two as Telegram does). */
@@ -40,7 +47,7 @@ function tokens(html: string): Tok[] {
   for (const m of html.matchAll(re)) {
     const raw = m[0];
     if (m[2]) out.push({ k: m[1] ? 'close' : 'open', raw, name: m[2].toLowerCase() });
-    else out.push({ k: 'text', raw, n: raw[0] === '&' && raw.length > 1 ? 1 : raw.length });
+    else out.push({ k: 'text', raw, n: raw[0] === '&' && raw.length > 1 ? entityLength(raw) : raw.length });
   }
   return out;
 }
@@ -307,6 +314,8 @@ export function htmlProblem(html: string): string | null {
     if (m[0] === '<' || m[0] === '>') return `unescaped ${m[0]}`;
     if (m[0][0] === '&') {
       if (!/^&(lt|gt|amp|quot|#\d+|#x[0-9a-f]+);$/i.test(m[0])) return `bad entity ${m[0]}`;
+      const num = m[0][1] === '#' ? (/x/i.test(m[0][2]) ? parseInt(m[0].slice(3, -1), 16) : Number(m[0].slice(2, -1))) : 1;
+      if (!(num > 0 && num <= 0x10ffff)) return `bad entity ${m[0]}`;
       continue;
     }
     const name = m[2].toLowerCase();
@@ -318,7 +327,10 @@ export function htmlProblem(html: string): string | null {
     const attrs = m[3].trim();
     if (name === 'a' && !/^href="https?:\/\/[^"]+"$/.test(attrs)) return 'bad link';
     if (name === 'blockquote' && attrs && attrs !== 'expandable') return 'bad blockquote';
+    if (name === 'span' && attrs !== 'class="tg-spoiler"') return 'bad span';
     if (name !== 'a' && name !== 'blockquote' && name !== 'span' && attrs) return `attributes on ${name}`;
+    if (name === 'blockquote' && stack.includes('blockquote')) return 'nested blockquote';
+    if (stack.includes('code') || (stack.includes('pre') && name !== 'code')) return `${name} inside code`;
     stack.push(name);
   }
   return stack.length ? `unclosed <${stack[stack.length - 1]}>` : null;

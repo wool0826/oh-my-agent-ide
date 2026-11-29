@@ -97,7 +97,13 @@ export class Outbox {
     const added = this.queue.add({
       key: newsKey(n), group, text: m.text, silent, urgent: n.type === 'decision', ref: newsRef(n), buttons: m.buttons.length ? m.buttons : undefined,
     }, at);
-    if (added && n.type === 'decision' && answers.length) this.told.set(n.id, { news, level: p.level });
+    if (added && n.type === 'decision' && answers.length) {
+      this.told.set(n.id, { news, level: p.level });
+      for (const old of this.told.keys()) {
+        if (this.told.size <= ASKED_MAX) break;
+        this.told.delete(old);
+      }
+    }
     if (added) this.kick();
     return added;
   }
@@ -112,6 +118,7 @@ export class Outbox {
     if (!a) {
       // Settled while its message is being sent: the edit follows once Telegram gives the message's id.
       if (this.sending?.id === id) this.sending.shown = shown;
+      else this.told.delete(id);
       return;
     }
     this.asked.delete(id);
@@ -193,17 +200,20 @@ export class Outbox {
         this.rates = 0;
         return null;
       }
-      // Long news goes in up to three parts marked "1/2", the buttons under the last; only the first may ring.
+      // Long news goes in up to three parts marked "1/2", the buttons under the last; only the first may ring. A retry
+      // goes on from the first part that did not go.
       const parts = o.plain ? [o.text] : messageParts(o.text);
       const asking = o.buttons?.length && o.ref?.startsWith('d:') ? o.ref.slice(2) : null;
       this.sending = asking ? { id: asking } : null;
       for (const [i, part] of parts.entries()) {
+        if (i < (o.done ?? 0)) continue;
         const last = i === parts.length - 1;
         const id = await this.ch.send(part, { silent: o.silent || i > 0, replyTo: i === 0 ? o.replyTo : undefined, buttons: last ? o.buttons : undefined, plain: o.plain });
         this.lastSent = this.now();
         if (o.ref) this.sent.add(id, o.ref);
         const told = asking ? this.told.get(asking) : undefined;
         if (last && asking && told) { this.told.delete(asking); this.remember(asking, { id, ...told }); }
+        o.done = i + 1;
       }
       const late = this.sending;
       this.sending = null;
@@ -212,24 +222,31 @@ export class Outbox {
       this.rates = 0;
       return null;
     } catch (e) {
+      const late = this.sending;
       this.sending = null;
       this.lastSent = this.now();
       const err = e instanceof TelegramError ? e : null;
       log.warn('telegram send', err ? `${err.kind} ${err.code}` : 'failed');
+      const asking = late?.id;
+      const giveUp = () => { this.queue.forget(o); if (asking) this.told.delete(asking); this.fails = 0; this.rates = 0; return null; };
+      if (err?.kind === 'auth') { this.clear(); return null; }
+      // Settled while it failed: its buttons (on its last part, which did not go) no longer apply.
+      if (late && late.shown !== undefined) return giveUp();
       if (err?.kind === 'rate' && ++this.rates <= RATE_TRIES) return (err.retryAfter ?? 1) * 1000;
-      // Refused as a bad request: it goes once more as plain text with only its answer buttons, so an entity Telegram
-      // would not parse, or a link it would not take, does not cost the news.
+      // Refused as a bad request: what did not go yet goes once more as plain text with only its answer buttons, so an
+      // entity Telegram would not parse, or a link it would not take, does not cost the news.
       if (err?.kind === 'bad' && !o.plain && o.text) {
+        const rest = messageParts(o.text).slice(o.done ?? 0).map((x) => plainOf(x).replace(/\n\d+\/\d+$/, '').trim()).join('\n');
         const answers = o.buttons?.map((r) => r.filter((b) => b.url === undefined)).filter((r) => r.length);
-        this.queue.retry({ ...o, text: clip(plainOf(o.text).trim(), TG_TEXT_MAX) || '…', plain: true, buttons: answers?.length ? answers : undefined });
+        this.queue.retry({ ...o, text: clip(rest, TG_TEXT_MAX) || '…', plain: true, done: 0, silent: o.silent || !!o.done, buttons: answers?.length ? answers : undefined });
         this.fails = 0;
         this.rates = 0;
         return null;
       }
-      // A refused token, a message Telegram will never take, or one it keeps refusing for speed: no retry. A refused token shows as invalid.
-      if (!err || err.kind === 'auth' || err.kind === 'bad' || err.kind === 'rate') { if (err?.kind === 'auth') this.clear(); else this.queue.forget(o); this.fails = 0; this.rates = 0; return null; }
+      // A message Telegram will never take, or one it keeps refusing for speed: no retry.
+      if (!err || err.kind === 'bad' || err.kind === 'rate') return giveUp();
       this.fails++;
-      if (this.fails >= this.tries) { this.queue.forget(o); this.fails = 0; return null; }
+      if (this.fails >= this.tries) return giveUp();
       return this.backoff(this.fails);
     }
   }

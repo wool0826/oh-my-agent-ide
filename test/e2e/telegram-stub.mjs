@@ -16,6 +16,7 @@ function htmlProblem(html) {
     if (!TAGS.has(name)) return `unsupported tag ${name}`;
     if (m[1]) { if (stack.pop() !== name) return `unexpected end tag ${name}`; continue; }
     if (name === 'a' && !/^href="https?:\/\/[^"]+"$/.test(m[3].trim())) return 'bad link';
+    if (name === 'blockquote' && stack.includes('blockquote')) return 'nested blockquote';
     stack.push(name);
   }
   return stack.length ? `unclosed ${stack.at(-1)}` : null;
