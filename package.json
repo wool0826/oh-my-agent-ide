@@ -18,7 +18,8 @@
     "e2e:visual": "node build.mjs && node --test test/e2e/visual.e2e.mjs",
     "e2e:visual:update": "node build.mjs && node --test --test-update-snapshots test/e2e/visual.e2e.mjs",
     "icon": "node scripts/make-icon.mjs && electron scripts/render-icon.cjs",
-    "postinstall": "node scripts/pty-helper.mjs"
+    "postinstall": "node scripts/pty-helper.mjs",
+    "readme:shots": "node build.mjs && node --test --test-concurrency=1 test/e2e/readme-shots.mjs"
   },
   "author": "",
   "license": "UNLICENSED",
