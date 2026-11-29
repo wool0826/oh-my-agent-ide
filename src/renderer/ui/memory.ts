@@ -3,6 +3,7 @@ import type { MemoryFile, MemoryHits } from '../../shared/types';
 import { type Key } from '../../shared/i18n';
 import { PAGE } from '../../shared/paging';
 import { budgetLabel } from '../../shared/memoryBudget';
+import { repoLessons } from '../../shared/skillPr';
 import { $, ago, call, esc, hhmm, ic, moreBtn, pillTone, S, scrollQuietly, sym, t, ui } from './core';
 
 /** What the last sync with the remote did: "Synced, 2m, 3 in · 1 out", or the failure and the commits that wait. */
@@ -80,5 +81,13 @@ export function renderMemory() {
   }
   ins.innerHTML = `<div class="ins-h"><b role="heading" aria-level="2">${esc(ui.memSel)}</b></div>
     <textarea class="inp memedit" id="mem-edit" aria-label="${esc(ui.memSel)}" spellcheck="false">${esc(ui.memText)}</textarea>
-    <div class="ins-act">${ui.memSel.startsWith('repos/') ? `<button class="btn" data-action="mem-promote" data-id="${esc(ui.memSel.slice(6, -3))}" data-tip="${t('mem.promoteHint')}">${t('mem.promote')}</button>` : ''}<button class="btn btn-primary" data-action="mem-save">${t('save')}</button></div>`;
+    <div class="ins-act">${ui.memSel.startsWith('repos/') ? promoteBtns(ui.memSel.slice(6, -3)) : ''}<button class="btn btn-primary" data-action="mem-save">${t('save')}</button></div>`;
+}
+
+/** A repository's notes: the CLAUDE.md PR, and the skill PR when they hold saved lessons (ui/skillPr.ts). */
+function promoteBtns(repo: string) {
+  const skill = repoLessons(ui.memText).length
+    ? `<button class="btn btn-icon" data-action="mem-skill" data-id="${esc(repo)}" aria-label="${t('mem.skill')}" data-tip="${t('mem.skill')}">${sym('s-bolt')}</button>`
+    : '';
+  return `${skill}<button class="btn" data-action="mem-promote" data-id="${esc(repo)}" data-tip="${t('mem.promoteHint')}">${t('mem.promote')}</button>`;
 }

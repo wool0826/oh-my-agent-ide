@@ -8,6 +8,7 @@ import { cleanMemo } from '../../shared/memos';
 import { PAGE } from '../../shared/paging';
 import { addPrompt, removePrompt, updatePrompt } from '../prompts';
 import type { PromptInput } from '../../shared/prompts';
+import { repoLessons, skillMd, skillName, skillPrPrompt } from '../../shared/skillPr';
 
 /** IDE memory and memos. */
 export function registerMemoryIpc() {
@@ -64,6 +65,22 @@ export function registerMemoryIpc() {
         '',
         notes,
       ].join('\n'),
+    });
+    store.handout(assignedEvent(task, worker, !!reused), task.id);
+    return task.id;
+  });
+  // The lessons the user picked (by line in the notes) go into a repository skill by the same kind of Worker task.
+  handle('memory:skill', async (repoName: string, rawName: string, lines: number[]) => {
+    const repo = store.repo(repoName);
+    if (!repo) throw new Error(t('err.noRepo', { name: repoName }));
+    const name = skillName(rawName);
+    const picked = repoLessons(readMemory(`repos/${repo.name}.md`)).filter((l) => lines.includes(l.line));
+    if (!name || !picked.length) throw new Error(t('err.skillPick'));
+    const { task, worker, reused } = await createTask({
+      title: t('task.skill', { name: repo.name, skill: name }),
+      kind: 'code',
+      repo: repo.name,
+      prompt: skillPrPrompt(repo.name, name, skillMd(name, repo.name, picked)),
     });
     store.handout(assignedEvent(task, worker, !!reused), task.id);
     return task.id;

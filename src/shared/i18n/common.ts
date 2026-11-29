@@ -96,6 +96,7 @@ export const en = {
   'task.stoppedDispatcher': 'Stopped by the Dispatcher',
   'task.cancelled': 'Cancelled',
   'task.promote': 'Add IDE memory to {name} CLAUDE.md',
+  'task.skill': 'Add lessons to {name} skill {skill}',
 
   // worker status
   'st.running': 'Running',
@@ -127,6 +128,7 @@ export const en = {
 
   // errors
   'err.noRepo': 'Repository is not registered: {name}',
+  'err.skillPick': 'Pick a skill name in a–z, 0–9 and hyphens, and at least one lesson.',
   'err.noWorker': 'No such Worker: {id}',
   'err.wrongRepo': '{id} works on {has}, so it cannot take a {want} task.',
   'err.noTask': 'No such task: {id}',
@@ -283,6 +285,7 @@ export const ko: Record<keyof typeof en, string> = {
   'task.stoppedDispatcher': 'Dispatcher가 중지함',
   'task.cancelled': '취소',
   'task.promote': '{name} CLAUDE.md에 IDE 메모리 반영',
+  'task.skill': '{name} 스킬 {skill}에 교훈 반영',
 
   'st.running': '실행 중',
   'st.starting': '시작 중',
@@ -312,6 +315,7 @@ export const ko: Record<keyof typeof en, string> = {
   'st.stalled': '진행 멈춤',
 
   'err.noRepo': '등록되지 않은 저장소예요: {name}',
+  'err.skillPick': '스킬 이름(a–z, 0–9, -)과 교훈을 하나 이상 고르세요.',
   'err.noWorker': '없는 Worker예요: {id}',
   'err.wrongRepo': '{id}는 {has}용 Worker라 {want} 작업을 맡길 수 없어요.',
   'err.noTask': '없는 작업이에요: {id}',
