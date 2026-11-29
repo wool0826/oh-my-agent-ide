@@ -52,9 +52,8 @@ const fixes: Record<Box, Fix | null> = { chat: null, ws: null };
 // The hover card of a fixed word: what was heard, what it became, and a button to put it back.
 let pop: { el: HTMLElement; box: Box; i: number } | null = null;
 let popHide = 0;
-const UNDO_KEY = isMac ? '⌘Z' : 'Ctrl+Z';
+const undoKey = () => (isMac ? '⌘Z' : 'Ctrl+Z');
 
-const KEY = voiceKeyLabel(isMac);
 const els = (box: Box) => ({
   form: $<HTMLFormElement>(box === 'chat' ? '#chat-form' : '#ws-form'),
   input: $<HTMLTextAreaElement>(box === 'chat' ? '#chat-input' : '#ws-input'),
@@ -103,7 +102,7 @@ export function syncVoice() {
 export function initVoice() {
   for (const box of ['chat', 'ws'] as Box[]) {
     const { mic, row, err, input, mirror } = els(box);
-    mic.dataset.tipKey = KEY;
+    mic.dataset.tipKey = voiceKeyLabel(isMac);
     mic.setAttribute('aria-keyshortcuts', isMac ? 'Meta+Shift+M' : 'Control+Shift+M');
     // Held is push to talk, a tap starts and a second one stops; the button keeps the focus where it was.
     mic.addEventListener('pointerdown', (e) => {
@@ -588,7 +587,7 @@ function drawFix(box: Box) {
   const label = f.wait ? t('voice.fixing') : t('voice.fixed', { n });
   row.setAttribute('aria-label', label);
   row.innerHTML = `<span class="vspark${f.wait ? ' spin' : ''}" aria-hidden="true">${sym('s-sparkle')}</span><span class="vmode acc">${esc(label)}</span><span class="vfill"></span>`
-    + (f.wait ? sqbBtn('fx-x', t('voice.fixSkip'), 's-x', 'Esc') : sqbBtn('fx-undo', t('voice.revertAll'), 's-refresh', UNDO_KEY));
+    + (f.wait ? sqbBtn('fx-x', t('voice.fixSkip'), 's-x', 'Esc') : sqbBtn('fx-undo', t('voice.revertAll'), 's-refresh', undoKey()));
   const v = f.value;
   if (f.wait) {
     mirror.innerHTML = `${esc(v.slice(0, f.start))}<span class="shim">${esc(v.slice(f.start, f.end))}</span>${esc(v.slice(f.end))}${ZW}`;
