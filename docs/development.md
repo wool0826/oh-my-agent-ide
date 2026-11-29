@@ -52,7 +52,7 @@ Build output goes to `dist/`, installers to `release/`.
 | `src/shared/i18n.ts`, `src/shared/i18n/` | English and Korean UI text, by area |
 | `src/shared/askWhy.ts` | Why each decision needs the user, for its card, sidebar row and notification |
 | `src/shared/routing.ts` | Which idle Worker takes a new task, or whether to create one |
-| `src/main/voice/`, `src/shared/voice*.ts`, `scripts/build-whisper.mjs` | Voice input: the whisper.cpp server and its model download, the vocabulary, the Claude pass that fixes names, and the build of `whisper-server` |
+| `src/main/voice/`, `src/shared/voice*.ts`, `scripts/build-whisper.mjs`, `scripts/whisper-files.mjs`, `scripts/after-pack.mjs` | Voice input: the whisper.cpp server, its state and its model download, the vocabulary, the Claude pass that fixes names, and the build of `whisper-server` (packaging fails without it) |
 | `src/renderer/app.ts` | The window's entry: draws every screen, what each control does, start-up |
 | `src/renderer/ui/` | One module per screen or part (`sidebar`, `chat`, `workers`, `board`, `repos`, `memory`, `settings`, `palette`, `voice`, `terminal`, `shotview`, `diffView`), plus `core` (shared state and helpers), `controls` and `history` |
 | `test/e2e/` | End-to-end flows: the built app with fake agents and a stand-in for `gh` |

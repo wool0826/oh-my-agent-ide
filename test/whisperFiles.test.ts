@@ -1,0 +1,57 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { engineBin, engineFiles, engineProblems } from '../scripts/whisper-files.mjs';
+import afterPack, { resourcesDir } from '../scripts/after-pack.mjs';
+
+/** A folder of files by name, with their modes, standing in for node:fs. */
+const fakeFs = (dir: string, files: Record<string, number>) => ({
+  existsSync: (p: string) => path.dirname(p) === dir && path.basename(p) in files,
+  statSync: (p: string) => ({ mode: files[path.basename(p)] }),
+});
+
+test('whisperFiles: the program per system, and on Windows the DLLs it loads (Vulkan optional)', () => {
+  assert.equal(engineBin('win32'), 'whisper-server.exe');
+  assert.equal(engineBin('darwin'), 'whisper-server');
+  assert.deepEqual(engineFiles('win32'), ['whisper-server.exe', 'whisper.dll', 'ggml.dll', 'ggml-base.dll', 'ggml-cpu.dll', 'VERSION']);
+  assert.deepEqual(engineFiles('darwin'), ['whisper-server', 'VERSION']);
+  assert.ok(!engineFiles('win32').includes('ggml-vulkan.dll'));
+});
+
+test('whisperFiles: a complete folder has no problems', () => {
+  const dir = path.join('r', 'whisper');
+  const win = Object.fromEntries(engineFiles('win32').map((f) => [f, 0o644]));
+  assert.deepEqual(engineProblems(dir, 'win32', fakeFs(dir, win)), []);
+  assert.deepEqual(engineProblems(dir, 'darwin', fakeFs(dir, { 'whisper-server': 0o755, VERSION: 0o644 })), []);
+});
+
+test('whisperFiles: an empty or missing folder names every file it lacks', () => {
+  const dir = path.join('r', 'whisper');
+  assert.deepEqual(engineProblems(dir, 'win32', fakeFs(dir, {})), engineFiles('win32').map((f) => `missing: ${path.join(dir, f)}`));
+});
+
+test('whisperFiles: one DLL short is named', () => {
+  const dir = path.join('r', 'whisper');
+  const win = Object.fromEntries(engineFiles('win32').filter((f) => f !== 'ggml-base.dll').map((f) => [f, 0o644]));
+  assert.deepEqual(engineProblems(dir, 'win32', fakeFs(dir, win)), [`missing: ${path.join(dir, 'ggml-base.dll')}`]);
+});
+
+test('whisperFiles: off Windows a program without its execute bit is a problem', () => {
+  const dir = path.join('r', 'whisper');
+  assert.deepEqual(engineProblems(dir, 'darwin', fakeFs(dir, { 'whisper-server': 0o644, VERSION: 0o644 })), [`not executable: ${path.join(dir, 'whisper-server')}`]);
+});
+
+test('whisperFiles: the packaged resources folder: inside the .app on macOS, resources elsewhere', () => {
+  const packager = { appInfo: { productFilename: 'Oh My Agent IDE' } };
+  assert.equal(resourcesDir({ electronPlatformName: 'darwin', appOutDir: 'out', packager }), path.join('out', 'Oh My Agent IDE.app', 'Contents', 'Resources'));
+  assert.equal(resourcesDir({ electronPlatformName: 'win32', appOutDir: 'out', packager }), path.join('out', 'resources'));
+});
+
+test('whisperFiles: packaging an app without the engine fails, naming what is missing and how to build it', async () => {
+  const packager = { appInfo: { productFilename: 'Oh My Agent IDE' } };
+  await assert.rejects(afterPack({ electronPlatformName: 'win32', appOutDir: path.join('no', 'such', 'dir'), packager }), (e: Error) => {
+    assert.match(e.message, /voice engine not packaged: missing: .*whisper-server\.exe/);
+    assert.match(e.message, /node scripts\/build-whisper\.mjs/);
+    return true;
+  });
+});

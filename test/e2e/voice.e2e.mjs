@@ -243,3 +243,35 @@ flow('Settings › Voice turns voice input on, sets how the key works, and keeps
   await app.click('[data-action="close-settings"]');
   await app.until("!!document.querySelector('#chat-mic').offsetParent", 'the mic in the composer');
 });
+
+flow('with the model there but no engine, the mic says so and Settings › Voice names why; ↻ looks again until it is ready', ON, async (app) => {
+  await app.evaluate("await window.ide.call('e2e:voice', { engine: 'bin' }); document.querySelector('#chat-input').focus(); return 1;");
+  await keyDown(app);
+  await keyUp(app);
+  await app.until("document.querySelector('#chat-verr span')?.textContent === 'Voice engine not available'", 'the no-engine row');
+  assert.equal(await app.evaluate("document.querySelector('#chat-vrow').hidden && document.querySelector('#chat-mic').classList.contains('off')"), true);
+  await app.click('#chat-verr [data-v="x"]');
+
+  await app.click('[data-action="open-settings"]');
+  await app.click('.snav-i[data-id="voice"]');
+  await app.until("!!document.querySelector('#set-vmodel .vok-tag') && document.querySelector('#set-vbin .sval.bad')?.textContent === 'Engine missing'", 'the model ready and the engine missing');
+  assert.deepEqual(await app.evaluate("const b = document.querySelector('#set-vbin [data-action=\"voice-check\"]'); return { label: b.getAttribute('aria-label'), tip: b.dataset.tip, text: b.textContent.trim(), icon: !!b.querySelector('svg') };"),
+    { label: 'Check again', tip: 'Check again', text: '', icon: true });
+
+  // A DLL that will not load shows the code Windows ended it with.
+  await app.evaluate("await window.ide.call('e2e:voice', { engine: 'dll' }); return 1;");
+  await app.click('#set-vbin [data-action="voice-check"]');
+  await app.until("document.querySelector('#set-vbin .sval.bad')?.textContent === 'DLL missing · 0xC0000135'", 'the DLL fault with its code');
+
+  await app.evaluate("await window.ide.call('e2e:voice', { engine: '' }); return 1;");
+  await app.click('#set-vbin [data-action="voice-check"]');
+  await app.until("!!document.querySelector('#set-vbin .vok-tag') && document.querySelector('#set-vbin .sval').textContent === 'whisper.cpp v1.9.6' && !document.querySelector('#set-vbin [data-action=\"voice-check\"]')", 'the engine ready with its version');
+  assert.equal(await app.evaluate("document.documentElement.scrollWidth > innerWidth"), false);
+  await app.click('[data-action="close-settings"]');
+
+  await app.evaluate("document.querySelector('#chat-input').focus(); return 1;");
+  await keyDown(app);
+  await keyUp(app);
+  await app.until("!document.querySelector('#chat-vrow').hidden", 'a recording once the engine is there');
+  await press(app, 'Escape', 'Escape', 27);
+});

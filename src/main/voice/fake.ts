@@ -1,23 +1,34 @@
 import { VOICE_RATE, type VoiceError, type VoicePartial } from '../../shared/voice';
+import { engineView, type EngineFacts, type EngineFault, type EngineView } from '../../shared/voiceEngine';
 import { VoiceFailure, type VoiceEngine, type VoiceSession } from './engine';
 
 /**
  * The engine of the e2e runs (OMA_FAKE_AGENT): it "hears" a set sentence, one more word for each 0.3 s of sound fed
  * to it, so the grey partial text grows while the fake microphone plays. `fakeVoice.set` (e2e:voice) changes the
- * sentence, makes it fail, or makes the engine not ready, and sets what the correction pass answers.
+ * sentence, makes it fail, or makes the engine not ready, gives the engine a fault ('engine': 'bin', 'dll', 'spawn',
+ * 'exit', 'start'; '' for none), and sets what the correction pass answers.
  */
 const DEFAULT_TEXT = '오마이 에이전트 IDE 저장소 챗.ts에서 플랜 페이스트가 줄바꿈을 잃어';
 const WORD_SAMPLES = Math.round(VOICE_RATE * 0.3);
 
-const conf: { text: string; fail: VoiceError | null; notReady: VoiceError | null; downloadFail: boolean; stepMs: number; fix: string | null; fixMs: number } = {
-  text: process.env.OMA_FAKE_VOICE ?? DEFAULT_TEXT, fail: null, notReady: null, downloadFail: false, stepMs: 60, fix: null, fixMs: 300,
+const conf: { text: string; fail: VoiceError | null; notReady: VoiceError | null; engine: EngineFault | null; downloadFail: boolean; stepMs: number; fix: string | null; fixMs: number } = {
+  text: process.env.OMA_FAKE_VOICE ?? DEFAULT_TEXT, fail: null, notReady: null, engine: null, downloadFail: false, stepMs: 60, fix: null, fixMs: 300,
 };
 
+/** What main would have found for the fault the e2e flow set: the facts the real engine gathers, made up. */
+function fakeFacts(fault: EngineFault | null): EngineFacts {
+  const run = fault === 'spawn' ? { error: 'EACCES' } : fault === 'dll' ? { code: 0xc0000135 } : { code: 0 };
+  const server = fault === 'exit' ? { code: 1, signal: null } : fault === 'start' ? { timeout: true } : null;
+  return { bin: fault === 'bin' ? null : 'whisper-server', probe: run, server, version: 'whisper.cpp v1.9.6' };
+}
+const fakeView = (): EngineView => engineView(fakeFacts(conf.engine));
+
 export const fakeVoice = {
-  set(o: { text?: unknown; fail?: unknown; notReady?: unknown; downloadFail?: unknown; stepMs?: unknown; fix?: unknown; fixMs?: unknown }) {
+  set(o: { text?: unknown; fail?: unknown; notReady?: unknown; engine?: unknown; downloadFail?: unknown; stepMs?: unknown; fix?: unknown; fixMs?: unknown }) {
     if (typeof o.text === 'string') conf.text = o.text;
     if (o.fail !== undefined) conf.fail = (o.fail as VoiceError) || null;
     if (o.notReady !== undefined) conf.notReady = (o.notReady as VoiceError) || null;
+    if (o.engine !== undefined) conf.engine = (o.engine as EngineFault) || null;
     if (o.downloadFail !== undefined) conf.downloadFail = o.downloadFail === true;
     if (typeof o.stepMs === 'number' && o.stepMs >= 0) conf.stepMs = o.stepMs;
     if (o.fix !== undefined) conf.fix = typeof o.fix === 'string' ? o.fix : null;
@@ -38,7 +49,9 @@ export const fakeVoice = {
 };
 
 export const fakeEngine: VoiceEngine = {
-  ready: async () => conf.notReady,
+  ready: async () => (fakeView().ok ? conf.notReady : 'engine'),
+  view: async () => fakeView(),
+  check: async () => fakeView(),
   open(onPartial: (p: VoicePartial) => void): VoiceSession {
     const words = conf.text.split(/\s+/).filter(Boolean);
     let samples = 0;

@@ -57,6 +57,7 @@ export function registerChatIpc(ctx: IpcContext) {
   handle('voice:correct', (text: string, box: string) => correctSpoken(String(text ?? ''), String(box ?? '')));
   handle('voice:correct-cancel', (box: string) => cancelCorrection(String(box ?? '')));
   handle('voice:model', () => voice.model());
+  handle('voice:engine', (again?: boolean) => voice.engine(again === true));
   handle('voice:terms', () => voice.terms());
   handle('voice:download', () => voice.download());
   handle('voice:download-cancel', () => voice.cancelDownload());

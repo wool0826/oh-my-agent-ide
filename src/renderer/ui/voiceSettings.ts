@@ -1,6 +1,7 @@
 // Settings › Voice (T-0202 part 5): voice input on or off, how its key works, the language, the speech model and its
-// download, the correction pass, and the words Whisper is told.
+// download, the engine and why it cannot run (T-0213), the correction pass, and the words Whisper is told.
 import { voiceKeyLabel } from '../../shared/voice';
+import { faultText, type EngineView } from '../../shared/voiceEngine';
 import { downloadText, sizeText, voiceModel, type VoiceModelView } from '../../shared/voiceModel';
 import { cleanTerms, type VoiceTermsView } from '../../shared/voiceTerms';
 import { call, esc, isMac, S, sym, t, tryCall, ui } from './core';
@@ -12,6 +13,8 @@ type Seg = (id: string, value: string, opts: { value: string; label: string }[],
 
 let model: VoiceModelView | null = null;
 let terms: VoiceTermsView | null = null;
+let engine: EngineView | null = null;
+let checking = false;
 let hooked = false;
 
 const sw = (id: string, on: boolean) => `<input class="switch" id="${id}" type="checkbox" ${on ? 'checked' : ''}>`;
@@ -28,6 +31,7 @@ export function voicePane(row: Row, grp: Grp, segc: Seg): string {
       ${row(t('set.voiceMode'), 'set-vmode', segc('set-vmode', st.voiceMode, modes, t('set.voiceMode')), 'wrap')}
       ${row(t('set.voiceLang'), 'set-vlang', segc('set-vlang', st.voiceLang, langs, t('set.voiceLang')), 'wrap')}`)}${grp(`
       ${row(t('set.voiceModel'), 'set-vmodel', `<span class="vmodel" id="set-vmodel">${modelHtml()}</span>`)}
+      ${row(t('set.voiceBin'), 'set-vbin', `<span class="vmodel" id="set-vbin">${engineHtml()}</span>`)}
       ${row(t('set.voiceFix'), 'set-vfix', sw('set-vfix', st.voiceCorrect))}`, t('set.voiceEngine'))}${grp(`
       <div class="srow vterms"><label class="lbl" for="set-vterm">${t('set.voiceMine')}</label><span class="vchips" id="set-vmine">${mineHtml()}</span><input class="inp w" id="set-vterm" aria-label="${esc(t('set.voiceAdd'))}" placeholder="${esc(t('set.voiceAdd'))}" spellcheck="false" autocomplete="off"></div>
       <div class="srow vterms" id="set-vauto-row"${terms?.auto.length ? '' : ' hidden'}><span class="lbl">${t('set.voiceAuto')}</span><span class="vchips" id="set-vauto">${autoHtml()}</span></div>`, `${t('set.voiceTerms')} <small id="set-vtok">${tokHtml()}</small>`)}`;
@@ -46,6 +50,15 @@ function modelHtml(): string {
   return `${fail}<button class="btn btn-lg" data-action="voice-dl" aria-label="${esc(`${t('voice.dl')} · ${sizeText(m.bytes)}`)}" data-tip="${esc(t('voice.dl'))}">${sym('s-down')}${esc(sizeText(m.bytes))}</button>`;
 }
 
+/** The engine: its version when it runs, else why not (a short value) and ↻ to look again. */
+function engineHtml(): string {
+  const e = engine;
+  if (!e) return '';
+  if (e.ok) return `<span class="sval">${esc(e.version || 'whisper.cpp')}</span><span class="vok-tag">${sym('s-tick')}${esc(t('set.voiceReady'))}</span>`;
+  const again = t('set.voiceCheck');
+  return `<span class="sval bad">${esc(faultText(e, t))}</span><button class="btn btn-icon" data-action="voice-check" aria-label="${esc(again)}" data-tip="${esc(again)}"${checking ? ' disabled' : ''}>${sym('s-refresh')}</button>`;
+}
+
 const mineHtml = () => S!.settings.voiceTerms.map((w) => `<span class="fchip vterm"><span class="fn">${esc(w)}</span><button type="button" data-action="voice-term-x" data-w="${esc(w)}" aria-label="${esc(t('set.voiceRemove', { w }))}" data-tip="${esc(t('set.voiceRemove', { w }))}">${sym('s-x')}</button></span>`).join('');
 const autoHtml = () => (terms?.auto ?? []).map((w) => `<span class="fchip vterm auto"><span class="fn">${esc(w)}</span></span>`).join('');
 const tokHtml = () => (terms ? esc(t('set.voiceTokens', { n: terms.tokens, max: terms.budget })) : '');
@@ -53,9 +66,10 @@ const tokHtml = () => (terms ? esc(t('set.voiceTokens', { n: terms.tokens, max: 
 /** What the pane shows from main: the model's state and the words of the prompt (on opening it, and after a change). */
 export async function loadVoicePane() {
   if (!hooked) { hooked = true; onVoiceModel((m) => { model = m; drawVoicePane(); }); }
-  const [m, w] = await Promise.all([tryCall<VoiceModelView>('voice:model'), tryCall<VoiceTermsView>('voice:terms')]);
+  const [m, w, e] = await Promise.all([tryCall<VoiceModelView>('voice:model'), tryCall<VoiceTermsView>('voice:terms'), tryCall<EngineView>('voice:engine')]);
   if (m.ok) model = m.v;
   if (w.ok) terms = w.v;
+  if (e.ok) engine = e.v;
   drawVoicePane();
 }
 
@@ -63,11 +77,23 @@ function drawVoicePane() {
   if (!ui.settingsShown) return;
   const set = (id: string, html: string) => { const el = document.getElementById(id); if (el && el.innerHTML !== html) el.innerHTML = html; };
   set('set-vmodel', modelHtml());
+  set('set-vbin', engineHtml());
   set('set-vmine', mineHtml());
   set('set-vauto', autoHtml());
   set('set-vtok', tokHtml());
   const autoRow = document.getElementById('set-vauto-row');
   if (autoRow) autoRow.hidden = !terms?.auto.length;
+}
+
+/** ↻: the engine looked at again from scratch (the program run once more), its button off meanwhile. */
+async function checkEngine() {
+  if (checking) return;
+  checking = true;
+  drawVoicePane();
+  const r = await tryCall<EngineView>('voice:engine', true);
+  checking = false;
+  if (r.ok) engine = r.v;
+  drawVoicePane();
 }
 
 /** Saves the user's words; false when nothing changed (a word already there, or one too long) or it failed. */
@@ -92,6 +118,7 @@ async function saveTerms(list: string[]): Promise<boolean> {
 export function voiceAction(action: string, el: HTMLElement): boolean {
   if (action === 'voice-dl') { void tryCall('voice:download'); return true; }
   if (action === 'voice-dlx') { void tryCall('voice:download-cancel'); return true; }
+  if (action === 'voice-check') { void checkEngine(); return true; }
   if (action === 'voice-term-x') {
     void saveTerms(S!.settings.voiceTerms.filter((w) => w !== el.dataset.w));
     document.getElementById('set-vterm')?.focus();

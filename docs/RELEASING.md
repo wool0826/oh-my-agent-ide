@@ -37,7 +37,7 @@ npm run release             # scripts/release.mjs: a draft for v<version>, or ad
 
 Run it on a Windows PC and again on a Mac to get both files onto one draft.
 
-Voice input needs whisper.cpp's server in `vendor/whisper/` before `dist`: run `node scripts/build-whisper.mjs` once (cmake and a C++ compiler; on Windows set `VULKAN_SDK` for the GPU backend). Without it the installer is built, and voice input says its engine is missing.
+Voice input needs whisper.cpp's server in `vendor/whisper/`. `npm run dist*` builds it first when it is not there for the pinned tag (`node scripts/build-whisper.mjs --if-missing`: cmake and a C++ compiler, under a minute on a desktop CPU). On Windows set `VULKAN_SDK` before that build for the GPU backend; without it the engine runs on the CPU only. Packaging fails when the engine is missing (`scripts/after-pack.mjs`), so no installer ships without it.
 
 A local build is signed only if the signing variables below are set in your shell (`WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD` on Windows; `CSC_LINK`, `CSC_KEY_PASSWORD` and the `APPLE_*` notarization variables on a Mac). On a Mac without them, run `npm run dist:mac -- -c.mac.identity=- -c.mac.hardenedRuntime=false` so the app gets the same ad-hoc signature CI gives it.
 

@@ -25,14 +25,21 @@ let settled: Promise<unknown> = Promise.resolve();
 const spec = () => voiceModel(VOICE_MODEL_DEFAULT);
 const total = () => spec().bytes + VAD_MODEL.bytes;
 
-/** whisper-server in the app's resources, in vendor/whisper of a checkout (scripts/build-whisper.mjs), or OMA_WHISPER_BIN. */
-export function whisperBin(): string | null {
+/** Where whisper-server is looked for: OMA_WHISPER_BIN, the app's resources, or vendor/whisper of a checkout (scripts/build-whisper.mjs). */
+export function whisperWhere(): string[] {
   const name = serverBin(process.platform);
-  const where = [
-    process.env.OMA_WHISPER_BIN,
+  return [
+    process.env.OMA_WHISPER_BIN ?? '',
     app.isPackaged ? path.join(process.resourcesPath, 'whisper', name) : path.join(app.getAppPath(), 'vendor', 'whisper', name),
-  ];
-  return where.find((p): p is string => !!p && fs.existsSync(p)) ?? null;
+  ].filter(Boolean);
+}
+
+/** The first of them that is there, or null. */
+export const whisperBin = (): string | null => whisperWhere().find((p) => fs.existsSync(p)) ?? null;
+
+/** "whisper.cpp v1.9.6" from the VERSION file build-whisper.mjs leaves beside the program ('' without one). */
+export function whisperVersion(bin: string): string {
+  try { return fs.readFileSync(path.join(path.dirname(bin), 'VERSION'), 'utf8').trim().slice(0, 60); } catch { return ''; }
 }
 
 export const voiceModels = {
