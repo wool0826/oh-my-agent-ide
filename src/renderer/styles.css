@@ -379,7 +379,7 @@ button.bq:hover { background: var(--surface-on-accent); }
 .bub.flash { animation: flash-ring var(--dur-attention) var(--ease-out); }
 @keyframes flash-ring { 0%, 40% { box-shadow: inset 0 0 0 2px var(--accent); } }
 /* While a reply is written: a two-line card of the message it answers, inside the composer. */
-.rchip { flex: 1 1 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-8); row-gap: 1px; align-items: center; margin: var(--space-2) var(--space-2) 0 calc(-1 * var(--space-6)); padding: var(--space-6) var(--space-6) var(--space-6) var(--space-10); border-radius: var(--radius-lg); background: var(--surface-card); box-shadow: var(--rim); font-size: var(--fs-caption); min-width: 0; }
+.rchip { flex: 1 1 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-8); row-gap: 1px; align-items: center; margin: var(--space-2) 0 0 calc(var(--space-6) - var(--space-16)); padding: var(--space-6) var(--space-6) var(--space-6) var(--space-10); border-radius: var(--radius-lg); background: var(--surface-card); box-shadow: var(--rim); font-size: var(--fs-caption); min-width: 0; }
 .rchip.has-icon { grid-template-columns: auto minmax(0, 1fr) auto; }
 /* The Dispatcher at work (S1): on top of the composer, what it does, for how long, and Stop. A dot on the Chat tab says the same from other views. */
 .dstat { flex: 0 0 100%; display: flex; align-items: center; gap: var(--space-8); min-width: 0; margin-left: calc(-1 * var(--space-6)); padding: var(--space-2) var(--space-4) var(--space-6); font-size: var(--fs-caption); color: var(--text-secondary); box-shadow: inset 0 -.5px 0 var(--border-subtle); }
@@ -2191,7 +2191,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 }
 
 /* Above a composer's text: what it answers while a decision is open (M7), and why the last send failed (L8). */
-.cstrip, .cerr { flex: 1 1 100%; display: flex; align-items: center; gap: var(--space-8); margin: var(--space-2) var(--space-2) 0 calc(-1 * var(--space-6)); padding: var(--space-4) var(--space-10); border-radius: var(--radius-lg); background: var(--surface-sunken); box-shadow: var(--well); font-size: var(--fs-caption); min-width: 0; animation: rise-in var(--dur-base) var(--ease-out); }
+.cstrip, .cerr { flex: 1 1 100%; display: flex; align-items: center; gap: var(--space-8); margin: var(--space-2) 0 0 calc(var(--space-6) - var(--space-16)); padding: var(--space-4) var(--space-10); border-radius: var(--radius-lg); background: var(--surface-sunken); box-shadow: var(--well); font-size: var(--fs-caption); min-width: 0; animation: rise-in var(--dur-base) var(--ease-out); }
 .cstrip[hidden], .cerr[hidden] { display: none; }
 .cstrip > .sym, .cerr > .sym { flex: none; font-size: var(--icon-sm); }
 .cstrip > span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -2206,8 +2206,8 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .cerr button svg { width: 8px; height: 8px; }
 /* Every account switched off: a warning line, and a button to Accounts. */
 .cerr.warn { background: var(--warning-soft); color: var(--warning-text); font-weight: 600; box-shadow: none; }
-.cerr.warn button.cbtn { width: auto; height: var(--control-sm); padding: 0 var(--space-8); gap: var(--space-4); display: inline-flex; align-items: center; border-radius: var(--radius-full); background: var(--surface-raised); color: var(--text-primary); font-size: var(--fs-caption2); font-weight: 600; }
-.cerr.warn button.cbtn svg { width: var(--icon-sm); height: var(--icon-sm); }
+.cerr button.cbtn { width: auto; height: var(--control-sm); padding: 0 var(--space-8); gap: var(--space-4); display: inline-flex; align-items: center; border-radius: var(--radius-full); background: var(--surface-raised); color: var(--text-primary); font-size: var(--fs-caption2); font-weight: 600; }
+.cerr button.cbtn svg { width: var(--icon-sm); height: var(--icon-sm); }
 .ferr { display: flex; align-items: flex-start; gap: var(--space-8); margin: var(--space-6) 0; padding: var(--space-6) var(--space-8); border-radius: var(--radius-md); background: var(--danger-soft); color: var(--text-primary); font-size: var(--fs-caption); }
 .ferr > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
@@ -2284,6 +2284,38 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 /* The attach + (item 1A): the composer's first control, a ghost circle as far left as the send button sits right. */
 .composer > .att { margin-left: calc(var(--space-6) - var(--space-16)); }
 .composer.shell > .att { display: none; }
+/* Voice input (T-0202, 2A): the mic left of send, red while it records. Every row of the composer has the inset of the
+   + and send buttons on both sides (--space-6); the recording row's dot sits over the +, its ✓ over send. */
+.sqb.mic[hidden], .composer.shell > .mic { display: none; }
+.sqb.mic.rec { background: var(--danger-fill); box-shadow: var(--danger-rim); color: var(--text-on-solid); }
+.sqb.mic.hold { background: var(--danger-fill); box-shadow: var(--danger-rim), 0 0 0 4px var(--danger-soft); color: var(--text-on-solid); scale: .92; }
+.sqb.mic.off { color: var(--text-tertiary); }
+.sqb.mic.off::after { content: ""; position: absolute; right: 5px; top: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--warning); box-shadow: 0 0 0 2px var(--surface-composer-solid); }
+.composer.vrec, .composer.vrec:focus-within { box-shadow: var(--rim-strong), 0 0 0 2px var(--danger), var(--shadow-3); }
+.composer.vrec > textarea.field.input { color: transparent; caret-color: transparent; }
+.composer.vrec > textarea.field.input::selection { background: transparent; }
+.field.input.vmirror { position: absolute; z-index: 0; pointer-events: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: break-word; }
+.field.input.vmirror[hidden] { display: none; }
+.vmirror .pend { color: var(--text-tertiary); }
+.vrow { flex: 1 1 100%; display: flex; align-items: center; gap: var(--space-8); min-width: 0; height: var(--control-lg); margin: 0 0 0 calc(var(--space-6) - var(--space-16)); font-size: var(--fs-caption2); }
+.vrow[hidden] { display: none; }
+.vrow > .vdot { flex: none; width: var(--control-lg); height: var(--control-lg); display: grid; place-items: center; }
+.vrow > .vdot::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 3px var(--danger-soft); animation: vpulse 1.2s var(--ease-standard) infinite alternate; }
+@keyframes vpulse { to { opacity: .45; } }
+.vrow > .vwave { flex: 1 1 0%; min-width: 0; height: 18px; color: var(--danger); }
+.vrow > .vtime { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+.vrow > .vmode { flex: none; display: inline-flex; align-items: center; gap: var(--space-4); padding: 1px var(--space-8) 1px var(--space-6); border-radius: var(--radius-full); background: var(--neutral-soft); color: var(--text-secondary); font-weight: 600; white-space: nowrap; }
+.vrow > .vmode.held { background: var(--danger-soft); color: var(--danger-text); }
+.vrow > .vmode[hidden], .vrow > .sqb[hidden] { display: none; }
+.vrow > .vmode .sym { font-size: var(--icon-sm); }
+.vrow > .vx .sym { font-size: var(--icon-sm); }
+.vrow > .vok { background: var(--accent-soft); color: var(--accent-text); }
+.vrow > .vok:hover { background: var(--accent-soft); color: var(--accent-text); box-shadow: var(--rim); }
+.vrow > .vok:disabled { cursor: default; }
+.vrow > .vok.spin .sym { animation: spin var(--dur-spin) linear infinite; }
+.vrow.busy > .vdot::before { background: var(--text-tertiary); box-shadow: none; animation: none; }
+.vrow.busy > .vwave { color: var(--text-tertiary); }
+@media (prefers-reduced-motion: reduce) { .vrow > .vdot::before, .vrow > .vok.spin .sym { animation: none; } }
 @media (prefers-reduced-motion: reduce) { .dock { animation: none; } .sq-spin { animation: none; } }
 /* The terminal in use: a grey edge round the dock, no accent line (T-0169). */
 .dock:has(.tm:focus-within) { box-shadow: var(--rim-strong), 0 0 0 1px var(--border-strong), var(--shadow-2); }

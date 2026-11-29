@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Notification, shell, dialog, nativeTheme, protocol, powerSaveBlocker } from 'electron';
+import { app, BrowserWindow, Notification, shell, dialog, nativeTheme, protocol, powerSaveBlocker, session } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadSettings, saveSettings } from './settings';
@@ -33,6 +33,8 @@ import { autoSleep } from './sleep';
 import { destroyQuick, openQuick, releaseQuickKey, syncQuickKey } from './quick';
 import { QUICK_ARG } from '../shared/quickKey';
 import { fakeMode } from './fake';
+import { voice } from './voice';
+import { allowPermission } from '../shared/voice';
 import { V1_ARG } from '../shared/stateSplit';
 import { backToV1 } from './stateV1';
 import { reportStateLoad } from './stateReport';
@@ -156,6 +158,10 @@ function createWindow() {
   });
   setWindow(win);
   keepWindowPlace(win, place);
+  // A recording's engine session goes with the page that made it.
+  win.webContents.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) voice.cancelAll(); });
+  win.webContents.on('render-process-gone', () => voice.cancelAll());
+  win.on('closed', () => voice.cancelAll());
   watchWindow(win, () => quitting);
   win.on('session-end', holdInstallOnQuit);
   // The AppUserModelID has no Start-menu shortcut when run with `electron .`, so the taskbar gets the icon and name from the window.
@@ -235,6 +241,7 @@ async function boot() {
   ptys.init(here);
   ptys.onChange((v) => win?.webContents.send('pty-state', v));
   ptys.onData((id, d, end) => win?.webContents.send('pty-data', id, d, end));
+  voice.onPartial((id, p) => win?.webContents.send('voice-partial', id, p));
   // Worker news worth a turn of its own: the Dispatcher starts one by itself.
   store.on('wake', () => dispatcher.wake());
   store.on('shell-done', () => dispatcher.shellDone());
@@ -296,6 +303,11 @@ else {
       log.error('boot failed', e);
       dialog.showErrorBox(t('err.bootTitle'), String((e as Error).message));
     }
+    // The microphone for voice input, and only sound from the app's own page (src/shared/voice.ts).
+    session.defaultSession.setPermissionRequestHandler((wc, permission, done, details) =>
+      done(allowPermission(permission, details.requestingUrl ?? wc.getURL(), 'mediaTypes' in details ? details.mediaTypes : undefined)));
+    session.defaultSession.setPermissionCheckHandler((wc, permission, origin, details) =>
+      allowPermission(permission, details.requestingUrl ?? wc?.getURL() ?? origin, 'mediaType' in details && details.mediaType ? [details.mediaType] : undefined));
     createWindow();
     void noticeLastRun(() => win);
     syncTray();
