@@ -73,6 +73,27 @@ jobs:
       - run: npm ci
       - run: npm run build
 
+      # whisper.cpp's server for voice input (scripts/build-whisper.mjs), shipped as resources/whisper. Cached per
+      # system until the script (and so its pinned whisper.cpp tag) changes.
+      - id: whisper-cache
+        uses: actions/cache@v4
+        with:
+          path: vendor/whisper
+          key: whisper-${{ matrix.platform }}-${{ runner.arch }}-${{ hashFiles('scripts/build-whisper.mjs') }}
+      - name: Install the Vulkan SDK
+        if: matrix.platform == 'win' && steps.whisper-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        env:
+          VULKAN_VERSION: 1.4.313.2
+        run: |
+          curl.exe -fsSL -o "$env:RUNNER_TEMP\VulkanSDK.exe" "https://sdk.lunarg.com/sdk/download/$env:VULKAN_VERSION/windows/vulkansdk-windows-X64-$env:VULKAN_VERSION.exe"
+          & "$env:RUNNER_TEMP\VulkanSDK.exe" --accept-licenses --default-answer --confirm-command install
+          Add-Content $env:GITHUB_ENV "VULKAN_SDK=C:\VulkanSDK\$env:VULKAN_VERSION"
+          Add-Content $env:GITHUB_PATH "C:\VulkanSDK\$env:VULKAN_VERSION\bin"
+      - name: Build whisper.cpp
+        if: steps.whisper-cache.outputs.cache-hit != 'true'
+        run: node scripts/build-whisper.mjs
+
       # Signing hooks. A secret that is not set reads as empty, so each block below does nothing until it exists.
       - name: Set up Windows signing
         if: matrix.platform == 'win'
@@ -143,6 +164,8 @@ jobs:
         run: |
           app=$(ls -d release/mac*/*.app | head -1)
           codesign --verify --deep --strict --verbose=2 "$app"
+          # The voice engine is a program of its own inside the app: signed too, or macOS kills it at launch.
+          codesign --verify --strict --verbose=2 "$app/Contents/Resources/whisper/whisper-server"
           codesign --display --verbose=2 "$app" 2>&1 | grep -E 'Authority|Signature|TeamIdentifier' || true
 
       - uses: actions/upload-artifact@v4

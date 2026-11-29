@@ -125,3 +125,23 @@ flow("a Worker's composer has its own mic, with the row inset the same", ON, asy
   await app.click('#ws-vrow .vok');
   await app.until(`document.querySelector('#ws-vrow').hidden && document.querySelector('#ws-input').value === ${JSON.stringify(SAID)}`, "the text in the Worker's input");
 });
+
+flow('with no voice model the row downloads it: its size, the progress, and then the mic records; a failed download says so', ON, async (app) => {
+  await app.evaluate("await window.ide.call('e2e:voice', { notReady: 'model', downloadFail: true }); document.querySelector('#chat-input').focus(); return 1;");
+  await keyDown(app);
+  await keyUp(app);
+  await app.until("document.querySelector('#chat-verr [data-v=\"dl\"]')?.textContent === '0.6 GB'", 'the download button with the size');
+  assert.equal(await app.evaluate("document.querySelector('#chat-verr [data-v=\"dl\"]').getAttribute('aria-label')"), 'Download voice model · 0.6 GB');
+  await app.click('#chat-verr [data-v="dl"]');
+  await app.until("document.querySelector('#chat-verr span')?.textContent === 'Voice model download failed' && !!document.querySelector('#chat-verr [data-v=\"dl\"]')", 'the failed row with a retry');
+  await app.evaluate("await window.ide.call('e2e:voice', { downloadFail: false }); return 1;");
+  await app.click('#chat-verr [data-v="dl"]');
+  await app.until("!!document.querySelector('#chat-verr .vbar') && document.querySelector('#chat-verr .vdl').textContent.endsWith(' / 575 MB')", 'the progress row');
+  const fit = await app.evaluate("const f = document.querySelector('#chat-form').getBoundingClientRect(), r = document.querySelector('#chat-verr').getBoundingClientRect(), b = document.querySelector('#chat-verr .vbar').getBoundingClientRect(); return { left: Math.round(r.left - f.left), right: Math.round(f.right - r.right), bar: b.width > 40 };");
+  assert.deepEqual(fit, { left: fit.right, right: fit.left, bar: true });
+  await app.until("document.querySelector('#chat-verr').hidden && !document.querySelector('#chat-mic').classList.contains('off')", 'the row gone with the model there');
+  await keyDown(app);
+  await keyUp(app);
+  await app.until("!document.querySelector('#chat-vrow').hidden", 'a recording');
+  await press(app, 'Escape', 'Escape', 27);
+});

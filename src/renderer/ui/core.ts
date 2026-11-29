@@ -56,6 +56,7 @@ declare global {
       onFullScreen(fn: (on: boolean) => void): void;
       voicePcm(id: string, pcm: ArrayBuffer): void;
       onVoicePartial(fn: (id: string, p: { done: string; pending: string }) => void): void;
+      onVoiceModel(fn: (v: unknown) => void): void;
       pathForFile(f: File): string;
     };
   }

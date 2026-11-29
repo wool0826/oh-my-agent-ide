@@ -37,6 +37,8 @@ npm run release             # scripts/release.mjs: a draft for v<version>, or ad
 
 Run it on a Windows PC and again on a Mac to get both files onto one draft.
 
+Voice input needs whisper.cpp's server in `vendor/whisper/` before `dist`: run `node scripts/build-whisper.mjs` once (cmake and a C++ compiler; on Windows set `VULKAN_SDK` for the GPU backend). Without it the installer is built, and voice input says its engine is missing.
+
 A local build is signed only if the signing variables below are set in your shell (`WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD` on Windows; `CSC_LINK`, `CSC_KEY_PASSWORD` and the `APPLE_*` notarization variables on a Mac). On a Mac without them, run `npm run dist:mac -- -c.mac.identity=- -c.mac.hardenedRuntime=false` so the app gets the same ad-hoc signature CI gives it.
 
 ## What is built
@@ -47,6 +49,8 @@ A local build is signed only if the signing variables below are set in your shel
 | File | `OhMyAgentIDE-Setup-<version>.exe` (NSIS) | `OhMyAgentIDE-<version>-arm64.dmg` |
 | Without secrets | Unsigned. SmartScreen shows "Windows protected your PC" → More info → Run anyway. | Ad-hoc signed, not notarized. macOS blocks the first launch: System Settings → Privacy & Security → Open Anyway, or `xattr -dr com.apple.quarantine "/Applications/Oh My Agent IDE.app"`. |
 | With secrets | Signed with your certificate. | Signed with your Developer ID and notarized. |
+
+The voice engine (whisper.cpp's `whisper-server`, pinned in `scripts/build-whisper.mjs`) is built in the same job and shipped as `resources/whisper`: Metal on the Mac, Vulkan with a CPU fallback on Windows. Its speech model is not in the installer; the app downloads it (about 0.6 GB) the first time voice input is used.
 
 Intel Macs are not covered: the agent SDK installs its binary for the build machine's architecture only, so an x64 dmg needs its own Intel runner.
 

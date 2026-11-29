@@ -3,13 +3,25 @@ import { fakeMode } from '../fake';
 import { log } from '../log';
 import { uid } from '../util';
 import type { VoiceError, VoicePartial } from '../../shared/voice';
+import { VOICE_PROMPT, type VoiceModelView } from '../../shared/voiceModel';
 import { VoiceFailure, type VoiceEngine, type VoiceSession } from './engine';
 import { fakeEngine } from './fake';
+import { voiceModels, whisperBin } from './model';
+import { whisperEngine } from './whisper';
 
 /** The microphone as the OS has it for this app. 'granted' on systems that do not ask. */
 export type MicAccess = 'granted' | 'denied' | 'restricted' | 'not-determined' | 'unknown';
 
-let engine: VoiceEngine | null = null;
+// whisper.cpp's server, started on the first recording (src/main/voice/whisper.ts).
+const whisper = whisperEngine({
+  bin: whisperBin,
+  model: () => voiceModels.model(),
+  vad: () => voiceModels.vad(),
+  lang: () => 'ko',
+  prompt: () => VOICE_PROMPT,
+  log: (msg, e) => log.warn(msg, e),
+});
+let engine: VoiceEngine | null = whisper;
 const sessions = new Map<string, VoiceSession>();
 let onPartial: (id: string, p: VoicePartial) => void = () => {};
 // e2e: what the OS answers about the microphone (the fake device needs no real permission).
@@ -22,6 +34,17 @@ export const voice = {
   setEngine(e: VoiceEngine | null) { engine = e; },
   onPartial(fn: (id: string, p: VoicePartial) => void) { onPartial = fn; },
   setFakeAccess(a: MicAccess) { fakeAccess = a; },
+
+  /** The speech model: there or not, and its download (started and cancelled from the window). */
+  model: (): VoiceModelView => voiceModels.view(),
+  download: () => voiceModels.download(),
+  cancelDownload: () => voiceModels.cancel(),
+  onModel(fn: (v: VoiceModelView) => void) { voiceModels.onChange(fn); },
+  /** The app quits: the server goes with it. */
+  stop() {
+    this.cancelAll();
+    whisper.stop();
+  },
 
   /**
    * Whether the app may use the microphone. macOS asks the user the first time (the Info.plist sentence and the

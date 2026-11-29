@@ -1,6 +1,7 @@
 // Voice input (T-0202, mock-up 2A): the mic by the send button, the recording row over the text, and the text heard
 // so far in the input, the still-guessed end grey. The key and button rules are shared/voice.ts; main has the engine.
 import { VOICE_MAX_MS, insertSpoken, levelBar, releaseAction, voiceClock, type VoiceError, type VoicePartial } from '../../shared/voice';
+import { downloadText, sizeText, type VoiceModelView } from '../../shared/voiceModel';
 import { $, esc, fileTarget, ide, isMac, S, sym, t, tryCall, ui } from './core';
 import { autosize } from '../app';
 
@@ -34,6 +35,8 @@ interface Rec {
 let rec: Rec | null = null;
 /** Why the last recording put nothing in, per composer, until it is closed or the next one starts. */
 const lastErr: Record<Box, VoiceError | null> = { chat: null, ws: null };
+// The speech model as main last said (voice:model, voice-model): drawn on a 'model' row.
+let model: VoiceModelView | null = null;
 /** The key is down (Ctrl/Cmd+Shift+M), so its release ends a hold. */
 let keyDown = false;
 
@@ -111,7 +114,10 @@ export function initVoice() {
     err.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-v]');
       if (!b) return;
-      if (b.dataset.v === 'privacy') void tryCall('voice:privacy');
+      const v = b.dataset.v;
+      if (v === 'dl') { void tryCall('voice:download'); return; }
+      if (v === 'dlx') { void tryCall('voice:download-cancel'); return; }
+      if (v === 'privacy') void tryCall('voice:privacy');
       showErr(box, null);
     });
   }
@@ -136,6 +142,10 @@ export function initVoice() {
     if (e.code === 'KeyM' || e.key === 'Shift' || e.key === 'Control' || e.key === 'Meta') { keyDown = false; release(); }
   }, true);
   window.addEventListener('blur', () => { if (keyDown) { keyDown = false; release(); } });
+  ide.onVoiceModel((v) => {
+    model = v as VoiceModelView;
+    for (const box of ['chat', 'ws'] as Box[]) if (lastErr[box] === 'model') showErr(box, model.ready ? null : 'model');
+  });
   ide.onVoicePartial((id, p) => {
     if (!rec || rec.id !== id || rec.phase !== 'rec') return;
     rec.partial = { done: String(p?.done ?? ''), pending: String(p?.pending ?? '') };
@@ -309,9 +319,33 @@ function showErr(box: Box, code: VoiceError | null) {
   err.classList.toggle('warn', code === 'nospeech');
   mic?.classList.toggle('off', code === 'denied' || code === 'engine' || code === 'model' || code === 'nodevice');
   if (!code) { err.innerHTML = ''; return; }
-  const icon = code === 'engine' || code === 'model' ? sym('s-cpu') : sym('s-alert', code === 'nospeech' ? '' : 'c-red');
+  if (code === 'model') { drawModel(box); return; }
+  const icon = code === 'engine' ? sym('s-cpu') : sym('s-alert', code === 'nospeech' ? '' : 'c-red');
   const act = code === 'denied' ? `<button type="button" class="cbtn" data-v="privacy">${sym('s-open')}${esc(t('voice.privacy'))}</button>` : '';
-  err.innerHTML = `${icon}<span>${esc(t(`voice.err.${code}`))}</span>${act}<button type="button" data-v="x" data-tip="${esc(t('err.dismiss'))}" aria-label="${esc(t('err.dismiss'))}"><svg aria-hidden="true"><use href="#s-x"/></svg></button>`;
+  err.innerHTML = `${icon}<span>${esc(t(`voice.err.${code}`))}</span>${act}${xBtn('x', t('err.dismiss'))}`;
+}
+
+const xBtn = (v: string, label: string) => `<button type="button" data-v="${v}" data-tip="${esc(label)}" aria-label="${esc(label)}"><svg aria-hidden="true"><use href="#s-x"/></svg></button>`;
+
+/** The no-model row: the model's size to download it, then its progress (cancellable), or a retry when it failed. */
+function drawModel(box: Box) {
+  const { err } = els(box);
+  if (!model) {
+    void tryCall<VoiceModelView>('voice:model').then((r) => { if (r.ok) { model = r.v; if (lastErr[box] === 'model') drawModel(box); } });
+    return;
+  }
+  const m = model;
+  err.classList.remove('warn');
+  if (m.done !== null) {
+    const pct = m.bytes > 0 ? Math.min(100, Math.floor((m.done / m.bytes) * 100)) : 0;
+    err.innerHTML = `${sym('s-cpu')}<i class="vbar" role="progressbar" aria-label="${esc(t('voice.dl'))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" style="--p: ${pct}%"><b></b></i><span class="vdl">${esc(downloadText(m.done, m.bytes))}</span>${xBtn('dlx', t('voice.dlCancel'))}`;
+    return;
+  }
+  const msg = m.failed ? t('voice.err.download') : t('voice.err.model');
+  const act = m.failed
+    ? `<button type="button" class="cbtn" data-v="dl">${sym('s-refresh')}${esc(t('retry'))}</button>`
+    : `<button type="button" class="cbtn" data-v="dl" data-tip="${esc(t('voice.dl'))}" aria-label="${esc(`${t('voice.dl')} · ${sizeText(m.bytes)}`)}">${sym('s-down')}${esc(sizeText(m.bytes))}</button>`;
+  err.innerHTML = `${m.failed ? sym('s-alert', 'c-red') : sym('s-cpu')}<span>${esc(msg)}</span>${act}${xBtn('x', t('err.dismiss'))}`;
 }
 
 function drawAll() {
