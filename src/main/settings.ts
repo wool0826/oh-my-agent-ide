@@ -8,6 +8,7 @@ import { cleanTheme } from '../shared/theme';
 import { cleanTime, notifyDoneFrom } from '../shared/notifyRules';
 import { DONE_SOUND_DEFAULT, cleanDoneSound } from '../shared/sounds';
 import { QUICK_KEY_DEFAULT, normalizeQuickKey } from '../shared/quickKey';
+import { VOICE_MODE_DEFAULT, cleanVoiceMode } from '../shared/voice';
 import { FONT_SIZE_DEFAULT, clampFontSize, normalizeFontFamily } from '../shared/font';
 import { MAX_WORKERS_DEFAULT, WAIT_SLOT_DEFAULT, clampMaxWorkers, clampWaitSlot } from '../shared/slots';
 import { USAGE_INTERVAL_DEFAULT, clampUsageMins } from '../shared/usage';
@@ -87,6 +88,9 @@ export const DEFAULTS: SettingsView = {
   askOff: [],
   updateCheck: true,
   quickKey: QUICK_KEY_DEFAULT,
+  // Off until the local engine is there to hear (T-0202).
+  voiceOn: false,
+  voiceMode: VOICE_MODE_DEFAULT,
   jiraUrl: '',
   jiraEmail: '',
   jiraTokenSet: false,
@@ -145,6 +149,8 @@ function fix(s: SettingsView) {
   s.quietTo = cleanTime(s.quietTo);
   s.doneSound = cleanDoneSound(s.doneSound);
   s.quickKey = normalizeQuickKey(String(s.quickKey ?? '')) ?? QUICK_KEY_DEFAULT;
+  s.voiceOn = s.voiceOn === true;
+  s.voiceMode = cleanVoiceMode(s.voiceMode);
   s.editor = cleanEditor(s.editor);
   s.editorCmd = cleanEditorCmd(s.editorCmd);
   s.terminal = cleanTerminal(s.terminal, process.platform);

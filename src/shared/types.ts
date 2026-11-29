@@ -3,6 +3,7 @@
 import type { SessionSpend, Spend } from './spend';
 import type { UsageClock } from './usage';
 import type { UpdateView } from './update';
+import type { VoiceMode } from './voice';
 import type { ChatEv } from './chatEvents';
 import type { SleepView } from './autoSleep';
 import type { TelegramView } from './remote';
@@ -475,6 +476,9 @@ export interface SettingsView {
   updateCheck: boolean;
   /** System-wide shortcut for the quick message box, in Electron's spelling; empty = off. */
   quickKey: string;
+  /** Voice input: the mic by the send button and its key (Ctrl/Cmd+Shift+M), and how a press of them works. */
+  voiceOn: boolean;
+  voiceMode: VoiceMode;
   /** Jira site address, and the account's email (Jira Cloud; empty for a Data Center personal access token). */
   jiraUrl: string;
   jiraEmail: string;

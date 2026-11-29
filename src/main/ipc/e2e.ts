@@ -7,6 +7,8 @@ import { autoSleep } from '../sleep';
 import { badge, usageNotes } from '../notify';
 import { accounts } from '../accounts';
 import { e2eWindow } from '../windowPlace';
+import { voice, type MicAccess } from '../voice';
+import { fakeVoice } from '../voice/fake';
 
 /** With fake agents (the end-to-end tests), what would have been opened on the computer, kept instead. */
 export const e2eOpened: [string, string][] = [];
@@ -33,4 +35,9 @@ export function registerE2eIpc(awake: { readonly held: boolean }) {
   // "Sleep when done": the countdown's clock moved on by `ms`, and how often the computer would have slept.
   handle('e2e:sleepTick', (ms: number) => autoSleep.e2e.tick(Number(ms)));
   handle('e2e:slept', () => autoSleep.e2e.slept);
+  // Voice input: what the fake engine hears (or how it fails), and what the OS says about the microphone.
+  handle('e2e:voice', (o: { text?: unknown; fail?: unknown; notReady?: unknown; access?: unknown }) => {
+    fakeVoice.set(o ?? {});
+    if (typeof o?.access === 'string') voice.setFakeAccess(o.access as MicAccess);
+  });
 }

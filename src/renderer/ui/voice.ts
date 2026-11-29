@@ -1,0 +1,415 @@
+// Voice input (T-0202, mock-up 2A): the mic by the send button, the recording row over the text, and the text heard
+// so far in the input, the still-guessed end grey. The key and button rules are shared/voice.ts; main has the engine.
+import { VOICE_MAX_MS, insertSpoken, levelBar, releaseAction, voiceClock, type VoiceError, type VoicePartial } from '../../shared/voice';
+import { $, esc, fileTarget, ide, isMac, S, sym, t, tryCall, ui } from './core';
+import { autosize } from '../app';
+
+type Box = 'chat' | 'ws';
+
+interface Rec {
+  box: Box;
+  /** The Worker whose composer it is: another one on screen throws the recording away. */
+  worker: string | null;
+  phase: 'rec' | 'busy';
+  id: string | null;
+  t0: number;
+  /** Down on the key or the button now, since pressAt. */
+  pressing: boolean;
+  pressAt: number;
+  /** The text before the recording, and where the spoken text goes in it. */
+  base: string;
+  s: number;
+  e: number;
+  partial: VoicePartial;
+  levels: number[];
+  stream: MediaStream | null;
+  ctx: AudioContext | null;
+  node: AudioWorkletNode | null;
+  flushed: (() => void) | null;
+  setup: Promise<void>;
+  gone: boolean;
+  raf: number;
+}
+
+let rec: Rec | null = null;
+/** Why the last recording put nothing in, per composer, until it is closed or the next one starts. */
+const lastErr: Record<Box, VoiceError | null> = { chat: null, ws: null };
+/** The key is down (Ctrl/Cmd+Shift+M), so its release ends a hold. */
+let keyDown = false;
+
+const KEY = isMac ? '⌘⇧M' : 'Ctrl+Shift+M';
+const els = (box: Box) => ({
+  form: $<HTMLFormElement>(box === 'chat' ? '#chat-form' : '#ws-form'),
+  input: $<HTMLTextAreaElement>(box === 'chat' ? '#chat-input' : '#ws-input'),
+  mic: $<HTMLButtonElement>(box === 'chat' ? '#chat-mic' : '#ws-mic'),
+  row: $(box === 'chat' ? '#chat-vrow' : '#ws-vrow'),
+  err: $(box === 'chat' ? '#chat-verr' : '#ws-verr'),
+  mirror: $(box === 'chat' ? '#chat-vmirror' : '#ws-vmirror'),
+});
+
+const on = () => S?.settings.voiceOn === true;
+const mode = () => S?.settings.voiceMode ?? 'both';
+/** A composer takes voice now: on screen, not in shell mode, nothing over the window. */
+const takes = (box: Box | null): box is Box => !!box && on() && !(box === 'chat' && ui.shell) && $('#dlg').hidden === true;
+
+/** Send while a recording is on in this composer: it ends the recording, and the text waits to be sent. */
+export function voiceSubmit(box: Box): boolean {
+  if (rec?.box !== box) return false;
+  void stop();
+  return true;
+}
+
+/** Throws away a recording in this composer now (the Worker composer is about to show another Worker's draft). */
+export function voiceCancel(box: Box) {
+  // The input still has this recording's text in it (the swap comes after), so it goes back to what it was.
+  if (rec?.box === box) cancel(true);
+}
+
+/** The composer the recording is for is no longer the one on screen: its text must not be touched. */
+const away = (r: Rec) => fileTarget() !== r.box || (r.box === 'ws' && ui.wSel !== r.worker);
+
+/** The mic shows with voice on; drawn with the state. */
+export function syncVoice() {
+  for (const box of ['chat', 'ws'] as Box[]) {
+    const { mic } = els(box);
+    if (!mic) continue;
+    mic.hidden = !on();
+    // Its name follows the language (applyStaticText would not know a recording is on).
+    if (rec?.box !== box) { mic.setAttribute('aria-label', t('voice.mic')); mic.dataset.tip = t('voice.mic'); }
+    if (!on() && rec?.box === box) cancel();
+    if (!on() && lastErr[box]) showErr(box, null);
+  }
+}
+
+export function initVoice() {
+  for (const box of ['chat', 'ws'] as Box[]) {
+    const { mic, row, err } = els(box);
+    mic.dataset.tipKey = KEY;
+    mic.setAttribute('aria-keyshortcuts', isMac ? 'Meta+Shift+M' : 'Control+Shift+M');
+    // Held is push to talk, a tap starts and a second one stops; the button keeps the focus where it was.
+    mic.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      mic.setPointerCapture(e.pointerId);
+      press(box);
+    });
+    const up = () => release();
+    mic.addEventListener('pointerup', up);
+    mic.addEventListener('pointercancel', up);
+    // Enter or Space on the focused button: on, and off again.
+    mic.addEventListener('click', (e) => {
+      if (e.detail !== 0) return;
+      if (rec) { void stop(); return; }
+      press(box);
+      release(true);
+    });
+    row.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-v]');
+      if (!b) return;
+      if (b.dataset.v === 'x') cancel(); else void stop();
+    });
+    err.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-v]');
+      if (!b) return;
+      if (b.dataset.v === 'privacy') void tryCall('voice:privacy');
+      showErr(box, null);
+    });
+  }
+  // Before the composer's own keys: Esc throws the recording away, Enter puts its text in.
+  window.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'KeyM') {
+      const box = rec?.box ?? fileTarget();
+      if (!takes(box)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.repeat) return;
+      keyDown = true;
+      press(box);
+      return;
+    }
+    if (!rec) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel(); return; }
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.stopPropagation(); void stop(); }
+  }, true);
+  window.addEventListener('keyup', (e) => {
+    if (!keyDown) return;
+    if (e.code === 'KeyM' || e.key === 'Shift' || e.key === 'Control' || e.key === 'Meta') { keyDown = false; release(); }
+  }, true);
+  window.addEventListener('blur', () => { if (keyDown) { keyDown = false; release(); } });
+  ide.onVoicePartial((id, p) => {
+    if (!rec || rec.id !== id || rec.phase !== 'rec') return;
+    rec.partial = { done: String(p?.done ?? ''), pending: String(p?.pending ?? '') };
+    drawText();
+  });
+  syncVoice();
+}
+
+/** The key or the button went down. A second press while one runs ends it. */
+function press(box: Box) {
+  if (rec) {
+    if (rec.phase === 'rec' && !rec.pressing) void stop();
+    return;
+  }
+  if (!takes(box)) return;
+  start(box);
+}
+
+/** Let go: push to talk ends, a tap leaves it running (shared/voice.ts releaseAction). */
+function release(tap = false) {
+  if (!rec || !rec.pressing) return;
+  rec.pressing = false;
+  const held = tap ? 0 : performance.now() - rec.pressAt;
+  if (!tap && releaseAction(mode(), held) === 'stop') void stop();
+  else drawRow();
+}
+
+function start(box: Box) {
+  showErr(box, null);
+  const { input } = els(box);
+  const now = performance.now();
+  const r: Rec = {
+    box, worker: box === 'ws' ? ui.wSel : null, phase: 'rec', id: null, t0: now, pressing: true, pressAt: now,
+    base: input.value, s: input.selectionStart ?? input.value.length, e: input.selectionEnd ?? input.value.length,
+    partial: { done: '', pending: '' }, levels: [], stream: null, ctx: null, node: null, flushed: null,
+    setup: Promise.resolve(), gone: false, raf: 0,
+  };
+  rec = r;
+  r.setup = open(r);
+  input.readOnly = true;
+  drawAll();
+  const tick = () => {
+    if (rec !== r) return;
+    // Gone from the screen (another view, another Worker, Settings): the recording goes with it.
+    if (away(r)) { cancel(); return; }
+    if (r.phase === 'rec' && performance.now() - r.t0 >= VOICE_MAX_MS) void stop();
+    drawLive();
+    r.raf = requestAnimationFrame(tick);
+  };
+  r.raf = requestAnimationFrame(tick);
+}
+
+/** The microphone, the tap on it and the engine's session. A failure ends the recording with its row. */
+async function open(r: Rec) {
+  const fail = (code: VoiceError) => { if (rec === r) finish(r, { error: code }); };
+  const access = await tryCall<string>('voice:access');
+  if (r.gone) return;
+  if (access.ok && (access.v === 'denied' || access.v === 'restricted')) return fail('denied');
+  let stream: MediaStream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  } catch (e) {
+    const name = (e as DOMException)?.name;
+    return fail(name === 'NotAllowedError' || name === 'SecurityError' ? 'denied' : 'nodevice');
+  }
+  r.stream = stream;
+  if (r.gone) return closeAudio(r);
+  const begun = await tryCall<string>('voice:begin');
+  if (r.gone) { if (begun.ok) void tryCall('voice:cancel', begun.v); return closeAudio(r); }
+  if (!begun.ok) { closeAudio(r); return fail((/voice:(\w+)/.exec(begun.error)?.[1] as VoiceError) || 'engine'); }
+  r.id = begun.v;
+  try {
+    const ctx = new AudioContext();
+    r.ctx = ctx;
+    // A context made long after the press (a slow permission prompt) can start suspended and would hear nothing.
+    if (ctx.state === 'suspended') await ctx.resume();
+    await ctx.audioWorklet.addModule(new URL('voiceWorklet.js', location.href).href);
+    if (r.gone) return closeAudio(r);
+    const node = new AudioWorkletNode(ctx, 'oma-voice');
+    r.node = node;
+    node.port.onmessage = (e: MessageEvent<{ pcm: ArrayBuffer; level: number; last: boolean }>) => {
+      const { pcm, level, last } = e.data;
+      if (r.id && pcm.byteLength) ide.voicePcm(r.id, pcm);
+      r.levels.push(level);
+      if (r.levels.length > 600) r.levels.splice(0, r.levels.length - 600);
+      if (last) r.flushed?.();
+    };
+    ctx.createMediaStreamSource(stream).connect(node);
+    // Not heard: the tap writes nothing out, but a node the output does not pull may not run.
+    node.connect(ctx.destination);
+  } catch {
+    closeAudio(r);
+    fail('nodevice');
+  }
+}
+
+function closeAudio(r: Rec) {
+  r.node?.port.close();
+  r.node?.disconnect();
+  void r.ctx?.close().catch(() => {});
+  r.stream?.getTracks().forEach((tr) => tr.stop());
+  r.node = null;
+  r.ctx = null;
+  r.stream = null;
+}
+
+/** ✓, Enter, the key again or the end of a hold: the sound so far becomes text where the cursor was. */
+async function stop() {
+  const r = rec;
+  if (!r || r.phase !== 'rec') return;
+  r.phase = 'busy';
+  r.pressing = false;
+  drawAll();
+  await r.setup;
+  if (rec !== r) return;
+  if (r.node) {
+    const node = r.node;
+    // The audio thread sends the rest of the sound and says it was the last; a busy one gets a second.
+    await new Promise<void>((res) => {
+      const late = setTimeout(res, 1000);
+      r.flushed = () => { clearTimeout(late); res(); };
+      node.port.postMessage('flush');
+    });
+  }
+  closeAudio(r);
+  if (rec !== r || !r.id) return;
+  const got = await tryCall<{ text: string } | { error: VoiceError }>('voice:end', r.id);
+  if (rec !== r) return;
+  finish(r, got.ok && got.v ? got.v : { error: 'engine' });
+}
+
+/** Esc or ✗: nothing goes in, the text is as it was. */
+function cancel(restore = false) {
+  const r = rec;
+  if (!r) return;
+  r.gone = true;
+  if (r.id) void tryCall('voice:cancel', r.id);
+  closeAudio(r);
+  finish(r, null, restore);
+}
+
+function finish(r: Rec, out: { text: string } | { error: VoiceError } | null, restore = false) {
+  r.gone = true;
+  cancelAnimationFrame(r.raf);
+  closeAudio(r);
+  rec = null;
+  const { input } = els(r.box);
+  input.readOnly = false;
+  if (away(r) && !restore) { drawAll(); return; }
+  if (out && 'text' in out) {
+    const put = insertSpoken(r.base, r.s, r.e, out.text);
+    input.value = put.value;
+    input.setSelectionRange(put.end, put.end);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  } else {
+    input.value = r.base;
+    input.setSelectionRange(r.s, r.e);
+    autosize(input);
+  }
+  drawAll();
+  if (out && 'error' in out) showErr(r.box, out.error);
+  if (fileTarget() === r.box) input.focus();
+}
+
+/** The row over the text for a recording that put nothing in; what to do about it when there is something. */
+function showErr(box: Box, code: VoiceError | null) {
+  lastErr[box] = code;
+  const { err, mic } = els(box);
+  if (!err) return;
+  err.hidden = !code;
+  err.classList.toggle('warn', code === 'nospeech');
+  mic?.classList.toggle('off', code === 'denied' || code === 'engine' || code === 'model' || code === 'nodevice');
+  if (!code) { err.innerHTML = ''; return; }
+  const icon = code === 'engine' || code === 'model' ? sym('s-cpu') : sym('s-alert', code === 'nospeech' ? '' : 'c-red');
+  const act = code === 'denied' ? `<button type="button" class="cbtn" data-v="privacy">${sym('s-open')}${esc(t('voice.privacy'))}</button>` : '';
+  err.innerHTML = `${icon}<span>${esc(t(`voice.err.${code}`))}</span>${act}<button type="button" data-v="x" data-tip="${esc(t('err.dismiss'))}" aria-label="${esc(t('err.dismiss'))}"><svg aria-hidden="true"><use href="#s-x"/></svg></button>`;
+}
+
+function drawAll() {
+  for (const box of ['chat', 'ws'] as Box[]) {
+    const { form, mic, row, mirror, input } = els(box);
+    const mine = rec?.box === box ? rec : null;
+    form.classList.toggle('vrec', !!mine);
+    mic.classList.toggle('rec', !!mine && mine.phase === 'rec');
+    mic.setAttribute('aria-pressed', mine ? 'true' : 'false');
+    const label = mine ? t('voice.stop') : t('voice.mic');
+    mic.setAttribute('aria-label', label);
+    mic.dataset.tip = label;
+    row.hidden = !mine;
+    mirror.hidden = !mine;
+    if (!mine) { row.innerHTML = ''; mirror.innerHTML = ''; continue; }
+    row.innerHTML = `<span class="vdot" aria-hidden="true"></span><canvas class="vwave" aria-hidden="true"></canvas><span class="vtime"></span><span class="vmode"></span>`
+      + `<button type="button" class="sqb vx" data-v="x" aria-label="${esc(t('voice.cancel'))}" data-tip="${esc(t('voice.cancel'))}" data-tip-key="Esc">${sym('s-x')}</button>`
+      + `<button type="button" class="sqb vok" data-v="ok" aria-label="${esc(t('voice.insert'))}" data-tip="${esc(t('voice.insert'))}" data-tip-key="Enter">${sym('s-tick')}</button>`;
+    row.setAttribute('aria-label', t(mine.phase === 'busy' ? 'voice.busy' : 'voice.rec'));
+    if (!input.matches(':focus') && fileTarget() === box) input.focus();
+  }
+  drawRow();
+  drawText();
+}
+
+/** The parts of the row that change with the press: busy, held or running on. */
+function drawRow() {
+  if (!rec) return;
+  const { row, mic } = els(rec.box);
+  const busy = rec.phase === 'busy';
+  row.classList.toggle('busy', busy);
+  const held = rec.pressing && mode() !== 'toggle';
+  mic.classList.toggle('hold', held);
+  const m = row.querySelector<HTMLElement>('.vmode');
+  if (m) {
+    m.className = `vmode${held ? ' held' : ''}`;
+    m.innerHTML = busy ? '' : held ? `${sym('s-mic')}${esc(t('voice.hold'))}` : `${sym('s-lock')}${esc(t('voice.toggle'))}`;
+    m.hidden = busy;
+  }
+  const ok = row.querySelector<HTMLButtonElement>('.vok');
+  if (ok && ok.disabled !== busy) { ok.disabled = busy; ok.classList.toggle('spin', busy); ok.innerHTML = sym(busy ? 's-refresh' : 's-tick'); }
+  for (const b of row.querySelectorAll<HTMLElement>('.vx, .vok')) b.hidden = held;
+}
+
+/** The input shows the text heard so far in place, the grey guess at its end drawn by the mirror over it. */
+function drawText() {
+  if (!rec || away(rec)) return;
+  const { input, mirror } = els(rec.box);
+  const { done, pending } = rec.partial;
+  const said = [done, pending].filter(Boolean).join(' ');
+  const put = said ? insertSpoken(rec.base, rec.s, rec.e, said) : { value: rec.base, start: rec.s, end: rec.s };
+  const grey = rec.phase === 'busy' ? said.length : pending.length;
+  const gs = put.end - grey;
+  input.value = put.value;
+  autosize(input);
+  mirror.innerHTML = `${esc(put.value.slice(0, gs))}<span class="pend">${esc(put.value.slice(gs, put.end))}</span>${esc(put.value.slice(put.end))}\u200b`;
+  placeMirror(input, mirror);
+  if (said) { input.setSelectionRange(put.end, put.end); input.scrollTop = input.scrollHeight; mirror.scrollTop = input.scrollTop; }
+}
+
+function placeMirror(input: HTMLTextAreaElement, mirror: HTMLElement) {
+  mirror.style.left = `${input.offsetLeft}px`;
+  mirror.style.top = `${input.offsetTop}px`;
+  mirror.style.width = `${input.offsetWidth}px`;
+  mirror.style.height = `${input.offsetHeight}px`;
+  mirror.scrollTop = input.scrollTop;
+}
+
+/** Each frame: the time, the wave from the loudness of the last blocks, newest on the right. */
+function drawLive() {
+  if (!rec) return;
+  const { row, input, mirror } = els(rec.box);
+  placeMirror(input, mirror);
+  const time = row.querySelector<HTMLElement>('.vtime');
+  if (time && rec.phase === 'rec') time.textContent = voiceClock(performance.now() - rec.t0);
+  const cv = row.querySelector<HTMLCanvasElement>('.vwave');
+  if (!cv) return;
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth;
+  const h = cv.clientHeight;
+  if (!w || !h) return;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const g = cv.getContext('2d');
+  if (!g) return;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  g.fillStyle = getComputedStyle(cv).color;
+  const bar = 2.5;
+  const step = bar + 2;
+  const n = Math.floor((w + 2) / step);
+  const lv = rec.levels.slice(-n);
+  for (let i = 0; i < n; i++) {
+    const l = lv[i - (n - lv.length)];
+    const bh = Math.max(2, Math.round(h * levelBar(l ?? 0)));
+    const x = w - (n - i) * step + 2;
+    g.beginPath();
+    g.roundRect(x, (h - bh) / 2, bar, bh, bar / 2);
+    g.fill();
+  }
+}
+

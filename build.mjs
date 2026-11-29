@@ -24,6 +24,8 @@ const configs = [
   { ...common, entryPoints: ['src/main/ptyHost.ts'], outfile: 'dist/ptyHost.cjs', platform: 'node', format: 'cjs', target: 'node22', external: ['electron', 'node-pty'] },
   { ...common, entryPoints: ['src/renderer/app.ts'], outfile: 'dist/renderer/app.js', platform: 'browser', format: 'iife', target: 'chrome130' },
   { ...common, entryPoints: ['src/renderer/quick.ts'], outfile: 'dist/renderer/quick.js', platform: 'browser', format: 'iife', target: 'chrome130' },
+  // Voice input's tap on the microphone, loaded by the page as an AudioWorklet module (T-0202).
+  { ...common, entryPoints: ['src/renderer/voiceWorklet.ts'], outfile: 'dist/renderer/voiceWorklet.js', platform: 'browser', format: 'iife', target: 'chrome130' },
 ];
 
 if (watch) {

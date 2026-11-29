@@ -1,4 +1,4 @@
-import { handle, type IpcContext } from './handle';
+import { handle, listen, type IpcContext } from './handle';
 import { loadSettings } from '../settings';
 import { store } from '../store';
 import { dispatcher } from '../agents/dispatcher';
@@ -8,6 +8,7 @@ import { PAGE } from '../../shared/paging';
 import { cleanPreset } from '../../shared/prompts';
 import { cachedModels } from '../models';
 import { mentionIndex } from '../mentions';
+import { voice } from '../voice';
 
 /** The chat with the Dispatcher, the quick message box and the state the window reads. */
 export function registerChatIpc(ctx: IpcContext) {
@@ -44,4 +45,12 @@ export function registerChatIpc(ctx: IpcContext) {
   });
   handle('search:text', (q: string) => store.searchText(String(q ?? '')));
   handle('chat:page', (before: string, limit?: number) => store.chatPage(before, Math.min(limit ?? PAGE.chat, 1000)));
+  // Voice input (T-0202): the microphone's permission, a recording's sound as it comes and its text at the end.
+  handle('voice:access', () => voice.access());
+  handle('voice:privacy', () => voice.openPrivacy());
+  handle('voice:ready', () => voice.ready());
+  handle('voice:begin', () => voice.begin());
+  listen('voice:pcm', (id: string, data: unknown) => voice.feed(String(id), data));
+  handle('voice:end', (id: string) => voice.end(String(id)));
+  handle('voice:cancel', (id: string) => voice.cancel(String(id)));
 }
