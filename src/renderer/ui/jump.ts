@@ -43,7 +43,17 @@ function set(th: HTMLElement, u: Unread) {
   box.querySelector('.count')!.textContent = badge(u.n);
 }
 
-/** After a draw of `th`: `added` items came in at the end of conversation `who`, and `follow` took the thread there. */
-export function jumpAfterDraw(th: HTMLElement, who: string, added: number, follow: boolean) {
+/** Whether the button has the keyboard before a draw takes it out of the thread (put back with `jumpAfterDraw`). */
+export function jumpHasFocus(th: HTMLElement) {
+  return !!boxes.get(th)?.contains(document.activeElement);
+}
+
+/**
+ * After a draw of `th`: `added` items came in at the end of conversation `who`, and `follow` took the thread there.
+ * `focused` (jumpHasFocus before the draw) gives the keyboard back to the button.
+ */
+export function jumpAfterDraw(th: HTMLElement, who: string, added: number, follow: boolean, focused = false) {
   set(th, afterDraw(unread.get(th), who, added, follow));
+  const btn = boxOf(th).querySelector('button')!;
+  if (focused && !boxOf(th).hidden && document.activeElement !== btn) btn.focus({ preventScroll: true });
 }
