@@ -141,6 +141,7 @@
         <form class="tm-c" id="tm-form" autocomplete="off"><span class="tm-ps" aria-hidden="true">$</span><textarea class="tm-input" id="tm-input" rows="1" spellcheck="false" data-i18n-aria="term.inputAria" data-i18n-ph="term.placeholder"></textarea></form>
       </section>
     </section>
+    <input type="file" id="att-file" multiple hidden tabindex="-1" aria-hidden="true">
     <form class="composer" id="chat-form" autocomplete="off">
       <div class="dstat" id="chat-dstat" hidden></div>
       <div class="cerr" id="chat-err" role="alert" hidden></div>
@@ -149,6 +150,7 @@
       <div class="fchips" id="chat-files" hidden></div>
       <div class="fchips pchips" id="chat-preset" hidden></div>
       <div class="sh-bar" id="chat-shbar" hidden></div>
+      <button type="button" class="sqb att" id="chat-att" data-box="chat" data-i18n-tip="attach.button"><svg class="sym" aria-hidden="true"><use href="#s-plus"/></svg></button>
       <span class="sh-bang" id="chat-bang" aria-hidden="true" hidden>!</span>
       <textarea class="field input" id="chat-input" rows="1" aria-label="Message" data-i18n-aria="aria.message"></textarea>
       <button type="button" class="sqb" id="chat-tm" data-action="tm-toggle" aria-pressed="false" aria-label="Terminal"></button>
@@ -180,6 +182,7 @@
         <div class="rchip" id="ws-reply" hidden></div>
         <div class="fchips" id="ws-files" hidden></div>
         <div class="fchips pchips" id="ws-preset" hidden></div>
+        <button type="button" class="sqb att" id="ws-att" data-box="ws" data-i18n-tip="attach.button"><svg class="sym" aria-hidden="true"><use href="#s-plus"/></svg></button>
         <textarea class="field input" id="ws-input" rows="1" aria-label="Message to the Worker" data-i18n-aria="aria.wsMessage"></textarea>
         <button class="send" type="submit" id="ws-send" aria-label="Send" data-i18n-tip="send"><svg class="sym"><use href="#s-up"/></svg></button>
       </form>

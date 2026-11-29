@@ -32,6 +32,7 @@ export function shortcutsHtml() {
     row(t('keys.prompts'), ['/']),
     row(t('keys.mention'), ['@']),
     row(t('keys.chipErase'), ['⌫']),
+    row(t('keys.attach'), [mod, 'U']),
   ].join('')) + group('keys.queue', [
     row(t('side.qOrder'), [isMac ? '⌥' : 'Alt', '↑↓']),
     row(t('side.qTop'), isMac ? ['⇧', '⌥', '↑'] : ['Alt', 'Shift', '↑']),

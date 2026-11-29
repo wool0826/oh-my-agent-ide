@@ -29,7 +29,7 @@ import { cardKey, keyAnswer } from '../shared/decisionView';
 import { closePop, markFont, openFontPicker, pop, popKeys, stepValue, syncStep } from './ui/controls';
 import { leaveShell, pickShellFolder, shellInput, shellKeys, shellRepo, toggleShellAsk } from './ui/shell';
 import { closeCpop, cpopKeys, historyKeys, historyTyped, rememberSent } from './ui/cpop';
-import { $, ACTS, announce, applyStaticText, call, esc, hhmm, ide, lang, markBad, onScroll, Pane, playSound, readState, actedSinceWholeDraw, renderReply, replyText, S, scrollQuietly, setS, setSendErr, shownOf, store, swapIn, sym, t, task, toast, tryCall, ui, worker, workerTask, skipSameHtml, userActed } from './ui/core';
+import { $, ACTS, announce, isMac, applyStaticText, call, esc, hhmm, ide, lang, markBad, onScroll, Pane, playSound, readState, actedSinceWholeDraw, renderReply, replyText, S, scrollQuietly, setS, setSendErr, shownOf, store, swapIn, sym, t, task, toast, tryCall, ui, worker, workerTask, skipSameHtml, userActed } from './ui/core';
 import { midPath } from '../shared/pathText';
 import type { Mention } from '../shared/types';
 import { drawComposerChips, dropMentionChip, mentionKeys, mentionsChanged, mentionsSent, mentionTyped, openMentionChips, withMentions } from './ui/mentions';
@@ -1122,6 +1122,9 @@ export function bindComposer(box: Box, formSel: string, inputSel: string, send: 
   input.addEventListener('blur', () => closeCpop(box));
   // Files copied in Explorer or Finder attach as if dropped here.
   input.addEventListener('paste', (e) => pasteFiles(box, e));
+  // The + at the left of the bar picks files with the system's dialog; they attach as a drop does.
+  const att = form.querySelector<HTMLButtonElement>('.att');
+  if (att) { att.dataset.tipKey = isMac ? '⌘U' : 'Ctrl+U'; att.addEventListener('click', () => pickFiles(box)); }
   input.addEventListener('keydown', (e) => {
     if (cpopKeys(e, box)) return;
     if (mentionKeys(e, box)) return;
@@ -1176,10 +1179,37 @@ export function bindComposer(box: Box, formSel: string, inputSel: string, send: 
   })());
 }
 
+/** The composer on screen that takes files: the chat's, or the open Worker's. None while Settings covers it. */
+const fileTarget = (): Box | null => (ui.settingsShown ? null : ui.view === 'chat' ? 'chat' : ui.view === 'worker' && ui.wOpen && ui.wSel ? 'ws' : null);
+
+/** The system's file dialog for a composer (item 1A): the files it picks attach as dropped ones do, and the field gets the focus back. */
+// The Worker composer is shared: the files are for the Worker that was on screen when the dialog opened.
+let pickFor: { box: Box; worker: string | null } = { box: 'chat', worker: null };
+export function pickFiles(box: Box) {
+  // A shell line takes no files, so the + is hidden then and Ctrl/Cmd+U does nothing.
+  if (box === 'chat' && ui.shell) return;
+  pickFor = { box, worker: box === 'ws' ? ui.wSel : null };
+  $<HTMLInputElement>('#att-file').click();
+}
+
+function bindPicker() {
+  const fi = $<HTMLInputElement>('#att-file');
+  fi.addEventListener('change', () => {
+    const { box, worker } = pickFor;
+    const files = fi.files;
+    // Another Worker on screen by now: its composer does not take them.
+    if (box === 'ws' && ui.wSel !== worker) { fi.value = ''; return; }
+    addFiles(box, files);
+    fi.value = '';
+    if (fileTarget() === box) $(box === 'chat' ? '#chat-input' : '#ws-input').focus();
+  });
+}
+
 /** Files dropped anywhere go to the visible composer; never let the window navigate to them. */
 export function bindDrop() {
   let depth = 0;
-  const target = (): Box | null => (ui.settingsShown ? null : ui.view === 'chat' ? 'chat' : ui.view === 'worker' && ui.wOpen && ui.wSel ? 'ws' : null);
+  const target = fileTarget;
+  bindPicker();
   const setHot = (on: boolean) => {
     const box = target();
     document.querySelectorAll('.composer').forEach((c) => c.classList.remove('drop'));
@@ -1379,6 +1409,8 @@ export function init() {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'KeyI' && !ui.settingsShown && $('#dlg').hidden && !shotOpen()) { e.preventDefault(); goWaiting(e.shiftKey ? -1 : 1); return; }
     // Ctrl/Cmd+Shift+U: the usage popover, held open with the focus in it (T-0180), and closed again.
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'KeyU' && !ui.settingsShown && $('#dlg').hidden) { e.preventDefault(); toggleUsagePin(true); return; }
+    // Ctrl/Cmd+U: the file dialog for the composer on screen, as its + button.
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyU' && $('#dlg').hidden && !shotOpen()) { const box = fileTarget(); if (box) { e.preventDefault(); pickFiles(box); return; } }
     // Ctrl/Cmd+Shift+E: publish the open Worker's work (item 12A). Only on its screen, with nothing else on top.
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'KeyE' && !ui.settingsShown && $('#dlg').hidden && !shotOpen() && ui.view === 'worker' && ui.wOpen && worker(ui.wSel)) { e.preventDefault(); void openPublish(ui.wSel!); return; }
     // An open screenshot goes to the report's previous or next one with the arrow keys.

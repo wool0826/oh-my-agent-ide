@@ -919,6 +919,7 @@ body.swipe-drag, body.swipe-drag * { user-select: none; -webkit-user-select: non
 .repo-rows { flex: none; display: grid; column-gap: var(--space-8); grid-template-columns: 22px minmax(0, 1.3fr) minmax(0, .6fr) minmax(0, 1fr) auto; }
 .li.repo, .li-cols.repo { grid-column: 1 / -1; grid-template-columns: subgrid; }
 .li.repo .r { justify-content: flex-end; }
+.li .r .mbud.over { color: var(--warning-text); }
 .li-cols { display: grid; gap: var(--space-8); padding: var(--space-8) var(--space-10) var(--space-4); font-size: var(--fs-caption2); font-weight: 600; color: var(--text-tertiary); }
 .li-cols > span, .li .c-br, .li .c-path { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .li .c-br, .li .c-path { font-family: var(--font-mono); font-size: var(--fs-caption); color: var(--text-secondary); }
@@ -2277,6 +2278,9 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
    button's corner can hold. */
 .sqb i { --fs: clamp(11px, var(--fs-caption2), 13px); position: absolute; right: -3px; top: -3px; min-width: calc(var(--fs) + 4px); height: calc(var(--fs) + 4px); padding: 0 var(--space-4); border-radius: var(--radius-full); background: var(--neutral-soft); box-shadow: var(--rim); color: var(--text-primary); font-style: normal; font-size: var(--fs); font-weight: 700; line-height: calc(var(--fs) + 4px); text-align: center; }
 .sqb:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+/* The attach + (item 1A): the composer's first control, a ghost circle as far left as the send button sits right. */
+.composer > .att { margin-left: calc(var(--space-6) - var(--space-16)); }
+.composer.shell > .att { display: none; }
 @media (prefers-reduced-motion: reduce) { .dock { animation: none; } .sq-spin { animation: none; } }
 /* The terminal in use: a grey edge round the dock, no accent line (T-0169). */
 .dock:has(.tm:focus-within) { box-shadow: var(--rim-strong), 0 0 0 1px var(--border-strong), var(--shadow-2); }

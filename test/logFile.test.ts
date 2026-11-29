@@ -8,7 +8,8 @@ import { searchItems, SEARCH_MIN, type TextHit } from '../src/shared/textSearch'
 import { store } from '../src/main/store';
 import { ensureHome, paths } from '../src/main/paths';
 import { forgetLogIndexes } from '../src/main/logFile';
-import type { LogPage, Worker, WorkerLogItem } from '../src/shared/types';
+import { searchHistory } from '../src/main/history';
+import type { LogPage, Task, Worker, WorkerLogItem } from '../src/shared/types';
 
 // The IDE home lives in a temp folder.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-logfile-'));
@@ -133,4 +134,32 @@ test('searching large logs gives the same hits as reading them whole', async () 
   fs.writeFileSync(logPath('W-94'), JSON.stringify({ ts: 't', from: 'worker', text: 'only-once' }) + '\n' + bigLog(10_000, 4));
   assert.deepEqual(await store.searchText('only-once'), oldSearchText('only-once'));
   assert.equal((await store.searchText('only-once')).length, 1);
+});
+
+test("search_history: dated excerpts with their task, secrets out, the caller's own task left out", async () => {
+  forgetLogIndexes();
+  store.data.workers = [{ id: 'W-95', status: 'idle', lastActiveAt: '2026-11-20' } as Worker];
+  store.data.tasks = [
+    { id: 'T-0501', workerId: 'W-95', createdAt: '2026-11-10T00:00:00.000Z', startedAt: '2026-11-10T00:00:01.000Z' },
+    { id: 'T-0502', workerId: 'W-95', createdAt: '2026-11-12T00:00:00.000Z', startedAt: '2026-11-12T00:00:01.000Z' },
+  ] as Task[];
+  const line = (ts: string, text: string) => JSON.stringify({ ts, from: 'worker', text });
+  fs.writeFileSync(logPath('W-95'), [
+    line('2026-11-10T05:00:00.000Z', `${'context '.repeat(20)}GH_TOKEN=ghp_${'a'.repeat(30)} made the release script fail`),
+    line('2026-11-12T05:00:00.000Z', 'the release script fails again on Windows'),
+  ].join('\n') + '\n');
+  store.data.chat = [{ id: 'c1', ts: '2026-11-13T00:00:00.000Z', kind: 'dispatcher', text: 'Gave the release script fix to W-95', ref: 'T-0502' }];
+  const text = await searchHistory('release script', undefined);
+  const lines = text.split('\n');
+  assert.equal(lines.length, 4, text);
+  assert.match(lines[1], /^- 2026-11-13 \(\d+d ago\) T-0502 Dispatcher chat: Gave the release script fix/);
+  assert.match(lines[2], /^- 2026-11-12 .* T-0502 W-95: the release script fails again/);
+  assert.match(lines[3], /^- 2026-11-10 .* T-0501 W-95: /);
+  assert.ok(!text.includes('aaaaaaaa'), text);
+  // A Worker on T-0502: its own lines go, the Dispatcher's line about it stays.
+  const own = await searchHistory('release script', 5, store.data.tasks[1]);
+  assert.equal(own.split('\n').length, 3, own);
+  assert.match(own, /T-0502 Dispatcher chat/);
+  assert.match(own, /T-0501 W-95/);
+  assert.match(await searchHistory('x', 5), /at least 2 characters/);
 });

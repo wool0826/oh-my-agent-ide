@@ -2,6 +2,7 @@
 import type { MemoryFile, MemoryHits } from '../../shared/types';
 import { type Key } from '../../shared/i18n';
 import { PAGE } from '../../shared/paging';
+import { budgetLabel } from '../../shared/memoryBudget';
 import { $, ago, call, esc, hhmm, ic, moreBtn, pillTone, S, scrollQuietly, sym, t, ui } from './core';
 
 /** What the last sync with the remote did: "Synced, 2m, 3 in · 1 out", or the failure and the commits that wait. */
@@ -52,6 +53,12 @@ export async function searchMem(q: string, offset = 0) {
   renderMemory();
 }
 
+/** Characters against the digest budget; over it, in the warning color (the oldest entries stay out of digests). */
+function budgetCell(f: MemoryFile) {
+  const label = budgetLabel(f.chars, f.budget);
+  return label ? `<span class="mbud${f.budget !== null && f.chars > f.budget ? ' over' : ''}">${label}</span>` : '';
+}
+
 export function memIcon(kind: MemoryFile['kind']) {
   return kind === 'preference' ? ic('pref', 'star') : kind === 'repo' ? ic('repo', 'box') : kind === 'decision' ? ic('done') : ic('doc', 'doc');
 }
@@ -63,7 +70,7 @@ export function renderMemory() {
       ? ui.memHits.map((h) => `<div class="hit" data-action="mem-select" data-id="${esc(h.path)}"><small>${esc(h.path)}:${h.line}</small><span>${esc(h.text)}</span></div>`).join('') + moreBtn('mem-hits', ui.memTotal - ui.memHits.length, PAGE.memHits)
       : `<div class="empty-view"><span>${t('search.none')}</span></div>`;
   } else {
-    list.innerHTML = ui.memFiles.map((f) => `<div tabindex="0" role="button" class="li${ui.memSel === f.path ? ' sel' : ''}" data-action="mem-select" data-id="${esc(f.path)}">${memIcon(f.kind)}<span class="m"><b>${esc(f.title)}</b><span>${esc(f.path)}</span></span><span class="r">${hhmm(f.updatedAt)}</span></div>`).join('')
+    list.innerHTML = ui.memFiles.map((f) => `<div tabindex="0" role="button" class="li${ui.memSel === f.path ? ' sel' : ''}" data-action="mem-select" data-id="${esc(f.path)}">${memIcon(f.kind)}<span class="m"><b>${esc(f.title)}</b><span>${esc(f.path)}</span></span><span class="r">${budgetCell(f)}${hhmm(f.updatedAt)}</span></div>`).join('')
       || `<div class="empty-view">${sym('s-sparkle')}<b>${t('mem.emptyTitle')}</b></div>`;
   }
   const ins = $('#mem-ins');
