@@ -23,14 +23,14 @@ export function placePop(el: HTMLElement, anchor: HTMLElement, minWidth: number)
   const r = anchor.getBoundingClientRect();
   el.style.minWidth = `${Math.max(minWidth, r.width)}px`;
   const below = innerHeight - r.bottom - 12;
-  const want = Math.min(el.scrollHeight, 320);
+  const want = Math.min(el.scrollHeight, 360);
   if (below < want && r.top > below) {
     const h = Math.min(want, r.top - 12);
     el.style.maxHeight = `${h}px`;
-    el.style.top = `${r.top - h - 4}px`;
+    el.style.top = `${r.top - h - 6}px`;
   } else {
-    el.style.maxHeight = `${Math.min(320, below)}px`;
-    el.style.top = `${r.bottom + 4}px`;
+    el.style.maxHeight = `${Math.min(360, below)}px`;
+    el.style.top = `${r.bottom + 6}px`;
   }
   el.style.left = `${Math.max(8, Math.min(r.left, innerWidth - el.offsetWidth - 8))}px`;
 }
