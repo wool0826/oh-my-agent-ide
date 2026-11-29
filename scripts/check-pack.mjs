@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { fixHelperPath } from './node-pty-fix.mjs';
 import { packagedApps } from './packaged.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -60,6 +61,9 @@ for (const { res, exe } of apps) {
     .filter((f) => /^[\\/](node_modules[\\/]node-pty[\\/]|dist[\\/]ptyHost\.cjs$)/.test(f))
     .filter((f) => { const e = asar.statFile(archive, f.slice(1)); return !('files' in e) && !e.unpacked; });
   if (packed.length) { console.error(`inside the asar: ${packed.slice(0, 10).join(', ')}${packed.length > 10 ? ', …' : ''}`); bad++; }
+  // The helper path fix (scripts/pty-helper.mjs): without it no shell starts on macOS.
+  const unix = path.join(pty, 'lib', 'unixTerminal.js');
+  if (!fs.existsSync(unix) || fixHelperPath(fs.readFileSync(unix, 'utf8')).state !== 'done') { console.error(`spawn-helper path not fixed: ${unix}`); bad++; }
   const pdb = fs.readdirSync(pty, { recursive: true }).filter((f) => String(f).endsWith('.pdb'));
   if (pdb.length) { console.error(`debug symbols packed: ${pdb.join(', ')}`); bad++; }
   if (!bad) {

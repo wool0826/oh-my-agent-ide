@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import type { IPty } from 'node-pty';
 import { Flow, OutBatch, PTY_KILL_GRACE } from '../shared/pty';
 
@@ -21,7 +23,7 @@ export type HostOut =
   | { t: 'started'; id: string; pid: number }
   | { t: 'data'; id: string; d: string }
   | { t: 'fg'; id: string; name: string }
-  | { t: 'exit'; id: string; code: number | null; error?: string };
+  | { t: 'exit'; id: string; code: number | null; error?: string; detail?: string };
 
 interface Tab { pty: IPty; batch: OutBatch; flow: Flow; fg: string; ended: boolean }
 
@@ -31,12 +33,30 @@ const tabs = new Map<string, Tab>();
 const timers = { set: (fn: () => void, ms: number) => setTimeout(fn, ms), clear: (t: unknown) => clearTimeout(t as NodeJS.Timeout) };
 const win = process.platform === 'win32';
 
+/**
+ * For the log when a shell could not start on macOS or Linux: node-pty's spawn-helper, which every shell starts
+ * through, where node-pty keeps it (beside its native module) and whether it can run (T-0210).
+ */
+function helperState(): string | undefined {
+  if (win) return undefined;
+  try {
+    const pkg = path.join(path.dirname(require.resolve('node-pty')), '..');
+    const dir = [path.join(pkg, 'build', 'Release'), path.join(pkg, 'prebuilds', `${process.platform}-${process.arch}`)].find((d) => fs.existsSync(path.join(d, 'pty.node')));
+    if (!dir) return `no pty.node in ${pkg}`;
+    const helper = path.join(dir, 'spawn-helper');
+    try { fs.accessSync(helper, fs.constants.X_OK); } catch (e) { return `spawn-helper ${helper}: ${(e as Error).message}`; }
+    return `spawn-helper ${helper}: executable`;
+  } catch (e) {
+    return `spawn-helper: ${(e as Error).message}`;
+  }
+}
+
 function spawn(m: Extract<HostIn, { t: 'spawn' }>, pty: typeof import('node-pty')) {
   let p: IPty;
   try {
     p = pty.spawn(m.file, m.args, { name: 'xterm-256color', cols: m.cols, rows: m.rows, cwd: m.cwd, env: m.env, ...(win ? { useConpty: true } : {}) });
   } catch (e) {
-    post({ t: 'exit', id: m.id, code: null, error: (e as Error).message });
+    post({ t: 'exit', id: m.id, code: null, error: (e as Error).message, detail: helperState() });
     return;
   }
   const tab: Tab = { pty: p, batch: new OutBatch((d) => post({ t: 'data', id: m.id, d }), timers), flow: new Flow(), fg: '', ended: false };

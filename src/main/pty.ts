@@ -7,7 +7,7 @@ import { loadSettings } from './settings';
 import { t } from './i18n';
 import { log } from './log';
 import { nowIso, uid } from './util';
-import { keepTail, PTY_EMPTY, PTY_MAX_TABS, PTY_QUIT_GRACE, ptyArgs, ptyChunks, ptyEnv, ptyGone, ptyShells, ptySize, type PtyShell, type PtyTab, type PtyView } from '../shared/pty';
+import { keepTail, PTY_EMPTY, PTY_MAX_TABS, PTY_QUIT_GRACE, ptyArgs, ptyChunks, ptyEnded, ptyEnv, ptyGone, ptyNote, ptyShells, ptySize, type PtyShell, type PtyTab, type PtyView } from '../shared/pty';
 import type { HostIn, HostOut } from './ptyHost';
 
 interface Tab extends PtyTab {
@@ -199,8 +199,32 @@ class Ptys {
     if (this.quitting) return;
     log.warn('pty host exited', code);
     if (this.view.available !== false) this.ready = null;
-    for (const tab of this.tabs) if (tab.live) Object.assign(tab, { live: false, code: null, error: t('term.err.host') });
+    for (const tab of this.tabs) {
+      if (!tab.live) continue;
+      Object.assign(tab, { live: false, code: null, error: t('term.err.host') });
+      this.put(tab, ptyNote(t('term.err.host')));
+    }
     this.emit();
+  }
+
+  /** Output of a tab: kept to draw again, and sent to the window with where it ends. */
+  private put(tab: Tab, d: string) {
+    tab.replay = keepTail(tab.replay, d);
+    tab.total += d.length;
+    for (const fn of this.dataFns) fn(tab.id, d, tab.total);
+  }
+
+  /**
+   * A tab's shell ended. One that could not start, or ended by itself with an error code, says so on its screen and
+   * as a warning in the log (with the diagnostics report), not only in its chip's tooltip (T-0210).
+   */
+  private ended(tab: Tab, detail?: string) {
+    const how = ptyEnded({ code: tab.code, error: tab.error, stopped: !!tab.stopped });
+    if (!how) { log.info(`pty ${tab.id} ended`, tab.code); return; }
+    const ran = `after ${Math.max(0, Date.now() - Date.parse(tab.startedAt))} ms`;
+    if (how === 'start') log.warn(`pty ${tab.id}: ${tab.name} could not start`, tab.error, ran, detail ?? '');
+    else log.warn(`pty ${tab.id}: ${tab.name} ended by itself`, tab.code, ran);
+    this.put(tab, ptyNote(how === 'start' ? t('term.err.start', { name: tab.name, error: tab.error ?? '' }) : `${tab.name} · ${t('shell.exit', { n: tab.code ?? '' })}`));
   }
 
   private fromHost(m: HostOut) {
@@ -208,15 +232,13 @@ class Ptys {
     const tab = this.tabs.find((x) => x.id === m.id);
     if (!tab) return;
     if (m.t === 'data') {
-      tab.replay = keepTail(tab.replay, m.d);
-      tab.total += m.d.length;
-      for (const fn of this.dataFns) fn(tab.id, m.d, tab.total);
+      this.put(tab, m.d);
     } else if (m.t === 'fg') {
       tab.fg = m.name === tab.name ? '' : m.name;
       this.emit();
     } else if (m.t === 'exit') {
       Object.assign(tab, { live: false, code: m.code, ...(m.error ? { error: m.error } : {}) });
-      log.info(`pty ${tab.id} ended`, m.code, m.error ?? '');
+      this.ended(tab, m.detail);
       if (ptyGone({ code: m.code, error: m.error, stopped: !!tab.stopped })) this.tabs = this.tabs.filter((x) => x !== tab);
       this.emit();
     }
