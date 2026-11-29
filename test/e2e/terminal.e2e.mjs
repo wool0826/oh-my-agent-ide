@@ -1,8 +1,10 @@
 // End-to-end flows: Shell runs: the side terminal, lines run with !, saved scripts, the dock and the side question.
 // Each flow starts the built app on its own empty profile with fake agents and a stand-in for gh. Run with `npm run e2e`.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { flow } from './harness.mjs';
+import { flow, waitFor } from './harness.mjs';
 
 flow('a saved script shows its command, runs only from its Run button into the chat, and is edited and deleted', {}, async (app) => {
   await app.click('[data-action="ins-tab"][data-v="script"]');
@@ -331,6 +333,41 @@ flow('with the real terminal off, a tab does not open and the terminal keeps its
   await app.key('Backquote', '`', 192, 2);
   await app.until("!document.querySelector('#tm').hidden && document.activeElement?.id === 'tm-input'", 'the line mode');
   assert.equal(await app.evaluate("return ['#tm-x', '#tm-tabs', '#tm-new', '#tm-off'].every((s) => document.querySelector(s).hidden);"), true);
+});
+
+// The user's way in (T-0210): a tab opened with Ctrl+`, a line typed into it, what the shell worked out coming back.
+// CI also runs this flow against the packaged app (OMA_E2E_APP), where node-pty loads from app.asar.unpacked.
+flow('a new terminal tab runs a typed line: echo hello-$((1+2)) prints hello-3', {}, async (app) => {
+  const win = process.platform === 'win32';
+  await app.evaluate(PTY_SETUP);
+  await app.key('Backquote', '`', 192, 2);
+  await app.until("document.activeElement?.closest('#tm-x') && document.querySelectorAll('#tm-tabs .tm-tab').length === 1", 'a shell tab with the keys', 30_000);
+  const id = JSON.stringify(await app.evaluate("return document.querySelector('#tm-tabs .tm-tab').dataset.id;"));
+  await app.cdp('Input.insertText', { text: win ? 'Write-Output "hello-$(1+2)"' : 'echo hello-$((1+2))' });
+  await app.key('Enter', 'Enter', 13);
+  await app.until(`window.__ptyText(${id}).includes('hello-3')`, 'hello-3 printed by the shell', 60_000, `return window.__ptyText(${id}).slice(-1500) + ' | ' + JSON.stringify(await ide.call('pty:state'));`);
+  assert.equal(await app.evaluate("return !document.querySelector('#tm-tabs .tm-chip.ended');"), true, 'the shell still runs');
+});
+
+// A shell that ends at once (here its start file exits) leaves its tab, with how it ended on the screen and in the
+// log, not a screen with only a cursor. zsh reads $ZDOTDIR/.zshenv first; Windows has no such file to point at.
+const zdot = process.platform === 'win32' ? '' : fs.mkdtempSync(path.join(os.tmpdir(), 'oma-zdot-'));
+if (zdot) fs.writeFileSync(path.join(zdot, '.zshenv'), 'exit 3\n');
+flow('a shell that ends at once says so in its tab, which stays to be started again, and the log says why', { env: zdot ? { ZDOTDIR: zdot } : {} }, async (app) => {
+  if (!zdot) return;
+  await app.evaluate(PTY_SETUP);
+  const shells = await app.evaluate("return ide.call('pty:shells');");
+  if (!shells.some((s) => s.id === 'zsh')) return;
+  const tab = await app.evaluate("return ide.call('pty:open', { shell: 'zsh', cols: 120, rows: 30 });");
+  const id = JSON.stringify(tab.id);
+  await app.until(`window.__ptyText(${id}).includes('zsh · Exit 3')`, 'the line saying how it ended', 30_000, `window.__ptyText(${id}).slice(-500)`);
+  const v = await app.evaluate("return ide.call('pty:state');");
+  assert.equal(v.tabs.length, 1);
+  assert.equal(v.tabs[0].live, false);
+  assert.equal(v.tabs[0].code, 3);
+  // What the window keeps drawing after a reload has it too.
+  assert.match((await app.evaluate(`return ide.call('pty:attach', ${id});`)).replay, /zsh · Exit 3/);
+  await waitFor(() => /WARN pty \S+: zsh ended by itself 3/.test(fs.readFileSync(path.join(app.home, 'data', 'app.log'), 'utf8')), 'the warning in the log');
 });
 
 // The side terminal's window side (ui/xterm.ts): keys typed into xterm.js reach the shell, and its output comes back.

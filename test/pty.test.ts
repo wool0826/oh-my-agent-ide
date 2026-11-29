@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { ANSI, Flow, keepTail, OutBatch, PTY_BATCH_MAX, PTY_BATCH_MS, ptyArgs, ptyChunks, ptyEnv, ptyFresh, ptyGone, ptyLabel, ptyShells, ptySize, termFont, termKey, termMatch, termTheme, OpenedTabs } from '../src/shared/pty';
+import { ANSI, Flow, keepTail, OutBatch, PTY_BATCH_MAX, PTY_BATCH_MS, ptyArgs, ptyChunks, ptyEnv, ptyEnded, ptyFresh, ptyGone, ptyLabel, ptyNote, ptyShells, ptySize, termFont, termKey, termMatch, termTheme, OpenedTabs } from '../src/shared/pty';
 
 const none = () => false;
 
@@ -190,6 +190,22 @@ test('pty: a tab goes away when its shell ended by itself with 0, and stays when
   assert.equal(ptyGone({ code: 1, stopped: false }), false);
   assert.equal(ptyGone({ code: null, stopped: false }), false);
   assert.equal(ptyGone({ code: 0, error: 'spawn failed', stopped: false }), false);
+});
+
+test('pty: a tab that stays says on its screen when its shell could not start or ended by itself with an error code', () => {
+  assert.equal(ptyEnded({ code: null, error: 'posix_spawnp failed.', stopped: false }), 'start');
+  assert.equal(ptyEnded({ code: 3, stopped: false }), 'exit');
+  assert.equal(ptyEnded({ code: -1, stopped: false }), 'exit');
+  // Stopped from the app, or ended well (the tab goes): nothing to say.
+  assert.equal(ptyEnded({ code: null, stopped: true }), null);
+  assert.equal(ptyEnded({ code: 130, stopped: true }), null);
+  assert.equal(ptyEnded({ code: 0, stopped: false }), null);
+  assert.equal(ptyEnded({ code: null, stopped: false }), null);
+});
+
+test('pty: the line an ended tab shows is red, on a line of its own, and one line even when the reason has breaks or codes', () => {
+  assert.equal(ptyNote('zsh · Exit 3'), '\r\n\x1b[31mzsh · Exit 3\x1b[0m\r\n');
+  assert.equal(ptyNote('Could not start zsh: a\nb\x1b[2J '), '\r\n\x1b[31mCould not start zsh: a b [2J\x1b[0m\r\n');
 });
 
 const key = (code: string, m: { ctrl?: boolean; shift?: boolean; alt?: boolean; meta?: boolean } = {}) => ({ code, ctrlKey: !!m.ctrl, shiftKey: !!m.shift, altKey: !!m.alt, metaKey: !!m.meta });

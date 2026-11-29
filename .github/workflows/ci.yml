@@ -36,13 +36,28 @@ jobs:
         run: npm run lint
       - run: npm test
       - run: npm run build
-      # Packages the app without making an installer or signing it: proves the bundle can be put together here.
+      # Packages the app without making an installer: proves the bundle can be put together here. On macOS it is signed
+      # ad hoc, as the release without a certificate is (release.yml), so the checks below run what users get.
       - name: Package (unpacked)
-        run: npx electron-builder --dir --publish never
+        shell: bash
+        run: npx electron-builder --dir --publish never ${{ matrix.os == 'macos-latest' && '-c.mac.identity=- -c.mac.hardenedRuntime=false' || '' }}
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      # The terminal's native parts (node-pty) are outside the asar, without debug symbols, and run on macOS.
+          CSC_FOR_PULL_REQUEST: 'true'
+      # The terminal's native parts (node-pty) are outside the asar, without debug symbols, and a shell starts from them.
       - run: node scripts/check-pack.mjs
+      # The packaged app's own window: a terminal tab runs what is typed into it (T-0210).
+      - name: Packaged app's terminal
+        run: node --test --test-name-pattern=hello-3 test/e2e/terminal.e2e.mjs
+        env:
+          OMA_E2E_APP: release
+      - name: Keep what the packaged app showed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: packaged-failures-${{ matrix.os }}
+          path: test-results/e2e/
+          if-no-files-found: ignore
 
   # The app itself, with fake agents and a stand-in for gh: no account, no network. test/e2e/shard.mjs deals the
   # test/e2e/*.e2e.mjs files out to the shards by their number of flows, so a new file joins one without a change here.

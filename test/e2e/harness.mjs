@@ -8,10 +8,25 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { packagedApps } from '../../scripts/packaged.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..', '..');
 const electron = createRequire(import.meta.url)('electron'); // the path of the Electron executable
+
+/**
+ * What a flow starts: Electron with this checkout, or with OMA_E2E_APP the packaged app (its executable, or the
+ * release folder electron-builder left it in; scripts/packaged.mjs). CI runs the terminal's flow so (T-0210). A
+ * packaged app takes no NODE_OPTIONS, so an error box can show there.
+ */
+function appCommand() {
+  const want = process.env.OMA_E2E_APP;
+  if (!want) return { file: electron, args: ['.'] };
+  const apps = fs.existsSync(want) && fs.statSync(want).isDirectory() ? packagedApps(path.resolve(want)) : null;
+  const exe = apps ? (apps.find((a) => a.arch === process.arch) ?? apps[0])?.exe : want;
+  if (!exe || !fs.existsSync(exe)) throw new Error(`e2e: no packaged app at ${want} (OMA_E2E_APP). Package it first: npx electron-builder --dir`);
+  return { file: exe, args: [] };
+}
 
 /**
  * The built main script of this checkout (package.json "main"), or a clear error. Started without it, Electron shows
@@ -144,9 +159,10 @@ export async function launch({ settings = {}, repos = [], gh = {}, files = {}, e
 
   const port = await freePort();
   // The same profile and port each time, so restart() brings back the app a user would find after quitting it.
+  const cmd = appCommand();
   const startApp = (more = [`--remote-debugging-port=${port}`]) => {
     const log = fs.openSync(path.join(dir, 'app.log'), 'a');
-    return spawn(electron, ['.', ...more, '--hidden', ...args], {
+    return spawn(cmd.file, [...cmd.args, ...more, '--hidden', ...args], {
       cwd: root, stdio: ['ignore', log, log],
       env: { ...process.env, OMA_FAKE_AGENT: '1', OMA_DATA_DIR: data, OMA_GH_STUB: path.join(here, 'gh-stub.mjs'), OMA_E2E_GH: ghFile, ELECTRON_ENABLE_LOGGING: '1', ...env, NODE_OPTIONS: nodeOptions(env.NODE_OPTIONS) },
     });

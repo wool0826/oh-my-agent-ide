@@ -222,6 +222,23 @@ export function ptyGone(o: { code: number | null; error?: string; stopped: boole
   return !o.stopped && o.code === 0 && !o.error;
 }
 
+/**
+ * How a tab that stays (ptyGone false) ended, when its screen must say it (T-0210): `start` when its shell could not
+ * start (or the PTY host went), `exit` when it ended by itself with another code than 0. Null when it was stopped
+ * from the app, which its chip already shows. Without the line the screen kept only a cursor and took no keys.
+ */
+export function ptyEnded(o: { code: number | null; error?: string; stopped: boolean }): 'start' | 'exit' | null {
+  if (o.stopped) return null;
+  if (o.error) return 'start';
+  return o.code !== null && o.code !== 0 ? 'exit' : null;
+}
+
+/** That line as the terminal draws it: on a line of its own, in the theme's red, one line long. */
+export function ptyNote(text: string): string {
+  const flat = text.replace(/[\x00-\x1f\x7f]+/g, ' ').trim();
+  return `\r\n\x1b[31m${flat}\x1b[0m\r\n`;
+}
+
 export type TermKey = 'app' | 'copy' | 'find' | 'paste' | 'shell';
 
 /**
