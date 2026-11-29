@@ -42,7 +42,7 @@ function runHelp(bin: string): Promise<Ran> {
   });
 }
 
-interface Server { proc: ChildProcess | null; model: string; up: Promise<string> }
+interface Server { proc: ChildProcess | null; model: string; up: Promise<string>; stopped: boolean }
 
 const freePort = () => new Promise<number>((resolve, reject) => {
   const s = net.createServer();
@@ -63,15 +63,20 @@ export function whisperEngine(setup: WhisperSetup): VoiceEngine & { stop(): void
   let idle: NodeJS.Timeout | null = null;
   let open = 0;
   let failedAt = 0;
-  // The program's --help, run again when its file changes; the server's last failed start, until one answers.
-  let probed: { key: string; ran: Promise<Ran> } | null = null;
+  // The program's --help, run again when its file changes or RETRY_MS after it failed (a DLL put back, a slow first
+  // start); the server's last failed start, until one answers.
+  let probed: { key: string; ran: Promise<Ran>; badAt: number } | null = null;
   let serverFault: Ran | null = null;
   let logged = '';
 
   const probe = (bin: string): Promise<Ran> => {
     let key = bin;
     try { const st = fs.statSync(bin); key = `${bin}|${st.size}|${st.mtimeMs}`; } catch { /* gone meanwhile: run it anyway */ }
-    if (probed?.key !== key) probed = { key, ran: runHelp(bin) };
+    if (probed?.key !== key || (probed.badAt && Date.now() - probed.badAt >= RETRY_MS)) {
+      const p = { key, ran: runHelp(bin), badAt: 0 };
+      void p.ran.then((r) => { if (r.run.code !== 0) p.badAt = Date.now(); });
+      probed = p;
+    }
     return probed.ran;
   };
 
@@ -96,12 +101,14 @@ export function whisperEngine(setup: WhisperSetup): VoiceEngine & { stop(): void
   const stop = () => {
     const s = srv;
     srv = null;
-    if (s?.proc && s.proc.exitCode === null) s.proc.kill();
+    if (!s) return;
+    s.stopped = true;
+    if (s.proc && s.proc.exitCode === null) s.proc.kill();
   };
 
   const start = (bin: string, model: string): Server => {
     const vad = setup.vad();
-    const s: Server = { proc: null, model, up: Promise.resolve('') };
+    const s: Server = { proc: null, model, up: Promise.resolve(''), stopped: false };
     s.up = (async () => {
       const port = await freePort();
       if (srv !== s) throw new VoiceFailure('engine');
@@ -130,9 +137,11 @@ export function whisperEngine(setup: WhisperSetup): VoiceEngine & { stop(): void
         await new Promise((r) => setTimeout(r, 200));
       }
     })();
+    // A start that ends badly (an exit before it answered too: the exit handler has already let go of it) is the
+    // fault to show and waits RETRY_MS; one stopped on purpose (another model, idle, quit) is not.
     s.up.catch((e) => {
-      if (srv !== s) return;
-      srv = null;
+      if (s.stopped) return;
+      if (srv === s) srv = null;
       failedAt = Date.now();
       serverFault = e instanceof ServerFailure ? { run: e.run, tail: e.message } : { run: { error: (e as NodeJS.ErrnoException)?.code ?? 'UNKNOWN' }, tail: String(e) };
       setup.log('voice: whisper-server', e);
