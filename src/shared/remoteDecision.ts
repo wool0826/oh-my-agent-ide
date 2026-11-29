@@ -1,13 +1,12 @@
-// Decisions answered from the phone (decision 251): which ones get buttons and what each button answers, what a
-// button carries back, and the line that replaces the buttons once the decision is settled. Pure: the bridge sends
-// the buttons, remote/inbound.ts reads the presses.
+// Decisions answered from the phone (decision 251): which ones get buttons and what each button answers, and what a
+// button carries back. Pure: the bridge sends the buttons, remote/inbound.ts reads the presses.
 import type { Say } from './askWhy';
 import { notifyActions } from './notifyActions';
 import type { RemoteLevel } from './remoteNotice';
 import { ALLOW, ALLOW_TASK, DENY, type Decision } from './types';
 
-/** One inline button: its label and what Telegram sends back when it is pressed (1 to 64 bytes). */
-export interface TgButton { text: string; data: string }
+/** One inline button: its label and what Telegram sends back when it is pressed (1 to 64 bytes), or a link it opens. */
+export type TgButton = { text: string; data: string; url?: undefined } | { text: string; url: string; data?: undefined };
 
 /** What a button answers: its label on the phone and the answer the inbox card's button would send. */
 export interface Choice { label: string; answer: string }
@@ -41,7 +40,9 @@ export const HELD_DROP = 'h:drop';
 /** A decision's buttons, one row: `d:<id>:<n>`, n the choice's place. A uuid keeps it well under 64 bytes. */
 export function decisionButtons(id: string, choices: Choice[]): TgButton[][] {
   if (!choices.length) return [];
-  return [choices.map((c, i) => ({ text: c.label, data: `d:${id}:${i}` }))];
+  // Approve and Deny carry their mark (a plan's buttons, 3A); a question's options are its own words.
+  const mark = (a: string) => (a === ALLOW ? '✅ ' : a === DENY ? '✖ ' : '');
+  return [choices.map((c, i) => ({ text: `${mark(c.answer)}${c.label}`, data: `d:${id}:${i}` }))];
 }
 
 export type Press = { kind: 'decision'; id: string; n: number } | { kind: 'held'; run: boolean } | null;
@@ -59,9 +60,4 @@ export function shownAnswer(say: Say, d: Pick<Decision, 'source'>, ans: string):
   if (ans === ALLOW_TASK) return say('allowTask');
   if (ans === DENY) return say('deny');
   return ans;
-}
-
-/** The line a decision's message ends with once it is settled, in place of its buttons. */
-export function settledLine(say: Say, shown: string | null): string {
-  return shown === null ? say('tg.d.withdrawn') : `→ ${shown.replace(/\s+/g, ' ').trim().slice(0, 200)}`;
 }

@@ -5,11 +5,12 @@
 // remote/wire.ts.
 import type { Say } from '../../shared/askWhy';
 import { isStale, type TgCallback, type TgMessage, type TgUpdate } from '../../shared/remote';
-import { InboundLimit, forwardedBlock, readInbound, type RemoteCommand } from '../../shared/remoteChat';
+import { InboundLimit, forwardedBlock, heldText, readInbound, type RemoteCommand } from '../../shared/remoteChat';
 import { ALBUM_MAX, ALBUM_SETTLE_MS, pickFile, type PickedFile, type TgAttachment } from '../../shared/remoteFile';
 import { HELD_DROP, HELD_RUN, answersByReply, readPress, remoteChoices, type TgButton } from '../../shared/remoteDecision';
 import type { RemoteLevel } from '../../shared/remoteNotice';
 import type { Decision } from '../../shared/types';
+import { note } from '../../shared/tgMessage';
 
 /** A message that waits for /run or /drop, with the files it brought (already on the computer). */
 export interface HeldMessage { text: string; replyTo: string | null; files?: string[] }
@@ -46,6 +47,8 @@ export interface InboundDeps {
   /** What the bot's message with this id was about (remoteNotice newsRef), if it is still known. */
   refOf(messageId: number | undefined): string | null;
   statusText(): string;
+  /** The card /start answers with: connected, on which computer, how many kinds of news. */
+  connectedText(): string;
   inboxText(): string;
   /** The update ids already taken, kept with the state. */
   seen: { has(id: number): boolean; add(id: number): void };
@@ -91,12 +94,15 @@ export class Inbound {
     } finally { this.d.flush(); }
   }
 
+  /** A short answer of the bot's own words (escaped), with an icon before it when given. */
+  private tell(text: string, msg?: number, icon?: string) { this.d.answer(note(text, icon), msg); }
+
   /** false when past the limit: "too many" is said once (as a reply to `msg`, or on the press). */
   private allow(msg?: number, callback?: string): boolean {
     if (this.limit.allow(this.d.now())) { this.slowTold = false; return true; }
     const text = this.d.say('tg.r.slow');
     if (callback) this.d.ack(callback, text);
-    else if (!this.slowTold) this.d.answer(text, msg);
+    else if (!this.slowTold) this.tell(text, msg);
     this.slowTold = true;
     return false;
   }
@@ -139,18 +145,18 @@ export class Inbound {
       else this.sendAlbum();
     }
     if (!urgent && !(r.kind === 'text' && isStale(m.date, this.d.now())) && !this.allow(m.message_id)) return;
-    if (r.kind === 'unsupported') return this.d.answer(say('tg.r.unsupported'), m.message_id);
+    if (r.kind === 'unsupported') return this.tell(say('tg.r.unsupported'), m.message_id);
     if (r.kind === 'command') return this.command(r.name, m.message_id);
     const ref = this.d.refOf(m.reply_to_message?.message_id);
     // A reply in the user's own words to a decision still waiting answers it (a permission only on the computer).
     if (ref?.startsWith('d:') && !m.forward_origin && this.d.buttons()) {
       const d = this.d.decision(ref.slice(2));
       if (d?.status === 'pending') {
-        if (!answersByReply(d, { level: this.d.level(), stale: isStale(m.date, this.d.now()) })) return this.d.answer(say('tg.r.desktopOnly'), m.message_id);
+        if (!answersByReply(d, { level: this.d.level(), stale: isStale(m.date, this.d.now()) })) return this.tell(say('tg.r.desktopOnly'), m.message_id);
         return this.d.answerDecision(d.id, r.text);
       }
     }
-    if (!this.d.requests()) return this.d.answer(say('tg.r.locked'), m.message_id);
+    if (!this.d.requests()) return this.tell(say('tg.r.locked'), m.message_id, '🔒');
     // A reply to a result or an answer goes into its thread; to a settled decision it is a plain message.
     const to = ref && !ref.startsWith('d:') ? ref : null;
     if (isStale(m.date, this.d.now())) return this.hold(r.text, to);
@@ -171,7 +177,7 @@ export class Inbound {
     // One answer for an album: the rest of one refused is passed over.
     const refuse = (key: 'tg.r.locked' | 'tg.r.filesOff' | 'tg.r.tooBig' | 'tg.r.blocked' | 'tg.r.fileFailed') => {
       if (group && !more) this.skipGroup = group;
-      this.d.answer(say(key), m.message_id);
+      this.tell(say(key), m.message_id, key === 'tg.r.locked' ? '🔒' : undefined);
     };
     if (!more && !stale && !this.allow(m.message_id)) {
       if (group) this.skipGroup = group;
@@ -238,10 +244,10 @@ export class Inbound {
   private pass(text: string, to: string | null, msg?: number, files: string[] = []): boolean {
     try {
       const { held } = this.d.toDispatcher(text, to, files);
-      if (held) this.d.answer(this.d.say('tg.r.held'), msg);
+      if (held) this.tell(this.d.say('tg.r.held'), msg);
       return held;
     } catch {
-      this.d.answer(this.d.say('tg.r.failed'), msg);
+      this.tell(this.d.say('tg.r.failed'), msg);
       return true;
     }
   }
@@ -251,27 +257,27 @@ export class Inbound {
     switch (name) {
       case 'status': return this.d.answer(this.d.statusText(), msg);
       case 'inbox': return this.d.answer(this.d.inboxText(), msg);
-      case 'start': return this.d.answer(say('tg.msg.connected'), msg);
-      case 'help': return this.d.answer(say('tg.r.help'), msg);
+      case 'start': return this.d.answer(this.d.connectedText(), msg);
+      case 'help': return this.tell(say('tg.r.help'), msg);
       case 'lock':
         if (this.d.requests() || this.d.buttons()) this.d.lock();
-        return this.d.answer(say('tg.r.lockedNow'), msg);
+        return this.tell(say('tg.r.lockedNow'), msg, '🔒');
       case 'stop':
-        if (!this.d.requests()) return this.d.answer(say('tg.r.locked'), msg);
-        return this.d.answer(say((await this.d.stop()) ? 'tg.r.stopped' : 'tg.r.idle'), msg);
+        if (!this.d.requests()) return this.tell(say('tg.r.locked'), msg, '🔒');
+        return this.tell(say((await this.d.stop()) ? 'tg.r.stopped' : 'tg.r.idle'), msg);
       case 'drop': {
         const n = this.clearStale(true);
-        return this.d.answer(say('tg.r.dropped', { n }), msg);
+        return this.tell(say('tg.r.dropped', { n }), msg);
       }
       case 'run': {
-        if (!this.d.requests()) return this.d.answer(say('tg.r.locked'), msg);
+        if (!this.d.requests()) return this.tell(say('tg.r.locked'), msg, '🔒');
         const list = this.stale;
-        if (!list.length) return this.d.answer(say('tg.r.noneHeld'), msg);
+        if (!list.length) return this.tell(say('tg.r.noneHeld'), msg);
         this.clearStale();
         // One turn for all of them, in the order they were sent; filed under a thread only when they all were.
         const to = list.every((x) => x.replyTo === list[0].replyTo) ? list[0].replyTo : null;
         const files = list.flatMap((x) => x.files ?? []);
-        if (!this.pass(list.map((x) => x.text).filter(Boolean).join('\n\n'), to, msg, files)) this.d.answer(say('tg.r.ran', { n: list.length }), msg);
+        if (!this.pass(list.map((x) => x.text).filter(Boolean).join('\n\n'), to, msg, files)) this.tell(say('tg.r.ran', { n: list.length }), msg);
         return;
       }
     }
@@ -286,7 +292,7 @@ export class Inbound {
       this.staleTimer = null;
       if (!this.stale.length) return;
       const { say } = this.d;
-      this.d.answer(say('tg.r.stale', { n: this.stale.length }), undefined, [[{ text: say('tg.b.run'), data: HELD_RUN }, { text: say('tg.b.drop'), data: HELD_DROP }]]);
+      this.d.answer(heldText(say, this.stale), undefined, [[{ text: `▶ ${say('tg.b.run')}`, data: HELD_RUN }, { text: `🗑 ${say('tg.b.drop')}`, data: HELD_DROP }]]);
     }, STALE_SETTLE_MS);
     this.staleTimer.unref?.();
   }
