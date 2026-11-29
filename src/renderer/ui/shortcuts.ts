@@ -40,6 +40,9 @@ export function shortcutsHtml() {
   ].join('')) + group('keys.results', [
     row(t('side.qRowMenu'), isMac ? ['⇧', 'F10'] : ['Shift', 'F10']),
     row(t('open.worker'), ['↵']),
+  ].join('')) + group('keys.board', [
+    row(t('keys.boardMove'), ['←→↑↓']),
+    row(t('keys.boardOpen'), ['↵']),
   ].join('')) + group('keys.any', [
     row(t('next.tip'), [mod, 'I']),
     row(t('next.prev'), isMac ? ['⇧', '⌘', 'I'] : ['Ctrl', 'Shift', 'I']),
@@ -48,7 +51,7 @@ export function shortcutsHtml() {
     row(t('keys.openEditor'), [mod, 'O']),
     row(t('pane.beside'), [mod, '\\']),
     row(t('keys.findSaid'), [mod, 'F']),
-    row(t('keys.view'), [mod, '1–4']),
+    row(t('keys.view'), [mod, '1–5']),
     row(t('keys.usage'), isMac ? ['⇧', '⌘', 'U'] : ['Ctrl', 'Shift', 'U']),
     row(t('sq.title'), [mod, 'J']),
     row(t('term.title'), [isMac ? '⌃' : 'Ctrl', '`']),

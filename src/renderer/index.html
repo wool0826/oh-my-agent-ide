@@ -106,7 +106,7 @@
   <header class="toolbar drag">
     <button class="tbtn plain nodrag" id="side-toggle" data-action="side-toggle" aria-controls="side"><svg aria-hidden="true"><use href="#s-side-l"/></svg></button>
     <span class="seg seg-glass nodrag" id="views" role="tablist" aria-label="Views" data-i18n-aria="aria.views">
-      <button role="tab" data-v="chat" aria-selected="true" tabindex="0" data-i18n="nav.chat">Chat</button><button role="tab" data-v="worker" aria-selected="false" tabindex="-1">Worker</button><button role="tab" data-v="repo" aria-selected="false" tabindex="-1" data-i18n="nav.repo">Repositories</button><button role="tab" data-v="memory" aria-selected="false" tabindex="-1" data-i18n="nav.memory">Memory</button>
+      <button role="tab" data-v="chat" aria-selected="true" tabindex="0" aria-label="Chat" data-i18n-aria="nav.chat"><svg class="sym vic" aria-hidden="true"><use href="#s-chat"/></svg><span class="vl" data-i18n="nav.chat">Chat</span></button><button role="tab" data-v="worker" aria-selected="false" tabindex="-1" aria-label="Worker"><svg class="sym vic" aria-hidden="true"><use href="#s-cpu"/></svg><span class="vl">Worker</span></button><button role="tab" data-v="repo" aria-selected="false" tabindex="-1" aria-label="Repositories" data-i18n-aria="nav.repo"><svg class="sym vic" aria-hidden="true"><use href="#e-repo"/></svg><span class="vl" data-i18n="nav.repo">Repositories</span></button><button role="tab" data-v="memory" aria-selected="false" tabindex="-1" aria-label="Memory" data-i18n-aria="nav.memory"><svg class="sym vic" aria-hidden="true"><use href="#e-memory"/></svg><span class="vl" data-i18n="nav.memory">Memory</span></button><button role="tab" data-v="board" aria-selected="false" tabindex="-1" aria-label="Board" data-i18n-aria="nav.board"><svg class="sym vic" aria-hidden="true"><use href="#s-side-q"/></svg><span class="vl" data-i18n="nav.board">Board</span></button>
     </span>
     <button class="tbtn wide nodrag" id="next-btn" data-action="next-waiting" hidden><span class="ic k-ask" aria-hidden="true"><svg><use href="#g-ask"/></svg></span><span class="n" id="next-count"></span></button>
     <button class="tbtn nodrag" id="cmdk-btn" data-action="cmdk-open" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#s-search"/></svg></button>
@@ -205,6 +205,9 @@
     <div class="lst scroll" id="mem-list"></div>
   </main>
   <aside class="inspector view" aria-label="Right sidebar" data-i18n-aria="ins.tabs" data-view="memory" id="mem-ins" hidden></aside>
+
+  <!-- board (14A): no right sidebar of its own -->
+  <main class="content view" data-view="board" id="board-main" aria-label="Board" data-i18n-aria="nav.board" hidden></main>
   <div class="rz nodrag" id="rz-ins" role="separator" aria-label="Resize the sidebar" data-i18n-aria="aria.resize" aria-orientation="vertical" aria-controls="chat-ins wk-ins repo-ins mem-ins" tabindex="0"></div>
 </div>
 

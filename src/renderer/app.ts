@@ -22,6 +22,7 @@ import { menuPlace } from '../shared/menu';
 import { addAuto, cancelAddAuto, pickAutoField, addFiles, addMemo, editAuto, saveAuto, pasteFiles, askMemoDel, Box, checkAway, markSeen, olderChat, removeMemo, bindBranches, renderChat, renderChatInspector, rootEl, renderChips, renderDispatcherStatus, tickDispatcher, saveSug, setAway, spendHtml, updateSendButton, visibleAutos, markDecision, decisionCard, tickDecisions } from './ui/chat';
 import { closeShortcuts, openShortcuts, shortcutsOpen } from './ui/shortcuts';
 import { bindQueueDrag, moveTask, queueKeys, queueMenuHtml } from './ui/queue';
+import { bindBoard, boardKeys, pickBoardCol, renderBoard } from './ui/board';
 import { copyRequest, leaveRerun, rerun, rerunInComposer, rerunMenuHtml, rerunnable } from './ui/rerun';
 import { closeShot, markBrokenShot, openShot, pickAxis, shotOpen, showShot, stepShot } from './ui/shotview';
 import { cardKey, keyAnswer } from '../shared/decisionView';
@@ -45,7 +46,7 @@ import { copyValue, folderThere, loadEditors, openFolder, openMenuHtml, rowOpenI
 import { besideKey, bindPanes, closePaneOf, keepPanes, openBesideOf, paneKey, renderPair, toggleBesideKey } from './ui/split';
 import { bindDiffKeys, foldAll, goTo, setLayout, setSeen, showFocused, startFileComment, toggleFold, watchDiffWidth } from './ui/diffView';
 import { closePublish, copyExport, exportMenuHtml, exportPartChanged, openPublish, publishGo, publishOpen, saveExport } from './ui/exportMd';
-import { applyPanels, closeDrawer, hideUsagePop, hideUsageSoon, hoverUsage, renderAccountsOff, renderSidebar, renderUsage, showUsagePop, togglePanel, toggleUsagePin, usagePop } from './ui/sidebar';
+import { applyPanels, boardRail, closeDrawer, hideUsagePop, hideUsageSoon, hoverUsage, renderAccountsOff, renderSidebar, renderUsage, showUsagePop, togglePanel, toggleUsagePin, usagePop } from './ui/sidebar';
 import { initResize } from './ui/resize';
 import { initSwipe } from './ui/swipe';
 import { initTip } from './ui/tip';
@@ -72,13 +73,31 @@ export function focusComposer() {
 }
 
 /** Shows a view tab. Navigation goes through go(), which calls this. */
+/** The board was on screen at the last setView (ui.view is already the new one when it is called from go()). */
+let onBoard = false;
+
 export function setView(v: View) {
   ui.view = v;
+  // The board lists what the sidebar does: the sidebar folds to its rail while the board is on (14A), and goes back to
+  // the user's choice after it.
+  const enter = v === 'board' && !onBoard;
+  if ((v === 'board') !== onBoard) { onBoard = v === 'board'; boardRail(); }
   // One Tab stop (K1): the chosen view's tab; ←/→, Home and End choose another (the tablist keys below).
   document.querySelectorAll<HTMLButtonElement>('#views button').forEach((b) => { b.setAttribute('aria-selected', String(b.dataset.v === v)); b.tabIndex = b.dataset.v === v ? 0 : -1; });
   document.querySelectorAll<HTMLElement>('.view').forEach((el) => { el.hidden = el.dataset.view !== v; });
   if (v === 'memory') void loadMemory();
   renderAll(true);
+  // The focus left in the view just hidden (or on nothing) goes to the board's start card; one on the view tabs stays.
+  // Again a frame later: the hidden view's control can still hold it at the first try.
+  if (enter) {
+    const focusStart = () => {
+      const a = document.activeElement;
+      if (ui.view !== 'board' || (a && a !== document.body && !a.closest('[hidden]'))) return;
+      document.querySelector<HTMLElement>('#board-main .bmain[tabindex="0"]')?.focus({ preventScroll: true });
+    };
+    focusStart();
+    requestAnimationFrame(focusStart);
+  }
 }
 
 /**
@@ -115,6 +134,7 @@ export function renderAll(force = false, parts: ReadonlySet<Part> | null = null)
   if (ui.view === 'worker' && draw('workers')) { keepPanes(); renderWorkerList(); renderSession(force); renderPair(force); renderWorkerInspector(); }
   if (ui.view === 'repo' && draw('repos')) renderRepos();
   if (ui.view === 'memory' && force) renderMemory();
+  if (ui.view === 'board' && (draw('frame') || draw('workers'))) renderBoard();
   if (focused && focusKey && !focused.isConnected && document.activeElement === document.body) focusRoot?.querySelector<HTMLElement>(focusKey)?.focus({ preventScroll: true });
 }
 
@@ -794,7 +814,7 @@ export async function act(el: HTMLElement, e: Event) {
       const menu = $('#ctxmenu');
       if (!menu.hidden && menu.dataset.for === `queue:${id}`) { closeCtxMenu(true); break; }
       // Shown only on hover or focus: a button that is not drawn puts the menu at its row.
-      const r = (el.offsetParent ? el : el.closest<HTMLElement>('.q-row') ?? el).getBoundingClientRect();
+      const r = (el.offsetParent ? el : el.closest<HTMLElement>('.q-row, .bcard') ?? el).getBoundingClientRect();
       openQueueMenu(id, (w) => r.right - w, r.bottom + 4, el);
       break;
     }
@@ -808,8 +828,10 @@ export async function act(el: HTMLElement, e: Event) {
       break;
     }
     case 'res-rerun': void rerun(id, 'again'); break;
-    case 'res-rerun-edit': rerunInComposer(id, 'again'); break;
-    case 'res-duplicate': rerunInComposer(id, 'copy'); break;
+    // From the board (14A) the request goes to the Dispatcher's composer, on the chat.
+    case 'res-rerun-edit': if (ui.view !== 'chat') go({ view: 'chat' }); rerunInComposer(id, 'again'); break;
+    case 'res-duplicate': if (ui.view !== 'chat') go({ view: 'chat' }); rerunInComposer(id, 'copy'); break;
+    case 'board-col': pickBoardCol(el.dataset.v); break;
     case 'res-copy-request': copyRequest(id); break;
     case 'queue-move': { const v = el.dataset.v; if (v === 'next' || v === 'top' || v === 'pin') void moveTask(id, v); break; }
     case 'queue-clear': ui.cancelAsk = { ids: [], all: true }; renderCancelDialog(); break;
@@ -1528,8 +1550,8 @@ export function init() {
     }
     // F6 and Shift+F6: the other pane.
     if (e.key === 'F6' && !mod && !e.altKey && !covered && paneKey()) { e.preventDefault(); return; }
-    if (mod && /^[1-4]$/.test(e.key) && covered) e.preventDefault();
-    else if (mod && /^[1-4]$/.test(e.key)) { e.preventDefault(); go({ view: (['chat', 'worker', 'repo', 'memory'] as const)[Number(e.key) - 1] }); }
+    if (mod && /^[1-5]$/.test(e.key) && covered) e.preventDefault();
+    else if (mod && /^[1-5]$/.test(e.key)) { e.preventDefault(); go({ view: (['chat', 'worker', 'repo', 'memory', 'board'] as const)[Number(e.key) - 1] }); }
     const dir = navKey(e);
     if (dir) { e.preventDefault(); navStep(dir, 'key'); }
   });
@@ -1545,6 +1567,17 @@ export function init() {
     }
   });
   bindQueueDrag();
+  // The board (14A): arrows between cards; on a waiting card the queue's keys and Shift+F10, on a done card its menu.
+  bindBoard();
+  $('#board-main').addEventListener('keydown', (e) => {
+    if (queueKeys(e) || boardKeys(e)) return;
+    const card = (e.target as HTMLElement).closest<HTMLElement>('.bcard[data-ctx]');
+    if (!card || !e.shiftKey || e.key !== 'F10' || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    const r = card.getBoundingClientRect();
+    if (card.dataset.ctx === 'queue') openQueueMenu(card.dataset.id!, r.left + 16, r.bottom);
+    else if (rerunnable(card.dataset.task)) openResultMenu(card.dataset.task!, r.left + 16, r.bottom);
+  });
 
   // Context menu on auto-answers, sidebar Worker rows and queued tasks
   document.addEventListener('contextmenu', (e) => {

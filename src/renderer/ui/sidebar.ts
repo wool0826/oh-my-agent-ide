@@ -607,6 +607,8 @@ export function applyPanels() {
   win.classList.toggle('side-min', ui.sideMin);
   win.classList.toggle('ins-min', ui.insMin);
   win.classList.toggle('ins-over', ui.drawer);
+  // The board has no right sidebar of its own (14A): its column closes and its button is off.
+  win.classList.toggle('board-on', ui.view === 'board');
   applyWidths();
   const left = $('#side-toggle');
   const leftTip = t(ui.sideMin ? 'side.expand' : 'side.collapse');
@@ -628,12 +630,23 @@ export function applyPanels() {
   setTip(right, rightTip, key);
   right.setAttribute('aria-label', rightTip);
   right.setAttribute('aria-expanded', String(!ui.insMin));
+  (right as HTMLButtonElement).disabled = ui.view === 'board';
+  viewTips();
   const next = $('#next-btn');
   next.hidden = !n;
   $('#next-count').textContent = n ? String(n) : '';
   setTip(next, t('next.tip'), isMac ? '⌘I' : 'Ctrl+I');
   next.setAttribute('aria-label', `${t('next.tip')} ${n}`);
   syncBadge(n);
+}
+
+/** In a narrow window the view tabs are icons (styles.css): each says its name and key on hover. */
+export function viewTips() {
+  const icons = window.matchMedia('(max-width: 900px)').matches;
+  document.querySelectorAll<HTMLElement>('#views button').forEach((b, i) => {
+    if (icons) setTip(b, b.getAttribute('aria-label') ?? '', isMac ? `⌘${i + 1}` : `Ctrl+${i + 1}`);
+    else setTip(b, '');
+  });
 }
 
 let badgeKey = '';
@@ -670,11 +683,17 @@ function syncBadge(n: number) {
 
 export let sideAnim: number | undefined;
 
+/** The left sidebar as a view wants it: a rail on the board (14A), else as the window's width and the user put it. */
+export function boardRail() {
+  ui.sideMin = ui.view === 'board' || ui.rail || stored('oma.sideMin');
+}
+
 /** `keep`: the choice is remembered for the next start; a drawer closing by itself is not. */
 export function togglePanel(which: 'side' | 'ins', keep = true) {
   if (which === 'side') {
     ui.sideMin = !ui.sideMin;
-    if (!ui.rail) store('oma.sideMin', ui.sideMin);
+    // On the board the rail is its own: the choice kept is the one made elsewhere.
+    if (!ui.rail && ui.view !== 'board') store('oma.sideMin', ui.sideMin);
     // The sidebar's new content fades in only for this change: every later state update rebuilds it and must not fade.
     const win = $('#win');
     win.classList.add('side-anim');
@@ -704,7 +723,7 @@ export function applyNarrow(): boolean {
   }
   if (n.rail !== ui.rail) {
     ui.rail = n.rail;
-    ui.sideMin = n.rail || stored('oma.sideMin');
+    ui.sideMin = n.rail || ui.view === 'board' || stored('oma.sideMin');
     changed = true;
   }
   if (changed) { applyPanels(); if (S) renderSidebar(); }

@@ -1,4 +1,5 @@
 // Moving tasks in the sidebar's queue (11B): the row menu, Alt+arrows and P on a focused row, and dragging a row.
+// The board's waiting column (14A) is the same line: its cards take the same keys and drag.
 // What a move does is shared/queue.ts moveQueued; main applies it (queue:move) and the queue redraws from the state.
 import { dropBefore, moveQueued, type QueueMove } from '../../shared/queue';
 import { queueOrder } from '../../shared/slots';
@@ -51,7 +52,7 @@ export function queueMenuHtml(id: string) {
 
 /** Alt+Up/Down, Alt+Shift+Up and P on a focused queue row. Says whether the key was taken. */
 export function queueKeys(e: KeyboardEvent): boolean {
-  const row = (e.target as HTMLElement).closest<HTMLElement>('#side .q-row[data-id]');
+  const row = (e.target as HTMLElement).closest<HTMLElement>('#side .q-row[data-id], #board-main .bcard[data-ctx="queue"][data-id]');
   if (!row || e.ctrlKey || e.metaKey) return false;
   const id = row.dataset.id!;
   let move: QueueMove | null = null;
@@ -68,17 +69,23 @@ export function queueKeys(e: KeyboardEvent): boolean {
 // Dragging: the rows may be drawn again while a row is dragged, so the drag keeps ids and finds the rows each time.
 // The drop line is its own element over the page.
 
-interface Drag { id: string; x: number; y: number; on: boolean; before: string | null | undefined; ok: boolean }
+/** `board`: dragged on the board's waiting column, else in the sidebar's queue. */
+interface Drag { id: string; x: number; y: number; on: boolean; before: string | null | undefined; ok: boolean; board: boolean }
 let dragging: Drag | null = null;
 
-/** The rows of the line, top to bottom. */
+const ROWS = { side: '#side .q-line .q-row[data-id]', board: '#board-main .q-board .bcard.q-card[data-id]' };
+
+/** The rows of the line, top to bottom, where the drag is. */
 function lineRows() {
-  return [...document.querySelectorAll<HTMLElement>('#side .q-line .q-row[data-id]')];
+  return [...document.querySelectorAll<HTMLElement>(dragging?.board ? ROWS.board : ROWS.side)];
 }
 
 function markDrag() {
-  for (const r of document.querySelectorAll('#side .q-row.drag')) r.classList.remove('drag');
-  if (dragging?.on) document.querySelector(`#side .q-row[data-id="${CSS.escape(dragging.id)}"]`)?.classList.add('drag');
+  for (const r of document.querySelectorAll('#side .q-row.drag, #board-main .bcard.drag')) r.classList.remove('drag');
+  document.querySelector('#board-main .bcol[data-col="wait"]')?.classList.toggle('drop', !!dragging?.on && dragging.board);
+  if (!dragging?.on) return;
+  const sel = dragging.board ? `#board-main .bcard[data-ctx="queue"][data-id="${CSS.escape(dragging.id)}"]` : `#side .q-row[data-id="${CSS.escape(dragging.id)}"]`;
+  document.querySelector(sel)?.classList.add('drag');
 }
 
 function dropLine(): HTMLElement {
@@ -142,15 +149,21 @@ const onUp = () => endDrag(true);
 const onCancel = () => endDrag(false);
 const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); endDrag(false); } };
 
-/** A row of the queue follows the pointer once it moves a few pixels with the button down; Escape drops nothing. */
+/**
+ * A row of the queue, or a card of the board's line, follows the pointer once it moves a few pixels with the button
+ * down; Escape drops nothing.
+ */
 export function bindQueueDrag() {
-  $('#side').addEventListener('pointerdown', (e) => {
-    const row = (e.target as HTMLElement).closest<HTMLElement>('.q-row[data-id]');
-    if (!row || e.button !== 0 || (e.target as HTMLElement).closest('.row-acts')) return;
-    dragging = { id: row.dataset.id!, x: e.clientX, y: e.clientY, on: false, before: undefined, ok: false };
-    document.addEventListener('pointermove', onMove, true);
-    document.addEventListener('pointerup', onUp, true);
-    document.addEventListener('pointercancel', onCancel, true);
-    document.addEventListener('keydown', onKey, true);
-  });
+  $('#side').addEventListener('pointerdown', (e) => startDrag(e, '.q-row[data-id]', '.row-acts', false));
+  $('#board-main').addEventListener('pointerdown', (e) => startDrag(e, '.bcard.q-card[data-id]', '.bacts', true));
+}
+
+function startDrag(e: PointerEvent, rowSel: string, actsSel: string, board: boolean) {
+  const row = (e.target as HTMLElement).closest<HTMLElement>(rowSel);
+  if (!row || e.button !== 0 || (e.target as HTMLElement).closest(actsSel)) return;
+  dragging = { id: row.dataset.id!, x: e.clientX, y: e.clientY, on: false, before: undefined, ok: false, board };
+  document.addEventListener('pointermove', onMove, true);
+  document.addEventListener('pointerup', onUp, true);
+  document.addEventListener('pointercancel', onCancel, true);
+  document.addEventListener('keydown', onKey, true);
 }

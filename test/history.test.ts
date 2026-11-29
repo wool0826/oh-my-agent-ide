@@ -134,6 +134,6 @@ test('history: a gone Worker or repository is deselected in the last screen', ()
 test('history: a kept screen that is not one is ignored', () => {
   const there = { worker: () => true, repo: () => true };
   assert.equal(restoreScreen(null, there), null);
-  assert.equal(restoreScreen({ view: 'board' }, there), null);
+  assert.equal(restoreScreen({ view: 'calendar' }, there), null);
   assert.deepEqual(restoreScreen({ view: 'worker', wTab: 'x', wOpen: 'yes' }, there), scr({ view: 'worker' }));
 });
