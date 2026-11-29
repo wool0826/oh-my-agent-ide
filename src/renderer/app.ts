@@ -24,12 +24,12 @@ import { closeShortcuts, openShortcuts, shortcutsOpen } from './ui/shortcuts';
 import { bindQueueDrag, moveTask, queueKeys, queueMenuHtml } from './ui/queue';
 import { bindBoard, boardKeys, pickBoardCol, renderBoard } from './ui/board';
 import { copyRequest, leaveRerun, rerun, rerunInComposer, rerunMenuHtml, rerunnable } from './ui/rerun';
-import { closeShot, markBrokenShot, openShot, pickAxis, shotOpen, showShot, stepShot } from './ui/shotview';
+import { closeShot, markBrokenShot, openShot, pickAxis, shotOpen, shotZoomKey, showShot, stepShot, wireShotZoom, zoomShot } from './ui/shotview';
 import { cardKey, keyAnswer } from '../shared/decisionView';
 import { closePop, markFont, openFontPicker, pop, popKeys, stepValue, syncStep } from './ui/controls';
 import { leaveShell, pickShellFolder, shellInput, shellKeys, shellRepo, toggleShellAsk } from './ui/shell';
 import { closeCpop, cpopKeys, historyKeys, historyTyped, rememberSent } from './ui/cpop';
-import { $, ACTS, announce, isMac, applyStaticText, call, esc, hhmm, ide, lang, markBad, onScroll, Pane, playSound, readState, actedSinceWholeDraw, renderReply, replyText, S, scrollQuietly, setS, setSendErr, shownOf, store, swapIn, sym, t, task, toast, tryCall, ui, worker, workerTask, skipSameHtml, userActed } from './ui/core';
+import { $, ACTS, announce, applyStaticText, call, esc, hhmm, ide, lang, markBad, onScroll, Pane, playSound, readState, actedSinceWholeDraw, renderReply, replyText, S, scrollQuietly, setS, setSendErr, shownOf, store, swapIn, sym, t, task, toast, tryCall, ui, worker, workerTask, skipSameHtml, userActed } from './ui/core';
 import { midPath } from '../shared/pathText';
 import type { Mention } from '../shared/types';
 import { drawComposerChips, dropMentionChip, mentionKeys, mentionsChanged, mentionsSent, mentionTyped, openMentionChips, withMentions } from './ui/mentions';
@@ -845,6 +845,7 @@ export async function act(el: HTMLElement, e: Event) {
     case 'shot-pick': showShot(Number(el.dataset.i)); break;
     case 'shot-axis': pickAxis(el); break;
     case 'shot-close': closeShot(); break;
+    case 'shot-zoom': zoomShot(Number(el.dataset.d)); break;
     case 'confirm-ok': await confirmOk(); break;
     case 'worker-unarchive': await call('worker:unarchive', id); break;
     case 'worker-msg': openWorker(id); setTimeout(() => $('#ws-input').focus(), 30); break;
@@ -1121,9 +1122,6 @@ export function bindComposer(box: Box, formSel: string, inputSel: string, send: 
   input.addEventListener('blur', () => closeCpop(box));
   // Files copied in Explorer or Finder attach as if dropped here.
   input.addEventListener('paste', (e) => pasteFiles(box, e));
-  // The + at the left of the bar picks files with the system's dialog; they attach as a drop does.
-  const att = form.querySelector<HTMLButtonElement>('.att');
-  if (att) { att.dataset.tipKey = isMac ? '⌘U' : 'Ctrl+U'; att.addEventListener('click', () => pickFiles(box)); }
   input.addEventListener('keydown', (e) => {
     if (cpopKeys(e, box)) return;
     if (mentionKeys(e, box)) return;
@@ -1178,37 +1176,10 @@ export function bindComposer(box: Box, formSel: string, inputSel: string, send: 
   })());
 }
 
-/** The composer on screen that takes files: the chat's, or the open Worker's. None while Settings covers it. */
-const fileTarget = (): Box | null => (ui.settingsShown ? null : ui.view === 'chat' ? 'chat' : ui.view === 'worker' && ui.wOpen && ui.wSel ? 'ws' : null);
-
-/** The system's file dialog for a composer (item 1A): the files it picks attach as dropped ones do, and the field gets the focus back. */
-// The Worker composer is shared: the files are for the Worker that was on screen when the dialog opened.
-let pickFor: { box: Box; worker: string | null } = { box: 'chat', worker: null };
-export function pickFiles(box: Box) {
-  // A shell line takes no files, so the + is hidden then and Ctrl/Cmd+U does nothing.
-  if (box === 'chat' && ui.shell) return;
-  pickFor = { box, worker: box === 'ws' ? ui.wSel : null };
-  $<HTMLInputElement>('#att-file').click();
-}
-
-function bindPicker() {
-  const fi = $<HTMLInputElement>('#att-file');
-  fi.addEventListener('change', () => {
-    const { box, worker } = pickFor;
-    const files = fi.files;
-    // Another Worker on screen by now: its composer does not take them.
-    if (box === 'ws' && ui.wSel !== worker) { fi.value = ''; return; }
-    addFiles(box, files);
-    fi.value = '';
-    if (fileTarget() === box) $(box === 'chat' ? '#chat-input' : '#ws-input').focus();
-  });
-}
-
 /** Files dropped anywhere go to the visible composer; never let the window navigate to them. */
 export function bindDrop() {
   let depth = 0;
-  const target = fileTarget;
-  bindPicker();
+  const target = (): Box | null => (ui.settingsShown ? null : ui.view === 'chat' ? 'chat' : ui.view === 'worker' && ui.wOpen && ui.wSel ? 'ws' : null);
   const setHot = (on: boolean) => {
     const box = target();
     document.querySelectorAll('.composer').forEach((c) => c.classList.remove('drop'));
@@ -1248,6 +1219,7 @@ export function init() {
   initTip();
   // An image that fails to load does not bubble its error: listen while it goes down.
   document.addEventListener('error', markBrokenShot, true);
+  wireShotZoom();
   document.addEventListener('click', (e) => {
     const tgt = e.target as HTMLElement;
     const segBtn = tgt.closest<HTMLButtonElement>('[data-segc]');
@@ -1407,12 +1379,12 @@ export function init() {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'KeyI' && !ui.settingsShown && $('#dlg').hidden && !shotOpen()) { e.preventDefault(); goWaiting(e.shiftKey ? -1 : 1); return; }
     // Ctrl/Cmd+Shift+U: the usage popover, held open with the focus in it (T-0180), and closed again.
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'KeyU' && !ui.settingsShown && $('#dlg').hidden) { e.preventDefault(); toggleUsagePin(true); return; }
-    // Ctrl/Cmd+U: the file dialog for the composer on screen, as its + button.
-    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyU' && $('#dlg').hidden && !shotOpen()) { const box = fileTarget(); if (box) { e.preventDefault(); pickFiles(box); return; } }
     // Ctrl/Cmd+Shift+E: publish the open Worker's work (item 12A). Only on its screen, with nothing else on top.
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'KeyE' && !ui.settingsShown && $('#dlg').hidden && !shotOpen() && ui.view === 'worker' && ui.wOpen && worker(ui.wSel)) { e.preventDefault(); void openPublish(ui.wSel!); return; }
     // An open screenshot goes to the report's previous or next one with the arrow keys.
     if (shotOpen() && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); stepShot(e.key === 'ArrowLeft' ? -1 : 1); return; }
+    // + - 0 zoom an open screenshot in, out and back to fit (T-0201).
+    if (shotZoomKey(e)) return;
     // Ctrl/Cmd+/ opens the list of keys, and closes it.
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'Slash') { e.preventDefault(); if (shortcutsOpen()) closeShortcuts(); else if (!ui.settingsShown) openShortcuts(); return; }
     // Ctrl/Cmd+J: the side question, over the chat. Again from inside it, it goes back behind its button.

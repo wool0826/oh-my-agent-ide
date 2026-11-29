@@ -266,3 +266,75 @@ flow('the images a user attaches get previews that open in the same view as a re
   await app.key('Escape', 'Escape', 27);
   await app.until("document.querySelector('#dlg').hidden", 'the picture closed again');
 });
+
+flow('an opened screenshot zooms with the wheel, a pinch, the keys, the buttons and a double click, and pans when zoomed (T-0201)', {}, async (app) => {
+  // A picture of the window: larger than the view, so it opens shrunk to fit.
+  const dir = path.join(app.home, 'zoom');
+  fs.mkdirSync(dir);
+  const png = Buffer.from((await app.capture()).result.data, 'base64');
+  const one = path.join(dir, 'board-before.png'), two = path.join(dir, 'board-after.png');
+  fs.writeFileSync(one, png);
+  fs.writeFileSync(two, png);
+  await app.evaluate(`await window.ide.call('chat:send', 'Zoom', ${JSON.stringify([one, two])}); return 1;`);
+  const ME = '#chat-thread .bub.me .shots .shot';
+  await app.until(`[...document.querySelectorAll('${ME} img')].filter((i) => i.complete && i.naturalWidth > 0).length === 2`, 'both pictures in the message');
+  await app.click(`${ME}[data-path$="board-before.png"]`);
+  const IMG = `${DLG} .shot-img.z img`;
+  const state = `return window.__zoom()`;
+  const define = `window.__zoom = () => { const i = document.querySelector('${IMG}'), p = i.parentElement, r = i.getBoundingClientRect(), b = p.getBoundingClientRect();
+    return { pct: document.querySelector('${DLG} .shot-pct').textContent, w: r.width, left: r.left - b.left, top: r.top - b.top, boxW: p.clientWidth, boxH: p.clientHeight, h: r.height, pan: p.classList.contains('pan'),
+      out: document.querySelector('${DLG} [data-action="shot-zoom"][data-d="-1"]').disabled, scrollY: document.scrollingElement.scrollTop }; }; return 1;`;
+  await app.evaluate(define);
+  // Measured once the view has finished opening (it grows in).
+  await app.until(`!!document.querySelector('${IMG}') && !document.querySelector('#dlg').getAnimations({ subtree: true }).length`, 'the picture opened and fitted');
+  const fit = await app.evaluate(state);
+  // Fitted: whole and centred, below 100%, nothing to zoom out to.
+  assert.ok(fit.w <= fit.boxW + 0.5 && fit.h <= fit.boxH + 0.5, JSON.stringify(fit));
+  assert.ok(Math.abs(fit.left * 2 + fit.w - fit.boxW) < 1 && Math.abs(fit.top * 2 + fit.h - fit.boxH) < 1, JSON.stringify(fit));
+  assert.match(fit.pct, /^\d+%$/);
+  assert.ok(parseInt(fit.pct) < 100 && fit.out && !fit.pan, JSON.stringify(fit));
+
+  // + zooms in, - out again, 0 back to fit.
+  await app.key('Equal', '+', 187, 8);
+  await app.until(`window.__zoom().w > ${fit.w + 1}`, 'the + key zoomed in');
+  await app.key('Minus', '-', 189);
+  await app.until(`window.__zoom().pct === '${fit.pct}'`, 'the - key zoomed back out');
+  // The buttons do the same.
+  await app.click(`${DLG} [data-action="shot-zoom"][data-d="1"]`);
+  await app.until(`window.__zoom().w > ${fit.w + 1}`, 'the zoom-in button');
+  // The zoom-out button disabled by its own press keeps the focus in the view.
+  await app.evaluate(`const b = document.querySelector('${DLG} [data-action="shot-zoom"][data-d="-1"]'); b.focus(); b.click(); return 1;`);
+  await app.until(`window.__zoom().pct === '${fit.pct}' && document.querySelector('${DLG}').contains(document.activeElement)`, 'fitted, with the focus still in the view');
+  await app.key('Equal', '+', 187, 8);
+  await app.until(`window.__zoom().w > ${fit.w + 1}`, 'zoomed in again');
+  await app.key('Digit0', '0', 48);
+  await app.until(`window.__zoom().pct === '${fit.pct}'`, 'the 0 key fitted it');
+
+  // A double click shows it at 100%, with the point under the pointer kept, and can be dragged; again, fitted.
+  await app.evaluate(`const p = document.querySelector('${DLG} .shot-img'), b = p.getBoundingClientRect(); p.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: b.left + b.width / 2, clientY: b.top + b.height / 2 })); return 1;`);
+  await app.until(`window.__zoom().pct === '100%'`, 'a double click zoomed to 100%');
+  const z = await app.evaluate(state);
+  assert.ok(z.pan && z.left < 0, JSON.stringify(z));
+  await app.drag(`${DLG} .shot-img`, 120, { dy: 0 });
+  await app.until(`window.__zoom().left > ${z.left + 60}`, 'the drag panned it');
+  assert.ok((await app.evaluate(state)).left <= 0.5, 'no gap at the left edge');
+  await app.evaluate(`const p = document.querySelector('${DLG} .shot-img'); p.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: 10, clientY: 10 })); return 1;`);
+  await app.until(`window.__zoom().pct === '${fit.pct}'`, 'a second double click fitted it');
+
+  // The wheel zooms at the pointer, a pinch (ctrl + wheel) too, and neither scrolls or zooms the page behind.
+  const ratio = await app.evaluate('return window.devicePixelRatio');
+  const mid = await app.evaluate(`const b = document.querySelector('${DLG} .shot-img').getBoundingClientRect(); return { x: Math.round(b.left + b.width / 3), y: Math.round(b.top + b.height / 3) };`);
+  await app.cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: mid.x, y: mid.y, deltaX: 0, deltaY: -240 });
+  await app.until(`window.__zoom().w > ${fit.w + 1}`, 'the wheel zoomed in');
+  const wheeled = await app.evaluate(state);
+  await app.cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: mid.x, y: mid.y, deltaX: 0, deltaY: -20, modifiers: 2 });
+  await app.until(`window.__zoom().w > ${wheeled.w + 1}`, 'a pinch zoomed in further');
+  assert.equal(await app.evaluate('return window.devicePixelRatio'), ratio, 'the page itself not zoomed');
+  assert.equal((await app.evaluate(state)).scrollY, 0);
+
+  // The next image opens fitted again; the order and Escape still hold.
+  await app.key('ArrowRight', 'ArrowRight', 39);
+  await app.until(`decodeURIComponent(document.querySelector('${DLG} .shot-img img').src).endsWith('board-after.png') && window.__zoom().pct === '${fit.pct}'`, 'the next picture, fitted');
+  await app.key('Escape', 'Escape', 27);
+  await app.until("document.querySelector('#dlg').hidden", 'the picture closed');
+});

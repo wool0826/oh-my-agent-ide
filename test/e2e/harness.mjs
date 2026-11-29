@@ -175,12 +175,7 @@ export async function launch({ settings = {}, repos = [], gh = {}, files = {}, e
   }
   let id = 0;
   const waiting = new Map();
-  // Who waits for a DevTools event (nextEvent).
-  const listeners = new Set();
-  const onMessage = (e) => {
-    const m = JSON.parse(e.data);
-    if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); } else if (m.method) for (const l of [...listeners]) l(m);
-  };
+  const onMessage = (e) => { const m = JSON.parse(e.data); if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); } };
   ws.addEventListener('message', onMessage);
   const send = (method, params = {}) => new Promise((r) => { const i = ++id; waiting.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
 
@@ -295,15 +290,6 @@ export async function launch({ settings = {}, repos = [], gh = {}, files = {}, e
     }
   }
 
-  /** The params of the next DevTools event by that name (Page.fileChooserOpened, for one). Ask before what sends it. */
-  function nextEvent(method, what = method, timeoutMs = 20_000) {
-    return new Promise((resolve, reject) => {
-      const l = (m) => { if (m.method !== method) return; listeners.delete(l); clearTimeout(late); resolve(m.params); };
-      const late = setTimeout(() => { listeners.delete(l); reject(new Error(`Timed out after ${timeoutMs} ms waiting for: ${what}`)); }, timeoutMs);
-      listeners.add(l);
-    });
-  }
-
   /** Changes the gh stand-in's file (a PR, who is signed in) under the lock the stand-in takes. */
   async function ghEdit(change) {
     const lock = `${ghFile}.lock`;
@@ -328,7 +314,6 @@ export async function launch({ settings = {}, repos = [], gh = {}, files = {}, e
     capture,
     /** A raw DevTools protocol call (IME composition, for one). */
     cdp: send,
-    nextEvent,
     /** Presses a key as the keyboard does (trusted events to the focused element). modifiers: 2 Ctrl, 4 Meta. */
     async key(code, key, vk, modifiers = 0) {
       await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', code, key, windowsVirtualKeyCode: vk, modifiers });

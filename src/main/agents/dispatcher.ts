@@ -20,8 +20,6 @@ import { busyWith } from '../../shared/currentTask';
 import { COMPARE_NOTE, compareModels } from '../../shared/compare';
 import { createDecision } from '../decisions';
 import { remember, searchMemory, memoryDigest } from '../memory';
-import { HISTORY_TOOL, searchHistory } from '../history';
-import { HISTORY_MAX } from '../../shared/historySearch';
 import { memoryDirFor, searchClaudeMemory, userRulesSection } from '../claudeContext';
 import { registerRepo } from '../repos';
 import { paths } from '../paths';
@@ -398,8 +396,6 @@ function boardTools(d: Dispatcher) {
         const lines = [...ide, ...cc];
         return ok(lines.length ? lines.join('\n') : 'Nothing relevant in memory.');
       }),
-      tool('search_history', HISTORY_TOOL, { query: z.string(), limit: z.number().int().min(1).max(HISTORY_MAX).optional() },
-        async (a) => ok(await searchHistory(a.query, a.limit))),
       tool('task_detail', 'Show one task\'s instructions, status, result and spend.', { task_id: z.string() }, async (a) => {
         const task = store.task(a.task_id);
         if (!task) return fail('No such task.');
@@ -492,7 +488,7 @@ export function systemPrompt(codex = false) {
     '3. If the user names a repo with @name, use it; otherwise pick by description. If unclear, ask with request_decision. Requests like "register this" use register_repo.',
     '4. Model: opus by default; fable only for deep design work such as architecture or large structural changes.',
     '5. Put anything the user must decide into the decision inbox with request_decision: a short question, and what, why, risk and outcome as one-line phrases the card shows as they are; the long background goes in context. Ask back in chat only when you cannot understand the request.',
-    '6. Save preferences, principles and repository traits the user states with remember. Use recall when you need a basis for a judgment, and search_history to find what was said or done in past conversations (dated excerpts, not current facts).',
+    '6. Save preferences, principles and repository traits the user states with remember. Use recall when you need a basis for a judgment.',
     `7. ${loadSettings().effortPerTask ? `Effort on create_task: omit it for ordinary work (the default is ${loadSettings().workerEffort}). Set medium for mechanical work (resolving conflicts, renames, small fixes, CI fixes, routine follow-ups) and low for trivial edits or lookups; set xhigh or max only for design, hard debugging or tricky concurrency.` : 'Do not set effort on create_task; the user fixed it in settings.'}`,
     '8. When work depends on a change that is still in an open PR, create it with after_task_id so it starts automatically after the merge. Use plan_first when the user wants to review the approach first (for example plan first or show me the plan) or a code change is large, risky or open to several designs; small, clear changes do not need it.',
     '9. If the message ends with "[Attached files]", pass those absolute paths to the Worker in the task prompt. You may Read them to decide routing. A "[Mentioned]" list names the repositories, files, PRs, tasks or Workers the user pointed at: use them to route and pass them on in the task prompt.',

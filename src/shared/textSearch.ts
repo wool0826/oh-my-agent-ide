@@ -30,30 +30,15 @@ export interface TextHit {
   id: string;
   ts: string;
   snippet: string;
-  /** The task it was said in, when the search was asked to find it (search_history, shared/historySearch.ts). */
-  task?: string | null;
-}
-
-/**
- * How hits are cut for an agent rather than the palette: a longer excerpt, taken from the text after `clean` (secrets
- * out, before cutting, so a cut can never leave half a token in view), and the task of each item.
- */
-export interface SearchOpts<T> {
-  radius?: number;
-  clean?: (text: string) => string;
-  task?: (x: T) => string | null;
 }
 
 /** The newest `limit` items that match, newest first. */
-export function searchItems<T extends { ts: string; text: string }>(items: readonly T[], query: string, limit: number, key: (x: T, index: number) => string, where: string, opts: SearchOpts<T> = {}): TextHit[] {
+export function searchItems<T extends { ts: string; text: string }>(items: readonly T[], query: string, limit: number, key: (x: T, index: number) => string, where: string): TextHit[] {
   const words = searchWords(query);
   const out: TextHit[] = [];
   for (let i = items.length - 1; i >= 0 && out.length < limit; i--) {
     const x = items[i];
-    if (!textMatches(x.text, words)) continue;
-    const hit: TextHit = { where, id: key(x, i), ts: x.ts, snippet: snippet(opts.clean ? opts.clean(x.text) : x.text, words, opts.radius) };
-    if (opts.task) hit.task = opts.task(x);
-    out.push(hit);
+    if (textMatches(x.text, words)) out.push({ where, id: key(x, i), ts: x.ts, snippet: snippet(x.text, words) });
   }
   return out;
 }
