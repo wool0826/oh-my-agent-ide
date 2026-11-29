@@ -1,4 +1,4 @@
-// The app's own tools a Worker can call (recall from memory, search past conversations, tell the Dispatcher), for Claude Code and for Codex.
+// The app's own tools a Worker can call (recall from memory, propose a lesson, search past conversations, tell the Dispatcher), for Claude Code and for Codex.
 import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import { type CodexTool } from './codexSession';
@@ -16,8 +16,14 @@ export type StepsOp = { kind: 'set'; steps: unknown } | { kind: 'done'; step: un
 export type StepsFn = (op: StepsOp) => string;
 /** The Worker's open task, whose own lines search_history leaves out. */
 export type CurrentFn = () => OwnTask | null;
+/** A lesson the Worker proposes for IDE memory (agents/memorySuggest.ts suggestFromWorker). Returns the tool's reply. */
+export type SuggestFn = (text: string, reason: string) => string;
 
 const SET_STEPS = 'Declare or revise the planned steps of your current task (3–7 short labels, in order, at most 12), so the user sees how far you are. A step already marked done stays done when the revised plan names it again, or rewords the step at the same position and keeps its words (for example "Run checks" -> "Run checks (unit, e2e)"). Revise a plan, don\'t replace it: while some steps are done and others are not, a plan that keeps none of the done ones is refused.';
+const SUGGEST_MEMORY = "Propose one lasting lesson about this repository for the user's IDE memory, for later tasks of any Worker: a build, test, CI, tooling or convention rule you had to find out the hard way. The user sees it as a card and decides; nothing is saved unless they agree. One per task, so only when it matters. Never progress notes, what this task changed, one-off causes (a flaky run, a typo), or secrets.";
+const SUGGEST_TEXT = 'One sentence that stands on its own as a rule, in the language of your reports.';
+const SUGGEST_REASON = 'One sentence on how it helps later tasks.';
+const noSuggest: SuggestFn = () => 'Not available.';
 const STEP_DONE = 'Mark a step of your current task done (its 1-based number from set_steps) as soon as you finish it. The Dispatcher is told without being interrupted.';
 
 /** Claude Code memory of the repository's main checkout; Workers without a repository share the IDE home's. */
@@ -27,11 +33,12 @@ export function workerMemoryDir(w: Worker) {
 }
 
 /**
- * A Worker's own tools: read-only memory search (IDE memory plus the shared Claude Code memory), search of past
- * conversations, its line to the Dispatcher and its planned steps. None changes files, so all work in plan mode too.
+ * A Worker's own tools: read-only memory search (IDE memory plus the shared Claude Code memory), a lesson proposal
+ * (a card; only the user saves it), search of past conversations, its line to the Dispatcher and its planned steps.
+ * None changes files, so all work in plan mode too.
  */
 
-export function workerTools(memDir: string | null, tell: (kind: TellKind, text: string) => string, steps: StepsFn, current: CurrentFn = () => null) {
+export function workerTools(memDir: string | null, tell: (kind: TellKind, text: string) => string, steps: StepsFn, current: CurrentFn = () => null, suggest: SuggestFn = noSuggest) {
   return createSdkMcpServer({
     name: 'oma',
     version: '0.6.2',
@@ -57,6 +64,8 @@ export function workerTools(memDir: string | null, tell: (kind: TellKind, text: 
         const lines = [...ide, ...cc];
         return { content: [{ type: 'text' as const, text: lines.length ? lines.join('\n') : 'Nothing relevant in memory.' }] };
       }),
+      tool('suggest_memory', SUGGEST_MEMORY, { text: z.string().describe(SUGGEST_TEXT), reason: z.string().describe(SUGGEST_REASON) },
+        async (a) => ({ content: [{ type: 'text' as const, text: suggest(a.text, a.reason) }] }), { annotations: { readOnlyHint: true } }),
       tool('search_history', HISTORY_TOOL, { query: z.string(), limit: z.number().int().min(1).max(HISTORY_MAX).optional() },
         async (a) => ({ content: [{ type: 'text' as const, text: await searchHistory(a.query, a.limit, current()) }] }), { annotations: { readOnlyHint: true } }),
     ],
@@ -72,7 +81,7 @@ export function recallText(memDir: string | null, query: string) {
 }
 
 /** The same tools for a Worker that runs on Codex. */
-export function workerCodexTools(memDir: string | null, tell: (kind: TellKind, text: string) => string, steps: StepsFn, current: CurrentFn = () => null): CodexTool[] {
+export function workerCodexTools(memDir: string | null, tell: (kind: TellKind, text: string) => string, steps: StepsFn, current: CurrentFn = () => null, suggest: SuggestFn = noSuggest): CodexTool[] {
   return [
     {
       name: 'tell_dispatcher',
@@ -104,6 +113,18 @@ export function workerCodexTools(memDir: string | null, tell: (kind: TellKind, t
       description: "Search the user's memory: preferences, repository notes, past decisions and finished tasks.",
       inputSchema: { type: 'object', additionalProperties: false, required: ['query'], properties: { query: { type: 'string' } } },
       run: (a) => recallText(memDir, String(a?.query ?? '')),
+    },
+    {
+      name: 'suggest_memory',
+      description: SUGGEST_MEMORY,
+      inputSchema: {
+        type: 'object', additionalProperties: false, required: ['text', 'reason'],
+        properties: { text: { type: 'string', description: SUGGEST_TEXT }, reason: { type: 'string', description: SUGGEST_REASON } },
+      },
+      run: (a) => {
+        if (typeof a?.text !== 'string' || !a.text.trim()) throw new Error('suggest_memory needs text.');
+        return suggest(a.text, typeof a?.reason === 'string' ? a.reason : '');
+      },
     },
     {
       name: 'search_history',
