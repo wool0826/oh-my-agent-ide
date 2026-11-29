@@ -388,7 +388,7 @@ function forecastHtml(f: ReturnType<typeof forecastLines>[number] | undefined, h
   const basis = t(f.basis === 'recent' ? 'usage.basis.recent' : 'usage.basis.window');
   if (f.at === null) {
     const tip = `${t('usage.safe')} · ${basis}`;
-    return `<span class="ufc ok" data-tip="${esc(tip)}" aria-label="${esc(tip)}">${sym('s-tick')}</span>`;
+    return `<span class="ufc ok" role="img" data-tip="${esc(tip)}" aria-label="${esc(tip)}">${sym('s-tick')}</span>`;
   }
   return `<span class="ufc${hot ? ' warn' : ''}" data-basis="${f.basis}" data-tip="${esc(`${basis} · ${fullClock(f.at)}`)}">${sym(f.basis === 'recent' ? 's-pace' : 'e-clock')}<span>${esc(t('usage.runsOut', { t: clock(f.at) }))}</span></span>`;
 }

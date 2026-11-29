@@ -30,6 +30,10 @@ test('usagePace: a burst in the last hour runs out sooner at the recent pace', (
   assert.equal(f.at, NOW + 30 * M);
 });
 
+test('usagePace: a one-point rise is not a pace', () => {
+  assert.equal(recentRate(feed([60, 60, 60, 61, 61, 61, 61]), RESET, NOW), null);
+});
+
 test('usagePace: samples spanning less than the minimum do not make a pace', () => {
   const xs = feed([40, 50, 60], 2.5);
   assert.ok(5 < PACE.minSpanMins);

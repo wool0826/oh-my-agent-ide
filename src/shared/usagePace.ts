@@ -15,6 +15,8 @@ export const PACE = {
   recentMins: 60,
   /** The recent pace needs samples at least this far apart. */
   minSpanMins: 15,
+  /** …and a rise of at least this many points: figures are whole percents, so one point is noise. */
+  minRise: 2,
   /** A reading this soon after the last one replaces it, so a busy hour keeps at most a sample per gap. */
   gapMins: 2.5,
   /** Hard cap per window. */
@@ -65,7 +67,7 @@ export function recentRate(list: readonly PaceSample[] | null | undefined, reset
   if (xs.length < 2) return null;
   const a = xs[0];
   const b = xs[xs.length - 1];
-  if (b.t - a.t < PACE.minSpanMins * MIN || b.u <= a.u) return null;
+  if (b.t - a.t < PACE.minSpanMins * MIN || b.u - a.u < PACE.minRise) return null;
   return (b.u - a.u) / (b.t - a.t);
 }
 
