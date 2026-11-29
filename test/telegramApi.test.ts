@@ -35,17 +35,19 @@ test('telegramApi: getMe names the bot', () => withStub(async (s, api) => {
   assert.equal((await api.getMe()).username, 'stub_bot');
 }));
 
-test('telegramApi: a message goes as plain text with no link preview, quietly when asked', () => withStub(async (s, api) => {
+test('telegramApi: a message goes as HTML with no link preview, quietly when asked; plain only when asked', () => withStub(async (s, api) => {
   const r = await api.sendMessage(42, 'see https://github.com/x/y/pull/1', { silent: true, replyTo: 7 });
   assert.equal(r.message_id, s.state.sent[0].message_id);
   const p = s.state.calls.find((c) => c.method === 'sendMessage')!.params;
   assert.equal(p.chat_id, 42);
-  assert.equal(p.parse_mode, undefined);
+  assert.equal(p.parse_mode, 'HTML');
   assert.deepEqual(p.link_preview_options, { is_disabled: true });
   assert.equal(p.disable_notification, true);
   assert.equal(p.reply_parameters.message_id, 7);
   await api.sendMessage(42, 'loud');
   assert.equal(s.state.sent[1].disable_notification, undefined);
+  await api.sendMessage(42, 'a < b', { plain: true });
+  assert.equal(s.state.calls.filter((c) => c.method === 'sendMessage')[2].params.parse_mode, undefined);
 }));
 
 test('telegramApi: a refused token is an auth error, and the token is never in the message', () => withStub(async (s, api) => {

@@ -1,13 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  REMOTE_PREFS_DEFAULT, SendQueue, cleanPrefs, newsEvent, newsGroup, newsKey, newsRef, newsText, plainText, type Outgoing, type RemoteNews,
+  REMOTE_PREFS_DEFAULT, SendQueue, cleanPrefs, connectedMessage, decisionNews, newsEvent, newsGroup, newsKey, newsMessage, newsRef, plainText,
+  platformName, settledMessage, type Outgoing, type RemoteNews,
 } from '../src/shared/remoteNotice';
+import { decisionButtons } from '../src/shared/remoteDecision';
+import { htmlProblem } from '../src/shared/tgMessage';
 
 const say = ((k: string, v?: Record<string, string | number>) => `${k}${v ? JSON.stringify(v) : ''}`) as never;
 
-const question: RemoteNews = { type: 'decision', id: 'd1', source: 'question', who: 'W-03', title: 'Which name?', detail: 'Pick one:\n```ts\nconst secret = 1;\n```\nFoo or bar', options: ['foo', 'bar'] };
-const result: RemoteNews = { type: 'result', task: 'T-1', who: 'W-03', title: 'Add login', summary: 'Added the form.\n```\ncode\n```', ok: true, code: true, prUrl: 'https://github.com/o/r/pull/7', links: ['https://claude.ai/artifact/x'] };
+const question: RemoteNews = { type: 'decision', id: 'd1', source: 'question', who: 'W-03', title: 'Which name?', detail: 'Pick one:\n```ts\nconst secret = 1;\n```\nFoo or bar', options: ['foo', 'bar'], task: 'T-0201', repo: 'app' };
+const result: RemoteNews = { type: 'result', task: 'T-1', who: 'W-03', title: 'Add login', summary: 'Added the form.\n```\ncode\n```', ok: true, code: true, prUrl: 'https://github.com/o/r/pull/7', links: ['https://claude.ai/artifact/x'], repo: 'app' };
+const answers = decisionButtons('d1', [{ label: 'foo', answer: 'foo' }, { label: 'bar', answer: 'bar' }]);
+const prButton = { text: 'noti.pr{"n":"7"}', url: 'https://github.com/o/r/pull/7' };
+const artifactButton = { text: 'tg.l.artifact', url: 'https://claude.ai/artifact/x' };
 
 test('remoteNotice: prefs default to every kind on and summaries; bad values fall back', () => {
   assert.deepEqual(cleanPrefs(null), REMOTE_PREFS_DEFAULT);
@@ -25,34 +31,121 @@ test('remoteNotice: code blocks and indented code never leave, and long text is 
   assert.equal(plainText('a\n```\nnever closed'), 'a\n…');
 });
 
-test('remoteNotice: a permission says only who waits; a plan adds its title; a question its text and options', () => {
-  assert.equal(newsText(say, { ...question, source: 'permission', title: 'Bash: rm -rf /' } as RemoteNews, 'summary'), 'noti.workerWaits{"id":"W-03"}');
-  assert.equal(newsText(say, { ...question, source: 'plan', title: 'Plan for T-1' } as RemoteNews, 'summary'), 'noti.workerWaits{"id":"W-03"}\n\nPlan for T-1');
-  const q = newsText(say, question, 'summary');
-  assert.match(q, /Which name\?/);
-  assert.match(q, /Foo or bar/);
-  assert.match(q, /· foo\n· bar/);
-  assert.doesNotMatch(q, /secret/);
-  assert.equal(newsText(say, question, 'title'), 'noti.workerWaits{"id":"W-03"}\n\nWhich name?');
-  assert.match(newsText(say, { ...question, who: null } as RemoteNews, 'title'), /^noti\.decision/);
+test('remoteNotice: a Worker question is a card with its facts, its detail quoted, and its options when it has no buttons', () => {
+  assert.deepEqual(newsMessage(say, question, 'summary'), {
+    text: '🟡 <b>Which name?</b>\n<i>tg.k.decide · W-03 · #T0201 · app</i>\n<blockquote expandable>Pick one:\n…\nFoo or bar\n\n· foo\n· bar</blockquote>',
+    buttons: [],
+    quiet: false,
+  });
 });
 
-test('remoteNotice: a result has who and how, the title, and at summary level its summary and links without code', () => {
-  const s = newsText(say, result, 'summary');
-  assert.match(s, /^W-03 res\.doneLabel · noti\.pr\{"n":"7"\}\n\nAdd login\n\nAdded the form\./);
-  assert.match(s, /https:\/\/github\.com\/o\/r\/pull\/7\nhttps:\/\/claude\.ai\/artifact\/x$/);
-  assert.doesNotMatch(s, /code\n/);
-  assert.equal(newsText(say, result, 'title'), 'W-03 res.doneLabel · noti.pr{"n":"7"}\n\nAdd login');
-  assert.match(newsText(say, { ...result, ok: false } as RemoteNews, 'title'), /noti\.failed/);
-  assert.doesNotMatch(newsText(say, { ...result, ok: false, summary: 'npm ERR! cat .env' } as RemoteNews, 'summary'), /npm ERR/);
+test('remoteNotice: a question with buttons leaves its options to them', () => {
+  assert.deepEqual(newsMessage(say, question, 'summary', answers), {
+    text: '🟡 <b>Which name?</b>\n<i>tg.k.decide · W-03 · #T0201 · app</i>\n<blockquote>Pick one:\n…\nFoo or bar</blockquote>',
+    buttons: answers,
+    quiet: false,
+  });
 });
 
-test('remoteNotice: a PR and an error name what happened; the PR link only at summary level', () => {
-  const pr: RemoteNews = { type: 'pr', task: 'T-1', title: 'Add login', merged: true, prUrl: 'https://github.com/o/r/pull/7' };
-  assert.equal(newsText(say, pr, 'summary'), 'noti.merged\n\nAdd login\n\nhttps://github.com/o/r/pull/7');
-  assert.equal(newsText(say, pr, 'title'), 'noti.merged\n\nAdd login');
-  assert.equal(newsText(say, { type: 'error', text: 'Boom\nstack line' }, 'title'), 'tg.n.error\n\nBoom');
-  assert.equal(newsText(say, { type: 'error', text: 'Boom\n$ cat secrets.txt\nhunter2' }, 'summary'), 'tg.n.error\n\nBoom');
+test('remoteNotice: at the title level a question is its title and facts only; a Dispatcher question says so', () => {
+  assert.equal(newsMessage(say, question, 'title').text, '🟡 <b>Which name?</b>\n<i>tg.k.decide · W-03 · #T0201 · app</i>');
+  assert.equal(newsMessage(say, { ...question, who: null, task: null, repo: null } as RemoteNews, 'title').text, '🟡 <b>Which name?</b>\n<i>tg.k.decide · tg.st.dispatcher</i>');
+});
+
+test('remoteNotice: a permission names who asks and never what it would run', () => {
+  const m = newsMessage(say, { ...question, source: 'permission', title: 'Bash: rm -rf /' } as RemoteNews, 'summary', answers);
+  assert.deepEqual(m, { text: '🔐 <b>tg.k.perm</b>\n<i>tg.k.decide · W-03 · #T0201 · app</i>', buttons: [], quiet: false });
+});
+
+test('remoteNotice: a plan comes in an expandable quote with its buttons', () => {
+  const m = newsMessage(say, { ...question, source: 'plan', title: 'Login', plan: '1. a\n2. b' } as RemoteNews, 'summary', answers);
+  assert.equal(m.text, '📝 <b>tg.k.plan{&quot;title&quot;:&quot;Login&quot;}</b>\n<i>tg.k.approve · W-03 · #T0201 · app</i>\n<blockquote expandable>1. a\n2. b</blockquote>');
+  assert.deepEqual(m.buttons, answers);
+});
+
+test('remoteNotice: a finished task has its facts, its summary without code, and its links as buttons', () => {
+  assert.deepEqual(newsMessage(say, result, 'summary'), {
+    text: '✅ <b>Add login</b>\n<i>res.doneLabel · W-03 · #T1 · app</i>\n<blockquote>Added the form.\n…</blockquote>',
+    buttons: [[prButton, artifactButton]],
+    quiet: false,
+  });
+  assert.deepEqual(newsMessage(say, result, 'title'), { text: '✅ <b>Add login</b>\n<i>res.doneLabel · W-03 · #T1 · app</i>', buttons: [], quiet: false });
+  assert.equal(newsMessage(say, { ...result, prUrl: null, links: [] } as RemoteNews, 'title').text, '✅ <b>Add login</b>\n<i>res.doneLabel · W-03 · #T1 · app · noti.noPr</i>');
+});
+
+test('remoteNotice: more than three links go as a list of links under the card', () => {
+  const links = ['https://a.example/1', 'https://b.example/2', 'https://c.example/3'];
+  const m = newsMessage(say, { ...result, links } as RemoteNews, 'summary');
+  assert.deepEqual(m.buttons, []);
+  assert.match(m.text, /\n• <a href="https:\/\/github\.com\/o\/r\/pull\/7">noti\.pr\{&quot;n&quot;:&quot;7&quot;\}<\/a>\n• <a href="https:\/\/a\.example\/1">a\.example<\/a>/);
+  assert.equal(htmlProblem(m.text), null);
+});
+
+test('remoteNotice: a review addressed or CI fixed names its PR and comes without a sound', () => {
+  const m = newsMessage(say, { ...result, step: 'review', label: 'Review' } as RemoteNews, 'summary');
+  assert.deepEqual(m, {
+    text: '🔧 <b>Add login</b>\n<i>Review · W-03 · #T1 · noti.pr{&quot;n&quot;:&quot;7&quot;}</i>\n<blockquote>Added the form.\n…</blockquote>',
+    buttons: [[prButton, artifactButton]],
+    quiet: true,
+  });
+  assert.equal(newsMessage(say, { ...result, step: 'ci' } as RemoteNews, 'title').quiet, true);
+  assert.equal(newsMessage(say, { ...result, step: 'followup' } as RemoteNews, 'title').quiet, false);
+});
+
+test('remoteNotice: a failed task sends its title, never its error text', () => {
+  const m = newsMessage(say, { ...result, ok: false, summary: 'npm ERR! cat .env' } as RemoteNews, 'summary');
+  assert.equal(m.text, '❌ <b>Add login</b>\n<i>noti.failed · W-03 · #T1 · app</i>');
+  assert.equal(m.quiet, false);
+});
+
+test('remoteNotice: a merged PR rings with its button; a closed one comes without a sound', () => {
+  const pr: RemoteNews = { type: 'pr', task: 'T-0199', title: 'Add <login>', merged: true, prUrl: 'https://github.com/o/r/pull/7' };
+  assert.deepEqual(newsMessage(say, pr, 'summary'), { text: '🟣 <b>Add &lt;login&gt;</b>\n<i>noti.pr{&quot;n&quot;:&quot;7&quot;} tg.k.merged · #T0199</i>', buttons: [[prButton]], quiet: false });
+  assert.deepEqual(newsMessage(say, { ...pr, merged: false, title: 'Add login' } as RemoteNews, 'title'), { text: '⚪ <b>Add login</b>\n<i>noti.pr{&quot;n&quot;:&quot;7&quot;} tg.k.closed · #T0199</i>', buttons: [], quiet: true });
+});
+
+test('remoteNotice: an error is its first line, escaped, at either level', () => {
+  const e: RemoteNews = { type: 'error', text: 'Boom & <b>\n$ cat secrets.txt\nhunter2', who: 'W-03' };
+  assert.equal(newsMessage(say, e, 'summary').text, '⚠️ <b>tg.n.error</b>\n<i>W-03</i>\n<blockquote>Boom &amp; &lt;b&gt;</blockquote>');
+  assert.equal(newsMessage(say, { type: 'error', text: 'Boom' }, 'title').text, '⚠️ <b>tg.n.error</b>\n<blockquote>Boom</blockquote>');
+});
+
+test('remoteNotice: a Dispatcher answer keeps its bold and code, without code blocks, at either level', () => {
+  const n: RemoteNews = { type: 'reply', id: 'c-9', text: 'Gave **it** to `W-02`.\n```\nsecret\n```' };
+  assert.deepEqual(newsMessage(say, n, 'title'), { text: 'Gave <b>it</b> to <code>W-02</code>.\n…', buttons: [], quiet: false });
+});
+
+test('remoteNotice: a settled decision is the same card marked decided with the answer under it', () => {
+  assert.equal(settledMessage(say, question, 'summary', 'foo'), '✅ <b>Which name?</b>\n<i>tg.k.decided · W-03 · #T0201</i>\n<blockquote>Pick one:\n…\nFoo or bar</blockquote>\n→ <b>foo</b>');
+  assert.equal(settledMessage(say, question, 'title', 'Use\n  <Postgres>'), '✅ <b>Which name?</b>\n<i>tg.k.decided · W-03 · #T0201</i>\n→ <b>Use &lt;Postgres&gt;</b>');
+  assert.equal(settledMessage(say, { ...question, source: 'permission' } as RemoteNews, 'summary', null), '⚪ <b>tg.k.perm</b>\n<i>tg.d.withdrawn · W-03 · #T0201</i>');
+});
+
+test('remoteNotice: the hello names the computer and how many kinds of news are on', () => {
+  assert.equal(connectedMessage(say, platformName('win32'), REMOTE_PREFS_DEFAULT), '🟢 <b>tg.k.connected</b>\n<i>Windows · tg.k.kinds{&quot;n&quot;:5}</i>');
+  assert.match(connectedMessage(say, platformName('darwin'), cleanPrefs({ events: { prs: false } })), /macOS · tg\.k\.kinds\{&quot;n&quot;:4\}/);
+});
+
+test('remoteNotice: every card is HTML Telegram parses, whatever the text holds', () => {
+  const nasty = 'a <b>&amp; "q" <a href="javascript:x">y</a> </blockquote>';
+  const all: RemoteNews[] = [
+    { ...question, title: nasty, detail: nasty } as RemoteNews,
+    { ...result, title: nasty, summary: nasty, links: ['javascript:alert(1)', 'https://x.example/"><b>'] } as RemoteNews,
+    { type: 'pr', task: 'T-1', title: nasty, merged: true, prUrl: 'https://github.com/o/r/pull/1' },
+    { type: 'error', text: nasty },
+    { type: 'reply', id: 'c', text: `**${nasty}** \`${nasty}\`` },
+  ];
+  for (const n of all) {
+    const m = newsMessage(say, n, 'summary', n.type === 'decision' ? answers : []);
+    assert.equal(htmlProblem(m.text), null, m.text);
+    assert.doesNotMatch(m.text, /href="(?!https:)/);
+    for (const b of m.buttons.flat()) if (b.url) assert.match(b.url, /^https:\/\//);
+  }
+});
+
+test('remoteNotice: a decision as news carries its task and repository', () => {
+  const n = decisionNews({ id: 'd2', source: 'question', workerId: 'W-01', title: 't', detail: '', options: [{ label: 'a', description: 'secret' }], code: null, taskId: 'T-5' }, [], 'app');
+  assert.deepEqual(n, { type: 'decision', id: 'd2', source: 'question', who: 'W-01', title: 't', detail: '', options: ['a'], choices: [], plan: undefined, task: 'T-5', repo: 'app' });
 });
 
 test('remoteNotice: kinds, keys and burst groups', () => {
@@ -77,23 +170,12 @@ test('remoteNotice: the queue drops a repeat within its window and takes it agai
   assert.equal(q.add(out('a'), 1500), true);
 });
 
-test('remoteNotice: news of a group that still waits joins its message, silent only when both are', () => {
+test('remoteNotice: news of one group close together stays separate cards, each with its own reference', () => {
   const q = new SendQueue();
-  q.add(out('a', 'g', { silent: true }), 0);
-  q.add(out('b', 'g'), 1);
-  q.add(out('c', 'h'), 2);
+  q.add(out('a', 'g', { silent: true, ref: 'c-1' }), 0);
+  q.add(out('b', 'g', { ref: 'c-2' }), 1);
   assert.equal(q.size, 2);
-  const first = q.next()!;
-  assert.equal(first.text, 'a\n\nb');
-  assert.equal(first.silent, false);
-});
-
-test('remoteNotice: news stops joining a waiting message once it would pass one Telegram message', () => {
-  const q = new SendQueue(50, 1000, 10);
-  q.add(out('aaaa', 'g'), 0);
-  q.add(out('bbbb', 'g'), 0);
-  q.add(out('cccc', 'g'), 0);
-  assert.deepEqual(q.items.map((x) => x.text), ['aaaa\n\nbbbb', 'cccc']);
+  assert.deepEqual(q.items.map((x) => [x.text, x.silent, x.ref]), [['a', true, 'c-1'], ['b', false, 'c-2']]);
 });
 
 test('remoteNotice: news in a message that was dropped or cleared can be told again', () => {
@@ -102,9 +184,8 @@ test('remoteNotice: news in a message that was dropped or cleared can be told ag
   q.add(out('b', 'g'), 0);
   q.forget(q.next()!);
   assert.equal(q.add(out('a', 'g'), 1), true);
-  assert.equal(q.add(out('b', 'g'), 1), true);
   q.clear();
-  assert.equal(q.add(out('a', 'g'), 2), true);
+  assert.equal(q.add(out('b', 'g'), 2), true);
 });
 
 test('remoteNotice: a full queue drops its oldest news that is not a decision', () => {
@@ -118,20 +199,11 @@ test('remoteNotice: a full queue drops its oldest news that is not a decision', 
   assert.equal(q.next()!.key, 'z');
 });
 
-test('remoteNotice: a Dispatcher answer is sent whole at either level, without code, and a reply to it finds it', () => {
-  const n: RemoteNews = { type: 'reply', id: 'c-9', text: 'Gave it to W-02.\n```\nsecret\n```' };
-  assert.equal(newsText((k) => k, n, 'title'), 'Gave it to W-02.\n…');
+test('remoteNotice: what a reply on the phone is about', () => {
+  const n: RemoteNews = { type: 'reply', id: 'c-9', text: 'x' };
   assert.equal(newsEvent(n), 'replies');
   assert.equal(newsRef(n), 'c-9');
   assert.equal(newsRef(result), 'T-1');
+  assert.equal(newsRef(question), 'd:d1');
   assert.equal(newsRef({ type: 'error', text: 'x' }), undefined);
-});
-
-test('remoteNotice: news joined into one message keeps the first one\'s reference', () => {
-  const q = new SendQueue();
-  const o = (key: string, ref: string): Outgoing => ({ key, group: 'reply', text: key, silent: false, urgent: false, ref });
-  q.add(o('a', 'c-1'), 0);
-  q.add(o('b', 'c-2'), 0);
-  assert.equal(q.size, 1);
-  assert.equal(q.next()!.ref, 'c-1');
 });

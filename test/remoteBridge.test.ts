@@ -38,16 +38,40 @@ test('remoteBridge: nothing is queued while Telegram is off or unpaired', () => 
   assert.equal(s.state.sent.length, 0);
 }));
 
-test('remoteBridge: a result goes to the owner as plain text with its PR link and no code', () => withOutbox(async (s, box) => {
+test('remoteBridge: a result goes to the owner as a card in HTML, its PR as a button, and no code', () => withOutbox(async (s, box) => {
   assert.equal(box.tell(result()), true);
   await box.idle();
   assert.equal(s.state.sent.length, 1);
   const m = s.state.sent[0];
   assert.equal(m.chat_id, 42);
-  assert.match(m.text, /^W-01 done · PR #1\n\nTask 1\n\nDid 1\./);
-  assert.match(m.text, /https:\/\/github\.com\/o\/r\/pull\/1$/);
+  assert.equal(m.parse_mode, 'HTML');
+  assert.equal(m.html, '✅ <b>Task 1</b>\n<i>done · W-01 · #T1</i>\n<blockquote>Did 1.\n…</blockquote>');
+  assert.deepEqual(m.reply_markup, { inline_keyboard: [[{ text: 'PR #1', url: 'https://github.com/o/r/pull/1' }]] });
   assert.doesNotMatch(m.text, /secret code/);
   assert.equal(m.disable_notification, undefined);
+}));
+
+test('remoteBridge: a review addressed comes without a sound', () => withOutbox(async (s, box) => {
+  box.tell(result(1, { step: 'review', label: 'review addressed' }));
+  await box.idle();
+  assert.equal(s.state.sent[0].disable_notification, true);
+  assert.match(s.state.sent[0].text, /^🔧 Task 1\nreview addressed · W-01 · #T1 · PR #1\n/);
+}));
+
+test('remoteBridge: HTML Telegram will not parse goes once more as plain text, with only its answer buttons', () => withOutbox(async (s, box) => {
+  s.failNext('sendMessage', 400, "Bad Request: can't parse entities");
+  box.tell(result(1, { title: 'A <b> title' }));
+  await box.idle();
+  assert.equal(s.state.sent.length, 1);
+  const m = s.state.sent[0];
+  assert.equal(m.parse_mode, undefined);
+  assert.equal(m.text, '✅ A <b> title\ndone · W-01 · #T1\nDid 1.\n…');
+  assert.equal(m.reply_markup, undefined);
+  s.failNext('sendMessage', 400, "Bad Request: can't parse entities");
+  box.tell(asked());
+  await box.idle();
+  assert.equal(s.state.sent[1].parse_mode, undefined);
+  assert.deepEqual(keys(s.state.sent[1]), ['d:abc:0', 'd:abc:1']);
 }));
 
 test('remoteBridge: a kind switched off is not sent, and title only leaves out the summary and links', () => withOutbox(async (s, box, link) => {
@@ -57,7 +81,8 @@ test('remoteBridge: a kind switched off is not sent, and title only leaves out t
   box.tell(result(2));
   await box.idle();
   assert.equal(s.state.sent.length, 1);
-  assert.equal(s.state.sent[0].text, 'W-01 done · PR #2\n\nTask 2');
+  assert.equal(s.state.sent[0].text, '✅ Task 2\ndone · W-01 · #T2');
+  assert.equal(s.state.sent[0].reply_markup, undefined);
 }));
 
 test('remoteBridge: do-not-disturb hours and the rest of a burst come without a sound', () => withOutbox(async (s, box, _link, cfg) => {
@@ -72,7 +97,7 @@ test('remoteBridge: do-not-disturb hours and the rest of a burst come without a 
   assert.deepEqual(s.state.sent.map((m) => m.disable_notification ?? false), [true, false, true]);
 }));
 
-test('remoteBridge: the same news twice is sent once; news of one burst still waiting joins one message', () => withOutbox(async (s, box) => {
+test('remoteBridge: the same news twice is sent once; news of one burst still waiting goes as separate cards, the rest silent', () => withOutbox(async (s, box) => {
   s.failNext('sendMessage', 500, 'Internal Server Error');
   box.tell(result(1));
   box.tell(result(1));
@@ -80,9 +105,8 @@ test('remoteBridge: the same news twice is sent once; news of one burst still wa
   box.tell({ type: 'error', text: 'Network down' });
   await box.idle();
   assert.equal(s.state.sent.filter((m) => /Task 1/.test(m.text)).length, 1);
-  const errors = s.state.sent.filter((m) => /^Error/.test(m.text));
-  assert.equal(errors.length, 1);
-  assert.match(errors[0].text, /Disk full[\s\S]*Network down/);
+  const errors = s.state.sent.filter((m) => /^⚠️ Error/.test(m.text));
+  assert.deepEqual(errors.map((m) => [m.text.split('\n')[1], m.disable_notification ?? false]), [['Disk full', false], ['Network down', true]]);
 }));
 
 test('remoteBridge: a 429 waits its retry_after, then the message goes', () => withOutbox(async (s, box) => {
@@ -99,7 +123,7 @@ test('remoteBridge: a message that keeps failing is dropped after its tries and 
   box.tell(result(1));
   box.tell({ type: 'pr', task: 'T-2', title: 'Two', merged: false, prUrl: null });
   await box.idle();
-  assert.deepEqual(s.state.sent.map((m) => m.text.split('\n')[0]), ['PR closed']);
+  assert.deepEqual(s.state.sent.map((m) => m.text.split('\n')[0]), ['⚪ Two']);
   box.tell(result(1));
   await box.idle();
   assert.equal(s.state.sent.length, 2, 'the dropped news is not a repeat');
@@ -144,7 +168,7 @@ test('remoteBridge: a message Telegram keeps refusing for speed is dropped in th
   box.tell({ type: 'error', text: 'Two' });
   await box.idle();
   assert.equal(ch.calls, 12);
-  assert.deepEqual(ch.sent.map((x) => x.split('\n')[0]), ['Error']);
+  assert.deepEqual(ch.sent.map((x) => x.split('\n')[0]), ['⚠️ <b>Error</b>']);
 });
 
 test('remoteBridge: a revoked token empties the queue and marks the link invalid', () => withOutbox(async (s, box, link) => {
@@ -158,14 +182,15 @@ test('remoteBridge: a revoked token empties the queue and marks the link invalid
   assert.equal(box.tell(result(3)), false);
 }));
 
-test('remoteBridge: a burst too long for one message goes in several of at most 4096 characters', () => withOutbox(async (s, box) => {
-  s.failNext('sendMessage', 500, 'Internal Server Error');
-  for (let i = 1; i <= 9; i++) box.tell(result(i, { summary: 'x'.repeat(790), prUrl: null }));
+test('remoteBridge: a long answer goes in marked parts of at most 4096 characters, only the first with a sound', () => withOutbox(async (s, box) => {
+  const text = Array.from({ length: 500 }, (_, i) => `line ${i} <tag> & ${'w'.repeat(10)}`).join('\n');
+  box.tell({ type: 'reply', id: 'c-long', text });
   await box.idle();
-  assert.ok(s.state.sent.length >= 3);
-  assert.ok(s.state.sent.every((m) => m.text.length <= 4096));
-  const all = s.state.sent.map((m) => m.text).join('\n');
-  for (let i = 1; i <= 9; i++) assert.equal(all.split(`Task ${i}\n`).length - 1, 1, `Task ${i} once`);
+  assert.equal(s.state.sent.length, 3);
+  assert.ok(s.state.sent.every((m) => m.text.length <= 4096 && /^<blockquote expandable>/.test(m.html!)));
+  assert.deepEqual(s.state.sent.map((m) => m.text.split('\n').at(-1)), ['1/3', '2/3', '3/3']);
+  assert.deepEqual(s.state.sent.map((m) => m.disable_notification ?? false), [false, true, true]);
+  assert.match(s.state.sent[0].text, /^line 0 <tag> & w/);
 }));
 
 test('remoteBridge: a Dispatcher answer goes without its code, and a reply to it on the phone finds its chat item', () => withOutbox(async (s, box) => {
@@ -213,7 +238,7 @@ test('remoteBridge: a question goes with its answers as buttons; answered, they 
   const e = s.state.edits[0];
   assert.equal(e.method, 'editMessageText');
   assert.equal(e.message_id, s.state.sent[0].message_id);
-  assert.match(e.text!, /Which database\?[\s\S]*\n\n→ Postgres$/);
+  assert.equal(e.html, '✅ <b>Which database?</b>\n<i>decided · W-01</i>\n→ <b>Postgres</b>');
   assert.deepEqual(e.reply_markup, { inline_keyboard: [] });
   box.settle('abc', 'Postgres');
   await box.idle();
@@ -252,7 +277,7 @@ test('remoteBridge: a decision settled while its message is on its way loses its
   await box.idle();
   assert.equal(edits.length, 1);
   assert.equal(edits[0][0], 9);
-  assert.match(edits[0][1]!, /→ SQLite$/);
+  assert.match(edits[0][1]!, /\n→ <b>SQLite<\/b>$/);
 });
 
 test('remoteBridge: only the latest decisions with buttons are kept track of', async () => {
@@ -276,7 +301,7 @@ test('remoteBridge: a withdrawn decision says so in place of its buttons', () =>
   await box.idle();
   box.settle('abc', null);
   await box.idle();
-  assert.match(s.state.edits[0].text!, /\n\nWithdrawn$/);
+  assert.equal(s.state.edits[0].text, '⚪ Which database?\nWithdrawn · W-01');
 }));
 
 test('remoteBridge: a plan goes with its text and buttons at the summary level, its title only otherwise', () => withOutbox(async (s, box, link) => {

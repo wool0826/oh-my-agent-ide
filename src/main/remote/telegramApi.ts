@@ -62,9 +62,10 @@ function kindOf(status: number, telegram = true): TgErrorKind {
 }
 
 export interface CallOpts { timeoutMs?: number; signal?: AbortSignal }
-export interface SendOpts { silent?: boolean; replyTo?: number; buttons?: TgButton[][] }
+/** `plain`: the text goes as it is, not as HTML (the fallback for a message Telegram would not parse). */
+export interface SendOpts { silent?: boolean; replyTo?: number; buttons?: TgButton[][]; plain?: boolean }
 
-const keyboard = (rows: TgButton[][]) => ({ inline_keyboard: rows.map((r) => r.map((b) => ({ text: b.text, callback_data: b.data }))) });
+const keyboard = (rows: TgButton[][]) => ({ inline_keyboard: rows.map((r) => r.map((b) => (b.url !== undefined ? { text: b.text, url: b.url } : { text: b.text, callback_data: b.data }))) });
 
 export class TelegramApi {
   constructor(private readonly token: string, private readonly base = telegramBase()) {}
@@ -119,22 +120,24 @@ export class TelegramApi {
   }
 
   /**
-   * Plain text to a chat: no Markdown or HTML, so text from a Worker cannot hide one address behind another, and no
-   * link preview, so Telegram's servers do not fetch a private repository's address.
+   * A message to a chat, as Telegram HTML built by shared/tgMessage.ts (every outside word escaped there, so text from
+   * a Worker cannot add a tag or hide one address behind another), and no link preview, so Telegram's servers do not
+   * fetch a private repository's address.
    */
   sendMessage(chatId: number, text: string, s: SendOpts = {}, o?: CallOpts): Promise<{ message_id: number }> {
     const params: Record<string, unknown> = { chat_id: chatId, text, link_preview_options: { is_disabled: true } };
+    if (!s.plain) params.parse_mode = 'HTML';
     if (s.silent) params.disable_notification = true;
     if (s.replyTo) params.reply_parameters = { message_id: s.replyTo, allow_sending_without_reply: true };
     if (s.buttons?.length) params.reply_markup = keyboard(s.buttons);
     return this.call('sendMessage', params, message.pick({ message_id: true }), o);
   }
 
-  /** Takes the buttons off one of the bot's messages, and with `text` puts that text in its place. */
-  async editMessage(chatId: number, messageId: number, text: string | null, o?: CallOpts): Promise<void> {
+  /** Takes the buttons off one of the bot's messages, and with `text` (HTML unless `plain`) puts that text in its place. */
+  async editMessage(chatId: number, messageId: number, text: string | null, o?: CallOpts, plain = false): Promise<void> {
     const base = { chat_id: chatId, message_id: messageId, reply_markup: keyboard([]) };
     if (text === null) await this.call('editMessageReplyMarkup', base, z.unknown(), o);
-    else await this.call('editMessageText', { ...base, text, link_preview_options: { is_disabled: true } }, z.unknown(), o);
+    else await this.call('editMessageText', { ...base, text, link_preview_options: { is_disabled: true }, ...(plain ? {} : { parse_mode: 'HTML' }) }, z.unknown(), o);
   }
 
   /**

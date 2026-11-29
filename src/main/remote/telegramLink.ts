@@ -12,7 +12,8 @@ import {
   PAIR_TTL_MS, checkPair, cleanTelegram, fromOwner, looksLikeToken, makePairCode, pairLink, remoteStatus,
   type PairCandidate, type Pairing, type RemoteTrouble, type TelegramStored, type TelegramView, type TgUpdate,
 } from '../../shared/remote';
-import { cleanPrefs, type RemoteEvent, type RemoteLevel, type RemotePrefs } from '../../shared/remoteNotice';
+import { esc } from '../../shared/tgMessage';
+import { cleanPrefs, connectedMessage, platformName, type RemoteEvent, type RemoteLevel, type RemotePrefs } from '../../shared/remoteNotice';
 import { TelegramApi, TelegramError, type SendOpts } from './telegramApi';
 import { TelegramPoller, type PollState } from './telegram';
 
@@ -255,7 +256,7 @@ export class TelegramLink extends EventEmitter {
     log.info('telegram paired');
     this.syncPoll();
     this.changed();
-    await this.send(t('tg.msg.connected')).catch((e) => log.warn('telegram hello', (e as Error).message));
+    await this.send(connectedMessage(t, platformName(process.platform), this.prefs())).catch((e) => log.warn('telegram hello', (e as Error).message));
   }
 
   /** Not the right person: forget them and open a fresh code. */
@@ -295,11 +296,11 @@ export class TelegramLink extends EventEmitter {
   }
 
   /** Takes the buttons off one of the bot's messages to the owner, and with `text` changes its text. */
-  async edit(messageId: number, text: string | null): Promise<void> {
+  async edit(messageId: number, text: string | null, plain = false): Promise<void> {
     const c = this.cfg;
     const api = this.client();
     if (!api || !c.enabled || c.ownerId === null) throw new Error(t('tg.err.notReady'));
-    try { await api.editMessage(c.ownerId, messageId, text); } catch (e) { this.noteFailure(e); throw e; }
+    try { await api.editMessage(c.ownerId, messageId, text, undefined, plain); } catch (e) { this.noteFailure(e); throw e; }
   }
 
   /** A file the owner sent, as bytes, at most `max` of them. */
@@ -318,7 +319,7 @@ export class TelegramLink extends EventEmitter {
 
   /** The Settings button: a test message, with an error fit for the page. */
   async test() {
-    await this.send(t('tg.msg.test')).catch((e) => { throw userError(e); });
+    await this.send(esc(t('tg.msg.test'))).catch((e) => { throw userError(e); });
   }
 
   private noteFailure(e: unknown) {

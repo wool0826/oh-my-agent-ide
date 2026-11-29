@@ -88,11 +88,12 @@ flow('once paired, a permission reaches the phone without its command, and the r
   await app.say(['Write a note', '@fake task - Write a note', '@@fake permission npm install left-pad', '@@fake result Wrote the note.'].join('\n'));
   await app.until("!!document.querySelector('#chat-ins .dec')", 'the permission card');
   await waitFor(() => news().length >= 1, 'the decision on the phone');
-  assert.match(news()[0], /^W-\d+ needs your decision$/);
+  assert.match(news()[0], /^🔐 Permission request\ndecision needed · W-\d+ · #T\d+$/);
+  assert.equal(tg.state.sent[from + 1].parse_mode, 'HTML');
   await app.click('#chat-ins .dec [data-action="answer"][data-val="allow-task"]');
-  await waitFor(() => news().some((t) => /done/.test(t)), 'the result on the phone');
-  const res = news().find((t) => /done/.test(t));
-  assert.match(res, /Write a note/);
+  await waitFor(() => news().some((t) => /^✅ /.test(t)), 'the result on the phone');
+  const res = news().find((t) => /^✅ /.test(t));
+  assert.match(res, /^✅ Write a note\ndone · W-\d+ · #T\d+/);
   assert.match(res, /Wrote the note\./);
   assert.ok(news().every((t) => !t.includes('left-pad')), 'no command body leaves');
 });
@@ -125,12 +126,12 @@ flow('from the paired phone, words reach the Dispatcher and its answer comes bac
   await app.say('@fake say Desktop only.');
   await app.until("return (await window.ide.call('state')).chat.some((m) => m.kind === 'dispatcher' && m.text === 'Desktop only.')", 'the desktop answer');
   tg.push(tg.user(42, '/status'));
-  await waitFor(() => mine().some((m) => m.text.startsWith('Dispatcher · ')), 'the status on the phone');
+  await waitFor(() => mine().some((m) => m.text.startsWith('📊 Status\nDispatcher · ')), 'the status on the phone');
   assert.ok(mine().every((m) => !m.text.includes('Desktop only.')), 'a desktop turn is not sent to the phone');
 
   // Locked from the phone: words are turned away, and the switch shows off in Settings.
   tg.push(tg.user(42, '/lock'));
-  await waitFor(() => mine().some((m) => /^Locked/.test(m.text)), 'the lock answer');
+  await waitFor(() => mine().some((m) => /^🔒 Locked/.test(m.text)), 'the lock answer');
   await app.until("return (await window.ide.call('state')).telegram.prefs.requests === false", 'requests off');
 });
 
@@ -186,9 +187,9 @@ flow('a plan reaches the phone with its text and Approve, and a press lets the W
   const plan = tg.state.sent.slice(from).find((m) => m.reply_markup);
   assert.match(plan.text, /rename the field/);
   const [approve, deny] = plan.reply_markup.inline_keyboard[0];
-  assert.deepEqual([approve.text, deny.text], ['Approve plan', 'Deny']);
+  assert.deepEqual([approve.text, deny.text], ['✅ Approve plan', '✖ Deny']);
   tg.push(tg.press(42, plan.message_id, approve.callback_data));
-  await waitFor(() => tg.state.sent.slice(from).some((m) => /^W-\d+ done/.test(m.text) && /Plan the change/.test(m.text)), 'the result on the phone');
+  await waitFor(() => tg.state.sent.slice(from).some((m) => /^✅ Plan the change\ndone · W-\d+/.test(m.text)), 'the result on the phone');
   assert.ok(tg.state.edits.some((e) => e.message_id === plan.message_id && /→ Approve plan$/.test(e.text ?? '')), 'its buttons off');
 });
 
@@ -196,10 +197,10 @@ flow('a message sent while the app was off waits, and Send passes it to the Disp
   await pair(app);
   const from = tg.state.sent.length;
   tg.push(tg.user(42, '@fake say Picked up the old one.', { date: Math.floor(Date.now() / 1000) - 3600 }));
-  await waitFor(() => tg.state.sent.slice(from).some((m) => m.reply_markup && /waiting/.test(m.text)), 'the question about it');
+  await waitFor(() => tg.state.sent.slice(from).some((m) => m.reply_markup && /^📨 Sent while the app was off: 1\n/.test(m.text)), 'the question about it');
   assert.ok(!(await app.state()).chat.some((m) => m.kind === 'user' && m.via === 'telegram'), 'it waits');
-  const ask = tg.state.sent.slice(from).find((m) => m.reply_markup && /waiting/.test(m.text));
-  const send = ask.reply_markup.inline_keyboard.flat().find((b) => b.text === 'Send');
+  const ask = tg.state.sent.slice(from).find((m) => m.reply_markup && /^📨 Sent while the app was off: 1\n/.test(m.text));
+  const send = ask.reply_markup.inline_keyboard.flat().find((b) => b.text === '▶ Send');
   assert.ok(send, 'a Send button');
   tg.push(tg.press(42, ask.message_id, send.callback_data));
   await waitFor(() => tg.state.sent.slice(from).some((m) => m.text === 'Picked up the old one.'), 'the answer on the phone');

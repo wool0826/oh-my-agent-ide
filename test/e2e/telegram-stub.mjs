@@ -5,8 +5,36 @@ import http from 'node:http';
 
 export const STUB_TOKEN = '123456789:AAEhBP0av18q1wQ7stubstubstubstubstub';
 
+const TAGS = new Set(['b', 'strong', 'i', 'em', 'u', 'ins', 's', 'strike', 'del', 'a', 'code', 'pre', 'blockquote', 'tg-spoiler', 'span']);
+/** Why Telegram would refuse this HTML (its tags only, closed in order, known entities), or null. */
+function htmlProblem(html) {
+  const stack = [];
+  for (const m of html.matchAll(/<(\/?)([^\s<>/]*)([^<>]*)>|&([^;\s]{0,10});?|<|>/g)) {
+    if (m[0] === '<' || m[0] === '>') return `unescaped ${m[0]}`;
+    if (m[0][0] === '&') { if (!/^&(lt|gt|amp|quot|#\d+|#x[0-9a-f]+);$/i.test(m[0])) return `bad entity ${m[0]}`; continue; }
+    const name = m[2].toLowerCase();
+    if (!TAGS.has(name)) return `unsupported tag ${name}`;
+    if (m[1]) { if (stack.pop() !== name) return `unexpected end tag ${name}`; continue; }
+    if (name === 'a' && !/^href="https?:\/\/[^"]+"$/.test(m[3].trim())) return 'bad link';
+    stack.push(name);
+  }
+  return stack.length ? `unclosed ${stack.at(-1)}` : null;
+}
+/** What a message shows: tags left out, entities read. */
+const shown = (html) => html.replace(/<[^<>]*>/g, '').replace(/&(lt|gt|amp|quot);/g, (_m, e) => ({ lt: '<', gt: '>', amp: '&', quot: '"' })[e]);
 /**
- * Starts the server. `state.sent` has every message the app sent, `state.calls` every method called.
+ * A message's text as Telegram takes it: with parse_mode HTML its tags are checked and `text` is what shows (the
+ * markup stays in `html`); null and a reason when it would be refused.
+ */
+function readText(p) {
+  if (p.parse_mode !== 'HTML') return { text: p.text };
+  const why = htmlProblem(p.text);
+  return why ? { why } : { text: shown(p.text), html: p.text };
+}
+
+/**
+ * Starts the server. `state.sent` has every message the app sent (`text` as it shows, `html` with its markup when it
+ * was sent as HTML), `state.calls` every method called.
  * `push(update)` queues an update (update_id is filled in), `failNext(method, status, description, extra)` makes the
  * next call to that method fail, `user(id, text)` builds a private-chat message update from that user.
  */
@@ -78,12 +106,19 @@ export async function startTelegramStub({ token = STUB_TOKEN, bot = { id: 123456
         }
         case 'sendMessage': {
           if (!p.text) return err(res, 400, 'Bad Request: message text is empty');
-          if (p.text.length > 4096) return err(res, 400, 'Bad Request: message is too long');
-          const msg = { message_id: state.nextMessage++, date: Math.floor(Date.now() / 1000), chat: { id: p.chat_id, type: 'private' }, text: p.text };
-          state.sent.push({ ...p, message_id: msg.message_id });
+          const t = readText(p);
+          if (t.why) return err(res, 400, `Bad Request: can't parse entities: ${t.why}`);
+          if (t.text.length > 4096) return err(res, 400, 'Bad Request: message is too long');
+          const msg = { message_id: state.nextMessage++, date: Math.floor(Date.now() / 1000), chat: { id: p.chat_id, type: 'private' }, text: t.text };
+          state.sent.push({ ...p, ...t, message_id: msg.message_id });
           return ok(res, msg);
         }
-        case 'editMessageText':
+        case 'editMessageText': {
+          const t = readText(p);
+          if (t.why) return err(res, 400, `Bad Request: can't parse entities: ${t.why}`);
+          state.edits.push({ method, ...p, ...t });
+          return ok(res, true);
+        }
         case 'editMessageReplyMarkup':
           state.edits.push({ method, ...p });
           return ok(res, true);

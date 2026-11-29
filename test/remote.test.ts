@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PAIR_TRIES, Seen, backoffMs, checkPair, cleanTelegram, codeLeft, fromOwner, remoteStatus, isStale, looksLikeToken, makePairCode, maskToken, normPairCode,
-  pairCodeIn, pairLink, personName, sameSecret, showPairCode, splitText, type Pairing, type TgUpdate,
+  pairCodeIn, pairLink, personName, sameSecret, showPairCode, type Pairing, type TgUpdate,
 } from '../src/shared/remote';
 import { REMOTE_PREFS_DEFAULT } from '../src/shared/remoteNotice';
 
@@ -10,28 +10,6 @@ const TOKEN = '123456789:AAEhBP0av18q1wQ7abcdefghijklmnopqrst';
 const msg = (from: number, text: string, o: { chat?: number; type?: string; date?: number; bot?: boolean } = {}): TgUpdate => ({
   update_id: 1,
   message: { message_id: 1, date: o.date ?? 1_000_000, chat: { id: o.chat ?? from, type: o.type ?? 'private' }, from: { id: from, first_name: 'Kim', is_bot: o.bot }, text },
-});
-
-test('remote: short text is one message', () => {
-  assert.deepEqual(splitText('  hello  '), ['hello']);
-  assert.deepEqual(splitText(''), []);
-});
-
-test('remote: long text splits at a paragraph break first', () => {
-  const a = 'a'.repeat(60), b = 'b'.repeat(60);
-  assert.deepEqual(splitText(`${a}\n\n${b}`, 100), [a, b]);
-  assert.deepEqual(splitText(`${'x '.repeat(40)}${'y'.repeat(40)}`, 100).map((p) => p.length <= 100), [true, true]);
-});
-
-test('remote: more pieces than allowed end with the "more" line, inside the limit', () => {
-  const parts = splitText(Array.from({ length: 10 }, (_, i) => `${i}`.repeat(90)).join('\n\n'), 100, 3, 'more on desktop');
-  assert.equal(parts.length, 3);
-  assert.ok(parts[2].endsWith('\nmore on desktop'));
-  assert.ok(parts.every((p) => p.length <= 100));
-});
-
-test('remote: text with no break is cut at the limit', () => {
-  assert.deepEqual(splitText('z'.repeat(250), 100, 5).map((p) => p.length), [100, 100, 50]);
 });
 
 test('remote: a bot token is recognised and masked everywhere it shows', () => {
@@ -137,12 +115,6 @@ test('remote: messages older than ten minutes are stale', () => {
 
 test('remote: the wait after a failure doubles up to a minute', () => {
   assert.deepEqual([1, 2, 3, 7, 20].map((n) => backoffMs(n)), [1_000, 2_000, 4_000, 60_000, 60_000]);
-});
-
-test('remote: a cut never splits an emoji in two', () => {
-  const parts = splitText(`${'a'.repeat(99)}😀${'b'.repeat(50)}`, 100, 5);
-  assert.equal(parts[0], 'a'.repeat(99));
-  assert.ok(parts[1].startsWith('😀'));
 });
 
 test('remote: five strangers trying codes use up the code', () => {

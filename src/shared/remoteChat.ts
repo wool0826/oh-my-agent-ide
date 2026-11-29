@@ -6,6 +6,7 @@ import type { Say } from './askWhy';
 import type { Decision, Task, Worker } from './types';
 import type { TgMessage } from './remote';
 import { plainText } from './remoteNotice';
+import { card, esc, note } from './tgMessage';
 
 /** What the bot answers by itself, without a Dispatcher turn. `run` and `drop` settle messages held as stale. */
 export const REMOTE_COMMANDS = ['status', 'inbox', 'stop', 'lock', 'run', 'drop', 'start', 'help'] as const;
@@ -84,31 +85,38 @@ export class SentRefs {
   }
 }
 
-const WORKER_ST: Partial<Record<Worker['status'], 'st.running' | 'st.starting' | 'st.waitingMe' | 'st.error'>> = {
-  running: 'st.running', starting: 'st.starting', waiting: 'st.waitingMe', error: 'st.error',
+const WORKER_ST: Partial<Record<Worker['status'], { key: 'st.running' | 'st.starting' | 'st.waitingMe' | 'st.error'; icon: string }>> = {
+  running: { key: 'st.running', icon: '▶' }, starting: { key: 'st.starting', icon: '▶' }, waiting: { key: 'st.waitingMe', icon: '🟡' }, error: { key: 'st.error', icon: '⚠️' },
 };
 const line = (s: string, max = 80) => plainText(s.replace(/\s+/g, ' '), max);
 
-/** /status: the Dispatcher, each Worker at work with its task, and how much waits. Ids and titles only. */
-export function statusText(say: Say, s: { dispatcherBusy: boolean; workers: Pick<Worker, 'id' | 'status'>[]; tasks: Pick<Task, 'id' | 'title' | 'status' | 'workerId'>[]; decisions: Pick<Decision, 'status'>[] }): string {
-  const out = [`${say('tg.st.dispatcher')} · ${say(s.dispatcherBusy ? 'st.running' : 'st.idle')}`];
+/**
+ * /status as a card (3A): the Dispatcher, each Worker at work with its task, and how much waits, as of `at` (the
+ * computer's clock, "14:10"). Ids and titles only.
+ */
+export function statusText(say: Say, s: { dispatcherBusy: boolean; workers: Pick<Worker, 'id' | 'status'>[]; tasks: Pick<Task, 'id' | 'title' | 'status' | 'workerId'>[]; decisions: Pick<Decision, 'status'>[]; at?: string }): string {
+  const rows = [`<b>${esc(say('tg.st.dispatcher'))}</b> · ${esc(say(s.dispatcherBusy ? 'st.running' : 'st.idle'))}`];
   for (const w of s.workers) {
     const st = WORKER_ST[w.status];
     if (!st) continue;
     const task = s.tasks.find((x) => x.workerId === w.id && (x.status === 'running' || x.status === 'waiting'));
-    out.push(`${w.id} · ${say(st)}${task ? ` · ${task.id} ${line(task.title)}` : ''}`);
+    rows.push(`${st.icon} <code>${esc(w.id)}</code> ${task ? esc(`${task.id} ${line(task.title)}`) : esc(say(st.key))}`);
   }
   const queued = s.tasks.filter((x) => x.status === 'queued' || x.status === 'blocked').length;
   const asks = s.decisions.filter((d) => d.status === 'pending').length;
-  out.push(`${say('tg.st.queued')} ${queued} · ${say('tg.st.decisions')} ${asks}`);
-  return out.join('\n');
+  return card({ icon: '📊', title: say('tg.st.title'), rows, foot: [`${say('tg.st.queued')} ${queued}`, `${say('tg.st.decisions')} ${asks}`, s.at].filter(Boolean).join(' · ') });
 }
 
-/** /inbox: the decisions that wait, oldest first, at most `max`. */
+/** /inbox as a card: the decisions that wait, oldest first and numbered, at most `max`. */
 export function inboxText(say: Say, decisions: Pick<Decision, 'status' | 'workerId' | 'title' | 'createdAt'>[], max = 10): string {
   const open = decisions.filter((d) => d.status === 'pending').sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  if (!open.length) return say('tg.inbox.none');
-  const rows = open.slice(0, max).map((d) => `· ${d.workerId ?? say('tg.st.dispatcher')} · ${line(d.title)}`);
+  if (!open.length) return note(say('tg.inbox.none'), '📥');
+  const rows = open.slice(0, max).map((d, i) => `${i + 1}. <b>${esc(d.workerId ?? say('tg.st.dispatcher'))}</b> · ${esc(line(d.title))}`);
   if (open.length > max) rows.push(`+${open.length - max}`);
-  return rows.join('\n');
+  return card({ icon: '📥', title: say('tg.inbox.title', { n: open.length }), rows });
+}
+
+/** The messages sent while the app was off, waiting for Send or Drop: how many, and their words in a quote. */
+export function heldText(say: Say, held: readonly { text: string }[]): string {
+  return card({ icon: '📨', title: say('tg.held.title', { n: held.length }), quote: held.map((h) => line(h.text, 200)).filter(Boolean).join('\n') });
 }

@@ -249,7 +249,8 @@ async function boot() {
     // Simple decisions carry their answers as buttons on the notification.
     const actions = notifyActions(d).map((a) => ({ text: 'key' in a.label ? t(a.label.key) : a.label.text, run: () => userAnswer(d.id, a.answer) }));
     notifyDecision(d.workerId ? t('noti.workerWaits', { id: d.workerId }) : t('noti.decision'), notifyText(d), actions, d.workerId ?? 'dispatcher');
-    tellRemote(decisionNews(d, remoteChoices(t, d)));
+    const task = d.taskId ? store.data.tasks.find((x) => x.id === d.taskId) : undefined;
+    tellRemote(decisionNews(d, remoteChoices(t, d), task?.repo ?? null));
   });
   onLateAnswer((d) => {
     if (d.workerId) {
@@ -265,7 +266,7 @@ async function boot() {
   telegram.on('changed', pushState);
   telegram.on('invalid', () => store.chat('error', t('tg.err.revoked')));
   // A failed task goes to the phone as a result, not again as an error.
-  store.on('chat-error', (item: ChatItem) => { if (item.ev?.k !== 'failed') tellRemote({ type: 'error', text: item.text }); });
+  store.on('chat-error', (item: ChatItem) => { if (item.ev?.k !== 'failed') tellRemote({ type: 'error', text: item.text, who: item.ev?.worker ?? null }); });
   wireRemote();
   void telegram.init();
   // A Worker that waits too long for an answer gives its slot to the queue (decision 118).

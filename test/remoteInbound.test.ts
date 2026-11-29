@@ -9,7 +9,7 @@ type Dec = Pick<Decision, 'id' | 'source' | 'options' | 'status'>;
 
 const NOW = 1_800_000_000_000;
 
-function setup(o: { level?: 'title' | 'summary'; requests?: boolean; buttons?: boolean; held?: boolean; busy?: boolean; refs?: Record<number, string>; waiting?: HeldMessage[]; fail?: boolean; decisions?: Dec[]; files?: boolean; fetchFail?: boolean; fetchWait?: Promise<void> } = {}) {
+function setup(o: { level?: 'title' | 'summary'; requests?: boolean; buttons?: boolean; held?: boolean; busy?: boolean; refs?: Record<number, string>; waiting?: HeldMessage[]; fail?: boolean; decisions?: Dec[]; files?: boolean; fetchFail?: boolean; fetchWait?: Promise<void>; say?: (k: string) => string } = {}) {
   const seen = new Set<number>();
   const kept = { list: o.waiting ?? [] };
   const log = {
@@ -19,7 +19,7 @@ function setup(o: { level?: 'title' | 'summary'; requests?: boolean; buttons?: b
   let requests = o.requests ?? true;
   let buttons = o.buttons ?? true;
   const deps: InboundDeps = {
-    say: (k, v) => (v ? `${k}(${Object.values(v).join(',')})` : k),
+    say: (k, v) => (o.say ? o.say(k) : v ? `${k}(${Object.values(v).join(',')})` : k),
     now: () => NOW,
     toDispatcher: (text, replyTo, files) => {
       if (o.fail) throw new Error('no session');
@@ -47,6 +47,7 @@ function setup(o: { level?: 'title' | 'summary'; requests?: boolean; buttons?: b
     refOf: (id) => (id === undefined ? null : o.refs?.[id] ?? null),
     statusText: () => 'STATUS',
     inboxText: () => 'INBOX',
+    connectedText: () => 'HELLO',
     seen: { has: (id) => seen.has(id), add: (id) => { seen.add(id); } },
     waiting: { load: () => kept.list, save: (l) => { kept.list = [...l]; } },
     flush: () => { log.flushes++; },
@@ -109,7 +110,7 @@ test('remoteInbound: with requests off, words and /stop are turned away with a r
   await inbound.handle(msg('/status'));
   assert.deepEqual(log.sent, []);
   assert.equal(log.stops, 0);
-  assert.deepEqual(log.answers.map((a) => a.text), ['tg.r.locked', 'tg.r.locked', 'STATUS']);
+  assert.deepEqual(log.answers.map((a) => a.text), ['🔒 tg.r.locked', '🔒 tg.r.locked', 'STATUS']);
   assert.equal(log.answers[0].replyTo, u.message!.message_id);
 });
 
@@ -119,7 +120,7 @@ test('remoteInbound: /lock turns requests off, and words after it are turned awa
   await inbound.handle(msg('/lock'));
   await inbound.handle(msg('hello'));
   assert.equal(log.locked, 1);
-  assert.deepEqual(log.answers.map((a) => a.text), ['tg.r.lockedNow', 'tg.r.lockedNow', 'tg.r.locked']);
+  assert.deepEqual(log.answers.map((a) => a.text), ['🔒 tg.r.lockedNow', '🔒 tg.r.lockedNow', '🔒 tg.r.locked']);
   assert.deepEqual(log.sent, []);
 });
 
@@ -145,7 +146,7 @@ test('remoteInbound: past twenty a minute a message or a command is turned away,
   await inbound.handle(msg('/status'));
   await inbound.handle(msg('/lock'));
   assert.equal(log.sent.length, 20);
-  assert.deepEqual(log.answers.map((a) => a.text), ['tg.r.slow', 'tg.r.lockedNow']);
+  assert.deepEqual(log.answers.map((a) => a.text), ['tg.r.slow', '🔒 tg.r.lockedNow']);
 });
 
 test('remoteInbound: words the Dispatcher could not take are said to have failed', async () => {
@@ -255,11 +256,18 @@ test('remoteInbound: held messages are asked about with Send and Drop buttons, a
   const { inbound, log } = setup();
   await inbound.handle(msg('while off', { date: Math.floor(NOW / 1000) - 3600 }));
   t.mock.timers.tick(2_000);
-  assert.deepEqual(log.answers.at(-1), { text: 'tg.r.stale(1)', replyTo: undefined, buttons: [[{ text: 'tg.b.run', data: 'h:run' }, { text: 'tg.b.drop', data: 'h:drop' }]] });
+  assert.deepEqual(log.answers.at(-1), { text: '📨 <b>tg.held.title(1)</b>\n<blockquote>while off</blockquote>', replyTo: undefined, buttons: [[{ text: '▶ tg.b.run', data: 'h:run' }, { text: '🗑 tg.b.drop', data: 'h:drop' }]] });
   await inbound.handle(press('h:run', 600));
   assert.deepEqual(log.sent, [{ text: 'while off', replyTo: null }]);
   assert.deepEqual(log.cleared, [600]);
   assert.equal(log.answers.at(-1)!.text, 'tg.r.ran(1)');
+});
+
+test('remoteInbound: /start answers with the hello card, and the bot words go escaped', async () => {
+  const { inbound, log } = setup({ say: (k) => (k === 'tg.r.help' ? '/status <now> & more' : k) });
+  await inbound.handle(msg('/start'));
+  await inbound.handle(msg('/help'));
+  assert.deepEqual(log.answers.map((a) => a.text), ['HELLO', '/status &lt;now&gt; &amp; more']);
 });
 
 test('remoteInbound: /lock turns answers off as well', async () => {
@@ -295,7 +303,7 @@ test('remoteInbound: files off, requests off, too big or a program: answered, no
   const { inbound, log } = setup();
   await inbound.handle(fileMsg('d1', { name: 'huge.zip', size: TG_FILE_MAX + 1 }));
   await inbound.handle(fileMsg('d2', { name: 'setup.exe' }));
-  assert.deepEqual([...off.log.answers, ...locked.log.answers, ...log.answers].map((a) => a.text), ['tg.r.filesOff', 'tg.r.locked', 'tg.r.tooBig', 'tg.r.blocked']);
+  assert.deepEqual([...off.log.answers, ...locked.log.answers, ...log.answers].map((a) => a.text), ['tg.r.filesOff', '🔒 tg.r.locked', 'tg.r.tooBig', 'tg.r.blocked']);
   assert.deepEqual([...off.log.fetched, ...locked.log.fetched, ...log.fetched, ...log.sent], []);
 });
 

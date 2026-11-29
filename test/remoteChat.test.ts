@@ -68,13 +68,14 @@ test('remoteChat: /status lists the Dispatcher, Workers at work with their task,
       { id: 'T-0003', title: 'Done', status: 'done', workerId: 'W-02' },
     ],
     decisions: [{ status: 'pending' }, { status: 'answered' }],
+    at: '14:10',
   });
-  assert.equal(out, 'tg.st.dispatcher · st.running\nW-01 · st.running · T-0001 Fix the login\nW-03 · st.waitingMe\ntg.st.queued 1 · tg.st.decisions 1');
+  assert.equal(out, '📊 <b>tg.st.title</b>\n<b>tg.st.dispatcher</b> · st.running\n▶ <code>W-01</code> T-0001 Fix the login\n🟡 <code>W-03</code> st.waitingMe\n<i>tg.st.queued 1 · tg.st.decisions 1 · 14:10</i>');
 });
 
 test('remoteChat: /inbox lists waiting decisions oldest first, or says there are none', () => {
-  assert.equal(inboxText(say, []), 'tg.inbox.none');
+  assert.equal(inboxText(say, []), '📥 tg.inbox.none');
   const d = (title: string, at: string, workerId: string | null = 'W-01', status: 'pending' | 'answered' = 'pending') => ({ title, createdAt: at, workerId, status });
-  assert.equal(inboxText(say, [d('B', '2026-01-02'), d('A', '2026-01-01', null), d('C', '2026-01-03', 'W-02', 'answered')]), '· tg.st.dispatcher · A\n· W-01 · B');
+  assert.equal(inboxText(say, [d('B', '2026-01-02'), d('A', '2026-01-01', null), d('C', '2026-01-03', 'W-02', 'answered')]), '📥 <b>tg.inbox.title(2)</b>\n1. <b>tg.st.dispatcher</b> · A\n2. <b>W-01</b> · B');
   assert.match(inboxText(say, [d('1', 'a'), d('2', 'b'), d('3', 'c')], 2), /\+1$/);
 });

@@ -5,10 +5,11 @@ import { log } from '../log';
 import { t } from '../i18n';
 import { loadSettings } from '../settings';
 import { Burst, inQuietHours } from '../../shared/notifyRules';
-import { backoffMs, splitText } from '../../shared/remote';
-import { SendQueue, newsEvent, newsGroup, newsKey, newsRef, newsText, type Outgoing, type RemoteNews, type RemotePrefs } from '../../shared/remoteNotice';
+import { backoffMs } from '../../shared/remote';
+import { SendQueue, newsEvent, newsGroup, newsKey, newsMessage, newsRef, settledMessage, type Outgoing, type RemoteLevel, type RemoteNews, type RemotePrefs } from '../../shared/remoteNotice';
 import { SentRefs } from '../../shared/remoteChat';
-import { decisionButtons, settledLine, type TgButton } from '../../shared/remoteDecision';
+import { decisionButtons, type TgButton } from '../../shared/remoteDecision';
+import { TG_TEXT_MAX, clip, messageParts, plainOf } from '../../shared/tgMessage';
 import type { Say } from '../../shared/askWhy';
 import type { SendOpts } from './telegramApi';
 import { TelegramError } from './telegramApi';
@@ -19,8 +20,8 @@ export interface Channel {
   readonly ready: boolean;
   prefs(): RemotePrefs;
   send(text: string, o?: SendOpts): Promise<number>;
-  /** Takes the buttons off one of the bot's messages; with `text`, changes its text too. */
-  edit(messageId: number, text: string | null): Promise<void>;
+  /** Takes the buttons off one of the bot's messages; with `text` (HTML unless `plain`), changes its text too. */
+  edit(messageId: number, text: string | null, plain?: boolean): Promise<void>;
 }
 
 export interface OutboxOpts {
@@ -44,8 +45,10 @@ export class Outbox {
   readonly sent = new SentRefs();
   /** Ids for the bot's own answers, each its own message. */
   private answers = 0;
-  /** A decision's message with buttons on the phone (its last part), until the decision is settled. */
-  private asked = new Map<string, { id: number; text: string }>();
+  /** A decision's message with buttons on the phone, and the news it told, until the decision is settled. */
+  private asked = new Map<string, { id: number; news: RemoteNews; level: RemoteLevel }>();
+  /** What each decision with buttons told, from its queueing until its message lands (then `asked` holds it). */
+  private told = new Map<string, { news: RemoteNews; level: RemoteLevel }>();
   /** The decision whose message is on its way, and how it ended if it was settled meanwhile (undefined: not yet). */
   private sending: { id: string; shown?: string | null } | null = null;
   private bursts = new Burst();
@@ -70,23 +73,31 @@ export class Outbox {
     this.now = o.now ?? Date.now;
   }
 
-  /** Queues the news when the channel is paired and its kind is switched on; false when it is not sent. */
+  /**
+   * Queues the news as a card (3A) when the channel is paired and its kind is switched on; false when it is not sent.
+   * It goes without a sound in do-not-disturb hours, after the first of a burst, and when it is of little weight
+   * (a review addressed, CI fixed, a PR closed).
+   */
   tell(n: RemoteNews): boolean {
     if (!this.ch.ready) return false;
     const p = this.ch.prefs();
     if (!p.events[newsEvent(n)]) return false;
     const group = newsGroup(n);
     const at = this.now();
-    const silent = this.quiet() || !this.bursts.allow(group, at);
     // A decision carries its answers as buttons while they are on; a plan only with its text, at the summary level.
     let news = n;
-    let buttons: TgButton[][] | undefined;
+    let answers: TgButton[][] = [];
     if (n.type === 'decision') {
       const offer = p.buttons && !!n.choices?.length && (n.source !== 'plan' || (p.level === 'summary' && !!n.plan));
-      if (offer) buttons = decisionButtons(n.id, n.choices!);
+      if (offer) answers = decisionButtons(n.id, n.choices!);
       else news = { ...n, plan: undefined };
     }
-    const added = this.queue.add({ key: newsKey(n), group, text: newsText(this.say, news, p.level), silent, urgent: n.type === 'decision', ref: newsRef(n), buttons }, at);
+    const m = newsMessage(this.say, news, p.level, answers);
+    const silent = !this.bursts.allow(group, at) || this.quiet() || m.quiet;
+    const added = this.queue.add({
+      key: newsKey(n), group, text: m.text, silent, urgent: n.type === 'decision', ref: newsRef(n), buttons: m.buttons.length ? m.buttons : undefined,
+    }, at);
+    if (added && n.type === 'decision' && answers.length) this.told.set(n.id, { news, level: p.level });
     if (added) this.kick();
     return added;
   }
@@ -96,7 +107,7 @@ export class Outbox {
    * yet is dropped, and one that went loses its buttons and says how it ended.
    */
   settle(id: string, shown: string | null) {
-    if (this.queue.drop(`d:${id}`)) return;
+    if (this.queue.drop(`d:${id}`)) { this.told.delete(id); return; }
     const a = this.asked.get(id);
     if (!a) {
       // Settled while its message is being sent: the edit follows once Telegram gives the message's id.
@@ -104,8 +115,8 @@ export class Outbox {
       return;
     }
     this.asked.delete(id);
-    const end = settledLine(this.say, shown);
-    const text = `${a.text.slice(0, 4096 - end.length - 2)}\n\n${end}`;
+    // The card itself changes (3A): decided with the answer under it, or withdrawn, and its buttons gone.
+    const text = settledMessage(this.say, a.news, a.level, shown);
     if (this.queue.add({ key: `edit:${a.id}`, group: `edit:${a.id}`, text, silent: true, urgent: true, edit: a.id }, this.now())) this.kick();
   }
 
@@ -116,8 +127,8 @@ export class Outbox {
   }
 
   /**
-   * The bot's own answer to a message from the phone (a command, a turned-away request), as a reply to it. It goes
-   * whatever kinds of news are switched on; false when the channel is not ready.
+   * The bot's own answer to a message from the phone (a command, a turned-away request), as a reply to it, in Telegram
+   * HTML (shared/tgMessage.ts). It goes whatever kinds of news are switched on; false when the channel is not ready.
    */
   answer(text: string, replyTo?: number, buttons?: TgButton[][]): boolean {
     if (!this.ch.ready) return false;
@@ -127,7 +138,7 @@ export class Outbox {
     return added;
   }
 
-  private remember(id: string, a: { id: number; text: string }) {
+  private remember(id: string, a: { id: number; news: RemoteNews; level: RemoteLevel }) {
     this.asked.set(id, a);
     for (const old of this.asked.keys()) {
       if (this.asked.size <= ASKED_MAX) break;
@@ -136,7 +147,7 @@ export class Outbox {
   }
 
   /** Waiting messages are dropped (the channel was turned off or disconnected). */
-  clear() { this.queue.clear(); this.asked.clear(); this.fails = 0; this.rates = 0; }
+  clear() { this.queue.clear(); this.asked.clear(); this.told.clear(); this.fails = 0; this.rates = 0; }
 
   /** Resolves when nothing waits and nothing is on its way (for tests). */
   async idle() { while (this.running || this.queue.size) await new Promise((r) => setTimeout(r, 5)); }
@@ -176,22 +187,23 @@ export class Outbox {
   private async sendOne(o: Outgoing): Promise<number | null> {
     try {
       if (o.edit !== undefined) {
-        await this.ch.edit(o.edit, o.text || null);
+        await this.ch.edit(o.edit, o.text || null, o.plain);
         this.lastSent = this.now();
         this.fails = 0;
         this.rates = 0;
         return null;
       }
-      // The bot sends plain text; long news goes in up to three parts, the buttons under the last.
-      const parts = splitText(o.text);
+      // Long news goes in up to three parts marked "1/2", the buttons under the last; only the first may ring.
+      const parts = o.plain ? [o.text] : messageParts(o.text);
       const asking = o.buttons?.length && o.ref?.startsWith('d:') ? o.ref.slice(2) : null;
       this.sending = asking ? { id: asking } : null;
       for (const [i, part] of parts.entries()) {
         const last = i === parts.length - 1;
-        const id = await this.ch.send(part, { silent: o.silent, replyTo: i === 0 ? o.replyTo : undefined, buttons: last ? o.buttons : undefined });
+        const id = await this.ch.send(part, { silent: o.silent || i > 0, replyTo: i === 0 ? o.replyTo : undefined, buttons: last ? o.buttons : undefined, plain: o.plain });
         this.lastSent = this.now();
         if (o.ref) this.sent.add(id, o.ref);
-        if (last && asking) this.remember(asking, { id, text: part });
+        const told = asking ? this.told.get(asking) : undefined;
+        if (last && asking && told) { this.told.delete(asking); this.remember(asking, { id, ...told }); }
       }
       const late = this.sending;
       this.sending = null;
@@ -205,6 +217,15 @@ export class Outbox {
       const err = e instanceof TelegramError ? e : null;
       log.warn('telegram send', err ? `${err.kind} ${err.code}` : 'failed');
       if (err?.kind === 'rate' && ++this.rates <= RATE_TRIES) return (err.retryAfter ?? 1) * 1000;
+      // Refused as a bad request: it goes once more as plain text with only its answer buttons, so an entity Telegram
+      // would not parse, or a link it would not take, does not cost the news.
+      if (err?.kind === 'bad' && !o.plain && o.text) {
+        const answers = o.buttons?.map((r) => r.filter((b) => b.url === undefined)).filter((r) => r.length);
+        this.queue.retry({ ...o, text: clip(plainOf(o.text).trim(), TG_TEXT_MAX) || '…', plain: true, buttons: answers?.length ? answers : undefined });
+        this.fails = 0;
+        this.rates = 0;
+        return null;
+      }
       // A refused token, a message Telegram will never take, or one it keeps refusing for speed: no retry. A refused token shows as invalid.
       if (!err || err.kind === 'auth' || err.kind === 'bad' || err.kind === 'rate') { if (err?.kind === 'auth') this.clear(); else this.queue.forget(o); this.fails = 0; this.rates = 0; return null; }
       this.fails++;
