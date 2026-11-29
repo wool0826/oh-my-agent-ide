@@ -1,4 +1,4 @@
-// The app's own tools a Worker can call (recall from memory, tell the Dispatcher), for Claude Code and for Codex.
+// The app's own tools a Worker can call (recall from memory, search past conversations, tell the Dispatcher), for Claude Code and for Codex.
 import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import { type CodexTool } from './codexSession';
@@ -6,12 +6,16 @@ import { store } from '../store';
 import { searchMemory } from '../memory';
 import { memoryDirFor, searchClaudeMemory } from '../claudeContext';
 import { paths } from '../paths';
+import { HISTORY_MAX, type OwnTask } from '../../shared/historySearch';
+import { HISTORY_TOOL, searchHistory } from '../history';
 import { type Worker } from '../../shared/types';
 import { TellKind } from './workerText';
 
 /** A change to the task's planned steps: declare or revise them, or mark one done. Returns the tool's reply. */
 export type StepsOp = { kind: 'set'; steps: unknown } | { kind: 'done'; step: unknown };
 export type StepsFn = (op: StepsOp) => string;
+/** The Worker's open task, whose own lines search_history leaves out. */
+export type CurrentFn = () => OwnTask | null;
 
 const SET_STEPS = 'Declare or revise the planned steps of your current task (3–7 short labels, in order, at most 12), so the user sees how far you are. A step already marked done stays done when the revised plan names it again, or rewords the step at the same position and keeps its words (for example "Run checks" -> "Run checks (unit, e2e)"). Revise a plan, don\'t replace it: while some steps are done and others are not, a plan that keeps none of the done ones is refused.';
 const STEP_DONE = 'Mark a step of your current task done (its 1-based number from set_steps) as soon as you finish it. The Dispatcher is told without being interrupted.';
@@ -23,11 +27,11 @@ export function workerMemoryDir(w: Worker) {
 }
 
 /**
- * A Worker's own tools: read-only memory search (IDE memory plus the shared Claude Code memory), its line to the
- * Dispatcher and its planned steps. None changes files, so all work in plan mode too.
+ * A Worker's own tools: read-only memory search (IDE memory plus the shared Claude Code memory), search of past
+ * conversations, its line to the Dispatcher and its planned steps. None changes files, so all work in plan mode too.
  */
 
-export function workerTools(memDir: string | null, tell: (kind: TellKind, text: string) => string, steps: StepsFn) {
+export function workerTools(memDir: string | null, tell: (kind: TellKind, text: string) => string, steps: StepsFn, current: CurrentFn = () => null) {
   return createSdkMcpServer({
     name: 'oma',
     version: '0.6.2',
@@ -53,6 +57,8 @@ export function workerTools(memDir: string | null, tell: (kind: TellKind, text: 
         const lines = [...ide, ...cc];
         return { content: [{ type: 'text' as const, text: lines.length ? lines.join('\n') : 'Nothing relevant in memory.' }] };
       }),
+      tool('search_history', HISTORY_TOOL, { query: z.string(), limit: z.number().int().min(1).max(HISTORY_MAX).optional() },
+        async (a) => ({ content: [{ type: 'text' as const, text: await searchHistory(a.query, a.limit, current()) }] }), { annotations: { readOnlyHint: true } }),
     ],
   });
 }
@@ -66,7 +72,7 @@ export function recallText(memDir: string | null, query: string) {
 }
 
 /** The same tools for a Worker that runs on Codex. */
-export function workerCodexTools(memDir: string | null, tell: (kind: TellKind, text: string) => string, steps: StepsFn): CodexTool[] {
+export function workerCodexTools(memDir: string | null, tell: (kind: TellKind, text: string) => string, steps: StepsFn, current: CurrentFn = () => null): CodexTool[] {
   return [
     {
       name: 'tell_dispatcher',
@@ -98,6 +104,15 @@ export function workerCodexTools(memDir: string | null, tell: (kind: TellKind, t
       description: "Search the user's memory: preferences, repository notes, past decisions and finished tasks.",
       inputSchema: { type: 'object', additionalProperties: false, required: ['query'], properties: { query: { type: 'string' } } },
       run: (a) => recallText(memDir, String(a?.query ?? '')),
+    },
+    {
+      name: 'search_history',
+      description: HISTORY_TOOL,
+      inputSchema: {
+        type: 'object', additionalProperties: false, required: ['query'],
+        properties: { query: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: HISTORY_MAX } },
+      },
+      run: (a) => searchHistory(String(a?.query ?? ''), a?.limit, current()),
     },
   ];
 }

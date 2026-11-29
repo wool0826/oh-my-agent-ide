@@ -6,7 +6,7 @@
 
 import fs from 'node:fs/promises';
 import { pageBefore, scanLines } from '../shared/paging';
-import { searchItems, type TextHit } from '../shared/textSearch';
+import { searchItems, type SearchOpts, type TextHit } from '../shared/textSearch';
 import type { LogPage, WorkerLogItem } from '../shared/types';
 
 /** Bytes read at a time while indexing. */
@@ -99,7 +99,7 @@ export async function readLogPage(file: string, before: number | undefined, limi
  * The newest `limit` lines of a log that match a query, newest first, read a batch at a time from the end. Events
  * ("ran a tool") are not something said; a hit's id is its line number in the log.
  */
-export async function searchLog(file: string, where: string, query: string, limit: number): Promise<TextHit[]> {
+export async function searchLog(file: string, where: string, query: string, limit: number, opts: SearchOpts<WorkerLogItem> = {}): Promise<TextHit[]> {
   const out: TextHit[] = [];
   if (limit <= 0) return out;
   try {
@@ -108,8 +108,8 @@ export async function searchLog(file: string, where: string, query: string, limi
     for (let end = ix.starts.length; end > 0 && out.length < limit; end -= SEARCH_BATCH) {
       const start = Math.max(0, end - SEARCH_BATCH);
       const lines = (await readLines(file, ix, start, end))
-        .map((x) => (!x || x.from === 'event' ? { ts: x?.ts ?? '', text: '' } : x));
-      out.push(...searchItems(lines, query, limit - out.length, (_x, i) => String(start + i), where));
+        .map((x): WorkerLogItem => (!x || x.from === 'event' ? { ts: x?.ts ?? '', from: 'event', text: '' } : x));
+      out.push(...searchItems(lines, query, limit - out.length, (_x, i) => String(start + i), where, opts));
     }
   } catch { /* an unreadable log has nothing to find */ }
   return out;

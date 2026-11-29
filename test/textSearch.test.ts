@@ -26,3 +26,15 @@ test('the newest matches come first, up to the limit', () => {
   assert.deepEqual(hits.map((h) => [h.where, h.id, h.snippet]), [['chat', 'c4', 'deploy 4'], ['chat', 'c2', 'deploy 2']]);
   assert.deepEqual(searchItems(items, '', 5, (x) => x.id, 'chat'), []);
 });
+
+test('for an agent, the excerpt is longer, cut from the cleaned text, and names its task', () => {
+  const token = 'sk-ant-api03-' + 'Q'.repeat(40);
+  const items = [{ id: 'c1', ts: 't', text: `${'w '.repeat(30)}${token} broke the deploy step` }];
+  const plain = searchItems(items, 'deploy', 1, (x) => x.id, 'chat')[0];
+  assert.match(plain.snippet, /QQQQ/, 'the palette cuts the raw text');
+  assert.equal(plain.task, undefined);
+  const agent = searchItems(items, 'deploy', 1, (x) => x.id, 'chat', { radius: 200, clean: (t) => t.replace(/sk-ant-[\w-]+/g, 'sk-ant-***'), task: () => 'T-0198' })[0];
+  assert.ok(!agent.snippet.includes('Q'), agent.snippet);
+  assert.match(agent.snippet, /^w w .*sk-ant-\*\*\* broke the deploy step$/);
+  assert.equal(agent.task, 'T-0198');
+});
