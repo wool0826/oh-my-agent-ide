@@ -695,7 +695,9 @@ export interface MemorySync {
   pending: number;
 }
 
-export interface MemoryFile { path: string; title: string; kind: 'preference' | 'repo' | 'decision' | 'task' | 'other'; size: number; updatedAt: string }
+export interface MemoryFile { path: string; title: string; kind: 'preference' | 'repo' | 'decision' | 'task' | 'other'; size: number;
+  /** Characters, against `budget`: what a digest takes of the file at most (shared/memoryBudget.ts); null when no digest holds it. */
+  chars: number; budget: number | null; updatedAt: string }
 export interface MemoryHit { path: string; line: number; text: string; score: number }
 /** A page of memory search hits, best first, out of `total`. */
 export interface MemoryHits { hits: MemoryHit[]; total: number }
