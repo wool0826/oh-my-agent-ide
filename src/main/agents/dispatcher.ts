@@ -48,6 +48,7 @@ import { DISPATCHER_COMPACT } from '../../shared/compactInstructions';
 import { recapChat } from '../../shared/recap';
 import { dispatcherReason } from '../../shared/askWhy';
 import { BRIEF_MAX, dispatcherBrief } from '../../shared/brief';
+import { AutoRuns, type AutoRun, type RunDone } from '../../shared/autoRuns';
 import { describePick, lateBind, newWorkLine, pickWorker, rerunWorker } from '../../shared/routing';
 import { unassigned } from './workers/queue';
 import { stepView } from '../../shared/steps';
@@ -143,6 +144,11 @@ function unassignedLines() {
 }
 
 /** What the Dispatcher is told when a message or question could not go to the Worker right away. */
+/** Automations whose turn ended: each one's result card to the phone. */
+function tellRuns(done: RunDone[]) {
+  for (const d of done) tellRemote({ type: 'auto', ...d });
+}
+
 function heldNote(how: 'slot' | 'limit', w: Worker) {
   const cur = workers.currentTask(w);
   return how === 'slot'
@@ -564,6 +570,8 @@ class Dispatcher {
    */
   remoteTurn = false;
   private queuedRemote: boolean | undefined = undefined;
+  /** The automations the turns answer: each one's result goes to the phone as a card when its turn ends (3A). */
+  private runs = new AutoRuns();
   private heldRemote = false;
   /** Where the user last wrote from: a turn that starts by itself answers there too. */
   private lastVia: 'desktop' | 'telegram' = 'desktop';
@@ -585,11 +593,14 @@ class Dispatcher {
       onText: (text) => {
         if (this.auto && NOOP_RE.test(text)) return;
         const item = store.chat('dispatcher', text, undefined, this.replyTo);
-        if (this.remoteTurn) tellRemote({ type: 'reply', id: item.id, text });
+        this.runs.text(text);
+        // An automation's turn goes to the phone as its result card, not as an answer.
+        if (this.remoteTurn && !this.runs.active) tellRemote({ type: 'reply', id: item.id, text });
       },
       onTurnEnd: (r) => {
         // With more input queued, another turn follows: it answers what was queued.
         if (r.queued) {
+          tellRuns(this.runs.end(true, true));
           if (this.queuedReply !== undefined) { this.replyTo = this.queuedReply; this.queuedReply = undefined; }
           if (this.queuedRemote !== undefined) { this.remoteTurn = this.queuedRemote; this.queuedRemote = undefined; }
           return;
@@ -598,6 +609,7 @@ class Dispatcher {
         this.queuedReply = undefined;
         this.remoteTurn = false;
         this.queuedRemote = undefined;
+        tellRuns(this.runs.end(true, false));
         if (!r.internal) {
           if (this.auto && this.autoActed) this.autoTurns += 1;
           this.auto = false;
@@ -630,12 +642,16 @@ class Dispatcher {
         if (stopped) {
           this.stopping = false;
           store.event(t('ev.dispatcherStopped'), { k: 'dStopped' });
+          tellRuns(this.runs.end(false, false));
           this.queuedReply = undefined;
           this.queuedRemote = undefined;
           this.auto = false;
           this.autoActed = false;
         } else if (st === 'error') {
           store.event(t('err.dispatcher', { msg: text }), { k: 'dError', title: oneLine(text, 200) }, { kind: 'error' });
+          // Cut off by a usage limit, the turn goes on after the reset and answers its automations then.
+          if (this.cutOff) this.runs.park();
+          else tellRuns(this.runs.end(false, false));
           this.queuedReply = undefined;
           this.queuedRemote = undefined;
           // A session that died mid-turn ends no turn, so an automatic one is over here.
@@ -811,8 +827,9 @@ class Dispatcher {
   /**
    * A message the user typed in the chat, with optional attached file paths. Gives back its chat message's id.
    * `via`: 'telegram' for the phone (decision 250); 'auto' for an automation, which answers wherever the user last wrote.
+   * `auto`: the automation it is from, whose result then goes to the phone.
    */
-  send(text: string, files: string[] = [], replyTo: string | null = null, via: 'desktop' | 'telegram' | 'auto' = 'desktop', preset: PromptPreset | null = null): string {
+  send(text: string, files: string[] = [], replyTo: string | null = null, via: 'desktop' | 'telegram' | 'auto' = 'desktop', preset: PromptPreset | null = null, auto: Omit<AutoRun, 'run'> | null = null): string {
     const attached = registerAttachments(files);
     const full = text + attachmentBlock(attached);
     // A message sent during a turn without chips leaves the preset of the one that started it.
@@ -832,11 +849,12 @@ class Dispatcher {
     if (!s) {
       if (!accounts.list().length) { store.event(t('err.noAccount'), { k: 'noAccount' }, { kind: 'error' }); return item.id; }
       this.hold(said, to, remote);
+      if (auto) this.runs.hold({ ...auto, run: item.id });
       this.limitHeldLine();
       store.changed();
       return item.id;
     }
-    this.deliver(s, [said], to, remote);
+    this.deliver(s, [said], to, remote, auto && { ...auto, run: item.id });
     return item.id;
   }
 
@@ -895,7 +913,7 @@ class Dispatcher {
   }
 
   /** Send messages in one turn, after Worker updates and anything a usage limit held back. */
-  private deliver(s: AgentSession | CodexSession | FakeSession, msgs: string[], replyTo?: string | null, remote?: boolean) {
+  private deliver(s: AgentSession | CodexSession | FakeSession, msgs: string[], replyTo?: string | null, remote?: boolean, run: AutoRun | null = null) {
     // A new turn starts: a Stop whose turn ended without a status is not this one's (L4).
     if (!s.busy) this.stopping = false;
     const parts = this.carry ? [this.carry] : [];
@@ -922,6 +940,7 @@ class Dispatcher {
     this.heldRemote = false;
     if (!s.busy) this.remoteTurn = fromPhone;
     else this.queuedRemote = (this.queuedRemote ?? false) || fromPhone;
+    this.runs.deliver(run, s.busy);
     const prefix = updates.length ? `[Worker updates]\n${updates.map((u) => `- ${u}`).join('\n')}\n\n` : '';
     s.send(prefix + parts.join('\n\n'));
     store.changed();
@@ -972,6 +991,7 @@ class Dispatcher {
     this.remoteTurn = false;
     this.queuedRemote = undefined;
     this.heldRemote = false;
+    this.runs.clear();
   }
 
   /** After repos, memory or language change, use a fresh system prompt from the next message. */

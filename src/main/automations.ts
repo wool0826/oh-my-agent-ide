@@ -15,14 +15,14 @@ type Input = { prompt: string; title?: string; trigger: AutoTrigger; maxPerDay?:
  */
 class Automations {
   private timer: NodeJS.Timeout | null = null;
-  private send: (text: string) => string | void = () => undefined;
+  private send: (text: string, a: Automation) => string | void = () => undefined;
 
   list(): Automation[] {
     return (store.data.automations ??= []);
   }
 
-  /** `send` hands a message to the Dispatcher and gives back its chat message's id. */
-  start(send: (text: string) => string | void) {
+  /** `send` hands an automation's message to the Dispatcher and gives back its chat message's id. */
+  start(send: (text: string, a: Automation) => string | void) {
     this.send = send;
     this.timer ??= setInterval(() => this.tick(), 30_000);
     setTimeout(() => this.tick(), 5_000);
@@ -120,7 +120,7 @@ class Automations {
     log.info('automation fired', a.title);
     store.changed();
     try {
-      const id = this.send(automationMessage(a, context));
+      const id = this.send(automationMessage(a, context), a);
       if (id) { a.lastRunChatId = id; store.changed(); }
     } catch (e) { log.warn('automation failed to send', (e as Error).message); }
   }

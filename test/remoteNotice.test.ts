@@ -18,6 +18,9 @@ const artifactButton = { text: 'tg.l.artifact', url: 'https://claude.ai/artifact
 const openQ = { text: '🖥 tg.b.open', data: 'o:T-0201' };
 const openT1 = { text: '🖥 tg.b.open', data: 'o:T-1' };
 const followT1 = { text: '💬 tg.b.follow', data: 'w:T-1' };
+const usage: RemoteNews = { type: 'usage', id: 'acc1', account: 'Work', win: '5h', pct: 82.4, reset: '16:00', out: '15:20' };
+const limit: RemoteNews = { type: 'limit', key: 'claude:2026-11-29T07:00:00.000Z', until: '16:00', waiting: 3 };
+const auto: RemoteNews = { type: 'auto', id: 'auto-1', run: 'c-5', title: 'Morning PRs', at: '09:00', ok: true, text: 'Merged 2.\n```\ngit log\n```' };
 
 test('remoteNotice: prefs default to every kind on and summaries; bad values fall back', () => {
   assert.deepEqual(cleanPrefs(null), REMOTE_PREFS_DEFAULT);
@@ -131,6 +134,32 @@ test('remoteNotice: a Dispatcher answer keeps its bold and code, without code bl
   assert.deepEqual(newsMessage(say, n, 'summary', [], { waiting: 2 }).buttons, [[{ text: '📥 tg.b.decisions{"n":2}', data: 'c:inbox' }]]);
 });
 
+test('remoteNotice: usage past the threshold rings with its window, reset, forecast and account', () => {
+  assert.deepEqual(newsMessage(say, usage, 'summary'), {
+    text: '⏳ <b>tg.k.usage{&quot;p&quot;:82}</b>\n<i>tg.k.usageWin{&quot;w&quot;:&quot;5h&quot;} · tg.k.usageReset{&quot;t&quot;:&quot;16:00&quot;} · tg.k.usageOut{&quot;t&quot;:&quot;15:20&quot;} · Work</i>',
+    buttons: [], quiet: false,
+  });
+  // Times not known are left out, at either level.
+  assert.equal(newsMessage(say, { ...usage, reset: null, out: null } as RemoteNews, 'title').text, '⏳ <b>tg.k.usage{&quot;p&quot;:82}</b>\n<i>tg.k.usageWin{&quot;w&quot;:&quot;5h&quot;} · Work</i>');
+});
+
+test('remoteNotice: every account at its limit rings with when it is back and what waits', () => {
+  assert.deepEqual(newsMessage(say, limit, 'summary'), {
+    text: '🛑 <b>tg.k.limit</b>\n<i>tg.k.limitUntil{&quot;t&quot;:&quot;16:00&quot;} · tg.k.waiting{&quot;n&quot;:3}</i>', buttons: [], quiet: false,
+  });
+  assert.equal(newsMessage(say, { ...limit, until: null, waiting: 0 } as RemoteNews, 'title').text, '🛑 <b>tg.k.limit</b>');
+});
+
+test('remoteNotice: an automation\'s result comes silent with its answer quoted, Result and Turn off', () => {
+  const row = [{ text: '📄 tg.b.result', data: 'o:-' }, { text: '⏸ tg.b.autoOff', data: 'a:auto-1' }];
+  assert.deepEqual(newsMessage(say, auto, 'summary'), {
+    text: '🤖 <b>Morning PRs</b>\n<i>tg.k.auto · 09:00 · tg.k.autoDone</i>\n<blockquote>Merged 2.\n…</blockquote>', buttons: [row], quiet: true,
+  });
+  assert.equal(newsMessage(say, auto, 'title').text, '🤖 <b>Morning PRs</b>\n<i>tg.k.auto · 09:00 · tg.k.autoDone</i>');
+  // A run that failed rings, with its title only.
+  assert.deepEqual(newsMessage(say, { ...auto, ok: false } as RemoteNews, 'summary'), { text: '❌ <b>Morning PRs</b>\n<i>tg.k.auto · 09:00 · tg.k.autoFailed</i>', buttons: [row], quiet: false });
+});
+
 test('remoteNotice: a settled decision is the same card marked decided with the answer under it', () => {
   assert.equal(settledMessage(say, question, 'summary', 'foo'), '✅ <b>Which name?</b>\n<i>tg.k.decided · W-03 · #T0201</i>\n<blockquote>Pick one:\n…\nFoo or bar</blockquote>\n→ <b>foo</b>');
   assert.equal(settledMessage(say, question, 'title', 'Use\n  <Postgres>'), '✅ <b>Which name?</b>\n<i>tg.k.decided · W-03 · #T0201</i>\n→ <b>Use &lt;Postgres&gt;</b>');
@@ -150,6 +179,9 @@ test('remoteNotice: every card is HTML Telegram parses, whatever the text holds'
     { type: 'pr', task: 'T-1', title: nasty, merged: true, prUrl: 'https://github.com/o/r/pull/1' },
     { type: 'error', text: nasty },
     { type: 'reply', id: 'c', text: `**${nasty}** \`${nasty}\`` },
+    { ...usage, account: nasty, reset: nasty } as RemoteNews,
+    { ...limit, until: nasty } as RemoteNews,
+    { ...auto, title: nasty, at: nasty, text: nasty } as RemoteNews,
   ];
   for (const n of all) {
     const m = newsMessage(say, n, 'summary', n.type === 'decision' ? answers : []);
@@ -174,6 +206,11 @@ test('remoteNotice: kinds, keys and burst groups', () => {
   assert.equal(newsGroup(result), 'info:W-03');
   assert.equal(newsGroup({ ...result, ok: false } as RemoteNews), 'info:W-03:failed');
   assert.equal(newsGroup({ ...question, who: null } as RemoteNews), 'decision:dispatcher');
+  // Usage is told with the errors and an automation with the results; once a window period, once a limit, once a run.
+  assert.deepEqual([usage, limit, auto].map(newsEvent), ['errors', 'errors', 'results']);
+  assert.deepEqual([usage, limit, auto].map(newsKey), ['usage:acc1:5h:16:00', 'limit:claude:2026-11-29T07:00:00.000Z', 'auto:c-5']);
+  assert.deepEqual([usage, limit, auto].map(newsGroup), ['usage', 'limit', 'auto:auto-1']);
+  assert.deepEqual([usage, limit, auto].map(newsRef), [undefined, undefined, undefined]);
 });
 
 const out = (key: string, group = key, o: Partial<Outgoing> = {}): Outgoing => ({ key, group, text: key, silent: false, urgent: false, ...o });
@@ -229,7 +266,7 @@ test('remoteNotice: the hello has the status, inbox and commands buttons', () =>
 });
 
 test('remoteNotice: every button of every kind fits Telegram\'s 64 bytes and reads back as a press', () => {
-  const kinds: RemoteNews[] = [question, { ...question, source: 'plan', plan: 'x' } as RemoteNews, { ...question, source: 'permission' } as RemoteNews, result, { ...result, ok: false } as RemoteNews, { type: 'error', text: 'x' }];
+  const kinds: RemoteNews[] = [question, { ...question, source: 'plan', plan: 'x' } as RemoteNews, { ...question, source: 'permission' } as RemoteNews, result, { ...result, ok: false } as RemoteNews, { type: 'error', text: 'x' }, auto];
   for (const n of kinds) {
     for (const b of newsMessage(say, n, 'summary', answers).buttons.flat()) {
       if (b.url) continue;

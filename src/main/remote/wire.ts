@@ -16,6 +16,7 @@ import { userAnswer } from '../ipc/decisions';
 import { remoteChoices, shownAnswer } from '../../shared/remoteDecision';
 import { rerunTask } from '../ipc/workers';
 import { openOnScreen } from '../notify';
+import { automations } from '../automations';
 import { TG_FILE_MAX } from '../../shared/remoteFile';
 import { paths } from '../paths';
 import { dropRemoteFiles, saveRemoteFile } from './files';
@@ -68,6 +69,12 @@ export function wireRemote() {
       return outbox.tell(decisionNews(d, remoteChoices(t, d), task?.repo ?? null), { again: true });
     },
     open: (task) => openOnScreen(task),
+    autoOff: (id) => {
+      const a = automations.list().find((x) => x.id === id);
+      if (!a) return null;
+      automations.setEnabled(id, false);
+      return a.title;
+    },
     retry: async (task) => (await rerunTask(task, 'again', null, [], 'The user (from the phone)')).id,
     write: (text, ref) => { outbox.prompt(text, ref); },
     connectedText: () => connectedMessage(t, platformName(process.platform), telegram.prefs()),

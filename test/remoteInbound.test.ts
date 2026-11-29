@@ -16,7 +16,7 @@ function setup(o: { level?: 'title' | 'summary'; requests?: boolean; buttons?: b
     sent: [] as { text: string; replyTo: string | null; files?: string[] }[], fetched: [] as string[], dropped: [] as string[], answers: [] as { text: string; replyTo?: number; buttons?: unknown }[], flushes: 0, locked: 0, stops: 0,
     decided: [] as [string, string][], acks: [] as [string, string | undefined][], cleared: [] as number[],
     opened: [] as (string | null)[], retried: [] as string[], shown: [] as string[], prompts: [] as [string, string][], redrawn: [] as [number, string, unknown][],
-    asks: [] as (number | undefined)[],
+    asks: [] as (number | undefined)[], autosOff: [] as string[],
   };
   let requests = o.requests ?? true;
   let buttons = o.buttons ?? true;
@@ -57,6 +57,7 @@ function setup(o: { level?: 'title' | 'summary'; requests?: boolean; buttons?: b
     open: (task) => { log.opened.push(task); },
     retry: async (task) => { if (o.retry === undefined) throw new Error('cannot'); if (o.retry) log.retried.push(task); return o.retry; },
     write: (text, ref) => { log.prompts.push([text, ref]); },
+    autoOff: (id) => { if (id !== 'auto-1') return null; log.autosOff.push(id); return 'Morning PRs'; },
     connectedText: () => 'HELLO',
     seen: { has: (id) => seen.has(id), add: (id) => { seen.add(id); } },
     waiting: { load: () => kept.list, save: (l) => { kept.list = [...l]; } },
@@ -466,6 +467,18 @@ test('remoteInbound: Retry runs a failed task again and says its new id, or that
   const locked = setup({ retry: 'T-0300', requests: false });
   await locked.inbound.handle(press('r:T-0199'));
   assert.deepEqual(locked.log.retried, []);
+  assert.deepEqual(locked.log.acks.map((a) => a[1]), ['tg.r.locked']);
+});
+
+test('remoteInbound: Turn off switches the automation off and names it; a gone one or a locked phone does nothing', async () => {
+  const { inbound, log } = setup();
+  await inbound.handle(press('a:auto-1'));
+  await inbound.handle(press('a:auto-2'));
+  assert.deepEqual(log.autosOff, ['auto-1']);
+  assert.deepEqual(log.acks.map((a) => a[1]), ['tg.r.autoOff(Morning PRs)', 'tg.r.autoGone']);
+  const locked = setup({ requests: false });
+  await locked.inbound.handle(press('a:auto-1'));
+  assert.deepEqual(locked.log.autosOff, []);
   assert.deepEqual(locked.log.acks.map((a) => a[1]), ['tg.r.locked']);
 });
 
