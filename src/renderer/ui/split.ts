@@ -6,6 +6,7 @@ import { PAGE } from '../../shared/paging';
 import type { LogPage, Worker } from '../../shared/types';
 import { draftOf } from '../app';
 import { $, call, esc, isMac, lang, modelLabel, S, setThread, t, toast, ui, worker, workerTask } from './core';
+import { jumpAfterDraw } from './jump';
 import { go, screen, show } from './history';
 import { openSplitHtml } from './openWith';
 import { logHtml, renderDiff, renderSession, renderSummary, wTabLabel, wTabsOf } from './workers';
@@ -118,6 +119,8 @@ function noTabStops(el: HTMLElement) {
 }
 
 let drawn = { head: '', log: '', body: '', data: '' };
+/** How far the other pane's conversation had come at its last draw, so what came in since counts on its jump button. */
+let pairSeen: { id: string; n: number } | null = null;
 
 /** A number for each diff loaded, so a new load (a refresh) draws the pane again. */
 const loads = new WeakMap<object, number>();
@@ -170,6 +173,9 @@ export function renderPair(force = false) {
     if (log && (force || key !== drawn.log)) {
       const follow = drawn.body !== at || body.scrollHeight - body.scrollTop - body.clientHeight < 80;
       setThread(body, logHtml(w, log), follow, false);
+      const n = (ui.logFrom.get(w.id) ?? 0) + log.length;
+      jumpAfterDraw(body, w.id, pairSeen?.id === w.id ? n - pairSeen.n : 0, follow);
+      pairSeen = { id: w.id, n };
       noTabStops(body);
       drawn.log = key;
     }

@@ -36,6 +36,7 @@ import { shellBlockHtml, shellKey } from './shell';
 import { fileChips, placeAttached, sentFiles, shotsOf } from './shotview';
 import { planPaste } from '../../shared/paste';
 import { $, ago, announce, base, call, esc, hhmm, ic, ide, inline, k, keepInputs, lang, locale, markLoading, md, modelLabel, NEW_FROM, markReplyTarget, olderBtn, oneLine, paged, pillTone, prNum, replyable, ring, S, sentMentions, setThread, stoppedTask, sym, t, task, taskLabel, taskStatus, toast, tryCall, ui, unmarkLoading, userText, watchTop, when, worker, workerTask } from './core';
+import { jumpAfterDraw } from './jump';
 import { setTip } from './tip';
 import { segc, syncSegs } from './settings';
 import { ms } from './sidebar';
@@ -528,6 +529,8 @@ export function renderChat(force = false, older = false) {
   if (!all.length) pieces = [s.setupNeeded ? setupHtml() : `<div class="empty-view">${sym('s-chat')}<b>${t('chat.emptyTitle')}</b><div class="starts">${STARTS.map((key) => `<button type="button" class="btn" data-action="chat-start" data-text="${esc(t(key))}">${t(key)}</button>`).join('')}</div></div>`];
   ui.chatSeen = tail;
   setThread(th, pieces, nearBottom || force, older);
+  // Scrolled up, what came in below shows as a count on the jump button.
+  jumpAfterDraw(th, 'chat', seenAt >= 0 ? listed.length - seenAt - 1 : 0, nearBottom || force);
   refreshFind('chat-thread');
   relight(th);
   markReplyTarget('chat');

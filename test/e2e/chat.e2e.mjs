@@ -16,6 +16,28 @@ flow('while the Dispatcher works, the composer has a status line with Stop and t
   await app.until("document.querySelector('#chat-dstat').hidden && !document.querySelector('#views button[data-v=\"chat\"].busy')", 'the status line gone after Stop');
 });
 
+flow('scrolled up, new answers stay below and a jump button counts them until the reader is back at the end', {}, async (app) => {
+  const long = Array.from({ length: 12 }, (_, i) => `@fake say Answer ${i + 1}: ${'a long line of text that takes room. '.repeat(6)}`);
+  await app.say([...long, '@fake wait 3000', '@fake say Late one.', '@fake say Late two.'].join('\n'));
+  const ai = "document.querySelectorAll('#chat-thread .bub.ai')";
+  await app.until(`${ai}.length >= 12`, 'the first answers');
+  await app.evaluate("document.querySelector('#chat-thread').scrollTop = 0; return 1;");
+  assert.equal(await app.evaluate("!!document.querySelector('#chat-thread .jump:not([hidden])')"), false, 'scrolled up with nothing new shows no button');
+  await app.until(`${ai}.length >= 14 && !!document.querySelector('#chat-thread .jump:not([hidden])')`, 'the jump button after the late answers');
+  assert.equal(await app.evaluate("document.querySelector('#chat-thread').scrollTop"), 0, 'the reader stays where they were');
+  assert.equal(await app.evaluate("document.querySelector('#chat-thread .jump .count').textContent"), '2');
+  assert.match(await app.evaluate("document.querySelector('#chat-thread .jump-btn').getAttribute('aria-label')"), /Jump to latest/);
+  await app.click('#chat-thread .jump-btn');
+  await app.until("const th = document.querySelector('#chat-thread'); return th.scrollHeight - th.scrollTop - th.clientHeight < 2 && th.querySelector('.jump').hidden", 'at the end with the button gone');
+  // Back at the end by scrolling also clears it.
+  await app.say('@fake wait 1500\n@fake say Later still.');
+  await app.until(`${ai}.length >= 14 && document.querySelector('#chat-dstat') && !document.querySelector('#chat-dstat').hidden`, 'the Dispatcher at work');
+  await app.evaluate("document.querySelector('#chat-thread').scrollTop = 0; return 1;");
+  await app.until("!!document.querySelector('#chat-thread .jump:not([hidden])')", 'the jump button for the next answer');
+  await app.evaluate("const th = document.querySelector('#chat-thread'); th.scrollTop = th.scrollHeight; return 1;");
+  await app.until("document.querySelector('#chat-thread .jump').hidden", 'the button gone at the end');
+});
+
 flow('replies hang one step in under what they answer on opaque branches that light up and go back to it', {}, async (app) => {
   const send = (text) => app.evaluate(`const i = document.querySelector('#chat-input'); i.value = ${JSON.stringify(text)}; i.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#chat-form').requestSubmit(); return 1;`);
   // The Worker reports after the Dispatcher's turn has ended, so nothing comes between the card and the reply.
