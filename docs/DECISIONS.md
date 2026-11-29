@@ -1593,7 +1593,14 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
    - The checked row is not filled, following the ring-not-fill rule: the tick is coloured `--accent-text`. Danger rows light with `--danger-soft`.
    - The menu sits on the opaque `--surface-overlay-solid` (no blur) with a hairline `--border-default` edge, rows are `--space-2` apart, and a popup sits 6px from its trigger and grows to 360px (from 320) so the trigger menu still fits without a scroll.
    - Rejected: a tinted fill on the checked row (it breaks the ring rule and reads like the hover state). The inline autocomplete (`.cpop`) and the palette were left alone: they light one row only.
-291. **The Dispatcher and Workers can search past conversations with `search_history`: dated excerpts with their task id, no summary** (T-0198, follows 134).
+
+291. **A round + at the left of the chat bar and the Worker's opens the system's file dialog; the files it picks attach as dropped or pasted ones do** (T-0193, option 1A of the attach-button mock-up).
+   - The button is a ghost circle like the terminal and side-question buttons (hover fill, focus ring), icon only with `aria-label` and the tooltip "Attach files · Ctrl/Cmd+U". It sits as far from the bar's left edge as the send button from its right; the chips, reply and error rows above stay where they were.
+   - It clicks a hidden `<input type="file" multiple>`, so the picked `File`s go through `addFiles`, the drop's path; the field gets the focus back. Ctrl/Cmd+U opens the same dialog for the composer on screen (chat, or an open Worker), and is in the list of keys.
+   - In shell mode ("!") the + is hidden and Ctrl/Cmd+U does nothing: a shell line takes no files. Files picked for a Worker that is no longer on screen when the dialog closes are dropped, since the Worker composer is shared.
+   - The right side is unchanged, with room for a future mic button between the context ring and send.
+   - Rejected: options 1B and 1C (a menu with file, image and folder; a circle outside the bar), by the user's choice. A main-process `showOpenDialog` was not needed: the file input gives real paths through the same code as a drop.
+292. **The Dispatcher and Workers can search past conversations with `search_history`: dated excerpts with their task id, no summary** (T-0198, follows 134).
    - It calls the palette's `Store.searchText` (the Dispatcher chat and every Worker's log, every word must appear) and answers with up to 6 lines by default, 10 at most, each `date (age) task where: excerpt`, newest first. An excerpt holds at most 240 characters and the answer 2,400, so a search cannot flood the context.
    - The date and its age are on every line, and the header says the excerpts are history to check against the current code, so an old fix is not read as how things are now. No LLM summary: it would cost a call and could state an old fact as current.
    - Secrets are taken out with the diagnostics rules (`redact`, decision 132) on the whole message before the excerpt is cut, so a cut cannot leave the tail of a token without its prefix.
