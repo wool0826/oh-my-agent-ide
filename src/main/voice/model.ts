@@ -92,10 +92,10 @@ async function realDownload(j: { ac: AbortController; done: number }, progress: 
   }
 }
 
-/** e2e: the bytes come in ten steps of 60 ms, and then the fake engine has its model. */
+/** e2e: the bytes come in ten steps (60 ms each unless e2e:voice says otherwise), and then the fake engine has its model. */
 async function fakeDownload(j: { ac: AbortController; done: number }, progress: () => void) {
   for (let i = 1; i <= 10; i++) {
-    await new Promise((r) => setTimeout(r, 60));
+    await new Promise((r) => setTimeout(r, fakeVoice.stepMs()));
     if (j.ac.signal.aborted) throw new Error('cancelled');
     if (fakeVoice.downloadFails()) throw new Error('fake download failed');
     j.done = Math.round((total() * i) / 10);

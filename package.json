@@ -76,6 +76,10 @@
       {
         "from": "build/icon.ico",
         "to": "app.ico"
+      },
+      {
+        "from": "vendor/whisper",
+        "to": "whisper"
       }
     ],
     "asarUnpack": [

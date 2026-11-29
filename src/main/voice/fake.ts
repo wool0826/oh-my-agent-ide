@@ -9,18 +9,21 @@ import { VoiceFailure, type VoiceEngine, type VoiceSession } from './engine';
 const DEFAULT_TEXT = '오마이 에이전트 IDE 저장소 챗.ts에서 플랜 페이스트가 줄바꿈을 잃어';
 const WORD_SAMPLES = Math.round(VOICE_RATE * 0.3);
 
-const conf: { text: string; fail: VoiceError | null; notReady: VoiceError | null; downloadFail: boolean } = { text: process.env.OMA_FAKE_VOICE ?? DEFAULT_TEXT, fail: null, notReady: null, downloadFail: false };
+const conf: { text: string; fail: VoiceError | null; notReady: VoiceError | null; downloadFail: boolean; stepMs: number } = { text: process.env.OMA_FAKE_VOICE ?? DEFAULT_TEXT, fail: null, notReady: null, downloadFail: false, stepMs: 60 };
 
 export const fakeVoice = {
-  set(o: { text?: unknown; fail?: unknown; notReady?: unknown; downloadFail?: unknown }) {
+  set(o: { text?: unknown; fail?: unknown; notReady?: unknown; downloadFail?: unknown; stepMs?: unknown }) {
     if (typeof o.text === 'string') conf.text = o.text;
     if (o.fail !== undefined) conf.fail = (o.fail as VoiceError) || null;
     if (o.notReady !== undefined) conf.notReady = (o.notReady as VoiceError) || null;
     if (o.downloadFail !== undefined) conf.downloadFail = o.downloadFail === true;
+    if (typeof o.stepMs === 'number' && o.stepMs >= 0) conf.stepMs = o.stepMs;
   },
   notReady: () => conf.notReady,
   /** The fake model download (voice/model.ts) fails on its way. */
   downloadFails: () => conf.downloadFail,
+  /** How long each of the fake download's ten steps takes. */
+  stepMs: () => conf.stepMs,
 };
 
 export const fakeEngine: VoiceEngine = {
