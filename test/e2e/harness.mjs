@@ -384,6 +384,8 @@ export async function launch({ settings = {}, repos = [], gh = {}, files = {}, e
       // is the one at that point: a list can still shift as the pointer arrives (a macOS runner moved a row by 15px).
       const where = () => evaluate(`const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw new Error('No element: ' + ${JSON.stringify(selector)}); const r = el.getBoundingClientRect(); const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2); return { x, y, hit: !!document.elementFromPoint(x, y)?.closest(${JSON.stringify(selector)}) };`);
       await evaluate(PROBE);
+      // Like `press`, a row below its list's fold is scrolled in first (a tall decision card can push it there).
+      await evaluate(`document.querySelector(${JSON.stringify(selector)})?.scrollIntoView({ block: 'nearest' }); return 1;`);
       let p = await where();
       for (let i = 0; ; i++) {
         await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x, y: p.y });
