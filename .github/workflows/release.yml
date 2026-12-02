@@ -60,10 +60,13 @@ jobs:
               release/*.exe
               release/*.exe.blockmap
               release/latest.yml
+              release/whisper-*.tar.gz
           # Apple silicon runner: the dmg is for arm64 Macs (the agent SDK ships its binary per architecture).
           - os: macos-latest
             platform: mac
-            files: release/*.dmg
+            files: |
+              release/*.dmg
+              release/whisper-*.tar.gz
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -173,6 +176,11 @@ jobs:
           # The voice engine is a program of its own inside the app: signed too, or macOS kills it at launch.
           codesign --verify --strict --verbose=2 "$app/Contents/Resources/whisper/whisper-server"
           codesign --display --verbose=2 "$app" 2>&1 | grep -E 'Authority|Signature|TeamIdentifier' || true
+
+      # The engine as built here goes on the release too: `npm run dist*` on a computer without cmake downloads it, once
+      # its sha256 is pinned (node scripts/build-whisper.mjs --pin <tag>, docs/RELEASING.md).
+      - name: Pack the voice engine
+        run: node scripts/build-whisper.mjs --pack release
 
       - uses: actions/upload-artifact@v4
         with:

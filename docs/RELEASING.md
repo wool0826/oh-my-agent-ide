@@ -19,6 +19,7 @@ Installers are built by `.github/workflows/release.yml` on GitHub's runners: the
 3. **Wait for the Release workflow** (Actions → Release, about 15 minutes). It builds both installers and attaches them to a draft release named after the tag.
 4. **Check the draft** on the Releases page: both files are there (`OhMyAgentIDE-Setup-0.7.0.exe`, `OhMyAgentIDE-0.7.0-arm64.dmg`), install at least one, and check the notes (known issues, what was not tried on a Mac).
 5. **Publish** the draft. Running apps see it within six hours (or at their next launch).
+6. **Pin the voice engine**, only when `scripts/whisper-prebuilt.json` does not name this whisper.cpp tag yet (the first release with it, or after the tag in `scripts/build-whisper.mjs` changed): run `node scripts/build-whisper.mjs --pin v0.7.0` and merge the changed file like any change. It writes the sha256 of the release's `whisper-*.tar.gz` files, which the workflow printed in its "Pack the voice engine" step; from then on `npm run dist*` downloads the engine. Run it again after a re-run of the workflow replaced the files of a pinned release: a rebuilt file has another hash, and local builds fall back to building from source until the pin matches.
 
 Re-running the workflow for the same tag replaces the files on the draft and keeps its notes.
 
@@ -37,7 +38,7 @@ npm run release             # scripts/release.mjs: a draft for v<version>, or ad
 
 Run it on a Windows PC and again on a Mac to get both files onto one draft.
 
-Voice input needs whisper.cpp's server in `vendor/whisper/`. `npm run dist*` builds it first when it is not there for the pinned tag (`node scripts/build-whisper.mjs --if-missing`: cmake and a C++ compiler, under a minute on a desktop CPU). On Windows set `VULKAN_SDK` before that build for the GPU backend; without it the engine runs on the CPU only. Packaging fails when the engine is missing (`scripts/after-pack.mjs`), so no installer ships without it.
+Voice input needs whisper.cpp's server in `vendor/whisper/`. `npm run dist*` gets it first when it is not there for the pinned tag (`node scripts/build-whisper.mjs --if-missing`): it downloads the engine a release was built with, when `scripts/whisper-prebuilt.json` pins one for this whisper.cpp tag and this system (Windows x64, Apple silicon), and checks its sha256; otherwise, or when the download is not usable, it builds from source (cmake and a C++ compiler, under a minute on a desktop CPU; the script says which tool is missing). `OMA_WHISPER_PREBUILT` names another address that holds the same files. On Windows set `VULKAN_SDK` before that build for the GPU backend; without it the engine runs on the CPU only. Packaging fails when the engine is missing (`scripts/after-pack.mjs`), so no installer ships without it.
 
 A local build is signed only if the signing variables below are set in your shell (`WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD` on Windows; `CSC_LINK`, `CSC_KEY_PASSWORD` and the `APPLE_*` notarization variables on a Mac). On a Mac without them, run `npm run dist:mac -- -c.mac.identity=- -c.mac.hardenedRuntime=false` so the app gets the same ad-hoc signature CI gives it.
 
@@ -50,7 +51,7 @@ A local build is signed only if the signing variables below are set in your shel
 | Without secrets | Unsigned. SmartScreen shows "Windows protected your PC" → More info → Run anyway. | Ad-hoc signed, not notarized. macOS blocks the first launch: System Settings → Privacy & Security → Open Anyway, or `xattr -dr com.apple.quarantine "/Applications/Oh My Agent IDE.app"`. |
 | With secrets | Signed with your certificate. | Signed with your Developer ID and notarized. |
 
-The voice engine (whisper.cpp's `whisper-server`, pinned in `scripts/build-whisper.mjs`) is built in the same job and shipped as `resources/whisper`: Metal on the Mac, Vulkan with a CPU fallback on Windows. Its speech model is not in the installer; the app downloads it (about 0.6 GB) the first time voice input is used.
+The voice engine (whisper.cpp's `whisper-server`, pinned in `scripts/build-whisper.mjs`) is built from source in the same job and shipped as `resources/whisper`: Metal on the Mac, Vulkan with a CPU fallback on Windows. The same files go on the release as `whisper-<tag>-<system>.tar.gz`, for local builds to download. Its speech model is not in the installer; the app downloads it (about 0.6 GB) the first time voice input is used.
 
 Intel Macs are not covered: the agent SDK installs its binary for the build machine's architecture only, so an x64 dmg needs its own Intel runner.
 
