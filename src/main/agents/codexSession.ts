@@ -40,6 +40,8 @@ export interface CodexSessionConfig {
   approve?(req: CodexApproval, signal: AbortSignal): Promise<CodexDecision>;
   /** What the session may touch without asking. Default workspace-write: files under `cwd`. */
   sandbox?: 'read-only' | 'workspace-write' | 'danger-full-access';
+  /** Folders besides cwd that 'workspace-write' lets it write (config.toml's sandbox_workspace_write.writable_roots). */
+  writableRoots?: string[];
   /** When Codex asks first. Default on-request. */
   approvalPolicy?: 'untrusted' | 'on-request' | 'never';
   /** Spend already counted for the resumed thread, so its totals are not counted twice. */
@@ -186,6 +188,7 @@ export class CodexSession {
       approvalPolicy: this.cfg.approvalPolicy ?? 'on-request',
       sandbox: this.cfg.sandbox ?? 'workspace-write',
       developerInstructions: this.cfg.instructions,
+      ...(this.cfg.writableRoots?.length ? { config: { sandbox_workspace_write: { writable_roots: this.cfg.writableRoots } } } : {}),
       dynamicTools: (this.cfg.tools ?? []).map((t) => ({ type: 'function', name: t.name, description: t.description, inputSchema: t.inputSchema })),
     };
     let thread: { id: string } | null = null;

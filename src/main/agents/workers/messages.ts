@@ -2,6 +2,7 @@ import path from 'node:path';
 import { t } from '../../i18n';
 import { loadSettings } from '../../settings';
 import { log } from '../../log';
+import { outputRoot } from '../../paths';
 import { store } from '../../store';
 import { nowIso, oneLine } from '../../util';
 import { selfReviewLine } from '../selfReview';
@@ -30,7 +31,7 @@ export function taskMessage(m: WorkerManager, w: Worker, task: Task) {
     const review = selfReviewLine(loadSettings().selfReview, repo.defaultBranch, isLocalRepo(repo));
     if (review) head.push(review);
   } else {
-    head.push(`Output folder: ${path.join(w.cwd, task.id)}`);
+    head.push(`Output folder: ${path.join(outputRoot(w.id), task.id)}`);
   }
   if (needsPlan(task)) head.push(`Plan first: you are in plan mode (read-only). Investigate, then present your plan with ExitPlanMode. ${planSummaryRule()} The user approves it before you change anything; if they ask for changes, revise and present it again. Once it is approved, carry out the plan in this session and report the finished work.`);
   if (task.afterTaskId) {

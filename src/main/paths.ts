@@ -29,6 +29,13 @@ export function paths() {
   };
 }
 
+/**
+ * Where a Worker's tasks without a repository save their files, one folder a task (decision 321): under the IDE
+ * home's workspaces, not in a repository Worker's worktree, so cleaning up the worktree does not take them along.
+ * A Worker with no repository already works there.
+ */
+export const outputRoot = (workerId: string) => path.join(paths().workspaces, workerId);
+
 export function ensureHome() {
   const p = paths();
   for (const d of [p.home, p.repos, p.worktrees, p.workspaces, p.memory, p.data, p.workerLogs]) ensureDir(d);

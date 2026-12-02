@@ -6,9 +6,9 @@
 // between the ones shown. Selecting is the user's doing only (a click, Enter or Space, ↑/↓); the focus alone selects
 // nothing.
 import { stepWaiting } from '../../shared/waiting';
-import { $, esc, S, ui } from './core';
+import { $, esc, S, ui, type InsTab } from './core';
 
-export type PaneTab = 'inbox' | 'memo' | 'auto' | 'script';
+export type PaneTab = InsTab;
 
 /** One selectable item: its card, after `row` when it has one. `cls` marks a kind of slot (" new"). */
 export function slotHtml(key: string, sel: boolean, card: string, row = '', cls = '') {

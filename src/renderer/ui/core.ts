@@ -7,6 +7,7 @@ import { splitMentions } from '../../shared/mentions';
 import { currentTask } from '../../shared/currentTask';
 import type { SideView } from '../../shared/side';
 import type { TriggerChoice } from '../../shared/automations';
+import type { FileGroupBy } from '../../shared/fileList';
 import type { DiffLayout } from '../../shared/diffView';
 import type { Pair } from '../../shared/split';
 import type { TermView } from '../../shared/terminal';
@@ -120,6 +121,10 @@ export function stored(key: string) {
 export function store(key: string, on: boolean) {
   try { localStorage.setItem(key, on ? '1' : '0'); } catch { /* not kept */ }
 }
+
+/** The right sidebar's tabs, in their order. */
+export const INS_TABS = ['inbox', 'memo', 'files', 'auto', 'script'] as const;
+export type InsTab = (typeof INS_TABS)[number];
 
 export type Pane = 'accounts' | 'general' | 'display' | 'alerts' | 'voice' | 'memory' | 'models';
 
@@ -244,7 +249,10 @@ export const ui = {
   /** The chat view's right sidebar shows the inbox or the memos; the memo being edited, and the one asked about before deleting. */
   /** The message being answered in each composer; the Worker's is dropped when another Worker is opened. */
   reply: { chat: null as Reply | null, ws: null as (Reply & { wid: string }) | null },
-  insTab: 'inbox' as 'inbox' | 'memo' | 'auto' | 'script',
+  insTab: 'inbox' as InsTab,
+  /** The Files tab: how it is grouped and what is typed in its search (ui/files.ts). */
+  filesBy: 'date' as FileGroupBy,
+  filesQ: '',
   /** The Automations tab's add form: which trigger is picked, and weekdays only. */
   /** The add form's picks from its menus (ui/chat.ts, pickAutoField). */
   autoNew: null as { kind: TriggerChoice; repo: string; day: number } | null,
