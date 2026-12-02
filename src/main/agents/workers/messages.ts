@@ -10,6 +10,7 @@ import { needsPlan, taskStarted } from '../workerPrompt';
 import { LIMIT_RESET_MSG, QUESTION_TAG, SLOT_FREE_MSG, planSummaryRule } from '../workerText';
 import type { FeedbackKind, WorkerManager, WorkerSession } from '../workers';
 import { lastTask } from '../../../shared/currentTask';
+import { directAfter } from '../../../shared/directTurn';
 import { isLocalRepo, localTaskLines } from '../../../shared/localRepo';
 import { waitsForSlot } from '../../../shared/slots';
 import { reopenNote, reopenSteps, stepView } from '../../../shared/steps';
@@ -74,13 +75,19 @@ export function deliver(m: WorkerManager, w: Worker, s: WorkerSession, msgs: str
   m.touch(w);
 }
 
-/** Instructions for a Worker. Says where the message is now: sent, or held for a slot or a usage limit. */
-export async function send(m: WorkerManager, workerId: string, from: 'user' | 'dispatcher', text: string) {
+/**
+ * Instructions for a Worker. Says where the message is now: sent, or held for a slot or a usage limit. The user's
+ * message reaches the Worker only, unless `forward`: then the Dispatcher hears it and the turn's end (T-0219).
+ */
+export async function send(m: WorkerManager, workerId: string, from: 'user' | 'dispatcher', text: string, forward = false) {
   const w = store.worker(workerId);
   if (!w) throw new Error(t('err.noWorker', { id: workerId }));
   if (w.status === 'archived') await m.unarchive(w);
-  store.log(w.id, from, text);
-  if (from === 'user') store.pushUpdate(`The user wrote to ${w.id} directly: ${oneLine(text, 200)}`);
+  const fwd = from === 'user' && forward;
+  if (directAfter({ from, forward, busy: !!m.sessions.get(w.id)?.busy, already: m.direct.has(w.id) })) m.direct.add(w.id);
+  else m.direct.delete(w.id);
+  store.log(w.id, from, text, undefined, fwd);
+  if (fwd) store.pushUpdate(`The user wrote to ${w.id} directly and passed it on to you: ${oneLine(text, 200)}`);
   // From either one, it answers what the Worker asked the Dispatcher for: a task that waited for that goes on.
   if (w.request) {
     const cur = m.currentTask(w);
@@ -153,6 +160,8 @@ export function sendReview(m: WorkerManager, task: Task, body: string, kind: Fee
     return;
   }
   (kind === 'ci' ? m.ciFixing : m.reviewing).add(task.id);
+  // The app's own feedback: what the turn makes of it is the Dispatcher's to hear.
+  m.direct.delete(w.id);
   store.log(w.id, 'event', t(kind === 'ci' ? 'log.ciFix' : kind === 'conflict' ? 'log.conflictFix' : 'log.review'));
   const steps = followUpStepsLine(task);
   // A new round of work, also when it waits for a slot or a usage limit first (those do not go through setStatus).

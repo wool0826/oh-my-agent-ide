@@ -13,7 +13,9 @@ import { needsPlan, parseResult } from '../workerPrompt';
 import { pickTaskPr } from '../../../shared/prOwner';
 import { GO_ON_MSG, clip, noResultMsg } from '../workerText';
 import type { WorkerManager } from '../workers';
+import { evAbout } from '../../../shared/chatEvents';
 import { checkpointLabel } from '../../../shared/checkpoints';
+import { directNote, directPrefix } from '../../../shared/directTurn';
 import { mergeLinks } from '../../../shared/linkify';
 import { isLocalRepo } from '../../../shared/localRepo';
 import { doneNotice } from '../../../shared/notifyRules';
@@ -40,7 +42,7 @@ export function turnEnded(m: WorkerManager, w: Worker, text: string, isError: bo
   else if (w.ask) unanswered(m, w, isError ? text : '', true);
   // A reply to instructions with no task to report on. It needs no turn of the Dispatcher's own.
   else if (said && owed && !task) store.pushUpdate(`${w.id} replied to your message: ${clip(text, 1000)}`);
-  if (!task) return;
+  if (!task) { m.direct.delete(w.id); return; }
   // A plan-first task is not done before its plan is approved.
   if (needsPlan(task) && !isError) return awaitPlan(m, w, task, text, background);
   if (!isError) {
@@ -91,6 +93,7 @@ export function finalize(m: WorkerManager, w: Worker, task: Task, text: string, 
   const wasReview = m.reviewing.delete(task.id);
   const wasCi = m.ciFixing.delete(task.id);
   const wasFollowup = m.followups.delete(task.id);
+  const direct = m.direct.delete(w.id);
   const firstFinish = !task.finishedAt;
   m.resultReminded.delete(task.id);
   m.branchChecked.delete(task.id);
@@ -109,8 +112,14 @@ export function finalize(m: WorkerManager, w: Worker, task: Task, text: string, 
   task.finishedAt = nowIso();
   if (task.prUrl && !task.reviewSyncedAt) task.reviewSyncedAt = nowIso();
   const label = wasReview ? t('res.reviewLabel') : wasCi ? t('res.ciFixLabel') : wasFollowup ? t('res.followupLabel') : t('res.doneLabel');
-  store.chat('result', wasReview ? t('res.review', { s: summary }) : wasCi ? t('res.ciFix', { s: summary }) : wasFollowup ? t('res.followup', { s: summary }) : summary, task.id);
-  store.pushUpdate(`${w.id} ${task.id} "${task.title}" ${wasReview ? 'review fixed' : wasCi ? 'CI fixed' : wasFollowup ? 'follow-up done' : 'done'}: ${summary}${task.prUrl ? ` (PR ${task.prUrl})` : ''}${task.files.length ? `, ${task.files.length} file(s)` : ''}${task.links?.length ? `. Links: ${task.links.join(' ')}` : ''}`, true, task.id);
+  const card = store.chat('result', wasReview ? t('res.review', { s: summary }) : wasCi ? t('res.ciFix', { s: summary }) : wasFollowup ? t('res.followup', { s: summary }) : summary, task.id);
+  const news = `${task.id} "${task.title}" ${wasReview ? 'review fixed' : wasCi ? 'CI fixed' : wasFollowup ? 'follow-up done' : 'done'}: ${summary}${task.prUrl ? ` (PR ${task.prUrl})` : ''}${task.files.length ? `, ${task.files.length} file(s)` : ''}${task.links?.length ? `. Links: ${task.links.join(' ')}` : ''}`;
+  // A turn the user had with the Worker themselves: a one-line event in the chat (the inbox keeps the result) and a
+  // line for the Dispatcher that wakes nothing, one per Worker (T-0219).
+  if (direct) {
+    card.ev = { k: 'direct', ...evAbout(task) };
+    store.replaceUpdate(directPrefix(w.id), directNote(w.id, news));
+  } else store.pushUpdate(`${w.id} ${news}`, true, task.id);
   if (firstFinish) remember('task', `${task.id} ${task.title} (${w.id}${w.repo ? `, ${w.repo}` : ''}) ${summary}${task.prUrl ? ` ${task.prUrl}` : ''}${task.links?.length ? ` ${task.links.join(' ')}` : ''}${hasSpend(task.spend) ? ` · ${t('spend.memo', spendVars(task.spend))}` : ''}`);
   const n = doneNotice(t, { who: w.id, title: task.title, summary, ok: true, label, code: task.kind === 'code', prUrl: task.prUrl });
   notifyTaskEnd(n.title, n.body, w.id, task.id);
@@ -125,6 +134,8 @@ export function finalize(m: WorkerManager, w: Worker, task: Task, text: string, 
 export function fail(m: WorkerManager, w: Worker, task: Task, text: string) {
   const by = m.stopping.get(w.id);
   const stopped = !!by;
+  // A failure wakes the Dispatcher even after a turn the user started.
+  m.direct.delete(w.id);
   setStatus(task, 'failed');
   task.stopped = stopped;
   task.updatedAt = nowIso();

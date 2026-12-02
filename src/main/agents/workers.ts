@@ -68,6 +68,8 @@ export class WorkerManager {
   summaryAsked = new Set<string>();
   /** Workers with no open task that the Dispatcher wrote to: what their turn says goes back to it. */
   replyOwed = new Set<string>();
+  /** Workers whose turn the user started by writing to them: its end does not wake the Dispatcher (shared/directTurn.ts). */
+  direct = new Set<string>();
   /** Workers sent a Dispatcher question that no turn of theirs has ended on yet. */
   questioned = new Set<string>();
   /** Requests that started a Dispatcher turn, per task (or Worker, with no task open). */
@@ -383,7 +385,7 @@ export class WorkerManager {
   retryQueued() { return queue.retryQueued(this); }
   resumeAfterRestart() { return queue.resumeAfterRestart(this); }
   effortFor(task: Task | null) { return queue.effortFor(this, task); }
-  send(workerId: string, from: 'user' | 'dispatcher', text: string) { return messages.send(this, workerId, from, text); }
+  send(workerId: string, from: 'user' | 'dispatcher', text: string, forward = false) { return messages.send(this, workerId, from, text, forward); }
   sendReview(task: Task, body: string, kind?: FeedbackKind) { return messages.sendReview(this, task, body, kind); }
   cancelTask(id: string, by: 'user' | 'dispatcher') { return cancel.cancelTask(this, id, by); }
   clearQueue(by: 'user' | 'dispatcher') { return cancel.clearQueue(this, by); }

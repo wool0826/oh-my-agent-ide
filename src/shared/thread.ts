@@ -1,9 +1,9 @@
 // Reply threads in the chat: a report or a Dispatcher message is the root of a thread (T-0076). Its replies hang off it
 // on branches (A-1 of T-0086): one step in under the root, every message still in the chat in its place in time.
 
-/** A report card: a task's result, or its failure. */
-export function isReport(c: { kind: string; ref?: string }): boolean {
-  return (c.kind === 'result' || c.kind === 'error') && !!c.ref;
+/** A report card: a task's result, or its failure. The result of a turn the user had with a Worker is an event row. */
+export function isReport(c: { kind: string; ref?: string; ev?: { k: string } }): boolean {
+  return (c.kind === 'result' || c.kind === 'error') && !!c.ref && c.ev?.k !== 'direct';
 }
 
 /**
@@ -18,7 +18,7 @@ export function turnReplyTo(reports: string[]): string | null {
 // `replyTo` names the root by its chat message id, or, as saved replies and the Dispatcher's automatic turns do, by a
 // task id: the report card of that task most recently above the reply.
 
-export interface RootItem { id: string; kind: string; ref?: string; replyTo?: string }
+export interface RootItem { id: string; kind: string; ref?: string; replyTo?: string; ev?: { k: string } }
 
 /** A message a thread can grow from: a report card, or a Dispatcher message. */
 export function canRoot(c: RootItem): boolean {

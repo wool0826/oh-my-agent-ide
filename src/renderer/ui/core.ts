@@ -277,6 +277,8 @@ export const ui = {
   confirmAsk: null as { title: string; body: string; ok: string | null; action: 'archive' | 'repo-remove' | 'ctx-clear'; id: string } | null,
   /** Open decisions the user chose to send a normal message past, and the ones the Worker composer has shown (M7). */
   decAsMessage: new Set<string>(),
+  /** The Worker composer's next message also goes to the Dispatcher (T-0219): one message, then off. */
+  wFwd: false,
   decSeen: new Set<string>(),
   /** The decision the Worker composer's strip names right now, which a send answers. */
   decShown: null as { wid: string; id: string } | null,
