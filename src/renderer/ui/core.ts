@@ -8,6 +8,7 @@ import { currentTask } from '../../shared/currentTask';
 import type { SideView } from '../../shared/side';
 import type { TriggerChoice } from '../../shared/automations';
 import type { FileGroupBy } from '../../shared/fileList';
+import type { Bookmark } from '../../shared/bookmarks';
 import type { DiffLayout } from '../../shared/diffView';
 import type { Pair } from '../../shared/split';
 import type { TermView } from '../../shared/terminal';
@@ -123,7 +124,7 @@ export function store(key: string, on: boolean) {
 }
 
 /** The right sidebar's tabs, in their order. */
-export const INS_TABS = ['inbox', 'memo', 'files', 'auto', 'script'] as const;
+export const INS_TABS = ['inbox', 'memo', 'mark', 'files', 'auto', 'script'] as const;
 export type InsTab = (typeof INS_TABS)[number];
 
 export type Pane = 'accounts' | 'general' | 'display' | 'alerts' | 'voice' | 'memory' | 'models';
@@ -253,6 +254,10 @@ export const ui = {
   /** The Files tab: how it is grouped and what is typed in its search (ui/files.ts). */
   filesBy: 'date' as FileGroupBy,
   filesQ: '',
+  /** Bookmarks (ui/marks.ts): the list from main, what is typed in the tab's search, and the message opened from it (ringed). */
+  marks: [] as Bookmark[],
+  marksQ: '',
+  markHit: null as { box: 'chat' | 'ws'; src: string } | null,
   /** The Automations tab's add form: which trigger is picked, and weekdays only. */
   /** The add form's picks from its menus (ui/chat.ts, pickAutoField). */
   autoNew: null as { kind: TriggerChoice; repo: string; day: number } | null,
@@ -321,7 +326,7 @@ export function replyBtn(box: 'chat' | 'ws', who: string, text: string, task?: s
 /** An agent's bubble with the Reply button beside it (replyBtn). */
 export function replyable(bubble: string, box: 'chat' | 'ws', who: string, text: string, task?: string, src?: string, more = '') {
   const btn = replyBtn(box, who, text, task, src);
-  return btn ? `<div class="bline"${src ? ` data-src="${esc(src)}"` : ''}>${bubble}${btn}${more}</div>` : bubble;
+  return btn ? `<div class="bline"${src ? ` data-src="${esc(src)}"` : ''}>${bubble}${more ? `<span class="rbtns">${btn}${more}</span>` : btn}</div>` : bubble;
 }
 
 /** Whose message a quote is from, as shown: a side question's answer reads as one. */
@@ -346,9 +351,10 @@ export function renderReply(box: 'chat' | 'ws') {
 export function markReplyTarget(box: 'chat' | 'ws') {
   const th = document.querySelector(box === 'chat' ? '#chat-thread' : '#ws-thread');
   if (!th) return;
-  const src = ui.reply[box]?.src;
-  for (const el of th.querySelectorAll('.target')) if (el.getAttribute('data-src') !== src) el.classList.remove('target');
-  if (src) for (const el of th.querySelectorAll(`[data-src="${CSS.escape(src)}"]:not([data-action="reply"])`)) el.classList.add('target');
+  // The message answered, and the one a bookmark was opened at.
+  const srcs = [ui.reply[box]?.src, ui.markHit?.box === box ? ui.markHit.src : undefined].filter((s): s is string => !!s);
+  for (const el of th.querySelectorAll('.target')) if (!srcs.includes(el.getAttribute('data-src') ?? '')) el.classList.remove('target');
+  for (const src of srcs) for (const el of th.querySelectorAll(`[data-src="${CSS.escape(src)}"]:not([data-action="reply"]):not([data-action="mark"])`)) el.classList.add('target');
 }
 
 /** The text to send from a composer, with the quote on top while a reply is open. The reply stays until the send succeeds. */

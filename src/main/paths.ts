@@ -19,6 +19,8 @@ export function paths() {
     /** Chat that left state.json and tasks that ended, one record a line, only appended to (shared/stateSplit.ts). */
     chatFile: path.join(home, 'data', 'chat.jsonl'),
     tasksDone: path.join(home, 'data', 'tasks-done.jsonl'),
+    /** Bookmarked messages, one a line, written whole on each change (main/bookmarks.ts, decision 322). */
+    bookmarks: path.join(home, 'data', 'bookmarks.jsonl'),
     backups: path.join(home, 'data', 'backups'),
     workerLogs: path.join(home, 'data', 'workers'),
     appLog: path.join(home, 'data', 'app.log'),

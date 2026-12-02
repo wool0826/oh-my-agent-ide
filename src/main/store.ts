@@ -15,7 +15,7 @@ import {
   sealedFrom, splitState, taskOrder, type Fold, type Sealed,
 } from '../shared/stateSplit';
 import { appendLines, asideName, readFold, copyAside, setAside, writeLines } from './stateFiles';
-import { readLogPage, searchLog } from './logFile';
+import { findLogLine, readLogPage, searchLog } from './logFile';
 import { stampQueued } from '../shared/queue';
 import { addSent, type SentPrompt } from '../shared/quickInput';
 import { stampHistory } from '../shared/retro';
@@ -322,7 +322,7 @@ class Store extends EventEmitter {
       const dir = p.backups;
       ensureDir(dir);
       let made = false;
-      const copies: [BackupPart, string][] = [['state', p.state], ['chat', p.chatFile], ['tasks-done', p.tasksDone]];
+      const copies: [BackupPart, string][] = [['state', p.state], ['chat', p.chatFile], ['tasks-done', p.tasksDone], ['bookmarks', p.bookmarks]];
       for (const [part, file] of copies) {
         const target = path.join(dir, backupName(now, part));
         if (fs.existsSync(target)) continue;
@@ -447,6 +447,11 @@ class Store extends EventEmitter {
    * A page of a Worker's log: the last `limit` lines before line `before` (the end when absent). Lines that don't
    * parse are skipped. Only the page's lines are read (main/logFile.ts).
    */
+  /** The line number of a bookmarked line in a Worker's log, or -1 (main/logFile.ts). */
+  findLogLine(workerId: string, line: { ts: string; hash: string }): Promise<number> {
+    return findLogLine(path.join(paths().workerLogs, `${workerId}.jsonl`), line);
+  }
+
   readLog(workerId: string, before?: number, limit: number = PAGE.log): Promise<LogPage> {
     return readLogPage(path.join(paths().workerLogs, `${workerId}.jsonl`), before, limit);
   }

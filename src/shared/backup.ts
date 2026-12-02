@@ -1,10 +1,11 @@
 // Daily copies of the state file, and going back to one when the file cannot be read (decision 129). From state
-// version 2 on a day's backup is three files: the state file and the two it is split into (shared/stateSplit.ts).
+// version 2 on a day's backup is three files: the state file and the two it is split into (shared/stateSplit.ts); the
+// bookmarks file is copied with them (decision 322).
 
 export const BACKUPS_KEPT = 7;
 
 /** The files of a day's backup, by the start of their names, and how each ends. */
-export const BACKUP_PARTS = { state: 'json', chat: 'jsonl', 'tasks-done': 'jsonl' } as const;
+export const BACKUP_PARTS = { state: 'json', chat: 'jsonl', 'tasks-done': 'jsonl', bookmarks: 'jsonl' } as const;
 export type BackupPart = keyof typeof BACKUP_PARTS;
 
 const DAY = '(\\d{4}-\\d{2}-\\d{2})';
