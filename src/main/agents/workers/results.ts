@@ -44,7 +44,8 @@ export function turnEnded(m: WorkerManager, w: Worker, text: string, isError: bo
   else if (said && owed && !task) store.pushUpdate(`${w.id} replied to your message: ${clip(text, 1000)}`);
   if (!task) { m.direct.delete(w.id); return; }
   // A plan-first task is not done before its plan is approved.
-  if (needsPlan(task) && !isError) return awaitPlan(m, w, task, text, background);
+  // A stop for a plan or for the Dispatcher brings others in: what follows is not the user's turn alone.
+  if (needsPlan(task) && !isError) { m.direct.delete(w.id); return awaitPlan(m, w, task, text, background); }
   if (!isError) {
     const { reported, blocked } = parseResult(text, w.cwd);
     const s = m.sessions.get(w.id);
@@ -57,7 +58,7 @@ export function turnEnded(m: WorkerManager, w: Worker, text: string, isError: bo
     // such as a background shell the last session left behind): the task stays open, and sweepStalled reminds the
     // Worker if nothing goes on.
     if (how === 'wait') { task.updatedAt = nowIso(); return store.changed(); }
-    if (how === 'ask') return awaitDispatcher(m, w, task, blocked);
+    if (how === 'ask') { m.direct.delete(w.id); return awaitDispatcher(m, w, task, blocked); }
     // It stopped after a question (answered with the tool or in plain text), so the turn may have said nothing
     // about the task: it is told to go on, once. That message asks for the RESULT lines too, so it is the one reminder.
     if (how === 'goOn' && live) {

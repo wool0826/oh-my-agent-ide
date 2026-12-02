@@ -1120,6 +1120,17 @@ test('a turn the user started that fails still wakes the Dispatcher', async () =
   assert.equal(wakes, 1);
 });
 
+test("a turn the user started that stops for the Dispatcher is no longer the user's own", async () => {
+  const { w, x } = finishedWorker();
+  await workers.send(w.id, 'user', 'Fix the typo too.');
+  workers.sessions.get(w.id)!.ev.onTurnEnd!({ text: 'BLOCKED: I need the name of the staging bucket.', isError: false, internal: false });
+  assert.equal(x.status, 'waiting');
+  assert.equal(workers.direct.has(w.id), false);
+  (workers.sessions.get(w.id) as AgentSession).busy = false;
+  await workers.send(w.id, 'user', 'It is staging-2.');
+  assert.equal(workers.direct.has(w.id), true);
+});
+
 test("a user message into the Dispatcher's running task does not make its end the user's", async () => {
   const { w, x, s } = talking();
   s.busy = true;
