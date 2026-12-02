@@ -1796,3 +1796,13 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
    - No status pill on a done result: its glyph and its PR chip already say how it ended. A failed card keeps its "Failed" pill.
    - Why: the title, report, files, links, buttons and cost ran on as one block, so what was attached and what was an action did not stand apart.
    - Rejected: files and links in a column beside the report (option B; the card is at most 560px and the inbox row stacks anyway); files and links folded behind counts (option C; an artifact link would take one more click).
+
+320. **On macOS the traffic lights go to `lightsPosition()`: on the strip's middle line and as far from the left edge as from the top (21, 21), and the strip's controls follow the box the window reports** (T-0217, follows 249, 255 and 269).
+   - Cause: since 249 the lights stayed where AppKit puts them for a 28pt title bar. The CI Mac (macOS 26) reports a 78-wide box there, so the close button's frame is at 9 (its frames span 60). The user's photo on macOS 27.2.1 shows about 6. In the 56 strip they were centred 21 down but only 6 to 9 from the edge, against the window's corner. Most of the change came from 249 (22 → 9); macOS 27 likely took the last few points.
+   - Also: on macOS the overlay height was set only when the window was made, so with the page zoomed the lights kept the 56pt middle line while the strip's controls moved to the zoomed one.
+   - Now: `titleBarOverlay: true` (it only reports the box) and `trafficLightPosition` from `src/shared/theme.ts`. Changes of page zoom, and leaving full screen, set the position again. The frames' 14 high and 60 wide come from the CI Mac's box at (22, 22), 104×58.
+   - The page reads only the reported box. The sidebar button's icon starts the lights' margin after the zoom button (its hover fill 8 earlier, never before the zoom button's end). The strip's middle line is the box's, within 12 of the strip's, for the controls at both ends of the main strip and in Settings. The box is never narrower than 102, for a frame drawn before the window reports.
+   - Rejected:
+     - A height beside the position: electron#49183, still open, misplaces that on macOS 26.
+     - The system's x with a fixed offset: nothing reports the system's x.
+     - A per-version x: the thing 249 removed.

@@ -42,7 +42,7 @@ import { retryAfterLimits, scheduleLimitRetry } from './limits';
 import { runPreflight } from './preflight';
 import { fixToolPath } from './toolpath';
 import { beginRun, installCrashHandlers, noticeLastRun, watchWindow } from './crash';
-import { effectiveTheme, windowButtons, windowColors } from '../shared/theme';
+import { effectiveTheme, lightsPosition, windowButtons, windowColors } from '../shared/theme';
 import { SHOT_SCHEME } from '../shared/shots';
 import { serveShots } from './shots';
 import { keepWindowPlace, windowPlace } from './windowPlace';
@@ -84,7 +84,10 @@ function applyTheme() {
   const c = windowColors(look);
   if (!win || win.isDestroyed()) return;
   win.setBackgroundColor(c.background);
-  if (process.platform !== 'darwin') { try { win.setTitleBarOverlay(windowButtons(process.platform, look, win.webContents.getZoomFactor())); } catch { /* no overlay on this platform */ } }
+  const zoom = win.webContents.getZoomFactor();
+  // macOS: the traffic lights stay on the zoomed strip's middle line, and setting them makes Electron report their box again.
+  if (process.platform === 'darwin') win.setWindowButtonPosition(lightsPosition(zoom));
+  else { try { win.setTitleBarOverlay(windowButtons(process.platform, look, zoom)); } catch { /* no overlay on this platform */ } }
 }
 
 function quitApp() {
@@ -147,7 +150,9 @@ function createWindow() {
     backgroundColor: windowColors(look).background,
     // No title bar of its own: the system's buttons lie over the page's top strip (src/shared/theme.ts).
     titleBarStyle: 'hidden',
-    titleBarOverlay: windowButtons(process.platform, look),
+    // macOS: `true` only reports the traffic lights' box to the page; they go where lightsPosition() puts them.
+    titleBarOverlay: mac ? true : windowButtons(process.platform, look),
+    trafficLightPosition: mac ? lightsPosition() : undefined,
     webPreferences: {
       preload: path.join(here, 'preload.cjs'),
       contextIsolation: true,
@@ -186,8 +191,8 @@ function createWindow() {
   // macOS hides the traffic lights in full screen, so the page drops the room it keeps for them.
   const sendFullScreen = () => win?.webContents.send('fullscreen', win.isFullScreen());
   win.on('enter-full-screen', sendFullScreen);
-  // Setting the position (to the system's own) makes Electron send the lights' box to the page now, not at the next resize.
-  win.on('leave-full-screen', () => { if (mac) win?.setWindowButtonPosition(null); sendFullScreen(); });
+  // Setting the position again makes Electron send the lights' box to the page now, not at the next resize.
+  win.on('leave-full-screen', () => { if (mac && win) win.setWindowButtonPosition(lightsPosition(win.webContents.getZoomFactor())); sendFullScreen(); });
   win.webContents.on('did-finish-load', sendFullScreen);
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/.test(url)) void shell.openExternal(url);

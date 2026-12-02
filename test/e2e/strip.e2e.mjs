@@ -7,6 +7,7 @@ import { flow } from './harness.mjs';
 // In the page: what differs from the layout for `want`, or '' when nothing does.
 //   start, end   the strip's padding (px) on each side; null leaves that side to the window's own report
 //   lights, caps how far the window's buttons reach in from the left and from the right (px)
+//   mid          the strip's middle line, which its controls sit on (px from its top; half the strip if left out)
 const PROBE = `window.__strip = (want) => {
   const bad = [];
   const near = (what, got, to) => { if (!(Math.abs(got - to) < 0.5)) bad.push(what + ' ' + got + ' ≠ ' + to); };
@@ -15,7 +16,7 @@ const PROBE = `window.__strip = (want) => {
   const settings = document.querySelector('#sheet:not([hidden])');
   const bar = document.querySelector('.toolbar'), strip = settings ? settings.querySelector('.stopbar') : bar;
   const h = parseFloat(getComputedStyle(document.body).getPropertyValue('--toolbar-h'));
-  const s = box(strip), pad = getComputedStyle(bar);
+  const s = box(strip), pad = getComputedStyle(bar), mid = want.mid ?? h / 2;
   near('strip left', s.left, 0); near('strip top', s.top, 0); near('strip right', s.right, innerWidth); near('strip height', s.height, h);
   // No line under it and no fill of its own, in Settings as on the main screen (T-0169, T-0174).
   const look = getComputedStyle(strip);
@@ -28,7 +29,7 @@ const PROBE = `window.__strip = (want) => {
     near('settings nav top', box(settings.querySelector('.snav')).top, s.bottom);
     near('settings panes top', box(settings.querySelector('.spanes')).top, s.bottom);
     // Back and the title on the strip's middle line, the one the window's own buttons are centred on (T-0174).
-    for (const e of [settings.querySelector('.sback'), settings.querySelector('.stopbar h1')]) { const r = box(e); near((e.className || e.tagName) + ' middle', (r.top + r.bottom) / 2, s.top + h / 2); }
+    for (const e of [settings.querySelector('.sback'), settings.querySelector('.stopbar h1')]) { const r = box(e); near((e.className || e.tagName) + ' middle', (r.top + r.bottom) / 2, s.top + mid); }
   } else {
     // The panels and the main column: right below the strip, never beside it (T-0159, T-0171).
     const main = document.querySelector('.content.view:not([hidden])'), ins = document.querySelector('.inspector.view:not([hidden])'), side = document.querySelector('.sidebar');
@@ -48,8 +49,8 @@ const PROBE = `window.__strip = (want) => {
       if (r.right > to + 0.5) bad.push(name + ' ends at ' + r.right + ', after ' + to);
       if (r.top < -0.5 || r.bottom > s.bottom + 0.5) bad.push(name + ' leaves the strip: ' + r.top + '–' + r.bottom);
       if (i && r.left < box(kids[i - 1]).right - 0.5) bad.push(name + ' overlaps ' + (kids[i - 1].id || kids[i - 1].className));
-      // On the strip's middle line, the line the window's own buttons are centred on (T-0171).
-      near(name + ' middle', (r.top + r.bottom) / 2, s.top + h / 2);
+      // On the strip's middle line, the line the window's own buttons are centred on (T-0171, T-0217), at both ends.
+      near(name + ' middle', (r.top + r.bottom) / 2, s.top + mid);
     });
     // The view tabs start on the main column's line, or right after the sidebar's button where that is further right;
     // a short strip cuts their end, never moves their start.
@@ -96,7 +97,7 @@ async function everyWidth(app, want, what) {
   }
 }
 
-const system = (app, name) => app.evaluate(`document.body.classList.remove('platform-darwin', 'platform-win32', 'platform-linux', 'fullscreen'); document.body.classList.add(${JSON.stringify(name)}); document.body.style.removeProperty('--strip-start'); document.body.style.removeProperty('--strip-end'); 1`);
+const system = (app, name) => app.evaluate(`document.body.classList.remove('platform-darwin', 'platform-win32', 'platform-linux', 'fullscreen'); document.body.classList.add(${JSON.stringify(name)}); for (const v of ['--strip-start', '--strip-end', '--win-box-x', '--win-box-h']) document.body.style.removeProperty(v); 1`);
 
 flow("the top strip crosses the window, the panels start below it, and nothing in it is under the window's own buttons", {}, async (app) => {
   await app.evaluate(PROBE);
@@ -106,26 +107,29 @@ flow("the top strip crosses the window, the panels start below it, and nothing i
   if (mac) {
     const box = await app.until("return (() => { const o = navigator.windowControlsOverlay; if (!o?.visible) return ''; const r = o.getTitlebarAreaRect(); return r.x > 0 && r.height > 0 ? r.x + '×' + r.height : ''; })()", "the window reporting the traffic lights' box");
     console.log(`traffic lights box on this Mac: ${box}`);
-    const x = parseFloat(box);
-    // As tall as the strip: that is the height the lights are centred in.
-    assert.equal(box.split('×')[1], String(await app.evaluate("return parseFloat(getComputedStyle(document.body).getPropertyValue('--toolbar-h'))")), box);
-    await everyWidth(app, { start: Math.max(78, x) + 8, end: 12, lights: x }, 'this Mac');
+    const [x, bh] = box.split('×').map(Number);
+    // At lightsPosition (21, 21) on the strip's middle line (shared/theme.ts): the frames' 14 plus that margin above
+    // and below, and their 60 plus it on both sides. On another macOS the page follows whatever it reports.
+    assert.ok(Math.abs(bh - 56) <= 1 && x - 2 * 21 >= 50 && x - 2 * 21 <= 70, box);
+    await everyWidth(app, { start: Math.max(102, x) - Math.min(8, (bh - 14) / 2), end: 12, lights: x - 21, mid: (56 + Math.max(-12, Math.min(12, bh - 56))) / 2 }, 'this Mac');
   } else {
     // The page's width is set by the test and the window's is not, so the reported box is read in the page each time.
     const real = "(() => { const o = navigator.windowControlsOverlay, r = o?.visible ? o.getTitlebarAreaRect() : null; const caps = r && r.width > 0 ? innerWidth - r.x - r.width : 0; const end = Math.max(150, caps + 12); return { start: 12, end, caps: end - 12 }; })()";
     await everyWidth(app, real, 'this system');
   }
 
-  // macOS with stand-in boxes: macOS 15's lights where the system puts them, wider ones (macOS 26), and an odd one.
+  // macOS with stand-in boxes (width × height, and the lights' margin inside it): the system's own place on macOS 26,
+  // ours, wider lights, and boxes shorter and taller than the strip, whose middle line the controls then follow
+  // (as far as 12 from the strip's).
   await system(app, 'platform-darwin');
-  for (const lights of [78, 92, 124]) {
-    await app.evaluate(`document.body.style.setProperty('--strip-start', '${lights + 8}px'); 1`);
-    await everyWidth(app, { start: lights + 8, end: 12, lights }, `macOS, lights ${lights}px wide`);
+  for (const [w, bh, margin] of [[78, 56, 9], [102, 56, 21], [124, 56, 21], [102, 50, 18], [102, 62, 24], [102, 90, 21], [102, 20, 3]]) {
+    await app.evaluate(`document.body.style.setProperty('--win-box-x', '${w}px'); document.body.style.setProperty('--win-box-h', '${bh}px'); 1`);
+    await everyWidth(app, { start: w - Math.min(8, Math.max(0, (bh - 14) / 2)), end: 12, lights: w - margin, mid: (56 + Math.max(-12, Math.min(12, bh - 56))) / 2 }, `macOS, lights box ${w}×${bh}`);
   }
-  // Before a Mac's window reports its box the strip keeps the usual one clear (78: what macOS 15 reports). (A Mac reports its own, checked above.)
+  // Before a Mac's window reports its box the strip keeps the one at our position clear (102). (A Mac reports its own, checked above.)
   if (!mac) {
     await system(app, 'platform-darwin');
-    await everyWidth(app, { start: 86, end: 12, lights: 78 }, 'macOS before the window reports');
+    await everyWidth(app, { start: 94, end: 12, lights: 81 }, 'macOS before the window reports');
   }
   // Full screen hides the lights: the strip starts at the window's edge.
   await system(app, 'platform-darwin');
