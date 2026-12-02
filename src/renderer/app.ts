@@ -715,6 +715,11 @@ export async function act(el: HTMLElement, e: Event) {
       await call('decision:answer', id, el.dataset.val);
       break;
     }
+    case 'answer-custom': {
+      const field = el.closest('.reply')?.querySelector<HTMLTextAreaElement>('textarea');
+      if (field && !answerCustom(field)) field.focus();
+      break;
+    }
     case 'queue-prompt': {
       if (!ui.qOpen.delete(id)) ui.qOpen.add(id);
       renderWorkerInspector();
@@ -741,8 +746,8 @@ export async function act(el: HTMLElement, e: Event) {
       }
       if (fold === 'cmd') card?.querySelector(':scope > .cmd')?.classList.toggle('open', open);
       if (fold === 'reply') {
-        const inp = card?.querySelector<HTMLInputElement>(':scope > input.inp');
-        if (inp) { inp.hidden = !open; if (open) inp.focus(); }
+        const reply = card?.querySelector<HTMLElement>(':scope > .reply');
+        if (reply) { reply.hidden = !open; if (open) reply.querySelector('textarea')?.focus(); }
       }
       break;
     }
@@ -795,14 +800,14 @@ export async function act(el: HTMLElement, e: Event) {
       document.getElementById(`aa-${id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       break;
     }
-    case 'aa-edit': ui.aaEdit = id; ui.aaSel = id; renderChatInspector(); (document.querySelector(`[data-keep="aa-${id}"]`) as HTMLInputElement | null)?.focus(); break;
+    case 'aa-edit': ui.aaEdit = id; ui.aaSel = id; renderChatInspector(); (document.querySelector(`[data-keep="aa-${id}"]`) as HTMLTextAreaElement | null)?.focus(); break;
     case 'aa-cancel': ui.aaEdit = null; renderChatInspector(); break;
-    case 'sug-edit': ui.sugEdit = id; renderChatInspector(); document.querySelector<HTMLInputElement>(`[data-keep="sug-${id}"]`)?.focus(); break;
+    case 'sug-edit': ui.sugEdit = id; renderChatInspector(); document.querySelector<HTMLTextAreaElement>(`[data-keep="sug-${id}"]`)?.focus(); break;
     case 'sug-cancel': ui.sugEdit = null; renderChatInspector(); break;
     case 'sug-save': await saveSug(id); break;
     case 'sug-dismiss': await call('suggest:dismiss', id); break;
     case 'aa-send': {
-      const inp = document.querySelector<HTMLInputElement>(`[data-keep="aa-${id}"]`);
+      const inp = document.querySelector<HTMLTextAreaElement>(`[data-keep="aa-${id}"]`);
       const v = inp?.value.trim();
       if (!v) { inp?.focus(); return; }
       const scope = ((document.getElementById(`scope-${id}`) as HTMLInputElement | null)?.value ?? 'once') as 'once' | 'preference';
@@ -1125,6 +1130,18 @@ function actionAs(action: string, id?: string) {
   b.dataset.action = action;
   if (id !== undefined) b.dataset.id = id;
   return b;
+}
+
+/** A decision's own answer from its text field; false when there is none to send. */
+function answerCustom(field: HTMLTextAreaElement) {
+  const v = field.value.trim();
+  if (!v) return false;
+  // A second Enter or click before the card goes sends nothing more.
+  if (field.readOnly) return true;
+  field.readOnly = true;
+  if (field.closest('[data-dec]')) ui.decAnswered = { id: field.dataset.id!, at: Date.now() };
+  void call('decision:answer', field.dataset.id, v).finally(() => { field.readOnly = false; });
+  return true;
 }
 
 /** The composer grows with its text up to half the window; past that it scrolls with no visible bar. */
@@ -1539,9 +1556,7 @@ export function init() {
     if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229 && el.dataset?.enter && !(e.shiftKey && el.tagName === 'TEXTAREA')) {
       e.preventDefault();
       if (el.dataset.enter === 'answer-custom') {
-        const v = (el as HTMLInputElement).value.trim();
-        if (v && el.closest('[data-dec]')) ui.decAnswered = { id: el.dataset.id!, at: Date.now() };
-        if (v) void call('decision:answer', el.dataset.id, v);
+        answerCustom(el as HTMLTextAreaElement);
       } else if (el.dataset.enter === 'repo-add') {
         void addRepo();
       } else if (el.dataset.enter === 'diff-note-add') {

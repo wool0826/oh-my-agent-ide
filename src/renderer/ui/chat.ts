@@ -846,7 +846,9 @@ export function decisionHtml(d: Decision, inWorker = false) {
     : d.options.map((o, i) => `<button class="btn${i === 0 ? ' btn-primary' : ''}" data-action="answer" data-id="${d.id}" data-val="${esc(o.label)}">${col ? kbd(o.label) : ''}${esc(o.label)}${col ? '' : kbd(o.label)}${o.description ? `<div class="opt-d">${esc(o.description)}</div>` : ''}</button>`).join('');
   // The free-text answer (another answer, or what to change in a plan) opens from its button; in the Worker's panel it is the composer.
   const hint = decisionHint(d);
-  const custom = inWorker ? '' : `<input class="inp" data-keep="dec-${d.id}" data-enter="answer-custom" data-id="${d.id}" placeholder="${esc(hint)}" aria-label="${esc(hint)}"${foldOpen('reply', d.id) ? '' : ' hidden'}>`;
+  // It grows with its text in place (field-sizing, so a redraw keeps the height) and sends on Enter or its button.
+  const send = t('send');
+  const custom = inWorker ? '' : `<div class="reply"${foldOpen('reply', d.id) ? '' : ' hidden'}><textarea class="inp grow" rows="1" data-keep="dec-${d.id}" data-enter="answer-custom" data-id="${d.id}" placeholder="${esc(hint)}" aria-label="${esc(hint)}"></textarea><button type="button" class="btn btn-icon btn-primary" data-action="answer-custom" data-id="${d.id}" aria-label="${esc(send)}" data-tip="${esc(send)}">${sym('s-up')}</button></div>`;
   // The chevron opens the long text and every clamped line; with no long text it is there only when a line is clamped.
   const opened = foldOpen('more', d.id);
   return `<div class="dec brief${sel ? ' sel' : ''}${full}${opened ? ' open' : ''}${more ? ' has-more' : ''}" id="${id}"${card} data-fit="clamp">
@@ -885,7 +887,7 @@ export function aaHtml(a: AutoAnswer) {
   const corrected = a.corrected ? ' corrected' : '';
   const q = `${esc(oneLine(a.question, 140))} → <em>${esc(a.answer)}</em>${a.corrected ? ` <ins>${esc(a.corrected.answer)}</ins>` : ''}`;
   const fix = editing ? `<div class="fix">
-      <input class="inp" data-keep="aa-${a.id}" data-enter="aa-send" data-id="${a.id}" placeholder="${t('aa.placeholder')}">
+      <textarea class="inp grow" rows="1" data-keep="aa-${a.id}" data-enter="aa-send" data-id="${a.id}" placeholder="${t('aa.placeholder')}" aria-label="${t('aa.placeholder')}"></textarea>
       ${segc(`scope-${a.id}`, 'once', [{ value: 'once', label: t('aa.once') }, { value: 'preference', label: t('aa.pref') }], t('aa.scope'), `data-keep="aa-scope-${a.id}"`, 'seg-fill')}
       <div class="btns"><button class="btn" data-action="aa-cancel">${t('cancel')}</button><button class="btn btn-primary" data-action="aa-send" data-id="${a.id}">${t('aa.send')}</button></div>
     </div>` : '';
@@ -914,7 +916,7 @@ export function sugHtml(sg: MemorySuggestion) {
   const where = sg.scope === 'repo' && sg.repo ? t('sug.repo', { name: sg.repo }) : t('sug.pref');
   const src = [where, sg.taskId ?? sg.workerId].filter(Boolean).join(', ');
   const body = editing
-    ? `<input class="inp" data-keep="sug-${sg.id}" data-enter="sug-save" data-id="${sg.id}" value="${esc(sg.text)}" placeholder="${t('sug.placeholder')}" aria-label="${t('sug.placeholder')}">`
+    ? `<textarea class="inp grow" rows="1" data-keep="sug-${sg.id}" data-enter="sug-save" data-id="${sg.id}" placeholder="${t('sug.placeholder')}" aria-label="${t('sug.placeholder')}">${esc(sg.text)}</textarea>`
     : `<div class="q">${esc(sg.text)}</div>`;
   const save = `<button class="btn btn-primary" data-action="sug-save" data-id="${sg.id}">${t('save')}</button>`;
   const btns = editing

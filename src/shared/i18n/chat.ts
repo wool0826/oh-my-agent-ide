@@ -165,8 +165,8 @@ export const en = {
   'quick.files': '{n} files',
 
   // decisions and auto-answers
-  'dec.denyWhy': 'Reason to deny, then Enter',
-  'dec.other': 'Another answer, then Enter',
+  'dec.denyWhy': 'Reason to deny',
+  'dec.other': 'Another answer',
   'aa.placeholder': 'It should have been…',
   'aa.scope': 'Correction scope',
   'aa.once': 'Just this once',
@@ -646,8 +646,8 @@ export const ko: Record<keyof typeof en, string> = {
   'quick.taken': '다른 앱이 쓰는 단축키예요.',
   'quick.files': '파일 {n}개',
 
-  'dec.denyWhy': '거부 이유를 쓰고 Enter',
-  'dec.other': '다른 답을 쓰고 Enter',
+  'dec.denyWhy': '거부 이유',
+  'dec.other': '다른 답',
   'aa.placeholder': '이렇게 답했어야 해요',
   'aa.scope': '정정 범위',
   'aa.once': '이번만 예외',
