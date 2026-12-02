@@ -244,6 +244,61 @@ flow('Settings › Voice turns voice input on, sets how the key works, and keeps
   await app.until("!!document.querySelector('#chat-mic').offsetParent", 'the mic in the composer');
 });
 
+flow('Settings › Voice picks the system\'s dictation: its key and settings show, Whisper\'s rows go, and the mic and the key only focus the input', ON, async (app) => {
+  const saved = (k, v) => `return JSON.stringify((await window.ide.call('state')).settings.${k}) === ${JSON.stringify(JSON.stringify(v))};`;
+  const mac = process.platform === 'darwin';
+  const osKey = mac ? 'Fn Fn' : 'Win+H';
+  const shown = "[...document.querySelectorAll('.pane[data-pane=\"voice\"] .srow')].filter((r) => r.offsetParent).map((r) => r.querySelector('.lbl').textContent)";
+  await app.click('[data-action="open-settings"]');
+  await app.click('.snav-i[data-id="voice"]');
+  await app.until("!!document.querySelector('#set-vmodel .vok-tag')", 'the voice pane with the model ready');
+  assert.deepEqual(await app.evaluate(shown), ['Voice input', 'Method', 'Shortcut', 'Press', 'Language', 'Speech model', 'Engine', 'Fix names with Claude', 'My words']);
+  assert.deepEqual(await app.evaluate("[...document.querySelectorAll('[data-segc=\"set-vby\"]')].map((b) => b.textContent.trim())"), ['Built-in Whisper', 'OS dictation']);
+
+  await app.click('[data-segc="set-vby"][data-v="os"]');
+  await app.until(saved('voiceBy', 'os'), 'the system\'s dictation saved');
+  assert.deepEqual(await app.evaluate(shown), ['Voice input', 'Method', 'Shortcut', 'Language']);
+  assert.equal(await app.evaluate("document.querySelector('#set-vkey').textContent"), osKey);
+  assert.equal(await app.evaluate("document.querySelector('#set-voslang').textContent"), 'System');
+  assert.equal(await app.evaluate("[...document.querySelectorAll('.pane[data-pane=\"voice\"] .scap')].filter((c) => c.offsetParent).length"), 0);
+  assert.deepEqual(await app.evaluate("const b = document.querySelector('[data-action=\"voice-os-settings\"]'); return { label: b.getAttribute('aria-label'), tip: b.dataset.tip, text: b.textContent.trim(), icon: !!b.querySelector('svg') };"),
+    { label: 'System settings', tip: 'System settings', text: '', icon: true });
+  await app.click('[data-action="voice-os-settings"]');
+  await app.until(`return (await window.ide.call('e2e:opened')).some(([c, u]) => c === 'open:external' && u.startsWith('${mac ? 'x-apple.systempreferences:' : 'ms-settings:'}'));`, 'the system\'s settings opened');
+  assert.equal(await app.evaluate("document.documentElement.scrollWidth > innerWidth"), false);
+  // The other settings of the pane keep their values (their rows are hidden, not gone).
+  assert.deepEqual(await app.evaluate("const s = (await window.ide.call('state')).settings; return [s.voiceOn, s.voiceMode, s.voiceLang, s.voiceCorrect];"), [true, 'both', 'ko', true]);
+  await app.click('[data-action="close-settings"]');
+
+  // The composer: the mic names the system's dictation and its key, and neither it nor the app's key records.
+  await app.until(`document.querySelector('#chat-mic').dataset.tipKey === '${osKey}'`, 'the mic with the system\'s key');
+  assert.deepEqual(await app.evaluate("const m = document.querySelector('#chat-mic'); return [!!m.offsetParent, m.getAttribute('aria-label'), m.dataset.tip];"), [true, 'OS dictation', 'OS dictation']);
+  await app.evaluate("document.activeElement?.blur(); return 1;");
+  await app.drag('#chat-mic', 1);
+  await app.until("document.activeElement?.id === 'chat-input'", 'the input focused by the mic');
+  assert.equal(await app.evaluate("document.querySelector('#chat-vrow').hidden && document.querySelector('#chat-verr').hidden"), true);
+  await app.evaluate("document.activeElement?.blur(); return 1;");
+  await keyDown(app);
+  await keyUp(app);
+  await app.until("document.activeElement?.id === 'chat-input'", 'the input focused by the key');
+  assert.equal(await app.evaluate("document.querySelector('#chat-vrow').hidden"), true);
+
+  // Back to Whisper: its rows and its key again, and the key records.
+  await app.click('[data-action="open-settings"]');
+  await app.click('.snav-i[data-id="voice"]');
+  await app.click('[data-segc="set-vby"][data-v="whisper"]');
+  await app.until(saved('voiceBy', 'whisper'), 'Whisper saved');
+  assert.equal(await app.evaluate(`${shown}.length`), 9);
+  assert.equal(await app.evaluate("document.querySelector('#set-vkey').textContent"), mac ? '⌘⇧M' : 'Ctrl+Shift+M');
+  await app.click('[data-action="close-settings"]');
+  await app.evaluate("document.querySelector('#chat-input').focus(); return 1;");
+  await keyDown(app);
+  await keyUp(app);
+  await app.until("!document.querySelector('#chat-vrow').hidden", 'a recording with Whisper');
+  await press(app, 'Escape', 'Escape', 27);
+  await app.until("document.querySelector('#chat-vrow').hidden", 'the recording thrown away');
+});
+
 flow('with the model there but no engine, the mic says so and Settings › Voice names why; ↻ looks again until it is ready', ON, async (app) => {
   await app.evaluate("await window.ide.call('e2e:voice', { engine: 'bin' }); document.querySelector('#chat-input').focus(); return 1;");
   await keyDown(app);

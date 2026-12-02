@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HOLD_MS, allowPermission, cleanVoiceLang, cleanVoiceMode, downsample, insertSpoken, levelBar, releaseAction, rms, toInt16, voiceClock, voiceKeyLabel } from '../src/shared/voice';
+import { HOLD_MS, allowPermission, cleanVoiceBy, cleanVoiceLang, cleanVoiceMode, downsample, insertSpoken, levelBar, osDictation, releaseAction, rms, toInt16, voiceBy, voiceClock, voiceKeyLabel } from '../src/shared/voice';
 
 test('voice: a press held HOLD_MS or longer is push to talk in both mode, a shorter one keeps recording', () => {
   assert.equal(releaseAction('both', HOLD_MS - 1), 'keep');
@@ -76,4 +76,26 @@ test('voice: the language is Korean, English or auto, and anything else is Korea
 test('voice: the key is written as the platform writes it', () => {
   assert.equal(voiceKeyLabel(true), '⌘⇧M');
   assert.equal(voiceKeyLabel(false), 'Ctrl+Shift+M');
+});
+
+test('voice: the method is the app\'s Whisper unless the system\'s dictation is picked', () => {
+  assert.equal(cleanVoiceBy('os'), 'os');
+  assert.equal(cleanVoiceBy('whisper'), 'whisper');
+  assert.equal(cleanVoiceBy('siri'), 'whisper');
+  assert.equal(cleanVoiceBy(undefined), 'whisper');
+});
+
+test('voice: the system\'s dictation has its key and its settings page on Windows and macOS, and is not there on Linux', () => {
+  assert.deepEqual(osDictation('win32'), { key: 'Win+H', settings: 'ms-settings:regionlanguage' });
+  assert.equal(osDictation('darwin')?.key, 'Fn Fn');
+  assert.match(osDictation('darwin')!.settings, /^x-apple\.systempreferences:.*Dictation$/);
+  assert.equal(osDictation('linux'), null);
+});
+
+test('voice: the system\'s dictation is in use only where there is one', () => {
+  assert.equal(voiceBy('os', 'win32'), 'os');
+  assert.equal(voiceBy('os', 'darwin'), 'os');
+  assert.equal(voiceBy('os', 'linux'), 'whisper');
+  assert.equal(voiceBy('whisper', 'win32'), 'whisper');
+  assert.equal(voiceBy(undefined, 'darwin'), 'whisper');
 });

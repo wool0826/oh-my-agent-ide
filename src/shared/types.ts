@@ -4,7 +4,7 @@ import type { SessionSpend, Spend } from './spend';
 import type { UsageClock } from './usage';
 import type { PaceSamples } from './usagePace';
 import type { UpdateView } from './update';
-import type { VoiceLang, VoiceMode } from './voice';
+import type { VoiceBy, VoiceLang, VoiceMode } from './voice';
 import type { ChatEv } from './chatEvents';
 import type { SleepView } from './autoSleep';
 import type { TelegramView } from './remote';
@@ -484,6 +484,8 @@ export interface SettingsView {
   /** Voice input: the mic by the send button and its key (Ctrl/Cmd+Shift+M), and how a press of them works. */
   voiceOn: boolean;
   voiceMode: VoiceMode;
+  /** The app's whisper.cpp, or the system's dictation (shared/voice.ts VoiceBy). */
+  voiceBy: VoiceBy;
   voiceLang: VoiceLang;
   /** Words voice input should write as the user does (repository and code names), added in Settings › Voice. */
   voiceTerms: string[];

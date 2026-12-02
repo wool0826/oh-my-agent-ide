@@ -17,6 +17,27 @@ export type VoiceLang = 'ko' | 'en' | 'auto';
 export const VOICE_LANGS: readonly VoiceLang[] = ['ko', 'en', 'auto'];
 export const cleanVoiceLang = (v: unknown): VoiceLang => (VOICE_LANGS.includes(v as VoiceLang) ? (v as VoiceLang) : 'ko');
 
+/**
+ * What turns speech into text (T-0218): the app's own whisper.cpp, or the system's dictation (Windows voice typing,
+ * macOS Dictation), which types into whatever input has the focus. With 'os' the app records nothing: the system
+ * listens, under its own key and in its own language, and the app's key and mic only put the cursor in the composer.
+ */
+export type VoiceBy = 'whisper' | 'os';
+export const VOICE_BY: readonly VoiceBy[] = ['whisper', 'os'];
+export const cleanVoiceBy = (v: unknown): VoiceBy => (VOICE_BY.includes(v as VoiceBy) ? (v as VoiceBy) : 'whisper');
+
+/** The system's dictation: the key that starts it, and the page of its settings where its language is set. */
+export interface OsDictation { key: string; settings: string }
+/** Null where the system has none the app knows of (Linux): the choice is not offered there. */
+export function osDictation(platform: string): OsDictation | null {
+  if (platform === 'win32') return { key: 'Win+H', settings: 'ms-settings:regionlanguage' };
+  // The Fn (globe) key twice is macOS's default; the user may have set another in Keyboard › Dictation.
+  if (platform === 'darwin') return { key: 'Fn Fn', settings: 'x-apple.systempreferences:com.apple.Keyboard-Settings.extension?Dictation' };
+  return null;
+}
+/** The engine in use: the system's dictation only where there is one, whatever the setting says. */
+export const voiceBy = (setting: unknown, platform: string): VoiceBy => (cleanVoiceBy(setting) === 'os' && osDictation(platform) ? 'os' : 'whisper');
+
 /** The voice key as the platform writes it. */
 export const voiceKeyLabel = (mac: boolean): string => (mac ? '⌘⇧M' : 'Ctrl+Shift+M');
 
