@@ -63,6 +63,8 @@ let win: BrowserWindow | null = null;
 let quitting = false;
 /** The "still running" notice was shown in this run. */
 let trayHinted = false;
+/** The macOS traffic lights' position last set from the page zoom, so a theme change alone does not lay them out again. */
+let lightsAt = '';
 /** Keeps the computer from sleeping (not the screen from dimming) while work runs; the same call on macOS and Windows. */
 const awake = awakeHolder({ start: () => powerSaveBlocker.start('prevent-app-suspension'), stop: (id) => { if (powerSaveBlocker.isStarted(id)) powerSaveBlocker.stop(id); } });
 const syncAwake = () => awake.sync(!quitting && shouldStayAwake({ on: loadSettings().keepAwake !== false, workers: store.data.workers, dispatcherBusy: dispatcher.busy }));
@@ -86,7 +88,10 @@ function applyTheme() {
   win.setBackgroundColor(c.background);
   const zoom = win.webContents.getZoomFactor();
   // macOS: the traffic lights stay on the zoomed strip's middle line, and setting them makes Electron report their box again.
-  if (process.platform === 'darwin') win.setWindowButtonPosition(lightsPosition(zoom));
+  if (process.platform === 'darwin') {
+    const at = lightsPosition(zoom);
+    if (JSON.stringify(at) !== lightsAt) { lightsAt = JSON.stringify(at); win.setWindowButtonPosition(at); }
+  }
   else { try { win.setTitleBarOverlay(windowButtons(process.platform, look, zoom)); } catch { /* no overlay on this platform */ } }
 }
 

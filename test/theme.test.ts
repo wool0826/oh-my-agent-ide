@@ -54,7 +54,7 @@ test('strip: macOS reports the lights box with `true`, never a height beside the
   assert.doesNotMatch(main, /setWindowButtonPosition\(null\)|hiddenInset/);
   // Before the window reports, the page keeps the box at that position clear.
   const css = read('src/renderer/styles.css');
-  assert.ok(css.includes(`max(${lightsBox().w}px, env(titlebar-area-x, 0px))`));
+  assert.ok(css.includes(`--win-box-x: env(titlebar-area-x, ${lightsBox().w}px);`));
   // The margin inside the box is half of what it is taller than the lights' frames.
   assert.ok(css.includes(`(var(--win-box-h) - ${LIGHTS_FRAME_H}px) / 2`));
 });

@@ -165,10 +165,11 @@ button { font: inherit; }
    macOS (T-0217): the box is the three lights with the margin they have from the window's edge on every side
    (shared/theme.ts lightsPosition: half of what the box is taller than the lights' 14), so the sidebar button's icon
    starts that margin after the zoom button (its hover fill never before the zoom button's end), and the
-   strip's middle line is the box's, which the controls at both ends sit on. The box is never narrower than the one at
-   that position (102), for a frame drawn before the window reports it. */
+   strip's middle line is the box's, which the controls at both ends sit on. Until the window reports it, the box is
+   the one at that position (102). No floor beyond that: the box is in window points over the page's zoom, so a
+   zoomed-in page gets a narrower one. */
 body { --strip-start: var(--space-12); --strip-end: var(--space-12); --strip-shift: 0px; }
-.platform-darwin:not(.fullscreen) { --win-box-x: max(102px, env(titlebar-area-x, 0px)); --win-box-h: env(titlebar-area-height, var(--toolbar-h)); --strip-start: calc(var(--win-box-x) - clamp(0px, (var(--win-box-h) - 14px) / 2, (var(--control-lg) - var(--icon-md)) / 2)); --strip-shift: clamp(calc(-1 * var(--space-12)), calc(var(--win-box-h) - var(--toolbar-h)), var(--space-12)); }
+.platform-darwin:not(.fullscreen) { --win-box-x: env(titlebar-area-x, 102px); --win-box-h: env(titlebar-area-height, var(--toolbar-h)); --strip-start: calc(var(--win-box-x) - clamp(0px, (var(--win-box-h) - 14px) / 2, (var(--control-lg) - var(--icon-md)) / 2)); --strip-shift: clamp(calc(-1 * var(--space-12)), calc(var(--win-box-h) - var(--toolbar-h)), var(--space-12)); }
 .platform-win32, .platform-linux { --strip-end: max(150px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + var(--space-12))); }
 .toolbar { grid-row: 1; grid-column: 1 / 4; display: flex; align-items: center; gap: var(--space-8); padding: max(0px, var(--strip-shift)) var(--strip-end) max(0px, calc(-1 * var(--strip-shift))) var(--strip-start); white-space: nowrap; min-width: 0; }
 .toolbar > * { flex: none; }

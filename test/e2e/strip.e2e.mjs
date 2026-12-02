@@ -111,7 +111,7 @@ flow("the top strip crosses the window, the panels start below it, and nothing i
     // At lightsPosition (21, 21) on the strip's middle line (shared/theme.ts): the frames' 14 plus that margin above
     // and below, and their 60 plus it on both sides. On another macOS the page follows whatever it reports.
     assert.ok(Math.abs(bh - 56) <= 1 && x - 2 * 21 >= 50 && x - 2 * 21 <= 70, box);
-    await everyWidth(app, { start: Math.max(102, x) - Math.min(8, (bh - 14) / 2), end: 12, lights: x - 21, mid: (56 + Math.max(-12, Math.min(12, bh - 56))) / 2 }, 'this Mac');
+    await everyWidth(app, { start: x - Math.min(8, (bh - 14) / 2), end: 12, lights: x - 21, mid: (56 + Math.max(-12, Math.min(12, bh - 56))) / 2 }, 'this Mac');
   } else {
     // The page's width is set by the test and the window's is not, so the reported box is read in the page each time.
     const real = "(() => { const o = navigator.windowControlsOverlay, r = o?.visible ? o.getTitlebarAreaRect() : null; const caps = r && r.width > 0 ? innerWidth - r.x - r.width : 0; const end = Math.max(150, caps + 12); return { start: 12, end, caps: end - 12 }; })()";
@@ -125,11 +125,6 @@ flow("the top strip crosses the window, the panels start below it, and nothing i
   for (const [w, bh, margin] of [[78, 56, 9], [102, 56, 21], [124, 56, 21], [102, 50, 18], [102, 62, 24], [102, 90, 21], [102, 20, 3]]) {
     await app.evaluate(`document.body.style.setProperty('--win-box-x', '${w}px'); document.body.style.setProperty('--win-box-h', '${bh}px'); 1`);
     await everyWidth(app, { start: w - Math.min(8, Math.max(0, (bh - 14) / 2)), end: 12, lights: w - margin, mid: (56 + Math.max(-12, Math.min(12, bh - 56))) / 2 }, `macOS, lights box ${w}×${bh}`);
-  }
-  // Before a Mac's window reports its box the strip keeps the one at our position clear (102). (A Mac reports its own, checked above.)
-  if (!mac) {
-    await system(app, 'platform-darwin');
-    await everyWidth(app, { start: 94, end: 12, lights: 81 }, 'macOS before the window reports');
   }
   // Full screen hides the lights: the strip starts at the window's edge.
   await system(app, 'platform-darwin');
