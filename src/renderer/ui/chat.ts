@@ -24,6 +24,7 @@ import { awayDigest, awayRows, type AwayDigest } from '../../shared/away';
 import { bundleMergeOrder, openBundles } from '../../shared/bundle';
 import { memoSections } from '../../shared/memos';
 import { scriptsHtml } from './scripts';
+import { filesHtml } from './files';
 import { memoTabHtml } from './prompts';
 import { drawAfterSwipe } from './swipe';
 import { COMPACT_AT, CONTEXT_WINDOW } from '../../shared/context';
@@ -36,7 +37,7 @@ import { cardBrief } from '../../shared/brief';
 import { shellBlockHtml, shellKey } from './shell';
 import { fileChips, placeAttached, sentFiles, shotsOf } from './shotview';
 import { planPaste } from '../../shared/paste';
-import { $, ago, announce, base, call, esc, hhmm, ic, ide, inline, k, keepInputs, lang, locale, markLoading, md, modelLabel, NEW_FROM, markReplyTarget, olderBtn, oneLine, paged, pillTone, prNum, replyable, ring, S, sentMentions, setThread, stoppedTask, sym, t, task, taskLabel, taskStatus, toast, tryCall, ui, unmarkLoading, userText, watchTop, when, worker, workerTask } from './core';
+import { $, ago, announce, base, call, esc, hhmm, ic, ide, inline, type InsTab, k, keepInputs, lang, locale, markLoading, md, modelLabel, NEW_FROM, markReplyTarget, olderBtn, oneLine, paged, pillTone, prNum, replyable, ring, S, sentMentions, setThread, stoppedTask, sym, t, task, taskLabel, taskStatus, toast, tryCall, ui, unmarkLoading, userText, watchTop, when, worker, workerTask } from './core';
 import { jumpAfterDraw, jumpHasFocus } from './jump';
 import { setTip } from './tip';
 import { segc, syncSegs } from './settings';
@@ -1038,15 +1039,16 @@ export function renderChatInspector() {
   const nav = was && root.contains(was) && was.matches('[data-nav]') && !card ? was.dataset.nav ?? null : null;
   keepInputs(root, () => {
     const pending = s.decisions.filter((d) => d.status === 'pending');
-    // Each tab has an icon for a narrow sidebar: when the labels do not fit, the tabs not chosen show only that (data-fit).
-    const tab = (v: 'inbox' | 'memo' | 'auto' | 'script', label: string, icon: string, n = 0) => `<button type="button" role="tab" id="ins-tab-${v}" aria-controls="ins-panel" data-action="ins-tab" data-v="${v}" data-tip="${label}" data-tip-clip aria-selected="${ui.insTab === v}" tabindex="${ui.insTab === v ? 0 : -1}">${sym(icon, 'ti')}<span class="tl">${label}</span>${n ? `<span class="count"${v === 'inbox' ? ' id="tab-count"' : ''}>${n}</span>` : ''}</button>`;
+    // The tabs not chosen show only their icon, so all of them fit at any width (decision 320); the label is their tip.
+    const tab = (v: InsTab, label: string, icon: string, n = 0) => `<button type="button" role="tab" id="ins-tab-${v}" aria-controls="ins-panel" data-action="ins-tab" data-v="${v}" data-tip="${label}" data-tip-clip aria-selected="${ui.insTab === v}" tabindex="${ui.insTab === v ? 0 : -1}">${sym(icon, 'ti')}<span class="tl">${label}</span>${n ? `<span class="count"${v === 'inbox' ? ' id="tab-count"' : ''}>${n}</span>` : ''}</button>`;
     // The inbox tab counts what waits for the user, so a decision is seen from the Memos tab too.
-    const tabs = `<div class="seg ins-tabs" role="tablist" data-fit="tabs" aria-label="${t('ins.tabs')}">${tab('inbox', t('ins.tabInbox'), 's-bell', pending.length)}${tab('memo', t('ins.tabMemo'), 's-pencil')}${tab('auto', t('ins.tabAuto'), 's-refresh')}${tab('script', t('ins.tabScript'), 's-term')}</div>`;
+    const tabs = `<div class="seg ins-tabs" role="tablist" aria-label="${t('ins.tabs')}">${tab('inbox', t('ins.tabInbox'), 's-bell', pending.length)}${tab('memo', t('ins.tabMemo'), 's-pencil')}${tab('files', t('ins.tabFiles'), 's-doc')}${tab('auto', t('ins.tabAuto'), 's-refresh')}${tab('script', t('ins.tabScript'), 's-term')}</div>`;
     // The selected card is placed inside the draw, so the typed text and the focus go back to where it ends up.
     const draw = (list: string) => { root.innerHTML = tabs + colsHtml(list, ` role="tabpanel" id="ins-panel" aria-labelledby="ins-tab-${ui.insTab}"`); rove(root); };
     if (ui.insTab === 'memo') return draw(memoTabHtml(memosHtml));
     if (ui.insTab === 'auto') return draw(autosHtml());
     if (ui.insTab === 'script') return draw(scriptsHtml());
+    if (ui.insTab === 'files') return draw(filesHtml(renderChatInspector));
     // Task outcomes only (s.results). Errors without a task (accounts at their limit, Dispatcher errors) stay in the chat.
     const results = paged('results', s.results.slice().reverse(), PAGE.results);
     const autos = paged('autos', visibleAutos(), PAGE.autos);

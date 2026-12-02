@@ -10,7 +10,7 @@ import { REVIEWER, reviewerAgent } from './selfReview';
 import { accounts } from '../accounts';
 import { store } from '../store';
 import { userRulesSection } from '../claudeContext';
-import { paths } from '../paths';
+import { outputRoot, paths } from '../paths';
 import { loadSettings, claudeHelperModel } from '../settings';
 import { cachedModels } from '../models';
 import { modelLabel as labelFor } from '../../shared/models';
@@ -170,6 +170,10 @@ export class WorkerManager {
     const acc = own && own.provider === provider && accounts.isFree(own.id) ? own : accounts.pick(undefined, provider);
     if (!acc) return null;
     const memDir = workerMemoryDir(w);
+    // A repository Worker saves a task's files outside its worktree (decision 320): that folder is its to write too.
+    const out = outputRoot(w.id);
+    ensureDir(out);
+    const outside = path.resolve(out) === path.resolve(w.cwd) ? [] : [out];
     const events = this.sessionEvents(w);
     // Codex has no tool hooks: the steps reminder is added to the turn in progress instead (Claude: stepsReminderHook).
     const codexEvents: SessionEvents = {
@@ -195,12 +199,14 @@ export class WorkerManager {
       tools: workerCodexTools(loadSettings().claudeMemory ? memDir : null, (kind, text) => this.fromWorker(w, kind, text), (op) => this.steps(w, op), () => this.currentTask(w), (text, reason) => this.suggest(w, text, reason)),
       // Files in the worktree are the Worker's to change; anything past it (the network for a push, other folders) is asked.
       sandbox: 'workspace-write',
+      writableRoots: outside,
       approvalPolicy: 'on-request',
       approve: permissions.codexApproval(this, w),
     }, codexEvents, codexClient()) : new AgentSession({
       label: w.id,
       model: w.model,
       cwd: w.cwd,
+      additionalDirectories: outside,
       systemAppend: workerPrompt(w) + (loadSettings().claudeRules ? userRulesSection() : ''),
       // One auto-memory per repository, shared with the user's own Claude Code sessions there (not one per worktree).
       // Off in Settings: no Claude Code auto-memory at all, rather than a separate one per worktree.

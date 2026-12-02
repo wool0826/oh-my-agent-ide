@@ -710,15 +710,14 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 :is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .sh-cwd,
   a[data-action="reveal"], a[data-action="open-settings"], a[data-action="open-chat"], a[data-action^="shell-"])::after { content: ''; position: absolute; left: 50%; top: 50%; width: 100%; min-width: 24px; height: 24px; translate: -50% -50%; }
 
-/* The chat view's right sidebar has two tabs: the inbox, and the user's memos. */
+/* The chat view's right sidebar's tabs (decision 320): the chosen one shows its icon and label, the others only their
+   icon (the label is their tip and stays for screen readers), so all of them fit at any width. */
 .seg.ins-tabs { display: flex; flex: none; flex-wrap: nowrap; width: 100%; max-width: 360px; margin-inline: auto; }
-/* Each tab is as wide as its label plus an equal share of the rest, so the icons come only when the labels together do not fit. */
-.ins-tabs button { position: relative; flex: 1 1 auto; min-width: 0; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-6); }
-/* The labels do not fit (data-fitted, set by ui/fit.ts): the tabs not chosen show their icon; the label stays for screen readers. */
-.ins-tabs .ti { display: none; flex: none; font-size: var(--fs-body); }
-.ins-tabs[data-fitted] button:not([aria-selected="true"]) { flex: none; padding: 0 var(--space-10); }
-.ins-tabs[data-fitted] button:not([aria-selected="true"]) .ti { display: inline-block; }
-.ins-tabs[data-fitted] button:not([aria-selected="true"]) .tl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ins-tabs button { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-6); padding: 0 var(--space-8); }
+.ins-tabs button[aria-selected="true"] { flex: 2.5 1 auto; }
+.ins-tabs .ti { flex: none; font-size: var(--fs-body); }
+.ins-tabs .tl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ins-tabs button:not([aria-selected="true"]) .tl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .ins-tabs .count { line-height: 16px; }
 .memo-add { display: flex; gap: var(--space-6); align-items: flex-end; }
 /* One line to start with; Shift+Enter adds lines and the box grows with them. */
@@ -747,6 +746,18 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .memo-seg { display: flex; margin-bottom: var(--space-8); }
 .memo-seg button { flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-6); }
 .memo-seg .count { line-height: 16px; }
+/* The Files tab (ui/files.ts): the search and the grouping, then a row a file. Its buttons show on hover or focus. */
+.files-h { display: flex; flex-direction: column; gap: var(--space-8); }
+.files-h .ssearch { margin-bottom: 0; }
+.files-by button { padding-inline: var(--space-10); }
+.li.frow { cursor: default; }
+.frow .ti { color: var(--text-secondary); font-size: var(--fs-body); }
+.frow .r { gap: var(--space-2); }
+.frow .f-act { opacity: 0; }
+.frow:is(:hover, :focus-visible, :focus-within) .f-act { opacity: 1; }
+.frow.gone .m b { color: var(--text-tertiary); text-decoration: line-through; }
+.frow.gone .ti { color: var(--text-tertiary); }
+.fg-id { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .pr-h { display: flex; align-items: center; gap: var(--space-6); min-height: var(--control-sm); }
 .pr-h b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-body); font-weight: 600; }
 .pr-cmd { flex: none; padding: 0 var(--space-4); border-radius: var(--radius-xs); background: var(--surface-track); font-family: var(--font-mono); font-size: var(--fs-caption2); color: var(--text-secondary); }

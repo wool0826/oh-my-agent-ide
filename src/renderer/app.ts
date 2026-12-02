@@ -19,7 +19,7 @@ import { DISPATCHER_DRAFT, Drafts, parseDraft } from '../shared/drafts';
 import { readReply } from '../shared/reply';
 import { restoreScreen, type Screen, type View, type WorkerFilter } from '../shared/history';
 import { menuPlace } from '../shared/menu';
-import { addAuto, cancelAddAuto, pickAutoField, addFiles, addMemo, editAuto, saveAuto, pasteFiles, askMemoDel, Box, checkAway, markSeen, olderChat, removeMemo, bindBranches, renderChat, renderChatInspector, rootEl, renderChips, renderDispatcherStatus, tickDispatcher, saveSug, setAway, spendHtml, updateSendButton, visibleAutos, markDecision, decisionCard, tickDecisions } from './ui/chat';
+import { addAuto, chatAll, cancelAddAuto, pickAutoField, addFiles, addMemo, editAuto, saveAuto, pasteFiles, askMemoDel, Box, checkAway, markSeen, olderChat, removeMemo, bindBranches, renderChat, renderChatInspector, rootEl, renderChips, renderDispatcherStatus, tickDispatcher, saveSug, setAway, spendHtml, updateSendButton, visibleAutos, markDecision, decisionCard, tickDecisions } from './ui/chat';
 import { closeShortcuts, openShortcuts, shortcutsOpen } from './ui/shortcuts';
 import { bindQueueDrag, moveTask, queueKeys, queueMenuHtml } from './ui/queue';
 import { bindBoard, boardKeys, pickBoardCol, renderBoard } from './ui/board';
@@ -30,7 +30,7 @@ import { closePop, markFont, openFontPicker, pop, popKeys, stepValue, syncStep }
 import { leaveShell, pickShellFolder, shellInput, shellKeys, shellRepo, toggleShellAsk } from './ui/shell';
 import { initVoice, syncVoice, voiceCancel, voiceSubmit } from './ui/voice';
 import { closeCpop, cpopKeys, historyKeys, historyTyped, rememberSent } from './ui/cpop';
-import { $, ACTS, announce, fileTarget, isMac, applyStaticText, call, esc, hhmm, ide, lang, markBad, onScroll, Pane, playSound, readState, actedSinceWholeDraw, renderReply, replyText, S, scrollQuietly, setS, setSendErr, shownOf, store, swapIn, sym, t, task, toast, tryCall, ui, worker, workerTask, skipSameHtml, userActed } from './ui/core';
+import { $, ACTS, announce, fileTarget, INS_TABS, type InsTab, isMac, applyStaticText, call, esc, hhmm, ide, lang, markBad, onScroll, Pane, playSound, readState, actedSinceWholeDraw, renderReply, replyText, S, scrollQuietly, setS, setSendErr, shownOf, store, swapIn, sym, t, task, toast, tryCall, ui, worker, workerTask, skipSameHtml, userActed } from './ui/core';
 import { midPath } from '../shared/pathText';
 import type { Mention } from '../shared/types';
 import { drawComposerChips, dropMentionChip, mentionKeys, mentionsChanged, mentionsSent, mentionTyped, openMentionChips, withMentions } from './ui/mentions';
@@ -44,7 +44,8 @@ import { voiceAction, voiceTermKey } from './ui/voiceSettings';
 import { applyFont, applyTheme, closeSettings, drawUpdate, filterPanes, glideAll, glideSoon, hostOnly, loadModels, markQuiet, openModelPicker, openSettings, openWorkspacePicker, pickSeg, previewFont, readSettingsForm, saveSettingsNow, saveSoon, showPane, syncAccRows, syncSlider, syncSoundRows } from './ui/settings';
 import { drawTelegram, telegramAction, telegramChange } from './ui/telegram';
 import { renderSleep, setSleep } from './ui/sleep';
-import { copyValue, folderThere, loadEditors, openFolder, openMenuHtml, rowOpenItems } from './ui/openWith';
+import { copyValue, folderThere, loadEditors, openFolder, openMenuHtml, revealLabel, rowOpenItems } from './ui/openWith';
+import { recheckFiles, setFilesBy } from './ui/files';
 import { besideKey, bindPanes, closePaneOf, keepPanes, openBesideOf, paneKey, renderPair, toggleBesideKey } from './ui/split';
 import { bindDiffKeys, foldAll, goTo, setLayout, setSeen, showFocused, startFileComment, toggleFold, watchDiffWidth } from './ui/diffView';
 import { closePublish, copyExport, exportMenuHtml, exportPartChanged, openPublish, publishGo, publishOpen, saveExport } from './ui/exportMd';
@@ -369,7 +370,7 @@ export async function act(el: HTMLElement, e: Event) {
       $(box === 'chat' ? '#chat-input' : '#ws-input').focus();
       break;
     }
-    case 'ins-tab': ui.insTab = el.dataset.v === 'memo' || el.dataset.v === 'auto' || el.dataset.v === 'script' ? el.dataset.v : 'inbox'; ui.memoEdit = null; cancelScriptEdit(); cancelPromptEdit(); ui.memoDel = null; renderChatInspector(); swapIn($('#chat-ins')); break;
+    case 'ins-tab': ui.insTab = (INS_TABS as readonly string[]).includes(el.dataset.v ?? '') ? el.dataset.v as InsTab : 'inbox'; if (ui.insTab === 'files') recheckFiles(); ui.memoEdit = null; cancelScriptEdit(); cancelPromptEdit(); ui.memoDel = null; renderChatInspector(); swapIn($('#chat-ins')); break;
     case 'memo-seg': ui.memoSeg = el.dataset.v === 'prompt' ? 'prompt' : 'memo'; ui.memoEdit = null; cancelPromptEdit(); ui.memoDel = null; renderChatInspector(); break;
     case 'prompt-new': openPromptForm(); break;
     case 'prompt-save': await savePrompt(id ?? 'new'); renderChatInspector(); break;
@@ -407,6 +408,14 @@ export async function act(el: HTMLElement, e: Event) {
       break;
     }
     case 'script-cwd': pickScriptFolder(el, renderChatInspector); break;
+    // The Files tab (ui/files.ts).
+    case 'files-by': setFilesBy(el.dataset.v); ui.pages.delete('files'); renderChatInspector(); break;
+    case 'file-copy': void copyText(el, el.dataset.path ?? ''); break;
+    case 'file-result': {
+      const c = resultChatId(el.dataset.id ?? '');
+      if (c) void jumpToChat(c); else if (el.dataset.worker) openWorker(el.dataset.worker);
+      break;
+    }
     case 'script-edit': if (id) { editScript(id); renderChatInspector(); document.querySelector<HTMLInputElement>(`#chat-ins [data-keep="script-name-${CSS.escape(id)}"]`)?.focus(); } break;
     case 'script-edit-cancel': cancelScriptEdit(); renderChatInspector(); break;
     case 'script-remove': if (ui.memoDel === id) { ui.memoDel = null; await call('script:remove', id); } else askMemoDel(id ?? null); break;
@@ -1019,6 +1028,21 @@ function openResultMenu(id: string, x: MenuAt, y: MenuAt, back = document.active
   menu.innerHTML = rerunMenuHtml(id);
   openCtxMenu(x, y, back);
 }
+/** A Files tab row's menu: open, show in its folder, copy its path, and go to the task's result. */
+function openFileMenu(row: HTMLElement, x: MenuAt, y: MenuAt) {
+  const menu = $('#ctxmenu');
+  const p = esc(row.dataset.path ?? ''), gone = row.classList.contains('gone');
+  const item = (action: string, icon: string, label: string, attrs = '') => `<button class="menu-item" role="menuitem" data-action="${action}"${attrs} data-close>${sym(icon)}<span>${esc(label)}</span></button>`;
+  menu.dataset.for = 'file';
+  menu.innerHTML = (gone ? '' : item('open-file', 's-open', t('files.open'), ` data-path="${p}"`) + item('reveal', 's-folder', revealLabel(), ` data-path="${p}"`))
+    + item('copy-url', 's-copy', t('open.copyPath'), ` data-href="${p}"`)
+    + item('file-result', 's-chat', t('files.toResult'), ` data-id="${esc(row.dataset.task ?? '')}" data-worker="${esc(row.dataset.worker ?? '')}"`);
+  openCtxMenu(x, y);
+}
+/** The chat item of a task's result: in the inbox, else in the chat loaded so far. */
+function resultChatId(taskId: string): string | null {
+  return (S!.results.find((c) => c.ref === taskId) ?? chatAll().find((c) => c.kind === 'result' && c.ref === taskId))?.id ?? null;
+}
 /** The open menu's button reads as closed again. */
 function menuGone() {
   ui.openMenu = null;
@@ -1368,6 +1392,7 @@ export function init() {
     if (el.id === 'set-fsize') previewFont();
     if (el.id === 'set-font') { markFont(el); previewFont(); void openFontPicker(el, false); }
     if (el.id === 'set-q') { ui.setQ = el.value; filterPanes(); return; }
+    if (el.id === 'files-q') { ui.filesQ = el.value; ui.pages.delete('files'); renderChatInspector(); return; }
     if (el.closest('#sheet') && el.id !== 'set-home') saveSoon(el.matches('.step-v, .slider') ? 300 : 600);
   });
   document.querySelectorAll<HTMLButtonElement>('#views button').forEach((b) => b.addEventListener('click', () => go({ view: b.dataset.v as View })));
@@ -1680,7 +1705,7 @@ export function init() {
       openCtxMenu(e.clientX || r.left + 16, e.clientY || r.bottom);
       return;
     }
-    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-ctx="aa"], [data-ctx="worker"], [data-ctx="queue"], [data-ctx="result"]');
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-ctx="aa"], [data-ctx="worker"], [data-ctx="queue"], [data-ctx="result"], [data-ctx="file"]');
     if (!el) { menu.hidden = true; return; }
     e.preventDefault();
     const id = el.dataset.id!;
@@ -1688,6 +1713,7 @@ export function init() {
     const r = el.getBoundingClientRect();
     const x = e.clientX || r.left + 16, y = e.clientY || r.bottom;
     if (el.dataset.ctx === 'queue') { openQueueMenu(id, x, y); return; }
+    if (el.dataset.ctx === 'file') { openFileMenu(el, x, y); return; }
     if (el.dataset.ctx === 'result') { if (rerunnable(el.dataset.task)) openResultMenu(el.dataset.task!, x, y); else menu.hidden = true; return; }
     if (el.dataset.ctx === 'worker') {
       const w = worker(id);

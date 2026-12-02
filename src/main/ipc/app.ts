@@ -37,6 +37,12 @@ export function registerAppIpc() {
   handle('open:with', (what: OpenWhat, folder: string) => openWith(what, String(folder ?? '')));
   handle('open:editors', () => editorsFound());
   handle('open:exists', (folder: string) => { try { return fs.statSync(String(folder)).isDirectory(); } catch { return false; } });
+  // The Files tab (decision 320): which of the files it shows are gone, so their rows are dimmed and do not open.
+  handle('files:missing', async (list: unknown) => {
+    const ps = Array.isArray(list) ? list.filter((p): p is string => typeof p === 'string').slice(0, 500) : [];
+    const gone = await Promise.all(ps.map((p) => fs.promises.access(p).then(() => false, () => true)));
+    return ps.filter((_, i) => gone[i]);
+  });
   handle('app:version', () => app.getVersion());
   // The waiting decisions on the taskbar button or the Dock, with the overlay image the window drew for Windows.
   handle('app:badge', (n: number, png: string) => setBadge(n, String(png ?? '')));
