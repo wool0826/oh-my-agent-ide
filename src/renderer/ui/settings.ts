@@ -24,7 +24,7 @@ import { activeOf, allPaused, assignMode, runningOn } from '../../shared/account
 import { telegramClosed, telegramDialog, telegramGroup } from './telegram';
 import { EDITORS, cleanEditor, editorLabel, editorProgram, presetTemplate, terminalsFor, type EditorId } from '../../shared/openWith';
 import { badge, editorsFound, loadEditors, terminalName } from './openWith';
-import { cleanVoiceLang, cleanVoiceMode } from '../../shared/voice';
+import { cleanVoiceBy, cleanVoiceLang, cleanVoiceMode } from '../../shared/voice';
 import { loadVoicePane, voicePane } from './voiceSettings';
 
 /** Apply the UI font and text size as CSS variables. Also used for the live preview in Settings. */
@@ -379,7 +379,7 @@ export function settingsHtml() {
   if (!methods.some((m) => m.value === ui.accKind)) ui.accKind = 'token';
   const pane = (id: Pane, body: string) => `<section class="pane" data-pane="${id}"${ui.pane === id ? '' : ' hidden'}><h2>${t(PANES.find((p) => p.id === id)!.key)}</h2>${body}</section>`;
   const row = (label: string, forId: string, control: string, cls = '') => `<div class="srow${cls ? ` ${cls}` : ''}"><label class="lbl" for="${forId}">${label}</label>${control}</div>`;
-  const grp = (rows: string, cap = '') => `<div class="sgrp-wrap">${cap ? `<h3 class="scap">${cap}</h3>` : ''}<div class="sgrp">${rows}</div></div>`;
+  const grp = (rows: string, cap = '', attrs = '') => `<div class="sgrp-wrap"${attrs}>${cap ? `<h3 class="scap">${cap}</h3>` : ''}<div class="sgrp">${rows}</div></div>`;
 
   // Every account switched off: the one warning on the pane, with the way out.
   const none = allPaused(s.accounts)
@@ -764,6 +764,7 @@ export function readSettingsForm() {
     memorySuggest: ($('#set-msug') as HTMLInputElement).checked,
     voiceOn: ($('#set-von') as HTMLInputElement).checked,
     voiceMode: cleanVoiceMode(v('set-vmode')),
+    voiceBy: cleanVoiceBy(v('set-vby')),
     voiceLang: cleanVoiceLang(v('set-vlang')),
     voiceCorrect: ($('#set-vfix') as HTMLInputElement).checked,
     dispatcherModel: v('set-dm'),

@@ -2,7 +2,7 @@
 // so far in the input, the still-guessed end grey. The key and button rules are shared/voice.ts; main has the engine.
 // Then a quick Claude pass fixes the names in it (shared/voiceCorrect.ts): each fixed word underlined until it is
 // changed, its original a hover away, all of them back with Ctrl/Cmd+Z.
-import { VOICE_MAX_MS, insertSpoken, levelBar, releaseAction, voiceClock, voiceKeyLabel, type VoiceError, type VoicePartial } from '../../shared/voice';
+import { VOICE_MAX_MS, insertSpoken, levelBar, osDictation, releaseAction, voiceBy, voiceClock, voiceKeyLabel, type VoiceError, type VoicePartial } from '../../shared/voice';
 import { CORRECT_MS, offsetMarks, revertAll, revertMark, shiftMarks, type VoiceFix, type VoiceMark } from '../../shared/voiceCorrect';
 import { downloadText, sizeText, type VoiceModelView } from '../../shared/voiceModel';
 import { $, esc, fileTarget, ide, isMac, S, sym, t, tryCall, ui } from './core';
@@ -65,6 +65,8 @@ const els = (box: Box) => ({
 
 const on = () => S?.settings.voiceOn === true;
 const mode = () => S?.settings.voiceMode ?? 'both';
+/** The system's dictation listens, not the app (shared/voice.ts VoiceBy): the key and the mic only focus the input. */
+const byOs = () => voiceBy(S?.settings.voiceBy, ide.platform) === 'os';
 /** A composer takes voice now: on screen, not in shell mode, nothing over the window. */
 const takes = (box: Box | null): box is Box => !!box && on() && !(box === 'chat' && ui.shell) && $('#dlg').hidden === true;
 
@@ -91,10 +93,13 @@ export function syncVoice() {
     const { mic } = els(box);
     if (!mic) continue;
     mic.hidden = !on();
-    // Its name follows the language (applyStaticText would not know a recording is on).
-    if (rec?.box !== box) { mic.setAttribute('aria-label', t('voice.mic')); mic.dataset.tip = t('voice.mic'); }
-    if (!on() && rec?.box === box) cancel();
-    if (!on() && lastErr[box]) showErr(box, null);
+    const os = byOs();
+    // The app's recording has no place with the system's dictation: one that runs is thrown away.
+    if ((!on() || os) && rec?.box === box) cancel();
+    if ((!on() || os) && lastErr[box]) showErr(box, null);
+    // Its name follows the language (applyStaticText would not know a recording is on), its key the method.
+    if (rec?.box !== box) { const name = t(os ? 'voice.os' : 'voice.mic'); mic.setAttribute('aria-label', name); mic.dataset.tip = name; }
+    mic.dataset.tipKey = os ? osDictation(ide.platform)!.key : voiceKeyLabel(isMac);
     if (!on()) endFix(box);
   }
 }
@@ -211,6 +216,8 @@ function press(box: Box) {
     return;
   }
   if (!takes(box)) return;
+  // The system's dictation types where the cursor is, under its own key: all the app does is put the cursor there.
+  if (byOs()) { els(box).input.focus(); return; }
   start(box);
 }
 

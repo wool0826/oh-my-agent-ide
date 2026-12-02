@@ -1,4 +1,7 @@
+import { shell } from 'electron';
 import { handle, listen, type IpcContext } from './handle';
+import { e2eOpened } from './e2e';
+import { fakeMode } from '../fake';
 import { loadSettings } from '../settings';
 import { store } from '../store';
 import { dispatcher } from '../agents/dispatcher';
@@ -6,6 +9,7 @@ import { closeQuick } from '../quick';
 import { t } from '../i18n';
 import { PAGE } from '../../shared/paging';
 import { cleanPreset } from '../../shared/prompts';
+import { osDictation } from '../../shared/voice';
 import { cachedModels } from '../models';
 import { mentionIndex } from '../mentions';
 import { voice } from '../voice';
@@ -49,6 +53,13 @@ export function registerChatIpc(ctx: IpcContext) {
   // Voice input (T-0202): the microphone's permission, a recording's sound as it comes and its text at the end.
   handle('voice:access', () => voice.access());
   handle('voice:privacy', () => voice.openPrivacy());
+  // The system's dictation settings, where its language is (Settings › Voice with the system's dictation picked).
+  handle('voice:os-settings', () => {
+    const os = osDictation(process.platform);
+    if (!os) return;
+    if (fakeMode()) { e2eOpened.push(['open:external', os.settings]); return; }
+    void shell.openExternal(os.settings);
+  });
   handle('voice:ready', () => voice.ready());
   handle('voice:begin', () => voice.begin());
   listen('voice:pcm', (id: string, data: unknown) => voice.feed(String(id), data));
