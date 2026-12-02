@@ -36,11 +36,12 @@ export async function rerunTask(id: string, mode: unknown, text?: string | null,
 export function registerWorkerIpc(ctx: IpcContext) {
   // A page of a Worker's conversation: the latest, or the one before line `before` (decision 85).
   handle('worker:log', (id: string, opts?: { before?: number; limit?: number }) => store.readLog(id, opts?.before, Math.min(opts?.limit ?? PAGE.log, 1000)));
-  handle('worker:send', (id: string, text: string, files?: string[], answerId?: string | null) => {
+  // `forward`: the user asked for the Dispatcher to hear this message and the turn's end too (T-0219).
+  handle('worker:send', (id: string, text: string, files?: string[], answerId?: string | null, forward?: boolean) => {
     const body = text + attachmentBlock(registerAttachments(files ?? []));
     // It answers a decision only when the composer said so above the text (decision 93, M7); a permission never.
     const open = answerTarget(store.data.decisions, id, answerId);
-    if (!open) return workers.send(id, 'user', body);
+    if (!open) return workers.send(id, 'user', body, forward === true);
     userAnswer(open.id, body);
     return 'answered';
   });

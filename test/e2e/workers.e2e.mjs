@@ -135,6 +135,32 @@ flow('a Worker whose turn failed is listed as stopped with an error, says where 
   await app.until("!document.querySelector('#side').innerText.includes('Stopped with an error') && !document.querySelector('#wk-list [data-action=\"worker-continue\"]')", 'the failure mark gone');
 });
 
+flow('a message to a Worker stays with it: its end is a row in the chat and a result in the inbox; forward sends one message on to the Dispatcher', {}, async (app) => {
+  await app.say('@fake task - Polish\n@@fake result First pass.');
+  const s = await app.until("return (await window.ide.call('state')).tasks.some((x) => x.status === 'done') && (await window.ide.call('state'));", 'the task done');
+  const wid = task(s, 'Polish').workerId;
+  const updates = "(await window.ide.call('e2e:updates'))";
+  await app.until(`return !(await window.ide.call('state')).dispatcher.busy && ${updates}.length === 0`, 'the Dispatcher done with the first result');
+  // Written to the Worker: nothing goes to the Dispatcher, and the end leaves it one line that wakes nothing.
+  await app.evaluate(`await window.ide.call('worker:send', ${JSON.stringify(wid)}, 'One more.\\n@fake result Second pass.', []); return 1;`);
+  await app.until(`return ${updates}.some((u) => u.startsWith('The user worked with ${wid} directly:') && u.includes('Second pass'))`, 'the quiet line for the Dispatcher');
+  assert.deepEqual((await app.evaluate(`return ${updates}`)).length, 1);
+  await app.until(`!!document.querySelector('#chat-thread .evrow[data-ev="direct"]')`, 'the result as a row in the chat');
+  assert.equal(await app.evaluate("document.querySelectorAll('#chat-thread .attach').length"), 1);
+  await app.until("document.querySelectorAll('#chat-ins .res').length === 2", 'both results in the inbox');
+  // Forward on: one message goes to the Dispatcher too, and its end wakes it.
+  await app.click('button[data-v="worker"]');
+  await app.click('#wk-list .wrow [data-action="select-worker"]');
+  await app.until("document.querySelector('#ws-input')?.offsetParent !== null", "the Worker's composer");
+  await app.click('#ws-fwd');
+  assert.equal(await app.evaluate("document.querySelector('#ws-fwd').getAttribute('aria-pressed')"), 'true');
+  await app.evaluate("const el = document.querySelector('#ws-input'); el.value = 'Last one.\\n@fake result Third pass.'; el.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#ws-form').requestSubmit(); return 1;");
+  await app.until("document.querySelector('#ws-fwd').getAttribute('aria-pressed') === 'false'", 'forward off after one message');
+  await app.until("!!document.querySelector('#ws-thread .bub.me .bub-via')", 'the forwarded message marked');
+  await app.until(`return (await window.ide.call('state')).chat.some((c) => c.kind === 'result' && !c.ev && c.text.includes('Third pass'))`, 'a result card for the forwarded turn');
+  await app.until(`return ${updates}.length === 0`, 'the Dispatcher woke and took the news');
+});
+
 flow('with one slot, the second task waits and starts when the first ends', { settings: { maxWorkers: 1 } }, async (app) => {
   await app.say('@fake task - First\n@@fake permission npm run one\n@@fake result One.\n@fake task - Second\n@@fake permission npm run two\n@@fake result Two.');
   await app.until(`!!document.querySelector('${DEC}')`, "the first task's permission card");

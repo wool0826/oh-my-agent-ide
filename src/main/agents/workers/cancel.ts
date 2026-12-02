@@ -83,6 +83,7 @@ export function markCancelled(m: WorkerManager, task: Task, followerOf: string |
   m.followups.delete(task.id);
   const w = task.workerId ? store.worker(task.workerId) : null;
   if (w) {
+    m.direct.delete(w.id);
     if (wasQueued) {
       // Messages held for the paused work go with it, and the "until the limit resets" status too.
       m.held.delete(w.id);

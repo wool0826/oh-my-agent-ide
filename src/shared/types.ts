@@ -425,6 +425,8 @@ export interface WorkerLogItem {
   text: string;
   /** The task a set_steps or step_done event wrote to. */
   task?: string;
+  /** A user's message sent with "forward to the Dispatcher" on (T-0219). */
+  fwd?: true;
 }
 
 /** A page of a Worker's log: `items` are lines `start` to `start + items.length` of its `total` (decision 85). */

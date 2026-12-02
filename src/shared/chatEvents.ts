@@ -7,7 +7,7 @@
 export type EvKind =
   // a task
   | 'started' | 'startFailed' | 'depClosed' | 'depEnded' | 'cancelled' | 'dropped' | 'followers' | 'queueCleared' | 'kept'
-  | 'failed' | 'planMissing' | 'picked' | 'stalled'
+  | 'failed' | 'planMissing' | 'picked' | 'stalled' | 'direct'
   // its PR
   | 'merged' | 'closed' | 'review' | 'ci' | 'conflict' | 'queueLeft'
   // messages
@@ -63,6 +63,7 @@ export const EV_KINDS: Record<EvKind, KindInfo> = {
   planMissing: { icon: 'alert', tone: 'warning', attention: true },
   picked: { icon: 'check', tone: 'success' },
   stalled: { icon: 'clock', tone: 'warning' },
+  direct: { icon: 'check', tone: 'success' },
   merged: { icon: 'merged', tone: 'review' },
   closed: { icon: 'closed', tone: '' },
   review: { icon: 'bubble', tone: 'review' },
@@ -131,8 +132,14 @@ export const EV_BADGE_KEYS = [
 
 export interface EvItem { id: string; ts: string; kind: string; sub?: string; ev?: ChatEv }
 
-/** A line the thread draws as an event row: an event (not a hand-out, which has its own block) or an error. */
-export const isEventLine = (c: EvItem): boolean => (c.kind === 'event' && c.sub !== 'handout') || c.kind === 'error';
+/**
+ * A line the thread draws as an event row: an event (not a hand-out, which has its own block), an error, or the result
+ * of a turn the user had with a Worker themselves (its card is in the inbox; T-0219).
+ */
+export const isEventLine = (c: EvItem): boolean => (c.kind === 'event' && c.sub !== 'handout') || c.kind === 'error' || isDirectResult(c);
+
+/** The result of a turn the user started with a Worker: a row in the chat, a result in the inbox. */
+export const isDirectResult = (c: { kind: string; ev?: { k: string } }): boolean => c.kind === 'result' && c.ev?.k === 'direct';
 
 /** It needs the user: an error, or a kind that waits for them (a usage limit, a failure, a missing plan). */
 export const needsUser = (c: EvItem): boolean => c.kind === 'error' || !!(c.ev && EV_KINDS[c.ev.k].attention);

@@ -24,6 +24,7 @@ import { log } from './log';
 import { clearForeignPrs } from '../shared/prOwner';
 import type { Memo, Automation, MergeQueueEntry, SavedPrompt, ShellScript } from '../shared/types';
 import type { ChatEv } from '../shared/chatEvents';
+import { replaceNote } from '../shared/directTurn';
 import type { AutoAnswer, ChatItem, ChatKind, Decision, LogPage, MemorySuggestion, Repo, Task, TaskStatus, Worker, WorkerLogItem } from '../shared/types';
 
 export interface DispatcherState {
@@ -435,8 +436,8 @@ class Store extends EventEmitter {
     return item;
   }
 
-  log(workerId: string, from: WorkerLogItem['from'], text: string, task?: string) {
-    const item: WorkerLogItem = { ts: nowIso(), from, text, ...(task ? { task } : {}) };
+  log(workerId: string, from: WorkerLogItem['from'], text: string, task?: string, fwd = false) {
+    const item: WorkerLogItem = { ts: nowIso(), from, text, ...(task ? { task } : {}), ...(fwd ? { fwd: true as const } : {}) };
     ensureDir(paths().workerLogs);
     fs.appendFileSync(path.join(paths().workerLogs, `${workerId}.jsonl`), JSON.stringify(item) + '\n', 'utf8');
     this.emit('workerLog', workerId, item);
@@ -518,6 +519,12 @@ class Store extends EventEmitter {
     if (this.data.pendingUpdates.length > 50) this.data.pendingUpdates.splice(0, this.data.pendingUpdates.length - 50);
     this.changed();
     if (wake) this.emit('wake');
+  }
+
+  /** Worker news that replaces the earlier line starting with `prefix` and wakes nothing (shared/directTurn.ts). */
+  replaceUpdate(prefix: string, text: string) {
+    this.data.pendingUpdates = replaceNote(this.data.pendingUpdates, prefix, text).slice(-50);
+    this.changed();
   }
 
   /**

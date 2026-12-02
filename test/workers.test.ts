@@ -1072,6 +1072,83 @@ test('a question whose turn fails or says nothing is reported as unanswered, so 
   assert.equal(wakes, 1);
 });
 
+/* ---------- The user writing to a Worker (T-0219) ---------- */
+
+/** An idle Worker whose last task finished a moment ago, so a message reopens it as a follow-up. */
+function finishedWorker() {
+  const w = addWorker({ sessionId: 'sid' });
+  const x = addTask(w, { status: 'done', finishedAt: now, summary: 'First' });
+  workers.ensureSession(w);
+  return { w, x };
+}
+
+test('a user message reaches only the Worker, and the end of its follow-up leaves one quiet line and a result row', async () => {
+  const { w, x } = finishedWorker();
+  assert.equal(await workers.send(w.id, 'user', 'Fix the typo too.'), 'sent');
+  assert.deepEqual(store.data.pendingUpdates, []);
+  assert.equal(x.status, 'running');
+  report(w, 'RESULT: Fixed the typo');
+  assert.equal(x.status, 'done');
+  assert.equal(wakes, 0);
+  assert.deepEqual(store.data.pendingUpdates, [`The user worked with ${w.id} directly: ${x.id} "Task" follow-up done: Fixed the typo`]);
+  const card = store.data.chat.at(-1)!;
+  assert.deepEqual([card.kind, card.ref, card.ev?.k], ['result', x.id, 'direct']);
+  // Another round with the same Worker: still one line for it, the latest. (A session is idle once its turn ends.)
+  (workers.sessions.get(w.id) as AgentSession).busy = false;
+  await workers.send(w.id, 'user', 'And the other one.');
+  report(w, 'RESULT: Fixed both');
+  assert.equal(wakes, 0);
+  assert.deepEqual(store.data.pendingUpdates, [`The user worked with ${w.id} directly: ${x.id} "Task" follow-up done: Fixed both`]);
+});
+
+test('a user message sent with forward on goes to the Dispatcher too, and its end wakes it', async () => {
+  const { w, x } = finishedWorker();
+  await workers.send(w.id, 'user', 'Fix the typo too.', true);
+  assert.deepEqual(store.data.pendingUpdates, [`The user wrote to ${w.id} directly and passed it on to you: Fix the typo too.`]);
+  assert.deepEqual((await store.readLog(w.id, undefined, 1)).items.map((i) => [i.from, i.fwd]), [['user', true]]);
+  report(w, 'RESULT: Fixed the typo');
+  assert.equal(wakes, 1);
+  assert.match(store.data.pendingUpdates.at(-1)!, new RegExp(`^${w.id} ${x.id} "Task" follow-up done: Fixed the typo`));
+  assert.equal(store.data.chat.at(-1)!.ev, undefined);
+});
+
+test('a turn the user started that fails still wakes the Dispatcher', async () => {
+  const { w, x } = finishedWorker();
+  await workers.send(w.id, 'user', 'Fix the typo too.');
+  workers.sessions.get(w.id)!.ev.onTurnEnd!({ text: 'It broke.', isError: true, internal: false });
+  assert.equal(x.status, 'failed');
+  assert.equal(wakes, 1);
+});
+
+test("a turn the user started that stops for the Dispatcher is no longer the user's own", async () => {
+  const { w, x } = finishedWorker();
+  await workers.send(w.id, 'user', 'Fix the typo too.');
+  workers.sessions.get(w.id)!.ev.onTurnEnd!({ text: 'BLOCKED: I need the name of the staging bucket.', isError: false, internal: false });
+  assert.equal(x.status, 'waiting');
+  assert.equal(workers.direct.has(w.id), false);
+  (workers.sessions.get(w.id) as AgentSession).busy = false;
+  await workers.send(w.id, 'user', 'It is staging-2.');
+  assert.equal(workers.direct.has(w.id), true);
+});
+
+test("a user message into the Dispatcher's running task does not make its end the user's", async () => {
+  const { w, x, s } = talking();
+  s.busy = true;
+  await workers.send(w.id, 'user', 'Use tabs.');
+  report(w, 'RESULT: Done with tabs');
+  assert.equal(x.status, 'done');
+  assert.equal(wakes, 1);
+  assert.equal(store.data.chat.at(-1)!.ev, undefined);
+});
+
+test("a Dispatcher message after the user's gives the turn back to the Dispatcher", async () => {
+  const { w } = finishedWorker();
+  await workers.send(w.id, 'user', 'Fix the typo too.');
+  await workers.send(w.id, 'dispatcher', 'Also run the tests.');
+  report(w, 'RESULT: Fixed and tested');
+  assert.equal(wakes, 1);
+});
+
 test('steps: set and marked on the open task, the Dispatcher hears the latest one without a turn of its own', () => {
   const { w, x } = talking();
   assert.match(workers.steps(w, { kind: 'set', steps: ['Plan', 'Code', 'Test'] }), /^3 steps set\. 0\/3 done; now step 1: Plan\./);

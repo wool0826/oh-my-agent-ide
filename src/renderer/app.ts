@@ -384,6 +384,7 @@ export async function act(el: HTMLElement, e: Event) {
     case 'send-err-x': { const box = el.dataset.box === 'ws' ? 'ws' : 'chat'; setSendErr(box, ''); $(box === 'chat' ? '#chat-input' : '#ws-input').focus(); break; }
     case 'form-err-x': if (id === 'memo' || id === 'auto' || id === 'script' || id === 'prompt') { ui.formErr[id] = ''; renderChatInspector(); } break;
     // The Worker composer: send a normal message past the open decision, or answer it after all (M7).
+    case 'ws-fwd': setFwd(!ui.wFwd); $('#ws-input').focus(); break;
     case 'dec-as-message': if (id) { ui.decAsMessage.add(id); renderComposerDecision(); $('#ws-input').focus(); } break;
     case 'dec-answer-it': if (id) { ui.decAsMessage.delete(id); renderComposerDecision(); $('#ws-input').focus(); } break;
     case 'memo-add': await addMemo(); break;
@@ -1052,11 +1053,20 @@ export function swapDraft(from: string | null, to: string | null) {
   ui.mentions.ws = d.mentions ?? [];
   ui.mentionSel.ws = -1;
   ui.mentionOpen.ws = false;
+  setFwd(false);
   drawComposerChips('ws');
   // A failed send is said where it failed; what was not sent is in that Worker's draft.
   setSendErr('ws', '');
   renderReply('ws');
   renderChips('ws');
+}
+
+/** The Worker composer's "forward to the Dispatcher" toggle: on for the next message only (T-0219). */
+function setFwd(on: boolean) {
+  ui.wFwd = on;
+  const b = $('#ws-fwd');
+  b.setAttribute('aria-pressed', String(on));
+  b.classList.toggle('on', on);
 }
 
 /** The screen and the drafts as the next start opens them (5A), with what the composers on screen hold now. */
@@ -1718,7 +1728,8 @@ export function init() {
     // The decision the strip above the text names, if any; otherwise a normal message (M7). Main answers it only
     // while it is still open.
     const answers = ui.decShown?.wid === ui.wSel ? ui.decShown.id : null;
-    const r = await tryCall('worker:send', ui.wSel, withMentions(replyText('ws', text), mentions), files, answers);
+    const r = await tryCall('worker:send', ui.wSel, withMentions(replyText('ws', text), mentions), files, answers, ui.wFwd);
+    if (r.ok) setFwd(false);
     return r.ok ? null : r.error;
   });
   // The same button as the chat's: with nothing typed, it stops the Worker (L3).

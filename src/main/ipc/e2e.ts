@@ -1,5 +1,6 @@
 import { handle } from './handle';
 import { workers } from '../agents/workers';
+import { store } from '../store';
 import { automations } from '../automations';
 import { checkPrs, pollAutomationEvents, runMergeQueue } from '../prmonitor';
 import { diagnostics } from '../diagnostics';
@@ -25,6 +26,8 @@ export function registerE2eIpc(awake: { readonly held: boolean }) {
   handle('e2e:clock', (ms: number) => { const now = Date.now() + Number(ms); workers.sweepWaiting(now); automations.tick(new Date(now)); });
   // What a test run would have opened on the computer (open:path, open:external keep it instead).
   handle('e2e:opened', () => e2eOpened);
+  // The Worker news waiting for the Dispatcher's next turn.
+  handle('e2e:updates', () => [...store.data.pendingUpdates]);
   handle('e2e:badge', () => badge);
   handle('e2e:publish', (why: 'login' | 'failed' | null, delay?: number) => { e2ePublish.why = why === 'login' || why === 'failed' ? why : null; e2ePublish.delay = Math.min(Number(delay) || 0, 10_000); });
   // A session reports an account's 5h usage; the usage warnings told so far (T-0180).

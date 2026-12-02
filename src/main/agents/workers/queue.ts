@@ -272,6 +272,7 @@ export function dispatch(m: WorkerManager, w: Worker, task: Task) {
  */
 export function startTask(m: WorkerManager, w: Worker, s: WorkerSession, task: Task, after: string[] = []) {
   task.startedAt = nowIso();
+  m.direct.delete(w.id);
   checkpoint(m, w, task.title);
   if ('compactFirst' in s) s.compactFirst(WORKER_TASK_COMPACT, w.contextTokens);
   s.setEffort(m.effortFor(task));
