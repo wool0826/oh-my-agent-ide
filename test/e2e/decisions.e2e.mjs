@@ -47,11 +47,11 @@ flow('an always-ask rule offers no "Allow for this task", and a denial reaches t
   await app.until(`!!document.querySelector('${DEC}')`, 'the permission card');
   assert.equal(await app.evaluate(`!!document.querySelector('${answer('allow-task')}')`), false);
   assert.match(await app.evaluate(`document.querySelector('${DEC}').innerText`), /force push/i);
-  // Why the push is needed: the current plan step in one line, with the step and the Worker's words in its tooltip. The
+  // Why the push is needed: the current plan step and the Worker's words, on the card with no tooltip. The
   // always-ask rule is the first risk badge, the scope is asked each time, and allowing once is the red button.
   const purpose = { text: 'Needed for step 2 of 2 of this task, “Push the branch”. Pushing the rebased branch so the PR shows the fix.' };
-  const look = await app.evaluate(`const c = document.querySelector('${DEC}'); const dd = [...c.querySelectorAll('.kv dt')].find((x) => x.textContent === 'Reason').nextElementSibling; return { why: dd.textContent, tip: dd.dataset.tip, risk: c.querySelector('.risks .pill').textContent, scope: c.querySelector('.kv dd:last-of-type').textContent, allow: c.querySelector('[data-val="allow"]').className };`);
-  assert.deepEqual(look, { why: 'Step 2/2 · Push the branch', tip: purpose.text, risk: 'force push', scope: 'Ask each time', allow: 'btn btn-danger' });
+  const look = await app.evaluate(`const c = document.querySelector('${DEC}'); const dd = [...c.querySelectorAll('.kv dt')].find((x) => x.textContent === 'Reason').nextElementSibling; return { why: dd.textContent, tip: dd.dataset.tip ?? null, risk: c.querySelector('.risks .pill').textContent, scope: c.querySelector('.kv dd:last-of-type').textContent, allow: c.querySelector('[data-val="allow"]').className };`);
+  assert.deepEqual(look, { why: 'Step 2/2 · Push the branch · Pushing the rebased branch so the PR shows the fix', tip: null, risk: 'force push', scope: 'Ask each time', allow: 'btn btn-danger' });
   // The Worker's conversation names the command on the line above its composer, and Deny there answers.
   const wid = (await app.state()).workers[0].id;
   await app.click(`#side [data-action="open-worker"][data-id="${wid}"]`);
@@ -192,29 +192,32 @@ flow('a plan waits for approval before the work goes on', {}, async (app) => {
   assert.match(await app.workerLog(t.workerId), /Plan approved\./);
 });
 
-flow('a plan card reads what, why, risk and result in one line each, with its long text behind Details and the text field behind its button', {}, async (app) => {
-  const long = 'Remove the inner list and detail split from the right panel so that every tab is one column at any width';
+flow('a plan card shows its fields whole, with its long text behind Details and the text field behind its button', {}, async (app) => {
+  const long = 'Remove the inner list and detail split from the right panel so that every tab is one column at any width, and keep the selection ring on the row that was chosen before the split went away';
   await app.say(`@fake task - Plan the panel\n@@fake plan WHAT: ${long}\\nHOW: drop the split mode\\nRISK: visual baselines change\\nOUTPUT: one merged PR\\n\\n## Details\\nMore text.\n@@fake result Done.`);
   const CARD = `${DEC}.brief`;
   await app.until(`!!document.querySelector('${CARD}')`, 'the plan card');
-  const look = () => app.evaluate(`const c = document.querySelector('${CARD}'); const rows = [...c.querySelectorAll('.kvt tr')]; const inp = c.querySelector('input.inp'); return {
+  const look = () => app.evaluate(`const c = document.querySelector('${CARD}'); const dds = [...c.querySelectorAll('.kv dd')]; const inp = c.querySelector('input.inp'); const what = dds[0]; return {
     title: c.querySelector('.q').textContent,
-    rows: rows.map((r) => [r.querySelector('th').textContent, r.querySelector('td').textContent]),
-    tip: rows[0].querySelector('td').dataset.tip,
-    oneLine: rows.every((r) => { const td = r.querySelector('td'); return getComputedStyle(td).whiteSpace === 'nowrap' && td.scrollHeight < 2 * parseFloat(getComputedStyle(td).fontSize) * 1.6; }),
+    rows: [...c.querySelectorAll('.kv dt')].map((x, i) => [x.textContent, dds[i].textContent]),
+    tips: c.querySelectorAll('.kv [data-tip], .q[data-tip]').length,
+    lines: Math.round(what.getBoundingClientRect().height / parseFloat(getComputedStyle(what).lineHeight)),
+    cut: what.scrollHeight > what.clientHeight + 1,
     fits: c.scrollWidth <= c.clientWidth,
     more: c.querySelector('.more').hidden, moreText: c.querySelector('.more').textContent,
     open: c.querySelector('[data-fold="more"]').getAttribute('aria-expanded'),
-    inp: inp.hidden, focus: document.activeElement === inp, cut: getComputedStyle(inp).textOverflow,
+    inp: inp.hidden, focus: document.activeElement === inp,
     btns: getComputedStyle(c.querySelector('.btns')).flexDirection,
   };`);
   let c = await look();
   assert.match(c.title, /^Approve the T-\d+ plan$/);
-  assert.deepEqual(c.rows.map((r) => r[0]), ['What', 'Why', 'Risk', 'Result']);
-  assert.ok(c.rows[0][1].length <= 60 && c.rows[0][1].endsWith('…') && long.startsWith(c.rows[0][1].slice(0, -1).trimEnd()), c.rows[0][1]);
-  assert.deepEqual(c.rows.slice(1), [['Why', 'Plan-first · nothing changes before approval'], ['Risk', 'visual baselines change'], ['Result', 'one merged PR']]);
-  assert.equal(c.tip, long);
-  assert.deepEqual([c.oneLine, c.fits, c.more, c.open, c.inp, c.btns, c.cut], [true, true, true, 'false', true, 'column', 'ellipsis']);
+  // Stored and shown whole: nothing is cut at 60 characters, and no field hides in a tooltip.
+  assert.deepEqual(c.rows, [['What', long], ['Why', 'Plan-first · nothing changes before approval'], ['Risk', 'visual baselines change'], ['Result', 'one merged PR']]);
+  assert.equal((await app.state()).decisions.find((d) => d.status === 'pending').summary.what, long);
+  assert.equal(c.tips, 0);
+  // The only card in the inbox is shown whole: its long What wraps instead of being cut.
+  assert.ok(c.lines >= 2 && !c.cut, JSON.stringify(c));
+  assert.deepEqual([c.fits, c.more, c.open, c.inp, c.btns], [true, true, 'false', true, 'column']);
   // Details opens the plan's own lines in place; the reply button opens the text field and gives it the focus.
   await app.click(`${CARD} [data-fold="more"]`);
   await app.click(`${CARD} [data-fold="reply"]`);
@@ -227,29 +230,74 @@ flow('a plan card reads what, why, risk and result in one line each, with its lo
   assert.match(await app.workerLog(task(await app.state(), 'Plan the panel').workerId), /Plan sent back: .*Make it two PRs/);
 });
 
-flow('a PowerShell delete without a description says what it does, is red, has no "Allow for this task", and folds its command', {}, async (app) => {
+flow('with two cards waiting, the one not selected clamps its question to 3 lines and its chevron shows the rest', {}, async (app) => {
+  const q = 'In the automation schedule editor, should the repeat interval be typed as a cron expression or picked from a daily, weekly or monthly list? All seven existing automations are stored as cron expressions, and two of them cannot be shown as a list item if we switch, so the list would need a way to show them.';
+  await app.say(`@fake task - Edit the schedule\n@@fake ask ${q} | Pick from a list | Cron expression\n@@fake result ok`);
+  await app.until(`document.querySelectorAll('${DEC}').length === 1`, 'the question card');
+  await app.say('@fake task - Clean the build\n@@fake pspermission Remove-Item -Recurse -Force ./dist\n@@fake result ok');
+  await app.until(`document.querySelectorAll('${DEC}').length === 2`, 'two cards');
+  const Q = `${DEC}.brief`;
+  const look = () => app.evaluate(`const c = document.querySelector('${Q}'); const q = c.querySelector('.q'); const lh = parseFloat(getComputedStyle(q).lineHeight); return {
+    text: q.textContent, lines: Math.round(q.clientHeight / lh), cut: q.scrollHeight > q.clientHeight + 1,
+    chevron: getComputedStyle(c.querySelector('[data-fold="more"]')).display !== 'none', fits: c.scrollWidth <= c.clientWidth,
+    more: c.classList.contains('has-more'), open: c.classList.contains('open'),
+  };`);
+  const fitted = (on) => app.until(`document.querySelector('${Q}').hasAttribute('data-fitted') === ${on}`, `the question card's chevron ${on ? 'shown' : 'hidden'}`);
+  await fitted(true);
+  let c = await look();
+  assert.equal(c.text, q);
+  assert.deepEqual([c.lines, c.cut, c.chevron, c.fits], [3, true, true, true]);
+  // Its chevron opens the whole question with the long text, and closes it again.
+  await app.click(`${Q} [data-fold="more"]`);
+  await app.until(`document.querySelector('${Q}').classList.contains('open')`, 'the question card open');
+  c = await look();
+  assert.ok(c.lines > 3 && !c.cut && c.chevron, JSON.stringify(c));
+  await app.click(`${Q} [data-fold="more"]`);
+  await app.until(`!document.querySelector('${Q}').classList.contains('open')`, 'the question card closed');
+  // Selected, it shows the whole question; nothing is cut any more, so only its long text keeps the chevron.
+  await app.click(`${Q} .src`);
+  await app.until(`document.querySelector('${Q}').classList.contains('sel')`, 'the question card selected');
+  await fitted(false);
+  c = await look();
+  assert.ok(c.lines > 3 && !c.cut && c.chevron === c.more, JSON.stringify(c));
+});
+
+flow('a PowerShell delete without a description says what it does, is red, has no "Allow for this task", and shows its short command with no chevron', {}, async (app) => {
   await app.say('@fake task - Clean the build\n@@fake pspermission Remove-Item -Recurse -Force .\\dist, .\\node_modules\\.cache\n@@fake result Cleaned.');
   await app.until(`!!document.querySelector('${DEC}.perm')`, 'the permission card');
-  const look = () => app.evaluate(`const c = document.querySelector('${DEC}.perm'); const code = c.querySelector('.cmd > code'); return {
+  const look = () => app.evaluate(`const c = document.querySelector('${DEC}.perm'); const code = c.querySelector('.cmd .clamp'); return {
     kind: c.querySelector('.dkind').textContent, what: c.querySelector('.kv dd.w').textContent,
     risk: [...c.querySelectorAll('.risks .pill')].map((x) => [x.textContent, x.dataset.tone]),
     scope: c.querySelector('.kv dd:last-of-type').textContent,
     btns: [...c.querySelectorAll('.btns .btn')].map((b) => b.dataset.val + ' ' + b.className),
-    folded: getComputedStyle(code).whiteSpace === 'nowrap', fits: c.scrollWidth <= c.clientWidth,
-    open: c.querySelector('[data-fold="cmd"]').getAttribute('aria-expanded'),
+    folded: code.scrollHeight > code.clientHeight + 1, fits: c.scrollWidth <= c.clientWidth,
+    chevron: getComputedStyle(c.querySelector('[data-fold="cmd"]')).display !== 'none',
   };`);
-  let c = await look();
+  const c = await look();
   assert.deepEqual(c, {
     kind: 'Command', what: 'Delete dist · node_modules/.cache', risk: [['Deletes', 'danger']], scope: 'Ask each time',
-    btns: ['deny btn', 'allow btn btn-danger'], folded: true, fits: true, open: 'false',
+    btns: ['deny btn', 'allow btn btn-danger'], folded: false, fits: true, chevron: false,
   });
-  await app.click(`${DEC}.perm [data-fold="cmd"]`);
-  c = await look();
-  assert.deepEqual([c.folded, c.open], [false, 'true']);
   // The answer reaches the Worker: denied, the command does not run.
   await app.click(answer('deny'));
   await app.until("!!document.querySelector('#chat-ins .res')", 'the result card');
   assert.match(await app.workerLog(task(await app.state(), 'Clean the build').workerId), /Not allowed: Remove-Item/);
+});
+
+flow('a long command shows its first 3 lines, and its chevron the whole of it', {}, async (app) => {
+  const dirs = Array.from({ length: 24 }, (_, i) => `./build/part-${i}/cache`).join(', ');
+  await app.say(`@fake task - Clean the parts\n@@fake pspermission Remove-Item -Recurse -Force ${dirs}\n@@fake result Cleaned.`);
+  await app.until(`document.querySelector('${DEC}.perm .cmd')?.hasAttribute('data-fitted')`, 'the permission card, its command measured');
+  const look = () => app.evaluate(`const c = document.querySelector('${DEC}.perm'); const code = c.querySelector('.cmd .clamp'); const lh = parseFloat(getComputedStyle(code).lineHeight); return {
+    lines: Math.round(code.clientHeight / lh), cut: code.scrollHeight > code.clientHeight + 1, text: code.textContent.length,
+    chevron: getComputedStyle(c.querySelector('[data-fold="cmd"]')).display !== 'none', fits: c.scrollWidth <= c.clientWidth,
+  };`);
+  let c = await look();
+  assert.deepEqual([c.lines, c.cut, c.chevron, c.fits], [3, true, true, true]);
+  await app.click(`${DEC}.perm [data-fold="cmd"]`);
+  c = await look();
+  assert.deepEqual([c.cut, c.chevron], [false, true]);
+  assert.ok(c.lines > 3, JSON.stringify(c));
 });
 
 flow('an allowance for a task is kept on the task and can be taken back', {}, async (app) => {

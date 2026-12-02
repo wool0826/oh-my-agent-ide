@@ -43,6 +43,7 @@ import { ms } from './sidebar';
 import { tookText } from './workers';
 import { colsHtml, markPick, navItems, rove, slotHtml } from './panes';
 import { rerunActs } from './rerun';
+import { fit } from './fit';
 
 export const CI_BADGE: Record<string, [string, Key]> = { passing: ['ok', 'pr.ciPassing'], failing: ['bad', 'pr.ciFailing'], pending: ['run', 'pr.ciPending'] };
 
@@ -713,6 +714,9 @@ export function markDecision(id: string | null) {
     el.classList.toggle('sel', on);
     el.tabIndex = on ? 0 : -1;
     if (on) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current');
+    // Selecting unclamps the card in place; its chevrons are measured again, its height may not change.
+    el.querySelectorAll<HTMLElement>('[data-fit="clamp"]').forEach(fit);
+    if (el.dataset.fit === 'clamp') fit(el);
   });
   document.querySelectorAll<HTMLElement>('#side [data-action="goto-decision"]').forEach((el) => {
     const on = el.dataset.id === id;
@@ -798,6 +802,8 @@ export function decisionHtml(d: Decision, inWorker = false) {
   const kbd = (val: string) => !inWorker && keys.has(val) ? `<kbd aria-hidden="true">${esc(keys.get(val)!)}</kbd>` : '';
   const b = cardBrief(t, d);
   const tip = (s: string | null | undefined) => s ? ` data-tip="${esc(s)}"` : '';
+  // A card in its Worker's panel is shown whole; in the inbox, the selected card or the only one.
+  const full = inWorker ? ' full' : '';
   const label = t('dec.card', { kind: t(`dec.kind.${decisionKind(d)}` as Key), who });
   // A click on the card (not on one of its controls) selects it.
   const card = inWorker ? '' : ` data-dec="${d.id}" data-nav="inbox:${esc(d.id)}" data-action="pick" data-tab="inbox" data-id="${d.id}" role="group" aria-label="${esc(label)}" tabindex="${sel ? 0 : -1}"${sel ? ' aria-current="true"' : ''}`;
@@ -812,21 +818,22 @@ export function decisionHtml(d: Decision, inWorker = false) {
     const danger = tags.some((g) => g.kind === 'delete' || g.kind === 'rule');
     const scope = danger ? undefined : d.options.find((o) => o.label === ALLOW_TASK);
     const pills = tags.map((g) => { const [tone, icon] = TAG_LOOK[g.kind]; return `<span class="pill"${pillTone(tone)}>${sym(icon)}${esc(g.label ?? t(`risk.tag.${g.kind}` as Key))}</span>`; }).join('');
-    const row = (key: Key, v: string, full: string | null | undefined, cls = '') => v ? `<dt>${t(key)}</dt><dd${cls ? ` class="${cls}"` : ''}${tip(full)}>${v}</dd>` : '';
+    const row = (key: Key, v: string, cls = 'clamp', tipText?: string | null) => v ? `<dt>${t(key)}</dt><dd class="${cls}"${tip(tipText)}>${v}</dd>` : '';
     const open = foldOpen('cmd', d.id);
-    return `<div class="dec perm${sel ? ' sel' : ''}" id="${id}"${card}>
+    // The command shows its first lines; the chevron is there only when there is more (data-fit="clamp").
+    return `<div class="dec perm${sel ? ' sel' : ''}${full}" id="${id}"${card}>
     ${head}
-    <dl class="kv">${row('brief.action', esc(b.what), d.reason?.what ?? b.what, 'w')}${row('brief.reason', esc(b.why), d.purpose ?? b.why)}${row('brief.risk', `<span class="risks">${pills}</span>`, d.reason?.why)}${row('brief.scope', scope?.description ? `<code>${esc(scope.description)}</code>` : esc(t('brief.everyTime')), null)}</dl>
-    ${d.code ? `<div class="cmd${open ? ' open' : ''}"><code${tip(d.code)}>${esc(d.code)}</code>${foldBtn('cmd', d, t('dec.cmdOpen'))}</div>` : ''}
+    <dl class="kv">${row('brief.action', esc(b.what), 'clamp w')}${row('brief.reason', esc(b.why))}${row('brief.risk', `<span class="risks">${pills}</span>`, 'risks-dd', d.reason?.why)}${row('brief.scope', scope?.description ? `<code>${esc(scope.description)}</code>` : esc(t('brief.everyTime')))}</dl>
+    ${d.code ? `<div class="cmd${open ? ' open' : ''}" data-fit="clamp"><code><span class="clamp">${esc(d.code)}</span></code>${foldBtn('cmd', d, t('dec.cmdOpen'))}</div>` : ''}
     ${hold}
     <div class="btns perm" data-fit="stack">${btn(DENY, t('deny'))}${scope ? btn(ALLOW_TASK, t('allowTask')) : ''}${btn(ALLOW, t('allowOnce'), danger ? ' btn-danger' : ' btn-primary')}</div>
   </div>`;
   }
   const sum = d.source === 'plan' ? d.summary : null;
   const title = d.source === 'plan' && d.taskId ? t('brief.planTitle', { id: d.taskId }) : d.title;
-  // Each row is one line; its tooltip is the whole text it was cut from.
-  const row = (key: Key, v: string | undefined, full: string | null | undefined, cls = '') => v ? `<tr><th scope="row">${t(key)}</th><td${cls ? ` class="${cls}"` : ''}${tip(full || v)}>${esc(v)}</td></tr>` : '';
-  const rows = `${row('brief.what', b.what, sum?.what ?? (d.brief ? null : d.detail || d.reason?.what))}${row('brief.why', b.why, d.source === 'plan' || d.brief ? null : d.reason?.why)}${row('brief.risk', b.risk, sum?.risk, 'risk')}${row('brief.out', b.out, sum?.output)}`;
+  // Each field is whole; a card that is not open clamps it to a few lines (decision 312).
+  const row = (key: Key, v: string | undefined, cls = '') => v ? `<dt>${t(key)}</dt><dd class="clamp${cls}">${esc(v)}</dd>` : '';
+  const rows = `${row('brief.what', b.what)}${row('brief.why', b.why)}${row('brief.risk', b.risk, ' risk')}${row('brief.out', b.out)}`;
   // Everything longer than a line: the reason's sentences, the detail, a plan's lines and the plan itself.
   const more = [
     d.reason ? `<div class="reason"><span>${esc(d.reason.what)}</span> ${esc(d.reason.why)}</div>` : '',
@@ -840,11 +847,13 @@ export function decisionHtml(d: Decision, inWorker = false) {
   // The free-text answer (another answer, or what to change in a plan) opens from its button; in the Worker's panel it is the composer.
   const hint = decisionHint(d);
   const custom = inWorker ? '' : `<input class="inp" data-keep="dec-${d.id}" data-enter="answer-custom" data-id="${d.id}" placeholder="${esc(hint)}" aria-label="${esc(hint)}"${foldOpen('reply', d.id) ? '' : ' hidden'}>`;
-  return `<div class="dec brief${sel ? ' sel' : ''}" id="${id}"${card}>
+  // The chevron opens the long text and every clamped line; with no long text it is there only when a line is clamped.
+  const opened = foldOpen('more', d.id);
+  return `<div class="dec brief${sel ? ' sel' : ''}${full}${opened ? ' open' : ''}${more ? ' has-more' : ''}" id="${id}"${card} data-fit="clamp">
     ${head}
-    <div class="qrow"><div class="q"${tip(title)}>${esc(title)}</div>${more ? foldBtn('more', d, t('dec.more')) : ''}</div>
-    ${rows ? `<table class="kvt">${rows}</table>` : ''}
-    ${more ? `<div class="more"${foldOpen('more', d.id) ? '' : ' hidden'}>${more}</div>` : ''}
+    <div class="qrow"><div class="q clamp">${esc(title)}</div>${foldBtn('more', d, t('dec.more'))}</div>
+    ${rows ? `<dl class="kv">${rows}</dl>` : ''}
+    ${more ? `<div class="more"${opened ? '' : ' hidden'}>${more}</div>` : ''}
     ${hold}
     <div class="btns stack${col ? ' col' : ''}">${buttons}${inWorker ? '' : foldBtn('reply', d, hint)}</div>
     ${custom}

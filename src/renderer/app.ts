@@ -735,7 +735,10 @@ export async function act(el: HTMLElement, e: Event) {
       if (open) ui.decOpen.add(key);
       el.setAttribute('aria-expanded', String(open));
       const card = el.closest('.dec');
-      if (fold === 'more') { const more = card?.querySelector<HTMLElement>(':scope > .more'); if (more) more.hidden = !open; }
+      if (fold === 'more') {
+        card?.classList.toggle('open', open);
+        const more = card?.querySelector<HTMLElement>(':scope > .more'); if (more) more.hidden = !open;
+      }
       if (fold === 'cmd') card?.querySelector(':scope > .cmd')?.classList.toggle('open', open);
       if (fold === 'reply') {
         const inp = card?.querySelector<HTMLInputElement>(':scope > input.inp');

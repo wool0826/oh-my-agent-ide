@@ -13,14 +13,15 @@ const watched = new WeakSet<Element>();
  * data-fit="tabs": the labels do not fit on one line, so the tabs that are not chosen show their icon (the label stays
  * for screen readers and as the tooltip).
  * data-fit="stack": the buttons do not fit on one row, so they stack at full width instead of breaking into two rows.
+ * data-fit="clamp": a `.clamp` line inside is cut by its line limit (or the block is open), so its chevron shows.
  */
 export function fit(el: HTMLElement) {
   const kind = el.dataset.fit;
   if (!kind || !el.offsetParent) return;
   el.removeAttribute('data-fitted');
   const kids = [...el.children] as HTMLElement[];
-  const over = kind === 'tabs'
-    ? kids.some((b) => b.scrollWidth > b.clientWidth + 1)
+  const over = kind === 'tabs' ? kids.some((b) => b.scrollWidth > b.clientWidth + 1)
+    : kind === 'clamp' ? el.classList.contains('open') || [...el.querySelectorAll<HTMLElement>('.clamp')].some((c) => c.scrollHeight > c.clientHeight + 1)
     : kids.length > 1 && kids.some((b) => b.offsetTop > kids[0].offsetTop + 2);
   if (over) el.setAttribute('data-fitted', '');
 }
