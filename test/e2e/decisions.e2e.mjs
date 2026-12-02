@@ -94,6 +94,16 @@ flow('with no reason and no guess the card says so; a two-part description is th
   await app.until("!!document.querySelector('#chat-ins .res')", 'the result card');
 });
 
+flow('while the guess runs the reason row holds only its pulsing mark, then the guess', {}, async (app) => {
+  await app.say('@fake task - Wait for it\n@@fake permission echo slowguess\n@@fake result Done.');
+  await app.until(`!!document.querySelector('${DEC}')`, 'the permission card');
+  const wait = await app.evaluate(`const d = document.querySelector('${DEC} .kv dd.wait'); return d && { text: d.textContent, mark: d.querySelector('.guess-mark')?.getAttribute('aria-label'), pulse: d.querySelector('.guess-mark').getAnimations().length > 0 };`);
+  assert.deepEqual(wait, { text: '', mark: 'Model guess', pulse: true });
+  await app.until(`!!document.querySelector('${DEC} .kv dd.guess:not(.wait)')`, 'the guessed reason');
+  await app.click(answer('allow'));
+  await app.until("!!document.querySelector('#chat-ins .res')", 'the result card');
+});
+
 flow('a question is answered with one of its options', {}, async (app) => {
   await app.say('@fake task - Split or not\n@@fake ask Split the PR in two? | Split | Keep as one\n@@fake result Went with the answer.');
   await app.until(`!!document.querySelector('${answer('Split')}')`, 'the question card with its options');
@@ -171,7 +181,7 @@ flow('permission answers and repeats saved in memory before are taken out at lau
 flow('decision cards take the keys: none is selected at first, Enter or ↓ selects, Enter allows, the next card gets the focus and a number picks', {}, async (app) => {
   await app.say('@fake task - Install one\n@@fake permission npm install a\n@@fake result Installed.\n@fake task - Pick one\n@@fake ask Which side? | Left | Right\n@@fake result Picked.');
   const CARD = `${DEC}[data-dec]`;
-  await app.until(`document.querySelectorAll('${CARD}').length === 2`, 'both decision cards');
+  await app.until(`document.querySelectorAll('${CARD}').length === 2 && !document.querySelector('${CARD} .kv dd.wait')`, 'both decision cards, the guess for the install in');
   // Nothing is selected and no card shows key hints; the first card is the list's one Tab stop.
   // kbd: a key hint shows (they keep their room and only fade in). btns: each button's value and box within its card.
   const look = () => app.evaluate(`document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).forEach((a) => a.finish()); const c = [...document.querySelectorAll('${CARD}')]; return c.map((x) => { const r = x.getBoundingClientRect(); return { sel: x.getAttribute('aria-current') === 'true', tab: x.tabIndex, focus: document.activeElement === x, perm: !!x.querySelector('[data-val="deny"]'), kbd: [...x.querySelectorAll('kbd')].some((k) => getComputedStyle(k).opacity !== '0'), outline: getComputedStyle(x).outlineStyle, btns: [...x.querySelectorAll('.btns .btn')].map((b) => { const q = b.getBoundingClientRect(); return [b.dataset.val, Math.round(q.left - r.left), Math.round(q.top - r.top), Math.round(q.width)].join(' '); }) }; });`);

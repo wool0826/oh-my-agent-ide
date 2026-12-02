@@ -90,10 +90,12 @@ flow('a Notifications row swiped sideways is cleared with Undo; a short swipe, a
   await app.say('@fake task - First one\n@@fake result One.\n@fake task - Second one\n@@fake result Two.\n@fake task - Third one\n@@fake result Three.\n@fake task - Ask one\n@@fake permission npm install a\n@@fake result Installed.');
   await app.until("document.querySelectorAll('#chat-ins .res').length === 3 && !!document.querySelector('#chat-ins .dec[data-dec]')", 'three results and a decision');
   // The list settles before each press, so it lands on the row measured: the decision's card is whole (its slot clock
-  // shows once its task waits, and moved the rows under it by a line), nothing in the list is moving, and the rows
+  // shows once its task waits, and its guessed reason is in: each moved the rows under it), nothing in the list is moving, and the rows
   // stood still over four looks in a row.
   const steady = async () => app.evaluate('window.__rows = null; return 1;').then(() => app.until(`const card = document.querySelector('#chat-ins .dec[data-dec]'); const clock = card?.querySelector('.dhold');
     if (card && clock?.hidden) return false;
+    // The small model's guess for the install fills two rows of the card when it comes.
+    if (card?.querySelector('.kv dd.wait')) return false;
     // A move or fade that ends (an endless one, such as a pulse, never would).
     if (document.getAnimations().some((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity && document.querySelector('#chat-ins')?.contains(a.effect?.target))) { window.__rows = null; return false; }
     const now = [...document.querySelectorAll('#chat-ins .res, #chat-ins .dec')].map((x) => x.getBoundingClientRect().top).join();

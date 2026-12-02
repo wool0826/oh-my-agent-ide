@@ -96,9 +96,12 @@ async function ask(input: GuessInput): Promise<Guess | null> {
   return null;
 }
 
-/** e2e: a fixed guess after a short wait, so a test sees the card first and the guess after; "noguess" in the call gets none. */
+/**
+ * e2e: a fixed guess at once, so the window's first look at the card already has it and no flow sees the card change
+ * height under it. "slowguess" in the call waits 300 ms (a test sees the card wait first); "noguess" gets none.
+ */
 async function fake(input: GuessInput): Promise<Guess | null> {
-  await new Promise((r) => setTimeout(r, 300));
+  if (/slowguess/.test(input.call)) await new Promise((r) => setTimeout(r, 300));
   if (/noguess/.test(input.call)) return null;
   return { why: 'Guessed: the step needs this call', out: 'Guessed: changes files in the worktree' };
 }
