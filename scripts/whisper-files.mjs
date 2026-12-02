@@ -26,3 +26,32 @@ export function engineProblems(dir, platform, fsx = fs) {
   if (platform !== 'win32' && fsx.existsSync(bin) && !(fsx.statSync(bin).mode & 0o111)) out.push(`not executable: ${bin}`);
   return out;
 }
+
+/**
+ * What building the engine from source needs that this computer lacks, each as "what: how to get it"
+ * (scripts/build-whisper.mjs asks before it downloads anything). `has(cmd, args)` says whether a program runs.
+ * Windows' compiler is left to cmake, which names the Visual Studio it looks for.
+ */
+export function buildToolProblems(platform, has) {
+  const out = [];
+  if (!has('tar', ['--version'])) out.push(`tar: ${platform === 'win32' ? 'tar.exe is part of Windows 10 1803 and later, in System32: put that folder on PATH' : 'install it with your package manager'}`);
+  if (!has('cmake', ['--version'])) {
+    const get = platform === 'darwin' ? 'brew install cmake' : platform === 'win32' ? 'winget install Kitware.CMake' : 'your package manager, for example sudo apt install cmake';
+    out.push(`cmake: ${get} (or https://cmake.org/download/), then open a new terminal`);
+  }
+  if (platform === 'darwin') {
+    if (!has('xcode-select', ['-p'])) out.push("a C++ compiler (Xcode's command line tools): xcode-select --install");
+  } else if (platform !== 'win32' && !has('c++', ['--version'])) {
+    out.push('a C++ compiler (g++ or clang): your package manager, for example sudo apt install build-essential');
+  }
+  return out;
+}
+
+/** The message a build without its tools ends with: what is being built, what is missing and how to get each. */
+export function buildToolsMessage(version, problems) {
+  return [
+    `Voice input's engine (${version}) is built from source here, and the build needs what this computer does not have:`,
+    ...problems.map((p) => `  - ${p}`),
+    'Install it and run the command again.',
+  ].join('\n');
+}

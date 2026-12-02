@@ -4,18 +4,18 @@
 // it (scripts/after-pack.mjs, T-0213); `npm start` runs without it, and voice input then says its engine is missing (or
 // set OMA_WHISPER_BIN to a server you have).
 //   node scripts/build-whisper.mjs [--if-missing]
-// Needs tar, cmake and a C++ compiler (MSVC on Windows, Xcode's clang on macOS); Windows also builds the Vulkan backend
-// when VULKAN_SDK is set.
+// Needs tar, cmake and a C++ compiler (MSVC on Windows, Xcode's clang on macOS), and says which one is missing and how
+// to get it before it downloads anything; Windows also builds the Vulkan backend when VULKAN_SDK is set.
 //  - macOS: one static program with Metal (the shader library embedded), for the Mac's own architecture.
 //  - Windows: the program and its DLLs; the CPU backend and the Vulkan one are loaded at run time (GGML_BACKEND_DL),
 //    so a PC without a Vulkan driver still runs on the CPU.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { engineBin, engineProblems } from './whisper-files.mjs';
+import { buildToolProblems, buildToolsMessage, engineBin, engineProblems } from './whisper-files.mjs';
 
 /** The whisper.cpp release the app is built and tested with, and the sha256 of GitHub's source archive of it. */
 const TAG = 'v1.9.6';
@@ -39,6 +39,16 @@ if (process.argv.includes('--if-missing')) {
     console.log(`${version} is in ${path.relative(root, out)} already`);
     process.exit(0);
   }
+}
+
+// The tools first: without this a Mac with no cmake ends in "spawnSync cmake ENOENT", after the download (T-0218).
+const lacking = buildToolProblems(process.platform, (cmd, args) => {
+  const r = spawnSync(cmd, args, { stdio: 'ignore' });
+  return !r.error && r.status === 0;
+});
+if (lacking.length) {
+  console.error(buildToolsMessage(version, lacking));
+  process.exit(1);
 }
 
 fs.rmSync(work, { recursive: true, force: true });
