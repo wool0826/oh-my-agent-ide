@@ -74,6 +74,46 @@ flow('a question is answered with one of its options', {}, async (app) => {
   assert.match(remembered(app), /Split the PR in two\? → Split/, 'a real question and its answer are remembered');
 });
 
+flow('the answer field grows in place: Shift+Enter adds a line, a redraw keeps its height, it stops at 40% of the window and its button sends', {}, async (app) => {
+  await app.say('@fake task - Pick the schedule\n@@fake ask Cron expression or a list? | List | Cron\n@@fake result Went with the answer.');
+  await app.until(`!!document.querySelector('${DEC} [data-fold="reply"]')`, 'the question card');
+  await app.click(`${DEC} [data-fold="reply"]`);
+  const F = `${DEC} .reply textarea`;
+  await app.until(`document.activeElement === document.querySelector('${F}')`, 'the answer field with the focus');
+  const look = () => app.evaluate(`const f = document.querySelector('${F}'); const b = f.nextElementSibling.getBoundingClientRect(); const r = f.getBoundingClientRect(); return {
+    h: r.height, value: f.value, scrolls: f.scrollHeight > f.clientHeight + 1, max: innerHeight * 0.4, focus: document.activeElement === f,
+    btn: f.nextElementSibling.getAttribute('aria-label'), btnBottom: Math.round(b.bottom - r.bottom), fits: f.closest('.dec').scrollWidth <= f.closest('.dec').clientWidth,
+    pending: document.querySelectorAll('${DEC}').length,
+  };`);
+  const one = await look();
+  assert.deepEqual([one.btn, one.btnBottom, one.scrolls, one.fits], ['Send', 0, false, true]);
+  // Long text wraps and the field grows with it; nothing scrolls sideways.
+  await app.cdp('Input.insertText', { text: 'Use the list by default, and let the advanced options take a cron expression. Show the next run time before saving.' });
+  await app.until(`document.querySelector('${F}').getBoundingClientRect().height > ${one.h + 10}`, 'the field grown with its text');
+  // Shift+Enter is a new line, and an Enter that ends a composition (key 229) sends nothing.
+  await app.cdp('Input.dispatchKeyEvent', { type: 'keyDown', code: 'Enter', key: 'Enter', windowsVirtualKeyCode: 13, text: '\r', modifiers: 8 });
+  await app.cdp('Input.dispatchKeyEvent', { type: 'keyUp', code: 'Enter', key: 'Enter', windowsVirtualKeyCode: 13, modifiers: 8 });
+  await app.key('Enter', 'Enter', 229);
+  await app.cdp('Input.insertText', { text: 'Keep the two old ones as cron.' });
+  const grown = await look();
+  assert.match(grown.value, /saving\.\nKeep the two/);
+  assert.deepEqual([grown.scrolls, grown.fits, grown.pending, grown.btnBottom], [false, true, 1, 0]);
+  // A redraw of the inbox keeps the text, the focus and the height.
+  await app.say('@fake task - Something else\n@@fake result Done.');
+  await app.until("!!document.querySelector('#chat-ins .res')", 'the inbox redrawn with the other task\'s result');
+  const kept = await look();
+  assert.deepEqual([kept.value, kept.focus, Math.round(kept.h)], [grown.value, true, Math.round(grown.h)]);
+  // Past 40% of the window it stops growing and scrolls inside.
+  await app.cdp('Input.insertText', { text: ' More.'.repeat(400) });
+  await app.until(`document.querySelector('${F}').scrollHeight > document.querySelector('${F}').clientHeight + 1`, 'the field scrolling inside');
+  const tall = await look();
+  assert.ok(tall.h <= tall.max + 1 && tall.h > grown.h, JSON.stringify(tall));
+  // The send button answers with the whole text.
+  await app.click(`${DEC} .reply [data-action="answer-custom"]`);
+  await app.until("return (await window.ide.call('state')).tasks.some((t) => t.title === 'Pick the schedule' && t.status === 'done')", 'the question answered and its task done');
+  assert.match(await app.workerLog(task(await app.state(), 'Pick the schedule').workerId), /Answer: Use the list by default.*\n?Keep the two old ones as cron/s);
+});
+
 flow('permission answers and repeats saved in memory before are taken out at launch, with the file kept in data/backups', {
   files: {
     'memory/decisions/2026-11.md': [
@@ -197,7 +237,7 @@ flow('a plan card shows its fields whole, with its long text behind Details and 
   await app.say(`@fake task - Plan the panel\n@@fake plan WHAT: ${long}\\nHOW: drop the split mode\\nRISK: visual baselines change\\nOUTPUT: one merged PR\\n\\n## Details\\nMore text.\n@@fake result Done.`);
   const CARD = `${DEC}.brief`;
   await app.until(`!!document.querySelector('${CARD}')`, 'the plan card');
-  const look = () => app.evaluate(`const c = document.querySelector('${CARD}'); const dds = [...c.querySelectorAll('.kv dd')]; const inp = c.querySelector('input.inp'); const what = dds[0]; return {
+  const look = () => app.evaluate(`const c = document.querySelector('${CARD}'); const dds = [...c.querySelectorAll('.kv dd')]; const inp = c.querySelector('.reply textarea'); const what = dds[0]; return {
     title: c.querySelector('.q').textContent,
     rows: [...c.querySelectorAll('.kv dt')].map((x, i) => [x.textContent, dds[i].textContent]),
     tips: c.querySelectorAll('.kv [data-tip], .q[data-tip]').length,
@@ -206,7 +246,7 @@ flow('a plan card shows its fields whole, with its long text behind Details and 
     fits: c.scrollWidth <= c.clientWidth,
     more: c.querySelector('.more').hidden, moreText: c.querySelector('.more').textContent,
     open: c.querySelector('[data-fold="more"]').getAttribute('aria-expanded'),
-    inp: inp.hidden, focus: document.activeElement === inp,
+    inp: c.querySelector('.reply').hidden, focus: document.activeElement === inp,
     btns: getComputedStyle(c.querySelector('.btns')).flexDirection,
   };`);
   let c = await look();
