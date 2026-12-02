@@ -800,14 +800,14 @@ export async function act(el: HTMLElement, e: Event) {
       document.getElementById(`aa-${id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       break;
     }
-    case 'aa-edit': ui.aaEdit = id; ui.aaSel = id; renderChatInspector(); (document.querySelector(`[data-keep="aa-${id}"]`) as HTMLInputElement | null)?.focus(); break;
+    case 'aa-edit': ui.aaEdit = id; ui.aaSel = id; renderChatInspector(); (document.querySelector(`[data-keep="aa-${id}"]`) as HTMLTextAreaElement | null)?.focus(); break;
     case 'aa-cancel': ui.aaEdit = null; renderChatInspector(); break;
-    case 'sug-edit': ui.sugEdit = id; renderChatInspector(); document.querySelector<HTMLInputElement>(`[data-keep="sug-${id}"]`)?.focus(); break;
+    case 'sug-edit': ui.sugEdit = id; renderChatInspector(); document.querySelector<HTMLTextAreaElement>(`[data-keep="sug-${id}"]`)?.focus(); break;
     case 'sug-cancel': ui.sugEdit = null; renderChatInspector(); break;
     case 'sug-save': await saveSug(id); break;
     case 'sug-dismiss': await call('suggest:dismiss', id); break;
     case 'aa-send': {
-      const inp = document.querySelector<HTMLInputElement>(`[data-keep="aa-${id}"]`);
+      const inp = document.querySelector<HTMLTextAreaElement>(`[data-keep="aa-${id}"]`);
       const v = inp?.value.trim();
       if (!v) { inp?.focus(); return; }
       const scope = ((document.getElementById(`scope-${id}`) as HTMLInputElement | null)?.value ?? 'once') as 'once' | 'preference';
@@ -1136,8 +1136,11 @@ function actionAs(action: string, id?: string) {
 function answerCustom(field: HTMLTextAreaElement) {
   const v = field.value.trim();
   if (!v) return false;
+  // A second Enter or click before the card goes sends nothing more.
+  if (field.readOnly) return true;
+  field.readOnly = true;
   if (field.closest('[data-dec]')) ui.decAnswered = { id: field.dataset.id!, at: Date.now() };
-  void call('decision:answer', field.dataset.id, v);
+  void call('decision:answer', field.dataset.id, v).finally(() => { field.readOnly = false; });
   return true;
 }
 
