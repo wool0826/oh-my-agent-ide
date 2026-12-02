@@ -20,9 +20,18 @@ flow('a permission is asked once, allowed for the task, and the result card has 
   await app.until(`!!document.querySelector('${DEC}')`, 'the permission card');
   assert.match(await app.evaluate(`document.querySelector('${DEC}').innerText`), /npm install left-pad/);
   // Plain words and risk badges above the command; the scope row says what "Allow for this task" covers. Nothing says
-  // what this install is for (no plan step, no words before it): no reason row, and no gap for one.
-  const card = await app.evaluate(`const c = document.querySelector('${DEC}'); return { rows: [...c.querySelectorAll('.kv dt')].map((x) => x.textContent), what: c.querySelector('.kv dd.w').textContent, risk: [...c.querySelectorAll('.risks .pill')].map((x) => x.textContent), scope: c.querySelector('.kv dd > code')?.textContent };`);
-  assert.deepEqual(card, { rows: ['Action', 'Risk', 'Scope'], what: 'Install dependencies', risk: ['Network', 'Changes files'], scope: 'npm install' });
+  // what this install is for (no plan step, no words before it): the small model's guess fills the reason and the
+  // result, dim and marked, after a pulsing mark while it runs.
+  await app.until(`!!document.querySelector('${DEC} .kv dd.guess:not(.wait)')`, 'the guessed reason');
+  const card = await app.evaluate(`const c = document.querySelector('${DEC}'); return {
+    rows: [...c.querySelectorAll('.kv dt')].map((x) => x.textContent), what: c.querySelector('.kv dd.w').textContent,
+    guessed: [...c.querySelectorAll('.kv dd.guess')].map((x) => [x.textContent, x.querySelector('.guess-mark')?.getAttribute('aria-label')]),
+    risk: [...c.querySelectorAll('.risks .pill')].map((x) => x.textContent), scope: c.querySelector('.kv dd > code')?.textContent };`);
+  assert.deepEqual(card, {
+    rows: ['Action', 'Reason', 'Expected result', 'Asked because', 'Risk', 'Scope'], what: 'Install dependencies',
+    guessed: [['Guessed: the step needs this call', 'Model guess'], ['Guessed: changes files in the worktree', 'Model guess']],
+    risk: ['Network', 'Changes files'], scope: 'npm install',
+  });
   // The slot clock shows from the start.
   await app.until(`!document.querySelector('${DEC} .dhold').hidden`, 'the slot clock', 5000);
   await app.click(answer('allow-task'));
@@ -47,11 +56,20 @@ flow('an always-ask rule offers no "Allow for this task", and a denial reaches t
   await app.until(`!!document.querySelector('${DEC}')`, 'the permission card');
   assert.equal(await app.evaluate(`!!document.querySelector('${answer('allow-task')}')`), false);
   assert.match(await app.evaluate(`document.querySelector('${DEC}').innerText`), /force push/i);
-  // Why the push is needed: the current plan step and the Worker's words, on the card with no tooltip. The
-  // always-ask rule is the first risk badge, the scope is asked each time, and allowing once is the red button.
+  // Rows in order: what it does, why (the Worker's own words), why it was asked, the plan step, the risk with the
+  // always-ask rule first, and the scope asked each time; nothing in a tooltip. Allowing once is the red button.
   const purpose = { text: 'Needed for step 2 of 2 of this task, “Push the branch”. Pushing the rebased branch so the PR shows the fix.' };
-  const look = await app.evaluate(`const c = document.querySelector('${DEC}'); const dd = [...c.querySelectorAll('.kv dt')].find((x) => x.textContent === 'Reason').nextElementSibling; return { why: dd.textContent, tip: dd.dataset.tip ?? null, risk: c.querySelector('.risks .pill').textContent, scope: c.querySelector('.kv dd:last-of-type').textContent, allow: c.querySelector('[data-val="allow"]').className };`);
-  assert.deepEqual(look, { why: 'Step 2/2 · Push the branch · Pushing the rebased branch so the PR shows the fix', tip: null, risk: 'force push', scope: 'Ask each time', allow: 'btn btn-danger' });
+  const look = await app.evaluate(`const c = document.querySelector('${DEC}'); return {
+    rows: [...c.querySelectorAll('.kv dt')].map((x) => [x.textContent, x.nextElementSibling.textContent]),
+    tips: c.querySelectorAll('.kv [data-tip]:not(.guess-mark)').length, guess: c.querySelectorAll('.guess-mark').length,
+    allow: c.querySelector('[data-val="allow"]').className,
+  };`);
+  assert.deepEqual(look.rows.map(([k]) => k), ['Action', 'Reason', 'Asked because', 'Step', 'Risk', 'Scope']);
+  assert.deepEqual(Object.fromEntries(look.rows.filter(([k]) => k !== 'Asked because')), {
+    Action: 'Push to the remote', Reason: 'Pushing the rebased branch so the PR shows the fix', Step: '2/2 · Push the branch', Risk: 'force pushNetwork', Scope: 'Ask each time',
+  });
+  assert.match(look.rows[2][1], /always asks/);
+  assert.deepEqual([look.tips, look.guess, look.allow], [0, 0, 'btn btn-danger']);
   // The Worker's conversation names the command on the line above its composer, and Deny there answers.
   const wid = (await app.state()).workers[0].id;
   await app.click(`#side [data-action="open-worker"][data-id="${wid}"]`);
@@ -62,6 +80,28 @@ flow('an always-ask rule offers no "Allow for this task", and a denial reaches t
   await app.until("window.ide.call('state').then((s) => s.tasks.some((t) => t.status === 'done'))", 'the task done');
   const t = task(await app.state(), 'Push it');
   assert.match(await app.workerLog(t.workerId), /Not allowed: git push --force origin feature/);
+});
+
+flow('with no reason and no guess the card says so; a two-part description is the reason and the expected result', {}, async (app) => {
+  await app.say('@fake task - Get the browser\n@@fake permission echo noguess\n@@fake permission npx playwright install chromium ## e2e needs the Chromium build -> downloads it to the Playwright cache\n@@fake result Done.');
+  await app.until(`!!document.querySelector('${DEC}') && !document.querySelector('${DEC} .kv dd.wait')`, 'the first card, done waiting for a guess');
+  const rows = () => app.evaluate(`const c = document.querySelector('${DEC}'); return { rows: [...c.querySelectorAll('.kv dt')].filter((x) => /Reason|Expected/.test(x.textContent)).map((x) => [x.textContent, x.nextElementSibling.textContent, x.nextElementSibling.className]), marks: c.querySelectorAll('.guess-mark').length };`);
+  assert.deepEqual(await rows(), { rows: [['Reason', 'No reason from the Worker', 'none']], marks: 0 });
+  await app.click(answer('allow'));
+  await app.until(`!!document.querySelector('${DEC}') && document.querySelector('${DEC}').innerText.includes('playwright')`, 'the second card');
+  assert.deepEqual(await rows(), { rows: [['Reason', 'e2e needs the Chromium build', 'clamp'], ['Expected result', 'downloads it to the Playwright cache', 'clamp']], marks: 0 });
+  await app.click(answer('allow'));
+  await app.until("!!document.querySelector('#chat-ins .res')", 'the result card');
+});
+
+flow('while the guess runs the reason row holds only its pulsing mark, then the guess', {}, async (app) => {
+  await app.say('@fake task - Wait for it\n@@fake permission echo slowguess\n@@fake result Done.');
+  await app.until(`!!document.querySelector('${DEC}')`, 'the permission card');
+  const wait = await app.evaluate(`const d = document.querySelector('${DEC} .kv dd.wait'); return d && { text: d.textContent, mark: d.querySelector('.guess-mark')?.getAttribute('aria-label'), pulse: d.querySelector('.guess-mark').getAnimations().length > 0 };`);
+  assert.deepEqual(wait, { text: '', mark: 'Model guess', pulse: true });
+  await app.until(`!!document.querySelector('${DEC} .kv dd.guess:not(.wait)')`, 'the guessed reason');
+  await app.click(answer('allow'));
+  await app.until("!!document.querySelector('#chat-ins .res')", 'the result card');
 });
 
 flow('a question is answered with one of its options', {}, async (app) => {
@@ -141,10 +181,10 @@ flow('permission answers and repeats saved in memory before are taken out at lau
 flow('decision cards take the keys: none is selected at first, Enter or ↓ selects, Enter allows, the next card gets the focus and a number picks', {}, async (app) => {
   await app.say('@fake task - Install one\n@@fake permission npm install a\n@@fake result Installed.\n@fake task - Pick one\n@@fake ask Which side? | Left | Right\n@@fake result Picked.');
   const CARD = `${DEC}[data-dec]`;
-  await app.until(`document.querySelectorAll('${CARD}').length === 2`, 'both decision cards');
+  await app.until(`document.querySelectorAll('${CARD}').length === 2 && !document.querySelector('${CARD} .kv dd.wait')`, 'both decision cards, the guess for the install in');
   // Nothing is selected and no card shows key hints; the first card is the list's one Tab stop.
-  // kbd: a key hint shows (they keep their room and only fade in). btns: each button's value and box within its card.
-  const look = () => app.evaluate(`document.getAnimations().forEach((a) => a.finish()); const c = [...document.querySelectorAll('${CARD}')]; return c.map((x) => { const r = x.getBoundingClientRect(); return { sel: x.getAttribute('aria-current') === 'true', tab: x.tabIndex, focus: document.activeElement === x, perm: !!x.querySelector('[data-val="deny"]'), kbd: [...x.querySelectorAll('kbd')].some((k) => getComputedStyle(k).opacity !== '0'), outline: getComputedStyle(x).outlineStyle, btns: [...x.querySelectorAll('.btns .btn')].map((b) => { const q = b.getBoundingClientRect(); return [b.dataset.val, Math.round(q.left - r.left), Math.round(q.top - r.top), Math.round(q.width)].join(' '); }) }; });`);
+  // kbd: a key hint shows (they keep their room and only fade in). btns: each button's value, left, height above the card's foot and width (a selected card shows its rows whole, decision 312).
+  const look = () => app.evaluate(`document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).forEach((a) => a.finish()); const c = [...document.querySelectorAll('${CARD}')]; return c.map((x) => { const r = x.getBoundingClientRect(); return { sel: x.getAttribute('aria-current') === 'true', tab: x.tabIndex, focus: document.activeElement === x, perm: !!x.querySelector('[data-val="deny"]'), kbd: [...x.querySelectorAll('kbd')].some((k) => getComputedStyle(k).opacity !== '0'), outline: getComputedStyle(x).outlineStyle, btns: [...x.querySelectorAll('.btns .btn')].map((b) => { const q = b.getBoundingClientRect(); return [b.dataset.val, Math.round(q.left - r.left), Math.round(r.bottom - q.top), Math.round(q.width)].join(' '); }) }; });`);
   let cards = await look();
   assert.deepEqual(cards.map((c) => [c.sel, c.tab, c.kbd]), [[false, 0, false], [false, -1, false]]);
   // The focus alone selects nothing, and Enter on a card that is not selected selects it instead of answering.

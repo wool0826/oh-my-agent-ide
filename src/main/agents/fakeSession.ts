@@ -154,7 +154,7 @@ export class FakeSession {
       case 'permission': {
         const tool = s.tool ?? 'Bash';
         this.ev.onTool?.(tool, `$ ${s.command}`);
-        const r = ask ? await ask(tool, { command: s.command }, opts) : null;
+        const r = ask ? await ask(tool, s.description ? { command: s.command, description: s.description } : { command: s.command }, opts) : null;
         this.ev.onText?.(!r || r.behavior === 'allow' ? `Ran: ${s.command}` : `Not allowed: ${s.command}`);
         return null;
       }

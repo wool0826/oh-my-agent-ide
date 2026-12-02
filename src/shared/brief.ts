@@ -42,10 +42,44 @@ export function briefLine(text: string | null | undefined, max = BRIEF_KEEP): st
 /** A brief as plain text, whoever wrote it: each field whole (up to BRIEF_KEEP), empty ones dropped. */
 export function tidyBrief(b: DecisionBrief): DecisionBrief {
   const out: DecisionBrief = { what: briefText(b.what), why: briefText(b.why), risk: briefText(b.risk) };
-  const res = briefText(b.out);
-  if (res) out.out = res;
+  for (const k of ['out', 'asked', 'step'] as const) {
+    const v = briefText(b[k]);
+    if (v) out[k] = v;
+  }
   if (b.tags?.length) out.tags = b.tags.map((x) => (x.label ? { kind: x.kind, label: briefLine(x.label, 32) } : { kind: x.kind }));
+  const guessed = b.guessed?.filter((k) => out[k]);
+  if (guessed?.length) out.guessed = guessed;
+  if (b.guessing && !out.why) out.guessing = true;
   return out;
+}
+
+/**
+ * A shell call's description written as the Worker instructions ask (workerText.ts SHELL_DESC_RULE):
+ * "<why it is needed now> -> <what it changes when it runs>". Null when it has no arrow (an older, one-part one).
+ */
+export function descParts(desc: unknown): { why: string; out: string } | null {
+  if (typeof desc !== 'string') return null;
+  const m = desc.match(/^([\s\S]*?)\s*(?:->|→|=>)\s*([\s\S]*)$/u);
+  if (!m) return null;
+  const why = briefText(m[1]);
+  const out = briefText(m[2]);
+  return why || out ? { why, out } : null;
+}
+
+/**
+ * The Worker's own words just before it asked: the last paragraph of what it said, up to two sentences, as plain
+ * text. Empty when that is a question to the user or a word or two.
+ */
+export function lastWords(said: string | null | undefined): string {
+  const paras = String(said ?? '').split(/\r?\n\s*\r?\n/).map((x) => x.trim()).filter((x) => x && !x.startsWith('```'));
+  const last = paras.at(-1) ?? '';
+  const plain = last.split(/\r?\n/).map((l) => l.replace(/^\s*(?:[-*+]|\d+\.)\s+/, '').replace(/^\s*(?:#+|>)\s*/, '')).join(' ');
+  const text = briefText(plain, Infinity);
+  // A question to the user says nothing about why.
+  const sentences = text.split(/(?<=[.!?。])\s+/u).map((x) => x.trim()).filter((x) => x && !/[?？]$/.test(x));
+  const two = sentences.slice(0, 2).join(' ').replace(/[.。]$/u, '').trim();
+  if (two.length < 8) return '';
+  return cut(two, BRIEF_KEEP);
 }
 
 // ---- shell calls ----
@@ -212,7 +246,8 @@ function sortTags(tags: RiskTag[]): RiskTag[] {
 export function shellBrief(say: Say, tool: string, input: any): { what: string; tags: RiskTag[]; known: boolean } {
   const shell = shellOf(tool);
   const command = String(input?.command ?? '');
-  const desc = typeof input?.description === 'string' ? briefLine(input.description) : '';
+  // A two-part description says what the call changes after its arrow; that part names the action.
+  const desc = descParts(input?.description)?.out || (typeof input?.description === 'string' ? briefLine(input.description) : '');
   if (!shell) return { what: desc, tags: ['unknown'], known: false };
   const line = readShell(command, shell);
   const phrases: string[] = [];
@@ -245,22 +280,40 @@ function toolTags(tool: string): RiskTag[] {
 }
 
 /**
- * A permission card's lines: what the call does, why the Worker needs it (the current plan step as "n/total · step",
- * else its last sentence before asking) and its risk badges, an always-ask rule's own label first.
+ * A permission card's lines (decision 318): what the call does; why the Worker needs it and what it changes, from the
+ * two parts of a shell description, else the agent's own reason (Codex), else the Worker's last words before asking;
+ * why it was not decided without the user (`asked`); the current plan step; and its risk badges, an always-ask rule's
+ * own label first. A why left empty is for the small-model guess (`needsGuess`).
  */
 export function permissionBrief(say: Say, a: {
   tool: string; input: unknown; rule?: Key | null;
   steps?: { title: string; doneAt: string | null }[] | null; said?: string | null;
+  asked?: string | null; reason?: string | null;
 }): DecisionBrief {
   const sh = shellOf(a.tool) ? shellBrief(say, a.tool, a.input) : { what: briefLine(toolAction(say, a.tool, a.input)), tags: toolTags(a.tool) };
   const steps = a.steps ?? [];
   const at = steps.findIndex((s) => !s.doneAt);
-  // The plan step and the Worker's own words both go in: the card has no tooltip that would hold the rest.
   const step = at >= 0 && steps[at].title.trim() ? say('brief.step', { n: at + 1, total: steps.length, step: steps[at].title.trim() }) : '';
-  const note = firstSentence(a.said) ?? '';
-  const why = [step, note && !(step && step.toLowerCase().includes(note.toLowerCase().replace(/[.!。]$/u, ''))) ? note : ''].filter(Boolean).join(' · ');
+  const parts = descParts((a.input as any)?.description);
+  const why = parts?.why || briefText(a.reason) || lastWords(a.said);
   const tags: DecisionBrief['tags'] = sortTags(a.rule ? ['rule', ...sh.tags] : sh.tags).map((kind) => (kind === 'rule' && a.rule ? { kind, label: say(a.rule) } : { kind }));
-  return tidyBrief({ what: sh.what, why, risk: '', tags });
+  // An action named only by its description's second part is not said again as the result.
+  const out = parts?.out && parts.out !== sh.what ? parts.out : '';
+  return tidyBrief({ what: sh.what, why, risk: '', out, asked: a.asked ?? '', step, tags });
+}
+
+/** A permission card with no why of the Worker's own: the small model is asked for one, once. */
+export function needsGuess(b: DecisionBrief | null | undefined): boolean {
+  return !!b && !b.why && !b.guessed?.length;
+}
+
+/** A guess's lines put into a brief: the why, and the result when the Worker gave none; both marked as the model's. */
+export function withGuess(b: DecisionBrief, g: { why?: string | null; out?: string | null } | null): DecisionBrief {
+  const why = briefText(g?.why);
+  const out = b.out ? '' : briefText(g?.out);
+  const guessed: ('why' | 'out')[] = [...(why ? ['why' as const] : []), ...(out ? ['out' as const] : [])];
+  const next: DecisionBrief = { ...b, why: why || b.why, ...(out ? { out } : {}), guessed: guessed.length ? guessed : undefined, guessing: undefined };
+  return tidyBrief(next);
 }
 
 /** A risk that takes away "Allow for this task": a delete or an always-ask rule is asked about every time. */

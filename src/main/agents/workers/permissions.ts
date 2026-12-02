@@ -1,6 +1,6 @@
 import type { CanUseTool } from '@anthropic-ai/claude-agent-sdk';
 import { isAttached, readPath } from '../../attachments';
-import { ask } from '../../decisions';
+import { createDecision, waitFor } from '../../decisions';
 import { t } from '../../i18n';
 import { loadSettings } from '../../settings';
 import { store } from '../../store';
@@ -11,7 +11,8 @@ import { ALWAYS_ASK_PREFIX, alwaysAskRule } from '../permissions';
 import { summarizeTool } from '../session';
 import type { WorkerManager } from '../workers';
 import { permissionPurpose, permissionReason } from '../../../shared/askWhy';
-import { permissionBrief, shellBrief } from '../../../shared/brief';
+import { needsGuess, permissionBrief, shellBrief } from '../../../shared/brief';
+import { guessWhy } from '../permissionGuess';
 import { type GrantScope, answerLabel, grantScope, hasGrant, permissionOptions, withGrant, withoutGrant } from '../../../shared/grants';
 import { workerDecisions } from '../../../shared/inbox';
 import { withPermission } from '../../../shared/retro';
@@ -63,16 +64,19 @@ export function codexApproval(m: WorkerManager, w: Worker) {
       return 'accept';
     }
     try {
-      const ans = await ask({
+      const rule = alwaysAskRule(tool, input, loadSettings().askOff);
+      // Codex's own reason for the call is the why; it asks because its approval policy says so.
+      const reason = permissionReason(t, { who: w.id, task, tool, input, rule });
+      const ans = await askPermission(m, w, {
         source: 'permission', workerId: w.id, taskId: task?.id ?? null,
         title: req.kind === 'command' ? t('perm.bash') : t('perm.files'),
         detail: '',
         code,
         options: permissionOptions(scope),
         questionKey: null,
-        reason: permissionReason(t, { who: w.id, task, tool, input, rule: alwaysAskRule(tool, input, loadSettings().askOff), decisionReason: req.reason }),
+        reason,
         purpose: permissionPurpose(t, { steps: task?.steps, said: m.said.get(w.id), input }),
-        brief: permissionBrief(t, { tool, input, rule: alwaysAskRule(tool, input, loadSettings().askOff), steps: task?.steps, said: m.said.get(w.id) }),
+        brief: permissionBrief(t, { tool, input, rule, steps: task?.steps, said: m.said.get(w.id), asked: reason.why, reason: req.reason }),
       }, signal);
       store.log(w.id, 'user', `${oneLine(code, 140)} → ${answerLabel(t, ans)}`);
       if (ans === ALLOW_TASK && task && scope) task.grants = withGrant(task.grants, scope);
@@ -83,6 +87,20 @@ export function codexApproval(m: WorkerManager, w: Worker) {
       decided(m, w, task, prev);
     }
   };
+}
+
+/**
+ * Put a permission card up and wait for the answer. A card with no why of the Worker's own asks the small model for
+ * one in the background (decision 318); the card does not wait for it.
+ */
+function askPermission(m: WorkerManager, w: Worker, d: Parameters<typeof createDecision>[0], signal?: AbortSignal): Promise<string> {
+  if (signal?.aborted) return Promise.reject(new Error('aborted'));
+  const dec = createDecision(d);
+  if (needsGuess(dec.brief)) {
+    const task = dec.taskId ? store.task(dec.taskId) : null;
+    guessWhy(dec.id, { task: task?.title ?? null, step: dec.brief?.step ?? null, said: m.said.get(w.id) ?? null, call: dec.code ?? dec.title });
+  }
+  return waitFor(dec.id, signal);
 }
 
 /** The Worker asks the user something: it and its task wait. Returns the status to go back to. */
@@ -125,16 +143,18 @@ export function permissionHandler(m: WorkerManager, w: Worker): CanUseTool {
     try {
       // The always-ask hook's reason is ours (the rule says it better); any other is Claude Code's own.
       const cc = opts.decisionReason?.startsWith(ALWAYS_ASK_PREFIX) ? null : opts.decisionReason;
-      const ans = await ask({
+      const rule = alwaysAskRule(toolName, input, loadSettings().askOff);
+      const reason = permissionReason(t, { who: w.id, task, tool: toolName, input, rule, blockedPath: opts.blockedPath, decisionReason: cc, impact: opts.description });
+      const ans = await askPermission(m, w, {
         source: 'permission', workerId: w.id, taskId: task?.id ?? null,
         title: shellOf(toolName) ? t('perm.bash') : t('perm.tool', { tool: connectorToolLabel(toolName) ?? toolName.replace(/^mcp__\w+__/, '') }),
         detail: '',
         code: summarizeTool(toolName, input, 1200),
         options: permissionOptions(scope),
         questionKey: null,
-        reason: permissionReason(t, { who: w.id, task, tool: toolName, input, rule: alwaysAskRule(toolName, input, loadSettings().askOff), blockedPath: opts.blockedPath, decisionReason: cc, impact: opts.description }),
+        reason,
         purpose: permissionPurpose(t, { steps: task?.steps, said: m.said.get(w.id), input }),
-        brief: permissionBrief(t, { tool: toolName, input, rule: alwaysAskRule(toolName, input, loadSettings().askOff), steps: task?.steps, said: m.said.get(w.id) }),
+        brief: permissionBrief(t, { tool: toolName, input, rule, steps: task?.steps, said: m.said.get(w.id), asked: reason.why }),
       }, opts.signal);
       store.log(w.id, 'user', `${summarizeTool(toolName, input)} → ${answerLabel(t, ans)}`);
       if (ans === ALLOW_TASK && task && scope) task.grants = withGrant(task.grants, scope);

@@ -49,6 +49,11 @@ export const clip = (text: string, max: number) => {
   return s.length > max ? `${s.slice(0, max)}… (cut; read_worker has the rest)` : s;
 };
 
+/**
+ * How a shell call's description is written, so a permission card can say why and what comes of it (brief.ts
+ * descParts, decision 318). Claude Code's shell tools only: Codex gives its own reason with an approval request.
+ */
+export const SHELL_DESC_RULE = '- In every shell tool call, write `description` in two parts, "<why you need this now> -> <what it changes when it runs>". Example: "e2e needs the Chromium build that is not installed -> downloads about 300 MB to the Playwright cache; no file in the repository changes". When the call needs approval, the user reads it on the approval card.';
 export const QUESTION_TAG = '[Dispatcher question]';
 
 export const question = (text: string) =>

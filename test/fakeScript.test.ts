@@ -52,6 +52,10 @@ test('a report body comes after the protocol lines and a blank line, as a real W
     'RESULT: Published\nLINK: https://example.com/a\n\n아티팩트: https://claude.ai/artifact/abc');
 });
 
+test('fakeScript: text after " ## " is the description of a permission', () => {
+  assert.deepEqual(parseFakeScript('@fake permission npm ci ## Needs packages -> installs node_modules'), [{ do: 'permission', command: 'npm ci', description: 'Needs packages -> installs node_modules' }]);
+});
+
 test('fakeScript: pspermission asks for its command as PowerShell', () => {
   assert.deepEqual(parseFakeScript('@fake pspermission Remove-Item -Recurse .\\dist'), [{ do: 'permission', command: 'Remove-Item -Recurse .\\dist', tool: 'PowerShell' }]);
 });

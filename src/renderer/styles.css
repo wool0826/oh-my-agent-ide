@@ -152,8 +152,8 @@ button { font: inherit; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 /* Motion reduced: nothing spins, pulses or flashes. The tokens already make every transition instant. */
-@media (prefers-reduced-motion: reduce) { .k-run svg, .side-sec.blink h4, .pulse, .dots i, .dec.flash, .res.flash, .attach.flash, .bub.flash, .pips i.c { animation: none; } }
-:root[data-motion="reduced"] :is(.k-run svg, .side-sec.blink h4, .pulse, .dots i, .dec.flash, .res.flash, .attach.flash, .bub.flash, .pips i.c) { animation: none; }
+@media (prefers-reduced-motion: reduce) { .k-run svg, .side-sec.blink h4, .pulse, .dots i, .dec dd.wait .guess-mark, .dec.flash, .res.flash, .attach.flash, .bub.flash, .pips i.c { animation: none; } }
+:root[data-motion="reduced"] :is(.k-run svg, .side-sec.blink h4, .pulse, .dots i, .dec dd.wait .guess-mark, .dec.flash, .res.flash, .attach.flash, .bub.flash, .pips i.c) { animation: none; }
 
 /* toolbar */
 /* The window's own buttons lie over the top strip and nothing else (T-0159): the traffic lights at its start on
@@ -793,6 +793,11 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .dec .kv dt { color: var(--text-tertiary); white-space: nowrap; }
 .dec .kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; word-break: keep-all; user-select: text; }
 .dec .kv dd.w { font-weight: var(--fw-semibold); }
+/* A line the small model wrote: dim, after its sparkle; the sparkle pulses while the model writes. No reason at all is dim too. */
+.dec .kv dd.guess, .dec .kv dd.none { color: var(--text-tertiary); }
+.dec .kv .guess-mark { display: inline-flex; vertical-align: text-bottom; margin-right: var(--space-4); color: var(--state-review); }
+.dec .kv .guess-mark svg { width: var(--icon-sm); height: var(--icon-sm); }
+.dec .kv dd.wait .guess-mark { animation: pulse var(--dur-attention) var(--ease-in-out) infinite; }
 .dec .kv dd > code { display: inline; padding: 0 var(--space-4); word-break: break-all; }
 .dec .risks { display: flex; flex-wrap: wrap; gap: var(--space-4); white-space: normal; }
 .dec .cmd { display: flex; align-items: flex-start; gap: var(--space-4); }
