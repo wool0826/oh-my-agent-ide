@@ -79,7 +79,8 @@ function checkLines(list: Bookmark[], redraw: () => void) {
   const ask = list.filter((b) => b.box === 'worker' && !lineAt.has(bookmarkKey(b)));
   if (!ask.length) return;
   asking = true;
-  void Promise.all(ask.map((b) => call<number>('worker:findLine', b.workerId, b.line).catch(() => -1).then((i) => lineAt.set(bookmarkKey(b), typeof i === 'number' ? i : -1)))).then(() => {
+  // Only an answer is kept: a call that failed is asked again on the next draw.
+  void Promise.all(ask.map((b) => call<number>('worker:findLine', b.workerId, b.line).catch(() => undefined).then((i) => { if (typeof i === 'number') lineAt.set(bookmarkKey(b), i); }))).then(() => {
     asking = false;
     if (ui.insTab === 'mark') redraw();
   });
@@ -125,19 +126,24 @@ export async function openMark(id: string, redraw: () => void): Promise<boolean>
   }
   const wid = b.workerId ?? '';
   const at = S!.workers.some((w) => w.id === wid) ? await call<number>('worker:findLine', wid, b.line) : -1;
-  lineAt.set(bookmarkKey(b), typeof at === 'number' ? at : -1);
-  if (typeof at !== 'number' || at < 0) { redraw(); return false; }
+  if (typeof at !== 'number') return false; // the call failed and said so
+  lineAt.set(bookmarkKey(b), at);
+  if (at < 0) { redraw(); return false; }
   go({ view: 'worker', wSel: wid, wOpen: true, wTab: 'chat' });
   await logLoaded(wid);
   // The pages before the one loaded, until the line's own is in.
-  for (let i = 0; i < 40 && (ui.logFrom.get(wid) ?? 0) > at; i++) {
+  // A page already being loaded (the user scrolled up) is waited for, not taken for the start of the log.
+  for (let i = 0; i < 80 && (ui.logFrom.get(wid) ?? 0) > at; i++) {
+    if (ui.loadingOlder.has(wid)) { await new Promise((r) => setTimeout(r, 50)); continue; }
     const from = ui.logFrom.get(wid);
     await olderLog(wid);
-    if (ui.logFrom.get(wid) === from) break;
+    if (ui.logFrom.get(wid) === from && !ui.loadingOlder.has(wid)) break;
   }
-  const src = `log:${b.line?.ts ?? ''}`;
-  ring('ws', src);
-  $('#ws-thread').querySelector<HTMLElement>(`[data-src="${CSS.escape(src)}"]`)?.scrollIntoView({ block: 'center' });
+  // Its own button finds the line among others written at the same time.
+  const el = $('#ws-thread').querySelector<HTMLElement>(`[data-action="mark"][data-mk="${CSS.escape(bookmarkKey(b))}"]`)?.closest<HTMLElement>('.bline');
+  if (!el) { toast(t('marks.gone'), true); return false; }
+  ring('ws', `log:${b.line?.ts ?? ''}`);
+  el.scrollIntoView({ block: 'center' });
   return true;
 }
 
@@ -154,7 +160,7 @@ export function bindMarks() {
     const focus = document.activeElement as HTMLElement | null;
     if (focus?.matches('input, textarea, [contenteditable], [contenteditable] *')) return;
     const inThread = (el: HTMLElement | null) => (el?.closest('#chat-thread, #ws-thread') ? el : null);
-    const from = inThread(focus) ?? inThread(over);
+    const from = inThread(focus) ?? (over?.isConnected ? inThread(over) : null);
     const msg = from?.closest<HTMLElement>('.bline, .attach');
     const btn = msg?.querySelector<HTMLElement>('[data-action="mark"]');
     if (!btn) return;

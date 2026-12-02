@@ -443,15 +443,15 @@ class Store extends EventEmitter {
     this.emit('workerLog', workerId, item);
   }
 
-  /**
-   * A page of a Worker's log: the last `limit` lines before line `before` (the end when absent). Lines that don't
-   * parse are skipped. Only the page's lines are read (main/logFile.ts).
-   */
   /** The line number of a bookmarked line in a Worker's log, or -1 (main/logFile.ts). */
   findLogLine(workerId: string, line: { ts: string; hash: string }): Promise<number> {
     return findLogLine(path.join(paths().workerLogs, `${workerId}.jsonl`), line);
   }
 
+  /**
+   * A page of a Worker's log: the last `limit` lines before line `before` (the end when absent). Lines that don't
+   * parse are skipped. Only the page's lines are read (main/logFile.ts).
+   */
   readLog(workerId: string, before?: number, limit: number = PAGE.log): Promise<LogPage> {
     return readLogPage(path.join(paths().workerLogs, `${workerId}.jsonl`), before, limit);
   }

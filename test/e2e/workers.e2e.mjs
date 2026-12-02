@@ -38,9 +38,9 @@ flow('a Worker is compacted before its next task, not when its task finishes', {
 flow('a URL in a result is a short link on the card and a link in its words', {}, async (app) => {
   await app.say('@fake task - Publish notes\n@@fake result Published [Release notes](https://claude.ai/artifact/abc123), see https://claude.ai/artifact/abc123 today.');
   await app.until("!!document.querySelector('#chat-thread .attach .rsec-links a[data-href=\"https://claude.ai/artifact/abc123\"]')", 'the artifact link on the result card');
-  // The links, then the icon-only conversation and reply buttons, named by their labels.
+  // The links, then the icon-only conversation, reply and bookmark buttons, named by their labels.
   const card = await app.evaluate("[...document.querySelectorAll('#chat-thread .attach :is(.rsec-links, .rsec-foot) :is(a, button)')].map((a) => a.innerText || a.getAttribute('aria-label')).join('|')");
-  assert.match(card, /^Release notes ↗\|Open W-\d+ conversation\|Reply$/);
+  assert.match(card, /^Release notes ↗\|Open W-\d+ conversation\|Reply\|Bookmark$/);
   // Its zones in order, the empty one (files) left out; the links zone is labelled and names the link's host.
   assert.deepEqual(await app.evaluate("[...document.querySelectorAll('#chat-thread .attach > .rsec')].map((z) => z.className)"), ['rsec rsec-head', 'rsec rsec-body', 'rsec rsec-links', 'rsec rsec-foot']);
   assert.deepEqual(await app.evaluate("[...document.querySelectorAll('#chat-thread .attach .rsec-links :is(.zl, small)')].map((e) => e.innerText)"), ['Links 1', 'claude.ai']);
@@ -93,7 +93,7 @@ flow('an artifact a report names below its RESULT line reaches the card, the inb
   const art = 'https://claude.ai/artifact/2hL4515n1HmJCSDrwV96T7';
   await app.say(`@fake task - Audit the UI\n@@fake result Wrote the UI audit.\n@@fake link https://example.com/notes\n@@fake body 아티팩트: ${art}`);
   await app.until(`!!document.querySelector('#chat-thread .attach .rsec-links a[data-href="${art}"]')`, 'the artifact link on the result card');
-  assert.match(await app.evaluate("[...document.querySelectorAll('#chat-thread .attach :is(.rsec-links, .rsec-foot) :is(a, button)')].map((a) => a.innerText || a.getAttribute('aria-label')).join('|')"), /^example\.com ↗\|Artifact ↗\|Open W-\d+ conversation\|Reply$/);
+  assert.match(await app.evaluate("[...document.querySelectorAll('#chat-thread .attach :is(.rsec-links, .rsec-foot) :is(a, button)')].map((a) => a.innerText || a.getAttribute('aria-label')).join('|')"), /^example\.com ↗\|Artifact ↗\|Open W-\d+ conversation\|Reply\|Bookmark$/);
   await app.until(`!!document.querySelector('#chat-ins .res .rsec-links a[data-href="${art}"]')`, 'the artifact link on the inbox row');
   const t = task(await app.state(), 'Audit the UI');
   assert.equal(t.summary, 'Wrote the UI audit.');
