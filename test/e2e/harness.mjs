@@ -420,6 +420,19 @@ export async function launch({ settings = {}, repos = [], gh = {}, files = {}, e
       return at;
     },
     release: (at) => send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...at, button: 'left', buttons: 0, clickCount: 1 }),
+    /**
+     * Presses and lets go of a mouse button on an element without moving (trusted events), as a click does: unlike
+     * `click`, the page gets the mousedown and mouseup too, and what they do to the selection. `button: 'right'` asks
+     * for the element's menu.
+     */
+    async press(selector, { button = 'left' } = {}) {
+      const p = await evaluate(`const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw new Error('No element: ' + ${JSON.stringify(selector)}); el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect(); const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2); return { x, y, hit: !!document.elementFromPoint(x, y)?.closest(${JSON.stringify(selector)}) };`);
+      if (!p.hit) throw new Error(`The press for ${selector} would land on another element`);
+      const at = { x: p.x, y: p.y, button, clickCount: 1 };
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x, y: p.y });
+      await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...at, buttons: button === 'right' ? 2 : 1 });
+      await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...at, buttons: 0 });
+    },
     /** Sets the page's size, as resizing the window does. */
     async size(width, height = 900) {
       await evaluate(PROBE);

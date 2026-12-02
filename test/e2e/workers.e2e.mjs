@@ -47,6 +47,45 @@ flow('a URL in a result is a short link on the card and a link in its words', {}
   await app.until("!!document.querySelector('#chat-ins .res .racts a[data-href=\"https://claude.ai/artifact/abc123\"]')", 'the artifact link on the inbox row');
 });
 
+flow('a click on a link opens it whatever is selected, a drag over it selects, and its menu opens or copies it', {}, async (app) => {
+  const url = 'https://claude.ai/artifact/abc123';
+  await app.say(`@fake task - Publish notes\n@@fake result Published [Release notes](${url}), see ${url} today.`);
+  const onCard = `#chat-thread .attach .links a[data-href="${url}"]`, inWords = '#chat-thread .attach .sm a:last-of-type';
+  await app.until(`!!document.querySelector('${onCard}')`, 'the artifact link on the result card');
+  const opened = () => app.evaluate("return (await window.ide.call('e2e:opened')).filter((o) => o[0] === 'open:external').map((o) => o[1]);");
+  const copied = () => app.evaluate('return window.__copied;');
+  await app.evaluate('window.__copied = []; navigator.clipboard.writeText = (s) => { window.__copied.push(s); return Promise.resolve(); }; return 1;');
+  // Words selected earlier stay selected when the press lands where nothing can be selected: the link still opens,
+  // and what was selected is not copied a second time.
+  await app.evaluate("getSelection().selectAllChildren(document.querySelector('#chat-thread .attach .sm')); return 1;");
+  await app.press(onCard);
+  await app.until("return (await window.ide.call('e2e:opened')).some((o) => o[0] === 'open:external')", 'the link opened with words selected elsewhere');
+  assert.deepEqual(await opened(), [url]);
+  await app.until("String(getSelection()) === ''", 'the selection cleared after the link opened');
+  assert.deepEqual(await copied(), []);
+  // A press that slips a pixel or two is still a click.
+  await app.drag(inWords, 2);
+  await app.until("return (await window.ide.call('e2e:opened')).filter((o) => o[0] === 'open:external').length === 2", 'the link opened by a press that moved a little');
+  assert.deepEqual(await copied(), []);
+  // A drag across the link's own words selects and copies them; it opens nothing.
+  await app.drag(inWords, 60, { steps: 6 });
+  await app.until('window.__copied.length === 1', 'the dragged words copied');
+  assert.ok(url.includes((await copied())[0]) && (await copied())[0].length > 2, `part of the link's words: ${await copied()}`);
+  assert.equal((await opened()).length, 2);
+  // The link's menu: open it, or copy its address.
+  const item = (action) => `#ctxmenu:not([hidden]) [data-action="${action}"][data-href="${url}"]`;
+  await app.press(onCard, { button: 'right' });
+  await app.until(`!!document.querySelector('${item('open-url')}') && !!document.querySelector('${item('copy-url')}')`, 'the link menu');
+  assert.deepEqual(await app.evaluate("[...document.querySelectorAll('#ctxmenu .menu-item')].map((b) => b.innerText.trim())"), ['Open in browser', 'Copy link']);
+  await app.click(item('copy-url'));
+  await app.until('window.__copied.length === 2 && document.querySelector("#ctxmenu").hidden', 'the address copied and the menu closed');
+  assert.equal((await copied())[1], url);
+  await app.press(inWords, { button: 'right' });
+  await app.until(`!!document.querySelector('${item('open-url')}')`, 'the menu on a link in the words');
+  await app.click(item('open-url'));
+  await app.until("return (await window.ide.call('e2e:opened')).filter((o) => o[0] === 'open:external').length === 3", 'the link opened from its menu');
+});
+
 flow('an artifact a report names below its RESULT line reaches the card, the inbox and the Worker', {}, async (app) => {
   const art = 'https://claude.ai/artifact/2hL4515n1HmJCSDrwV96T7';
   await app.say(`@fake task - Audit the UI\n@@fake result Wrote the UI audit.\n@@fake link https://example.com/notes\n@@fake body 아티팩트: ${art}`);

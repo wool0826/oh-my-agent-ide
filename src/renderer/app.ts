@@ -54,6 +54,8 @@ import { initResize } from './ui/resize';
 import { initSwipe } from './ui/swipe';
 import { initTip } from './ui/tip';
 import { copyText } from './ui/copy';
+import { lastPress, selectionMark, watchPresses } from './ui/press';
+import { copiesSelection, opensLink } from '../shared/linkClick';
 import { cancelScriptEdit, editScript, pickScriptFolder, runScript, saveScript } from './ui/scripts';
 import { cancelPromptEdit, chatPreset, dropPreset, editPrompt, openPromptForm, pickPromptSetting, savePrompt, setPreset, setPromptPlan, slashTyped, usePrompt } from './ui/prompts';
 import { bindDock } from './ui/dock';
@@ -742,9 +744,12 @@ export async function act(el: HTMLElement, e: Event) {
       break;
     }
     case 'open-url': e.preventDefault();
-      // A drag that selected text and ended on the link copies it; it does not open it.
-      if (String(getSelection() ?? '')) break;
+      // A drag that selected the link's words copies them and opens nothing; words selected before never stop it
+      // (shared/linkClick.ts). The keyboard and the link's menu open it as they are.
+      if (e instanceof MouseEvent && e.detail > 0 && !opensLink(lastPress(), { ...selectionMark(), x: e.clientX, y: e.clientY })) break;
+      getSelection()?.removeAllRanges();
       await call('open:external', el.dataset.href); break;
+    case 'copy-url': await navigator.clipboard.writeText(el.dataset.href ?? '').then(() => toast(t('sel.copied')), () => toast(t('copy.failed'), true)); break;
     case 'open-file': e.preventDefault(); await call('open:path', el.dataset.path); break;
     case 'reveal': e.preventDefault(); await call('reveal:path', el.dataset.path); break;
     case 'unattach': {
@@ -1644,10 +1649,20 @@ export function init() {
     else if (rerunnable(card.dataset.task)) openResultMenu(card.dataset.task!, r.left + 16, r.bottom);
   });
 
-  // Context menu on auto-answers, sidebar Worker rows and queued tasks
+  // Context menu on links, auto-answers, sidebar Worker rows and queued tasks
   document.addEventListener('contextmenu', (e) => {
-    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-ctx="aa"], [data-ctx="worker"], [data-ctx="queue"], [data-ctx="result"]');
     const menu = $('#ctxmenu');
+    // A link has its own menu, also inside a card that has one: open it, or copy its address.
+    const link = (e.target as HTMLElement).closest<HTMLElement>('[data-action="open-url"][data-href]');
+    if (link && !menu.contains(link)) {
+      e.preventDefault();
+      const r = link.getBoundingClientRect(), href = esc(link.dataset.href ?? '');
+      menu.dataset.for = 'link';
+      menu.innerHTML = `<button class="menu-item" role="menuitem" data-action="open-url" data-href="${href}" data-close>${sym('s-open')}<span>${t('export.openUrl')}</span></button><button class="menu-item" role="menuitem" data-action="copy-url" data-href="${href}" data-close>${sym('s-copy')}<span>${t('export.copyUrl')}</span></button>`;
+      openCtxMenu(e.clientX || r.left + 16, e.clientY || r.bottom);
+      return;
+    }
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-ctx="aa"], [data-ctx="worker"], [data-ctx="queue"], [data-ctx="result"]');
     if (!el) { menu.hidden = true; return; }
     e.preventDefault();
     const id = el.dataset.id!;
@@ -1691,16 +1706,17 @@ export function init() {
     return r.ok ? null : r.error;
   });
   // Text selected in a conversation is copied when the mouse is let go, as in a terminal; Ctrl/Cmd+C still works.
-  // A click (nothing selected) on a link or button does nothing extra.
+  // Only words this press selected: a click on a link or button with words still selected from before copies nothing
+  // (shared/linkClick.ts).
+  watchPresses();
   for (const sel of ['#chat-thread', '#ws-thread']) {
     const th = $(sel);
     th.addEventListener('mouseup', (e) => {
       if (e.button !== 0) return;
       setTimeout(() => {
-        const s = getSelection();
-        const text = s && !s.isCollapsed ? String(s) : '';
-        if (!text.trim() || !s!.anchorNode || !th.contains(s!.anchorNode)) return;
-        void navigator.clipboard.writeText(text).then(() => toast(t('sel.copied')), () => {});
+        const s = getSelection(), now = selectionMark();
+        if (!copiesSelection(lastPress(), now) || !s?.anchorNode || !th.contains(s.anchorNode)) return;
+        void navigator.clipboard.writeText(now.text).then(() => toast(t('sel.copied')), () => {});
       });
     });
   }
