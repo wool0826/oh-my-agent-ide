@@ -1,7 +1,7 @@
-// The one-line fields a decision card shows above its long text (decision 226): what is asked, why, what it risks and
-// what comes of it, each clipped to BRIEF_MAX. A shell call also gets plain words for what it does and risk badges,
-// read from the command itself (shellWords.ts), so a PowerShell call without Claude Code's description still says
-// what it does. Pure: main builds them when it asks, the renderer only shows them.
+// The fields a decision card shows above its long text (decisions 226 and 312): what is asked, why, what it risks and
+// what comes of it, kept whole; the card wraps and clamps them. A shell call also gets plain words for what it does
+// and risk badges, read from the command itself (shellWords.ts), so a PowerShell call without Claude Code's
+// description still says what it does. Pure: main builds them when it asks, the renderer only shows them.
 /* eslint-disable @typescript-eslint/no-explicit-any -- tool input is whatever the model sent, read field by field. */
 
 import { firstSentence, toolAction, type Say } from './askWhy';
@@ -9,29 +9,40 @@ import type { Key } from './i18n';
 import { readShell, shellOf, type ShellCmd } from './shellWords';
 import type { Decision, DecisionBrief, RiskTag } from './types';
 
-/** The most characters one line of a card's summary keeps; the card clips to its width before that. */
+/** How long the instructions ask a summary field to be: a phrase, not a paragraph. Nothing is cut there. */
 export const BRIEF_MAX = 60;
 
-/**
- * One short line from any text: Markdown marks off, its first sentence only, no closing full stop, clipped to `max`.
- * Empty for nothing.
- */
-export function briefLine(text: string | null | undefined, max = BRIEF_MAX): string {
+/** The most characters a stored field keeps, only so a runaway answer cannot fill the card; the card clamps by lines. */
+export const BRIEF_KEEP = 600;
+
+const cut = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
+
+/** A field as plain text: its first paragraph, Markdown marks off, one space between words, no closing full stop. */
+export function briefText(text: string | null | undefined, max = BRIEF_KEEP): string {
   const plain = String(text ?? '')
     .split(/\r?\n\s*\r?\n/)[0]
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\*\*|__|`/g, '')
     .replace(/\s+/g, ' ')
-    .trim();
-  const m = plain.match(/^.+?[.!?。](?=\s|$)/u);
-  const one = (m ? m[0] : plain).replace(/[.。]$/u, '').trim();
-  return one.length > max ? `${one.slice(0, max - 1).trimEnd()}…` : one;
+    .trim()
+    .replace(/[.。]$/u, '');
+  return cut(plain, max);
 }
 
-/** A brief with every line clipped, whoever wrote it; empty fields dropped. */
-export function clipBrief(b: DecisionBrief): DecisionBrief {
-  const out: DecisionBrief = { what: briefLine(b.what), why: briefLine(b.why), risk: briefLine(b.risk) };
-  const res = briefLine(b.out);
+/**
+ * The first sentence of a longer text (a context, a description) whose rest the card shows elsewhere, as plain text.
+ * Empty for nothing.
+ */
+export function briefLine(text: string | null | undefined, max = BRIEF_KEEP): string {
+  const plain = briefText(text, Infinity);
+  const m = plain.match(/^.+?[.!?。](?=\s|$)/u);
+  return cut((m ? m[0] : plain).replace(/[.。]$/u, '').trim(), max);
+}
+
+/** A brief as plain text, whoever wrote it: each field whole (up to BRIEF_KEEP), empty ones dropped. */
+export function tidyBrief(b: DecisionBrief): DecisionBrief {
+  const out: DecisionBrief = { what: briefText(b.what), why: briefText(b.why), risk: briefText(b.risk) };
+  const res = briefText(b.out);
   if (res) out.out = res;
   if (b.tags?.length) out.tags = b.tags.map((x) => (x.label ? { kind: x.kind, label: briefLine(x.label, 32) } : { kind: x.kind }));
   return out;
@@ -244,11 +255,12 @@ export function permissionBrief(say: Say, a: {
   const sh = shellOf(a.tool) ? shellBrief(say, a.tool, a.input) : { what: briefLine(toolAction(say, a.tool, a.input)), tags: toolTags(a.tool) };
   const steps = a.steps ?? [];
   const at = steps.findIndex((s) => !s.doneAt);
-  const why = at >= 0 && steps[at].title.trim()
-    ? say('brief.step', { n: at + 1, total: steps.length, step: steps[at].title.trim() })
-    : firstSentence(a.said) ?? '';
+  // The plan step and the Worker's own words both go in: the card has no tooltip that would hold the rest.
+  const step = at >= 0 && steps[at].title.trim() ? say('brief.step', { n: at + 1, total: steps.length, step: steps[at].title.trim() }) : '';
+  const note = firstSentence(a.said) ?? '';
+  const why = [step, note && !(step && step.toLowerCase().includes(note.toLowerCase().replace(/[.!。]$/u, ''))) ? note : ''].filter(Boolean).join(' · ');
   const tags: DecisionBrief['tags'] = sortTags(a.rule ? ['rule', ...sh.tags] : sh.tags).map((kind) => (kind === 'rule' && a.rule ? { kind, label: say(a.rule) } : { kind }));
-  return clipBrief({ what: sh.what, why, risk: '', tags });
+  return tidyBrief({ what: sh.what, why, risk: '', tags });
 }
 
 /** A risk that takes away "Allow for this task": a delete or an always-ask rule is asked about every time. */
@@ -258,7 +270,7 @@ export function riskyBrief(b: DecisionBrief | null | undefined): boolean {
 
 /** The Dispatcher's request_decision fields; what falls back to the first sentence of its context. */
 export function dispatcherBrief(a: { what?: string | null; why?: string | null; risk?: string | null; outcome?: string | null; context?: string | null }): DecisionBrief {
-  return clipBrief({ what: a.what?.trim() || firstSentence(a.context) || '', why: a.why ?? '', risk: a.risk ?? '', out: a.outcome ?? '' });
+  return tidyBrief({ what: a.what?.trim() || firstSentence(a.context) || '', why: a.why ?? '', risk: a.risk ?? '', out: a.outcome ?? '' });
 }
 
 /**
@@ -266,10 +278,10 @@ export function dispatcherBrief(a: { what?: string | null; why?: string | null; 
  * kept (a plan's summary lines, the reason's sentences).
  */
 export function cardBrief(say: Say, d: Pick<Decision, 'source' | 'detail' | 'summary' | 'reason' | 'brief' | 'code'>): DecisionBrief {
-  if (d.brief) return clipBrief(d.brief);
+  if (d.brief) return tidyBrief(d.brief);
   if (d.source === 'plan') {
-    return clipBrief({ what: d.summary?.what || firstSentence(d.code) || '', why: say('brief.planWhy'), risk: d.summary?.risk ?? '', out: d.summary?.output ?? '' });
+    return tidyBrief({ what: d.summary?.what || firstSentence(d.code) || '', why: say('brief.planWhy'), risk: d.summary?.risk ?? '', out: d.summary?.output ?? '' });
   }
-  if (d.source === 'permission') return clipBrief({ what: d.reason?.what ?? '', why: '', risk: '', tags: [{ kind: 'unknown' }] });
-  return clipBrief({ what: firstSentence(d.detail) || d.reason?.what || '', why: d.reason?.why ?? '', risk: '' });
+  if (d.source === 'permission') return tidyBrief({ what: d.reason?.what ?? '', why: '', risk: '', tags: [{ kind: 'unknown' }] });
+  return tidyBrief({ what: firstSentence(d.detail) || d.reason?.what || '', why: d.reason?.why ?? '', risk: '' });
 }

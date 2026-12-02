@@ -307,7 +307,7 @@ export interface DecisionReason {
 /** A risk class a permission card shows as a badge: from the command itself, or an always-ask rule (with its label). */
 export type RiskTag = 'read' | 'write' | 'network' | 'delete' | 'rule' | 'unknown';
 
-/** One line each, at most BRIEF_MAX characters (src/shared/brief.ts); an empty one is not shown. */
+/** Plain text, each field whole up to BRIEF_KEEP characters (src/shared/brief.ts); the card clamps it. An empty one is not shown. */
 export interface DecisionBrief {
   what: string;
   why: string;

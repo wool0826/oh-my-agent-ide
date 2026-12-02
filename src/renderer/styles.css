@@ -772,29 +772,33 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .dec .reason span { color: var(--text-primary); }
 .dec code { display: block; font-size: var(--fs-caption2); padding: var(--space-6) var(--space-8); word-break: break-all; user-select: text; }
 .dec .opt-d { font-size: var(--fs-caption2); color: var(--text-secondary); }
-/* One line per summary field (decision 226); the tooltip has the rest. A decision: what, why, risk and result in a table,
-   its long text in a well behind the details button. A permission: action, reason, risk badges and scope, then its
-   command folded to one line. */
-.dec .qrow { display: flex; align-items: center; gap: var(--space-8); }
-.dec .qrow .q { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kvt { width: 100%; border-collapse: collapse; font-size: var(--fs-caption); line-height: var(--lh-ui); }
-.kvt th { width: 1%; padding: var(--space-4) var(--space-10) var(--space-4) 0; text-align: left; vertical-align: top; font-weight: var(--fw-medium); color: var(--text-tertiary); white-space: nowrap; }
-.kvt td { max-width: 0; padding: var(--space-4) 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
-.kvt tr + tr > * { border-top: .5px solid var(--border-subtle); }
+/* Whole text on the card (decision 312, replaces the one-line rows of 226). A card that is not open clamps its question
+   to 3 lines and each field to 2; the selected card, the only one and a card in its Worker's panel show the question
+   to 12 lines and every field whole; the chevron opens the rest and the long text. A permission's command shows 3 lines,
+   its chevron the whole of it. Nothing is in a tooltip only. */
+.dec .qrow { display: flex; align-items: flex-start; gap: var(--space-8); }
+.dec .qrow .q { flex: 1; min-width: 0; }
+.dec .clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.dec .q.clamp { -webkit-line-clamp: 3; }
+:is(.dec.sel, .dec.full, #sec-dec .pk:only-child .dec) .kv dd.clamp { display: block; -webkit-line-clamp: none; }
+:is(.dec.sel, .dec.full, #sec-dec .pk:only-child .dec) .q.clamp { -webkit-line-clamp: 12; }
+.dec.open .clamp, .dec .cmd.open .clamp { display: block; -webkit-line-clamp: none; }
+.dec.brief:not([data-fitted], .has-more) .qrow > .tog, .dec .cmd:not([data-fitted]) > .tog { display: none; }
 .dec .more { display: flex; flex-direction: column; gap: var(--space-6); padding: var(--space-8) var(--space-10); border-radius: var(--radius-md); background: var(--surface-sunken); box-shadow: var(--well); font-size: var(--fs-caption); line-height: var(--lh-body); color: var(--text-secondary); overflow-wrap: anywhere; }
 .dec .more[hidden] { display: none; }
 .dec .tog svg { transition: transform var(--dur-fast) var(--ease-out); }
 .dec .tog[data-fold="more"][aria-expanded="true"] svg, .dec .tog[data-fold="cmd"][aria-expanded="true"] svg { transform: rotate(90deg); }
 .btns.stack { flex-direction: column; align-items: stretch; }
-.dec .kv { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-4) var(--space-10); align-items: center; font-size: var(--fs-caption); line-height: var(--lh-ui); }
-.dec .kv dt { color: var(--text-tertiary); }
-.dec .kv dd { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
+.dec .kv { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-4) var(--space-10); align-items: baseline; font-size: var(--fs-caption); line-height: var(--lh-ui); }
+.dec .kv dt { color: var(--text-tertiary); white-space: nowrap; }
+.dec .kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; word-break: keep-all; user-select: text; }
 .dec .kv dd.w { font-weight: var(--fw-semibold); }
-.dec .kv dd > code { display: inline; padding: 0 var(--space-4); word-break: normal; }
+.dec .kv dd > code { display: inline; padding: 0 var(--space-4); word-break: break-all; }
 .dec .risks { display: flex; flex-wrap: wrap; gap: var(--space-4); white-space: normal; }
 .dec .cmd { display: flex; align-items: flex-start; gap: var(--space-4); }
-.dec .cmd > code { flex: 1; min-width: 0; padding: var(--space-4) var(--space-8); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dec .cmd.open > code { max-height: calc(var(--space-48) * 5); overflow: auto; white-space: pre-wrap; word-break: break-all; }
+.dec .cmd > code { flex: 1; min-width: 0; padding: var(--space-4) var(--space-8); white-space: pre-wrap; word-break: break-all; }
+.dec .cmd > code > .clamp { -webkit-line-clamp: 3; }
+.dec .cmd.open > code { max-height: calc(var(--space-48) * 5); overflow: auto; }
 .btns { display: flex; gap: var(--space-6); justify-content: flex-end; flex-wrap: wrap; }
 .btns.col { flex-direction: column; align-items: stretch; }
 /* Answer buttons are one row or a stack, never a broken row: stacked at full width, the default (last in the row) first. */
@@ -2023,7 +2027,7 @@ mark.find.cur.arrive { animation: hit-pulse calc(var(--dur-slow) * 2) var(--ease
 
 /* ---------- decision cards (D1, K1) ---------- */
 /* The kind is a grey chip with an icon; colour is left to the age (orange when late) and the slot clock. */
-.dec .src .who { flex: 1; min-width: 0; margin: 0; align-self: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dec .src .who { flex: 1; min-width: 0; margin: 0; align-self: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
 /* In a narrow card the kind and the age leave the title a few letters: it takes a line of its own under them. */
 @container (max-width: 30em) { .dec .src .who { order: 1; flex-basis: 100%; } }
 .dkind { flex: none; display: inline-flex; align-items: center; gap: var(--space-4); padding: 0 var(--space-8); border-radius: var(--radius-full); background: var(--neutral-soft); color: var(--text-primary); font-size: var(--fs-caption2); font-weight: 600; }
