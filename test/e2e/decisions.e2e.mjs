@@ -47,11 +47,11 @@ flow('an always-ask rule offers no "Allow for this task", and a denial reaches t
   await app.until(`!!document.querySelector('${DEC}')`, 'the permission card');
   assert.equal(await app.evaluate(`!!document.querySelector('${answer('allow-task')}')`), false);
   assert.match(await app.evaluate(`document.querySelector('${DEC}').innerText`), /force push/i);
-  // Why the push is needed: the current plan step in one line, with the step and the Worker's words in its tooltip. The
+  // Why the push is needed: the current plan step and the Worker's words, on the card with no tooltip. The
   // always-ask rule is the first risk badge, the scope is asked each time, and allowing once is the red button.
   const purpose = { text: 'Needed for step 2 of 2 of this task, “Push the branch”. Pushing the rebased branch so the PR shows the fix.' };
-  const look = await app.evaluate(`const c = document.querySelector('${DEC}'); const dd = [...c.querySelectorAll('.kv dt')].find((x) => x.textContent === 'Reason').nextElementSibling; return { why: dd.textContent, tip: dd.dataset.tip, risk: c.querySelector('.risks .pill').textContent, scope: c.querySelector('.kv dd:last-of-type').textContent, allow: c.querySelector('[data-val="allow"]').className };`);
-  assert.deepEqual(look, { why: 'Step 2/2 · Push the branch', tip: purpose.text, risk: 'force push', scope: 'Ask each time', allow: 'btn btn-danger' });
+  const look = await app.evaluate(`const c = document.querySelector('${DEC}'); const dd = [...c.querySelectorAll('.kv dt')].find((x) => x.textContent === 'Reason').nextElementSibling; return { why: dd.textContent, tip: dd.dataset.tip ?? null, risk: c.querySelector('.risks .pill').textContent, scope: c.querySelector('.kv dd:last-of-type').textContent, allow: c.querySelector('[data-val="allow"]').className };`);
+  assert.deepEqual(look, { why: 'Step 2/2 · Push the branch · Pushing the rebased branch so the PR shows the fix', tip: null, risk: 'force push', scope: 'Ask each time', allow: 'btn btn-danger' });
   // The Worker's conversation names the command on the line above its composer, and Deny there answers.
   const wid = (await app.state()).workers[0].id;
   await app.click(`#side [data-action="open-worker"][data-id="${wid}"]`);
@@ -240,15 +240,26 @@ flow('with two cards waiting, the one not selected clamps its question to 3 line
   const look = () => app.evaluate(`const c = document.querySelector('${Q}'); const q = c.querySelector('.q'); const lh = parseFloat(getComputedStyle(q).lineHeight); return {
     text: q.textContent, lines: Math.round(q.clientHeight / lh), cut: q.scrollHeight > q.clientHeight + 1,
     chevron: getComputedStyle(c.querySelector('[data-fold="more"]')).display !== 'none', fits: c.scrollWidth <= c.clientWidth,
+    more: c.classList.contains('has-more'), open: c.classList.contains('open'),
   };`);
+  const fitted = (on) => app.until(`document.querySelector('${Q}').hasAttribute('data-fitted') === ${on}`, `the question card's chevron ${on ? 'shown' : 'hidden'}`);
+  await fitted(true);
   let c = await look();
   assert.equal(c.text, q);
   assert.deepEqual([c.lines, c.cut, c.chevron, c.fits], [3, true, true, true]);
-  // Selected, it shows the whole question.
-  await app.click(Q);
-  await app.until(`document.querySelector('${Q}').classList.contains('sel')`, 'the question card selected');
+  // Its chevron opens the whole question with the long text, and closes it again.
+  await app.click(`${Q} [data-fold="more"]`);
+  await app.until(`document.querySelector('${Q}').classList.contains('open')`, 'the question card open');
   c = await look();
-  assert.ok(c.lines > 3 && !c.cut, JSON.stringify(c));
+  assert.ok(c.lines > 3 && !c.cut && c.chevron, JSON.stringify(c));
+  await app.click(`${Q} [data-fold="more"]`);
+  await app.until(`!document.querySelector('${Q}').classList.contains('open')`, 'the question card closed');
+  // Selected, it shows the whole question; nothing is cut any more, so only its long text keeps the chevron.
+  await app.click(`${Q} .src`);
+  await app.until(`document.querySelector('${Q}').classList.contains('sel')`, 'the question card selected');
+  await fitted(false);
+  c = await look();
+  assert.ok(c.lines > 3 && !c.cut && c.chevron === c.more, JSON.stringify(c));
 });
 
 flow('a PowerShell delete without a description says what it does, is red, has no "Allow for this task", and shows its short command with no chevron', {}, async (app) => {

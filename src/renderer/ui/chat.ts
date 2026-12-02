@@ -43,6 +43,7 @@ import { ms } from './sidebar';
 import { tookText } from './workers';
 import { colsHtml, markPick, navItems, rove, slotHtml } from './panes';
 import { rerunActs } from './rerun';
+import { fit } from './fit';
 
 export const CI_BADGE: Record<string, [string, Key]> = { passing: ['ok', 'pr.ciPassing'], failing: ['bad', 'pr.ciFailing'], pending: ['run', 'pr.ciPending'] };
 
@@ -713,6 +714,9 @@ export function markDecision(id: string | null) {
     el.classList.toggle('sel', on);
     el.tabIndex = on ? 0 : -1;
     if (on) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current');
+    // Selecting unclamps the card in place; its chevrons are measured again, its height may not change.
+    el.querySelectorAll<HTMLElement>('[data-fit="clamp"]').forEach(fit);
+    if (el.dataset.fit === 'clamp') fit(el);
   });
   document.querySelectorAll<HTMLElement>('#side [data-action="goto-decision"]').forEach((el) => {
     const on = el.dataset.id === id;

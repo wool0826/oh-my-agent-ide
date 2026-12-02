@@ -80,12 +80,14 @@ test('brief: a command the table does not know uses Claude Code\'s description, 
   assert.equal(none.known, false);
 });
 
-test('brief: a permission says why with its plan step, and an always-ask rule comes first as a badge', () => {
+test('brief: a permission says why with its plan step and the Worker\'s words, and an always-ask rule comes first as a badge', () => {
   const steps = [{ title: 'Rebase on main', doneAt: 'x' }, { title: 'Push the branch', doneAt: null }];
   const input = { command: 'git push --force origin feature' };
   const b = permissionBrief(ko, { tool: 'Bash', input, rule: alwaysAskRule('Bash', input, []), steps });
   assert.equal(b.what, '원격에 푸시');
   assert.equal(b.why, '2/2단계 · Push the branch');
+  const said = permissionBrief(en, { tool: 'Bash', input, steps, said: 'Pushing the rebased branch. Then the PR.' });
+  assert.equal(said.why, 'Step 2/2 · Push the branch · Pushing the rebased branch');
   assert.deepEqual(b.tags, [{ kind: 'rule', label: tr('ko', 'ask.forcePush') }, { kind: 'network' }]);
   assert.equal(riskyBrief(b), true);
 });

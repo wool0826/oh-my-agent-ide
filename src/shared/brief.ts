@@ -255,9 +255,10 @@ export function permissionBrief(say: Say, a: {
   const sh = shellOf(a.tool) ? shellBrief(say, a.tool, a.input) : { what: briefLine(toolAction(say, a.tool, a.input)), tags: toolTags(a.tool) };
   const steps = a.steps ?? [];
   const at = steps.findIndex((s) => !s.doneAt);
-  const why = at >= 0 && steps[at].title.trim()
-    ? say('brief.step', { n: at + 1, total: steps.length, step: steps[at].title.trim() })
-    : firstSentence(a.said) ?? '';
+  // The plan step and the Worker's own words both go in: the card has no tooltip that would hold the rest.
+  const step = at >= 0 && steps[at].title.trim() ? say('brief.step', { n: at + 1, total: steps.length, step: steps[at].title.trim() }) : '';
+  const note = firstSentence(a.said) ?? '';
+  const why = [step, note && !(step && step.toLowerCase().includes(note.toLowerCase().replace(/[.!。]$/u, ''))) ? note : ''].filter(Boolean).join(' · ');
   const tags: DecisionBrief['tags'] = sortTags(a.rule ? ['rule', ...sh.tags] : sh.tags).map((kind) => (kind === 'rule' && a.rule ? { kind, label: say(a.rule) } : { kind }));
   return tidyBrief({ what: sh.what, why, risk: '', tags });
 }
