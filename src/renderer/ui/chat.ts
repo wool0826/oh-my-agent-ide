@@ -13,6 +13,7 @@ import { EV_KINDS, TONE_COLOR, evBadge, eventBlocks, type EvBlock, type EvIcon, 
 import { type Key } from '../../shared/i18n';
 import { hasSpend, spendVars, type Spend } from '../../shared/spend';
 import { linkify, reportLinks, type ReportLink } from '../../shared/linkify';
+import { linkSource, resultZones, type ResultZone } from '../../shared/resultCard';
 import { mdInline } from '../../shared/markdown';
 import { busyPrs, mergeWait, type MergeWait } from '../../shared/prMerge';
 import { queuedPrs } from '../../shared/mergeQueue';
@@ -95,16 +96,32 @@ function prChip(x: Task, url: string) {
 
 /**
  * What a result carries, drawn the same on its chat card, its inbox row and the Worker's summary (decision 232): its
- * screenshots as before/after pairs with switches, its other files as chips, then one row with its PR, the URLs its
- * report names, `acts` (buttons the place adds) and its cost. `text` is the report as the place shows it; the task's
- * own summary and the links its report named are read too. `key` names the place, so its switches are its own.
+ * files (screenshots as before/after pairs with switches, the others as chips), its links (its PR, then the URLs its
+ * report names, one to a line) and its cost. `text` is the report as the place shows it; the task's own summary and
+ * the links its report named are read too. `key` names the place, so its switches are its own.
  */
-export function resultParts(x: Task | null, text: string | null | undefined, key: string, acts = '') {
+export function resultParts(x: Task | null, text: string | null | undefined, key: string) {
   const { html: shots, rest } = shotsOf(x?.files ?? [], key);
-  const urls = reportLinks([text, x?.summary, ...(x?.links ?? [])].filter(Boolean).join('\n'), [x?.prUrl]).map(reportLinkHtml);
-  const lead = [x?.prUrl ? prChip(x, x.prUrl) : '', ...urls, acts].join('');
-  const spend = spendHtml(x?.spend, true);
-  return { media: shots + fileChips(rest), row: lead || spend ? `<span class="links racts">${lead}${spend ? `<span class="gap"></span>${spend}` : ''}</span>` : '' };
+  const urls = reportLinks([text, x?.summary, ...(x?.links ?? [])].filter(Boolean).join('\n'), [x?.prUrl]);
+  const rows = [
+    x?.prUrl ? `<span class="lrow">${prChip(x, x.prUrl)}</span>` : '',
+    ...urls.map((l) => { const at = linkSource(l); return `<span class="lrow">${reportLinkHtml(l)}${at ? `<small>${esc(at)}</small>` : ''}</span>`; }),
+  ].join('');
+  return { files: shots + fileChips(rest), nFiles: x?.files.length ?? 0, links: rows, nLinks: urls.length + (x?.prUrl ? 1 : 0), spend: spendHtml(x?.spend, true) };
+}
+
+/** A result's foot: its buttons (and the room a bookmark button will take), then its cost at the far end. */
+export const resultFoot = (acts: string, spend = '') => (acts || spend ? `${acts}<span class="gap"></span>${spend}` : '');
+
+/**
+ * A result's zones (decision 319): `head`, `body`, `files`, `links`, `foot`, each drawn only when it has something.
+ * `count` labels the files and links zones with how many they hold; the narrow inbox row goes without.
+ */
+export function zonesHtml(z: Partial<Record<ResultZone, string>>, count?: { files: number; links: number }) {
+  return resultZones(z).map(({ zone, html }) => {
+    const n = count && (zone === 'files' ? t('res.files', { n: count.files }) : zone === 'links' ? t('res.links', { n: count.links }) : '');
+    return `<div class="rsec rsec-${zone}">${n ? `<span class="zl">${esc(n)}</span>` : ''}${html}</div>`;
+  }).join('');
 }
 
 /** A task's spend, labeled as an API-equivalent estimate. Short: the cost only, tokens on hover. */
@@ -163,9 +180,17 @@ function failureHtml(c: ChatItem) {
   const at = v && !v.allDone ? stepText(t, v, true) : '';
   const why = still ? plainStatus(x.summary) : c.text;
   const last = workerTask(w)?.id === x.id;
-  const go = still && last && lastFailed(w, x) ? `<button type="button" class="btn" data-action="worker-continue" data-id="${esc(w.id)}" aria-label="${esc(t('wk.continueWho', { id: w.id }))}">${t('wk.continue')}</button>` : '';
-  return `<div class="attach fail" data-task="${esc(x.id)}" data-src="card:${esc(x.id)}"><span class="tile">${sym('s-alert', 'c-red')}</span><span class="body"><b>${esc(x.title)}<span class="pill" data-tone="danger">${t('st.failed')}</span></b><span class="sm">${esc([w.id, w.repo ?? t('general'), at, why].filter(Boolean).join(' · '))}</span><span class="links">${go}<a tabindex="0" role="link" data-action="open-worker" data-id="${esc(w.id)}">${t('chat.viewWorker', { id: w.id })}</a>${replyLink(x, why, c.id)}</span></span></div>`;
+  const go = still && last && lastFailed(w, x) ? iconBtn('s-play', t('wk.continueWho', { id: w.id }), `data-action="worker-continue" data-id="${esc(w.id)}"`) : '';
+  const conv = iconBtn('s-chat', t('chat.viewWorker', { id: w.id }), `data-action="open-worker" data-id="${esc(w.id)}"`);
+  return `<div class="attach fail" data-task="${esc(x.id)}" data-src="card:${esc(x.id)}">${zonesHtml({
+    head: `<span class="tile">${sym('s-alert', 'c-red')}</span><b>${esc(x.title)}</b><span class="pill" data-tone="danger">${t('st.failed')}</span>`,
+    body: `<span class="sm">${esc([w.id, w.repo ?? t('general'), at, why].filter(Boolean).join(' · '))}</span>`,
+    foot: resultFoot(go + conv + replyLink(x, why, c.id, true) + MARK_SLOT),
+  })}</div>`;
 }
+
+/** Where a card's bookmark button will go, after its reply button: held empty until bookmarks come. */
+const MARK_SLOT = '<span class="rsec-mark"></span>';
 
 /**
  * "Reply" on a report card: the composer's reply chip quotes the report, and the message is filed under the card.
@@ -321,8 +346,14 @@ export function chatItemHtml(c: ChatItem) {
     case 'result': {
       const x = task(c.ref);
       const conv = x?.workerId ? iconBtn('s-chat', t('chat.viewWorker', { id: x.workerId }), `data-action="open-worker" data-id="${esc(x.workerId)}"`) : '';
-      const p = resultParts(x, c.text, `card:${c.id}`, conv + (x ? replyLink(x, c.text, c.id, true) : ''));
-      return `<div class="attach" data-task="${esc(c.ref ?? '')}"${x ? ` data-src="card:${esc(x.id)}"` : ''}><span class="tile">${resultGlyph(x)}</span><span class="body"><b>${esc(x?.title ?? t('task'))}${resultMeta(x)}</b><span class="sm">${reportText(plainStatus(c.text))}</span>${p.media}${p.row}</span></div>`;
+      const p = resultParts(x, c.text, `card:${c.id}`);
+      return `<div class="attach" data-task="${esc(c.ref ?? '')}"${x ? ` data-src="card:${esc(x.id)}"` : ''}>${zonesHtml({
+        head: `<span class="tile">${resultGlyph(x)}</span><b>${esc(x?.title ?? t('task'))}</b>${resultMeta(x)}`,
+        body: `<span class="sm">${reportText(plainStatus(c.text))}</span>`,
+        files: p.files,
+        links: p.links,
+        foot: resultFoot(conv + (x ? replyLink(x, c.text, c.id, true) + MARK_SLOT : ''), p.spend),
+      }, { files: p.nFiles, links: p.nLinks })}</div>`;
     }
   }
 }
@@ -1032,7 +1063,9 @@ export function renderChatInspector() {
         const x = task(c.ref);
         const p = resultParts(x, c.text, `res:${c.id}`);
         const run = rerunActs(x);
-        return `<div class="res${run ? ' can-run' : ''}" data-task="${esc(c.ref ?? '')}" data-nav="res:${esc(c.id)}" data-id="${esc(c.id)}"${run ? ' data-ctx="result"' : ''} tabindex="-1"><span class="tile">${resultGlyph(x, c.kind === 'error')}</span><span class="body"><span class="res-t"><b>${esc(x?.title ?? t('task'))}</b><time datetime="${esc(c.ts)}" data-tip="${esc(hhmm(c.ts))}">${when(c.ts)}</time></span>${resultMeta(x)}${resultSummary(c)}${p.media}${p.row}</span><span class="row-acts">${run}${rowXHtml('result', c.id)}</span></div>`;
+        // The narrow row keeps the card's order without its labels; its cost ends the links' line.
+        const zones = zonesHtml({ files: p.files, links: p.links || p.spend ? resultFoot(p.links, p.spend) : '' });
+        return `<div class="res${run ? ' can-run' : ''}" data-task="${esc(c.ref ?? '')}" data-nav="res:${esc(c.id)}" data-id="${esc(c.id)}"${run ? ' data-ctx="result"' : ''} tabindex="-1"><span class="tile">${resultGlyph(x, c.kind === 'error')}</span><span class="body"><span class="res-t"><b>${esc(x?.title ?? t('task'))}</b><time datetime="${esc(c.ts)}" data-tip="${esc(hhmm(c.ts))}">${when(c.ts)}</time></span>${resultMeta(x)}${resultSummary(c)}${zones}</span><span class="row-acts">${run}${rowXHtml('result', c.id)}</span></div>`;
       }).join('')}${results.more}</div></div>`;
     }
     if (autos.items.length) html += `<div class="sect"><div class="ins-h"><b role="heading" aria-level="2">${t('ins.auto')}</b><span class="gap"></span>${clearAllHtml('auto')}</div><div class="group">${autos.items.map(aaHtml).join('')}${autos.more}</div></div>`;

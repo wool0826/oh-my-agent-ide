@@ -1,0 +1,27 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { RESULT_ZONES, linkSource, resultZones } from '../src/shared/resultCard';
+
+test('resultCard: the zones go head, body, files, links, foot', () => {
+  assert.deepEqual([...RESULT_ZONES], ['head', 'body', 'files', 'links', 'foot']);
+  const z = resultZones({ foot: 'f', links: 'l', head: 'h', files: 'fi', body: 'b' });
+  assert.deepEqual(z.map((x) => x.zone), ['head', 'body', 'files', 'links', 'foot']);
+  assert.deepEqual(z.map((x) => x.html), ['h', 'b', 'fi', 'l', 'f']);
+});
+
+test('resultCard: a zone with nothing in it is left out', () => {
+  assert.deepEqual(resultZones({ head: 'h', body: '', files: undefined, links: '  ', foot: null }).map((x) => x.zone), ['head']);
+  assert.deepEqual(resultZones({}), []);
+});
+
+test('resultCard: a link shows its host beside a name that is not the host', () => {
+  assert.equal(linkSource({ kind: 'artifact', url: 'https://claude.ai/artifact/abc', name: 'Release notes' }), 'claude.ai');
+  assert.equal(linkSource({ kind: 'artifact', url: 'https://claude.ai/artifact/abc', name: '' }), 'claude.ai');
+  assert.equal(linkSource({ kind: 'link', url: 'https://www.example.com/a', name: 'Notes' }), 'example.com');
+});
+
+test('resultCard: no host for a link named by its host, a PR, or an address that does not parse', () => {
+  assert.equal(linkSource({ kind: 'link', url: 'https://example.com/notes', name: 'example.com' }), '');
+  assert.equal(linkSource({ kind: 'pr', url: 'https://github.com/o/r/pull/7', name: '7' }), '');
+  assert.equal(linkSource({ kind: 'link', url: 'not a url', name: 'x' }), '');
+});
