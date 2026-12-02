@@ -8,6 +8,7 @@ import { store } from '../store';
 import { workerMemoryDigest } from '../memory';
 import { type Task, type Worker } from '../../shared/types';
 import { connectorPrompt } from './connectors';
+import { SHELL_DESC_RULE } from './workerText';
 import { resultLinkList } from '../../shared/linkify';
 import { prCandidates } from '../../shared/prOwner';
 
@@ -60,6 +61,7 @@ export function workerPrompt(w: Worker, codex = false) {
       : '- Find the place with Grep or Glob, then Read only that range (offset and limit). Do not print whole files with cat, sed or Get-Content, and do not read again what you already read or just edited.',
     '- Keep command output short: pipe long output through tail or head, and look at `git diff --stat` before the diff of one file.',
     '- Make independent tool calls in the same step, not one at a time.',
+    ...(codex ? [] : [SHELL_DESC_RULE]),
     '',
     'Code tasks:',
     '- The current folder is a git worktree of the repository. Create the branch named in the task message from the default branch and work there.',

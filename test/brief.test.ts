@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { tr } from '../src/shared/i18n';
 import type { Say } from '../src/shared/askWhy';
-import { BRIEF_KEEP, briefLine, briefText, cardBrief, tidyBrief, dispatcherBrief, permissionBrief, riskyBrief, shellBrief } from '../src/shared/brief';
+import { BRIEF_KEEP, briefLine, briefText, cardBrief, descParts, lastWords, needsGuess, tidyBrief, withGuess, dispatcherBrief, permissionBrief, riskyBrief, shellBrief } from '../src/shared/brief';
 import { alwaysAskRule } from '../src/main/agents/permissions';
 
 const en: Say = (k, v) => tr('en', k, v);
@@ -80,23 +80,55 @@ test('brief: a command the table does not know uses Claude Code\'s description, 
   assert.equal(none.known, false);
 });
 
-test('brief: a permission says why with its plan step and the Worker\'s words, and an always-ask rule comes first as a badge', () => {
+test('brief: a permission keeps its plan step on its own row, why it was asked, and an always-ask rule first as a badge', () => {
   const steps = [{ title: 'Rebase on main', doneAt: 'x' }, { title: 'Push the branch', doneAt: null }];
   const input = { command: 'git push --force origin feature' };
-  const b = permissionBrief(ko, { tool: 'Bash', input, rule: alwaysAskRule('Bash', input, []), steps });
-  assert.equal(b.what, '원격에 푸시');
-  assert.equal(b.why, '2/2단계 · Push the branch');
-  const said = permissionBrief(en, { tool: 'Bash', input, steps, said: 'Pushing the rebased branch. Then the PR.' });
-  assert.equal(said.why, 'Step 2/2 · Push the branch · Pushing the rebased branch');
+  const b = permissionBrief(ko, { tool: 'Bash', input, rule: alwaysAskRule('Bash', input, []), steps, asked: 'Always asked.' });
+  assert.deepEqual([b.what, b.why, b.step, b.asked], ['원격에 푸시', '', '2/2 · Push the branch', 'Always asked']);
   assert.deepEqual(b.tags, [{ kind: 'rule', label: tr('ko', 'ask.forcePush') }, { kind: 'network' }]);
   assert.equal(riskyBrief(b), true);
+  assert.equal(needsGuess(b), true);
 });
 
-test('brief: without a plan step the why is the Worker\'s last sentence, and a file edit is a write', () => {
-  const b = permissionBrief(en, { tool: 'Edit', input: { file_path: 'C:/r/src/a.ts' }, said: 'Fixing the import order. Then tests.' });
-  assert.equal(b.why, 'Fixing the import order');
+test('brief: a two-part shell description is the why and the expected result', () => {
+  const input = { command: 'npx playwright install chromium', description: 'e2e needs the Chromium build that is not installed -> downloads about 300 MB to the Playwright cache.' };
+  const b = permissionBrief(en, { tool: 'Bash', input, said: 'Something else entirely.' });
+  assert.deepEqual([b.why, b.out], ['e2e needs the Chromium build that is not installed', 'downloads about 300 MB to the Playwright cache']);
+  assert.equal(needsGuess(b), false);
+  assert.deepEqual(descParts('Why → what'), { why: 'Why', out: 'what' });
+  assert.equal(descParts('Rebuild the frob index.'), null);
+  // A command the table does not know is named by what it changes.
+  assert.equal(shellBrief(en, 'Bash', { command: 'frob --all', description: 'The index is stale -> rebuilds the frob index' }).what, 'rebuilds the frob index');
+});
+
+test('brief: without a description the why is the Worker\'s last paragraph, two sentences at most; Codex\'s reason comes first', () => {
+  const said = 'Looked at the tests.\n\nThe import order breaks the build. Fixing it in a.ts now. Then the tests. Okay?';
+  const b = permissionBrief(en, { tool: 'Edit', input: { file_path: 'C:/r/src/a.ts' }, said });
+  assert.equal(b.why, 'The import order breaks the build. Fixing it in a.ts now');
   assert.deepEqual(kinds(b), ['write']);
   assert.equal(riskyBrief(b), false);
+  assert.equal(permissionBrief(en, { tool: 'Bash', input: { command: 'npm ci' }, said, reason: 'Needs network to install.' }).why, 'Needs network to install');
+  assert.equal(lastWords('Should I go on?'), '');
+  assert.equal(lastWords('ok'), '');
+});
+
+test('brief: the small model\'s guess fills the why, and the result only when the Worker gave none; both marked', () => {
+  const b = permissionBrief(en, { tool: 'Bash', input: { command: 'npm ci' } });
+  assert.equal(needsGuess(b), true);
+  const g = withGuess({ ...b, guessing: true }, { why: 'Dependencies are missing.', out: 'Installs node_modules.' });
+  assert.deepEqual([g.why, g.out, g.guessed, g.guessing], ['Dependencies are missing', 'Installs node_modules', ['why', 'out'], undefined]);
+  assert.equal(needsGuess(g), false);
+  const kept = withGuess({ ...b, out: 'Own result' }, { why: 'w', out: 'o' });
+  assert.deepEqual([kept.out, kept.guessed], ['Own result', ['why']]);
+  // No guess: the card stops waiting and shows that the Worker gave no reason.
+  const none = withGuess({ ...b, guessing: true }, null);
+  assert.deepEqual([none.why, none.guessing, none.guessed], ['', undefined, undefined]);
+});
+
+test('brief: a card waits for a guess only while it has no why, and keeps a guessed mark only on a field it has', () => {
+  assert.equal(tidyBrief({ what: 'w', why: '', risk: '', guessing: true }).guessing, true);
+  assert.equal(tidyBrief({ what: 'w', why: 'Own reason', risk: '', guessing: true }).guessing, undefined);
+  assert.deepEqual(tidyBrief({ what: 'w', why: 'g', risk: '', guessed: ['why', 'out'] }).guessed, ['why']);
 });
 
 test('brief: the Dispatcher\'s fields are plain text, and what falls back to its context', () => {

@@ -801,7 +801,6 @@ export function decisionHtml(d: Decision, inWorker = false) {
   const keys = decisionKeys(d);
   const kbd = (val: string) => !inWorker && keys.has(val) ? `<kbd aria-hidden="true">${esc(keys.get(val)!)}</kbd>` : '';
   const b = cardBrief(t, d);
-  const tip = (s: string | null | undefined) => s ? ` data-tip="${esc(s)}"` : '';
   // A card in its Worker's panel is shown whole; in the inbox, the selected card or the only one.
   const full = inWorker ? ' full' : '';
   const label = t('dec.card', { kind: t(`dec.kind.${decisionKind(d)}` as Key), who });
@@ -818,12 +817,19 @@ export function decisionHtml(d: Decision, inWorker = false) {
     const danger = tags.some((g) => g.kind === 'delete' || g.kind === 'rule');
     const scope = danger ? undefined : d.options.find((o) => o.label === ALLOW_TASK);
     const pills = tags.map((g) => { const [tone, icon] = TAG_LOOK[g.kind]; return `<span class="pill"${pillTone(tone)}>${sym(icon)}${esc(g.label ?? t(`risk.tag.${g.kind}` as Key))}</span>`; }).join('');
-    const row = (key: Key, v: string, cls = 'clamp', tipText?: string | null) => v ? `<dt>${t(key)}</dt><dd class="${cls}"${tip(tipText)}>${v}</dd>` : '';
+    const row = (key: Key, v: string, cls = 'clamp') => v ? `<dt>${t(key)}</dt><dd class="${cls}">${v}</dd>` : '';
+    // A line the small model wrote is dim with its mark; while it writes, the reason row waits (decision 318).
+    const mark = `<span class="guess-mark" role="img" aria-label="${esc(t('brief.guess'))}" data-tip="${esc(t('brief.guess'))}">${sym('s-sparkle')}</span>`;
+    const guessed = (k: 'why' | 'out', v: string) => b.guessed?.includes(k) ? `${mark}${esc(v)}` : esc(v);
+    const why = b.why ? row('brief.reason', guessed('why', b.why), `clamp${b.guessed?.includes('why') ? ' guess' : ''}`)
+      : b.guessing ? row('brief.reason', mark, 'guess wait')
+      : row('brief.reason', esc(t('brief.noReason')), 'none');
+    const out = b.out ? row('brief.expect', guessed('out', b.out), `clamp${b.guessed?.includes('out') ? ' guess' : ''}`) : '';
     const open = foldOpen('cmd', d.id);
     // The command shows its first lines; the chevron is there only when there is more (data-fit="clamp").
     return `<div class="dec perm${sel ? ' sel' : ''}${full}" id="${id}"${card}>
     ${head}
-    <dl class="kv">${row('brief.action', esc(b.what), 'clamp w')}${row('brief.reason', esc(b.why))}${row('brief.risk', `<span class="risks">${pills}</span>`, 'risks-dd', d.reason?.why)}${row('brief.scope', scope?.description ? `<code>${esc(scope.description)}</code>` : esc(t('brief.everyTime')))}</dl>
+    <dl class="kv">${row('brief.action', esc(b.what), 'clamp w')}${why}${out}${row('brief.asked', esc(b.asked ?? d.reason?.why ?? ''))}${row('brief.stepRow', esc(b.step ?? ''))}${row('brief.risk', `<span class="risks">${pills}</span>`, 'risks-dd')}${row('brief.scope', scope?.description ? `<code>${esc(scope.description)}</code>` : esc(t('brief.everyTime')))}</dl>
     ${d.code ? `<div class="cmd${open ? ' open' : ''}" data-fit="clamp"><code><span class="clamp">${esc(d.code)}</span></code>${foldBtn('cmd', d, t('dec.cmdOpen'))}</div>` : ''}
     ${hold}
     <div class="btns perm" data-fit="stack">${btn(DENY, t('deny'))}${scope ? btn(ALLOW_TASK, t('allowTask')) : ''}${btn(ALLOW, t('allowOnce'), danger ? ' btn-danger' : ' btn-primary')}</div>

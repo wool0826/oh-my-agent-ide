@@ -314,6 +314,14 @@ export interface DecisionBrief {
   risk: string;
   /** What comes of it: a plan's OUTPUT, the Dispatcher's outcome. */
   out?: string;
+  /** permission: why it came to the user, not decided on its own (an always-ask rule, a path outside, auto mode unsure). */
+  asked?: string;
+  /** permission: the task's current plan step, "n/total · title". */
+  step?: string;
+  /** Fields the small model wrote because the Worker gave none (src/main/agents/permissionGuess.ts); the card marks them. */
+  guessed?: ('why' | 'out')[];
+  /** The small model is still writing the why. */
+  guessing?: boolean;
   /** permission: risk badges in order, strongest first. */
   tags?: { kind: RiskTag; label?: string }[];
 }

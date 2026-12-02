@@ -100,7 +100,7 @@ for (const theme of ['dark', 'light']) {
     await app.say(['Hello', '@fake task - Write the release notes', '@@fake result Wrote the release notes for 0.7.0.'].join('\n'));
     await app.until("window.ide.call('state').then((s) => s.tasks.some((t) => t.status === 'done'))", 'the first task done');
     await app.say(['@fake task - Update the changelog', '@@fake permission npm install left-pad'].join('\n'));
-    await app.until("!!document.querySelector('#chat-ins .dec')", 'the decision waiting');
+    await app.until("!!document.querySelector('#chat-ins .dec .kv dd.guess:not(.wait)')", 'the decision waiting, with its guessed reason');
     await freeze(app);
     const misses = [];
     const shot = (screen, clip) => look(app, `${screen}-${theme}`, misses, clip);
