@@ -20,18 +20,23 @@ const BY_KEY: Record<FileGroupBy, Key> = { date: 'files.byDate', worker: 'files.
 const missing = new Set<string>();
 const asked = new Set<string>();
 let asking = false;
+/** Rows came on screen while a check ran: draw again after it, so they are asked too. */
+let again = false;
 
 /** Asks main which of the rows on screen are gone, then draws the tab again if any is. */
 function checkMissing(list: FileEntry[], redraw: () => void) {
   const ask = list.map((f) => f.path).filter((p) => !asked.has(p));
-  if (!ask.length || asking) return;
+  if (!ask.length) return;
+  if (asking) { again = true; return; }
   asking = true;
   for (const p of ask) asked.add(p);
-  void call<string[]>('files:missing', ask).then((gone) => {
+  void call<string[]>('files:missing', ask).catch(() => [] as string[]).then((gone) => {
     asking = false;
-    if (!gone?.length) return;
-    for (const p of gone) missing.add(p);
-    if (ui.insTab === 'files') redraw();
+    for (const p of gone ?? []) missing.add(p);
+    // Draw again when some are gone, or when rows came on screen (a new page) while this was asked.
+    const more = again;
+    again = false;
+    if (ui.insTab === 'files' && (gone?.length || more)) redraw();
   });
 }
 

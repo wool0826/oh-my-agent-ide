@@ -40,7 +40,8 @@ export function registerAppIpc() {
   // The Files tab (decision 320): which of the files it shows are gone, so their rows are dimmed and do not open.
   handle('files:missing', async (list: unknown) => {
     const ps = Array.isArray(list) ? list.filter((p): p is string => typeof p === 'string').slice(0, 500) : [];
-    const gone = await Promise.all(ps.map((p) => fs.promises.access(p).then(() => false, () => true)));
+    // A relative path would be read against the app's own folder: not known, so not called gone.
+    const gone = await Promise.all(ps.map((p) => (path.isAbsolute(p) ? fs.promises.access(p).then(() => false, () => true) : false)));
     return ps.filter((_, i) => gone[i]);
   });
   handle('app:version', () => app.getVersion());
