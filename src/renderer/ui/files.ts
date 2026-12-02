@@ -1,4 +1,4 @@
-// The right sidebar's Files tab (item 8 of T-0215, decision 320): every file the Workers reported (Task.files),
+// The right sidebar's Files tab (item 8 of T-0215, decision 321): every file the Workers reported (Task.files),
 // newest first, in groups by date, Worker or task, with a search. A row opens its file (an image in the app's
 // viewer); its buttons show it in its folder or copy its path. A file that is gone is dimmed and does not open.
 import { FILE_GROUPS, fileDay, fileEntries, filterFiles, groupFiles, type FileDay, type FileEntry, type FileGroupBy } from '../../shared/fileList';

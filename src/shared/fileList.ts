@@ -1,4 +1,4 @@
-// The files Workers made (item 8 of T-0215, decision 320): every task's reported files (Task.files, from FILE: lines)
+// The files Workers made (item 8 of T-0215, decision 321): every task's reported files (Task.files, from FILE: lines)
 // as one list, newest first, for the right sidebar's Files tab. Nothing new is stored: the list is made from the tasks.
 import type { Task } from './types';
 

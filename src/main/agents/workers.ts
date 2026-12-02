@@ -170,7 +170,7 @@ export class WorkerManager {
     const acc = own && own.provider === provider && accounts.isFree(own.id) ? own : accounts.pick(undefined, provider);
     if (!acc) return null;
     const memDir = workerMemoryDir(w);
-    // A repository Worker saves a task's files outside its worktree (decision 320): that folder is its to write too.
+    // A repository Worker saves a task's files outside its worktree (decision 321): that folder is its to write too.
     const out = outputRoot(w.id);
     ensureDir(out);
     const outside = path.resolve(out) === path.resolve(w.cwd) ? [] : [out];

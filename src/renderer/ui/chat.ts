@@ -1039,7 +1039,7 @@ export function renderChatInspector() {
   const nav = was && root.contains(was) && was.matches('[data-nav]') && !card ? was.dataset.nav ?? null : null;
   keepInputs(root, () => {
     const pending = s.decisions.filter((d) => d.status === 'pending');
-    // The tabs not chosen show only their icon, so all of them fit at any width (decision 320); the label is their tip.
+    // The tabs not chosen show only their icon, so all of them fit at any width (decision 321); the label is their tip.
     const tab = (v: InsTab, label: string, icon: string, n = 0) => `<button type="button" role="tab" id="ins-tab-${v}" aria-controls="ins-panel" data-action="ins-tab" data-v="${v}" data-tip="${label}" data-tip-clip aria-selected="${ui.insTab === v}" tabindex="${ui.insTab === v ? 0 : -1}">${sym(icon, 'ti')}<span class="tl">${label}</span>${n ? `<span class="count"${v === 'inbox' ? ' id="tab-count"' : ''}>${n}</span>` : ''}</button>`;
     // The inbox tab counts what waits for the user, so a decision is seen from the Memos tab too.
     const tabs = `<div class="seg ins-tabs" role="tablist" aria-label="${t('ins.tabs')}">${tab('inbox', t('ins.tabInbox'), 's-bell', pending.length)}${tab('memo', t('ins.tabMemo'), 's-pencil')}${tab('files', t('ins.tabFiles'), 's-doc')}${tab('auto', t('ins.tabAuto'), 's-refresh')}${tab('script', t('ins.tabScript'), 's-term')}</div>`;

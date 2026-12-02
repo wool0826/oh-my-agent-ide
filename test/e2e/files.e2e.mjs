@@ -1,4 +1,4 @@
-// End-to-end flow for the right sidebar's Files tab (item 8 of T-0215, decision 320): every file the Workers reported
+// End-to-end flow for the right sidebar's Files tab (item 8 of T-0215, decision 321): every file the Workers reported
 // on FILE: lines, newest first in groups, with a search, opening, and a dimmed row for a file that is gone. Run with
 // `npm run e2e`.
 import assert from 'node:assert/strict';

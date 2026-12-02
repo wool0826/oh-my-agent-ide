@@ -37,7 +37,7 @@ export function registerAppIpc() {
   handle('open:with', (what: OpenWhat, folder: string) => openWith(what, String(folder ?? '')));
   handle('open:editors', () => editorsFound());
   handle('open:exists', (folder: string) => { try { return fs.statSync(String(folder)).isDirectory(); } catch { return false; } });
-  // The Files tab (decision 320): which of the files it shows are gone, so their rows are dimmed and do not open.
+  // The Files tab (decision 321): which of the files it shows are gone, so their rows are dimmed and do not open.
   handle('files:missing', async (list: unknown) => {
     const ps = Array.isArray(list) ? list.filter((p): p is string => typeof p === 'string').slice(0, 500) : [];
     // A relative path would be read against the app's own folder: not known, so not called gone.

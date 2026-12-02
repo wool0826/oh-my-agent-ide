@@ -710,7 +710,7 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 :is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .sh-cwd,
   a[data-action="reveal"], a[data-action="open-settings"], a[data-action="open-chat"], a[data-action^="shell-"])::after { content: ''; position: absolute; left: 50%; top: 50%; width: 100%; min-width: 24px; height: 24px; translate: -50% -50%; }
 
-/* The chat view's right sidebar's tabs (decision 320): the chosen one shows its icon and label, the others only their
+/* The chat view's right sidebar's tabs (decision 321): the chosen one shows its icon and label, the others only their
    icon (the label is their tip and stays for screen readers), so all of them fit at any width. */
 .seg.ins-tabs { display: flex; flex: none; flex-wrap: nowrap; width: 100%; max-width: 360px; margin-inline: auto; }
 .ins-tabs button { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-6); padding: 0 var(--space-8); }
