@@ -831,7 +831,7 @@ export function decisionHtml(d: Decision, inWorker = false) {
   }
   const sum = d.source === 'plan' ? d.summary : null;
   const title = d.source === 'plan' && d.taskId ? t('brief.planTitle', { id: d.taskId }) : d.title;
-  // Each field is whole; a card that is not open clamps it to a few lines (decision 311).
+  // Each field is whole; a card that is not open clamps it to a few lines (decision 312).
   const row = (key: Key, v: string | undefined, cls = '') => v ? `<dt>${t(key)}</dt><dd class="clamp${cls}">${esc(v)}</dd>` : '';
   const rows = `${row('brief.what', b.what)}${row('brief.why', b.why)}${row('brief.risk', b.risk, ' risk')}${row('brief.out', b.out)}`;
   // Everything longer than a line: the reason's sentences, the detail, a plan's lines and the plan itself.
