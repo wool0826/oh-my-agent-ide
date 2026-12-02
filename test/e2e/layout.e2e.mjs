@@ -184,7 +184,7 @@ flow('step rows grow with the text, link rows take a click 24px high, and a narr
   await app.size(1200, 760);
   await app.say(['Hello', '@fake task - First task with a rather long title that goes on', '@@fake steps Read the code | Write the change | Run the tests | Open the PR', '@@fake step 2',
     '@@fake permission Bash: npm test', '@fake task - Second', '@@fake result Done.', '@@fake link https://example.com/notes'].join('\n'));
-  await app.until("document.querySelectorAll('#chat-ins .dec').length === 1 && !!document.querySelector('#side .stp .s') && !!document.querySelector('#chat-thread .links a')", 'a decision, a step list and a result');
+  await app.until("document.querySelectorAll('#chat-ins .dec').length === 1 && !!document.querySelector('#side .stp .s') && !!document.querySelector('#chat-thread .rsec-links a')", 'a decision, a step list and a result');
   // The largest text: a step's row is as high as its text, and the list is as high as its rows.
   const steps = JSON.parse(await app.evaluate(`const stp = document.querySelector('#side .stp');
     return JSON.stringify({ n: Number(getComputedStyle(stp).getPropertyValue('--n')), box: stp.getBoundingClientRect().height,
@@ -200,7 +200,7 @@ flow('step rows grow with the text, link rows take a click 24px high, and a narr
   // At the usual size a link row is one text line high, and the click is taken 11px above and below its middle.
   await app.evaluate("document.documentElement.style.setProperty('--ui-font-size', '13px'); return 1;");
   const hits = await app.evaluate(`const out = [];
-    for (const el of document.querySelectorAll('#chat-thread .links a, #chat-thread .linkbtn')) {
+    for (const el of document.querySelectorAll('#chat-thread .rsec-links a, #chat-thread .linkbtn')) {
       const r = el.getBoundingClientRect();
       if (!r.width) continue;
       const cx = r.left + r.width / 2, cy = r.top + r.height / 2;

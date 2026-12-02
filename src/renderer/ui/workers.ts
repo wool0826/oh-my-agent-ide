@@ -23,7 +23,7 @@ import { stepView, type StepView } from '../../shared/steps';
 import { askLine, plainStatus, stateCounts, workerLine, workerState, type WorkerState } from '../../shared/workerState';
 import { PAGE, threadStart } from '../../shared/paging';
 import { type WorkerFilter } from '../../shared/history';
-import { decisionHint, decisionHtml, prBadges, reportLinkHtml, resultParts, tickDecisions, updateSendButton } from './chat';
+import { decisionHint, decisionHtml, prBadges, reportLinkHtml, resultFoot, resultParts, tickDecisions, updateSendButton, zonesHtml } from './chat';
 import { linkUrl, linkify, reportLinks, shortUrls } from '../../shared/linkify';
 import { openPop } from './controls';
 import { layerClose, layerOpen } from './layer';
@@ -310,15 +310,14 @@ export function renderSummary(w: Worker, root = $('#ws-sum')) {
     const meta = [x.finishedAt ? hhmm(x.finishedAt) : x.startedAt ? hhmm(x.startedAt) : '', mins !== null ? t('sum.took', { t: tookText(mins) }) : '', sv ? t('sum.steps', { done: sv.done, total: sv.total }) : ''].filter(Boolean).join(' · ');
     const parts = resultParts(x, null, `sum:${x.id}`);
     const tn = x.status === 'failed' && !x.stopped ? 'danger' : x.status === 'running' ? 'accent' : x.status === 'pr_open' ? 'pr-open' : x.status === 'done' ? 'success' : '';
-    return `<article class="sum-task" data-task="${esc(x.id)}">
-      <header><b>${esc(x.id)} ${esc(x.title)}</b><span class="pill"${pillTone(tn)}>${taskLabel(x)}</span></header>
-      ${meta ? `<small class="sum-meta">${esc(meta)}</small>` : ''}
-      ${taskTimeHtml(x)}
-      <details class="sum-ask"><summary><svg aria-hidden="true"><use href="#s-chev"/></svg>${t('sum.asked')}</summary><div class="sum-prompt">${esc(x.prompt.trim())}</div></details>
-      ${x.summary ? `<div class="sum-report">${md(x.summary)}</div>` : ''}
-      ${parts.media}${parts.row}
-      ${taskPermsHtml(x)}
-    </article>`;
+    // The result card's zones (decision 319); what was asked and the permissions it took fold inside the body.
+    return `<article class="sum-task" data-task="${esc(x.id)}">${zonesHtml({
+      head: `<header><b>${esc(x.id)} ${esc(x.title)}</b><span class="pill"${pillTone(tn)}>${taskLabel(x)}</span></header>${meta ? `<small class="sum-meta">${esc(meta)}</small>` : ''}${taskTimeHtml(x)}`,
+      body: `<details class="sum-ask"><summary><svg aria-hidden="true"><use href="#s-chev"/></svg>${t('sum.asked')}</summary><div class="sum-prompt">${esc(x.prompt.trim())}</div></details>${x.summary ? `<div class="sum-report">${md(x.summary)}</div>` : ''}${taskPermsHtml(x)}`,
+      files: parts.files,
+      links: parts.links,
+      foot: resultFoot('', parts.spend),
+    }, { files: parts.nFiles, links: parts.nLinks })}</article>`;
   }).join('');
   // Folds stay open over a re-render: each by its task and its place on the card.
   const foldKey = (d: HTMLDetailsElement) => { const a = d.closest('article'); return `${a?.dataset.task}:${a ? [...a.querySelectorAll('details')].indexOf(d) : -1}`; };

@@ -422,22 +422,36 @@ button.ctx .pill { margin-left: var(--space-2); }
 .event.self .chev { width: 7px; height: 11px; flex: none; align-self: center; color: var(--text-tertiary); }
 .event.err { color: var(--danger-text); }
 .event.mine b { color: var(--text-primary); }
-.attach { align-self: flex-start; width: min(560px, 78%); background: var(--surface-card); -webkit-backdrop-filter: var(--blur-panel); backdrop-filter: var(--blur-panel); box-shadow: var(--rim); border-radius: var(--radius-xl); padding: var(--space-12) var(--space-16); display: flex; gap: var(--space-10); }
-.attach .tile { font-size: var(--fs-glyph); margin-top: 1px; }
-.attach .body { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
-.attach .body b { font-size: var(--fs-body); font-weight: 600; }
-.attach .body .sm { font-size: var(--fs-caption); color: var(--text-secondary); user-select: text; overflow-wrap: anywhere; }
-.attach .links { display: flex; flex-wrap: wrap; gap: var(--space-8) var(--space-12); font-size: var(--fs-caption); }
-/* A failed task: the alert tile and the "Failed" pill say so, not an edge colour. Continue sits with the links. */
-.attach.fail .body b { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-4) var(--space-8); }
-.attach.fail .links { align-items: center; margin-top: var(--space-6); }
-.attach .body .spend, .res .body .spend, .ctxmenu .note .spend { font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.attach { align-self: flex-start; width: min(560px, 78%); background: var(--surface-card); -webkit-backdrop-filter: var(--blur-panel); backdrop-filter: var(--blur-panel); box-shadow: var(--rim); border-radius: var(--radius-xl); display: flex; flex-direction: column; }
+.attach .tile { font-size: var(--fs-glyph); }
+.attach .sm { font-size: var(--fs-caption); color: var(--text-secondary); user-select: text; overflow-wrap: anywhere; }
+.attach .spend, .res .body .spend, .ctxmenu .note .spend { font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 .tile { width: 22px; display: grid; place-items: start center; flex: none; }
 /* How a result went (R1): how long, how much of the plan. */
 .rmeta { font-size: var(--fs-caption2); font-weight: 400; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
-.attach .body b .rmeta { margin-left: var(--space-8); }
 .res .body .rmeta { font-size: var(--fs-caption2); color: var(--text-tertiary); }
 .res .body .linkbtn { font-size: var(--fs-caption2); }
+/* A result in zones (decision 319): head, body, files, links, foot, split by hairlines, the same on the chat card, a
+   failed task's card and the Worker's summary. The foot is a sunken band: buttons at the start, the cost at the end. */
+.rsec { display: flex; flex-direction: column; gap: var(--space-6); min-width: 0; padding: var(--space-10) var(--space-16); }
+.rsec + .rsec { border-top: .5px solid var(--border-subtle); }
+.attach .rsec-head { flex-direction: row; align-items: center; gap: var(--space-8); }
+.attach .rsec-head > b { flex: 1; min-width: 0; font-size: var(--fs-body); font-weight: 600; overflow-wrap: anywhere; }
+.attach .rsec-head > .rmeta, .attach .rsec-head > .pill { flex: none; }
+.zl { font-size: var(--fs-caption2); font-weight: 600; color: var(--text-tertiary); }
+.rsec .shots, .rsec .rfiles { margin-top: 0; }
+.rsec-links .lrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-8); min-width: 0; font-size: var(--fs-caption); }
+.rsec-links .lrow > a[role="link"]:not(.prchip) { min-width: 0; color: var(--text-link); cursor: pointer; overflow-wrap: anywhere; }
+.rsec-links .lrow > small { font-size: var(--fs-caption2); color: var(--text-tertiary); white-space: nowrap; }
+.rsec-foot { flex-direction: row; align-items: center; gap: var(--space-2); padding-block: var(--space-4); background: var(--surface-sunken); border-radius: 0 0 var(--radius-xl) var(--radius-xl); }
+.rsec-foot .gap, .rsec-links .gap { flex: 1; }
+.rsec-foot .btn-icon { color: var(--text-secondary); }
+.rsec-mark:empty { display: none; }
+/* The narrow inbox row: the same order without labels, lines or padding; its links run on one wrapping line. */
+.res .rsec { padding: 0; border: 0; gap: var(--space-4); margin-top: var(--space-6); }
+.res .rsec-links { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-8); font-size: var(--fs-caption); }
+.res .rsec-links .lrow { display: contents; }
+.res .rsec-links .lrow > small { display: none; }
 /* A run of hand-outs (C1): one card listing the tasks and where each stands now; it folds to its heading once all are done. */
 .hand { align-self: flex-start; width: min(560px, 92%); background: var(--surface-card); box-shadow: var(--rim); border-radius: var(--radius-xl); padding: var(--space-6); display: flex; flex-direction: column; }
 .hand-h { display: flex; align-items: center; gap: var(--space-8); width: 100%; padding: var(--space-4) var(--space-8); border: 0; border-radius: var(--radius-md); background: none; font: inherit; font-size: var(--fs-caption); color: var(--text-secondary); text-align: left; cursor: pointer; min-width: 0; }
@@ -691,9 +705,9 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .linkbtn:focus-visible { outline: var(--focus-outline); outline-offset: 1px; border-radius: var(--radius-xs); }
 /* A link that stands in a row or a meta line is one text line high. It keeps its look, and what takes the click
    is 24px high and at least as wide. Links inside the sentences of a message keep the line's height. */
-:is(.linkbtn, .links a, .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .sh-cwd,
+:is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .sh-cwd,
   a[data-action="reveal"], a[data-action="open-settings"], a[data-action="open-chat"], a[data-action^="shell-"]) { position: relative; }
-:is(.linkbtn, .links a, .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .sh-cwd,
+:is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .sh-cwd,
   a[data-action="reveal"], a[data-action="open-settings"], a[data-action="open-chat"], a[data-action^="shell-"])::after { content: ''; position: absolute; left: 50%; top: 50%; width: 100%; min-width: 24px; height: 24px; translate: -50% -50%; }
 
 /* The chat view's right sidebar has two tabs: the inbox, and the user's memos. */
@@ -1503,7 +1517,7 @@ b.minus { color: var(--diff-del-text); font-weight: 600; }
 .shots { display: flex; flex-direction: column; gap: var(--space-10); max-width: 560px; margin-top: var(--space-6); }
 .shot-set { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 .shot-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); min-width: 0; }
-.shot-row > b, .attach .body .shot-row > b { font-size: var(--fs-caption); font-weight: 600; color: var(--text-secondary); }
+.shot-row > b, .attach .shot-row > b { font-size: var(--fs-caption); font-weight: 600; color: var(--text-secondary); }
 .shot-row .gap { flex: 1; }
 .shot-n, .res .body .shot-n { display: inline-flex; align-items: center; gap: var(--space-4); font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 .shot-n .sym { width: var(--icon-sm); height: var(--icon-sm); }
@@ -1544,17 +1558,11 @@ b.minus { color: var(--diff-del-text); font-weight: 600; }
 .shot-strip button[aria-pressed="true"] { opacity: 1; box-shadow: 0 0 0 2px var(--accent); }
 .shot-strip button:focus-visible { outline: var(--focus-outline); outline-offset: 1px; }
 .shot-strip img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top left; border-radius: var(--radius-xs); background: var(--surface-track); }
-/* What a result carries, the same on its card, its inbox row and the summary: files as chips, then one action row
-   (PR chip, links, icon buttons, cost). */
+/* What a result carries, the same on its card, its inbox row and the summary: files as chips, its PR as a chip. */
 .rfiles { display: flex; flex-wrap: wrap; gap: var(--space-6); margin-top: var(--space-6); }
-.racts, .attach .links.racts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-8); margin-top: var(--space-8); font-size: var(--fs-caption); }
-.racts .gap { flex: 1; }
-.racts .btn-icon { color: var(--text-secondary); }
-.racts a[role="link"]:not(.prchip) { color: var(--text-link); cursor: pointer; }
 .prchip, .res .body .prchip { display: inline-flex; align-items: center; gap: var(--space-6); height: var(--control-sm); padding: 0 var(--space-4) 0 var(--space-8); margin-right: var(--space-4); border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--rim); color: var(--text-primary); font-size: var(--fs-caption); font-weight: 500; text-decoration: none; cursor: pointer; white-space: nowrap; }
 .prchip:hover { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-raised); }
 .prchip .sym { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
-.racts .spend { font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 
 /* Reduce transparency (macOS accessibility, Windows transparency effects off): tokens.css swaps every surface for
    its solid twin, drops the sheen and the wash, and sets the blur tokens to none, so nothing is needed here. */
@@ -1787,7 +1795,7 @@ main.view:not([hidden]) > :not(.composer):not(.wk-session), .wk-session:not([hid
 .sum-stat { padding: var(--space-10) var(--space-12); border-radius: var(--radius-lg); background: var(--surface-card); box-shadow: var(--rim); display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .sum-stat small { font-size: var(--fs-caption2); color: var(--text-secondary); }
 .sum-stat b { font-size: var(--fs-body); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sum-task { padding: var(--space-12) var(--space-16); border-radius: var(--radius-xl); background: var(--surface-card); box-shadow: var(--rim); display: flex; flex-direction: column; gap: var(--space-6); }
+.sum-task { border-radius: var(--radius-xl); background: var(--surface-card); box-shadow: var(--rim); display: flex; flex-direction: column; }
 .sum-task header { display: flex; align-items: baseline; gap: var(--space-8); }
 .sum-task header b { flex: 1; min-width: 0; font-size: var(--fs-body); font-weight: 600; overflow-wrap: anywhere; }
 .sum-task header .pill { flex: none; }
