@@ -158,14 +158,20 @@ button { font: inherit; }
 /* toolbar */
 /* The window's own buttons lie over the top strip and nothing else (T-0159): the traffic lights at its start on
    macOS, the caption buttons at its end elsewhere. The strip's content keeps between --strip-start and --strip-end,
-   which follow the box the window reports (titleBarOverlay → the titlebar-area-* values) and are never less than the
-   usual box (78px of lights on macOS 15, the 150px the caption buttons take at 100%), for a frame drawn before it
-   reports one. In full screen macOS has no lights. Settings' strip (.stopbar) starts at the same place and, like this
-   one, has no line or fill of its own (T-0174). */
-body { --strip-start: var(--space-12); --strip-end: var(--space-12); }
-.platform-darwin:not(.fullscreen) { --strip-start: calc(max(78px, env(titlebar-area-x, 0px)) + var(--space-8)); }
+   which follow the box the window reports (titleBarOverlay → the titlebar-area-* values). Elsewhere the end is never
+   less than the 150px the caption buttons take at 100%, for a frame drawn before it reports one. In full screen macOS
+   has no lights. Settings' strip (.stopbar) starts at the same place and, like this one, has no line or fill of its
+   own (T-0174).
+   macOS (T-0217): the box is the three lights with the margin they have from the window's edge on every side
+   (shared/theme.ts lightsPosition: half of what the box is taller than the lights' 14), so the sidebar button's icon
+   starts that margin after the zoom button (its hover fill never before the zoom button's end), and the
+   strip's middle line is the box's, which the controls at both ends sit on. Until the window reports it, the box is
+   the one at that position (102). No floor beyond that: the box is in window points over the page's zoom, so a
+   zoomed-in page gets a narrower one. */
+body { --strip-start: var(--space-12); --strip-end: var(--space-12); --strip-shift: 0px; }
+.platform-darwin:not(.fullscreen) { --win-box-x: env(titlebar-area-x, 102px); --win-box-h: env(titlebar-area-height, var(--toolbar-h)); --strip-start: calc(var(--win-box-x) - clamp(0px, (var(--win-box-h) - 14px) / 2, (var(--control-lg) - var(--icon-md)) / 2)); --strip-shift: clamp(calc(-1 * var(--space-12)), calc(var(--win-box-h) - var(--toolbar-h)), var(--space-12)); }
 .platform-win32, .platform-linux { --strip-end: max(150px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + var(--space-12))); }
-.toolbar { grid-row: 1; grid-column: 1 / 4; display: flex; align-items: center; gap: var(--space-8); padding: 0 var(--strip-end) 0 var(--strip-start); white-space: nowrap; min-width: 0; }
+.toolbar { grid-row: 1; grid-column: 1 / 4; display: flex; align-items: center; gap: var(--space-8); padding: max(0px, var(--strip-shift)) var(--strip-end) max(0px, calc(-1 * var(--strip-shift))) var(--strip-start); white-space: nowrap; min-width: 0; }
 .toolbar > * { flex: none; }
 /* Away from the traffic lights the sidebar's button stands over the rail's icons (T-0170): its centre is the rail's,
    (--panel-inset + --rail-w) / 2. The view tabs' margin takes the shift back out, so they stay on the main column's line. */
@@ -1058,7 +1064,7 @@ body.swipe-drag, body.swipe-drag * { user-select: none; -webkit-user-select: non
 .settings-win { position: fixed; inset: 0; z-index: var(--z-settings); background: var(--bg-backdrop); display: flex; flex-direction: column; }
 /* The title sits over the panes, on the axis of what they show, cut before it would reach the caption buttons; Back
    keeps the column of the nav (H1) and starts where the strip does. */
-.stopbar { flex: none; height: var(--toolbar-h); display: grid; grid-template-columns: calc(var(--panel-inset) + var(--settings-nav-w)) minmax(0, 1fr); align-items: center; }
+.stopbar { flex: none; height: var(--toolbar-h); display: grid; grid-template-columns: calc(var(--panel-inset) + var(--settings-nav-w)) minmax(0, 1fr); align-items: center; padding: max(0px, var(--strip-shift)) 0 max(0px, calc(-1 * var(--strip-shift))); }
 .stopbar > .sback { margin-left: var(--strip-start); }
 .stopbar h1 { margin: 0; justify-self: center; min-width: 0; max-width: calc(100% - 2 * var(--strip-end)); font-size: var(--fs-headline); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stopbar .sback { justify-self: start; padding-left: var(--space-6); }
