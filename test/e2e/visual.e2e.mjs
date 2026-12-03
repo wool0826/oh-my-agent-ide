@@ -60,6 +60,8 @@ const within = (p, ms, what) => {
 
 /** Compares what the page shows (all of it, or the element `clip` names) with its picture, once the fonts are in. */
 async function look(app, name, misses, clip = null) {
+  // A scroll a moment ago (the thread kept at its end as the composer's tray grew) shows a bar that fades after a while.
+  await app.until("!document.querySelector('.sb-on')", 'the scroll bars faded');
   const area = await app.evaluate(`await document.fonts.ready;
     const r = ${clip ? `document.querySelector(${JSON.stringify(clip)}).getBoundingClientRect()` : 'null'};
     return r && { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height), scale: 1 };`);
