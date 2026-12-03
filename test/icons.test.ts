@@ -22,7 +22,7 @@ const sources = (() => {
 
 test('icons: every icon a screen names by its id is in the pack', () => {
   const named = new Set<string>();
-  for (const m of sources.matchAll(/sym\('([a-z0-9-]+)'|href="#([seg]-[a-z0-9-]+)"|['"`]([seg]-[a-z0-9-]+)['"`]/g)) named.add(m[1] ?? m[2] ?? m[3]);
+  for (const m of sources.matchAll(/sym\('([a-z0-9-]+)'|['"`]#?([seg]-[a-z0-9-]+)['"`]/g)) named.add(m[1] ?? m[2]);
   const missing = [...named].filter((id) => !ICONS[id]);
   assert.deepEqual(missing, []);
 });
@@ -36,7 +36,7 @@ test('icons: every chat event and status glyph has its icon', () => {
 
 test('icons: no icon is left that no screen draws', () => {
   const unused = Object.keys(ICONS).filter((id) => {
-    if (sources.includes(id)) return false;
+    if (new RegExp(`(?<![a-z0-9-])${id}(?![a-z0-9-])`).test(sources)) return false;
     const name = id.slice(2);
     return !(id.startsWith('e-') || id.startsWith('g-')) || !sources.includes(`'${name}'`);
   });
