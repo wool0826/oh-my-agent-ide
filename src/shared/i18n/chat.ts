@@ -216,7 +216,6 @@ export const en = {
   'brief.noReason': 'No reason from the Worker',
   'brief.guess': 'Model guess',
   'brief.planWhy': 'Plan-first · nothing changes before approval',
-  'brief.planTitle': 'Approve the {id} plan',
   'grant.title': 'Allowed for this task',
   'grant.revoke': 'Ask again',
 
@@ -707,7 +706,6 @@ export const ko: Record<keyof typeof en, string> = {
   'brief.noReason': 'Worker가 이유를 남기지 않음',
   'brief.guess': '모델 추정',
   'brief.planWhy': '계획 우선 작업 · 승인 전 변경 없음',
-  'brief.planTitle': '{id} 계획 승인',
   'grant.title': '이 작업 동안 허용',
   'grant.revoke': '다시 묻기',
 

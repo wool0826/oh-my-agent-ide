@@ -272,38 +272,50 @@ flow('a plan waits for approval before the work goes on', {}, async (app) => {
   assert.match(await app.workerLog(t.workerId), /Plan approved\./);
 });
 
-flow('a plan card shows its fields whole, with its long text behind Details and the text field behind its button', {}, async (app) => {
+flow('a plan card leads with what it does, lists its risks, steps and results, and folds the plan itself', {}, async (app) => {
   const long = 'Remove the inner list and detail split from the right panel so that every tab is one column at any width, and keep the selection ring on the row that was chosen before the split went away';
-  await app.say(`@fake task - Plan the panel\n@@fake plan WHAT: ${long}\\nHOW: drop the split mode\\nRISK: visual baselines change\\nOUTPUT: one merged PR\\n\\n## Details\\nMore text.\n@@fake result Done.`);
-  const CARD = `${DEC}.brief`;
+  const steps = '## Steps\\n1. **Parser** — read the plan\\n2. Card: draw it\\n3. Fold the text\\n4. Tests\\n5. Shots';
+  await app.say(`@fake task - Plan the panel\n@@fake plan WHAT: ${long}\\nHOW: drop the split mode\\nRISK: visual baselines change; one e2e flow moves\\nOUTPUT: one merged PR, new baselines\\n\\n${steps}\n@@fake result Done.`);
+  const CARD = `${DEC}.plan`;
   await app.until(`!!document.querySelector('${CARD}')`, 'the plan card');
-  const look = () => app.evaluate(`const c = document.querySelector('${CARD}'); const dds = [...c.querySelectorAll('.kv dd')]; const inp = c.querySelector('.reply textarea'); const what = dds[0]; return {
-    title: c.querySelector('.q').textContent,
-    rows: [...c.querySelectorAll('.kv dt')].map((x, i) => [x.textContent, dds[i].textContent]),
-    tips: c.querySelectorAll('.kv [data-tip], .q[data-tip]').length,
-    lines: Math.round(what.getBoundingClientRect().height / parseFloat(getComputedStyle(what).lineHeight)),
-    cut: what.scrollHeight > what.clientHeight + 1,
+  const look = () => app.evaluate(`const c = document.querySelector('${CARD}'); const inp = c.querySelector('.reply textarea'); const vis = (el) => !!el && el.getClientRects().length > 0; return {
+    head: c.querySelector('.pb-h').textContent,
+    pills: [...c.querySelectorAll('.pb-meta .pill')].map((x) => x.textContent),
+    badge: c.querySelector('.pb-badge').getAttribute('aria-expanded'),
+    risks: vis(c.querySelector('.pb-risks')) ? [...c.querySelectorAll('.pb-risks li')].map((x) => x.textContent) : null,
+    how: c.querySelector('.pb-lab span').textContent,
+    steps: [...c.querySelectorAll('.pb-steps li:not(.pb-rest)')].filter(vis).map((x) => x.querySelector('b').textContent),
+    rest: vis(c.querySelector('.pb-rest span')) ? c.querySelector('.pb-rest span').textContent : null,
+    chips: [...c.querySelectorAll('.pb-chips .pill')].map((x) => x.textContent),
+    md: !!c.querySelector('.plan-md'), lines: c.querySelector('.pb-fold small').textContent,
     fits: c.scrollWidth <= c.clientWidth,
-    more: c.querySelector('.more').hidden, moreText: c.querySelector('.more').textContent,
-    open: c.querySelector('[data-fold="more"]').getAttribute('aria-expanded'),
     inp: c.querySelector('.reply').hidden, focus: document.activeElement === inp,
-    btns: getComputedStyle(c.querySelector('.btns')).flexDirection,
+    icons: [...c.querySelectorAll('.pb-btns .btn-icon')].map((b) => [b.getAttribute('aria-label'), b.dataset.tip]),
   };`);
   let c = await look();
-  assert.match(c.title, /^Approve the T-\d+ plan$/);
-  // Stored and shown whole: nothing is cut at 60 characters, and no field hides in a tooltip.
-  assert.deepEqual(c.rows, [['What', long], ['Why', 'Plan-first · nothing changes before approval'], ['Risk', 'visual baselines change'], ['Result', 'one merged PR']]);
+  // The headline is the WHAT line whole, stored whole; badges for the risks, the step count and the task.
+  assert.equal(c.head, long);
   assert.equal((await app.state()).decisions.find((d) => d.status === 'pending').summary.what, long);
-  assert.equal(c.tips, 0);
-  // The only card in the inbox is shown whole: its long What wraps instead of being cut.
-  assert.ok(c.lines >= 2 && !c.cut, JSON.stringify(c));
-  assert.deepEqual([c.fits, c.more, c.open, c.inp, c.btns], [true, true, 'false', true, 'column']);
-  // Details opens the plan's own lines in place; the reply button opens the text field and gives it the focus.
-  await app.click(`${CARD} [data-fold="more"]`);
+  assert.equal(c.pills.length, 3);
+  assert.deepEqual(c.pills.slice(0, 2), ['Risks 2', '5 steps']);
+  assert.match(c.pills[2], /^T-\d+$/);
+  assert.deepEqual([c.badge, c.risks], ['true', ['visual baselines change', 'one e2e flow moves']]);
+  // How over the plan's first three steps, "+2" for the rest; the result as chips; the plan itself folded.
+  assert.deepEqual([c.how, c.steps, c.rest], ['drop the split mode', ['Parser', 'Card', 'Fold the text'], '+2']);
+  assert.deepEqual(c.chips, ['one merged PR', 'new baselines']);
+  assert.deepEqual([c.md, c.lines, c.fits, c.inp], [false, '10 lines', true, true]);
+  assert.deepEqual(c.icons, [['What to change', 'What to change'], ['Open conversation', 'Open conversation']]);
+  // The badge folds the risks away, "+2" shows every step, and both stay so when the plan opens (a redraw).
+  await app.click(`${CARD} .pb-badge`);
+  await app.click(`${CARD} .pb-rest button`);
+  await app.click(`${CARD} [data-action="plan-toggle"]`);
+  await app.until(`!!document.querySelector('${CARD} .plan-md')`, 'the plan opened');
+  c = await look();
+  assert.deepEqual([c.badge, c.risks, c.steps.length, c.rest, c.fits], ['false', null, 5, null, true]);
+  // The reply button opens the text field with the focus; Enter sends it back.
   await app.click(`${CARD} [data-fold="reply"]`);
   c = await look();
-  assert.deepEqual([c.more, c.open, c.inp, c.focus], [false, 'true', false, true]);
-  assert.match(c.moreText, /drop the split mode/);
+  assert.deepEqual([c.inp, c.focus], [false, true]);
   await app.cdp('Input.insertText', { text: 'Make it two PRs' });
   await app.key('Enter', 'Enter', 13);
   await app.until("!!document.querySelector('#chat-ins .res')", 'the result card');

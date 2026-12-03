@@ -2,7 +2,7 @@
 import { middleName } from '../../shared/middleName';
 import { refreshFind } from './find';
 import type { Automation, AutoTrigger, Memo } from '../../shared/types';
-import type { AutoAnswer, ChatItem, Decision, MemorySuggestion, PlanSummary, RiskTag, Task } from '../../shared/types';
+import type { AutoAnswer, ChatItem, Decision, MemorySuggestion, RiskTag, Task } from '../../shared/types';
 import { ALLOW, ALLOW_TASK, DENY } from '../../shared/types';
 import { stepView } from '../../shared/steps';
 import { taskMinutes } from '../../shared/workerSummary';
@@ -36,6 +36,7 @@ import { branchLayout, canRoot, isReport, threadIndex } from '../../shared/threa
 import { parseReply, replyExcerpt } from '../../shared/reply';
 import { decisionKeys, decisionKind, decisionLate, keepCard, slotClock, type DecisionKind } from '../../shared/decisionView';
 import { cardBrief } from '../../shared/brief';
+import { planItems, planSteps } from '../../shared/plan';
 import { shellBlockHtml, shellKey } from './shell';
 import { fileChips, placeAttached, sentFiles, shotsOf } from './shotview';
 import { planPaste } from '../../shared/paste';
@@ -869,8 +870,7 @@ export function decisionHtml(d: Decision, inWorker = false) {
     <div class="btns perm" data-fit="stack">${btn(DENY, t('deny'))}${scope ? btn(ALLOW_TASK, t('allowTask')) : ''}${btn(ALLOW, t('allowOnce'), danger ? ' btn-danger' : ' btn-primary')}</div>
   </div>`;
   }
-  const sum = d.source === 'plan' ? d.summary : null;
-  const title = d.source === 'plan' && d.taskId ? t('brief.planTitle', { id: d.taskId }) : d.title;
+  const title = d.title;
   // Each field is whole; a card that is not open clamps it to a few lines (decision 312).
   const row = (key: Key, v: string | undefined, cls = '') => v ? `<dt>${t(key)}</dt><dd class="clamp${cls}">${esc(v)}</dd>` : '';
   const rows = `${row('brief.what', b.what)}${row('brief.why', b.why)}${row('brief.risk', b.risk, ' risk')}${row('brief.out', b.out)}`;
@@ -878,17 +878,18 @@ export function decisionHtml(d: Decision, inWorker = false) {
   const more = [
     d.reason ? `<div class="reason"><span>${esc(d.reason.what)}</span> ${esc(d.reason.why)}</div>` : '',
     d.detail ? `<div class="d">${esc(d.detail)}</div>` : '',
-    sum ? planSummaryHtml(d, sum, inWorker) : d.code && d.source === 'plan' ? `<div class="plan-md" data-scroll="plan-${esc(d.id)}">${md(d.code)}</div>` : d.code ? `<code>${esc(d.code)}</code>` : '',
+    d.code ? `<code>${esc(d.code)}</code>` : '',
   ].join('');
   const col = d.options.some((o) => o.description);
-  const buttons = d.source === 'plan'
-    ? btn(ALLOW, t('plan.approve'), ' btn-primary')
-    : d.options.map((o, i) => `<button class="btn${i === 0 ? ' btn-primary' : ''}" data-action="answer" data-id="${d.id}" data-val="${esc(o.label)}">${col ? kbd(o.label) : ''}${esc(o.label)}${col ? '' : kbd(o.label)}${o.description ? `<div class="opt-d">${esc(o.description)}</div>` : ''}</button>`).join('');
+  const buttons = d.options.map((o, i) => `<button class="btn${i === 0 ? ' btn-primary' : ''}" data-action="answer" data-id="${d.id}" data-val="${esc(o.label)}">${col ? kbd(o.label) : ''}${esc(o.label)}${col ? '' : kbd(o.label)}${o.description ? `<div class="opt-d">${esc(o.description)}</div>` : ''}</button>`).join('');
   // The free-text answer (another answer, or what to change in a plan) opens from its button; in the Worker's panel it is the composer.
   const hint = decisionHint(d);
   // It grows with its text in place (field-sizing, so a redraw keeps the height) and sends on Enter or its button.
   const send = t('send');
   const custom = inWorker ? '' : `<div class="reply"${foldOpen('reply', d.id) ? '' : ' hidden'}><textarea class="inp grow" rows="1" data-keep="dec-${d.id}" data-enter="answer-custom" data-id="${d.id}" placeholder="${esc(hint)}" aria-label="${esc(hint)}"></textarea><button type="button" class="btn btn-icon btn-primary" data-action="answer-custom" data-id="${d.id}" aria-label="${esc(send)}" data-tip="${esc(send)}">${sym('s-up')}</button></div>`;
+  if (d.source === 'plan') {
+    return planCardHtml(d, inWorker, { cls: `${sel ? ' sel' : ''}${full}`, id, card, head, hold, approve: btn(ALLOW, t('plan.approve'), ' btn-primary'), reply: inWorker ? '' : foldBtn('reply', d, hint), custom });
+  }
   // The chevron opens the long text and every clamped line; with no long text it is there only when a line is clamped.
   const opened = foldOpen('more', d.id);
   return `<div class="dec brief${sel ? ' sel' : ''}${full}${opened ? ' open' : ''}${more ? ' has-more' : ''}" id="${id}"${card} data-fit="clamp">
@@ -907,18 +908,58 @@ function decisionSlot(d: Decision) {
   return slotHtml(d.id, ui.decSel === d.id, decisionHtml(d));
 }
 
-/** A plan card's WHAT / HOW / OUTPUT lines, with the full plan folded below them and a way to the Worker's conversation. */
-export function planSummaryHtml(d: Decision, sum: PlanSummary, inWorker = false) {
-  const open = ui.planOpen.has(d.id);
-  const row = (key: Key, v: string) => v ? `<dt>${t(key)}</dt><dd>${inline(v)}</dd>` : '';
-  const links = [
-    d.code ? `<button data-action="plan-toggle" data-id="${d.id}" aria-expanded="${open}">${t(open ? 'plan.hide' : 'plan.details')}<span aria-hidden="true">${open ? '▴' : '▾'}</span></button>` : '',
-    d.workerId && !inWorker ? `<button data-action="open-worker" data-id="${esc(d.workerId)}">${t('plan.open')}<span aria-hidden="true">→</span></button>` : '',
+/** Steps a plan card lists before its "+N" button. */
+const PLAN_STEPS_SHOWN = 3;
+
+/**
+ * A plan card (T-0236): what it does as the headline; its risks, step count and task as badges, the risks listed
+ * under them (the badge folds them away); how, over its numbered steps; the result as chips; the plan itself folded
+ * at the end. A card in the inbox that is not selected shows the headline and badges only (styles.css).
+ */
+function planCardHtml(d: Decision, inWorker: boolean, p: { cls: string; id: string; card: string; head: string; hold: string; approve: string; reply: string; custom: string }) {
+  const sum = d.summary ?? null;
+  const what = cardBrief(t, d).what || d.title;
+  const risks = planItems(sum?.risk, false);
+  const outs = planItems(sum?.output);
+  const steps = planSteps(d.code ?? '', task(d.taskId)?.steps?.map((x) => x.title) ?? []);
+  // The risk list starts open; its fold key is kept when the user folds it away.
+  const riskShut = foldOpen('risk', d.id);
+  const riskId = `${p.id}-risk`;
+  const badge = risks.length
+    ? `<button type="button" class="pill pb-badge"${pillTone('warning')} data-action="dec-fold" data-fold="risk" data-id="${d.id}" aria-expanded="${!riskShut}" aria-controls="${riskId}">${sym('s-alert')}${esc(t('plan.risks', { n: risks.length }))}</button>`
+    : `<span class="pill"${pillTone('success')}>${sym('s-check')}${esc(t('plan.noRisk'))}</span>`;
+  const meta = [
+    badge,
+    steps.length ? `<span class="pill">${esc(t('plan.stepCount', { n: steps.length }))}</span>` : '',
+    d.taskId ? `<span class="pill pb-id">${esc(d.taskId)}</span>` : '',
+    sum?.auto ? `<span class="pill" data-tip="${esc(t('plan.autoHint'))}">${t('plan.auto')}</span>` : '',
   ].join('');
-  return `<dl class="plan-sum">${row('plan.what', sum.what)}${row('plan.how', sum.how)}${row('plan.output', sum.output)}</dl>
-    ${sum.auto ? `<div class="plan-auto" data-tip="${esc(t('plan.autoHint'))}">${t('plan.auto')}</div>` : ''}
-    ${links ? `<div class="plan-links">${links}</div>` : ''}
-    ${open && d.code ? `<div class="plan-md" data-scroll="plan-${esc(d.id)}">${md(d.code)}</div>` : ''}`;
+  const riskList = risks.length ? `<ul class="pb-risks" id="${riskId}"${riskShut ? ' hidden' : ''}>${risks.map((r) => `<li>${inline(r)}</li>`).join('')}</ul>` : '';
+  const stepsOpen = foldOpen('steps', d.id);
+  const rest = steps.length - PLAN_STEPS_SHOWN;
+  const all = t('plan.allSteps');
+  const items = steps.map((x, i) => `<li${i >= PLAN_STEPS_SHOWN ? ' class="x"' : ''}><i>${i + 1}</i><span><b>${inline(x.title)}</b>${x.note ? `<small>${inline(x.note)}</small>` : ''}</span></li>`).join('')
+    + (rest > 0 ? `<li class="pb-rest"><button type="button" data-action="dec-fold" data-fold="steps" data-id="${d.id}" aria-expanded="${stepsOpen}" aria-label="${esc(all)}" data-tip="${esc(all)}">${sym('s-chev')}<span>+${rest}</span></button></li>` : '');
+  const how = sum?.how || steps.length
+    ? `<div class="pb-sec"><div class="pb-lab">${t('plan.how')}${sum?.how ? `<span>${inline(sum.how)}</span>` : ''}</div>${steps.length ? `<ol class="pb-steps" data-open="${stepsOpen}">${items}</ol>` : ''}</div>` : '';
+  const out = outs.length
+    ? `<div class="pb-sec"><div class="pb-lab">${t('plan.output')}</div><div class="pb-chips">${outs.map((o) => `<span class="pill"${pillTone('accent')}>${sym('s-check')}<span>${inline(o)}</span></span>`).join('')}</div></div>` : '';
+  const open = ui.planOpen.has(d.id);
+  const lines = (d.code ?? '').split(/\r?\n/).filter((l) => l.trim()).length;
+  const text = d.code
+    ? `<button type="button" class="pb-fold" data-action="plan-toggle" data-id="${d.id}" aria-expanded="${open}">${sym('s-doc')}<span>${t('plan.text')}</span><small>${esc(t('plan.lines', { n: lines }))}</small>${sym('s-chev', 'chev')}</button>${open ? `<div class="plan-md" data-scroll="plan-${esc(d.id)}">${md(d.code)}</div>` : ''}` : '';
+  const body = how + out + text;
+  const conv = d.workerId && !inWorker ? iconBtn('s-chat', t('plan.open'), `data-action="open-worker" data-id="${esc(d.workerId)}"`) : '';
+  return `<div class="dec plan${p.cls}" id="${p.id}"${p.card}>
+    ${p.head}
+    <div class="pb-h">${inline(what)}</div>
+    <div class="pb-meta">${meta}</div>
+    ${riskList}
+    ${body ? `<div class="pb-body">${body}</div>` : ''}
+    ${p.hold}
+    <div class="btns pb-btns">${p.approve}${p.reply}${conv}</div>
+    ${p.custom}
+  </div>`;
 }
 
 export function aaHtml(a: AutoAnswer) {

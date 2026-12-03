@@ -751,10 +751,14 @@ export async function act(el: HTMLElement, e: Event) {
       // In place, without a redraw: the card's details, its whole command, or its text field (then focused).
       const fold = el.dataset.fold ?? '';
       const key = `${fold}:${id}`;
-      const open = !ui.decOpen.delete(key);
-      if (open) ui.decOpen.add(key);
+      const kept = !ui.decOpen.delete(key);
+      if (kept) ui.decOpen.add(key);
+      // A plan's risk list starts open, so its key is kept while it is folded away.
+      const open = fold === 'risk' ? !kept : kept;
       el.setAttribute('aria-expanded', String(open));
       const card = el.closest('.dec');
+      if (fold === 'risk') { const list = card?.querySelector<HTMLElement>(':scope > .pb-risks'); if (list) list.hidden = !open; }
+      if (fold === 'steps') el.closest('ol')?.setAttribute('data-open', String(open));
       if (fold === 'more') {
         card?.classList.toggle('open', open);
         const more = card?.querySelector<HTMLElement>(':scope > .more'); if (more) more.hidden = !open;
