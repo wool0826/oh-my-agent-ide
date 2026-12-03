@@ -81,13 +81,13 @@ flow('the tooltip shows a control\'s name and shortcut on hover and on keyboard 
   assert.ok(above.bottom < (await box('.side-foot [data-action="open-settings"]')).top, 'above the control');
   await app.hover(AWAY);
   await app.until('!window.__tip()', 'the tooltip gone when the pointer leaves the control', 20_000, TIP);
-  // The shortcut is a key, not part of the sentence; in the top strip the tooltip sits below.
+  // The shortcut is a key, not part of the sentence; at the sidebar's foot the tooltip sits above.
   await app.hover('#side-toggle');
   await tipOn('the tooltip on a control with a shortcut');
   const shown = await tip();
   assert.equal(shown.text, 'Collapse the sidebar');
   assert.equal(shown.key, `${mod}B`);
-  assert.ok(shown.top > (await box('#side-toggle')).bottom, 'below a control in the top strip');
+  assert.ok(shown.bottom < (await box('#side-toggle')).top, 'above a control at the sidebar foot');
   // The name is already the button's label: the tooltip does not describe it again.
   assert.equal(await app.evaluate("return document.querySelector('#side-toggle').getAttribute('aria-describedby') ?? '';"), '');
   assert.equal(await app.evaluate("return document.querySelector('#side-toggle').getAttribute('aria-keyshortcuts');"), process.platform === 'darwin' ? 'Meta+B' : 'Control+B');
