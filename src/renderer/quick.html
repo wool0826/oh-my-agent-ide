@@ -14,7 +14,7 @@
   #go { flex: none; width: var(--control-lg); height: var(--control-lg); border: 0; border-radius: 50%; background: var(--accent-fill); box-shadow: var(--accent-rim); color: var(--text-on-accent); display: grid; place-items: center; cursor: pointer; -webkit-app-region: no-drag; }
   #go:disabled { opacity: .45; cursor: default; }
   button:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
-  svg { width: 14px; height: 14px; }
+  #go svg { width: var(--icon-md); height: var(--icon-md); }
   form.sent input { color: var(--success-text); }
   form.failed input { color: var(--danger-text); }
   form.drop { box-shadow: var(--rim-strong), 0 0 0 2px var(--accent), var(--shadow-2); }
@@ -31,7 +31,7 @@
   <input id="q" type="text" spellcheck="false" aria-label="Message to the Dispatcher">
   <span id="hint" hidden></span>
   <button type="button" id="files" hidden></button>
-  <button type="submit" id="go" aria-label="Send" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  <button type="submit" id="go" aria-label="Send" disabled><svg aria-hidden="true"><use href="#s-up"/></svg></button>
 </form>
 <script src="quick.js"></script>
 </body>

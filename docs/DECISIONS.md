@@ -1889,3 +1889,17 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
    - Moon, gear and the fold button move to the rail's foot, on the right rail's line. The rail is 52px as the right one; the panel is 236px by default (288 together, was 272). The width handle sizes the panel; narrower than 960 the panel is put away, as before.
    - Rows, steppers, run cards, Stop/Open, the queue's drag, pin and menu, context menus and the history are unchanged inside the panel.
    - Rejected: option A (one section at a time: hides the whole picture) and C (a rail of repositories); a tablist with arrow keys (the buttons are jump links, `aria-current="location"`).
+
+335. **Every icon is pack A, thin line: a 24 grid, a 1.5 stroke in `currentColor`, round ends and joins, corners of 2, no fills; the mock-up's 21 shapes and Lucide's for the rest** (T-0249, pack A of the T-0247 mock-up, which the user chose; follows 333).
+   - The stroke and paint are set once on every symbol by `src/shared/icons.ts` (`PACK`). A body carries shapes only, and `test/icons.test.ts` fails on a body that sets its own fill or stroke. The CSS that forced other widths is gone (`.ic svg`, `.ic.k-ask svg`, `.mact svg`, `.dock-ib svg`).
+   - Icons missing from the mock-up come from Lucide (lucide-static 0.460.0, ISC). It uses the same 24 grid, round caps and joins and radius 2; only its stroke of 2 differs, and it draws at 1.5 here. The paths are copied with a `Lucide <name>` note, so there is no npm dependency. The license is in `THIRD_PARTY_NOTICES.md` and in a kept comment in the bundle.
+     - Rejected: drawing about 70 icons by hand (slower, and less consistent than a set made to one grid); Material Symbols and Heroicons (other grids and corner styles).
+   - Sizes stay `--icon-sm/md/lg` (13/16/18), the sizes the mock-up's app frame uses. The stroke scales with the size, as in the mock-up.
+   - States that were a fill are now outlines, as the mock-up's stop is:
+     - stop is an outlined square
+     - the marked bookmark is a bookmark with a check
+     - the "more" dots are stroked
+   - The chevrons (`s-chev`, `s-back`, `s-updown`) keep their old narrow frames, cut from the 24 grid, so the rules that size them still fit.
+   - The status marks inside 9–10px step dots stay their own 10-grid glyphs (`.stp`, `.setup-step`, `.plan-steps`). At that size a 24-grid line would be half a pixel.
+   - The quick message box draws its send arrow from the same sprite at `--icon-md` (16px), so its 1.5 line stays a full pixel; `/compact` uses the folding chevrons (Lucide `chevrons-down-up`).
+   - The left sidebar's own icons and the new rail icons follow in the next step, after T-0248's rail lands. Icons the left sidebar shares with other screens change here.
