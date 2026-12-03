@@ -123,3 +123,118 @@ export function planFallback(plan: string): PlanSummary | null {
   const output = found.output ?? sentence(take(firstUnder(OUT_HEAD) ?? nextUnused()));
   return what || how || output ? { what, how, output, ...(found.risk ? { risk: found.risk } : {}), auto: true } : null;
 }
+
+/** One step of a plan as the card lists it: its name and, when the plan gives one, a short note. */
+export interface PlanStep {
+  title: string;
+  note: string;
+}
+
+/** A heading over the part of a plan that lists its steps. */
+const STEP_HEAD = /\b(steps?|approach|implementation|changes?|phases?|prs?|tasks?|work|milestones?|order)\b|단계|구현|변경|작업|순서|방법|진행/i;
+const ORDERED = /^\d+[.)]\s+(.*)$/;
+const BOLD_LEAD = /^(\*\*|__)(.+?)\1\s*[:：.\-—–]?\s*(.*)$/;
+const MAX_STEPS = 20;
+
+/** "**Name** — note", "Name: note" or "Name — note" as a step; a plain line is a step without a note. */
+function stepOf(text: string): PlanStep {
+  const bold = text.match(BOLD_LEAD);
+  if (bold && bold[2].trim()) return { title: clip(plain(bold[2]), 120), note: clip(plain(bold[3]), 160) };
+  const s = plain(text);
+  const m = s.match(/^(.{2,60}?)(?:\s*[:：]\s+|\s+[—–]\s+)(.+)$/);
+  return m ? { title: clip(m[1], 120), note: clip(m[2], 160) } : { title: clip(s, 120), note: '' };
+}
+
+interface Line { indent: number; text: string }
+
+/** Plan lines outside code blocks with their indent, and the headings among them with their level. */
+function outline(plan: string) {
+  const lines: Line[] = [];
+  let fence = false;
+  for (const raw of plan.split(/\r?\n/)) {
+    const text = raw.trim();
+    if (/^(```|~~~)/.test(text)) { fence = !fence; continue; }
+    if (!fence && text) lines.push({ indent: raw.length - raw.trimStart().length, text });
+  }
+  const heads = lines.flatMap((l, i) => { const m = l.text.match(/^(#{1,6})\s+(.*)$/); return m ? [{ i, level: m[1].length, title: plain(m[2]) }] : []; });
+  return { lines, heads };
+}
+
+/** The steps in lines [from, to): the ordered list at its outermost indent, else the lines led by a bold name. */
+function stepsIn(lines: Line[], from: number, to: number): PlanStep[] {
+  const part = lines.slice(from, to).filter((l) => !/^#{1,6}\s/.test(l.text));
+  const ordered = part.filter((l) => ORDERED.test(l.text));
+  if (ordered.length >= 2) {
+    const top = Math.min(...ordered.map((l) => l.indent));
+    return ordered.filter((l) => l.indent === top).map((l) => stepOf(l.text.match(ORDERED)![1]));
+  }
+  const out: PlanStep[] = [];
+  part.forEach((l, i) => {
+    if (l.indent > 1 || !BOLD_LEAD.test(l.text) || labelled(l.text)) return;
+    const step = stepOf(l.text);
+    // The line below a bare bold name is its note.
+    const next = part[i + 1];
+    if (!step.note && next && !BOLD_LEAD.test(next.text)) step.note = clip(plain(unmark(next.text)), 160);
+    out.push(step);
+  });
+  return out.length >= 2 ? out : [];
+}
+
+/**
+ * The steps a plan card lists. From the plan: under the first steps-like heading (not a top-level title on the first line), its
+ * sub-headings, else its ordered list, else its bold-led lines; with no such heading, the plan's first ordered list.
+ * Otherwise the steps the Worker declared for the task; none when there are neither.
+ */
+export function planSteps(plan: string, declared: readonly string[] = []): PlanStep[] {
+  const { lines, heads } = outline(plan);
+  const found = (() => {
+    for (const [k, h] of heads.entries()) {
+      // The plan's title names the whole plan, not its steps.
+      if ((h.i === 0 && h.level === 1) || !STEP_HEAD.test(h.title)) continue;
+      const end = heads.slice(k + 1).find((x) => x.level <= h.level)?.i ?? lines.length;
+      const subs = heads.filter((x) => x.i > h.i && x.i < end && x.level === h.level + 1);
+      if (subs.length >= 2) {
+        return subs.map((x) => {
+          const below = lines[x.i + 1];
+          const note = below && !/^#{1,6}\s/.test(below.text) ? clip(plain(unmark(below.text)), 160) : '';
+          return { ...stepOf(lines[x.i].text.replace(/^#{1,6}\s+/, '').replace(/^\d+[.)]\s+/, '')), ...(note ? { note } : {}) };
+        });
+      }
+      const steps = stepsIn(lines, h.i + 1, end);
+      if (steps.length) return steps;
+    }
+    // No steps heading: the first ordered list of two or more items, outside the labelled lines at the top.
+    const { taken } = labels(lines.map((l) => l.text));
+    const start = lines.findIndex((l, i) => !taken.has(i) && ORDERED.test(l.text));
+    if (start < 0 || heads.some((h) => !(h.i === 0 && h.level === 1) && STEP_HEAD.test(h.title))) return [];
+    const end = heads.find((h) => h.i > start)?.i ?? lines.length;
+    return stepsIn(lines, start, end);
+  })();
+  if (found.length) return found.slice(0, MAX_STEPS);
+  return declared.map((title) => ({ title: clip(plain(title), 120), note: '' })).filter((s) => s.title).slice(0, MAX_STEPS);
+}
+
+/**
+ * A RISK or OUTPUT line as its items, split at ";" and, with commas on (OUTPUT), at "、" or a comma before a space;
+ * never inside brackets or `code`. "·" joins words ("마이크·macOS"), so it never splits; a risk is often one clause
+ * with commas in it, so a RISK line splits at ";" only.
+ */
+export function planItems(line: string | undefined, commas = true): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let code = false;
+  let cur = '';
+  const s = line ?? '';
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === '`') code = !code;
+    else if (!code && '([{（'.includes(ch)) depth++;
+    else if (!code && ')]}）'.includes(ch)) depth = Math.max(0, depth - 1);
+    // A comma splits only before a space, so "1,000" stays whole.
+    const cut = ';；'.includes(ch) || (commas && ('、，'.includes(ch) || (ch === ',' && (i + 1 === s.length || /\s/.test(s[i + 1])))));
+    if (!code && !depth && cut) { out.push(cur); cur = ''; continue; }
+    cur += ch;
+  }
+  out.push(cur);
+  return out.map((s) => s.trim()).filter(Boolean);
+}

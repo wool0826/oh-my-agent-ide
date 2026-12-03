@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planFallback, planSummary } from '../src/shared/plan';
+import { planFallback, planItems, planSteps, planSummary } from '../src/shared/plan';
 
 test('planSummary: the three lines at the top of the plan', () => {
   assert.deepEqual(planSummary('WHAT: Add a toggle.\nHOW: Edit `app.ts`.\nOUTPUT: A PR with the toggle.\n\n## Details\nMore.'), {
@@ -83,4 +83,44 @@ test('planSummary: an optional RISK line is kept with the three', () => {
     what: 'One column', how: 'Drop the split', output: 'A merged PR', risk: 'Visual baselines change',
   });
   assert.equal(planSummary('WHAT: A\nRISK: R\nOUTPUT: C'), null);
+});
+
+test('planSteps: the ordered list under a steps heading, with "Name: note" and bold names', () => {
+  const plan = '# Plan: dark mode\nWHAT: A\nHOW: B\nOUTPUT: C\n\n## Context\n1. Old flaw\n2. Other flaw\n\n## Steps\n1. **Tokens** — add dark values\n2. Toggle: in Settings\n   1. nested, not a step\n3. Tests\n\n## Notes\n1. later';
+  assert.deepEqual(planSteps(plan), [
+    { title: 'Tokens', note: 'add dark values' },
+    { title: 'Toggle', note: 'in Settings' },
+    { title: 'Tests', note: '' },
+  ]);
+});
+
+test('planSteps: sub-headings under a steps heading, with the line below as the note', () => {
+  const plan = '## Implementation\n### 1. Parser\nRead the plan.\n### 2. Card\n- Draw it.\n## Risks\nNone.';
+  assert.deepEqual(planSteps(plan), [{ title: 'Parser', note: 'Read the plan.' }, { title: 'Card', note: 'Draw it.' }]);
+});
+
+test('planSteps: bold-led lines under a steps heading, skipping WHAT/HOW labels', () => {
+  const plan = '## PRs (each: tests, shots)\n**PR1 · Recording UI**\n- What: the mic button.\n**PR2 · Engine**\n- What: whisper.\n\n## Size\n1. a\n2. b';
+  assert.deepEqual(planSteps(plan), [{ title: 'PR1 · Recording UI', note: 'What: the mic button.' }, { title: 'PR2 · Engine', note: 'What: whisper.' }]);
+});
+
+test('planSteps: with no steps heading, the first ordered list; a steps heading with none blocks other lists', () => {
+  assert.deepEqual(planSteps('Intro.\n1. One\n2. Two\n## Later\n1. x\n2. y').map((s) => s.title), ['One', 'Two']);
+  assert.deepEqual(planSteps('## Context\n1. Flaw\n2. Flaw\n## Approach\nJust do it.'), []);
+});
+
+test('planSteps: the declared task steps when the plan lists none, and none with neither', () => {
+  assert.deepEqual(planSteps('Just a sentence.', ['Read code', '**Write** it']), [{ title: 'Read code', note: '' }, { title: 'Write it', note: '' }]);
+  assert.deepEqual(planSteps('', []), []);
+  assert.deepEqual(planSteps('```\n1. code\n2. code\n```'), []);
+});
+
+test('planItems: splits a RISK or OUTPUT line, never inside brackets, code or a number', () => {
+  assert.deepEqual(planItems('mic by send, live text; marked fixes · Voice settings'), ['mic by send', 'live text', 'marked fixes · Voice settings']);
+  // A RISK line splits at ";" only: "·" joins words and a risk's commas are inside one clause.
+  assert.deepEqual(planItems('실제 마이크·macOS 확인 불가; 첫 사용 때 0.6 GB, 느림', false), ['실제 마이크·macOS 확인 불가', '첫 사용 때 0.6 GB, 느림']);
+  assert.deepEqual(planItems('a PR (tests, shots), `a,b` and 1,000 rows'), ['a PR (tests, shots)', '`a,b` and 1,000 rows']);
+  assert.deepEqual(planItems('마이크 버튼，설정、교정'), ['마이크 버튼', '설정', '교정']);
+  assert.deepEqual(planItems(undefined), []);
+  assert.deepEqual(planItems(' ; '), []);
 });
