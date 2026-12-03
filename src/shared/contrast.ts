@@ -84,3 +84,20 @@ export function lift(c: string, bg: string, min: number): string {
   }
   return to;
 }
+
+/** A colour as hue (0 to 360), saturation, value and alpha (0 to 1), as a colour picker moves it. */
+export interface Hsva { h: number; s: number; v: number; a: number }
+
+export function toHsva(c: string): Hsva {
+  const { r, g, b, a } = rgba(c);
+  const R = r / 255, G = g / 255, B = b / 255;
+  const max = Math.max(R, G, B), d = max - Math.min(R, G, B);
+  let h = 0;
+  if (d) h = max === R ? ((G - B) / d) % 6 : max === G ? (B - R) / d + 2 : (R - G) / d + 4;
+  return { h: (h * 60 + 360) % 360, s: max ? d / max : 0, v: max, a };
+}
+
+export function fromHsva({ h, s, v, a }: Hsva): string {
+  const f = (n: number) => { const k = (n + h / 60) % 6; return (v - v * s * Math.max(0, Math.min(k, 4 - k, 1))) * 255; };
+  return toHex({ r: f(5), g: f(3), b: f(1), a });
+}

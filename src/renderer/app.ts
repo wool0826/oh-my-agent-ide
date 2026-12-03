@@ -27,7 +27,7 @@ import { bindBoard, boardKeys, pickBoardCol, renderBoard } from './ui/board';
 import { copyRequest, leaveRerun, rerun, rerunInComposer, rerunMenuHtml, rerunnable } from './ui/rerun';
 import { closeShot, markBrokenShot, openShot, pickAxis, shotOpen, shotZoomKey, showShot, stepShot, wireShotZoom, zoomShot } from './ui/shotview';
 import { cardKey, keyAnswer } from '../shared/decisionView';
-import { closePop, markFont, openFontPicker, pop, popKeys, stepValue, syncStep } from './ui/controls';
+import { closePop, markFont, openFontPicker, pop, popKeys, stepValue, syncStep, whenPopClosed } from './ui/controls';
 import { leaveShell, pickShellFolder, shellInput, shellKeys, shellRepo, toggleShellAsk } from './ui/shell';
 import { initVoice, syncVoice, voiceCancel, voiceSubmit } from './ui/voice';
 import { closeCpop, cpopKeys, historyKeys, historyTyped, rememberSent } from './ui/cpop';
@@ -42,6 +42,7 @@ import { closePalette, cmdk, findSeed, jumpToChat, openPalette, paletteKeys, ren
 import { addRepo, jira, loadJira, loadPreflight, renderRepos, setJira, syncPorts } from './ui/repos';
 import { copyStatus, toggleStatus } from './ui/status';
 import { voiceAction, voiceTermKey } from './ui/voiceSettings';
+import { bindThemeEdit } from './ui/themeEdit';
 import { applyFont, applyTheme, closeSettings, drawUpdate, filterPanes, glideAll, glideSoon, hostOnly, loadModels, markQuiet, openModelPicker, openSettings, openThemeList, openWorkspacePicker, pickSeg, previewFont, readSettingsForm, saveSettingsNow, saveSoon, showPane, syncAccRows, syncSlider, syncSoundRows, themeModeChanged } from './ui/settings';
 import { drawTelegram, telegramAction, telegramChange } from './ui/telegram';
 import { renderSleep, setSleep } from './ui/sleep';
@@ -1811,6 +1812,7 @@ export function init() {
     if ($('#ws-send').classList.contains('stop') && ui.wSel && !voiceSubmit('ws')) { e.preventDefault(); void call('worker:stop', ui.wSel); }
   });
   bindDrop();
+  bindThemeEdit();
   initVoice();
 
   let memTimer: number | undefined;
@@ -1844,7 +1846,8 @@ export function init() {
     const accChanged = accKey !== ui.accKey;
     ui.accKey = accKey;
     if (firstSetup && !ui.settingsShown) openSettings('accounts');
-    else if (ui.settingsShown && accChanged && !langChanged) openSettings();
+    // An account update redraws Settings, but not under a list open on another pane (it would close it).
+    else if (ui.settingsShown && accChanged && !langChanged) whenPopClosed(() => { if (ui.settingsShown) openSettings(); });
   };
   ide.onState(gotState);
   bindSide();

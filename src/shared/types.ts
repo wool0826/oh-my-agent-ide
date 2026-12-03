@@ -5,6 +5,7 @@ import type { UsageClock } from './usage';
 import type { PaceSamples } from './usagePace';
 import type { UpdateView } from './update';
 import type { VoiceBy, VoiceLang, VoiceMode } from './voice';
+import type { CustomTheme } from './customThemes';
 import type { ChatEv } from './chatEvents';
 import type { SleepView } from './autoSleep';
 import type { TelegramView } from './remote';
@@ -516,6 +517,8 @@ export interface SettingsView {
   themeLight: string;
   /** The theme under `system` while the OS is dark. */
   themeDark: string;
+  /** Themes imported from VS Code theme files or started from a built-in (shared/customThemes.ts). */
+  customThemes: CustomTheme[];
   /** Give agents the user's Claude Code rules (~/.claude/CLAUDE.md, rules/*.md). */
   claudeRules: boolean;
   /** Workers read and write the Claude Code memory of their repository's checkout. */

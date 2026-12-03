@@ -369,8 +369,8 @@ export const BUILTIN_THEMES: readonly ThemeDef[] = [
 
 export const BUILTIN_IDS: readonly string[] = BUILTIN_THEMES.map((d) => d.id);
 
-/** A theme by id among the built-ins and the given custom ones; the base of its look (or Dark) when it is gone. */
-export function findTheme(id: string, custom: readonly ThemeDef[] = []): ThemeDef {
+/** A theme by id among the built-ins and the given custom ones (with their hand edits); Dark when it is gone. */
+export function findTheme(id: string, custom: readonly (ThemeDef & Adjust)[] = []): ThemeDef & Adjust {
   return BUILTIN_THEMES.find((d) => d.id === id) ?? custom.find((d) => d.id === id) ?? BUILTIN_THEMES[0];
 }
 
@@ -380,8 +380,9 @@ export function pickThemeId(s: { theme: string; themeLight: string; themeDark: s
 }
 
 /** The theme in effect for these settings and the OS's look. */
-export function activeTheme(s: { theme: string; themeLight: string; themeDark: string }, systemDark: boolean, custom: readonly ThemeDef[] = []): Resolved {
-  return resolveTheme(findTheme(pickThemeId(s, systemDark), custom));
+export function activeTheme(s: { theme: string; themeLight: string; themeDark: string }, systemDark: boolean, custom: readonly (ThemeDef & Adjust)[] = []): Resolved {
+  const d = findTheme(pickThemeId(s, systemDark), custom);
+  return resolveTheme(d, d);
 }
 
 /** The swatch a theme shows in lists: canvas, text, accent and the terminal. */
