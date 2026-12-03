@@ -1,24 +1,29 @@
-// The app's appearance: dark, light, or whatever the system is set to (decision 133).
+// The app's appearance: a colour theme, or the system's look with a theme for each (decisions 133, T-0244).
+import { BUILTIN_IDS, BASE, type Look } from './themes';
 
-export type Theme = 'dark' | 'light' | 'system';
-export const THEMES: readonly Theme[] = ['dark', 'light', 'system'];
+/** `system` or a theme id (shared/themes.ts BUILTIN_THEMES, or a custom theme's). */
+export type Theme = string;
+/** How the theme is chosen: one theme, or the OS's light or dark with a theme for each. */
+export const THEME_MODES = ['fixed', 'system'] as const;
 
-/** A stored value as a theme; anything else is dark, the app's first look. */
-export function cleanTheme(v: unknown): Theme {
-  return v === 'light' || v === 'system' ? v : 'dark';
+/** A stored theme: `system`, a built-in id or one of `custom`; anything else is `fallback` (dark, the app's first look). */
+export function cleanTheme(v: unknown, custom: readonly string[] = [], fallback = 'dark'): Theme {
+  return typeof v === 'string' && (v === 'system' || BUILTIN_IDS.includes(v) || custom.includes(v)) ? v : fallback;
 }
 
-/** The look in effect: `system` follows the OS. */
-export function effectiveTheme(theme: Theme, systemDark: boolean): 'dark' | 'light' {
-  return theme === 'system' ? (systemDark ? 'dark' : 'light') : theme;
+/** A theme for one of the system slots: never `system` itself. */
+export function cleanSlot(v: unknown, custom: readonly string[], look: Look): string {
+  const t = cleanTheme(v, custom, look);
+  return t === 'system' ? look : t;
 }
 
 /**
  * The window's own colours, which the page cannot paint: the backdrop shown before the page draws (the same as
- * --bg-canvas) and the caption buttons Windows draws over the title bar.
+ * --bg-canvas) and the caption buttons Windows draws over the title bar. `values` is the theme's tokens over the base.
  */
-export function windowColors(look: 'dark' | 'light'): { background: string; symbol: string } {
-  return look === 'dark' ? { background: '#131316', symbol: '#a1a1a6' } : { background: '#ececf0', symbol: '#4c4c53' };
+export function windowColors(look: Look, values: Record<string, string> = {}): { background: string; symbol: string } {
+  const base = look === 'dark' ? { background: BASE.dark['bg-canvas'], symbol: '#a1a1a6' } : { background: BASE.light['bg-canvas'], symbol: '#4c4c53' };
+  return { background: values['bg-canvas'] ?? base.background, symbol: values['text-secondary'] ?? base.symbol };
 }
 
 /** The top strip's height (--toolbar-h in tokens.css): the one row of the page the window's own buttons lie over. */
@@ -34,8 +39,8 @@ const stripPoints = (zoom: number) => (Number.isFinite(zoom) && zoom > 0 ? Math.
  * The caption buttons on Windows and Linux, as tall as the top strip (T-0159), in the look's colour, over nothing of
  * their own. Their height follows the zoom: at a fixed 44 a zoomed-out strip left their hover fill hanging below it (T-0162).
  */
-export function windowButtons(platform: string, look: 'dark' | 'light', zoom = 1): WindowButtons {
-  return { height: stripPoints(zoom), color: '#00000000', symbolColor: windowColors(look).symbol };
+export function windowButtons(platform: string, look: Look, zoom = 1, values: Record<string, string> = {}): WindowButtons {
+  return { height: stripPoints(zoom), color: '#00000000', symbolColor: windowColors(look, values).symbol };
 }
 
 /**

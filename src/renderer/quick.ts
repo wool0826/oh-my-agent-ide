@@ -2,8 +2,9 @@
 import { addRecent, completeRepo, recentStep } from '../shared/quickInput';
 import { clampFontSize, fontStack } from '../shared/font';
 import { planPaste } from '../shared/paste';
+import { setPalette } from './palette';
 
-interface QuickText { ph: string; sent: string; lang: string; theme: string; repos: string[]; files: string; fontFamily?: string; fontSize?: number }
+interface QuickText { ph: string; sent: string; lang: string; theme: string; palette?: string; repos: string[]; files: string; fontFamily?: string; fontSize?: number }
 interface Bridge { call<T = unknown>(channel: string, ...args: unknown[]): Promise<T>; pathForFile(f: File): string }
 const ide = (window as unknown as { ide: Bridge }).ide;
 
@@ -31,6 +32,7 @@ async function load() {
   try { text = await ide.call<QuickText>('quick:text'); } catch { /* keeps the last */ }
   document.documentElement.lang = text.lang;
   document.documentElement.dataset.theme = text.theme || 'dark';
+  setPalette(text.palette ?? '');
   input.placeholder = text.ph;
   input.setAttribute('aria-label', text.ph);
   // The font and size chosen in Settings, as the main window has them.

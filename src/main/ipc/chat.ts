@@ -1,4 +1,4 @@
-import { shell } from 'electron';
+import { nativeTheme, shell } from 'electron';
 import { handle, listen, type IpcContext } from './handle';
 import { e2eOpened } from './e2e';
 import { fakeMode } from '../fake';
@@ -10,6 +10,7 @@ import { closeQuick } from '../quick';
 import { t } from '../i18n';
 import { PAGE } from '../../shared/paging';
 import { cleanPreset } from '../../shared/prompts';
+import { activeTheme, paletteCss } from '../../shared/themes';
 import { osDictation } from '../../shared/voice';
 import { cachedModels } from '../models';
 import { mentionIndex } from '../mentions';
@@ -34,7 +35,9 @@ export function registerChatIpc(ctx: IpcContext) {
   handle('mention:index', (opts?: { wait?: unknown; retry?: unknown; have?: unknown }) =>
     mentionIndex({ wait: opts?.wait === true, retry: opts?.retry === true, have: typeof opts?.have === 'number' ? opts.have : undefined }));
   // The quick message box: its texts, a send (the same as typing in the chat) and putting it away.
-  handle('quick:text', () => ({ ph: t('quick.ph'), sent: t('quick.sent'), files: t('quick.files'), lang: loadSettings().language, theme: loadSettings().theme, fontFamily: loadSettings().fontFamily, fontSize: loadSettings().fontSize, repos: store.data.repos.map((r) => r.name) }));
+  // The theme as the main window has it: its base look and the palette over it (shared/themes.ts).
+  const look = () => activeTheme(loadSettings(), nativeTheme.shouldUseDarkColors);
+  handle('quick:text', () => ({ ph: t('quick.ph'), sent: t('quick.sent'), files: t('quick.files'), lang: loadSettings().language, theme: look().look, palette: paletteCss(look()), fontFamily: loadSettings().fontFamily, fontSize: loadSettings().fontSize, repos: store.data.repos.map((r) => r.name) }));
   handle('quick:send', (text: string, files?: string[]) => dispatcher.send(String(text), Array.isArray(files) ? files.map(String) : []));
   handle('quick:close', () => closeQuick());
   handle('dispatcher:compact', () => dispatcher.compact());

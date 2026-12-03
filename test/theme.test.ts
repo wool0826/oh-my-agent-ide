@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { LIGHTS_FRAME_H, LIGHTS_SPAN, STRIP_H, cleanTheme, effectiveTheme, lightsBox, lightsPosition, windowButtons, windowColors } from '../src/shared/theme';
+import { LIGHTS_FRAME_H, LIGHTS_SPAN, STRIP_H, cleanSlot, cleanTheme, lightsBox, lightsPosition, windowButtons, windowColors } from '../src/shared/theme';
 
 const read = (p: string) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
 
@@ -13,17 +13,28 @@ test('an unknown stored theme is dark', () => {
   assert.equal(cleanTheme(undefined), 'dark');
 });
 
-test('system follows the OS, the others do not', () => {
-  assert.equal(effectiveTheme('system', true), 'dark');
-  assert.equal(effectiveTheme('system', false), 'light');
-  assert.equal(effectiveTheme('light', true), 'light');
-  assert.equal(effectiveTheme('dark', false), 'dark');
+test('theme: built-in and custom theme ids are kept', () => {
+  assert.equal(cleanTheme('dark-modern'), 'dark-modern');
+  assert.equal(cleanTheme('hc-light'), 'hc-light');
+  assert.equal(cleanTheme('c-1'), 'dark');
+  assert.equal(cleanTheme('c-1', ['c-1']), 'c-1');
+});
+
+test('theme: a system slot is a theme, never system itself', () => {
+  assert.equal(cleanSlot('system', [], 'light'), 'light');
+  assert.equal(cleanSlot('nope', [], 'dark'), 'dark');
+  assert.equal(cleanSlot('sand', [], 'light'), 'sand');
 });
 
 test('the window backdrop matches the page canvas of each look', () => {
   assert.equal(windowColors('dark').background, '#131316');
   assert.equal(windowColors('light').background, '#ececf0');
   assert.notEqual(windowColors('dark').symbol, windowColors('light').symbol);
+});
+
+test("theme: the window backdrop and caption symbols follow the theme's tokens", () => {
+  assert.deepEqual(windowColors('dark', { 'bg-canvas': '#1f1f1f', 'text-secondary': '#9d9d9d' }), { background: '#1f1f1f', symbol: '#9d9d9d' });
+  assert.equal(windowButtons('win32', 'dark', 1, { 'text-secondary': '#9d9d9d' }).symbolColor, '#9d9d9d');
 });
 
 test("strip: the caption buttons are as tall as the top strip", () => {

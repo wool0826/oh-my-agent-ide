@@ -7,6 +7,7 @@ import { SearchAddon } from '@xterm/addon-search';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
+import { PALETTE_EVENT } from '../palette';
 import { PTY_EMPTY, PTY_REPLAY, PTY_SCROLLBACK, ptyFresh, ptyLabel, termFont, termKey, termMatch, termTheme, OpenedTabs, type PtyTab, type PtyView } from '../../shared/pty';
 import { findCount } from '../../shared/findMarks';
 import { $, esc, ide, isMac, sym, t, toast, tryCall } from './core';
@@ -411,6 +412,7 @@ export function bindPty(o: { render: () => void; empty: () => void }) {
   }).observe($('#tm-x'));
   new MutationObserver(restyle).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'style', 'class'] });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', restyle);
+  document.addEventListener(PALETTE_EVENT, restyle);
   // Clicking a tab's close button leaves the focus in the terminal.
   $('#tm-tabs').addEventListener('mousedown', (e) => { if ((e.target as HTMLElement).closest('.tm-close')) e.preventDefault(); });
 }

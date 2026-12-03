@@ -47,7 +47,7 @@ export function registerSettingsIpc(ctx: IpcContext) {
     // The next round counts from now at the new interval (or there is none when it is only by hand).
     if (usageEvery) accounts.arm();
     const quickKeyOk = syncQuickKey(ctx.here);
-    if (patch.theme !== undefined) ctx.applyTheme();
+    if (patch.theme !== undefined || patch.themeLight !== undefined || patch.themeDark !== undefined) ctx.applyTheme();
     ctx.syncTray();
     ctx.syncLoginItem();
     ctx.syncAwake();

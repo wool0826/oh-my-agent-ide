@@ -4,7 +4,7 @@ import path from 'node:path';
 import { readJson, writeJsonAtomic, uid } from './util';
 import type { AccountPlan, Provider, SettingsView, UsageWindow } from '../shared/types';
 import { cleanAskOff } from '../shared/grants';
-import { cleanTheme } from '../shared/theme';
+import { cleanSlot, cleanTheme } from '../shared/theme';
 import { cleanTime, notifyDoneFrom } from '../shared/notifyRules';
 import { DONE_SOUND_DEFAULT, cleanDoneSound } from '../shared/sounds';
 import { QUICK_KEY_DEFAULT, normalizeQuickKey } from '../shared/quickKey';
@@ -105,6 +105,8 @@ export const DEFAULTS: SettingsView = {
   fontFamily: '',
   fontSize: FONT_SIZE_DEFAULT,
   theme: 'dark',
+  themeLight: 'light',
+  themeDark: 'dark',
   claudeRules: true,
   claudeMemory: true,
   claudeConnectors: true,
@@ -153,6 +155,8 @@ function fix(s: SettingsView) {
   s.usageWarnAt = clampWarnAt(s.usageWarnAt);
   s.askOff = cleanAskOff(s.askOff);
   s.theme = cleanTheme(s.theme);
+  s.themeLight = cleanSlot(s.themeLight, [], 'light');
+  s.themeDark = cleanSlot(s.themeDark, [], 'dark');
   s.quietFrom = cleanTime(s.quietFrom);
   s.quietTo = cleanTime(s.quietTo);
   s.doneSound = cleanDoneSound(s.doneSound);
