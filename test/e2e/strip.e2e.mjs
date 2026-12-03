@@ -43,7 +43,7 @@ const PROBE = `window.__strip = (want) => {
     if (toggle.bottom > box(side).bottom || box(side).bottom - toggle.bottom > 12) bad.push('the sidebar button is not at the sidebar foot');
     // On the line of the right rail's button, the other corner's (T-0229).
     const right = document.querySelector('#rail-toggle');
-    if (shown(right)) near('sidebar button middle', (toggle.top + toggle.bottom) / 2, (box(right).top + box(right).bottom) / 2);
+    if (document.querySelector('#win').classList.contains('rail-on')) near('sidebar button middle', (toggle.top + toggle.bottom) / 2, (box(right).top + box(right).bottom) / 2);
     // What the strip holds: in order, apart, and between its two ends.
     const kids = [...bar.children].filter(shown);
     if (!kids.length || kids[0].id !== 'views') bad.push('the view tabs are not first in the strip');
