@@ -31,16 +31,23 @@ test('attachments: a path that was never attached is refused and nothing opens',
 
 test('attachments: a file in a composer may be shown, but agents get no read rights to it', () => {
   const f = file('draft.txt');
-  stageAttachments([f]);
+  stageAttachments('chat', [f]);
   const shown: string[] = [];
   revealAttachment(f, (p) => shown.push(p));
   assert.deepEqual(shown, [f]);
   assert.equal(isAttached(f), false);
 });
 
+test('attachments: a file taken off the composer is refused again', () => {
+  const f = file('taken-off.txt');
+  stageAttachments('ws', [f]);
+  stageAttachments('ws', []);
+  assert.throws(() => revealAttachment(f, () => assert.fail('nothing opens')), /Not an attached file/);
+});
+
 test('attachments: an attached file that is gone says so', () => {
   const f = file('gone.txt');
-  stageAttachments([f]);
+  stageAttachments('chat', [f]);
   fs.rmSync(f);
   assert.throws(() => revealAttachment(f, () => assert.fail('nothing opens')), /File not found/);
 });

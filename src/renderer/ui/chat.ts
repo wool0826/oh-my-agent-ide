@@ -1470,7 +1470,7 @@ export function renderChips(box: Box) {
   el.hidden = !files.length;
   const thumb = placeAttached(files, `compose:${box}`);
   // Known to main, so the chip's menu may show the file in its folder before the message is sent (T-0230).
-  if (files.length) void tryCall('attach:stage', files);
+  void tryCall('attach:stage', box, files);
   el.innerHTML = files.map((f, i) => `<span class="fchip" data-ctx="att" data-path="${esc(f)}" data-tip="${esc(f)}">${thumb(f) || sym('s-doc')}<span class="fn">${esc(middleName(base(f)))}</span><button type="button" data-action="unattach" data-box="${box}" data-i="${i}" aria-label="${t('remove')}" data-tip="${t('remove')}"><svg><use href="#s-x"/></svg></button></span>`).join('');
   updateSendButton();
 }

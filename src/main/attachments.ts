@@ -34,18 +34,20 @@ export function isAttached(p: string): boolean {
 }
 
 /**
- * Files in a composer that is not sent yet, for this run only. They may be shown in their folder, like sent ones,
- * but agents get no read rights to them until the message is sent (registerAttachments).
+ * The files each composer holds now, not sent yet, for this run only. They may be shown in their folder, like sent
+ * ones, but agents get no read rights to them until the message is sent (registerAttachments). A file taken off the
+ * composer is no longer listed.
  */
-let staged: string[] = [];
+const staged = new Map<string, string[]>();
 
-export function stageAttachments(files: unknown): void {
-  if (Array.isArray(files)) staged = keepAttached(staged, files, process.platform);
+export function stageAttachments(box: unknown, files: unknown): void {
+  if (box !== 'chat' && box !== 'ws') return;
+  staged.set(box, Array.isArray(files) ? keepAttached([], files, process.platform) : []);
 }
 
 /** Shows an attached file in Explorer or Finder; any other path is refused, and a file that is gone says so. */
 export function revealAttachment(p: unknown, show: (p: string) => void): void {
-  if (!isKnownAttachment(p, [...(store.data.attachments ?? []), ...staged], process.platform)) throw new Error(t('err.attachUnknown'));
+  if (!isKnownAttachment(p, [...(store.data.attachments ?? []), ...[...staged.values()].flat()], process.platform)) throw new Error(t('err.attachUnknown'));
   const file = path.resolve(String(p).trim());
   if (!fs.existsSync(file)) throw new Error(t('err.attachGone'));
   show(file);
