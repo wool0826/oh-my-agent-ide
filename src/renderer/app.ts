@@ -1757,7 +1757,7 @@ export function init() {
       const w = worker(id);
       const cur = w ? workerTask(w) : null;
       menu.dataset.for = 'worker';
-      menu.innerHTML = `${w ? rowOpenItems(w) : ''}<button class="menu-item" role="menuitem" data-action="open-worker" data-id="${esc(id)}" data-close>${sym('s-open')}<span>${t('open.worker')}</span></button><button class="menu-item" role="menuitem" data-action="open-beside" data-id="${esc(id)}" data-close>${sym('s-side-r')}<span>${t('pane.beside')}</span><small>${besideKey()}</small></button>${w && canStop(w, cur) ? `<button class="menu-item is-danger" role="menuitem" data-action="worker-stop" data-id="${esc(id)}" data-close>${sym('s-stop16')}<span>${t('wk.stop')}</span></button>` : ''}`;
+      menu.innerHTML = `${w ? rowOpenItems(w) : ''}<button class="menu-item" role="menuitem" data-action="open-worker" data-id="${esc(id)}" data-close>${sym('s-open')}<span>${t('open.worker')}</span></button><button class="menu-item" role="menuitem" data-action="open-beside" data-id="${esc(id)}" data-close>${sym('s-side-r')}<span>${t('pane.beside')}</span><small>${besideKey()}</small></button>${w && canStop(w, cur) ? `<button class="menu-item is-danger" role="menuitem" data-action="worker-stop" data-id="${esc(id)}" data-close>${sym('s-stop')}<span>${t('wk.stop')}</span></button>` : ''}`;
       openCtxMenu(x, y);
       return;
     }

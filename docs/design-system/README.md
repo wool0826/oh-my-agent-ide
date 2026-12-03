@@ -16,7 +16,7 @@ Source: `wool0826/oh-my-agent-ide` `origin/main` at `73d8433`. No app code was c
 | `previews/*.png` | Screenshots of the main screen (dark EN, light KO) and two gallery sections |
 | `source/` | `tokens.mjs` (source of truth), `build.mjs` (writes tokens, report, HTML; fails on any contrast miss), the HTML template, `audit-current.mjs` |
 
-Rebuild: `node source/build.mjs` (Node 18+).
+Rebuild: `node docs/design-system/source/build.mjs` from the repository root after `npm install` (Node 18+; it bundles the icons from `src/shared/icons.ts` with esbuild).
 
 ## Main changes from the current system
 

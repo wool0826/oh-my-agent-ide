@@ -339,7 +339,7 @@ export function workerActs(w: Worker) {
   const x = workerTask(w);
   // While its Stop is on its way, the button waits instead of sending it twice.
   const busy = ui.stopping.has(w.id);
-  const stop = canStop(w, x) ? btn('worker-stop', 's-stop16', t('wk.stopWho', { id: w.id }), 'stop', busy ? ' disabled aria-busy="true"' : '') : '';
+  const stop = canStop(w, x) ? btn('worker-stop', 's-stop', t('wk.stopWho', { id: w.id }), 'stop', busy ? ' disabled aria-busy="true"' : '') : '';
   return `<span class="row-acts${busy ? ' on' : ''}">${stop}${btn('open-worker', 's-open', t('wk.openWho', { id: w.id }), 'open')}</span>`;
 }
 

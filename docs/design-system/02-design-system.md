@@ -281,9 +281,11 @@ The tab pill keeps its exact current motion and script. With reduce motion every
 
 ## 2.8 Icons
 
-- Line icons, `currentColor`, round caps and joins. UI symbols on a 20×20 grid at stroke 1.6; small controls (chevrons, ×, tick, ±) on 16 or 8×12 grids; status glyphs on 16×16 with the stroke from CSS (1.6).
-- Normalize stroke widths 1.5/1.7/1.8/1.9 to 1.6. Keep 2.2 for the send arrow and 2.4 for gear spokes (they render at 13–16px).
-- Fix the duplicate `s-back`: `s-back` (16×16) for the Settings back button, `s-chev-l` (8×12) for the Worker session back button.
+- Pack A, thin line (T-0249, DECISIONS 335): a 24 grid, a 1.5 stroke in `currentColor`, round caps and joins, corners of 2, no fills. The mock-up's 21 shapes, Lucide (ISC) for the rest.
+- One source: `src/shared/icons.ts` (`ICONS`, `spriteHtml()`). The window, the quick message box and `design-system.html` draw the same sprite. A body carries shapes only; the stroke is set once on every symbol, not in CSS.
+- Status glyphs (`g-*`) are on the same grid. They take their state colour from `--c`; the running one spins (off with reduce motion). The left rail shows them in their colours.
+- The chevrons (`s-back`, `s-chev`, `s-updown`) keep a narrow frame cut from the 24 grid.
+- Exception: the marks inside the 9-10px step dots stay 10-grid glyphs, as a 24-grid line would be half a pixel there.
 - Sizes: 13 in buttons, 16 glyph art in an 18 box, 17 settings nav, 18 sidebar footer, 44 empty states.
 
 ## 2.9 Components

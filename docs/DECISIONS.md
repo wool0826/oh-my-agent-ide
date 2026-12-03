@@ -1903,3 +1903,9 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
    - The status marks inside 9–10px step dots stay their own 10-grid glyphs (`.stp`, `.setup-step`, `.plan-steps`). At that size a 24-grid line would be half a pixel.
    - The quick message box draws its send arrow from the same sprite at `--icon-md` (16px), so its 1.5 line stays a full pixel; `/compact` uses the folding chevrons (Lucide `chevrons-down-up`).
    - The left sidebar's own icons and the new rail icons follow in the next step, after T-0248's rail lands. Icons the left sidebar shares with other screens change here.
+
+336. **The left sidebar and its rail draw the same pack A icons as the rest, and the design-system gallery draws the app's own sprite** (T-0252, step 3 of the pack A swap; follows 334 and 335).
+   - The rail's buttons are the rows' state glyphs (`g-*`, 334), already pack A since 335, so no rail icon of its own is added; colours, the running spin and the dimmed empty sections are unchanged. The mock-up's single-colour rail icons (`l-all`, `l-ask`, …) were not added, as the user chose the state glyphs in their colours.
+   - `s-stop16` is gone: on the 24 grid it was the same square as `s-stop`, which the row's Stop and its menu now use.
+   - `docs/design-system/source/build.mjs` builds the sprite from `src/shared/icons.ts` into `design-system.html`, so the gallery cannot drift from the app. Its hand-kept copy (20 and 16 grids, and the unused `s-chev-l`) is removed; §2.8 of `02-design-system.md` describes pack A.
+   - The 10-grid tick and cross inside the step dots stay (335).

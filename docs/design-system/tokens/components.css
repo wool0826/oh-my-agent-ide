@@ -20,8 +20,8 @@
 
 /* Status glyph */
 .glyph { --c: var(--state-idle); width: var(--icon-lg); height: var(--icon-lg); flex: none; display: grid; place-items: center; color: var(--c); }
-.glyph svg { width: var(--icon-md); height: var(--icon-md); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.glyph[data-s="ask"] { --c: var(--text-on-ask); } .glyph[data-s="ask"] svg { border-radius: 50%; background: var(--state-ask); stroke-width: 1.9; }
+.glyph svg { width: var(--icon-md); height: var(--icon-md); }
+.glyph[data-s="ask"] { --c: var(--text-on-ask); } .glyph[data-s="ask"] svg { border-radius: 50%; background: var(--state-ask); }
 .glyph[data-s="run"] { --c: var(--state-run); } .glyph[data-s="review"] { --c: var(--state-review); }
 .glyph[data-s="wait"] { --c: var(--state-wait); } .glyph[data-s="done"] { --c: var(--state-done); } .glyph[data-s="error"] { --c: var(--state-error); }
 .glyph[data-s="repo"] { --c: var(--kind-repo); } .glyph[data-s="pref"] { --c: var(--kind-pref); } .glyph[data-s="doc"] { --c: var(--kind-doc); }
