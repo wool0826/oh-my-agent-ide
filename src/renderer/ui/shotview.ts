@@ -2,10 +2,9 @@
 // the report's other shots a click or an arrow key away. A screen shows one before/after pair; its other parts
 // (wide/narrow, dark/light) are switches above it, on the card and in the opened view alike (decision 232).
 import type { Key } from '../../shared/i18n';
-import { middleName } from '../../shared/middleName';
 import { firstPick, isImagePath, isLocalPath, pickShot, setView, shotSets, shotTags, shotUrl, SHOT_AXES, type Shot, type ShotAxis, type ShotPick, type ShotRole, type ShotSet } from '../../shared/shots';
 import { fitView, isFit, panBy, stepZoom, toggleZoom, wheelZoom, zoomLabel, ZOOM_MAX, type Size, type ZoomView } from '../../shared/zoom';
-import { $, base, esc, sentChip, sym, t } from './core';
+import { $, base, esc, nameHtml, sentChip, sym, t } from './core';
 import { layerClose, layerOpen } from './layer';
 
 const ROLE_KEY: Record<ShotRole, Key> = { before: 'shot.before', after: 'shot.after' };
@@ -75,7 +74,7 @@ export function placeAttached(files: string[], key: string) {
 /** Files that are not screenshots, as one-line chips that open them. */
 export function fileChips(files: string[]) {
   if (!files.length) return '';
-  return `<span class="rfiles">${files.map((f) => `<a class="fchip" tabindex="0" role="link" data-action="open-file" data-path="${esc(f)}" data-tip="${esc(f)}">${sym('s-doc')}<span class="fn">${esc(middleName(base(f)))}</span></a>`).join('')}</span>`;
+  return `<span class="rfiles">${files.map((f) => `<a class="fchip" tabindex="0" role="link" data-action="open-file" data-path="${esc(f)}" data-tip="${esc(f)}">${sym('s-doc')}<span class="fn nm">${nameHtml(base(f))}</span></a>`).join('')}</span>`;
 }
 
 function setHtml(key: string, i: number, set: ShotSet) {
@@ -106,7 +105,7 @@ const broken = new Set<string>();
 
 function thumb(s: Shot, cap: string) {
   const l = label(s);
-  const capHtml = cap ? `<span class="shot-l">${esc(middleName(cap))}</span>` : '';
+  const capHtml = cap ? `<span class="shot-l nm">${nameHtml(cap)}</span>` : '';
   if (broken.has(s.path)) return `<span class="shot broken" data-path="${esc(s.path)}" data-tip="${esc(s.path)}"><img alt="">${capHtml}</span>`;
   return `<button type="button" class="shot" data-action="shot-open" data-path="${esc(s.path)}" data-tip="${esc(s.path)}" aria-label="${esc(`${l}, ${base(s.path)}`)}"><img src="${esc(shotUrl(s.path))}" alt="" loading="lazy" draggable="false">${capHtml}</button>`;
 }

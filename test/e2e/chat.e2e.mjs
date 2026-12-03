@@ -190,7 +190,8 @@ flow('attached files with long names stay one-line chips that keep their extensi
   await app.until("document.querySelectorAll('#chat-thread .bub.me .sent-files .fchip').length === 3", 'the three file chips');
   const chips = JSON.parse(await app.evaluate(`return JSON.stringify([...document.querySelectorAll('#chat-thread .bub.me .sent-files .fchip')].map((c) => {
     const fn = c.querySelector('.fn'), lh = parseFloat(getComputedStyle(fn).lineHeight);
-    return { h: c.getBoundingClientRect().height, w: c.getBoundingClientRect().width, oneLine: fn.getBoundingClientRect().height < lh * 1.5, text: fn.textContent, tip: c.dataset.tip, icon: !!c.querySelector('svg.sym') };
+    return { h: c.getBoundingClientRect().height, w: c.getBoundingClientRect().width, oneLine: fn.getBoundingClientRect().height < lh * 1.5, text: fn.textContent, tip: c.dataset.tip, icon: !!c.querySelector('svg.sym'),
+      cut: fn.querySelector('.nh').scrollWidth > fn.querySelector('.nh').clientWidth, endIn: !!fn.querySelector('.nt') && fn.querySelector('.nt').getBoundingClientRect().right <= c.getBoundingClientRect().right };
   }));`));
   const one = chips[0].h;
   chips.forEach((c, i) => {
@@ -201,7 +202,8 @@ flow('attached files with long names stay one-line chips that keep their extensi
     assert.equal(c.tip, files[i]);
     assert.equal(c.icon, true);
   });
-  assert.match(chips[0].text, /^KakaoTalk_.*….*\.pdf$/);
+  // The layout cuts the long name's start (T-0238); its end and extension stay in the chip.
+  assert.deepEqual([chips[0].text, chips[0].cut, chips[0].endIn], [names[0], true, true]);
 });
 
 flow('an attached file shows in its folder or copies its path from its menu; nothing else opens', {}, async (app) => {

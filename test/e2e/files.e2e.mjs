@@ -33,7 +33,7 @@ flow('the Files tab lists the files Workers reported, groups and searches them, 
   assert.deepEqual(await names(app), ['notes.md', 'tab-after.png', 'old-report.md', 'plan.md']);
   assert.deepEqual(await app.evaluate("[...document.querySelectorAll('#chat-ins .sect .ins-h b')].map((b) => b.textContent)"), ['Today']);
   assert.equal(await app.evaluate("document.querySelector('#files-count').textContent"), '4');
-  assert.match(await app.evaluate(`document.querySelector('${ROWS} .m span').textContent`), /^T-\d+ · W-\d+ · \d{1,2}:\d\d( [AP]M)?$/);
+  assert.match(await app.evaluate(`document.querySelector('${ROWS} .m > span').textContent`), /^T-\d+ · W-\d+ · \d{1,2}:\d\d( [AP]M)?$/);
   // The file that is not on disk is dimmed, says so and does not open.
   await app.until(`document.querySelector('${ROWS}.gone')?.dataset.path.endsWith('old-report.md')`, 'the missing file dimmed');
   assert.equal(await app.evaluate(`document.querySelector('${ROWS}.gone .pill').textContent`), 'Missing');
@@ -50,7 +50,7 @@ flow('the Files tab lists the files Workers reported, groups and searches them, 
   // Grouped by Worker, then by task: the row leaves out what its heading says.
   await app.click('#chat-ins [data-action="files-by"][data-v="worker"]');
   await app.until("document.querySelectorAll('#chat-ins .sect').length === 2", 'a group a Worker');
-  assert.match(await app.evaluate(`document.querySelector('${ROWS} .m span').textContent`), /^T-\d+ · \d{1,2}:\d\d( [AP]M)?$/);
+  assert.match(await app.evaluate(`document.querySelector('${ROWS} .m > span').textContent`), /^T-\d+ · \d{1,2}:\d\d( [AP]M)?$/);
   await app.click('#chat-ins [data-action="files-by"][data-v="task"]');
   await app.until("[...document.querySelectorAll('#chat-ins .sect .ins-h b')].map((b) => b.textContent.replace(/^T-\\d+ /, '')).join('|') === 'Polish the tab|Write the plan'", 'a group a task, by title');
 
@@ -89,4 +89,34 @@ flow('the Files tab fits a narrow sidebar without a sideways scroll', {}, async 
   const m = await app.evaluate(`const ins = document.querySelector('#chat-ins'), row = document.querySelector('${ROWS}'), b = row.querySelector('.m b');
     return { scroll: ins.scrollWidth <= ins.clientWidth + 1, row: row.getBoundingClientRect().right <= ins.getBoundingClientRect().right + 1, tabs: [...document.querySelectorAll('#ins-rail [role="tab"]')].every((t) => t.getBoundingClientRect().right <= innerWidth && t.getBoundingClientRect().left >= ins.getBoundingClientRect().right) };`);
   assert.deepEqual(m, { scroll: true, row: true, tabs: true });
+});
+
+flow('a file name in the Files tab is cut by the sidebar\'s width, in its middle, and keeps its extension', {}, async (app) => {
+  const dir = path.join(app.home, 'out');
+  fs.mkdirSync(dir);
+  const name = 'KakaoTalk_20261126_attachment_button_wrap_v2.png';
+  const file = path.join(dir, name);
+  fs.writeFileSync(file, 'x');
+  await app.say(['@fake task - A file with a long name', '@@fake result Done.', `@@fake file ${file}`].join('\n'));
+  await app.until("window.ide.call('state').then((s) => s.tasks.some((t) => t.status === 'done'))", 'the task done');
+  await app.size(1600);
+  await app.click('#ins-tab-files');
+  await app.until(`document.querySelectorAll('${ROWS}').length === 1`, 'the file in the tab');
+  const handle = async (code, vk) => { await app.evaluate("document.querySelector('#rz-ins').focus(); return 1;"); await app.key(code, code, vk); };
+  const insW = "parseFloat(document.querySelector('#win').style.getPropertyValue('--inspector-w'))";
+  // How much of the name shows, whether its start is cut, and whether its end and extension show whole.
+  const look = () => app.evaluate(`const b = document.querySelector('${ROWS} .m b'), h = b.querySelector('.nh'), t = b.querySelector('.nt');
+    return { text: b.textContent, tip: b.closest('.frow').dataset.tip.endsWith(b.textContent), shown: Math.round(h.clientWidth), cut: h.scrollWidth > h.clientWidth,
+      end: t.textContent, endWhole: t.scrollWidth <= t.clientWidth && t.getBoundingClientRect().right <= b.getBoundingClientRect().right + 0.5 };`);
+  await handle('Home', 36);
+  await app.until(`${insW} === 320`, 'the narrowest sidebar');
+  const narrow = await look();
+  assert.deepEqual({ ...narrow, shown: 0 }, { text: name, tip: true, shown: 0, cut: true, end: 'rap_v2.png', endWhole: true });
+  // A wider sidebar shows more of the same name, up to all of it.
+  await handle('End', 35);
+  await app.until(`${insW} > 640`, 'the widest sidebar');
+  await app.until(`const h = document.querySelector('${ROWS} .nh'); return h.scrollWidth <= h.clientWidth;`, 'the whole name in the wide sidebar');
+  const wide = await look();
+  assert.ok(wide.shown > narrow.shown + 100, `the name shows ${narrow.shown}px narrow and ${wide.shown}px wide`);
+  assert.deepEqual([wide.cut, wide.endWhole], [false, true]);
 });
