@@ -100,7 +100,7 @@ for (const theme of ['dark', 'light']) {
     await app.say(['Hello', '@fake task - Write the release notes', '@@fake result Wrote the release notes for 0.7.0.'].join('\n'));
     await app.until("window.ide.call('state').then((s) => s.tasks.some((t) => t.status === 'done'))", 'the first task done');
     await app.say(['@fake task - Update the changelog', '@@fake permission npm install left-pad'].join('\n'));
-    await app.until("!!document.querySelector('#chat-ins .dec .kv dd.guess:not(.wait)')", 'the decision waiting, with its guessed reason');
+    await app.until("!!document.querySelector('#chat-tray .dec .kv dd.guess:not(.wait)')", 'the decision waiting, with its guessed reason');
     await freeze(app);
     const misses = [];
     const shot = (screen, clip) => look(app, `${screen}-${theme}`, misses, clip);
@@ -124,7 +124,7 @@ for (const theme of ['dark', 'light']) {
     // The Inbox on its own: a picture of the right sidebar, where a small change is a larger share of the picture.
     await app.click('button[data-v="chat"]');
     await app.click('#ins-rail [data-action="ins-tab"][data-v="inbox"]');
-    await app.until("document.querySelectorAll('#chat-ins .dec, #chat-ins .res').length >= 2", 'the Inbox with a decision and a result');
+    await app.until("document.querySelectorAll('#chat-tray .dec, #chat-ins .res').length >= 2", 'the Inbox with a decision and a result');
     await shot('inbox', '#chat-ins');
 
     // The board (14A): the tasks in their columns, the left sidebar as a rail and no right one.

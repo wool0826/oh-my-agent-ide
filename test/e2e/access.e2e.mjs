@@ -17,7 +17,7 @@ const NAMELESS = `return (() => {
 
 flow('every control on the main screens has a name, and the keyboard keeps its place when a screen is drawn again', { repos: ['demo'], gh: { issues: [{ number: 3, title: 'An issue', url: 'https://github.com/o/demo/issues/3', labels: [], updatedAt: '2026-11-20T00:00:00Z' }] } }, async (app) => {
   await app.say('@fake task - Ask something\n@@fake permission npm install x\n@@fake result Done.\n@fake task demo A change\n@@fake pr https://github.com/o/demo/pull/1\n@@fake result Changed.');
-  await app.until("return !!document.querySelector('#chat-ins .dec') && (await window.ide.call('state')).tasks.some((x) => x.status === 'pr_open');", 'a decision and a PR');
+  await app.until("return !!document.querySelector('#chat-tray .dec') && (await window.ide.call('state')).tasks.some((x) => x.status === 'pr_open');", 'a decision and a PR');
   await app.evaluate("await window.ide.call('pr:check'); return 1;");
   await app.until("!!document.querySelector('#chat-ins .prmerge')", 'the Merge button');
   const nameless = {};
@@ -52,13 +52,13 @@ flow('every control on the main screens has a name, and the keyboard keeps its p
   assert.deepEqual(nameless, {});
   assert.deepEqual(titled, {});
 
-  // Focus on a button in the inbox, then the whole window is drawn again: the focus is on the same button.
+  // Focus on a button in the decision tray, then the whole window is drawn again: the focus is on the same button.
   await app.click('button[data-v="chat"]');
-  await app.evaluate("document.querySelector('#chat-ins [data-action=\"answer\"][data-val=\"deny\"]').focus(); return 1;");
+  await app.evaluate("document.querySelector('#chat-tray [data-action=\"answer\"][data-val=\"deny\"]').focus(); return 1;");
   await app.evaluate("await window.ide.call('pr:check'); window.dispatchEvent(new Event('focus')); return 1;");
   await app.say('@fake say Something new, so the screen is drawn again.');
   await app.until("document.querySelector('#chat-thread').innerText.includes('Something new')", 'the new message');
-  assert.equal(await app.evaluate("document.activeElement?.dataset?.action + ':' + document.activeElement?.dataset?.id?.length"), 'answer:' + (await app.evaluate("document.querySelector('#chat-ins [data-action=\"answer\"]').dataset.id.length")));
+  assert.equal(await app.evaluate("document.activeElement?.dataset?.action + ':' + document.activeElement?.dataset?.id?.length"), 'answer:' + (await app.evaluate("document.querySelector('#chat-tray [data-action=\"answer\"]').dataset.id.length")));
 });
 
 flow('the tooltip shows a control\'s name and shortcut on hover and on keyboard focus, and cut text in full', {}, async (app) => {

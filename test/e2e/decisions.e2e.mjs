@@ -11,7 +11,7 @@ const remembered = (app) => {
   const dir = path.join(app.home, 'memory', 'decisions');
   return fs.existsSync(dir) ? fs.readdirSync(dir).map((n) => fs.readFileSync(path.join(dir, n), 'utf8')).join('\n') : '';
 };
-const DEC = '#chat-ins .dec';
+const DEC = '#chat-tray .dec';
 const answer = (val) => `${DEC} [data-action="answer"][data-val="${val}"]`;
 
 flow('a permission is asked once, allowed for the task, and the result card has the file', {}, async (app) => {
@@ -58,7 +58,6 @@ flow('an always-ask rule offers no "Allow for this task", and a denial reaches t
   assert.match(await app.evaluate(`document.querySelector('${DEC}').innerText`), /force push/i);
   // Rows in order: what it does, why (the Worker's own words), why it was asked, the plan step, the risk with the
   // always-ask rule first, and the scope asked each time; nothing in a tooltip. Allowing once is the red button.
-  const purpose = { text: 'Needed for step 2 of 2 of this task, “Push the branch”. Pushing the rebased branch so the PR shows the fix.' };
   const look = await app.evaluate(`const c = document.querySelector('${DEC}'); return {
     rows: [...c.querySelectorAll('.kv dt')].map((x) => [x.textContent, x.nextElementSibling.textContent]),
     tips: c.querySelectorAll('.kv [data-tip]:not(.guess-mark)').length, guess: c.querySelectorAll('.guess-mark').length,
@@ -70,13 +69,13 @@ flow('an always-ask rule offers no "Allow for this task", and a denial reaches t
   });
   assert.match(look.rows[2][1], /always asks/);
   assert.deepEqual([look.tips, look.guess, look.allow], [0, 0, 'btn btn-danger']);
-  // The Worker's conversation names the command on the line above its composer, and Deny there answers.
+  // The Worker's conversation has the same card in the tray over its composer (T-0254), and Deny there answers.
   const wid = (await app.state()).workers[0].id;
   await app.click(`#side [data-action="open-worker"][data-id="${wid}"]`);
-  await app.until("!!document.querySelector('#ws-dec:not([hidden]) code')", 'the decision line with the command');
-  assert.equal(await app.evaluate("document.querySelector('#ws-dec code').textContent"), '$ git push --force origin feature');
-  assert.equal(await app.evaluate("document.querySelector('#ws-dec .cs-why').textContent"), purpose.text);
-  await app.click('#ws-dec [data-val="deny"]');
+  await app.until("!!document.querySelector('#ws-tray.open .dec code')", 'the tray with the command');
+  assert.equal(await app.evaluate("document.querySelector('#ws-tray .dec code').textContent"), '$ git push --force origin feature');
+  assert.equal(await app.evaluate("document.querySelector('#ws-tray .dec .kv dd').textContent"), look.rows[0][1]);
+  await app.click('#ws-tray [data-val="deny"]');
   await app.until("window.ide.call('state').then((s) => s.tasks.some((t) => t.status === 'done'))", 'the task done');
   const t = task(await app.state(), 'Push it');
   assert.match(await app.workerLog(t.workerId), /Not allowed: git push --force origin feature/);
@@ -102,6 +101,42 @@ flow('while the guess runs the reason row holds only its pulsing mark, then the 
   await app.until(`!!document.querySelector('${DEC} .kv dd.guess:not(.wait)')`, 'the guessed reason');
   await app.click(answer('allow'));
   await app.until("!!document.querySelector('#chat-ins .res')", 'the result card');
+});
+
+flow('the decision tray grows up from the composer when a card comes and folds back once it is answered; with less motion it does so at once (T-0254)', {}, async (app) => {
+  await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  const T = '#chat-tray';
+  // Closed: out of the layout and out of reach.
+  assert.deepEqual(await app.evaluate(`const t = document.querySelector('${T}'); return [t.hidden, t.inert, t.classList.contains('open')];`), [true, true, false]);
+  const composer = await app.evaluate("document.querySelector('#chat-form').offsetHeight");
+  // What the tray's height did: each transition of its rows that started and ended.
+  await app.evaluate(`window.__tr = []; const t = document.querySelector('${T}'); for (const ty of ['transitionstart', 'transitionend']) t.addEventListener(ty, (e) => { if (e.target === t && e.propertyName === 'grid-template-rows') window.__tr.push(ty.slice(10) + ' ' + Math.round(t.getBoundingClientRect().height)); }); return 1;`);
+  await app.say('@fake task - Pick one\n@@fake ask Which side? | Left | Right\n@@fake result Picked.');
+  await app.until(`!!document.querySelector('${T}.open .dec')`, 'the tray open with the card');
+  await app.until("window.__tr.some((x) => x.startsWith('end'))", 'the tray grown', 20_000, 'window.__tr.join()');
+  // It grew from nothing, above the field: the composer is taller by the tray.
+  const grown = await app.evaluate(`const t = document.querySelector('${T}'); const f = document.querySelector('#chat-input'); return { tr: window.__tr.slice(), tray: Math.round(t.getBoundingClientRect().height), above: t.getBoundingClientRect().bottom <= f.getBoundingClientRect().top + 1, inert: t.inert, form: document.querySelector('#chat-form').offsetHeight, head: t.querySelector('.dtray-h').innerText };`);
+  assert.deepEqual(grown.tr.map((x) => x.split(' ')[0]), ['start', 'end'], grown.tr.join());
+  assert.ok(Number(grown.tr[0].split(' ')[1]) < grown.tray / 2, `from small: ${grown.tr.join()} of ${grown.tray}`);
+  assert.deepEqual([grown.above, grown.inert, grown.form > composer + 40], [true, false, true]);
+  assert.match(grown.head.replace(/\s+/g, ' '), /Needs your decision 1/);
+  // Answered: it folds down with its card, then empties and leaves the layout.
+  await app.evaluate('window.__tr = []; return 1;');
+  await app.click(`${DEC} [data-val="Left"]`);
+  await app.until(`!document.querySelector('${T}').classList.contains('open')`, 'the tray folding');
+  assert.ok(await app.evaluate(`document.querySelector('${T}').inert && !!document.querySelector('${T} .dec')`), 'it folds with its card, out of reach');
+  await app.until(`document.querySelector('${T}').hidden`, 'the tray closed');
+  const folded = await app.evaluate(`const t = document.querySelector('${T}'); return { tr: window.__tr.slice(), empty: !t.firstElementChild.children.length, form: document.querySelector('#chat-form').offsetHeight };`);
+  // (Its end may come by the fallback timer: a test window off screen draws few frames.)
+  assert.equal(folded.tr[0]?.split(' ')[0], 'start', folded.tr.join());
+  assert.deepEqual([folded.empty, folded.form], [true, composer]);
+  // Less motion: the next card shows at once, and the answer closes it at once.
+  await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await app.say('@fake task - Pick two\n@@fake ask Which way? | Up | Down\n@@fake result Picked.');
+  await app.until(`!!document.querySelector('${T}.open .dec')`, 'the tray open again');
+  assert.equal(await app.evaluate(`getComputedStyle(document.querySelector('${T}')).transitionDuration.split(',').every((d) => parseFloat(d) === 0)`), true);
+  await app.click(`${DEC} [data-val="Up"]`);
+  await app.until(`document.querySelector('${T}').hidden && !document.querySelector('${T}').firstElementChild.children.length`, 'the tray closed and empty');
 });
 
 flow('a question is answered with one of its options', {}, async (app) => {

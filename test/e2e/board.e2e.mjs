@@ -14,7 +14,7 @@ flow('the board shows each task in its column, the arrows move between cards and
   await app.say('@fake task - Install the deps\n@@fake permission npm install\n@@fake result Installed.\n@fake task - Fix the login\n@@fake result Fixed.\n@fake task - Bump electron\n@@fake result Bumped.');
   await app.until("window.ide.call('state').then((s) => s.tasks.filter((x) => x.status === 'queued').length === 2)", 'two tasks queued');
   // The board opens on its first card, so the decision has to be in the window first.
-  await app.until("!!document.querySelector('#chat-ins .dec')", 'the permission card');
+  await app.until("!!document.querySelector('#chat-tray .dec')", 'the permission card');
 
   await app.key('Digit5', '5', 53, MOD);
   await app.until("!document.getElementById('board-main').hidden && document.querySelector('#views [data-v=\"board\"]').getAttribute('aria-selected') === 'true'", 'the board on Ctrl/Cmd+5');

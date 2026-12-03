@@ -47,6 +47,8 @@ import { segc, syncSegs } from './settings';
 import { ms } from './sidebar';
 import { tookText } from './workers';
 import { colsHtml, markPick, navItems, rove, slotHtml } from './panes';
+import { setTray } from './tray';
+import { chatTrayDecisions, trayPager } from '../../shared/decisionTray';
 import { rerunActs } from './rerun';
 import { fit } from './fit';
 
@@ -744,7 +746,7 @@ export function selectedDecision(): string | null {
 /** Moves the selection to card `id` in place, without drawing the inbox again; the sidebar row of it is marked too. */
 export function markDecision(id: string | null) {
   ui.decSel = id;
-  document.querySelectorAll<HTMLElement>('#chat-ins [data-dec]').forEach((el) => {
+  document.querySelectorAll<HTMLElement>('#chat-tray [data-dec]').forEach((el) => {
     const on = el.dataset.dec === id;
     el.classList.toggle('sel', on);
     el.tabIndex = on ? 0 : -1;
@@ -758,11 +760,14 @@ export function markDecision(id: string | null) {
     el.classList.toggle('sel', on);
     if (on) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current');
   });
-  if (ui.insTab === 'inbox') markPick(id);
+  markPick(id, $('#chat-tray'));
+  const at = document.querySelector('#chat-tray .dtray-at');
+  const p = at && S ? trayPager(chatTrayDecisions(S.decisions).map((d) => d.id), id) : null;
+  if (at && p) at.textContent = `${p.at}/${p.n}`;
 }
 
-/** The inbox card of a decision, if it is drawn. */
-export const decisionCard = (id: string | null) => id ? document.querySelector<HTMLElement>(`#chat-ins [data-dec="${CSS.escape(id)}"]`) : null;
+/** The tray card of a decision, if it is drawn. */
+export const decisionCard = (id: string | null) => id ? document.querySelector<HTMLElement>(`#chat-tray [data-dec="${CSS.escape(id)}"]`) : null;
 
 
 /**
@@ -906,6 +911,40 @@ export function decisionHtml(d: Decision, inWorker = false) {
 /** A pending decision in the inbox as a slot holding its card. */
 function decisionSlot(d: Decision) {
   return slotHtml(d.id, ui.decSel === d.id, decisionHtml(d));
+}
+
+/** The head of a decision tray: what it is, how many, and `end` (a pager, a composer switch) at its right. */
+export function trayHeadHtml(n: number, end = '') {
+  return `<div class="dtray-h">${sym('s-bell')}<b role="heading" aria-level="2">${t('ins.decisions')}</b><span class="count">${n}</span><span class="gap"></span>${end}</div>`;
+}
+
+/** What the Dispatcher's tray last drew, so a state change that leaves its cards alone does not draw them again. */
+let chatTrayDrawn = '';
+
+/**
+ * The tray over the Dispatcher's composer (T-0254, option C): every waiting decision, the selected one open, the
+ * others as their headline. It grows up when one comes and folds when the last is answered (ui/tray.ts).
+ */
+export function renderChatTray() {
+  const el = $('#chat-tray');
+  const pending = chatTrayDecisions(S!.decisions);
+  const was = document.activeElement as HTMLElement | null;
+  const card = was && el.contains(was) ? was.closest<HTMLElement>('[data-dec]') : null;
+  const back = card ? { id: card.dataset.dec ?? '', val: was === card ? null : was?.dataset.val ?? null } : null;
+  selectedDecision();
+  setTray(el, pending.length > 0, (box) => {
+    const p = trayPager(pending.map((d) => d.id), ui.decSel);
+    const step = (dir: -1 | 1, icon: string, key: Key) => `<button type="button" class="btn btn-icon btn-sm btn-ghost" data-action="dec-step" data-v="${dir}" aria-label="${esc(t(key))}" data-tip="${esc(t(key))}">${sym(icon)}</button>`;
+    const pager = p ? `${step(-1, 's-back', 'next.prev')}<span class="dtray-at">${p.at}/${p.n}</span>${step(1, 's-chev', 'next.tip')}` : '';
+    const html = `${trayHeadHtml(pending.length, pager).replace('class="count"', 'class="count" id="dec-count"')}<div class="dtray-box" data-scroll="dtray"><div class="ins-list"><div class="sect" id="sec-dec"><div class="group">${pending.map(decisionSlot).join('')}</div></div></div></div>`;
+    if (html === chatTrayDrawn && box.firstElementChild) return;
+    chatTrayDrawn = html;
+    keepInputs(box, () => { box.innerHTML = html; });
+  });
+  if (!pending.length) chatTrayDrawn = '';
+  tickDecisions(el);
+  restoreCardFocus(el, back);
+  rove(el);
 }
 
 /** Steps a plan card lists before its "+N" button. */
@@ -1082,7 +1121,6 @@ export function renderChatInspector() {
   // A focused list item (a result, an answer) is drawn again as a new element: the focus goes to the one with its key.
   const nav = was && root.contains(was) && was.matches('[data-nav]') && !card ? was.dataset.nav ?? null : null;
   keepInputs(root, () => {
-    const pending = s.decisions.filter((d) => d.status === 'pending');
     // The items are on the rail beside the panel (ui/rail.ts); the panel is the one chosen there.
     renderRail();
     // The selected card is placed inside the draw, so the typed text and the focus go back to where it ends up.
@@ -1096,11 +1134,8 @@ export function renderChatInspector() {
     // Task outcomes only (s.results). Errors without a task (accounts at their limit, Dispatcher errors) stay in the chat.
     const results = paged('results', s.results.slice().reverse(), PAGE.results);
     const autos = paged('autos', visibleAutos(), PAGE.autos);
-    let html = '';
-    selectedDecision();
-    if (pending.length) html += `<div class="sect" id="sec-dec"><div class="ins-h"><b role="heading" aria-level="2">${t('ins.decisions')}</b><span class="count" id="dec-count">${pending.length}</span></div><div class="group">${pending.map(decisionSlot).join('')}</div></div>`;
-    // Decisions stay on top; what happened meanwhile comes right under them.
-    html += awayHtml();
+    // Decisions are in the tray over the composer (renderChatTray); what happened meanwhile leads here.
+    let html = awayHtml();
     html += comparisonsHtml();
     html += bundlesHtml();
     if (s.memorySuggestions.length) html += `<div class="sect"><div class="ins-h" data-tip="${esc(t('sug.hint'))}"><b>${t('ins.remember')}</b></div><div class="group">${s.memorySuggestions.map(sugHtml).join('')}</div></div>`;
@@ -1115,7 +1150,7 @@ export function renderChatInspector() {
       }).join('')}${results.more}</div></div>`;
     }
     if (autos.items.length) html += `<div class="sect"><div class="ins-h"><b role="heading" aria-level="2">${t('ins.auto')}</b><span class="gap"></span>${clearAllHtml('auto')}</div><div class="group">${autos.items.map(aaHtml).join('')}${autos.more}</div></div>`;
-    if (!html) {
+    if (!html && !s.decisions.some((d) => d.status === 'pending')) {
       const busy = s.workers.filter((w) => w.status === 'running' || w.status === 'waiting').length;
       html = `<div class="allclear"><svg class="big" aria-hidden="true"><use href="#s-check"/></svg><b>${t('ins.clearTitle')}</b>${busy ? `<button class="goto" data-action="view" data-v="worker">${ic('run')}${t('ins.busy', { n: busy })}</button>` : ''}</div>`;
     }

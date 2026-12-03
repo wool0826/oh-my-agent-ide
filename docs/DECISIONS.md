@@ -1903,3 +1903,20 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
    - The status marks inside 9–10px step dots stay their own 10-grid glyphs (`.stp`, `.setup-step`, `.plan-steps`). At that size a 24-grid line would be half a pixel.
    - The quick message box draws its send arrow from the same sprite at `--icon-md` (16px), so its 1.5 line stays a full pixel; `/compact` uses the folding chevrons (Lucide `chevrons-down-up`).
    - The left sidebar's own icons and the new rail icons follow in the next step, after T-0248's rail lands. Icons the left sidebar shares with other screens change here.
+
+336. **The decisions waiting on a chat sit in a tray over its composer, in both chats; the right sidebar and the Worker's side panel no longer list them** (T-0254, option C of the T-0253 mock-up, which the user chose; follows 312 and 324).
+   - The Dispatcher's tray holds every waiting decision in inbox order (`chatTrayDecisions` in `src/shared/decisionTray.ts`). The selected card is open and the others show their headline, as the inbox drew them. Its head has the bell, "Needs your decision", the count, and previous/next buttons with `i/n` (`trayPager`) once two or more wait.
+   - A Worker's tray replaces the one-line strip `#ws-dec`. It holds that Worker's cards whole, and its head keeps the switch between answering the card and a plain message.
+   - The cards are the same `decisionHtml` as before, so the keys still work: ↑/↓, Enter, 1–9, Ctrl/Cmd+I, the hold clock, and a reply that closes a card. The list helpers in `ui/panes.ts` now find their list from the item, either the tray or the sidebar (`listRootOf`).
+   - The box scrolls inside, up to `min(46vh, 420px)`, so the thread keeps its room.
+   - A card in the tray cannot be swiped away. Swiping clears results, and decisions never could be cleared.
+   - Rejected: keeping the inbox section as well, since two places would show the same card with two selections; a floating sheet over the thread, which would hide the message the card is about.
+337. **The tray grows up from the composer when a card comes, and folds down with its last card before it empties; under reduced motion it changes at once** (T-0254, the animation the user asked for).
+   - `.dtray` is a grid whose single row goes from `0fr` to `1fr` with `--dur-slow` and `--ease-standard`. The composer sits at the bottom, so the tray rises from it.
+   - The phases (`closed`/`open`/`closing`) are `trayPhase` in `src/shared/decisionTray.ts`. `ui/tray.ts` draws them:
+     - It keeps the last cards while the tray folds, and makes it `inert`.
+     - It empties the tray and sets `hidden` on the end of the rows' transition. A 1s timer covers a fold that never runs, for example in a hidden view.
+     - A card that comes while the tray folds opens it again.
+   - The inner box clips with `overflow: clip`, not `hidden`. A box with `overflow: hidden` can scroll, and a field typed into inside it kept its caret at the start.
+   - The composer's ResizeObserver already keeps the thread at its end while the composer grows, so the tray needs no scroll code of its own.
+   - Rejected: animating `height` or `max-height`, which needs a measured height and jumps at the end.

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { flow } from './harness.mjs';
 
 const task = (state, title) => state.tasks.find((x) => x.title === title);
-const DEC = '#chat-ins .dec';
+const DEC = '#chat-tray .dec';
 const fakeReady = { settings: { updateCheck: true, maxWorkers: 1 }, env: { OMA_FAKE_UPDATE: '9.9.9' } };
 
 flow('a downloaded update shows in Settings and its restart waits while Workers or queued tasks are working', fakeReady, async (app) => {

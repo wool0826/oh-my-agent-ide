@@ -146,15 +146,15 @@ flow('the sidebar is one column at any width: the selected memo opens in place, 
   await app.click('#chat-ins .pk:not(.sel) .memo[data-action="pick"]');
   await app.until("!document.querySelector('#chat-ins .pk.sel textarea')", 'the other memo selected');
   assert.equal((await where()).value, 'Draft that must survive');
-  // The Inbox: a click selects a decision in place, and ↓ on it selects the next one, which takes the focus.
+  // The decision tray: a click selects a decision in place, and ↓ on it selects the next one, which takes the focus.
   await app.say('@fake task - Install one\n@@fake permission npm install a\n@@fake result Installed.\n@fake task - Pick one\n@@fake ask Which side? | Left | Right\n@@fake result Picked.');
   await app.click('[data-action="ins-tab"][data-v="inbox"]');
-  await app.until("document.querySelectorAll('#chat-ins [data-dec]').length === 2", 'two decisions');
-  await app.click('#chat-ins .dec[data-dec] .who');
-  await app.until("!!document.querySelector('#chat-ins .ins-list .pk.sel [data-dec]')", 'the clicked decision selected in place');
-  const first = await app.evaluate("const c = document.querySelector('#chat-ins .pk.sel [data-dec]'); c.focus(); return c.dataset.dec;");
+  await app.until("document.querySelectorAll('#chat-tray [data-dec]').length === 2", 'two decisions');
+  await app.click('#chat-tray .dec[data-dec] .who');
+  await app.until("!!document.querySelector('#chat-tray .ins-list .pk.sel [data-dec]')", 'the clicked decision selected in place');
+  const first = await app.evaluate("const c = document.querySelector('#chat-tray .pk.sel [data-dec]'); c.focus(); return c.dataset.dec;");
   await app.key('ArrowDown', 'ArrowDown', 40);
-  const after = await app.evaluate("const c = document.querySelector('#chat-ins .pk.sel [data-dec]'); return { id: c?.dataset.dec, focus: document.activeElement === c, detail: !!document.querySelector('#chat-ins .ins-detail') };");
+  const after = await app.evaluate("const c = document.querySelector('#chat-tray .pk.sel [data-dec]'); return { id: c?.dataset.dec, focus: document.activeElement === c, detail: !!document.querySelector('#chat-ins .ins-detail') };");
   assert.notEqual(after.id, first);
   assert.deepEqual([after.focus, after.detail], [true, false]);
 });
@@ -234,7 +234,7 @@ flow('a Korean syllable being composed in a sidebar field is not split when the 
 
 flow('the right sidebar\'s rail: every item one press away, in groups, with the panel put away or open', {}, async (app) => {
   await app.say('@fake task - Update the changelog\n@@fake permission npm install left-pad');
-  await app.until("!!document.querySelector('#chat-ins .dec')", 'a decision waiting');
+  await app.until("!!document.querySelector('#chat-tray .dec')", 'a decision waiting');
   // Seven items, one button each, in three groups; icon-only buttons named by their label and tip. No menu, segment
   // or overflow on the rail or in a panel (T-0229).
   const rail = JSON.parse(await app.evaluate(`const r = document.querySelector('#ins-rail');
@@ -265,11 +265,11 @@ flow('the right sidebar\'s rail: every item one press away, in groups, with the 
   await app.until("!document.querySelector('#ins-rail').getClientRects().length && !!document.querySelector('#ins-toggle').getClientRects().length", 'the strip\'s button in the Worker view');
 });
 
-flow('step rows grow with the text, link rows take a click 24px high, and a narrow card gives its title a line', { repos: ['billing'], settings: { fontSize: 20 } }, async (app) => {
+flow('step rows grow with the text, link rows take a click 24px high, and a narrow decision card gives its title a line', { repos: ['billing'], settings: { fontSize: 20 } }, async (app) => {
   await app.size(1200, 760);
   await app.say(['Hello', '@fake task - First task with a rather long title that goes on', '@@fake steps Read the code | Write the change | Run the tests | Open the PR', '@@fake step 2',
     '@@fake permission Bash: npm test', '@fake task - Second', '@@fake result Done.', '@@fake link https://example.com/notes'].join('\n'));
-  await app.until("document.querySelectorAll('#chat-ins .dec').length === 1 && !!document.querySelector('#side .stp .s') && !!document.querySelector('#chat-thread .rsec-links a')", 'a decision, a step list and a result');
+  await app.until("document.querySelectorAll('#chat-tray .dec').length === 1 && !!document.querySelector('#side .stp .s') && !!document.querySelector('#chat-thread .rsec-links a')", 'a decision, a step list and a result');
   // The largest text: a step's row is as high as its text, and the list is as high as its rows.
   const steps = JSON.parse(await app.evaluate(`const stp = document.querySelector('#side .stp');
     return JSON.stringify({ n: Number(getComputedStyle(stp).getPropertyValue('--n')), box: stp.getBoundingClientRect().height,
@@ -295,15 +295,13 @@ flow('step rows grow with the text, link rows take a click 24px high, and a narr
     return out.join(', ');`);
   assert.ok(hits.length > 0 && !hits.includes('false'), hits);
   assert.match(hits, / 1[0-9] true/, 'a link row lower than 24px was measured');
-  // The source line of a decision card: in the narrow right sidebar the title has the line under the kind and the age.
-  const src = "const s = document.querySelector('#chat-ins .dec .src'); const top = (q) => s.querySelector(q).getBoundingClientRect().top; return JSON.stringify([top('.who') - top('.dkind'), s.querySelector('.who').getBoundingClientRect().width, s.getBoundingClientRect().width]);";
+  // The source line of a decision card in the tray over the composer: with room, the kind, the age and the title share a line.
+  const src = "const s = document.querySelector('#chat-tray .dec .src'); const top = (q) => s.querySelector(q).getBoundingClientRect().top; return JSON.stringify([top('.who') - top('.dkind'), s.querySelector('.who').getBoundingClientRect().width, s.getBoundingClientRect().width]);";
   let [down, who, line] = JSON.parse(await app.evaluate(src));
-  assert.ok(down > 10 && who > line * 0.9, `the title has its own line (${down}, ${who} of ${line})`);
-  // A wide one keeps them on one line.
-  await app.size(1500, 760);
-  await app.evaluate("document.querySelector('#rz-ins').focus(); return 1;");
-  for (let i = 0; i < 30; i++) await app.key('ArrowLeft', 'ArrowLeft', 37);
-  await app.until("document.querySelector('#chat-ins .dec .src').getBoundingClientRect().width > 400", 'a wide right sidebar');
-  [down, who, line] = JSON.parse(await app.evaluate(src));
   assert.ok(Math.abs(down) < 8 && who < line * 0.9, `one line when there is room (${down}, ${who} of ${line})`);
+  // A narrow card (a Worker pair's composer) gives the title the line under the kind and the age.
+  await app.evaluate("document.querySelector('#chat-tray .dec').style.width = '260px'; return 1;");
+  await app.until("document.querySelector('#chat-tray .dec .src').getBoundingClientRect().width < 280", 'a narrow card');
+  [down, who, line] = JSON.parse(await app.evaluate(src));
+  assert.ok(down > 10 && who > line * 0.9, `the title has its own line (${down}, ${who} of ${line})`);
 });

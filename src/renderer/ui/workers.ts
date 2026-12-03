@@ -17,13 +17,12 @@ import { scopeHtml, taskPermsHtml, taskTimeHtml, weekHtml, workerRetroStats } fr
 import { openSplitHtml } from './openWith';
 import { composerAnswers, workerDecisions } from '../../shared/inbox';
 import { canStop } from '../../shared/canStop';
-import { ALLOW, DENY } from '../../shared/types';
 import { COMPACT_AT, CONTEXT_WINDOW } from '../../shared/context';
 import { stepView, type StepView } from '../../shared/steps';
 import { askLine, plainStatus, stateCounts, workerLine, workerState, type WorkerState } from '../../shared/workerState';
 import { PAGE, threadStart } from '../../shared/paging';
 import { type WorkerFilter } from '../../shared/history';
-import { decisionHint, decisionHtml, prBadges, reportLinkHtml, resultFoot, resultParts, tickDecisions, updateSendButton, zonesHtml } from './chat';
+import { decisionHint, decisionHtml, prBadges, trayHeadHtml, reportLinkHtml, resultFoot, resultParts, tickDecisions, updateSendButton, zonesHtml } from './chat';
 import { linkUrl, linkify, reportLinks, shortUrls } from '../../shared/linkify';
 import { openPop } from './controls';
 import { layerClose, layerOpen } from './layer';
@@ -36,6 +35,7 @@ import { refreshFind } from './find';
 import { markBtnHtml } from './marks';
 import { lineHash } from '../../shared/bookmarks';
 import { panesShown, renderPair } from './split';
+import { setTray } from './tray';
 
 
 /**
@@ -508,12 +508,16 @@ export function runHtml(w: Worker) {
     <div class="group run"><code class="run-cmd" data-tip="${esc(repo.run)}">${esc(oneLine(repo.run, 80))}</code>${busy}${url}${out}<div class="ins-act">${btns}</div></div>`;
 }
 
+/** What the Worker's tray last drew, so a state change that leaves its cards alone keeps them (and their focus). */
+let wsTrayDrawn = '';
+
 /**
- * The strip above the Worker composer while a decision is open (M7): the question or plan the text answers, with a
- * way to send a normal message instead. A permission is never answered by text: the strip offers Deny and Allow.
+ * The tray over the Worker composer (T-0254, option C): the Worker's open decisions, whole, grown up from the
+ * composer. The text typed answers the oldest question or plan (M7); the head's link sends it as a normal message
+ * instead, or back. A permission is answered on its card only.
  */
 export function renderComposerDecision() {
-  const el = $('#ws-dec');
+  const el = $('#ws-tray');
   const inp = $<HTMLTextAreaElement>('#ws-input');
   const w = worker(ui.wSel);
   const pending = new Set(S!.decisions.filter((d) => d.status === 'pending').map((d) => d.id));
@@ -529,24 +533,17 @@ export function renderComposerDecision() {
   // Enter answers the one named here, not whichever comes first by then.
   ui.decShown = w && target ? { wid: w.id, id: target.id } : null;
   const skipped = target ? null : open.find((d) => d.source !== 'permission') ?? null;
-  const perm = open.find((d) => d.source === 'permission') ?? null;
-  const q = (d: (typeof open)[number]) => esc(oneLine(d.summary?.what || d.title, 90));
-  let html = '';
-  let cls = 'cstrip';
-  if (target) {
-    cls += ' answers';
-    html = `${sym(target.source === 'plan' ? 's-doc' : 's-chat', target.source === 'plan' ? 'c-blue' : 'c-orange')}<span>${t('dec.answers', { q: q(target) })}</span><button type="button" class="linkbtn" data-action="dec-as-message" data-id="${esc(target.id)}">${t('dec.asMessage')}</button>`;
-  } else if (skipped) {
-    html = `${sym('s-chat', 'c-gray')}<span>${t('dec.openNote', { q: q(skipped) })}</span><button type="button" class="linkbtn" data-action="dec-answer-it" data-id="${esc(skipped.id)}">${t('dec.answerIt')}</button>`;
-  } else if (perm) {
-    // The command itself, on one line: the right sidebar with its card may be hidden or narrow.
-    const what = perm.code ? oneLine(perm.code.split('\n')[0], 300) : '';
-    const label = what ? `<span class="cs-lbl">${t('dec.permShort')}</span><code>${esc(what)}</code>` : `<span>${t('dec.permWaits', { q: q(perm) })}</span>`;
-    html = `${sym(perm.code?.startsWith('$ ') ? 's-term' : 's-edit', 'c-gray')}${label}<button type="button" class="linkbtn" data-action="answer" data-id="${esc(perm.id)}" data-val="${DENY}">${t('deny')}</button><button type="button" class="linkbtn" data-action="answer" data-id="${esc(perm.id)}" data-val="${ALLOW}">${t('allow')}</button>${perm.purpose ? `<span class="cs-why">${esc(oneLine(perm.purpose, 240))}</span>` : ''}`;
-  }
-  if (el.innerHTML !== html) el.innerHTML = html;
-  if (el.className !== cls) el.className = cls;
-  el.hidden = !html;
+  const link = (action: string, id: string, key: Key) => `<button type="button" class="linkbtn" data-action="${action}" data-id="${esc(id)}">${t(key)}</button>`;
+  const end = target ? link('dec-as-message', target.id, 'dec.asMessage') : skipped ? link('dec-answer-it', skipped.id, 'dec.answerIt') : '';
+  setTray(el, open.length > 0, (box) => {
+    const cards = open.map((d) => decisionHtml(d, true)).join('');
+    const html = `${trayHeadHtml(open.length, end)}<div class="dtray-box" data-scroll="wtray"><div class="group">${cards}</div></div>`;
+    if (html === wsTrayDrawn && box.firstElementChild) return;
+    wsTrayDrawn = html;
+    keepInputs(box, () => { box.innerHTML = html; });
+  });
+  if (!open.length) wsTrayDrawn = '';
+  tickDecisions(el);
   // The hint says how the text answers; with a normal message there is none.
   const ph = target ? decisionHint(target) : '';
   if (inp.placeholder !== ph) inp.placeholder = ph;
@@ -582,13 +579,11 @@ export function renderWorkerInspector() {
   }
   const tasks = w.taskIds.map((id) => task(id)).filter(Boolean).reverse() as Task[];
   const cur = workerTask(w) ?? undefined;
-  const open = workerDecisions(S!.decisions, w.id);
   renderComposerDecision();
   const failed = workerState(w, cur) === 'failed';
   // What stopped it, in words: the sidebar row has it only as a tooltip.
   const failText = failed ? plainStatus(w.status === 'error' ? w.statusText || cur?.summary : cur?.summary).split('\n')[0].trim() : '';
   keepScroll(root, () => { root.innerHTML = `
-    ${open.length ? `<div class="ins-h"><b role="heading" aria-level="2">${t('ins.decisions')}</b><span class="count">${open.length}</span></div><div class="group">${open.map((d) => decisionHtml(d, true)).join('')}</div>` : ''}
     <div class="ins-h"><b role="heading" aria-level="2">${esc(w.id)}</b>${statusPill(w)}</div>
     ${waitingCardsHtml(w)}
     ${planCardHtml(cur, failed)}

@@ -524,7 +524,7 @@ flow('the stay-awake switch is in Settings and holds the computer awake only whi
   assert.equal(await held(), false);
   // A Worker waiting on an approval is still working.
   await app.say(['@fake task - Update the changelog', '@@fake permission npm install left-pad'].join('\n'));
-  await app.until("!!document.querySelector('#chat-ins .dec')", 'the decision waiting');
+  await app.until("!!document.querySelector('#chat-tray .dec')", 'the decision waiting');
   await app.until("return await window.ide.call('e2e:awake');", 'the computer held awake');
   await app.click('[data-action="open-settings"]');
   await app.click('[data-action="pane"][data-id="general"]');

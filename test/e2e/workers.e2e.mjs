@@ -7,7 +7,7 @@ import path from 'node:path';
 import { flow, waitFor } from './harness.mjs';
 
 const task = (state, title) => state.tasks.find((x) => x.title === title);
-const DEC = '#chat-ins .dec';
+const DEC = '#chat-tray .dec';
 const answer = (val) => `${DEC} [data-action="answer"][data-val="${val}"]`;
 
 flow('a Worker is compacted before its next task, not when its task finishes', {}, async (app) => {

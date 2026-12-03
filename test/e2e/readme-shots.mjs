@@ -120,9 +120,9 @@ flow('README: the main window, the Workers side by side, the board and the palet
     '@fake task billing Rename the invoice export',
     '@@fake plan WHAT: rename exportInvoices to exportInvoiceCsv\\nHOW: rename the uses, keep the old name as a deprecated alias\\nRISK: callers outside the repo\\nOUTPUT: one PR',
   ].join('\n'));
-  await app.until("document.querySelectorAll('#chat-ins .dec').length >= 2", 'two decisions waiting').catch(async (e) => {
+  await app.until("document.querySelectorAll('#chat-tray .dec').length >= 2", 'two decisions waiting').catch(async (e) => {
     console.log(`${e.message.split('\n')[0]}; the main screen goes with what waits`);
-    await app.until("document.querySelectorAll('#chat-ins .dec').length >= 1", 'a decision waiting');
+    await app.until("document.querySelectorAll('#chat-tray .dec').length >= 1", 'a decision waiting');
   });
   await app.click('#ins-rail [data-action="ins-tab"][data-v="inbox"]');
   await app.until("document.querySelectorAll('#chat-thread .attach[data-task]').length >= 1", 'the result cards');

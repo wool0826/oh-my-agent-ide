@@ -60,6 +60,7 @@
     </section>
     <input type="file" id="att-file" multiple hidden tabindex="-1" aria-hidden="true">
     <form class="composer" id="chat-form" autocomplete="off">
+      <div class="dtray" id="chat-tray" role="region" aria-label="Needs your decision" data-i18n-aria="ins.decisions" hidden inert><div class="dtray-in"></div></div>
       <div class="dstat" id="chat-dstat" hidden></div>
       <div class="cerr" id="chat-err" role="alert" hidden></div>
       <div class="cerr warn" id="chat-off" role="alert" hidden></div>
@@ -100,8 +101,8 @@
       <div class="diffv" id="ws-diff" role="tabpanel" aria-labelledby="ws-tab-changes" hidden></div>
       <div class="diffv" id="ws-sum" role="tabpanel" aria-labelledby="ws-tab-summary" hidden></div>
       <form class="composer" id="ws-form" autocomplete="off">
+        <div class="dtray" id="ws-tray" role="region" aria-label="Needs your decision" data-i18n-aria="ins.decisions" hidden inert><div class="dtray-in"></div></div>
         <div class="cerr" id="ws-err" role="alert" hidden></div>
-        <div class="cstrip" id="ws-dec" hidden></div>
         <div class="rchip" id="ws-reply" hidden></div>
         <div class="fchips" id="ws-files" hidden></div>
         <div class="fchips pchips" id="ws-preset" hidden></div>

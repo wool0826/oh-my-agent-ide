@@ -9,7 +9,7 @@ import path from 'node:path';
 import { flow, waitFor } from './harness.mjs';
 
 const task = (state, title) => state.tasks.find((x) => x.title === title);
-const DEC = '#chat-ins .dec';
+const DEC = '#chat-tray .dec';
 const answer = (val) => `${DEC} [data-action="answer"][data-val="${val}"]`;
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
 /** The tree of a worktree's files as they are, committed or not, read the way a checkpoint saves them. */
