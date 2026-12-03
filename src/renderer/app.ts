@@ -1,4 +1,5 @@
 // The window's entry: drawing every screen, what each control does, and start-up.
+import './ui/sprite';
 import { panelsFor, type Panel, type Part, type StateMsg } from '../shared/stateSync';
 import { hasSpend } from '../shared/spend';
 import { parseBasePort } from '../shared/runEnv';
