@@ -232,7 +232,7 @@ flow('the Next button and Ctrl/Cmd+I go round the waiting decisions; the count i
   const at = () => app.evaluate(`const c = document.querySelector('${CARD}[aria-current="true"]'); return c && document.activeElement === c ? c.dataset.dec : null;`);
   const go = async (want, what) => app.until(`const c = document.querySelector('${CARD}[aria-current="true"]'); return !!c && c.dataset.dec === ${JSON.stringify(want)} && document.activeElement === c;`, what);
   // The strip's Next button counts them; the right sidebar's button is its icon alone.
-  assert.deepEqual(JSON.parse(await app.evaluate("const b = document.querySelector('#next-btn'); return JSON.stringify([b.hidden, b.innerText.trim(), document.querySelector('#ins-toggle').innerText.trim(), b.getAttribute('aria-label')]);")),
+  assert.deepEqual(JSON.parse(await app.evaluate("const b = document.querySelector('#next-btn'); return JSON.stringify([b.hidden, b.innerText.trim(), document.querySelector('#rail-toggle').innerText.trim(), b.getAttribute('aria-label')]);")),
     [false, '2', '', 'Next waiting item 2']);
   await app.until("return (async () => (await window.ide.call('e2e:badge')).n === 2)();", 'the taskbar badge at 2');
   if (process.platform === 'win32') assert.equal((await app.evaluate("return await window.ide.call('e2e:badge');")).overlay, true);

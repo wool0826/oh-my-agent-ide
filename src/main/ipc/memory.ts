@@ -44,7 +44,7 @@ export function registerMemoryIpc() {
     store.changed();
     if (memo.shared) dispatcher.refreshContext();
   });
-  // Saved prompts, kept in the Memos tab and put into a composer with "/" (main/prompts.ts).
+  // Saved prompts, kept in the right sidebar's Prompts item and put into a composer with "/" (main/prompts.ts).
   handle('prompt:add', (input: Partial<PromptInput>) => addPrompt(input));
   handle('prompt:update', (id: string, input: Partial<PromptInput>) => updatePrompt(id, input));
   handle('prompt:remove', (id: string) => removePrompt(id));

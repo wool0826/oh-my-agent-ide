@@ -366,9 +366,8 @@ flow('"/" at the start of a line lists the saved prompts and commands, and a pro
   await app.until("!!document.querySelector('#cpop-chat .cpop-none')", 'the empty list');
   assert.equal((await rows()).length, 3);
   await app.key('Escape', 'Escape', 27);
-  // A prompt saved from the Memos tab's form, and one with a model saved through main.
-  await app.click('#chat-ins [data-action="ins-tab"][data-v="memo"]');
-  await app.click('#chat-ins [data-action="memo-seg"][data-v="prompt"]');
+  // A prompt saved from the Prompts item's form, and one with a model saved through main.
+  await app.click('#ins-rail [data-action="ins-tab"][data-v="prompt"]');
   await app.click('#chat-ins [data-action="prompt-new"]');
   await app.until("!!document.querySelector('#chat-ins [data-keep=\"prompt-name-new\"]')", 'the new prompt form');
   await app.evaluate(`for (const [k, v] of [['name', 'Review'], ['cmd', '/review'], ['text', 'Review the open PRs']]) document.querySelector('#chat-ins [data-keep="prompt-' + k + '-new"]').value = v; return 1;`);

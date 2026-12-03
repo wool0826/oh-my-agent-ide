@@ -72,7 +72,7 @@ flow('an automation is changed from its card: the form opens filled in, Cancel k
   const id = (await app.evaluate(auto)).id;
   await app.evaluate("await window.ide.call('auto:toggle', '" + id + "', false); return 1;");
   const before = await app.evaluate(auto);
-  await app.click('#chat-ins [data-action="ins-tab"][data-v="auto"]');
+  await app.click('#ins-rail [data-action="ins-tab"][data-v="auto"]');
   const slot = `#chat-ins .pk[data-pick="${id}"]`;
   await app.until(`!!document.querySelector('${slot}')`, 'the automation in the list');
   await app.click(`${slot} [data-action="pick"]`);
@@ -124,7 +124,7 @@ flow('a CI failure on GitHub sets off its automation, up to its limit a day', {
 }, async (app) => {
   const run = (id, branch = 'main', conclusion = 'failure') => ({ databaseId: id, conclusion, headBranch: branch, displayTitle: `Run ${id}`, url: `https://github.com/o/demo/actions/runs/${id}` });
   // With none set up the form is open; the trigger menu picks "CI failed", which shows the repository and its branch.
-  await app.click('#chat-ins [data-action="ins-tab"][data-v="auto"]');
+  await app.click('#ins-rail [data-action="ins-tab"][data-v="auto"]');
   await app.until("!!document.getElementById('auto-prompt')", 'the form for a new automation');
   await app.evaluate("document.getElementById('auto-prompt').value = 'Fix CI\\n@fake say CI fixed.'; return 1;");
   await app.click('#chat-ins [data-action="auto-trig"]');

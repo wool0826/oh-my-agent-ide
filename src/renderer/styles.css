@@ -46,15 +46,19 @@ button { font: inherit; }
 /* The top strip (.toolbar) runs across the window; both sidebars and the main column start below it (T-0159), with no
    line under it (T-0169). Everything in it, and the window's own buttons, sits on its middle line, as far from the
    window's top as from the panels (T-0171). */
-.win { height: 100vh; display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--inspector-w); grid-template-rows: var(--toolbar-h) minmax(0, 1fr); }
+.win { height: 100vh; display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--inspector-w) var(--ins-rail); grid-template-rows: var(--toolbar-h) minmax(0, 1fr); }
 /* Floating glass panels: inset from the window edge, rounded, lit along the top. */
-.sidebar, .inspector, .snav { background: var(--surface-sheen), var(--surface-panel); -webkit-backdrop-filter: var(--blur-panel); backdrop-filter: var(--blur-panel); box-shadow: var(--rim), var(--shadow-3); border-radius: var(--radius-xl); }
+.sidebar, .inspector, .ins-rail, .snav { background: var(--surface-sheen), var(--surface-panel); -webkit-backdrop-filter: var(--blur-panel); backdrop-filter: var(--blur-panel); box-shadow: var(--rim), var(--shadow-3); border-radius: var(--radius-xl); }
 
 /* Both sidebars can be put away: the left one shrinks to a rail of section glyphs, the right one hides. */
 .win { --rail-w: 60px; --side-col: var(--sidebar-w); transition: grid-template-columns var(--dur-slow) var(--ease-standard); }
-.win.side-min { --side-col: var(--rail-w); grid-template-columns: var(--rail-w) minmax(0, 1fr) var(--inspector-w); }
-.win.ins-min { grid-template-columns: var(--sidebar-w) minmax(0, 1fr) 0; }
-.win.side-min.ins-min { grid-template-columns: var(--rail-w) minmax(0, 1fr) 0; }
+.win.side-min { --side-col: var(--rail-w); grid-template-columns: var(--rail-w) minmax(0, 1fr) var(--inspector-w) var(--ins-rail); }
+.win.ins-min { grid-template-columns: var(--sidebar-w) minmax(0, 1fr) 0 var(--ins-rail); }
+.win.side-min.ins-min { grid-template-columns: var(--rail-w) minmax(0, 1fr) 0 var(--ins-rail); }
+/* The chat's right sidebar has an icon rail at the window's right edge (T-0229, ui/rail.ts), open or put away: its
+   own column, as wide as a large control in a padded panel and its margin. Other views have no rail. */
+.win { --ins-rail-w: calc(var(--control-lg) + 2 * var(--space-6) + var(--panel-inset)); --ins-rail: 0px; }
+.win.rail-on { --ins-rail: var(--ins-rail-w); }
 /* The right sidebar keeps its width while its column closes, so it slides out past the window edge instead of
    squeezing its cards, and fades as it goes. It leaves the tab order once it is gone. */
 .inspector { width: calc(var(--inspector-w) - 2 * var(--panel-inset)); transition: opacity var(--dur-slow) var(--ease-standard), visibility 0s; }
@@ -79,9 +83,9 @@ button { font: inherit; }
 .win.rz-drag iframe, .win.rz-drag webview { pointer-events: none; }
 /* A narrow window (I1, ui/sidebar.ts applyNarrow): the right sidebar takes no column and opens as a drawer over the
    chat from its toolbar button, so the chat keeps its width. It is not resized while it is a drawer. */
-.win.ins-over { grid-template-columns: var(--sidebar-w) minmax(0, 1fr) 0; }
-.win.ins-over.side-min { grid-template-columns: var(--rail-w) minmax(0, 1fr) 0; }
-.win.ins-over .inspector { position: fixed; z-index: var(--z-drawer); top: var(--toolbar-h); right: 0; bottom: 0; max-width: calc(100vw - var(--rail-w) - 2 * var(--panel-inset)); background: var(--surface-overlay); -webkit-backdrop-filter: var(--blur-overlay); backdrop-filter: var(--blur-overlay); box-shadow: var(--rim-strong), var(--shadow-4); }
+.win.ins-over { grid-template-columns: var(--sidebar-w) minmax(0, 1fr) 0 var(--ins-rail); }
+.win.ins-over.side-min { grid-template-columns: var(--rail-w) minmax(0, 1fr) 0 var(--ins-rail); }
+.win.ins-over .inspector { position: fixed; z-index: var(--z-drawer); top: var(--toolbar-h); right: var(--ins-rail); bottom: 0; max-width: calc(100vw - var(--rail-w) - var(--ins-rail) - 2 * var(--panel-inset)); background: var(--surface-overlay); -webkit-backdrop-filter: var(--blur-overlay); backdrop-filter: var(--blur-overlay); box-shadow: var(--rim-strong), var(--shadow-4); }
 .win.ins-over:not(.ins-min) .inspector { animation: drawer-in var(--dur-slow) var(--ease-out); }
 @keyframes drawer-in { from { opacity: 0; translate: 24px 0; } }
 .win.ins-over #rz-ins { display: none; }
@@ -171,7 +175,7 @@ button { font: inherit; }
 body { --strip-start: var(--space-12); --strip-end: var(--space-12); --strip-shift: 0px; }
 .platform-darwin:not(.fullscreen) { --win-box-x: env(titlebar-area-x, 102px); --win-box-h: env(titlebar-area-height, var(--toolbar-h)); --strip-start: calc(var(--win-box-x) - clamp(0px, (var(--win-box-h) - 14px) / 2, (var(--control-lg) - var(--icon-md)) / 2)); --strip-shift: clamp(calc(-1 * var(--space-12)), calc(var(--win-box-h) - var(--toolbar-h)), var(--space-12)); }
 .platform-win32, .platform-linux { --strip-end: max(150px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + var(--space-12))); }
-.toolbar { grid-row: 1; grid-column: 1 / 4; display: flex; align-items: center; gap: var(--space-8); padding: max(0px, var(--strip-shift)) var(--strip-end) max(0px, calc(-1 * var(--strip-shift))) var(--strip-start); white-space: nowrap; min-width: 0; }
+.toolbar { grid-row: 1; grid-column: 1 / -1; display: flex; align-items: center; gap: var(--space-8); padding: max(0px, var(--strip-shift)) var(--strip-end) max(0px, calc(-1 * var(--strip-shift))) var(--strip-start); white-space: nowrap; min-width: 0; }
 .toolbar > * { flex: none; }
 /* Away from the traffic lights the sidebar's button stands over the rail's icons (T-0170): its centre is the rail's,
    (--panel-inset + --rail-w) / 2. The view tabs' margin takes the shift back out, so they stay on the main column's line. */
@@ -720,15 +724,21 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 :is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .sh-cwd,
   a[data-action="reveal"], a[data-action="open-settings"], a[data-action="open-chat"], a[data-action^="shell-"])::after { content: ''; position: absolute; left: 50%; top: 50%; width: 100%; min-width: 24px; height: 24px; translate: -50% -50%; }
 
-/* The chat view's right sidebar's tabs (decision 321): the chosen one shows its icon and label, the others only their
-   icon (the label is their tip and stays for screen readers), so all of them fit at any width. */
-.seg.ins-tabs { display: flex; flex: none; flex-wrap: nowrap; width: 100%; max-width: 360px; margin-inline: auto; }
-.ins-tabs button { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-6); padding: 0 var(--space-8); }
-.ins-tabs button[aria-selected="true"] { flex: 2.5 1 auto; }
-.ins-tabs .ti { flex: none; font-size: var(--fs-body); }
-.ins-tabs .tl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ins-tabs button:not([aria-selected="true"]) .tl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.ins-tabs .count { line-height: 16px; }
+/* The chat's icon rail (T-0229, ui/rail.ts): one button an item, its groups between hairlines, the panel's button at
+   the foot. Above the panel, which slides out over its column when put away. The chosen item has the ring while the
+   panel is open. */
+.ins-rail { display: none; }
+.win.rail-on .ins-rail { grid-row: 2; grid-column: 4; position: relative; z-index: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: var(--space-4); margin: 0 var(--panel-inset) var(--panel-inset) 0; padding: var(--space-4) 0 var(--space-6); }
+.win.rail-on #ins-toggle { display: none; }
+.rail-tabs { align-self: stretch; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; align-items: center; gap: var(--space-4); padding: var(--space-4) 0; }
+.rail-sep { flex: none; width: var(--space-20); border-top: 1px solid var(--border-default); margin: var(--space-4) 0; }
+.rail-btn { position: relative; flex: none; width: var(--control-lg); height: var(--control-lg); padding: 0; border: 0; border-radius: var(--radius-md); background: none; color: var(--text-secondary); display: grid; place-items: center; cursor: pointer; }
+.rail-btn:hover { background: var(--surface-hover); color: var(--text-primary); }
+.rail-btn:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.rail-btn > svg { width: var(--icon-md); height: var(--icon-md); }
+.win:not(.ins-min) .rail-btn[aria-selected="true"] { color: var(--accent-text); box-shadow: 0 0 0 2px var(--accent); }
+.rail-btn .count { position: absolute; top: calc(-1 * var(--space-4)); right: calc(-1 * var(--space-4)); min-width: 16px; padding: 0 var(--space-4); line-height: 16px; }
+#rail-toggle { margin-top: auto; }
 .memo-add { display: flex; gap: var(--space-6); align-items: flex-end; }
 /* One line to start with; Shift+Enter adds lines and the box grows with them. */
 .memo-add textarea.inp { min-height: var(--control-md); }
@@ -752,10 +762,6 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .memo:has(.mact.sure) .acts { opacity: 1; }
 .mact:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 .memo textarea.inp { min-height: 64px; }
-/* The Memos tab's segments, and its saved prompts (ui/prompts.ts): name and command, the text's first line, the preset. */
-.memo-seg { display: flex; margin-bottom: var(--space-8); }
-.memo-seg button { flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-6); }
-.memo-seg .count { line-height: 16px; }
 /* The Files tab (ui/files.ts): the search and the grouping, then a row a file. Its buttons show on hover or focus. */
 .files-h { display: flex; flex-direction: column; gap: var(--space-8); }
 .files-h .ssearch { margin-bottom: 0; }
@@ -771,6 +777,7 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .li.mrow .m b { font-weight: 400; white-space: normal; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 .mrow.gone .m b { text-decoration: none; }
 .fg-id { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+/* The Prompts item (ui/prompts.ts): name and command, the text's first line, the preset. */
 .pr-h { display: flex; align-items: center; gap: var(--space-6); min-height: var(--control-sm); }
 .pr-h b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-body); font-weight: 600; }
 .pr-cmd { flex: none; padding: 0 var(--space-4); border-radius: var(--radius-xs); background: var(--surface-track); font-family: var(--font-mono); font-size: var(--fs-caption2); color: var(--text-secondary); }
@@ -1636,7 +1643,7 @@ b.minus { color: var(--diff-del-text); font-weight: 600; }
 /* A view just switched to. Not the composers: a fading parent would switch their glass off until it ends. */
 main.view:not([hidden]) > :not(.composer):not(.wk-session), .wk-session:not([hidden]) > :not(.composer), aside.view:not([hidden]) { animation: fade-in var(--dur-base) var(--ease-out); }
 /* A tab or a pane just picked, and Settings as it opens and closes */
-.inspector.swap > :not(.ins-tabs), .pane.swap { animation: rise-in var(--dur-base) var(--ease-out); }
+.inspector.swap > *, .pane.swap { animation: rise-in var(--dur-base) var(--ease-out); }
 .settings-win.swap { animation: sheet-in var(--dur-base) var(--ease-out); }
 .settings-win.closing { opacity: 0; scale: .985; pointer-events: none; transition: opacity var(--dur-fast) var(--ease-standard), scale var(--dur-fast) var(--ease-standard); }
 @keyframes sheet-in { from { opacity: 0; scale: .985; } }
@@ -2204,7 +2211,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 /* The board (14A, ui/board.ts): the fifth view, five columns of cards below the strip. It has no right sidebar, so
    that column closes; the left one is a rail. A card is its open button with its own buttons over its corner on hover
    or focus; the selected one has the ring. Narrower than 900 one column shows at a time, picked on the tabs above. */
-#win.board-on { grid-template-columns: var(--side-col) minmax(0, 1fr) 0; }
+#win.board-on { grid-template-columns: var(--side-col) minmax(0, 1fr) 0 0; }
 #win.board-on #rz-ins { display: none; }
 #board-main { gap: var(--space-8); padding: 0 var(--space-12) var(--space-12); }
 .board { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-10); }
@@ -2288,9 +2295,11 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 /* With the dock, the chat ends above it: no room kept for the composer under the last message. */
 .content.dock-open > .thread { padding-bottom: var(--space-12); }
 .dock-h { flex: none; display: flex; align-items: center; gap: var(--space-8); min-width: 0; padding: var(--space-6) var(--space-8); box-shadow: inset 0 -.5px 0 var(--border-subtle); }
-.dock-tabs { flex: none; display: flex; gap: var(--space-2); }
-.dock-tab { display: inline-flex; align-items: center; gap: var(--space-6); height: var(--control-sm); padding: 0 var(--space-10); border: 0; border-radius: var(--radius-full); background: none; color: var(--text-secondary); font: inherit; font-size: var(--fs-caption); font-weight: 600; white-space: nowrap; cursor: pointer; }
-.dock-tab .sym { font-size: var(--icon-sm); }
+/* A short header (a zoomed window beside the right sidebar's rail) cuts the tabs' words before the tools. */
+.dock-tabs { flex: 0 1 auto; min-width: 0; display: flex; gap: var(--space-2); }
+.dock-tab > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dock-tab { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: var(--space-6); height: var(--control-sm); padding: 0 var(--space-10); border: 0; border-radius: var(--radius-full); background: none; color: var(--text-secondary); font: inherit; font-size: var(--fs-caption); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.dock-tab .sym { flex: none; font-size: var(--icon-sm); }
 .dock-tab:hover { background: var(--surface-hover); color: var(--text-primary); }
 .dock-tab[aria-selected="true"] { background: var(--surface-selected); color: var(--text-primary); box-shadow: var(--rim); }
 .dock-tab:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }

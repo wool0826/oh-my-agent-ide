@@ -26,12 +26,19 @@ export function narrowLayout(winW: number): { drawer: boolean; rail: boolean } {
 }
 /** The collapsed left sidebar (--rail-w in styles.css). */
 export const RAIL_W = 60;
+/** The right sidebar's icon rail in the chat (--ins-rail-w in styles.css): a 44px panel and its 8px margin. */
+export const INS_RAIL_W = 52;
 /** One arrow key press; with Shift, four. */
 export const KEY_STEP = 16;
 
 export interface Widths { side: number; ins: number }
-/** `insMin`: the right sidebar takes no column, put away or shown as a drawer over the main area. */
-export interface Layout { winW: number; sideMin: boolean; insMin: boolean }
+/**
+ * `insMin`: the right sidebar takes no column, put away or shown as a drawer over the main area. `insRail`: the
+ * right sidebar's icon rail takes its column, open or not (the chat view).
+ */
+export interface Layout { winW: number; sideMin: boolean; insMin: boolean; insRail?: boolean }
+
+const railOf = (l: Layout) => l.insRail ? INS_RAIL_W : 0;
 
 const within = (p: Panel, w: number) => Math.round(Math.min(PANELS[p].max, Math.max(PANELS[p].min, w)));
 
@@ -48,7 +55,7 @@ export function parseWidth(p: Panel, raw: string | null | undefined): number {
 export function fitWidths(w: Widths, l: Layout): Widths {
   let side = within('side', w.side);
   let ins = within('ins', w.ins);
-  let over = (l.sideMin ? RAIL_W : side) + (l.insMin ? 0 : ins) + MAIN_MIN - l.winW;
+  let over = (l.sideMin ? RAIL_W : side) + (l.insMin ? 0 : ins) + railOf(l) + MAIN_MIN - l.winW;
   if (over > 0 && !l.insMin) { const cut = Math.min(over, ins - PANELS.ins.min); ins -= cut; over -= cut; }
   if (over > 0 && !l.sideMin) side -= Math.min(over, side - PANELS.side.min);
   return { side, ins };
@@ -58,7 +65,7 @@ export function fitWidths(w: Widths, l: Layout): Widths {
 export function maxWidth(p: Panel, w: Widths, l: Layout): number {
   const shown = fitWidths(w, l);
   const other = p === 'side' ? (l.insMin ? 0 : shown.ins) : (l.sideMin ? RAIL_W : shown.side);
-  return Math.max(PANELS[p].min, Math.min(PANELS[p].max, l.winW - other - MAIN_MIN));
+  return Math.max(PANELS[p].min, Math.min(PANELS[p].max, l.winW - other - railOf(l) - MAIN_MIN));
 }
 
 /** The width a drag or a key asks for, kept between the minimum and maxWidth. */

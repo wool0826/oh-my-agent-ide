@@ -1,6 +1,6 @@
 // Saved prompts (decision 6A, shared/prompts.ts): "/" at the start of a composer's line lists them over the composer
 // with the Dispatcher's commands; one taken puts its text in place of the "/" and its preset as chips over the chat
-// composer's text. The Memos tab keeps them under its Prompts segment.
+// composer's text. The right sidebar's Prompts item lists them.
 import { filterCommands, filterPrompts, insertPrompt, mergePreset, presetEmpty, presetOf, slashAt, PROMPT_CMD_MAX, PROMPT_NAME_MAX, PROMPT_TEXT_MAX, type BuiltinCommand } from '../../shared/prompts';
 import { matchParts } from '../../shared/quickInput';
 import type { PromptPreset, SavedPrompt } from '../../shared/types';
@@ -125,7 +125,7 @@ export function dropPreset(k: string) {
   inputOf('chat').focus();
 }
 
-// The Memos tab's Prompts segment.
+// The right sidebar's Prompts item.
 
 /** The open forms' repository, model and plan first ('new' or a prompt's id), until saved or cancelled. */
 const drafts = new Map<string, PromptPreset>();
@@ -175,15 +175,8 @@ function errHtml() {
 
 const newBtn = () => `<button type="button" class="btn pr-new" data-action="prompt-new">${sym('s-plus')}${t('prompt.new')}</button>`;
 
-/** The Memos tab: its two segments, then the memos or the prompts. */
-export function memoTabHtml(memos: () => string) {
-  const n = S?.prompts.length ?? 0;
-  const tab = (v: 'memo' | 'prompt', label: string) => `<button type="button" data-action="memo-seg" data-v="${v}" aria-pressed="${ui.memoSeg === v}">${label}</button>`;
-  const seg = `<div class="seg memo-seg" role="group" aria-label="${t('ins.tabMemo')}">${tab('memo', t('ins.tabMemo'))}${tab('prompt', `${t('prompt.tab')}${n ? ` <span class="count">${n}</span>` : ''}`)}</div>`;
-  return seg + (ui.memoSeg === 'prompt' ? promptsHtml() : memos());
-}
-
-function promptsHtml() {
+/** The Prompts item of the right sidebar: the saved prompts, and the form for a new one. */
+export function promptsHtml() {
   const list = S?.prompts ?? [];
   if (ui.promptEdit && ui.promptEdit !== 'new' && !list.some((p) => p.id === ui.promptEdit)) ui.promptEdit = null;
   const form = ui.promptEdit === 'new' ? `<div class="group pr-list">${formHtml('new')}</div>` : '';
@@ -193,10 +186,9 @@ function promptsHtml() {
 
 const field = <T extends HTMLElement>(name: string, key: string) => document.querySelector<T>(`#chat-ins [data-keep="prompt-${name}-${CSS.escape(key)}"]`);
 
-/** Opens the new prompt's form in the Memos tab, filled with what was typed (and its chips). */
+/** Opens the new prompt's form in the right sidebar's Prompts item, filled with what was typed (and its chips). */
 export function openPromptForm(fill: Partial<PromptPreset> & { text?: string } = {}) {
-  ui.insTab = 'memo';
-  ui.memoSeg = 'prompt';
+  ui.insTab = 'prompt';
   ui.promptEdit = 'new';
   ui.formErr.prompt = '';
   drafts.set('new', { repo: fill.repo ?? '', model: fill.model ?? '', planFirst: !!fill.planFirst });

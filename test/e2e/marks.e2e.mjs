@@ -39,10 +39,10 @@ flow('bookmarks: messages are marked from the thread, listed by conversation, op
   await app.until(`${line}.querySelector('[data-action="mark"]').getAttribute('aria-pressed') === 'true'`, 'B bookmarked the Worker line');
   assert.equal(fs.readFileSync(file, 'utf8').trim().split('\n').length, 3);
 
-  // The tab: icon only until chosen, between Memos and Files; the Dispatcher's group first.
+  // Bookmarks: a button on the rail between Memos and Files (T-0229); the Dispatcher's group first.
   await app.click('#views button[data-v="chat"]');
   await app.until("!!document.querySelector('#ins-tab-mark')", 'the Bookmarks tab');
-  assert.deepEqual(await app.evaluate("[...document.querySelectorAll('#chat-ins .ins-tabs [role=\"tab\"]')].map((b) => b.dataset.v)"), ['inbox', 'memo', 'mark', 'files', 'auto', 'script']);
+  assert.deepEqual(await app.evaluate("[...document.querySelectorAll('#ins-rail [role=\"tab\"]')].map((b) => b.dataset.v)"), ['inbox', 'memo', 'mark', 'files', 'prompt', 'script', 'auto']);
   await app.click('#ins-tab-mark');
   await app.until(`document.querySelectorAll('${ROWS}').length === 3`, 'three bookmarks in the tab');
   assert.deepEqual(await app.evaluate("[...document.querySelectorAll('#chat-ins .sect .ins-h b')].map((b) => b.textContent)"), ['Dispatcher', wid]);
@@ -88,10 +88,11 @@ flow('bookmarks: one whose Worker is gone stays listed, dimmed, and the tab fits
   await app.size(900);
   await app.click('#ins-tab-mark');
   await app.until(`document.querySelectorAll('${ROWS}.gone').length === 1`, 'the bookmark dimmed');
+  await app.until("!document.querySelector('#chat-ins').getAnimations().length", 'the drawer opened');
   assert.equal(await app.evaluate(`document.querySelector('${ROWS}.gone .pill').textContent`), 'Not found');
   assert.equal(await app.evaluate(`document.querySelector('${ROWS}.gone').hasAttribute('data-action')`), false);
   assert.equal(await app.evaluate("document.querySelector('#chat-ins .sect .ins-h b').textContent"), 'W-77');
   const m = await app.evaluate(`const ins = document.querySelector('#chat-ins'), row = document.querySelector('${ROWS}'), b = row.querySelector('.m b');
-    return { scroll: ins.scrollWidth <= ins.clientWidth + 1, row: row.getBoundingClientRect().right <= ins.getBoundingClientRect().right + 1, lines: Math.round(b.getBoundingClientRect().height / parseFloat(getComputedStyle(b).lineHeight)), tabs: [...document.querySelectorAll('#chat-ins .ins-tabs [role="tab"]')].every((t) => t.getBoundingClientRect().right <= ins.getBoundingClientRect().right + 1) };`);
+    return { scroll: ins.scrollWidth <= ins.clientWidth + 1, row: row.getBoundingClientRect().right <= ins.getBoundingClientRect().right + 1, lines: Math.round(b.getBoundingClientRect().height / parseFloat(getComputedStyle(b).lineHeight)), tabs: [...document.querySelectorAll('#ins-rail [role="tab"]')].every((t) => t.getBoundingClientRect().right <= innerWidth && t.getBoundingClientRect().left >= ins.getBoundingClientRect().right) };`);
   assert.deepEqual(m, { scroll: true, row: true, lines: 2, tabs: true });
 });

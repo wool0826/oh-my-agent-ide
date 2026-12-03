@@ -3,18 +3,18 @@
 import assert from 'node:assert/strict';
 import { flow } from './harness.mjs';
 
-flow('the sidebar tabs stay in view while the tab under them scrolls, and a redraw keeps the offset', {}, async (app) => {
+flow('the rail stays put while the panel beside it scrolls, and a redraw keeps the panel scrolled', {}, async (app) => {
   await app.evaluate("for (let i = 1; i <= 12; i++) await window.ide.call('memo:add', 'Memo number ' + i + ' with enough words to take two lines in a narrow sidebar'); return 1;");
   await app.click('[data-action="ins-tab"][data-v="memo"]');
   await app.until("document.querySelectorAll('#chat-ins .pk').length === 12", 'twelve memos');
   await app.size(1100, 420);
-  const look = () => app.evaluate("const b = document.querySelector('#chat-ins .ins-body'), r = document.querySelector('#chat-ins').getBoundingClientRect(); return { tabs: document.querySelector('#chat-ins .ins-tabs').getBoundingClientRect().top - r.top, top: b.scrollTop, room: b.scrollHeight - b.clientHeight };");
+  const look = () => app.evaluate("const b = document.querySelector('#chat-ins .ins-body'), r = document.querySelector('#chat-ins').getBoundingClientRect(); return { tabs: document.querySelector('#ins-rail-tabs').getBoundingClientRect().top, panel: r.top, top: b.scrollTop, room: b.scrollHeight - b.clientHeight };");
   const before = await look();
   assert.ok(before.room > 0, 'the memos overflow the sidebar');
   await app.evaluate("const b = document.querySelector('#chat-ins .ins-body'); b.scrollTop = b.scrollHeight; return 1;");
   const after = await look();
   assert.ok(after.top > 0);
-  assert.equal(after.tabs, before.tabs);
+  assert.deepEqual([after.tabs, after.panel], [before.tabs, before.panel]);
   // A state push draws the tab again: the list stays where it was scrolled to.
   await app.evaluate("await window.ide.call('memo:add', 'One more'); return 1;");
   await app.until("document.querySelectorAll('#chat-ins .pk').length === 13", 'the new memo');
@@ -127,7 +127,7 @@ flow('a state update that changes nothing in a panel leaves the panel as it is',
 });
 
 flow('a Korean syllable being composed in a sidebar field is not split when the sidebar is drawn again', {}, async (app) => {
-  await app.click('#chat-ins [data-action="ins-tab"][data-v="memo"]');
+  await app.click('#ins-rail [data-action="ins-tab"][data-v="memo"]');
   await app.until("!!document.getElementById('memo-new')", 'the new memo field');
   // The field is the one the composition starts in: a draw before that may still replace the field first focused.
   await app.evaluate("window.__field = null; window.__ends = 0; document.addEventListener('compositionstart', (e) => { window.__field = e.target; }, true); document.addEventListener('compositionend', () => window.__ends++, true); document.getElementById('memo-new').focus(); return 1;");
@@ -152,32 +152,37 @@ flow('a Korean syllable being composed in a sidebar field is not split when the 
   assert.equal(await app.evaluate("document.activeElement?.id"), 'memo-new');
 });
 
-flow('the sidebar tab pill follows the sidebar width while it changes', {}, async (app) => {
-  await app.click('#chat-ins [data-action="ins-tab"][data-v="auto"]');
-  await app.until("document.querySelector('#chat-ins .ins-tabs button[aria-selected=\"true\"]')?.dataset.v === 'auto'", 'the Automations tab');
-  // The pill (the control's ::before, placed by --gx/--gw) against the chosen tab, and how many rows the tabs take.
-  const where = `const c = document.querySelector('#chat-ins .ins-tabs'); const on = c.querySelector('button[aria-selected="true"]');
-    return [parseFloat(c.style.getPropertyValue('--gx')) - on.offsetLeft, parseFloat(c.style.getPropertyValue('--gw')) - on.offsetWidth, new Set([...c.children].map((b) => b.offsetTop)).size];`;
-  const frames = 'for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r)); return 1;';
-  // A drag marks the window once as it starts...
-  await app.evaluate(`document.getElementById('win').classList.add('rz-still'); ${frames}`);
-  assert.deepEqual(await app.evaluate(where), [0, 0, 1]);
-  // ...then only the width changes: no class, no new element, no window resize.
-  for (const w of [640, 320]) {
-    await app.evaluate(`document.getElementById('win').style.setProperty('--inspector-w', '${w}px'); ${frames}`);
-    assert.deepEqual(await app.evaluate(where), [0, 0, 1], `at ${w}px`);
-  }
-});
-
-flow('the sidebar tab labels show their text, not a bar from another screen\'s rule', {}, async (app) => {
-  await app.until("!!document.querySelector('#chat-ins .ins-tabs button[aria-selected=\"true\"] .tl')", 'the sidebar tabs');
-  // The chosen tab's label is text: no fixed bar height, no track behind it, the words inside its box.
-  const label = JSON.parse(await app.evaluate(`const l = document.querySelector('#chat-ins .ins-tabs button[aria-selected="true"] .tl'), s = getComputedStyle(l);
-    return JSON.stringify({ text: l.textContent.trim(), bg: s.backgroundColor, h: l.getBoundingClientRect().height, font: parseFloat(s.fontSize), fits: l.scrollWidth <= l.clientWidth + 1 });`));
-  assert.equal(label.text, 'Inbox');
-  assert.equal(label.bg, 'rgba(0, 0, 0, 0)');
-  assert.ok(label.h >= label.font, `a label ${label.h}px high for ${label.font}px text`);
-  assert.ok(label.fits, 'the label is not clipped');
+flow('the right sidebar\'s rail: every item one press away, in groups, with the panel put away or open', {}, async (app) => {
+  await app.say('@fake task - Update the changelog\n@@fake permission npm install left-pad');
+  await app.until("!!document.querySelector('#chat-ins .dec')", 'a decision waiting');
+  // Seven items, one button each, in three groups; icon-only buttons named by their label and tip. No menu, segment
+  // or overflow on the rail or in a panel (T-0229).
+  const rail = JSON.parse(await app.evaluate(`const r = document.querySelector('#ins-rail');
+    return JSON.stringify({ items: [...r.querySelectorAll('#ins-rail-tabs > *')].map((x) => x.matches('[role="tab"]') ? x.dataset.v : '|'),
+      named: [...r.querySelectorAll('[role="tab"]')].every((b) => b.getAttribute('aria-label')?.startsWith(b.dataset.tip) && !b.innerText.replace(/[0-9]/g, '').trim()),
+      menus: r.querySelectorAll('[aria-haspopup], .seg').length, badge: document.querySelector('#ins-tab-inbox .count')?.textContent,
+      foot: r.lastElementChild.id, stripToggle: !!document.querySelector('#ins-toggle').getClientRects().length });`));
+  assert.deepEqual(rail, { items: ['inbox', '|', 'memo', 'mark', 'files', '|', 'prompt', 'script', 'auto'], named: true, menus: 0, badge: '1', foot: 'rail-toggle', stripToggle: false });
+  // At the window's right edge, past the panel; the chosen item has the ring.
+  await app.until("!document.querySelector('#win').getAnimations({ subtree: true }).some((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity)", 'the columns settled');
+  const edges = "const r = document.querySelector('#ins-rail').getBoundingClientRect(), p = document.querySelector('#chat-ins').getBoundingClientRect(); return JSON.stringify({ edge: Math.round(innerWidth - r.right), gap: Math.round(r.left - p.right), ring: getComputedStyle(document.querySelector('#ins-rail [aria-selected=\"true\"]')).boxShadow !== 'none' });";
+  assert.deepEqual(JSON.parse(await app.evaluate(edges)), { edge: 8, gap: 8, ring: true });
+  // Prompts is an item of its own: the memos have no segments over them.
+  await app.click('#ins-tab-prompt');
+  await app.until("document.querySelector('#ins-panel')?.getAttribute('aria-labelledby') === 'ins-tab-prompt' && !!document.querySelector('#chat-ins .pr-empty, #chat-ins .pr-list')", 'the prompts');
+  await app.click('#ins-tab-memo');
+  await app.until("!!document.querySelector('#memo-new')", 'the memos');
+  assert.equal(await app.evaluate("document.querySelectorAll('#chat-ins .seg').length"), 0);
+  // Put away from the rail's foot, the rail stays with its count and no ring; an item opens the panel again on itself.
+  await app.click('#rail-toggle');
+  await app.until("document.querySelector('#win').classList.contains('ins-min')", 'the panel put away');
+  await app.until("getComputedStyle(document.querySelector('#ins-rail [aria-selected=\"true\"]')).boxShadow === 'none'", 'no ring with the panel put away');
+  assert.equal(await app.evaluate("const r = document.querySelector('#ins-rail').getBoundingClientRect(); return Math.round(innerWidth - r.right) + ' ' + document.querySelector('#ins-tab-inbox .count')?.textContent"), '8 1');
+  await app.click('#ins-tab-files');
+  await app.until("!document.querySelector('#win').classList.contains('ins-min') && document.querySelector('#ins-panel')?.getAttribute('aria-labelledby') === 'ins-tab-files'", 'the panel open on Files');
+  // Other views have no rail: the strip's button is the right sidebar's there.
+  await app.click('#views button[data-v="worker"]');
+  await app.until("!document.querySelector('#ins-rail').getClientRects().length && !!document.querySelector('#ins-toggle').getClientRects().length", 'the strip\'s button in the Worker view');
 });
 
 flow('step rows grow with the text, link rows take a click 24px high, and a narrow card gives its title a line', { repos: ['billing'], settings: { fontSize: 20 } }, async (app) => {

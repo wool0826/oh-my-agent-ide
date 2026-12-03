@@ -143,8 +143,9 @@ flow('a layer takes the focus and gives it back, and tabs and choices answer the
   await esc();
   await app.until("document.activeElement?.id === 'chat-input'", 'the focus back from the list of keys');
 
-  // The inbox tabs are one Tab stop: the arrows, Home and End move and choose, and the pane is named by its tab.
-  const stops = "[...document.querySelectorAll('#chat-ins [role=\"tab\"]')].map((b) => b.tabIndex).join()";
+  // The rail's items are one Tab stop: the arrows (↓/↑ too, the rail stands upright), Home and End move and choose, and
+  // the pane is named by its item.
+  const stops = "[...document.querySelectorAll('#ins-rail [role=\"tab\"]')].map((b) => b.tabIndex).join()";
   assert.match(await app.evaluate(stops), /^0(,-1)+$/);
   await app.evaluate("document.querySelector('#ins-tab-inbox').focus()");
   await app.key('ArrowRight', 'ArrowRight', 39);
@@ -153,8 +154,12 @@ flow('a layer takes the focus and gives it back, and tabs and choices answer the
   assert.equal(await app.evaluate("const p = document.querySelector('#ins-panel'); return p.getAttribute('role') + ' ' + p.getAttribute('aria-labelledby');"), 'tabpanel ins-tab-memo');
   await app.key('ArrowLeft', 'ArrowLeft', 37);
   await app.until("document.activeElement?.id === 'ins-tab-inbox'", 'the tab before');
+  await app.key('ArrowDown', 'ArrowDown', 40);
+  await app.until("document.activeElement?.id === 'ins-tab-memo' && document.activeElement.getAttribute('aria-selected') === 'true'", 'the next item down');
+  await app.key('ArrowUp', 'ArrowUp', 38);
+  await app.until("document.activeElement?.id === 'ins-tab-inbox'", 'the item above');
   await app.key('ArrowLeft', 'ArrowLeft', 37);
-  await app.until("document.activeElement === [...document.querySelectorAll('#chat-ins [role=\"tab\"]')].pop()", 'round the start to the last tab');
+  await app.until("document.activeElement === [...document.querySelectorAll('#ins-rail [role=\"tab\"]')].pop()", 'round the start to the last tab');
   await app.key('Home', 'Home', 36);
   await app.until("document.activeElement?.id === 'ins-tab-inbox'", 'the first tab');
 
@@ -185,8 +190,8 @@ flow('a conversation is one Tab stop, and the arrows move between its messages',
     const i = rows.findIndex((r) => r.contains(a));
     return (a === rows[i] ? 'message ' : 'control ') + (i - rows.length);`;
   // An empty conversation has no message to stop on: Tab goes on to what it offers.
-  // The toolbar's last stop is the informational pill (K1), after the right sidebar's button.
-  await app.evaluate("document.querySelector('#ins-toggle').focus()");
+  // The toolbar's last stop is the informational pill (K1); in the chat the right sidebar's button is on its rail.
+  await app.evaluate("document.querySelector('#sleep-btn').focus()");
   await tab();
   assert.equal(await app.evaluate("document.activeElement?.id"), 'fake-badge');
   await tab();
@@ -250,21 +255,23 @@ flow('the app starts in the message field, the views are one Tab stop, and a nar
   await app.until("document.querySelector('#dlg .keys')?.innerText.includes('Message field')", 'Ctrl+L in the list of keys');
   await app.key('Escape', 'Escape', 27);
 
-  // I1: below 1100 the right sidebar is a drawer, closed, behind its icon-only button (T-0180); the chat keeps its width.
-  const box = "const r = (q) => document.querySelector(q).getBoundingClientRect(); const w = document.querySelector('#win').classList; return JSON.stringify({ main: r('main[data-view=\"chat\"]').width, ins: r('#chat-ins').left, over: w.contains('ins-over'), insMin: w.contains('ins-min'), sideMin: w.contains('side-min'), lbl: document.querySelector('#ins-toggle').innerText.trim() });";
+  // I1: below 1100 the right sidebar is a drawer, closed, behind its icon-only button at the rail's foot (T-0180,
+  // T-0229); the chat keeps its width.
+  const box = "const r = (q) => document.querySelector(q).getBoundingClientRect(); const w = document.querySelector('#win').classList; return JSON.stringify({ main: r('main[data-view=\"chat\"]').width, ins: r('#chat-ins').left, over: w.contains('ins-over'), insMin: w.contains('ins-min'), sideMin: w.contains('side-min'), lbl: document.querySelector('#rail-toggle').innerText.trim() });";
   await app.size(1000, 760);
   let b = JSON.parse(await app.until(`return document.querySelector('#win').classList.contains('ins-over') && (() => { ${box} })()`, 'the drawer at 1000px'));
   assert.ok(b.insMin && !b.sideMin && b.lbl === '' && b.main >= 520, JSON.stringify(b));
   const mainW = b.main;
-  await app.click('#ins-toggle');
-  b = JSON.parse(await app.until(`return !document.querySelector('#win').classList.contains('ins-min') && (() => { ${box} })()`, 'the drawer open'));
+  // An item on the rail opens the drawer on its own panel.
+  await app.click('#ins-tab-memo');
+  b = JSON.parse(await app.until(`return !document.querySelector('#win').classList.contains('ins-min') && !!document.querySelector('#memo-new') && (() => { ${box} })()`, 'the drawer open on the memos'));
   assert.equal(b.main, mainW, 'the open drawer covers the chat instead of narrowing it');
   assert.ok(b.ins < 1000 && b.ins > 1000 - 400, JSON.stringify(b));
   // Escape closes it; so does a press on the chat.
-  await app.evaluate("document.querySelector('#chat-ins [role=\"tab\"][aria-selected=\"true\"]').focus(); return 1;");
+  await app.evaluate("document.querySelector('#memo-new').focus(); return 1;");
   await app.key('Escape', 'Escape', 27);
-  await app.until("document.querySelector('#win').classList.contains('ins-min') && document.activeElement?.id === 'ins-toggle'", 'closed by Escape, the focus on its button');
-  await app.click('#ins-toggle');
+  await app.until("document.querySelector('#win').classList.contains('ins-min') && document.activeElement?.id === 'rail-toggle'", 'closed by Escape, the focus on its button');
+  await app.click('#rail-toggle');
   await app.until("!document.querySelector('#win').classList.contains('ins-min')", 'open again');
   for (const type of ['mousePressed', 'mouseReleased']) await app.cdp('Input.dispatchMouseEvent', { type, x: 400, y: 300, button: 'left', clickCount: 1 });
   await app.until("document.querySelector('#win').classList.contains('ins-min')", 'closed by a press on the chat');

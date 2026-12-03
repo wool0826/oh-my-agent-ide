@@ -24,11 +24,8 @@ flow('the Files tab lists the files Workers reported, groups and searches them, 
   await app.say(['@fake task - Polish the tab', '@@fake result Polished it.', `@@fake file ${notes}`, `@@fake file ${shot}`].join('\n'));
   await app.until("window.ide.call('state').then((s) => s.tasks.filter((t) => t.status === 'done').length === 2)", 'the second task done');
 
-  // The tabs not chosen show only their icon; all six fit in the sidebar.
-  const tabs = await app.evaluate(`[...document.querySelectorAll('#chat-ins .ins-tabs [role="tab"]')].map((b) => ({ v: b.dataset.v, label: b.querySelector('.tl').getBoundingClientRect().width > 2, tip: b.dataset.tip, fits: b.scrollWidth <= b.clientWidth + 1 }))`);
-  assert.deepEqual(tabs.map((x) => x.v), ['inbox', 'memo', 'mark', 'files', 'auto', 'script']);
-  assert.deepEqual(tabs.map((x) => x.label), [true, false, false, false, false, false]);
-  assert.deepEqual(tabs.map((x) => x.tip), ['Inbox', 'Memos', 'Bookmarks', 'Files', 'Automations', 'Scripts']);
+  // Files is a button of its own on the rail (T-0229), named by its tip.
+  assert.equal(await app.evaluate("document.querySelector('#ins-rail #ins-tab-files').dataset.tip"), 'Files');
 
   await app.click('#ins-tab-files');
   await app.until(`document.querySelectorAll('${ROWS}').length === 4`, 'four files in the tab');
@@ -88,7 +85,8 @@ flow('the Files tab fits a narrow sidebar without a sideways scroll', {}, async 
   await app.size(900);
   await app.click('#ins-tab-files');
   await app.until(`document.querySelectorAll('${ROWS}').length === 1`, 'the file in the tab');
+  await app.until("!document.querySelector('#chat-ins').getAnimations().length", 'the drawer opened');
   const m = await app.evaluate(`const ins = document.querySelector('#chat-ins'), row = document.querySelector('${ROWS}'), b = row.querySelector('.m b');
-    return { scroll: ins.scrollWidth <= ins.clientWidth + 1, row: row.getBoundingClientRect().right <= ins.getBoundingClientRect().right + 1, tabs: [...document.querySelectorAll('#chat-ins .ins-tabs [role="tab"]')].every((t) => t.getBoundingClientRect().right <= ins.getBoundingClientRect().right + 1) };`);
+    return { scroll: ins.scrollWidth <= ins.clientWidth + 1, row: row.getBoundingClientRect().right <= ins.getBoundingClientRect().right + 1, tabs: [...document.querySelectorAll('#ins-rail [role="tab"]')].every((t) => t.getBoundingClientRect().right <= innerWidth && t.getBoundingClientRect().left >= ins.getBoundingClientRect().right) };`);
   assert.deepEqual(m, { scroll: true, row: true, tabs: true });
 });

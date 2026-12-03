@@ -49,7 +49,7 @@ async function freeze(app) {
   await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await app.cdp('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
   await app.cdp('Page.reload', { ignoreCache: true });
-  await app.until(`!!document.querySelector('#chat-ins .seg') && !!document.getElementById('e2e-still') && window.innerWidth === ${W} && window.innerHeight === ${H} && Date.now() === ${SEEN_AT}`, `the still window at ${W}×${H}`);
+  await app.until(`!!document.querySelector('#ins-tab-inbox') && !!document.getElementById('e2e-still') && window.innerWidth === ${W} && window.innerHeight === ${H} && Date.now() === ${SEEN_AT}`, `the still window at ${W}×${H}`);
 }
 
 /** Gives up on a promise after `ms`, so a window that stops answering cannot hold the run. */
@@ -123,7 +123,7 @@ for (const theme of ['dark', 'light']) {
 
     // The Inbox on its own: a picture of the right sidebar, where a small change is a larger share of the picture.
     await app.click('button[data-v="chat"]');
-    await app.click('#chat-ins [data-action="ins-tab"][data-v="inbox"]');
+    await app.click('#ins-rail [data-action="ins-tab"][data-v="inbox"]');
     await app.until("document.querySelectorAll('#chat-ins .dec, #chat-ins .res').length >= 2", 'the Inbox with a decision and a result');
     await shot('inbox', '#chat-ins');
 
