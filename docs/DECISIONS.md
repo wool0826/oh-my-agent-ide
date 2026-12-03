@@ -1880,3 +1880,12 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
    - The ids stay (`s-*`, `e-*`, `g-*`), so `sym(id)`, `ic()` and `<use href="#id">` are unchanged. `src/renderer/ui/sprite.ts` is the entry's first import, so the sprite is in the page before any screen draws.
    - `test/icons.test.ts` fails on an id a screen names that the pack lacks, on an event or status glyph without its icon, and on an icon no screen draws.
    - This step moves the art as it is (no visual change); pack A replaces it in the next steps.
+
+334. **The left sidebar is a table of contents: a rail with a button for each of its seven sections, always the same, beside a panel that lists them all; the rail stays when the panel is put away** (T-0248, option B of the T-0246 mock-up, which the user chose; follows 324 and 326).
+   - Rail: Needs your decision | Running, PRs in review, Queue, Stopped with an error | Done today, Archived Workers (`shared/sideRail.ts`). A button scrolls the panel to its section (opening the panel first when it is put away); while the panel scrolls, the button of the section at its top has the 2px accent ring. Rules for the mark and the counts are unit-tested.
+   - Icons are the rows' state glyphs in their colours (running turns, decisions orange, errors red, done green), as the old folded rail had them; a section with nothing in it is dimmed. The user asked for these over the mock-up's default single colour. Counts sit on the corner: orange for decisions, red for errors, grey otherwise. Running carries the card of its first task, as before.
+   - A new decision blinks its heading and rings its rail button three times, kept through redraws for 3.5 s.
+   - Every section keeps its heading when empty (a 0 where the heading has no control of its own) so the rail always has a place to jump to; the "Nothing in progress" card is gone, the zeros say it.
+   - Moon, gear and the fold button move to the rail's foot, on the right rail's line. The rail is 52px as the right one; the panel is 236px by default (288 together, was 272). The width handle sizes the panel; narrower than 960 the panel is put away, as before.
+   - Rows, steppers, run cards, Stop/Open, the queue's drag, pin and menu, context menus and the history are unchanged inside the panel.
+   - Rejected: option A (one section at a time: hides the whole picture) and C (a rail of repositories); a tablist with arrow keys (the buttons are jump links, `aria-current="location"`).

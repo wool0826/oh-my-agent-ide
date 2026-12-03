@@ -35,6 +35,7 @@ import { closeCpop, cpopKeys, historyKeys, historyTyped, rememberSent } from './
 import { $, ACTS, announce, fileTarget, isMac, applyStaticText, call, esc, hhmm, ide, lang, markBad, onScroll, Pane, playSound, readState, actedSinceWholeDraw, renderReply, replyText, S, scrollQuietly, setS, setSendErr, shownOf, store, swapIn, sym, t, task, toast, tryCall, ui, worker, workerTask, skipSameHtml, userActed } from './ui/core';
 import { midPath } from '../shared/pathText';
 import type { Mention } from '../shared/types';
+import type { SideSec } from '../shared/sideRail';
 import { drawComposerChips, dropMentionChip, mentionKeys, mentionsChanged, mentionsSent, mentionTyped, openMentionChips, withMentions } from './ui/mentions';
 import { go, navKey, navStep, readMemFile, screen, show } from './ui/history';
 import { loadMemory, renderMemory, renderMemSync, searchMem } from './ui/memory';
@@ -54,7 +55,7 @@ import { besideKey, bindPanes, closePaneOf, keepPanes, openBesideOf, paneKey, re
 import { bindDiffKeys, foldAll, goTo, setLayout, setSeen, showFocused, startFileComment, toggleFold, watchDiffWidth } from './ui/diffView';
 import { closePublish, copyExport, exportMenuHtml, exportPartChanged, openPublish, publishGo, publishOpen, saveExport } from './ui/exportMd';
 import { closeSkillPr, openSkillPr, skillGo, skillNameTyped, skillPicked, skillPrOpen } from './ui/skillPr';
-import { applyPanels, boardRail, closeDrawer, hideUsagePop, hideUsageSoon, hoverUsage, renderAccountsOff, renderSidebar, renderUsage, showUsagePop, togglePanel, toggleUsagePin, usagePop } from './ui/sidebar';
+import { applyPanels, bindSideRail, boardRail, closeDrawer, jumpTo, pingDecisions, hideUsagePop, hideUsageSoon, hoverUsage, renderAccountsOff, renderSidebar, renderUsage, showUsagePop, togglePanel, toggleUsagePin, usagePop } from './ui/sidebar';
 import { initResize } from './ui/resize';
 import { initSwipe } from './ui/swipe';
 import { installStrips, stepStrip } from './ui/strip';
@@ -298,6 +299,7 @@ export async function act(el: HTMLElement, e: Event) {
     case 'worker-filter': go({ view: 'worker', wOpen: false, wFilter: (el.dataset.v || null) as WorkerFilter | null }); break;
     case 'open-settings': openSettings(el.dataset.v as Pane | undefined); break;
     case 'side-toggle': togglePanel('side'); break;
+    case 'side-jump': jumpTo(el.dataset.v as SideSec); break;
     case 'reply': {
       const box = el.dataset.box === 'ws' ? 'ws' : 'chat';
       const r = { who: el.dataset.who ?? '', quote: el.dataset.quote ?? '', ...(box === 'chat' && el.dataset.task ? { task: el.dataset.task } : {}), ...(el.dataset.src ? { src: el.dataset.src } : {}) };
@@ -1707,6 +1709,7 @@ export function init() {
     }
   });
   bindQueueDrag();
+  bindSideRail();
   // The board (14A): arrows between cards; on a waiting card the queue's keys and Shift+F10, on a done card its menu.
   bindBoard();
   $('#board-main').addEventListener('keydown', (e) => {
@@ -1882,14 +1885,13 @@ export function init() {
   ide.onDecisionAlert((loud) => {
     // Quiet hours, or one more of a burst from the same Worker: it shows without the sound.
     if (S && loud) void playSound(S.settings.sound, S.settings.soundVolume, S.settings.customSound);
-    document.querySelector('.sec-dec')?.classList.add('blink');
+    pingDecisions();
     $('#dec-count')?.classList.add('pulse');
     // The right sidebar stays as it is when a decision arrives; the Next button's count pulses.
     const badge = $('#next-count');
     badge.classList.remove('pulse');
     void badge.offsetWidth;
     badge.classList.add('pulse');
-    setTimeout(() => { document.querySelector('.sec-dec')?.classList.remove('blink'); }, 3500);
   });
   window.addEventListener('focus', () => { checkAway(); renderAll(); });
   // Looking away starts the clock; while the window has the focus it is kept current.

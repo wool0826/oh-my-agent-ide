@@ -35,7 +35,7 @@ const PROBE = `window.__strip = (want) => {
     const main = document.querySelector('.content.view:not([hidden])'), ins = document.querySelector('.inspector.view:not([hidden])'), side = document.querySelector('.sidebar');
     near('left sidebar top', box(side).top, s.bottom); near('main column top', box(main).top, s.bottom); near('right sidebar top', box(ins).top, s.bottom);
     const toggle = box(document.querySelector('#side-toggle')), gear = box(document.querySelector('.side-foot [data-action="open-settings"]'));
-    if (document.querySelector('#win').classList.contains('side-min')) near('rail right', box(side).right, 60);
+    if (document.querySelector('#win').classList.contains('side-min')) near('rail right', box(side).right, 52);
     // The sidebar's button is in its foot, not the strip (T-0235): in the corner, the gear right above it, one column.
     if (document.querySelector('#side-toggle').closest('.toolbar')) bad.push('the sidebar button is in the strip');
     near('sidebar button left', toggle.left, gear.left);

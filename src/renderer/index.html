@@ -13,8 +13,12 @@
 <div class="win" id="win" data-icons="line">
   <nav class="sidebar" aria-label="Status" data-i18n-aria="aria.status">
     <h2 class="sr-only" data-i18n="aria.status">Status</h2>
-    <div class="side-scroll" id="side"></div>
-    <div class="side-foot"><button class="btn btn-ghost btn-icon btn-lg" data-action="open-settings" data-i18n-tip="set.title"><svg aria-hidden="true"><use href="#s-gear"/></svg></button><button class="btn btn-ghost btn-icon btn-lg" id="dnd-mark" data-action="open-settings" data-v="alerts" hidden><svg aria-hidden="true"><use href="#s-moon"/></svg></button><button class="btn btn-ghost btn-icon btn-lg" id="side-toggle" data-action="side-toggle" aria-controls="side"><svg aria-hidden="true"><use href="#s-side-l"/></svg></button></div>
+    <!-- The table of contents (T-0248, shared/sideRail.ts): a button a section, drawn by ui/sidebar.ts; moon, gear and the fold button at its foot. -->
+    <div class="side-rail" id="side-rail">
+      <div class="rail-tabs" id="side-tabs" role="group" aria-label="Sections" data-i18n-aria="side.sections"></div>
+      <div class="side-foot"><button class="btn btn-ghost btn-icon btn-lg" data-action="open-settings" data-i18n-tip="set.title"><svg aria-hidden="true"><use href="#s-gear"/></svg></button><button class="btn btn-ghost btn-icon btn-lg" id="dnd-mark" data-action="open-settings" data-v="alerts" hidden><svg aria-hidden="true"><use href="#s-moon"/></svg></button><button class="btn btn-ghost btn-icon btn-lg" id="side-toggle" data-action="side-toggle" aria-controls="side"><svg aria-hidden="true"><use href="#s-side-l"/></svg></button></div>
+    </div>
+    <div class="side-panel"><div class="side-scroll" id="side"></div></div>
   </nav>
   <div class="rz nodrag" id="rz-side" role="separator" aria-label="Resize the sidebar" data-i18n-aria="aria.resize" aria-orientation="vertical" aria-controls="side" tabindex="0"></div>
 

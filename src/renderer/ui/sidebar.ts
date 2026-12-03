@@ -32,6 +32,7 @@ import { queueCtx } from './workers';
 import { shownStalled } from '../../shared/stall';
 import { badgeText } from '../../shared/waiting';
 import { afterQueueDrawn } from './queue';
+import { OWN_HEAD, SIDE_GLYPH, SIDE_RAIL, railBadge, sectionAt, type SideSec } from '../../shared/sideRail';
 
 export function workerIcon(w: Worker) {
   const x = workerTask(w);
@@ -97,7 +98,9 @@ export function renderSidebar() {
     return '';
   };
 
-  const sec = (title: string, rows: string, cls = '') => rows ? `<section class="side-sec ${cls}"><h4 aria-level="3">${title}</h4>${rows}</section>` : '';
+  // Every section keeps its place, empty or not, so the rail has somewhere to jump to (T-0248); an empty one says 0.
+  const sec = (id: SideSec, title: string, rows: string, cls = '') =>
+    `<section class="side-sec ${cls}" id="side-sec-${id}" data-sec="${id}"><h4 aria-level="3">${title}${rows || OWN_HEAD.has(id) ? '' : '<span class="sec-n">0</span>'}</h4>${rows}</section>`;
   const decRows = pending.map((d) => {
     // The title names the command or the question itself (two lines at most); the second line says who and what
     // kind, beside the age. Why it is asked is on the card and in the tooltip: here it was cut after a few letters.
@@ -173,39 +176,101 @@ export function renderSidebar() {
   const dots = s.settings.maxWorkers <= 6 ? `<span class="q-slots" aria-hidden="true">${'<i class="on"></i>'.repeat(used)}${'<i></i>'.repeat(s.settings.maxWorkers - used)}</span>` : '';
   const slots = `${dots}<span class="q-slots-t">${slotsText}</span>`;
   const qTitle = `${t('side.queue')}${slots}${queued.length ? `<button class="h-act" data-action="queue-clear" data-tip="${t('side.clearQueueTip')}">${t('side.clearQueue')}</button>` : ''}`;
-  const any = decRows || runRows || prRows || qRows || errRows;
-  const empty = any ? '' : `<div class="side-empty">${sym('s-check')}<span>${t('side.emptyTitle')}</span></div>`;
   // A filter's row is selected while the Worker list it filters is on screen.
   const filterCls = (f: WorkerFilter, n: number) => `${n ? '' : ' zero'}${ui.view === 'worker' && !ui.wOpen && ui.wFilter === f ? ' sel' : ''}`;
   const misc = `<section class="side-sec"><h4 aria-level="3">${t('side.history')}</h4>
-    <div class="row split${filterCls('today', doneToday)}"><button type="button" class="row-main" data-action="worker-filter" data-v="today">${ic('done')}<span class="t"><b>${t('side.doneToday')}</b></span><span class="badge">${doneToday}</span></button>${doneToday ? `<button class="disc" data-action="done-toggle" aria-expanded="${ui.doneOpen}" data-tip="${t(ui.doneOpen ? 'side.doneHide' : 'side.doneShow')}" aria-label="${t(ui.doneOpen ? 'side.doneHide' : 'side.doneShow')}"><svg aria-hidden="true"><use href="#s-chev"/></svg></button>` : ''}</div>${doneToday && ui.doneOpen ? doneList(doneTasks) : ''}
-    <div tabindex="0" role="button" class="row${filterCls('archived', archived)}" data-action="worker-filter" data-v="archived">${ic('arch')}<span class="t"><b>${t('side.archived')}</b></span><span class="badge">${archived}</span></div>
+    <div class="row split${filterCls('today', doneToday)}" id="side-sec-done" data-sec="done"><button type="button" class="row-main" data-action="worker-filter" data-v="today">${ic('done')}<span class="t"><b>${t('side.doneToday')}</b></span><span class="badge">${doneToday}</span></button>${doneToday ? `<button class="disc" data-action="done-toggle" aria-expanded="${ui.doneOpen}" data-tip="${t(ui.doneOpen ? 'side.doneHide' : 'side.doneShow')}" aria-label="${t(ui.doneOpen ? 'side.doneHide' : 'side.doneShow')}"><svg aria-hidden="true"><use href="#s-chev"/></svg></button>` : ''}</div>${doneToday && ui.doneOpen ? doneList(doneTasks) : ''}
+    <div tabindex="0" role="button" class="row${filterCls('archived', archived)}" id="side-sec-arch" data-sec="arch" data-action="worker-filter" data-v="archived">${ic('arch')}<span class="t"><b>${t('side.archived')}</b></span><span class="badge">${archived}</span></div>
   </section>`;
-  if (ui.sideMin) {
-    // One glyph per section with its count; a section with nothing in it is left out, History always shows.
-    const rail = (kind: string, label: string, n: number, extra = '', ask = false, card = '') =>
-      `<button class="rail-b${extra}" data-action="side-toggle" ${card ? `data-tip-card="${card}"` : `data-tip="${esc(`${label} ${n}`)}"`} aria-label="${esc(`${label} ${n}`)}">${ic(kind)}<span class="n${ask ? ' ask' : ''}">${n}</span></button>`;
-    // Running: the card of the first running task, as in the list.
-    const first = running.find((w) => workerTask(w));
-    const firstTask = first ? workerTask(first) : null;
-    if (first && firstTask) cards.set('rail:run', runCardHtml(runCard(firstTask, first, lastFailed(first, firstTask) ? plainStatus(first.statusText || firstTask.summary) : '')));
-    const live = [
-      pending.length ? rail('ask', t('side.decisions'), pending.length, ' sec-dec', true) : '',
-      running.length ? rail('run', t('side.running'), running.length, '', false, firstTask ? 'rail:run' : '') : '',
-      prs.length ? rail('pr', t('side.prs'), prs.length) : '',
-      queued.length ? rail('wait', t('side.queue'), queued.length) : '',
-      failed.length ? rail('err', t('side.errors'), failed.length) : '',
-    ].join('');
-    const hist = (f: WorkerFilter, kind: string, label: string, n: number) =>
-      `<button class="rail-b${filterCls(f, n)}" data-action="worker-filter" data-v="${f}" data-tip="${esc(`${label} ${n}`)}" aria-label="${esc(`${label} ${n}`)}">${ic(kind)}${n ? `<span class="n">${n}</span>` : ''}</button>`;
-    $('#side').innerHTML = `${live}${live ? '<span class="rail-sep"></span>' : ''}${hist('today', 'done', t('side.doneToday'), doneToday)}${hist('archived', 'arch', t('side.archived'), archived)}`;
-    return;
-  }
+  // The rail: a button a section, always all of them; Running carries the card of its first task, as its rows do.
+  const first = running.find((w) => workerTask(w));
+  const firstTask = first ? workerTask(first) : null;
+  if (first && firstTask) cards.set('rail:run', runCardHtml(runCard(firstTask, first, lastFailed(first, firstTask) ? plainStatus(first.statusText || firstTask.summary) : '')));
+  const counts: Record<SideSec, number> = { dec: pending.length, run: running.length, pr: prs.length, queue: queued.length, err: failed.length, done: doneToday, arch: archived };
+  renderRail(counts, firstTask ? 'rail:run' : '');
   // Forget the plans of tasks that are gone.
   for (const id of seen.keys()) if (!s.tasks.some((x) => x.id === id)) seen.delete(id);
-  $('#side').innerHTML = sec(t('side.decisions'), decRows, 'sec-dec') + sec(t('side.running'), runRows) + sec(prTitle, prRows) + sec(qTitle, qRows) + sec(t('side.errors'), errRows) + empty + misc;
+  const blink = Date.now() < blinkUntil ? ' blink' : '';
+  $('#side').innerHTML = sec('dec', t('side.decisions'), decRows, `sec-dec${blink}`) + sec('run', t('side.running'), runRows) + sec('pr', prTitle, prRows) + sec('queue', qTitle, qRows) + sec('err', t('side.errors'), errRows) + misc;
   tickDecisions($('#side'));
   afterQueueDrawn();
+}
+
+const SEC_LABEL: Record<SideSec, Key> = { dec: 'side.decisions', run: 'side.running', pr: 'side.prs', queue: 'side.queue', err: 'side.errors', done: 'side.doneToday', arch: 'side.archived' };
+
+/** The section the rail marks: the one at the panel's top, or the one last jumped to. */
+let curSec: SideSec = 'dec';
+/** Until then, the panel's scrolling is a jump on its way and does not move the mark. */
+let followLock = 0;
+/** Until then, a new decision rings its button and blinks its heading, through every redraw. */
+let blinkUntil = 0;
+
+/** The rail (T-0248): one button a section in its state colour, its count on the corner, the running glyph turning. */
+function renderRail(counts: Record<SideSec, number>, runCardKey: string) {
+  const box = $('#side-tabs');
+  const blink = Date.now() < blinkUntil;
+  const item = (sec: SideSec) => {
+    const n = counts[sec];
+    const label = `${t(SEC_LABEL[sec])} ${n}`;
+    const badge = railBadge(sec, n);
+    const cls = `${n ? '' : ' zero'}${sec === 'dec' && blink && n ? ' blink' : ''}`;
+    const tip = sec === 'run' && n && runCardKey ? `data-tip-card="${runCardKey}"` : `data-tip="${esc(label)}"`;
+    const count = badge ? `<span class="n${badge === 'plain' ? '' : ` ${badge}`}" aria-hidden="true">${n}</span>` : '';
+    return `<button type="button" class="rail-btn${cls}" data-action="side-jump" data-v="${sec}" ${tip} aria-label="${esc(label)}" aria-controls="side"${sec === curSec ? ' aria-current="location"' : ''}>${ic(SIDE_GLYPH[sec])}${count}</button>`;
+  };
+  const was = document.activeElement instanceof HTMLElement && box.contains(document.activeElement) ? document.activeElement.dataset.v : null;
+  box.innerHTML = SIDE_RAIL.map((g) => g.map(item).join('')).join('<span class="rail-sep" aria-hidden="true"></span>');
+  if (was) box.querySelector<HTMLElement>(`[data-v="${was}"]`)?.focus({ preventScroll: true });
+}
+
+function markRail() {
+  for (const b of document.querySelectorAll<HTMLElement>('#side-tabs .rail-btn')) {
+    if (b.dataset.v === curSec) b.setAttribute('aria-current', 'location'); else b.removeAttribute('aria-current');
+  }
+}
+
+/** A rail button: opens the panel when it is put away, and scrolls it to the button's section. */
+export function jumpTo(sec: SideSec) {
+  if (ui.sideMin) togglePanel('side');
+  curSec = sec;
+  markRail();
+  const box = $('#side');
+  const el = box.querySelector<HTMLElement>(`[data-sec="${sec}"]`);
+  if (!el) return;
+  const reduced = document.documentElement.dataset.motion === 'reduced' || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  followLock = Date.now() + (reduced ? 100 : 800);
+  box.scrollTo({ top: el.offsetTop, behavior: reduced ? 'auto' : 'smooth' });
+}
+
+/** While the panel scrolls, the rail marks the section at its top (shared/sideRail.ts, sectionAt). */
+export function bindSideRail() {
+  const box = $('#side');
+  let ticking = false;
+  box.addEventListener('scroll', () => {
+    if (ticking || Date.now() < followLock) return;
+    ticking = true;
+    requestAnimationFrame(() => {
+      ticking = false;
+      const tops = [...box.querySelectorAll<HTMLElement>('[data-sec]')].map((el) => ({ sec: el.dataset.sec as SideSec, top: el.offsetTop }));
+      const scrolls = box.scrollHeight > box.clientHeight + 2;
+      const sec = sectionAt(tops, box.scrollTop, scrolls && box.scrollTop + box.clientHeight >= box.scrollHeight - 2);
+      if (sec !== curSec) { curSec = sec; markRail(); }
+    });
+  }, { passive: true });
+  // The jump has arrived: from here on the user's own scrolling moves the mark.
+  box.addEventListener('scrollend', () => { followLock = 0; });
+}
+
+/** A new decision: its heading blinks and its rail button rings, three times. */
+export function pingDecisions() {
+  blinkUntil = Date.now() + 3500;
+  document.querySelector('#side .sec-dec')?.classList.add('blink');
+  document.querySelector('#side-tabs [data-v="dec"]:not(.zero)')?.classList.add('blink');
+  setTimeout(() => {
+    if (Date.now() < blinkUntil) return;
+    document.querySelector('#side .sec-dec')?.classList.remove('blink');
+    document.querySelector('#side-tabs [data-v="dec"]')?.classList.remove('blink');
+  }, 3500);
 }
 
 /** What a finished task did, in one line: its PR and state, then the summary its Worker reported. */
