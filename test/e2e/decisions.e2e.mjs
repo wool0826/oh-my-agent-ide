@@ -120,6 +120,8 @@ flow('the decision tray grows up from the composer when a card comes and folds b
   assert.ok(Number(grown.tr[0].split(' ')[1]) < grown.tray / 2, `from small: ${grown.tr.join()} of ${grown.tray}`);
   assert.deepEqual([grown.above, grown.inert, grown.form > composer + 40], [true, false, true]);
   assert.match(grown.head.replace(/\s+/g, ' '), /Needs your decision 1/);
+  // The right sidebar, with nothing else, points to the tray rather than standing empty.
+  assert.equal(await app.evaluate("document.querySelector('#chat-ins .allclear [data-action=\"next-waiting\"]')?.textContent"), '1');
   // Answered: it folds down with its card, then empties and leaves the layout.
   await app.evaluate('window.__tr = []; return 1;');
   await app.click(`${DEC} [data-val="Left"]`);
