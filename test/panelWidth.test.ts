@@ -27,43 +27,45 @@ test('fitWidths: a wide window shows the chosen widths', () => {
 test('fitWidths: a narrow window narrows the right sidebar first, then the left, never below their minimums', () => {
   // Just above the width where the right sidebar becomes a drawer.
   const l = { winW: 1200, sideMin: false, insMin: false };
-  assert.deepEqual(fitWidths({ side: 300, ins: 500 }, l), { side: 300, ins: 1200 - 300 - MAIN_MIN });
-  assert.deepEqual(fitWidths({ side: 480, ins: 640 }, l), { side: 1200 - PANELS.ins.min - MAIN_MIN, ins: PANELS.ins.min });
+  assert.deepEqual(fitWidths({ side: 300, ins: 500 }, l), { side: 300, ins: 1200 - RAIL_W - 300 - MAIN_MIN });
+  assert.deepEqual(fitWidths({ side: 480, ins: 640 }, l), { side: 1200 - RAIL_W - PANELS.ins.min - MAIN_MIN, ins: PANELS.ins.min });
   // Smaller than both minimums and the main area: the panels stop at their minimums.
   assert.deepEqual(fitWidths({ side: 480, ins: 640 }, { ...l, winW: 600 }), { side: PANELS.side.min, ins: PANELS.ins.min });
   const shown = fitWidths(def, l);
-  assert.ok(l.winW - shown.side - shown.ins >= MAIN_MIN);
+  assert.ok(l.winW - RAIL_W - shown.side - shown.ins >= MAIN_MIN);
 });
 
 test('fitWidths: a collapsed panel gives its room to the other and keeps its own width', () => {
   const l = { winW: 1040, sideMin: true, insMin: false };
   assert.deepEqual(fitWidths({ side: 480, ins: 640 }, l), { side: 480, ins: 1040 - RAIL_W - MAIN_MIN });
-  assert.deepEqual(fitWidths({ side: 480, ins: 640 }, { ...l, sideMin: false, insMin: true }), { side: 480, ins: 640 });
+  assert.deepEqual(fitWidths({ side: 480, ins: 640 }, { ...l, sideMin: false, insMin: true }), { side: 1040 - RAIL_W - MAIN_MIN, ins: 640 });
 });
 
 test('fitWidths and maxWidth leave the rail of the right sidebar its column, open or put away', () => {
-  const l = { winW: 1200, sideMin: false, insMin: false, insRail: true };
-  assert.deepEqual(fitWidths({ side: 300, ins: 500 }, l), { side: 300, ins: 1200 - 300 - INS_RAIL_W - MAIN_MIN });
-  assert.equal(maxWidth('side', def, { ...l, insMin: true }), Math.min(PANELS.side.max, 1200 - INS_RAIL_W - MAIN_MIN));
-  assert.equal(maxWidth('ins', def, l), 1200 - def.side - INS_RAIL_W - MAIN_MIN);
+  const l = { winW: 1300, sideMin: false, insMin: false, insRail: true };
+  assert.deepEqual(fitWidths({ side: 300, ins: 500 }, l), { side: 300, ins: 1300 - RAIL_W - 300 - INS_RAIL_W - MAIN_MIN });
+  assert.equal(maxWidth('side', def, { ...l, insMin: true }), Math.min(PANELS.side.max, 1300 - RAIL_W - INS_RAIL_W - MAIN_MIN));
+  assert.equal(maxWidth('ins', def, l), 1300 - RAIL_W - def.side - INS_RAIL_W - MAIN_MIN);
 });
 
-test('INS_RAIL_W is the width tokens.css gives the rail of the right sidebar', () => {
+test('INS_RAIL_W and RAIL_W are the width tokens.css gives the rails of both sidebars', () => {
   const css = fs.readFileSync('src/renderer/tokens.css', 'utf8');
   const px = (name: string) => Number(new RegExp(`--${name}: ([0-9]+)px;`).exec(css)?.[1]);
   assert.equal(INS_RAIL_W, px('control-lg') + 2 * px('space-6') + px('panel-inset'));
+  assert.equal(RAIL_W, INS_RAIL_W);
+  assert.equal(PANELS.side.def, px('sidebar-w'));
 });
 
 test('maxWidth and clampWidth leave the main area its minimum beside the other panel', () => {
   const l = { winW: 1200, sideMin: false, insMin: false };
-  assert.equal(maxWidth('side', def, l), 1200 - def.ins - MAIN_MIN);
-  assert.equal(maxWidth('ins', def, l), 1200 - def.side - MAIN_MIN);
+  assert.equal(maxWidth('side', def, l), 1200 - RAIL_W - def.ins - MAIN_MIN);
+  assert.equal(maxWidth('ins', def, l), 1200 - RAIL_W - def.side - MAIN_MIN);
   assert.equal(maxWidth('side', def, wide), PANELS.side.max);
-  assert.equal(maxWidth('ins', def, { ...l, insMin: true }), Math.min(PANELS.ins.max, 1200 - def.side - MAIN_MIN));
+  assert.equal(maxWidth('ins', def, { ...l, insMin: true }), Math.min(PANELS.ins.max, 1200 - RAIL_W - def.side - MAIN_MIN));
   assert.equal(maxWidth('side', def, { ...l, insMin: true }), PANELS.side.max);
   // Never below the minimum, even when the window has no room.
   assert.equal(maxWidth('side', def, { ...l, winW: 500 }), PANELS.side.min);
-  assert.equal(clampWidth('side', 900, def, l), 1200 - def.ins - MAIN_MIN);
+  assert.equal(clampWidth('side', 900, def, l), 1200 - RAIL_W - def.ins - MAIN_MIN);
   assert.equal(clampWidth('side', 50, def, l), PANELS.side.min);
   assert.equal(clampWidth('ins', 330.4, def, l), 330);
   assert.equal(clampWidth('ins', 300, def, l), PANELS.ins.min);
@@ -79,8 +81,8 @@ test('keyWidth: arrows move the handle, Shift moves it further, Home and End go 
   assert.equal(keyWidth('side', 'Home', false, 300, def, wide), PANELS.side.min);
   assert.equal(keyWidth('ins', 'End', false, 300, def, { ...wide, winW: 2000 }), PANELS.ins.max);
   // On 1600 the right sidebar stops at what leaves MAIN_MIN beside the left one.
-  assert.equal(keyWidth('ins', 'End', false, 300, def, wide), 1600 - def.side - MAIN_MIN);
-  assert.equal(keyWidth('ins', 'End', false, 300, def, { winW: 1200, sideMin: false, insMin: false }), 1200 - def.side - MAIN_MIN);
+  assert.equal(keyWidth('ins', 'End', false, 300, def, wide), 1600 - RAIL_W - def.side - MAIN_MIN);
+  assert.equal(keyWidth('ins', 'End', false, 300, def, { winW: 1200, sideMin: false, insMin: false }), 1200 - RAIL_W - def.side - MAIN_MIN);
   assert.equal(keyWidth('side', 'Enter', false, 300, def, wide), null);
   assert.equal(keyWidth('side', 'ArrowUp', false, 300, def, wide), null);
 });
@@ -93,7 +95,7 @@ test('narrowLayout: the right sidebar is a drawer below 1100, the left one a rai
   // With the drawer, the chat keeps MAIN_MIN beside the left sidebar down to the rail width, and beside the rail below it.
   for (const winW of [RAIL_BELOW, DRAWER_BELOW - 1]) {
     const shown = fitWidths(def, { winW, sideMin: false, insMin: true });
-    assert.ok(winW - shown.side >= MAIN_MIN, String(winW));
+    assert.ok(winW - RAIL_W - shown.side >= MAIN_MIN, String(winW));
   }
   // The window's minimum width (main/index.ts) still leaves the chat its minimum beside the rail.
   assert.ok(760 - RAIL_W >= MAIN_MIN);

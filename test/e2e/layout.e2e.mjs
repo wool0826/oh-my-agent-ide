@@ -23,10 +23,10 @@ flow('the rail stays put while the panel beside it scrolls, and a redraw keeps t
 
 // In the page: presses the left sidebar's button, then holds the change of the sidebar's width (a CSS transition) and
 // steps it from start to end, the window's frames aside: at each step where the sidebar's edge and the icons are, the
-// button and the gear at its foot and a rail glyph (null while there is none). No transition: only the end.
+// button and the gear at its foot and a rail button (T-0248: the rail stays, open or folded). No transition: only the end.
 const FOLD = `const left = (q) => document.querySelector(q)?.getBoundingClientRect().left ?? null;
   const win = document.querySelector('#win'), frames = [];
-  const take = () => frames.push({ w: document.querySelector('.sidebar').getBoundingClientRect().width, toggle: left('#side-toggle'), gear: left('.side-foot [data-action="open-settings"]'), glyph: left('#side .rail-b[data-v="today"]') });
+  const take = () => frames.push({ w: document.querySelector('.sidebar').getBoundingClientRect().width, toggle: left('#side-toggle'), gear: left('.side-foot [data-action="open-settings"]'), glyph: left('#side-tabs [data-v="done"]') });
   document.querySelector('#side-toggle').click();
   const moves = win.getAnimations().filter((a) => a.transitionProperty === 'grid-template-columns');
   for (const a of moves) a.pause();
@@ -65,6 +65,40 @@ flow('the left sidebar folds to its rail and opens again around its icons, which
   await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   const now = (await app.evaluate(FOLD)).at(-1);
   assert.deepEqual([now.toggle, now.gear, now.glyph], [toggle, gear, glyph]);
+});
+
+// The rail's section the panel is at, and how far the section's heading is below the panel's top.
+const AT = `const box = document.querySelector('#side'), on = document.querySelector('#side-tabs [aria-current]')?.dataset.v ?? null;
+  const at = (sec) => document.querySelector('#side [data-sec="' + sec + '"]').getBoundingClientRect().top - box.getBoundingClientRect().top;`;
+
+flow('the left rail lists every section in its state colour, jumps to one, follows the scroll and opens the panel (T-0248)', {}, async (app) => {
+  await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await app.size(1300, 460);
+  await app.say('@fake task - Update the changelog\n@@fake permission npm install left-pad');
+  await app.until("document.querySelector('#side-tabs [data-v=\"dec\"] .n.ask')?.textContent === '1'", 'the decision counted in orange on the rail');
+  const rail = JSON.parse(await app.evaluate(`return JSON.stringify([...document.querySelectorAll('#side-tabs .rail-btn')].map((b) => ({ v: b.dataset.v, zero: b.classList.contains('zero'), glyph: b.querySelector('.ic').className, label: b.getAttribute('aria-label'), tip: b.dataset.tip ?? b.dataset.tipCard })));`));
+  assert.deepEqual(rail.map((b) => b.v), ['dec', 'run', 'pr', 'queue', 'err', 'done', 'arch']);
+  assert.equal(rail.filter((b) => !b.label || !b.tip).length, 0, 'every button is named and has a tooltip');
+  const by = Object.fromEntries(rail.map((b) => [b.v, b]));
+  assert.match(by.dec.glyph, /k-ask/);
+  assert.match(by.run.glyph, /k-run/);
+  assert.ok(!by.run.zero && by.err.zero && by.pr.zero, JSON.stringify(rail));
+  assert.equal(by.run.tip, 'rail:run', 'Running shows the card of its first task');
+  assert.equal(await app.evaluate(`${AT} return on;`), 'dec');
+
+  // A button scrolls the panel to its section; scrolled back up, the mark follows.
+  assert.ok(await app.evaluate("const b = document.querySelector('#side'); return b.scrollHeight > b.clientHeight;"), 'the panel scrolls at this height');
+  await app.click('#side-tabs [data-v="err"]');
+  await app.until(`${AT} return on === 'err' && (Math.abs(at('err')) < 2 || box.scrollTop + box.clientHeight >= box.scrollHeight - 2);`, 'the panel at its errors');
+  await app.until(`${AT} if (on !== 'dec') box.scrollTop = box.scrollTop ? 0 : 1; return on === 'dec';`, 'the mark back on the decisions at the top');
+
+  // Folded, the rail stays; a button opens the panel on its section.
+  await app.click('#side-toggle');
+  await app.until("document.querySelector('#win').classList.contains('side-min')", 'the panel put away');
+  assert.equal(await app.evaluate("return getComputedStyle(document.querySelector('.side-panel')).visibility;"), 'hidden');
+  assert.equal(await app.evaluate(`${AT} return on;`), null, 'no section marked while the panel is away');
+  await app.click('#side-tabs [data-v="queue"]');
+  await app.until(`${AT} return !document.querySelector('#win').classList.contains('side-min') && on === 'queue' && (box.scrollTop > 0 || box.scrollHeight <= box.clientHeight + 2);`, 'the panel open, scrolled to the queue');
 });
 
 flow('the sidebar is one column at any width: the selected memo opens in place, and a draft keeps its text and caret', {}, async (app) => {
