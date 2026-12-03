@@ -21,6 +21,12 @@ function tellSettled(d: Decision, answered: boolean) {
   }
 }
 
+let inChat: (id: string, ans: string) => void = (id, ans) => { answer(id, ans); };
+/** How an answer given in the chat is recorded: as one from the inbox, without a Dispatcher turn of its own. */
+export function onChatAnswer(fn: (id: string, ans: string) => void) { inChat = fn; }
+/** The user answered a Dispatcher card in the chat (shared/chatAnswer.ts). */
+export function answerInChat(id: string, ans: string) { inChat(id, ans); }
+
 export function createDecision(d: Omit<Decision, 'id' | 'status' | 'answer' | 'createdAt' | 'answeredAt'>): Decision {
   const dec: Decision = { ...d, id: uid(), status: 'pending', answer: null, createdAt: nowIso(), answeredAt: null };
   store.data.decisions.push(dec);
