@@ -774,6 +774,7 @@ export async function act(el: HTMLElement, e: Event) {
     case 'copy-url': await navigator.clipboard.writeText(el.dataset.href ?? '').then(() => toast(t('sel.copied')), () => toast(t('copy.failed'), true)); break;
     case 'open-file': e.preventDefault(); await call('open:path', el.dataset.path); break;
     case 'reveal': e.preventDefault(); await call('reveal:path', el.dataset.path); break;
+    case 'att-reveal': e.preventDefault(); await call('attach:reveal', el.dataset.path); break;
     case 'unattach': {
       const box = el.dataset.box as Box;
       ui.attach[box].splice(Number(el.dataset.i), 1);
@@ -1042,6 +1043,15 @@ function openFileMenu(row: HTMLElement, x: MenuAt, y: MenuAt) {
   menu.innerHTML = (gone ? '' : item('open-file', 's-open', t('files.open'), ` data-path="${p}"`) + item('reveal', 's-folder', revealLabel(), ` data-path="${p}"`))
     + item('copy-url', 's-copy', t('open.copyPath'), ` data-href="${p}"`)
     + item('file-result', 's-chat', t('files.toResult'), ` data-id="${esc(row.dataset.task ?? '')}" data-worker="${esc(row.dataset.worker ?? '')}"`);
+  openCtxMenu(x, y);
+}
+/** An attached file's menu (T-0230): show it in Explorer or Finder, copy its path. */
+function openAttachMenu(path: string, x: MenuAt, y: MenuAt) {
+  const menu = $('#ctxmenu');
+  const p = esc(path);
+  const item = (action: string, icon: string, label: string, attrs: string) => `<button class="menu-item" role="menuitem" data-action="${action}"${attrs} data-close>${sym(icon)}<span>${esc(label)}</span></button>`;
+  menu.dataset.for = 'att';
+  menu.innerHTML = item('att-reveal', 's-folder', revealLabel(), ` data-path="${p}"`) + item('copy-url', 's-copy', t('open.copyPath'), ` data-href="${p}"`);
   openCtxMenu(x, y);
 }
 /** The chat item of a task's result: in the inbox, else in the chat loaded so far. */
@@ -1709,6 +1719,14 @@ export function init() {
       menu.dataset.for = 'link';
       menu.innerHTML = `<button class="menu-item" role="menuitem" data-action="open-url" data-href="${href}" data-close>${sym('s-open')}<span>${t('export.openUrl')}</span></button><button class="menu-item" role="menuitem" data-action="copy-url" data-href="${href}" data-close>${sym('s-copy')}<span>${t('export.copyUrl')}</span></button>`;
       openCtxMenu(e.clientX || r.left + 16, e.clientY || r.bottom);
+      return;
+    }
+    // An attached file, as a chip or a sent image: show it in its folder, or copy its path (T-0230).
+    const att = (e.target as HTMLElement).closest<HTMLElement>('[data-ctx="att"], .bub.me .shot[data-path]');
+    if (att && !menu.contains(att)) {
+      e.preventDefault();
+      const r = att.getBoundingClientRect();
+      openAttachMenu(att.dataset.path ?? '', e.clientX || r.left + 16, e.clientY || r.bottom);
       return;
     }
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-ctx="aa"], [data-ctx="worker"], [data-ctx="queue"], [data-ctx="result"], [data-ctx="file"]');
