@@ -30,8 +30,8 @@
 
 /* Status glyph */
 .glyph { --c: var(--state-idle); width: var(--icon-lg); height: var(--icon-lg); flex: none; display: grid; place-items: center; color: var(--c); }
-.glyph svg { width: var(--icon-md); height: var(--icon-md); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.glyph[data-s="ask"] { --c: var(--text-on-ask); } .glyph[data-s="ask"] svg { border-radius: 50%; background: var(--state-ask); stroke-width: 1.9; }
+.glyph svg { width: var(--icon-md); height: var(--icon-md); }
+.glyph[data-s="ask"] { --c: var(--text-on-ask); } .glyph[data-s="ask"] svg { border-radius: 50%; background: var(--state-ask); }
 .glyph[data-s="run"] { --c: var(--state-run); } .glyph[data-s="review"] { --c: var(--state-review); }
 .glyph[data-s="wait"] { --c: var(--state-wait); } .glyph[data-s="done"] { --c: var(--state-done); } .glyph[data-s="error"] { --c: var(--state-error); }
 .glyph[data-s="repo"] { --c: var(--kind-repo); } .glyph[data-s="pref"] { --c: var(--kind-pref); } .glyph[data-s="doc"] { --c: var(--kind-doc); }
@@ -458,54 +458,7 @@ table.t td code { white-space: nowrap; }
 </style>
 </head>
 <body class="ds">
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <defs>
-    <!-- App symbols (src/renderer/index.html). 20x20 grid unless noted; the duplicate id "s-back" is split into s-back (16 grid) and s-chev-l (8x12). -->
-    <symbol id="s-alert" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10" cy="10" r="7.6"/><path d="M10 6v4.6"/><circle cx="10" cy="13.7" r=".9" fill="currentColor" stroke="none"/></symbol>
-    <symbol id="s-pr" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="6" cy="4.5" r="2"/><circle cx="6" cy="15.5" r="2"/><circle cx="14.5" cy="15.5" r="2"/><path d="M6 6.5v7M14.5 13.5V9a3 3 0 0 0-3-3H9.5"/><path d="M11 4l-1.8 2 1.8 2"/></symbol>
-    <symbol id="s-check" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7.6"/><path d="M6.6 10.3l2.3 2.3 4.5-5"/></symbol>
-    <symbol id="s-doc" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M5 2.8h6.5L15 6.3v10.9H5z"/><path d="M11.5 2.8v3.5H15M7.5 10h5M7.5 13h5"/></symbol>
-    <symbol id="s-box" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M10 2.5l6.5 3.5v8L10 17.5 3.5 14V6z"/><path d="M3.5 6L10 9.5 16.5 6M10 9.5v8"/></symbol>
-    <symbol id="s-cpu" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5" y="5" width="10" height="10" rx="2"/><path d="M8 2.5v2.5M12 2.5v2.5M8 15v2.5M12 15v2.5M2.5 8h2.5M2.5 12h2.5M15 8h2.5M15 12h2.5"/></symbol>
-    <symbol id="s-chat" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M10 3c4.4 0 7.5 2.8 7.5 6.3s-3.1 6.2-7.5 6.2c-.8 0-1.5-.1-2.2-.3L4 17l.9-3.1C3.4 12.8 2.5 11.2 2.5 9.3 2.5 5.8 5.6 3 10 3z"/></symbol>
-    <symbol id="s-arch" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="2.8" y="3.5" width="14.4" height="4" rx="1"/><path d="M4 7.5v8.5h12V7.5M8 11h4"/></symbol>
-    <symbol id="s-folder" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M2.5 5.5c0-.8.7-1.5 1.5-1.5h3.6l1.6 1.8H16c.8 0 1.5.7 1.5 1.5v7.7c0 .8-.7 1.5-1.5 1.5H4c-.8 0-1.5-.7-1.5-1.5z"/></symbol>
-    <symbol id="s-sparkle" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M10 1.8l1.7 5 5 1.7-5 1.7-1.7 5-1.7-5-5-1.7 5-1.7z"/><path d="M15.5 13l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/></symbol>
-    <symbol id="s-up" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15.5V4.5M5.5 9L10 4.5 14.5 9"/></symbol>
-    <symbol id="s-stop" viewBox="0 0 20 20"><rect x="5.5" y="5.5" width="9" height="9" rx="1.6" fill="currentColor"/></symbol>
-    <symbol id="s-gear" viewBox="0 0 20 20" fill="none" stroke="currentColor"><circle cx="10" cy="10" r="5.2" stroke-width="1.6"/><circle cx="10" cy="10" r="2" stroke-width="1.6"/><path stroke-width="2.4" d="M10 2.2v2.6M10 15.2v2.6M2.2 10h2.6M15.2 10h2.6M4.5 4.5l1.8 1.8M13.7 13.7l1.8 1.8M4.5 15.5l1.8-1.8M13.7 6.3l1.8-1.8"/></symbol>
-    <symbol id="s-pencil" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M10.8 2.6l2.6 2.6-7.6 7.6-3.2.6.6-3.2z"/></symbol>
-    <symbol id="s-x" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></symbol>
-    <symbol id="s-chev-l" viewBox="0 0 8 12"><path d="M6 2L2 6l4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-    <symbol id="s-chev" viewBox="0 0 8 12"><path d="M2 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-    <symbol id="s-person" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10" cy="7" r="3.4"/><path d="M3.8 17c.8-3.2 3.3-4.9 6.2-4.9s5.4 1.7 6.2 4.9"/></symbol>
-    <symbol id="s-bell" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M5.2 13.8V9a4.8 4.8 0 0 1 9.6 0v4.8l1.5 1.7H3.7z"/><path d="M8.3 17.2a1.9 1.9 0 0 0 3.4 0" stroke-linecap="round"/></symbol>
-    <symbol id="s-merge" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="6" cy="4.5" r="2"/><circle cx="6" cy="15.5" r="2"/><circle cx="14.5" cy="10" r="2"/><path d="M6 6.5v7M6 6.5c0 2.6 2.4 3.5 6.5 3.5"/></symbol>
-    <symbol id="s-updown" viewBox="0 0 12 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l3-3 3 3M3 10l3 3 3-3"/></symbol>
-    <symbol id="s-tick" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.4l3 3 6-6.6"/></symbol>
-    <symbol id="s-minus" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 8h8"/></symbol>
-    <symbol id="s-plus" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 8h8M8 4v8"/></symbol>
-    <symbol id="s-play" viewBox="0 0 16 16"><path d="M5 3.6v8.8a.6.6 0 0 0 .9.5l7-4.4a.6.6 0 0 0 0-1L5.9 3.1a.6.6 0 0 0-.9.5z" fill="currentColor"/></symbol>
-    <symbol id="s-textsize" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 15.5L7 4.5l4.5 11M4.2 11.5h5.6M12.5 15.5l2.75-6.5 2.75 6.5M13.4 13.4h3.7"/></symbol>
-    <symbol id="s-back" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5L5.5 8l4.5 4.5"/></symbol>
-    <symbol id="s-more" viewBox="0 0 16 16" fill="currentColor"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></symbol>
-    <symbol id="s-speaker" viewBox="0 0 16 16" fill="currentColor"><path d="M2 6h2.5L8 3v10L4.5 10H2z"/></symbol>
-    <symbol id="s-side-l" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="2.8" y="4" width="14.4" height="12" rx="2.5"/><path d="M7.6 4v12"/></symbol>
-    <symbol id="s-search" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="8.6" cy="8.6" r="5.4"/><path d="M12.6 12.6l4.4 4.4"/></symbol>
-    <!-- Status glyphs (16 grid, stroke from CSS) -->
-    <symbol id="g-ask" viewBox="0 0 16 16"><path d="M8 3.4v5.4"/><circle cx="8" cy="12" r="1.1" fill="currentColor" stroke="none"/></symbol>
-    <symbol id="g-run" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.6" opacity=".25"/><path d="M8 2.4a5.6 5.6 0 0 1 5.6 5.6"/></symbol>
-    <symbol id="g-pr" viewBox="0 0 16 16"><circle cx="4.6" cy="3.9" r="1.5"/><circle cx="4.6" cy="12.1" r="1.5"/><circle cx="11.4" cy="12.1" r="1.5"/><path d="M4.6 5.4v5.2M11.4 10.6V8.1a2.4 2.4 0 0 0-2.4-2.4H7.3"/></symbol>
-    <symbol id="g-wait" viewBox="0 0 16 16"><path d="M4.4 2.8h7.2M4.4 13.2h7.2M5.3 2.8c0 2.7 5.4 2.9 5.4 5.2s-5.4 2.5-5.4 5.2M10.7 2.8c0 2.7-5.4 2.9-5.4 5.2s5.4 2.5 5.4 5.2"/></symbol>
-    <symbol id="g-done" viewBox="0 0 16 16"><path d="M3.6 8.4l2.8 2.8 6-6.3"/></symbol>
-    <symbol id="g-arch" viewBox="0 0 16 16"><rect x="2.6" y="3.2" width="10.8" height="3.2" rx=".8"/><path d="M3.6 6.4v6.4h8.8V6.4M6.6 9.4h2.8"/></symbol>
-    <symbol id="g-box" viewBox="0 0 16 16"><path d="M8 2.2l5.2 2.8v6L8 13.8 2.8 11V5z"/><path d="M2.8 5L8 7.8 13.2 5M8 7.8v6"/></symbol>
-    <symbol id="g-star" viewBox="0 0 16 16"><path d="M8 2.4l1.7 3.5 3.8.5-2.8 2.6.7 3.8L8 11l-3.4 1.8.7-3.8-2.8-2.6 3.8-.5z"/></symbol>
-    <symbol id="g-doc" viewBox="0 0 16 16"><path d="M4.2 2.4h5l2.6 2.6v8.6H4.2z"/><path d="M6.2 8h3.6M6.2 10.6h3.6"/></symbol>
-    <symbol id="g-err" viewBox="0 0 16 16"><path d="M5 5l6 6M11 5l-6 6"/></symbol>
-    <symbol id="g-idle" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.6"/></symbol>
-  </defs>
-</svg>
+<!--@SPRITE@-->
 
 <header class="doc-top">
   <div class="brand"><span class="brand-mark"><svg><use href="#s-chat"/></svg></span><span><b>Oh My Agent IDE · Design System v1</b><small>Graphite Glass — tokens, components, main screen</small></span></div>
@@ -638,7 +591,7 @@ table.t td code { white-space: nowrap; }
     <!-- ================= ICONS ================= -->
     <section class="doc-sec" id="icons">
       <h2>Icons</h2>
-      <p class="lede">Line icons on a 20×20 grid with a 1.6 stroke, round caps and joins, drawn in <code>currentColor</code>. Status glyphs use a 16 grid and always sit next to a text label, so state never depends on color alone. v1 fixes the duplicate <code>s-back</code> id (two symbols, 8×12 and 16×16) and normalizes the six stroke widths now in use (1.5–2.4) to 1.6, except the send arrow (2.2) and gear spokes (2.4), which render at 13–16px.</p>
+      <p class="lede">Pack A, thin line: 24 grid, 1.5 stroke in <code>currentColor</code>, round caps and joins, corners 2, no fills. The sprite is <code>src/shared/icons.ts</code>. Status glyphs always sit next to a text label, so state never depends on color alone.</p>
       <h3>Status glyphs</h3>
       <div class="icons" id="glyphs"></div>
       <h3>Symbols</h3>

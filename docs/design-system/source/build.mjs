@@ -4,6 +4,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
 import { ref, scale, themes, effects, pairs } from './tokens.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -202,7 +203,12 @@ let tpl = null;
 try { tpl = readFileSync(tplPath, 'utf8'); } catch { /* template not written yet */ }
 if (tpl) {
   const data = JSON.stringify({ results, ref, themes, effects, scale }).replace(/</g, '\\u003c');
-  const html = tpl.replace('/*@TOKENS_CSS@*/', () => css).replace('/*@DATA@*/', () => `window.DS = ${data};`);
+  // The gallery draws the app's own icons: the sprite is built from src/shared/icons.ts, not kept by hand here.
+  const icons = await build({ entryPoints: [join(here, '../../../src/shared/icons.ts')], bundle: true, write: false, format: 'esm', legalComments: 'none' });
+  const { spriteHtml } = await import(`data:text/javascript;base64,${Buffer.from(icons.outputFiles[0].text).toString('base64')}`);
+  const sprite = `<!-- Icons from src/shared/icons.ts; shapes marked Lucide there are Lucide's (ISC, see THIRD_PARTY_NOTICES.md). -->
+${spriteHtml()}`;
+  const html = tpl.replace('/*@TOKENS_CSS@*/', () => css).replace('/*@DATA@*/', () => `window.DS = ${data};`).replace('<!--@SPRITE@-->', () => sprite);
   writeFileSync(join(out, 'design-system.html'), html);
   // The component layer is also shipped on its own, for porting into src/renderer/styles.css.
   const comp = tpl.match(/<style id="ds-components">\r?\n([\s\S]*?)<\/style>/);
