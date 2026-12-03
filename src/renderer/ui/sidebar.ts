@@ -623,6 +623,8 @@ export function applyPanels() {
   win.classList.toggle('ins-over', ui.drawer);
   // The board has no right sidebar of its own (14A): its column closes and its button is off.
   win.classList.toggle('board-on', ui.view === 'board');
+  // The chat's right sidebar has its icon rail, open or not (T-0229); its panel's button sits at the rail's foot.
+  win.classList.toggle('rail-on', ui.view === 'chat');
   applyWidths();
   const left = $('#side-toggle');
   const leftTip = t(ui.sideMin ? 'side.expand' : 'side.collapse');
@@ -638,13 +640,14 @@ export function applyPanels() {
   const find = $('#cmdk-btn');
   setTip(find, t('cmdk.tip'), isMac ? '⌘K' : 'Ctrl+K');
   find.setAttribute('aria-label', t('cmdk.tip'));
-  const right = $('#ins-toggle');
   const key = isMac ? '⌥⌘B' : 'Ctrl+Alt+B';
   const rightTip = t(ui.insMin ? 'ins.expand' : 'ins.collapse');
-  setTip(right, rightTip, key);
-  right.setAttribute('aria-label', rightTip);
-  right.setAttribute('aria-expanded', String(!ui.insMin));
-  (right as HTMLButtonElement).disabled = ui.view === 'board';
+  for (const right of [$('#ins-toggle'), $('#rail-toggle')]) {
+    setTip(right, rightTip, key);
+    right.setAttribute('aria-label', rightTip);
+    right.setAttribute('aria-expanded', String(!ui.insMin));
+  }
+  ($('#ins-toggle') as HTMLButtonElement).disabled = ui.view === 'board';
   viewTips();
   const next = $('#next-btn');
   next.hidden = !n;
@@ -744,6 +747,9 @@ export function applyNarrow(): boolean {
   return changed;
 }
 
+/** The right sidebar's button: at the foot of the chat's rail, else on the strip. */
+export const insToggle = () => $(ui.view === 'chat' ? '#rail-toggle' : '#ins-toggle');
+
 /**
  * Closes the right sidebar's drawer; from the keyboard the focus goes back to its button when it was inside. A reply
  * thread in it stays, with its draft, for when the drawer opens again.
@@ -752,6 +758,6 @@ export function closeDrawer(refocus = true): boolean {
   if (!ui.drawer || ui.insMin) return false;
   const inside = !!document.activeElement?.closest('.inspector');
   togglePanel('ins', false);
-  if (inside && refocus) $('#ins-toggle').focus();
+  if (inside && refocus) insToggle().focus();
   return true;
 }

@@ -1,4 +1,4 @@
-// Saved prompts (decision 6A): a named text the user keeps in the Memos tab and puts into a composer with "/" and its
+// Saved prompts (decision 6A): a named text the user keeps in the right sidebar's Prompts item and puts into a composer with "/" and its
 // command at the start of a line. A prompt may carry a preset (a repository, a model, plan first) that rides with the
 // next message to the Dispatcher as chips over the text, and that main applies to the tasks that message creates.
 

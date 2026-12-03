@@ -22,7 +22,7 @@ const want: Widths = { side: read('side'), ins: read('ins') };
 
 function layout(): Layout {
   const win = $('#win');
-  return { winW: win.clientWidth || window.innerWidth, sideMin: win.classList.contains('side-min'), insMin: win.classList.contains('ins-min') || win.classList.contains('ins-over') };
+  return { winW: win.clientWidth || window.innerWidth, sideMin: win.classList.contains('side-min'), insMin: win.classList.contains('ins-min') || win.classList.contains('ins-over'), insRail: win.classList.contains('rail-on') };
 }
 
 const shownWidth = (p: Panel) => fitWidths(want, layout())[p];

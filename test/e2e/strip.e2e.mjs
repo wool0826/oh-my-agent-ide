@@ -57,7 +57,7 @@ const PROBE = `window.__strip = (want) => {
     const toggle = box(document.querySelector('#side-toggle'));
     // The usage rings' pill is as tall as the buttons beside it.
     const pill = document.querySelector('.toolbar > .usage');
-    if (pill) near('usage pill height', box(pill).height, box(document.querySelector('#ins-toggle')).height);
+    if (pill) near('usage pill height', box(pill).height, box(document.querySelector('#cmdk-btn')).height);
     near('view tabs left', box(document.querySelector('#views')).left, Math.max(box(main).left + 12, toggle.right + 8));
   }
   // Under the window's own buttons there is the strip and nothing in it.

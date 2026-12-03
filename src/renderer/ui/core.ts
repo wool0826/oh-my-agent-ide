@@ -30,6 +30,7 @@ import { type NavDir, type View, type WorkerFilter } from '../../shared/history'
 import { ms } from './sidebar';
 import { keepThreadFocus } from './thread';
 import { countsAsAct, receive, type Held, type Part, type StateMsg } from '../../shared/stateSync';
+import { INS_TABS, type InsTab } from '../../shared/insRail';
 
 declare global {
   interface Window {
@@ -123,9 +124,8 @@ export function store(key: string, on: boolean) {
   try { localStorage.setItem(key, on ? '1' : '0'); } catch { /* not kept */ }
 }
 
-/** The right sidebar's tabs, in their order. */
-export const INS_TABS = ['inbox', 'memo', 'mark', 'files', 'auto', 'script'] as const;
-export type InsTab = (typeof INS_TABS)[number];
+/** The right sidebar's items, in the rail's order (shared/insRail.ts). */
+export { INS_TABS, type InsTab };
 
 export type Pane = 'accounts' | 'general' | 'display' | 'alerts' | 'voice' | 'memory' | 'models';
 
@@ -269,8 +269,6 @@ export const ui = {
   /** The selected saved script ('new': the add form), and the one being edited (ui/scripts.ts). */
   scriptSel: null as string | null,
   scriptEdit: null as string | null,
-  /** The Memos tab shows the memos or the saved prompts (ui/prompts.ts). */
-  memoSeg: 'memo' as 'memo' | 'prompt',
   /** The prompt form open: 'new' or a prompt's id. */
   promptEdit: null as string | null,
   /** The preset chips over the chat composer, sent with its next message (shared/prompts.ts). */

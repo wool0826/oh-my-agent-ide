@@ -635,7 +635,7 @@ export interface AppState {
   automations: Automation[];
   /** Saved shell scripts, shown in the right sidebar's Scripts tab. */
   scripts: ShellScript[];
-  /** Saved prompts, put into a composer with "/" and kept in the Memos tab. */
+  /** Saved prompts, put into a composer with "/" and kept in the right sidebar's Prompts item. */
   prompts: SavedPrompt[];
   /** Run commands started in this session of the app. */
   runs: RunView[];

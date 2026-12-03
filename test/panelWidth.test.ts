@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clampWidth, DRAWER_BELOW, fitWidths, keyWidth, MAIN_MIN, maxWidth, narrowLayout, PANELS, parseWidth, RAIL_BELOW, RAIL_W } from '../src/shared/panelWidth';
+import { clampWidth, DRAWER_BELOW, fitWidths, INS_RAIL_W, keyWidth, MAIN_MIN, maxWidth, narrowLayout, PANELS, parseWidth, RAIL_BELOW, RAIL_W } from '../src/shared/panelWidth';
 
 const wide = { winW: 1600, sideMin: false, insMin: false };
 const def = { side: PANELS.side.def, ins: PANELS.ins.def };
@@ -38,6 +38,13 @@ test('fitWidths: a collapsed panel gives its room to the other and keeps its own
   const l = { winW: 1040, sideMin: true, insMin: false };
   assert.deepEqual(fitWidths({ side: 480, ins: 640 }, l), { side: 480, ins: 1040 - RAIL_W - MAIN_MIN });
   assert.deepEqual(fitWidths({ side: 480, ins: 640 }, { ...l, sideMin: false, insMin: true }), { side: 480, ins: 640 });
+});
+
+test('fitWidths and maxWidth leave the rail of the right sidebar its column, open or put away', () => {
+  const l = { winW: 1200, sideMin: false, insMin: false, insRail: true };
+  assert.deepEqual(fitWidths({ side: 300, ins: 500 }, l), { side: 300, ins: 1200 - 300 - INS_RAIL_W - MAIN_MIN });
+  assert.equal(maxWidth('side', def, { ...l, insMin: true }), Math.min(PANELS.side.max, 1200 - INS_RAIL_W - MAIN_MIN));
+  assert.equal(maxWidth('ins', def, l), 1200 - def.side - INS_RAIL_W - MAIN_MIN);
 });
 
 test('maxWidth and clampWidth leave the main area its minimum beside the other panel', () => {

@@ -10,7 +10,7 @@ import { toggleBesideKey } from './split';
 import { chatAll, freshAutoForm, renderChat, renderChatInspector } from './chat';
 import { closePop } from './controls';
 import { startFind } from './find';
-import { $, call, esc, ic, isMac, modelLabel, oneLine, Pane, prNum, S, sym, t, taskLabel, toast, ui, when, worker, workerTask } from './core';
+import { $, call, esc, ic, INS_TABS, isMac, modelLabel, oneLine, Pane, prNum, S, sym, t, taskLabel, toast, ui, when, worker, workerTask } from './core';
 import { go } from './history';
 import { layerClose, layerOpen } from './layer';
 import { closeSettings, openSettings } from './settings';
@@ -20,6 +20,7 @@ import { rerun, rerunnable } from './rerun';
 import { hideUsagePop, ms, togglePanel, workerIcon } from './sidebar';
 import { openSide } from './side';
 import { openTerm } from './terminal';
+import { RAIL_ICON, RAIL_LABEL } from './rail';
 
 export interface Cmd extends PaletteItem { icon: string; run: () => void; /** Listed only for a search: past tasks would bury the places to go. */ searchOnly?: boolean }
 
@@ -57,9 +58,8 @@ export function paletteItems(): Cmd[] {
   if (open && s.workers.length > 1) out.push({ id: 'beside', group: 'Worker', title: t(ui.pair ? 'pane.close' : 'pane.beside'), keys: `${mod}\\`, icon: sym('s-side-r'), run: () => toggleBesideKey() });
   const views: [View, string, string][] = [['chat', t('nav.chat'), 's-chat'], ['worker', 'Worker', 's-cpu'], ['repo', t('nav.repo'), 's-box'], ['memory', t('nav.memory'), 's-doc'], ['board', t('nav.board'), 's-side-q']];
   views.forEach(([v, title, icon], i) => out.push({ id: `view:${v}`, group: t('cmdk.go'), title, keys: `${mod}${i + 1}`, icon: sym(icon), run: () => go({ view: v }) }));
-  const tabs: [typeof ui.insTab, Key][] = [['inbox', 'ins.tabInbox'], ['memo', 'ins.tabMemo'], ['mark', 'ins.tabMarks'], ['files', 'ins.tabFiles'], ['auto', 'ins.tabAuto'], ['script', 'ins.tabScript']];
-  for (const [v, key] of tabs) {
-    out.push({ id: `tab:${v}`, group: t('cmdk.go'), title: t(key), hint: t('nav.chat'), icon: sym('s-side-r'),
+  for (const v of INS_TABS) {
+    out.push({ id: `tab:${v}`, group: t('cmdk.go'), title: t(RAIL_LABEL[v]), hint: t('nav.chat'), icon: sym(RAIL_ICON[v]),
       run: () => { ui.insTab = v; if (ui.insMin) togglePanel('ins'); go({ view: 'chat' }); renderChatInspector(); } });
   }
   const live = s.workers.filter((w) => w.status !== 'archived').sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt));

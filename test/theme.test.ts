@@ -83,7 +83,7 @@ test("strip: only the strip's two ends read the box the window reports, and the 
   assert.match(css, /^\.stopbar \{[^}]*padding: max\(0px, var\(--strip-shift\)\) 0 max\(0px, calc\(-1 \* var\(--strip-shift\)\)\);/m);
   assert.ok(readers[1].startsWith('.platform-win32, .platform-linux { --strip-end: '), readers[1]);
   assert.match(css, /^\.sidebar \{ grid-row: 2; /m);
-  assert.match(css, /^\.toolbar \{ grid-row: 1; grid-column: 1 \/ 4; /m);
+  assert.match(css, /^\.toolbar \{ grid-row: 1; grid-column: 1 \/ -1; /m);
   // Nothing is left of the rules that laid things out around the lights.
   assert.doesNotMatch(css, /--lights-|\.lights\b/);
 });

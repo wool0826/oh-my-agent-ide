@@ -2,6 +2,7 @@
 import { panelsFor, type Panel, type Part, type StateMsg } from '../shared/stateSync';
 import { hasSpend } from '../shared/spend';
 import { parseBasePort } from '../shared/runEnv';
+import { insTabOf } from '../shared/insRail';
 import { reviewMessage } from '../shared/diffComment';
 import { readyToQueue } from '../shared/mergeQueue';
 import { issueMessage } from '../shared/issues';
@@ -30,7 +31,7 @@ import { closePop, markFont, openFontPicker, pop, popKeys, stepValue, syncStep }
 import { leaveShell, pickShellFolder, shellInput, shellKeys, shellRepo, toggleShellAsk } from './ui/shell';
 import { initVoice, syncVoice, voiceCancel, voiceSubmit } from './ui/voice';
 import { closeCpop, cpopKeys, historyKeys, historyTyped, rememberSent } from './ui/cpop';
-import { $, ACTS, announce, fileTarget, INS_TABS, type InsTab, isMac, applyStaticText, call, esc, hhmm, ide, lang, markBad, onScroll, Pane, playSound, readState, actedSinceWholeDraw, renderReply, replyText, S, scrollQuietly, setS, setSendErr, shownOf, store, swapIn, sym, t, task, toast, tryCall, ui, worker, workerTask, skipSameHtml, userActed } from './ui/core';
+import { $, ACTS, announce, fileTarget, isMac, applyStaticText, call, esc, hhmm, ide, lang, markBad, onScroll, Pane, playSound, readState, actedSinceWholeDraw, renderReply, replyText, S, scrollQuietly, setS, setSendErr, shownOf, store, swapIn, sym, t, task, toast, tryCall, ui, worker, workerTask, skipSameHtml, userActed } from './ui/core';
 import { midPath } from '../shared/pathText';
 import type { Mention } from '../shared/types';
 import { drawComposerChips, dropMentionChip, mentionKeys, mentionsChanged, mentionsSent, mentionTyped, openMentionChips, withMentions } from './ui/mentions';
@@ -260,7 +261,7 @@ async function clearOne(kind: 'result' | 'auto', id: string) {
   if (navItem(document.activeElement)?.dataset.nav === key) {
     const next = focusAfter(navItems().map((x) => x.dataset.nav ?? ''), key);
     // The last one gone: the focus waits on the sidebar's tab rather than being lost.
-    if (next) focusNav(next); else document.querySelector<HTMLElement>('#chat-ins [role="tab"][aria-selected="true"]')?.focus();
+    if (next) focusNav(next); else document.querySelector<HTMLElement>('#ins-rail [role="tab"][aria-selected="true"]')?.focus();
   }
   const u = { kind, ids: [id] };
   await call('chat:clear', kind, [id]);
@@ -371,8 +372,8 @@ export async function act(el: HTMLElement, e: Event) {
       $(box === 'chat' ? '#chat-input' : '#ws-input').focus();
       break;
     }
-    case 'ins-tab': ui.insTab = (INS_TABS as readonly string[]).includes(el.dataset.v ?? '') ? el.dataset.v as InsTab : 'inbox'; if (ui.insTab === 'files') recheckFiles(); ui.memoEdit = null; cancelScriptEdit(); cancelPromptEdit(); ui.memoDel = null; renderChatInspector(); swapIn($('#chat-ins')); break;
-    case 'memo-seg': ui.memoSeg = el.dataset.v === 'prompt' ? 'prompt' : 'memo'; ui.memoEdit = null; cancelPromptEdit(); ui.memoDel = null; renderChatInspector(); break;
+    // An item on the rail opens on one press, with the panel put away too (T-0229).
+    case 'ins-tab': ui.insTab = insTabOf(el.dataset.v); if (ui.insTab === 'files') recheckFiles(); ui.memoEdit = null; cancelScriptEdit(); cancelPromptEdit(); ui.memoDel = null; if (ui.insMin) togglePanel('ins'); renderChatInspector(); swapIn($('#chat-ins')); break;
     case 'prompt-new': openPromptForm(); break;
     case 'prompt-save': await savePrompt(id ?? 'new'); renderChatInspector(); break;
     case 'prompt-cancel': cancelPromptEdit(); renderChatInspector(); break;
@@ -1321,7 +1322,7 @@ export function bindDrop() {
 
 export function init() {
   // The panels a state update draws again. Each skips a write of what it already shows (ui/core.ts).
-  for (const id of ['side', 'usage', 'chat-ins', 'wk-list', 'wk-ins', 'repo-main', 'repo-ins']) {
+  for (const id of ['side', 'usage', 'chat-ins', 'ins-rail-tabs', 'wk-list', 'wk-ins', 'repo-main', 'repo-ins']) {
     const el = document.getElementById(id);
     if (el) skipSameHtml(el);
   }
@@ -1415,7 +1416,7 @@ export function init() {
   // A press outside the right sidebar's drawer closes it, as a menu would; layers over it (dialogs, menus) keep it.
   document.addEventListener('pointerdown', (e) => {
     const at = e.target as Element | null;
-    if (!at?.closest || at.closest('.inspector, #ins-toggle')) return;
+    if (!at?.closest || at.closest('.inspector, #ins-toggle, #ins-rail')) return;
     if (at.closest('.content, .sidebar, .toolbar')) closeDrawer(false);
   }, true);
   // Mouse side buttons step through the screen history. Their default (the page's own history) is blocked.
@@ -1543,7 +1544,7 @@ export function init() {
     const set = !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && el.matches?.('button[role="tab"], button[role="radio"]') ? el.closest<HTMLElement>('[role="tablist"], [role="radiogroup"]') : null;
     if (set) {
       const all = [...set.querySelectorAll<HTMLButtonElement>('button[role="tab"], button[role="radio"]')].filter((b) => !b.disabled);
-      const to = rovingIndex(all.indexOf(el as HTMLButtonElement), e.key, all.length, set.matches('[role="radiogroup"]'));
+      const to = rovingIndex(all.indexOf(el as HTMLButtonElement), e.key, all.length, set.matches('[role="radiogroup"], [aria-orientation="vertical"]'));
       if (to !== null) {
         e.preventDefault();
         const next = all[to];
