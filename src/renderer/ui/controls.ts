@@ -9,7 +9,7 @@ import { previewFont } from './settings';
  * group where it changes. `html` (an editor's badge) goes between the tick and the words. */
 export type Opt = { value: string; label: string; font?: string; sub?: string; icon?: string; html?: string; group?: string };
 
-export const pop = { el: null as HTMLElement | null, owner: null as HTMLElement | null };
+export const pop = { el: null as HTMLElement | null, owner: null as HTMLElement | null, hover: null as ((v: string | null) => void) | null };
 
 export function closePop(focusOwner = false) {
   pop.el?.remove();
@@ -17,6 +17,9 @@ export function closePop(focusOwner = false) {
   if (focusOwner) pop.owner?.focus();
   pop.el = null;
   pop.owner = null;
+  const hover = pop.hover;
+  pop.hover = null;
+  hover?.(null);
 }
 
 export function placePop(el: HTMLElement, anchor: HTMLElement, minWidth: number) {
@@ -35,7 +38,8 @@ export function placePop(el: HTMLElement, anchor: HTMLElement, minWidth: number)
   el.style.left = `${Math.max(8, Math.min(r.left, innerWidth - el.offsetWidth - 8))}px`;
 }
 
-export function openPop(owner: HTMLElement, items: Opt[], selected: string, onPick: (v: string) => void, minWidth = 160, focusList = true) {
+/** `hover` hears the item under the pointer or the focus, and null when the pointer leaves the list or it closes. */
+export function openPop(owner: HTMLElement, items: Opt[], selected: string, onPick: (v: string) => void, minWidth = 160, focusList = true, hover?: (v: string | null) => void) {
   closePop();
   const el = document.createElement('div');
   el.className = 'menu pop';
@@ -51,6 +55,13 @@ export function openPop(owner: HTMLElement, items: Opt[], selected: string, onPi
   pop.owner = owner;
   owner.setAttribute('aria-expanded', 'true');
   el.addEventListener('mousedown', (e) => e.preventDefault()); // keep focus in a combobox input
+  if (hover) {
+    pop.hover = hover;
+    const at = (e: Event) => { const v = (e.target as HTMLElement).closest<HTMLElement>('.menu-item')?.dataset.v; if (v !== undefined) hover(v); };
+    el.addEventListener('mouseover', at);
+    el.addEventListener('focusin', at);
+    el.addEventListener('mouseleave', () => hover(null));
+  }
   el.addEventListener('click', (e) => {
     const it = (e.target as HTMLElement).closest<HTMLElement>('.menu-item');
     if (!it) return;

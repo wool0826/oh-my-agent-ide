@@ -510,8 +510,12 @@ export interface SettingsView {
   fontFamily: string;
   /** Base text size (px). Other sizes scale with it. */
   fontSize: number;
-  /** Appearance: dark, light, or the system's (shared/theme.ts). */
-  theme: 'dark' | 'light' | 'system';
+  /** Appearance: a theme id (shared/themes.ts), or `system` for the OS's look with themeLight / themeDark (shared/theme.ts). */
+  theme: string;
+  /** The theme under `system` while the OS is light. */
+  themeLight: string;
+  /** The theme under `system` while the OS is dark. */
+  themeDark: string;
   /** Give agents the user's Claude Code rules (~/.claude/CLAUDE.md, rules/*.md). */
   claudeRules: boolean;
   /** Workers read and write the Claude Code memory of their repository's checkout. */

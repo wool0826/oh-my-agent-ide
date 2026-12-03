@@ -42,7 +42,7 @@ import { closePalette, cmdk, findSeed, jumpToChat, openPalette, paletteKeys, ren
 import { addRepo, jira, loadJira, loadPreflight, renderRepos, setJira, syncPorts } from './ui/repos';
 import { copyStatus, toggleStatus } from './ui/status';
 import { voiceAction, voiceTermKey } from './ui/voiceSettings';
-import { applyFont, applyTheme, closeSettings, drawUpdate, filterPanes, glideAll, glideSoon, hostOnly, loadModels, markQuiet, openModelPicker, openSettings, openWorkspacePicker, pickSeg, previewFont, readSettingsForm, saveSettingsNow, saveSoon, showPane, syncAccRows, syncSlider, syncSoundRows } from './ui/settings';
+import { applyFont, applyTheme, closeSettings, drawUpdate, filterPanes, glideAll, glideSoon, hostOnly, loadModels, markQuiet, openModelPicker, openSettings, openThemeList, openWorkspacePicker, pickSeg, previewFont, readSettingsForm, saveSettingsNow, saveSoon, showPane, syncAccRows, syncSlider, syncSoundRows, themeModeChanged } from './ui/settings';
 import { drawTelegram, telegramAction, telegramChange } from './ui/telegram';
 import { renderSleep, setSleep } from './ui/sleep';
 import { copyValue, folderThere, loadEditors, openFolder, openMenuHtml, revealLabel, rowOpenItems } from './ui/openWith';
@@ -119,7 +119,7 @@ export function renderAll(force = false, parts: ReadonlySet<Part> | null = null)
   const langChanged = ui.langApplied !== lang();
   applyStaticText();
   // Don't overwrite the preview while Settings is open.
-  applyTheme(S.settings.theme);
+  applyTheme(S.settings);
   if (!ui.settingsShown) applyFont(S.settings.fontFamily, S.settings.fontSize);
   if (langChanged) force = true;
   const due = parts && !force ? panelsFor(parts) : null;
@@ -1350,7 +1350,7 @@ export function init() {
     const segBtn = tgt.closest<HTMLButtonElement>('[data-segc]');
     if (segBtn) { pickSeg(segBtn); return; }
     const dd = tgt.closest<HTMLElement>('[data-dd]');
-    if (dd) { if (dd.dataset.pick) openWorkspacePicker(dd); else openModelPicker(dd); return; }
+    if (dd) { if (dd.dataset.pick === 'theme') openThemeList(dd); else if (dd.dataset.pick) openWorkspacePicker(dd); else openModelPicker(dd); return; }
     const combo = tgt.closest<HTMLElement>('[data-combo]');
     if (combo) {
       const inp = document.getElementById(combo.dataset.combo!) as HTMLInputElement;
@@ -1371,6 +1371,7 @@ export function init() {
     const el = e.target as HTMLSelectElement;
     if (el.id === 'repo-step') syncPorts();
     if (el.dataset.change === 'sound-kind') syncSoundRows();
+    if (el.dataset.change === 'theme-mode') { themeModeChanged((el as unknown as HTMLInputElement).value); return; }
     if (el.dataset.change === 'export-part') { exportPartChanged(); return; }
     if (el.dataset.change === 'skill-pick') { skillPicked(el as unknown as HTMLInputElement); return; }
     if (el.dataset.change === 'diff-seen') {

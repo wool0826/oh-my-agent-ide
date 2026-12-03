@@ -119,18 +119,69 @@ flow('the diagnostics report describes the app and holds no secrets', {
   assert.equal(await app.evaluate("document.querySelector('[data-action=\"diag-export\"]')?.textContent"), 'Save report…');
 });
 
+const pickTheme = async (app, dd, id) => {
+  await app.click(`[data-dd="${dd}"]`);
+  await app.until(`!!document.querySelector('.menu.pop [data-v="${id}"]')`, `${id} in the theme list`);
+  await app.click(`.menu.pop [data-v="${id}"]`);
+};
+const tokenOf = (t) => `getComputedStyle(document.documentElement).getPropertyValue('--${t}').trim()`;
+
 flow('the appearance follows the setting, at once and after a restart of the page', {}, async (app) => {
   const canvas = () => app.evaluate("getComputedStyle(document.body).backgroundColor + ' | ' + document.documentElement.dataset.theme");
   assert.match(await canvas(), /dark$/);
   const dark = (await canvas()).split(' | ')[0];
   await app.click('[data-action="open-settings"]');
   await app.click('[data-action="pane"][data-id="display"]');
-  await app.click('button[data-segc="set-theme"][data-v="light"]');
+  await pickTheme(app, 'set-theme-dd', 'light');
   await app.until("document.documentElement.dataset.theme === 'light'", 'the light theme on the page');
   const light = (await canvas()).split(' | ')[0];
   assert.notEqual(light, dark);
   // Saved, not only shown.
   await app.until("return (await window.ide.call('state')).settings.theme === 'light';", 'the setting saved');
+});
+
+flow('a theme from the list colours the page and the terminal at once, and one under the pointer shows only while the list is open', {}, async (app) => {
+  await app.key('Backquote', '`', 192, 2);
+  await app.until("!!document.querySelector('#tm-x .xterm-viewport')", 'the terminal drawn', 30_000);
+  const termBg = "getComputedStyle(document.querySelector('#tm-x .xterm-viewport')).backgroundColor";
+  const before = await app.evaluate(`return ${termBg};`);
+  await app.click('[data-action="open-settings"]');
+  await app.click('[data-action="pane"][data-id="display"]');
+  // Pointing at a theme shows it; closing the list puts the chosen one back.
+  await app.click('[data-dd="set-theme-dd"]');
+  await app.until("!!document.querySelector('.menu.pop [data-v=\"ocean\"]')", 'the theme list');
+  await app.hover('.menu.pop [data-v="ocean"]');
+  await app.until("document.documentElement.dataset.palette === 'ocean'", 'Ocean shown under the pointer');
+  await app.key('Escape', 'Escape', 27);
+  await app.until("!document.querySelector('.menu.pop') && !document.documentElement.dataset.palette", 'Dark back when the list closes');
+  // Choosing one: its tokens over the dark base, the terminal repainted, the choice saved.
+  await pickTheme(app, 'set-theme-dd', 'dark-modern');
+  await app.until(`document.documentElement.dataset.palette === 'dark-modern' && ${tokenOf('bg-canvas')} === '#1f1f1f'`, 'Dark Modern on the page');
+  assert.equal(await app.evaluate('return document.documentElement.dataset.theme;'), 'dark');
+  await app.until(`${termBg} === 'rgb(24, 24, 24)'`, 'the terminal in Dark Modern', 10_000, termBg);
+  assert.notEqual(before, 'rgb(24, 24, 24)');
+  await app.until("return (await window.ide.call('state')).settings.theme === 'dark-modern';", 'the setting saved');
+  assert.match(await app.evaluate("return document.querySelector('[data-dd=\"set-theme-dd\"]').textContent;"), /Dark Modern/);
+});
+
+flow('following the system keeps a theme for light and one for dark, and going back keeps the one in effect', { settings: { theme: 'ocean' } }, async (app) => {
+  await app.until("document.documentElement.dataset.palette === 'ocean'", 'Ocean from the settings');
+  await app.click('[data-action="open-settings"]');
+  await app.click('[data-action="pane"][data-id="display"]');
+  await app.click('button[data-segc="set-tmode"][data-v="system"]');
+  await app.until("!!document.querySelector('[data-dd=\"set-tdark-dd\"]') && !!document.querySelector('[data-dd=\"set-tlight-dd\"]')", 'a theme for each look');
+  await app.until("return (await window.ide.call('state')).settings.themeDark === 'ocean';", 'Ocean kept for dark');
+  // A light slot offers only light themes.
+  await app.click('[data-dd="set-tlight-dd"]');
+  await app.until("!!document.querySelector('.menu.pop')", 'the light list');
+  const offered = await app.evaluate("return [...document.querySelectorAll('.menu.pop [data-v]')].map((e) => e.dataset.v);");
+  assert.deepEqual(offered, ['light', 'light-modern', 'hc-light', 'sand']);
+  await app.click('.menu.pop [data-v="sand"]');
+  await app.until("return (await window.ide.call('state')).settings.themeLight === 'sand';", 'Sand saved for light');
+  const dark = await app.evaluate("return matchMedia('(prefers-color-scheme: dark)').matches;");
+  await app.until(`document.documentElement.dataset.palette === '${dark ? 'ocean' : 'sand'}'`, 'the slot of the OS look on the page');
+  await app.click('button[data-segc="set-tmode"][data-v="fixed"]');
+  await app.until(`return (await window.ide.call('state')).settings.theme === '${dark ? 'ocean' : 'sand'}';`, 'the theme in effect kept');
 });
 
 flow('Settings in a small window zoomed in keeps every row inside its card and does not scroll sideways', {}, async (app) => {

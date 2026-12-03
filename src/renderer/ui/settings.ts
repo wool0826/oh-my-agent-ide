@@ -5,7 +5,8 @@ import { EFFORTS, MAX_ACCOUNTS, type Effort } from '../../shared/types';
 import { ASK_RULES } from '../../shared/grants';
 import { type Key } from '../../shared/i18n';
 import { normalizeQuickKey, quickKeyLabel } from '../../shared/quickKey';
-import { THEMES, cleanTheme } from '../../shared/theme';
+import { cleanSlot, cleanTheme } from '../../shared/theme';
+import { applyTheme, openThemePicker, pickThemeMode, themeRows } from './themes';
 import { typedTime } from '../../shared/notifyRules';
 import { focusSelector } from '../../shared/focusKey';
 import { midPath } from '../../shared/pathText';
@@ -29,11 +30,7 @@ import { cleanVoiceBy, cleanVoiceLang, cleanVoiceMode } from '../../shared/voice
 import { loadVoicePane, voicePane } from './voiceSettings';
 
 /** Apply the UI font and text size as CSS variables. Also used for the live preview in Settings. */
-/** Puts the chosen appearance on the page; the tokens do the rest (tokens.css). */
-export function applyTheme(theme: string) {
-  const v = cleanTheme(theme);
-  if (document.documentElement.dataset.theme !== v) document.documentElement.dataset.theme = v;
-}
+export { applyTheme } from './themes';
 
 export function applyFont(family: string, size: number) {
   const font = fontStack(family), px = `${clampFontSize(size)}px`;
@@ -126,7 +123,7 @@ function modelsStatusHtml() {
 export function syncModelRows() {
   const st = document.getElementById('set-mlist');
   if (st) { st.innerHTML = modelsStatusHtml(); st.classList.toggle('bad', !!ui.models.error && !ui.modelsLoading); }
-  document.querySelectorAll<HTMLElement>('[data-dd]').forEach((b) => {
+  document.querySelectorAll<HTMLElement>('[data-dd]:not([data-pick])').forEach((b) => {
     const v = (document.getElementById(b.dataset.dd!) as HTMLInputElement | null)?.value;
     const s = b.querySelector('span');
     if (v && s) s.textContent = modelLabel(v);
@@ -423,7 +420,7 @@ export function settingsHtml() {
       ASK_RULES.map((r) => row(cap1(t(r)), `ask-${r}`, `<input class="switch ask-rule" id="ask-${r}" data-rule="${r}" type="checkbox" ${st.askOff.includes(r) ? '' : 'checked'}>`)).join(''), t('set.alwaysAsk'))}`;
 
   const display = `${grp(`
-      ${row(t('set.theme'), 'set-theme', segc('set-theme', st.theme, THEMES.map((v) => ({ value: v, label: t(`theme.${v}` as Key) })), t('set.theme')))}
+      ${themeRows(row, st)}
       ${row(t('set.font'), 'set-font', `<span class="combo"><input class="inp" id="set-font" value="${esc(st.fontFamily)}" placeholder="${t('set.fontSystem')}" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false"><button type="button" class="combo-btn" data-combo="set-font" tabindex="-1" aria-label="${t('set.font')}">${sym('s-updown')}</button></span>`)}
       ${row(t('set.fontSize'), 'set-fsize', `<button class="btn btn-lg" data-action="font-reset">${t('set.fontReset')}</button>${stepper('set-fsize', st.fontSize, FONT_SIZE_MIN, FONT_SIZE_MAX, t('set.fontSize'))}`)}`)}
     <div class="fprev" aria-hidden="true"><span class="me">${t('set.preview1')}</span><span class="ai">${t('set.preview2')}</span></div>`;
@@ -608,7 +605,7 @@ export async function saveSettingsNow() {
   if (!Object.keys(patch).length) return;
   const langChanged = patch.language !== undefined;
   Object.assign(S.settings, patch); // the new values count before the state comes back (font, labels)
-  applyTheme(S.settings.theme);
+  applyTheme(S.settings);
   setCustomCache(null);
   if (langChanged) { ui.settingsShown = false; applyStaticText(); openSettings(); }
   const r = await call<{ restart: boolean; quickKeyOk?: boolean }>('settings:save', patch);
@@ -640,6 +637,21 @@ function workspaceRows(row: Row) {
   return `${row(t('set.editor'), 'set-editor', ddPick('set-editor', st.editor, t('set.editor'), 'editor', editorFace(st.editor, st.editorCmd)))}
     ${showCmd ? row(t('set.editorCmd'), 'set-ecmd', `${warn}<input class="inp w mono${missing ? ' bad' : ''}" id="set-ecmd" value="${esc(cmd)}" placeholder="code -n {path}" spellcheck="false" autocomplete="off"${missing ? ' aria-invalid="true"' : ''}>`, 'ecmd') : ''}
     ${row(t('set.terminal'), 'set-term', ddPick('set-term', st.terminal, t('set.terminal'), 'terminal', `<span>${esc(terminalName(st.terminal))}</span>`))}`;
+}
+
+/** Saves a pick from a list at once and draws Settings again for it. */
+function saveAndRedraw() {
+  void saveSettingsNow().then(() => { if (ui.settingsShown) openSettings(); });
+}
+
+/** The theme list of a Display row (ui/themes.ts). */
+export function openThemeList(btn: HTMLElement) {
+  openThemePicker(btn, saveAndRedraw);
+}
+
+/** One theme or the OS's (ui/themes.ts). */
+export function themeModeChanged(mode: string) {
+  pickThemeMode(mode, saveAndRedraw);
 }
 
 /** The editor or terminal list of the Workspace group. Picking saves at once; the rows are drawn again for it. */
@@ -781,6 +793,8 @@ export function readSettingsForm() {
     fontFamily: normalizeFontFamily(v('set-font')),
     fontSize: clampFontSize(v('set-fsize')),
     theme: cleanTheme(v('set-theme')),
+    themeLight: cleanSlot(v('set-tlight'), [], 'light'),
+    themeDark: cleanSlot(v('set-tdark'), [], 'dark'),
     claudeRules: ($('#set-crules') as HTMLInputElement).checked,
     claudeMemory: ($('#set-cmem') as HTMLInputElement).checked,
     claudeConnectors: ($('#set-cconn') as HTMLInputElement).checked,

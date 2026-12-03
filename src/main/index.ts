@@ -42,7 +42,8 @@ import { retryAfterLimits, scheduleLimitRetry } from './limits';
 import { runPreflight } from './preflight';
 import { fixToolPath } from './toolpath';
 import { beginRun, installCrashHandlers, noticeLastRun, watchWindow } from './crash';
-import { effectiveTheme, lightsPosition, windowButtons, windowColors } from '../shared/theme';
+import { lightsPosition, windowButtons, windowColors } from '../shared/theme';
+import { activeTheme, findTheme, lookOf } from '../shared/themes';
 import { SHOT_SCHEME } from '../shared/shots';
 import { serveShots } from './shots';
 import { keepWindowPlace, windowPlace } from './windowPlace';
@@ -80,10 +81,8 @@ const updateHooks = {
  * backdrop behind the page, and on Windows the caption buttons over the title bar. Also called when the page zoom changes.
  */
 function applyTheme() {
-  const theme = loadSettings().theme;
-  nativeTheme.themeSource = theme;
-  const look = effectiveTheme(theme, nativeTheme.shouldUseDarkColors);
-  const c = windowColors(look);
+  const { look, values } = themeNow();
+  const c = windowColors(look, values);
   if (!win || win.isDestroyed()) return;
   win.setBackgroundColor(c.background);
   const zoom = win.webContents.getZoomFactor();
@@ -92,7 +91,17 @@ function applyTheme() {
     const at = lightsPosition(zoom);
     if (JSON.stringify(at) !== lightsAt) { lightsAt = JSON.stringify(at); win.setWindowButtonPosition(at); }
   }
-  else { try { win.setTitleBarOverlay(windowButtons(process.platform, look, zoom)); } catch { /* no overlay on this platform */ } }
+  else { try { win.setTitleBarOverlay(windowButtons(process.platform, look, zoom, values)); } catch { /* no overlay on this platform */ } }
+}
+
+/**
+ * The theme in effect, with the native theme (frame, menus) set to its look; under `system` the OS's look picks the
+ * light or dark slot (shared/themes.ts).
+ */
+function themeNow() {
+  const s = loadSettings();
+  nativeTheme.themeSource = s.theme === 'system' ? 'system' : lookOf(findTheme(s.theme).type);
+  return activeTheme(s, nativeTheme.shouldUseDarkColors);
 }
 
 function quitApp() {
@@ -137,8 +146,7 @@ function createWindow() {
   const mac = process.platform === 'darwin';
   // Windows paints the window frame from the native theme, so it is set to the app's own: a dark app in a
   // light system otherwise gets a light outline and a 1px #f3f3f3 strip on its edges.
-  nativeTheme.themeSource = loadSettings().theme;
-  const look = effectiveTheme(loadSettings().theme, nativeTheme.shouldUseDarkColors);
+  const { look, values } = themeNow();
   // Where the last run left it, on the screens there are now (5A).
   const place = windowPlace();
   win = new BrowserWindow({
@@ -152,11 +160,11 @@ function createWindow() {
     // Started by the OS at sign-in: stay in the tray until asked for.
     show: !(process.argv.includes(HIDDEN_ARG) && loadSettings().background),
     // Matches --bg-canvas, so nothing flashes before the page paints its backdrop.
-    backgroundColor: windowColors(look).background,
+    backgroundColor: windowColors(look, values).background,
     // No title bar of its own: the system's buttons lie over the page's top strip (src/shared/theme.ts).
     titleBarStyle: 'hidden',
     // macOS: `true` only reports the traffic lights' box to the page; they go where lightsPosition() puts them.
-    titleBarOverlay: mac ? true : windowButtons(process.platform, look),
+    titleBarOverlay: mac ? true : windowButtons(process.platform, look, 1, values),
     trafficLightPosition: mac ? lightsPosition() : undefined,
     webPreferences: {
       preload: path.join(here, 'preload.cjs'),
