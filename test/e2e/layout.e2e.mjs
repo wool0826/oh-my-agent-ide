@@ -3,18 +3,18 @@
 import assert from 'node:assert/strict';
 import { flow } from './harness.mjs';
 
-flow('the rail stays in view while the panel beside it scrolls, and a redraw keeps the offset', {}, async (app) => {
+flow('the rail stays put while the panel beside it scrolls, and a redraw keeps the panel scrolled', {}, async (app) => {
   await app.evaluate("for (let i = 1; i <= 12; i++) await window.ide.call('memo:add', 'Memo number ' + i + ' with enough words to take two lines in a narrow sidebar'); return 1;");
   await app.click('[data-action="ins-tab"][data-v="memo"]');
   await app.until("document.querySelectorAll('#chat-ins .pk').length === 12", 'twelve memos');
   await app.size(1100, 420);
-  const look = () => app.evaluate("const b = document.querySelector('#chat-ins .ins-body'), r = document.querySelector('#chat-ins').getBoundingClientRect(); return { tabs: document.querySelector('#ins-rail-tabs').getBoundingClientRect().top - r.top, top: b.scrollTop, room: b.scrollHeight - b.clientHeight };");
+  const look = () => app.evaluate("const b = document.querySelector('#chat-ins .ins-body'), r = document.querySelector('#chat-ins').getBoundingClientRect(); return { tabs: document.querySelector('#ins-rail-tabs').getBoundingClientRect().top, panel: r.top, top: b.scrollTop, room: b.scrollHeight - b.clientHeight };");
   const before = await look();
   assert.ok(before.room > 0, 'the memos overflow the sidebar');
   await app.evaluate("const b = document.querySelector('#chat-ins .ins-body'); b.scrollTop = b.scrollHeight; return 1;");
   const after = await look();
   assert.ok(after.top > 0);
-  assert.equal(after.tabs, before.tabs);
+  assert.deepEqual([after.tabs, after.panel], [before.tabs, before.panel]);
   // A state push draws the tab again: the list stays where it was scrolled to.
   await app.evaluate("await window.ide.call('memo:add', 'One more'); return 1;");
   await app.until("document.querySelectorAll('#chat-ins .pk').length === 13", 'the new memo');
@@ -164,6 +164,7 @@ flow('the right sidebar\'s rail: every item one press away, in groups, with the 
       foot: r.lastElementChild.id, stripToggle: !!document.querySelector('#ins-toggle').getClientRects().length });`));
   assert.deepEqual(rail, { items: ['inbox', '|', 'memo', 'mark', 'files', '|', 'prompt', 'script', 'auto'], named: true, menus: 0, badge: '1', foot: 'rail-toggle', stripToggle: false });
   // At the window's right edge, past the panel; the chosen item has the ring.
+  await app.until("!document.querySelector('#win').getAnimations({ subtree: true }).some((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity)", 'the columns settled');
   const edges = "const r = document.querySelector('#ins-rail').getBoundingClientRect(), p = document.querySelector('#chat-ins').getBoundingClientRect(); return JSON.stringify({ edge: Math.round(innerWidth - r.right), gap: Math.round(r.left - p.right), ring: getComputedStyle(document.querySelector('#ins-rail [aria-selected=\"true\"]')).boxShadow !== 'none' });";
   assert.deepEqual(JSON.parse(await app.evaluate(edges)), { edge: 8, gap: 8, ring: true });
   // Prompts is an item of its own: the memos have no segments over them.

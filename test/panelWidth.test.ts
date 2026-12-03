@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { clampWidth, DRAWER_BELOW, fitWidths, INS_RAIL_W, keyWidth, MAIN_MIN, maxWidth, narrowLayout, PANELS, parseWidth, RAIL_BELOW, RAIL_W } from '../src/shared/panelWidth';
@@ -45,6 +46,12 @@ test('fitWidths and maxWidth leave the rail of the right sidebar its column, ope
   assert.deepEqual(fitWidths({ side: 300, ins: 500 }, l), { side: 300, ins: 1200 - 300 - INS_RAIL_W - MAIN_MIN });
   assert.equal(maxWidth('side', def, { ...l, insMin: true }), Math.min(PANELS.side.max, 1200 - INS_RAIL_W - MAIN_MIN));
   assert.equal(maxWidth('ins', def, l), 1200 - def.side - INS_RAIL_W - MAIN_MIN);
+});
+
+test('INS_RAIL_W is the width tokens.css gives the rail of the right sidebar', () => {
+  const css = fs.readFileSync('src/renderer/tokens.css', 'utf8');
+  const px = (name: string) => Number(new RegExp(`--${name}: ([0-9]+)px;`).exec(css)?.[1]);
+  assert.equal(INS_RAIL_W, px('control-lg') + 2 * px('space-6') + px('panel-inset'));
 });
 
 test('maxWidth and clampWidth leave the main area its minimum beside the other panel', () => {
