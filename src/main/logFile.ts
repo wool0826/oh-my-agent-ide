@@ -5,6 +5,7 @@
 // the same size or longer would not be noticed, while one that shrank or was deleted and written anew is.
 
 import fs from 'node:fs/promises';
+import { findLine } from '../shared/bookmarks';
 import { pageBefore, scanLines } from '../shared/paging';
 import { searchItems, type SearchOpts, type TextHit } from '../shared/textSearch';
 import type { LogPage, WorkerLogItem } from '../shared/types';
@@ -113,6 +114,24 @@ export async function searchLog(file: string, where: string, query: string, limi
     }
   } catch { /* an unreadable log has nothing to find */ }
   return out;
+}
+
+/**
+ * The line number of a bookmarked line (shared/bookmarks.ts): the line at its time whose text has its hash, looked
+ * for from the end a batch at a time; -1 when none is (the log was cleared or the line is gone).
+ */
+export async function findLogLine(file: string, line: { ts: string; hash: string }): Promise<number> {
+  try {
+    const ix = await lineIndex(file);
+    if (!ix) return -1;
+    for (let end = ix.starts.length; end > 0; end -= SEARCH_BATCH) {
+      const start = Math.max(0, end - SEARCH_BATCH);
+      const lines = (await readLines(file, ix, start, end)).map((x) => x ?? { ts: '', text: '' });
+      const i = findLine(lines, line);
+      if (i >= 0) return start + i;
+    }
+  } catch { /* an unreadable log has nothing to find */ }
+  return -1;
 }
 
 /** Forgets every index (tests). */

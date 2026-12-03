@@ -25,6 +25,7 @@ import { bundleMergeOrder, openBundles } from '../../shared/bundle';
 import { memoSections } from '../../shared/memos';
 import { scriptsHtml } from './scripts';
 import { filesHtml } from './files';
+import { markBtnHtml, marksHtml } from './marks';
 import { memoTabHtml } from './prompts';
 import { drawAfterSwipe } from './swipe';
 import { COMPACT_AT, CONTEXT_WINDOW } from '../../shared/context';
@@ -186,12 +187,12 @@ function failureHtml(c: ChatItem) {
   return `<div class="attach fail" data-task="${esc(x.id)}" data-src="card:${esc(x.id)}">${zonesHtml({
     head: `<span class="tile">${sym('s-alert', 'c-red')}</span><b>${esc(x.title)}</b><span class="pill" data-tone="danger">${t('st.failed')}</span>`,
     body: `<span class="sm">${esc([w.id, w.repo ?? t('general'), at, why].filter(Boolean).join(' · '))}</span>`,
-    foot: resultFoot(go + conv + replyLink(x, why, c.id, true) + MARK_SLOT),
+    foot: resultFoot(go + conv + replyLink(x, why, c.id, true) + cardMark(x, why, c)),
   })}</div>`;
 }
 
-/** Where a card's bookmark button will go, after its reply button: held empty until bookmarks come. */
-const MARK_SLOT = '<span class="rsec-mark"></span>';
+/** A report card's bookmark button, after its reply button (decision 322). */
+const cardMark = (x: Task, text: string, c: ChatItem) => markBtnHtml({ box: 'chat', chatId: c.id, taskId: x.id, who: 'result', ts: c.ts, text: `${x.title}: ${text}` }, 'foot');
 
 /**
  * "Reply" on a report card: the composer's reply chip quotes the report, and the message is filed under the card.
@@ -335,7 +336,7 @@ function viaMark(c: ChatItem): string {
 export function chatItemHtml(c: ChatItem) {
   switch (c.kind) {
     case 'user': return `${sentMentions(c.text, c.preset)}<div class="bub me">${userText(c.text, (f) => sentFiles(f, `me:${c.id}`))}${viaMark(c)}</div>`;
-    case 'dispatcher': return replyable(`<div class="bub ai">${md(c.text)}</div>`, 'chat', 'Dispatcher', c.text, c.id, c.id);
+    case 'dispatcher': return replyable(`<div class="bub ai">${md(c.text)}</div>`, 'chat', 'Dispatcher', c.text, c.id, c.id, markBtnHtml({ box: 'chat', chatId: c.id, who: 'dispatcher', ts: c.ts, text: c.text }, 'bub'));
     case 'event': return isHandout(c) ? handoutHtml(c) : `<span class="event">${sym('s-cpu', 'c-blue')}<span>${linkify(esc(c.text))}</span></span>`;
     case 'decision': return `<span class="event mine">${sym('s-check', 'c-green')}<span><b>${t('chat.decided')}</b> ${esc(c.text)}</span></span>`;
     case 'error': return failureHtml(c) ?? `<span class="event err">${sym('s-alert', 'c-red')}<span>${esc(c.text)}</span></span>`;
@@ -353,7 +354,7 @@ export function chatItemHtml(c: ChatItem) {
         body: `<span class="sm">${reportText(plainStatus(c.text))}</span>`,
         files: p.files,
         links: p.links,
-        foot: resultFoot(conv + (x ? replyLink(x, c.text, c.id, true) + MARK_SLOT : ''), p.spend),
+        foot: resultFoot(conv + (x ? replyLink(x, c.text, c.id, true) + cardMark(x, c.text, c) : ''), p.spend),
       }, { files: p.nFiles, links: p.nLinks })}</div>`;
     }
   }
@@ -1042,13 +1043,14 @@ export function renderChatInspector() {
     // The tabs not chosen show only their icon, so all of them fit at any width (decision 321); the label is their tip.
     const tab = (v: InsTab, label: string, icon: string, n = 0) => `<button type="button" role="tab" id="ins-tab-${v}" aria-controls="ins-panel" data-action="ins-tab" data-v="${v}" data-tip="${label}" data-tip-clip aria-selected="${ui.insTab === v}" tabindex="${ui.insTab === v ? 0 : -1}">${sym(icon, 'ti')}<span class="tl">${label}</span>${n ? `<span class="count"${v === 'inbox' ? ' id="tab-count"' : ''}>${n}</span>` : ''}</button>`;
     // The inbox tab counts what waits for the user, so a decision is seen from the Memos tab too.
-    const tabs = `<div class="seg ins-tabs" role="tablist" aria-label="${t('ins.tabs')}">${tab('inbox', t('ins.tabInbox'), 's-bell', pending.length)}${tab('memo', t('ins.tabMemo'), 's-pencil')}${tab('files', t('ins.tabFiles'), 's-doc')}${tab('auto', t('ins.tabAuto'), 's-refresh')}${tab('script', t('ins.tabScript'), 's-term')}</div>`;
+    const tabs = `<div class="seg ins-tabs" role="tablist" aria-label="${t('ins.tabs')}">${tab('inbox', t('ins.tabInbox'), 's-bell', pending.length)}${tab('memo', t('ins.tabMemo'), 's-pencil')}${tab('mark', t('ins.tabMarks'), 's-mark')}${tab('files', t('ins.tabFiles'), 's-doc')}${tab('auto', t('ins.tabAuto'), 's-refresh')}${tab('script', t('ins.tabScript'), 's-term')}</div>`;
     // The selected card is placed inside the draw, so the typed text and the focus go back to where it ends up.
     const draw = (list: string) => { root.innerHTML = tabs + colsHtml(list, ` role="tabpanel" id="ins-panel" aria-labelledby="ins-tab-${ui.insTab}"`); rove(root); };
     if (ui.insTab === 'memo') return draw(memoTabHtml(memosHtml));
     if (ui.insTab === 'auto') return draw(autosHtml());
     if (ui.insTab === 'script') return draw(scriptsHtml());
     if (ui.insTab === 'files') return draw(filesHtml(renderChatInspector));
+    if (ui.insTab === 'mark') return draw(marksHtml(renderChatInspector));
     // Task outcomes only (s.results). Errors without a task (accounts at their limit, Dispatcher errors) stay in the chat.
     const results = paged('results', s.results.slice().reverse(), PAGE.results);
     const autos = paged('autos', visibleAutos(), PAGE.autos);

@@ -339,13 +339,17 @@ circle.lv-g { stroke: var(--meter-ok); } circle.lv-y { stroke: var(--meter-cauti
 .bub.wk { align-self: flex-start; background: var(--surface-card); box-shadow: var(--rim); }
 /* Reply: a button beside an agent's bubble (shown on hover), the quote inside the bubble that answers it, and the
    chip above the composer's text while the reply is written. */
-.bline { align-self: flex-start; display: flex; align-items: center; gap: var(--space-6); max-width: calc(78% + 30px); }
+.bline { align-self: flex-start; display: flex; align-items: center; gap: var(--space-6); max-width: calc(78% + 58px); }
 .bline .bub { max-width: none; min-width: 0; }
 .rbtn { flex: none; width: var(--control-sm); height: var(--control-sm); padding: 0; border: 0; border-radius: var(--radius-full); background: var(--surface-selected); box-shadow: var(--rim); color: var(--text-primary); display: grid; place-items: center; cursor: pointer; opacity: 0; transition: opacity var(--dur-fast); }
 .rbtn svg { width: var(--icon-sm); height: var(--icon-sm); }
 .rbtn:hover { background: var(--accent-solid); color: var(--text-on-accent); }
 .bline:hover .rbtn, .rbtn:focus-visible { opacity: 1; }
 .rbtn:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+/* Reply and Bookmark side by side beside a bubble; a bookmarked message keeps its button in sight. */
+.rbtns { flex: none; display: flex; gap: var(--space-4); }
+.rbtn.mbtn[aria-pressed="true"] { opacity: 1; color: var(--accent); }
+.rbtn.mbtn[aria-pressed="true"]:hover { color: var(--text-on-accent); }
 /* Reply branches (A-1 of T-0086; shared/thread.ts): replies sit one step in under what they answer, on a trunk that
    comes down from it with one elbow per reply; the user's own reply sits on its branch's end, as the Dispatcher's does.
    Every piece is one opaque colour (--reply-line) and no two pieces share a pixel, so stacked replies never show doubled
@@ -354,7 +358,7 @@ circle.lv-g { stroke: var(--meter-ok); } circle.lv-y { stroke: var(--meter-cauti
 .br.late { margin-top: 0; }
 .br-r { position: relative; display: flex; align-items: flex-start; min-width: 0; }
 .br-r > .bub { max-width: 88%; }
-.br-r > .bline { max-width: calc(88% + 30px); }
+.br-r > .bline { max-width: calc(88% + 58px); }
 .br-r::before { content: ""; position: absolute; left: -22px; top: calc(-1 * var(--space-6)); height: calc(var(--space-6) + var(--ey) - var(--er)); border-left: var(--bw) solid var(--reply-line); pointer-events: none; }
 .br-r:not(:last-child)::after { content: ""; position: absolute; left: -22px; top: calc(var(--ey) - var(--er)); bottom: 0; border-left: var(--bw) solid var(--reply-line); pointer-events: none; }
 .br-r > .el { position: absolute; left: -22px; top: calc(var(--ey) - var(--er)); width: 20px; height: var(--er); border: solid var(--reply-line); border-width: 0 0 var(--bw) var(--bw); border-bottom-left-radius: var(--er); pointer-events: none; }
@@ -452,7 +456,7 @@ button.ctx .pill { margin-left: var(--space-2); }
 .rsec-foot { flex-direction: row; align-items: center; gap: var(--space-2); padding-block: var(--space-4); background: var(--surface-sunken); border-radius: 0 0 var(--radius-xl) var(--radius-xl); }
 .rsec-foot .gap, .rsec-links .gap { flex: 1; }
 .rsec-foot .btn-icon { color: var(--text-secondary); }
-.rsec-mark:empty { display: none; }
+.rsec-foot .mbtn[aria-pressed="true"] { color: var(--accent); }
 /* The narrow inbox row: the same order without labels, lines or padding; its links run on one wrapping line. */
 .res .rsec { padding: 0; border: 0; gap: var(--space-4); margin-top: var(--space-6); }
 .res .rsec-links { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-8); font-size: var(--fs-caption); }
@@ -763,6 +767,9 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .frow:is(:hover, :focus-visible, :focus-within) .f-act { opacity: 1; }
 .frow.gone .m b { color: var(--text-tertiary); text-decoration: line-through; }
 .frow.gone .ti { color: var(--text-tertiary); }
+/* The Bookmarks tab (decision 322): the files' rows, with two lines of the message. */
+.li.mrow .m b { font-weight: 400; white-space: normal; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.mrow.gone .m b { text-decoration: none; }
 .fg-id { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .pr-h { display: flex; align-items: center; gap: var(--space-6); min-height: var(--control-sm); }
 .pr-h b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-body); font-weight: 600; }

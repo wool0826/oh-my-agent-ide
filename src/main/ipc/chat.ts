@@ -4,6 +4,7 @@ import { e2eOpened } from './e2e';
 import { fakeMode } from '../fake';
 import { loadSettings } from '../settings';
 import { store } from '../store';
+import { bookmarks, removeMark, toggleMark } from '../bookmarks';
 import { dispatcher } from '../agents/dispatcher';
 import { closeQuick } from '../quick';
 import { t } from '../i18n';
@@ -22,6 +23,10 @@ export function registerChatIpc(ctx: IpcContext) {
   handle('state:full', () => ctx.sender.full(ctx.snapshot()));
   handle('chat:send', (text: string, files?: string[], replyTo?: string | null, preset?: unknown) => dispatcher.send(text, files ?? [], typeof replyTo === 'string' ? replyTo : null, 'desktop', cleanPreset(preset, (n) => !!store.repo(n), (m) => { const all = cachedModels().models; return !all.length || all.some((x) => x.id === m); })));
   handle('chat:stop', () => dispatcher.stop());
+  // Bookmarks (decision 322): the list, and adding or taking one off; each answers with the list as it is now.
+  handle('bookmarks:list', () => bookmarks());
+  handle('bookmarks:toggle', (b: unknown) => toggleMark(b));
+  handle('bookmarks:remove', (id: string) => removeMark(String(id ?? '')));
   // The composers' prompt history (decision 1B): kept in main, read when Up opens it.
   handle('history:list', (key: string) => store.sentPrompts(String(key)));
   handle('history:add', (key: string, text: string) => store.addSentPrompt(String(key), String(text ?? '')));

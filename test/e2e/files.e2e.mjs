@@ -24,11 +24,11 @@ flow('the Files tab lists the files Workers reported, groups and searches them, 
   await app.say(['@fake task - Polish the tab', '@@fake result Polished it.', `@@fake file ${notes}`, `@@fake file ${shot}`].join('\n'));
   await app.until("window.ide.call('state').then((s) => s.tasks.filter((t) => t.status === 'done').length === 2)", 'the second task done');
 
-  // The tabs not chosen show only their icon; all five fit in the sidebar.
+  // The tabs not chosen show only their icon; all six fit in the sidebar.
   const tabs = await app.evaluate(`[...document.querySelectorAll('#chat-ins .ins-tabs [role="tab"]')].map((b) => ({ v: b.dataset.v, label: b.querySelector('.tl').getBoundingClientRect().width > 2, tip: b.dataset.tip, fits: b.scrollWidth <= b.clientWidth + 1 }))`);
-  assert.deepEqual(tabs.map((x) => x.v), ['inbox', 'memo', 'files', 'auto', 'script']);
-  assert.deepEqual(tabs.map((x) => x.label), [true, false, false, false, false]);
-  assert.deepEqual(tabs.map((x) => x.tip), ['Inbox', 'Memos', 'Files', 'Automations', 'Scripts']);
+  assert.deepEqual(tabs.map((x) => x.v), ['inbox', 'memo', 'mark', 'files', 'auto', 'script']);
+  assert.deepEqual(tabs.map((x) => x.label), [true, false, false, false, false, false]);
+  assert.deepEqual(tabs.map((x) => x.tip), ['Inbox', 'Memos', 'Bookmarks', 'Files', 'Automations', 'Scripts']);
 
   await app.click('#ins-tab-files');
   await app.until(`document.querySelectorAll('${ROWS}').length === 4`, 'four files in the tab');

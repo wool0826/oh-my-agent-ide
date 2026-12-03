@@ -46,6 +46,7 @@ import { drawTelegram, telegramAction, telegramChange } from './ui/telegram';
 import { renderSleep, setSleep } from './ui/sleep';
 import { copyValue, folderThere, loadEditors, openFolder, openMenuHtml, revealLabel, rowOpenItems } from './ui/openWith';
 import { recheckFiles, setFilesBy } from './ui/files';
+import { bindMarks, loadMarks, openMark, removeMark, toggleMark } from './ui/marks';
 import { besideKey, bindPanes, closePaneOf, keepPanes, openBesideOf, paneKey, renderPair, toggleBesideKey } from './ui/split';
 import { bindDiffKeys, foldAll, goTo, setLayout, setSeen, showFocused, startFileComment, toggleFold, watchDiffWidth } from './ui/diffView';
 import { closePublish, copyExport, exportMenuHtml, exportPartChanged, openPublish, publishGo, publishOpen, saveExport } from './ui/exportMd';
@@ -408,6 +409,10 @@ export async function act(el: HTMLElement, e: Event) {
       break;
     }
     case 'script-cwd': pickScriptFolder(el, renderChatInspector); break;
+    // Bookmarks (ui/marks.ts): a message's button, and the tab's rows.
+    case 'mark': void toggleMark(el).then(() => { if (ui.insTab === 'mark') renderChatInspector(); }); break;
+    case 'mark-open': void openMark(id, renderChatInspector); break;
+    case 'mark-del': void removeMark(id).then(() => renderChatInspector()); break;
     // The Files tab (ui/files.ts).
     case 'files-by': setFilesBy(el.dataset.v); ui.pages.delete('files'); renderChatInspector(); break;
     case 'file-copy': void copyText(el, el.dataset.path ?? ''); break;
@@ -1393,6 +1398,7 @@ export function init() {
     if (el.id === 'set-font') { markFont(el); previewFont(); void openFontPicker(el, false); }
     if (el.id === 'set-q') { ui.setQ = el.value; filterPanes(); return; }
     if (el.id === 'files-q') { ui.filesQ = el.value; ui.pages.delete('files'); renderChatInspector(); return; }
+    if (el.id === 'marks-q') { ui.marksQ = el.value; ui.pages.delete('marks'); renderChatInspector(); return; }
     if (el.closest('#sheet') && el.id !== 'set-home') saveSoon(el.matches('.step-v, .slider') ? 300 : 600);
   });
   document.querySelectorAll<HTMLButtonElement>('#views button').forEach((b) => b.addEventListener('click', () => go({ view: b.dataset.v as View })));
@@ -1818,6 +1824,8 @@ export function init() {
   bindTerm();
   bindDock((tab) => { if (tab === 'sq') openSide(); else openTerm(); });
   bindBranches();
+  bindMarks();
+  void loadMarks().then(() => { if (ui.insTab === 'mark') renderChatInspector(); });
   // The Changes tab's keys, and its redraw when the pane crosses the width side by side needs (item 10A).
   const diffWorker = () => (ui.view === 'worker' && ui.wOpen && ui.wTab === 'changes' ? worker(ui.wSel) ?? null : null);
   bindDiffKeys(diffWorker, renderDiff);

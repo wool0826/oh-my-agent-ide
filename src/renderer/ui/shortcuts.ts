@@ -20,6 +20,7 @@ export function shortcutsHtml() {
     row(t('keys.move'), ['↓', '↑']),
   ].join('')) + group('keys.chat', [
     row(t('chat.reply'), ['R']),
+    row(t('chat.mark'), ['B']),
   ].join('')) + group('keys.worker', [
     row(t('keys.publish'), publishKeys()),
     row(t('keys.paneStep'), ['F6']),

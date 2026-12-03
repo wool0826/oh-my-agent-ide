@@ -148,7 +148,7 @@ flow('a result card shows one before/after pair of its screenshots, with switche
     assert.ok(gap >= parseFloat(l), `chip ${i}'s name ends ${gap}px from its edge`);
   });
   const wid = (await app.state()).tasks.find((x) => x.title === 'Restyle the inbox').workerId;
-  assert.deepEqual(await app.evaluate(`const c = document.querySelector('${CARD}'); return [c.querySelector('.rsec-links .prchip').innerText.replace(/\\s+/g, ' ').trim(), [...c.querySelectorAll('.rsec-foot button')].map((b) => [b.innerText.trim(), b.getAttribute('aria-label')])];`), ['#7 Open', [['', `Open ${wid} conversation`], ['', 'Reply']]]);
+  assert.deepEqual(await app.evaluate(`const c = document.querySelector('${CARD}'); return [c.querySelector('.rsec-links .prchip').innerText.replace(/\\s+/g, ' ').trim(), [...c.querySelectorAll('.rsec-foot button')].map((b) => [b.innerText.trim(), b.getAttribute('aria-label')])];`), ['#7 Open', [['', `Open ${wid} conversation`], ['', 'Reply'], ['', 'Bookmark']]]);
   // All five zones, in order: the files and the links each under a label with how many.
   assert.deepEqual(await app.evaluate(`[...document.querySelectorAll('${CARD} > .rsec')].map((z) => z.className.replace('rsec rsec-', '') + (z.querySelector(':scope > .zl') ? ':' + z.querySelector(':scope > .zl').innerText : ''))`), ['head', 'body', 'files:Files 10', 'links:Links 1', 'foot']);
   // No file is a bare link any more.
