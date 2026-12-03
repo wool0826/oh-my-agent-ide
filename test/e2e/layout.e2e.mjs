@@ -286,8 +286,10 @@ flow('step rows grow with the text, link rows take a click 24px high, and a narr
   await app.evaluate("document.documentElement.style.setProperty('--ui-font-size', '13px'); return 1;");
   const hits = await app.evaluate(`const out = [];
     for (const el of document.querySelectorAll('#chat-thread .rsec-links a, #chat-thread .linkbtn')) {
+      if (!el.getBoundingClientRect().width) continue;
+      // In the middle of the thread: not under the composer, which grows with the decision tray over it.
+      el.scrollIntoView({ block: 'center' });
       const r = el.getBoundingClientRect();
-      if (!r.width) continue;
       const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
       const hit = (y) => { const t = document.elementFromPoint(cx, y); return !!t && (t === el || el.contains(t)); };
       out.push((el.dataset.action || 'link') + ' ' + Math.round(r.height) + ' ' + (hit(cy - 11) && hit(cy + 11)));

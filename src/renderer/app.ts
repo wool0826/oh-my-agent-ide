@@ -751,7 +751,9 @@ export async function act(el: HTMLElement, e: Event) {
     }
     case 'plan-toggle': {
       if (!ui.planOpen.delete(id)) ui.planOpen.add(id);
+      // A card in the tray over the composer is drawn with it, not with the right sidebar (T-0254).
       renderChatInspector();
+      renderChatTray();
       document.querySelector<HTMLButtonElement>(`[data-action="plan-toggle"][data-id="${CSS.escape(id)}"]`)?.focus();
       break;
     }
