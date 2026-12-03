@@ -137,7 +137,8 @@ flow('a result card shows one before/after pair of its screenshots, with switche
   assert.equal(await app.evaluate('document.activeElement?.dataset.v'), 'dark');
 
   // The other files are one-line chips; the action row has the PR chip, icon-only buttons and the cost.
-  assert.deepEqual(await app.evaluate(`[...document.querySelectorAll('${CARD} .rfiles .fchip')].map((c) => [c.innerText.trim(), c.getBoundingClientRect().height])`), [['report.md', 24], ['preflight-run-w…2026-11-26.log', 24]]);
+  // The long name is cut by the chip's room in its middle (T-0238): its start ends in an ellipsis, its end shows whole.
+  assert.deepEqual(await app.evaluate(`return [...document.querySelectorAll('${CARD} .rfiles .fchip')].map((c) => { const h = c.querySelector('.nh'), t = c.querySelector('.nt'); return [c.querySelector('.fn').textContent, c.getBoundingClientRect().height, h.scrollWidth > h.clientWidth, !!t && t.scrollWidth === t.clientWidth && t.getBoundingClientRect().right <= c.querySelector('.fn').getBoundingClientRect().right + 0.5]; })`), [['report.md', 24, false, false], ['preflight-run-with-a-rather-long-name-2026-11-26.log', 24, true, true]]);
   // A chip with no remove button keeps the same room on both sides of its name (T-0142).
   const room = await app.evaluate(`return [...document.querySelectorAll('${CARD} .rfiles .fchip')].map((c) => {
     const s = getComputedStyle(c), r = c.getBoundingClientRect(), fn = c.querySelector('.fn').getBoundingClientRect();

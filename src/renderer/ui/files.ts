@@ -3,16 +3,13 @@
 // viewer); its buttons show it in its folder or copy its path. A file that is gone is dimmed and does not open.
 import { FILE_GROUPS, fileDay, fileEntries, filterFiles, groupFiles, type FileDay, type FileEntry, type FileGroupBy } from '../../shared/fileList';
 import type { Key } from '../../shared/i18n';
-import { middleName } from '../../shared/middleName';
 import { isImagePath, isLocalPath } from '../../shared/shots';
-import { call, esc, locale, paged, S, sym, t, ui, when } from './core';
+import { call, esc, locale, nameHtml, paged, S, sym, t, ui, when } from './core';
 import { copyBtnHtml } from './copy';
 import { revealLabel } from './openWith';
 import { placeAttached } from './shotview';
 
 const PAGE_FILES = 60;
-/** The name's budget in characters: the row keeps room for its two buttons, so a longer name would lose its extension to the ellipsis. */
-const NAME_BUDGET = 24;
 const DAY_KEY: Record<FileDay, Key> = { today: 'files.today', yesterday: 'files.yesterday', week: 'files.week', older: 'files.older' };
 const BY_KEY: Record<FileGroupBy, Key> = { date: 'files.byDate', worker: 'files.byWorker', task: 'files.byTask' };
 
@@ -61,7 +58,7 @@ function rowHtml(f: FileEntry, by: FileGroupBy, task: string[]) {
   const open = gone ? '' : img ? ` data-action="shot-open" data-key="files:${esc(f.taskId)}"` : ' data-action="open-file"';
   if (img && !gone) placeAttached(task, `files:${f.taskId}`);
   const acts = `<span class="r">${gone ? `<i class="pill">${t('files.gone')}</i>` : `<button type="button" class="btn btn-icon btn-sm btn-ghost f-act" data-action="reveal" data-path="${esc(f.path)}" data-tip="${esc(revealLabel())}" aria-label="${esc(revealLabel())}">${sym('s-folder')}</button>`}${copyBtnHtml('file-copy', `file:${f.path}`, t('open.copyPath'), 'btn btn-icon btn-sm btn-ghost f-act', ` data-path="${esc(f.path)}"`)}</span>`;
-  return `<div class="li frow${gone ? ' gone' : ''}" role="button" tabindex="-1"${open} data-path="${esc(f.path)}" data-task="${esc(f.taskId)}" data-worker="${esc(f.workerId ?? '')}" data-ctx="file" data-nav="file:${esc(f.path)}" data-focus="file-${esc(f.path)}"${gone ? ' aria-disabled="true"' : ''} data-tip="${esc(f.path)}">${sym(img ? 's-image' : 's-doc', 'ti')}<span class="m"><b>${esc(middleName(f.name, NAME_BUDGET))}</b><span>${esc(rowMeta(f, by))}</span></span>${acts}</div>`;
+  return `<div class="li frow${gone ? ' gone' : ''}" role="button" tabindex="-1"${open} data-path="${esc(f.path)}" data-task="${esc(f.taskId)}" data-worker="${esc(f.workerId ?? '')}" data-ctx="file" data-nav="file:${esc(f.path)}" data-focus="file-${esc(f.path)}"${gone ? ' aria-disabled="true"' : ''} data-tip="${esc(f.path)}">${sym(img ? 's-image' : 's-doc', 'ti')}<span class="m"><b class="nm">${nameHtml(f.name)}</b><span>${esc(rowMeta(f, by))}</span></span>${acts}</div>`;
 }
 
 export function filesHtml(redraw: () => void) {

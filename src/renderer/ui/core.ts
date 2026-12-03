@@ -1,6 +1,6 @@
 // What every screen shares: the state the window holds, the bridge to the main process, text, small HTML helpers, scrolling, paging and sound.
 /* eslint-disable @typescript-eslint/no-explicit-any -- IPC answers are typed by the caller (call<T>), any by default. */
-import { middleName } from '../../shared/middleName';
+import { nameParts } from '../../shared/middleName';
 import { NOTES } from '../../shared/sounds';
 import type { AppState, ChatItem, ClaudeInfo, DiffView, MemoryFile, MemoryHit, Mention, MentionKind, ModelList, PromptPreset, Task, Worker, WorkerLogItem, SoundName, Lang } from '../../shared/types';
 import { splitMentions } from '../../shared/mentions';
@@ -399,8 +399,14 @@ export function quoteHtml(who: string, quote: string) {
   return who === SIDE_WHO ? `<span class="bq">${inner}</span>` : `<button type="button" class="bq" data-action="goto-quote" data-who="${esc(who)}" data-quote="${esc(quote)}">${inner}</button>`;
 }
 
+/** A file name's start and end in a `.nm` box, which cuts the start with an ellipsis by the room it has (T-0238). */
+export function nameHtml(name: string) {
+  const [head, tail] = nameParts(name);
+  return `<span class="nh">${esc(head)}</span>${tail ? `<span class="nt">${esc(tail)}</span>` : ''}`;
+}
+
 /** A file sent with a message, as a chip that shows it in its folder; its menu also copies the path (T-0230). */
-export const sentChip = (f: string) => `<a class="fchip" tabindex="0" role="link" data-action="att-reveal" data-ctx="att" data-path="${esc(f)}" data-tip="${esc(f)}">${sym('s-doc')}<span class="fn">${esc(middleName(base(f)))}</span></a>`;
+export const sentChip = (f: string) => `<a class="fchip" tabindex="0" role="link" data-action="att-reveal" data-ctx="att" data-path="${esc(f)}" data-tip="${esc(f)}">${sym('s-doc')}<span class="fn nm">${nameHtml(base(f))}</span></a>`;
 
 /**
  * A user message: plain text, with the "[Attached files]" block drawn by `files` (`sentFiles`: images as
