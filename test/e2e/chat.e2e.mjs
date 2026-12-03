@@ -206,6 +206,70 @@ flow('attached files with long names stay one-line chips that keep their extensi
   assert.deepEqual([chips[0].text, chips[0].cut, chips[0].endIn], [names[0], true, true]);
 });
 
+flow('many attachments stay in one row that scrolls sideways by wheel, keys and its buttons', {}, async (app) => {
+  // T-0241: 14 files and 3 images, in the composer and in the message they are sent with.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-row-'));
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  const files = [...Array.from({ length: 14 }, (_, i) => `notes-${String(i + 1).padStart(2, '0')}-${'long-name-'.repeat(i % 3)}.md`), 'a.png', 'b.png', 'c.png']
+    .map((n) => { const f = path.join(dir, n); fs.writeFileSync(f, n.endsWith('.png') ? png : 'x'); return f; });
+  const row = (sel) => app.evaluate(`const t = document.querySelector(${JSON.stringify(sel)}), hs = t.parentElement, kids = [...t.children];
+    return { tops: new Set(kids.map((k) => Math.round(k.getBoundingClientRect().top))).size, n: kids.length, left: Math.round(t.scrollLeft), over: t.scrollWidth > t.clientWidth + 1,
+      inside: t.getBoundingClientRect().right <= document.documentElement.clientWidth, l: hs.hasAttribute('data-l'), r: hs.hasAttribute('data-r') };`);
+  const TRACK = '#chat-files .hs-track';
+
+  // The composer: one row, scrolled to the files just added.
+  await app.cdp('Page.enable');
+  await app.cdp('Page.setInterceptFileChooserDialog', { enabled: true });
+  await app.evaluate("document.querySelector('#chat-att').focus(); return 1;");
+  const chooser = app.nextEvent('Page.fileChooserOpened', 'the file dialog');
+  await app.cdp('Input.dispatchKeyEvent', { type: 'keyDown', code: 'Enter', key: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+  await app.cdp('Input.dispatchKeyEvent', { type: 'keyUp', code: 'Enter', key: 'Enter', windowsVirtualKeyCode: 13 });
+  await app.cdp('DOM.setFileInputFiles', { files, backendNodeId: (await chooser).backendNodeId });
+  await app.until(`document.querySelectorAll('${TRACK} > .fchip').length === ${files.length}`, 'every file in the composer');
+  await app.until(`document.querySelector('#chat-files .hs').hasAttribute('data-l')`, 'the row scrolled to its end');
+  let r = await row(TRACK);
+  assert.deepEqual([r.tops, r.over, r.inside, r.l, r.r], [1, true, true, true, false], JSON.stringify(r));
+  assert.ok(await app.evaluate("document.querySelector('#chat-files').getBoundingClientRect().height < 40"), 'the composer grew past one row of chips');
+
+  // An upright wheel turn over the row moves it back; the hover shows the ‹ › buttons, labelled.
+  const at = await app.evaluate(`const b = document.querySelector('${TRACK}').getBoundingClientRect(); return { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) };`);
+  await app.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
+  await app.cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: at.x, y: at.y, deltaX: 0, deltaY: -300 });
+  await app.until(`document.querySelector('#chat-files .hs').hasAttribute('data-r')`, 'the row moved back by the wheel');
+  const btns = JSON.parse(await app.evaluate(`return JSON.stringify([...document.querySelectorAll('#chat-files .hs-b')].map((b) => [getComputedStyle(b).display, b.getAttribute('aria-label'), b.dataset.tip]));`));
+  assert.deepEqual(btns, [['grid', 'Previous', 'Previous'], ['grid', 'Next', 'Next']]);
+
+  // A removed file leaves the row where it was.
+  const before = (await row(TRACK)).left;
+  await app.evaluate(`document.querySelectorAll('${TRACK} > .fchip')[8].querySelector('[data-action="unattach"]').click(); return 1;`);
+  await app.until(`document.querySelectorAll('${TRACK} > .fchip').length === ${files.length - 1}`, 'one file removed');
+  assert.ok(Math.abs((await row(TRACK)).left - before) <= 2, 'the row jumped when a file was removed');
+
+  // The keys: Home goes to the first file, End to the last, each brought into sight.
+  await app.evaluate(`document.querySelectorAll('${TRACK} > .fchip')[5].querySelector('[data-action="unattach"]').focus(); return 1;`);
+  const key = async (k) => { await app.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k }); await app.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k }); };
+  await key('Home');
+  await app.until(`document.activeElement === document.querySelector('${TRACK} > .fchip :is(button)')`, 'the first file focused');
+  await app.until(`document.querySelector('${TRACK}').scrollLeft === 0 && !document.querySelector('#chat-files .hs').hasAttribute('data-l')`, 'the row at its start');
+  await key('End');
+  await app.until(`document.querySelector('${TRACK} > .fchip:last-child').contains(document.activeElement)`, 'the last file focused');
+  await app.until(`!document.querySelector('#chat-files .hs').hasAttribute('data-r')`, 'the row at its end');
+  await key('ArrowLeft');
+  await app.until(`document.querySelector('${TRACK} > .fchip:nth-last-child(2)').contains(document.activeElement)`, 'the file before it focused');
+  // The ‹ button moves the row back by most of its width.
+  const end = (await row(TRACK)).left;
+  await app.evaluate("document.querySelector('#chat-files .hs-b[data-dir=\"-1\"]').click(); return 1;");
+  await app.until(`document.querySelector('${TRACK}').scrollLeft < ${end} - 100`, 'the row stepped back');
+
+  // The message: its images in one row, its files in another, each one line high.
+  await app.evaluate(`await window.ide.call('chat:send', 'Many files', ${JSON.stringify(files)}); return 1;`);
+  await app.until("document.querySelectorAll('#chat-thread .bub.me .sent-files > .fchip').length === 14 && document.querySelectorAll('#chat-thread .bub.me .shots .shot').length === 3", 'the sent files');
+  await app.until("document.querySelector('#chat-thread .bub.me .sent-files').parentElement.hasAttribute('data-r')", 'the fade at the end of the sent files');
+  const shots = await row('#chat-thread .bub.me .hs-track.shots'), chips = await row('#chat-thread .bub.me .hs-track.sent-files');
+  assert.deepEqual([shots.tops, chips.tops, chips.over, chips.l], [1, 1, true, false], JSON.stringify({ shots, chips }));
+  assert.ok(await app.evaluate("[...document.querySelectorAll('#chat-thread .bub.me')].at(-1).getBoundingClientRect().height < 260"), 'the message is taller than its two rows');
+});
+
 flow('an attached file shows in its folder or copies its path from its menu; nothing else opens', {}, async (app) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-reveal-'));
   const [sent, draft, gone, other, img] = ['sent.txt', 'draft.md', 'gone.log', 'other.txt', 'screen.png'].map((n) => { const f = path.join(dir, n); fs.writeFileSync(f, 'x'); return f; });

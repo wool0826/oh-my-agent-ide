@@ -14,6 +14,7 @@ import { layerClose, layerFocus, layerOpen } from './layer';
 import { DECISION_SOUNDS, DONE_SOUNDS } from '../../shared/sounds';
 import { MAX_WORKERS_MAX, MAX_WORKERS_MIN, WAIT_SLOT_MAX, clampMaxWorkers, clampWaitSlot } from '../../shared/slots';
 import { fitAll } from './fit';
+import { stripAll } from './strip';
 import { FONT_SIZE_MAX, FONT_SIZE_MIN, clampFontSize, fontStack, normalizeFontFamily } from '../../shared/font';
 import { closePop, installedFonts, markFont, openPop, Opt, pop, stepNum } from './controls';
 import { $, applyStaticText, call, cap1, esc, holdWhileComposing, ide, isMac, meterLevel, markBad, modelLabel, Pane, pct, S, scrollQuietly, setCustomCache, shortPath, swapIn, sym, t, toast, ui, when } from './core';
@@ -164,6 +165,7 @@ export function syncSegs(root: ParentNode = document) {
 
 export function glideAll(animate: boolean) {
   fitAll();
+  stripAll();
   document.querySelectorAll<HTMLElement>('.seg').forEach((c) => glide(c, animate));
 }
 
