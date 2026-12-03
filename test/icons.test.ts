@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ICONS, spriteHtml } from '../src/shared/icons';
+import { ICONS, PACK, iconBox, spriteHtml } from '../src/shared/icons';
 import { EV_KINDS } from '../src/shared/chatEvents';
 
 /** Every renderer and shared source file but the icon module, read once. */
@@ -47,5 +47,21 @@ test('icons: the sprite holds one symbol an icon, hidden from the page and from 
   const html = spriteHtml();
   assert.match(html, /^<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>/);
   assert.equal(html.match(/<symbol /g)?.length, Object.keys(ICONS).length);
-  for (const id of Object.keys(ICONS)) assert.ok(html.includes(`<symbol id="${id}" viewBox="${ICONS[id].box}"`), id);
+  for (const id of Object.keys(ICONS)) assert.ok(html.includes(`<symbol id="${id}" viewBox="${iconBox(ICONS[id])}"`), id);
+});
+
+test('icons: every symbol draws the pack\'s thin line in the text colour, with no fill', () => {
+  const html = spriteHtml();
+  for (const m of html.matchAll(/<symbol id="([^"]+)" viewBox="[^"]+" ([^>]*)>/g)) {
+    assert.equal(m[2], `fill="none" stroke="currentColor" stroke-width="${PACK.stroke}" stroke-linecap="round" stroke-linejoin="round"`, m[1]);
+  }
+  for (const [id, i] of Object.entries(ICONS)) assert.doesNotMatch(i.body, /fill=|stroke=|stroke-width/, `${id} sets its own paint`);
+});
+
+test('icons: every icon sits on the 24 grid; a narrow frame is a cut of it', () => {
+  for (const [id, i] of Object.entries(ICONS)) {
+    const [x, y, w, h] = iconBox(i).split(' ').map(Number);
+    assert.ok(x >= 0 && y >= 0 && x + w <= PACK.grid && y + h <= PACK.grid, id);
+  }
+  assert.equal(iconBox({ body: '' }), '0 0 24 24');
 });

@@ -1,4 +1,5 @@
 // The quick message box: one line to the Dispatcher from anywhere, then it goes away (decisions 123 and 135).
+import './ui/sprite';
 import { addRecent, completeRepo, recentStep } from '../shared/quickInput';
 import { clampFontSize, fontStack } from '../shared/font';
 import { planPaste } from '../shared/paste';
