@@ -55,6 +55,7 @@ import { closeSkillPr, openSkillPr, skillGo, skillNameTyped, skillPicked, skillP
 import { applyPanels, boardRail, closeDrawer, hideUsagePop, hideUsageSoon, hoverUsage, renderAccountsOff, renderSidebar, renderUsage, showUsagePop, togglePanel, toggleUsagePin, usagePop } from './ui/sidebar';
 import { initResize } from './ui/resize';
 import { initSwipe } from './ui/swipe';
+import { installStrips, stepStrip } from './ui/strip';
 import { initTip } from './ui/tip';
 import { copyText } from './ui/copy';
 import { lastPress, selectionMark, watchPresses } from './ui/press';
@@ -881,6 +882,7 @@ export async function act(el: HTMLElement, e: Event) {
     case 'confirm-dismiss': ui.confirmAsk = null; renderConfirmDialog(); break;
     case 'keys-close': closeShortcuts(); break;
     case 'shot-open': openShot(el); break;
+    case 'hs-step': stepStrip(el); break;
     case 'shot-pick': showShot(Number(el.dataset.i)); break;
     case 'shot-axis': pickAxis(el); break;
     case 'shot-close': closeShot(); break;
@@ -1337,6 +1339,7 @@ export function init() {
   // Before the first paint, so a sidebar that was put away does not animate shut at launch.
   applyPanels();
   initResize();
+  installStrips();
   initSwipe($('#chat-ins'), (nav) => clearOne(nav.startsWith('aa:') ? 'auto' : 'result', nav.slice(nav.indexOf(':') + 1)));
   initTip();
   // An image that fails to load does not bubble its error: listen while it goes down.

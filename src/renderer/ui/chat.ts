@@ -38,6 +38,7 @@ import { cardBrief } from '../../shared/brief';
 import { planItems, planSteps } from '../../shared/plan';
 import { shellBlockHtml, shellKey } from './shell';
 import { fileChips, placeAttached, sentFiles, shotsOf } from './shotview';
+import { strip, syncStrip } from './strip';
 import { planPaste } from '../../shared/paste';
 import { $, ago, announce, base, call, esc, hhmm, ic, ide, inline, k, keepInputs, lang, locale, markLoading, md, modelLabel, nameHtml, NEW_FROM, markReplyTarget, olderBtn, oneLine, paged, pillTone, prNum, replyable, ring, S, sentMentions, setThread, stoppedTask, sym, t, task, taskLabel, taskStatus, toast, tryCall, ui, unmarkLoading, userText, watchTop, when, worker, workerTask } from './core';
 import { jumpAfterDraw, jumpHasFocus } from './jump';
@@ -1512,7 +1513,13 @@ export function renderChips(box: Box) {
   const thumb = placeAttached(files, `compose:${box}`);
   // Known to main, so the chip's menu may show the file in its folder before the message is sent (T-0230).
   void tryCall('attach:stage', box, files);
-  el.innerHTML = files.map((f, i) => `<span class="fchip" data-ctx="att" data-path="${esc(f)}" data-tip="${esc(f)}">${thumb(f) || sym('s-doc')}<span class="fn nm">${nameHtml(base(f))}</span><button type="button" data-action="unattach" data-box="${box}" data-i="${i}" aria-label="${t('remove')}" data-tip="${t('remove')}"><svg><use href="#s-x"/></svg></button></span>`).join('');
+  // One row that scrolls sideways, however many files (T-0241): a file just added is brought into sight at its end,
+  // and a removed one leaves the row where it was.
+  const was = el.querySelectorAll('.fchip').length;
+  const left = files.length > was ? Number.MAX_SAFE_INTEGER : el.querySelector('.hs-track')?.scrollLeft ?? 0;
+  el.innerHTML = files.length ? strip(files.map((f, i) => `<span class="fchip" data-ctx="att" data-path="${esc(f)}" data-tip="${esc(f)}">${thumb(f) || sym('s-doc')}<span class="fn nm">${nameHtml(base(f))}</span><button type="button" data-action="unattach" data-box="${box}" data-i="${i}" aria-label="${t('remove')}" data-tip="${t('remove')}"><svg><use href="#s-x"/></svg></button></span>`).join(''), '', 'data-wheel') : '';
+  const track = el.querySelector<HTMLElement>('.hs-track');
+  if (track) { track.scrollLeft = left; syncStrip(track); }
   updateSendButton();
 }
 

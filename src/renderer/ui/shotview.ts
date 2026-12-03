@@ -6,6 +6,7 @@ import { firstPick, isImagePath, isLocalPath, pickShot, setView, shotSets, shotT
 import { fitView, isFit, panBy, stepZoom, toggleZoom, wheelZoom, zoomLabel, ZOOM_MAX, type Size, type ZoomView } from '../../shared/zoom';
 import { $, base, esc, nameHtml, sentChip, sym, t } from './core';
 import { layerClose, layerOpen } from './layer';
+import { strip } from './strip';
 
 const ROLE_KEY: Record<ShotRole, Key> = { before: 'shot.before', after: 'shot.after' };
 const AXIS_KEY: Record<ShotAxis | 'role', Key> = { role: 'shot.version', width: 'shot.width', theme: 'shot.theme' };
@@ -52,10 +53,14 @@ function place(files: string[], key: string) {
   return out;
 }
 
-/** The files a user sent with a message: its images as thumbnails, like a report's, and the rest as chips. */
+/**
+ * The files a user sent with a message: its images as thumbnails, like a report's, and the rest as chips, each kind
+ * in one row that scrolls sideways (T-0241).
+ */
 export function sentFiles(files: string[], key: string) {
-  const { html, rest } = shotsOf(files, key);
-  return `${html}${rest.length ? `<span class="sent-files">${rest.map(sentChip).join('')}</span>` : ''}`;
+  const { sets, rest } = place(files, key);
+  const shots = sets.length ? strip(sets.map((s, i) => setHtml(key, i, s)).join(''), 'shots', `data-key="${esc(key)}"`) : '';
+  return `${shots}${rest.length ? strip(rest.map(sentChip).join(''), 'sent-files') : ''}`;
 }
 
 /**
