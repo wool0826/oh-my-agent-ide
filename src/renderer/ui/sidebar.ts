@@ -216,16 +216,17 @@ function renderRail(counts: Record<SideSec, number>, runCardKey: string) {
     const cls = `${n ? '' : ' zero'}${sec === 'dec' && blink && n ? ' blink' : ''}`;
     const tip = sec === 'run' && n && runCardKey ? `data-tip-card="${runCardKey}"` : `data-tip="${esc(label)}"`;
     const count = badge ? `<span class="n${badge === 'plain' ? '' : ` ${badge}`}" aria-hidden="true">${n}</span>` : '';
-    return `<button type="button" class="rail-btn${cls}" data-action="side-jump" data-v="${sec}" ${tip} aria-label="${esc(label)}" aria-controls="side"${sec === curSec ? ' aria-current="location"' : ''}>${ic(SIDE_GLYPH[sec])}${count}</button>`;
+    return `<button type="button" class="rail-btn${cls}" data-action="side-jump" data-v="${sec}" ${tip} aria-label="${esc(label)}" aria-controls="side"${sec === curSec && !ui.sideMin ? ' aria-current="location"' : ''}>${ic(SIDE_GLYPH[sec])}${count}</button>`;
   };
   const was = document.activeElement instanceof HTMLElement && box.contains(document.activeElement) ? document.activeElement.dataset.v : null;
   box.innerHTML = SIDE_RAIL.map((g) => g.map(item).join('')).join('<span class="rail-sep" aria-hidden="true"></span>');
   if (was) box.querySelector<HTMLElement>(`[data-v="${was}"]`)?.focus({ preventScroll: true });
 }
 
+/** Only an open panel has a section in view to mark. */
 function markRail() {
   for (const b of document.querySelectorAll<HTMLElement>('#side-tabs .rail-btn')) {
-    if (b.dataset.v === curSec) b.setAttribute('aria-current', 'location'); else b.removeAttribute('aria-current');
+    if (b.dataset.v === curSec && !ui.sideMin) b.setAttribute('aria-current', 'location'); else b.removeAttribute('aria-current');
   }
 }
 

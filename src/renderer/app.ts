@@ -1332,7 +1332,7 @@ export function bindDrop() {
 
 export function init() {
   // The panels a state update draws again. Each skips a write of what it already shows (ui/core.ts).
-  for (const id of ['side', 'usage', 'chat-ins', 'ins-rail-tabs', 'wk-list', 'wk-ins', 'repo-main', 'repo-ins']) {
+  for (const id of ['side', 'side-tabs', 'usage', 'chat-ins', 'ins-rail-tabs', 'wk-list', 'wk-ins', 'repo-main', 'repo-ins']) {
     const el = document.getElementById(id);
     if (el) skipSameHtml(el);
   }

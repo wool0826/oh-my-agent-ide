@@ -96,8 +96,9 @@ flow('the left rail lists every section in its state colour, jumps to one, follo
   await app.click('#side-toggle');
   await app.until("document.querySelector('#win').classList.contains('side-min')", 'the panel put away');
   assert.equal(await app.evaluate("return getComputedStyle(document.querySelector('.side-panel')).visibility;"), 'hidden');
+  assert.equal(await app.evaluate(`${AT} return on;`), null, 'no section marked while the panel is away');
   await app.click('#side-tabs [data-v="queue"]');
-  await app.until(`${AT} return !document.querySelector('#win').classList.contains('side-min') && on === 'queue';`, 'the panel open on the queue');
+  await app.until(`${AT} return !document.querySelector('#win').classList.contains('side-min') && on === 'queue' && (box.scrollTop > 0 || box.scrollHeight <= box.clientHeight + 2);`, 'the panel open, scrolled to the queue');
 });
 
 flow('the sidebar is one column at any width: the selected memo opens in place, and a draft keeps its text and caret', {}, async (app) => {
