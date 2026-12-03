@@ -846,6 +846,50 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .dec .cmd > code { flex: 1; min-width: 0; padding: var(--space-4) var(--space-8); white-space: pre-wrap; word-break: break-all; }
 .dec .cmd > code > .clamp { -webkit-line-clamp: 3; }
 .dec .cmd.open > code { max-height: calc(var(--space-48) * 5); overflow: auto; }
+/* Plan card (T-0236): headline, badges, risk list, how over numbered steps, result chips, the plan folded last. A card
+   in the inbox that is not selected keeps the headline (3 lines) and badges; its badge click selects the card. */
+.dec .pb-h { font-size: var(--fs-body); font-weight: 600; line-height: var(--lh-body); overflow-wrap: anywhere; word-break: keep-all; user-select: text; }
+.dec .pb-h code, .dec.plan .pb-body code, .dec .pb-risks code { display: inline; padding: 0 var(--space-4); word-break: break-all; }
+.dec .pb-meta { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.dec .pb-meta .pb-id { font-family: var(--font-mono); font-weight: 500; }
+.dec .pb-badge { border: 0; cursor: pointer; font-family: inherit; }
+.dec .pb-badge:hover { filter: brightness(1.1); }
+.dec .pb-badge:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.dec .pb-risks { margin: 0; padding: var(--space-6) var(--space-10) var(--space-6) var(--space-24); border-radius: var(--radius-md); background: var(--warning-soft); color: var(--warning-text); font-size: var(--fs-caption); line-height: var(--lh-ui); overflow-wrap: anywhere; word-break: keep-all; user-select: text; }
+.dec .pb-risks[hidden] { display: none; }
+.dec .pb-risks li { margin: var(--space-2) 0; }
+.dec .pb-body { display: flex; flex-direction: column; gap: var(--space-8); }
+.dec .pb-sec { display: flex; flex-direction: column; gap: var(--space-6); }
+.dec .pb-lab { display: flex; align-items: baseline; gap: var(--space-6); font-size: var(--fs-caption2); font-weight: 600; color: var(--text-tertiary); }
+.dec .pb-lab span { min-width: 0; font-size: var(--fs-caption); font-weight: 500; color: var(--text-secondary); overflow-wrap: anywhere; word-break: keep-all; user-select: text; }
+.dec .pb-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border-radius: var(--radius-md); background: var(--surface-sunken); box-shadow: var(--well); }
+.dec .pb-steps li { display: grid; grid-template-columns: var(--icon-lg) minmax(0, 1fr); gap: var(--space-8); align-items: start; padding: var(--space-6) var(--space-10); font-size: var(--fs-caption); line-height: var(--lh-ui); overflow-wrap: anywhere; word-break: keep-all; user-select: text; }
+.dec .pb-steps li + li { border-top: .5px solid var(--border-subtle); }
+.dec .pb-steps[data-open="false"] li.x { display: none; }
+.dec .pb-steps li > i { display: grid; place-items: center; width: var(--icon-lg); height: var(--icon-lg); border-radius: var(--radius-full); box-shadow: inset 0 0 0 1px var(--border-default); font-style: normal; font-size: var(--fs-caption2); font-weight: 600; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.dec .pb-steps li b { font-weight: 600; }
+.dec .pb-steps li small { display: block; color: var(--text-secondary); font-size: var(--fs-caption2); }
+.dec .pb-steps li.pb-rest { display: block; padding: 0; }
+.dec .pb-rest button { display: flex; align-items: center; gap: var(--space-8); width: 100%; padding: var(--space-6) var(--space-10); border: 0; border-radius: 0 0 var(--radius-md) var(--radius-md); background: none; color: var(--accent-text); font: inherit; cursor: pointer; text-align: left; }
+.dec .pb-rest button:hover { background: var(--surface-hover); }
+.dec .pb-rest button:focus-visible { outline: var(--focus-outline); outline-offset: calc(-1 * var(--space-2)); }
+.dec .pb-rest .sym { font-size: var(--icon-sm); transition: transform var(--dur-fast) var(--ease-out); }
+.dec .pb-rest button[aria-expanded="true"] .sym { transform: rotate(90deg); }
+.dec .pb-rest button[aria-expanded="true"] span { display: none; }
+.dec .pb-chips { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.dec .pb-chips .pill { white-space: normal; text-align: left; padding: var(--space-2) var(--space-8); font-weight: 500; overflow-wrap: anywhere; word-break: keep-all; flex-shrink: 1; min-width: 0; }
+.dec .pb-fold { display: flex; align-items: center; gap: var(--space-6); width: 100%; min-height: var(--control-sm); padding: 0 var(--space-6) 0 var(--space-4); border: 0; border-radius: var(--radius-md); background: none; color: var(--text-secondary); font: inherit; font-size: var(--fs-caption); cursor: pointer; text-align: left; }
+.dec .pb-fold:hover { background: var(--surface-hover); color: var(--text-primary); }
+.dec .pb-fold:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.dec .pb-fold .sym { font-size: var(--icon-sm); }
+.dec .pb-fold small { margin-left: auto; color: var(--text-tertiary); font-size: var(--fs-caption2); }
+.dec .pb-fold .chev { transition: transform var(--dur-fast) var(--ease-out); }
+.dec .pb-fold[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.dec .pb-btns { justify-content: flex-start; align-items: center; flex-wrap: nowrap; }
+.dec .pb-btns > .btn-primary { flex: 1; }
+.dec.plan:not(.sel, .full):not(#sec-dec .pk:only-child .dec) > :is(.pb-body, .pb-risks) { display: none; }
+.dec.plan:not(.sel, .full):not(#sec-dec .pk:only-child .dec) .pb-h { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.dec.plan:not(.sel, .full):not(#sec-dec .pk:only-child .dec) .pb-badge { pointer-events: none; }
 .btns { display: flex; gap: var(--space-6); justify-content: flex-end; flex-wrap: wrap; }
 .btns.col { flex-direction: column; align-items: stretch; }
 /* Answer buttons are one row or a stack, never a broken row: stacked at full width, the default (last in the row) first. */
@@ -1600,7 +1644,6 @@ b.minus { color: var(--diff-del-text); font-weight: 600; }
 .plan-sum dt { color: var(--text-secondary); font-weight: 500; }
 .plan-sum dd { margin: 0; color: var(--text-primary); user-select: text; overflow-wrap: anywhere; }
 .plan-sum code { display: inline; padding: 1px var(--space-4); word-break: normal; font-size: .95em; }
-.plan-auto { align-self: flex-start; font-size: var(--fs-caption2); color: var(--text-secondary); padding: 1px var(--space-6); border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--rim); cursor: help; }
 .plan-links { display: flex; gap: var(--space-12); flex-wrap: wrap; }
 .plan-links button { display: inline-flex; align-items: center; gap: var(--space-4); padding: 0; border: 0; background: none; color: var(--text-link); font: inherit; font-size: var(--fs-caption); cursor: pointer; }
 .plan-links button:hover { text-decoration: underline; }
