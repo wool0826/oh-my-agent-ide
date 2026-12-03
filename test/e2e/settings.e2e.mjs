@@ -13,8 +13,8 @@ flow('while do-not-disturb is on, a moon in the sidebar foot says until when and
   const mark = "const m = document.getElementById('dnd-mark'); return [m.hidden, m.offsetWidth > 0, m.dataset.tip ?? '', m.getAttribute('aria-label') ?? ''];";
   const until = `Do not disturb until ${hhmm(hour + 2)}`;
   assert.deepEqual(await app.evaluate(mark), [false, true, until, until]);
-  // Beside the gear, on the same line.
-  assert.deepEqual(await app.evaluate("const g = document.querySelector('.side-foot [data-action=\"open-settings\"]').getBoundingClientRect(), m = document.getElementById('dnd-mark').getBoundingClientRect(); return [m.top === g.top, m.left >= g.right, m.left - g.right < 8];"), [true, true, true]);
+  // Right above the gear, in the foot's column (T-0235).
+  assert.deepEqual(await app.evaluate("const g = document.querySelector('.side-foot [data-action=\"open-settings\"]').getBoundingClientRect(), m = document.getElementById('dnd-mark').getBoundingClientRect(); return [m.left === g.left, m.bottom <= g.top, g.top - m.bottom < 8];"), [true, true, true]);
   await app.click('#dnd-mark');
   await app.until("!!document.getElementById('set-qto')", 'the do-not-disturb fields in Settings');
   // Hours that are over: the mark goes when the settings are saved.

@@ -108,7 +108,7 @@ for (const theme of ['dark', 'light']) {
     await app.until("document.querySelectorAll('#chat-thread .attach[data-task]').length >= 1", 'the chat with the result card');
     await shot('chat');
 
-    // The same screen with the left sidebar as a rail: the strip's button folds it and opens it again.
+    // The same screen with the left sidebar as a rail: the button at its foot folds it and opens it again.
     await app.click('#side-toggle');
     await app.until("document.querySelector('#win').classList.contains('side-min')", 'the left sidebar as a rail');
     await shot('rail');

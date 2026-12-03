@@ -438,7 +438,7 @@ table.t td code { white-space: nowrap; }
 .mock { position: relative; width: 100%; min-width: 1080px; height: 760px; border-radius: 12px; overflow: hidden; background: var(--bg-backdrop); box-shadow: var(--shadow-5), 0 0 0 .5px var(--border-default); display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--inspector-w); grid-template-rows: var(--toolbar-h) minmax(0, 1fr); }
 .mock .sidebar { grid-row: 2; grid-column: 1; margin: 0 0 var(--panel-inset) var(--panel-inset); display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 .mock .side-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-10); display: flex; flex-direction: column; gap: var(--space-16); }
-.mock .side-foot { padding: var(--space-8) var(--space-10) var(--space-10); }
+.mock .side-foot { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); padding: var(--space-8) var(--space-10) var(--space-10); }
 .mock .toolbar { grid-row: 1; grid-column: 1 / 4; display: flex; align-items: center; gap: var(--space-8); padding: 0 150px 0 var(--space-12); min-width: 0; border-bottom: 1px solid var(--border-subtle); background: color-mix(in srgb, var(--surface-panel) 55%, transparent); }
 .mock .toolbar .tbtn { flex: none; width: var(--control-lg); height: var(--control-lg); padding: 0; border: 0; border-radius: var(--radius-full); background: none; color: var(--text-secondary); display: grid; place-items: center; }
 .mock .toolbar .tbtn svg { width: var(--icon-md); height: var(--icon-md); }
@@ -825,10 +825,9 @@ table.t td code { white-space: nowrap; }
               <div class="row"><span class="glyph" data-s="done"><svg><use href="#g-done"/></svg></span><span class="t"><b data-i18n="side.doneToday">Done today</b></span><span class="badge">4</span></div>
               <div class="row"><span class="glyph"><svg><use href="#g-arch"/></svg></span><span class="t"><b data-i18n="side.archived">Archived Workers</b></span><span class="badge">2</span></div></section>
           </div>
-          <div class="side-foot"><button class="btn btn-ghost btn-icon btn-lg" type="button" aria-label="Settings"><svg style="width:18px;height:18px"><use href="#s-gear"/></svg></button></div>
+          <div class="side-foot"><button class="btn btn-ghost btn-icon btn-lg" type="button" aria-label="Settings" title="Settings"><svg style="width:18px;height:18px"><use href="#s-gear"/></svg></button><button class="btn btn-ghost btn-icon btn-lg" type="button" aria-label="Collapse the sidebar" title="Collapse the sidebar"><svg style="width:18px;height:18px"><use href="#s-side-l"/></svg></button></div>
         </nav>
         <header class="toolbar">
-          <button class="tbtn" type="button" aria-label="Sidebar" title="Sidebar"><svg aria-hidden="true"><use href="#s-side-l"/></svg></button>
           <span class="seg seg-glass" role="group" aria-label="Views" id="mock-views"><button type="button" aria-pressed="true" data-v="chat" data-i18n="nav.chat">Chat</button><button type="button" aria-pressed="false" data-v="worker">Worker</button><button type="button" aria-pressed="false" data-v="repo" data-i18n="nav.repo">Repositories</button><button type="button" aria-pressed="false" data-v="memory" data-i18n="nav.memory">Memory</button></span>
           <div class="usage" id="usage-mock"></div>
         </header>

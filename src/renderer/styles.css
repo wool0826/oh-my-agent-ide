@@ -109,11 +109,14 @@ button { font: inherit; }
 .row.sel { box-shadow: inset 0 0 0 2px var(--accent); }
 .row .badge { font-size: var(--fs-caption2); font-weight: 600; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .row.zero .t b { color: var(--text-secondary); font-weight: 400; } .row.zero .ic { --c: var(--state-idle); }
-/* The gear, and beside it a moon while do not disturb is on (sidebar.ts, renderDnd). */
-.side-foot { flex: none; display: flex; align-items: center; padding: var(--space-8) var(--space-10) var(--space-10); }
+/* The sidebar's foot (T-0235): a column at its bottom-left corner, the button that folds the sidebar in the corner,
+   the gear right above it, and above that a moon while do not disturb is on (sidebar.ts, renderDnd). As a rail the
+   same column, centred. Its corner button is on the line of the right rail's (#rail-toggle). */
+.side-foot { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); padding: var(--space-8) var(--space-10) var(--space-6); }
 .side-foot .btn svg { width: var(--icon-lg); height: var(--icon-lg); }
+.side-foot > #dnd-mark { order: -1; }
 .side-min .side-scroll { padding: 0 0 var(--space-10); align-items: center; gap: var(--space-4); }
-.side-min .side-foot { flex-direction: column-reverse; gap: var(--space-4); padding: var(--space-8) 0 var(--space-10); }
+.side-min .side-foot { align-items: center; padding: var(--space-8) 0 var(--space-6); }
 .rail-b { position: relative; flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--radius-md); background: none; display: grid; place-items: center; cursor: pointer; }
 .rail-b:hover { background: var(--surface-hover); }
 .rail-b.sel { background: var(--surface-selected); box-shadow: var(--rim); }
@@ -167,7 +170,7 @@ button { font: inherit; }
    has no lights. Settings' strip (.stopbar) starts at the same place and, like this one, has no line or fill of its
    own (T-0174).
    macOS (T-0217): the box is the three lights with the margin they have from the window's edge on every side
-   (shared/theme.ts lightsPosition: half of what the box is taller than the lights' 14), so the sidebar button's icon
+   (shared/theme.ts lightsPosition: half of what the box is taller than the lights' 14), so a strip button's icon
    starts that margin after the zoom button (its hover fill never before the zoom button's end), and the
    strip's middle line is the box's, which the controls at both ends sit on. Until the window reports it, the box is
    the one at that position (102). No floor beyond that: the box is in window points over the page's zoom, so a
@@ -177,14 +180,10 @@ body { --strip-start: var(--space-12); --strip-end: var(--space-12); --strip-shi
 .platform-win32, .platform-linux { --strip-end: max(150px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + var(--space-12))); }
 .toolbar { grid-row: 1; grid-column: 1 / -1; display: flex; align-items: center; gap: var(--space-8); padding: max(0px, var(--strip-shift)) var(--strip-end) max(0px, calc(-1 * var(--strip-shift))) var(--strip-start); white-space: nowrap; min-width: 0; }
 .toolbar > * { flex: none; }
-/* Away from the traffic lights the sidebar's button stands over the rail's icons (T-0170): its centre is the rail's,
-   (--panel-inset + --rail-w) / 2. The view tabs' margin takes the shift back out, so they stay on the main column's line. */
-.toolbar { --toggle-shift: 0px; }
-:is(.platform-win32, .platform-linux) .toolbar { --toggle-shift: max(0px, calc((var(--panel-inset) + var(--rail-w) - var(--control-lg)) / 2 - var(--strip-start))); }
-.toolbar > #side-toggle { margin-left: var(--toggle-shift); }
-/* The view tabs start on the main column's line, or after the sidebar's button where that is further right (a rail
-   beside the traffic lights). They give way first when the row is short, so nothing runs under the window's buttons. */
-.toolbar > #views { flex: 0 1 auto; min-width: 0; overflow: clip; overflow-clip-margin: var(--space-4); margin-left: max(0px, calc(var(--side-col) + var(--space-12) - var(--strip-start) - var(--toggle-shift) - var(--control-lg) - var(--space-8))); transition: margin-left var(--dur-slow) var(--ease-standard); }
+/* The view tabs open the strip (the sidebar's button is in its foot, T-0235): on the main column's line, or at the
+   strip's start where that is further right (a rail beside the traffic lights). They give way first when the row is
+   short, so nothing runs under the window's buttons. */
+.toolbar > #views { flex: 0 1 auto; min-width: 0; overflow: clip; overflow-clip-margin: var(--space-4); margin-left: max(0px, calc(var(--side-col) + var(--space-12) - var(--strip-start))); transition: margin-left var(--dur-slow) var(--ease-standard); }
 /* Segmented control and tab pill: one component (design system 2.9). The chosen segment is the one its ARIA state names. */
 .seg { position: relative; isolation: isolate; display: inline-flex; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-2); border-radius: var(--radius-full); background: var(--surface-track); box-shadow: var(--rim); }
 .seg > button { min-height: var(--control-sm); padding: 0 var(--space-12); border: 0; border-radius: var(--radius-full); background: none; color: var(--text-secondary); font-size: var(--fs-caption); font-weight: 500; white-space: nowrap; cursor: pointer; transition: color var(--dur-base); }
