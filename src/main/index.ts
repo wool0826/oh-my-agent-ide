@@ -100,8 +100,8 @@ function applyTheme() {
  */
 function themeNow() {
   const s = loadSettings();
-  nativeTheme.themeSource = s.theme === 'system' ? 'system' : lookOf(findTheme(s.theme).type);
-  return activeTheme(s, nativeTheme.shouldUseDarkColors);
+  nativeTheme.themeSource = s.theme === 'system' ? 'system' : lookOf(findTheme(s.theme, s.customThemes).type);
+  return activeTheme(s, nativeTheme.shouldUseDarkColors, s.customThemes);
 }
 
 function quitApp() {

@@ -5,6 +5,7 @@ import { readJson, writeJsonAtomic, uid } from './util';
 import type { AccountPlan, Provider, SettingsView, UsageWindow } from '../shared/types';
 import { cleanAskOff } from '../shared/grants';
 import { cleanSlot, cleanTheme } from '../shared/theme';
+import { cleanCustomThemes } from '../shared/customThemes';
 import { cleanTime, notifyDoneFrom } from '../shared/notifyRules';
 import { DONE_SOUND_DEFAULT, cleanDoneSound } from '../shared/sounds';
 import { QUICK_KEY_DEFAULT, normalizeQuickKey } from '../shared/quickKey';
@@ -107,6 +108,7 @@ export const DEFAULTS: SettingsView = {
   theme: 'dark',
   themeLight: 'light',
   themeDark: 'dark',
+  customThemes: [],
   claudeRules: true,
   claudeMemory: true,
   claudeConnectors: true,
@@ -154,9 +156,10 @@ function fix(s: SettingsView) {
   s.usageRefreshMins = clampUsageMins(s.usageRefreshMins);
   s.usageWarnAt = clampWarnAt(s.usageWarnAt);
   s.askOff = cleanAskOff(s.askOff);
-  s.theme = cleanTheme(s.theme);
-  s.themeLight = cleanSlot(s.themeLight, [], 'light');
-  s.themeDark = cleanSlot(s.themeDark, [], 'dark');
+  s.customThemes = cleanCustomThemes(s.customThemes);
+  s.theme = cleanTheme(s.theme, s.customThemes.map((c) => c.id));
+  s.themeLight = cleanSlot(s.themeLight, s.customThemes, 'light');
+  s.themeDark = cleanSlot(s.themeDark, s.customThemes, 'dark');
   s.quietFrom = cleanTime(s.quietFrom);
   s.quietTo = cleanTime(s.quietTo);
   s.doneSound = cleanDoneSound(s.doneSound);

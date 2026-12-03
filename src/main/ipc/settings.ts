@@ -1,6 +1,7 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { ASSIGN_MODES, type AssignMode } from '../../shared/accountPause';
-import { clipboard, dialog } from 'electron';
+import { app, clipboard, dialog } from 'electron';
 import { handle, type IpcContext } from './handle';
 import { loadSettings, updateSettings } from '../settings';
 import { paths } from '../paths';
@@ -15,7 +16,10 @@ import { checkUpdate, followUpdateSetting } from '../update';
 import { syncQuickKey } from '../quick';
 import { runPreflight } from '../preflight';
 import { exportDiagnostics } from '../diagnostics';
+import { fakeMode } from '../fake';
+import { e2eOpened } from './e2e';
 import type { AccountPlan, ClaudeInfo, SettingsView } from '../../shared/types';
+import { THEME_FILE_MAX } from '../../shared/vsTheme';
 
 /** Settings, accounts, models, the checks of this computer and the diagnostics report. */
 export function registerSettingsIpc(ctx: IpcContext) {
@@ -47,7 +51,7 @@ export function registerSettingsIpc(ctx: IpcContext) {
     // The next round counts from now at the new interval (or there is none when it is only by hand).
     if (usageEvery) accounts.arm();
     const quickKeyOk = syncQuickKey(ctx.here);
-    if (patch.theme !== undefined || patch.themeLight !== undefined || patch.themeDark !== undefined) ctx.applyTheme();
+    if (patch.theme !== undefined || patch.themeLight !== undefined || patch.themeDark !== undefined || patch.customThemes !== undefined) ctx.applyTheme();
     ctx.syncTray();
     ctx.syncLoginItem();
     ctx.syncAwake();
@@ -68,6 +72,17 @@ export function registerSettingsIpc(ctx: IpcContext) {
     return r.canceled ? null : r.filePaths[0];
   });
   handle('sound:data', (file: string) => soundData(file));
+  // A custom theme as a VS Code theme file (shared/vsTheme.ts writes the text). The path, or null when cancelled.
+  handle('theme:export', async (name: string, text: string) => {
+    if (typeof text !== 'string' || text.length > THEME_FILE_MAX) return null;
+    const file = `${path.basename(String(name)).replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'theme'}-color-theme.json`;
+    if (fakeMode()) { e2eOpened.push(['theme:export', file]); return file; }
+    const opts = { defaultPath: path.join(app.getPath('downloads'), file), filters: [{ name: 'VS Code theme', extensions: ['json'] }] };
+    const r = ctx.win() ? await dialog.showSaveDialog(ctx.win()!, opts) : await dialog.showSaveDialog(opts);
+    if (r.canceled || !r.filePath) return null;
+    fs.writeFileSync(r.filePath, String(text), 'utf8');
+    return r.filePath;
+  });
   handle('account:add', (label: string, kind: 'token' | 'login', token: string, plan?: AccountPlan) => accounts.add(label, kind, token, plan));
   handle('account:addChatgpt', async (label: string) => { const id = await accounts.addChatgpt(label); void listModels(0).then(ctx.pushState); return id; });
   handle('account:remove', (id: string) => accounts.remove(id));

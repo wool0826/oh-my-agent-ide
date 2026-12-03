@@ -7,6 +7,7 @@ import { type Key } from '../../shared/i18n';
 import { normalizeQuickKey, quickKeyLabel } from '../../shared/quickKey';
 import { cleanSlot, cleanTheme } from '../../shared/theme';
 import { applyTheme, openThemePicker, pickThemeMode, themeRows } from './themes';
+import { customGroup, te, themeEditor } from './themeEdit';
 import { typedTime } from '../../shared/notifyRules';
 import { focusSelector } from '../../shared/focusKey';
 import { midPath } from '../../shared/pathText';
@@ -17,7 +18,7 @@ import { MAX_WORKERS_MAX, MAX_WORKERS_MIN, WAIT_SLOT_MAX, clampMaxWorkers, clamp
 import { fitAll } from './fit';
 import { stripAll } from './strip';
 import { FONT_SIZE_MAX, FONT_SIZE_MIN, clampFontSize, fontStack, normalizeFontFamily } from '../../shared/font';
-import { closePop, installedFonts, markFont, openPop, Opt, pop, stepNum } from './controls';
+import { closePop, installedFonts, markFont, openPop, Opt, pop, stepNum, whenPopClosed } from './controls';
 import { $, applyStaticText, call, cap1, esc, holdWhileComposing, ide, isMac, meterLevel, markBad, modelLabel, Pane, pct, S, scrollQuietly, setCustomCache, shortPath, swapIn, sym, t, toast, ui, when } from './core';
 import { renderMemSync } from './memory';
 import { loadPreflight, preflightRows } from './repos';
@@ -419,11 +420,11 @@ export function settingsHtml() {
       ${row(t('set.jiraToken'), 'set-jtok', `<input class="inp w" id="set-jtok" type="password" placeholder="${st.jiraTokenSet ? t('set.jiraTokenSet') : ''}" autocomplete="off" spellcheck="false">${st.jiraTokenSet ? `<button class="btn btn-lg" data-action="jira-token-clear">${t('set.jiraTokenClear')}</button>` : ''}`)}`, 'Jira')}${grp(
       ASK_RULES.map((r) => row(cap1(t(r)), `ask-${r}`, `<input class="switch ask-rule" id="ask-${r}" data-rule="${r}" type="checkbox" ${st.askOff.includes(r) ? '' : 'checked'}>`)).join(''), t('set.alwaysAsk'))}`;
 
-  const display = `${grp(`
+  const display = `<div class="te-rest"${te.open ? ' hidden' : ''}>${grp(`
       ${themeRows(row, st)}
       ${row(t('set.font'), 'set-font', `<span class="combo"><input class="inp" id="set-font" value="${esc(st.fontFamily)}" placeholder="${t('set.fontSystem')}" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false"><button type="button" class="combo-btn" data-combo="set-font" tabindex="-1" aria-label="${t('set.font')}">${sym('s-updown')}</button></span>`)}
       ${row(t('set.fontSize'), 'set-fsize', `<button class="btn btn-lg" data-action="font-reset">${t('set.fontReset')}</button>${stepper('set-fsize', st.fontSize, FONT_SIZE_MIN, FONT_SIZE_MAX, t('set.fontSize'))}`)}`)}
-    <div class="fprev" aria-hidden="true"><span class="me">${t('set.preview1')}</span><span class="ai">${t('set.preview2')}</span></div>`;
+    <div class="fprev" aria-hidden="true"><span class="me">${t('set.preview1')}</span><span class="ai">${t('set.preview2')}</span></div>${customGroup(grp)}</div>${themeEditor()}`;
 
   const alerts = `${grp(`
       ${row(t('set.osNoti'), 'set-noti', `<input class="switch" id="set-noti" type="checkbox" ${st.notifications ? 'checked' : ''}>`)}
@@ -496,7 +497,8 @@ export function restartDialog() {
 /** Claude Code rule files for the Memory pane; read each time Settings opens. */
 export async function loadClaudeInfo() {
   ui.claude = (await call<ClaudeInfo>('claude:info')) ?? null;
-  if (ui.settingsShown) openSettings();
+  // Not under a list the user just opened (Display's theme list, for one): it would close it.
+  whenPopClosed(() => { if (ui.settingsShown) openSettings(); });
 }
 
 export let sheetTimer: number | undefined;
@@ -792,9 +794,9 @@ export function readSettingsForm() {
     waitSlotMinutes: clampWaitSlot(stepNum($<HTMLInputElement>('#set-wslot'))),
     fontFamily: normalizeFontFamily(v('set-font')),
     fontSize: clampFontSize(v('set-fsize')),
-    theme: cleanTheme(v('set-theme')),
-    themeLight: cleanSlot(v('set-tlight'), [], 'light'),
-    themeDark: cleanSlot(v('set-tdark'), [], 'dark'),
+    theme: cleanTheme(v('set-theme'), S!.settings.customThemes.map((c) => c.id)),
+    themeLight: cleanSlot(v('set-tlight'), S!.settings.customThemes, 'light'),
+    themeDark: cleanSlot(v('set-tdark'), S!.settings.customThemes, 'dark'),
     claudeRules: ($('#set-crules') as HTMLInputElement).checked,
     claudeMemory: ($('#set-cmem') as HTMLInputElement).checked,
     claudeConnectors: ($('#set-cconn') as HTMLInputElement).checked,

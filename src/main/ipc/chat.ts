@@ -36,7 +36,7 @@ export function registerChatIpc(ctx: IpcContext) {
     mentionIndex({ wait: opts?.wait === true, retry: opts?.retry === true, have: typeof opts?.have === 'number' ? opts.have : undefined }));
   // The quick message box: its texts, a send (the same as typing in the chat) and putting it away.
   // The theme as the main window has it: its base look and the palette over it (shared/themes.ts).
-  const look = () => activeTheme(loadSettings(), nativeTheme.shouldUseDarkColors);
+  const look = () => activeTheme(loadSettings(), nativeTheme.shouldUseDarkColors, loadSettings().customThemes);
   handle('quick:text', () => ({ ph: t('quick.ph'), sent: t('quick.sent'), files: t('quick.files'), lang: loadSettings().language, theme: look().look, palette: paletteCss(look()), fontFamily: loadSettings().fontFamily, fontSize: loadSettings().fontSize, repos: store.data.repos.map((r) => r.name) }));
   handle('quick:send', (text: string, files?: string[]) => dispatcher.send(String(text), Array.isArray(files) ? files.map(String) : []));
   handle('quick:close', () => closeQuick());

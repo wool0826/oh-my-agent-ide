@@ -7,11 +7,20 @@ import { previewFont } from './settings';
 
 /** One entry of a popover list. `icon` goes before its words (the tick then goes after them); `group` starts a headed
  * group where it changes. `html` (an editor's badge) goes between the tick and the words. */
-export type Opt = { value: string; label: string; font?: string; sub?: string; icon?: string; html?: string; group?: string };
+export type Opt = { value: string; label: string; font?: string; sub?: string; icon?: string; html?: string; group?: string; sep?: boolean };
 
 export const pop = { el: null as HTMLElement | null, owner: null as HTMLElement | null, hover: null as ((v: string | null) => void) | null };
 
+/** Work that would redraw under an open list waits until it closes (then runs after the close is done). */
+let afterPop: (() => void)[] = [];
+export function whenPopClosed(fn: () => void) {
+  if (pop.el) afterPop.push(fn); else fn();
+}
+
 export function closePop(focusOwner = false) {
+  const later = afterPop;
+  afterPop = [];
+  if (later.length) queueMicrotask(() => { for (const fn of later) fn(); });
   pop.el?.remove();
   pop.owner?.setAttribute('aria-expanded', 'false');
   if (focusOwner) pop.owner?.focus();
@@ -45,7 +54,7 @@ export function openPop(owner: HTMLElement, items: Opt[], selected: string, onPi
   el.className = 'menu pop';
   el.setAttribute('role', 'listbox');
   el.innerHTML = items.map((o, i) => {
-    const head = o.group && o.group !== items[i - 1]?.group ? `${i ? '<div class="menu-sep"></div>' : ''}<span class="menu-h">${esc(o.group)}</span>` : '';
+    const head = o.group && o.group !== items[i - 1]?.group ? `${i ? '<div class="menu-sep"></div>' : ''}<span class="menu-h">${esc(o.group)}</span>` : o.sep && i ? '<div class="menu-sep"></div>' : '';
     const words = o.icon ? `${sym(o.icon, 'mi')}<span>${esc(o.label)}</span>${sym('s-tick', 'tick end')}` : `${sym('s-tick', 'tick')}${o.html ?? ''}<span>${esc(o.label)}</span>`;
     return `${head}<button type="button" role="option" class="menu-item" aria-selected="${o.value === selected}" data-v="${esc(o.value)}"${o.font ? ` style="font-family:&quot;${esc(o.font)}&quot;, var(--font)"` : ''}>${words}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</button>`;
   }).join('');

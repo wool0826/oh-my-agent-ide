@@ -1,30 +1,42 @@
 // Colour themes in the window (T-0244): the theme in effect on the page, and its rows in Settings › Display.
 import type { SettingsView } from '../../shared/types';
 import { type Key } from '../../shared/i18n';
-import { BUILTIN_THEMES, activeTheme, findTheme, lookOf, paletteCss, pickThemeId, resolveTheme, themeSwatch, type Look, type Resolved, type ThemeDef } from '../../shared/themes';
+import { BUILTIN_IDS, BUILTIN_THEMES, findTheme, lookOf, paletteCss, pickThemeId, resolveTheme, themeSwatch, type Look, type Resolved, type ThemeDef } from '../../shared/themes';
 import { setPalette } from '../palette';
 import { closePop, openPop, pop, type Opt } from './controls';
 import { esc, S, sym, t } from './core';
 import { segc } from './settings';
+import { openThemeEditor } from './themeEdit';
 
 type ThemeSettings = Pick<SettingsView, 'theme' | 'themeLight' | 'themeDark'>;
+/** The list item that opens the import instead of picking a theme. */
+const IMPORT = '__import';
 
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
 /** The theme a list shows while the pointer or the focus is on it; null when none is. */
 let preview: string | null = null;
 const resolved = new Map<string, Resolved>();
+let resolvedFor: unknown = null;
 
-/** A theme's tokens, worked out once per theme. */
-function themeOf(id: string): Resolved {
+/** The custom themes in settings. */
+export const customs = () => S?.settings.customThemes ?? [];
+
+/** A theme's tokens, worked out once per theme (again when the custom themes change). */
+export function themeOf(id: string): Resolved {
+  const list = customs();
+  if (list !== resolvedFor) { resolved.clear(); resolvedFor = list; }
   let r = resolved.get(id);
-  if (!r) { r = resolveTheme(findTheme(id)); resolved.set(id, r); }
+  if (!r) { const d = findTheme(id, list); r = resolveTheme(d, d); resolved.set(id, r); }
   return r;
 }
+
+/** The id of the theme in effect now (under `system`, the slot of the OS's look). */
+export const activeId = (st: ThemeSettings | undefined = S?.settings) => (st ? pickThemeId(st, systemDark.matches) : 'dark');
 
 /** Puts the chosen theme on the page (or the one a theme list shows): its base look and its palette over it. */
 export function applyTheme(st: ThemeSettings | undefined = S?.settings) {
   if (!st) return;
-  const r = preview ? themeOf(preview) : themeOf(activeTheme(st, systemDark.matches).id);
+  const r = themeOf(preview ?? activeId(st));
   if (document.documentElement.dataset.theme !== r.look) document.documentElement.dataset.theme = r.look;
   setPalette(paletteCss(r), r.id);
 }
@@ -39,17 +51,21 @@ const NAME_KEY: Record<string, Key> = {
 export const themeName = (d: ThemeDef) => (NAME_KEY[d.id] ? t(NAME_KEY[d.id]) : d.name);
 
 /** A theme's colours in a row of dots: canvas, text, accent, terminal. */
-function swatch(id: string) {
+export function swatch(id: string) {
   return `<span class="tsw" aria-hidden="true">${themeSwatch(themeOf(id)).map((c) => `<i style="background:${esc(c)}"></i>`).join('')}</span>`;
 }
 
 function themeFace(id: string) {
-  return `${swatch(id)}<span>${esc(themeName(findTheme(id)))}</span>`;
+  return `${swatch(id)}<span>${esc(themeName(findTheme(id, customs())))}</span>`;
 }
 
-/** The themes a picker offers: all of them, or for a system slot those of its look. */
+/** The themes a picker offers (all of them, or for a system slot those of its look), the custom ones last, then the import. */
 function themeOpts(slot: Look | null): Opt[] {
-  return BUILTIN_THEMES.filter((d) => !slot || lookOf(d.type) === slot).map((d) => ({ value: d.id, label: themeName(d), html: swatch(d.id) }));
+  return [
+    ...[...BUILTIN_THEMES, ...customs()].filter((d) => !slot || lookOf(d.type) === slot)
+      .map((d): Opt => ({ value: d.id, label: themeName(d), html: swatch(d.id), group: BUILTIN_IDS.includes(d.id) ? undefined : t('theme.custom') })),
+    { value: IMPORT, label: t('theme.import'), icon: 's-import', sep: true },
+  ];
 }
 
 function themeDd(id: string, value: string, label: string, slot: Look | null) {
@@ -79,10 +95,12 @@ export function openThemePicker(btn: HTMLElement, save: () => void) {
   if (!inp) return;
   const slot = (btn.dataset.slot || null) as Look | null;
   openPop(btn, themeOpts(slot), inp.value, (v) => {
+    if (v === IMPORT) { openThemeEditor(); return; }
     if (v === inp.value) return;
     inp.value = v;
     save();
-  }, 240, true, (v) => {
+  }, 240, true, (h) => {
+    const v = h === IMPORT ? null : h;
     if (preview === v) return;
     preview = v;
     applyTheme();
@@ -95,7 +113,7 @@ export function pickThemeMode(mode: string, save: () => void) {
   if (!inp || !S || (mode === 'system') === (inp.value === 'system')) return;
   const st = S.settings;
   if (mode === 'system') {
-    const cur = findTheme(st.theme);
+    const cur = findTheme(st.theme, customs());
     const slot = document.getElementById(lookOf(cur.type) === 'light' ? 'set-tlight' : 'set-tdark') as HTMLInputElement | null;
     if (slot) slot.value = cur.id;
     inp.value = 'system';

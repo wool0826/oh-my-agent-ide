@@ -143,6 +143,8 @@ flow('the appearance follows the setting, at once and after a restart of the pag
 flow('a theme from the list colours the page and the terminal at once, and one under the pointer shows only while the list is open', {}, async (app) => {
   await app.key('Backquote', '`', 192, 2);
   await app.until("!!document.querySelector('#tm-x .xterm-viewport')", 'the terminal drawn', 30_000);
+  // The terminal takes the focus once its shell is up; the list opened below has to come after that.
+  await app.until("!!document.activeElement?.closest('#tm-x')", 'the terminal focused', 30_000);
   const termBg = "getComputedStyle(document.querySelector('#tm-x .xterm-viewport')).backgroundColor";
   const before = await app.evaluate(`return ${termBg};`);
   await app.click('[data-action="open-settings"]');
@@ -171,17 +173,104 @@ flow('following the system keeps a theme for light and one for dark, and going b
   await app.click('button[data-segc="set-tmode"][data-v="system"]');
   await app.until("!!document.querySelector('[data-dd=\"set-tdark-dd\"]') && !!document.querySelector('[data-dd=\"set-tlight-dd\"]')", 'a theme for each look');
   await app.until("return (await window.ide.call('state')).settings.themeDark === 'ocean';", 'Ocean kept for dark');
-  // A light slot offers only light themes.
+  // A light slot offers only light themes, then the import item.
   await app.click('[data-dd="set-tlight-dd"]');
   await app.until("!!document.querySelector('.menu.pop')", 'the light list');
   const offered = await app.evaluate("return [...document.querySelectorAll('.menu.pop [data-v]')].map((e) => e.dataset.v);");
-  assert.deepEqual(offered, ['light', 'light-modern', 'hc-light', 'sand']);
+  assert.deepEqual(offered, ['light', 'light-modern', 'hc-light', 'sand', '__import']);
   await app.click('.menu.pop [data-v="sand"]');
   await app.until("return (await window.ide.call('state')).settings.themeLight === 'sand';", 'Sand saved for light');
   const dark = await app.evaluate("return matchMedia('(prefers-color-scheme: dark)').matches;");
   await app.until(`document.documentElement.dataset.palette === '${dark ? 'ocean' : 'sand'}'`, 'the slot of the OS look on the page');
   await app.click('button[data-segc="set-tmode"][data-v="fixed"]');
   await app.until(`return (await window.ide.call('state')).settings.theme === '${dark ? 'ocean' : 'sand'}';`, 'the theme in effect kept');
+});
+
+/** Drops a file on the theme editor as the OS would. */
+const dropTheme = (app, name, text) => app.evaluate(`const dt = new DataTransfer();
+  dt.items.add(new File([${JSON.stringify(text)}], ${JSON.stringify(name)}, { type: 'application/json' }));
+  document.querySelector('[data-te-drop]').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+  return true;`);
+const typeInto = (app, sel, value) => app.evaluate(`const el = document.querySelector(${JSON.stringify(sel)}); el.focus(); el.value = ${JSON.stringify(value)};
+  el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return true;`);
+const settingsNow = (app) => app.evaluate("return (async () => JSON.stringify((await window.ide.call('state')).settings))();").then(JSON.parse);
+const NIGHT = `{
+  // a VS Code theme, with comments and trailing commas
+  "name": "Night Test",
+  "type": "dark",
+  "colors": { "editor.background": "#101820", "editor.foreground": "#d0d8e0", "terminal.ansiRed": "#301010", "minimap.background": "#000000", },
+  "tokenColors": [{ "scope": "keyword", "settings": { "foreground": "#c792ea" } }],
+}`;
+
+flow('a VS Code theme file is imported, checked, fixed, saved, applied, renamed, exported and deleted', {}, async (app) => {
+  await app.click('[data-action="open-settings"]');
+  await app.click('[data-action="pane"][data-id="display"]');
+  await pickTheme(app, 'set-theme-dd', '__import');
+  await app.until("!!document.querySelector('#te:not([hidden]) [data-te-drop]') && document.querySelector('.te-rest').hidden", 'the import in place of the Display rows');
+  // A file that is not a theme says so and leaves nothing.
+  await dropTheme(app, 'package.json', '{"name":"x","version":"1.0.0"}');
+  await app.until("/VS Code/.test(document.querySelector('#te .te-err')?.textContent ?? '')", 'the format error');
+  // The theme: its name, what was ignored, its colours on the new preview, and a warning for the dark red.
+  await dropTheme(app, 'night-color-theme.jsonc', NIGHT);
+  await app.until("document.querySelector('#te-name')?.value === 'Night Test'", 'the theme read');
+  assert.match(await app.evaluate("return document.querySelector('#te .och.o-ign').textContent;"), /1/);
+  assert.match(await app.evaluate("return document.querySelector('#te .te-ba .to .tmini').getAttribute('style');"), /--bg-canvas:#101820/);
+  assert.equal(await app.evaluate("return document.querySelector('#te .te-g[data-g=\"terminal\"] [data-tok=\"ansi-red\"]').classList.contains('w');"), true);
+  await app.click('#te .te-legend [data-te="fix"]');
+  await app.until("!document.querySelector('#te .te-warn') && !!document.querySelector('#te [data-tok=\"ansi-red\"].ed')", 'every text readable, the fix an edit');
+  // Saving keeps it; applying puts it on the page and goes back to the list, ringed.
+  await app.click('#te [data-te="save"]');
+  await app.until("return (async () => (await window.ide.call('state')).settings.customThemes.length === 1)()", 'the theme saved');
+  const id = (await settingsNow(app)).customThemes[0].id;
+  assert.match(id, /^c-[a-z0-9]+$/);
+  await app.click('#te [data-te="apply"]');
+  await app.until(`document.documentElement.dataset.palette === '${id}' && ${tokenOf('bg-canvas')} === '#101820' && !document.querySelector('.te-rest').hidden`, 'the theme on the page');
+  await app.until(`return (async () => (await window.ide.call('state')).settings.theme === '${id}')()`, 'the theme in effect saved');
+  assert.equal(await app.evaluate(`return !!document.querySelector('#tc-group .tc-row.on[data-id="${id}"]');`), true);
+  assert.match(await app.evaluate("return document.querySelector('[data-dd=\"set-theme-dd\"]').textContent;"), /Night Test/);
+  // Renamed in the editor.
+  await app.click(`#tc-group [data-te="edit"][data-id="${id}"]`);
+  await app.until("document.querySelector('#te-name')?.value === 'Night Test'", 'the editor on the theme');
+  await typeInto(app, '#te-name', 'Night Renamed');
+  await app.click('#te [data-te="save"]');
+  await app.until("return (async () => (await window.ide.call('state')).settings.customThemes[0].name === 'Night Renamed')()", 'the new name saved');
+  await app.click('#te [data-te="back"]');
+  // Exported as a VS Code theme file.
+  await app.click(`#tc-group [data-te="export"][data-id="${id}"]`);
+  await app.until("return (async () => (await window.ide.call('e2e:opened')).some(([c, f]) => c === 'theme:export' && f === 'Night-Renamed-color-theme.json'))()", 'the theme file written');
+  // Deleted after asking once: the page goes back to Dark.
+  await app.click(`#tc-group [data-te="del"][data-id="${id}"]`);
+  await app.click(`#tc-group [data-te="del-yes"][data-id="${id}"]`);
+  await app.until("return (async () => { const s = (await window.ide.call('state')).settings; return !s.customThemes.length && s.theme === 'dark'; })()", 'the theme gone and Dark in effect');
+  await app.until("!document.documentElement.dataset.palette && document.documentElement.dataset.theme === 'dark'", 'Dark on the page');
+});
+
+flow('a custom theme starts from a built-in one, and a colour picked by hand shows at once and resets per token', {}, async (app) => {
+  await app.click('[data-action="open-settings"]');
+  await app.click('[data-action="pane"][data-id="display"]');
+  await app.until("!!document.querySelector('#tc-group .lbl.muted') && !document.querySelector('#tc-group .tc-row')", 'no custom themes yet');
+  await app.click('#tc-group [data-te="import"]');
+  await app.click('#te [data-te="from"][data-id="ocean"]');
+  await app.until("document.querySelector('#te-name')?.value === 'Ocean'", 'a theme started from Ocean');
+  const accentOf = "(/--accent:(#[0-9a-f]+)/.exec(document.querySelector('#te .te-ba .to .tmini').getAttribute('style'))?.[1] ?? '')";
+  const ocean = await app.evaluate(`return ${accentOf};`);
+  // The colour picker: a hex typed, then the hue moved by the keyboard, then the token's own value back.
+  await app.click('#te [data-te="color"][data-tok="accent"]');
+  await app.until("!!document.querySelector('.cpick .cp-hex')", 'the colour picker');
+  await typeInto(app, '.cpick .cp-hex', '#ff00aa');
+  await app.until(`${accentOf} === '#ff00aa' && !!document.querySelector('#te [data-tok="accent"].ed')`, 'the typed colour on the preview');
+  await app.evaluate("document.querySelector('.cpick [data-cp=\"h\"]').focus(); return true;");
+  await app.key('ArrowRight', 'ArrowRight', 39);
+  await app.until(`!['#ff00aa', ''].includes(${accentOf})`, 'the hue moved');
+  await app.click('.cpick [data-cp="reset"]');
+  await app.until(`${accentOf} === '${ocean}' && !document.querySelector('#te [data-tok="accent"].ed')`, "Ocean's accent back");
+  await app.key('Escape', 'Escape', 27);
+  await app.until("!document.querySelector('.cpick') && !!document.querySelector('#te:not([hidden])')", 'the picker closed, the editor still open');
+  // A group's hex field marks what is not a colour; the type changes the base the preview is drawn over.
+  await typeInto(app, '#te-hex-surface', 'zzz');
+  await app.until("!!document.querySelector('#te .te-hex.bad')", 'the bad hex marked');
+  await app.click('#te button[data-segc="te-type"][data-v="light"]');
+  await app.until("document.querySelector('#te .te-ba .to .tmini').dataset.theme === 'light'", 'the preview over the light base');
 });
 
 flow('Settings in a small window zoomed in keeps every row inside its card and does not scroll sideways', {}, async (app) => {
