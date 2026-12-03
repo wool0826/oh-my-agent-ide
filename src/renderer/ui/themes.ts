@@ -17,7 +17,7 @@ const resolved = new Map<string, Resolved>();
 /** A theme's tokens, worked out once per theme. */
 function themeOf(id: string): Resolved {
   let r = resolved.get(id);
-  if (!r) { r = resolveTheme(findTheme(id)); resolved.set(r.id, r); }
+  if (!r) { r = resolveTheme(findTheme(id)); resolved.set(id, r); }
   return r;
 }
 

@@ -1,5 +1,5 @@
 // The app's appearance: a colour theme, or the system's look with a theme for each (decisions 133, T-0244).
-import { BUILTIN_IDS, BASE, type Look } from './themes';
+import { BUILTIN_IDS, BUILTIN_THEMES, BASE, lookOf, type Look, type ThemeDef } from './themes';
 
 /** `system` or a theme id (shared/themes.ts BUILTIN_THEMES, or a custom theme's). */
 export type Theme = string;
@@ -11,10 +11,11 @@ export function cleanTheme(v: unknown, custom: readonly string[] = [], fallback 
   return typeof v === 'string' && (v === 'system' || BUILTIN_IDS.includes(v) || custom.includes(v)) ? v : fallback;
 }
 
-/** A theme for one of the system slots: never `system` itself. */
-export function cleanSlot(v: unknown, custom: readonly string[], look: Look): string {
-  const t = cleanTheme(v, custom, look);
-  return t === 'system' ? look : t;
+/** A theme for one of the system slots: one of that look, never `system` itself; else the slot's base theme. */
+export function cleanSlot(v: unknown, custom: readonly Pick<ThemeDef, 'id' | 'type'>[], look: Look): string {
+  const t = cleanTheme(v, custom.map((c) => c.id), look);
+  const def = BUILTIN_THEMES.find((d) => d.id === t) ?? custom.find((c) => c.id === t);
+  return def && lookOf(def.type) === look ? t : look;
 }
 
 /**

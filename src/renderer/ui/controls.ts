@@ -38,7 +38,7 @@ export function placePop(el: HTMLElement, anchor: HTMLElement, minWidth: number)
   el.style.left = `${Math.max(8, Math.min(r.left, innerWidth - el.offsetWidth - 8))}px`;
 }
 
-/** `hover` hears the item under the pointer or the focus, and null when the list closes. */
+/** `hover` hears the item under the pointer or the focus, and null when the pointer leaves the list or it closes. */
 export function openPop(owner: HTMLElement, items: Opt[], selected: string, onPick: (v: string) => void, minWidth = 160, focusList = true, hover?: (v: string | null) => void) {
   closePop();
   const el = document.createElement('div');
@@ -60,6 +60,7 @@ export function openPop(owner: HTMLElement, items: Opt[], selected: string, onPi
     const at = (e: Event) => { const v = (e.target as HTMLElement).closest<HTMLElement>('.menu-item')?.dataset.v; if (v !== undefined) hover(v); };
     el.addEventListener('mouseover', at);
     el.addEventListener('focusin', at);
+    el.addEventListener('mouseleave', () => hover(null));
   }
   el.addEventListener('click', (e) => {
     const it = (e.target as HTMLElement).closest<HTMLElement>('.menu-item');

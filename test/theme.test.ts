@@ -23,6 +23,9 @@ test('theme: built-in and custom theme ids are kept', () => {
 test('theme: a system slot is a theme, never system itself', () => {
   assert.equal(cleanSlot('system', [], 'light'), 'light');
   assert.equal(cleanSlot('nope', [], 'dark'), 'dark');
+  assert.equal(cleanSlot('dark-modern', [], 'light'), 'light');
+  assert.equal(cleanSlot('sand', [], 'dark'), 'dark');
+  assert.equal(cleanSlot('c-abc', [{ id: 'c-abc', type: 'hc-light' }], 'light'), 'c-abc');
   assert.equal(cleanSlot('sand', [], 'light'), 'sand');
 });
 

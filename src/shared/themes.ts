@@ -78,7 +78,7 @@ const RULES: Rule[] = [
   // Accent
   { t: 'accent', g: 'accent', from: ['focusBorder', 'button.background', 'activityBarBadge.background'] },
   { t: 'accent-solid', g: 'accent', from: ['button.background'], solid: true, on: ['accent'], f: (v) => mix(v('accent'), '#000000', 0.12) },
-  { t: 'text-on-accent', g: 'accent', from: ['button.foreground'], on: ['accent-solid'], f: (v) => (contrast('#ffffff', v('accent-solid')) >= 3 ? '#ffffff' : '#000000') },
+  { t: 'text-on-accent', g: 'accent', from: ['button.foreground'], on: ['accent-solid'], f: (v) => { const a = v('accent-solid'); const w = contrast('#ffffff', a); return w >= 4.5 || w >= contrast('#000000', a) ? '#ffffff' : '#000000'; } },
   { t: 'accent-text', g: 'accent', from: ['textLink.foreground'], on: ['accent', 'bg-canvas'], f: (v) => lift(v('accent'), v('bg-canvas'), 4.5) },
   { t: 'text-link', g: 'accent', from: ['textLink.foreground'], on: ['accent-text'], f: (v) => v('accent-text') },
   { t: 'focus-ring', g: 'accent', from: ['focusBorder'], on: ['accent-text'], f: (v) => v('accent-text') },
@@ -249,7 +249,7 @@ export function contrastChecks(look: Look): [string, string, number][] {
   return [
     ['text-primary', 'bg-canvas', 4.5], ['text-secondary', 'bg-canvas', 3], ['text-tertiary', 'bg-canvas', 3], ['accent-text', 'bg-canvas', 3],
     ...['syn-kw', 'syn-fn', 'syn-str', 'syn-num', 'syn-com'].map((t): [string, string, number] => [t, 'bg-canvas', 3]),
-    ['term-fg', 'term-bg', 4.5],
+    ['text-on-accent', 'accent-solid', 4.5], ['term-fg', 'term-bg', 4.5],
     ...[...ANSI, ...ANSI.map((c) => `bright-${c}`)].filter((c) => !skip.includes(c)).map((c): [string, string, number] => [`ansi-${c}`, 'term-bg', 3]),
   ];
 }
