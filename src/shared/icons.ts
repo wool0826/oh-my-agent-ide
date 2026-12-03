@@ -107,7 +107,7 @@ export const ICONS: Record<string, Icon> = {
   'e-question': { body: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>' },  // Lucide circle-help
   'e-memory': { body: '<path d="M8 3.5h8a2 2 0 0 1 2 2v15l-6-4.5-6 4.5v-15a2 2 0 0 1 2-2z"/>' },
   'e-refresh': { body: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>' },  // Lucide refresh-cw
-  'e-compact': { body: '<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>' },  // Lucide chevrons-up-down
+  'e-compact': { body: '<path d="m7 20 5-5 5 5"/><path d="m7 4 5 5 5-5"/>' },  // Lucide chevrons-down-up
   'e-repo': { body: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/>' },  // Lucide panel-top
   'e-pause': { body: '<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>' },  // Lucide pause
   'e-merged': { body: '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/>' },  // Lucide git-merge

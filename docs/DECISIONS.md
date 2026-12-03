@@ -1892,5 +1892,5 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
      - the "more" dots are stroked
    - The chevrons (`s-chev`, `s-back`, `s-updown`) keep their old narrow frames, cut from the 24 grid, so the rules that size them still fit.
    - The status marks inside 9–10px step dots stay their own 10-grid glyphs (`.stp`, `.setup-step`, `.plan-steps`). At that size a 24-grid line would be half a pixel.
-   - The quick message box draws its send arrow from the same sprite.
+   - The quick message box draws its send arrow from the same sprite at `--icon-md` (16px), so its 1.5 line stays a full pixel; `/compact` uses the folding chevrons (Lucide `chevrons-down-up`).
    - The left sidebar's own icons and the new rail icons follow in the next step, after T-0248's rail lands. Icons the left sidebar shares with other screens change here.
