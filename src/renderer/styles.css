@@ -46,15 +46,15 @@ button { font: inherit; }
 /* The top strip (.toolbar) runs across the window; both sidebars and the main column start below it (T-0159), with no
    line under it (T-0169). Everything in it, and the window's own buttons, sits on its middle line, as far from the
    window's top as from the panels (T-0171). */
-.win { height: 100vh; display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--inspector-w) var(--ins-rail); grid-template-rows: var(--toolbar-h) minmax(0, 1fr); }
+.win { height: 100vh; display: grid; grid-template-columns: var(--side-col) minmax(0, 1fr) var(--inspector-w) var(--ins-rail); grid-template-rows: var(--toolbar-h) minmax(0, 1fr); }
 /* Floating glass panels: inset from the window edge, rounded, lit along the top. */
-.sidebar, .inspector, .ins-rail, .snav { background: var(--surface-sheen), var(--surface-panel); -webkit-backdrop-filter: var(--blur-panel); backdrop-filter: var(--blur-panel); box-shadow: var(--rim), var(--shadow-3); border-radius: var(--radius-xl); }
+.side-rail, .side-panel, .inspector, .ins-rail, .snav { background: var(--surface-sheen), var(--surface-panel); -webkit-backdrop-filter: var(--blur-panel); backdrop-filter: var(--blur-panel); box-shadow: var(--rim), var(--shadow-3); border-radius: var(--radius-xl); }
 
-/* Both sidebars can be put away: the left one shrinks to a rail of section glyphs, the right one hides. */
-.win { --rail-w: 60px; --side-col: var(--sidebar-w); transition: grid-template-columns var(--dur-slow) var(--ease-standard); }
-.win.side-min { --side-col: var(--rail-w); grid-template-columns: var(--rail-w) minmax(0, 1fr) var(--inspector-w) var(--ins-rail); }
-.win.ins-min { grid-template-columns: var(--sidebar-w) minmax(0, 1fr) 0 var(--ins-rail); }
-.win.side-min.ins-min { grid-template-columns: var(--rail-w) minmax(0, 1fr) 0 var(--ins-rail); }
+/* Both sidebars can be put away: the left one keeps its rail of sections and puts its panel away (T-0248), the right
+   one hides. The left column is the rail (as wide as the right one's) and, while open, the panel beside it. */
+.win { --rail-w: calc(var(--control-lg) + 2 * var(--space-6) + var(--panel-inset)); --side-col: calc(var(--rail-w) + var(--sidebar-w)); transition: grid-template-columns var(--dur-slow) var(--ease-standard); }
+.win.side-min { --side-col: var(--rail-w); }
+.win.ins-min { grid-template-columns: var(--side-col) minmax(0, 1fr) 0 var(--ins-rail); }
 /* The chat's right sidebar has an icon rail at the window's right edge (T-0229, ui/rail.ts), open or put away: its
    own column, as wide as a large control in a padded panel and its margin. Other views have no rail. */
 .win { --ins-rail-w: calc(var(--control-lg) + 2 * var(--space-6) + var(--panel-inset)); --ins-rail: 0px; }
@@ -63,10 +63,10 @@ button { font: inherit; }
    squeezing its cards, and fades as it goes. It leaves the tab order once it is gone. */
 .inspector { width: calc(var(--inspector-w) - 2 * var(--panel-inset)); transition: opacity var(--dur-slow) var(--ease-standard), visibility 0s; }
 .win.ins-min .inspector { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--dur-slow) var(--ease-standard), visibility 0s var(--dur-slow); }
-/* The rail's glyphs and the rows come in as the sidebar changes width. */
-.side-scroll > *, .side-foot > * { animation: side-in var(--dur-slow) var(--ease-out); }
+/* The rows come in as the panel opens. */
+.side-scroll > * { animation: side-in var(--dur-slow) var(--ease-out); }
 @keyframes side-in { from { opacity: 0; } }
-.win:not(.side-anim) .side-scroll > *, .win:not(.side-anim) .side-foot > * { animation: none; }
+.win:not(.side-anim) .side-scroll > * { animation: none; }
 /* Resize handles on the inner edge of each sidebar (ui/resize.ts): a grabber appears on hover, turns blue while dragged. */
 .rz { position: relative; z-index: var(--z-resize); width: 8px; cursor: col-resize; touch-action: none; outline: none; }
 .rz::after { content: ''; position: absolute; top: 50%; left: 50%; width: 4px; height: 36px; translate: -50% -50%; border-radius: var(--radius-full); background: transparent; transition: background var(--dur-fast) var(--ease-standard), height var(--dur-fast) var(--ease-out); }
@@ -83,17 +83,23 @@ button { font: inherit; }
 .win.rz-drag iframe, .win.rz-drag webview { pointer-events: none; }
 /* A narrow window (I1, ui/sidebar.ts applyNarrow): the right sidebar takes no column and opens as a drawer over the
    chat from its toolbar button, so the chat keeps its width. It is not resized while it is a drawer. */
-.win.ins-over { grid-template-columns: var(--sidebar-w) minmax(0, 1fr) 0 var(--ins-rail); }
-.win.ins-over.side-min { grid-template-columns: var(--rail-w) minmax(0, 1fr) 0 var(--ins-rail); }
+.win.ins-over { grid-template-columns: var(--side-col) minmax(0, 1fr) 0 var(--ins-rail); }
 .win.ins-over .inspector { position: fixed; z-index: var(--z-drawer); top: var(--toolbar-h); right: var(--ins-rail); bottom: 0; max-width: calc(100vw - var(--rail-w) - var(--ins-rail) - 2 * var(--panel-inset)); background: var(--surface-overlay); -webkit-backdrop-filter: var(--blur-overlay); backdrop-filter: var(--blur-overlay); box-shadow: var(--rim-strong), var(--shadow-4); }
 .win.ins-over:not(.ins-min) .inspector { animation: drawer-in var(--dur-slow) var(--ease-out); }
 @keyframes drawer-in { from { opacity: 0; translate: 24px 0; } }
 .win.ins-over #rz-ins { display: none; }
 @media (prefers-reduced-motion: reduce) { .win.ins-over:not(.ins-min) .inspector { animation: none; } }
 
-/* sidebar */
-.sidebar { grid-row: 2; grid-column: 1; margin: 0 0 var(--panel-inset) var(--panel-inset); padding-top: var(--space-10); display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
-.side-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--space-10) var(--space-10); display: flex; flex-direction: column; gap: var(--space-12); }
+/* sidebar: the rail of sections (T-0248, shared/sideRail.ts) and the panel that lists them, two glass panels side by
+   side. The panel keeps its width while the column closes, so its rows never squeeze; it fades out over the chat as the
+   column closes; it leaves the tab order once it is gone. */
+.sidebar { grid-row: 2; grid-column: 1; position: relative; z-index: 1; margin: 0 0 var(--panel-inset) var(--panel-inset); display: flex; min-width: 0; min-height: 0; }
+.side-rail { flex: none; width: calc(var(--rail-w) - var(--panel-inset)); min-height: 0; display: flex; flex-direction: column; align-items: center; gap: var(--space-4); padding: var(--space-4) 0 var(--space-6); position: relative; z-index: 1; }
+.side-panel { flex: none; width: calc(var(--sidebar-w) - var(--panel-inset)); margin-left: var(--panel-inset); padding-top: var(--space-10); min-height: 0; display: flex; flex-direction: column; overflow: hidden; transition: opacity var(--dur-slow) var(--ease-standard), visibility 0s; }
+.win.side-min .side-panel { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--dur-slow) var(--ease-standard), visibility 0s var(--dur-slow); }
+.side-scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--space-10) var(--space-10); display: flex; flex-direction: column; gap: var(--space-12); }
+/* An empty section still has its heading, with its 0, for the rail to jump to. */
+.side-sec h4 .sec-n { margin-left: auto; font-weight: 500; font-variant-numeric: tabular-nums; }
 .side-sec h4 { margin: 0; font-size: var(--fs-caption2); font-weight: 600; color: var(--text-tertiary); padding: 0 var(--space-8) var(--space-4); display: flex; align-items: center; gap: var(--space-6); }
 .side-sec.blink h4 { color: var(--accent-text); animation: pulse var(--dur-attention) var(--ease-in-out) 3; }
 .row { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-6) var(--space-8); border-radius: var(--radius-md); cursor: default; }
@@ -109,24 +115,25 @@ button { font: inherit; }
 .row.sel { box-shadow: inset 0 0 0 2px var(--accent); }
 .row .badge { font-size: var(--fs-caption2); font-weight: 600; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .row.zero .t b { color: var(--text-secondary); font-weight: 400; } .row.zero .ic { --c: var(--state-idle); }
-/* The sidebar's foot (T-0235): a column at its bottom-left corner, the button that folds the sidebar in the corner,
-   the gear right above it, and above that a moon while do not disturb is on (sidebar.ts, renderDnd). As a rail the
-   same column, centred. Its corner button is on the line of the right rail's (#rail-toggle). */
-.side-foot { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); padding: var(--space-8) var(--space-10) var(--space-6); }
+/* The rail's foot (T-0235): the button that folds the panel in the bottom corner, the gear right above it, and above
+   that a moon while do not disturb is on (sidebar.ts, renderDnd). The corner button is on the line of the right
+   rail's (#rail-toggle), open or folded: the rail does not move. */
+.side-foot { flex: none; margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: var(--space-4); }
 .side-foot .btn svg { width: var(--icon-lg); height: var(--icon-lg); }
 .side-foot > #dnd-mark { order: -1; }
-/* As a rail its glyphs are centred in a column as wide as the rail, not in the sidebar, which is still wide while it
-   folds (T-0239): they stand where they end up from the first frame, and only the sidebar's width moves. */
-.side-min .side-scroll { width: calc(var(--rail-w) - var(--panel-inset)); padding: 0 0 var(--space-10); align-items: center; gap: var(--space-4); }
-.side-min .side-foot { width: calc(var(--rail-w) - var(--panel-inset)); align-items: center; padding: var(--space-8) 0 var(--space-6); }
-.rail-b { position: relative; flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--radius-md); background: none; display: grid; place-items: center; cursor: pointer; }
-.rail-b:hover { background: var(--surface-hover); }
-.rail-b.sel { background: var(--surface-selected); box-shadow: var(--rim); }
-.rail-b:focus-visible { outline: var(--focus-outline); outline-offset: 0; }
-.rail-b .n { position: absolute; right: 1px; top: 1px; min-width: 15px; height: 15px; padding: 0 var(--space-4); border-radius: var(--radius-full); background: var(--neutral-soft); color: var(--text-secondary); font-size: var(--fs-caption2); line-height: 15px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
-.rail-b .n.ask { background: var(--state-ask); color: var(--text-on-ask); }
-.rail-b.zero .ic { --c: var(--state-idle); }
-.rail-sep { flex: none; width: 20px; height: .5px; background: var(--border-default); margin: var(--space-4) 0; }
+/* A section's button: its rows' state glyph in their colour, the count on its corner (orange for decisions, red for
+   errors), dimmed with nothing in it. The section at the panel's top has the ring while the panel is open. */
+.side-rail .rail-btn.zero > .ic { --c: var(--state-idle); opacity: .7; }
+.side-rail .rail-btn.zero .k-run svg { animation: none; }
+.win:not(.side-min) .side-rail .rail-btn[aria-current] { box-shadow: 0 0 0 2px var(--accent); }
+.side-rail .rail-btn .n { position: absolute; top: calc(-1 * var(--space-4)); right: calc(-1 * var(--space-4)); min-width: 16px; height: 16px; padding: 0 var(--space-4); box-sizing: border-box; border-radius: var(--radius-full); background: var(--neutral-soft); color: var(--text-secondary); font-size: var(--fs-caption2); line-height: 16px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+.side-rail .rail-btn .n.ask { background: var(--state-ask); color: var(--text-on-ask); }
+.side-rail .rail-btn .n.err { background: var(--state-error); color: var(--text-on-accent); }
+/* A new decision: its button rings three times, as its heading blinks. */
+.side-rail .rail-btn.blink { animation: rail-ping var(--dur-attention) var(--ease-in-out) 3; }
+@keyframes rail-ping { 40%, 60% { box-shadow: 0 0 0 2px var(--state-ask), 0 0 0 6px color-mix(in srgb, var(--state-ask) 22%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .side-rail .rail-btn.blink { animation: none; } }
+:root[data-motion="reduced"] .side-rail .rail-btn.blink { animation: none; }
 /* Running Workers, one area per repository */
 .rg { background: var(--surface-card); box-shadow: var(--rim); border-radius: calc(var(--radius-sm) + var(--space-4)); padding: var(--space-4); display: flex; flex-direction: column; }
 .rg + .rg { margin-top: var(--space-6); }
@@ -147,8 +154,6 @@ button { font: inherit; }
 .sub .row .t b { font-size: var(--fs-caption); }
 .sub .row time { flex: none; margin-top: 1px; font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 .sub .linkbtn { align-self: flex-start; margin: var(--space-2) 0 0 var(--space-8); font-size: var(--fs-caption2); }
-.side-empty { display: flex; align-items: center; gap: var(--space-8); margin: var(--space-4) 0; padding: var(--space-8) var(--space-10); border-radius: var(--radius-md); color: var(--text-secondary); font-size: var(--fs-caption); background: var(--surface-card); box-shadow: var(--rim); }
-.side-empty svg { width: var(--icon-md); height: var(--icon-md); flex: none; color: var(--state-done); }
 
 /* Status glyphs: colored line icons; running is a spinning ring */
 .ic { --c: var(--state-idle); width: var(--icon-lg); height: var(--icon-lg); flex: none; display: grid; place-items: center; color: var(--c); }

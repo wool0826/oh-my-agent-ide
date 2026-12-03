@@ -279,9 +279,9 @@ flow('the app starts in the message field, the views are one Tab stop, and a nar
   await app.size(900, 760);
   b = JSON.parse(await app.until(`return document.querySelector('#win').classList.contains('side-min') && (() => { ${box} })()`, 'the rail at 900px'));
   assert.ok(b.main >= 520, JSON.stringify(b));
-  // The rail is 60 wide on every system (it starts below the top strip: strip.e2e.mjs), and the strip's controls end
+  // The rail is 52 wide on every system (as the right one, T-0248) (it starts below the top strip: strip.e2e.mjs), and the strip's controls end
   // clear of the caption buttons (150px at 100%). The grid animates, so wait for it to settle.
-  await app.until("return Math.abs(document.querySelector('.sidebar').getBoundingClientRect().right - 60) < 0.5", 'the rail 60px wide');
+  await app.until("return Math.abs(document.querySelector('.sidebar').getBoundingClientRect().right - 52) < 0.5", 'the rail 52px wide');
   for (const w of [900, 760]) {
     await app.size(w, 760);
     const end = Number(await app.until(`return (() => { if (document.querySelector('.platform-darwin')) return 1; const r = Math.max(...[...document.querySelector('.toolbar').children].filter((e) => e.offsetParent).map((e) => e.getBoundingClientRect().right)); return r <= innerWidth - 150 + 0.5 ? String(r) : ''; })()`, `the toolbar clear of the caption buttons at ${w}px`));

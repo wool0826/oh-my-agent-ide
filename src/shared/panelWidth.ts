@@ -5,9 +5,9 @@ export type Panel = 'side' | 'ins';
 
 export interface PanelLimits { def: number; min: number; max: number }
 
-/** Defaults match --sidebar-w and --inspector-w in tokens.css. */
+/** Defaults match --sidebar-w and --inspector-w in tokens.css. The left one is its panel, beside its rail (RAIL_W). */
 export const PANELS: Record<Panel, PanelLimits> = {
-  side: { def: 272, min: 200, max: 480 },
+  side: { def: 236, min: 200, max: 480 },
   // Below 320 the right sidebar's tabs wrap to two lines. Up to 640: its lists are one column (shared/insPanes.ts),
   // and wider lines get hard to read; on a small window fitWidths caps it.
   ins: { def: 344, min: 320, max: 960 },
@@ -17,15 +17,18 @@ export const PANELS: Record<Panel, PanelLimits> = {
 export const MAIN_MIN = 520;
 /** Below this window width the right sidebar is a drawer over the main area, opened from its toolbar button. */
 export const DRAWER_BELOW = 1100;
-/** Below this window width the left sidebar is folded to its rail of glyphs (it can still be opened for a while). */
+/** Below this window width the left sidebar is folded to its rail (it can still be opened for a while). */
 export const RAIL_BELOW = 960;
 
 /** What a window `winW` wide puts away so the main area keeps its room (I1). */
 export function narrowLayout(winW: number): { drawer: boolean; rail: boolean } {
   return { drawer: winW < DRAWER_BELOW, rail: winW < RAIL_BELOW };
 }
-/** The collapsed left sidebar (--rail-w in styles.css). */
-export const RAIL_W = 60;
+/**
+ * The left sidebar's rail (--rail-w in styles.css), shown open or folded (T-0248): as the right one, a 44px panel and
+ * its 8px margin. Its panel's width comes on top while it is open.
+ */
+export const RAIL_W = 52;
 /** The right sidebar's icon rail in the chat (--ins-rail-w in styles.css): a 44px panel and its 8px margin. */
 export const INS_RAIL_W = 52;
 /** One arrow key press; with Shift, four. */
@@ -55,7 +58,7 @@ export function parseWidth(p: Panel, raw: string | null | undefined): number {
 export function fitWidths(w: Widths, l: Layout): Widths {
   let side = within('side', w.side);
   let ins = within('ins', w.ins);
-  let over = (l.sideMin ? RAIL_W : side) + (l.insMin ? 0 : ins) + railOf(l) + MAIN_MIN - l.winW;
+  let over = RAIL_W + (l.sideMin ? 0 : side) + (l.insMin ? 0 : ins) + railOf(l) + MAIN_MIN - l.winW;
   if (over > 0 && !l.insMin) { const cut = Math.min(over, ins - PANELS.ins.min); ins -= cut; over -= cut; }
   if (over > 0 && !l.sideMin) side -= Math.min(over, side - PANELS.side.min);
   return { side, ins };
@@ -64,8 +67,8 @@ export function fitWidths(w: Widths, l: Layout): Widths {
 /** The widest panel `p` may be now: its maximum, or what leaves MAIN_MIN beside the other panel as shown. */
 export function maxWidth(p: Panel, w: Widths, l: Layout): number {
   const shown = fitWidths(w, l);
-  const other = p === 'side' ? (l.insMin ? 0 : shown.ins) : (l.sideMin ? RAIL_W : shown.side);
-  return Math.max(PANELS[p].min, Math.min(PANELS[p].max, l.winW - other - railOf(l) - MAIN_MIN));
+  const other = p === 'side' ? (l.insMin ? 0 : shown.ins) : (l.sideMin ? 0 : shown.side);
+  return Math.max(PANELS[p].min, Math.min(PANELS[p].max, l.winW - other - RAIL_W - railOf(l) - MAIN_MIN));
 }
 
 /** The width a drag or a key asks for, kept between the minimum and maxWidth. */

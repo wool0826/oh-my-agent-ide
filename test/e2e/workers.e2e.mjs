@@ -118,7 +118,7 @@ flow('a Worker whose turn failed is listed as stopped with an error, says where 
   const t = task(s, 'Break');
   // The failed turn left the Worker idle; the sidebar, the chat and the Worker list still say it failed.
   assert.equal(s.workers.find((w) => w.id === t.workerId).status, 'idle');
-  await app.until("document.querySelector('#side').innerText.includes('Stopped with an error')", 'the Worker under "Stopped with an error"');
+  await app.until("!!document.querySelector('#side [data-sec=\"err\"] .row')", 'the Worker under "Stopped with an error"');
   // In the chat, a row that needs the user: the task, its Worker, the step it stopped at, and Continue as an icon.
   const FAILED = '#chat-thread .evrow[data-ev="failed"]';
   await app.until(`!!document.querySelector('${FAILED} [data-action="worker-continue"]')`, 'the failure row with Continue');
@@ -135,7 +135,7 @@ flow('a Worker whose turn failed is listed as stopped with an error, says where 
   await app.click('#wk-list [data-action="worker-continue"]');
   const done = await app.until("return (await window.ide.call('state')).tasks.every((x) => x.status === 'done') && (await window.ide.call('state'));", 'the task done after Continue');
   assert.equal(done.tasks.length, 1);
-  await app.until("!document.querySelector('#side').innerText.includes('Stopped with an error') && !document.querySelector('#wk-list [data-action=\"worker-continue\"]')", 'the failure mark gone');
+  await app.until("!document.querySelector('#side [data-sec=\"err\"] .row') && !document.querySelector('#wk-list [data-action=\"worker-continue\"]')", 'the failure mark gone');
 });
 
 flow('a message to a Worker stays with it: its end is a row in the chat and a result in the inbox; forward sends one message on to the Dispatcher', {}, async (app) => {
