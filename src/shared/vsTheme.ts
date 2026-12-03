@@ -5,7 +5,7 @@ import { isDark, isHex } from './contrast';
 import { isColorKey } from './customThemes';
 import { SYNTAX_KEYS, THEME_TOKENS, type SyntaxKey, type ThemeDef, type ThemeType } from './themes';
 
-/** The largest theme file read (bytes): VS Code's own themes are under 100 KB. */
+/** The largest theme file read: bytes for a file (the renderer checks its size), characters for its text. VS Code's own themes are under 100 KB. */
 export const THEME_FILE_MAX = 1024 * 1024;
 const MAX_COLORS = 4000;
 const MAX_RULES = 4000;

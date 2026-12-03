@@ -19,6 +19,7 @@ import { exportDiagnostics } from '../diagnostics';
 import { fakeMode } from '../fake';
 import { e2eOpened } from './e2e';
 import type { AccountPlan, ClaudeInfo, SettingsView } from '../../shared/types';
+import { THEME_FILE_MAX } from '../../shared/vsTheme';
 
 /** Settings, accounts, models, the checks of this computer and the diagnostics report. */
 export function registerSettingsIpc(ctx: IpcContext) {
@@ -73,6 +74,7 @@ export function registerSettingsIpc(ctx: IpcContext) {
   handle('sound:data', (file: string) => soundData(file));
   // A custom theme as a VS Code theme file (shared/vsTheme.ts writes the text). The path, or null when cancelled.
   handle('theme:export', async (name: string, text: string) => {
+    if (typeof text !== 'string' || text.length > THEME_FILE_MAX) return null;
     const file = `${path.basename(String(name)).replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'theme'}-color-theme.json`;
     if (fakeMode()) { e2eOpened.push(['theme:export', file]); return file; }
     const opts = { defaultPath: path.join(app.getPath('downloads'), file), filters: [{ name: 'VS Code theme', extensions: ['json'] }] };

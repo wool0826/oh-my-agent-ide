@@ -1870,7 +1870,7 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
    - Color picker: every swatch opens a small in-app picker with saturation/brightness, hue, opacity (tokens use alpha), a hex field and a per-token reset to the file or derived value. Edits redraw the preview at once. A native `input type=color` was rejected: it has no alpha and looks like the OS.
    - "Start from" builds a custom theme from any built-in or custom theme without a file.
    - Kept in `settings.customThemes` (at most 20): the file's colours as read, plus `edits` and `off`, so a theme opens again for editing. `fix()` cleans it as an import is cleaned. Save keeps it; Apply also puts it in effect (under System, in the slot of its look) and goes back to the list.
-   - Export writes a VS Code theme with the hand edits as `oma.<token>`, which VS Code ignores and this app reads back first. Colours of groups set to Base are still exported.
+   - Export writes a VS Code theme with the hand edits as `oma.<token>`, which VS Code ignores and this app reads back first. Colours of groups set to Base are still exported; the File/Base switch itself is not (VS Code has no such field).
    - Delete asks once in the row. Whatever used the theme falls back to Dark or Light of its look.
    - Tooltips use the app's `data-tip`, as `test/tip.test.ts` requires, with `aria-label` on every icon-only button.
    - A Settings redraw from an account update or the Claude Code info that arrives after Settings opens waits while a list is open (`whenPopClosed`), so the theme list stays open under the pointer. Closing the list then redraws.
