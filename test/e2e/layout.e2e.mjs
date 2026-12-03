@@ -55,6 +55,7 @@ flow('the left sidebar folds to its rail and opens again around its icons, which
   const toggle = still(fold, 'toggle', 'the sidebar button while it folds');
   const gear = still(fold, 'gear', 'the gear while it folds');
   const glyph = still(fold, 'glyph', 'a rail glyph while it folds');
+  // The button and the gear stand on one line open or as a rail (T-0235): opening, they stay on the rail's.
   const open = await app.evaluate(FOLD);
   moving(open, 'opening');
   assert.equal(still(open, 'toggle', 'the sidebar button while it opens'), toggle);
