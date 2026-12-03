@@ -1,5 +1,4 @@
 // The chat with the Dispatcher and its right sidebar: decisions, comparisons, bundles, results, memos, automations, and attachments.
-import { middleName } from '../../shared/middleName';
 import { refreshFind } from './find';
 import type { Automation, AutoTrigger, Memo } from '../../shared/types';
 import type { AutoAnswer, ChatItem, Decision, MemorySuggestion, RiskTag, Task } from '../../shared/types';
@@ -40,7 +39,7 @@ import { planItems, planSteps } from '../../shared/plan';
 import { shellBlockHtml, shellKey } from './shell';
 import { fileChips, placeAttached, sentFiles, shotsOf } from './shotview';
 import { planPaste } from '../../shared/paste';
-import { $, ago, announce, base, call, esc, hhmm, ic, ide, inline, k, keepInputs, lang, locale, markLoading, md, modelLabel, NEW_FROM, markReplyTarget, olderBtn, oneLine, paged, pillTone, prNum, replyable, ring, S, sentMentions, setThread, stoppedTask, sym, t, task, taskLabel, taskStatus, toast, tryCall, ui, unmarkLoading, userText, watchTop, when, worker, workerTask } from './core';
+import { $, ago, announce, base, call, esc, hhmm, ic, ide, inline, k, keepInputs, lang, locale, markLoading, md, modelLabel, nameHtml, NEW_FROM, markReplyTarget, olderBtn, oneLine, paged, pillTone, prNum, replyable, ring, S, sentMentions, setThread, stoppedTask, sym, t, task, taskLabel, taskStatus, toast, tryCall, ui, unmarkLoading, userText, watchTop, when, worker, workerTask } from './core';
 import { jumpAfterDraw, jumpHasFocus } from './jump';
 import { setTip } from './tip';
 import { segc, syncSegs } from './settings';
@@ -1513,7 +1512,7 @@ export function renderChips(box: Box) {
   const thumb = placeAttached(files, `compose:${box}`);
   // Known to main, so the chip's menu may show the file in its folder before the message is sent (T-0230).
   void tryCall('attach:stage', box, files);
-  el.innerHTML = files.map((f, i) => `<span class="fchip" data-ctx="att" data-path="${esc(f)}" data-tip="${esc(f)}">${thumb(f) || sym('s-doc')}<span class="fn">${esc(middleName(base(f)))}</span><button type="button" data-action="unattach" data-box="${box}" data-i="${i}" aria-label="${t('remove')}" data-tip="${t('remove')}"><svg><use href="#s-x"/></svg></button></span>`).join('');
+  el.innerHTML = files.map((f, i) => `<span class="fchip" data-ctx="att" data-path="${esc(f)}" data-tip="${esc(f)}">${thumb(f) || sym('s-doc')}<span class="fn nm">${nameHtml(base(f))}</span><button type="button" data-action="unattach" data-box="${box}" data-i="${i}" aria-label="${t('remove')}" data-tip="${t('remove')}"><svg><use href="#s-x"/></svg></button></span>`).join('');
   updateSendButton();
 }
 

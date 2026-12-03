@@ -1376,6 +1376,11 @@ body.swipe-drag, body.swipe-drag * { user-select: none; -webkit-user-select: non
 /* Only a chip that ends in its remove button sits closer to its right edge; a name never does. */
 .fchip:has(> button) { padding-right: var(--space-4); }
 .fchip > .fn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A file name cut in its middle by the room it has (T-0238): its start shrinks to an ellipsis, its end and extension stay. */
+.nm { display: flex; min-width: 0; overflow: hidden; }
+.nm > span:is(.nh, .nt) { white-space: pre; font: inherit; color: inherit; }
+.nm > .nh { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.nm > .nt { flex: none; }
 .fchip .sym { font-size: var(--fs-body); color: var(--kind-doc); }
 .fchip button { width: 16px; height: 16px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-secondary); display: grid; place-items: center; cursor: pointer; flex: none; }
 .fchip button:hover { background: var(--surface-pressed); color: var(--text-primary); }
@@ -1632,6 +1637,7 @@ b.minus { color: var(--diff-del-text); font-weight: 600; }
 .shot-strip img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top left; border-radius: var(--radius-xs); background: var(--surface-track); }
 /* What a result carries, the same on its card, its inbox row and the summary: files as chips, its PR as a chip. */
 .rfiles { display: flex; flex-wrap: wrap; gap: var(--space-6); margin-top: var(--space-6); }
+#chat-ins .rfiles .fchip { max-width: 100%; }
 .prchip, .res .body .prchip { display: inline-flex; align-items: center; gap: var(--space-6); height: var(--control-sm); padding: 0 var(--space-4) 0 var(--space-8); margin-right: var(--space-4); border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--rim); color: var(--text-primary); font-size: var(--fs-caption); font-weight: 500; text-decoration: none; cursor: pointer; white-space: nowrap; }
 .prchip:hover { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-raised); }
 .prchip .sym { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
