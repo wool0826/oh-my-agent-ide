@@ -791,7 +791,7 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .pf-r { display: flex; align-items: center; gap: var(--space-12); min-height: 44px; padding: var(--space-6) var(--space-12); font-size: var(--fs-body); }
 .pf-r + .pf-r { border-top: .5px solid var(--border-subtle); }
 .pf-r.top { align-items: flex-start; }
-.pf-r > span { flex: none; width: 64px; }
+.pf-r > span { flex: none; width: 6em; min-width: max-content; }
 .pf-r.top > span { padding-top: var(--space-6); }
 .pf-r > .inp { flex: 1; min-width: 0; }
 .pf-r > :is(.dd-btn, .switch) { margin-left: auto; }
