@@ -370,6 +370,20 @@ flow('"/" at the start of a line lists the saved prompts and commands, and a pro
   await app.click('#ins-rail [data-action="ins-tab"][data-v="prompt"]');
   await app.click('#chat-ins [data-action="prompt-new"]');
   await app.until("!!document.querySelector('#chat-ins [data-keep=\"prompt-name-new\"]')", 'the new prompt form');
+  // Each label keeps the row's gap to its control, and the text fields start in one column, at any font size.
+  const form = () => app.evaluate(`return [...document.querySelectorAll('#chat-ins .prompt-form .pf-r')].map((r) => {
+    const s = r.querySelector(':scope > span'), c = s.nextElementSibling, g = document.createRange();
+    g.selectNodeContents(s);
+    return { gap: Math.round(c.getBoundingClientRect().left - g.getBoundingClientRect().right), left: c.classList.contains('inp') ? Math.round(c.getBoundingClientRect().left) : null };
+  })`);
+  for (const size of ['13px', '20px']) {
+    await app.evaluate(`document.documentElement.style.setProperty('--ui-font-size', '${size}'); return 1;`);
+    const rows = await form();
+    assert.equal(rows.length, 6, size);
+    assert.ok(rows.every((r) => r.gap >= 12), `${size}: ${JSON.stringify(rows)}`);
+    assert.equal(new Set(rows.map((r) => r.left).filter((x) => x !== null)).size, 1, `${size}: ${JSON.stringify(rows)}`);
+  }
+  await app.evaluate("document.documentElement.style.removeProperty('--ui-font-size'); return 1;");
   await app.evaluate(`for (const [k, v] of [['name', 'Review'], ['cmd', '/review'], ['text', 'Review the open PRs']]) document.querySelector('#chat-ins [data-keep="prompt-' + k + '-new"]').value = v; return 1;`);
   await app.click('#chat-ins [data-action="prompt-save"][data-id="new"]');
   await app.until("return (await window.ide.call('state')).prompts.length === 1", 'the prompt saved');
