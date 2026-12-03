@@ -284,11 +284,13 @@ flow('step rows grow with the text, link rows take a click 24px high, and a narr
   assert.equal(await app.evaluate("getComputedStyle(document.querySelector('#chat-input'), '::placeholder').whiteSpace"), 'nowrap');
   // At the usual size a link row is one text line high, and the click is taken 11px above and below its middle.
   await app.evaluate("document.documentElement.style.setProperty('--ui-font-size', '13px'); return 1;");
+  await app.until("document.querySelector('#chat-tray').classList.contains('open') && !document.querySelector('#chat-tray').getAnimations().length", 'the tray open and settled');
   const hits = await app.evaluate(`const out = [];
     for (const el of document.querySelectorAll('#chat-thread .rsec-links a, #chat-thread .linkbtn')) {
       if (!el.getBoundingClientRect().width) continue;
-      // In the middle of the thread: not under the composer, which grows with the decision tray over it.
-      el.scrollIntoView({ block: 'center' });
+      // In the middle of the thread's part above the composer, which grows with the decision tray over it.
+      const th = el.closest('.thread'), top = th.getBoundingClientRect().top, form = document.querySelector('#chat-form').getBoundingClientRect().top;
+      th.scrollTop += el.getBoundingClientRect().top - (top + form) / 2;
       const r = el.getBoundingClientRect();
       const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
       const hit = (y) => { const t = document.elementFromPoint(cx, y); return !!t && (t === el || el.contains(t)); };
