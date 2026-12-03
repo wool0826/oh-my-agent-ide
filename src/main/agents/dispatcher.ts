@@ -564,8 +564,13 @@ class Dispatcher {
   /** The cards and messages the turn in progress posted: a reply to one of the messages answers its turn's card. */
   private turnCards: string[] = [];
   private turnMsgs: string[] = [];
-  /** The user's words in their last message, the answer close_decision records when it is given none. */
-  private lastWords = '';
+  /**
+   * The user's words in the message the turn in progress answers: what close_decision records when it is given none,
+   * and '' in a turn no user message started. Tracked as replyTo is: for queued input, and for what a usage limit held.
+   */
+  private turnWords = '';
+  private queuedWords: string | undefined = undefined;
+  private heldWords: string | undefined = undefined;
 
   get busy() { return !!this.session?.busy; }
   /** Worker news waits for a turn of its own (soon, or once a usage limit resets). */
@@ -612,6 +617,8 @@ class Dispatcher {
       onTurnEnd: (r) => {
         this.turnCards = [];
         this.turnMsgs = [];
+        this.turnWords = r.queued ? this.queuedWords ?? '' : '';
+        this.queuedWords = undefined;
         // With more input queued, another turn follows: it answers what was queued.
         if (r.queued) {
           tellRuns(this.runs.end(true, true));
@@ -620,7 +627,6 @@ class Dispatcher {
           return;
         }
         this.replyTo = null;
-        this.lastWords = '';
         this.queuedReply = undefined;
         this.remoteTurn = false;
         this.queuedRemote = undefined;
@@ -854,32 +860,32 @@ class Dispatcher {
     // anything else is a plain message.
     const to = threadTarget(store.data.chat, replyTo);
     const item = store.chat('user', full, undefined, to);
-    // A reply to the message a card was posted with answers that card, without a turn of its own (T-0237).
-    // An automation's message is not the user's: it answers no card.
-    const user = via !== 'auto';
-    const card = user ? cardForReply(store.data.decisions, replyTo, full) : null;
-    this.lastWords = user ? chatWords(full) : '';
-    const asked = card ? store.data.decisions.find((x) => x.id === card) : null;
-    if (asked) answerInChat(asked.id, this.lastWords);
-    const cards = user ? openCardsNote(store.data.decisions) : '';
     if (via === 'telegram') item.via = 'telegram';
     if (preset) item.preset = preset;
     const remote = via === 'telegram' || (via === 'auto' && this.lastVia === 'telegram');
     if (via !== 'auto') this.lastVia = via;
     this.userSpoke();
+    const s = this.open();
+    // A reply to the message a card was posted with answers that card, without a turn of its own (T-0237).
+    // An automation's message is not the user's, and with no account nothing reads it: neither answers a card.
+    const user = via !== 'auto' && (!!s || accounts.list().length > 0);
+    const words = user ? chatWords(full) : '';
+    const card = user ? cardForReply(store.data.decisions, replyTo, full) : null;
+    const asked = card ? store.data.decisions.find((x) => x.id === card) : null;
+    if (asked) answerInChat(asked.id, words);
+    const cards = user ? openCardsNote(store.data.decisions) : '';
     // The model hears where the words came from; the chat shows them as they were sent.
     const said = (via === 'telegram' ? `[From Telegram]\n${full}` : full) + (preset ? `\n\n${presetNote(preset, modelLabel(preset.model))}` : '')
       + (asked ? `\n\n${answeredNote(asked)}` : '') + (cards ? `\n\n${cards}` : '');
-    const s = this.open();
     if (!s) {
       if (!accounts.list().length) { store.event(t('err.noAccount'), { k: 'noAccount' }, { kind: 'error' }); return item.id; }
-      this.hold(said, to, remote);
+      this.hold(said, to, remote, words);
       if (auto) this.runs.hold({ ...auto, run: item.id });
       this.limitHeldLine();
       store.changed();
       return item.id;
     }
-    this.deliver(s, [said], to, remote, auto && { ...auto, run: item.id });
+    this.deliver(s, [said], to, remote, auto && { ...auto, run: item.id }, words);
     return item.id;
   }
 
@@ -925,15 +931,14 @@ class Dispatcher {
     const d = store.data.decisions.find((x) => x.id === id);
     if (!d || d.source !== 'dispatcher') return `No decision card of yours is ${id}.`;
     if (d.status !== 'pending') return `${id} is already answered.`;
-    if (this.auto || !this.lastWords) return 'Only a message from the user in this turn answers a card.';
-    const ans = answer?.trim() || this.lastWords;
+    if (this.auto || !this.turnWords) return 'Only a message from the user in this turn answers a card.';
+    const ans = answer?.trim() || this.turnWords;
     answerInChat(d.id, ans);
     return null;
   }
 
   /** The user answered a question the Dispatcher posted. */
   decisionAnswered(question: string, answer: string, fromPhone = false) {
-    this.lastWords = '';
     const msg = `[Decision answer] Question: ${question}\nAnswer: ${answer}`;
     this.userSpoke();
     if (fromPhone) this.lastVia = 'telegram';
@@ -962,14 +967,23 @@ class Dispatcher {
   }
 
   /** A message waits for a usage limit to reset; the turn that sends it answers the report it was filed under. */
-  private hold(msg: string, to: string | null, remote = false) {
+  private hold(msg: string, to: string | null, remote = false, words = '') {
     this.held.push(msg);
+    if (words) this.heldWords = words;
     this.heldReply = this.heldReply === undefined || this.heldReply === to ? to : null;
     this.heldRemote ||= remote;
   }
 
   /** Send messages in one turn, after Worker updates and anything a usage limit held back. */
-  private deliver(s: AgentSession | CodexSession | FakeSession, msgs: string[], replyTo?: string | null, remote?: boolean, run: AutoRun | null = null) {
+  private deliver(s: AgentSession | CodexSession | FakeSession, msgs: string[], replyTo?: string | null, remote?: boolean, run: AutoRun | null = null, words = '') {
+    // The user's words this input carries (a held message's when it has none of its own); a new turn starts its links over.
+    const w = words || this.heldWords || '';
+    this.heldWords = undefined;
+    if (!s.busy) {
+      this.turnWords = w;
+      this.turnCards = [];
+      this.turnMsgs = [];
+    } else if (w) this.queuedWords = w;
     // A new turn starts: a Stop whose turn ended without a status is not this one's (L4).
     if (!s.busy) this.stopping = false;
     const parts = this.carry ? [this.carry] : [];
@@ -1044,6 +1058,10 @@ class Dispatcher {
     this.stopping = false;
     this.replyTo = null;
     this.queuedReply = undefined;
+    this.turnWords = '';
+    this.queuedWords = undefined;
+    this.turnCards = [];
+    this.turnMsgs = [];
     this.remoteTurn = false;
     this.queuedRemote = undefined;
     this.heldRemote = false;

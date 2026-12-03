@@ -558,3 +558,34 @@ test('a plain message lists the open cards; close_decision closes one with the u
   assert.match(dispatcher.closeDecision(e.id, 'Yes') ?? '', /Only a message from the user/);
   assert.equal(e.status, 'pending');
 });
+
+test('close_decision records the words of the message its turn answers, not of one queued behind it (T-0237)', async () => {
+  store.data.decisions = [];
+  dispatcher.send('Ask me');
+  const d = dispatcher.postDecision({ question: 'Which side?', options: ['Left', 'Right'] });
+  const e = dispatcher.postDecision({ question: 'Which way?', options: ['Up', 'Down'] });
+  turn('Asked twice.');
+  dispatcher.send('Left');
+  dispatcher.send('Up');
+  assert.equal(dispatcher.closeDecision(d.id), null);
+  assert.equal(d.answer, 'Left');
+  queuedTurn('Going left.');
+  assert.equal(dispatcher.closeDecision(e.id), null);
+  assert.equal(e.answer, 'Up');
+});
+
+test('a reply from the phone answers the card too; with no account nothing reads it, so the card stays open (T-0237)', async () => {
+  store.data.decisions = [];
+  dispatcher.send('Ship it?');
+  const d = dispatcher.postDecision({ question: 'Split the PR?', options: ['Split', 'Keep'] });
+  turn('Asked in the inbox.');
+  const msg = lastSaid();
+  const accs = loadSettings().accounts;
+  loadSettings().accounts = [];
+  dispatcher.close();
+  dispatcher.send('Split', [], msg.id);
+  assert.equal(d.status, 'pending');
+  loadSettings().accounts = accs;
+  dispatcher.send('Split', [], msg.id, 'telegram');
+  assert.deepEqual([d.status, d.answer], ['answered', 'Split']);
+});
