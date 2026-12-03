@@ -34,15 +34,19 @@ const PROBE = `window.__strip = (want) => {
     // The panels and the main column: right below the strip, never beside it (T-0159, T-0171).
     const main = document.querySelector('.content.view:not([hidden])'), ins = document.querySelector('.inspector.view:not([hidden])'), side = document.querySelector('.sidebar');
     near('left sidebar top', box(side).top, s.bottom); near('main column top', box(main).top, s.bottom); near('right sidebar top', box(ins).top, s.bottom);
-    if (document.querySelector('#win').classList.contains('side-min')) {
-      near('rail right', box(side).right, 60);
-      // Away from the traffic lights the sidebar's button stands over the rail's icons (T-0170).
-      const mid = (r) => (r.left + r.right) / 2, icon = side.querySelector('.rail-b');
-      if (!document.body.classList.contains('platform-darwin') && icon) near('sidebar button over the rail', mid(box(document.querySelector('#side-toggle'))), mid(box(icon)));
-    }
+    const toggle = box(document.querySelector('#side-toggle')), gear = box(document.querySelector('.side-foot [data-action="open-settings"]'));
+    if (document.querySelector('#win').classList.contains('side-min')) near('rail right', box(side).right, 60);
+    // The sidebar's button is in its foot, not the strip (T-0235): in the corner, the gear right above it, one column.
+    if (document.querySelector('#side-toggle').closest('.toolbar')) bad.push('the sidebar button is in the strip');
+    near('sidebar button left', toggle.left, gear.left);
+    if (toggle.top < gear.bottom || toggle.top - gear.bottom > 8) bad.push('the gear is not right above the sidebar button');
+    if (toggle.bottom > box(side).bottom || box(side).bottom - toggle.bottom > 12) bad.push('the sidebar button is not at the sidebar foot');
+    // On the line of the right rail's button, the other corner's (T-0229).
+    const right = document.querySelector('#rail-toggle');
+    if (document.querySelector('#win').classList.contains('rail-on')) near('sidebar button middle', (toggle.top + toggle.bottom) / 2, (box(right).top + box(right).bottom) / 2);
     // What the strip holds: in order, apart, and between its two ends.
     const kids = [...bar.children].filter(shown);
-    if (!kids.length || kids[0].id !== 'side-toggle') bad.push('the sidebar button is not first in the strip');
+    if (!kids.length || kids[0].id !== 'views') bad.push('the view tabs are not first in the strip');
     kids.forEach((e, i) => {
       const r = box(e), name = e.id || e.className;
       if (r.left < from - 0.5) bad.push(name + ' starts at ' + r.left + ', before ' + from);
@@ -52,13 +56,12 @@ const PROBE = `window.__strip = (want) => {
       // On the strip's middle line, the line the window's own buttons are centred on (T-0171, T-0217), at both ends.
       near(name + ' middle', (r.top + r.bottom) / 2, s.top + mid);
     });
-    // The view tabs start on the main column's line, or right after the sidebar's button where that is further right;
+    // The view tabs start on the main column's line, or at the strip's start where that is further right;
     // a short strip cuts their end, never moves their start.
-    const toggle = box(document.querySelector('#side-toggle'));
     // The usage rings' pill is as tall as the buttons beside it.
     const pill = document.querySelector('.toolbar > .usage');
     if (pill) near('usage pill height', box(pill).height, box(document.querySelector('#cmdk-btn')).height);
-    near('view tabs left', box(document.querySelector('#views')).left, Math.max(box(main).left + 12, toggle.right + 8));
+    near('view tabs left', box(document.querySelector('#views')).left, Math.max(box(main).left + 12, from));
   }
   // Under the window's own buttons there is the strip and nothing in it.
   const plain = (e) => e === document.documentElement || e === document.body || e.id === 'win' || e.id === 'sheet' || e === bar || e.classList.contains('stopbar');
