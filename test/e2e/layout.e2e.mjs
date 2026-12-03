@@ -21,6 +21,52 @@ flow('the rail stays put while the panel beside it scrolls, and a redraw keeps t
   assert.ok((await look()).top > 0);
 });
 
+// In the page: presses the left sidebar's button, then holds the change of the sidebar's width (a CSS transition) and
+// steps it from start to end, the window's frames aside: at each step where the sidebar's edge and the icons are, the
+// button and the gear at its foot and a rail glyph (null while there is none). No transition: only the end.
+const FOLD = `const left = (q) => document.querySelector(q)?.getBoundingClientRect().left ?? null;
+  const win = document.querySelector('#win'), frames = [];
+  const take = () => frames.push({ w: document.querySelector('.sidebar').getBoundingClientRect().width, toggle: left('#side-toggle'), gear: left('.side-foot [data-action="open-settings"]'), glyph: left('#side .rail-b[data-v="today"]') });
+  document.querySelector('#side-toggle').click();
+  const moves = win.getAnimations().filter((a) => a.transitionProperty === 'grid-template-columns');
+  for (const a of moves) a.pause();
+  for (let i = 0; moves.length && i <= 10; i++) { for (const a of moves) a.currentTime = a.effect.getComputedTiming().duration * i / 10; take(); }
+  for (const a of moves) a.finish();
+  take();
+  return frames;`;
+
+flow('the left sidebar folds to its rail and opens again around its icons, which stay where they are (T-0239)', {}, async (app) => {
+  await app.size(1400, 860);
+  await app.until("!document.querySelector('#win').classList.contains('rz-still')", 'the window done resizing');
+  // The sidebar's width moves only on a screen that allows motion (a CI runner may ask for less).
+  await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  await app.until("!document.querySelector('#win').classList.contains('side-min') && !!document.querySelector('.side-foot [data-action=\"open-settings\"]')", 'the left sidebar open');
+  const still = (frames, key, what) => {
+    const xs = frames.map((f) => f[key]).filter((x) => x != null);
+    assert.ok(xs.length >= 3, `${what}: seen in ${xs.length} steps`);
+    assert.ok(Math.max(...xs) - Math.min(...xs) < 0.5, `${what} moves: ${xs.join(', ')}`);
+    return xs[0];
+  };
+  const moving = (frames, what) => assert.ok(new Set(frames.map((f) => Math.round(f.w))).size >= 3, `${what}: the sidebar's width does not move (${frames.map((f) => f.w).join(', ')})`);
+
+  const fold = await app.evaluate(FOLD);
+  moving(fold, 'folding');
+  assert.ok(await app.evaluate("return document.querySelector('#win').classList.contains('side-min')"), 'a rail');
+  const toggle = still(fold, 'toggle', 'the sidebar button while it folds');
+  const gear = still(fold, 'gear', 'the gear while it folds');
+  const glyph = still(fold, 'glyph', 'a rail glyph while it folds');
+  // The button and the gear stand on one line open or as a rail (T-0235): opening, they stay on the rail's.
+  const open = await app.evaluate(FOLD);
+  moving(open, 'opening');
+  assert.equal(still(open, 'toggle', 'the sidebar button while it opens'), toggle);
+  assert.equal(still(open, 'gear', 'the gear while it opens'), gear);
+
+  // Without motion the sidebar changes at once, to the same places.
+  await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  const now = (await app.evaluate(FOLD)).at(-1);
+  assert.deepEqual([now.toggle, now.gear, now.glyph], [toggle, gear, glyph]);
+});
+
 flow('the sidebar is one column at any width: the selected memo opens in place, and a draft keeps its text and caret', {}, async (app) => {
   await app.evaluate("await window.ide.call('memo:add', 'Release notes go out on Thursdays'); await window.ide.call('memo:add', 'Prefer pnpm in new repositories'); return 1;");
   await app.click('[data-action="ins-tab"][data-v="memo"]');
