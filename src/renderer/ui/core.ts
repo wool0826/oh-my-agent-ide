@@ -401,8 +401,8 @@ export function quoteHtml(who: string, quote: string) {
   return who === SIDE_WHO ? `<span class="bq">${inner}</span>` : `<button type="button" class="bq" data-action="goto-quote" data-who="${esc(who)}" data-quote="${esc(quote)}">${inner}</button>`;
 }
 
-/** A file sent with a message, as a chip that shows it in its folder. */
-export const sentChip = (f: string) => `<a class="fchip" data-action="reveal" data-path="${esc(f)}" data-tip="${esc(f)}">${sym('s-doc')}<span class="fn">${esc(middleName(base(f)))}</span></a>`;
+/** A file sent with a message, as a chip that shows it in its folder; its menu also copies the path (T-0230). */
+export const sentChip = (f: string) => `<a class="fchip" tabindex="0" role="link" data-action="att-reveal" data-ctx="att" data-path="${esc(f)}" data-tip="${esc(f)}">${sym('s-doc')}<span class="fn">${esc(middleName(base(f)))}</span></a>`;
 
 /**
  * A user message: plain text, with the "[Attached files]" block drawn by `files` (`sentFiles`: images as

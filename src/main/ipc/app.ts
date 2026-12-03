@@ -5,7 +5,7 @@ import { handle } from './handle';
 import { log } from '../log';
 import { paths } from '../paths';
 import { opensSafely } from '../../shared/openSafe';
-import { savePastedImage } from '../attachments';
+import { revealAttachment, savePastedImage, stageAttachments } from '../attachments';
 import { applyUpdate, restartIntoUpdate } from '../update';
 import { updateBlockers } from '../snapshot';
 import { fakeMode } from '../fake';
@@ -33,6 +33,9 @@ export function registerAppIpc() {
   // A screenshot pasted into a composer is kept under the IDE home, so the agent can still read it later.
   handle('attach:pasteImage', (type: string, bytes: Uint8Array) => savePastedImage(path.join(paths().data, 'pasted'), type, bytes));
   handle('reveal:path', (p: string) => shell.showItemInFolder(p));
+  // An attached file in Explorer or Finder (T-0230): only paths in a composer or a sent message, never any other.
+  handle('attach:stage', (files: string[]) => stageAttachments(files));
+  handle('attach:reveal', (p: string) => revealAttachment(p, (f) => (fakeMode() ? e2eOpened.push(['attach:reveal', f]) : shell.showItemInFolder(f))));
   // A Worker's folder in the editor, a terminal or the file manager (item 3A); which editors this computer has.
   handle('open:with', (what: OpenWhat, folder: string) => openWith(what, String(folder ?? '')));
   handle('open:editors', () => editorsFound());

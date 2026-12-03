@@ -204,6 +204,55 @@ flow('attached files with long names stay one-line chips that keep their extensi
   assert.match(chips[0].text, /^KakaoTalk_.*….*\.pdf$/);
 });
 
+flow('an attached file shows in its folder or copies its path from its menu; nothing else opens', {}, async (app) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-reveal-'));
+  const [sent, draft, gone, other] = ['sent.txt', 'draft.md', 'gone.log', 'other.txt'].map((n) => { const f = path.join(dir, n); fs.writeFileSync(f, 'x'); return f; });
+  await app.evaluate("window.__copied = []; navigator.clipboard.writeText = async (t) => { window.__copied.push(t); }; return 1;");
+  const revealed = async () => JSON.parse(await app.evaluate("return (async () => JSON.stringify((await window.ide.call('e2e:opened')).filter(([c]) => c === 'attach:reveal').map(([, p]) => p)))();"));
+  const menuOn = (sel) => app.evaluate(`const el = document.querySelector(${JSON.stringify(sel)}), r = el.getBoundingClientRect();
+    el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 10, clientY: r.top + 8 })); return 1;`);
+  const items = () => app.evaluate("return JSON.stringify([...document.querySelectorAll('#ctxmenu:not([hidden]) .menu-item')].map((b) => [b.dataset.action, b.textContent.trim()]));").then(JSON.parse);
+  const reveal = process.platform === 'darwin' ? 'Show in Finder' : process.platform === 'win32' ? 'Show in Explorer' : 'Show in Files';
+
+  // A sent file: a click shows it in its folder; its menu shows it or copies its path.
+  await app.evaluate(`await window.ide.call('chat:send', 'One file', ${JSON.stringify([sent])}); return 1;`);
+  const chip = '#chat-thread .bub.me .sent-files .fchip';
+  await app.until(`!!document.querySelector('${chip}')`, 'the sent chip');
+  await app.click(chip);
+  await app.until(`return (async () => (await window.ide.call('e2e:opened')).some(([c]) => c === 'attach:reveal'))()`, 'the sent file revealed');
+  await menuOn(chip);
+  assert.deepEqual(await items(), [['att-reveal', reveal], ['copy-url', 'Copy path']]);
+  await app.click('#ctxmenu [data-action="copy-url"]');
+  await app.until(`window.__copied.length === 1`, 'the path copied');
+  assert.deepEqual(await app.evaluate('return window.__copied;'), [sent]);
+
+  // Files in the composer, before they are sent: the same menu.
+  await app.cdp('Page.enable');
+  await app.cdp('Page.setInterceptFileChooserDialog', { enabled: true });
+  await app.evaluate("document.querySelector('#chat-att').focus(); return 1;");
+  const chooser = app.nextEvent('Page.fileChooserOpened', 'the file dialog');
+  await app.cdp('Input.dispatchKeyEvent', { type: 'keyDown', code: 'Enter', key: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+  await app.cdp('Input.dispatchKeyEvent', { type: 'keyUp', code: 'Enter', key: 'Enter', windowsVirtualKeyCode: 13 });
+  const opened = await chooser;
+  await app.cdp('DOM.setFileInputFiles', { files: [draft, gone], backendNodeId: opened.backendNodeId });
+  await app.until("document.querySelectorAll('#chat-files .fchip').length === 2", 'two composer chips');
+  await menuOn('#chat-files .fchip[data-path$="draft.md"]');
+  assert.deepEqual((await items()).map(([a]) => a), ['att-reveal', 'copy-url']);
+  await app.click('#ctxmenu [data-action="att-reveal"]');
+  await app.until(`return (async () => (await window.ide.call('e2e:opened')).filter(([c]) => c === 'attach:reveal').length === 2)()`, 'the draft revealed');
+
+  // A file deleted since it was attached: a short error, nothing opens.
+  fs.rmSync(gone);
+  await menuOn('#chat-files .fchip[data-path$="gone.log"]');
+  await app.click('#ctxmenu [data-action="att-reveal"]');
+  await app.until("[...document.querySelectorAll('#toasts .toast.err')].some((t) => t.textContent.includes('File not found.'))", 'the missing-file error');
+
+  // A path that was never attached is refused by the main process.
+  const refused = await app.evaluate(`return window.ide.call('attach:reveal', ${JSON.stringify(other)}).then(() => 'opened', (e) => String(e.message ?? e));`);
+  assert.match(refused, /Not an attached file/);
+  assert.deepEqual(await revealed(), [sent, draft]);
+});
+
 flow('the + at the left of the composer picks files with the system dialog and attaches them, in the chat and a Worker', {}, async (app) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-pick-'));
   const [a, b, c] = ['notes.md', 'login.log', 'plan.txt'].map((n) => { const f = path.join(dir, n); fs.writeFileSync(f, 'x'); return f; });
