@@ -1517,7 +1517,7 @@ export function renderChips(box: Box) {
   // and a removed one leaves the row where it was.
   const was = el.querySelectorAll('.fchip').length;
   const left = files.length > was ? Number.MAX_SAFE_INTEGER : el.querySelector('.hs-track')?.scrollLeft ?? 0;
-  el.innerHTML = files.length ? strip(files.map((f, i) => `<span class="fchip" data-ctx="att" data-path="${esc(f)}" data-tip="${esc(f)}">${thumb(f) || sym('s-doc')}<span class="fn nm">${nameHtml(base(f))}</span><button type="button" data-action="unattach" data-box="${box}" data-i="${i}" aria-label="${t('remove')}" data-tip="${t('remove')}"><svg><use href="#s-x"/></svg></button></span>`).join('')) : '';
+  el.innerHTML = files.length ? strip(files.map((f, i) => `<span class="fchip" data-ctx="att" data-path="${esc(f)}" data-tip="${esc(f)}">${thumb(f) || sym('s-doc')}<span class="fn nm">${nameHtml(base(f))}</span><button type="button" data-action="unattach" data-box="${box}" data-i="${i}" aria-label="${t('remove')}" data-tip="${t('remove')}"><svg><use href="#s-x"/></svg></button></span>`).join(''), '', 'data-wheel') : '';
   const track = el.querySelector<HTMLElement>('.hs-track');
   if (track) { track.scrollLeft = left; syncStrip(track); }
   updateSendButton();

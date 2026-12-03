@@ -1,6 +1,7 @@
 // Rows of attachments that scroll sideways (T-0241): the composer's chips, a sent message's images and its files.
-// The ends fade where more items are past them, and ‹ › buttons show there on hover. A mouse wheel moves the row,
-// a touchpad's sideways swipe scrolls it natively, Tab and the arrow keys bring the focused item into sight.
+// The ends fade where more items are past them, and ‹ › buttons show there on hover. A mouse wheel moves the
+// composer's row, a touchpad's sideways swipe or Shift+wheel scrolls any row natively, Tab and the arrow keys bring
+// the focused item into sight.
 //
 // The ends are the attributes `data-l` and `data-r`, not classes: the body's MutationObserver watches classes.
 
@@ -52,18 +53,19 @@ export function stepStrip(btn: HTMLElement) {
   track.scrollTo({ left: stepLeft(box(track), Number(btn.dataset.dir) < 0 ? -1 : 1), behavior: still() ? 'auto' : 'smooth' });
 }
 
-/** The first control of an item the focus can land on. */
-const stop = (item: Element) => (item.matches('a[tabindex], button') ? item : item.querySelector('a[tabindex], button:not([tabindex="-1"])')) as HTMLElement | null;
+/** The control of an item the focus lands on: a set's thumbnail before its switches, else its first control. */
+const stop = (item: Element) => (item.matches('a[tabindex], button') ? item : item.querySelector('button.shot') ?? item.querySelector('a[tabindex], button:not([tabindex="-1"])')) as HTMLElement | null;
 
 export function installStrips() {
   document.addEventListener('scroll', (e) => {
     const el = e.target;
     if (el instanceof HTMLElement && el.classList.contains('hs-track')) syncStrip(el);
   }, { capture: true, passive: true });
-  // A mouse wheel over a row moves the row, not the page, until the row's end.
+  // A mouse wheel over the composer's row moves the row until its end. A message's rows leave it to the thread, which
+  // must keep scrolling under the pointer; Shift+wheel, a touchpad's sideways swipe and ‹ › move those.
   document.addEventListener('wheel', (e) => {
-    if (e.ctrlKey) return;
-    const track = (e.target as Element | null)?.closest?.<HTMLElement>('.hs-track');
+    if (e.ctrlKey || e.shiftKey) return;
+    const track = (e.target as Element | null)?.closest?.<HTMLElement>('.hs-track[data-wheel]');
     if (!track) return;
     const to = wheelLeft(box(track), e.deltaX, e.deltaY);
     if (to === null) return;

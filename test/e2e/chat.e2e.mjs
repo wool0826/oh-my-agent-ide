@@ -267,6 +267,14 @@ flow('many attachments stay in one row that scrolls sideways by wheel, keys and 
   await app.until("document.querySelector('#chat-thread .bub.me .sent-files').parentElement.hasAttribute('data-r')", 'the fade at the end of the sent files');
   const shots = await row('#chat-thread .bub.me .hs-track.shots'), chips = await row('#chat-thread .bub.me .hs-track.sent-files');
   assert.deepEqual([shots.tops, chips.tops, chips.over, chips.l], [1, 1, true, false], JSON.stringify({ shots, chips }));
+  // An upright wheel over a message's row stays the thread's; the arrow keys walk its chips.
+  const sent = await app.evaluate("const b = document.querySelector('#chat-thread .bub.me .sent-files').getBoundingClientRect(); return { x: Math.round(b.left + 40), y: Math.round(b.top + b.height / 2) };");
+  await app.cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: sent.x, y: sent.y, deltaX: 0, deltaY: 200 });
+  assert.equal((await row('#chat-thread .bub.me .hs-track.sent-files')).left, 0);
+  await app.evaluate("document.querySelector('#chat-thread .bub.me .sent-files > .fchip').focus(); return 1;");
+  await key('End');
+  await app.until("document.activeElement === document.querySelector('#chat-thread .bub.me .sent-files > .fchip:last-child')", 'the last sent file focused');
+  await app.until("!document.querySelector('#chat-thread .bub.me .sent-files').parentElement.hasAttribute('data-r')", 'the sent row at its end');
   assert.ok(await app.evaluate("[...document.querySelectorAll('#chat-thread .bub.me')].at(-1).getBoundingClientRect().height < 260"), 'the message is taller than its two rows');
 });
 
