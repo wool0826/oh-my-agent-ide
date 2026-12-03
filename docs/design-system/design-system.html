@@ -1908,7 +1908,7 @@ window.DS = {"results":[{"theme":"dark","kind":"text","fg":"text-primary","bgNam
     ['.li', '.task', 'Same grid; selected/hover via surface roles'], ['.bub.me/.ai/.wk', '.bubble-me/-ai/-wk', 'Radius 18 → 20, padding 7/12 → 8/12, line height 1.45 → 1.5'],
     ['.inp, .searchbar, .ssearch', '.field, .search', 'Focus is a 2px ring everywhere (was outline/box-shadow mix)'],
     ['.group (14) vs .sgrp (16)', '.group, .sgroup (both 14)', ''], ['.event.self', '.event.event-btn', ''], ['.fchip', '.chip', 'Remove button gets a 24px target'],
-    ['.switch', '.switch', 'Off state gets a 3:1 edge; knob stretches while pressed'], ['index.html #s-back ×2', '#s-back (16) + #s-chev-l (8×12)', 'Duplicate id removed']
+    ['.switch', '.switch', 'Off state gets a 3:1 edge; knob stretches while pressed'], ['index.html #s-back ×2', '#s-back (src/shared/icons.ts)', 'One id; the sprite is built from the app']
   ];
   function renderMigration() {
     $('#mig-vars tbody').innerHTML = MV.map(function (m) { return '<tr><td><code>' + esc(m[0]) + '</code></td><td><code>' + esc(m[1]) + '</code></td><td>' + esc(m[2]) + '</td></tr>'; }).join('');

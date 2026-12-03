@@ -282,7 +282,7 @@ The tab pill keeps its exact current motion and script. With reduce motion every
 ## 2.8 Icons
 
 - Pack A, thin line (T-0249, DECISIONS 335): a 24 grid, a 1.5 stroke in `currentColor`, round caps and joins, corners of 2, no fills. The mock-up's 21 shapes, Lucide (ISC) for the rest.
-- One source: `src/shared/icons.ts` (`ICONS`, `spriteHtml()`). The window, the quick message box and `design-system.html` draw the same sprite. A body carries shapes only; the line is set once on every symbol, never in CSS.
+- One source: `src/shared/icons.ts` (`ICONS`, `spriteHtml()`). The window, the quick message box and `design-system.html` draw the same sprite. A body carries shapes only; the stroke is set once on every symbol, not in CSS.
 - Status glyphs (`g-*`) are on the same grid. They take their state colour from `--c`; the running one spins (off with reduce motion). The left rail shows them in their colours.
 - The chevrons (`s-back`, `s-chev`, `s-updown`) keep a narrow frame cut from the 24 grid.
 - Exception: the marks inside the 9-10px step dots stay 10-grid glyphs, as a 24-grid line would be half a pixel there.
