@@ -888,7 +888,7 @@ export function decisionHtml(d: Decision, inWorker = false) {
   const send = t('send');
   const custom = inWorker ? '' : `<div class="reply"${foldOpen('reply', d.id) ? '' : ' hidden'}><textarea class="inp grow" rows="1" data-keep="dec-${d.id}" data-enter="answer-custom" data-id="${d.id}" placeholder="${esc(hint)}" aria-label="${esc(hint)}"></textarea><button type="button" class="btn btn-icon btn-primary" data-action="answer-custom" data-id="${d.id}" aria-label="${esc(send)}" data-tip="${esc(send)}">${sym('s-up')}</button></div>`;
   if (d.source === 'plan') {
-    return planCardHtml(d, inWorker, { cls: `${sel ? ' sel' : ''}${full}`, id, card, head, hold, approve: btn(ALLOW, t('plan.approve'), ' btn-primary'), reply: inWorker ? '' : foldBtn('reply', d, hint), custom });
+    return planCardHtml(d, inWorker, { cls: `${sel ? ' sel' : ''}${full}`, open: sel || inWorker, id, card, head, hold, approve: btn(ALLOW, t('plan.approve'), ' btn-primary'), reply: inWorker ? '' : foldBtn('reply', d, hint), custom });
   }
   // The chevron opens the long text and every clamped line; with no long text it is there only when a line is clamped.
   const opened = foldOpen('more', d.id);
@@ -916,7 +916,7 @@ const PLAN_STEPS_SHOWN = 3;
  * under them (the badge folds them away); how, over its numbered steps; the result as chips; the plan itself folded
  * at the end. A card in the inbox that is not selected shows the headline and badges only (styles.css).
  */
-function planCardHtml(d: Decision, inWorker: boolean, p: { cls: string; id: string; card: string; head: string; hold: string; approve: string; reply: string; custom: string }) {
+function planCardHtml(d: Decision, inWorker: boolean, p: { cls: string; open: boolean; id: string; card: string; head: string; hold: string; approve: string; reply: string; custom: string }) {
   const sum = d.summary ?? null;
   const what = cardBrief(t, d).what || d.title;
   const risks = planItems(sum?.risk, false);
@@ -926,11 +926,12 @@ function planCardHtml(d: Decision, inWorker: boolean, p: { cls: string; id: stri
   const riskShut = foldOpen('risk', d.id);
   const riskId = `${p.id}-risk`;
   const badge = risks.length
-    ? `<button type="button" class="pill pb-badge"${pillTone('warning')} data-action="dec-fold" data-fold="risk" data-id="${d.id}" aria-expanded="${!riskShut}" aria-controls="${riskId}">${sym('s-alert')}${esc(t('plan.risks', { n: risks.length }))}</button>`
-    : `<span class="pill"${pillTone('success')}>${sym('s-check')}${esc(t('plan.noRisk'))}</span>`;
+    ? `<button type="button" class="pill pb-badge"${pillTone('warning')} data-action="dec-fold" data-fold="risk" data-id="${d.id}"${p.open ? '' : ' tabindex="-1"'} aria-expanded="${!riskShut}" aria-controls="${riskId}">${sym('s-alert')}${esc(t('plan.risks', { n: risks.length }))}</button>`
+    // "No risks" only when the Worker wrote the lines; a plan read without them says nothing about risk.
+    : sum && !sum.auto ? `<span class="pill"${pillTone('success')}>${sym('s-check')}${esc(t('plan.noRisk'))}</span>` : '';
   const meta = [
     badge,
-    steps.length ? `<span class="pill">${esc(t('plan.stepCount', { n: steps.length }))}</span>` : '',
+    steps.length ? `<span class="pill">${esc(steps.length === 1 ? t('plan.stepOne') : t('plan.stepCount', { n: steps.length }))}</span>` : '',
     d.taskId ? `<span class="pill pb-id">${esc(d.taskId)}</span>` : '',
     sum?.auto ? `<span class="pill" data-tip="${esc(t('plan.autoHint'))}">${t('plan.auto')}</span>` : '',
   ].join('');
