@@ -1,7 +1,7 @@
 import { handle } from './handle';
 import { store } from '../store';
 import { remember, revisePreference } from '../memory';
-import { answer as answerDecision } from '../decisions';
+import { answer as answerDecision, onChatAnswer } from '../decisions';
 import { dispatcher } from '../agents/dispatcher';
 import { workers } from '../agents/workers';
 import { dismissSuggestion, saveSuggestion, suggestFromCorrection, suggestFromDecision } from '../agents/memorySuggest';
@@ -12,15 +12,16 @@ import { shownAnswer } from '../../shared/remoteDecision';
 
 /**
  * The user's answer to a decision, from the inbox, a Worker's composer, a notification button or the phone
- * (`via` 'telegram': the Dispatcher's turn about it answers there too).
+ * (`via` 'telegram': the Dispatcher's turn about it answers there too). `inChat`: given in a chat message to the
+ * Dispatcher, which hears it with that message, so no turn of its own starts.
  */
-export function userAnswer(id: string, ans: string, via?: 'telegram') {
+export function userAnswer(id: string, ans: string, via?: 'telegram', inChat = false) {
   const d = answerDecision(id, ans);
   if (!d) return;
   const shown = shownAnswer(t, d, ans);
   const who = d.workerId ? `${d.workerId}: ` : '';
   store.chat('decision', `${who}${oneLine(d.title, 80)} → ${shown}`);
-  if (d.source === 'dispatcher') dispatcher.decisionAnswered(d.title, ans, via === 'telegram');
+  if (d.source === 'dispatcher' && !inChat) dispatcher.decisionAnswered(d.title, ans, via === 'telegram');
   // Permissions, plans approved as they were and other bare yes-or-no answers stay out of memory (decisionMemory.ts).
   if (worthRemembering(d)) remember('decision', `${d.workerId ?? 'Dispatcher'}: ${oneLine(d.title, 160)} → ${shown}`);
   suggestFromDecision(d);
@@ -29,6 +30,7 @@ export function userAnswer(id: string, ans: string, via?: 'telegram') {
 /** Decisions, the Dispatcher's answers the user corrects, and memory suggestions. */
 export function registerDecisionIpc() {
   handle('decision:answer', (id: string, ans: string) => userAnswer(id, ans));
+  onChatAnswer((id, ans) => userAnswer(id, ans, undefined, true));
   handle('auto:correct', (id: string, newAnswer: string, scope: 'once' | 'preference') => {
     const a = store.data.autoAnswers.find((x) => x.id === id);
     if (!a) throw new Error(t('err.noItem'));

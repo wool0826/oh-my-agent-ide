@@ -9,6 +9,7 @@ import { store } from '../src/main/store';
 import { loadSettings } from '../src/main/settings';
 import type { Task, Worker } from '../src/shared/types';
 import { outbox } from '../src/main/remote/bridge';
+import { withReply } from '../src/shared/reply';
 
 // Settings and the IDE home live in a temp folder. Nothing here reads them until a test runs.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-dispatcher-'));
@@ -497,4 +498,94 @@ test('dispatcher: a decision answered from the phone is taken up in a turn answe
   dispatcher.decisionAnswered('Again?', 'No');
   turn('Stopped.');
   assert.deepEqual(phone, ['Shipping.']);
+});
+
+/** The turn in progress says this and goes on. */
+function speak(text: string) {
+  const s = dispatcher.session as unknown as { handle(m: unknown): void };
+  s.handle({ type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'text', text }] } });
+}
+const lastSaid = () => store.data.chat.filter((c) => c.kind === 'dispatcher').pop()!;
+
+test('a card keeps the messages of the turn that posted it, before and after it, and none of a later turn (T-0237)', async () => {
+  store.data.decisions = [];
+  dispatcher.send('Ship it?');
+  speak('One question first.');
+  const before = lastSaid().id;
+  const d = dispatcher.postDecision({ question: 'Split the PR?', options: ['Split', 'Keep'] });
+  turn('It is in the inbox.');
+  const after = lastSaid().id;
+  dispatcher.send('Ok');
+  turn('Waiting for you.');
+  assert.deepEqual(d.msgs, [before, after]);
+});
+
+test('a reply to the message a card was posted with answers the card; the Dispatcher hears it with the reply, in one turn (T-0237)', async () => {
+  store.data.decisions = [];
+  dispatcher.send('Ship it?');
+  const d = dispatcher.postDecision({ question: 'Split the PR?', options: ['Split', 'Keep'] });
+  turn('Asked in the inbox.');
+  const msg = lastSaid();
+  sent = [];
+  // An automation's message is not the user's answer.
+  dispatcher.send('Daily check', [], msg.id, 'auto');
+  turn('Checked.');
+  assert.equal(d.status, 'pending');
+  sent = [];
+  dispatcher.send(withReply({ who: 'Dispatcher', quote: msg.text }, 'Keep it as one'), [], msg.id);
+  assert.equal(d.status, 'answered');
+  assert.equal(d.answer, 'Keep it as one');
+  assert.equal(sent.length, 1, 'no second turn for the answer');
+  assert.match(sent[0], /\[Decision answer\] .* Question: Split the PR\?/);
+  assert.doesNotMatch(sent[0], /\[Open decision cards\]/);
+});
+
+test('a plain message lists the open cards; close_decision closes one with the user\'s words, only in a turn the user started (T-0237)', async () => {
+  store.data.decisions = [];
+  dispatcher.send('Ask me');
+  const d = dispatcher.postDecision({ question: 'Which side?', options: ['Left', 'Right'] });
+  turn('Asked.');
+  sent = [];
+  dispatcher.send('Left, please');
+  assert.equal(d.status, 'pending', 'a plain message closes nothing by itself');
+  assert.ok(sent[0].endsWith(['[Open decision cards]', `- ${d.id}: Which side? (Left / Right)`].join(String.fromCharCode(10))), sent[0]);
+  assert.equal(dispatcher.closeDecision('nope'), 'No decision card of yours is nope.');
+  assert.equal(dispatcher.closeDecision(d.id), null);
+  assert.equal(d.answer, 'Left, please');
+  assert.match(dispatcher.closeDecision(d.id) ?? '', /already answered/);
+  turn('Going left.');
+  const e = dispatcher.postDecision({ question: 'Again?', options: ['Yes', 'No'] });
+  assert.match(dispatcher.closeDecision(e.id, 'Yes') ?? '', /Only a message from the user/);
+  assert.equal(e.status, 'pending');
+});
+
+test('close_decision records the words of the message its turn answers, not of one queued behind it (T-0237)', async () => {
+  store.data.decisions = [];
+  dispatcher.send('Ask me');
+  const d = dispatcher.postDecision({ question: 'Which side?', options: ['Left', 'Right'] });
+  const e = dispatcher.postDecision({ question: 'Which way?', options: ['Up', 'Down'] });
+  turn('Asked twice.');
+  dispatcher.send('Left');
+  dispatcher.send('Up');
+  assert.equal(dispatcher.closeDecision(d.id), null);
+  assert.equal(d.answer, 'Left');
+  queuedTurn('Going left.');
+  assert.equal(dispatcher.closeDecision(e.id), null);
+  assert.equal(e.answer, 'Up');
+});
+
+test('a reply from the phone answers the card too; with no account nothing reads it, so the card stays open (T-0237)', async () => {
+  store.data.decisions = [];
+  dispatcher.send('Ship it?');
+  const d = dispatcher.postDecision({ question: 'Split the PR?', options: ['Split', 'Keep'] });
+  turn('Asked in the inbox.');
+  const msg = lastSaid();
+  const accs = loadSettings().accounts;
+  loadSettings().accounts = [];
+  dispatcher.close();
+  dispatcher.send('Split', [], msg.id);
+  assert.equal(d.status, 'pending');
+  loadSettings().accounts = accs;
+  dispatcher.send('Split', [], msg.id, 'telegram');
+  assert.deepEqual([d.status, d.answer], ['answered', 'Split']);
 });

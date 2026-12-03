@@ -294,6 +294,8 @@ export interface Decision {
   brief?: DecisionBrief | null;
   /** ci: the PR monitor asks whether to keep fixing CI. It is kept over a restart and waited for again. */
   kind?: 'ci';
+  /** dispatcher: its chat messages from the turn that posted it; a reply to one answers it (shared/chatAnswer.ts). */
+  msgs?: string[];
 }
 
 /** Why a decision needs the user, in one or two short sentences. */

@@ -1,0 +1,47 @@
+// A Dispatcher's decision card answered in the chat instead of on the card (T-0237). Two ways, precision first:
+// 1. A reply to a Dispatcher message closes the one card still open that the same turn posted, by itself.
+// 2. Anything else (a plain message, a reply to a later message about the card) is left to the Dispatcher, which
+//    sees the open cards on the user's message and closes the one it clearly answers with close_decision.
+import type { Decision } from './types';
+import { replyExcerpt } from './reply';
+
+type Card = Pick<Decision, 'id' | 'source' | 'status' | 'title' | 'options' | 'msgs'>;
+
+/** How much of the user's words the card keeps as its answer. */
+export const ANSWER_MAX = 500;
+/** How many open cards a user message lists for the Dispatcher. */
+export const OPEN_MAX = 5;
+
+/** The user's own words in a chat message: no reply quote, attached files or mentions; one line, cut at ANSWER_MAX. */
+export const chatWords = (text: string) => replyExcerpt(text, ANSWER_MAX);
+
+/** A question back ("what does B change?") answers nothing. */
+export const asksBack = (words: string) => /[?？]\s*$/.test(words);
+
+const open = (d: Card) => d.source === 'dispatcher' && d.status === 'pending';
+
+/**
+ * The card a chat message answers by itself: it replies to the Dispatcher message `to` (a chat id), that message's
+ * turn posted exactly one card still open, and the message says something other than a question back. Null otherwise:
+ * two such cards, or none, leave the cards open.
+ */
+export function cardForReply(cards: readonly Card[], to: string | null | undefined, text: string): string | null {
+  if (!to) return null;
+  const words = chatWords(text);
+  if (!words || asksBack(words)) return null;
+  const hits = cards.filter((d) => open(d) && d.msgs?.includes(to));
+  return hits.length === 1 ? hits[0].id : null;
+}
+
+/** The note after the user's message to the Dispatcher when it answered card `d` by itself. */
+export function answeredNote(d: Pick<Decision, 'title'>): string {
+  return `[Decision answer] This message answered your decision card, now closed. Question: ${d.title.replace(/\s+/g, ' ').trim()}`;
+}
+
+/** The Dispatcher's cards still open, newest first, as the line on a user message; '' when there are none. */
+export function openCardsNote(cards: readonly Card[]): string {
+  const list = cards.filter(open).slice(-OPEN_MAX).reverse();
+  if (!list.length) return '';
+  const line = (d: Card) => `- ${d.id}: ${d.title.replace(/\s+/g, ' ').trim()} (${d.options.map((o) => o.label).join(' / ')})`;
+  return ['[Open decision cards]', ...list.map(line)].join('\n');
+}

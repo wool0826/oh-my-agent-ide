@@ -408,3 +408,17 @@ flow('an allowance for a task is kept on the task and can be taken back', {}, as
   assert.deepEqual(task(s, 'Install twice').grants, []);
   assert.match(s.decisions.find((d) => d.status === 'pending').code, /npm install b/);
 });
+
+flow('a reply to the Dispatcher message a card came with closes that card with the reply as its answer (T-0237)', {}, async (app) => {
+  await app.say('Ship it?\n@fake say Split or keep?\n@fake ask Split the PR? | Split | Keep');
+  await app.until(`!!document.querySelector('${answer('Keep')}')`, 'the Dispatcher card');
+  const bline = "[...document.querySelectorAll('#chat-thread .bline')].find((b) => b.innerText.includes('Split or keep?'))";
+  await app.evaluate(`${bline}.querySelector('[data-action="reply"]').click(); return 1;`);
+  await app.until("!document.querySelector('#chat-reply').hidden", 'the reply opened');
+  await app.evaluate("const i = document.querySelector('#chat-input'); i.value = 'Keep it as one'; i.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#chat-form').requestSubmit(); return 1;");
+  await app.until(`!document.querySelector('${answer('Keep')}')`, 'the card closed');
+  const s = await app.state();
+  const d = s.decisions.find((x) => x.title === 'Split the PR?');
+  assert.deepEqual([d.status, d.answer], ['answered', 'Keep it as one']);
+  assert.ok(s.chat.some((c) => c.kind === 'decision' && c.text.includes('Split the PR?')), 'the answer is in the chat as from the inbox');
+});

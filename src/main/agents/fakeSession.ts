@@ -25,6 +25,8 @@ export interface FakeSessionConfig {
   permissionMode?: string;
   /** Dispatcher only: creates a task the way its create_task tool does, and says what happened. */
   createTask?: (a: { title: string; prompt: string; kind: 'code' | 'other'; repo?: string; bundle?: string }) => Promise<string>;
+  /** Dispatcher only: an "ask" step posts a decision card the way its request_decision tool does. */
+  decide?: (a: { question: string; options: string[] }) => void;
   /** Worker only: its set_steps and step_done tools. */
   steps?: StepsFn;
 }
@@ -159,6 +161,7 @@ export class FakeSession {
         return null;
       }
       case 'ask': {
+        if (this.cfg.decide) { this.cfg.decide({ question: s.question, options: s.options }); return null; }
         if (!ask) return null;
         const input = { questions: [{ question: s.question, header: 'Fake', multiSelect: false, options: s.options.map((label) => ({ label, description: '' })) }] };
         const r = await ask('AskUserQuestion', input, opts);
