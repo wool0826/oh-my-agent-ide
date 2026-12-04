@@ -7,7 +7,7 @@ import { stepView } from '../../shared/steps';
 import { taskMinutes } from '../../shared/workerSummary';
 import { askLine, lastFailed, plainStatus, stepText } from '../../shared/workerState';
 import { dayWord, keepPick } from '../../shared/insPanes';
-import { handoutCounts, handoutFolded, handoutRuns, handoutState, isHandout, runTasks, type HandoutState } from '../../shared/handouts';
+import { handoutCounts, handoutFolded, handoutRuns, handoutState, isHandout, runTasks, taskPill, type HandoutState } from '../../shared/handouts';
 import { EV_KINDS, TONE_COLOR, countRows, evBadge, eventBlocks, isEventLine, pairRows, type EvBlock, type EvIcon, type EvTone } from '../../shared/chatEvents';
 import { chatLogLines, chipSplit, paneTaskOrder, type PaneTab } from '../../shared/workPane';
 import { type Key } from '../../shared/i18n';
@@ -220,7 +220,6 @@ const iconBtn = (icon: string, label: string, data: string) => `<button type="bu
 /** The hand-out runs of the thread drawn last, by their first line (shared/handouts.ts). */
 let runs = new Map<string, ChatItem[]>();
 
-const HAND_PILL: Record<HandoutState, [string, Key]> = { ask: ['ask', 'st.waitingMe'], run: ['accent', 'st.running'], failed: ['danger', 'st.failed'], queued: ['warning', 'st.queued'], done: ['success', 'task.done'], stopped: ['', 'task.stopped'] };
 const HAND_ICON: Record<HandoutState, [string, string]> = { ask: ['ask', 'ask'], run: ['run', 'run'], failed: ['err', 'err'], queued: ['wait', 'wait'], done: ['done', 'done'], stopped: ['idle', 'idle'] };
 
 /** Each task of a run with where it stands now; tasks no longer in the state are left out. */
@@ -240,8 +239,7 @@ function handoutKey() {
 type HandRow = ReturnType<typeof handoutRows>[number];
 
 /** A task's state as its pill says it: after a merge or with its PR open, or else the hand-out's word. */
-const handPill = ({ x, st }: HandRow): [string, Key] => (st === 'queued' && x.status === 'blocked' ? ['warning', 'st.afterMerge']
-  : st === 'done' && x.prUrl && x.prState === 'OPEN' ? ['pr-open', 'st.prOpen'] : HAND_PILL[st]);
+const handPill = ({ x, st }: HandRow): [string, Key] => taskPill(x, st);
 
 /** Where a task stands in a few words: the question waiting, the step it is on, the task it waits for, its PR. */
 function handDetail({ x, d, st }: HandRow) {

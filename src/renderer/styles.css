@@ -158,10 +158,8 @@ button { font: inherit; }
 /* Status glyphs: colored line icons; running is a spinning ring */
 .ic { --c: var(--state-idle); width: var(--icon-lg); height: var(--icon-lg); flex: none; display: grid; place-items: center; color: var(--c); }
 .ic svg { width: var(--icon-md); height: var(--icon-md); }
-.k-ask { --c: var(--text-on-ask); } .k-run { --c: var(--state-run); } .k-pr { --c: var(--pr-open); } .k-wait { --c: var(--state-wait); }
+.k-ask { --c: var(--state-ask); } .k-run { --c: var(--state-run); } .k-pr { --c: var(--pr-open); } .k-wait { --c: var(--state-wait); }
 .k-done { --c: var(--state-done); } .k-arch { --c: var(--state-idle); } .k-repo { --c: var(--kind-repo); } .k-pref { --c: var(--kind-pref); } .k-doc { --c: var(--kind-doc); } .k-err { --c: var(--state-error); } .k-idle { --c: var(--state-idle); }
-/* "Needs you" is a solid disc with its "!" on it, not a red glyph: red is for errors only (X1). */
-.ic.k-ask svg { border-radius: 50%; background: var(--state-ask); }
 .k-run svg { animation: spin var(--dur-spin) linear infinite; transform-origin: 50% 50%; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
@@ -793,9 +791,22 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .mact:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 .memo textarea.inp { min-height: 64px; }
 /* The Files tab (ui/files.ts): the search and the grouping, then a row a file. Its buttons show on hover or focus. */
-.files-h { display: flex; flex-direction: column; gap: var(--space-8); }
-.files-h .ssearch { margin-bottom: 0; }
-.files-by button { padding-inline: var(--space-10); }
+.files-h { display: flex; align-items: center; gap: var(--space-8); }
+.files-h .ssearch { flex: 1; min-width: 0; margin-bottom: 0; }
+.files-h > small { padding-right: var(--space-6); font-size: var(--fs-caption2); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+/* A task's heading folds its files (T-0260): chevron, id and title over Worker and day, its pill, its count. */
+.sect.tg { gap: var(--space-4); }
+.tg-h { display: flex; align-items: center; gap: var(--space-6); width: 100%; min-width: 0; padding: var(--space-4) var(--space-6) var(--space-4) var(--space-2); border: 0; border-radius: var(--radius-md); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.tg-h:hover { background: var(--surface-hover); }
+.tg-h:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.tg-h .chev { flex: none; color: var(--text-tertiary); transition: transform var(--dur-fast) var(--ease-out); }
+.tg-h[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.tg-h .m { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tg-h .m :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tg-h b { font-size: var(--fs-body); font-weight: 600; }
+.tg-h small { font-size: var(--fs-caption2); color: var(--text-secondary); }
+.tg-h .pill { flex: none; }
+.tg-h .n { flex: none; min-width: 14px; text-align: right; font-variant-numeric: tabular-nums; }
 .li.frow { cursor: default; }
 .frow .ti { color: var(--text-secondary); font-size: var(--fs-body); }
 .frow .r { gap: var(--space-2); }
@@ -2308,11 +2319,11 @@ mark.find.cur.arrive { animation: hit-pulse calc(var(--dur-slow) * 2) var(--ease
 .dec[data-dec]:not(.sel):focus-visible { outline: 2px dashed var(--focus-ring); outline-offset: 3px; }
 .dec[data-dec].sel:focus-visible { outline: var(--focus-outline); outline-offset: 1px; }
 #sec-dec > .group { overflow: visible; }
-/* Key hints only on the selected card, so colour is not the only sign of which card the keys answer. They keep their
-   room on every card and only fade in, so selecting a card never moves or reorders its buttons. */
+/* Key hints on every card, full only on the selected one: the others' are dimmed, as their keys do nothing there. They
+   keep their room, so selecting a card never moves or reorders its buttons (T-0260). */
 .dec .btn kbd { background: color-mix(in srgb, currentColor 16%, transparent); transition: opacity var(--dur-fast) var(--ease-out); }
 .dec .btns.col .btn kbd { margin-right: var(--space-4); }
-.dec:not(.sel) .btn kbd { opacity: 0; }
+.dec:not(.sel) .btn kbd { opacity: .4; }
 /* Sidebar decision rows name the command or question, on up to two lines, with their age. */
 .row.drow { align-items: flex-start; }
 .row.drow .t b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }

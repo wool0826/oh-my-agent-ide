@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { handoutCounts, handoutFolded, handoutRuns, handoutSettled, handoutState, isHandout, runTasks, type HandoutItem } from '../src/shared/handouts';
+import { handoutCounts, handoutFolded, handoutRuns, handoutSettled, handoutState, isHandout, runTasks, taskPill, type HandoutItem } from '../src/shared/handouts';
 
 const ev = (id: string, ref?: string): HandoutItem => ({ id, kind: 'event', sub: 'handout', ref });
 const line = (id: string, kind = 'event'): HandoutItem => ({ id, kind });
@@ -54,4 +54,12 @@ test('handoutSettled: folds only when every task is done or stopped', () => {
   assert.equal(handoutSettled(['done', 'failed']), false);
   assert.equal(handoutSettled(['done', 'run']), false);
   assert.equal(handoutSettled([]), false);
+});
+test('handouts: the pill of a task says a merge it waits for and an open PR before the word of its state', () => {
+  const x = (status: string, prUrl: string | null = null, prState: string | null = null) => ({ status, prUrl, prState }) as Parameters<typeof taskPill>[0];
+  assert.deepEqual(taskPill(x('blocked'), 'queued'), ['warning', 'st.afterMerge']);
+  assert.deepEqual(taskPill(x('queued'), 'queued'), ['warning', 'st.queued']);
+  assert.deepEqual(taskPill(x('pr_open', 'https://x/pull/1', 'OPEN'), 'done'), ['pr-open', 'st.prOpen']);
+  assert.deepEqual(taskPill(x('done', 'https://x/pull/1', 'MERGED'), 'done'), ['success', 'task.done']);
+  assert.deepEqual(taskPill(x('running'), 'ask'), ['ask', 'st.waitingMe']);
 });

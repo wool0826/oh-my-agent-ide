@@ -52,15 +52,14 @@ test('fileList: the day buckets follow the local calendar', () => {
   assert.equal(fileDay(new Date(2026, 10, 26, 23).toISOString(), now), 'older');
 });
 
-test('fileList: groups by date, Worker or task keep the newest-first order', () => {
-  const now = new Date(2026, 11, 3, 18);
+test('fileList: a group a task, newest first, with its title, Worker and newest time', () => {
   const list = fileEntries([
-    task('T-1', ['/a/old.md'], new Date(2026, 10, 1).toISOString(), 'W-01', 'Old'),
-    task('T-2', ['/a/y.md'], new Date(2026, 11, 2, 10).toISOString(), null, 'Yesterday'),
-    task('T-3', ['/a/t1.md', '/a/t2.md'], new Date(2026, 11, 3, 10).toISOString(), 'W-01', 'Today'),
+    task('T-1', ['/a/old.md'], '2026-11-01T10:00:00Z', 'W-01', 'Old'),
+    task('T-2', ['/a/y.md'], '2026-12-02T10:00:00Z', null, 'Yesterday'),
+    task('T-3', ['/a/t1.md', '/a/t2.md'], '2026-12-03T10:00:00Z', 'W-01', 'Today'),
   ]);
-  assert.deepEqual(groupFiles(list, 'date', now).map((g) => [g.key, g.items.length]), [['today', 2], ['yesterday', 1], ['older', 1]]);
-  assert.deepEqual(groupFiles(list, 'worker', now).map((g) => [g.key, g.items.map((f) => f.name)]), [['W-01', ['t1.md', 't2.md', 'old.md']], ['', ['y.md']]]);
-  assert.deepEqual(groupFiles(list, 'task', now).map((g) => [g.key, g.title]), [['T-3', 'Today'], ['T-2', 'Yesterday'], ['T-1', 'Old']]);
-  assert.deepEqual(groupFiles([], 'date', now), []);
+  const groups = groupFiles(list);
+  assert.deepEqual(groups.map((g) => [g.taskId, g.title, g.workerId, g.items.map((f) => f.name)]), [['T-3', 'Today', 'W-01', ['t1.md', 't2.md']], ['T-2', 'Yesterday', null, ['y.md']], ['T-1', 'Old', 'W-01', ['old.md']]]);
+  assert.equal(groups[0].at, '2026-12-03T10:00:00Z');
+  assert.deepEqual(groupFiles([]), []);
 });
