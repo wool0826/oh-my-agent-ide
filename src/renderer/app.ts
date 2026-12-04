@@ -5,7 +5,7 @@ import { hasSpend } from '../shared/spend';
 import { parseBasePort } from '../shared/runEnv';
 import { insTabOf } from '../shared/insRail';
 import { reviewMessage } from '../shared/diffComment';
-import { readyToQueue } from '../shared/mergeQueue';
+import { MERGE_SENT_MS, readyToQueue } from '../shared/mergeQueue';
 import { issueMessage } from '../shared/issues';
 import { jiraMessage } from '../shared/jira';
 import { bundleMergeOrder, openBundles } from '../shared/bundle';
@@ -198,6 +198,20 @@ export function gotoResult(taskId: string) {
 function askMerge(key: string | null) {
   ui.mergeAsk = key;
   renderAll();
+}
+
+/**
+ * A confirmed Merge: the tasks' buttons say "In line" from now until the queue shows them (`mergeGoing`), and go back
+ * to what they wait for if it refuses them or never shows them.
+ */
+async function sendMerge(ids: string[]) {
+  const at = Date.now();
+  for (const id of ids) ui.mergeSent.set(id, at);
+  const done = () => { for (const id of ids) if (ui.mergeSent.get(id) === at) ui.mergeSent.delete(id); renderAll(); };
+  setTimeout(done, MERGE_SENT_MS);
+  askMerge(null);
+  const r = await tryCall('mq:add', ids);
+  if (!r.ok) { toast(r.error, true); done(); }
 }
 
 /**
@@ -687,11 +701,8 @@ export async function act(el: HTMLElement, e: Event) {
     case 'pr-merge': {
       if (!id) break;
       if (ui.mergeAsk !== id) { askMerge(id); break; }
-      ui.mergeSent.set(id, Date.now());
-      askMerge(null);
       // Into the merge queue: with nothing ahead of it and the base in its branch, it is merged at once.
-      const r = await tryCall('mq:add', [id]);
-      if (!r.ok) { ui.mergeSent.delete(id); toast(r.error, true); renderAll(); }
+      await sendMerge([id]);
       break;
     }
     case 'bundle-merge': {
@@ -699,18 +710,14 @@ export async function act(el: HTMLElement, e: Event) {
       if (!b || !b.ready) break;
       const key = `b:${b.name}`;
       if (ui.mergeAsk !== key) { askMerge(key); break; }
-      ui.mergeAsk = null;
       // In the order the tasks were made; once one leaves the queue, the later ones leave with it.
-      await call('mq:add', bundleMergeOrder(b).map((x) => x.id));
-      renderAll();
+      await sendMerge(bundleMergeOrder(b).map((x) => x.id));
       break;
     }
     case 'pr-merge-all': {
       if (ui.mergeAsk !== '*') { askMerge('*'); break; }
-      ui.mergeAsk = null;
       // One after another, each on the base the one before it left (shared/mergeQueue.ts).
-      await call('mq:add', readyToQueue(S!.tasks, S!.mergeQueue).map((x) => x.id));
-      renderAll();
+      await sendMerge(readyToQueue(S!.tasks, S!.mergeQueue).map((x) => x.id));
       break;
     }
     case 'mq-remove': if (id) await call('mq:remove', id); break;
