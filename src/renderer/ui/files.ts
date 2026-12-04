@@ -47,10 +47,10 @@ function dayText(at: string) {
 const timeText = (at: string) => new Date(at).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
 
 /** A task's heading: it folds its files; its id and title, Worker and day, where it stands, and its count. */
-function groupHead(g: FileGroup, x: Task | undefined, open: boolean, asking: boolean) {
-  const [tone, key] = x ? taskPill(x, handoutState(x, asking)) : ['', null];
+function groupHead(g: FileGroup, x: Task | undefined, open: boolean, waits: boolean, count: number) {
+  const [tone, key] = x ? taskPill(x, handoutState(x, waits)) : ['', null];
   const meta = [g.workerId ?? '', dayText(g.at)].filter(Boolean).join(' · ');
-  return `<div role="heading" aria-level="2"><button type="button" class="tg-h" data-action="files-fold" data-v="${esc(g.taskId)}" aria-expanded="${open}">${sym('s-chev', 'chev')}<span class="m"><b><span class="fg-id">${esc(g.taskId)}</span> ${esc(g.title)}</b><small>${esc(meta)}</small></span>${key ? `<span class="pill"${pillTone(tone)}>${esc(t(key))}</span>` : ''}<small class="n">${g.items.length}</small></button></div>`;
+  return `<div role="heading" aria-level="2"><button type="button" class="tg-h" data-action="files-fold" data-v="${esc(g.taskId)}" aria-expanded="${open}">${sym('s-chev', 'chev')}<span class="m"><b><span class="fg-id">${esc(g.taskId)}</span> ${esc(g.title)}</b><small>${esc(meta)}</small></span>${key ? `<span class="pill"${pillTone(tone)}>${esc(t(key))}</span>` : ''}<small class="n">${count}</small></button></div>`;
 }
 
 function rowHtml(f: FileEntry, task: string[]) {
@@ -76,11 +76,14 @@ export function filesHtml(redraw: () => void) {
   const byTask = new Map<string, string[]>();
   for (const x of s.tasks) byTask.set(x.id, x.files);
   const tasks = new Map(s.tasks.map((x) => [x.id, x]));
-  const asking = new Set(s.decisions.filter((d) => d.status === 'pending' && d.taskId).map((d) => d.taskId));
+  const pending = new Set(s.decisions.filter((d) => d.status === 'pending' && d.taskId).map((d) => d.taskId));
+  // A task's count is of all its files found, not only of the ones on the pages shown so far.
+  const counts = new Map<string, number>();
+  for (const f of list) counts.set(f.taskId, (counts.get(f.taskId) ?? 0) + 1);
   return head + groupFiles(shown.items).map((g) => {
     const open = !ui.filesShut.has(g.taskId);
     const rows = open ? `<div class="group">${g.items.map((f) => rowHtml(f, byTask.get(f.taskId) ?? [])).join('')}</div>` : '';
-    return `<div class="sect tg">${groupHead(g, tasks.get(g.taskId), open, asking.has(g.taskId))}${rows}</div>`;
+    return `<div class="sect tg">${groupHead(g, tasks.get(g.taskId), open, pending.has(g.taskId), counts.get(g.taskId) ?? g.items.length)}${rows}</div>`;
   }).join('') + shown.more;
 }
 
