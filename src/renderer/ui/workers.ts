@@ -235,8 +235,7 @@ export function logHtml(w: Worker, log: WorkerLogItem[], seen = -1) {
   const need = needRowHtml(w);
   return turns.map((u, n) => {
     const last = n === turns.length - 1;
-    const unread = seen > 0 && u.rows.some((r) => r.k === 'line' && r.i >= seen);
-    const open = turnOpen(last, unread, turnChosen(w.id, u.key), !!need);
+    const open = turnOpen(last, turnChosen(w.id, u.key), !!need);
     const ats = u.rows.map((r) => (r.k === 'line' ? log[r.i].ts : r.turn.at));
     const shows = railTimes(ats);
     let prev: WorkerLogItem | null = null;

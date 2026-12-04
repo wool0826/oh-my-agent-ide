@@ -40,8 +40,8 @@ test('workerTimeline: a row shows its time only when its minute is not the one s
   assert.deepEqual(railTimes([at(0), at(30), at(60), at(61), at(200)]), [true, false, true, false, true]);
 });
 
-test('workerTimeline: the last turn and one with unseen lines are open until the user folds or opens one', () => {
-  assert.deepEqual([turnOpen(true, false), turnOpen(false, true), turnOpen(false, false)], [true, true, false]);
-  assert.deepEqual([turnOpen(true, false, false), turnOpen(false, false, true)], [false, true]);
-  assert.deepEqual([turnOpen(true, false, false, true), turnOpen(false, false, false, true)], [true, false]);
+test('workerTimeline: every turn is open until the user folds it; the last stays open while the Worker asks', () => {
+  assert.deepEqual([turnOpen(true), turnOpen(false)], [true, true]);
+  assert.deepEqual([turnOpen(true, false), turnOpen(false, false), turnOpen(false, true)], [false, false, true]);
+  assert.deepEqual([turnOpen(true, false, true), turnOpen(false, false, true)], [true, false]);
 });
