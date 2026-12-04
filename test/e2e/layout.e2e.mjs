@@ -99,6 +99,14 @@ flow('the left rail lists every section in its state colour, jumps to one, follo
   assert.equal(await app.evaluate(`${AT} return on;`), null, 'no section marked while the panel is away');
   await app.click('#side-tabs [data-v="queue"]');
   await app.until(`${AT} return !document.querySelector('#win').classList.contains('side-min') && on === 'queue' && (box.scrollTop > 0 || box.scrollHeight <= box.clientHeight + 2);`, 'the panel open, scrolled to the queue');
+  // The marked section's button again puts the panel away; another one opens it on its own section (T-0256).
+  const marked = await app.evaluate(`${AT} return on;`);
+  await app.click(`#side-tabs [data-v="${marked}"]`);
+  await app.until("document.querySelector('#win').classList.contains('side-min')", 'the panel put away by its marked button');
+  await app.click('#side-tabs [data-v="dec"]');
+  await app.until(`${AT} return !document.querySelector('#win').classList.contains('side-min') && on === 'dec';`, 'the panel open on the decisions');
+  await app.click('#side-tabs [data-v="err"]');
+  await app.until(`${AT} return !document.querySelector('#win').classList.contains('side-min') && on === 'err';`, 'another button: the panel stays open, on the errors');
 });
 
 flow('the sidebar is one column at any width: the selected memo opens in place, and a draft keeps its text and caret', {}, async (app) => {
@@ -259,9 +267,31 @@ flow('the right sidebar\'s rail: every item one press away, in groups, with the 
   assert.equal(await app.evaluate("const r = document.querySelector('#ins-rail').getBoundingClientRect(); return Math.round(innerWidth - r.right) + ' ' + document.querySelector('#ins-tab-tasks .count')?.textContent"), '8 1');
   await app.click('#ins-tab-files');
   await app.until("!document.querySelector('#win').classList.contains('ins-min') && document.querySelector('#ins-panel')?.getAttribute('aria-labelledby') === 'ins-tab-files'", 'the panel open on Files');
+  // The open item's button again puts the panel away; another item's switches with the panel open (T-0256).
+  await app.click('#ins-tab-files');
+  await app.until("document.querySelector('#win').classList.contains('ins-min')", 'the panel put away by its open item');
+  await app.click('#ins-tab-files');
+  await app.until("!document.querySelector('#win').classList.contains('ins-min')", 'the panel open again on Files');
+  await app.click('#ins-tab-memo');
+  await app.until("!document.querySelector('#win').classList.contains('ins-min') && document.querySelector('#ins-panel')?.getAttribute('aria-labelledby') === 'ins-tab-memo'", 'another item: open, on the memos');
   // Other views have no rail: the strip's button is the right sidebar's there.
   await app.click('#views button[data-v="worker"]');
   await app.until("!document.querySelector('#ins-rail').getClientRects().length && !!document.querySelector('#ins-toggle').getClientRects().length", 'the strip\'s button in the Worker view');
+});
+
+flow('a button whose data shows only in the right sidebar opens it when it is put away (T-0256)', { repos: ['billing', 'web'] }, async (app) => {
+  const shut = "document.querySelector('#win').classList.contains('ins-min')";
+  const putAway = async () => {
+    if (!(await app.evaluate(shut))) await app.click('#ins-toggle');
+    await app.until(shut, 'the right sidebar put away');
+  };
+  await app.click('#views button[data-v="repo"]');
+  await putAway();
+  await app.click('#repo-main [data-action="repo-select"][data-id="web"]');
+  await app.until(`!${shut} && document.querySelector('#repo-ins').innerText.includes('web')`, "the repository's details in an open sidebar");
+  await putAway();
+  await app.click('[data-action="repo-add-open"]');
+  await app.until(`!${shut} && !!document.querySelector('#repo-add-url')?.getClientRects().length`, 'the add form in an open sidebar');
 });
 
 flow('step rows grow with the text, link rows take a click 24px high, and a narrow decision card gives its title a line', { repos: ['billing'], settings: { fontSize: 20 } }, async (app) => {

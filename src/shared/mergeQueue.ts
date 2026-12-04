@@ -39,6 +39,21 @@ export function queuedPrs(queue: readonly MergeQueueEntry[]): Set<string> {
   return new Set(queue.filter(active).map((e) => key(e.prUrl)));
 }
 
+/** How long a Merge just confirmed shows as in line while the queue it was sent to has not come back yet. */
+export const MERGE_SENT_MS = 10_000;
+
+/**
+ * What a PR's Merge button says once it was confirmed: its phase in the queue, or "in line" from the click until the
+ * queue shows it (a confirmed merge never falls back to a plain "Merge" while it is on its way). Null: not merging.
+ */
+export function mergeGoing(queue: readonly MergeQueueEntry[], prUrl: string, sentAt: number | undefined, now: number): MergeQueuePhase | null {
+  const e = queue.find((x) => active(x) && key(x.prUrl) === key(prUrl));
+  if (e) return e.phase;
+  if (sentAt === undefined || now - sentAt >= MERGE_SENT_MS) return null;
+  // It already left again (refused at once): the button is back to what it waits for.
+  return queue.some((x) => x.left && key(x.prUrl) === key(prUrl) && Date.parse(x.left.at) >= sentAt) ? null : 'waiting';
+}
+
 /** What "Merge N" adds: the PRs that can be merged now and are not in the queue yet, one task per PR. */
 export function readyToQueue<T extends Parameters<typeof readyToMerge>[0][number]>(tasks: readonly T[], queue: readonly MergeQueueEntry[]): T[] {
   const queued = queuedPrs(queue);

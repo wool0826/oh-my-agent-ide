@@ -17,7 +17,7 @@ import { closeSettings, openSettings } from './settings';
 import { openShortcuts } from './shortcuts';
 import { copyExport, openPublish, saveExport } from './exportMd';
 import { rerun, rerunnable } from './rerun';
-import { hideUsagePop, ms, togglePanel, workerIcon } from './sidebar';
+import { hideUsagePop, ms, showIns, togglePanel, workerIcon } from './sidebar';
 import { openSide } from './side';
 import { openTerm } from './terminal';
 import { RAIL_ICON, RAIL_LABEL } from './rail';
@@ -76,7 +76,7 @@ export function paletteItems(): Cmd[] {
     out.push({ id: `task:${x.id}`, group: t('cmdk.tasks'), title: `${x.id} ${x.title}`, hint: [x.workerId, taskLabel(x), pr, x.summary ? oneLine(x.summary, 90) : ''].filter(Boolean).join(' · '),
       icon: sym(x.prUrl ? 's-pr' : 's-check'), searchOnly: true, run: () => go({ view: 'worker', wSel: x.workerId, wOpen: true, wTab: 'summary' }) });
   }
-  for (const r of s.repos) out.push({ id: `repo:${r.name}`, group: t('nav.repo'), title: r.name, hint: r.description || undefined, icon: sym('s-box'), run: () => go({ view: 'repo', repoSel: r.name }) });
+  for (const r of s.repos) out.push({ id: `repo:${r.name}`, group: t('nav.repo'), title: r.name, hint: r.description || undefined, icon: sym('s-box'), run: () => { go({ view: 'repo', repoSel: r.name }); showIns(); } });
   const panes: [Pane, Key][] = [['accounts', 'set.accounts'], ['general', 'set.general'], ['display', 'set.display'], ['alerts', 'set.alerts'], ['memory', 'set.memory'], ['models', 'set.models']];
   panes.forEach(([pane, key], i) => out.push({ id: `set:${pane}`, group: t('set.title'), title: t(key), hint: t('set.title'), keys: i ? undefined : `${mod},`, icon: sym('s-gear'), run: () => openSettings(pane) }));
   // A merge on GitHub shows within seconds anyway; this is for when it should show now.
