@@ -158,10 +158,11 @@ flow('the tray\'s handle sets its height, the card follows it and its long value
   const auto = await look();
   assert.deepEqual([auto.sized, auto.fold, auto.role, auto.label, auto.fb, auto.clamped], [false, false, 'separator', 'Decision tray height', 'true', false]);
   assert.ok(auto.lines >= 2, `a long value is whole on its lines: ${auto.lines}`);
-  // Dragged up by 120px: that much higher, and the card spreads over it with its buttons at the foot.
+  // Dragged up by 120px: that much higher, or as high as it may be in a short window (a macOS runner's), and the card
+  // spreads over it with its buttons at the foot.
   await app.drag(G, 0, { dy: -120 });
   const up = await look();
-  assert.ok(up.sized && Math.abs(up.h - (auto.h + 120)) <= 4, `dragged: ${auto.h} -> ${up.h}`);
+  assert.ok(up.sized && Math.abs(up.h - Math.min(auto.h + 120, up.max)) <= 4, `dragged: ${auto.h} -> ${up.h} (highest ${up.max})`);
   assert.ok(up.gap > auto.gap, `the gaps grow: ${auto.gap} -> ${up.gap}`);
   // (Under them only the box's and the card's own padding.)
   assert.ok(up.foot >= 0 && up.foot <= 24, `the buttons at the foot: ${up.foot}`);
