@@ -36,6 +36,8 @@ export function setTray(el: HTMLElement, on: boolean, draw: (box: HTMLElement) =
     // From its folded height: the layout takes it in at 0fr first, so the rows grow.
     void getComputedStyle(el).gridTemplateRows;
     el.classList.add('open');
+    // Fitted now as well, not only by the observer: that one waits for a frame, which a window not on screen may not draw.
+    fitTray(el);
     return;
   }
   if (now !== 'closing' || was === 'closing') return;
