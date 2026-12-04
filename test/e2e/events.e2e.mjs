@@ -54,6 +54,7 @@ flow('a run of events is one chip that counts them by kind; failures and limits 
   assert.deepEqual(rows, ['limitPaused', 'failed', 'stalled', 'memory', 'review', 'ci', ['merged', 'started']]);
   const hit = JSON.parse(await app.evaluate(`return JSON.stringify([...document.querySelectorAll('${PANE} .pane-hit')].map((r) => r.dataset.ev));`));
   assert.deepEqual(hit, ['stalled', 'memory', 'review', 'ci', 'merged', 'started']);
+  assert.equal(await app.evaluate(`[...document.querySelectorAll('${PANE} .evrow')].every((r) => r.dataset.nav?.startsWith('ev:') && r.hasAttribute('tabindex'))`), true, 'each row a stop of the list keys');
   assert.equal(await app.evaluate(`getComputedStyle(document.querySelector('${PANE} .pane-hit')).backgroundColor === getComputedStyle(document.querySelector('${PANE} .evrow:not(.pane-hit)')).backgroundColor`), true, 'a ring, no fill');
   assert.equal(await app.evaluate(`document.querySelector('${PANE} .evpair .evrow + .evrow [role="img"]').getAttribute('aria-label')`), 'Then');
   assert.match(await app.evaluate(`document.querySelector('${PANE} .evpair .evrow').innerText.split(/\\s+/).join(' ')`), /^T-0136 Stepper fix 2.* W-05 #203 Merged \d\d:\d\d$/);

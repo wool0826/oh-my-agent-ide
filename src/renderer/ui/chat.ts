@@ -359,14 +359,15 @@ let evFresh = new Set<string>();
 function evBlockHtml(b: EvBlock<ChatItem>) {
   const { calm, need } = chipSplit([...b.rows.flatMap((r) => [r.c, ...r.then]), ...b.pinned]);
   const rows = need.length ? `<div class="evs pin" role="list" aria-label="${esc(t(need.every((c) => c.ev?.k === 'cleared') ? 'evs.list' : 'evs.pinned'))}">${need.map((c) => evRowHtml(c)).join('')}</div>` : '';
-  if (!calm.length) return `<div class="evblk">${rows}</div>`;
-  const from = calm[0].ts, to = calm[calm.length - 1].ts;
+  const blk = `evblk${evFresh.has(b.id) ? ' fresh' : ''}`;
+  if (!calm.length) return `<div class="${blk}">${rows}</div>`;
+  const stamps = calm.map((c) => c.ts).sort(), from = stamps[0], to = stamps[stamps.length - 1];
   const span = clock(from) === clock(to) ? clock(from) : `${clock(from)}–${clock(to)}`;
   const counts = countRows(calm).map((n) => {
     const what = n.kinds.length ? n.kinds.map((k) => t(`evk.${k}` as Key)).join(', ') : t('evs.list');
     return `<span class="evn" data-tip="${esc(what)}">${evIcon(n.icon, n.tone, what)}${n.n}</span>`;
   }).join('');
-  return `<div class="evblk">${chipHtml('events', 'e-stack', t('evs.title', { n: calm.length }), `<span class="evs-n">${counts}</span><span class="evs-at">${span}</span>`, calm.map((c) => c.id))}${rows}</div>`;
+  return `<div class="${blk}">${chipHtml('events', 'e-stack', t('evs.title', { n: calm.length }), `<span class="evs-n">${counts}</span><span class="evs-at">${span}</span>`, calm.map((c) => c.id))}${rows}</div>`;
 }
 
 /** Every event line of the chat held as rows, newest first, each with the events it caused under it (a merge, then the start). */
@@ -1165,7 +1166,11 @@ export function awayHtml() {
     <div class="group"><div class="mini away-counts">${counts}</div>${rows.map(({ task: x, kind }) => `<div tabindex="-1" role="button" class="mini away-row" data-action="open-worker" data-id="${esc(x.workerId ?? '')}" data-focus="away:${esc(x.id)}" data-nav="away:${esc(x.id)}"><b>${esc(x.title)}</b><span class="away-m"><span>${esc(x.workerId ?? '')}${x.prUrl ? ` · PR #${prNum(x.prUrl)}` : ''}</span><i class="pill" data-tone="${pill[kind][0]}">${pill[kind][1]}</i></span></div>`).join('')}${total > rows.length ? `<div class="mini"><span>${t('away.more', { n: total - rows.length })}</span></div>` : ''}</div></div>`;
 }
 
+/** The rail item the ringed rows were picked for: another item lets the ring go, however it was picked. */
+let hitTab: string | null = null;
+
 export function renderChatInspector() {
+  if (ui.paneHit.size && hitTab !== ui.insTab) ui.paneHit = new Set();
   // Not under a row being swiped: drawn once it is let go.
   if (!drawAfterSwipe(renderChatInspector)) return;
   const s = S!;
@@ -1229,6 +1234,7 @@ export function renderChatInspector() {
  */
 export function showPaneRows(ids: Set<string>) {
   ui.paneHit = ids;
+  hitTab = ui.insTab;
   const tab = ui.insTab;
   if (tab === 'tasks' || tab === 'events') {
     const list = tab === 'tasks' ? paneTaskRows().map((r) => [r.x.id]) : paneEvRows().map((r) => [r.c.id, ...r.then.map((x) => x.id)]);
