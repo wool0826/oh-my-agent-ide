@@ -36,6 +36,7 @@ import { markBtnHtml } from './marks';
 import { lineHash } from '../../shared/bookmarks';
 import { panesShown, renderPair } from './split';
 import { setTray } from './tray';
+import { loadTools, renderWsLog, toolsKey, turnChips, wpBodyHtml, wpTabsHtml } from './workerPane';
 
 
 /**
@@ -214,7 +215,9 @@ export function logHtml(w: Worker, log: WorkerLogItem[], seen = -1) {
   if (!log.length) return `<div class="empty-view"><span>${t('ws.empty')}</span></div>${typingHtml(w)}`;
   let html = '';
   let last = 0;
+  const chips = turnChips(w, log);
   log.forEach((it, i) => {
+    html += chips.get(i) ?? '';
     if (seen > 0 && i === seen) html += NEW_FROM;
     const ts = Date.parse(it.ts);
     const gap = ts - last > 30 * 60_000;
@@ -222,7 +225,7 @@ export function logHtml(w: Worker, log: WorkerLogItem[], seen = -1) {
     last = ts;
     html += logItemHtml(it, w.id, i > 0 && !gap ? log[i - 1] : null);
   });
-  return html + typingHtml(w);
+  return html + (chips.get(log.length) ?? '') + typingHtml(w);
 }
 
 const typingHtml = (w: Worker) => (w.status === 'running' || w.status === 'starting' ? `<div class="typing"><span class="dots"><i></i><i></i><i></i></span>${esc(oneLine(w.statusText, 90))}</div>` : '');
@@ -260,6 +263,7 @@ export function renderSession(force = false, older = false) {
   $('#ws-thread').hidden = ui.wTab !== 'chat';
   $('#ws-diff').hidden = ui.wTab !== 'changes';
   $('#ws-sum').hidden = ui.wTab !== 'summary';
+  renderWsLog();
   if (ui.wTab === 'changes') { if (force || !ui.diffs.has(w.id)) renderDiff(w); return; }
   if (ui.wTab === 'summary') { renderSummary(w); return; }
   const log = ui.logs.get(w.id) ?? [];
@@ -270,7 +274,7 @@ export function renderSession(force = false, older = false) {
   if (cut) { log.splice(0, cut); ui.logFrom.set(w.id, (ui.logFrom.get(w.id) ?? 0) + cut); }
   const start = ui.logFrom.get(w.id) ?? 0;
   const loading = ui.loadingOlder.has(w.id);
-  const key = `${lang()}:${w.id}:${start}:${log.length}:${loading}:${w.status}:${w.statusText}`;
+  const key = `${lang()}:${w.id}:${start}:${log.length}:${loading}:${w.status}:${w.statusText}:${toolsKey(w.id)}`;
   if (!force && !older && key === ui.lastLogKey) return;
   ui.lastLogKey = key;
   const seen = !older && ui.logSeen?.wid === w.id ? ui.logSeen.n - start : -1;
@@ -400,13 +404,15 @@ export async function loadDiff(id: string) {
   }
   const w = worker(id);
   if (w && ui.wSel === id && ui.wTab === 'changes') renderDiff(w);
+  // The work pane's Changes count and list.
+  if (w && ui.wSel === id) renderWorkerInspector();
   if (ui.pair?.id === id && ui.pair.tab === 'changes') renderPair(true);
 }
 
 /** A Worker's conversation opens on its last page. */
 export function loadLog(id: string): Promise<void> {
   const p = (async () => {
-    const r = await call<LogPage>('worker:log', id, { limit: PAGE.log });
+    const [r] = await Promise.all([call<LogPage>('worker:log', id, { limit: PAGE.log }), loadTools(id)]);
     if (r) { ui.logs.set(id, r.items); ui.logFrom.set(id, r.start); }
     renderSession(true);
   })().finally(() => { if (loading.get(id) === p) loading.delete(id); });
@@ -583,7 +589,7 @@ export function renderWorkerInspector() {
   const failed = workerState(w, cur) === 'failed';
   // What stopped it, in words: the sidebar row has it only as a tooltip.
   const failText = failed ? plainStatus(w.status === 'error' ? w.statusText || cur?.summary : cur?.summary).split('\n')[0].trim() : '';
-  keepScroll(root, () => { root.innerHTML = `
+  const steps = `
     <div class="ins-h"><b role="heading" aria-level="2">${esc(w.id)}</b>${statusPill(w)}</div>
     ${waitingCardsHtml(w)}
     ${planCardHtml(cur, failed)}
@@ -610,7 +616,11 @@ export function renderWorkerInspector() {
       ${failed ? `<button class="btn" data-action="worker-continue" data-id="${w.id}">${t('wk.continue')}</button>` : ''}
       ${w.status === 'archived' ? `<button class="btn" data-action="worker-unarchive" data-id="${w.id}">${t('wk.restore')}</button>` : workerBusy(w, tasks) ? '' : `<button class="btn" data-action="worker-archive" data-id="${w.id}">${t('wk.archive')}</button>`}
       <button class="btn btn-primary" data-action="worker-msg" data-id="${w.id}">${t('wk.message')}</button>
-    </div>`; });
+    </div>`;
+  // The work pane (T-0254): its tabs over what the picked one holds; Steps is what the sidebar showed before.
+  const sv = stepView(cur ?? null);
+  const body = wpBodyHtml(w, steps);
+  keepScroll(root, () => { root.innerHTML = `${wpTabsHtml(w, sv ? { done: sv.done, total: sv.total } : null)}<div class="wp-body" role="tabpanel" aria-labelledby="wp-tab-${ui.wpTab}">${body}</div>`; });
   tickDecisions(root);
 }
 

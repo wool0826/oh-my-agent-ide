@@ -3,6 +3,7 @@
 import { nameParts } from '../../shared/middleName';
 import { NOTES } from '../../shared/sounds';
 import type { AppState, ChatItem, ClaudeInfo, DiffView, MemoryFile, MemoryHit, Mention, MentionKind, ModelList, PromptPreset, Task, Worker, WorkerLogItem, SoundName, Lang } from '../../shared/types';
+import type { ToolCall } from '../../shared/toolActivity';
 import { splitMentions } from '../../shared/mentions';
 import { currentTask } from '../../shared/currentTask';
 import type { SideView } from '../../shared/side';
@@ -39,6 +40,7 @@ declare global {
       call<T = any>(channel: string, ...args: unknown[]): Promise<T>;
       onState(fn: (msg: StateMsg) => void): void;
       onWorkerLog(fn: (id: string, item: WorkerLogItem) => void): void;
+      onWorkerTools(fn: (id: string, list: ToolCall[]) => void): void;
       onSideState(fn: (v: SideView) => void): void;
       onTermState(fn: (v: TermView) => void): void;
       /** The real terminal (main/pty.ts). */
@@ -176,6 +178,13 @@ export const ui = {
   paneHit: new Set<string>(),
   /** The chat shown as plain lines (the composer's Log button). */
   chatLog: false,
+  /** The open Worker's conversation shown as plain lines with its tool calls (its composer's Log button). */
+  wsLog: false,
+  /** The tab of the work pane beside a Worker's conversation, and the turn a thread chip rings in its Activity (T-0254). */
+  wpTab: 'steps' as 'activity' | 'changes' | 'files' | 'steps',
+  wpHit: null as { wid: string; turn: number } | null,
+  /** Each Worker's tool calls as loaded (worker:tools) and pushed since. */
+  tools: new Map<string, ToolCall[]>(),
   /** Inbox results whose summary is shown in full. */
   resOpen: new Set<string>(),
   lastChatKey: '',

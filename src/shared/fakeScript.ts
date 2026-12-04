@@ -5,7 +5,8 @@ export type FakeStep =
   | { do: 'say'; text: string }
   /** Says the lines of the message it received that contain `match` (what an agent was told, for a test to read). */
   | { do: 'echo'; match: string }
-  | { do: 'tool'; name: string; summary: string }
+  /** A tool call that ends at once; text after " !! " is the error it fails with. */
+  | { do: 'tool'; name: string; summary: string; err?: string }
   /**
    * Asks for a shell command through the real permission path; `pspermission` asks for it as PowerShell.
    * Text after " ## " is the call's `description`, as Claude Code writes it.
@@ -66,7 +67,12 @@ export function parseFakeScript(text: string): FakeStep[] {
     switch (m[1].toLowerCase()) {
       case 'say': if (arg) out.push({ do: 'say', text: arg }); break;
       case 'echo': if (arg) out.push({ do: 'echo', match: arg }); break;
-      case 'tool': if (head) out.push({ do: 'tool', name: head, summary: tail || head }); break;
+      case 'tool': {
+        if (!head) break;
+        const [summary, err] = tail.split(' !! ');
+        out.push({ do: 'tool', name: head, summary: summary.trim() || head, ...(err?.trim() ? { err: err.trim() } : {}) });
+        break;
+      }
       case 'permission': if (arg) out.push(permission(arg)); break;
       case 'pspermission': if (arg) out.push({ ...permission(arg), tool: 'PowerShell' }); break;
       case 'ask': {

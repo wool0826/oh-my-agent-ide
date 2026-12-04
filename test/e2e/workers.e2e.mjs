@@ -634,3 +634,67 @@ flow('the Changes tab marks files as seen, folds them, steps through them by key
   await app.until("!!document.querySelector('#ws-diff .df-b.s')", 'side by side again when wide');
   await app.evaluate("localStorage.removeItem('oma.diffLayout'); return 1;");
 });
+
+flow("the work pane beside a Worker: a turn's tool calls are one chip that rings them in Activity, a changed file is quoted, the log shows the calls (T-0254)", { repos: ['demo'] }, async (app) => {
+  await app.say('@fake task demo Tidy the tax\n@@fake tool Read src/tax.ts\n@@fake tool Bash $ npm test !! exit 1\n@@fake write src/tax.ts export const tax = 1;\n@@fake write notes/tax.md # Tax\n@@fake file notes/tax.md\n@@fake result Done.');
+  await app.until("document.querySelectorAll('#chat-ins .res').length >= 1", 'the task done');
+  const w = (await app.state()).workers[0];
+  await app.size(1400, 900);
+  const row = `#side [data-action="open-worker"][data-id="${w.id}"]`;
+  await app.until(`!!document.querySelector('${row}') || !!document.querySelector('#side [data-action="done-toggle"]')`, 'the Worker row or Done today');
+  if (!(await app.evaluate(`return !!document.querySelector('${row}');`))) await app.click('#side [data-action="done-toggle"]');
+  await app.until(`!!document.querySelector('${row}')`, 'the Worker row');
+  await app.click(row);
+
+  // The thread: one chip for the turn's calls, with what failed; the pane opens on Steps.
+  const CHIP = '#ws-thread .c-act[data-action="wp-turn"]';
+  await app.until(`!!document.querySelector('${CHIP}')`, 'the turn chip');
+  assert.equal(await app.evaluate(`document.querySelectorAll('${CHIP}').length`), 1);
+  assert.match(await app.evaluate(`document.querySelector('${CHIP}').innerText.split(/\\s+/).join(' ')`), /^Tools 4 Read · Bash · Write 2 1 failed \d/);
+  assert.equal(await app.evaluate("document.querySelector('#wp-tab-steps').getAttribute('aria-selected')"), 'true');
+  await app.until("[...document.querySelectorAll('#wk-ins .wp-tabs [role=tab]')].map((b) => b.innerText.split(/\\s+/).join(' ')).join('|') === 'Activity|Changes 2|Files 1|Steps'", 'the tabs with their counts');
+
+  // The chip: Activity, its turn ringed, a call per row, the failure with its error.
+  await app.click(CHIP);
+  await app.until("document.querySelector('#wp-tab-activity')?.getAttribute('aria-selected') === 'true' && !!document.querySelector('#wk-ins .wp-turn.pane-hit')", 'the turn ringed in Activity');
+  const calls = JSON.parse(await app.evaluate("return JSON.stringify([...document.querySelectorAll('#wk-ins .pane-hit .wp-call')].map((r) => [r.querySelector('b').innerText, r.querySelector('.wp-arg').innerText, r.classList.contains('err')]));"));
+  assert.deepEqual(calls, [['Read', 'src/tax.ts', false], ['Bash', '$ npm test', true], ['Write', 'src/tax.ts', false], ['Write', 'notes/tax.md', false]]);
+  assert.equal(await app.evaluate("document.querySelector('#wk-ins .wp-call.err .pill').innerText.trim()"), 'exit 1');
+  assert.match(await app.evaluate("document.querySelector('#wk-ins .pane-hit .wp-th').innerText.split(/\\s+/).join(' ')"), /^Turn 1 \d\d:\d\d · 1 failed · \d/);
+  assert.equal(await app.evaluate(`const g = document.createElement('section'); g.className = 'group wp-turn'; document.querySelector('#wk-ins .wp-body').append(g);
+    const same = getComputedStyle(document.querySelector('#wk-ins .pane-hit')).backgroundColor === getComputedStyle(g).backgroundColor; g.remove(); return same;`), true, 'a ring, no fill');
+  // Another tab lets the ring go.
+  await app.click('#wp-tab-files');
+  await app.click('#wp-tab-activity');
+  await app.until("!!document.querySelector('#wk-ins .wp-turn') && !document.querySelector('#wk-ins .pane-hit')", 'no ring once another tab was picked');
+
+  // Changes: the file with its counts; its quote goes into the composer, a click on it opens it in the Changes tab.
+  await app.click('#wp-tab-changes');
+  await app.until("document.querySelectorAll('#wk-ins .wp-file').length === 2", 'the changed files');
+  const TAX = '#wk-ins .wp-fp[data-path="src/tax.ts"]';
+  assert.match(await app.evaluate(`document.querySelector('${TAX}').closest('.wp-file').innerText.split(/\\s+/).join(' ')`), /^A tax\.ts src \+1 −0$/);
+  await app.click('#wk-ins .wp-file [data-action="wp-cite"][data-path="src/tax.ts"]');
+  assert.equal(await app.evaluate("document.querySelector('#ws-input').value"), 'src/tax.ts +1 −0 ');
+  await app.click(TAX);
+  await app.until("document.querySelector('#ws-tab-changes')?.getAttribute('aria-selected') === 'true' && !!document.querySelector('#ws-diff .df')", 'the Changes tab');
+
+  // Files: what the task made.
+  await app.click('#wp-tab-files');
+  await app.until("!!document.querySelector('#wk-ins .wp-fl')", 'the file row');
+  assert.equal(await app.evaluate("document.querySelector('#wk-ins .wp-fl').innerText.trim()"), 'tax.md');
+
+  // The log: the conversation with the calls, the failure under its call; the thread comes back.
+  await app.click('#ws-tab-chat');
+  await app.click('#ws-logbtn');
+  await app.until("!document.querySelector('#ws-log').hidden && document.querySelector('#ws-thread').hidden", 'the log shown');
+  const log = await app.evaluate("document.querySelector('#ws-log').textContent");
+  assert.match(log, /^ {2}\d\d:\d\d {2}Bash {2}\$ npm test\n {8}✗ exit 1$/m);
+  assert.match(log, /^ {2}\d\d:\d\d {2}Read {2}src\/tax\.ts$/m);
+  await app.click('#ws-logbtn');
+  await app.until("document.querySelector('#ws-log').hidden && !document.querySelector('#ws-thread').hidden", 'the thread back');
+
+  // A narrow window: the pane's rows stay inside it.
+  await app.click(CHIP);
+  await app.size(900, 760);
+  await app.until("const ins = document.querySelector('#wk-ins'); return ins.offsetWidth === 0 || ins.scrollWidth <= ins.clientWidth;", 'nothing runs out sideways at 900px');
+});

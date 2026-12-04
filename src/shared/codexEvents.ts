@@ -13,6 +13,9 @@ export interface CodexItem {
   server?: string;
   tool?: string;
   query?: string;
+  /** Set on item/completed: completed, failed or declined. */
+  status?: string;
+  exitCode?: number | null;
 }
 
 export interface CodexUsage {

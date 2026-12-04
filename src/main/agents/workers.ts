@@ -38,6 +38,7 @@ import * as plans from './workers/plans';
 import * as queue from './workers/queue';
 import * as questions from './workers/questions';
 import * as results from './workers/results';
+import { toolLog } from '../toolLog';
 
 // The Workers: their state, their sessions and the methods the rest of the app calls. What happens on each kind of
 // event is in the area files under workers/ (permissions, questions, plans, results, queue, messages, cancel,
@@ -178,8 +179,8 @@ export class WorkerManager {
     // Codex has no tool hooks: the steps reminder is added to the turn in progress instead (Claude: stepsReminderHook).
     const codexEvents: SessionEvents = {
       ...events,
-      onTool: (name, summary) => {
-        events.onTool?.(name, summary);
+      onTool: (name, summary, id) => {
+        events.onTool?.(name, summary, id);
         const task = this.currentTask(w);
         const text = stepsReminder(this.stepless, task, name);
         const cs = this.sessions.get(w.id);
@@ -246,7 +247,8 @@ export class WorkerManager {
         w.statusText = oneLine(text, 140);
         this.touch(w);
       },
-      onTool: (_name, summary) => { w.statusText = summary; store.changed(); },
+      onTool: (name, summary, id) => { w.statusText = summary; toolLog.start(w.id, { id, name, summary }); store.changed(); },
+      onToolEnd: (id, err) => toolLog.end(w.id, id, err),
       onArtifactComment: (e) => store.log(w.id, 'event', artifactCommentLine(t, e)),
       onContext: (n) => { w.contextTokens = n; },
       onSpend: (turn, session) => {
@@ -262,8 +264,12 @@ export class WorkerManager {
         // A turn starts or ends: what the Worker said before belongs to another turn.
         this.said.delete(w.id);
         // A compaction ends before the session goes idle; one cut short by an error or a closed session ends here.
-        if (st !== 'busy') w.compactingSince = null;
+        if (st !== 'busy') {
+          w.compactingSince = null;
+          toolLog.endOpen(w.id, stopped ? 'stopped' : st === 'error' ? 'error' : null);
+        }
         if (st === 'busy') {
+          toolLog.turnStarts(w.id);
           if (w.status !== 'waiting') w.status = 'running';
           w.stalledAt = null;
         } else if (st === 'idle' && !stopped && this.pendingText(w)) {

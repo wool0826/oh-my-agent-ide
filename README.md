@@ -12,7 +12,7 @@ A desktop app where one Dispatcher hands your requests to Claude Code (and Codex
 ## Features
 
 - **Dispatcher and Workers**: requests become tasks for up to 3 Workers at once (1–8), queued, routed to a Worker that knows the repository, one task per repository for cross-repository changes.
-- **Work pane**: tasks, results, events and automatic answers beside the Dispatcher chat; in the thread they are one-line chips that open their rows, and a log button shows the conversation as plain lines.
+- **Work pane**: tasks, results, events and automatic answers beside the Dispatcher chat; in the thread they are one-line chips that open their rows, and a log button shows the conversation as plain lines. Beside a Worker: its tool calls by turn, its changed files (quoted into the message with a click), its files and its steps; each turn's calls are one chip in its conversation.
 - **Decision tray**: permissions, plans and questions rise over the chat's composer with the reason each needs you; "Allow for this task"; always-ask rules for risky actions.
 - **PRs**: self-review before a PR, CI and conflict fixes on the same branch, a merge queue that merges one PR at a time.
 - **Review**: Changes tab with line comments and checkpoints, before/after screenshots on result cards, a task board, Workers side by side.

@@ -51,8 +51,10 @@ import { renderSleep, setSleep } from './ui/sleep';
 import { copyValue, folderThere, loadEditors, openFolder, openMenuHtml, revealLabel, rowOpenItems } from './ui/openWith';
 import { recheckFiles, setFilesBy } from './ui/files';
 import { bindMarks, loadMarks, openMark, removeMark, toggleMark } from './ui/marks';
-import { besideKey, bindPanes, closePaneOf, keepPanes, openBesideOf, paneKey, renderPair, toggleBesideKey } from './ui/split';
+import { besideKey, bindPanes, closePaneOf, keepPanes, openBesideOf, paneKey, renderPair, selectOther, toggleBesideKey } from './ui/split';
 import { bindDiffKeys, foldAll, goTo, setLayout, setSeen, showFocused, startFileComment, toggleFold, watchDiffWidth } from './ui/diffView';
+import { citeText, renderWsLog, staleDiff } from './ui/workerPane';
+import { editsEnded } from '../shared/toolActivity';
 import { closePublish, copyExport, exportMenuHtml, exportPartChanged, openPublish, publishGo, publishOpen, saveExport } from './ui/exportMd';
 import { closeSkillPr, openSkillPr, skillGo, skillNameTyped, skillPicked, skillPrOpen } from './ui/skillPr';
 import { applyPanels, bindSideRail, boardRail, closeDrawer, jumpTo, pingDecisions, hideUsagePop, hideUsageSoon, hoverUsage, renderAccountsOff, renderSidebar, renderUsage, showUsagePop, togglePanel, toggleUsagePin, usagePop } from './ui/sidebar';
@@ -599,6 +601,39 @@ export async function act(el: HTMLElement, e: Event) {
     case 'select-worker': openWorker(id); break;
     case 'close-session': go({ wOpen: false }); break;
     case 'ws-tab': go({ wTab: el.dataset.v as Screen['wTab'] }); break;
+    // The work pane beside a Worker's conversation (T-0254, ui/workerPane.ts).
+    case 'wp-tab': ui.wpTab = (['activity', 'changes', 'files', 'steps'] as const).find((v) => v === el.dataset.v) ?? 'steps'; ui.wpHit = null; renderWorkerInspector(); $<HTMLElement>(`#wp-tab-${ui.wpTab}`)?.focus(); break;
+    case 'wp-turn': {
+      // A chip in the pane beside: that pane becomes the selected one first.
+      if (id && id !== ui.wSel && ui.pair?.id === id) selectOther();
+      if (!ui.wSel || id !== ui.wSel) break;
+      ui.wpTab = 'activity';
+      ui.wpHit = { wid: ui.wSel, turn: Number(el.dataset.v) };
+      if (ui.insMin) togglePanel('ins');
+      renderWorkerInspector();
+      document.querySelector<HTMLElement>('#wk-ins .pane-hit')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      break;
+    }
+    case 'wp-diff': {
+      const w = worker(ui.wSel);
+      if (!w || !el.dataset.path) break;
+      go({ wTab: 'changes' });
+      goTo(w, `${w.id}:${el.dataset.path}`);
+      renderDiff(w);
+      showFocused();
+      break;
+    }
+    case 'wp-cite': {
+      const w = worker(ui.wSel);
+      if (!w || !el.dataset.path) break;
+      const input = $<HTMLTextAreaElement>('#ws-input');
+      input.value = `${input.value.trimEnd()}${input.value.trim() ? ' ' : ''}${citeText(w, el.dataset.path)} `;
+      input.dispatchEvent(new Event('input'));
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+      break;
+    }
+    case 'ws-log': ui.wsLog = !ui.wsLog; renderWsLog(true); if (!ui.wsLog) renderSession(true); break;
     case 'sum-scope': ui.sumScope = el.dataset.v === 'week' ? 'week' : 'worker'; renderSession(); break;
     case 'perm-filter': ui.permFilter = el.dataset.v === 'allowed' || el.dataset.v === 'denied' ? el.dataset.v : 'all'; renderSession(); break;
     case 'diff-refresh': ui.diffs.delete(id); renderSession(true); break;
@@ -1881,6 +1916,16 @@ export function init() {
     if (ui.view === 'worker' && ui.wOpen && ui.wSel === id && item.from !== 'user') announce(item.text);
     if (ui.view === 'worker' && ui.wSel === id) renderSession();
     if (ui.view === 'worker' && ui.pair?.id === id) renderPair();
+  });
+  ide.onWorkerTools((id, list) => {
+    // Only for a conversation already opened: the rest load theirs when they open.
+    if (!ui.tools.has(id)) return;
+    const was = ui.tools.get(id) ?? [];
+    ui.tools.set(id, list);
+    if (editsEnded(was, list)) staleDiff(id);
+    if (ui.view !== 'worker') return;
+    if (ui.wSel === id) { renderSession(); renderWsLog(); if (ui.wpTab === 'activity') renderWorkerInspector(); }
+    if (ui.pair?.id === id) renderPair();
   });
   ide.onOpenResult(gotoResult);
   ide.onUsageOpen(() => { if (!usagePop.pinned) toggleUsagePin(false); });

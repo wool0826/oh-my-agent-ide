@@ -30,6 +30,13 @@ test('a task step carries its Worker script from the @@fake lines under it', () 
   ]);
 });
 
+test('a tool step can say the error it fails with', () => {
+  assert.deepEqual(parseFakeScript('@fake tool Bash $ npm test !! exit 1\n@fake tool Read'), [
+    { do: 'tool', name: 'Bash', summary: '$ npm test', err: 'exit 1' },
+    { do: 'tool', name: 'Read', summary: 'Read' },
+  ]);
+});
+
 test('what cannot be read is skipped, not guessed', () => {
   assert.deepEqual(parseFakeScript('@fake dance now\n@fake ask Only one option | A\n@fake permission\n@@fake result orphan\nplain text'), []);
   assert.equal(fakeReport([]), '');
