@@ -294,7 +294,7 @@ flow('step rows grow with the text, link rows take a click 24px high, and a narr
       const r = el.getBoundingClientRect();
       const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
       const hit = (y) => { const t = document.elementFromPoint(cx, y); return !!t && (t === el || el.contains(t)); };
-      out.push((el.dataset.action || 'link') + ' ' + Math.round(r.height) + ' ' + (hit(cy - 11) && hit(cy + 11)));
+      out.push((el.dataset.action || 'link') + ' ' + Math.round(r.height) + ' ' + (hit(cy - 11) && hit(cy + 11)) + (hit(cy - 11) && hit(cy + 11) ? '' : ' [' + [cy - 11, cy + 11].map((y) => { const x = document.elementFromPoint(cx, y); return x ? x.tagName + '.' + String(x.className).split(' ')[0] : '-'; }) + ' y' + Math.round(r.top) + ' form' + Math.round(form) + ' top' + Math.round(top) + ' st' + th.scrollTop + '/' + (th.scrollHeight - th.clientHeight) + ']'));
     }
     return out.join(', ');`);
   assert.ok(hits.length > 0 && !hits.includes('false'), hits);
