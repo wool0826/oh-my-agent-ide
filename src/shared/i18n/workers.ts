@@ -114,6 +114,7 @@ export const en = {
   'wp.outputs': 'Outputs',
   'wp.cite': 'Quote in the message',
   'wp.chip': 'Tools {n}',
+  'tl.earlier': 'Earlier',
 
   // Why a queued task waits (shared/queueWhy.ts) and its card in the Worker view.
   'q.title': 'Waiting',
@@ -317,6 +318,7 @@ export const ko: Record<keyof typeof en, string> = {
   'wp.outputs': '산출물',
   'wp.cite': '메시지에 인용',
   'wp.chip': '도구 {n}',
+  'tl.earlier': '이전',
 
   'q.title': '대기 중',
   'q.why': '이유',

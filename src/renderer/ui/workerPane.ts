@@ -119,20 +119,18 @@ export function wpBodyHtml(w: Worker, steps: string) {
   return ui.wpTab === 'activity' ? activityHtml(w) : ui.wpTab === 'changes' ? changesHtml(w) : ui.wpTab === 'files' ? filesHtml(w) : steps;
 }
 
-/** The chip of a turn in the thread: how many calls, how many failed, how long; it opens the turn in Activity. */
-function chipHtml(wid: string, tr: ToolTurn) {
-  const tone = tr.failed ? 'c-red' : tr.end ? 'c-blue' : 'c-orange';
-  const sum = [toolNames(tr.calls), tr.failed ? t('wp.failed', { n: tr.failed }) : '', turnTook(tr)].filter(Boolean).map((s) => `<span>${esc(s)}</span>`).join('');
-  return `<button type="button" class="c-act" data-action="wp-turn" data-id="${esc(wid)}" data-v="${tr.turn}">${sym('s-term', tone)}<b>${esc(t('wp.chip', { n: tr.calls.length }))}</b><span class="c-sum">${sum}</span>${CHEV}</button>`;
+/** A burst of tool calls on the thread's rail: how many, how many failed, how long; it opens the turn in Activity. */
+export function burstHtml(wid: string, tr: ToolTurn) {
+  const icon = tr.end ? sym('s-term', tr.failed ? 'c-red' : '') : `<span class="sq-spin" role="img" aria-label="${esc(t('wp.running'))}"></span>`;
+  const part = (s: string, cls = '') => (s ? `<span${cls ? ` class="${cls}"` : ''}>${esc(s)}</span>` : '');
+  const sum = part(toolNames(tr.calls), 'names') + part(tr.failed ? t('wp.failed', { n: tr.failed }) : '', 'err') + part(turnTook(tr));
+  return `<button type="button" class="c-act h-burst" data-action="wp-turn" data-id="${esc(wid)}" data-v="${tr.turn}">${icon}<b>${esc(t('wp.chip', { n: tr.calls.length }))}</b><span class="c-sum">${sum}</span>${CHEV}</button>`;
 }
 
-/** Where each turn's chip goes in a conversation of `log` (the loaded page), by index of the line it stands before. */
-export function turnChips(w: Worker, log: WorkerLogItem[]): Map<number, string> {
-  const out = new Map<number, string>();
+/** Where each turn of tool calls stands in a conversation of `log` (the loaded page), by index of the line it precedes. */
+export function turnBursts(w: Worker, log: WorkerLogItem[]): Map<number, ToolTurn[]> {
   const calls = toolsOf(w.id);
-  if (!calls.length) return out;
-  for (const [i, turns] of turnPlaces(log.map((l) => l.ts), toolTurns(calls), (ui.logFrom.get(w.id) ?? 0) === 0)) out.set(i, turns.map((tr) => chipHtml(w.id, tr)).join(''));
-  return out;
+  return calls.length ? turnPlaces(log.map((l) => l.ts), toolTurns(calls), (ui.logFrom.get(w.id) ?? 0) === 0) : new Map();
 }
 
 /** A key that changes when the chips would: the calls, and the last one's end. */

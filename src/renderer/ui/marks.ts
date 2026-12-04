@@ -6,6 +6,7 @@ import { $, call, esc, markReplyTarget, paged, S, sym, t, toast, ui, when } from
 import { go } from './history';
 import { jumpToChat } from './palette';
 import { logLoaded, olderLog } from './workers';
+import { openTurnOf } from './timeline';
 
 const PAGE_MARKS = 60;
 
@@ -143,6 +144,7 @@ export async function openMark(id: string, redraw: () => void): Promise<boolean>
   const el = $('#ws-thread').querySelector<HTMLElement>(`[data-action="mark"][data-mk="${CSS.escape(bookmarkKey(b))}"]`)?.closest<HTMLElement>('.bline');
   if (!el) { toast(t('marks.gone'), true); return false; }
   ring('ws', `log:${b.line?.ts ?? ''}`);
+  openTurnOf(el);
   el.scrollIntoView({ block: 'center' });
   return true;
 }

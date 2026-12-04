@@ -698,3 +698,65 @@ flow("the work pane beside a Worker: a turn's tool calls are one chip that rings
   await app.size(900, 760);
   await app.until("const ins = document.querySelector('#wk-ins'); return ins.offsetWidth === 0 || ins.scrollWidth <= ins.clientWidth;", 'nothing runs out sideways at 900px');
 });
+
+flow("a Worker's conversation is a timeline: a turn for each request, folded but the last, its rows on a rail, the waiting question one row that goes to its card (T-0258)", { repos: ['demo'] }, async (app) => {
+  await app.say('@fake task demo Tidy the tax\n@@fake tool Read src/tax.ts\n@@fake tool Bash $ npm test !! exit 1\n@@fake say The rounding test failed.\n@@fake result Done.');
+  await app.until("return (await window.ide.call('state')).tasks.some((t) => t.status === 'done')", 'the task done');
+  const w = (await app.state()).workers[0];
+  await app.evaluate(`await window.ide.call('worker:send', ${JSON.stringify(w.id)}, 'Round half up.\\n@fake tool Edit src/tax.ts\\n@fake say Half up now.\\n@fake ask Open the PR now? | Open | Wait', []); return 1;`);
+  await app.until("return (await window.ide.call('state')).decisions.some((d) => d.status === 'pending')", 'the question');
+  await app.size(1400, 900);
+  await app.click('button[data-v="worker"]');
+  const row = `#wk-list [data-action="select-worker"][data-id="${w.id}"]`;
+  await app.until(`!!document.querySelector('${row}')`, 'the Worker row');
+  await app.click(row);
+  await app.until("document.querySelectorAll('#ws-thread > .turn').length === 2 && !!document.querySelector('#ws-thread .h-need')", 'two turns and the question row');
+
+  // The heads: what was asked, the tools and failures, the Worker's state on the last only; the last alone is open.
+  const heads = JSON.parse(await app.evaluate(`return JSON.stringify([...document.querySelectorAll('#ws-thread > .turn > .turn-h')].map((h) => ({
+    title: h.querySelector('b').innerText, cnt: h.querySelector('.cnt').innerText.split(/\\s+/).join(' '), pill: !!h.querySelector('.pill'),
+    open: h.getAttribute('aria-expanded'), hidden: document.getElementById(h.getAttribute('aria-controls')).hidden, time: /^\\d\\d:\\d\\d$/.test(h.querySelector('time').innerText) })));`));
+  assert.deepEqual(heads, [
+    { title: '[Task T-0001] Tidy the tax', cnt: 'Tools 2 1 failed', pill: false, open: 'false', hidden: true, time: true },
+    { title: 'Round half up.', cnt: 'Tools 1', pill: true, open: 'true', hidden: false, time: true },
+  ]);
+  // The last turn's rows on the rail: the request, the Worker's words, its burst, the question; each with its dot.
+  const dots = await app.evaluate("[...document.querySelectorAll('#ws-thread > .turn:last-of-type .turn-b > .e')].map((e) => [...e.classList].find((c) => c.startsWith('e-'))).join(' ')");
+  // The burst's place among the Worker's rows follows its calls' times, which the fake agent gives in the same moment.
+  assert.match(dots, /^e-me ((e-say|e-tool) )+e-ask$/);
+  assert.equal(dots.split(' ').filter((d) => d === 'e-tool').length, 1, dots);
+  assert.equal(await app.evaluate("!!document.querySelector('#ws-thread > .turn:last-of-type .e-me .bub.me')"), true, 'the request is a card on the rail');
+
+  // A head opens its turn, which stays open when the thread is drawn again.
+  await app.click('#ws-thread > .turn:first-of-type > .turn-h');
+  await app.until("document.querySelector('#ws-thread > .turn:first-of-type > .turn-h').getAttribute('aria-expanded') === 'true' && !document.querySelector('#ws-thread > .turn:first-of-type > .turn-b').hidden", 'the first turn open');
+  assert.equal(await app.evaluate("document.querySelector('#ws-thread > .turn:first-of-type .e-err .h-burst[data-action=\"wp-turn\"]') !== null"), true, 'the failed burst has a red dot and opens Activity');
+  await app.evaluate("document.querySelector('[data-v=\"changes\"]#ws-tab-changes').click(); return 1;");
+  await app.click('#ws-tab-chat');
+  await app.until("!!document.querySelector('#ws-thread > .turn') && !document.querySelector('#ws-thread > .turn:first-of-type > .turn-b').hidden", 'still open after a redraw');
+
+  // The question's row takes the keyboard to its card.
+  await app.click('#ws-thread .h-need');
+  await app.until("!!document.activeElement?.closest('#ws-tray .dec')", 'the focus on the card in the tray');
+  // While the question waits, the last turn holds its row and stays open when folded and drawn again.
+  await app.click('#ws-thread > .turn:last-of-type > .turn-h');
+  await app.evaluate("document.querySelector('[data-v=\"changes\"]#ws-tab-changes').click(); return 1;");
+  await app.click('#ws-tab-chat');
+  await app.until("const b = document.querySelector('#ws-thread > .turn:last-of-type > .turn-b'); return !!b && !b.hidden && !!b.querySelector('.h-need');", 'the last turn open with the question');
+
+  // Found words in a folded turn: the turn opens to show the current match, and every match has its tick.
+  await app.click('#ws-thread > .turn:first-of-type > .turn-h');
+  await app.until("document.querySelector('#ws-thread > .turn:first-of-type > .turn-b').hidden", 'the first turn folded');
+  await app.evaluate("document.querySelector('#ws-input').focus(); return 1;");
+  await app.key('KeyF', 'f', 70, 2);
+  await app.until("document.activeElement?.id === 'cmdk-q'", 'the palette opened by Ctrl+F');
+  await app.evaluate("const q = document.querySelector('#cmdk-q'); q.value = 'rounding test'; q.dispatchEvent(new Event('input', { bubbles: true })); return 1;");
+  await app.until("const el = [...document.querySelectorAll('.cmdk-it')].find((x) => x.innerText.includes('rounding test failed')); el?.click(); return !!el;", 'the Worker line among the results', 20_000);
+  await app.until(`const cur = document.querySelector('#ws-thread mark.find.cur'), b = cur?.closest('.turn-b');
+    return !!b && !b.hidden && b === document.querySelector('#ws-thread > .turn:first-of-type > .turn-b') && document.querySelectorAll('.find-ticks i').length === document.querySelectorAll('#ws-thread mark.find').length;`, 'the match shown in its opened turn');
+  await app.key('Escape', 'Escape', 27);
+
+  // A narrow window: the rail stays inside the thread.
+  await app.size(900, 760);
+  await app.until("const th = document.querySelector('#ws-thread'); return th.offsetWidth > 0 && th.scrollWidth <= th.clientWidth;", 'nothing runs out sideways at 900px');
+});

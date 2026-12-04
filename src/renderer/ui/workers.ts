@@ -22,12 +22,12 @@ import { stepView, type StepView } from '../../shared/steps';
 import { askLine, plainStatus, stateCounts, workerLine, workerState, type WorkerState } from '../../shared/workerState';
 import { PAGE, threadStart } from '../../shared/paging';
 import { type WorkerFilter } from '../../shared/history';
-import { decisionHint, decisionHtml, prBadges, trayHeadHtml, reportLinkHtml, resultFoot, resultParts, tickDecisions, updateSendButton, zonesHtml } from './chat';
+import { clock, decisionHint, decisionHtml, prBadges, trayHeadHtml, reportLinkHtml, resultFoot, resultParts, tickDecisions, updateSendButton, zonesHtml } from './chat';
 import { linkUrl, linkify, reportLinks, shortUrls } from '../../shared/linkify';
 import { openPop } from './controls';
 import { layerClose, layerOpen } from './layer';
 import { sentFiles, shotsOf } from './shotview';
-import { $, acctLabel, ago, agoText, base, call, errText, esc, finishedToday, hhmm, ic, ide, inline, k, keepInputs, keepScroll, lang, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask } from './core';
+import { $, acctLabel, ago, agoText, base, call, errText, esc, finishedToday, hhmm, ic, ide, inline, k, keepInputs, keepScroll, lang, locale, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask } from './core';
 import { jumpAfterDraw, jumpHasFocus } from './jump';
 import { grantsHtml } from './repos';
 import { workerIcon } from './sidebar';
@@ -36,7 +36,9 @@ import { markBtnHtml } from './marks';
 import { lineHash } from '../../shared/bookmarks';
 import { panesShown, renderPair } from './split';
 import { setTray } from './tray';
-import { loadTools, renderWsLog, toolsKey, turnChips, wpBodyHtml, wpTabsHtml } from './workerPane';
+import { burstHtml, loadTools, renderWsLog, toolsKey, turnBursts, wpBodyHtml, wpTabsHtml } from './workerPane';
+import { lineDot, railTimes, timelineTurns, toolsDot, turnOpen, type TlDot } from '../../shared/workerTimeline';
+import { turnChosen } from './timeline';
 
 
 /**
@@ -207,25 +209,53 @@ export function logItemHtml(it: WorkerLogItem, wid: string, prev: WorkerLogItem 
   }
 }
 
+/** A row on the timeline's rail: its time, its dot and what it shows. */
+const railRow = (dot: TlDot, time: string, inner: string) => `<div class="e e-${dot}"><time>${time}</time><span class="nd" aria-hidden="true"><i></i></span><div class="ec">${inner}</div></div>`;
+
+/** The decision the Worker waits on, as a row that takes the keyboard to its card in the tray. */
+function needRowHtml(w: Worker) {
+  const d = S ? workerDecisions(S.decisions, w.id)[0] : undefined;
+  return d ? railRow('ask', '', `<button type="button" class="h-need" data-action="tl-need" data-id="${esc(w.id)}">${sym('s-bell')}<span class="tt">${esc(oneLine(askLine(d), 160))}</span>${sym('s-down')}</button>`) : '';
+}
+
+/** A turn's time: the hour today, the day before it on another day (its rows show only the hour). */
+const turnTime = (iso: string) => (new Date(iso).toDateString() === new Date().toDateString() ? clock(iso) : `${new Date(iso).toLocaleDateString(locale(), { month: 'short', day: 'numeric' })} ${clock(iso)}`);
+
+/** A turn's title: the first line of the request that started it. */
+const turnTitle = (it: WorkerLogItem | undefined) => (it ? oneLine(it.text.split('\n').find((l) => l.trim()) ?? '', 160) : t('tl.earlier'));
+
 /**
- * A Worker's conversation as loaded: a time stamp after a pause, "new from here" at `seen`, and what it is doing now
- * while it runs. The pane beside the selected one draws its Worker's with it too (ui/panes.ts).
+ * A Worker's conversation as loaded, as a timeline (T-0258, W1): a turn for each request, its head folding it, and its
+ * lines, tool bursts, the decision waited on and what the Worker is doing now as rows on a rail; "new from here" at
+ * `seen`. The pane beside the selected one draws its Worker's with it too (ui/split.ts).
  */
 export function logHtml(w: Worker, log: WorkerLogItem[], seen = -1) {
   if (!log.length) return `<div class="empty-view"><span>${t('ws.empty')}</span></div>${typingHtml(w)}`;
-  let html = '';
-  let last = 0;
-  const chips = turnChips(w, log);
-  log.forEach((it, i) => {
-    html += chips.get(i) ?? '';
-    if (seen > 0 && i === seen) html += NEW_FROM;
-    const ts = Date.parse(it.ts);
-    const gap = ts - last > 30 * 60_000;
-    if (gap) html += `<span class="stamp">${hhmm(it.ts)}</span>`;
-    last = ts;
-    html += logItemHtml(it, w.id, i > 0 && !gap ? log[i - 1] : null);
-  });
-  return html + (chips.get(log.length) ?? '') + typingHtml(w);
+  const turns = timelineTurns(log, turnBursts(w, log));
+  const need = needRowHtml(w);
+  return turns.map((u, n) => {
+    const last = n === turns.length - 1;
+    const unread = seen > 0 && u.rows.some((r) => r.k === 'line' && r.i >= seen);
+    const open = turnOpen(last, unread, turnChosen(w.id, u.key), !!need);
+    const ats = u.rows.map((r) => (r.k === 'line' ? log[r.i].ts : r.turn.at));
+    const shows = railTimes(ats);
+    let prev: WorkerLogItem | null = null;
+    let body = '';
+    u.rows.forEach((r, j) => {
+      const time = shows[j] ? clock(ats[j]) : '';
+      if (r.k === 'tools') { prev = null; body += railRow(toolsDot(r.turn), time, burstHtml(w.id, r.turn)); return; }
+      const it = log[r.i];
+      if (seen > 0 && r.i === seen) body += NEW_FROM;
+      const who = it.from === 'user' && prev?.from !== 'user' ? `<span class="who">${esc(t('chat.you'))}</span>` : '';
+      body += railRow(lineDot(it), time, who + logItemHtml(it, w.id, prev));
+      prev = it;
+    });
+    if (last) body += need + (typingHtml(w) && railRow('run', '', typingHtml(w)));
+    const id = `tl-${w.id}-${n}`;
+    const count = (u.tools ? `<span>${esc(t('wp.chip', { n: u.tools }))}</span>` : '') + (u.failed ? `<span class="err">${esc(t('wp.failed', { n: u.failed }))}</span>` : '');
+    const head = `<button type="button" class="turn-h" data-action="tl-turn" aria-expanded="${open}" aria-controls="${id}"><svg class="chev" aria-hidden="true"><use href="#s-chev"/></svg><b>${esc(turnTitle(u.req === null ? undefined : log[u.req]))}</b>${last ? statusPill(w) : ''}<span class="cnt">${count}</span><time datetime="${esc(u.at)}" data-tip="${esc(hhmm(u.at))}">${esc(turnTime(u.at))}</time></button>`;
+    return `<section class="turn" data-wid="${esc(w.id)}" data-key="${esc(u.key)}">${head}<div class="turn-b" id="${esc(id)}"${open ? '' : ' hidden'}>${body}</div></section>`;
+  }).join('');
 }
 
 const typingHtml = (w: Worker) => (w.status === 'running' || w.status === 'starting' ? `<div class="typing"><span class="dots"><i></i><i></i><i></i></span>${esc(oneLine(w.statusText, 90))}</div>` : '');
@@ -274,7 +304,8 @@ export function renderSession(force = false, older = false) {
   if (cut) { log.splice(0, cut); ui.logFrom.set(w.id, (ui.logFrom.get(w.id) ?? 0) + cut); }
   const start = ui.logFrom.get(w.id) ?? 0;
   const loading = ui.loadingOlder.has(w.id);
-  const key = `${lang()}:${w.id}:${start}:${log.length}:${loading}:${w.status}:${w.statusText}:${toolsKey(w.id)}`;
+  const asks = S ? workerDecisions(S.decisions, w.id).map((d) => d.id).join(',') : '';
+  const key = `${lang()}:${w.id}:${start}:${log.length}:${loading}:${w.status}:${w.statusText}:${toolsKey(w.id)}:${asks}:${workerTask(w)?.status ?? ''}`;
   if (!force && !older && key === ui.lastLogKey) return;
   ui.lastLogKey = key;
   const seen = !older && ui.logSeen?.wid === w.id ? ui.logSeen.n - start : -1;

@@ -4,6 +4,7 @@ import { findCount, firstFrom, matchRanges, tickAt } from '../../shared/findMark
 import { stepIndex } from '../../shared/palette';
 import { searchWords } from '../../shared/textSearch';
 import { esc, sym, t, ui } from './core';
+import { openTurnOf } from './timeline';
 
 type ThreadId = 'chat-thread' | 'ws-thread';
 
@@ -22,7 +23,7 @@ const find = {
 };
 
 /** Message boxes a match can be in: text the user reads, not buttons or code. */
-const SKIP = 'button, script, style, svg, .stamp, .older, mark.find';
+const SKIP = 'button, script, style, svg, .e > time, .stamp, .older, mark.find';
 
 /** A search is shown: its thread is on the screen. */
 export function findOpen() {
@@ -150,6 +151,7 @@ function clearMarks(el: HTMLElement | null) {
 
 /** Puts the match in the middle of the thread, clear of the fade at its top, and pulses it once more. */
 function centre(el: HTMLElement, m: HTMLElement) {
+  openTurnOf(m);
   const top = m.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
   el.scrollTop = Math.max(0, top - el.clientHeight / 2);
   m.classList.remove('arrive');
@@ -186,5 +188,7 @@ function drawTicks(el: HTMLElement, marks: HTMLElement[]) {
   k.style.top = `${el.offsetTop}px`;
   k.style.height = `${el.clientHeight}px`;
   const box = el.getBoundingClientRect();
-  k.innerHTML = marks.map((m, i) => `<i${i === find.cur ? ' class="on"' : ''} style="top:${tickAt(m.getBoundingClientRect().top - box.top + el.scrollTop, el.scrollHeight)}%"></i>`).join('');
+  // A match in a folded turn of a Worker's timeline has no place of its own: its tick sits at the turn's head.
+  const at = (m: HTMLElement) => (m.closest('.turn-b[hidden]')?.previousElementSibling ?? m).getBoundingClientRect().top;
+  k.innerHTML = marks.map((m, i) => `<i${i === find.cur ? ' class="on"' : ''} style="top:${tickAt(at(m) - box.top + el.scrollTop, el.scrollHeight)}%"></i>`).join('');
 }
