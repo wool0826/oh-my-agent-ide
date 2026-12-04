@@ -86,11 +86,11 @@ flow('once paired, a permission reaches the phone without its command, and the r
   await app.until("return (await window.ide.call('state')).telegram.status === 'connected'", 'connected');
 
   await app.say(['Write a note', '@fake task - Write a note', '@@fake permission npm install left-pad', '@@fake result Wrote the note.'].join('\n'));
-  await app.until("!!document.querySelector('#chat-ins .dec')", 'the permission card');
+  await app.until("!!document.querySelector('#chat-tray .dec')", 'the permission card');
   await waitFor(() => news().length >= 1, 'the decision on the phone');
   assert.match(news()[0], /^🔐 Permission request\ndecision needed · W-\d+ · #T\d+$/);
   assert.equal(tg.state.sent[from + 1].parse_mode, 'HTML');
-  await app.click('#chat-ins .dec [data-action="answer"][data-val="allow-task"]');
+  await app.click('#chat-tray .dec [data-action="answer"][data-val="allow-task"]');
   await waitFor(() => news().some((t) => /^✅ /.test(t)), 'the result on the phone');
   const res = news().find((t) => /^✅ /.test(t));
   assert.match(res, /^✅ Write a note\ndone · W-\d+ · #T\d+/);
@@ -151,7 +151,7 @@ flow('a question reaches the phone with buttons and a press answers it; one answ
   await waitFor(() => tg.state.acks.some((a) => a.text === 'Right'), 'the press acknowledged');
   await waitFor(() => tg.state.edits.some((e) => e.message_id === side.message_id && /→ Right$/.test(e.text ?? '')), 'its buttons off on the phone');
 
-  await app.click('#chat-ins .dec [data-action="answer"][data-val="Up"]');
+  await app.click('#chat-tray .dec [data-action="answer"][data-val="Up"]');
   await waitFor(() => tg.state.edits.some((e) => e.message_id === way.message_id && /→ Up$/.test(e.text ?? '')), 'the desktop answer on the phone');
   // Pressed again after it was answered: already handled.
   tg.push(tg.press(42, way.message_id, way.reply_markup.inline_keyboard[0][1].callback_data));

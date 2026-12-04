@@ -2440,16 +2440,28 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
   #views > button { display: inline-grid; place-items: center; padding: 0 var(--space-8); }
 }
 
-/* Above a composer's text: what it answers while a decision is open (M7), and why the last send failed (L8). */
-.cstrip, .cerr { flex: 1 1 100%; display: flex; align-items: center; gap: var(--space-8); margin: var(--space-2) 0 0 calc(var(--space-6) - var(--space-16)); padding: var(--space-4) var(--space-10); border-radius: var(--radius-lg); background: var(--surface-sunken); box-shadow: var(--well); font-size: var(--fs-caption); min-width: 0; animation: rise-in var(--dur-base) var(--ease-out); }
-.cstrip[hidden], .cerr[hidden] { display: none; }
-.cstrip > .sym, .cerr > .sym { flex: none; font-size: var(--icon-sm); }
-.cstrip > span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cstrip.answers { background: var(--accent-soft); }
-.cstrip .linkbtn { flex: none; font-size: var(--fs-caption); }
-/* A permission's command on the strip itself, so it is never allowed unseen (a hidden or narrow right sidebar). */
-.cstrip > .cs-lbl { flex: none; color: var(--text-secondary); }
-.cstrip > code { flex: 0 1 auto; min-width: 0; margin-right: auto; padding: 1px var(--space-6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The decisions tray over a composer (T-0254, option C): it grows up from the composer (rows 0fr -> 1fr) when a card
+   comes and folds back down once the last is answered; its own bottom margin takes back the composer's row gap. */
+.dtray { flex: 0 0 100%; display: grid; grid-template-rows: 0fr; min-width: 0; margin: calc(-1 * var(--space-6)) calc(-1 * var(--space-6)) calc(-1 * var(--space-8)) calc(-1 * var(--space-16)); transition: grid-template-rows var(--dur-slow) var(--ease-standard), margin-bottom var(--dur-slow) var(--ease-standard); }
+.dtray[hidden] { display: none; }
+.dtray.open { grid-template-rows: 1fr; margin-bottom: 0; }
+/* clip, not hidden: a hidden box is a scroller, and a field typed into inside it keeps its caret at the start */
+.dtray-in { min-height: 0; overflow: clip; display: flex; flex-direction: column; box-shadow: inset 0 -.5px 0 var(--border-subtle); }
+.dtray-h { flex: none; display: flex; align-items: center; gap: var(--space-6); min-width: 0; padding: var(--space-8) var(--space-10) 0 var(--space-16); font-size: var(--fs-caption); color: var(--warning); }
+.dtray-h > .sym { flex: none; font-size: var(--icon-sm); }
+.dtray-h > b { font-weight: 600; white-space: nowrap; }
+.dtray-h > .gap { flex: 1; }
+.dtray-h .linkbtn { flex: none; font-size: var(--fs-caption); }
+.dtray-h .btn-icon { color: var(--text-secondary); }
+.dtray-at { flex: none; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.dtray-box { min-height: 0; max-height: min(46vh, 420px); overflow-y: auto; overscroll-behavior: contain; padding: var(--space-8); }
+.dtray-box .ins-list { flex: none; }
+@media (prefers-reduced-motion: reduce) { .dtray { transition: none; } }
+
+/* Above a composer's text: why the last send failed (L8). */
+.cerr { flex: 1 1 100%; display: flex; align-items: center; gap: var(--space-8); margin: var(--space-2) 0 0 calc(var(--space-6) - var(--space-16)); padding: var(--space-4) var(--space-10); border-radius: var(--radius-lg); background: var(--surface-sunken); box-shadow: var(--well); font-size: var(--fs-caption); min-width: 0; animation: rise-in var(--dur-base) var(--ease-out); }
+.cerr[hidden] { display: none; }
+.cerr > .sym { flex: none; font-size: var(--icon-sm); }
 .cerr > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .cerr button { flex: none; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: var(--surface-selected); color: var(--text-secondary); display: grid; place-items: center; cursor: pointer; }
 .cerr button:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
@@ -2695,7 +2707,3 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .rc-chip > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rc-chip .sym { font-size: var(--fs-caption); }
 .rc-chip.pr { color: var(--pr-open); } .rc-chip.pr > span { color: var(--text-primary); }
-.cstrip:has(> .cs-why) { flex-wrap: wrap; row-gap: var(--space-2); }
-/* A zero basis so a long command never wraps to a line of its own: it grows to its width at most, then cuts. */
-.cstrip:has(> .cs-why) > code { flex: 1 1 0%; max-width: max-content; }
-.cstrip > .cs-why { flex: 1 1 100%; order: 1; padding-left: calc(var(--icon-sm) + var(--space-8)); color: var(--text-secondary); }

@@ -12,7 +12,7 @@ A desktop app where one Dispatcher hands your requests to Claude Code (and Codex
 ## Features
 
 - **Dispatcher and Workers**: requests become tasks for up to 3 Workers at once (1–8), queued, routed to a Worker that knows the repository, one task per repository for cross-repository changes.
-- **Decisions inbox**: permissions, plans and questions with the reason each needs you; "Allow for this task"; always-ask rules for risky actions.
+- **Decision tray**: permissions, plans and questions rise over the chat's composer with the reason each needs you; "Allow for this task"; always-ask rules for risky actions.
 - **PRs**: self-review before a PR, CI and conflict fixes on the same branch, a merge queue that merges one PR at a time.
 - **Review**: Changes tab with line comments and checkpoints, before/after screenshots on result cards, a task board, Workers side by side.
 - **Accounts and usage**: up to 4 accounts (Claude, and one ChatGPT through Codex), usage rings with reset times and forecasts.

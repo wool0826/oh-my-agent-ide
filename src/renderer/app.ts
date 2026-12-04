@@ -21,7 +21,7 @@ import { DISPATCHER_DRAFT, Drafts, parseDraft } from '../shared/drafts';
 import { readReply } from '../shared/reply';
 import { restoreScreen, type Screen, type View, type WorkerFilter } from '../shared/history';
 import { menuPlace } from '../shared/menu';
-import { addAuto, chatAll, cancelAddAuto, pickAutoField, addFiles, addMemo, editAuto, saveAuto, pasteFiles, askMemoDel, Box, checkAway, markSeen, olderChat, removeMemo, bindBranches, renderChat, renderChatInspector, rootEl, renderChips, renderDispatcherStatus, tickDispatcher, saveSug, setAway, spendHtml, updateSendButton, visibleAutos, markDecision, decisionCard, tickDecisions } from './ui/chat';
+import { addAuto, chatAll, cancelAddAuto, pickAutoField, addFiles, addMemo, editAuto, saveAuto, pasteFiles, askMemoDel, Box, checkAway, markSeen, olderChat, removeMemo, bindBranches, renderChat, renderChatInspector, renderChatTray, rootEl, renderChips, renderDispatcherStatus, tickDispatcher, saveSug, setAway, spendHtml, updateSendButton, visibleAutos, markDecision, decisionCard, tickDecisions } from './ui/chat';
 import { closeShortcuts, openShortcuts, shortcutsOpen } from './ui/shortcuts';
 import { bindQueueDrag, moveTask, queueKeys, queueMenuHtml } from './ui/queue';
 import { bindBoard, boardKeys, pickBoardCol, renderBoard } from './ui/board';
@@ -69,7 +69,7 @@ import { bindDock } from './ui/dock';
 import { bindTerm, hideTerm, newTermTab, openTerm, pickTermFolder, renderTerm, setTermView, term, toggleTerm } from './ui/terminal';
 import { clearPty, closeTab, closeTermFind, openTermFind, pty, ptyOn, restartTab, selectTab, termFindStep } from './ui/xterm';
 import { bindSide, closeSide, minimiseSide, openSide, pickSideFolder, pickSideModel, renderSide, setSideView, sideToDispatcher, sideToMemo, sq, toggleSide } from './ui/side';
-import { navItem, navItems, noteNav, rove, waitingStop } from './ui/panes';
+import { listRootOf, navItem, navItems, noteNav, rove, waitingStop } from './ui/panes';
 import { addDiffNote, archiveWorker, askRepoRemove, confirmCancel, confirmOk, olderLog, openCheckpoints, renderCancelDialog, renderComposerDecision, renderConfirmDialog, renderDiff, renderSession, renderWorkerInspector, renderWorkerList } from './ui/workers';
 import { canStop } from '../shared/canStop';
 
@@ -141,7 +141,7 @@ export function renderAll(force = false, parts: ReadonlySet<Part> | null = null)
   if (ui.cancelAsk && draw('cancel')) renderCancelDialog();
   if (ui.view === 'chat') {
     if (draw('chat')) renderChat(force);
-    if (draw('chatIns')) renderChatInspector();
+    if (draw('chatIns')) { renderChatInspector(); renderChatTray(); }
     if (draw('side')) renderSide();
     if (draw('term')) renderTerm();
   }
@@ -218,8 +218,8 @@ async function pick(el: HTMLElement, e: Event) {
 }
 
 /** Focuses the list item with key `nav`. */
-function focusNav(nav: string | null) {
-  const el = navItems().find((x) => x.dataset.nav === nav);
+function focusNav(nav: string | null, root?: HTMLElement) {
+  const el = navItems(root).find((x) => x.dataset.nav === nav);
   el?.focus();
   el?.scrollIntoView({ block: 'nearest' });
 }
@@ -241,7 +241,8 @@ function listKeys(e: KeyboardEvent, el: HTMLElement): boolean {
     if (!e.repeat) void clearOne(nav.startsWith('aa:') ? 'auto' : 'result', nav.slice(nav.indexOf(':') + 1));
     return true;
   }
-  const items = navItems();
+  const root = listRootOf(item);
+  const items = navItems(root);
   const at = items.indexOf(item);
   let to = listStep(items.length, at, e.key);
   if (to === null) return false;
@@ -250,12 +251,12 @@ function listKeys(e: KeyboardEvent, el: HTMLElement): boolean {
   const chosen = (x: HTMLElement) => x.classList.contains('sel') || x.getAttribute('aria-current') === 'true' || !!x.closest('.pk.sel');
   if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && can(item) && !chosen(item)) to = at;
   const next = items[to];
-  if (!can(next)) { if (next !== item) focusNav(next.dataset.nav ?? null); return true; }
+  if (!can(next)) { if (next !== item) focusNav(next.dataset.nav ?? null, root); return true; }
   if (!chosen(next)) {
     if (next.matches('[data-dec]')) markDecision(next.dataset.dec ?? null);
     else void act(next, e);
   }
-  focusNav(next.dataset.nav ?? null);
+  focusNav(next.dataset.nav ?? null, root);
   return true;
 }
 
@@ -484,20 +485,22 @@ export async function act(el: HTMLElement, e: Event) {
     case 'close-settings': closeSettings(); break;
     case 'pane': showPane(id as Pane); break;
     case 'next-waiting': goWaiting(1); break;
+    // The pager of the Dispatcher's decision tray (T-0254).
+    case 'dec-step': goWaiting(el.dataset.v === '-1' ? -1 : 1); break;
     // The usage warning chip (T-0180): the popover, held open; from the keyboard the focus goes into it.
     case 'usage-warn': toggleUsagePin(e instanceof MouseEvent && e.detail === 0); break;
     case 'goto-decision': {
       // In the view of the Worker that asks, its own panel shows the card.
       const here = ui.view === 'worker' && ui.wOpen && !!document.getElementById(`wdec-${id}`);
       if (!here) {
-        // The card is in the inbox tab of the right sidebar: show both before looking for it.
-        ui.insTab = 'inbox';
-        if (ui.insMin) togglePanel('ins');
+        // The card is in the tray over the Dispatcher's composer.
         go({ view: 'chat' });
-        renderChatInspector();
+        renderChatTray();
         // The card becomes the selected one and takes the focus, so its keys work at once.
         markDecision(id);
-        decisionCard(id)?.focus({ preventScroll: true });
+        const card = decisionCard(id);
+        card?.focus({ preventScroll: true });
+        card?.scrollIntoView({ block: 'nearest' });
       }
       flashCard(document.getElementById(`${here ? 'wdec' : 'dec'}-${id}`));
       break;
@@ -748,7 +751,9 @@ export async function act(el: HTMLElement, e: Event) {
     }
     case 'plan-toggle': {
       if (!ui.planOpen.delete(id)) ui.planOpen.add(id);
+      // A card in the tray over the composer is drawn with it, not with the right sidebar (T-0254).
       renderChatInspector();
+      renderChatTray();
       document.querySelector<HTMLButtonElement>(`[data-action="plan-toggle"][data-id="${CSS.escape(id)}"]`)?.focus();
       break;
     }
@@ -1498,7 +1503,7 @@ export function init() {
     const item = navItem(e.target as HTMLElement);
     if (!item) return;
     noteNav(item.dataset.nav ?? null);
-    if (item.tabIndex !== 0) rove();
+    if (item.tabIndex !== 0) rove(listRootOf(item));
   });
 
   // Enter in an input runs the action named in data-enter.
@@ -1585,7 +1590,7 @@ export function init() {
     if (ran?.workerId && e.key === 'Enter' && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && !e.isComposing) { e.preventDefault(); openWorker(ran.workerId); return; }
     // K1: the selected inbox card answers to keys while no text field has the focus. Enter on one of its buttons is
     // left to that button. A card that is not selected is selected first, by Enter or Space.
-    const card = el.closest?.<HTMLElement>('#chat-ins [data-dec]');
+    const card = el.closest?.<HTMLElement>('#chat-tray [data-dec]');
     if (card && card.dataset.dec !== ui.decSel && el === card && (e.key === 'Enter' || e.key === ' ') && !e.isComposing) {
       e.preventDefault();
       if (!e.repeat) markDecision(card.dataset.dec ?? null);

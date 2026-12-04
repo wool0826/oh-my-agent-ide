@@ -14,10 +14,10 @@ flow('one name for a waiting decision, a search that finds nothing says so, and 
   assert.deepEqual(await app.evaluate("['#chat-send', '#ws-send', '#sq-send'].map((s) => document.querySelector(s).dataset.tip)"), ['Send', 'Send', 'Send']);
   // The sidebar, its row and the right sidebar use the same words for a decision that waits.
   await app.say(['Hello', '@fake task - Write a note', '@@fake permission npm install left-pad'].join('\n'));
-  await app.until("document.querySelectorAll('#chat-ins .dec').length === 1 && !!document.querySelector('#side .drow')", 'a decision');
+  await app.until("document.querySelectorAll('#chat-tray .dec').length === 1 && !!document.querySelector('#side .drow')", 'a decision');
   const text = await app.evaluate("document.body.innerText");
   assert.ok(!/waiting for you/i.test(text), 'the old name is gone');
-  assert.ok(await app.evaluate("document.querySelector('#chat-ins').innerText.includes('Needs your decision')"));
+  assert.ok(await app.evaluate("document.querySelector('#chat-tray').innerText.includes('Needs your decision')"));
   // A decision row says who asks and what kind; a Worker row joins its parts the same way.
   assert.equal(await app.evaluate("document.querySelector('#side .drow small').textContent"), 'W-01 · Command');
   assert.equal(await app.evaluate("document.querySelector('#side .row.split small').textContent"), 'W-01 · Needs your decision');
@@ -86,21 +86,21 @@ flow('a result is cleared on its own by its ✕ or Delete and comes back with Un
   assert.equal(await focused(), await app.evaluate("document.querySelector('#chat-ins .pk.sel > .pk-c > .memo').dataset.nav"));
 });
 
-flow('a Notifications row swiped sideways is cleared with Undo; a short swipe, a scroll or a decision comes back', {}, async (app) => {
+flow('a Notifications row swiped sideways is cleared with Undo; a short swipe or a scroll comes back', {}, async (app) => {
   await app.say('@fake task - First one\n@@fake result One.\n@fake task - Second one\n@@fake result Two.\n@fake task - Third one\n@@fake result Three.\n@fake task - Ask one\n@@fake permission npm install a\n@@fake result Installed.');
-  await app.until("document.querySelectorAll('#chat-ins .res').length === 3 && !!document.querySelector('#chat-ins .dec[data-dec]')", 'three results and a decision');
+  await app.until("document.querySelectorAll('#chat-ins .res').length === 3 && !!document.querySelector('#chat-tray .dec[data-dec]')", 'three results and a decision');
   // The list settles before each press, so it lands on the row measured: the decision's card is whole (its slot clock
   // shows once its task waits, and its guessed reason is in: each moved the rows under it), nothing in the list is moving, and the rows
   // stood still over four looks in a row.
-  const steady = async () => app.evaluate('window.__rows = null; return 1;').then(() => app.until(`const card = document.querySelector('#chat-ins .dec[data-dec]'); const clock = card?.querySelector('.dhold');
+  const steady = async () => app.evaluate('window.__rows = null; return 1;').then(() => app.until(`const card = document.querySelector('#chat-tray .dec[data-dec]'); const clock = card?.querySelector('.dhold');
     if (card && clock?.hidden) return false;
     // The small model's guess for the install fills two rows of the card when it comes.
     if (card?.querySelector('.kv dd.wait')) return false;
     // A move or fade that ends (an endless one, such as a pulse, never would).
     if (document.getAnimations().some((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity && document.querySelector('#chat-ins')?.contains(a.effect?.target))) { window.__rows = null; return false; }
-    const now = [...document.querySelectorAll('#chat-ins .res, #chat-ins .dec')].map((x) => x.getBoundingClientRect().top).join();
+    const now = [...document.querySelectorAll('#chat-ins .res, #chat-tray .dec')].map((x) => x.getBoundingClientRect().top).join();
     if (!window.__rows || window.__rows.at !== now) { window.__rows = { at: now, same: 0 }; return false; }
-    return ++window.__rows.same >= 3;`, 'the Notifications list at rest', 20_000, "[...document.querySelectorAll('#chat-ins .res, #chat-ins .dec')].map((x) => x.className + ' ' + Math.round(x.getBoundingClientRect().top)).join(' / ') + ' | clock hidden ' + document.querySelector('#chat-ins .dec[data-dec] .dhold')?.hidden"));
+    return ++window.__rows.same >= 3;`, 'the Notifications list at rest', 20_000, "[...document.querySelectorAll('#chat-ins .res, #chat-tray .dec')].map((x) => x.className + ' ' + Math.round(x.getBoundingClientRect().top)).join(' / ') + ' | clock hidden ' + document.querySelector('#chat-tray .dec[data-dec] .dhold')?.hidden"));
   await steady();
   const ids = await app.evaluate("return [...document.querySelectorAll('#chat-ins .res')].map((x) => x.dataset.nav);");
   const w = await app.evaluate("document.querySelector('#chat-ins .res').offsetWidth");
@@ -143,15 +143,7 @@ Page: ${await app.evaluate("return document.visibilityState + ', ' + document.qu
   at = await app.drag(`${row(ids[0])} .tile`, 10, { dy: 40, hold: true });
   assert.deepEqual(await look(ids[0]), { x: 0, under: 'none', side: 'left' });
   await app.release(at);
-  // A decision cannot be cleared: it gives a little, with no red side, comes back, and the drag does not select it.
-  await steady();
-  at = await app.drag('#chat-ins .dec[data-dec] .src', 200, { hold: true, ready: "new DOMMatrix(getComputedStyle(document.querySelector('#chat-ins .dec[data-dec]')).transform).m41 > 10" });
-  const dx = await app.evaluate("new DOMMatrix(getComputedStyle(document.querySelector('#chat-ins .dec[data-dec]')).transform).m41");
-  assert.ok(dx > 0 && dx <= 14, String(dx));
-  assert.equal(await app.evaluate("document.querySelectorAll('#chat-ins .swipe-under').length"), 0);
-  await app.release(at);
-  await app.until("!document.querySelector('#chat-ins .swiping') && getComputedStyle(document.querySelector('#chat-ins .dec[data-dec]')).transform === 'none'", 'the decision back in place');
-  assert.equal(await app.evaluate("document.querySelectorAll('#chat-ins .dec.sel, #chat-ins .dec[aria-current=\"true\"]').length"), 0);
+  await settled(2);
   assert.equal(await app.evaluate("document.querySelectorAll('#chat-ins .res').length"), 2);
 });
 

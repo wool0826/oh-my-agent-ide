@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { flow } from './harness.mjs';
 
-const DEC = '#chat-ins .dec';
+const DEC = '#chat-tray .dec';
 const answer = (val) => `${DEC} [data-action="answer"][data-val="${val}"]`;
 const SUM = '#ws-sum';
 /** Nothing in the tab runs past its right edge. */
@@ -21,7 +21,7 @@ flow('the Summary tab looks back: time and permissions per task, and the week ac
   await app.until(`!!${denyBtn}`, 'the delete permission card');
   await app.evaluate(`${denyBtn}.click(); return 1;`);
   await app.until("window.ide.call('state').then((s) => s.tasks.some((t) => t.title === 'Clean the build' && t.status === 'done'))", 'the second task done');
-  await app.until("!document.querySelector('#chat-ins .dec[data-dec]')", 'the window told the decision is gone');
+  await app.until("!document.querySelector('#chat-tray .dec[data-dec]')", 'the window told the decision is gone');
 
   // Each task kept the statuses it went through and its permission decisions.
   const s = await app.state();

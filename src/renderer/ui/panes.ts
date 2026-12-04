@@ -25,8 +25,11 @@ export function navItems(root: HTMLElement = $('#chat-ins')): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>('.ins-list [data-nav]')].filter((x) => !!x.offsetParent);
 }
 
+/** The list `el` is in: the decision tray over the composer (T-0254) or the right sidebar's. */
+export const listRootOf = (el: Element | null): HTMLElement => el?.closest<HTMLElement>('#chat-tray') ?? $('#chat-ins');
+
 /** The list item `el` stands for: itself or the one it is inside. */
-export function navItem(el: Element | null, root: HTMLElement = $('#chat-ins')): HTMLElement | null {
+export function navItem(el: Element | null, root: HTMLElement = listRootOf(el)): HTMLElement | null {
   if (!el || !root.contains(el)) return null;
   return el.closest<HTMLElement>('.ins-list [data-nav]');
 }
