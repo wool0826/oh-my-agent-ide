@@ -1991,3 +1991,18 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
    - The decision the Worker waits on is one row at the end that takes the keyboard to its card in the tray; the card itself stays in the tray.
    - While it waits, the last turn stays open even when folded, so the row cannot be hidden. A found word or a bookmark in a folded turn opens it without counting as the user's choice; a match in a folded turn has its scrollbar tick at the turn's head. A turn's time shows its day when it is not today.
    - Left out of this round: the mockup's change row (the pane's Changes tab has the count) and a per-turn state pill on the earlier turns (only the last has a state the app knows).
+350. **A custom theme can be made from three key colours (background, text, accent) with contrast, surface spacing and a flatness slider for
+     all depth plus one per part (gradients, shadows, dividers); every other token is generated and stays editable by hand** (T-0259, option 1
+     "전체 + 세부" of the T-0257 mock-up, which the user chose; follows 332).
+   - The generator (`src/shared/themeKeys.ts`) writes `oma.*` colours, so the theme rules, hand edits, the contrast fix and export work as for
+     an imported file. Text, status, syntax and ANSI colours are the base look's hues mixed and lifted to 3:1 (4.5:1 for secondary text) on
+     the generated background, not new hues picked from the accent. Rejected: deriving a whole hue wheel from the accent (status colours lose
+     their meaning).
+   - The type (dark/light) follows the background key; there is no type switch for a key theme.
+   - Flat 0 is the app's own depth, 100 removes gradients, glow and shadows; dividers keep 35% so surfaces stay apart. A part slider set by
+     hand stops following "All" until its undo button. Option 2 (one flatness per key colour) was not chosen.
+   - Surface spacing also scales the see-through surfaces; those values sit under `prefers-reduced-transparency: no-preference` and the
+     app's reduced-transparency setting, and high-contrast themes get none.
+   - Keys and flatness are saved with the theme; export writes the generated colours only (VS Code files have no depth), so a re-import
+     keeps the colours but not the flatness.
+   - The before/after preview stays at the top of the editor while scrolling (sticky), so every slider shows its effect.
