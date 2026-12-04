@@ -60,6 +60,7 @@ import { closeSkillPr, openSkillPr, skillGo, skillNameTyped, skillPicked, skillP
 import { applyPanels, bindSideRail, boardRail, closeDrawer, jumpTo, pingDecisions, hideUsagePop, hideUsageSoon, hoverUsage, renderAccountsOff, renderSidebar, renderUsage, showIns, showUsagePop, togglePanel, toggleUsagePin, usagePop } from './ui/sidebar';
 import { initResize } from './ui/resize';
 import { initTraySize } from './ui/tray';
+import { toggleTurn } from './ui/timeline';
 import { initSwipe } from './ui/swipe';
 import { installStrips, stepStrip } from './ui/strip';
 import { initTip } from './ui/tip';
@@ -638,6 +639,14 @@ export async function act(el: HTMLElement, e: Event) {
       if (ui.insMin) togglePanel('ins');
       renderWorkerInspector();
       document.querySelector<HTMLElement>('#wk-ins .pane-hit')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      break;
+    }
+    // The Worker's conversation as a timeline (T-0258): a turn's head folds it; the waiting decision's row goes to its card.
+    case 'tl-turn': toggleTurn(el); break;
+    case 'tl-need': {
+      const tray = $('#ws-tray');
+      const to = tray.querySelector<HTMLElement>('.dtray-box .dec.sel button:not([disabled]), .dtray-box .dec button:not([disabled])');
+      (to && to.offsetParent ? to : tray.querySelector<HTMLElement>('[data-rz]'))?.focus();
       break;
     }
     case 'wp-diff': {
