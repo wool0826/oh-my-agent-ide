@@ -1976,3 +1976,10 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
    - The heading has the task's id and title, its Worker and day (Today, Yesterday or a date), its pill (the hand-outs' words, `taskPill` in `src/shared/handouts.ts`) and its count; the chevron folds its files for this launch. A row says only its time.
    - The count of every file sits beside the search, as the switch is gone.
    - Rejected: plain task headings without folding (option A), and keeping the other groupings.
+
+348. **The decision tray's height is the user's: a handle on its top edge sets it, and a sized card spreads over that height** (T-0258, option A of round 2; follows 336).
+   - Drag, ↑ ↓ (16px), Home and End (lowest 96px, highest the column less 132px kept for the conversation), Enter folds to the head and opens; a double-click goes back to the height of the cards. A fold button in the head does the same as Enter.
+   - One size for both composers, kept in this window's storage (`oma.traySize`); the rules are pure in `shared/decisionTray.ts`.
+   - A sized tray grows and folds with its rows like an unsized one (its height moves with them); during a drag nothing is animated.
+   - The card follows the height: what is left is spread over its gaps (up to 16px), then the card grows with its buttons at the foot; a card taller than the tray scrolls inside it. The selected card's question and values are never clamped in the tray (its command keeps its own fold).
+   - Rejected: the round's density layouts that hide the values at small heights (the user asked for long values to stay whole, scrolling instead), and a handle on the head itself (it holds buttons).
