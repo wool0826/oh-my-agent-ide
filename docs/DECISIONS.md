@@ -2007,7 +2007,11 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
      keeps the colours but not the flatness.
    - The before/after preview stays at the top of the editor while scrolling (sticky), so every slider shows its effect.
 
-351. **A result keeps the links its report made, and its card lists only that turn's** (T-0263).
+351. **Every turn of a Worker's timeline is open at first, new ones too; only what the user folds stays folded** (T-0265; changes the "last turn and unseen lines open" rule of 349).
+   - `turnOpen` in `shared/workerTimeline.ts` opens a turn unless the user folded it; the user's choice stays per Worker while the window is open, and the last turn still stays open while the Worker waits on a decision.
+   - Tool bursts are rows that open the pane's Activity, not folds, so nothing else changes. Rejected: keeping older turns folded once read (the user asked for everything open).
+
+352. **A result keeps the links its report made, and its card lists only that turn's** (T-0263).
    - Once a LINK:, FILE: or label line ("아티팩트: …") names an artifact, an artifact that only a sentence names
      ("이전 아티팩트(…)는 건드리지 않았고") is not a result; without such a line, prose artifacts are kept as before (follows T-0089).
    - A link in the task message is not a result unless a LINK: or FILE: line names it (a page updated in place). Only the task message counts:
