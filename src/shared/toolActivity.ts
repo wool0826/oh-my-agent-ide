@@ -38,6 +38,18 @@ export function endTool(list: ToolCall[], id: string, at: string, err?: string |
   return next;
 }
 
+/** The list with every call still open ended at `at` (its session stopped or closed), failed with `err` when given. */
+export function endOpen(list: ToolCall[], at: string, err?: string | null): ToolCall[] {
+  if (!list.some((c) => !c.end)) return list;
+  return list.map((c) => (c.end ? c : { ...c, end: at, ...(err ? { err: cut(err) } : {}) }));
+}
+
+/** Whether a call that edits files ended between two lists of the same Worker. */
+export function editsEnded(was: ToolCall[], now: ToolCall[]): boolean {
+  const open = new Set(was.filter((c) => !c.end).map((c) => c.id));
+  return now.some((c) => c.end && toolKind(c.name) === 'edit' && (open.has(c.id) || !was.some((x) => x.id === c.id)));
+}
+
 /** The words of a tool result (a string, or text blocks), for the error of a failed call. */
 export function toolResultText(content: unknown): string {
   if (typeof content === 'string') return content;

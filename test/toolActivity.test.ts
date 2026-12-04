@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TOOL_KEEP, TOOL_TEXT_MAX, addTool, endTool, toolKind, toolNames, toolTurns, turnPlaces, turnTook, workerLogLines, type ToolCall } from '../src/shared/toolActivity';
+import { TOOL_KEEP, TOOL_TEXT_MAX, addTool, editsEnded, endOpen, endTool, toolKind, toolNames, toolTurns, turnPlaces, turnTook, workerLogLines, type ToolCall } from '../src/shared/toolActivity';
 
 const at = (s: number) => new Date(Date.UTC(2026, 11, 4, 10, 0, s)).toISOString();
 const call = (id: string, turn: number, name: string, s: number, end?: number, err?: string): ToolCall =>
@@ -21,6 +21,21 @@ test('toolActivity: a call ends by its id, with its error when it failed; an unk
   const ended = endTool(list, 'b', at(4), 'exit 1');
   assert.deepEqual([ended[1].end, ended[1].err, ended[0].end], [at(4), 'exit 1', undefined]);
   assert.equal(endTool(list, 'zz', at(4)), list);
+});
+
+test('toolActivity: calls left open when the session stops end then, with the reason', () => {
+  const list = [call('a', 1, 'Read', 0, 1), call('b', 1, 'Bash', 2)];
+  const ended = endOpen(list, at(9), 'stopped');
+  assert.deepEqual([ended[0], ended[1].end, ended[1].err], [list[0], at(9), 'stopped']);
+  assert.equal(endOpen(ended, at(10)), ended);
+});
+
+test('toolActivity: an edit that ended since the last list is told apart from other calls', () => {
+  const was = [call('a', 1, 'Edit', 0), call('b', 1, 'Read', 1)];
+  assert.equal(editsEnded(was, endTool(was, 'b', at(2))), false);
+  assert.equal(editsEnded(was, endTool(was, 'a', at(2))), true);
+  assert.equal(editsEnded([], [call('c', 1, 'Write', 0, 1)]), true);
+  assert.equal(editsEnded(endTool(was, 'a', at(2)), endTool(was, 'a', at(2))), false);
 });
 
 test('toolActivity: calls are grouped by turn with their failures and the time they took', () => {

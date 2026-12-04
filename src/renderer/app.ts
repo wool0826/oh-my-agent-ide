@@ -53,7 +53,8 @@ import { recheckFiles, setFilesBy } from './ui/files';
 import { bindMarks, loadMarks, openMark, removeMark, toggleMark } from './ui/marks';
 import { besideKey, bindPanes, closePaneOf, keepPanes, openBesideOf, paneKey, renderPair, selectOther, toggleBesideKey } from './ui/split';
 import { bindDiffKeys, foldAll, goTo, setLayout, setSeen, showFocused, startFileComment, toggleFold, watchDiffWidth } from './ui/diffView';
-import { citeText, renderWsLog } from './ui/workerPane';
+import { citeText, renderWsLog, staleDiff } from './ui/workerPane';
+import { editsEnded } from '../shared/toolActivity';
 import { closePublish, copyExport, exportMenuHtml, exportPartChanged, openPublish, publishGo, publishOpen, saveExport } from './ui/exportMd';
 import { closeSkillPr, openSkillPr, skillGo, skillNameTyped, skillPicked, skillPrOpen } from './ui/skillPr';
 import { applyPanels, bindSideRail, boardRail, closeDrawer, jumpTo, pingDecisions, hideUsagePop, hideUsageSoon, hoverUsage, renderAccountsOff, renderSidebar, renderUsage, showUsagePop, togglePanel, toggleUsagePin, usagePop } from './ui/sidebar';
@@ -1919,7 +1920,9 @@ export function init() {
   ide.onWorkerTools((id, list) => {
     // Only for a conversation already opened: the rest load theirs when they open.
     if (!ui.tools.has(id)) return;
+    const was = ui.tools.get(id) ?? [];
     ui.tools.set(id, list);
+    if (editsEnded(was, list)) staleDiff(id);
     if (ui.view !== 'worker') return;
     if (ui.wSel === id) { renderSession(); renderWsLog(); if (ui.wpTab === 'activity') renderWorkerInspector(); }
     if (ui.pair?.id === id) renderPair();

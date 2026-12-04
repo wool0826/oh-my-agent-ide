@@ -6,7 +6,7 @@ import { toolKind, toolNames, toolTurns, turnPlaces, turnTook, workerLogLines, t
 import { $, base, call, esc, pillTone, sym, t, task, ui, worker } from './core';
 import { clock } from './chat';
 import type { Key } from '../../shared/i18n';
-import { loadDiff } from './workers';
+import { loadDiff, renderWorkerInspector } from './workers';
 
 type WpTab = typeof ui.wpTab;
 
@@ -21,6 +21,23 @@ export async function loadTools(id: string) {
   ui.tools.set(id, []);
   const list = await call<ToolCall[]>('worker:tools', id);
   if (list) ui.tools.set(id, list);
+}
+
+const stale = new Map<string, ReturnType<typeof setTimeout>>();
+/**
+ * The Worker edited a file: its loaded diff is dropped a moment later, so the pane's Changes count loads again. Not
+ * while the Changes tab shows it: that tab has its own refresh.
+ */
+export function staleDiff(id: string) {
+  clearTimeout(stale.get(id));
+  stale.set(id, setTimeout(() => {
+    stale.delete(id);
+    const v = ui.diffs.get(id);
+    const shown = (ui.wSel === id && ui.wTab === 'changes') || (ui.pair?.id === id && ui.pair.tab === 'changes');
+    if (!v || v === 'loading' || shown) return;
+    ui.diffs.delete(id);
+    if (ui.view === 'worker' && ui.wSel === id) renderWorkerInspector();
+  }, 1500));
 }
 
 /** The pane's tabs: Changes only for a Worker on a repository. */

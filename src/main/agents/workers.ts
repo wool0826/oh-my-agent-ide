@@ -264,7 +264,10 @@ export class WorkerManager {
         // A turn starts or ends: what the Worker said before belongs to another turn.
         this.said.delete(w.id);
         // A compaction ends before the session goes idle; one cut short by an error or a closed session ends here.
-        if (st !== 'busy') w.compactingSince = null;
+        if (st !== 'busy') {
+          w.compactingSince = null;
+          toolLog.endOpen(w.id, stopped ? 'stopped' : st === 'error' ? 'error' : null);
+        }
         if (st === 'busy') {
           toolLog.turnStarts(w.id);
           if (w.status !== 'waiting') w.status = 'running';
