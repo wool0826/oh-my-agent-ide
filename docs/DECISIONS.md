@@ -2006,3 +2006,7 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
    - Keys and flatness are saved with the theme; export writes the generated colours only (VS Code files have no depth), so a re-import
      keeps the colours but not the flatness.
    - The before/after preview stays at the top of the editor while scrolling (sticky), so every slider shows its effect.
+
+351. **Every turn of a Worker's timeline is open at first, new ones too; only what the user folds stays folded** (T-0265; changes the "last turn and unseen lines open" rule of 349).
+   - `turnOpen` in `shared/workerTimeline.ts` opens a turn unless the user folded it; the user's choice stays per Worker while the window is open, and the last turn still stays open while the Worker waits on a decision.
+   - Tool bursts are rows that open the pane's Activity, not folds, so nothing else changes. Rejected: keeping older turns folded once read (the user asked for everything open).
