@@ -1983,6 +1983,7 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
    - A sized tray grows and folds with its rows like an unsized one (its height moves with them); during a drag nothing is animated.
    - The card follows the height: what is left is spread over its gaps (up to 16px), then the card grows with its buttons at the foot; a card taller than the tray scrolls inside it. The selected card's question and values are never clamped in the tray (its command keeps its own fold).
    - Rejected: the round's density layouts that hide the values at small heights (the user asked for long values to stay whole, scrolling instead), and a handle on the head itself (it holds buttons).
+
 349. **A Worker's conversation is a timeline: a turn for each request, its rows on a rail; the Dispatcher's stays as it was** (T-0258, option W1 of round 2; follows the work pane of T-0254).
    - A turn starts at each request (the Dispatcher's or the user's) and holds everything up to the next one; lines before the first request loaded are a turn of their own ("Earlier"). The rules are pure in `shared/workerTimeline.ts`.
    - The turn's head (sticky) shows the request's first line, the tools and failures it ran, the Worker's state on the last turn only, and its time; it folds the turn. Only the last turn and one with lines not seen yet are open at first; what the user opened or folded stays per Worker while the window is open. A search match or a bookmark in a folded turn opens it.
