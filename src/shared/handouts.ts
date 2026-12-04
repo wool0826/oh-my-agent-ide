@@ -2,6 +2,7 @@
 // lists the tasks and where each stands now (T-0043 C1). Main tags those lines (ChatItem.sub 'handout', the task id in
 // ref); lines saved before the tag stay single lines.
 
+import type { Key } from './i18n';
 import type { Task } from './types';
 
 export interface HandoutItem { id: string; kind: string; sub?: string; ref?: string }
@@ -46,6 +47,15 @@ export function handoutState(x: Pick<Task, 'status' | 'stopped'>, asking: boolea
   if (x.status === 'queued' || x.status === 'blocked') return 'queued';
   if (x.status === 'done' || x.status === 'pr_open') return 'done';
   return 'run';
+}
+
+const STATE_PILL: Record<HandoutState, [string, Key]> = { ask: ['ask', 'st.waitingMe'], run: ['accent', 'st.running'], failed: ['danger', 'st.failed'], queued: ['warning', 'st.queued'], done: ['success', 'task.done'], stopped: ['', 'task.stopped'] };
+
+/** A task's pill, its tone and word: after a merge or with its PR open, or else its state's (the hand-outs, the Files tab). */
+export function taskPill(x: Pick<Task, 'status' | 'prUrl' | 'prState'>, st: HandoutState): [string, Key] {
+  if (st === 'queued' && x.status === 'blocked') return ['warning', 'st.afterMerge'];
+  if (st === 'done' && x.prUrl && x.prState === 'OPEN') return ['pr-open', 'st.prOpen'];
+  return STATE_PILL[st];
 }
 
 /** The order the heading names the states in: what needs the user first. */

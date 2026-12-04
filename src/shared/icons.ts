@@ -113,7 +113,8 @@ export const ICONS: Record<string, Icon> = {
   'e-merged': { body: '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/>' },  // Lucide git-merge
   'e-stack': { body: '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>' },  // Lucide layers
   'e-then': { body: '<polyline points="15 10 20 15 15 20"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/>' },  // Lucide corner-down-right
-  'g-ask': { body: '<path d="M12 6.5v7M12 17.5v.01"/>' },
+  // A fork in the road, as a line in the ask colour, no disc under it (T-0260, the mock-up's, after Lucide split).
+  'g-ask': { body: '<path d="M15.75 3.75h4.5v4.5"/><path d="M6.75 3.75h-4.5v4.5"/><path d="M11.25 20.25v-5.8a4 4 0 0 0-1.172-2.872L2.25 3.75"/><path d="m14.25 9.75 6-6"/>' },
   'g-run': { body: '<circle cx="12" cy="12" r="8.5" opacity=".25"/><path d="M12 3.5a8.5 8.5 0 0 1 8.5 8.5"/>' },
   'g-pr': { body: '<circle cx="6.5" cy="5.5" r="2.25"/><circle cx="6.5" cy="18.5" r="2.25"/><circle cx="17.5" cy="18.5" r="2.25"/><path d="M6.5 7.75v8.5M17.5 16.25V10a3.5 3.5 0 0 0-3.5-3.5h-2.5"/><path d="M13.5 4L11 6.5 13.5 9"/>' },
   'g-wait': { body: '<path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/>' },  // Lucide hourglass

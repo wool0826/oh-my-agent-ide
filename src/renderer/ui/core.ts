@@ -8,7 +8,6 @@ import { splitMentions } from '../../shared/mentions';
 import { currentTask } from '../../shared/currentTask';
 import type { SideView } from '../../shared/side';
 import type { TriggerChoice } from '../../shared/automations';
-import type { FileGroupBy } from '../../shared/fileList';
 import type { Bookmark } from '../../shared/bookmarks';
 import type { DiffLayout } from '../../shared/diffView';
 import type { Pair } from '../../shared/split';
@@ -261,8 +260,8 @@ export const ui = {
   /** The message being answered in each composer; the Worker's is dropped when another Worker is opened. */
   reply: { chat: null as Reply | null, ws: null as (Reply & { wid: string }) | null },
   insTab: 'results' as InsTab,
-  /** The Files tab: how it is grouped and what is typed in its search (ui/files.ts). */
-  filesBy: 'date' as FileGroupBy,
+  /** The Files tab: the tasks whose files are folded and what is typed in its search (ui/files.ts). */
+  filesShut: new Set<string>(),
   filesQ: '',
   /** Bookmarks (ui/marks.ts): the list from main, what is typed in the tab's search, and the message opened from it (ringed). */
   marks: [] as Bookmark[],

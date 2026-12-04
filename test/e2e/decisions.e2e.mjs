@@ -219,11 +219,11 @@ flow('decision cards take the keys: none is selected at first, Enter or ↓ sele
   await app.say('@fake task - Install one\n@@fake permission npm install a\n@@fake result Installed.\n@fake task - Pick one\n@@fake ask Which side? | Left | Right\n@@fake result Picked.');
   const CARD = `${DEC}[data-dec]`;
   await app.until(`document.querySelectorAll('${CARD}').length === 2 && !document.querySelector('${CARD} .kv dd.wait')`, 'both decision cards, the guess for the install in');
-  // Nothing is selected and no card shows key hints; the first card is the list's one Tab stop.
-  // kbd: a key hint shows (they keep their room and only fade in). btns: each button's value, left, height above the card's foot and width (a selected card shows its rows whole, decision 312).
-  const look = () => app.evaluate(`document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).forEach((a) => a.finish()); const c = [...document.querySelectorAll('${CARD}')]; return c.map((x) => { const r = x.getBoundingClientRect(); return { sel: x.getAttribute('aria-current') === 'true', tab: x.tabIndex, focus: document.activeElement === x, perm: !!x.querySelector('[data-val="deny"]'), kbd: [...x.querySelectorAll('kbd')].some((k) => getComputedStyle(k).opacity !== '0'), outline: getComputedStyle(x).outlineStyle, btns: [...x.querySelectorAll('.btns .btn')].map((b) => { const q = b.getBoundingClientRect(); return [b.dataset.val, Math.round(q.left - r.left), Math.round(r.bottom - q.top), Math.round(q.width)].join(' '); }) }; });`);
+  // Nothing is selected and every card's key hints are dimmed; the first card is the list's one Tab stop.
+  // kbd: 'full' or 'dim', how the card's key hints show (they keep their room and only fade, T-0260). btns: each button's value, left, height above the card's foot and width (a selected card shows its rows whole, decision 312).
+  const look = () => app.evaluate(`document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).forEach((a) => a.finish()); const c = [...document.querySelectorAll('${CARD}')]; return c.map((x) => { const r = x.getBoundingClientRect(); return { sel: x.getAttribute('aria-current') === 'true', tab: x.tabIndex, focus: document.activeElement === x, perm: !!x.querySelector('[data-val="deny"]'), kbd: ((o) => o.length && o.every((v) => v === '1') ? 'full' : o.length && o.every((v) => +v > 0 && +v < 1) ? 'dim' : o.join())([...x.querySelectorAll('kbd')].map((k) => getComputedStyle(k).opacity)), outline: getComputedStyle(x).outlineStyle, btns: [...x.querySelectorAll('.btns .btn')].map((b) => { const q = b.getBoundingClientRect(); return [b.dataset.val, Math.round(q.left - r.left), Math.round(r.bottom - q.top), Math.round(q.width)].join(' '); }) }; });`);
   let cards = await look();
-  assert.deepEqual(cards.map((c) => [c.sel, c.tab, c.kbd]), [[false, 0, false], [false, -1, false]]);
+  assert.deepEqual(cards.map((c) => [c.sel, c.tab, c.kbd]), [[false, 0, 'dim'], [false, -1, 'dim']]);
   // The focus alone selects nothing, and Enter on a card that is not selected selects it instead of answering.
   await app.key('Shift', 'Shift', 16); // a key first, so the focus below is a keyboard one (:focus-visible)
   await app.evaluate(`document.querySelector('${CARD}').focus(); return 1;`);
@@ -232,7 +232,7 @@ flow('decision cards take the keys: none is selected at first, Enter or ↓ sele
   const before = cards;
   await app.key('Enter', 'Enter', 13);
   cards = await look();
-  assert.deepEqual(cards.map((c) => [c.sel, c.tab, c.kbd]), [[true, 0, true], [false, -1, false]]);
+  assert.deepEqual(cards.map((c) => [c.sel, c.tab, c.kbd]), [[true, 0, 'full'], [false, -1, 'dim']]);
   // Selecting moves and reorders no button; the focus alone is a dashed outline, focus and selection a solid one.
   assert.deepEqual(cards.map((c) => c.btns), before.map((c) => c.btns));
   assert.equal(before[0].outline, 'dashed');
@@ -240,7 +240,7 @@ flow('decision cards take the keys: none is selected at first, Enter or ↓ sele
   assert.equal((await app.state()).decisions.filter((d) => d.status === 'pending').length, 2);
   await app.key('ArrowDown', 'ArrowDown', 40);
   cards = await look();
-  assert.deepEqual(cards.map((c) => [c.sel, c.tab, c.focus, c.kbd]), [[false, -1, false, false], [true, 0, true, true]]);
+  assert.deepEqual(cards.map((c) => [c.sel, c.tab, c.focus, c.kbd]), [[false, -1, false, 'dim'], [true, 0, true, 'full']]);
   await app.key('ArrowUp', 'ArrowUp', 38);
   // Go to the permission card and allow it with Enter.
   if (!cards[0].perm) await app.key('ArrowDown', 'ArrowDown', 40);
