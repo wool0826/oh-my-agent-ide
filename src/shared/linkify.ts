@@ -135,9 +135,11 @@ const LABEL_LINE = /^[\p{L}\p{N} _-]{1,24}:\s*(?:\[[^\]]*\]\()?https?:\/\//u;
  */
 export function resultLinkList(text: string, skip: (string | null | undefined)[] = [], given?: string | null): string[] {
   const lines = String(text ?? '').split('\n').map((l) => l.trim());
+  // A list mark or emphasis around the label ("- **Artifact:** https://…") does not make it a sentence.
+  const plain = (l: string) => l.replace(/^[-+>\s]+/, '').replace(/[*_`]/g, '');
   const keys = (ls: string[]) => new Set(ls.flatMap((l) => reportLinks(l).map((x) => linkKey(x.url))));
-  const onLine = keys(lines.filter((l) => LINK_LINE.test(l)));
-  const labelled = keys(lines.filter((l) => !LINK_LINE.test(l) && LABEL_LINE.test(l)));
+  const onLine = keys(lines.filter((l) => LINK_LINE.test(plain(l))));
+  const labelled = keys(lines.filter((l) => !LINK_LINE.test(plain(l)) && LABEL_LINE.test(plain(l))));
   const handed = new Set(reportLinks(given).map((x) => linkKey(x.url)));
   const all = reportLinks(text, skip);
   const artifactOnLine = all.some((l) => l.kind === 'artifact' && (onLine.has(linkKey(l.url)) || labelled.has(linkKey(l.url))));

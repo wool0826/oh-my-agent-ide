@@ -155,3 +155,9 @@ test('linkify: a result card lists its own report\'s links, an older card the ta
   assert.deepEqual(cardLinks(undefined, task, null).map((l) => l.url), task);
   assert.deepEqual(cardLinks(undefined, [PR], PR), []);
 });
+
+test('linkify: a bold label or list mark still makes a result line (T-0263)', () => {
+  const text = 'RESULT: Done\n- **Artifact:** https://claude.ai/artifact/NEW2\n\n이전 시안 https://claude.ai/artifact/OLD1 은 그대로입니다.';
+  assert.deepEqual(resultLinkList(text), ['https://claude.ai/artifact/NEW2']);
+  assert.deepEqual(resultLinkList('RESULT: Done\n**LINK:** https://example.com/notes'), ['https://example.com/notes']);
+});

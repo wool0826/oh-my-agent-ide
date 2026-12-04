@@ -148,7 +148,7 @@ export function fail(m: WorkerManager, w: Worker, task: Task, text: string) {
   m.requestWakes.delete(task.id);
   if (stopped) {
     // A result, not an error: the user meant it. The Dispatcher hears it without a turn of its own.
-    store.chat('result', t(by === 'user' ? 'ev.stopped' : 'ev.stoppedDispatcher', { id: w.id }), task.id);
+    store.chat('result', t(by === 'user' ? 'ev.stopped' : 'ev.stoppedDispatcher', { id: w.id }), task.id).links = [];
     store.log(w.id, 'event', t(by === 'user' ? 'log.stopped' : 'log.stoppedDispatcher'));
     if (by === 'user') store.pushUpdate(`The user stopped ${w.id} on ${task.id} "${task.title}". The task is left unfinished; a message to ${w.id} continues it.`);
   } else {
