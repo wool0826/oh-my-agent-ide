@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { contrast, parseColor } from '../src/shared/contrast';
 import { cleanCustomTheme, fixEdits, fromKeys } from '../src/shared/customThemes';
-import { BORDERS, SEE_SURFACES, SHEENS, cleanFlat, cleanKeys, depthOf, keyType, keysFrom, shadow, type Flat, type ThemeKeys } from '../src/shared/themeKeys';
+import { BORDERS, SEE_SURFACES, SHEENS, cleanFlat, cleanKeys, depthOf, depthVars, keyType, keysFrom, shadow, type Flat, type ThemeKeys } from '../src/shared/themeKeys';
 import { BASE, THEME_TOKENS, contrastIssues, findTheme, paletteCss, paletteVars, resolveTheme, tokenValue, type ThemeDef } from '../src/shared/themes';
 
 const css = fs.readFileSync(path.join(process.cwd(), 'src', 'renderer', 'tokens.css'), 'utf8').replace(/\r/g, '');
@@ -86,6 +86,14 @@ test('themeKeys: a part set on its own overrides the flatness for all', () => {
 test('themeKeys: a hand edit stays under flatness', () => {
   const r = keyed(HARBOR, { all: 100, own: {} }, { 'border-subtle': '#ff0000' });
   assert.equal(r.values['border-subtle'], '#ff0000');
+  assert.equal(r.origin['border-default'], 'auto');
+});
+
+test('themeKeys: a kept see-through value stays under surface spacing and flatness', () => {
+  const out = depthVars('dark', { all: 60, own: {} }, 90, () => undefined, (t) => t === 'surface-panel' || t === 'surface-sheen-color');
+  assert.equal(out.see['surface-panel'], undefined);
+  assert.equal(out.see['surface-sheen-color'], undefined);
+  assert.ok(out.see['surface-card'] && out.see['bg-wash-color']);
 });
 
 test('themeKeys: the see-through values go into a block transparency reduction leaves out', () => {

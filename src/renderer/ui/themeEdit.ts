@@ -4,7 +4,7 @@
 import { isHex, parseColor, toHex } from '../../shared/contrast';
 import { MAX_CUSTOM_THEMES, fixEdits, freeName, fromKeys, newCustomId, originCounts, putCustom, usePatch, withoutTheme, type CustomTheme } from '../../shared/customThemes';
 import { type Key } from '../../shared/i18n';
-import { KEY_NAMES, PARTS, cleanFlat, keysFrom, type Flat, type KeyName, type Part, type ThemeKeys } from '../../shared/themeKeys';
+import { KEY_NAMES, KEY_TOKEN, PARTS, cleanFlat, keysFrom, type Flat, type KeyName, type Part, type ThemeKeys } from '../../shared/themeKeys';
 import { BUILTIN_THEMES, GROUPS, GROUP_KEY, THEME_TOKENS, contrastIssues, findTheme, paletteVars, resolveTheme, tokenGroup, tokenValue, type Group, type Origin, type Resolved, type ThemeDef, type ThemeType } from '../../shared/themes';
 import { THEME_FILE_MAX, exportVsTheme, parseVsTheme, type ParseError } from '../../shared/vsTheme';
 import { closeColorPick, openColorPick } from './colorPick';
@@ -154,7 +154,7 @@ function draftView(d: Draft) {
   const r = resolvedOf(d);
   const issues = contrastIssues(r);
   const n = originCounts(r);
-  const chips = ((d.keys ? ['key', 'auto', 'base', 'edit'] : ['file', 'derived', 'base', 'edit']) as Origin[]).filter((o) => n[o] || (o !== 'edit' && !(d.keys && o === 'base')))
+  const chips = ((d.keys ? ['key', 'auto', 'base', 'edit'] : ['file', 'derived', 'auto', 'base', 'edit']) as Origin[]).filter((o) => n[o] || (o !== 'edit' && !(!d.keys && o === 'auto') && !(d.keys && o === 'base')))
     .map((o) => `<span class="och o-${o}">${esc(t(ORIGIN_KEY[o]))} <b>${n[o]}</b></span>`).join('')
     + (d.ignored ? `<span class="och o-ign">${esc(t('theme.oIgnored'))} <b>${d.ignored}</b></span>` : '');
   const warn = issues.length ? `${warnBadge(issues, t('theme.contrast', { n: issues.length }))}${iconBtn('fix', 's-sparkle', t('theme.fix'), 'data-g=""')}` : '';
@@ -243,6 +243,8 @@ function startKeys() {
 
 /** A key changed: the theme's colours and type follow. */
 function setKeys(d: Draft, k: ThemeKeys) {
+  // A key set again wins over a hand edit of its own token.
+  for (const n of KEY_NAMES) if (d.keys?.[n] !== k[n]) delete d.edits[KEY_TOKEN[n]];
   d.keys = k;
   Object.assign(d, fromKeys(k));
 }

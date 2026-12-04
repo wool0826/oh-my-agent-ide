@@ -159,7 +159,7 @@ export function depthVars(look: Look, f: Flat | undefined, step: number, get: (t
     }
     out.vars['accent-rim'] = `inset 0 1px 0 ${rgbaOf('#ffffff', 0.28 * g)}, 0 2px 10px -2px var(--accent-glow)`;
     out.vars['danger-rim'] = `inset 0 1px 0 ${rgbaOf('#ffffff', 0.26 * g)}, 0 2px 10px -2px var(--danger-glow)`;
-    for (const [t, a] of SHEENS[look]) out.see[t] = rgbaOf('#ffffff', a * g);
+    for (const [t, a] of SHEENS[look]) if (!keep(t)) out.see[t] = rgbaOf('#ffffff', a * g);
   }
   if (d.shadow !== 1) {
     for (let n = 1; n <= 5; n++) out.vars[`shadow-${n}`] = shadow(look, n, d.shadow);
@@ -174,6 +174,6 @@ export function depthVars(look: Look, f: Flat | undefined, step: number, get: (t
     }
   }
   const s = 0.5 + clamp(step) / 100;
-  if (Math.abs(s - 1) > 0.001) for (const [t, col, a] of SEE_SURFACES[look]) out.see[t] = rgbaOf(col, a * s);
+  if (Math.abs(s - 1) > 0.001) for (const [t, col, a] of SEE_SURFACES[look]) if (!keep(t)) out.see[t] = rgbaOf(col, a * s);
   return out;
 }

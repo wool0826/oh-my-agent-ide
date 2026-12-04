@@ -226,6 +226,7 @@ export function resolveTheme(def: ThemeDef, adj: Adjust = {}): Resolved {
   if (adj.keys) for (const t of THEME_TOKENS) if (origin[t] === 'file' || origin[t] === 'derived') origin[t] = KEY_TOKENS.has(t) ? 'key' : 'auto';
   const depth = depthVars(look, adj.flat, adj.keys?.step ?? 50, (t) => values[t] ?? BASE[look][t], (t) => origin[t] === 'edit');
   Object.assign(values, depth.tokens);
+  for (const t of Object.keys(depth.tokens)) origin[t] = 'auto';
   return { id: def.id, type: def.type, look, values, origin, key, vars: depth.vars, see: depth.see };
 }
 
@@ -248,7 +249,7 @@ function solidVars(r: Resolved): [string, string][] {
   const out = [...props(r.values), ...props(r.vars ?? {})];
   if (!isHc(r)) return out;
   // A border the file sets stays; the see-through surfaces always become their solid ones.
-  const hc = HC_VARS.filter(([t]) => !t.startsWith('border-') || r.origin[t] === 'base' || r.origin[t] === 'derived');
+  const hc = HC_VARS.filter(([t]) => !t.startsWith('border-') || r.origin[t] === 'base' || r.origin[t] === 'derived' || r.origin[t] === 'auto');
   const names = new Set(hc.map(([t]) => `--${t}`));
   return [...out.filter(([n]) => !names.has(n)), ...hc.map(([t, v]): [string, string] => [`--${t}`, v])];
 }
