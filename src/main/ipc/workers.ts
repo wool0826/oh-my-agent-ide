@@ -3,6 +3,7 @@ import { cancelPublish, exportSource, publishExport, saveExport } from '../expor
 import { exportShots, publishTitle } from '../../shared/exportMd';
 import { userAnswer } from './decisions';
 import { store } from '../store';
+import { toolLog } from '../toolLog';
 import { workers } from '../agents/workers';
 import { runs } from '../runs';
 import { attachmentBlock, registerAttachments } from '../attachments';
@@ -36,6 +37,8 @@ export async function rerunTask(id: string, mode: unknown, text?: string | null,
 export function registerWorkerIpc(ctx: IpcContext) {
   // A page of a Worker's conversation: the latest, or the one before line `before` (decision 85).
   handle('worker:log', (id: string, opts?: { before?: number; limit?: number }) => store.readLog(id, opts?.before, Math.min(opts?.limit ?? PAGE.log, 1000)));
+  // Its tool calls, for the work pane's Activity (T-0254).
+  handle('worker:tools', (id: string) => (typeof id === 'string' && /^[\w-]+$/.test(id) ? toolLog.list(id) : []));
   // A bookmarked line's place in the log, to load the page it is on (decision 322).
   handle('worker:findLine', (id: string, line?: { ts?: unknown; hash?: unknown }) =>
     (typeof id === 'string' && /^[\w-]+$/.test(id) && typeof line?.ts === 'string' && typeof line.hash === 'string' ? store.findLogLine(id, { ts: line.ts, hash: line.hash }) : -1));

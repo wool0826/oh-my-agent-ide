@@ -11,6 +11,7 @@ import { compactCommand } from '../../shared/compactInstructions';
 import { artifactEnv, CONNECTOR_CHECK_MS, connectorChanges, connectorSettings, toReconnect } from './connectors';
 import { t } from '../i18n';
 import { parseArtifactComment, userMessageText, writesComment, type ArtifactComment } from '../../shared/artifactComment';
+import { toolResultText } from '../../shared/toolActivity';
 
 /** Compaction as the owner sees it: Claude Code's own (mid-turn) and the app's /compact alike. */
 export type CompactEvent =
@@ -61,7 +62,10 @@ export interface SessionConfig {
 export interface SessionEvents {
   onInit?(sessionId: string): void;
   onText?(text: string): void;
-  onTool?(name: string, summary: string): void;
+  /** A tool call started; `id` pairs it with its onToolEnd. */
+  onTool?(name: string, summary: string, id?: string): void;
+  /** A tool call ended; `error` is what it failed with, null when it did not. */
+  onToolEnd?(id: string, error: string | null): void;
   /**
    * queued: more input is waiting, so another turn follows and settles what this one left open.
    * background: subagents, workflows or background shells the session started are still running; each one starts a turn
@@ -421,7 +425,9 @@ export class AgentSession {
         const content = m.message.content;
         if (Array.isArray(content)) {
           for (const b of content as any[]) {
-            if (b?.type === 'tool_result' && this.commentCalls.has(b.tool_use_id) && !b.is_error) this.commentReplied = true;
+            if (b?.type !== 'tool_result') continue;
+            if (this.commentCalls.has(b.tool_use_id) && !b.is_error) this.commentReplied = true;
+            this.ev.onToolEnd?.(String(b.tool_use_id), b.is_error ? toolResultText(b.content) || 'error' : null);
           }
         }
         const c = parseArtifactComment(userMessageText(content));
@@ -465,7 +471,7 @@ export class AgentSession {
             if (!this.internalTurn) this.ev.onText?.(b.text);
           } else if (b.type === 'tool_use') {
             if (this.comment && writesComment(b.name, b.input)) this.commentCalls.add(b.id);
-            this.ev.onTool?.(b.name, summarizeTool(b.name, b.input));
+            this.ev.onTool?.(b.name, summarizeTool(b.name, b.input), b.id);
           }
         }
         return;

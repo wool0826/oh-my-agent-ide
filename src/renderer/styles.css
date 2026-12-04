@@ -496,6 +496,36 @@ button.ctx .pill { margin-left: var(--space-2); }
 .ptask .res-t .pill { flex: none; }
 .ptask .rmeta { font-size: var(--fs-caption2); color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ptask:focus-visible { outline: var(--focus-outline); outline-offset: -2px; }
+/* The work pane beside a Worker's conversation (T-0254): its tabs, a turn's calls, a changed file, a file. */
+.wp-tabs .wp-n { font-size: var(--fs-caption2); color: var(--text-tertiary); font-weight: 500; font-variant-numeric: tabular-nums; }
+.wp-body { flex: 1 0 auto; display: flex; flex-direction: column; gap: var(--space-10); }
+.wp-body > * { flex-shrink: 0; }
+.wp-turn.pane-hit { box-shadow: inset 0 0 0 2px var(--accent); }
+.wp-th { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-8); padding: var(--space-8) var(--space-12) var(--space-4); }
+.wp-th b { font-size: var(--fs-caption); font-weight: 600; color: var(--text-primary); }
+.wp-th small { font-size: var(--fs-caption2); color: var(--text-tertiary); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.wp-th small.warn { color: var(--danger-text); }
+.wp-call { display: flex; align-items: center; gap: var(--space-8); min-height: calc(var(--space-24) + var(--space-4)); padding: 0 var(--space-12); font-size: var(--fs-caption); }
+.wp-call + .wp-call { border-top: .5px solid var(--border-subtle); }
+.wp-call > .sym { flex: none; color: var(--text-tertiary); font-size: var(--fs-body); }
+.wp-call.err > .sym { color: var(--danger-text); }
+.wp-call b { flex: none; font-weight: 600; color: var(--text-primary); }
+.wp-call .wp-arg { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: var(--fs-caption2); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wp-call .pill { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+.wp-call .sq-spin { flex: none; }
+.wp-file { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-4) var(--space-4) var(--space-4) var(--space-12); font-size: var(--fs-caption); }
+.wp-file + .wp-file, .wp-fl + .wp-fl { border-top: .5px solid var(--border-subtle); }
+.wp-fp { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-8); padding: 0; border: 0; background: none; font: inherit; color: var(--text-primary); text-align: left; cursor: pointer; }
+.wp-fp:hover .nm { text-decoration: underline; }
+.wp-fp:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); border-radius: var(--radius-xs); }
+.wp-fp .nm { flex: none; max-width: 60%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wp-fp small { flex: 1; min-width: 0; font-size: var(--fs-caption2); color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wp-file .n { flex: none; font-size: var(--fs-caption2); font-variant-numeric: tabular-nums; }
+.wp-fl { display: flex; align-items: center; gap: var(--space-8); min-height: calc(var(--space-24) + var(--space-4)); padding: 0 var(--space-12); font-size: var(--fs-caption); color: var(--text-primary); cursor: pointer; }
+.wp-fl > .sym { flex: none; color: var(--text-tertiary); font-size: var(--fs-body); }
+.wp-fl .nm { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wp-fl:hover .nm { text-decoration: underline; }
+.wp-fl:focus-visible { outline: var(--focus-outline); outline-offset: -2px; }
 .c-log { flex: 1; margin: 0; border-radius: 0; background: none; overflow-y: auto; padding: var(--space-12) var(--space-20) calc(var(--composer-h, 46px) + 30px); color: var(--text-secondary); }
 
 /* Event rows (T-0140, option A rows inside option C): icon, task id, short title, Worker, badge, time. A burst of them folds
@@ -1651,11 +1681,11 @@ b.minus { color: var(--diff-del-text); font-weight: 600; }
 .df-t:focus-visible { outline: var(--focus-outline); outline-offset: -2px; }
 .df-h .chev { flex: none; width: 8px; height: 10px; color: var(--text-tertiary); transition: transform var(--dur-fast); }
 .df.open .df-h .chev { transform: rotate(90deg); }
-.df-h .st { flex: none; width: 16px; height: 16px; border-radius: var(--radius-xs); display: grid; place-items: center; font-size: var(--fs-caption2); font-weight: 600; color: var(--text-secondary); background: var(--neutral-soft); }
-.df-h .st-A { background: var(--success-soft); color: var(--success-text); }
-.df-h .st-D { background: var(--danger-soft); color: var(--danger-text); }
-.df-h .st-M { background: var(--warning-soft); color: var(--warning-text); }
-.df-h .st-R { background: var(--review-soft); color: var(--review-text); }
+:is(.df-h, .wp-file) .st { flex: none; width: 16px; height: 16px; border-radius: var(--radius-xs); display: grid; place-items: center; font-size: var(--fs-caption2); font-weight: 600; color: var(--text-secondary); background: var(--neutral-soft); }
+:is(.df-h, .wp-file) .st-A { background: var(--success-soft); color: var(--success-text); }
+:is(.df-h, .wp-file) .st-D { background: var(--danger-soft); color: var(--danger-text); }
+:is(.df-h, .wp-file) .st-M { background: var(--warning-soft); color: var(--warning-text); }
+:is(.df-h, .wp-file) .st-R { background: var(--review-soft); color: var(--review-text); }
 .df-h .p { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: var(--fs-code); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
 .df-h small { flex: none; color: var(--text-tertiary); }
 .df-seen { flex: none; display: flex; align-items: center; gap: var(--space-6); color: var(--text-secondary); white-space: nowrap; cursor: pointer; }

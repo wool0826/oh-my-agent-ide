@@ -57,6 +57,7 @@ import { decisionNews } from '../shared/remoteNotice';
 import { remoteChoices } from '../shared/remoteDecision';
 import type { ChatItem } from '../shared/types';
 import { registerIpc, registerE2eIpc, userAnswer } from './ipc';
+import { toolLog } from './toolLog';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 let win: BrowserWindow | null = null;
@@ -256,6 +257,7 @@ async function boot() {
   // An account switched back on (by hand or when its hour ends): work that waited for one goes on now.
   accounts.on('resumed', retryAfterLimits);
   store.on('workerLog', (id, item) => win?.webContents.send('workerLog', id, item));
+  toolLog.on('changed', (id, list) => win?.webContents.send('workerTools', id, list));
   side.onChange((v) => win?.webContents.send('side-state', v));
   terminal.onChange((v) => win?.webContents.send('term-state', v));
   ptys.init(here);
@@ -357,6 +359,7 @@ else {
     dispatcher.close();
     awake.release();
     store.flush();
+    toolLog.flush();
     saveSettings();
   });
 }

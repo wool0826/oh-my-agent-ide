@@ -10,6 +10,7 @@ import { jumpAfterDraw } from './jump';
 import { go, screen, show } from './history';
 import { openSplitHtml } from './openWith';
 import { logHtml, renderDiff, renderSession, renderSummary, wTabLabel, wTabsOf } from './workers';
+import { loadTools } from './workerPane';
 
 /** "Open beside" as the menus and the key list show it. */
 export const besideKey = () => (isMac ? '⌘ \\' : 'Ctrl \\');
@@ -107,7 +108,7 @@ const loading = new Set<string>();
 async function loadPairLog(id: string) {
   if (loading.has(id)) return;
   loading.add(id);
-  const r = await call<LogPage>('worker:log', id, { limit: PAGE.log });
+  const [r] = await Promise.all([call<LogPage>('worker:log', id, { limit: PAGE.log }), loadTools(id)]);
   loading.delete(id);
   if (r && !ui.logs.has(id)) { ui.logs.set(id, r.items); ui.logFrom.set(id, r.start); }
   if (ui.pair?.id === id) renderPair(true);

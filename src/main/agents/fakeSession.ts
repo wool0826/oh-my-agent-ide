@@ -142,21 +142,32 @@ export class FakeSession {
     return { text: report, isError: false };
   }
 
+  private tools = 0;
+
+  /** A tool call as a real session reports it: started, and ended at once unless `end` is false. Returns its id. */
+  private tool(name: string, summary: string, err?: string, end = true): string {
+    const id = `fake-tool-${++this.tools}`;
+    this.ev.onTool?.(name, summary, id);
+    if (end) this.ev.onToolEnd?.(id, err ?? null);
+    return id;
+  }
+
   /** Runs a step. Returns the error text when the step ends the turn in failure. */
   private async step(s: FakeStep, signal: AbortSignal): Promise<string | null> {
     const ask = this.cfg.canUseTool;
     const opts = { signal, suggestions: [], toolUseID: `fake-${Date.now().toString(36)}` } as unknown as Parameters<CanUseTool>[2];
     switch (s.do) {
       case 'say': this.ev.onText?.(s.text); return null;
-      case 'tool': this.ev.onTool?.(s.name, s.summary); return null;
+      case 'tool': this.tool(s.name, s.summary, s.err); return null;
       case 'wait': await sleep(s.ms, signal); return null;
       case 'tokens': this.contextTokens = s.n; this.ev.onContext?.(s.n); return null;
       case 'steps': this.cfg.steps?.({ kind: 'set', steps: s.steps }); return null;
       case 'step': this.cfg.steps?.({ kind: 'done', step: s.n }); return null;
       case 'permission': {
         const tool = s.tool ?? 'Bash';
-        this.ev.onTool?.(tool, `$ ${s.command}`);
+        const id = this.tool(tool, `$ ${s.command}`, undefined, false);
         const r = ask ? await ask(tool, s.description ? { command: s.command, description: s.description } : { command: s.command }, opts) : null;
+        this.ev.onToolEnd?.(id, !r || r.behavior === 'allow' ? null : 'denied');
         this.ev.onText?.(!r || r.behavior === 'allow' ? `Ran: ${s.command}` : `Not allowed: ${s.command}`);
         return null;
       }
@@ -181,11 +192,11 @@ export class FakeSession {
         if (path.relative(this.cfg.cwd, file).startsWith('..')) return `Outside the working folder: ${s.file}`;
         fs.mkdirSync(path.dirname(file), { recursive: true });
         fs.writeFileSync(file, s.content.endsWith('\n') ? s.content : `${s.content}\n`);
-        this.ev.onTool?.('Write', s.file);
+        this.tool('Write', s.file);
         return null;
       }
       case 'commit': {
-        this.ev.onTool?.('Bash', `$ git commit -m "${s.message}"`);
+        this.tool('Bash', `$ git commit -m "${s.message}"`);
         await run('git', ['add', '-A'], { cwd: this.cfg.cwd });
         const r = await run('git', ['-c', 'user.name=Fake Agent', '-c', 'user.email=fake@example.invalid', 'commit', '-m', s.message], { cwd: this.cfg.cwd });
         return r.code === 0 ? null : `git commit failed: ${r.stderr.trim().split('\n')[0]}`;

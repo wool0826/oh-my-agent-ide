@@ -312,7 +312,7 @@ let evTimes = new Map<string, number>();
 const evIcon = (icon: EvIcon, tone: EvTone, label: string) => `<span class="evi" role="img" aria-label="${esc(label)}" data-tip="${esc(label)}">${sym(`e-${icon}`, TONE_COLOR[tone])}</span>`;
 
 /** An event's time as 24-hour HH:MM (the day is in its tooltip and in the thread's stamps). */
-const clock = (iso: string) => new Date(iso).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+export const clock = (iso: string) => new Date(iso).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 /**
  * One event as a row (option A of T-0140): its icon, the task's id, a short title cut with an ellipsis, the Worker,

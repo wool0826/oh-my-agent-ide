@@ -100,6 +100,7 @@
         <button type="button" class="btn btn-icon pclose" id="ws-close" data-action="pane-close" data-v="sel" data-i18n-tip="pane.close" hidden><svg aria-hidden="true"><use href="#s-x"/></svg></button>
       </div>
       <div class="thread" id="ws-thread" role="tabpanel" aria-labelledby="ws-tab-chat"></div>
+      <pre class="c-log" id="ws-log" tabindex="0" aria-label="Log" data-i18n-aria="chat.log" hidden></pre>
       <div class="diffv" id="ws-diff" role="tabpanel" aria-labelledby="ws-tab-changes" hidden></div>
       <div class="diffv" id="ws-sum" role="tabpanel" aria-labelledby="ws-tab-summary" hidden></div>
       <form class="composer" id="ws-form" autocomplete="off">
@@ -113,6 +114,7 @@
         <div class="field input vmirror" id="ws-vmirror" aria-hidden="true" hidden></div>
         <button type="button" class="sqb att" id="ws-att" data-box="ws" data-i18n-tip="attach.button"><svg class="sym" aria-hidden="true"><use href="#s-plus"/></svg></button>
         <textarea class="field input" id="ws-input" rows="1" aria-label="Message to the Worker" data-i18n-aria="aria.wsMessage"></textarea>
+        <button type="button" class="sqb" id="ws-logbtn" data-action="ws-log" aria-pressed="false" aria-label="Log" data-i18n-aria="chat.log" data-i18n-tip="chat.log"><svg class="sym" aria-hidden="true"><use href="#s-doc"/></svg></button>
         <button type="button" class="sqb mic" id="ws-mic" aria-pressed="false" hidden><svg class="sym" aria-hidden="true"><use href="#s-mic"/></svg></button>
         <button type="button" class="sqb fwd" id="ws-fwd" data-action="ws-fwd" aria-pressed="false" aria-label="Forward to Dispatcher" data-i18n-aria="wk.forward" data-i18n-tip="wk.forward"><svg class="sym" aria-hidden="true"><use href="#s-fwd"/></svg></button>
         <button class="send" type="submit" id="ws-send" aria-label="Send" data-i18n-tip="send"><svg class="sym"><use href="#s-up"/></svg></button>

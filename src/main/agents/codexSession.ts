@@ -3,6 +3,7 @@ import { accounts } from '../accounts';
 import { log } from '../log';
 import type { CodexLink, ThreadSink } from '../codex/client';
 import { SpendMeter, type SessionSpend } from '../../shared/spend';
+import { codexItemError } from '../../shared/toolActivity';
 import { commandShell, isUsageLimit, itemTool, plainCommand, usageSpend, type CodexItem, type CodexUsage } from '../../shared/codexEvents';
 import type { SessionEvents } from './session';
 import type { Shell } from '../../shared/shellWords';
@@ -233,7 +234,7 @@ export class CodexSession {
         if (!item) return;
         if (item.type === 'fileChange' && item.id) this.files.set(item.id, (item.changes ?? []).map((c) => c.path));
         const tool = itemTool(item);
-        if (tool) this.ev.onTool?.(tool.name, tool.summary);
+        if (tool) this.ev.onTool?.(tool.name, tool.summary, item.id);
         return;
       }
       case 'item/completed': {
@@ -242,7 +243,10 @@ export class CodexSession {
           this.turnText.push(item.text);
           this.ev.onText?.(item.text);
         }
-        if (item?.id) this.files.delete(item.id);
+        if (item?.id) {
+          if (itemTool(item)) this.ev.onToolEnd?.(item.id, codexItemError(item));
+          this.files.delete(item.id);
+        }
         return;
       }
       case 'thread/tokenUsage/updated': {

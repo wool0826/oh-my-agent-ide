@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('ide', {
   call,
   onState: (fn: (s: unknown) => void) => ipcRenderer.on('state', (_e, s) => fn(s)),
   onWorkerLog: (fn: (id: string, item: unknown) => void) => ipcRenderer.on('workerLog', (_e, id, item) => fn(id, item)),
+  onWorkerTools: (fn: (id: string, list: unknown) => void) => ipcRenderer.on('workerTools', (_e, id, list) => fn(id, list)),
   onDecisionAlert: (fn: (loud: boolean) => void) => ipcRenderer.on('decision-alert', (_e, loud) => fn(loud !== false)),
   /** The side question's thread changed (main/side.ts). */
   onSideState: (fn: (v: unknown) => void) => ipcRenderer.on('side-state', (_e, v) => fn(v)),
