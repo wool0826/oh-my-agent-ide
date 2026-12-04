@@ -230,12 +230,13 @@ export const ui = {
   /** Review comments not sent yet, per Worker, and the line a comment is being written for. */
   diffNotes: new Map<string, DiffNote[]>(),
   diffDraft: null as { wid: string; path: string; at: number } | null,
-  /** The task whose Merge button is asking "Merge it?", and the tasks being merged. */
   /** Open issues per repository, read when its inspector first shows them. */
   issues: new Map<string, Issue[] | 'loading' | { error: string }>(),
   /** The checkpoint the Changes tab is asking about before it puts the files back. */
   ckptAsk: null as { wid: string; ref: string; at: string; label: string } | null,
+  /** The task whose Merge button is asking "Merge it?", and when each task's Merge was confirmed (by task id). */
   mergeAsk: null as string | null,
+  mergeSent: new Map<string, number>(),
   /** Plan cards whose full plan is unfolded below the summary, by decision id. */
   planOpen: new Set<string>(),
   /** Open folds of decision cards, as "<fold>:<decision id>": more (details), cmd (the whole command), reply (the text field). */

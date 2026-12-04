@@ -1946,3 +1946,22 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
    - Steps: the sidebar as it was (plan, waiting cards, details, run, tasks, actions). It stays the tab the pane opens on, so what a Worker waits on is not one click away.
    - In the thread, a turn's calls are one chip (`Tools 6 · Read · Grep · Bash 2 · +1 · 1 failed · 12.4s`), placed before the first line said after the turn's last call. A click opens Activity with that turn ringed (2px accent ring, no fill); another tab lets the ring go. A chip in the pane beside first makes that pane the selected one.
    - The Worker composer has the Log button of 340: the conversation and the tool calls as plain lines, a failed call with `✗ error` under it. Rejected: a Conversation/Terminal seg in the header, which already holds the Conversation/Changes/Summary tabs.
+342. **Merge asks in place and, once confirmed, says where the merge is until it is done** (T-0256, fixes 210's button).
+   - The report: the button went "Merge" → "Merge it?" → "Merge". Two causes. The ask and the confirm redrew everything forced, which sends the
+     Dispatcher and Worker threads back to their end: a reader scrolled up saw the thread jump, and the second click could land elsewhere and cancel
+     the ask. And a confirmed merge showed a plain "Merge" again: for ~120 ms before the queue reached the window, then dimmed while queued.
+   - Now the ask redraws unforced (the chat's draw key has the ask and the queue's phases), so the thread stays where the reader left it. A
+     confirmed Merge shows the queue's phase (In line, Updating the branch, Waiting for checks, Merging) with a spinner, from the click until the PR
+     is merged; if the queue refuses it at once, the button is back to what it waits for (`mergeGoing`, shared/mergeQueue.ts).
+   - Rejected: disabling the button while queued without a label (the same "Merge" the user found confusing).
+343. **A button whose data shows only in the right sidebar opens it when it is put away** (T-0256, follows 229).
+   - Already opening it: the chat rail's items, a thread chip (pane rows, a Worker turn, an automatic answer), a task-end notification's result,
+     the first-run "Add repository", the prompt form, the palette's sidebar items and "New automation".
+   - Now too: a repository row and "Add repository" in the Repositories view, the palette's repositories, a memory file (row or search hit), a
+     waiting task's row (its card is only in the Worker view's sidebar), and the prompt form from a Worker's composer, which now goes to the chat
+     where the form is.
+   - Left out: back/forward (it puts back a screen, the sidebar as the user left it) and edit buttons inside the sidebar (it is open already).
+344. **A rail icon toggles its sidebar: the open item's icon again puts the sidebar away, another icon switches to its item, open** (T-0256).
+   - Right rail (chat): the selected item's icon on an open panel closes it; closed, any icon opens it on its item.
+   - Left rail: the icon of the section marked on an open panel (the one at its top) closes it; another icon scrolls to its section, open.
+   - The choice is remembered as the strip's toggle remembers it (not in a narrow window's drawer).

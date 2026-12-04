@@ -230,8 +230,12 @@ function markRail() {
   }
 }
 
-/** A rail button: opens the panel when it is put away, and scrolls it to the button's section. */
+/**
+ * A rail button: opens the panel when it is put away, and scrolls it to the button's section. The button of the
+ * section marked on an open panel puts the panel away again (T-0256).
+ */
 export function jumpTo(sec: SideSec) {
+  if (!ui.sideMin && sec === curSec) { togglePanel('side'); markRail(); return; }
   if (ui.sideMin) togglePanel('side');
   curSec = sec;
   markRail();
@@ -788,6 +792,14 @@ export function togglePanel(which: 'side' | 'ins', keep = true) {
   }
   applyPanels();
   if (S) renderSidebar();
+}
+
+/**
+ * A button whose data shows only in the right sidebar (a repository's details, a memory file, a waiting task, a pane
+ * item): the sidebar opens first when it is put away. The list of these entry points is in DECISIONS (T-0256).
+ */
+export function showIns() {
+  if (ui.insMin) togglePanel('ins');
 }
 
 /**

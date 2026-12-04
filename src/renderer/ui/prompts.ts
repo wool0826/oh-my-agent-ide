@@ -11,6 +11,7 @@ import { closeCpop, cpopOpen, showCpop, type CpopList, type CpopRow } from './cp
 import { renderChatInspector, type Box } from './chat';
 import { renderConfirmDialog } from './workers';
 import { togglePanel } from './sidebar';
+import { go } from './history';
 import { chipsBefore, drawComposerChips } from './mentions';
 
 const inputOf = (box: Box) => $<HTMLTextAreaElement>(box === 'chat' ? '#chat-input' : '#ws-input');
@@ -192,6 +193,8 @@ export function openPromptForm(fill: Partial<PromptPreset> & { text?: string } =
   ui.promptEdit = 'new';
   ui.formErr.prompt = '';
   drafts.set('new', { repo: fill.repo ?? '', model: fill.model ?? '', planFirst: !!fill.planFirst });
+  // From a Worker's composer too: the form is in the chat's right sidebar.
+  if (ui.view !== 'chat') go({ view: 'chat' });
   if (ui.insMin) togglePanel('ins', false);
   renderChatInspector();
   for (const [name, v] of [['name', ''], ['cmd', ''], ['text', fill.text ?? '']] as const) { const el = field<HTMLInputElement>(name, 'new'); if (el) el.value = v; }

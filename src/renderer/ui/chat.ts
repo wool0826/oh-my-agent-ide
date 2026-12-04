@@ -16,7 +16,7 @@ import { linkify, reportLinks, type ReportLink } from '../../shared/linkify';
 import { linkSource, resultZones, type ResultZone } from '../../shared/resultCard';
 import { mdInline } from '../../shared/markdown';
 import { busyPrs, mergeWait, type MergeWait } from '../../shared/prMerge';
-import { queuedPrs } from '../../shared/mergeQueue';
+import { mergeGoing, queuedPrs } from '../../shared/mergeQueue';
 import { EVENT_CHOICES, PER_DAY_DEFAULT, SCHEDULE_CHOICES, atLimit, choiceOf, clampPerDay, isEventKind, normalizeTrigger, runsToday, takesBranch, type TriggerChoice } from '../../shared/automations';
 import { closePop, openPop, pop, type Opt } from './controls';
 import { canPick, openComparisons } from '../../shared/compare';
@@ -70,10 +70,16 @@ export function prBadges(x: Task) {
   if (c.conflicts) b.push(`<i class="bad">${t('pr.conflicts')}</i>`);
   const rv = c.review ? REVIEW_BADGE[c.review] : null;
   if (rv) b.push(`<i class="${rv[0]}">${t(rv[1])}</i>`);
+  // Confirmed: from the click on, the button says where the merge is (in line, checks, merging) with a spinner; it
+  // never reads "Merge" again while the merge is on its way.
+  const going = x.prUrl ? mergeGoing(S?.mergeQueue ?? [], x.prUrl, ui.mergeSent.get(x.id), Date.now()) : null;
   // Not ready yet: the button is there but dimmed, and its tip says what it waits for. No data-action, so a click
   // does nothing; aria-disabled rather than disabled keeps it focusable and hoverable for the tip.
-  const wait = mergeWait(c, !!x.prUrl && busyPrs(S?.tasks ?? []).has(x.prUrl.toLowerCase()), !!x.prUrl && queuedPrs(S?.mergeQueue ?? []).has(x.prUrl.toLowerCase()));
-  if (wait) {
+  const wait = going ? null : mergeWait(c, !!x.prUrl && busyPrs(S?.tasks ?? []).has(x.prUrl.toLowerCase()), !!x.prUrl && queuedPrs(S?.mergeQueue ?? []).has(x.prUrl.toLowerCase()));
+  if (going) {
+    if (ui.mergeAsk === x.id) ui.mergeAsk = null;
+    b.push(`<button type="button" class="prmerge going" aria-disabled="true" data-tip="${esc(t('pr.waitQueued'))}"><span class="sq-spin" aria-hidden="true"></span>${t(`mq.${going}` as Key)}</button>`);
+  } else if (wait) {
     // A "Merge it?" asked before the PR went back to waiting is not carried over to when it opens again.
     if (ui.mergeAsk === x.id) ui.mergeAsk = null;
     b.push(`<button type="button" class="prmerge wait" aria-disabled="true" data-tip="${esc(t(MERGE_WAIT[wait]))}">${t('pr.merge')}</button>`);
@@ -544,7 +550,7 @@ export function renderChat(force = false, older = false) {
   if (ui.chatOlder.length && from >= ui.chatOlder.length) ui.chatOlder = [];
   const earlier = from > 0 || chatHasEarlier(all);
   runs = handoutRuns(all.slice(from));
-  const key = `${lang()}:${s.setupNeeded}:${s.preflightFailed}:${s.repos.length > 0}:${ui.chatFrom}:${all.length - from}:${s.chat[s.chat.length - 1]?.id}:${earlier}:${ui.loadingOlder.has('chat')}:${s.dispatcher.busy}:${s.dispatcher.statusText}:${s.autoAnswers.filter((a) => a.corrected).length}:${shellKey(all.slice(from))}:${s.tasks.map((x) => x.status + x.prUrl + x.prState + (x.prChecks ? JSON.stringify(x.prChecks) : '')).join()}`;
+  const key = `${lang()}:${s.setupNeeded}:${s.preflightFailed}:${s.repos.length > 0}:${ui.chatFrom}:${all.length - from}:${s.chat[s.chat.length - 1]?.id}:${earlier}:${ui.loadingOlder.has('chat')}:${s.dispatcher.busy}:${s.dispatcher.statusText}:${s.autoAnswers.filter((a) => a.corrected).length}:${ui.mergeAsk}:${[...ui.mergeSent.keys()].join()}:${s.mergeQueue.map((e) => `${e.prUrl}${e.phase}${e.left ? '-' : ''}`).join()}:${shellKey(all.slice(from))}:${s.tasks.map((x) => x.status + x.prUrl + x.prState + (x.prChecks ? JSON.stringify(x.prChecks) : '')).join()}`;
   // The hand-out blocks follow their tasks: a step done or a decision answered draws them again.
   const hands = handoutKey();
   if (!force && !older && key === ui.lastChatKey && hands === ui.lastHandKey) return;
