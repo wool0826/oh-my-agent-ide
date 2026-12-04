@@ -48,7 +48,7 @@ import { segc, syncSegs } from './settings';
 import { ms } from './sidebar';
 import { tookText } from './workers';
 import { colsHtml, markPick, navItems, rove, slotHtml } from './panes';
-import { setTray } from './tray';
+import { setTray, trayFoldHtml, trayGrabHtml } from './tray';
 import { chatTrayDecisions, trayPager } from '../../shared/decisionTray';
 import { rerunActs } from './rerun';
 import { fit } from './fit';
@@ -975,9 +975,9 @@ function decisionSlot(d: Decision) {
   return slotHtml(d.id, ui.decSel === d.id, decisionHtml(d));
 }
 
-/** The head of a decision tray: what it is, how many, and `end` (a pager, a composer switch) at its right. */
+/** The head of a decision tray: its height handle, what it is, how many, `end` (a pager, a composer switch) and its fold button. */
 export function trayHeadHtml(n: number, end = '') {
-  return `<div class="dtray-h">${sym('s-bell')}<b role="heading" aria-level="2">${t('ins.decisions')}</b><span class="count">${n}</span><span class="gap"></span>${end}</div>`;
+  return `${trayGrabHtml()}<div class="dtray-h">${sym('s-bell')}<b role="heading" aria-level="2">${t('ins.decisions')}</b><span class="count">${n}</span><span class="gap"></span>${end}${trayFoldHtml()}</div>`;
 }
 
 /** What the Dispatcher's tray last drew, so a state change that leaves its cards alone does not draw them again. */

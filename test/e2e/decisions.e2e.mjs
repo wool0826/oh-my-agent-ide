@@ -141,6 +141,54 @@ flow('the decision tray grows up from the composer when a card comes and folds b
   await app.until(`document.querySelector('${T}').hidden && !document.querySelector('${T}').firstElementChild.children.length`, 'the tray closed and empty');
 });
 
+flow('the tray\'s handle sets its height, the card follows it and its long values stay whole; keys step, fold and reach the ends, a double-click sets it back (T-0258)', {}, async (app) => {
+  await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  const T = '#chat-tray', G = `${T} .dtray-grab`;
+  // A reason and a result longer than two lines each, from the two parts of the command's description.
+  const why = 'e2e needs the Chromium build that is not installed on this machine yet, and the visual job compares pictures taken with exactly that build';
+  const out = 'downloads about 300 MB into the Playwright cache in the user profile; no file in the repository changes and nothing else is installed';
+  await app.say(`@fake task - Get the browser\n@@fake permission npx playwright install chromium ## ${why} -> ${out}\n@@fake result Done.`);
+  await app.until(`!!document.querySelector('${T}.open .dec') && !!document.querySelector('${G}') && document.querySelector('${T} .dec').innerText.includes('300 MB')`, 'the tray open with its handle and the long card');
+  const look = () => app.evaluate(`const t = document.querySelector('${T}'), box = t.querySelector('.dtray-box'), c = t.querySelector('.dec'), b = c.querySelector('.btns');
+    const dd = [...c.querySelectorAll('.kv dd')]; const g = t.querySelector('.dtray-grab');
+    return { h: Math.round(t.getBoundingClientRect().height), sized: t.classList.contains('sized'), fold: t.classList.contains('fold'), box: box.offsetParent !== null,
+      gap: parseFloat(getComputedStyle(c).rowGap), foot: Math.round(box.getBoundingClientRect().bottom - b.getBoundingClientRect().bottom),
+      clamped: dd.some((d) => d.scrollHeight > d.clientHeight + 1), lines: Math.max(...dd.map((d) => Math.round(d.offsetHeight / parseFloat(getComputedStyle(d).lineHeight)))), now: +g.getAttribute('aria-valuenow'), max: +g.getAttribute('aria-valuemax'),
+      label: g.getAttribute('aria-label'), role: g.getAttribute('role'), fb: t.querySelector('[data-tray-fold]').getAttribute('aria-expanded') };`);
+  const auto = await look();
+  assert.deepEqual([auto.sized, auto.fold, auto.role, auto.label, auto.fb, auto.clamped], [false, false, 'separator', 'Decision tray height', 'true', false]);
+  assert.ok(auto.lines >= 2, `a long value is whole on its lines: ${auto.lines}`);
+  // Dragged up by 120px: that much higher, and the card spreads over it with its buttons at the foot.
+  await app.drag(G, 0, { dy: -120 });
+  const up = await look();
+  assert.ok(up.sized && Math.abs(up.h - (auto.h + 120)) <= 4, `dragged: ${auto.h} -> ${up.h}`);
+  assert.ok(up.gap > auto.gap, `the gaps grow: ${auto.gap} -> ${up.gap}`);
+  // (Under them only the box's and the card's own padding.)
+  assert.ok(up.foot >= 0 && up.foot <= 24, `the buttons at the foot: ${up.foot}`);
+  // The keys: ↓ steps 16px, Home is the lowest, End the highest, Enter folds and opens.
+  await app.evaluate(`document.querySelector('${G}').focus(); return 1;`);
+  await app.key('ArrowDown', 'ArrowDown', 40);
+  assert.ok(Math.abs((await look()).h - (up.h - 16)) <= 2);
+  await app.key('Home', 'Home', 36);
+  const low = await look();
+  assert.ok(low.h <= 98 && low.box, `the lowest: ${low.h}`);
+  await app.key('End', 'End', 35);
+  const high = await look();
+  assert.ok(Math.abs(high.h - high.max) <= 2 && high.now === high.max, `the highest: ${high.h} of ${high.max}`);
+  await app.key('Enter', 'Enter', 13);
+  const folded = await look();
+  assert.deepEqual([folded.fold, folded.box, folded.fb], [true, false, 'false']);
+  assert.ok(folded.h < 60, `only its head: ${folded.h}`);
+  await app.key('Enter', 'Enter', 13);
+  assert.equal((await look()).fold, false);
+  // A double-click sets it back to the height of its card; the size is kept for the next window.
+  assert.match(await app.evaluate("localStorage.getItem('oma.traySize')"), /"fold":false/);
+  await app.evaluate(`document.querySelector('${G}').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); return 1;`);
+  const back = await look();
+  assert.deepEqual([back.sized, back.fold], [false, false]);
+  assert.ok(Math.abs(back.h - auto.h) <= 2, `back to its card: ${back.h} vs ${auto.h}`);
+});
+
 flow('a question is answered with one of its options', {}, async (app) => {
   await app.say('@fake task - Split or not\n@@fake ask Split the PR in two? | Split | Keep as one\n@@fake result Went with the answer.');
   await app.until(`!!document.querySelector('${answer('Split')}')`, 'the question card with its options');

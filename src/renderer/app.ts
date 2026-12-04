@@ -59,6 +59,7 @@ import { closePublish, copyExport, exportMenuHtml, exportPartChanged, openPublis
 import { closeSkillPr, openSkillPr, skillGo, skillNameTyped, skillPicked, skillPrOpen } from './ui/skillPr';
 import { applyPanels, bindSideRail, boardRail, closeDrawer, jumpTo, pingDecisions, hideUsagePop, hideUsageSoon, hoverUsage, renderAccountsOff, renderSidebar, renderUsage, showIns, showUsagePop, togglePanel, toggleUsagePin, usagePop } from './ui/sidebar';
 import { initResize } from './ui/resize';
+import { initTraySize } from './ui/tray';
 import { initSwipe } from './ui/swipe';
 import { installStrips, stepStrip } from './ui/strip';
 import { initTip } from './ui/tip';
@@ -1401,6 +1402,7 @@ export function init() {
   // Before the first paint, so a sidebar that was put away does not animate shut at launch.
   applyPanels();
   initResize();
+  initTraySize();
   installStrips();
   initSwipe($('#chat-ins'), (nav) => clearOne(nav.startsWith('aa:') ? 'auto' : 'result', nav.slice(nav.indexOf(':') + 1)));
   initTip();
