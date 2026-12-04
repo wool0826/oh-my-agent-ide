@@ -16,7 +16,7 @@ flow('the window comes back with the same state after its page dies', {}, async 
   // The page's process dies (no answer comes for this call), and a page without this mark is the one loaded again.
   await app.evaluate('window.__beforeCrash = 1');
   void app.cdp('Page.crash').catch(() => {});
-  await app.reconnect("!window.__beforeCrash && !!document.querySelector('#ins-tab-inbox')");
+  await app.reconnect("!window.__beforeCrash && !!document.querySelector('#ins-tab-tasks')");
   await app.until("document.querySelector('#chat-thread')?.innerText.includes('Before the crash.')", 'the same chat after the page came back');
   await app.until(`return (await window.ide.call('diag:text')).includes('renderer crashed');`, 'the crash in the report');
 });

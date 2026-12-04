@@ -11,6 +11,9 @@ export const PAGE = {
   chat: 100,
   results: 30,
   autos: 30,
+  /** The Dispatcher's tasks and events in the work pane (T-0254). */
+  tasks: 30,
+  events: 50,
   archived: 20,
   repoTasks: 15,
   memHits: 30,

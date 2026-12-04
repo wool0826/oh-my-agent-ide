@@ -162,7 +162,7 @@ export const BURST_MIN = 3;
 export const BURST_MS = 60_000;
 
 /** Hang each event that names a task it waited on under the merge or close of that task earlier in the run. */
-function pairRows<T extends EvItem>(lines: T[]): EvRow<T>[] {
+export function pairRows<T extends EvItem>(lines: T[]): EvRow<T>[] {
   const rows: EvRow<T>[] = [];
   for (const c of lines) {
     const dep = c.ev?.dep;
@@ -174,7 +174,7 @@ function pairRows<T extends EvItem>(lines: T[]): EvRow<T>[] {
 }
 
 /** Fold counts by icon, in the order each first shows up. */
-function countRows<T extends EvItem>(lines: T[]): EvCount[] {
+export function countRows<T extends EvItem>(lines: T[]): EvCount[] {
   const out: EvCount[] = [];
   for (const c of lines) {
     const k = c.ev?.k;

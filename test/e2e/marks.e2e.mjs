@@ -42,7 +42,7 @@ flow('bookmarks: messages are marked from the thread, listed by conversation, op
   // Bookmarks: a button on the rail between Memos and Files (T-0229); the Dispatcher's group first.
   await app.click('#views button[data-v="chat"]');
   await app.until("!!document.querySelector('#ins-tab-mark')", 'the Bookmarks tab');
-  assert.deepEqual(await app.evaluate("[...document.querySelectorAll('#ins-rail [role=\"tab\"]')].map((b) => b.dataset.v)"), ['inbox', 'memo', 'mark', 'files', 'prompt', 'script', 'auto']);
+  assert.deepEqual(await app.evaluate("[...document.querySelectorAll('#ins-rail [role=\"tab\"]')].map((b) => b.dataset.v)"), ['tasks', 'results', 'events', 'answers', 'memo', 'mark', 'files', 'prompt', 'script', 'auto']);
   await app.click('#ins-tab-mark');
   await app.until(`document.querySelectorAll('${ROWS}').length === 3`, 'three bookmarks in the tab');
   assert.deepEqual(await app.evaluate("[...document.querySelectorAll('#chat-ins .sect .ins-h b')].map((b) => b.textContent)"), ['Dispatcher', wid]);

@@ -172,10 +172,10 @@ export const ui = {
   /** How many items each "Show more" list shows, by list key (moreBtn). */
   pages: new Map<string, number>(),
   undo: [] as { kind: 'result' | 'auto'; ids: string[] }[],
-  /** Hand-out blocks the user opened or folded against their default (by their first line). */
-  handToggled: new Set<string>(),
-  /** Folded event bursts the user opened (by their first line; shared/chatEvents.ts). */
-  evOpen: new Set<string>(),
+  /** The pane's rows a thread chip stands for, ringed until another item of the rail is picked (T-0254). */
+  paneHit: new Set<string>(),
+  /** The chat shown as plain lines (the composer's Log button). */
+  chatLog: false,
   /** Inbox results whose summary is shown in full. */
   resOpen: new Set<string>(),
   lastChatKey: '',
@@ -250,7 +250,7 @@ export const ui = {
   /** The chat view's right sidebar shows the inbox or the memos; the memo being edited, and the one asked about before deleting. */
   /** The message being answered in each composer; the Worker's is dropped when another Worker is opened. */
   reply: { chat: null as Reply | null, ws: null as (Reply & { wid: string }) | null },
-  insTab: 'inbox' as InsTab,
+  insTab: 'results' as InsTab,
   /** The Files tab: how it is grouped and what is typed in its search (ui/files.ts). */
   filesBy: 'date' as FileGroupBy,
   filesQ: '',

@@ -275,7 +275,7 @@ export async function launch({ settings = {}, repos = [], gh = {}, files = {}, e
   // The first state has arrived and the window is drawn. If it never is, the app must not be left running:
   // a child still alive keeps the test process from ending.
   try {
-    await until("!!document.querySelector('#ins-tab-inbox')", 'the main window');
+    await until("!!document.querySelector('#ins-tab-tasks')", 'the main window');
   } catch (e) {
     const page = await evaluate("document.readyState + ' | ' + location.href + ' | ide=' + typeof window.ide + ' | body=' + document.body.innerText.slice(0, 300)").catch((x) => String(x));
     try { ws.close(); } catch { /* closed */ }
@@ -499,7 +499,7 @@ export async function launch({ settings = {}, repos = [], gh = {}, files = {}, e
      * Drives the window's page again after it was replaced (it died and the app loaded it again): connects to the
      * page that answers and waits until `ready` is true there (by default, until it has drawn the window).
      */
-    async reconnect(ready = "!!document.querySelector('#ins-tab-inbox')", timeoutMs = 20_000) {
+    async reconnect(ready = "!!document.querySelector('#ins-tab-tasks')", timeoutMs = 20_000) {
       for (const p of waiting.values()) p({});
       waiting.clear();
       try { ws.close(); } catch { /* closed */ }

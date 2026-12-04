@@ -546,3 +546,17 @@ flow('"@" after a space lists repositories and files, and the picked ones go as 
   assert.equal(await app.evaluate("[...document.querySelectorAll('#chat-thread .bub.me')].some((b) => b.textContent.includes('[Mentioned]'))"), false);
   assert.equal(await app.evaluate("document.querySelector('#chat-preset').hidden"), true);
 });
+
+flow('the Log button shows the conversation as plain lines and gives the thread back (T-0254)', {}, async (app) => {
+  await app.say('Hello there\n@fake say Hi back.');
+  await app.until("[...document.querySelectorAll('#chat-thread .bub')].some((b) => b.textContent.includes('Hi back.'))", 'the answer');
+  await app.click('#chat-logbtn');
+  await app.until("!document.querySelector('#chat-log').hidden && document.querySelector('#chat-thread').hidden", 'the log instead of the thread');
+  assert.equal(await app.evaluate("document.querySelector('#chat-logbtn').getAttribute('aria-pressed')"), 'true');
+  const lines = (await app.evaluate("document.querySelector('#chat-log').textContent")).split('\n').filter(Boolean);
+  assert.ok(lines.includes('> Hello there'), lines.join(' | '));
+  assert.ok(lines.includes('Hi back.'), lines.join(' | '));
+  await app.click('#chat-logbtn');
+  await app.until("document.querySelector('#chat-log').hidden && !document.querySelector('#chat-thread').hidden", 'the thread again');
+  assert.equal(await app.evaluate("document.querySelector('#chat-logbtn').getAttribute('aria-pressed')"), 'false');
+});

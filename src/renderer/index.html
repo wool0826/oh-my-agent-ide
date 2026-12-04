@@ -40,6 +40,7 @@
   <main class="content view" data-view="chat" aria-label="Chat" data-i18n-aria="nav.chat">
     <h1 class="sr-only" data-i18n="nav.chat">Chat</h1>
     <div class="thread" id="chat-thread"></div>
+    <pre class="c-log" id="chat-log" tabindex="0" aria-label="Log" data-i18n-aria="chat.log" hidden></pre>
     <section class="dock" id="dock" aria-label="Terminal and side question" data-i18n-aria="dock.aria" hidden>
       <div class="edge-rz h" id="dock-rz" role="separator" aria-orientation="horizontal" aria-controls="dock" tabindex="0" data-i18n-tip="dock.rz" data-tip-key="↑ ↓"></div>
       <header class="dock-h">
@@ -74,6 +75,7 @@
       <button type="button" class="sqb att" id="chat-att" data-box="chat" data-i18n-tip="attach.button"><svg class="sym" aria-hidden="true"><use href="#s-plus"/></svg></button>
       <span class="sh-bang" id="chat-bang" aria-hidden="true" hidden>!</span>
       <textarea class="field input" id="chat-input" rows="1" aria-label="Message" data-i18n-aria="aria.message"></textarea>
+      <button type="button" class="sqb" id="chat-logbtn" data-action="chat-log" aria-pressed="false" aria-label="Log" data-i18n-aria="chat.log" data-i18n-tip="chat.log"><svg class="sym" aria-hidden="true"><use href="#s-doc"/></svg></button>
       <button type="button" class="sqb" id="chat-tm" data-action="tm-toggle" aria-pressed="false" aria-label="Terminal"></button>
       <button type="button" class="sqb" id="chat-sq" data-action="sq-toggle" aria-pressed="false" aria-label="Side question"></button>
       <button type="button" class="ctx" id="chat-ctx" data-action="ctx-menu" aria-haspopup="menu"></button>
