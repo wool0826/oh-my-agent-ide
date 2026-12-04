@@ -188,5 +188,7 @@ function drawTicks(el: HTMLElement, marks: HTMLElement[]) {
   k.style.top = `${el.offsetTop}px`;
   k.style.height = `${el.clientHeight}px`;
   const box = el.getBoundingClientRect();
-  k.innerHTML = marks.map((m, i) => `<i${i === find.cur ? ' class="on"' : ''} style="top:${tickAt(m.getBoundingClientRect().top - box.top + el.scrollTop, el.scrollHeight)}%"></i>`).join('');
+  // A match in a folded turn of a Worker's timeline has no place of its own: its tick sits at the turn's head.
+  const at = (m: HTMLElement) => (m.closest('.turn-b[hidden]')?.previousElementSibling ?? m).getBoundingClientRect().top;
+  k.innerHTML = marks.map((m, i) => `<i${i === find.cur ? ' class="on"' : ''} style="top:${tickAt(at(m) - box.top + el.scrollTop, el.scrollHeight)}%"></i>`).join('');
 }

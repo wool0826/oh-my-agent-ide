@@ -502,9 +502,9 @@ button.ctx .pill { margin-left: var(--space-2); }
 .e > time { padding-top: calc(var(--dot-y) - var(--space-6)); font-family: var(--font-mono); font-size: var(--fs-caption2); color: var(--text-tertiary); text-align: right; font-variant-numeric: tabular-nums; }
 .e > .nd { position: relative; display: flex; justify-content: center; }
 .e > .nd::before { content: ""; position: absolute; top: 0; bottom: 0; left: calc(50% - .5px); width: 1px; background: var(--border-default); }
-.turn-b > .e:first-child > .nd::before { top: var(--dot-y); }
-.turn-b > .e:last-child > .nd::before { bottom: auto; height: var(--dot-y); }
-.turn-b > .e:only-child > .nd::before { display: none; }
+.turn-b > .e:first-of-type > .nd::before { top: var(--dot-y); }
+.turn-b > .e:last-of-type > .nd::before { bottom: auto; height: var(--dot-y); }
+.turn-b > .e:only-of-type > .nd::before { display: none; }
 .e > .nd i { position: relative; flex: none; width: 7px; height: 7px; margin-top: calc(var(--dot-y) - 3px); border-radius: 50%; background: var(--bg-canvas); box-shadow: 0 0 0 1.5px var(--text-tertiary); }
 .e:is(.e-me, .e-say) > .nd i { background: var(--text-primary); box-shadow: 0 0 0 1.5px var(--text-primary); }
 .e:is(.e-tool, .e-err, .e-run) > .nd i { width: 5px; height: 5px; margin-top: calc(var(--dot-y) - 2px); border-radius: 0; }

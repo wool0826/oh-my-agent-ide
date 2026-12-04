@@ -43,4 +43,5 @@ test('workerTimeline: a row shows its time only when its minute is not the one s
 test('workerTimeline: the last turn and one with unseen lines are open until the user folds or opens one', () => {
   assert.deepEqual([turnOpen(true, false), turnOpen(false, true), turnOpen(false, false)], [true, true, false]);
   assert.deepEqual([turnOpen(true, false, false), turnOpen(false, false, true)], [false, true]);
+  assert.deepEqual([turnOpen(true, false, false, true), turnOpen(false, false, false, true)], [true, false]);
 });

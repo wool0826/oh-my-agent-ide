@@ -80,6 +80,6 @@ export function railTimes(ats: string[]): boolean[] {
 
 /**
  * Whether a turn is open: as the user left it, else the last turn and one with lines not seen yet. Each turn's head
- * folds it.
+ * folds it. The last turn stays open while the Worker waits on a decision, as its row is there.
  */
-export const turnOpen = (last: boolean, unread: boolean, chosen?: boolean) => chosen ?? (last || unread);
+export const turnOpen = (last: boolean, unread: boolean, chosen?: boolean, asking = false) => (last && asking) || (chosen ?? (last || unread));

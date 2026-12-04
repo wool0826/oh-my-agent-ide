@@ -27,7 +27,7 @@ import { linkUrl, linkify, reportLinks, shortUrls } from '../../shared/linkify';
 import { openPop } from './controls';
 import { layerClose, layerOpen } from './layer';
 import { sentFiles, shotsOf } from './shotview';
-import { $, acctLabel, ago, agoText, base, call, errText, esc, finishedToday, hhmm, ic, ide, inline, k, keepInputs, keepScroll, lang, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask } from './core';
+import { $, acctLabel, ago, agoText, base, call, errText, esc, finishedToday, hhmm, ic, ide, inline, k, keepInputs, keepScroll, lang, locale, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask } from './core';
 import { jumpAfterDraw, jumpHasFocus } from './jump';
 import { grantsHtml } from './repos';
 import { workerIcon } from './sidebar';
@@ -218,6 +218,9 @@ function needRowHtml(w: Worker) {
   return d ? railRow('ask', '', `<button type="button" class="h-need" data-action="tl-need" data-id="${esc(w.id)}">${sym('s-bell')}<span class="tt">${esc(oneLine(askLine(d), 160))}</span>${sym('s-down')}</button>`) : '';
 }
 
+/** A turn's time: the hour today, the day before it on another day (its rows show only the hour). */
+const turnTime = (iso: string) => (new Date(iso).toDateString() === new Date().toDateString() ? clock(iso) : `${new Date(iso).toLocaleDateString(locale(), { month: 'short', day: 'numeric' })} ${clock(iso)}`);
+
 /** A turn's title: the first line of the request that started it. */
 const turnTitle = (it: WorkerLogItem | undefined) => (it ? oneLine(it.text.split('\n').find((l) => l.trim()) ?? '', 160) : t('tl.earlier'));
 
@@ -229,10 +232,11 @@ const turnTitle = (it: WorkerLogItem | undefined) => (it ? oneLine(it.text.split
 export function logHtml(w: Worker, log: WorkerLogItem[], seen = -1) {
   if (!log.length) return `<div class="empty-view"><span>${t('ws.empty')}</span></div>${typingHtml(w)}`;
   const turns = timelineTurns(log, turnBursts(w, log));
+  const need = needRowHtml(w);
   return turns.map((u, n) => {
     const last = n === turns.length - 1;
     const unread = seen > 0 && u.rows.some((r) => r.k === 'line' && r.i >= seen);
-    const open = turnOpen(last, unread, turnChosen(w.id, u.key));
+    const open = turnOpen(last, unread, turnChosen(w.id, u.key), !!need);
     const ats = u.rows.map((r) => (r.k === 'line' ? log[r.i].ts : r.turn.at));
     const shows = railTimes(ats);
     let prev: WorkerLogItem | null = null;
@@ -246,10 +250,10 @@ export function logHtml(w: Worker, log: WorkerLogItem[], seen = -1) {
       body += railRow(lineDot(it), time, who + logItemHtml(it, w.id, prev));
       prev = it;
     });
-    if (last) body += needRowHtml(w) + (typingHtml(w) && railRow('run', '', typingHtml(w)));
-    const id = `tl-${w.id}-${Date.parse(u.key)}`;
+    if (last) body += need + (typingHtml(w) && railRow('run', '', typingHtml(w)));
+    const id = `tl-${w.id}-${n}`;
     const count = (u.tools ? `<span>${esc(t('wp.chip', { n: u.tools }))}</span>` : '') + (u.failed ? `<span class="err">${esc(t('wp.failed', { n: u.failed }))}</span>` : '');
-    const head = `<button type="button" class="turn-h" data-action="tl-turn" aria-expanded="${open}" aria-controls="${id}"><svg class="chev" aria-hidden="true"><use href="#s-chev"/></svg><b>${esc(turnTitle(u.req === null ? undefined : log[u.req]))}</b>${last ? statusPill(w) : ''}<span class="cnt">${count}</span><time datetime="${esc(u.at)}" data-tip="${esc(hhmm(u.at))}">${clock(u.at)}</time></button>`;
+    const head = `<button type="button" class="turn-h" data-action="tl-turn" aria-expanded="${open}" aria-controls="${id}"><svg class="chev" aria-hidden="true"><use href="#s-chev"/></svg><b>${esc(turnTitle(u.req === null ? undefined : log[u.req]))}</b>${last ? statusPill(w) : ''}<span class="cnt">${count}</span><time datetime="${esc(u.at)}" data-tip="${esc(hhmm(u.at))}">${esc(turnTime(u.at))}</time></button>`;
     return `<section class="turn" data-wid="${esc(w.id)}" data-key="${esc(u.key)}">${head}<div class="turn-b" id="${esc(id)}"${open ? '' : ' hidden'}>${body}</div></section>`;
   }).join('');
 }
