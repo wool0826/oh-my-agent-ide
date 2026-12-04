@@ -94,7 +94,8 @@ export function fitTray(el: HTMLElement) {
   if (grab) {
     grab.setAttribute('aria-valuemin', String(TRAY_MIN));
     grab.setAttribute('aria-valuemax', String(max));
-    grab.setAttribute('aria-valuenow', String(Math.round(size.fold ? 0 : sized ? h : el.offsetHeight)));
+    grab.setAttribute('aria-valuenow', String(Math.max(TRAY_MIN, Math.round(sized ? h : size.h ?? el.offsetHeight))));
+    grab.setAttribute('aria-expanded', String(!size.fold));
   }
   const fold = el.querySelector<HTMLElement>('[data-tray-fold]');
   if (fold) {
@@ -108,7 +109,8 @@ export function fitTray(el: HTMLElement) {
   const cards = box.querySelectorAll<HTMLElement>('.dec');
   const card = box.querySelector<HTMLElement>('.dec.sel') ?? (cards.length === 1 ? cards[0] : null);
   for (const c of cards) { c.style.removeProperty('--g'); c.style.minHeight = ''; }
-  if (!sized || !card) return;
+  // Measured only once it is laid out; while it grows or is sized again the observer in initTraySize fits it again.
+  if (!sized || !card || !el.classList.contains('open')) return;
   const inner = box.firstElementChild as HTMLElement | null;
   if (!inner) return;
   const cs = getComputedStyle(box);
@@ -130,8 +132,10 @@ function setSize(s: TraySize) {
 export function initTraySize() {
   document.addEventListener('pointerdown', (e) => {
     const grab = (e.target as HTMLElement).closest<HTMLElement>('.dtray [data-rz]');
-    if (!grab || e.button !== 0) return;
+    if (!grab || e.button !== 0 || !e.isPrimary) return;
     e.preventDefault();
+    // The keys go on from where the pointer left it.
+    grab.focus({ preventScroll: true });
     const el = grab.closest<HTMLElement>('.dtray')!;
     const y0 = e.clientY;
     const h0 = el.querySelector<HTMLElement>('.dtray-in')!.offsetHeight;
@@ -139,11 +143,13 @@ export function initTraySize() {
     el.classList.add('drag');
     document.documentElement.classList.add('tray-drag');
     const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
       if (!moved && Math.abs(ev.clientY - y0) <= 2) return;
       moved = true;
       setSize(trayDrag(h0 + (y0 - ev.clientY), maxOf(el)));
     };
-    const end = () => {
+    const end = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', end);
       window.removeEventListener('pointercancel', end);
@@ -172,6 +178,11 @@ export function initTraySize() {
     const b = (e.target as HTMLElement).closest<HTMLElement>('.dtray [data-tray-fold]');
     if (b) setSize({ h: size.h, fold: !size.fold });
   });
-  // A window or a column of another height moves the cap, and a sized card fits again.
-  window.addEventListener('resize', () => { for (const tr of document.querySelectorAll<HTMLElement>('.dtray:not([hidden])')) fitTray(tr); });
+  // The tray growing, folding or moving to a new height, and its column changing (the window, a sidebar's width): a
+  // sized card fits again, under a cap that moved with them. Fitting changes neither size, so it does not run again.
+  const sizes = new ResizeObserver(() => { for (const tr of document.querySelectorAll<HTMLElement>('.dtray:not([hidden])')) fitTray(tr); });
+  for (const tr of document.querySelectorAll<HTMLElement>('.dtray')) {
+    sizes.observe(tr.firstElementChild!);
+    sizes.observe(tr.parentElement!.parentElement!);
+  }
 }

@@ -168,7 +168,8 @@ flow('the tray\'s handle sets its height, the card follows it and its long value
   // The keys: ↓ steps 16px, Home is the lowest, End the highest, Enter folds and opens.
   await app.evaluate(`document.querySelector('${G}').focus(); return 1;`);
   await app.key('ArrowDown', 'ArrowDown', 40);
-  assert.ok(Math.abs((await look()).h - (up.h - 16)) <= 2);
+  const step = await look();
+  assert.ok(Math.abs(step.h - (up.h - 16)) <= 2 && step.foot <= 24, `a step: ${step.h}, foot ${step.foot}`);
   await app.key('Home', 'Home', 36);
   const low = await look();
   assert.ok(low.h <= 98 && low.box, `the lowest: ${low.h}`);
@@ -187,6 +188,16 @@ flow('the tray\'s handle sets its height, the card follows it and its long value
   const back = await look();
   assert.deepEqual([back.sized, back.fold], [false, false]);
   assert.ok(Math.abs(back.h - auto.h) <= 2, `back to its card: ${back.h} vs ${auto.h}`);
+  // A tray already sized opens at that height with its next card spread over it.
+  await app.evaluate(`document.querySelector('${G}').focus(); return 1;`);
+  await app.key('End', 'End', 35);
+  await app.click(`${DEC} [data-val="allow"]`);
+  await app.until(`document.querySelector('${T}').hidden`, 'the tray closed');
+  await app.say('@fake task - Get it again\n@@fake permission npx playwright install chromium ## e2e needs it -> downloads it\n@@fake result Done.');
+  await app.until(`!!document.querySelector('${T}.open .dec')`, 'the tray open again');
+  await app.until(`return (() => { const t = document.querySelector('${T}'), box = t.querySelector('.dtray-box'), b = t.querySelector('.dec .btns'); return t.classList.contains('sized') && box.getBoundingClientRect().bottom - b.getBoundingClientRect().bottom <= 24; })()`, 'the sized tray with its card spread');
+  const again = await look();
+  assert.ok(Math.abs(again.h - again.max) <= 2, `at the size kept: ${again.h} of ${again.max}`);
 });
 
 flow('a question is answered with one of its options', {}, async (app) => {
