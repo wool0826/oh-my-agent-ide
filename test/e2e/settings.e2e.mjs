@@ -273,6 +273,36 @@ flow('a custom theme starts from a built-in one, and a colour picked by hand sho
   await app.until("document.querySelector('#te .te-ba .to .tmini').dataset.theme === 'light'", 'the preview over the light base');
 });
 
+flow('a key-colour theme makes every token from three colours, and flatness takes depth away for all or per part', {}, async (app) => {
+  await app.click('[data-action="open-settings"]');
+  await app.click('[data-action="pane"][data-id="display"]');
+  await app.click('#tc-group [data-te="import"]');
+  await app.click('#te [data-te="keys"]');
+  await app.until("!!document.querySelector('#te-key-bg') && /3/.test(document.querySelector('#te .och.o-key')?.textContent ?? '')", 'a key-colour theme from the theme in effect');
+  const pv = "document.querySelector('#te .te-ba .to .tmini')";
+  // A light background makes a light theme; light text on it is unreadable until the text key changes too.
+  await typeInto(app, '#te-key-bg', '#f4f1ea');
+  await app.until("!!document.querySelector('#te .te-warn')", 'the light text on the light background warned');
+  await typeInto(app, '#te-key-fg', '#2b2a27');
+  await typeInto(app, '#te-key-accent', 'b5562a');
+  await app.until(`${pv}.dataset.theme === 'light' && /--bg-canvas:#f4f1ea/.test(${pv}.getAttribute('style')) && /--accent:#b5562a/.test(${pv}.getAttribute('style'))`, 'the preview made from the keys');
+  assert.equal(await app.evaluate("return !document.querySelector('#te .te-warn') && !document.querySelector('#te .och.o-base');"), true);
+  // Flatness for all: the parts follow it; one part set on its own says so and goes back to following.
+  await typeInto(app, '#te-flat', '100');
+  await app.until(`/--shadow-1:none/.test(${pv}.getAttribute('style')) && document.querySelector('#te-p-shadow').value === '100'`, 'no shadow, the parts following');
+  await typeInto(app, '#te-p-shadow', '0');
+  await app.until(`!/--shadow-1:/.test(${pv}.getAttribute('style')) && !!document.querySelector('#te [data-te="part-auto"][data-p="shadow"]')`, 'the shadow part on its own');
+  await app.click('#te [data-te="part-auto"][data-p="shadow"]');
+  await app.until(`/--shadow-1:none/.test(${pv}.getAttribute('style')) && !document.querySelector('#te [data-te="part-auto"]')`, 'the shadow part following again');
+  // Applied: the page takes it, and the keys and the flatness are kept for the next edit.
+  await app.click('#te [data-te="apply"]');
+  await app.until(`document.documentElement.dataset.theme === 'light' && ${tokenOf('bg-canvas')} === '#f4f1ea' && ${tokenOf('shadow-1')} === 'none'`, 'the theme on the page');
+  const c = (await settingsNow(app)).customThemes[0];
+  assert.deepEqual([c.type, c.keys.bg, c.keys.accent, c.flat.all], ['light', '#f4f1ea', '#b5562a', 100]);
+  await app.click(`#tc-group [data-te="edit"][data-id="${c.id}"]`);
+  await app.until("document.querySelector('#te-key-bg')?.value === '#f4f1ea' && document.querySelector('#te-flat').value === '100'", 'the editor on the saved keys');
+});
+
 flow('Settings in a small window zoomed in keeps every row inside its card and does not scroll sideways', {}, async (app) => {
   await app.click('[data-action="open-settings"]');
   // 760×640 at 150% zoom is this much page.

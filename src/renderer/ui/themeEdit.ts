@@ -2,13 +2,14 @@
 // file is imported into (or a theme started from another one), with the current and the new theme side by side, the
 // tokens by group, a colour picker on every swatch, and save or apply.
 import { isHex, parseColor, toHex } from '../../shared/contrast';
-import { MAX_CUSTOM_THEMES, fixEdits, freeName, newCustomId, originCounts, putCustom, usePatch, withoutTheme, type CustomTheme } from '../../shared/customThemes';
+import { MAX_CUSTOM_THEMES, fixEdits, freeName, fromKeys, newCustomId, originCounts, putCustom, usePatch, withoutTheme, type CustomTheme } from '../../shared/customThemes';
 import { type Key } from '../../shared/i18n';
+import { KEY_NAMES, PARTS, cleanFlat, keysFrom, type Flat, type KeyName, type Part, type ThemeKeys } from '../../shared/themeKeys';
 import { BUILTIN_THEMES, GROUPS, GROUP_KEY, THEME_TOKENS, contrastIssues, findTheme, paletteVars, resolveTheme, tokenGroup, tokenValue, type Group, type Origin, type Resolved, type ThemeDef, type ThemeType } from '../../shared/themes';
 import { THEME_FILE_MAX, exportVsTheme, parseVsTheme, type ParseError } from '../../shared/vsTheme';
 import { closeColorPick, openColorPick } from './colorPick';
 import { call, esc, S, sym, t, toast, ui } from './core';
-import { openSettings, segc } from './settings';
+import { openSettings, segc, syncSlider } from './settings';
 import { activeId, applyTheme, customs, swatch, themeName, themeOf } from './themes';
 
 interface Draft {
@@ -23,6 +24,9 @@ interface Draft {
   file: string;
   read: number;
   ignored: number;
+  /** Set for a key-colour theme: `colors` and `type` follow it. */
+  keys?: ThemeKeys;
+  flat: Flat;
 }
 
 /** The editor's state: open or not, the theme in it (none before a file or a start), the last file's error, the row asking to delete. */
@@ -30,7 +34,9 @@ export const te = { open: false, draft: null as Draft | null, err: '' as '' | Pa
 
 const ERR: Record<ParseError | 'read', Key> = { size: 'theme.errSize', json: 'theme.errJson', format: 'theme.errFormat', read: 'theme.errRead' };
 const TYPE_KEY: Record<ThemeType, Key> = { dark: 'theme.typeDark', light: 'theme.typeLight', 'hc-dark': 'theme.typeHcDark', 'hc-light': 'theme.typeHcLight' };
-const ORIGIN_KEY: Record<Origin, Key> = { file: 'theme.oFile', derived: 'theme.oDerived', base: 'theme.oBase', edit: 'theme.oEdit' };
+const ORIGIN_KEY: Record<Origin, Key> = { file: 'theme.oFile', derived: 'theme.oDerived', base: 'theme.oBase', edit: 'theme.oEdit', key: 'theme.oKey', auto: 'theme.oAuto' };
+const KEY_LABEL: Record<KeyName, Key> = { bg: 'theme.kBg', fg: 'theme.kFg', accent: 'theme.kAccent' };
+const PART_LABEL: Record<Part, Key> = { grad: 'theme.pGrad', shadow: 'theme.pShadow', line: 'theme.pLine' };
 const GROUP_NAME: Record<Group, Key> = { surface: 'theme.gSurface', text: 'theme.gText', accent: 'theme.gAccent', status: 'theme.gStatus', code: 'theme.gCode', terminal: 'theme.gTerminal' };
 const TOKENS_OF = Object.fromEntries(GROUPS.map((g) => [g, THEME_TOKENS.filter((x) => tokenGroup(x) === g)])) as Record<Group, string[]>;
 
@@ -41,7 +47,8 @@ const iconBtn = (act: string, icon: string, label: string, attrs = '', cls = '')
 const hexOf = (v: string) => { const c = parseColor(v); return c ? toHex(c) : v; };
 
 const defOf = (d: Draft): ThemeDef => ({ id: d.id ?? 'draft', name: d.name, type: d.type, colors: d.colors, syntax: d.syntax });
-const resolvedOf = (d: Draft) => resolveTheme(defOf(d), { edits: d.edits, off: d.off });
+const resolvedOf = (d: Draft) => resolveTheme(defOf(d), { edits: d.edits, off: d.off, keys: d.keys, flat: d.flat });
+const noFlat = (): Flat => ({ all: 0, own: {} });
 
 /* ---------- The list ---------- */
 
@@ -84,7 +91,8 @@ function warnBadge(issues: ReturnType<typeof contrastIssues>, label: string) {
 
 function startView() {
   const err = te.err ? `<div class="te-err" role="alert">${sym('s-alert')}<span>${esc(t(ERR[te.err]))}</span></div>` : '';
-  const from = [...BUILTIN_THEMES, ...customs()].map((d) => `<button type="button" class="srow te-from" data-te="from" data-id="${esc(d.id)}">${swatch(d.id)}<span class="lbl">${esc(themeName(d))}</span></button>`).join('');
+  const keys = `<button type="button" class="srow te-from" data-te="keys">${sym('s-sparkle', 'te-kic')}<span class="lbl">${esc(t('theme.keys'))}</span></button>`;
+  const from = keys + [...BUILTIN_THEMES, ...customs()].map((d) => `<button type="button" class="srow te-from" data-te="from" data-id="${esc(d.id)}">${swatch(d.id)}<span class="lbl">${esc(themeName(d))}</span></button>`).join('');
   return `<div class="te-drop" data-te-drop>${sym('s-import', 'te-big')}<b>${esc(t('theme.dropFile'))}</b><button type="button" class="btn btn-lg" data-te="choose">${esc(t('theme.chooseFile'))}</button><span class="pill mono">.json · .jsonc</span></div>${err}
     <div class="sgrp-wrap"><h3 class="scap">${esc(t('theme.startFrom'))}</h3><div class="sgrp te-froms">${from}</div></div>`;
 }
@@ -93,7 +101,7 @@ function groupRow(d: Draft, r: Resolved, issues: ReturnType<typeof contrastIssue
   const toks = TOKENS_OF[g];
   const mine = issues.filter((i) => toks.includes(i.token));
   const warned = new Set(mine.map((i) => i.token));
-  const hasOwn = Object.keys(d.colors).length + Object.keys(d.syntax ?? {}).length > 0;
+  const hasOwn = !d.keys && Object.keys(d.colors).length + Object.keys(d.syntax ?? {}).length > 0;
   const src = hasOwn ? segc(`te-off-${g}`, d.off.includes(g) ? 'base' : 'file', [{ value: 'file', label: t('theme.oFile') }, { value: 'base', label: t('theme.oBase') }], t('theme.source', { group: t(GROUP_NAME[g]) }), `data-te-off="${g}"`, 'xs') : '';
   const strip = toks.map((x) => {
     const o = r.origin[x] ?? 'base';
@@ -106,11 +114,47 @@ function groupRow(d: Draft, r: Resolved, issues: ReturnType<typeof contrastIssue
   return `<div class="te-g" data-g="${g}"><div class="te-gl"><span class="te-gn">${esc(t(GROUP_NAME[g]))}</span>${fix}<span class="te-sp"></span>${src}</div><div class="te-gl"><span class="te-strip">${strip}</span><span class="te-sp"></span>${hex}</div></div>`;
 }
 
+/** The app's slider, without an icon; `data-te-sl` names what it sets. */
+function teSlider(id: string, what: string, value: number, label: string) {
+  return `<span class="slider-wrap"><input id="${id}" class="slider" type="range" min="0" max="100" step="1" value="${value}" style="--val:${value}%" data-te-sl="${what}" aria-label="${esc(label)}"><output class="slider-out" for="${id}">${value}</output></span>`;
+}
+
+function keysView(k: ThemeKeys) {
+  const rows = KEY_NAMES.map((n) => {
+    const label = t(KEY_LABEL[n]);
+    return `<div class="srow te-key"><button type="button" class="te-sw" data-te="key" data-k="${n}" style="background:${esc(k[n])}" aria-label="${esc(label)}" data-tip="${esc(label)}"></button><label class="lbl" for="te-key-${n}">${esc(label)}</label><span class="te-hex"><input class="mono" id="te-key-${n}" data-te-key="${n}" value="${esc(k[n])}" spellcheck="false" autocomplete="off"></span></div>`;
+  }).join('');
+  const tune = `<div class="srow te-sl"><label class="lbl" for="te-contrast">${esc(t('theme.contrastLvl'))}</label>${teSlider('te-contrast', 'contrast', k.contrast, t('theme.contrastLvl'))}</div>
+    <div class="srow te-sl"><label class="lbl" for="te-step">${esc(t('theme.step'))}</label>${teSlider('te-step', 'step', k.step, t('theme.step'))}</div>`;
+  return `<div class="sgrp-wrap"><h3 class="scap">${esc(t('theme.keys'))}</h3><div class="sgrp">${rows}</div></div>
+    <div class="sgrp-wrap"><h3 class="scap">${esc(t('theme.tune'))}</h3><div class="sgrp">${tune}</div></div>`;
+}
+
+/** A part's flatness tag: auto (it follows the one for all) or set on its own, with the way back. */
+const partTag = (f: Flat, p: Part) => (p in f.own
+  ? `<span class="pill" data-tone="warning">${esc(t('theme.oEdit'))}</span>${iconBtn('part-auto', 's-undo', t('theme.toAuto'), `data-p="${p}"`)}`
+  : `<span class="pill">${esc(t('theme.oAuto'))}</span>`);
+
+function flatView(f: Flat) {
+  const parts = PARTS.map((p) => `<div class="srow te-sl te-part"><label class="lbl" for="te-p-${p}">${esc(t(PART_LABEL[p]))}</label>${teSlider(`te-p-${p}`, `p-${p}`, f.own[p] ?? f.all, t(PART_LABEL[p]))}<span class="te-ptag" data-p="${p}">${partTag(f, p)}</span></div>`).join('');
+  return `<div class="sgrp-wrap"><h3 class="scap">${esc(t('theme.flat'))}</h3><div class="sgrp">
+    <div class="srow te-sl"><label class="lbl" for="te-flat">${esc(t('theme.flatAll'))}</label>${teSlider('te-flat', 'flat', f.all, t('theme.flat'))}<span class="te-ptag"></span></div>${parts}</div></div>`;
+}
+
+/** The current theme and the new one side by side; it stays in view while the sliders below it move. */
+function baView(d: Draft, r: Resolved) {
+  const cur = themeOf(activeId());
+  return `<figure>${mini(cur)}<figcaption>${esc(t('theme.current'))} · ${esc(themeName(findTheme(cur.id, customs())))}</figcaption></figure>${sym('s-arrow', 'te-arr')}<figure class="to">${mini(r)}<figcaption>${esc(d.name)}</figcaption></figure>`;
+}
+
+const tokensView = (d: Draft, r: Resolved, issues: ReturnType<typeof contrastIssues>) =>
+  `<h3 class="scap">${esc(t('theme.tokens'))}</h3><div class="sgrp">${GROUPS.map((g) => groupRow(d, r, issues, g)).join('')}</div>`;
+
 function draftView(d: Draft) {
   const r = resolvedOf(d);
   const issues = contrastIssues(r);
   const n = originCounts(r);
-  const chips = (['file', 'derived', 'base', 'edit'] as Origin[]).filter((o) => n[o] || o !== 'edit')
+  const chips = ((d.keys ? ['key', 'auto', 'base', 'edit'] : ['file', 'derived', 'base', 'edit']) as Origin[]).filter((o) => n[o] || (o !== 'edit' && !(d.keys && o === 'base')))
     .map((o) => `<span class="och o-${o}">${esc(t(ORIGIN_KEY[o]))} <b>${n[o]}</b></span>`).join('')
     + (d.ignored ? `<span class="och o-ign">${esc(t('theme.oIgnored'))} <b>${d.ignored}</b></span>` : '');
   const warn = issues.length ? `${warnBadge(issues, t('theme.contrast', { n: issues.length }))}${iconBtn('fix', 's-sparkle', t('theme.fix'), 'data-g=""')}` : '';
@@ -118,14 +162,17 @@ function draftView(d: Draft) {
     ? `<div class="srow te-file">${sym('s-doc')}<span class="te-fname mono" data-tip="${esc(d.file)}">${esc(d.file)}</span>${iconBtn('choose', 's-refresh', t('theme.otherFile'))}${iconBtn('unload', 's-x', t('theme.removeFile'))}</div>`
     : '';
   const types = (['dark', 'light', 'hc-dark', 'hc-light'] as ThemeType[]).map((x) => ({ value: x, label: t(TYPE_KEY[x]) }));
-  const cur = themeOf(activeId());
+  // A key-colour theme's type follows its background.
+  const type = d.keys ? `<span class="lbl">${esc(t('theme.type'))}</span><span class="pill" id="te-ktype">${esc(t(TYPE_KEY[d.type]))}</span>`
+    : `<label class="lbl" for="te-type">${esc(t('theme.type'))}</label>${segc('te-type', d.type, types, t('theme.type'), 'data-te-type')}`;
   return `<div class="sgrp">${file}
       <div class="srow"><label class="lbl" for="te-name">${esc(t('theme.name'))}</label><input class="inp te-name" id="te-name" value="${esc(d.name)}" maxlength="60" autocomplete="off" spellcheck="false"></div>
-      <div class="srow"><label class="lbl" for="te-type">${esc(t('theme.type'))}</label>${segc('te-type', d.type, types, t('theme.type'), 'data-te-type')}</div>
+      <div class="srow">${type}</div>
       <div class="srow te-legend">${chips}<span class="te-sp"></span>${warn}</div>
     </div>
-    <div class="sgrp te-ba"><figure>${mini(cur)}<figcaption>${esc(t('theme.current'))} · ${esc(themeName(findTheme(cur.id, customs())))}</figcaption></figure>${sym('s-arrow', 'te-arr')}<figure class="to">${mini(r)}<figcaption>${esc(d.name)}</figcaption></figure></div>
-    <div class="sgrp-wrap"><h3 class="scap">${esc(t('theme.tokens'))}</h3><div class="sgrp">${GROUPS.map((g) => groupRow(d, r, issues, g)).join('')}</div></div>
+    <div class="sgrp te-ba" id="te-ba">${baView(d, r)}</div>
+    ${d.keys ? keysView(d.keys) : ''}${flatView(d.flat)}
+    <div class="sgrp-wrap" id="te-toks">${tokensView(d, r, issues)}</div>
     <div class="te-ftr">${iconBtn('reset', 's-undo', t('theme.reset'))}<span class="te-sp"></span><button type="button" class="btn btn-lg" data-te="save">${esc(t('save'))}</button><button type="button" class="btn btn-lg btn-primary" data-te="apply">${esc(t('theme.apply'))}</button></div>`;
 }
 
@@ -155,8 +202,10 @@ function redraw() {
 /* ---------- Actions ---------- */
 
 function draftFrom(c: CustomTheme): Draft {
-  return { id: c.id, name: c.name, type: c.type, colors: { ...c.colors }, syntax: { ...c.syntax }, edits: { ...c.edits }, off: [...c.off], file: c.file, read: 0, ignored: 0 };
+  return { id: c.id, name: c.name, type: c.type, colors: { ...c.colors }, syntax: { ...c.syntax }, edits: { ...c.edits }, off: [...c.off], file: c.file, read: 0, ignored: 0, keys: c.keys && { ...c.keys }, flat: copyFlat(c.flat) };
 }
+
+const copyFlat = (f: Flat | undefined): Flat => (f ? { all: f.all, own: { ...f.own } } : noFlat());
 
 /** Opens the editor on Settings › Display: on a custom theme, or empty for a file or a start. */
 export function openThemeEditor(id?: string) {
@@ -174,13 +223,28 @@ function closeEditor() {
   openSettings();
 }
 
-/** Starts a theme from another one: its colours, its edits and the groups it keeps at the base. */
+/** Starts a theme from another one: its colours, its edits, the groups it keeps at the base, its keys and its flatness. */
 function startFrom(id: string) {
   const d = findTheme(id, customs()) as ThemeDef & Partial<CustomTheme>;
   const names = customs().map((c) => c.name);
   te.err = '';
-  te.draft = { id: null, name: freeName(themeName(d), names), type: d.type, colors: { ...d.colors }, syntax: { ...d.syntax }, edits: { ...d.edits }, off: [...(d.off ?? [])], file: '', read: 0, ignored: 0 };
+  te.draft = { id: null, name: freeName(themeName(d), names), type: d.type, colors: { ...d.colors }, syntax: { ...d.syntax }, edits: { ...d.edits }, off: [...(d.off ?? [])], file: '', read: 0, ignored: 0, keys: d.keys && { ...d.keys }, flat: copyFlat(d.flat) };
   redraw();
+}
+
+/** Starts a key-colour theme from the colours of the theme in effect. */
+function startKeys() {
+  const r = themeOf(activeId());
+  const keys = keysFrom((x) => tokenValue(r, x));
+  te.err = '';
+  te.draft = { id: null, name: freeName(t('theme.custom'), customs().map((c) => c.name)), ...fromKeys(keys), edits: {}, off: [], file: '', read: 0, ignored: 0, keys, flat: noFlat() };
+  redraw();
+}
+
+/** A key changed: the theme's colours and type follow. */
+function setKeys(d: Draft, k: ThemeKeys) {
+  d.keys = k;
+  Object.assign(d, fromKeys(k));
 }
 
 /** Reads a dropped or chosen file as a VS Code theme; never more than THEME_FILE_MAX, and only as text. */
@@ -194,7 +258,7 @@ async function readFile(f: File) {
   if (!p.ok) return fail(p.error);
   const keep = te.draft?.id ? te.draft : null;
   te.err = '';
-  te.draft = { id: keep?.id ?? null, name: keep?.name ?? freeName(p.def.name, customs().map((c) => c.name)), type: p.def.type, colors: p.def.colors, syntax: p.def.syntax ?? {}, edits: {}, off: [], file: f.name.replace(/^.*[\\/]/, ''), read: p.read, ignored: p.ignored };
+  te.draft = { id: keep?.id ?? null, name: keep?.name ?? freeName(p.def.name, customs().map((c) => c.name)), type: p.def.type, colors: p.def.colors, syntax: p.def.syntax ?? {}, edits: {}, off: [], file: f.name.replace(/^.*[\\/]/, ''), read: p.read, ignored: p.ignored, flat: copyFlat(keep?.flat) };
   redraw();
 }
 
@@ -226,6 +290,9 @@ async function save(use: boolean) {
   const id = d.id ?? newCustomId(list.map((c) => c.id));
   const name = freeName(d.name, list.filter((c) => c.id !== id).map((c) => c.name));
   const c: CustomTheme = { id, name, type: d.type, colors: d.colors, syntax: d.syntax ?? {}, edits: d.edits, off: d.off, file: d.file };
+  if (d.keys) c.keys = d.keys;
+  const flat = cleanFlat(d.flat);
+  if (flat) c.flat = flat;
   const next = putCustom(list, c);
   if (!next) { toast(t('theme.errFull', { max: MAX_CUSTOM_THEMES }), true); return; }
   d.id = id;
@@ -264,6 +331,43 @@ function pickColor(btn: HTMLElement, tok: string) {
   });
 }
 
+/** The picker on a key colour; its reset goes back to the key it had when the picker opened. */
+function pickKey(btn: HTMLElement, n: KeyName) {
+  const d = te.draft;
+  if (!d?.keys) return;
+  const was = d.keys[n];
+  const put = (hex: string) => { if (te.draft === d && d.keys) { setKeys(d, { ...d.keys, [n]: hex }); redraw(); } };
+  openColorPick(btn, t(KEY_LABEL[n]), was, (hex) => put(hex.slice(0, 7)), () => { put(was); return was; });
+}
+
+/** Draws again what a slider moves (the before and after, the tokens, the parts that follow), leaving the slider being dragged. */
+function live(d: Draft) {
+  const r = resolvedOf(d);
+  const ba = document.getElementById('te-ba');
+  const toks = document.getElementById('te-toks');
+  if (ba) ba.innerHTML = baView(d, r);
+  if (toks) toks.innerHTML = tokensView(d, r, contrastIssues(r));
+  for (const p of PARTS) {
+    const inp = document.getElementById(`te-p-${p}`) as HTMLInputElement | null;
+    if (inp && document.activeElement !== inp) { inp.value = String(d.flat.own[p] ?? d.flat.all); syncSlider(inp); }
+    const tag = document.querySelector<HTMLElement>(`#te .te-ptag[data-p="${p}"]`);
+    const own = String(p in d.flat.own);
+    if (tag && tag.dataset.own !== own) { tag.dataset.own = own; tag.innerHTML = partTag(d.flat, p); }
+  }
+}
+
+/** A slider moved: a key's contrast or spacing, the flatness for all, or one part's. */
+function slid(d: Draft, el: HTMLInputElement) {
+  const v = Math.round(Number(el.value));
+  const what = el.dataset.teSl ?? '';
+  syncSlider(el);
+  if ((what === 'contrast' || what === 'step') && d.keys) setKeys(d, { ...d.keys, [what]: v });
+  else if (what === 'flat') d.flat.all = v;
+  else if (what.startsWith('p-')) d.flat.own[what.slice(2) as Part] = v;
+  else return;
+  live(d);
+}
+
 function act(el: HTMLElement) {
   const d = te.draft;
   const id = el.dataset.id ?? '';
@@ -273,6 +377,9 @@ function act(el: HTMLElement) {
     case 'choose': chooseFile(); break;
     case 'unload': te.draft = null; te.err = ''; closeColorPick(); redraw(); break;
     case 'from': startFrom(id); break;
+    case 'keys': startKeys(); break;
+    case 'key': if (d && el.dataset.k) pickKey(el, el.dataset.k as KeyName); break;
+    case 'part-auto': if (d && el.dataset.p) { delete d.flat.own[el.dataset.p as Part]; redraw(); document.getElementById(`te-p-${el.dataset.p}`)?.focus(); } break;
     case 'edit': openThemeEditor(id); break;
     case 'export': void exportTheme(id); break;
     case 'del': te.del = id; openSettings(); document.querySelector<HTMLElement>(`#tc-group [data-te="del-yes"]`)?.focus(); break;
@@ -280,7 +387,7 @@ function act(el: HTMLElement) {
     case 'del-yes': void remove(id); break;
     case 'color': if (d && el.dataset.tok) pickColor(el, el.dataset.tok); break;
     case 'fix': if (d) { const g = el.dataset.g; d.edits = fixEdits(defOf(d), d, g ? (x) => tokenGroup(x) === g : undefined); redraw(); } break;
-    case 'reset': if (d) { d.edits = {}; d.off = []; closeColorPick(); redraw(); } break;
+    case 'reset': if (d) { d.edits = {}; d.off = []; d.flat = noFlat(); closeColorPick(); redraw(); } break;
     case 'save': void save(false); break;
     case 'apply': void save(true); break;
   }
@@ -294,6 +401,18 @@ function typedHex(inp: HTMLInputElement) {
   const hex = v.startsWith('#') ? v : `#${v}`;
   if (!isHex(hex)) { inp.closest('.te-hex')?.classList.add('bad'); inp.setAttribute('aria-invalid', 'true'); return; }
   d.edits[inp.dataset.teHex!] = hex.toLowerCase();
+  redraw();
+}
+
+/** A hex typed into a key's field: the key when it is a colour, marked when it is not. */
+function typedKey(inp: HTMLInputElement) {
+  const d = te.draft;
+  if (!d?.keys) return;
+  const v = inp.value.trim();
+  const hex = (v.startsWith('#') ? v : `#${v}`).toLowerCase();
+  if (!isHex(hex) || (hex.length !== 4 && hex.length !== 7)) { inp.closest('.te-hex')?.classList.add('bad'); inp.setAttribute('aria-invalid', 'true'); return; }
+  const full = hex.length === 4 ? `#${[...hex.slice(1)].map((x) => x + x).join('')}` : hex;
+  setKeys(d, { ...d.keys, [inp.dataset.teKey as KeyName]: full });
   redraw();
 }
 
@@ -312,13 +431,17 @@ export function bindThemeEdit() {
       const cap = document.querySelector('#te .te-ba .to figcaption');
       if (cap) cap.textContent = el.value;
     }
+    if (el.dataset?.teSl !== undefined && te.draft && el.closest('#te')) slid(te.draft, el);
   });
   document.addEventListener('change', (e) => {
     const el = e.target as HTMLInputElement;
     const d = te.draft;
     if (!d || !el.closest?.('#te')) return;
     if (el.id === 'te-name') { d.name = el.value; return; }
+    // A slider let go: the counts and the contrast warning catch up.
+    if (el.dataset.teSl !== undefined) { redraw(); return; }
     if (el.dataset.teHex !== undefined) { typedHex(el); return; }
+    if (el.dataset.teKey !== undefined) { typedKey(el); return; }
     if (el.dataset.teType !== undefined) { d.type = el.value as ThemeType; redraw(); return; }
     const g = el.dataset.teOff as Group | undefined;
     if (g) { d.off = el.value === 'base' ? [...new Set([...d.off, g])] : d.off.filter((x) => x !== g); redraw(); }
@@ -326,6 +449,7 @@ export function bindThemeEdit() {
   document.addEventListener('keydown', (e) => {
     const el = e.target as HTMLInputElement;
     if (e.key === 'Enter' && el.dataset?.teHex !== undefined) { e.preventDefault(); typedHex(el); }
+    if (e.key === 'Enter' && el.dataset?.teKey !== undefined) { e.preventDefault(); typedKey(el); }
   });
   // A theme file dropped here is the editor's, not an attachment for the chat (app.ts bindDrop).
   for (const type of ['dragenter', 'dragover', 'dragleave', 'drop'] as const) {
