@@ -1965,3 +1965,14 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
    - Right rail (chat): the selected item's icon on an open panel closes it; closed, any icon opens it on its item.
    - Left rail: the icon of the section marked on an open panel (the one at its top) closes it; another icon scrolls to its section, open.
    - The choice is remembered as the strip's toggle remembers it (not in a narrow window's drawer).
+345. **The "Needs your decision" glyph is a fork drawn as a line in the ask colour, with no disc under it** (T-0260, option 3 of the T-0257 mock-up; changes the disc of the design system's agent states).
+   - `g-ask` in `src/shared/icons.ts` is the mock-up's fork on the 24 grid with pack A's 1.5 line; `.k-ask` paints it in `--state-ask`. The solid disc and its "!" are gone, so every place that draws the glyph (rail, toolbar, sidebar rows, palette) changes at once.
+   - The count badges and the "Needs your decision" pill keep the solid ask fill: a number or a word on a fill reads at a glance, a line glyph does not need one.
+   - Rejected: the filled disc it had, and the mock-up's other glyphs (the user picked this one).
+346. **Every decision card shows its key hints; the ones of a card that is not selected are dimmed** (T-0260, option A of the mock-up; follows E2 of 191).
+   - The hints of a card that is not selected were hidden (opacity 0) and kept their room; they now show at .4, so the card looks the same selected or not and only the brightness says which card the keys answer.
+   - Rejected: an outlined hint (option B), which looks like another control.
+347. **The Files tab groups by task only: a heading a task that folds its files** (T-0260, option B of the mock-up; replaces the date, Worker and task switch of 321).
+   - The heading has the task's id and title, its Worker and day (Today, Yesterday or a date), its pill (the hand-outs' words, `taskPill` in `src/shared/handouts.ts`) and its count; the chevron folds its files for this launch. A row says only its time.
+   - The count of every file sits beside the search, as the switch is gone.
+   - Rejected: plain task headings without folding (option A), and keeping the other groupings.

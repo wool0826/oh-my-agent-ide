@@ -1,5 +1,5 @@
 // The files Workers made (item 8 of T-0215, decision 321): every task's reported files (Task.files, from FILE: lines)
-// as one list, newest first, for the right sidebar's Files tab. Nothing new is stored: the list is made from the tasks.
+// as one list, newest first, in groups a task, for the right sidebar's Files tab. Nothing new is stored: the list is made from the tasks.
 import type { Task } from './types';
 
 export interface FileEntry {
@@ -13,17 +13,16 @@ export interface FileEntry {
   at: string;
 }
 
-export type FileGroupBy = 'date' | 'worker' | 'task';
-export const FILE_GROUPS: FileGroupBy[] = ['date', 'worker', 'task'];
-
-/** A day bucket for the date grouping, from the newest. */
+/** A day bucket, from the newest: what a task group's heading says of its day. */
 export type FileDay = 'today' | 'yesterday' | 'week' | 'older';
 
+/** The files of one task (the tab groups by task only, T-0260). */
 export interface FileGroup {
-  /** The day bucket, the Worker id ('' for none) or the task id. */
-  key: string;
-  /** For a task group, its title. */
-  title?: string;
+  taskId: string;
+  title: string;
+  workerId: string | null;
+  /** Its newest file's time. */
+  at: string;
   items: FileEntry[];
 }
 
@@ -75,13 +74,12 @@ export function fileDay(at: string, now: Date): FileDay {
   return t >= week ? 'week' : 'older';
 }
 
-/** The list in groups, in the list's order (newest first): each group where its newest file is. */
-export function groupFiles(list: FileEntry[], by: FileGroupBy, now: Date): FileGroup[] {
+/** The list in groups a task, in the list's order (newest first): each group where its newest file is. */
+export function groupFiles(list: FileEntry[]): FileGroup[] {
   const groups = new Map<string, FileGroup>();
   for (const f of list) {
-    const key = by === 'date' ? fileDay(f.at, now) : by === 'worker' ? f.workerId ?? '' : f.taskId;
-    let g = groups.get(key);
-    if (!g) groups.set(key, (g = { key, items: [], ...(by === 'task' ? { title: f.taskTitle } : {}) }));
+    let g = groups.get(f.taskId);
+    if (!g) groups.set(f.taskId, (g = { taskId: f.taskId, title: f.taskTitle, workerId: f.workerId, at: f.at, items: [] }));
     g.items.push(f);
   }
   return [...groups.values()];
