@@ -6,7 +6,7 @@
 import { WHEEL_IDLE, WHEEL_SETTLE, swipeClears, swipeIntent, swipeResist, wheelRelease, wheelShown, wheelStart, wheelStep, type WheelRelease, type WheelSwipe } from '../../shared/swipe';
 
 /** Rows the swipe handles: results and auto-answers are cleared; decisions and away rows only resist. */
-const ROW = '.ins-list :is([data-nav^="res:"], [data-nav^="aa:"], [data-nav^="inbox:"], [data-nav^="away:"])';
+const ROW = '.ins-list :is([data-nav^="res:"], [data-nav^="aa:"], [data-nav^="dec:"], [data-nav^="away:"])';
 const CLEARS = /^(res|aa):/;
 /** A press on a control inside the row is the control's, never a swipe. */
 const OWN = 'button, a, input, textarea, select, label, [contenteditable], .fix';

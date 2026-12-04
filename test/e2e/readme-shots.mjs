@@ -57,7 +57,7 @@ async function still(app) {
   await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await app.size(W, H);
   await app.cdp('Page.reload', { ignoreCache: true });
-  await app.until(`!!document.querySelector('#ins-tab-inbox') && !!document.getElementById('e2e-still') && innerWidth === ${W}`, `the still window at ${W}×${H}`);
+  await app.until(`!!document.querySelector('#ins-tab-tasks') && !!document.getElementById('e2e-still') && innerWidth === ${W}`, `the still window at ${W}×${H}`);
 }
 
 // What only the fake agents need is not drawn: the "@fake" lines of a message (with their paths on this computer)
@@ -124,7 +124,7 @@ flow('README: the main window, the Workers side by side, the board and the palet
     console.log(`${e.message.split('\n')[0]}; the main screen goes with what waits`);
     await app.until("document.querySelectorAll('#chat-tray .dec').length >= 1", 'a decision waiting');
   });
-  await app.click('#ins-rail [data-action="ins-tab"][data-v="inbox"]');
+  await app.click('#ins-rail [data-action="ins-tab"][data-v="results"]');
   await app.until("document.querySelectorAll('#chat-thread .attach[data-task]').length >= 1", 'the result cards');
   await save(app, 'main-screen');
 

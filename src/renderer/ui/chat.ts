@@ -7,8 +7,9 @@ import { stepView } from '../../shared/steps';
 import { taskMinutes } from '../../shared/workerSummary';
 import { askLine, lastFailed, plainStatus, stepText } from '../../shared/workerState';
 import { dayWord, keepPick } from '../../shared/insPanes';
-import { handoutCounts, handoutFolded, handoutRuns, handoutSettled, handoutState, isHandout, runTasks, type HandoutState } from '../../shared/handouts';
-import { EV_KINDS, TONE_COLOR, evBadge, eventBlocks, type EvBlock, type EvIcon, type EvRow, type EvTone } from '../../shared/chatEvents';
+import { handoutCounts, handoutFolded, handoutRuns, handoutState, isHandout, runTasks, type HandoutState } from '../../shared/handouts';
+import { EV_KINDS, TONE_COLOR, countRows, evBadge, eventBlocks, isEventLine, pairRows, type EvBlock, type EvIcon, type EvTone } from '../../shared/chatEvents';
+import { chatLogLines, chipSplit, paneTaskOrder, type PaneTab } from '../../shared/workPane';
 import { type Key } from '../../shared/i18n';
 import { hasSpend, spendVars, type Spend } from '../../shared/spend';
 import { linkify, reportLinks, type ReportLink } from '../../shared/linkify';
@@ -29,7 +30,7 @@ import { promptsHtml } from './prompts';
 import { renderRail } from './rail';
 import { drawAfterSwipe } from './swipe';
 import { COMPACT_AT, CONTEXT_WINDOW } from '../../shared/context';
-import { CHAT_SNAPSHOT, PAGE, threadStart } from '../../shared/paging';
+import { CHAT_SNAPSHOT, PAGE, pagesFor, threadStart } from '../../shared/paging';
 import { canStop } from '../../shared/canStop';
 import { branchLayout, canRoot, isReport, threadIndex } from '../../shared/thread';
 import { parseReply, replyExcerpt } from '../../shared/reply';
@@ -40,7 +41,7 @@ import { shellBlockHtml, shellKey } from './shell';
 import { fileChips, placeAttached, sentFiles, shotsOf } from './shotview';
 import { strip, syncStrip } from './strip';
 import { planPaste } from '../../shared/paste';
-import { $, ago, announce, base, call, esc, hhmm, ic, ide, inline, k, keepInputs, lang, locale, markLoading, md, modelLabel, nameHtml, NEW_FROM, markReplyTarget, olderBtn, oneLine, paged, pillTone, prNum, replyable, ring, S, sentMentions, setThread, stoppedTask, sym, t, task, taskLabel, taskStatus, toast, tryCall, ui, unmarkLoading, userText, watchTop, when, worker, workerTask } from './core';
+import { $, ago, announce, base, call, esc, hhmm, ic, ide, inline, k, keepInputs, lang, locale, markLoading, md, modelLabel, nameHtml, NEW_FROM, markReplyTarget, olderBtn, oneLine, paged, pillTone, prNum, replyable, ring, S, sentMentions, shownOf, setThread, stoppedTask, sym, t, task, taskLabel, taskStatus, toast, tryCall, ui, unmarkLoading, userText, watchTop, when, worker, workerTask } from './core';
 import { jumpAfterDraw, jumpHasFocus } from './jump';
 import { setTip } from './tip';
 import { segc, syncSegs } from './settings';
@@ -230,35 +231,78 @@ function handoutKey() {
   return [...runs.values()].map((run) => handoutRows(run).map(({ x, d, st }) => `${x.id}${st}${d?.id ?? ''}${stepView(x)?.done ?? ''}`).join()).join('|');
 }
 
+type HandRow = ReturnType<typeof handoutRows>[number];
+
+/** A task's state as its pill says it: after a merge or with its PR open, or else the hand-out's word. */
+const handPill = ({ x, st }: HandRow): [string, Key] => (st === 'queued' && x.status === 'blocked' ? ['warning', 'st.afterMerge']
+  : st === 'done' && x.prUrl && x.prState === 'OPEN' ? ['pr-open', 'st.prOpen'] : HAND_PILL[st]);
+
+/** Where a task stands in a few words: the question waiting, the step it is on, the task it waits for, its PR. */
+function handDetail({ x, d, st }: HandRow) {
+  const v = stepView(x);
+  return st === 'ask' && d ? oneLine(askLine(d), 100)
+    : st === 'run' && v && !v.allDone ? stepText(t, v)
+    : st === 'failed' && v && !v.allDone ? stepText(t, v, true)
+    : st === 'queued' ? taskLabel(x)
+    : st === 'done' && x.prUrl ? `PR #${prNum(x.prUrl)}` : '';
+}
+
+/** The chevron that ends a chip. */
+const CHEV = '<svg class="chev" aria-hidden="true"><use href="#s-chev"/></svg>';
+
 /**
- * A run of hand-outs as one block: how many tasks and where they stand, then a row per task that opens its Worker.
- * It stays open while something is left to follow and folds to its heading once all are done; the heading toggles it.
+ * A one-line chip in the thread for what the work pane lists (chat option C, T-0254): it opens that item of the rail
+ * and rings the rows it stands for (`ids`). `tone` colours its icon when one of them needs the user.
  */
+function chipHtml(tab: PaneTab, icon: string, label: string, sum: string, ids: string[], tone: EvTone = '') {
+  return `<button type="button" class="c-act" data-action="pane-go" data-v="${tab}" data-ids="${esc(ids.join(' '))}">${sym(icon, TONE_COLOR[tone])}<b>${esc(label)}</b>${sum ? `<span class="c-sum">${sum}</span>` : ''}${CHEV}</button>`;
+}
+
+/** A run of hand-outs as one chip: how many tasks and where they stand; their rows are in the pane's Tasks. */
 function handoutHtml(c: ChatItem) {
   const run = runs.get(c.id) ?? [c];
   const rows = handoutRows(run);
   if (!rows.length) return run.map((e) => `<span class="event">${sym('s-cpu', 'c-blue')}<span>${linkify(esc(e.text))}</span></span>`).join('');
   const states = rows.map((r) => r.st);
-  // Folding is kept by the run's first task, which stays the same when older pages load and the run starts earlier.
-  const key = runTasks(run)[0] ?? c.id;
-  const open = handoutSettled(states) === ui.handToggled.has(key);
   const sum = handoutCounts(states).map(([s, n]) => t(`ho.${s}` as Key, { n })).join(' · ');
-  const row = ({ x, d, st }: (typeof rows)[number]) => {
-    const w = worker(x.workerId);
-    const v = stepView(x);
-    const detail = st === 'ask' && d ? oneLine(askLine(d), 100)
-      : st === 'run' && v && !v.allDone ? stepText(t, v)
-      : st === 'failed' && v && !v.allDone ? stepText(t, v, true)
-      : st === 'queued' ? taskLabel(x)
-      : st === 'done' && x.prUrl ? `PR #${prNum(x.prUrl)}` : '';
-    const [cls, label] = st === 'queued' && x.status === 'blocked' ? ['warning', 'st.afterMerge' as Key] : st === 'done' && x.prUrl && x.prState === 'OPEN' ? ['pr-open', 'st.prOpen' as Key] : HAND_PILL[st];
-    const sub = [x.workerId, w?.repo ?? t('general'), detail].filter(Boolean).join(' · ');
-    const body = `${ic(...HAND_ICON[st])}<span class="t"><b>${esc(x.title)}</b><small>${esc(sub)}</small></span><span class="pill"${pillTone(cls)}>${t(label)}</span>`;
-    return w ? `<button type="button" class="hrow" data-action="open-worker" data-id="${esc(w.id)}">${body}</button>` : `<div class="hrow">${body}</div>`;
-  };
-  const head = `<button type="button" class="hand-h" data-action="hand-fold" data-id="${esc(key)}" aria-expanded="${open}">${sym('s-cpu', 'c-blue')}<b>${t(rows.length === 1 ? 'ho.titleOne' : 'ho.title', { n: rows.length })}</b><span>${esc(sum)}</span><svg class="chev" aria-hidden="true"><use href="#s-chev"/></svg></button>`;
-  return `<div class="hand${open ? ' open' : ''}" role="group" aria-label="${esc(t(rows.length === 1 ? 'ho.titleOne' : 'ho.title', { n: rows.length }))}">${head}${open ? `<div class="hand-rows">${rows.map(row).join('')}</div>` : ''}</div>`;
+  const tone: EvTone = states.includes('ask') ? 'warning' : states.includes('failed') ? 'danger' : 'accent';
+  return chipHtml('tasks', 's-cpu', t('chip.tasks', { n: rows.length }), esc(sum), rows.map((r) => r.x.id), tone);
 }
+
+/** A task as a row of the pane's Tasks: its state, title, id, Worker and repository, where it stands, its Worker. */
+function paneTaskHtml(r: HandRow) {
+  const { x, st } = r;
+  const w = worker(x.workerId);
+  const [cls, label] = handPill(r);
+  const sub = [x.id, x.workerId, w?.repo ?? t('general'), handDetail(r)].filter(Boolean).join(' · ');
+  const open = w ? iconBtn('s-chat', t('chat.viewWorker', { id: w.id }), `data-action="open-worker" data-id="${esc(w.id)}"`) : '';
+  return `<div class="ptask${ui.paneHit.has(x.id) ? ' pane-hit' : ''}" data-task="${esc(x.id)}" data-nav="task:${esc(x.id)}" tabindex="-1"><span class="tile">${ic(...HAND_ICON[st])}</span><span class="body"><span class="res-t"><b>${esc(x.title)}</b><span class="pill"${pillTone(cls)}>${t(label)}</span></span><small class="rmeta">${esc(sub)}</small></span><span class="row-acts">${open}</span></div>`;
+}
+
+/** Every task, in the order to look at them (shared/workPane.ts). */
+function paneTaskRows(): (HandRow & { at: string })[] {
+  const pending = S!.decisions.filter((d) => d.status === 'pending');
+  return paneTaskOrder(S!.tasks.map((x) => {
+    const d = pending.find((p) => p.taskId === x.id) ?? null;
+    return { x, d, st: handoutState(x, !!d), at: x.updatedAt };
+  }));
+}
+
+/** An empty pane while decisions wait: they are in the tray; the button goes to the first. */
+function waitingPane() {
+  const waiting = S!.decisions.filter((d) => d.status === 'pending').length;
+  return waiting ? `<div class="allclear"><svg class="big" aria-hidden="true"><use href="#s-bell"/></svg><b>${t('ins.decisions')}</b><button class="goto" data-action="next-waiting">${sym('s-bell')}${waiting}</button></div>` : '';
+}
+
+/** The pane's Tasks. */
+function paneTasksHtml() {
+  const list = paged('tasks', paneTaskRows(), PAGE.tasks);
+  if (list.items.length) return `<div class="sect"><div class="group">${list.items.map(paneTaskHtml).join('')}${list.more}</div></div>`;
+  return waitingPane() || emptyPane('s-cpu', 'pane.noTasks');
+}
+
+/** A rail item with nothing in it. */
+const emptyPane = (icon: string, key: Key) => `<div class="allclear"><svg class="big" aria-hidden="true"><use href="#${icon}"/></svg><b>${t(key)}</b></div>`;
 
 /** The event blocks of the thread drawn last, by their first line (shared/chatEvents.ts). */
 let evBlocks = new Map<string, EvBlock<ChatItem>>();
@@ -308,28 +352,35 @@ function evRowHtml(c: ChatItem, then = false) {
 /** Lines new since the last draw that joined a block already on screen: they rise in on their own (or its summary row does). */
 let evFresh = new Set<string>();
 
-/** A row with the events it caused hanging under it, in one box (a merge, then the task that waited on it). */
-const evPairHtml = (r: EvRow<ChatItem>) => (r.then.length ? `<div class="evpair" role="group">${evRowHtml(r.c)}${r.then.map((x) => evRowHtml(x, true)).join('')}</div>` : evRowHtml(r.c));
-
 /**
- * A run of events (option C of T-0140): a few stay rows; a burst folds into one summary row that counts them by kind
- * and opens to the rows. What needs the user (a failure, a usage limit, an error) is never folded: it stays under it.
+ * A run of events (chat option C, T-0254): those that do not need the user are one chip that counts them by kind and
+ * opens the pane's Events at them; what needs the user (a failure, a usage limit, an error) stays a row under it.
  */
 function evBlockHtml(b: EvBlock<ChatItem>) {
-  const rows = b.rows.map(evPairHtml).join('');
-  if (!b.fold) return `<div class="evs" role="list" aria-label="${esc(t('evs.list'))}">${rows}</div>`;
-  const open = ui.evOpen.has(b.id);
-  const label = t('evs.title', { n: b.n });
-  const span = clock(b.from) === clock(b.to) ? clock(b.from) : `${clock(b.from)}–${clock(b.to)}`;
-  const counts = b.counts.map((n) => {
+  const { calm, need } = chipSplit([...b.rows.flatMap((r) => [r.c, ...r.then]), ...b.pinned]);
+  const rows = need.length ? `<div class="evs pin" role="list" aria-label="${esc(t(need.every((c) => c.ev?.k === 'cleared') ? 'evs.list' : 'evs.pinned'))}">${need.map((c) => evRowHtml(c)).join('')}</div>` : '';
+  if (!calm.length) return `<div class="evblk">${rows}</div>`;
+  const from = calm[0].ts, to = calm[calm.length - 1].ts;
+  const span = clock(from) === clock(to) ? clock(from) : `${clock(from)}–${clock(to)}`;
+  const counts = countRows(calm).map((n) => {
     const what = n.kinds.length ? n.kinds.map((k) => t(`evk.${k}` as Key)).join(', ') : t('evs.list');
     return `<span class="evn" data-tip="${esc(what)}">${evIcon(n.icon, n.tone, what)}${n.n}</span>`;
   }).join('');
-  const fresh = !open && b.rows.some((r) => [r.c, ...r.then].some((x) => evFresh.has(x.id)));
-  const head = `<button type="button" class="evs-h${fresh ? ' fresh' : ''}" data-action="evs-fold" data-id="${esc(b.id)}" aria-expanded="${open}" aria-label="${esc(`${label} ${span}`)}">${sym('e-stack', 'c-gray')}<b>${esc(label)}</b><span class="evs-at">${span}</span><span class="evs-n">${counts}</span><svg class="chev" aria-hidden="true"><use href="#s-chev"/></svg></button>`;
-  const body = open ? `<div class="evs-rows" role="list" aria-label="${esc(t('evs.list'))}">${rows}</div>` : '';
-  const pinned = b.pinned.length ? `<div class="evs pin" role="list" aria-label="${esc(t('evs.pinned'))}">${b.pinned.map((c) => evRowHtml(c)).join('')}</div>` : '';
-  return `<div class="evblk"><div class="evs fold${open ? ' open' : ''}" role="group" aria-label="${esc(label)}">${head}${body}</div>${pinned}</div>`;
+  return `<div class="evblk">${chipHtml('events', 'e-stack', t('evs.title', { n: calm.length }), `<span class="evs-n">${counts}</span><span class="evs-at">${span}</span>`, calm.map((c) => c.id))}${rows}</div>`;
+}
+
+/** Every event line of the chat held as rows, newest first, each with the events it caused under it (a merge, then the start). */
+const paneEvRows = () => pairRows(chatAll().filter(isEventLine)).reverse();
+
+/** An event row of the pane: a list item of its own, ringed when a chip stands for it. */
+const paneEvHtml = (c: ChatItem, then = false) => evRowHtml(c, then).replace(/^<div class="evrow/, `<div data-nav="ev:${esc(c.id)}" data-id="${esc(c.id)}" tabindex="-1" class="evrow${ui.paneHit.has(c.id) ? ' pane-hit' : ''}`);
+
+/** The pane's Events: the rows a chip stands for are ringed. */
+function paneEventsHtml() {
+  const list = paged('events', paneEvRows(), PAGE.events);
+  if (!list.items.length) return emptyPane('e-stack', 'pane.noEvents');
+  const rows = list.items.map((r) => (r.then.length ? `<div class="evpair" role="group">${paneEvHtml(r.c)}${r.then.map((x) => paneEvHtml(x, true)).join('')}</div>` : paneEvHtml(r.c))).join('');
+  return `<div class="sect"><div class="group evs pane-evs" role="list" aria-label="${esc(t('evs.list'))}">${rows}${list.more}</div></div>`;
 }
 
 /** A message sent from the phone (decision 250) carries a small phone mark. */
@@ -346,7 +397,8 @@ export function chatItemHtml(c: ChatItem) {
     case 'error': return failureHtml(c) ?? `<span class="event err">${sym('s-alert', 'c-red')}<span>${esc(c.text)}</span></span>`;
     case 'auto': {
       const a = S!.autoAnswers.find((x) => x.id === c.ref);
-      return `<button class="event self" data-action="aa-select" data-id="${c.ref ?? ''}" data-tip="${t('chat.showRight')}">${sym('s-check', 'c-green')}<span><b>${a?.corrected ? t('chat.autoCorrected') : t('chat.auto')}</b> ${esc(c.text)}</span><svg class="chev" aria-hidden="true"><use href="#s-chev"/></svg></button>`;
+      // A chip that opens the pane's Answers at it (T-0254).
+      return `<button type="button" class="c-act" data-action="aa-select" data-id="${esc(c.ref ?? '')}" aria-label="${esc(`${a?.corrected ? t('chat.autoCorrected') : t('chat.auto')} ${c.text}`)}">${sym('s-bolt', 'c-green')}<b>${t('chip.auto')}</b><span class="c-sum">${esc(oneLine(c.text, 120))}</span>${CHEV}</button>`;
     }
     case 'shell': return shellBlockHtml(c);
     case 'result': {
@@ -481,6 +533,7 @@ export function chatHasEarlier(all: ChatItem[]) {
 
 export function renderChat(force = false, older = false) {
   const s = S!;
+  renderChatLog();
   const th = $('#chat-thread');
   const nearBottom = th.scrollHeight - th.scrollTop - th.clientHeight < 80;
   const all = chatAll();
@@ -492,7 +545,7 @@ export function renderChat(force = false, older = false) {
   runs = handoutRuns(all.slice(from));
   const key = `${lang()}:${s.setupNeeded}:${s.preflightFailed}:${s.repos.length > 0}:${ui.chatFrom}:${all.length - from}:${s.chat[s.chat.length - 1]?.id}:${earlier}:${ui.loadingOlder.has('chat')}:${s.dispatcher.busy}:${s.dispatcher.statusText}:${s.autoAnswers.filter((a) => a.corrected).length}:${shellKey(all.slice(from))}:${s.tasks.map((x) => x.status + x.prUrl + x.prState + (x.prChecks ? JSON.stringify(x.prChecks) : '')).join()}`;
   // The hand-out blocks follow their tasks: a step done or a decision answered draws them again.
-  const hands = `${handoutKey()}:${[...ui.handToggled].join()}:${[...ui.evOpen].join()}`;
+  const hands = handoutKey();
   if (!force && !older && key === ui.lastChatKey && hands === ui.lastHandKey) return;
   ui.lastChatKey = key;
   ui.lastHandKey = hands;
@@ -847,7 +900,7 @@ export function decisionHtml(d: Decision, inWorker = false) {
   const full = inWorker ? ' full' : '';
   const label = t('dec.card', { kind: t(`dec.kind.${decisionKind(d)}` as Key), who });
   // A click on the card (not on one of its controls) selects it.
-  const card = inWorker ? '' : ` data-dec="${d.id}" data-nav="inbox:${esc(d.id)}" data-action="pick" data-tab="inbox" data-id="${d.id}" role="group" aria-label="${esc(label)}" tabindex="${sel ? 0 : -1}"${sel ? ' aria-current="true"' : ''}`;
+  const card = inWorker ? '' : ` data-dec="${d.id}" data-nav="dec:${esc(d.id)}" data-action="pick" data-tab="dec" data-id="${d.id}" role="group" aria-label="${esc(label)}" tabindex="${sel ? 0 : -1}"${sel ? ' aria-current="true"' : ''}`;
   const head = `<div class="src">${kindChip(d)}<span class="who">${esc(src)}</span>${ageHtml(d)}</div>`;
   const hold = d.taskId ? `<div class="dhold" data-task="${esc(d.taskId)}" hidden><i><b></b></i><span></span></div>` : '';
   const btn = (val: string, text: string, cls = '') => `<button class="btn${cls}" data-action="answer" data-id="${d.id}" data-val="${esc(val)}">${text}${kbd(val)}</button>`;
@@ -1133,10 +1186,16 @@ export function renderChatInspector() {
     if (ui.insTab === 'script') return draw(scriptsHtml());
     if (ui.insTab === 'files') return draw(filesHtml(renderChatInspector));
     if (ui.insTab === 'mark') return draw(marksHtml(renderChatInspector));
+    // The Dispatcher's work (chat option C, T-0254); decisions are in the tray over the composer (renderChatTray).
+    if (ui.insTab === 'tasks') return draw(paneTasksHtml());
+    if (ui.insTab === 'events') return draw(paneEventsHtml());
+    if (ui.insTab === 'answers') {
+      const autos = paged('autos', visibleAutos(), PAGE.autos);
+      return draw(autos.items.length ? `<div class="sect"><div class="ins-h"><b role="heading" aria-level="2">${t('ins.auto')}</b><span class="gap"></span>${clearAllHtml('auto')}</div><div class="group">${autos.items.map(aaHtml).join('')}${autos.more}</div></div>` : emptyPane('s-bolt', 'pane.noAnswers'));
+    }
     // Task outcomes only (s.results). Errors without a task (accounts at their limit, Dispatcher errors) stay in the chat.
     const results = paged('results', s.results.slice().reverse(), PAGE.results);
-    const autos = paged('autos', visibleAutos(), PAGE.autos);
-    // Decisions are in the tray over the composer (renderChatTray); what happened meanwhile leads here.
+    // What happened meanwhile leads here.
     let html = awayHtml();
     html += comparisonsHtml();
     html += bundlesHtml();
@@ -1151,13 +1210,9 @@ export function renderChatInspector() {
         return `<div class="res${run ? ' can-run' : ''}" data-task="${esc(c.ref ?? '')}" data-nav="res:${esc(c.id)}" data-id="${esc(c.id)}"${run ? ' data-ctx="result"' : ''} tabindex="-1"><span class="tile">${resultGlyph(x, c.kind === 'error')}</span><span class="body"><span class="res-t"><b>${esc(x?.title ?? t('task'))}</b><time datetime="${esc(c.ts)}" data-tip="${esc(hhmm(c.ts))}">${when(c.ts)}</time></span>${resultMeta(x)}${resultSummary(c)}${zones}</span><span class="row-acts">${run}${rowXHtml('result', c.id)}</span></div>`;
       }).join('')}${results.more}</div></div>`;
     }
-    if (autos.items.length) html += `<div class="sect"><div class="ins-h"><b role="heading" aria-level="2">${t('ins.auto')}</b><span class="gap"></span>${clearAllHtml('auto')}</div><div class="group">${autos.items.map(aaHtml).join('')}${autos.more}</div></div>`;
-    const waiting = s.decisions.filter((d) => d.status === 'pending').length;
-    // Only decisions wait: they are in the tray over the composer (T-0254); the button goes to the first.
-    if (!html && waiting) html = `<div class="allclear"><svg class="big" aria-hidden="true"><use href="#s-bell"/></svg><b>${t('ins.decisions')}</b><button class="goto" data-action="next-waiting">${sym('s-bell')}${waiting}</button></div>`;
     if (!html) {
       const busy = s.workers.filter((w) => w.status === 'running' || w.status === 'waiting').length;
-      html = `<div class="allclear"><svg class="big" aria-hidden="true"><use href="#s-check"/></svg><b>${t('ins.clearTitle')}</b>${busy ? `<button class="goto" data-action="view" data-v="worker">${ic('run')}${t('ins.busy', { n: busy })}</button>` : ''}</div>`;
+      html = waitingPane() || `<div class="allclear"><svg class="big" aria-hidden="true"><use href="#s-check"/></svg><b>${t('ins.clearTitle')}</b>${busy ? `<button class="goto" data-action="view" data-v="worker">${ic('run')}${t('ins.busy', { n: busy })}</button>` : ''}</div>`;
     }
     draw(html);
   });
@@ -1166,6 +1221,37 @@ export function renderChatInspector() {
   if (nav && (!document.activeElement || document.activeElement === document.body)) navItems(root).find((x) => x.dataset.nav === nav)?.focus({ preventScroll: true });
   rove(root);
   syncSegs(root);
+}
+
+/**
+ * Rings the pane's rows a thread chip stands for and brings them into view: a list that holds one past the rows shown
+ * shows down to it (T-0254).
+ */
+export function showPaneRows(ids: Set<string>) {
+  ui.paneHit = ids;
+  const tab = ui.insTab;
+  if (tab === 'tasks' || tab === 'events') {
+    const list = tab === 'tasks' ? paneTaskRows().map((r) => [r.x.id]) : paneEvRows().map((r) => [r.c.id, ...r.then.map((x) => x.id)]);
+    const page = tab === 'tasks' ? PAGE.tasks : PAGE.events;
+    const at = Math.max(-1, ...list.map((row, i) => (row.some((id) => ids.has(id)) ? i : -1)));
+    if (at >= 0) ui.pages.set(tab, pagesFor(at, shownOf(tab, page), page));
+  }
+  renderChatInspector();
+  document.querySelector<HTMLElement>('#chat-ins .pane-hit')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
+/** The chat as plain lines (the composer's Log button, shared/workPane.ts): the thread steps aside for them. */
+export function renderChatLog(toEnd = false) {
+  const th = $('#chat-thread'), log = $('#chat-log'), btn = $('#chat-logbtn');
+  th.hidden = ui.chatLog;
+  log.hidden = !ui.chatLog;
+  btn.setAttribute('aria-pressed', String(ui.chatLog));
+  btn.classList.toggle('on', ui.chatLog);
+  if (!ui.chatLog) return;
+  const end = toEnd || log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  const text = chatLogLines(chatAll().filter((c) => !c.cleared), clock).join('\n');
+  if (log.textContent !== text) log.textContent = text;
+  if (end) log.scrollTop = log.scrollHeight;
 }
 
 /**

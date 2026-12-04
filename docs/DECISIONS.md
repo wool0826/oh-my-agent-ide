@@ -1920,3 +1920,20 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
    - The inner box clips with `overflow: clip`, not `hidden`. A box with `overflow: hidden` can scroll, and a field typed into inside it kept its caret at the start.
    - The composer's ResizeObserver already keeps the thread at its end while the composer grows, so the tray needs no scroll code of its own.
    - Rejected: animating `height` or `max-height`, which needs a measured height and jumps at the end.
+338. **The Dispatcher chat's right sidebar is a work pane: Tasks, Results, Events and "Answered for you" are four rail items, and Results is the one it opens on** (T-0254, option C of the T-0253 mock-up; follows 336 and the rail of T-0229).
+   - The mock-up shows the four as tabs over the pane. The rail already has one button per item and no sub-tabs (T-0229), so they are four rail items in its first group, not tabs inside an "Inbox" item.
+   - Tasks lists every task (`paneTaskOrder` in `src/shared/workPane.ts`): what needs the user first, then failed, running, waiting, finished and stopped, newest first within each. A row has its state, title, `T-id · W · repository · where it stands` and a button to its Worker.
+   - Results keeps everything the inbox had besides decisions: results, comparisons, bundles, memory suggestions and the away summary, with clear all and undo. It is the item the pane opens on, because it is what the user reads after a run. The pending decision count stays on the rail, on Tasks.
+   - An empty Tasks or Results pane with decisions waiting shows the bell and a button to the first one in the tray (follows 336).
+   - Rejected: a fifth "Inbox" item over the four, and tabs inside one item.
+339. **In the Dispatcher thread, a run of hand-outs, a run of events and an automatic answer are each one chip; the chip opens the pane on its item with its rows ringed** (T-0254; follows 338, and replaces the folds of the hand-out block and the event block).
+   - A chip is a one-line button: icon, label with a count (`Tasks 3`, `6 events`, `Auto answer`) and a summary (`1 failed · 1 running`, one icon per event kind with its number and the time span).
+   - Its icon takes the colour of what needs looking at: the warning colour while a task asks, red when one failed.
+   - The chip carries the ids it stands for. A click or Enter opens the pane (also when it was minimised), picks the item and rings those rows with the 2px accent ring, no fill. The ring goes when another rail item is picked.
+   - Failures, usage limits and errors stay rows under the event chip, as they were never folded (follows the event block rule). The line that starts a new Dispatcher conversation stays a row too: it marks where the conversation begins again.
+   - A shell run stays in the thread as it was, with its live output and Stop: it is the user's own command and is watched while it runs.
+   - Rejected: keeping the folds in the thread with the pane beside them, which shows the same rows twice.
+340. **The Dispatcher composer has a Log button that shows the conversation as plain text lines** (T-0254, the mock-up's conversation/log switch).
+   - The chat view has no header, so the switch is an icon button in the composer, beside the terminal button, pressed (`aria-pressed`) while the log shows.
+   - The lines are `chatLogLines` in `src/shared/workPane.ts`: `> ` for the user, plain for the Dispatcher, `✓ ` for a decision, `! ` for an error, `$ command  exit n` for a shell run and `  hh:mm  text` for anything else, one line each with a blank line between items.
+   - Rejected: a seg control over the thread, which would add a header row the chat does not have.

@@ -148,7 +148,7 @@ flow('a message to a Worker stays with it: its end is a row in the chat and a re
   await app.evaluate(`await window.ide.call('worker:send', ${JSON.stringify(wid)}, 'One more.\\n@fake result Second pass.', []); return 1;`);
   await app.until(`return ${updates}.some((u) => u.startsWith('The user worked with ${wid} directly:') && u.includes('Second pass'))`, 'the quiet line for the Dispatcher');
   assert.deepEqual((await app.evaluate(`return ${updates}`)).length, 1);
-  await app.until(`!!document.querySelector('#chat-thread .evrow[data-ev="direct"]')`, 'the result as a row in the chat');
+  await app.until(`const c = (await window.ide.call('state')).chat.find((x) => x.ev?.k === 'direct'); return !!c && [...document.querySelectorAll('#chat-thread .evblk > .c-act')].some((b) => b.dataset.ids.split(' ').includes(c.id));`, 'the result counted in an event chip in the chat');
   assert.equal(await app.evaluate("document.querySelectorAll('#chat-thread .attach').length"), 1);
   await app.until("document.querySelectorAll('#chat-ins .res').length === 2", 'both results in the inbox');
   // Forward on: one message goes to the Dispatcher too, and its end wakes it.
@@ -274,17 +274,19 @@ flow('a result runs again at the back of the queue, Undo takes it out, and edit 
   assert.equal(s.tasks.find((x) => x.id === edited.id).workerId, first.workerId);
 });
 
-flow('the hand-outs of one turn fold into one block with a row per task', {}, async (app) => {
+flow('the hand-outs of one turn are one chip that opens their rows in the work pane', {}, async (app) => {
   await app.say('@fake task - One\n@@fake result One.\n@fake task - Two\n@@fake permission npm run two\n@@fake result Two.');
-  await app.until("document.querySelectorAll('#chat-thread .hand .hrow').length === 2", 'one block with two rows');
-  assert.equal(await app.evaluate("document.querySelectorAll('#chat-thread .hand').length"), 1);
-  const rows = await app.evaluate("[...document.querySelectorAll('#chat-thread .hand .hrow b')].map((b) => b.textContent).join('|')");
-  assert.equal(rows, 'One|Two');
-  // While a task still asks, the block stays open; the header folds it by hand.
+  const CHIP = '#chat-thread .c-act[data-v="tasks"]';
+  await app.until(`document.querySelector('${CHIP}')?.dataset.ids.split(' ').length === 2`, 'one chip for two tasks');
+  assert.equal(await app.evaluate(`document.querySelectorAll('${CHIP}').length`), 1);
+  assert.match(await app.evaluate(`document.querySelector('${CHIP} b').innerText`), /^Tasks 2$/);
+  // While a task asks, the chip is in the warning colour; it opens the pane's Tasks with both rows ringed.
   await app.until(`!!document.querySelector('${DEC}')`, 'the permission card');
-  assert.equal(await app.evaluate("document.querySelector('#chat-thread .hand-h').getAttribute('aria-expanded')"), 'true');
-  await app.click('#chat-thread .hand-h');
-  await app.until("document.querySelector('#chat-thread .hand-h').getAttribute('aria-expanded') === 'false'", 'the block folded');
+  await app.until(`document.querySelector('${CHIP} svg').classList.contains('c-orange')`, 'the chip in the warning colour');
+  await app.click(CHIP);
+  await app.until("document.querySelector('#ins-tab-tasks')?.getAttribute('aria-selected') === 'true' && document.querySelectorAll('#chat-ins .ptask.pane-hit').length === 2", 'the two rows ringed in Tasks');
+  const rows = await app.evaluate("[...document.querySelectorAll('#chat-ins .ptask .res-t b')].map((b) => b.textContent).sort().join('|')");
+  assert.equal(rows, 'One|Two');
   await app.click(answer('allow'));
   await app.until("return (await window.ide.call('state')).tasks.every((x) => x.status === 'done');", 'both tasks done');
 });

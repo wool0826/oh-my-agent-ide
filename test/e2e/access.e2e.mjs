@@ -30,8 +30,8 @@ flow('every control on the main screens has a name, and the keyboard keeps its p
     if (native.length) titled[screen] = native;
   };
   await look('chat');
-  for (const tab of ['memo', 'auto']) { await app.click(`[data-action="ins-tab"][data-v="${tab}"]`); await look(`chat inspector: ${tab}`); }
-  await app.click('[data-action="ins-tab"][data-v="inbox"]');
+  for (const tab of ['tasks', 'events', 'answers', 'memo', 'auto']) { await app.click(`[data-action="ins-tab"][data-v="${tab}"]`); await look(`chat inspector: ${tab}`); }
+  await app.click('[data-action="ins-tab"][data-v="results"]');
   await app.click('button[data-v="worker"]');
   await look('worker list');
   await app.click('#wk-list [data-action="select-worker"]');
@@ -146,22 +146,23 @@ flow('a layer takes the focus and gives it back, and tabs and choices answer the
   // The rail's items are one Tab stop: the arrows (↓/↑ too, the rail stands upright), Home and End move and choose, and
   // the pane is named by its item.
   const stops = "[...document.querySelectorAll('#ins-rail [role=\"tab\"]')].map((b) => b.tabIndex).join()";
+  await app.click('#ins-tab-tasks');
   assert.match(await app.evaluate(stops), /^0(,-1)+$/);
-  await app.evaluate("document.querySelector('#ins-tab-inbox').focus()");
+  await app.evaluate("document.querySelector('#ins-tab-tasks').focus()");
   await app.key('ArrowRight', 'ArrowRight', 39);
-  await app.until("document.activeElement?.id === 'ins-tab-memo' && document.activeElement.getAttribute('aria-selected') === 'true'", 'the next tab');
+  await app.until("document.activeElement?.id === 'ins-tab-results' && document.activeElement.getAttribute('aria-selected') === 'true'", 'the next tab');
   assert.match(await app.evaluate(stops), /^-1,0(,-1)+$/);
-  assert.equal(await app.evaluate("const p = document.querySelector('#ins-panel'); return p.getAttribute('role') + ' ' + p.getAttribute('aria-labelledby');"), 'tabpanel ins-tab-memo');
+  assert.equal(await app.evaluate("const p = document.querySelector('#ins-panel'); return p.getAttribute('role') + ' ' + p.getAttribute('aria-labelledby');"), 'tabpanel ins-tab-results');
   await app.key('ArrowLeft', 'ArrowLeft', 37);
-  await app.until("document.activeElement?.id === 'ins-tab-inbox'", 'the tab before');
+  await app.until("document.activeElement?.id === 'ins-tab-tasks'", 'the tab before');
   await app.key('ArrowDown', 'ArrowDown', 40);
-  await app.until("document.activeElement?.id === 'ins-tab-memo' && document.activeElement.getAttribute('aria-selected') === 'true'", 'the next item down');
+  await app.until("document.activeElement?.id === 'ins-tab-results' && document.activeElement.getAttribute('aria-selected') === 'true'", 'the next item down');
   await app.key('ArrowUp', 'ArrowUp', 38);
-  await app.until("document.activeElement?.id === 'ins-tab-inbox'", 'the item above');
+  await app.until("document.activeElement?.id === 'ins-tab-tasks'", 'the item above');
   await app.key('ArrowLeft', 'ArrowLeft', 37);
   await app.until("document.activeElement === [...document.querySelectorAll('#ins-rail [role=\"tab\"]')].pop()", 'round the start to the last tab');
   await app.key('Home', 'Home', 36);
-  await app.until("document.activeElement?.id === 'ins-tab-inbox'", 'the first tab');
+  await app.until("document.activeElement?.id === 'ins-tab-tasks'", 'the first tab');
 
   // Opened from a tab, Settings gives the focus back to that tab. Its choices move with the arrows too, and a
   // choice that has just been made keeps the focus while the sheet saves.
@@ -175,7 +176,7 @@ flow('a layer takes the focus and gives it back, and tabs and choices answer the
   await app.key('ArrowLeft', 'ArrowLeft', 37);
   await app.until(`document.activeElement?.dataset.segc === ${JSON.stringify(was.group)} && document.activeElement.dataset.v === ${JSON.stringify(was.v)}`, 'the choice before');
   await esc();
-  await app.until("document.activeElement?.id === 'ins-tab-inbox'", 'the focus back on the tab');
+  await app.until("document.activeElement?.id === 'ins-tab-tasks'", 'the focus back on the tab');
 });
 
 flow('a conversation is one Tab stop, and the arrows move between its messages', {}, async (app) => {

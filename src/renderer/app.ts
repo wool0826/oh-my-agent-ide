@@ -21,7 +21,7 @@ import { DISPATCHER_DRAFT, Drafts, parseDraft } from '../shared/drafts';
 import { readReply } from '../shared/reply';
 import { restoreScreen, type Screen, type View, type WorkerFilter } from '../shared/history';
 import { menuPlace } from '../shared/menu';
-import { addAuto, chatAll, cancelAddAuto, pickAutoField, addFiles, addMemo, editAuto, saveAuto, pasteFiles, askMemoDel, Box, checkAway, markSeen, olderChat, removeMemo, bindBranches, renderChat, renderChatInspector, renderChatTray, rootEl, renderChips, renderDispatcherStatus, tickDispatcher, saveSug, setAway, spendHtml, updateSendButton, visibleAutos, markDecision, decisionCard, tickDecisions } from './ui/chat';
+import { addAuto, chatAll, renderChatLog, showPaneRows, cancelAddAuto, pickAutoField, addFiles, addMemo, editAuto, saveAuto, pasteFiles, askMemoDel, Box, checkAway, markSeen, olderChat, removeMemo, bindBranches, renderChat, renderChatInspector, renderChatTray, rootEl, renderChips, renderDispatcherStatus, tickDispatcher, saveSug, setAway, spendHtml, updateSendButton, visibleAutos, markDecision, decisionCard, tickDecisions } from './ui/chat';
 import { closeShortcuts, openShortcuts, shortcutsOpen } from './ui/shortcuts';
 import { bindQueueDrag, moveTask, queueKeys, queueMenuHtml } from './ui/queue';
 import { bindBoard, boardKeys, pickBoardCol, renderBoard } from './ui/board';
@@ -175,11 +175,11 @@ function flashCard(card: HTMLElement | null) {
 }
 
 /**
- * A task-end notification was clicked: its result card in the inbox, newest first. When the card is gone (cleared,
+ * A task-end notification was clicked: its result card in the results, newest first. When the card is gone (cleared,
  * or on a later page), the task's Worker instead.
  */
 export function gotoResult(taskId: string) {
-  ui.insTab = 'inbox';
+  ui.insTab = 'results';
   if (ui.insMin) togglePanel('ins');
   go({ view: 'chat' });
   renderChatInspector();
@@ -198,7 +198,7 @@ async function pick(el: HTMLElement, e: Event) {
   if (tgt !== el && tgt.closest('input, a, button, textarea')) return;
   const id = el.dataset.id ?? '';
   const row = el.classList.contains('li');
-  if (el.dataset.tab === 'inbox') { markDecision(id); (row ? el : decisionCard(id))?.focus(); return; }
+  if (el.dataset.tab === 'dec') { markDecision(id); (row ? el : decisionCard(id))?.focus(); return; }
   if (el.dataset.tab === 'memo') {
     if (ui.memoSel === id) return;
     // A memo being edited stays open with its draft; it is only no longer the selected one.
@@ -331,6 +331,7 @@ export async function act(el: HTMLElement, e: Event) {
     case 'sq-toggle': toggleSide(); break;
     // The side terminal (ui/terminal.ts).
     case 'tm-toggle': toggleTerm(); break;
+    case 'chat-log': ui.chatLog = !ui.chatLog; renderChatLog(true); if (!ui.chatLog) renderChat(true); break;
     // The dock under the chat (ui/dock.ts): its tabs, and putting it away.
     case 'dock-tab': if (el.dataset.v === 'sq') openSide(); else openTerm(); break;
     case 'dock-hide': if (sq.open) minimiseSide(); else hideTerm(); break;
@@ -379,7 +380,7 @@ export async function act(el: HTMLElement, e: Event) {
       break;
     }
     // An item on the rail opens on one press, with the panel put away too (T-0229).
-    case 'ins-tab': ui.insTab = insTabOf(el.dataset.v); if (ui.insTab === 'files') recheckFiles(); ui.memoEdit = null; cancelScriptEdit(); cancelPromptEdit(); ui.memoDel = null; if (ui.insMin) togglePanel('ins'); renderChatInspector(); swapIn($('#chat-ins')); break;
+    case 'ins-tab': ui.insTab = insTabOf(el.dataset.v); ui.paneHit = new Set(); if (ui.insTab === 'files') recheckFiles(); ui.memoEdit = null; cancelScriptEdit(); cancelPromptEdit(); ui.memoDel = null; if (ui.insMin) togglePanel('ins'); renderChatInspector(); swapIn($('#chat-ins')); break;
     case 'prompt-new': openPromptForm(); break;
     case 'prompt-save': await savePrompt(id ?? 'new'); renderChatInspector(); break;
     case 'prompt-cancel': cancelPromptEdit(); renderChatInspector(); break;
@@ -582,16 +583,11 @@ export async function act(el: HTMLElement, e: Event) {
       if (msg) flashCard(msg); else toast(t('reply.gone'));
       break;
     }
-    case 'evs-fold': {
-      if (!ui.evOpen.delete(id)) ui.evOpen.add(id);
-      renderChat();
-      document.querySelector<HTMLElement>(`.evs-h[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
-      break;
-    }
-    case 'hand-fold': {
-      if (!ui.handToggled.delete(id)) ui.handToggled.add(id);
-      renderChat();
-      document.querySelector<HTMLElement>(`.hand-h[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+    // A chip in the thread: its item of the rail, with the rows it stands for ringed (T-0254).
+    case 'pane-go': {
+      ui.insTab = insTabOf(el.dataset.v);
+      if (ui.insMin) togglePanel('ins');
+      showPaneRows(new Set((el.dataset.ids ?? '').split(' ').filter(Boolean)));
       break;
     }
     case 'res-more': {
@@ -823,9 +819,12 @@ export async function act(el: HTMLElement, e: Event) {
     case 'aa-select': {
       if (ui.view !== 'chat') go({ view: 'chat' });
       ui.aaSel = id;
+      ui.insTab = 'answers';
+      if (ui.insMin) togglePanel('ins');
       // An older one may be past the pages shown.
       const at = visibleAutos().findIndex((x) => x.id === id);
       if (at >= 0) ui.pages.set('autos', pagesFor(at, shownOf('autos', PAGE.autos), PAGE.autos));
+      ui.paneHit = new Set();
       renderChatInspector();
       document.getElementById(`aa-${id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       break;
