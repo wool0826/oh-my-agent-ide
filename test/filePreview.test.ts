@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PREVIEW, PreviewStore, cacheKey, csvRows, fileExt, fileKind, fileMeta, previewHow, pruneList, textLines, thumbName, thumbUrl, thumbable, tooBig, type Preview } from '../src/shared/filePreview';
+import { PREVIEW, PreviewStore, cacheKey, csvRows, fileExt, imageSize, fileKind, fileMeta, previewHow, pruneList, textLines, thumbName, thumbUrl, thumbable, tooBig, tooManyPixels, type Preview } from '../src/shared/filePreview';
 
 test('filePreview: a file\'s kind comes from its extension', () => {
   assert.equal(fileExt('C:\\out\\Report.Final.MD'), 'md');
@@ -130,4 +130,26 @@ test('filePreview: the window holds a limited number of previews, the oldest lea
   s.set('/o/3.md', v);
   assert.equal(s.get('/o/2.md'), undefined);
   assert.deepEqual([s.get('/o/1.md'), s.get('/o/3.md')], [v, v]);
+});
+
+test('filePreview: the size of a PNG or a JPEG comes from the header, before decoding', () => {
+  const png = new Uint8Array(24);
+  png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0x0f, 0xa0, 0, 0, 0x0b, 0xb8]);
+  assert.deepEqual(imageSize(png), { width: 4000, height: 3000 });
+  // SOI, an APP0 segment of 4 bytes, then SOF0: precision, height 480, width 640.
+  const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xc0, 0, 17, 8, 0x01, 0xe0, 0x02, 0x80, 3, 0, 0]);
+  assert.deepEqual(imageSize(jpg), { width: 640, height: 480 });
+  assert.equal(imageSize(new Uint8Array([0x47, 0x49, 0x46, 0x38])), null);
+  assert.equal(imageSize(png.subarray(0, 20)), null);
+});
+
+test('filePreview: a picture with too many pixels, or no readable size, is not decoded', () => {
+  assert.equal(tooManyPixels({ width: 4000, height: 3000 }), false);
+  assert.equal(tooManyPixels({ width: 16000, height: 16000 }), true);
+  assert.equal(tooManyPixels({ width: 0, height: 10 }), true);
+  assert.equal(tooManyPixels(null), true);
+});
+
+test('filePreview: a .env-style file gets no text preview', () => {
+  assert.equal(previewHow('C:/p/prod.env'), 'none');
 });

@@ -13,7 +13,7 @@ export const KIND_ICON: Record<FileKind, string> = {
 const TEXT = new Set(['txt', 'log', 'text', 'out', 'err', 'diff', 'patch']);
 const CODE = new Set([
   'js', 'mjs', 'cjs', 'jsx', 'ts', 'mts', 'cts', 'tsx', 'py', 'rb', 'go', 'rs', 'java', 'kt', 'kts', 'swift', 'c', 'h', 'cc', 'cpp', 'hpp', 'cs',
-  'php', 'sh', 'bash', 'zsh', 'ps1', 'bat', 'cmd', 'sql', 'css', 'scss', 'less', 'vue', 'svelte', 'xml', 'yml', 'yaml', 'toml', 'ini', 'cfg', 'conf', 'env', 'gradle', 'lua', 'r', 'dart',
+  'php', 'sh', 'bash', 'zsh', 'ps1', 'bat', 'cmd', 'sql', 'css', 'scss', 'less', 'vue', 'svelte', 'xml', 'yml', 'yaml', 'toml', 'ini', 'cfg', 'conf', 'gradle', 'lua', 'r', 'dart',
 ]);
 const JSONS = new Set(['json', 'jsonl', 'ndjson', 'json5', 'jsonc']);
 
@@ -57,6 +57,8 @@ export function previewHow(p: string): PreviewHow {
 export const PREVIEW = {
   /** A picture larger than this is not opened for a preview. */
   imageBytes: 20 * 1024 * 1024,
+  /** A picture with more pixels than this is not decoded: decoding runs on the main process. */
+  imagePixels: 24_000_000,
   /** A picture of a kind main cannot make small (GIF, WebP…) is shown as it is, so its limit is lower. */
   rawImageBytes: 4 * 1024 * 1024,
   /** An HTML file larger than this is not drawn. */
@@ -76,6 +78,33 @@ export const PREVIEW = {
 
 /** The kinds of picture main can make small itself. */
 export const thumbable = (p: string) => /\.(png|jpe?g|jfif)$/i.test(p.trim());
+
+/**
+ * A PNG's or JPEG's width and height from its header, read before the picture is decoded; null when the header is
+ * not one of those or is cut short.
+ */
+export function imageSize(b: Uint8Array): { width: number; height: number } | null {
+  const u16 = (i: number) => (b[i] << 8) | b[i + 1];
+  const u32 = (i: number) => ((b[i] << 24) >>> 0) + (b[i + 1] << 16) + (b[i + 2] << 8) + b[i + 3];
+  if (b.length >= 24 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return { width: u32(16), height: u32(20) };
+  if (b.length < 4 || b[0] !== 0xff || b[1] !== 0xd8) return null;
+  let i = 2;
+  while (i + 9 < b.length) {
+    if (b[i] !== 0xff) return null;
+    const m = b[i + 1];
+    if (m === 0xff) { i++; continue; }
+    // SOF0–SOF15, not DHT (C4), JPG (C8) or DAC (CC): the frame header holds the size.
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { width: u16(i + 7), height: u16(i + 5) };
+    if (m === 0xd8 || m === 0x01 || (m >= 0xd0 && m <= 0xd7)) { i += 2; continue; }
+    i += 2 + u16(i + 2);
+  }
+  return null;
+}
+
+/** A picture too large to decode for a preview, by its header's size; true when the size cannot be read. */
+export function tooManyPixels(s: { width: number; height: number } | null): boolean {
+  return !s || s.width < 1 || s.height < 1 || s.width * s.height > PREVIEW.imagePixels;
+}
 
 /** The file is too large for its kind of preview: its tile says "no preview" instead. */
 export function tooBig(p: string, how: PreviewHow, size: number): boolean {

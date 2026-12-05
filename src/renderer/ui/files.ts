@@ -137,6 +137,9 @@ function watchTiles() {
   });
 }
 
+/** The files whose kept picture failed and were asked for again: a second failure is "no preview", not another ask. */
+const reasked = new Set<string>();
+
 // A kept picture that is gone (pruned, or the folder was emptied): the tile asks again and shows its state meanwhile.
 document.addEventListener('error', (e) => {
   const img = e.target instanceof HTMLImageElement ? e.target : null;
@@ -146,7 +149,8 @@ document.addEventListener('error', (e) => {
   const had = p ? previews.get(p) : undefined;
   if (!img || !p || had?.state !== 'ok' || (had.how !== 'image' && had.how !== 'page')) return;
   // The file itself did not load as a picture: asking again would only fail again.
-  if (thumbName(had.url) === null) { previews.set(p, { state: 'na', size: had.size }); if (!card) img.parentElement!.outerHTML = stateBox('na'); return; }
+  if (thumbName(had.url) === null || reasked.has(had.url)) { previews.set(p, { state: 'na', size: had.size }); if (!card) img.parentElement!.outerHTML = stateBox('na'); return; }
+  reasked.add(had.url);
   previews.drop(p);
   if (card) { img.remove(); const pv = document.querySelector<HTMLElement>(`#chat-ins .ftile[data-path="${CSS.escape(p)}"] .pv`); if (pv) pv.outerHTML = stateBox('load'); } else img.parentElement!.outerHTML = stateBox('load');
   ask(p);

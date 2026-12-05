@@ -808,7 +808,7 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .ftile .pv > .sym { width: calc(var(--icon-md) + 6px); height: calc(var(--icon-md) + 6px); }
 .ftile .pv .ext { position: absolute; bottom: var(--space-6); font-size: var(--fs-caption2); font-weight: var(--fw-semibold); color: var(--text-tertiary); letter-spacing: .04em; }
 .ftile .pv.pic > img, .fpp.art > img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.ftile .pv.page > img, .fpp.page > img { object-position: top; }
+.ftile .pv.page > img, .fpp.page > img { object-position: top left; }
 .ftile .pv.na { background: none; box-shadow: inset 0 -.5px 0 var(--border-subtle); color: var(--text-tertiary); }
 .ftile .pv.load { animation: pulse var(--dur-attention) var(--ease-in-out) infinite; }
 .ftile .pv.load > .sym, .fpp.load > .sym { animation: spin var(--dur-spin) linear infinite; }

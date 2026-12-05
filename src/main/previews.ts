@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { BrowserWindow, nativeImage, session, type NativeImage, type Session } from 'electron';
 import { log } from './log';
 import { paths } from './paths';
-import { PREVIEW, cacheKey, csvRows, previewHow, pruneList, textLines, thumbName, thumbUrl, thumbable, tooBig, type Preview } from '../shared/filePreview';
+import { PREVIEW, cacheKey, csvRows, imageSize, previewHow, pruneList, textLines, thumbName, thumbUrl, thumbable, tooBig, tooManyPixels, type Preview } from '../shared/filePreview';
 import { isLocalPath, shotUrl } from '../shared/shots';
 
 /**
@@ -40,10 +40,12 @@ function closedSession(): Session {
 
 /** The roots the hidden page may read now (the folder of the file being drawn), as file: address prefixes. */
 let pageRoot = '';
+/** Paths are compared without case on Windows only, where the file system ignores it. */
+const fold = (u: string) => (process.platform === 'win32' ? u.toLowerCase() : u);
 
 function allowed(url: string): boolean {
   if (url.startsWith('data:') || url.startsWith('blob:') || url.startsWith('about:')) return true;
-  return !!pageRoot && url.startsWith('file:') && url.toLowerCase().startsWith(pageRoot);
+  return !!pageRoot && url.startsWith('file:') && fold(url).startsWith(pageRoot);
 }
 
 /**
@@ -55,7 +57,7 @@ async function drawPage(file: string): Promise<NativeImage> {
   // A page at a drive's root would have the whole drive as its own folder: not drawn.
   if (path.dirname(file) === path.parse(file).root) throw new Error('a page at the root of a drive is not drawn');
   const s = closedSession();
-  pageRoot = pathToFileURL(path.dirname(file)).toString().toLowerCase().replace(/\/?$/, '/');
+  pageRoot = fold(pathToFileURL(path.dirname(file)).toString()).replace(/\/?$/, '/');
   s.webRequest.onBeforeRequest((d, done) => done({ cancel: !allowed(d.url) }));
   const win = new BrowserWindow({
     show: false, width: PAGE_W, height: PAGE_H, skipTaskbar: true, focusable: false,
@@ -86,12 +88,15 @@ async function drawPage(file: string): Promise<NativeImage> {
   }
 }
 
-/** A PNG or JPEG file as a picture: null when it cannot be read as one, or is too large on a side to be worth it. */
-function readImage(file: string): NativeImage | null {
-  const img = nativeImage.createFromPath(file);
-  if (img.isEmpty()) return null;
-  const { width, height } = img.getSize();
-  return Math.max(width, height) > 16000 ? null : img;
+/**
+ * A PNG or JPEG file as a picture: null when it cannot be read as one, or has too many pixels. The size is read from
+ * the header first, since decoding is synchronous on the main process and a large picture would hold the window up.
+ */
+async function readImage(file: string): Promise<NativeImage | null> {
+  const buf = await fs.promises.readFile(file);
+  if (tooManyPixels(imageSize(buf))) return null;
+  const img = nativeImage.createFromBuffer(buf);
+  return img.isEmpty() ? null : img;
 }
 
 function small(img: NativeImage): Buffer {
@@ -130,7 +135,7 @@ async function picture(file: string, how: 'image' | 'page', st: fs.Stats): Promi
     try {
       // The same file asked twice while the first waited: made once.
       if (await fs.promises.access(kept).then(() => true, () => false)) return thumbUrl(name);
-      const img = how === 'image' ? readImage(file) : await drawPage(file);
+      const img = how === 'image' ? await readImage(file) : await drawPage(file);
       if (!img) return null;
       await fs.promises.mkdir(dir(), { recursive: true });
       // Written beside and renamed, so a picture half written is never served.
@@ -162,7 +167,8 @@ export async function filePreview(p: unknown, known: (p: string) => boolean): Pr
   if (typeof p !== 'string' || !path.isAbsolute(p) || !isLocalPath(p) || !known(p)) return { state: 'none', size: null };
   const how = previewHow(p);
   let st: fs.Stats;
-  try { st = await fs.promises.stat(p); } catch { return { state: 'none', size: null }; }
+  // lstat: a link is not followed, so a reported name cannot show a file elsewhere on its tile.
+  try { st = await fs.promises.lstat(p); } catch { return { state: 'none', size: null }; }
   if (!st.isFile() || how === 'none') return { state: 'none', size: st.isFile() ? st.size : null };
   const size = st.size;
   if (tooBig(p, how, size)) return { state: 'na', size };
