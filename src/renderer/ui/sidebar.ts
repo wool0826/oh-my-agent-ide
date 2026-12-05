@@ -24,7 +24,8 @@ import { narrowLayout } from '../../shared/panelWidth';
 import { ageHtml, tickDecisions } from './chat';
 import { quietUntil } from '../../shared/notifyRules';
 import { $, ago, awaitsDispatcher, esc, finishedToday, hhmm, ic, isMac, locale, lv, meterLevel, oneLine, pct, prNum, S, store, stored, sym, t, task, tryCall, ui, when, workerTask } from './core';
-import { setTip, setTipCards } from './tip';
+import { hovIn, hovOut, setTip, setTipCards } from './tip';
+import { dropPlace, tipLeave } from '../../shared/tip';
 import { runCard } from '../../shared/runCard';
 import { runCardHtml } from './runCard';
 import { segc } from './settings';
@@ -449,7 +450,7 @@ export function usageCard(a: AccountView) {
   const note = a.lastError ? `<p class="err">${esc(a.lastError)}</p>` : !a.usageUpdatedAt ? `<p>${t('usage.unknown')}</p>` : '';
   const how = a.provider === 'claude' ? ` · ${t(a.kind === 'token' ? 'usage.token' : 'usage.login')}` : '';
   const cls = `ua${a.id === usagePop.hover ? ' on' : ''}${a.limited ? ' limited' : ''}${old ? ' old' : ''}${hot ? ' warn' : ''}`;
-  return `<section class="${cls}" data-id="${esc(a.id)}"><header>${ringsSvg(a)}<span class="who"><b>${esc(a.label)}</b><small>${esc(planName(a) + how)}</small></span>${state}</header>${rows}${note}</section>`;
+  return `<section class="${cls}" data-id="${esc(a.id)}"><header>${ringsSvg(a)}<span class="who"><b>${esc(a.label)}</b><small>${esc(planName(a) + how)}</small></span>${state}</header><div class="uws">${rows}</div>${note}</section>`;
 }
 
 /** A window's forecast under its bar: the basis icon and "Runs out Wed 9:48 PM", or a tick when it lasts to its reset. */
@@ -489,7 +490,7 @@ function usageFootHtml() {
   const btn = `<button type="button" class="ubtn${f.kind === 'running' ? ' spin' : ''}" data-action="usage-refresh" data-focus="usage-refresh" data-tip="${esc(t('usage.refresh'))}" aria-label="${esc(t('usage.refresh'))}"${off ? ' disabled' : ''}><svg aria-hidden="true"><use href="#s-refresh"/></svg></button>`;
   const line = `<span class="uft${f.kind === 'failed' || (f.kind === 'ok' && f.failed) ? ' bad' : ''}" role="status">${esc(footText(f))}</span>`;
   const chips = f.kind === 'sessions' ? '' : segc('usage-every', every, opts, t('usage.every'));
-  return `<footer class="ufoot"><div class="ufl">${line}${f.kind === 'sessions' ? '' : btn}</div>${chips}</footer>`;
+  return `<footer class="ufoot">${line}${chips}${f.kind === 'sessions' ? '' : btn}</footer>`;
 }
 
 /** The popover: a block per account that is on, one line naming those switched off, and the foot. */
@@ -516,11 +517,11 @@ export function showUsagePop() {
   usagePop.html = usagePopHtml();
   el.innerHTML = usagePop.html;
   usagePop.shown = true;
-  el.classList.remove('out');
   el.hidden = false;
-  const r = $('#usage').getBoundingClientRect();
-  el.style.top = `${r.bottom + 8}px`;
-  el.style.left = `${Math.max(8, Math.min(r.right - el.offsetWidth, innerWidth - el.offsetWidth - 8))}px`;
+  const at = dropPlace($('#usage').getBoundingClientRect(), el.offsetWidth, el.offsetHeight, innerWidth, innerHeight);
+  el.style.left = `${at.left}px`;
+  el.style.top = `${at.top}px`;
+  hovIn(el);
   // The bars fill once, as it opens; a refresh of its numbers afterwards redraws them in place.
   el.classList.add('opening');
   usagePop.timer = window.setTimeout(() => el.classList.remove('opening'), ms('--dur-glide'));
@@ -537,8 +538,7 @@ export function hideUsagePop() {
   const el = $('#usage-pop');
   clearTimeout(usagePop.timer);
   el.classList.remove('opening');
-  el.classList.add('out');
-  usagePop.timer = window.setTimeout(() => { el.hidden = true; el.classList.remove('out'); }, ms('--dur-fast'));
+  usagePop.timer = hovOut(el, () => { el.hidden = true; });
 }
 
 /** The pointer left the rings: close unless it reaches the popover in a moment (its buttons are in there). */
@@ -547,7 +547,7 @@ export function hideUsageSoon() {
   usagePop.hideTimer = window.setTimeout(() => {
     if (usagePop.pinned || $('#usage-pop').matches(':hover') || (usagePop.keys && $('#usage-pop').contains(document.activeElement))) return;
     hideUsagePop();
-  }, 200);
+  }, tipLeave(true));
 }
 
 /**

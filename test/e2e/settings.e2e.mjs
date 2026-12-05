@@ -391,11 +391,11 @@ flow('do-not-disturb hours are set in Settings and kept as times', {}, async (ap
     await app.evaluate("await new Promise((r) => setTimeout(r, 20)); document.querySelector('#usage-pop .ubtn').click(); return 1;");
     await app.until(`return (await window.ide.call('state')).usageClock.checkedAt !== ${JSON.stringify(before)};`, 'a new round');
     // A click on refresh leaves the focus in the popover; it still closes as the pointer leaves, by a press outside, and by Escape.
-    const shut = "document.querySelector('#usage-pop').hidden || document.querySelector('#usage-pop').classList.contains('out')";
+    const shut = "document.querySelector('#usage-pop').hidden || !document.querySelector('#usage-pop').classList.contains('on')";
     const openAndRefresh = async () => {
       await app.until(`return (await window.ide.call('state')).usageClock.running === false;`, 'no round running');
       await app.hover('#usage .uacct');
-      await app.until("!document.querySelector('#usage-pop').hidden && !document.querySelector('#usage-pop').classList.contains('out')", 'the popover open');
+      await app.until("!document.querySelector('#usage-pop').hidden && document.querySelector('#usage-pop').classList.contains('on')", 'the popover open');
       await app.hover('#usage-pop .ubtn');
       const p = await app.evaluate("const r = document.querySelector('#usage-pop .ubtn').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };");
       await app.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', ...p, button: 'left', buttons: 1, clickCount: 1 });
@@ -430,7 +430,7 @@ flow('do-not-disturb hours are set in Settings and kept as times', {}, async (ap
     await app.until("getComputedStyle(document.querySelector('#usage-warn .ut')).display === 'none'", 'the chip with its icon alone in a narrow window');
     assert.deepEqual(await app.evaluate("const r = document.querySelector('#usage-warn').getBoundingClientRect(); return [r.width, r.height];"), [32, 32]);
     await app.hover('#usage .uacct');
-    await app.until("!document.querySelector('#usage-pop').hidden && !document.querySelector('#usage-pop').classList.contains('out')", 'the popover open in the short window');
+    await app.until("!document.querySelector('#usage-pop').hidden && document.querySelector('#usage-pop').classList.contains('on')", 'the popover open in the short window');
     assert.deepEqual(await app.evaluate(`const p = document.querySelector('#usage-pop'), b = p.querySelector('.ubtn');
       const inside = p.getBoundingClientRect().bottom <= innerHeight, scrolls = p.scrollHeight > p.clientHeight;
       b.scrollIntoView({ block: 'nearest' });
@@ -458,7 +458,7 @@ flow('do-not-disturb hours are set in Settings and kept as times', {}, async (ap
     assert.deepEqual(await app.evaluate("return window.ide.call('e2e:usageNotes');"), [`Team A 5h 91% · runs out ${chip.split(' · ')[1]}`]);
     // A click opens the popover and holds it: the account is marked, its window's note is orange, the forecast follows.
     await app.click('#usage-warn');
-    await app.until("!document.querySelector('#usage-pop').hidden && !document.querySelector('#usage-pop').classList.contains('out')", 'the popover from the chip');
+    await app.until("!document.querySelector('#usage-pop').hidden && document.querySelector('#usage-pop').classList.contains('on')", 'the popover from the chip');
     assert.deepEqual(await app.evaluate("const a = document.querySelector('#usage-pop .ua[data-id=\"a\"]'), c = document.querySelector('#usage-pop .ua[data-id=\"c\"]'); return [a.classList.contains('warn'), !!a.querySelector('.uw small.warn'), c.classList.contains('warn'), document.querySelector('#usage-warn').getAttribute('aria-expanded')];"),
       [true, true, false, 'true']);
     // The forecast sits under its own window's bar, from the window average (two readings are too close for a pace),
@@ -471,15 +471,15 @@ flow('do-not-disturb hours are set in Settings and kept as times', {}, async (ap
     await app.hover('#usage .uacct');
     await app.hover(far);
     await app.until("document.querySelector('#usage-pop').matches(':not(:hover)')", 'the pointer away');
-    assert.equal(await app.evaluate("document.querySelector('#usage-pop').hidden || document.querySelector('#usage-pop').classList.contains('out')"), false, 'held open as the pointer leaves');
+    assert.equal(await app.evaluate("document.querySelector('#usage-pop').hidden || !document.querySelector('#usage-pop').classList.contains('on')"), false, 'held open as the pointer leaves');
     await app.click('#usage-warn');
-    await app.until("document.querySelector('#usage-pop').hidden || document.querySelector('#usage-pop').classList.contains('out')", 'closed by the chip again');
+    await app.until("document.querySelector('#usage-pop').hidden || !document.querySelector('#usage-pop').classList.contains('on')", 'closed by the chip again');
     // Ctrl/Cmd+Shift+U: open with the focus in it, and shut again.
     const mod = process.platform === 'darwin' ? 4 : 2;
     await app.key('KeyU', 'U', 85, mod | 8);
     await app.until("!document.querySelector('#usage-pop').hidden && !!document.activeElement?.closest('#usage-pop')", 'the popover with the focus in it');
     await app.key('KeyU', 'U', 85, mod | 8);
-    await app.until("document.querySelector('#usage-pop').hidden || document.querySelector('#usage-pop').classList.contains('out')", 'closed by the keys again');
+    await app.until("document.querySelector('#usage-pop').hidden || !document.querySelector('#usage-pop').classList.contains('on')", 'closed by the keys again');
     // Settings > Accounts: the group, with 90% chosen; without the forecast the chip keeps the window and its use; at 95% it goes.
     await app.click('[data-action="open-settings"]');
     await app.click('[data-action="pane"][data-id="accounts"]');

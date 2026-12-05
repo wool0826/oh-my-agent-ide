@@ -187,6 +187,11 @@
   --surface-thumb-solid: #45454b;
   --surface-overlay-solid: #27272a;
   --surface-composer-solid: #242427;
+  --tip-bg: #3a3a41;
+  --tip-text: #f5f5f7;
+  --tip-text-dim: #c3c3ca;
+  --tip-key: rgba(255, 255, 255, .14);
+  --tip-danger: #ff8a80;
   --text-primary: var(--ref-gray-50);
   --text-secondary: var(--ref-gray-300);
   --text-tertiary: var(--ref-gray-400);
@@ -299,6 +304,7 @@
   --rim-subtle: inset 0 0 0 .5px rgba(255, 255, 255, .06);
   --rim: inset 1px 1px 0 rgba(255, 255, 255, .16), inset -1px -1px 0 rgba(255, 255, 255, .06), inset 0 0 0 .5px rgba(255, 255, 255, .06);
   --rim-strong: inset 1.2px 1.2px 0 rgba(255, 255, 255, .3), inset -1px -1px 0 rgba(255, 255, 255, .11), inset 0 0 0 .5px rgba(255, 255, 255, .1);
+  --tip-rim: inset 0 0 0 .5px rgba(255, 255, 255, .16);
   --well: inset 0 1px 2px rgba(0, 0, 0, .28), inset 0 0 0 .5px rgba(255, 255, 255, .1);
   --shadow-1: 0 1px 4px rgba(0, 0, 0, .3);
   --shadow-2: 0 6px 18px -8px rgba(0, 0, 0, .5);
@@ -346,6 +352,11 @@
   --surface-thumb-solid: #ffffff;
   --surface-overlay-solid: #fafafc;
   --surface-composer-solid: #ffffff;
+  --tip-bg: #2b2b30;
+  --tip-text: #ffffff;
+  --tip-text-dim: #cfcfd6;
+  --tip-key: rgba(255, 255, 255, .18);
+  --tip-danger: #ff8a80;
   --text-primary: var(--ref-gray-900);
   --text-secondary: var(--ref-gray-700);
   --text-tertiary: var(--ref-gray-600);
@@ -458,6 +469,7 @@
   --rim-subtle: inset 0 0 0 .5px rgba(0, 0, 0, .06);
   --rim: inset 1px 1px 0 rgba(255, 255, 255, .9), inset 0 0 0 .5px rgba(0, 0, 0, .1);
   --rim-strong: inset 1.2px 1.2px 0 rgba(255, 255, 255, 1), inset 0 0 0 .5px rgba(0, 0, 0, .14);
+  --tip-rim: inset 0 0 0 .5px rgba(255, 255, 255, .12);
   --well: inset 0 1px 2px rgba(0, 0, 0, .08), inset 0 0 0 .5px rgba(0, 0, 0, .14);
   --shadow-1: 0 1px 3px rgba(0, 0, 0, .14);
   --shadow-2: 0 6px 18px -8px rgba(0, 0, 0, .16);
@@ -504,6 +516,11 @@
     --surface-thumb-solid: #ffffff;
     --surface-overlay-solid: #fafafc;
     --surface-composer-solid: #ffffff;
+    --tip-bg: #2b2b30;
+    --tip-text: #ffffff;
+    --tip-text-dim: #cfcfd6;
+    --tip-key: rgba(255, 255, 255, .18);
+    --tip-danger: #ff8a80;
     --text-primary: var(--ref-gray-900);
     --text-secondary: var(--ref-gray-700);
     --text-tertiary: var(--ref-gray-600);
@@ -616,6 +633,7 @@
     --rim-subtle: inset 0 0 0 .5px rgba(0, 0, 0, .06);
     --rim: inset 1px 1px 0 rgba(255, 255, 255, .9), inset 0 0 0 .5px rgba(0, 0, 0, .1);
     --rim-strong: inset 1.2px 1.2px 0 rgba(255, 255, 255, 1), inset 0 0 0 .5px rgba(0, 0, 0, .14);
+    --tip-rim: inset 0 0 0 .5px rgba(255, 255, 255, .12);
     --well: inset 0 1px 2px rgba(0, 0, 0, .08), inset 0 0 0 .5px rgba(0, 0, 0, .14);
     --shadow-1: 0 1px 3px rgba(0, 0, 0, .14);
     --shadow-2: 0 6px 18px -8px rgba(0, 0, 0, .16);

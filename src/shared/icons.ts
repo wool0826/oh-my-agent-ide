@@ -71,7 +71,6 @@ export const ICONS: Record<string, Icon> = {
   's-tick': { body: '<path d="M4.5 12.5l5 5 10-11"/>' },
   's-copy': { body: '<rect x="8.5" y="8.5" width="12" height="12" rx="2"/><path d="M15.5 8.5v-3a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3"/>' },
   's-branch': { body: '<line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>' },  // Lucide git-branch
-  's-now': { body: '<polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/>' },  // Lucide terminal
   's-minus': { body: '<path d="M5 12h14"/>' },  // Lucide minus
   's-mic': { body: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>' },  // Lucide mic
   's-plus': { body: '<path d="M12 5v14M5 12h14"/>' },

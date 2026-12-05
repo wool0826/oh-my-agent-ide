@@ -207,7 +207,7 @@ flow('README: memory, automations and the usage popover', base(), async (app) =>
   await app.key('Escape', 'Escape', 27);
 
   await app.hover('#usage .uacct');
-  await app.until("!document.querySelector('#usage-pop').hidden && !document.querySelector('#usage-pop').classList.contains('out')", 'the usage popover');
+  await app.until("!document.querySelector('#usage-pop').hidden && document.querySelector('#usage-pop').classList.contains('on')", 'the usage popover');
   await save(app, 'usage');
 });
 

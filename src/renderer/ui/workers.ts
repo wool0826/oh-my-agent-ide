@@ -404,7 +404,7 @@ export function renderDiff(w: Worker, root = $('#ws-diff')) {
   if (v === null) { root.innerHTML = `<div class="empty-view"><span>${t('diff.noRepo')}</span></div>`; return; }
   if (v.error === 'missing') { root.innerHTML = `<div class="empty-view"><span>${t('diff.missing')}</span></div>`; return; }
   // Any other failure says so, with a way to ask again (L17); what went wrong is on the line's tooltip.
-  if (v.error) { root.innerHTML = `<div class="diff-err" role="alert" data-tip="${esc(v.error)}">${sym('s-alert')}<span>${t('diff.readFailed')}</span><button type="button" class="btn" data-action="diff-refresh" data-id="${w.id}">${t('retry')}</button></div>`; return; }
+  if (v.error) { root.innerHTML = `<div class="diff-err" role="alert" data-tip="${esc(v.error)}" data-tip-kind="warn">${sym('s-alert')}<span>${t('diff.readFailed')}</span><button type="button" class="btn" data-action="diff-refresh" data-id="${w.id}">${t('retry')}</button></div>`; return; }
   const nNotes = ui.diffNotes.get(w.id)?.length ?? 0;
   const { layout, canSplit } = layoutNow(root);
   const anyOpen = v.files.some((f) => isOpen(w.id, f));
@@ -532,7 +532,7 @@ export function runHtml(w: Worker) {
   const port = r?.port ? `<span class="pill run-port" aria-label="${t('kv.port')} ${r.port}">${sym('s-box')}${r.port}</span>` : '';
   const busy = r?.busyPort && r.port && r.running ? `<div class="run-warn" role="status">${sym('s-alert')}<span>${t('run.portBusy', { busy: r.busyPort, port: r.port })}</span></div>` : '';
   return `<div class="ins-h"><b role="heading" aria-level="2">${t('run.title')}</b><span class="run-pills">${state}${port}</span></div>
-    <div class="group run"><code class="run-cmd" data-tip="${esc(repo.run)}">${esc(oneLine(repo.run, 80))}</code>${busy}${url}${out}<div class="ins-act">${btns}</div></div>`;
+    <div class="group run"><code class="run-cmd" data-tip="${esc(repo.run)}" data-tip-kind="code">${esc(oneLine(repo.run, 80))}</code>${busy}${url}${out}<div class="ins-act">${btns}</div></div>`;
 }
 
 /** What the Worker's tray last drew, so a state change that leaves its cards alone keeps them (and their focus). */
