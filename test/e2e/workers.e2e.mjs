@@ -361,9 +361,12 @@ flow('two Workers side by side: Ctrl+\\ opens one beside, F6 and a click switch,
   await app.until(`${selected(b)} && ${beside(a)}`, `${b} selected with ${a} beside it`);
   assert.equal(await app.evaluate("document.querySelector('#ws-input').value"), 'Kept for the right one');
   assert.equal(await leftOf(), true, `${a} stays on the right`);
-  // A click in the other pane selects it, with the tab it was clicked on.
-  await app.click('#wk-pair [data-action="pane-tab"][data-v="summary"]');
-  await app.until(`${selected(a)} && ${beside(b)} && !document.querySelector('#ws-sum').hidden`, `${a} selected on its summary`);
+  // A click in the other pane selects it; the work pane's Overview opens its Summary in the centre, under a back button.
+  await app.click('#wp-thread');
+  await app.until(`${selected(a)} && ${beside(b)}`, `${a} selected by a click`);
+  await app.click('#wp-tab-overview');
+  await app.click('#wk-sumbtn');
+  await app.until(`${selected(a)} && ${beside(b)} && !document.querySelector('#ws-sum').hidden && !!document.querySelector('#ws-back')`, `${a} selected on its summary`);
   await app.click('#wp-thread');
   await app.until(`${selected(b)} && ${beside(a)}`, `${b} selected again by a click`);
   // Below the width two panes need, one shows; wide again, both are back.
@@ -372,7 +375,11 @@ flow('two Workers side by side: Ctrl+\\ opens one beside, F6 and a click switch,
   await app.size(1440, 860);
   await app.until(beside(a), 'both panes again');
   // A restart opens both as they were, the other pane loading its changes.
-  await app.click('#wk-pair [data-action="pane-tab"][data-v="changes"]');
+  await app.click('#wp-thread');
+  await app.until(selected(a), `${a} selected again`);
+  await app.click('#wp-tab-changes');
+  await app.until("!!document.querySelector('#wk-ins .wp-fp')", 'its changed files in the pane');
+  await app.click('#wk-ins .wp-fp');
   await app.until(`${selected(a)} && !!document.querySelector('#ws-diff .df')`, `${a} selected on its changes`);
   await app.key('F6', 'F6', 117);
   await app.until(`${selected(b)} && ${beside(a)} && !document.querySelector('#wp-diff').hidden`, `${a} beside on its changes`);
@@ -589,7 +596,9 @@ flow('the Changes tab marks files as seen, folds them, steps through them by key
   if (!(await app.evaluate(`return !!document.querySelector('${row}');`))) await app.click('#side [data-action="done-toggle"]');
   await app.until(`!!document.querySelector('${row}')`, 'the Worker row');
   await app.click(row);
-  await app.click('#ws-tab-changes');
+  await app.click('#wp-tab-changes');
+  await app.until("document.querySelectorAll('#wk-ins .wp-fp').length === 3", 'three files in the pane');
+  await app.click('#wk-ins .wp-fp');
   await app.until("document.querySelectorAll('#ws-diff .df').length === 3", 'three file cards');
   const seen = () => app.evaluate("return document.querySelector('#ws-diff .seen-n').textContent;");
   const open = () => app.evaluate("return [...document.querySelectorAll('#ws-diff .df.open .df-t .p')].map((p) => p.textContent);");
@@ -602,8 +611,8 @@ flow('the Changes tab marks files as seen, folds them, steps through them by key
   await app.evaluate(`${lock}.querySelector('[data-action="diff-big"]').click(); return 1;`);
   await app.until(`!${lock}.querySelector('[data-action="diff-big"]') && !!${lock}.querySelector('.dr.can')`, 'the lock file drawn');
 
-  // Seen in the list closes its card.
-  await app.evaluate("[...document.querySelectorAll('#ws-diff .dli')].find((d) => d.innerText.includes('notes.txt')).querySelector('.xck').click(); return 1;");
+  // Seen on its card closes it.
+  await app.evaluate("[...document.querySelectorAll('#ws-diff .df')].find((d) => d.innerText.includes('notes.txt')).querySelector('.xck').click(); return 1;");
   await app.until("document.querySelector('#ws-diff .seen-n').textContent === '1 / 3 seen'", 'one seen');
   assert.ok(!(await open()).includes('notes.txt'), 'the seen file is folded');
 
@@ -654,13 +663,14 @@ flow("the work pane beside a Worker: a turn's tool calls are one chip that rings
   await app.until(`!!document.querySelector('${row}')`, 'the Worker row');
   await app.click(row);
 
-  // The thread: one chip for the turn's calls, with what failed; the pane opens on Steps.
+  // The thread: one chip for the turn's calls, with what failed; the pane opens on Overview.
   const CHIP = '#ws-thread .c-act[data-action="wp-turn"]';
   await app.until(`!!document.querySelector('${CHIP}')`, 'the turn chip');
   assert.equal(await app.evaluate(`document.querySelectorAll('${CHIP}').length`), 1);
   assert.match(await app.evaluate(`document.querySelector('${CHIP}').innerText.split(/\\s+/).join(' ')`), /^Tools 4 Read · Bash · Write 2 1 failed \d/);
-  assert.equal(await app.evaluate("document.querySelector('#wp-tab-steps').getAttribute('aria-selected')"), 'true');
-  await app.until("[...document.querySelectorAll('#wk-ins .wp-tabs [role=tab]')].map((b) => b.innerText.split(/\\s+/).join(' ')).join('|') === 'Activity|Changes 2|Files 1|Steps'", 'the tabs with their counts');
+  assert.equal(await app.evaluate("document.querySelector('#wp-tab-overview').getAttribute('aria-selected')"), 'true');
+  await app.until("[...document.querySelectorAll('#wk-ins .wp-tabs [role=tab]')].map((b) => b.innerText.split(/\\s+/).join(' ')).join('|') === 'Overview|Activity|Changes 2|Files 1'", 'the tabs with their counts');
+  assert.equal(await app.evaluate("document.querySelector('#ws-crumb').hidden && !document.querySelector('.shead [role=tablist]')"), true, 'no tabs over the conversation');
 
   // The chip: Activity, its turn ringed, a call per row, the failure with its error.
   await app.click(CHIP);
@@ -676,7 +686,7 @@ flow("the work pane beside a Worker: a turn's tool calls are one chip that rings
   await app.click('#wp-tab-activity');
   await app.until("!!document.querySelector('#wk-ins .wp-turn') && !document.querySelector('#wk-ins .pane-hit')", 'no ring once another tab was picked');
 
-  // Changes: the file with its counts; its quote goes into the composer, a click on it opens it in the Changes tab.
+  // Changes: the file with its counts; its quote goes into the composer, a click on it opens its diff in the centre.
   await app.click('#wp-tab-changes');
   await app.until("document.querySelectorAll('#wk-ins .wp-file').length === 2", 'the changed files');
   const TAX = '#wk-ins .wp-fp[data-path="src/tax.ts"]';
@@ -684,7 +694,9 @@ flow("the work pane beside a Worker: a turn's tool calls are one chip that rings
   await app.click('#wk-ins .wp-file [data-action="wp-cite"][data-path="src/tax.ts"]');
   assert.equal(await app.evaluate("document.querySelector('#ws-input').value"), 'src/tax.ts +1 −0 ');
   await app.click(TAX);
-  await app.until("document.querySelector('#ws-tab-changes')?.getAttribute('aria-selected') === 'true' && !!document.querySelector('#ws-diff .df')", 'the Changes tab');
+  await app.until("!document.querySelector('#ws-diff').hidden && !!document.querySelector('#ws-diff .df.focus') && !!document.querySelector('#ws-back')", 'the diff in the centre');
+  assert.match(await app.evaluate("document.querySelector('#ws-crumb .crumb').innerText.split(/\\s+/).join(' ')"), /^Changes 2$/);
+  await app.until(`document.querySelector('${TAX}')?.closest('.wp-file').classList.contains('pane-hit')`, 'the file ringed in the pane');
 
   // Files: what the task made.
   await app.click('#wp-tab-files');
@@ -692,7 +704,7 @@ flow("the work pane beside a Worker: a turn's tool calls are one chip that rings
   assert.equal(await app.evaluate("document.querySelector('#wk-ins .wp-fl').innerText.trim()"), 'tax.md');
 
   // The log: the conversation with the calls, the failure under its call; the thread comes back.
-  await app.click('#ws-tab-chat');
+  await app.click('#ws-back');
   await app.click('#ws-logbtn');
   await app.until("!document.querySelector('#ws-log').hidden && document.querySelector('#ws-thread').hidden", 'the log shown');
   const log = await app.evaluate("document.querySelector('#ws-log').textContent");
@@ -739,8 +751,9 @@ flow("a Worker's conversation is a timeline: a turn for each request, all open u
   await app.click('#ws-thread > .turn:first-of-type > .turn-h');
   await app.until("document.querySelector('#ws-thread > .turn:first-of-type > .turn-h').getAttribute('aria-expanded') === 'false' && document.querySelector('#ws-thread > .turn:first-of-type > .turn-b').hidden", 'the first turn folded');
   assert.equal(await app.evaluate("document.querySelector('#ws-thread > .turn:first-of-type .e-err .h-burst[data-action=\"wp-turn\"]') !== null"), true, 'the failed burst has a red dot and opens Activity');
-  await app.evaluate("document.querySelector('[data-v=\"changes\"]#ws-tab-changes').click(); return 1;");
-  await app.click('#ws-tab-chat');
+  await app.click('#wp-tab-overview');
+  await app.click('#wk-sumbtn');
+  await app.click('#ws-back');
   await app.until("!!document.querySelector('#ws-thread > .turn') && document.querySelector('#ws-thread > .turn:first-of-type > .turn-b').hidden", 'still folded after a redraw');
 
   // The question's row takes the keyboard to its card.
@@ -748,8 +761,9 @@ flow("a Worker's conversation is a timeline: a turn for each request, all open u
   await app.until("!!document.activeElement?.closest('#ws-tray .dec')", 'the focus on the card in the tray');
   // While the question waits, the last turn holds its row and stays open when folded and drawn again.
   await app.click('#ws-thread > .turn:last-of-type > .turn-h');
-  await app.evaluate("document.querySelector('[data-v=\"changes\"]#ws-tab-changes').click(); return 1;");
-  await app.click('#ws-tab-chat');
+  await app.click('#wp-tab-overview');
+  await app.click('#wk-sumbtn');
+  await app.click('#ws-back');
   await app.until("const b = document.querySelector('#ws-thread > .turn:last-of-type > .turn-b'); return !!b && !b.hidden && !!b.querySelector('.h-need');", 'the last turn open with the question');
 
   // Found words in a folded turn (the first, folded above): the turn opens to show the current match, and every match has its tick.

@@ -21,6 +21,7 @@ import { FONT_SIZE_DEFAULT } from '../shared/font';
 import { DISPATCHER_DRAFT, Drafts, parseDraft } from '../shared/drafts';
 import { readReply } from '../shared/reply';
 import { restoreScreen, type Screen, type View, type WorkerFilter } from '../shared/history';
+import { wpTabOf } from '../shared/workerTabs';
 import { menuPlace } from '../shared/menu';
 import { addAuto, chatAll, renderChatLog, showPaneRows, cancelAddAuto, pickAutoField, addFiles, addMemo, editAuto, saveAuto, pasteFiles, askMemoDel, Box, checkAway, markSeen, olderChat, removeMemo, bindBranches, renderChat, renderChatInspector, renderChatTray, rootEl, renderChips, renderDispatcherStatus, tickDispatcher, saveSug, setAway, spendHtml, updateSendButton, visibleAutos, markDecision, decisionCard, tickDecisions } from './ui/chat';
 import { closeShortcuts, openShortcuts, shortcutsOpen } from './ui/shortcuts';
@@ -632,7 +633,7 @@ export async function act(el: HTMLElement, e: Event) {
     case 'close-session': go({ wOpen: false }); break;
     case 'ws-tab': go({ wTab: el.dataset.v as Screen['wTab'] }); break;
     // The work pane beside a Worker's conversation (T-0254, ui/workerPane.ts).
-    case 'wp-tab': ui.wpTab = (['activity', 'changes', 'files', 'steps'] as const).find((v) => v === el.dataset.v) ?? 'steps'; ui.wpHit = null; renderWorkerInspector(); $<HTMLElement>(`#wp-tab-${ui.wpTab}`)?.focus(); break;
+    case 'wp-tab': ui.wpTab = wpTabOf(el.dataset.v, !!worker(ui.wSel)?.repo); ui.wpHit = null; renderWorkerInspector(); $<HTMLElement>(`#wp-tab-${ui.wpTab}`)?.focus(); break;
     case 'wp-turn': {
       // A chip in the pane beside: that pane becomes the selected one first.
       if (id && id !== ui.wSel && ui.pair?.id === id) selectOther();
@@ -655,10 +656,14 @@ export async function act(el: HTMLElement, e: Event) {
     case 'wp-diff': {
       const w = worker(ui.wSel);
       if (!w || !el.dataset.path) break;
+      // The diff may load again on the way (a fresh one each time Changes comes on screen): the file is kept to open.
+      ui.diffFocus = { wid: w.id, path: el.dataset.path };
+      ui.diffFold.set(`${w.id}:${el.dataset.path}`, true);
       go({ wTab: 'changes' });
       goTo(w, `${w.id}:${el.dataset.path}`);
-      renderDiff(w);
-      showFocused();
+      const v = ui.diffs.get(w.id);
+      if (v && v !== 'loading') { renderDiff(w); showFocused(); } else ui.diffJump = w.id;
+      renderWorkerInspector();
       break;
     }
     case 'wp-cite': {
@@ -781,17 +786,15 @@ export async function act(el: HTMLElement, e: Event) {
       go({ wTab: 'chat' });
       break;
     }
-    case 'diff-file': case 'diff-goto': case 'diff-comment': case 'diff-big': case 'diff-layout': case 'diff-fold-all': {
+    case 'diff-file': case 'diff-comment': case 'diff-big': case 'diff-layout': case 'diff-fold-all': {
       const w = worker(ui.wSel);
       if (!w) break;
       if (a === 'diff-file') toggleFold(w, id);
-      else if (a === 'diff-goto') goTo(w, id);
       else if (a === 'diff-comment') startFileComment(w, id);
       else if (a === 'diff-big') ui.diffBig.add(id);
       else if (a === 'diff-layout') setLayout(el.dataset.v === 'split' ? 'split' : 'unified');
       else foldAll(w);
       renderDiff(w);
-      if (a === 'diff-goto') showFocused();
       if (a === 'diff-comment') $<HTMLTextAreaElement>('#dnote-in')?.focus();
       break;
     }
@@ -1950,7 +1953,8 @@ export function init() {
   void loadMarks().then(() => { if (ui.insTab === 'mark') renderChatInspector(); });
   // The Changes tab's keys, and its redraw when the pane crosses the width side by side needs (item 10A).
   const diffWorker = () => (ui.view === 'worker' && ui.wOpen && ui.wTab === 'changes' ? worker(ui.wSel) ?? null : null);
-  bindDiffKeys(diffWorker, renderDiff);
+  // The pane's Changes rings the file J and K move to.
+  bindDiffKeys(diffWorker, (w) => { renderDiff(w); renderWorkerInspector(); });
   watchDiffWidth(() => { const w = diffWorker(); if (w) renderDiff(w); });
   watchDiffWidth(() => renderPair(true), $('#wp-diff'));
   bindPanes();

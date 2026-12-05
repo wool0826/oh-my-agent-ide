@@ -8,7 +8,7 @@ import { queueLine, queueWhy, type QueueCtx } from '../../shared/queueWhy';
 import { leftKey, phaseKey, queueRows, type QueueRow } from '../../shared/mergeQueue';
 import { patchLines } from '../../shared/diffComment';
 import { seenCount } from '../../shared/diffView';
-import { fileCardHtml, fileListHtml, isOpen, layoutNow, seenSet } from './diffView';
+import { fileCardHtml, isOpen, layoutNow, seenSet, showFocused } from './diffView';
 import { lastLines } from '../../shared/runOutput';
 import { workerPort } from '../../shared/runEnv';
 import type { Checkpoint } from '../../shared/checkpoints';
@@ -22,6 +22,7 @@ import { stepView, type StepView } from '../../shared/steps';
 import { askLine, plainStatus, stateCounts, workerLine, workerState, type WorkerState } from '../../shared/workerState';
 import { PAGE, threadStart, topHeld } from '../../shared/paging';
 import { type WorkerFilter } from '../../shared/history';
+import { centreOf, type CentreView } from '../../shared/workerTabs';
 import { clock, decisionHint, decisionHtml, prBadges, trayHeadHtml, reportLinkHtml, resultFoot, resultParts, tickDecisions, updateSendButton, zonesHtml } from './chat';
 import { linkUrl, linkify, reportLinks, shortUrls } from '../../shared/linkify';
 import { openPop } from './controls';
@@ -259,12 +260,18 @@ export function logHtml(w: Worker, log: WorkerLogItem[], seen = -1) {
 
 const typingHtml = (w: Worker) => (w.status === 'running' || w.status === 'starting' ? `<div class="typing"><span class="dots"><i></i><i></i><i></i></span>${esc(oneLine(w.statusText, 90))}</div>` : '');
 
-/** The Worker's tabs: Chat, Changes (with a repository) and Summary. Two panes side by side say "Changes" short (15A). */
-export function wTabsOf(w: Worker) {
-  return w.repo ? (['chat', 'changes', 'summary'] as const) : (['chat', 'summary'] as const);
-}
-export function wTabLabel(v: 'chat' | 'changes' | 'summary', short: boolean) {
-  return t(v === 'chat' ? 'ws.tabChat' : v === 'changes' ? (short ? 'ws.tabChangesShort' : 'ws.tabChanges') : 'ws.tabSummary');
+/**
+ * The centre's head while it shows what the pane opened (option A of item 1 in T-0261): a button back to the
+ * conversation and the view's name, Changes with its file count. Nothing over the conversation itself. `action`
+ * is the selected pane's `ws-tab` or the other pane's `pane-tab`.
+ */
+export function crumbHtml(w: Worker, v: CentreView, action: 'ws-tab' | 'pane-tab') {
+  if (v === 'chat') return '';
+  const d = ui.diffs.get(w.id);
+  const n = v === 'changes' && d && d !== 'loading' && !d.error && d.files.length ? ` <small class="wp-n">${d.files.length}</small>` : '';
+  const back = t('ws.tabChat');
+  const id = action === 'ws-tab' ? ' id="ws-back"' : '';
+  return `<button type="button" class="btn btn-icon"${id} data-action="${action}" data-v="chat" aria-label="${esc(back)}" data-tip="${esc(back)}">${sym('s-back')}</button><b class="crumb" role="heading" aria-level="2">${esc(t(v === 'changes' ? 'ws.tabChanges' : 'ws.tabSummary'))}${n}</b>`;
 }
 
 /** `older`: a page of the conversation went in above, so the reader's place is kept from the end. */
@@ -280,11 +287,11 @@ export function renderSession(force = false, older = false) {
   const split = openSplitHtml(w);
   if ($('#ws-open').innerHTML !== split) $('#ws-open').innerHTML = split;
   $('#ws-more').dataset.id = w.id;
-  const tabs = wTabsOf(w);
-  if (!w.repo && ui.wTab === 'changes') ui.wTab = 'chat';
+  ui.wTab = centreOf(ui.wTab, !!w.repo);
   const two = panesShown();
-  $('#ws-tabs').hidden = false;
-  $('#ws-tabs').innerHTML = tabs.map((v) => `<button type="button" role="tab" id="ws-tab-${v}" aria-controls="${v === 'chat' ? 'ws-thread' : v === 'changes' ? 'ws-diff' : 'ws-sum'}" aria-selected="${ui.wTab === v}" tabindex="${ui.wTab === v ? 0 : -1}" data-action="ws-tab" data-v="${v}">${wTabLabel(v, two)}</button>`).join('');
+  const crumb = crumbHtml(w, ui.wTab, 'ws-tab');
+  $('#ws-crumb').hidden = !crumb;
+  if ($('#ws-crumb').innerHTML !== crumb) $('#ws-crumb').innerHTML = crumb;
   // Side by side, each composer says whose it is.
   const ph = two ? t('pane.to', { id: w.id }) : '';
   const input = $<HTMLTextAreaElement>('#ws-input');
@@ -421,6 +428,8 @@ export function addDiffNote() {
  */
 export function renderDiff(w: Worker, root = $('#ws-diff')) {
   const v = ui.diffs.get(w.id);
+  // The crumb over the selected pane counts the files once they are in.
+  if (root.id === 'ws-diff') { const c = crumbHtml(w, 'changes', 'ws-tab'); if ($('#ws-crumb').innerHTML !== c) $('#ws-crumb').innerHTML = c; }
   if (v === undefined) { void loadDiff(w.id); }
   if (v === undefined || v === 'loading') { root.innerHTML = `<div class="diff-state" role="status"><span class="sq-spin" aria-hidden="true"></span><span>${t('diff.loading')}</span></div>`; return; }
   if (v === null) { root.innerHTML = `<div class="empty-view"><span>${t('diff.noRepo')}</span></div>`; return; }
@@ -435,7 +444,7 @@ export function renderDiff(w: Worker, root = $('#ws-diff')) {
   const head = `<div class="diff-h"><span class="br">${esc(v.branch || 'HEAD')} <small>→ ${esc(v.base)}</small></span>${nNotes ? `<button class="btn btn-primary" data-action="diff-notes-send">${t('diff.noteSend', { n: nNotes })}</button>` : ''}${files ? `<span class="seen-n">${esc(t('diff.seenOf', { n: seenCount(v.files, seenSet(w.id)), m: files }))}</span><span class="seg" role="group" aria-label="${t('diff.layout')}">${seg('unified', t('diff.unified'))}${seg('split', t('diff.split'))}</span><button type="button" class="btn btn-icon" data-action="diff-fold-all" aria-label="${t(anyOpen ? 'diff.foldAll' : 'diff.unfoldAll')}" data-tip="${t(anyOpen ? 'diff.foldAll' : 'diff.unfoldAll')}">${sym('s-updown')}</button>` : ''}<button type="button" class="btn btn-icon" data-action="ckpt-menu" data-id="${w.id}" aria-haspopup="listbox" aria-label="${t('ckpt.title')}" data-tip="${t('ckpt.title')}">${sym('s-back')}</button><button type="button" class="btn btn-icon" data-action="diff-refresh" data-id="${w.id}" aria-label="${t('diff.refresh')}" data-tip="${t('diff.refresh')}">${sym('s-refresh')}</button></div>`;
   if (!files) { root.innerHTML = `${head}${ckptAskHtml(w)}<div class="empty-view"><span>${t('diff.none')}</span></div>`; return; }
   const cards = v.files.map((f) => fileCardHtml(w, f, layout === 'split')).join('');
-  keepInputs(root, () => { root.innerHTML = `${head}${ckptAskHtml(w)}${v.truncated ? `<div class="diff-note">${t('diff.truncated')}</div>` : ''}${fileListHtml(w, v.files)}<div class="dfs">${cards}</div>`; });
+  keepInputs(root, () => { root.innerHTML = `${head}${ckptAskHtml(w)}${v.truncated ? `<div class="diff-note">${t('diff.truncated')}</div>` : ''}<div class="dfs">${cards}</div>`; });
 }
 
 export async function loadDiff(id: string) {
@@ -449,6 +458,8 @@ export async function loadDiff(id: string) {
   }
   const w = worker(id);
   if (w && ui.wSel === id && ui.wTab === 'changes') renderDiff(w);
+  // The file a pane row asked for opens once, and only while its Changes are on screen.
+  if (ui.diffJump === id) { ui.diffJump = null; if (w && ui.wSel === id && ui.wTab === 'changes') showFocused(); }
   // The work pane's Changes count and list.
   if (w && ui.wSel === id) renderWorkerInspector();
   if (ui.pair?.id === id && ui.pair.tab === 'changes') renderPair(true);
@@ -654,7 +665,7 @@ export function renderWorkerInspector() {
       ${w.request && w.status !== 'archived' ? `<span>${t('kv.request')}</span><span data-tip="${esc(w.request.text)}">${esc(oneLine(w.request.text, 140))}</span>` : ''}
     </div>
     ${runHtml(w)}
-    <div class="ins-h"><b role="heading" aria-level="2">${t('wk.tasks')}</b><small>${tasks.length}</small></div>
+    <div class="ins-h"><b role="heading" aria-level="2">${t('wk.tasks')}</b><small>${tasks.length}</small>${tasks.length ? `<span class="gap"></span><button type="button" class="btn btn-icon btn-sm btn-ghost" id="wk-sumbtn" data-action="ws-tab" data-v="${ui.wTab === 'summary' ? 'chat' : 'summary'}" aria-pressed="${ui.wTab === 'summary'}" aria-label="${esc(t('ws.tabSummary'))}" data-tip="${esc(t('ws.tabSummary'))}">${sym('s-open')}</button>` : ''}</div>
     <div class="group">${tasks.map((x) => `<div class="mini"><b>${esc(x.id)} ${esc(x.title)}</b><span>${taskLabel(x)}${isQueued(x) ? ` · <button type="button" class="linkbtn danger" data-action="task-cancel" data-id="${esc(x.id)}">${t('cancel.task')}</button>` : ''}${x.planFirst && !x.planApproved ? ` · ${t('plan.badge')}` : ''}${x.prUrl ? ` · <a tabindex="0" role="link" data-action="open-url" data-href="${esc(x.prUrl)}">PR #${prNum(x.prUrl)}${x.prState === 'MERGED' ? ` ${t('pr.merged')}` : ''}</a> ${prBadges(x)}` : ''}${reportLinks((x.links ?? []).join('\n'), [x.prUrl]).map((l) => ` · ${reportLinkHtml(l)}`).join('')}${x.files.map((f) => ` · <a tabindex="0" role="link" data-action="open-file" data-path="${esc(f)}">${esc(base(f))}</a>`).join('')}</span>${x.summary ? `<span>${esc(oneLine(x.summary, 160))}</span>` : ''}${grantsHtml(x)}</div>`).join('') || `<div class="mini"><span>${t('none')}</span></div>`}</div>
     <div class="ins-act">
       ${canStop(w, cur) ? `<button class="btn" data-action="worker-stop" data-id="${w.id}">${t('wk.stop')}</button>` : ''}
@@ -662,10 +673,9 @@ export function renderWorkerInspector() {
       ${w.status === 'archived' ? `<button class="btn" data-action="worker-unarchive" data-id="${w.id}">${t('wk.restore')}</button>` : workerBusy(w, tasks) ? '' : `<button class="btn" data-action="worker-archive" data-id="${w.id}">${t('wk.archive')}</button>`}
       <button class="btn btn-primary" data-action="worker-msg" data-id="${w.id}">${t('wk.message')}</button>
     </div>`;
-  // The work pane (T-0254): its tabs over what the picked one holds; Steps is what the sidebar showed before.
-  const sv = stepView(cur ?? null);
+  // The work pane (T-0254): its tabs over what the picked one holds; Overview is what the sidebar showed before.
   const body = wpBodyHtml(w, steps);
-  keepScroll(root, () => { root.innerHTML = `${wpTabsHtml(w, sv ? { done: sv.done, total: sv.total } : null)}<div class="wp-body" role="tabpanel" aria-labelledby="wp-tab-${ui.wpTab}">${body}</div>`; });
+  keepScroll(root, () => { root.innerHTML = `${wpTabsHtml(w)}<div class="wp-body" role="tabpanel" aria-labelledby="wp-tab-${ui.wpTab}">${body}</div>`; });
   tickDecisions(root);
 }
 

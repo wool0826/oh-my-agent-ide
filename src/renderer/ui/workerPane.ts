@@ -1,14 +1,14 @@
-// The work pane beside a Worker's conversation (chat option C, T-0254): Activity (its tool calls by turn), Changes
-// (per file, with a quote for the composer), Files (sent and made) and Steps (the inspector as it was). The thread's
-// turn chips and the log view are here too. The rules are in shared/toolActivity.ts.
+// The work pane beside a Worker's conversation (chat option C, T-0254; it leads the view since option A of item 1 in
+// T-0261): Overview (the inspector as it was, with the Summary a press away), Activity (its tool calls by turn),
+// Changes (per file: the row opens its diff in the centre, the quote goes to the composer) and Files (sent and made).
+// The thread's turn chips and the log view are here too. The rules are in shared/toolActivity.ts and shared/workerTabs.ts.
 import type { DiffFile, Task, Worker, WorkerLogItem } from '../../shared/types';
 import { toolKind, toolNames, toolTurns, turnPlaces, turnTook, workerLogLines, type ToolCall, type ToolKind, type ToolTurn } from '../../shared/toolActivity';
 import { $, base, call, esc, pillTone, sym, t, task, ui, worker } from './core';
 import { clock } from './chat';
 import type { Key } from '../../shared/i18n';
+import { wpTabOf, wpTabsFor, type WpTab } from '../../shared/workerTabs';
 import { loadDiff, renderWorkerInspector } from './workers';
-
-type WpTab = typeof ui.wpTab;
 
 const KIND_ICON: Record<ToolKind, string> = { read: 's-doc', edit: 's-pencil', run: 's-term', search: 's-search', web: 's-open', agent: 's-person', other: 's-bolt' };
 const CHEV = '<svg class="chev" aria-hidden="true"><use href="#s-chev"/></svg>';
@@ -41,13 +41,17 @@ export function staleDiff(id: string) {
 }
 
 /** The pane's tabs: Changes only for a Worker on a repository. */
-export function wpTabsOf(w: Worker): WpTab[] {
-  return w.repo ? ['activity', 'changes', 'files', 'steps'] : ['activity', 'files', 'steps'];
-}
+export const wpTabsOf = (w: Worker): WpTab[] => wpTabsFor(!!w.repo);
+
+/** The files each Worker's Changes listed last: the pane keeps them while the diff loads again, so a clicked row stays. */
+const lastFiles = new Map<string, DiffFile[]>();
 
 function changedFiles(w: Worker): DiffFile[] | null {
   const v = ui.diffs.get(w.id);
-  return v && v !== 'loading' && !v.error ? v.files : null;
+  if (v === 'loading') return lastFiles.get(w.id) ?? null;
+  const files = v && !v.error ? v.files : null;
+  if (files) lastFiles.set(w.id, files); else lastFiles.delete(w.id);
+  return files;
 }
 
 /** The files the user sent the Worker ("[Attached files]") and the ones its tasks reported (FILE lines). */
@@ -62,13 +66,13 @@ function filesOf(w: Worker) {
   return { sent, made };
 }
 
-export function wpTabsHtml(w: Worker, steps: { done: number; total: number } | null) {
+export function wpTabsHtml(w: Worker) {
   if (w.repo && !ui.diffs.has(w.id)) void loadDiff(w.id);
   const files = changedFiles(w);
   const f = filesOf(w);
   const count = (v: WpTab) => (v === 'changes' ? (files?.length ?? 0) : v === 'files' ? f.sent.length + f.made.length : 0);
   const label = (v: WpTab) => {
-    const n = v === 'steps' ? (steps ? `${steps.done}/${steps.total}` : '') : count(v) ? String(count(v)) : '';
+    const n = count(v) ? String(count(v)) : '';
     return `${t(`wp.${v}` as Key)}${n ? ` <small class="wp-n">${n}</small>` : ''}`;
   };
   return `<div class="seg seg-fill wp-tabs" role="tablist" aria-label="${esc(t('wp.tabs'))}">${wpTabsOf(w).map((v) => `<button type="button" role="tab" id="wp-tab-${v}" aria-selected="${ui.wpTab === v}" tabindex="${ui.wpTab === v ? 0 : -1}" data-action="wp-tab" data-v="${v}">${label(v)}</button>`).join('')}</div>`;
@@ -98,10 +102,12 @@ function activityHtml(w: Worker) {
 /** Changes: each file with its counts; the row opens it in the Changes tab, the quote puts it in the composer. */
 function changesHtml(w: Worker) {
   const v = ui.diffs.get(w.id);
-  if (v === undefined || v === 'loading') return `<div class="diff-state" role="status"><span class="sq-spin" aria-hidden="true"></span><span>${t('diff.loading')}</span></div>`;
+  if (v === undefined || (v === 'loading' && !lastFiles.has(w.id))) return `<div class="diff-state" role="status"><span class="sq-spin" aria-hidden="true"></span><span>${t('diff.loading')}</span></div>`;
   const files = changedFiles(w);
   if (!files?.length) return emptyHtml('s-branch', t('diff.none'));
-  return `<div class="group">${files.map((f) => `<div class="wp-file"><button type="button" class="wp-fp" data-action="wp-diff" data-path="${esc(f.path)}" data-tip="${esc(f.path)}"><span class="st st-${f.status === '?' ? 'A' : f.status}">${f.status === '?' ? 'A' : f.status}</span><span class="nm">${esc(base(f.path))}</span><small>${esc(f.path.slice(0, -base(f.path).length).replace(/\/$/, ''))}</small></button><span class="n"><b class="plus">+${f.added}</b> <b class="minus">−${f.removed}</b></span><button type="button" class="btn btn-icon btn-sm btn-ghost" data-action="wp-cite" data-path="${esc(f.path)}" aria-label="${esc(`${t('wp.cite')} ${f.path}`)}" data-tip="${esc(t('wp.cite'))}">${sym('s-reply')}</button></div>`).join('')}</div>`;
+  // The file the centre shows is ringed.
+  const shown = ui.wTab === 'changes' && ui.diffFocus?.wid === w.id ? ui.diffFocus.path : null;
+  return `<div class="group">${files.map((f) => `<div class="wp-file${shown === f.path ? ' pane-hit' : ''}"><button type="button" class="wp-fp" data-action="wp-diff" data-path="${esc(f.path)}" data-tip="${esc(f.path)}"><span class="st st-${f.status === '?' ? 'A' : f.status}">${f.status === '?' ? 'A' : f.status}</span><span class="nm">${esc(base(f.path))}</span><small>${esc(f.path.slice(0, -base(f.path).length).replace(/\/$/, ''))}</small></button><span class="n"><b class="plus">+${f.added}</b> <b class="minus">−${f.removed}</b></span><button type="button" class="btn btn-icon btn-sm btn-ghost" data-action="wp-cite" data-path="${esc(f.path)}" aria-label="${esc(`${t('wp.cite')} ${f.path}`)}" data-tip="${esc(t('wp.cite'))}">${sym('s-reply')}</button></div>`).join('')}</div>`;
 }
 
 /** Files: what the user sent and what the Worker's tasks made, each with the file chip's menu. */
@@ -113,10 +119,10 @@ function filesHtml(w: Worker) {
   return part('wp.outputs', made, 'open-file') + part('wp.sent', sent, 'att-reveal');
 }
 
-/** The pane's content for its tab; Steps is the inspector as it was (`steps`). */
-export function wpBodyHtml(w: Worker, steps: string) {
-  if (!wpTabsOf(w).includes(ui.wpTab)) ui.wpTab = 'steps';
-  return ui.wpTab === 'activity' ? activityHtml(w) : ui.wpTab === 'changes' ? changesHtml(w) : ui.wpTab === 'files' ? filesHtml(w) : steps;
+/** The pane's content for its tab; Overview is the inspector as it was (`overview`). */
+export function wpBodyHtml(w: Worker, overview: string) {
+  ui.wpTab = wpTabOf(ui.wpTab, !!w.repo);
+  return ui.wpTab === 'activity' ? activityHtml(w) : ui.wpTab === 'changes' ? changesHtml(w) : ui.wpTab === 'files' ? filesHtml(w) : overview;
 }
 
 /** A burst of tool calls on the thread's rail: how many, how many failed, how long; it opens the turn in Activity. */
