@@ -34,6 +34,7 @@ import { CHAT_SNAPSHOT, PAGE, threadStart } from '../../shared/paging';
 import { canStop } from '../../shared/canStop';
 import { branchLayout, canRoot, isReport, threadIndex } from '../../shared/thread';
 import { parseReply, replyExcerpt } from '../../shared/reply';
+import { userBookmarkText } from '../../shared/bookmarks';
 import { decisionKeys, decisionKind, decisionLate, keepCard, slotClock, type DecisionKind } from '../../shared/decisionView';
 import { cardBrief } from '../../shared/brief';
 import { planItems, planSteps } from '../../shared/plan';
@@ -354,7 +355,7 @@ function viaMark(c: ChatItem): string {
 
 /** The user's own bubble, with its bookmark badge (T-0302); `text` is what it shows, without a quote the branch already says. */
 function userBub(c: ChatItem, text: string) {
-  const mark = markBtnHtml({ box: 'chat', chatId: c.id, who: 'user', ts: c.ts, text: parseReply(c.text)?.body ?? c.text }, 'corner');
+  const mark = markBtnHtml({ box: 'chat', chatId: c.id, who: 'user', ts: c.ts, text: userBookmarkText(c.text) }, 'corner');
   return `${sentMentions(text, c.preset)}<div class="bub me" data-src="${esc(c.id)}">${userText(text, (f) => sentFiles(f, `me:${c.id}`))}${viaMark(c)}${mark}</div>`;
 }
 

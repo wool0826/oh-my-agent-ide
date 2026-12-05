@@ -36,7 +36,7 @@ import { grantsHtml } from './repos';
 import { workerIcon } from './sidebar';
 import { refreshFind } from './find';
 import { markBtnHtml } from './marks';
-import { lineHash } from '../../shared/bookmarks';
+import { lineHash, userBookmarkText } from '../../shared/bookmarks';
 import { panesShown, renderPair } from './split';
 import { setTray } from './tray';
 
@@ -197,7 +197,7 @@ export function workerReport(text: string, key: string) {
 }
 
 /** The bookmark badge of a line in a Worker's conversation, found again by its time and text (decision 322). */
-const logMark = (it: WorkerLogItem, wid: string) => markBtnHtml({ box: 'worker', workerId: wid, line: { ts: it.ts, hash: lineHash(it.text) }, who: it.from === 'dispatcher' ? 'dispatcher' : it.from === 'user' ? 'user' : 'worker', ts: it.ts, text: it.text }, 'corner');
+const logMark = (it: WorkerLogItem, wid: string) => markBtnHtml({ box: 'worker', workerId: wid, line: { ts: it.ts, hash: lineHash(it.text) }, who: it.from === 'dispatcher' ? 'dispatcher' : it.from === 'user' ? 'user' : 'worker', ts: it.ts, text: it.from === 'user' ? userBookmarkText(it.text) : it.text }, 'corner');
 
 export function logItemHtml(it: WorkerLogItem, wid: string, prev: WorkerLogItem | null) {
   switch (it.from) {
