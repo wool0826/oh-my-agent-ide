@@ -102,7 +102,7 @@ flow('an artifact a report names below its RESULT line reaches the card, the inb
   await app.click('button[data-v="worker"]');
   assert.match(await app.evaluate("document.querySelector('#wk-list .wrow').innerText"), /Wrote the UI audit\. · example\.com Artifact/);
   await app.click('#wk-list .wrow [data-action="select-worker"]');
-  await app.until(`!!document.querySelector('.mini a[data-href="${art}"]')`, 'the artifact link under its tasks');
+  await app.until(`!!document.querySelector('#wk-ins .ins-tasks .tli a[data-href="${art}"]')`, 'the artifact link under its tasks');
   await app.until("!!document.querySelector('.bub.wk .rep-l a[data-href=\"https://example.com/notes\"]')", 'the LINK line as a link in the conversation');
 });
 

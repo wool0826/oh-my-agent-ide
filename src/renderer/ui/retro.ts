@@ -57,8 +57,8 @@ export function taskPermsHtml(x: Task) {
 
 const stat = (label: string, value: string) => `<div class="sum-stat"><small>${esc(label)}</small><b>${esc(value) || '–'}</b></div>`;
 
-/** The Worker's Time and Permissions tiles, after its others. */
-export function workerRetroStats(tasks: readonly Task[]) {
+/** The Worker's Time and Permissions totals, after its others, each drawn by `stat` (a label and its value). */
+export function workerRetroStats(tasks: readonly Task[], stat: (label: string, value: string) => string) {
   const tot = retroTotals(tasks, permissionRows(tasks));
   return stat(t('sum.time'), tot.run || tot.you ? t('sum.timeVal', { run: dur(tot.run), you: dur(tot.you) }) : '')
     + stat(t('sum.perms'), tot.allowed || tot.denied ? t('sum.permsVal', { a: tot.allowed, d: tot.denied }) : '');
