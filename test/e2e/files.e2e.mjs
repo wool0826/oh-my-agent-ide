@@ -1,13 +1,13 @@
 // End-to-end flow for the right sidebar's Files tab (item 8 of T-0215, decision 321): every file the Workers reported
-// on FILE: lines, newest first in a group a task, with a search, opening, and a dimmed row for a file that is gone. Run with
-// `npm run e2e`.
+// on FILE: lines, newest first in a group a task, as tiles with a preview (T-0300), with a search, opening, and a dimmed
+// tile for a file that is gone. Run with `npm run e2e`.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { flow } from './harness.mjs';
 
-const ROWS = '#chat-ins .frow';
-const names = (app) => app.evaluate(`[...document.querySelectorAll('${ROWS} .m b')].map((b) => b.textContent)`);
+const ROWS = '#chat-ins .ftile';
+const names = (app) => app.evaluate(`[...document.querySelectorAll('${ROWS} .tn b')].map((b) => b.textContent)`);
 
 flow('the Files tab lists the files Workers reported in a group a task, searches them, and opens one', {}, async (app) => {
   const dir = path.join(app.home, 'out');
@@ -34,7 +34,7 @@ flow('the Files tab lists the files Workers reported in a group a task, searches
   assert.deepEqual(await app.evaluate("[...document.querySelectorAll('#chat-ins .sect .ins-h b')].map((b) => b.textContent.replace(/^T-[0-9]+ /, ''))"), ['Polish the tab', 'Write the plan']);
   assert.equal(await app.evaluate("document.querySelector('#chat-ins .seg')"), null);
   assert.equal(await app.evaluate("document.querySelector('#files-count').textContent"), '4');
-  assert.match(await app.evaluate(`document.querySelector('${ROWS} .m > span').textContent`), /^W-\d+ · \S/);
+  assert.match(await app.evaluate(`document.querySelector('${ROWS} .tn > span').textContent`), /^W-\d+ · \S/);
   // The file that is not on disk is dimmed, says so and does not open.
   await app.until(`document.querySelector('${ROWS}.gone')?.dataset.path.endsWith('old-report.md')`, 'the missing file dimmed');
   assert.equal(await app.evaluate(`document.querySelector('${ROWS}.gone .pill').textContent`), 'Missing');
@@ -63,7 +63,7 @@ flow('the Files tab lists the files Workers reported in a group a task, searches
   await app.until(`document.querySelectorAll('${ROWS}').length === 4`, 'every file again');
   await app.evaluate(`const r = document.querySelector('${ROWS}[data-path$="notes.md"]').getBoundingClientRect(); document.querySelector('${ROWS}[data-path$="notes.md"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 10 }))`);
   await app.until("!document.querySelector('#ctxmenu').hidden", 'the row\'s menu');
-  assert.deepEqual(await app.evaluate("[...document.querySelectorAll('#ctxmenu .menu-item span')].map((s) => s.textContent)"), ['Open', await app.evaluate("document.querySelector('#chat-ins .frow .f-act').getAttribute('aria-label')"), 'Copy path', 'Go to the result']);
+  assert.deepEqual(await app.evaluate("[...document.querySelectorAll('#ctxmenu .menu-item span')].map((s) => s.textContent)"), ['Open', await app.evaluate("document.querySelector('#chat-ins .ftile .f-act').getAttribute('aria-label')"), 'Copy path', 'Go to the result']);
   const taskId = await app.evaluate(`document.querySelector('${ROWS}[data-path$="notes.md"]').dataset.task`);
   await app.click('#ctxmenu [data-action="file-result"]');
   await app.until(`const th = document.querySelector('#chat-thread'), c = th.querySelector('.attach[data-task="${taskId}"]'); if (!c) return false; const a = c.getBoundingClientRect(), b = th.getBoundingClientRect(); return a.bottom > b.top && a.top < b.bottom;`, 'the task result in view in the chat');
@@ -80,15 +80,15 @@ flow('the Files tab fits a narrow sidebar without a sideways scroll', {}, async 
   await app.click('#ins-tab-files');
   await app.until(`document.querySelectorAll('${ROWS}').length === 1`, 'the file in the tab');
   await app.until("!document.querySelector('#chat-ins').getAnimations().length", 'the drawer opened');
-  const m = await app.evaluate(`const ins = document.querySelector('#chat-ins'), row = document.querySelector('${ROWS}'), b = row.querySelector('.m b');
+  const m = await app.evaluate(`const ins = document.querySelector('#chat-ins'), row = document.querySelector('${ROWS}'), b = row.querySelector('.tn b');
     return { scroll: ins.scrollWidth <= ins.clientWidth + 1, row: row.getBoundingClientRect().right <= ins.getBoundingClientRect().right + 1, tabs: [...document.querySelectorAll('#ins-rail [role="tab"]')].every((t) => t.getBoundingClientRect().right <= innerWidth && t.getBoundingClientRect().left >= ins.getBoundingClientRect().right) };`);
   assert.deepEqual(m, { scroll: true, row: true, tabs: true });
 });
 
-flow('a file name in the Files tab is cut by the sidebar\'s width, in its middle, and keeps its extension', {}, async (app) => {
+flow('a file name on a Files tab tile is cut in its middle, keeps its extension, and is whole on the card', {}, async (app) => {
   const dir = path.join(app.home, 'out');
   fs.mkdirSync(dir);
-  const name = 'KakaoTalk_20261126_attachment_button_wrap_v2.png';
+  const name = 'KakaoTalk_20261126_attachment_button_wrap_v2.md';
   const file = path.join(dir, name);
   fs.writeFileSync(file, 'x');
   await app.say(['@fake task - A file with a long name', '@@fake result Done.', `@@fake file ${file}`].join('\n'));
@@ -96,21 +96,71 @@ flow('a file name in the Files tab is cut by the sidebar\'s width, in its middle
   await app.size(1600);
   await app.click('#ins-tab-files');
   await app.until(`document.querySelectorAll('${ROWS}').length === 1`, 'the file in the tab');
-  const handle = async (code, vk) => { await app.evaluate("document.querySelector('#rz-ins').focus(); return 1;"); await app.key(code, code, vk); };
-  const insW = "parseFloat(document.querySelector('#win').style.getPropertyValue('--inspector-w'))";
-  // How much of the name shows, whether its start is cut, and whether its end and extension show whole.
-  const look = () => app.evaluate(`const b = document.querySelector('${ROWS} .m b'), h = b.querySelector('.nh'), t = b.querySelector('.nt');
-    return { text: b.textContent, tip: b.closest('.frow').dataset.tip.endsWith(b.textContent), shown: Math.round(h.clientWidth), cut: h.scrollWidth > h.clientWidth,
+  await app.until("!document.querySelector('#chat-ins').getAnimations().length", 'the drawer opened');
+  const look = await app.evaluate(`const b = document.querySelector('${ROWS} .tn b'), h = b.querySelector('.nh'), t = b.querySelector('.nt');
+    return { text: b.textContent, card: b.closest('.ftile').dataset.tipCard.endsWith(b.textContent), cut: h.scrollWidth > h.clientWidth,
       end: t.textContent, endWhole: t.scrollWidth <= t.clientWidth && t.getBoundingClientRect().right <= b.getBoundingClientRect().right + 0.5 };`);
-  await handle('Home', 36);
-  await app.until(`${insW} === 320`, 'the narrowest sidebar');
-  const narrow = await look();
-  assert.deepEqual({ ...narrow, shown: 0 }, { text: name, tip: true, shown: 0, cut: true, end: 'rap_v2.png', endWhole: true });
-  // A wider sidebar shows more of the same name, up to all of it.
-  await handle('End', 35);
-  await app.until(`${insW} > 640`, 'the widest sidebar');
-  await app.until(`const h = document.querySelector('${ROWS} .nh'); return h.scrollWidth <= h.clientWidth;`, 'the whole name in the wide sidebar');
-  const wide = await look();
-  assert.ok(wide.shown > narrow.shown + 100, `the name shows ${narrow.shown}px narrow and ${wide.shown}px wide`);
-  assert.deepEqual([wide.cut, wide.endWhole], [false, true]);
+  assert.deepEqual(look, { text: name, card: true, cut: true, end: 'rap_v2.md', endWhole: true });
+  // The card beside the sidebar says the whole name, the folder and the kind.
+  await app.hover(`${ROWS} .tn`);
+  await app.until("document.querySelector('#tip.card.on .pi')", 'the file\'s card');
+  const card = await app.evaluate(`const tip = document.querySelector('#tip'), n = tip.querySelector('.pi .nm'), ins = document.querySelector('#chat-ins').getBoundingClientRect();
+    return { name: n.textContent, whole: n.scrollWidth <= n.clientWidth + 1, folder: tip.querySelector('.pd').textContent.replace(/[\\\\/]$/, '').endsWith('out'), meta: tip.querySelector('.pmeta').textContent, beside: tip.getBoundingClientRect().right <= ins.left };`);
+  assert.deepEqual(card, { name, whole: true, folder: true, meta: 'MD · 1 B', beside: true });
+});
+
+flow('the Files tab shows a preview a kind of file, made only for the tiles on screen, and moves by the arrows as a grid', {}, async (app) => {
+  const dir = path.join(app.home, 'out');
+  fs.mkdirSync(dir);
+  const f = (n) => path.join(dir, n);
+  fs.writeFileSync(f('shot.png'), Buffer.from((await app.capture()).result.data, 'base64'));
+  fs.writeFileSync(f('notes.md'), '# Notes\n\n- first\n- second\n');
+  fs.writeFileSync(f('runs.csv'), 'flow,fail\n"decision, tray",7\npalette,3\n');
+  fs.writeFileSync(f('page.html'), '<!doctype html><title>t</title><body style="margin:0;background:#0a7"><h1 id="h">Hello</h1><script>document.getElementById("h").textContent = "Drawn"</script><img src="https://example.invalid/x.png">');
+  fs.writeFileSync(f('trace.zip'), Buffer.from([0x50, 0x4b, 3, 4, 0, 0]));
+  fs.writeFileSync(f('data.bin.txt'), Buffer.from([0x50, 0x4b, 3, 4, 0, 0, 0, 0]));
+  // Larger than a picture's limit: never opened.
+  fs.writeFileSync(f('huge.png'), Buffer.alloc(21 * 1024 * 1024));
+  const names = ['shot.png', 'notes.md', 'runs.csv', 'page.html', 'trace.zip', 'data.bin.txt', 'huge.png'];
+  await app.say(['@fake task - Every kind of file', '@@fake result Done.', ...names.map((n) => `@@fake file ${f(n)}`)].join('\n'));
+  await app.until("window.ide.call('state').then((s) => s.tasks.some((t) => t.status === 'done'))", 'the task done');
+  // Nothing is made before the tab shows its tiles.
+  assert.equal(fs.existsSync(path.join(app.home, 'data', 'previews')), false);
+  await app.click('#ins-tab-files');
+  await app.until(`document.querySelectorAll('${ROWS}').length === 7`, 'seven tiles');
+  const tile = (n) => `${ROWS}[data-path$="${n}"]`;
+  await app.until(`!document.querySelector('${ROWS} .pv.load')`, 'every preview in');
+  // A picture and a page are small pictures kept on disk; text is its first lines; a table its rows.
+  await app.until(`const i = document.querySelector('${tile('shot.png')} .pv.pic.image img'); return !!i && i.complete && i.naturalWidth > 0 && i.naturalWidth <= 320 && i.src.startsWith('oma-shot://thumb/');`, 'the picture made small');
+  await app.until(`const i = document.querySelector('${tile('page.html')} .pv.pic.page img'); return !!i && i.complete && i.naturalWidth > 0 && i.src.startsWith('oma-shot://thumb/');`, 'the page drawn');
+  assert.equal(await app.evaluate(`document.querySelector('${tile('notes.md')} .ftx').textContent`), '# Notes\n\n- first\n- second');
+  assert.equal(await app.evaluate(`document.querySelector('${tile('notes.md')} .ftx b').textContent`), '# Notes');
+  assert.deepEqual(await app.evaluate(`[...document.querySelectorAll('${tile('runs.csv')} .mt tr')].map((r) => [...r.children].map((c) => c.tagName + ':' + c.textContent))`), [['TH:flow', 'TH:fail'], ['TD:decision, tray', 'TD:7'], ['TD:palette', 'TD:3']]);
+  // No preview for the kind: its icon and extension. None for this file (not text, too large): the state, named.
+  assert.equal(await app.evaluate(`document.querySelector('${tile('trace.zip')} .pv .ext').textContent`), 'ZIP');
+  assert.equal(await app.evaluate(`document.querySelector('${tile('data.bin.txt')} .pv.na').getAttribute('aria-label')`), 'No preview');
+  assert.equal(await app.evaluate(`document.querySelector('${tile('huge.png')} .pv.na').getAttribute('aria-label')`), 'No preview');
+  assert.equal(fs.readdirSync(path.join(app.home, 'data', 'previews')).filter((n) => /^[0-9a-f]{40}\.png$/.test(n)).length, 2);
+  // The window gets a preview only of a file a task reported.
+  fs.writeFileSync(path.join(app.home, 'secret.md'), 'not reported');
+  assert.deepEqual(await app.evaluate(`return await window.ide.call('files:preview', ${JSON.stringify(path.join(app.home, 'secret.md'))});`), { state: 'none', size: null });
+
+  // The card of a picture shows it larger, with its kind and size.
+  await app.hover(`${tile('shot.png')} .tn`);
+  await app.until("const i = document.querySelector('#tip.card.on .fpp.art img'); return !!i && i.complete && i.naturalWidth > 0;", 'the picture on the card');
+  assert.match(await app.evaluate("document.querySelector('#tip .pmeta').textContent"), /^PNG · \d/);
+  await app.hover({ x: 2, y: 2 });
+
+  // The tiles are one Tab stop; the arrows move as the grid lies.
+  const at = () => app.evaluate("document.activeElement?.dataset.path?.split(/[\\\\/]/).pop() ?? null");
+  const boxes = await app.evaluate(`[...document.querySelectorAll('${ROWS}')].map((x) => ({ name: x.dataset.path.split(/[\\\\/]/).pop(), left: Math.round(x.getBoundingClientRect().left), top: Math.round(x.getBoundingClientRect().top) }))`);
+  const cols = boxes.filter((b) => b.top === boxes[0].top).length;
+  assert.ok(cols >= 2 && cols < 7, `the tiles lie in ${cols} columns`);
+  await app.evaluate(`document.querySelector('${ROWS}').focus(); return 1;`);
+  await app.key('ArrowRight', 'ArrowRight', 39);
+  await app.until(`document.activeElement?.dataset.path?.endsWith(${JSON.stringify(boxes[1].name)})`, 'the next tile');
+  await app.key('ArrowLeft', 'ArrowLeft', 37);
+  await app.key('ArrowDown', 'ArrowDown', 40);
+  await app.until(`document.activeElement?.dataset.path?.endsWith(${JSON.stringify(boxes[cols].name)})`, 'the tile below');
+  assert.equal(await at(), boxes[cols].name);
 });
