@@ -8,7 +8,7 @@ import { taskMinutes } from '../../shared/workerSummary';
 import { lastFailed, plainStatus, stepText } from '../../shared/workerState';
 import { dayWord, keepPick } from '../../shared/insPanes';
 import { handoutFolded, handoutRuns, handoutState, isHandout, runTasks, taskPill, type HandoutState } from '../../shared/handouts';
-import { EV_KINDS, TONE_COLOR, evBadge, eventBlocks, isEventLine, type ChatEv, type EvBlock, type EvIcon, type EvTone } from '../../shared/chatEvents';
+import { EV_KINDS, TONE_COLOR, evBadge, eventBlocks, type ChatEv, type EvBlock, type EvIcon, type EvTone } from '../../shared/chatEvents';
 import { chipSplit } from '../../shared/workPane';
 import { type Key } from '../../shared/i18n';
 import { hasSpend, spendVars, type Spend } from '../../shared/spend';
@@ -542,7 +542,7 @@ export function renderChat(force = false, older = false) {
   if (ui.chatOlder.length && from >= ui.chatOlder.length) ui.chatOlder = [];
   const earlier = from > 0 || chatHasEarlier(all);
   runs = handoutRuns(all.slice(from));
-  const key = `${lang()}:${s.setupNeeded}:${s.preflightFailed}:${s.repos.length > 0}:${ui.chatFrom}:${all.length - from}:${s.chat[s.chat.length - 1]?.id}:${earlier}:${ui.chatEvOnly}:${ui.loadingOlder.has('chat')}:${s.dispatcher.busy}:${s.dispatcher.statusText}:${s.autoAnswers.filter((a) => a.corrected).length}:${ui.mergeAsk}:${[...ui.mergeSent.keys()].join()}:${s.mergeQueue.map((e) => `${e.prUrl}${e.phase}${e.left ? '-' : ''}`).join()}:${shellKey(all.slice(from))}:${s.tasks.map((x) => x.status + x.prUrl + x.prState + (x.prChecks ? JSON.stringify(x.prChecks) : '')).join()}`;
+  const key = `${lang()}:${s.setupNeeded}:${s.preflightFailed}:${s.repos.length > 0}:${ui.chatFrom}:${all.length - from}:${s.chat[s.chat.length - 1]?.id}:${earlier}:${ui.loadingOlder.has('chat')}:${s.dispatcher.busy}:${s.dispatcher.statusText}:${s.autoAnswers.filter((a) => a.corrected).length}:${ui.mergeAsk}:${[...ui.mergeSent.keys()].join()}:${s.mergeQueue.map((e) => `${e.prUrl}${e.phase}${e.left ? '-' : ''}`).join()}:${shellKey(all.slice(from))}:${s.tasks.map((x) => x.status + x.prUrl + x.prState + (x.prChecks ? JSON.stringify(x.prChecks) : '')).join()}`;
   // The hand-out blocks follow their tasks: a step done or a decision answered draws them again.
   const hands = handoutKey();
   if (!force && !older && key === ui.lastChatKey && hands === ui.lastHandKey) return;
@@ -554,16 +554,11 @@ export function renderChat(force = false, older = false) {
   const folded = handoutFolded(runs);
   // The same error said again right after itself (e.g. every account at its limit) shows once with a count.
   const listed: { c: ChatItem; n: number }[] = [];
-  let gap = false;
   for (const c of all.slice(from)) {
     const prev = listed[listed.length - 1];
     // A later hand-out of the turn is drawn in the block its first line opens.
     if (folded.has(c.id)) continue;
-    // Events only (the composer's filter, option C of item 4 in T-0261): the rest of the thread steps aside.
-    if (ui.chatEvOnly && !isEventLine(c)) { gap = true; continue; }
-    const after = gap;
-    gap = false;
-    if (prev && !after && c.kind === 'error' && prev.c.kind === 'error' && prev.c.text === c.text && !c.ref && !prev.c.ref) { prev.n++; continue; }
+    if (prev && c.kind === 'error' && prev.c.kind === 'error' && prev.c.text === c.text && !c.ref && !prev.c.ref) { prev.n++; continue; }
     listed.push({ c, n: 1 });
   }
   // Events next to each other are one block, drawn where its first line is (shared/chatEvents.ts).
@@ -621,7 +616,6 @@ export function renderChat(force = false, older = false) {
   if (br !== null) pieces.push(br + '</div>');
   // A first start: a few starts that fill the composer for the user to finish. Nothing is sent.
   // With no account nothing can be handed out yet: the steps that get there instead (A1).
-  if (ui.chatEvOnly && !listed.length) pieces.push(`<div class="empty-view">${sym('s-filter')}<b>${t('chat.noEvents')}</b></div>`);
   if (!all.length) pieces = [s.setupNeeded ? setupHtml() : `<div class="empty-view">${sym('s-chat')}<b>${t('chat.emptyTitle')}</b><div class="starts">${STARTS.map((key) => `<button type="button" class="btn" data-action="chat-start" data-text="${esc(t(key))}">${t(key)}</button>`).join('')}</div></div>`];
   ui.chatSeen = tail;
   const jf = jumpHasFocus(th);

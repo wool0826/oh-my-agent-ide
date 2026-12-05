@@ -362,14 +362,6 @@ export async function act(el: HTMLElement, e: Event) {
     case 'sq-toggle': toggleSide(); break;
     // The side terminal (ui/terminal.ts).
     case 'tm-toggle': toggleTerm(); break;
-    case 'chat-evonly': {
-      ui.chatEvOnly = !ui.chatEvOnly;
-      const b = $('#chat-evbtn');
-      b.setAttribute('aria-pressed', String(ui.chatEvOnly));
-      b.classList.toggle('on', ui.chatEvOnly);
-      renderChat(true);
-      break;
-    }
     // The dock under the chat (ui/dock.ts): its tabs, and putting it away.
     case 'dock-tab': if (el.dataset.v === 'sq') openSide(); else openTerm(); break;
     case 'dock-hide': if (sq.open) minimiseSide(); else hideTerm(); break;

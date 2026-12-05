@@ -29,7 +29,7 @@ const BLK = '#chat-thread .evblk';
 const ROW = `${BLK} .tr4 > .evln`;
 const line = (sel) => `[...document.querySelectorAll('${sel}')].map((x) => x.innerText.split(/\\s+/).join(' ').trim())`;
 
-flow('every event is a line on the rail with what came of it; failures and limits stay rows; Events only hides the rest', {
+flow('every event is a line on the rail with what came of it; failures and limits stay rows', {
   files: { 'data/state.json': STATE },
 }, async (app) => {
   await app.until(`!!document.querySelector('${ROW}')`, 'the rail');
@@ -52,15 +52,6 @@ flow('every event is a line on the rail with what came of it; failures and limit
   assert.match(pinned[1][1], /^All accounts Until 23:40 \d\d:\d\d$/);
   assert.equal(await app.evaluate("document.querySelectorAll('#chat-thread .evrow').length"), 2, 'no other row in the thread');
   assert.equal(await app.evaluate("!!document.querySelector('#ins-tab-events')"), false, 'no Events item on the sidebar');
-
-  // Events only: the words step aside, the events stay; again, and they are back.
-  const btn = '#chat-evbtn';
-  assert.deepEqual(JSON.parse(await app.evaluate(`const b = document.querySelector('${btn}'); return JSON.stringify([b.getAttribute('aria-pressed'), b.getAttribute('aria-label')]);`)), ['false', 'Events only']);
-  await app.click(btn);
-  await app.until(`document.querySelector('${btn}').getAttribute('aria-pressed') === 'true' && !document.querySelector('#chat-thread [data-msg="u1"]') && !!document.querySelector('${ROW}')`, 'only the events');
-  assert.equal(await app.evaluate(`document.querySelectorAll('${BLK} .evs.pin .evrow').length`), 2);
-  await app.click(btn);
-  await app.until(`document.querySelector('${btn}').getAttribute('aria-pressed') === 'false' && !!document.querySelector('#chat-thread [data-msg="u1"]')`, 'the words back');
 
   // A narrow window: nothing runs out sideways.
   await app.size(900, 760);
@@ -85,14 +76,4 @@ flow('a few events are lines too, with the caused one under its cause', {
   assert.deepEqual(JSON.parse(await app.evaluate(`return JSON.stringify([...document.querySelectorAll('${ROW}')].map((r) => r.dataset.ev));`)), ['merged']);
   assert.equal(await app.evaluate(`document.querySelectorAll('${ROW} .l2.then').length`), 1);
   assert.equal(await app.evaluate("document.querySelectorAll('#chat-thread .evrow').length"), 0);
-  await app.click('#chat-evbtn');
-  await app.until(`!!document.querySelector('${ROW}') && !document.querySelector('#chat-thread [data-msg="u2"]')`, 'only the events');
-});
-
-flow('Events only with no event says so', {
-  files: { 'data/state.json': JSON.stringify({ version: 2, counters: { worker: 0, task: 0 }, tasks: [], sealed: { chat: 0, tasks: 0 }, chat: [{ id: 'u1', ts: at(0), kind: 'user', text: 'Hello' }] }) },
-}, async (app) => {
-  await app.until("!!document.querySelector('#chat-thread [data-msg=\"u1\"]')", 'the message');
-  await app.click('#chat-evbtn');
-  await app.until("document.querySelector('#chat-thread .empty-view')?.innerText.trim() === 'No events'", 'the empty state');
 });
