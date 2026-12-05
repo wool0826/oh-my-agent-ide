@@ -300,6 +300,8 @@ flow('the hand-outs of one turn are a line each that opens the task in its Worke
   await app.click(`${LINE}[data-id="${two.id}"]`);
   await app.until(`!document.querySelector('#ws-sum').hidden && document.querySelector('#ws-sum .sum-task.pane-hit')?.dataset.task === '${two.id}'`, 'Two ringed in its Worker\'s Summary');
   assert.equal(await app.evaluate("document.querySelectorAll('#ws-sum .sum-task.pane-hit').length"), 1);
+  await app.evaluate("document.querySelector('#ws-sum').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); return 1;");
+  await app.until("!document.querySelector('#ws-sum .pane-hit')", 'the ring gone at the next press');
 });
 
 flow('what is typed for one Worker waits for that Worker while another one is open', {}, async (app) => {

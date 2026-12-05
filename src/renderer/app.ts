@@ -1524,6 +1524,12 @@ export function init() {
     if (!at?.closest || at.closest('.inspector, #ins-toggle, #ins-rail')) return;
     if (at.closest('.content, .sidebar, .toolbar')) closeDrawer(false);
   }, true);
+  // The ring a task line put on its Summary card goes at the next press, as a bookmark's does (T-0273).
+  document.addEventListener('pointerdown', () => {
+    if (!ui.sumHit) return;
+    ui.sumHit = null;
+    for (const el of document.querySelectorAll('#ws-sum .sum-task.pane-hit')) el.classList.remove('pane-hit');
+  }, true);
   // Mouse side buttons step through the screen history. Their default (the page's own history) is blocked.
   const sideButton = (e: MouseEvent) => e.button === 3 || e.button === 4;
   document.addEventListener('mousedown', (e) => { if (sideButton(e)) e.preventDefault(); });
