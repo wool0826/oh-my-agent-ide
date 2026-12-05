@@ -118,10 +118,13 @@ test('an automatic turn with nothing to say answers NOOP, which the chat does no
   turn('The parser is in src/parse.ts, W-1 says.');
   assert.deepEqual(said(), ['The parser is in src/parse.ts, W-1 says.']);
 
-  // What the Dispatcher answers the user is always shown.
+  // A reply of only NOOP is hidden in any turn; one that mentions NOOP among other words is shown.
   dispatcher.send('Reply with NOOP.');
   turn('NOOP');
-  assert.deepEqual(said(), ['The parser is in src/parse.ts, W-1 says.', 'NOOP']);
+  assert.deepEqual(said(), ['The parser is in src/parse.ts, W-1 says.']);
+  dispatcher.send('Anything new?');
+  turn('Nothing new, so NOOP.');
+  assert.deepEqual(said(), ['The parser is in src/parse.ts, W-1 says.', 'Nothing new, so NOOP.']);
 });
 
 test('acting on Worker news by itself stops after 8 turns in a row; the next message from the user starts it over', async () => {
