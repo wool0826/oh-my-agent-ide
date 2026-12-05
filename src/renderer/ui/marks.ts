@@ -1,4 +1,4 @@
-// Bookmarks (item 5 of T-0215, decision 322): the button beside a message's Reply and in a result card's foot, the B
+// Bookmarks (item 5 of T-0215, decision 322): the badge on a bubble's corner (T-0302) and the button in a result card's foot, the B
 // key, and the right sidebar's Bookmarks tab, which lists them by conversation and opens one at its message with a ring.
 // The rules are in shared/bookmarks.ts; main keeps the list in bookmarks.jsonl (main/bookmarks.ts).
 import { bookmarkExcerpt, bookmarkKey, filterBookmarks, groupBookmarks, type Bookmark, type BookmarkWho } from '../../shared/bookmarks';
@@ -31,15 +31,16 @@ export async function loadMarks() {
 
 const label = (on: boolean) => t(on ? 'chat.unmark' : 'chat.mark');
 
-/** The bookmark button for a message: `bub` beside a bubble's Reply, `foot` in a result card's foot. */
-export function markBtnHtml(m: MarkTarget, kind: 'bub' | 'foot') {
+/** The bookmark button for a message: `corner` is the badge inside a bubble, on its top corner; `foot` goes in a result card's foot. */
+export function markBtnHtml(m: MarkTarget, kind: 'corner' | 'foot') {
   const excerpt = bookmarkExcerpt(m.text);
   if (!excerpt) return '';
   const { text: _text, ...rest } = m;
   const k = bookmarkKey(m);
   const on = keys.has(k);
-  const cls = kind === 'bub' ? 'rbtn mbtn' : 'btn btn-icon btn-sm btn-ghost mbtn';
-  return `<button type="button" class="${cls}" data-action="mark" data-mk="${esc(k)}" data-m="${esc(JSON.stringify({ ...rest, excerpt }))}" aria-pressed="${on}" data-tip="${label(on)}" data-tip-key="B" aria-label="${label(on)}">${sym(on ? 's-mark-on' : 's-mark')}</button>`;
+  const corner = kind === 'corner';
+  const cls = corner ? 'mcorner' : 'btn btn-icon btn-sm btn-ghost mbtn';
+  return `<button type="button" class="${cls}" data-action="mark" data-mk="${esc(k)}" data-m="${esc(JSON.stringify({ ...rest, excerpt }))}" aria-pressed="${on}" data-tip="${label(on)}" data-tip-key="B" aria-label="${label(on)}">${sym(corner || !on ? 's-mark' : 's-mark-on')}</button>`;
 }
 
 /** Every bookmark button on screen as the list says. */
@@ -50,7 +51,8 @@ function syncMarkButtons() {
     el.setAttribute('aria-pressed', String(on));
     el.setAttribute('aria-label', label(on));
     el.dataset.tip = label(on);
-    el.querySelector('use')?.setAttribute('href', on ? '#s-mark-on' : '#s-mark');
+    // The corner badge keeps its outline: its filled shape once on is drawn by the CSS.
+    if (!el.classList.contains('mcorner')) el.querySelector('use')?.setAttribute('href', on ? '#s-mark-on' : '#s-mark');
   }
 }
 
@@ -140,7 +142,7 @@ export async function openMark(id: string, redraw: () => void): Promise<boolean>
     if (ui.logFrom.get(wid) === from && !ui.loadingOlder.has(wid)) break;
   }
   // Its own button finds the line among others written at the same time.
-  const el = $('#ws-thread').querySelector<HTMLElement>(`[data-action="mark"][data-mk="${CSS.escape(bookmarkKey(b))}"]`)?.closest<HTMLElement>('.bline');
+  const el = $('#ws-thread').querySelector<HTMLElement>(`[data-action="mark"][data-mk="${CSS.escape(bookmarkKey(b))}"]`)?.closest<HTMLElement>('.bub');
   if (!el) { toast(t('marks.gone'), true); return false; }
   ring('ws', `log:${b.line?.ts ?? ''}`);
   el.scrollIntoView({ block: 'center' });
@@ -161,7 +163,7 @@ export function bindMarks() {
     if (focus?.matches('input, textarea, [contenteditable], [contenteditable] *')) return;
     const inThread = (el: HTMLElement | null) => (el?.closest('#chat-thread, #ws-thread') ? el : null);
     const from = inThread(focus) ?? (over?.isConnected ? inThread(over) : null);
-    const msg = from?.closest<HTMLElement>('.bline, .attach');
+    const msg = from?.closest<HTMLElement>('.bline, .attach, .bub.me');
     const btn = msg?.querySelector<HTMLElement>('[data-action="mark"]');
     if (!btn) return;
     e.preventDefault();

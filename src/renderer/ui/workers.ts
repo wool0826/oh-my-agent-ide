@@ -36,7 +36,7 @@ import { grantsHtml } from './repos';
 import { workerIcon } from './sidebar';
 import { refreshFind } from './find';
 import { markBtnHtml } from './marks';
-import { lineHash } from '../../shared/bookmarks';
+import { lineHash, userBookmarkText } from '../../shared/bookmarks';
 import { panesShown, renderPair } from './split';
 import { setTray } from './tray';
 
@@ -196,14 +196,14 @@ export function workerReport(text: string, key: string) {
   return `<div class="rep-h"><b>${title}</b>${links ? `<span class="rep-l">${links}</span>` : ''}${shots.html}</div>${rest ? md(rest) : ''}`;
 }
 
-/** The bookmark button of a line in a Worker's conversation, found again by its time and text (decision 322). */
-const logMark = (it: WorkerLogItem, wid: string) => markBtnHtml({ box: 'worker', workerId: wid, line: { ts: it.ts, hash: lineHash(it.text) }, who: it.from === 'dispatcher' ? 'dispatcher' : 'worker', ts: it.ts, text: it.text }, 'bub');
+/** The bookmark badge of a line in a Worker's conversation, found again by its time and text (decision 322). */
+const logMark = (it: WorkerLogItem, wid: string) => markBtnHtml({ box: 'worker', workerId: wid, line: { ts: it.ts, hash: lineHash(it.text) }, who: it.from === 'dispatcher' ? 'dispatcher' : it.from === 'user' ? 'user' : 'worker', ts: it.ts, text: it.from === 'user' ? userBookmarkText(it.text) : it.text }, 'corner');
 
 export function logItemHtml(it: WorkerLogItem, wid: string, prev: WorkerLogItem | null) {
   switch (it.from) {
-    case 'dispatcher': return `${prev?.from === 'dispatcher' ? '' : '<span class="who">Dispatcher</span>'}${replyable(`<div class="bub ai">${md(it.text)}</div>`, 'ws', 'Dispatcher', it.text, undefined, `log:${it.ts}`, logMark(it, wid))}`;
-    case 'worker': return `${prev?.from === 'worker' ? '' : `<span class="who">${esc(wid)}</span>`}${replyable(`<div class="bub wk">${workerReport(it.text, `rep:${wid}:${it.ts}`)}</div>`, 'ws', wid, it.text, undefined, `log:${it.ts}`, logMark(it, wid))}`;
-    case 'user': return `${sentMentions(it.text)}<div class="bub me">${userText(it.text, (f) => sentFiles(f, `me:${wid}:${it.ts}`))}${it.fwd ? `<span class="bub-via" role="img" aria-label="${esc(t('wk.forwarded'))}" data-tip="${esc(t('wk.forwarded'))}">${sym('s-fwd')}</span>` : ''}</div>`;
+    case 'dispatcher': return `${prev?.from === 'dispatcher' ? '' : '<span class="who">Dispatcher</span>'}${replyable(`<div class="bub ai">${md(it.text)}${logMark(it, wid)}</div>`, 'ws', 'Dispatcher', it.text, undefined, `log:${it.ts}`)}`;
+    case 'worker': return `${prev?.from === 'worker' ? '' : `<span class="who">${esc(wid)}</span>`}${replyable(`<div class="bub wk">${workerReport(it.text, `rep:${wid}:${it.ts}`)}${logMark(it, wid)}</div>`, 'ws', wid, it.text, undefined, `log:${it.ts}`)}`;
+    case 'user': return `${sentMentions(it.text)}<div class="bub me" data-src="${esc(`log:${it.ts}`)}">${userText(it.text, (f) => sentFiles(f, `me:${wid}:${it.ts}`))}${it.fwd ? `<span class="bub-via" role="img" aria-label="${esc(t('wk.forwarded'))}" data-tip="${esc(t('wk.forwarded'))}">${sym('s-fwd')}</span>` : ''}${logMark(it, wid)}</div>`;
     case 'auto': return `<span class="event self">${sym('s-check', 'c-green')}<span>${esc(it.text)}</span></span>`;
     default: return `<span class="event">${sym('s-cpu', 'c-blue')}<span>${linkify(esc(it.text))}</span></span>`;
   }

@@ -324,9 +324,9 @@ export function replyBtn(box: 'chat' | 'ws', who: string, text: string, task?: s
 }
 
 /** An agent's bubble with the Reply button beside it (replyBtn). */
-export function replyable(bubble: string, box: 'chat' | 'ws', who: string, text: string, task?: string, src?: string, more = '') {
+export function replyable(bubble: string, box: 'chat' | 'ws', who: string, text: string, task?: string, src?: string) {
   const btn = replyBtn(box, who, text, task, src);
-  return btn ? `<div class="bline"${src ? ` data-src="${esc(src)}"` : ''}>${bubble}${more ? `<span class="rbtns">${btn}${more}</span>` : btn}</div>` : bubble;
+  return btn ? `<div class="bline"${src ? ` data-src="${esc(src)}"` : ''}>${bubble}${btn}</div>` : bubble;
 }
 
 /** Whose message a quote is from, as shown: a side question's answer reads as one. */
