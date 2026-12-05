@@ -796,5 +796,7 @@ flow("a Worker's conversation cut back to its last page while followed does not 
 
   // A wheel turned up leaves the end, also when the thread is too short to scroll: reaching the top loads it again.
   await app.evaluate("document.querySelector('#ws-thread').dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true })); return 1;");
-  await app.until(has('Line 100.'), 'the earlier page loaded once the wheel went up');
+  // A window off screen draws a frame, and so tells the top's watch, only when the page changes (as harness capture does).
+  await app.until(`document.body.style.opacity = document.body.style.opacity ? '' : '0.999'; return ${has('Line 100.')};`, 'the earlier page loaded once the wheel went up');
+  await app.evaluate("document.body.style.opacity = ''; return 1;");
 });
