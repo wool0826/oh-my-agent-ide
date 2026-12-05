@@ -10,6 +10,7 @@ import { issueMessage } from '../shared/issues';
 import { jiraMessage } from '../shared/jira';
 import { bundleMergeOrder, openBundles } from '../shared/bundle';
 import { normalizeQuickKey } from '../shared/quickKey';
+import { viewerKind } from '../shared/viewer';
 import { cleanTime, typedTime } from '../shared/notifyRules';
 import { rovingIndex } from '../shared/roving';
 import { focusAfter, listStep } from '../shared/insPanes';
@@ -59,6 +60,7 @@ import { closePublish, copyExport, exportMenuHtml, exportPartChanged, openPublis
 import { closeSkillPr, openSkillPr, skillGo, skillNameTyped, skillPicked, skillPrOpen } from './ui/skillPr';
 import { applyPanels, bindSideRail, boardRail, closeDrawer, jumpTo, pingDecisions, hideUsagePop, hideUsageSoon, hoverUsage, renderAccountsOff, renderSidebar, renderUsage, showIns, showUsagePop, togglePanel, toggleUsagePin, usagePop } from './ui/sidebar';
 import { initResize } from './ui/resize';
+import { initViewer, syncViewer, viewerClick, viewerOpen } from './ui/viewer';
 import { initTraySize } from './ui/tray';
 import { toggleTurn } from './ui/timeline';
 import { initSwipe } from './ui/swipe';
@@ -103,6 +105,7 @@ export function setView(v: View) {
   document.querySelectorAll<HTMLButtonElement>('#views button').forEach((b) => { b.setAttribute('aria-selected', String(b.dataset.v === v)); b.tabIndex = b.dataset.v === v ? 0 : -1; });
   document.querySelectorAll<HTMLElement>('.view').forEach((el) => { el.hidden = el.dataset.view !== v; });
   if (v === 'memory') void loadMemory();
+  syncViewer();
   renderAll(true);
   // The focus left in the view just hidden (or on nothing) goes to the board's start card; one on the view tabs stays.
   // Again a frame later: the hidden view's control can still hold it at the first try.
@@ -847,7 +850,9 @@ export async function act(el: HTMLElement, e: Event) {
       getSelection()?.removeAllRanges();
       await call('open:external', el.dataset.href); break;
     case 'copy-url': await navigator.clipboard.writeText(el.dataset.href ?? '').then(() => toast(t('sel.copied')), () => toast(t('copy.failed'), true)); break;
-    case 'open-file': e.preventDefault(); await call('open:path', el.dataset.path); break;
+    // Ctrl/⌘+click on a .md or .html file opens it rendered beside the chat (T-0267); a plain click, in its app.
+    case 'open-file': e.preventDefault(); if (viewerClick(e) && viewerKind(el.dataset.path)) await viewerOpen(el.dataset.path!); else await call('open:path', el.dataset.path); break;
+    case 'vw-open': await viewerOpen(el.dataset.path ?? ''); break;
     case 'reveal': e.preventDefault(); await call('reveal:path', el.dataset.path); break;
     case 'att-reveal': e.preventDefault(); await call('attach:reveal', el.dataset.path); break;
     case 'unattach': {
@@ -1119,9 +1124,14 @@ function openFileMenu(row: HTMLElement, x: MenuAt, y: MenuAt) {
   const p = esc(row.dataset.path ?? ''), gone = row.classList.contains('gone');
   const item = (action: string, icon: string, label: string, attrs = '') => `<button class="menu-item" role="menuitem" data-action="${action}"${attrs} data-close>${sym(icon)}<span>${esc(label)}</span></button>`;
   menu.dataset.for = 'file';
-  menu.innerHTML = (gone ? '' : item('open-file', 's-open', t('files.open'), ` data-path="${p}"`) + item('reveal', 's-folder', revealLabel(), ` data-path="${p}"`))
+  // A .md or .html file opens in the viewer too, with its key (T-0267); a chip in a result card knows its task by its path.
+  const task = row.dataset.task ? { id: row.dataset.task, workerId: row.dataset.worker ?? '' } : S!.tasks.find((x) => x.files.includes(row.dataset.path ?? ''));
+  const view = !gone && viewerKind(row.dataset.path)
+    ? `<button class="menu-item" role="menuitem" data-action="vw-open" data-path="${p}" data-close>${sym('s-viewer')}<span>${esc(t('viewer.open'))}</span><small>${esc(t('viewer.clickKey', { mod: isMac ? '⌘' : 'Ctrl' }))}</small></button>`
+    : '';
+  menu.innerHTML = (gone ? '' : item('open-file', 's-open', t('files.open'), ` data-path="${p}"`) + view + item('reveal', 's-folder', revealLabel(), ` data-path="${p}"`))
     + item('copy-url', 's-copy', t('open.copyPath'), ` data-href="${p}"`)
-    + item('file-result', 's-chat', t('files.toResult'), ` data-id="${esc(row.dataset.task ?? '')}" data-worker="${esc(row.dataset.worker ?? '')}"`);
+    + (task ? item('file-result', 's-chat', t('files.toResult'), ` data-id="${esc(task.id)}" data-worker="${esc(task.workerId ?? '')}"`) : '');
   openCtxMenu(x, y);
 }
 /** An attached file's menu (T-0230): show it in Explorer or Finder, copy its path. */
@@ -1411,6 +1421,7 @@ export function init() {
   // Before the first paint, so a sidebar that was put away does not animate shut at launch.
   applyPanels();
   initResize();
+  initViewer();
   initTraySize();
   installStrips();
   initSwipe($('#chat-ins'), (nav) => clearOne(nav.startsWith('aa:') ? 'auto' : 'result', nav.slice(nav.indexOf(':') + 1)));
@@ -1810,6 +1821,14 @@ export function init() {
       e.preventDefault();
       const r = att.getBoundingClientRect();
       openAttachMenu(att.dataset.path ?? '', e.clientX || r.left + 16, e.clientY || r.bottom);
+      return;
+    }
+    // A file chip or link (a result card's, a Worker's) has the file's menu, not that of the card around it (T-0267).
+    const chip = (e.target as HTMLElement).closest<HTMLElement>('[data-action="open-file"][data-path]:not([data-ctx])');
+    if (chip && !menu.contains(chip)) {
+      e.preventDefault();
+      const r = chip.getBoundingClientRect();
+      openFileMenu(chip, e.clientX || r.left + 16, e.clientY || r.bottom);
       return;
     }
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-ctx="aa"], [data-ctx="worker"], [data-ctx="queue"], [data-ctx="result"], [data-ctx="file"]');

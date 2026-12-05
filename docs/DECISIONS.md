@@ -2022,3 +2022,20 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
    - An untitled artifact shows the first 6 characters of its id beside its host, so two can be told apart.
    - Rejected: dropping every prose artifact (breaks T-0089 reports without LINK: lines); unifying `/artifact/{id}` with
      `/code/artifact/{uuid}` (needs the server). A second PR of the same task stays a plain link for now (state chips per PR is a separate task).
+
+353. **Ctrl/⌘+click on a reported .md or .html file opens it rendered in a document viewer beside the chat (T-0267).**
+   - Layout is option C of the T-0264 mock-up: rail | chat (430 px, resizable, `oma.viewChatW`) | viewer with a list of open
+     files. While it shows, the left sidebar keeps to its rail and the right one is a drawer, without touching the saved
+     choices. Below 944 px (`viewerLayout`) the viewer takes the chat's place, with a back-to-chat button and a file dropdown.
+   - A plain click still opens the file in its app. Every `[data-action="open-file"]` (result chips, Files rows, Worker links)
+     takes the key; the file menu gains "Open in viewer" with its key, and result chips now get the file menu.
+   - Main reads only a file a task reported (`knownFile`), after `realpath`, with the extension checked before and after, at
+     most 2 MB. Markdown goes through the escaping `mdHtml`, so HTML in it shows as text.
+   - HTML goes into `<iframe sandbox="allow-same-origin" srcdoc>` with a CSP meta first (`default-src 'none'`, inline styles
+     and `data:` images only), its own meta/base tags removed. Images in its own folder are inlined as `data:`; nothing else loads.
+     `allow-same-origin` without `allow-scripts` only lets the page catch link clicks (web links open in the browser, others do
+     nothing); no script runs in the frame. `will-frame-navigate` stops any frame navigation as a second guard.
+   - Rejected: `sandbox=""` (links do nothing, and Electron never hands an opaque frame's link or popup to the app);
+     `allow-popups` + `<base target=_blank>` (same: the window-open handler is not called); a markdown library (the app's own
+     escaping renderer is already tested); restoring open files after a restart.
+   - Find uses the CSS Custom Highlight API in markdown and source; it is off for a rendered HTML page.

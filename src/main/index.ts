@@ -217,6 +217,12 @@ function createWindow() {
     e.preventDefault();
     if (/^https?:/.test(url)) void shell.openExternal(url);
   });
+  // The document viewer's HTML frame (T-0267) never navigates: its own document is a srcdoc. A link the user clicks is
+  // opened outside by the viewer itself; nothing opens here, so the document cannot open a page on its own.
+  win.webContents.on('will-frame-navigate', (e) => {
+    if (e.isMainFrame || /^about:(srcdoc|blank)$/.test(e.url)) return;
+    e.preventDefault();
+  });
 }
 
 async function boot() {

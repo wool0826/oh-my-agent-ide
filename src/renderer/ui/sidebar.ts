@@ -32,6 +32,7 @@ import { queueCtx } from './workers';
 import { shownStalled } from '../../shared/stall';
 import { badgeText } from '../../shared/waiting';
 import { afterQueueDrawn } from './queue';
+import { viewerShown } from './viewer';
 import { OWN_HEAD, SIDE_GLYPH, SIDE_RAIL, railBadge, sectionAt, type SideSec } from '../../shared/sideRail';
 
 export function workerIcon(w: Worker) {
@@ -808,7 +809,9 @@ export function showIns() {
  * user's stored choice when the window is wide again. Returns whether anything changed.
  */
 export function applyNarrow(): boolean {
-  const n = narrowLayout($('#win').clientWidth || window.innerWidth);
+  // With the document viewer open (T-0267) the left sidebar keeps to its rail and the right one is a drawer, as in a
+  // narrow window, so the chat and the viewer have the room; the user's own choices come back when it closes.
+  const n = viewerShown() ? { drawer: true, rail: true } : narrowLayout($('#win').clientWidth || window.innerWidth);
   let changed = false;
   if (n.drawer !== ui.drawer) {
     ui.drawer = n.drawer;
