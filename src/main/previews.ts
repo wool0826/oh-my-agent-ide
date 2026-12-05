@@ -52,6 +52,8 @@ function allowed(url: string): boolean {
  * It is destroyed as soon as the picture is taken, or after a few seconds.
  */
 async function drawPage(file: string): Promise<NativeImage> {
+  // A page at a drive's root would have the whole drive as its own folder: not drawn.
+  if (path.dirname(file) === path.parse(file).root) throw new Error('a page at the root of a drive is not drawn');
   const s = closedSession();
   pageRoot = pathToFileURL(path.dirname(file)).toString().toLowerCase().replace(/\/?$/, '/');
   s.webRequest.onBeforeRequest((d, done) => done({ cancel: !allowed(d.url) }));
@@ -64,6 +66,8 @@ async function drawPage(file: string): Promise<NativeImage> {
   try {
     const wc = win.webContents;
     wc.setAudioMuted(true);
+    // Requests are cancelled above; this closes the one way out they do not see.
+    wc.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
     wc.setWindowOpenHandler(() => ({ action: 'deny' }));
     wc.on('will-navigate', (e) => e.preventDefault());
     wc.on('paint', (_e, _dirty, image) => { last = image; });
@@ -124,10 +128,14 @@ async function picture(file: string, how: 'image' | 'page', st: fs.Stats): Promi
     // Let what is waiting on the main process (the window's other calls) go first.
     await new Promise((ok) => setImmediate(ok));
     try {
+      // The same file asked twice while the first waited: made once.
+      if (await fs.promises.access(kept).then(() => true, () => false)) return thumbUrl(name);
       const img = how === 'image' ? readImage(file) : await drawPage(file);
       if (!img) return null;
       await fs.promises.mkdir(dir(), { recursive: true });
-      await fs.promises.writeFile(kept, small(img));
+      // Written beside and renamed, so a picture half written is never served.
+      await fs.promises.writeFile(`${kept}.tmp`, small(img));
+      await fs.promises.rename(`${kept}.tmp`, kept);
       void prune();
       return thumbUrl(name);
     } catch (e) {

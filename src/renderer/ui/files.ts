@@ -74,7 +74,7 @@ function cardHtml(p: string) {
     : !v ? state('load', 's-spin')
       : v.state === 'na' ? state('na', 's-eyeoff')
         : v.state !== 'ok' ? ''
-          : v.how === 'image' || v.how === 'page' ? `<div class="fpp art ${v.how}"><img src="${esc(v.url)}" alt="" draggable="false"></div>`
+          : v.how === 'image' || v.how === 'page' ? `<div class="fpp art ${v.how}" data-path="${esc(p)}"><img src="${esc(v.url)}" alt="" draggable="false"></div>`
             : `<div class="fpp txt">${bodyHtml(v, 9, 9)}</div>`;
   const meta = fileMeta(p, typeof v?.size === 'number' ? sizeText(v.size) : null);
   return `${pv}<div class="pi"><b class="nm">${nameHtml(fileName(p))}</b><span class="pd">${esc(folderOf(p))}</span>${meta ? `<span class="pmeta">${esc(meta)}</span>` : ''}</div>`;
@@ -140,14 +140,15 @@ function watchTiles() {
 // A kept picture that is gone (pruned, or the folder was emptied): the tile asks again and shows its state meanwhile.
 document.addEventListener('error', (e) => {
   const img = e.target instanceof HTMLImageElement ? e.target : null;
-  const tile = img?.closest<HTMLElement>('#chat-ins .ftile');
-  const p = tile?.dataset.path;
+  // The hover card's larger picture is the same kept file: the card is drawn again from what the tile gets.
+  const card = img?.closest<HTMLElement>('#tip .fpp');
+  const p = (card ?? img?.closest<HTMLElement>('#chat-ins .ftile'))?.dataset.path;
   const had = p ? previews.get(p) : undefined;
   if (!img || !p || had?.state !== 'ok' || (had.how !== 'image' && had.how !== 'page')) return;
   // The file itself did not load as a picture: asking again would only fail again.
-  if (thumbName(had.url) === null) { previews.set(p, { state: 'na', size: had.size }); img.parentElement!.outerHTML = stateBox('na'); return; }
+  if (thumbName(had.url) === null) { previews.set(p, { state: 'na', size: had.size }); if (!card) img.parentElement!.outerHTML = stateBox('na'); return; }
   previews.drop(p);
-  img.parentElement!.outerHTML = stateBox('load');
+  if (card) { img.remove(); const pv = document.querySelector<HTMLElement>(`#chat-ins .ftile[data-path="${CSS.escape(p)}"] .pv`); if (pv) pv.outerHTML = stateBox('load'); } else img.parentElement!.outerHTML = stateBox('load');
   ask(p);
 }, true);
 

@@ -813,10 +813,10 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .ftile .tn > .nm { font-size: var(--fs-caption); font-weight: var(--fw-semibold); }
 .ftile .tn > span { display: flex; align-items: center; gap: var(--space-4); min-width: 0; font-size: var(--fs-caption2); color: var(--text-secondary); }
 .ftile .tn > span > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.facts { position: absolute; top: var(--space-4); right: var(--space-4); display: flex; gap: var(--space-2); }
-.facts .f-act { opacity: 0; background: var(--surface-overlay-solid); box-shadow: 0 0 0 .5px var(--border-default); color: var(--text-primary); }
+.ftile .facts { position: absolute; top: var(--space-4); right: var(--space-4); display: flex; gap: var(--space-2); }
+.ftile .facts .f-act { opacity: 0; background: var(--surface-overlay-solid); box-shadow: 0 0 0 .5px var(--border-default); color: var(--text-primary); }
 .ftile:is(:hover, :focus-visible, :focus-within) .f-act { opacity: 1; }
-.facts .pill { background: var(--surface-overlay-solid); }
+.ftile .facts .pill { background: var(--surface-overlay-solid); }
 .ftile.gone .nm { color: var(--text-tertiary); text-decoration: line-through; }
 .ftile.gone .pv, .ftile.gone .tn .sym { color: var(--text-tertiary); }
 .fpp { border-radius: var(--radius-sm); overflow: hidden; background: var(--surface-sunken); box-shadow: var(--rim-subtle); }
