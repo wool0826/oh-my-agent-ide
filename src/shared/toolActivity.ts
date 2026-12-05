@@ -120,30 +120,9 @@ export function turnPlaces(lineTs: string[], turns: ToolTurn[], whole: boolean):
   return out;
 }
 
-/** One line of a Worker's conversation as the log view reads it (`workerLogLines`). */
-export interface ToolLogLine { from: string; text: string; ts: string }
-
-/**
- * A Worker's conversation and its tool calls as plain lines for the log view, in time order: the user's words start
- * with "> ", the Dispatcher's with "» ", the Worker's stand as they are; a tool call is indented with its time, its
- * name and summary, and "✗" and its error when it failed. Blank lines split the items; a run of calls stays together.
- */
-export function workerLogLines(log: ToolLogLine[], calls: ToolCall[], clock: (ts: string) => string): string[] {
-  type Row = { ts: string; tool: boolean; lines: string[] };
-  const rows: Row[] = log.map((l) => {
-    const one = l.text.replace(/\s*\n\s*/g, ' ').trim();
-    const line = l.from === 'user' ? `> ${l.text.trim()}` : l.from === 'dispatcher' ? `» ${l.text.trim()}` : l.from === 'worker' ? l.text.trim() : `  ${clock(l.ts)}  ${one}`;
-    return { ts: l.ts, tool: false, lines: [line] };
-  });
-  for (const c of calls) rows.push({ ts: c.at, tool: true, lines: [`  ${clock(c.at)}  ${c.name}  ${c.summary}`, ...(c.err ? [`        ✗ ${c.err}`] : [])] });
-  // Stable: a call and a line at the same time keep the line first.
-  rows.sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0));
-  const out: string[] = [];
-  rows.forEach((r, i) => {
-    if (out.length && !(r.tool && rows[i - 1].tool)) out.push('');
-    out.push(...r.lines);
-  });
-  return out;
+/** When a call started and how long it took ("12:01 · 2.3s"); only the start while it runs. `clock` writes the start. */
+export function callTime(c: ToolCall, clock: (ts: string) => string): string {
+  return c.end ? `${clock(c.at)} · ${shellTook(Math.max(0, Date.parse(c.end) - Date.parse(c.at)))}` : clock(c.at);
 }
 
 export type ToolKind ='read' | 'edit' | 'run' | 'search' | 'web' | 'agent' | 'other';

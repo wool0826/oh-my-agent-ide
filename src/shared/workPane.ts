@@ -25,30 +25,3 @@ export function paneTaskOrder<T extends { st: HandoutState; at: string }>(rows: 
   const rank = (s: HandoutState) => HANDOUT_ORDER.indexOf(s);
   return rows.slice().sort((a, b) => rank(a.st) - rank(b.st) || Date.parse(b.at) - Date.parse(a.at));
 }
-
-/** One chat item as the log view reads it (`chatLogLines`). */
-export interface LogItem { kind: string; text: string; ts: string; shell?: { cmd: string; code: number | null; running?: boolean } }
-
-/**
- * The chat as plain lines for the log view: the user's words start with "> ", the Dispatcher's stand as they are, a
- * decision with "✓", an error with "!", a shell run with "$" and its exit; events and the rest are indented with their
- * time. `clock` writes an item's time; blank lines split the items.
- */
-export function chatLogLines(items: LogItem[], clock: (ts: string) => string): string[] {
-  const out: string[] = [];
-  for (const c of items) {
-    const one = c.text.replace(/\s*\n\s*/g, ' ').trim();
-    let line: string;
-    switch (c.kind) {
-      case 'user': line = `> ${c.text.trim()}`; break;
-      case 'dispatcher': line = c.text.trim(); break;
-      case 'decision': line = `✓ ${one}`; break;
-      case 'error': line = `! ${one}`; break;
-      case 'shell': line = c.shell ? `$ ${c.shell.cmd.split('\n')[0]}${c.shell.running ? '' : `  exit ${c.shell.code ?? '?'}`}` : `$ ${one}`; break;
-      default: line = `  ${clock(c.ts)}  ${one}`;
-    }
-    if (out.length) out.push('');
-    out.push(line);
-  }
-  return out;
-}

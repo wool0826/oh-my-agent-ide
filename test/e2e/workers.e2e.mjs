@@ -678,6 +678,10 @@ flow("the work pane beside a Worker: a turn's tool calls are one chip that rings
   const calls = JSON.parse(await app.evaluate("return JSON.stringify([...document.querySelectorAll('#wk-ins .pane-hit .wp-call')].map((r) => [r.querySelector('b').innerText, r.querySelector('.wp-arg').innerText, r.classList.contains('err')]));"));
   assert.deepEqual(calls, [['Read', 'src/tax.ts', false], ['Bash', '$ npm test', true], ['Write', 'src/tax.ts', false], ['Write', 'notes/tax.md', false]]);
   assert.equal(await app.evaluate("document.querySelector('#wk-ins .wp-call.err .pill').innerText.trim()"), 'exit 1');
+  // Each call with when it started and how long it took (what the composer's Log button showed before T-0269).
+  const times = JSON.parse(await app.evaluate("return JSON.stringify([...document.querySelectorAll('#wk-ins .pane-hit .wp-call .wp-tm')].map((e) => e.innerText.trim()));"));
+  assert.equal(times.length, 4);
+  for (const tm of times) assert.match(tm, /^\d\d:\d\d · \d/);
   assert.match(await app.evaluate("document.querySelector('#wk-ins .pane-hit .wp-th').innerText.split(/\\s+/).join(' ')"), /^Turn 1 \d\d:\d\d · 1 failed · \d/);
   assert.equal(await app.evaluate(`const g = document.createElement('section'); g.className = 'group wp-turn'; document.querySelector('#wk-ins .wp-body').append(g);
     const same = getComputedStyle(document.querySelector('#wk-ins .pane-hit')).backgroundColor === getComputedStyle(g).backgroundColor; g.remove(); return same;`), true, 'a ring, no fill');
@@ -703,15 +707,10 @@ flow("the work pane beside a Worker: a turn's tool calls are one chip that rings
   await app.until("!!document.querySelector('#wk-ins .wp-fl')", 'the file row');
   assert.equal(await app.evaluate("document.querySelector('#wk-ins .wp-fl').innerText.trim()"), 'tax.md');
 
-  // The log: the conversation with the calls, the failure under its call; the thread comes back.
+  // Back to the thread: the composer has no Log button (T-0269).
   await app.click('#ws-back');
-  await app.click('#ws-logbtn');
-  await app.until("!document.querySelector('#ws-log').hidden && document.querySelector('#ws-thread').hidden", 'the log shown');
-  const log = await app.evaluate("document.querySelector('#ws-log').textContent");
-  assert.match(log, /^ {2}\d\d:\d\d {2}Bash {2}\$ npm test\n {8}✗ exit 1$/m);
-  assert.match(log, /^ {2}\d\d:\d\d {2}Read {2}src\/tax\.ts$/m);
-  await app.click('#ws-logbtn');
-  await app.until("document.querySelector('#ws-log').hidden && !document.querySelector('#ws-thread').hidden", 'the thread back');
+  await app.until("!document.querySelector('#ws-thread').hidden", 'the thread back');
+  assert.equal(await app.evaluate("!!document.querySelector('#ws-logbtn, #ws-log, #chat-logbtn, #chat-log')"), false);
 
   // A narrow window: the pane's rows stay inside it.
   await app.click(CHIP);

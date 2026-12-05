@@ -2076,3 +2076,10 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
    - The chat header gets an Events only toggle (icon button beside Log): only event lines and their pinned rows show;
      with none, an empty state. Not saved across restarts.
    - Rejected: keeping the sidebar Events list as well (the same events twice); a filter menu by kind (not in the mock-up).
+
+358. **Neither composer has a Log button; a turn chip's Activity shows each call's start and time taken, and the whole error** (T-0269, replaces 340 and the Worker log of 341).
+   - The user found the Log button unneeded once the conversation shows its tool calls. What it showed is still on screen:
+     the words in the thread, each call's tool, start and time taken (`callTime` in `shared/toolActivity.ts`) and error in Activity;
+     the Dispatcher's decisions, errors, shell runs and events are already in its thread.
+   - An error longer than the pill shows in full under its call; a short one stays in the pill only.
+   - Rejected: start and end as two clock times (the end is the same minute for most calls; time taken says more).

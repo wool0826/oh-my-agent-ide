@@ -37,7 +37,7 @@ import { markBtnHtml } from './marks';
 import { lineHash } from '../../shared/bookmarks';
 import { panesShown, renderPair } from './split';
 import { setTray } from './tray';
-import { burstHtml, loadTools, renderWsLog, toolsKey, turnBursts, wpBodyHtml, wpTabsHtml } from './workerPane';
+import { burstHtml, loadTools, toolsKey, turnBursts, wpBodyHtml, wpTabsHtml } from './workerPane';
 import { lineDot, railTimes, timelineTurns, toolsDot, turnOpen, type TlDot } from '../../shared/workerTimeline';
 import { turnChosen } from './timeline';
 
@@ -299,7 +299,6 @@ export function renderSession(force = false, older = false) {
   $('#ws-thread').hidden = ui.wTab !== 'chat';
   $('#ws-diff').hidden = ui.wTab !== 'changes';
   $('#ws-sum').hidden = ui.wTab !== 'summary';
-  renderWsLog();
   if (ui.wTab === 'changes') { if (force || !ui.diffs.has(w.id)) renderDiff(w); return; }
   if (ui.wTab === 'summary') { renderSummary(w); return; }
   const log = ui.logs.get(w.id) ?? [];
