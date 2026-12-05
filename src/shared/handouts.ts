@@ -58,13 +58,6 @@ export function taskPill(x: Pick<Task, 'status' | 'prUrl' | 'prState'>, st: Hand
   return STATE_PILL[st];
 }
 
-/** The order the heading names the states in: what needs the user first. */
-export const HANDOUT_ORDER: HandoutState[] = ['ask', 'failed', 'run', 'queued', 'done', 'stopped'];
-
-export function handoutCounts(states: HandoutState[]): [HandoutState, number][] {
-  return HANDOUT_ORDER.map((s): [HandoutState, number] => [s, states.filter((x) => x === s).length]).filter(([, n]) => n > 0);
-}
-
 /** Nothing left to follow: every task finished or was stopped. A failure keeps the block open. */
 export function handoutSettled(states: HandoutState[]): boolean {
   return states.length > 0 && states.every((s) => s === 'done' || s === 'stopped');

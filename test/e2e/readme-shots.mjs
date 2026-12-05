@@ -57,7 +57,7 @@ async function still(app) {
   await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await app.size(W, H);
   await app.cdp('Page.reload', { ignoreCache: true });
-  await app.until(`!!document.querySelector('#ins-tab-tasks') && !!document.getElementById('e2e-still') && innerWidth === ${W}`, `the still window at ${W}×${H}`);
+  await app.until(`!!document.querySelector('#ins-tab-results') && !!document.getElementById('e2e-still') && innerWidth === ${W}`, `the still window at ${W}×${H}`);
 }
 
 // What only the fake agents need is not drawn: the "@fake" lines of a message (with their paths on this computer)

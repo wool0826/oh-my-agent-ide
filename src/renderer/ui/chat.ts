@@ -5,11 +5,11 @@ import type { AutoAnswer, ChatItem, Decision, MemorySuggestion, RiskTag, Task } 
 import { ALLOW, ALLOW_TASK, DENY } from '../../shared/types';
 import { stepView } from '../../shared/steps';
 import { taskMinutes } from '../../shared/workerSummary';
-import { askLine, lastFailed, plainStatus, stepText } from '../../shared/workerState';
+import { lastFailed, plainStatus, stepText } from '../../shared/workerState';
 import { dayWord, keepPick } from '../../shared/insPanes';
-import { handoutCounts, handoutFolded, handoutRuns, handoutState, isHandout, runTasks, taskPill, type HandoutState } from '../../shared/handouts';
+import { handoutFolded, handoutRuns, handoutState, isHandout, runTasks, taskPill, type HandoutState } from '../../shared/handouts';
 import { EV_KINDS, TONE_COLOR, evBadge, eventBlocks, isEventLine, type ChatEv, type EvBlock, type EvIcon, type EvTone } from '../../shared/chatEvents';
-import { chipSplit, paneTaskOrder, type PaneTab } from '../../shared/workPane';
+import { chipSplit } from '../../shared/workPane';
 import { type Key } from '../../shared/i18n';
 import { hasSpend, spendVars, type Spend } from '../../shared/spend';
 import { cardLinks, linkify, type ReportLink } from '../../shared/linkify';
@@ -32,7 +32,7 @@ import { promptsHtml } from './prompts';
 import { renderRail } from './rail';
 import { drawAfterSwipe } from './swipe';
 import { COMPACT_AT, CONTEXT_WINDOW } from '../../shared/context';
-import { CHAT_SNAPSHOT, PAGE, pagesFor, threadStart } from '../../shared/paging';
+import { CHAT_SNAPSHOT, PAGE, threadStart } from '../../shared/paging';
 import { canStop } from '../../shared/canStop';
 import { branchLayout, canRoot, isReport, threadIndex } from '../../shared/thread';
 import { parseReply, replyExcerpt } from '../../shared/reply';
@@ -43,7 +43,7 @@ import { shellBlockHtml, shellKey } from './shell';
 import { fileChips, placeAttached, sentFiles, shotsOf } from './shotview';
 import { strip, syncStrip } from './strip';
 import { planPaste } from '../../shared/paste';
-import { $, ago, announce, base, call, esc, hhmm, ic, ide, inline, k, keepInputs, lang, locale, markLoading, md, modelLabel, nameHtml, NEW_FROM, markReplyTarget, olderBtn, oneLine, paged, pillTone, prNum, replyable, ring, S, sentMentions, shownOf, setThread, stoppedTask, sym, t, task, taskLabel, taskStatus, toast, tryCall, ui, unmarkLoading, userText, watchTop, when, worker, workerTask } from './core';
+import { $, ago, announce, base, call, esc, hhmm, ic, ide, inline, k, keepInputs, lang, locale, markLoading, md, modelLabel, nameHtml, NEW_FROM, markReplyTarget, olderBtn, oneLine, paged, pillTone, prNum, replyable, ring, S, sentMentions, setThread, stoppedTask, sym, t, task, taskLabel, taskStatus, toast, tryCall, ui, unmarkLoading, userText, watchTop, when, worker, workerTask } from './core';
 import { jumpAfterDraw, jumpHasFocus } from './jump';
 import { setTip } from './tip';
 import { segc, syncSegs } from './settings';
@@ -252,73 +252,27 @@ function handoutKey() {
   return [...runs.values()].map((run) => handoutRows(run).map(({ x, d, st }) => `${x.id}${st}${d?.id ?? ''}${stepView(x)?.done ?? ''}`).join()).join('|');
 }
 
-type HandRow = ReturnType<typeof handoutRows>[number];
-
-/** A task's state as its pill says it: after a merge or with its PR open, or else the hand-out's word. */
-const handPill = ({ x, st }: HandRow): [string, Key] => taskPill(x, st);
-
-/** Where a task stands in a few words: the question waiting, the step it is on, the task it waits for, its PR. */
-function handDetail({ x, d, st }: HandRow) {
-  const v = stepView(x);
-  return st === 'ask' && d ? oneLine(askLine(d), 100)
-    : st === 'run' && v && !v.allDone ? stepText(t, v)
-    : st === 'failed' && v && !v.allDone ? stepText(t, v, true)
-    : st === 'queued' ? taskLabel(x)
-    : st === 'done' && x.prUrl ? `PR #${prNum(x.prUrl)}` : '';
-}
-
 /** The chevron that ends a chip. */
 const CHEV = '<svg class="chev" aria-hidden="true"><use href="#s-chev"/></svg>';
 
 /**
- * A one-line chip in the thread for what the work pane lists (chat option C, T-0254): it opens that item of the rail
- * and rings the rows it stands for (`ids`). `tone` colours its icon when one of them needs the user.
+ * A run of hand-outs as one line per task: its state's icon and its title (T-0273). The line opens the task in its
+ * Worker's Summary, or the queued task when no Worker has it yet.
  */
-function chipHtml(tab: PaneTab, icon: string, label: string, sum: string, ids: string[], tone: EvTone = '') {
-  return `<button type="button" class="c-act" data-action="pane-go" data-v="${tab}" data-ids="${esc(ids.join(' '))}">${sym(icon, TONE_COLOR[tone])}<b>${esc(label)}</b>${sum ? `<span class="c-sum">${sum}</span>` : ''}${CHEV}</button>`;
-}
-
-/** A run of hand-outs as one chip: how many tasks and where they stand; their rows are in the pane's Tasks. */
 function handoutHtml(c: ChatItem) {
   const run = runs.get(c.id) ?? [c];
   const rows = handoutRows(run);
   if (!rows.length) return run.map((e) => `<span class="event">${sym('s-cpu', 'c-blue')}<span>${linkify(esc(e.text))}</span></span>`).join('');
-  const states = rows.map((r) => r.st);
-  const sum = handoutCounts(states).map(([s, n]) => t(`ho.${s}` as Key, { n })).join(' · ');
-  const tone: EvTone = states.includes('ask') ? 'warning' : states.includes('failed') ? 'danger' : 'accent';
-  return chipHtml('tasks', 's-cpu', t('chip.tasks', { n: rows.length }), esc(sum), rows.map((r) => r.x.id), tone);
-}
-
-/** A task as a row of the pane's Tasks: its state, title, id, Worker and repository, where it stands, its Worker. */
-function paneTaskHtml(r: HandRow) {
-  const { x, st } = r;
-  const w = worker(x.workerId);
-  const [cls, label] = handPill(r);
-  const sub = [x.id, x.workerId, w?.repo ?? t('general'), handDetail(r)].filter(Boolean).join(' · ');
-  const open = w ? iconBtn('s-chat', t('chat.viewWorker', { id: w.id }), `data-action="open-worker" data-id="${esc(w.id)}"`) : '';
-  return `<div class="ptask${ui.paneHit.has(x.id) ? ' pane-hit' : ''}" data-task="${esc(x.id)}" data-nav="task:${esc(x.id)}" tabindex="-1"><span class="tile">${ic(...HAND_ICON[st])}</span><span class="body"><span class="res-t"><b>${esc(x.title)}</b><span class="pill"${pillTone(cls)}>${t(label)}</span></span><small class="rmeta">${esc(sub)}</small></span><span class="row-acts">${open}</span></div>`;
-}
-
-/** Every task, in the order to look at them (shared/workPane.ts). */
-function paneTaskRows(): (HandRow & { at: string })[] {
-  const pending = S!.decisions.filter((d) => d.status === 'pending');
-  return paneTaskOrder(S!.tasks.map((x) => {
-    const d = pending.find((p) => p.taskId === x.id) ?? null;
-    return { x, d, st: handoutState(x, !!d), at: x.updatedAt };
-  }));
+  return `<div class="c-tasks">${rows.map(({ x, st }) => {
+    const state = t(taskPill(x, st)[1]);
+    return `<button type="button" class="c-act" data-action="task-go" data-id="${esc(x.id)}" aria-label="${esc(`${x.title} · ${state}`)}" data-tip="${esc(`${x.id} · ${state}`)}">${ic(...HAND_ICON[st])}<b>${esc(x.title)}</b>${CHEV}</button>`;
+  }).join('')}</div>`;
 }
 
 /** An empty pane while decisions wait: they are in the tray; the button goes to the first. */
 function waitingPane() {
   const waiting = S!.decisions.filter((d) => d.status === 'pending').length;
   return waiting ? `<div class="allclear"><svg class="big" aria-hidden="true"><use href="#s-bell"/></svg><b>${t('ins.decisions')}</b><button class="goto" data-action="next-waiting">${sym('s-bell')}${waiting}</button></div>` : '';
-}
-
-/** The pane's Tasks. */
-function paneTasksHtml() {
-  const list = paged('tasks', paneTaskRows(), PAGE.tasks);
-  if (list.items.length) return `<div class="sect"><div class="group">${list.items.map(paneTaskHtml).join('')}${list.more}</div></div>`;
-  return waitingPane() || emptyPane('s-cpu', 'pane.noTasks');
 }
 
 /** A rail item with nothing in it. */
@@ -1216,11 +1170,7 @@ export function awayHtml() {
     <div class="group"><div class="mini away-counts">${counts}</div>${rows.map(({ task: x, kind }) => `<div tabindex="-1" role="button" class="mini away-row" data-action="open-worker" data-id="${esc(x.workerId ?? '')}" data-focus="away:${esc(x.id)}" data-nav="away:${esc(x.id)}"><b>${esc(x.title)}</b><span class="away-m"><span>${esc(x.workerId ?? '')}${x.prUrl ? ` · PR #${prNum(x.prUrl)}` : ''}</span><i class="pill" data-tone="${pill[kind][0]}">${pill[kind][1]}</i></span></div>`).join('')}${total > rows.length ? `<div class="mini"><span>${t('away.more', { n: total - rows.length })}</span></div>` : ''}</div></div>`;
 }
 
-/** The rail item the ringed rows were picked for: another item lets the ring go, however it was picked. */
-let hitTab: string | null = null;
-
 export function renderChatInspector() {
-  if (ui.paneHit.size && hitTab !== ui.insTab) ui.paneHit = new Set();
   // Not under a row being swiped: drawn once it is let go.
   if (!drawAfterSwipe(renderChatInspector)) return;
   const s = S!;
@@ -1241,8 +1191,6 @@ export function renderChatInspector() {
     if (ui.insTab === 'script') return draw(scriptsHtml());
     if (ui.insTab === 'files') return draw(filesHtml(renderChatInspector));
     if (ui.insTab === 'mark') return draw(marksHtml(renderChatInspector));
-    // The Dispatcher's work (chat option C, T-0254); decisions are in the tray over the composer (renderChatTray).
-    if (ui.insTab === 'tasks') return draw(paneTasksHtml());
     if (ui.insTab === 'answers') {
       const autos = paged('autos', visibleAutos(), PAGE.autos);
       return draw(autos.items.length ? `<div class="sect"><div class="ins-h"><b role="heading" aria-level="2">${t('ins.auto')}</b><span class="gap"></span>${clearAllHtml('auto')}</div><div class="group">${autos.items.map(aaHtml).join('')}${autos.more}</div></div>` : emptyPane('s-bolt', 'pane.noAnswers'));
@@ -1275,24 +1223,6 @@ export function renderChatInspector() {
   if (nav && (!document.activeElement || document.activeElement === document.body)) navItems(root).find((x) => x.dataset.nav === nav)?.focus({ preventScroll: true });
   rove(root);
   syncSegs(root);
-}
-
-/**
- * Rings the pane's rows a thread chip stands for and brings them into view: a list that holds one past the rows shown
- * shows down to it (T-0254).
- */
-export function showPaneRows(ids: Set<string>) {
-  ui.paneHit = ids;
-  hitTab = ui.insTab;
-  const tab = ui.insTab;
-  if (tab === 'tasks') {
-    const list = paneTaskRows().map((r) => [r.x.id]);
-    const page = PAGE.tasks;
-    const at = Math.max(-1, ...list.map((row, i) => (row.some((id) => ids.has(id)) ? i : -1)));
-    if (at >= 0) ui.pages.set(tab, pagesFor(at, shownOf(tab, page), page));
-  }
-  renderChatInspector();
-  document.querySelector<HTMLElement>('#chat-ins .pane-hit')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 
 /**

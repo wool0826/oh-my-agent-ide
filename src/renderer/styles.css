@@ -480,6 +480,10 @@ button.ctx .pill { margin-left: var(--space-2); }
 .c-act .evs-n { flex: none; }
 .c-act .chev { flex: none; width: 7px; height: 11px; color: var(--text-tertiary); }
 .evblk > .c-act { align-self: stretch; max-width: none; }
+/* The tasks handed out, one line each: the state's icon and the title, cut to the line (T-0273). */
+.c-tasks { align-self: flex-start; max-width: min(560px, 92%); min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); }
+.c-tasks > .c-act { max-width: 100%; }
+.c-tasks .c-act b { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Events as lines on a rail (option C of item 4 in T-0261): time, the kind's icon on the rail, then what happened and
    what came of it. What it set off hangs under it as a "then" line. */
 .tr4 { display: flex; flex-direction: column; gap: var(--space-8); max-width: 680px; position: relative; }
@@ -559,15 +563,6 @@ a.prn:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus
 .evpair { display: flex; flex-direction: column; padding: var(--space-2) 0; border-radius: var(--radius-lg); background: var(--surface-track); }
 .evpair .evrow + .evrow { padding-left: var(--space-12); }
 .pane-evs .evrow:focus-visible { outline: var(--focus-outline); outline-offset: -2px; }
-.ptask { display: flex; gap: var(--space-10); padding: var(--space-10) var(--space-12); align-items: flex-start; }
-.ptask + .ptask { border-top: .5px solid var(--border-subtle); }
-.ptask .tile { font-size: var(--fs-title); margin-top: 1px; }
-.ptask .body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
-.ptask .res-t { display: flex; align-items: baseline; gap: var(--space-8); }
-.ptask .res-t b { flex: 1; min-width: 0; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ptask .res-t .pill { flex: none; }
-.ptask .rmeta { font-size: var(--fs-caption2); color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ptask:focus-visible { outline: var(--focus-outline); outline-offset: -2px; }
 /* The work pane beside a Worker's conversation (T-0254): its tabs, a turn's calls, a changed file, a file. */
 .wp-tabs .wp-n { font-size: var(--fs-caption2); color: var(--text-tertiary); font-weight: 500; font-variant-numeric: tabular-nums; }
 .wp-body { flex: 1 0 auto; display: flex; flex-direction: column; gap: var(--space-10); }
@@ -921,7 +916,6 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .rail-btn:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 .rail-btn > svg { width: var(--icon-md); height: var(--icon-md); }
 .win:not(.ins-min) .rail-btn[aria-selected="true"] { color: var(--accent-text); box-shadow: 0 0 0 2px var(--accent); }
-.rail-btn .count { position: absolute; top: calc(-1 * var(--space-4)); right: calc(-1 * var(--space-4)); min-width: 16px; padding: 0 var(--space-4); line-height: 16px; }
 #rail-toggle { margin-top: auto; }
 .memo-add { display: flex; gap: var(--space-6); align-items: flex-end; }
 /* One line to start with; Shift+Enter adds lines and the box grows with them. */
@@ -2216,6 +2210,7 @@ main.view:not([hidden]) > :not(.composer):not(.wk-session), .wk-session:not([hid
 .sum-stat small { font-size: var(--fs-caption2); color: var(--text-secondary); }
 .sum-stat b { font-size: var(--fs-body); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sum-task { border-radius: var(--radius-xl); background: var(--surface-card); box-shadow: var(--rim); display: flex; flex-direction: column; }
+.sum-task.pane-hit { box-shadow: inset 0 0 0 2px var(--accent); border-radius: var(--radius-xl); }
 .sum-task header { display: flex; align-items: baseline; gap: var(--space-8); }
 .sum-task header b { flex: 1; min-width: 0; font-size: var(--fs-body); font-weight: 600; overflow-wrap: anywhere; }
 .sum-task header .pill { flex: none; }

@@ -355,6 +355,7 @@ export function renderSummary(w: Worker, root = $('#ws-sum')) {
   const scope = scopeHtml(w.id);
   if (ui.sumScope === 'week') { keepScroll(root, () => { root.innerHTML = `${scope}${weekHtml()}`; }); return; }
   const tasks = w.taskIds.map((id) => task(id)).filter((x): x is Task => !!x);
+  if (ui.sumHit && !w.taskIds.includes(ui.sumHit)) ui.sumHit = null;
   if (!tasks.length) { root.innerHTML = `${scope}<div class="empty-view"><b>${t('sum.none')}</b></div>`; return; }
   const tot = workerTotals(tasks);
   const stat = (label: string, parts: string[]) => `<div class="sum-stat"><small>${label}</small><b>${parts.filter(Boolean).join(' · ') || '–'}</b></div>`;
@@ -371,7 +372,7 @@ export function renderSummary(w: Worker, root = $('#ws-sum')) {
     const parts = resultParts(x, null, `sum:${x.id}`);
     const tn = x.status === 'failed' && !x.stopped ? 'danger' : x.status === 'running' ? 'accent' : x.status === 'pr_open' ? 'pr-open' : x.status === 'done' ? 'success' : '';
     // The result card's zones (decision 319); what was asked and the permissions it took fold inside the body.
-    return `<article class="sum-task" data-task="${esc(x.id)}">${zonesHtml({
+    return `<article class="sum-task${ui.sumHit === x.id ? ' pane-hit' : ''}" data-task="${esc(x.id)}">${zonesHtml({
       head: `<header><b>${esc(x.id)} ${esc(x.title)}</b><span class="pill"${pillTone(tn)}>${taskLabel(x)}</span></header>${meta ? `<small class="sum-meta">${esc(meta)}</small>` : ''}${taskTimeHtml(x)}`,
       body: `<details class="sum-ask"><summary><svg aria-hidden="true"><use href="#s-chev"/></svg>${t('sum.asked')}</summary><div class="sum-prompt">${esc(x.prompt.trim())}</div></details>${x.summary ? `<div class="sum-report">${md(x.summary)}</div>` : ''}${taskPermsHtml(x)}`,
       files: parts.files,

@@ -282,21 +282,26 @@ flow('a result runs again at the back of the queue, Undo takes it out, and edit 
   assert.equal(s.tasks.find((x) => x.id === edited.id).workerId, first.workerId);
 });
 
-flow('the hand-outs of one turn are one chip that opens their rows in the work pane', {}, async (app) => {
+flow('the hand-outs of one turn are a line each that opens the task in its Worker\'s Summary', {}, async (app) => {
   await app.say('@fake task - One\n@@fake result One.\n@fake task - Two\n@@fake permission npm run two\n@@fake result Two.');
-  const CHIP = '#chat-thread .c-act[data-v="tasks"]';
-  await app.until(`document.querySelector('${CHIP}')?.dataset.ids.split(' ').length === 2`, 'one chip for two tasks');
-  assert.equal(await app.evaluate(`document.querySelectorAll('${CHIP}').length`), 1);
-  assert.match(await app.evaluate(`document.querySelector('${CHIP} b').innerText`), /^Tasks 2$/);
-  // While a task asks, the chip is in the warning colour; it opens the pane's Tasks with both rows ringed.
+  const LINE = '#chat-thread .c-tasks > .c-act[data-action="task-go"]';
+  await app.until(`document.querySelectorAll('${LINE}').length === 2`, 'a line for each of the two tasks');
+  assert.equal(await app.evaluate("document.querySelectorAll('#chat-thread .c-tasks').length"), 1);
+  assert.equal(await app.evaluate(`[...document.querySelectorAll('${LINE} b')].map((b) => b.textContent).join('|')`), 'One|Two');
+  // While a task asks, its line has the asking icon; there is no Tasks item on the rail.
   await app.until(`!!document.querySelector('${DEC}')`, 'the permission card');
-  await app.until(`document.querySelector('${CHIP} svg').classList.contains('c-orange')`, 'the chip in the warning colour');
-  await app.click(CHIP);
-  await app.until("document.querySelector('#ins-tab-tasks')?.getAttribute('aria-selected') === 'true' && document.querySelectorAll('#chat-ins .ptask.pane-hit').length === 2", 'the two rows ringed in Tasks');
-  const rows = await app.evaluate("[...document.querySelectorAll('#chat-ins .ptask .res-t b')].map((b) => b.textContent).sort().join('|')");
-  assert.equal(rows, 'One|Two');
+  await app.until(`!!document.querySelector('${LINE}:nth-child(2) .ic.k-ask')`, 'the asking icon on Two');
+  assert.equal(await app.evaluate("!!document.querySelector('#ins-tab-tasks')"), false);
   await app.click(answer('allow'));
   await app.until("return (await window.ide.call('state')).tasks.every((x) => x.status === 'done');", 'both tasks done');
+  await app.until(`document.querySelectorAll('${LINE} .ic.k-done').length === 2`, 'both lines done');
+  // A line opens its Worker's Summary with the task's card ringed.
+  const two = (await app.state()).tasks.find((x) => x.title === 'Two');
+  await app.click(`${LINE}[data-id="${two.id}"]`);
+  await app.until(`!document.querySelector('#ws-sum').hidden && document.querySelector('#ws-sum .sum-task.pane-hit')?.dataset.task === '${two.id}'`, 'Two ringed in its Worker\'s Summary');
+  assert.equal(await app.evaluate("document.querySelectorAll('#ws-sum .sum-task.pane-hit').length"), 1);
+  await app.evaluate("document.querySelector('#ws-sum').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); return 1;");
+  await app.until("!document.querySelector('#ws-sum .pane-hit')", 'the ring gone at the next press');
 });
 
 flow('what is typed for one Worker waits for that Worker while another one is open', {}, async (app) => {

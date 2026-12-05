@@ -247,9 +247,9 @@ flow('the right sidebar\'s rail: every item one press away, in groups, with the 
   const rail = JSON.parse(await app.evaluate(`const r = document.querySelector('#ins-rail');
     return JSON.stringify({ items: [...r.querySelectorAll('#ins-rail-tabs > *')].map((x) => x.matches('[role="tab"]') ? x.dataset.v : '|'),
       named: [...r.querySelectorAll('[role="tab"]')].every((b) => b.getAttribute('aria-label')?.startsWith(b.dataset.tip) && !b.innerText.replace(/[0-9]/g, '').trim()),
-      menus: r.querySelectorAll('[aria-haspopup], .seg').length, badge: document.querySelector('#ins-tab-tasks .count')?.textContent,
+      menus: r.querySelectorAll('[aria-haspopup], .seg').length, badges: r.querySelectorAll('.count').length,
       foot: r.lastElementChild.id, stripToggle: !!document.querySelector('#ins-toggle').getClientRects().length });`));
-  assert.deepEqual(rail, { items: ['tasks', 'results', 'answers', '|', 'memo', 'mark', 'files', '|', 'prompt', 'script', 'auto'], named: true, menus: 0, badge: '1', foot: 'rail-toggle', stripToggle: false });
+  assert.deepEqual(rail, { items: ['results', 'answers', '|', 'memo', 'mark', 'files', '|', 'prompt', 'script', 'auto'], named: true, menus: 0, badges: 0, foot: 'rail-toggle', stripToggle: false });
   // At the window's right edge, past the panel; the chosen item has the ring.
   await app.until("!document.querySelector('#win').getAnimations({ subtree: true }).some((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity)", 'the columns settled');
   const edges = "const r = document.querySelector('#ins-rail').getBoundingClientRect(), p = document.querySelector('#chat-ins').getBoundingClientRect(); return JSON.stringify({ edge: Math.round(innerWidth - r.right), gap: Math.round(r.left - p.right), ring: getComputedStyle(document.querySelector('#ins-rail [aria-selected=\"true\"]')).boxShadow !== 'none' });";
@@ -260,11 +260,11 @@ flow('the right sidebar\'s rail: every item one press away, in groups, with the 
   await app.click('#ins-tab-memo');
   await app.until("!!document.querySelector('#memo-new')", 'the memos');
   assert.equal(await app.evaluate("document.querySelectorAll('#chat-ins .seg').length"), 0);
-  // Put away from the rail's foot, the rail stays with its count and no ring; an item opens the panel again on itself.
+  // Put away from the rail's foot, the rail stays with no ring; an item opens the panel again on itself.
   await app.click('#rail-toggle');
   await app.until("document.querySelector('#win').classList.contains('ins-min')", 'the panel put away');
   await app.until("getComputedStyle(document.querySelector('#ins-rail [aria-selected=\"true\"]')).boxShadow === 'none'", 'no ring with the panel put away');
-  assert.equal(await app.evaluate("const r = document.querySelector('#ins-rail').getBoundingClientRect(); return Math.round(innerWidth - r.right) + ' ' + document.querySelector('#ins-tab-tasks .count')?.textContent"), '8 1');
+  assert.equal(await app.evaluate("const r = document.querySelector('#ins-rail').getBoundingClientRect(); return Math.round(innerWidth - r.right)"), 8);
   await app.click('#ins-tab-files');
   await app.until("!document.querySelector('#win').classList.contains('ins-min') && document.querySelector('#ins-panel')?.getAttribute('aria-labelledby') === 'ins-tab-files'", 'the panel open on Files');
   // The open item's button again puts the panel away; another item's switches with the panel open (T-0256).

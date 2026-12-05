@@ -2083,3 +2083,12 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
      the Dispatcher's decisions, errors, shell runs and events are already in its thread.
    - An error longer than the pill shows in full under its call; a short one stays in the pill only.
    - Rejected: start and end as two clock times (the end is the same minute for most calls; time taken says more).
+
+359. **A run of hand-outs is a line per task in the chat, its state's icon and title, that opens the task in its Worker's Summary; the sidebar has no Tasks item** (T-0273, follows 338 and 357).
+   - The user could not tell from "Tasks n · n done" what was handed out. Each task is now its own line (`.c-tasks`); a click opens
+     its Worker on the Summary with the task's card ringed (`ui.sumHit`); a task no Worker has yet opens as a queued task.
+   - The Tasks item, its rows and the chip's ring there (`pane-go`, `showPaneRows`, `paneHit`) are gone with it, and so is the
+     rail's count of decisions waiting on that item: the top bar's button, the tray over the composer and the left sidebar show it.
+   - The "go to the first decision" button stays: the empty Results pane shows it too.
+   - Rejected: keeping the chip and opening it in place (still no titles in the thread); the Overview's task list as the target
+     (a line only, the Summary card has the report, files and PRs).
