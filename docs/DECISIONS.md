@@ -1993,8 +1993,13 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
    - Tasks list: a row a task with its id, its age, its PR numbers and its links on one line, in the same groups. A row opens the Summary on that task. The report's summary, the file links and the PR chips with their Merge button are no longer repeated there: they are in the detail. Cancel for a waiting task stays, as an icon button; the allowances of a running task stay under its row.
    - The week view keeps its tiles: the mock-up did not cover it.
    - Rejected: a table of tasks (option A) and reordered cards (option B), which the user did not choose.
+348. **A Dispatcher reply of only NOOP is never shown, in any turn** (T-0289).
+   - A reply that is only `NOOP` (whitespace, quotes, code or bold marks around it ignored) is dropped before it is stored, so there is no chat bubble, unread mark or phone message. The rule is `isNoopReply` in `shared/noopReply.ts`.
+   - Before, only a turn the Dispatcher started by itself hid it. A NOOP still showed when the flag for that turn was already cleared, for example when the user wrote during the automatic turn. The user does not want to see it at all.
+   - A reply that only mentions NOOP among other words is still shown.
+   - Rejected: hiding it in the window only. The reply would still be stored, counted as unread and sent to the phone.
 
-348. **Every hover popup is one of four containers that share their surface rules, placement, motion and leave time; the tooltip is an ink chip** (T-0288).
+349. **Every hover popup is one of four containers that share their surface rules, placement, motion and leave time; the tooltip is an ink chip** (T-0288).
    - Chosen by the user from mock-ups: the ink chip (option A), and the run card and the usage popover drawn anew as in the in-place mock-up. The usage rings are not touched.
    - The chip is dark in both themes, so it has its own tokens (`--tip-bg`, `--tip-text`, `--tip-text-dim`, `--tip-key`, `--tip-danger`, `--tip-rim`). Palette themes do not derive them: a chip that follows the palette would stop reading as a separate layer. Rejected: reusing `--surface-overlay`, which is light in the light theme.
    - A path or a URL is found from the tooltip's text (`tipKind`), not marked at its 25 call sites: nothing can be forgotten. A command has spaces and cannot be told from a sentence, so its three owners say `data-tip-kind="code"`; an error's four owners say `warn`.

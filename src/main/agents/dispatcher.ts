@@ -53,6 +53,7 @@ import { AutoRuns, type AutoRun, type RunDone } from '../../shared/autoRuns';
 import { describePick, lateBind, newWorkLine, pickWorker, rerunWorker } from '../../shared/routing';
 import { unassigned } from './workers/queue';
 import { stepView } from '../../shared/steps';
+import { isNoopReply } from '../../shared/noopReply';
 
 const ok = (text: string) => ({ content: [{ type: 'text' as const, text }] });
 const fail = (text: string) => ({ content: [{ type: 'text' as const, text }], isError: true });
@@ -77,8 +78,6 @@ const WAKE_DELAY_MS = 3000;
 const MAX_AUTO_TURNS = 8;
 /** Messages and questions to one Worker in those turns. */
 const MAX_AUTO_SENDS = 3;
-/** The whole reply of an automatic turn with nothing to say; it is not shown. */
-const NOOP_RE = /^[\s`*"'.]*NOOP[\s`*"'.!]*$/i;
 const SHELL_NOTE = '[Shell result] The user ran the command in the [Shell run] above themselves and handed you its result. Tell them in a few lines what it shows and what to do next, if anything. Do not start tasks or write to Workers for it unless they asked for that.';
 const AUTO_NOTE = '[Automatic turn] No message from the user: the Worker updates above started this turn. Judge them, tell the user only what they should know, and act only where needed. If there is nothing to say or do, reply with exactly NOOP.';
 
@@ -605,9 +604,10 @@ class Dispatcher {
     return {
       onInit: (sid) => { d.sessionId = sid; store.changed(); },
       onAccount: (id) => { d.accountId = id; store.changed(); },
-      // An automatic turn with nothing to say answers NOOP, which is not shown.
+      // A turn with nothing to say answers NOOP, which is not shown (also when the user spoke mid-turn).
       onText: (text) => {
-        if (this.auto && NOOP_RE.test(text)) return;
+        // An automation's run still records it as its result, as before.
+        if (isNoopReply(text)) { if (!this.auto) this.runs.text(text); return; }
         const item = store.chat('dispatcher', text, undefined, this.replyTo);
         this.linkTurn(item.id, null);
         this.runs.text(text);
