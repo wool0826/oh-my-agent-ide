@@ -801,7 +801,7 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .vw-menu .menu-item > .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); color: var(--kind-doc); }
 ::highlight(vw-find) { background-color: var(--warning-soft); color: inherit; }
 ::highlight(vw-find-on) { background-color: var(--accent); color: var(--text-on-accent); }
-/* A file's chips (decision 270): with Ctrl/⌘ held over a .md or .html one, a ring and the viewer's icon; one open in the viewer, a dot. */
+/* A file's chips (decision 353): with Ctrl/⌘ held over a .md or .html one, a ring and the viewer's icon; one open in the viewer, a dot. */
 .fchip.vw-arm, [data-action="open-file"].vw-arm { box-shadow: 0 0 0 2px var(--accent); text-decoration: underline; text-underline-offset: 2px; }
 .vw-arm .sym { color: var(--accent-text); }
 .fchip[data-vw-open]::after { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }

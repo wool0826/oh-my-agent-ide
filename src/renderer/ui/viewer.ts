@@ -166,7 +166,7 @@ function bodyHtml(r: Read | undefined) {
   if (r.kind === 'html') {
     // No scripts (the sandbox, and the CSP of shared/viewer.ts frameDoc), forms, popups or navigation. The same origin
     // only lets this page take the frame's link clicks (frameLinks): with no script in the frame, nothing else uses it.
-    return `<div class="vw-doc frame"><iframe class="vw-frame" sandbox="allow-same-origin" referrerpolicy="no-referrer" title="${esc(base(p))}" srcdoc="${esc(r.frame ?? '')}"></iframe></div>`;
+    return `<div class="vw-doc frame"><iframe class="vw-frame" sandbox="allow-same-origin" referrerpolicy="no-referrer" aria-label="${esc(base(p))}" srcdoc="${esc(r.frame ?? '')}"></iframe></div>`;
   }
   return `<div class="vw-doc"><article class="vw-md">${md(r.text)}</article></div>`;
 }
