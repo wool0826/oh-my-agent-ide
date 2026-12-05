@@ -59,7 +59,7 @@ flow('the palette finds something said and shows the chat from that message', {}
   assert.equal(first.cur.toLowerCase(), 'pineapple');
   assert.equal(first.pulse, true);
   assert.equal(first.middle, true);
-  assert.equal(first.count, `1/${first.marks}`);
+  assert.equal(first.count, `1 / ${first.marks}`);
   assert.deepEqual([first.ticks, first.on], [first.marks, 1]);
   // The thread now starts at that message: what was said before it is above, not shown.
   assert.equal(await app.evaluate("document.querySelector('#chat-thread').innerText.includes('Please remember the pineapple rule')"), false);
@@ -68,7 +68,7 @@ flow('the palette finds something said and shows the chat from that message', {}
   assert.deepEqual(names, ['Previous match|Previous match|', 'Next match|Next match|', 'Close search|Close search|']);
   await app.click('.findbar:not(.tm-find) [data-action="find-next"]');
   const next = JSON.parse(await app.until(read, 'the next match'));
-  assert.deepEqual([next.count, next.cur], [`2/${first.marks}`, 'Fridays']);
+  assert.deepEqual([next.count, next.cur], [`2 / ${first.marks}`, 'Fridays']);
   // A new message draws the thread again, and may show what was said before: the current match stays the same word.
   await app.say('@fake say Another word.');
   await app.until("document.querySelector('#chat-thread').innerText.includes('Another word.')", 'the new message');

@@ -591,3 +591,34 @@ flow('sleep when done is armed from the toolbar, counts down once no work is lef
   await app.until("!document.getElementById('sleep-toast') && document.getElementById('sleep-btn').getAttribute('aria-pressed') === 'false'", 'disarmed after sleeping');
   await app.until("return (await window.ide.call('state')).chat.some((c) => c.kind === 'event' && c.text.includes('put to sleep'));", 'the chat line saying so');
 });
+
+{
+  const acc = (id, label) => ({ id, label, kind: 'token', plan: 'team', provider: 'claude', tokenEnc: '', planLabel: null, windowMins: null, usageSource: 'probe', limitedUntil: null, lastAssignedAt: null });
+  flow("an account's menu takes the keyboard, closes on a press outside and on Escape, and gives the keyboard back to its button", { settings: { accounts: [acc('a', 'Team A'), acc('b', 'Team B'), acc('c', 'Team C')] } }, async (app) => {
+    await app.click('[data-action="open-settings"]');
+    await app.until("!!document.querySelector('#sheet [data-action=\"acc-menu\"][data-id=\"a\"]')", 'the accounts in Settings');
+    const shown = "!!document.querySelector('#sheet .acc-more .menu')";
+    const more = '#sheet [data-action="acc-menu"][data-id="a"]';
+    await app.click(more);
+    await app.until(`${shown} && document.activeElement.dataset.action === 'acc-rename'`, 'the menu with the keyboard on its first row');
+    assert.equal(await app.evaluate("document.querySelector('#sheet [data-action=\"acc-menu\"][data-id=\"a\"]').getAttribute('aria-expanded')"), 'true');
+    await app.press('#sheet .stopbar h1');
+    await app.until(`!(${shown}) && !!document.querySelector('#sheet .snav-i')`, 'the menu closed by a press outside, Settings still open');
+    await app.click(more);
+    await app.until(shown, 'the menu again');
+    await app.key('Escape', 'Escape', 27);
+    await app.until(`!(${shown}) && document.activeElement.dataset.action === 'acc-menu' && document.activeElement.dataset.id === 'a'`, 'the menu closed and the keyboard on its button');
+    assert.equal(await app.evaluate("!!document.querySelector('#sheet .snav-i')"), true, 'Escape closed the menu only');
+    // In a pane that is scrolled, the redraw that opens the menu puts the scroll back: that is not a scroll away from it.
+    await app.size(1000, 420);
+    const scrolled = await app.until(`const b = document.querySelector('#sheet [data-action="acc-menu"][data-id="c"]'); b.scrollIntoView({ block: 'center' }); return document.querySelector('.spanes').scrollTop > 0 && document.querySelector('.spanes').scrollTop;`, 'the accounts pane scrolled');
+    await app.click('#sheet [data-action="acc-menu"][data-id="c"]');
+    await app.until(`${shown} && document.activeElement.dataset.action === 'acc-rename'`, 'the menu of the last account');
+    await app.evaluate('await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return 1;');
+    assert.equal(await app.evaluate(shown), true, 'the menu stays open in a scrolled pane');
+    assert.equal(await app.evaluate("document.querySelector('.spanes').scrollTop"), scrolled);
+    // A real scroll of the pane takes its button away, and the menu closes.
+    await app.evaluate("document.querySelector('.spanes').scrollTop = 0; return 1;");
+    await app.until(`!(${shown})`, 'the menu closed by the scroll');
+  });
+}

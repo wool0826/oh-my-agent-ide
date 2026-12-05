@@ -29,10 +29,11 @@ import { copyRequest, leaveRerun, rerun, rerunInComposer, rerunMenuHtml, rerunna
 import { closeShot, markBrokenShot, openShot, pickAxis, shotOpen, shotZoomKey, showShot, stepShot, wireShotZoom, zoomShot } from './ui/shotview';
 import { cardKey, keyAnswer } from '../shared/decisionView';
 import { closePop, markFont, openFontPicker, pop, popKeys, stepValue, syncStep, whenPopClosed } from './ui/controls';
+import { MENU_SEP, menuHead, mrow, watchPop } from './ui/popup';
 import { leaveShell, pickShellFolder, shellInput, shellKeys, shellRepo, toggleShellAsk } from './ui/shell';
 import { initVoice, syncVoice, voiceCancel, voiceSubmit } from './ui/voice';
 import { closeCpop, cpopKeys, historyKeys, historyTyped, rememberSent } from './ui/cpop';
-import { $, ACTS, announce, fileTarget, isMac, applyStaticText, call, esc, hhmm, ide, lang, markBad, onScroll, Pane, playSound, readState, actedSinceWholeDraw, renderReply, replyText, S, scrollQuietly, setS, setSendErr, shownOf, store, swapIn, sym, t, task, toast, tryCall, ui, worker, workerTask, skipSameHtml, userActed } from './ui/core';
+import { $, ACTS, announce, fileTarget, isMac, applyStaticText, call, esc, hhmm, ide, lang, markBad, onScroll, Pane, playSound, readState, actedSinceWholeDraw, renderReply, replyText, S, scrollQuietly, setS, setSendErr, shownOf, store, swapIn, t, task, toast, tryCall, ui, worker, workerTask, skipSameHtml, userActed } from './ui/core';
 import { midPath } from '../shared/pathText';
 import type { Mention } from '../shared/types';
 import type { SideSec } from '../shared/sideRail';
@@ -374,7 +375,7 @@ export async function act(el: HTMLElement, e: Event) {
       const menu = $('#ctxmenu');
       if (!menu.hidden && menu.dataset.for === 'pty') { menu.hidden = true; break; }
       menu.dataset.for = 'pty';
-      menu.innerHTML = pty.shells.map((s) => `<button class="menu-item" role="menuitem" data-action="pty-new" data-id="${esc(s.id)}" data-close>${esc(s.name)}</button>`).join('');
+      menu.innerHTML = pty.shells.map((s) => mrow({ label: s.name, icon: 's-term', action: 'pty-new', attrs: ` data-id="${esc(s.id)}"`, close: true })).join('');
       // Below the button, its left edge on the button's.
       const r = el.getBoundingClientRect();
       openCtxMenu(r.left, r.bottom + 4, el);
@@ -490,10 +491,10 @@ export async function act(el: HTMLElement, e: Event) {
       const menu = $('#ctxmenu');
       if (!menu.hidden && menu.dataset.for === 'ctx') { menu.hidden = true; break; }
       menu.dataset.for = 'ctx';
-      const spent = hasSpend(S!.dispatcher.spend) ? `<div class="note">${t('spend.dispatcher')}<br>${spendHtml(S!.dispatcher.spend)}</div>` : '';
+      const spent = hasSpend(S!.dispatcher.spend) ? menuHead(t('spend.dispatcher'), spendHtml(S!.dispatcher.spend)) : '';
       // With no context there is nothing to compact or to start again: only what was spent is left to show.
-      const items = S!.dispatcher.contextTokens ? `<button class="menu-item" role="menuitem" data-action="ctx-compact">${t('ctx.compact')}</button><button class="menu-item" role="menuitem" data-action="ctx-clear">${t('ctx.clear')}…</button>` : '';
-      menu.innerHTML = `${spent}${spent && items ? '<div class="menu-sep"></div>' : ''}${items}`;
+      const items = S!.dispatcher.contextTokens ? mrow({ label: t('ctx.compact'), icon: 's-box', action: 'ctx-compact' }) + mrow({ label: `${t('ctx.clear')}…`, icon: 's-plus', action: 'ctx-clear' }) : '';
+      menu.innerHTML = `${spent}${spent && items ? MENU_SEP : ''}${items}`;
       // Above the meter, its right edge on the meter's.
       const r = el.getBoundingClientRect();
       openCtxMenu((w) => r.right - w, (h) => r.top - h - 6, el);
@@ -1052,10 +1053,18 @@ export async function act(el: HTMLElement, e: Event) {
  * number or worked out from the menu's measured size, and stays inside the window.
  */
 let ctxReturn: HTMLElement | null = null;
+/** What the menu was opened on (a scroll that moves it closes the menu), and the way to stop watching for that. */
+let ctxAnchor: Element | null = null;
+let ctxWatch: (() => void) | null = null;
+/** The buttons that open the menu: a press on one is theirs to answer (it closes the menu it opened). */
+const CTX_OWNERS = '#chat-ctx, #tm-shell, .osplit, #ws-more, [data-action="queue-menu"], [data-action="res-menu"]';
 type MenuAt = number | ((size: number) => number);
-function openCtxMenu(x: MenuAt, y: MenuAt, back = document.activeElement as HTMLElement | null) {
+function openCtxMenu(x: MenuAt, y: MenuAt, back = document.activeElement as HTMLElement | null, anchor: Element | null = back) {
   const menu = $('#ctxmenu');
   ctxReturn = back;
+  ctxAnchor = anchor;
+  ctxWatch?.();
+  ctxWatch = watchPop(menu, () => ctxAnchor, () => closeCtxMenu(), (n) => !!n.closest(CTX_OWNERS));
   // Measured at the corner: where it was last, near an edge, it would be squeezed.
   menu.style.left = '0';
   menu.style.top = '0';
@@ -1084,21 +1093,21 @@ function openResultMenu(id: string, x: MenuAt, y: MenuAt, back = document.active
 function openFileMenu(row: HTMLElement, x: MenuAt, y: MenuAt) {
   const menu = $('#ctxmenu');
   const p = esc(row.dataset.path ?? ''), gone = row.classList.contains('gone');
-  const item = (action: string, icon: string, label: string, attrs = '') => `<button class="menu-item" role="menuitem" data-action="${action}"${attrs} data-close>${sym(icon)}<span>${esc(label)}</span></button>`;
+  const item = (action: string, icon: string, label: string, attrs = '') => mrow({ label, icon, action, attrs, close: true });
   menu.dataset.for = 'file';
   menu.innerHTML = (gone ? '' : item('open-file', 's-open', t('files.open'), ` data-path="${p}"`) + item('reveal', 's-folder', revealLabel(), ` data-path="${p}"`))
     + item('copy-url', 's-copy', t('open.copyPath'), ` data-href="${p}"`)
     + item('file-result', 's-chat', t('files.toResult'), ` data-id="${esc(row.dataset.task ?? '')}" data-worker="${esc(row.dataset.worker ?? '')}"`);
-  openCtxMenu(x, y);
+  openCtxMenu(x, y, undefined, row);
 }
 /** An attached file's menu (T-0230): show it in Explorer or Finder, copy its path. */
-function openAttachMenu(path: string, x: MenuAt, y: MenuAt) {
+function openAttachMenu(path: string, x: MenuAt, y: MenuAt, anchor: Element | null = null) {
   const menu = $('#ctxmenu');
   const p = esc(path);
-  const item = (action: string, icon: string, label: string, attrs: string) => `<button class="menu-item" role="menuitem" data-action="${action}"${attrs} data-close>${sym(icon)}<span>${esc(label)}</span></button>`;
+  const item = (action: string, icon: string, label: string, attrs: string) => mrow({ label, icon, action, attrs, close: true });
   menu.dataset.for = 'att';
   menu.innerHTML = item('att-reveal', 's-folder', revealLabel(), ` data-path="${p}"`) + item('copy-url', 's-copy', t('open.copyPath'), ` data-href="${p}"`);
-  openCtxMenu(x, y);
+  openCtxMenu(x, y, undefined, anchor);
 }
 /** The chat item of a task's result: in the inbox, else in the chat loaded so far. */
 function resultChatId(taskId: string): string | null {
@@ -1111,6 +1120,9 @@ function menuGone() {
 }
 export function closeCtxMenu(refocus = false) {
   const menu = $('#ctxmenu');
+  ctxWatch?.();
+  ctxWatch = null;
+  ctxAnchor = null;
   menuGone();
   if (menu.hidden) return;
   menu.hidden = true;
@@ -1405,7 +1417,7 @@ export function init() {
     if (ui.mergeAsk && !tgt.closest('.prmerge.sure, .h-act.sure, [data-action="bundle-merge"]')) askMerge(null);
     const el = tgt.closest<HTMLElement>('[data-action]');
     if (el) void act(el, e);
-    if (!(e.target as HTMLElement).closest('#ctxmenu, #chat-ctx, #tm-shell, .osplit, #ws-more, [data-action="queue-menu"], [data-action="res-menu"]') || el?.hasAttribute('data-close')) { $('#ctxmenu').hidden = true; menuGone(); }
+    if (!(e.target as HTMLElement).closest(`#ctxmenu, ${CTX_OWNERS}`) || el?.hasAttribute('data-close')) { $('#ctxmenu').hidden = true; menuGone(); }
   });
   document.addEventListener('change', (e) => void (async () => {
     const el = e.target as HTMLSelectElement;
@@ -1767,8 +1779,8 @@ export function init() {
       e.preventDefault();
       const r = link.getBoundingClientRect(), href = esc(link.dataset.href ?? '');
       menu.dataset.for = 'link';
-      menu.innerHTML = `<button class="menu-item" role="menuitem" data-action="open-url" data-href="${href}" data-close>${sym('s-open')}<span>${t('export.openUrl')}</span></button><button class="menu-item" role="menuitem" data-action="copy-url" data-href="${href}" data-close>${sym('s-copy')}<span>${t('export.copyUrl')}</span></button>`;
-      openCtxMenu(e.clientX || r.left + 16, e.clientY || r.bottom);
+      menu.innerHTML = mrow({ label: t('export.openUrl'), icon: 's-open', action: 'open-url', attrs: ` data-href="${href}"`, close: true }) + mrow({ label: t('export.copyUrl'), icon: 's-copy', action: 'copy-url', attrs: ` data-href="${href}"`, close: true });
+      openCtxMenu(e.clientX || r.left + 16, e.clientY || r.bottom, undefined, link);
       return;
     }
     // An attached file, as a chip or a sent image: show it in its folder, or copy its path (T-0230).
@@ -1776,7 +1788,7 @@ export function init() {
     if (att && !menu.contains(att)) {
       e.preventDefault();
       const r = att.getBoundingClientRect();
-      openAttachMenu(att.dataset.path ?? '', e.clientX || r.left + 16, e.clientY || r.bottom);
+      openAttachMenu(att.dataset.path ?? '', e.clientX || r.left + 16, e.clientY || r.bottom, att);
       return;
     }
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-ctx="aa"], [data-ctx="worker"], [data-ctx="queue"], [data-ctx="result"], [data-ctx="file"]');
@@ -1793,13 +1805,17 @@ export function init() {
       const w = worker(id);
       const cur = w ? workerTask(w) : null;
       menu.dataset.for = 'worker';
-      menu.innerHTML = `${w ? rowOpenItems(w) : ''}<button class="menu-item" role="menuitem" data-action="open-worker" data-id="${esc(id)}" data-close>${sym('s-open')}<span>${t('open.worker')}</span></button><button class="menu-item" role="menuitem" data-action="open-beside" data-id="${esc(id)}" data-close>${sym('s-side-r')}<span>${t('pane.beside')}</span><small>${besideKey()}</small></button>${w && canStop(w, cur) ? `<button class="menu-item is-danger" role="menuitem" data-action="worker-stop" data-id="${esc(id)}" data-close>${sym('s-stop16')}<span>${t('wk.stop')}</span></button>` : ''}`;
-      openCtxMenu(x, y);
+      const wid = ` data-id="${esc(id)}"`;
+      menu.innerHTML = (w ? rowOpenItems(w) : '')
+        + mrow({ label: t('open.worker'), icon: 's-open', action: 'open-worker', attrs: wid, close: true })
+        + mrow({ label: t('pane.beside'), icon: 's-side-r', action: 'open-beside', attrs: wid, key: besideKey(), close: true })
+        + (w && canStop(w, cur) ? MENU_SEP + mrow({ label: t('wk.stop'), icon: 's-stop16', action: 'worker-stop', attrs: wid, danger: true, close: true }) : '');
+      openCtxMenu(x, y, undefined, el);
       return;
     }
     menu.dataset.for = 'aa';
-    menu.innerHTML = `<button class="menu-item" role="menuitem" data-action="aa-edit" data-id="${id}">${t('aa.correct')}…</button><button class="menu-item" role="menuitem" data-action="view" data-v="memory">${t('aa.viewMemory')}</button>`;
-    openCtxMenu(x, y);
+    menu.innerHTML = mrow({ label: `${t('aa.correct')}…`, icon: 's-pencil', action: 'aa-edit', attrs: ` data-id="${esc(id)}"` }) + mrow({ label: t('aa.viewMemory'), icon: 's-doc', action: 'view', attrs: ' data-v="memory"' });
+    openCtxMenu(x, y, undefined, el);
   });
   // The menu keeps the keyboard: arrows move between its items, Tab closes it (L14).
   $('#ctxmenu').addEventListener('keydown', (e) => {

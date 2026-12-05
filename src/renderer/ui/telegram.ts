@@ -4,6 +4,7 @@ import type { Key } from '../../shared/i18n';
 import { codeLeft, showPairCode, type TelegramView } from '../../shared/remote';
 import { REMOTE_EVENTS, type RemoteEvent } from '../../shared/remoteNotice';
 import { call, esc, S, sym, t, toast, tryCall } from './core';
+import { dlgHead, tile } from './popup';
 import { segc } from './settings';
 
 const TONE: Record<TelegramView['status'], string> = { off: '', token: 'warning', pairing: 'accent', connected: 'success', retrying: 'warning', invalid: 'danger', elsewhere: 'danger' };
@@ -87,9 +88,9 @@ export function telegramDialog(): string {
   if (!asking) return '';
   return `<div class="dlg-back" data-action="tg-warn-no"></div>
   <div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="tg-dlg-t">
-    <h2 id="tg-dlg-t">${t('tg.warnTitle')}</h2>
-    <ul class="dlg-list"><li>${t('tg.warn1')}</li><li>${t('tg.warn2')}</li></ul>
-    <div class="dlg-btns"><button class="btn btn-lg" data-action="tg-warn-no">${t('cancel')}</button><button class="btn btn-lg btn-primary" data-action="tg-warn-yes">${t('tg.warnOn')}</button></div>
+    ${dlgHead({ id: 'tg-dlg-t', title: t('tg.warnTitle'), lead: tile('s-alert', 'dan') })}
+    <div class="pp-bd"><ul class="dlg-list"><li>${t('tg.warn1')}</li><li>${t('tg.warn2')}</li></ul></div>
+    <footer class="pp-ft dlg-btns"><button class="btn" data-action="tg-warn-no">${t('cancel')}</button><button class="btn btn-danger-fill" data-action="tg-warn-yes">${t('tg.warnOn')}</button></footer>
   </div>`;
 }
 

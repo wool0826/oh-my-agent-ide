@@ -42,7 +42,7 @@ export function firstFrom(count: number, from: number): number {
 
 /** "3/5" for the bar; "0/0" when nothing matches. */
 export function findCount(cur: number, count: number): string {
-  return count > 0 ? `${cur + 1}/${count}` : '0/0';
+  return count > 0 ? `${cur + 1} / ${count}` : '0 / 0';
 }
 
 /** A tick's place down the scroll bar, in percent of the track, for a match `top` pixels into `height` of content. */

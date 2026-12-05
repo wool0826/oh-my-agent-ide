@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- IPC answers are typed by the caller (call<T>), any by default. */
 import { nameParts } from '../../shared/middleName';
 import { NOTES } from '../../shared/sounds';
+import { toastLife } from '../../shared/popup';
 import type { AppState, ChatItem, ClaudeInfo, DiffView, MemoryFile, MemoryHit, Mention, MentionKind, ModelList, PromptPreset, Task, Worker, WorkerLogItem, SoundName, Lang } from '../../shared/types';
 import { splitMentions } from '../../shared/mentions';
 import { currentTask } from '../../shared/currentTask';
@@ -605,8 +606,9 @@ export function toast(text: string, err = false, action?: ToastAction, glyph?: s
   if (err) {
     const x = document.createElement('button');
     x.type = 'button';
-    x.className = 'toast-x';
+    x.className = 'ubtn toast-x';
     x.setAttribute('aria-label', t('toast.dismiss'));
+    x.dataset.tip = t('toast.dismiss');
     x.innerHTML = '<svg aria-hidden="true"><use href="#s-x"/></svg>';
     x.addEventListener('click', () => dropToast(el));
     el.append(x);
@@ -616,7 +618,14 @@ export function toast(text: string, err = false, action?: ToastAction, glyph?: s
   const live = [...box.children].filter((c) => !c.classList.contains('out'));
   const byAge = [...live.filter((c) => c.getAttribute('role') !== 'alert'), ...live.filter((c) => c.getAttribute('role') === 'alert')];
   for (const old of byAge.slice(0, Math.max(0, live.length - TOAST_MAX))) dropToast(old);
-  if (!err) window.setTimeout(() => dropToast(el), action ? 6000 : 3000);
+  const life = toastLife(err, !!action);
+  if (!life) return;
+  // The bar along the bottom runs out as the toast's time does.
+  const bar = document.createElement('i');
+  bar.className = 'life';
+  bar.style.animationDuration = `${life}ms`;
+  el.append(bar);
+  window.setTimeout(() => dropToast(el), life);
 }
 
 /** Reads a new agent message out to screen readers (#live), instead of making a whole thread a live region. */

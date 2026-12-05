@@ -28,8 +28,8 @@ test('findMarks: the current match is the message first one, else the last', () 
 });
 
 test('findMarks: the count and the tick places', () => {
-  assert.equal(findCount(3, 5), '4/5');
-  assert.equal(findCount(-1, 0), '0/0');
+  assert.equal(findCount(3, 5), '4 / 5');
+  assert.equal(findCount(-1, 0), '0 / 0');
   assert.equal(tickAt(250, 1000), 25);
   assert.equal(tickAt(2000, 1000), 100);
   assert.equal(tickAt(10, 0), 0);

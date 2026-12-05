@@ -1,6 +1,7 @@
 // The list of keyboard shortcuts (K1): opened with Ctrl/Cmd+/ or from the palette, closed with Escape.
 import { type Key } from '../../shared/i18n';
 import { $, esc, isMac, S, t, ui } from './core';
+import { dlgHead, tile } from './popup';
 import { layerClose, layerOpen } from './layer';
 import { publishKeys } from './exportMd';
 
@@ -82,12 +83,11 @@ export function openShortcuts() {
   root.dataset.key = 'keys';
   root.innerHTML = `<div class="dlg-back" data-action="keys-close"></div>
   <div class="dlg keys" role="dialog" aria-modal="true" aria-labelledby="keys-t">
-    <h2 id="keys-t">${t('keys.title')}</h2>${shortcutsHtml()}
-    <div class="dlg-btns"><button class="btn btn-lg btn-primary" data-action="keys-close">${t('close')}</button></div>
+    ${dlgHead({ id: 'keys-t', title: t('keys.title'), lead: tile('s-key'), close: 'keys-close' })}<div class="pp-bd">${shortcutsHtml()}</div>
   </div>`;
   root.classList.add('opening');
   root.hidden = false;
-  root.querySelector<HTMLButtonElement>('.dlg-btns .btn')?.focus();
+  root.querySelector<HTMLButtonElement>('.pp-hd .ubtn')?.focus();
 }
 
 export function closeShortcuts() {

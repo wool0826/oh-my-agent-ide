@@ -14,10 +14,13 @@ function countdown(): HTMLElement | null {
     el.id = 'sleep-toast';
     el.className = 'toast sleep';
     el.setAttribute('role', 'status');
-    el.innerHTML = `<svg class="sym" aria-hidden="true"><use href="#s-moon"/></svg><span></span><button type="button" class="toast-x" data-action="sleep-cancel"><svg aria-hidden="true"><use href="#s-x"/></svg></button>`;
+    el.innerHTML = `<svg class="sym" aria-hidden="true"><use href="#s-moon"/></svg><span></span><button type="button" class="linkbtn toast-x" data-action="sleep-cancel"></button><i class="life"></i>`;
+    // The bar runs out with the countdown, from the time left when it first shows.
+    el.querySelector<HTMLElement>('.life')!.style.animationDuration = `${Math.max(0, until - Date.now())}ms`;
     $('#toasts').append(el);
   }
   const x = el.querySelector('button')!;
+  x.textContent = t('cancel');
   x.setAttribute('aria-label', t('sleep.cancel'));
   setTip(x, t('sleep.cancel'));
   el.querySelector('span')!.textContent = t('sleep.countdown', { t: countdownText(until - Date.now()) });

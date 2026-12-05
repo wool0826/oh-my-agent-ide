@@ -3,6 +3,7 @@
 // gathers the data, saves the file and publishes (main/exportMd.ts).
 import { EXPORT_DEFAULT, EXPORT_PARTS, exportCounts, exportFileName, exportMarkdown, previewLines, type ExportPart, type ExportSource, type ExportWords } from '../../shared/exportMd';
 import { $, call, esc, isMac, locale, sym, t, toast } from './core';
+import { dlgHead, mrow, tile } from './popup';
 import { layerClose, layerOpen } from './layer';
 
 type PublishResult = { ok: true; url: string } | { ok: false; why: 'login' | 'failed'; msg?: string };
@@ -21,14 +22,14 @@ function words(): ExportWords {
   };
 }
 
-const item = (action: string, wid: string, icon: string, label: string, extra = '') =>
-  `<button class="menu-item" role="menuitem" data-action="${action}" data-id="${esc(wid)}" data-close>${icon}<span>${esc(label)}</span>${extra}</button>`;
+const item = (action: string, wid: string, icon: string, label: string, key = '') =>
+  mrow({ label, icon, action, attrs: ` data-id="${esc(wid)}"`, key, close: true });
 
 /** The header ⋯ menu. Copying has no shortcut (it is one click here and in the palette); publishing has Ctrl+Shift+E. */
 export function exportMenuHtml(wid: string) {
-  return item('export-copy', wid, sym('s-copy'), t('export.copy'))
-    + item('export-save', wid, sym('s-doc'), t('export.save'))
-    + item('export-publish', wid, sym('s-open'), t('export.publish'), `<small>${publishKeys().join(' ')}</small>`);
+  return item('export-copy', wid, 's-copy', t('export.copy'))
+    + item('export-save', wid, 's-doc', t('export.save'))
+    + item('export-publish', wid, 's-open', t('export.publish'), publishKeys().join(' '));
 }
 
 const source = (wid: string) => call<ExportSource | null>('worker:export', wid);
@@ -111,13 +112,13 @@ function liveHtml(p: Publish) {
 function footHtml(p: Publish) {
   if (p.state === 'done' && p.url) {
     return `<div class="pub-url"><span class="pub-link">${esc(p.url)}</span><button type="button" class="btn btn-icon" data-action="export-copy-url" data-v="${esc(p.url)}" aria-label="${esc(t('export.copyUrl'))}" data-tip="${esc(t('export.copyUrl'))}">${sym('s-copy')}</button><button type="button" class="btn btn-icon" data-action="export-open-url" data-v="${esc(p.url)}" aria-label="${esc(t('export.openUrl'))}" data-tip="${esc(t('export.openUrl'))}">${sym('s-open')}</button></div>
-    <div class="dlg-btns pub-btns"><button type="button" class="btn btn-lg btn-primary" data-action="export-close">${t('close')}</button></div>`;
+    <footer class="pp-ft dlg-btns pub-btns"><button type="button" class="btn btn-primary" data-action="export-close">${t('close')}</button></footer>`;
   }
   const fail = p.state === 'failed' ? `<div class="pub-err" role="alert">${sym('s-alert')}<span>${esc(t('export.failed', { why: p.why ?? '' }))}</span></div>` : '';
   const go = p.state === 'failed'
-    ? `<button type="button" class="btn btn-lg btn-primary" data-action="export-go">${sym('s-refresh')}<span>${t('export.retry')}</span></button>`
-    : `<button type="button" class="btn btn-lg btn-primary${p.state === 'busy' ? ' busy' : ''}" data-action="export-go"${p.state === 'busy' ? ' aria-busy="true" disabled' : ''}>${p.state === 'busy' ? '<span class="sq-spin" aria-hidden="true"></span>' : ''}<span>${t('export.go')}</span></button>`;
-  return `${fail}<div class="dlg-btns pub-btns"><button type="button" class="btn btn-lg" data-action="export-close">${t('cancel')}</button>${go}</div>`;
+    ? `<button type="button" class="btn btn-primary" data-action="export-go">${sym('s-refresh')}<span>${t('export.retry')}</span></button>`
+    : `<button type="button" class="btn btn-primary${p.state === 'busy' ? ' busy' : ''}" data-action="export-go"${p.state === 'busy' ? ' aria-busy="true" disabled' : ''}>${p.state === 'busy' ? '<span class="sq-spin" aria-hidden="true"></span>' : ''}<span>${t('export.go')}</span></button>`;
+  return `${fail}<footer class="pp-ft dlg-btns pub-btns"><button type="button" class="btn" data-action="export-close">${t('cancel')}</button>${go}</footer>`;
 }
 
 export function renderPublish() {
@@ -125,9 +126,9 @@ export function renderPublish() {
   if (!pub || !publishOpen()) return;
   root.innerHTML = `<div class="dlg-back" data-action="export-close"></div>
   <div class="dlg pub" role="dialog" aria-modal="true" aria-labelledby="pub-t">
-    <h2 id="pub-t">${t('export.title')}</h2>
-    <div class="xrows">${partsHtml(pub)}</div>
-    <div class="pub-live">${liveHtml(pub)}</div>
+    ${dlgHead({ id: 'pub-t', title: t('export.title'), lead: tile('s-export', 'acc'), close: 'export-close' })}
+    <div class="pp-bd"><div class="xrows">${partsHtml(pub)}</div>
+    <div class="pub-live">${liveHtml(pub)}</div></div>
     ${footHtml(pub)}
   </div>`;
 }

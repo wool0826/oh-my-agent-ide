@@ -25,6 +25,7 @@ export function closeColorPick() {
   cur.el.remove();
   cur = null;
   cancelAnimationFrame(frame);
+  window.removeEventListener('resize', closeColorPick);
   document.removeEventListener('pointerdown', outside, true);
   window.removeEventListener('keydown', onKey, true);
 }
@@ -60,6 +61,7 @@ function paint(sendHex = true) {
   alpha.style.background = `linear-gradient(to right, ${fromHsva({ ...c, a: 0 })}, ${solid}), ${CHECKS}`;
   alpha.setAttribute('aria-valuenow', String(Math.round(c.a * 100)));
   (alpha.firstElementChild as HTMLElement).style.left = `${c.a * 100}%`;
+  el.querySelector<HTMLElement>('.cp-a')!.textContent = `${Math.round(c.a * 100)}%`;
   el.querySelector<HTMLElement>('.cp-cur')!.style.background = `linear-gradient(${hex}, ${hex}), ${CHECKS}`;
   const field = el.querySelector<HTMLInputElement>('.cp-hex')!;
   if (document.activeElement !== field) field.value = hex;
@@ -109,10 +111,10 @@ export function openColorPick(anchor: HTMLElement, token: string, value: string,
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-label', t('theme.pickColor', { token: `--${token}` }));
   const slider = (area: string, label: string, max: number) => `<div class="cp-bar" role="slider" tabindex="0" data-cp="${area}" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="${max}"><i class="cp-knob"></i></div>`;
-  el.innerHTML = `<div class="cp-sv" role="slider" tabindex="0" data-cp="sv" aria-label="${esc(t('theme.sv'))}"><i class="cp-knob"></i></div>
+  el.innerHTML = `<header class="cp-hd"><b>--${esc(token)}</b><span class="gap"></span><button type="button" class="ubtn" data-cp="reset" aria-label="${esc(t('theme.resetColor'))}" data-tip="${esc(t('theme.resetColor'))}">${sym('s-undo')}</button></header>
+    <div class="cp-sv" role="slider" tabindex="0" data-cp="sv" aria-label="${esc(t('theme.sv'))}"><i class="cp-knob"></i></div>
     ${slider('h', t('theme.hue'), 360)}${slider('a', t('theme.alpha'), 100)}
-    <div class="cp-row"><i class="cp-cur"></i><input class="inp mono cp-hex" spellcheck="false" autocomplete="off" aria-label="${esc(t('theme.hex'))}">
-    <button type="button" class="btn btn-icon btn-sm" data-cp="reset" aria-label="${esc(t('theme.resetColor'))}" data-tip="${esc(t('theme.resetColor'))}">${sym('s-undo')}</button></div>`;
+    <div class="cp-row"><i class="cp-cur"></i><input class="inp mono cp-hex" spellcheck="false" autocomplete="off" aria-label="${esc(t('theme.hex'))}"><output class="cp-a"></output></div>`;
   document.body.appendChild(el);
   cur = { el, anchor, c: toHsva(value), change, reset };
   paint(false);
@@ -156,6 +158,9 @@ export function openColorPick(anchor: HTMLElement, token: string, value: string,
     paint(false);
   });
   document.addEventListener('pointerdown', outside, true);
+  // A scroll that moves the swatch, or a resize, closes it too (the popups' shared rule).
+  // A resize leaves it at a place its swatch has left. Not a scroll: the editor redraws on a pick and puts its scroll back.
+  window.addEventListener('resize', closeColorPick);
   window.addEventListener('keydown', onKey, true);
   el.querySelector<HTMLElement>('.cp-sv')!.focus();
 }

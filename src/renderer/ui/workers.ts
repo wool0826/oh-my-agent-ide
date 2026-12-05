@@ -30,6 +30,7 @@ import { openPop } from './controls';
 import { layerClose, layerOpen } from './layer';
 import { sentFiles, shotsOf } from './shotview';
 import { $, acctLabel, ago, agoText, base, call, errText, esc, finishedToday, hhmm, ic, ide, inline, k, keepInputs, keepScroll, lang, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask } from './core';
+import { dlgHead, tile } from './popup';
 import { jumpAfterDraw, jumpHasFocus } from './jump';
 import { grantsHtml } from './repos';
 import { workerIcon } from './sidebar';
@@ -364,7 +365,7 @@ const taskIcon = (x: Task) => `<span class="tst" role="img" aria-label="${esc(ta
 export function ckptAskHtml(w: Worker) {
   const a = ui.ckptAsk;
   if (!a || a.wid !== w.id) return '';
-  return `<div class="ckpt-ask" role="alertdialog" aria-label="${t('ckpt.title')}"><span><b>${esc(t('ckpt.ask', { t: hhmm(a.at) }))}</b><small>${esc(a.label)}</small></span><button class="btn" data-action="ckpt-cancel">${t('cancel')}</button><button class="btn btn-danger-fill" data-action="ckpt-restore">${t('ckpt.restore')}</button></div>`;
+  return `<div class="ckpt-ask" role="alertdialog" aria-label="${t('ckpt.title')}"><header class="pp-hd"><span class="pp-ico dan">${sym('s-undo')}</span><b>${esc(t('ckpt.ask', { t: hhmm(a.at) }))}</b><small>${esc(a.label)}</small></header><footer class="pp-ft"><button class="btn" data-action="ckpt-cancel">${t('cancel')}</button><button class="btn btn-danger-fill" data-action="ckpt-restore">${t('ckpt.restore')}</button></footer></div>`;
 }
 
 /** The Worker's checkpoints as a list under the button: picking one asks before anything changes. */
@@ -717,8 +718,8 @@ export function renderConfirmDialog() {
   root.dataset.key = key;
   root.innerHTML = `<div class="dlg-back" data-action="confirm-dismiss"></div>
   <div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="xdlg-t">
-    <h2 id="xdlg-t">${esc(ask.title)}</h2>${ask.body}
-    <div class="dlg-btns"><button class="btn btn-lg${ask.ok ? '' : ' btn-primary'}" data-action="confirm-dismiss">${t(ask.ok ? 'cancel' : 'close')}</button>${ask.ok ? `<button class="btn btn-lg btn-danger-fill" data-action="confirm-ok">${esc(ask.ok)}</button>` : ''}</div>
+    ${dlgHead({ id: 'xdlg-t', title: ask.title, lead: tile('s-alert', ask.ok ? 'dan' : '') })}<div class="pp-bd">${ask.body}</div>
+    <footer class="pp-ft dlg-btns"><button class="btn${ask.ok ? '' : ' btn-primary'}" data-action="confirm-dismiss">${t(ask.ok ? 'cancel' : 'close')}</button>${ask.ok ? `<button class="btn btn-danger-fill" data-action="confirm-ok">${esc(ask.ok)}</button>` : ''}</footer>
   </div>`;
   root.classList.toggle('opening', opening);
   root.hidden = false;
@@ -779,8 +780,8 @@ export function renderCancelDialog() {
   root.dataset.key = key;
   root.innerHTML = `<div class="dlg-back" data-action="cancel-dismiss"></div>
   <div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="cdlg-t">
-    <h2 id="cdlg-t">${esc(title)}</h2>${body}
-    <div class="dlg-btns"><button class="btn btn-lg" data-action="cancel-dismiss">${t('cancel.keep')}</button><button class="btn btn-lg btn-danger-fill" data-action="cancel-ok">${esc(ok)}</button></div>
+    ${dlgHead({ id: 'cdlg-t', title, lead: tile('s-x', 'dan'), meta: ask.all ? String(set.picked.length) : '' })}<div class="pp-bd">${body}</div>
+    <footer class="pp-ft dlg-btns"><button class="btn" data-action="cancel-dismiss">${t('cancel.keep')}</button><button class="btn btn-danger-fill" data-action="cancel-ok">${esc(ok)}</button></footer>
   </div>`;
   root.classList.toggle('opening', root.hidden === true);
   root.hidden = false;

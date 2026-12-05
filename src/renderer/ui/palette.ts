@@ -11,6 +11,7 @@ import { chatAll, freshAutoForm, renderChat, renderChatInspector } from './chat'
 import { closePop } from './controls';
 import { startFind } from './find';
 import { $, call, esc, ic, INS_TABS, isMac, modelLabel, oneLine, Pane, prNum, S, sym, t, taskLabel, toast, ui, when, worker, workerTask } from './core';
+import { caps } from './popup';
 import { go } from './history';
 import { layerClose, layerOpen } from './layer';
 import { closeSettings, openSettings } from './settings';
@@ -107,8 +108,9 @@ export function openPalette(q = '') {
   const root = $('#cmdk');
   root.innerHTML = `<div class="dlg-back" data-action="cmdk-close"></div>
     <div class="cmdk" role="dialog" aria-modal="true" aria-label="${t('cmdk.ph')}">
-      <label class="cmdk-in">${sym('s-search')}<input id="cmdk-q" type="text" role="combobox" aria-expanded="true" aria-controls="cmdk-list" aria-autocomplete="list" placeholder="${t('cmdk.ph')}" spellcheck="false" autocomplete="off"><kbd>Esc</kbd></label>
+      <label class="cmdk-in">${sym('s-search')}<input id="cmdk-q" type="text" role="combobox" aria-expanded="true" aria-controls="cmdk-list" aria-autocomplete="list" placeholder="${t('cmdk.ph')}" spellcheck="false" autocomplete="off">${caps('Esc')}</label>
       <div class="cmdk-list" id="cmdk-list" role="listbox"></div>
+      <footer class="pp-ft"><span class="pp-keys">${caps('↑')}${caps('↓')}<span>${t('cmdk.move')}</span>${caps('↵')}<span>${t('cmdk.run')}</span></span></footer>
     </div>`;
   root.hidden = false;
   root.classList.add('opening');
@@ -131,7 +133,7 @@ export function renderPalette(q: string, keep = false) {
   $('#cmdk-list').innerHTML = cmdk.shown.map((c, i) => {
     const head = heads && c.group !== last ? `<div class="cmdk-g" role="presentation">${esc(c.group)}</div>` : '';
     last = c.group;
-    return `${head}<div class="cmdk-it" id="cmdk-${i}" role="option" data-action="cmdk-run" data-i="${i}">${c.icon}<b>${esc(c.title)}</b>${c.hint ? `<small>${esc(c.hint)}</small>` : ''}<span class="gap"></span>${c.keys ? `<kbd>${esc(c.keys)}</kbd>` : ''}</div>`;
+    return `${head}<div class="cmdk-it" id="cmdk-${i}" role="option" data-action="cmdk-run" data-i="${i}">${c.icon}<b>${esc(c.title)}</b>${c.hint ? `<small>${esc(c.hint)}</small>` : ''}<span class="gap"></span>${caps(c.keys ?? '')}</div>`;
   }).join('') || `<div class="cmdk-none">${t('search.none')}</div>`;
   markPalette(keep);
 }

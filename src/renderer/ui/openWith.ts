@@ -3,6 +3,7 @@
 import { editorLabel, menuEditors, terminalsFor, type EditorChoice, type EditorId, type TerminalId } from '../../shared/openWith';
 import type { Worker } from '../../shared/types';
 import { S, call, esc, ide, isMac, sym, t, toast, ui, workerTask } from './core';
+import { MENU_SEP, mrow } from './popup';
 
 type OpenResult = { ok: true } | { ok: false; why: 'gone' | 'missing' | 'failed'; name: string; prog: string; msg?: string };
 
@@ -42,12 +43,13 @@ export function openSplitHtml(w: Worker) {
   return `<button type="button" class="osplit-main" data-action="open-editor" data-id="${esc(w.id)}" aria-label="${esc(say)}" data-tip="${esc(`${say} · ${keyLabel()}`)}">${badge(d.id, d.badge)}<span class="osplit-l">${t('open.label')}</span></button><button type="button" class="osplit-more" data-action="open-menu" data-id="${esc(w.id)}" aria-haspopup="menu" aria-expanded="${open}" aria-label="${esc(t('open.menu'))}" data-tip="${esc(t('open.menu'))}">${sym('s-chev')}</button>`;
 }
 
-const item = (action: string, id: string, icon: string, label: string, extra = '', attrs = '', off = false) =>
-  `<button class="menu-item" role="menuitem" data-action="${action}" data-id="${esc(id)}"${attrs}${off ? ' disabled' : ''} data-close>${icon}<span>${esc(label)}</span>${extra}</button>`;
+/** A row of the menus here. `icon` is a symbol's name, or an editor's badge as ready markup. */
+const item = (action: string, id: string, icon: string, label: string, attrs = '', off = false, key = '', tag = '') =>
+  mrow({ label, action, ...(icon.startsWith('<') ? { badge: icon } : { icon }), attrs: ` data-id="${esc(id)}"${attrs}`, disabled: off, key, tag: tag ? `<small class="mtag">${esc(tag)}</small>` : '', close: true });
 
 function editorItem(wid: string, e: EditorChoice, def: EditorId, off: boolean) {
-  const tag = e.id === def ? `<small class="mtag">${t('open.default')}</small><small>${keyLabel()}</small>` : '';
-  return item('open-with', wid, badge(e.id, e.badge), e.name, tag, ` data-v="${e.id}"`, off);
+  const isDef = e.id === def;
+  return item('open-with', wid, badge(e.id, e.badge), e.name, ` data-v="${e.id}"`, off, isDef ? keyLabel() : '', isDef ? t('open.default') : '');
 }
 
 /** The header menu: editors, the terminal, the file manager, then copying the path and the branch. */
@@ -57,18 +59,18 @@ export function openMenuHtml(w: Worker, gone: boolean) {
   const eds = menuEditors(st.editor, st.editorCmd, editorsFound);
   return `${gone ? `<div class="menu-warn" role="alert">${sym('s-alert')}<span>${t('open.gone')}</span></div>` : ''}${
     eds.map((e) => editorItem(w.id, e, st.editor, gone)).join('')}${
-    item('open-with', w.id, sym('s-term'), terminalName(st.terminal), '', ' data-v="terminal"', gone)}${
-    item('open-with', w.id, sym('s-folder'), revealLabel(), '', ' data-v="reveal"', gone)}<div class="menu-sep"></div>${
-    item('open-copy', w.id, sym('s-copy'), t('open.copyPath'), '', ' data-v="path"', gone)}${
-    branch ? item('open-copy', w.id, sym('s-branch'), t('open.copyBranch'), '', ' data-v="branch"') : ''}`;
+    item('open-with', w.id, 's-term', terminalName(st.terminal), ' data-v="terminal"', gone)}${
+    item('open-with', w.id, 's-folder', revealLabel(), ' data-v="reveal"', gone)}${MENU_SEP}${
+    item('open-copy', w.id, 's-copy', t('open.copyPath'), ' data-v="path"', gone)}${
+    branch ? item('open-copy', w.id, 's-branch', t('open.copyBranch'), ' data-v="branch"') : ''}`;
 }
 
 /** The first items of a sidebar Worker row's right-click menu: the default editor, the terminal, the file manager. */
 export function rowOpenItems(w: Worker) {
   const d = defaultEditor();
-  return `${item('open-with', w.id, badge(d.id, d.badge), t('open.in', { name: d.name }), `<small>${keyLabel()}</small>`, ` data-v="editor"`)}${
-    item('open-with', w.id, sym('s-term'), t('open.inTerminal'), '', ' data-v="terminal"')}${
-    item('open-with', w.id, sym('s-folder'), revealLabel(), '', ' data-v="reveal"')}<div class="menu-sep"></div>`;
+  return `${item('open-with', w.id, badge(d.id, d.badge), t('open.in', { name: d.name }), ' data-v="editor"', false, keyLabel())}${
+    item('open-with', w.id, 's-term', t('open.inTerminal'), ' data-v="terminal"')}${
+    item('open-with', w.id, 's-folder', revealLabel(), ' data-v="reveal"')}${MENU_SEP}`;
 }
 
 /** Opens Worker `wid`'s folder; a failure is a toast, with the way to Settings when the editor is missing. */
