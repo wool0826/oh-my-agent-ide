@@ -1064,7 +1064,8 @@ function openCtxMenu(x: MenuAt, y: MenuAt, back = document.activeElement as HTML
   ctxReturn = back;
   ctxAnchor = anchor;
   ctxWatch?.();
-  ctxWatch = watchPop(menu, () => ctxAnchor, () => closeCtxMenu(), (n) => !!n.closest(CTX_OWNERS));
+  // Some paths hide the menu themselves: then there is nothing left to close, only the watch to end.
+  ctxWatch = watchPop(menu, () => ctxAnchor, () => { if (menu.hidden) { ctxWatch?.(); ctxWatch = null; ctxAnchor = null; } else closeCtxMenu(); }, (n) => !!n.closest(CTX_OWNERS));
   // Measured at the corner: where it was last, near an edge, it would be squeezed.
   menu.style.left = '0';
   menu.style.top = '0';
