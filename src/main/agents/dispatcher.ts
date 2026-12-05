@@ -606,7 +606,8 @@ class Dispatcher {
       onAccount: (id) => { d.accountId = id; store.changed(); },
       // A turn with nothing to say answers NOOP, which is not shown (also when the user spoke mid-turn).
       onText: (text) => {
-        if (isNoopReply(text)) return;
+        // An automation's run still records it as its result, as before.
+        if (isNoopReply(text)) { if (!this.auto) this.runs.text(text); return; }
         const item = store.chat('dispatcher', text, undefined, this.replyTo);
         this.linkTurn(item.id, null);
         this.runs.text(text);

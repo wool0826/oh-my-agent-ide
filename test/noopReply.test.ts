@@ -15,6 +15,7 @@ test('noopReply: whitespace around NOOP is ignored', () => {
 test('noopReply: NOOP in code marks or bold is still hidden', () => {
   assert.equal(isNoopReply('`NOOP`'), true);
   assert.equal(isNoopReply('**NOOP**'), true);
+  assert.equal(isNoopReply('NOOP.'), true);
 });
 
 test('noopReply: a normal reply is shown', () => {
