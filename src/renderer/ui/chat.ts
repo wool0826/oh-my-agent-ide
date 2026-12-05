@@ -12,7 +12,7 @@ import { EV_KINDS, TONE_COLOR, countRows, evBadge, eventBlocks, isEventLine, pai
 import { chatLogLines, chipSplit, paneTaskOrder, type PaneTab } from '../../shared/workPane';
 import { type Key } from '../../shared/i18n';
 import { hasSpend, spendVars, type Spend } from '../../shared/spend';
-import { linkify, reportLinks, type ReportLink } from '../../shared/linkify';
+import { cardLinks, linkify, type ReportLink } from '../../shared/linkify';
 import { linkSource, resultZones, type ResultZone } from '../../shared/resultCard';
 import { mdInline } from '../../shared/markdown';
 import { busyPrs, mergeWait, type MergeWait } from '../../shared/prMerge';
@@ -110,12 +110,12 @@ function prChip(x: Task, url: string) {
 /**
  * What a result carries, drawn the same on its chat card, its inbox row and the Worker's summary (decision 232): its
  * files (screenshots as before/after pairs with switches, the others as chips), its links (its PR, then the URLs its
- * report names, one to a line) and its cost. `text` is the report as the place shows it; the task's own summary and
- * the links its report named are read too. `key` names the place, so its switches are its own.
+ * report named, one to a line) and its cost. `own` is the links a card's own report named (T-0263); without it (the
+ * Worker's summary, an older card) the task's, added up over its turns. `key` names the place, so its switches are its own.
  */
-export function resultParts(x: Task | null, text: string | null | undefined, key: string) {
+export function resultParts(x: Task | null, own: readonly string[] | null | undefined, key: string) {
   const { html: shots, rest } = shotsOf(x?.files ?? [], key);
-  const urls = reportLinks([text, x?.summary, ...(x?.links ?? [])].filter(Boolean).join('\n'), [x?.prUrl]);
+  const urls = cardLinks(own, x?.links, x?.prUrl);
   const rows = [
     x?.prUrl ? `<span class="lrow">${prChip(x, x.prUrl)}</span>` : '',
     ...urls.map((l) => { const at = linkSource(l); return `<span class="lrow">${reportLinkHtml(l)}${at ? `<small>${esc(at)}</small>` : ''}</span>`; }),
@@ -409,7 +409,7 @@ export function chatItemHtml(c: ChatItem) {
     case 'result': {
       const x = task(c.ref);
       const conv = x?.workerId ? iconBtn('s-chat', t('chat.viewWorker', { id: x.workerId }), `data-action="open-worker" data-id="${esc(x.workerId)}"`) : '';
-      const p = resultParts(x, c.text, `card:${c.id}`);
+      const p = resultParts(x, c.links, `card:${c.id}`);
       return `<div class="attach" data-task="${esc(c.ref ?? '')}"${x ? ` data-src="card:${esc(x.id)}"` : ''}>${zonesHtml({
         head: `<span class="tile">${resultGlyph(x)}</span><b>${esc(x?.title ?? t('task'))}</b>${resultMeta(x)}`,
         body: `<span class="sm">${reportText(plainStatus(c.text))}</span>`,
@@ -1212,7 +1212,7 @@ export function renderChatInspector() {
     if (results.items.length) {
       html += `<div class="sect"><div class="ins-h"><b role="heading" aria-level="2">${t('ins.results')}</b><span class="gap"></span>${clearAllHtml('result')}</div><div class="group">${results.items.map((c) => {
         const x = task(c.ref);
-        const p = resultParts(x, c.text, `res:${c.id}`);
+        const p = resultParts(x, c.links, `res:${c.id}`);
         const run = rerunActs(x);
         // The narrow row keeps the card's order without its labels; its cost ends the links' line.
         const zones = zonesHtml({ files: p.files, links: p.links || p.spend ? resultFoot(p.links, p.spend) : '' });

@@ -54,14 +54,27 @@ const MD_LINK = /\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g;
 const ARTIFACT = /^https:\/\/claude\.ai\/(?:code\/)?artifacts?\/[\w-]+/;
 
 /**
- * The URLs a report names, once each and in order, as the links a result card lists before its own: a pull request
- * reads "PR #158", an artifact its Markdown title or "Artifact", anything else its title or host. URLs in `skip` (the
- * task's own PR, already on the card) are left out.
+ * What tells two URLs of one link apart from two links (T-0263): the host's case, http or https, a #fragment and
+ * trailing slashes do not; nor does an artifact's ?query (a version or a view of the same page).
+ */
+export function linkKey(url: string): string {
+  let u: URL;
+  try { u = new URL(url); } catch { return url.replace(/\/+$/, ''); }
+  if (u.protocol === 'http:') u.protocol = 'https:';
+  u.hash = '';
+  if (ARTIFACT.test(u.href)) u.search = '';
+  return u.href.replace(/\/+$/, '');
+}
+
+/**
+ * The URLs a report names, once each (linkKey) and in order, as the links a result card lists before its own: a pull
+ * request reads "PR #158", an artifact its Markdown title or "Artifact", anything else its title or host. URLs in
+ * `skip` (the task's own PR, already on the card) are left out.
  */
 export function reportLinks(text: string | null | undefined, skip: (string | null | undefined)[] = []): ReportLink[] {
   const s = String(text ?? '');
   const named = new Map<string, string>();
-  const norm = (u: string) => u.replace(/\/+$/, '');
+  const norm = linkKey;
   for (const m of s.matchAll(MD_LINK)) named.set(norm(m[2].slice(0, urlEnd(m[2]))), m[1].trim());
   const seen = new Set(skip.filter(Boolean).map((u) => norm(String(u))));
   const out: ReportLink[] = [];
@@ -86,31 +99,60 @@ export function reportLinks(text: string | null | undefined, skip: (string | nul
 export const linkUrl = (l: string) => /^\[[^\]]*\]\((https?:\/\/[^)\s]+)\)$/.exec(l)?.[1] ?? l;
 
 /**
- * A task's links after another report: they add up over the task's turns, once each by URL (a later "[title](url)"
- * takes an earlier one's place), and without the task's own PR.
+ * A task's links after another report: they add up over the task's turns, once each by URL (linkKey; a later
+ * "[title](url)" takes an earlier one's place), and without the task's own PR.
  */
 export function mergeLinks(kept: readonly string[] | null | undefined, added: readonly string[], own: string | null | undefined): string[] {
   const byUrl = new Map<string, string>();
-  for (const l of [...(kept ?? []), ...added]) if (linkUrl(l) !== own) byUrl.set(linkUrl(l), l);
+  const ownKey = own ? linkKey(own) : null;
+  for (const l of [...(kept ?? []), ...added]) {
+    const key = linkKey(linkUrl(l));
+    if (key !== ownKey) byUrl.set(key, l);
+  }
   return [...byUrl.values()];
+}
+
+/**
+ * The links a result card lists besides its PR (T-0263): the ones its own report named, so a card shows what that turn
+ * made and not what the task's earlier turns did. A card saved before cards kept theirs (`own` unset) shows the task's.
+ */
+export function cardLinks(own: readonly string[] | null | undefined, task: readonly string[] | null | undefined, pr: string | null | undefined): ReportLink[] {
+  return reportLinks((own ?? task ?? []).join('\n'), [pr]);
 }
 
 /** Report lines whose URLs are all results, whatever they point at. */
 const LINK_LINE = /^(?:LINK|FILE):/i;
+/** A line that is a short label and then a link ("아티팩트: [UI audit](https://…)", "PR: https://…"), not a sentence. */
+const LABEL_LINE = /^[\p{L}\p{N} _-]{1,24}:\s*(?:\[[^\]]*\]\()?https?:\/\//u;
 
 /**
  * The links a Worker's final report names, to keep with its result (T-0089): every URL on a LINK: or FILE: line, and
- * the artifacts and pull requests named anywhere in it ("아티팩트: https://claude.ai/artifact/…" under RESULT:).
+ * the artifacts and pull requests it names elsewhere ("아티팩트: https://claude.ai/artifact/…" under RESULT:).
  * Each is the URL, or "[title](url)" when the report gave it a Markdown title, so reportLinks reads the name back.
- * The task's own PR (`skip`) is left out.
+ * Left out (T-0263): the task's own PR (`skip`); a link the task was handed (`given`, its task message), unless a LINK:
+ * or FILE: line names it as a page it updated in place; and, once a result line (LINK:, FILE: or a label) names an
+ * artifact, an artifact only a sentence names ("이전 아티팩트(…)는 건드리지 않았고").
  */
-export function resultLinkList(text: string, skip: (string | null | undefined)[] = []): string[] {
-  const own = new Set(String(text ?? '').split('\n').filter((l) => LINK_LINE.test(l.trim())).flatMap((l) => reportLinks(l).map((x) => x.url)));
+export function resultLinkList(text: string, skip: (string | null | undefined)[] = [], given?: string | null): string[] {
+  const lines = String(text ?? '').split('\n').map((l) => l.trim());
+  // A list mark or emphasis around the label ("- **Artifact:** https://…") does not make it a sentence.
+  const plain = (l: string) => l.replace(/^[-+>\s]+/, '').replace(/[*_`]/g, '');
+  const keys = (ls: string[]) => new Set(ls.flatMap((l) => reportLinks(l).map((x) => linkKey(x.url))));
+  const onLine = keys(lines.filter((l) => LINK_LINE.test(plain(l))));
+  const labelled = keys(lines.filter((l) => !LINK_LINE.test(plain(l)) && LABEL_LINE.test(plain(l))));
+  const handed = new Set(reportLinks(given).map((x) => linkKey(x.url)));
+  const all = reportLinks(text, skip);
+  const artifactOnLine = all.some((l) => l.kind === 'artifact' && (onLine.has(linkKey(l.url)) || labelled.has(linkKey(l.url))));
   const named = new Map<string, string>();
-  for (const m of String(text ?? '').matchAll(MD_LINK)) named.set(m[2].slice(0, urlEnd(m[2])), m[1].trim());
-  return reportLinks(text, skip)
-    .filter((l) => l.kind !== 'link' || own.has(l.url))
-    .map((l) => (named.has(l.url) ? `[${named.get(l.url)!.replace(/[[\]]/g, '')}](${l.url})` : l.url));
+  for (const m of String(text ?? '').matchAll(MD_LINK)) named.set(linkKey(m[2].slice(0, urlEnd(m[2]))), m[1].trim());
+  return all
+    .filter((l) => {
+      const key = linkKey(l.url);
+      if (onLine.has(key)) return true;
+      if (l.kind === 'link' || handed.has(key)) return false;
+      return l.kind === 'pr' || labelled.has(key) || !artifactOnLine;
+    })
+    .map((l) => { const title = named.get(linkKey(l.url)); return title ? `[${title.replace(/[[\]]/g, '')}](${l.url})` : l.url; });
 }
 
 function hostOf(url: string) {

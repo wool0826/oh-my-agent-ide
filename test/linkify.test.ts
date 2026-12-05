@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { linkUrl, linkify, mergeLinks, reportLinks, resultLinkList, shortUrls, urlEnd } from '../src/shared/linkify';
+import { cardLinks, linkKey, linkUrl, linkify, mergeLinks, reportLinks, resultLinkList, shortUrls, urlEnd } from '../src/shared/linkify';
 
 const PR = 'https://github.com/wool0826/oh-my-agent-ide/pull/27';
 const a = (url: string) => `<a tabindex="0" role="link" data-action="open-url" data-href="${url}">${url}</a>`;
@@ -117,4 +117,47 @@ test('linkify: the links of a task add up over its reports, once per URL and wit
   assert.deepEqual(mergeLinks(null, [doc, PR], PR), [doc]);
   assert.deepEqual(mergeLinks([doc], [`[Plan](${doc})`, 'https://example.com/b'], PR), [`[Plan](${doc})`, 'https://example.com/b']);
   assert.deepEqual(mergeLinks([doc], [], null), [doc]);
+});
+
+test('linkify: an old artifact a sentence names is not a result once a LINK line names the new one (T-0263)', () => {
+  const text = [
+    'RESULT: Published the second draft',
+    'LINK: https://claude.ai/artifact/VzTNjCCqpZf2qqGfZ8r1ap',
+    '',
+    '이전 아티팩트(https://claude.ai/artifact/JFNWdPEpDLbWYxw2BN4PUB)는 건드리지 않았고, 새 시안만 게시했습니다.',
+  ].join('\n');
+  assert.deepEqual(resultLinkList(text), ['https://claude.ai/artifact/VzTNjCCqpZf2qqGfZ8r1ap']);
+});
+
+test('linkify: a link the task was handed is a result only on a LINK or FILE line (T-0263)', () => {
+  const given = 'Revise the draft at https://claude.ai/artifact/OLD1 and follow https://github.com/o/r/pull/5.';
+  assert.deepEqual(resultLinkList('RESULT: Reviewed https://claude.ai/artifact/OLD1 against https://github.com/o/r/pull/5', [], given), []);
+  // Updated in place: the same page is the result.
+  assert.deepEqual(resultLinkList('RESULT: Revised it\nLINK: https://claude.ai/artifact/OLD1', [], given), ['https://claude.ai/artifact/OLD1']);
+  // Without a LINK line, an artifact it made in a sentence is still kept.
+  assert.deepEqual(resultLinkList('RESULT: Made a new one at https://claude.ai/artifact/NEW2 from https://claude.ai/artifact/OLD1', [], given), ['https://claude.ai/artifact/NEW2']);
+});
+
+test('linkify: one link written two ways is one link (T-0263)', () => {
+  assert.equal(linkKey('HTTP://Claude.AI/artifact/abc/#top'), 'https://claude.ai/artifact/abc');
+  assert.equal(linkKey('https://claude.ai/artifact/abc?v=2'), 'https://claude.ai/artifact/abc');
+  // Outside artifacts the query names another page.
+  assert.notEqual(linkKey('https://example.com/a?p=1'), linkKey('https://example.com/a?p=2'));
+  assert.deepEqual(reportLinks('LINK: https://claude.ai/artifact/abc\nsee https://claude.ai/artifact/abc?v=2#x').map((l) => l.url), ['https://claude.ai/artifact/abc']);
+  assert.deepEqual(mergeLinks(['https://claude.ai/artifact/abc'], ['https://claude.ai/artifact/abc/'], null), ['https://claude.ai/artifact/abc/']);
+  assert.deepEqual(mergeLinks(null, [`${PR}/`], PR), []);
+});
+
+test('linkify: a result card lists its own report\'s links, an older card the task\'s (T-0263)', () => {
+  const task = ['https://claude.ai/artifact/A1', 'https://claude.ai/artifact/B2'];
+  assert.deepEqual(cardLinks(['https://claude.ai/artifact/B2'], task, null).map((l) => l.url), ['https://claude.ai/artifact/B2']);
+  assert.deepEqual(cardLinks([], task, null), []);
+  assert.deepEqual(cardLinks(undefined, task, null).map((l) => l.url), task);
+  assert.deepEqual(cardLinks(undefined, [PR], PR), []);
+});
+
+test('linkify: a bold label or list mark still makes a result line (T-0263)', () => {
+  const text = 'RESULT: Done\n- **Artifact:** https://claude.ai/artifact/NEW2\n\n이전 시안 https://claude.ai/artifact/OLD1 은 그대로입니다.';
+  assert.deepEqual(resultLinkList(text), ['https://claude.ai/artifact/NEW2']);
+  assert.deepEqual(resultLinkList('RESULT: Done\n**LINK:** https://example.com/notes'), ['https://example.com/notes']);
 });
