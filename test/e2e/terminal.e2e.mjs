@@ -513,7 +513,7 @@ flow('after a reload the side terminal finds its shells again, with what they pr
   await app.key('Enter', 'Enter', 13);
   await app.until(`window.__ptyText(${JSON.stringify(id)}).includes('before-reload')`, 'the line before the reload', 60_000);
   await app.cdp('Page.reload');
-  await app.until("!window.__pty && !!document.querySelector('#ins-tab-tasks')", 'the window loaded again', 30_000);
+  await app.until("!window.__pty && !!document.querySelector('#ins-tab-results')", 'the window loaded again', 30_000);
   await app.evaluate(PTY_SETUP);
   // The same shell, drawn again from its replay: no new tab.
   await app.key('Backquote', '`', 192, 2);

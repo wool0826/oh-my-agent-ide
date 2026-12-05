@@ -49,7 +49,7 @@ async function freeze(app) {
   await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await app.cdp('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
   await app.cdp('Page.reload', { ignoreCache: true });
-  await app.until(`!!document.querySelector('#ins-tab-tasks') && !!document.getElementById('e2e-still') && window.innerWidth === ${W} && window.innerHeight === ${H} && Date.now() === ${SEEN_AT}`, `the still window at ${W}×${H}`);
+  await app.until(`!!document.querySelector('#ins-tab-results') && !!document.getElementById('e2e-still') && window.innerWidth === ${W} && window.innerHeight === ${H} && Date.now() === ${SEEN_AT}`, `the still window at ${W}×${H}`);
 }
 
 /** Gives up on a promise after `ms`, so a window that stops answering cannot hold the run. */

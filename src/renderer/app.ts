@@ -23,7 +23,7 @@ import { readReply } from '../shared/reply';
 import { restoreScreen, type Screen, type View, type WorkerFilter } from '../shared/history';
 import { wpTabOf } from '../shared/workerTabs';
 import { menuPlace } from '../shared/menu';
-import { addAuto, chatAll, showPaneRows, cancelAddAuto, pickAutoField, addFiles, addMemo, editAuto, saveAuto, pasteFiles, askMemoDel, Box, checkAway, markSeen, olderChat, removeMemo, bindBranches, renderChat, renderChatInspector, renderChatTray, rootEl, renderChips, renderDispatcherStatus, tickDispatcher, saveSug, setAway, spendHtml, updateSendButton, visibleAutos, markDecision, decisionCard, tickDecisions } from './ui/chat';
+import { addAuto, chatAll, cancelAddAuto, pickAutoField, addFiles, addMemo, editAuto, saveAuto, pasteFiles, askMemoDel, Box, checkAway, markSeen, olderChat, removeMemo, bindBranches, renderChat, renderChatInspector, renderChatTray, rootEl, renderChips, renderDispatcherStatus, tickDispatcher, saveSug, setAway, spendHtml, updateSendButton, visibleAutos, markDecision, decisionCard, tickDecisions } from './ui/chat';
 import { closeShortcuts, openShortcuts, shortcutsOpen } from './ui/shortcuts';
 import { bindQueueDrag, moveTask, queueKeys, queueMenuHtml } from './ui/queue';
 import { bindBoard, boardKeys, pickBoardCol, renderBoard } from './ui/board';
@@ -420,7 +420,7 @@ export async function act(el: HTMLElement, e: Event) {
     // An item on the rail opens on one press, with the panel put away too (T-0229).
     // The open item's button again puts the sidebar away; another item's switches to it, open (T-0256).
     case 'ins-tab': if (!ui.insMin && ui.insTab === insTabOf(el.dataset.v)) { togglePanel('ins'); break; }
-      ui.insTab = insTabOf(el.dataset.v); ui.paneHit = new Set(); if (ui.insTab === 'files') recheckFiles(); ui.memoEdit = null; cancelScriptEdit(); cancelPromptEdit(); ui.memoDel = null; if (ui.insMin) togglePanel('ins'); renderChatInspector(); swapIn($('#chat-ins')); break;
+      ui.insTab = insTabOf(el.dataset.v); if (ui.insTab === 'files') recheckFiles(); ui.memoEdit = null; cancelScriptEdit(); cancelPromptEdit(); ui.memoDel = null; if (ui.insMin) togglePanel('ins'); renderChatInspector(); swapIn($('#chat-ins')); break;
     case 'prompt-new': openPromptForm(); break;
     case 'prompt-save': await savePrompt(id ?? 'new'); renderChatInspector(); break;
     case 'prompt-cancel': cancelPromptEdit(); renderChatInspector(); break;
@@ -623,11 +623,16 @@ export async function act(el: HTMLElement, e: Event) {
       if (msg) flashCard(msg); else toast(t('reply.gone'));
       break;
     }
-    // A chip in the thread: its item of the rail, with the rows it stands for ringed (T-0254).
-    case 'pane-go': {
-      ui.insTab = insTabOf(el.dataset.v);
-      if (ui.insMin) togglePanel('ins');
-      showPaneRows(new Set((el.dataset.ids ?? '').split(' ').filter(Boolean)));
+    // A task line in the thread: its card in its Worker's Summary, ringed; a task no Worker has yet opens queued (T-0273).
+    case 'task-go': {
+      const x = task(id);
+      if (!x) break;
+      if (!x.workerId || !worker(x.workerId)) { ui.qSel = id; go({ view: 'worker', wSel: null, wOpen: false }); showIns(); renderWorkerInspector(); break; }
+      ui.qSel = null;
+      ui.sumScope = 'worker';
+      ui.sumHit = id;
+      go({ view: 'worker', wSel: x.workerId, wOpen: true, wTab: 'summary' });
+      document.querySelector<HTMLElement>(`#ws-sum .sum-task[data-task="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' });
       break;
     }
     case 'res-more': {
@@ -902,7 +907,6 @@ export async function act(el: HTMLElement, e: Event) {
       // An older one may be past the pages shown.
       const at = visibleAutos().findIndex((x) => x.id === id);
       if (at >= 0) ui.pages.set('autos', pagesFor(at, shownOf('autos', PAGE.autos), PAGE.autos));
-      ui.paneHit = new Set();
       renderChatInspector();
       document.getElementById(`aa-${id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       break;

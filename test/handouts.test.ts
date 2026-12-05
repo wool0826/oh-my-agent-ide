@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { handoutCounts, handoutFolded, handoutRuns, handoutSettled, handoutState, isHandout, runTasks, taskPill, type HandoutItem } from '../src/shared/handouts';
+import { handoutFolded, handoutRuns, handoutSettled, handoutState, isHandout, runTasks, taskPill, type HandoutItem } from '../src/shared/handouts';
 
 const ev = (id: string, ref?: string): HandoutItem => ({ id, kind: 'event', sub: 'handout', ref });
 const line = (id: string, kind = 'event'): HandoutItem => ({ id, kind });
@@ -42,11 +42,6 @@ test('handoutState: what needs the user wins over running; a stop is not a failu
   assert.equal(handoutState(x('cancelled'), false), 'stopped');
   // A failed task's leftover decision does not make it look like it waits.
   assert.equal(handoutState(x('failed'), true), 'failed');
-});
-
-test('handoutCounts: the states present, what needs the user first', () => {
-  assert.deepEqual(handoutCounts(['run', 'ask', 'failed', 'ask', 'done']), [['ask', 2], ['failed', 1], ['run', 1], ['done', 1]]);
-  assert.deepEqual(handoutCounts([]), []);
 });
 
 test('handoutSettled: folds only when every task is done or stopped', () => {

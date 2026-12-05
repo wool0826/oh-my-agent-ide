@@ -6,7 +6,7 @@ const mine = (text) => `[...document.querySelectorAll('#chat-thread .bub.me')].f
 const answered = (text) => `return [...document.querySelectorAll('#chat-thread .bub')].some((b) => b.textContent.includes(${JSON.stringify(text)})) && !(await window.ide.call('state')).dispatcher.busy;`;
 
 flow('a chat message keeps the elements of the messages before it, until the user does something in the thread', {}, async (app) => {
-  await app.until("!!document.querySelector('#ins-tab-tasks')", 'the app ready');
+  await app.until("!!document.querySelector('#ins-tab-results')", 'the app ready');
   await app.say('First message\n@fake say First answered.');
   await app.until(answered('First answered.'), 'the first answer, the Dispatcher idle');
   await app.evaluate(`window.__first = ${mine('First message')}; return !!window.__first;`);
@@ -24,7 +24,7 @@ flow('a chat message keeps the elements of the messages before it, until the use
 });
 
 flow('text typed into the composer leaves the other panels as they are; a key anywhere else draws them all at the next update', {}, async (app) => {
-  await app.until("!!document.querySelector('#ins-tab-tasks')", 'the app ready');
+  await app.until("!!document.querySelector('#ins-tab-results')", 'the app ready');
   // A panel written again loses the mark: a write of the same HTML goes through only after the user acted.
   const kept = "document.getElementById('chat-ins').firstElementChild?.dataset.kept === '1'";
   await app.evaluate("document.getElementById('chat-ins').firstElementChild.dataset.kept = '1'; return 1;");

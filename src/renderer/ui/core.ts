@@ -174,8 +174,6 @@ export const ui = {
   /** How many items each "Show more" list shows, by list key (moreBtn). */
   pages: new Map<string, number>(),
   undo: [] as { kind: 'result' | 'auto'; ids: string[] }[],
-  /** The pane's rows a thread chip stands for, ringed until another item of the rail is picked (T-0254). */
-  paneHit: new Set<string>(),
   /** The chat's thread shows only its event lines (the composer's Events only button, T-0266). */
   chatEvOnly: false,
   /** The tab of the work pane beside a Worker's conversation, and the turn a thread chip rings in its Activity (T-0254). */
@@ -216,6 +214,8 @@ export const ui = {
   wTab: 'chat' as 'chat' | 'changes' | 'summary',
   /** The Summary tab shows the open Worker's tasks or the last seven days of every Worker's, and which permission decisions. */
   sumScope: 'worker' as 'worker' | 'week',
+  /** The task a chat line opened: its Summary card is ringed while its Worker's Summary shows (T-0273). */
+  sumHit: null as string | null,
   permFilter: 'all' as PermFilter,
   diffs: new Map<string, DiffView | 'loading' | null>(),
   /** Files folded or opened by hand ("wid:path" → open); the rest are open until marked seen (item 10A). */
