@@ -178,6 +178,8 @@
   --surface-overlay: rgba(38, 38, 42, .72);
   --surface-composer: rgba(42, 42, 46, .56);
   --surface-code: rgba(255, 255, 255, .07);
+  /* An HTML document in the viewer (T-0267) is drawn on a browser's white page, in both themes. */
+  --surface-frame: var(--ref-gray-0);
   --surface-code-inline: rgba(255, 255, 255, .1);
   --surface-scrim: rgba(0, 0, 0, .4);
   --surface-panel-solid: #1e1e21;
@@ -337,6 +339,7 @@
   --surface-overlay: rgba(250, 250, 252, .84);
   --surface-composer: rgba(255, 255, 255, .74);
   --surface-code: rgba(0, 0, 0, .045);
+  --surface-frame: var(--ref-gray-0);
   --surface-code-inline: rgba(0, 0, 0, .06);
   --surface-scrim: rgba(0, 0, 0, .22);
   --surface-panel-solid: #f7f7f9;
@@ -495,6 +498,7 @@
     --surface-overlay: rgba(250, 250, 252, .84);
     --surface-composer: rgba(255, 255, 255, .74);
     --surface-code: rgba(0, 0, 0, .045);
+    --surface-frame: var(--ref-gray-0);
     --surface-code-inline: rgba(0, 0, 0, .06);
     --surface-scrim: rgba(0, 0, 0, .22);
     --surface-panel-solid: #f7f7f9;

@@ -14,6 +14,7 @@ import { autoSleep } from '../sleep';
 import { editorsFound, openWith, type OpenWhat } from '../openWith';
 import { setBadge } from '../notify';
 import { store } from '../store';
+import { readViewerDoc } from '../viewer';
 
 /** Opening links and files on the computer, pasted images, the version, restarting into an update, and sleep when done. */
 export function registerAppIpc() {
@@ -33,6 +34,8 @@ export function registerAppIpc() {
   // A screenshot pasted into a composer is kept under the IDE home, so the agent can still read it later.
   handle('attach:pasteImage', (type: string, bytes: Uint8Array) => savePastedImage(path.join(paths().data, 'pasted'), type, bytes));
   handle('reveal:path', (p: string) => shell.showItemInFolder(p));
+  // The document viewer (T-0267): a reported .md or .html file's text, and an HTML file's sandboxed frame.
+  handle('viewer:read', (p: string) => readViewerDoc(p));
   // An attached file in Explorer or Finder (T-0230): only paths in a composer or a sent message, never any other.
   handle('attach:stage', (box: string, files: string[]) => stageAttachments(box, files));
   handle('attach:reveal', (p: string) => revealAttachment(p, (f) => (fakeMode() ? e2eOpened.push(['attach:reveal', f]) : shell.showItemInFolder(f))));

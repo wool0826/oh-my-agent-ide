@@ -33,6 +33,7 @@ import { autoSleep } from './sleep';
 import { destroyQuick, openQuick, releaseQuickKey, syncQuickKey } from './quick';
 import { QUICK_ARG } from '../shared/quickKey';
 import { fakeMode } from './fake';
+import { e2eOpened } from './ipc/e2e';
 import { voice } from './voice';
 import { allowPermission } from '../shared/voice';
 import { V1_ARG } from '../shared/stateSplit';
@@ -216,6 +217,14 @@ function createWindow() {
   win.webContents.on('will-navigate', (e, url) => {
     e.preventDefault();
     if (/^https?:/.test(url)) void shell.openExternal(url);
+  });
+  // The document viewer's HTML frame (T-0267) never navigates: its own document is a srcdoc; a link opens outside.
+  win.webContents.on('will-frame-navigate', (e) => {
+    if (e.isMainFrame || /^about:(srcdoc|blank)$/.test(e.url)) return;
+    e.preventDefault();
+    if (!/^https?:/.test(e.url)) return;
+    if (fakeMode()) e2eOpened.push(['open:external', e.url]);
+    else void shell.openExternal(e.url);
   });
 }
 
