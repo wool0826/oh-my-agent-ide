@@ -28,6 +28,25 @@ flow('a code task opens a PR, which is merged from the app', { repos: ['demo'] }
   assert.ok(app.gh().calls.some((c) => c.startsWith(`pr merge ${url} --squash`)));
 });
 
+flow('every PR of a task is a chip with where it stands, open first, the open one with its Merge button (T-0266)', { repos: ['demo'] }, async (app) => {
+  const pr = (n) => `https://github.com/o/demo/pull/${n}`;
+  await app.ghPr(pr(2), { state: 'MERGED' });
+  await app.ghPr(pr(3), { state: 'CLOSED' });
+  await app.say(`@fake task demo Add a line\n@@fake write README.md # Demo\\nA line.\n@@fake commit Add a line\n@@fake pr ${pr(1)}\n@@fake result Added the line, after ${pr(3)} and ${pr(2)}. https://claude.ai/artifact/abc`);
+  await app.until("return (await window.ide.call('state')).tasks.some((x) => x.status === 'pr_open');", 'the task with its PR open');
+  await app.evaluate("await window.ide.call('pr:check'); return 1;");
+  const chips = (root) => `[...document.querySelectorAll('${root} .prs .prchip')].map((a) => a.dataset.href.split('/').pop() + ' ' + (a.querySelector('.pill')?.textContent ?? '')).join('|')`;
+  await app.until(`${chips('#chat-thread .attach .rsec-prs')} === '1 Open|2 Merged|3 Closed'`, 'the three PRs, open first, each with its state');
+  assert.equal(await app.evaluate("document.querySelector('#chat-thread .attach .rsec-prs .zl').textContent"), 'PRs 3');
+  assert.equal(await app.evaluate("!!document.querySelector('#chat-thread .attach .rsec-prs .pru .prchip[data-href$=\"/1\"] + .prst .prmerge')"), true, 'Merge beside the open one');
+  assert.equal(await app.evaluate("document.querySelectorAll('#chat-thread .attach .rsec-prs .prmerge').length"), 1, 'none on the PRs no task opened');
+  assert.equal(await app.evaluate("document.querySelector('#chat-thread .attach .rsec-links .zl').textContent"), 'Links 1');
+  // The Worker's Tasks list shows the same chips.
+  const wid = (await app.state()).tasks[0].workerId;
+  await app.click(`#side [data-action="open-worker"][data-id="${wid}"]`);
+  await app.until(`${chips('#wk-ins .mini')} === '1 Open|2 Merged|3 Closed'`, 'the same chips in the Tasks list');
+});
+
 flow('Merge in a thread scrolled up asks in place, and once confirmed never reads "Merge" again', { repos: ['demo'] }, async (app) => {
   const url = 'https://github.com/o/demo/pull/4';
   await app.say(`@fake task demo Add a line\n@@fake write README.md # Demo\\nA line.\n@@fake commit Add a line\n@@fake pr ${url}\n@@fake result Added the line.`);

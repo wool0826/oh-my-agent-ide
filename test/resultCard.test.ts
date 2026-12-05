@@ -2,11 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { RESULT_ZONES, linkSource, resultZones } from '../src/shared/resultCard';
 
-test('resultCard: the zones go head, body, files, links, foot', () => {
-  assert.deepEqual([...RESULT_ZONES], ['head', 'body', 'files', 'links', 'foot']);
-  const z = resultZones({ foot: 'f', links: 'l', head: 'h', files: 'fi', body: 'b' });
-  assert.deepEqual(z.map((x) => x.zone), ['head', 'body', 'files', 'links', 'foot']);
-  assert.deepEqual(z.map((x) => x.html), ['h', 'b', 'fi', 'l', 'f']);
+test('resultCard: the zones go head, body, files, PRs, links, foot', () => {
+  assert.deepEqual([...RESULT_ZONES], ['head', 'body', 'files', 'prs', 'links', 'foot']);
+  const z = resultZones({ foot: 'f', links: 'l', head: 'h', prs: 'p', files: 'fi', body: 'b' });
+  assert.deepEqual(z.map((x) => x.zone), ['head', 'body', 'files', 'prs', 'links', 'foot']);
+  assert.deepEqual(z.map((x) => x.html), ['h', 'b', 'fi', 'p', 'l', 'f']);
 });
 
 test('resultCard: a zone with nothing in it is left out', () => {
