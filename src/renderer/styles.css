@@ -1868,6 +1868,9 @@ main.view:not([hidden]) > :not(.composer):not(.wk-session), .wk-session:not([hid
 .prmerge:hover:not(:disabled, .wait) { filter: brightness(.94); }
 .prmerge:active:not(:disabled, .wait) { scale: .95; }
 .prmerge.sure { background: var(--success-solid); color: var(--text-on-solid); }
+/* Confirmed and on its way: where the merge is, with a spinner, in the accent's soft colour (not dimmed like a wait). */
+.prmerge.going { display: inline-flex; align-items: center; gap: var(--space-4); background: var(--accent-soft); color: var(--accent-text); cursor: default; }
+.prmerge.going .sq-spin { width: .8em; height: .8em; }
 .prmerge:disabled, .prmerge.wait { opacity: .45; cursor: default; }
 .prmerge:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 

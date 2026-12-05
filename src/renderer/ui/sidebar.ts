@@ -230,8 +230,12 @@ function markRail() {
   }
 }
 
-/** A rail button: opens the panel when it is put away, and scrolls it to the button's section. */
+/**
+ * A rail button: opens the panel when it is put away, and scrolls it to the button's section. The button of the
+ * section marked on an open panel puts the panel away again (T-0256).
+ */
 export function jumpTo(sec: SideSec) {
+  if (!ui.sideMin && sec === curSec) { togglePanel('side'); markRail(); return; }
   if (ui.sideMin) togglePanel('side');
   curSec = sec;
   markRail();

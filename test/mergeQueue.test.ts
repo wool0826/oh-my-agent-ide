@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MERGE_QUEUE, enqueue, headEntry, inPhase, leave, leftKey, leftNote, merged, newlyLeft, nextStep, phaseKey, prune, queueRows, queuedPrs, readyToQueue, removeEntry, tickAfter, updateRefused, updating, type QueueFacts } from '../src/shared/mergeQueue';
+import { MERGE_QUEUE, MERGE_SENT_MS, enqueue, headEntry, inPhase, leave, leftKey, leftNote, merged, mergeGoing, newlyLeft, nextStep, phaseKey, prune, queueRows, queuedPrs, readyToQueue, removeEntry, tickAfter, updateRefused, updating, type QueueFacts } from '../src/shared/mergeQueue';
 import { tr } from '../src/shared/i18n';
 import type { MergeQueueEntry, PrChecks, Task } from '../src/shared/types';
 
@@ -46,6 +46,15 @@ test('mergeQueue: the PRs of a bundle keep the order their tasks were made in', 
   const list = [task(1, { bundle: 'rename' }), task(2), task(3, { bundle: 'rename' })];
   // Added last-made first, around a PR of no bundle: the bundle's two swap places, the other keeps its own.
   assert.deepEqual(ids(enqueue([], list, ['T-3', 'T-2', 'T-1'], NOW)), ['T-1', 'T-2', 'T-3']);
+});
+
+test('mergeQueue: a confirmed Merge says its phase in the queue, or in line until the queue shows it', () => {
+  const q = [entry({ phase: 'checks' }), entry({ taskId: 'T-2', prUrl: pr(2), left: { why: 'ciFailed', at: NOW } })];
+  assert.equal(mergeGoing(q, pr(1).toUpperCase(), undefined, at(0)), 'checks');
+  assert.equal(mergeGoing(q, pr(2), undefined, at(0)), null);
+  assert.equal(mergeGoing(q, pr(3), at(0), at(MERGE_SENT_MS - 1)), 'waiting');
+  assert.equal(mergeGoing(q, pr(3), at(0), at(MERGE_SENT_MS)), null);
+  assert.equal(mergeGoing(q, pr(2), at(-5), at(0)), null);
 });
 
 test('mergeQueue: the front is the first PR still in line', () => {

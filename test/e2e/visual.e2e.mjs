@@ -125,7 +125,10 @@ for (const theme of ['dark', 'light']) {
 
     // The Inbox on its own: a picture of the right sidebar, where a small change is a larger share of the picture.
     await app.click('button[data-v="chat"]');
-    await app.click('#ins-rail [data-action="ins-tab"][data-v="inbox"]');
+    // The Inbox is already the open tab, and pressing the open tab folds the sidebar (344): press it only when it is not.
+    if (await app.evaluate("return document.querySelector('#ins-tab-inbox')?.getAttribute('aria-selected') !== 'true' || document.querySelector('#win').classList.contains('ins-min');"))
+      await app.click('#ins-tab-inbox');
+    await app.until("!document.querySelector('#win').classList.contains('ins-min')", 'the right sidebar open');
     await app.until("document.querySelectorAll('#chat-tray .dec, #chat-ins .res').length >= 2", 'the Inbox with a decision and a result');
     await shot('inbox', '#chat-ins');
 
