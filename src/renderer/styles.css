@@ -764,10 +764,9 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .memo:has(.mact.sure) .acts { opacity: 1; }
 .mact:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 .memo textarea.inp { min-height: 64px; }
-/* The Files tab (ui/files.ts): the search and the grouping, then a row a file. Its buttons show on hover or focus. */
+/* The Files tab (ui/files.ts): the search and the count, then a row a file. Its buttons show on hover or focus. */
 .files-h { display: flex; flex-direction: column; gap: var(--space-8); }
 .files-h .ssearch { margin-bottom: 0; }
-.files-by button { padding-inline: var(--space-10); }
 .li.frow { cursor: default; }
 .frow .ti { color: var(--text-secondary); font-size: var(--fs-body); }
 .frow .r { gap: var(--space-2); }

@@ -1,5 +1,5 @@
 // End-to-end flow for the right sidebar's Files tab (item 8 of T-0215, decision 321): every file the Workers reported
-// on FILE: lines, newest first in groups, with a search, opening, and a dimmed row for a file that is gone. Run with
+// on FILE: lines, newest first in a group a task, with a search, opening, and a dimmed row for a file that is gone. Run with
 // `npm run e2e`.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -9,7 +9,7 @@ import { flow } from './harness.mjs';
 const ROWS = '#chat-ins .frow';
 const names = (app) => app.evaluate(`[...document.querySelectorAll('${ROWS} .m b')].map((b) => b.textContent)`);
 
-flow('the Files tab lists the files Workers reported, groups and searches them, and opens one', {}, async (app) => {
+flow('the Files tab lists the files Workers reported in a group a task, searches them, and opens one', {}, async (app) => {
   const dir = path.join(app.home, 'out');
   fs.mkdirSync(dir);
   const plan = path.join(dir, 'plan.md'), notes = path.join(dir, 'notes.md'), shot = path.join(dir, 'tab-after.png'), gone = path.join(dir, 'old-report.md');
@@ -29,11 +29,12 @@ flow('the Files tab lists the files Workers reported, groups and searches them, 
 
   await app.click('#ins-tab-files');
   await app.until(`document.querySelectorAll('${ROWS}').length === 4`, 'four files in the tab');
-  // Newest task first, under today's heading; the count is of every file.
+  // Newest task first, a heading a task with no switch of groupings (T-0285); the count is of every file.
   assert.deepEqual(await names(app), ['notes.md', 'tab-after.png', 'old-report.md', 'plan.md']);
-  assert.deepEqual(await app.evaluate("[...document.querySelectorAll('#chat-ins .sect .ins-h b')].map((b) => b.textContent)"), ['Today']);
+  assert.deepEqual(await app.evaluate("[...document.querySelectorAll('#chat-ins .sect .ins-h b')].map((b) => b.textContent.replace(/^T-[0-9]+ /, ''))"), ['Polish the tab', 'Write the plan']);
+  assert.equal(await app.evaluate("document.querySelector('#chat-ins .seg')"), null);
   assert.equal(await app.evaluate("document.querySelector('#files-count').textContent"), '4');
-  assert.match(await app.evaluate(`document.querySelector('${ROWS} .m > span').textContent`), /^T-\d+ · W-\d+ · \d{1,2}:\d\d( [AP]M)?$/);
+  assert.match(await app.evaluate(`document.querySelector('${ROWS} .m > span').textContent`), /^W-\d+ · \S/);
   // The file that is not on disk is dimmed, says so and does not open.
   await app.until(`document.querySelector('${ROWS}.gone')?.dataset.path.endsWith('old-report.md')`, 'the missing file dimmed');
   assert.equal(await app.evaluate(`document.querySelector('${ROWS}.gone .pill').textContent`), 'Missing');
@@ -46,13 +47,6 @@ flow('the Files tab lists the files Workers reported, groups and searches them, 
   await app.until("!!document.querySelector('#dlg:not([hidden]) .shot-view')", 'the image in the viewer');
   await app.key('Escape', 'Escape', 27);
   await app.until("document.querySelector('#dlg').hidden", 'the viewer closed');
-
-  // Grouped by Worker, then by task: the row leaves out what its heading says.
-  await app.click('#chat-ins [data-action="files-by"][data-v="worker"]');
-  await app.until("document.querySelectorAll('#chat-ins .sect').length === 2", 'a group a Worker');
-  assert.match(await app.evaluate(`document.querySelector('${ROWS} .m > span').textContent`), /^T-\d+ · \d{1,2}:\d\d( [AP]M)?$/);
-  await app.click('#chat-ins [data-action="files-by"][data-v="task"]');
-  await app.until("[...document.querySelectorAll('#chat-ins .sect .ins-h b')].map((b) => b.textContent.replace(/^T-\\d+ /, '')).join('|') === 'Polish the tab|Write the plan'", 'a group a task, by title');
 
   // The search keeps the files whose name or task holds every word, and keeps its focus while the list redraws.
   await app.evaluate("document.querySelector('#files-q').focus(); return 1;");

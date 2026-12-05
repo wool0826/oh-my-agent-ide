@@ -1,5 +1,5 @@
 // The files Workers made (item 8 of T-0215, decision 321): every task's reported files (Task.files, from FILE: lines)
-// as one list, newest first, for the right sidebar's Files tab. Nothing new is stored: the list is made from the tasks.
+// as one list, newest first, in a group a task, for the right sidebar's Files tab. Nothing new is stored: the list is made from the tasks.
 import type { Task } from './types';
 
 export interface FileEntry {
@@ -13,17 +13,11 @@ export interface FileEntry {
   at: string;
 }
 
-export type FileGroupBy = 'date' | 'worker' | 'task';
-export const FILE_GROUPS: FileGroupBy[] = ['date', 'worker', 'task'];
-
-/** A day bucket for the date grouping, from the newest. */
-export type FileDay = 'today' | 'yesterday' | 'week' | 'older';
-
 export interface FileGroup {
-  /** The day bucket, the Worker id ('' for none) or the task id. */
+  /** The task id. */
   key: string;
-  /** For a task group, its title. */
-  title?: string;
+  /** The task's title. */
+  title: string;
   items: FileEntry[];
 }
 
@@ -59,29 +53,12 @@ export function filterFiles(list: FileEntry[], query: string): FileEntry[] {
   });
 }
 
-const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-
-/** Which day bucket `at` falls in, by the local calendar: today, yesterday, the 5 days before, or earlier. */
-export function fileDay(at: string, now: Date): FileDay {
-  const t = Date.parse(at);
-  const today = startOfDay(now);
-  if (t >= today) return 'today';
-  const day = 24 * 3600_000;
-  // A day's length changes with daylight saving: count calendar days, not hours.
-  const yesterday = startOfDay(new Date(today - day / 2));
-  if (t >= yesterday) return 'yesterday';
-  let week = yesterday;
-  for (let i = 0; i < 5; i++) week = startOfDay(new Date(week - day / 2));
-  return t >= week ? 'week' : 'older';
-}
-
-/** The list in groups, in the list's order (newest first): each group where its newest file is. */
-export function groupFiles(list: FileEntry[], by: FileGroupBy, now: Date): FileGroup[] {
+/** The list in groups a task, in the list's order (newest first): each group where its newest file is. */
+export function groupFiles(list: FileEntry[]): FileGroup[] {
   const groups = new Map<string, FileGroup>();
   for (const f of list) {
-    const key = by === 'date' ? fileDay(f.at, now) : by === 'worker' ? f.workerId ?? '' : f.taskId;
-    let g = groups.get(key);
-    if (!g) groups.set(key, (g = { key, items: [], ...(by === 'task' ? { title: f.taskTitle } : {}) }));
+    let g = groups.get(f.taskId);
+    if (!g) groups.set(f.taskId, (g = { key: f.taskId, title: f.taskTitle, items: [] }));
     g.items.push(f);
   }
   return [...groups.values()];
