@@ -62,7 +62,7 @@ flow('every control on the main screens has a name, and the keyboard keeps its p
 });
 
 flow('the tooltip shows a control\'s name and shortcut on hover and on keyboard focus, and cut text in full', {}, async (app) => {
-  await app.evaluate("window.__tip = () => { const el = document.querySelector('#tip'); if (el.hidden || !el.classList.contains('on')) return null; const r = el.getBoundingClientRect(); return { text: el.querySelector('span').textContent, key: el.querySelector('kbd')?.textContent ?? '', top: r.top, bottom: r.bottom, left: r.left, right: r.right }; }; return 1;");
+  await app.evaluate("window.__tip = () => { const el = document.querySelector('#tip'); if (el.hidden || !el.classList.contains('on')) return null; const r = el.getBoundingClientRect(); return { text: el.querySelector('span').textContent, key: el.querySelector('kbd')?.dataset.key ?? '', top: r.top, bottom: r.bottom, left: r.left, right: r.right }; }; return 1;");
   // What takes a tooltip away (or stops one about to show), kept for the message of a wait that fails.
   await app.evaluate("window.__tipEv = []; const at = () => Math.round(performance.now()); addEventListener('resize', () => __tipEv.push('resize ' + at())); addEventListener('blur', () => __tipEv.push('blur ' + at())); for (const t of ['keydown', 'pointerdown', 'scroll', 'mouseover']) addEventListener(t, (e) => __tipEv.push(t + ' ' + (e.target?.id || e.target?.tagName || '') + ' ' + at()), true); return 1;");
   const TIP = "'tip ' + JSON.stringify({ hidden: document.querySelector('#tip').hidden, on: document.querySelector('#tip').classList.contains('on'), text: document.querySelector('#tip').textContent }) + ' at ' + Math.round(performance.now()) + ' | events ' + __tipEv.slice(-12).join(', ')";

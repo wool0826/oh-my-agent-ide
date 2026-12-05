@@ -358,7 +358,7 @@ All states below are shown in `design-system.html` (forced with `.is-hover` / `.
 - Toolbar capsule `.usage` (radius full, panel glass, `--shadow-2`, padding 4/8, gap 8): one pair of rings per account, in the order of Settings (T-0053, #120). Rings are 22 on a 24 grid, stroke 3 with round caps: 5 hours outside (r 10), 7 days inside (r 5.5). The track is `--meter-track`, or `--danger-soft` for a limited account. No number is shown in the toolbar.
 - Levels, the same four everywhere: ≤30 `--meter-ok`, ≤50 `--meter-caution`, ≤80 `--meter-warn`, above `--meter-critical`. Rings carry them as `lv-g/y/o/r`, bars as `data-level`. Arcs and bars are ≥3:1 against their track in both themes.
 - States: the rings under the pointer scale to 1.14; an account whose read failed is at 45% with a 7px `--warning` dot; a used-up account gets a danger pill beside its rings ("Resets in 2h 10m" or "Limited"), hidden under 1100px of window width.
-- Popover `.upop` (opens from the rings, by pointer or keyboard): 356 wide, radius 20, padding 6, overlay glass, `--rim-strong` + `--shadow-4`, `--z-popover`. One block per account (`.ua`, radius 10, padding 8/10/10): its rings at 20, name 13/600 with the plan, then the time of the figures or a danger pill. Under it one row per window (`.uw`): label 11/600, a `.meter` bar, the percentage 12/600, and when it resets. Figures kept from before a failed read are at 50% with their time in `--warning-text`. The footer has the last refresh and a round refresh button (26, `--surface-track`), which spins while it reads.
+- Popover `.upop` (opens from the rings, by pointer or keyboard): 340 wide, radius `--radius-lg`, no padding, `--surface-overlay-solid` with a 0.5px `--border-default` ring and `--shadow-4`, `--z-popover`; it is placed, shown and hidden by the shared popup rules (see Hover popups). One section per account (`.ua`, padding 12, a 0.5px line between sections): its rings at 20, the name 13/600 with the plan beside it, then the time of the figures or a danger pill at the end. Under it the windows side by side (`.uws`, two columns): the window's name with its percentage 17/600 at the end, a `.meter` bar under them, then when it resets, with the forecast beside or under it. Figures kept from before a failed read are at 50% with their time in `--warning-text`. The footer is one row: the last refresh (cut with an ellipsis), the interval control at 20 tall, and an icon-only refresh button (24, no fill until hover), which spins while it reads.
 - `.meter`: 6 tall, radius full, `--meter-track`; no figure = a hatched track (`.none`). Bars grow from 0 when the popover opens (`--dur-glide`). Account cards in Settings use the same bar at 5 tall.
 
 ### Fields and controls
@@ -420,7 +420,8 @@ All states below are shown in `design-system.html` (forced with `.is-hover` / `.
 ### Tooltip — `.tip`
 One tooltip for the whole app, in place of the native `title` (which the OS draws in its own font, after its own delay, at the pointer, and never on keyboard focus). One element, `<div id="tip" class="tip" role="tooltip">`, and one delegated listener (`src/renderer/ui/tip.ts`).
 
-- **Anatomy:** text, then an optional shortcut as a `kbd`. Overlay glass (`--surface-overlay` + `--blur-overlay`), `--rim-strong` + `--shadow-4`, radius `--radius-sm`, padding `--space-4` / `--space-8`, text `--fs-caption` in `--text-primary`, the key `--fs-caption2` in `--text-secondary` with no fill. At most 280 wide; several lines allowed, 14 at most.
+- **Anatomy:** an ink chip, dark in both themes: `--tip-bg` (opaque), `--tip-rim` + `--shadow-2`, radius `--radius-sm` − 2, at least `--control-sm` tall, padding `--space-4` / `--space-8`, text `--fs-caption` / medium in `--tip-text` with tabular figures. Text, then an optional shortcut as a `kbd` with one cap per key (`--tip-key`, `--fs-caption2`). At most 280 wide; several lines allowed, 14 at most.
+- **Kinds** (`data-kind` on the tooltip, from `tipKind` in `src/shared/tip.ts`): `text`; `path` (the file or folder name with its icon, the folders under it in `--tip-text-dim`, mono, up to 420 wide, broken only after a separator); `url` (the host dim, the rest strong, mono); `code` (mono, `data-tip-kind="code"` on the owner); `warn` (an alert icon in `--tip-danger`, `data-tip-kind="warn"` on the owner). A path or a URL is found from the text itself. A second line that only adds to the control's own text (an exact time, a state) is set smaller in `--tip-text-dim`.
 - **Markup:** `data-tip="…"` on the control; `data-tip-key="Ctrl+B"` for its shortcut (never inside the sentence); `data-i18n-tip` for static markup (it sets the `aria-label` too); `data-tip-clip` when the hint should show only while the control or a part of it is cut (a tab folded to its icon).
 - **Timing:** 500 ms after the pointer rests on a control; at once when the pointer comes from another tooltip within 300 ms; at once on keyboard focus (`:focus-visible`). It goes when the pointer leaves, on blur, any key (Escape included), a press, a scroll of the control's container, window blur or resize, and when the control is redrawn with other text. The pointer can move onto it.
 - **Placement:** centred on the control, 6 away; below in the toolbar, above elsewhere; on the other side when there is no room; always 8 inside the window.
@@ -432,7 +433,23 @@ One tooltip for the whole app, in place of the native `title` (which the OS draw
   - No tooltip repeats text that is readable on the control.
   - Nothing exists only in a tooltip unless its owner can take the focus; what a decision needs (the reach of "Allow for this task", an error) is on the card.
 - **Accessibility:** the owner gets `aria-describedby="tip"` while the tooltip is shown, except when the text is the control's accessible name or its own text.
-- The usage popover stays a popover (`.upop`): it holds controls. It uses the same surface.
+- The usage popover stays a popover (`.upop`): it holds controls. It follows the hover popup rules below.
+
+### Hover popups — `.tip`, `.tip.card`, `.upop`, `.vpop`
+Everything that opens on hover is one of four containers, and they share their rules (`src/shared/tip.ts`) and their motion (`hovIn` / `hovOut` in `src/renderer/ui/tip.ts`).
+
+| | Tooltip `.tip` | Run card `.tip.card` | Usage popover `.upop` | Voice fix `.vpop` |
+|---|---|---|---|---|
+| Surface | ink chip (`--tip-*`) | `--surface-overlay-solid` | `--surface-overlay-solid` | `--surface-overlay-solid` |
+| Edge | `--tip-rim` + `--shadow-2` | 0.5px `--border-default` + `--shadow-4` | same | same |
+| Radius | `--radius-sm` − 2 | `--radius-lg` | `--radius-lg` | `--radius-sm` |
+| Place | `tipPlace` | `cardPlace` | `dropPlace` | `tipPlace` |
+| Leaves after | 100 ms | 100 ms | 200 ms | 200 ms |
+
+- **Shared:** 6 from the control (`TIP_GAP`), 8 inside the window (`TIP_EDGE`); `.on` fades it in with a 2 px shift over `--dur-fast`; a border in forced colours. `tipLeave(true)` gives a popup with controls in it 200 ms for the pointer to reach it.
+- **Not shared:** the delay. A tooltip waits 500 ms; the usage popover and the voice fix open at once, because they are the only place their content is shown.
+- **Run card:** 288 wide, padding 12. A state dot with the task id, the Worker and the age; the whole title; one pip per step with the count; the steps as a timeline (done dimmed, the open one raised on `--surface-hover` with what it runs now in mono under it); the branch and the PR under a hairline. The pointer passes through it.
+- **Voice fix:** `--control-md` tall, the heard word, the fixed word and an icon-only undo. It closes on Escape, a resize and window blur as well.
 
 ## 2.10 Accessibility summary
 

@@ -45,7 +45,7 @@ const dayTime = (iso: string) => new Date(iso).toLocaleString(locale(), { weekda
 function permRow(r: PermRow, short: boolean) {
   const [label, tone] = KIND[r.kind];
   const who = short ? '' : `<small>${esc([r.workerId, `${r.taskId} ${r.title}`].filter(Boolean).join(' · '))}</small>`;
-  return `<div class="prow"><span class="when">${esc(short ? time(r.at) : dayTime(r.at))}</span><span class="what"><code data-tip="${esc(r.code)}">${esc(r.code)}</code>${who}${r.note ? `<small>“${esc(r.note)}”</small>` : ''}</span><span class="ans"><span class="pill"${pillTone(tone)}>${t(label)}</span>${r.wait === null ? '' : `<small>${esc(tookText(r.wait))}</small>`}</span></div>`;
+  return `<div class="prow"><span class="when">${esc(short ? time(r.at) : dayTime(r.at))}</span><span class="what"><code data-tip="${esc(r.code)}" data-tip-kind="code">${esc(r.code)}</code>${who}${r.note ? `<small>“${esc(r.note)}”</small>` : ''}</span><span class="ans"><span class="pill"${pillTone(tone)}>${t(label)}</span>${r.wait === null ? '' : `<small>${esc(tookText(r.wait))}</small>`}</span></div>`;
 }
 
 /** A task card's permission decisions, folded. */

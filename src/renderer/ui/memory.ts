@@ -22,7 +22,7 @@ export function renderMemSync() {
   if (pill) {
     const tn = m.state === 'ok' ? 'success' : m.state === 'error' ? 'warning' : m.state === 'syncing' ? 'accent' : '';
     const label = !m.remote ? t('mem.sync.off') : m.state === 'off' ? '' : t(`mem.sync.${m.state}` as Key);
-    pill.innerHTML = label ? `<span class="pill"${pillTone(tn)}${m.error ? ` data-tip="${esc(m.error)}"` : ''}>${esc(detail ? `${label} · ${detail}` : label)}</span>` : '';
+    pill.innerHTML = label ? `<span class="pill"${pillTone(tn)}${m.error ? ` data-tip="${esc(m.error)}" data-tip-kind="warn"` : ''}>${esc(detail ? `${label} · ${detail}` : label)}</span>` : '';
   }
   const row = document.getElementById('set-msync');
   if (!row) return;

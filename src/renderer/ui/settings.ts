@@ -309,7 +309,7 @@ function accountState(a: AccountView) {
     pill = `<span class="pill" data-tone="danger">${esc(a.limitedUntil ? t('acc.limitUntil', { t: untilText(a.limitedUntil) }) : t('usage.limited'))}</span>`;
   } else if (a.lastError) {
     const code = /\b[45]\d\d\b/.exec(a.lastError)?.[0];
-    pill = `<span class="pill" data-tone="warning" tabindex="0" data-tip="${esc(a.lastError)}" aria-label="${esc(`${t('acc.usageErr')}: ${a.lastError}`)}">${esc(code ? `${t('acc.usageErr')} · ${code}` : t('acc.usageErr'))}</span>`;
+    pill = `<span class="pill" data-tone="warning" tabindex="0" data-tip="${esc(a.lastError)}" data-tip-kind="warn" aria-label="${esc(`${t('acc.usageErr')}: ${a.lastError}`)}">${esc(code ? `${t('acc.usageErr')} · ${code}` : t('acc.usageErr'))}</span>`;
   }
   return pill ? `<span class="acc-state">${pill}</span>` : '';
 }

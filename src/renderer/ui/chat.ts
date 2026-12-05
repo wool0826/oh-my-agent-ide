@@ -66,7 +66,7 @@ export function prBadges(x: Task) {
   if (!c || x.prState !== 'OPEN') return '';
   const b: string[] = [];
   const ci = CI_BADGE[c.ci];
-  if (ci) b.push(`<i class="${ci[0]}"${c.failed.length ? ` data-tip="${esc(c.failed.join(', '))}"` : ''}>${t(ci[1])}</i>`);
+  if (ci) b.push(`<i class="${ci[0]}"${c.failed.length ? ` data-tip="${esc(c.failed.join(', '))}" data-tip-kind="warn"` : ''}>${t(ci[1])}</i>`);
   if (c.conflicts) b.push(`<i class="bad">${t('pr.conflicts')}</i>`);
   const rv = c.review ? REVIEW_BADGE[c.review] : null;
   if (rv) b.push(`<i class="${rv[0]}">${t(rv[1])}</i>`);

@@ -118,6 +118,8 @@ export const themes = {
     // opaque fallbacks (Reduce transparency)
     'surface-panel-solid': '#1e1e21', 'surface-card-solid': '#252528', 'surface-raised-solid': '#2c2c30',
     'surface-selected-solid': '#36363b', 'surface-thumb-solid': '#45454b', 'surface-overlay-solid': '#27272a', 'surface-composer-solid': '#242427',
+    // the tooltip: an ink chip, dark in both themes (its text, dimmed text, key cap and danger colour sit on it)
+    'tip-bg': '#3a3a41', 'tip-text': '#f5f5f7', 'tip-text-dim': '#c3c3ca', 'tip-key': 'rgba(255, 255, 255, .14)', 'tip-danger': '#ff8a80',
     // text
     'text-primary': '{ref.gray.50}',
     'text-secondary': '{ref.gray.300}',
@@ -193,6 +195,7 @@ export const themes = {
     'surface-scrim': 'rgba(0, 0, 0, .22)',
     'surface-panel-solid': '#f7f7f9', 'surface-card-solid': '#ffffff', 'surface-raised-solid': '#ffffff',
     'surface-selected-solid': '#e4e4e9', 'surface-thumb-solid': '#ffffff', 'surface-overlay-solid': '#fafafc', 'surface-composer-solid': '#ffffff',
+    'tip-bg': '#2b2b30', 'tip-text': '#ffffff', 'tip-text-dim': '#cfcfd6', 'tip-key': 'rgba(255, 255, 255, .18)', 'tip-danger': '#ff8a80',
     'text-primary': '{ref.gray.900}',
     'text-secondary': '{ref.gray.700}',
     'text-tertiary': '{ref.gray.600}',
@@ -242,6 +245,7 @@ export const effects = {
     'rim-subtle': 'inset 0 0 0 .5px rgba(255, 255, 255, .06)',
     rim: 'inset 1px 1px 0 rgba(255, 255, 255, .16), inset -1px -1px 0 rgba(255, 255, 255, .06), inset 0 0 0 .5px rgba(255, 255, 255, .06)',
     'rim-strong': 'inset 1.2px 1.2px 0 rgba(255, 255, 255, .3), inset -1px -1px 0 rgba(255, 255, 255, .11), inset 0 0 0 .5px rgba(255, 255, 255, .1)',
+    'tip-rim': 'inset 0 0 0 .5px rgba(255, 255, 255, .16)',
     well: 'inset 0 1px 2px rgba(0, 0, 0, .28), inset 0 0 0 .5px rgba(255, 255, 255, .1)',
     'shadow-1': '0 1px 4px rgba(0, 0, 0, .3)',
     'shadow-2': '0 6px 18px -8px rgba(0, 0, 0, .5)',
@@ -253,6 +257,7 @@ export const effects = {
     'rim-subtle': 'inset 0 0 0 .5px rgba(0, 0, 0, .06)',
     rim: 'inset 1px 1px 0 rgba(255, 255, 255, .9), inset 0 0 0 .5px rgba(0, 0, 0, .1)',
     'rim-strong': 'inset 1.2px 1.2px 0 rgba(255, 255, 255, 1), inset 0 0 0 .5px rgba(0, 0, 0, .14)',
+    'tip-rim': 'inset 0 0 0 .5px rgba(255, 255, 255, .12)',
     well: 'inset 0 1px 2px rgba(0, 0, 0, .08), inset 0 0 0 .5px rgba(0, 0, 0, .14)',
     'shadow-1': '0 1px 3px rgba(0, 0, 0, .14)',
     'shadow-2': '0 6px 18px -8px rgba(0, 0, 0, .16)',

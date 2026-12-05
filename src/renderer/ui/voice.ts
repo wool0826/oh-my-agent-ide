@@ -6,6 +6,8 @@ import { VOICE_MAX_MS, insertSpoken, levelBar, osDictation, releaseAction, voice
 import { CORRECT_MS, offsetMarks, revertAll, revertMark, shiftMarks, type VoiceFix, type VoiceMark } from '../../shared/voiceCorrect';
 import { downloadText, sizeText, type VoiceModelView } from '../../shared/voiceModel';
 import { $, esc, fileTarget, ide, isMac, S, sym, t, tryCall, ui } from './core';
+import { tipLeave, tipPlace } from '../../shared/tip';
+import { hovIn } from './tip';
 import { autosize } from '../app';
 
 type Box = 'chat' | 'ws';
@@ -636,18 +638,32 @@ function showPop(box: Box, i: number) {
   pop = { el, box, i };
   // Over the word and inside the window: near an edge or in a narrow pane the card moves, it is never clipped.
   const r = span.getClientRects()[0] ?? span.getBoundingClientRect();
-  const top = r.top - el.offsetHeight - 6;
-  el.style.top = `${top >= 8 ? top : r.bottom + 6}px`;
-  el.style.left = `${Math.max(8, Math.min(r.left - 8, innerWidth - el.offsetWidth - 8))}px`;
+  const p = tipPlace(r, el.offsetWidth, el.offsetHeight, innerWidth, innerHeight, false);
+  el.style.left = `${p.left}px`;
+  el.style.top = `${p.top}px`;
+  el.dataset.side = p.below ? 'below' : 'above';
+  hovIn(el);
+  // It goes as every hover popup does: on Escape, when the window is resized or loses the focus.
+  window.addEventListener('keydown', popKey, true);
+  window.addEventListener('resize', hidePop);
+  window.addEventListener('blur', hidePop);
+}
+
+function popKey(e: KeyboardEvent) {
+  if (e.key === 'Escape') hidePop();
 }
 
 function hidePop() {
   clearTimeout(popHide);
-  pop?.el.remove();
+  if (!pop) return;
+  window.removeEventListener('keydown', popKey, true);
+  window.removeEventListener('resize', hidePop);
+  window.removeEventListener('blur', hidePop);
+  pop.el.remove();
   pop = null;
 }
 
 function laterHidePop() {
   clearTimeout(popHide);
-  popHide = window.setTimeout(hidePop, 200);
+  popHide = window.setTimeout(hidePop, tipLeave(true));
 }

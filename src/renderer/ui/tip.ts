@@ -3,10 +3,12 @@
  *   data-tip="text"       the hint. Not shown when it only repeats the control's visible text.
  *   data-tip-key="Ctrl+B" a shortcut, drawn as a key after the text.
  *   data-tip-clip         show the hint only while the control, or a part of it, is cut.
+ *   data-tip-kind="code"  what the hint is when its text cannot tell: "code" (a command) or "warn" (an error).
+ *                         A file path and a web address are found from the text.
  *   data-tip-card="key"   a card instead of a line: the HTML setTipCards gives for the key, beside the sidebar.
  * Text the layout cuts with an ellipsis needs no attribute: resting on it shows it in full.
  */
-import { TIP_EDGE, TIP_GAP, cardPlace, tipAriaKey, tipDescribes, tipJoin, tipPlace, tipRepeats, tipWait } from '../../shared/tip';
+import { TIP_EDGE, TIP_GAP, cardPlace, tipAriaKey, tipBreaks, tipDescribes, tipJoin, tipKeys, tipKind, tipLeave, tipMeta, tipPlace, tipRepeats, tipSplit, tipWait } from '../../shared/tip';
 
 const OWNER = '[data-tip], [data-tip-card]';
 /** A press is followed by a redraw that puts a new element under the pointer; that is not a new hover. */
@@ -14,7 +16,7 @@ const AFTER_PRESS = 700;
 /** A focused control says the cut text inside it, unless it is a whole list. */
 const DEEP_MAX = 40;
 
-interface Hit { at: HTMLElement; text: string; again: () => string; card?: string }
+interface Hit { at: HTMLElement; text: string; again: () => string; card?: string; own?: string }
 
 /** The cards' HTML by key, read again while one shows so it follows its row. */
 let cardOf: (key: string) => string = () => '';
@@ -87,9 +89,10 @@ function read(from: HTMLElement, deep: boolean): Hit | null {
   const cut = (deep ? cutIn(from) : cutAt(from)).filter((x) => x !== at);
   // A focused card has no hint of its own, but the exact time on its relative one is worth saying.
   const time = deep && !at ? from.querySelector<HTMLElement>('time[data-tip]')?.dataset.tip ?? '' : '';
-  const text = tipJoin(cut.map(shown), at ? textOf(at) : time);
+  const own = at ? textOf(at) : time;
+  const text = tipJoin(cut.map(shown), own);
   const anchor = at ?? (deep ? from : cut[0]);
-  return text && anchor ? { at: anchor, text, again: () => read(from, deep)?.text ?? '' } : null;
+  return text && anchor ? { at: anchor, text, own, again: () => read(from, deep)?.text ?? '' } : null;
 }
 
 function place(at: HTMLElement) {
@@ -126,7 +129,8 @@ function show(hit: Hit, focus = false) {
     el.innerHTML = hit.text;
     el.hidden = false;
     place(hit.at);
-    if (!again) { el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); }
+    delete el.dataset.kind;
+    if (!again) hovIn(el);
     // The card describes the row's own button (the rail button is its own owner), which takes the focus.
     const own = hit.at.matches('button') ? hit.at : hit.at.querySelector<HTMLElement>('button');
     if (own && !own.hasAttribute('aria-describedby')) { own.setAttribute('aria-describedby', 'tip'); described = own; }
@@ -134,20 +138,11 @@ function show(hit: Hit, focus = false) {
     watch = window.setInterval(() => follow(key), 250);
     return;
   }
-  const body = document.createElement('span');
-  body.textContent = hit.text;
-  el.replaceChildren(body);
-  const key = hit.at.dataset.tipKey;
-  if (key) {
-    const k = document.createElement('kbd');
-    k.textContent = key;
-    el.append(k);
-  }
+  draw(hit);
   el.hidden = false;
   el.classList.remove('on');
   place(hit.at);
-  void el.offsetWidth;
-  el.classList.add('on');
+  hovIn(el);
   // Cut text is in the page in full already; only a hint of its own describes the control.
   if (hit.at.dataset.tip === hit.text && tipDescribes(hit.text, hit.at.getAttribute('aria-label'), hit.at.textContent ?? '') && !hit.at.hasAttribute('aria-describedby')) {
     hit.at.setAttribute('aria-describedby', 'tip');
@@ -155,6 +150,76 @@ function show(hit: Hit, focus = false) {
   }
   // The control can go away or change under the tip without any event on it.
   watch = window.setInterval(() => { if (!owner?.isConnected || hit.again() !== said) hideTip(); }, 250);
+}
+
+const ICON = (id: string) => `<svg class="sym" aria-hidden="true"><use href="#${id}"/></svg>`;
+
+/** Text that may break after each separator only. */
+function broken(into: HTMLElement, text: string) {
+  for (const part of tipBreaks(text)) into.append(part, document.createElement('wbr'));
+}
+
+/**
+ * A line's content by what it is: words; a path as its file name over its folder; a web address as its host and
+ * the rest; cut text over the control's own hint; an error after its icon; a shortcut as one cap for each key.
+ */
+function draw(hit: Hit) {
+  if (!el) return;
+  const { body, meta } = tipMeta(hit.text, hit.own ?? '');
+  const told = hit.at.dataset.tip === hit.text ? hit.at.dataset.tipKind : undefined;
+  const kind = told ?? (meta ? 'text' : tipKind(body));
+  const col = document.createElement('div');
+  col.className = 'tip-c';
+  const main = document.createElement('span');
+  if (kind === 'path' || kind === 'url') {
+    const { head, rest } = tipSplit(body, kind);
+    const strong = document.createElement('b');
+    const dim = document.createElement('i');
+    if (kind === 'path') {
+      strong.insertAdjacentHTML('afterbegin', ICON(/\.[a-z0-9]{1,8}$/i.test(head) ? 's-doc' : 's-folder'));
+      strong.append(head);
+      broken(dim, rest);
+      main.append(strong);
+      if (rest) main.append(dim);
+    } else {
+      dim.textContent = head;
+      broken(strong, rest);
+      main.append(dim, strong);
+    }
+  } else main.textContent = body;
+  col.append(main);
+  if (meta) {
+    const m = document.createElement('small');
+    m.textContent = meta;
+    col.append(m);
+  }
+  el.dataset.kind = kind;
+  el.replaceChildren(col);
+  if (kind === 'warn') el.insertAdjacentHTML('afterbegin', ICON('s-alert'));
+  const key = hit.at.dataset.tipKey;
+  if (key) {
+    const k = document.createElement('kbd');
+    k.dataset.key = key;
+    for (const one of tipKeys(key)) {
+      const cap = document.createElement('b');
+      cap.textContent = one;
+      k.append(cap);
+    }
+    el.append(k);
+  }
+}
+
+/** Bring a hover popup in with the shared motion (`.on`); it must be in the page and placed already. */
+export function hovIn(x: HTMLElement) {
+  x.classList.remove('on');
+  void x.offsetWidth;
+  x.classList.add('on');
+}
+
+/** Take a hover popup out with the shared motion, then do `gone` (hide or remove it). The timer's id comes back. */
+export function hovOut(x: HTMLElement, gone: () => void): number {
+  x.classList.remove('on');
+  return window.setTimeout(gone, 150);
 }
 
 /** A card's row is drawn anew on every change: the card moves to the new one and says what it says now. */
@@ -196,9 +261,8 @@ export function hideTip() {
   if (!el || !owner) return;
   release();
   hiddenAt = performance.now();
-  el.classList.remove('on');
   const node = el;
-  goneTimer = window.setTimeout(() => { node.hidden = true; }, 150);
+  goneTimer = hovOut(node, () => { node.hidden = true; });
 }
 
 /** The pointer is often on an icon's SVG: the element that counts is the HTML one around it. */
@@ -233,7 +297,7 @@ function leave() {
   clearTimeout(showTimer);
   if (!owner || (byFocus && owner.matches(':focus, :focus-within'))) return;
   clearTimeout(hideTimer);
-  hideTimer = window.setTimeout(hideTip, 100);
+  hideTimer = window.setTimeout(hideTip, tipLeave(false));
 }
 
 /** Set or clear a control's hint (and its shortcut) from code. */
