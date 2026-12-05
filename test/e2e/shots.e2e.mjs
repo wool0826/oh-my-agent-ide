@@ -149,9 +149,9 @@ flow('a result card shows one before/after pair of its screenshots, with switche
     assert.ok(gap >= parseFloat(l), `chip ${i}'s name ends ${gap}px from its edge`);
   });
   const wid = (await app.state()).tasks.find((x) => x.title === 'Restyle the inbox').workerId;
-  assert.deepEqual(await app.evaluate(`const c = document.querySelector('${CARD}'); return [c.querySelector('.rsec-links .prchip').innerText.replace(/\\s+/g, ' ').trim(), [...c.querySelectorAll('.rsec-foot button')].map((b) => [b.innerText.trim(), b.getAttribute('aria-label')])];`), ['#7 Open', [['', `Open ${wid} conversation`], ['', 'Reply'], ['', 'Bookmark']]]);
-  // All five zones, in order: the files and the links each under a label with how many.
-  assert.deepEqual(await app.evaluate(`[...document.querySelectorAll('${CARD} > .rsec')].map((z) => z.className.replace('rsec rsec-', '') + (z.querySelector(':scope > .zl') ? ':' + z.querySelector(':scope > .zl').innerText : ''))`), ['head', 'body', 'files:Files 10', 'links:Links 1', 'foot']);
+  assert.deepEqual(await app.evaluate(`const c = document.querySelector('${CARD}'); return [c.querySelector('.rsec-prs .prchip').innerText.replace(/\\s+/g, ' ').trim(), [...c.querySelectorAll('.rsec-foot button')].map((b) => [b.innerText.trim(), b.getAttribute('aria-label')])];`), ['#7 Open', [['', `Open ${wid} conversation`], ['', 'Reply'], ['', 'Bookmark']]]);
+  // All five zones, in order: the files and the PRs each under a label with how many.
+  assert.deepEqual(await app.evaluate(`[...document.querySelectorAll('${CARD} > .rsec')].map((z) => z.className.replace('rsec rsec-', '') + (z.querySelector(':scope > .zl') ? ':' + z.querySelector(':scope > .zl').innerText : ''))`), ['head', 'body', 'files:Files 10', 'prs:PRs 1', 'foot']);
   // No file is a bare link any more.
   assert.equal(await app.evaluate(`document.querySelectorAll('${CARD} :is(.rsec-links, .rsec-foot) [data-action="open-file"]').length`), 0);
 
@@ -174,7 +174,7 @@ flow('a result card shows one before/after pair of its screenshots, with switche
   // The inbox row and the Worker's summary draw the same parts.
   await app.until("document.querySelectorAll('#chat-ins .res .shot').length === 2", 'the pair on the inbox row');
   assert.deepEqual(await app.evaluate(shown('#chat-ins .res')), ['before-inbox-wide-light.png', 'after-inbox-wide-light.png']);
-  assert.deepEqual(await app.evaluate("[...document.querySelectorAll('#chat-ins .res')].map((r) => [r.querySelectorAll('.rfiles .fchip').length, !!r.querySelector('.rsec-links .prchip'), r.querySelectorAll('.shot-row .seg').length])"), [[2, true, 2]]);
+  assert.deepEqual(await app.evaluate("[...document.querySelectorAll('#chat-ins .res')].map((r) => [r.querySelectorAll('.rfiles .fchip').length, !!r.querySelector('.rsec-prs .prchip'), r.querySelectorAll('.shot-row .seg').length])"), [[2, true, 2]]);
   await app.click('button[data-v="worker"]');
   await app.until(`!!document.querySelector('#wk-list [data-action="select-worker"]')`, 'the Worker in the list');
   await app.click('#wk-list [data-action="select-worker"]');
@@ -183,7 +183,7 @@ flow('a result card shows one before/after pair of its screenshots, with switche
   await app.click('#wk-sumbtn');
   await app.until("document.querySelectorAll('#ws-sum .sum-task .shot').length === 2", 'the pair on the summary');
   assert.deepEqual(await app.evaluate(shown('#ws-sum .sum-task')), ['before-inbox-wide-light.png', 'after-inbox-wide-light.png']);
-  assert.deepEqual(await app.evaluate("const c = document.querySelector('#ws-sum .sum-task'); return [c.querySelectorAll('.rfiles .fchip').length, !!c.querySelector('.rsec-links .prchip'), c.querySelectorAll('.shot-row .seg').length];"), [2, true, 2]);
+  assert.deepEqual(await app.evaluate("const c = document.querySelector('#ws-sum .sum-task'); return [c.querySelectorAll('.rfiles .fchip').length, !!c.querySelector('.rsec-prs .prchip'), c.querySelectorAll('.shot-row .seg').length];"), [2, true, 2]);
 });
 
 flow('a result card puts every shot in two equal columns: pairs side by side, the others on rows of their own (T-0187)', {}, async (app) => {

@@ -13,6 +13,7 @@ import { chatLogLines, chipSplit, paneTaskOrder, type PaneTab } from '../../shar
 import { type Key } from '../../shared/i18n';
 import { hasSpend, spendVars, type Spend } from '../../shared/spend';
 import { cardLinks, linkify, type ReportLink } from '../../shared/linkify';
+import { taskPrs, type PrSt, type TaskPr } from '../../shared/taskPrs';
 import { linkSource, resultZones, type ResultZone } from '../../shared/resultCard';
 import { mdInline } from '../../shared/markdown';
 import { busyPrs, mergeWait, type MergeWait } from '../../shared/prMerge';
@@ -100,11 +101,25 @@ export function reportLinkHtml(l: ReportLink) {
 /** A report's text with its URLs as links, in the same color as the card's link row. */
 export const reportText = (s: string) => mdInline(s);
 
-/** A result's PR as a chip: its number and where it stands, then whether an open one is ready to merge. */
-function prChip(x: Task, url: string) {
-  const [tone, key, icon, color]: [string, Key, string, string] = x.prState === 'MERGED' ? ['review', 'res.prMerged', 's-merge', 'c-pr-merged']
-    : x.prState === 'CLOSED' ? ['', 'res.prClosed', 's-pr', 'c-pr-closed'] : ['pr-open', 'res.prOpen', 's-pr', 'c-pr-open'];
-  return `<a class="prchip" tabindex="0" role="link" data-action="open-url" data-href="${esc(url)}" data-tip="${esc(url)}">${sym(icon, color)}#${prNum(url)}<span class="pill"${pillTone(tone)}>${t(key)}</span></a>${prBadges(x)}`;
+const PR_LOOK: Record<PrSt, [string, Key, string, string]> = {
+  OPEN: ['pr-open', 'res.prOpen', 's-pr', 'c-pr-open'], MERGED: ['review', 'res.prMerged', 's-merge', 'c-pr-merged'], CLOSED: ['', 'res.prClosed', 's-pr', 'c-pr-closed'],
+};
+
+/**
+ * A PR as a chip: its number and where it stands (none until read). An open one a task opened is followed by whether
+ * it is ready, and its Merge button (item 2A of T-0261).
+ */
+export function prChip(p: TaskPr<Task>) {
+  const look = p.state ? PR_LOOK[p.state] : null;
+  const chip = `<a class="prchip" tabindex="0" role="link" data-action="open-url" data-href="${esc(p.url)}" data-tip="${esc(p.url)}">${sym(look?.[2] ?? 's-pr', look?.[3] ?? '')}#${p.num}${look ? `<span class="pill"${pillTone(look[0])}>${t(look[1])}</span>` : ''}</a>`;
+  const st = p.owner && p.state === 'OPEN' ? prBadges(p.owner) : '';
+  return st ? `<span class="pru">${chip}${st}</span>` : chip;
+}
+
+/** A task's PRs under their label, as wrapping chips, open ones first: the Worker's narrow Tasks list. */
+export function prsZoneHtml(x: Task) {
+  const prs = taskPrs(x, S?.tasks ?? []);
+  return prs.length ? `<div class="nz"><span class="zl">${esc(t('res.prs', { n: prs.length }))}</span><div class="prs">${prs.map(prChip).join('')}</div></div>` : '';
 }
 
 /**
@@ -116,11 +131,11 @@ function prChip(x: Task, url: string) {
 export function resultParts(x: Task | null, own: readonly string[] | null | undefined, key: string) {
   const { html: shots, rest } = shotsOf(x?.files ?? [], key);
   const urls = cardLinks(own, x?.links, x?.prUrl);
-  const rows = [
-    x?.prUrl ? `<span class="lrow">${prChip(x, x.prUrl)}</span>` : '',
-    ...urls.map((l) => { const at = linkSource(l); return `<span class="lrow">${reportLinkHtml(l)}${at ? `<small>${esc(at)}</small>` : ''}</span>`; }),
-  ].join('');
-  return { files: shots + fileChips(rest), nFiles: x?.files.length ?? 0, links: rows, nLinks: urls.length + (x?.prUrl ? 1 : 0), spend: spendHtml(x?.spend, true) };
+  // Every PR of the task is a chip in its own zone, the links zone keeps the rest (item 2A of T-0261).
+  const prs = x ? taskPrs(x, S?.tasks ?? [], own) : [];
+  const rest2 = x ? urls.filter((l) => l.kind !== 'pr') : urls;
+  const rows = rest2.map((l) => { const at = linkSource(l); return `<span class="lrow">${reportLinkHtml(l)}${at ? `<small>${esc(at)}</small>` : ''}</span>`; }).join('');
+  return { files: shots + fileChips(rest), nFiles: x?.files.length ?? 0, prs: prs.length ? `<div class="prs">${prs.map(prChip).join('')}</div>` : '', nPrs: prs.length, links: rows, nLinks: rest2.length, spend: spendHtml(x?.spend, true) };
 }
 
 /** A result's foot: its buttons (and the room a bookmark button will take), then its cost at the far end. */
@@ -130,9 +145,9 @@ export const resultFoot = (acts: string, spend = '') => (acts || spend ? `${acts
  * A result's zones (decision 319): `head`, `body`, `files`, `links`, `foot`, each drawn only when it has something.
  * `count` labels the files and links zones with how many they hold; the narrow inbox row goes without.
  */
-export function zonesHtml(z: Partial<Record<ResultZone, string>>, count?: { files: number; links: number }) {
+export function zonesHtml(z: Partial<Record<ResultZone, string>>, count?: { files: number; prs: number; links: number }) {
   return resultZones(z).map(({ zone, html }) => {
-    const n = count && (zone === 'files' ? t('res.files', { n: count.files }) : zone === 'links' ? t('res.links', { n: count.links }) : '');
+    const n = count && (zone === 'files' ? t('res.files', { n: count.files }) : zone === 'prs' ? t('res.prs', { n: count.prs }) : zone === 'links' ? t('res.links', { n: count.links }) : '');
     return `<div class="rsec rsec-${zone}">${n ? `<span class="zl">${esc(n)}</span>` : ''}${html}</div>`;
   }).join('');
 }
@@ -414,9 +429,10 @@ export function chatItemHtml(c: ChatItem) {
         head: `<span class="tile">${resultGlyph(x)}</span><b>${esc(x?.title ?? t('task'))}</b>${resultMeta(x)}`,
         body: `<span class="sm">${reportText(plainStatus(c.text))}</span>`,
         files: p.files,
+        prs: p.prs,
         links: p.links,
         foot: resultFoot(conv + (x ? replyLink(x, c.text, c.id, true) + cardMark(x, c.text, c) : ''), p.spend),
-      }, { files: p.nFiles, links: p.nLinks })}</div>`;
+      }, { files: p.nFiles, prs: p.nPrs, links: p.nLinks })}</div>`;
     }
   }
 }
@@ -1215,7 +1231,7 @@ export function renderChatInspector() {
         const p = resultParts(x, c.links, `res:${c.id}`);
         const run = rerunActs(x);
         // The narrow row keeps the card's order without its labels; its cost ends the links' line.
-        const zones = zonesHtml({ files: p.files, links: p.links || p.spend ? resultFoot(p.links, p.spend) : '' });
+        const zones = zonesHtml({ files: p.files, prs: p.prs, links: p.links || p.spend ? resultFoot(p.links, p.spend) : '' });
         return `<div class="res${run ? ' can-run' : ''}" data-task="${esc(c.ref ?? '')}" data-nav="res:${esc(c.id)}" data-id="${esc(c.id)}"${run ? ' data-ctx="result"' : ''} tabindex="-1"><span class="tile">${resultGlyph(x, c.kind === 'error')}</span><span class="body"><span class="res-t"><b>${esc(x?.title ?? t('task'))}</b><time datetime="${esc(c.ts)}" data-tip="${esc(hhmm(c.ts))}">${when(c.ts)}</time></span>${resultMeta(x)}${resultSummary(c)}${zones}</span><span class="row-acts">${run}${rowXHtml('result', c.id)}</span></div>`;
       }).join('')}${results.more}</div></div>`;
     }

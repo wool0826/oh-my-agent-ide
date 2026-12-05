@@ -2,8 +2,8 @@
 // on the chat card, the inbox row, the Worker's summary and a failed task's card.
 import type { ReportLink } from './linkify';
 
-/** The zones top to bottom: what and how it went, the report, its files, its links, its buttons and cost. */
-export const RESULT_ZONES = ['head', 'body', 'files', 'links', 'foot'] as const;
+/** The zones top to bottom: what and how it went, the report, its files, its PRs, its other links, its buttons and cost. */
+export const RESULT_ZONES = ['head', 'body', 'files', 'prs', 'links', 'foot'] as const;
 export type ResultZone = (typeof RESULT_ZONES)[number];
 
 /** The zones a result draws, in their fixed order; a zone with nothing in it is left out, not drawn empty. */

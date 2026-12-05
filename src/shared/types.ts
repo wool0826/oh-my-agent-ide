@@ -137,6 +137,8 @@ export interface Task {
   branch: string | null;
   prUrl: string | null;
   prState: 'OPEN' | 'MERGED' | 'CLOSED' | null;
+  /** Where the other PRs its report names stand, by lower-case URL, for those no task opened (shared/taskPrs.ts). */
+  prStates?: Record<string, 'OPEN' | 'MERGED' | 'CLOSED'>;
   summary: string | null;
   files: string[];
   /** URLs the final report named besides its PR (published artifacts, other PRs), as "url" or "[title](url)". Unset on tasks saved before this existed. */
