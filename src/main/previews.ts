@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { BrowserWindow, nativeImage, session, type NativeImage, type Session } from 'electron';
 import { log } from './log';
 import { paths } from './paths';
@@ -38,14 +38,19 @@ function closedSession(): Session {
   return (closed = s);
 }
 
-/** The roots the hidden page may read now (the folder of the file being drawn), as file: address prefixes. */
+/**
+ * The folder the hidden page may read now (the folder of the file being drawn), as a path ending in a separator.
+ * Addresses are turned back into paths to be compared: a file: address may spell a path its own way (a short
+ * Windows name's `~` as `%7E`).
+ */
 let pageRoot = '';
 /** Paths are compared without case on Windows only, where the file system ignores it. */
 const fold = (u: string) => (process.platform === 'win32' ? u.toLowerCase() : u);
 
 function allowed(url: string): boolean {
   if (url.startsWith('data:') || url.startsWith('blob:') || url.startsWith('about:')) return true;
-  return !!pageRoot && url.startsWith('file:') && fold(url).startsWith(pageRoot);
+  if (!pageRoot || !url.startsWith('file:')) return false;
+  try { return fold(path.normalize(fileURLToPath(url))).startsWith(pageRoot); } catch { return false; }
 }
 
 /**
@@ -57,7 +62,7 @@ async function drawPage(file: string): Promise<NativeImage> {
   // A page at a drive's root would have the whole drive as its own folder: not drawn.
   if (path.dirname(file) === path.parse(file).root) throw new Error('a page at the root of a drive is not drawn');
   const s = closedSession();
-  pageRoot = fold(pathToFileURL(path.dirname(file)).toString()).replace(/\/?$/, '/');
+  pageRoot = fold(path.join(path.dirname(file), path.sep));
   s.webRequest.onBeforeRequest((d, done) => done({ cancel: !allowed(d.url) }));
   const win = new BrowserWindow({
     show: false, width: PAGE_W, height: PAGE_H, skipTaskbar: true, focusable: false,
