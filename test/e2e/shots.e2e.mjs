@@ -178,8 +178,9 @@ flow('a result card shows one before/after pair of its screenshots, with switche
   await app.click('button[data-v="worker"]');
   await app.until(`!!document.querySelector('#wk-list [data-action="select-worker"]')`, 'the Worker in the list');
   await app.click('#wk-list [data-action="select-worker"]');
-  await app.until("!!document.querySelector('#ws-tab-summary')", 'the Summary tab');
-  await app.click('#ws-tab-summary');
+  await app.click('#wp-tab-overview');
+  await app.until("!!document.querySelector('#wk-sumbtn')", 'the Summary button');
+  await app.click('#wk-sumbtn');
   await app.until("document.querySelectorAll('#ws-sum .sum-task .shot').length === 2", 'the pair on the summary');
   assert.deepEqual(await app.evaluate(shown('#ws-sum .sum-task')), ['before-inbox-wide-light.png', 'after-inbox-wide-light.png']);
   assert.deepEqual(await app.evaluate("const c = document.querySelector('#ws-sum .sum-task'); return [c.querySelectorAll('.rfiles .fchip').length, !!c.querySelector('.rsec-links .prchip'), c.querySelectorAll('.shot-row .seg').length];"), [2, true, 2]);

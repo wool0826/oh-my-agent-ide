@@ -36,8 +36,9 @@ flow('the Summary tab looks back: time and permissions per task, and the week ac
   await app.click('button[data-v="worker"]');
   await app.until(`!!document.querySelector('#wk-list [data-action="select-worker"][data-id="${first.workerId}"]')`, 'the Worker in the list');
   await app.click(`#wk-list [data-action="select-worker"][data-id="${first.workerId}"]`);
-  await app.until("!!document.querySelector('#ws-tab-summary')", 'the Summary tab');
-  await app.click('#ws-tab-summary');
+  await app.click('#wp-tab-overview');
+  await app.until("!!document.querySelector('#wk-sumbtn')", 'the Summary button');
+  await app.click('#wk-sumbtn');
   const CARD = `${SUM} .sum-task[data-task="${first.id}"]`;
   await app.until(`!!document.querySelector('${CARD} .tline')`, 'the time line on the task card');
   assert.match(await app.evaluate(`document.querySelector('${CARD} .tline-k').innerText`), /Ran \d+m/);

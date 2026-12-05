@@ -4,6 +4,7 @@ import { nameParts } from '../../shared/middleName';
 import { NOTES } from '../../shared/sounds';
 import type { AppState, ChatItem, ClaudeInfo, DiffView, MemoryFile, MemoryHit, Mention, MentionKind, ModelList, PromptPreset, Task, Worker, WorkerLogItem, SoundName, Lang } from '../../shared/types';
 import type { ToolCall } from '../../shared/toolActivity';
+import type { WpTab } from '../../shared/workerTabs';
 import { splitMentions } from '../../shared/mentions';
 import { currentTask } from '../../shared/currentTask';
 import type { SideView } from '../../shared/side';
@@ -180,7 +181,7 @@ export const ui = {
   /** The open Worker's conversation shown as plain lines with its tool calls (its composer's Log button). */
   wsLog: false,
   /** The tab of the work pane beside a Worker's conversation, and the turn a thread chip rings in its Activity (T-0254). */
-  wpTab: 'steps' as 'activity' | 'changes' | 'files' | 'steps',
+  wpTab: 'overview' as WpTab,
   wpHit: null as { wid: string; turn: number } | null,
   /** Each Worker's tool calls as loaded (worker:tools) and pushed since. */
   tools: new Map<string, ToolCall[]>(),
@@ -225,6 +226,8 @@ export const ui = {
   diffSeen: new Map<string, Set<string>>(),
   diffBig: new Set<string>(),
   diffFocus: null as { wid: string; path: string } | null,
+  /** A file the work pane opened before its Worker's changes were loaded: it comes into view once they are. */
+  diffJump: null as string | null,
   diffLayout: (localStorage.getItem('oma.diffLayout') === 'split' ? 'split' : 'unified') as DiffLayout,
   /** Review comments not sent yet, per Worker, and the line a comment is being written for. */
   diffNotes: new Map<string, DiffNote[]>(),

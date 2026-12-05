@@ -94,15 +94,15 @@
       <div class="shead">
         <button class="btn btn-icon btn-lg" data-action="close-session" data-i18n-tip="ws.back"><svg aria-hidden="true"><use href="#s-back"/></svg></button>
         <span class="st"><b id="ws-title" role="heading" aria-level="1"></b><small id="ws-sub"></small></span>
+        <div class="ws-crumb" id="ws-crumb" hidden></div>
         <div class="osplit" id="ws-open"></div>
         <button type="button" class="btn btn-icon btn-lg" id="ws-more" data-action="export-menu" aria-haspopup="menu" aria-expanded="false" data-i18n-tip="export.menu"><svg aria-hidden="true"><use href="#s-more"/></svg></button>
-        <div class="seg seg-lg ws-tabs" id="ws-tabs" role="tablist"></div>
         <button type="button" class="btn btn-icon pclose" id="ws-close" data-action="pane-close" data-v="sel" data-i18n-tip="pane.close" hidden><svg aria-hidden="true"><use href="#s-x"/></svg></button>
       </div>
-      <div class="thread" id="ws-thread" role="tabpanel" aria-labelledby="ws-tab-chat"></div>
+      <div class="thread" id="ws-thread"></div>
       <pre class="c-log" id="ws-log" tabindex="0" aria-label="Log" data-i18n-aria="chat.log" hidden></pre>
-      <div class="diffv" id="ws-diff" role="tabpanel" aria-labelledby="ws-tab-changes" hidden></div>
-      <div class="diffv" id="ws-sum" role="tabpanel" aria-labelledby="ws-tab-summary" hidden></div>
+      <div class="diffv" id="ws-diff" hidden></div>
+      <div class="diffv" id="ws-sum" hidden></div>
       <form class="composer" id="ws-form" autocomplete="off">
         <div class="dtray" id="ws-tray" role="region" aria-label="Needs your decision" data-i18n-aria="ins.decisions" hidden inert><div class="dtray-in"></div></div>
         <div class="cerr" id="ws-err" role="alert" hidden></div>

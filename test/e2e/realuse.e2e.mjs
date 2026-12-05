@@ -37,7 +37,15 @@ const openWorker = async (app, wid) => {
   const row = `#wk-list [data-action="select-worker"][data-id="${wid}"]`;
   await app.until(`!!document.querySelector('${row}')`, `${wid} in the list of Workers`);
   await app.click(row);
-  await app.until(`!!document.querySelector('#ws-tab-chat')`, `the conversation of ${wid}`);
+  await app.until(`document.querySelector('#ws-title')?.textContent.startsWith('${wid} ') && !document.querySelector('#ws-thread').hidden`, `the conversation of ${wid}`);
+};
+
+/** The Worker's changes in the centre: its pane's Changes tab, then a file's row. */
+const openChanges = async (app) => {
+  await app.click('#wp-tab-changes');
+  await app.until("!!document.querySelector('#wk-ins .wp-fp')", 'the changed files in the pane');
+  await app.click('#wk-ins .wp-fp');
+  await app.until("!document.querySelector('#ws-diff').hidden && !!document.querySelector('#ws-diff .df')", 'the changes in the centre');
 };
 
 // 1.5: a result card's file opens from its link.
@@ -97,7 +105,7 @@ flow('row 5.1: two comments on lines in the Changes tab reach the Worker as one 
   await app.say('@fake task demo Add a list\n@@fake write list.txt alpha\\nbeta\\ngamma\n@@fake commit Add a list\n@@fake result Added the list.');
   const wid = task(await settled(app, 'Add a list'), 'Add a list').workerId;
   await openWorker(app, wid);
-  await app.click('#ws-tab-changes');
+  await openChanges(app);
   // A file not marked as seen is open.
   await app.until("[...document.querySelectorAll('#ws-diff .df.open .df-h')].some((b) => b.innerText.includes('list.txt'))", 'the changed file, open');
   const comment = async (line, text) => {
@@ -141,7 +149,7 @@ flow('row 5.2: going back to a checkpoint puts the files back, keeps the branch 
   const head = git(cwd, 'rev-parse', 'HEAD'), branch = git(cwd, 'rev-parse', '--abbrev-ref', 'HEAD'), commits = git(cwd, 'log', '--format=%H');
 
   await openWorker(app, wid);
-  await app.click('#ws-tab-changes');
+  await openChanges(app);
   await app.until("!!document.querySelector('#ws-diff [data-action=\"ckpt-menu\"]')", 'the Checkpoints button');
   await app.click('#ws-diff [data-action="ckpt-menu"]');
   const item = `.menu.pop .menu-item[data-v="${ref}"]`;
