@@ -65,7 +65,7 @@ async function fetchComments(task: Task): Promise<Comment[] | null> {
  * The PR was merged or closed: finish the tasks in review or being fixed, clean up each branch once, and announce it once.
  * Every other task that recorded the PR (failed or cancelled later work, for one) gets the PR's state too.
  */
-export async function settle(watch: PrWatch<Task>, state: 'MERGED' | 'CLOSED', headRef: string) {
+export async function settle(watch: PrWatch<Task>, state: 'MERGED' | 'CLOSED', headRef: string, diff: { add?: number; del?: number; files?: number } = {}) {
   const merged = state === 'MERGED';
   const { tasks } = watch;
   const first = tasks[0];
@@ -81,7 +81,8 @@ export async function settle(watch: PrWatch<Task>, state: 'MERGED' | 'CLOSED', h
   }
   if (!watch.announced) {
     const text = merged ? t('ev.prMerged', { title: first.title }) : t('ev.prClosed', { title: first.title });
-    store.event(text, { k: merged ? 'merged' : 'closed', task: first.id, worker: first.workerId ?? undefined, title: first.title, pr: prNumber(first.prUrl) });
+    const changed = merged && diff.add !== undefined ? { add: diff.add, del: diff.del, files: diff.files } : {};
+    store.event(text, { k: merged ? 'merged' : 'closed', task: first.id, worker: first.workerId ?? undefined, title: first.title, pr: prNumber(first.prUrl), ...changed });
     for (const id of new Set(tasks.map((x) => x.workerId))) if (id && store.worker(id)) store.log(id, 'event', text);
     const also = tasks.length > 1 ? ` (also recorded by ${tasks.slice(1).map((x) => x.id).join(', ')})` : '';
     store.pushUpdate(`${first.id} "${first.title}" PR ${merged ? 'merged' : 'closed without merging'}${also}; branch cleaned up`);
@@ -110,8 +111,8 @@ export async function settle(watch: PrWatch<Task>, state: 'MERGED' | 'CLOSED', h
 
 /** settle() one PR at a time: PRs checked side by side must not run git in the same repository at once. */
 let settleChain: Promise<unknown> = Promise.resolve();
-function settleInTurn(watch: PrWatch<Task>, state: 'MERGED' | 'CLOSED', headRef: string) {
-  const p = settleChain.then(() => settle(watch, state, headRef));
+function settleInTurn(watch: PrWatch<Task>, state: 'MERGED' | 'CLOSED', headRef: string, diff?: { add?: number; del?: number; files?: number }) {
+  const p = settleChain.then(() => settle(watch, state, headRef, diff));
   settleChain = p.catch(() => {});
   return p;
 }
@@ -145,14 +146,14 @@ async function fixCi(task: Task, env: NodeJS.ProcessEnv, checks: Check[], headSh
   }
   const body = ciFixBody(failed, logs);
   if (plan.action === 'ask') askAboutCi(task, body, failed.map((c) => c.name).join(', '));
-  else sendCiFix(task, body);
+  else sendCiFix(task, body, failed.map((c) => c.name).join(', '));
   store.changed();
 }
 
-function sendCiFix(task: Task, body: string) {
+function sendCiFix(task: Task, body: string, names = '') {
   task.ciFixAttempts = (task.ciFixAttempts ?? 0) + 1;
   task.ciFixTotal = (task.ciFixTotal ?? 0) + 1;
-  store.event(t('ev.ciFixing', { id: task.workerId ?? '', title: task.title, n: task.ciFixAttempts, max: MAX_CI_FIXES }), { k: 'ci', ...evAbout(task), n: task.ciFixAttempts, max: MAX_CI_FIXES });
+  store.event(t('ev.ciFixing', { id: task.workerId ?? '', title: task.title, n: task.ciFixAttempts, max: MAX_CI_FIXES }), { k: 'ci', ...evAbout(task), n: task.ciFixAttempts, max: MAX_CI_FIXES, ...(names ? { note: names } : {}) });
   workers.sendReview(task, body, 'ci');
 }
 
@@ -206,7 +207,7 @@ async function checkOne(watch: PrWatch<Task>) {
   const p = parsePr(task.prUrl!);
   if (!p) return;
   const env = { ...ghEnv(), GH_HOST: p.host };
-  const r = await run('gh', ['pr', 'view', task.prUrl!, '--json', 'state,headRefName,headRefOid,baseRefName,baseRefOid,mergeable,reviewDecision,statusCheckRollup'], { env, timeoutMs: 60_000 });
+  const r = await run('gh', ['pr', 'view', task.prUrl!, '--json', 'state,headRefName,headRefOid,baseRefName,baseRefOid,mergeable,reviewDecision,statusCheckRollup,additions,deletions,changedFiles'], { env, timeoutMs: 60_000 });
   if (r.code !== 0) {
     if (isRateLimited(r.stderr)) roundFailed = true;
     log.warn('pr view failed', task.prUrl, r.stderr.trim().slice(0, 200));
@@ -214,9 +215,9 @@ async function checkOne(watch: PrWatch<Task>) {
   }
   const j = JSON.parse(r.stdout) as {
     state: 'OPEN' | 'MERGED' | 'CLOSED'; headRefName: string; headRefOid?: string; baseRefName?: string; baseRefOid?: string;
-    mergeable?: string; reviewDecision?: string; statusCheckRollup?: RollupItem[];
+    mergeable?: string; reviewDecision?: string; statusCheckRollup?: RollupItem[]; additions?: number; deletions?: number; changedFiles?: number;
   };
-  if (j.state !== 'OPEN') return settleInTurn(watch, j.state, j.headRefName);
+  if (j.state !== 'OPEN') return settleInTurn(watch, j.state, j.headRefName, { add: j.additions, del: j.deletions, files: j.changedFiles });
   const checks = parseChecks(j.statusCheckRollup);
   const ready = readiness(checks, j.mergeable, j.reviewDecision);
   for (const x of watch.tasks) {
@@ -527,7 +528,7 @@ export async function checkPrs(opts: { full?: boolean } = {}): Promise<void> {
     for (const watch of watches) {
       const s = states.get(watch.url);
       if (s && s.state !== 'OPEN') {
-        try { await settleInTurn(watch, s.state, s.headRefName); } catch (e) { log.warn('pr settle', watch.url, (e as Error).message); }
+        try { await settleInTurn(watch, s.state, s.headRefName, s); } catch (e) { log.warn('pr settle', watch.url, (e as Error).message); }
       } else if (full) rest.push(watch);
     }
     await eachLimited(rest, PR_POLL.parallel, async (watch) => {

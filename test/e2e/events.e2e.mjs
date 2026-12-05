@@ -1,5 +1,5 @@
-// End-to-end flows for chat events (T-0140, chat option C of T-0254): a run of events is one chip in the thread that
-// counts them by kind and opens the work pane's Events at them. What needs the user stays a row. Run with `npm run e2e`.
+// End-to-end flows for chat events (T-0140; option C of item 4 in T-0261, T-0266): every event is a line on the chat's
+// rail with what came of it, a start a merge set off under it. What needs the user stays a row. Run with `npm run e2e`.
 import assert from 'node:assert/strict';
 import { flow } from './harness.mjs';
 
@@ -26,47 +26,41 @@ const STATE = JSON.stringify({
 }, null, 2);
 
 const BLK = '#chat-thread .evblk';
-const CHIP = `${BLK} > .c-act`;
-const PANE = '#chat-ins .pane-evs';
+const ROW = `${BLK} .tr4 > .evln`;
+const line = (sel) => `[...document.querySelectorAll('${sel}')].map((x) => x.innerText.split(/\\s+/).join(' ').trim())`;
 
-flow('a run of events is one chip that counts them by kind; failures and limits stay rows; the chip rings its rows in the pane', {
+flow('every event is a line on the rail with what came of it; failures and limits stay rows; Events only hides the rest', {
   files: { 'data/state.json': STATE },
 }, async (app) => {
-  await app.until(`!!document.querySelector('${CHIP}')`, 'the chip');
-  // The count, the time span and one icon per kind with its number.
-  assert.match(await app.evaluate(`document.querySelector('${CHIP} b').innerText`), /^6 events$/);
-  assert.match(await app.evaluate(`document.querySelector('${CHIP} .evs-at').innerText`), /^\d\d:\d\d(–\d\d:\d\d)?$/);
-  const counts = JSON.parse(await app.evaluate(`return JSON.stringify([...document.querySelectorAll('${CHIP} .evn')].map((n) => [n.querySelector('[role="img"]').getAttribute('aria-label'), n.innerText.trim()]));`));
-  assert.deepEqual(counts, [['PR merged', '1'], ['Started', '1'], ['CI fixing', '1'], ['Review comments', '1'], ['Saved to memory', '1'], ['Stalled', '1']]);
-  // Under it: the failure and the usage limit, as rows.
+  await app.until(`!!document.querySelector('${ROW}')`, 'the rail');
+  assert.equal(await app.evaluate(`document.querySelectorAll('${BLK} .c-act').length`), 0, 'no chip');
+  // One line per event that does not need the user, in the thread's order; the start the merge set off hangs under it.
+  assert.deepEqual(JSON.parse(await app.evaluate(`return JSON.stringify([...document.querySelectorAll('${ROW}')].map((r) => r.dataset.ev));`)), ['merged', 'ci', 'review', 'memory', 'stalled']);
+  const merged = `${ROW}[data-ev="merged"]`;
+  assert.match(await app.evaluate(`${line(`${merged} .l1`)}[0]`), /^PR merged #203 Stepper fix 2/);
+  assert.deepEqual(JSON.parse(await app.evaluate(`return JSON.stringify(${line(`${merged} .l2:not(.then)`)});`)), ['T-0136 · W-05']);
+  assert.match(await app.evaluate(`${line(`${merged} .l2.then`)}[0]`), /^Started T-0140 Fix empty turns after a usage limit · W-17 · after T-0136$/);
+  assert.match(await app.evaluate(`${line(`${ROW}[data-ev="ci"]`)}[0]`), /^\d\d:\d\d CI fixing T-0135 Show decision cards as one line attempt 1\/3$/);
+  assert.match(await app.evaluate(`${line(`${ROW}[data-ev="review"] .l2`)}[0]`), /^2 comments$/);
+  // A long title is cut to one line with an ellipsis; the whole sentence is its tooltip.
+  const cut = JSON.parse(await app.evaluate(`const t = document.querySelector('${merged} .l1 .rt'); return JSON.stringify([getComputedStyle(t).textOverflow, t.scrollWidth > t.clientWidth, t.dataset.tip]);`));
+  assert.deepEqual(cut, ['ellipsis', true, `${LONG}: PR merged, branch cleaned up`]);
+  // Under the rail: the failure and the usage limit, as rows.
   const pinned = JSON.parse(await app.evaluate(`return JSON.stringify([...document.querySelectorAll('${BLK} .evs.pin .evrow')].map((r) => [r.dataset.ev, r.innerText.split(/\\s+/).join(' ').trim()]));`));
   assert.deepEqual(pinned.map((p) => p[0]), ['failed', 'limitPaused']);
   assert.match(pinned[0][1], /^T-0133 Update the visual baselines W-08 Failed \d\d:\d\d$/);
   assert.match(pinned[1][1], /^All accounts Until 23:40 \d\d:\d\d$/);
   assert.equal(await app.evaluate("document.querySelectorAll('#chat-thread .evrow').length"), 2, 'no other row in the thread');
+  assert.equal(await app.evaluate("!!document.querySelector('#ins-tab-events')"), false, 'no Events item on the sidebar');
 
-  // Enter on the chip: the pane's Events, newest first, the start under the merge that caused it; the chip's rows ringed.
-  await app.evaluate(`document.querySelector('${CHIP}').focus(); return 1;`);
-  await app.cdp('Input.dispatchKeyEvent', { type: 'keyDown', code: 'Enter', key: 'Enter', windowsVirtualKeyCode: 13, text: String.fromCharCode(13) });
-  await app.cdp('Input.dispatchKeyEvent', { type: 'keyUp', code: 'Enter', key: 'Enter', windowsVirtualKeyCode: 13 });
-  await app.until(`document.querySelector('#ins-tab-events')?.getAttribute('aria-selected') === 'true' && !!document.querySelector('${PANE} .pane-hit')`, 'the pane on Events');
-  const rows = JSON.parse(await app.evaluate(`return JSON.stringify([...document.querySelectorAll('${PANE} > *')].filter((r) => !r.matches('.more')).map((r) => r.classList.contains('evpair') ? [...r.querySelectorAll('.evrow')].map((x) => x.dataset.ev) : r.dataset.ev));`));
-  assert.deepEqual(rows, ['limitPaused', 'failed', 'stalled', 'memory', 'review', 'ci', ['merged', 'started']]);
-  const hit = JSON.parse(await app.evaluate(`return JSON.stringify([...document.querySelectorAll('${PANE} .pane-hit')].map((r) => r.dataset.ev));`));
-  assert.deepEqual(hit, ['stalled', 'memory', 'review', 'ci', 'merged', 'started']);
-  assert.equal(await app.evaluate(`[...document.querySelectorAll('${PANE} .evrow')].every((r) => r.dataset.nav?.startsWith('ev:') && r.hasAttribute('tabindex'))`), true, 'each row a stop of the list keys');
-  assert.equal(await app.evaluate(`getComputedStyle(document.querySelector('${PANE} .pane-hit')).backgroundColor === getComputedStyle(document.querySelector('${PANE} .evrow:not(.pane-hit)')).backgroundColor`), true, 'a ring, no fill');
-  assert.equal(await app.evaluate(`document.querySelector('${PANE} .evpair .evrow + .evrow [role="img"]').getAttribute('aria-label')`), 'Then');
-  assert.match(await app.evaluate(`document.querySelector('${PANE} .evpair .evrow').innerText.split(/\\s+/).join(' ')`), /^T-0136 Stepper fix 2.* W-05 #203 Merged \d\d:\d\d$/);
-  assert.match(await app.evaluate(`document.querySelector('${PANE} .evrow[data-ev="ci"] .pill').innerText`), /^CI 1\/3$/);
-  // A long title is cut to one line with an ellipsis; the whole sentence is its tooltip.
-  const cut = JSON.parse(await app.evaluate(`const t = document.querySelector('${PANE} .evpair .evt'); return JSON.stringify([getComputedStyle(t).textOverflow, t.scrollWidth > t.clientWidth, t.dataset.tip]);`));
-  assert.deepEqual(cut, ['ellipsis', true, `${LONG}: PR merged, branch cleaned up`]);
-
-  // Another item of the rail lets the ring go.
-  await app.click('#ins-tab-tasks');
-  await app.click('#ins-tab-events');
-  await app.until(`!!document.querySelector('${PANE}') && !document.querySelector('${PANE} .pane-hit')`, 'no ring once another item was picked');
+  // Events only: the words step aside, the events stay; again, and they are back.
+  const btn = '#chat-evbtn';
+  assert.deepEqual(JSON.parse(await app.evaluate(`const b = document.querySelector('${btn}'); return JSON.stringify([b.getAttribute('aria-pressed'), b.getAttribute('aria-label')]);`)), ['false', 'Events only']);
+  await app.click(btn);
+  await app.until(`document.querySelector('${btn}').getAttribute('aria-pressed') === 'true' && !document.querySelector('#chat-thread [data-msg="u1"]') && !!document.querySelector('${ROW}')`, 'only the events');
+  assert.equal(await app.evaluate(`document.querySelectorAll('${BLK} .evs.pin .evrow').length`), 2);
+  await app.click(btn);
+  await app.until(`document.querySelector('${btn}').getAttribute('aria-pressed') === 'false' && !!document.querySelector('#chat-thread [data-msg="u1"]')`, 'the words back');
 
   // A narrow window: nothing runs out sideways.
   await app.size(900, 760);
@@ -74,7 +68,7 @@ flow('a run of events is one chip that counts them by kind; failures and limits 
     return th.scrollWidth <= th.clientWidth && b.right <= r.right && b.left >= r.left;`, 'the block inside the thread at 900px');
 });
 
-flow('a few events are a chip too, with the caused one under its cause in the pane', {
+flow('a few events are lines too, with the caused one under its cause', {
   files: {
     'data/state.json': JSON.stringify({
       version: 2, counters: { worker: 2, task: 2 }, tasks: [], sealed: { chat: 0, tasks: 0 },
@@ -82,14 +76,23 @@ flow('a few events are a chip too, with the caused one under its cause in the pa
         { id: 'u1', ts: at(-5), kind: 'user', text: 'Hello' },
         ev('a', 0, { k: 'merged', task: 'T-0001', title: 'First', pr: 1 }),
         ev('b', 1, { k: 'started', task: 'T-0002', worker: 'W-02', title: 'Second', dep: 'T-0001' }),
+        { id: 'u2', ts: at(5), kind: 'user', text: 'Thanks' },
       ],
     }),
   },
 }, async (app) => {
-  await app.until(`!!document.querySelector('${CHIP}')`, 'the chip');
-  assert.match(await app.evaluate(`document.querySelector('${CHIP} b').innerText`), /^2 events$/);
+  await app.until(`!!document.querySelector('${ROW}')`, 'the rail');
+  assert.deepEqual(JSON.parse(await app.evaluate(`return JSON.stringify([...document.querySelectorAll('${ROW}')].map((r) => r.dataset.ev));`)), ['merged']);
+  assert.equal(await app.evaluate(`document.querySelectorAll('${ROW} .l2.then').length`), 1);
   assert.equal(await app.evaluate("document.querySelectorAll('#chat-thread .evrow').length"), 0);
-  await app.click(CHIP);
-  await app.until(`!!document.querySelector('${PANE} .evpair .pane-hit')`, 'the pair ringed in the pane');
-  assert.deepEqual(JSON.parse(await app.evaluate(`return JSON.stringify([...document.querySelectorAll('${PANE} .evrow')].map((r) => r.dataset.ev));`)), ['merged', 'started']);
+  await app.click('#chat-evbtn');
+  await app.until(`!!document.querySelector('${ROW}') && !document.querySelector('#chat-thread [data-msg="u2"]')`, 'only the events');
+});
+
+flow('Events only with no event says so', {
+  files: { 'data/state.json': JSON.stringify({ version: 2, counters: { worker: 0, task: 0 }, tasks: [], sealed: { chat: 0, tasks: 0 }, chat: [{ id: 'u1', ts: at(0), kind: 'user', text: 'Hello' }] }) },
+}, async (app) => {
+  await app.until("!!document.querySelector('#chat-thread [data-msg=\"u1\"]')", 'the message');
+  await app.click('#chat-evbtn');
+  await app.until("document.querySelector('#chat-thread .empty-view')?.innerText.trim() === 'No events'", 'the empty state');
 });

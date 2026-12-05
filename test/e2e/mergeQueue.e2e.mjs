@@ -75,9 +75,8 @@ flow('a PR whose checks fail after the update leaves the queue, and the next one
   await app.click('#wk-list .mq-row [data-action="mq-again"]');
   await app.until(mergedCount(3), 'the second PR merged too');
   await app.click('#views button[data-v="chat"]');
-  // A row for it in the work pane's Events.
-  await app.click('#ins-tab-events');
-  await app.until(`return [...document.querySelectorAll('#chat-ins .pane-evs .evrow[data-ev="queueLeft"]')].some((r) => /Change 2/.test(r.innerText) && /Left queue/.test(r.innerText) && /checks failed/.test(r.querySelector('.evt').dataset.tip));`, 'the chat event');
+  // A line for it in the chat.
+  await app.until(`return [...document.querySelectorAll('#chat-thread [data-ev="queueLeft"]')].some((r) => /Change 2/.test(r.innerText) && /checks failed/.test(r.querySelector('.rt, .evt').dataset.tip));`, 'the chat event');
 });
 
 flow('a PR that conflicts with the new base leaves the queue and goes to its Worker', {
