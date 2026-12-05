@@ -638,6 +638,7 @@ export async function act(el: HTMLElement, e: Event) {
       if (ui.wTab === 'summary' && ui.wOpen) renderSession(); else go({ wOpen: true, wTab: 'summary' });
       renderPair(true);
       renderWorkerInspector();
+      document.querySelector<HTMLElement>(`#wk-ins .tli[data-id="${CSS.escape(id)}"]`)?.focus();
       break;
     case 'perm-filter': ui.permFilter = el.dataset.v === 'allowed' || el.dataset.v === 'denied' ? el.dataset.v : 'all'; renderSession(); break;
     case 'diff-refresh': ui.diffs.delete(id); renderSession(true); break;

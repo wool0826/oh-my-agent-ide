@@ -346,7 +346,8 @@ export function renderSummary(w: Worker, root = $('#ws-sum')) {
   const foldKey = (d: HTMLDetailsElement) => { const a = d.closest('article'); return `${a?.dataset.task}:${a ? [...a.querySelectorAll('details')].indexOf(d) : -1}`; };
   keepScroll(root, () => {
     const open = new Set([...root.querySelectorAll<HTMLDetailsElement>('details[open]')].map(foldKey));
-    const focus = root.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.id : undefined;
+    const at = document.activeElement as HTMLElement | null;
+    const focus = at && root.contains(at) && at.matches('.tli') ? at.dataset.id : undefined;
     root.innerHTML = `${scope}<div class="sum-facts">${facts}</div><div class="sum-md"><div class="group sum-list">${list}</div>${detail}</div>`;
     root.querySelectorAll<HTMLDetailsElement>('details').forEach((d) => { if (open.has(foldKey(d))) d.open = true; });
     // A row picked with the keyboard keeps the focus over the redraw.
@@ -599,7 +600,7 @@ export function planCardHtml(x: Task | null | undefined, failed = false) {
  */
 function insTasksHtml(w: Worker, tasks: Task[]) {
   if (!tasks.length) return `<div class="mini"><span>${t('none')}</span></div>`;
-  const picked = ui.wTab === 'summary' && ui.sumScope === 'worker' ? pickedTask(tasks, ui.sumTask.get(w.id))?.id : null;
+  const picked = ui.wOpen && ui.wTab === 'summary' && ui.sumScope === 'worker' ? pickedTask(tasks, ui.sumTask.get(w.id))?.id : null;
   return groupTasks(tasks).map((g) => `<div class="lst-h"><span>${t(TASK_GROUP_KEY[g.group])}</span><span>${g.tasks.length}</span></div>${g.tasks.map((x) => {
     const bits = [
       esc(x.id),
