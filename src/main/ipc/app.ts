@@ -14,6 +14,7 @@ import { autoSleep } from '../sleep';
 import { editorsFound, openWith, type OpenWhat } from '../openWith';
 import { setBadge } from '../notify';
 import { store } from '../store';
+import { filePreview } from '../previews';
 
 /** Opening links and files on the computer, pasted images, the version, restarting into an update, and sleep when done. */
 export function registerAppIpc() {
@@ -47,6 +48,8 @@ export function registerAppIpc() {
     const gone = await Promise.all(ps.map((p) => (path.isAbsolute(p) ? fs.promises.access(p).then(() => false, () => true) : false)));
     return ps.filter((_, i) => gone[i]);
   });
+  // A Files tab tile's preview (T-0300), for a tile on screen: only of a file some task reported.
+  handle('files:preview', (p: unknown) => filePreview(p, (f) => store.loaded && store.data.tasks.some((x) => (x.files ?? []).some((y) => y.trim() === f))));
   handle('app:version', () => app.getVersion());
   // The waiting decisions on the taskbar button or the Dock, with the overlay image the window drew for Windows.
   handle('app:badge', (n: number, png: string) => setBadge(n, String(png ?? '')));

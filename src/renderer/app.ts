@@ -12,7 +12,7 @@ import { bundleMergeOrder, openBundles } from '../shared/bundle';
 import { normalizeQuickKey } from '../shared/quickKey';
 import { cleanTime, typedTime } from '../shared/notifyRules';
 import { rovingIndex } from '../shared/roving';
-import { focusAfter, listStep } from '../shared/insPanes';
+import { focusAfter, gridStep, listStep } from '../shared/insPanes';
 import { threadKeys } from './ui/thread';
 import { focusSelector } from '../shared/focusKey';
 import { PAGE, pagesFor, slideOlder } from '../shared/paging';
@@ -269,7 +269,8 @@ function listKeys(e: KeyboardEvent, el: HTMLElement): boolean {
   const root = listRootOf(item);
   const items = navItems(root);
   const at = items.indexOf(item);
-  let to = listStep(items.length, at, e.key);
+  // The Files tab's tiles are a grid: the arrows follow its rows and columns.
+  let to = item.classList.contains('ftile') ? gridStep(items.map((x) => { const r = x.getBoundingClientRect(); return { left: r.left, top: r.top }; }), at, e.key) : listStep(items.length, at, e.key);
   if (to === null) return false;
   e.preventDefault();
   const can = (x: HTMLElement) => x.matches('[data-action="pick"], [data-dec]');

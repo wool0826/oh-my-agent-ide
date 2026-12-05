@@ -24,7 +24,7 @@ import { narrowLayout } from '../../shared/panelWidth';
 import { ageHtml, tickDecisions } from './chat';
 import { quietUntil } from '../../shared/notifyRules';
 import { $, ago, awaitsDispatcher, esc, finishedToday, hhmm, ic, isMac, locale, lv, meterLevel, oneLine, pct, prNum, S, store, stored, sym, t, task, tryCall, ui, when, workerTask } from './core';
-import { hovIn, hovOut, setTip, setTipCards } from './tip';
+import { addTipCards, hovIn, hovOut, setTip } from './tip';
 import { dropPlace, tipLeave } from '../../shared/tip';
 import { runCard } from '../../shared/runCard';
 import { runCardHtml } from './runCard';
@@ -73,7 +73,7 @@ function warnDrawn(s: AppState) {
 
 /** The cards over the running rows (and the rail's Running button), by their data-tip-card key, as last drawn. */
 const cards = new Map<string, string>();
-setTipCards((key) => cards.get(key) ?? '');
+addTipCards((key) => cards.get(key) ?? '');
 
 export function renderSidebar() {
   const s = S!;

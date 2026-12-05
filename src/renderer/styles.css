@@ -798,6 +798,50 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .li.mrow .m b { font-weight: 400; white-space: normal; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 .mrow.gone .m b { text-decoration: none; }
 .fg-id { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+/* Files tab tiles (T-0300): a grid a task, as many columns as fit; a tile is its preview over its name, its buttons
+   on the preview's corner while it is pointed at or focused. The hover card (.tip.card) shows the preview larger. */
+.fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: var(--space-8); }
+.ftile { position: relative; min-width: 0; border-radius: var(--radius-md); background: var(--surface-card); box-shadow: var(--rim); overflow: hidden; cursor: default; }
+.ftile:hover { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-card); }
+.ftile:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.ftile .pv { position: relative; aspect-ratio: 4 / 3; display: grid; place-items: center; overflow: hidden; background: var(--surface-sunken); color: var(--text-secondary); }
+.ftile .pv > .sym { width: calc(var(--icon-md) + 6px); height: calc(var(--icon-md) + 6px); }
+.ftile .pv .ext { position: absolute; bottom: var(--space-6); font-size: var(--fs-caption2); font-weight: var(--fw-semibold); color: var(--text-tertiary); letter-spacing: .04em; }
+.ftile .pv.pic > img, .fpp.art > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ftile .pv.page > img, .fpp.page > img { object-position: top; }
+.ftile .pv.na { background: none; box-shadow: inset 0 -.5px 0 var(--border-subtle); color: var(--text-tertiary); }
+.ftile .pv.load { animation: pulse var(--dur-attention) var(--ease-in-out) infinite; }
+.ftile .pv.load > .sym, .fpp.load > .sym { animation: spin var(--dur-spin) linear infinite; }
+@media (prefers-reduced-motion: reduce) { .ftile .pv.load, .ftile .pv.load > .sym, .fpp.load > .sym { animation: none; } }
+.fmini { position: absolute; inset: var(--space-6) 0 0 var(--space-8); overflow: hidden; }
+.fmini > * { transform: scale(.62); transform-origin: 0 0; width: 161%; }
+.ftx { margin: 0; font-family: var(--font-mono); font-size: var(--fs-caption2); font-weight: var(--fw-regular); line-height: var(--lh-body); color: var(--text-secondary); white-space: pre; overflow: hidden; }
+.ftx b { font-weight: var(--fw-semibold); color: var(--text-primary); }
+.mt { border-collapse: collapse; font-family: var(--font-mono); font-size: var(--fs-caption2); line-height: var(--lh-body); color: var(--text-secondary); }
+.mt th { text-align: left; font-weight: var(--fw-semibold); color: var(--text-primary); }
+.mt th, .mt td { padding: 1px var(--space-12) 1px 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mt tr + tr > * { box-shadow: inset 0 .5px 0 var(--border-subtle); }
+.ftile .tn { display: flex; flex-direction: column; min-width: 0; padding: var(--space-6) var(--space-8) var(--space-8); }
+.ftile .tn > .nm { font-size: var(--fs-caption); font-weight: var(--fw-semibold); }
+.ftile .tn > span { display: flex; align-items: center; gap: var(--space-4); min-width: 0; font-size: var(--fs-caption2); color: var(--text-secondary); }
+.ftile .tn > span > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ftile .facts { position: absolute; top: var(--space-4); right: var(--space-4); display: flex; gap: var(--space-2); }
+.ftile .facts .f-act { opacity: 0; background: var(--surface-overlay-solid); box-shadow: 0 0 0 .5px var(--border-default); color: var(--text-primary); }
+.ftile:is(:hover, :focus-visible, :focus-within) .f-act { opacity: 1; }
+.ftile .facts .pill { background: var(--surface-overlay-solid); }
+.ftile.gone .nm { color: var(--text-tertiary); text-decoration: line-through; }
+.ftile.gone .pv, .ftile.gone .tn .sym { color: var(--text-tertiary); }
+.fpp { border-radius: var(--radius-sm); overflow: hidden; background: var(--surface-sunken); box-shadow: var(--rim-subtle); }
+.fpp.art { aspect-ratio: 16 / 10; }
+.fpp.image > img { object-fit: contain; }
+.fpp.txt { padding: var(--space-8) var(--space-10); max-height: 172px; }
+.fpp.state { height: 96px; display: grid; place-items: center; color: var(--text-tertiary); }
+.fpp.state > .sym { width: calc(var(--icon-md) + 6px); height: calc(var(--icon-md) + 6px); }
+.tip.card .pi { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.tip.card .pi > .nm { display: block; font-size: var(--fs-body); font-weight: var(--fw-semibold); }
+.tip.card .pi > .nm > span { white-space: normal; overflow-wrap: anywhere; }
+.tip.card .pd { font-family: var(--font-mono); font-size: var(--fs-caption2); line-height: var(--lh-ui); color: var(--text-secondary); overflow-wrap: anywhere; }
+.tip.card .pmeta { font-size: var(--fs-caption2); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 /* The Prompts item (ui/prompts.ts): name and command, the text's first line, the preset. */
 .pr-h { display: flex; align-items: center; gap: var(--space-6); min-height: var(--control-sm); }
 .pr-h b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-body); font-weight: 600; }
