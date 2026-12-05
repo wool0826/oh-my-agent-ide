@@ -20,9 +20,11 @@ if (!Number.isNaN(start)) {
 if (process.env.OMA_E2E_OFFSCREEN && process.type === 'browser') {
   // Electron's own module answers to the name only once the app's script starts.
   setImmediate(() => {
-    require('electron').app.on('browser-window-created', (_e, win) => {
+    // After the app has put the new window where the last run left it (windowPlace.ts), which is on the screen.
+    require('electron').app.on('browser-window-created', (_e, win) => setImmediate(() => {
+      if (win.isDestroyed()) return;
       win.setPosition(-20000, 0);
       if (!win.isVisible()) win.showInactive();
-    });
+    }));
   });
 }

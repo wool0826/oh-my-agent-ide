@@ -49,7 +49,7 @@ import { applyFont, applyTheme, closeSettings, drawUpdate, filterPanes, glideAll
 import { drawTelegram, telegramAction, telegramChange } from './ui/telegram';
 import { renderSleep, setSleep } from './ui/sleep';
 import { copyValue, folderThere, loadEditors, openFolder, openMenuHtml, revealLabel, rowOpenItems } from './ui/openWith';
-import { recheckFiles, setFilesBy } from './ui/files';
+import { recheckFiles } from './ui/files';
 import { bindMarks, loadMarks, openMark, removeMark, toggleMark } from './ui/marks';
 import { besideKey, bindPanes, closePaneOf, keepPanes, openBesideOf, paneKey, renderPair, toggleBesideKey } from './ui/split';
 import { bindDiffKeys, foldAll, goTo, setLayout, setSeen, showFocused, startFileComment, toggleFold, watchDiffWidth } from './ui/diffView';
@@ -447,7 +447,6 @@ export async function act(el: HTMLElement, e: Event) {
     case 'mark-open': void openMark(id, renderChatInspector); break;
     case 'mark-del': void removeMark(id).then(() => renderChatInspector()); break;
     // The Files tab (ui/files.ts).
-    case 'files-by': setFilesBy(el.dataset.v); ui.pages.delete('files'); renderChatInspector(); break;
     case 'file-copy': void copyText(el, el.dataset.path ?? ''); break;
     case 'file-result': {
       const c = resultChatId(el.dataset.id ?? '');

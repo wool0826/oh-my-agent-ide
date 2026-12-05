@@ -1978,3 +1978,11 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
    - The result card, inbox row and Worker summary draw the chips in a "PRs n" zone between Files and Links (follows 319); the
      Links zone keeps the rest. The Worker's Tasks list shows the same chips. Follows 343, which left a second PR a plain link.
    - Rejected: one gh call per extra PR (rate limit); a Merge button on PRs no task opened (the app does not watch them).
+345. **The Files tab groups by task only, with no switch of groupings** (T-0285; replaces the date, Worker and task switch of 321).
+   - The user asked for the task grouping alone and the switch gone. The headings and rows stay as the task grouping drew them: the task's id and title with its count, a row's Worker and time.
+   - The count of every file keeps its place under the search, on the line the switch was on.
+   - Rejected: the backup branch's version (its 347: a heading that folds, with a pill, Worker and day), which changes more than was asked.
+346. **A window an e2e run opens is never seen and never takes the focus** (T-0285; brought back from the backup branch's #328).
+   - `test/e2e/no-dialogs.cjs` makes every window of a test launch fully transparent, without a taskbar button, with `focus()` doing nothing and `show()` showing it inactive; the tests drive the page through the debugging port, so nothing else changes.
+   - The screen comparison keeps its window drawn, off the screen (`still.cjs`), and now moves it there after the app has placed it where the last run left it.
+   - Rejected: a hidden window (Chromium stops drawing and throttling changes what the flows see).

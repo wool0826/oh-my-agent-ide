@@ -6,5 +6,15 @@ if (process.type === 'browser') {
   setImmediate(() => {
     const { dialog } = require('electron');
     dialog.showErrorBox = (title, content) => { process.stderr.write(`e2e: error box suppressed: ${title}\n${content}\n`); };
+    // Nor a window: the tests drive the pages through the debugging port. One the app shows (the quick box, the
+    // window a Telegram press or a second launch brings up, one a test shows to maximize it) is fully transparent, so
+    // clicks go through it, has no taskbar button and never takes the focus. The screen comparison keeps its window
+    // drawn as it is, off the screen (still.cjs).
+    require('electron').app.on('browser-window-created', (_e, win) => {
+      if (!process.env.OMA_E2E_OFFSCREEN) win.setOpacity(0);
+      win.setSkipTaskbar(true);
+      win.focus = () => {};
+      win.show = () => win.showInactive();
+    });
   });
 }
