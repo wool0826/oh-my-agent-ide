@@ -80,10 +80,13 @@ export function wpTabsHtml(w: Worker) {
 
 const emptyHtml = (icon: string, text: string) => `<div class="allclear"><svg class="big" aria-hidden="true"><use href="#${icon}"/></svg><b>${esc(text)}</b></div>`;
 
+/** How long an error the pill shows whole. */
+const PILL_MAX = 24;
+
 function callHtml(c: ToolCall) {
-  const st = c.err ? `<span class="pill"${pillTone('danger')} data-tip="${esc(c.err)}">${sym('s-alert')}${esc(c.err.length > 24 ? `${c.err.slice(0, 23)}…` : c.err)}</span>` : !c.end ? `<span class="sq-spin" role="img" aria-label="${esc(t('wp.running'))}"></span>` : '';
+  const st = c.err ? `<span class="pill"${pillTone('danger')} data-tip="${esc(c.err)}">${sym('s-alert')}${esc(c.err.length > PILL_MAX ? `${c.err.slice(0, PILL_MAX - 1)}…` : c.err)}</span>` : !c.end ? `<span class="sq-spin" role="img" aria-label="${esc(t('wp.running'))}"></span>` : '';
   // The whole error under the row when the pill had to cut it.
-  const err = c.err && c.err.length > 24 ? `<div class="wp-cerr">${esc(c.err)}</div>` : '';
+  const err = c.err && c.err.length > PILL_MAX ? `<div class="wp-cerr">${esc(c.err)}</div>` : '';
   return `<div class="wp-call${c.err ? ' err' : ''}">${sym(KIND_ICON[toolKind(c.name)])}<b>${esc(c.name)}</b><span class="wp-arg" data-tip="${esc(c.summary)}">${esc(c.summary === c.name ? '' : c.summary)}</span><small class="wp-tm">${esc(callTime(c, clock))}</small>${st}</div>${err}`;
 }
 

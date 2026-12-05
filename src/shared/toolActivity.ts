@@ -122,7 +122,8 @@ export function turnPlaces(lineTs: string[], turns: ToolTurn[], whole: boolean):
 
 /** When a call started and how long it took ("12:01 · 2.3s"); only the start while it runs. `clock` writes the start. */
 export function callTime(c: ToolCall, clock: (ts: string) => string): string {
-  return c.end ? `${clock(c.at)} · ${shellTook(Math.max(0, Date.parse(c.end) - Date.parse(c.at)))}` : clock(c.at);
+  const ms = c.end ? Date.parse(c.end) - Date.parse(c.at) : NaN;
+  return Number.isFinite(ms) ? `${clock(c.at)} · ${shellTook(Math.max(0, ms))}` : clock(c.at);
 }
 
 export type ToolKind ='read' | 'edit' | 'run' | 'search' | 'web' | 'agent' | 'other';

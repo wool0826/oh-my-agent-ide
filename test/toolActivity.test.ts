@@ -62,6 +62,7 @@ test('toolActivity: a call shows when it started and how long it took, only the 
   const clock = (ts: string) => ts.slice(14, 19);
   assert.equal(callTime(call('a', 1, 'Read', 2, 5), clock), '00:02 · 3.0s');
   assert.equal(callTime(call('b', 1, 'Bash', 4), clock), '00:04');
+  assert.equal(callTime({ ...call('c', 1, 'Bash', 4), end: 'later' }, clock), '00:04');
 });
 
 test('toolActivity: a tool has a kind for its icon, for Claude and Codex names', () => {
