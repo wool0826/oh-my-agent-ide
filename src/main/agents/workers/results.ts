@@ -16,6 +16,7 @@ import type { WorkerManager } from '../workers';
 import { evAbout } from '../../../shared/chatEvents';
 import { checkpointLabel } from '../../../shared/checkpoints';
 import { directNote, directPrefix } from '../../../shared/directTurn';
+import { withoutFakeScript } from '../../../shared/fakeScript';
 import { mergeLinks } from '../../../shared/linkify';
 import { isLocalRepo } from '../../../shared/localRepo';
 import { doneNotice } from '../../../shared/notifyRules';
@@ -84,7 +85,7 @@ export function finalize(m: WorkerManager, w: Worker, task: Task, text: string, 
     const pr = pickTaskPr(urls, task, repo);
     if (!pr && urls.length) log.info(`[${w.id}] ${task.id}: report names PRs that are not this task's, kept as links: ${urls.join(' ')}`);
     return pr;
-  });
+  }, withoutFakeScript(task.prompt));
   // A local-only repository has no PR: the result is the branch the work is on, which the user merges.
   const local = task.kind === 'code' && isLocalRepo(repo) && !!task.branch;
   const prUrl = local ? null : parsed.prUrl;
@@ -115,6 +116,8 @@ export function finalize(m: WorkerManager, w: Worker, task: Task, text: string, 
   const label = wasReview ? t('res.reviewLabel') : wasCi ? t('res.ciFixLabel') : wasFollowup ? t('res.followupLabel') : t('res.doneLabel');
   const card = store.chat('result', wasReview ? t('res.review', { s: summary }) : wasCi ? t('res.ciFix', { s: summary }) : wasFollowup ? t('res.followup', { s: summary }) : summary, task.id);
   const news = `${task.id} "${task.title}" ${wasReview ? 'review fixed' : wasCi ? 'CI fixed' : wasFollowup ? 'follow-up done' : 'done'}: ${summary}${task.prUrl ? ` (PR ${task.prUrl})` : ''}${task.files.length ? `, ${task.files.length} file(s)` : ''}${task.links?.length ? `. Links: ${task.links.join(' ')}` : ''}`;
+  // The card lists what this turn's report named; the task keeps them all (T-0263).
+  card.links = mergeLinks(null, parsed.links, own);
   // A turn the user had with the Worker themselves: a one-line event in the chat (the inbox keeps the result) and a
   // line for the Dispatcher that wakes nothing, one per Worker (T-0219).
   if (direct) {
@@ -145,7 +148,7 @@ export function fail(m: WorkerManager, w: Worker, task: Task, text: string) {
   m.requestWakes.delete(task.id);
   if (stopped) {
     // A result, not an error: the user meant it. The Dispatcher hears it without a turn of its own.
-    store.chat('result', t(by === 'user' ? 'ev.stopped' : 'ev.stoppedDispatcher', { id: w.id }), task.id);
+    store.chat('result', t(by === 'user' ? 'ev.stopped' : 'ev.stoppedDispatcher', { id: w.id }), task.id).links = [];
     store.log(w.id, 'event', t(by === 'user' ? 'log.stopped' : 'log.stoppedDispatcher'));
     if (by === 'user') store.pushUpdate(`The user stopped ${w.id} on ${task.id} "${task.title}". The task is left unfinished; a message to ${w.id} continues it.`);
   } else {

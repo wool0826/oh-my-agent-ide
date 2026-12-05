@@ -120,5 +120,8 @@ export function fakeReport(steps: readonly FakeStep[]): string {
   return lines.length && body.length ? `${lines.join('\n')}\n\n${body.join('\n')}` : lines.join('\n');
 }
 
+/** A task message without the fake agent's script lines, which hold the links its report is to name (T-0263). */
+export const withoutFakeScript = (text: string) => text.split(/\r?\n/).filter((l) => !LINE.test(l)).join('\n');
+
 /** A message with no script still ends its turn with a report, so follow-ups (a pick, an answer) settle. */
 export const FAKE_DEFAULT_REPORT = 'RESULT: Done (fake agent).';

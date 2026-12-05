@@ -415,6 +415,8 @@ export interface ChatItem {
   text: string;
   /** result card: task id, auto: auto-answer id */
   ref?: string;
+  /** result card: the links its own report named (shared/linkify.ts cardLinks); unset on cards saved before T-0263. */
+  links?: string[];
   /** The thread this message is a reply in: its root's chat id, or a task id for that task's report (shared/thread.ts). */
   replyTo?: string;
   /** kind 'shell': the run. */

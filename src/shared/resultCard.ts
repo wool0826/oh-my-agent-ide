@@ -14,10 +14,16 @@ export function resultZones(parts: Partial<Record<ResultZone, string | null | un
   });
 }
 
-/** Where a link in the links zone goes, beside its name: its host, unless its name already is the host; none for a PR. */
+/**
+ * Where a link in the links zone goes, beside its name: its host, unless its name already is the host; none for a PR.
+ * An artifact with no title adds the start of its id, so two of them can be told apart (T-0263).
+ */
 export function linkSource(l: ReportLink): string {
   if (l.kind === 'pr') return '';
-  let host: string;
-  try { host = new URL(l.url).host.replace(/^www\./, ''); } catch { return ''; }
+  let u: URL;
+  try { u = new URL(l.url); } catch { return ''; }
+  const host = u.host.replace(/^www\./, '');
+  const id = l.kind === 'artifact' && !l.name ? u.pathname.split('/').filter(Boolean).pop()?.slice(0, 6) : '';
+  if (id) return `${host} · ${id}`;
   return l.name === host ? '' : host;
 }
