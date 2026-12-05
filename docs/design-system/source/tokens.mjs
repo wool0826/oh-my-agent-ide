@@ -148,8 +148,8 @@ export const themes = {
     'danger-fill-top': '#dc3027', 'danger-fill-bottom': '#c0221a', 'danger-glow': 'rgba(229, 50, 42, .45)',
     review: '{ref.purple.400}', 'review-text': '{ref.purple.300}', 'review-soft': 'rgba(196, 99, 243, .14)',
     'neutral-soft': 'rgba(255, 255, 255, .08)',
-    // agent states and kinds (glyph colors; 3:1 against panels). state-ask is a fill with text-on-ask on it: "needs you" is a
-    // solid disc, pill or badge, told from running (a blue glyph) and from an error (red) by its shape.
+    // agent states and kinds (glyph colors; 3:1 against panels). state-ask is the fork glyph's line and a fill with
+    // text-on-ask on it (pill, badge): "needs you" is told from running (a blue arc) and from an error (red) by its shape.
     'state-ask': '{ref.blue.400}', 'text-on-ask': '{ref.gray.950}', 'state-run': '{ref.blue.400}', 'state-review': '{ref.purple.400}', 'state-wait': '{ref.orange.400}',
     'state-done': '{ref.green.400}', 'state-idle': '{ref.gray.400}', 'state-error': '{ref.red.400}',
     'kind-repo': '{ref.indigo.300}', 'kind-pref': '{ref.pink.400}', 'kind-doc': '{ref.teal.400}',

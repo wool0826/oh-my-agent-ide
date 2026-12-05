@@ -2,6 +2,7 @@
 // from `tokenColors`), and one mapper turns it into the app's tokens (tokens.css) over the dark or light base.
 // The built-in themes are written in the same form, so a built-in and an imported theme are drawn by the same rules.
 import { contrast, isHex, lift, mix, over, withAlpha } from './contrast';
+import { KEY_TOKEN, depthVars, type Flat, type ThemeKeys } from './themeKeys';
 
 /** VS Code's theme kinds: `dark` / `light` and their high-contrast forms (`hc-black` / `hc-light` in VS Code). */
 export type ThemeType = 'dark' | 'light' | 'hc-dark' | 'hc-light';
@@ -27,8 +28,11 @@ export interface ThemeDef {
 export type Group = 'surface' | 'text' | 'accent' | 'status' | 'code' | 'terminal';
 export const GROUPS: readonly Group[] = ['surface', 'text', 'accent', 'status', 'code', 'terminal'];
 
-/** Where a token's value came from: the file, worked out from other values, the base theme, or a hand edit. */
-export type Origin = 'file' | 'derived' | 'base' | 'edit';
+/**
+ * Where a token's value came from: the file, worked out from other values, the base theme, or a hand edit; in a
+ * key-colour theme, a key colour or made from them (auto).
+ */
+export type Origin = 'file' | 'derived' | 'base' | 'edit' | 'key' | 'auto';
 
 type Get = (token: string) => string;
 interface Rule {
@@ -179,6 +183,10 @@ export interface Resolved {
   origin: Record<string, Origin>;
   /** The file key a token was read from. */
   key: Record<string, string>;
+  /** Other custom properties flatness sets (shadows, rims). */
+  vars: Record<string, string>;
+  /** See-through ones (surfaces, sheen), left out when transparency is reduced. */
+  see: Record<string, string>;
 }
 
 export interface Adjust {
@@ -186,7 +194,13 @@ export interface Adjust {
   edits?: Record<string, string>;
   /** Groups kept at the base theme's values. */
   off?: readonly Group[];
+  /** The key colours a theme is made from (its colours are then themeKeys.ts keyColors). */
+  keys?: ThemeKeys;
+  /** How much depth is taken away. */
+  flat?: Flat;
 }
+
+const KEY_TOKENS = new Set(Object.values(KEY_TOKEN));
 
 /** A theme's tokens: hand edit, then the file, then worked out from other tokens, then the base theme. */
 export function resolveTheme(def: ThemeDef, adj: Adjust = {}): Resolved {
@@ -209,7 +223,11 @@ export function resolveTheme(def: ThemeDef, adj: Adjust = {}): Resolved {
     if (r.f && r.on!.some((d) => origin[d] && origin[d] !== 'base')) { values[r.t] = r.f(v, look); origin[r.t] = 'derived'; continue; }
     origin[r.t] = 'base';
   }
-  return { id: def.id, type: def.type, look, values, origin, key };
+  if (adj.keys) for (const t of THEME_TOKENS) if (origin[t] === 'file' || origin[t] === 'derived') origin[t] = KEY_TOKENS.has(t) ? 'key' : 'auto';
+  const depth = depthVars(look, adj.flat, adj.keys?.step ?? 50, (t) => values[t] ?? BASE[look][t], (t) => origin[t] === 'edit');
+  Object.assign(values, depth.tokens);
+  for (const t of Object.keys(depth.tokens)) origin[t] = 'auto';
+  return { id: def.id, type: def.type, look, values, origin, key, vars: depth.vars, see: depth.see };
 }
 
 /** A token's value in effect, the base's when the theme leaves it. */
@@ -223,20 +241,37 @@ const HC_VARS: [string, string][] = [
   ['border-subtle', 'var(--border-strong)'], ['border-default', 'var(--border-strong)'],
 ];
 
-/** The custom properties a theme sets over its base, for a page or for one element's style. */
-export function paletteVars(r: Resolved): [string, string][] {
-  const out: [string, string][] = Object.entries(r.values).map(([t, v]) => [`--${t}`, v]);
-  if (r.type !== 'hc-dark' && r.type !== 'hc-light') return out;
+const isHc = (r: Resolved) => r.type === 'hc-dark' || r.type === 'hc-light';
+const props = (m: Record<string, string>) => Object.entries(m).map(([t, v]): [string, string] => [`--${t}`, v]);
+
+/** The custom properties a theme sets over its base, the see-through ones left out (`see` adds them, as for a preview). */
+function solidVars(r: Resolved): [string, string][] {
+  const out = [...props(r.values), ...props(r.vars ?? {})];
+  if (!isHc(r)) return out;
   // A border the file sets stays; the see-through surfaces always become their solid ones.
-  const hc = HC_VARS.filter(([t]) => !t.startsWith('border-') || r.origin[t] === 'base' || r.origin[t] === 'derived');
+  const hc = HC_VARS.filter(([t]) => !t.startsWith('border-') || r.origin[t] === 'base' || r.origin[t] === 'derived' || r.origin[t] === 'auto');
   const names = new Set(hc.map(([t]) => `--${t}`));
   return [...out.filter(([n]) => !names.has(n)), ...hc.map(([t, v]): [string, string] => [`--${t}`, v])];
 }
 
-/** The page's style sheet for a theme: its values over the base, on `<html data-palette>`. Empty when it has none. */
+/** The see-through properties of a theme; none in high contrast, whose surfaces are solid. */
+const seeVars = (r: Resolved) => (isHc(r) ? [] : props(r.see ?? {}));
+
+/** The custom properties a theme sets over its base, for a page or for one element's style. */
+export function paletteVars(r: Resolved): [string, string][] {
+  return [...solidVars(r), ...seeVars(r)];
+}
+
+const block = (sel: string, vars: [string, string][]) => `${sel} {\n${vars.map(([n, v]) => `  ${n}: ${v};`).join('\n')}\n}\n`;
+
+/**
+ * The page's style sheet for a theme: its values over the base, on `<html data-palette>`; the see-through ones only
+ * while transparency is not reduced (tokens.css makes those surfaces solid then). Empty when it has none.
+ */
 export function paletteCss(r: Resolved): string {
-  const vars = paletteVars(r);
-  return vars.length ? `:root[data-palette] {\n${vars.map(([n, v]) => `  ${n}: ${v};`).join('\n')}\n}\n` : '';
+  const vars = solidVars(r), see = seeVars(r);
+  return (vars.length ? block(':root[data-palette]', vars) : '')
+    + (see.length ? `@media (prefers-reduced-transparency: no-preference) {\n${block(':root[data-palette]:not([data-transparency="reduced"])', see)}}\n` : '');
 }
 
 /* ---------- Contrast ---------- */

@@ -5,7 +5,7 @@ import { hasSpend } from '../shared/spend';
 import { parseBasePort } from '../shared/runEnv';
 import { insTabOf } from '../shared/insRail';
 import { reviewMessage } from '../shared/diffComment';
-import { readyToQueue } from '../shared/mergeQueue';
+import { MERGE_SENT_MS, readyToQueue } from '../shared/mergeQueue';
 import { issueMessage } from '../shared/issues';
 import { jiraMessage } from '../shared/jira';
 import { bundleMergeOrder, openBundles } from '../shared/bundle';
@@ -57,6 +57,7 @@ import { closePublish, copyExport, exportMenuHtml, exportPartChanged, openPublis
 import { closeSkillPr, openSkillPr, skillGo, skillNameTyped, skillPicked, skillPrOpen } from './ui/skillPr';
 import { applyPanels, bindSideRail, boardRail, closeDrawer, jumpTo, pingDecisions, hideUsagePop, hideUsageSoon, hoverUsage, renderAccountsOff, renderSidebar, renderUsage, showUsagePop, togglePanel, toggleUsagePin, usagePop } from './ui/sidebar';
 import { initResize } from './ui/resize';
+import { initTraySize } from './ui/tray';
 import { initSwipe } from './ui/swipe';
 import { installStrips, stepStrip } from './ui/strip';
 import { initTip } from './ui/tip';
@@ -187,6 +188,29 @@ export function gotoResult(taskId: string) {
   if (card) return flashCard(card);
   const w = S?.tasks.find((x) => x.id === taskId)?.workerId;
   if (w) openWorker(w);
+}
+
+/**
+ * A Merge button asks before it merges, in place: a redraw that is not forced, so a thread the user scrolled up in
+ * stays where it is and the button stays under the pointer for the second click.
+ */
+function askMerge(key: string | null) {
+  ui.mergeAsk = key;
+  renderAll();
+}
+
+/**
+ * A confirmed Merge: the tasks' buttons say "In line" from now until the queue shows them (`mergeGoing`), and go back
+ * to what they wait for if it refuses them or never shows them.
+ */
+async function sendMerge(ids: string[]) {
+  const at = Date.now();
+  for (const id of ids) ui.mergeSent.set(id, at);
+  const done = () => { for (const id of ids) if (ui.mergeSent.get(id) === at) ui.mergeSent.delete(id); renderAll(); };
+  setTimeout(done, MERGE_SENT_MS);
+  askMerge(null);
+  const r = await tryCall('mq:add', ids);
+  if (!r.ok) { toast(r.error, true); done(); }
 }
 
 /**
@@ -379,7 +403,9 @@ export async function act(el: HTMLElement, e: Event) {
       break;
     }
     // An item on the rail opens on one press, with the panel put away too (T-0229).
-    case 'ins-tab': ui.insTab = insTabOf(el.dataset.v); if (ui.insTab === 'files') recheckFiles(); ui.memoEdit = null; cancelScriptEdit(); cancelPromptEdit(); ui.memoDel = null; if (ui.insMin) togglePanel('ins'); renderChatInspector(); swapIn($('#chat-ins')); break;
+    // The open item's button again puts the sidebar away; another item's switches to it, open (T-0256).
+    case 'ins-tab': if (!ui.insMin && ui.insTab === insTabOf(el.dataset.v)) { togglePanel('ins'); break; }
+      ui.insTab = insTabOf(el.dataset.v); if (ui.insTab === 'files') recheckFiles(); ui.memoEdit = null; cancelScriptEdit(); cancelPromptEdit(); ui.memoDel = null; if (ui.insMin) togglePanel('ins'); renderChatInspector(); swapIn($('#chat-ins')); break;
     case 'prompt-new': openPromptForm(); break;
     case 'prompt-save': await savePrompt(id ?? 'new'); renderChatInspector(); break;
     case 'prompt-cancel': cancelPromptEdit(); renderChatInspector(); break;
@@ -644,30 +670,24 @@ export async function act(el: HTMLElement, e: Event) {
     case 'run-clear': await call('run:clear', id); break;
     case 'pr-merge': {
       if (!id) break;
-      if (ui.mergeAsk !== id) { ui.mergeAsk = id; renderAll(true); break; }
-      ui.mergeAsk = null;
+      if (ui.mergeAsk !== id) { askMerge(id); break; }
       // Into the merge queue: with nothing ahead of it and the base in its branch, it is merged at once.
-      await call('mq:add', [id]);
-      renderAll(true);
+      await sendMerge([id]);
       break;
     }
     case 'bundle-merge': {
       const b = openBundles(S!.tasks).find((x) => x.name === id);
       if (!b || !b.ready) break;
       const key = `b:${b.name}`;
-      if (ui.mergeAsk !== key) { ui.mergeAsk = key; renderAll(true); break; }
-      ui.mergeAsk = null;
+      if (ui.mergeAsk !== key) { askMerge(key); break; }
       // In the order the tasks were made; once one leaves the queue, the later ones leave with it.
-      await call('mq:add', bundleMergeOrder(b).map((x) => x.id));
-      renderAll(true);
+      await sendMerge(bundleMergeOrder(b).map((x) => x.id));
       break;
     }
     case 'pr-merge-all': {
-      if (ui.mergeAsk !== '*') { ui.mergeAsk = '*'; renderAll(true); break; }
-      ui.mergeAsk = null;
+      if (ui.mergeAsk !== '*') { askMerge('*'); break; }
       // One after another, each on the base the one before it left (shared/mergeQueue.ts).
-      await call('mq:add', readyToQueue(S!.tasks, S!.mergeQueue).map((x) => x.id));
-      renderAll(true);
+      await sendMerge(readyToQueue(S!.tasks, S!.mergeQueue).map((x) => x.id));
       break;
     }
     case 'mq-remove': if (id) await call('mq:remove', id); break;
@@ -1348,6 +1368,7 @@ export function init() {
   // Before the first paint, so a sidebar that was put away does not animate shut at launch.
   applyPanels();
   initResize();
+  initTraySize();
   installStrips();
   initSwipe($('#chat-ins'), (nav) => clearOne(nav.startsWith('aa:') ? 'auto' : 'result', nav.slice(nav.indexOf(':') + 1)));
   initTip();
@@ -1371,7 +1392,7 @@ export function init() {
     if (step) { stepValue(step.dataset.for!, Number(step.dataset.step)); return; }
     if (pop.el && !pop.el.contains(tgt) && tgt !== pop.owner) closePop();
     if (ui.memoDel && !tgt.closest('.mact.del.sure')) askMemoDel(null);
-    if (ui.mergeAsk && !tgt.closest('.prmerge.sure, .h-act.sure, [data-action="bundle-merge"]')) { ui.mergeAsk = null; renderAll(true); }
+    if (ui.mergeAsk && !tgt.closest('.prmerge.sure, .h-act.sure, [data-action="bundle-merge"]')) askMerge(null);
     const el = tgt.closest<HTMLElement>('[data-action]');
     if (el) void act(el, e);
     if (!(e.target as HTMLElement).closest('#ctxmenu, #chat-ctx, #tm-shell, .osplit, #ws-more, [data-action="queue-menu"], [data-action="res-menu"]') || el?.hasAttribute('data-close')) { $('#ctxmenu').hidden = true; menuGone(); }
@@ -1663,7 +1684,7 @@ export function init() {
       if (ui.settingsShown) { closeSettings(); return; }
       if (findOpen()) { closeFind(); return; }
       if (ui.memoDel) { askMemoDel(null); return; }
-      if (ui.mergeAsk) { ui.mergeAsk = null; renderAll(true); return; }
+      if (ui.mergeAsk) { askMerge(null); return; }
       if (ui.diffDraft) { ui.diffDraft = null; const w = worker(ui.wSel); if (w) renderDiff(w); return; }
       if (ui.aaEdit) { ui.aaEdit = null; renderChatInspector(); return; }
       if (ui.sugEdit) { ui.sugEdit = null; renderChatInspector(); return; }

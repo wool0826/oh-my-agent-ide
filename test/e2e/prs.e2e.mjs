@@ -28,6 +28,53 @@ flow('a code task opens a PR, which is merged from the app', { repos: ['demo'] }
   assert.ok(app.gh().calls.some((c) => c.startsWith(`pr merge ${url} --squash`)));
 });
 
+flow('every PR of a task is a chip with where it stands, open first, the open one with its Merge button (T-0266)', { repos: ['demo'] }, async (app) => {
+  const pr = (n) => `https://github.com/o/demo/pull/${n}`;
+  await app.ghPr(pr(2), { state: 'MERGED' });
+  await app.ghPr(pr(3), { state: 'CLOSED' });
+  await app.say(`@fake task demo Add a line\n@@fake write README.md # Demo\\nA line.\n@@fake commit Add a line\n@@fake pr ${pr(1)}\n@@fake result Added the line, after ${pr(3)} and ${pr(2)}. https://claude.ai/artifact/abc`);
+  await app.until("return (await window.ide.call('state')).tasks.some((x) => x.status === 'pr_open');", 'the task with its PR open');
+  await app.evaluate("await window.ide.call('pr:check'); return 1;");
+  const chips = (root) => `[...document.querySelectorAll('${root} .prs .prchip')].map((a) => a.dataset.href.split('/').pop() + ' ' + (a.querySelector('.pill')?.textContent ?? '')).join('|')`;
+  await app.until(`${chips('#chat-thread .attach .rsec-prs')} === '1 Open|2 Merged|3 Closed'`, 'the three PRs, open first, each with its state');
+  assert.equal(await app.evaluate("document.querySelector('#chat-thread .attach .rsec-prs .zl').textContent"), 'PRs 3');
+  assert.equal(await app.evaluate("!!document.querySelector('#chat-thread .attach .rsec-prs .pru .prchip[data-href$=\"/1\"] + .prst .prmerge')"), true, 'Merge beside the open one');
+  assert.equal(await app.evaluate("document.querySelectorAll('#chat-thread .attach .rsec-prs .prmerge').length"), 1, 'none on the PRs no task opened');
+  assert.equal(await app.evaluate("document.querySelector('#chat-thread .attach .rsec-links .zl').textContent"), 'Links 1');
+  // The Worker's Tasks list shows the same chips.
+  const wid = (await app.state()).tasks[0].workerId;
+  await app.click(`#side [data-action="open-worker"][data-id="${wid}"]`);
+  await app.until(`${chips('#wk-ins .mini')} === '1 Open|2 Merged|3 Closed'`, 'the same chips in the Tasks list');
+});
+
+flow('Merge in a thread scrolled up asks in place, and once confirmed never reads "Merge" again', { repos: ['demo'] }, async (app) => {
+  const url = 'https://github.com/o/demo/pull/4';
+  await app.say(`@fake task demo Add a line\n@@fake write README.md # Demo\\nA line.\n@@fake commit Add a line\n@@fake pr ${url}\n@@fake result Added the line.`);
+  await app.until("return (await window.ide.call('state')).tasks.some((x) => x.status === 'pr_open');", 'the task with its PR open');
+  await app.evaluate("await window.ide.call('pr:check'); return 1;");
+  const btn = '#chat-thread .prmerge';
+  await app.until(`!!document.querySelector('${btn}:not(.wait)')`, 'the Merge button in the thread');
+  const long = Array.from({ length: 10 }, (_, i) => `@fake say Answer ${i + 1}: ${'a long line of text that takes room. '.repeat(6)}`);
+  await app.say(long.join('\n'));
+  await app.until("document.querySelectorAll('#chat-thread .bub.ai').length >= 10", 'the answers after the result');
+  // The reader scrolls up to the result: its button in the middle of the thread, far from the end.
+  const where = `const th = document.querySelector('#chat-thread'); const b = document.querySelector('${btn}'); return [th.scrollTop, Math.round(b.getBoundingClientRect().top), th.scrollHeight - th.scrollTop - th.clientHeight > 80];`;
+  await app.evaluate(`document.querySelector('${btn}').scrollIntoView({ block: 'center' }); return 1;`);
+  const before = await app.evaluate(where);
+  assert.equal(before[2], true, 'scrolled up, away from the end');
+  // Every label the button has from here on.
+  await app.evaluate(`window.__labels = []; new MutationObserver(() => { const t = document.querySelector('${btn}')?.textContent; if (t && t !== window.__labels.at(-1)) window.__labels.push(t); }).observe(document.querySelector('#chat-thread'), { subtree: true, childList: true, characterData: true }); return 1;`);
+  await app.press(btn);
+  await app.until(`!!document.querySelector('${btn}.sure')`, 'the question before merging');
+  const after = await app.evaluate(where);
+  assert.ok(after[0] === before[0] && Math.abs(after[1] - before[1]) <= 2 && after[2], `the thread and the button stay where they were: ${before} → ${after}`);
+  await app.press(`${btn}.sure`);
+  await app.until("return (await window.ide.call('state')).tasks.some((x) => x.prState === 'MERGED');", 'the PR merged');
+  const labels = await app.evaluate('window.__labels');
+  assert.equal(labels[0], 'Merge it?');
+  assert.ok(!labels.slice(1).includes('Merge'), `after the question the button never says Merge again: ${labels.join(' → ')}`);
+});
+
 flow('a bundle across repositories is merged in the order its tasks were made', { repos: ['api', 'web'] }, async (app) => {
   const pr = (repo) => `https://github.com/o/${repo}/pull/1`;
   const one = (repo, title) => `@fake task ${repo} bundle=rename_field ${title}\n@@fake write README.md # ${repo}\\nRenamed.\n@@fake commit Rename\n@@fake pr ${pr(repo)}\n@@fake result Renamed.`;

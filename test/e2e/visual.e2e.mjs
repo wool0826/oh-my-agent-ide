@@ -104,6 +104,9 @@ for (const theme of ['dark', 'light']) {
     await app.say(['@fake task - Update the changelog', '@@fake permission npm install left-pad'].join('\n'));
     await app.until("!!document.querySelector('#chat-tray .dec .kv dd.guess:not(.wait)')", 'the decision waiting, with its guessed reason');
     await freeze(app);
+    // The pointer rests on an empty corner, wherever the runner's own cursor is: a chat line under it shows its ring
+    // and buttons (a CI run had one on the line the tray's growth moved there).
+    await app.hover({ x: 3, y: 3 });
     const misses = [];
     const shot = (screen, clip) => look(app, `${screen}-${theme}`, misses, clip);
 
@@ -125,7 +128,10 @@ for (const theme of ['dark', 'light']) {
 
     // The Inbox on its own: a picture of the right sidebar, where a small change is a larger share of the picture.
     await app.click('button[data-v="chat"]');
-    await app.click('#ins-rail [data-action="ins-tab"][data-v="inbox"]');
+    // The Inbox is already the open tab, and pressing the open tab folds the sidebar (339): press it only when it is not.
+    if (await app.evaluate("return document.querySelector('#ins-tab-inbox')?.getAttribute('aria-selected') !== 'true' || document.querySelector('#win').classList.contains('ins-min');"))
+      await app.click('#ins-tab-inbox');
+    await app.until("!document.querySelector('#win').classList.contains('ins-min')", 'the right sidebar open');
     await app.until("document.querySelectorAll('#chat-tray .dec, #chat-ins .res').length >= 2", 'the Inbox with a decision and a result');
     await shot('inbox', '#chat-ins');
 

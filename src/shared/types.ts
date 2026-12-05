@@ -137,6 +137,8 @@ export interface Task {
   branch: string | null;
   prUrl: string | null;
   prState: 'OPEN' | 'MERGED' | 'CLOSED' | null;
+  /** Where the other PRs its report names stand, by lower-case URL, for those no task opened (shared/taskPrs.ts). */
+  prStates?: Record<string, 'OPEN' | 'MERGED' | 'CLOSED'>;
   summary: string | null;
   files: string[];
   /** URLs the final report named besides its PR (published artifacts, other PRs), as "url" or "[title](url)". Unset on tasks saved before this existed. */
@@ -415,6 +417,8 @@ export interface ChatItem {
   text: string;
   /** result card: task id, auto: auto-answer id */
   ref?: string;
+  /** result card: the links its own report named (shared/linkify.ts cardLinks); unset on cards saved before T-0263. */
+  links?: string[];
   /** The thread this message is a reply in: its root's chat id, or a task id for that task's report (shared/thread.ts). */
   replyTo?: string;
   /** kind 'shell': the run. */

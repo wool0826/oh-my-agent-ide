@@ -106,6 +106,14 @@ flow('an artifact a report names below its RESULT line reaches the card, the inb
   await app.until("!!document.querySelector('.bub.wk .rep-l a[data-href=\"https://example.com/notes\"]')", 'the LINK line as a link in the conversation');
 });
 
+flow('an old artifact the report only mentions stays off the result card (T-0263)', {}, async (app) => {
+  const made = 'https://claude.ai/artifact/NewDraft22', old = 'https://claude.ai/artifact/OldDraft11';
+  await app.say(`@fake task - Second draft\n@@fake result Published the second draft.\n@@fake link ${made}\n@@fake body 이전 아티팩트(${old})는 건드리지 않았습니다.`);
+  await app.until(`!!document.querySelector('#chat-thread .attach .rsec-links a[data-href="${made}"]')`, 'the new artifact on the result card');
+  assert.deepEqual(await app.evaluate("[...document.querySelectorAll('#chat-thread .attach .rsec-links a')].map((a) => a.dataset.href)"), [made]);
+  assert.deepEqual(task(await app.state(), 'Second draft').links, [made]);
+});
+
 flow('a failed turn fails its task', {}, async (app) => {
   await app.say('@fake task - Break\n@@fake say Trying\n@@fake fail The build is broken');
   const s = await app.until("return (await window.ide.call('state')).tasks.some((x) => x.status === 'failed') && (await window.ide.call('state'));", 'a failed task');

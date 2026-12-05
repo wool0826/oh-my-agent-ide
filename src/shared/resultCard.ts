@@ -2,8 +2,8 @@
 // on the chat card, the inbox row, the Worker's summary and a failed task's card.
 import type { ReportLink } from './linkify';
 
-/** The zones top to bottom: what and how it went, the report, its files, its links, its buttons and cost. */
-export const RESULT_ZONES = ['head', 'body', 'files', 'links', 'foot'] as const;
+/** The zones top to bottom: what and how it went, the report, its files, its PRs, its other links, its buttons and cost. */
+export const RESULT_ZONES = ['head', 'body', 'files', 'prs', 'links', 'foot'] as const;
 export type ResultZone = (typeof RESULT_ZONES)[number];
 
 /** The zones a result draws, in their fixed order; a zone with nothing in it is left out, not drawn empty. */
@@ -14,10 +14,16 @@ export function resultZones(parts: Partial<Record<ResultZone, string | null | un
   });
 }
 
-/** Where a link in the links zone goes, beside its name: its host, unless its name already is the host; none for a PR. */
+/**
+ * Where a link in the links zone goes, beside its name: its host, unless its name already is the host; none for a PR.
+ * An artifact with no title adds the start of its id, so two of them can be told apart (T-0263).
+ */
 export function linkSource(l: ReportLink): string {
   if (l.kind === 'pr') return '';
-  let host: string;
-  try { host = new URL(l.url).host.replace(/^www\./, ''); } catch { return ''; }
+  let u: URL;
+  try { u = new URL(l.url); } catch { return ''; }
+  const host = u.host.replace(/^www\./, '');
+  const id = l.kind === 'artifact' && !l.name ? u.pathname.split('/').filter(Boolean).pop()?.slice(0, 6) : '';
+  if (id) return `${host} · ${id}`;
   return l.name === host ? '' : host;
 }

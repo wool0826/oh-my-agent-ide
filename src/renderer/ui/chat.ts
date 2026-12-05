@@ -11,11 +11,12 @@ import { handoutCounts, handoutFolded, handoutRuns, handoutSettled, handoutState
 import { EV_KINDS, TONE_COLOR, evBadge, eventBlocks, type EvBlock, type EvIcon, type EvRow, type EvTone } from '../../shared/chatEvents';
 import { type Key } from '../../shared/i18n';
 import { hasSpend, spendVars, type Spend } from '../../shared/spend';
-import { linkify, reportLinks, type ReportLink } from '../../shared/linkify';
+import { cardLinks, linkify, type ReportLink } from '../../shared/linkify';
+import { taskPrs, type PrSt, type TaskPr } from '../../shared/taskPrs';
 import { linkSource, resultZones, type ResultZone } from '../../shared/resultCard';
 import { mdInline } from '../../shared/markdown';
 import { busyPrs, mergeWait, type MergeWait } from '../../shared/prMerge';
-import { queuedPrs } from '../../shared/mergeQueue';
+import { mergeGoing, queuedPrs } from '../../shared/mergeQueue';
 import { EVENT_CHOICES, PER_DAY_DEFAULT, SCHEDULE_CHOICES, atLimit, choiceOf, clampPerDay, isEventKind, normalizeTrigger, runsToday, takesBranch, type TriggerChoice } from '../../shared/automations';
 import { closePop, openPop, pop, type Opt } from './controls';
 import { canPick, openComparisons } from '../../shared/compare';
@@ -47,7 +48,7 @@ import { segc, syncSegs } from './settings';
 import { ms } from './sidebar';
 import { tookText } from './workers';
 import { colsHtml, markPick, navItems, rove, slotHtml } from './panes';
-import { setTray } from './tray';
+import { setTray, trayFoldHtml, trayGrabHtml } from './tray';
 import { chatTrayDecisions, trayPager } from '../../shared/decisionTray';
 import { rerunActs } from './rerun';
 import { fit } from './fit';
@@ -69,10 +70,16 @@ export function prBadges(x: Task) {
   if (c.conflicts) b.push(`<i class="bad">${t('pr.conflicts')}</i>`);
   const rv = c.review ? REVIEW_BADGE[c.review] : null;
   if (rv) b.push(`<i class="${rv[0]}">${t(rv[1])}</i>`);
+  // Confirmed: from the click on, the button says where the merge is (in line, checks, merging) with a spinner; it
+  // never reads "Merge" again while the merge is on its way.
+  const going = x.prUrl ? mergeGoing(S?.mergeQueue ?? [], x.prUrl, ui.mergeSent.get(x.id), Date.now()) : null;
   // Not ready yet: the button is there but dimmed, and its tip says what it waits for. No data-action, so a click
   // does nothing; aria-disabled rather than disabled keeps it focusable and hoverable for the tip.
-  const wait = mergeWait(c, !!x.prUrl && busyPrs(S?.tasks ?? []).has(x.prUrl.toLowerCase()), !!x.prUrl && queuedPrs(S?.mergeQueue ?? []).has(x.prUrl.toLowerCase()));
-  if (wait) {
+  const wait = going ? null : mergeWait(c, !!x.prUrl && busyPrs(S?.tasks ?? []).has(x.prUrl.toLowerCase()), !!x.prUrl && queuedPrs(S?.mergeQueue ?? []).has(x.prUrl.toLowerCase()));
+  if (going) {
+    if (ui.mergeAsk === x.id) ui.mergeAsk = null;
+    b.push(`<button type="button" class="prmerge going" aria-disabled="true" data-tip="${esc(t('pr.waitQueued'))}"><span class="sq-spin" aria-hidden="true"></span>${t(`mq.${going}` as Key)}</button>`);
+  } else if (wait) {
     // A "Merge it?" asked before the PR went back to waiting is not carried over to when it opens again.
     if (ui.mergeAsk === x.id) ui.mergeAsk = null;
     b.push(`<button type="button" class="prmerge wait" aria-disabled="true" data-tip="${esc(t(MERGE_WAIT[wait]))}">${t('pr.merge')}</button>`);
@@ -93,27 +100,41 @@ export function reportLinkHtml(l: ReportLink) {
 /** A report's text with its URLs as links, in the same color as the card's link row. */
 export const reportText = (s: string) => mdInline(s);
 
-/** A result's PR as a chip: its number and where it stands, then whether an open one is ready to merge. */
-function prChip(x: Task, url: string) {
-  const [tone, key, icon, color]: [string, Key, string, string] = x.prState === 'MERGED' ? ['review', 'res.prMerged', 's-merge', 'c-pr-merged']
-    : x.prState === 'CLOSED' ? ['', 'res.prClosed', 's-pr', 'c-pr-closed'] : ['pr-open', 'res.prOpen', 's-pr', 'c-pr-open'];
-  return `<a class="prchip" tabindex="0" role="link" data-action="open-url" data-href="${esc(url)}" data-tip="${esc(url)}">${sym(icon, color)}#${prNum(url)}<span class="pill"${pillTone(tone)}>${t(key)}</span></a>${prBadges(x)}`;
+const PR_LOOK: Record<PrSt, [string, Key, string, string]> = {
+  OPEN: ['pr-open', 'res.prOpen', 's-pr', 'c-pr-open'], MERGED: ['review', 'res.prMerged', 's-merge', 'c-pr-merged'], CLOSED: ['', 'res.prClosed', 's-pr', 'c-pr-closed'],
+};
+
+/**
+ * A PR as a chip: its number and where it stands (none until read). An open one a task opened is followed by whether
+ * it is ready, and its Merge button (item 2A of T-0261).
+ */
+export function prChip(p: TaskPr<Task>) {
+  const look = p.state ? PR_LOOK[p.state] : null;
+  const chip = `<a class="prchip" tabindex="0" role="link" data-action="open-url" data-href="${esc(p.url)}" data-tip="${esc(p.url)}">${sym(look?.[2] ?? 's-pr', look?.[3] ?? '')}#${p.num}${look ? `<span class="pill"${pillTone(look[0])}>${t(look[1])}</span>` : ''}</a>`;
+  const st = p.owner && p.state === 'OPEN' ? prBadges(p.owner) : '';
+  return st ? `<span class="pru">${chip}${st}</span>` : chip;
+}
+
+/** A task's PRs under their label, as wrapping chips, open ones first: the Worker's narrow Tasks list. */
+export function prsZoneHtml(x: Task) {
+  const prs = taskPrs(x, S?.tasks ?? []);
+  return prs.length ? `<div class="nz"><span class="zl">${esc(t('res.prs', { n: prs.length }))}</span><div class="prs">${prs.map(prChip).join('')}</div></div>` : '';
 }
 
 /**
  * What a result carries, drawn the same on its chat card, its inbox row and the Worker's summary (decision 232): its
  * files (screenshots as before/after pairs with switches, the others as chips), its links (its PR, then the URLs its
- * report names, one to a line) and its cost. `text` is the report as the place shows it; the task's own summary and
- * the links its report named are read too. `key` names the place, so its switches are its own.
+ * report named, one to a line) and its cost. `own` is the links a card's own report named (T-0263); without it (the
+ * Worker's summary, an older card) the task's, added up over its turns. `key` names the place, so its switches are its own.
  */
-export function resultParts(x: Task | null, text: string | null | undefined, key: string) {
+export function resultParts(x: Task | null, own: readonly string[] | null | undefined, key: string) {
   const { html: shots, rest } = shotsOf(x?.files ?? [], key);
-  const urls = reportLinks([text, x?.summary, ...(x?.links ?? [])].filter(Boolean).join('\n'), [x?.prUrl]);
-  const rows = [
-    x?.prUrl ? `<span class="lrow">${prChip(x, x.prUrl)}</span>` : '',
-    ...urls.map((l) => { const at = linkSource(l); return `<span class="lrow">${reportLinkHtml(l)}${at ? `<small>${esc(at)}</small>` : ''}</span>`; }),
-  ].join('');
-  return { files: shots + fileChips(rest), nFiles: x?.files.length ?? 0, links: rows, nLinks: urls.length + (x?.prUrl ? 1 : 0), spend: spendHtml(x?.spend, true) };
+  const urls = cardLinks(own, x?.links, x?.prUrl);
+  // Every PR of the task is a chip in its own zone, the links zone keeps the rest (item 2A of T-0261).
+  const prs = x ? taskPrs(x, S?.tasks ?? [], own) : [];
+  const rest2 = x ? urls.filter((l) => l.kind !== 'pr') : urls;
+  const rows = rest2.map((l) => { const at = linkSource(l); return `<span class="lrow">${reportLinkHtml(l)}${at ? `<small>${esc(at)}</small>` : ''}</span>`; }).join('');
+  return { files: shots + fileChips(rest), nFiles: x?.files.length ?? 0, prs: prs.length ? `<div class="prs">${prs.map(prChip).join('')}</div>` : '', nPrs: prs.length, links: rows, nLinks: rest2.length, spend: spendHtml(x?.spend, true) };
 }
 
 /** A result's foot: its buttons (and the room a bookmark button will take), then its cost at the far end. */
@@ -123,9 +144,9 @@ export const resultFoot = (acts: string, spend = '') => (acts || spend ? `${acts
  * A result's zones (decision 319): `head`, `body`, `files`, `links`, `foot`, each drawn only when it has something.
  * `count` labels the files and links zones with how many they hold; the narrow inbox row goes without.
  */
-export function zonesHtml(z: Partial<Record<ResultZone, string>>, count?: { files: number; links: number }) {
+export function zonesHtml(z: Partial<Record<ResultZone, string>>, count?: { files: number; prs: number; links: number }) {
   return resultZones(z).map(({ zone, html }) => {
-    const n = count && (zone === 'files' ? t('res.files', { n: count.files }) : zone === 'links' ? t('res.links', { n: count.links }) : '');
+    const n = count && (zone === 'files' ? t('res.files', { n: count.files }) : zone === 'prs' ? t('res.prs', { n: count.prs }) : zone === 'links' ? t('res.links', { n: count.links }) : '');
     return `<div class="rsec rsec-${zone}">${n ? `<span class="zl">${esc(n)}</span>` : ''}${html}</div>`;
   }).join('');
 }
@@ -352,14 +373,15 @@ export function chatItemHtml(c: ChatItem) {
     case 'result': {
       const x = task(c.ref);
       const conv = x?.workerId ? iconBtn('s-chat', t('chat.viewWorker', { id: x.workerId }), `data-action="open-worker" data-id="${esc(x.workerId)}"`) : '';
-      const p = resultParts(x, c.text, `card:${c.id}`);
+      const p = resultParts(x, c.links, `card:${c.id}`);
       return `<div class="attach" data-task="${esc(c.ref ?? '')}"${x ? ` data-src="card:${esc(x.id)}"` : ''}>${zonesHtml({
         head: `<span class="tile">${resultGlyph(x)}</span><b>${esc(x?.title ?? t('task'))}</b>${resultMeta(x)}`,
         body: `<span class="sm">${reportText(plainStatus(c.text))}</span>`,
         files: p.files,
+        prs: p.prs,
         links: p.links,
         foot: resultFoot(conv + (x ? replyLink(x, c.text, c.id, true) + cardMark(x, c.text, c) : ''), p.spend),
-      }, { files: p.nFiles, links: p.nLinks })}</div>`;
+      }, { files: p.nFiles, prs: p.nPrs, links: p.nLinks })}</div>`;
     }
   }
 }
@@ -490,7 +512,7 @@ export function renderChat(force = false, older = false) {
   if (ui.chatOlder.length && from >= ui.chatOlder.length) ui.chatOlder = [];
   const earlier = from > 0 || chatHasEarlier(all);
   runs = handoutRuns(all.slice(from));
-  const key = `${lang()}:${s.setupNeeded}:${s.preflightFailed}:${s.repos.length > 0}:${ui.chatFrom}:${all.length - from}:${s.chat[s.chat.length - 1]?.id}:${earlier}:${ui.loadingOlder.has('chat')}:${s.dispatcher.busy}:${s.dispatcher.statusText}:${s.autoAnswers.filter((a) => a.corrected).length}:${shellKey(all.slice(from))}:${s.tasks.map((x) => x.status + x.prUrl + x.prState + (x.prChecks ? JSON.stringify(x.prChecks) : '')).join()}`;
+  const key = `${lang()}:${s.setupNeeded}:${s.preflightFailed}:${s.repos.length > 0}:${ui.chatFrom}:${all.length - from}:${s.chat[s.chat.length - 1]?.id}:${earlier}:${ui.loadingOlder.has('chat')}:${s.dispatcher.busy}:${s.dispatcher.statusText}:${s.autoAnswers.filter((a) => a.corrected).length}:${ui.mergeAsk}:${[...ui.mergeSent.keys()].join()}:${s.mergeQueue.map((e) => `${e.prUrl}${e.phase}${e.left ? '-' : ''}`).join()}:${shellKey(all.slice(from))}:${s.tasks.map((x) => x.status + x.prUrl + x.prState + (x.prChecks ? JSON.stringify(x.prChecks) : '')).join()}`;
   // The hand-out blocks follow their tasks: a step done or a decision answered draws them again.
   const hands = `${handoutKey()}:${[...ui.handToggled].join()}:${[...ui.evOpen].join()}`;
   if (!force && !older && key === ui.lastChatKey && hands === ui.lastHandKey) return;
@@ -915,9 +937,9 @@ function decisionSlot(d: Decision) {
   return slotHtml(d.id, ui.decSel === d.id, decisionHtml(d));
 }
 
-/** The head of a decision tray: what it is, how many, and `end` (a pager, a composer switch) at its right. */
+/** The head of a decision tray: its height handle, what it is, how many, `end` (a pager, a composer switch) and its fold button. */
 export function trayHeadHtml(n: number, end = '') {
-  return `<div class="dtray-h">${sym('s-bell')}<b role="heading" aria-level="2">${t('ins.decisions')}</b><span class="count">${n}</span><span class="gap"></span>${end}</div>`;
+  return `${trayGrabHtml()}<div class="dtray-h">${sym('s-bell')}<b role="heading" aria-level="2">${t('ins.decisions')}</b><span class="count">${n}</span><span class="gap"></span>${end}${trayFoldHtml()}</div>`;
 }
 
 /** What the Dispatcher's tray last drew, so a state change that leaves its cards alone does not draw them again. */
@@ -1144,10 +1166,10 @@ export function renderChatInspector() {
     if (results.items.length) {
       html += `<div class="sect"><div class="ins-h"><b role="heading" aria-level="2">${t('ins.results')}</b><span class="gap"></span>${clearAllHtml('result')}</div><div class="group">${results.items.map((c) => {
         const x = task(c.ref);
-        const p = resultParts(x, c.text, `res:${c.id}`);
+        const p = resultParts(x, c.links, `res:${c.id}`);
         const run = rerunActs(x);
         // The narrow row keeps the card's order without its labels; its cost ends the links' line.
-        const zones = zonesHtml({ files: p.files, links: p.links || p.spend ? resultFoot(p.links, p.spend) : '' });
+        const zones = zonesHtml({ files: p.files, prs: p.prs, links: p.links || p.spend ? resultFoot(p.links, p.spend) : '' });
         return `<div class="res${run ? ' can-run' : ''}" data-task="${esc(c.ref ?? '')}" data-nav="res:${esc(c.id)}" data-id="${esc(c.id)}"${run ? ' data-ctx="result"' : ''} tabindex="-1"><span class="tile">${resultGlyph(x, c.kind === 'error')}</span><span class="body"><span class="res-t"><b>${esc(x?.title ?? t('task'))}</b><time datetime="${esc(c.ts)}" data-tip="${esc(hhmm(c.ts))}">${when(c.ts)}</time></span>${resultMeta(x)}${resultSummary(c)}${zones}</span><span class="row-acts">${run}${rowXHtml('result', c.id)}</span></div>`;
       }).join('')}${results.more}</div></div>`;
     }

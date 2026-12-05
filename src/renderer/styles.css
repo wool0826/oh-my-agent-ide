@@ -158,10 +158,8 @@ button { font: inherit; }
 /* Status glyphs: colored line icons; running is a spinning ring */
 .ic { --c: var(--state-idle); width: var(--icon-lg); height: var(--icon-lg); flex: none; display: grid; place-items: center; color: var(--c); }
 .ic svg { width: var(--icon-md); height: var(--icon-md); }
-.k-ask { --c: var(--text-on-ask); } .k-run { --c: var(--state-run); } .k-pr { --c: var(--pr-open); } .k-wait { --c: var(--state-wait); }
+.k-ask { --c: var(--state-ask); } .k-run { --c: var(--state-run); } .k-pr { --c: var(--pr-open); } .k-wait { --c: var(--state-wait); }
 .k-done { --c: var(--state-done); } .k-arch { --c: var(--state-idle); } .k-repo { --c: var(--kind-repo); } .k-pref { --c: var(--kind-pref); } .k-doc { --c: var(--kind-doc); } .k-err { --c: var(--state-error); } .k-idle { --c: var(--state-idle); }
-/* "Needs you" is a solid disc with its "!" on it, not a red glyph: red is for errors only (X1). */
-.ic.k-ask svg { border-radius: 50%; background: var(--state-ask); }
 .k-run svg { animation: spin var(--dur-spin) linear infinite; transform-origin: 50% 50%; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
@@ -1388,6 +1386,16 @@ body.swipe-drag, body.swipe-drag * { user-select: none; -webkit-user-select: non
 .te-ba figcaption { font-size: var(--fs-caption2); font-weight: 600; color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .te-ba figure.to figcaption { color: var(--text-primary); }
 .te-ba figure.to .tmini { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The before and after stays in view while the key colours and sliders below it move (opaque, as the group looks on the canvas). */
+.te-ba { position: sticky; top: calc(-1 * var(--space-32)); z-index: 2; background-color: var(--bg-canvas); background-image: linear-gradient(var(--surface-card), var(--surface-card)); }
+.te-sl > .lbl { flex: 0 0 auto; min-width: 96px; }
+.te-sl .slider-wrap { flex: 1; }
+.te-part > .lbl { padding-left: var(--space-12); color: var(--text-secondary); }
+.te-ptag { display: inline-flex; align-items: center; gap: var(--space-4); flex: none; min-width: 72px; justify-content: flex-end; }
+.te-key .lbl { flex: 1; }
+.te-key .te-sw { width: 22px; height: 22px; border-radius: var(--radius-full); }
+.te-from .te-kic { width: var(--icon-md); height: var(--icon-md); color: var(--accent-text); flex: none; }
+.och.o-key { background: var(--accent-soft); color: var(--accent-text); }
 .te-arr { width: var(--icon-sm); height: var(--icon-sm); color: var(--text-tertiary); }
 .te-g { display: flex; flex-direction: column; gap: var(--space-6); padding: var(--space-10) var(--space-16); }
 .te-g + .te-g { border-top: .5px solid var(--border-subtle); }
@@ -1776,6 +1784,11 @@ b.minus { color: var(--diff-del-text); font-weight: 600; }
 .prchip, .res .body .prchip { display: inline-flex; align-items: center; gap: var(--space-6); height: var(--control-sm); padding: 0 var(--space-4) 0 var(--space-8); margin-right: var(--space-4); border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--rim); color: var(--text-primary); font-size: var(--fs-caption); font-weight: 500; text-decoration: none; cursor: pointer; white-space: nowrap; }
 .prchip:hover { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-raised); }
 .prchip .sym { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
+/* Every PR of a task (item 2A of T-0261): chips that wrap, open first; an open one with its CI and Merge beside it. */
+.prs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6) var(--space-8); min-width: 0; }
+.prs .prchip { margin-right: 0; }
+.pru { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); min-width: 0; }
+.mini .nz { display: flex; flex-direction: column; gap: var(--space-4); margin-top: var(--space-4); }
 
 /* Reduce transparency (macOS accessibility, Windows transparency effects off): tokens.css swaps every surface for
    its solid twin, drops the sheen and the wash, and sets the blur tokens to none, so nothing is needed here. */
@@ -1868,6 +1881,9 @@ main.view:not([hidden]) > :not(.composer):not(.wk-session), .wk-session:not([hid
 .prmerge:hover:not(:disabled, .wait) { filter: brightness(.94); }
 .prmerge:active:not(:disabled, .wait) { scale: .95; }
 .prmerge.sure { background: var(--success-solid); color: var(--text-on-solid); }
+/* Confirmed and on its way: where the merge is, with a spinner, in the accent's soft colour (not dimmed like a wait). */
+.prmerge.going { display: inline-flex; align-items: center; gap: var(--space-4); background: var(--accent-soft); color: var(--accent-text); cursor: default; }
+.prmerge.going .sq-spin { width: .8em; height: .8em; }
 .prmerge:disabled, .prmerge.wait { opacity: .45; cursor: default; }
 .prmerge:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 
@@ -2447,7 +2463,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .dtray.open { grid-template-rows: 1fr; margin-bottom: 0; }
 /* clip, not hidden: a hidden box is a scroller, and a field typed into inside it keeps its caret at the start */
 .dtray-in { min-height: 0; overflow: clip; display: flex; flex-direction: column; box-shadow: inset 0 -.5px 0 var(--border-subtle); }
-.dtray-h { flex: none; display: flex; align-items: center; gap: var(--space-6); min-width: 0; padding: var(--space-8) var(--space-10) 0 var(--space-16); font-size: var(--fs-caption); color: var(--warning); }
+.dtray-h { flex: none; display: flex; align-items: center; gap: var(--space-6); min-width: 0; padding: 0 var(--space-10) 0 var(--space-16); font-size: var(--fs-caption); color: var(--warning); }
 .dtray-h > .sym { flex: none; font-size: var(--icon-sm); }
 .dtray-h > b { font-weight: 600; white-space: nowrap; }
 .dtray-h > .gap { flex: 1; }
@@ -2456,7 +2472,27 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .dtray-at { flex: none; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .dtray-box { min-height: 0; max-height: min(46vh, 420px); overflow-y: auto; overscroll-behavior: contain; padding: var(--space-8); }
 .dtray-box .ins-list { flex: none; }
-@media (prefers-reduced-motion: reduce) { .dtray { transition: none; } }
+/* Its height (T-0258, option A): the capsule on its top edge, the same as the dock's; a sized tray is that high and
+   grows and folds with its rows, a folded one is its head. A sized card spreads over the height (ui/tray.ts). */
+.dtray-grab { flex: none; position: relative; height: var(--space-8); cursor: ns-resize; touch-action: none; outline: none; }
+.dtray-grab::after { content: ''; position: absolute; top: 2px; left: 50%; width: 36px; height: 4px; translate: -50% 0; border-radius: var(--radius-full); background: transparent; transition: background var(--dur-fast) var(--ease-standard), width var(--dur-fast) var(--ease-out); }
+.dtray:hover .dtray-grab::after { background: var(--border-default); }
+.dtray .dtray-grab:hover::after { background: var(--border-strong); }
+.dtray .dtray-grab:focus-visible::after, .dtray.drag .dtray-grab::after { background: var(--accent); width: 56px; }
+.dtray-grab:focus-visible::after { outline: var(--focus-outline); outline-offset: 2px; }
+:root.tray-drag, :root.tray-drag * { cursor: ns-resize !important; user-select: none; }
+.dtray-fold svg { rotate: 90deg; transition: rotate var(--dur-fast) var(--ease-out); }
+.dtray.fold .dtray-fold svg { rotate: -90deg; }
+.dtray.fold .dtray-box { display: none; }
+.dtray.sized { height: 0; transition: grid-template-rows var(--dur-slow) var(--ease-standard), margin-bottom var(--dur-slow) var(--ease-standard), height var(--dur-slow) var(--ease-standard); }
+.dtray.sized.open { height: var(--tray-h); }
+.dtray.sized .dtray-box { flex: 1 1 auto; max-height: none; }
+.dtray.sized .dec { gap: var(--g, var(--space-8)); }
+.dtray.sized .dec > .btns { margin-top: auto; }
+.dtray.drag { transition: none; }
+/* A card's long values are whole here: the tray grows or scrolls instead. */
+.dtray :is(.dec.sel, .dec.full) :is(.q, .kv dd).clamp { display: block; -webkit-line-clamp: none; }
+@media (prefers-reduced-motion: reduce) { .dtray, .dtray.sized, .dtray-grab::after, .dtray-fold svg { transition: none; } }
 
 /* Above a composer's text: why the last send failed (L8). */
 .cerr { flex: 1 1 100%; display: flex; align-items: center; gap: var(--space-8); margin: var(--space-2) 0 0 calc(var(--space-6) - var(--space-16)); padding: var(--space-4) var(--space-10); border-radius: var(--radius-lg); background: var(--surface-sunken); box-shadow: var(--well); font-size: var(--fs-caption); min-width: 0; animation: rise-in var(--dur-base) var(--ease-out); }

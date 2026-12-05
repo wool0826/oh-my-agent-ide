@@ -108,8 +108,11 @@ export function workerPrompt(w: Worker, codex = false) {
  * that it cannot go on by itself.
  */
 
-/** `pickPr` chooses the task's PR among the URLs the report names (shared/prOwner.ts); by default none is. */
-export function parseResult(text: string, cwd: string, pickPr: (urls: string[]) => string | null = () => null) {
+/**
+ * `pickPr` chooses the task's PR among the URLs the report names (shared/prOwner.ts); by default none is. `given` is
+ * the task message, whose links are not results unless a LINK: line names them (T-0263).
+ */
+export function parseResult(text: string, cwd: string, pickPr: (urls: string[]) => string | null = () => null, given?: string | null) {
   const lines = text.split('\n').map((l) => l.trim());
   const pick = (k: string) => lines.filter((l) => l.toUpperCase().startsWith(k + ':')).map((l) => l.slice(k.length + 1).trim()).filter(Boolean);
   const reported = pick('RESULT').length > 0;
@@ -122,7 +125,7 @@ export function parseResult(text: string, cwd: string, pickPr: (urls: string[]) 
     .map((f) => (path.isAbsolute(f) ? f : path.join(cwd, f)))
     .filter((f) => { try { return fs.statSync(f).isFile(); } catch { return false; } });
   // URLs the report names (LINK: lines, artifacts and other PRs in its words), kept with the result (T-0089).
-  const links = resultLinkList(text, [prUrl]);
+  const links = resultLinkList(text, [prUrl], given);
   return { summary, prUrl, files, links, reported, blocked };
 }
 

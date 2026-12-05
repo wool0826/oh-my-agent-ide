@@ -17,6 +17,7 @@ import { ciReason } from '../shared/askWhy';
 import { evAbout, prNumber } from '../shared/chatEvents';
 import { busyPrs, canMerge, conflictBody, mergeMethod, planConflictFix } from '../shared/prMerge';
 import { PR_POLL, eachLimited, isFullRound, isRateLimited, nextPollDelay, parsePrUrl, prStateQueries, readPrStates, type PrState } from '../shared/prPoll';
+import { extraPrs, keepPrStates, type PrSt } from '../shared/taskPrs';
 import { eventWatches, freshEvents, parseEvents, watchArgs, watchKey } from '../shared/automations';
 import { ghRepoRef } from '../shared/issues';
 import type { Decision, MergeQueueEntry, MergeQueueLeft, Task } from '../shared/types';
@@ -515,7 +516,12 @@ export async function checkPrs(opts: { full?: boolean } = {}): Promise<void> {
     const full = isFullRound(Date.now(), lastFull, fullAsked);
     fullAsked = false;
     if (full) lastFull = Date.now();
-    const { states, failed } = watches.length ? await readStates(watches.map((x) => x.url)) : { states: new Map<string, PrState>(), failed: false };
+    // The other PRs reports name (item 2A of T-0261) are read in the same call, for their chips.
+    const extras = extraPrs(store.data.tasks);
+    const urls = [...watches.map((x) => x.url), ...extras];
+    const { states, failed } = urls.length ? await readStates(urls) : { states: new Map<string, PrState>(), failed: false };
+    const read = new Map(extras.flatMap((k): [string, PrSt][] => { const s = states.get(k); return s ? [[k, s.state]] : []; }));
+    if (read.size && keepPrStates(store.data.tasks, read)) store.changed();
     if (failed) roundFailed = true;
     const rest: PrWatch<Task>[] = [];
     for (const watch of watches) {

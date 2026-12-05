@@ -1,7 +1,8 @@
 // Custom themes kept in settings (T-0244): an imported VS Code theme, or one started from a built-in, with the hand
 // edits and the groups kept at the base. Everything read back from settings.json is checked here, as an imported file is.
 import { isHex } from './contrast';
-import { GROUPS, SYNTAX_KEYS, THEME_TOKENS, THEME_TYPES, VS_KEYS, contrastIssues, fixContrast, lookOf, resolveTheme, type Adjust, type Group, type Origin, type Resolved, type SyntaxKey, type ThemeDef, type ThemeType } from './themes';
+import { cleanFlat, cleanKeys, keyColors, keyType, type Flat, type ThemeKeys } from './themeKeys';
+import { BASE, GROUPS, SYNTAX_KEYS, THEME_TOKENS, THEME_TYPES, VS_KEYS, contrastIssues, fixContrast, lookOf, resolveTheme, type Adjust, type Group, type Origin, type Resolved, type SyntaxKey, type ThemeDef, type ThemeType } from './themes';
 
 export interface CustomTheme extends ThemeDef {
   /** Token → hex: values set by hand over what the file gives. */
@@ -10,7 +11,14 @@ export interface CustomTheme extends ThemeDef {
   off: Group[];
   /** The file it came from (its name only), or '' when started from a built-in. */
   file: string;
+  /** Set for a key-colour theme: its colours are made from these. */
+  keys?: ThemeKeys;
+  /** Depth taken away; none when unset. */
+  flat?: Flat;
 }
+
+/** A key-colour theme's type and colours, made from its keys. */
+export const fromKeys = (k: ThemeKeys): Pick<Required<ThemeDef>, 'type' | 'colors' | 'syntax'> => ({ type: keyType(k), colors: keyColors(k, BASE), syntax: {} });
 
 export const MAX_CUSTOM_THEMES = 20;
 export const MAX_THEME_NAME = 60;
@@ -47,7 +55,12 @@ export function cleanCustomTheme(v: unknown): CustomTheme | null {
   const syntax = hexMap(v.syntax, (k) => SYNTAX_KEYS.includes(k as SyntaxKey)) as Partial<Record<SyntaxKey, string>>;
   const off = Array.isArray(v.off) ? GROUPS.filter((g) => (v.off as unknown[]).includes(g)) : [];
   const file = typeof v.file === 'string' ? v.file.replace(/^.*[\\/]/, '').slice(0, 120) : '';
-  return { id: v.id, name: cleanThemeName(v.name, v.id), type, colors: hexMap(v.colors, isColorKey), syntax, edits: hexMap(v.edits, (k) => TOKENS.has(k)), off, file };
+  const keys = cleanKeys(v.keys), flat = cleanFlat(v.flat);
+  const c: CustomTheme = { id: v.id, name: cleanThemeName(v.name, v.id), type, colors: hexMap(v.colors, isColorKey), syntax, edits: hexMap(v.edits, (k) => TOKENS.has(k)), off, file };
+  // A key-colour theme's colours are always its keys' (a stored copy is only for an older reader).
+  if (keys) Object.assign(c, fromKeys(keys), { keys });
+  if (flat) c.flat = flat;
+  return c;
 }
 
 /** The stored list: valid entries only, ids unique, at most MAX_CUSTOM_THEMES. */
@@ -97,7 +110,7 @@ export function withoutTheme(s: { theme: string; themeLight: string; themeDark: 
 
 /** How many of the app's tokens each source gives. */
 export function originCounts(r: Resolved): Record<Origin, number> {
-  const n: Record<Origin, number> = { file: 0, derived: 0, base: 0, edit: 0 };
+  const n: Record<Origin, number> = { file: 0, derived: 0, base: 0, edit: 0, key: 0, auto: 0 };
   for (const t of THEME_TOKENS) n[r.origin[t] ?? 'base']++;
   return n;
 }
@@ -107,7 +120,7 @@ export function fixEdits(def: ThemeDef, adj: Adjust, only: (token: string) => bo
   const edits = { ...adj.edits };
   // A fixed background can leave another text short, so it runs again until nothing changes.
   for (let i = 0; i < 4; i++) {
-    const r = resolveTheme(def, { edits, off: adj.off });
+    const r = resolveTheme(def, { ...adj, edits });
     const todo = contrastIssues(r).filter((x) => only(x.token));
     if (!todo.length) break;
     for (const x of todo) edits[x.token] = fixContrast(r, x);

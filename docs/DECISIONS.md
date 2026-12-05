@@ -1920,3 +1920,61 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
    - The inner box clips with `overflow: clip`, not `hidden`. A box with `overflow: hidden` can scroll, and a field typed into inside it kept its caret at the start.
    - The composer's ResizeObserver already keeps the thread at its end while the composer grows, so the tray needs no scroll code of its own.
    - Rejected: animating `height` or `max-height`, which needs a measured height and jumps at the end.
+338. **Merge asks in place and, once confirmed, says where the merge is until it is done** (T-0256, brought back by T-0283, fixes 210's button).
+   - The report: the button went "Merge" → "Merge it?" → "Merge". Two causes. The ask and the confirm redrew everything forced, which sends the
+     Dispatcher and Worker threads back to their end: a reader scrolled up saw the thread jump, and the second click could land elsewhere and cancel
+     the ask. And a confirmed merge showed a plain "Merge" again: for ~120 ms before the queue reached the window, then dimmed while queued.
+   - Now the ask redraws unforced (the chat's draw key has the ask and the queue's phases), so the thread stays where the reader left it. A
+     confirmed Merge shows the queue's phase (In line, Updating the branch, Waiting for checks, Merging) with a spinner, from the click until the PR
+     is merged; if the queue refuses it at once, the button is back to what it waits for (`mergeGoing`, shared/mergeQueue.ts).
+   - Rejected: disabling the button while queued without a label (the same "Merge" the user found confusing).
+339. **A rail icon toggles its sidebar: the open item's icon again puts the sidebar away, another icon switches to its item, open** (T-0256, brought back by T-0283).
+   - Right rail (chat): the selected item's icon on an open panel closes it; closed, any icon opens it on its item.
+   - Left rail: the icon of the section marked on an open panel (the one at its top) closes it; another icon scrolls to its section, open.
+   - The choice is remembered as the strip's toggle remembers it (not in a narrow window's drawer).
+340. **The "Needs your decision" glyph is a fork drawn as a line in the ask colour, with no disc under it** (T-0260, brought back by T-0283, option 3 of the T-0257 mock-up; changes the disc of the design system's agent states).
+   - `g-ask` in `src/shared/icons.ts` is the mock-up's fork on the 24 grid with pack A's 1.5 line; `.k-ask` paints it in `--state-ask`. The solid disc and its "!" are gone, so every place that draws the glyph (rail, toolbar, sidebar rows, palette) changes at once.
+   - The count badges and the "Needs your decision" pill keep the solid ask fill: a number or a word on a fill reads at a glance, a line glyph does not need one.
+   - Rejected: the filled disc it had, and the mock-up's other glyphs (the user picked this one).
+341. **The decision tray's height is the user's: a handle on its top edge sets it, and a sized card spreads over that height** (T-0258, brought back by T-0283, option A of round 2; follows 336).
+   - Drag, ↑ ↓ (16px), Home and End (lowest 96px, highest the column less 132px kept for the conversation), Enter folds to the head and opens; a double-click goes back to the height of the cards. A fold button in the head does the same as Enter.
+   - One size for both composers, kept in this window's storage (`oma.traySize`); the rules are pure in `shared/decisionTray.ts`.
+   - A sized tray grows and folds with its rows like an unsized one (its height moves with them); during a drag nothing is animated.
+   - The card follows the height: what is left is spread over its gaps (up to 16px), then the card grows with its buttons at the foot; a card taller than the tray scrolls inside it. The selected card's question and values are never clamped in the tray (its command keeps its own fold).
+   - Rejected: the round's density layouts that hide the values at small heights (the user asked for long values to stay whole, scrolling instead), and a handle on the head itself (it holds buttons).
+342. **A custom theme can be made from three key colours (background, text, accent) with contrast, surface spacing and a flatness slider for
+     all depth plus one per part (gradients, shadows, dividers); every other token is generated and stays editable by hand** (T-0259, brought back by T-0283, option 1
+     "전체 + 세부" of the T-0257 mock-up, which the user chose; follows 332).
+   - The generator (`src/shared/themeKeys.ts`) writes `oma.*` colours, so the theme rules, hand edits, the contrast fix and export work as for
+     an imported file. Text, status, syntax and ANSI colours are the base look's hues mixed and lifted to 3:1 (4.5:1 for secondary text) on
+     the generated background, not new hues picked from the accent. Rejected: deriving a whole hue wheel from the accent (status colours lose
+     their meaning).
+   - The type (dark/light) follows the background key; there is no type switch for a key theme.
+   - Flat 0 is the app's own depth, 100 removes gradients, glow and shadows; dividers keep 35% so surfaces stay apart. A part slider set by
+     hand stops following "All" until its undo button. Option 2 (one flatness per key colour) was not chosen.
+   - Surface spacing also scales the see-through surfaces; those values sit under `prefers-reduced-transparency: no-preference` and the
+     app's reduced-transparency setting, and high-contrast themes get none.
+   - Keys and flatness are saved with the theme; export writes the generated colours only (VS Code files have no depth), so a re-import
+     keeps the colours but not the flatness.
+   - The before/after preview stays at the top of the editor while scrolling (sticky), so every slider shows its effect.
+343. **A result keeps the links its report made, and its card lists only that turn's** (T-0263, brought back by T-0283).
+   - Once a LINK:, FILE: or label line ("아티팩트: …") names an artifact, an artifact that only a sentence names
+     ("이전 아티팩트(…)는 건드리지 않았고") is not a result; without such a line, prose artifacts are kept as before (follows T-0089).
+   - A link in the task message is not a result unless a LINK: or FILE: line names it (a page updated in place). Only the task message counts:
+     links in a later follow-up, review or CI message are not stored apart, so they follow the prose rule above.
+   - Links are compared by `linkKey`: host case, http/https, `#fragment`, trailing `/` and an artifact's `?query` do not make two links.
+   - Each result card stores its own report's links (`ChatItem.links`); the card and inbox row list those, the Worker summary and task
+     list the task's links added up over its turns. Cards saved before keep showing the task's.
+   - An untitled artifact shows the first 6 characters of its id beside its host, so two can be told apart.
+   - Rejected: dropping every prose artifact (breaks T-0089 reports without LINK: lines); unifying `/artifact/{id}` with
+     `/code/artifact/{uuid}` (needs the server). A second PR of the same task stays a plain link for now (state chips per PR is a separate task).
+344. **Every PR of a task is a chip with where it stands, in a PRs zone of its own, open ones first** (T-0266, brought back by T-0283, option A of item 2 in the T-0261 mock-up).
+   - The PRs are the task's own and every other PR named by the report the card shows (follows 343: a card lists its own
+     report's links; the Worker's Tasks list reads all of the task's), once each (`shared/taskPrs.ts`); order: open, merged,
+     closed, not read yet, the task's own first among equals. An open one a task opened keeps its CI and Merge beside it.
+   - A PR another task opened shows that task's state (of two tasks on one PR, the one whose state was read); the others'
+     states are read in the PR monitor's one GraphQL call each round, at most 30, the newest tasks' first, and kept on the
+     task (`prStates`), only while not merged or closed.
+   - The result card, inbox row and Worker summary draw the chips in a "PRs n" zone between Files and Links (follows 319); the
+     Links zone keeps the rest. The Worker's Tasks list shows the same chips. Follows 343, which left a second PR a plain link.
+   - Rejected: one gh call per extra PR (rate limit); a Merge button on PRs no task opened (the app does not watch them).

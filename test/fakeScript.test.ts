@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fakeReport, parseFakeScript } from '../src/shared/fakeScript';
+import { fakeReport, parseFakeScript, withoutFakeScript } from '../src/shared/fakeScript';
 
 test('steps are read in order from the @fake lines of a message', () => {
   const steps = parseFakeScript([
@@ -58,4 +58,8 @@ test('fakeScript: text after " ## " is the description of a permission', () => {
 
 test('fakeScript: pspermission asks for its command as PowerShell', () => {
   assert.deepEqual(parseFakeScript('@fake pspermission Remove-Item -Recurse .\\dist'), [{ do: 'permission', command: 'Remove-Item -Recurse .\\dist', tool: 'PowerShell' }]);
+});
+
+test('fakeScript: a task message without its script keeps only its own words', () => {
+  assert.equal(withoutFakeScript('Publish notes\n@fake result Published https://claude.ai/artifact/abc\n@fake link https://example.com'), 'Publish notes');
 });
