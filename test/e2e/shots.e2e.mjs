@@ -79,7 +79,7 @@ flow('a report\'s screenshots show as before/after thumbnails that open at full 
   await app.until("document.querySelector('#shot-t')?.textContent === 'After · card'", 'the after shot again');
 
   // Escape closes it and gives the focus back to the thumbnail it was opened from.
-  await app.evaluate(`document.querySelector('${DLG} [data-action="shot-close"].btn').focus()`);
+  await app.evaluate(`document.querySelector('${DLG} [data-action="shot-close"].ubtn').focus()`);
   await app.key('Escape', 'Escape', 27);
   await app.until("document.querySelector('#dlg').hidden", 'the picture closed');
   await app.until(`document.activeElement?.matches('${SHOT}') && document.activeElement.dataset.path.endsWith('card-after.png')`, 'the focus back on the thumbnail');

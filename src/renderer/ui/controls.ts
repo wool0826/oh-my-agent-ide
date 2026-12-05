@@ -1,8 +1,9 @@
 // Controls built by hand: the popover list and the font picker.
 /* eslint-disable @typescript-eslint/no-explicit-any -- queryLocalFonts is not in the DOM types yet. */
 import { FONT_SUGGESTIONS, normalizeFontFamily } from '../../shared/font';
-import { esc, markBad, sym, t } from './core';
+import { esc, markBad, t } from './core';
 import { setTip } from './tip';
+import { MENU_SEP, mrow, watchPop } from './popup';
 import { previewFont } from './settings';
 
 /** One entry of a popover list. `icon` goes before its words (the tick then goes after them); `group` starts a headed
@@ -13,6 +14,8 @@ export const pop = { el: null as HTMLElement | null, owner: null as HTMLElement 
 
 /** Work that would redraw under an open list waits until it closes (then runs after the close is done). */
 let afterPop: (() => void)[] = [];
+/** Stops the watch for what closes the open list (ui/popup.ts). */
+let unwatch: (() => void) | null = null;
 export function whenPopClosed(fn: () => void) {
   if (pop.el) afterPop.push(fn); else fn();
 }
@@ -20,6 +23,8 @@ export function whenPopClosed(fn: () => void) {
 export function closePop(focusOwner = false) {
   const later = afterPop;
   afterPop = [];
+  unwatch?.();
+  unwatch = null;
   if (later.length) queueMicrotask(() => { for (const fn of later) fn(); });
   pop.el?.remove();
   pop.owner?.setAttribute('aria-expanded', 'false');
@@ -54,15 +59,15 @@ export function openPop(owner: HTMLElement, items: Opt[], selected: string, onPi
   el.className = 'menu pop';
   el.setAttribute('role', 'listbox');
   el.innerHTML = items.map((o, i) => {
-    const head = o.group && o.group !== items[i - 1]?.group ? `${i ? '<div class="menu-sep"></div>' : ''}<span class="menu-h">${esc(o.group)}</span>` : o.sep && i ? '<div class="menu-sep"></div>' : '';
-    const words = o.icon ? `${sym(o.icon, 'mi')}<span>${esc(o.label)}</span>${sym('s-tick', 'tick end')}` : `${sym('s-tick', 'tick')}${o.html ?? ''}<span>${esc(o.label)}</span>`;
-    return `${head}<button type="button" role="option" class="menu-item" aria-selected="${o.value === selected}" data-v="${esc(o.value)}"${o.font ? ` style="font-family:&quot;${esc(o.font)}&quot;, var(--font)"` : ''}>${words}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</button>`;
+    const head = o.group && o.group !== items[i - 1]?.group ? `${i ? MENU_SEP : ''}<span class="menu-h">${esc(o.group)}</span>` : o.sep && i ? MENU_SEP : '';
+    return head + mrow({ label: o.label, icon: o.icon, badge: o.html, role: 'option', checked: o.value === selected, sub: o.sub, attrs: ` data-v="${esc(o.value)}"${o.font ? ` style="font-family:&quot;${esc(o.font)}&quot;, var(--font)"` : ''}` });
   }).join('');
   document.body.appendChild(el);
   placePop(el, owner, minWidth);
   pop.el = el;
   pop.owner = owner;
   owner.setAttribute('aria-expanded', 'true');
+  unwatch = watchPop(el, () => pop.owner, () => closePop());
   el.addEventListener('mousedown', (e) => e.preventDefault()); // keep focus in a combobox input
   if (hover) {
     pop.hover = hover;

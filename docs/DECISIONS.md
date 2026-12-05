@@ -2009,3 +2009,16 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
    - Run card: no numbers and no tick icons in the step list; the open step is raised and carries what runs now. The terminal icon it used (`s-now`) is removed, as no screen draws it.
    - Usage popover: the 5-hour and 7-day windows sit side by side, so the forecast tick shares the reset line and a forecast with text gets its own line. The interval control is 20 tall there to fit one footer row.
    - No tooltip's text changed.
+
+350. **Every click popup is drawn on one of two solid surfaces from shared parts; the decision tray and the quick window stay as they were** (T-0295).
+   - Chosen by the user from the mock-up of 32 popups, without numbers 26 (the decision tray) and 31 (the quick window). The hover popups of 349 are not touched.
+   - Level 1 (menus, the composer popover, the colour picker, the find bar, toasts, the checkpoint question; the jump button takes the surface only) and level 2 (dialogs, the palette, the drawer) are declared once each in `styles.css`. Markup and the closing rule are in `src/shared/popup.ts` (`menuRowHtml`, `menuHeadHtml`, `dlgHeadHtml`, `capsHtml`, `popCloses`, `toastLife`).
+   - Every menu closes on a press outside, a scroll that moves its owner and a resize (`watchPop`). Escape is not in that rule: the window already has one Escape chain that closes the topmost layer, and a second listener would close two layers on one press.
+   - The colour picker keeps its own outside press and Escape (they also end a drag and restore the colour) and also closes on a resize. It does not close on a scroll: the theme editor redraws on a pick and puts its scroll back, which would close it at once.
+   - The dialogs in Settings (remove an account, restart, the Telegram unlink) are still drawn inside the Settings layer, not in `#dlg`: they are part of that screen's state and redraw with it. They look the same.
+   - Settings keeps Back at the left, now with an Esc cap, and has no ✕ at the right: the window's own buttons are there. The screenshot viewer keeps its top under the window strip for the same reason.
+   - The drawer gets the level-2 surface and no header of its own: four views draw into it, and the rail button beside it closes it.
+   - A dialog still leaves at once; only entering is animated. The exit of a layer that is removed from the page would need every caller to wait for it.
+   - The find count reads "2 / 7" (`findCount`), as the screenshot viewer's count does.
+   - The shortcut list has ✕ in its header and no Close button; the sleep toast's ✕ is a Cancel text button, as a toast's action is; the Telegram unlink button is the danger fill, as other removals are.
+   - Rejected: a blur behind popups. A solid surface reads the same over any content and costs nothing while the page scrolls.

@@ -1,4 +1,5 @@
 // The Settings window.
+import { MENU_SEP, caps, dlgHead, mrow, tile, watchPop } from './popup';
 import { WARN_LEVELS, clampWarnAt } from '../../shared/usageForecast';
 import type { ClaudeInfo, ModelList, AccountView, SoundName, Lang, SettingsView } from '../../shared/types';
 import { EFFORTS, MAX_ACCOUNTS, type Effort } from '../../shared/types';
@@ -279,12 +280,12 @@ export function accountCard(a: AccountView, i: number) {
     ? `<span class="acc-edit"><input class="inp" id="acc-rename" value="${esc(a.label)}" aria-label="${t('acc.name')}" data-id="${a.id}"><button class="btn btn-lg btn-primary" data-action="acc-rename-save" data-id="${a.id}">${t('save')}</button><button class="btn btn-lg" data-action="acc-rename-cancel">${t('cancel')}</button></span>`
     : `<span class="acc-name"><b>${esc(a.label)}</b><span class="plan-badge ${gpt ? 'chatgpt' : a.plan}">${esc(plan)}</span></span>`;
   const menu = ui.accMenu === a.id ? `<div class="menu" role="menu" aria-label="${t('acc.options')}">
-      <button class="menu-item" role="menuitem" data-action="acc-rename" data-id="${a.id}">${sym('s-tick', 'tick')}${t('acc.rename')}</button>
-      <button class="menu-item" role="menuitem" data-action="acc-refresh">${sym('s-tick', 'tick')}${t('acc.refresh')}</button>
-      ${gpt ? '' : `<div class="menu-sep"></div><span class="menu-h">${t('acc.plan')}</span>
-      ${PLAN_OPTS.map((o) => `<button class="menu-item" role="menuitemradio" aria-checked="${a.plan === o.value}" data-action="acc-plan" data-id="${a.id}" data-v="${o.value}">${sym('s-tick', 'tick')}${o.label}</button>`).join('')}`}
-      <div class="menu-sep"></div>
-      <button class="menu-item is-danger" role="menuitem" data-action="acc-remove" data-id="${a.id}">${sym('s-tick', 'tick')}${t('acc.removeMenu')}</button>
+      ${mrow({ label: t('acc.rename'), icon: 's-pencil', action: 'acc-rename', attrs: ` data-id="${a.id}"` })}
+      ${mrow({ label: t('acc.refresh'), icon: 's-refresh', action: 'acc-refresh' })}
+      ${gpt ? '' : `${MENU_SEP}<span class="menu-h">${t('acc.plan')}</span>
+      ${PLAN_OPTS.map((o) => mrow({ label: o.label, badge: '<span class="mi"></span>', role: 'menuitemradio', checked: a.plan === o.value, action: 'acc-plan', attrs: ` data-id="${a.id}" data-v="${o.value}"` })).join('')}`}
+      ${MENU_SEP}
+      ${mrow({ label: t('acc.removeMenu'), icon: 's-trash', action: 'acc-remove', attrs: ` data-id="${a.id}"`, danger: true })}
     </div>` : '';
   const off = a.paused;
   const lim = !off && a.limited;
@@ -320,10 +321,9 @@ export function removeDialog() {
   const i = S!.accounts.indexOf(a);
   return `<div class="dlg-back" data-action="acc-remove-cancel"></div>
   <div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="dlg-t">
-    <span class="avatar big" style="background:${AVATAR[i % AVATAR.length]}">${esc(initials(a.label))}</span>
-    <h2 id="dlg-t">${esc(t('acc.removeTitle', { name: a.label }))}</h2>
-    <p>${a.provider === 'chatgpt' ? t('acc.removeChatgpt') : a.kind === 'login' ? t('acc.removeLogin') : t('acc.removeToken')}</p>
-    <div class="dlg-btns"><button class="btn btn-lg" data-action="acc-remove-cancel">${t('cancel')}</button><button class="btn btn-lg btn-danger-fill" data-action="acc-remove-ok" data-id="${a.id}">${t('remove')}</button></div>
+    ${dlgHead({ id: 'dlg-t', title: t('acc.removeTitle', { name: a.label }), lead: `<span class="avatar" style="background:${AVATAR[i % AVATAR.length]}">${esc(initials(a.label))}</span>` })}
+    <div class="pp-bd"><p>${a.provider === 'chatgpt' ? t('acc.removeChatgpt') : a.kind === 'login' ? t('acc.removeLogin') : t('acc.removeToken')}</p></div>
+    <footer class="pp-ft dlg-btns"><button class="btn" data-action="acc-remove-cancel">${t('cancel')}</button><button class="btn btn-danger-fill" data-action="acc-remove-ok" data-id="${a.id}">${t('remove')}</button></footer>
   </div>`;
 }
 
@@ -464,8 +464,8 @@ export function settingsHtml() {
       ${row(t('set.waitSlot'), 'set-wslot', stepper('set-wslot', st.waitSlotMinutes, 0, WAIT_SLOT_MAX, t('set.waitSlot'), 'set.unitMin'))}`, t('set.workers'))}`;
 
   return `<header class="stopbar drag">
-      <button class="btn btn-lg sback" data-action="close-settings">${sym('s-back')}${t('set.back')}</button>
-      <h1>${t('set.title')}</h1>
+      <button class="btn btn-lg sback" data-action="close-settings">${sym('s-back')}${t('set.back')}${caps('Esc')}</button>
+      <h1>${sym('s-gear')}<span>${t('set.title')}</span></h1>
     </header>
     <div class="sbody">
       <nav class="snav" aria-label="${t('set.title')}">
@@ -476,7 +476,7 @@ export function settingsHtml() {
       </nav>
       <main class="spanes"><div class="sinner">${pane('accounts', accounts)}${pane('general', general)}${pane('display', display)}${pane('alerts', alerts)}${pane('voice', voicePane(row, grp, segc))}${pane('memory', memory)}${pane('models', models)}</div></main>
     </div>
-    ${ui.accMenu || ui.accRename ? '<div class="click-catch" data-action="acc-dismiss"></div>' : ''}
+    ${ui.accRename ? '<div class="click-catch" data-action="acc-dismiss"></div>' : ''}
     ${removeDialog()}
     ${restartDialog()}
     ${telegramDialog()}`;
@@ -487,9 +487,9 @@ export function restartDialog() {
   if (!ui.restartAsk) return '';
   return `<div class="dlg-back" data-action="restart-later"></div>
   <div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="dlg-t">
-    <h2 id="dlg-t">${t('set.restartTitle')}</h2>
-    <p>${t('set.restartBody')}</p>
-    <div class="dlg-btns"><button class="btn btn-lg" data-action="restart-later">${t('set.restartLater')}</button><button class="btn btn-lg btn-primary" data-action="restart-now">${t('set.restartNow')}</button></div>
+    ${dlgHead({ id: 'dlg-t', title: t('set.restartTitle'), lead: tile('s-refresh', 'acc') })}
+    <div class="pp-bd"><p>${t('set.restartBody')}</p></div>
+    <footer class="pp-ft dlg-btns"><button class="btn" data-action="restart-later">${t('set.restartLater')}</button><button class="btn btn-primary" data-action="restart-now">${t('set.restartNow')}</button></footer>
   </div>`;
 }
 
@@ -546,8 +546,36 @@ export function openSettings(pane?: Pane) {
   const over = root.querySelector<HTMLElement>('.dlg[aria-modal="true"]');
   if (over) layerFocus(over, over.querySelector<HTMLElement>('.dlg-btns .btn'));
   else layerFocus(root, root.querySelector<HTMLElement>('.snav-i.on') ?? root.querySelector<HTMLElement>('.snav-i'));
+  watchAccMenu(root);
   if (!ui.version) void call<string>('app:version').then((v) => { if (v) { ui.version = v; for (const el of root.querySelectorAll('#ver-n, #set-ver-v')) el.textContent = `v${v}`; } });
   void installedFonts().then(() => { const f = document.getElementById('set-font') as HTMLInputElement | null; if (f) markFont(f); });
+}
+
+/** The account whose menu was open at the last draw, and the way to stop watching that menu. */
+let accMenuWas: string | null = null;
+let accWatch: (() => void) | null = null;
+
+/**
+ * An account's menu closes as every menu does (a press outside, a scroll that moves it, a resize). The keyboard goes
+ * to its first row when it opens and back to its button when it closes.
+ */
+function watchAccMenu(root: HTMLElement) {
+  accWatch?.();
+  accWatch = null;
+  const menu = root.querySelector<HTMLElement>('.acc-more .menu');
+  if (menu) {
+    accWatch = watchPop(menu, () => menu.parentElement, () => {
+      accWatch?.();
+      accWatch = null;
+      if (!ui.settingsShown || !ui.accMenu) return;
+      ui.accMenu = null;
+      openSettings();
+    });
+    if (accMenuWas !== ui.accMenu) menu.querySelector<HTMLElement>('.menu-item')?.focus();
+  } else if (accMenuWas && !ui.accRename && !ui.accRemove) {
+    root.querySelector<HTMLElement>(`[data-action="acc-menu"][data-id="${CSS.escape(accMenuWas)}"]`)?.focus();
+  }
+  accMenuWas = ui.accMenu;
 }
 
 export function syncSlider(el: HTMLInputElement) {
@@ -730,6 +758,9 @@ export function closeSettings() {
   closePop();
   ui.settingsShown = false;
   ui.accMenu = ui.accRename = ui.accRemove = null;
+  accMenuWas = null;
+  accWatch?.();
+  accWatch = null;
   ui.restartAsk = false;
   telegramClosed();
   ui.setQ = '';

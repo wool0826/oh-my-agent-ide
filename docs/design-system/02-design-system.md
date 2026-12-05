@@ -375,11 +375,29 @@ All states below are shown in `design-system.html` (forced with `.is-hover` / `.
 - Nav item 32, radius 10, icon 17; hover `--surface-hover`; current `--surface-selected` + rim + 600 + `--accent` icon; setup-needed dot `--danger`.
 - Group `.sgroup` radius 14 (same as inspector groups), rows min 44, padding 8/16, 0.5px separators.
 
+### Popups — levels and parts
+Everything that opens on a click or a key is drawn on one of two surfaces, declared once each in `styles.css` ("Popups"); its markup and its closing rule come from `src/shared/popup.ts` through `src/renderer/ui/popup.ts`. Hover popups have their own section below.
+
+| | Level 1 | Level 2 |
+|---|---|---|
+| What | opens beside its owner: `.menu`, `.cpop`, `.cpick`, `.findbar`, `.toast`, `.ckpt-ask` (and the surface of `.jump-btn`) | takes the window: `.dlg`, `.cmdk`, the drawer |
+| Surface | `--surface-overlay-solid`, no blur | same |
+| Edge | 0.5px `--border-default` + `--shadow-4` | 0.5px `--border-default` + `--shadow-5` |
+| Radius | `--radius-lg` (14) | `--radius-xl` (20) |
+| Behind it | nothing | `--surface-scrim`, no blur |
+| Enters | opacity + 2px, `--dur-fast` | opacity + scale .98, `--dur-base` |
+
+- **Header `.pp-hd`** (`dlgHead`): a 28 tile (`.pp-ico`, neutral, `.dan` or `.acc`) or an avatar, the title 15/600 (`.mono` for a file name), a quiet figure, then the tools and ✕ as 28 icon buttons at the far end.
+- **Body `.pp-bd`**: padding 0/16/16, gap 10. **Footer `.pp-ft`**: behind a hairline, keys or a figure at the left, buttons at the right with the main one last.
+- **Key caps `kbd.kc`** (`caps`): one cap per key, 11/600 on `--surface-selected`, wherever a shortcut is shown.
+- **Closing** (`popCloses`, wired by `watchPop`): a press outside the popup and its owner, a scroll that moves the owner, a resize. Escape goes through the window's one Escape chain, the topmost layer first. The keyboard goes into a menu when it opens and back to its owner when it closes.
+- Layers: composer popover and find bar `--z-composer`, menus `--z-ctxmenu`, pickers `--z-popover`, dialogs and the palette `--z-dialog`, toasts `--z-toast`.
+
 ### Menus, dialog, toast
-- `.menu` replaces `.amenu`, `.pop`, `.ctxmenu`: padding 6, radius 14, overlay glass, `--rim-strong` + `--shadow-4`, enters with `--dur-fast`.
-- `.menu-item` 28, radius 8, padding 0/12/0/6, tick column 14 (radio items), optional mono hint on the right. Highlight `--accent-solid` + white (4.95:1). Danger items `--danger-text`, highlighted with `--danger-solid`. Disabled `--text-disabled`. Separator 0.5px; group header 11/600 tertiary.
-- `.dialog` 320 wide, radius 24, padding 24/20/20, title 15/600, body 12/1.5 secondary, two large buttons; scrim `--surface-scrim` + 3px blur.
-- `.toast` capsule, 12, overlay glass, `--rim-strong` + `--shadow-3`, padding 8/16, centred 84 above the bottom edge, `--z-toast`. Up to three stack, the newest at the bottom; the oldest that is not an error leaves first, and the same text again replaces its toast. A toast can carry one action as a link button (600, for example "Undo"); the action dismisses it. It stays 3 s, 6 s with an action. An error (`.err`) is `--danger-text`, has a 20 round close button and stays until closed.
+- `.menu` replaces `.amenu`, `.pop`, `.ctxmenu`: padding 4, min 188 wide, a level-1 popup (see Popups), enters with `--dur-fast`.
+- `.menu-item` 28, radius 6, padding 0/8, 12: an icon column 13 `--text-tertiary` first (`.mi`, kept empty in a menu whose other rows have icons), the label, an optional mono quiet text, the shortcut as key caps, and the tick at the row's end (`--accent-text`, rows that can be the chosen one). Under the pointer `--surface-hover`; the keyboard's row is a 2px ring and no fill. Danger items `--danger-text`. Disabled `--text-disabled`. Separator 0.5px across the menu; group header 11 tertiary. A menu can start with a header block `.menu-hd`: a quiet label over its value.
+- `.dlg` 320 wide (wider where its content needs it), a level-2 popup: header (tile or avatar, title 15/600, then tools and ✕ at the far end), body 12/1.5 secondary, footer behind a hairline with the buttons at the right, Cancel before the main one; scrim `--surface-scrim`, no blur.
+- `.toast` 36 tall, 12, a level-1 popup, padding 4/12, centred 84 above the bottom edge, `--z-toast`. Up to three stack, the newest at the bottom; the oldest that is not an error leaves first, and the same text again replaces its toast. A toast can carry one action as a text button (600 `--accent-text`, for example "Undo"); the action dismisses it. It stays 3 s, 6 s with an action (`toastLife`), and a 2px `--accent` bar along its bottom edge shows the time left (none with reduced motion). An error (`.err`) is `--danger-text`, has a 24 close button and stays until closed.
 - z-index: raised 1 (resize edges and grips), composer 2, resize 3 (the panel resize handles), menu-catch 30, menu 31, settings 40, scrim 50, dialog 51, toast 60, popover 80, context menu 90, tooltip 100 (resolves the 50/50 clash).
 
 ### Chat blocks — `.hand`, `.sh-run`
@@ -414,8 +432,8 @@ All states below are shown in `design-system.html` (forced with `.is-hover` / `.
 - **Queue**: the section header shows the slots as 6px dots (filled `--state-run` = taken; up to six) and "n/max slots". Each queued row starts with its place in an 18 ring joined to the row above (the next one is `--warning-text` in a `--state-wait` ring); its second line says the repository and why it waits ("next", "3rd in line", "after PR #12", an account limit). Tasks that are held have no place and sit under their own caption.
 
 ### Palette and shortcut list — `.cmdk`, `.dlg.keys`
-- **Palette `.cmdk`**: 560 wide, 16vh from the top, at most min(440, 68vh) tall; overlay glass, `--rim-strong` + `--shadow-5`, radius 20, over the scrim at `--z-dialog`. Input row 44 tall with a search glyph, text 15 and an Esc key. Rows (`.cmdk-it`) 32 tall, radius 8, padding 0/10: icon, title 13/500, a second text 12 `--text-secondary`, the shortcut at the right. The selected row is `--accent-solid` with `--text-on-accent`; its key sits on `--surface-on-accent`. Group headers 11/600 `--text-tertiary` show only while the query is empty. Nothing found: one centred line.
-- **Shortcut list `.dlg.keys`**: the dialog at 380 wide, left-aligned, title centred. Two groups (on a decision card, anywhere) with a 12/600 header; each row has the action 13 at the left and its keys at the right, one `kbd` cap per key (min 20 wide). One full-width primary Close button.
+- **Palette `.cmdk`**: 560 wide, 16vh from the top, at most min(440, 68vh) tall; a level-2 popup over the scrim at `--z-dialog`. Input row 44 tall with a search glyph, text 15 and an Esc key cap. Rows (`.cmdk-it`) 28 tall, radius 6, padding 0/8: icon 13, title 12/500, a second text 11 `--text-tertiary`, the shortcut as key caps at the right. The row under the pointer is `--surface-hover`; the current row is a 2px ring. Group headers 11 tertiary. Footer: the keys that move and run (`.pp-keys`).
+- **Shortcut list `.dlg.keys`**: the dialog at 380 wide with a key tile, the title and ✕ in its header. Two groups (on a decision card, anywhere) with a 12/600 header; each row has the action 13 at the left and its keys at the right, one cap per key. No footer.
 
 ### Tooltip — `.tip`
 One tooltip for the whole app, in place of the native `title` (which the OS draws in its own font, after its own delay, at the pointer, and never on keyboard focus). One element, `<div id="tip" class="tip" role="tooltip">`, and one delegated listener (`src/renderer/ui/tip.ts`).

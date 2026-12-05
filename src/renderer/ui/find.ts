@@ -171,8 +171,8 @@ function drawBar(el: HTMLElement, count: number) {
   }
   // Over the thread's top, below whatever heads the view (a Worker's title and tabs).
   b.style.top = `calc(${el.offsetTop}px + var(--space-8))`;
-  const ib = (action: string, icon: string, label: string, cls = '') => `<button type="button" class="btn btn-icon btn-sm btn-ghost${cls}" data-action="${action}" aria-label="${label}" data-tip="${label}">${sym(icon)}</button>`;
-  b.innerHTML = `${sym('s-search')}<b>${esc(find.q)}</b><span class="cnt" aria-live="polite">${findCount(find.cur, count)}</span>${ib('find-prev', 's-up', t('find.prev'))}${ib('find-next', 's-up', t('find.next'), ' flip')}${ib('find-close', 's-x', t('find.close'))}`;
+  const ib = (action: string, icon: string, label: string, cls = '') => `<button type="button" class="ubtn${cls}" data-action="${action}" aria-label="${label}" data-tip="${label}">${sym(icon)}</button>`;
+  b.innerHTML = `<span class="find-q">${sym('s-search')}<b>${esc(find.q)}</b></span><span class="cnt" aria-live="polite">${findCount(find.cur, count)}</span><i class="vr"></i>${ib('find-prev', 's-up', t('find.prev'))}${ib('find-next', 's-up', t('find.next'), ' flip')}${ib('find-close', 's-x', t('find.close'))}`;
 }
 
 function drawTicks(el: HTMLElement, marks: HTMLElement[]) {

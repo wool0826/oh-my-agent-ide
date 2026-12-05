@@ -6,6 +6,7 @@ import type { Task } from '../../shared/types';
 import { leaveShell } from './shell';
 import { closeDrawer } from './sidebar';
 import { $, esc, modelLabel, renderReply, S, sym, t, task, toast, tryCall, ui, worker } from './core';
+import { MENU_SEP, mrow } from './popup';
 
 /** A task that can run again, or null. */
 export function rerunnable(id: string | null | undefined): Task | null {
@@ -22,11 +23,11 @@ export function rerunActs(x: Task | null): string {
 
 /** The result row's menu: the run actions only (the Worker header's ⋯ is for exporting). */
 export function rerunMenuHtml(id: string): string {
-  const item = (action: string, icon: string, label: string) => `<button class="menu-item" role="menuitem" data-action="${action}" data-id="${esc(id)}" data-close>${sym(icon, 'mi')}<span>${esc(label)}</span></button>`;
+  const item = (action: string, icon: string, label: string) => mrow({ label, icon, action, attrs: ` data-id="${esc(id)}"`, close: true });
   return item('res-rerun', 's-refresh', t('res.rerun'))
     + item('res-rerun-edit', 's-edit', t('res.rerunEdit'))
     + item('res-duplicate', 's-plus', t('res.duplicate'))
-    + `<div class="menu-sep"></div>${item('res-copy-request', 's-copy', t('res.copyRequest'))}`;
+    + MENU_SEP + item('res-copy-request', 's-copy', t('res.copyRequest'));
 }
 
 /** The repository the task ran in is gone: said before main is asked. */

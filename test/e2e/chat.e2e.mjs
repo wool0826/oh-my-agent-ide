@@ -160,6 +160,30 @@ flow('starting a new conversation asks first, and the context menu opens only wi
   await app.until("document.querySelector('#chat-ctx').disabled", 'the meter closed again');
 });
 
+flow('a menu closes on Escape with the keyboard back on its button, on a press outside and on a resize, not on a press inside', {}, async (app) => {
+  await app.say('Remember the pineapple rule\n@fake tokens 60000\n@fake say Noted.');
+  await app.until("!document.querySelector('#chat-ctx').disabled", 'the meter with a context');
+  const shown = "!document.querySelector('#ctxmenu').hidden";
+  const openMenu = async () => {
+    await app.evaluate("document.querySelector('#chat-ctx').focus(); return 1;");
+    await app.click('#chat-ctx');
+    await app.until(shown, 'the context menu');
+  };
+  await openMenu();
+  // Each row leads with its icon.
+  assert.equal(await app.evaluate("return [...document.querySelectorAll('#ctxmenu .menu-item')].every((b) => b.firstElementChild.matches('.mi'));"), true);
+  await app.key('Escape', 'Escape', 27);
+  await app.until(`!(${shown}) && document.activeElement.id === 'chat-ctx'`, 'the menu closed and the keyboard on the meter');
+  await openMenu();
+  await app.evaluate("document.querySelector('#ctxmenu').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); return 1;");
+  assert.equal(await app.evaluate(shown), true, 'a press inside leaves it open');
+  await app.press('#chat-thread');
+  await app.until(`!(${shown})`, 'the menu closed by a press outside');
+  await openMenu();
+  await app.size(1180, 820);
+  await app.until(`!(${shown})`, 'the menu closed by the resize');
+});
+
 flow('without an account the empty chat lists the steps to get started, and the composer waits for one', { env: { OMA_E2E_NO_ACCOUNT: '1' } }, async (app) => {
   // The first run opens Settings on Accounts; behind it, the chat has the steps.
   await app.until("!!document.querySelector('[data-action=\"close-settings\"]')", 'Settings at the first run');

@@ -4,7 +4,8 @@
 import { dropBefore, moveQueued, type QueueMove } from '../../shared/queue';
 import { queueOrder } from '../../shared/slots';
 import type { Task } from '../../shared/types';
-import { $, esc, isMac, S, sym, t, task, tryCall, toast } from './core';
+import { $, esc, isMac, S, t, task, tryCall, toast } from './core';
+import { MENU_SEP, mrow } from './popup';
 
 /** The tasks waiting for a slot, in queue order: the line the rows can be moved in. */
 function line(): Task[] {
@@ -43,11 +44,11 @@ const keys = (...k: string[]) => (isMac ? k.join('') : k.join('+'));
 export function queueMenuHtml(id: string) {
   const x = task(id);
   const item = (move: 'next' | 'top' | 'pin', icon: string, label: string, key = '') =>
-    `<button class="menu-item" role="menuitem" data-action="queue-move" data-id="${esc(id)}" data-v="${move}" data-close${canMove(id, move) ? '' : ' disabled'}>${sym(icon, 'mi')}<span>${esc(label)}</span>${key ? `<small>${esc(key)}</small>` : ''}</button>`;
+    mrow({ label, icon, action: 'queue-move', attrs: ` data-id="${esc(id)}" data-v="${move}"`, key, disabled: !canMove(id, move), close: true });
   return item('next', 's-play', t('side.qNext'))
     + item('top', 's-up', t('side.qTop'), isMac ? '⇧⌥↑' : keys('Alt', 'Shift', '↑'))
     + item('pin', 's-pin', t(x?.queuePinned ? 'side.qUnpin' : 'side.qPin'), 'P')
-    + `<div class="menu-sep"></div><button class="menu-item" role="menuitem" data-action="task-cancel" data-id="${esc(id)}" data-close>${sym('s-x', 'mi')}<span>${t('cancel.task')}</span></button>`;
+    + MENU_SEP + mrow({ label: t('cancel.task'), icon: 's-x', action: 'task-cancel', attrs: ` data-id="${esc(id)}"`, danger: true, close: true });
 }
 
 /** Alt+Up/Down, Alt+Shift+Up and P on a focused queue row. Says whether the key was taken. */

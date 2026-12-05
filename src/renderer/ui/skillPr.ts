@@ -3,6 +3,7 @@
 import { defaultSkillName, repoLessons, skillName, skillPath, type Lesson } from '../../shared/skillPr';
 import { layerClose, layerOpen } from './layer';
 import { $, call, esc, t, toast, tryCall } from './core';
+import { dlgHead, tile } from './popup';
 
 interface SkillPr { repo: string; lessons: Lesson[]; picked: Set<number>; name: string; busy: boolean }
 let sk: SkillPr | null = null;
@@ -44,7 +45,7 @@ const ready = (s: SkillPr) => !s.busy && !!skillName(s.name) && s.picked.size > 
 
 function footHtml(s: SkillPr) {
   return `<code class="skp">${esc(skillPath(skillName(s.name) || '…'))}</code>
-    <div class="dlg-btns pub-btns"><button type="button" class="btn btn-lg" data-action="skill-close">${t('cancel')}</button><button type="button" class="btn btn-lg btn-primary${s.busy ? ' busy' : ''}" data-action="skill-go"${ready(s) ? '' : ' disabled'}${s.busy ? ' aria-busy="true"' : ''}>${s.busy ? '<span class="sq-spin" aria-hidden="true"></span>' : ''}<span>${t('mem.skillGo')}</span></button></div>`;
+    <footer class="pp-ft dlg-btns pub-btns"><button type="button" class="btn" data-action="skill-close">${t('cancel')}</button><button type="button" class="btn btn-primary${s.busy ? ' busy' : ''}" data-action="skill-go"${ready(s) ? '' : ' disabled'}${s.busy ? ' aria-busy="true"' : ''}>${s.busy ? '<span class="sq-spin" aria-hidden="true"></span>' : ''}<span>${t('mem.skillGo')}</span></button></footer>`;
 }
 
 function renderSkillPr() {
@@ -53,9 +54,9 @@ function renderSkillPr() {
   const rows = s.lessons.map((l) => `<label class="xrow"><span class="xck-w"><input type="checkbox" class="xck" data-change="skill-pick" value="${l.line}"${s.picked.has(l.line) ? ' checked' : ''}${s.busy ? ' disabled' : ''}>${tick}</span><span class="xrow-l" data-tip="${esc(l.text)}">${esc(l.text)}</span><small>${esc(l.date)}</small></label>`).join('');
   $('#dlg').innerHTML = `<div class="dlg-back" data-action="skill-close"></div>
   <div class="dlg pub skill" role="dialog" aria-modal="true" aria-labelledby="skill-t">
-    <h2 id="skill-t">${t('mem.skill')}</h2>
-    <label class="skf"><span>${t('mem.skillName')}</span><input class="inp" id="skill-name" value="${esc(s.name)}" maxlength="80" spellcheck="false" autocomplete="off"${s.busy ? ' disabled' : ''}></label>
-    <div class="xrows skrows">${rows}</div>
+    ${dlgHead({ id: 'skill-t', title: t('mem.skill'), lead: tile('s-pr', 'acc'), close: 'skill-close' })}
+    <div class="pp-bd"><label class="skf"><span>${t('mem.skillName')}</span><input class="inp" id="skill-name" value="${esc(s.name)}" maxlength="80" spellcheck="false" autocomplete="off"${s.busy ? ' disabled' : ''}></label>
+    <div class="xrows skrows">${rows}</div></div>
     <div class="skfoot">${footHtml(s)}</div>
   </div>`;
 }
