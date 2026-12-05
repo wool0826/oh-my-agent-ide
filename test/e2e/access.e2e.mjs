@@ -292,3 +292,43 @@ flow('the app starts in the message field, the views are one Tab stop, and a nar
   b = JSON.parse(await app.until(`return !document.querySelector('#win').classList.contains('ins-over') && (() => { ${box} })()`, 'wide again'));
   assert.ok(!b.insMin && !b.sideMin && b.lbl === '', JSON.stringify(b));
 });
+
+flow('a tooltip beside the window\'s edge keeps its label on one line, whole words, inside the window', {}, async (app) => {
+  // The lines the tooltip's text takes, and its box against the window's.
+  await app.evaluate("window.__tipBox = () => { const el = document.querySelector('#tip'); if (el.hidden || !el.classList.contains('on')) return null; const s = el.querySelector('.tip-c > span'); const g = document.createRange(); g.selectNodeContents(s); const tops = new Set([...g.getClientRects()].map((r) => Math.round(r.top))); const r = el.getBoundingClientRect(); return { text: s.textContent, lines: tops.size, in: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, cut: s.scrollWidth > s.clientWidth + 1 }; }; return 1;");
+  const check = async (sel, where) => {
+    await app.evaluate(`document.querySelector('${sel}').id ||= 'e2e-tip-at'; return 1;`);
+    const want = await app.evaluate(`return document.querySelector('${sel}').dataset.tip;`);
+    await app.hover(sel);
+    const b = JSON.parse(await app.until(`const b = window.__tipBox(); return b && b.text === ${JSON.stringify(want)} ? JSON.stringify(b) : '';`, `the tooltip of ${where}`, 20_000));
+    assert.deepEqual({ lines: b.lines, in: b.in, cut: b.cut }, { lines: 1, in: true, cut: false }, `${where}: ${JSON.stringify(b)}`);
+  };
+  for (const [w, h] of [[1280, 800], [900, 640]]) {
+    await app.size(w, h);
+    await app.until(`innerWidth === ${w} && !!document.querySelector('#ins-rail-tabs .rail-btn')`, `the window ${w} wide`);
+    // Down the right rail, one after the other: each tooltip is measured where the one before it was.
+    const tabs = await app.evaluate("return [...document.querySelectorAll('#ins-rail-tabs .rail-btn')].map((x) => x.dataset.v);");
+    assert.ok(tabs.includes('mark'), tabs.join());
+    for (const v of tabs) await check(`#ins-tab-${v}`, `the right rail's ${v} at ${w}`);
+    // The left edge and the toolbar's ends, after the right edge.
+    await check('#side-toggle', `the sidebar's foot at ${w}`);
+    await check('#cmdk-btn', `the toolbar at ${w}`);
+    await check(`#ins-tab-${tabs.at(-1)}`, `the rail's last item at ${w}`);
+    // Long text wraps between words, as it would with no breaking inside words at all; one word wider than the
+    // tooltip (a long name with no separator) breaks and stays inside the window.
+    const long = async (text) => {
+      await app.hover({ x: 3, y: 3 });
+      await app.until('!window.__tipBox()', 'no tooltip');
+      await app.evaluate(`document.querySelector('#ins-tab-mark').dataset.tip = ${JSON.stringify(text)}; return 1;`);
+      await app.hover('#ins-tab-mark');
+      return JSON.parse(await app.until(`const b = window.__tipBox(); if (!b || b.text !== ${JSON.stringify(text)}) return ''; const s = document.querySelector('#tip .tip-c > span'); const h = s.offsetHeight; s.style.overflowWrap = 'normal'; const same = s.offsetHeight === h && s.scrollWidth <= s.clientWidth + 1; s.style.overflowWrap = ''; return JSON.stringify({ ...b, same });`, 'the long tooltip', 20_000));
+    };
+    const words = await long('The merge is waiting for two checks that have not finished and one review that was asked for again');
+    assert.ok(words.lines > 1 && words.in && words.same, `words at ${w}: ${JSON.stringify(words)}`);
+    const one = await long('x'.repeat(120));
+    assert.ok(one.lines > 1 && one.in && !one.cut, `one long word at ${w}: ${JSON.stringify(one)}`);
+    await app.hover({ x: 3, y: 3 });
+    await app.until('!window.__tipBox()', 'no tooltip');
+    await app.evaluate("document.querySelector('#ins-tab-mark').dataset.tip = 'Bookmarks'; return 1;");
+  }
+});

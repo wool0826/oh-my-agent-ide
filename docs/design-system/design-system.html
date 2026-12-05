@@ -1048,15 +1048,15 @@ kbd.kc > b { box-sizing: border-box; min-width: 1.6em; padding: 0 var(--space-4)
 .toast { box-sizing: border-box; display: inline-flex; align-items: center; gap: var(--space-8); max-width: 70vw; min-height: 36px; padding: var(--space-4) var(--space-12); border-radius: var(--radius-lg); background: var(--surface-overlay-solid); box-shadow: 0 0 0 .5px var(--border-default), var(--shadow-4); font-size: var(--fs-caption); }
 .toast.is-error { color: var(--danger-text); }
 /* One tooltip for the whole app; its place is set in code (ui/tip.ts). `.on` shows it. */
-.tip { position: fixed; z-index: var(--z-tooltip); left: 0; top: 0; display: flex; align-items: center; gap: var(--space-8); box-sizing: border-box; min-height: var(--control-sm); max-width: min(280px, calc(100vw - 16px)); padding: var(--space-4) var(--space-8); border-radius: calc(var(--radius-sm) - 2px); background: var(--tip-bg); box-shadow: var(--tip-rim), var(--shadow-2); font-size: var(--fs-caption); font-weight: var(--fw-medium); line-height: var(--lh-ui); font-variant-numeric: tabular-nums; color: var(--tip-text); user-select: none; -webkit-app-region: no-drag; opacity: 0; translate: 0 2px; transition: opacity var(--dur-fast) var(--ease-standard), translate var(--dur-fast) var(--ease-standard); }
+.tip { position: fixed; z-index: var(--z-tooltip); left: 0; top: 0; display: flex; align-items: center; gap: var(--space-8); box-sizing: border-box; min-height: var(--control-sm); width: max-content; max-width: min(280px, calc(100vw - 16px)); padding: var(--space-4) var(--space-8); border-radius: calc(var(--radius-sm) - 2px); background: var(--tip-bg); box-shadow: var(--tip-rim), var(--shadow-2); font-size: var(--fs-caption); font-weight: var(--fw-medium); line-height: var(--lh-ui); font-variant-numeric: tabular-nums; color: var(--tip-text); user-select: none; -webkit-app-region: no-drag; opacity: 0; translate: 0 2px; transition: opacity var(--dur-fast) var(--ease-standard), translate var(--dur-fast) var(--ease-standard); }
 .tip[data-side="below"] { translate: 0 -2px; }
 .tip.on { opacity: 1; translate: 0 0; }
 /* Going away, it lets the pointer through: a resize handle moved by its keys can be under it. */
 .tip:not(.on) { pointer-events: none; }
 .tip-c { min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
-.tip-c > span { min-width: 0; white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 14; overflow: hidden; }
+.tip-c > span { min-width: 0; white-space: pre-line; overflow-wrap: break-word; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 14; overflow: hidden; }
 /* The control's own hint under the cut text it completes. */
-.tip-c > small { font-size: var(--fs-caption2); font-weight: var(--fw-regular); color: var(--tip-text-dim); white-space: pre-line; overflow-wrap: anywhere; }
+.tip-c > small { font-size: var(--fs-caption2); font-weight: var(--fw-regular); color: var(--tip-text-dim); white-space: pre-line; overflow-wrap: break-word; }
 /* A shortcut: one cap for each key. */
 .tip > kbd { flex: none; display: flex; gap: var(--space-2); padding: 0; background: none; }
 .tip > kbd > b { box-sizing: border-box; min-width: 1.6em; padding: 0 var(--space-4); border-radius: var(--radius-xs); background: var(--tip-key); font-size: var(--fs-caption2); font-weight: var(--fw-semibold); line-height: 1.6; text-align: center; white-space: nowrap; }
