@@ -442,10 +442,9 @@ export async function loadDiff(id: string) {
     ui.diffs.set(id, { base: '', branch: '', files: [], truncated: false, error: errText(e) || 'error' });
   }
   const w = worker(id);
-  if (w && ui.wSel === id && ui.wTab === 'changes') {
-    renderDiff(w);
-    if (ui.diffJump === id) { ui.diffJump = null; showFocused(); }
-  }
+  if (w && ui.wSel === id && ui.wTab === 'changes') renderDiff(w);
+  // The file a pane row asked for opens once, and only while its Changes are on screen.
+  if (ui.diffJump === id) { ui.diffJump = null; if (w && ui.wSel === id && ui.wTab === 'changes') showFocused(); }
   // The work pane's Changes count and list.
   if (w && ui.wSel === id) renderWorkerInspector();
   if (ui.pair?.id === id && ui.pair.tab === 'changes') renderPair(true);
@@ -651,7 +650,7 @@ export function renderWorkerInspector() {
       ${w.request && w.status !== 'archived' ? `<span>${t('kv.request')}</span><span data-tip="${esc(w.request.text)}">${esc(oneLine(w.request.text, 140))}</span>` : ''}
     </div>
     ${runHtml(w)}
-    <div class="ins-h"><b role="heading" aria-level="2">${t('wk.tasks')}</b><small>${tasks.length}</small>${tasks.length ? `<span class="gap"></span><button type="button" class="btn btn-icon btn-sm btn-ghost" id="wk-sumbtn" data-action="ws-tab" data-v="summary" aria-pressed="${ui.wTab === 'summary'}" aria-label="${esc(t('ws.tabSummary'))}" data-tip="${esc(t('ws.tabSummary'))}">${sym('s-open')}</button>` : ''}</div>
+    <div class="ins-h"><b role="heading" aria-level="2">${t('wk.tasks')}</b><small>${tasks.length}</small>${tasks.length ? `<span class="gap"></span><button type="button" class="btn btn-icon btn-sm btn-ghost" id="wk-sumbtn" data-action="ws-tab" data-v="${ui.wTab === 'summary' ? 'chat' : 'summary'}" aria-pressed="${ui.wTab === 'summary'}" aria-label="${esc(t('ws.tabSummary'))}" data-tip="${esc(t('ws.tabSummary'))}">${sym('s-open')}</button>` : ''}</div>
     <div class="group">${tasks.map((x) => `<div class="mini"><b>${esc(x.id)} ${esc(x.title)}</b><span>${taskLabel(x)}${isQueued(x) ? ` · <button type="button" class="linkbtn danger" data-action="task-cancel" data-id="${esc(x.id)}">${t('cancel.task')}</button>` : ''}${x.planFirst && !x.planApproved ? ` · ${t('plan.badge')}` : ''}${x.prUrl ? ` · <a tabindex="0" role="link" data-action="open-url" data-href="${esc(x.prUrl)}">PR #${prNum(x.prUrl)}${x.prState === 'MERGED' ? ` ${t('pr.merged')}` : ''}</a> ${prBadges(x)}` : ''}${reportLinks((x.links ?? []).join('\n'), [x.prUrl]).map((l) => ` · ${reportLinkHtml(l)}`).join('')}${x.files.map((f) => ` · <a tabindex="0" role="link" data-action="open-file" data-path="${esc(f)}">${esc(base(f))}</a>`).join('')}</span>${x.summary ? `<span>${esc(oneLine(x.summary, 160))}</span>` : ''}${grantsHtml(x)}</div>`).join('') || `<div class="mini"><span>${t('none')}</span></div>`}</div>
     <div class="ins-act">
       ${canStop(w, cur) ? `<button class="btn" data-action="worker-stop" data-id="${w.id}">${t('wk.stop')}</button>` : ''}

@@ -43,9 +43,15 @@ export function staleDiff(id: string) {
 /** The pane's tabs: Changes only for a Worker on a repository. */
 export const wpTabsOf = (w: Worker): WpTab[] => wpTabsFor(!!w.repo);
 
+/** The files each Worker's Changes listed last: the pane keeps them while the diff loads again, so a clicked row stays. */
+const lastFiles = new Map<string, DiffFile[]>();
+
 function changedFiles(w: Worker): DiffFile[] | null {
   const v = ui.diffs.get(w.id);
-  return v && v !== 'loading' && !v.error ? v.files : null;
+  if (v === 'loading') return lastFiles.get(w.id) ?? null;
+  const files = v && !v.error ? v.files : null;
+  if (files) lastFiles.set(w.id, files); else lastFiles.delete(w.id);
+  return files;
 }
 
 /** The files the user sent the Worker ("[Attached files]") and the ones its tasks reported (FILE lines). */
@@ -96,7 +102,7 @@ function activityHtml(w: Worker) {
 /** Changes: each file with its counts; the row opens it in the Changes tab, the quote puts it in the composer. */
 function changesHtml(w: Worker) {
   const v = ui.diffs.get(w.id);
-  if (v === undefined || v === 'loading') return `<div class="diff-state" role="status"><span class="sq-spin" aria-hidden="true"></span><span>${t('diff.loading')}</span></div>`;
+  if (v === undefined || (v === 'loading' && !lastFiles.has(w.id))) return `<div class="diff-state" role="status"><span class="sq-spin" aria-hidden="true"></span><span>${t('diff.loading')}</span></div>`;
   const files = changedFiles(w);
   if (!files?.length) return emptyHtml('s-branch', t('diff.none'));
   // The file the centre shows is ringed.
