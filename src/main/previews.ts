@@ -1,0 +1,201 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { BrowserWindow, nativeImage, session, type NativeImage, type Session } from 'electron';
+import { log } from './log';
+import { paths } from './paths';
+import { PREVIEW, cacheKey, csvRows, imageSize, previewHow, pruneList, textLines, thumbName, thumbUrl, thumbable, tooBig, tooManyPixels, type Preview } from '../shared/filePreview';
+import { isLocalPath, shotUrl } from '../shared/shots';
+
+/**
+ * The Files tab's previews (T-0300, shared/filePreview.ts says which file gets what). Asked for one file at a time,
+ * for the tiles on screen only. A picture is made small once and kept under data/previews by the file's path, change
+ * time and size; text is the file's first 4 KB, read each time. Whatever fails ends as "no preview", never an error.
+ */
+
+const dir = () => path.join(paths().data, 'previews');
+
+/** One picture is made at a time: decoding and the hidden page are the heavy parts, and nothing waits on them. */
+let chain: Promise<unknown> = Promise.resolve();
+function queued<T>(fn: () => Promise<T>): Promise<T> {
+  const next = chain.then(fn, fn);
+  chain = next.catch(() => undefined);
+  return next;
+}
+
+const PAGE_W = 960, PAGE_H = 600, PAGE_WAIT = 6000, PAGE_SETTLE = 350;
+
+let closed: Session | null = null;
+
+/** The session the hidden page runs in: kept in memory only, and it reaches nothing but files beside the page. */
+function closedSession(): Session {
+  if (closed) return closed;
+  const s = session.fromPartition('oma-preview');
+  s.setPermissionRequestHandler((_wc, _perm, done) => done(false));
+  s.setPermissionCheckHandler(() => false);
+  s.on('will-download', (e) => e.preventDefault());
+  return (closed = s);
+}
+
+/**
+ * The folder the hidden page may read now (the folder of the file being drawn), as a path ending in a separator.
+ * Addresses are turned back into paths to be compared: a file: address may spell a path its own way (a short
+ * Windows name's `~` as `%7E`).
+ */
+let pageRoot = '';
+/** Paths are compared without case on Windows only, where the file system ignores it. */
+const fold = (u: string) => (process.platform === 'win32' ? u.toLowerCase() : u);
+
+function allowed(url: string): boolean {
+  if (url.startsWith('data:') || url.startsWith('blob:') || url.startsWith('about:')) return true;
+  if (!pageRoot || !url.startsWith('file:')) return false;
+  try { return fold(path.normalize(fileURLToPath(url))).startsWith(pageRoot); } catch { return false; }
+}
+
+/**
+ * An HTML file's first screen, drawn in a hidden page that is closed off: its own in-memory session, sandboxed, no
+ * preload, no network (only files in the page's own folder), no new windows, no navigation, no downloads, muted.
+ * It is destroyed as soon as the picture is taken, or after a few seconds.
+ */
+async function drawPage(file: string): Promise<NativeImage> {
+  // A page at a drive's root would have the whole drive as its own folder: not drawn.
+  if (path.dirname(file) === path.parse(file).root) throw new Error('a page at the root of a drive is not drawn');
+  const s = closedSession();
+  pageRoot = fold(path.join(path.dirname(file), path.sep));
+  s.webRequest.onBeforeRequest((d, done) => done({ cancel: !allowed(d.url) }));
+  const win = new BrowserWindow({
+    show: false, width: PAGE_W, height: PAGE_H, skipTaskbar: true, focusable: false,
+    webPreferences: { offscreen: true, session: s, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, backgroundThrottling: false },
+  });
+  let last: NativeImage | null = null;
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    const wc = win.webContents;
+    wc.setAudioMuted(true);
+    // Requests are cancelled above; this closes the one way out they do not see.
+    wc.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
+    wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+    wc.on('will-navigate', (e) => e.preventDefault());
+    wc.on('paint', (_e, _dirty, image) => { last = image; });
+    const late = new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error('the page took too long')), PAGE_WAIT); });
+    await Promise.race([win.loadFile(file), late]);
+    // Scripts that draw the page run after it loads; one more frame is waited for, not a fixed picture of nothing.
+    await Promise.race([new Promise((ok) => setTimeout(ok, PAGE_SETTLE)), late]);
+    const painted = last as NativeImage | null;
+    const img = painted && !painted.isEmpty() ? painted : await Promise.race([wc.capturePage(), late]);
+    if (img.isEmpty()) throw new Error('nothing was drawn');
+    return img;
+  } finally {
+    clearTimeout(timer);
+    pageRoot = '';
+    if (!win.isDestroyed()) win.destroy();
+  }
+}
+
+/**
+ * A PNG or JPEG file as a picture: null when it cannot be read as one, or has too many pixels. The size is read from
+ * the header first, since decoding is synchronous on the main process and a large picture would hold the window up.
+ */
+async function readImage(file: string): Promise<NativeImage | null> {
+  const buf = await fs.promises.readFile(file);
+  if (tooManyPixels(imageSize(buf))) return null;
+  const img = nativeImage.createFromBuffer(buf);
+  return img.isEmpty() ? null : img;
+}
+
+function small(img: NativeImage): Buffer {
+  const { width } = img.getSize();
+  return (width > PREVIEW.thumb ? img.resize({ width: PREVIEW.thumb, quality: 'good' }) : img).toPNG();
+}
+
+let pruning = false;
+
+/** Deletes the pictures used longest ago once the folder is over its limit. Not awaited by anyone. */
+async function prune() {
+  if (pruning) return;
+  pruning = true;
+  try {
+    const names = (await fs.promises.readdir(dir())).filter((n) => n.endsWith('.png'));
+    const files = (await Promise.all(names.map(async (name) => {
+      try { const st = await fs.promises.stat(path.join(dir(), name)); return { name, size: st.size, at: st.mtimeMs }; } catch { return null; }
+    }))).filter((f): f is NonNullable<typeof f> => !!f);
+    for (const name of pruneList(files)) await fs.promises.rm(path.join(dir(), name), { force: true });
+  } catch (e) { log.warn(`previews: prune failed: ${(e as Error).message}`); } finally { pruning = false; }
+}
+
+/** The kept picture for the file as it is now, made when it is not there yet. Null when it cannot be made. */
+async function picture(file: string, how: 'image' | 'page', st: fs.Stats): Promise<string | null> {
+  const name = `${crypto.createHash('sha1').update(cacheKey(file, st.mtimeMs, st.size)).digest('hex')}.png`;
+  const kept = path.join(dir(), name);
+  try {
+    // Used now: it is the last to be pruned.
+    const now = new Date();
+    await fs.promises.utimes(kept, now, now);
+    return thumbUrl(name);
+  } catch { /* not kept yet */ }
+  return queued(async () => {
+    // Let what is waiting on the main process (the window's other calls) go first.
+    await new Promise((ok) => setImmediate(ok));
+    try {
+      // The same file asked twice while the first waited: made once.
+      if (await fs.promises.access(kept).then(() => true, () => false)) return thumbUrl(name);
+      const img = how === 'image' ? await readImage(file) : await drawPage(file);
+      if (!img) return null;
+      await fs.promises.mkdir(dir(), { recursive: true });
+      // Written beside and renamed, so a picture half written is never served.
+      await fs.promises.writeFile(`${kept}.tmp`, small(img));
+      await fs.promises.rename(`${kept}.tmp`, kept);
+      void prune();
+      return thumbUrl(name);
+    } catch (e) {
+      log.warn(`previews: ${path.basename(file)}: ${(e as Error).message}`);
+      return null;
+    }
+  });
+}
+
+async function head(file: string, size: number): Promise<{ text: string; whole: boolean }> {
+  const fh = await fs.promises.open(file, 'r');
+  try {
+    const buf = Buffer.alloc(Math.min(size, PREVIEW.textHead));
+    const { bytesRead } = await fh.read(buf, 0, buf.length, 0);
+    return { text: buf.subarray(0, bytesRead).toString('utf8'), whole: size <= PREVIEW.textHead };
+  } finally { await fh.close(); }
+}
+
+/**
+ * The preview of one file. `known`: whether the path is one a Worker reported; no other file is read, so the window
+ * can see through this no more than the tab already lists and opens.
+ */
+export async function filePreview(p: unknown, known: (p: string) => boolean): Promise<Preview> {
+  if (typeof p !== 'string' || !path.isAbsolute(p) || !isLocalPath(p) || !known(p)) return { state: 'none', size: null };
+  const how = previewHow(p);
+  let st: fs.Stats;
+  // lstat: a link is not followed, so a reported name cannot show a file elsewhere on its tile.
+  try { st = await fs.promises.lstat(p); } catch { return { state: 'none', size: null }; }
+  if (!st.isFile() || how === 'none') return { state: 'none', size: st.isFile() ? st.size : null };
+  const size = st.size;
+  if (tooBig(p, how, size)) return { state: 'na', size };
+  try {
+    if (how === 'text' || how === 'table') {
+      const h = await head(p, size);
+      if (how === 'table') { const rows = csvRows(h.text, h.whole); return rows?.length ? { state: 'ok', how, rows, size } : { state: 'na', size }; }
+      const lines = textLines(h.text, h.whole);
+      return lines?.length ? { state: 'ok', how, lines, size } : { state: 'na', size };
+    }
+    // A picture main cannot make small is shown as it is (the shots' own address); its size limit is lower.
+    if (how === 'image' && !thumbable(p)) return { state: 'ok', how, url: shotUrl(p), size };
+    const url = await picture(p, how, st);
+    return url ? { state: 'ok', how, url, size } : { state: 'na', size };
+  } catch (e) {
+    log.warn(`previews: ${path.basename(p)}: ${(e as Error).message}`);
+    return { state: 'na', size };
+  }
+}
+
+/** The kept picture a thumb address names, as a file path under data/previews; null for anything else. */
+export function thumbFile(url: string): string | null {
+  const name = thumbName(url);
+  return name ? path.join(dir(), name) : null;
+}

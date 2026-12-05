@@ -5,7 +5,7 @@
  *   data-tip-clip         show the hint only while the control, or a part of it, is cut.
  *   data-tip-kind="code"  what the hint is when its text cannot tell: "code" (a command) or "warn" (an error).
  *                         A file path and a web address are found from the text.
- *   data-tip-card="key"   a card instead of a line: the HTML setTipCards gives for the key, beside the sidebar.
+ *   data-tip-card="key"   a card instead of a line: the HTML an addTipCards maker gives for the key, beside the sidebar.
  * Text the layout cuts with an ellipsis needs no attribute: resting on it shows it in full.
  */
 import { TIP_EDGE, TIP_GAP, cardPlace, tipAriaKey, tipBreaks, tipDescribes, tipJoin, tipKeys, tipKind, tipLeave, tipMeta, tipPlace, tipRepeats, tipSplit, tipWait } from '../../shared/tip';
@@ -19,10 +19,12 @@ const DEEP_MAX = 40;
 interface Hit { at: HTMLElement; text: string; again: () => string; card?: string; own?: string }
 
 /** The cards' HTML by key, read again while one shows so it follows its row. */
-let cardOf: (key: string) => string = () => '';
+const cardMakers: ((key: string) => string)[] = [];
+const cardOf = (key: string) => { for (const fn of cardMakers) { const html = fn(key); if (html) return html; } return ''; };
 
-export function setTipCards(fn: (key: string) => string) {
-  cardOf = fn;
+/** One more maker of cards: each answers for its own keys and gives '' for the rest. */
+export function addTipCards(fn: (key: string) => string) {
+  cardMakers.push(fn);
 }
 
 let el: HTMLElement | null = null;
@@ -98,10 +100,13 @@ function read(from: HTMLElement, deep: boolean): Hit | null {
 function place(at: HTMLElement) {
   if (!el) return;
   if (at.dataset.tipCard) {
-    // Beside the sidebar, not over it: the row's left edge to the sidebar's right one.
+    // Beside the sidebar, not over it: the row's left edge to the sidebar's right one. In the right sidebar (a
+    // Files tab tile) the whole sidebar is stepped over, so the card covers no other tile.
     const r = at.getBoundingClientRect();
-    const right = at.closest('nav')?.getBoundingClientRect().right ?? r.right;
-    const c = cardPlace({ left: r.left, top: r.top, width: Math.max(r.width, right - r.left), height: r.height }, el.offsetWidth, el.offsetHeight, window.innerWidth, window.innerHeight, TIP_GAP, TIP_EDGE);
+    const ins = at.closest('#chat-ins')?.getBoundingClientRect();
+    const left = ins ? ins.left : r.left;
+    const right = ins?.right ?? at.closest('nav')?.getBoundingClientRect().right ?? r.right;
+    const c = cardPlace({ left, top: r.top, width: Math.max(r.width, right - left), height: r.height }, el.offsetWidth, el.offsetHeight, window.innerWidth, window.innerHeight, TIP_GAP, TIP_EDGE);
     el.style.left = `${c.left}px`;
     el.style.top = `${c.top}px`;
     el.dataset.side = c.side;
@@ -132,7 +137,7 @@ function show(hit: Hit, focus = false) {
     delete el.dataset.kind;
     if (!again) hovIn(el);
     // The card describes the row's own button (the rail button is its own owner), which takes the focus.
-    const own = hit.at.matches('button') ? hit.at : hit.at.querySelector<HTMLElement>('button');
+    const own = hit.at.matches('button, .ftile') ? hit.at : hit.at.querySelector<HTMLElement>('button');
     if (own && !own.hasAttribute('aria-describedby')) { own.setAttribute('aria-describedby', 'tip'); described = own; }
     const key = hit.card;
     watch = window.setInterval(() => follow(key), 250);

@@ -89,6 +89,13 @@ export const ICONS: Record<string, Icon> = {
   's-pin': { body: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>' },  // Lucide pin
   's-side-l': { body: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M9 4.5v15"/>' },
   's-side-r': { body: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M15 4.5v15"/>' },
+  // The Files tab's kinds of file and its preview states (T-0300).
+  's-globe': { body: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>' },  // Lucide globe
+  's-code': { body: '<path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/>' },  // Lucide code
+  's-table': { body: '<path d="M12 3v18"/><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/>' },  // Lucide table
+  's-pdf': { body: '<path d="M6 5a2 2 0 0 1 2-2h6l4.5 4.5V19a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z"/><path d="M14 3v4.5h4.5"/><path d="M9 17.5v-5h1.5a1.5 1.5 0 0 1 0 3H9"/><path d="M15 12.5v5"/>' },
+  's-eyeoff': { body: '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>' },  // Lucide eye-off
+  's-spin': { body: '<path d="M12 3a9 9 0 1 1-9 9"/>' },
   's-search': { body: '<circle cx="11" cy="11" r="6.5"/><path d="M15.7 15.7l4.8 4.8"/>' },
   'e-closed': { body: '<circle cx="6" cy="6" r="3"/><path d="M6 9v12"/><path d="m21 3-6 6"/><path d="m21 9-6-6"/><path d="M18 11.5V15"/><circle cx="18" cy="18" r="3"/>' },  // Lucide git-pull-request-closed
   'e-started': { body: '<polygon points="6 3 20 12 6 21 6 3"/>' },  // Lucide play
