@@ -767,3 +767,32 @@ flow("a Worker's conversation is a timeline: a turn for each request, all open u
   await app.size(900, 760);
   await app.until("const th = document.querySelector('#ws-thread'); return th.offsetWidth > 0 && th.scrollWidth <= th.clientWidth;", 'nothing runs out sideways at 900px');
 });
+
+flow("a Worker's conversation cut back to its last page while followed does not load the cut page straight back, so it does not jump on each new line (T-0271)", {}, async (app) => {
+  const says = Array.from({ length: 405 }, (_, i) => `@@fake say Line ${i + 1}.`).join('\n');
+  await app.say(`@fake task - Long talk\n${says}\n@@fake result Talked.`);
+  await app.until("return (await window.ide.call('state')).tasks.some((t) => t.status === 'done')", 'the task done', 120_000);
+  const w = (await app.state()).workers[0];
+  await app.size(1400, 900);
+  await app.click('button[data-v="worker"]');
+  const row = `#wk-list [data-action="select-worker"][data-id="${w.id}"]`;
+  await app.until(`!!document.querySelector('${row}')`, 'the Worker row');
+  // Rows out of the layout: the turns as short as folded ones, so the top of the thread is in reach after a cut.
+  await app.evaluate("const s = document.createElement('style'); s.textContent = '#ws-thread .turn-b { display: none; }'; document.head.append(s); return 1;");
+  await app.click(row);
+  const has = (line) => `document.querySelector('#ws-thread').textContent.includes('${line}')`;
+  await app.until(`!document.querySelector('#ws-thread .pg-top') && ${has('Line 1.')}`, 'the whole conversation loaded', 30_000);
+
+  await app.evaluate(`window.__loads = 0;
+    new MutationObserver(() => { if (document.querySelector('#ws-thread .pg-top')?.textContent === 'Loading…') window.__loads++; })
+      .observe(document.querySelector('#ws-thread'), { subtree: true, childList: true, characterData: true });
+    await window.ide.call('worker:send', ${JSON.stringify(w.id)}, 'One more.\\n@fake say Last line.', []); return 1;`);
+  await app.until(`!!document.querySelector('#ws-thread .pg-top') && ${has('Last line.')} && !${has('Line 100.')}`, 'the new line drawn, the thread cut to its last page');
+  await app.evaluate('await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))); return 1;');
+  assert.equal(await app.evaluate('window.__loads'), 0, 'the cut page not loaded back on its own');
+  assert.equal(await app.evaluate(`!${has('Line 100.')}`), true, 'the thread still on its last page');
+
+  // Scrolled away from the end, reaching the top loads it again.
+  await app.evaluate("document.querySelectorAll('style').forEach((s) => { if (s.textContent.includes('.turn-b { display: none; }')) s.remove(); }); document.querySelector('#ws-thread').scrollTop = 200; return 1;");
+  await app.until(has('Line 100.'), 'the earlier page loaded once scrolled up');
+});

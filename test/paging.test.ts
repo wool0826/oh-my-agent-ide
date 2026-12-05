@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { firstPage, itemsBefore, pageBefore, pagesFor, slideOlder, threadStart } from '../src/shared/paging';
+import { firstPage, itemsBefore, pageBefore, pagesFor, slideOlder, threadStart, topHeld } from '../src/shared/paging';
 import { store } from '../src/main/store';
 import { paths, ensureHome } from '../src/main/paths';
 import { searchMemory, searchMemoryPage } from '../src/main/memory';
@@ -63,6 +63,13 @@ test('paging: a thread keeps its start while items arrive, and goes back to a pa
   assert.equal(threadStart(1101, 900, 100, true), 1001);
   // A start that is gone (more than held) is a first render.
   assert.equal(threadStart(10, 50, 100, false), 0);
+});
+
+test('paging: a thread cut back while followed keeps its top unloaded until the reader scrolls away from the end (T-0271)', () => {
+  assert.equal(topHeld(false, 101, true), true, 'the draw that cut holds it');
+  assert.equal(topHeld(true, 0, true), true, 'later draws at the end keep it');
+  assert.equal(topHeld(true, 0, false), false, 'scrolled away, the top loads again');
+  assert.equal(topHeld(false, 0, true), false, 'no cut, nothing held');
 });
 
 test('paging: "Show more" lists show whole pages, enough to reach an item', () => {

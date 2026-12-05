@@ -2022,3 +2022,7 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
    - An untitled artifact shows the first 6 characters of its id beside its host, so two can be told apart.
    - Rejected: dropping every prose artifact (breaks T-0089 reports without LINK: lines); unifying `/artifact/{id}` with
      `/code/artifact/{uuid}` (needs the server). A second PR of the same task stays a plain link for now (state chips per PR is a separate task).
+353. **A Worker's conversation cut back to its last page while followed does not load the cut page back until the reader scrolls away from the end** (T-0271, follows 85).
+   - Cause of the thread moving up and down while a Worker works: following the end, a conversation past two pages (400 lines) is cut to its last page; with its turns folded what is left is short, its top comes within reach and the cut page loads straight back; the next line cuts it again. Seen in the user's recording as one frame of an "Earlier" turn.
+   - The rule is `topHeld` in shared/paging.ts. The "Show earlier messages" button and bookmarks still load it at once.
+   - Rejected: no cut at all (a long-followed thread keeps growing); drawing the Worker thread in pieces (the whole-thread redraw on a status change did not move it in the recording; left as is).
