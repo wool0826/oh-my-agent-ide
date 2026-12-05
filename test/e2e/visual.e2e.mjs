@@ -104,6 +104,9 @@ for (const theme of ['dark', 'light']) {
     await app.say(['@fake task - Update the changelog', '@@fake permission npm install left-pad'].join('\n'));
     await app.until("!!document.querySelector('#chat-tray .dec .kv dd.guess:not(.wait)')", 'the decision waiting, with its guessed reason');
     await freeze(app);
+    // The pointer rests on an empty corner, wherever the runner's own cursor is: a chat line under it shows its ring
+    // and buttons (a CI run had one on the line the tray's growth moved there).
+    await app.hover({ x: 3, y: 3 });
     const misses = [];
     const shot = (screen, clip) => look(app, `${screen}-${theme}`, misses, clip);
 

@@ -2448,7 +2448,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .dtray.open { grid-template-rows: 1fr; margin-bottom: 0; }
 /* clip, not hidden: a hidden box is a scroller, and a field typed into inside it keeps its caret at the start */
 .dtray-in { min-height: 0; overflow: clip; display: flex; flex-direction: column; box-shadow: inset 0 -.5px 0 var(--border-subtle); }
-.dtray-h { flex: none; display: flex; align-items: center; gap: var(--space-6); min-width: 0; padding: var(--space-8) var(--space-10) 0 var(--space-16); font-size: var(--fs-caption); color: var(--warning); }
+.dtray-h { flex: none; display: flex; align-items: center; gap: var(--space-6); min-width: 0; padding: 0 var(--space-10) 0 var(--space-16); font-size: var(--fs-caption); color: var(--warning); }
 .dtray-h > .sym { flex: none; font-size: var(--icon-sm); }
 .dtray-h > b { font-weight: 600; white-space: nowrap; }
 .dtray-h > .gap { flex: 1; }
@@ -2457,7 +2457,27 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .dtray-at { flex: none; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .dtray-box { min-height: 0; max-height: min(46vh, 420px); overflow-y: auto; overscroll-behavior: contain; padding: var(--space-8); }
 .dtray-box .ins-list { flex: none; }
-@media (prefers-reduced-motion: reduce) { .dtray { transition: none; } }
+/* Its height (T-0258, option A): the capsule on its top edge, the same as the dock's; a sized tray is that high and
+   grows and folds with its rows, a folded one is its head. A sized card spreads over the height (ui/tray.ts). */
+.dtray-grab { flex: none; position: relative; height: var(--space-8); cursor: ns-resize; touch-action: none; outline: none; }
+.dtray-grab::after { content: ''; position: absolute; top: 2px; left: 50%; width: 36px; height: 4px; translate: -50% 0; border-radius: var(--radius-full); background: transparent; transition: background var(--dur-fast) var(--ease-standard), width var(--dur-fast) var(--ease-out); }
+.dtray:hover .dtray-grab::after { background: var(--border-default); }
+.dtray .dtray-grab:hover::after { background: var(--border-strong); }
+.dtray .dtray-grab:focus-visible::after, .dtray.drag .dtray-grab::after { background: var(--accent); width: 56px; }
+.dtray-grab:focus-visible::after { outline: var(--focus-outline); outline-offset: 2px; }
+:root.tray-drag, :root.tray-drag * { cursor: ns-resize !important; user-select: none; }
+.dtray-fold svg { rotate: 90deg; transition: rotate var(--dur-fast) var(--ease-out); }
+.dtray.fold .dtray-fold svg { rotate: -90deg; }
+.dtray.fold .dtray-box { display: none; }
+.dtray.sized { height: 0; transition: grid-template-rows var(--dur-slow) var(--ease-standard), margin-bottom var(--dur-slow) var(--ease-standard), height var(--dur-slow) var(--ease-standard); }
+.dtray.sized.open { height: var(--tray-h); }
+.dtray.sized .dtray-box { flex: 1 1 auto; max-height: none; }
+.dtray.sized .dec { gap: var(--g, var(--space-8)); }
+.dtray.sized .dec > .btns { margin-top: auto; }
+.dtray.drag { transition: none; }
+/* A card's long values are whole here: the tray grows or scrolls instead. */
+.dtray :is(.dec.sel, .dec.full) :is(.q, .kv dd).clamp { display: block; -webkit-line-clamp: none; }
+@media (prefers-reduced-motion: reduce) { .dtray, .dtray.sized, .dtray-grab::after, .dtray-fold svg { transition: none; } }
 
 /* Above a composer's text: why the last send failed (L8). */
 .cerr { flex: 1 1 100%; display: flex; align-items: center; gap: var(--space-8); margin: var(--space-2) 0 0 calc(var(--space-6) - var(--space-16)); padding: var(--space-4) var(--space-10); border-radius: var(--radius-lg); background: var(--surface-sunken); box-shadow: var(--well); font-size: var(--fs-caption); min-width: 0; animation: rise-in var(--dur-base) var(--ease-out); }
