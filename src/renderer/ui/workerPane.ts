@@ -1,10 +1,10 @@
 // The work pane beside a Worker's conversation (chat option C, T-0254; it leads the view since option A of item 1 in
 // T-0261): Overview (the inspector as it was, with the Summary a press away), Activity (its tool calls by turn),
 // Changes (per file: the row opens its diff in the centre, the quote goes to the composer) and Files (sent and made).
-// The thread's turn chips and the log view are here too. The rules are in shared/toolActivity.ts and shared/workerTabs.ts.
+// The thread's turn chips are here too. The rules are in shared/toolActivity.ts and shared/workerTabs.ts.
 import type { DiffFile, Task, Worker, WorkerLogItem } from '../../shared/types';
-import { toolKind, toolNames, toolTurns, turnPlaces, turnTook, workerLogLines, type ToolCall, type ToolKind, type ToolTurn } from '../../shared/toolActivity';
-import { $, base, call, esc, pillTone, sym, t, task, ui, worker } from './core';
+import { callTime, toolKind, toolNames, toolTurns, turnPlaces, turnTook, type ToolCall, type ToolKind, type ToolTurn } from '../../shared/toolActivity';
+import { base, call, esc, pillTone, sym, t, task, ui } from './core';
 import { clock } from './chat';
 import type { Key } from '../../shared/i18n';
 import { wpTabOf, wpTabsFor, type WpTab } from '../../shared/workerTabs';
@@ -80,9 +80,14 @@ export function wpTabsHtml(w: Worker) {
 
 const emptyHtml = (icon: string, text: string) => `<div class="allclear"><svg class="big" aria-hidden="true"><use href="#${icon}"/></svg><b>${esc(text)}</b></div>`;
 
+/** How long an error the pill shows whole. */
+const PILL_MAX = 24;
+
 function callHtml(c: ToolCall) {
-  const st = c.err ? `<span class="pill"${pillTone('danger')} data-tip="${esc(c.err)}">${sym('s-alert')}${esc(c.err.length > 24 ? `${c.err.slice(0, 23)}…` : c.err)}</span>` : !c.end ? `<span class="sq-spin" role="img" aria-label="${esc(t('wp.running'))}"></span>` : '';
-  return `<div class="wp-call${c.err ? ' err' : ''}">${sym(KIND_ICON[toolKind(c.name)])}<b>${esc(c.name)}</b><span class="wp-arg" data-tip="${esc(c.summary)}">${esc(c.summary === c.name ? '' : c.summary)}</span>${st}</div>`;
+  const st = c.err ? `<span class="pill"${pillTone('danger')} data-tip="${esc(c.err)}">${sym('s-alert')}${esc(c.err.length > PILL_MAX ? `${c.err.slice(0, PILL_MAX - 1)}…` : c.err)}</span>` : !c.end ? `<span class="sq-spin" role="img" aria-label="${esc(t('wp.running'))}"></span>` : '';
+  // The whole error under the row when the pill had to cut it.
+  const err = c.err && c.err.length > PILL_MAX ? `<div class="wp-cerr">${esc(c.err)}</div>` : '';
+  return `<div class="wp-call${c.err ? ' err' : ''}">${sym(KIND_ICON[toolKind(c.name)])}<b>${esc(c.name)}</b><span class="wp-arg" data-tip="${esc(c.summary)}">${esc(c.summary === c.name ? '' : c.summary)}</span><small class="wp-tm">${esc(callTime(c, clock))}</small>${st}</div>${err}`;
 }
 
 function turnMeta(tr: ToolTurn) {
@@ -143,22 +148,6 @@ export function turnBursts(w: Worker, log: WorkerLogItem[]): Map<number, ToolTur
 export function toolsKey(id: string) {
   const l = toolsOf(id), c = l[l.length - 1];
   return c ? `${l.length}:${c.id}:${c.end ?? ''}:${l.filter((x) => x.err).length}` : '';
-}
-
-/** The open Worker's conversation as plain lines with its tool calls (its composer's Log button). */
-export function renderWsLog(toEnd = false) {
-  const w = worker(ui.wSel);
-  const th = $('#ws-thread'), log = $('#ws-log'), btn = $('#ws-logbtn');
-  const on = ui.wsLog && ui.wTab === 'chat' && !!w;
-  if (ui.wTab === 'chat') th.hidden = on;
-  log.hidden = !on;
-  btn.setAttribute('aria-pressed', String(ui.wsLog));
-  btn.classList.toggle('on', ui.wsLog);
-  if (!on || !w) return;
-  const end = toEnd || log.scrollHeight - log.scrollTop - log.clientHeight < 80;
-  const text = workerLogLines(ui.logs.get(w.id) ?? [], toolsOf(w.id), clock).join('\n');
-  if (log.textContent !== text) log.textContent = text;
-  if (end) log.scrollTop = log.scrollHeight;
 }
 
 /** The text a quote of a changed file puts in the composer: "src/a.ts +3 −1". */

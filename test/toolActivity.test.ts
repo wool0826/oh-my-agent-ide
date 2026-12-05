@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TOOL_KEEP, TOOL_TEXT_MAX, addTool, editsEnded, endOpen, endTool, toolKind, toolNames, toolTurns, turnPlaces, turnTook, workerLogLines, type ToolCall } from '../src/shared/toolActivity';
+import { TOOL_KEEP, TOOL_TEXT_MAX, addTool, callTime, editsEnded, endOpen, endTool, toolKind, toolNames, toolTurns, turnPlaces, turnTook, type ToolCall } from '../src/shared/toolActivity';
 
 const at = (s: number) => new Date(Date.UTC(2026, 11, 4, 10, 0, s)).toISOString();
 const call = (id: string, turn: number, name: string, s: number, end?: number, err?: string): ToolCall =>
@@ -58,11 +58,11 @@ test('toolActivity: a turn\'s chip stands before the first line said after its l
   assert.deepEqual([...turnPlaces(lines, turns, true)].map(([i]) => i), [0, 1, 4]);
 });
 
-test('toolActivity: the log view has the conversation and the calls in time order, a run of calls kept together', () => {
-  const lines = workerLogLines(
-    [{ from: 'user', text: 'Fix it', ts: at(0) }, { from: 'worker', text: 'Done.', ts: at(9) }, { from: 'event', text: 'PR\nopened', ts: at(10) }],
-    [call('a', 1, 'Read', 2, 3), call('b', 1, 'Bash', 4, 6, 'exit 1')], (ts) => ts.slice(14, 19));
-  assert.deepEqual(lines, ['> Fix it', '', '  00:02  Read  a', '  00:04  Bash  b', '        ✗ exit 1', '', 'Done.', '', '  00:10  PR opened']);
+test('toolActivity: a call shows when it started and how long it took, only the start while it runs', () => {
+  const clock = (ts: string) => ts.slice(14, 19);
+  assert.equal(callTime(call('a', 1, 'Read', 2, 5), clock), '00:02 · 3.0s');
+  assert.equal(callTime(call('b', 1, 'Bash', 4), clock), '00:04');
+  assert.equal(callTime({ ...call('c', 1, 'Bash', 4), end: 'later' }, clock), '00:04');
 });
 
 test('toolActivity: a tool has a kind for its icon, for Claude and Codex names', () => {

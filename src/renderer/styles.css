@@ -585,6 +585,9 @@ a.prn:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus
 .wp-call .wp-arg { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: var(--fs-caption2); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wp-call .pill { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
 .wp-call .sq-spin { flex: none; }
+.wp-call .wp-tm { flex: none; font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.wp-cerr { padding: 0 var(--space-12) var(--space-8) calc(var(--space-12) + var(--space-8) + 1em); font-family: var(--font-mono); font-size: var(--fs-caption2); color: var(--danger-text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.wp-cerr + .wp-call { border-top: .5px solid var(--border-subtle); }
 .wp-file { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-4) var(--space-4) var(--space-4) var(--space-12); font-size: var(--fs-caption); }
 .wp-file + .wp-file, .wp-fl + .wp-fl { border-top: .5px solid var(--border-subtle); }
 .wp-fp { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-8); padding: 0; border: 0; background: none; font: inherit; color: var(--text-primary); text-align: left; cursor: pointer; }
@@ -598,7 +601,6 @@ a.prn:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus
 .wp-fl .nm { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wp-fl:hover .nm { text-decoration: underline; }
 .wp-fl:focus-visible { outline: var(--focus-outline); outline-offset: -2px; }
-.c-log { flex: 1; margin: 0; border-radius: 0; background: none; overflow-y: auto; padding: var(--space-12) var(--space-20) calc(var(--composer-h, 46px) + 30px); color: var(--text-secondary); }
 
 /* Event rows (T-0140, option A rows inside option C): icon, task id, short title, Worker, badge, time. A burst of them folds
    into one summary row that counts them by kind; what needs the user stays under the fold. */

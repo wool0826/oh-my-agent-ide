@@ -23,7 +23,7 @@ import { readReply } from '../shared/reply';
 import { restoreScreen, type Screen, type View, type WorkerFilter } from '../shared/history';
 import { wpTabOf } from '../shared/workerTabs';
 import { menuPlace } from '../shared/menu';
-import { addAuto, chatAll, renderChatLog, showPaneRows, cancelAddAuto, pickAutoField, addFiles, addMemo, editAuto, saveAuto, pasteFiles, askMemoDel, Box, checkAway, markSeen, olderChat, removeMemo, bindBranches, renderChat, renderChatInspector, renderChatTray, rootEl, renderChips, renderDispatcherStatus, tickDispatcher, saveSug, setAway, spendHtml, updateSendButton, visibleAutos, markDecision, decisionCard, tickDecisions } from './ui/chat';
+import { addAuto, chatAll, showPaneRows, cancelAddAuto, pickAutoField, addFiles, addMemo, editAuto, saveAuto, pasteFiles, askMemoDel, Box, checkAway, markSeen, olderChat, removeMemo, bindBranches, renderChat, renderChatInspector, renderChatTray, rootEl, renderChips, renderDispatcherStatus, tickDispatcher, saveSug, setAway, spendHtml, updateSendButton, visibleAutos, markDecision, decisionCard, tickDecisions } from './ui/chat';
 import { closeShortcuts, openShortcuts, shortcutsOpen } from './ui/shortcuts';
 import { bindQueueDrag, moveTask, queueKeys, queueMenuHtml } from './ui/queue';
 import { bindBoard, boardKeys, pickBoardCol, renderBoard } from './ui/board';
@@ -55,7 +55,7 @@ import { foldFiles, recheckFiles } from './ui/files';
 import { bindMarks, loadMarks, openMark, removeMark, toggleMark } from './ui/marks';
 import { besideKey, bindPanes, closePaneOf, keepPanes, openBesideOf, paneKey, renderPair, selectOther, toggleBesideKey } from './ui/split';
 import { bindDiffKeys, foldAll, goTo, setLayout, setSeen, showFocused, startFileComment, toggleFold, watchDiffWidth } from './ui/diffView';
-import { citeText, renderWsLog, staleDiff } from './ui/workerPane';
+import { citeText, staleDiff } from './ui/workerPane';
 import { editsEnded } from '../shared/toolActivity';
 import { closePublish, copyExport, exportMenuHtml, exportPartChanged, openPublish, publishGo, publishOpen, saveExport } from './ui/exportMd';
 import { closeSkillPr, openSkillPr, skillGo, skillNameTyped, skillPicked, skillPrOpen } from './ui/skillPr';
@@ -362,14 +362,11 @@ export async function act(el: HTMLElement, e: Event) {
     case 'sq-toggle': toggleSide(); break;
     // The side terminal (ui/terminal.ts).
     case 'tm-toggle': toggleTerm(); break;
-    case 'chat-log': ui.chatLog = !ui.chatLog; renderChatLog(true); if (!ui.chatLog) renderChat(true); break;
     case 'chat-evonly': {
       ui.chatEvOnly = !ui.chatEvOnly;
       const b = $('#chat-evbtn');
       b.setAttribute('aria-pressed', String(ui.chatEvOnly));
       b.classList.toggle('on', ui.chatEvOnly);
-      // The filter is for the thread: from the Log view it goes back to it.
-      if (ui.chatLog) { ui.chatLog = false; renderChatLog(true); }
       renderChat(true);
       break;
     }
@@ -686,7 +683,6 @@ export async function act(el: HTMLElement, e: Event) {
       input.setSelectionRange(input.value.length, input.value.length);
       break;
     }
-    case 'ws-log': ui.wsLog = !ui.wsLog; renderWsLog(true); if (!ui.wsLog) renderSession(true); break;
     case 'sum-scope': ui.sumScope = el.dataset.v === 'week' ? 'week' : 'worker'; renderSession(); break;
     case 'perm-filter': ui.permFilter = el.dataset.v === 'allowed' || el.dataset.v === 'denied' ? el.dataset.v : 'all'; renderSession(); break;
     case 'diff-refresh': ui.diffs.delete(id); renderSession(true); break;
@@ -1987,7 +1983,7 @@ export function init() {
     ui.tools.set(id, list);
     if (editsEnded(was, list)) staleDiff(id);
     if (ui.view !== 'worker') return;
-    if (ui.wSel === id) { renderSession(); renderWsLog(); if (ui.wpTab === 'activity') renderWorkerInspector(); }
+    if (ui.wSel === id) { renderSession(); if (ui.wpTab === 'activity') renderWorkerInspector(); }
     if (ui.pair?.id === id) renderPair();
   });
   ide.onOpenResult(gotoResult);

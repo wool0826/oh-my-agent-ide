@@ -9,7 +9,7 @@ import { askLine, lastFailed, plainStatus, stepText } from '../../shared/workerS
 import { dayWord, keepPick } from '../../shared/insPanes';
 import { handoutCounts, handoutFolded, handoutRuns, handoutState, isHandout, runTasks, taskPill, type HandoutState } from '../../shared/handouts';
 import { EV_KINDS, TONE_COLOR, evBadge, eventBlocks, isEventLine, type ChatEv, type EvBlock, type EvIcon, type EvTone } from '../../shared/chatEvents';
-import { chatLogLines, chipSplit, paneTaskOrder, type PaneTab } from '../../shared/workPane';
+import { chipSplit, paneTaskOrder, type PaneTab } from '../../shared/workPane';
 import { type Key } from '../../shared/i18n';
 import { hasSpend, spendVars, type Spend } from '../../shared/spend';
 import { cardLinks, linkify, type ReportLink } from '../../shared/linkify';
@@ -579,7 +579,6 @@ export function chatHasEarlier(all: ChatItem[]) {
 
 export function renderChat(force = false, older = false) {
   const s = S!;
-  renderChatLog();
   const th = $('#chat-thread');
   const nearBottom = th.scrollHeight - th.scrollTop - th.clientHeight < 80;
   const all = chatAll();
@@ -1294,20 +1293,6 @@ export function showPaneRows(ids: Set<string>) {
   }
   renderChatInspector();
   document.querySelector<HTMLElement>('#chat-ins .pane-hit')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-}
-
-/** The chat as plain lines (the composer's Log button, shared/workPane.ts): the thread steps aside for them. */
-export function renderChatLog(toEnd = false) {
-  const th = $('#chat-thread'), log = $('#chat-log'), btn = $('#chat-logbtn');
-  th.hidden = ui.chatLog;
-  log.hidden = !ui.chatLog;
-  btn.setAttribute('aria-pressed', String(ui.chatLog));
-  btn.classList.toggle('on', ui.chatLog);
-  if (!ui.chatLog) return;
-  const end = toEnd || log.scrollHeight - log.scrollTop - log.clientHeight < 80;
-  const text = chatLogLines(chatAll().filter((c) => !c.cleared), clock).join('\n');
-  if (log.textContent !== text) log.textContent = text;
-  if (end) log.scrollTop = log.scrollHeight;
 }
 
 /**
