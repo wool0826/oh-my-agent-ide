@@ -48,7 +48,7 @@ test('md: strikethrough, and only marked text is bold', () => {
   assert.equal(mdHtml('[~~gone~~](https://a.io)'), '<p><a tabindex="0" role="link" data-action="open-url" data-href="https://a.io" title="https://a.io"><s>gone</s></a></p>');
   // The full sample from the bug report: <b> wraps only the bold word and the heading.
   const h = mdHtml('## Title\n**bold**, *italic*, ~~strike~~, `code`, [link](https://x.dev) end.\n\n> quote\n\n1. one\n2. two\n   - nested\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n---\n\n```ts\nconst ok = true;\n```');
-  assert.deepEqual(h.match(/<b[^>]*>[^<]*<\/b>/g), ['<b class="mh">Title</b>', '<b>bold</b>']);
+  assert.deepEqual(h.match(/<b[^>]*>[^<]*<\/b>/g), ['<b class="mh h2">Title</b>', '<b>bold</b>']);
   assert.equal((h.match(/<b[\s>]/g) ?? []).length, (h.match(/<\/b>/g) ?? []).length);
   assert.match(h, /<s>strike<\/s>/);
   assert.match(h, /<li>two<ul><li>nested<\/li><\/ul><\/li>/);
@@ -73,7 +73,7 @@ test('md: italics, without touching snake_case, URLs or code', () => {
 
 test('md: everything is escaped, headings and code blocks still work', () => {
   assert.equal(mdHtml('<script>x</script>'), '<p>&lt;script&gt;x&lt;/script&gt;</p>');
-  assert.equal(mdHtml('## Title\nbody'), '<b class="mh">Title</b><p>body</p>');
+  assert.equal(mdHtml('## Title\nbody'), '<b class="mh h2">Title</b><p>body</p>');
   assert.equal(mdHtml('```ts\nconst a = 1 < 2;\n```'), '<pre>const a = 1 &lt; 2;</pre>');
   assert.equal(mdHtml('one\ntwo\n\nthree'), '<p>one<br>two</p><p>three</p>');
 });

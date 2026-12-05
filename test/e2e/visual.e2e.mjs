@@ -1,5 +1,5 @@
 // Screen comparison: the main screens (chat, the same with the left sidebar as a rail, Workers, Notifications, the
-// board, settings, palette) in the dark and the light theme,
+// board, settings, palette, the document viewer) in the dark and the light theme,
 // drawn with fake agents, fixed data and a stopped clock at a fixed size, against the pictures in test/e2e/visual/.
 // Fonts draw differently on each system, so the pictures are of one system (BASE_OS) and the flows run only there;
 // CI runs them as their own job (visual), and `npm run e2e` leaves them out. Run with `npm run e2e:visual`; after a change that is meant to change the
@@ -151,6 +151,21 @@ for (const theme of ['dark', 'light']) {
     await app.key('KeyK', 'k', 75, process.platform === 'darwin' ? 4 : 2);
     await app.until("document.activeElement?.id === 'cmdk-q'", 'the palette');
     await shot('palette');
+    await app.key('Escape', 'Escape', 27);
+    await app.until("document.activeElement?.id !== 'cmdk-q'", 'the palette closed');
+
+    // The document viewer (T-0267): a reported .md file opened with Ctrl/⌘+click on its chip, beside the chat.
+    const dir = path.join(app.home, 'out');
+    fs.mkdirSync(dir, { recursive: true });
+    const doc = path.join(dir, 'release-notes.md');
+    fs.writeFileSync(doc, '# Release notes 0.7.0\n\n## Added\n\n- A document viewer beside the chat\n- **Find** in a document\n\n## Fixed\n\n- The tray keeps its height\n\n```\nnpm run e2e\n```\n');
+    await app.say(['@fake task - Draft the notes', '@@fake result Drafted them.', `@@fake file ${doc}`].join('\n'));
+    await app.until("!!document.querySelector('#chat-thread .fchip[data-path$=\"release-notes.md\"]')", 'the notes chip');
+    await app.evaluate(`document.querySelector('#chat-thread .fchip[data-path$="release-notes.md"]').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...(window.ide.platform === 'darwin' ? { metaKey: true } : { ctrlKey: true }) })); return 1;`);
+    await app.until("!!document.querySelector('#viewer:not([hidden]) .vw-md .mh')", 'the notes in the viewer');
+    await app.hover({ x: 3, y: 3 });
+    // The panel alone: the chat beside it shows the file's path, which differs from run to run.
+    await shot('viewer', '#viewer');
 
     assert.deepEqual(misses, [], `Screens that look different; their pictures are in ${OUT_DIR}`);
   });

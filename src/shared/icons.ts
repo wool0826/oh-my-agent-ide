@@ -91,6 +91,13 @@ export const ICONS: Record<string, Icon> = {
   's-side-l': { body: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M9 4.5v15"/>' },
   's-side-r': { body: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M15 4.5v15"/>' },
   's-search': { body: '<circle cx="11" cy="11" r="6.5"/><path d="M15.7 15.7l4.8 4.8"/>' },
+  // The document viewer (T-0267): a document in a panel, rendered or source, line wrap, an HTML page, the sandbox.
+  's-viewer': { body: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M13 4.5v15M15.5 9h3M15.5 12h3"/>' },
+  's-eye': { body: '<path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/>' },  // Lucide eye
+  's-code': { body: '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>' },  // Lucide code
+  's-wrap': { body: '<path d="M4 6h16M4 12h13a3 3 0 0 1 0 6h-4M4 18h5"/><path d="m15 16-2 2 2 2"/>' },
+  's-html': { body: '<path d="M6 5a2 2 0 0 1 2-2h6l4.5 4.5V19a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z"/><path d="M14 3v4.5h4.5"/><path d="m10.5 12-2 2.25 2 2.25M13.5 12l2 2.25-2 2.25"/>' },
+  's-shield': { body: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>' },  // Lucide shield-check
   'e-closed': { body: '<circle cx="6" cy="6" r="3"/><path d="M6 9v12"/><path d="m21 3-6 6"/><path d="m21 9-6-6"/><path d="M18 11.5V15"/><circle cx="18" cy="18" r="3"/>' },  // Lucide git-pull-request-closed
   'e-started': { body: '<polygon points="6 3 20 12 6 21 6 3"/>' },  // Lucide play
   'e-queued': { body: '<path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/>' },  // Lucide hourglass

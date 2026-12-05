@@ -72,7 +72,7 @@ flow('the Files tab lists the files Workers reported by task, folds and searches
   await app.until(`document.querySelectorAll('${ROWS}').length === 4`, 'every file again');
   await app.evaluate(`const r = document.querySelector('${ROWS}[data-path$="notes.md"]').getBoundingClientRect(); document.querySelector('${ROWS}[data-path$="notes.md"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 10 }))`);
   await app.until("!document.querySelector('#ctxmenu').hidden", 'the row\'s menu');
-  assert.deepEqual(await app.evaluate("[...document.querySelectorAll('#ctxmenu .menu-item span')].map((s) => s.textContent)"), ['Open', await app.evaluate("document.querySelector('#chat-ins .frow .f-act').getAttribute('aria-label')"), 'Copy path', 'Go to the result']);
+  assert.deepEqual(await app.evaluate("[...document.querySelectorAll('#ctxmenu .menu-item span')].map((s) => s.textContent)"), ['Open', 'Open in viewer', await app.evaluate("document.querySelector('#chat-ins .frow .f-act').getAttribute('aria-label')"), 'Copy path', 'Go to the result']);
   const taskId = await app.evaluate(`document.querySelector('${ROWS}[data-path$="notes.md"]').dataset.task`);
   await app.click('#ctxmenu [data-action="file-result"]');
   await app.until(`const th = document.querySelector('#chat-thread'), c = th.querySelector('.attach[data-task="${taskId}"]'); if (!c) return false; const a = c.getBoundingClientRect(), b = th.getBoundingClientRect(); return a.bottom > b.top && a.top < b.bottom;`, 'the task result in view in the chat');

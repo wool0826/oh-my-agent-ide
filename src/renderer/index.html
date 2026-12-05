@@ -146,6 +146,9 @@
   <!-- board (14A): no right sidebar of its own -->
   <main class="content view" data-view="board" id="board-main" aria-label="Board" data-i18n-aria="nav.board" hidden></main>
   <div class="rz nodrag" id="rz-ins" role="separator" aria-label="Resize the sidebar" data-i18n-aria="aria.resize" aria-orientation="vertical" aria-controls="chat-ins wk-ins repo-ins mem-ins" tabindex="0"></div>
+  <!-- The document viewer (T-0267, ui/viewer.ts): beside the chat, or in its place in a narrow window. -->
+  <div class="rz nodrag" id="rz-viewer" role="separator" aria-label="Resize the sidebar" data-i18n-aria="aria.resize" aria-orientation="vertical" aria-controls="viewer" tabindex="0" hidden></div>
+  <section class="viewer" id="viewer" aria-label="Document viewer" data-i18n-aria="viewer.region" hidden></section>
 </div>
 
 <div class="settings-win" id="sheet" role="dialog" aria-modal="true" hidden></div>

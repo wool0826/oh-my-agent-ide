@@ -120,8 +120,9 @@ function blockLines(lines: string[]): string {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (!line.trim()) { flush(); continue; }
-    const head = line.match(/^#{1,6} +(.+)$/);
-    if (head) { flush(); out.push(`<b class="mh">${spans(head[1])}</b>`); continue; }
+    const head = line.match(/^(#{1,6}) +(.+)$/);
+    // The level is a class too: the chat draws all alike, the document viewer (T-0267) by level.
+    if (head) { flush(); out.push(`<b class="mh h${head[1].length}">${spans(head[2])}</b>`); continue; }
     if (HR.test(line)) { flush(); out.push('<hr>'); continue; }
     // A quote: its lines without "> ", as blocks of their own (lists, nested quotes).
     if (QUOTE.test(line)) {
