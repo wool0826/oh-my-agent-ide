@@ -44,6 +44,7 @@ import { fixToolPath } from './toolpath';
 import { beginRun, installCrashHandlers, noticeLastRun, watchWindow } from './crash';
 import { lightsPosition, windowButtons, windowColors } from '../shared/theme';
 import { activeTheme, findTheme, lookOf } from '../shared/themes';
+import { nextZoomLevel, zoomKey } from '../shared/zoomKeys';
 import { SHOT_SCHEME } from '../shared/shots';
 import { serveShots } from './shots';
 import { keepWindowPlace, windowPlace } from './windowPlace';
@@ -207,6 +208,13 @@ function createWindow() {
   // Setting the position again makes Electron send the lights' box to the page now, not at the next resize.
   win.on('leave-full-screen', () => { if (mac && win) win.setWindowButtonPosition(lightsPosition(win.webContents.getZoomFactor())); sendFullScreen(); });
   win.webContents.on('did-finish-load', sendFullScreen);
+  // Ctrl/Cmd with + or =, - and 0 zoom the page: the default menu's zoom in missed Ctrl+= and Ctrl++ (zoomKeys.ts).
+  win.webContents.on('before-input-event', (e, input) => {
+    const k = zoomKey(input, process.platform);
+    if (!k || !win) return;
+    e.preventDefault();
+    win.webContents.setZoomLevel(nextZoomLevel(win.webContents.getZoomLevel(), k));
+  });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/.test(url)) void shell.openExternal(url);
     return { action: 'deny' };
