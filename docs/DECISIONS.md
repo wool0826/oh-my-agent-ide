@@ -1986,3 +1986,10 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
    - `test/e2e/no-dialogs.cjs` makes every window of a test launch fully transparent, without a taskbar button, with `focus()` doing nothing and `show()` showing it inactive; the tests drive the page through the debugging port, so nothing else changes.
    - The screen comparison keeps its window drawn, off the screen (`still.cjs`), and now moves it there after the app has placed it where the last run left it.
    - Rejected: a hidden window (Chromium stops drawing and throttling changes what the flows see).
+347. **A Worker's Summary is a list of its tasks beside the picked one's detail, and the inspector's Tasks list a row a task** (T-0287; the user chose option C of the T-0286 mock-ups; changes 319 and 344 on this screen).
+   - Summary: the six total tiles become one line of label and value (the cost alone, "API-equivalent estimate" on hover); under it the tasks in groups (In progress, Stopped, Done; newest first) and the detail of one as a table: Result, PRs, Files, Links when it has any, Time, Spend, Asked, Permissions when it took any.
+   - The mock-up had two groups; a failed, stopped or cancelled task needs a place, so "Stopped" is listed between them, only when there is one. The newest task of the first group is picked until the user picks another (`shared/taskList.ts`).
+   - A state is an icon in front of the title (named for a screen reader and on hover), the selected row a 2px ring.
+   - Tasks list: a row a task with its id, its age, its PR numbers and its links on one line, in the same groups. A row opens the Summary on that task. The report's summary, the file links and the PR chips with their Merge button are no longer repeated there: they are in the detail. Cancel for a waiting task stays, as an icon button; the allowances of a running task stay under its row.
+   - The week view keeps its tiles: the mock-up did not cover it.
+   - Rejected: a table of tasks (option A) and reordered cards (option B), which the user did not choose.

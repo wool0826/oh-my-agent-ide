@@ -208,6 +208,8 @@ export const ui = {
   wTab: 'chat' as 'chat' | 'changes' | 'summary',
   /** The Summary tab shows the open Worker's tasks or the last seven days of every Worker's, and which permission decisions. */
   sumScope: 'worker' as 'worker' | 'week',
+  /** The task whose detail a Worker's Summary shows, by Worker; the first one listed until one is picked (shared/taskList.ts). */
+  sumTask: new Map<string, string>(),
   permFilter: 'all' as PermFilter,
   diffs: new Map<string, DiffView | 'loading' | null>(),
   /** Files folded or opened by hand ("wid:path" → open); the rest are open until marked seen (item 10A). */

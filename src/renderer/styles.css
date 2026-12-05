@@ -721,9 +721,9 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .linkbtn:focus-visible { outline: var(--focus-outline); outline-offset: 1px; border-radius: var(--radius-xs); }
 /* A link that stands in a row or a meta line is one text line high. It keeps its look, and what takes the click
    is 24px high and at least as wide. Links inside the sentences of a message keep the line's height. */
-:is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .sh-cwd,
+:is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .tli a[role="link"], .sh-cwd,
   a[data-action="reveal"], a[data-action="open-settings"], a[data-action="open-chat"], a[data-action^="shell-"]) { position: relative; }
-:is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .sh-cwd,
+:is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .tli a[role="link"], .sh-cwd,
   a[data-action="reveal"], a[data-action="open-settings"], a[data-action="open-chat"], a[data-action^="shell-"])::after { content: ''; position: absolute; left: 50%; top: 50%; width: 100%; min-width: 24px; height: 24px; translate: -50% -50%; }
 
 /* The chat's icon rail (T-0229, ui/rail.ts): one button an item, its groups between hairlines, the panel's button at
@@ -1787,7 +1787,6 @@ b.minus { color: var(--diff-del-text); font-weight: 600; }
 .prs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6) var(--space-8); min-width: 0; }
 .prs .prchip { margin-right: 0; }
 .pru { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); min-width: 0; }
-.mini .nz { display: flex; flex-direction: column; gap: var(--space-4); margin-top: var(--space-4); }
 
 /* Reduce transparency (macOS accessibility, Windows transparency effects off): tokens.css swaps every surface for
    its solid twin, drops the sheen and the wash, and sets the blur tokens to none, so nothing is needed here. */
@@ -2022,10 +2021,43 @@ main.view:not([hidden]) > :not(.composer):not(.wk-session), .wk-session:not([hid
 .sum-stat { padding: var(--space-10) var(--space-12); border-radius: var(--radius-lg); background: var(--surface-card); box-shadow: var(--rim); display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .sum-stat small { font-size: var(--fs-caption2); color: var(--text-secondary); }
 .sum-stat b { font-size: var(--fs-body); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sum-task { border-radius: var(--radius-xl); background: var(--surface-card); box-shadow: var(--rim); display: flex; flex-direction: column; }
-.sum-task header { display: flex; align-items: baseline; gap: var(--space-8); }
-.sum-task header b { flex: 1; min-width: 0; font-size: var(--fs-body); font-weight: 600; overflow-wrap: anywhere; }
+/* The totals on one line (T-0287): a label and its value each, wrapping when the column is narrow. */
+.sum-facts { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-20); padding: 0 var(--space-2); }
+.sum-fact { display: flex; align-items: baseline; gap: var(--space-6); min-width: 0; white-space: nowrap; }
+.sum-fact small { font-size: var(--fs-caption2); color: var(--text-secondary); }
+.sum-fact b { min-width: 0; font-size: var(--fs-body); font-weight: 600; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
+/* The tasks beside the picked one's detail; in a narrow middle column the detail goes under the list. */
+.sum-md { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: var(--space-10); align-items: start; }
+@container (max-width: 640px) { .sum-md { grid-template-columns: minmax(0, 1fr); } }
+:is(.sum-list, .ins-tasks) .lst-h { display: flex; justify-content: space-between; padding: var(--space-8) var(--space-10) var(--space-4); font-variant-numeric: tabular-nums; }
+/* A task as a row, here and in the inspector's Tasks list: its state icon, its title, one line under it. Selected is a ring, never a fill. */
+.tli { display: grid; grid-template-columns: var(--icon-lg) minmax(0, 1fr) auto; gap: 1px var(--space-8); align-items: center; width: calc(100% - var(--space-8)); margin: 0 var(--space-4) var(--space-4); padding: var(--space-6); border: 0; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; text-align: left; cursor: default; }
+.tli:hover { background: var(--surface-hover); }
+.tli.sel { box-shadow: inset 0 0 0 2px var(--accent); }
+.tli:focus-visible { outline: var(--focus-outline); outline-offset: -2px; }
+.tli > b { grid-column: 2; font-size: var(--fs-body); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tli > .btn { grid-column: 3; grid-row: 1; }
+.tli > small { grid-column: 2 / -1; font-size: var(--fs-caption2); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.tli a[role="link"] { color: var(--text-link); cursor: pointer; }
+.tst { flex: none; display: grid; place-items: center; }
+.sum-task { min-width: 0; padding: var(--space-12); border-radius: var(--radius-xl); background: var(--surface-card); box-shadow: var(--rim); display: flex; flex-direction: column; gap: var(--space-10); }
+.sum-task header { display: flex; align-items: center; gap: var(--space-8); }
+.sum-task header b { flex: 1; min-width: 0; font-size: var(--fs-headline); font-weight: 600; overflow-wrap: anywhere; }
+.sum-task header small { flex: none; font-size: var(--fs-caption2); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .sum-task header .pill { flex: none; }
+/* The detail as a table, a label and its value a row, like the inspector's. */
+.sum-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); margin: 0; border-radius: var(--radius-md); box-shadow: var(--rim); }
+.sum-kv > * { margin: 0; min-width: 0; padding: var(--space-8) var(--space-10); }
+.sum-kv > :nth-child(n+3) { border-top: .5px solid var(--border-subtle); }
+.sum-kv dt { min-width: 72px; font-size: var(--fs-caption); color: var(--text-secondary); }
+.sum-kv dd { display: flex; flex-direction: column; gap: var(--space-6); }
+.sum-kv dd.sum-report { display: block; }
+.sum-kv dd > small { font-size: var(--fs-caption2); color: var(--text-tertiary); }
+.sum-kv :is(.rfiles, .shots) { margin-top: 0; }
+.sum-kv .shots { max-width: 320px; }
+.sum-kv .sum-ask summary { width: auto; max-width: 100%; }
+.sum-kv .sum-ask summary span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sum-kv .sum-ask[open] > summary span { display: none; }
 .sum-meta { font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 /* The disclosure uses the app's chevron, not the browser's triangle. */
 .sum-ask summary { display: flex; align-items: center; gap: var(--space-6); width: max-content; min-height: var(--control-sm); list-style: none; font-size: var(--fs-caption); color: var(--text-secondary); cursor: pointer; border-radius: var(--radius-xs); }
@@ -2038,9 +2070,9 @@ main.view:not([hidden]) > :not(.composer):not(.wk-session), .wk-session:not([hid
 .sum-report { font-size: var(--fs-body); line-height: var(--lh-body); user-select: text; overflow-wrap: anywhere; }
 .sum-report p + p { margin-top: var(--space-6); }
 .sum-report ul, .sum-report ol { margin: var(--space-4) 0; padding-left: var(--space-20); }
-.sum-task .spend { font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.sum-task .spend { font-variant-numeric: tabular-nums; }
 /* The look back (T-0108 option A): the Worker / week switch, each task's time line, permission decisions, the week's lists. */
-#ws-sum { container-type: inline-size; }
+#ws-sum, #wp-sum { container-type: inline-size; }
 .seg-h { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
 .tline { display: flex; gap: 1px; height: 6px; border-radius: var(--radius-full); overflow: hidden; background: var(--surface-track); min-width: 0; }
 .tline > i { display: block; min-width: 2px; }

@@ -115,12 +115,6 @@ export function prChip(p: TaskPr<Task>) {
   return st ? `<span class="pru">${chip}${st}</span>` : chip;
 }
 
-/** A task's PRs under their label, as wrapping chips, open ones first: the Worker's narrow Tasks list. */
-export function prsZoneHtml(x: Task) {
-  const prs = taskPrs(x, S?.tasks ?? []);
-  return prs.length ? `<div class="nz"><span class="zl">${esc(t('res.prs', { n: prs.length }))}</span><div class="prs">${prs.map(prChip).join('')}</div></div>` : '';
-}
-
 /**
  * What a result carries, drawn the same on its chat card, its inbox row and the Worker's summary (decision 232): its
  * files (screenshots as before/after pairs with switches, the others as chips), its links (its PR, then the URLs its

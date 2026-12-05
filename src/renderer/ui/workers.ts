@@ -13,6 +13,8 @@ import { lastLines } from '../../shared/runOutput';
 import { workerPort } from '../../shared/runEnv';
 import type { Checkpoint } from '../../shared/checkpoints';
 import { taskMinutes, workerTotals } from '../../shared/workerSummary';
+import { groupTasks, pickedTask, taskGlyph, type TaskGroup } from '../../shared/taskList';
+import { taskPrs } from '../../shared/taskPrs';
 import { scopeHtml, taskPermsHtml, taskTimeHtml, weekHtml, workerRetroStats } from './retro';
 import { openSplitHtml } from './openWith';
 import { composerAnswers, workerDecisions } from '../../shared/inbox';
@@ -22,7 +24,7 @@ import { stepView, type StepView } from '../../shared/steps';
 import { askLine, plainStatus, stateCounts, workerLine, workerState, type WorkerState } from '../../shared/workerState';
 import { PAGE, threadStart } from '../../shared/paging';
 import { type WorkerFilter } from '../../shared/history';
-import { decisionHint, decisionHtml, prsZoneHtml, trayHeadHtml, reportLinkHtml, resultFoot, resultParts, tickDecisions, updateSendButton, zonesHtml } from './chat';
+import { decisionHint, decisionHtml, trayHeadHtml, reportLinkHtml, resultParts, tickDecisions, updateSendButton } from './chat';
 import { linkUrl, linkify, reportLinks, shortUrls } from '../../shared/linkify';
 import { openPop } from './controls';
 import { layerClose, layerOpen } from './layer';
@@ -302,37 +304,60 @@ export function renderSummary(w: Worker, root = $('#ws-sum')) {
   const tasks = w.taskIds.map((id) => task(id)).filter((x): x is Task => !!x);
   if (!tasks.length) { root.innerHTML = `${scope}<div class="empty-view"><b>${t('sum.none')}</b></div>`; return; }
   const tot = workerTotals(tasks);
-  const stat = (label: string, parts: string[]) => `<div class="sum-stat"><small>${label}</small><b>${parts.filter(Boolean).join(' · ') || '–'}</b></div>`;
-  const stats = [
-    stat(t('sum.tasks'), [tot.done ? t('sum.done', { n: tot.done }) : '', tot.open ? t('sum.open', { n: tot.open }) : '', tot.failed ? t('sum.failed', { n: tot.failed }) : '']),
-    stat(t('sum.prs'), [tot.prsOpen ? t('sum.prOpen', { n: tot.prsOpen }) : '', tot.prsMerged ? t('sum.prMerged', { n: tot.prsMerged }) : '']),
-    stat(t('sum.files'), [tot.files ? String(tot.files) : '']),
-    stat(t('sum.spend'), [hasSpend(tot.spend) ? t('spend.cost', spendVars(tot.spend)) : '']),
-  ].join('') + workerRetroStats(tasks);
-  const cards = tasks.slice().reverse().map((x) => {
-    const mins = taskMinutes(x);
-    const sv = stepView(x);
-    const meta = [x.finishedAt ? hhmm(x.finishedAt) : x.startedAt ? hhmm(x.startedAt) : '', mins !== null ? t('sum.took', { t: tookText(mins) }) : '', sv ? t('sum.steps', { done: sv.done, total: sv.total }) : ''].filter(Boolean).join(' · ');
-    const parts = resultParts(x, null, `sum:${x.id}`);
-    const tn = x.status === 'failed' && !x.stopped ? 'danger' : x.status === 'running' ? 'accent' : x.status === 'pr_open' ? 'pr-open' : x.status === 'done' ? 'success' : '';
-    // The result card's zones (decision 319); what was asked and the permissions it took fold inside the body.
-    return `<article class="sum-task" data-task="${esc(x.id)}">${zonesHtml({
-      head: `<header><b>${esc(x.id)} ${esc(x.title)}</b><span class="pill"${pillTone(tn)}>${taskLabel(x)}</span></header>${meta ? `<small class="sum-meta">${esc(meta)}</small>` : ''}${taskTimeHtml(x)}`,
-      body: `<details class="sum-ask"><summary><svg aria-hidden="true"><use href="#s-chev"/></svg>${t('sum.asked')}</summary><div class="sum-prompt">${esc(x.prompt.trim())}</div></details>${x.summary ? `<div class="sum-report">${md(x.summary)}</div>` : ''}${taskPermsHtml(x)}`,
-      files: parts.files,
-      prs: parts.prs,
-      links: parts.links,
-      foot: resultFoot('', parts.spend),
-    }, { files: parts.nFiles, prs: parts.nPrs, links: parts.nLinks })}</article>`;
-  }).join('');
+  // The totals on one line, a label and its value each (T-0287); the cost alone, what it is an estimate of on hover.
+  const fact = (label: string, parts: string[], tip = '') => `<div class="sum-fact"${tip ? ` data-tip="${esc(tip)}"` : ''}><small>${label}</small><b>${parts.filter(Boolean).join(' · ') || '–'}</b></div>`;
+  const facts = [
+    fact(t('sum.tasks'), [tot.done ? t('sum.done', { n: tot.done }) : '', tot.open ? t('sum.open', { n: tot.open }) : '', tot.failed ? t('sum.failed', { n: tot.failed }) : '']),
+    fact(t('sum.prs'), [tot.prsOpen ? t('sum.prOpen', { n: tot.prsOpen }) : '', tot.prsMerged ? t('sum.prMerged', { n: tot.prsMerged }) : '']),
+    fact(t('sum.files'), [tot.files ? String(tot.files) : '']),
+    fact(t('sum.spend'), [hasSpend(tot.spend) ? spendVars(tot.spend).cost : ''], hasSpend(tot.spend) ? t('spend.cost', spendVars(tot.spend)) : ''),
+  ].join('') + workerRetroStats(tasks, (label, value) => fact(label, [esc(value)]));
+  // The tasks under their groups on one side, the picked one's detail on the other.
+  const x = pickedTask(tasks, ui.sumTask.get(w.id))!;
+  const list = groupTasks(tasks).map((g) => `<div class="lst-h"><span>${t(TASK_GROUP_KEY[g.group])}</span><span>${g.tasks.length}</span></div>${g.tasks.map((y) => {
+    const at = y.finishedAt ?? y.startedAt ?? y.createdAt;
+    return `<button type="button" class="tli${y.id === x.id ? ' sel' : ''}" data-action="sum-task" data-wid="${esc(w.id)}" data-id="${esc(y.id)}"${y.id === x.id ? ' aria-current="true"' : ''}>${taskIcon(y)}<b>${esc(y.title)}</b><small>${esc(`${y.id} · ${hhmm(at)}`)}</small></button>`;
+  }).join('')}`).join('');
+  const mins = taskMinutes(x);
+  const sv = stepView(x);
+  const meta = [x.finishedAt ? hhmm(x.finishedAt) : x.startedAt ? hhmm(x.startedAt) : '', mins !== null ? t('sum.took', { t: tookText(mins) }) : '', sv ? t('sum.steps', { done: sv.done, total: sv.total }) : ''].filter(Boolean).join(' · ');
+  const parts = resultParts(x, null, `sum:${x.id}`);
+  const sp = hasSpend(x.spend) ? spendVars(x.spend) : null;
+  const spend = sp ? `<span class="spend" data-tip="${esc([t('spend.cost', sp), t('spend.tokens', sp), t('spend.tip', sp)].join('\n'))}">${esc(sp.cost)}</span>` : '';
+  const tn = x.status === 'failed' && !x.stopped ? 'danger' : x.status === 'running' ? 'accent' : x.status === 'pr_open' ? 'pr-open' : x.status === 'done' ? 'success' : '';
+  const none = '<small>–</small>';
+  const row = (label: string, value: string, cls = '') => `<dt>${label}</dt><dd${cls ? ` class="${cls}"` : ''}>${value}</dd>`;
+  const time = `${taskTimeHtml(x)}${meta ? `<small class="sum-meta">${esc(meta)}</small>` : ''}`;
+  const perms = taskPermsHtml(x);
+  // A label and its value a row, as the inspector's table reads: what came of it first, what was asked last.
+  const detail = `<article class="sum-task" data-task="${esc(x.id)}">
+    <header>${taskIcon(x)}<b>${esc(x.title)}</b><small>${esc(x.id)}</small><span class="pill"${pillTone(tn)}>${taskLabel(x)}</span></header>
+    <dl class="sum-kv">
+      ${row(t('sum.result'), x.summary ? md(x.summary) : none, 'sum-report')}
+      ${row(t('sum.prs'), parts.prs || none, 'rsec-prs')}
+      ${row(t('sum.files'), parts.files || none, 'rsec-files')}
+      ${parts.links ? row(t('sum.links'), parts.links, 'rsec-links') : ''}
+      ${row(t('sum.time'), time || none)}
+      ${row(t('sum.spend'), spend || none)}
+      ${row(t('sum.asked'), `<details class="sum-ask"><summary><svg aria-hidden="true"><use href="#s-chev"/></svg><span>${esc(oneLine(x.prompt, 120))}</span></summary><div class="sum-prompt">${esc(x.prompt.trim())}</div></details>`)}
+      ${perms ? row(t('sum.perms'), perms) : ''}
+    </dl></article>`;
   // Folds stay open over a re-render: each by its task and its place on the card.
   const foldKey = (d: HTMLDetailsElement) => { const a = d.closest('article'); return `${a?.dataset.task}:${a ? [...a.querySelectorAll('details')].indexOf(d) : -1}`; };
   keepScroll(root, () => {
     const open = new Set([...root.querySelectorAll<HTMLDetailsElement>('details[open]')].map(foldKey));
-    root.innerHTML = `${scope}<div class="sum-stats">${stats}</div>${cards}`;
+    const focus = root.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.id : undefined;
+    root.innerHTML = `${scope}<div class="sum-facts">${facts}</div><div class="sum-md"><div class="group sum-list">${list}</div>${detail}</div>`;
     root.querySelectorAll<HTMLDetailsElement>('details').forEach((d) => { if (open.has(foldKey(d))) d.open = true; });
+    // A row picked with the keyboard keeps the focus over the redraw.
+    if (focus) root.querySelector<HTMLElement>(`.tli[data-id="${CSS.escape(focus)}"]`)?.focus();
   });
 }
+
+const TASK_GROUP_KEY: Record<TaskGroup, Key> = { open: 'sum.gOpen', stopped: 'sum.gStopped', done: 'sum.gDone' };
+
+/** A task's state as the icon in front of its title, named for a screen reader and on hover. */
+const taskIcon = (x: Task) => `<span class="tst" role="img" aria-label="${esc(taskLabel(x))}" data-tip="${esc(taskLabel(x))}">${ic(taskGlyph(x))}</span>`;
 
 /** "Put the files back to 14:02?" under the Changes tab's header, once a checkpoint is picked. */
 export function ckptAskHtml(w: Worker) {
@@ -568,6 +593,26 @@ export function planCardHtml(x: Task | null | undefined, failed = false) {
     <ol class="group plan-steps">${rows}</ol>`;
 }
 
+/**
+ * The inspector's Tasks list (T-0287): the Worker's tasks under the Summary's groups, a row each with its state icon,
+ * title and one line (id, age, its PRs and links). A row opens the task in the Summary; its ring shows while that is up.
+ */
+function insTasksHtml(w: Worker, tasks: Task[]) {
+  if (!tasks.length) return `<div class="mini"><span>${t('none')}</span></div>`;
+  const picked = ui.wTab === 'summary' && ui.sumScope === 'worker' ? pickedTask(tasks, ui.sumTask.get(w.id))?.id : null;
+  return groupTasks(tasks).map((g) => `<div class="lst-h"><span>${t(TASK_GROUP_KEY[g.group])}</span><span>${g.tasks.length}</span></div>${g.tasks.map((x) => {
+    const bits = [
+      esc(x.id),
+      esc(ago(x.finishedAt ?? x.startedAt ?? x.createdAt)),
+      x.planFirst && !x.planApproved ? t('plan.badge') : '',
+      ...taskPrs(x, S?.tasks ?? []).map((p) => `<a tabindex="0" role="link" data-action="open-url" data-href="${esc(p.url)}" data-tip="${esc(p.url)}">#${p.num}</a>`),
+      ...reportLinks((x.links ?? []).join('\n'), [x.prUrl]).filter((l) => l.kind !== 'pr').map(reportLinkHtml),
+    ].filter(Boolean).join(' · ');
+    const cancel = isQueued(x) ? `<button type="button" class="btn btn-icon btn-sm" data-action="task-cancel" data-id="${esc(x.id)}" aria-label="${esc(t('cancel.task'))}" data-tip="${esc(t('cancel.task'))}">${sym('s-x')}</button>` : '';
+    return `<div class="tli${x.id === picked ? ' sel' : ''}" role="button" tabindex="0" data-action="ins-task" data-id="${esc(x.id)}"${x.id === picked ? ' aria-current="true"' : ''}>${taskIcon(x)}<b>${esc(x.title)}</b>${cancel}<small>${bits}</small></div>${grantsHtml(x) ? `<div class="mini">${grantsHtml(x)}</div>` : ''}`;
+  }).join('')}`).join('');
+}
+
 export function renderWorkerInspector() {
   const root = $('#wk-ins');
   const w = worker(ui.wSel);
@@ -578,7 +623,7 @@ export function renderWorkerInspector() {
     root.innerHTML = `<div class="allclear"><svg class="big" aria-hidden="true"><use href="#s-cpu"/></svg><b>${t('wk.pickTitle')}</b></div>`;
     return;
   }
-  const tasks = w.taskIds.map((id) => task(id)).filter(Boolean).reverse() as Task[];
+  const tasks = w.taskIds.map((id) => task(id)).filter(Boolean) as Task[];
   const cur = workerTask(w) ?? undefined;
   renderComposerDecision();
   const failed = workerState(w, cur) === 'failed';
@@ -605,7 +650,7 @@ export function renderWorkerInspector() {
     </div>
     ${runHtml(w)}
     <div class="ins-h"><b role="heading" aria-level="2">${t('wk.tasks')}</b><small>${tasks.length}</small></div>
-    <div class="group">${tasks.map((x) => `<div class="mini"><b>${esc(x.id)} ${esc(x.title)}</b><span>${taskLabel(x)}${isQueued(x) ? ` · <button type="button" class="linkbtn danger" data-action="task-cancel" data-id="${esc(x.id)}">${t('cancel.task')}</button>` : ''}${x.planFirst && !x.planApproved ? ` · ${t('plan.badge')}` : ''}${reportLinks((x.links ?? []).join('\n'), [x.prUrl]).filter((l) => l.kind !== 'pr').map((l) => ` · ${reportLinkHtml(l)}`).join('')}${x.files.map((f) => ` · <a tabindex="0" role="link" data-action="open-file" data-path="${esc(f)}">${esc(base(f))}</a>`).join('')}</span>${prsZoneHtml(x)}${x.summary ? `<span>${esc(oneLine(x.summary, 160))}</span>` : ''}${grantsHtml(x)}</div>`).join('') || `<div class="mini"><span>${t('none')}</span></div>`}</div>
+    <div class="group ins-tasks">${insTasksHtml(w, tasks)}</div>
     <div class="ins-act">
       ${canStop(w, cur) ? `<button class="btn" data-action="worker-stop" data-id="${w.id}">${t('wk.stop')}</button>` : ''}
       ${failed ? `<button class="btn" data-action="worker-continue" data-id="${w.id}">${t('wk.continue')}</button>` : ''}

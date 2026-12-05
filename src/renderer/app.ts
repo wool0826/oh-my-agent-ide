@@ -628,7 +628,17 @@ export async function act(el: HTMLElement, e: Event) {
     case 'select-worker': openWorker(id); break;
     case 'close-session': go({ wOpen: false }); break;
     case 'ws-tab': go({ wTab: el.dataset.v as Screen['wTab'] }); break;
-    case 'sum-scope': ui.sumScope = el.dataset.v === 'week' ? 'week' : 'worker'; renderSession(); break;
+    case 'sum-scope': ui.sumScope = el.dataset.v === 'week' ? 'week' : 'worker'; renderSession(); renderWorkerInspector(); break;
+    // A task picked in a Summary's list shows its detail there (T-0287); one picked in the inspector's Tasks list opens the Summary on it.
+    case 'sum-task': ui.sumTask.set(el.dataset.wid ?? '', id); renderSession(); renderPair(true); renderWorkerInspector(); break;
+    case 'ins-task':
+      if (!ui.wSel) break;
+      ui.sumTask.set(ui.wSel, id);
+      ui.sumScope = 'worker';
+      if (ui.wTab === 'summary' && ui.wOpen) renderSession(); else go({ wOpen: true, wTab: 'summary' });
+      renderPair(true);
+      renderWorkerInspector();
+      break;
     case 'perm-filter': ui.permFilter = el.dataset.v === 'allowed' || el.dataset.v === 'denied' ? el.dataset.v : 'all'; renderSession(); break;
     case 'diff-refresh': ui.diffs.delete(id); renderSession(true); break;
     case 'issues-refresh': if (id) { ui.issues.delete(id); renderRepos(); } break;
