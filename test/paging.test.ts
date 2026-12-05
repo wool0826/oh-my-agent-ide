@@ -70,6 +70,8 @@ test('paging: a thread cut back while followed keeps its top unloaded until the 
   assert.equal(topHeld(true, 0, true), true, 'later draws at the end keep it');
   assert.equal(topHeld(true, 0, false), false, 'scrolled away, the top loads again');
   assert.equal(topHeld(false, 0, true), false, 'no cut, nothing held');
+  assert.equal(topHeld(true, 5, false), false, 'a draw away from the end (a page loaded above) lets it go');
+  assert.equal(topHeld(false, 5, false), false);
 });
 
 test('paging: "Show more" lists show whole pages, enough to reach an item', () => {

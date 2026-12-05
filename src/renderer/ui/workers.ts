@@ -301,7 +301,7 @@ export function renderSession(force = false, older = false) {
   // Following the end, a conversation grown past two pages goes back to its last page; scrolling up loads the rest again.
   const cut = threadStart(log.length, 0, PAGE.log, (nearBottom || force) && !older);
   if (cut) { log.splice(0, cut); ui.logFrom.set(w.id, (ui.logFrom.get(w.id) ?? 0) + cut); }
-  heldTop = topHeld(heldTop === w.id, cut, (nearBottom || force) && !older) ? w.id : null;
+  if (topHeld(heldTop.has(w.id), cut, (nearBottom || force) && !older)) heldTop.add(w.id); else heldTop.delete(w.id);
   const start = ui.logFrom.get(w.id) ?? 0;
   const loading = ui.loadingOlder.has(w.id);
   const asks = S ? workerDecisions(S.decisions, w.id).map((d) => d.id).join(',') : '';
@@ -319,16 +319,19 @@ export function renderSession(force = false, older = false) {
   watchTop(th, reachTop);
   if (!topListen) {
     topListen = true;
-    th.addEventListener('scroll', () => {
-      if (heldTop && !topHeld(true, 0, th.scrollHeight - th.scrollTop - th.clientHeight < 80)) { heldTop = null; watchTop(th, reachTop); }
-    }, { passive: true });
+    // A wheel turned up leaves the end too, also when what shows is too short to scroll.
+    const release = (atEnd: boolean) => {
+      if (ui.wSel && heldTop.has(ui.wSel) && !topHeld(true, 0, atEnd)) { heldTop.delete(ui.wSel); watchTop(th, reachTop); }
+    };
+    th.addEventListener('scroll', () => release(th.scrollHeight - th.scrollTop - th.clientHeight < 80), { passive: true });
+    th.addEventListener('wheel', (e) => { if (e.deltaY < 0) release(false); }, { passive: true });
   }
 }
 
-/** The Worker whose cut conversation stays on its last page while followed (topHeld), and the thread's watch on it. */
-let heldTop: string | null = null;
+/** The Workers whose cut conversation stays on its last page while followed (topHeld), and the thread's watch on it. */
+const heldTop = new Set<string>();
 let topListen = false;
-const reachTop = () => { if (ui.wSel && heldTop !== ui.wSel) void olderLog(ui.wSel); };
+const reachTop = () => { if (ui.wSel && !heldTop.has(ui.wSel)) void olderLog(ui.wSel); };
 
 /** "12m", "1h 5m": how long something took. */
 export function tookText(mins: number) {

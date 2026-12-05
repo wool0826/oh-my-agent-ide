@@ -788,11 +788,13 @@ flow("a Worker's conversation cut back to its last page while followed does not 
       .observe(document.querySelector('#ws-thread'), { subtree: true, childList: true, characterData: true });
     await window.ide.call('worker:send', ${JSON.stringify(w.id)}, 'One more.\\n@fake say Last line.', []); return 1;`);
   await app.until(`!!document.querySelector('#ws-thread .pg-top') && ${has('Last line.')} && !${has('Line 100.')}`, 'the new line drawn, the thread cut to its last page');
-  await app.evaluate('await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))); return 1;');
+  // More lines draw the thread again, each time with its top in reach.
+  await app.evaluate(`await window.ide.call('worker:send', ${JSON.stringify(w.id)}, 'Again.\\n@fake say Second last line.', []); return 1;`);
+  await app.until(has('Second last line.'), 'the next line drawn');
   assert.equal(await app.evaluate('window.__loads'), 0, 'the cut page not loaded back on its own');
-  assert.equal(await app.evaluate(`!${has('Line 100.')}`), true, 'the thread still on its last page');
+  assert.equal(await app.evaluate(`!!document.querySelector('#ws-thread .pg-top') && !${has('Line 100.')}`), true, 'the thread still on its last page');
 
-  // Scrolled away from the end, reaching the top loads it again.
-  await app.evaluate("document.querySelectorAll('style').forEach((s) => { if (s.textContent.includes('.turn-b { display: none; }')) s.remove(); }); document.querySelector('#ws-thread').scrollTop = 200; return 1;");
-  await app.until(has('Line 100.'), 'the earlier page loaded once scrolled up');
+  // A wheel turned up leaves the end, also when the thread is too short to scroll: reaching the top loads it again.
+  await app.evaluate("document.querySelector('#ws-thread').dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true })); return 1;");
+  await app.until(has('Line 100.'), 'the earlier page loaded once the wheel went up');
 });
