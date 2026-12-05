@@ -2049,3 +2049,8 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
      tabs; side by side, the other pane's header shows the same crumb.
    - The composer stays under Changes and Summary (the mock-up hid it): the decision tray lives in it, and comments on diff lines are
      sent from it. Rejected: hiding it there.
+
+355. **A Worker's conversation cut back to its last page while followed does not load the cut page back until the reader scrolls away from the end** (T-0271, follows 85).
+   - Cause of the thread moving up and down while a Worker works: following the end, a conversation past two pages (400 lines) is cut to its last page; with its turns folded what is left is short, its top comes within reach and the cut page loads straight back; the next line cuts it again. Seen in the user's recording as one frame of an "Earlier" turn.
+   - The rule is `topHeld` in shared/paging.ts, kept per Worker. A wheel turned up also lets it go (a thread too short to scroll fires no scroll). The "Show earlier messages" button and bookmarks still load it at once.
+   - Rejected: no cut at all (a long-followed thread keeps growing); drawing the Worker thread in pieces (the whole-thread redraw on a status change did not move it in the recording; left as is).

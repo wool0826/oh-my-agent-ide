@@ -69,6 +69,16 @@ export function threadStart(total: number, from: number, page: number, follow: b
 }
 
 /**
+ * Whether reaching the top of a thread leaves its earlier page unloaded (T-0271): from a draw that cut the thread back
+ * to its last page (`cut` items) while it followed the end, until the reader scrolls away from the end. Else, when what
+ * is left is short (folded turns), the cut page loads straight back, the next line cuts it again, and the thread jumps
+ * on every line. Its button still loads the page.
+ */
+export function topHeld(held: boolean, cut: number, atEnd: boolean): boolean {
+  return atEnd && (held || cut > 0);
+}
+
+/**
  * Finds where lines start in a piece of a log file at byte `base`, and adds those offsets to `starts`. A line is a
  * run of bytes up to "\n" that is not empty, as `text.split('\n').filter(Boolean)` counts them; the last one may
  * still lack its "\n". `inLine` says the piece continues a line begun before it; the result says the same for the
