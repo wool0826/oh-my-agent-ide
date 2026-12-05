@@ -2,6 +2,9 @@
 // Kept in bookmarks.jsonl beside state.json with an excerpt, so the list draws while the message is not loaded or is
 // gone. A Worker's log lines have no id: a line is found again by its time and a hash of its text.
 
+import { splitMentions } from './mentions';
+import { parseReply } from './reply';
+
 export const EXCERPT_MAX = 240;
 
 export type BookmarkWho = 'user' | 'dispatcher' | 'worker' | 'result';
@@ -41,6 +44,16 @@ export function bookmarkExcerpt(text: string): string {
   const one = text.replace(/\s+/g, ' ').trim();
   const chars = [...one];
   return chars.length <= EXCERPT_MAX ? one : `${chars.slice(0, EXCERPT_MAX - 1).join('')}…`;
+}
+
+/**
+ * The words of a user's message, as its bubble shows them (T-0302): without the quote it answers, the "[Mentioned]"
+ * block and the "[Attached files]" list. Empty for a message of files alone, which is then not bookmarked.
+ */
+export function userBookmarkText(text: string): string {
+  const words = splitMentions(parseReply(text)?.body ?? text).text;
+  const i = words.indexOf('\n\n[Attached files]\n');
+  return (i < 0 ? words : words.slice(0, i)).trim();
 }
 
 /** The message a bookmark points at, as one key: two bookmarks with one key are the same. */

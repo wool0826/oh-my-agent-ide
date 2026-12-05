@@ -34,6 +34,7 @@ import { CHAT_SNAPSHOT, PAGE, threadStart } from '../../shared/paging';
 import { canStop } from '../../shared/canStop';
 import { branchLayout, canRoot, isReport, threadIndex } from '../../shared/thread';
 import { parseReply, replyExcerpt } from '../../shared/reply';
+import { userBookmarkText } from '../../shared/bookmarks';
 import { decisionKeys, decisionKind, decisionLate, keepCard, slotClock, type DecisionKind } from '../../shared/decisionView';
 import { cardBrief } from '../../shared/brief';
 import { planItems, planSteps } from '../../shared/plan';
@@ -352,10 +353,16 @@ function viaMark(c: ChatItem): string {
   return c.via === 'telegram' ? `<span class="bub-via" role="img" aria-label="${esc(t('tg.chatVia'))}" data-tip="${esc(t('tg.chatVia'))}">${sym('s-phone')}</span>` : '';
 }
 
+/** The user's own bubble, with its bookmark badge (T-0302); `text` is what it shows, without a quote the branch already says. */
+function userBub(c: ChatItem, text: string) {
+  const mark = markBtnHtml({ box: 'chat', chatId: c.id, who: 'user', ts: c.ts, text: userBookmarkText(c.text) }, 'corner');
+  return `${sentMentions(text, c.preset)}<div class="bub me" data-src="${esc(c.id)}">${userText(text, (f) => sentFiles(f, `me:${c.id}`))}${viaMark(c)}${mark}</div>`;
+}
+
 export function chatItemHtml(c: ChatItem) {
   switch (c.kind) {
-    case 'user': return `${sentMentions(c.text, c.preset)}<div class="bub me">${userText(c.text, (f) => sentFiles(f, `me:${c.id}`))}${viaMark(c)}</div>`;
-    case 'dispatcher': return replyable(`<div class="bub ai">${md(c.text)}</div>`, 'chat', 'Dispatcher', c.text, c.id, c.id, markBtnHtml({ box: 'chat', chatId: c.id, who: 'dispatcher', ts: c.ts, text: c.text }, 'bub'));
+    case 'user': return userBub(c, c.text);
+    case 'dispatcher': return replyable(`<div class="bub ai">${md(c.text)}${markBtnHtml({ box: 'chat', chatId: c.id, who: 'dispatcher', ts: c.ts, text: c.text }, 'corner')}</div>`, 'chat', 'Dispatcher', c.text, c.id, c.id);
     case 'event': return isHandout(c) ? handoutHtml(c) : `<span class="event">${sym('s-cpu', 'c-blue')}<span>${linkify(esc(c.text))}</span></span>`;
     case 'decision': return `<span class="event mine">${sym('s-check', 'c-green')}<span><b>${t('chat.decided')}</b> ${esc(c.text)}</span></span>`;
     case 'error': return failureHtml(c) ?? `<span class="event err">${sym('s-alert', 'c-red')}<span>${esc(c.text)}</span></span>`;
@@ -397,7 +404,7 @@ function branchRow(c: ChatItem, root: ChatItem, thread: ChatItem[]) {
     const r = parseReply(c.text);
     const inView = !!r && ((r.who === rootWho(root) && (isReport(root) || r.quote === replyExcerpt(root.text)))
       || (r.who === 'Dispatcher' && thread.some((x) => x.kind === 'dispatcher' && replyExcerpt(x.text) === r.quote)));
-    if (r && inView) body = `${sentMentions(r.body, c.preset)}<div class="bub me">${userText(r.body, (f) => sentFiles(f, `me:${c.id}`))}${viaMark(c)}</div>`;
+    if (r && inView) body = userBub(c, r.body);
   }
   const go = `<button type="button" class="br-go" data-action="reply-root" data-id="${esc(root.id)}" tabindex="-1" aria-label="${esc(t('reply.toRoot'))}"></button>`;
   return `<div class="br-r ${c.kind === 'user' ? 'me' : 'ai'}" data-k="${esc(root.id)}" data-id="${esc(c.id)}"><i class="el" aria-hidden="true"></i>${go}${body}</div>`;

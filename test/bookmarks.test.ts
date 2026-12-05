@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bookmarkExcerpt, bookmarkKey, EXCERPT_MAX, filterBookmarks, findLine, groupBookmarks, lineHash, parseBookmark, toggleBookmark, type Bookmark } from '../src/shared/bookmarks';
+import { bookmarkExcerpt, bookmarkKey, EXCERPT_MAX, filterBookmarks, findLine, groupBookmarks, lineHash, parseBookmark, toggleBookmark, userBookmarkText, type Bookmark } from '../src/shared/bookmarks';
 
 const chat = (id: string, at: string, excerpt = `said ${id}`): Bookmark => ({ id: `b-${id}`, at, box: 'chat', chatId: id, who: 'dispatcher', excerpt });
 const line = (wid: string, ts: string, text: string, at: string): Bookmark => ({ id: `b-${wid}-${ts}`, at, box: 'worker', workerId: wid, line: { ts, hash: lineHash(text) }, who: 'worker', excerpt: text });
@@ -9,6 +9,15 @@ test('bookmarks: a line\'s hash is stable and tells texts apart', () => {
   assert.equal(lineHash('Done.'), lineHash('Done.'));
   assert.notEqual(lineHash('Done.'), lineHash('Done!'));
   assert.match(lineHash(''), /^[0-9a-f]{8}$/);
+});
+
+test('bookmarks: a user message is kept by its own words, without the quote, the mentions and the files', () => {
+  assert.equal(userBookmarkText('Go with option A.'), 'Go with option A.');
+  assert.equal(userBookmarkText('[Reply to Dispatcher]\n> Split or keep?\n\nKeep it.'), 'Keep it.');
+  assert.equal(userBookmarkText('See this\n\n[Attached files]\n- C:\\a\\shot.png'), 'See this');
+  assert.equal(userBookmarkText('[Reply to W-01]\n> Done.\n\nLook\n\n[Attached files]\n- /tmp/a.png'), 'Look');
+  assert.equal(userBookmarkText('See @demo\n\n[Mentioned]\n- repository demo\n\n[Attached files]\n- /tmp/a.png'), 'See @demo');
+  assert.equal(userBookmarkText('\n\n[Attached files]\n- /tmp/a.png'), '');
 });
 
 test('bookmarks: the excerpt is one line, cut at the limit', () => {

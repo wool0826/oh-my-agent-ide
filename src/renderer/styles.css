@@ -360,10 +360,21 @@ circle.lv-g { stroke: var(--meter-ok); } circle.lv-y { stroke: var(--meter-cauti
 .rbtn:hover { background: var(--accent-solid); color: var(--text-on-accent); }
 .bline:hover .rbtn, .rbtn:focus-visible { opacity: 1; }
 .rbtn:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
-/* Reply and Bookmark side by side beside a bubble; a bookmarked message keeps its button in sight. */
-.rbtns { flex: none; display: flex; gap: var(--space-4); }
-.rbtn.mbtn[aria-pressed="true"] { opacity: 1; color: var(--accent); }
-.rbtn.mbtn[aria-pressed="true"]:hover { color: var(--text-on-accent); }
+/* Bookmark (option A of T-0302): a badge on the bubble's top corner, the outer one for an agent's and the inner one for
+   the user's own. It shows with the pointer or the keyboard on the message, and stays in sight once bookmarked: filled
+   with the accent, on the user's accent bubble the other way round, with a ring of the canvas that lifts it off the bubble.
+   Its glyph once on is the bookmark filled, which reads at this size; the icon pack has no fills, so the CSS draws it. */
+.bub:has(> .mcorner) { position: relative; }
+.mcorner { position: absolute; top: -7px; right: -7px; width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--radius-full); background: var(--surface-overlay-solid); box-shadow: 0 0 0 .5px var(--border-default), var(--shadow-1); color: var(--text-secondary); display: grid; place-items: center; cursor: pointer; opacity: 0; transition: opacity var(--dur-fast); }
+.mcorner svg { width: 11px; height: 11px; }
+.bub.me > .mcorner { right: auto; left: -7px; }
+.bline:hover .mcorner, .bub:hover > .mcorner, :is(.bline, .bub):focus-visible .mcorner, .mcorner:focus-visible, .mcorner[aria-pressed="true"] { opacity: 1; }
+.mcorner[aria-pressed="true"] { background: var(--accent-solid); box-shadow: 0 0 0 2px var(--bg-canvas); color: var(--text-on-accent); }
+.mcorner[aria-pressed="true"] svg { display: none; }
+.mcorner[aria-pressed="true"]::before { content: ""; width: 6px; height: 8px; background: currentColor; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%); }
+.bub.me > .mcorner[aria-pressed="true"] { background: var(--surface-overlay-solid); color: var(--accent); }
+.mcorner:hover { outline: 2px solid var(--accent); outline-offset: 1px; }
+.mcorner:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 /* Reply branches (A-1 of T-0086; shared/thread.ts): replies sit one step in under what they answer, on a trunk that
    comes down from it with one elbow per reply; the user's own reply sits on its branch's end, as the Dispatcher's does.
    Every piece is one opaque colour (--reply-line) and no two pieces share a pixel, so stacked replies never show doubled
@@ -399,6 +410,7 @@ button.bq:hover { background: var(--surface-on-accent); }
 .bq:focus-visible { outline: var(--on-accent-focus); outline-offset: 1px; }
 /* The message a composer's reply answers: a ring, no fill (as a selection). */
 .attach.target, .bline.target > .bub { box-shadow: inset 0 0 0 2px var(--accent); }
+.bub.me.target { box-shadow: inset 0 0 0 2px var(--text-on-accent); }
 /* A message gone back to: a ring that fades, which leaves its fill and text as they are. */
 .bub.flash { animation: flash-ring var(--dur-attention) var(--ease-out); }
 @keyframes flash-ring { 0%, 40% { box-shadow: inset 0 0 0 2px var(--accent); } }
