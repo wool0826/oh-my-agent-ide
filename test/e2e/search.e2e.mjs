@@ -13,7 +13,7 @@ flow('the palette finds a finished task, and coming back shows what happened', {
   const at = rows.findIndex((text) => /^T-0001 Tidy the changelog/.test(text));
   assert.notEqual(at, -1, `no task row in: ${rows.join(' | ')}`);
   await app.click(`#cmdk-${at}`);
-  await app.until("document.querySelector('[data-action=\"ws-tab\"][aria-selected=\"true\"]')?.dataset.v === 'summary'", "the Worker's Summary tab");
+  await app.until("!document.querySelector('#ws-sum').hidden && !!document.querySelector('#ws-back')", "the Worker's Summary");
   // Away for an hour, then back.
   await app.evaluate("localStorage.setItem('oma.lastSeen', new Date(Date.now() - 3600e3).toISOString()); document.querySelector('button[data-v=\"chat\"]').click(); window.dispatchEvent(new Event('focus')); return 1;");
   await app.until("!!document.querySelector('#sec-away')", '"While you were away"');

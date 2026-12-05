@@ -9,7 +9,7 @@ import { $, call, esc, isMac, lang, modelLabel, S, setThread, t, toast, ui, work
 import { jumpAfterDraw } from './jump';
 import { go, screen, show } from './history';
 import { openSplitHtml } from './openWith';
-import { logHtml, renderDiff, renderSession, renderSummary, wTabLabel, wTabsOf } from './workers';
+import { crumbHtml, logHtml, renderDiff, renderSession, renderSummary } from './workers';
 import { loadTools } from './workerPane';
 
 /** "Open beside" as the menus and the key list show it. */
@@ -142,9 +142,9 @@ function dataKey(w: Worker, tab: WTab) {
 function headHtml(w: Worker, tab: WTab) {
   const x = workerTask(w);
   const sub = [w.repo ?? t('general'), x?.branch, modelLabel(w.model)].filter(Boolean).join(' · ');
-  const tabs = wTabsOf(w).map((v) => `<button type="button" role="tab" aria-selected="${tab === v}" tabindex="-1" data-action="pane-tab" data-v="${v}">${wTabLabel(v, true)}</button>`).join('');
+  const crumb = crumbHtml(w, tab, 'pane-tab');
   const more = t('export.menu'), close = t('pane.close');
-  return `<span class="st"><b>${esc(`${w.id} ${x?.title ?? w.title}`)}</b><small>${esc(sub)}</small></span><div class="seg seg-lg ws-tabs" role="tablist">${tabs}</div><div class="osplit">${openSplitHtml(w)}</div><button type="button" class="btn btn-icon btn-lg" data-action="export-menu" data-id="${esc(w.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(more)}" data-tip="${esc(more)}">${svg('s-more')}</button><button type="button" class="btn btn-icon pclose" data-action="pane-close" data-v="pair" aria-label="${esc(close)}" data-tip="${esc(close)}">${svg('s-x')}</button>`;
+  return `<span class="st"><b>${esc(`${w.id} ${x?.title ?? w.title}`)}</b><small>${esc(sub)}</small></span>${crumb ? `<div class="ws-crumb">${crumb}</div>` : ''}<div class="osplit">${openSplitHtml(w)}</div><button type="button" class="btn btn-icon btn-lg" data-action="export-menu" data-id="${esc(w.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(more)}" data-tip="${esc(more)}">${svg('s-more')}</button><button type="button" class="btn btn-icon pclose" data-action="pane-close" data-v="pair" aria-label="${esc(close)}" data-tip="${esc(close)}">${svg('s-x')}</button>`;
 }
 
 /**

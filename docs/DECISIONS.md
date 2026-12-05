@@ -2039,3 +2039,13 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
      `allow-popups` + `<base target=_blank>` (same: the window-open handler is not called); a markdown library (the app's own
      escaping renderer is already tested); restoring open files after a restart.
    - Find uses the CSS Custom Highlight API in markdown and source; it is off for a rendered HTML page.
+
+354. **A Worker's centre has no tabs: the work pane's tabs lead, and what the pane opens shows in the centre under a back button** (T-0266, option A of item 1 in the T-0261 mock-up; follows the work pane of T-0254).
+   - The pane's tabs are Overview (the inspector as it was), Activity, Changes n, Files n; it opens on Overview. Steps is renamed
+     Overview and goes first; an old saved tab name falls back to Overview (`shared/workerTabs.ts`).
+   - A changed file's row opens the Changes view in the centre, focused on that file, and rings the row; the centre's file list on top
+     is dropped (the pane is the list). The Summary opens from an icon button on the pane's Tasks heading.
+   - The centre header shows a back button and the view's name ("Changes 2", "Summary") instead of the Conversation/Changes/Summary
+     tabs; side by side, the other pane's header shows the same crumb.
+   - The composer stays under Changes and Summary (the mock-up hid it): the decision tray lives in it, and comments on diff lines are
+     sent from it. Rejected: hiding it there.

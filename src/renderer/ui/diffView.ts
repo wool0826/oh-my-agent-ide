@@ -1,5 +1,5 @@
-// The Changes tab's files (item 10A): the list with a seen box per file, each file's card with its fold, comment and
-// seen controls, and its lines in one column or side by side with syntax colours. The rules are shared/diffView.ts and
+// The Changes view's files (item 10A): each file's card with its fold, comment and seen controls (the list of files
+// is the work pane's Changes since option A of item 1 in T-0261), and its lines in one column or side by side with syntax colours. The rules are shared/diffView.ts and
 // shared/highlight.ts; renderDiff in ui/workers.ts puts these together under the tab's header.
 import { bigFile, diffLayout, numberedLines, seenKey, sizeText, splitRows, stepFile, type DiffLine } from '../../shared/diffView';
 import { highlightDiff, langOf, type Tok } from '../../shared/highlight';
@@ -31,11 +31,6 @@ const tick = `<svg class="xck-t" aria-hidden="true"><use href="#s-tick"/></svg>`
 const box = (wid: string, f: DiffFile, label?: string) =>
   `<span class="xck-w"><input type="checkbox" class="xck" data-change="diff-seen" data-id="${esc(keyOf(wid, f.path))}"${isSeen(wid, f) ? ' checked' : ''}${label ? '' : ` aria-label="${esc(`${t('diff.seen')} ${f.path}`)}"`}>${tick}</span>`;
 const counts = (f: DiffFile) => `<span class="n"><b class="plus">+${f.added}</b> <b class="minus">−${f.removed}</b></span>`;
-
-/** The list at the top: a seen box, the path (which goes to the file) and its counts. */
-export function fileListHtml(w: Worker, files: DiffFile[]) {
-  return `<div class="dlist" role="list">${files.map((f) => `<div class="dli" role="listitem">${box(w.id, f)}<button type="button" class="dli-p" data-action="diff-goto" data-id="${esc(keyOf(w.id, f.path))}">${esc(f.path)}</button>${counts(f)}</div>`).join('')}</div>`;
-}
 
 /** The comments under line `i` of a file, and the box when one is being written there. */
 function notesHtml(wid: string, path: string, i: number) {
