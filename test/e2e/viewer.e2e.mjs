@@ -21,7 +21,8 @@ flow('Ctrl+click opens a reported .md or .html file in the viewer beside the cha
   fs.writeFileSync(path.join(dir, 'pic.png'), Buffer.from(PNG, 'base64'));
   fs.writeFileSync(page, '<!doctype html><html><head><meta http-equiv="refresh" content="0;url=https://example.com/away"><script>parent.__pwn = 3</script></head>'
     + '<body style="margin:0"><a id="go" href="https://example.com/x" style="display:block;width:240px;height:60px">go</a>'
-    + '<img src="pic.png"><img src="https://cdn.example.com/x.png"></body></html>');
+    + '<img src="pic.png"><img src="https://cdn.example.com/x.png"><img src="%2e%2e/out.png"></body></html>');
+  fs.writeFileSync(path.join(app.home, 'out.png'), Buffer.from(PNG, 'base64'));
   fs.writeFileSync(notes, 'plain');
   fs.writeFileSync(secret, 'not reported');
 
@@ -91,6 +92,7 @@ flow('Ctrl+click opens a reported .md or .html file in the viewer beside the cha
   assert.doesNotMatch(frame.doc, /refresh/);
   assert.match(frame.doc, /<img src="data:image\/png;base64,/);
   assert.match(frame.doc, /<img src="https:\/\/cdn\.example\.com\/x\.png">/);
+  assert.match(frame.doc, /<img src="%2e%2e\/out\.png">/, 'an image outside the file\'s folder is never read');
   assert.equal(await app.evaluate("document.querySelector('#viewer .vw-sand').dataset.tip"), 'Scripts 1 blocked · Requests 1 blocked · Links → browser');
   assert.equal(await app.evaluate("document.querySelector('#viewer [data-vw=\"find\"]')"), null);
 
@@ -128,4 +130,8 @@ flow('Ctrl+click opens a reported .md or .html file in the viewer beside the cha
   await app.evaluate("document.querySelector('#viewer [data-vw=\"close\"]').click(); return 1;");
   await app.until("document.querySelector('#viewer').hidden && !document.querySelector('#win').classList.contains('viewer-on')", 'the viewer closed');
   await app.until("!document.querySelector('#chat-thread .fchip[data-vw-open]')", 'no chip marked open');
+
+  // A reported file grown past the cap is not read.
+  fs.writeFileSync(report, 'x'.repeat(2 * 1024 * 1024 + 1));
+  assert.deepEqual(await app.evaluate(`return await window.ide.call('viewer:read', ${JSON.stringify(report)});`), { ok: false, why: 'big' });
 });

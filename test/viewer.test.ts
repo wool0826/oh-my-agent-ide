@@ -31,6 +31,9 @@ test('viewer: the frame document starts with its CSP, after the doctype, without
   assert.ok(!/refresh|script-src \*|<base/i.test(doc));
   assert.ok(doc.includes('<body>Hi</body>'));
   assert.ok(frameDoc('<p>x</p>').startsWith('<meta http-equiv="Content-Security-Policy"'));
+  const quoted = frameDoc('<meta content=">" http-equiv="refresh" x="0;url=https://x"><base title=\'>\' href="https://x/"><meta charset="utf-8"><p>y</p>');
+  assert.ok(!/refresh|<base|https:\/\/x/i.test(quoted), quoted);
+  assert.ok(quoted.endsWith('<meta charset="utf-8"><p>y</p>'));
   assert.match(FRAME_CSP, /default-src 'none'/);
   assert.doesNotMatch(FRAME_CSP, /script-src|https?:/);
 });

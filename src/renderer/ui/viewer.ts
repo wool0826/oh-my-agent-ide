@@ -198,7 +198,7 @@ function render() {
   v.dataset.kind = viewerKind(st.active) ?? '';
   v.innerHTML = `${head(solo, r)}${findHtml()}<div class="vw-main">${!solo && st.list ? listHtml() : ''}${bodyHtml(r)}</div>${menuHtml()}`;
   const f = v.querySelector<HTMLIFrameElement>('iframe.vw-frame');
-  if (f) f.addEventListener('load', () => frameLinks(f), { once: true });
+  if (f) f.addEventListener('load', () => frameLinks(f));
 }
 
 /** A link in the HTML frame never navigates it: a web link opens in the browser, any other does nothing. */

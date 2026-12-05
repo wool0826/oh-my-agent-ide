@@ -39,14 +39,17 @@ export function knownFile(p: string, files: readonly string[], win: boolean): bo
 /** What the HTML frame allows: inline styles, and images and fonts already in the page. No scripts, no requests. */
 export const FRAME_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'";
 
+/** A tag's attributes up to its closing ">", where a quoted value may hold a ">". */
+const TAG_BODY = String.raw`(?:[^>"']|"[^"]*"|'[^']*')*`;
+
 /**
  * An HTML document as the sandboxed frame's srcdoc. Its own <meta http-equiv> (a CSP of its own, a refresh) and <base>
  * tags are taken out, and the frame's CSP goes first, after any doctype, so it holds before anything else is parsed.
  */
 export function frameDoc(html: string): string {
   const body = String(html ?? '')
-    .replace(/<meta\b[^>]*\bhttp-equiv\b[^>]*>/gi, '')
-    .replace(/<base\b[^>]*>/gi, '');
+    .replace(new RegExp(String.raw`<meta\b${TAG_BODY}>`, 'gi'), (m) => (/\bhttp-equiv\b/i.test(m) ? '' : m))
+    .replace(new RegExp(String.raw`<base\b${TAG_BODY}>`, 'gi'), '');
   const head = `<meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}"><meta name="referrer" content="no-referrer">`;
   const doctype = body.match(/^\s*<!doctype[^>]*>/i)?.[0] ?? '';
   return `${doctype}${head}${body.slice(doctype.length)}`;
