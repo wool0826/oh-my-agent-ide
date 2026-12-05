@@ -6,14 +6,17 @@
 export interface ZoomInput { type: string; key: string; code: string; shift: boolean; control: boolean; meta: boolean; alt: boolean }
 export type ZoomKey = 'in' | 'out' | 'reset';
 
-/** The zoom key this key press is, or null. Any keyboard layout: by the key's character or by its place. */
+/**
+ * The zoom key this key press is, or null. The main row by the character typed, so any keyboard layout works and a
+ * layout with another character on the US = or - place keeps it; the number pad by its place.
+ */
 export function zoomKey(i: ZoomInput, platform: string): ZoomKey | null {
   if (i.type !== 'keyDown' || i.alt) return null;
   const mod = platform === 'darwin' ? i.meta && !i.control : i.control && !i.meta;
   if (!mod) return null;
-  if (i.key === '+' || i.key === '=' || i.code === 'Equal' || i.code === 'NumpadAdd') return 'in';
-  if (i.key === '-' || i.key === '_' || i.code === 'Minus' || i.code === 'NumpadSubtract') return 'out';
-  if (!i.shift && (i.key === '0' || i.code === 'Digit0' || i.code === 'Numpad0')) return 'reset';
+  if (i.key === '+' || i.key === '=' || i.code === 'NumpadAdd') return 'in';
+  if (i.key === '-' || i.key === '_' || i.code === 'NumpadSubtract') return 'out';
+  if (!i.shift && (i.key === '0' || i.code === 'Numpad0')) return 'reset';
   return null;
 }
 

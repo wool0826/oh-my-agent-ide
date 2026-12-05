@@ -42,6 +42,11 @@ test('zoomKeys: no modifier, Alt, a key up or another key is not a zoom key', ()
   assert.equal(zoomKey(key('k', 'KeyK'), 'win32'), null);
 });
 
+test('zoomKeys: another character on the US = or - place does not zoom (German: a dead accent and ß)', () => {
+  assert.equal(zoomKey(key('Dead', 'Equal'), 'win32'), null);
+  assert.equal(zoomKey(key('ß', 'Minus'), 'win32'), null);
+});
+
 test('zoomKeys: in and out step half a level, reset goes back to 0', () => {
   assert.equal(nextZoomLevel(0, 'in'), 0.5);
   assert.equal(nextZoomLevel(0.5, 'out'), 0);
