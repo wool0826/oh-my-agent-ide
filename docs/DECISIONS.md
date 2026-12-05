@@ -2092,3 +2092,8 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
    - The "go to the first decision" button stays: the empty Results pane shows it too.
    - Rejected: keeping the chip and opening it in place (still no titles in the thread); the Overview's task list as the target
      (a line only, the Summary card has the report, files and PRs).
+
+360. **The chat composer has no Events only button** (T-0275, follows 357).
+   - The user found it unneeded. Its state (`ui.chatEvOnly`), its empty state ("No events"), the strings and the filter icon
+     went with it; nothing else read that state. The events in the thread are drawn as before.
+   - `isEventLine` stays: `eventBlocks` uses it.

@@ -91,7 +91,6 @@ export const ICONS: Record<string, Icon> = {
   's-side-l': { body: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M9 4.5v15"/>' },
   's-side-r': { body: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M15 4.5v15"/>' },
   's-search': { body: '<circle cx="11" cy="11" r="6.5"/><path d="M15.7 15.7l4.8 4.8"/>' },
-  's-filter': { body: '<path d="M4 5h16l-6 7.5V19l-4-2v-4.5z"/>' },
   // The document viewer (T-0267): a document in a panel, rendered or source, line wrap, an HTML page, the sandbox.
   's-viewer': { body: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M13 4.5v15M15.5 9h3M15.5 12h3"/>' },
   's-eye': { body: '<path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/>' },  // Lucide eye

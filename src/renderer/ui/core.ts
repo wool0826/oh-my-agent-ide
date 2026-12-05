@@ -174,8 +174,6 @@ export const ui = {
   /** How many items each "Show more" list shows, by list key (moreBtn). */
   pages: new Map<string, number>(),
   undo: [] as { kind: 'result' | 'auto'; ids: string[] }[],
-  /** The chat's thread shows only its event lines (the composer's Events only button, T-0266). */
-  chatEvOnly: false,
   /** The tab of the work pane beside a Worker's conversation, and the turn a thread chip rings in its Activity (T-0254). */
   wpTab: 'overview' as WpTab,
   wpHit: null as { wid: string; turn: number } | null,
