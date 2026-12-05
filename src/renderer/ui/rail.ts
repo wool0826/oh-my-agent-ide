@@ -5,8 +5,8 @@ import type { Key } from '../../shared/i18n';
 import { RAIL_GROUPS } from '../../shared/insRail';
 import { $, type InsTab, S, sym, t, ui } from './core';
 
-export const RAIL_ICON: Record<InsTab, string> = { tasks: 's-cpu', results: 's-check', events: 'e-stack', answers: 's-bolt', memo: 's-pencil', mark: 's-mark', files: 's-doc', prompt: 's-sparkle', script: 's-term', auto: 's-refresh' };
-export const RAIL_LABEL: Record<InsTab, Key> = { tasks: 'ins.tabTasks', results: 'ins.tabResults', events: 'ins.tabEvents', answers: 'ins.tabAnswers', memo: 'ins.tabMemo', mark: 'ins.tabMarks', files: 'ins.tabFiles', prompt: 'prompt.tab', script: 'ins.tabScript', auto: 'ins.tabAuto' };
+export const RAIL_ICON: Record<InsTab, string> = { tasks: 's-cpu', results: 's-check', answers: 's-bolt', memo: 's-pencil', mark: 's-mark', files: 's-doc', prompt: 's-sparkle', script: 's-term', auto: 's-refresh' };
+export const RAIL_LABEL: Record<InsTab, Key> = { tasks: 'ins.tabTasks', results: 'ins.tabResults', answers: 'ins.tabAnswers', memo: 'ins.tabMemo', mark: 'ins.tabMarks', files: 'ins.tabFiles', prompt: 'prompt.tab', script: 'ins.tabScript', auto: 'ins.tabAuto' };
 
 export function renderRail() {
   const box = $('#ins-rail-tabs');

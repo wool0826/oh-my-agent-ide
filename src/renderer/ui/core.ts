@@ -178,6 +178,8 @@ export const ui = {
   paneHit: new Set<string>(),
   /** The chat shown as plain lines (the composer's Log button). */
   chatLog: false,
+  /** The chat's thread shows only its event lines (the composer's Events only button, T-0266). */
+  chatEvOnly: false,
   /** The open Worker's conversation shown as plain lines with its tool calls (its composer's Log button). */
   wsLog: false,
   /** The tab of the work pane beside a Worker's conversation, and the turn a thread chip rings in its Activity (T-0254). */

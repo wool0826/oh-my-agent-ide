@@ -2065,3 +2065,14 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
    - The result card, inbox row and Worker summary draw the chips in a "PRs n" zone between Files and Links (follows 319); the
      Links zone keeps the rest. The Worker's Tasks list shows the same chips. Follows 352, which left a second PR a plain link.
    - Rejected: one gh call per extra PR (rate limit); a Merge button on PRs no task opened (the app does not watch them).
+
+357. **Every event is a line on the chat's rail with what came of it; the sidebar has no Events item** (T-0266, option C of item 4 in the T-0261 mock-up).
+   - A run of events is no longer one chip: each event that does not need the user is a line (time, the kind's icon on a
+     rail, kind, PR, task id and title; a dimmed second line with details from `shared/evRail.ts`). A start a merge set off
+     hangs under it as a "then" line. Failures, usage limits and errors stay pinned rows under the lines (follows 339 and 338; 234 for the rows).
+   - Details: where a task started (Worker, repository, branch, after which task), the failing checks and the attempt for a
+     CI fix, the review comment count and who fixes them, and what a merge changed (+/−, files). The merge's diff comes from
+     the PR monitor's GraphQL round or `gh pr view`, at no extra call.
+   - The chat header gets an Events only toggle (icon button beside Log): only event lines and their pinned rows show;
+     with none, an empty state. Not saved across restarts.
+   - Rejected: keeping the sidebar Events list as well (the same events twice); a filter menu by kind (not in the mock-up).

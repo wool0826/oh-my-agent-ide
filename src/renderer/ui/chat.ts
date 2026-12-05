@@ -8,13 +8,14 @@ import { taskMinutes } from '../../shared/workerSummary';
 import { askLine, lastFailed, plainStatus, stepText } from '../../shared/workerState';
 import { dayWord, keepPick } from '../../shared/insPanes';
 import { handoutCounts, handoutFolded, handoutRuns, handoutState, isHandout, runTasks, taskPill, type HandoutState } from '../../shared/handouts';
-import { EV_KINDS, TONE_COLOR, countRows, evBadge, eventBlocks, isEventLine, pairRows, type EvBlock, type EvIcon, type EvTone } from '../../shared/chatEvents';
+import { EV_KINDS, TONE_COLOR, evBadge, eventBlocks, isEventLine, type ChatEv, type EvBlock, type EvIcon, type EvTone } from '../../shared/chatEvents';
 import { chatLogLines, chipSplit, paneTaskOrder, type PaneTab } from '../../shared/workPane';
 import { type Key } from '../../shared/i18n';
 import { hasSpend, spendVars, type Spend } from '../../shared/spend';
 import { cardLinks, linkify, type ReportLink } from '../../shared/linkify';
 import { taskPrs, type PrSt, type TaskPr } from '../../shared/taskPrs';
 import { linkSource, resultZones, type ResultZone } from '../../shared/resultCard';
+import { railDetails, railShowsId, type RailBit } from '../../shared/evRail';
 import { mdInline } from '../../shared/markdown';
 import { busyPrs, mergeWait, type MergeWait } from '../../shared/prMerge';
 import { mergeGoing, queuedPrs } from '../../shared/mergeQueue';
@@ -368,39 +369,63 @@ function evRowHtml(c: ChatItem, then = false) {
   return `<div class="evrow${evFresh.has(c.id) ? ' fresh' : ''}" role="listitem" data-ev="${esc(e.k)}">${pre}${evIcon(info.icon, info.tone, t(`evk.${e.k}` as Key))}${chip}${name}${times}${who}<span class="pill"${pillTone(info.tone)}>${esc(t(b.key as Key, b.vars))}</span>${go}${time}</div>`;
 }
 
+/** A PR on a rail line: its number, linked when it is the task's own PR. */
+function railPrHtml(e: ChatEv, x: Task | null | undefined) {
+  const look = e.k === 'merged' ? sym('s-merge', 'c-pr-merged') : e.k === 'closed' ? sym('s-pr', 'c-pr-closed') : sym('s-pr', 'c-pr-open');
+  const url = x?.prUrl && prNum(x.prUrl) === String(e.pr) ? x.prUrl : '';
+  return url
+    ? `<a class="prn" tabindex="0" role="link" data-action="open-url" data-href="${esc(url)}" data-tip="${esc(url)}">${look}#${e.pr}</a>`
+    : `<span class="prn">${look}#${e.pr}</span>`;
+}
+
+/** The second line of a rail line: its details, dot-separated (shared/evRail.ts). */
+function railBitsHtml(bits: RailBit[]) {
+  return bits.map((b) => ('add' in b ? `<span class="num"><b class="plus">+${b.add}</b> <b class="minus">−${b.del}</b></span>`
+    : 'key' in b ? `<span>${esc(t(b.key as Key, b.vars))}</span>` : `<span>${esc(b.text)}</span>`)).join('<span class="sep" aria-hidden="true">·</span>');
+}
+
+/**
+ * One event as a line on the chat's rail (option C of item 4 in T-0261): the time, its icon on the rail, then the kind,
+ * the PR, the task and its title, and under them what came of it. What it set off hangs under it as a "then" line.
+ */
+function railRowHtml(c: ChatItem, then: ChatItem[]) {
+  const n = evTimes.get(c.id) ?? 1;
+  const times = n > 1 ? ` <b class="times">×${n}</b>` : '';
+  const time = `<time datetime="${esc(c.ts)}" data-tip="${esc(hhmm(c.ts))}">${clock(c.ts)}</time>`;
+  const e = c.ev;
+  if (!e) return `<div class="evln" role="listitem">${time}<span class="nd">${sym('s-cpu', 'c-blue')}</span><div class="bd"><div class="l1"><span class="rt" data-tip="${esc(c.text)}">${linkify(esc(c.text))}</span>${times}</div></div></div>`;
+  const info = EV_KINDS[e.k];
+  const x = task(e.task);
+  const w = worker(e.worker ?? x?.workerId);
+  const title = e.title || x?.title || c.text;
+  const name = w ? `<button type="button" class="rt" data-action="open-worker" data-id="${esc(w.id)}" data-tip="${esc(c.text)}">${esc(title)}</button>` : `<span class="rt" data-tip="${esc(c.text)}">${esc(title)}</span>`;
+  const l1 = `<b>${esc(t(`evk.${e.k}` as Key))}</b>${e.pr ? railPrHtml(e, x) : ''}${railShowsId(e) ? `<span class="evid">${esc(e.task ?? '')}</span>` : ''}${name}${times}`;
+  const bits = railBitsHtml(railDetails(e, x ?? null));
+  const next = then.map((d) => {
+    const de = d.ev, dx = task(de?.task);
+    const bit = de ? railBitsHtml(railDetails(de, dx ?? null)) : '';
+    return `<div class="l2 then">${sym('e-then', 'c-gray')}${de ? evIcon(EV_KINDS[de.k].icon, EV_KINDS[de.k].tone, t(`evk.${de.k}` as Key)) : ''}<span>${esc(de ? t(`evk.${de.k}` as Key) : d.text)}</span>${de?.task ? `<span class="evid">${esc(de.task)}</span>` : ''}${de ? `<span class="rt">${esc(de.title || dx?.title || d.text)}</span>` : ''}${bit ? `<span class="sep" aria-hidden="true">·</span>${bit}` : ''}</div>`;
+  }).join('');
+  return `<div class="evln${evFresh.has(c.id) ? ' fresh' : ''}" role="listitem" data-ev="${esc(e.k)}">${time}<span class="nd">${evIcon(info.icon, info.tone, t(`evk.${e.k}` as Key))}</span><div class="bd"><div class="l1">${l1}</div>${bits ? `<div class="l2">${bits}</div>` : ''}${next}</div></div>`;
+}
+
 /** Lines new since the last draw that joined a block already on screen: they rise in on their own (or its summary row does). */
 let evFresh = new Set<string>();
 
 /**
- * A run of events (chat option C, T-0254): those that do not need the user are one chip that counts them by kind and
- * opens the pane's Events at them; what needs the user (a failure, a usage limit, an error) stays a row under it.
+ * A run of events (option C of item 4 in T-0261): each that does not need the user is a line on the chat's rail, with
+ * what it set off under it; what needs the user (a failure, a usage limit, an error) stays a row under them.
  */
 function evBlockHtml(b: EvBlock<ChatItem>) {
   const { calm, need } = chipSplit([...b.rows.flatMap((r) => [r.c, ...r.then]), ...b.pinned]);
   const rows = need.length ? `<div class="evs pin" role="list" aria-label="${esc(t(need.every((c) => c.ev?.k === 'cleared') ? 'evs.list' : 'evs.pinned'))}">${need.map((c) => evRowHtml(c)).join('')}</div>` : '';
   const blk = `evblk${evFresh.has(b.id) ? ' fresh' : ''}`;
   if (!calm.length) return `<div class="${blk}">${rows}</div>`;
-  const stamps = calm.map((c) => c.ts).sort(), from = stamps[0], to = stamps[stamps.length - 1];
-  const span = clock(from) === clock(to) ? clock(from) : `${clock(from)}–${clock(to)}`;
-  const counts = countRows(calm).map((n) => {
-    const what = n.kinds.length ? n.kinds.map((k) => t(`evk.${k}` as Key)).join(', ') : t('evs.list');
-    return `<span class="evn" data-tip="${esc(what)}">${evIcon(n.icon, n.tone, what)}${n.n}</span>`;
-  }).join('');
-  return `<div class="${blk}">${chipHtml('events', 'e-stack', t('evs.title', { n: calm.length }), `<span class="evs-n">${counts}</span><span class="evs-at">${span}</span>`, calm.map((c) => c.id))}${rows}</div>`;
-}
-
-/** Every event line of the chat held as rows, newest first, each with the events it caused under it (a merge, then the start). */
-const paneEvRows = () => pairRows(chatAll().filter(isEventLine)).reverse();
-
-/** An event row of the pane: a list item of its own, ringed when a chip stands for it. */
-const paneEvHtml = (c: ChatItem, then = false) => evRowHtml(c, then).replace(/^<div class="evrow/, `<div data-nav="ev:${esc(c.id)}" data-id="${esc(c.id)}" tabindex="-1" class="evrow${ui.paneHit.has(c.id) ? ' pane-hit' : ''}`);
-
-/** The pane's Events: the rows a chip stands for are ringed. */
-function paneEventsHtml() {
-  const list = paged('events', paneEvRows(), PAGE.events);
-  if (!list.items.length) return emptyPane('e-stack', 'pane.noEvents');
-  const rows = list.items.map((r) => (r.then.length ? `<div class="evpair" role="group">${paneEvHtml(r.c)}${r.then.map((x) => paneEvHtml(x, true)).join('')}</div>` : paneEvHtml(r.c))).join('');
-  return `<div class="sect"><div class="group evs pane-evs" role="list" aria-label="${esc(t('evs.list'))}">${rows}${list.more}</div></div>`;
+  const on = new Set(calm);
+  const thenOf = new Map(b.rows.map((r) => [r.c, r.then.filter((x) => on.has(x))]));
+  const under = new Set(b.rows.filter((r) => on.has(r.c)).flatMap((r) => r.then));
+  const rail = calm.filter((c) => !under.has(c)).map((c) => railRowHtml(c, thenOf.get(c) ?? [])).join('');
+  return `<div class="${blk}"><div class="tr4" role="list" aria-label="${esc(t('evs.list'))}">${rail}</div>${rows}</div>`;
 }
 
 /** A message sent from the phone (decision 250) carries a small phone mark. */
@@ -564,7 +589,7 @@ export function renderChat(force = false, older = false) {
   if (ui.chatOlder.length && from >= ui.chatOlder.length) ui.chatOlder = [];
   const earlier = from > 0 || chatHasEarlier(all);
   runs = handoutRuns(all.slice(from));
-  const key = `${lang()}:${s.setupNeeded}:${s.preflightFailed}:${s.repos.length > 0}:${ui.chatFrom}:${all.length - from}:${s.chat[s.chat.length - 1]?.id}:${earlier}:${ui.loadingOlder.has('chat')}:${s.dispatcher.busy}:${s.dispatcher.statusText}:${s.autoAnswers.filter((a) => a.corrected).length}:${ui.mergeAsk}:${[...ui.mergeSent.keys()].join()}:${s.mergeQueue.map((e) => `${e.prUrl}${e.phase}${e.left ? '-' : ''}`).join()}:${shellKey(all.slice(from))}:${s.tasks.map((x) => x.status + x.prUrl + x.prState + (x.prChecks ? JSON.stringify(x.prChecks) : '')).join()}`;
+  const key = `${lang()}:${s.setupNeeded}:${s.preflightFailed}:${s.repos.length > 0}:${ui.chatFrom}:${all.length - from}:${s.chat[s.chat.length - 1]?.id}:${earlier}:${ui.chatEvOnly}:${ui.loadingOlder.has('chat')}:${s.dispatcher.busy}:${s.dispatcher.statusText}:${s.autoAnswers.filter((a) => a.corrected).length}:${ui.mergeAsk}:${[...ui.mergeSent.keys()].join()}:${s.mergeQueue.map((e) => `${e.prUrl}${e.phase}${e.left ? '-' : ''}`).join()}:${shellKey(all.slice(from))}:${s.tasks.map((x) => x.status + x.prUrl + x.prState + (x.prChecks ? JSON.stringify(x.prChecks) : '')).join()}`;
   // The hand-out blocks follow their tasks: a step done or a decision answered draws them again.
   const hands = handoutKey();
   if (!force && !older && key === ui.lastChatKey && hands === ui.lastHandKey) return;
@@ -576,11 +601,16 @@ export function renderChat(force = false, older = false) {
   const folded = handoutFolded(runs);
   // The same error said again right after itself (e.g. every account at its limit) shows once with a count.
   const listed: { c: ChatItem; n: number }[] = [];
+  let gap = false;
   for (const c of all.slice(from)) {
     const prev = listed[listed.length - 1];
     // A later hand-out of the turn is drawn in the block its first line opens.
     if (folded.has(c.id)) continue;
-    if (prev && c.kind === 'error' && prev.c.kind === 'error' && prev.c.text === c.text && !c.ref && !prev.c.ref) { prev.n++; continue; }
+    // Events only (the composer's filter, option C of item 4 in T-0261): the rest of the thread steps aside.
+    if (ui.chatEvOnly && !isEventLine(c)) { gap = true; continue; }
+    const after = gap;
+    gap = false;
+    if (prev && !after && c.kind === 'error' && prev.c.kind === 'error' && prev.c.text === c.text && !c.ref && !prev.c.ref) { prev.n++; continue; }
     listed.push({ c, n: 1 });
   }
   // Events next to each other are one block, drawn where its first line is (shared/chatEvents.ts).
@@ -638,6 +668,7 @@ export function renderChat(force = false, older = false) {
   if (br !== null) pieces.push(br + '</div>');
   // A first start: a few starts that fill the composer for the user to finish. Nothing is sent.
   // With no account nothing can be handed out yet: the steps that get there instead (A1).
+  if (ui.chatEvOnly && !listed.length) pieces.push(`<div class="empty-view">${sym('s-filter')}<b>${t('chat.noEvents')}</b></div>`);
   if (!all.length) pieces = [s.setupNeeded ? setupHtml() : `<div class="empty-view">${sym('s-chat')}<b>${t('chat.emptyTitle')}</b><div class="starts">${STARTS.map((key) => `<button type="button" class="btn" data-action="chat-start" data-text="${esc(t(key))}">${t(key)}</button>`).join('')}</div></div>`];
   ui.chatSeen = tail;
   const jf = jumpHasFocus(th);
@@ -1213,7 +1244,6 @@ export function renderChatInspector() {
     if (ui.insTab === 'mark') return draw(marksHtml(renderChatInspector));
     // The Dispatcher's work (chat option C, T-0254); decisions are in the tray over the composer (renderChatTray).
     if (ui.insTab === 'tasks') return draw(paneTasksHtml());
-    if (ui.insTab === 'events') return draw(paneEventsHtml());
     if (ui.insTab === 'answers') {
       const autos = paged('autos', visibleAutos(), PAGE.autos);
       return draw(autos.items.length ? `<div class="sect"><div class="ins-h"><b role="heading" aria-level="2">${t('ins.auto')}</b><span class="gap"></span>${clearAllHtml('auto')}</div><div class="group">${autos.items.map(aaHtml).join('')}${autos.more}</div></div>` : emptyPane('s-bolt', 'pane.noAnswers'));
@@ -1256,9 +1286,9 @@ export function showPaneRows(ids: Set<string>) {
   ui.paneHit = ids;
   hitTab = ui.insTab;
   const tab = ui.insTab;
-  if (tab === 'tasks' || tab === 'events') {
-    const list = tab === 'tasks' ? paneTaskRows().map((r) => [r.x.id]) : paneEvRows().map((r) => [r.c.id, ...r.then.map((x) => x.id)]);
-    const page = tab === 'tasks' ? PAGE.tasks : PAGE.events;
+  if (tab === 'tasks') {
+    const list = paneTaskRows().map((r) => [r.x.id]);
+    const page = PAGE.tasks;
     const at = Math.max(-1, ...list.map((row, i) => (row.some((id) => ids.has(id)) ? i : -1)));
     if (at >= 0) ui.pages.set(tab, pagesFor(at, shownOf(tab, page), page));
   }

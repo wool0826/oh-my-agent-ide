@@ -156,7 +156,7 @@ flow('a message to a Worker stays with it: its end is a row in the chat and a re
   await app.evaluate(`await window.ide.call('worker:send', ${JSON.stringify(wid)}, 'One more.\\n@fake result Second pass.', []); return 1;`);
   await app.until(`return ${updates}.some((u) => u.startsWith('The user worked with ${wid} directly:') && u.includes('Second pass'))`, 'the quiet line for the Dispatcher');
   assert.deepEqual((await app.evaluate(`return ${updates}`)).length, 1);
-  await app.until(`const c = (await window.ide.call('state')).chat.find((x) => x.ev?.k === 'direct'); return !!c && [...document.querySelectorAll('#chat-thread .evblk > .c-act')].some((b) => b.dataset.ids.split(' ').includes(c.id));`, 'the result counted in an event chip in the chat');
+  await app.until(`const c = (await window.ide.call('state')).chat.find((x) => x.ev?.k === 'direct'); return !!c && !!document.querySelector('#chat-thread .evblk .evln[data-ev="direct"]');`, 'the result as an event line in the chat');
   assert.equal(await app.evaluate("document.querySelectorAll('#chat-thread .attach').length"), 1);
   await app.until("document.querySelectorAll('#chat-ins .res').length === 2", 'both results in the inbox');
   // Forward on: one message goes to the Dispatcher too, and its end wakes it.

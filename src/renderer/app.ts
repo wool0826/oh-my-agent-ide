@@ -363,6 +363,16 @@ export async function act(el: HTMLElement, e: Event) {
     // The side terminal (ui/terminal.ts).
     case 'tm-toggle': toggleTerm(); break;
     case 'chat-log': ui.chatLog = !ui.chatLog; renderChatLog(true); if (!ui.chatLog) renderChat(true); break;
+    case 'chat-evonly': {
+      ui.chatEvOnly = !ui.chatEvOnly;
+      const b = $('#chat-evbtn');
+      b.setAttribute('aria-pressed', String(ui.chatEvOnly));
+      b.classList.toggle('on', ui.chatEvOnly);
+      // The filter is for the thread: from the Log view it goes back to it.
+      if (ui.chatLog) { ui.chatLog = false; renderChatLog(true); }
+      renderChat(true);
+      break;
+    }
     // The dock under the chat (ui/dock.ts): its tabs, and putting it away.
     case 'dock-tab': if (el.dataset.v === 'sq') openSide(); else openTerm(); break;
     case 'dock-hide': if (sq.open) minimiseSide(); else hideTerm(); break;

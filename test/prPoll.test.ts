@@ -38,7 +38,7 @@ test('prPoll: one query per host reads every PR, grouped by repository', () => {
   ]);
   assert.deepEqual(qs.map((q) => q.host), ['github.com', 'ghe.example.com']);
   const gh = qs[0];
-  assert.equal(gh.query, 'query { r0: repository(owner: "o", name: "a") { p1: pullRequest(number: 1) { state headRefName } p2: pullRequest(number: 2) { state headRefName } } r1: repository(owner: "o", name: "b") { p7: pullRequest(number: 7) { state headRefName } } }');
+  assert.equal(gh.query, 'query { r0: repository(owner: "o", name: "a") { p1: pullRequest(number: 1) { state headRefName additions deletions changedFiles } p2: pullRequest(number: 2) { state headRefName additions deletions changedFiles } } r1: repository(owner: "o", name: "b") { p7: pullRequest(number: 7) { state headRefName additions deletions changedFiles } } }');
   assert.deepEqual([...gh.keys.keys()], ['r0.p1', 'r0.p2', 'r1.p7']);
 
   const out = readPrStates(JSON.stringify({ data: { r0: { p1: { state: 'MERGED', headRefName: 'agent/t-1' }, p2: { state: 'OPEN', headRefName: 'b' } }, r1: { p7: null } } }), gh.keys);
@@ -46,6 +46,8 @@ test('prPoll: one query per host reads every PR, grouped by repository', () => {
     'https://github.com/o/a/pull/1': { state: 'MERGED', headRefName: 'agent/t-1' },
     'https://github.com/o/a/pull/2': { state: 'OPEN', headRefName: 'b' },
   });
+  const diff = readPrStates(JSON.stringify({ data: { r0: { p1: { state: 'MERGED', headRefName: 'x', additions: 412, deletions: 88, changedFiles: 9 } } } }), gh.keys);
+  assert.deepEqual(diff!.get('https://github.com/o/a/pull/1'), { state: 'MERGED', headRefName: 'x', add: 412, del: 88, files: 9 });
   assert.equal(readPrStates('[]', gh.keys), null);
   assert.equal(readPrStates('not json', gh.keys), null);
   assert.equal(readPrStates(JSON.stringify({ data: { r0: null } }), gh.keys)!.size, 0);

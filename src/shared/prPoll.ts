@@ -33,7 +33,14 @@ export function isRateLimited(stderr: string): boolean {
 }
 
 export interface PrRef { host: string; owner: string; repo: string; num: string }
-export interface PrState { state: 'OPEN' | 'MERGED' | 'CLOSED'; headRefName: string }
+export interface PrState {
+  state: 'OPEN' | 'MERGED' | 'CLOSED';
+  headRefName: string;
+  /** What the PR changes: lines added and removed, files (for the merge's line on the chat's rail). */
+  add?: number;
+  del?: number;
+  files?: number;
+}
 
 export function parsePrUrl(url: string): PrRef | null {
   const m = url.match(/^https?:\/\/([^/]+)\/([^/]+)\/([^/]+)\/pull\/(\d+)/);
@@ -62,7 +69,7 @@ export function prStateQueries(urls: string[]): { host: string; query: string; k
   for (const [host, repos] of hosts) {
     const keys = new Map<string, string>();
     const parts = [...repos.values()].map((r, i) => {
-      const prs = [...r.prs].map(([num, url]) => { keys.set(`r${i}.p${num}`, url); return `p${num}: pullRequest(number: ${num}) { state headRefName }`; });
+      const prs = [...r.prs].map(([num, url]) => { keys.set(`r${i}.p${num}`, url); return `p${num}: pullRequest(number: ${num}) { state headRefName additions deletions changedFiles }`; });
       return `r${i}: repository(owner: "${r.owner}", name: "${r.repo}") { ${prs.join(' ')} }`;
     });
     out.push({ host, query: `query { ${parts.join(' ')} }`, keys });
@@ -82,7 +89,11 @@ export function readPrStates(stdout: string, keys: Map<string, string>): Map<str
   for (const [alias, url] of keys) {
     const [r, p] = alias.split('.');
     const pr = data[r]?.[p];
-    if (pr && (pr.state === 'OPEN' || pr.state === 'MERGED' || pr.state === 'CLOSED')) out.set(url, { state: pr.state, headRefName: pr.headRefName ?? '' });
+    if (!pr || (pr.state !== 'OPEN' && pr.state !== 'MERGED' && pr.state !== 'CLOSED')) continue;
+    const n = (v: unknown) => (typeof v === 'number' ? v : undefined);
+    const d = pr as unknown as Record<string, unknown>;
+    const diff = n(d.additions) !== undefined && n(d.deletions) !== undefined ? { add: n(d.additions), del: n(d.deletions), files: n(d.changedFiles) } : {};
+    out.set(url, { state: pr.state, headRefName: pr.headRefName ?? '', ...diff });
   }
   return out;
 }

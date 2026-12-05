@@ -2,10 +2,10 @@
 // with no menu, sub-tab or overflow inside another. The rail stays when the panel beside it is put away.
 
 /**
- * The rail's groups, top to bottom: the Dispatcher's work (its tasks, their results, the events, the answers given for
- * the user; chat option C of T-0254), what the user keeps, what runs for the user.
+ * The rail's groups, top to bottom: the Dispatcher's work (its tasks, their results, the answers given for the user;
+ * chat option C of T-0254; the events are lines in the chat itself since T-0266), what the user keeps, what runs for the user.
  */
-export const RAIL_GROUPS = [['tasks', 'results', 'events', 'answers'], ['memo', 'mark', 'files'], ['prompt', 'script', 'auto']] as const;
+export const RAIL_GROUPS = [['tasks', 'results', 'answers'], ['memo', 'mark', 'files'], ['prompt', 'script', 'auto']] as const;
 
 export type InsTab = (typeof RAIL_GROUPS)[number][number];
 

@@ -37,6 +37,10 @@ export interface ChatEv {
   note?: string;
   /** Kind-specific variant of the badge: kept changes, a local repository, a comment left without a reply. */
   alt?: boolean;
+  /** What a merged PR changed: lines added and removed, files (T-0266, the rail's second line). */
+  add?: number;
+  del?: number;
+  files?: number;
 }
 
 /** The icons of event rows: each a symbol in the window's sprite (index.html, `e-*`). */

@@ -91,6 +91,7 @@ export const ICONS: Record<string, Icon> = {
   's-side-l': { body: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M9 4.5v15"/>' },
   's-side-r': { body: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M15 4.5v15"/>' },
   's-search': { body: '<circle cx="11" cy="11" r="6.5"/><path d="M15.7 15.7l4.8 4.8"/>' },
+  's-filter': { body: '<path d="M4 5h16l-6 7.5V19l-4-2v-4.5z"/>' },
   // The document viewer (T-0267): a document in a panel, rendered or source, line wrap, an HTML page, the sandbox.
   's-viewer': { body: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M13 4.5v15M15.5 9h3M15.5 12h3"/>' },
   's-eye': { body: '<path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/>' },  // Lucide eye
@@ -118,7 +119,6 @@ export const ICONS: Record<string, Icon> = {
   'e-repo': { body: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/>' },  // Lucide panel-top
   'e-pause': { body: '<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>' },  // Lucide pause
   'e-merged': { body: '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/>' },  // Lucide git-merge
-  'e-stack': { body: '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>' },  // Lucide layers
   'e-then': { body: '<polyline points="15 10 20 15 15 20"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/>' },  // Lucide corner-down-right
   // A fork in the road, as a line in the ask colour, no disc under it (T-0260, the mock-up's, after Lucide split).
   'g-ask': { body: '<path d="M15.75 3.75h4.5v4.5"/><path d="M6.75 3.75h-4.5v4.5"/><path d="M11.25 20.25v-5.8a4 4 0 0 0-1.172-2.872L2.25 3.75"/><path d="m14.25 9.75 6-6"/>' },

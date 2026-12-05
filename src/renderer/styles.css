@@ -480,6 +480,30 @@ button.ctx .pill { margin-left: var(--space-2); }
 .c-act .evs-n { flex: none; }
 .c-act .chev { flex: none; width: 7px; height: 11px; color: var(--text-tertiary); }
 .evblk > .c-act { align-self: stretch; max-width: none; }
+/* Events as lines on a rail (option C of item 4 in T-0261): time, the kind's icon on the rail, then what happened and
+   what came of it. What it set off hangs under it as a "then" line. */
+.tr4 { display: flex; flex-direction: column; gap: var(--space-8); max-width: 680px; position: relative; }
+.evln { display: grid; grid-template-columns: calc(var(--space-32) + var(--space-8)) calc(var(--space-16) + var(--space-6)) minmax(0, 1fr); column-gap: var(--space-8); align-items: start; font-size: var(--fs-caption); position: relative; }
+.evln:not(:last-child)::after { content: ""; position: absolute; left: calc(var(--space-32) + var(--space-8) + var(--space-8) + var(--space-10) + .5px); top: calc(var(--space-16) + var(--space-6)); bottom: calc(-1 * var(--space-8)); width: 1px; background: var(--border-subtle); }
+.evln time { padding-top: var(--space-4); text-align: right; font-family: var(--font-mono); font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.evln .nd { position: relative; z-index: 1; display: grid; place-items: center; width: calc(var(--space-16) + var(--space-6)); height: calc(var(--space-16) + var(--space-6)); border-radius: var(--radius-full); background: var(--surface-card-solid); box-shadow: var(--rim); }
+.evln .bd { min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-2); }
+.evln .l1 { display: flex; align-items: center; gap: var(--space-6); min-width: 0; color: var(--text-secondary); }
+.evln .l1 > b { flex: none; color: var(--text-primary); font-weight: 600; white-space: nowrap; }
+.evln .rt { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; }
+.evln button.rt { cursor: pointer; }
+.evln button.rt:hover { color: var(--text-primary); text-decoration: underline; }
+.evln button.rt:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.evln .times { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
+.evln .l2 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-8); min-width: 0; font-size: var(--fs-caption2); color: var(--text-tertiary); }
+.evln .l2 .sym { flex: none; }
+.evln .l2.then .rt { flex: 0 1 auto; }
+.evln .sep { color: var(--text-tertiary); }
+.evln .num b { font-weight: 600; }
+.prn { flex: none; display: inline-flex; align-items: center; gap: var(--space-4); min-height: calc(var(--space-16) + var(--space-4)); padding: 0 var(--space-8); border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--rim); font-size: var(--fs-caption2); font-weight: 600; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+a.prn { cursor: pointer; }
+a.prn:hover { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-raised); }
+a.prn:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 /* The Worker's conversation as a timeline (T-0258, W1): a turn for each request under a sticky head that folds it, its
    rows on a rail: the time, a dot for what the row is, then the line, tool burst or card. Requests stay cards; the
    Worker's own words stand on the rail. */
@@ -2011,7 +2035,7 @@ main.view:not([hidden]) > :not(.composer):not(.wk-session), .wk-session:not([hid
 .new-from ~ :not(.typing, .jump) { animation: rise-in var(--dur-slow) var(--ease-out) backwards; }
 /* The marker inside a reply card: what follows the card is new too. */
 .br:has(.new-from) ~ :not(.typing, .jump) { animation: rise-in var(--dur-slow) var(--ease-out) backwards; }
-.evrow.fresh, .evblk.fresh { animation: rise-in var(--dur-slow) var(--ease-out) backwards; }
+.evrow.fresh, .evln.fresh, .evblk.fresh { animation: rise-in var(--dur-slow) var(--ease-out) backwards; }
 /* What a message is a reply to, as it is picked */
 .rchip { animation: rise-in var(--dur-base) var(--ease-out); }
 /* Menus, the confirm dialog, the toast */
