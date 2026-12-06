@@ -415,11 +415,13 @@ flow('Up in an empty composer lists the prompts sent from it, narrows as typed a
   await set('chat', '');
   await app.key('ArrowUp', 'ArrowUp', 38);
   await app.until("document.querySelectorAll('#cpop-chat .cpop-it').length === 2", 'the history open');
-  assert.deepEqual(await rows(), ['*Run the tests again', 'Write the release notes']);
-  assert.equal(await app.evaluate("document.querySelector('#chat-input').getAttribute('aria-activedescendant')"), 'cpop-chat-0');
-  // Up goes to the older prompt, Down back; past the newest the list closes and the draft is as it was.
+  assert.deepEqual(await rows(), ['Write the release notes', '*Run the tests again']);
+  assert.equal(await app.evaluate("document.querySelector('#chat-input').getAttribute('aria-activedescendant')"), 'cpop-chat-1');
+  // Up goes up the list to the older prompt and stops there, Down back; past the newest the list closes and the draft is as it was.
   await app.key('ArrowUp', 'ArrowUp', 38);
-  assert.deepEqual(await rows(), ['Run the tests again', '*Write the release notes']);
+  assert.deepEqual(await rows(), ['*Write the release notes', 'Run the tests again']);
+  await app.key('ArrowUp', 'ArrowUp', 38);
+  assert.deepEqual(await rows(), ['*Write the release notes', 'Run the tests again']);
   await app.key('ArrowDown', 'ArrowDown', 40);
   await app.key('ArrowDown', 'ArrowDown', 40);
   await app.until("!document.querySelector('#cpop-chat')", 'the list closed past the newest');

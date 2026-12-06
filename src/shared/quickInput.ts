@@ -69,6 +69,20 @@ export function addSent(list: readonly SentPrompt[], text: string, at: string, m
   return [{ text: v, at }, ...list.filter((x) => x.text !== v)].slice(0, max);
 }
 
+/**
+ * The composer's history list, oldest at the top and newest at the bottom beside the composer, so Up moves up the
+ * list: Up goes to older rows and stops at the oldest; Down comes back, and past the newest (-1) the list closes.
+ */
+export function historyRows<T>(newestFirst: readonly T[]): T[] {
+  return [...newestFirst].reverse();
+}
+
+export function historyStep(count: number, at: number, dir: 'up' | 'down'): number {
+  if (count <= 0) return -1;
+  if (dir === 'up') return at < 0 ? count - 1 : Math.max(0, at - 1);
+  return at < 0 || at + 1 >= count ? -1 : at + 1;
+}
+
 /** Up opens the history only from an empty composer, so it never takes the caret's move up a line of text. */
 export function opensHistory(value: string): boolean {
   return value.trim() === '';
