@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addRecent, addSent, completeRepo, filterSent, historyKey, matchParts, opensHistory, recentStep, sentAge } from '../src/shared/quickInput';
+import { addRecent, addSent, completeRepo, filterSent, historyKey, historyRows, historyStep, matchParts, opensHistory, recentStep, sentAge } from '../src/shared/quickInput';
 
 const repos = ['billing', 'billing-web', 'docs'];
 
@@ -31,6 +31,23 @@ test('the arrow keys go back through sent lines and return to the line being typ
   assert.equal(recentStep(3, 0, 'down'), -1);
   assert.equal(recentStep(3, -1, 'down'), -1);
   assert.equal(recentStep(0, -1, 'up'), -1);
+});
+
+test('quickInput: the history list shows the newest at the bottom, beside the composer', () => {
+  assert.deepEqual(historyRows(['newest', 'middle', 'oldest']), ['oldest', 'middle', 'newest']);
+});
+
+test('quickInput: Up moves up the history list to older prompts and stops at the oldest', () => {
+  assert.equal(historyStep(3, -1, 'up'), 2);
+  assert.equal(historyStep(3, 2, 'up'), 1);
+  assert.equal(historyStep(3, 0, 'up'), 0);
+  assert.equal(historyStep(0, -1, 'up'), -1);
+});
+
+test('quickInput: Down moves back to newer prompts and closes the history past the newest', () => {
+  assert.equal(historyStep(3, 1, 'down'), 2);
+  assert.equal(historyStep(3, 2, 'down'), -1);
+  assert.equal(historyStep(3, -1, 'down'), -1);
 });
 
 test('quickInput: a sent prompt goes in front once, at its newest time, within the limit', () => {

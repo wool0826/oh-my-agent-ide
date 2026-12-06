@@ -1,6 +1,6 @@
 // The popover over a composer (decisions 1B, 6A, 7C): one list at a time, the text field keeps the focus and the
 // keys, and the row chosen is marked with aria-activedescendant. Up on an empty composer opens the prompt history.
-import { filterSent, historyKey, matchParts, opensHistory, recentStep, sentAge, type MatchPart, type SentPrompt } from '../../shared/quickInput';
+import { filterSent, historyKey, historyRows, historyStep, matchParts, opensHistory, sentAge, type MatchPart, type SentPrompt } from '../../shared/quickInput';
 import type { Key } from '../../shared/i18n';
 import { $, call, esc, sym, t, ui } from './core';
 import type { Box } from './chat';
@@ -28,7 +28,7 @@ export interface CpopList {
   note?: string;
   /** The keys at the foot: [keys, what they do]. None while the list is empty. */
   hints: [string[], Key][];
-  /** 'history': Up goes to older rows (shared/quickInput.ts recentStep), Down back, and past the newest closes. */
+  /** 'history': rows oldest first, the newest chosen; Up goes up to older rows, Down back, and past the newest closes (shared/quickInput.ts historyStep). */
   nav: 'history' | 'list';
   /** Tab takes the row too (mentions). */
   tab?: boolean;
@@ -95,7 +95,7 @@ function draw(box: Box) {
   o.el.querySelector<HTMLElement>('.cpop-it.on')?.scrollIntoView({ block: 'nearest' });
 }
 
-/** Opens a list over the composer, or puts a new one in the one open; the first row is chosen, unless `none`. */
+/** Opens a list over the composer, or puts a new one in the one open; the first row is chosen (the last in a history), unless `none`. */
 export function showCpop(box: Box, list: CpopList) {
   let o = open[box];
   if (!o) {
@@ -120,7 +120,7 @@ export function showCpop(box: Box, list: CpopList) {
   }
   o.list = list;
   o.el.dataset.kind = list.kind;
-  o.at = list.rows.length && !list.none ? 0 : -1;
+  o.at = !list.rows.length || list.none ? -1 : list.nav === 'history' ? list.rows.length - 1 : 0;
   o.el.setAttribute('aria-label', list.title ?? '');
   draw(box);
 }
@@ -143,12 +143,12 @@ export function cpopKeys(e: KeyboardEvent, box: Box): boolean {
   if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
     e.preventDefault();
     if (!n) return true;
-    if (o.at < 0) o.at = e.key === 'ArrowDown' ? 0 : n - 1;
-    else if (o.list.nav === 'history') {
-      const next = recentStep(n, o.at, e.key === 'ArrowUp' ? 'up' : 'down');
+    if (o.list.nav === 'history') {
+      const next = historyStep(n, o.at, e.key === 'ArrowUp' ? 'up' : 'down');
       if (next < 0) { closeCpop(box); return true; }
       o.at = next;
-    } else {
+    } else if (o.at < 0) o.at = e.key === 'ArrowDown' ? 0 : n - 1;
+    else {
       o.at = Math.max(0, Math.min(n - 1, o.at + (e.key === 'ArrowDown' ? 1 : -1)));
     }
     draw(box);
@@ -182,7 +182,7 @@ const boxKey = (box: Box) => historyKey(box === 'ws' ? ui.wSel : null);
 function historyList(box: Box): CpopList {
   const input = inputOf(box);
   const q = input.value;
-  const all = filterSent(sent.get(boxKey(box)) ?? [], q);
+  const all = historyRows(filterSent(sent.get(boxKey(box)) ?? [], q));
   return {
     kind: 'history',
     title: t('hist.title'),
@@ -201,7 +201,7 @@ function historyList(box: Box): CpopList {
   };
 }
 
-/** Up in an empty composer: the prompts sent from it, newest first. */
+/** Up in an empty composer: the prompts sent from it, newest at the bottom. */
 export async function openHistory(box: Box) {
   const key = boxKey(box);
   const mine = (asked[box] = (asked[box] ?? 0) + 1);
