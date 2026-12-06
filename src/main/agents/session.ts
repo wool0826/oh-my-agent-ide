@@ -2,6 +2,7 @@
 import { query, type CanUseTool, type McpServerConfig, type Options, type PermissionMode, type Query, type SDKMessage, type SDKStatusMessage, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { accounts } from '../accounts';
 import { sessionAccountStep } from '../../shared/accountPause';
+import { familyInLimitText } from '../../shared/modelLimit';
 import { claudeExecutable, pluginPath } from '../runtime';
 import { log } from '../log';
 import { PushQueue } from '../util';
@@ -161,6 +162,9 @@ export class AgentSession {
 
   constructor(cfg: SessionConfig, ev: SessionEvents) {
     this.cfg = cfg;
+    this.wanted = cfg.model;
+    // Its model's own weekly limit may hold it on every account: then another model runs it (T-0310).
+    this.cfg.model = accounts.modelFor(cfg.model);
     this.ev = ev;
     this.sessionId = cfg.resume;
     this.meter = new SpendMeter(!!cfg.resume, cfg.resume && cfg.spent?.sessionId === cfg.resume ? cfg.spent.total : null);
@@ -168,18 +172,42 @@ export class AgentSession {
 
   get accountId() { return this.cfg.accountId; }
 
+  /** The model the session was made for; `cfg.model` runs instead while its own weekly limit holds it everywhere. */
+  private readonly wanted: string;
+
+  /** Run the wanted model again once it has room, or another while its own limit holds it on every account. */
+  private followModel() {
+    const model = accounts.modelFor(this.wanted);
+    if (model === this.cfg.model) return;
+    log.info(`[${this.cfg.label}] model ${this.cfg.model} -> ${model}`);
+    this.cfg.model = model;
+    if (this.q && !this.failingOver) void this.q.setModel(model).catch((e) => log.warn(`[${this.cfg.label}] setModel`, (e as Error).message));
+  }
+
+  /**
+   * A usage limit stopped the session. A message that names the model's family holds that model only; a rejection
+   * that was only the model's own limit (shared/modelLimit.ts) leaves the account free for other models.
+   */
+  private markLimit(text?: string) {
+    const family = familyInLimitText(text, this.cfg.model);
+    if (family) accounts.holdModel(this.cfg.accountId, family);
+    accounts.markLimited(this.cfg.accountId, undefined, this.cfg.model);
+  }
+
   /**
    * Before the session (re)starts or takes work, move it off an account a usage limit holds or the user switched off
    * (shared/accountPause.ts). `begun`: the work is a task already under way, which may go on where it is.
    * False when it cannot go on now.
    */
   ready(begun = true): boolean {
+    this.followModel();
+    const model = this.cfg.model;
     const id = this.cfg.accountId;
     // Past the usage warning with "Switch accounts before the limit" on, the account counts as switched off (T-0180).
     const early = accounts.leaveEarly(id);
-    const step = sessionAccountStep({ free: accounts.isFree(id) && !early, live: !!this.q, busy: this.busy, paused: accounts.isPausedId(id) || early, otherFree: accounts.hasFree('claude', id), begun });
+    const step = sessionAccountStep({ free: accounts.isFree(id, model) && !early, live: !!this.q, busy: this.busy, paused: accounts.isPausedId(id) || early, otherFree: accounts.hasFree('claude', id, model), begun });
     if (step !== 'move') return step === 'keep';
-    const next = accounts.pick(id);
+    const next = accounts.pick(id, 'claude', model);
     if (!next) return false;
     if (this.q) {
       // Between turns: the process ends here and the same session resumes on the other account with the next message.
@@ -298,7 +326,7 @@ export class AgentSession {
     this.compacting = null;
     this.compactFailure = error;
     const limited = LIMIT_RE.test(error);
-    if (limited) accounts.markLimited(this.cfg.accountId);
+    if (limited) this.markLimit(error);
     log.warn(`[${this.cfg.label}] compaction failed`, error.slice(0, 300));
     this.ev.onCompact?.({ phase: 'failed', error, limited });
   }
@@ -365,7 +393,7 @@ export class AgentSession {
       this.q = null;
       this.busy = false;
       if (LIMIT_RE.test(msg)) {
-        accounts.markLimited(this.cfg.accountId);
+        this.markLimit(msg);
         return void this.failover();
       }
       this.ev.onStatus?.('error', msg.slice(0, 300));
@@ -446,7 +474,7 @@ export class AgentSession {
           this.internalTurn = true;
         }
         if (m.error === 'rate_limit') {
-          accounts.markLimited(this.cfg.accountId);
+          this.markLimit((m.message.content as any[]).map((b) => (b?.type === 'text' ? b.text : '')).join('\n'));
           this.limitHit = true;
           return;
         }
@@ -498,7 +526,7 @@ export class AgentSession {
         this.interrupted = false;
         this.limitHit = false;
         if (isError && !stopped && (limitHit || (m as any).api_error_status === 429 || LIMIT_RE.test(text))) {
-          accounts.markLimited(this.cfg.accountId);
+          this.markLimit(text);
           void this.failover();
           return;
         }
@@ -615,7 +643,12 @@ export class AgentSession {
     this.failingOver = true;
     try {
       const old = this.cfg.accountId;
-      const next = accounts.pick(old);
+      // Another account with room for this model; else, when only the model's own limit holds it, another model.
+      let next = accounts.pick(old, 'claude', this.cfg.model);
+      if (!next) {
+        this.followModel();
+        if (this.cfg.model !== this.wanted) next = accounts.pick(undefined, 'claude', this.cfg.model);
+      }
       this.input?.close();
       try { this.q?.close(); } catch { /* ignore */ }
       this.q = null;
@@ -635,7 +668,9 @@ export class AgentSession {
       if (compact) return this.requestCompact();
       // The continued work should be visible, so this is not an internal turn.
       this.busy = true;
-      this.input!.push(userMsg('This session was resumed on another account because of a usage limit. Continue the work where you left off.'));
+      this.input!.push(userMsg(next.id === old
+        ? 'This session was switched to another model because of a usage limit. Continue the work where you left off.'
+        : 'This session was resumed on another account because of a usage limit. Continue the work where you left off.'));
     } finally {
       this.failingOver = false;
     }

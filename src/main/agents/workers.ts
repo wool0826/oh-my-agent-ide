@@ -167,7 +167,9 @@ export class WorkerManager {
     // The Worker's model decides whose agent runs it, and so which accounts can carry it.
     const provider = providerOf(w.model, cachedModels().models);
     const own = accounts.get(w.accountId);
-    const acc = own && own.provider === provider && accounts.isFree(own.id) ? own : accounts.pick(undefined, provider);
+    // A model held by its own weekly limit on every account runs as another one (T-0310); the session does the same.
+    const model = accounts.modelFor(w.model);
+    const acc = own && own.provider === provider && accounts.isFree(own.id, model) ? own : accounts.pick(undefined, provider, model);
     if (!acc) return null;
     const memDir = workerMemoryDir(w);
     // A repository Worker saves a task's files outside its worktree (decision 321): that folder is its to write too.

@@ -8,6 +8,9 @@ import { t } from './i18n';
 import { accountWait, chooseAccount, clampUsageMins, isExhausted, limitEnd, liveWindow, nextFreeAtFor, type AccountWait, type UsageClock } from '../shared/usage';
 import { allPaused, isPaused, nextPauseEnd, pauseEnd, pauseFields, type AssignMode } from '../shared/accountPause';
 import { readUnifiedHeaders } from '../shared/usageHeaders';
+import { fallbackModel, isAccountWeek, limitFamily, modelBlocked, modelOnlyRejection, pruneModelLimits } from '../shared/modelLimit';
+import { providerOf } from '../shared/models';
+import { cachedModels } from './models';
 import { leaveEarly, nearLimit } from '../shared/usageForecast';
 import { addSample } from '../shared/usagePace';
 import { MAX_ACCOUNTS, type AccountPlan, type AccountView, type Provider, type UsageWindow } from '../shared/types';
@@ -248,22 +251,23 @@ class Accounts extends EventEmitter {
     return isExhausted(a);
   }
 
-  /** The account exists, no limit is holding it, and it is not switched off. */
-  isFree(id: string | null) {
+  /** The account exists, no limit is holding it (nor `model`'s own), and it is not switched off. */
+  isFree(id: string | null, model?: string | null) {
     const a = this.get(id);
-    return !!a && !this.isLimited(a) && !isPaused(a);
+    return !!a && !this.isLimited(a) && !isPaused(a) && !modelBlocked(a.modelLimits, model);
   }
 
   /**
    * Pick an account for a new session: the lowest usage among accounts no limit is holding, however high;
    * within 5 points, the one assigned longest ago. `exclude` is the account that just hit its limit.
-   * Accounts switched off in Settings are skipped. Null when none is left (or there are none).
+   * Accounts switched off in Settings are skipped, and with `model` those where that model's own limit holds.
+   * Null when none is left (or there are none).
    */
-  pick(exclude?: string | null, provider: Provider = 'claude'): StoredAccount | null {
+  pick(exclude?: string | null, provider: Provider = 'claude', model?: string | null): StoredAccount | null {
     // With "Switch accounts before the limit" on, an account past the warning threshold is the last choice.
     const s = loadSettings(), now = Date.now(), all = this.list();
     const under = s.usageSwitch ? all.filter((a) => !nearLimit(a, s.usageWarnAt, now)) : all;
-    const chosen = chooseAccount(under, now, exclude, provider) ?? chooseAccount(all, now, exclude, provider);
+    const chosen = chooseAccount(under, now, exclude, provider, model) ?? chooseAccount(all, now, exclude, provider, model);
     if (!chosen) return null;
     chosen.lastAssignedAt = nowIso();
     saveSettings();
@@ -277,8 +281,38 @@ class Accounts extends EventEmitter {
   }
 
   /** An account (other than `exclude`) could carry a new session of this provider now (pick would find one), without picking it. */
-  hasFree(provider: Provider = 'claude', exclude: string | null = null) {
-    return !!chooseAccount(this.list(), Date.now(), exclude, provider);
+  hasFree(provider: Provider = 'claude', exclude: string | null = null, model?: string | null) {
+    return !!chooseAccount(this.list(), Date.now(), exclude, provider, model);
+  }
+
+  /**
+   * The model to run: `model` while an account has room for it; while its own weekly limit holds it on every free
+   * account, the first of the app's other models of the same provider that one has room for (T-0310).
+   */
+  modelFor(model: string): string {
+    const models = cachedModels().models;
+    const provider = providerOf(model, models);
+    const s = loadSettings();
+    const candidates = [s.workerModel, s.dispatcherModel, s.designModel].filter((m) => providerOf(m, models) === provider);
+    const now = Date.now();
+    // Only a model's own limit makes a fallback: with every account held, no other model runs either.
+    const blocked = (m: string) => this.hasFree(provider, null) && !chooseAccount(this.list(), now, null, provider, m);
+    return fallbackModel(model, candidates, blocked);
+  }
+
+  /** A model's own weekly limit rejected this account: that model family is skipped here until it ends. */
+  holdModel(id: string | null, family: string, resetsAtMs?: number) {
+    const a = this.get(id);
+    if (!a) return;
+    const now = Date.now();
+    const end = resetsAtMs && resetsAtMs > now ? resetsAtMs : now + 30 * 60_000;
+    const limits = pruneModelLimits(a.modelLimits, now);
+    if (!resetsAtMs && limits[family]) return;
+    limits[family] = new Date(end).toISOString();
+    a.modelLimits = limits;
+    log.info('model limit', a.label, family, 'until', limits[family]);
+    saveSettings();
+    this.emit('changed');
   }
 
   /** The account is switched off in Settings now. */
@@ -305,10 +339,17 @@ class Accounts extends EventEmitter {
     return nextFreeAtFor(this.list(), provider);
   }
 
-  /** A usage limit rejected this account. It is skipped until the limit resets (see limitEnd). */
-  markLimited(id: string | null, resetsAtMs?: number) {
+  /**
+   * A usage limit rejected this account. It is skipped until the limit resets (see limitEnd). With `model`: a
+   * rejection that was only that model's own weekly limit (shared/modelLimit.ts) holds the model, not the account.
+   */
+  markLimited(id: string | null, resetsAtMs?: number, model?: string | null) {
     const a = this.get(id);
     if (!a) return;
+    if (model && modelOnlyRejection(a, model)) {
+      log.info('usage limit', a.label, "is the model's own", model);
+      return;
+    }
     let end = limitEnd(a, Date.now(), resetsAtMs);
     // A report without its own reset time never shortens one that had it (the rejection event comes first).
     if (!resetsAtMs && a.limitedUntil) end = Math.max(end, Date.parse(a.limitedUntil));
@@ -324,14 +365,18 @@ class Accounts extends EventEmitter {
     if (!a) return;
     const pct = typeof info.utilization === 'number' ? (info.utilization <= 1 ? info.utilization * 100 : info.utilization) : null;
     const resets = info.resetsAt ? new Date(info.resetsAt > 1e12 ? info.resetsAt : info.resetsAt * 1000).toISOString() : null;
-    const win: UsageWindow | null = info.rateLimitType === 'five_hour' ? a.fiveHour : info.rateLimitType?.startsWith('seven_day') ? a.sevenDay : null;
+    // A model's own weekly limit (seven_day_fable, seven_day_opus, ...) is not the account's 7-day window (T-0310).
+    const family = limitFamily(info.rateLimitType);
+    const win: UsageWindow | null = info.rateLimitType === 'five_hour' ? a.fiveHour : isAccountWeek(info.rateLimitType) ? a.sevenDay : null;
     if (win && pct !== null) {
       win.utilization = Math.round(pct);
       if (resets) win.resetsAt = resets;
       stampUsage(a);
       if (a.usageSource !== 'endpoint' && a.usageSource !== 'probe') a.usageSource = 'events';
     }
-    if (info.status === 'rejected') this.markLimited(a.id, info.resetsAt ? (info.resetsAt > 1e12 ? info.resetsAt : info.resetsAt * 1000) : undefined);
+    const resetsMs = info.resetsAt ? (info.resetsAt > 1e12 ? info.resetsAt : info.resetsAt * 1000) : undefined;
+    if (info.status === 'rejected' && family) this.holdModel(a.id, family, resetsMs);
+    else if (info.status === 'rejected') this.markLimited(a.id, resetsMs);
     saveSettings();
     this.emit('changed');
   }
