@@ -728,7 +728,8 @@ class Dispatcher {
       return fake;
     }
     const own = accounts.get(d.accountId);
-    const acc = own && own.provider === provider && accounts.isFree(own.id) ? own : accounts.pick(undefined, provider);
+    const model = accounts.modelFor(loadSettings().dispatcherModel);
+    const acc = own && own.provider === provider && accounts.isFree(own.id, model) ? own : accounts.pick(undefined, provider, model);
     if (!acc) return null;
     d.provider = provider;
     if (freshDay) {

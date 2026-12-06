@@ -37,11 +37,16 @@ const limit = (id: string, on: boolean) => {
 };
 const tick = () => new Promise((r) => setImmediate(r));
 
-function open() {
+const fableHeld = (id: string) => {
+  loadSettings().accounts.find((a) => a.id === id)!.modelLimits = { fable: new Date(Date.now() + 3 * 86400_000).toISOString() };
+};
+const fableLimit = () => ({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'seven_day_fable', utilization: 1, resetsAt: Math.floor(Date.now() / 1000) + 3 * 86400 } });
+
+function open(model = 'claude-opus-5-5') {
   const ends: { text: string; isError: boolean; queued?: boolean }[] = [];
   const statuses: string[] = [];
   let limited = 0;
-  const s = new AgentSession({ label: 'S', model: 'claude-opus-5-5', cwd: tmp, systemAppend: '', accountId: 'a1', resume: 'sid' }, {
+  const s = new AgentSession({ label: 'S', model, cwd: tmp, systemAppend: '', accountId: 'a1', resume: 'sid' }, {
     onTurnEnd: (r) => ends.push(r),
     onStatus: (st) => statuses.push(st),
     onLimited: () => { limited += 1; },
@@ -54,6 +59,7 @@ beforeEach(() => {
   starts = [];
   limit('a1', false);
   limit('a2', false);
+  for (const a of loadSettings().accounts) a.modelLimits = null;
 });
 
 test('the limit pattern matches what Claude Code says about a limit, and 429 only as a whole number', () => {
@@ -102,6 +108,43 @@ test('a limit Claude Code reports still moves the session to another account', (
     assert.match(starts[1].sent[0], /resumed on another account/);
     assert.equal(ends.length, 0);
   }
+});
+
+test('a model’s own weekly limit holds that model only: the account stays free and the session moves to another account', () => {
+  const { s, ends } = open('claude-fable-5-2');
+  s.send('Go.');
+  feed(s, fableLimit());
+  feed(s, say("You've hit your Fable limit", { error: 'rate_limit' }));
+  feed(s, result({ is_error: true, result: "You've hit your Fable limit" }));
+  assert.ok(accounts.isFree('a1'));
+  assert.ok(accounts.isFree('a1', 'claude-opus-5-5'));
+  assert.ok(!accounts.isFree('a1', 'claude-fable-5-2'));
+  assert.equal(loadSettings().accounts.find((a) => a.id === 'a1')!.sevenDay?.utilization ?? null, null);
+  assert.equal(s.accountId, 'a2');
+  assert.match(starts[1].sent[0], /resumed on another account/);
+  assert.equal(ends.length, 0);
+});
+
+test('a model held by its own weekly limit on every account runs as another model on a free account', () => {
+  fableHeld('a2');
+  const { s, ends } = open('claude-fable-5-2');
+  s.send('Go.');
+  feed(s, fableLimit());
+  feed(s, say("You've hit your Fable limit", { error: 'rate_limit' }));
+  feed(s, result({ is_error: true, result: "You've hit your Fable limit" }));
+  assert.ok(accounts.isFree('a1') && accounts.isFree('a2'));
+  assert.equal(starts.length, 2);
+  assert.equal((s as unknown as { cfg: { model: string } }).cfg.model, loadSettings().workerModel);
+  assert.match(starts[1].sent[0], /switched to another model|resumed on another account/);
+  assert.equal(ends.length, 0);
+});
+
+test('a session made for a model held on every account starts on another model', () => {
+  fableHeld('a1');
+  fableHeld('a2');
+  const { s } = open('claude-fable-5-2');
+  assert.ok(s.ready(false));
+  assert.equal((s as unknown as { cfg: { model: string } }).cfg.model, loadSettings().workerModel);
 });
 
 test('Stop drops input queued behind the stopped turn, so no next turn starts; what was sent after Stop still goes out', async () => {

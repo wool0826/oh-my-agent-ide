@@ -1,5 +1,6 @@
 import type { Provider, UsageWindow } from './types';
 import { isPaused, pauseEnd, type Pausable } from './accountPause';
+import { modelBlocked, type ModelLimits } from './modelLimit';
 
 /**
  * A usage window whose reset time has passed no longer says anything: the real value is unknown and low.
@@ -19,6 +20,8 @@ export interface RoutableAccount extends Pausable {
   lastAssignedAt: string | null;
   /** Unset on accounts saved before ChatGPT accounts existed: Claude. */
   provider?: Provider;
+  /** Model families held by their own weekly limit on this account, until when (shared/modelLimit.ts). */
+  modelLimits?: ModelLimits | null;
 }
 
 /** The fuller of the live 5h and 7d windows, in percent (0 when unknown). */
@@ -34,11 +37,12 @@ export function isExhausted(a: Pick<RoutableAccount, 'limitedUntil'>, now = Date
 /**
  * The account for a new session: the lowest usage among accounts not exhausted, however high that usage is;
  * within 5 points, the one assigned longest ago. Null when every account (other than `exclude`) is exhausted.
+ * With `model`: an account whose limit for that model's family holds is skipped too.
  */
-export function chooseAccount<T extends RoutableAccount>(list: readonly T[], now = Date.now(), exclude?: string | null, provider?: Provider): T | null {
+export function chooseAccount<T extends RoutableAccount>(list: readonly T[], now = Date.now(), exclude?: string | null, provider?: Provider, model?: string | null): T | null {
   // A session runs on one provider's agent, so only that provider's accounts can carry it.
   // An account switched off in Settings takes nothing new (shared/accountPause.ts).
-  const pool = list.filter((a) => a.id !== exclude && !isExhausted(a, now) && !isPaused(a, now) && (!provider || (a.provider ?? 'claude') === provider));
+  const pool = list.filter((a) => a.id !== exclude && !isExhausted(a, now) && !isPaused(a, now) && (!provider || (a.provider ?? 'claude') === provider) && !modelBlocked(a.modelLimits, model, now));
   if (!pool.length) return null;
   return [...pool].sort((x, y) => {
     const d = usageScore(x, now) - usageScore(y, now);

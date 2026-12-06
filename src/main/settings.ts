@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { readJson, writeJsonAtomic, uid } from './util';
 import type { AccountPlan, Provider, SettingsView, UsageWindow } from '../shared/types';
+import type { ModelLimits } from '../shared/modelLimit';
 import { cleanAskOff } from '../shared/grants';
 import { cleanSlot, cleanTheme } from '../shared/theme';
 import { cleanCustomThemes } from '../shared/customThemes';
@@ -35,6 +36,8 @@ export interface StoredAccount {
   usageUpdatedAt: string | null;
   usageSource: 'endpoint' | 'probe' | 'events' | null;
   limitedUntil: string | null;
+  /** Model families held by their own weekly limit on this account, until when (shared/modelLimit.ts). */
+  modelLimits?: ModelLimits | null;
   lastAssignedAt: string | null;
   lastError: string | null;
   /** The usage endpoint rate-limited us (429); don't ask again before this time. */
