@@ -192,11 +192,16 @@ function readCmd(say: Say, c: ShellCmd): { what: string; tags: RiskTag[] } | nul
   return { what: say(act.key, { x: x || say(act.x === 'host' ? 'sh.someHost' : 'sh.someFiles') }), tags: saves ? ['network', 'write'] : [act.tag] };
 }
 
+/** The risk classes of one command, or null when the table does not know it (Away mode reads a line command by command). */
+export function cmdTags(c: ShellCmd): RiskTag[] | null {
+  return readCmd((k) => k, c)?.tags ?? null;
+}
+
 /**
  * Files a command writes with `>` or `>>` on any of its lines: not a `>` inside quotes, not a stream joined to another
  * (`2>&1`), not `=>` or `->`, not the null device, and not in a here-document's body.
  */
-function written(command: string): string[] {
+export function written(command: string): string[] {
   const out: string[] = [];
   let doc: string | null = null;
   for (const line of String(command).split(/\r?\n/)) {
