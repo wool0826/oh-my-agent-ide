@@ -31,6 +31,7 @@ import { openPop } from './controls';
 import { layerClose, layerOpen } from './layer';
 import { sentFiles, shotsOf } from './shotview';
 import { $, acctLabel, ago, agoText, base, call, errText, esc, finishedToday, hhmm, ic, ide, inline, k, keepInputs, keepScroll, lang, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask } from './core';
+import { closeTab } from './xterm';
 import { dlgHead, tile } from './popup';
 import { jumpAfterDraw, jumpHasFocus } from './jump';
 import { grantsHtml } from './repos';
@@ -748,6 +749,8 @@ export async function confirmOk() {
   if (!ask?.ok) return;
   if (ask.action === 'archive') return archiveWorker(ask.id, true);
   if (ask.action === 'ctx-clear') { await call('dispatcher:clear'); return; }
+  // Ctrl/Cmd+W on a terminal tab that still runs (T-0313): its shell is stopped with it.
+  if (ask.action === 'pty-close') { await closeTab(ask.id, true); return; }
   const kept = await call<string[]>('repo:remove', ask.id);
   if (kept === undefined) return;
   if (ui.repoSel === ask.id) ui.repoSel = null;

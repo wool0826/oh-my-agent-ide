@@ -94,7 +94,7 @@ button { font: inherit; }
    side. The panel keeps its width while the column closes, so its rows never squeeze; it fades out over the chat as the
    column closes; it leaves the tab order once it is gone. */
 .sidebar { grid-row: 2; grid-column: 1; position: relative; z-index: 1; margin: 0 0 var(--panel-inset) var(--panel-inset); display: flex; min-width: 0; min-height: 0; }
-.side-rail { flex: none; width: calc(var(--rail-w) - var(--panel-inset)); min-height: 0; display: flex; flex-direction: column; align-items: center; gap: var(--space-4); padding: var(--space-4) 0 var(--space-6); position: relative; z-index: 1; }
+.side-rail { flex: none; width: calc(var(--rail-w) - var(--panel-inset)); min-height: 0; display: flex; flex-direction: column; align-items: center; gap: var(--space-4); padding: 0 0 var(--space-6); position: relative; z-index: 1; }
 .side-panel { flex: none; width: calc(var(--sidebar-w) - var(--panel-inset)); margin-left: var(--panel-inset); padding-top: var(--space-10); min-height: 0; display: flex; flex-direction: column; overflow: hidden; transition: opacity var(--dur-slow) var(--ease-standard), visibility 0s; }
 .win.side-min .side-panel { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--dur-slow) var(--ease-standard), visibility 0s var(--dur-slow); }
 .side-scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--space-10) var(--space-10); display: flex; flex-direction: column; gap: var(--space-12); }
@@ -126,7 +126,7 @@ button { font: inherit; }
 .side-rail .rail-btn.zero > .ic { --c: var(--state-idle); opacity: .7; }
 .side-rail .rail-btn.zero .k-run svg { animation: none; }
 .win:not(.side-min) .side-rail .rail-btn[aria-current] { box-shadow: 0 0 0 2px var(--accent); }
-.side-rail .rail-btn .n { position: absolute; top: calc(-1 * var(--space-4)); right: calc(-1 * var(--space-4)); min-width: 16px; height: 16px; padding: 0 var(--space-4); box-sizing: border-box; border-radius: var(--radius-full); background: var(--neutral-soft); color: var(--text-secondary); font-size: var(--fs-caption2); line-height: 16px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+.side-rail .rail-btn .n { min-width: calc(16px - 2 * var(--space-4)); height: 16px; padding: 0 var(--space-4); border-radius: var(--radius-full); background: linear-gradient(var(--neutral-soft), var(--neutral-soft)) var(--surface-panel-solid); color: var(--text-secondary); font-size: var(--fs-caption2); line-height: 16px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
 .side-rail .rail-btn .n.ask { background: var(--state-ask); color: var(--text-on-ask); }
 .side-rail .rail-btn .n.err { background: var(--state-error); color: var(--text-on-accent); }
 /* A new decision: its button rings three times, as its heading blinks. */
@@ -762,16 +762,19 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
    the foot. Above the panel, which slides out over its column when put away. The chosen item has the ring while the
    panel is open. */
 .ins-rail { display: none; }
-.win.rail-on .ins-rail { grid-row: 2; grid-column: 4; position: relative; z-index: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: var(--space-4); margin: 0 var(--panel-inset) var(--panel-inset) 0; padding: var(--space-4) 0 var(--space-6); }
+.win.rail-on .ins-rail { grid-row: 2; grid-column: 4; position: relative; z-index: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: var(--space-4); margin: 0 var(--panel-inset) var(--panel-inset) 0; padding: 0 0 var(--space-6); }
 .win.rail-on #ins-toggle { display: none; }
-.rail-tabs { align-self: stretch; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; align-items: center; gap: var(--space-4); padding: var(--space-4) 0; }
+.rail-tabs { align-self: stretch; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; align-items: center; gap: var(--space-4); padding: var(--space-8) 0 var(--space-4); }
 .rail-sep { flex: none; width: var(--space-20); border-top: 1px solid var(--border-default); margin: var(--space-4) 0; }
 .rail-btn { position: relative; flex: none; width: var(--control-lg); height: var(--control-lg); padding: 0; border: 0; border-radius: var(--radius-md); background: none; color: var(--text-secondary); display: grid; place-items: center; cursor: pointer; }
 .rail-btn:hover { background: var(--surface-hover); color: var(--text-primary); }
 .rail-btn:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 .rail-btn > svg { width: var(--icon-md); height: var(--icon-md); }
 .win:not(.ins-min) .rail-btn[aria-selected="true"] { color: var(--accent-text); box-shadow: 0 0 0 2px var(--accent); }
-.rail-btn .count { position: absolute; top: calc(-1 * var(--space-4)); right: calc(-1 * var(--space-4)); min-width: 16px; padding: 0 var(--space-4); line-height: 16px; }
+.rail-btn .count { min-width: calc(16px - 2 * var(--space-4)); padding: 0 var(--space-4); line-height: 16px; }
+/* A rail button's count (both rails, T-0311): up and right of the corner, cut out of the ring by a border in the
+   panel's colour and drawn over it, so the ring passes under the number. The tabs' top padding holds it unclipped. */
+.rail-btn :is(.count, .n) { position: absolute; z-index: var(--z-raised); top: calc(-1 * var(--space-8)); right: calc(-1 * var(--space-6)); border: var(--space-2) solid var(--surface-panel-solid); box-sizing: content-box; }
 #rail-toggle { margin-top: auto; }
 .memo-add { display: flex; gap: var(--space-6); align-items: flex-end; }
 /* One line to start with; Shift+Enter adds lines and the box grows with them. */
