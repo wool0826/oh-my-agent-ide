@@ -55,7 +55,8 @@ flow('Away settles a plan, a worktree permission and a question; a force push wa
   const log = await app.workerLog(wid);
   assert.match(log, /Away · settled by rule: \$ mkdir -p out\/notes → Allow/);
   assert.match(log, /Away · the Dispatcher decided: Which file name\? → notes\.md \(Fake judgment/);
-  assert.match(log, /Answer: notes\.md/);
+  // The Worker hears the answer as the Dispatcher's, not the user's.
+  assert.match(log, /Answer: \(Answered by the Dispatcher while the user is away, not by the user[^)]*\) notes\.md/);
 
   // Off from the keyboard: the digest leads the inbox.
   await awayKey(app);

@@ -5,6 +5,7 @@ import type { Key } from '../../shared/i18n';
 import { loadSettings } from '../settings';
 import type { AskRule } from '../../shared/grants';
 import { readShell, shellOf, type ShellCmd } from '../../shared/shellWords';
+import { type AwayAct, type AwayMatch, awayLock } from '../../shared/awayMode';
 
 /** Branches a push should not reach without a PR. */
 const PROTECTED = /^(?:refs\/heads\/)?(main|master|develop|release\/[\w.-]+)$/;
@@ -204,11 +205,52 @@ export function alwaysAskRule(tool: string, input: any, off: readonly string[] =
   return null;
 }
 
-export function alwaysAskHook(): HookCallbackMatcher {
+/**
+ * Every always-ask rule a tool call matches and the commands of its line (readShell's order) each is about: a command
+ * rule names the commands it matched, a text rule (SQL) the commands whose own words match it. Away mode lets a rule's
+ * setting cover only those commands (decision 367).
+ */
+export function alwaysAskMatches(tool: string, input: any, off: readonly string[] = []): AwayMatch[] {
+  const shell = shellOf(tool);
+  if (!shell) return [];
+  const text = String(input?.command ?? '');
+  const line = readShell(text, shell);
+  const out: AwayMatch[] = [];
+  for (const r of RULES) {
+    if (off.includes(r.why)) continue;
+    let cmds: number[] | null = null;
+    if (r.cmd && line.cmds.some(r.cmd)) cmds = line.cmds.flatMap((c, i) => (r.cmd!(c) ? [i] : []));
+    else if (r.text?.test(text)) cmds = line.cmds.flatMap((c, i) => (r.text!.test([c.name, ...c.args].join(' ')) ? [i] : []));
+    else if (r.unread && line.unread) cmds = [];
+    if (!cmds) continue;
+    const had = out.find((m) => m.rule === r.why);
+    if (had) had.cmds = [...new Set([...had.cmds, ...cmds])];
+    else out.push({ rule: r.why, cmds });
+  }
+  return out;
+}
+
+/** The call as Away mode reads it: the first always-ask rule it matches, and every rule with the commands it is about. */
+export function awayAct(tool: string, input: any, cwd: string | null): AwayAct {
+  const off = loadSettings().askOff;
+  return { tool, input, cwd, rule: alwaysAskRule(tool, input, off), matches: alwaysAskMatches(tool, input, off) };
+}
+
+/**
+ * The always-ask hook. `away` gives the Worker's folder while the user is away: then a locked kind of action
+ * (awayMode.ts awayLock: a publish, a message out, a secret read) is asked about too, even where auto mode would let
+ * it run, so it becomes a decision that waits for the user.
+ */
+export function alwaysAskHook(away: () => { cwd: string | null } | null = () => null): HookCallbackMatcher {
   return {
     hooks: [async (input) => {
       if (input.hook_event_name !== 'PreToolUse') return {};
-      const why = alwaysAskReason(input.tool_name, input.tool_input);
+      let why = alwaysAskReason(input.tool_name, input.tool_input);
+      if (!why) {
+        const a = away();
+        const lock = a ? awayLock(input.tool_name, input.tool_input, a.cwd) : null;
+        if (lock) why = t(`awm.l.${lock}` as Key);
+      }
       if (!why) return {};
       return {
         hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: `${ALWAYS_ASK_PREFIX}${why}` },
