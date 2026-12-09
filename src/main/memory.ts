@@ -9,6 +9,7 @@ import { log } from './log';
 import { t } from './i18n';
 import { alreadySaved, cleanDecisionFile } from '../shared/decisionMemory';
 import { TASK_HITS_MAX, dispatcherDigest, memoryBudget, rankHits, workerDigest } from '../shared/memoryBudget';
+import { botMemoryFile } from '../shared/bots';
 import type { MemoryFile, MemoryHit, MemoryHits, MemorySync } from '../shared/types';
 
 /**
@@ -89,18 +90,23 @@ function fileFor(scope: string, repo?: string | null) {
   switch (scope) {
     case 'preference': return path.join(root(), 'preferences.md');
     case 'repo': return path.join(root(), 'repos', `${(repo || 'misc').replace(/[^\w.-]+/g, '-')}.md`);
+    case 'bot': return path.join(root(), botMemoryFile((repo || 'misc').replace(/[^\w-]+/g, '-')));
     case 'decision': return path.join(root(), 'decisions', `${month()}.md`);
     case 'task': return path.join(root(), 'tasks', `${month()}.md`);
     default: return path.join(root(), 'notes.md');
   }
 }
 
-/** source: where the fact came from (task, Worker, decision ids), kept after the date. */
-export function remember(scope: 'preference' | 'repo' | 'decision' | 'task' | 'note', text: string, repo?: string | null, source?: string) {
+/**
+ * source: where the fact came from (task, Worker, decision ids), kept after the date. For scope 'bot', `repo` is the
+ * bot's name and the fact goes to its own file (shared/bots.ts botMemoryFile).
+ */
+export function remember(scope: 'preference' | 'repo' | 'decision' | 'task' | 'note' | 'bot', text: string, repo?: string | null, source?: string) {
   const f = fileFor(scope, repo);
   ensureDir(path.dirname(f));
   if (!fs.existsSync(f)) {
     const title = scope === 'repo' ? t('mem.repoTitle', { name: repo ?? '' })
+      : scope === 'bot' ? t('bot.memTitle', { name: repo ?? '' })
       : scope === 'decision' ? t('mem.decTitle', { month: month() })
       : scope === 'task' ? t('mem.taskTitle', { month: month() })
       : t('mem.notesTitle');
@@ -186,6 +192,20 @@ function inside(rel: string) {
 
 export function readMemory(rel: string) {
   return fs.readFileSync(inside(rel), 'utf8');
+}
+
+/** A bot's memory file, made with its heading when the bot is (T-0317); one already there is kept as it is. */
+export function ensureBotMemory(name: string) {
+  const f = fileFor('bot', name);
+  if (fs.existsSync(f)) return;
+  ensureDir(path.dirname(f));
+  fs.writeFileSync(f, `# ${t('bot.memTitle', { name })}\n\n`, 'utf8');
+  commitSoon(`bot: ${name}`);
+}
+
+/** What a bot remembers, without its heading; '' when it has no file. */
+export function botMemory(name: string): string {
+  try { return fs.readFileSync(fileFor('bot', name), 'utf8').replace(/^# .*\r?\n/, '').trim(); } catch { return ''; }
 }
 
 export function writeMemory(rel: string, content: string) {

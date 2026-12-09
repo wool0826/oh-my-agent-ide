@@ -5,7 +5,7 @@ import { t } from './i18n';
 import { atLimit, autoTitle, automationMessage, clampPerDay, countRun, editedAutomation, eventContext, isDue, matchesEvent, nextRun, normalizeTrigger, type AutoEvent } from '../shared/automations';
 import type { Automation, AutoTrigger, Task } from '../shared/types';
 
-type Input = { prompt: string; title?: string; trigger: AutoTrigger; maxPerDay?: number | null };
+type Input = { prompt: string; title?: string; trigger: AutoTrigger; maxPerDay?: number | null; botId?: string };
 
 /**
  * Automations hand the Dispatcher a message by themselves: on a schedule, or on a GitHub event (prmonitor.ts reads
@@ -16,6 +16,8 @@ type Input = { prompt: string; title?: string; trigger: AutoTrigger; maxPerDay?:
 class Automations {
   private timer: NodeJS.Timeout | null = null;
   private send: (text: string, a: Automation) => string | void = () => undefined;
+  /** An automation that must not fire now: a paused bot's (main/bots.ts sets it). */
+  held: (a: Automation) => boolean = () => false;
 
   list(): Automation[] {
     return (store.data.automations ??= []);
@@ -41,6 +43,7 @@ class Automations {
       id: uid(), title: input.title?.trim() || autoTitle(prompt), prompt, trigger, enabled: true,
       lastRunAt: null, nextRunAt: nextRun(trigger, new Date())?.toISOString() ?? null, createdAt: nowIso(),
       maxPerDay: clampPerDay(input.maxPerDay),
+      ...(input.botId ? { botId: input.botId } : {}),
     };
     this.list().push(a);
     store.changed();
@@ -93,7 +96,7 @@ class Automations {
   /** Something happened on GitHub: every automation switched on and waiting for it fires, under its limit. */
   onEvent(ev: AutoEvent, now = new Date()) {
     for (const a of this.list()) {
-      if (!a.enabled || !matchesEvent(a.trigger, ev)) continue;
+      if (!a.enabled || !matchesEvent(a.trigger, ev) || this.held(a)) continue;
       if (atLimit(a, now)) { log.info('automation at its limit for today', a.title); continue; }
       this.fire(a, eventContext(ev), now);
     }
@@ -103,7 +106,8 @@ class Automations {
   tick(now = new Date()) {
     for (const a of this.list()) {
       if (!isDue(a, now)) continue;
-      if (atLimit(a, now)) {
+      // A paused bot's schedule is skipped like one at its limit: the next run is worked out from now.
+      if (atLimit(a, now) || this.held(a)) {
         // Its time came at the limit: skipped, and the next one is worked out from now.
         a.nextRunAt = nextRun(a.trigger, now)?.toISOString() ?? null;
         store.changed();

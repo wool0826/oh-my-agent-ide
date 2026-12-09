@@ -205,6 +205,8 @@ export interface Task {
   rerunOf?: string | null;
   /** It was judged for a lesson card once (shared/lessons.ts); never again. */
   lessonChecked?: boolean;
+  /** The bot whose run created it (shared/bots.ts); its Bot Home lists it. */
+  botId?: string | null;
 }
 
 /** A task in progress whose branch already changes files a new task's prompt names. */
@@ -654,6 +656,35 @@ export interface Automation {
   /** How many times it ran on `day` (local "YYYY-MM-DD"). */
   runs?: { day: string; n: number };
   createdAt: string;
+  /** The bot this automation is a trigger of (shared/bots.ts): it fires as that bot, and not while the bot is paused. */
+  botId?: string;
+}
+
+/** How a bot's tasks run: the Workers' own modes. auto: as any task; plan: the Worker plans first and the user approves. */
+export type BotPermission = 'auto' | 'plan';
+
+/** The templates a new bot can start from (shared/bots.ts BOT_TEMPLATES); 'custom' starts empty. */
+export type BotTemplateId = 'ciWatch' | 'prReview' | 'release' | 'issueTriage' | 'custom';
+
+/**
+ * A bot (T-0317): a standing job on one repository that the Dispatcher does when one of its triggers fires, with its
+ * own memory file. Its triggers are automations with its `botId`; the tasks it hands to Workers carry it too.
+ */
+export interface Bot {
+  id: string;
+  /** Lower-case words joined by "-" (shared/bots.ts cleanBotName); names its memory file bots/<name>.md. */
+  name: string;
+  /** A registered repository's name. */
+  repo: string;
+  /** What the bot does, in the user's words: the Dispatcher is told it each time the bot runs. */
+  job: string;
+  permission: BotPermission;
+  /** Its runs' results go to the phone (when Telegram is connected). */
+  telegram: boolean;
+  /** Paused: its triggers do not fire. */
+  paused: boolean;
+  template: BotTemplateId;
+  createdAt: string;
 }
 
 /** A repository's run command going in a Worker's worktree, or its last output once it ended. */
@@ -714,6 +745,8 @@ export interface AppState {
   /** The user's memos, shown in the right sidebar's Memos tab. */
   memos: Memo[];
   automations: Automation[];
+  /** Bots (shared/bots.ts), with their triggers among `automations`. */
+  bots: Bot[];
   /** Saved shell scripts, shown in the right sidebar's Scripts tab. */
   scripts: ShellScript[];
   /** Saved prompts, put into a composer with "/" and kept in the right sidebar's Prompts item. */

@@ -27,6 +27,7 @@ import { addAuto, chatAll, cancelAddAuto, pickAutoField, addFiles, addMemo, edit
 import { closeShortcuts, openShortcuts, shortcutsOpen } from './ui/shortcuts';
 import { bindQueueDrag, moveTask, queueKeys, queueMenuHtml } from './ui/queue';
 import { bindBoard, boardKeys, pickBoardCol, renderBoard } from './ui/board';
+import { addBotTrigger, botDlgOpen, closeBotDialog, dropBotTrigger, openBot, openBotDialog, pickBotRepo, pickBotTemplate, removeBot, renderBots, runBot, saveBot } from './ui/bots';
 import { copyRequest, leaveRerun, rerun, rerunInComposer, rerunMenuHtml, rerunnable } from './ui/rerun';
 import { closeShot, markBrokenShot, openShot, pickAxis, shotOpen, shotZoomKey, showShot, stepShot, wireShotZoom, zoomShot } from './ui/shotview';
 import { cardKey, keyAnswer } from '../shared/decisionView';
@@ -89,6 +90,7 @@ function closeLayer(): boolean {
   if (box) { closeCpop(box); return true; }
   if (shortcutsOpen()) { closeShortcuts(); return true; }
   if (publishOpen()) { closePublish(); return true; }
+  if (botDlgOpen()) { closeBotDialog(); return true; }
   if (skillPrOpen()) { closeSkillPr(); return true; }
   if (shotOpen()) { closeShot(); return true; }
   if (!$('#ctxmenu').hidden) { closeCtxMenu(true); return true; }
@@ -231,6 +233,7 @@ export function renderAll(force = false, parts: ReadonlySet<Part> | null = null)
     if (draw('term')) renderTerm();
   }
   if (ui.view === 'worker' && draw('workers')) { keepPanes(); renderWorkerList(); renderSession(force); renderPair(force); renderWorkerInspector(); }
+  if (ui.view === 'bots' && draw('bots')) renderBots();
   if (ui.view === 'repo' && draw('repos')) renderRepos();
   if (ui.view === 'memory' && force) renderMemory();
   if (ui.view === 'board' && (draw('frame') || draw('workers'))) renderBoard();
@@ -632,6 +635,21 @@ export async function act(el: HTMLElement, e: Event) {
       break;
     }
     case 'open-worker': openWorker(id); break;
+    // Bots (T-0317): the view, Bot Home's buttons and the new-bot dialog.
+    case 'bot-open': if (id) openBot(id); break;
+    case 'bot-new': openBotDialog(null); break;
+    case 'bot-edit': if (id) openBotDialog(id); break;
+    case 'bot-run': if (id) await runBot(id); break;
+    case 'bot-pause': if (id) await call('bot:pause', id, el.dataset.v === '1'); break;
+    case 'bot-memory': if (id) go({ view: 'memory', memSel: id }); break;
+    case 'bot-auto': if (id) { ui.insTab = 'auto'; ui.autoSel = id; go({ view: 'chat' }); if (ui.insMin) togglePanel('ins'); renderChatInspector(); } break;
+    case 'bot-dlg-close': closeBotDialog(); break;
+    case 'bot-tpl': pickBotTemplate(el.dataset.v); break;
+    case 'bot-repo': pickBotRepo(el); break;
+    case 'bot-trig-add': addBotTrigger(el); break;
+    case 'bot-trig-x': dropBotTrigger(Number(el.dataset.v)); break;
+    case 'bot-save': await saveBot(); break;
+    case 'bot-remove': await removeBot(); break;
     // Two Workers side by side (item 15A).
     case 'open-beside': closeCtxMenu(); openBesideOf(id); break;
     case 'pane-close': closePaneOf(el.dataset.v === 'pair' ? 'pair' : 'sel'); break;
@@ -1825,8 +1843,8 @@ export function init() {
     }
     // F6 and Shift+F6: the other pane.
     if (e.key === 'F6' && !mod && !e.altKey && !covered && paneKey()) { e.preventDefault(); return; }
-    if (mod && /^[1-5]$/.test(e.key) && covered) e.preventDefault();
-    else if (mod && /^[1-5]$/.test(e.key)) { e.preventDefault(); go({ view: (['chat', 'worker', 'repo', 'memory', 'board'] as const)[Number(e.key) - 1] }); }
+    if (mod && /^[1-6]$/.test(e.key) && covered) e.preventDefault();
+    else if (mod && /^[1-6]$/.test(e.key)) { e.preventDefault(); go({ view: (['chat', 'worker', 'bots', 'repo', 'memory', 'board'] as const)[Number(e.key) - 1] }); }
     const dir = navKey(e);
     if (dir) { e.preventDefault(); navStep(dir, 'key'); }
   });

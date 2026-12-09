@@ -1,0 +1,231 @@
+// Bots (T-0317): a standing job on one repository with its own memory file, done by the Dispatcher each time one of
+// its triggers fires. The triggers are the app's automations (schedules and GitHub events) with the bot's id; the
+// tasks a run hands to Workers carry the bot too, and its Bot Home sorts them. Pure: main and the window both use it.
+
+import { isEventKind, nextRun, PER_DAY_DEFAULT, type TriggerChoice } from './automations';
+import type { AutoTrigger, Automation, Bot, BotPermission, BotTemplateId, Decision, Task } from './types';
+
+/* ---------- names ---------- */
+
+export const BOT_NAME_MAX = 32;
+export type BotNameError = 'empty' | 'chars' | 'long' | 'taken';
+
+/** A name as the bot keeps it: trimmed, lower case, spaces and "_" as "-", no "-" twice or at either end. */
+export function cleanBotName(raw: string): string {
+  return raw.trim().toLowerCase().replace(/[\s_]+/g, '-').replace(/-{2,}/g, '-').replace(/^-+|-+$/g, '');
+}
+
+/**
+ * What is wrong with a cleaned name, or null. It names a file (bots/<name>.md), so only a–z, 0–9 and "-"; and no two
+ * bots share one (`self`: the bot being changed, which may keep its own).
+ */
+export function botNameError(name: string, others: readonly Pick<Bot, 'id' | 'name'>[], self?: string): BotNameError | null {
+  if (!name) return 'empty';
+  if (name.length > BOT_NAME_MAX) return 'long';
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) return 'chars';
+  if (others.some((b) => b.id !== self && b.name === name)) return 'taken';
+  return null;
+}
+
+/** A template's name for a new bot, with "-2", "-3"… after it while another bot has it. */
+export function freeBotName(base: string, others: readonly Pick<Bot, 'name'>[]): string {
+  const taken = new Set(others.map((b) => b.name));
+  if (!taken.has(base)) return base;
+  let n = 2;
+  while (taken.has(`${base}-${n}`)) n++;
+  return `${base}-${n}`;
+}
+
+/** The bot's memory file, relative to the memory folder. */
+export const botMemoryFile = (name: string) => `bots/${name}.md`;
+
+/* ---------- templates ---------- */
+
+/** One trigger of a bot: when, what the Dispatcher is told then, and at most how many runs a day (null: no limit). */
+export interface BotTrigger { trigger: AutoTrigger; prompt: string; maxPerDay: number | null }
+
+export interface BotTemplate { id: Exclude<BotTemplateId, 'custom'>; name: string; permission: BotPermission; job: string; triggers: BotTrigger[] }
+
+/** The templates in the order the dialog offers them; 'custom' after them starts with no job and no trigger. */
+export const TEMPLATE_IDS: readonly BotTemplateId[] = ['ciWatch', 'prReview', 'release', 'issueTriage', 'custom'];
+
+const ev = (kind: Extract<AutoTrigger['kind'], 'ciFailed' | 'prOpened' | 'reviewRequested' | 'issueLabel' | 'merged'>, prompt: string, more: { label?: string } = {}): BotTrigger =>
+  ({ trigger: { kind, ...more }, prompt, maxPerDay: PER_DAY_DEFAULT });
+
+/**
+ * What each template fills in. The job and the prompts go to the model, so they are in English as the app's other
+ * instructions are; the repository is the bot's, added to its event triggers when it is made (templateTriggers).
+ */
+export const BOT_TEMPLATES: Record<Exclude<BotTemplateId, 'custom'>, BotTemplate> = {
+  ciWatch: {
+    id: 'ciWatch', name: 'ci-watch', permission: 'auto',
+    job: 'Watch CI on the default branch and on open PRs. When a run fails, read its log, tell a real failure from a flaky one, and hand a fix to a Worker when the cause is in the code. Keep a list of flaky tests in your memory.',
+    triggers: [ev('ciFailed', 'A CI run failed. Find the cause from its log and hand a fix to a Worker if it is in the code.')],
+  },
+  prReview: {
+    id: 'prReview', name: 'pr-review', permission: 'auto',
+    job: 'Review pull requests: read the diff, check it against the repository\'s rules and your memory, and post the findings as one review comment with gh. Change no code yourself and hand nothing to a Worker unless the user asks.',
+    triggers: [ev('prOpened', 'A PR was opened. Review it.'), ev('reviewRequested', 'Your review was requested. Review the PR.')],
+  },
+  release: {
+    id: 'release', name: 'release', permission: 'plan',
+    job: 'Prepare releases: collect what was merged since the last tag, write the release notes, and hand the version bump and the changelog to a Worker as one PR.',
+    triggers: [{ trigger: { kind: 'weekly', day: 5, time: '15:00' }, prompt: 'Prepare this week\'s release if anything was merged since the last tag.', maxPerDay: null }],
+  },
+  issueTriage: {
+    id: 'issueTriage', name: 'triage', permission: 'plan',
+    job: 'Triage issues: read each new one, find the likely cause in the code, add labels and a short comment with gh, and hand small, clear fixes to a Worker.',
+    triggers: [
+      ev('issueLabel', 'An issue got the label. Triage it.', { label: 'bug' }),
+      { trigger: { kind: 'daily', time: '09:00', weekdays: true }, prompt: 'Go over the open issues not triaged yet.', maxPerDay: null },
+    ],
+  },
+};
+
+/** An event trigger watches the bot's repository; a schedule is left as it is. */
+export function withRepo(t: AutoTrigger, repo: string): AutoTrigger {
+  return isEventKind(t.kind) ? { ...t, repo } as AutoTrigger : t;
+}
+
+/** A template's triggers for a bot on `repo`; none for 'custom'. */
+export function templateTriggers(id: BotTemplateId, repo: string): BotTrigger[] {
+  if (id === 'custom') return [];
+  return BOT_TEMPLATES[id].triggers.map((x) => ({ ...x, trigger: withRepo(x.trigger, repo) }));
+}
+
+/** A trigger added by hand from the trigger menu: its usual settings, on the bot's repository. */
+export function defaultTrigger(choice: TriggerChoice, repo: string): BotTrigger {
+  const at = (t: AutoTrigger, prompt: string): BotTrigger => ({ trigger: withRepo(t, repo), prompt, maxPerDay: isEventKind(t.kind) ? PER_DAY_DEFAULT : null });
+  switch (choice) {
+    case 'daily': return at({ kind: 'daily', time: '09:00', weekdays: false }, 'Do your daily round.');
+    case 'weekdays': return at({ kind: 'daily', time: '09:00', weekdays: true }, 'Do your daily round.');
+    case 'weekly': return at({ kind: 'weekly', time: '09:00', day: 1 }, 'Do your weekly round.');
+    case 'every': return at({ kind: 'every', hours: 6 }, 'Do your round.');
+    case 'issueLabel': return at({ kind: 'issueLabel', label: 'bug' }, 'An issue got the label. Handle it.');
+    default: return at({ kind: choice }, 'Handle what happened.');
+  }
+}
+
+/** The name a bot's automation is listed under: the bot, then what it is told. */
+export function botAutoTitle(name: string, prompt: string, max = 48): string {
+  const line = `${name}: ${prompt.trim().split('\n')[0].replace(/\s+/g, ' ')}`;
+  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
+}
+
+/* ---------- what a bot does ---------- */
+
+/** The bot's triggers. */
+export const botAutos = (bot: Pick<Bot, 'id'>, autos: readonly Automation[]) => autos.filter((a) => a.botId === bot.id);
+
+/** The bot's tasks, oldest first. */
+export const botTasks = (bot: Pick<Bot, 'id'>, tasks: readonly Task[]) => tasks.filter((x) => x.botId === bot.id);
+
+/** An automation that must not fire: its bot is paused or gone. One with no bot is never held. */
+export function botHolds(a: Pick<Automation, 'botId'>, bots: readonly Pick<Bot, 'id' | 'paused'>[]): boolean {
+  if (!a.botId) return false;
+  const b = bots.find((x) => x.id === a.botId);
+  return !b || b.paused;
+}
+
+/** Whether a run's result goes to the phone: always for an automation of no bot; for a bot's, as the bot is set. */
+export function botNotifies(botId: string | undefined, bots: readonly Pick<Bot, 'id' | 'telegram'>[]): boolean {
+  if (!botId) return true;
+  return bots.find((b) => b.id === botId)?.telegram ?? false;
+}
+
+/**
+ * The bot a task made in a Dispatcher turn belongs to: the one named in create_task (by name or id), else the bot of
+ * the turn when the turn answers one bot's run only. Null when it is no bot's or which one cannot be told.
+ */
+export function taskBot(named: string | undefined | null, turnBots: readonly string[], bots: readonly Pick<Bot, 'id' | 'name'>[]): string | null {
+  const n = named?.trim();
+  if (n) {
+    const b = bots.find((x) => x.id === n || x.name === cleanBotName(n));
+    if (b) return b.id;
+  }
+  const ids = [...new Set(turnBots)].filter((id) => bots.some((b) => b.id === id));
+  return ids.length === 1 ? ids[0] : null;
+}
+
+/**
+ * What the Dispatcher hears before an automation's message when the automation is a bot's: who it acts as, the job,
+ * the repository, how its tasks run, and its memory file as it is now.
+ */
+export function botNote(bot: Pick<Bot, 'name' | 'repo' | 'job' | 'permission'>, memory: string): string {
+  const mem = memory.trim();
+  return [
+    `[Bot: ${bot.name}] For this message you act as the bot "${bot.name}" on the repository ${bot.repo}. Do its job below.`,
+    `Hand code work to Workers with create_task, with repo "${bot.repo}" and bot "${bot.name}".${bot.permission === 'plan' ? ' Its tasks plan first: the Worker proposes a plan and the user approves it.' : ''}`,
+    `Save what the bot should know next time with remember (scope "bot", bot "${bot.name}").`,
+    `Job:\n${bot.job.trim() || '(none)'}`,
+    `Memory (${botMemoryFile(bot.name)}):\n${mem || '(empty)'}`,
+  ].join('\n');
+}
+
+/* ---------- Bot Home ---------- */
+
+/** A row of "Needs your decision": a card waiting on one of the bot's tasks, or the task waiting for the user. */
+export interface NeedsRow { task: Task; decision: Decision | null }
+/** A row of "Planned": a schedule of the bot and when it runs next. */
+export interface PlannedRow { auto: Automation; at: string }
+
+export interface BotHome {
+  needs: NeedsRow[];
+  /** Queued for a slot, held for a merge, or a PR open (CI, review, merge). */
+  waiting: Task[];
+  /** At work: running, or waiting for the Dispatcher's answer. */
+  progress: Task[];
+  planned: PlannedRow[];
+}
+
+/** How many next runs "Planned" lists. */
+export const PLANNED_MAX = 5;
+
+/**
+ * Which section each of the bot's tasks goes in. A task with a pending card, or waiting for the user, needs the user;
+ * one waiting for the Dispatcher is in progress like a running one; queued, held and PR open wait. Ended tasks are
+ * only counted (botCounts). Planned: the next run of each schedule that is on (none while the bot is paused), soonest
+ * first; a schedule that has no next run stored gets one worked out from `now` as automations do.
+ */
+export function botHome(bot: Pick<Bot, 'id' | 'paused'>, tasks: readonly Task[], decisions: readonly Decision[], autos: readonly Automation[], now: Date): BotHome {
+  const mine = botTasks(bot, tasks);
+  const ids = new Set(mine.map((x) => x.id));
+  const needs: NeedsRow[] = [];
+  for (const d of decisions) {
+    if (d.status !== 'pending' || !d.taskId || !ids.has(d.taskId)) continue;
+    needs.push({ task: mine.find((x) => x.id === d.taskId)!, decision: d });
+  }
+  const carded = new Set(needs.map((r) => r.task.id));
+  for (const x of mine) if (x.status === 'waiting' && x.waitingOn !== 'dispatcher' && !carded.has(x.id)) needs.push({ task: x, decision: null });
+  const asking = new Set(needs.map((r) => r.task.id));
+  const progress = mine.filter((x) => !asking.has(x.id) && (x.status === 'running' || (x.status === 'waiting' && x.waitingOn === 'dispatcher')));
+  const waiting = mine.filter((x) => !asking.has(x.id) && (x.status === 'queued' || x.status === 'blocked' || x.status === 'pr_open'));
+  const planned = bot.paused ? [] : botAutos(bot, autos)
+    .filter((a) => a.enabled && !isEventKind(a.trigger.kind))
+    .map((a) => ({ auto: a, at: a.nextRunAt ?? nextRun(a.trigger, now)?.toISOString() ?? '' }))
+    .filter((r) => r.at)
+    .sort((a, b) => a.at.localeCompare(b.at))
+    .slice(0, PLANNED_MAX);
+  return { needs, waiting, progress, planned };
+}
+
+/** The bot at a glance, as its dot shows it: paused, needs the user, at work, waiting, or idle. */
+export type BotState = 'paused' | 'needs' | 'working' | 'waiting' | 'idle';
+
+export function botState(bot: Pick<Bot, 'paused'>, home: Pick<BotHome, 'needs' | 'progress' | 'waiting'>): BotState {
+  if (bot.paused) return 'paused';
+  if (home.needs.length) return 'needs';
+  if (home.progress.length) return 'working';
+  if (home.waiting.length) return 'waiting';
+  return 'idle';
+}
+
+/** The Bot Home's footer: tasks done (PR merged or ended well), failed, and all of them. */
+export function botCounts(bot: Pick<Bot, 'id'>, tasks: readonly Task[]): { done: number; failed: number; total: number } {
+  const mine = botTasks(bot, tasks);
+  return {
+    done: mine.filter((x) => x.status === 'done' || x.prState === 'MERGED').length,
+    failed: mine.filter((x) => x.status === 'failed' && !x.stopped).length,
+    total: mine.length,
+  };
+}

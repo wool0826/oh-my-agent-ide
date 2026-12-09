@@ -17,6 +17,7 @@ import { terminal } from './terminal';
 import { ptys } from './pty';
 import { side } from './side';
 import { automations } from './automations';
+import { bots } from './bots';
 import { startPrMonitor, checkPrsSoon, prWatchChanged, resumeCiQuestion } from './prmonitor';
 import { notifyDecision, notifyInfo, notifyUsage, setWindow } from './notify';
 import { notifyActions } from '../shared/notifyActions';
@@ -316,7 +317,9 @@ async function boot() {
   // What the app needs on this computer: checked once the window is up, so a missing tool shows before a task fails on it.
   setTimeout(() => void runPreflight().then(() => pushState()).catch((e) => log.warn('preflight', e)), 3_000);
   // Its result goes to the phone as one card when the turn that answers it ends.
-  automations.start((text, a) => dispatcher.send(text, [], null, 'auto', null, { id: a.id, title: a.title, at: whenText(Date.now()) }));
+  // A bot's automation (T-0317) goes with the bot's job and memory, and the tasks of its turn are the bot's.
+  bots.start();
+  automations.start((text, a) => dispatcher.send(text, [], null, 'auto', null, { id: a.id, title: a.title, at: whenText(Date.now()), ...(a.botId ? { bot: a.botId } : {}) }, bots.note(a)));
   setInterval(retryAfterLimits, 2 * 60_000).unref();
   scheduleLimitRetry();
   setInterval(() => { workers.autoArchive(); pruneDecisions(); }, 60 * 60_000).unref();

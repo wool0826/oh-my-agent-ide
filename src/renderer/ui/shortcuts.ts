@@ -55,7 +55,7 @@ export function shortcutsHtml() {
     row(t('keys.openEditor'), [mod, 'O']),
     row(t('pane.beside'), [mod, '\\']),
     row(t('keys.findSaid'), [mod, 'F']),
-    row(t('keys.view'), [mod, '1–5']),
+    row(t('keys.view'), [mod, '1–6']),
     row(t('keys.close'), [mod, 'W']),
     row(t('keys.usage'), isMac ? ['⇧', '⌘', 'U'] : ['Ctrl', 'Shift', 'U']),
     row(t('awm.mode'), isMac ? ['⇧', '⌘', 'A'] : ['Ctrl', 'Shift', 'A']),

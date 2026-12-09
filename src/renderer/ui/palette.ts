@@ -57,7 +57,7 @@ export function paletteItems(): Cmd[] {
   if (again) out.push({ id: `rerun:${again.id}`, group: t('cmdk.cmds'), title: t('res.rerunCmd'), hint: again.id, icon: sym('s-refresh'), run: () => void rerun(again.id, 'again') });
   // A second Worker beside the open one, or the second pane closed (item 15A): what Ctrl/Cmd+\ does there.
   if (open && s.workers.length > 1) out.push({ id: 'beside', group: 'Worker', title: t(ui.pair ? 'pane.close' : 'pane.beside'), keys: `${mod}\\`, icon: sym('s-side-r'), run: () => toggleBesideKey() });
-  const views: [View, string, string][] = [['chat', t('nav.chat'), 's-chat'], ['worker', 'Worker', 's-cpu'], ['repo', t('nav.repo'), 's-box'], ['memory', t('nav.memory'), 's-doc'], ['board', t('nav.board'), 's-side-q']];
+  const views: [View, string, string][] = [['chat', t('nav.chat'), 's-chat'], ['worker', 'Worker', 's-cpu'], ['bots', t('nav.bots'), 's-bot'], ['repo', t('nav.repo'), 's-box'], ['memory', t('nav.memory'), 's-doc'], ['board', t('nav.board'), 's-side-q']];
   views.forEach(([v, title, icon], i) => out.push({ id: `view:${v}`, group: t('cmdk.go'), title, keys: `${mod}${i + 1}`, icon: sym(icon), run: () => go({ view: v }) }));
   for (const v of INS_TABS) {
     out.push({ id: `tab:${v}`, group: t('cmdk.go'), title: t(RAIL_LABEL[v]), hint: t('nav.chat'), icon: sym(RAIL_ICON[v]),

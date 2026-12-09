@@ -6,6 +6,7 @@ import { addingRepo } from './repos';
 import { dispatcher } from './agents/dispatcher';
 import { runs } from './runs';
 import { automations } from './automations';
+import { bots } from './bots';
 import { updateView } from './update';
 import { applyBlockers } from '../shared/update';
 import { fakeMode } from './fake';
@@ -46,6 +47,7 @@ export function snapshot(): AppState {
     results: d.chat.filter((c) => (c.kind === 'result' || (c.kind === 'error' && c.ref)) && !c.cleared),
     memos: d.memos ?? [],
     automations: automations.list(),
+    bots: bots.list(),
     scripts: d.scripts ?? [],
     prompts: d.prompts ?? [],
     runs: runs.views(),

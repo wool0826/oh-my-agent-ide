@@ -12,6 +12,8 @@ import { workers, modelLabel } from './workers';
 import { accounts } from '../accounts';
 import { store } from '../store';
 import { automations } from '../automations';
+import { bots } from '../bots';
+import { botNotifies, taskBot } from '../../shared/bots';
 import { pollAutomationEvents } from '../prmonitor';
 import { PER_DAY_DEFAULT, isEventKind } from '../../shared/automations';
 import { autoSleep } from '../sleep';
@@ -146,7 +148,8 @@ function unassignedLines() {
 /** What the Dispatcher is told when a message or question could not go to the Worker right away. */
 /** Automations whose turn ended: each one's result card to the phone. */
 function tellRuns(done: RunDone[]) {
-  for (const d of done) tellRemote({ type: 'auto', ...d });
+  // A bot's run goes to the phone only when the bot is set to (T-0317).
+  for (const d of done) if (botNotifies(d.bot, bots.list())) tellRemote({ type: 'auto', ...d });
 }
 
 function heldNote(how: 'slot' | 'limit', w: Worker) {
@@ -172,7 +175,7 @@ export function assignedEvent(task: Task, w: Worker | null, continuing: boolean)
 }
 
 /** Create a task and hand it to a Worker. Used by the Dispatcher tool and by UI buttons. */
-export async function createTask(a: { title: string; prompt: string; kind: 'code' | 'other'; bundle?: string; repo?: string; worker_id?: string; new_worker?: boolean; model?: 'opus' | 'fable'; model_id?: string; compare?: Task['compare']; after_task_id?: string; effort?: Effort; plan_first?: boolean; rerun_of?: string }) {
+export async function createTask(a: { title: string; prompt: string; kind: 'code' | 'other'; bundle?: string; repo?: string; worker_id?: string; new_worker?: boolean; model?: 'opus' | 'fable'; model_id?: string; compare?: Task['compare']; after_task_id?: string; effort?: Effort; plan_first?: boolean; rerun_of?: string; bot_id?: string | null }) {
   if (a.kind === 'code' && !a.repo) throw new Error('Code tasks need a repo. Check list_repos.');
   if (a.repo && !store.repo(a.repo)) throw new Error(`Repository is not registered: ${a.repo}`);
   let after: string | null = null;
@@ -204,7 +207,9 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
     afterTaskId: after, mergedAt: null,
     history: firstMarks('queued', nowIso()),
     effort: s.effortPerTask && a.effort ? a.effort : null,
-    planFirst: !!a.plan_first,
+    // A bot that plans first (T-0317) has every task it makes plan first.
+    planFirst: !!a.plan_first || (a.bot_id ? bots.get(a.bot_id)?.permission === 'plan' : false),
+    ...(a.bot_id && bots.get(a.bot_id) ? { botId: a.bot_id } : {}),
     ...(a.compare ? { compare: a.compare } : {}),
     ...(bundleName(a.bundle) ? { bundle: bundleName(a.bundle) } : {}),
     ...(a.rerun_of && !a.new_worker ? { rerunOf: a.rerun_of } : {}),
@@ -298,10 +303,11 @@ function boardTools(d: Dispatcher) {
         bundle: z.string().optional().describe('When one request needs changes in several repositories, create one task per repository and give them all the same short bundle name (e.g. "rename billing API"). The user then sees them together and merges their PRs in the order you created them, so create the task whose PR must merge first (the library, the API) before the ones that depend on it. Tell each Worker in its prompt what the other repositories\' tasks change. Omit for a task on its own.'),
         effort: z.enum(EFFORTS as [Effort, ...Effort[]]).optional().describe('Reasoning effort for this task. Omit for the default. medium for mechanical work (resolving conflicts, renames, small or CI fixes), low for trivial edits or lookups, xhigh or max for hard debugging, tricky concurrency, or design.'),
         plan_first: z.boolean().optional().describe('The Worker investigates read-only and proposes a plan; the user approves it in the decision inbox before any change, and the same Worker then carries it out. Use when the user asks to see a plan first, or the change is large, risky, or ambiguous. Write the prompt for the whole job, not "plan only".'),
+        bot: z.string().optional().describe('The bot the task is for, when a "[Bot: name]" message asked for the work. Omit otherwise.'),
       }, async (a) => {
         try {
           // The preset chips the user sent the message with (shared/prompts.ts) win over the Dispatcher's choice.
-          const { task, worker: w, reused } = await createTask(applyPreset(a, d.preset));
+          const { task, worker: w, reused } = await createTask({ ...applyPreset(a, d.preset), bot_id: d.taskBot(a.bot) });
           d.acted();
           store.handout(assignedEvent(task, w, !!a.worker_id || !!reused), task.id);
           const wait = waitsForSlot(task)
@@ -396,10 +402,15 @@ function boardTools(d: Dispatcher) {
         return why ? fail(why) : ok('Closed with the user\'s answer. Follow up on it in this turn.');
       }),
       tool('remember', "Save the user's preferences, principles, repository traits, or important decisions to IDE memory. These become the basis for answering on the user's behalf.", {
-        scope: z.enum(['preference', 'repo', 'decision', 'note']),
+        scope: z.enum(['preference', 'repo', 'decision', 'note', 'bot']),
         text: z.string(),
         repo: z.string().optional(),
-      }, async (a) => ok(`Saved to ${remember(a.scope, a.text, a.repo)}.`)),
+        bot: z.string().optional().describe('With scope bot: the bot\'s name. What the bot learned goes to its own memory file.'),
+      }, async (a) => {
+        if (a.scope !== 'bot') return ok(`Saved to ${remember(a.scope, a.text, a.repo)}.`);
+        const b = bots.get(taskBot(a.bot, [], bots.list()) ?? '');
+        return b ? ok(`Saved to ${remember('bot', a.text, b.name)}.`) : fail('No such bot.');
+      }),
       tool('recall', 'Search IDE memory and the Claude Code memory kept for registered repositories.', { query: z.string() }, async (a) => {
         const ide = searchMemory(a.query, 10).map((h) => `[ide] ${h.path}:${h.line} ${h.text}`);
         const dirs = loadSettings().claudeMemory ? [memoryDirFor(paths().home), ...store.data.repos.map((r) => memoryDirFor(r.path))] : [];
@@ -716,7 +727,7 @@ class Dispatcher {
       const fake = new FakeSession({
         label: 'Dispatcher', model: loadSettings().dispatcherModel, cwd: paths().home, accountId: null, resume: d.sessionId,
         createTask: async (a) => {
-          const { task, worker: w, reused } = await createTask(applyPreset(a, this.preset));
+          const { task, worker: w, reused } = await createTask({ ...applyPreset(a, this.preset), bot_id: this.taskBot(undefined) });
           this.acted();
           store.handout(assignedEvent(task, w, !!reused), task.id);
           return `${task.id} ${w ? `assigned to ${w.id}` : 'queued with no Worker yet'}.${overlapNote(task, task.overlaps ?? [], store.data.tasks)}`;
@@ -838,6 +849,11 @@ class Dispatcher {
     if (this.auto) this.autoActed = true;
   }
 
+  /** The bot a task made now belongs to (shared/bots.ts taskBot): the one named, else the turn's only bot. */
+  taskBot(named: string | undefined): string | null {
+    return taskBot(named, this.runs.bots(), bots.list());
+  }
+
   /** The user spoke: what the Dispatcher may do by itself starts over. */
   private userSpoke() {
     this.auto = false;
@@ -851,8 +867,9 @@ class Dispatcher {
    * A message the user typed in the chat, with optional attached file paths. Gives back its chat message's id.
    * `via`: 'telegram' for the phone (decision 250); 'auto' for an automation, which answers wherever the user last wrote.
    * `auto`: the automation it is from, whose result then goes to the phone.
+   * `note`: what the model hears before the message and the chat does not show (a bot's job and memory, T-0317).
    */
-  send(text: string, files: string[] = [], replyTo: string | null = null, via: 'desktop' | 'telegram' | 'auto' = 'desktop', preset: PromptPreset | null = null, auto: Omit<AutoRun, 'run'> | null = null): string {
+  send(text: string, files: string[] = [], replyTo: string | null = null, via: 'desktop' | 'telegram' | 'auto' = 'desktop', preset: PromptPreset | null = null, auto: Omit<AutoRun, 'run'> | null = null, note = ''): string {
     const attached = registerAttachments(files);
     const full = text + attachmentBlock(attached);
     // A message sent during a turn without chips leaves the preset of the one that started it.
@@ -876,7 +893,7 @@ class Dispatcher {
     if (asked) answerInChat(asked.id, words);
     const cards = user ? openCardsNote(store.data.decisions) : '';
     // The model hears where the words came from; the chat shows them as they were sent.
-    const said = (via === 'telegram' ? `[From Telegram]\n${full}` : full) + (preset ? `\n\n${presetNote(preset, modelLabel(preset.model))}` : '')
+    const said = (note ? `${note}\n\n` : '') + (via === 'telegram' ? `[From Telegram]\n${full}` : full) + (preset ? `\n\n${presetNote(preset, modelLabel(preset.model))}` : '')
       + (asked ? `\n\n${answeredNote(asked)}` : '') + (cards ? `\n\n${cards}` : '');
     if (!s) {
       if (!accounts.list().length) { store.event(t('err.noAccount'), { k: 'noAccount' }, { kind: 'error' }); return item.id; }
