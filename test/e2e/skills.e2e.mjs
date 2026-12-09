@@ -1,0 +1,118 @@
+// End-to-end flows: Skills for a task (T-0315): "/" and the Skills button in the chat composer, the chips that go with
+// a message, the skills a task carries to its Worker, and a repository's default skills.
+// Each flow starts the built app on its own empty profile with fake agents and a stand-in for gh. Run with `npm run e2e`.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { flow } from './harness.mjs';
+
+/** A skill folder with its SKILL.md. */
+function skill(dir, name, description) {
+  fs.mkdirSync(path.join(dir, name), { recursive: true });
+  fs.writeFileSync(path.join(dir, name, 'SKILL.md'), `---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n`);
+}
+
+/** The user's own skills folder: under fake agents the app reads only the one CLAUDE_CONFIG_DIR names. */
+const config = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-e2e-claude-'));
+skill(path.join(config, 'skills'), 'review', 'Look over a change');
+
+/** The repository's own skills, written into its checkout. */
+async function repoSkills(app) {
+  const repo = (await app.state()).repos[0].path;
+  skill(path.join(repo, '.claude', 'skills'), 'release-notes', 'Draft the notes');
+  skill(path.join(repo, '.claude', 'skills'), 'e2e-flow', 'Write an end-to-end flow');
+}
+
+const set = (app, v) => app.evaluate(`const i = document.querySelector('#chat-input'); i.focus(); i.value = ${JSON.stringify(v)}; i.setSelectionRange(i.value.length, i.value.length); i.dispatchEvent(new Event('input', { bubbles: true })); return 1;`);
+const rows = (app) => app.evaluate("return [...document.querySelectorAll('#cpop-chat .cpop-it')].map((r) => (r.classList.contains('on') ? '*' : '') + r.querySelector('span').textContent + (r.getAttribute('aria-checked') === 'true' ? ' ✓' : ''))");
+const chips = (app) => app.evaluate("return [...document.querySelectorAll('#chat-preset .skchip .fn')].map((c) => c.textContent)");
+
+flow('"/" and the Skills button pick several skills as chips, and the task carries them to its Worker', { repos: ['demo'], env: { CLAUDE_CONFIG_DIR: config } }, async (app) => {
+  await repoSkills(app);
+  // After a word, "/" lists the skills only, the repository's first and then the user's own, each under its source.
+  await set(app, 'fix it /');
+  await app.until("document.querySelector('#cpop-chat')?.dataset.kind === 'skills' && document.querySelectorAll('#cpop-chat .cpop-it').length === 3", 'the skills listed');
+  assert.deepEqual(await rows(app), ['*/e2e-flow', '/release-notes', '/review']);
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#cpop-chat .cpop-l .cpop-h')].map((h) => h.textContent)"), ['demo', 'Personal']);
+  // Typing narrows it; Enter picks, takes "/rel" out of the text and leaves the list open with the check, no row chosen.
+  await set(app, 'fix it /rel');
+  await app.until("document.querySelectorAll('#cpop-chat .cpop-it').length === 1", 'one skill for /rel');
+  await app.key('Enter', 'Enter', 13);
+  await app.until("document.querySelectorAll('#chat-preset .skchip').length === 1", 'the first chip');
+  assert.equal(await app.evaluate("document.querySelector('#chat-input').value"), 'fix it ');
+  assert.deepEqual(await rows(app), ['/e2e-flow', '/release-notes ✓', '/review']);
+  assert.equal(await app.evaluate("document.querySelector('#cpop-chat').getAttribute('aria-multiselectable')"), 'true');
+  // The arrows choose another and Enter picks it too; Escape closes the list.
+  await app.key('ArrowDown', 'ArrowDown', 40);
+  await app.key('Enter', 'Enter', 13);
+  await app.until("document.querySelectorAll('#chat-preset .skchip').length === 2", 'the second chip');
+  assert.deepEqual(await rows(app), ['*/e2e-flow ✓', '/release-notes ✓', '/review']);
+  await app.key('Escape', 'Escape', 27);
+  await app.until("!document.querySelector('#cpop-chat')", 'the list closed');
+  // Inside a word "/" lists nothing; at a line's start the skills come after the commands.
+  await set(app, 'src/rel');
+  assert.equal(await app.evaluate("!document.querySelector('#cpop-chat')"), true);
+  await set(app, '/');
+  await app.until("[...document.querySelectorAll('#cpop-chat .cpop-it')].some((r) => r.textContent.includes('/review'))", 'skills under the commands');
+  assert.ok((await app.evaluate("return [...document.querySelectorAll('#cpop-chat .cpop-h')].map((h) => h.textContent)")).includes('Commands'));
+  await app.key('Escape', 'Escape', 27);
+  // The Skills button puts a "/" at the caret and lists the skills only, even at the start of the text.
+  await set(app, '');
+  await app.click('#chat-skills');
+  await app.until("document.querySelector('#cpop-chat')?.dataset.kind === 'skills'", 'the list from the button');
+  assert.equal(await app.evaluate("document.querySelector('#chat-input').value"), '/');
+  await app.evaluate("const i = document.querySelector('#chat-input'); i.value = '/rev'; i.setSelectionRange(4, 4); i.dispatchEvent(new Event('input', { bubbles: true })); return 1;");
+  await app.until("document.querySelectorAll('#cpop-chat .cpop-it').length === 1", 'the button list narrowed');
+  await app.key('Enter', 'Enter', 13);
+  await app.until("document.querySelectorAll('#chat-preset .skchip').length === 3", 'the third chip');
+  assert.deepEqual(await chips(app), ['/release-notes', '/e2e-flow', '/review']);
+  await app.key('Escape', 'Escape', 27);
+  // × takes one off.
+  await app.click('#chat-preset [data-action="preset-x"][data-k="skill"][data-v="e2e-flow"]');
+  await app.until("document.querySelectorAll('#chat-preset .skchip').length === 2", 'a chip removed');
+  // Sent: the chips go with the message; the Dispatcher adds e2e-flow itself, which shows dashed.
+  await set(app, '@fake task demo skills=e2e-flow Write the notes\n@@fake echo Use these skills\n@@fake result Done.');
+  await app.evaluate("document.querySelector('#chat-form').requestSubmit(); return 1;");
+  await app.until("return (await window.ide.call('state')).tasks.some((t) => t.title === 'Write the notes')", 'the task made');
+  const s = await app.state();
+  const task = s.tasks.find((x) => x.title === 'Write the notes');
+  assert.deepEqual(task.skills, ['release-notes', 'review', 'e2e-flow']);
+  assert.deepEqual(task.skillsSuggested, ['e2e-flow']);
+  assert.deepEqual(s.chat.find((c) => c.kind === 'user' && c.text.startsWith('@fake task demo')).preset.skills, ['release-notes', 'review']);
+  assert.equal(await app.evaluate("document.querySelector('#chat-preset').hidden"), true);
+  await app.until("document.querySelector('#chat-thread .sent-chips')?.querySelectorAll('.skchip').length === 2", 'the chips over the sent message');
+  // The hand-out row shows the skills; the Dispatcher's own is dashed. Once the task is done the block folds, so it is opened.
+  await app.until("return (await window.ide.call('state')).tasks.some((t) => t.title === 'Write the notes' && t.status === 'done')", 'the task done');
+  await app.until("!!document.querySelector('#chat-thread .hand:not(.open) .hand-h')", 'the hand-out folded');
+  await app.click('#chat-thread .hand-h');
+  await app.until("document.querySelectorAll('#chat-thread .hrow .sktag').length === 3", 'the tags on the hand-out row');
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#chat-thread .hrow .sktag')].map((x) => x.textContent + (x.classList.contains('sug') ? ' (sug)' : ''))"), ['/release-notes', '/review', '/e2e-flow (sug)']);
+  // The Worker is told to use them, with the user's own skill's SKILL.md.
+  const wid = (await app.state()).tasks.find((x) => x.title === 'Write the notes').workerId;
+  const told = (await app.evaluate(`return (await window.ide.call('worker:log', ${JSON.stringify(wid)})).items.map((x) => x.text).join('\\n')`));
+  assert.ok(told.includes('Use these skills for this task: /release-notes, /review, /e2e-flow.'), told.slice(0, 3000));
+  assert.ok(told.includes(path.join(config, 'skills', 'review', 'SKILL.md')), told.slice(0, 2000));
+});
+
+flow('a repository\'s default skills are switched on in its panel and go with every task on it', { repos: ['demo'], env: { CLAUDE_CONFIG_DIR: config } }, async (app) => {
+  await repoSkills(app);
+  await app.click('button[data-v="repo"]');
+  await app.click('#repo-main [data-action="repo-select"]');
+  await app.until("document.querySelectorAll('#repo-ins [data-change=\"repo-skill\"]').length === 2", 'a switch per repository skill');
+  // Only the repository's own skills, not the user's.
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#repo-ins .sk-row b')].map((b) => b.textContent)"), ['/e2e-flow', '/release-notes']);
+  await app.click('#repo-ins [data-change="repo-skill"][data-v="e2e-flow"]');
+  await app.until("return (await window.ide.call('state')).repos[0].skills?.[0] === 'e2e-flow'", 'the default saved');
+  await app.until("document.querySelector('#repo-ins [data-v=\"e2e-flow\"]').checked", 'the switch on after the redraw');
+  assert.equal(await app.evaluate("const el = document.querySelector('#repo-ins'); return el.scrollWidth <= el.clientWidth + 1"), true);
+  // A task on the repository carries it, as the user's (not dashed).
+  await app.say('@fake task demo Check the build\n@@fake result Done.');
+  await app.until("return (await window.ide.call('state')).tasks.some((t) => t.title === 'Check the build')", 'the task made');
+  const task = (await app.state()).tasks.find((x) => x.title === 'Check the build');
+  assert.deepEqual(task.skills, ['e2e-flow']);
+  assert.equal(task.skillsSuggested, undefined);
+  // Switched off, the next task has none.
+  await app.click('#repo-ins [data-change="repo-skill"][data-v="e2e-flow"]');
+  await app.until("return !(await window.ide.call('state')).repos[0].skills", 'the default off');
+});

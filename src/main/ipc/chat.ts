@@ -14,6 +14,7 @@ import { activeTheme, paletteCss } from '../../shared/themes';
 import { osDictation } from '../../shared/voice';
 import { cachedModels } from '../models';
 import { mentionIndex } from '../mentions';
+import { listSkills, skillKnown } from '../skills';
 import { voice } from '../voice';
 import { cancelCorrection, correctSpoken } from '../voice/correct';
 
@@ -22,7 +23,12 @@ export function registerChatIpc(ctx: IpcContext) {
   handle('state', () => ctx.snapshot());
   // The whole state, numbered: the window asks for it when it loads and when it missed a message.
   handle('state:full', () => ctx.sender.full(ctx.snapshot()));
-  handle('chat:send', (text: string, files?: string[], replyTo?: string | null, preset?: unknown) => dispatcher.send(text, files ?? [], typeof replyTo === 'string' ? replyTo : null, 'desktop', cleanPreset(preset, (n) => !!store.repo(n), (m) => { const all = cachedModels().models; return !all.length || all.some((x) => x.id === m); })));
+  handle('chat:send', (text: string, files?: string[], replyTo?: string | null, preset?: unknown) => {
+    // A skill chip names a skill some folder has now (main/skills.ts); the folders are read only when there are chips.
+    const skills = (preset as { skills?: unknown } | null)?.skills;
+    const known = Array.isArray(skills) && skills.length ? skillKnown(listSkills()) : () => false;
+    return dispatcher.send(text, files ?? [], typeof replyTo === 'string' ? replyTo : null, 'desktop', cleanPreset(preset, (n) => !!store.repo(n), (m) => { const all = cachedModels().models; return !all.length || all.some((x) => x.id === m); }, known));
+  });
   handle('chat:stop', () => dispatcher.stop());
   // Bookmarks (decision 322): the list, and adding or taking one off; each answers with the list as it is now.
   handle('bookmarks:list', () => bookmarks());

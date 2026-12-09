@@ -37,9 +37,11 @@ flow('the palette finds something said and shows the chat from that message', {}
   const answered = (words) => `const s = await window.ide.call('state'); return s.chat.some((c) => c.kind === 'dispatcher' && c.text.includes(${JSON.stringify(words)}))`;
   await app.until(answered('no pineapple on Fridays'), "the Dispatcher's answer");
   // Enough later messages that the first is not what the chat opens on.
-  for (let i = 0; i < 3; i++) await app.say(`Filler ${i}\n@fake say Filler answer ${i}.`);
+  // (When the chat from the found message on fits the thread, the top's "older" marker is in view and the page before
+  // it loads at once, so there must be more than a thread's height of them.)
+  for (let i = 0; i < 8; i++) await app.say(`Filler ${i}\n@fake say Filler answer ${i}.`);
   // Every answer in and the turn over, so no message is still being written when the chat jumps to one.
-  await app.until(`${answered('Filler answer 2.')} && !s.dispatcher.busy;`, 'the later answers, with the Dispatcher at rest');
+  await app.until(`${answered('Filler answer 7.')} && !s.dispatcher.busy;`, 'the later answers, with the Dispatcher at rest');
   // The blink is for a screen that allows motion (a CI runner may ask for less).
   await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   // Ctrl+F opens the palette to find something said.

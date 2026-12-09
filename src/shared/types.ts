@@ -77,6 +77,8 @@ export interface Repo {
   basePort?: number;
   /** 1, 10 or 100; 10 when unset. */
   portStep?: number;
+  /** The repository's own skills added to every task on it (shared/skills.ts). */
+  skills?: string[];
 }
 
 export type WorkerStatus = 'starting' | 'running' | 'waiting' | 'idle' | 'error' | 'archived';
@@ -171,6 +173,10 @@ export interface Task {
   /** The Worker plans in read-only mode first; the user approves the plan in the decision inbox. */
   planFirst?: boolean;
   planApproved?: boolean;
+  /** Skills the Worker is told to use (shared/skills.ts): the user's picks, the repository's defaults, the Dispatcher's. */
+  skills?: string[];
+  /** Those of `skills` the Dispatcher added by itself, which the user did not pick. */
+  skillsSuggested?: string[];
   /** What the task's turns cost (API-equivalent estimate) and their tokens, summed over every turn. */
   spend?: Spend;
   /** Merge readiness of the open PR, from the PR monitor. */
@@ -783,6 +789,8 @@ export interface PromptPreset {
   /** A model id. */
   model: string;
   planFirst: boolean;
+  /** Skills the user picked for the message's tasks (shared/skills.ts); left out when none. */
+  skills?: string[];
 }
 
 /** A text the user keeps and puts into a composer with "/" and its command (shared/prompts.ts). */

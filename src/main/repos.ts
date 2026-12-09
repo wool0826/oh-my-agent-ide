@@ -299,11 +299,12 @@ export async function listIssues(name: string): Promise<Issue[] | null> {
   return parseIssues(r.stdout);
 }
 
-export function updateRepo(name: string, patch: Partial<Pick<Repo, 'description' | 'setup' | 'run' | 'basePort' | 'portStep'>>) {
+export function updateRepo(name: string, patch: Partial<Pick<Repo, 'description' | 'setup' | 'run' | 'basePort' | 'portStep' | 'skills'>>) {
   const r = store.repo(name);
   if (!r) return;
   Object.assign(r, patch);
   if (!r.basePort) delete r.basePort;
+  if (!r.skills?.length) delete r.skills;
   store.changed();
 }
 
