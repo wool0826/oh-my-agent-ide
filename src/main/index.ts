@@ -274,6 +274,7 @@ async function boot() {
   // Worker news worth a turn of its own: the Dispatcher starts one by itself.
   store.on('wake', () => dispatcher.wake());
   store.on('shell-done', () => dispatcher.shellDone());
+  shellRuns.onRelay((id, text, run) => workers.relayShell(id, text, run));
   onDecisionCreated((d) => {
     // Simple decisions carry their answers as buttons on the notification.
     const actions = notifyActions(d).map((a) => ({ text: 'key' in a.label ? t(a.label.key) : a.label.text, run: () => userAnswer(d.id, a.answer) }));

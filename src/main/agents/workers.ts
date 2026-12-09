@@ -18,7 +18,7 @@ import { ensureWorktree, ghEnv } from '../repos';
 import { t } from '../i18n';
 import { ensureDir, nowIso, oneLine } from '../util';
 import { artifactCommentLine } from '../../shared/artifactComment';
-import type { Task, Worker } from '../../shared/types';
+import type { ShellRelayLog, Task, Worker } from '../../shared/types';
 import { currentTask, openTask } from '../../shared/currentTask';
 import { FakeSession } from './fakeSession';
 import { fakeMode } from '../fake';
@@ -395,6 +395,7 @@ export class WorkerManager {
   effortFor(task: Task | null) { return queue.effortFor(this, task); }
   send(workerId: string, from: 'user' | 'dispatcher', text: string, forward = false) { return messages.send(this, workerId, from, text, forward); }
   sendReview(task: Task, body: string, kind?: FeedbackKind) { return messages.sendReview(this, task, body, kind); }
+  relayShell(workerId: string, text: string, shell: ShellRelayLog) { return messages.relayShell(this, workerId, text, shell); }
   cancelTask(id: string, by: 'user' | 'dispatcher') { return cancel.cancelTask(this, id, by); }
   clearQueue(by: 'user' | 'dispatcher') { return cancel.clearQueue(this, by); }
   moveInQueue(id: string, move: QueueMove) { return queue.moveInQueue(id, move); }

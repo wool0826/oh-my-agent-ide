@@ -10,6 +10,7 @@ import { patchLines } from '../../shared/diffComment';
 import { seenCount } from '../../shared/diffView';
 import { fileCardHtml, fileListHtml, isOpen, layoutNow, seenSet } from './diffView';
 import { lastLines } from '../../shared/runOutput';
+import { shellTook } from '../../shared/shell';
 import { workerPort } from '../../shared/runEnv';
 import type { Checkpoint } from '../../shared/checkpoints';
 import { taskMinutes, workerTotals } from '../../shared/workerSummary';
@@ -199,7 +200,21 @@ export function workerReport(text: string, key: string) {
 /** The bookmark badge of a line in a Worker's conversation, found again by its time and text (decision 322). */
 const logMark = (it: WorkerLogItem, wid: string) => markBtnHtml({ box: 'worker', workerId: wid, line: { ts: it.ts, hash: lineHash(it.text) }, who: it.from === 'dispatcher' ? 'dispatcher' : it.from === 'user' ? 'user' : 'worker', ts: it.ts, text: it.from === 'user' ? userBookmarkText(it.text) : it.text }, 'corner');
 
+/**
+ * A "!" run's result the Dispatcher passed on (T-0314): the run's header (command, where, exit code, time) and its
+ * last lines, apart from the Dispatcher's own messages.
+ */
+function relayItemHtml(it: WorkerLogItem, wid: string, prev: WorkerLogItem | null) {
+  const r = it.shell!;
+  const tone = r.code === 0 ? 'success' : 'danger';
+  const via = esc(t('wk.shellRelayed'));
+  const head = `<header><span class="sh-bang" aria-hidden="true">!</span>${r.script ? `<b class="sh-name">${esc(r.script)}</b>` : ''}<code>${esc(r.cmd.split('\n')[0])}</code><span class="sh-in">${t('shell.in', { where: esc(r.repo || t('shell.home')) })}</span><span class="pill" data-tone="${tone}">${t('shell.exit', { n: r.code ?? '?' })}</span><time>${shellTook(r.ms)}</time><span class="bub-via" role="img" aria-label="${via}" data-tip="${via}">${sym('s-fwd')}</span></header>`;
+  const out = r.out ? `<pre class="sh-out">${esc(r.out)}</pre>` : '';
+  return `${prev?.from === 'dispatcher' ? '' : '<span class="who">Dispatcher</span>'}<div class="sh-run ws-relay" role="group" aria-label="${esc(t('shell.blockAria', { cmd: r.cmd }))}">${head}${out}${logMark(it, wid)}</div>`;
+}
+
 export function logItemHtml(it: WorkerLogItem, wid: string, prev: WorkerLogItem | null) {
+  if (it.shell) return relayItemHtml(it, wid, prev);
   switch (it.from) {
     case 'dispatcher': return `${prev?.from === 'dispatcher' ? '' : '<span class="who">Dispatcher</span>'}${replyable(`<div class="bub ai">${md(it.text)}${logMark(it, wid)}</div>`, 'ws', 'Dispatcher', it.text, undefined, `log:${it.ts}`)}`;
     case 'worker': return `${prev?.from === 'worker' ? '' : `<span class="who">${esc(wid)}</span>`}${replyable(`<div class="bub wk">${workerReport(it.text, `rep:${wid}:${it.ts}`)}${logMark(it, wid)}</div>`, 'ws', wid, it.text, undefined, `log:${it.ts}`)}`;

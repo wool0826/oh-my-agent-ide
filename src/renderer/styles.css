@@ -574,13 +574,13 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .sh-risk[hidden] { display: none; }
 .sh-risk .sym { font-size: var(--icon-sm); }
 .sh-mode .sym { font-size: var(--icon-sm); }
-.sh-cwd { min-width: 0; display: inline-flex; align-items: center; gap: var(--space-4); padding: 1px var(--space-8); border: 0; border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--rim); font: inherit; font-size: var(--fs-caption2); color: var(--text-secondary); cursor: pointer; white-space: nowrap; }
+:is(.sh-cwd, .sh-to) { min-width: 0; display: inline-flex; align-items: center; gap: var(--space-4); padding: 1px var(--space-8); border: 0; border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--rim); font: inherit; font-size: var(--fs-caption2); color: var(--text-secondary); cursor: pointer; white-space: nowrap; }
 /* "in <folder>" is one run of text, so no flex gap opens between the folder and the words around it. */
 .sh-cwd-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .sh-cwd b { color: var(--text-primary); font-weight: 600; }
-.sh-cwd .chev { flex: none; width: 5px; height: 9px; rotate: 90deg; color: var(--text-tertiary); }
-.sh-cwd:hover { background: var(--surface-hover); }
-.sh-cwd:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+:is(.sh-cwd, .sh-to) .chev { flex: none; width: 5px; height: 9px; rotate: 90deg; color: var(--text-tertiary); }
+:is(.sh-cwd, .sh-to):hover { background: var(--surface-hover); }
+:is(.sh-cwd, .sh-to):focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 .sh-ask { flex: none; display: inline-flex; align-items: center; gap: var(--space-4); padding: 1px var(--space-8); border: 0; border-radius: var(--radius-full); background: transparent; box-shadow: var(--rim); font: inherit; font-size: var(--fs-caption2); color: var(--text-tertiary); cursor: pointer; white-space: nowrap; }
 .sh-ask[aria-pressed="true"] { background: var(--accent-soft); box-shadow: none; color: var(--accent-text); }
 .sh-ask .sym { flex: none; font-size: var(--icon-sm); }
@@ -666,6 +666,18 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .sh-dlv .sym { flex: none; font-size: var(--icon-sm); }
 .sh-dlv.wait i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--state-run); animation: pulse var(--dur-attention) var(--ease-in-out) infinite; }
 .sh-dlv.off { color: var(--text-tertiary); font-weight: 500; }
+/* Where the result goes besides the Dispatcher (T-0314): the receiver chip while it runs, then the Worker it went to. */
+.sh-to { flex: 0 1 auto; }
+.sh-to > .sym { flex: none; font-size: var(--icon-sm); color: var(--text-tertiary); }
+.sh-to-k { flex: none; }
+.sh-to-v { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sh-to b { color: var(--text-primary); font-weight: 600; }
+.sh-run > footer .sh-relay { flex: 0 1 auto; }
+.sh-run > footer .btn { flex: none; margin-inline-start: calc(var(--space-8) * -1); }
+/* The same block in a Worker's conversation, passed on by the Dispatcher: no footer, its bookmark on the corner. */
+.sh-run.ws-relay { position: relative; overflow: visible; align-self: flex-start; max-width: 88%; padding-bottom: var(--space-8); }
+.ws-relay > header .bub-via { flex: none; margin: 0; color: var(--text-tertiary); }
+.ws-relay:hover > .mcorner, .ws-relay:focus-within > .mcorner { opacity: 1; }
 .sh-spin { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid currentColor; border-right-color: transparent; animation: spin var(--dur-spin) linear infinite; }
 .sh-caret { display: inline-block; width: 6px; height: 11px; margin-left: var(--space-2); vertical-align: -1px; background: var(--text-secondary); animation: pulse var(--dur-attention) steps(2) infinite; }
 @media (prefers-reduced-motion: reduce) { .sh-dlv.wait i, .sh-spin, .sh-caret { animation: none; } }
@@ -741,9 +753,9 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .linkbtn:focus-visible { outline: var(--focus-outline); outline-offset: 1px; border-radius: var(--radius-xs); }
 /* A link that stands in a row or a meta line is one text line high. It keeps its look, and what takes the click
    is 24px high and at least as wide. Links inside the sentences of a message keep the line's height. */
-:is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .tli a[role="link"], .sh-cwd,
+:is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .tli a[role="link"], .sh-cwd, .sh-to,
   a[data-action="reveal"], a[data-action="open-settings"], a[data-action="open-chat"], a[data-action^="shell-"]) { position: relative; }
-:is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .tli a[role="link"], .sh-cwd,
+:is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .tli a[role="link"], .sh-cwd, .sh-to,
   a[data-action="reveal"], a[data-action="open-settings"], a[data-action="open-chat"], a[data-action^="shell-"])::after { content: ''; position: absolute; left: 50%; top: 50%; width: 100%; min-width: 24px; height: 24px; translate: -50% -50%; }
 
 /* The chat's icon rail (T-0229, ui/rail.ts): one button an item, its groups between hairlines, the panel's button at
