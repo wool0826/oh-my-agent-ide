@@ -408,6 +408,22 @@ export interface ShellRun {
   script?: string;
   /** When it ends, the Dispatcher takes a turn for its result (Settings shellAsk when it started); else it goes with the next message. */
   ask?: boolean;
+  /** Where its result goes when it ends (shared/shellRelay.ts): a Worker's id (and the Dispatcher), 'dispatcher' or 'none'. */
+  to?: string;
+  /** The Worker it went to as it ended: given (`sent`), held for a slot or a usage limit, or `gone` (archived meanwhile). */
+  relay?: { worker: string; state: 'sent' | 'held' | 'gone' };
+}
+
+/** A "!" run's result as a Worker's conversation shows it (shared/shellRelay.ts relayLog). */
+export interface ShellRelayLog {
+  cmd: string;
+  repo: string;
+  code: number | null;
+  ms: number;
+  /** Its last lines. */
+  out: string;
+  lines: number;
+  script?: string;
 }
 
 export interface ChatItem {
@@ -442,6 +458,8 @@ export interface WorkerLogItem {
   task?: string;
   /** A user's message sent with "forward to the Dispatcher" on (T-0219). */
   fwd?: true;
+  /** A "!" run's result the Dispatcher passed on (T-0314); `text` is what the Worker was sent. */
+  shell?: ShellRelayLog;
 }
 
 /** A page of a Worker's log: `items` are lines `start` to `start + items.length` of its `total` (decision 85). */
