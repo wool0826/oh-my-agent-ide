@@ -30,7 +30,7 @@ import { linkUrl, linkify, reportLinks, shortUrls } from '../../shared/linkify';
 import { openPop } from './controls';
 import { layerClose, layerOpen } from './layer';
 import { sentFiles, shotsOf } from './shotview';
-import { $, acctLabel, ago, agoText, base, call, errText, esc, finishedToday, hhmm, ic, ide, inline, k, keepInputs, keepScroll, lang, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask } from './core';
+import { $, acctLabel, ago, agoText, base, call, errText, esc, finishedToday, hhmm, ic, ide, inline, k, keepInputs, keepScroll, lang, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, threadView, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask } from './core';
 import { closeTab } from './xterm';
 import { dlgHead, tile } from './popup';
 import { jumpAfterDraw, jumpHasFocus } from './jump';
@@ -41,6 +41,7 @@ import { markBtnHtml } from './marks';
 import { lineHash, userBookmarkText } from '../../shared/bookmarks';
 import { panesShown, renderPair } from './split';
 import { setTray } from './tray';
+import { following } from '../../shared/trayRoom';
 
 
 /**
@@ -283,7 +284,7 @@ export function renderSession(force = false, older = false) {
   if (ui.wTab === 'summary') { renderSummary(w); return; }
   const log = ui.logs.get(w.id) ?? [];
   const th = $('#ws-thread');
-  const nearBottom = th.scrollHeight - th.scrollTop - th.clientHeight < 80;
+  const nearBottom = following(threadView(th));
   // Following the end, a conversation grown past two pages goes back to its last page; scrolling up loads the rest again.
   const cut = threadStart(log.length, 0, PAGE.log, (nearBottom || force) && !older);
   if (cut) { log.splice(0, cut); ui.logFrom.set(w.id, (ui.logFrom.get(w.id) ?? 0) + cut); }
@@ -296,7 +297,7 @@ export function renderSession(force = false, older = false) {
   const html = (start > 0 && log.length ? olderBtn('log', loading) : '') + logHtml(w, log, seen);
   ui.logSeen = { wid: w.id, n: start + log.length };
   const jf = jumpHasFocus(th);
-  setThread(th, html, nearBottom || force, older);
+  setThread(th, html, nearBottom || force, older, force || seen < 0 || log.length - seen > 0);
   jumpAfterDraw(th, w.id, seen >= 0 ? log.length - seen : 0, nearBottom || force, jf);
   refreshFind('ws-thread');
   markReplyTarget('ws');
