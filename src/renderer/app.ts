@@ -10,7 +10,7 @@ import { issueMessage } from '../shared/issues';
 import { jiraMessage } from '../shared/jira';
 import { bundleMergeOrder, openBundles } from '../shared/bundle';
 import { normalizeQuickKey } from '../shared/quickKey';
-import { closeAction, isCloseKey, type CloseWhere } from '../shared/closeKey';
+import { closeAction, closeKeyEffect, type CloseWhere } from '../shared/closeKey';
 import { ptyLabel } from '../shared/pty';
 import { cleanTime, typedTime } from '../shared/notifyRules';
 import { rovingIndex } from '../shared/roving';
@@ -1674,7 +1674,8 @@ export function init() {
   document.addEventListener('keydown', (e) => {
     const el = e.target as HTMLElement;
     // Ctrl/Cmd+W closes what has the focus; the window catches it first (main/index.ts), this is for a page without it.
-    if (!e.isComposing && isCloseKey({ key: e.key, code: e.code, shift: e.shiftKey, control: e.ctrlKey, meta: e.metaKey, alt: e.altKey }, isMac ? 'darwin' : 'win32')) { e.preventDefault(); closeFocused(); return; }
+    const close = closeKeyEffect({ key: e.key, code: e.code, shift: e.shiftKey, control: e.ctrlKey, meta: e.metaKey, alt: e.altKey, repeat: e.repeat, composing: e.isComposing }, isMac ? 'darwin' : 'win32');
+    if (close !== 'pass') { e.preventDefault(); if (close === 'close') closeFocused(); return; }
     // Ctrl/Cmd+K opens the palette from anywhere, and closes it.
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyK') { e.preventDefault(); if (cmdk.open) closePalette(); else openPalette(); return; }
     // Ctrl/Cmd+F opens the same palette to find something said, with a short text selected on the page already in it.

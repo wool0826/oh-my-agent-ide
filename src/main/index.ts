@@ -47,7 +47,7 @@ import { beginRun, installCrashHandlers, noticeLastRun, watchWindow } from './cr
 import { lightsPosition, windowButtons, windowColors } from '../shared/theme';
 import { activeTheme, findTheme, lookOf } from '../shared/themes';
 import { nextZoomLevel, zoomKey } from '../shared/zoomKeys';
-import { isCloseKey } from '../shared/closeKey';
+import { closeKeyEffect } from '../shared/closeKey';
 import { SHOT_SCHEME } from '../shared/shots';
 import { serveShots } from './shots';
 import { keepWindowPlace, windowPlace } from './windowPlace';
@@ -215,9 +215,10 @@ function createWindow() {
   // Ctrl/Cmd+W closes what has the focus in the page, never the window: caught before the menu's Close and before a
   // terminal tab's shell (closeKey.ts).
   win.webContents.on('before-input-event', (e, input) => {
-    if (isCloseKey(input, process.platform)) {
+    const close = closeKeyEffect({ ...input, repeat: input.isAutoRepeat, composing: input.isComposing }, process.platform);
+    if (close !== 'pass') {
       e.preventDefault();
-      win?.webContents.send('close-key');
+      if (close === 'close') win?.webContents.send('close-key');
       return;
     }
     const k = zoomKey(input, process.platform);
