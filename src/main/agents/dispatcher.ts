@@ -13,7 +13,7 @@ import { accounts } from '../accounts';
 import { store } from '../store';
 import { automations } from '../automations';
 import { bots } from '../bots';
-import { botNotifies, taskBot } from '../../shared/bots';
+import { botHolds, botNotifies, findBot, taskBot, type TaskBot } from '../../shared/bots';
 import { pollAutomationEvents } from '../prmonitor';
 import { PER_DAY_DEFAULT, isEventKind } from '../../shared/automations';
 import { autoSleep } from '../sleep';
@@ -51,7 +51,8 @@ import { DISPATCHER_COMPACT } from '../../shared/compactInstructions';
 import { recapChat } from '../../shared/recap';
 import { dispatcherReason } from '../../shared/askWhy';
 import { BRIEF_MAX, dispatcherBrief } from '../../shared/brief';
-import { AutoRuns, type AutoRun, type RunDone } from '../../shared/autoRuns';
+import { AutoRuns, afterTurn, botRunStarts, nextBotRun, otherWaits, type AutoRun, type RunDone, type TurnState } from '../../shared/autoRuns';
+import { log } from '../log';
 import { describePick, lateBind, newWorkLine, pickWorker, rerunWorker } from '../../shared/routing';
 import { unassigned } from './workers/queue';
 import { stepView } from '../../shared/steps';
@@ -315,13 +316,15 @@ function boardTools(d: Dispatcher) {
         effort: z.enum(EFFORTS as [Effort, ...Effort[]]).optional().describe('Reasoning effort for this task. Omit for the default. medium for mechanical work (resolving conflicts, renames, small or CI fixes), low for trivial edits or lookups, xhigh or max for hard debugging, tricky concurrency, or design.'),
         plan_first: z.boolean().optional().describe('The Worker investigates read-only and proposes a plan; the user approves it in the decision inbox before any change, and the same Worker then carries it out. Use when the user asks to see a plan first, or the change is large, risky, or ambiguous. Write the prompt for the whole job, not "plan only".'),
         skills: z.array(z.string()).optional().describe('Skills the Worker must use, by name without "/". Always pass every skill the user picked ("[Skills the user picked: ...]"). You may add a skill list_repos names for that repository when it clearly fits the task; the user sees which ones you added. The repository\'s "always added" skills are added by the app.'),
-        bot: z.string().optional().describe('The bot the task is for, when a "[Bot: name]" message asked for the work. Omit otherwise.'),
+        bot: z.string().optional().describe('In a "[Bot: name]" turn, the bot\'s name; left out, the task is the turn\'s bot\'s. Ignored in other turns.'),
       }, async (a) => {
         try {
+          const owner = d.taskBot(a.bot);
+          if ('error' in owner) return fail(`Could not create the task: ${owner.error}`);
           // The preset chips the user sent the message with (shared/prompts.ts) win over the Dispatcher's choice;
           // a skill the user picked earlier counts as theirs when the Dispatcher passes it on in a later turn.
           const args = applyPreset(a, d.preset);
-          const { task, worker: w, reused } = await createTask({ ...args, picked_skills: userPicks(args.picked_skills, a.skills, d.userSkills), bot_id: d.taskBot(a.bot) });
+          const { task, worker: w, reused } = await createTask({ ...args, picked_skills: userPicks(args.picked_skills, a.skills, d.userSkills), bot_id: owner.bot });
           d.acted();
           store.handout(assignedEvent(task, w, !!a.worker_id || !!reused), task.id);
           const wait = waitsForSlot(task)
@@ -422,7 +425,7 @@ function boardTools(d: Dispatcher) {
         bot: z.string().optional().describe('With scope bot: the bot\'s name. What the bot learned goes to its own memory file.'),
       }, async (a) => {
         if (a.scope !== 'bot') return ok(`Saved to ${remember(a.scope, a.text, a.repo)}.`);
-        const b = bots.get(taskBot(a.bot, [], bots.list()) ?? '');
+        const b = findBot(a.bot, bots.list());
         return b ? ok(`Saved to ${remember('bot', a.text, b.name)}.`) : fail('No such bot.');
       }),
       tool('recall', 'Search IDE memory and the Claude Code memory kept for registered repositories.', { query: z.string() }, async (a) => {
@@ -446,6 +449,9 @@ function boardTools(d: Dispatcher) {
         repo: z.string().describe('Repository name'),
       }, async (a) => {
         try {
+          // A bot's turn makes the bot's tasks, which plan first when the bot does.
+          const owner = d.taskBot(undefined);
+          if ('error' in owner) return fail(`Could not start the comparison: ${owner.error}`);
           const st = loadSettings();
           const pair = compareModels(st.workerModel, st.designModel, cachedModels().models.map((m) => ({ id: m.id, provider: providerOf(m.id, cachedModels().models) })), [...new Set(accounts.list().map((x) => x.provider))]);
           if (!pair) return fail('A comparison needs two different models, and only one is available.');
@@ -453,7 +459,7 @@ function boardTools(d: Dispatcher) {
           const made: Awaited<ReturnType<typeof createTask>>[] = [];
           for (const model_id of pair) {
             try {
-              made.push(await createTask({ title: `${a.title} (${modelLabel(model_id)})`, prompt: `${a.prompt}\n\n${COMPARE_NOTE}`, kind: 'code', repo: a.repo, new_worker: true, model_id, compare }));
+              made.push(await createTask({ title: `${a.title} (${modelLabel(model_id)})`, prompt: `${a.prompt}\n\n${COMPARE_NOTE}`, kind: 'code', repo: a.repo, new_worker: true, model_id, compare, bot_id: owner.bot }));
             } catch (e) {
               // One attempt alone compares nothing: the one that started is called off too.
               const undone = await Promise.all(made.map((m) => undoAttempt(m.task)));
@@ -537,6 +543,7 @@ export function systemPrompt(codex = false) {
     '14. A Worker may ask you for something or report that it is blocked; you see it in "[Worker updates]". A task that stopped for you stays open and keeps its Worker slot until that Worker hears from you, so always finish with send_to_worker: the answer, or what you did about it (the task you created with create_task, what the user decided). If only the user can decide, ask with request_decision first and write to the Worker when the answer comes; do not write to it just to say it should wait.',
     '15. A screen\'s structure is settled on a mock-up before any code. When a request adds a screen, view, panel or dialog, or changes how a screen is laid out (what it shows where, how its parts are grouped, how one moves through it), first create a mock-up task: kind other, no code, two or three options in the app\'s real look, published as an artifact with its link on a LINK: line (an HTML file on a FILE: line when it cannot be published). When it is done, put the choice in the decision inbox with request_decision, one option per mock-up. Only after the answer create the code task, with the chosen option\'s link and name in its prompt. Skip the mock-up for small fixes, which go straight to a code task: wording, spacing, colours or alignment within the existing layout, a bug, or a change the user already showed exactly (their own mock-up, a screenshot, a precise description) or asked to build without one.',
     '16. Skills: "[Skills the user picked: /name, ...]" after a message names the skills the user wants the Worker to use. Pass every one of them in create_task\'s skills for each task of that message, also when you create the task in a later turn. You may add a skill that list_repos lists for the task\'s repository when it clearly fits the work; do not add skills just in case. The app tells the Worker to use them.',
+    '17. Bots: a message that starts with "[Bot: name]" is a bot\'s run, in a turn of its own; do the bot\'s job as its note says. You have no shell, so work that needs gh, git or another command (reading a PR, an issue or a CI log, posting a review or a comment, adding labels) goes to a Worker with create_task: kind other on the bot\'s repository when no code changes, kind code for a change. Every task of that turn is the bot\'s.',
     '',
     'A message prefixed with "[Worker updates]" lists what happened to Workers since your last turn. With a message from the user, use what is relevant to the request; no need to report the rest. A line "The user worked with W-xx directly:" is work the user did with that Worker themselves: take it as context only, and do not report it, act on it or write to that Worker about it unless the user asks.',
     '"[Automatic turn]" means nobody wrote to you: Worker news started this turn. Judge it. If the user should know (an answer you asked for, a problem, a result that changes what happens next), tell them in one to three sentences what it means for them, not a copy of it; every finished task already shows a result card. Act where needed: answer the Worker, create the next task, or ask the user with request_decision. If there is nothing to say or do, reply with exactly NOOP and nothing else.',
@@ -621,7 +628,15 @@ class Dispatcher {
   /** Skills the user picked in this conversation's messages (shared/skills.ts userPicks), newest last. */
   userSkills: string[] = [];
   /** Something waits for a usage limit to reset. */
-  get holding() { return this.held.length > 0; }
+  get holding() { return this.held.length > 0 && !this.heldBehindBot; }
+  /**
+   * A bot's run is a turn of its own (T-0319), so its tasks are the bot's and nothing else's: bot runs wait here
+   * while the Dispatcher is busy, something is held back, or no account is free, and start one at a time.
+   */
+  private botRuns: { said: string; remote: boolean; run: AutoRun }[] = [];
+  /** What is held waits for a bot's turn to end, not for a usage limit; and the chips of a user message among it. */
+  private heldBehindBot = false;
+  private heldPreset: PromptPreset | null | undefined = undefined;
   /** When the work in progress started: the composer's status line counts from it. Null while idle. */
   private busyAt: string | null = null;
   get busySince() { return this.busy ? this.busyAt : null; }
@@ -710,6 +725,8 @@ class Dispatcher {
         if (st !== 'busy') this.statusText = '';
         // The preset goes with the turns of the message it came with, not with a later turn (a report, a wake).
         if (st !== 'busy') this.preset = null;
+        // What waited for this turn to end (input behind a bot's turn, the next bot run) goes once it has settled.
+        if (st !== 'busy') setImmediate(() => this.nextTurn());
         // Queued turns follow each other without an idle between them: the clock runs from the first.
         this.busyAt = st === 'busy' ? this.busyAt ?? nowIso() : null;
         store.changed();
@@ -745,7 +762,9 @@ class Dispatcher {
         label: 'Dispatcher', model: loadSettings().dispatcherModel, cwd: paths().home, accountId: null, resume: d.sessionId,
         createTask: async (a) => {
           const args = applyPreset(a, this.preset);
-          const { task, worker: w, reused } = await createTask({ ...args, picked_skills: userPicks(args.picked_skills, a.skills, this.userSkills), bot_id: this.taskBot(undefined) });
+          const owner = this.taskBot(undefined);
+          if ('error' in owner) throw new Error(owner.error);
+          const { task, worker: w, reused } = await createTask({ ...args, picked_skills: userPicks(args.picked_skills, a.skills, this.userSkills), bot_id: owner.bot });
           this.acted();
           store.handout(assignedEvent(task, w, !!reused), task.id);
           return `${task.id} ${w ? `assigned to ${w.id}` : 'queued with no Worker yet'}.${overlapNote(task, task.overlaps ?? [], store.data.tasks)}`;
@@ -867,8 +886,8 @@ class Dispatcher {
     if (this.auto) this.autoActed = true;
   }
 
-  /** The bot a task made now belongs to (shared/bots.ts taskBot): the one named, else the turn's only bot. */
-  taskBot(named: string | undefined): string | null {
+  /** The bot a task made now belongs to (shared/bots.ts taskBot): none outside a bot's turn, else that bot. */
+  taskBot(named: string | undefined): TaskBot {
     return taskBot(named, this.runs.bots(), bots.list());
   }
 
@@ -890,8 +909,10 @@ class Dispatcher {
   send(text: string, files: string[] = [], replyTo: string | null = null, via: 'desktop' | 'telegram' | 'auto' = 'desktop', preset: PromptPreset | null = null, auto: Omit<AutoRun, 'run'> | null = null, note = ''): string {
     const attached = registerAttachments(files);
     const full = text + attachmentBlock(attached);
+    // Behind a bot's turn the chips wait with the message, so the bot's tasks do not take them.
+    if (!auto?.bot && otherWaits(this.turnState())) { if (preset) this.heldPreset = preset; }
     // A message sent during a turn without chips leaves the preset of the one that started it.
-    if (preset || !this.busy) this.preset = preset;
+    else if (preset || !this.busy) this.preset = preset;
     if (preset?.skills?.length) this.userSkills = rememberPicks(this.userSkills, preset.skills);
     // A reply is filed under a report or a Dispatcher message still in the chat (a reply to a reply, under its root);
     // anything else is a plain message.
@@ -914,6 +935,11 @@ class Dispatcher {
     // The model hears where the words came from; the chat shows them as they were sent.
     const said = (note ? `${note}\n\n` : '') + (via === 'telegram' ? `[From Telegram]\n${full}` : full) + (preset ? `\n\n${presetNote(preset, modelLabel(preset.model))}` : '')
       + (asked ? `\n\n${answeredNote(asked)}` : '') + (cards ? `\n\n${cards}` : '');
+    if (auto?.bot) {
+      if (!s && !accounts.list().length) { store.event(t('err.noAccount'), { k: 'noAccount' }, { kind: 'error' }); return item.id; }
+      this.queueBotRun(said, remote, { ...auto, run: item.id });
+      return item.id;
+    }
     if (!s) {
       if (!accounts.list().length) { store.event(t('err.noAccount'), { k: 'noAccount' }, { kind: 'error' }); return item.id; }
       this.hold(said, to, remote, words);
@@ -986,12 +1012,69 @@ class Dispatcher {
 
   /** A usage limit reset: continue the cut-off turn and send what was held, if an account is free now. */
   retryHeld(): void {
-    // Nothing held: Worker news that could not start a turn during the limit starts one now.
-    if (!this.held.length && !this.cutOff) return this.runWake();
+    if (this.busy) return;
+    // A bot's turn the limit cut off goes on alone; what was held waits for it to end.
+    if (this.cutOff && this.runs.botTurn) {
+      const s = this.open();
+      if (!s) return;
+      store.event(t('log.limitCleared'), { k: 'resumed' });
+      this.runs.resume();
+      this.push(s, [], undefined, undefined, null, '', true);
+      return;
+    }
+    // Nothing held: a bot run, or Worker news, that could not start a turn during the limit starts one now.
+    if (!this.held.length && !this.cutOff) {
+      if (this.startBotRun()) return;
+      return this.runWake();
+    }
     const s = this.open();
     if (!s) return;
-    store.event(t('log.limitCleared'), { k: 'resumed' });
+    if (!this.heldBehindBot) store.event(t('log.limitCleared'), { k: 'resumed' });
+    this.heldBehindBot = false;
     this.deliver(s, []);
+  }
+
+  /** What the Dispatcher knows about its turns for shared/autoRuns.ts's rules. */
+  private turnState(): TurnState {
+    return { busy: this.busy, botTurn: this.runs.botTurn, held: this.held.length + (this.cutOff && !this.runs.botTurn ? 1 : 0), botsWaiting: this.botRuns.length };
+  }
+
+  /** A bot's run waits for a turn of its own, and starts at once when the Dispatcher is free. */
+  private queueBotRun(said: string, remote: boolean, run: AutoRun) {
+    this.botRuns.push({ said, remote, run });
+    if (this.startBotRun()) return;
+    // Idle with nothing held: no account could take it.
+    if (!this.busy && !this.runs.botTurn && !this.held.length && !this.cutOff) this.limitHeldLine();
+    store.changed();
+  }
+
+  /**
+   * The first bot run waiting starts its own turn if nothing else is on (shared/autoRuns.ts botRunStarts). A run whose
+   * bot was paused or removed while it waited, for a turn or for a usage limit to reset, does not run. True when one started.
+   */
+  private startBotRun(): boolean {
+    const { next, dropped } = nextBotRun(this.botRuns, (id) => botHolds({ botId: id }, bots.list()));
+    for (const x of dropped) log.info('bot run dropped: its bot is paused or gone', x.run.title);
+    if (dropped.length) { this.botRuns = this.botRuns.slice(dropped.length); store.changed(); }
+    if (!next || !botRunStarts(this.turnState())) return false;
+    const s = this.open();
+    if (!s) return false;
+    this.botRuns.shift();
+    this.preset = null;
+    this.push(s, [next.said], null, next.remote, next.run, '', true);
+    return true;
+  }
+
+  /** A turn ended and settled: what was held behind a bot's turn goes now, else the next bot run (shared/autoRuns.ts afterTurn). */
+  private nextTurn() {
+    if (this.busy || this.cutOff || !this.session) return;
+    const next = afterTurn(this.turnState());
+    if (next === 'held' && this.heldBehindBot) {
+      const s = this.open();
+      if (!s) return;
+      this.heldBehindBot = false;
+      this.deliver(s, []);
+    } else if (next === 'bot') this.startBotRun();
   }
 
   /** The line that says a message waits for a usage limit to reset, or for an account to be switched on, and when. */
@@ -1011,11 +1094,33 @@ class Dispatcher {
     this.heldRemote ||= remote;
   }
 
-  /** Send messages in one turn, after Worker updates and anything a usage limit held back. */
+  /**
+   * Send messages in one turn, after Worker updates and anything a usage limit held back. While a bot's turn is on,
+   * they are held instead and go in the turn after it (T-0319).
+   */
   private deliver(s: AgentSession | CodexSession | FakeSession, msgs: string[], replyTo?: string | null, remote?: boolean, run: AutoRun | null = null, words = '') {
+    if (otherWaits(this.turnState())) {
+      if (!msgs.length && !run) return;
+      for (const m of msgs) this.hold(m, replyTo ?? null, remote, words);
+      if (run) this.runs.hold(run);
+      if (!this.held.length || this.held.length === msgs.length) this.heldBehindBot = true;
+      store.changed();
+      // A bot's turn a usage limit cut off and an account free again: it goes on now, and this after it.
+      if (this.cutOff && !this.busy) this.retryHeld();
+      return;
+    }
+    this.push(s, msgs, replyTo, remote, run, words);
+  }
+
+  /**
+   * Into the session. `bot`: a bot's run, in a turn of its own: without what was held, Worker updates and reports,
+   * which go with the turn after it.
+   */
+  private push(s: AgentSession | CodexSession | FakeSession, msgs: string[], replyTo?: string | null, remote?: boolean, run: AutoRun | null = null, words = '', bot = false) {
     // The user's words this input carries (a held message's when it has none of its own); a new turn starts its links over.
-    const w = words || this.heldWords || '';
-    this.heldWords = undefined;
+    const w = bot ? words : words || this.heldWords || '';
+    if (!bot) this.heldWords = undefined;
+    if (!bot && this.heldPreset !== undefined) { this.preset = this.heldPreset; this.heldPreset = undefined; }
     if (!s.busy) {
       this.turnWords = w;
       this.turnCards = [];
@@ -1026,16 +1131,16 @@ class Dispatcher {
     const parts = this.carry ? [this.carry] : [];
     this.carry = null;
     if (this.cutOff) parts.push('[Usage limit reset] Your last turn was cut off by a usage limit. Continue where you left off.');
-    parts.push(...this.held, ...msgs);
-    this.held = [];
+    if (!bot) { parts.push(...this.held); this.held = []; }
+    parts.push(...msgs);
     this.cutOff = false;
     // Every update goes with this message, so none is left to start a turn for.
-    this.wakeDue = false;
-    const updates = store.takeUpdates();
+    if (!bot) this.wakeDue = false;
+    const updates = bot ? [] : store.takeUpdates();
     // A turn the user started answers what they replied to; one Worker news started answers the report that woke it.
-    const reports = store.takeReports();
-    const heldTo = this.heldReply;
-    this.heldReply = undefined;
+    const reports = bot ? [] : store.takeReports();
+    const heldTo = bot ? undefined : this.heldReply;
+    if (!bot) this.heldReply = undefined;
     let to: string | null;
     if (heldTo !== undefined) to = replyTo === undefined || replyTo === heldTo ? heldTo : null;
     else if (replyTo !== undefined) to = replyTo;
@@ -1043,11 +1148,12 @@ class Dispatcher {
     if (!s.busy) this.replyTo = to;
     else this.queuedReply = this.queuedReply === undefined || this.queuedReply === to ? to : null;
     // From the phone, or held from it, or a turn that starts by itself after the user last wrote from it.
-    const fromPhone = (remote ?? (this.auto && this.lastVia === 'telegram')) || this.heldRemote;
-    this.heldRemote = false;
+    const fromPhone = (remote ?? (this.auto && this.lastVia === 'telegram')) || (!bot && this.heldRemote);
+    if (!bot) this.heldRemote = false;
     if (!s.busy) this.remoteTurn = fromPhone;
     else this.queuedRemote = (this.queuedRemote ?? false) || fromPhone;
-    this.runs.deliver(run, s.busy);
+    if (!bot) this.runs.deliver(run, s.busy);
+    else if (run) this.runs.start(run);
     const prefix = updates.length ? `[Worker updates]\n${updates.map((u) => `- ${u}`).join('\n')}\n\n` : '';
     s.send(prefix + parts.join('\n\n'));
     store.changed();
@@ -1104,6 +1210,9 @@ class Dispatcher {
     this.queuedRemote = undefined;
     this.heldRemote = false;
     this.runs.clear();
+    this.botRuns = [];
+    this.heldBehindBot = false;
+    this.heldPreset = undefined;
   }
 
   /** After repos, memory or language change, use a fresh system prompt from the next message. */

@@ -1,10 +1,11 @@
 import { store } from './store';
 import { automations } from './automations';
-import { botMemory, ensureBotMemory } from './memory';
+import { archiveBotMemory, botMemory, ensureBotMemory } from './memory';
+import { log } from './log';
 import { nowIso, uid } from './util';
 import { t } from './i18n';
 import { nextRun, normalizeTrigger, clampPerDay } from '../shared/automations';
-import { TEMPLATE_IDS, botAutoTitle, botAutos, botHolds, botNameError, botNote, cleanBotName, withRepo, type BotTrigger } from '../shared/bots';
+import { TEMPLATE_IDS, botAutoTitle, botAutos, botHolds, botNameError, botNote, cleanBotName, runNowPlan, withRepo, type BotTrigger } from '../shared/bots';
 import type { Automation, Bot, BotPermission, BotTemplateId } from '../shared/types';
 
 /** What the window sends for a new bot or a changed one. A trigger with an `id` is one the bot already has. */
@@ -79,30 +80,40 @@ class Bots {
     store.changed();
   }
 
-  /** The bot and its triggers go; its tasks keep their history and its memory file stays in the memory folder. */
+  /**
+   * The bot and its triggers go; its tasks keep their history. Its memory file is kept as bots/<name>.<date>.md
+   * (T-0319): a new bot of the same name starts with an empty memory, not this one's.
+   */
   remove(id: string): boolean {
     const list = this.list();
     const i = list.findIndex((b) => b.id === id);
     if (i < 0) return false;
     for (const a of botAutos(list[i], automations.list())) automations.remove(a.id);
+    try {
+      const kept = archiveBotMemory(list[i].name);
+      if (kept) log.info('bot memory kept as', kept);
+    } catch (e) { log.warn('bot memory not archived', (e as Error).message); }
     list.splice(i, 1);
     store.changed();
     return true;
   }
 
-  /** Runs each of its triggers now, as "Run now" does on an automation; a bot with none has nothing to run. */
+  /**
+   * One run now, as "Run now" does on an automation (shared/bots.ts runNowPlan): its first schedule with its prompt;
+   * with only event triggers, no event happened, so the run is asked to go over what is open now. None: nothing to run.
+   */
   runNow(id: string) {
     const b = this.get(id);
     if (!b) throw new Error(t('err.noItem'));
-    const first = botAutos(b, automations.list())[0];
-    if (!first) throw new Error(t('bot.err.noTrigger'));
-    automations.runNow(first.id);
+    const plan = runNowPlan(b, automations.list());
+    if (!plan) throw new Error(t('bot.err.noTrigger'));
+    automations.runNow(plan.auto.id, plan.prompt);
   }
 
   /** What the Dispatcher hears before a bot's automation message; '' for an automation of no bot. */
   note(a: Pick<Automation, 'botId'>): string {
     const b = a.botId ? this.get(a.botId) : undefined;
-    return b ? botNote(b, botMemory(b.name)) : '';
+    return b ? botNote(b, botMemory(b.name), store.repo(b.repo)?.url ?? '') : '';
   }
 
   private addTrigger(b: Bot, x: BotTrigger) {

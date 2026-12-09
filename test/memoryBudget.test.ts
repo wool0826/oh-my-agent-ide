@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  MEM_BUDGET, WORKER_DIGEST, budgetLabel, dispatcherDigest, fitNewest, fitParts, hasEntries, lineDate, memoryBudget, rankHits,
+  MEM_BUDGET, WORKER_DIGEST, botDigest, budgetLabel, dispatcherDigest, fitNewest, fitParts, hasEntries, lineDate, memoryBudget, rankHits,
   recencyBonus, workerDigest,
 } from '../src/shared/memoryBudget';
 
@@ -145,4 +145,21 @@ test('memoryBudget: a file with Windows line ends is cut the same way', () => {
 
 test('memoryBudget: a numbered list counts as entries', () => {
   assert.ok(hasEntries('# T\n\n1. first rule\n'));
+});
+
+test('memoryBudget: a bot\'s memory file has its budget; one kept from a removed bot has none', () => {
+  assert.equal(memoryBudget('bots/ci-watch.md'), MEM_BUDGET.bot);
+  assert.equal(memoryBudget('bots/ci-watch.2026-12-09.md'), null);
+  assert.equal(budgetLabel(2000, memoryBudget('bots/ci-watch.md')), '2,000/1,500');
+});
+
+test('memoryBudget: a bot\'s run is told its newest entries within the budget', () => {
+  const f = file('Bot ci-watch', 60).replace(/^# .*\n/, '').trim();
+  assert.ok(f.length > MEM_BUDGET.bot);
+  const d = botDigest(f);
+  assert.ok(d.length <= MEM_BUDGET.bot);
+  assert.match(d, /entry 59 /);
+  assert.doesNotMatch(d, /entry 0 /);
+  const small = '- flaky: test/a.test.ts _(2026-12-01)_';
+  assert.equal(botDigest(small), small);
 });

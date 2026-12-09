@@ -39,6 +39,16 @@ export function freeBotName(base: string, others: readonly Pick<Bot, 'name'>[]):
 /** The bot's memory file, relative to the memory folder. */
 export const botMemoryFile = (name: string) => `bots/${name}.md`;
 
+/**
+ * Where a removed bot's memory file goes (`day`: YYYY-MM-DD, then "-2", "-3"… while `taken` says the file is there):
+ * kept, but under a name no bot can have, so a new bot of the same name starts with an empty memory.
+ */
+export function archivedBotMemoryFile(name: string, day: string, taken: (rel: string) => boolean = () => false): string {
+  let rel = `bots/${name}.${day}.md`;
+  for (let n = 2; taken(rel); n++) rel = `bots/${name}.${day}-${n}.md`;
+  return rel;
+}
+
 /* ---------- templates ---------- */
 
 /** One trigger of a bot: when, what the Dispatcher is told then, and at most how many runs a day (null: no limit). */
@@ -55,26 +65,27 @@ const ev = (kind: Extract<AutoTrigger['kind'], 'ciFailed' | 'prOpened' | 'review
 /**
  * What each template fills in. The job and the prompts go to the model, so they are in English as the app's other
  * instructions are; the repository is the bot's, added to its event triggers when it is made (templateTriggers).
+ * The Dispatcher has no shell, so every job hands what needs gh (a diff, a log, a comment, labels) to a Worker.
  */
 export const BOT_TEMPLATES: Record<Exclude<BotTemplateId, 'custom'>, BotTemplate> = {
   ciWatch: {
     id: 'ciWatch', name: 'ci-watch', permission: 'auto',
-    job: 'Watch CI on the default branch and on open PRs. When a run fails, read its log, tell a real failure from a flaky one, and hand a fix to a Worker when the cause is in the code. Keep a list of flaky tests in your memory.',
-    triggers: [ev('ciFailed', 'A CI run failed. Find the cause from its log and hand a fix to a Worker if it is in the code.')],
+    job: 'Watch CI on the default branch and on open PRs. When a run fails, hand it to a Worker as a task of kind other on this repository: read the failed run\'s log with gh, tell a real failure from a flaky one, and report the cause. When the cause is in the code, hand the fix to a Worker as a code task. Keep a list of flaky tests in your memory.',
+    triggers: [ev('ciFailed', 'A CI run failed. Have a Worker find the cause from its log, and hand a fix to a Worker if it is in the code.')],
   },
   prReview: {
     id: 'prReview', name: 'pr-review', permission: 'auto',
-    job: 'Review pull requests: read the diff, check it against the repository\'s rules and your memory, and post the findings as one review comment with gh. Change no code yourself and hand nothing to a Worker unless the user asks.',
+    job: 'Review pull requests. Hand each review to a Worker as a task of kind other on this repository: read the diff with gh, check it against the repository\'s rules and what your memory says, and post the findings as one review comment with gh. Change no code: the Worker posts the review only, and no code task is made unless the user asks.',
     triggers: [ev('prOpened', 'A PR was opened. Review it.'), ev('reviewRequested', 'Your review was requested. Review the PR.')],
   },
   release: {
     id: 'release', name: 'release', permission: 'plan',
-    job: 'Prepare releases: collect what was merged since the last tag, write the release notes, and hand the version bump and the changelog to a Worker as one PR.',
+    job: 'Prepare releases. Hand them to a Worker as one code task on this repository: collect what was merged since the last tag, write the release notes, and open one PR with the version bump and the changelog.',
     triggers: [{ trigger: { kind: 'weekly', day: 5, time: '15:00' }, prompt: 'Prepare this week\'s release if anything was merged since the last tag.', maxPerDay: null }],
   },
   issueTriage: {
     id: 'issueTriage', name: 'triage', permission: 'plan',
-    job: 'Triage issues: read each new one, find the likely cause in the code, add labels and a short comment with gh, and hand small, clear fixes to a Worker.',
+    job: 'Triage issues. Hand each new one to a Worker as a task of kind other on this repository: read the issue with gh, find the likely cause in the code, and add labels and a short comment with gh. Hand small, clear fixes to a Worker as code tasks.',
     triggers: [
       ev('issueLabel', 'An issue got the label. Triage it.', { label: 'bug' }),
       { trigger: { kind: 'daily', time: '09:00', weekdays: true }, prompt: 'Go over the open issues not triaged yet.', maxPerDay: null },
@@ -114,6 +125,25 @@ export function botAutoTitle(name: string, prompt: string, max = 48): string {
 
 /* ---------- what a bot does ---------- */
 
+/** What a "Run now" on a bot's event trigger asks for, by the event it waits for. */
+const RUN_NOW_WHAT: Record<string, string> = {
+  prOpened: 'open PRs', reviewRequested: 'open PRs', issueLabel: 'open issues', ciFailed: 'recent CI runs', merged: 'recently merged PRs',
+};
+
+/**
+ * "Run now" on a bot: its first schedule with what it says (a schedule needs no event); with only event triggers
+ * there is no event to tell, so the first of them with a prompt that asks the bot to go over what is open now.
+ * Null when the bot has no trigger.
+ */
+export function runNowPlan(bot: Pick<Bot, 'id' | 'repo'>, autos: readonly Automation[]): { auto: Automation; prompt: string } | null {
+  const mine = botAutos(bot, autos);
+  const sched = mine.find((a) => !isEventKind(a.trigger.kind));
+  if (sched) return { auto: sched, prompt: sched.prompt };
+  if (!mine.length) return null;
+  const what = [...new Set(mine.map((a) => RUN_NOW_WHAT[a.trigger.kind]).filter(Boolean))];
+  return { auto: mine[0], prompt: `Go over the ${what.join(' and ') || 'open work'} on ${bot.repo} that need your job now.` };
+}
+
 /** The bot's triggers. */
 export const botAutos = (bot: Pick<Bot, 'id'>, autos: readonly Automation[]) => autos.filter((a) => a.botId === bot.id);
 
@@ -133,29 +163,41 @@ export function botNotifies(botId: string | undefined, bots: readonly Pick<Bot, 
   return bots.find((b) => b.id === botId)?.telegram ?? false;
 }
 
-/**
- * The bot a task made in a Dispatcher turn belongs to: the one named in create_task (by name or id), else the bot of
- * the turn when the turn answers one bot's run only. Null when it is no bot's or which one cannot be told.
- */
-export function taskBot(named: string | undefined | null, turnBots: readonly string[], bots: readonly Pick<Bot, 'id' | 'name'>[]): string | null {
+/** The bot named by its id or its name (any case and spacing, as cleanBotName keeps it); null when there is none. */
+export function findBot<B extends Pick<Bot, 'id' | 'name'>>(named: string | undefined | null, bots: readonly B[]): B | null {
   const n = named?.trim();
-  if (n) {
-    const b = bots.find((x) => x.id === n || x.name === cleanBotName(n));
-    if (b) return b.id;
-  }
+  if (!n) return null;
+  return bots.find((x) => x.id === n || x.name === cleanBotName(n)) ?? null;
+}
+
+/** Which bot a task made now belongs to: `bot` (null for none), or why create_task must name one. */
+export type TaskBot = { bot: string | null } | { error: string };
+
+/**
+ * The bot a task made in a Dispatcher turn belongs to. Only a bot's turn makes bot tasks (a bot's run is a turn of its
+ * own, so `turnBots` is empty in any other turn and a `bot` the model passes there is ignored). In a bot's turn: the
+ * bot named when it is one of the turn's, else the turn's bot; with several (it should not happen) the model must name
+ * one.
+ */
+export function taskBot(named: string | undefined | null, turnBots: readonly string[], bots: readonly Pick<Bot, 'id' | 'name'>[]): TaskBot {
   const ids = [...new Set(turnBots)].filter((id) => bots.some((b) => b.id === id));
-  return ids.length === 1 ? ids[0] : null;
+  if (!ids.length) return { bot: null };
+  const b = findBot(named, bots);
+  if (b && ids.includes(b.id)) return { bot: b.id };
+  if (ids.length === 1) return { bot: ids[0] };
+  const names = ids.map((id) => bots.find((x) => x.id === id)!.name);
+  return { error: `This turn answers several bots (${names.join(', ')}). Pass bot with the name of the one the task is for.` };
 }
 
 /**
  * What the Dispatcher hears before an automation's message when the automation is a bot's: who it acts as, the job,
  * the repository, how its tasks run, and its memory file as it is now.
  */
-export function botNote(bot: Pick<Bot, 'name' | 'repo' | 'job' | 'permission'>, memory: string): string {
+export function botNote(bot: Pick<Bot, 'name' | 'repo' | 'job' | 'permission'>, memory: string, url = ''): string {
   const mem = memory.trim();
   return [
     `[Bot: ${bot.name}] For this message you act as the bot "${bot.name}" on the repository ${bot.repo}. Do its job below.`,
-    `Hand code work to Workers with create_task, with repo "${bot.repo}" and bot "${bot.name}".${bot.permission === 'plan' ? ' Its tasks plan first: the Worker proposes a plan and the user approves it.' : ''}`,
+    `You have no shell: work that needs gh, git or another command (reading a PR, an issue or a CI log, posting a review or a comment, adding labels) goes to a Worker with create_task, kind "other" when no code changes and "code" for a change. Give every task repo "${bot.repo}" and bot "${bot.name}"${url ? `, and tell the Worker to run gh with --repo ${url}` : ''}.${bot.permission === 'plan' ? ' Its tasks plan first: the Worker proposes a plan and the user approves it.' : ''}`,
     `Save what the bot should know next time with remember (scope "bot", bot "${bot.name}").`,
     `Job:\n${bot.job.trim() || '(none)'}`,
     `Memory (${botMemoryFile(bot.name)}):\n${mem || '(empty)'}`,

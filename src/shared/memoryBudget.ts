@@ -1,7 +1,10 @@
 // How much of each memory file goes into a prompt, and how recall ranks memory lines (decision 293).
 
-/** Characters of preferences.md and of each repos/<repo>.md the Dispatcher's digest takes at most. */
-export const MEM_BUDGET = { preference: 2500, repo: 1200 } as const;
+/**
+ * Characters of preferences.md and of each repos/<repo>.md the Dispatcher's digest takes at most, and of a bot's
+ * bots/<name>.md its run is told (T-0319).
+ */
+export const MEM_BUDGET = { preference: 2500, repo: 1200, bot: 1500 } as const;
 /** The short digest in a Worker's prompt: its repository's note and the preferences. */
 export const WORKER_DIGEST = { total: 1500, preference: 900, repo: 600 } as const;
 /** Lines from tasks/ among an agent's recall results before the other files' lines. */
@@ -14,6 +17,8 @@ const MORE = '…';
 export function memoryBudget(rel: string): number | null {
   if (rel === 'preferences.md') return MEM_BUDGET.preference;
   if (/^repos\/[^/]+\.md$/.test(rel)) return MEM_BUDGET.repo;
+  // A bot's file, not one kept from a removed bot (bots/<name>.<date>.md).
+  if (/^bots\/[a-z0-9-]+\.md$/.test(rel)) return MEM_BUDGET.bot;
   return null;
 }
 
@@ -94,6 +99,11 @@ export function dispatcherDigest(prefs: string, repos: MemoryText[], total: numb
   const notes = [...repos].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   return fitParts([{ text: prefs, budget: MEM_BUDGET.preference }, ...notes.map((r) => ({ text: r.text, budget: MEM_BUDGET.repo }))], total)
     .filter(Boolean).join('\n\n');
+}
+
+/** What a bot's run is told of its memory file: its newest entries in MEM_BUDGET.bot characters. */
+export function botDigest(text: string): string {
+  return fitNewest(text, MEM_BUDGET.bot);
 }
 
 /** A Worker's digest: the preferences and its repository's note, in WORKER_DIGEST.total characters at most. */

@@ -10,10 +10,45 @@ export interface AutoRun { id: string; title: string; run: string; at: string; b
 /** A run whose turn ended: what the Dispatcher said in it, and whether the turn ended well. */
 export interface RunDone extends AutoRun { ok: boolean; text: string }
 
+/**
+ * A bot's run is a turn of its own (T-0319): its tasks are the bot's, and nothing else's are. What the Dispatcher
+ * knows when input comes or a turn ends: a turn under way, whether it (or the one a usage limit cut off) is a bot's,
+ * input held back, and bot runs waiting for their turn.
+ */
+export interface TurnState { busy: boolean; botTurn: boolean; held: number; botsWaiting: number }
+
+/** Input that is no bot's (the user's, Worker news, a plain automation) waits while a bot's turn is on; otherwise it goes in as before. */
+export const otherWaits = (st: Pick<TurnState, 'botTurn'>) => st.botTurn;
+
+/** The first bot run waiting starts its own turn only with the Dispatcher idle and nothing held back before it. */
+export const botRunStarts = (st: Omit<TurnState, 'botsWaiting'>) => !st.busy && !st.botTurn && st.held === 0;
+
+/** After a turn ended with nothing queued: what was held back goes first, as one turn; then the next bot run, alone. */
+export function afterTurn(st: Omit<TurnState, 'busy'>): 'held' | 'bot' | null {
+  if (st.botTurn) return null;
+  if (st.held > 0) return 'held';
+  return st.botsWaiting > 0 ? 'bot' : null;
+}
+
+/**
+ * The next bot run that may still run, and the ones before it that may not: their bot was paused or removed while
+ * they waited (for a turn, or for a usage limit to reset).
+ */
+export function nextBotRun<T extends { run: Pick<AutoRun, 'bot'> }>(waiting: readonly T[], held: (bot: string) => boolean): { next: T | null; dropped: T[] } {
+  const dropped: T[] = [];
+  for (const w of waiting) {
+    if (w.run.bot && held(w.run.bot)) { dropped.push(w); continue; }
+    return { next: w, dropped };
+  }
+  return { next: null, dropped };
+}
+
 export class AutoRuns {
   private current: AutoRun[] = [];
   private queued: AutoRun[] = [];
   private held: AutoRun[] = [];
+  /** A bot's turn a usage limit cut off: it goes on alone after the reset (resume), apart from what was held. */
+  private parked: AutoRun[] = [];
   private said: string[] = [];
 
   /** Its message waits for a usage limit to reset. */
@@ -26,11 +61,20 @@ export class AutoRuns {
     (busy ? this.queued : this.current).push(...runs);
   }
 
+  /** A bot's run starts a turn of its own: what was held is not answered by it. */
+  start(r: AutoRun) { this.current.push(r); }
+
   /** The turn in progress answers at least one run. */
   get active() { return this.current.length > 0; }
 
   /** The bots whose runs the turn in progress answers. */
   bots(): string[] { return this.current.flatMap((r) => (r.bot ? [r.bot] : [])); }
+
+  /** The turn in progress, or the one a usage limit cut off, is a bot's. */
+  get botTurn() { return [...this.current, ...this.parked].some((r) => !!r.bot); }
+
+  /** The bot's turn a usage limit cut off goes on: its run is the turn's again. */
+  resume() { this.current.push(...this.parked); this.parked = []; }
 
   /** Something the Dispatcher said in the turn in progress. */
   text(t: string) { if (this.current.length && t.trim()) this.said.push(t.trim()); }
@@ -51,6 +95,15 @@ export class AutoRuns {
 
   /** A usage limit cut the turn off: its runs wait with the held messages for the turn that goes on after the reset. */
   park() {
+    // A bot's turn goes on by itself, not with what was held (resume).
+    if (this.current.some((r) => !!r.bot)) {
+      this.parked = this.current;
+      this.held = [...this.queued, ...this.held];
+      this.current = [];
+      this.queued = [];
+      this.said = [];
+      return;
+    }
     this.held = [...this.current, ...this.queued, ...this.held];
     this.current = [];
     this.queued = [];
@@ -58,5 +111,5 @@ export class AutoRuns {
   }
 
   /** The session closed: nothing is answered any more, held runs included. */
-  clear() { this.current = []; this.queued = []; this.held = []; this.said = []; }
+  clear() { this.current = []; this.queued = []; this.held = []; this.parked = []; this.said = []; }
 }

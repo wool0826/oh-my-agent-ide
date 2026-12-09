@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  BOT_TEMPLATES, TEMPLATE_IDS, botAutoTitle, botCounts, botHolds, botHome, botMemoryFile, botNameError, botNote, botNotifies,
-  botState, cleanBotName, defaultTrigger, freeBotName, taskBot, templateTriggers,
+  BOT_TEMPLATES, TEMPLATE_IDS, archivedBotMemoryFile, botAutoTitle, botCounts, botHolds, botHome, botMemoryFile, botNameError, botNote,
+  botNotifies, botState, cleanBotName, defaultTrigger, findBot, freeBotName, runNowPlan, taskBot, templateTriggers,
 } from '../src/shared/bots';
 import { normalizeTrigger } from '../src/shared/automations';
 import type { Automation, Bot, Decision, Task } from '../src/shared/types';
@@ -96,21 +96,81 @@ test('bots: a run\'s result goes to the phone as the bot is set', () => {
   assert.equal(botNotifies('gone', [bot()]), false);
 });
 
-test('bots: a task goes to the bot named in create_task, else to the only bot of the turn', () => {
+test('bots: a bot is found by its id or its name as cleaned', () => {
   const bots = [bot(), bot({ id: 'b2', name: 'release' })];
-  assert.equal(taskBot('release', ['b1'], bots), 'b2');
-  assert.equal(taskBot('b1', [], bots), 'b1');
-  assert.equal(taskBot(' Release ', [], bots), 'b2');
-  assert.equal(taskBot(undefined, ['b1', 'b1'], bots), 'b1');
-  assert.equal(taskBot(undefined, ['b1', 'b2'], bots), null);
-  assert.equal(taskBot('nobody', [], bots), null);
-  assert.equal(taskBot(undefined, ['gone'], bots), null);
+  assert.equal(findBot('b1', bots)?.id, 'b1');
+  assert.equal(findBot(' Release ', bots)?.id, 'b2');
+  assert.equal(findBot('nobody', bots), null);
+  assert.equal(findBot(undefined, bots), null);
+});
+
+test('bots: a task made outside a bot\'s turn is no bot\'s, even when the model names one', () => {
+  const bots = [bot(), bot({ id: 'b2', name: 'release' })];
+  assert.deepEqual(taskBot('release', [], bots), { bot: null });
+  assert.deepEqual(taskBot(undefined, [], bots), { bot: null });
+  assert.deepEqual(taskBot(undefined, ['gone'], bots), { bot: null });
+});
+
+test('bots: a task made in a bot\'s turn is that bot\'s when the model leaves bot out or names another', () => {
+  const bots = [bot(), bot({ id: 'b2', name: 'release' })];
+  assert.deepEqual(taskBot(undefined, ['b1'], bots), { bot: 'b1' });
+  assert.deepEqual(taskBot(undefined, ['b1', 'b1'], bots), { bot: 'b1' });
+  assert.deepEqual(taskBot('ci-watch', ['b1'], bots), { bot: 'b1' });
+  assert.deepEqual(taskBot('release', ['b1'], bots), { bot: 'b1' });
+});
+
+test('bots: a turn with several bots makes create_task name one of them', () => {
+  const bots = [bot(), bot({ id: 'b2', name: 'release' })];
+  assert.deepEqual(taskBot('release', ['b1', 'b2'], bots), { bot: 'b2' });
+  const r = taskBot(undefined, ['b1', 'b2'], bots);
+  assert.ok('error' in r && /ci-watch, release/.test(r.error) && /Pass bot/.test(r.error));
+});
+
+test('bots: "Run now" runs the first schedule with its own prompt', () => {
+  const autos = [
+    auto('e', { trigger: { kind: 'prOpened', repo: 'demo' }, prompt: 'A PR was opened. Review it.' }),
+    auto('s', { prompt: 'Do your daily round.' }),
+    auto('x', { botId: 'other' }),
+  ];
+  assert.deepEqual(runNowPlan(bot(), autos), { auto: autos[1], prompt: 'Do your daily round.' });
+});
+
+test('bots: "Run now" with only event triggers asks to go over what is open now, not about an event', () => {
+  const autos = [
+    auto('pr', { trigger: { kind: 'prOpened', repo: 'demo' } }),
+    auto('rr', { trigger: { kind: 'reviewRequested', repo: 'demo' } }),
+    auto('ci', { trigger: { kind: 'ciFailed', repo: 'demo' } }),
+  ];
+  const plan = runNowPlan(bot(), autos);
+  assert.equal(plan?.auto.id, 'pr');
+  assert.equal(plan?.prompt, 'Go over the open PRs and recent CI runs on demo that need your job now.');
+  assert.equal(runNowPlan(bot(), [auto('i', { trigger: { kind: 'issueLabel', label: 'bug', repo: 'demo' } })])?.prompt, 'Go over the open issues on demo that need your job now.');
+  assert.equal(runNowPlan(bot(), [auto('x', { botId: 'other' })]), null);
+});
+
+test('bots: a removed bot\'s memory file is kept under a dated name no bot can have', () => {
+  assert.equal(archivedBotMemoryFile('ci-watch', '2026-12-09'), 'bots/ci-watch.2026-12-09.md');
+  const taken = new Set(['bots/ci-watch.2026-12-09.md', 'bots/ci-watch.2026-12-09-2.md']);
+  assert.equal(archivedBotMemoryFile('ci-watch', '2026-12-09', (r) => taken.has(r)), 'bots/ci-watch.2026-12-09-3.md');
+  assert.notEqual(botNameError('ci-watch.2026-12-09', []), null);
+});
+
+test('bots: every template hands what needs gh to a Worker; pr-review changes no code', () => {
+  for (const id of ['ciWatch', 'prReview', 'issueTriage'] as const) {
+    assert.match(BOT_TEMPLATES[id].job, /to a Worker as a task of kind other on this repository/, id);
+  }
+  assert.match(BOT_TEMPLATES.prReview.job, /Change no code/);
+  assert.match(BOT_TEMPLATES.release.job, /to a Worker as one code task/);
 });
 
 test('bots: the note before a run says who, the job, how tasks run and the memory', () => {
-  const n = botNote(bot({ permission: 'plan' }), '- main is flaky on Windows\n');
+  const n = botNote(bot({ permission: 'plan' }), '- main is flaky on Windows\n', 'https://github.com/me/demo');
   assert.match(n, /^\[Bot: ci-watch\]/);
   assert.match(n, /repo "demo" and bot "ci-watch"/);
+  assert.match(n, /You have no shell/);
+  assert.match(n, /kind "other" when no code changes/);
+  assert.match(n, /--repo https:\/\/github\.com\/me\/demo/);
+  assert.doesNotMatch(botNote(bot(), ''), /--repo/);
   assert.match(n, /plan first/);
   assert.match(n, /Job:\nWatch CI\./);
   assert.match(n, /Memory \(bots\/ci-watch\.md\):\n- main is flaky on Windows$/);

@@ -83,6 +83,9 @@ flow('a bot made from a template has its home, its sidebar row, its automations 
   await app.click('#dlg [data-action="bot-remove"]');
   await app.until("document.getElementById('dlg').hidden && !!document.querySelector('#bots-main .empty-view') && !document.getElementById('side-sec-bots')", 'no bot left');
   assert.equal((await state(app)).automations.length, 0);
+  // Its memory file is kept under a dated name, so a new bot named release starts with an empty one.
+  const memBots = path.join(app.home, 'memory', 'bots');
+  await waitFor(() => !fs.existsSync(path.join(memBots, 'release.md')) && fs.readdirSync(memBots).some((n) => /^release\.\d{4}-\d{2}-\d{2}\.md$/.test(n)), 'the memory file kept under a dated name');
 });
 
 flow('a bot\'s trigger hands work to a Worker as the bot, its card is in Needs your decision, and a paused bot does not fire', { repos: ['demo'], settings: { maxWorkers: 1 } }, async (app) => {
@@ -116,6 +119,26 @@ flow('a bot\'s trigger hands work to a Worker as the bot, its card is in Needs y
   await app.click('#bots-main [data-action="bot-pause"][data-v="0"]');
   await app.until("document.querySelector('#bots-main .bh-sec[data-sec=\"planned\"] h3 small').textContent === '1'", 'resumed, the next run planned');
   assert.equal((await state(app)).bots[0].paused, false);
+});
+
+flow('a bot\'s run is a turn of its own: it waits for the user\'s turn, the user waits for it, and only its tasks are the bot\'s', { repos: ['demo'] }, async (app) => {
+  await app.evaluate(`await window.ide.call('bot:add', { name: 'ci-watch', repo: 'demo', job: '@fake say Bot at work.\\n@fake wait 1500\\n@fake task demo Bot fix', permission: 'plan', telegram: false, triggers: [{ trigger: { kind: 'daily', time: '09:00', weekdays: false }, prompt: 'Look at CI.', maxPerDay: null }] }); return 1;`);
+  const bot = (await state(app)).bots[0];
+  const titles = "window.ide.call('state').then((s) => s.tasks.map((x) => x.title))";
+  // The Dispatcher is busy with the user: the bot's run waits; more from the user joins the user's turns.
+  await app.evaluate("await window.ide.call('chat:send', '@fake wait 1500\\n@fake task demo User one'); return 1;");
+  await app.evaluate(`await window.ide.call('bot:run', ${JSON.stringify(bot.id)}); return 1;`);
+  await app.evaluate("await window.ide.call('chat:send', '@fake task demo User two'); return 1;");
+  await app.until(`${titles}.then((t) => t.includes('User two') && !t.includes('Bot fix'))`, 'the user\'s tasks first');
+  await app.until("window.ide.call('state').then((s) => s.chat.some((c) => c.kind === 'dispatcher' && c.text === 'Bot at work.'))", 'the bot\'s turn on');
+  // The bot's turn is on: what the user sends now waits for it.
+  await app.evaluate("await window.ide.call('chat:send', '@fake task demo User three'); return 1;");
+  await app.until(`${titles}.then((t) => t.length === 4)`, 'all four tasks');
+  const s = await state(app);
+  assert.deepEqual(s.tasks.map((x) => x.title), ['User one', 'User two', 'Bot fix', 'User three']);
+  assert.deepEqual(s.tasks.map((x) => x.botId ?? null), [null, null, bot.id, null]);
+  // The bot plans first; the user's tasks do not.
+  assert.deepEqual(s.tasks.map((x) => !!x.planFirst), [false, false, true, false]);
 });
 
 flow('in a narrow window the bot list wraps above the home and nothing scrolls sideways', { repos: ['demo'] }, async (app) => {
