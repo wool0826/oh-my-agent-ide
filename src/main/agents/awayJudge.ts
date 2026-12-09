@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- SDK result fields the SDK types leave out (structured_output, rate_limit_info). */
+import { randomBytes } from 'node:crypto';
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { fakeMode } from '../fake';
 import { accounts } from '../accounts';
@@ -13,11 +14,8 @@ import { langName, t } from '../i18n';
 import type { Key } from '../../shared/i18n';
 import { safeJson } from './advisor';
 import { hasSpend, spendOf } from '../../shared/spend';
-import type { AwayAct } from '../../shared/awayMode';
+import { type AwayAct, type AwayJudgment, fenceRule, fenceUntrusted, readJudgment } from '../../shared/awayMode';
 import { ALLOW, DENY, type Decision } from '../../shared/types';
-
-/** The Dispatcher's call on a decision while the user is away: the answer and one line on why. */
-export interface AwayJudgment { answer: string; reason: string }
 
 /** With fake agents: a permission is allowed and a question takes its first option, each with a fixed reason. */
 function fakeJudgment(d: Decision): AwayJudgment {
@@ -37,13 +35,17 @@ export async function judgeDecision(d: Decision, act: AwayAct | null): Promise<A
   const task = d.taskId ? store.task(d.taskId) : null;
   const perm = d.source === 'permission';
   const rules = loadSettings().claudeRules ? userRules(undefined, 6000) : '';
+  // What the Worker wrote (the call, its purpose, its question and options) is data, fenced with a nonce it cannot guess.
+  const nonce = randomBytes(12).toString('hex');
+  const fence = (s: string) => fenceUntrusted(s, nonce);
   const prompt = [
     'You are the Dispatcher of a team of coding agents. The user is away and left you to settle what a Worker needs.',
+    fenceRule(nonce),
     `Worker ${d.workerId ?? '?'}${task ? ` works on task ${task.id} "${task.title}"` : ''}.`,
-    perm ? `It asks to run this: ${d.code ?? d.title}` : `It asks: ${d.title}`,
+    perm ? `It asks to run this:\n${fence(d.code ?? d.title)}` : `It asks:\n${fence(d.title)}`,
     perm && act?.rule ? `This action is under the user's always-ask rule "${t(act.rule as Key)}".` : '',
-    perm && d.purpose ? `What it says it is for: ${d.purpose}` : '',
-    !perm && d.options.length ? `Options: ${d.options.map((o) => `"${o.label}"${o.description ? ` (${o.description})` : ''}`).join(', ')}` : '',
+    perm && d.purpose ? `What it says it is for:\n${fence(d.purpose)}` : '',
+    !perm && d.options.length ? `Options, one per line:\n${fence(d.options.map((o) => `${o.label}${o.description ? ` (${o.description})` : ''}`).join('\n'))}` : '',
     '',
     "The user's memory (preferences, repo notes, past decisions):",
     memoryDigest(4000) || '(empty)',
@@ -51,7 +53,7 @@ export async function judgeDecision(d: Decision, act: AwayAct | null): Promise<A
     '',
     perm
       ? 'Set allow=true only when the action is plainly needed for this task, stays inside its scope, and the user would expect it. When in doubt, deny: the Worker then finds another way.'
-      : "Answer as the user would, from the task, memory and the user's rules. With options, answer with an option's exact wording.",
+      : "Answer as the user would, from the task, memory and the user's rules. With options, answer with one option's label exactly as written (without its description); any other answer goes to the user.",
     `reason is one short line, in ${langName()}, on why. The user reads it when they are back.`,
   ].filter(Boolean).join('\n');
   const schema = perm
@@ -71,11 +73,8 @@ export async function judgeDecision(d: Decision, act: AwayAct | null): Promise<A
       const spend = spendOf(m);
       if (hasSpend(spend)) store.dispatcherSpent(spend);
       if (m.subtype !== 'success') return null;
-      const out: any = (m as any).structured_output ?? safeJson(m.result);
-      const reason = String(out?.reason ?? '').replace(/\s+/g, ' ').trim().slice(0, 240);
-      if (perm && typeof out?.allow === 'boolean') return { answer: out.allow ? ALLOW : DENY, reason };
-      if (!perm && typeof out?.answer === 'string' && out.answer.trim()) return { answer: out.answer.trim(), reason };
-      return null;
+      // Checked strictly: a wrong shape, or an answer that is not one of the options, goes to the user.
+      return readJudgment((m as any).structured_output ?? safeJson(m.result), perm, perm ? [] : d.options, ALLOW, DENY);
     }
   } catch (e) {
     log.warn('away judge failed', (e as Error).message);

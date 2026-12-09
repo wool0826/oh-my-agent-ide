@@ -25,7 +25,7 @@ import { parseReply, replyExcerpt, withReply, type Reply } from '../../shared/re
 import { SIDE_WHO } from '../../shared/side';
 import { slotsUsed, waitsForSlot } from '../../shared/slots';
 import { restoreScroll, saveScroll } from '../../shared/scroll';
-import { firstPage } from '../../shared/paging';
+import { endsTopHold, firstPage, isUpKey } from '../../shared/paging';
 import { followTop, type View as ThreadView } from '../../shared/trayRoom';
 import { type NavDir, type View, type WorkerFilter } from '../../shared/history';
 import { ms } from './sidebar';
@@ -865,12 +865,49 @@ export const topWatch = new Map<HTMLElement, IntersectionObserver>();
 export function watchTop(th: HTMLElement, load: () => void) {
   let io = topWatch.get(th);
   if (!io) {
-    io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) load(); }, { root: th, rootMargin: '600px 0px 0px 0px' });
+    io = new IntersectionObserver((es) => { if (!topHeld.has(th) && es.some((e) => e.isIntersecting)) load(); }, { root: th, rootMargin: '600px 0px 0px 0px' });
     topWatch.set(th, io);
   }
+  rearmTop(th);
+}
+
+/** Watch the thread's .pg-top afresh: the observer reports at once whether it is within reach now. */
+function rearmTop(th: HTMLElement) {
+  const io = topWatch.get(th);
+  if (!io) return;
   io.disconnect();
   const top = th.querySelector('.pg-top');
   if (top) io.observe(top);
+}
+
+/** Threads whose top watch waits until the user goes up (shared/paging.ts endsTopHold). */
+const topHeld = new Set<HTMLElement>();
+const holdListening = new WeakSet<HTMLElement>();
+
+/** A jump showed `th` from a message on purpose: older pages load only once the user scrolls up from there. */
+export function holdTop(th: HTMLElement) {
+  topHeld.add(th);
+  if (holdListening.has(th)) return;
+  holdListening.add(th);
+  let last = th.scrollTop;
+  // A scroll is the user's while they hold the scroll bar or a finger on the thread, or just after a key that
+  // scrolls it up while the focus is in it (or nowhere).
+  let held = false;
+  let keyAt = -Infinity;
+  const end = () => { if (topHeld.delete(th)) rearmTop(th); };
+  th.addEventListener('wheel', (e) => { if (topHeld.has(th) && endsTopHold({ kind: 'wheel', dy: e.deltaY })) end(); }, { passive: true });
+  th.addEventListener('pointerdown', () => { held = true; });
+  th.addEventListener('touchstart', () => { held = true; }, { passive: true });
+  for (const ev of ['pointerup', 'pointercancel', 'touchend', 'touchcancel']) window.addEventListener(ev, () => { held = false; });
+  document.addEventListener('keydown', (e) => {
+    const f = document.activeElement;
+    if (isUpKey(e.key) && (!f || f === document.body || th.contains(f))) keyAt = performance.now();
+  });
+  th.addEventListener('scroll', () => {
+    const dy = th.scrollTop - last;
+    last = th.scrollTop;
+    if (topHeld.has(th) && endsTopHold({ kind: 'scroll', dy, byUser: held || performance.now() - keyAt < 1000 })) end();
+  }, { passive: true });
 }
 
 /**

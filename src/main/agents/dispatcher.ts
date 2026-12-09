@@ -7,7 +7,7 @@ import { codexToolsFrom, type SdkToolDef } from './codexTools';
 import { codexClient } from '../codex/client';
 import { cachedModels } from '../models';
 import { providerOf } from '../../shared/models';
-import { applyPreset, presetNote } from '../../shared/prompts';
+import { applyPreset, comparePicks, presetNote } from '../../shared/prompts';
 import { workers, modelLabel } from './workers';
 import { accounts } from '../accounts';
 import { store } from '../store';
@@ -447,11 +447,14 @@ function boardTools(d: Dispatcher) {
         title: z.string().describe('Short task name'),
         prompt: z.string().describe('Instructions, the same for both attempts: background, desired result, definition of done.'),
         repo: z.string().describe('Repository name'),
+        skills: z.array(z.string()).optional().describe('Skills both Workers must use, by name without "/". Always pass every skill the user picked ("[Skills the user picked: ...]"), as for create_task.'),
       }, async (a) => {
         try {
           // A bot's turn makes the bot's tasks, which plan first when the bot does.
           const owner = d.taskBot(undefined);
           if ('error' in owner) return fail(`Could not start the comparison: ${owner.error}`);
+          // The user's skills reach both attempts as they reach create_task's task (shared/prompts.ts comparePicks).
+          const picked_skills = comparePicks(d.preset, a.skills, d.userSkills);
           const st = loadSettings();
           const pair = compareModels(st.workerModel, st.designModel, cachedModels().models.map((m) => ({ id: m.id, provider: providerOf(m.id, cachedModels().models) })), [...new Set(accounts.list().map((x) => x.provider))]);
           if (!pair) return fail('A comparison needs two different models, and only one is available.');
@@ -459,7 +462,7 @@ function boardTools(d: Dispatcher) {
           const made: Awaited<ReturnType<typeof createTask>>[] = [];
           for (const model_id of pair) {
             try {
-              made.push(await createTask({ title: `${a.title} (${modelLabel(model_id)})`, prompt: `${a.prompt}\n\n${COMPARE_NOTE}`, kind: 'code', repo: a.repo, new_worker: true, model_id, compare, bot_id: owner.bot }));
+              made.push(await createTask({ title: `${a.title} (${modelLabel(model_id)})`, prompt: `${a.prompt}\n\n${COMPARE_NOTE}`, kind: 'code', repo: a.repo, new_worker: true, model_id, compare, skills: a.skills, picked_skills, bot_id: owner.bot }));
             } catch (e) {
               // One attempt alone compares nothing: the one that started is called off too.
               const undone = await Promise.all(made.map((m) => undoAttempt(m.task)));
