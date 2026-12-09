@@ -27,6 +27,8 @@ contextBridge.exposeInMainWorld('ide', {
   onUsageOpen: (fn: () => void) => ipcRenderer.on('usage-open', () => fn()),
   /** Back or Forward from an app command (mouse side buttons, Back keys). */
   onNav: (fn: (dir: 'back' | 'forward') => void) => ipcRenderer.on('nav', (_e, dir) => fn(dir)),
+  /** Ctrl/Cmd+W, caught by the window before the page: close what has the focus. */
+  onCloseKey: (fn: () => void) => ipcRenderer.on('close-key', () => fn()),
   /** The window entered or left full screen. */
   onFullScreen: (fn: (on: boolean) => void) => ipcRenderer.on('fullscreen', (_e, on) => fn(on === true)),
   /** A recording's sound (16 kHz Int16 samples) on its way to the voice engine, and the text it hears so far. */

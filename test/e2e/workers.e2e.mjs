@@ -388,6 +388,34 @@ flow('two Workers side by side: Ctrl+\\ opens one beside, F6 and a click switch,
   assert.equal(await app.evaluate("document.querySelector('#wk-pair').hidden"), true);
 });
 
+flow('Ctrl+W in a Worker split closes the other pane and keeps the one in use, puts the right sidebar away, and with one pane closes nothing', {}, async (app) => {
+  const mod = process.platform === 'darwin' ? 4 : 2;
+  const closeKey = () => app.key('KeyW', 'w', 87, mod);
+  await app.size(1440, 860);
+  await app.say('@fake task - Left\n@@fake result Done.\n@fake task - Right\n@@fake result Done.');
+  await app.until("document.querySelectorAll('#chat-ins .res').length >= 2", 'both tasks done');
+  await app.click('#side [data-action="done-toggle"]');
+  await app.until("document.querySelectorAll('#side [data-action=\"open-worker\"]').length >= 2", 'both Workers in the sidebar');
+  const [a, b] = (await app.state()).workers.map((w) => w.id);
+  const selected = (id) => `document.querySelector('#ws-title').textContent.startsWith('${id} ')`;
+  await app.click(`#side [data-action="open-worker"][data-id="${b}"]`);
+  await app.until(selected(b), `the conversation of ${b}`);
+  await app.key('Backslash', '\\', 220, mod);
+  await app.until(`${selected(a)} && !document.querySelector('#wk-pair').hidden`, 'two panes');
+  // In the selected pane's composer: the other pane closes, this one stays with the keys.
+  await app.evaluate("document.querySelector('#ws-input').focus(); return 1;");
+  await closeKey();
+  await app.until(`document.querySelector('#wk-pair').hidden && ${selected(a)} && document.activeElement?.id === 'ws-input'`, 'one pane, the one in use');
+  // One pane: nothing closes, and the window stays.
+  await closeKey();
+  await app.until(`document.querySelector('#wk-pair').hidden && ${selected(a)} && document.activeElement?.id === 'ws-input' && !document.querySelector('#wk-session').hidden`, 'the Worker as it was');
+  // In the right sidebar: it is put away and the composer gets the keys.
+  assert.equal(await app.evaluate("document.querySelector('#win').classList.contains('ins-min')"), false);
+  await app.evaluate("document.querySelector('#wk-ins button, #wk-ins [tabindex=\"0\"]').focus(); return 1;");
+  await closeKey();
+  await app.until("document.querySelector('#win').classList.contains('ins-min') && document.activeElement?.id === 'ws-input'", 'the right sidebar put away, the keys in the composer');
+});
+
 // A Worker running T-1, with T-2 chained after it on the same Worker (after_task_id): T-2 is last in its taskIds.
 const NOW = new Date().toISOString();
 const seeded = (id, more) => ({ id, title: `${id} title`, prompt: '', kind: 'other', repo: null, workerId: 'W-01', status: 'running', branch: null, prUrl: null, prState: null, summary: null, files: [], createdAt: NOW, updatedAt: NOW, startedAt: null, finishedAt: null, steps: null, ...more });

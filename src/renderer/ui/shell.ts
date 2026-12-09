@@ -1,9 +1,10 @@
 // "!" in the chat composer (T-0053 item 2): shell mode, where Enter runs the line as the user, and the run's block
 // in the thread. The run itself is main/shell.ts; what is kept and handed over is shared/shell.ts.
 import { outParts, SHELL_FOLDED, shellClock, shellRisky, shellTook, tailLines } from '../../shared/shell';
-import type { ChatItem } from '../../shared/types';
-import { $, call, esc, S, sym, t, ui } from './core';
-import { openPop, pop } from './controls';
+import { relayChoices, RELAY_DISPATCHER, RELAY_NONE } from '../../shared/shellRelay';
+import type { ChatItem, ShellRun } from '../../shared/types';
+import { $, call, esc, S, sym, t, tryCall, ui, workerTask } from './core';
+import { openPop, pop, type Opt } from './controls';
 import { copyBtnHtml } from './copy';
 
 /** The composer goes into shell mode: the "!" leaves the text and the composer gets a warn ring, with Shell and the folder. */
@@ -155,16 +156,63 @@ export function shellBlockHtml(c: ChatItem) {
     + ((open || !more) && above > 0 ? `<span class="sh-cut">${t('shell.cut', { n: above })}</span>` : '');
   const dlv = r.sent === 'sent' ? `<span class="sh-dlv ok">${sym('s-check')}${t('shell.sent')}</span>`
     : r.sent === 'queued' ? `<span class="sh-dlv wait"><i></i>${t('shell.queued')}</span>`
-    : r.sent === 'off' ? `<span class="sh-dlv off">${t('shell.notSent')}</span>`
+    : r.sent === 'off' ? `<span class="sh-dlv off">${t(r.stopped ? 'shell.notSent' : 'shell.notSentOff')}</span>`
+    : r.to === RELAY_NONE ? ''
     : `<span class="sh-dlv wait"><i></i>${t(r.ask ? 'shell.willAsk' : 'shell.willSend')}</span>`;
+  const relay = r.running ? toChip(c.id, r) : relayHtml(r);
   const acts = r.running ? '' : `<span class="gap"></span>${copyBtnHtml('shell-copy', `shell:${c.id}`, t('shell.copyAll'), 'mact', ` data-id="${esc(c.id)}"`)}<a tabindex="0" role="link" data-action="shell-again" data-id="${esc(c.id)}">${t('shell.again')}</a>`;
   const out = shown ? `<pre class="sh-out">${outHtml(c.id, shown, r.err, keptLines - shownLines, r.running ? '<span class="sh-caret" aria-hidden="true"></span>' : '')}</pre>` : '';
-  return `<div class="sh-run${r.running ? ' live' : ''}" data-id="${esc(c.id)}" role="group" aria-label="${esc(t('shell.blockAria', { cmd: r.cmd }))}"><header><span class="sh-bang" aria-hidden="true">!</span>${r.script ? `<b class="sh-name">${esc(r.script)}</b>` : ''}<code${lines.length > 1 ? ` data-tip="${esc(r.cmd)}" data-tip-kind="code"` : ''}>${esc(lines[0])}${lines.length > 1 ? ` <span class="sh-more">${t('script.moreLines', { n: lines.length - 1 })}</span>` : ''}</code><span class="sh-in">${t('shell.in', { where: esc(where) })}</span>${pill}${time}${stop}</header>${fold}${out}<footer>${dlv}${acts}</footer></div>`;
+  return `<div class="sh-run${r.running ? ' live' : ''}" data-id="${esc(c.id)}" role="group" aria-label="${esc(t('shell.blockAria', { cmd: r.cmd }))}"><header><span class="sh-bang" aria-hidden="true">!</span>${r.script ? `<b class="sh-name">${esc(r.script)}</b>` : ''}<code${lines.length > 1 ? ` data-tip="${esc(r.cmd)}" data-tip-kind="code"` : ''}>${esc(lines[0])}${lines.length > 1 ? ` <span class="sh-more">${t('script.moreLines', { n: lines.length - 1 })}</span>` : ''}</code><span class="sh-in">${t('shell.in', { where: esc(where) })}</span>${pill}${time}${stop}</header>${fold}${out}<footer>${dlv}${relay}${acts}</footer></div>`;
+}
+
+/** A receiver's name on the chip: "W-02 · its task", the Dispatcher only or none. */
+function toLabel(to: string | undefined) {
+  if (!to || to === RELAY_DISPATCHER) return esc(t('shell.toDispatcher'));
+  if (to === RELAY_NONE) return esc(t('shell.toNone'));
+  const w = S?.workers.find((x) => x.id === to);
+  const title = w ? workerTask(w)?.title ?? w.title : '';
+  return `<b>${esc(to)}</b>${title ? ` · ${esc(title)}` : ''}`;
+}
+
+/** While a run goes: "On finish → W-02 · task ▾", which opens the receiver menu (pickShellTo). */
+function toChip(id: string, r: ShellRun) {
+  const label = toLabel(r.to);
+  const plain = label.replace(/<[^>]+>/g, '');
+  return `<button type="button" class="sh-to" data-action="shell-to" data-id="${esc(id)}" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(t('shell.toAria', { to: plain }))}"><span class="sh-to-k">${t('shell.to')}</span>${sym('s-arrow')}<span class="sh-to-v">${label}</span><svg class="chev" aria-hidden="true"><use href="#s-chev"/></svg></button>`;
+}
+
+/** After the run: the Worker it went to, with a button that opens that Worker, or that the Worker had ended. */
+function relayHtml(r: ShellRun) {
+  const x = r.relay;
+  if (!x) return '';
+  if (x.state === 'gone') return `<span class="sh-dlv off sh-relay gone">${esc(t('shell.relayGone', { id: x.worker }))}</span>`;
+  const view = esc(t('chat.viewWorker', { id: x.worker }));
+  const open = `<button type="button" class="btn btn-icon btn-sm btn-ghost" data-action="open-worker" data-id="${esc(x.worker)}" aria-label="${view}" data-tip="${view}">${sym('s-chat')}</button>`;
+  return x.state === 'sent'
+    ? `<span class="sh-dlv ok sh-relay">${sym('s-fwd')}${esc(t('shell.relaySent', { id: x.worker }))}</span>${open}`
+    : `<span class="sh-dlv wait sh-relay"><i></i>${esc(t('shell.relayHeld', { id: x.worker }))}</span>${open}`;
+}
+
+/** The receiver menu of a run still going: Workers of its repository, the others, then the Dispatcher only and none. */
+export function pickShellTo(owner: HTMLElement) {
+  const id = owner.dataset.id ?? '';
+  const r = S?.chat.find((c) => c.id === id)?.shell;
+  if (!r || !S) return;
+  const ws = S.workers;
+  const items: Opt[] = relayChoices(r.repo, ws).map((c) => {
+    if (!c.worker) return c.value === RELAY_NONE ? { value: c.value, label: t('shell.toNone'), icon: 's-x' } : { value: c.value, label: t('shell.toDispatcher'), icon: 's-chat', sep: true };
+    const w = ws.find((x) => x.id === c.worker)!;
+    return { value: c.value, label: `${c.worker} · ${workerTask(w)?.title ?? w.title}`, sub: w.repo ?? t('general'), group: t(c.same ? 'shell.toSame' : 'shell.toOther') };
+  });
+  openPop(owner, items, r.to ?? RELAY_DISPATCHER, (v) => {
+    r.to = v;
+    void tryCall('shell:to', id, v);
+  }, 240);
 }
 
 /** What makes a run's block change: drawn again when it does. */
 export function shellKey(items: ChatItem[]) {
-  return items.filter((c) => c.shell).map((c) => `${c.id}${c.shell!.running}${c.shell!.sent}${c.shell!.lines}${c.shell!.out.length}${c.shell!.err?.length ?? 0}${ui.shellOpen.has(c.id)}${[...ui.errOpen].filter((k) => k.startsWith(`${c.id}:`)).join('|')}`).join();
+  return items.filter((c) => c.shell).map((c) => `${c.id}${c.shell!.running}${c.shell!.sent}${c.shell!.to ?? ''}${c.shell!.relay?.state ?? ''}${c.shell!.lines}${c.shell!.out.length}${c.shell!.err?.length ?? 0}${ui.shellOpen.has(c.id)}${[...ui.errOpen].filter((k) => k.startsWith(`${c.id}:`)).join('|')}`).join();
 }
 
 /** The time on running blocks goes on by itself, without drawing the thread again. */
