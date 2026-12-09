@@ -33,7 +33,7 @@ import { closeShot, markBrokenShot, openShot, pickAxis, shotOpen, shotZoomKey, s
 import { cardKey, keyAnswer } from '../shared/decisionView';
 import { closePop, markFont, openFontPicker, pop, popKeys, stepValue, syncStep, whenPopClosed } from './ui/controls';
 import { MENU_SEP, menuHead, mrow, watchPop } from './ui/popup';
-import { leaveShell, pickShellFolder, pickShellTo, shellInput, shellKeys, shellRepo, toggleShellAsk } from './ui/shell';
+import { leaveShell, pickShellFolder, pickShellTo, shellInput, shellKeys, shellRepo, shellWorktree, toggleShellAsk } from './ui/shell';
 import { initVoice, syncVoice, voiceCancel, voiceSubmit } from './ui/voice';
 import { closeCpop, cpopKeys, cpopOpen, historyKeys, historyTyped, rememberSent } from './ui/cpop';
 import { $, ACTS, announce, fileTarget, isMac, applyStaticText, call, esc, hhmm, ide, lang, markBad, onScroll, Pane, playSound, readState, actedSinceWholeDraw, renderReply, replyText, S, scrollQuietly, setS, setSendErr, threadView, shownOf, store, swapIn, t, task, toast, tryCall, ui, worker, workerTask, skipSameHtml, userActed } from './ui/core';
@@ -449,7 +449,7 @@ export async function act(el: HTMLElement, e: Event) {
     }
     case 'shell-again': {
       const r = S?.chat.find((c) => c.id === id)?.shell;
-      if (r) void tryCall('shell:run', r.cmd, r.repo || null).then((x) => { if (!x.ok) toast(x.error, true); });
+      if (r) void tryCall('shell:run', r.cmd, r.repo || null, r.worktree ?? null).then((x) => { if (!x.ok) toast(x.error, true); });
       break;
     }
     case 'sq-toggle': toggleSide(); break;
@@ -1934,7 +1934,7 @@ export function init() {
 
   bindComposer('chat', '#chat-form', '#chat-input', async (text, files, mentions) => {
     if (ui.shell) {
-      const r = await tryCall<string>('shell:run', text, shellRepo());
+      const r = await tryCall<string>('shell:run', text, shellRepo(), shellWorktree());
       if (r.ok) leaveShell();
       return r.ok ? null : r.error;
     }

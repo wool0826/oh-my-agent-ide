@@ -138,7 +138,7 @@ export function shellClock(ms: number): string {
  * What the Dispatcher is told when a run ends: the command, where, the exit code and time, then the end of the
  * output (its last lines, cut to HANDOVER_MAX characters from a line start).
  */
-export function handOver(r: Pick<ShellRun, 'cmd' | 'repo' | 'code' | 'ms' | 'out' | 'lines' | 'script'>, home = 'the IDE home'): string {
+export function handOver(r: Pick<ShellRun, 'cmd' | 'repo' | 'code' | 'ms' | 'out' | 'lines' | 'script' | 'worktree'>, home = 'the IDE home'): string {
   let body = tailLines(r.out, SHELL_KEEP);
   if (body.length > HANDOVER_MAX) {
     const cut = body.slice(-HANDOVER_MAX);
@@ -148,11 +148,13 @@ export function handOver(r: Pick<ShellRun, 'cmd' | 'repo' | 'code' | 'ms' | 'out
   const shown = lineCount(body);
   const fenceFor = (text: string) => '`'.repeat(Math.max(3, ...(text.match(/`+/g) ?? []).map((m) => m.length + 1)));
   const ended = `exit ${r.code ?? '?'}, ${shellTook(r.ms)}`;
+  // A run in a Worker's worktree names it: the repository alone reads as its main checkout (T-0320).
+  const where = r.worktree ? `${r.worktree}'s worktree of ${r.repo}` : r.repo || home;
   // A saved script is named, and its command, which can be several lines, comes fenced after the line.
   const cf = fenceFor(r.cmd);
   const head = r.script
-    ? `[Shell run] The user ran their saved script ${JSON.stringify(r.script)} in ${r.repo || home}: ${ended}. Script:\n${cf}\n${r.cmd}\n${cf}\n`
-    : `[Shell run] The user ran \`${r.cmd}\` in ${r.repo || home}: ${ended}. `;
+    ? `[Shell run] The user ran their saved script ${JSON.stringify(r.script)} in ${where}: ${ended}. Script:\n${cf}\n${r.cmd}\n${cf}\n`
+    : `[Shell run] The user ran \`${r.cmd}\` in ${where}: ${ended}. `;
   if (!body) return `${head}No output.`;
   const note = shown < r.lines ? `Last ${shown} of ${r.lines} lines` : 'Output';
   // The output is the command's text, not the user's words: fenced, and said so.
