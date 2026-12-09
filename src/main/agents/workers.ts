@@ -84,6 +84,8 @@ export class WorkerManager {
   branchChecked = new Set<string>();
   /** Tasks cancelled while this Worker's session had them, per Worker; it hears it with its next message. */
   notes = new Map<string, string[]>();
+  /** "!" results passed on to a Worker with no task open, per Worker: they go with its next message (T-0320). */
+  shellNotes = new Map<string, string[]>();
   /** Archived Workers whose worktree is being made again; a second call waits for the same one. */
   unarchiving = new Map<string, Promise<void>>();
   /** Messages that came while a usage limit held every account, per Worker; sent when the first limit resets. */

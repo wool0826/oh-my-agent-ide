@@ -36,7 +36,7 @@ export function registerToolIpc() {
   handle('run:start', (id: string) => runs.start(id));
   handle('run:stop', (id: string) => runs.stop(id));
   handle('run:clear', (id: string) => runs.clear(id));
-  handle('shell:run', (cmd: string, repo?: string | null) => shellRuns.run(String(cmd ?? ''), typeof repo === 'string' && repo ? repo : null, { ask: loadSettings().shellAsk }));
+  handle('shell:run', (cmd: string, repo?: string | null, worktree?: string | null) => shellRuns.run(String(cmd ?? ''), typeof repo === 'string' && repo ? repo : null, { ask: loadSettings().shellAsk, worktree: typeof worktree === 'string' && worktree ? worktree : null }));
   handle('shell:stop', (id: string) => shellRuns.stop(id));
   handle('shell:to', (id: string, to: string) => shellRuns.setTo(String(id ?? ''), String(to ?? '')));
   // Saved scripts: only the Run button starts one, and it runs the stored command (main/scripts.ts).

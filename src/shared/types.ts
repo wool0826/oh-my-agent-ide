@@ -10,6 +10,7 @@ import type { ChatEv } from './chatEvents';
 import type { SleepView } from './autoSleep';
 import type { TelegramView } from './remote';
 import type { EditorId, TerminalId } from './openWith';
+import type { RelayState, RelayWhen } from './shellRelay';
 
 export type Lang = 'en' | 'ko';
 
@@ -462,8 +463,15 @@ export interface ShellRun {
   ask?: boolean;
   /** Where its result goes when it ends (shared/shellRelay.ts): a Worker's id (and the Dispatcher), 'dispatcher' or 'none'. */
   to?: string;
-  /** The Worker it went to as it ended: given (`sent`), held for a slot or a usage limit, or `gone` (archived meanwhile). */
-  relay?: { worker: string; state: 'sent' | 'held' | 'gone' };
+  /** The Worker in `to` gets it only if the run fails (Settings shellRelay 'failed'); a pick on the chip clears it. */
+  onFail?: true;
+  /** The folder it ran in, and the branch checked out there as it started (T-0320). */
+  cwd?: string;
+  branch?: string;
+  /** It ran in this Worker's worktree, not in the repository's main checkout. */
+  worktree?: string;
+  /** The Worker it went to as it ended (shared/shellRelay.ts RelayState). */
+  relay?: { worker: string; state: RelayState };
 }
 
 /** A "!" run's result as a Worker's conversation shows it (shared/shellRelay.ts relayLog). */
@@ -476,6 +484,8 @@ export interface ShellRelayLog {
   out: string;
   lines: number;
   script?: string;
+  /** It ran in this Worker's worktree. */
+  worktree?: string;
 }
 
 export interface ChatItem {
@@ -609,6 +619,8 @@ export interface SettingsView {
   memorySuggest: boolean;
   /** A "!" run or a saved script the user ran hands its result to the Dispatcher, which takes a turn for it. */
   shellAsk: boolean;
+  /** When a "!" run's result goes on to a Worker by itself (shared/shellRelay.ts RelayWhen). */
+  shellRelay: RelayWhen;
   /** "!" lines, saved scripts and the side terminal run in an interactive shell with the user's rc files or PowerShell profile (shared/shell.ts shellArgs). */
   shellProfile: boolean;
   /** Closing the window leaves the app working, with an icon in the tray. */
