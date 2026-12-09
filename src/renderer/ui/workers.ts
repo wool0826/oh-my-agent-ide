@@ -210,7 +210,7 @@ function relayItemHtml(it: WorkerLogItem, wid: string, prev: WorkerLogItem | nul
   const r = it.shell!;
   const tone = r.code === 0 ? 'success' : 'danger';
   const via = esc(t('wk.shellRelayed'));
-  const head = `<header><span class="sh-bang" aria-hidden="true">!</span>${r.script ? `<b class="sh-name">${esc(r.script)}</b>` : ''}<code>${esc(r.cmd.split('\n')[0])}</code><span class="sh-in">${t('shell.in', { where: esc(r.repo || t('shell.home')) })}</span><span class="pill" data-tone="${tone}">${t('shell.exit', { n: r.code ?? '?' })}</span><time>${shellTook(r.ms)}</time><span class="bub-via" role="img" aria-label="${via}" data-tip="${via}">${sym('s-fwd')}</span></header>`;
+  const head = `<header><span class="sh-bang" aria-hidden="true">!</span>${r.script ? `<b class="sh-name">${esc(r.script)}</b>` : ''}<code>${esc(r.cmd.split('\n')[0])}</code><span class="sh-in">${t('shell.in', { where: esc(r.worktree ? `${r.worktree} · ${r.repo}` : r.repo || t('shell.home')) })}</span><span class="pill" data-tone="${tone}">${t('shell.exit', { n: r.code ?? '?' })}</span><time>${shellTook(r.ms)}</time><span class="bub-via" role="img" aria-label="${via}" data-tip="${via}">${sym('s-fwd')}</span></header>`;
   const out = r.out ? `<pre class="sh-out">${esc(r.out)}</pre>` : '';
   return `${prev?.from === 'dispatcher' ? '' : '<span class="who">Dispatcher</span>'}<div class="sh-run ws-relay" role="group" aria-label="${esc(t('shell.blockAria', { cmd: r.cmd }))}">${head}${out}${logMark(it, wid)}</div>`;
 }

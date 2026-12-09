@@ -10,8 +10,9 @@ import { t } from './i18n';
 import { log } from './log';
 import { nowIso } from './util';
 import { loadSettings } from './settings';
-import { addOutput, dropRcNoise, errRows, handOver, lineCount, markErr, shellArgs, SHELL_KEEP, tailLines } from '../shared/shell';
-import { defaultRelay, relayEnd, relayLog, relayMessage, RELAY_DISPATCHER, validRelay } from '../shared/shellRelay';
+import { addOutput, dropRcNoise, errRows, lineCount, markErr, shellArgs, SHELL_KEEP, tailLines } from '../shared/shell';
+import { headBranch, relayLog, relayMessage, settleRun, startRelay, validRelay, worktreePlace, type RelayState, type RelayWorker } from '../shared/shellRelay';
+import { openTask } from '../shared/currentTask';
 import type { ChatItem, ShellRelayLog, ShellRun } from '../shared/types';
 
 /**
@@ -31,13 +32,34 @@ export function findPwsh(): string | null {
   return null;
 }
 
-/** Where a line runs: a registered repository's checkout, or the IDE home ('' or null). Throws when it can't. */
-export function shellCwd(repo: string | null): { cwd: string; repo: string } {
+/**
+ * Where a line runs: a registered repository's checkout, a Worker's worktree (`worktree`, its id), or the IDE home
+ * ('' or null). Throws when it can't.
+ */
+export function shellCwd(repo: string | null, worktree?: string | null): { cwd: string; repo: string; worktree?: string } {
+  if (worktree) {
+    const w = store.worker(worktree);
+    if (!w || !worktreePlace(w)) throw new Error(t('shell.err.noWorktree', { id: worktree }));
+    if (!fs.existsSync(w.cwd)) throw new Error(t('shell.err.noDir', { dir: w.cwd }));
+    return { cwd: w.cwd, repo: w.repo ?? '', worktree: w.id };
+  }
   const r = repo ? store.repo(repo) : null;
   if (repo && !r) throw new Error(t('shell.err.noRepo', { name: repo }));
   const cwd = r ? r.path : paths().home;
   if (!fs.existsSync(cwd)) throw new Error(t('shell.err.noDir', { dir: cwd }));
   return { cwd, repo: r?.name ?? '' };
+}
+
+/** The branch checked out in `cwd` (shared/shellRelay.ts headBranch), read from its HEAD file; null outside git. */
+export function branchAt(cwd: string): string | null {
+  try {
+    const dot = path.join(cwd, '.git');
+    // A worktree's .git is a file naming its own git folder.
+    const dir = fs.statSync(dot).isDirectory() ? dot : path.resolve(cwd, fs.readFileSync(dot, 'utf8').replace(/^gitdir:\s*/, '').trim());
+    return headBranch(fs.readFileSync(path.join(dir, 'HEAD'), 'utf8'));
+  } catch {
+    return null;
+  }
 }
 
 /** A line on its way: Stop ends it and what it started. */
@@ -142,10 +164,13 @@ export function startLine(run: ShellRun, cwd: string, output: () => void, ended:
 export const newRun = (line: string, repo: string): ShellRun => ({ cmd: line, repo, running: true, stopped: false, code: null, startedAt: nowIso(), ms: 0, out: '', lines: 0, sent: 'wait' });
 
 /** Gives a Worker a run's result (main/agents/workers/messages.ts relayShell); set by main/index.ts. */
-export type Relay = (workerId: string, text: string, shell: ShellRelayLog) => 'sent' | 'held' | 'gone';
+export type Relay = (workerId: string, text: string, shell: ShellRelayLog) => Exclude<RelayState, 'skipped'>;
 
 /** Windows and macOS compare folders without case. */
 const caseless = process.platform !== 'linux';
+
+/** The Workers as the relay rule reads them (shared/shellRelay.ts RelayWorker). */
+const relayWorkers = (): RelayWorker[] => store.data.workers.map((w) => ({ id: w.id, repo: w.repo, cwd: w.cwd, status: w.status, lastActiveAt: w.lastActiveAt, open: !!openTask(w, (id) => store.task(id)) }));
 
 class Shell {
   private procs = new Map<string, Running>();
@@ -165,31 +190,31 @@ class Shell {
    * `ask`: when it ends, the Dispatcher takes a turn for the result (store 'shell-done'). Only the user's own runs
    * pass it, and the Dispatcher has no way to start one, so a run can never lead to another by itself.
    */
-  run(cmd: string, repo: string | null, opts: { script?: string; ask?: boolean } = {}): string {
+  run(cmd: string, repo: string | null, opts: { script?: string; ask?: boolean; worktree?: string | null } = {}): string {
     const { script, ask } = opts;
     const line = cmd.trim();
     if (!line) throw new Error(t('shell.err.empty'));
-    const where = shellCwd(repo);
-    // Its result goes to the Worker that works where it runs as well, unless the user picks another (shared/shellRelay.ts).
-    const to = defaultRelay({ repo: where.repo, cwd: where.cwd }, store.data.workers, caseless) ?? RELAY_DISPATCHER;
-    const run: ShellRun = { ...newRun(line, where.repo), ...(script ? { script } : {}), ...(ask ? { ask } : {}), to };
+    const where = shellCwd(repo, opts.worktree);
+    const branch = branchAt(where.cwd);
+    // Its result goes to the Worker that works where it runs as well, as Settings shellRelay says, unless the user
+    // picks another (shared/shellRelay.ts).
+    const to = startRelay({ repo: where.repo, cwd: where.cwd }, relayWorkers(), loadSettings().shellRelay, caseless);
+    const run: ShellRun = {
+      ...newRun(line, where.repo), ...(script ? { script } : {}), ...(ask ? { ask } : {}), ...to,
+      cwd: where.cwd, ...(branch ? { branch } : {}), ...(where.worktree ? { worktree: where.worktree } : {}),
+    };
     const item: ChatItem = store.chat('shell', line);
     item.shell = run;
     if (ask) this.asks.add(item.id);
     this.procs.set(item.id, startLine(run, where.cwd, () => this.pushSoon(), () => {
       this.procs.delete(item.id);
-      const end = relayEnd(run.to, store.data.workers.find((w) => w.id === run.to));
-      if (run.stopped || !end.dispatcher) run.sent = 'off';
-      else {
-        run.sent = 'queued';
-        let also = '';
-        if (end.worker) {
-          const state = this.relay?.(end.worker, relayMessage(run), relayLog(run)) ?? 'gone';
-          run.relay = { worker: end.worker, state };
-          if (state !== 'gone') also = ` It was also passed on to ${end.worker}.`;
-        } else if (end.gone) run.relay = { worker: run.to!, state: 'gone' };
-        store.pushUpdate(handOver(run) + also);
-      }
+      const end = settleRun(run, store.data.workers.find((w) => w.id === run.to), (id) => {
+        const w = store.data.workers.find((x) => x.id === id)!;
+        return this.relay?.(id, relayMessage(run, w, caseless), relayLog(run)) ?? 'gone';
+      });
+      run.sent = end.sent;
+      if (end.relay) run.relay = end.relay;
+      if (end.update) store.pushUpdate(end.update);
       store.changed();
       if (run.ask && run.sent !== 'off') store.emit('shell-done');
       // Still counted until the Dispatcher took its turn for it, so "sleep when done" sees no gap in between.
@@ -203,6 +228,8 @@ class Shell {
     const item = store.data.chat.find((c) => c.id === id);
     if (!item?.shell?.running || !validRelay(to, store.data.workers)) return;
     item.shell.to = to;
+    // A pick is the user's: it goes whatever the run's end.
+    delete item.shell.onFail;
     store.changed();
   }
 

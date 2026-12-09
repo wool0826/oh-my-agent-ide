@@ -258,90 +258,159 @@ flow('a line run with ! hands its result to the Dispatcher, which replies withou
   assert.equal(await app.evaluate("document.querySelectorAll('#chat-thread .bub.ai').length"), 1);
 });
 
-// A "!" run in a repository where a Worker works (T-0314): its result also goes to that Worker, as picked on the chip.
+// A "!" run where a Worker works (T-0314, T-0320): its result also goes to that Worker, as Settings shellRelay says
+// and as picked on the chip. W-01 has finished its task, so it has none open: it is never woken for a result.
 const relaySetup = async (app) => {
   await app.say('@fake task demo Build the docs\n@@fake result Done.');
   const updates = "(await window.ide.call('e2e:updates'))";
   await app.until(`const s = await window.ide.call('state'); return s.workers.some((w) => w.id === 'W-01' && w.status === 'idle') && s.tasks.some((x) => x.status !== 'running') && !s.dispatcher.busy && ${updates}.length === 0;`, 'W-01 done and the Dispatcher idle');
-  // A command that ends only once the test says so: the chip can be changed while it runs.
-  const flag = path.join(os.tmpdir(), `oma-relay-${process.pid}-${Date.now()}`).replace(/\\/g, '/');
-  const cmd = `node -e "setInterval(()=>{if(require('fs').existsSync('${flag}'))process.exit(console.log('built ok'))},50)"`;
+  return { updates };
+};
+/** Types a "!" line, picks its place on the bar's folder menu ('demo' or 'wt:W-01') and runs it. `menu` reads the open menu. */
+const runIn = async (app, place, cmd, menu = async () => {}) => {
   await app.evaluate(`const i = document.querySelector('#chat-input'); i.focus(); i.value = ${JSON.stringify(`!${cmd}`)}; i.dispatchEvent(new Event('input', { bubbles: true })); return 1;`);
   await app.click('#chat-shbar .sh-cwd');
-  await app.until("!!document.querySelector('.menu.pop .menu-item[data-v=\"demo\"]')", 'the folder menu');
-  await app.click('.menu.pop .menu-item[data-v="demo"]');
-  await app.until("document.querySelector('#chat-shbar .sh-cwd')?.innerText.includes('demo')", 'the run in demo');
+  await app.until(`!!document.querySelector('.menu.pop .menu-item[data-v="${place}"]')`, 'the folder menu');
+  await menu();
+  await app.click(`.menu.pop .menu-item[data-v="${place}"]`);
+  await app.until(`document.querySelector('#chat-shbar .sh-cwd')?.innerText.includes('${place === 'demo' ? 'demo' : 'W-01 · demo'}')`, `the run in ${place}`);
   await app.evaluate("document.querySelector('#chat-form').requestSubmit(); return 1;");
-  await app.until("document.querySelector('#chat-thread .sh-run.live .sh-to')?.innerText.includes('W-01')", 'the chip: on finish → W-01');
-  return { flag, cmd, updates };
 };
-const shellRun = "(await window.ide.call('state')).chat.find((c) => c.kind === 'shell')?.shell";
+/** A command that ends only once the test says so: the chip can be changed while it runs. */
+const waiting = (tag, print = 'built ok') => {
+  const flag = path.join(os.tmpdir(), `oma-relay-${process.pid}-${Date.now()}-${tag}`).replace(/\\/g, '/');
+  return { flag, cmd: `node -e "setInterval(()=>{if(require('fs').existsSync('${flag}'))process.exit(console.log('${print}'))},50)"` };
+};
+const shellRuns = "(await window.ide.call('state')).chat.filter((c) => c.kind === 'shell').map((c) => c.shell)";
+const shellRun = `${shellRuns}[0]`;
+const relayLogs = "(await ide.call('worker:log', 'W-01')).items.filter((it) => it.shell)";
 
-flow('a line run with ! where a Worker works passes its result on to that Worker too, as picked on its chip', { repos: ['demo'], settings: { shellAsk: false } }, async (app) => {
-  const { flag, cmd, updates } = await relaySetup(app);
-  assert.match(await app.evaluate("return document.querySelector('#chat-thread .sh-run .sh-to').innerText;"), /On finish[\s\S]*W-01 · Build the docs/);
-  // The menu: the Worker of the same repository (picked), then the Dispatcher only and none.
-  const menuOpen = async () => {
-    await app.click('#chat-thread .sh-run.live .sh-to');
-    await app.until("document.querySelectorAll('.menu.pop .menu-item').length === 3", 'the receiver menu');
-  };
-  await menuOpen();
-  const menu = await app.evaluate("return { heads: [...document.querySelectorAll('.menu.pop .menu-h')].map((h) => h.textContent), items: [...document.querySelectorAll('.menu.pop .menu-item')].map((i) => i.dataset.v + ':' + i.getAttribute('aria-selected')) };");
-  assert.deepEqual(menu, { heads: ['Same repository'], items: ['W-01:true', 'dispatcher:false', 'none:false'] });
-  await app.click('.menu.pop .menu-item[data-v="dispatcher"]');
-  await app.until(`return ${shellRun}?.to === 'dispatcher';`, 'the Dispatcher only kept');
-  await app.until("document.querySelector('#chat-thread .sh-run.live .sh-to')?.innerText.includes('Dispatcher only')", 'the chip: Dispatcher only');
-  await menuOpen();
+flow('a ! run in a Worker\'s worktree passes its result on to that Worker; one with no task open gets it with its next message', { repos: ['demo'], settings: { shellAsk: false } }, async (app) => {
+  const { updates } = await relaySetup(app);
+  const { flag, cmd } = waiting('wt');
+  // The folder menu offers W-01's worktree after the repositories.
+  await runIn(app, 'wt:W-01', cmd, async () => {
+    assert.deepEqual(await app.evaluate("return { heads: [...document.querySelectorAll('.menu.pop .menu-h')].map((h) => h.textContent), items: [...document.querySelectorAll('.menu.pop .menu-item')].map((i) => i.dataset.v) };"), { heads: ['Worker worktrees'], items: ['', 'demo', 'wt:W-01'] });
+  });
+  // Failed runs only (the default): the chip says W-01 gets it if it fails.
+  await app.until("document.querySelector('#chat-thread .sh-run.live .sh-to')?.innerText.includes('W-01')", 'the chip: W-01');
+  assert.match(await app.evaluate("return document.querySelector('#chat-thread .sh-run .sh-to').innerText;"), /If it fails[\s\S]*W-01 · Build the docs/);
+  const started = await app.evaluate(`return ${shellRun};`);
+  assert.equal(started.worktree, 'W-01');
+  assert.equal(started.onFail, true);
+  assert.equal(await app.evaluate("return document.querySelector('#chat-thread .sh-run .sh-in').textContent;"), 'in W-01 · demo');
+  // The menu: W-01 (no task open: its next message), then the Dispatcher only and none. Picking it sends it whatever the end.
+  await app.click('#chat-thread .sh-run.live .sh-to');
+  await app.until("document.querySelectorAll('.menu.pop .menu-item').length === 3", 'the receiver menu');
+  assert.match(await app.evaluate("return document.querySelector('.menu.pop .menu-item[data-v=\"W-01\"]').innerText;"), /next message/);
   await app.click('.menu.pop .menu-item[data-v="W-01"]');
-  await app.until(`return ${shellRun}?.to === 'W-01';`, 'W-01 picked again');
+  await app.until(`const r = ${shellRun}; return r?.to === 'W-01' && !r.onFail;`, 'W-01 picked');
+  await app.until("document.querySelector('#chat-thread .sh-run.live .sh-to')?.innerText.includes('On finish')", 'the chip: on finish');
   const before = (await app.state()).tasks.find((x) => x.workerId === 'W-01').status;
 
   fs.writeFileSync(flag, '');
-  await app.until("!!document.querySelector('#chat-thread .sh-run:not(.live) .sh-relay.ok')", 'the run ended and sent to W-01', 60_000);
-  assert.equal(await app.evaluate("return document.querySelector('#chat-thread .sh-run .sh-relay').innerText.trim();"), 'Sent to W-01');
-  // The Dispatcher has the result and hears it went on to W-01.
-  await app.until(`return ${updates}.some((u) => u.startsWith('[Shell run]') && u.includes('also passed on to W-01'));`, "the Dispatcher's update");
-  // W-01's conversation: the result as an item of its own, sent marked as a result, not a task; its task is not reopened.
-  const log = (await app.evaluate("return ide.call('worker:log', 'W-01');")).items.find((it) => it.shell);
+  await app.until("!!document.querySelector('#chat-thread .sh-run:not(.live) .sh-relay.later')", 'the run ended, kept for W-01', 60_000);
+  assert.equal(await app.evaluate("return document.querySelector('#chat-thread .sh-run .sh-relay').innerText.trim();"), "With W-01's next message");
+  await app.until(`return ${updates}.some((u) => u.startsWith("[Shell run] The user ran") && u.includes("W-01's worktree of demo") && u.includes('passed on to W-01, for when it next gets a message'));`, "the Dispatcher's update");
+  // W-01 is not woken for it: no turn, its task not reopened, and nothing goes back to the Dispatcher.
+  const st = await app.state();
+  assert.equal(st.workers.find((w) => w.id === 'W-01').status, 'idle');
+  assert.equal(st.tasks.find((x) => x.workerId === 'W-01').status, before);
+  const log = (await app.evaluate(`return ${relayLogs};`))[0];
   assert.equal(log.shell.cmd, cmd);
-  assert.equal(log.shell.code, 0);
-  assert.match(log.shell.out, /built ok/);
-  assert.match(log.text, /^\[Shell result\] [\s\S]*in demo: exit 0/);
-  assert.equal((await app.state()).tasks.find((x) => x.workerId === 'W-01').status, before);
-  // Its button opens W-01, where the item shows the command, the exit code and the output's end.
+  assert.equal(log.shell.worktree, 'W-01');
+  assert.match(log.text, /^\[Shell result\] [\s\S]*It ran in your worktree \([^)]+\)( on branch \S+)?\./);
+  assert.match(log.text, /in W-01's worktree of demo: exit 0/);
+  // Its button opens W-01, where the item shows the command, the place, the exit code and the output's end.
   await app.click('#chat-thread .sh-run footer [data-action="open-worker"][data-id="W-01"]');
   await app.until("document.querySelector('#ws-thread .ws-relay')?.innerText.includes('built ok')", "the result in W-01's conversation");
   const item = await app.evaluate("const b = document.querySelector('#ws-thread .ws-relay'); return { code: b.querySelector('header code').textContent, pill: b.querySelector('.pill').textContent, in: b.querySelector('.sh-in').textContent };");
-  assert.deepEqual(item, { code: cmd, pill: 'Exit 0', in: 'in demo' });
+  assert.deepEqual(item, { code: cmd, pill: 'Exit 0', in: 'in W-01 · demo' });
+  // Its next message carries the result before it.
+  await app.evaluate("await window.ide.call('worker:send', 'W-01', 'Go on.\\n@fake echo [Shell result]', []); return 1;");
+  await app.until("return (await window.ide.call('worker:log', 'W-01')).items.some((it) => !it.shell && it.text.startsWith('[Shell result] The Dispatcher passed on') && !it.text.includes('@fake'));", 'W-01 got the result with the message');
 });
 
-flow('a ! run whose Worker was archived before it ended goes to the Dispatcher only and says so; "Don\'t send" sends nothing', { repos: ['demo'], settings: { shellAsk: false } }, async (app) => {
-  const { flag, updates } = await relaySetup(app);
+flow('a ! run in the main checkout tells the Worker it picked that it did not run in its worktree; an archived one is gone; "Don\'t send" sends nothing', { repos: ['demo'], settings: { shellAsk: false } }, async (app) => {
+  const { updates } = await relaySetup(app);
+  // In the main checkout, a Worker with no task open is never picked by itself.
+  const a = waiting('main', 'main ok');
+  await runIn(app, 'demo', a.cmd);
+  await app.until("document.querySelector('#chat-thread .sh-run.live .sh-to')?.innerText.includes('Dispatcher only')", 'the chip: Dispatcher only');
+  await app.click('#chat-thread .sh-run.live .sh-to');
+  await app.until("!!document.querySelector('.menu.pop .menu-item[data-v=\"W-01\"]')", 'the receiver menu');
+  await app.click('.menu.pop .menu-item[data-v="W-01"]');
+  await app.until(`return ${shellRun}?.to === 'W-01';`, 'W-01 picked');
+  fs.writeFileSync(a.flag, '');
+  await app.until("!!document.querySelector('#chat-thread .sh-run:not(.live) .sh-relay.later')", 'the first run ended, kept for W-01', 60_000);
+  const log = (await app.evaluate(`return ${relayLogs};`))[0];
+  assert.match(log.text, /It ran in the main checkout of demo \([^)]+\)( on branch \S+)?, not in your worktree \([^)]+\)/);
+  assert.match(log.text, /in demo: exit 0/);
+
+  // W-01 archived before the run ended: the Dispatcher alone gets it, and the block says so.
+  const b = waiting('gone');
+  await runIn(app, 'demo', b.cmd);
+  await app.until(`return ${shellRuns}[1]?.running === true;`, 'the second run going');
+  await app.until("[...document.querySelectorAll('#chat-thread .sh-run.live .sh-to')].length === 1", 'its chip');
+  await app.click('#chat-thread .sh-run.live .sh-to');
+  await app.until("!!document.querySelector('.menu.pop .menu-item[data-v=\"W-01\"]')", 'the receiver menu');
+  await app.click('.menu.pop .menu-item[data-v="W-01"]');
+  await app.until(`return ${shellRuns}[1]?.to === 'W-01';`, 'W-01 picked');
   await app.evaluate("return ide.call('worker:archive', 'W-01');");
   await app.until("return (await window.ide.call('state')).workers.find((w) => w.id === 'W-01')?.status === 'archived';", 'W-01 archived');
-  fs.writeFileSync(flag, '');
+  fs.writeFileSync(b.flag, '');
   await app.until("!!document.querySelector('#chat-thread .sh-run:not(.live) .sh-relay.gone')", 'the run ended with W-01 gone', 60_000);
-  assert.equal(await app.evaluate("return document.querySelector('#chat-thread .sh-run .sh-relay').innerText.trim();"), 'W-01 ended · Dispatcher only');
-  assert.deepEqual(await app.evaluate(`return ${shellRun}.relay;`), { worker: 'W-01', state: 'gone' });
+  assert.equal(await app.evaluate("return document.querySelector('#chat-thread .sh-run .sh-relay.gone').innerText.trim();"), 'W-01 ended · Dispatcher only');
+  assert.deepEqual(await app.evaluate(`return ${shellRuns}[1].relay;`), { worker: 'W-01', state: 'gone' });
   const ups = await app.evaluate(`return ${updates};`);
-  assert.equal(ups.filter((u) => u.startsWith('[Shell run]')).length, 1);
-  assert.ok(!ups.some((u) => u.includes('passed on to')), 'not said to have reached W-01');
-  assert.ok(!(await app.evaluate("return ide.call('worker:log', 'W-01');")).items.some((it) => it.shell), 'nothing in W-01\'s log');
+  assert.equal(ups.filter((u) => u.startsWith('[Shell run]')).length, 2);
+  assert.equal(ups.filter((u) => u.includes('passed on to')).length, 1, 'only the first said to have reached W-01');
+  assert.equal((await app.evaluate(`return ${relayLogs};`)).length, 1, 'nothing more in W-01\'s log');
 
   // "Don't send": the run ends with nothing sent, to the Dispatcher either.
-  const flag2 = `${flag}-2`;
-  await app.evaluate(`const i = document.querySelector('#chat-input'); i.focus(); i.value = ${JSON.stringify(`!node -e "setInterval(()=>{if(require('fs').existsSync('${flag2}'))process.exit(0)},50)"`)}; i.dispatchEvent(new Event('input', { bubbles: true })); return 1;`);
+  const c = waiting('none');
+  await app.evaluate(`const i = document.querySelector('#chat-input'); i.focus(); i.value = ${JSON.stringify(`!${c.cmd}`)}; i.dispatchEvent(new Event('input', { bubbles: true })); return 1;`);
   await app.evaluate("document.querySelector('#chat-form').requestSubmit(); return 1;");
   const live = '#chat-thread .sh-run.live .sh-to';
-  await app.until(`document.querySelector('${live}')?.innerText.includes('Dispatcher only')`, 'the second run, to the Dispatcher only');
+  await app.until(`document.querySelector('${live}')?.innerText.includes('Dispatcher only')`, 'the third run, to the Dispatcher only');
   await app.click(live);
   await app.until("!!document.querySelector('.menu.pop .menu-item[data-v=\"none\"]')", 'the receiver menu');
   assert.equal(await app.evaluate("return document.querySelectorAll('.menu.pop .menu-item').length;"), 2, 'no archived Worker in the menu');
   await app.click('.menu.pop .menu-item[data-v="none"]');
-  await app.until(`return (await window.ide.call('state')).chat.filter((c) => c.kind === 'shell')[1]?.shell?.to === 'none';`, "Don't send kept");
-  fs.writeFileSync(flag2, '');
-  await app.until("[...document.querySelectorAll('#chat-thread .sh-run:not(.live) .sh-dlv.off')].some((d) => d.innerText.trim() === 'Not sent')", 'the second run not sent', 60_000);
-  assert.equal((await app.evaluate(`return ${updates};`)).filter((u) => u.startsWith('[Shell run]')).length, 1);
+  await app.until(`return ${shellRuns}[2]?.to === 'none';`, "Don't send kept");
+  fs.writeFileSync(c.flag, '');
+  await app.until("[...document.querySelectorAll('#chat-thread .sh-run:not(.live) .sh-dlv.off')].some((d) => d.innerText.trim() === 'Not sent')", 'the third run not sent', 60_000);
+  assert.equal((await app.evaluate(`return ${updates};`)).filter((u) => u.startsWith('[Shell run]')).length, 2);
+});
+
+flow('Settings says when a ! result goes on by itself: failed runs only skips a run that passed, Off keeps it for the Dispatcher', { repos: ['demo'], settings: { shellAsk: false } }, async (app) => {
+  await relaySetup(app);
+  const ended = (n) => `return ${shellRuns}.length === ${n} && !${shellRuns}[${n - 1}].running && !!${shellRuns}[${n - 1}].relay;`;
+  // A run that passes in W-01's worktree: not sent to it.
+  await runIn(app, 'wt:W-01', 'node -e "process.exit(0)"');
+  await app.until(ended(1), 'the first run ended', 60_000);
+  assert.deepEqual(await app.evaluate(`return ${shellRuns}[0].relay;`), { worker: 'W-01', state: 'skipped' });
+  await app.until("!!document.querySelector('#chat-thread .sh-run:not(.live) .sh-relay.skipped')", 'the block says it was not sent');
+  assert.equal(await app.evaluate("return document.querySelector('#chat-thread .sh-relay.skipped').innerText.trim();"), 'Passed · not sent to W-01');
+  // One that fails: W-01 has it for its next message.
+  await runIn(app, 'wt:W-01', 'node -e "console.log(\'boom\');process.exit(3)"');
+  await app.until(ended(2), 'the second run ended', 60_000);
+  assert.deepEqual(await app.evaluate(`return ${shellRuns}[1].relay;`), { worker: 'W-01', state: 'later' });
+  assert.equal((await app.evaluate(`return ${relayLogs};`)).length, 1);
+
+  // Settings → General: the segmented control, failed runs only by default; Off is saved.
+  await app.click('[data-action="open-settings"]');
+  await app.click('[data-action="pane"][data-id="general"]');
+  await app.until("!!document.querySelector('button[data-segc=\"set-shrelay\"][aria-checked=\"true\"]')", 'the setting shown');
+  assert.equal(await app.evaluate("return document.querySelector('button[data-segc=\"set-shrelay\"][aria-checked=\"true\"]').dataset.v;"), 'failed');
+  await app.click('button[data-segc="set-shrelay"][data-v="off"]');
+  await app.until("return (await window.ide.call('state')).settings.shellRelay === 'off';", 'Off saved');
+  await app.evaluate("return ide.call('shell:run', 'node -e \"process.exit(4)\"', null, 'W-01');");
+  await app.until(`return ${shellRuns}.length === 3 && !${shellRuns}[2].running;`, 'the third run ended', 60_000);
+  const third = await app.evaluate(`return ${shellRuns}[2];`);
+  assert.equal(third.to, 'dispatcher');
+  assert.equal(third.relay, undefined);
+  assert.equal((await app.evaluate(`return ${relayLogs};`)).length, 1, 'nothing more for W-01');
 });
 
 // The real terminal's shells (main/pty.ts), driven over its channels as the window will: a real shell of the system

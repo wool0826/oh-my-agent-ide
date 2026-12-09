@@ -120,18 +120,23 @@ export async function send(m: WorkerManager, workerId: string, from: 'user' | 'd
 
 /**
  * A "!" run's result the Dispatcher passes on (T-0314; the text is shared/shellRelay.ts relayMessage). A Worker
- * archived or removed meanwhile is not brought back for it: `gone`, and the Dispatcher alone has it. A busy Worker
- * gets it after its turn, as any message; one waiting for a slot or a usage limit has it held (`held`).
+ * archived or removed meanwhile is not brought back for it: `gone`, and the Dispatcher alone has it. One with no task
+ * open is not woken for it (no session, no slot): it goes with its next message (`later`, T-0320). A busy Worker gets
+ * it after its turn, as any message; one waiting for a slot or a usage limit has it held (`held`). The Dispatcher
+ * already has the result, so what the turn says does not go back to it.
  */
-export function relayShell(m: WorkerManager, workerId: string, text: string, shell: ShellRelayLog): 'sent' | 'held' | 'gone' {
+export function relayShell(m: WorkerManager, workerId: string, text: string, shell: ShellRelayLog): 'sent' | 'held' | 'later' | 'gone' {
   const w = store.worker(workerId);
   if (!w || w.status === 'archived') return 'gone';
   // What the turn makes of it is the Dispatcher's to hear, not the user's alone.
   m.direct.delete(w.id);
   store.log(w.id, 'dispatcher', text, undefined, false, shell);
+  if (!m.currentTask(w)) {
+    m.shellNotes.set(w.id, [...(m.shellNotes.get(w.id) ?? []), text]);
+    store.changed();
+    return 'later';
+  }
   const how = post(m, w, text);
-  // With no task to report on, what the turn says goes back to the Dispatcher as an update.
-  if (how === 'sent' && !m.currentTask(w)) m.replyOwed.add(w.id);
   store.changed();
   return how === 'sent' ? 'sent' : 'held';
 }
@@ -232,6 +237,12 @@ export function sendFeedback(m: WorkerManager) {
 
 export function withNotes(m: WorkerManager, w: Worker, msg: string) {
   if (m.restored.delete(w.id)) msg = `[Files restored] The user put the files in your worktree back to an earlier checkpoint. What you remember of them may be out of date: read a file again before you edit it.\n\n${msg}`;
+  // "!" results passed on while it had no task open (relayShell), oldest first.
+  const shells = m.shellNotes.get(w.id);
+  if (shells?.length) {
+    m.shellNotes.delete(w.id);
+    msg = `${shells.join('\n\n')}\n\n${msg}`;
+  }
   const ids = m.notes.get(w.id);
   if (!ids?.length) return msg;
   m.notes.delete(w.id);

@@ -29,6 +29,7 @@ import { telegramClosed, telegramDialog, telegramGroup } from './telegram';
 import { EDITORS, cleanEditor, editorLabel, editorProgram, presetTemplate, terminalsFor, type EditorId } from '../../shared/openWith';
 import { badge, editorsFound, loadEditors, terminalName } from './openWith';
 import { cleanVoiceBy, cleanVoiceLang, cleanVoiceMode } from '../../shared/voice';
+import { RELAY_WHEN, cleanRelayWhen } from '../../shared/shellRelay';
 import { loadVoicePane, voicePane } from './voiceSettings';
 
 /** Apply the UI font and text size as CSS variables. Also used for the live preview in Settings. */
@@ -410,6 +411,7 @@ export function settingsHtml() {
       ${row(t('set.openAtLogin'), 'set-login', `<input class="switch" id="set-login" type="checkbox" ${st.openAtLogin ? 'checked' : ''}>`)}
       ${row(`${t('set.keepAwake')}<span class="lbl-note">${t('set.keepAwakeNote')}</span>`, 'set-awake', `<input class="switch" id="set-awake" type="checkbox" ${st.keepAwake !== false ? 'checked' : ''}>`, 'note')}
       ${row(t('set.shellProfile'), 'set-shprof', `<input class="switch" id="set-shprof" type="checkbox" ${st.shellProfile !== false ? 'checked' : ''}>`)}
+      ${row(t('set.shellRelay'), 'set-shrelay', segc('set-shrelay', st.shellRelay, RELAY_WHEN.map((x) => ({ value: x, label: t(`set.shellRelay.${x}`) })), t('set.shellRelay')))}
       ${row(t('set.quickKey'), 'set-qkey', `<input class="inp w" id="set-qkey" value="${esc(quickKeyLabel(st.quickKey, isMac))}" spellcheck="false" autocomplete="off">`)}
       ${row(t('set.diag'), 'set-diag', `<button class="btn btn-lg" id="set-diag" data-action="diag-export">${t('set.diagExport')}</button>`)}`)}${grp(workspaceRows(row), t('set.workspace'))}${grp(`
       ${row(t('upd.version'), 'set-ver-v', `<span class="sval" id="set-ver-v" tabindex="0">${ui.version ? `v${esc(ui.version)}` : ''}</span>`)}
@@ -797,6 +799,7 @@ export function readSettingsForm() {
     openAtLogin: ($('#set-login') as HTMLInputElement).checked,
     keepAwake: ($('#set-awake') as HTMLInputElement).checked,
     shellProfile: ($('#set-shprof') as HTMLInputElement).checked,
+    shellRelay: cleanRelayWhen(v('set-shrelay')),
     updateCheck: ($('#set-upd') as HTMLInputElement).checked,
     // An unreadable shortcut keeps the one in use; the field shows it is not taken.
     quickKey: normalizeQuickKey(($('#set-qkey') as HTMLInputElement).value) ?? S!.settings.quickKey,

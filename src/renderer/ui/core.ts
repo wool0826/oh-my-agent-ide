@@ -193,6 +193,8 @@ export const ui = {
   shell: false,
   /** Where "!" lines run: a repository's name, or '' for the IDE home. */
   shellRepo: localStorage.getItem('oma.shellRepo') ?? '',
+  /** Or a Worker's worktree, by the Worker's id ('' for none): it wins over shellRepo while that Worker is there. */
+  shellWt: localStorage.getItem('oma.shellWt') ?? '',
   /** Shell run blocks shown with all their kept lines. */
   shellOpen: new Set<string>(),
   /** stderr stretches opened past their first line (G2): "<run id>:<first line number>". */

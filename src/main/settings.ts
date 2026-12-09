@@ -11,6 +11,7 @@ import { cleanCustomThemes } from '../shared/customThemes';
 import { cleanTime, notifyDoneFrom } from '../shared/notifyRules';
 import { DONE_SOUND_DEFAULT, cleanDoneSound } from '../shared/sounds';
 import { QUICK_KEY_DEFAULT, normalizeQuickKey } from '../shared/quickKey';
+import { RELAY_WHEN_DEFAULT, cleanRelayWhen } from '../shared/shellRelay';
 import { VOICE_MODE_DEFAULT, cleanVoiceBy, cleanVoiceLang, cleanVoiceMode } from '../shared/voice';
 import { cleanTerms } from '../shared/voiceTerms';
 import { FONT_SIZE_DEFAULT, clampFontSize, normalizeFontFamily } from '../shared/font';
@@ -121,6 +122,7 @@ export const DEFAULTS: SettingsView = {
   artifactAutoReply: true,
   memorySuggest: true,
   shellAsk: true,
+  shellRelay: RELAY_WHEN_DEFAULT,
   shellProfile: true,
   background: true,
   openAtLogin: false,
@@ -174,6 +176,7 @@ function fix(s: SettingsView) {
   s.quickKey = normalizeQuickKey(String(s.quickKey ?? '')) ?? QUICK_KEY_DEFAULT;
   s.voiceOn = s.voiceOn === true;
   s.voiceMode = cleanVoiceMode(s.voiceMode);
+  s.shellRelay = cleanRelayWhen(s.shellRelay);
   s.voiceBy = cleanVoiceBy(s.voiceBy);
   s.voiceLang = cleanVoiceLang(s.voiceLang);
   s.voiceTerms = cleanTerms(s.voiceTerms);

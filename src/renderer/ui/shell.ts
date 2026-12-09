@@ -1,9 +1,10 @@
 // "!" in the chat composer (T-0053 item 2): shell mode, where Enter runs the line as the user, and the run's block
 // in the thread. The run itself is main/shell.ts; what is kept and handed over is shared/shell.ts.
 import { outParts, SHELL_FOLDED, shellClock, shellRisky, shellTook, tailLines } from '../../shared/shell';
-import { relayChoices, RELAY_DISPATCHER, RELAY_NONE } from '../../shared/shellRelay';
+import { relayChoices, RELAY_DISPATCHER, RELAY_NONE, worktreePlace, type RelayWorker } from '../../shared/shellRelay';
+import { openTask } from '../../shared/currentTask';
 import type { ChatItem, ShellRun } from '../../shared/types';
-import { $, call, esc, S, sym, t, tryCall, ui, workerTask } from './core';
+import { $, call, esc, S, sym, t, task, tryCall, ui, workerTask } from './core';
 import { openPop, pop, type Opt } from './controls';
 import { copyBtnHtml } from './copy';
 
@@ -25,6 +26,18 @@ function repoNow(): string {
   return ui.shellRepo && S?.repos.some((r) => r.name === ui.shellRepo) ? ui.shellRepo : '';
 }
 
+/** The Worker whose worktree was picked, while it is still there; else '' (T-0320). */
+function wtNow(): string {
+  const w = ui.shellWt ? S?.workers.find((x) => x.id === ui.shellWt) : null;
+  return w && worktreePlace(w) ? w.id : '';
+}
+
+/** The Workers as the relay rule reads them (shared/shellRelay.ts). */
+const relayWorkers = (): RelayWorker[] => (S?.workers ?? []).map((w) => ({ id: w.id, repo: w.repo, cwd: w.cwd, status: w.status, lastActiveAt: w.lastActiveAt, open: !!openTask(w, task) }));
+
+/** A place's name: "W-02 · demo" for a Worker's worktree, the repository, or the IDE home. */
+const placeName = (repo: string, wt?: string) => (wt ? `${wt} · ${repo}` : repo || t('shell.home'));
+
 export function renderShellBar() {
   const form = $('#chat-form');
   const bar = $('#chat-shbar');
@@ -36,8 +49,8 @@ export function renderShellBar() {
   input.setAttribute('aria-label', t(ui.shell ? 'shell.aria' : 'aria.message'));
   input.placeholder = ui.shell ? t('shell.placeholder') : '';
   if (!ui.shell) { bar.innerHTML = ''; markRisky(input); return; }
-  const repo = repoNow();
-  const where = repo || t('shell.home');
+  const wt = wtNow();
+  const where = placeName(wt ? S!.workers.find((w) => w.id === wt)!.repo ?? '' : repoNow(), wt);
   bar.innerHTML = `<span class="sh-mode">${sym('s-term')}${t('shell.mode')}</span>${cwdButton('shell-cwd', where)}${askChip()}<span class="sh-risk" hidden>${sym('s-alert')}${t('shell.risky')}</span><span class="gap"></span><span class="sh-hint"><kbd>↵</kbd>${t('shell.hintRun')}<kbd>Esc</kbd>${t('shell.hintMessage')}</span>`;
   markRisky(input);
 }
@@ -90,12 +103,20 @@ export function toggleShellAsk() {
   $('#chat-input').focus();
 }
 
-/** The folder picker on the shell bar: the IDE home, then each registered repository. */
+/** The folder picker on the shell bar: the IDE home, each registered repository, then the Workers' worktrees. */
 export function pickShellFolder(owner: HTMLElement) {
-  const items = [{ value: '', label: t('shell.home') }, ...(S?.repos ?? []).map((r) => ({ value: r.name, label: r.name, sub: r.path }))];
-  openPop(owner, items, repoNow(), (v) => {
-    ui.shellRepo = v;
-    localStorage.setItem('oma.shellRepo', v);
+  const wts = (S?.workers ?? []).filter(worktreePlace).sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+  const items: Opt[] = [
+    { value: '', label: t('shell.home') },
+    ...(S?.repos ?? []).map((r) => ({ value: r.name, label: r.name, sub: r.path })),
+    ...wts.map((w) => ({ value: `wt:${w.id}`, label: `${w.id} · ${workerTask(w)?.title ?? w.title}`, sub: w.cwd, group: t('shell.worktrees') })),
+  ];
+  const wt = wtNow();
+  openPop(owner, items, wt ? `wt:${wt}` : repoNow(), (v) => {
+    ui.shellWt = v.startsWith('wt:') ? v.slice(3) : '';
+    if (!ui.shellWt) ui.shellRepo = v;
+    localStorage.setItem('oma.shellRepo', ui.shellRepo);
+    localStorage.setItem('oma.shellWt', ui.shellWt);
     renderShellBar();
     $('#chat-input').focus();
   }, 200);
@@ -104,6 +125,11 @@ export function pickShellFolder(owner: HTMLElement) {
 /** The repository a line runs in now ('' for the IDE home). */
 export function shellRepo() {
   return repoNow();
+}
+
+/** The Worker whose worktree a line runs in now ('' for none: shellRepo's checkout). */
+export function shellWorktree() {
+  return wtNow();
 }
 
 /**
@@ -144,7 +170,8 @@ export function shellBlockHtml(c: ChatItem) {
   // Folded: its last lines, with a button for the rest that is kept. Lines past what is kept are only counted.
   const more = keptLines > SHELL_FOLDED;
   const above = Math.max(0, r.lines - shownLines);
-  const where = r.repo || t('shell.home');
+  const where = placeName(r.repo, r.worktree);
+  const at = [r.cwd, r.branch].filter(Boolean).join(' · ');
   // A saved script can be several lines: its name, then its first line here, all of it in the tooltip.
   const lines = r.cmd.split('\n');
   const pill = r.running ? `<span class="pill" data-tone="accent"><i class="sh-spin" aria-hidden="true"></i>${t('shell.running')}</span>`
@@ -162,7 +189,7 @@ export function shellBlockHtml(c: ChatItem) {
   const relay = r.running ? toChip(c.id, r) : relayHtml(r);
   const acts = r.running ? '' : `<span class="gap"></span>${copyBtnHtml('shell-copy', `shell:${c.id}`, t('shell.copyAll'), 'mact', ` data-id="${esc(c.id)}"`)}<a tabindex="0" role="link" data-action="shell-again" data-id="${esc(c.id)}">${t('shell.again')}</a>`;
   const out = shown ? `<pre class="sh-out">${outHtml(c.id, shown, r.err, keptLines - shownLines, r.running ? '<span class="sh-caret" aria-hidden="true"></span>' : '')}</pre>` : '';
-  return `<div class="sh-run${r.running ? ' live' : ''}" data-id="${esc(c.id)}" role="group" aria-label="${esc(t('shell.blockAria', { cmd: r.cmd }))}"><header><span class="sh-bang" aria-hidden="true">!</span>${r.script ? `<b class="sh-name">${esc(r.script)}</b>` : ''}<code${lines.length > 1 ? ` data-tip="${esc(r.cmd)}" data-tip-kind="code"` : ''}>${esc(lines[0])}${lines.length > 1 ? ` <span class="sh-more">${t('script.moreLines', { n: lines.length - 1 })}</span>` : ''}</code><span class="sh-in">${t('shell.in', { where: esc(where) })}</span>${pill}${time}${stop}</header>${fold}${out}<footer>${dlv}${relay}${acts}</footer></div>`;
+  return `<div class="sh-run${r.running ? ' live' : ''}" data-id="${esc(c.id)}" role="group" aria-label="${esc(t('shell.blockAria', { cmd: r.cmd }))}"><header><span class="sh-bang" aria-hidden="true">!</span>${r.script ? `<b class="sh-name">${esc(r.script)}</b>` : ''}<code${lines.length > 1 ? ` data-tip="${esc(r.cmd)}" data-tip-kind="code"` : ''}>${esc(lines[0])}${lines.length > 1 ? ` <span class="sh-more">${t('script.moreLines', { n: lines.length - 1 })}</span>` : ''}</code><span class="sh-in"${at ? ` data-tip="${esc(at)}"` : ''}>${t('shell.in', { where: esc(where) })}</span>${pill}${time}${stop}</header>${fold}${out}<footer>${dlv}${relay}${acts}</footer></div>`;
 }
 
 /** A receiver's name on the chip: "W-02 · its task", the Dispatcher only or none. */
@@ -178,7 +205,9 @@ function toLabel(to: string | undefined) {
 function toChip(id: string, r: ShellRun) {
   const label = toLabel(r.to);
   const plain = label.replace(/<[^>]+>/g, '');
-  return `<button type="button" class="sh-to" data-action="shell-to" data-id="${esc(id)}" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(t('shell.toAria', { to: plain }))}"><span class="sh-to-k">${t('shell.to')}</span>${sym('s-arrow')}<span class="sh-to-v">${label}</span><svg class="chev" aria-hidden="true"><use href="#s-chev"/></svg></button>`;
+  // Settings shellRelay "Failed runs only": the Worker gets it only if the run fails, until the user picks.
+  const fail = !!r.onFail;
+  return `<button type="button" class="sh-to" data-action="shell-to" data-id="${esc(id)}" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(t(fail ? 'shell.toFailAria' : 'shell.toAria', { to: plain }))}"><span class="sh-to-k">${t(fail ? 'shell.toFail' : 'shell.to')}</span>${sym('s-arrow')}<span class="sh-to-v">${label}</span><svg class="chev" aria-hidden="true"><use href="#s-chev"/></svg></button>`;
 }
 
 /** After the run: the Worker it went to, with a button that opens that Worker, or that the Worker had ended. */
@@ -186,11 +215,12 @@ function relayHtml(r: ShellRun) {
   const x = r.relay;
   if (!x) return '';
   if (x.state === 'gone') return `<span class="sh-dlv off sh-relay gone">${esc(t('shell.relayGone', { id: x.worker }))}</span>`;
+  if (x.state === 'skipped') return `<span class="sh-dlv off sh-relay skipped">${esc(t('shell.relaySkipped', { id: x.worker }))}</span>`;
   const view = esc(t('chat.viewWorker', { id: x.worker }));
   const open = `<button type="button" class="btn btn-icon btn-sm btn-ghost" data-action="open-worker" data-id="${esc(x.worker)}" aria-label="${view}" data-tip="${view}">${sym('s-chat')}</button>`;
   return x.state === 'sent'
     ? `<span class="sh-dlv ok sh-relay">${sym('s-fwd')}${esc(t('shell.relaySent', { id: x.worker }))}</span>${open}`
-    : `<span class="sh-dlv wait sh-relay"><i></i>${esc(t('shell.relayHeld', { id: x.worker }))}</span>${open}`;
+    : `<span class="sh-dlv wait sh-relay${x.state === 'later' ? ' later' : ''}"><i></i>${esc(t(x.state === 'later' ? 'shell.relayLater' : 'shell.relayHeld', { id: x.worker }))}</span>${open}`;
 }
 
 /** The receiver menu of a run still going: Workers of its repository, the others, then the Dispatcher only and none. */
@@ -199,20 +229,23 @@ export function pickShellTo(owner: HTMLElement) {
   const r = S?.chat.find((c) => c.id === id)?.shell;
   if (!r || !S) return;
   const ws = S.workers;
-  const items: Opt[] = relayChoices(r.repo, ws).map((c) => {
+  const items: Opt[] = relayChoices(r.repo, relayWorkers()).map((c) => {
     if (!c.worker) return c.value === RELAY_NONE ? { value: c.value, label: t('shell.toNone'), icon: 's-x' } : { value: c.value, label: t('shell.toDispatcher'), icon: 's-chat', sep: true };
     const w = ws.find((x) => x.id === c.worker)!;
-    return { value: c.value, label: `${c.worker} · ${workerTask(w)?.title ?? w.title}`, sub: w.repo ?? t('general'), group: t(c.same ? 'shell.toSame' : 'shell.toOther') };
+    // One with no task open gets it with its next message: it is not woken for it.
+    const sub = [w.repo ?? t('general'), ...(c.later ? [t('shell.toLater')] : [])].join(' · ');
+    return { value: c.value, label: `${c.worker} · ${workerTask(w)?.title ?? w.title}`, sub, group: t(c.same ? 'shell.toSame' : 'shell.toOther') };
   });
   openPop(owner, items, r.to ?? RELAY_DISPATCHER, (v) => {
     r.to = v;
+    delete r.onFail;
     void tryCall('shell:to', id, v);
   }, 240);
 }
 
 /** What makes a run's block change: drawn again when it does. */
 export function shellKey(items: ChatItem[]) {
-  return items.filter((c) => c.shell).map((c) => `${c.id}${c.shell!.running}${c.shell!.sent}${c.shell!.to ?? ''}${c.shell!.relay?.state ?? ''}${c.shell!.lines}${c.shell!.out.length}${c.shell!.err?.length ?? 0}${ui.shellOpen.has(c.id)}${[...ui.errOpen].filter((k) => k.startsWith(`${c.id}:`)).join('|')}`).join();
+  return items.filter((c) => c.shell).map((c) => `${c.id}${c.shell!.running}${c.shell!.sent}${c.shell!.to ?? ''}${c.shell!.onFail ? 'f' : ''}${c.shell!.relay?.state ?? ''}${c.shell!.lines}${c.shell!.out.length}${c.shell!.err?.length ?? 0}${ui.shellOpen.has(c.id)}${[...ui.errOpen].filter((k) => k.startsWith(`${c.id}:`)).join('|')}`).join();
 }
 
 /** The time on running blocks goes on by itself, without drawing the thread again. */
