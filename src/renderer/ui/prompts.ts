@@ -12,6 +12,8 @@ import { renderChatInspector, type Box } from './chat';
 import { renderConfirmDialog } from './workers';
 import { togglePanel } from './sidebar';
 import { chipsBefore, drawComposerChips } from './mentions';
+import { skillSlashAt } from '../../shared/skills';
+import { dropSkill, fromButton, pickTyped, readSkills, skillChipHtml, skillList, skillPicking, skillRows } from './skills';
 
 const inputOf = (box: Box) => $<HTMLTextAreaElement>(box === 'chat' ? '#chat-input' : '#ws-input');
 
@@ -20,16 +22,21 @@ const inputOf = (box: Box) => $<HTMLTextAreaElement>(box === 'chat' ? '#chat-inp
 const COMMAND_ICON: Record<BuiltinCommand, string> = { compact: 'e-compact', new: 's-chat' };
 const COMMAND_LABEL = { compact: 'slash.compact', new: 'slash.new' } as const;
 
-/** What the composer's "/" at the caret lists: the matching prompts, saving the text typed, then the commands (chat only). */
+/**
+ * What the composer's "/" at the caret lists: the matching prompts, saving the text typed, then the commands and the
+ * skills (chat only, ui/skills.ts).
+ */
 function slashList(box: Box, at: { start: number; query: string }): CpopList {
   const all = S?.prompts ?? [];
   const found = filterPrompts(all, at.query);
   const cmds = box === 'chat' ? filterCommands(at.query) : [];
+  const skills = box === 'chat' ? skillRows(at.query, true) : [];
   const q = at.query ? `/${at.query}` : '';
   const rows: CpopRow[] = [
     ...found.map((p) => ({ id: `p:${p.id}`, icon: 's-pin', label: q ? matchParts(`/${p.cmd}`, q) : `/${p.cmd}`, meta: p.name })),
     { id: 'save', icon: 's-plus', label: t('slash.saveNow') },
     ...cmds.map((c) => ({ id: `c:${c}`, icon: COMMAND_ICON[c], label: t(COMMAND_LABEL[c]), meta: `/${c}`, mono: true, group: t('slash.commands') })),
+    ...skills,
   ];
   return {
     kind: 'prompts',
@@ -40,7 +47,7 @@ function slashList(box: Box, at: { start: number; query: string }): CpopList {
     note: !all.length ? t('prompt.empty') : !found.length ? t('slash.none') : undefined,
     hints: all.length ? [[['↑', '↓'], 'cpop.move'], [['↵'], 'cpop.insert'], [['Esc'], 'close']] : [],
     nav: 'list',
-    none: !!at.query && !found.length && !cmds.length,
+    none: !!at.query && !found.length && !cmds.length && !skills.length,
     pick: (row) => void pickSlash(box, at, row),
   };
 }
@@ -60,6 +67,7 @@ function replaceSlash(box: Box, at: { start: number; query: string }, text: stri
 
 async function pickSlash(box: Box, at: { start: number; query: string }, row: CpopRow) {
   const input = inputOf(box);
+  if (row.id.startsWith('s:')) { pickTyped(at, row.id.slice(2)); return; }
   if (row.id.startsWith('p:')) {
     const p = S?.prompts.find((x) => `p:${x.id}` === row.id);
     if (!p) return;
@@ -77,13 +85,23 @@ async function pickSlash(box: Box, at: { start: number; query: string }, row: Cp
   }
 }
 
-/** The text changed: "/" at the start of the caret's line opens the list, and anything else closes it. */
+/**
+ * The text changed: "/" at the start of the caret's line opens the list; in the chat, "/" at a word's start elsewhere
+ * (or the one the Skills button put in) lists the skills, when one matches. Anything else closes it.
+ */
 export function slashTyped(box: Box) {
-  if (picking) return;
+  if (picking || skillPicking()) return;
   const input = inputOf(box);
-  const at = (box !== 'chat' || !ui.shell) && input.selectionStart === input.selectionEnd ? slashAt(input.value, input.selectionStart) : null;
+  const ok = (box !== 'chat' || !ui.shell) && input.selectionStart === input.selectionEnd;
+  const sk = ok && box === 'chat' ? skillSlashAt(input.value, input.selectionStart) : null;
+  const button = fromButton(sk?.start ?? null);
+  const at = ok && !button ? slashAt(input.value, input.selectionStart) : null;
+  // The skills are read again when a list opens; it is drawn again once they are in.
+  const opening = !cpopOpen(box);
   if (at) showCpop(box, slashList(box, at));
-  else if (cpopOpen(box, 'prompts')) closeCpop(box);
+  else if (sk && (button || skillRows(sk.query).length)) showCpop(box, skillList(sk));
+  else if (cpopOpen(box, 'prompts') || cpopOpen(box, 'skills')) closeCpop(box);
+  if (sk && opening) readSkills(() => { if (document.activeElement === input) slashTyped(box); });
 }
 
 // The preset chips over the chat composer.
@@ -110,17 +128,23 @@ export function presetChipsHtml(): string {
     const x = esc(t('preset.remove', { name: label }));
     return `<span class="fchip pchip">${sym(icon)}<span class="fn">${esc(label)}</span><button type="button" data-action="preset-x" data-k="${k}" aria-label="${x}" data-tip="${x}"><svg aria-hidden="true"><use href="#s-x"/></svg></button></span>`;
   };
+  const skill = (name: string) => {
+    const x = esc(t('preset.remove', { name: `/${name}` }));
+    return skillChipHtml(name, false, `<button type="button" data-action="preset-x" data-k="skill" data-v="${esc(name)}" aria-label="${x}" data-tip="${x}"><svg aria-hidden="true"><use href="#s-x"/></svg></button>`);
+  };
   return [
     p.repo ? chip('repo', 's-folder', p.repo) : '',
     p.model ? chip('model', 's-cpu', modelLabel(p.model)) : '',
     p.planFirst ? chip('planFirst', 's-doc', t('prompt.planFirst')) : '',
+    ...(p.skills ?? []).map(skill),
   ].join('');
 }
 
-/** The × on a chip: that setting no longer goes with the message. */
-export function dropPreset(k: string) {
+/** The × on a chip: that setting (or that skill, `v`) no longer goes with the message. */
+export function dropPreset(k: string, v = '') {
   const p = ui.presetChat;
   if (!p) return;
+  if (k === 'skill') { dropSkill(v); return; }
   setPreset({ ...p, ...(k === 'repo' ? { repo: '' } : k === 'model' ? { model: '' } : k === 'planFirst' ? { planFirst: false } : {}) });
   inputOf('chat').focus();
 }

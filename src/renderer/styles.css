@@ -508,6 +508,10 @@ button.hrow:focus-visible { outline: var(--focus-outline); outline-offset: -2px;
 .hrow .t b { font-size: var(--fs-caption); font-weight: 500; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hrow .t small { font-size: var(--fs-caption2); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hrow .pill { flex: none; }
+/* A task's skills (T-0315): small tags under a hand-out's or a Worker's row; the Dispatcher's own are dashed. */
+.sktags { display: flex; flex-wrap: wrap; gap: var(--space-4); min-width: 0; margin-top: var(--space-2); }
+.sktag { flex: none; padding: 0 var(--space-6); border: 1px solid transparent; border-radius: var(--radius-full); background: var(--neutral-soft); color: var(--text-secondary); font-size: var(--fs-caption2); line-height: 1.45; white-space: nowrap; }
+.sktag.sug { border-style: dashed; border-color: var(--border-strong); background: none; }
 
 /* Event rows (T-0140, option A rows inside option C): icon, task id, short title, Worker, badge, time. A burst of them folds
    into one summary row that counts them by kind; what needs the user stays under the fold. */
@@ -626,6 +630,12 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 /* A group after the first starts under a hairline in the "/" list (its commands), and a little lower in the "@" list. */
 .cpop[data-kind="prompts"] .cpop-l .cpop-h:not(:first-child) { margin-top: var(--space-4); padding-top: var(--space-8); border-top: .5px solid var(--border-subtle); }
 .cpop[data-kind="mentions"] .cpop-l .cpop-h:not(:first-child) { margin-top: var(--space-4); }
+.cpop[data-kind="skills"] .cpop-l .cpop-h:not(:first-child) { margin-top: var(--space-4); padding-top: var(--space-8); border-top: .5px solid var(--border-subtle); }
+/* A list that picks several (skills): a check mark at the end of each picked row. */
+.cpop-it > .cpop-tick { flex: none; width: var(--icon-sm); height: var(--icon-sm); color: var(--accent-text); }
+.cpop-it > span + .cpop-tick { margin-left: auto; }
+.cpop-it[aria-checked="false"] > .cpop-tick { visibility: hidden; }
+.cpop-it[aria-checked] > span { flex: none; max-width: 60%; }
 /* A long folder gives way before the name does. */
 .cpop[data-kind="mentions"] .cpop-it > span { flex: none; max-width: 70%; }
 /* The line under the rows: files still being read (a turning icon), or not read (warning, with a retry). */
@@ -1624,6 +1634,7 @@ kbd.kc > b { box-sizing: border-box; min-width: 1.6em; padding: 0 var(--space-4)
 /* An attached image: its preview in place of the file icon, opening the same view as a report's shots. */
 .fchip button.fthumb { width: var(--control-sm); height: var(--icon-lg); border-radius: var(--radius-xs); background: var(--surface-track); overflow: hidden; cursor: zoom-in; }
 .pchip .sym { color: var(--text-secondary); }
+.skchip .sym { color: var(--accent-text); }
 /* "@" chips (decision 7C): after the preset's, past a hairline; the one Backspace chose has a ring, never a fill. */
 .mchip > .fn { font-weight: var(--fw-semibold); }
 .mchip .sym { color: var(--text-secondary); }
@@ -2001,6 +2012,11 @@ main.view:not([hidden]) > :not(.composer):not(.wk-session), .wk-session:not([hid
 .envt th:first-child { width: 42%; }
 .envt td { padding: var(--space-6) var(--space-12); border-top: .5px solid var(--border-subtle); font-family: var(--font-mono); font-size: var(--fs-code); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: text; }
 .envt td:first-child { font-weight: 600; }
+/* The repository's default skills: a switch a skill. */
+.sk-row { flex-direction: row; align-items: center; justify-content: space-between; gap: var(--space-12); cursor: pointer; }
+.sk-n { display: flex; align-items: center; gap: var(--space-6); min-width: 0; }
+.sk-n .sym { flex: none; color: var(--accent-text); }
+.sk-n b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: var(--fs-code); font-weight: var(--fw-medium); }
 .run-out { margin: 0; padding: var(--space-8) var(--space-10); max-height: 190px; overflow: auto; border-radius: var(--radius-md); background: var(--surface-sunken); box-shadow: var(--well); font-family: var(--font-mono); font-size: var(--fs-code); line-height: var(--lh-code); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; color: var(--text-secondary); }
 
 /* ---------- a repository's open issues ---------- */
@@ -2708,6 +2724,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 /* The attach + (item 1A): the composer's first control, a ghost circle as far left as the send button sits right. */
 .composer > .att { margin-left: calc(var(--space-6) - var(--space-16)); }
 .composer.shell > .att { display: none; }
+.composer.shell > .skb { display: none; }
 /* Voice input (T-0202, 2A): the mic left of send, red while it records. Every row of the composer has the inset of the
    + and send buttons on both sides (--space-6); the recording row's dot sits over the +, its ✓ over send. */
 .sqb.mic[hidden], .composer.shell > .mic { display: none; }

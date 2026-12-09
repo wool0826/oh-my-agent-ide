@@ -54,6 +54,8 @@ import { describePick, lateBind, newWorkLine, pickWorker, rerunWorker } from '..
 import { unassigned } from './workers/queue';
 import { stepView } from '../../shared/steps';
 import { isNoopReply } from '../../shared/noopReply';
+import { cleanRepoSkills, rememberPicks, repoSkillsLine, taskSkills, userPicks } from '../../shared/skills';
+import { listSkills, repoSkills, skillKnown } from '../skills';
 
 const ok = (text: string) => ({ content: [{ type: 'text' as const, text }] });
 const fail = (text: string) => ({ content: [{ type: 'text' as const, text }], isError: true });
@@ -172,7 +174,7 @@ export function assignedEvent(task: Task, w: Worker | null, continuing: boolean)
 }
 
 /** Create a task and hand it to a Worker. Used by the Dispatcher tool and by UI buttons. */
-export async function createTask(a: { title: string; prompt: string; kind: 'code' | 'other'; bundle?: string; repo?: string; worker_id?: string; new_worker?: boolean; model?: 'opus' | 'fable'; model_id?: string; compare?: Task['compare']; after_task_id?: string; effort?: Effort; plan_first?: boolean; rerun_of?: string }) {
+export async function createTask(a: { title: string; prompt: string; kind: 'code' | 'other'; bundle?: string; repo?: string; worker_id?: string; new_worker?: boolean; model?: 'opus' | 'fable'; model_id?: string; compare?: Task['compare']; after_task_id?: string; effort?: Effort; plan_first?: boolean; rerun_of?: string; skills?: string[]; picked_skills?: string[] }) {
   if (a.kind === 'code' && !a.repo) throw new Error('Code tasks need a repo. Check list_repos.');
   if (a.repo && !store.repo(a.repo)) throw new Error(`Repository is not registered: ${a.repo}`);
   let after: string | null = null;
@@ -196,6 +198,12 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
   }
   const s = loadSettings();
   const model = a.model_id ?? (a.model === 'fable' ? s.designModel : s.workerModel);
+  // The user's picks, the repository's defaults, then what the Dispatcher added; names no skill folder has are left out.
+  const repoName = a.repo ? store.repo(a.repo)?.name ?? null : null;
+  const own = repoName ? repoSkills(repoName) : [];
+  const sk = a.skills?.length || a.picked_skills?.length || own.length
+    ? taskSkills({ picked: a.picked_skills, repoDefaults: cleanRepoSkills(store.repo(repoName ?? '')?.skills, own), dispatcher: a.skills }, skillKnown(listSkills()))
+    : { skills: [], suggested: [] };
   const task: Task = {
     id: store.nextTaskId(), title: a.title, prompt: a.prompt, kind: a.kind,
     repo: a.repo ? store.repo(a.repo)?.name ?? null : null,
@@ -208,6 +216,8 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
     ...(a.compare ? { compare: a.compare } : {}),
     ...(bundleName(a.bundle) ? { bundle: bundleName(a.bundle) } : {}),
     ...(a.rerun_of && !a.new_worker ? { rerunOf: a.rerun_of } : {}),
+    ...(sk.skills.length ? { skills: sk.skills } : {}),
+    ...(sk.suggested.length ? { skillsSuggested: sk.suggested } : {}),
   };
   // Work in progress already changing files the prompt names: a warning in the result, the task is still created.
   const overlaps = task.kind === 'code' ? findOverlaps({ id: task.id, repo: task.repo, paths: promptPaths(task.prompt), after: a.after_task_id, compareGroup: a.compare?.group }, store.data.tasks) : [];
@@ -261,7 +271,8 @@ function boardTools(d: Dispatcher) {
   return [
       tool('list_repos', 'List registered repositories and their descriptions.', {}, async () => {
         const rs = store.data.repos;
-        return ok(rs.length ? rs.map(repoLine).join('\n') : 'No repositories are registered.');
+        // With each repository's skills, so a fitting one can go in create_task's skills (decision 357).
+        return ok(rs.length ? rs.map((r) => repoLine(r) + repoSkillsLine(repoSkills(r.name), r.skills)).join('\n') : 'No repositories are registered.');
       }),
       tool('register_repo', 'Clone and register a repository. url is a git URL, "org/name" (company GitHub), or an existing local folder (a git repository with at least one commit; one with no remote is registered as local only).', {
         url: z.string(),
@@ -298,10 +309,13 @@ function boardTools(d: Dispatcher) {
         bundle: z.string().optional().describe('When one request needs changes in several repositories, create one task per repository and give them all the same short bundle name (e.g. "rename billing API"). The user then sees them together and merges their PRs in the order you created them, so create the task whose PR must merge first (the library, the API) before the ones that depend on it. Tell each Worker in its prompt what the other repositories\' tasks change. Omit for a task on its own.'),
         effort: z.enum(EFFORTS as [Effort, ...Effort[]]).optional().describe('Reasoning effort for this task. Omit for the default. medium for mechanical work (resolving conflicts, renames, small or CI fixes), low for trivial edits or lookups, xhigh or max for hard debugging, tricky concurrency, or design.'),
         plan_first: z.boolean().optional().describe('The Worker investigates read-only and proposes a plan; the user approves it in the decision inbox before any change, and the same Worker then carries it out. Use when the user asks to see a plan first, or the change is large, risky, or ambiguous. Write the prompt for the whole job, not "plan only".'),
+        skills: z.array(z.string()).optional().describe('Skills the Worker must use, by name without "/". Always pass every skill the user picked ("[Skills the user picked: ...]"). You may add a skill list_repos names for that repository when it clearly fits the task; the user sees which ones you added. The repository\'s "always added" skills are added by the app.'),
       }, async (a) => {
         try {
-          // The preset chips the user sent the message with (shared/prompts.ts) win over the Dispatcher's choice.
-          const { task, worker: w, reused } = await createTask(applyPreset(a, d.preset));
+          // The preset chips the user sent the message with (shared/prompts.ts) win over the Dispatcher's choice;
+          // a skill the user picked earlier counts as theirs when the Dispatcher passes it on in a later turn.
+          const args = applyPreset(a, d.preset);
+          const { task, worker: w, reused } = await createTask({ ...args, picked_skills: userPicks(args.picked_skills, a.skills, d.userSkills) });
           d.acted();
           store.handout(assignedEvent(task, w, !!a.worker_id || !!reused), task.id);
           const wait = waitsForSlot(task)
@@ -511,6 +525,7 @@ export function systemPrompt(codex = false) {
     '13. To learn something from a Worker, look with read_worker first (its status and what it said last). If the answer is not there, ask with ask_worker: the Worker answers from its own context without stopping its work, and no task is opened for it. The answer does not come in the same turn, so say in one line that you asked and end your turn. Do not ask again while a question is unanswered, and do not create a task just to get an answer.',
     '14. A Worker may ask you for something or report that it is blocked; you see it in "[Worker updates]". A task that stopped for you stays open and keeps its Worker slot until that Worker hears from you, so always finish with send_to_worker: the answer, or what you did about it (the task you created with create_task, what the user decided). If only the user can decide, ask with request_decision first and write to the Worker when the answer comes; do not write to it just to say it should wait.',
     '15. A screen\'s structure is settled on a mock-up before any code. When a request adds a screen, view, panel or dialog, or changes how a screen is laid out (what it shows where, how its parts are grouped, how one moves through it), first create a mock-up task: kind other, no code, two or three options in the app\'s real look, published as an artifact with its link on a LINK: line (an HTML file on a FILE: line when it cannot be published). When it is done, put the choice in the decision inbox with request_decision, one option per mock-up. Only after the answer create the code task, with the chosen option\'s link and name in its prompt. Skip the mock-up for small fixes, which go straight to a code task: wording, spacing, colours or alignment within the existing layout, a bug, or a change the user already showed exactly (their own mock-up, a screenshot, a precise description) or asked to build without one.',
+    '16. Skills: "[Skills the user picked: /name, ...]" after a message names the skills the user wants the Worker to use. Pass every one of them in create_task\'s skills for each task of that message, also when you create the task in a later turn. You may add a skill that list_repos lists for the task\'s repository when it clearly fits the work; do not add skills just in case. The app tells the Worker to use them.',
     '',
     'A message prefixed with "[Worker updates]" lists what happened to Workers since your last turn. With a message from the user, use what is relevant to the request; no need to report the rest. A line "The user worked with W-xx directly:" is work the user did with that Worker themselves: take it as context only, and do not report it, act on it or write to that Worker about it unless the user asks.',
     '"[Automatic turn]" means nobody wrote to you: Worker news started this turn. Judge it. If the user should know (an answer you asked for, a problem, a result that changes what happens next), tell them in one to three sentences what it means for them, not a copy of it; every finished task already shows a result card. Act where needed: answer the Worker, create the next task, or ask the user with request_decision. If there is nothing to say or do, reply with exactly NOOP and nothing else.',
@@ -592,6 +607,8 @@ class Dispatcher {
   private lastVia: 'desktop' | 'telegram' = 'desktop';
   /** The preset of the user's last message (shared/prompts.ts), applied to the tasks created until the Dispatcher is idle again. */
   preset: PromptPreset | null = null;
+  /** Skills the user picked in this conversation's messages (shared/skills.ts userPicks), newest last. */
+  userSkills: string[] = [];
   /** Something waits for a usage limit to reset. */
   get holding() { return this.held.length > 0; }
   /** When the work in progress started: the composer's status line counts from it. Null while idle. */
@@ -716,7 +733,8 @@ class Dispatcher {
       const fake = new FakeSession({
         label: 'Dispatcher', model: loadSettings().dispatcherModel, cwd: paths().home, accountId: null, resume: d.sessionId,
         createTask: async (a) => {
-          const { task, worker: w, reused } = await createTask(applyPreset(a, this.preset));
+          const args = applyPreset(a, this.preset);
+          const { task, worker: w, reused } = await createTask({ ...args, picked_skills: userPicks(args.picked_skills, a.skills, this.userSkills) });
           this.acted();
           store.handout(assignedEvent(task, w, !!reused), task.id);
           return `${task.id} ${w ? `assigned to ${w.id}` : 'queued with no Worker yet'}.${overlapNote(task, task.overlaps ?? [], store.data.tasks)}`;
@@ -857,6 +875,7 @@ class Dispatcher {
     const full = text + attachmentBlock(attached);
     // A message sent during a turn without chips leaves the preset of the one that started it.
     if (preset || !this.busy) this.preset = preset;
+    if (preset?.skills?.length) this.userSkills = rememberPicks(this.userSkills, preset.skills);
     // A reply is filed under a report or a Dispatcher message still in the chat (a reply to a reply, under its root);
     // anything else is a plain message.
     const to = threadTarget(store.data.chat, replyTo);
@@ -1044,6 +1063,7 @@ class Dispatcher {
     if (this.busy) throw new Error(t('err.dispatcherBusy'));
     this.session?.close();
     this.session = null;
+    this.userSkills = [];
     const d = store.data.dispatcher;
     d.sessionId = null;
     d.sessionSpend = null;

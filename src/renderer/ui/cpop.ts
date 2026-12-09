@@ -14,10 +14,12 @@ export interface CpopRow {
   mono?: boolean;
   /** The group heading this row comes under; a row with another group starts a new heading. */
   group?: string;
+  /** In a list that picks several (skills): this row is picked, and shows a check mark. */
+  check?: boolean;
 }
 
 export interface CpopList {
-  kind: 'history' | 'prompts' | 'mentions';
+  kind: 'history' | 'prompts' | 'mentions' | 'skills';
   /** The heading of the rows with no group, with `count` after it when given. */
   title?: string;
   count?: number;
@@ -32,6 +34,8 @@ export interface CpopList {
   nav: 'history' | 'list';
   /** Tab takes the row too (mentions). */
   tab?: boolean;
+  /** Taking a row leaves the list open (a list that picks several); `pick` draws it again. */
+  keep?: boolean;
   /** No row chosen at first, so Enter does what it does without the list (a "/word" that matches nothing is sent). */
   none?: boolean;
   /** A line under the rows while they are still coming (files being read) or could not all be read, with a retry. */
@@ -76,7 +80,9 @@ function draw(box: Box) {
   const rows = list.rows.map((r, i) => {
     const head = r.group && r.group !== group ? `<div class="cpop-h">${esc(r.group)}</div>` : '';
     group = r.group;
-    return `${head}<div class="cpop-it${i === o.at ? ' on' : ''}" role="option" id="cpop-${box}-${i}" data-i="${i}" aria-selected="${i === o.at}">${sym(r.icon)}<span>${labelHtml(r.label)}</span>${r.meta ? `<small${r.mono ? ' class="mono"' : ''}>${esc(r.meta)}</small>` : ''}</div>`;
+    const check = r.check === undefined ? '' : ` aria-checked="${r.check}"`;
+    const tick = r.check === undefined ? '' : `<svg class="sym cpop-tick" aria-hidden="true"><use href="#s-tick"/></svg>`;
+    return `${head}<div class="cpop-it${i === o.at ? ' on' : ''}" role="option" id="cpop-${box}-${i}" data-i="${i}" aria-selected="${i === o.at}"${check}>${sym(r.icon)}<span>${labelHtml(r.label)}</span>${r.meta ? `<small${r.mono ? ' class="mono"' : ''}>${esc(r.meta)}</small>` : ''}${tick}</div>`;
   }).join('');
   const head = list.title !== undefined ? `<div class="cpop-h">${esc(list.title)}<span class="gap"></span>${list.count !== undefined ? `<small>${list.count}</small>` : ''}</div>` : '';
   const note = list.note ? `<div class="cpop-none">${esc(list.note)}</div>` : '';
@@ -95,8 +101,11 @@ function draw(box: Box) {
   o.el.querySelector<HTMLElement>('.cpop-it.on')?.scrollIntoView({ block: 'nearest' });
 }
 
-/** Opens a list over the composer, or puts a new one in the one open; the first row is chosen (the last in a history), unless `none`. */
-export function showCpop(box: Box, list: CpopList) {
+/**
+ * Opens a list over the composer, or puts a new one in the one open; the first row is chosen (the last in a history),
+ * unless `none`. `stay`: the row chosen stays chosen (a list that picks several, drawn again after a pick).
+ */
+export function showCpop(box: Box, list: CpopList, stay = false) {
   let o = open[box];
   if (!o) {
     const el = document.createElement('div');
@@ -118,9 +127,11 @@ export function showCpop(box: Box, list: CpopList) {
     input.setAttribute('aria-controls', el.id);
     input.setAttribute('aria-expanded', 'true');
   }
+  const was = o.at;
   o.list = list;
   o.el.dataset.kind = list.kind;
-  o.at = !list.rows.length || list.none ? -1 : list.nav === 'history' ? list.rows.length - 1 : 0;
+  o.at = stay ? Math.min(was, list.rows.length - 1) : !list.rows.length || list.none ? -1 : list.nav === 'history' ? list.rows.length - 1 : 0;
+  if (list.keep) o.el.setAttribute('aria-multiselectable', 'true'); else o.el.removeAttribute('aria-multiselectable');
   o.el.setAttribute('aria-label', list.title ?? '');
   draw(box);
 }
@@ -129,6 +140,7 @@ function take(box: Box, i: number) {
   const o = open[box];
   const row = o?.list.rows[i];
   if (!o || !row) return;
+  if (o.list.keep) { o.at = i; o.list.pick(row); return; }
   closeCpop(box);
   o.list.pick(row);
 }

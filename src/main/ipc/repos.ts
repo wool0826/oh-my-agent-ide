@@ -10,6 +10,8 @@ import { pollAutomationEvents } from '../prmonitor';
 import { listJiraIssues, setJiraToken } from '../jira';
 import { t } from '../i18n';
 import { PORT_MAX, PORT_MIN, parseBasePort, portStep } from '../../shared/runEnv';
+import { cleanRepoSkills } from '../../shared/skills';
+import { listSkills, repoSkills } from '../skills';
 import type { AutoTrigger } from '../../shared/types';
 
 /** Repositories, their issues and Jira's, and automations. */
@@ -39,6 +41,14 @@ export function registerRepoIpc(ctx: IpcContext) {
     const base = ports ? parseBasePort(ports.basePort) : undefined;
     if (base === 'bad') throw new Error(t('repo.portRange', { min: PORT_MIN, max: PORT_MAX }));
     updateRepo(name, { description, ...(setup === undefined ? {} : { setup: setup.trim() }), ...(run === undefined ? {} : { run: run.trim() }), ...(ports ? { basePort: base ?? undefined, portStep: portStep({ portStep: ports.portStep }) } : {}) });
+    dispatcher.refreshContext();
+  });
+  // Skills (T-0315): every repository's and the user's own for the composer's "/", and a repository's defaults, which
+  // keep only its own skills.
+  handle('skills:list', () => listSkills());
+  handle('repo:skills', (name: string, skills: unknown) => {
+    if (!store.repo(String(name))) return;
+    updateRepo(String(name), { skills: cleanRepoSkills(skills, repoSkills(String(name))) });
     dispatcher.refreshContext();
   });
   handle('repo:pickFolder', async () => {

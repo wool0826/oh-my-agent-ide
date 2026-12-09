@@ -185,6 +185,7 @@ flow('a conversation is one Tab stop, and the arrows move between its messages',
   const AT = `const a = document.activeElement; const th = document.querySelector('#chat-thread');
     if (a?.id === 'chat-input') return 'composer';
     if (a?.id === 'chat-att') return 'attach';
+    if (a?.id === 'chat-skills') return 'skills';
     if (!th.contains(a)) return 'out';
     const rows = [...th.children].filter((x) => !x.matches('.stamp, .who, .new-from, .jump'));
     const i = rows.findIndex((r) => r.contains(a));
@@ -208,10 +209,12 @@ flow('a conversation is one Tab stop, and the arrows move between its messages',
   // Tab inside a message reaches its own controls, then leaves the thread for the composer.
   const seen = [];
   for (let i = 0; i < 7 && seen[seen.length - 1] !== 'composer'; i++) { await tab(); seen.push(await app.evaluate(AT)); }
-  // The composer's + (its first control) comes just before the field.
-  assert.deepEqual(seen.slice(-2), ['attach', 'composer']);
-  assert.ok(seen.length >= 3 && seen.slice(0, -2).every((x) => x === 'control -1'), `only the last message's controls on the way: ${seen}`);
+  // The composer's + (its first control) and its Skills button come just before the field.
+  assert.deepEqual(seen.slice(-3), ['attach', 'skills', 'composer']);
+  assert.ok(seen.length >= 4 && seen.slice(0, -3).every((x) => x === 'control -1'), `only the last message's controls on the way: ${seen}`);
   // Back from the composer the thread is where it was left; the arrows move between messages and stop at the ends.
+  await tab(true);
+  assert.equal(await app.evaluate(AT), 'skills');
   await tab(true);
   assert.equal(await app.evaluate(AT), 'attach');
   await tab(true);

@@ -1,5 +1,6 @@
 // The Repositories view with its issues, Jira issues, and the launch checks shown in Settings.
 import type { Repo } from '../../shared/types';
+import type { SkillInfo } from '../../shared/skills';
 import type { Task } from '../../shared/types';
 import { prsInReview } from '../../shared/prs';
 import { ghRepoRef, type Issue } from '../../shared/issues';
@@ -121,6 +122,7 @@ export function renderRepos() {
       ${portsHtml(r)}
       <div class="ins-act"><button class="btn" data-action="repo-save" data-id="${esc(r.name)}">${t('repo.save')}</button></div>
       <div id="repo-env"></div>
+      ${skillsHtml(r)}
       ${issuesHtml(r)}
       <div class="ins-h"><b role="heading" aria-level="2">${t('wk.tasks')}</b><small>${all.length}</small></div>
       <div class="group">${ts.items.map((x) => `<div class="mini"><b>${esc(x.title)}</b><span>${x.workerId ? `${esc(x.workerId)} · ` : ''}${taskLabel(x)}${x.prUrl ? ` · <a tabindex="0" role="link" data-action="open-url" data-href="${esc(x.prUrl)}">PR #${prNum(x.prUrl)}</a>` : ''}</span></div>`).join('') || `<div class="mini"><span>${t('none')}</span></div>`}${ts.more}</div>
@@ -163,6 +165,42 @@ export function syncPorts() {
   env.innerHTML = `<div class="ins-h"><b role="heading" aria-level="2">${t('repo.env')}</b></div>
     <div class="group"><table class="envt"><thead><tr><th>${t('repo.envName')}</th><th>${t('repo.envValue', { w: esc(w.id) })}</th></tr></thead>
     <tbody>${rows.map(([k, v]) => `<tr><td>${k}</td><td data-tip="${esc(v)}">${esc(k === 'WORKTREE_PATH' ? shortPath(v, 2) : v)}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
+/** Each repository's own skills, as main read them last (T-0315). */
+const repoSkillList = new Map<string, 'loading' | SkillInfo[]>();
+
+async function loadRepoSkills(name: string) {
+  repoSkillList.set(name, 'loading');
+  const all = (await call<SkillInfo[]>('skills:list')) ?? [];
+  repoSkillList.set(name, all.filter((s) => s.source === 'repo' && s.repo === name));
+  if (ui.view === 'repo') renderRepos();
+}
+
+/** Read the repository's skills again (the refresh button, or a skill added since). */
+export function refreshRepoSkills(name: string) {
+  repoSkillList.delete(name);
+  renderRepos();
+}
+
+/** The repository's skills, each with a switch: the ones on go with every task on it. */
+function skillsHtml(r: Repo) {
+  const v = repoSkillList.get(r.name);
+  if (v === undefined) void loadRepoSkills(r.name);
+  const refresh = `<button class="btn btn-icon btn-sm clear-x always" data-action="repo-skills-refresh" data-id="${esc(r.name)}" data-tip="${t('diff.refresh')}" aria-label="${t('diff.refresh')}"><svg><use href="#s-refresh"/></svg></button>`;
+  const on = r.skills ?? [];
+  const head = `<div class="ins-h"><b role="heading" aria-level="2">${t('repo.skills')}</b>${Array.isArray(v) && v.length ? `<small>${on.filter((n) => v.some((s) => s.name === n)).length}/${v.length}</small>` : ''}<span class="gap"></span>${refresh}</div>`;
+  if (v === undefined || v === 'loading') return `${head}<div class="group" role="status">${skel(2, 'mini')}</div>`;
+  if (!v.length) return `${head}<div class="group"><div class="mini"><span>${t('repo.skillsNone')}</span></div></div>`;
+  return `${head}<div class="group">${v.map((s) => `<label class="mini sk-row"${s.description ? ` data-tip="${esc(s.description)}"` : ''}><span class="sk-n">${sym('s-bolt')}<b>/${esc(s.name)}</b></span><input class="switch" type="checkbox" data-change="repo-skill" data-id="${esc(r.name)}" data-v="${esc(s.name)}" aria-label="/${esc(s.name)}"${on.includes(s.name) ? ' checked' : ''}></label>`).join('')}</div>`;
+}
+
+/** A switch of the repository's skills: the ones on now are saved at once. */
+export async function setRepoSkill(name: string, skill: string, on: boolean) {
+  const r = S!.repos.find((x) => x.name === name);
+  if (!r) return;
+  const cur = r.skills ?? [];
+  await call('repo:skills', name, on ? [...cur.filter((n) => n !== skill), skill] : cur.filter((n) => n !== skill));
 }
 
 /** A GitHub repository's open issues, each with a button that hands it to the Dispatcher as a task. */

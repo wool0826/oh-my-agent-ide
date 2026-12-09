@@ -73,3 +73,14 @@ test('prompts: applyPreset sets the model and plan first, and the repository onl
   assert.deepEqual(applyPreset({ kind: 'other' }, p), { kind: 'other', model_id: 'claude-sonnet-5-5', plan_first: true });
   assert.match(presetNote(p, 'Sonnet 5.5'), /repository app; model Sonnet 5\.5; plan first/);
 });
+
+test('prompts: a preset carries skills only when some are picked, and they add up and reach the task', () => {
+  assert.equal(presetOf({ repo: '', model: '', planFirst: false, skills: [] }), null);
+  assert.deepEqual(presetOf({ repo: '', model: '', planFirst: false, skills: ['/e2e', 'e2e'] }), { repo: '', model: '', planFirst: false, skills: ['e2e'] });
+  assert.deepEqual(cleanPreset({ skills: ['e2e', 'gone', 3] }, () => true, () => true, (n) => n === 'e2e'), { repo: '', model: '', planFirst: false, skills: ['e2e'] });
+  assert.equal(cleanPreset({ skills: ['gone'] }, () => true, () => true, () => false), null);
+  assert.deepEqual(mergePreset({ repo: 'app', model: '', planFirst: false, skills: ['a'] }, { repo: '', model: 'm', planFirst: false, skills: ['b', 'a'] }), { repo: 'app', model: 'm', planFirst: false, skills: ['a', 'b'] });
+  assert.deepEqual(applyPreset({ title: 't', picked_skills: ['x'] }, { repo: '', model: '', planFirst: false, skills: ['a', 'x'] }), { title: 't', picked_skills: ['x', 'a'] });
+  assert.match(presetNote({ repo: '', model: '', planFirst: false, skills: ['a'] }, ''), /^\[Skills the user picked: \/a\./);
+  assert.match(presetNote({ repo: 'app', model: '', planFirst: false, skills: ['a'] }, ''), /repository app\. The app applies it to create_task\.\]\n\[Skills the user picked: \/a\./);
+});

@@ -42,7 +42,7 @@ import { go, navKey, navStep, readMemFile, screen, show } from './ui/history';
 import { loadMemory, renderMemory, renderMemSync, searchMem } from './ui/memory';
 import { closeFind, findOpen, stepFind } from './ui/find';
 import { closePalette, cmdk, findSeed, jumpToChat, openPalette, paletteKeys, renderPalette, runPalette } from './ui/palette';
-import { addRepo, jira, loadJira, loadPreflight, renderRepos, setJira, syncPorts } from './ui/repos';
+import { addRepo, jira, loadJira, loadPreflight, refreshRepoSkills, renderRepos, setJira, setRepoSkill, syncPorts } from './ui/repos';
 import { copyStatus, toggleStatus } from './ui/status';
 import { voiceAction, voiceTermKey } from './ui/voiceSettings';
 import { bindThemeEdit } from './ui/themeEdit';
@@ -67,6 +67,7 @@ import { lastPress, selectionMark, watchPresses } from './ui/press';
 import { copiesSelection, opensLink } from '../shared/linkClick';
 import { cancelScriptEdit, editScript, pickScriptFolder, runScript, saveScript } from './ui/scripts';
 import { cancelPromptEdit, chatPreset, dropPreset, editPrompt, openPromptForm, pickPromptSetting, savePrompt, setPreset, setPromptPlan, slashTyped, usePrompt } from './ui/prompts';
+import { openSkills } from './ui/skills';
 import { bindDock } from './ui/dock';
 import { bindTerm, hideTerm, newTermTab, openTerm, pickTermFolder, renderTerm, setTermView, term, toggleTerm } from './ui/terminal';
 import { clearPty, closeTab, closeTermFind, openTermFind, pty, ptyOn, restartTab, selectTab, termFindStep } from './ui/xterm';
@@ -415,7 +416,8 @@ export async function act(el: HTMLElement, e: Event) {
     case 'prompt-remove': if (ui.memoDel === id) { ui.memoDel = null; await call('prompt:remove', id); } else askMemoDel(id ?? null); break;
     case 'prompt-use': if (id) usePrompt(id); break;
     case 'prompt-repo': case 'prompt-model': pickPromptSetting(el, renderChatInspector); break;
-    case 'preset-x': dropPreset(el.dataset.k ?? ''); break;
+    case 'preset-x': dropPreset(el.dataset.k ?? '', el.dataset.v ?? ''); break;
+    case 'skills-open': openSkills(); break;
     case 'mention-x': dropMentionChip(el.dataset.box as Box, Number(el.dataset.i)); break;
     case 'mention-more': openMentionChips(el.dataset.box as Box); break;
     case 'send-err-x': { const box = el.dataset.box === 'ws' ? 'ws' : 'chat'; setSendErr(box, ''); $(box === 'chat' ? '#chat-input' : '#ws-input').focus(); break; }
@@ -645,6 +647,7 @@ export async function act(el: HTMLElement, e: Event) {
     case 'perm-filter': ui.permFilter = el.dataset.v === 'allowed' || el.dataset.v === 'denied' ? el.dataset.v : 'all'; renderSession(); break;
     case 'diff-refresh': ui.diffs.delete(id); renderSession(true); break;
     case 'issues-refresh': if (id) { ui.issues.delete(id); renderRepos(); } break;
+    case 'repo-skills-refresh': if (id) refreshRepoSkills(id); break;
     case 'issue-assign': {
       const list = id ? ui.issues.get(id) : undefined;
       const issue = Array.isArray(list) ? list.find((i) => i.number === Number(el.dataset.n)) : undefined;
@@ -1448,6 +1451,7 @@ export function init() {
       return;
     }
     if (el.dataset.change === 'auto-toggle') { void call('auto:toggle', el.dataset.id, (el as unknown as HTMLInputElement).checked); return; }
+    if (el.dataset.change === 'repo-skill') { void setRepoSkill(el.dataset.id ?? '', el.dataset.v ?? '', (el as unknown as HTMLInputElement).checked); return; }
     if (el.dataset.change === 'prompt-plan') { setPromptPlan(el.dataset.id ?? 'new', (el as unknown as HTMLInputElement).checked); return; }
     if (el.dataset.change === 'acc-kind') { ui.accKind = el.value as typeof ui.accKind; syncAccRows(); }
     if (el.dataset.change === 'acc-assign') { void call('account:assign', el.dataset.id, el.value); return; }

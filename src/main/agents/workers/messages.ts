@@ -17,6 +17,8 @@ import { waitsForSlot } from '../../../shared/slots';
 import { reopenNote, reopenSteps, stepView } from '../../../shared/steps';
 import { canReopen, setStatus } from '../../../shared/taskStatus';
 import type { Task, Worker } from '../../../shared/types';
+import { skillsTaskLine } from '../../../shared/skills';
+import { skillsWhere } from '../../skills';
 import { restoreWorker } from './archive';
 import { hasSlot, hold, startTask, waitForSlot } from './queue';
 import { checkpoint } from './results';
@@ -41,6 +43,8 @@ export function taskMessage(m: WorkerManager, w: Worker, task: Task) {
     // A local-only repository's finished work is on its branch until the user merges it: build on that branch.
     if (dep?.status === 'done' && dep.branch && isLocalRepo(repo) && task.branch) head.push(`Its work is on branch ${dep.branch}, which may not be merged into ${repo!.defaultBranch} yet: unless it is, start your branch from it (\`git switch -c ${task.branch} ${dep.branch}\`) instead of ${repo!.defaultBranch}.`);
   }
+  // The skills the user picked, the repository's defaults and the Dispatcher's (shared/skills.ts).
+  if (task.skills?.length) head.push(skillsTaskLine(skillsWhere(task.skills, task.repo)));
   head.push(STEPS_TASK_LINE);
   return `${head.join('\n')}\n\n${task.prompt}`;
 }

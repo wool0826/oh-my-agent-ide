@@ -26,7 +26,7 @@ export type FakeStep =
   /** Worker only: marks step n done (step_done). */
   | { do: 'step'; n: number }
   /** Dispatcher only: creates a task. `prompt` is the Worker's own script. */
-  | { do: 'task'; repo: string | null; title: string; prompt: string; bundle: string | null }
+  | { do: 'task'; repo: string | null; title: string; prompt: string; bundle: string | null; skills?: string[] }
   /** Lines of the turn's last message: what a real Worker reports with. */
   | { do: 'result'; text: string }
   | { do: 'pr'; url: string }
@@ -86,10 +86,18 @@ export function parseFakeScript(text: string): FakeStep[] {
       }
       case 'step': if (Number(arg) >= 1) out.push({ do: 'step', n: Math.floor(Number(arg)) }); break;
       case 'task': {
-        // "@fake task <repo or -> [bundle=<name>] <title>"
+        // "@fake task <repo or -> [bundle=<name>] [skills=<a,b>] <title>"
         if (!head || !tail) break;
-        const b = /^bundle=(\S+)\s+(.*)$/.exec(tail);
-        task = { do: 'task', repo: head === '-' ? null : head, title: (b ? b[2] : tail).trim(), prompt: '', bundle: b ? b[1].replace(/_/g, ' ') : null };
+        let rest = tail;
+        const opt = (k: string) => {
+          const m = new RegExp(`^${k}=(\\S+)\\s+([\\s\\S]*)$`).exec(rest);
+          if (!m) return null;
+          rest = m[2];
+          return m[1];
+        };
+        const bundle = opt('bundle');
+        const skills = opt('skills');
+        task = { do: 'task', repo: head === '-' ? null : head, title: rest.trim(), prompt: '', bundle: bundle ? bundle.replace(/_/g, ' ') : null, ...(skills ? { skills: skills.split(',').filter(Boolean) } : {}) };
         out.push(task);
         break;
       }

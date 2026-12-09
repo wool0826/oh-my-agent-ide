@@ -438,6 +438,7 @@ export function sentMentions(text: string, preset?: PromptPreset): string {
     preset.repo ? `<span class="fchip pchip">${sym('s-folder')}<span class="fn">${esc(preset.repo)}</span></span>` : '',
     preset.model ? `<span class="fchip pchip">${sym('s-cpu')}<span class="fn">${esc(modelLabel(preset.model))}</span></span>` : '',
     preset.planFirst ? `<span class="fchip pchip">${sym('s-doc')}<span class="fn">${esc(t('prompt.planFirst'))}</span></span>` : '',
+    ...(preset.skills ?? []).map((n) => `<span class="fchip skchip">${sym('s-bolt')}<span class="fn">/${esc(n)}</span></span>`),
   ].join('') : '';
   const men = mentions.map((m) => `<span class="fchip mchip">${mentionChip(m)}</span>`).join('');
   if (!pre && !men) return '';

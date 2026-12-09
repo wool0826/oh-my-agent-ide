@@ -30,6 +30,13 @@ test('a task step carries its Worker script from the @@fake lines under it', () 
   ]);
 });
 
+test('a task step may name skills after its bundle', () => {
+  assert.deepEqual(parseFakeScript('@fake task demo bundle=x skills=a,b Do it\n@fake task - skills=c Write'), [
+    { do: 'task', repo: 'demo', title: 'Do it', bundle: 'x', prompt: '', skills: ['a', 'b'] },
+    { do: 'task', repo: null, title: 'Write', bundle: null, prompt: '', skills: ['c'] },
+  ]);
+});
+
 test('what cannot be read is skipped, not guessed', () => {
   assert.deepEqual(parseFakeScript('@fake dance now\n@fake ask Only one option | A\n@fake permission\n@@fake result orphan\nplain text'), []);
   assert.equal(fakeReport([]), '');
