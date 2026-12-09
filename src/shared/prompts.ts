@@ -3,7 +3,7 @@
 // next message to the Dispatcher as chips over the text, and that main applies to the tasks that message creates.
 
 import type { PromptPreset, SavedPrompt } from './types';
-import { cleanSkills, skillsNote, uniqueSkills } from './skills';
+import { cleanSkills, skillsNote, uniqueSkills, userPicks } from './skills';
 
 export const PROMPT_NAME_MAX = 60;
 export const PROMPT_CMD_MAX = 32;
@@ -125,4 +125,13 @@ export function applyPreset<A extends { kind?: string; repo?: string; model_id?:
     ...(p.planFirst ? { plan_first: true } : {}),
     ...(p.skills?.length ? { picked_skills: uniqueSkills([...(args.picked_skills ?? []), ...p.skills]) } : {}),
   };
+}
+
+/**
+ * The user's picks for both attempts of compare_task (T-0321): the preset's skills, and those the Dispatcher passes on
+ * that the user picked in an earlier message, as create_task takes them. The preset's model and plan first do not
+ * apply: the comparison picks its two models, and each attempt commits without asking.
+ */
+export function comparePicks(p: PromptPreset | null, passed: readonly string[] | undefined, earlier: readonly string[]): string[] {
+  return userPicks(applyPreset({ kind: 'code' }, p).picked_skills, passed, earlier);
 }

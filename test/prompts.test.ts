@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyPreset, cleanPreset, cleanPrompt, filterCommands, filterPrompts, insertPrompt, mergePreset, presetNote, presetOf, promptCmd, slashAt } from '../src/shared/prompts';
+import { applyPreset, cleanPreset, comparePicks, cleanPrompt, filterCommands, filterPrompts, insertPrompt, mergePreset, presetNote, presetOf, promptCmd, slashAt } from '../src/shared/prompts';
 import type { SavedPrompt } from '../src/shared/types';
 
 const saved = (cmd: string, name: string): SavedPrompt => ({ id: cmd, cmd, name, text: `${name} text`, repo: '', model: '', planFirst: false, createdAt: '', updatedAt: '' });
@@ -83,4 +83,12 @@ test('prompts: a preset carries skills only when some are picked, and they add u
   assert.deepEqual(applyPreset({ title: 't', picked_skills: ['x'] }, { repo: '', model: '', planFirst: false, skills: ['a', 'x'] }), { title: 't', picked_skills: ['x', 'a'] });
   assert.match(presetNote({ repo: '', model: '', planFirst: false, skills: ['a'] }, ''), /^\[Skills the user picked: \/a\./);
   assert.match(presetNote({ repo: 'app', model: '', planFirst: false, skills: ['a'] }, ''), /repository app\. The app applies it to create_task\.\]\n\[Skills the user picked: \/a\./);
+});
+
+test('prompts: a comparison takes the preset skills and the earlier picks passed on, not its model or plan first', () => {
+  const p = { repo: 'app', model: 'claude-sonnet-5-5', planFirst: true, skills: ['e2e'] };
+  assert.deepEqual(comparePicks(p, ['tdd', 'lint'], ['tdd']), ['e2e', 'tdd']);
+  assert.deepEqual(comparePicks(null, ['tdd'], ['tdd']), ['tdd']);
+  assert.deepEqual(comparePicks(null, ['lint'], []), []);
+  assert.deepEqual(comparePicks(null, undefined, ['tdd']), []);
 });

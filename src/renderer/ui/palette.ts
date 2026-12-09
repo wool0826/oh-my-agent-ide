@@ -10,7 +10,7 @@ import { toggleBesideKey } from './split';
 import { chatAll, freshAutoForm, renderChat, renderChatInspector } from './chat';
 import { closePop } from './controls';
 import { startFind } from './find';
-import { $, call, esc, ic, INS_TABS, isMac, modelLabel, oneLine, Pane, prNum, S, sym, t, taskLabel, toast, ui, when, worker, workerTask } from './core';
+import { $, call, esc, holdTop, ic, INS_TABS, isMac, modelLabel, oneLine, Pane, prNum, S, sym, t, taskLabel, toast, ui, when, worker, workerTask } from './core';
 import { caps } from './popup';
 import { go } from './history';
 import { layerClose, layerOpen } from './layer';
@@ -173,6 +173,8 @@ export async function jumpToChat(id: string, query = ''): Promise<boolean> {
   if (!chatAll().some((c) => c.id === id)) return false;
   ui.chatFrom = id;
   ui.lastChatKey = '';
+  // The top is within reach right after the jump: the page before the message waits until the user scrolls up.
+  holdTop($('#chat-thread'));
   renderChat(false, true);
   startFind('chat-thread', query, id);
   // Nothing to mark (the words are in a card's hidden detail): the message itself comes to the middle.

@@ -4,7 +4,13 @@
 // asks closeAction what to close (app.ts: closeFocused).
 
 /** The part of a key press the match reads: Electron's `Input` or a page KeyboardEvent, in Electron's names. */
-export interface CloseInput { type?: string; key: string; code: string; shift: boolean; control: boolean; meta: boolean; alt: boolean }
+export interface CloseInput {
+  type?: string; key: string; code: string; shift: boolean; control: boolean; meta: boolean; alt: boolean;
+  /** The key is held and this is its auto-repeat (Electron `isAutoRepeat`, a page event's `repeat`). */
+  repeat?: boolean;
+  /** An IME is composing (Electron `isComposing`, a page event's `isComposing`): the key belongs to it. */
+  composing?: boolean;
+}
 
 /**
  * Ctrl+W, or Cmd+W on macOS, with no other modifier. W by the character typed, so another layout's W counts; by its
@@ -16,6 +22,20 @@ export function isCloseKey(i: CloseInput, platform: string): boolean {
   if (!mod) return false;
   const k = i.key.toLowerCase();
   return k === 'w' || (!/^[a-z]$/.test(k) && i.code === 'KeyW');
+}
+
+/**
+ * What to do with a key press for Ctrl/Cmd+W (T-0321):
+ * - close: the first press closes what has the focus;
+ * - eat: the auto-repeat of a held close key is stopped and does nothing, so holding it does not answer the
+ *   confirm it just opened or close tab after tab;
+ * - pass: not the close key, or an IME is composing: the key goes on as usual.
+ */
+export type CloseKeyEffect = 'close' | 'eat' | 'pass';
+
+export function closeKeyEffect(i: CloseInput, platform: string): CloseKeyEffect {
+  if (i.composing || !isCloseKey(i, platform)) return 'pass';
+  return i.repeat ? 'eat' : 'close';
 }
 
 /**

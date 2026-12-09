@@ -1,7 +1,7 @@
 // Ctrl/Cmd+W closes what has the focus (shared/closeKey.ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { closeAction, isCloseKey, type CloseFocus, type CloseInput } from '../src/shared/closeKey';
+import { closeAction, closeKeyEffect, isCloseKey, type CloseFocus, type CloseInput } from '../src/shared/closeKey';
 
 const key = (k: string, code: string, o: Partial<CloseInput> = {}): CloseInput =>
   ({ type: 'keyDown', key: k, code, shift: false, control: true, meta: false, alt: false, ...o });
@@ -31,6 +31,19 @@ test('closeKey: W by the character typed, and by its place only when the layout 
   // Korean and Russian layouts.
   assert.equal(isCloseKey(key('ㅈ', 'KeyW'), 'win32'), true);
   assert.equal(isCloseKey(key('ц', 'KeyW'), 'linux'), true);
+});
+
+test('closeKey: the first press closes, its auto-repeat is eaten without closing', () => {
+  assert.equal(closeKeyEffect(key('w', 'KeyW'), 'win32'), 'close');
+  assert.equal(closeKeyEffect(key('w', 'KeyW', { repeat: true }), 'win32'), 'eat');
+  assert.equal(closeKeyEffect(key('w', 'KeyW', { control: false, meta: true, repeat: true }), 'darwin'), 'eat');
+});
+
+test('closeKey: while an IME composes, or for another key, the press passes through', () => {
+  assert.equal(closeKeyEffect(key('ㅈ', 'KeyW', { composing: true }), 'win32'), 'pass');
+  assert.equal(closeKeyEffect(key('w', 'KeyW', { composing: true, repeat: true }), 'win32'), 'pass');
+  assert.equal(closeKeyEffect(key('q', 'KeyQ', { repeat: true }), 'win32'), 'pass');
+  assert.equal(closeKeyEffect(key('w', 'KeyW', { type: 'keyUp' }), 'win32'), 'pass');
 });
 
 test('closeKey: an open popover, menu or dialog closes first, wherever the focus is', () => {
