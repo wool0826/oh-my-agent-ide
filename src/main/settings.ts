@@ -5,6 +5,7 @@ import { readJson, writeJsonAtomic, uid } from './util';
 import type { AccountPlan, Provider, SettingsView, UsageWindow } from '../shared/types';
 import type { ModelLimits } from '../shared/modelLimit';
 import { cleanAskOff } from '../shared/grants';
+import { AWAY_HOURS_DEFAULT, cleanAwayHours, cleanAwayRules } from '../shared/awayMode';
 import { cleanSlot, cleanTheme } from '../shared/theme';
 import { cleanCustomThemes } from '../shared/customThemes';
 import { cleanTime, notifyDoneFrom } from '../shared/notifyRules';
@@ -94,6 +95,8 @@ export const DEFAULTS: SettingsView = {
   usageNotify: true,
   usageSwitch: false,
   askOff: [],
+  awayRules: {},
+  awayHours: AWAY_HOURS_DEFAULT,
   updateCheck: true,
   quickKey: QUICK_KEY_DEFAULT,
   // Off until the local engine is there to hear (T-0202).
@@ -159,6 +162,8 @@ function fix(s: SettingsView) {
   s.usageRefreshMins = clampUsageMins(s.usageRefreshMins);
   s.usageWarnAt = clampWarnAt(s.usageWarnAt);
   s.askOff = cleanAskOff(s.askOff);
+  s.awayRules = cleanAwayRules(s.awayRules);
+  s.awayHours = cleanAwayHours(s.awayHours);
   s.customThemes = cleanCustomThemes(s.customThemes);
   s.theme = cleanTheme(s.theme, s.customThemes.map((c) => c.id));
   s.themeLight = cleanSlot(s.themeLight, s.customThemes, 'light');

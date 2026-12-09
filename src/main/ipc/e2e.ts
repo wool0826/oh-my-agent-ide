@@ -5,6 +5,7 @@ import { automations } from '../automations';
 import { checkPrs, pollAutomationEvents, runMergeQueue } from '../prmonitor';
 import { diagnostics } from '../diagnostics';
 import { autoSleep } from '../sleep';
+import { away } from '../away';
 import { badge, usageNotes } from '../notify';
 import { accounts } from '../accounts';
 import { e2eWindow } from '../windowPlace';
@@ -37,6 +38,8 @@ export function registerE2eIpc(awake: { readonly held: boolean }) {
   handle('e2e:awake', () => awake.held);
   // "Sleep when done": the countdown's clock moved on by `ms`, and how often the computer would have slept.
   handle('e2e:sleepTick', (ms: number) => autoSleep.e2e.tick(Number(ms)));
+  // Away mode's chosen length ran out.
+  handle('e2e:awayExpire', () => away.e2e.expire());
   handle('e2e:slept', () => autoSleep.e2e.slept);
   // Voice input: what the fake engine hears (or how it fails), and what the OS says about the microphone.
   handle('e2e:voice', (o: { text?: unknown; fail?: unknown; notReady?: unknown; engine?: unknown; downloadFail?: unknown; stepMs?: unknown; fix?: unknown; fixMs?: unknown; access?: unknown }) => {

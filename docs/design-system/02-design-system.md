@@ -242,6 +242,7 @@ Targets smaller than 24px visually (chip remove 20, clear 24) get a transparent 
 | `--shadow-3` | `0 18px 40px -14px /.6, 0 2px 8px /.16` | panels, composer, toast |
 | `--shadow-4` | `0 24px 48px -12px /.7` | menus, popovers |
 | `--shadow-5` | `0 30px 70px -20px /.8` | dialogs |
+| `--shadow-up` | `0 -12px 32px -12px /.55` | the decision tray floating over the end of the chat (its top edge) |
 
 Light theme uses the same geometry at about a third of the opacity.
 

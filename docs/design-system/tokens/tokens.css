@@ -243,6 +243,9 @@
   --review: var(--ref-purple-400);
   --review-text: var(--ref-purple-300);
   --review-soft: rgba(196, 99, 243, .14);
+  --away: var(--ref-indigo-400);
+  --away-text: var(--ref-indigo-300);
+  --away-soft: rgba(94, 92, 230, .2);
   --neutral-soft: rgba(255, 255, 255, .08);
   --state-ask: var(--ref-blue-400);
   --text-on-ask: var(--ref-gray-950);
@@ -306,6 +309,7 @@
   --shadow-3: 0 18px 40px -14px rgba(0, 0, 0, .6), 0 2px 8px rgba(0, 0, 0, .16);
   --shadow-4: 0 24px 48px -12px rgba(0, 0, 0, .7);
   --shadow-5: 0 30px 70px -20px rgba(0, 0, 0, .8);
+  --shadow-up: 0 -12px 32px -12px rgba(0, 0, 0, .55);
   --bg-wash: linear-gradient(180deg, var(--bg-wash-color) 0, transparent 45%);
   --bg-backdrop: var(--bg-wash), var(--bg-canvas);
   --surface-sheen: linear-gradient(180deg, var(--surface-sheen-color) 0, color-mix(in srgb, var(--surface-sheen-color) 25%, transparent) 110px, transparent 220px);
@@ -408,6 +412,9 @@
   --review: var(--ref-purple-500);
   --review-text: var(--ref-purple-700);
   --review-soft: rgba(175, 82, 222, .12);
+  --away: var(--ref-indigo-500);
+  --away-text: var(--ref-indigo-700);
+  --away-soft: rgba(88, 86, 214, .14);
   --neutral-soft: rgba(0, 0, 0, .06);
   --state-ask: var(--ref-blue-600);
   --text-on-ask: var(--ref-gray-0);
@@ -471,6 +478,7 @@
   --shadow-3: 0 18px 40px -16px rgba(0, 0, 0, .2), 0 2px 8px rgba(0, 0, 0, .05);
   --shadow-4: 0 24px 48px -12px rgba(0, 0, 0, .24);
   --shadow-5: 0 30px 70px -20px rgba(0, 0, 0, .32);
+  --shadow-up: 0 -12px 32px -14px rgba(0, 0, 0, .18);
   --bg-wash: linear-gradient(180deg, var(--bg-wash-color) 0, transparent 45%);
   --bg-backdrop: var(--bg-wash), var(--bg-canvas);
   --surface-sheen: linear-gradient(180deg, var(--surface-sheen-color) 0, color-mix(in srgb, var(--surface-sheen-color) 25%, transparent) 110px, transparent 220px);
@@ -572,6 +580,9 @@
     --review: var(--ref-purple-500);
     --review-text: var(--ref-purple-700);
     --review-soft: rgba(175, 82, 222, .12);
+    --away: var(--ref-indigo-500);
+    --away-text: var(--ref-indigo-700);
+    --away-soft: rgba(88, 86, 214, .14);
     --neutral-soft: rgba(0, 0, 0, .06);
     --state-ask: var(--ref-blue-600);
     --text-on-ask: var(--ref-gray-0);
@@ -635,6 +646,7 @@
     --shadow-3: 0 18px 40px -16px rgba(0, 0, 0, .2), 0 2px 8px rgba(0, 0, 0, .05);
     --shadow-4: 0 24px 48px -12px rgba(0, 0, 0, .24);
     --shadow-5: 0 30px 70px -20px rgba(0, 0, 0, .32);
+    --shadow-up: 0 -12px 32px -14px rgba(0, 0, 0, .18);
     --bg-wash: linear-gradient(180deg, var(--bg-wash-color) 0, transparent 45%);
     --bg-backdrop: var(--bg-wash), var(--bg-canvas);
     --surface-sheen: linear-gradient(180deg, var(--surface-sheen-color) 0, color-mix(in srgb, var(--surface-sheen-color) 25%, transparent) 110px, transparent 220px);

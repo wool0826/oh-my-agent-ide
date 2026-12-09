@@ -21,6 +21,7 @@ import { EVENT_CHOICES, PER_DAY_DEFAULT, SCHEDULE_CHOICES, atLimit, choiceOf, cl
 import { closePop, openPop, pop, type Opt } from './controls';
 import { canPick, openComparisons } from '../../shared/compare';
 import { awayDigest, awayRows, type AwayDigest } from '../../shared/away';
+import { awayBackHtml } from './away';
 import { bundleMergeOrder, openBundles } from '../../shared/bundle';
 import { memoSections } from '../../shared/memos';
 import { scriptsHtml } from './scripts';
@@ -42,7 +43,7 @@ import { shellBlockHtml, shellKey } from './shell';
 import { fileChips, placeAttached, sentFiles, shotsOf } from './shotview';
 import { strip, syncStrip } from './strip';
 import { planPaste } from '../../shared/paste';
-import { $, ago, announce, base, call, esc, hhmm, ic, ide, inline, k, keepInputs, lang, locale, markLoading, md, modelLabel, nameHtml, NEW_FROM, markReplyTarget, olderBtn, oneLine, paged, pillTone, prNum, replyable, ring, S, sentMentions, setThread, stoppedTask, sym, t, task, taskLabel, taskStatus, toast, tryCall, ui, unmarkLoading, userText, watchTop, when, worker, workerTask } from './core';
+import { $, ago, announce, base, call, esc, hhmm, ic, ide, inline, k, keepInputs, lang, locale, markLoading, md, modelLabel, nameHtml, NEW_FROM, markReplyTarget, olderBtn, oneLine, paged, pillTone, prNum, replyable, ring, S, sentMentions, setThread, threadView, stoppedTask, sym, t, task, taskLabel, taskStatus, toast, tryCall, ui, unmarkLoading, userText, watchTop, when, worker, workerTask } from './core';
 import { jumpAfterDraw, jumpHasFocus } from './jump';
 import { setTip } from './tip';
 import { segc, syncSegs } from './settings';
@@ -51,6 +52,7 @@ import { tookText } from './workers';
 import { colsHtml, markPick, navItems, rove, slotHtml } from './panes';
 import { setTray, trayFoldHtml, trayGrabHtml } from './tray';
 import { chatTrayDecisions, trayPager } from '../../shared/decisionTray';
+import { following } from '../../shared/trayRoom';
 import { rerunActs } from './rerun';
 import { fit } from './fit';
 
@@ -505,7 +507,8 @@ export function chatHasEarlier(all: ChatItem[]) {
 export function renderChat(force = false, older = false) {
   const s = S!;
   const th = $('#chat-thread');
-  const nearBottom = th.scrollHeight - th.scrollTop - th.clientHeight < 80;
+  // Near the end of its messages, or scrolled into the room kept under them for the decision tray.
+  const nearBottom = following(threadView(th));
   const all = chatAll();
   const from = threadStart(all.length, all.findIndex((c) => c.id === ui.chatFrom), PAGE.chat, (nearBottom || force) && !older);
   ui.chatFrom = all[from]?.id ?? null;
@@ -590,7 +593,8 @@ export function renderChat(force = false, older = false) {
   if (!all.length) pieces = [s.setupNeeded ? setupHtml() : `<div class="empty-view">${sym('s-chat')}<b>${t('chat.emptyTitle')}</b><div class="starts">${STARTS.map((key) => `<button type="button" class="btn" data-action="chat-start" data-text="${esc(t(key))}">${t(key)}</button>`).join('')}</div></div>`];
   ui.chatSeen = tail;
   const jf = jumpHasFocus(th);
-  setThread(th, pieces, nearBottom || force, older);
+  // Only something new takes the thread to its very end, above the tray; a redraw with nothing new leaves it in place.
+  setThread(th, pieces, nearBottom || force, older, force || seenAt < 0 || listed.length - seenAt - 1 > 0);
   // Scrolled up, what came in below shows as a count on the jump button.
   jumpAfterDraw(th, 'chat', seenAt >= 0 ? listed.length - seenAt - 1 : 0, nearBottom || force, jf);
   refreshFind('chat-thread');
@@ -871,7 +875,9 @@ export function decisionHtml(d: Decision, inWorker = false) {
   const label = t('dec.card', { kind: t(`dec.kind.${decisionKind(d)}` as Key), who });
   // A click on the card (not on one of its controls) selects it.
   const card = inWorker ? '' : ` data-dec="${d.id}" data-nav="inbox:${esc(d.id)}" data-action="pick" data-tab="inbox" data-id="${d.id}" role="group" aria-label="${esc(label)}" tabindex="${sel ? 0 : -1}"${sel ? ' aria-current="true"' : ''}`;
-  const head = `<div class="src">${kindChip(d)}<span class="who">${esc(src)}</span>${ageHtml(d)}</div>`;
+  // While away the Dispatcher may be deciding it now (T-0316); an answer here still goes first.
+  const judging = d.away?.judging ? `<span class="pill" data-tone="accent">${sym('s-coffee')}${t('awm.judging')}</span>` : '';
+  const head = `<div class="src">${kindChip(d)}<span class="who">${esc(src)}</span>${judging}${ageHtml(d)}</div>`;
   const hold = d.taskId ? `<div class="dhold" data-task="${esc(d.taskId)}" hidden><i><b></b></i><span></span></div>` : '';
   const btn = (val: string, text: string, cls = '') => `<button class="btn${cls}" data-action="answer" data-id="${d.id}" data-val="${esc(val)}">${text}${kbd(val)}</button>`;
   const id = `${inWorker ? 'wdec' : 'dec'}-${d.id}`;
@@ -1160,7 +1166,8 @@ export function renderChatInspector() {
     const results = paged('results', s.results.slice().reverse(), PAGE.results);
     const autos = paged('autos', visibleAutos(), PAGE.autos);
     // Decisions are in the tray over the composer (renderChatTray); what happened meanwhile leads here.
-    let html = awayHtml();
+    // Away mode's return digest says what happened while away; the look-back card waits until it is marked seen.
+    let html = awayBackHtml() || awayHtml();
     html += comparisonsHtml();
     html += bundlesHtml();
     if (s.memorySuggestions.length) html += `<div class="sect"><div class="ins-h" data-tip="${esc(t('sug.hint'))}"><b>${t('ins.remember')}</b></div><div class="group">${s.memorySuggestions.map(sugHtml).join('')}</div></div>`;

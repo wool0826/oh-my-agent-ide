@@ -18,6 +18,7 @@ export const en = {
   'wk.continueWho': 'Continue {id}',
   'wk.forward': 'Forward to Dispatcher',
   'wk.forwarded': 'Forwarded to Dispatcher',
+  'wk.shellRelayed': 'Shell result from the Dispatcher',
   'wk.continueMsg': 'Continue the task from where it stopped.',
   'wk.stoppedAt': 'Stopped at {n}/{total} · {title}',
   'wk.nAsk': '{n} {n|needs|need} your decision',
@@ -190,6 +191,9 @@ export const en = {
   'log.slotReleased': 'No answer for {n} min: the slot went to the queue. The Worker goes on when answered.',
   'log.grantUsed': 'Allowed for this task: {what}',
   'log.grantRevoked': 'An allowance for this task was taken back.',
+  'log.awayRule': 'Away · settled by rule: {what} → {a}',
+  'log.awayJudged': 'Away · the Dispatcher decided: {what} → {a} ({why})',
+  'log.awayPlan': 'Plan approved',
 };
 
 export const ko: Record<keyof typeof en, string> = {
@@ -209,6 +213,7 @@ export const ko: Record<keyof typeof en, string> = {
   'wk.continueWho': '{id} 이어서 하기',
   'wk.forward': 'Dispatcher에 전달',
   'wk.forwarded': 'Dispatcher에 전달됨',
+  'wk.shellRelayed': 'Dispatcher가 전달한 셸 결과',
   'wk.continueMsg': '멈춘 곳부터 작업을 이어서 해 주세요.',
   'wk.stoppedAt': '{n}/{total} {title}에서 멈춤',
   'wk.nAsk': '결정 필요 {n}',
@@ -377,4 +382,7 @@ export const ko: Record<keyof typeof en, string> = {
   'log.slotReleased': '{n}분 동안 답이 없어 슬롯을 대기열에 내줬어요. 답하면 이어서 진행합니다.',
   'log.grantUsed': '이 작업 동안 허용됨: {what}',
   'log.grantRevoked': '이 작업의 허용 하나를 취소했어요.',
+  'log.awayRule': '자리비움 · 규칙으로 처리: {what} → {a}',
+  'log.awayJudged': '자리비움 · Dispatcher 판단: {what} → {a} ({why})',
+  'log.awayPlan': '계획 승인',
 };

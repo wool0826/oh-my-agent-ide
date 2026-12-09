@@ -10,6 +10,8 @@ import { issueMessage } from '../shared/issues';
 import { jiraMessage } from '../shared/jira';
 import { bundleMergeOrder, openBundles } from '../shared/bundle';
 import { normalizeQuickKey } from '../shared/quickKey';
+import { closeAction, isCloseKey, type CloseWhere } from '../shared/closeKey';
+import { ptyLabel } from '../shared/pty';
 import { cleanTime, typedTime } from '../shared/notifyRules';
 import { rovingIndex } from '../shared/roving';
 import { focusAfter, gridStep, listStep } from '../shared/insPanes';
@@ -31,10 +33,10 @@ import { closeShot, markBrokenShot, openShot, pickAxis, shotOpen, shotZoomKey, s
 import { cardKey, keyAnswer } from '../shared/decisionView';
 import { closePop, markFont, openFontPicker, pop, popKeys, stepValue, syncStep, whenPopClosed } from './ui/controls';
 import { MENU_SEP, menuHead, mrow, watchPop } from './ui/popup';
-import { leaveShell, pickShellFolder, shellInput, shellKeys, shellRepo, toggleShellAsk } from './ui/shell';
+import { leaveShell, pickShellFolder, pickShellTo, shellInput, shellKeys, shellRepo, toggleShellAsk } from './ui/shell';
 import { initVoice, syncVoice, voiceCancel, voiceSubmit } from './ui/voice';
-import { closeCpop, cpopKeys, historyKeys, historyTyped, rememberSent } from './ui/cpop';
-import { $, ACTS, announce, fileTarget, isMac, applyStaticText, call, esc, hhmm, ide, lang, markBad, onScroll, Pane, playSound, readState, actedSinceWholeDraw, renderReply, replyText, S, scrollQuietly, setS, setSendErr, shownOf, store, swapIn, t, task, toast, tryCall, ui, worker, workerTask, skipSameHtml, userActed } from './ui/core';
+import { closeCpop, cpopKeys, cpopOpen, historyKeys, historyTyped, rememberSent } from './ui/cpop';
+import { $, ACTS, announce, fileTarget, isMac, applyStaticText, call, esc, hhmm, ide, lang, markBad, onScroll, Pane, playSound, readState, actedSinceWholeDraw, renderReply, replyText, S, scrollQuietly, setS, setSendErr, threadView, shownOf, store, swapIn, t, task, toast, tryCall, ui, worker, workerTask, skipSameHtml, userActed } from './ui/core';
 import { midPath } from '../shared/pathText';
 import type { Mention } from '../shared/types';
 import type { SideSec } from '../shared/sideRail';
@@ -50,16 +52,19 @@ import { bindThemeEdit } from './ui/themeEdit';
 import { applyFont, applyTheme, closeSettings, drawUpdate, filterPanes, glideAll, glideSoon, hostOnly, loadModels, markQuiet, openModelPicker, openSettings, openThemeList, openWorkspacePicker, pickSeg, previewFont, readSettingsForm, saveSettingsNow, saveSoon, showPane, syncAccRows, syncSlider, syncSoundRows, themeModeChanged } from './ui/settings';
 import { drawTelegram, telegramAction, telegramChange } from './ui/telegram';
 import { renderSleep, setSleep } from './ui/sleep';
+import { awaySeen, closeAwayPop, popOpen as awayPopOpen, renderAway, setAwayHours, setAwayOn, setAwayRule, toggleAwayPop } from './ui/away';
+import type { AwayChoice } from '../shared/awayMode';
 import { copyValue, folderThere, loadEditors, openFolder, openMenuHtml, revealLabel, rowOpenItems } from './ui/openWith';
 import { recheckFiles } from './ui/files';
 import { bindMarks, loadMarks, openMark, removeMark, toggleMark } from './ui/marks';
-import { besideKey, bindPanes, closePaneOf, keepPanes, openBesideOf, paneKey, renderPair, toggleBesideKey } from './ui/split';
+import { besideKey, bindPanes, closePaneOf, keepPanes, openBesideOf, paneKey, panesShown, renderPair, toggleBesideKey } from './ui/split';
 import { bindDiffKeys, foldAll, goTo, setLayout, setSeen, showFocused, startFileComment, toggleFold, watchDiffWidth } from './ui/diffView';
 import { closePublish, copyExport, exportMenuHtml, exportPartChanged, openPublish, publishGo, publishOpen, saveExport } from './ui/exportMd';
 import { closeSkillPr, openSkillPr, skillGo, skillNameTyped, skillPicked, skillPrOpen } from './ui/skillPr';
 import { applyPanels, bindSideRail, boardRail, closeDrawer, jumpTo, pingDecisions, hideUsagePop, hideUsageSoon, hoverUsage, renderAccountsOff, renderSidebar, renderUsage, showUsagePop, togglePanel, toggleUsagePin, usagePop } from './ui/sidebar';
 import { initResize } from './ui/resize';
-import { initTraySize } from './ui/tray';
+import { floatTray, initTraySize } from './ui/tray';
+import { followTop } from '../shared/trayRoom';
 import { initSwipe } from './ui/swipe';
 import { installStrips, stepStrip } from './ui/strip';
 import { initTip } from './ui/tip';
@@ -68,13 +73,92 @@ import { lastPress, selectionMark, watchPresses } from './ui/press';
 import { copiesSelection, opensLink } from '../shared/linkClick';
 import { cancelScriptEdit, editScript, pickScriptFolder, runScript, saveScript } from './ui/scripts';
 import { cancelPromptEdit, chatPreset, dropPreset, editPrompt, openPromptForm, pickPromptSetting, savePrompt, setPreset, setPromptPlan, slashTyped, usePrompt } from './ui/prompts';
-import { bindDock } from './ui/dock';
+import { bindDock, dock } from './ui/dock';
 import { bindTerm, hideTerm, newTermTab, openTerm, pickTermFolder, renderTerm, setTermView, term, toggleTerm } from './ui/terminal';
 import { clearPty, closeTab, closeTermFind, openTermFind, pty, ptyOn, restartTab, selectTab, termFindStep } from './ui/xterm';
 import { bindSide, closeSide, minimiseSide, openSide, pickSideFolder, pickSideModel, renderSide, setSideView, sideToDispatcher, sideToMemo, sq, toggleSide } from './ui/side';
 import { listRootOf, navItem, navItems, noteNav, rove, waitingStop } from './ui/panes';
 import { addDiffNote, archiveWorker, askRepoRemove, confirmCancel, confirmOk, olderLog, openCheckpoints, renderCancelDialog, renderComposerDecision, renderConfirmDialog, renderDiff, renderSession, renderWorkerInspector, renderWorkerList } from './ui/workers';
 import { canStop } from '../shared/canStop';
+
+/** Closes the top layer, as Escape does: a popover or menu, the palette, a dialog, the Settings sheet, the find bar. */
+function closeLayer(): boolean {
+  if (cmdk.open) { closePalette(); return true; }
+  if (pop.el) { closePop(true); return true; }
+  if (awayPopOpen()) { closeAwayPop(true); return true; }
+  const box = (['chat', 'ws'] as const).find((b) => cpopOpen(b));
+  if (box) { closeCpop(box); return true; }
+  if (shortcutsOpen()) { closeShortcuts(); return true; }
+  if (publishOpen()) { closePublish(); return true; }
+  if (botDlgOpen()) { closeBotDialog(); return true; }
+  if (skillPrOpen()) { closeSkillPr(); return true; }
+  if (shotOpen()) { closeShot(); return true; }
+  if (!$('#ctxmenu').hidden) { closeCtxMenu(true); return true; }
+  if (ui.cancelAsk) { ui.cancelAsk = null; renderCancelDialog(); return true; }
+  if (ui.confirmAsk) { ui.confirmAsk = null; renderConfirmDialog(); return true; }
+  if (usagePop.shown) {
+    // From inside the popover, the focus goes back to the rings without opening it again.
+    // Opened with the warning chip, it goes back to the chip.
+    const back = usagePop.pinned && !$('#usage-warn').hidden ? $('#usage-warn') : $('#usage');
+    if ($('#usage-pop').contains(document.activeElement)) { usagePop.quiet = true; back.focus(); usagePop.quiet = false; }
+    hideUsagePop();
+    return true;
+  }
+  if (ui.settingsShown && (ui.accRemove || ui.accMenu || ui.accRename)) { ui.accRemove = ui.accMenu = ui.accRename = null; openSettings(); return true; }
+  if (ui.settingsShown) { closeSettings(); return true; }
+  if (findOpen()) { closeFind(); return true; }
+  return false;
+}
+
+/** A layer is open over the window (closeLayer would close one). */
+function layerShown() {
+  return cmdk.open || !!pop.el || awayPopOpen() || cpopOpen('chat') || cpopOpen('ws') || !$('#dlg').hidden || !$('#ctxmenu').hidden || usagePop.shown || ui.settingsShown || findOpen();
+}
+
+/** Where the focus is, for Ctrl/Cmd+W (shared/closeKey.ts). */
+function closeWhere(el: Element | null): CloseWhere {
+  if (el?.closest('#dock')) return dock.tab === 'sq' ? 'side' : dock.tab === 'tm' ? 'terminal' : 'other';
+  // The right sidebar and its rail, while its panel shows.
+  if (el?.closest('.inspector, #ins-rail') && !ui.insMin) return 'inspector';
+  if (el?.closest('#wk-pair')) return 'pair';
+  if (el?.closest('#wk-session')) return 'session';
+  return 'other';
+}
+
+/** Ctrl/Cmd+W: closes the closable part with the focus (T-0313); the keys then go to the composer. */
+export function closeFocused() {
+  const tab = pty.view.tabs.find((x) => x.id === pty.active);
+  const a = closeAction({
+    layer: layerShown(),
+    where: closeWhere(document.activeElement),
+    split: panesShown(),
+    tabs: ptyOn() ? pty.view.tabs.length : 0,
+    tabLive: !!tab?.live,
+  });
+  switch (a.do) {
+    case 'layer': closeLayer(); return;
+    case 'side': minimiseSide(); return;
+    case 'terminal': hideTerm(); return;
+    case 'tab':
+      if (!tab) return;
+      if (a.ask) {
+        ui.confirmAsk = { title: t('term.closeAsk', { name: ptyLabel(tab) }), body: `<p>${esc(t('term.closeAskBody'))}</p>`, ok: t('term.stopClose'), action: 'pty-close', id: tab.id };
+        renderConfirmDialog();
+        return;
+      }
+      void closeTab(tab.id, true);
+      return;
+    case 'inspector':
+      if (!closeDrawer(false)) { if (!ui.insMin) togglePanel('ins'); }
+      focusComposer();
+      return;
+    case 'split':
+      closePaneOf(a.close);
+      $<HTMLTextAreaElement>('#ws-input').focus({ preventScroll: true });
+      return;
+    default:
+  }
+}
 
 /**
  * The message field of the view: the open Worker's in the Worker view, the Dispatcher's otherwise (the chat is shown
@@ -134,7 +218,7 @@ export function renderAll(force = false, parts: ReadonlySet<Part> | null = null)
   const focused = document.activeElement instanceof HTMLElement && document.activeElement.matches('[data-action]') ? document.activeElement : null;
   const focusKey = focused ? focusSelector(focused.tagName, focused.dataset) ?? '' : '';
   const focusRoot = focused?.closest<HTMLElement>('.sidebar, .view');
-  if (draw('frame')) { applyPanels(); renderSidebar(); renderSleep(); }
+  if (draw('frame')) { applyPanels(); renderSidebar(); renderSleep(); renderAway(); }
   if (draw('usage')) renderUsage();
   // The chat's line for every account switched off counts the queue too: drawn with any change (it writes only a change).
   renderAccountsOff();
@@ -308,6 +392,16 @@ async function clearOne(kind: 'result' | 'auto', id: string) {
  * Next (dir 1) or previous (dir -1) waiting decision: its card is selected and takes the focus, in the inbox (the
  * drawer opens when the window is narrow) or in the asking Worker's own panel. With nothing waiting, a toast says so.
  */
+/** Away mode on or off by the user (T-0316). Turned off, the digest of what happened leads the inbox, which is shown. */
+async function switchAway(on: boolean) {
+  await setAwayOn(on);
+  if (on) return;
+  ui.insTab = 'inbox';
+  if (ui.insMin) togglePanel('ins');
+  go({ view: 'chat' });
+  renderChatInspector();
+}
+
 export function goWaiting(dir: 1 | -1) {
   const id = waitingStop(dir);
   if (!id) { toast(t('next.none'), false, undefined, 'done'); return; }
@@ -339,6 +433,7 @@ export async function act(el: HTMLElement, e: Event) {
     }
     case 'shell-cwd': pickShellFolder(el); break;
     case 'shell-ask': toggleShellAsk(); break;
+    case 'shell-to': pickShellTo(el); break;
     case 'shell-stop': (el as HTMLButtonElement).disabled = true; void tryCall('shell:stop', id); break;
     case 'shell-fold': if (!ui.shellOpen.delete(id)) ui.shellOpen.add(id); renderChat(true); break;
     case 'shell-copy': {
@@ -480,6 +575,11 @@ export async function act(el: HTMLElement, e: Event) {
     case 'done-toggle': ui.doneOpen = !ui.doneOpen; store('oma.doneOpen', ui.doneOpen); renderSidebar(); break;
     case 'ins-toggle': togglePanel('ins'); break;
     case 'sleep-toggle': await setSleep(!S?.sleep?.armed); break;
+    // Away mode (T-0316): the strip's toggle opens its popover; the length and each rule's setting are set there.
+    case 'away-pop': toggleAwayPop(); break;
+    case 'away-hours': await setAwayHours(Number(el.dataset.v)); break;
+    case 'away-rule': await setAwayRule(el.dataset.rule ?? '', el.dataset.v as AwayChoice); break;
+    case 'away-seen': await awaySeen(); break;
     case 'sleep-cancel': await setSleep(false); break;
     case 'away-dismiss': setAway(null); renderChatInspector(); break;
     case 'cmdk-open': openPalette(); break;
@@ -1272,16 +1372,12 @@ export function bindComposer(box: Box, formSel: string, inputSel: string, send: 
   const sending = new Set<string>();
   const form = $<HTMLFormElement>(formSel);
   const input = $<HTMLTextAreaElement>(inputSel);
-  // The composer floats over the end of its thread, so the thread keeps that much room below the last message.
-  const host = form.parentElement!;
-  const thread = host.querySelector<HTMLElement>('.thread');
-  new ResizeObserver(() => {
-    const h = `${form.offsetHeight}px`;
-    if (host.style.getPropertyValue('--composer-h') === h) return;
-    const atEnd = !!thread && thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80;
-    host.style.setProperty('--composer-h', h);
-    if (thread && atEnd) scrollQuietly(thread, thread.scrollHeight);
-  }).observe(form);
+  // The composer and its decision tray float over the end of its thread, so the thread keeps that much room below the
+  // last message (ui/tray.ts).
+  floatTray(form);
+  // Its end: the last message just above the tray, if one is up.
+  const toEnd = (th: HTMLElement) => followTop(threadView(th), threadView(th), true);
+  const thread = form.parentElement!.querySelector<HTMLElement>('.thread');
   input.addEventListener('input', () => { if (box === 'chat') shellInput(input); autosize(input); updateSendButton(); historyTyped(box); slashTyped(box); mentionTyped(box); });
   // The list over the composer goes with the focus; a press on one of its rows keeps the focus here.
   input.addEventListener('blur', () => closeCpop(box));
@@ -1320,7 +1416,7 @@ export function bindComposer(box: Box, formSel: string, inputSel: string, send: 
     // Sending goes to the end of the thread, scrolled up or not, and follows what comes after it.
     if (thread) {
       if (box === 'chat') renderChat(true); else renderSession(true);
-      scrollQuietly(thread, thread.scrollHeight);
+      scrollQuietly(thread, toEnd(thread));
     }
     const err = await send(text, files, mentions);
     sending.delete(to);
@@ -1332,7 +1428,7 @@ export function bindComposer(box: Box, formSel: string, inputSel: string, send: 
     }
     setSendErr(box, err ?? '');
     if (err) return;
-    if (thread) scrollQuietly(thread, thread.scrollHeight);
+    if (thread) scrollQuietly(thread, toEnd(thread));
     if (!sh && ui.reply[box] === reply) { ui.reply[box] = null; renderReply(box); }
     // What was typed while it went stays.
     if (input.value === typed) input.value = '';
@@ -1442,6 +1538,7 @@ export function init() {
     const el = e.target as HTMLSelectElement;
     if (el.id === 'repo-step') syncPorts();
     if (el.dataset.change === 'sound-kind') syncSoundRows();
+    if (el.dataset.change === 'away-on') { await switchAway((el as unknown as HTMLInputElement).checked); return; }
     if (el.dataset.change === 'theme-mode') { themeModeChanged((el as unknown as HTMLInputElement).value); return; }
     if (el.dataset.change === 'export-part') { exportPartChanged(); return; }
     if (el.dataset.change === 'skill-pick') { skillPicked(el as unknown as HTMLInputElement); return; }
@@ -1508,6 +1605,7 @@ export function init() {
     navStep(e.button === 3 ? 'back' : 'forward', 'mouse');
   });
   ide.onNav((dir) => navStep(dir, 'os'));
+  ide.onCloseKey(closeFocused);
   // Liquid Glass pills follow every change of selection, however the control was updated.
   // Controls that follow their width (pills, compact tabs and button rows) are picked up as they appear.
   new MutationObserver(() => glideSoon(true)).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'aria-pressed', 'aria-checked', 'aria-selected', 'hidden'] });
@@ -1571,6 +1669,8 @@ export function init() {
   // Enter in an input runs the action named in data-enter.
   document.addEventListener('keydown', (e) => {
     const el = e.target as HTMLElement;
+    // Ctrl/Cmd+W closes what has the focus; the window catches it first (main/index.ts), this is for a page without it.
+    if (!e.isComposing && isCloseKey({ key: e.key, code: e.code, shift: e.shiftKey, control: e.ctrlKey, meta: e.metaKey, alt: e.altKey }, isMac ? 'darwin' : 'win32')) { e.preventDefault(); closeFocused(); return; }
     // Ctrl/Cmd+K opens the palette from anywhere, and closes it.
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyK') { e.preventDefault(); if (cmdk.open) closePalette(); else openPalette(); return; }
     // Ctrl/Cmd+F opens the same palette to find something said, with a short text selected on the page already in it.
@@ -1581,6 +1681,8 @@ export function init() {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'KeyI' && !ui.settingsShown && $('#dlg').hidden && !shotOpen()) { e.preventDefault(); goWaiting(e.shiftKey ? -1 : 1); return; }
     // Ctrl/Cmd+Shift+U: the usage popover, held open with the focus in it (T-0180), and closed again.
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'KeyU' && !ui.settingsShown && $('#dlg').hidden) { e.preventDefault(); toggleUsagePin(true); return; }
+    // Ctrl/Cmd+Shift+A turns Away mode on or off (T-0316).
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'KeyA' && S) { e.preventDefault(); void switchAway(!S.away?.on); return; }
     // Ctrl/Cmd+U: the file dialog for the composer on screen, as its + button.
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyU' && $('#dlg').hidden && !shotOpen()) { const box = fileTarget(); if (box) { e.preventDefault(); pickFiles(box); return; } }
     // Ctrl/Cmd+Shift+E: publish the open Worker's work (item 12A). Only on its screen, with nothing else on top.
@@ -1705,26 +1807,7 @@ export function init() {
     }
     // Escape closes one layer at a time, the top one first (L14).
     if (e.key === 'Escape') {
-      if (pop.el) { closePop(true); return; }
-      if (shortcutsOpen()) { closeShortcuts(); return; }
-      if (publishOpen()) { closePublish(); return; }
-      if (botDlgOpen()) { closeBotDialog(); return; }
-      if (skillPrOpen()) { closeSkillPr(); return; }
-      if (shotOpen()) { closeShot(); return; }
-      if (!$('#ctxmenu').hidden) { closeCtxMenu(true); return; }
-      if (ui.cancelAsk) { ui.cancelAsk = null; renderCancelDialog(); return; }
-      if (ui.confirmAsk) { ui.confirmAsk = null; renderConfirmDialog(); return; }
-      if (usagePop.shown) {
-        // From inside the popover, the focus goes back to the rings without opening it again.
-        // Opened with the warning chip, it goes back to the chip.
-        const back = usagePop.pinned && !$('#usage-warn').hidden ? $('#usage-warn') : $('#usage');
-        if ($('#usage-pop').contains(document.activeElement)) { usagePop.quiet = true; back.focus(); usagePop.quiet = false; }
-        hideUsagePop();
-        return;
-      }
-      if (ui.settingsShown && (ui.accRemove || ui.accMenu || ui.accRename)) { ui.accRemove = ui.accMenu = ui.accRename = null; openSettings(); return; }
-      if (ui.settingsShown) { closeSettings(); return; }
-      if (findOpen()) { closeFind(); return; }
+      if (closeLayer()) return;
       if (ui.memoDel) { askMemoDel(null); return; }
       if (ui.mergeAsk) { askMerge(null); return; }
       if (ui.diffDraft) { ui.diffDraft = null; const w = worker(ui.wSel); if (w) renderDiff(w); return; }

@@ -31,6 +31,7 @@ import { hasTray, showWindow, updateTray } from './tray';
 import { startUpdateCheck, holdInstallOnQuit } from './update';
 import { awakeHolder, shouldStayAwake } from '../shared/awake';
 import { autoSleep } from './sleep';
+import { away } from './away';
 import { destroyQuick, openQuick, releaseQuickKey, syncQuickKey } from './quick';
 import { QUICK_ARG } from '../shared/quickKey';
 import { fakeMode } from './fake';
@@ -46,6 +47,7 @@ import { beginRun, installCrashHandlers, noticeLastRun, watchWindow } from './cr
 import { lightsPosition, windowButtons, windowColors } from '../shared/theme';
 import { activeTheme, findTheme, lookOf } from '../shared/themes';
 import { nextZoomLevel, zoomKey } from '../shared/zoomKeys';
+import { isCloseKey } from '../shared/closeKey';
 import { SHOT_SCHEME } from '../shared/shots';
 import { serveShots } from './shots';
 import { keepWindowPlace, windowPlace } from './windowPlace';
@@ -210,7 +212,14 @@ function createWindow() {
   win.on('leave-full-screen', () => { if (mac && win) win.setWindowButtonPosition(lightsPosition(win.webContents.getZoomFactor())); sendFullScreen(); });
   win.webContents.on('did-finish-load', sendFullScreen);
   // Ctrl/Cmd with + or =, - and 0 zoom the page: the default menu's zoom in missed Ctrl+= and Ctrl++ (zoomKeys.ts).
+  // Ctrl/Cmd+W closes what has the focus in the page, never the window: caught before the menu's Close and before a
+  // terminal tab's shell (closeKey.ts).
   win.webContents.on('before-input-event', (e, input) => {
+    if (isCloseKey(input, process.platform)) {
+      e.preventDefault();
+      win?.webContents.send('close-key');
+      return;
+    }
     const k = zoomKey(input, process.platform);
     if (!k || !win) return;
     e.preventDefault();
@@ -242,6 +251,8 @@ async function boot() {
   // Questions and permission requests from the last run are withdrawn; Workers ask again as they continue.
   // The PR monitor's CI question has no Worker turn to ask it again, so it is waited for again instead.
   for (const d of [...store.data.decisions]) if (d.status === 'pending' && d.source !== 'dispatcher' && !resumeCiQuestion(d)) withdraw(d.id);
+  // Away mode watches new decisions from here on; a run whose time ran out while the app was closed ends now.
+  away.init();
   memoryEvents.on('synced', pushState);
   memoryEvents.on('pulled', () => dispatcher.refreshContext());
   await initMemory();
@@ -275,6 +286,7 @@ async function boot() {
   // Worker news worth a turn of its own: the Dispatcher starts one by itself.
   store.on('wake', () => dispatcher.wake());
   store.on('shell-done', () => dispatcher.shellDone());
+  shellRuns.onRelay((id, text, run) => workers.relayShell(id, text, run));
   onDecisionCreated((d) => {
     // Simple decisions carry their answers as buttons on the notification.
     const actions = notifyActions(d).map((a) => ({ text: 'key' in a.label ? t(a.label.key) : a.label.text, run: () => userAnswer(d.id, a.answer) }));
