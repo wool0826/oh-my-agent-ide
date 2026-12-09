@@ -172,9 +172,9 @@ export function receive(held: Held | null, msg: StateMsg): Received {
 }
 
 /** The panels of the window that draw from the state (app.ts renderAll). */
-export type Panel = 'frame' | 'usage' | 'dispatcher' | 'memSync' | 'cancel' | 'chat' | 'chatIns' | 'side' | 'term' | 'workers' | 'repos';
+export type Panel = 'frame' | 'usage' | 'dispatcher' | 'memSync' | 'cancel' | 'chat' | 'chatIns' | 'side' | 'term' | 'workers' | 'repos' | 'bots';
 
-const ALL: readonly Panel[] = ['frame', 'usage', 'dispatcher', 'memSync', 'cancel', 'chat', 'chatIns', 'side', 'term', 'workers', 'repos'];
+const ALL: readonly Panel[] = ['frame', 'usage', 'dispatcher', 'memSync', 'cancel', 'chat', 'chatIns', 'side', 'term', 'workers', 'repos', 'bots'];
 
 /**
  * Which panels read each part, with what they call. A panel is drawn again when a part it reads changed; a part
@@ -190,20 +190,22 @@ export const PART_PANELS: Record<Part, readonly Panel[]> = {
   preflightFailed: ['frame', 'chat'],
   fake: ['frame'],
   sleep: ['frame'],
+  away: ['frame', 'chat', 'chatIns'],
   update: ['frame'],
   accounts: ['frame', 'usage', 'chat', 'workers', 'cancel'],
   usageClock: ['frame', 'usage'],
-  workers: ['frame', 'chat', 'chatIns', 'workers', 'repos', 'cancel'],
-  tasks: ['frame', 'chat', 'chatIns', 'workers', 'repos', 'cancel'],
+  workers: ['frame', 'chat', 'chatIns', 'workers', 'repos', 'cancel', 'bots'],
+  tasks: ['frame', 'chat', 'chatIns', 'workers', 'repos', 'cancel', 'bots'],
   openTasks: ['frame'],
   mergeQueue: ['frame', 'chat', 'chatIns', 'workers'],
-  decisions: ['frame', 'chat', 'chatIns', 'workers'],
+  decisions: ['frame', 'chat', 'chatIns', 'workers', 'bots'],
   autoAnswers: ['chat', 'chatIns', 'workers'],
   memorySuggestions: ['chatIns'],
   chat: ['chat'],
   results: ['chatIns'],
   memos: ['chatIns'],
-  automations: ['chatIns'],
+  automations: ['chatIns', 'bots'],
+  bots: ['frame', 'bots'],
   scripts: ['chatIns'],
   prompts: ['chatIns'],
   runs: ['workers'],

@@ -22,10 +22,10 @@ import { stampHistory } from '../shared/retro';
 import { callers, moveLine, statusMoves } from '../shared/taskStatus';
 import { log } from './log';
 import { clearForeignPrs } from '../shared/prOwner';
-import type { Memo, Automation, MergeQueueEntry, SavedPrompt, ShellScript } from '../shared/types';
+import type { AwayRun, Memo, Automation, Bot, MergeQueueEntry, SavedPrompt, ShellScript } from '../shared/types';
 import type { ChatEv } from '../shared/chatEvents';
 import { replaceNote } from '../shared/directTurn';
-import type { AutoAnswer, ChatItem, ChatKind, Decision, LogPage, MemorySuggestion, Repo, Task, TaskStatus, Worker, WorkerLogItem } from '../shared/types';
+import type { AutoAnswer, ChatItem, ChatKind, Decision, LogPage, MemorySuggestion, Repo, ShellRelayLog, Task, TaskStatus, Worker, WorkerLogItem } from '../shared/types';
 
 export interface DispatcherState {
   sessionId: string | null; date: string | null; contextTokens: number; accountId: string | null;
@@ -58,6 +58,8 @@ export interface Data {
   memos?: Memo[];
   /** Automations (shared/automations.ts). Unset in state files saved before they existed. */
   automations?: Automation[];
+  /** Bots (shared/bots.ts). Unset in state files saved before they existed. */
+  bots?: Bot[];
   /** What each automation event watch saw on GitHub last (shared/automations.ts, freshEvents), by watch key. */
   autoSeen?: Record<string, string[]>;
   /** Saved shell scripts (shared/scripts.ts). Unset in state files saved before they existed. */
@@ -77,6 +79,8 @@ export interface Data {
    * (shared/history.ts restoreScreen) and the drafts not sent (shared/drafts.ts). Unset before they existed.
    */
   session?: { window?: unknown; screen?: unknown; drafts?: unknown };
+  /** Away mode (main/away.ts): the run going now, and the last one until the user marks its digest seen. */
+  away?: { on: AwayRun | null; last: AwayRun | null };
 }
 
 type ChatPage = { items: ChatItem[]; more: boolean };
@@ -436,8 +440,8 @@ class Store extends EventEmitter {
     return item;
   }
 
-  log(workerId: string, from: WorkerLogItem['from'], text: string, task?: string, fwd = false) {
-    const item: WorkerLogItem = { ts: nowIso(), from, text, ...(task ? { task } : {}), ...(fwd ? { fwd: true as const } : {}) };
+  log(workerId: string, from: WorkerLogItem['from'], text: string, task?: string, fwd = false, shell?: ShellRelayLog) {
+    const item: WorkerLogItem = { ts: nowIso(), from, text, ...(task ? { task } : {}), ...(fwd ? { fwd: true as const } : {}), ...(shell ? { shell } : {}) };
     ensureDir(paths().workerLogs);
     fs.appendFileSync(path.join(paths().workerLogs, `${workerId}.jsonl`), JSON.stringify(item) + '\n', 'utf8');
     this.emit('workerLog', workerId, item);

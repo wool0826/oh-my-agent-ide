@@ -1,0 +1,115 @@
+// End-to-end flows: Away mode (T-0316). The top strip's toggle and its popover, the decisions it settles while on,
+// what still waits for the user, and the digest when it ends. Fake agents and the fake Dispatcher judgment only.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { flow, waitFor } from './harness.mjs';
+
+const DEC = '#chat-tray .dec';
+const pending = (s) => s.decisions.filter((d) => d.status === 'pending');
+/** Ctrl+Shift+A, as the keyboard sends it (2 Ctrl, 8 Shift). */
+const awayKey = (app) => app.key('KeyA', 'A', 65, 2 | 8);
+
+flow('Away settles a plan, a worktree permission and a question; a force push waits; the digest lists both', {}, async (app) => {
+  // Off: the cup and its word, no count.
+  assert.equal(await app.evaluate("document.querySelector('#away-btn .al').textContent"), 'Away');
+  assert.equal(await app.evaluate("document.querySelector('#away-btn').classList.contains('on')"), false);
+  // The popover: the switch, the length, the policy, a three-way choice per always-ask rule (Wait by default), the locked kinds.
+  await app.click('#away-btn');
+  await app.until("!document.querySelector('#away-pop').hidden && !!document.querySelector('#away-on')", 'the Away popover');
+  const pop = await app.evaluate(`const p = document.querySelector('#away-pop'); return {
+    rules: [...p.querySelectorAll('.seg-ring[role="radiogroup"]')].length,
+    picked: [...p.querySelectorAll('[data-action="away-rule"][aria-checked="true"]')].map((b) => b.dataset.v),
+    locks: p.querySelectorAll('.ap-locks .pill').length,
+    ends: p.querySelector('[data-action="away-hours"][aria-checked="true"]').dataset.v,
+  };`);
+  assert.deepEqual(pop, { rules: 6, picked: ['wait', 'wait', 'wait', 'wait', 'wait'], locks: 6, ends: '0' });
+  // The chosen segment is a ring, with nothing filled under its text.
+  const look = await app.evaluate(`const b = getComputedStyle(document.querySelector('[data-action="away-rule"][aria-checked="true"]')); return { bg: b.backgroundColor, ring: b.boxShadow };`);
+  assert.equal(look.bg, 'rgba(0, 0, 0, 0)');
+  assert.match(look.ring, /inset/);
+  await app.click('#away-on');
+  await app.until("window.ide.call('state').then((s) => !!s.away?.on)", 'Away on');
+  await app.key('Escape', 'Escape', 27);
+  await app.until("document.querySelector('#away-pop').hidden", 'the popover closed');
+  await app.until("document.querySelector('#away-btn').classList.contains('on')", 'the indigo pill');
+  assert.equal(await app.evaluate("document.querySelector('#away-btn .al').textContent"), 'Away');
+
+  await app.say(['@fake task - Tidy the notes', '@@fake plan WHAT: tidy the notes\\nHOW: one pass\\nOUTPUT: a notes folder',
+    '@@fake permission mkdir -p out/notes', '@@fake ask Which file name? | notes.md | todo.md',
+    '@@fake permission git push --force origin feature', '@@fake result Tidied the notes.'].join('\n'));
+  // The force push is locked: its card is in the tray as usual.
+  await app.until(`!!document.querySelector('${DEC}')`, 'the force push card');
+  assert.match(await app.evaluate(`document.querySelector('${DEC}').innerText`), /force/i);
+  let s = await app.state();
+  const held = pending(s);
+  assert.equal(held.length, 1);
+  assert.deepEqual(s.away.on.held, [held[0].id]);
+  // Three were settled: the plan and the mkdir by the rules, the question by the Dispatcher with its reason.
+  assert.deepEqual(s.away.on.handled.map((e) => [e.source, e.by, e.answer]), [['plan', 'rule', 'allow'], ['permission', 'rule', 'allow'], ['question', 'dispatcher', 'notes.md']]);
+  assert.match(s.away.on.handled[2].reason, /Fake judgment/);
+  const answered = s.decisions.filter((d) => d.status === 'answered');
+  assert.deepEqual(answered.map((d) => d.away?.by), ['rule', 'rule', 'dispatcher']);
+  await app.until("document.querySelector('#away-btn .n').textContent === '3'", 'the count badge');
+  const wid = s.workers[0].id;
+  const log = await app.workerLog(wid);
+  assert.match(log, /Away · settled by rule: \$ mkdir -p out\/notes → Allow/);
+  assert.match(log, /Away · the Dispatcher decided: Which file name\? → notes\.md \(Fake judgment/);
+  assert.match(log, /Answer: notes\.md/);
+
+  // Off from the keyboard: the digest leads the inbox.
+  await awayKey(app);
+  await app.until("!!document.querySelector('#sec-awm')", 'the return digest');
+  s = await app.state();
+  assert.equal(s.away.on, null);
+  const digest = await app.evaluate(`const d = document.querySelector('#sec-awm'); return {
+    head: d.querySelector('.ins-h b').textContent, groups: [...d.querySelectorAll('.awm-gh b')].map((x) => x.textContent),
+    rows: d.querySelectorAll('.awm-row').length, why: [...d.querySelectorAll('.awm-why')].map((x) => x.textContent),
+    open: d.querySelectorAll('.awm-row [data-action="open-worker"]').length,
+  };`);
+  assert.deepEqual(digest, { head: 'While you were away', groups: ['Waiting · 1', 'Handled · 3'], rows: 3, why: ['Fake judgment: the first option fits the task.'], open: 3 });
+  // The waiting one opens in the decision tray, where it is answered as always.
+  await app.click('#sec-awm [data-action="goto-decision"]');
+  await app.until(`!!document.querySelector('${DEC}.sel')`, 'the held card selected');
+  await app.click(`${DEC} [data-action="answer"][data-val="deny"]`);
+  await app.until("window.ide.call('state').then((s) => s.tasks.some((t) => t.status === 'done'))", 'the task done');
+  await app.until("document.querySelector('#sec-awm .awm-gh b')?.textContent === 'Waiting · 0'", 'nothing waits');
+  await app.click('#sec-awm [data-action="away-seen"]');
+  await app.until("!document.querySelector('#sec-awm')", 'the digest gone');
+  assert.equal((await app.state()).away.last, null);
+});
+
+flow('Away keeps its length and rule choices, holds over a restart, and ends when its time is up', {}, async (app) => {
+  await app.click('#away-btn');
+  await app.until("!!document.querySelector('#away-pop [data-action=\"away-hours\"]')", 'the Away popover');
+  await app.click('#away-pop [data-action="away-hours"][data-v="1"]');
+  await app.click('#away-pop [data-action="away-rule"][data-rule="ask.pushMain"][data-v="allow"]');
+  await app.until(`window.ide.call('state').then((s) => s.settings.awayHours === 1 && s.settings.awayRules['ask.pushMain'] === 'allow')`, 'the choices saved');
+  await app.until(`document.querySelector('#away-pop [data-rule="ask.pushMain"][data-v="allow"]')?.getAttribute('aria-checked') === 'true'`, 'the choice ringed');
+  await app.click('#away-on');
+  await app.until("window.ide.call('state').then((s) => !!s.away?.on?.until)", 'Away on for an hour');
+  await app.until("!!document.querySelector('#away-pop .pp-hd small')", 'the time left');
+  // The rule set to Allow lets a push to main through without a card.
+  await app.say('@fake task - Ship the fix\n@@fake permission git push origin main\n@@fake result Pushed.');
+  await app.until("window.ide.call('state').then((s) => s.tasks.some((t) => t.status === 'done'))", 'the task done');
+  let s = await app.state();
+  assert.equal(pending(s).length, 0);
+  assert.deepEqual(s.away.on.handled.map((e) => [e.code, e.by]), [['$ git push origin main', 'rule']]);
+
+  // What the app finds after a restart is what it saved: wait for the run on disk.
+  const saved = path.join(app.home, 'data', 'state.json');
+  const onDisk = () => { try { return JSON.parse(fs.readFileSync(saved, 'utf8')).away?.on?.handled?.length ?? 0; } catch { return 0; } };
+  await waitFor(() => onDisk() === 1, 'The Away run was never saved');
+  await app.restart();
+  await app.until("document.querySelector('#away-btn')?.classList.contains('on')", 'still away after the restart');
+  s = await app.state();
+  assert.equal(s.away.on.handled.length, 1);
+  assert.equal(s.settings.awayRules['ask.pushMain'], 'allow');
+  await app.until("document.querySelector('#away-btn .n').textContent === '1'", 'the count kept');
+
+  // Its hour is up: it ends by itself and the digest is there.
+  await app.evaluate("await window.ide.call('e2e:awayExpire'); return 1;");
+  await app.until("!!document.querySelector('#sec-awm')", 'the return digest');
+  assert.equal(await app.evaluate("document.querySelector('#away-btn').classList.contains('on')"), false);
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#sec-awm .awm-gh b')].map((x) => x.textContent);"), ['Waiting · 0', 'Handled · 1']);
+});

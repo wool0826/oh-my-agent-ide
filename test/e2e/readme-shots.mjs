@@ -141,7 +141,7 @@ flow('README: the main window, the Workers side by side, the board and the palet
   await save(app, 'workers-side-by-side');
 
   // The board.
-  await app.key('Digit5', '5', 53, MOD);
+  await app.key('Digit6', '6', 54, MOD);
   await app.until("!document.getElementById('board-main').hidden && document.querySelectorAll('#board-main .bcard').length >= 4", 'the board');
   await save(app, 'task-board');
   await app.click('button[data-v="chat"]');

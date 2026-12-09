@@ -47,6 +47,7 @@ export const en = {
 
   // navigation
   'nav.chat': 'Chat',
+  'nav.bots': 'Bots',
   'nav.repo': 'Repositories',
   'nav.memory': 'Memory',
   'nav.board': 'Board',
@@ -246,6 +247,7 @@ export const ko: Record<keyof typeof en, string> = {
   'jump.new': '새 메시지 {n}개',
 
   'nav.chat': '대화',
+  'nav.bots': '봇',
   'nav.repo': '저장소',
   'nav.memory': '메모리',
   'nav.board': '보드',

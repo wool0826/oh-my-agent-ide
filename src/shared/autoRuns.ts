@@ -2,8 +2,11 @@
 // as the Dispatcher keeps where a turn's words go (dispatcher.ts remoteTurn): for the turn in progress, for the input
 // queued behind it, and for what a usage limit held back. Pure: dispatcher.ts feeds it and tells what it gives back.
 
-/** One automation firing: which automation, its chat message (`run`), and when it fired as the computer shows it. */
-export interface AutoRun { id: string; title: string; run: string; at: string }
+/**
+ * One automation firing: which automation, its chat message (`run`), and when it fired as the computer shows it.
+ * `bot`: the bot the automation is a trigger of (shared/bots.ts), whose tasks the turn makes.
+ */
+export interface AutoRun { id: string; title: string; run: string; at: string; bot?: string }
 /** A run whose turn ended: what the Dispatcher said in it, and whether the turn ended well. */
 export interface RunDone extends AutoRun { ok: boolean; text: string }
 
@@ -25,6 +28,9 @@ export class AutoRuns {
 
   /** The turn in progress answers at least one run. */
   get active() { return this.current.length > 0; }
+
+  /** The bots whose runs the turn in progress answers. */
+  bots(): string[] { return this.current.flatMap((r) => (r.bot ? [r.bot] : [])); }
 
   /** Something the Dispatcher said in the turn in progress. */
   text(t: string) { if (this.current.length && t.trim()) this.said.push(t.trim()); }

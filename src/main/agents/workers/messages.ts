@@ -13,15 +13,19 @@ import type { FeedbackKind, WorkerManager, WorkerSession } from '../workers';
 import { lastTask } from '../../../shared/currentTask';
 import { directAfter } from '../../../shared/directTurn';
 import { isLocalRepo, localTaskLines } from '../../../shared/localRepo';
+import { SHELL_RESULT_TAG } from '../../../shared/shellRelay';
 import { waitsForSlot } from '../../../shared/slots';
 import { reopenNote, reopenSteps, stepView } from '../../../shared/steps';
 import { canReopen, setStatus } from '../../../shared/taskStatus';
-import type { Task, Worker } from '../../../shared/types';
+import type { ShellRelayLog, Task, Worker } from '../../../shared/types';
 import { skillsTaskLine } from '../../../shared/skills';
 import { skillsWhere } from '../../skills';
 import { restoreWorker } from './archive';
 import { hasSlot, hold, startTask, waitForSlot } from './queue';
 import { checkpoint } from './results';
+
+/** A question from the Dispatcher, or a "!" result passed on: a note, not a follow-up, so it reopens no task. */
+const isNote = (msg: string) => msg.startsWith(QUESTION_TAG) || msg.startsWith(SHELL_RESULT_TAG);
 
 export function taskMessage(m: WorkerManager, w: Worker, task: Task) {
   const repo = task.repo ? store.repo(task.repo) : null;
@@ -75,7 +79,7 @@ export function deliver(m: WorkerManager, w: Worker, s: WorkerSession, msgs: str
     }
     if (!out.length) out.push(slot ? SLOT_FREE_MSG : LIMIT_RESET_MSG);
   }
-  if (out.some((msg) => !msg.startsWith(QUESTION_TAG))) reopenLast(m, w);
+  if (out.some((msg) => !isNote(msg))) reopenLast(m, w);
   out.forEach((msg, i) => s.send(i ? msg : withNotes(m, w, msg)));
   m.touch(w);
 }
@@ -114,12 +118,30 @@ export async function send(m: WorkerManager, workerId: string, from: 'user' | 'd
   return how;
 }
 
+/**
+ * A "!" run's result the Dispatcher passes on (T-0314; the text is shared/shellRelay.ts relayMessage). A Worker
+ * archived or removed meanwhile is not brought back for it: `gone`, and the Dispatcher alone has it. A busy Worker
+ * gets it after its turn, as any message; one waiting for a slot or a usage limit has it held (`held`).
+ */
+export function relayShell(m: WorkerManager, workerId: string, text: string, shell: ShellRelayLog): 'sent' | 'held' | 'gone' {
+  const w = store.worker(workerId);
+  if (!w || w.status === 'archived') return 'gone';
+  // What the turn makes of it is the Dispatcher's to hear, not the user's alone.
+  m.direct.delete(w.id);
+  store.log(w.id, 'dispatcher', text, undefined, false, shell);
+  const how = post(m, w, text);
+  // With no task to report on, what the turn says goes back to the Dispatcher as an update.
+  if (how === 'sent' && !m.currentTask(w)) m.replyOwed.add(w.id);
+  store.changed();
+  return how === 'sent' ? 'sent' : 'held';
+}
+
 /** Route a message to a Worker: now, or held until its task gets a slot or a usage limit resets. */
 export function post(m: WorkerManager, w: Worker, msg: string): 'sent' | 'slot' | 'limit' {
   // Its task waits for a slot: the message goes out when the task starts. Work in progress is never held for one.
   const cur = m.currentTask(w);
   // A follow-up that reopens the last task starts work like a new task does, so it needs a free slot as well.
-  const reopens = !cur && !msg.startsWith(QUESTION_TAG) && !hasSlot(m, w) ? reopenLast(m, w) : null;
+  const reopens = !cur && !isNote(msg) && !hasSlot(m, w) ? reopenLast(m, w) : null;
   if (reopens) {
     waitForSlot(m, w, reopens, msg);
     return 'slot';

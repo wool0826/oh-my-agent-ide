@@ -24,12 +24,13 @@
 
   <header class="toolbar drag">
     <span class="seg seg-glass nodrag" id="views" role="tablist" aria-label="Views" data-i18n-aria="aria.views">
-      <button role="tab" data-v="chat" aria-selected="true" tabindex="0" aria-label="Chat" data-i18n-aria="nav.chat"><svg class="sym vic" aria-hidden="true"><use href="#s-chat"/></svg><span class="vl" data-i18n="nav.chat">Chat</span></button><button role="tab" data-v="worker" aria-selected="false" tabindex="-1" aria-label="Worker"><svg class="sym vic" aria-hidden="true"><use href="#s-cpu"/></svg><span class="vl">Worker</span></button><button role="tab" data-v="repo" aria-selected="false" tabindex="-1" aria-label="Repositories" data-i18n-aria="nav.repo"><svg class="sym vic" aria-hidden="true"><use href="#e-repo"/></svg><span class="vl" data-i18n="nav.repo">Repositories</span></button><button role="tab" data-v="memory" aria-selected="false" tabindex="-1" aria-label="Memory" data-i18n-aria="nav.memory"><svg class="sym vic" aria-hidden="true"><use href="#e-memory"/></svg><span class="vl" data-i18n="nav.memory">Memory</span></button><button role="tab" data-v="board" aria-selected="false" tabindex="-1" aria-label="Board" data-i18n-aria="nav.board"><svg class="sym vic" aria-hidden="true"><use href="#s-side-q"/></svg><span class="vl" data-i18n="nav.board">Board</span></button>
+      <button role="tab" data-v="chat" aria-selected="true" tabindex="0" aria-label="Chat" data-i18n-aria="nav.chat"><svg class="sym vic" aria-hidden="true"><use href="#s-chat"/></svg><span class="vl" data-i18n="nav.chat">Chat</span></button><button role="tab" data-v="worker" aria-selected="false" tabindex="-1" aria-label="Worker"><svg class="sym vic" aria-hidden="true"><use href="#s-cpu"/></svg><span class="vl">Worker</span></button><button role="tab" data-v="bots" aria-selected="false" tabindex="-1" aria-label="Bots" data-i18n-aria="nav.bots"><svg class="sym vic" aria-hidden="true"><use href="#s-bot"/></svg><span class="vl" data-i18n="nav.bots">Bots</span></button><button role="tab" data-v="repo" aria-selected="false" tabindex="-1" aria-label="Repositories" data-i18n-aria="nav.repo"><svg class="sym vic" aria-hidden="true"><use href="#e-repo"/></svg><span class="vl" data-i18n="nav.repo">Repositories</span></button><button role="tab" data-v="memory" aria-selected="false" tabindex="-1" aria-label="Memory" data-i18n-aria="nav.memory"><svg class="sym vic" aria-hidden="true"><use href="#e-memory"/></svg><span class="vl" data-i18n="nav.memory">Memory</span></button><button role="tab" data-v="board" aria-selected="false" tabindex="-1" aria-label="Board" data-i18n-aria="nav.board"><svg class="sym vic" aria-hidden="true"><use href="#s-side-q"/></svg><span class="vl" data-i18n="nav.board">Board</span></button>
     </span>
     <button class="tbtn wide nodrag" id="next-btn" data-action="next-waiting" hidden><span class="ic k-ask" aria-hidden="true"><svg><use href="#g-ask"/></svg></span><span class="n" id="next-count"></span></button>
     <button class="tbtn nodrag" id="cmdk-btn" data-action="cmdk-open" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#s-search"/></svg></button>
     <button class="uchip nodrag" id="usage-warn" data-action="usage-warn" aria-haspopup="dialog" aria-expanded="false" aria-controls="usage-pop" hidden></button>
     <div class="usage nodrag" id="usage" tabindex="0" role="img" aria-label="Usage per account" aria-describedby="usage-pop"></div>
+    <button class="awaybtn nodrag" id="away-btn" data-action="away-pop" aria-haspopup="dialog" aria-expanded="false" aria-controls="away-pop"><svg aria-hidden="true"><use href="#s-coffee"/></svg><span class="al"></span><span class="n" hidden></span></button>
     <button class="tbtn nodrag" id="sleep-btn" data-action="sleep-toggle" aria-pressed="false"><svg aria-hidden="true"><use href="#s-moon"/></svg></button>
     <button class="tbtn nodrag" id="ins-toggle" data-action="ins-toggle"><svg aria-hidden="true"><use href="#s-side-r"/></svg></button>
     <!-- Last in the Tab order: it takes the focus only to show its tooltip (K1). -->
@@ -128,6 +129,9 @@
   </main>
   <aside class="inspector view" aria-label="Right sidebar" data-i18n-aria="ins.tabs" data-view="worker" id="wk-ins" hidden></aside>
 
+  <!-- bots (T-0317): the list and the selected bot's home; no right sidebar of its own -->
+  <main class="content view" data-view="bots" id="bots-main" aria-label="Bots" data-i18n-aria="nav.bots" hidden></main>
+
   <!-- repositories -->
   <main class="content view" data-view="repo" id="repo-main" aria-label="Repositories" data-i18n-aria="nav.repo" hidden></main>
   <aside class="inspector view" aria-label="Right sidebar" data-i18n-aria="ins.tabs" data-view="repo" id="repo-ins" hidden></aside>
@@ -147,6 +151,7 @@
 
 <div class="settings-win" id="sheet" role="dialog" aria-modal="true" hidden></div>
 <div class="menu ctxmenu" id="ctxmenu" role="menu" hidden></div>
+<div class="menu away-pop" id="away-pop" role="dialog" aria-labelledby="away-pop-t" hidden></div>
 <div class="upop" id="usage-pop" role="dialog" aria-label="Usage per account" data-i18n-aria="usage.dialog" hidden></div>
 <div id="dlg" hidden></div>
 <div id="cmdk" hidden></div>

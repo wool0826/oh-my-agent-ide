@@ -1186,7 +1186,7 @@ table.t td code { white-space: nowrap; }
     $('#radius-scale').innerHTML = Object.keys(DS.scale.radius).map(function (k) {
       return '<div class="flexcol" style="gap:6px;width:120px"><span class="radbox" style="border-radius:var(--radius-' + k + ')">' + DS.scale.radius[k] + '</span><code>--radius-' + k + '</code><span class="note">' + R[k] + '</span></div>';
     }).join('');
-    var E = { 'shadow-1': 'Segment thumb, switch knob, slider knob', 'shadow-2': 'Toolbar capsules (tab pill, usage)', 'shadow-3': 'Panels, composer, toast', 'shadow-4': 'Menus, popovers', 'shadow-5': 'Dialogs' };
+    var E = { 'shadow-1': 'Segment thumb, switch knob, slider knob', 'shadow-2': 'Toolbar capsules (tab pill, usage)', 'shadow-3': 'Panels, composer, toast', 'shadow-4': 'Menus, popovers', 'shadow-5': 'Dialogs', 'shadow-up': 'Decision tray over the chat (top edge)' };
     $('#elev-scale').innerHTML = Object.keys(E).map(function (k, i) {
       return '<div class="elev" style="box-shadow:var(--' + (i > 2 ? 'rim-strong' : 'rim') + '), var(--' + k + ')"><b style="color:var(--text-primary);font-size:var(--fs-caption)">--' + k + '</b>' + E[k] + '</div>';
     }).join('') + '<div class="elev" style="box-shadow:var(--rim-subtle)"><b style="color:var(--text-primary);font-size:var(--fs-caption)">--rim-subtle</b>Hairline only</div><div class="elev" style="box-shadow:var(--rim)"><b style="color:var(--text-primary);font-size:var(--fs-caption)">--rim</b>Cards, controls, panels</div><div class="elev" style="box-shadow:var(--rim-strong)"><b style="color:var(--text-primary);font-size:var(--fs-caption)">--rim-strong</b>Floating glass, thumbs</div>';

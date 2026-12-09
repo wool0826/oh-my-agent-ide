@@ -72,3 +72,13 @@ test('autoRuns: a closed session forgets every run', () => {
   r.deliver(null, false);
   assert.deepEqual(r.end(true, false), []);
 });
+
+test('autoRuns: the bots of the turn are those of the runs it answers, not of the runs queued behind it', () => {
+  const r = new AutoRuns();
+  r.deliver({ ...run(1), bot: 'b1' }, false);
+  r.deliver(run(2), false);
+  r.deliver({ ...run(3), bot: 'b2' }, true);
+  assert.deepEqual(r.bots(), ['b1']);
+  r.end(true, true);
+  assert.deepEqual(r.bots(), ['b2']);
+});

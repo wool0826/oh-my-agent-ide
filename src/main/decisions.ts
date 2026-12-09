@@ -1,6 +1,7 @@
 import { store } from './store';
 import { nowIso, uid } from './util';
 import type { Decision } from '../shared/types';
+import type { AwayAct } from '../shared/awayMode';
 import { withPermission } from '../shared/retro';
 
 type Waiter = (answer: string) => void;
@@ -27,11 +28,21 @@ export function onChatAnswer(fn: (id: string, ans: string) => void) { inChat = f
 /** The user answered a Dispatcher card in the chat (shared/chatAnswer.ts). */
 export function answerInChat(id: string, ans: string) { inChat(id, ans); }
 
-export function createDecision(d: Omit<Decision, 'id' | 'status' | 'answer' | 'createdAt' | 'answeredAt'>): Decision {
+/**
+ * Away mode (main/away.ts) sees each new decision first, with the tool call it is about when there is one. It returns
+ * true when it settles the decision itself or tells about it later with `releaseDecision`; nothing is told now.
+ */
+type Gate = (d: Decision, act: AwayAct | null) => boolean;
+let gate: Gate = () => false;
+export function gateDecisions(fn: Gate) { gate = fn; }
+/** A decision Away held back goes to the user after all: the notification, the sound, the phone. */
+export function releaseDecision(d: Decision) { if (d.status === 'pending') onNew(d); }
+
+export function createDecision(d: Omit<Decision, 'id' | 'status' | 'answer' | 'createdAt' | 'answeredAt'>, act: AwayAct | null = null): Decision {
   const dec: Decision = { ...d, id: uid(), status: 'pending', answer: null, createdAt: nowIso(), answeredAt: null };
   store.data.decisions.push(dec);
   store.changed();
-  onNew(dec);
+  if (!gate(dec, act)) onNew(dec);
   return dec;
 }
 
@@ -41,8 +52,13 @@ export function ask(d: Omit<Decision, 'id' | 'status' | 'answer' | 'createdAt' |
   return waitFor(createDecision(d).id, signal);
 }
 
-/** Wait for the answer to a pending decision, such as one kept over a restart. If the signal aborts, withdraw it. */
+/**
+ * Wait for the answer to a pending decision, such as one kept over a restart. If the signal aborts, withdraw it.
+ * One settled already (Away answered it as it came in) gives its answer at once.
+ */
 export function waitFor(id: string, signal?: AbortSignal): Promise<string> {
+  const done = store.data.decisions.find((x) => x.id === id && x.status === 'answered');
+  if (done) return Promise.resolve(done.answer ?? '');
   return new Promise((resolve, reject) => {
     const gone = () => {
       waiters.delete(id);
@@ -55,7 +71,8 @@ export function waitFor(id: string, signal?: AbortSignal): Promise<string> {
   });
 }
 
-export function answer(id: string, ans: string) {
+/** `late`: with no one waiting (the app restarted), the answer is handed on; Away's answer as a decision comes in is not. */
+export function answer(id: string, ans: string, late = true) {
   const d = store.data.decisions.find((x) => x.id === id);
   if (!d || d.status !== 'pending') return null;
   d.status = 'answered';
@@ -69,7 +86,7 @@ export function answer(id: string, ans: string) {
   const w = waiters.get(id);
   waiters.delete(id);
   if (w) w(ans);
-  else onLate(d);
+  else if (late) onLate(d);
   return d;
 }
 

@@ -149,6 +149,8 @@ export const themes = {
     danger: '{ref.red.400}', 'danger-text': '{ref.red.300}', 'danger-soft': 'rgba(255, 74, 64, .14)', 'danger-solid': '{ref.red.600}',
     'danger-fill-top': '#dc3027', 'danger-fill-bottom': '#c0221a', 'danger-glow': 'rgba(229, 50, 42, .45)',
     review: '{ref.purple.400}', 'review-text': '{ref.purple.300}', 'review-soft': 'rgba(196, 99, 243, .14)',
+    // Away mode (T-0316): the top strip's pill while it is on.
+    away: '{ref.indigo.400}', 'away-text': '{ref.indigo.300}', 'away-soft': 'rgba(94, 92, 230, .2)',
     'neutral-soft': 'rgba(255, 255, 255, .08)',
     // agent states and kinds (glyph colors; 3:1 against panels). state-ask is the fork glyph's line and a fill with
     // text-on-ask on it (pill, badge): "needs you" is told from running (a blue arc) and from an error (red) by its shape.
@@ -220,6 +222,7 @@ export const themes = {
     danger: '{ref.red.500}', 'danger-text': '{ref.red.700}', 'danger-soft': 'rgba(255, 59, 48, .12)', 'danger-solid': '{ref.red.600}',
     'danger-fill-top': '#dc3027', 'danger-fill-bottom': '#c0221a', 'danger-glow': 'rgba(212, 42, 32, .3)',
     review: '{ref.purple.500}', 'review-text': '{ref.purple.700}', 'review-soft': 'rgba(175, 82, 222, .12)',
+    away: '{ref.indigo.500}', 'away-text': '{ref.indigo.700}', 'away-soft': 'rgba(88, 86, 214, .14)',
     'neutral-soft': 'rgba(0, 0, 0, .06)',
     'state-ask': '{ref.blue.600}', 'text-on-ask': '{ref.gray.0}', 'state-run': '{ref.blue.600}', 'state-review': '{ref.purple.600}', 'state-wait': '{ref.orange.600}',
     'state-done': '{ref.green.600}', 'state-idle': '{ref.gray.500}', 'state-error': '{ref.red.600}',
@@ -252,6 +255,7 @@ export const effects = {
     'shadow-3': '0 18px 40px -14px rgba(0, 0, 0, .6), 0 2px 8px rgba(0, 0, 0, .16)',
     'shadow-4': '0 24px 48px -12px rgba(0, 0, 0, .7)',
     'shadow-5': '0 30px 70px -20px rgba(0, 0, 0, .8)',
+    'shadow-up': '0 -12px 32px -12px rgba(0, 0, 0, .55)',
   },
   light: {
     'rim-subtle': 'inset 0 0 0 .5px rgba(0, 0, 0, .06)',
@@ -264,6 +268,7 @@ export const effects = {
     'shadow-3': '0 18px 40px -16px rgba(0, 0, 0, .2), 0 2px 8px rgba(0, 0, 0, .05)',
     'shadow-4': '0 24px 48px -12px rgba(0, 0, 0, .24)',
     'shadow-5': '0 30px 70px -20px rgba(0, 0, 0, .32)',
+    'shadow-up': '0 -12px 32px -14px rgba(0, 0, 0, .18)',
   },
 };
 
@@ -306,6 +311,7 @@ export const pairs = [
   ...text('warning-text', [...CARDS, ...softOn('warning-soft')]),
   ...text('success-text', [...CARDS, ...softOn('success-soft')]),
   ...text('review-text', [...CARDS, ...softOn('review-soft')]),
+  ...text('away-text', softOn('away-soft'), 'The Away pill on the top strip.'),
   ...text('accent-text', [...CARDS, ...softOn('accent-soft')]),
   ...text('text-secondary', softOn('neutral-soft'), 'Neutral pill.'),
   ...text('diff-add-text', [['add line in card', [...CARD_ON_CANVAS, 'diff-add-bg']]]),

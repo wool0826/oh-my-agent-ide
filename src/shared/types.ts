@@ -211,6 +211,8 @@ export interface Task {
   rerunOf?: string | null;
   /** It was judged for a lesson card once (shared/lessons.ts); never again. */
   lessonChecked?: boolean;
+  /** The bot whose run created it (shared/bots.ts); its Bot Home lists it. */
+  botId?: string | null;
 }
 
 /** A task in progress whose branch already changes files a new task's prompt names. */
@@ -305,6 +307,50 @@ export interface Decision {
   kind?: 'ci';
   /** dispatcher: its chat messages from the turn that posted it; a reply to one answers it (shared/chatAnswer.ts). */
   msgs?: string[];
+  /** Settled while the user was away (shared/awayMode.ts): by the policy as it stands, or judged by the Dispatcher with its reason. */
+  away?: AwayMark | null;
+}
+
+/** Who settled a decision while the user was away. `judging`: the Dispatcher is deciding it now. */
+export interface AwayMark {
+  by: 'rule' | 'dispatcher';
+  reason?: string | null;
+  judging?: boolean;
+}
+
+/** One decision settled while the user was away, kept for the return digest (shared/awayMode.ts). */
+export interface AwayEntry {
+  /** The decision's id. */
+  id: string;
+  source: Decision['source'];
+  workerId: string | null;
+  taskId: string | null;
+  title: string;
+  code: string | null;
+  at: string;
+  by: 'rule' | 'dispatcher';
+  answer: string;
+  /** The Dispatcher's one-line reason, for a judged decision. */
+  reason: string | null;
+}
+
+/** One stretch of Away: when it began and ends, what was settled and what was held for the user. */
+export interface AwayRun {
+  since: string;
+  /** When it ends by itself; null: when the user turns it off. */
+  until: string | null;
+  /** When it ended; unset while it runs. */
+  endedAt?: string | null;
+  handled: AwayEntry[];
+  /** Decisions that came in and wait for the user. */
+  held: string[];
+}
+
+/** Away mode for the window: the run now, the last one not yet marked seen, and whether a usage limit pauses it. */
+export interface AwayView {
+  on: AwayRun | null;
+  last: AwayRun | null;
+  paused: boolean;
 }
 
 /** Why a decision needs the user, in one or two short sentences. */
@@ -414,6 +460,22 @@ export interface ShellRun {
   script?: string;
   /** When it ends, the Dispatcher takes a turn for its result (Settings shellAsk when it started); else it goes with the next message. */
   ask?: boolean;
+  /** Where its result goes when it ends (shared/shellRelay.ts): a Worker's id (and the Dispatcher), 'dispatcher' or 'none'. */
+  to?: string;
+  /** The Worker it went to as it ended: given (`sent`), held for a slot or a usage limit, or `gone` (archived meanwhile). */
+  relay?: { worker: string; state: 'sent' | 'held' | 'gone' };
+}
+
+/** A "!" run's result as a Worker's conversation shows it (shared/shellRelay.ts relayLog). */
+export interface ShellRelayLog {
+  cmd: string;
+  repo: string;
+  code: number | null;
+  ms: number;
+  /** Its last lines. */
+  out: string;
+  lines: number;
+  script?: string;
 }
 
 export interface ChatItem {
@@ -448,6 +510,8 @@ export interface WorkerLogItem {
   task?: string;
   /** A user's message sent with "forward to the Dispatcher" on (T-0219). */
   fwd?: true;
+  /** A "!" run's result the Dispatcher passed on (T-0314); `text` is what the Worker was sent. */
+  shell?: ShellRelayLog;
 }
 
 /** A page of a Worker's log: `items` are lines `start` to `start + items.length` of its `total` (decision 85). */
@@ -498,6 +562,10 @@ export interface SettingsView {
   usageSwitch: boolean;
   /** Always-ask rules the user switched off (keys of shared/grants.ts ASK_RULES). */
   askOff: string[];
+  /** What each always-ask rule does while Away is on (shared/awayMode.ts); a rule left out waits. */
+  awayRules: Partial<Record<string, 'wait' | 'judge' | 'allow'>>;
+  /** How long Away lasts once turned on, in hours; 0 until it is turned off. */
+  awayHours: number;
   /** Look for a newer release on GitHub. */
   updateCheck: boolean;
   /** System-wide shortcut for the quick message box, in Electron's spelling; empty = off. */
@@ -594,6 +662,35 @@ export interface Automation {
   /** How many times it ran on `day` (local "YYYY-MM-DD"). */
   runs?: { day: string; n: number };
   createdAt: string;
+  /** The bot this automation is a trigger of (shared/bots.ts): it fires as that bot, and not while the bot is paused. */
+  botId?: string;
+}
+
+/** How a bot's tasks run: the Workers' own modes. auto: as any task; plan: the Worker plans first and the user approves. */
+export type BotPermission = 'auto' | 'plan';
+
+/** The templates a new bot can start from (shared/bots.ts BOT_TEMPLATES); 'custom' starts empty. */
+export type BotTemplateId = 'ciWatch' | 'prReview' | 'release' | 'issueTriage' | 'custom';
+
+/**
+ * A bot (T-0317): a standing job on one repository that the Dispatcher does when one of its triggers fires, with its
+ * own memory file. Its triggers are automations with its `botId`; the tasks it hands to Workers carry it too.
+ */
+export interface Bot {
+  id: string;
+  /** Lower-case words joined by "-" (shared/bots.ts cleanBotName); names its memory file bots/<name>.md. */
+  name: string;
+  /** A registered repository's name. */
+  repo: string;
+  /** What the bot does, in the user's words: the Dispatcher is told it each time the bot runs. */
+  job: string;
+  permission: BotPermission;
+  /** Its runs' results go to the phone (when Telegram is connected). */
+  telegram: boolean;
+  /** Paused: its triggers do not fire. */
+  paused: boolean;
+  template: BotTemplateId;
+  createdAt: string;
 }
 
 /** A repository's run command going in a Worker's worktree, or its last output once it ended. */
@@ -625,6 +722,8 @@ export interface AppState {
   fake?: boolean;
   /** "Sleep when done" (shared/autoSleep.ts): whether it is armed, and when its countdown ends. */
   sleep?: SleepView;
+  /** Away mode (shared/awayMode.ts). */
+  away?: AwayView;
   /** The newer version and how far it is (null with the update setting off). */
   update?: UpdateView | null;
   /** The phone channel for Settings (shared/remote.ts); no token in it. */
@@ -652,6 +751,8 @@ export interface AppState {
   /** The user's memos, shown in the right sidebar's Memos tab. */
   memos: Memo[];
   automations: Automation[];
+  /** Bots (shared/bots.ts), with their triggers among `automations`. */
+  bots: Bot[];
   /** Saved shell scripts, shown in the right sidebar's Scripts tab. */
   scripts: ShellScript[];
   /** Saved prompts, put into a composer with "/" and kept in the right sidebar's Prompts item. */

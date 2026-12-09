@@ -6,6 +6,7 @@ import { addingRepo } from './repos';
 import { dispatcher } from './agents/dispatcher';
 import { runs } from './runs';
 import { automations } from './automations';
+import { bots } from './bots';
 import { updateView } from './update';
 import { applyBlockers } from '../shared/update';
 import { fakeMode } from './fake';
@@ -15,6 +16,7 @@ import { month } from './util';
 import { CHAT_SNAPSHOT } from '../shared/paging';
 import { openTaskIds } from '../shared/currentTask';
 import { autoSleep } from './sleep';
+import { away } from './away';
 import { telegram } from './remote/telegramLink';
 import type { AppState } from '../shared/types';
 
@@ -45,6 +47,7 @@ export function snapshot(): AppState {
     results: d.chat.filter((c) => (c.kind === 'result' || (c.kind === 'error' && c.ref)) && !c.cleared),
     memos: d.memos ?? [],
     automations: automations.list(),
+    bots: bots.list(),
     scripts: d.scripts ?? [],
     prompts: d.prompts ?? [],
     runs: runs.views(),
@@ -54,6 +57,7 @@ export function snapshot(): AppState {
     preflightFailed: failedCount(lastPreflight() ?? []),
     repoAdding: addingRepo(),
     sleep: autoSleep.view(),
+    away: away.view(),
     telegram: telegram.view(),
     dispatcher: { busy: dispatcher.busy, contextTokens: d.dispatcher.contextTokens, accountId: d.dispatcher.accountId, statusText: dispatcher.statusText, busySince: dispatcher.busySince, spend: d.dispatcher.spend?.[month()] ?? null },
   };

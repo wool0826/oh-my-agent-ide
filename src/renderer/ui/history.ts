@@ -7,6 +7,7 @@ import { $, call, isMac, S, ui, worker } from './core';
 import { renderMemory } from './memory';
 import { closeSettings } from './settings';
 import { closePublish, publishOpen } from './exportMd';
+import { botDlgOpen, closeBotDialog } from './bots';
 import { loadLog, renderCancelDialog, renderConfirmDialog } from './workers';
 
 export const nav = new History<Screen>(sameScreen);
@@ -74,6 +75,7 @@ export function navStep(dir: NavDir, src: NavSource) {
   $('#ctxmenu').hidden = true;
   // A sheet or dialog on top: Back closes it first, Forward waits until it is gone. Neither is a history entry.
   if (publishOpen()) { if (dir === 'back') closePublish(); return; }
+  if (botDlgOpen()) { if (dir === 'back') closeBotDialog(); return; }
   if (ui.settingsShown || ui.cancelAsk || ui.confirmAsk) {
     if (dir === 'forward') return;
     if (ui.cancelAsk) { ui.cancelAsk = null; renderCancelDialog(); } else if (ui.confirmAsk) { ui.confirmAsk = null; renderConfirmDialog(); } else closeSettings();

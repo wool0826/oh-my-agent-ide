@@ -177,6 +177,10 @@ export function setPtyView(v: PtyView) {
   if (before.length && !pty.view.tabs.length) hooks.empty();
   syncViews(before);
   hooks.render();
+  if (refocus && !pty.view.tabs.some((x) => x.id === refocus)) {
+    refocus = '';
+    if (pty.view.tabs.length) focusPty();
+  }
 }
 
 /** Opens a tab in `repo` ('' for the IDE home) and shows it. */
@@ -232,7 +236,11 @@ function stepTab(dir: -1 | 1) {
   selectTab(tabs[(at + dir + tabs.length) % tabs.length].id);
 }
 
-export async function closeTab(id: string) {
+/** A tab closed by Ctrl/Cmd+W: once it is gone the keys go to the tab showing next (the last one takes the dock). */
+let refocus = '';
+
+export async function closeTab(id: string, focusNext = false) {
+  if (focusNext) refocus = id;
   kept.closed(id);
   const r = await tryCall('pty:close', id);
   if (!r.ok) toast(r.error, true);

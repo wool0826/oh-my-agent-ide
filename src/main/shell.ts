@@ -11,7 +11,8 @@ import { log } from './log';
 import { nowIso } from './util';
 import { loadSettings } from './settings';
 import { addOutput, dropRcNoise, errRows, handOver, lineCount, markErr, shellArgs, SHELL_KEEP, tailLines } from '../shared/shell';
-import type { ChatItem, ShellRun } from '../shared/types';
+import { defaultRelay, relayEnd, relayLog, relayMessage, RELAY_DISPATCHER, validRelay } from '../shared/shellRelay';
+import type { ChatItem, ShellRelayLog, ShellRun } from '../shared/types';
 
 /**
  * Lines the user runs from the chat with "!" (shared/shell.ts). They run as the user: in their own shell, in the IDE
@@ -140,8 +141,18 @@ export function startLine(run: ShellRun, cwd: string, output: () => void, ended:
 /** A new run of `line` as it starts. */
 export const newRun = (line: string, repo: string): ShellRun => ({ cmd: line, repo, running: true, stopped: false, code: null, startedAt: nowIso(), ms: 0, out: '', lines: 0, sent: 'wait' });
 
+/** Gives a Worker a run's result (main/agents/workers/messages.ts relayShell); set by main/index.ts. */
+export type Relay = (workerId: string, text: string, shell: ShellRelayLog) => 'sent' | 'held' | 'gone';
+
+/** Windows and macOS compare folders without case. */
+const caseless = process.platform !== 'linux';
+
 class Shell {
   private procs = new Map<string, Running>();
+  private relay: Relay | null = null;
+
+  /** Who passes a run's result on to a Worker (T-0314). */
+  onRelay(fn: Relay) { this.relay = fn; }
   /** Runs still going whose result goes to the Dispatcher (`ask`). */
   private asks = new Set<string>();
   private pushTimer: NodeJS.Timeout | null = null;
@@ -159,23 +170,40 @@ class Shell {
     const line = cmd.trim();
     if (!line) throw new Error(t('shell.err.empty'));
     const where = shellCwd(repo);
-    const run: ShellRun = { ...newRun(line, where.repo), ...(script ? { script } : {}), ...(ask ? { ask } : {}) };
+    // Its result goes to the Worker that works where it runs as well, unless the user picks another (shared/shellRelay.ts).
+    const to = defaultRelay({ repo: where.repo, cwd: where.cwd }, store.data.workers, caseless) ?? RELAY_DISPATCHER;
+    const run: ShellRun = { ...newRun(line, where.repo), ...(script ? { script } : {}), ...(ask ? { ask } : {}), to };
     const item: ChatItem = store.chat('shell', line);
     item.shell = run;
     if (ask) this.asks.add(item.id);
     this.procs.set(item.id, startLine(run, where.cwd, () => this.pushSoon(), () => {
       this.procs.delete(item.id);
-      if (run.stopped) run.sent = 'off';
+      const end = relayEnd(run.to, store.data.workers.find((w) => w.id === run.to));
+      if (run.stopped || !end.dispatcher) run.sent = 'off';
       else {
         run.sent = 'queued';
-        store.pushUpdate(handOver(run));
+        let also = '';
+        if (end.worker) {
+          const state = this.relay?.(end.worker, relayMessage(run), relayLog(run)) ?? 'gone';
+          run.relay = { worker: end.worker, state };
+          if (state !== 'gone') also = ` It was also passed on to ${end.worker}.`;
+        } else if (end.gone) run.relay = { worker: run.to!, state: 'gone' };
+        store.pushUpdate(handOver(run) + also);
       }
       store.changed();
-      if (run.ask && !run.stopped) store.emit('shell-done');
+      if (run.ask && run.sent !== 'off') store.emit('shell-done');
       // Still counted until the Dispatcher took its turn for it, so "sleep when done" sees no gap in between.
       if (this.asks.delete(item.id)) store.emit('changed');
     }));
     return item.id;
+  }
+
+  /** The user picked where a run still going sends its result: a Worker, the Dispatcher only or none. */
+  setTo(id: string, to: string) {
+    const item = store.data.chat.find((c) => c.id === id);
+    if (!item?.shell?.running || !validRelay(to, store.data.workers)) return;
+    item.shell.to = to;
+    store.changed();
   }
 
   stop(id: string) {
