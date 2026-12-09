@@ -323,8 +323,9 @@ circle.lv-g { stroke: var(--meter-ok); } circle.lv-y { stroke: var(--meter-cauti
 
 /* content */
 .content { grid-row: 2; grid-column: 2; min-height: 0; display: flex; flex-direction: column; position: relative; }
-/* The composer floats over the thread (its height is --composer-h), so the end of the thread clears it. */
-.thread { flex: 1; overflow-y: auto; padding: var(--space-12) var(--space-20) calc(var(--composer-h, 46px) + 30px); display: flex; flex-direction: column; gap: var(--space-8); -webkit-mask-image: var(--thread-mask); mask-image: var(--thread-mask); }
+/* The composer floats over the thread (its height is --composer-h), so the end of the thread clears it; its decision
+   tray floats there too, and the thread keeps room for it under the last message (--tray-room, ui/tray.ts). */
+.thread { flex: 1; overflow-y: auto; padding: var(--space-12) var(--space-20) calc(var(--composer-h, 46px) + var(--tray-room, 0px) + 30px); display: flex; flex-direction: column; gap: var(--space-8); -webkit-mask-image: var(--thread-mask); mask-image: var(--thread-mask); }
 /* The thread fades out at the top, and below the floating composer's lower edge, so no card shows under it (I1). */
 .thread { --thread-mask: linear-gradient(to bottom, transparent 0, var(--mask-solid) 14px); }
 .content > .thread { --thread-mask: linear-gradient(to bottom, transparent 0, var(--mask-solid) 14px, var(--mask-solid) calc(100% - var(--space-16) - var(--space-12)), transparent calc(100% - var(--space-16))); }
@@ -1726,7 +1727,7 @@ kbd { font: inherit; font-size: var(--fs-caption2); font-weight: 600; padding: 0
 .wp-input:empty::before { content: attr(data-ph); color: var(--text-tertiary); }
 
 /* worker changes */
-.diffv { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-10) var(--space-20) calc(var(--composer-h, 46px) + 30px); display: flex; flex-direction: column; gap: var(--space-10); }
+.diffv { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-10) var(--space-20) calc(var(--composer-h, 46px) + var(--tray-at, 0px) + 30px); display: flex; flex-direction: column; gap: var(--space-10); }
 .diffv[hidden] { display: none; }
 .diff-h { display: flex; align-items: center; gap: var(--space-10); font-size: var(--fs-caption); }
 .diff-h .br { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -2580,9 +2581,10 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 
 /* The decisions tray over a composer (T-0254, option C): it grows up from the composer (rows 0fr -> 1fr) when a card
    comes and folds back down once the last is answered; its own bottom margin takes back the composer's row gap. */
-.dtray { flex: 0 0 100%; display: grid; grid-template-rows: 0fr; min-width: 0; margin: calc(-1 * var(--space-6)) calc(-1 * var(--space-6)) calc(-1 * var(--space-8)) calc(-1 * var(--space-16)); transition: grid-template-rows var(--dur-slow) var(--ease-standard), margin-bottom var(--dur-slow) var(--ease-standard); }
+.dtray { flex: 0 0 100%; display: grid; grid-template-rows: 0fr; min-width: 0; margin: calc(-1 * var(--space-6)) calc(-1 * var(--space-6)) calc(-1 * var(--space-8)) calc(-1 * var(--space-16)); border-radius: var(--radius-2xl) var(--radius-2xl) 0 0; transition: grid-template-rows var(--dur-slow) var(--ease-standard), margin-bottom var(--dur-slow) var(--ease-standard), box-shadow var(--dur-slow) var(--ease-standard); }
 .dtray[hidden] { display: none; }
-.dtray.open { grid-template-rows: 1fr; margin-bottom: 0; }
+/* It floats over the end of the conversation (T-0312): a shadow on its top edge lifts it off the messages under it. */
+.dtray.open { grid-template-rows: 1fr; margin-bottom: 0; box-shadow: var(--shadow-up); }
 /* clip, not hidden: a hidden box is a scroller, and a field typed into inside it keeps its caret at the start */
 .dtray-in { min-height: 0; overflow: clip; display: flex; flex-direction: column; box-shadow: inset 0 -.5px 0 var(--border-subtle); }
 .dtray-h { flex: none; display: flex; align-items: center; gap: var(--space-6); min-width: 0; padding: 0 var(--space-10) 0 var(--space-16); font-size: var(--fs-caption); color: var(--warning); }
@@ -2606,7 +2608,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .dtray-fold svg { rotate: 90deg; transition: rotate var(--dur-fast) var(--ease-out); }
 .dtray.fold .dtray-fold svg { rotate: -90deg; }
 .dtray.fold .dtray-box { display: none; }
-.dtray.sized { height: 0; transition: grid-template-rows var(--dur-slow) var(--ease-standard), margin-bottom var(--dur-slow) var(--ease-standard), height var(--dur-slow) var(--ease-standard); }
+.dtray.sized { height: 0; transition: grid-template-rows var(--dur-slow) var(--ease-standard), margin-bottom var(--dur-slow) var(--ease-standard), height var(--dur-slow) var(--ease-standard), box-shadow var(--dur-slow) var(--ease-standard); }
 .dtray.sized.open { height: var(--tray-h); }
 .dtray.sized .dtray-box { flex: 1 1 auto; max-height: none; }
 .dtray.sized .dec { gap: var(--g, var(--space-8)); }
@@ -2641,8 +2643,9 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 
 /* Side question (ui/side.ts): its own floating surface over the chat, with its own thread and meter. */
 /* The dock (ui/dock.ts, G1 of the T-0079 audit): the terminal and the side question as two tabs of one panel between
-   the chat and its composer. It takes its height from the chat, which gets shorter, so no card is covered. */
-.dock { flex: none; position: relative; height: var(--dock-h, 300px); max-height: calc(100% - var(--composer-h, 46px) - 160px); min-height: 120px; margin: 0 var(--space-16) calc(var(--composer-h, 46px) + var(--space-16) + var(--space-8)); display: flex; flex-direction: column; border-radius: var(--radius-xl); background: var(--surface-overlay-solid, var(--surface-overlay)); box-shadow: var(--rim-strong), var(--shadow-2); overflow: hidden; animation: upop-in var(--dur-base) var(--ease-standard); }
+   the chat and its composer. It takes its height from the chat, which gets shorter, so no card is covered. A decision
+   tray over the composer takes its height from the dock's foot, so the chat above keeps its height (T-0312). */
+.dock { flex: none; position: relative; height: calc(var(--dock-h, 300px) - var(--tray-at, 0px)); max-height: calc(100% - var(--composer-h, 46px) - var(--tray-at, 0px) - 160px); min-height: 120px; margin: 0 var(--space-16) calc(var(--composer-h, 46px) + var(--tray-at, 0px) + var(--space-16) + var(--space-8)); display: flex; flex-direction: column; border-radius: var(--radius-xl); background: var(--surface-overlay-solid, var(--surface-overlay)); box-shadow: var(--rim-strong), var(--shadow-2); overflow: hidden; animation: upop-in var(--dur-base) var(--ease-standard); }
 .dock[hidden] { display: none; }
 .dock.sizing { animation: none; user-select: none; }
 /* With the dock, the chat ends above it: no room kept for the composer under the last message. */

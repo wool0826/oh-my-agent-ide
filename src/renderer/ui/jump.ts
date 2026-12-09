@@ -3,8 +3,9 @@
  * sticky to the bottom of what shows, so it stays above the composer and clear of the messages' layout; each draw puts
  * it back at the end.
  */
-import { afterDraw, afterScroll, atEnd, badge, type Unread } from '../../shared/jump';
-import { t } from './core';
+import { afterDraw, afterScroll, badge, type Unread } from '../../shared/jump';
+import { following } from '../../shared/trayRoom';
+import { t, threadView } from './core';
 import { ms } from './sidebar';
 
 const unread = new WeakMap<HTMLElement, Unread>();
@@ -24,7 +25,7 @@ function boxOf(th: HTMLElement) {
     th.scrollTo({ top: th.scrollHeight, behavior: still() ? 'auto' : 'smooth' });
     set(th, { ...(unread.get(th) ?? { who: '', n: 0 }), n: 0 });
   });
-  th.addEventListener('scroll', () => { const u = unread.get(th); if (u) set(th, afterScroll(u, atEnd(th))); }, { passive: true });
+  th.addEventListener('scroll', () => { const u = unread.get(th); if (u) set(th, afterScroll(u, following(threadView(th)))); }, { passive: true });
   boxes.set(th, box);
   return box;
 }

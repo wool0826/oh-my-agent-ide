@@ -33,7 +33,7 @@ import { MENU_SEP, menuHead, mrow, watchPop } from './ui/popup';
 import { leaveShell, pickShellFolder, shellInput, shellKeys, shellRepo, toggleShellAsk } from './ui/shell';
 import { initVoice, syncVoice, voiceCancel, voiceSubmit } from './ui/voice';
 import { closeCpop, cpopKeys, historyKeys, historyTyped, rememberSent } from './ui/cpop';
-import { $, ACTS, announce, fileTarget, isMac, applyStaticText, call, esc, hhmm, ide, lang, markBad, onScroll, Pane, playSound, readState, actedSinceWholeDraw, renderReply, replyText, S, scrollQuietly, setS, setSendErr, shownOf, store, swapIn, t, task, toast, tryCall, ui, worker, workerTask, skipSameHtml, userActed } from './ui/core';
+import { $, ACTS, announce, fileTarget, isMac, applyStaticText, call, esc, hhmm, ide, lang, markBad, onScroll, Pane, playSound, readState, actedSinceWholeDraw, renderReply, replyText, S, scrollQuietly, setS, setSendErr, threadView, shownOf, store, swapIn, t, task, toast, tryCall, ui, worker, workerTask, skipSameHtml, userActed } from './ui/core';
 import { midPath } from '../shared/pathText';
 import type { Mention } from '../shared/types';
 import type { SideSec } from '../shared/sideRail';
@@ -58,7 +58,8 @@ import { closePublish, copyExport, exportMenuHtml, exportPartChanged, openPublis
 import { closeSkillPr, openSkillPr, skillGo, skillNameTyped, skillPicked, skillPrOpen } from './ui/skillPr';
 import { applyPanels, bindSideRail, boardRail, closeDrawer, jumpTo, pingDecisions, hideUsagePop, hideUsageSoon, hoverUsage, renderAccountsOff, renderSidebar, renderUsage, showUsagePop, togglePanel, toggleUsagePin, usagePop } from './ui/sidebar';
 import { initResize } from './ui/resize';
-import { initTraySize } from './ui/tray';
+import { floatTray, initTraySize } from './ui/tray';
+import { followTop } from '../shared/trayRoom';
 import { initSwipe } from './ui/swipe';
 import { installStrips, stepStrip } from './ui/strip';
 import { initTip } from './ui/tip';
@@ -1255,16 +1256,12 @@ export function bindComposer(box: Box, formSel: string, inputSel: string, send: 
   const sending = new Set<string>();
   const form = $<HTMLFormElement>(formSel);
   const input = $<HTMLTextAreaElement>(inputSel);
-  // The composer floats over the end of its thread, so the thread keeps that much room below the last message.
-  const host = form.parentElement!;
-  const thread = host.querySelector<HTMLElement>('.thread');
-  new ResizeObserver(() => {
-    const h = `${form.offsetHeight}px`;
-    if (host.style.getPropertyValue('--composer-h') === h) return;
-    const atEnd = !!thread && thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80;
-    host.style.setProperty('--composer-h', h);
-    if (thread && atEnd) scrollQuietly(thread, thread.scrollHeight);
-  }).observe(form);
+  // The composer and its decision tray float over the end of its thread, so the thread keeps that much room below the
+  // last message (ui/tray.ts).
+  floatTray(form);
+  // Its end: the last message just above the tray, if one is up.
+  const toEnd = (th: HTMLElement) => followTop(threadView(th), threadView(th), true);
+  const thread = form.parentElement!.querySelector<HTMLElement>('.thread');
   input.addEventListener('input', () => { if (box === 'chat') shellInput(input); autosize(input); updateSendButton(); historyTyped(box); slashTyped(box); mentionTyped(box); });
   // The list over the composer goes with the focus; a press on one of its rows keeps the focus here.
   input.addEventListener('blur', () => closeCpop(box));
@@ -1303,7 +1300,7 @@ export function bindComposer(box: Box, formSel: string, inputSel: string, send: 
     // Sending goes to the end of the thread, scrolled up or not, and follows what comes after it.
     if (thread) {
       if (box === 'chat') renderChat(true); else renderSession(true);
-      scrollQuietly(thread, thread.scrollHeight);
+      scrollQuietly(thread, toEnd(thread));
     }
     const err = await send(text, files, mentions);
     sending.delete(to);
@@ -1315,7 +1312,7 @@ export function bindComposer(box: Box, formSel: string, inputSel: string, send: 
     }
     setSendErr(box, err ?? '');
     if (err) return;
-    if (thread) scrollQuietly(thread, thread.scrollHeight);
+    if (thread) scrollQuietly(thread, toEnd(thread));
     if (!sh && ui.reply[box] === reply) { ui.reply[box] = null; renderReply(box); }
     // What was typed while it went stays.
     if (input.value === typed) input.value = '';

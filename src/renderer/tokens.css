@@ -311,6 +311,7 @@
   --shadow-3: 0 18px 40px -14px rgba(0, 0, 0, .6), 0 2px 8px rgba(0, 0, 0, .16);
   --shadow-4: 0 24px 48px -12px rgba(0, 0, 0, .7);
   --shadow-5: 0 30px 70px -20px rgba(0, 0, 0, .8);
+  --shadow-up: 0 -12px 32px -12px rgba(0, 0, 0, .55);
   --bg-wash: linear-gradient(180deg, var(--bg-wash-color) 0, transparent 45%);
   --bg-backdrop: var(--bg-wash), var(--bg-canvas);
   --surface-sheen: linear-gradient(180deg, var(--surface-sheen-color) 0, color-mix(in srgb, var(--surface-sheen-color) 25%, transparent) 110px, transparent 220px);
@@ -476,6 +477,7 @@
   --shadow-3: 0 18px 40px -16px rgba(0, 0, 0, .2), 0 2px 8px rgba(0, 0, 0, .05);
   --shadow-4: 0 24px 48px -12px rgba(0, 0, 0, .24);
   --shadow-5: 0 30px 70px -20px rgba(0, 0, 0, .32);
+  --shadow-up: 0 -12px 32px -14px rgba(0, 0, 0, .18);
   --bg-wash: linear-gradient(180deg, var(--bg-wash-color) 0, transparent 45%);
   --bg-backdrop: var(--bg-wash), var(--bg-canvas);
   --surface-sheen: linear-gradient(180deg, var(--surface-sheen-color) 0, color-mix(in srgb, var(--surface-sheen-color) 25%, transparent) 110px, transparent 220px);
@@ -640,6 +642,7 @@
     --shadow-3: 0 18px 40px -16px rgba(0, 0, 0, .2), 0 2px 8px rgba(0, 0, 0, .05);
     --shadow-4: 0 24px 48px -12px rgba(0, 0, 0, .24);
     --shadow-5: 0 30px 70px -20px rgba(0, 0, 0, .32);
+    --shadow-up: 0 -12px 32px -14px rgba(0, 0, 0, .18);
     --bg-wash: linear-gradient(180deg, var(--bg-wash-color) 0, transparent 45%);
     --bg-backdrop: var(--bg-wash), var(--bg-canvas);
     --surface-sheen: linear-gradient(180deg, var(--surface-sheen-color) 0, color-mix(in srgb, var(--surface-sheen-color) 25%, transparent) 110px, transparent 220px);
