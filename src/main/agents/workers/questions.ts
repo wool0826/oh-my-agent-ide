@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- AskUserQuestion input is whatever the model sent, read field by field. */
-import { ask } from '../../decisions';
+import { createDecision, waitFor } from '../../decisions';
 import { t } from '../../i18n';
 import { store } from '../../store';
 import { nowIso, oneLine, uid } from '../../util';
@@ -30,15 +30,18 @@ export async function answerQuestions(m: WorkerManager, w: Worker, input: Record
     }
     const prev = awaitDecision(m, w, task);
     try {
-      const ans = await ask({
+      // While away the Dispatcher answers it (main/away.ts), and its line in the conversation is already written.
+      if (signal.aborted) throw new Error('aborted');
+      const dec = createDecision({
         source: 'question', workerId: w.id, taskId: task?.id ?? null,
         title: q.question, detail: task ? task.title : w.title, code: null,
         options: (q.options ?? []).map((o: any) => ({ label: String(o.label), description: o.description ? String(o.description) : undefined })),
         questionKey: q.question,
         reason: questionReason(t, { who: w.id, task, advisor: verdict?.basis }),
-      }, signal);
+      });
+      const ans = await waitFor(dec.id, signal);
       answers[q.question] = ans;
-      store.log(w.id, 'user', `${t('log.answer')}: ${ans}`);
+      if (!dec.away) store.log(w.id, 'user', `${t('log.answer')}: ${ans}`);
     } catch {
       answers[q.question] = '(The user did not answer. Decide sensibly, proceed, and mention it in your report.)';
     } finally {

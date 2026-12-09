@@ -9,6 +9,8 @@ import { t } from '../i18n';
 import { nowIso, oneLine } from '../util';
 import { worthRemembering } from '../../shared/decisionMemory';
 import { shownAnswer } from '../../shared/remoteDecision';
+import { away } from '../away';
+import { AWAY_CHOICES, AWAY_RULES, type AwayChoice } from '../../shared/awayMode';
 
 /**
  * The user's answer to a decision, from the inbox, a Worker's composer, a notification button or the phone
@@ -42,6 +44,13 @@ export function registerDecisionIpc() {
     store.changed();
     suggestFromCorrection(a);
   });
+  // Away mode (T-0316): on or off, how long it lasts, what each always-ask rule does meanwhile, and its digest read.
+  handle('away:set', (on: boolean) => away.set(on === true));
+  handle('away:hours', (hours: number) => away.setHours(Number(hours)));
+  handle('away:rule', (rule: string, choice: AwayChoice) => {
+    if ((AWAY_RULES as readonly string[]).includes(rule) && AWAY_CHOICES.includes(choice)) away.setRule(rule, choice);
+  });
+  handle('away:seen', () => away.seen());
   handle('suggest:save', (id: string, text?: string) => { const file = saveSuggestion(id, text); dispatcher.refreshContext(); return file; });
   handle('suggest:dismiss', (id: string) => dismissSuggestion(id));
 }

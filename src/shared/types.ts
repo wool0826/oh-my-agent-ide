@@ -299,6 +299,50 @@ export interface Decision {
   kind?: 'ci';
   /** dispatcher: its chat messages from the turn that posted it; a reply to one answers it (shared/chatAnswer.ts). */
   msgs?: string[];
+  /** Settled while the user was away (shared/awayMode.ts): by the policy as it stands, or judged by the Dispatcher with its reason. */
+  away?: AwayMark | null;
+}
+
+/** Who settled a decision while the user was away. `judging`: the Dispatcher is deciding it now. */
+export interface AwayMark {
+  by: 'rule' | 'dispatcher';
+  reason?: string | null;
+  judging?: boolean;
+}
+
+/** One decision settled while the user was away, kept for the return digest (shared/awayMode.ts). */
+export interface AwayEntry {
+  /** The decision's id. */
+  id: string;
+  source: Decision['source'];
+  workerId: string | null;
+  taskId: string | null;
+  title: string;
+  code: string | null;
+  at: string;
+  by: 'rule' | 'dispatcher';
+  answer: string;
+  /** The Dispatcher's one-line reason, for a judged decision. */
+  reason: string | null;
+}
+
+/** One stretch of Away: when it began and ends, what was settled and what was held for the user. */
+export interface AwayRun {
+  since: string;
+  /** When it ends by itself; null: when the user turns it off. */
+  until: string | null;
+  /** When it ended; unset while it runs. */
+  endedAt?: string | null;
+  handled: AwayEntry[];
+  /** Decisions that came in and wait for the user. */
+  held: string[];
+}
+
+/** Away mode for the window: the run now, the last one not yet marked seen, and whether a usage limit pauses it. */
+export interface AwayView {
+  on: AwayRun | null;
+  last: AwayRun | null;
+  paused: boolean;
 }
 
 /** Why a decision needs the user, in one or two short sentences. */
@@ -510,6 +554,10 @@ export interface SettingsView {
   usageSwitch: boolean;
   /** Always-ask rules the user switched off (keys of shared/grants.ts ASK_RULES). */
   askOff: string[];
+  /** What each always-ask rule does while Away is on (shared/awayMode.ts); a rule left out waits. */
+  awayRules: Partial<Record<string, 'wait' | 'judge' | 'allow'>>;
+  /** How long Away lasts once turned on, in hours; 0 until it is turned off. */
+  awayHours: number;
   /** Look for a newer release on GitHub. */
   updateCheck: boolean;
   /** System-wide shortcut for the quick message box, in Electron's spelling; empty = off. */
@@ -637,6 +685,8 @@ export interface AppState {
   fake?: boolean;
   /** "Sleep when done" (shared/autoSleep.ts): whether it is armed, and when its countdown ends. */
   sleep?: SleepView;
+  /** Away mode (shared/awayMode.ts). */
+  away?: AwayView;
   /** The newer version and how far it is (null with the update setting off). */
   update?: UpdateView | null;
   /** The phone channel for Settings (shared/remote.ts); no token in it. */

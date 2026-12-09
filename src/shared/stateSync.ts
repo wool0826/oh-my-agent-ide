@@ -190,6 +190,7 @@ export const PART_PANELS: Record<Part, readonly Panel[]> = {
   preflightFailed: ['frame', 'chat'],
   fake: ['frame'],
   sleep: ['frame'],
+  away: ['frame', 'chat', 'chatIns'],
   update: ['frame'],
   accounts: ['frame', 'usage', 'chat', 'workers', 'cancel'],
   usageClock: ['frame', 'usage'],

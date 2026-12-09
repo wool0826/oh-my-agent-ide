@@ -191,6 +191,9 @@ export const en = {
   'log.slotReleased': 'No answer for {n} min: the slot went to the queue. The Worker goes on when answered.',
   'log.grantUsed': 'Allowed for this task: {what}',
   'log.grantRevoked': 'An allowance for this task was taken back.',
+  'log.awayRule': 'Away · settled by rule: {what} → {a}',
+  'log.awayJudged': 'Away · the Dispatcher decided: {what} → {a} ({why})',
+  'log.awayPlan': 'Plan approved',
 };
 
 export const ko: Record<keyof typeof en, string> = {
@@ -379,4 +382,7 @@ export const ko: Record<keyof typeof en, string> = {
   'log.slotReleased': '{n}분 동안 답이 없어 슬롯을 대기열에 내줬어요. 답하면 이어서 진행합니다.',
   'log.grantUsed': '이 작업 동안 허용됨: {what}',
   'log.grantRevoked': '이 작업의 허용 하나를 취소했어요.',
+  'log.awayRule': '자리비움 · 규칙으로 처리: {what} → {a}',
+  'log.awayJudged': '자리비움 · Dispatcher 판단: {what} → {a} ({why})',
+  'log.awayPlan': '계획 승인',
 };
