@@ -227,6 +227,13 @@ test('pty: the app keeps Ctrl+` and the tab keys, and on the Mac the ⌘ keys', 
   assert.equal(termKey(key('KeyV', { meta: true }), { mac: true, selection: false }), 'app');
 });
 
+test('pty: Ctrl+W (Cmd+W on the Mac) closes in the app, and Ctrl+W on the Mac stays with the shell', () => {
+  assert.equal(termKey(key('KeyW', { ctrl: true }), { mac: false, selection: false }), 'app');
+  assert.equal(termKey(key('KeyW', { meta: true }), { mac: true, selection: false }), 'app');
+  assert.equal(termKey(key('KeyW', { ctrl: true }), { mac: true, selection: false }), 'shell');
+  assert.equal(termKey(key('KeyW', { ctrl: true, shift: true }), { mac: false, selection: false }), 'shell');
+});
+
 test('pty: the terminal search opens with ⌘F on the Mac and Ctrl+Shift+F elsewhere, and Ctrl+F stays with the shell', () => {
   assert.equal(termKey(key('KeyF', { meta: true }), { mac: true, selection: false }), 'find');
   assert.equal(termKey(key('KeyF', { ctrl: true, shift: true }), { mac: false, selection: false }), 'find');

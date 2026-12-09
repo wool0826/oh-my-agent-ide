@@ -244,8 +244,9 @@ export type TermKey = 'app' | 'copy' | 'find' | 'paste' | 'shell';
 /**
  * Where a key pressed in the side terminal goes. The shell gets it unless it is one of these, so Esc, Tab, the arrows,
  * Ctrl+C, Ctrl+L and Ctrl+R work as in any terminal:
- * - the app: Ctrl+` (put the terminal away), Ctrl+PgUp / PgDn (the tab before / after), and on the Mac every ⌘ key
- *   (⌘C and ⌘V are the app's own copy and paste);
+ * - the app: Ctrl+` (put the terminal away), Ctrl+PgUp / PgDn (the tab before / after), Ctrl+W on Windows and Linux
+ *   (close the tab, shared/closeKey.ts; the shell loses its delete-a-word), and on the Mac every ⌘ key (⌘C and ⌘V are
+ *   the app's own copy and paste, ⌘W closes the tab);
  * - find in the terminal: ⌘F on the Mac, Ctrl+Shift+F elsewhere (Ctrl+F is the shell's);
  * - on Windows and Linux, copy: Ctrl+Shift+C, Ctrl+Insert, or Ctrl+C while text is selected; paste: Ctrl+V,
  *   Ctrl+Shift+V, Shift+Insert (as Windows Terminal).
@@ -253,6 +254,7 @@ export type TermKey = 'app' | 'copy' | 'find' | 'paste' | 'shell';
 export function termKey(k: { code: string; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; metaKey: boolean }, o: { mac: boolean; selection: boolean }): TermKey {
   const ctrlOnly = k.ctrlKey && !k.shiftKey && !k.altKey && !k.metaKey;
   if (ctrlOnly && (k.code === 'Backquote' || k.code === 'PageUp' || k.code === 'PageDown')) return 'app';
+  if (ctrlOnly && k.code === 'KeyW' && !o.mac) return 'app';
   if (k.code === 'KeyF' && !k.altKey && (o.mac ? k.metaKey && !k.ctrlKey && !k.shiftKey : k.ctrlKey && k.shiftKey && !k.metaKey)) return 'find';
   if (o.mac) return k.metaKey ? 'app' : 'shell';
   if (k.altKey || k.metaKey) return 'shell';

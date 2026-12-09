@@ -453,6 +453,55 @@ flow('the side terminal is a real terminal: a shell tab opens with it and gets e
   assert.deepEqual((await app.evaluate("return ide.call('pty:state');")).tabs, []);
 });
 
+flow('Ctrl+W closes what has the focus: the list of keys, the side question, a terminal tab (asking while its shell runs) and with the last tab the dock, never the window', {}, async (app) => {
+  const win = process.platform === 'win32';
+  const mod = process.platform === 'darwin' ? 4 : 2;
+  const closeKey = () => app.key('KeyW', 'w', 87, mod);
+  await app.size(900, 700);
+  await app.evaluate(PTY_SETUP);
+  // The list of keys names it, and it closes the list as Esc does.
+  await app.key('Slash', '/', 191, mod);
+  await app.until("document.querySelector('#dlg').dataset.key === 'keys' && !document.querySelector('#dlg').hidden", 'the list of keys');
+  assert.match(await app.evaluate("return document.querySelector('#dlg .keys').innerText;"), /Close the focused panel or tab/);
+  await closeKey();
+  await app.until("document.querySelector('#dlg').hidden", 'the list of keys closed by Ctrl+W');
+  // In the composer nothing closes, and the window stays.
+  await app.evaluate("document.querySelector('#chat-input').focus(); return 1;");
+  await closeKey();
+  await app.until("document.activeElement?.id === 'chat-input' && document.querySelector('#dock').hidden && document.querySelector('#chat-thread').offsetParent !== null", 'the chat as it was');
+  // The side question goes behind its button, the keys back in the composer.
+  await app.key('KeyJ', 'j', 74, mod);
+  await app.until("!document.querySelector('#sq').hidden && document.activeElement?.id === 'sq-input'", 'the side question panel, focused');
+  await closeKey();
+  await app.until("document.querySelector('#dock').hidden && document.activeElement?.id === 'chat-input'", 'the side question put away');
+  // Two shell tabs.
+  await app.key('Backquote', '`', 192, 2);
+  await app.until("document.activeElement?.closest('#tm-x') && document.querySelectorAll('#tm-tabs .tm-tab').length === 1", 'a shell tab with the keys', 30_000);
+  const first = await app.evaluate("return document.querySelector('#tm-tabs .tm-tab').dataset.id;");
+  await app.click('#tm-new');
+  await app.until("document.querySelectorAll('#tm-tabs .tm-tab').length === 2 && document.activeElement?.closest('#tm-x')", 'the second tab', 30_000);
+  const second = await app.evaluate("return document.querySelector('#tm-tabs .tm-tab[aria-selected=\"true\"]').dataset.id;");
+  assert.notEqual(second, first);
+  await app.until(`window.__ptyText(${JSON.stringify(second)}).includes(${JSON.stringify(win ? 'PS ' : '')})`, 'the prompt of the second tab', 60_000);
+  await app.cdp('Input.insertText', { text: 'exit 3' });
+  await app.key('Enter', 'Enter', 13);
+  await app.until(`document.querySelector('#tm-tabs .tm-tab[data-id="${second}"]')?.closest('.tm-chip').classList.contains('ended')`, 'the ended tab', 30_000);
+  // An ended tab closes at once; the keys go to the tab left, not to the shell as a deleted word.
+  await closeKey();
+  await app.until(`document.querySelectorAll('#tm-tabs .tm-tab').length === 1 && document.querySelector('#tm-tabs .tm-tab[aria-selected="true"]')?.dataset.id === ${JSON.stringify(first)} && !!document.activeElement?.closest('#tm-x')`, 'the ended tab closed, the keys in the other one', 15_000);
+  // A tab whose shell runs asks first; Cancel keeps it, with the keys in it again.
+  await closeKey();
+  await app.until("document.querySelector('#dlg [data-action=\"confirm-ok\"]')?.textContent === 'Stop and close'", 'the question before stopping the shell');
+  await app.click('#dlg [data-action="confirm-dismiss"]');
+  await app.until("document.querySelector('#dlg').hidden && document.querySelectorAll('#tm-tabs .tm-tab').length === 1 && !!document.activeElement?.closest('#tm-x')", 'the tab kept, with the keys');
+  // Stop and close: the last tab goes, the dock with it, and the composer has the keys.
+  await closeKey();
+  await app.until("!!document.querySelector('#dlg [data-action=\"confirm-ok\"]')", 'the question again');
+  await app.click('#dlg [data-action="confirm-ok"]');
+  await app.until("document.querySelector('#dock').hidden && document.activeElement?.id === 'chat-input'", 'the last tab and the dock gone, the keys in the composer', 15_000);
+  assert.deepEqual((await app.evaluate("return ide.call('pty:state');")).tabs, []);
+});
+
 flow('the side terminal finds what a shell printed, opens another shell from its menu and starts an ended shell again', {}, async (app) => {
   const win = process.platform === 'win32';
   await app.size(900, 700);
