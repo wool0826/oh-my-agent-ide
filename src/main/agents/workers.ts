@@ -230,7 +230,7 @@ export class WorkerManager {
       effort: loadSettings().workerEffort,
       permissionMode: needsPlan(this.currentTask(w)) ? 'plan' : 'auto',
       canUseTool: permissions.permissionHandler(this, w),
-      hooks: { PreToolUse: [alwaysAskHook()], PostToolUse: [stepsReminderHook((tool) => stepsReminder(this.stepless, this.currentTask(w), tool))] },
+      hooks: { PreToolUse: [alwaysAskHook(() => (store.data.away?.on ? { cwd: w.cwd } : null))], PostToolUse: [stepsReminderHook((tool) => stepsReminder(this.stepless, this.currentTask(w), tool))] },
       // Registered even with self-review off, so turning it on reaches sessions that are already open.
       // Its model is read when the session starts, like the Worker's own.
       agents: { [REVIEWER]: reviewerAgent(claudeHelperModel()) },

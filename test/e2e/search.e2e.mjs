@@ -37,11 +37,9 @@ flow('the palette finds something said and shows the chat from that message', {}
   const answered = (words) => `const s = await window.ide.call('state'); return s.chat.some((c) => c.kind === 'dispatcher' && c.text.includes(${JSON.stringify(words)}))`;
   await app.until(answered('no pineapple on Fridays'), "the Dispatcher's answer");
   // Enough later messages that the first is not what the chat opens on.
-  // (When the chat from the found message on fits the thread, the top's "older" marker is in view and the page before
-  // it loads at once, so there must be more than a thread's height of them.)
-  for (let i = 0; i < 8; i++) await app.say(`Filler ${i}\n@fake say Filler answer ${i}.`);
+  for (let i = 0; i < 3; i++) await app.say(`Filler ${i}\n@fake say Filler answer ${i}.`);
   // Every answer in and the turn over, so no message is still being written when the chat jumps to one.
-  await app.until(`${answered('Filler answer 7.')} && !s.dispatcher.busy;`, 'the later answers, with the Dispatcher at rest');
+  await app.until(`${answered('Filler answer 2.')} && !s.dispatcher.busy;`, 'the later answers, with the Dispatcher at rest');
   // The blink is for a screen that allows motion (a CI runner may ask for less).
   await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   // Ctrl+F opens the palette to find something said.
@@ -64,7 +62,8 @@ flow('the palette finds something said and shows the chat from that message', {}
   assert.equal(first.count, `1 / ${first.marks}`);
   assert.deepEqual([first.ticks, first.on], [first.marks, 1]);
   // The thread now starts at that message: what was said before it is above, not shown.
-  assert.equal(await app.evaluate("document.querySelector('#chat-thread').innerText.includes('Please remember the pineapple rule')"), false);
+  // It stays so after the top's watch has had its frames: the page before loads only once the user scrolls up.
+  assert.equal(await app.evaluate("for (let i = 0; i < 5; i++) await new Promise((r) => requestAnimationFrame(r)); return document.querySelector('#chat-thread').innerText.includes('Please remember the pineapple rule');"), false);
   // The bar's buttons are icons with names; Next moves the current match on.
   const names = await app.evaluate("[...document.querySelectorAll('.findbar:not(.tm-find) button')].map((b) => [b.getAttribute('aria-label'), b.dataset.tip, b.innerText.trim()].join('|'))");
   assert.deepEqual(names, ['Previous match|Previous match|', 'Next match|Next match|', 'Close search|Close search|']);
@@ -80,6 +79,9 @@ flow('the palette finds something said and shows the chat from that message', {}
   // Escape closes the search and takes the marks off.
   await app.evaluate("document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return 1;");
   await app.until("!document.querySelector('#chat-thread mark.find') && !document.querySelector('.findbar:not(.tm-find)') && !document.querySelector('.find-ticks')", 'the search closed');
+  // The wheel turned up at the top: what was said before the message found loads.
+  await app.evaluate("const th = document.querySelector('#chat-thread'); th.scrollTop = 0; th.dispatchEvent(new WheelEvent('wheel', { deltaY: -100 })); return 1;");
+  await app.until("document.querySelector('#chat-thread').innerText.includes('Please remember the pineapple rule')", 'the earlier messages loaded once the user scrolled up');
 });
 
 flow('the quick message box completes a repository name, sends to the Dispatcher and remembers the line', { repos: ['billing', 'docs'] }, async (app) => {

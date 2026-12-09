@@ -647,6 +647,9 @@ flow('Ctrl+W closes what has the focus: the list of keys, the side question, a t
   // A tab whose shell runs asks first; Cancel keeps it, with the keys in it again.
   await closeKey();
   await app.until("document.querySelector('#dlg [data-action=\"confirm-ok\"]')?.textContent === 'Stop and close'", 'the question before stopping the shell');
+  // The key held: its auto-repeat neither answers the question nor reaches the shell.
+  for (const type of ['rawKeyDown', 'keyUp']) await app.cdp('Input.dispatchKeyEvent', { type, code: 'KeyW', key: 'w', windowsVirtualKeyCode: 87, modifiers: mod, autoRepeat: type === 'rawKeyDown' });
+  assert.equal(await app.evaluate("for (let i = 0; i < 5; i++) await new Promise((r) => requestAnimationFrame(r)); return !document.querySelector('#dlg').hidden && !!document.querySelector('#dlg [data-action=\"confirm-ok\"]');"), true, 'the question still open after the repeat');
   await app.click('#dlg [data-action="confirm-dismiss"]');
   await app.until("document.querySelector('#dlg').hidden && document.querySelectorAll('#tm-tabs .tm-tab').length === 1 && !!document.activeElement?.closest('#tm-x')", 'the tab kept, with the keys');
   // Stop and close: the last tab goes, the dock with it, and the composer has the keys.

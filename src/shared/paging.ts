@@ -66,6 +66,21 @@ export function threadStart(total: number, from: number, page: number, follow: b
 }
 
 /**
+ * A jump that shows a thread from a message on (a search hit, a bookmark) holds the thread's top watch, so the page
+ * before that message does not load at once just because the top is within reach (T-0321). The hold ends when the
+ * user goes up: a wheel turned up, or the thread scrolled up soon after the user pressed a key that scrolls up or
+ * took the scroll bar (`byUser`). A scroll the app makes (keeping the place, centring a match) does not end it.
+ */
+export type ThreadMove = { kind: 'wheel'; dy: number } | { kind: 'scroll'; dy: number; byUser: boolean };
+
+export function endsTopHold(m: ThreadMove): boolean {
+  return m.dy < 0 && (m.kind === 'wheel' || m.byUser);
+}
+
+/** Keys that scroll a thread up: what the user presses counts as going up once the thread then moves up. */
+export const isUpKey = (key: string) => key === 'ArrowUp' || key === 'PageUp' || key === 'Home';
+
+/**
  * Finds where lines start in a piece of a log file at byte `base`, and adds those offsets to `starts`. A line is a
  * run of bytes up to "\n" that is not empty, as `text.split('\n').filter(Boolean)` counts them; the last one may
  * still lack its "\n". `inLine` says the piece continues a line begun before it; the result says the same for the

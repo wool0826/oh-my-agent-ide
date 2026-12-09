@@ -9,6 +9,7 @@ import type { WorkerManager } from '../workers';
 import { questionReason } from '../../../shared/askWhy';
 import { setStatus } from '../../../shared/taskStatus';
 import type { Task, Worker } from '../../../shared/types';
+import { awayAnswerText } from '../../../shared/awayMode';
 import { post } from './messages';
 import { awaitDecision, decided } from './permissions';
 
@@ -40,7 +41,8 @@ export async function answerQuestions(m: WorkerManager, w: Worker, input: Record
         reason: questionReason(t, { who: w.id, task, advisor: verdict?.basis }),
       });
       const ans = await waitFor(dec.id, signal);
-      answers[q.question] = ans;
+      // The Dispatcher's answer while the user is away is told to the Worker as the Dispatcher's, not the user's.
+      answers[q.question] = dec.away?.by === 'dispatcher' ? awayAnswerText(ans, dec.away.reason) : ans;
       if (!dec.away) store.log(w.id, 'user', `${t('log.answer')}: ${ans}`);
     } catch {
       answers[q.question] = '(The user did not answer. Decide sensibly, proceed, and mention it in your report.)';

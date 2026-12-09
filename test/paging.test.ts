@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { firstPage, itemsBefore, pageBefore, pagesFor, slideOlder, threadStart } from '../src/shared/paging';
+import { endsTopHold, firstPage, isUpKey, itemsBefore, pageBefore, pagesFor, slideOlder, threadStart } from '../src/shared/paging';
 import { store } from '../src/main/store';
 import { paths, ensureHome } from '../src/main/paths';
 import { searchMemory, searchMemoryPage } from '../src/main/memory';
@@ -121,4 +121,19 @@ test('memory: search hits page with an offset, best first', () => {
   assert.ok(!a.hits[7].text.endsWith('extra'));
   assert.deepEqual(searchMemory('paging extra', 30).map((h) => h.line), a.hits.map((h) => h.line));
   assert.deepEqual(searchMemoryPage('', 0, 30), { hits: [], total: 0 });
+});
+
+test('paging: a held top watch ends when the user goes up, by the wheel or by a scroll they made', () => {
+  assert.equal(endsTopHold({ kind: 'wheel', dy: -40 }), true);
+  assert.equal(endsTopHold({ kind: 'wheel', dy: 40 }), false);
+  assert.equal(endsTopHold({ kind: 'scroll', dy: -100, byUser: true }), true);
+  assert.equal(endsTopHold({ kind: 'scroll', dy: 100, byUser: true }), false);
+});
+
+test('paging: a scroll the app makes up does not end a held top watch', () => {
+  assert.equal(endsTopHold({ kind: 'scroll', dy: -300, byUser: false }), false);
+});
+
+test('paging: ArrowUp, PageUp and Home scroll up; other keys do not', () => {
+  assert.deepEqual(['ArrowUp', 'PageUp', 'Home', 'ArrowDown', 'End', 'k'].map(isUpKey), [true, true, true, false, false, false]);
 });

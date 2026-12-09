@@ -212,16 +212,21 @@ flow('the tray floats over the conversation: the thread keeps its height and pla
     const last = [...th.querySelectorAll('[data-msg]')].pop();
     return { client: th.clientHeight, top: Math.round(th.scrollTop), toBottom: Math.round(th.scrollHeight - th.scrollTop - th.clientHeight), last: Math.round(last.getBoundingClientRect().bottom),
       tray: t.hidden ? null : Math.round(t.getBoundingClientRect().top), at: parseFloat(th.parentElement.style.getPropertyValue('--tray-at')) || 0, room: parseFloat(th.parentElement.style.getPropertyValue('--tray-room')) || 0 };`);
-  await app.evaluate("const th = document.querySelector('#chat-thread'); th.scrollTop = th.scrollHeight; return 1;");
+  // At the end, and settled: the thread's height and its last message the same over two frames (a card above may
+  // still be drawing in when the Dispatcher's status goes).
+  await app.until(`const th = document.querySelector('#chat-thread'); th.scrollTop = th.scrollHeight;
+    const m = () => [th.scrollHeight, th.scrollTop, Math.round([...th.querySelectorAll('[data-msg]')].pop().getBoundingClientRect().bottom)].join();
+    const a = m(); await new Promise((r) => requestAnimationFrame(r)); await new Promise((r) => requestAnimationFrame(r)); return a === m();`, 'the thread settled at its end');
   const before = await look();
   assert.equal(before.tray, null);
   // The card comes: the tray covers the end of the conversation; the thread's height and place do not change.
   await app.until(`!!document.querySelector('${T}.open .dec')`, 'the tray open with the card', 20_000);
   await app.until("const h = document.querySelector('#chat-thread').parentElement.style; return parseFloat(h.getPropertyValue('--tray-room')) > 100 && h.getPropertyValue('--tray-room') === h.getPropertyValue('--tray-at');", 'room kept for the tray', 20_000, "const h = document.querySelector('#chat-thread').parentElement.style; return [h.getPropertyValue('--tray-room'), h.getPropertyValue('--tray-at')].join();");
   const open = await look();
-  assert.deepEqual([open.client, open.top, open.last], [before.client, before.top, before.last], `the thread did not move: ${JSON.stringify(before)} -> ${JSON.stringify(open)}`);
+  // The same distance from the end of the conversation (the room below it aside), and the last message in its place.
+  assert.deepEqual([open.client, open.last], [before.client, before.last], `the thread did not move: ${JSON.stringify(before)} -> ${JSON.stringify(open)}`);
+  assert.ok(Math.abs((open.toBottom - open.room) - (before.toBottom - before.room)) <= 2, `room to scroll as high as the tray, the place kept: ${JSON.stringify(before)} -> ${JSON.stringify(open)}`);
   assert.ok(open.last > open.tray, 'the tray is over the last message');
-  assert.ok(Math.abs(open.toBottom - open.room) <= 2, `room to scroll as high as the tray: ${open.toBottom} vs ${open.room}`);
   // Scrolled to the end, the last message is above the tray.
   await app.evaluate("const th = document.querySelector('#chat-thread'); th.scrollTop = th.scrollHeight; return 1;");
   const end = await look();
