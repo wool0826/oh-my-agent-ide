@@ -43,7 +43,7 @@ import { shellBlockHtml, shellKey } from './shell';
 import { fileChips, placeAttached, sentFiles, shotsOf } from './shotview';
 import { strip, syncStrip } from './strip';
 import { planPaste } from '../../shared/paste';
-import { $, ago, announce, base, call, esc, hhmm, ic, ide, inline, k, keepInputs, lang, locale, markLoading, md, modelLabel, nameHtml, NEW_FROM, markReplyTarget, olderBtn, oneLine, paged, pillTone, prNum, replyable, ring, S, sentMentions, setThread, stoppedTask, sym, t, task, taskLabel, taskStatus, toast, tryCall, ui, unmarkLoading, userText, watchTop, when, worker, workerTask } from './core';
+import { $, ago, announce, base, call, esc, hhmm, ic, ide, inline, k, keepInputs, lang, locale, markLoading, md, modelLabel, nameHtml, NEW_FROM, markReplyTarget, olderBtn, oneLine, paged, pillTone, prNum, replyable, ring, S, sentMentions, setThread, threadView, stoppedTask, sym, t, task, taskLabel, taskStatus, toast, tryCall, ui, unmarkLoading, userText, watchTop, when, worker, workerTask } from './core';
 import { jumpAfterDraw, jumpHasFocus } from './jump';
 import { setTip } from './tip';
 import { segc, syncSegs } from './settings';
@@ -52,6 +52,7 @@ import { tookText } from './workers';
 import { colsHtml, markPick, navItems, rove, slotHtml } from './panes';
 import { setTray, trayFoldHtml, trayGrabHtml } from './tray';
 import { chatTrayDecisions, trayPager } from '../../shared/decisionTray';
+import { following } from '../../shared/trayRoom';
 import { rerunActs } from './rerun';
 import { fit } from './fit';
 
@@ -506,7 +507,8 @@ export function chatHasEarlier(all: ChatItem[]) {
 export function renderChat(force = false, older = false) {
   const s = S!;
   const th = $('#chat-thread');
-  const nearBottom = th.scrollHeight - th.scrollTop - th.clientHeight < 80;
+  // Near the end of its messages, or scrolled into the room kept under them for the decision tray.
+  const nearBottom = following(threadView(th));
   const all = chatAll();
   const from = threadStart(all.length, all.findIndex((c) => c.id === ui.chatFrom), PAGE.chat, (nearBottom || force) && !older);
   ui.chatFrom = all[from]?.id ?? null;
@@ -591,7 +593,8 @@ export function renderChat(force = false, older = false) {
   if (!all.length) pieces = [s.setupNeeded ? setupHtml() : `<div class="empty-view">${sym('s-chat')}<b>${t('chat.emptyTitle')}</b><div class="starts">${STARTS.map((key) => `<button type="button" class="btn" data-action="chat-start" data-text="${esc(t(key))}">${t(key)}</button>`).join('')}</div></div>`];
   ui.chatSeen = tail;
   const jf = jumpHasFocus(th);
-  setThread(th, pieces, nearBottom || force, older);
+  // Only something new takes the thread to its very end, above the tray; a redraw with nothing new leaves it in place.
+  setThread(th, pieces, nearBottom || force, older, force || seenAt < 0 || listed.length - seenAt - 1 > 0);
   // Scrolled up, what came in below shows as a count on the jump button.
   jumpAfterDraw(th, 'chat', seenAt >= 0 ? listed.length - seenAt - 1 : 0, nearBottom || force, jf);
   refreshFind('chat-thread');

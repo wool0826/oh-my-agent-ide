@@ -10,6 +10,7 @@ import { patchLines } from '../../shared/diffComment';
 import { seenCount } from '../../shared/diffView';
 import { fileCardHtml, fileListHtml, isOpen, layoutNow, seenSet } from './diffView';
 import { lastLines } from '../../shared/runOutput';
+import { shellTook } from '../../shared/shell';
 import { workerPort } from '../../shared/runEnv';
 import type { Checkpoint } from '../../shared/checkpoints';
 import { taskMinutes, workerTotals } from '../../shared/workerSummary';
@@ -29,7 +30,8 @@ import { linkUrl, linkify, reportLinks, shortUrls } from '../../shared/linkify';
 import { openPop } from './controls';
 import { layerClose, layerOpen } from './layer';
 import { sentFiles, shotsOf } from './shotview';
-import { $, acctLabel, ago, agoText, base, call, errText, esc, finishedToday, hhmm, ic, ide, inline, k, keepInputs, keepScroll, lang, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask } from './core';
+import { $, acctLabel, ago, agoText, base, call, errText, esc, finishedToday, hhmm, ic, ide, inline, k, keepInputs, keepScroll, lang, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, threadView, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask } from './core';
+import { closeTab } from './xterm';
 import { dlgHead, tile } from './popup';
 import { jumpAfterDraw, jumpHasFocus } from './jump';
 import { grantsHtml } from './repos';
@@ -39,6 +41,7 @@ import { markBtnHtml } from './marks';
 import { lineHash, userBookmarkText } from '../../shared/bookmarks';
 import { panesShown, renderPair } from './split';
 import { setTray } from './tray';
+import { following } from '../../shared/trayRoom';
 
 
 /**
@@ -199,7 +202,21 @@ export function workerReport(text: string, key: string) {
 /** The bookmark badge of a line in a Worker's conversation, found again by its time and text (decision 322). */
 const logMark = (it: WorkerLogItem, wid: string) => markBtnHtml({ box: 'worker', workerId: wid, line: { ts: it.ts, hash: lineHash(it.text) }, who: it.from === 'dispatcher' ? 'dispatcher' : it.from === 'user' ? 'user' : 'worker', ts: it.ts, text: it.from === 'user' ? userBookmarkText(it.text) : it.text }, 'corner');
 
+/**
+ * A "!" run's result the Dispatcher passed on (T-0314): the run's header (command, where, exit code, time) and its
+ * last lines, apart from the Dispatcher's own messages.
+ */
+function relayItemHtml(it: WorkerLogItem, wid: string, prev: WorkerLogItem | null) {
+  const r = it.shell!;
+  const tone = r.code === 0 ? 'success' : 'danger';
+  const via = esc(t('wk.shellRelayed'));
+  const head = `<header><span class="sh-bang" aria-hidden="true">!</span>${r.script ? `<b class="sh-name">${esc(r.script)}</b>` : ''}<code>${esc(r.cmd.split('\n')[0])}</code><span class="sh-in">${t('shell.in', { where: esc(r.repo || t('shell.home')) })}</span><span class="pill" data-tone="${tone}">${t('shell.exit', { n: r.code ?? '?' })}</span><time>${shellTook(r.ms)}</time><span class="bub-via" role="img" aria-label="${via}" data-tip="${via}">${sym('s-fwd')}</span></header>`;
+  const out = r.out ? `<pre class="sh-out">${esc(r.out)}</pre>` : '';
+  return `${prev?.from === 'dispatcher' ? '' : '<span class="who">Dispatcher</span>'}<div class="sh-run ws-relay" role="group" aria-label="${esc(t('shell.blockAria', { cmd: r.cmd }))}">${head}${out}${logMark(it, wid)}</div>`;
+}
+
 export function logItemHtml(it: WorkerLogItem, wid: string, prev: WorkerLogItem | null) {
+  if (it.shell) return relayItemHtml(it, wid, prev);
   switch (it.from) {
     case 'dispatcher': return `${prev?.from === 'dispatcher' ? '' : '<span class="who">Dispatcher</span>'}${replyable(`<div class="bub ai">${md(it.text)}${logMark(it, wid)}</div>`, 'ws', 'Dispatcher', it.text, undefined, `log:${it.ts}`)}`;
     case 'worker': return `${prev?.from === 'worker' ? '' : `<span class="who">${esc(wid)}</span>`}${replyable(`<div class="bub wk">${workerReport(it.text, `rep:${wid}:${it.ts}`)}${logMark(it, wid)}</div>`, 'ws', wid, it.text, undefined, `log:${it.ts}`)}`;
@@ -267,7 +284,7 @@ export function renderSession(force = false, older = false) {
   if (ui.wTab === 'summary') { renderSummary(w); return; }
   const log = ui.logs.get(w.id) ?? [];
   const th = $('#ws-thread');
-  const nearBottom = th.scrollHeight - th.scrollTop - th.clientHeight < 80;
+  const nearBottom = following(threadView(th));
   // Following the end, a conversation grown past two pages goes back to its last page; scrolling up loads the rest again.
   const cut = threadStart(log.length, 0, PAGE.log, (nearBottom || force) && !older);
   if (cut) { log.splice(0, cut); ui.logFrom.set(w.id, (ui.logFrom.get(w.id) ?? 0) + cut); }
@@ -280,7 +297,7 @@ export function renderSession(force = false, older = false) {
   const html = (start > 0 && log.length ? olderBtn('log', loading) : '') + logHtml(w, log, seen);
   ui.logSeen = { wid: w.id, n: start + log.length };
   const jf = jumpHasFocus(th);
-  setThread(th, html, nearBottom || force, older);
+  setThread(th, html, nearBottom || force, older, force || seen < 0 || log.length - seen > 0);
   jumpAfterDraw(th, w.id, seen >= 0 ? log.length - seen : 0, nearBottom || force, jf);
   refreshFind('ws-thread');
   markReplyTarget('ws');
@@ -733,6 +750,8 @@ export async function confirmOk() {
   if (!ask?.ok) return;
   if (ask.action === 'archive') return archiveWorker(ask.id, true);
   if (ask.action === 'ctx-clear') { await call('dispatcher:clear'); return; }
+  // Ctrl/Cmd+W on a terminal tab that still runs (T-0313): its shell is stopped with it.
+  if (ask.action === 'pty-close') { await closeTab(ask.id, true); return; }
   const kept = await call<string[]>('repo:remove', ask.id);
   if (kept === undefined) return;
   if (ui.repoSel === ask.id) ui.repoSel = null;

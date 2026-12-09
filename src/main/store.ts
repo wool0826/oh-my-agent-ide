@@ -25,7 +25,7 @@ import { clearForeignPrs } from '../shared/prOwner';
 import type { AwayRun, Memo, Automation, MergeQueueEntry, SavedPrompt, ShellScript } from '../shared/types';
 import type { ChatEv } from '../shared/chatEvents';
 import { replaceNote } from '../shared/directTurn';
-import type { AutoAnswer, ChatItem, ChatKind, Decision, LogPage, MemorySuggestion, Repo, Task, TaskStatus, Worker, WorkerLogItem } from '../shared/types';
+import type { AutoAnswer, ChatItem, ChatKind, Decision, LogPage, MemorySuggestion, Repo, ShellRelayLog, Task, TaskStatus, Worker, WorkerLogItem } from '../shared/types';
 
 export interface DispatcherState {
   sessionId: string | null; date: string | null; contextTokens: number; accountId: string | null;
@@ -438,8 +438,8 @@ class Store extends EventEmitter {
     return item;
   }
 
-  log(workerId: string, from: WorkerLogItem['from'], text: string, task?: string, fwd = false) {
-    const item: WorkerLogItem = { ts: nowIso(), from, text, ...(task ? { task } : {}), ...(fwd ? { fwd: true as const } : {}) };
+  log(workerId: string, from: WorkerLogItem['from'], text: string, task?: string, fwd = false, shell?: ShellRelayLog) {
+    const item: WorkerLogItem = { ts: nowIso(), from, text, ...(task ? { task } : {}), ...(fwd ? { fwd: true as const } : {}), ...(shell ? { shell } : {}) };
     ensureDir(paths().workerLogs);
     fs.appendFileSync(path.join(paths().workerLogs, `${workerId}.jsonl`), JSON.stringify(item) + '\n', 'utf8');
     this.emit('workerLog', workerId, item);

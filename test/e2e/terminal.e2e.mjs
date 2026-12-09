@@ -258,6 +258,92 @@ flow('a line run with ! hands its result to the Dispatcher, which replies withou
   assert.equal(await app.evaluate("document.querySelectorAll('#chat-thread .bub.ai').length"), 1);
 });
 
+// A "!" run in a repository where a Worker works (T-0314): its result also goes to that Worker, as picked on the chip.
+const relaySetup = async (app) => {
+  await app.say('@fake task demo Build the docs\n@@fake result Done.');
+  const updates = "(await window.ide.call('e2e:updates'))";
+  await app.until(`const s = await window.ide.call('state'); return s.workers.some((w) => w.id === 'W-01' && w.status === 'idle') && s.tasks.some((x) => x.status !== 'running') && !s.dispatcher.busy && ${updates}.length === 0;`, 'W-01 done and the Dispatcher idle');
+  // A command that ends only once the test says so: the chip can be changed while it runs.
+  const flag = path.join(os.tmpdir(), `oma-relay-${process.pid}-${Date.now()}`).replace(/\\/g, '/');
+  const cmd = `node -e "setInterval(()=>{if(require('fs').existsSync('${flag}'))process.exit(console.log('built ok'))},50)"`;
+  await app.evaluate(`const i = document.querySelector('#chat-input'); i.focus(); i.value = ${JSON.stringify(`!${cmd}`)}; i.dispatchEvent(new Event('input', { bubbles: true })); return 1;`);
+  await app.click('#chat-shbar .sh-cwd');
+  await app.until("!!document.querySelector('.menu.pop .menu-item[data-v=\"demo\"]')", 'the folder menu');
+  await app.click('.menu.pop .menu-item[data-v="demo"]');
+  await app.until("document.querySelector('#chat-shbar .sh-cwd')?.innerText.includes('demo')", 'the run in demo');
+  await app.evaluate("document.querySelector('#chat-form').requestSubmit(); return 1;");
+  await app.until("document.querySelector('#chat-thread .sh-run.live .sh-to')?.innerText.includes('W-01')", 'the chip: on finish → W-01');
+  return { flag, cmd, updates };
+};
+const shellRun = "(await window.ide.call('state')).chat.find((c) => c.kind === 'shell')?.shell";
+
+flow('a line run with ! where a Worker works passes its result on to that Worker too, as picked on its chip', { repos: ['demo'], settings: { shellAsk: false } }, async (app) => {
+  const { flag, cmd, updates } = await relaySetup(app);
+  assert.match(await app.evaluate("return document.querySelector('#chat-thread .sh-run .sh-to').innerText;"), /On finish[\s\S]*W-01 · Build the docs/);
+  // The menu: the Worker of the same repository (picked), then the Dispatcher only and none.
+  const menuOpen = async () => {
+    await app.click('#chat-thread .sh-run.live .sh-to');
+    await app.until("document.querySelectorAll('.menu.pop .menu-item').length === 3", 'the receiver menu');
+  };
+  await menuOpen();
+  const menu = await app.evaluate("return { heads: [...document.querySelectorAll('.menu.pop .menu-h')].map((h) => h.textContent), items: [...document.querySelectorAll('.menu.pop .menu-item')].map((i) => i.dataset.v + ':' + i.getAttribute('aria-selected')) };");
+  assert.deepEqual(menu, { heads: ['Same repository'], items: ['W-01:true', 'dispatcher:false', 'none:false'] });
+  await app.click('.menu.pop .menu-item[data-v="dispatcher"]');
+  await app.until(`return ${shellRun}?.to === 'dispatcher';`, 'the Dispatcher only kept');
+  await app.until("document.querySelector('#chat-thread .sh-run.live .sh-to')?.innerText.includes('Dispatcher only')", 'the chip: Dispatcher only');
+  await menuOpen();
+  await app.click('.menu.pop .menu-item[data-v="W-01"]');
+  await app.until(`return ${shellRun}?.to === 'W-01';`, 'W-01 picked again');
+  const before = (await app.state()).tasks.find((x) => x.workerId === 'W-01').status;
+
+  fs.writeFileSync(flag, '');
+  await app.until("!!document.querySelector('#chat-thread .sh-run:not(.live) .sh-relay.ok')", 'the run ended and sent to W-01', 60_000);
+  assert.equal(await app.evaluate("return document.querySelector('#chat-thread .sh-run .sh-relay').innerText.trim();"), 'Sent to W-01');
+  // The Dispatcher has the result and hears it went on to W-01.
+  await app.until(`return ${updates}.some((u) => u.startsWith('[Shell run]') && u.includes('also passed on to W-01'));`, "the Dispatcher's update");
+  // W-01's conversation: the result as an item of its own, sent marked as a result, not a task; its task is not reopened.
+  const log = (await app.evaluate("return ide.call('worker:log', 'W-01');")).items.find((it) => it.shell);
+  assert.equal(log.shell.cmd, cmd);
+  assert.equal(log.shell.code, 0);
+  assert.match(log.shell.out, /built ok/);
+  assert.match(log.text, /^\[Shell result\] [\s\S]*in demo: exit 0/);
+  assert.equal((await app.state()).tasks.find((x) => x.workerId === 'W-01').status, before);
+  // Its button opens W-01, where the item shows the command, the exit code and the output's end.
+  await app.click('#chat-thread .sh-run footer [data-action="open-worker"][data-id="W-01"]');
+  await app.until("document.querySelector('#ws-thread .ws-relay')?.innerText.includes('built ok')", "the result in W-01's conversation");
+  const item = await app.evaluate("const b = document.querySelector('#ws-thread .ws-relay'); return { code: b.querySelector('header code').textContent, pill: b.querySelector('.pill').textContent, in: b.querySelector('.sh-in').textContent };");
+  assert.deepEqual(item, { code: cmd, pill: 'Exit 0', in: 'in demo' });
+});
+
+flow('a ! run whose Worker was archived before it ended goes to the Dispatcher only and says so; "Don\'t send" sends nothing', { repos: ['demo'], settings: { shellAsk: false } }, async (app) => {
+  const { flag, updates } = await relaySetup(app);
+  await app.evaluate("return ide.call('worker:archive', 'W-01');");
+  await app.until("return (await window.ide.call('state')).workers.find((w) => w.id === 'W-01')?.status === 'archived';", 'W-01 archived');
+  fs.writeFileSync(flag, '');
+  await app.until("!!document.querySelector('#chat-thread .sh-run:not(.live) .sh-relay.gone')", 'the run ended with W-01 gone', 60_000);
+  assert.equal(await app.evaluate("return document.querySelector('#chat-thread .sh-run .sh-relay').innerText.trim();"), 'W-01 ended · Dispatcher only');
+  assert.deepEqual(await app.evaluate(`return ${shellRun}.relay;`), { worker: 'W-01', state: 'gone' });
+  const ups = await app.evaluate(`return ${updates};`);
+  assert.equal(ups.filter((u) => u.startsWith('[Shell run]')).length, 1);
+  assert.ok(!ups.some((u) => u.includes('passed on to')), 'not said to have reached W-01');
+  assert.ok(!(await app.evaluate("return ide.call('worker:log', 'W-01');")).items.some((it) => it.shell), 'nothing in W-01\'s log');
+
+  // "Don't send": the run ends with nothing sent, to the Dispatcher either.
+  const flag2 = `${flag}-2`;
+  await app.evaluate(`const i = document.querySelector('#chat-input'); i.focus(); i.value = ${JSON.stringify(`!node -e "setInterval(()=>{if(require('fs').existsSync('${flag2}'))process.exit(0)},50)"`)}; i.dispatchEvent(new Event('input', { bubbles: true })); return 1;`);
+  await app.evaluate("document.querySelector('#chat-form').requestSubmit(); return 1;");
+  const live = '#chat-thread .sh-run.live .sh-to';
+  await app.until(`document.querySelector('${live}')?.innerText.includes('Dispatcher only')`, 'the second run, to the Dispatcher only');
+  await app.click(live);
+  await app.until("!!document.querySelector('.menu.pop .menu-item[data-v=\"none\"]')", 'the receiver menu');
+  assert.equal(await app.evaluate("return document.querySelectorAll('.menu.pop .menu-item').length;"), 2, 'no archived Worker in the menu');
+  await app.click('.menu.pop .menu-item[data-v="none"]');
+  await app.until(`return (await window.ide.call('state')).chat.filter((c) => c.kind === 'shell')[1]?.shell?.to === 'none';`, "Don't send kept");
+  fs.writeFileSync(flag2, '');
+  await app.until("[...document.querySelectorAll('#chat-thread .sh-run:not(.live) .sh-dlv.off')].some((d) => d.innerText.trim() === 'Not sent')", 'the second run not sent', 60_000);
+  assert.equal((await app.evaluate(`return ${updates};`)).filter((u) => u.startsWith('[Shell run]')).length, 1);
+});
+
 // The real terminal's shells (main/pty.ts), driven over its channels as the window will: a real shell of the system
 // in a pseudo terminal. Each line prints its mark as two pieces joined, so the echo of what was typed never matches.
 // Runs in the page: keeps each tab's output, says it was drawn, and reads it without the terminal's codes.
@@ -450,6 +536,55 @@ flow('the side terminal is a real terminal: a shell tab opens with it and gets e
   await seen(third, win ? 'PS ' : '', 'the prompt of the new tab', 60_000);
   await typed('exit');
   await app.until("document.querySelector('#dock').hidden && document.activeElement?.id === 'chat-input'", 'the dock put away, the chat with the keys', 30_000);
+  assert.deepEqual((await app.evaluate("return ide.call('pty:state');")).tabs, []);
+});
+
+flow('Ctrl+W closes what has the focus: the list of keys, the side question, a terminal tab (asking while its shell runs) and with the last tab the dock, never the window', {}, async (app) => {
+  const win = process.platform === 'win32';
+  const mod = process.platform === 'darwin' ? 4 : 2;
+  const closeKey = () => app.key('KeyW', 'w', 87, mod);
+  await app.size(900, 700);
+  await app.evaluate(PTY_SETUP);
+  // The list of keys names it, and it closes the list as Esc does.
+  await app.key('Slash', '/', 191, mod);
+  await app.until("document.querySelector('#dlg').dataset.key === 'keys' && !document.querySelector('#dlg').hidden", 'the list of keys');
+  assert.match(await app.evaluate("return document.querySelector('#dlg .keys').innerText;"), /Close the focused panel or tab/);
+  await closeKey();
+  await app.until("document.querySelector('#dlg').hidden", 'the list of keys closed by Ctrl+W');
+  // In the composer nothing closes, and the window stays.
+  await app.evaluate("document.querySelector('#chat-input').focus(); return 1;");
+  await closeKey();
+  await app.until("document.activeElement?.id === 'chat-input' && document.querySelector('#dock').hidden && document.querySelector('#chat-thread').offsetParent !== null", 'the chat as it was');
+  // The side question goes behind its button, the keys back in the composer.
+  await app.key('KeyJ', 'j', 74, mod);
+  await app.until("!document.querySelector('#sq').hidden && document.activeElement?.id === 'sq-input'", 'the side question panel, focused');
+  await closeKey();
+  await app.until("document.querySelector('#dock').hidden && document.activeElement?.id === 'chat-input'", 'the side question put away');
+  // Two shell tabs.
+  await app.key('Backquote', '`', 192, 2);
+  await app.until("document.activeElement?.closest('#tm-x') && document.querySelectorAll('#tm-tabs .tm-tab').length === 1", 'a shell tab with the keys', 30_000);
+  const first = await app.evaluate("return document.querySelector('#tm-tabs .tm-tab').dataset.id;");
+  await app.click('#tm-new');
+  await app.until("document.querySelectorAll('#tm-tabs .tm-tab').length === 2 && document.activeElement?.closest('#tm-x')", 'the second tab', 30_000);
+  const second = await app.evaluate("return document.querySelector('#tm-tabs .tm-tab[aria-selected=\"true\"]').dataset.id;");
+  assert.notEqual(second, first);
+  await app.until(`window.__ptyText(${JSON.stringify(second)}).includes(${JSON.stringify(win ? 'PS ' : '')})`, 'the prompt of the second tab', 60_000);
+  await app.cdp('Input.insertText', { text: 'exit 3' });
+  await app.key('Enter', 'Enter', 13);
+  await app.until(`document.querySelector('#tm-tabs .tm-tab[data-id="${second}"]')?.closest('.tm-chip').classList.contains('ended')`, 'the ended tab', 30_000);
+  // An ended tab closes at once; the keys go to the tab left, not to the shell as a deleted word.
+  await closeKey();
+  await app.until(`document.querySelectorAll('#tm-tabs .tm-tab').length === 1 && document.querySelector('#tm-tabs .tm-tab[aria-selected="true"]')?.dataset.id === ${JSON.stringify(first)} && !!document.activeElement?.closest('#tm-x')`, 'the ended tab closed, the keys in the other one', 15_000);
+  // A tab whose shell runs asks first; Cancel keeps it, with the keys in it again.
+  await closeKey();
+  await app.until("document.querySelector('#dlg [data-action=\"confirm-ok\"]')?.textContent === 'Stop and close'", 'the question before stopping the shell');
+  await app.click('#dlg [data-action="confirm-dismiss"]');
+  await app.until("document.querySelector('#dlg').hidden && document.querySelectorAll('#tm-tabs .tm-tab').length === 1 && !!document.activeElement?.closest('#tm-x')", 'the tab kept, with the keys');
+  // Stop and close: the last tab goes, the dock with it, and the composer has the keys.
+  await closeKey();
+  await app.until("!!document.querySelector('#dlg [data-action=\"confirm-ok\"]')", 'the question again');
+  await app.click('#dlg [data-action="confirm-ok"]');
+  await app.until("document.querySelector('#dock').hidden && document.activeElement?.id === 'chat-input'", 'the last tab and the dock gone, the keys in the composer', 15_000);
   assert.deepEqual((await app.evaluate("return ide.call('pty:state');")).tabs, []);
 });
 

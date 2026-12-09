@@ -255,6 +255,7 @@ export const effects = {
     'shadow-3': '0 18px 40px -14px rgba(0, 0, 0, .6), 0 2px 8px rgba(0, 0, 0, .16)',
     'shadow-4': '0 24px 48px -12px rgba(0, 0, 0, .7)',
     'shadow-5': '0 30px 70px -20px rgba(0, 0, 0, .8)',
+    'shadow-up': '0 -12px 32px -12px rgba(0, 0, 0, .55)',
   },
   light: {
     'rim-subtle': 'inset 0 0 0 .5px rgba(0, 0, 0, .06)',
@@ -267,6 +268,7 @@ export const effects = {
     'shadow-3': '0 18px 40px -16px rgba(0, 0, 0, .2), 0 2px 8px rgba(0, 0, 0, .05)',
     'shadow-4': '0 24px 48px -12px rgba(0, 0, 0, .24)',
     'shadow-5': '0 30px 70px -20px rgba(0, 0, 0, .32)',
+    'shadow-up': '0 -12px 32px -14px rgba(0, 0, 0, .18)',
   },
 };
 

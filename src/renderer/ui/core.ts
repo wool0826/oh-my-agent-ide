@@ -26,6 +26,7 @@ import { SIDE_WHO } from '../../shared/side';
 import { slotsUsed, waitsForSlot } from '../../shared/slots';
 import { restoreScroll, saveScroll } from '../../shared/scroll';
 import { firstPage } from '../../shared/paging';
+import { followTop, type View as ThreadView } from '../../shared/trayRoom';
 import { type NavDir, type View, type WorkerFilter } from '../../shared/history';
 import { ms } from './sidebar';
 import { keepThreadFocus } from './thread';
@@ -55,6 +56,8 @@ declare global {
       onDoneAlert(fn: () => void): void;
       /** Back or Forward from the OS (mouse side buttons and Back keys arrive as app commands on Windows and Linux). */
       onNav(fn: (dir: NavDir) => void): void;
+      /** Ctrl/Cmd+W, caught by the window before the page (shared/closeKey.ts). */
+      onCloseKey(fn: () => void): void;
       /** The window entered or left full screen (macOS hides the traffic lights then). */
       onFullScreen(fn: (on: boolean) => void): void;
       voicePcm(id: string, pcm: ArrayBuffer): void;
@@ -287,7 +290,7 @@ export const ui = {
   /** Asking before cancelling queued tasks: one task, or the whole queue. */
   cancelAsk: null as { ids: string[]; all: boolean } | null,
   /** The in-app confirm dialog for archiving a Worker or removing a repository; no OK label: it only explains. */
-  confirmAsk: null as { title: string; body: string; ok: string | null; action: 'archive' | 'repo-remove' | 'ctx-clear'; id: string } | null,
+  confirmAsk: null as { title: string; body: string; ok: string | null; action: 'archive' | 'repo-remove' | 'ctx-clear' | 'pty-close'; id: string } | null,
   /** Open decisions the user chose to send a normal message past, and the ones the Worker composer has shown (M7). */
   decAsMessage: new Set<string>(),
   /** The Worker composer's next message also goes to the Dispatcher (T-0219): one message, then off. */
@@ -919,14 +922,25 @@ function placePieces(th: HTMLElement, pieces: string[]) {
   drawn.set(th, { pieces: next, touched: false });
 }
 
-/** Draws a thread from one string, or from pieces that keep their elements while their HTML stays the same. */
-export function setThread(th: HTMLElement, html: string | string[], follow: boolean, older: boolean) {
+/** A thread's scroll box with the space kept under it for the decision tray floating over its end (ui/tray.ts). */
+export function threadView(th: HTMLElement): ThreadView {
+  const px = (name: string) => parseFloat(th.parentElement?.style.getPropertyValue(name) ?? '') || 0;
+  return { scrollHeight: th.scrollHeight, scrollTop: th.scrollTop, clientHeight: th.clientHeight, room: px('--tray-room'), tray: px('--tray-at') };
+}
+
+/**
+ * Draws a thread from one string, or from pieces that keep their elements while their HTML stays the same. A thread
+ * that follows its end goes to the very end when `added` (something new came in), else keeps its place against the end
+ * of its messages, so a decision tray over it is not scrolled away from (shared/trayRoom.ts).
+ */
+export function setThread(th: HTMLElement, html: string | string[], follow: boolean, older: boolean, added = true) {
   const fromEnd = th.scrollHeight - th.scrollTop;
+  const before = threadView(th);
   // The message that has the keyboard is a new element after this: the focus goes to the one in its place.
   const refocus = keepThreadFocus(th);
   if (typeof html === 'string') { drawn.delete(th); th.innerHTML = html; } else placePieces(th, html);
   if (older) scrollQuietly(th, th.scrollHeight - fromEnd);
-  else if (follow) scrollQuietly(th, th.scrollHeight);
+  else if (follow) scrollQuietly(th, followTop(before, threadView(th), added));
   refocus?.(older);
 }
 

@@ -26,11 +26,14 @@ export function setDock(tab: DockTab | null) {
   for (const fn of renders) fn();
 }
 
-/** The room the dock has: the chat's height less its composer and the least of the chat kept above it. */
+/** How high the decision tray over the composer is: the dock gives it its foot (styles.css, .dock), so its set height is this much more than it shows. */
+const trayAt = () => parseFloat($('#dock').parentElement!.style.getPropertyValue('--tray-at')) || 0;
+
+/** The room the dock has: the chat's height less its composer (without its tray) and the least of the chat kept above it. */
 function room() {
   const main = $('#dock').parentElement!;
   const composer = document.getElementById('chat-form');
-  return main.clientHeight - (composer?.offsetHeight ?? 0) - 160;
+  return main.clientHeight - (composer?.offsetHeight ?? 0) + trayAt() - 160;
 }
 
 function applyH() {
@@ -88,7 +91,7 @@ export function bindDock(open: (tab: DockTab) => void) {
     e.preventDefault();
     grip.setPointerCapture(e.pointerId);
     const y0 = e.clientY;
-    const h0 = el.offsetHeight;
+    const h0 = el.offsetHeight + trayAt();
     el.classList.add('sizing');
     grip.classList.add('active');
     // The dock sits on the composer and grows up.
@@ -113,7 +116,7 @@ export function bindDock(open: (tab: DockTab) => void) {
   grip.addEventListener('focus', applyH);
   grip.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const next = keyDockH(e.key, e.shiftKey, el.offsetHeight, room());
+    const next = keyDockH(e.key, e.shiftKey, el.offsetHeight + trayAt(), room());
     if (next == null) return;
     e.preventDefault();
     e.stopPropagation();
