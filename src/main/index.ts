@@ -30,6 +30,7 @@ import { hasTray, showWindow, updateTray } from './tray';
 import { startUpdateCheck, holdInstallOnQuit } from './update';
 import { awakeHolder, shouldStayAwake } from '../shared/awake';
 import { autoSleep } from './sleep';
+import { away } from './away';
 import { destroyQuick, openQuick, releaseQuickKey, syncQuickKey } from './quick';
 import { QUICK_ARG } from '../shared/quickKey';
 import { fakeMode } from './fake';
@@ -241,6 +242,8 @@ async function boot() {
   // Questions and permission requests from the last run are withdrawn; Workers ask again as they continue.
   // The PR monitor's CI question has no Worker turn to ask it again, so it is waited for again instead.
   for (const d of [...store.data.decisions]) if (d.status === 'pending' && d.source !== 'dispatcher' && !resumeCiQuestion(d)) withdraw(d.id);
+  // Away mode watches new decisions from here on; a run whose time ran out while the app was closed ends now.
+  away.init();
   memoryEvents.on('synced', pushState);
   memoryEvents.on('pulled', () => dispatcher.refreshContext());
   await initMemory();

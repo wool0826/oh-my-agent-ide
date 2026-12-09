@@ -22,7 +22,7 @@ import { stampHistory } from '../shared/retro';
 import { callers, moveLine, statusMoves } from '../shared/taskStatus';
 import { log } from './log';
 import { clearForeignPrs } from '../shared/prOwner';
-import type { Memo, Automation, MergeQueueEntry, SavedPrompt, ShellScript } from '../shared/types';
+import type { AwayRun, Memo, Automation, MergeQueueEntry, SavedPrompt, ShellScript } from '../shared/types';
 import type { ChatEv } from '../shared/chatEvents';
 import { replaceNote } from '../shared/directTurn';
 import type { AutoAnswer, ChatItem, ChatKind, Decision, LogPage, MemorySuggestion, Repo, Task, TaskStatus, Worker, WorkerLogItem } from '../shared/types';
@@ -77,6 +77,8 @@ export interface Data {
    * (shared/history.ts restoreScreen) and the drafts not sent (shared/drafts.ts). Unset before they existed.
    */
   session?: { window?: unknown; screen?: unknown; drafts?: unknown };
+  /** Away mode (main/away.ts): the run going now, and the last one until the user marks its digest seen. */
+  away?: { on: AwayRun | null; last: AwayRun | null };
 }
 
 type ChatPage = { items: ChatItem[]; more: boolean };

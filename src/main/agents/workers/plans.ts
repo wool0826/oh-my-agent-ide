@@ -1,4 +1,4 @@
-import { ask } from '../../decisions';
+import { createDecision, waitFor } from '../../decisions';
 import { t } from '../../i18n';
 import { store } from '../../store';
 import { nowIso, oneLine } from '../../util';
@@ -31,19 +31,22 @@ export async function reviewPlan(m: WorkerManager, w: Worker, input: Record<stri
   store.log(w.id, 'worker', plan ? `${t('log.plan')}\n\n${plan}` : t('log.plan'));
   const prev = awaitDecision(m, w, task);
   try {
-    const ans = await ask({
+    if (signal.aborted) throw new Error('aborted');
+    // While away it is approved as it comes in (main/away.ts), which writes its own line.
+    const dec = createDecision({
       source: 'plan', workerId: w.id, taskId: task?.id ?? null,
       title: t('plan.title'), detail: task?.title ?? w.title, code: plan || null, summary,
       options: [{ label: ALLOW }], questionKey: null, reason: planReason(t, { who: w.id, task }),
-    }, signal);
+    });
+    const ans = await waitFor(dec.id, signal);
     if (ans === ALLOW) {
       const s = m.sessions.get(w.id);
       if (s instanceof AgentSession) s.cfg.permissionMode = 'auto';
-      store.log(w.id, 'user', t('log.planApproved'));
+      if (!dec.away) store.log(w.id, 'user', t('log.planApproved'));
       if (task) {
         task.planApproved = true;
         m.summaryAsked.delete(task.id);
-        store.pushUpdate(`${w.id} ${task.id} "${task.title}": the user approved the plan; ${w.id} is carrying it out.`);
+        store.pushUpdate(`${w.id} ${task.id} "${task.title}": ${dec.away ? 'the plan was approved by Away mode while the user is away' : 'the user approved the plan'}; ${w.id} is carrying it out.`);
         // Sent mid-turn, it reaches the Worker in this turn right after the tool result.
         if (s && !s.closed) s.send(planApproved(task));
       }

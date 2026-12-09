@@ -18,7 +18,8 @@ import { workerDecisions } from '../../../shared/inbox';
 import { withPermission } from '../../../shared/retro';
 import { shellOf } from '../../../shared/shellWords';
 import { setStatus } from '../../../shared/taskStatus';
-import { ALLOW, ALLOW_TASK, DENY, GRANT_USED, type Task, type Worker, type WorkerStatus } from '../../../shared/types';
+import { ALLOW, ALLOW_TASK, DENY, GRANT_USED, type Decision, type Task, type Worker, type WorkerStatus } from '../../../shared/types';
+import type { AwayAct } from '../../../shared/awayMode';
 import { reviewPlan } from './plans';
 import { answerQuestions } from './questions';
 
@@ -67,7 +68,9 @@ export function codexApproval(m: WorkerManager, w: Worker) {
       const rule = alwaysAskRule(tool, input, loadSettings().askOff);
       // Codex's own reason for the call is the why; it asks because its approval policy says so.
       const reason = permissionReason(t, { who: w.id, task, tool, input, rule });
-      const ans = await askPermission(m, w, {
+      // Several files are not one path to check: while away they wait for the user.
+      const act: AwayAct = { tool, input: req.kind === 'command' ? input : { file_path: req.files.length === 1 ? req.files[0] : '' }, cwd: w.cwd, rule };
+      const { ans, dec } = await askPermission(m, w, {
         source: 'permission', workerId: w.id, taskId: task?.id ?? null,
         title: req.kind === 'command' ? t('perm.bash') : t('perm.files'),
         detail: '',
@@ -77,8 +80,8 @@ export function codexApproval(m: WorkerManager, w: Worker) {
         reason,
         purpose: permissionPurpose(t, { steps: task?.steps, said: m.said.get(w.id), input }),
         brief: permissionBrief(t, { tool, input, rule, steps: task?.steps, said: m.said.get(w.id), asked: reason.why, reason: req.reason }),
-      }, signal);
-      store.log(w.id, 'user', `${oneLine(code, 140)} → ${answerLabel(t, ans)}`);
+      }, act, signal);
+      if (!dec.away) store.log(w.id, 'user', `${oneLine(code, 140)} → ${answerLabel(t, ans)}`);
       if (ans === ALLOW_TASK && task && scope) task.grants = withGrant(task.grants, scope);
       return ans === ALLOW || ans === ALLOW_TASK ? 'accept' : 'decline';
     } catch {
@@ -93,14 +96,21 @@ export function codexApproval(m: WorkerManager, w: Worker) {
  * Put a permission card up and wait for the answer. A card with no why of the Worker's own asks the small model for
  * one in the background (decision 318); the card does not wait for it.
  */
-function askPermission(m: WorkerManager, w: Worker, d: Parameters<typeof createDecision>[0], signal?: AbortSignal): Promise<string> {
-  if (signal?.aborted) return Promise.reject(new Error('aborted'));
-  const dec = createDecision(d);
-  if (needsGuess(dec.brief)) {
+async function askPermission(m: WorkerManager, w: Worker, d: Parameters<typeof createDecision>[0], act: AwayAct, signal?: AbortSignal): Promise<{ ans: string; dec: Decision }> {
+  if (signal?.aborted) throw new Error('aborted');
+  // Away mode may settle it as it comes in (main/away.ts): then there is no card and nothing to guess.
+  const dec = createDecision(d, act);
+  if (dec.status === 'pending' && needsGuess(dec.brief)) {
     const task = dec.taskId ? store.task(dec.taskId) : null;
     guessWhy(dec.id, { task: task?.title ?? null, step: dec.brief?.step ?? null, said: m.said.get(w.id) ?? null, call: dec.code ?? dec.title });
   }
-  return waitFor(dec.id, signal);
+  return { ans: await waitFor(dec.id, signal), dec };
+}
+
+/** What a Worker hears when a permission is refused: the user's no or words, or the Dispatcher's no while the user is away. */
+function denied(ans: string, dec: Decision): string {
+  if (dec.away) return `The Dispatcher denied this while the user is away${dec.away.reason ? `: ${dec.away.reason}` : ''}. Find another way, or skip it if it is not needed.`;
+  return ans === DENY ? 'The user denied this action. Find another way, or skip it if it is not needed.' : `The user denied this and said: ${ans}`;
 }
 
 /** The Worker asks the user something: it and its task wait. Returns the status to go back to. */
@@ -145,7 +155,7 @@ export function permissionHandler(m: WorkerManager, w: Worker): CanUseTool {
       const cc = opts.decisionReason?.startsWith(ALWAYS_ASK_PREFIX) ? null : opts.decisionReason;
       const rule = alwaysAskRule(toolName, input, loadSettings().askOff);
       const reason = permissionReason(t, { who: w.id, task, tool: toolName, input, rule, blockedPath: opts.blockedPath, decisionReason: cc, impact: opts.description });
-      const ans = await askPermission(m, w, {
+      const { ans, dec } = await askPermission(m, w, {
         source: 'permission', workerId: w.id, taskId: task?.id ?? null,
         title: shellOf(toolName) ? t('perm.bash') : t('perm.tool', { tool: connectorToolLabel(toolName) ?? toolName.replace(/^mcp__\w+__/, '') }),
         detail: '',
@@ -155,11 +165,11 @@ export function permissionHandler(m: WorkerManager, w: Worker): CanUseTool {
         reason,
         purpose: permissionPurpose(t, { steps: task?.steps, said: m.said.get(w.id), input }),
         brief: permissionBrief(t, { tool: toolName, input, rule, steps: task?.steps, said: m.said.get(w.id), asked: reason.why }),
-      }, opts.signal);
-      store.log(w.id, 'user', `${summarizeTool(toolName, input)} → ${answerLabel(t, ans)}`);
+      }, { tool: toolName, input, cwd: w.cwd, rule }, opts.signal);
+      if (!dec.away) store.log(w.id, 'user', `${summarizeTool(toolName, input)} → ${answerLabel(t, ans)}`);
       if (ans === ALLOW_TASK && task && scope) task.grants = withGrant(task.grants, scope);
       if (ans === ALLOW || ans === ALLOW_TASK) return { behavior: 'allow', updatedInput: input };
-      return { behavior: 'deny', message: ans === DENY ? 'The user denied this action. Find another way, or skip it if it is not needed.' : `The user denied this and said: ${ans}` };
+      return { behavior: 'deny', message: denied(ans, dec) };
     } catch {
       return { behavior: 'deny', message: 'The request was cancelled.' };
     } finally {

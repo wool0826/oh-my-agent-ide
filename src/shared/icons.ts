@@ -65,6 +65,7 @@ export const ICONS: Record<string, Icon> = {
   's-arrow': { body: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>' },  // Lucide arrow-right
   's-sun': { body: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>' },  // Lucide sun
   's-moon': { body: '<path d="M19.7 13.9A7.9 7.9 0 0 1 10.1 4.3a8 8 0 1 0 9.6 9.6z"/>' },
+  's-coffee': { body: '<path d="M10 2v2"/><path d="M14 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/><path d="M6 2v2"/>' },  // Lucide coffee
   's-bell': { body: '<path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 2H5z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/>' },
   's-merge': { body: '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/>' },  // Lucide git-merge
   's-updown': { body: '<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>', box: '5.25 3 13.5 18' },  // Lucide chevrons-up-down

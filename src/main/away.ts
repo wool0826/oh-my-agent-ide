@@ -1,0 +1,169 @@
+// Away mode (T-0316): while it is on, new decisions go through the policy in shared/awayMode.ts. What it allows is
+// answered at once, what the Dispatcher judges is answered once it has, and the rest waits for the user as usual.
+import { store } from './store';
+import { loadSettings, updateSettings } from './settings';
+import { accounts } from './accounts';
+import { answer, gateDecisions, releaseDecision } from './decisions';
+import { judgeDecision } from './agents/awayJudge';
+import { t } from './i18n';
+import { log } from './log';
+import { nowIso, oneLine } from './util';
+import { type AwayAct, type AwayChoice, awayExpired, awayUntil, awayVerdict, cleanAwayHours, endRun, withEntry, withHeld } from '../shared/awayMode';
+import { answerLabel } from '../shared/grants';
+import type { AwayRun, AwayView, Decision } from '../shared/types';
+
+const kept = () => (store.data.away ??= { on: null, last: null });
+let timer: NodeJS.Timeout | null = null;
+
+function arm() {
+  if (timer) clearTimeout(timer);
+  timer = null;
+  const until = kept().on?.until;
+  if (!until) return;
+  // A timer holds at most about 24 days; the half-minute check covers anything past that and a computer that slept.
+  timer = setTimeout(check, Math.min(2 ** 31 - 1, Math.max(0, Date.parse(until) - Date.now())));
+  timer.unref?.();
+}
+
+/** Ends the run when its time is up. */
+function check() {
+  if (awayExpired(kept().on, Date.now())) end();
+}
+
+function setRun(run: AwayRun) {
+  kept().on = run;
+  store.changed();
+}
+
+/** Away ended: by the user, or because its time is up. The run stays as the last one until the user marks it seen. */
+function end() {
+  const run = kept().on;
+  if (!run) return;
+  kept().on = null;
+  kept().last = endRun(run, nowIso());
+  arm();
+  // Decisions still being judged go to the user now.
+  for (const d of store.data.decisions) {
+    if (d.status === 'pending' && d.away?.judging) { d.away = null; releaseDecision(d); }
+  }
+  log.info('away: off', kept().last?.endedAt);
+  store.changed();
+}
+
+/** What an answer reads as in a Worker's conversation. */
+const shown = (d: Decision, ans: string) => (d.source === 'permission' ? answerLabel(t, ans) : d.source === 'plan' ? t('log.awayPlan') : ans);
+
+/** The decision is settled for the user: recorded with it, in the run, and in the Worker's conversation. */
+function settle(d: Decision, ans: string, by: 'rule' | 'dispatcher', reason: string | null, late: boolean) {
+  d.away = { by, reason };
+  const run = kept().on;
+  if (run) setRun(withEntry(run, { id: d.id, source: d.source, workerId: d.workerId, taskId: d.taskId, title: d.title, code: d.code, at: nowIso(), by, answer: ans, reason }));
+  if (d.workerId) {
+    const what = oneLine(d.source === 'permission' ? d.code ?? d.title : d.title, 140);
+    store.log(d.workerId, 'auto', by === 'rule'
+      ? t('log.awayRule', { what, a: shown(d, ans) })
+      : t('log.awayJudged', { what, a: shown(d, ans), why: reason || '—' }));
+  }
+  answer(d.id, ans, late);
+}
+
+function hold(d: Decision) {
+  const run = kept().on;
+  if (run) setRun(withHeld(run, d.id));
+}
+
+/** The Dispatcher judges the decision; when it cannot, or Away ended meanwhile, the decision goes to the user. */
+async function judge(d: Decision, act: AwayAct | null) {
+  const since = kept().on?.since;
+  d.away = { by: 'dispatcher', judging: true };
+  store.changed();
+  const r = await judgeDecision(d, act).catch((e) => { log.warn('away judge', (e as Error).message); return null; });
+  const cur = store.data.decisions.find((x) => x.id === d.id);
+  // The user answered it meanwhile, or it was withdrawn.
+  if (!cur || cur.status !== 'pending') return;
+  if (!r || kept().on?.since !== since || !kept().on) {
+    if (cur.away?.judging) {
+      cur.away = null;
+      hold(cur);
+      releaseDecision(cur);
+      store.changed();
+    }
+    return;
+  }
+  settle(cur, r.answer, 'dispatcher', r.reason || null, true);
+}
+
+/** A decision as it comes in: true when Away takes it (answered now, or judged and answered later). */
+function take(d: Decision, act: AwayAct | null, late: boolean): boolean {
+  if (!kept().on) return false;
+  if (awayExpired(kept().on, Date.now())) { end(); return false; }
+  const task = d.taskId ? store.task(d.taskId) : null;
+  const v = awayVerdict(d, { limited: accounts.allLimited(), rules: loadSettings().awayRules, act, pr: task?.prChecks ?? null });
+  if (v.kind === 'auto') { settle(d, v.answer, 'rule', null, late); return true; }
+  if (v.kind === 'judge') { void judge(d, act); return true; }
+  hold(d);
+  return false;
+}
+
+export const away = {
+  /** Watches new decisions and the end time. Called once at start, after the state is loaded. */
+  init() {
+    gateDecisions((d, act) => take(d, act, false));
+    check();
+    arm();
+    setInterval(check, 30_000).unref();
+  },
+
+  view(): AwayView {
+    const a = store.data.away;
+    return { on: a?.on ?? null, last: a?.last ?? null, paused: !!a?.on && accounts.allLimited() };
+  },
+
+  /**
+   * Turns Away on or off. On, the plans and Worker questions already waiting are taken as if they came in now
+   * (a permission waiting from before has no call to read, so it stays with the user).
+   */
+  set(on: boolean) {
+    if (!on) return end();
+    if (kept().on) return;
+    const now = Date.now();
+    kept().last = null;
+    setRun({ since: new Date(now).toISOString(), until: awayUntil(now, loadSettings().awayHours), handled: [], held: [] });
+    arm();
+    log.info('away: on', kept().on?.until ?? 'until off');
+    for (const d of [...store.data.decisions]) {
+      if (d.status !== 'pending') continue;
+      if (d.source === 'plan' || d.source === 'question') take(d, null, true);
+      else hold(d);
+    }
+  },
+
+  /** How long a run lasts; a run going now is given the new length from when it began. */
+  setHours(hours: number) {
+    const h = cleanAwayHours(hours);
+    updateSettings({ awayHours: h });
+    const run = kept().on;
+    if (run) { setRun({ ...run, until: awayUntil(Date.parse(run.since), h) }); arm(); check(); } else store.changed();
+  },
+
+  setRule(rule: string, choice: AwayChoice) {
+    updateSettings({ awayRules: { ...loadSettings().awayRules, [rule]: choice } });
+    store.changed();
+  },
+
+  /** The return digest was read. */
+  seen() {
+    kept().last = null;
+    store.changed();
+  },
+
+  e2e: {
+    /** The run's time is up now. */
+    expire() {
+      const run = kept().on;
+      if (!run) return;
+      kept().on = { ...run, until: new Date(Date.now() - 1).toISOString() };
+      check();
+    },
+  },
+};

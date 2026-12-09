@@ -199,6 +199,9 @@ body { --strip-start: var(--space-12); --strip-end: var(--space-12); --strip-shi
 .seg > button:focus-visible { outline: var(--focus-outline); outline-offset: 1px; }
 .seg.seg-s > button { min-height: var(--control-sm); padding: 0 var(--space-8); font-size: var(--fs-caption2); }
 .seg-lg > button { min-height: var(--control-md); }
+/* A segmented control whose chosen segment is the 2px accent ring, with no fill under its text (Away mode's choices). */
+.seg.seg-ring::before { display: none; }
+.seg.seg-ring > button:is([aria-pressed="true"], [aria-checked="true"]) { background: none; box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent-text); }
 .seg-fill { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
 .seg-fill > button { padding: 0 var(--space-6); }
 /* The toolbar's tab pill is glass, and its tabs keep one weight: they share a row, and a wider chosen tab would move the rest. */
@@ -310,6 +313,16 @@ circle.lv-g { stroke: var(--meter-ok); } circle.lv-y { stroke: var(--meter-cauti
 .tbtn.wide .ic { width: var(--icon-md); height: var(--icon-md); }
 .tbtn.wide .n { position: static; }
 .tbtn .n { position: absolute; right: -4px; top: -4px; min-width: 16px; height: 16px; padding: 0 var(--space-4); border-radius: var(--radius-full); background: var(--state-ask); color: var(--text-on-ask); font-size: var(--fs-caption2); line-height: 16px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+/* Away mode (T-0316): the cup and its word; on, an indigo pill with the count of what it settled. */
+.awaybtn { position: relative; flex: none; box-sizing: border-box; height: var(--control-lg); display: inline-flex; align-items: center; gap: var(--space-6); padding: 0 var(--space-12); border: 0; border-radius: var(--radius-full); background: var(--surface-panel); -webkit-backdrop-filter: var(--blur-panel); backdrop-filter: var(--blur-panel); box-shadow: var(--rim), var(--shadow-2); color: var(--text-secondary); font: inherit; font-size: var(--fs-caption); font-weight: 500; white-space: nowrap; cursor: pointer; }
+.awaybtn:hover { color: var(--text-primary); }
+.awaybtn:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.awaybtn svg { flex: none; width: var(--icon-md); height: var(--icon-md); }
+.awaybtn.on { background: linear-gradient(var(--away-soft), var(--away-soft)), var(--surface-panel); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--away) 45%, transparent), var(--shadow-2); color: var(--away-text); font-weight: 600; }
+.awaybtn.on.paused { opacity: .7; }
+.awaybtn .n { min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 var(--space-4); border-radius: var(--radius-full); background: var(--away); color: var(--text-on-accent); font-size: var(--fs-caption2); line-height: 16px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+.awaybtn .n[hidden] { display: none; }
+@media (max-width: 1100px) { .awaybtn:not(.on) { width: var(--control-lg); padding: 0; justify-content: center; } .awaybtn:not(.on) .al { display: none; } }
 .meter { height: 6px; border-radius: var(--radius-full); background: var(--meter-track); overflow: hidden; }
 .meter > i { display: block; height: 100%; border-radius: inherit; background: var(--meter-ok); }
 .meter[data-level="caution"] > i { background: var(--meter-caution); } .meter[data-level="warn"] > i { background: var(--meter-warn); } .meter[data-level="critical"] > i { background: var(--meter-critical); }
@@ -1340,6 +1353,18 @@ kbd.kc > b { box-sizing: border-box; min-width: 1.6em; padding: 0 var(--space-4)
 /* Menus: one component (design system 2.9).
    a popover list (.pop) and the context menu (.ctxmenu) at a place set in code. */
 .menu { display: flex; flex-direction: column; min-width: 188px; padding: var(--space-4); animation: pop-in var(--dur-fast) var(--ease-out); }
+/* Away mode's popover (T-0316): the switch in its header, the length, the policy, each rule's choice and the locked kinds. */
+.away-pop { position: fixed; z-index: var(--z-popover); box-sizing: border-box; width: min(400px, calc(100vw - 16px)); max-height: calc(100vh - var(--toolbar-h) - var(--space-16)); overflow-y: auto; overscroll-behavior: contain; padding: 0; }
+.away-pop[hidden] { display: none; }
+.away-pop .pp-hd { padding-right: var(--space-12); }
+.away-pop .ap-bd { display: flex; flex-direction: column; gap: var(--space-8); padding: 0 var(--space-16) var(--space-12); }
+.away-pop section { display: flex; flex-direction: column; gap: var(--space-2); }
+.away-pop h3 { margin: var(--space-4) 0 var(--space-2); font-size: var(--fs-caption2); font-weight: var(--fw-semibold); color: var(--text-tertiary); text-transform: uppercase; letter-spacing: .04em; }
+.away-pop .ap-r { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); min-height: var(--control-md); font-size: var(--fs-caption); color: var(--text-primary); }
+.away-pop .ap-r > span:first-child { min-width: 0; }
+.away-pop .ap-r .seg { flex: none; flex-wrap: nowrap; }
+.away-pop .ap-locks { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.away-pop .ap-locks .pill .sym, .away-pop .ap-r .pill .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
 .menu-item { flex: none; display: flex; align-items: center; gap: var(--space-8); width: 100%; min-height: var(--control-md); padding: 0 var(--space-8); border: 0; border-radius: calc(var(--radius-sm) - 2px); background: none; color: var(--text-primary); font-size: var(--fs-caption); text-align: left; white-space: nowrap; cursor: default; }
 .menu-item .tick { flex: none; width: var(--icon-sm); height: var(--icon-sm); color: var(--accent-text); visibility: hidden; }
 .menu-item:is([aria-checked="true"], [aria-selected="true"]) .tick { visibility: visible; }
@@ -2274,6 +2299,18 @@ a[data-action]:focus-visible { outline: var(--focus-outline); outline-offset: 1p
 .mini .away-m .pill { font-style: normal; flex: none; }
 /* The entrance plays on the digest's first draw only (.arrive); a redraw of the inbox leaves it still. */
 #sec-away.arrive { animation: rise-in var(--dur-base) var(--ease-out); }
+/* Away mode's return digest (T-0316): what waits, then what was settled, each with who settled it. */
+#sec-awm .ins-h small { font-variant-numeric: tabular-nums; }
+.awm-gh { display: flex; align-items: center; gap: var(--space-6); min-height: var(--control-md); padding: 0 var(--space-8); font-size: var(--fs-caption); color: var(--text-secondary); }
+.awm-gh > .sym, .awm-gh > svg { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
+.awm-gh .gap { flex: 1; }
+.mini.awm-row { gap: var(--space-2); }
+.awm-row .awm-t { display: flex; align-items: center; gap: var(--space-6); min-width: 0; }
+.awm-row .awm-t b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: var(--fs-caption); font-weight: 500; }
+.awm-row .awm-t .pill { font-style: normal; }
+.awm-row .awm-m { display: flex; gap: var(--space-8); font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.awm-row .awm-m > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.awm-row .awm-why { font-size: var(--fs-caption2); color: var(--text-secondary); overflow-wrap: anywhere; }
 .mini.away-counts { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
 .mini.away-counts .pill { font-style: normal; }
 

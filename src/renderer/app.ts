@@ -49,6 +49,8 @@ import { bindThemeEdit } from './ui/themeEdit';
 import { applyFont, applyTheme, closeSettings, drawUpdate, filterPanes, glideAll, glideSoon, hostOnly, loadModels, markQuiet, openModelPicker, openSettings, openThemeList, openWorkspacePicker, pickSeg, previewFont, readSettingsForm, saveSettingsNow, saveSoon, showPane, syncAccRows, syncSlider, syncSoundRows, themeModeChanged } from './ui/settings';
 import { drawTelegram, telegramAction, telegramChange } from './ui/telegram';
 import { renderSleep, setSleep } from './ui/sleep';
+import { awaySeen, closeAwayPop, popOpen as awayPopOpen, renderAway, setAwayHours, setAwayOn, setAwayRule, toggleAwayPop } from './ui/away';
+import type { AwayChoice } from '../shared/awayMode';
 import { copyValue, folderThere, loadEditors, openFolder, openMenuHtml, revealLabel, rowOpenItems } from './ui/openWith';
 import { recheckFiles } from './ui/files';
 import { bindMarks, loadMarks, openMark, removeMark, toggleMark } from './ui/marks';
@@ -133,7 +135,7 @@ export function renderAll(force = false, parts: ReadonlySet<Part> | null = null)
   const focused = document.activeElement instanceof HTMLElement && document.activeElement.matches('[data-action]') ? document.activeElement : null;
   const focusKey = focused ? focusSelector(focused.tagName, focused.dataset) ?? '' : '';
   const focusRoot = focused?.closest<HTMLElement>('.sidebar, .view');
-  if (draw('frame')) { applyPanels(); renderSidebar(); renderSleep(); }
+  if (draw('frame')) { applyPanels(); renderSidebar(); renderSleep(); renderAway(); }
   if (draw('usage')) renderUsage();
   // The chat's line for every account switched off counts the queue too: drawn with any change (it writes only a change).
   renderAccountsOff();
@@ -306,6 +308,16 @@ async function clearOne(kind: 'result' | 'auto', id: string) {
  * Next (dir 1) or previous (dir -1) waiting decision: its card is selected and takes the focus, in the inbox (the
  * drawer opens when the window is narrow) or in the asking Worker's own panel. With nothing waiting, a toast says so.
  */
+/** Away mode on or off by the user (T-0316). Turned off, the digest of what happened leads the inbox, which is shown. */
+async function switchAway(on: boolean) {
+  await setAwayOn(on);
+  if (on) return;
+  ui.insTab = 'inbox';
+  if (ui.insMin) togglePanel('ins');
+  go({ view: 'chat' });
+  renderChatInspector();
+}
+
 export function goWaiting(dir: 1 | -1) {
   const id = waitingStop(dir);
   if (!id) { toast(t('next.none'), false, undefined, 'done'); return; }
@@ -478,6 +490,11 @@ export async function act(el: HTMLElement, e: Event) {
     case 'done-toggle': ui.doneOpen = !ui.doneOpen; store('oma.doneOpen', ui.doneOpen); renderSidebar(); break;
     case 'ins-toggle': togglePanel('ins'); break;
     case 'sleep-toggle': await setSleep(!S?.sleep?.armed); break;
+    // Away mode (T-0316): the strip's toggle opens its popover; the length and each rule's setting are set there.
+    case 'away-pop': toggleAwayPop(); break;
+    case 'away-hours': await setAwayHours(Number(el.dataset.v)); break;
+    case 'away-rule': await setAwayRule(el.dataset.rule ?? '', el.dataset.v as AwayChoice); break;
+    case 'away-seen': await awaySeen(); break;
     case 'sleep-cancel': await setSleep(false); break;
     case 'away-dismiss': setAway(null); renderChatInspector(); break;
     case 'cmdk-open': openPalette(); break;
@@ -1425,6 +1442,7 @@ export function init() {
     const el = e.target as HTMLSelectElement;
     if (el.id === 'repo-step') syncPorts();
     if (el.dataset.change === 'sound-kind') syncSoundRows();
+    if (el.dataset.change === 'away-on') { await switchAway((el as unknown as HTMLInputElement).checked); return; }
     if (el.dataset.change === 'theme-mode') { themeModeChanged((el as unknown as HTMLInputElement).value); return; }
     if (el.dataset.change === 'export-part') { exportPartChanged(); return; }
     if (el.dataset.change === 'skill-pick') { skillPicked(el as unknown as HTMLInputElement); return; }
@@ -1564,6 +1582,8 @@ export function init() {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'KeyI' && !ui.settingsShown && $('#dlg').hidden && !shotOpen()) { e.preventDefault(); goWaiting(e.shiftKey ? -1 : 1); return; }
     // Ctrl/Cmd+Shift+U: the usage popover, held open with the focus in it (T-0180), and closed again.
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'KeyU' && !ui.settingsShown && $('#dlg').hidden) { e.preventDefault(); toggleUsagePin(true); return; }
+    // Ctrl/Cmd+Shift+A turns Away mode on or off (T-0316).
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'KeyA' && S) { e.preventDefault(); void switchAway(!S.away?.on); return; }
     // Ctrl/Cmd+U: the file dialog for the composer on screen, as its + button.
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyU' && $('#dlg').hidden && !shotOpen()) { const box = fileTarget(); if (box) { e.preventDefault(); pickFiles(box); return; } }
     // Ctrl/Cmd+Shift+E: publish the open Worker's work (item 12A). Only on its screen, with nothing else on top.
@@ -1689,6 +1709,7 @@ export function init() {
     // Escape closes one layer at a time, the top one first (L14).
     if (e.key === 'Escape') {
       if (pop.el) { closePop(true); return; }
+      if (awayPopOpen()) { closeAwayPop(true); return; }
       if (shortcutsOpen()) { closeShortcuts(); return; }
       if (publishOpen()) { closePublish(); return; }
       if (skillPrOpen()) { closeSkillPr(); return; }
