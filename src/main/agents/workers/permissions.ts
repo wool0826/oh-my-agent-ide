@@ -7,7 +7,7 @@ import { store } from '../../store';
 import { nowIso, oneLine } from '../../util';
 import type { CodexApproval, CodexDecision } from '../codexSession';
 import { connectorToolLabel } from '../connectors';
-import { ALWAYS_ASK_PREFIX, alwaysAskRule } from '../permissions';
+import { ALWAYS_ASK_PREFIX, alwaysAskRule, awayAct } from '../permissions';
 import { summarizeTool } from '../session';
 import type { WorkerManager } from '../workers';
 import { permissionPurpose, permissionReason } from '../../../shared/askWhy';
@@ -19,7 +19,7 @@ import { withPermission } from '../../../shared/retro';
 import { shellOf } from '../../../shared/shellWords';
 import { setStatus } from '../../../shared/taskStatus';
 import { ALLOW, ALLOW_TASK, DENY, GRANT_USED, type Decision, type Task, type Worker, type WorkerStatus } from '../../../shared/types';
-import type { AwayAct } from '../../../shared/awayMode';
+import { type AwayAct, awayLock } from '../../../shared/awayMode';
 import { reviewPlan } from './plans';
 import { answerQuestions } from './questions';
 
@@ -35,6 +35,11 @@ export function revokeGrant(m: WorkerManager, taskId: string, key: string) {
   task.grants = withoutGrant(task.grants, key);
   if (task.workerId) store.log(task.workerId, 'event', t('log.grantRevoked'));
   store.changed();
+}
+
+/** The user is away and the call is a locked kind of action: an "Allow for this task" does not let it through. */
+function lockedAway(w: Worker, tool: string, input: unknown): boolean {
+  return !!store.data.away?.on && !!awayLock(tool, input, w.cwd);
 }
 
 /**
@@ -58,7 +63,7 @@ export function codexApproval(m: WorkerManager, w: Worker) {
     const code = (req.kind === 'command' ? `$ ${req.command}` : req.files.join('\n')).slice(0, 1200);
     // One file names a folder; several files are asked about each time.
     const scope = taskScope(m, task, tool, req.kind === 'command' ? input : req.files.length === 1 ? { file_path: req.files[0] } : {});
-    if (task && scope && hasGrant(task, scope.key)) {
+    if (task && scope && hasGrant(task, scope.key) && !lockedAway(w, tool, input)) {
       grantUsed(task, code);
       decided(m, w, task, prev);
       store.log(w.id, 'event', t('log.grantUsed', { what: scope.label }));
@@ -69,7 +74,7 @@ export function codexApproval(m: WorkerManager, w: Worker) {
       // Codex's own reason for the call is the why; it asks because its approval policy says so.
       const reason = permissionReason(t, { who: w.id, task, tool, input, rule });
       // Several files are not one path to check: while away they wait for the user.
-      const act: AwayAct = { tool, input: req.kind === 'command' ? input : { file_path: req.files.length === 1 ? req.files[0] : '' }, cwd: w.cwd, rule };
+      const act: AwayAct = awayAct(tool, req.kind === 'command' ? input : { file_path: req.files.length === 1 ? req.files[0] : '' }, w.cwd);
       const { ans, dec } = await askPermission(m, w, {
         source: 'permission', workerId: w.id, taskId: task?.id ?? null,
         title: req.kind === 'command' ? t('perm.bash') : t('perm.files'),
@@ -143,7 +148,7 @@ export function permissionHandler(m: WorkerManager, w: Worker): CanUseTool {
     const task = m.currentTask(w);
     // Allowed for this task already: the same kind of action goes ahead, with a line in the conversation.
     const scope = taskScope(m, task, toolName, input);
-    if (task && scope && hasGrant(task, scope.key)) {
+    if (task && scope && hasGrant(task, scope.key) && !lockedAway(w, toolName, input)) {
       grantUsed(task, summarizeTool(toolName, input, 1200));
       store.log(w.id, 'event', t('log.grantUsed', { what: scope.label }));
       store.changed();
@@ -165,7 +170,7 @@ export function permissionHandler(m: WorkerManager, w: Worker): CanUseTool {
         reason,
         purpose: permissionPurpose(t, { steps: task?.steps, said: m.said.get(w.id), input }),
         brief: permissionBrief(t, { tool: toolName, input, rule, steps: task?.steps, said: m.said.get(w.id), asked: reason.why }),
-      }, { tool: toolName, input, cwd: w.cwd, rule }, opts.signal);
+      }, awayAct(toolName, input, w.cwd), opts.signal);
       if (!dec.away) store.log(w.id, 'user', `${summarizeTool(toolName, input)} → ${answerLabel(t, ans)}`);
       if (ans === ALLOW_TASK && task && scope) task.grants = withGrant(task.grants, scope);
       if (ans === ALLOW || ans === ALLOW_TASK) return { behavior: 'allow', updatedInput: input };

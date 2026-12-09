@@ -1,5 +1,7 @@
 // Away mode (T-0316): while it is on, new decisions go through the policy in shared/awayMode.ts. What it allows is
 // answered at once, what the Dispatcher judges is answered once it has, and the rest waits for the user as usual.
+import { existsSync, realpathSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { store } from './store';
 import { loadSettings, updateSettings } from './settings';
 import { accounts } from './accounts';
@@ -8,12 +10,17 @@ import { judgeDecision } from './agents/awayJudge';
 import { t } from './i18n';
 import { log } from './log';
 import { nowIso, oneLine } from './util';
-import { type AwayAct, type AwayChoice, awayExpired, awayUntil, awayVerdict, cleanAwayHours, endRun, withEntry, withHeld } from '../shared/awayMode';
+import {
+  type AwayAct, type AwayChoice, AwayFlights, awayExpired, awayPathWords, awayUntil, awayVerdict, cleanAwayHours, endRun, insideDir, lateJudgment,
+  withEntry, withHeld,
+} from '../shared/awayMode';
 import { answerLabel } from '../shared/grants';
 import type { AwayRun, AwayView, Decision } from '../shared/types';
 
 const kept = () => (store.data.away ??= { on: null, last: null });
 let timer: NodeJS.Timeout | null = null;
+/** One judge at a time for a decision (decision 367): Away turned off and on again does not start a second one. */
+const flights = new AwayFlights();
 
 function arm() {
   if (timer) clearTimeout(timer);
@@ -72,16 +79,20 @@ function hold(d: Decision) {
   if (run) setRun(withHeld(run, d.id));
 }
 
-/** The Dispatcher judges the decision; when it cannot, or Away ended meanwhile, the decision goes to the user. */
-async function judge(d: Decision, act: AwayAct | null) {
+/**
+ * The Dispatcher judges the decision; when it cannot, the decision goes to the user. A result that comes back after
+ * the decision was settled, or after Away ended or started over, is dropped.
+ */
+async function judge(d: Decision, act: AwayAct | null, token: number) {
   const since = kept().on?.since;
   d.away = { by: 'dispatcher', judging: true };
   store.changed();
   const r = await judgeDecision(d, act).catch((e) => { log.warn('away judge', (e as Error).message); return null; });
+  const mine = flights.finish(d.id, token);
   const cur = store.data.decisions.find((x) => x.id === d.id);
-  // The user answered it meanwhile, or it was withdrawn.
-  if (!cur || cur.status !== 'pending') return;
-  if (!r || kept().on?.since !== since || !kept().on) {
+  const next = lateJudgment({ mine, pending: cur?.status === 'pending', since, runSince: kept().on?.since, ok: !!r });
+  if (!cur || next === 'drop') return;
+  if (next === 'release' || !r) {
     if (cur.away?.judging) {
       cur.away = null;
       hold(cur);
@@ -93,14 +104,36 @@ async function judge(d: Decision, act: AwayAct | null) {
   settle(cur, r.answer, 'dispatcher', r.reason || null, true);
 }
 
+/**
+ * A path of the call that is inside the worktree as written but leads out of it through a link: each word that
+ * names something on disk (or the nearest folder above it that exists) is looked up with realpath.
+ */
+function escapes(act: AwayAct): boolean {
+  if (!act.cwd) return false;
+  let root: string;
+  try { root = realpathSync.native(act.cwd); } catch { return false; }
+  for (const w of awayPathWords(act.tool, act.input)) {
+    if (!insideDir(act.cwd, w)) continue;
+    let p = resolve(act.cwd, w);
+    while (!existsSync(p) && dirname(p) !== p) p = dirname(p);
+    try { if (!insideDir(root, realpathSync.native(p))) return true; } catch { /* gone meanwhile: read as written */ }
+  }
+  return false;
+}
+
 /** A decision as it comes in: true when Away takes it (answered now, or judged and answered later). */
 function take(d: Decision, act: AwayAct | null, late: boolean): boolean {
   if (!kept().on) return false;
   if (awayExpired(kept().on, Date.now())) { end(); return false; }
   const task = d.taskId ? store.task(d.taskId) : null;
-  const v = awayVerdict(d, { limited: accounts.allLimited(), rules: loadSettings().awayRules, act, pr: task?.prChecks ?? null });
+  const real = act ? { ...act, escapes: escapes(act) } : null;
+  const v = awayVerdict(d, { limited: accounts.allLimited(), rules: loadSettings().awayRules, act: real, pr: task?.prChecks ?? null, prUrl: task?.prUrl ?? null });
   if (v.kind === 'auto') { settle(d, v.answer, 'rule', null, late); return true; }
-  if (v.kind === 'judge') { void judge(d, act); return true; }
+  if (v.kind === 'judge') {
+    // A judge from before Away was turned off and on is still out for it: no second one; it waits for the user.
+    const token = flights.start(d.id);
+    if (token !== null) { void judge(d, real, token); return true; }
+  }
   hold(d);
   return false;
 }
