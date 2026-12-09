@@ -139,6 +139,8 @@ export const ui = {
   /** The second Worker pane beside the selected one (item 15A): its Worker, its tab, its side. */
   pair: null as Pair | null,
   repoSel: null as string | null,
+  /** The bot whose home the Bots view shows (T-0317); not a history field, the view keeps the last one picked. */
+  botSel: null as string | null,
   /** The Repositories view's add form is open in its right panel, and whether an add is under way (a clone can take minutes). */
   repoAdd: false,
   repoAdding: false,

@@ -1,0 +1,126 @@
+import { store } from './store';
+import { automations } from './automations';
+import { botMemory, ensureBotMemory } from './memory';
+import { nowIso, uid } from './util';
+import { t } from './i18n';
+import { nextRun, normalizeTrigger, clampPerDay } from '../shared/automations';
+import { TEMPLATE_IDS, botAutoTitle, botAutos, botHolds, botNameError, botNote, cleanBotName, withRepo, type BotTrigger } from '../shared/bots';
+import type { Automation, Bot, BotPermission, BotTemplateId } from '../shared/types';
+
+/** What the window sends for a new bot or a changed one. A trigger with an `id` is one the bot already has. */
+export interface BotInput {
+  name: string;
+  repo: string;
+  job: string;
+  permission: BotPermission;
+  telegram: boolean;
+  template?: BotTemplateId;
+  triggers: (BotTrigger & { id?: string })[];
+}
+
+/**
+ * Bots (T-0317): kept with the state, each with its triggers as automations (botId) and its memory file in the memory
+ * folder. A paused bot's automations stay as they are and are held (automations.held), so pausing does not lose
+ * which of them the user switched off. When one fires, the Dispatcher hears the bot's job and memory first (note()).
+ */
+class Bots {
+  list(): Bot[] {
+    return (store.data.bots ??= []);
+  }
+
+  get(id: string): Bot | undefined {
+    return this.list().find((b) => b.id === id);
+  }
+
+  /** Hooks the bots into the automations: a paused or removed bot's do not fire. */
+  start() {
+    automations.held = (a) => botHolds(a, this.list());
+  }
+
+  add(input: BotInput): Bot {
+    const v = this.check(input);
+    const b: Bot = {
+      id: uid(), name: v.name, repo: v.repo, job: input.job.trim(), permission: v.permission, telegram: input.telegram !== false,
+      paused: false, template: TEMPLATE_IDS.includes(input.template as BotTemplateId) ? input.template! : 'custom', createdAt: nowIso(),
+    };
+    this.list().push(b);
+    for (const x of input.triggers ?? []) this.addTrigger(b, x);
+    ensureBotMemory(b.name);
+    store.changed();
+    return b;
+  }
+
+  /**
+   * Its job, repository, permission, phone setting and triggers. The name stays: it names the memory file. A trigger
+   * not sent any more is removed; a new one is added; one kept keeps its own settings (changed in Automations).
+   */
+  update(id: string, input: BotInput): Bot {
+    const b = this.get(id);
+    if (!b) throw new Error(t('err.noItem'));
+    const v = this.check({ ...input, name: b.name }, b.id);
+    Object.assign(b, { repo: v.repo, job: input.job.trim(), permission: v.permission, telegram: input.telegram !== false });
+    const keep = new Set((input.triggers ?? []).map((x) => x.id).filter(Boolean));
+    // The events it keeps watch its repository, which may have changed.
+    for (const a of botAutos(b, automations.list())) {
+      if (!keep.has(a.id)) automations.remove(a.id);
+      else a.trigger = withRepo(a.trigger, b.repo);
+    }
+    for (const x of input.triggers ?? []) if (!x.id) this.addTrigger(b, x);
+    store.changed();
+    return b;
+  }
+
+  /** Paused, its triggers do not fire; resumed, its schedules run from now, not for the times missed while paused. */
+  setPaused(id: string, paused: boolean) {
+    const b = this.get(id);
+    if (!b || b.paused === paused) return;
+    b.paused = paused;
+    if (!paused) for (const a of botAutos(b, automations.list())) if (a.enabled) a.nextRunAt = nextRun(a.trigger, new Date())?.toISOString() ?? null;
+    store.changed();
+  }
+
+  /** The bot and its triggers go; its tasks keep their history and its memory file stays in the memory folder. */
+  remove(id: string): boolean {
+    const list = this.list();
+    const i = list.findIndex((b) => b.id === id);
+    if (i < 0) return false;
+    for (const a of botAutos(list[i], automations.list())) automations.remove(a.id);
+    list.splice(i, 1);
+    store.changed();
+    return true;
+  }
+
+  /** Runs each of its triggers now, as "Run now" does on an automation; a bot with none has nothing to run. */
+  runNow(id: string) {
+    const b = this.get(id);
+    if (!b) throw new Error(t('err.noItem'));
+    const first = botAutos(b, automations.list())[0];
+    if (!first) throw new Error(t('bot.err.noTrigger'));
+    automations.runNow(first.id);
+  }
+
+  /** What the Dispatcher hears before a bot's automation message; '' for an automation of no bot. */
+  note(a: Pick<Automation, 'botId'>): string {
+    const b = a.botId ? this.get(a.botId) : undefined;
+    return b ? botNote(b, botMemory(b.name)) : '';
+  }
+
+  private addTrigger(b: Bot, x: BotTrigger) {
+    const n = normalizeTrigger(withRepo(x.trigger, b.repo));
+    if ('error' in n) throw new Error(t(`auto.${n.error}`));
+    const prompt = x.prompt?.trim() || t('bot.defaultPrompt');
+    automations.add({ prompt, title: botAutoTitle(b.name, prompt), trigger: n, maxPerDay: clampPerDay(x.maxPerDay), botId: b.id });
+  }
+
+  private check(input: BotInput, self?: string) {
+    const name = cleanBotName(String(input.name ?? ''));
+    const err = botNameError(name, this.list(), self);
+    if (err) throw new Error(t(`bot.err.${err}`, { n: 32 }));
+    const repo = store.repo(String(input.repo ?? ''))?.name;
+    if (!repo) throw new Error(t('bot.err.repo'));
+    const permission: BotPermission = input.permission === 'plan' ? 'plan' : 'auto';
+    return { name, repo, permission };
+  }
+}
+
+export const bots = new Bots();

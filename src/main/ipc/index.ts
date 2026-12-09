@@ -8,6 +8,7 @@ import { registerMemoryIpc } from './memory';
 import { registerSettingsIpc } from './settings';
 import { registerAppIpc } from './app';
 import { registerTelegramIpc } from './telegram';
+import { registerBotIpc } from './bots';
 
 export type { IpcContext } from './handle';
 export { userAnswer } from './decisions';
@@ -24,4 +25,5 @@ export function registerIpc(ctx: IpcContext) {
   registerSettingsIpc(ctx);
   registerAppIpc();
   registerTelegramIpc();
+  registerBotIpc();
 }

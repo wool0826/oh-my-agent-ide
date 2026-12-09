@@ -88,6 +88,8 @@ async function look(app, name, misses, clip = null) {
 for (const theme of ['dark', 'light']) {
   const opts = {
     settings: { theme },
+    // A repository for the bot's picture (T-0317).
+    repos: ['demo'],
     // The main process's clock almost stopped, and its window shown off the screen (test/e2e/still.cjs).
     env: { NODE_OPTIONS: `--require "${path.join(here, 'still.cjs').replaceAll('\\', '/')}"`, OMA_E2E_CLOCK: MADE_AT, OMA_E2E_OFFSCREEN: '1', TZ: 'UTC' },
     // Grey text smoothing, one pixel per point and drawing without the graphics card (whose rounded edges differ from
@@ -136,7 +138,7 @@ for (const theme of ['dark', 'light']) {
     await shot('inbox', '#chat-ins');
 
     // The board (14A): the tasks in their columns, the left sidebar as a rail and no right one.
-    await app.key('Digit5', '5', 53, process.platform === 'darwin' ? 4 : 2);
+    await app.key('Digit6', '6', 54, process.platform === 'darwin' ? 4 : 2);
     await app.until("!document.getElementById('board-main').hidden && document.querySelectorAll('#board-main .bcard').length >= 2", 'the board');
     await shot('board');
     await app.click('button[data-v="chat"]');
@@ -151,6 +153,15 @@ for (const theme of ['dark', 'light']) {
     await app.key('KeyK', 'k', 75, process.platform === 'darwin' ? 4 : 2);
     await app.until("document.activeElement?.id === 'cmdk-q'", 'the palette');
     await shot('palette');
+    await app.key('Escape', 'Escape', 27);
+    await app.until("document.activeElement?.id !== 'cmdk-q'", 'the palette closed');
+
+    // A bot (T-0317): its home with a run planned, and the sidebar's Bots section beside it.
+    await app.evaluate("await window.ide.call('bot:add', { name: 'release', repo: 'demo', job: 'Write the release notes.', permission: 'plan', telegram: true, template: 'release', triggers: [{ trigger: { kind: 'weekly', time: '15:00', day: 5 }, prompt: 'Prepare the release.', maxPerDay: null }, { trigger: { kind: 'ciFailed' }, prompt: 'Fix CI.', maxPerDay: 3 }] }); return 1;");
+    await app.click('button[data-v="bots"]');
+    await app.until("document.querySelectorAll('#bots-main .bh-trig').length === 2 && !!document.querySelector('#side-sec-bots .bot-row')", 'the bot home');
+    await app.hover({ x: 3, y: 3 });
+    await shot('bots');
 
     assert.deepEqual(misses, [], `Screens that look different; their pictures are in ${OUT_DIR}`);
   });

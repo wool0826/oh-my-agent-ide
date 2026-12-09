@@ -167,7 +167,7 @@ test('stateSync: a window that misses messages catches up and ends with the same
 
 test('stateSync: every part of the state names the panels that read it', () => {
   for (const p of Object.keys(last)) assert.ok(p in PART_PANELS, `${p} has panels`);
-  assert.equal(panelsFor(['settings']).size, 11);
+  assert.equal(panelsFor(['settings']).size, 12);
   assert.deepEqual([...panelsFor(['chat'])], ['chat']);
   assert.deepEqual([...panelsFor(['results', 'memos'])], ['chatIns']);
 });

@@ -16,8 +16,8 @@ flow('the board shows each task in its column, the arrows move between cards and
   // The board opens on its first card, so the decision has to be in the window first.
   await app.until("!!document.querySelector('#chat-tray .dec')", 'the permission card');
 
-  await app.key('Digit5', '5', 53, MOD);
-  await app.until("!document.getElementById('board-main').hidden && document.querySelector('#views [data-v=\"board\"]').getAttribute('aria-selected') === 'true'", 'the board on Ctrl/Cmd+5');
+  await app.key('Digit6', '6', 54, MOD);
+  await app.until("!document.getElementById('board-main').hidden && document.querySelector('#views [data-v=\"board\"]').getAttribute('aria-selected') === 'true'", 'the board on Ctrl/Cmd+6');
   // The board has no right sidebar, and the left one is a rail while it is on.
   await app.until("document.querySelector('#win').classList.contains('side-min') && document.querySelector('#win').classList.contains('board-on')", 'the rail beside the board');
   await app.until(`${count('ask')} === 1 && ${count('wait')} === 2 && ${count('run')} === 1 && ${count('done')} === 1`, 'one decision, two queued, one at work, one done');

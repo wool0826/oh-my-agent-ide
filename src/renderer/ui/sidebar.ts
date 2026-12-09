@@ -33,6 +33,7 @@ import { queueCtx } from './workers';
 import { shownStalled } from '../../shared/stall';
 import { badgeText } from '../../shared/waiting';
 import { afterQueueDrawn } from './queue';
+import { botsSideHtml } from './bots';
 import { OWN_HEAD, SIDE_GLYPH, SIDE_RAIL, railBadge, sectionAt, type SideSec } from '../../shared/sideRail';
 
 export function workerIcon(w: Worker) {
@@ -192,7 +193,7 @@ export function renderSidebar() {
   // Forget the plans of tasks that are gone.
   for (const id of seen.keys()) if (!s.tasks.some((x) => x.id === id)) seen.delete(id);
   const blink = Date.now() < blinkUntil ? ' blink' : '';
-  $('#side').innerHTML = sec('dec', t('side.decisions'), decRows, `sec-dec${blink}`) + sec('run', t('side.running'), runRows) + sec('pr', prTitle, prRows) + sec('queue', qTitle, qRows) + sec('err', t('side.errors'), errRows) + misc;
+  $('#side').innerHTML = sec('dec', t('side.decisions'), decRows, `sec-dec${blink}`) + sec('run', t('side.running'), runRows) + sec('pr', prTitle, prRows) + sec('queue', qTitle, qRows) + sec('err', t('side.errors'), errRows) + botsSideHtml() + misc;
   tickDecisions($('#side'));
   afterQueueDrawn();
 }
@@ -693,6 +694,8 @@ export function applyPanels() {
   win.classList.toggle('ins-over', ui.drawer);
   // The board has no right sidebar of its own (14A): its column closes and its button is off.
   win.classList.toggle('board-on', ui.view === 'board');
+  // Nor have the bots (T-0317); the left sidebar stays, with their section.
+  win.classList.toggle('bots-on', ui.view === 'bots');
   // The chat's right sidebar has its icon rail, open or not (T-0229); its panel's button sits at the rail's foot.
   win.classList.toggle('rail-on', ui.view === 'chat');
   applyWidths();
@@ -717,7 +720,7 @@ export function applyPanels() {
     right.setAttribute('aria-label', rightTip);
     right.setAttribute('aria-expanded', String(!ui.insMin));
   }
-  ($('#ins-toggle') as HTMLButtonElement).disabled = ui.view === 'board';
+  ($('#ins-toggle') as HTMLButtonElement).disabled = ui.view === 'board' || ui.view === 'bots';
   viewTips();
   const next = $('#next-btn');
   next.hidden = !n;

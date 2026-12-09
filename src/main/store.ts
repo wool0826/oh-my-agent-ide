@@ -22,7 +22,7 @@ import { stampHistory } from '../shared/retro';
 import { callers, moveLine, statusMoves } from '../shared/taskStatus';
 import { log } from './log';
 import { clearForeignPrs } from '../shared/prOwner';
-import type { Memo, Automation, MergeQueueEntry, SavedPrompt, ShellScript } from '../shared/types';
+import type { Memo, Automation, Bot, MergeQueueEntry, SavedPrompt, ShellScript } from '../shared/types';
 import type { ChatEv } from '../shared/chatEvents';
 import { replaceNote } from '../shared/directTurn';
 import type { AutoAnswer, ChatItem, ChatKind, Decision, LogPage, MemorySuggestion, Repo, Task, TaskStatus, Worker, WorkerLogItem } from '../shared/types';
@@ -58,6 +58,8 @@ export interface Data {
   memos?: Memo[];
   /** Automations (shared/automations.ts). Unset in state files saved before they existed. */
   automations?: Automation[];
+  /** Bots (shared/bots.ts). Unset in state files saved before they existed. */
+  bots?: Bot[];
   /** What each automation event watch saw on GitHub last (shared/automations.ts, freshEvents), by watch key. */
   autoSeen?: Record<string, string[]>;
   /** Saved shell scripts (shared/scripts.ts). Unset in state files saved before they existed. */

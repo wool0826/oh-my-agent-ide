@@ -1262,7 +1262,7 @@ export function bundlesHtml() {
 }
 
 /** The icon of each trigger, in the menu, on the form's button and on a card's chip. */
-const TRIG_ICON: Record<TriggerChoice, string> = {
+export const TRIG_ICON: Record<TriggerChoice, string> = {
   daily: 'e-clock', weekdays: 'e-clock', weekly: 'e-clock', every: 'e-clock',
   merged: 's-merge', ciFailed: 'e-ci', prOpened: 's-pr', reviewRequested: 'e-bubble', issueLabel: 's-box',
 };
@@ -1295,7 +1295,7 @@ export function runWords(iso: string, short = false) {
 }
 
 /** A card's chip: the trigger's icon and its words. */
-function autoChip(a: Automation) {
+export function autoChip(a: Automation) {
   return `<span class="achip${isEventKind(a.trigger.kind) ? ' ev' : ''}">${sym(TRIG_ICON[choiceOf(a.trigger)])}<span>${esc(triggerLabel(a))}</span></span>`;
 }
 
