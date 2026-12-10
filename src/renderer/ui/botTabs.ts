@@ -14,8 +14,8 @@ import type { Key } from '../../shared/i18n';
 import { $, esc, locale, S, sym, t, toast, tryCall, ui } from './core';
 import { diffHtml, trialHtml, type Trial } from './botCard';
 
-/** Runs the Runs tab lists. */
-const RUNS_SHOWN = 100;
+/** Runs the Runs tab lists; the sidebar's card counts today's among them. */
+export const RUNS_SHOWN = 100;
 
 type RunView = 'diff' | 'out' | 'stderr';
 
@@ -37,6 +37,8 @@ const versions = new Map<string, { name: string; text: string }[] | null | 'load
 /** Bumped after a secret is set or cleared: the Script tab reads its secrets again. */
 let secretsRev = 0;
 let redraw: () => void = () => {};
+/** The sidebar's Bots section reads the same runs (T-0317) and is drawn again when they arrive. */
+let sideRedraw: () => void = () => {};
 
 function load<T>(c: Map<string, Loaded<T>>, id: string, key: string, fetch: () => Promise<{ ok: boolean; v?: T }>): Loaded<T> {
   let e = c.get(id);
@@ -49,6 +51,7 @@ function load<T>(c: Map<string, Loaded<T>>, id: string, key: string, fetch: () =
       mine.busy = false;
       if (r.ok) mine.v = r.v;
       redraw();
+      if (c === runsOf) sideRedraw();
     });
   }
   return e;
@@ -56,6 +59,18 @@ function load<T>(c: Map<string, Loaded<T>>, id: string, key: string, fetch: () =
 
 const watchKey = (b: Bot) => { const w = b.watch!; return [w.version, w.sha256, w.lastRunAt, w.nextRunAt, w.fails, w.blocked, w.pending].join('|'); };
 const runsFor = (b: Bot) => load(runsOf, b.id, watchKey(b), () => tryCall<WatchRun[]>('bot:runs', b.id, RUNS_SHOWN)).v;
+/** A script's newest runs for the sidebar (T-0317), newest first; read once a run or version changes, `draw` when they arrive. */
+export function sideRuns(b: Bot, draw: () => void): WatchRun[] | undefined {
+  sideRedraw = draw;
+  return b.watch ? runsFor(b) : undefined;
+}
+
+/** The day's analysis limit, once the Script tab has read the bot's manifest; the sidebar does not read it for this. */
+export function knownMax(b: Bot): number | null {
+  const v = scriptOf.get(b.id)?.v;
+  return v && !('error' in v) ? v.manifest.maxAnalysesPerDay : null;
+}
+
 const scriptFor = (b: Bot) => load(scriptOf, b.id, `${b.watch!.version}|${b.watch!.sha256}|${secretsRev}`, () => tryCall<ScriptView | { error: string } | null>('bot:script', b.id)).v;
 
 const clock = (at: string) => clockText(at, { locale: locale() });

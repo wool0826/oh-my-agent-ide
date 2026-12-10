@@ -58,18 +58,25 @@ flow('a bot made from a template has its home, its sidebar row, its automations 
   assert.match(fs.readFileSync(path.join(app.home, 'memory', 'bots', 'release.md'), 'utf8'), /^# Bot release\n/);
   // The sidebar lists it with its dot, selected while its home is on screen.
   await app.until("document.querySelector('#side-sec-bots .bot-row.sel b')?.textContent === 'release'", 'the sidebar row, selected');
+  // The Bots section is the sidebar's first (T-0317); folded, its heading keeps a dot a bot, and stays so.
+  assert.equal(await app.evaluate("return document.querySelector('#side').firstElementChild.id;"), 'side-sec-bots');
+  await app.click('#side-sec-bots [data-action="bots-fold"]');
+  await app.until("document.querySelectorAll('#side-sec-bots .bot-fdots .bdot').length === 1 && !document.querySelector('#side-sec-bots .bot-row')", 'the section folded to a dot');
+  assert.equal(await app.evaluate("return localStorage.getItem('oma.botsFold');"), '1');
+  await app.click('#side-sec-bots [data-action="bots-fold"]');
+  await app.until("!!document.querySelector('#side-sec-bots .bot-row') && !document.querySelector('#side-sec-bots .bot-fdots')", 'open again');
 
   // A chip opens its automation in the chat's Automations.
   await app.click('#bots-main .bh-trig');
   await app.until("document.querySelector('#views [data-v=\"chat\"]').getAttribute('aria-selected') === 'true' && !!document.querySelector('#chat-ins .memo.auto.open')", 'the automation open in Automations');
   // The memory file link opens it in Memory.
-  await app.click('#side-sec-bots .bot-row');
+  await app.click('#side-sec-bots .bot-row .row-main');
   await app.until("!document.getElementById('bots-main').hidden", 'back on the bot');
   await app.click('#bots-main .bh-mem');
   await app.until("document.querySelector('#views [data-v=\"memory\"]').getAttribute('aria-selected') === 'true'", 'the memory view');
 
   // Its settings change the job and drop a trigger; the name stays.
-  await app.click('#side-sec-bots .bot-row');
+  await app.click('#side-sec-bots .bot-row .row-main');
   await app.click('#bots-main [data-action="bot-edit"]');
   await app.until("!!document.querySelector('#dlg .bot-dlg') && !document.getElementById('bd-name')", 'the settings dialog, without a name field');
   await app.evaluate(set('#bd-job', 'Write the release notes.'));
@@ -86,7 +93,7 @@ flow('a bot made from a template has its home, its sidebar row, its automations 
   await app.click('#dlg [data-action="bot-remove"]');
   await app.until("document.querySelector('#dlg [data-action=\"bot-remove\"]').textContent === 'Remove?'", 'asked once more');
   await app.click('#dlg [data-action="bot-remove"]');
-  await app.until("document.getElementById('dlg').hidden && !!document.querySelector('#bots-main .empty-view') && !document.getElementById('side-sec-bots')", 'no bot left');
+  await app.until("document.getElementById('dlg').hidden && !!document.querySelector('#bots-main .empty-view') && !!document.querySelector('#side-sec-bots .bot-empty [data-action=\"bot-new\"]') && !document.querySelector('#side-sec-bots .bot-row')", 'no bot left: the sidebar offers New bot');
   assert.equal((await state(app)).automations.length, 0);
 });
 
@@ -111,7 +118,7 @@ flow('a bot\'s trigger hands work to a Worker as the bot, its card is in Needs y
   await app.until("document.querySelector('#views [data-v=\"chat\"]').getAttribute('aria-selected') === 'true'", 'the card in the chat');
 
   // Paused: the schedule's time passes and nothing fires; resumed, it runs from now.
-  await app.click('#side-sec-bots .bot-row');
+  await app.click('#side-sec-bots .bot-row .row-main');
   await app.click('#bots-main [data-action="bot-pause"][data-v="1"]');
   await app.until("!!document.querySelector('#bots-main [data-action=\"bot-pause\"][data-v=\"0\"]') && document.querySelector('#bots-main .bh-sec[data-sec=\"planned\"] h3 small').textContent === '0'", 'paused, nothing planned');
   const before = (await state(app)).automations[0];
@@ -361,6 +368,20 @@ flow('a bot with a script has Overview, Runs and Script tabs: its runs and a cha
   // A paused bot shows as paused; resumed (its next run backs off for minutes), the failing state shows.
   await call('bot:pause', id, false);
   await app.until("!!document.querySelector('#side-sec-bots .bot-row .bmark.bad[aria-label]')", 'the alert on the sidebar row');
+  // The row says why it fails (T-0317), its card counts the day's runs, the rail's Bots button counts it in red, and
+  // the row opens its Runs.
+  await app.until("/^demo · Secret missing ×3$/.test(document.querySelector('#side-sec-bots .bot-row small.err')?.textContent ?? '')", 'the reason on the row');
+  assert.equal(await app.evaluate("return document.querySelector('#side-tabs .rail-btn[data-v=\"bots\"] .n.err')?.textContent;"), '1');
+  await app.hover('#side-sec-bots .bot-row .row-main b');
+  await app.until("/Runs 3/.test(document.querySelector('.tip.card.on .bsc-dl')?.textContent ?? '') && /Secret missing ×3/.test(document.querySelector('.tip.card.on .bsc-dl dd.err')?.textContent ?? '')", 'the card with the runs of the day and the error');
+  await app.hover({ x: 3, y: 3 });
+  await app.click('#views [data-v="worker"]');
+  await app.click('#side-sec-bots .bot-row .row-main');
+  await app.until("document.querySelector('#bh-tabs [aria-selected=\"true\"]')?.dataset.v === 'runs'", 'Runs, from the failing row');
+  // The bot already on screen keeps the tab the user picked.
+  await app.click('#bh-tabs [data-v="overview"]');
+  await app.click('#side-sec-bots .bot-row .row-main');
+  await app.until("document.querySelector('#bh-tabs [aria-selected=\"true\"]')?.dataset.v === 'overview'", 'Overview kept on a second click of the row');
   await call('bot:pause', id, true);
   const tabs = await app.evaluate("return [...document.querySelectorAll('#bh-tabs[role=tablist] [role=tab]')].map((b) => [b.dataset.v, b.getAttribute('aria-selected')]);");
   assert.deepEqual(tabs, [['overview', 'true'], ['runs', 'false'], ['script', 'false']]);

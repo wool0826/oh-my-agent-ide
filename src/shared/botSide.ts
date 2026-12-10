@@ -1,0 +1,77 @@
+// The sidebar's Bots section (T-0317, option A of the T-0316 mock-up): on top of the left sidebar, a row a bot with
+// its state, why its script fails, when it runs next, and a card with its runs today; the rail's Bots button.
+
+import type { Bot } from './types';
+import type { BotState, PlannedRow } from './bots';
+import { runResult, type BotTab, type RunResult } from './botRuns';
+import { daysAhead } from './clockText';
+import type { WatchRun } from './botWatch';
+
+/** Bot rows the open section shows; the rest are one "N more" row that opens the Bots view. */
+export const SIDE_ROWS = 5;
+
+/** States from the one that needs the user most to the quietest: the rows' order and the rail's glyph. */
+export const STATE_RANK: readonly BotState[] = ['error', 'approval', 'needs', 'working', 'waiting', 'idle', 'paused'];
+
+/** The bots in the order the sidebar lists them: trouble first; bots of the same state keep their own order. */
+export function sideOrder<T extends { state: BotState }>(xs: readonly T[]): T[] {
+  return xs.map((x, i) => ({ x, i })).sort((a, b) => STATE_RANK.indexOf(a.x.state) - STATE_RANK.indexOf(b.x.state) || a.i - b.i).map((e) => e.x);
+}
+
+/** The rows shown and how many are left out: all of them while they fit, else the first `max`. */
+export function sideRows<T>(xs: readonly T[], max = SIDE_ROWS): { shown: T[]; more: number } {
+  return xs.length <= max ? { shown: [...xs], more: 0 } : { shown: xs.slice(0, max), more: xs.length - max };
+}
+
+/** The state the rail's Bots button shows: the worst of them, none with no bot. */
+export function worstState(states: readonly BotState[]): BotState | null {
+  let best: BotState | null = null;
+  for (const s of states) if (best === null || STATE_RANK.indexOf(s) < STATE_RANK.indexOf(best)) best = s;
+  return best;
+}
+
+/**
+ * The count on the rail's Bots button: the bots that wait for the user (a failing or changed script, a decision).
+ * Red while a script is in trouble, orange while only decisions wait; none at zero.
+ */
+export function botsBadge(states: readonly BotState[]): { n: number; tone: 'err' | 'ask' } | null {
+  const trouble = states.filter((s) => s === 'error' || s === 'approval').length;
+  const n = trouble + states.filter((s) => s === 'needs').length;
+  return n ? { n, tone: trouble ? 'err' : 'ask' } : null;
+}
+
+/** The Bot Home tab a sidebar row opens: the runs of a failing script, the script that changed, else the overview. */
+export function landingTab(state: BotState, bot: Pick<Bot, 'watch'>): BotTab {
+  if (!bot.watch) return 'overview';
+  return state === 'error' ? 'runs' : state === 'approval' ? 'script' : 'overview';
+}
+
+/** When the bot runs next: its script's next run or its first planned trigger, whichever comes first; none while paused or blocked. */
+export function nextRun(bot: Pick<Bot, 'paused' | 'watch'>, planned: readonly Pick<PlannedRow, 'at'>[]): string | null {
+  if (bot.paused) return null;
+  const at = [bot.watch && !bot.watch.blocked ? bot.watch.nextRunAt : null, ...planned.map((p) => p.at)]
+    .filter((x): x is string => !!x && Number.isFinite(Date.parse(x)));
+  return at.length ? at.reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a)) : null;
+}
+
+/** Minutes until a time within the next hour (the row says "7m"), else null and the row shows the clock time. */
+export function minutesUntil(at: string, now: number): number | null {
+  const m = Math.ceil((Date.parse(at) - now) / 60_000);
+  return Number.isFinite(m) && m < 60 ? Math.max(0, m) : null;
+}
+
+/**
+ * Today's runs of a script and the changes among them, from its newest runs (newest first). `more`: every run read is
+ * from today, so there may be more than read.
+ */
+export function runsToday(runs: readonly Pick<WatchRun, 'at' | 'changed' | 'error'>[], now: number, read: number, timeZone?: string): { runs: number; changes: number; more: boolean } {
+  const mine = runs.filter((r) => daysAhead(Date.parse(r.at), { locale: 'en-US', timeZone, now }) === 0);
+  return { runs: mine.length, changes: mine.filter((r) => r.changed && !r.error).length, more: mine.length > 0 && mine.length >= read };
+}
+
+/** Why a failing script fails: its newest run's error and the runs failed in a row; none while it runs well. */
+export function failReason(runs: readonly Pick<WatchRun, 'error' | 'changed'>[] | undefined, fails: number | undefined): { result: RunResult; times: number } | null {
+  const last = runs?.[0];
+  if (!last?.error) return null;
+  return { result: runResult(last), times: Math.max(1, fails ?? 1) };
+}

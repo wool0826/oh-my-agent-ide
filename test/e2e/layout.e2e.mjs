@@ -77,20 +77,21 @@ flow('the left rail lists every section in its state colour, jumps to one, follo
   await app.say('@fake task - Update the changelog\n@@fake permission npm install left-pad');
   await app.until("document.querySelector('#side-tabs [data-v=\"dec\"] .n.ask')?.textContent === '1'", 'the decision counted in orange on the rail');
   const rail = JSON.parse(await app.evaluate(`return JSON.stringify([...document.querySelectorAll('#side-tabs .rail-btn')].map((b) => ({ v: b.dataset.v, zero: b.classList.contains('zero'), glyph: b.querySelector('.ic').className, label: b.getAttribute('aria-label'), tip: b.dataset.tip ?? b.dataset.tipCard })));`));
-  assert.deepEqual(rail.map((b) => b.v), ['dec', 'run', 'pr', 'queue', 'err', 'done', 'arch']);
+  assert.deepEqual(rail.map((b) => b.v), ['bots', 'dec', 'run', 'pr', 'queue', 'err', 'done', 'arch']);
   assert.equal(rail.filter((b) => !b.label || !b.tip).length, 0, 'every button is named and has a tooltip');
   const by = Object.fromEntries(rail.map((b) => [b.v, b]));
   assert.match(by.dec.glyph, /k-ask/);
   assert.match(by.run.glyph, /k-run/);
-  assert.ok(!by.run.zero && by.err.zero && by.pr.zero, JSON.stringify(rail));
+  assert.ok(!by.run.zero && by.err.zero && by.pr.zero && by.bots.zero, JSON.stringify(rail));
   assert.equal(by.run.tip, 'rail:run', 'Running shows the card of its first task');
-  assert.equal(await app.evaluate(`${AT} return on;`), 'dec');
+  // The bots are on top (T-0317), here with none.
+  assert.equal(await app.evaluate(`${AT} return on;`), 'bots');
 
   // A button scrolls the panel to its section; scrolled back up, the mark follows.
   assert.ok(await app.evaluate("const b = document.querySelector('#side'); return b.scrollHeight > b.clientHeight;"), 'the panel scrolls at this height');
   await app.click('#side-tabs [data-v="err"]');
   await app.until(`${AT} return on === 'err' && (Math.abs(at('err')) < 2 || box.scrollTop + box.clientHeight >= box.scrollHeight - 2);`, 'the panel at its errors');
-  await app.until(`${AT} if (on !== 'dec') box.scrollTop = box.scrollTop ? 0 : 1; return on === 'dec';`, 'the mark back on the decisions at the top');
+  await app.until(`${AT} if (on !== 'bots') box.scrollTop = box.scrollTop ? 0 : 1; return on === 'bots';`, 'the mark back on the bots at the top');
 
   // Folded, the rail stays; a button opens the panel on its section.
   await app.click('#side-toggle');

@@ -34,7 +34,7 @@ import { shownStalled } from '../../shared/stall';
 import { badgeText } from '../../shared/waiting';
 import { afterQueueDrawn } from './queue';
 import { skillTags } from './skills';
-import { botsSideHtml } from './bots';
+import { botsRail, botsSideHtml } from './bots';
 import { OWN_HEAD, SIDE_GLYPH, SIDE_RAIL, railBadge, sectionAt, type SideSec } from '../../shared/sideRail';
 
 export function workerIcon(w: Worker) {
@@ -189,20 +189,21 @@ export function renderSidebar() {
   const first = running.find((w) => workerTask(w));
   const firstTask = first ? workerTask(first) : null;
   if (first && firstTask) cards.set('rail:run', runCardHtml(runCard(firstTask, first, lastFailed(first, firstTask) ? plainStatus(first.statusText || firstTask.summary) : '')));
-  const counts: Record<SideSec, number> = { dec: pending.length, run: running.length, pr: prs.length, queue: queued.length, err: failed.length, done: doneToday, arch: archived };
+  const counts: Record<SideSec, number> = { bots: (s.bots ?? []).length, dec: pending.length, run: running.length, pr: prs.length, queue: queued.length, err: failed.length, done: doneToday, arch: archived };
   renderRail(counts, firstTask ? 'rail:run' : '');
   // Forget the plans of tasks that are gone.
   for (const id of seen.keys()) if (!s.tasks.some((x) => x.id === id)) seen.delete(id);
   const blink = Date.now() < blinkUntil ? ' blink' : '';
-  $('#side').innerHTML = sec('dec', t('side.decisions'), decRows, `sec-dec${blink}`) + sec('run', t('side.running'), runRows) + sec('pr', prTitle, prRows) + sec('queue', qTitle, qRows) + sec('err', t('side.errors'), errRows) + botsSideHtml() + misc;
+  // The bots on top (T-0317): what they do runs on its own, so it is looked at first.
+  $('#side').innerHTML = botsSideHtml(renderSidebar) + sec('dec', t('side.decisions'), decRows, `sec-dec${blink}`) + sec('run', t('side.running'), runRows) + sec('pr', prTitle, prRows) + sec('queue', qTitle, qRows) + sec('err', t('side.errors'), errRows) + misc;
   tickDecisions($('#side'));
   afterQueueDrawn();
 }
 
-const SEC_LABEL: Record<SideSec, Key> = { dec: 'side.decisions', run: 'side.running', pr: 'side.prs', queue: 'side.queue', err: 'side.errors', done: 'side.doneToday', arch: 'side.archived' };
+const SEC_LABEL: Record<SideSec, Key> = { bots: 'nav.bots', dec: 'side.decisions', run: 'side.running', pr: 'side.prs', queue: 'side.queue', err: 'side.errors', done: 'side.doneToday', arch: 'side.archived' };
 
 /** The section the rail marks: the one at the panel's top, or the one last jumped to. */
-let curSec: SideSec = 'dec';
+let curSec: SideSec = SIDE_RAIL[0][0];
 /** Until then, the panel's scrolling is a jump on its way and does not move the mark. */
 let followLock = 0;
 /** Until then, a new decision rings its button and blinks its heading, through every redraw. */
@@ -212,14 +213,18 @@ let blinkUntil = 0;
 function renderRail(counts: Record<SideSec, number>, runCardKey: string) {
   const box = $('#side-tabs');
   const blink = Date.now() < blinkUntil;
+  // The Bots button (T-0317): the bot in its worst bot's colour, counting the bots that wait for the user.
+  const bots = botsRail();
   const item = (sec: SideSec) => {
     const n = counts[sec];
     const label = `${t(SEC_LABEL[sec])} ${n}`;
-    const badge = railBadge(sec, n);
+    const badge = sec === 'bots' ? bots.badge?.tone ?? null : railBadge(sec, n);
+    const shown = sec === 'bots' ? bots.badge?.n ?? 0 : n;
     const cls = `${n ? '' : ' zero'}${sec === 'dec' && blink && n ? ' blink' : ''}`;
-    const tip = sec === 'run' && n && runCardKey ? `data-tip-card="${runCardKey}"` : `data-tip="${esc(label)}"`;
-    const count = badge ? `<span class="n${badge === 'plain' ? '' : ` ${badge}`}" aria-hidden="true">${n}</span>` : '';
-    return `<button type="button" class="rail-btn${cls}" data-action="side-jump" data-v="${sec}" ${tip} aria-label="${esc(label)}" aria-controls="side"${sec === curSec && !ui.sideMin ? ' aria-current="location"' : ''}>${ic(SIDE_GLYPH[sec])}${count}</button>`;
+    const tip = sec === 'run' && n && runCardKey ? `data-tip-card="${runCardKey}"` : sec === 'bots' && n ? 'data-tip-card="rail:bots"' : `data-tip="${esc(label)}"`;
+    const count = badge ? `<span class="n${badge === 'plain' ? '' : ` ${badge}`}" aria-hidden="true">${shown}</span>` : '';
+    const glyph = sec === 'bots' ? `<span class="ic k-${bots.kind}" aria-hidden="true">${sym('s-bot')}</span>` : ic(SIDE_GLYPH[sec]);
+    return `<button type="button" class="rail-btn${cls}" data-action="side-jump" data-v="${sec}" ${tip} aria-label="${esc(label)}" aria-controls="side"${sec === curSec && !ui.sideMin ? ' aria-current="location"' : ''}>${glyph}${count}</button>`;
   };
   const was = document.activeElement instanceof HTMLElement && box.contains(document.activeElement) ? document.activeElement.dataset.v : null;
   box.innerHTML = SIDE_RAIL.map((g) => g.map(item).join('')).join('<span class="rail-sep" aria-hidden="true"></span>');

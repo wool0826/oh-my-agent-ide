@@ -6,15 +6,19 @@ import { EVENT_CHOICES, SCHEDULE_CHOICES, isEventKind, type TriggerChoice } from
 import { askLine } from '../../shared/workerState';
 import type { Bot, BotPermission, BotTemplateId, Task } from '../../shared/types';
 import type { Key } from '../../shared/i18n';
-import { $, esc, ic, modelLabel, prNum, S, sym, t, taskLabel, toast, tryCall, ui } from './core';
+import { $, agoText, esc, ic, locale, modelLabel, prNum, S, sym, t, taskLabel, toast, tryCall, ui } from './core';
 import { autoChip, runWords, triggerLabel, TRIG_ICON } from './chat';
 import { closePop, openPop, pop, type Opt } from './controls';
 import { dlgHead, tile } from './popup';
 import { layerClose, layerOpen } from './layer';
 import { segc, syncSegs } from './settings';
 import { go } from './history';
-import { keepTyping, tabsHtml } from './botTabs';
+import { RUNS_SHOWN, keepTyping, knownMax, sideRuns, tabsHtml } from './botTabs';
 import { stateMark } from '../../shared/botRuns';
+import { botsBadge, failReason, landingTab, minutesUntil, nextRun, runsToday, sideOrder, sideRows, worstState } from '../../shared/botSide';
+import { analysesToday, type WatchRun } from '../../shared/botWatch';
+import { clockText } from '../../shared/clockText';
+import { addTipCards } from './tip';
 
 const STATE_KIND: Record<BotState, string> = { paused: 'idle', approval: 'ask', error: 'err', needs: 'ask', working: 'run', waiting: 'wait', idle: 'idle' };
 
@@ -39,22 +43,136 @@ function stateIcon(st: BotState) {
   return `<span class="bmark ${m === 'lock' ? 'warn' : 'bad'}" role="img" aria-label="${label}" data-tip="${label}">${sym(m === 'lock' ? 's-lock' : 's-alert')}</span>`;
 }
 
-/** A bot's row, in the sidebar and in the view's list: its dot, name, repository and state, a mark when its script is in trouble, and how many wait for the user. */
+/** A bot's row in the Bots view's list (the sidebar's is sideRow): its dot, name, repository and state, a mark when its script is in trouble, and how many wait for the user. */
 function botRow(x: { bot: Bot; home: BotHome; state: BotState }, sel: boolean) {
   const small = `${x.bot.repo} · ${t(`bot.st.${x.state}` as Key)}`;
   return `<div tabindex="0" role="button" class="row bot-row${sel ? ' sel' : ''}"${sel ? ' aria-current="true"' : ''} data-action="bot-open" data-id="${esc(x.bot.id)}">${dot(x.state)}<span class="t"><b>${esc(x.bot.name)}</b><small>${esc(small)}</small></span>${stateIcon(x.state)}${needsBadge(x.home.needs.length)}</div>`;
 }
 
-/** The sidebar's Bots section; none until a bot is made. */
-export function botsSideHtml() {
-  const all = homes();
-  if (!all.length) return '';
-  const on = ui.view === 'bots';
-  return `<section class="side-sec" id="side-sec-bots"><h4 aria-level="3">${t('nav.bots')}</h4>${all.map((x) => botRow(x, on && x.bot.id === ui.botSel)).join('')}</section>`;
+/* ---------- the sidebar's Bots section, on top of the sidebar (T-0317, option A of the T-0316 mock-up) ---------- */
+
+type Home = { bot: Bot; home: BotHome; state: BotState };
+
+/** The dots of Needs you and Working share a colour: a working bot shows the turning glyph of running rows instead. */
+const sideDot = (st: BotState) => (st === 'working' ? ic('run') : dot(st));
+const sideBtn = (action: string, icon: string, label: string, attrs = '') =>
+  `<button type="button" class="row-act" data-action="${action}" aria-label="${esc(label)}" data-tip="${esc(label)}"${attrs}>${sym(icon)}</button>`;
+
+/** "Timed out ×3": the newest run's error and the runs failed in a row. */
+function failText(bot: Bot, runs: WatchRun[] | undefined) {
+  const f = failReason(runs, bot.watch?.fails);
+  if (!f) return '';
+  const word = f.result === 'exit' ? t('bot.runs.r.exit', { code: runs?.[0]?.exit ?? '–' }) : t(`bot.runs.r.${f.result}` as Key);
+  return `${word} ×${f.times}`;
 }
 
-/** Shows a bot's home: from the sidebar, a toast, or the list. */
-export function openBot(id: string) {
+/** "7m" within the hour, else the clock time. */
+function whenText(at: string) {
+  const m = minutesUntil(at, Date.now());
+  return m === null ? clockText(at, { locale: locale() }) : t('bot.side.inMin', { n: m });
+}
+
+/** Where the sidebar redraws itself when a script's runs arrive. */
+let sideDraw: () => void = () => {};
+
+/**
+ * A bot's row in the sidebar: its dot, name, repository and state (why its script fails, in red), the mark of a
+ * script in trouble, how many wait for the user and when it runs next; pointed at, Run now and Pause instead of the time.
+ * It opens the tab that tells most (shared/botSide.ts landingTab); its card says the rest.
+ */
+function sideRow(x: Home, sel: boolean) {
+  const { bot, state } = x;
+  const id = esc(bot.id);
+  const runs = sideRuns(bot, sideDraw);
+  // A failing script says why instead of its state: the red line and the alert say it fails already.
+  const why = state === 'error' ? failText(bot, runs) : '';
+  const small = `${bot.repo} · ${why || t(`bot.st.${state}` as Key)}`;
+  const tone = state === 'error' ? ' class="err"' : state === 'approval' ? ' class="warn"' : '';
+  const next = nextRun(bot, x.home.planned);
+  const when = next ? `<span class="bot-when">${sym('e-clock')}<span>${esc(whenText(next))}</span></span>` : '';
+  const canRun = botAutos(bot, S!.automations).length > 0 || !!bot.watch;
+  const run = sideBtn('bot-run', 's-bolt', t('bot.runNow'), ` data-id="${id}"${canRun ? '' : ' disabled'}`);
+  const pause = bot.paused ? sideBtn('bot-pause', 's-play', t('bot.resume'), ` data-id="${id}" data-v="0"`) : sideBtn('bot-pause', 'e-pause', t('bot.pause'), ` data-id="${id}" data-v="1"`);
+  return `<div class="row split bot-row${sel ? ' sel' : ''}" data-id="${id}" data-tip-card="bot:${id}"><button type="button" class="row-main" data-action="bot-open" data-id="${id}" data-v="${landingTab(state, bot)}"${sel ? ' aria-current="true"' : ''}>${sideDot(state)}<span class="t"><b>${esc(bot.name)}</b><small${tone}>${esc(small)}</small></span>${stateIcon(state)}${needsBadge(x.home.needs.length)}${when}</button><span class="row-acts">${run}${pause}</span></div>`;
+}
+
+/**
+ * The sidebar's Bots section, the first one: a row a bot, trouble first, at most SIDE_ROWS and then one row that
+ * opens the Bots view. Folded, its heading keeps a dot a bot; with no bot, New bot.
+ */
+export function botsSideHtml(draw: () => void) {
+  sideDraw = draw;
+  const all = sideOrder(homes());
+  const plus = all.length ? sideBtn('bot-new', 's-plus', t('bot.new')) : '';
+  const fold = all.length && ui.botsFold;
+  const disc = all.length ? `<button type="button" class="disc" data-action="bots-fold" aria-expanded="${!fold}" aria-label="${t(fold ? 'bot.side.unfold' : 'bot.side.fold')}" data-tip="${t(fold ? 'bot.side.unfold' : 'bot.side.fold')}"><svg aria-hidden="true"><use href="#s-chev"/></svg></button>` : '';
+  const dots = fold ? `<span class="bot-fdots" aria-hidden="true">${all.map((x) => sideDot(x.state)).join('')}</span>` : '';
+  const head = `<h4 aria-level="3">${t('nav.bots')}<span class="sec-n">${all.length}</span>${dots}<span class="bot-hacts">${plus}${disc}</span></h4>`;
+  let body = '';
+  if (!all.length) body = `<div class="bot-empty"><span>${t('bot.empty')}</span><button type="button" class="btn btn-sm" data-action="bot-new">${sym('s-plus')}<span>${t('bot.new')}</span></button></div>`;
+  else if (!fold) {
+    const on = ui.view === 'bots';
+    const { shown, more } = sideRows(all);
+    body = shown.map((x) => sideRow(x, on && x.bot.id === ui.botSel)).join('')
+      + (more ? `<div tabindex="0" role="button" class="row bot-more" data-action="bots-view"><span class="t"><small>${t('bot.side.more', { n: more })}</small></span></div>` : '');
+  }
+  return `<section class="side-sec" id="side-sec-bots" data-sec="bots">${head}${body}</section>`;
+}
+
+/** The rail's Bots button: how many bots, the worst state's colour, and the count that waits for the user. */
+export function botsRail(): { n: number; kind: string; badge: ReturnType<typeof botsBadge> } {
+  const states = homes().map((x) => x.state);
+  const worst = worstState(states);
+  return { n: states.length, kind: worst ? STATE_KIND[worst] : 'idle', badge: botsBadge(states) };
+}
+
+/** A bot's card in the sidebar: its runs, its next run, its analyses, its error, what it does now and its tasks. */
+function botCard(id: string) {
+  const x = homes().find((h) => h.bot.id === id);
+  if (!x) return '';
+  const { bot, home, state } = x;
+  const w = bot.watch;
+  const runs = sideRuns(bot, sideDraw);
+  const rows: [string, string, string?][] = [];
+  if (w) rows.push([t('bot.side.last'), w.lastRunAt ? agoText(w.lastRunAt) : '—']);
+  const next = nextRun(bot, home.planned);
+  rows.push([t('bot.side.next'), next ? clockText(next, { locale: locale() }) : '—']);
+  if (w && runs) {
+    const d = runsToday(runs, Date.now(), RUNS_SHOWN);
+    rows.push([t('bot.side.today'), t('bot.side.todayV', { runs: `${d.runs}${d.more ? '+' : ''}`, changes: d.changes })]);
+  }
+  if (w) {
+    const max = knownMax(bot);
+    rows.push([t('bot.side.analyses'), `${analysesToday(w, new Date())}${max ? ` / ${max}` : ''}`]);
+  }
+  const why = state === 'error' ? failText(bot, runs) : '';
+  if (why) rows.push([t('bot.side.error'), why, 'err']);
+  const now = home.progress[0];
+  if (now) rows.push([t('bot.side.now'), [now.title, now.workerId].filter(Boolean).join(' · ')]);
+  const c = botCounts(bot, S!.tasks);
+  if (c.total) rows.push([t('bot.side.tasks'), [t('bot.done', { n: c.done }), t('bot.failed', { n: c.failed })].join(' · ')]);
+  return `<div class="bsc-h">${sideDot(state)}<b>${esc(bot.name)}</b><span class="pill">${t(`bot.st.${state}` as Key)}</span></div>`
+    + `<dl class="bsc-dl">${rows.map(([k, v, cls]) => `<dt>${esc(k)}</dt><dd${cls ? ` class="${cls}"` : ''}>${esc(v)}</dd>`).join('')}</dl>`;
+}
+
+/** The rail button's card: every bot, trouble first, with its state, or when it runs next while it is quiet. */
+function railCard() {
+  const all = sideOrder(homes());
+  if (!all.length) return '';
+  const quiet = new Set<BotState>(['idle', 'waiting']);
+  const line = (x: Home) => {
+    const next = quiet.has(x.state) ? nextRun(x.bot, x.home.planned) : null;
+    return `<li>${sideDot(x.state)}<b>${esc(x.bot.name)}</b><span>${esc(next ? whenText(next) : t(`bot.st.${x.state}` as Key))}</span></li>`;
+  };
+  return `<div class="bsc-h"><b>${t('nav.bots')}</b><span class="sec-n">${all.length}</span></div><ul class="bsc-list">${all.map(line).join('')}</ul>`;
+}
+
+addTipCards((key) => (key === 'rail:bots' ? railCard() : key.startsWith('bot:') ? botCard(key.slice(4)) : ''));
+
+/** Shows a bot's home: from the sidebar (on the tab its row picks), a toast, or the list. */
+export function openBot(id: string, tab?: string) {
+  // The bot already on screen keeps the tab the user is on.
+  if (tab && (ui.view !== 'bots' || ui.botSel !== id)) ui.botTab = tab;
   ui.botSel = id;
   if (ui.view !== 'bots') go({ view: 'bots' });
   else renderBots();
