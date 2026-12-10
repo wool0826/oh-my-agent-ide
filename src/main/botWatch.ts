@@ -40,7 +40,7 @@ function readPackage(dir: string): Package | { error: string } {
   let json: Buffer;
   try { json = fs.readFileSync(path.join(dir, MANIFEST)); } catch { return { error: `${MANIFEST}: missing` }; }
   let raw: unknown;
-  try { raw = JSON.parse(json.toString('utf8').replace(/^﻿/, '')); } catch (e) { return { error: `${MANIFEST}: ${(e as Error).message}` }; }
+  try { raw = JSON.parse(json.toString('utf8').replace(/^\uFEFF/, '')); } catch (e) { return { error: `${MANIFEST}: ${(e as Error).message}` }; }
   const m = checkManifest(raw);
   if ('error' in m) return m;
   let script: Buffer;

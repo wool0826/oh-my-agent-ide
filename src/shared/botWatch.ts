@@ -125,7 +125,7 @@ function sorted(v: unknown): unknown {
  * the parsed output, undefined for text.
  */
 export function normalizeOutput(text: string, ignore: readonly string[] = []): { text: string; json: unknown } {
-  const t = text.replace(/^﻿/, '').trim();
+  const t = text.replace(/^\uFEFF/, '').trim();
   if (/^[[{]/.test(t)) {
     try {
       let v: unknown = JSON.parse(t);
