@@ -130,7 +130,10 @@ export async function openMark(id: string, redraw: () => void): Promise<boolean>
   }
   const wid = b.workerId ?? '';
   const n = newJump();
+  // Where the user was: a view or Worker left while the line is looked for ends the jump (T-0323).
+  const from = `${ui.view}|${ui.wSel}`;
   const at = S!.workers.some((w) => w.id === wid) ? await call<number>('worker:findLine', wid, b.line) : -1;
+  if (`${ui.view}|${ui.wSel}` !== from) return false;
   if (typeof at !== 'number') return false; // the call failed and said so
   lineAt.set(bookmarkKey(b), at);
   if (at < 0) { redraw(); return false; }
