@@ -1,0 +1,7 @@
+119. **"Allow for this task", and the always-ask rules can be switched off.**
+    - **Why:** a permission had two answers, Allow and Deny, so a task that ran `npm install` five times asked five times. And the list of actions the app always asks about was fixed in code, whatever the user's own setup.
+    - **Allow for this task:** a third button on a permission card. The same kind of action then goes ahead without asking until that task ends, and each use leaves a line in the Worker's conversation. The grant is kept in memory only: a restart asks again.
+    - **What "the same kind" is** (`grantScope` in `shared/grants.ts`), kept narrow: a command by its program and subcommand (`npm install`, `git commit`); a file tool by the tool and the folder; any other tool by its name. The button's tooltip says what it covers.
+    - **When it is not offered:** an action under an always-ask rule is asked every time, which is what the rule means. So is a shell line that chains, pipes, redirects or substitutes commands, since its first word says little about what runs.
+    - **Always-ask rules in Settings → General:** one switch per rule (force push, push to a protected branch, PR merge, dropping a table, DELETE without WHERE, production database, Kubernetes, infrastructure, deployment, deleting a repository or release, deleting the root or home folder), all on by default. A rule switched off leaves the call to auto mode's own judgement.
+    - **Notification buttons** stay Allow and Deny: three buttons with a scope to read do not fit a toast.

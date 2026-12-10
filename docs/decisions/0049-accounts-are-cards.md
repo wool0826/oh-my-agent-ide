@@ -1,0 +1,1 @@
+49. **Accounts are cards** with initials, plan badge, login kind and 5h/7d meters (orange at 80% and above). The ⋯ menu has Rename, Refresh usage, Plan and Remove. Rename edits in place (Enter saves; Escape or a click elsewhere cancels). Remove asks in a small dialog. A click outside the menu closes it.

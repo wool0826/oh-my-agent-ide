@@ -1,0 +1,5 @@
+354. **A tooltip is as wide as its content up to its cap, and breaks inside a word only when the word alone does not fit** (T-0298).
+   - The bug: "Bookmarks" on the right rail read "Bookmar / ks". The tooltip is `position: fixed` with no width, so its width was shrink-to-fit in the room right of where it last stood; beside the window's edge that room is a few dozen pixels, and `overflow-wrap: anywhere` lets the text's smallest width be one character, so it was measured narrow and then placed.
+   - `.tip` (and `.vpop`) take `width: max-content` under their `max-width`: the width no longer depends on the place. The text takes `overflow-wrap: break-word`, which breaks a long path or name only when it cannot fit and does not shrink the smallest width.
+   - Rejected: `white-space: nowrap` by kind or by length. A label under the cap is one line already, and a rule that guesses "short" would cut a long label in a narrow window.
+   - Rejected: only putting the tooltip back at the origin before measuring it. It fixes this path and leaves the next caller to remember it.

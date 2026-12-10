@@ -1,0 +1,1 @@
+48. **Segmented controls replace dropdowns** wherever the choices are few: plan, language, decision sound, models and effort. The play button matches the control's height. Model choices are fixed lists; a model ID set earlier that is not in the list stays as an extra choice. Only the font keeps a list (installed fonts).

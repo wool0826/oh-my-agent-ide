@@ -1,0 +1,1 @@
+56. **Composer.** No placeholder text. The box grows with its text up to half the window, then scrolls with the scrollbar hidden. The stop button had picked up the settings top bar's `.stop` layout and stretched into an ellipse; that bar's class is now `.stopbar`.

@@ -1,0 +1,3 @@
+199. **The window controls never overlap the layout in a narrow window** (T-0092).
+   - **macOS.** The collapsed rail is as wide as the traffic lights with the same margin on both sides (`2 × --lights-x + --lights-w − --panel-inset`, 96px), outside full screen only; it was 60px and the zoom button stood past its edge.
+   - **Windows/Linux.** The toolbar keeps clear of the caption buttons by their measured width (`env(titlebar-area-*)`, which follows the display scale) plus 12px, never less than the 150px of 100%; when the row is too short the view tabs give way instead of running under the buttons.

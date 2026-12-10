@@ -1,0 +1,3 @@
+363. **A bot's permission is one of the Workers' own modes, Auto or Plan first; the name stays once made** (T-0317).
+    - Plan first sets `planFirst` on every task the bot makes, so the user approves each plan in the decision tray; Auto runs as any task does, with the always-ask rules. Rejected: a new read-only or "report only" level, which no Worker mode backs yet.
+    - The name is a-z, 0-9 and "-" up to 32 (`cleanBotName`, `botNameError`) because it names the memory file and is how `create_task` and `remember` name the bot; settings change everything but the name. Rejected: renaming, which would move the memory file under a running turn.

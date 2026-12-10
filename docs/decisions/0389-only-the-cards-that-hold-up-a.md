@@ -1,0 +1,2 @@
+389. **Only the cards that hold up a turn keep a Worker waiting, and bot proposals survive a restart** (T-0322; T-0319 audit D-2, D-5).
+    - `shared/inbox.ts blocksTurn` covers a permission, a plan, or a Worker's own question. A bot proposal (its builder's turn already ended) and the PR monitor's CI question do not count. `withdrawnAtStart` keeps bot proposals at start, as the Dispatcher's own cards are kept. Their staged copy stays, and their answer reaches the builder as before (botBuild.ts).

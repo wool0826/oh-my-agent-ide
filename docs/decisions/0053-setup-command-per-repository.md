@@ -1,0 +1,1 @@
+53. **Setup command per repository.** Set in the Repositories view. It runs once in each new worktree, through PowerShell on Windows and the login shell elsewhere, with `ROOT_PATH` set to the main checkout (for example `cp $env:ROOT_PATH/.env .`). A failure is reported in the chat; the Worker still starts.

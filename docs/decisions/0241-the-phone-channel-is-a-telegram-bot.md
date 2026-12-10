@@ -1,0 +1,8 @@
+241. **The phone channel is a Telegram bot the app polls over plain fetch: off by default, no library, nothing listening, the token never in a log or an error, and only the owner's private chat counts** (T-0155)
+    - Design: the feasibility report of T-0148, steps 1 to 3 (one-way notifications) now; chat into the Dispatcher, buttons and files later.
+    - `src/shared/remote.ts` holds the rules (splitting at 4096, token masking, the pairing code, the owner check, seen update ids, stale messages, back-off); `src/main/remote/telegramApi.ts` calls the Bot API and turns every failure into `method: code description` with token shapes masked and fetch's own message (which can quote the address) dropped; `src/main/remote/telegram.ts` is the long-polling loop.
+    - The pairing code: 8 characters from 32 that do not look alike (no 0/O, 1/I), shown as two groups of four, 10 minutes, 5 wrong tries. Only a try at a code costs a try, so "hi" or a bare /start does not burn it. Compared in constant time.
+    - Polling stops on a refused token (401, or 404 for a malformed one) and on three conflicts (409) in a row, since the app's own poll from before a restart can hold one; other failures back off from 1 s to a minute, and 429 waits its `retry_after`.
+    - Messages go as plain text with link previews off, so a Worker's summary cannot hide one address behind another and Telegram does not fetch private addresses.
+    - `test/e2e/telegram-stub.mjs` stands in for the API (long polling, offsets, 409 on a second poll, revoke, failures on demand), reached through `OMA_TELEGRAM_API`.
+    - Rejected: grammy, telegraf and node-telegram-bot-api (more code the token passes through, and two pull in node-fetch), webhooks (need a public address).

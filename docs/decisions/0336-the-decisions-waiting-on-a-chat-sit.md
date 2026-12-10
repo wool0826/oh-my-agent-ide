@@ -1,0 +1,7 @@
+336. **The decisions waiting on a chat sit in a tray over its composer, in both chats; the right sidebar and the Worker's side panel no longer list them** (T-0254, option C of the T-0253 mock-up, which the user chose; follows 312 and 324).
+   - The Dispatcher's tray holds every waiting decision in inbox order (`chatTrayDecisions` in `src/shared/decisionTray.ts`). The selected card is open and the others show their headline, as the inbox drew them. Its head has the bell, "Needs your decision", the count, and previous/next buttons with `i/n` (`trayPager`) once two or more wait.
+   - A Worker's tray replaces the one-line strip `#ws-dec`. It holds that Worker's cards whole, and its head keeps the switch between answering the card and a plain message.
+   - The cards are the same `decisionHtml` as before, so the keys still work: ↑/↓, Enter, 1–9, Ctrl/Cmd+I, the hold clock, and a reply that closes a card. The list helpers in `ui/panes.ts` now find their list from the item, either the tray or the sidebar (`listRootOf`).
+   - The box scrolls inside, up to `min(46vh, 420px)`, so the thread keeps its room.
+   - A card in the tray cannot be swiped away. Swiping clears results, and decisions never could be cleared.
+   - Rejected: keeping the inbox section as well, since two places would show the same card with two selections; a floating sheet over the thread, which would hide the message the card is about.

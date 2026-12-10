@@ -1,0 +1,7 @@
+125. **Jira issues assigned to the user can be handed to the Dispatcher.**
+    - **Why:** the issue list (decision 110) reads GitHub issues only, and the user's company tracks work in Jira. A task that starts from a ticket had to be copied into the chat by hand.
+    - **Setup** (Settings → General → Jira): the site address, the account's email for Jira Cloud (left empty for Jira Data Center), and an API token or personal access token. The token is typed by the user, stored encrypted like an account token, sent only to that Jira site, and never part of the page's state: the page only knows whether one is saved.
+    - **What is read** (`main/jira.ts`): the user's own unresolved issues, most recently updated first, 50 at most. Cloud's current search endpoint is tried first when an email is set, then the one Data Center has. Only https addresses are accepted, and a redirect is refused so the token cannot follow one to another host.
+    - **Where:** the Repositories view, under the repository list: key, summary, type, status and "Assign". A Jira issue belongs to no single repository, so the Dispatcher picks one as it does for any request.
+    - **What the Dispatcher is told** (`jiraMessage`): the key, summary, link and the description as plain text (Cloud's document format is flattened, cut at 4,000 characters), because Workers cannot read Jira, and to put the key in the PR title so Jira links the PR.
+    - **Read only:** the app does not comment on issues or move them between statuses. Jira's own GitHub integration does the linking from the PR title.

@@ -1,0 +1,4 @@
+219. **The IPC handlers live in `src/main/ipc/`, one file per area with one register function; `index.ts` keeps start-up, the window and the wiring** (T-0118, K2 of the T-0093 plan).
+    - **How:** a pure move, the 97 channel names and their handler code unchanged. Handlers that need the window, the state push or the settings-follow-up calls get them through one `IpcContext` object from `index.ts`; the rest import their modules directly. The decision answer is a plain function (`ipc/decisions.ts`), also used by notification buttons and the Worker composer.
+    - **Also moved** to get `index.ts` under 300 lines: the snapshot (`snapshot.ts`), the screenshot protocol (`shots.ts`), `--state-v1` (`stateV1.ts`), the usage-limit retry (`limits.ts`) and the state-load notices (`stateReport.ts`).
+    - **Rejected:** one file per channel prefix (too many tiny files), and moving the window itself out of `index.ts`, which the plan keeps there.

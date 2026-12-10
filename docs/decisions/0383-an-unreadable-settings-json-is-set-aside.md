@@ -1,0 +1,4 @@
+383. **An unreadable settings.json is set aside and never written over: the copy from the last good launch takes its place, or, with none, defaults are used and nothing is saved until a restart** (T-0322; T-0319 audit S-2).
+    - Each launch that reads the file keeps a copy, `settings.last-good.json`, beside it. A broken file is copied to `settings-broken-<time>.json`, and the chat says which way it went (`shared/backup.ts settingsFrom`). An empty file, what a crash mid-write leaves, goes back to the copy too. A missing file is a first run (or a reset the user made), as before.
+    - Rejected: adding settings.json to the daily backup in `<home>/data/backups`. The file names `home` itself, so a custom home's backups cannot be found once it is unreadable.
+    - A JSON value that is not an object counts as unreadable too. Before, `null` threw at `raw.accounts`.

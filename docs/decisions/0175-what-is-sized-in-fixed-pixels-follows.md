@@ -1,0 +1,6 @@
+175. **What is sized in fixed pixels follows the text size, and a link row takes a click 24px high** (T-0060, round 1 group 4).
+   - The sidebar's step rows, their "more" line and the roll between steps are in the scaled unit (`calc(16 * var(--px))`). They were 16px whatever the text size, so the text was cut from size 16 and the lines overlapped at 20.
+   - A placeholder is one line that ends in an ellipsis, and says less: the composer's no longer mentions dropping files (the drop highlight shows it), and the free-text field of a decision card says "Reason to deny, then Enter".
+   - The source line of a decision card gives the title a line of its own when the card is narrower than 30em (a container query on the line), where the kind and the age left it a few letters. A wide card keeps one line.
+   - Links that stand in a row or a meta line (`.linkbtn`, `.links a`, plan links, reveal, the working folder chip) keep their look and get a 24px-high area through `::after`. Links inside the sentences of a message are left alone: the line they are in is their height. `.clear-x` and `.combo-btn` already had the area.
+   - The count on the composer's round buttons is `--fs-caption2` clamped to 11–13px: the button does not grow with the text, so a freely scaled count would cover its icon at size 20.

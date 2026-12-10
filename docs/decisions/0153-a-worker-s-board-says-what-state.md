@@ -1,0 +1,5 @@
+153. **A Worker's board says what state it is in, not just idle or busy** (T-0043 Group A, #114).
+    - **Failed is a state of its own.** A failed turn leaves the Worker `idle`, so the state is taken from its last task (`shared/workerState.ts`): "Stopped with an error" in the sidebar, "Failed" on its pill and row, until it is continued, given a task or archived. Continue is a button beside the row's own, never nested in it.
+    - **Pills name the state, then the age** ("Running · 6m", "Done · 1h ago"); the list and the Worker panel share one pill. The second line of a row says the useful thing for its state: the command or question, the plan and its current step, where it stopped and why, what starts it, or its one-line result with `RESULT:` / `PR:` / `FILE:` taken off.
+    - **The queue is a line:** slot dots, each task's place, and a short reason ("next, when a slot frees", "starts when PR #7 merges").
+    - **"Needs you" is the accent colour, not red.** `--state-ask` is a solid accent fill with `--text-on-ask`; red is for errors only.

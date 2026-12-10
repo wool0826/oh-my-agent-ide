@@ -1,0 +1,1 @@
+177. **The right sidebar grows to 960, and the extra width goes to the selected item** (T-0062, asked for by the user; #137; changes PR 5's 356 cap). In two panes, the list keeps 248, and the detail pane takes everything else, so a long memo or automation prompt reads in wide lines. The main area still keeps `MAIN_MIN`, so on a 1600 window the sidebar stops at 908.

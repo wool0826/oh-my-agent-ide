@@ -1,0 +1,6 @@
+393. **A jump to a search hit or bookmark stops quietly once the user is elsewhere or a newer jump starts (T-0323).**
+    - Chat and Worker jumps share one counter (`newJump`/`jumpLive` in `ui/workers.ts`); after each page they wait for, a jump that is no longer the newest, or whose view, Worker or tab the user left, ends without a toast. A message that does not come says "Not found", as a bookmark does.
+    - A failed answer on a decision card forgets the drawn tray so the card is drawn again with its buttons on; the plan card's text opens in the tray it sits in, with an id that has the tray's prefix, and its risk badge becomes a Tab stop once the card is selected.
+    - Voice: Settings opened mid-recording puts the draft back unless the Worker changed; Esc and Enter act on the recording only while the focus is in its composer.
+    - With the dock open the thread keeps no room for the tray (the tray is under the dock), so a reader a little above the end is not pulled down; the dock's put-away button follows a language change.
+    - Tests make a channel fail with the e2e hook `e2e:failNext` (main's `handle()` throws for the next call), since `window.ide` cannot be stubbed. Rejected: a renderer-side switch only tests could reach.

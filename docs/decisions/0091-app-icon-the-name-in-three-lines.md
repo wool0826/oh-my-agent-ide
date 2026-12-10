@@ -1,0 +1,6 @@
+91. **App icon: the name in three lines.** Replaces the formation of dots (decision 89), which the user did not like. Abstract marks, simple characters and two mascots were drawn and turned down first; the user chose lettering, with a heavy soft serif as the reference.
+    - **The design.** "Oh," and "My" in white and "Agent" in blue italic, stacked tight on the graphite glass body, with a blue bar down their left. "IDE" is left out so the three words stay large. The body keeps its gradient, sheen and rim (decision 80); the blue glow that sat under the dots is gone.
+    - **The typeface is Fraunces** (SIL Open Font License 1.1), at weight 900, optical size 144, SOFT 60, WONK 1. The reference was a paid typeface, so a free one with a similar feel was used instead.
+    - **Outlines, not text.** The letters are stored as paths in `scripts/icon-lettering.mjs`, shaped with HarfBuzz the way Chromium shapes them, so `npm run icon` needs no font file and renders the same everywhere. To change the wording or the size, outline the new text the same way (the file's header has the settings).
+    - **32 px and below** show the bar and a large "Oh" only, slightly heavier. Three lines cannot be read at those sizes.
+    - `scripts/make-icon.mjs` draws it; the ICO, ICNS and PNG are rendered as before (decision 89).
