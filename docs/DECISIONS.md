@@ -2304,3 +2304,7 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
     - **Runs:** a failed run says it kept no output, and an output that could not be read is asked for again at the next draw instead of staying blank.
     - **Sidebar and rail:** a next run whose time has passed says "Now", not "0m". The rail's Bots count includes paused bots with an open decision, and its button's name says that count ("Bots 1, Needs you 1"), since the badge itself is hidden from screen readers. A bot's next-run change redraws the sidebar rows.
     - Not done, proposed separately: roving focus and a table role for the bot list (changes how it is built).
+385. **CI checks every merge to main, and a picture update writes only the screens that changed** (T-0321; the CI items of the T-0320 review).
+    - A newer push replaces a PR's running checks, but pushes to `main` no longer cancel each other, so every merge gets a full run. Rejected: a separate workflow for `main`, which would repeat the jobs.
+    - `npm run e2e:visual:update` writes a picture only when it differs beyond the comparison's tolerance, so a PR carries only the screens it changed instead of every picture redrawn a few pixels off.
+    - A bot's Script tab (a bot with a script, paused, its secret unset) joins the pictures in both themes (`bots-script-*`).
