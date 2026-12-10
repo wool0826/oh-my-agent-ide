@@ -31,6 +31,9 @@ test('botWatch: a manifest out of bounds is refused with the field first, not cl
   assert.match(err({ every: 15 })!, /^script/);
   assert.match(err({ script: '../x.js', every: 15 })!, /^script/);
   assert.match(err({ script: 'sub/x.js', every: 15 })!, /^script/);
+  // A Windows stream name: its body would sit outside the approval's hash.
+  assert.match(err({ script: 'a:b.js', every: 15 })!, /^script/);
+  assert.match(err({ script: 'x?.js', every: 15 })!, /^script/);
   assert.match(err({ script: 'x.py', every: 15 })!, /^script: a node script/);
   assert.match(err({ script: 'x.js' })!, /^every/);
   assert.match(err({ script: 'x.js', every: 4 })!, /^every/);

@@ -66,7 +66,8 @@ export function checkManifest(raw: unknown): { manifest: BotManifest } | { error
   const runtime = (raw.runtime ?? 'node') as BotRuntime;
   if (!Object.hasOwn(RUNTIME_EXT, runtime)) return { error: 'runtime: one of node, python, pwsh, bash' };
   const script = typeof raw.script === 'string' ? raw.script.trim() : '';
-  if (!script || /[\\/]/.test(script) || script.startsWith('.') || script.length > 64) return { error: 'script: a file name in the bot folder, no path' };
+  // No characters Windows keeps out of file names: "a:b.js" is a hidden stream of "a" there, outside the approval's hash.
+  if (!script || /[\\/:*?"<>|\0-\x1f]/.test(script) || script.startsWith('.') || script.length > 64) return { error: 'script: a file name in the bot folder, no path' };
   if (!RUNTIME_EXT[runtime].some((e) => script.toLowerCase().endsWith(e))) return { error: `script: a ${runtime} script ends in ${RUNTIME_EXT[runtime].join(', ')}` };
   const nums: Partial<Record<keyof typeof NUMBERS, number>> = {};
   for (const [k, [lo, hi, def]] of Object.entries(NUMBERS) as [keyof typeof NUMBERS, readonly [number, number, number | null]][]) {

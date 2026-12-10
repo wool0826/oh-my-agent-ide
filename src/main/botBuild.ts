@@ -23,8 +23,8 @@ import { ALLOW, DENY, type BotProposal, type Task, type Worker } from '../shared
 const notBuilder = 'Only a bot builder task can use this tool.';
 
 /**
- * The draft folder the Worker named, under its working folder (relative, or absolute inside it): not another Worker's
- * worktree, a bot's approved version or a staged proposal. Links are followed before the check.
+ * The draft folder the Worker named, under its working folder (relative, or absolute inside it), so not another
+ * Worker's worktree or the app's own bot folders, which live outside every working folder. Links are followed first.
  */
 function draftDir(w: Worker, dir: unknown): string | null {
   if (typeof dir !== 'string' || !dir.trim()) return null;
@@ -46,8 +46,14 @@ export async function dryRun(w: Worker, task: Task | null, a: { dir?: unknown; b
   const bot = named ? bots.list().find((b) => b.name === named) ?? null : null;
   if (named && !bot) return `No bot has the name ${named}.`;
   if (needsPlan(task)) return 'Not run: a dry run runs code, so it waits until the user approves your plan.';
+  // What runs is what was there when the user said yes: files changed while the card was open are refused.
+  const before = botWatch.digest(dir);
   const ok = await askTool(workers, w, BOT_DRY_RUN_TOOL, { dir, ...(named ? { bot: named } : {}) });
   if (ok.behavior === 'deny') return `Not run. ${ok.message}`;
+  if (workers.currentTask(w)?.id !== task.id) return 'Not run: your task ended while the card was open.';
+  let now: string | null = null;
+  try { now = botWatch.digest(dir); } catch { /* gone */ }
+  if (now !== before) return 'Not run: the draft changed while the card was open. Ask again.';
   const r = await botWatch.trial(bot?.id ?? null, dir, false);
   return JSON.stringify(r, null, 2);
 }
