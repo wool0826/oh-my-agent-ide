@@ -244,6 +244,9 @@ flow('a VS Code theme file is imported, checked, fixed, saved, applied, renamed,
   await app.key('Escape', 'Escape', 27);
   await app.until(`!document.querySelector('#tc-group [data-te="del-yes"]')`, 'the question gone');
   await app.until(`!!document.getElementById('set-q')?.offsetParent && !!document.activeElement?.matches('[data-te="del"][data-id="${id}"]')`, 'Settings open, the delete button focused');
+  // Settings drawn again on its own (as when its rule files arrive late): the delete button keeps the focus.
+  await app.evaluate("document.activeElement.dataset.was = '1'; const b = document.createElement('span'); b.dataset.action = 'acc-dismiss'; document.getElementById('sheet').append(b); b.dispatchEvent(new MouseEvent('click', { bubbles: true })); return 1;");
+  await app.until(`!document.querySelector('[data-te="del"][data-was]') && !!document.activeElement?.matches('[data-te="del"][data-id="${id}"]')`, 'the delete button focused after Settings is drawn again');
   // Deleted after asking once: the page goes back to Dark.
   await app.click(`#tc-group [data-te="del"][data-id="${id}"]`);
   await app.click(`#tc-group [data-te="del-yes"][data-id="${id}"]`);
