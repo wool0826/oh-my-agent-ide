@@ -1,4 +1,4 @@
-import { handle } from './handle';
+import { failNext, handle } from './handle';
 import { workers } from '../agents/workers';
 import { store } from '../store';
 import { automations } from '../automations';
@@ -23,6 +23,8 @@ export const e2ePublish: { why: 'login' | 'failed' | null; delay: number } = { w
 export function registerE2eIpc(awake: { readonly held: boolean }) {
   handle('diag:text', () => diagnostics());
   handle('e2e:window', (op: Parameters<typeof e2eWindow>[0]) => e2eWindow(op ?? {}));
+  // The next `times` calls of a channel fail, so a flow sees what the window does with an error (T-0323).
+  handle('e2e:failNext', (channel: string, times = 1) => { failNext.set(String(channel), Math.max(1, Number(times) || 1)); });
   handle('pr:check', () => checkPrs({ full: true }));
   // The half-minute checks run as if `ms` had passed: a slot given up after a long wait, a daily automation's time.
   handle('e2e:autoPoll', () => pollAutomationEvents());

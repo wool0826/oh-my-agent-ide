@@ -23,7 +23,7 @@ import { DISPATCHER_DRAFT, Drafts, parseDraft } from '../shared/drafts';
 import { readReply } from '../shared/reply';
 import { restoreScreen, type Screen, type View, type WorkerFilter } from '../shared/history';
 import { menuPlace } from '../shared/menu';
-import { addAuto, chatAll, cancelAddAuto, pickAutoField, addFiles, addMemo, editAuto, saveAuto, pasteFiles, askMemoDel, Box, checkAway, markSeen, olderChat, removeMemo, bindBranches, renderChat, renderChatInspector, renderChatTray, rootEl, renderChips, renderDispatcherStatus, tickDispatcher, saveSug, setAway, spendHtml, updateSendButton, visibleAutos, markDecision, decisionCard, tickDecisions } from './ui/chat';
+import { addAuto, chatAll, cancelAddAuto, pickAutoField, addFiles, addMemo, editAuto, saveAuto, pasteFiles, askMemoDel, Box, checkAway, markSeen, olderChat, removeMemo, bindBranches, renderChat, renderChatInspector, renderChatTray, rootEl, renderChips, renderDispatcherStatus, tickDispatcher, saveSug, setAway, spendHtml, updateSendButton, visibleAutos, markDecision, decisionCard, tickDecisions, forgetChatTray } from './ui/chat';
 import { closeShortcuts, openShortcuts, shortcutsOpen } from './ui/shortcuts';
 import { bindQueueDrag, moveTask, queueKeys, queueMenuHtml } from './ui/queue';
 import { bindBoard, boardKeys, pickBoardCol, renderBoard } from './ui/board';
@@ -81,7 +81,7 @@ import { bindTerm, hideTerm, newTermTab, openTerm, pickTermFolder, renderTerm, s
 import { clearPty, closeTab, closeTermFind, openTermFind, pty, ptyOn, restartTab, selectTab, termFindStep } from './ui/xterm';
 import { bindSide, closeSide, minimiseSide, openSide, pickSideFolder, pickSideModel, renderSide, setSideView, sideToDispatcher, sideToMemo, sq, toggleSide } from './ui/side';
 import { listRootOf, navItem, navItems, noteNav, rove, waitingStop } from './ui/panes';
-import { addDiffNote, archiveWorker, askRepoRemove, confirmCancel, confirmOk, olderLog, openCheckpoints, renderCancelDialog, renderComposerDecision, renderConfirmDialog, renderDiff, renderSession, renderWorkerInspector, renderWorkerList } from './ui/workers';
+import { addDiffNote, archiveWorker, askRepoRemove, confirmCancel, confirmOk, forgetWsTray, olderLog, openCheckpoints, renderCancelDialog, renderComposerDecision, renderConfirmDialog, renderDiff, renderSession, renderWorkerInspector, renderWorkerList } from './ui/workers';
 import { canStop } from '../shared/canStop';
 
 /** Closes the top layer, as Escape does: a popover or menu, the palette, a dialog, the Settings sheet, the find bar. */
@@ -530,7 +530,7 @@ export async function act(el: HTMLElement, e: Event) {
     case 'dec-answer-it': if (id) { ui.decAsMessage.delete(id); renderComposerDecision(); $('#ws-input').focus(); } break;
     case 'memo-add': await addMemo(); break;
     case 'pick': await pick(el, e); break;
-    case 'open-chat': if (id && !(await jumpToChat(id))) toast(t('auto.runGone')); break;
+    case 'open-chat': if (id && (await jumpToChat(id)) === false) toast(t('auto.runGone')); break;
     case 'auto-add': await addAuto(); break;
     case 'auto-cancel': cancelAddAuto(); break;
     case 'auto-trig': case 'auto-repo': case 'auto-day': pickAutoField(el); break;
@@ -914,7 +914,17 @@ export async function act(el: HTMLElement, e: Event) {
     case 'answer': {
       if (el.closest('[data-dec]')) ui.decAnswered = { id, at: Date.now() };
       el.closest('.dec')?.querySelectorAll('button').forEach((b) => ((b as HTMLButtonElement).disabled = true));
-      await call('decision:answer', id, el.dataset.val);
+      const r = await tryCall('decision:answer', id, el.dataset.val);
+      if (!r.ok) {
+        toast(r.error, true);
+        // The card is drawn again with its buttons on: its html is what the trays last drew, so they forget it (T-0323).
+        if (ui.decAnswered?.id === id) ui.decAnswered = null;
+        forgetChatTray();
+        forgetWsTray();
+        renderChatInspector();
+        renderChatTray();
+        renderComposerDecision();
+      }
       break;
     }
     case 'answer-custom': {
@@ -930,10 +940,13 @@ export async function act(el: HTMLElement, e: Event) {
     }
     case 'plan-toggle': {
       if (!ui.planOpen.delete(id)) ui.planOpen.add(id);
-      // A card in the tray over the composer is drawn with it, not with the right sidebar (T-0254).
+      // A card in the tray over the composer is drawn with it, not with the right sidebar (T-0254); a Worker's tray too.
+      const box = el.closest<HTMLElement>('#chat-tray, #ws-tray, #chat-ins');
       renderChatInspector();
       renderChatTray();
-      document.querySelector<HTMLButtonElement>(`[data-action="plan-toggle"][data-id="${CSS.escape(id)}"]`)?.focus();
+      renderComposerDecision();
+      // The focus stays on the button pressed, not on the same card's in another tray.
+      (box ?? document).querySelector<HTMLButtonElement>(`[data-action="plan-toggle"][data-id="${CSS.escape(id)}"]`)?.focus();
       break;
     }
     case 'dec-fold': {
