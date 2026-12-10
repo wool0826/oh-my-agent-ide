@@ -243,7 +243,7 @@ flow('a VS Code theme file is imported, checked, fixed, saved, applied, renamed,
   await app.until(`!!document.querySelector('#tc-group [data-te="del-yes"][data-id="${id}"]')`, 'the delete asked');
   await app.key('Escape', 'Escape', 27);
   await app.until(`!document.querySelector('#tc-group [data-te="del-yes"]')`, 'the question gone');
-  assert.deepEqual(await app.evaluate(`return { open: !!document.getElementById('set-q')?.offsetParent, focus: document.activeElement?.matches('[data-te="del"][data-id="${id}"]') };`), { open: true, focus: true });
+  await app.until(`!!document.getElementById('set-q')?.offsetParent && !!document.activeElement?.matches('[data-te="del"][data-id="${id}"]')`, 'Settings open, the delete button focused');
   // Deleted after asking once: the page goes back to Dark.
   await app.click(`#tc-group [data-te="del"][data-id="${id}"]`);
   await app.click(`#tc-group [data-te="del-yes"][data-id="${id}"]`);
@@ -300,7 +300,7 @@ flow('the keyboard over Settings: Tab closes an open list, Escape closes one lay
   await app.until("!!document.querySelector('[data-action=\"tg-warn-yes\"]')", 'the warning');
   await app.key('Escape', 'Escape', 27);
   await app.until("!document.querySelector('[data-action=\"tg-warn-yes\"]')", 'the warning closed');
-  assert.deepEqual(await app.evaluate("return { open: !!document.getElementById('set-q')?.offsetParent, focus: document.activeElement?.id };"), { open: true, focus: 'tg-on' });
+  await app.until("!!document.getElementById('set-q')?.offsetParent && document.activeElement?.id === 'tg-on'", 'Settings open, the Telegram switch focused');
 
   // The colour picker: Tab goes round its own controls; Escape after a colour picked focuses the swatch drawn again.
   await app.click('[data-action="pane"][data-id="display"]');
@@ -317,7 +317,7 @@ flow('the keyboard over Settings: Tab closes an open list, Escape closes one lay
   await app.until("!!document.querySelector('#te [data-tok=\"accent\"].ed')", 'the colour picked');
   await app.key('Escape', 'Escape', 27);
   await app.until("!document.querySelector('.cpick')", 'the picker closed');
-  assert.equal(await app.evaluate("document.activeElement?.matches('[data-te=\"color\"][data-tok=\"accent\"]')"), true, 'the focus on the swatch');
+  await app.until("!!document.activeElement?.matches('[data-te=\"color\"][data-tok=\"accent\"]')", 'the focus on the swatch');
 
   // Settings closed with the picker open takes the picker with it.
   await app.click('#te [data-te="color"][data-tok="accent"]');
