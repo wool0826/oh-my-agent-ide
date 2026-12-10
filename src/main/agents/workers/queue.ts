@@ -436,8 +436,9 @@ export function fillSlots(m: WorkerManager) {
     if (!w || !waitsForSlot(task) || !hasSlot(m, w) || busyElsewhere(store.data.tasks, w.id, task.id)) continue;
     // Its worktree is made again first; the queue is filled again once it is there.
     if (w.status === 'archived') {
-      // Once per restore, however often the queue is filled meanwhile.
-      if (m.unarchiving.has(w.id)) continue;
+      // A restore already under way (this fill's, a message's, the user's) fills the queue again when it ends.
+      const busy = m.unarchiving.get(w.id);
+      if (busy) { void busy.then(() => m.fillSlots(), () => {}); continue; }
       // Without its worktree the task cannot run: it fails once, unless it was cancelled or moved meanwhile.
       void restoreWorker(m, w).then((err) => {
         if (err === null) m.fillSlots();
@@ -481,7 +482,8 @@ export function retryQueued(m: WorkerManager) {
     const w = store.worker(task.workerId);
     // Archived while it waited: its worktree comes back first, and the queue is tried again then.
     if (w?.status === 'archived') {
-      if (m.unarchiving.has(w.id)) continue;
+      const busy = m.unarchiving.get(w.id);
+      if (busy) { void busy.then(() => m.retryQueued(), () => {}); continue; }
       void restoreWorker(m, w).then((err) => {
         if (err === null) m.retryQueued();
         else if (waitsForLimit(task) && task.workerId === w.id) fail(m, w, task, err);

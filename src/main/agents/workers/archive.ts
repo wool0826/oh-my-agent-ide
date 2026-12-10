@@ -35,11 +35,6 @@ export async function archive(m: WorkerManager, workerId: string): Promise<{ kep
   m.sessions.get(w.id)?.close();
   m.sessions.delete(w.id);
   m.said.delete(w.id);
-  // Messages held for a usage limit or a slot would otherwise open a session later with no worktree under it.
-  const held = (m.held.get(w.id)?.length ?? 0) + (m.shellNotes.get(w.id)?.length ?? 0);
-  m.held.delete(w.id);
-  m.shellNotes.delete(w.id);
-  if (held) store.log(w.id, 'event', t('log.archiveDroppedHeld', { n: held }));
   w.status = 'archived';
   w.statusText = '';
   w.compactingSince = null;
@@ -54,6 +49,11 @@ export async function archive(m: WorkerManager, workerId: string): Promise<{ kep
       store.log(w.id, 'event', t('log.archiveKeptDirty'));
     } else await removeWorktree(repo, w.cwd).catch(() => {});
   }
+  // Messages held for a usage limit or a slot would otherwise open a session later with no worktree under it.
+  const held = (m.held.get(w.id)?.length ?? 0) + (m.shellNotes.get(w.id)?.length ?? 0);
+  m.held.delete(w.id);
+  m.shellNotes.delete(w.id);
+  if (held) store.log(w.id, 'event', t('log.archiveDroppedHeld', { n: held }));
   store.changed();
   return { kept };
 }

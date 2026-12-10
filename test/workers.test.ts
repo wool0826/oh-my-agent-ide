@@ -1945,6 +1945,34 @@ test('T-0322 W-4: a slot task cancelled while its archived Worker is being resto
   }
 });
 
+test('T-0322 W-4: a slot task whose Worker is being restored by something else starts once that restore ends', async () => {
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd, stdio: 'pipe' });
+  const origin = path.join(tmp, 'origin-w4');
+  const clone = path.join(tmp, 'clone-w4');
+  fs.mkdirSync(origin);
+  git(origin, 'init', '-q', '-b', 'main');
+  fs.writeFileSync(path.join(origin, 'a.txt'), 'a');
+  git(origin, 'add', '.');
+  git(origin, 'commit', '-q', '-m', 'init');
+  git(tmp, 'clone', '-q', origin, clone);
+  const repo = { name: 'r4', path: clone, url: origin, defaultBranch: 'main', description: '' } as never;
+  store.data.repos.push(repo);
+  try {
+    const id = `W-${n + 1}`;
+    const w = addWorker({ sessionId: 'sid', repo: 'r4', status: 'archived', cwd: path.join(paths().worktrees, 'r4', id) });
+    const x = addTask(w, { status: 'queued', queueReason: 'slot', startedAt: null });
+    const restoring = workers.unarchive(w);
+    assert.equal(w.status, 'archived');
+    workers.fillSlots();
+    await restoring;
+    await settle();
+    assert.equal(x.status, 'running');
+    assert.equal(sent.get(w.id)!.length, 1);
+  } finally {
+    store.data.repos.splice(store.data.repos.indexOf(repo), 1);
+  }
+});
+
 test('T-0322 W-5: while GitHub is asked for a finished task\'s branch PR, a task chained to it later does not start', async () => {
   const a = addWorker();
   const dep = addTask(a, { ...OWN, title: 'Dep', branch: 'agent/t-w5', status: 'done', finishedAt: now });
@@ -1974,9 +2002,12 @@ test('T-0322 W-6: a Worker brought back while archive looks at its worktree keep
   store.data.repos.push(repo);
   try {
     const w = addWorker({ repo: 'r6', cwd: wt });
+    workers.held.set(w.id, ['[User message] Later.']);
     const archiving = workers.archive(w.id);
     w.status = 'idle';
     assert.deepEqual(await archiving, { kept: null });
+    assert.deepEqual(workers.held.get(w.id), ['[User message] Later.'], 'its held messages stay too');
+    workers.held.delete(w.id);
     assert.ok(fs.existsSync(path.join(wt, '.git')), 'the folder of a Worker in use again stays');
     // Archived for real, the clean folder goes.
     await workers.archive(w.id);
