@@ -205,6 +205,10 @@ export function renderBotDialog() {
   const tg = `<label class="bd-l" for="bd-tg">${t('bot.telegram')}</label><span class="bd-v"><input class="switch" id="bd-tg" type="checkbox"${d.telegram ? ' checked' : ''}></span>`;
   const err = d.err ? `<div class="bd-err" role="alert">${sym('s-alert')}<span>${esc(d.err)}</span></div>` : '';
   const remove = isNew ? '' : `<button type="button" class="btn btn-danger${d.sure ? ' sure' : ''}" data-action="bot-remove">${t(d.sure ? 'bot.removeSure' : 'bot.remove')}</button>`;
+  // Drawn again in place (a template, a trigger, an error): no opening again, the form where it was scrolled to.
+  const drawn = root.querySelector('.bot-dlg .pp-bd');
+  const top = drawn?.scrollTop ?? 0;
+  if (drawn) root.classList.remove('opening');
   root.innerHTML = `<div class="dlg-back" data-action="bot-dlg-close"></div>
   <div class="dlg bot-dlg" role="dialog" aria-modal="true" aria-labelledby="bdlg-t">
     ${dlgHead({ id: 'bdlg-t', title: isNew ? t('bot.new') : d.name, lead: tile('s-bot', 'acc'), close: 'bot-dlg-close' })}
@@ -212,6 +216,7 @@ export function renderBotDialog() {
     <footer class="pp-ft dlg-btns">${remove}<span class="gap"></span><button type="button" class="btn" data-action="bot-dlg-close">${t('cancel')}</button><button type="button" class="btn btn-primary" data-action="bot-save"${d.busy ? ' disabled' : ''}>${t(isNew ? 'bot.create' : 'save')}</button></footer>
   </div>`;
   syncSegs(root);
+  if (top) root.querySelector('.bot-dlg .pp-bd')!.scrollTop = top;
 }
 
 const TPL_ICON: Record<Exclude<BotTemplateId, 'custom'>, string> = { ciWatch: 'e-ci', prReview: 's-pr', release: 's-merge', issueTriage: 's-box' };

@@ -571,6 +571,8 @@ flow("a Worker's work is copied and saved as Markdown and published from its hea
   await app.click('#dlg .xck[value="report"]');
   await app.click('#dlg [data-action="export-go"]');
   await app.until("!!document.querySelector('#dlg .pub-url')", 'the published link');
+  // Drawn again in place: the dialog does not play its opening again (T-0311).
+  assert.equal(await app.evaluate("return getComputedStyle(document.querySelector('#dlg .dlg.pub')).animationName;"), 'none');
   assert.equal(await app.evaluate("return document.querySelector('#dlg .pub-link').textContent;"), 'https://claude.ai/artifact/e2e-export');
   assert.deepEqual((await opened()).filter(([k]) => k === 'export:publish'), [['export:publish', `${x.id} Usage forecast`]]);
   await app.click('#dlg .pub-btns [data-action="export-close"]');

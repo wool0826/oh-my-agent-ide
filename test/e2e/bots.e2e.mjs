@@ -21,9 +21,14 @@ flow('a bot made from a template has its home, its sidebar row, its automations 
   await app.click('#bots-main [data-action="bot-new"]');
   await app.until("document.querySelector('#dlg .bot-dlg .bd-tpl[aria-checked=\"true\"]')?.dataset.v === 'ciWatch'", 'the dialog on CI watch');
   assert.equal(await app.evaluate("document.getElementById('bd-name').value"), 'ci-watch');
+  // The dialog plays its opening once; a redraw in place (a template picked) does not play it again (T-0311).
+  const motion = "return ['.dlg-back', '.bot-dlg'].map((s) => getComputedStyle(document.querySelector('#dlg ' + s)).animationName);";
+  assert.deepEqual(await app.evaluate(motion), ['fade-in', 'dlg-in']);
   // Release fills in its own name, job, trigger and permission.
   await app.click('#dlg .bd-tpl[data-v="release"]');
   await app.until("document.getElementById('bd-name').value === 'release' && document.querySelectorAll('#dlg .bd-trig').length === 1 && document.getElementById('bd-perm').value === 'plan'", 'the Release template filled in');
+  assert.deepEqual(await app.evaluate(motion), ['none', 'none']);
+  assert.equal(await app.evaluate("document.activeElement?.dataset.v"), 'release');
   // A name that cannot name a file is refused in the dialog, which stays open with what was typed.
   await app.evaluate(set('#bd-name', 'Release Notes!'));
   await app.click('#dlg [data-action="bot-save"]');

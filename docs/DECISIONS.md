@@ -2164,3 +2164,8 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
     - **Torn lines keep their place:** `readLogPage` returns a line that does not parse as an empty event (drawn as nothing) instead of leaving it out. Before, every item after a torn line was one line off from the number a search hit (and a bookmark) gives.
     - **Top watch:** the jump holds the Worker thread's top as 370 does for the chat, and opening a Worker bookmark now does too (it shares `showLogLine`).
     - **Not in this change:** a found task still opens its Worker's Summary; opening a task's conversation from the palette (option B of T-0306) is a UI change left for later. Rejected: a stored id per log line (the line number already is one) and loading only a window around the hit (option C: two-way paging in the thread that follows the end, where regressions have been frequent).
+
+372. **A dialog drawn again in place keeps still: `.opening` is only on for its first drawing** (T-0311).
+    - The bot dialog and the publish dialog set `#dlg.opening` when they open and never took it off, and every redraw replaces the dialog's markup, so a template picked, a trigger added or removed, a refused save or a publish played the fade and scale-in again: the dialog flickered. Both renders now drop `.opening` when their dialog is already on screen, as the skill and shot dialogs already did; the bot form also keeps its scroll position across a redraw.
+    - Rejected: a timer that takes the class off after the opening (`palette.ts` does that), since a click inside the opening would still replay it; and redrawing only the changed fields, a larger change for the same result.
+    - The bots and publish e2e flows check the computed `animationName` of the dialog after a redraw.
