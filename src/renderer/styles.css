@@ -2920,7 +2920,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .cerr > .vbar, .vmodel > .vbar { flex: 1 1 0%; min-width: 0; height: 4px; border-radius: var(--radius-full); background: var(--neutral-soft); overflow: hidden; }
 .cerr > .vbar > b, .vmodel > .vbar > b { display: block; height: 100%; width: var(--p, 0%); border-radius: inherit; background: var(--accent); transition: width var(--dur-base) var(--ease-out); }
 .cerr > span.vdl { flex: none; font-variant-numeric: tabular-nums; color: var(--text-secondary); white-space: nowrap; }
-@media (prefers-reduced-motion: reduce) { #dock, .dock > .swap { animation: none; } .sq-spin { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #dock, .dock > .swap { animation: none; } #dock.closing { transition: none; } .sq-spin { animation: none; } }
 /* The terminal in use: a grey edge round the dock, no accent line (T-0169). */
 .dock:has(.tm:focus-within) { box-shadow: var(--rim-strong), 0 0 0 1px var(--border-strong), var(--shadow-2); }
 @media (forced-colors: active) { .dock { border: 1px solid CanvasText; } .dock:has(.tm:focus-within) { border-color: Highlight; } .dock-tab[aria-selected="true"] { outline: 2px solid Highlight; } .sqb.on { outline: 2px solid Highlight; } }

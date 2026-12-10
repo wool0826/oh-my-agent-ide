@@ -88,7 +88,7 @@ flow('the side terminal runs lines apart from the chat in the dock under it, rec
   assert.ok(!edges.on.line.includes('-2px'),`no accent line under the input: ${edges.on.line}`);
   // The dock covers nothing: the chat ends above it, and it ends above the composer (once it has come up, T-0310).
   await app.until("!document.querySelector('#dock').getAnimations().length", 'the dock up');
-  const layout =await app.evaluate("const r = (s) => document.querySelector(s).getBoundingClientRect(); return { chat: r('#chat-thread').bottom, top: r('#dock').top, bottom: r('#dock').bottom, composer: r('#chat-form').top };");
+  const layout = await app.evaluate("const r = (s) => document.querySelector(s).getBoundingClientRect(); return { chat: r('#chat-thread').bottom, top: r('#dock').top, bottom: r('#dock').bottom, composer: r('#chat-form').top };");
   assert.ok(layout.chat <= layout.top + 0.5, `the chat ends above the dock: ${JSON.stringify(layout)}`);
   assert.ok(layout.bottom <= layout.composer, `the dock ends above the composer: ${JSON.stringify(layout)}`);
   // "in <folder>" is one run of text (no gap before the words after the folder).
@@ -172,7 +172,7 @@ flow('the dock holds the terminal and the side question as tabs, is resized from
   // Dragging the capsule up makes it taller; the capsule is marked while it moves, and the chat gets shorter.
   const chat0 = await app.evaluate("return document.querySelector('#chat-thread').offsetHeight;");
   await app.until("!document.querySelector('#dock').getAnimations({ subtree: true }).length", 'the dock still');
-  const top =await app.evaluate("const r = document.querySelector('#dock-rz').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 3 };");
+  const top = await app.evaluate("const r = document.querySelector('#dock-rz').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 3 };");
   await app.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: top.x, y: top.y, button: 'left', buttons: 1, clickCount: 1 });
   await app.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: top.x, y: top.y - 40, button: 'left', buttons: 1 });
   assert.equal(await app.evaluate("return document.querySelector('#dock-rz').classList.contains('active');"), true);
