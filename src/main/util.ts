@@ -5,6 +5,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { toolCommand } from './toolpath';
 import { notFoundMessage } from '../shared/toolpath';
+import { renameWithRetry } from '../shared/atomicWrite';
 
 export const nowIso = () => new Date().toISOString();
 export const uid = () => crypto.randomUUID();
@@ -67,12 +68,24 @@ export function readJson<T>(file: string, fallback: T): T {
   }
 }
 
-/** Write to a temp file and rename, so a crash mid-write never corrupts the file. */
+const pause = new Int32Array(new SharedArrayBuffer(4));
+/** Blocks for `ms`: only for the short waits of a rename that a scanner holds up (shared/atomicWrite.ts). */
+const sleepSync = (ms: number) => { Atomics.wait(pause, 0, 0, ms); };
+
+/**
+ * Write to a temp file and rename, so a crash mid-write never corrupts the file. A rename a Windows scanner holds
+ * up is tried again; if it still fails, the temp file is removed and the error thrown.
+ */
 export function writeJsonAtomic(file: string, data: unknown) {
   ensureDir(path.dirname(file));
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
-  fs.renameSync(tmp, file);
+  try {
+    renameWithRetry(() => fs.renameSync(tmp, file), sleepSync);
+  } catch (e) {
+    try { fs.rmSync(tmp, { force: true }); } catch { /* left for the next write to replace */ }
+    throw e;
+  }
 }
 
 export function debounce<T extends (...a: any[]) => void>(fn: T, ms: number): T {

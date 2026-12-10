@@ -1,7 +1,9 @@
 import { app, safeStorage } from 'electron';
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { readJson, writeJsonAtomic, uid } from './util';
+import { writeJsonAtomic, uid } from './util';
+import { settingsFrom, stateText } from '../shared/backup';
 import type { AccountPlan, Provider, SettingsView, UsageWindow } from '../shared/types';
 import type { ModelLimits } from '../shared/modelLimit';
 import { cleanAskOff } from '../shared/grants';
@@ -143,11 +145,41 @@ export function claudeHelperModel(): string {
 }
 
 let cache: Settings | null = null;
+/** settings.json could not be read this launch: where it was kept, and whether the last good copy took its place. */
+let unreadable: { aside: string; restored: boolean } | null = null;
+/** Nothing is written this launch: the unreadable settings.json had no good copy, so it stays as it is. */
+let readOnly = false;
+
+const readText = (f: string) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
+/** The copy of the last settings.json that could be read, made at each launch that read it. */
+const copyFile = () => path.join(dataDir(), 'settings.last-good.json');
+
+/** What happened to an unreadable settings.json this launch (null when it was read), for the chat and the log. */
+export const settingsTrouble = () => unreadable && { ...unreadable, readOnly };
+
+/** Reads settings.json, or its last good copy when it cannot be read (shared/backup.ts settingsFrom). */
+function readSettingsFile(): Partial<Settings> {
+  const f = file();
+  const text = readText(f);
+  const copy = readText(copyFile());
+  const from = settingsFrom(stateText(text), stateText(copy));
+  const parse = (s: string) => JSON.parse(s.replace(/^\uFEFF/, '')) as Partial<Settings>;
+  if (from === 'file') {
+    try { fs.writeFileSync(copyFile(), text!); } catch { /* the copy is a help, not a need */ }
+    return parse(text!);
+  }
+  if (from === 'defaults') return {};
+  const aside = path.join(dataDir(), `settings-broken-${Date.now()}.json`);
+  try { fs.copyFileSync(f, aside); } catch { /* it stays where it is */ }
+  unreadable = { aside, restored: from === 'copy' };
+  readOnly = from === 'readOnly';
+  return from === 'copy' ? parse(copy!) : {};
+}
 
 export function loadSettings(): Settings {
   if (cache) return cache;
-  const raw = readJson<Partial<Settings>>(file(), {});
-  cache = { ...DEFAULTS, ...raw, accounts: (raw.accounts ?? []).map(fixAccount) };
+  const raw = readSettingsFile();
+  cache = { ...DEFAULTS, ...raw, accounts: (Array.isArray(raw.accounts) ? raw.accounts : []).map(fixAccount) };
   // Task-end notifications got a switch of their own; the old one they shared with decisions is dropped.
   cache.notifyDone = notifyDoneFrom(raw);
   delete (cache as { notifyResults?: boolean }).notifyResults;
@@ -212,7 +244,7 @@ function fixAccount(a: Partial<StoredAccount>): StoredAccount {
 }
 
 export function saveSettings() {
-  if (cache) writeJsonAtomic(file(), cache);
+  if (cache && !readOnly) writeJsonAtomic(file(), cache);
 }
 
 export function updateSettings(patch: Partial<SettingsView>) {

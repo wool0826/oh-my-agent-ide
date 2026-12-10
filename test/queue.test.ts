@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { afterDependency, canRerun, parseRerunMode, rerunInput, branchPrDue, byQueue, dropBefore, parseQueueMove, cancelSet, cancelWhy, describeCancel, followersOf, hasOpenPr, isQueued, moveQueued, pickBranchPr, stampQueued, statusAfterCancel, type QueueMove } from '../src/shared/queue';
+import { afterDependency, canRerun, parseRerunMode, rerunInput, branchPrDue, byQueue, dropBefore, parseQueueMove, cancelSet, cancelWhy, describeCancel, followersOf, hasOpenPr, isQueued, moveQueued, pickBranchPr, stampQueued, statusAfterCancel, stillToTake, type QueueMove } from '../src/shared/queue';
 import { COMPARE_NOTE } from '../src/shared/compare';
 import type { Task } from '../src/shared/types';
 
@@ -254,4 +254,11 @@ test('rerun: only the two modes pass', () => {
   assert.equal(parseRerunMode('copy'), 'copy');
   assert.equal(parseRerunMode('x'), null);
   assert.equal(parseRerunMode(undefined), null);
+});
+
+test('queue: a task whose Worker was being set up still goes to it only while it waits unassigned', () => {
+  assert.equal(stillToTake({ status: 'queued', workerId: null }), true);
+  assert.equal(stillToTake({ status: 'blocked', workerId: null }), true);
+  assert.equal(stillToTake({ status: 'cancelled', workerId: null }), false);
+  assert.equal(stillToTake({ status: 'queued', workerId: 'W-02' }), false);
 });

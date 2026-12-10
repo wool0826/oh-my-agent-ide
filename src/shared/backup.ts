@@ -46,3 +46,15 @@ export function stateText(text: string | null): 'ok' | 'empty' | 'broken' {
     return 'broken';
   }
 }
+
+/**
+ * Where the settings of this launch come from, by what settings.json and its copy from the last good launch hold:
+ * the file; the copy when the file cannot be read; or, with no good copy either, the defaults with nothing written
+ * this launch (`readOnly`), so the accounts and tokens in the unreadable file are never written over. A file that
+ * is not there is a first run: defaults, written as usual.
+ */
+export function settingsFrom(file: 'ok' | 'empty' | 'broken', copy: 'ok' | 'empty' | 'broken'): 'file' | 'copy' | 'defaults' | 'readOnly' {
+  if (file === 'ok') return 'file';
+  if (file === 'empty') return 'defaults';
+  return copy === 'ok' ? 'copy' : 'readOnly';
+}

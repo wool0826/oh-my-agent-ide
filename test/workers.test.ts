@@ -920,6 +920,18 @@ test('waiting without a Worker: a task cancelled while its new Worker is made st
   assert.deepEqual(store.data.workers[0].taskIds, []);
 });
 
+test('a new task cancelled while its Worker is set up stays cancelled; that Worker is left idle', async () => {
+  const x = addTask(null, { status: 'queued', startedAt: null });
+  const made = workers.assign(x, null, loadSettings().workerModel);
+  await workers.cancelTask(x.id, 'user');
+  const w = await made;
+  await settle();
+  assert.deepEqual([x.status, x.workerId], ['cancelled', null]);
+  assert.equal(w.status, 'idle');
+  assert.deepEqual(w.taskIds, []);
+  assert.equal(sent.get(w.id), undefined);
+});
+
 test('waiting without a Worker: a saved blocked task that already has a Worker still starts on it', async () => {
   const a = addWorker();
   const b = addWorker();

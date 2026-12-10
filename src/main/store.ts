@@ -343,7 +343,15 @@ class Store extends EventEmitter {
     } catch { /* a backup that fails must not stop the app */ }
   }
 
-  private persist = debounce(() => this.flush(), 300);
+  /** A write that fails here (a file held open past the retries) is logged and tried again, never thrown from a timer. */
+  private persist = debounce(() => {
+    try {
+      this.flush();
+    } catch (e) {
+      log.error('state not written; trying again', (e as Error).message);
+      setTimeout(() => this.persist(), 2_000).unref();
+    }
+  }, 300);
 
   /** Each task's status when changed() last ran, to log the moves (logMoves). */
   private seenStatus = new Map<string, TaskStatus>();

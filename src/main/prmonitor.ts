@@ -11,7 +11,8 @@ import { automations } from './automations';
 import { ask, waitFor } from './decisions';
 import { MAX_CI_FIXES, ciFixBody, failedLogTail, parseChecks, planCiFix, readiness, runsOf, type Check, type RollupItem } from './prchecks';
 import { ownsPr } from '../shared/prOwner';
-import { adoptSeen, isBot, parsePages, prBusy, prsToWatch, type PrWatch } from '../shared/prs';
+import { adoptSeen, isBot, keepAfterSettle, parsePages, prBusy, prsToWatch, type PrWatch } from '../shared/prs';
+import { branchTip, workSince } from './gitwork';
 import { MERGE_QUEUE, enqueue, headEntry, inPhase, leave, leftKey, leftNote, merged, newlyLeft, nextStep, prune, removeEntry, tickAfter, updateRefused, updating } from '../shared/mergeQueue';
 import { ciReason } from '../shared/askWhy';
 import { evAbout, prNumber } from '../shared/chatEvents';
@@ -103,7 +104,11 @@ export async function settle(watch: PrWatch<Task>, state: 'MERGED' | 'CLOSED', h
     const w = task.workerId ? store.worker(task.workerId) : null;
     const worktree = w?.repo === repo.name ? w.cwd : null;
     // Not under a turn in that worktree: switching its branch would pull the files from under the Worker.
-    if (w && worktree && workers.inUse(w.id)) { cleanupLater.push({ repo: repo.name, worktree, branch, workerId: w.id }); continue; }
+    // Its tip now: what the turn adds after it keeps the branch (cleanUpLeft).
+    if (w && worktree && workers.inUse(w.id)) {
+      cleanupLater.push({ repo: repo.name, worktree, branch, workerId: w.id, taskId: task.id, merged, tip: await branchTip(repo.path, branch) });
+      continue;
+    }
     await cleanupBranch(repo, worktree, branch).catch((e) => log.warn('cleanup', e));
   }
 }
@@ -444,16 +449,32 @@ export async function runMergeQueue(): Promise<void> {
 }
 
 /** Branch cleanups put off while the Worker was in a turn in that worktree; each PR round tries them again. */
-const cleanupLater: { repo: string; worktree: string; branch: string; workerId: string }[] = [];
+type LaterCleanup = { repo: string; worktree: string; branch: string; workerId: string; taskId: string; merged: boolean; tip: string | null };
+const cleanupLater: LaterCleanup[] = [];
 
-async function cleanUpLeft() {
+export async function cleanUpLeft() {
   for (const c of cleanupLater.splice(0)) {
     const repo = store.repo(c.repo);
     if (!repo) continue;
     if (store.worker(c.workerId) && workers.inUse(c.workerId)) { cleanupLater.push(c); continue; }
     // The worktree may have gone meanwhile (the Worker archived): then only the branch is cleaned up.
-    await cleanupBranch(repo, fs.existsSync(c.worktree) ? c.worktree : null, c.branch).catch((e) => log.warn('cleanup', e));
+    const worktree = fs.existsSync(c.worktree) ? c.worktree : null;
+    // The turn went on with the branch after the PR ended (a review fix pushed too late): kept, and the user hears.
+    const since = await workSince(repo.path, worktree, c.branch, c.tip);
+    if (keepAfterSettle(since)) { keptAfterSettle(c, since); continue; }
+    await cleanupBranch(repo, worktree, c.branch).catch((e) => log.warn('cleanup', e));
   }
+}
+
+function keptAfterSettle(c: LaterCleanup, since: { commits: number | null; dirty: boolean }) {
+  const task = store.task(c.taskId);
+  const title = task?.title ?? c.taskId;
+  const text = t(c.merged ? 'ev.keptAfterMerge' : 'ev.keptAfterClose', { id: c.workerId, title, branch: c.branch });
+  log.warn('branch kept after its PR ended', c.branch, JSON.stringify(since));
+  store.event(text, { k: 'kept', task: c.taskId, worker: c.workerId, title, n: since.commits ?? 0, alt: !since.commits && since.dirty });
+  if (store.worker(c.workerId)) store.log(c.workerId, 'event', text);
+  const what = since.commits === null ? 'changes' : `${since.commits} commit(s)${since.dirty ? ' and uncommitted changes' : ''}`;
+  store.pushUpdate(`${c.workerId} added ${since.commits === 0 ? 'uncommitted changes' : what} to ${c.branch} after the PR of ${c.taskId} was ${c.merged ? 'merged' : 'closed'}. That work is not in the PR, so the branch was kept, not deleted.`);
 }
 
 /** Cleanups still put off (for tests). */
