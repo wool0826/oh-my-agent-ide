@@ -640,7 +640,9 @@ export async function act(el: HTMLElement, e: Event) {
     }
     case 'open-worker': openWorker(id); break;
     // Bots (T-0317): the view, Bot Home's buttons and the new-bot dialog.
-    case 'bot-open': if (id) openBot(id); break;
+    case 'bot-open': if (id) openBot(id, el.dataset.v); break;
+    case 'bots-view': go({ view: 'bots' }); break;
+    case 'bots-fold': ui.botsFold = !ui.botsFold; store('oma.botsFold', ui.botsFold); renderSidebar(); break;
     case 'bot-new': openBotDialog(null); break;
     case 'bot-edit': if (id) openBotDialog(id); break;
     case 'bot-run': if (id) await runBot(id); break;
