@@ -207,7 +207,7 @@ function scriptHtml(bot: Bot): string {
   const pill = w.blocked
     ? `<span class="pill" data-tone="warning">${sym('s-lock')}v${v.version} · ${esc(t('bot.st.approval'))}</span>`
     : `<span class="pill" data-tone="success">${sym('s-check')}v${v.version} · ${esc(t('bot.approved'))}</span>`;
-  const trial = `<button type="button" class="btn btn-sm" data-action="bot-trial" data-id="${esc(bot.id)}"${s.trial === 'running' ? ' disabled' : ''}>${sym('s-play')}<span>${esc(t('bot.trial'))}</span></button>`;
+  const trial = `<button type="button" class="btn btn-sm" data-action="bot-trial" data-id="${esc(bot.id)}"${s.trial === 'running' || w.blocked ? ' disabled' : ''}>${sym('s-play')}<span>${esc(t('bot.trial'))}</span></button>`;
   const bar = `<div class="bt-bar">${pill}${v.at ? kv(t('bot.approvedAt'), clock(v.at), fullClock(v.at)) : ''}<span class="gap"></span>${trial}${fix}</div>`;
 
   const vers = v.versions.map((x) => {

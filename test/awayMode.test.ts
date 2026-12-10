@@ -5,6 +5,7 @@ import {
   cleanAwayHours, cleanAwayRules, endRun, insideDir, withEntry, withHeld, type AwayInput,
 } from '../src/shared/awayMode';
 import { ASK_RULES } from '../src/shared/grants';
+import { BOT_DRY_RUN_TOOL } from '../src/shared/botBuild';
 import { ALLOW, type AwayEntry, type AwayRun, type PrChecks } from '../src/shared/types';
 
 const WT = 'D:\\work\\wt\\W-01';
@@ -19,6 +20,16 @@ const green: PrChecks = { ci: 'passing', failed: [], conflicts: false, review: n
 test('awayMode: a plan is approved and a Worker question goes to the Dispatcher', () => {
   assert.deepEqual(awayVerdict({ source: 'plan' }, base), { kind: 'auto', answer: ALLOW });
   assert.deepEqual(awayVerdict({ source: 'question' }, base), { kind: 'judge' });
+});
+
+test('awayMode: the plan of a bot whose permission is plan waits for the user', () => {
+  assert.deepEqual(awayVerdict({ source: 'plan' }, { ...base, botPlan: true }), { kind: 'wait', why: 'kind' });
+  assert.deepEqual(awayVerdict({ source: 'plan' }, { ...base, botPlan: false }), { kind: 'auto', answer: ALLOW });
+});
+
+test('awayMode: a bot builder\'s dry run waits for the user, whatever the rules say', () => {
+  const act = { tool: BOT_DRY_RUN_TOOL, input: { dir: `${POSIX}/draft` }, cwd: POSIX, rule: null, matches: [] };
+  assert.deepEqual(awayVerdict({ source: 'permission' }, { ...base, act }), { kind: 'wait', why: 'kind' });
 });
 
 test('awayMode: the Dispatcher\'s own questions and the CI question wait', () => {

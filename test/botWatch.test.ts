@@ -31,6 +31,9 @@ test('botWatch: a manifest out of bounds is refused with the field first, not cl
   assert.match(err({ every: 15 })!, /^script/);
   assert.match(err({ script: '../x.js', every: 15 })!, /^script/);
   assert.match(err({ script: 'sub/x.js', every: 15 })!, /^script/);
+  // A Windows stream name: its body would sit outside the approval's hash.
+  assert.match(err({ script: 'a:b.js', every: 15 })!, /^script/);
+  assert.match(err({ script: 'x?.js', every: 15 })!, /^script/);
   assert.match(err({ script: 'x.py', every: 15 })!, /^script: a node script/);
   assert.match(err({ script: 'x.js' })!, /^every/);
   assert.match(err({ script: 'x.js', every: 4 })!, /^every/);
@@ -101,8 +104,25 @@ test('botWatch: secrets are hidden wherever they show, longest first, short ones
   assert.equal(scrubSecrets('nothing', []), 'nothing');
 });
 
+test('botWatch: a secret written escaped in JSON output is hidden, raw and after the output is normalised', () => {
+  const secret = 'p&ss"wörd\\1';
+  // JSON.stringify, Python's json.dumps and PowerShell's ConvertTo-Json each write it differently.
+  const outs = [
+    JSON.stringify({ token: secret }),
+    '{"token": "p&ss\\"w\\u00f6rd\\\\1"}',
+    '{"token":"p\\u0026ss\\"wörd\\\\1"}',
+  ];
+  for (const out of outs) {
+    const raw = scrubSecrets(out, [secret]);
+    assert.doesNotMatch(raw, /ss|rd/, out);
+    assert.ok(!scrubSecrets(normalizeOutput(out).text, [secret]).includes(secret), out);
+  }
+  assert.ok(secretMargin([secret]) > new TextEncoder().encode(secret).length);
+});
+
 test('botWatch: a stream kept in part loses the edge where a secret could be cut, after hiding the whole ones', () => {
-  assert.equal(secretMargin(['abcd1234', 'héllo', 'abc']), 8);
+  // "héllo" as JSON escapes it ("héllo") is the longest form.
+  assert.equal(secretMargin(['abcd1234', 'héllo', 'abc']), 10);
   assert.equal(secretMargin([]), 0);
   // Its last bytes kept: "1234" is what is left of a secret cut at the start.
   assert.equal(scrubPart('1234 xyz abcd1234 and the rest', ['abcd1234'], 'start'), ' *** and the rest');

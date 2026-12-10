@@ -3,6 +3,7 @@
 
 import type { Say } from './askWhy';
 import { readShell, shellOf } from './shellWords';
+import { BOT_DRY_RUN_TOOL } from './botBuild';
 import { ALLOW, ALLOW_TASK, DENY } from './types';
 
 /** The always-ask rules, by their label key. Each can be switched off in Settings; order is the order shown. */
@@ -36,8 +37,10 @@ const dirOf = (p: string) => p.replace(/[\\/]+$/, '').replace(/[\\/][^\\/]*$/, '
  * (`bash -c`, `sudo`, `iex`, `Start-Process`), where the first word says little about what runs.
  * A shell command's kind is its program and subcommand as shellWords.ts reads them, in Bash and PowerShell alike:
  * `git -C repo status` and `& git.exe status` are both `git status`.
+ * A bot builder's dry run runs whatever its draft holds now, so it is asked about every time (T-0321).
  */
 export function grantScope(tool: string, input: unknown): GrantScope | null {
+  if (tool === BOT_DRY_RUN_TOOL) return null;
   const v = (input ?? {}) as Record<string, unknown>;
   // Every shell tool the same way: the command's leading words, never the whole tool.
   const shell = shellOf(tool);
