@@ -1,5 +1,6 @@
 import { store } from './store';
 import { automations } from './automations';
+import { botWatch } from './botWatch';
 import { botMemory, ensureBotMemory } from './memory';
 import { nowIso, uid } from './util';
 import { t } from './i18n';
@@ -85,15 +86,20 @@ class Bots {
     const i = list.findIndex((b) => b.id === id);
     if (i < 0) return false;
     for (const a of botAutos(list[i], automations.list())) automations.remove(a.id);
+    botWatch.forget(id);
     list.splice(i, 1);
     store.changed();
     return true;
   }
 
-  /** Runs each of its triggers now, as "Run now" does on an automation; a bot with none has nothing to run. */
+  /**
+   * "Run now": its script watch when it has one (T-0312), else its first trigger, as "Run now" does on an
+   * automation; a bot with neither has nothing to run.
+   */
   runNow(id: string) {
     const b = this.get(id);
     if (!b) throw new Error(t('err.noItem'));
+    if (b.watch) { void botWatch.run(b.id); return; }
     const first = botAutos(b, automations.list())[0];
     if (!first) throw new Error(t('bot.err.noTrigger'));
     automations.runNow(first.id);
