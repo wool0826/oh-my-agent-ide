@@ -158,11 +158,15 @@ export type Gate = 'go' | 'cooldown' | 'cap';
 
 /** Whether an analysis may start now: under the day's limit, and the cooldown since the last one passed. */
 export function analysisGate(w: Pick<BotWatch, 'analyses' | 'lastAnalysisAt'>, m: Pick<BotManifest, 'maxAnalysesPerDay' | 'cooldownMin'>, now: Date): Gate {
-  const n = w.analyses?.day === dayKey(now) ? w.analyses.n : 0;
-  if (n >= m.maxAnalysesPerDay) return 'cap';
+  if (analysesToday(w, now) >= m.maxAnalysesPerDay) return 'cap';
   const last = w.lastAnalysisAt ? Date.parse(w.lastAnalysisAt) : NaN;
   if (Number.isFinite(last) && now.getTime() - last < m.cooldownMin * 60_000) return 'cooldown';
   return 'go';
+}
+
+/** Analyses the watch started today. */
+export function analysesToday(w: Pick<BotWatch, 'analyses'>, now: Date): number {
+  return w.analyses?.day === dayKey(now) ? w.analyses.n : 0;
 }
 
 /** The day's analysis count with one more. */
@@ -286,6 +290,10 @@ export interface WatchRun {
   error: WatchError | null;
   /** The end of the script's error output (or what went wrong before it ran), secrets hidden. */
   stderr: string;
+  /** Lines added and removed against what the last analysis saw, when `changed`. */
+  diff?: { add: number; del: number };
+  /** Why a finding was not analyzed yet: the cooldown or the day's limit. */
+  held?: 'cooldown' | 'cap';
 }
 
 export const RUNS_KEEP = 500;

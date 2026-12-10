@@ -5,8 +5,8 @@ import { esc, sym, t, tryCall } from './core';
 import { diffCount, diffHunks, fileDiff, settingLabel, shownValue } from '../../shared/botBuild';
 import type { Decision } from '../../shared/types';
 
-/** What a dry run from the card gave (main/botWatch.ts TrialRun), or its error, or that it runs. */
-type Trial = 'running' | { error: string } | { exit: number | null; timedOut: boolean; ms: number; bytes: number; truncated: boolean; spawnError: string | null; stdout: string; stderr: string; missing: string[] };
+/** What a dry run from the card or the Script tab gave (main/botWatch.ts TrialRun), or its error, or that it runs. */
+export type Trial ='running' | { error: string } | { exit: number | null; timedOut: boolean; ms: number; bytes: number; truncated: boolean; spawnError: string | null; stdout: string; stderr: string; missing: string[] };
 
 /** The file each card shows, by decision id. */
 const fileSel = new Map<string, string>();
@@ -23,13 +23,13 @@ function shownFile(d: Decision): string {
 const icon = (action: string, ic: string, label: string, id: string, extra = '') =>
   `<button type="button" class="btn btn-icon btn-ghost" data-action="${action}" data-id="${esc(id)}" aria-label="${esc(label)}" data-tip="${esc(label)}"${extra}>${sym(ic)}</button>`;
 
-function diffHtml(before: string | null, after: string): string {
+export function diffHtml(before: string | null, after: string): string {
   return diffHunks(fileDiff(before, after)).map((l) => ('gap' in l
     ? `<span class="bc-gap">⋯ ${l.gap}</span>`
     : `<span class="bc-l${l.k === '+' ? ' add' : l.k === '-' ? ' del' : ''}"><i>${l.k === ' ' ? '' : l.k}</i>${esc(l.t) || ' '}</span>`)).join('');
 }
 
-function trialHtml(r: Trial | undefined): string {
+export function trialHtml(r: Trial | undefined): string {
   if (!r) return '';
   if (r === 'running') return `<div class="bc-trial"><div class="bc-pills"><span class="pill" aria-busy="true">${sym('s-play')}${esc(t('bot.trial'))} …</span></div></div>`;
   if ('error' in r) return `<div class="bc-trial"><span class="pill" data-tone="danger">${sym('s-alert')}${esc(r.error)}</span></div>`;

@@ -343,6 +343,133 @@ flow('the new-bot dialog\'s Builder asks for a request and hands it to a Worker 
   assert.equal((await state(app)).bots.length, 0);
 });
 
+flow('a bot with a script has Overview, Runs and Script tabs: its runs and a change\'s diff, its secrets, earlier versions and a rollback, and the sidebar marks its trouble', { repos: ['demo'] }, async (app) => {
+  const call = (ch, ...args) => app.evaluate(`return await window.ide.call(${[ch, ...args].map((x) => JSON.stringify(x)).join(', ')});`);
+  await call('bot:add', { name: 'value-watch', repo: 'demo', job: 'Watch the value.', permission: 'auto', telegram: false, triggers: [] });
+  const id = (await state(app)).bots[0].id;
+  const home = path.join(app.home, 'bots', 'value-watch');
+  const ran = (n, what) => app.until(`window.ide.call('bot:runs', ${JSON.stringify(id)}).then((r) => r.length === ${n})`, what);
+  const script = "const fs = require('fs'); let v = 'none'; try { v = fs.readFileSync(require('path').join(process.env.OMA_STATE, 'value.txt'), 'utf8').trim(); } catch {}\n"
+    + 'console.log(JSON.stringify({ at: Date.now(), value: v }));\n';
+  // Run by hand only.
+  await call('bot:pause', id, true);
+  await call('e2e:watchInstall', id, packIn(app, 'pkg1', { script: 'collect.js', every: 5, cooldownMin: 0, secrets: ['DEMO_TOKEN'], ignore: ['at'] }, script));
+
+  // Without its secret each run fails; the third in a row puts an alert on its sidebar row.
+  await app.click('#views [data-v="bots"]');
+  for (let n = 1; n <= 3; n++) { await call('bot:run', id); await ran(n, `failed run ${n}`); }
+  // A paused bot shows as paused; resumed (its next run backs off for minutes), the failing state shows.
+  await call('bot:pause', id, false);
+  await app.until("!!document.querySelector('#side-sec-bots .bot-row .bmark.bad[aria-label]')", 'the alert on the sidebar row');
+  await call('bot:pause', id, true);
+  const tabs = await app.evaluate("return [...document.querySelectorAll('#bh-tabs[role=tablist] [role=tab]')].map((b) => [b.dataset.v, b.getAttribute('aria-selected')]);");
+  assert.deepEqual(tabs, [['overview', 'true'], ['runs', 'false'], ['script', 'false']]);
+  assert.ok(await app.evaluate("return !!document.querySelector('#bh-tab-overview .bh-secs');"));
+
+  // Script: v1 approved, its secret has no value; one is typed and kept on Enter.
+  await app.click('#bh-tabs [data-v="script"]');
+  await app.until("!!document.querySelector('#bh-tab-script .bt-box') && document.querySelector('#bh-tabs [data-v=\"script\"] small')?.textContent === 'v1'", 'the Script tab');
+  assert.ok(await app.evaluate("return !!document.querySelector('#bh-tab-script [data-action=\"bot-secret-edit\"][data-v=\"DEMO_TOKEN\"]') && document.querySelector('#bt-secs + .bt-list .bt-warn') !== null;"));
+  await app.click('#bh-tab-script [data-action="bot-secret-edit"][data-v="DEMO_TOKEN"]');
+  await app.until("document.activeElement?.id === 'bs-val'", 'the secret field');
+  await app.evaluate(set('#bs-val', 'tok-1'));
+  await app.key('Enter', 'Enter', 13);
+  await app.until(`window.ide.call('bot:secrets', ${JSON.stringify(id)}).then((n) => n.includes('DEMO_TOKEN'))`, 'the secret kept');
+  await app.until("!document.getElementById('bs-val') && document.querySelector('#bt-secs small')?.textContent === '1 / 1'", 'the secret set');
+
+  // Two good runs: the base, then a change. The alert goes; Runs lists five, two of them failing filters away.
+  await call('bot:run', id);
+  await ran(4, 'the base run');
+  fs.writeFileSync(path.join(home, 'state', 'value.txt'), '42');
+  await call('bot:run', id);
+  await ran(5, 'the changed run');
+  await app.until("!document.querySelector('#side-sec-bots .bmark')", 'no mark once it runs again');
+  await app.click('#bh-tabs [data-v="runs"]');
+  await app.until("document.querySelectorAll('#bh-tab-runs .bt-row').length === 5", 'five runs');
+  assert.equal(await app.evaluate("return document.querySelector('#bh-tabs [data-v=\"runs\"] small').textContent;"), '5');
+  await app.click('#bh-tab-runs [data-action="bot-runs-f"][data-v="failed"]');
+  await app.until("document.querySelectorAll('#bh-tab-runs .bt-row').length === 3", 'three failed runs');
+  await app.click('#bh-tab-runs [data-action="bot-runs-f"][data-v="changed"]');
+  await app.until("document.querySelectorAll('#bh-tab-runs .bt-row').length === 1", 'one change');
+  const row = await app.evaluate("const r = document.querySelector('#bh-tab-runs .bt-row'); return { cells: [...r.children].map((c) => c.textContent.trim()), link: r.querySelector('.bt-link')?.textContent };");
+  assert.equal(row.cells[1], 'Changed');
+  assert.match(row.cells[4], /^\+1−1$/);
+  assert.match(row.link, /^T-\d{4}$/);
+
+  // The change opens on its diff, ringed in the table; Output shows what the script printed.
+  await app.click('#bh-tab-runs .bt-row');
+  await app.until("document.querySelector('#bh-tab-runs .bt-row.sel[aria-selected=true]') && [...document.querySelectorAll('#bh-tab-runs .bt-detail .bc-diff .add')].some((l) => l.textContent.includes('\"42\"'))", 'the diff of the change');
+  assert.ok(await app.evaluate("return [...document.querySelectorAll('#bh-tab-runs .bt-detail .bc-diff .del')].some((l) => l.textContent.includes('\"none\"'));"));
+  await app.click('#bh-tab-runs [data-action="bot-run-view"][data-v="out"]');
+  await app.until("/\"value\":\"42\"/.test(document.querySelector('#bh-tab-runs .bt-detail .bc-out')?.textContent ?? '')", 'the output');
+
+  // A new version; the earlier one compares and, asked twice, comes back as v3.
+  await call('e2e:watchInstall', id, packIn(app, 'pkg2', { script: 'collect.js', every: 10, cooldownMin: 0, secrets: ['DEMO_TOKEN'], ignore: ['at'] }, `${script}// v2\n`));
+  await app.click('#bh-tabs [data-v="script"]');
+  await app.until("document.querySelectorAll('#bt-vers + .bt-list .bt-li').length === 2 && !!document.querySelector('#bh-tab-script .bt-li.cur .pill')", 'two versions, v2 in use');
+  await app.click('#bh-tab-script [data-action="bot-compare"][data-v="1"]');
+  await app.until("[...document.querySelectorAll('#bh-tab-script .bt-filebox .bc-diff .add')].some((l) => l.textContent.includes('// v2'))", 'v1 against v2');
+  await app.click('#bh-tab-script [data-action="bot-rollback"][data-v="1"]');
+  await app.until("!!document.querySelector('#bh-tab-script [data-action=\"bot-rollback\"][data-v=\"1\"].sure')", 'rollback asks again');
+  assert.equal((await state(app)).bots[0].watch.version, 2);
+  await app.click('#bh-tab-script [data-action="bot-rollback"][data-v="1"]');
+  await app.until("window.ide.call('state').then((s) => s.bots[0].watch.version === 3)", 'v1 back as v3');
+  assert.equal(fs.readFileSync(path.join(home, 'v3', 'collect.js'), 'utf8'), script);
+  // An earlier version edited since its approval does not come back.
+  fs.appendFileSync(path.join(home, 'v2', 'collect.js'), '// edited\n');
+  await app.until("document.querySelector('#bh-tabs [data-v=\"script\"] small')?.textContent === 'v3' && !!document.querySelector('#bh-tab-script [data-action=\"bot-rollback\"][data-v=\"2\"]')", 'v3 in use');
+  await app.click('#bh-tab-script [data-action="bot-rollback"][data-v="2"]');
+  await app.click('#bh-tab-script [data-action="bot-rollback"][data-v="2"]');
+  await app.until("[...document.querySelectorAll('.toast')].some((x) => /v2/.test(x.textContent))", 'the refusal');
+  assert.equal((await state(app)).bots[0].watch.version, 3);
+
+  // The dry run of the version in use, its folder, and Fix with builder with the bot named.
+  await app.click('#bh-tab-script [data-action="bot-trial"]');
+  await app.until("!!document.querySelector('#bh-tab-script .bc-trial .pill[data-tone=\"success\"]')", 'the dry run');
+  await app.click('#bh-tab-script [data-action="bot-folder"][data-v="files"]');
+  await app.until(`window.ide.call('e2e:opened').then((o) => o.some(([k, p]) => k === 'open:path' && p === ${JSON.stringify(path.join(home, 'v3'))}))`, 'the version folder opened');
+  const shots = process.env.OMA_E2E_SHOTS;
+  if (shots) {
+    await app.shot(path.join(shots, 'bot-script-dark.png'), 1440, 900);
+    await app.click('#bh-tabs [data-v="runs"]');
+    await app.click('#bh-tab-runs [data-action="bot-runs-f"][data-v="all"]');
+    await app.until("document.querySelectorAll('#bh-tab-runs .bt-row').length === 5", 'all runs');
+    await app.shot(path.join(shots, 'bot-runs-dark.png'), 1440, 900);
+  }
+
+  // A narrow window: the tabs, the table and the panels fit without scrolling sideways.
+  await app.size(880, 700);
+  for (const v of ['runs', 'script']) {
+    await app.click(`#bh-tabs [data-v="${v}"]`);
+    await app.until(`!!document.getElementById('bh-tab-${v}')`, `the ${v} tab`);
+    const fits = await app.evaluate("const m = document.getElementById('bots-main'); return [document.documentElement.scrollWidth <= innerWidth, m.scrollWidth <= m.clientWidth];");
+    assert.deepEqual(fits, [true, true], v);
+    if (shots) await app.shot(path.join(shots, `bot-${v}-narrow.png`), 880, 700);
+  }
+
+  // The approved files changed: the run is refused and the sidebar row shows a lock.
+  fs.appendFileSync(path.join(home, 'v3', 'collect.js'), '// edited\n');
+  await call('bot:run', id);
+  await app.until("window.ide.call('state').then((s) => s.bots[0].watch.blocked === true)", 'the refused run');
+  // A stopped watch has no next run, so resuming it runs nothing.
+  await call('bot:pause', id, false);
+  await app.until("!!document.querySelector('#side-sec-bots .bot-row .bmark.warn')", 'the lock on the sidebar row');
+  if (shots) {
+    await app.evaluate("await window.ide.call('settings:save', { theme: 'light' }); return 1;");
+    await app.until("document.documentElement.dataset.theme === 'light'", 'light');
+    await app.shot(path.join(shots, 'bot-script-light.png'), 1440, 900);
+  }
+
+  await app.click('#bh-tab-script [data-action="bot-fix"]');
+  await app.until("!!document.getElementById('bd-req') && !document.querySelector('#dlg .bd-tpl')", 'the builder dialog for the bot');
+  await app.evaluate(set('#bd-req', 'Also report the value\'s unit.'));
+  await app.click('#dlg [data-action="bot-save"]');
+  await app.until("document.getElementById('dlg').hidden", 'the dialog closed');
+  const t = (await state(app)).tasks.find((x) => x.role === 'bot-builder');
+  assert.match(t.prompt, /^Also report the value's unit\./);
+  assert.match(t.prompt, /propose_bot with bot: "value-watch"/);
+});
+
 flow('in a narrow window the bot list wraps above the home and nothing scrolls sideways', { repos: ['demo'] }, async (app) => {
   for (const name of ['ci-watch', 'release-notes', 'issue-triage']) {
     await app.evaluate(`await window.ide.call('bot:add', { name: '${name}', repo: 'demo', job: 'x', permission: 'auto', telegram: true, triggers: [{ trigger: { kind: 'weekly', time: '15:00', day: 5 }, prompt: 'Go.', maxPerDay: null }, { trigger: { kind: 'prOpened' }, prompt: 'Review.', maxPerDay: 3 }] }); return 1;`);

@@ -1033,21 +1033,21 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .dec .bc-tbl tbody th { color: var(--text-secondary); font-weight: 500; white-space: nowrap; }
 .dec .bc-tbl tr + tr > * { border-top: .5px solid var(--border-subtle); }
 .dec .bc-tbl tr.chg td:last-child { color: var(--accent-text); font-weight: 600; }
-.dec .bc-pills { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+:is(.dec, .bot-home) .bc-pills { display: flex; flex-wrap: wrap; gap: var(--space-4); }
 .dec .bc-files { align-self: flex-start; max-width: 100%; overflow-x: auto; }
 .dec .bc-files small { margin-left: var(--space-4); font-variant-numeric: tabular-nums; }
 .dec .bc-files small.add { color: var(--diff-add-text); }
 .dec .bc-files small.del { margin-left: var(--space-2); color: var(--diff-del-text); }
-.dec :is(.bc-diff, .bc-out) { margin: 0; max-height: 22em; overflow: auto; padding: var(--space-6) 0; border-radius: var(--radius-md); background: var(--surface-sunken); box-shadow: var(--well); font-family: var(--font-mono); font-size: var(--fs-caption2); line-height: var(--lh-ui); user-select: text; }
-.dec .bc-out { padding: var(--space-6) var(--space-10); white-space: pre-wrap; overflow-wrap: anywhere; }
-.dec .bc-diff > span { display: block; padding: 0 var(--space-10); white-space: pre-wrap; overflow-wrap: anywhere; }
-.dec .bc-diff i { display: inline-block; width: 1.5em; font-style: normal; color: var(--text-tertiary); user-select: none; }
-.dec .bc-diff .add { background: var(--diff-add-bg); }
-.dec .bc-diff .add i { color: var(--diff-add-text); }
-.dec .bc-diff .del { background: var(--diff-del-bg); }
-.dec .bc-diff .del i { color: var(--diff-del-text); }
-.dec .bc-diff .bc-gap { background: var(--diff-hunk-bg); color: var(--text-tertiary); }
-.dec .bc-trial { display: flex; flex-direction: column; gap: var(--space-6); }
+:is(.dec, .bot-home) :is(.bc-diff, .bc-out) { margin: 0; max-height: 22em; overflow: auto; padding: var(--space-6) 0; border-radius: var(--radius-md); background: var(--surface-sunken); box-shadow: var(--well); font-family: var(--font-mono); font-size: var(--fs-caption2); line-height: var(--lh-ui); user-select: text; }
+:is(.dec, .bot-home) .bc-out { padding: var(--space-6) var(--space-10); white-space: pre-wrap; overflow-wrap: anywhere; }
+:is(.dec, .bot-home) .bc-diff > span { display: block; padding: 0 var(--space-10); white-space: pre-wrap; overflow-wrap: anywhere; }
+:is(.dec, .bot-home) .bc-diff i { display: inline-block; width: 1.5em; font-style: normal; color: var(--text-tertiary); user-select: none; }
+:is(.dec, .bot-home) .bc-diff .add { background: var(--diff-add-bg); }
+:is(.dec, .bot-home) .bc-diff .add i { color: var(--diff-add-text); }
+:is(.dec, .bot-home) .bc-diff .del { background: var(--diff-del-bg); }
+:is(.dec, .bot-home) .bc-diff .del i { color: var(--diff-del-text); }
+:is(.dec, .bot-home) .bc-diff .bc-gap { background: var(--diff-hunk-bg); color: var(--text-tertiary); }
+:is(.dec, .bot-home) .bc-trial { display: flex; flex-direction: column; gap: var(--space-6); }
 .dec .bc-btns { justify-content: flex-start; align-items: center; flex-wrap: wrap; }
 .dec .bc-btns .gap { flex: 1; }
 .dec.botp:not(.sel, .full):not(#sec-dec .pk:only-child .dec) > .bc-body { display: none; }
@@ -2741,13 +2741,69 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .bh-mem .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
 .bh-mem span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bh-n { font-variant-numeric: tabular-nums; }
+.bmark { flex: none; display: inline-flex; }
+.bmark .sym { width: var(--icon-sm); height: var(--icon-sm); }
+.bmark.warn { color: var(--warning-text); }
+.bmark.bad { color: var(--danger-text); }
+/* Bot Home's tabs (T-0315, ui/botTabs.ts), for a bot with a script: an underlined tab bar under the header, then the
+   picked panel. Runs: the filter and the day's figures, the runs in a table (the picked one ringed) and its detail.
+   Script: approval and actions, versions and secrets beside the settings, then the files. */
+.bt-tabs { display: flex; gap: var(--space-16); box-shadow: inset 0 -.5px 0 var(--border-subtle); }
+.bt-tabs > button { position: relative; display: inline-flex; align-items: center; gap: var(--space-6); padding: var(--space-6) 0 var(--space-8); border: 0; background: none; color: var(--text-secondary); font: inherit; font-size: var(--fs-body); font-weight: 500; cursor: pointer; }
+.bt-tabs > button:hover { color: var(--text-primary); }
+.bt-tabs > button[aria-selected="true"] { color: var(--text-primary); font-weight: 600; }
+.bt-tabs > button[aria-selected="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: var(--radius-full); background: var(--accent); }
+.bt-tabs > button:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.bt-tabs small, .bt-bar .seg small, .bt-box h3 small { color: var(--text-tertiary); font-size: var(--fs-caption2); font-weight: 500; font-variant-numeric: tabular-nums; }
+.bt-bar .seg small { margin-left: var(--space-4); }
+.bt-panel { display: flex; flex-direction: column; gap: var(--space-12); min-width: 0; }
+.bt-bar, .bt-dh { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8) var(--space-12); min-width: 0; }
+.bt-bar .gap, .bt-dh .gap, .bt-li .gap { flex: 1; }
+.bt-kv { display: inline-flex; align-items: baseline; gap: var(--space-6); font-size: var(--fs-caption); white-space: nowrap; }
+.bt-kv > span { color: var(--text-tertiary); }
+.bt-kv > b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.bt-tbl { display: grid; grid-template-columns: max-content minmax(max-content, 1fr) repeat(3, max-content) minmax(max-content, 1fr); padding: var(--space-4); overflow-x: auto; border-radius: var(--radius-xl); background: color-mix(in srgb, var(--surface-panel) 70%, transparent); box-shadow: var(--rim); font-size: var(--fs-caption); }
+.bt-tbl > [role="row"] { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; border-radius: var(--radius-md); }
+.bt-tbl > [role="row"] > span { min-width: 0; padding: var(--space-6) var(--space-10); white-space: nowrap; }
+.bt-th > span { color: var(--text-tertiary); font-size: var(--fs-caption2); font-weight: 600; }
+.bt-row { cursor: pointer; }
+.bt-row:hover { background: var(--surface-hover); }
+.bt-row.sel { box-shadow: inset 0 0 0 2px var(--accent); }
+.bt-row:focus-visible { outline: var(--focus-outline); outline-offset: -1px; }
+.bt-tbl > .bh-none { grid-column: 1 / -1; }
+.bt-res { display: flex; align-items: center; gap: var(--space-6); }
+.bt-num { font-variant-numeric: tabular-nums; }
+.bt-num small.add { color: var(--diff-add-text); }
+.bt-num small.del { margin-left: var(--space-4); color: var(--diff-del-text); }
+.bt-warn { color: var(--warning-text); }
+.bt-num .bt-warn { display: inline-flex; margin-left: var(--space-4); vertical-align: text-bottom; }
+.bt-num .bt-warn .sym { width: var(--icon-sm); height: var(--icon-sm); }
+.bt-dim { color: var(--text-tertiary); }
+.bt-link { color: var(--text-link); font-family: var(--font-mono); cursor: pointer; }
+.bt-detail, .bt-box { display: flex; flex-direction: column; gap: var(--space-8); min-width: 0; padding: var(--space-10); border-radius: var(--radius-xl); background: color-mix(in srgb, var(--surface-panel) 70%, transparent); box-shadow: var(--rim); }
+.bt-dh > b { font-size: var(--fs-caption); font-weight: 600; font-variant-numeric: tabular-nums; }
+.bt-box h3 { margin: 0; display: flex; align-items: baseline; gap: var(--space-6); padding: 0 var(--space-4); font-size: var(--fs-caption); font-weight: 600; }
+.bt-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-10); align-items: start; }
+.bt-col { display: flex; flex-direction: column; gap: var(--space-10); min-width: 0; }
+.bt-list { display: flex; flex-direction: column; }
+.bt-li { display: flex; align-items: center; gap: var(--space-8); min-width: 0; min-height: var(--control-md); padding: 0 var(--space-4); font-size: var(--fs-caption); }
+.bt-li + .bt-li { box-shadow: inset 0 .5px 0 var(--border-subtle); }
+.bt-li > small { color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.bt-li code, .bt-sha { font-family: var(--font-mono); font-size: var(--fs-caption2); overflow-wrap: anywhere; }
+.bt-sha { color: var(--text-tertiary); }
+.bt-dots { color: var(--text-tertiary); letter-spacing: .15em; }
+.bt-edit .inp { flex: 1; min-width: 0; height: var(--control-sm); font-size: var(--fs-caption); }
+.bt-li .btn-icon[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent-text); }
+.bt-box .kv { margin: 0 calc(-1 * var(--space-6)); }
+.bt-files { max-width: 100%; overflow-x: auto; flex-wrap: nowrap; }
+.bot-home .bt-code i { width: 3em; padding-right: var(--space-10); text-align: right; }
 @media (max-width: 900px) {
   .bots { display: flex; flex-direction: column; overflow-y: auto; }
   .bot-list { flex: none; overflow: visible; padding-bottom: var(--space-4); box-shadow: inset 0 -.5px 0 var(--border-subtle); }
   .bl-rows { flex-direction: row; flex-wrap: wrap; }
   .bl-rows .bot-row { flex: 0 1 auto; max-width: 100%; }
   .bot-home { flex: none; overflow: visible; padding: var(--space-12); }
-  .bh-secs { grid-template-columns: minmax(0, 1fr); }
+  .bh-secs, .bt-grid { grid-template-columns: minmax(0, 1fr); }
 }
 /* The bot dialog: labels in a column beside their fields; the templates are cards with a ring on the one picked. */
 #dlg .dlg.bot-dlg { width: 560px; }
