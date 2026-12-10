@@ -2170,3 +2170,9 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
     - Only the recommended option is `btn-primary`, with the outline `g-star` (pack A has no fills) labelled "Recommended"; a card with none fills no option. Before, the first option was always filled, which read as a recommendation it was not. Older cards and the CI "keep fixing?" card keep their order and now show no filled option.
     - Away mode's judge is told which option the asker recommends. Plans, permissions and compare picks have no recommended option and stay as they are.
     - Rejected: a recommended index (breaks when options are reordered or edited), and a text badge or sentence on the card (layout and the star carry it).
+
+373. **A decision tray that folds or goes takes its room under the conversation with it; no empty space is left** (T-0313, follows 360).
+    - `roomFor` in `shared/trayRoom.ts` is now just the tray's height. When the tray folds or closes, `--tray-room` shrinks with it frame by frame, so a thread scrolled to its end comes down with the tray's top edge and its last message stays just above the composer. The scroll listener that gave the kept room back only as the reader scrolled up is gone.
+    - Why: decision 360 kept the room so nothing moved when the tray went, but a thread at its end then showed an empty band as high as the tray under its last message, which read as a layout bug.
+    - Unchanged: the tray coming or growing still scrolls nothing (it covers the end of the conversation), and something new at the end still goes to the end above the tray.
+    - Rejected: giving the room back only after the fold ends (the conversation would jump down in one step), and scrolling the thread for it (the same movement with an extra scroll).
