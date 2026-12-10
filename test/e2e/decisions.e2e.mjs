@@ -201,7 +201,7 @@ flow('the tray\'s handle sets its height, the card follows it and its long value
   assert.ok(Math.abs(again.h - again.max) <= 2, `at the size kept: ${again.h} of ${again.max}`);
 });
 
-flow('the tray floats over the conversation: the thread keeps its height and place as it comes, folds and goes, and keeps room to scroll the last message above it (T-0312)', {}, async (app) => {
+flow('the tray floats over the conversation: the thread keeps its height and place as it comes, keeps room to scroll the last message above it, and leaves no empty space once it folds or goes (T-0312, T-0313)', {}, async (app) => {
   await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   const T = '#chat-tray';
   const long = Array.from({ length: 12 }, (_, i) => `@fake say Answer ${i + 1}: ${'a long line of text that takes room. '.repeat(6)}`);
@@ -231,28 +231,30 @@ flow('the tray floats over the conversation: the thread keeps its height and pla
   await app.evaluate("const th = document.querySelector('#chat-thread'); th.scrollTop = th.scrollHeight; return 1;");
   const end = await look();
   assert.ok(end.last <= end.tray, `the last message above the tray: ${end.last} vs ${end.tray}`);
-  // Folded to its head: nothing moves, the room it left stays until the reader scrolls up.
+  // Folded to its head: its room goes with it, the last message comes down to just above the head (T-0313).
   await app.click(`${T} [data-tray-fold]`);
   await app.until(`document.querySelector('${T}').classList.contains('fold')`, 'the tray folded');
   await app.until(`parseFloat(document.querySelector('#chat-thread').parentElement.style.getPropertyValue('--tray-at')) < ${end.at / 2}`, 'its height taken in');
   const folded = await look();
-  assert.deepEqual([folded.client, folded.top, folded.last], [end.client, end.top, end.last], `folding moved nothing: ${JSON.stringify(end)} -> ${JSON.stringify(folded)}`);
+  assert.equal(folded.client, end.client, 'the thread keeps its height');
+  assert.equal(folded.room, folded.at, `only the head's room is kept: ${JSON.stringify(folded)}`);
+  assert.ok(folded.last <= folded.tray && folded.tray - folded.last <= 60, `the last message just above the folded tray, no empty space: ${JSON.stringify(folded)}`);
   await app.click(`${T} [data-tray-fold]`);
   await app.until(`!document.querySelector('${T}').classList.contains('fold') && document.querySelector('#chat-thread').parentElement.style.getPropertyValue('--tray-at') === '${end.at}px'`, 'the tray open again at its height');
   // Something new while at the end: the thread follows it, the new last message above the tray.
   await app.say('@fake say One more answer.');
   await app.until("[...document.querySelectorAll('#chat-thread .bub.ai')].pop()?.innerText.includes('One more answer')", 'the new answer');
   await app.until(`const t = document.querySelector('${T}').getBoundingClientRect().top; const b = [...document.querySelectorAll('#chat-thread .bub.ai')].pop().getBoundingClientRect().bottom; return b <= t + 1;`, 'the new answer above the tray');
-  // Answered: the tray goes and the conversation stays where it was.
+  // Answered: the tray goes and takes its room with it; the thread at its end shows no empty space under the last
+  // message (T-0313: the room used to stay until the reader scrolled up).
   const answered = await look();
   await app.click(`${DEC} [data-val="Left"]`);
   await app.until(`document.querySelector('${T}').hidden && document.querySelector('#chat-thread').parentElement.style.getPropertyValue('--tray-at') === '0px'`, 'the tray closed and its height gone');
+  await app.until("!parseFloat(document.querySelector('#chat-thread').parentElement.style.getPropertyValue('--tray-room'))", 'the room given back at once');
   const gone = await look();
-  // (The hand-out card above may redraw a line shorter or longer; the last message stays where it was.)
-  assert.deepEqual([gone.client, gone.last, gone.room], [answered.client, answered.last, answered.room], `closing moved nothing: ${JSON.stringify(answered)} -> ${JSON.stringify(gone)}`);
-  // Scrolled up, the room the tray left is given back.
-  await app.evaluate("document.querySelector('#chat-thread').scrollTop = 0; return 1;");
-  await app.until("!parseFloat(document.querySelector('#chat-thread').parentElement.style.getPropertyValue('--tray-room'))", 'the room given back');
+  assert.equal(gone.client, answered.client, 'the thread keeps its height');
+  const composer = await app.evaluate("return Math.round(document.querySelector('#chat-form').getBoundingClientRect().top);");
+  assert.ok(gone.last <= composer && composer - gone.last <= 60, `the last message just above the composer, no empty space: ${gone.last} vs ${composer}`);
 });
 
 flow('a question is answered with one of its options', {}, async (app) => {

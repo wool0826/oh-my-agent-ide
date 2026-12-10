@@ -4,6 +4,18 @@
 
 export type DockTab = 'tm' | 'sq';
 
+/**
+ * How the dock moves as its tab goes from `was` to `now` (T-0310): it comes up out of the composer, its panel is
+ * swapped in, it sinks back and goes, or nothing moves.
+ */
+export type DockMove = 'in' | 'swap' | 'out' | null;
+
+export function dockMove(was: DockTab | null, now: DockTab | null): DockMove {
+  if (was === now) return null;
+  if (!was) return 'in';
+  return now ? 'swap' : 'out';
+}
+
 export const DOCK_MIN = 160;
 export const DOCK_DEF = 300;
 /** One arrow key press on the handle; with Shift, four. */

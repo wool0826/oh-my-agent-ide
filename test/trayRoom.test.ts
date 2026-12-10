@@ -20,38 +20,23 @@ test('trayRoom: a view at the end of the messages or inside the tray\'s space fo
   assert.equal(following(view(600 - AT_END, 300)), false);
 });
 
-test('trayRoom: the space is the tray\'s height while the view is above it', () => {
-  assert.equal(roomFor(240, view(600, 0)), 240);
-  assert.equal(roomFor(0, view(200, 300)), 0);
-  assert.equal(roomFor(240.4, view(600, 300)), 240);
+test('trayRoom: the space is the tray\'s height', () => {
+  assert.equal(roomFor(240), 240);
+  assert.equal(roomFor(240.4), 240);
+  assert.equal(roomFor(-14), 0);
 });
 
-test('trayRoom: a tray that folds or goes keeps the space the view still reaches into', () => {
-  // At the very end with a 300px tray: it goes, and the space stays so nothing moves.
-  assert.equal(roomFor(0, view(900, 300)), 300);
-  // Half way into the space: the half the view reaches stays.
-  assert.equal(roomFor(40, view(750, 300)), 150);
-  // Never more than there was.
-  assert.equal(roomFor(0, { ...view(900, 300), clientHeight: 600 }), 300);
-});
-
-test('trayRoom: scrolling up gives the kept space back', () => {
-  let room = roomFor(0, view(900, 300));
-  room = roomFor(0, { ...view(800, room) });
-  assert.equal(room, 200);
-  room = roomFor(0, { ...view(500, room) });
-  assert.equal(room, 0);
+test('trayRoom: a tray that folds or goes takes its space with it, leaving no empty space under the last message', () => {
+  // The view at the very end with a 300px tray; the tray goes.
+  assert.equal(roomFor(0), 0);
+  // Folded to its 40px head: only the head's space stays.
+  assert.equal(roomFor(40), 40);
 });
 
 test('trayRoom: something new at the end goes to the very end, the last message above the tray', () => {
   assert.equal(followTop(view(600, 300), { scrollHeight: 1400, clientHeight: 400, room: 300, tray: 300 }, true), 1000);
-});
-
-test('trayRoom: something new after the tray went leaves the room it kept below the view', () => {
-  // 300px kept for a tray that went; 100px of messages came in: their end is at the foot of the view.
-  assert.equal(followTop(view(900, 300, 0), { scrollHeight: 1400, clientHeight: 400, room: 300, tray: 0 }, true), 700);
-  // Folded to a 40px head: its 40px stay under the end.
-  assert.equal(followTop(view(900, 300, 40), { scrollHeight: 1400, clientHeight: 400, room: 300, tray: 40 }, true), 740);
+  // Folded to a 40px head: the last message just above it.
+  assert.equal(followTop(view(600, 40), { scrollHeight: 1140, clientHeight: 400, room: 40, tray: 40 }, true), 740);
 });
 
 test('trayRoom: a redraw with nothing new keeps the view against the end of the messages', () => {

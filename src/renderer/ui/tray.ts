@@ -193,7 +193,8 @@ export function initTraySize() {
 
 /* The tray floats over the end of its thread (T-0312): the composer it is part of already floats there, and the thread
    keeps a space as high as the tray under its last message (--tray-room) instead of being scrolled for it. Nothing the
-   reader sees moves as the tray comes, grows, folds or goes; the rules are in shared/trayRoom.ts. */
+   reader sees moves as the tray comes or grows; as it folds or goes its space goes with it, so a view at the end comes
+   down with the tray's edge and no empty space is left (T-0313). The rules are in shared/trayRoom.ts. */
 
 /** How much taller the tray makes its composer: its box, its margins and the gap to the row under it. */
 function trayHeight(form: HTMLElement, tray: HTMLElement | null) {
@@ -210,28 +211,20 @@ export function floatTray(form: HTMLElement) {
   const host = form.parentElement!;
   const thread = host.querySelector<HTMLElement>('.thread');
   const tray = form.querySelector<HTMLElement>(':scope > .dtray');
-  let composer = '', at = 0;
-  const putRoom = (room: number) => {
-    const v = `${room}px`;
-    if (host.style.getPropertyValue('--tray-room') !== v) host.style.setProperty('--tray-room', v);
-  };
+  let composer = '';
   new ResizeObserver(() => {
     const th = trayHeight(form, tray);
-    at = Math.max(0, Math.round(th));
+    const at = roomFor(th);
     const h = `${Math.round(form.offsetHeight - th)}px`;
     host.style.setProperty('--tray-at', `${at}px`);
     if (!thread) { host.style.setProperty('--composer-h', h); return; }
     const before = threadView(thread);
-    putRoom(roomFor(at, before));
+    const room = `${at}px`;
+    if (host.style.getPropertyValue('--tray-room') !== room) host.style.setProperty('--tray-room', room);
     if (h === composer) return;
     // The composer's own height (its text growing) keeps a following thread's place against the end of its messages.
     composer = h;
     host.style.setProperty('--composer-h', h);
     if (following(before)) scrollQuietly(thread, followTop(before, threadView(thread), false));
   }).observe(form);
-  // Room kept past the tray (it folded or went while the view was in it) is given back as the reader scrolls up.
-  thread?.addEventListener('scroll', () => {
-    const v = threadView(thread);
-    if (v.room > at) putRoom(roomFor(at, v));
-  }, { passive: true });
 }
