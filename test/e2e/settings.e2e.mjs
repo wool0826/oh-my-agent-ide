@@ -508,10 +508,12 @@ flow('do-not-disturb hours are set in Settings and kept as times', {}, async (ap
     await app.until("!document.querySelector('#usage-warn').hidden", 'the warning chip');
     assert.equal(await app.evaluate("document.querySelector('#usage-warn').dataset.tone"), 'warning');
     const chip = await app.evaluate("document.querySelector('#usage-warn').textContent");
-    assert.match(chip, /^5h 91% · \d{1,2}:\d\d [AP]M$/);
+    // A forecast past midnight names its day ("Fri 12:14 AM"), so the flow passes at any hour.
+    assert.match(chip, /^5h 91% · (?:[A-Z][a-z]{2} )?\d{1,2}:\d\d [AP]M$/);
     const runsOut = await app.evaluate("return new Date(Date.now() + 23 * 60_000).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });");
     const mins = (hm) => { const [, h, m, ap] = /(\d+):(\d+) ([AP])M/.exec(hm); return ((Number(h) % 12) + (ap === 'P' ? 12 : 0)) * 60 + Number(m); };
-    assert.ok(Math.abs(mins(chip.split(' · ')[1]) - mins(runsOut)) % (24 * 60) <= 2, 'the forecast about 23 min away');
+    const off = Math.abs(mins(chip.split(' · ')[1]) - mins(runsOut)) % (24 * 60);
+    assert.ok(Math.min(off, 24 * 60 - off) <= 2, 'the forecast about 23 min away');
     // One OS notification for the crossing, none for a later reading in the same window.
     assert.deepEqual(await app.evaluate("return window.ide.call('e2e:usageNotes');"), [`Team A 5h 91% · runs out ${chip.split(' · ')[1]}`]);
     await app.evaluate(`await window.ide.call('e2e:usage', 'a', 93, ${reset}); return 1;`);
