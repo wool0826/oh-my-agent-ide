@@ -6,7 +6,7 @@ import { shellClock, shellTook } from '../../shared/shell';
 import { $, esc, isMac, S, sym, t, toast, tryCall, ui } from './core';
 import { openPop, pop } from './controls';
 import { setTip } from './tip';
-import { dock, onDock, setDock } from './dock';
+import { dock, dockShows, onDock, setDock } from './dock';
 import { cwdButton, outHtml } from './shell';
 import { bindPty, focusPty, newTab, pty, ptyOn, renderPty } from './xterm';
 
@@ -198,7 +198,7 @@ function renderButton() {
 export function renderTerm() {
   renderButton();
   const panel = $('#tm');
-  panel.hidden = !term.open;
+  panel.hidden = !dockShows('tm');
   if (!term.open) return;
   const on = ptyOn();
   $('#tm-x').hidden = !on;
