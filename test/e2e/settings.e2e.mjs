@@ -226,8 +226,8 @@ flow('a VS Code theme file is imported, checked, fixed, saved, applied, renamed,
   await app.click('#te [data-te="apply"]');
   await app.until(`document.documentElement.dataset.palette === '${id}' && ${tokenOf('bg-canvas')} === '#101820' && !document.querySelector('.te-rest').hidden`, 'the theme on the page');
   await app.until(`return (async () => (await window.ide.call('state')).settings.theme === '${id}')()`, 'the theme in effect saved');
-  assert.equal(await app.evaluate(`return !!document.querySelector('#tc-group .tc-row.on[data-id="${id}"]');`), true);
-  assert.match(await app.evaluate("return document.querySelector('[data-dd=\"set-theme-dd\"]').textContent;"), /Night Test/);
+  // Settings is drawn again after the save: waited for, not read once.
+  await app.until(`!!document.querySelector('#tc-group .tc-row.on[data-id="${id}"]') && /Night Test/.test(document.querySelector('[data-dd="set-theme-dd"]').textContent)`, 'the theme marked in the list and the picker');
   // Renamed in the editor.
   await app.click(`#tc-group [data-te="edit"][data-id="${id}"]`);
   await app.until("document.querySelector('#te-name')?.value === 'Night Test'", 'the editor on the theme');
