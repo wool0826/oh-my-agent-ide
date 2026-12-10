@@ -282,6 +282,22 @@ test('create_task refuses plan_first on a Codex model, which has no read-only pl
   assert.equal(store.data.tasks.length, 0);
 });
 
+test('create_task: a task of a bot that plans first runs on a Claude model instead of failing on Codex (T-0322)', async () => {
+  if (!store.repo('d4')) store.data.repos.push({ name: 'd4', url: '', path: tmp, description: '', defaultBranch: 'main', addedAt: '' } as never);
+  const bot = bots.add({ name: 'planner', repo: 'd4', job: 'Look.', permission: 'plan', telegram: false, template: 'custom', triggers: [] });
+  const assign = workers.assign;
+  try {
+    let runs = '';
+    workers.assign = async (_t, _w, model) => { runs = model ?? ''; return null as never; };
+    const { task } = await createTask({ title: 'Look', prompt: 'Look.', kind: 'other', model_id: 'gpt-5.5', bot_id: bot.id });
+    assert.equal(task.planFirst, true);
+    assert.match(task.model ?? runs, /^claude/);
+  } finally {
+    workers.assign = assign;
+    bots.remove(bot.id);
+  }
+});
+
 test('create_task: a Worker still on a task takes a new one only after it, never started beside it', async () => {
   const at = new Date().toISOString();
   store.data.workers.push({ id: 'W-8', title: 'Worker', model: 'claude-opus-5-5', accountId: null, sessionId: null, cwd: tmp, repo: null, status: 'running', statusText: '', contextTokens: 0, taskIds: ['T-1'], createdAt: at, lastActiveAt: at, knowledge: '' });

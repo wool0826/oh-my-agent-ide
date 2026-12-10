@@ -29,7 +29,7 @@ import { HISTORY_MAX } from '../../shared/historySearch';
 import { memoryDirFor, searchClaudeMemory, userRulesSection } from '../claudeContext';
 import { registerRepo } from '../repos';
 import { paths } from '../paths';
-import { loadSettings } from '../settings';
+import { claudeHelperModel, loadSettings } from '../settings';
 import { attachmentBlock, registerAttachments } from '../attachments';
 import { tellRemote } from '../remote/bridge';
 import { FORWARD_OPEN, remoteRefusal } from '../../shared/remoteChat';
@@ -195,8 +195,8 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
   // Checked before the task is made, so a typo leaves no failed task behind (assign checks the same).
   if (a.worker_id && !named) throw new Error(t('err.noWorker', { id: a.worker_id }));
   const repoOf = a.repo ? store.repo(a.repo)?.name ?? null : null;
-  if (named && a.kind === 'code' && named.repo !== repoOf) throw new Error(t('err.wrongRepo', { id: named.id, has: named.repo ?? t('general'), want: repoOf ?? '' }));
-  const busy =named ? busyWith(named, (id) => store.task(id), after) : null;
+  if (named && a.kind === 'code' && named.repo !== repoOf) throw new Error(t('err.wrongRepo', { id: named.id, has: named.repo ?? t('general'), want: repoOf ?? a.repo ?? '' }));
+  const busy = named ? busyWith(named, (id) => store.task(id), after) : null;
   if (named && busy && a.after_task_id && !after) {
     // Its PR is merged, so after_task_id waits for nothing and the same call would be refused again.
     throw new Error(`${named.id} is still on ${busy.id} (${busy.status}), and the PR of ${a.after_task_id} is already merged, so there is nothing to wait for. Send more instructions for the current work with send_to_worker, or leave out worker_id to use another Worker.`);
@@ -205,9 +205,12 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
     throw new Error(`${named.id} is still on ${busy.id} (${busy.status}). Give it the new task with after_task_id: ${busy.id} (or a task already chained after it) so it starts once that one is done, send more instructions for the current work with send_to_worker, or leave out worker_id to use another Worker.`);
   }
   const s = loadSettings();
-  const model = a.model_id ?? (a.model === 'fable' ? s.designModel : s.workerModel);
+  let model = a.model_id ?? (a.model === 'fable' ? s.designModel : s.workerModel);
   // A bot that plans first (T-0317) has every task it makes plan first.
-  const planFirst = !!a.plan_first || (a.bot_id ? bots.get(a.bot_id)?.permission === 'plan' : false);
+  const botPlans = a.bot_id ? bots.get(a.bot_id)?.permission === 'plan' : false;
+  const planFirst = !!a.plan_first || botPlans;
+  // The bot's plan step is the user's setting, not this call's: its task runs on a Claude model rather than fail or skip it.
+  if (botPlans && !a.plan_first && !named && !plansFirst(model, cachedModels().models)) model = claudeHelperModel();
   const runs = named?.model ?? model;
   if (planFirst && !plansFirst(runs, cachedModels().models)) {
     throw new Error(`${named ? `${named.id} runs` : 'The task would run on'} ${modelLabel(runs)}, a Codex model, which has no read-only plan step, so it cannot plan first. Pick a Claude model${named ? ' or another Worker' : ''}, or leave out plan_first.`);
