@@ -2190,8 +2190,14 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
     - Why: decision 360 kept the room so nothing moved when the tray went, but a thread at its end then showed an empty band as high as the tray under its last message, which read as a layout bug.
     - Unchanged: the tray coming or growing still scrolls nothing (it covers the end of the conversation), and something new at the end still goes to the end above the tray.
     - Rejected: giving the room back only after the fold ends (the conversation would jump down in one step), and scrolling the thread for it (the same movement with an extra scroll).
+376. **The dock comes up out of the composer when the terminal or the side question opens, swaps its tab's panel with a rise, and sinks back when put away** (T-0310).
+    - **Entrance:** `#dock` plays `dock-in` (fade, scale .98, 12px up from its foot, `--dur-slow`, `--ease-out`) each time it goes from hidden to shown, the drawer's timing. Its old `upop-in` never played: the view's fade (`main.view:not([hidden]) > *`) is the stronger rule, so the rule now names the dock by its id. `upop-in` had no other user and is gone.
+    - **Tabs:** a tab picked while the dock is open gets `.swap` (`swapIn`), the right sidebar's `rise-in` on its panel; the dock stays still.
+    - **Exit:** as Settings closes: `.closing` fades it, scale .98 and 8px down over `--dur-fast`, then it is hidden. Meanwhile it is `inert`, its last panel stays drawn (`dockShows`), the chat keeps its height until it is gone, and the focus moves at once as before. Opened again meanwhile, it comes up again at once. With less motion, or off screen, it goes at once (`ms('--dur-fast')` is 0).
+    - **Rule:** `dockMove` in `src/shared/dock.ts` (in, swap, out, none), tested in `test/dock.test.ts`; e2e flow in `test/e2e/terminal.e2e.mjs`, and the dock's layout checks wait for it to come up first.
+    - Rejected: growing its height from 0 as the decision tray does (the terminal's shell would be resized on every frame); a class-driven entrance (`.opening`): dropping it starts the view's fade again.
 
-376. **A dialog drawn again in place keeps still: `.opening` is only on for its first drawing** (T-0311).
+377. **A dialog drawn again in place keeps still: `.opening` is only on for its first drawing** (T-0311).
     - The bot dialog and the publish dialog set `#dlg.opening` when they open and never took it off, and every redraw replaces the dialog's markup, so a template picked, a trigger added or removed, a refused save or a publish played the fade and scale-in again: the dialog flickered. Both renders now drop `.opening` when their dialog is already on screen, as the skill and shot dialogs already did; the bot form also keeps its scroll position across a redraw.
     - Rejected: a timer that takes the class off after the opening (`palette.ts` does that), since a click inside the opening would still replay it; and redrawing only the changed fields, a larger change for the same result.
     - The bots and publish e2e flows check the computed `animationName` of the dialog after a redraw.
