@@ -6,7 +6,7 @@ import { analysesToday, type WatchRun } from '../../shared/botWatch';
 import { PROPOSAL_KEYS, manifestValue, settingLabel, shownValue } from '../../shared/botBuild';
 import {
   RUN_FILTERS, botTabs, byteSize, filterRuns, numbered, runAnalysis, runCounts, runKind, runResult, runSecs, shownTab,
-  type BotTab, type RunFilter, type RunOutput, type ScriptView,
+  type BotTab, type RunFilter, type RunOutput, type ScriptError, type ScriptView,
 } from '../../shared/botRuns';
 import { clockText, fullClockText } from '../../shared/clockText';
 import type { Bot } from '../../shared/types';
@@ -31,7 +31,7 @@ const of = (id: string) => {
 /** Data fetched from main, kept while its key holds (a new run or version changes it); the old value shows while the new one loads. */
 interface Loaded<T> { key: string; v?: T; busy: boolean }
 const runsOf = new Map<string, Loaded<WatchRun[]>>();
-const scriptOf = new Map<string, Loaded<ScriptView | { error: string } | null>>();
+const scriptOf = new Map<string, Loaded<ScriptView | ScriptError | null>>();
 const outputs = new Map<string, RunOutput | 'loading'>();
 const versions = new Map<string, { name: string; text: string }[] | null | 'loading'>();
 /** Bumped after a secret is set or cleared: the Script tab reads its secrets again. */
@@ -71,7 +71,7 @@ export function knownMax(b: Bot): number | null {
   return v && !('error' in v) ? v.manifest.maxAnalysesPerDay : null;
 }
 
-const scriptFor = (b: Bot) => load(scriptOf, b.id, `${b.watch!.version}|${b.watch!.sha256}|${secretsRev}`, () => tryCall<ScriptView | { error: string } | null>('bot:script', b.id)).v;
+const scriptFor = (b: Bot) => load(scriptOf, b.id, `${b.watch!.version}|${b.watch!.sha256}|${secretsRev}`, () => tryCall<ScriptView | ScriptError | null>('bot:script', b.id)).v;
 
 const clock = (at: string) => clockText(at, { locale: locale() });
 const fullClock = (at: string) => fullClockText(at, { locale: locale() });
@@ -186,24 +186,19 @@ function scriptHtml(bot: Bot): string {
   const fix = `<button type="button" class="btn btn-sm" data-action="bot-fix" data-id="${esc(bot.id)}">${sym('s-sparkle')}<span>${esc(t('bot.fix'))}</span></button>`;
   if (v === undefined) return '<div class="bh-none" aria-busy="true">…</div>';
   if (v === null) return `<div class="bh-none">${esc(t('none'))}</div>`;
-  if ('error' in v) return `<div class="bt-bar"><div class="bd-err" role="alert">${sym('s-alert')}<span>${esc(v.error)}</span></div><span class="gap"></span>${fix}</div>`;
+  if ('error' in v) {
+    // The files in use cannot be read: the kept versions stay, to roll back to one (T-0321).
+    const err = `<div class="bt-bar"><div class="bd-err" role="alert">${sym('s-alert')}<span>${esc(v.error)}</span></div><span class="gap"></span>${fix}</div>`;
+    return v.versions.length ? `${err}<div class="bt-grid"><div class="bt-col">${panel('vers', t('bot.versions'), String(v.versions.length), `<div class="bt-list">${versHtml(bot, v, s, false)}</div>`)}</div></div>` : err;
+  }
   const w = bot.watch!;
   const pill = w.blocked
     ? `<span class="pill" data-tone="warning">${sym('s-lock')}v${v.version} · ${esc(t('bot.st.approval'))}</span>`
     : `<span class="pill" data-tone="success">${sym('s-check')}v${v.version} · ${esc(t('bot.approved'))}</span>`;
-  const trial = `<button type="button" class="btn btn-sm" data-action="bot-trial" data-id="${esc(bot.id)}"${s.trial === 'running' ? ' disabled' : ''}>${sym('s-play')}<span>${esc(t('bot.trial'))}</span></button>`;
+  const trial = `<button type="button" class="btn btn-sm" data-action="bot-trial" data-id="${esc(bot.id)}"${s.trial === 'running' || w.blocked ? ' disabled' : ''}>${sym('s-play')}<span>${esc(t('bot.trial'))}</span></button>`;
   const bar = `<div class="bt-bar">${pill}${v.at ? kv(t('bot.approvedAt'), clock(v.at), fullClock(v.at)) : ''}<span class="gap"></span>${trial}${fix}</div>`;
 
-  const vers = v.versions.map((x) => {
-    const cur = x.v === v.version;
-    const when = x.at ? `<small data-tip="${esc(fullClock(x.at))}">${esc(clock(x.at))}</small>` : '';
-    const tools = cur
-      ? `<span class="pill" data-tone="accent">${esc(t('bot.inUse'))}</span>`
-      : `${iconBtn('bot-compare', 's-code', t('bot.compare', { v: x.v }), ` data-id="${esc(bot.id)}" data-v="${x.v}" aria-pressed="${s.compare === x.v}"`)}${s.sure === x.v
-        ? `<button type="button" class="btn btn-sm btn-danger sure" data-action="bot-rollback" data-id="${esc(bot.id)}" data-v="${x.v}">${esc(t('bot.rollbackSure'))}</button>`
-        : iconBtn('bot-rollback', 's-undo', t('bot.rollback', { v: x.v }), ` data-id="${esc(bot.id)}" data-v="${x.v}"`)}`;
-    return `<div class="bt-li${cur ? ' cur' : ''}"><b>v${x.v}</b>${when}<span class="gap"></span>${tools}</div>`;
-  }).join('');
+  const vers = versHtml(bot, v, s, true);
   const setN = v.secrets.filter((x) => x.set).length;
   const secs = v.secrets.map((x) => {
     if (s.secret === x.name) {
@@ -215,12 +210,28 @@ function scriptHtml(bot: Bot): string {
     const clear = x.set ? iconBtn('bot-secret-clear', 's-trash', t('bot.secret.clear', { name: x.name }), ` data-id="${esc(bot.id)}" data-v="${esc(x.name)}"`) : '';
     return `<div class="bt-li"><code>${esc(x.name)}</code>${value}<span class="gap"></span>${edit}${clear}</div>`;
   }).join('');
-  const panel = (id: string, title: string, count: string, body: string) =>
-    `<section class="bt-box" aria-labelledby="bt-${id}"><h3 id="bt-${id}"><span>${esc(title)}</span>${count ? `<small>${esc(count)}</small>` : ''}</h3>${body}</section>`;
   const left = `<div class="bt-col">${panel('vers', t('bot.versions'), String(v.versions.length), `<div class="bt-list">${vers}</div>`)}${v.secrets.length ? panel('secs', t('bot.k.secrets'), `${setN} / ${v.secrets.length}`, `<div class="bt-list">${secs}</div>`) : ''}</div>`;
   const keys = PROPOSAL_KEYS.filter((k) => k !== 'secrets');
   const settings = panel('set', t('bot.settingsK'), '', `<div class="kv bt-kvs">${keys.map((k) => `<span>${esc(settingLabel(t, k))}</span><span>${esc(shownValue(t, k, manifestValue(v.manifest, k)))}</span>`).join('')}</div>`);
   return `${bar}${s.trial ? trialHtml(s.trial) : ''}<div class="bt-grid">${left}${settings}</div>${filesHtml(bot, v, s)}`;
+}
+
+function panel(id: string, title: string, count: string, body: string): string {
+  return `<section class="bt-box" aria-labelledby="bt-${id}"><h3 id="bt-${id}"><span>${esc(title)}</span>${count ? `<small>${esc(count)}</small>` : ''}</h3>${body}</section>`;
+}
+
+/** The kept versions: the one in use, and a rollback (and, with the files in use readable, a compare) for each other. */
+function versHtml(bot: Bot, v: Pick<ScriptView, 'version' | 'versions'>, s: TabState, compare: boolean): string {
+  return v.versions.map((x) => {
+    const cur = x.v === v.version;
+    const when = x.at ? `<small data-tip="${esc(fullClock(x.at))}">${esc(clock(x.at))}</small>` : '';
+    const tools = cur
+      ? `<span class="pill" data-tone="accent">${esc(t('bot.inUse'))}</span>`
+      : `${compare ? iconBtn('bot-compare', 's-code', t('bot.compare', { v: x.v }), ` data-id="${esc(bot.id)}" data-v="${x.v}" aria-pressed="${s.compare === x.v}"`) : ''}${s.sure === x.v
+        ? `<button type="button" class="btn btn-sm btn-danger sure" data-action="bot-rollback" data-id="${esc(bot.id)}" data-v="${x.v}">${esc(t('bot.rollbackSure'))}</button>`
+        : iconBtn('bot-rollback', 's-undo', t('bot.rollback', { v: x.v }), ` data-id="${esc(bot.id)}" data-v="${x.v}"`)}`;
+    return `<div class="bt-li${cur ? ' cur' : ''}"><b>v${x.v}</b>${when}<span class="gap"></span>${tools}</div>`;
+  }).join('');
 }
 
 function filesHtml(bot: Bot, v: ScriptView, s: TabState): string {

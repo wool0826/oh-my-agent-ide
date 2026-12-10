@@ -33,18 +33,22 @@ export function withdrawnAtStart(d: Pick<Decision, 'status' | 'source'>): boolea
 
 /**
  * What the Worker composer answers (M7): the oldest open question or plan, unless the user chose to send a normal
- * message instead. A permission is never answered by typed text; Allow and Deny are its buttons.
+ * message instead. A permission or a bot proposal is never answered by typed text; their buttons are (a word to the
+ * builder would reject its proposal, T-0321).
  * `asMessage`: the decision ids the user switched to a normal message for.
  */
 export function composerAnswers(open: Decision[], asMessage: ReadonlySet<string>): Decision | null {
-  return open.find((d) => d.source !== 'permission' && !asMessage.has(d.id)) ?? null;
+  return open.find((d) => typedAnswer(d) && !asMessage.has(d.id)) ?? null;
 }
+
+/** A decision text from the composer may answer: a question or a plan. */
+const typedAnswer = (d: Decision) => d.source !== 'permission' && d.source !== 'bot';
 
 /**
  * The decision a message sent from the Worker composer answers: only the one the composer showed it would answer,
- * still open, of that Worker, and not a permission. Anything else goes to the Worker as a normal message.
+ * still open, of that Worker, and not a permission or a bot proposal. Anything else goes to the Worker as a normal message.
  */
 export function answerTarget(decisions: Decision[], workerId: string, answerId: string | null | undefined): Decision | null {
   if (!answerId) return null;
-  return workerDecisions(decisions, workerId).find((d) => d.id === answerId && d.source !== 'permission') ?? null;
+  return workerDecisions(decisions, workerId).find((d) => d.id === answerId && typedAnswer(d)) ?? null;
 }

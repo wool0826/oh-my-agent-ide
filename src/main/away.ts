@@ -127,7 +127,8 @@ function take(d: Decision, act: AwayAct | null, late: boolean): boolean {
   if (awayExpired(kept().on, Date.now())) { end(); return false; }
   const task = d.taskId ? store.task(d.taskId) : null;
   const real = act ? { ...act, escapes: escapes(act) } : null;
-  const v = awayVerdict(d, { limited: accounts.allLimited(), rules: loadSettings().awayRules, act: real, pr: task?.prChecks ?? null, prUrl: task?.prUrl ?? null });
+  const v = awayVerdict(d, { limited: accounts.allLimited(), rules: loadSettings().awayRules, act: real, pr: task?.prChecks ?? null, prUrl: task?.prUrl ?? null,
+    botPlan: !!task?.botId && store.data.bots?.find((b) => b.id === task.botId)?.permission === 'plan' });
   if (v.kind === 'auto') { settle(d, v.answer, 'rule', null, late); return true; }
   if (v.kind === 'judge') {
     // A judge from before Away was turned off and on is still out for it: no second one; it waits for the user.

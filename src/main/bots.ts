@@ -4,6 +4,8 @@ import { botWatch } from './botWatch';
 import { botMemory, ensureBotMemory } from './memory';
 import { nowIso, uid } from './util';
 import { t } from './i18n';
+import { log } from './log';
+import { AT_ONCE } from '../shared/botWatch';
 import { nextRun, normalizeTrigger, clampPerDay } from '../shared/automations';
 import { TEMPLATE_IDS, botAutoTitle, botAutos, botHolds, botNameError, botNote, cleanBotName, withRepo, type BotTrigger } from '../shared/bots';
 import type { Automation, Bot, BotPermission, BotTemplateId } from '../shared/types';
@@ -80,15 +82,20 @@ class Bots {
     store.changed();
   }
 
-  /** The bot and its triggers go; its tasks keep their history and its memory file stays in the memory folder. */
+  /**
+   * The bot and its triggers go; its tasks keep their history and its memory file stays in the memory folder. Its
+   * script's folder is set aside (botWatch.forget).
+   */
   remove(id: string): boolean {
     const list = this.list();
     const i = list.findIndex((b) => b.id === id);
     if (i < 0) return false;
+    const { name } = list[i];
     for (const a of botAutos(list[i], automations.list())) automations.remove(a.id);
-    botWatch.forget(id);
     list.splice(i, 1);
     store.changed();
+    // Last, so a secrets file that cannot be read or a folder in use never leaves the bot half removed (T-0321).
+    try { botWatch.forget(id, name); } catch (e) { log.warn('bot folder or secrets not removed', name, (e as Error).message); }
     return true;
   }
 
@@ -99,7 +106,11 @@ class Bots {
   runNow(id: string) {
     const b = this.get(id);
     if (!b) throw new Error(t('err.noItem'));
-    if (b.watch) { void botWatch.run(b.id); return; }
+    if (b.watch) {
+      if (botWatch.busy()) throw new Error(t('bot.err.busy', { n: AT_ONCE }));
+      void botWatch.run(b.id);
+      return;
+    }
     const first = botAutos(b, automations.list())[0];
     if (!first) throw new Error(t('bot.err.noTrigger'));
     automations.runNow(first.id);

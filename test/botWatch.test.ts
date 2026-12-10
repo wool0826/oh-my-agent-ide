@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  analysisGate, analysisPrompt, checkManifest, countAnalysis, flagged, lineDiff, nextWatchRun, normalizeOutput, runtimeCommand, scriptEnv,
+  analysisGate, analysisPrompt, checkManifest, countAnalysis, dueWatches, flagged, lineDiff, nextWatchRun, normalizeOutput, runtimeCommand, scriptEnv,
   scrubPart, scrubSecrets, secretMargin, shouldAnalyze, trimRuns, watchTrouble, RUNS_KEEP, type BotManifest,
 } from '../src/shared/botWatch';
 import { botState } from '../src/shared/bots';
@@ -31,6 +31,9 @@ test('botWatch: a manifest out of bounds is refused with the field first, not cl
   assert.match(err({ every: 15 })!, /^script/);
   assert.match(err({ script: '../x.js', every: 15 })!, /^script/);
   assert.match(err({ script: 'sub/x.js', every: 15 })!, /^script/);
+  // A Windows stream name: its body would sit outside the approval's hash.
+  assert.match(err({ script: 'a:b.js', every: 15 })!, /^script/);
+  assert.match(err({ script: 'x?.js', every: 15 })!, /^script/);
   assert.match(err({ script: 'x.py', every: 15 })!, /^script: a node script/);
   assert.match(err({ script: 'x.js' })!, /^every/);
   assert.match(err({ script: 'x.js', every: 4 })!, /^every/);
@@ -101,8 +104,25 @@ test('botWatch: secrets are hidden wherever they show, longest first, short ones
   assert.equal(scrubSecrets('nothing', []), 'nothing');
 });
 
+test('botWatch: a secret written escaped in JSON output is hidden, raw and after the output is normalised', () => {
+  const secret = 'p&ss"wörd\\1';
+  // JSON.stringify, Python's json.dumps and PowerShell's ConvertTo-Json each write it differently.
+  const outs = [
+    JSON.stringify({ token: secret }),
+    '{"token": "p&ss\\"w\\u00f6rd\\\\1"}',
+    '{"token":"p\\u0026ss\\"wörd\\\\1"}',
+  ];
+  for (const out of outs) {
+    const raw = scrubSecrets(out, [secret]);
+    assert.doesNotMatch(raw, /ss|rd/, out);
+    assert.ok(!scrubSecrets(normalizeOutput(out).text, [secret]).includes(secret), out);
+  }
+  assert.ok(secretMargin([secret]) > new TextEncoder().encode(secret).length);
+});
+
 test('botWatch: a stream kept in part loses the edge where a secret could be cut, after hiding the whole ones', () => {
-  assert.equal(secretMargin(['abcd1234', 'héllo', 'abc']), 8);
+  // "héllo" as JSON escapes it ("héllo") is the longest form.
+  assert.equal(secretMargin(['abcd1234', 'héllo', 'abc']), 10);
   assert.equal(secretMargin([]), 0);
   // Its last bytes kept: "1234" is what is left of a secret cut at the start.
   assert.equal(scrubPart('1234 xyz abcd1234 and the rest', ['abcd1234'], 'start'), ' *** and the rest');
@@ -163,4 +183,21 @@ test('botWatch: the analysis task is told the guide, the change, where the outpu
   assert.match(p, /\+ "down": true/);
   assert.match(p, /\/o\/new\.txt \(cut at the size limit\).*\/o\/base\.txt/);
   assert.match(p, /tell_dispatcher/);
+});
+
+test('botWatch: due watches start longest overdue first, in the free slots only', () => {
+  const now = new Date('2026-12-10T10:00:00Z');
+  const w = (at: string | null, more: Record<string, unknown> = {}) => ({ version: 1, sha256: 'x', nextRunAt: at, baseHash: null, fails: 0, blocked: false, pending: false, ...more }) as never;
+  const bots = [
+    { id: 'a', paused: false, watch: w('2026-12-10T09:59:00Z') },
+    { id: 'b', paused: false, watch: w('2026-12-10T09:00:00Z') },
+    { id: 'c', paused: false, watch: w('2026-12-10T09:30:00Z') },
+    { id: 'later', paused: false, watch: w('2026-12-10T11:00:00Z') },
+    { id: 'paused', paused: true, watch: w('2026-12-10T08:00:00Z') },
+    { id: 'blocked', paused: false, watch: w('2026-12-10T08:00:00Z', { blocked: true }) },
+    { id: 'none', paused: false },
+  ];
+  assert.deepEqual(dueWatches(bots, now, new Set(), 2), ['b', 'c']);
+  assert.deepEqual(dueWatches(bots, now, new Set(['b']), 2), ['c', 'a']);
+  assert.deepEqual(dueWatches(bots, now, new Set(), 0), []);
 });

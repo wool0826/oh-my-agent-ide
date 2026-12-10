@@ -5,6 +5,7 @@ import { t } from '../../i18n';
 import { log } from '../../log';
 import { gitEnv } from '../../repos';
 import { store } from '../../store';
+import { withdraw } from '../../decisions';
 import { nowIso } from '../../util';
 import { taskStarted } from '../workerPrompt';
 import type { WorkerManager } from '../workers';
@@ -88,6 +89,8 @@ export function markCancelled(m: WorkerManager, task: Task, followerOf: string |
   m.reviewing.delete(task.id);
   m.ciFixing.delete(task.id);
   m.followups.delete(task.id);
+  // Its bot proposals go with it: an answer later would install a cancelled task's work (T-0321).
+  if (task.status === 'cancelled') for (const d of store.data.decisions.filter((x) => x.source === 'bot' && x.status === 'pending' && x.taskId === task.id)) withdraw(d.id);
   const w = task.workerId ? store.worker(task.workerId) : null;
   if (w) {
     m.direct.delete(w.id);
