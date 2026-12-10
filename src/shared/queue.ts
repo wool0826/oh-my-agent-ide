@@ -2,6 +2,7 @@
 // Shared by the main process (which cancels) and the renderer (which asks first).
 
 import { COMPARE_NOTE } from './compare';
+import { plansFirst } from './models';
 import type { Effort, Task, TaskStatus } from './types';
 
 /** Waiting to start: paused by a usage limit (queued) or waiting for another task's PR to merge (blocked). */
@@ -286,7 +287,8 @@ export function rerunInput(x: Task, mode: RerunMode, model: string | null, text?
     ...(x.kind === 'code' && x.repo ? { repo: x.repo } : {}),
     ...(model ? { model_id: model } : {}),
     ...(x.effort ? { effort: x.effort } : {}),
-    ...(x.planFirst ? { plan_first: true } : {}),
+    // A plan-first task saved from a Codex run (before decision 389) runs again without the plan step it never had.
+    ...(x.planFirst && (!model || plansFirst(model)) ? { plan_first: true } : {}),
     ...(mode === 'copy' ? { new_worker: true } : {}),
     rerun_of: x.id,
   };

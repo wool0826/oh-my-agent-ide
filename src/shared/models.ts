@@ -25,6 +25,14 @@ export function providerOf(model: string, models?: readonly ModelInfo[]): Provid
   return /^claude/i.test(model) ? 'claude' : 'chatgpt';
 }
 
+/**
+ * A model whose Worker can plan first: Claude Code has a read-only plan mode and ExitPlanMode to present the plan.
+ * Codex has neither, so a plan-first task there would change files at once and then wait for a plan forever.
+ */
+export function plansFirst(model: string, models?: readonly ModelInfo[]): boolean {
+  return providerOf(model, models) === 'claude';
+}
+
 /** Newest first, by the API's creation date. */
 export function sortModels(list: ModelInfo[]): ModelInfo[] {
   return [...list].sort((x, y) => y.created.localeCompare(x.created) || x.id.localeCompare(y.id));

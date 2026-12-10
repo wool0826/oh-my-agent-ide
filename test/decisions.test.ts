@@ -45,3 +45,13 @@ test('waitFor waits again for a card kept over a restart (L5)', async () => {
   answer('kept', 'A');
   assert.equal(await p, 'A');
 });
+
+test('a user answer to a card the Dispatcher is still judging for Away is the user\'s, not the Dispatcher\'s (T-0322)', () => {
+  store.data.decisions = [];
+  void ask(card).catch(() => {});
+  const d = pending()[0];
+  d.away = { by: 'dispatcher', judging: true };
+  answer(d.id, 'B');
+  assert.equal(d.away, null);
+  assert.equal(d.answer, 'B');
+});

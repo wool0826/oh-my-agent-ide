@@ -253,3 +253,22 @@ test('a command is shown without the shell Codex wraps it in', () => {
   assert.equal(commandShell('echo "run powershell -Command x"'), 'bash');
   assert.deepEqual(itemTool({ type: 'commandExecution', command: String.raw`"C:\x\powershell.exe" -Command 'git status'` }), { name: 'Bash', summary: '$ git status' });
 });
+
+test('an approval card still open when the turn ends or the Codex process dies is withdrawn (T-0322)', async () => {
+  const signals: AbortSignal[] = [];
+  const { s, codex } = session({ approve: (_req, signal) => new Promise((resolve) => { signals.push(signal!); signal!.addEventListener('abort', () => resolve('decline')); }) });
+  s.send('go');
+  await tick();
+  const first = codex.ask('th-new', 'item/commandExecution/requestApproval', { command: 'git push', cwd: '/repo', reason: null });
+  await tick();
+  codex.say('th-new', 'turn/completed', { turn: { status: 'completed' } });
+  assert.equal(signals[0].aborted, true);
+  assert.deepEqual(await first, { decision: 'decline' });
+  s.send('again');
+  await tick();
+  const second = codex.ask('th-new', 'item/commandExecution/requestApproval', { command: 'git push', cwd: '/repo', reason: null });
+  await tick();
+  codex.sinks.get('th-new')!.lost();
+  assert.equal(signals[1].aborted, true);
+  assert.deepEqual(await second, { decision: 'decline' });
+});
