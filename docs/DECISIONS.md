@@ -2304,7 +2304,19 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
     - **Runs:** a failed run says it kept no output, and an output that could not be read is asked for again at the next draw instead of staying blank.
     - **Sidebar and rail:** a next run whose time has passed says "Now", not "0m". The rail's Bots count includes paused bots with an open decision, and its button's name says that count ("Bots 1, Needs you 1"), since the badge itself is hidden from screen readers. A bot's next-run change redraws the sidebar rows.
     - Not done, proposed separately: roving focus and a table role for the bot list (changes how it is built).
-398. **A Bot tab read that fails shows its error with a retry, and redraws of the Bots view and the sidebar keep the focus (T-0323; follows 397).**
+398. **CI checks every merge to main, and a picture update writes only the screens that changed** (T-0321; the CI items of the T-0320 review).
+    - A newer push replaces a PR's running checks, but each push to `main` has its own concurrency group (its commit), so no merge's run is cancelled or dropped as a pending one; a shared group with `cancel-in-progress: false` still keeps only the newest pending run. Rejected: a separate workflow for `main`, which would repeat the jobs.
+    - `npm run e2e:visual:update` writes a picture only when it differs beyond the comparison's tolerance, so a PR carries only the screens it changed instead of every picture redrawn a few pixels off.
+    - A bot's Script tab (a bot with a script, paused, its secret unset) joins the pictures in both themes (`bots-script-*`).
+
+399. **Files the app keeps growing have a limit, and a save that dies halfway leaves no half file** (T-0322; T-0319 audit S-4 to S-9, S-11).
+    - The next Worker number is raised past every Worker the state or the Worker log folder knows (`coverCounters`), so a state restored from an older backup does not hand out an id whose log already exists.
+    - app.log moves to app.log.1 past 5 MB (the one before goes), and the diagnostics report reads only the last 512 KB of the app and crash logs, with the end of app.log.1 before a log that was just moved aside.
+    - Self-answered questions: cleared ones go after 30 days and only the newest 300 are kept (`trimAutoAnswers`), on load and on each new one. A chat line whose answer went stays. Rejected: dropping cleared ones at once, since a correction still feeds the task's lesson card.
+    - chat.jsonl and tasks-done.jsonl are written again on load, as one line per record, once they pass 1 MB and twice what those lines take (`worthCompacting`). Not for a file with unreadable lines or from a newer version.
+    - The memory window reads and writes only `.md` files below the memory folder: no `..`, absolute path, colon or `.git` segment, also with the trailing dots or spaces Windows drops (`shared/memoryPath.ts`), checked again with `path.relative`.
+    - Worker log lines start on a new line after a cut-off one, the daily backup is written to a temp file and renamed (one a stopped run left is removed), and `flush()` writes nothing before the state was read.
+400. **A Bot tab read that fails shows its error with a retry, and redraws of the Bots view and the sidebar keep the focus (T-0323; follows 397).**
     - The runs, the script, a run's output and an earlier version keep a failed read's error (not cached as "none", "gone" or an empty version, which drew every line as added) until the user retries with the icon button beside it or the data changes.
     - `keepFocus(root, draw)` (renderer core) gives the focus back after a part of the window is drawn again on its own (a bot's runs arriving, the minute's tick); it tries the control's full selector, then one without its value (`focusSelectors`, shared), since a bot row's landing tab follows its state. A tab read arriving draws the Bots view only while it is on screen. The scroll and the sidebar's pick are 397's (#380), merged first.
     - A failed output read shows its error with a retry rather than asking again on the next draw (397), so a lasting failure is seen.

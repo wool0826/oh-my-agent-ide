@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   SPLIT, applySealed, chatOrder, chatToDrop, coverCounters, expected, foldLines, foldToLines, joinState, noneSealed,
-  repairFold, sealedFrom, splitState, taskOrder, toSplit, toV1, type Sealed,
+  repairFold, sealedFrom, splitState, taskOrder, toSplit, toV1, worthCompacting, type Sealed,
 } from '../src/shared/stateSplit';
 import type { ChatItem, Task } from '../src/shared/types';
 
@@ -248,6 +248,14 @@ test('stateSplit: what state.json expects of the files, and the order records go
   assert.deepEqual(coverCounters({ tasks: [{ id: 'T-0007' }] }), { tasks: [{ id: 'T-0007' }] });
 });
 
+test('stateSplit: an older state.json does not hand out a Worker id its Workers, tasks or log files still use (T-0322)', () => {
+  const old = { counters: { worker: 3, task: 9 }, workers: [{ id: 'W-02' }], tasks: [{ id: 'T-0009', workerId: 'W-05' }] };
+  assert.deepEqual(coverCounters(old).counters, { worker: 5, task: 9 });
+  assert.deepEqual(coverCounters(old, ['W-17', 'odd']).counters, { worker: 17, task: 9 });
+  const fine = { counters: { worker: 20, task: 9 }, workers: [{ id: 'W-02' }] };
+  assert.equal(coverCounters(fine, ['W-17']), fine);
+});
+
 test('stateSplit: a file that lost records gets them back from a backup, in their place; what it has stays', () => {
   const whole = foldLines<ChatItem>(chatOf(6).map((c) => JSON.stringify(c)).join('\n'));
   const cut = foldLines<ChatItem>([said(0), { ...said(1), text: 'newer' }, said(4), said(6)].map((c) => JSON.stringify(c)).join('\n'));
@@ -350,4 +358,11 @@ test('stateSplit: whatever is done and wherever the app dies, every record saved
     }
   }
   assert.ok(saved.tasks.size > 100 && saved.chat.size > 3000, `the run did something: ${saved.tasks.size} tasks, ${saved.chat.size} chat items`);
+});
+
+test('split: an appended file is written again only when large and mostly replaced lines (T-0322)', () => {
+  const big = SPLIT.compactBytes;
+  assert.equal(worthCompacting(big, big / SPLIT.compactRatio), true);
+  assert.equal(worthCompacting(big, big / SPLIT.compactRatio + 1), false);
+  assert.equal(worthCompacting(big - 1, 1), false);
 });

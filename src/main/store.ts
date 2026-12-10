@@ -12,7 +12,7 @@ import { PAGE, itemsBefore } from '../shared/paging';
 import { CHAIN, STATE_VERSION, migrate, preMigrationName, stateVersion, type MigrationChain } from '../shared/migrate';
 import {
   SPLIT, applySealed, chatOrder, chatToDrop, coverCounters, expected, foldLines, foldToLines, joinState, noneSealed, repairFold,
-  sealedFrom, splitState, taskOrder, type Fold, type Sealed,
+  sealedFrom, splitState, taskOrder, worthCompacting, type Fold, type Sealed,
 } from '../shared/stateSplit';
 import { appendLines, asideName, readFold, copyAside, setAside, writeLines } from './stateFiles';
 import { findLogLine, readLogPage, searchLog } from './logFile';
@@ -22,6 +22,7 @@ import { stampHistory } from '../shared/retro';
 import { callers, moveLine, statusMoves } from '../shared/taskStatus';
 import { log } from './log';
 import { clearForeignPrs } from '../shared/prOwner';
+import { trimAutoAnswers } from '../shared/memorySuggest';
 import type { AwayRun, Memo, Automation, Bot, MergeQueueEntry, SavedPrompt, ShellScript } from '../shared/types';
 import type { ChatEv } from '../shared/chatEvents';
 import { replaceNote } from '../shared/directTurn';
@@ -84,6 +85,28 @@ export interface Data {
 }
 
 type ChatPage = { items: ChatItem[]; more: boolean };
+
+/** An appended file written again as one line per record when replaced lines fill most of it; on failure it stays as it is. */
+function compactFile<T extends { id: string }>(file: string, fold: Fold<T>): void {
+  try {
+    const size = fs.statSync(file).size;
+    const lines = foldToLines(fold);
+    if (!worthCompacting(size, Buffer.byteLength(lines.join('\n')) + lines.length)) return;
+    writeLines(file, lines);
+    log.info(`compacted ${path.basename(file)}: ${size} bytes to ${fs.statSync(file).size}`);
+  } catch (e) {
+    log.warn(`could not compact ${path.basename(file)}`, e);
+  }
+}
+
+/** The Worker ids that have a log file, used or not in the state that was read. */
+function workerLogIds(): string[] {
+  try {
+    return fs.readdirSync(paths().workerLogs).flatMap((f) => (/^W-\d+\.jsonl$/.test(f) ? [f.slice(0, -'.jsonl'.length)] : []));
+  } catch {
+    return [];
+  }
+}
 
 const empty = (): Data => ({
   version: STATE_VERSION,
@@ -164,7 +187,8 @@ class Store extends EventEmitter {
     const joined = had ? onDisk >= SPLIT.version || (!!this.restoredFrom && files) : files;
     if (joined) raw = this.join(raw, onDisk <= chain.version);
     if (had) raw = this.upgrade(raw, text!, chain);
-    this.data = coverCounters({ ...empty(), ...raw }) as unknown as Data;
+    this.data = coverCounters({ ...empty(), ...raw }, workerLogIds()) as unknown as Data;
+    if (Array.isArray(this.data.autoAnswers)) this.data.autoAnswers = trimAutoAnswers(this.data.autoAnswers);
     this.loaded = true;
     // A PR a report only cited was once recorded as the task's (T-0150): it is dropped, and the task is done again.
     const cleared = Array.isArray(this.data.tasks) ? clearForeignPrs(this.data.tasks, Array.isArray(this.data.repos) ? this.data.repos : []) : [];
@@ -202,6 +226,9 @@ class Store extends EventEmitter {
       const want = expected(main);
       if (tasks.items.length < want.tasks) tasks = this.repair('tasks', p.tasksDone, 'tasks-done', tasks, want.tasks, taskOrder);
       if (chat.items.length < want.chat) chat = this.repair('chat', p.chatFile, 'chat', chat, want.chat, chatOrder);
+      // Only files this version wrote (the same condition as repair), and none with lines it could not read.
+      if (!tasks.bad) compactFile(p.tasksDone, tasks);
+      if (!chat.bad) compactFile(p.chatFile, chat);
     }
     this.sealed = sealedFrom(tasks, chat);
     return joinState(main, tasks, chat);
@@ -325,19 +352,27 @@ class Store extends EventEmitter {
       const p = paths();
       const dir = p.backups;
       ensureDir(dir);
+      // Copies a run that stopped mid-backup left behind (named after its pid, so nothing else writes them again).
+      for (const n of fs.readdirSync(dir)) if (n.endsWith('.tmp')) try { fs.rmSync(path.join(dir, n), { force: true }); } catch { /* in use */ }
       let made = false;
       const copies: [BackupPart, string][] = [['state', p.state], ['chat', p.chatFile], ['tasks-done', p.tasksDone], ['bookmarks', p.bookmarks]];
       for (const [part, file] of copies) {
         const target = path.join(dir, backupName(now, part));
         if (fs.existsSync(target)) continue;
+        // Written beside it and renamed: a copy cut short (the app stopped) is never taken for the day's backup.
+        const tmp = `${target}.${process.pid}.tmp`;
         try {
           if (part === 'state') {
             const text = fs.readFileSync(file, 'utf8');
             if (stateText(text) !== 'ok') continue; // never keep a copy of a file that cannot be read
-            fs.writeFileSync(target, text);
-          } else fs.copyFileSync(file, target);
+            fs.writeFileSync(tmp, text);
+          } else fs.copyFileSync(file, tmp);
+          fs.renameSync(tmp, target);
           made = true;
-        } catch { /* no such file yet */ }
+        } catch {
+          /* no such file yet */
+          try { fs.rmSync(tmp, { force: true }); } catch { /* the next backup writes it again */ }
+        }
       }
       if (made) for (const old of backupsToDrop(fs.readdirSync(dir))) fs.rmSync(path.join(dir, old), { force: true });
     } catch { /* a backup that fails must not stop the app */ }
@@ -378,7 +413,8 @@ class Store extends EventEmitter {
    * neither, wherever the app stops. Nothing is written while it is read-only.
    */
   flush() {
-    if (this.readOnly) return;
+    // Before the state was read, what is in memory is empty: written, it would take the place of the user's state.
+    if (this.readOnly || !this.loaded) return;
     const p = paths();
     const split = splitState(this.data, this.sealed, Date.now());
     appendLines(p.tasksDone, split.taskLines);
@@ -451,7 +487,8 @@ class Store extends EventEmitter {
   log(workerId: string, from: WorkerLogItem['from'], text: string, task?: string, fwd = false, shell?: ShellRelayLog) {
     const item: WorkerLogItem = { ts: nowIso(), from, text, ...(task ? { task } : {}), ...(fwd ? { fwd: true as const } : {}), ...(shell ? { shell } : {}) };
     ensureDir(paths().workerLogs);
-    fs.appendFileSync(path.join(paths().workerLogs, `${workerId}.jsonl`), JSON.stringify(item) + '\n', 'utf8');
+    // A line cut short by a crash gets its line end first, so this record is not lost with it.
+    appendLines(path.join(paths().workerLogs, `${workerId}.jsonl`), [JSON.stringify(item)], false);
     this.emit('workerLog', workerId, item);
   }
 
