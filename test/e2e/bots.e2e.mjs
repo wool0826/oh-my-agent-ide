@@ -651,6 +651,9 @@ flow('the Bots screen keeps its place: a scrolled output stays put over a redraw
   await app.until("!!document.querySelector('#dlg .bot-dlg') && document.getElementById('bd-name').value === 'ci-watch'", 'the new-bot dialog');
   await app.click('#dlg [data-action="bot-save"]');
   await app.until("document.getElementById('dlg').hidden && document.querySelector('#bh-name')?.textContent === 'ci-watch'", 'the new bot on screen');
+  // A bot picked in the list is the one the sidebar rings.
+  await app.click(`#bots-main .bl-rows [data-action="bot-open"][data-id="${id}"]`);
+  await app.until(`document.querySelector('#bh-name')?.textContent === 'long-out' && document.querySelector('#side-sec-bots .bot-row.sel')?.dataset.id === ${JSON.stringify(id)}`, 'the sidebar ringing the bot picked in the list');
 });
 
 flow('in a narrow window the bot list wraps above the home and nothing scrolls sideways', { repos: ['demo'] }, async (app) => {

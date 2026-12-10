@@ -19,6 +19,7 @@ import { botsBadge, failReason, landingTab, minutesUntil, nextRun, runsToday, si
 import { analysesToday, type WatchRun } from '../../shared/botWatch';
 import { clockText } from '../../shared/clockText';
 import { addTipCards } from './tip';
+import { renderSidebar } from './sidebar';
 
 const STATE_KIND: Record<BotState, string> = { paused: 'idle', approval: 'ask', error: 'err', needs: 'ask', working: 'run', waiting: 'wait', idle: 'idle' };
 
@@ -179,7 +180,8 @@ export function openBot(id: string, tab?: string) {
   // One just made comes with the next state push: it is picked then, not replaced by the first bot meanwhile.
   wanted = S?.bots.some((b) => b.id === id) ? null : id;
   if (ui.view !== 'bots') go({ view: 'bots' });
-  else renderBots();
+  // The sidebar's row rings the bot picked in the list too (T-0321).
+  else { renderBots(); renderSidebar(); }
 }
 
 const iconBtn = (action: string, icon: string, label: string, attrs = '') =>
