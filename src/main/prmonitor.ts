@@ -104,9 +104,10 @@ export async function settle(watch: PrWatch<Task>, state: 'MERGED' | 'CLOSED', h
     const w = task.workerId ? store.worker(task.workerId) : null;
     const worktree = w?.repo === repo.name ? w.cwd : null;
     // Not under a turn in that worktree: switching its branch would pull the files from under the Worker.
-    // Its tip now: what the turn adds after it keeps the branch (cleanUpLeft).
+    // Its tip, read before the Worker is checked: what a turn adds after it keeps the branch (cleanUpLeft).
+    const tip = w && worktree ? await branchTip(repo.path, branch) : null;
     if (w && worktree && workers.inUse(w.id)) {
-      cleanupLater.push({ repo: repo.name, worktree, branch, workerId: w.id, taskId: task.id, merged, tip: await branchTip(repo.path, branch) });
+      cleanupLater.push({ repo: repo.name, worktree, branch, workerId: w.id, taskId: task.id, merged, tip });
       continue;
     }
     await cleanupBranch(repo, worktree, branch).catch((e) => log.warn('cleanup', e));

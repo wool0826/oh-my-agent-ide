@@ -162,7 +162,7 @@ function readSettingsFile(): Partial<Settings> {
   const f = file();
   const text = readText(f);
   const copy = readText(copyFile());
-  const from = settingsFrom(stateText(text), stateText(copy));
+  const from = settingsFrom(text === null ? 'missing' : stateText(text), stateText(copy));
   const parse = (s: string) => JSON.parse(s.replace(/^\uFEFF/, '')) as Partial<Settings>;
   if (from === 'file') {
     try { fs.writeFileSync(copyFile(), text!); } catch { /* the copy is a help, not a need */ }

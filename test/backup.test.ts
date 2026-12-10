@@ -44,7 +44,9 @@ test('a state file is broken only when it holds something that is not a JSON obj
 
 test('an unreadable settings file gives way to its last good copy, or to defaults that are not written', () => {
   assert.equal(settingsFrom('ok', 'broken'), 'file');
-  assert.equal(settingsFrom('empty', 'ok'), 'defaults');
+  assert.equal(settingsFrom('missing', 'ok'), 'defaults');
+  assert.equal(settingsFrom('empty', 'ok'), 'copy');
+  assert.equal(settingsFrom('empty', 'empty'), 'defaults');
   assert.equal(settingsFrom('broken', 'ok'), 'copy');
   assert.equal(settingsFrom('broken', 'empty'), 'readOnly');
   assert.equal(settingsFrom('broken', 'broken'), 'readOnly');
