@@ -918,7 +918,10 @@ export function decisionHtml(d: Decision, inWorker = false) {
     d.code ? `<code>${esc(d.code)}</code>` : '',
   ].join('');
   const col = d.options.some((o) => o.description);
-  const buttons = d.options.map((o, i) => `<button class="btn${i === 0 ? ' btn-primary' : ''}" data-action="answer" data-id="${d.id}" data-val="${esc(o.label)}">${col ? kbd(o.label) : ''}${esc(o.label)}${col ? '' : kbd(o.label)}${o.description ? `<div class="opt-d">${esc(o.description)}</div>` : ''}</button>`).join('');
+  // The recommended option is first (shared/recommend.ts) and the one filled button, with its star; with none, no
+  // option is filled, so a fill always means a recommendation.
+  const rec = `<span class="rec-mark" role="img" aria-label="${esc(t('dec.recommended'))}" data-tip="${esc(t('dec.recommended'))}">${sym('g-star')}</span>`;
+  const buttons = d.options.map((o) => `<button class="btn${o.recommended ? ' btn-primary rec' : ''}" data-action="answer" data-id="${d.id}" data-val="${esc(o.label)}">${col ? kbd(o.label) : ''}${o.recommended ? rec : ''}${esc(o.label)}${col ? '' : kbd(o.label)}${o.description ? `<div class="opt-d">${esc(o.description)}</div>` : ''}</button>`).join('');
   // The free-text answer (another answer, or what to change in a plan) opens from its button; in the Worker's panel it is the composer.
   const hint = decisionHint(d);
   // It grows with its text in place (field-sizing, so a redraw keeps the height) and sends on Enter or its button.

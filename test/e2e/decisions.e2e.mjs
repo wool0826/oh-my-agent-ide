@@ -265,6 +265,32 @@ flow('a question is answered with one of its options', {}, async (app) => {
   assert.match(remembered(app), /Split the PR in two\? → Split/, 'a real question and its answer are remembered');
 });
 
+flow('the recommended option comes first, filled with its star and key 1; a card without one fills none (T-0308)', {}, async (app) => {
+  await app.say('@fake task - Pick a split\n@@fake ask Split the PR in two? | Split | Keep as one (Recommended) | Ask later\n@@fake ask Which side? | Left | Right\n@@fake result Went with the answers.');
+  const CARD = `${DEC}[data-dec]`;
+  await app.until(`!!document.querySelector('${answer('Keep as one')}')`, 'the question card with the recommended option');
+  const look = () => app.evaluate(`const c = document.querySelector('${CARD}'); return [...c.querySelectorAll('.btns .btn[data-action="answer"]')].map((b) => [b.dataset.val, b.classList.contains('btn-primary'), b.querySelector('.rec-mark')?.getAttribute('aria-label') ?? '', b.querySelector('kbd')?.textContent ?? ''].join(' '));`);
+  // The mark left the label for the field, and the option moved to the top with key 1.
+  assert.deepEqual(await look(), ['Keep as one true Recommended 1', 'Split false  2', 'Ask later false  3']);
+  const d = (await app.state()).decisions.find((x) => x.title === 'Split the PR in two?');
+  assert.deepEqual(d.options.map((o) => [o.label, !!o.recommended]), [['Keep as one', true], ['Split', false], ['Ask later', false]]);
+  // Selected, 1 answers with the recommended option.
+  await app.evaluate(`document.querySelector('${CARD}').focus(); return 1;`);
+  await app.key('Enter', 'Enter', 13);
+  await app.until(`document.querySelector('${CARD}').getAttribute('aria-current') === 'true'`, 'the card selected');
+  await app.key('Digit1', '1', 49);
+  await app.until(`!!document.querySelector('${answer('Left')}')`, 'the next question');
+  assert.match(await app.workerLog(task(await app.state(), 'Pick a split').workerId), /Answer: Keep as one/);
+  // No recommendation: the order stays and no option is filled.
+  assert.deepEqual(await look(), ['Left false  1', 'Right false  2']);
+  await app.click(answer('Right'));
+  await app.until("!!document.querySelector('#chat-ins .res')", 'the result card');
+  // The Dispatcher's card reads a mark the same way.
+  await app.say('Ship it?\n@fake ask Split the PR? | Split | Keep (추천)');
+  await app.until(`!!document.querySelector('${answer('Keep')}')`, 'the Dispatcher card');
+  assert.deepEqual(await look(), ['Keep true Recommended 1', 'Split false  2']);
+});
+
 flow('the answer field grows in place: Shift+Enter adds a line, a redraw keeps its height, it stops at 40% of the window and its button sends', {}, async (app) => {
   await app.say('@fake task - Pick the schedule\n@@fake ask Cron expression or a list? | List | Cron\n@@fake result Went with the answer.');
   await app.until(`!!document.querySelector('${DEC} [data-fold="reply"]')`, 'the question card');
