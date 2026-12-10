@@ -2266,3 +2266,8 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
     - The editor is read-only until the file's text arrives, so nothing typed is lost to the read; text read from disk keeps `\n` only, as the textarea does, so it compares with what is typed.
     - Limits kept as they were: while a file is edited, a change a Worker makes to it does not reach the editor and Save writes over it; opening another file drops the edit. Rejected for now: a draft per file and a stale mark, a larger change than the audit's bug.
     - Search hits are Tab stops (`role="button"`) as the file rows are, so Enter opens one.
+392. **Over Settings, Escape closes one layer at a time and Tab never leaves an open list behind** (T-0323; T-0318 audit #2, #3, #10, #18–#21).
+    - Escape closes what asks on top of Settings first (the Telegram warning, the restart, a theme's delete) and gives the focus back to what asked; Settings stays. Rejected: one Escape for all of it, which threw away the Settings the user was in.
+    - Tab with a list open (a font, a theme) closes it and goes on from the control that opened it, inside a modal too; an open colour picker keeps Tab among its own controls (it stays on `body`, rejected: moving it into the sheet, a change of structure). Escape in the picker focuses the swatch drawn again in place of the one it opened from, and closing Settings closes the picker.
+    - An opened screenshot takes the focus, and B does not mark a message behind any layer (`layersOpen`).
+    - Ctrl/Cmd+Shift+A switches once per press (the key's repeats do nothing); turned off behind Settings or a dialog it leaves the screen as it is.
