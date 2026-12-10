@@ -16,7 +16,7 @@ import { isLocalRepo } from '../../../shared/localRepo';
 import { branchPrOwned } from '../../../shared/prOwner';
 import { afterDependency, branchPrDue, cancelWhy, describeCancel, isQueued, moveQueued, pickBranchPr, stillToTake, type QueueMove } from '../../../shared/queue';
 import { describePick, rerunWorker, startWorker } from '../../../shared/routing';
-import { canStart, queueOrder, slotsUsed, waitStep, waitsForSlot } from '../../../shared/slots';
+import { busyElsewhere, canStart, queueOrder, slotsUsed, waitStep, waitsForLimit, waitsForSlot } from '../../../shared/slots';
 import { isStalled } from '../../../shared/stall';
 import { setStatus } from '../../../shared/taskStatus';
 import type { Task, Worker } from '../../../shared/types';
@@ -113,8 +113,7 @@ export function startLate(m: WorkerManager, task: Task, dep: Task | null = null)
     m.fillSlots();
   }, (e: Error) => {
     m.binding.delete(task.id);
-    unassigned(task, e.message);
-    m.fillSlots();
+    unassigned(m, task, e.message);
   });
 }
 
@@ -142,15 +141,18 @@ function waitUnassigned(task: Task, reason: 'slot' | 'limit') {
 
 /**
  * The task could not be handed to a Worker (its worktree failed, no such Worker): it failed, with the error.
- * Left queued it would wait for nothing.
+ * Left queued it would wait for nothing. The tasks waiting on it settle as for any failure (decision 92), and the
+ * slot it held is free again.
  */
-export function unassigned(task: Task, msg: string) {
+export function unassigned(m: WorkerManager, task: Task, msg: string) {
   if (task.status !== 'queued' && task.status !== 'blocked') return;
   task.status = 'failed';
   task.summary = oneLine(msg, 200);
   task.updatedAt = task.finishedAt = nowIso();
   store.event(t('ev.assignFailed', { title: task.title, msg: task.summary }), { k: 'startFailed', task: task.id, title: task.title }, { kind: 'error', ref: task.id });
   store.changed();
+  followUp(m, task);
+  m.fillSlots();
 }
 
 /** The PR that blocked tasks were waiting for was merged (or closed). */
@@ -163,12 +165,17 @@ export function onPrSettled(m: WorkerManager, doneTask: Task, merged: boolean) {
  * afterDependency says. Without this, a dependency that finished without a PR, or failed, would hold them forever.
  */
 export function followUp(m: WorkerManager, dep: Task) {
+  // GitHub is being asked for its branch's PR: that answer settles what waits on it (adoptBranchPr).
+  if (lookingUp.has(dep.id)) return;
   const waits = store.data.tasks.some((x) => x.status === 'blocked' && x.afterTaskId === dep.id);
   const repo = dep.repo ? store.repo(dep.repo) : null;
   if (waits && branchPrDue(dep, isLocalRepo(repo), m.branchChecked.has(dep.id))) return void adoptBranchPr(m, dep);
   const how = afterDependency(dep);
   if (how !== 'wait') settleBlocked(m, dep, how);
 }
+
+/** Tasks whose branch's PR GitHub is being asked for: nothing that waits on them starts meanwhile (T-0136). */
+const lookingUp = new Set<string>();
 
 /**
  * A code task finished with no PR known, and tasks wait on it: GitHub may know one its Worker opened without naming
@@ -181,7 +188,13 @@ async function adoptBranchPr(m: WorkerManager, dep: Task) {
   const cwd = w?.cwd ?? store.repo(dep.repo!)?.path;
   if (!cwd) return followUp(m, dep);
   const finish = dep.finishedAt;
-  const r = await run('gh', ['pr', 'list', '--head', dep.branch!, '--state', 'all', '--json', 'url,state,headRefName,isCrossRepository', '--limit', '10'], { cwd, env: ghEnv(), timeoutMs: 60_000 });
+  lookingUp.add(dep.id);
+  let r: Awaited<ReturnType<typeof run>>;
+  try {
+    r = await run('gh', ['pr', 'list', '--head', dep.branch!, '--state', 'all', '--json', 'url,state,headRefName,isCrossRepository', '--limit', '10'], { cwd, env: ghEnv(), timeoutMs: 60_000 });
+  } finally {
+    lookingUp.delete(dep.id);
+  }
   let list: unknown;
   try { list = r.code === 0 ? JSON.parse(r.stdout) : null; } catch { list = null; }
   const repo = store.repo(dep.repo!);
@@ -225,7 +238,8 @@ export function settleBlocked(m: WorkerManager, dep: Task, how: 'start' | 'cance
       continue;
     }
     const w = store.worker(task.workerId!)!;
-    const slot = hasSlot(m, w);
+    // A Worker still on another task (a review fix, say) takes this one once that ends (fillSlots).
+    const slot = hasSlot(m, w) && !busyElsewhere(store.data.tasks, w.id, task.id);
     if (!merged) store.pushUpdate(`${task.id} "${task.title}" (${w.id}) waited for ${dep.id}, which finished without a PR; it ${slot ? 'started' : 'now waits for a free Worker slot'}.`);
     if (!slot) {
       store.log(w.id, 'event', t(merged ? 'log.blockedMerged' : 'log.blockedDone', { id: dep.id }));
@@ -336,7 +350,8 @@ export function waitForSlot(m: WorkerManager, w: Worker, task: Task, msg?: strin
   task.status = 'queued';
   task.queueReason = 'slot';
   if (msg) m.held.set(w.id, [...(m.held.get(w.id) ?? []), msg]);
-  w.statusText = t('st.slotUntil');
+  // A Worker still on another task keeps saying what it does there.
+  if (!busyElsewhere(store.data.tasks, w.id, task.id)) w.statusText = t('st.slotUntil');
   store.log(w.id, 'event', t('log.slotWait', { n: slotsUsed(store.data.tasks), max: loadSettings().maxWorkers }));
   store.changed();
 }
@@ -418,11 +433,16 @@ export function fillSlots(m: WorkerManager) {
   for (const task of queueOrder(store.data.tasks, 'slot')) {
     if (!task.workerId) { if (slotFree(m)) startLate(m, task); continue; }
     const w = store.worker(task.workerId);
-    if (!w || !waitsForSlot(task) || !hasSlot(m, w)) continue;
+    if (!w || !waitsForSlot(task) || !hasSlot(m, w) || busyElsewhere(store.data.tasks, w.id, task.id)) continue;
     // Its worktree is made again first; the queue is filled again once it is there.
     if (w.status === 'archived') {
-      // Without its worktree the task cannot run: it fails once, rather than every time the queue is filled.
-      void restoreWorker(m, w).then((err) => (err === null ? m.fillSlots() : fail(m, w, task, err)));
+      // Once per restore, however often the queue is filled meanwhile.
+      if (m.unarchiving.has(w.id)) continue;
+      // Without its worktree the task cannot run: it fails once, unless it was cancelled or moved meanwhile.
+      void restoreWorker(m, w).then((err) => {
+        if (err === null) m.fillSlots();
+        else if (waitsForSlot(task) && task.workerId === w.id) fail(m, w, task, err);
+      });
       continue;
     }
     const s = m.ensureSession(w);
@@ -459,6 +479,15 @@ export function retryQueued(m: WorkerManager) {
   for (const task of queueOrder(store.data.tasks, 'limit')) {
     if (!task.workerId) { startLate(m, task); continue; }
     const w = store.worker(task.workerId);
+    // Archived while it waited: its worktree comes back first, and the queue is tried again then.
+    if (w?.status === 'archived') {
+      if (m.unarchiving.has(w.id)) continue;
+      void restoreWorker(m, w).then((err) => {
+        if (err === null) m.retryQueued();
+        else if (waitsForLimit(task) && task.workerId === w.id) fail(m, w, task, err);
+      });
+      continue;
+    }
     const s = w && m.ensureSession(w);
     if (!w || !s) continue;
     if (hasSlot(m, w)) deliver(m, w, s, [], task);
@@ -466,7 +495,8 @@ export function retryQueued(m: WorkerManager) {
   }
   for (const id of [...m.held.keys()]) {
     const w = store.worker(id);
-    if (!w) { m.held.delete(id); continue; }
+    // Archived since (archive drops them now; held before that change): no session is opened without a worktree.
+    if (!w || w.status === 'archived') { m.held.delete(id); continue; }
     // Held for a task that waits for a slot: they go out when it starts.
     const cur = m.currentTask(w);
     if (cur && waitsForSlot(cur)) continue;
