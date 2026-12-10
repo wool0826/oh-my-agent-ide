@@ -13,11 +13,11 @@ import { botMemory } from './memory';
 import { runScript, stopScripts } from './botRunner';
 import { botNote } from '../shared/bots';
 import {
-  EVERY_MIN, FAILS_ERROR, analysisGate, analysisPrompt, checkManifest, countAnalysis, flagged, lineDiff, nextWatchRun, normalizeOutput,
+  AT_ONCE, EVERY_MIN, FAILS_ERROR, analysisGate, analysisPrompt, checkManifest, countAnalysis, dueWatches, flagged, lineDiff, nextWatchRun, normalizeOutput,
   runtimeCommand, scriptEnv, scrubSecrets, shouldAnalyze, trimRuns, watchNote, type BotManifest, type WatchRun,
 } from '../shared/botWatch';
 import { diffCount, fileDiff } from '../shared/botBuild';
-import { isRunAt, outStamp, prunedOut, rollbackError, type RunOutput, type ScriptView } from '../shared/botRuns';
+import { isRunAt, outStamp, prunedOut, rollbackError, type RunOutput, type ScriptError, type ScriptView } from '../shared/botRuns';
 import { writeLines } from './stateFiles';
 import type { Bot, BotWatch } from '../shared/types';
 
@@ -47,8 +47,6 @@ const GUIDE = 'analyze.md';
 const VERSIONS_KEEP = 10;
 const OUT_KEEP = 40;
 const APPROVED = 'versions.json';
-/** Scripts running at once, over all bots. */
-const AT_ONCE = 2;
 
 const sha256 = (b: Buffer | string) => crypto.createHash('sha256').update(b).digest('hex');
 
@@ -107,6 +105,10 @@ const readText = (f: string) => { try { return fs.readFileSync(f, 'utf8'); } cat
 class BotWatches {
   private timer: NodeJS.Timeout | null = null;
   private running = new Set<string>();
+  /** Dry runs going on now; they take a slot of AT_ONCE as timer runs do. */
+  private trials = 0;
+  /** Removed bots whose run was still going: their folder is set aside when it ends (forget). */
+  private retired = new Map<string, string>();
   private hooks: WatchHooks | null = null;
 
   root() { return path.join(paths().home, 'bots'); }
@@ -126,20 +128,25 @@ class BotWatches {
     stopScripts();
   }
 
-  /** Starts each watch that is due: not paused, not changed since approval, not running, two at a time at most. */
+  /** Starts each watch that is due in the free slots (shared/botWatch.ts dueWatches). */
   tick(now = new Date()) {
-    for (const b of store.data.bots ?? []) {
-      const w = b.watch;
-      if (!w || b.paused || w.blocked || !w.nextRunAt || Date.parse(w.nextRunAt) > now.getTime()) continue;
-      if (this.running.has(b.id) || this.running.size >= AT_ONCE) continue;
-      void this.run(b.id, now);
-    }
+    for (const id of dueWatches(store.data.bots ?? [], now, this.running, this.free())) void this.run(id, now);
   }
 
-  /** Runs the bot's watch once now (its timer, or "Run now"); null when it has none or one is running. */
+  /** Script slots free now, of AT_ONCE over timer runs, Run now and dry runs (T-0321). */
+  private free(): number {
+    return AT_ONCE - this.running.size - this.trials;
+  }
+
+  /** Every slot is taken: Run now and a dry run are refused until one ends. */
+  busy(): boolean {
+    return this.free() <= 0;
+  }
+
+  /** Runs the bot's watch once now (its timer, or "Run now"); null when it has none, one is running or no slot is free. */
   async run(id: string, now = new Date()): Promise<WatchRun | null> {
     const b = (store.data.bots ?? []).find((x) => x.id === id);
-    if (!b?.watch || this.running.has(id)) return null;
+    if (!b?.watch || this.running.has(id) || this.busy()) return null;
     this.running.add(id);
     const w = b.watch;
     try {
@@ -153,6 +160,11 @@ class BotWatches {
       return null;
     } finally {
       this.running.delete(id);
+      const name = this.retired.get(id);
+      if (name) {
+        this.retired.delete(id);
+        this.setAside(id, name);
+      }
     }
   }
 
@@ -176,6 +188,8 @@ class BotWatches {
     const at = new Date().toISOString();
     // Each version's approval is kept by its folder, so an earlier one comes back only as it was approved.
     const approved = this.approvals(b.name);
+    // The version it replaces keeps its approval too (one installed before versions.json had none), for a rollback.
+    if (b.watch && !gone.includes(b.watch.version)) approved[String(b.watch.version)] ??= { sha256: b.watch.sha256, at: '' };
     for (const v of gone) delete approved[String(v)];
     approved[String(version)] = { sha256, at };
     writeLines(path.join(this.dir(b.name), APPROVED), [JSON.stringify(approved, null, 2)]);
@@ -196,17 +210,21 @@ class BotWatches {
     return this.install(id, dir);
   }
 
-  /** The Script tab's view of the bot's approved version; null without a watch, its error when its files cannot be read. */
-  script(id: string): ScriptView | { error: string } | null {
+  /**
+   * The Script tab's view of the bot's approved version; null without a watch. When its files cannot be read, the
+   * error with the kept versions, so one can still be rolled back to (T-0321).
+   */
+  script(id: string): ScriptView | ScriptError | null {
     const b = (store.data.bots ?? []).find((x) => x.id === id);
     if (!b?.watch) return null;
-    const d = this.draft(this.verDir(b.name, b.watch.version));
-    if ('error' in d) return d;
     const approved = this.approvals(b.name);
+    const versions = this.versions(b.name).reverse().map((v) => ({ v, at: approved[String(v)]?.at || null }));
+    const d = this.draft(this.verDir(b.name, b.watch.version));
+    if ('error' in d) return { error: d.error, version: b.watch.version, versions };
     const set = new Set(this.secretNames(id));
     return {
-      version: b.watch.version, sha256: b.watch.sha256, at: approved[String(b.watch.version)]?.at ?? null, manifest: d.manifest, files: d.files,
-      versions: this.versions(b.name).reverse().map((v) => ({ v, at: approved[String(v)]?.at ?? null })),
+      version: b.watch.version, sha256: b.watch.sha256, at: approved[String(b.watch.version)]?.at || null, manifest: d.manifest, files: d.files,
+      versions,
       secrets: d.manifest.secrets.map((name) => ({ name, set: set.has(name) })),
     };
   }
@@ -292,12 +310,35 @@ class BotWatches {
     this.saveSecrets(all);
   }
 
-  /** The bot is removed: its secrets go. Its folder (versions, history) stays, as its memory file does. */
-  forget(id: string) {
+  /**
+   * The bot is removed: its secrets go, and its folder (versions, runs, state) moves to bots/.removed/<name>-<id>, so
+   * a new bot of the same name starts at v1 with nothing of the old one's (T-0321). Throws when either cannot be done.
+   */
+  forget(id: string, name: string) {
+    // A run still going writes into the folder: it moves when that run ends.
+    if (this.running.has(id)) this.retired.set(id, name);
+    else this.setAside(id, name);
     const all = this.secrets(true);
     if (!all[id]) return;
     delete all[id];
     this.saveSecrets(all);
+  }
+
+  /** Moves a removed bot's folder aside; copied and then deleted when it cannot be moved (open elsewhere on Windows). */
+  private setAside(id: string, name: string) {
+    const from = this.dir(name);
+    if (!fs.existsSync(from)) return;
+    const to = path.join(this.root(), '.removed', `${name}-${id}`);
+    try {
+      fs.mkdirSync(path.dirname(to), { recursive: true });
+      fs.rmSync(to, { recursive: true, force: true });
+      try { fs.renameSync(from, to); } catch {
+        fs.cpSync(from, to, { recursive: true });
+        fs.rmSync(from, { recursive: true, force: true });
+      }
+    } catch (e) {
+      log.warn('removed bot folder not set aside', name, (e as Error).message);
+    }
   }
 
   /** A package folder's manifest and files as text (an empty guide left out), or why it is not one. */
@@ -367,8 +408,12 @@ class BotWatches {
     const m = pkg.manifest;
     const b = botId ? (store.data.bots ?? []).find((x) => x.id === botId) : undefined;
     const values = b && secrets ? this.storedValues(b.id, m.secrets) : {};
-    const work = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-bot-trial-'));
+    // The slot is taken right after the check, with no await between, so two calls never both get the last one.
+    if (this.busy()) return { error: t('bot.err.busy', { n: AT_ONCE }) };
+    this.trials++;
+    let work = '';
     try {
+      work = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-bot-trial-'));
       const stateDir = path.join(work, 'state');
       fs.mkdirSync(stateDir);
       // A copy of what an install copies: the script cannot change the files it came from (a staged proposal), and a
@@ -395,7 +440,8 @@ class BotWatches {
         analyze: base ? shouldAnalyze(m.analyzeWhen, { base, hash, flag: flagged(norm.json) }) : null,
       };
     } finally {
-      fs.rmSync(work, { recursive: true, force: true });
+      this.trials--;
+      if (work) fs.rmSync(work, { recursive: true, force: true });
     }
   }
 

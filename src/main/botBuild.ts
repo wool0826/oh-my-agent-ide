@@ -12,8 +12,8 @@ import { uid } from './util';
 import { askTool } from './agents/workers/permissions';
 import { needsPlan } from './agents/workerPrompt';
 import { insideDir } from '../shared/awayMode';
-import { BOT_DRY_RUN_TOOL, BOT_FILE_MAX, builderPrompt, builderTitle, proposalReply, proposalRows, proposeInput } from '../shared/botBuild';
-import { ALLOW, DENY, type BotProposal, type Task, type Worker } from '../shared/types';
+import { BOT_DRY_RUN_TOOL, BOT_FILE_MAX, builderPrompt, builderTitle, proposalListener, proposalReply, proposalRows, proposeInput } from '../shared/botBuild';
+import { ALLOW, DENY, type BotProposal, type Decision, type Task, type Worker } from '../shared/types';
 
 /**
  * The bot builder's two tools (T-0315, shared/botBuild.ts): a dry run of its draft package, and its proposal as a
@@ -84,8 +84,11 @@ export function makeProposal(dir: string, a: { name?: unknown; repo?: unknown; j
     return `Not proposed: ${'error' in shown ? shown.error : `${long!.name} is longer than ${BOT_FILE_MAX} characters, more than the card shows; make it shorter.`}`;
   }
   const sha256 = botWatch.digest(staged);
-  // One open proposal per bot: a newer one replaces it.
-  for (const d of store.data.decisions.filter((x) => x.source === 'bot' && x.status === 'pending' && x.bot?.name === input.name)) withdraw(d.id);
+  // One open proposal per bot: a newer one replaces it, and another proposer hears so (T-0321).
+  for (const d of store.data.decisions.filter((x) => x.source === 'bot' && x.status === 'pending' && x.bot?.name === input.name)) {
+    withdraw(d.id);
+    if (d.workerId && d.workerId !== by.workerId) tellProposer(d, `[Bot approval] Your proposal of ${input.name} v${d.bot!.version} was replaced by a newer one${by.workerId ? ` from ${by.workerId}` : ''}; the user no longer sees it.`);
+  }
   const cut = (s: string) => (s.length > BOT_FILE_MAX ? `${s.slice(0, BOT_FILE_MAX)}\n…` : s);
   const kept = input.botId ? botWatch.secretNames(input.botId) : [];
   const version = botWatch.nextVersion(input.name);
@@ -113,17 +116,34 @@ const PROPOSE_ERRORS: Record<string, string> = {
   bot: 'no bot has that name.',
 };
 
+/** The answer goes to the Worker that proposed, or to the Dispatcher when that Worker moved on (proposalListener). */
+function tellProposer(d: Decision, text: string) {
+  const w = d.workerId ? store.worker(d.workerId) ?? null : null;
+  if (w && proposalListener(w, workers.currentTask(w)?.id ?? null, d.taskId) === 'worker') {
+    workers.send(w.id, 'dispatcher', text).catch((e) => log.warn('bot approval not sent', (e as Error).message));
+    return;
+  }
+  store.pushUpdate(`An answer for ${d.workerId ?? 'a bot builder'} (${d.taskId ?? 'no task'}), which has moved on: ${text}`);
+}
+
 /** The staged copy is still what the card showed. */
 function unchanged(p: BotProposal): boolean {
   try { return !!p.sha256 && botWatch.digest(p.dir) === p.sha256; } catch { return false; }
 }
 
-/** Approved: the bot (made now when it is new) gets the staged copy as its next version. Throws when it cannot. */
+/**
+ * Approved: the bot (made now when it is new) gets the staged copy as its next version. Throws when it cannot, with
+ * a reason for the builder, in English (T-0321).
+ */
 function install(p: BotProposal): number {
-  if (!unchanged(p)) throw new Error(t('bot.err.proposalChanged'));
+  if (!unchanged(p)) throw new Error('the proposed files changed after the card was made');
   const id = p.botId;
-  if (id && !bots.get(id)) throw new Error(t('err.noItem'));
+  const b = id ? bots.get(id) : undefined;
+  if (id && !b) throw new Error(`the bot ${p.name} was removed while the card waited`);
+  // The card compared with the version in use then; one rolled back or replaced since would get files it never showed.
+  if (b && (b.watch?.version ?? null) !== p.from) throw new Error(`${p.name} is at ${b.watch ? `v${b.watch.version}` : 'no version'} now, not the v${p.from} the card compared with`);
   if (id) return botWatch.install(id, p.dir).version;
+  if (bots.list().some((x) => x.name === p.name)) throw new Error(`a bot named ${p.name} was made while the card waited; propose with bot: "${p.name}"`);
   const made = bots.add({ name: p.name, repo: p.repo, job: p.job, permission: 'auto', telegram: true, template: 'custom', triggers: [] }).id;
   try {
     const v = botWatch.install(made, p.dir).version;
@@ -146,12 +166,12 @@ export function startBotBuild() {
     if (approved) {
       try { p.installed = install(p); } catch (e) { p.error = (e as Error).message; log.warn('bot proposal not installed', p.name, p.error); }
     }
-    if (botWatch.isStaged(p.dir)) fs.rmSync(p.dir, { recursive: true, force: true });
+    // A copy that cannot go now (a folder open elsewhere on Windows) is swept at the next start; the answer still goes.
+    try { if (botWatch.isStaged(p.dir)) fs.rmSync(p.dir, { recursive: true, force: true }); } catch (e) { log.warn('staged proposal not removed', p.dir, (e as Error).message); }
     store.changed();
     if (!answered || !d.workerId) return;
     const reason = approved || d.answer === DENY ? null : d.answer;
-    const text = proposalReply({ name: p.name, version: p.installed ?? p.version, approved, reason, error: p.error });
-    workers.send(d.workerId, 'dispatcher', text).catch((e) => log.warn('bot approval not sent', (e as Error).message));
+    tellProposer(d, proposalReply({ name: p.name, version: p.installed ?? p.version, approved, reason, error: p.error }));
   });
 }
 
