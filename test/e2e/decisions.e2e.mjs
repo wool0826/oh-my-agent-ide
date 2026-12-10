@@ -257,6 +257,23 @@ flow('the tray floats over the conversation: the thread keeps its height and pla
   assert.ok(gone.last <= composer && composer - gone.last <= 60, `the last message just above the composer, no empty space: ${gone.last} vs ${composer}`);
 });
 
+flow('with the dock open the thread keeps no room for the tray, so a reader a little above the end stays there when something new comes (T-0323)', { env: { OMA_PTY: '0' } }, async (app) => {
+  await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  const long = Array.from({ length: 12 }, (_, i) => `@fake say Answer ${i + 1}: ${'a long line of text that takes room. '.repeat(6)}`);
+  await app.say([...long, '@fake task - Pick a side', '@@fake ask Which side? | Left | Right', '@@fake result Picked.', '@fake wait 10000', '@fake say Late one.'].join('\n'));
+  await app.until("!!document.querySelector('#chat-tray.open .dec')", 'the tray open with the card', 20_000);
+  await app.until("parseFloat(document.querySelector('#chat-thread').parentElement.style.getPropertyValue('--tray-room')) > 100", 'room kept for the tray');
+  await app.click('#chat-tm');
+  await app.until("document.querySelector('#chat-thread').parentElement.classList.contains('dock-open') && !document.querySelector('#dock').getAnimations({ subtree: true }).length", 'the dock open and settled');
+  // 120px above the end: past the 80px that counts as at the end, inside the tray's room the thread no longer keeps.
+  const top = await app.evaluate("const th = document.querySelector('#chat-thread'); th.scrollTop = th.scrollHeight - th.clientHeight - 120; return Math.round(th.scrollTop);");
+  // The user's own message holds the script, so only the Dispatcher's answers count.
+  const late = "[...document.querySelectorAll('#chat-thread .bub.ai')].some((b) => b.innerText.includes('Late one.'))";
+  assert.equal(await app.evaluate(late), false, 'the late answer is still to come');
+  await app.until(late, 'the late answer', 20_000);
+  assert.ok(Math.abs(await app.evaluate("Math.round(document.querySelector('#chat-thread').scrollTop)") - top) <= 2, 'the reader stays where they were');
+});
+
 flow('a question is answered with one of its options', {}, async (app) => {
   await app.say('@fake task - Split or not\n@@fake ask Split the PR in two? | Split | Keep as one\n@@fake result Went with the answer.');
   await app.until(`!!document.querySelector('${answer('Split')}')`, 'the question card with its options');
@@ -450,6 +467,35 @@ flow('a plan waits for approval before the work goes on', {}, async (app) => {
   const t = task(await app.state(), 'Plan the change');
   assert.match(await app.workerLog(t.workerId), /Plan approved\./);
   assert.deepEqual(t.plan.doc.steps.map((s) => s.title), ['Rename']);
+});
+
+flow("a plan card in a Worker's tray opens its text there with ids of its own, its risk badge is a Tab stop once selected, and a failed answer turns its buttons back on (T-0323)", {}, async (app) => {
+  await app.say('@fake task - Plan the rename\n@@fake plan WHAT: rename the field\\nHOW: one commit\\nRISK: a caller is missed\\nOUTPUT: a PR\\n\\n## Steps\\n### 1. Rename\\n- Files: a.ts\\n- Change: the field\n@@fake result Renamed.');
+  const CARD = `${DEC}.plan`;
+  await app.until(`!!document.querySelector('${CARD} .pb-badge')`, 'the plan card with its risk badge');
+  // Not selected, the badge is out of the Tab order; selected in place (the same element), it is in it.
+  assert.equal(await app.evaluate(`const c = document.querySelector('${CARD}'); c.__kept = 1; return c.querySelector('.pb-badge').getAttribute('tabindex');`), '-1');
+  await app.evaluate(`document.querySelector('${CARD}').focus(); return 1;`);
+  await app.key('Enter', 'Enter', 13);
+  await app.until(`document.querySelector('${CARD}').classList.contains('sel')`, 'the card selected');
+  assert.deepEqual(await app.evaluate(`const c = document.querySelector('${CARD}'); return [c.__kept, c.querySelector('.pb-badge').getAttribute('tabindex')];`), [1, null]);
+  // In the Worker's tray the plan's text opens at once, the focus stays on its button, and each tray's ids are its own.
+  await app.click(`${CARD} [data-action="open-worker"]`);
+  await app.until("!!document.querySelector('#ws-tray .dec.plan [data-action=\"plan-toggle\"]')", "the plan in the Worker's tray");
+  await app.click('#ws-tray [data-action="plan-toggle"]');
+  await app.until("!!document.querySelector('#ws-tray .plan-md')", "the plan's text open in the Worker's tray");
+  const ids = await app.evaluate(`const md = [...document.querySelectorAll('.plan-md')].map((x) => x.id);
+    return { focus: !!document.activeElement?.closest('#ws-tray') && document.activeElement.dataset.action === 'plan-toggle', unique: new Set(md).size === md.length,
+      own: [...document.querySelectorAll('[data-action="plan-toggle"][aria-controls]')].every((b) => { const el = document.getElementById(b.getAttribute('aria-controls')); return !el || b.closest('.dec').contains(el); }) };`);
+  assert.deepEqual(ids, { focus: true, unique: true, own: true });
+  // The answer fails: an error, and the card's buttons work again.
+  await app.evaluate("await window.ide.call('e2e:failNext', 'decision:answer'); return 1;");
+  const allow = '#ws-tray [data-action="answer"][data-val="allow"]';
+  await app.click(allow);
+  await app.until("[...document.querySelectorAll('#toasts .toast')].some((x) => x.innerText.includes('failed'))", 'the error toast');
+  await app.until(`document.querySelector('${allow}')?.disabled === false`, 'the buttons on again');
+  await app.click(allow);
+  await app.until("const s = await window.ide.call('state'); return !s.decisions.some((d) => d.status === 'pending');", 'the plan approved');
 });
 
 flow('a structured plan card badges its questions, files and size, and opens a step to its files, change, reason and test', {}, async (app) => {

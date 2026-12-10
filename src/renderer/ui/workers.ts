@@ -493,20 +493,32 @@ export async function olderLog(id: string) {
   if (ui.view === 'worker' && ui.wOpen && ui.wSel === id && ui.wTab === 'chat') renderSession(false, true);
 }
 
+/** Each jump to a message (a search hit, a bookmark; chat or Worker) takes the next number: a later one overtakes it. */
+let jumps = 0;
+export const newJump = () => ++jumps;
+export const jumpLive = (n: number) => n === jumps;
+
 /**
  * Opens a Worker's conversation with line `at` of its log drawn: the pages before the one loaded come in until the
- * line's own is in (at most 80). Older pages above it wait until the user scrolls up. The line's element, or null.
+ * line's own is in (at most 80). Older pages above it wait until the user scrolls up. The line's element, or null;
+ * 'left' when another jump started or the user went elsewhere while the pages came (T-0323).
  */
-export async function showLogLine(id: string, at: number): Promise<HTMLElement | null> {
+export async function showLogLine(id: string, at: number, n = newJump()): Promise<HTMLElement | null | 'left'> {
   holdTop($('#ws-thread'));
   go({ view: 'worker', wSel: id, wOpen: true, wTab: 'chat' });
+  const here = () => jumpLive(n) && ui.view === 'worker' && ui.wSel === id && ui.wTab === 'chat';
   await logLoaded(id);
+  if (!here()) return 'left';
   // A page already being loaded (the user scrolled up) is waited for, not taken for the start of the log.
   for (let i = 0; i < 80 && (ui.logFrom.get(id) ?? 0) > at; i++) {
-    if (ui.loadingOlder.has(id)) { await new Promise((r) => setTimeout(r, 50)); continue; }
-    const from = ui.logFrom.get(id);
-    await olderLog(id);
-    if (ui.logFrom.get(id) === from && !ui.loadingOlder.has(id)) break;
+    if (ui.loadingOlder.has(id)) await new Promise((r) => setTimeout(r, 50));
+    else {
+      const from = ui.logFrom.get(id);
+      await olderLog(id);
+      if (!here()) return 'left';
+      if (ui.logFrom.get(id) === from && !ui.loadingOlder.has(id)) break;
+    }
+    if (!here()) return 'left';
   }
   return $('#ws-thread').querySelector<HTMLElement>(`[data-msg="log:${at}"]`);
 }
@@ -580,6 +592,8 @@ export function runHtml(w: Worker) {
 
 /** What the Worker's tray last drew, so a state change that leaves its cards alone keeps them (and their focus). */
 let wsTrayDrawn = '';
+/** The next draw of the Worker's tray is a real one, even with the same html (an answer that failed, T-0323). */
+export const forgetWsTray = () => { wsTrayDrawn = ''; };
 
 /**
  * The tray over the Worker composer (T-0254, option C): the Worker's open decisions, whole, grown up from the

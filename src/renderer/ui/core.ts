@@ -975,7 +975,9 @@ function placePieces(th: HTMLElement, pieces: string[]) {
 /** A thread's scroll box with the space kept under it for the decision tray floating over its end (ui/tray.ts). */
 export function threadView(th: HTMLElement): ThreadView {
   const px = (name: string) => parseFloat(th.parentElement?.style.getPropertyValue(name) ?? '') || 0;
-  return { scrollHeight: th.scrollHeight, scrollTop: th.scrollTop, clientHeight: th.clientHeight, room: px('--tray-room'), tray: px('--tray-at') };
+  // With the dock open the thread keeps no room under its end (styles.css .dock-open > .thread) (T-0323).
+  const room = th.parentElement?.classList.contains('dock-open') ? 0 : px('--tray-room');
+  return { scrollHeight: th.scrollHeight, scrollTop: th.scrollTop, clientHeight: th.clientHeight, room, tray: px('--tray-at') };
 }
 
 /**
