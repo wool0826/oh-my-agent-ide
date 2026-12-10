@@ -1,0 +1,155 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  analysisGate, analysisPrompt, checkManifest, countAnalysis, flagged, lineDiff, nextWatchRun, normalizeOutput, runtimeCommand, scriptEnv,
+  scrubSecrets, shouldAnalyze, trimRuns, watchTrouble, RUNS_KEEP, type BotManifest,
+} from '../src/shared/botWatch';
+import { botState } from '../src/shared/bots';
+import { dayKey } from '../src/shared/automations';
+
+const ok = (raw: unknown): BotManifest => {
+  const r = checkManifest(raw);
+  if ('error' in r) throw new Error(r.error);
+  return r.manifest;
+};
+const err = (raw: unknown) => {
+  const r = checkManifest(raw);
+  return 'error' in r ? r.error : null;
+};
+
+test('botWatch: a manifest gets its defaults and keeps what it says', () => {
+  assert.deepEqual(ok({ script: 'collect.js', every: 15 }), {
+    script: 'collect.js', runtime: 'node', every: 15, timeoutSec: 60, maxOutputKb: 256, analyzeWhen: 'changed', ignore: [], secrets: [],
+    github: false, analyst: 'worker', model: '', maxAnalysesPerDay: 6, cooldownMin: 30,
+  });
+  const m = ok({ script: 'c.py', runtime: 'python', every: 5, timeoutSec: 600, analyzeWhen: 'flag', ignore: ['at', 'items.*.age'], secrets: ['API_TOKEN'], github: true, analyst: 'dispatcher', model: 'claude-sonnet-5-5', cooldownMin: 0 });
+  assert.deepEqual([m.runtime, m.analyzeWhen, m.ignore, m.secrets, m.github, m.analyst, m.model, m.cooldownMin], ['python', 'flag', ['at', 'items.*.age'], ['API_TOKEN'], true, 'dispatcher', 'claude-sonnet-5-5', 0]);
+});
+
+test('botWatch: a manifest out of bounds is refused with the field first, not clamped', () => {
+  assert.match(err(null)!, /^bot\.json/);
+  assert.match(err({ every: 15 })!, /^script/);
+  assert.match(err({ script: '../x.js', every: 15 })!, /^script/);
+  assert.match(err({ script: 'sub/x.js', every: 15 })!, /^script/);
+  assert.match(err({ script: 'x.py', every: 15 })!, /^script: a node script/);
+  assert.match(err({ script: 'x.js' })!, /^every/);
+  assert.match(err({ script: 'x.js', every: 4 })!, /^every/);
+  assert.match(err({ script: 'x.js', every: 2.5 })!, /^every/);
+  assert.match(err({ script: 'x.js', every: 15, timeoutSec: 601 })!, /^timeoutSec/);
+  assert.match(err({ script: 'x.js', every: 15, runtime: 'ruby' })!, /^runtime/);
+  assert.match(err({ script: 'x.js', every: 15, analyzeWhen: 'sometimes' })!, /^analyzeWhen/);
+  assert.match(err({ script: 'x.js', every: 15, secrets: ['PATH'] })!, /^secrets/);
+  assert.match(err({ script: 'x.js', every: 15, secrets: ['OMA_STATE'] })!, /^secrets/);
+  assert.match(err({ script: 'x.js', every: 15, secrets: ['lower'] })!, /^secrets/);
+  assert.match(err({ script: 'x.js', every: 15, secrets: ['A_B', 'A_B'] })!, /^secrets: each/);
+  assert.match(err({ script: 'x.js', every: 15, ignore: ['a..b'] })!, /^ignore/);
+  assert.match(err({ script: 'x.js', every: 15, github: 'yes' })!, /^github/);
+  assert.match(err({ script: 'x.js', every: 15, model: 'a b' })!, /^model/);
+});
+
+test('botWatch: JSON output is compared without its ignored paths and with its keys sorted', () => {
+  const a = normalizeOutput('{"b":1,"at":"10:00","items":[{"id":1,"age":3}]}', ['at', 'items.*.age']);
+  const b = normalizeOutput('\uFEFF{ "items": [{ "age": 9, "id": 1 }], "at": "10:05", "b": 1 }\r\n', ['at', 'items.*.age']);
+  assert.equal(a.text, b.text);
+  assert.equal(a.text, '{\n  "b": 1,\n  "items": [\n    {\n      "id": 1\n    }\n  ]\n}');
+  assert.deepEqual(a.json, { b: 1, items: [{ id: 1 }] });
+});
+
+test('botWatch: text output is compared without Windows line ends or trailing spaces', () => {
+  assert.deepEqual(normalizeOutput('one  \r\ntwo\r\n\r\n'), { text: 'one\ntwo', json: undefined });
+  // Looks like JSON but is not: compared as text.
+  assert.equal(normalizeOutput('{not json').text, '{not json');
+});
+
+test('botWatch: the first run only sets the base; then the manifest decides', () => {
+  assert.equal(shouldAnalyze('always', { base: null, hash: 'h', flag: true }), false);
+  assert.equal(shouldAnalyze('changed', { base: 'h', hash: 'h', flag: false }), false);
+  assert.equal(shouldAnalyze('changed', { base: 'h', hash: 'g', flag: false }), true);
+  assert.equal(shouldAnalyze('always', { base: 'h', hash: 'h', flag: false }), true);
+  assert.equal(shouldAnalyze('flag', { base: 'h', hash: 'g', flag: false }), false);
+  assert.equal(shouldAnalyze('flag', { base: 'h', hash: 'h', flag: true }), true);
+  // A flag held back by the gate is still owed on the next run.
+  assert.equal(shouldAnalyze('flag', { base: 'h', hash: 'h', flag: false, pending: true }), true);
+  assert.equal(flagged({ notify: true }), true);
+  assert.equal(flagged({ notify: 'yes' }), false);
+  assert.equal(flagged([{ notify: true }]), false);
+});
+
+test('botWatch: an analysis waits for the cooldown and stops at the day\'s limit', () => {
+  const now = new Date(2026, 11, 10, 12, 0);
+  const m = { maxAnalysesPerDay: 2, cooldownMin: 30 };
+  assert.equal(analysisGate({}, m, now), 'go');
+  assert.equal(analysisGate({ lastAnalysisAt: new Date(now.getTime() - 29 * 60_000).toISOString() }, m, now), 'cooldown');
+  assert.equal(analysisGate({ lastAnalysisAt: new Date(now.getTime() - 30 * 60_000).toISOString() }, m, now), 'go');
+  assert.equal(analysisGate({ analyses: { day: dayKey(now), n: 2 } }, m, now), 'cap');
+  // Yesterday's count does not hold today back.
+  assert.equal(analysisGate({ analyses: { day: '2026-12-09', n: 2 } }, m, now), 'go');
+  assert.deepEqual(countAnalysis({ analyses: { day: '2026-12-09', n: 2 } }, now), { day: dayKey(now), n: 1 });
+  assert.deepEqual(countAnalysis({ analyses: { day: dayKey(now), n: 1 } }, now), { day: dayKey(now), n: 2 });
+});
+
+test('botWatch: the diff names lines only before and only now, repeated lines counted, and is cut at its size', () => {
+  assert.equal(lineDiff('a\nb\nb\nc', 'a\nb\nc\nd'), '- b\n+ d');
+  assert.equal(lineDiff('', 'x'), '+ x');
+  assert.equal(lineDiff('same', 'same'), '');
+  const long = lineDiff('', Array.from({ length: 100 }, (_, i) => `line ${i}`).join('\n'), 50);
+  assert.match(long, /^\+ line 0\n\+ line 1\n\+ line 2\n\+ line 3\n\+ line 4\n… 95 more lines$/);
+});
+
+test('botWatch: secrets are hidden wherever they show, longest first, short ones left', () => {
+  assert.equal(scrubSecrets('token=abcd1234 and abcd1234x, abc', ['abcd1234', 'abcd1234x', 'abc']), 'token=*** and ***, abc');
+  assert.equal(scrubSecrets('nothing', []), 'nothing');
+});
+
+test('botWatch: a script keeps only the allowed environment names, and what the run adds', () => {
+  const env = scriptEnv({ Path: 'C:\\bin', HOME: '/h', ANTHROPIC_API_KEY: 'k', GH_TOKEN: 'g', HTTPS_PROXY: 'p', SystemRoot: 'C:\\Windows', X: undefined }, { OMA_STATE: '/s', API_TOKEN: 't' });
+  assert.deepEqual(env, { Path: 'C:\\bin', HOME: '/h', HTTPS_PROXY: 'p', SystemRoot: 'C:\\Windows', OMA_STATE: '/s', API_TOKEN: 't' });
+});
+
+test('botWatch: node runs on the app\'s own Electron, the others from the PATH with no shell', () => {
+  const o = { execPath: '/app/electron', platform: 'darwin', pwsh: null };
+  assert.deepEqual(runtimeCommand('node', 'c.js', o), { cmd: '/app/electron', args: ['c.js'], env: { ELECTRON_RUN_AS_NODE: '1' } });
+  assert.equal(runtimeCommand('python', 'c.py', o).cmd, 'python3');
+  assert.equal(runtimeCommand('python', 'c.py', { ...o, platform: 'win32' }).cmd, 'python');
+  assert.equal(runtimeCommand('pwsh', 'c.ps1', { ...o, platform: 'win32' }).cmd, 'powershell.exe');
+  assert.equal(runtimeCommand('pwsh', 'c.ps1', { ...o, platform: 'win32', pwsh: 'C:\\pwsh.exe' }).cmd, 'C:\\pwsh.exe');
+  assert.deepEqual(runtimeCommand('pwsh', 'c.ps1', o).args.slice(-2), ['-File', 'c.ps1']);
+  assert.deepEqual(runtimeCommand('bash', 'c.sh', o), { cmd: 'bash', args: ['c.sh'], env: {} });
+});
+
+test('botWatch: failures in a row push the next run back, up to an hour, never sooner than its interval', () => {
+  const now = new Date('2026-12-10T00:00:00Z');
+  const after = (every: number, fails: number) => (Date.parse(nextWatchRun(every, fails, now)) - now.getTime()) / 60_000;
+  assert.equal(after(15, 0), 15);
+  assert.equal(after(15, 1), 30);
+  assert.equal(after(15, 3), 60);
+  assert.equal(after(90, 2), 90);
+});
+
+test('botWatch: the history keeps the last runs of the past week once it grows too long', () => {
+  const now = new Date('2026-12-10T00:00:00Z');
+  const line = (daysAgo: number) => JSON.stringify({ at: new Date(now.getTime() - daysAgo * 86_400_000).toISOString() });
+  assert.equal(trimRuns(Array.from({ length: RUNS_KEEP + 100 }, () => line(0)), now), null);
+  const lines = [...Array.from({ length: 300 }, () => line(9)), ...Array.from({ length: 400 }, () => line(8)), ...Array.from({ length: 300 }, () => line(1))];
+  const kept = trimRuns(lines, now)!;
+  assert.equal(kept.length, 300);
+});
+
+test('botWatch: a watch whose files changed or that keeps failing shows on the bot\'s dot', () => {
+  const home = { needs: [], progress: [], waiting: [] };
+  assert.equal(watchTrouble(undefined), null);
+  assert.equal(watchTrouble({ fails: 2 }), null);
+  assert.equal(botState({ paused: false, watch: { version: 1, sha256: 'x', nextRunAt: null, fails: 3 } }, home), 'error');
+  assert.equal(botState({ paused: false, watch: { version: 1, sha256: 'x', nextRunAt: null, blocked: true, fails: 3 } }, home), 'approval');
+  assert.equal(botState({ paused: true, watch: { version: 1, sha256: 'x', nextRunAt: null, blocked: true } }, home), 'paused');
+});
+
+test('botWatch: the analysis task is told the guide, the change, where the output is and not to change code', () => {
+  const p = analysisPrompt({ bot: { name: 'status', repo: '', job: 'Watch the status page.' }, guide: 'Only outages matter.', diff: '+ "down": true', outFile: '/o/new.txt', baseFile: '/o/base.txt', memory: '', why: 'changed', truncated: true });
+  assert.match(p, /^\[Bot: status\] .*Its output changed/);
+  assert.match(p, /Repository: \(none\)/);
+  assert.match(p, /Only outages matter\./);
+  assert.match(p, /\+ "down": true/);
+  assert.match(p, /\/o\/new\.txt \(cut at the size limit\).*\/o\/base\.txt/);
+  assert.match(p, /tell_dispatcher/);
+});

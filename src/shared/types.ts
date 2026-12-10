@@ -704,6 +704,30 @@ export interface Bot {
   paused: boolean;
   template: BotTemplateId;
   createdAt: string;
+  /** Its script watch (T-0312, shared/botWatch.ts); none for a bot that only has triggers. */
+  watch?: BotWatch;
+}
+
+/**
+ * A bot's script watch (T-0312): the approved package folder bots/<name>/v<version> in the IDE home, its hash, and
+ * how its runs go. Secret values are not here (main/botWatch.ts keeps them apart, encrypted).
+ */
+export interface BotWatch {
+  version: number;
+  /** sha256 of the folder's manifest, script and analysis guide as approved: other files are not run. */
+  sha256: string;
+  nextRunAt: string | null;
+  lastRunAt?: string | null;
+  /** The output's hash at the last analysis (or the first run): what a change is measured against. */
+  baseHash?: string | null;
+  /** Runs failed in a row. */
+  fails?: number;
+  /** The files no longer match the approved hash: not run until a version is approved again. */
+  blocked?: boolean;
+  /** Something to analyze waits for the cooldown or the next day. */
+  pending?: boolean;
+  analyses?: { day: string; n: number };
+  lastAnalysisAt?: string | null;
 }
 
 /** A repository's run command going in a Worker's worktree, or its last output once it ended. */

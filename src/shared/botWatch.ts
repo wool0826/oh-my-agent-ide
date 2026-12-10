@@ -1,0 +1,327 @@
+// A bot's script watch (T-0312): the approved script of a bot runs on a timer, its output is compared with what the
+// last analysis saw, and only a change (or what the manifest asks for) is handed on to be analyzed the way the user's
+// analysis guide says. Pure: main runs the script and keeps the files (main/botRunner.ts, main/botWatch.ts).
+
+import { dayKey } from './automations';
+import type { Bot, BotWatch } from './types';
+
+/* ---------- the manifest (bot.json) ---------- */
+
+export type BotRuntime = 'node' | 'python' | 'pwsh' | 'bash';
+/** changed: the output differs from what the last analysis saw; always: every run; flag: the output says "notify": true. */
+export type AnalyzeWhen = 'changed' | 'always' | 'flag';
+/** Who reads a change: a Worker task the app makes (no Dispatcher turn), or the Dispatcher as a bot run. */
+export type Analyst = 'worker' | 'dispatcher';
+
+export interface BotManifest {
+  /** The script's file name in the package folder. */
+  script: string;
+  runtime: BotRuntime;
+  /** Minutes between runs. */
+  every: number;
+  timeoutSec: number;
+  maxOutputKb: number;
+  analyzeWhen: AnalyzeWhen;
+  /** JSON paths left out of the comparison ("a.b", "*" for each item or key): times, counters. */
+  ignore: string[];
+  /** Names of the secrets the script reads from its environment; their values are kept by the app. */
+  secrets: string[];
+  /** The script calls gh: it gets the app's GitHub host setting. */
+  github: boolean;
+  analyst: Analyst;
+  /** The analysis Worker's model id; '' for the Worker model in Settings. */
+  model: string;
+  maxAnalysesPerDay: number;
+  cooldownMin: number;
+}
+
+/** File endings each runtime runs. */
+export const RUNTIME_EXT: Record<BotRuntime, readonly string[]> = { node: ['.js', '.mjs', '.cjs'], python: ['.py'], pwsh: ['.ps1'], bash: ['.sh'] };
+
+/** Whole-number fields: [lowest, highest, default (null: required)]. */
+const NUMBERS = {
+  every: [5, 1440, null],
+  timeoutSec: [5, 600, 60],
+  maxOutputKb: [1, 2048, 256],
+  maxAnalysesPerDay: [1, 24, 6],
+  cooldownMin: [0, 1440, 30],
+} as const satisfies Record<string, readonly [number, number, number | null]>;
+
+export const IGNORE_MAX = 20;
+export const SECRETS_MAX = 10;
+/** Names a secret cannot take: what the app sets itself, or what changes how a program starts. */
+const RESERVED = /^(OMA_\w*|PATH|PATHEXT|HOME|USERPROFILE|TEMP|TMP|TMPDIR|SYSTEMROOT|WINDIR|COMSPEC|ELECTRON_\w*|NODE_OPTIONS|NODE_PATH|PYTHON\w*|LD_\w*|DYLD_\w*|GH_HOST)$/;
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/**
+ * The manifest as the app runs it, or what is wrong with it (said to the builder Worker, so in English, field first).
+ * Numbers out of range are refused rather than clamped, so what was approved is what runs.
+ */
+export function checkManifest(raw: unknown): { manifest: BotManifest } | { error: string } {
+  if (!isObj(raw)) return { error: 'bot.json: not a JSON object' };
+  const runtime = (raw.runtime ?? 'node') as BotRuntime;
+  if (!Object.hasOwn(RUNTIME_EXT, runtime)) return { error: 'runtime: one of node, python, pwsh, bash' };
+  const script = typeof raw.script === 'string' ? raw.script.trim() : '';
+  if (!script || /[\\/]/.test(script) || script.startsWith('.') || script.length > 64) return { error: 'script: a file name in the bot folder, no path' };
+  if (!RUNTIME_EXT[runtime].some((e) => script.toLowerCase().endsWith(e))) return { error: `script: a ${runtime} script ends in ${RUNTIME_EXT[runtime].join(', ')}` };
+  const nums: Partial<Record<keyof typeof NUMBERS, number>> = {};
+  for (const [k, [lo, hi, def]] of Object.entries(NUMBERS) as [keyof typeof NUMBERS, readonly [number, number, number | null]][]) {
+    const v = raw[k] ?? def;
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < lo || v > hi) return { error: `${k}: a whole number from ${lo} to ${hi}` };
+    nums[k] = v;
+  }
+  const when = raw.analyzeWhen ?? 'changed';
+  if (when !== 'changed' && when !== 'always' && when !== 'flag') return { error: 'analyzeWhen: changed, always or flag' };
+  const analyst = raw.analyst ?? 'worker';
+  if (analyst !== 'worker' && analyst !== 'dispatcher') return { error: 'analyst: worker or dispatcher' };
+  const ignore = raw.ignore ?? [];
+  if (!Array.isArray(ignore) || ignore.length > IGNORE_MAX || !ignore.every((p) => typeof p === 'string' && /^[^.\s]+(\.[^.\s]+)*$/.test(p))) {
+    return { error: `ignore: up to ${IGNORE_MAX} paths like "a.b" or "items.*.age"` };
+  }
+  const secrets = raw.secrets ?? [];
+  if (!Array.isArray(secrets) || secrets.length > SECRETS_MAX || !secrets.every((s) => typeof s === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(s) && !RESERVED.test(s))) {
+    return { error: `secrets: up to ${SECRETS_MAX} upper-case environment names, not PATH, HOME, OMA_… or other names the system uses` };
+  }
+  if (new Set(secrets).size !== secrets.length) return { error: 'secrets: each name once' };
+  const model = raw.model ?? '';
+  if (typeof model !== 'string' || !/^[\w.:[\]-]{0,80}$/.test(model)) return { error: 'model: a model id or ""' };
+  if (raw.github !== undefined && typeof raw.github !== 'boolean') return { error: 'github: true or false' };
+  return {
+    manifest: {
+      script, runtime, every: nums.every!, timeoutSec: nums.timeoutSec!, maxOutputKb: nums.maxOutputKb!, analyzeWhen: when, ignore: ignore as string[],
+      secrets: secrets as string[], github: raw.github === true, analyst, model, maxAnalysesPerDay: nums.maxAnalysesPerDay!, cooldownMin: nums.cooldownMin!,
+    },
+  };
+}
+
+/* ---------- comparing outputs ---------- */
+
+function drop(v: unknown, path: readonly string[]): unknown {
+  if (!path.length) return v;
+  const [head, ...rest] = path;
+  if (Array.isArray(v)) {
+    if (head !== '*') return v;
+    return rest.length ? v.map((x) => drop(x, rest)) : [];
+  }
+  if (!isObj(v)) return v;
+  const out: Record<string, unknown> = {};
+  for (const [k, x] of Object.entries(v)) {
+    if (head !== '*' && k !== head) out[k] = x;
+    else if (rest.length) out[k] = drop(x, rest);
+  }
+  return out;
+}
+
+function sorted(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(sorted);
+  if (!isObj(v)) return v;
+  return Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])]));
+}
+
+/**
+ * The output as it is compared: JSON without the ignored paths, keys sorted, one value a line (so a line diff says
+ * what changed); other text with Windows line ends, trailing spaces and blank lines at the end taken off. `json` is
+ * the parsed output, undefined for text.
+ */
+export function normalizeOutput(text: string, ignore: readonly string[] = []): { text: string; json: unknown } {
+  const t = text.replace(/^﻿/, '').trim();
+  if (/^[[{]/.test(t)) {
+    try {
+      let v: unknown = JSON.parse(t);
+      for (const p of ignore) v = drop(v, p.split('.'));
+      return { text: JSON.stringify(sorted(v), null, 2), json: v };
+    } catch { /* not JSON after all: compared as text */ }
+  }
+  return { text: t.split(/\r?\n/).map((l) => l.trimEnd()).join('\n'), json: undefined };
+}
+
+/** The output asks to be looked at: a JSON object with "notify": true. */
+export const flagged = (json: unknown) => isObj(json) && json.notify === true;
+
+/**
+ * Whether this run's output goes on to be analyzed, before the day's limit and the cooldown (analysisGate). The
+ * first run only sets what later runs are compared with. `base`: the output's hash at the last analysis; `pending`:
+ * a flagged output still waits for the gate.
+ */
+export function shouldAnalyze(when: AnalyzeWhen, r: { base: string | null | undefined; hash: string; flag: boolean; pending?: boolean }): boolean {
+  if (!r.base) return false;
+  if (when === 'always') return true;
+  if (when === 'flag') return r.flag || !!r.pending;
+  return r.hash !== r.base;
+}
+
+export type Gate = 'go' | 'cooldown' | 'cap';
+
+/** Whether an analysis may start now: under the day's limit, and the cooldown since the last one passed. */
+export function analysisGate(w: Pick<BotWatch, 'analyses' | 'lastAnalysisAt'>, m: Pick<BotManifest, 'maxAnalysesPerDay' | 'cooldownMin'>, now: Date): Gate {
+  const n = w.analyses?.day === dayKey(now) ? w.analyses.n : 0;
+  if (n >= m.maxAnalysesPerDay) return 'cap';
+  const last = w.lastAnalysisAt ? Date.parse(w.lastAnalysisAt) : NaN;
+  if (Number.isFinite(last) && now.getTime() - last < m.cooldownMin * 60_000) return 'cooldown';
+  return 'go';
+}
+
+/** The day's analysis count with one more. */
+export function countAnalysis(w: Pick<BotWatch, 'analyses'>, now: Date): { day: string; n: number } {
+  const day = dayKey(now);
+  return { day, n: (w.analyses?.day === day ? w.analyses.n : 0) + 1 };
+}
+
+/**
+ * What changed between two normalized outputs, line by line: "- " for a line only the old one has, "+ " for one only
+ * the new one has, in their order (counted, so a repeated line is matched as often as both have it). At most `max`
+ * characters; the rest is counted on a last line.
+ */
+export function lineDiff(before: string, after: string, max = 16_000): string {
+  const a = before ? before.split('\n') : [];
+  const b = after ? after.split('\n') : [];
+  const count = (xs: string[]) => { const m = new Map<string, number>(); for (const x of xs) m.set(x, (m.get(x) ?? 0) + 1); return m; };
+  const only = (xs: string[], other: Map<string, number>, mark: string) => {
+    const left = new Map(other);
+    const out: string[] = [];
+    for (const x of xs) {
+      const n = left.get(x) ?? 0;
+      if (n > 0) left.set(x, n - 1);
+      else out.push(`${mark} ${x}`);
+    }
+    return out;
+  };
+  const lines = [...only(a, count(b), '-'), ...only(b, count(a), '+')];
+  let size = 0;
+  for (let i = 0; i < lines.length; i++) {
+    size += lines[i].length + 1;
+    if (size > max) return [...lines.slice(0, i), `… ${lines.length - i} more lines`].join('\n');
+  }
+  return lines.join('\n');
+}
+
+/* ---------- running the script ---------- */
+
+/** The secrets' values as `***` wherever they show: output, errors, history, prompts. Values under 4 characters are left (they would hide ordinary words). */
+export function scrubSecrets(text: string, values: readonly string[]): string {
+  let out = text;
+  for (const v of [...values].filter((x) => x.length >= 4).sort((x, y) => y.length - x.length)) out = out.split(v).join('***');
+  return out;
+}
+
+/** The environment names a script keeps from the app's: what programs need to start, find files and reach the network. */
+const ENV_KEEP = new Set([
+  'PATH', 'PATHEXT', 'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'SYSTEMDRIVE', 'TEMP', 'TMP', 'TMPDIR', 'HOME', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH',
+  'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA', 'PROGRAMFILES', 'PROGRAMFILES(X86)', 'PROGRAMW6432', 'COMMONPROGRAMFILES', 'LANG', 'LANGUAGE',
+  'LC_ALL', 'LC_CTYPE', 'TZ', 'USER', 'USERNAME', 'LOGNAME', 'SHELL', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'OS', 'XDG_RUNTIME_DIR',
+  'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'ALL_PROXY', 'SSL_CERT_FILE', 'NODE_EXTRA_CA_CERTS',
+]);
+
+/**
+ * A script's environment: only the allowed names of the app's own (no API keys or tokens the app holds), then what
+ * the run adds (its secrets, OMA_STATE, OMA_PREV, the runtime's switch). Names are matched without case, as Windows does.
+ */
+export function scriptEnv(parent: Readonly<Record<string, string | undefined>>, add: Readonly<Record<string, string>>): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [k, v] of Object.entries(parent)) if (v !== undefined && ENV_KEEP.has(k.toUpperCase())) env[k] = v;
+  return { ...env, ...add };
+}
+
+/**
+ * How a runtime starts a script: node is the app's own Electron run as Node (nothing to install); the others are
+ * looked up on the PATH. No shell in between.
+ */
+export function runtimeCommand(runtime: BotRuntime, script: string, o: { execPath: string; platform: string; pwsh: string | null }): { cmd: string; args: string[]; env: Record<string, string> } {
+  switch (runtime) {
+    case 'node': return { cmd: o.execPath, args: [script], env: { ELECTRON_RUN_AS_NODE: '1' } };
+    case 'python': return { cmd: o.platform === 'win32' ? 'python' : 'python3', args: [script], env: { PYTHONIOENCODING: 'utf-8' } };
+    case 'pwsh': return { cmd: o.pwsh ?? (o.platform === 'win32' ? 'powershell.exe' : 'pwsh'), args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script], env: {} };
+    case 'bash': return { cmd: 'bash', args: [script], env: {} };
+  }
+}
+
+/* ---------- failures and history ---------- */
+
+/** Failed runs in a row from which the bot shows an error. */
+export const FAILS_ERROR = 3;
+const BACKOFF_MAX = 60 * 60_000;
+
+/** When the next run comes after one ends: `every` minutes, doubled for each failure in a row up to an hour (never sooner than `every`). */
+export function nextWatchRun(every: number, fails: number, now: Date): string {
+  const base = every * 60_000;
+  return new Date(now.getTime() + Math.max(base, Math.min(base * 2 ** fails, BACKOFF_MAX))).toISOString();
+}
+
+/** Why a run did not give an output to compare. */
+export type WatchError = 'changed' | 'manifest' | 'secret' | 'spawn' | 'exit' | 'timeout';
+
+/** One line of a bot's runs.jsonl. `analysis`: the task made for it, 'dispatcher', or null. */
+export interface WatchRun {
+  at: string;
+  ms: number;
+  exit: number | null;
+  timedOut: boolean;
+  bytes: number;
+  truncated: boolean;
+  hash: string | null;
+  changed: boolean;
+  analysis: string | null;
+  pending: boolean;
+  error: WatchError | null;
+  /** The end of the script's error output (or what went wrong before it ran), secrets hidden. */
+  stderr: string;
+}
+
+export const RUNS_KEEP = 500;
+const RUNS_DAYS = 7;
+
+/** Lines of runs.jsonl to keep once there are too many: the last RUNS_KEEP of the past week. Null: nothing to trim yet. */
+export function trimRuns(lines: readonly string[], now: Date): string[] | null {
+  if (lines.length <= RUNS_KEEP + 100) return null;
+  const since = now.getTime() - RUNS_DAYS * 86_400_000;
+  return lines.slice(-RUNS_KEEP).filter((l) => {
+    try { return Date.parse((JSON.parse(l) as WatchRun).at) >= since; } catch { return false; }
+  });
+}
+
+/** What the bot's dot shows for its watch: its files changed since approval, or it keeps failing. Null when fine. */
+export function watchTrouble(w: Pick<BotWatch, 'blocked' | 'fails'> | undefined): 'approval' | 'error' | null {
+  if (!w) return null;
+  if (w.blocked) return 'approval';
+  return (w.fails ?? 0) >= FAILS_ERROR ? 'error' : null;
+}
+
+/* ---------- the analysis ---------- */
+
+export interface AnalysisInput {
+  bot: Pick<Bot, 'name' | 'repo' | 'job'>;
+  /** analyze.md: how the user wants the data read. */
+  guide: string;
+  diff: string;
+  /** The whole output of this run, and the one the last analysis saw. */
+  outFile: string;
+  baseFile: string;
+  memory: string;
+  why: AnalyzeWhen;
+  truncated: boolean;
+}
+
+/** The instructions of the Worker task that analyzes a change (in English, as the app's other instructions to the model). */
+export function analysisPrompt(x: AnalysisInput): string {
+  const why = x.why === 'changed' ? 'Its output changed since the last analysis.' : x.why === 'flag' ? 'Its output asked to be looked at ("notify": true).' : 'It is analyzed after every run.';
+  return [
+    `[Bot: ${x.bot.name}] The bot's watch script ran. ${why} Analyze it as the guide below says: the user wrote it to say how they want this data read.`,
+    `Repository: ${x.bot.repo || '(none)'}`,
+    `Job:\n${x.bot.job.trim() || '(none)'}`,
+    `Analysis guide (analyze.md):\n${x.guide.trim() || '(none: report what changed and whether it needs the user)'}`,
+    `What changed since the last analysis ("-" a line only before, "+" a line only now):\n${x.diff.trim() || '(no line changed)'}`,
+    `The whole output is in ${x.outFile}${x.truncated ? ' (cut at the size limit)' : ''}; the output the last analysis saw is in ${x.baseFile}. Read them when the lines above are not enough.`,
+    `Memory (bots/${x.bot.name}.md):\n${x.memory.trim() || '(empty)'}`,
+    `Report what matters in a few lines. Change no code yourself: when something must be fixed, ask the Dispatcher with tell_dispatcher (kind "request") to hand it to a Worker for the bot "${x.bot.name}".`,
+  ].join('\n\n');
+}
+
+/** What the Dispatcher hears after the bot's note when the bot's analyst is the Dispatcher. */
+export function watchNote(x: Pick<AnalysisInput, 'guide' | 'diff' | 'outFile' | 'why'>): string {
+  return [
+    `Its watch script found something to analyze (${x.why}). Analysis guide (analyze.md):\n${x.guide.trim() || '(none)'}`,
+    `What changed:\n${x.diff.trim() || '(no line changed)'}`,
+    `The whole output is in ${x.outFile}.`,
+  ].join('\n');
+}

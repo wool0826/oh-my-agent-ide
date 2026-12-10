@@ -9,7 +9,7 @@ import { initMemory, memoryEvents } from './memory';
 import { repoEvents } from './repos';
 import { installPlugin } from './runtime';
 import { onDecisionCreated, onLateAnswer, pruneDecisions, withdraw } from './decisions';
-import { dispatcher } from './agents/dispatcher';
+import { createTask, dispatcher } from './agents/dispatcher';
 import { workers } from './agents/workers';
 import { runs } from './runs';
 import { shell as shellRuns } from './shell';
@@ -18,6 +18,7 @@ import { ptys } from './pty';
 import { side } from './side';
 import { automations } from './automations';
 import { bots } from './bots';
+import { botWatch } from './botWatch';
 import { startPrMonitor, checkPrsSoon, prWatchChanged, resumeCiQuestion } from './prmonitor';
 import { notifyDecision, notifyInfo, notifyUsage, setWindow } from './notify';
 import { notifyActions } from '../shared/notifyActions';
@@ -321,6 +322,11 @@ async function boot() {
   // A bot's automation (T-0317) goes with the bot's job and memory, and the tasks of its turn are the bot's.
   bots.start();
   automations.start((text, a) => dispatcher.send(text, [], null, 'auto', null, { id: a.id, title: a.title, at: whenText(Date.now()), ...(a.botId ? { bot: a.botId } : {}) }, bots.note(a)));
+  // A bot's script watch (T-0312): a change becomes an analysis task of the bot's own, or a Dispatcher run as the bot.
+  botWatch.start({
+    analyze: async (b, x) => (await createTask({ title: x.title, prompt: x.prompt, kind: 'other', repo: b.repo || undefined, bot_id: b.id, ...(x.model ? { model_id: x.model } : {}) })).task.id,
+    send: (b, text, note) => { dispatcher.send(text, [], null, 'auto', null, { id: b.id, title: text, at: whenText(Date.now()), bot: b.id }, note); },
+  });
   setInterval(retryAfterLimits, 2 * 60_000).unref();
   scheduleLimitRetry();
   setInterval(() => { workers.autoArchive(); pruneDecisions(); }, 60 * 60_000).unref();
@@ -376,6 +382,7 @@ else {
     voice.stop();
     side.reset();
     automations.stop();
+    botWatch.stop();
     void telegram.halt();
     workers.closeAll();
     dispatcher.close();
