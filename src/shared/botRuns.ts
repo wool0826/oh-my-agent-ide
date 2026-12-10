@@ -9,11 +9,12 @@ import type { BotState } from './bots';
 /** The Script tab's view of a bot's approved version: its files, the versions kept, and which secrets have a value. */
 export interface ScriptView {
   version: number; sha256: string; at: string | null; manifest: BotManifest; files: { name: string; text: string }[];
-  versions: { v: number; at: string | null }[]; secrets: { name: string; set: boolean }[];
+  /** `approved`: its approval is kept, so it can be rolled back to (T-0321). */
+  versions: { v: number; at: string | null; approved: boolean }[]; secrets: { name: string; set: boolean }[];
 }
 
 /** The Script tab when the version in use cannot be read: why, and the kept versions to roll back to. */
-export interface ScriptError { error: string; version: number; versions: { v: number; at: string | null }[] }
+export interface ScriptError { error: string; version: number; versions: ScriptView['versions'] }
 
 /** A run's output for its detail: as it came (cut for the window), and both sides of the comparison, normalized. */
 export interface RunOutput { out: string | null; before: string | null; after: string | null }

@@ -204,7 +204,8 @@ export const PART_PANELS: Record<Part, readonly Panel[]> = {
   chat: ['chat'],
   results: ['chatIns'],
   memos: ['chatIns'],
-  automations: ['chatIns', 'bots'],
+  // The sidebar's bot rows show the next run (T-0321).
+  automations: ['chatIns', 'bots', 'frame'],
   bots: ['frame', 'bots'],
   scripts: ['chatIns'],
   prompts: ['chatIns'],

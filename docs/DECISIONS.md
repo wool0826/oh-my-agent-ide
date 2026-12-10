@@ -2298,8 +2298,14 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
     - **Rollback stays possible:** an install records the replaced version's approval when `versions.json` lacked it, and the Script tab keeps the versions list when the files in use cannot be read.
     - A builder task skips plan-first (its dry run and proposal ask anyway), and `compare_task` keeps the bot its turn is for.
     - Not done: `Thumbs.db`/`desktop.ini` blocking a bot, not reproduced (Windows makes neither in a folder of scripts).
+397. **The Bots screen keeps the user's place: a redraw keeps scrolls and the bot picked, and a confirm or a result belongs to what it was for** (T-0321; the Bots screen items of the T-0320 review; follows 396).
+    - **Redraws:** the screen is not rewritten when its HTML is the same, and every scrolling part (the narrow window's whole screen, the list, the home, the runs table, output and diff) keeps its position. A bot just made is the one shown even when the state that has it arrives after the dialog closes, and the pick is settled before the sidebar draws and redraws it when made in the list, so both ring the same bot.
+    - **Confirms and results:** a rollback's second click is forgotten on a tab or bot change, when the versions change, and after six seconds. A dry run's result shows only beside the version it ran. A version with no recorded approval has no rollback, since the main process would refuse it. A secret being typed is kept only for the same bot and name.
+    - **Runs:** a failed run says it kept no output, and an output that could not be read is asked for again at the next draw instead of staying blank.
+    - **Sidebar and rail:** a next run whose time has passed says "Now", not "0m". The rail's Bots count includes paused bots with an open decision, and its button's name says that count ("Bots 1, Needs you 1"), since the badge itself is hidden from screen readers. A bot's next-run change redraws the sidebar rows.
+    - Not done, proposed separately: roving focus and a table role for the bot list (changes how it is built).
 
-397. **Files the app keeps growing have a limit, and a save that dies halfway leaves no half file** (T-0322; T-0319 audit S-4 to S-9, S-11).
+398. **Files the app keeps growing have a limit, and a save that dies halfway leaves no half file** (T-0322; T-0319 audit S-4 to S-9, S-11).
     - The next Worker number is raised past every Worker the state or the Worker log folder knows (`coverCounters`), so a state restored from an older backup does not hand out an id whose log already exists.
     - app.log moves to app.log.1 past 5 MB (the one before goes), and the diagnostics report reads only the last 512 KB of the app and crash logs, with the end of app.log.1 before a log that was just moved aside.
     - Self-answered questions: cleared ones go after 30 days and only the newest 300 are kept (`trimAutoAnswers`), on load and on each new one. A chat line whose answer went stays. Rejected: dropping cleared ones at once, since a correction still feeds the task's lesson card.
