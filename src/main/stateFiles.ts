@@ -19,8 +19,9 @@ export function readFold<T extends { id: string }>(file: string): Fold<T> {
  * Adds lines to the end of a file and waits until they are on the disk, so the state.json written after them never
  * counts on lines that a power cut could still take. A file left without its last line end (the app stopped half
  * way through a line) gets one first, so the cut-off line is skipped alone and not with the first new one.
+ * `sync` false: a log written often, which does not wait for the disk.
  */
-export function appendLines(file: string, lines: readonly string[]): void {
+export function appendLines(file: string, lines: readonly string[], sync = true): void {
   if (!lines.length) return;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const fd = fs.openSync(file, 'a+');
@@ -33,7 +34,7 @@ export function appendLines(file: string, lines: readonly string[]): void {
       if (last[0] !== 0x0a) lead = '\n';
     }
     fs.writeSync(fd, `${lead}${lines.join('\n')}\n`);
-    fs.fsyncSync(fd);
+    if (sync) fs.fsyncSync(fd);
   } finally {
     fs.closeSync(fd);
   }

@@ -1197,7 +1197,8 @@ test('steps: set and marked on the open task, the Dispatcher hears the latest on
   assert.match(workers.steps(w, { kind: 'done', step: 9 }), /no step 9/);
   assert.equal(wakes, 0);
   assert.deepEqual(x.steps!.map((s) => !!s.doneAt), [true, true, false]);
-  // Saved with the task, so a restart keeps them.
+  // Saved with the task, so a restart keeps them (this file's state counts as read: flush writes nothing before that).
+  store.loaded = true;
   store.flush();
   assert.equal(JSON.parse(fs.readFileSync(paths().state, 'utf8')).tasks.find((t: Task) => t.id === x.id).steps.length, 3);
 });

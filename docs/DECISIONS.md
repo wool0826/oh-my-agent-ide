@@ -2308,3 +2308,11 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
     - A newer push replaces a PR's running checks, but each push to `main` has its own concurrency group (its commit), so no merge's run is cancelled or dropped as a pending one; a shared group with `cancel-in-progress: false` still keeps only the newest pending run. Rejected: a separate workflow for `main`, which would repeat the jobs.
     - `npm run e2e:visual:update` writes a picture only when it differs beyond the comparison's tolerance, so a PR carries only the screens it changed instead of every picture redrawn a few pixels off.
     - A bot's Script tab (a bot with a script, paused, its secret unset) joins the pictures in both themes (`bots-script-*`).
+
+399. **Files the app keeps growing have a limit, and a save that dies halfway leaves no half file** (T-0322; T-0319 audit S-4 to S-9, S-11).
+    - The next Worker number is raised past every Worker the state or the Worker log folder knows (`coverCounters`), so a state restored from an older backup does not hand out an id whose log already exists.
+    - app.log moves to app.log.1 past 5 MB (the one before goes), and the diagnostics report reads only the last 512 KB of the app and crash logs, with the end of app.log.1 before a log that was just moved aside.
+    - Self-answered questions: cleared ones go after 30 days and only the newest 300 are kept (`trimAutoAnswers`), on load and on each new one. A chat line whose answer went stays. Rejected: dropping cleared ones at once, since a correction still feeds the task's lesson card.
+    - chat.jsonl and tasks-done.jsonl are written again on load, as one line per record, once they pass 1 MB and twice what those lines take (`worthCompacting`). Not for a file with unreadable lines or from a newer version.
+    - The memory window reads and writes only `.md` files below the memory folder: no `..`, absolute path, colon or `.git` segment, also with the trailing dots or spaces Windows drops (`shared/memoryPath.ts`), checked again with `path.relative`.
+    - Worker log lines start on a new line after a cut-off one, the daily backup is written to a temp file and renamed (one a stopped run left is removed), and `flush()` writes nothing before the state was read.
