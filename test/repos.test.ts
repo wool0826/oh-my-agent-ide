@@ -10,6 +10,7 @@ import { addingRepo, cancelAddRepo, cleanupBranch, cloneProgress, ensureWorktree
 import { holdsWork, inspectBranch } from '../src/main/gitwork';
 import { baseRef, pickLocalDefault } from '../src/shared/localRepo';
 import { paths } from '../src/main/paths';
+import { slug } from '../src/main/util';
 import { store } from '../src/main/store';
 
 // Adding repositories, with real git in a temp folder.
@@ -53,6 +54,21 @@ test('a failed clone leaves no folder that a later add would take for a clone (M
   assert.ok(!fs.existsSync(path.join(paths().repos, 'missing')));
   assert.deepEqual(leftovers(), []);
   assert.equal(addingRepo(), null);
+});
+
+test('a URL that git would read as an option is refused before any clone (T-0322)', async () => {
+  await assert.rejects(registerRepo({ url: '--upload-pack=touch x' }), /cannot start with "-"/);
+  assert.deepEqual(leftovers(), []);
+  assert.equal(addingRepo(), null);
+});
+
+test('a repository named "." or ".." gets a folder of its own, not the repositories folder or its parent (T-0322)', async () => {
+  assert.equal(slug('.'), 'repo');
+  assert.equal(slug('..'), 'repo');
+  assert.equal(slug('my.repo'), 'my.repo');
+  const r = await registerRepo({ url: pathToFileURL(origin).href, name: '..' });
+  assert.equal(r.name, 'repo');
+  assert.equal(path.dirname(r.path), paths().repos);
 });
 
 test('a folder already there is used again only when it is a clone of the same URL (M8)', async () => {
@@ -117,6 +133,21 @@ test('a Worker worktree of a local-only repository starts from its local branch;
   assert.equal(baseRef(rr), 'origin/main');
   const wt2 = await ensureWorktree(rr, 'W-1');
   assert.equal(git(wt2, 'rev-parse', 'HEAD').trim(), git(clone, 'rev-parse', 'origin/main').trim());
+});
+
+test('cleaning up a merged branch deletes it on origin without a sign-in prompt (T-0322)', async () => {
+  const clone = path.join(tmp, 'p9-clone');
+  git(tmp, 'clone', '-q', origin, clone);
+  const r = await registerRepo({ url: clone, name: 'p9' });
+  const wt = await ensureWorktree(r, 'W-9');
+  git(wt, 'switch', '-q', '-c', 'agent/t-9');
+  git(wt, 'push', '-q', 'origin', 'agent/t-9');
+  // git's hooks see the environment the push ran with.
+  const seen = path.join(tmp, 'p9-env.txt').replace(/\\/g, '/');
+  fs.writeFileSync(path.join(clone, '.git', 'hooks', 'pre-push'), `#!/bin/sh\necho "prompt=$GIT_TERMINAL_PROMPT" > "${seen}"\n`, { mode: 0o755 });
+  await cleanupBranch(r, wt, 'agent/t-9');
+  assert.equal(fs.readFileSync(seen, 'utf8').trim(), 'prompt=0');
+  assert.equal(git(origin, 'branch', '--list', 'agent/t-9').trim(), '');
 });
 
 /** A stand-in for the git clone process: the test says when it prints, exits and closes. */

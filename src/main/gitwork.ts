@@ -8,8 +8,8 @@ export interface BranchWork {
   local: boolean;
   /** refs/remotes/origin/<branch> exists: the branch was pushed. */
   remote: boolean;
-  /** Commits on the local or pushed branch that origin/<default> does not have. */
-  commits: number;
+  /** Commits on the local or pushed branch that origin/<default> does not have; null when git could not count them. */
+  commits: number | null;
   /** The worktree has that branch checked out. */
   checkedOut: boolean;
   /** Uncommitted changes (tracked or untracked, not ignored) in the worktree while it is on that branch. */
@@ -20,9 +20,11 @@ async function hasRef(cwd: string, ref: string) {
   return (await run('git', ['rev-parse', '--verify', '-q', ref], { cwd })).code === 0;
 }
 
-async function ahead(cwd: string, base: string, ref: string) {
+/** Commits on `ref` that `base` does not have, or null when git cannot count them (such as a missing base). */
+async function ahead(cwd: string, base: string, ref: string): Promise<number | null> {
   const r = await run('git', ['rev-list', '--count', `${base}..${ref}`], { cwd });
-  return r.code === 0 ? Number(r.stdout.trim()) || 0 : 0;
+  const n = r.code === 0 ? Number(r.stdout.trim()) : NaN;
+  return Number.isInteger(n) ? n : null;
 }
 
 /**
@@ -33,9 +35,13 @@ export async function inspectBranch(repoPath: string, worktree: string | null, d
   const base = noRemote ? `refs/heads/${defaultBranch}` : `refs/remotes/origin/${defaultBranch}`;
   const local = await hasRef(repoPath, `refs/heads/${branch}`);
   const remote = await hasRef(repoPath, `refs/remotes/origin/${branch}`);
-  let commits = 0;
-  if (local) commits = Math.max(commits, await ahead(repoPath, base, `refs/heads/${branch}`));
-  if (remote) commits = Math.max(commits, await ahead(repoPath, base, `refs/remotes/origin/${branch}`));
+  // One count git could not read makes the whole count unknown: the branch may hold work.
+  let commits: number | null = 0;
+  for (const ref of [local && `refs/heads/${branch}`, remote && `refs/remotes/origin/${branch}`]) {
+    if (!ref) continue;
+    const n = await ahead(repoPath, base, ref);
+    commits = n === null || commits === null ? null : Math.max(commits, n);
+  }
   let checkedOut = false;
   let dirty = false;
   if (worktree && fs.existsSync(worktree)) {
@@ -96,9 +102,9 @@ export async function workSince(repoPath: string, worktree: string | null, branc
   return { commits, dirty };
 }
 
-/** The branch holds commits or uncommitted changes that deleting it would lose. */
+/** The branch holds commits or uncommitted changes that deleting it would lose, or its commits could not be counted. */
 export function holdsWork(b: BranchWork) {
-  return b.commits > 0 || b.dirty;
+  return b.commits === null || b.commits > 0 || b.dirty;
 }
 
 /**

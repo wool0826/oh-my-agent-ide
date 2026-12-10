@@ -3,7 +3,7 @@ import path from 'node:path';
 import { dropBranch, holdsWork, inspectBranch, worktreeClean } from '../../gitwork';
 import { t } from '../../i18n';
 import { log } from '../../log';
-import { ghEnv } from '../../repos';
+import { gitEnv } from '../../repos';
 import { store } from '../../store';
 import { nowIso } from '../../util';
 import { taskStarted } from '../workerPrompt';
@@ -74,8 +74,9 @@ export async function tidyCancelled(m: WorkerManager, reports: CancelReport[]) {
   }
   for (const r of reports) {
     if (!r.kept) continue;
-    const vars = { title: r.title, branch: r.kept.branch, n: r.kept.commits, path: r.kept.path };
-    store.event(t(r.kept.dirty ? 'ev.cancelKeptChanges' : 'ev.cancelKeptCommits', vars), { k: 'kept', task: r.id, worker: r.workerId ?? undefined, title: r.title, n: r.kept.commits, alt: !!r.kept.dirty });
+    const vars = { title: r.title, branch: r.kept.branch, n: r.kept.commits ?? 0, path: r.kept.path };
+    const key = r.kept.dirty ? 'ev.cancelKeptChanges' : r.kept.commits === null ? 'ev.cancelKeptUnread' : 'ev.cancelKeptCommits';
+    store.event(t(key, vars), { k: 'kept', task: r.id, worker: r.workerId ?? undefined, title: r.title, n: r.kept.commits ?? undefined, alt: !!r.kept.dirty });
   }
 }
 
@@ -133,7 +134,7 @@ export async function cleanUp(m: WorkerManager, r: CancelReport) {
   }
   // A Worker busy in the worktree stays on its branch; that branch is the cancelled one only in odd states.
   if (b.checkedOut && working(m, w)) return;
-  await dropBranch(repo.path, wt, repo.defaultBranch, task.branch, b, ghEnv(), isLocalRepo(repo));
+  await dropBranch(repo.path, wt, repo.defaultBranch, task.branch, b, gitEnv(), isLocalRepo(repo));
 }
 
 /**
