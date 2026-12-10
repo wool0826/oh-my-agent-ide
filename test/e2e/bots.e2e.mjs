@@ -375,9 +375,13 @@ flow('a bot with a script has Overview, Runs and Script tabs: its runs and a cha
   await app.hover('#side-sec-bots .bot-row .row-main b');
   await app.until("/Runs 3/.test(document.querySelector('.tip.card.on .bsc-dl')?.textContent ?? '') && /Secret missing ×3/.test(document.querySelector('.tip.card.on .bsc-dl dd.err')?.textContent ?? '')", 'the card with the runs of the day and the error');
   await app.hover({ x: 3, y: 3 });
+  await app.click('#views [data-v="worker"]');
   await app.click('#side-sec-bots .bot-row .row-main');
   await app.until("document.querySelector('#bh-tabs [aria-selected=\"true\"]')?.dataset.v === 'runs'", 'Runs, from the failing row');
+  // The bot already on screen keeps the tab the user picked.
   await app.click('#bh-tabs [data-v="overview"]');
+  await app.click('#side-sec-bots .bot-row .row-main');
+  await app.until("document.querySelector('#bh-tabs [aria-selected=\"true\"]')?.dataset.v === 'overview'", 'Overview kept on a second click of the row');
   await call('bot:pause', id, true);
   const tabs = await app.evaluate("return [...document.querySelectorAll('#bh-tabs[role=tablist] [role=tab]')].map((b) => [b.dataset.v, b.getAttribute('aria-selected')]);");
   assert.deepEqual(tabs, [['overview', 'true'], ['runs', 'false'], ['script', 'false']]);

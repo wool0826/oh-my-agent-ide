@@ -158,7 +158,7 @@ for (const theme of ['dark', 'light']) {
 
     // A bot (T-0317): its home with a run planned, and the sidebar's Bots section beside it.
     await app.evaluate("await window.ide.call('bot:add', { name: 'release', repo: 'demo', job: 'Write the release notes.', permission: 'plan', telegram: true, template: 'release', triggers: [{ trigger: { kind: 'weekly', time: '15:00', day: 5 }, prompt: 'Prepare the release.', maxPerDay: null }, { trigger: { kind: 'ciFailed' }, prompt: 'Fix CI.', maxPerDay: 3 }] }); return 1;");
-    await app.click('button[data-v="bots"]');
+    await app.click('#views [data-v="bots"]');
     await app.until("document.querySelectorAll('#bots-main .bh-trig').length === 2 && !!document.querySelector('#side-sec-bots .bot-row')", 'the bot home');
     await app.hover({ x: 3, y: 3 });
     await shot('bots');

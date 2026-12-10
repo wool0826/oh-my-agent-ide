@@ -171,7 +171,8 @@ addTipCards((key) => (key === 'rail:bots' ? railCard() : key.startsWith('bot:') 
 
 /** Shows a bot's home: from the sidebar (on the tab its row picks), a toast, or the list. */
 export function openBot(id: string, tab?: string) {
-  if (tab) ui.botTab = tab;
+  // The bot already on screen keeps the tab the user is on.
+  if (tab && (ui.view !== 'bots' || ui.botSel !== id)) ui.botTab = tab;
   ui.botSel = id;
   if (ui.view !== 'bots') go({ view: 'bots' });
   else renderBots();
