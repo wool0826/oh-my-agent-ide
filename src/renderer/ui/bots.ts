@@ -237,6 +237,9 @@ function homeHtml(x: { bot: Bot; home: BotHome; state: BotState }) {
   return `<section class="bot-home" aria-labelledby="bh-name">${head}${tabsHtml(bot, overview, redrawBots)}</section>`;
 }
 
+/** The bot Bot Home was last drawn for: its scroll is kept only while the same one is drawn again. */
+let drawnBot: string | null = null;
+
 /** What a tab read arriving draws: the view, while it is on screen. */
 const redrawBots = () => { if (ui.view === 'bots') renderBots(); };
 
@@ -253,8 +256,11 @@ export function renderBots() {
   const plus = `<button type="button" class="btn btn-icon btn-sm btn-ghost" data-action="bot-new" aria-label="${esc(t('bot.new'))}" data-tip="${esc(t('bot.new'))}">${sym('s-plus')}</button>`;
   // Bot Home keeps where it was scrolled to, and what is typed in a secret's field; the list and the view, scrolled in a
   // narrow window, keep their place too, and the focused control its focus (T-0323).
+  // Another bot opens at its top; the list keeps its place.
   const SCROLLS = ['.bot-home', '.bots', '.bot-list'];
-  const tops = SCROLLS.map((q) => main.querySelector(q)?.scrollTop ?? 0);
+  const same = drawnBot === sel.bot.id;
+  drawnBot = sel.bot.id;
+  const tops = SCROLLS.map((q) => (same || q === '.bot-list' ? main.querySelector(q)?.scrollTop ?? 0 : 0));
   const typed = keepTyping(main);
   keepFocus(main, () => {
     main.innerHTML = `<div class="bots"><nav class="bot-list" aria-labelledby="bl-h"><div class="bl-h"><b id="bl-h" role="heading" aria-level="1">${t('nav.bots')}</b><small>${all.length}</small><span class="gap"></span>${plus}</div>

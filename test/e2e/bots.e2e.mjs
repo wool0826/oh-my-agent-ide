@@ -521,11 +521,10 @@ flow('a bot tab whose read fails says so with a retry, and a redraw the user did
   const script = "console.log(JSON.stringify({ value: 1 }));\n";
   await call('bot:pause', id, true);
   await call('e2e:watchInstall', id, packIn(app, 'pkg1', { script: 'collect.js', every: 5, cooldownMin: 0, ignore: [] }, script));
-  /** Runs the bot by hand and waits until the window has drawn its runs: the tab's count says n. */
+  /** Runs the bot by hand and waits until its runs are drawn: the tab's count, written by the redraw that also draws the sidebar. */
   const run = async (n) => {
     await call('bot:run', id);
     await app.until(`document.querySelector('#bh-tabs [data-v="runs"] small')?.textContent === '${n}'`, `run ${n} drawn`);
-    for (let i = 0; i < 5; i++) await app.evaluate('await new Promise((r) => requestAnimationFrame(r)); return 1;');
   };
   const err = (tab) => `document.querySelector('#bh-tab-${tab} .bd-err[role="alert"]')`;
 
