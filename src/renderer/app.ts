@@ -29,7 +29,7 @@ import { bindQueueDrag, moveTask, queueKeys, queueMenuHtml } from './ui/queue';
 import { bindBoard, boardKeys, pickBoardCol, renderBoard } from './ui/board';
 import { openCardFiles, pickCardFile, trialFromCard } from './ui/botCard';
 import { closeRun, cancelSecret, editSecret, openFolder as openBotFolder, pickFile, pickRun, pickTab, rollback, saveSecret, secretKey, setRunFilter, setRunView, toggleCompare, trialBot } from './ui/botTabs';
-import { addBotTrigger, botDlgOpen, closeBotDialog, dropBotTrigger, openBot, openBotDialog, openBuilderFor, pickBotRepo, pickBotTemplate, removeBot, renderBots, runBot, saveBot } from './ui/bots';
+import { addBotTrigger, botDlgOpen, closeBotDialog, dropBotTrigger, openBot, openBotDialog, openBuilderFor, pickBotRepo, pickBotTemplate, removeBot, renderBots, runBot, saveBot, syncBotSel } from './ui/bots';
 import { copyRequest, leaveRerun, rerun, rerunInComposer, rerunMenuHtml, rerunnable } from './ui/rerun';
 import { closeShot, markBrokenShot, openShot, pickAxis, shotOpen, shotZoomKey, showShot, stepShot, wireShotZoom, zoomShot } from './ui/shotview';
 import { cardKey, keyAnswer } from '../shared/decisionView';
@@ -222,6 +222,8 @@ export function renderAll(force = false, parts: ReadonlySet<Part> | null = null)
   const focused = document.activeElement instanceof HTMLElement && document.activeElement.matches('[data-action]') ? document.activeElement : null;
   const focusKey = focused ? focusSelector(focused.tagName, focused.dataset) ?? '' : '';
   const focusRoot = focused?.closest<HTMLElement>('.sidebar, .view');
+  // The bot the view shows is picked first: the sidebar rings the same one (T-0321).
+  if (ui.view === 'bots') syncBotSel();
   if (draw('frame')) { applyPanels(); renderSidebar(); renderSleep(); renderAway(); }
   if (draw('usage')) renderUsage();
   // The chat's line for every account switched off counts the queue too: drawn with any change (it writes only a change).

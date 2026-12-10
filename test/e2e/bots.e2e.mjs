@@ -491,6 +491,8 @@ flow('a bot with a script has Overview, Runs and Script tabs: its runs and a cha
   // the row opens its Runs.
   await app.until("/^demo · Secret missing ×3$/.test(document.querySelector('#side-sec-bots .bot-row small.err')?.textContent ?? '')", 'the reason on the row');
   assert.equal(await app.evaluate("return document.querySelector('#side-tabs .rail-btn[data-v=\"bots\"] .n.err')?.textContent;"), '1');
+  // A screen reader hears that count too (T-0321).
+  assert.equal(await app.evaluate("return document.querySelector('#side-tabs .rail-btn[data-v=\"bots\"]').getAttribute('aria-label');"), 'Bots 1, Needs you 1');
   await app.hover('#side-sec-bots .bot-row .row-main b');
   await app.until("/Runs 3/.test(document.querySelector('.tip.card.on .bsc-dl')?.textContent ?? '') && /Secret missing ×3/.test(document.querySelector('.tip.card.on .bsc-dl dd.err')?.textContent ?? '')", 'the card with the runs of the day and the error');
   await app.hover({ x: 3, y: 3 });
@@ -608,6 +610,50 @@ flow('a bot with a script has Overview, Runs and Script tabs: its runs and a cha
   const t = (await state(app)).tasks.find((x) => x.role === 'bot-builder');
   assert.match(t.prompt, /^Also report the value's unit\./);
   assert.match(t.prompt, /propose_bot with bot: "value-watch"/);
+});
+
+flow('the Bots screen keeps its place: a scrolled output stays put over a redraw, a rollback asks again after a tab change, and a second new bot opens', { repos: ['demo'] }, async (app) => {
+  const call = (ch, ...args) => app.evaluate(`return await window.ide.call(${[ch, ...args].map((x) => JSON.stringify(x)).join(', ')});`);
+  await call('bot:add', { name: 'long-out', repo: 'demo', job: 'Print many rows.', permission: 'auto', telegram: false, triggers: [] });
+  const id = (await state(app)).bots[0].id;
+  await call('bot:pause', id, true);
+  const script = "console.log(JSON.stringify({ rows: Array.from({ length: 300 }, (_, i) => 'row ' + i) }, null, 1));\n";
+  await call('e2e:watchInstall', id, packIn(app, 'pkg1', { script: 'collect.js', every: 5, cooldownMin: 0 }, script));
+  await call('e2e:watchInstall', id, packIn(app, 'pkg2', { script: 'collect.js', every: 5, cooldownMin: 0 }, `${script}// v2\n`));
+  await app.click('#views [data-v="bots"]');
+  await call('bot:run', id);
+  await app.until(`window.ide.call('bot:runs', ${JSON.stringify(id)}).then((r) => r.length === 1)`, 'the run');
+
+  // The output scrolled down stays where it was when the screen is drawn again (T-0321).
+  await app.click('#bh-tabs [data-v="runs"]');
+  await app.until("document.querySelectorAll('#bh-tab-runs .bt-row').length === 1", 'the run in Runs');
+  await app.click('#bh-tab-runs .bt-row');
+  await app.click('#bh-tab-runs [data-action="bot-run-view"][data-v="out"]');
+  await app.until("document.querySelector('#bh-tab-runs .bc-out')?.scrollHeight > (document.querySelector('#bh-tab-runs .bc-out')?.clientHeight ?? 1e9) + 300", 'a long output');
+  await app.evaluate("const o = document.querySelector('#bh-tab-runs .bc-out'); o.scrollTop = 300; o.dataset.old = '1'; return 1;");
+  await call('bot:pause', id, false);
+  await app.until("!!document.querySelector('#bh-tab-runs .bc-out') && !document.querySelector('#bh-tab-runs .bc-out[data-old]')", 'the output drawn again');
+  assert.equal(await app.evaluate("return document.querySelector('#bh-tab-runs .bc-out').scrollTop;"), 300);
+  await call('bot:pause', id, true);
+
+  // A rollback asked once and left for another tab asks again when its tab comes back.
+  await app.click('#bh-tabs [data-v="script"]');
+  await app.until("document.querySelectorAll('#bt-vers + .bt-list .bt-li').length === 2", 'two versions');
+  await app.click('#bh-tab-script [data-action="bot-rollback"][data-v="1"]');
+  await app.until("!!document.querySelector('#bh-tab-script [data-action=\"bot-rollback\"][data-v=\"1\"].sure')", 'rollback asks again');
+  await app.click('#bh-tabs [data-v="runs"]');
+  await app.click('#bh-tabs [data-v="script"]');
+  await app.until("!!document.querySelector('#bh-tab-script [data-action=\"bot-rollback\"][data-v=\"1\"]:not(.sure)')", 'rollback asks from the start');
+  assert.equal((await state(app)).bots[0].watch.version, 2);
+
+  // A second bot made in the dialog is the one on screen.
+  await app.click('#bots-main [data-action="bot-new"]');
+  await app.until("!!document.querySelector('#dlg .bot-dlg') && document.getElementById('bd-name').value === 'ci-watch'", 'the new-bot dialog');
+  await app.click('#dlg [data-action="bot-save"]');
+  await app.until("document.getElementById('dlg').hidden && document.querySelector('#bh-name')?.textContent === 'ci-watch'", 'the new bot on screen');
+  // A bot picked in the list is the one the sidebar rings.
+  await app.click(`#bots-main .bl-rows [data-action="bot-open"][data-id="${id}"]`);
+  await app.until(`document.querySelector('#bh-name')?.textContent === 'long-out' && document.querySelector('#side-sec-bots .bot-row.sel')?.dataset.id === ${JSON.stringify(id)}`, 'the sidebar ringing the bot picked in the list');
 });
 
 flow('in a narrow window the bot list wraps above the home and nothing scrolls sideways', { repos: ['demo'] }, async (app) => {

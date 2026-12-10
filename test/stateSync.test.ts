@@ -172,6 +172,10 @@ test('stateSync: every part of the state names the panels that read it', () => {
   assert.deepEqual([...panelsFor(['results', 'memos'])], ['chatIns']);
 });
 
+test("stateSync: a bot's next run redraws the sidebar row that shows it", () => {
+  assert.ok(panelsFor(['automations']).has('frame'));
+});
+
 test('stateSync: text typed into a composer leaves the panels as they are; anything else draws them all at the next update', () => {
   for (const field of ['chat-input', 'ws-input']) {
     assert.equal(countsAsAct({ type: 'input', field }), false, `${field} input`);
