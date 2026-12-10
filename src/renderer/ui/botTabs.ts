@@ -17,10 +17,19 @@ import { diffHtml, trialHtml, type Trial } from './botCard';
 /** Runs the Runs tab lists; the sidebar's card counts today's among them. */
 export const RUNS_SHOWN = 100;
 
+/** How long a rollback asked once waits for its second press. */
+const SURE_MS = 6000;
+
 type RunView = 'diff' | 'out' | 'stderr';
 
 /** What each bot's tabs show: the filter, the run open below the table, the file, the version compared, the secret typed, a rollback asked once. */
-interface TabState { filter: RunFilter; run: string | null; view: RunView; file: string | null; compare: number | null; secret: string | null; sure: number | null; trial?: Trial }
+interface TabState {
+  filter: RunFilter; run: string | null; view: RunView; file: string | null; compare: number | null; secret: string | null;
+  /** The version a rollback was asked for once, and the versions list it was asked on: another list forgets it (T-0321). */
+  sure: number | null; sureOn?: string;
+  /** The last dry run, of the version it ran (T-0321). */
+  trial?: Trial; trialV?: number;
+}
 const state = new Map<string, TabState>();
 const of = (id: string) => {
   let s = state.get(id);
@@ -71,7 +80,7 @@ export function knownMax(b: Bot): number | null {
   return v && !('error' in v) ? v.manifest.maxAnalysesPerDay : null;
 }
 
-const scriptFor = (b: Bot) => load(scriptOf, b.id, `${b.watch!.version}|${b.watch!.sha256}|${secretsRev}`, () => tryCall<ScriptView | ScriptError | null>('bot:script', b.id)).v;
+const scriptFor = (b: Bot) => load(scriptOf, b.id, `${b.watch!.version}|${b.watch!.sha256}|${b.watch!.blocked}|${secretsRev}`, () => tryCall<ScriptView | ScriptError | null>('bot:script', b.id)).v;
 
 const clock = (at: string) => clockText(at, { locale: locale() });
 const fullClock = (at: string) => fullClockText(at, { locale: locale() });
@@ -153,7 +162,12 @@ function runDetail(bot: Bot, r: WatchRun, s: TabState): string {
   let o = outputs.get(key);
   if (!o) {
     outputs.set(key, o = 'loading');
-    void tryCall<RunOutput>('bot:runOutput', bot.id, r.at).then((x) => { outputs.set(key, x.ok && x.v ? x.v : { out: null, before: null, after: null }); redraw(); });
+    // A call that failed is not kept: the next draw asks again (T-0321).
+    void tryCall<RunOutput>('bot:runOutput', bot.id, r.at).then((x) => {
+      if (!x.ok) { outputs.delete(key); return; }
+      outputs.set(key, x.v ?? { out: null, before: null, after: null });
+      redraw();
+    });
   }
   const views = (['diff', 'out', 'stderr'] as const).map((v) => ({ action: 'bot-run-view', id: bot.id, v, on: v === s.view, html: esc(t(`bot.runs.v.${v}` as Key)) }));
   const head = `<div class="bt-dh"><b data-tip="${esc(fullClock(r.at))}">${esc(clock(r.at))}</b>${radios(t('bot.runs.detail'), views)}<span class="gap"></span>${r.exit !== null ? kv(t('bot.runs.exitK'), String(r.exit)) : ''}
@@ -161,7 +175,8 @@ function runDetail(bot: Bot, r: WatchRun, s: TabState): string {
   let body: string;
   if (s.view === 'stderr') body = r.stderr ? `<pre class="bc-out">${esc(r.stderr)}</pre>` : `<div class="bh-none">${esc(t('none'))}</div>`;
   else if (o === 'loading') body = '<div class="bh-none" aria-busy="true">…</div>';
-  else if (o.out === null) body = `<div class="bh-none">${esc(t('bot.runs.gone'))}</div>`;
+  // A failed run kept no output; only a run's output older than the ones kept is gone.
+  else if (o.out === null) body = `<div class="bh-none">${esc(t(r.error ? 'none' : 'bot.runs.gone'))}</div>`;
   else if (s.view === 'out') body = `<pre class="bc-out">${esc(o.out)}</pre>`;
   else body = `<pre class="bc-diff">${diffHtml(o.before, o.after ?? '')}</pre>`;
   return `<section class="bt-detail" aria-label="${esc(fullClock(r.at))}">${head}${body}</section>`;
@@ -192,6 +207,8 @@ function scriptHtml(bot: Bot): string {
     return v.versions.length ? `${err}<div class="bt-grid"><div class="bt-col">${panel('vers', t('bot.versions'), String(v.versions.length), `<div class="bt-list">${versHtml(bot, v, s, false)}</div>`)}</div></div>` : err;
   }
   const w = bot.watch!;
+  const listed = v.versions.map((x) => x.v).join(',');
+  if (s.sure !== null && s.sureOn !== listed) s.sure = null;
   const pill = w.blocked
     ? `<span class="pill" data-tone="warning">${sym('s-lock')}v${v.version} · ${esc(t('bot.st.approval'))}</span>`
     : `<span class="pill" data-tone="success">${sym('s-check')}v${v.version} · ${esc(t('bot.approved'))}</span>`;
@@ -213,7 +230,7 @@ function scriptHtml(bot: Bot): string {
   const left = `<div class="bt-col">${panel('vers', t('bot.versions'), String(v.versions.length), `<div class="bt-list">${vers}</div>`)}${v.secrets.length ? panel('secs', t('bot.k.secrets'), `${setN} / ${v.secrets.length}`, `<div class="bt-list">${secs}</div>`) : ''}</div>`;
   const keys = PROPOSAL_KEYS.filter((k) => k !== 'secrets');
   const settings = panel('set', t('bot.settingsK'), '', `<div class="kv bt-kvs">${keys.map((k) => `<span>${esc(settingLabel(t, k))}</span><span>${esc(shownValue(t, k, manifestValue(v.manifest, k)))}</span>`).join('')}</div>`);
-  return `${bar}${s.trial ? trialHtml(s.trial) : ''}<div class="bt-grid">${left}${settings}</div>${filesHtml(bot, v, s)}`;
+  return `${bar}${s.trial && (s.trial === 'running' || s.trialV === v.version) ? trialHtml(s.trial) : ''}<div class="bt-grid">${left}${settings}</div>${filesHtml(bot, v, s)}`;
 }
 
 function panel(id: string, title: string, count: string, body: string): string {
@@ -229,7 +246,7 @@ function versHtml(bot: Bot, v: Pick<ScriptView, 'version' | 'versions'>, s: TabS
       ? `<span class="pill" data-tone="accent">${esc(t('bot.inUse'))}</span>`
       : `${compare ? iconBtn('bot-compare', 's-code', t('bot.compare', { v: x.v }), ` data-id="${esc(bot.id)}" data-v="${x.v}" aria-pressed="${s.compare === x.v}"`) : ''}${s.sure === x.v
         ? `<button type="button" class="btn btn-sm btn-danger sure" data-action="bot-rollback" data-id="${esc(bot.id)}" data-v="${x.v}">${esc(t('bot.rollbackSure'))}</button>`
-        : iconBtn('bot-rollback', 's-undo', t('bot.rollback', { v: x.v }), ` data-id="${esc(bot.id)}" data-v="${x.v}"`)}`;
+        : x.approved ? iconBtn('bot-rollback', 's-undo', t('bot.rollback', { v: x.v }), ` data-id="${esc(bot.id)}" data-v="${x.v}"`) : ''}`;
     return `<div class="bt-li${cur ? ' cur' : ''}"><b>v${x.v}</b>${when}<span class="gap"></span>${tools}</div>`;
   }).join('');
 }
@@ -262,8 +279,14 @@ function filesHtml(bot: Bot, v: ScriptView, s: TabState): string {
 
 export function pickTab(v: string | undefined) {
   if (!v) return;
+  if (v !== ui.botTab) forgetSure();
   ui.botTab = v;
   redraw();
+}
+
+/** A rollback asked once is forgotten on another tab or bot (T-0321). */
+export function forgetSure() {
+  for (const s of state.values()) s.sure = null;
 }
 
 export function setRunFilter(id: string, f: string | undefined) {
@@ -306,6 +329,7 @@ export async function trialBot(id: string) {
   const s = of(id);
   if (s.trial === 'running') return;
   s.trial = 'running';
+  s.trialV = S!.bots.find((x) => x.id === id)?.watch?.version;
   redraw();
   const r = await tryCall<Trial>('bot:trial', id);
   s.trial = r.ok && r.v ? r.v : { error: r.ok ? '' : r.error };
@@ -319,6 +343,9 @@ export async function rollback(id: string, v: string | undefined) {
   if (!Number.isInteger(n)) return;
   if (s.sure !== n) {
     s.sure = n;
+    s.sureOn = scriptOf.get(id)?.v?.versions.map((x) => x.v).join(',');
+    // Asked once, for a few seconds: a press long after is a first press again.
+    setTimeout(() => { if (s.sure === n) { s.sure = null; redraw(); } }, SURE_MS);
     redraw();
     $('#bots-main').querySelector<HTMLElement>(`[data-action="bot-rollback"][data-v="${n}"]`)?.focus();
     return;
@@ -368,9 +395,11 @@ export function keepTyping(root: HTMLElement): () => void {
   if (!inp) return () => {};
   const value = inp.value;
   const focused = document.activeElement === inp;
+  const { id, v } = inp.dataset;
   return () => {
     const again = root.querySelector<HTMLInputElement>('#bs-val');
-    if (!again) return;
+    // Only into the same bot's same secret (T-0321).
+    if (!again || again.dataset.id !== id || again.dataset.v !== v) return;
     again.value = value;
     if (focused) again.focus();
   };

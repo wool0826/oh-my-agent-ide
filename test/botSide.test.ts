@@ -29,6 +29,8 @@ test('botSide: the rail counts bots waiting for the user, red while a script is 
   assert.equal(botsBadge(['idle', 'working', 'paused']), null);
   assert.deepEqual(botsBadge(['needs', 'needs', 'idle']), { n: 2, tone: 'ask' });
   assert.deepEqual(botsBadge(['needs', 'error', 'approval']), { n: 3, tone: 'err' });
+  // A paused bot's open decision still counts.
+  assert.deepEqual(botsBadge(['paused', 'idle'], 1), { n: 1, tone: 'ask' });
 });
 
 test('botSide: a row opens Runs for a failing script, Script for a changed one, else Overview', () => {

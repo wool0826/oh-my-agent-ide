@@ -34,9 +34,10 @@ export function worstState(states: readonly BotState[]): BotState | null {
  * The count on the rail's Bots button: the bots that wait for the user (a failing or changed script, a decision).
  * Red while a script is in trouble, orange while only decisions wait; none at zero.
  */
-export function botsBadge(states: readonly BotState[]): { n: number; tone: 'err' | 'ask' } | null {
+export function botsBadge(states: readonly BotState[], pausedNeeds = 0): { n: number; tone: 'err' | 'ask' } | null {
   const trouble = states.filter((s) => s === 'error' || s === 'approval').length;
-  const n = trouble + states.filter((s) => s === 'needs').length;
+  // `pausedNeeds`: paused bots with a decision open; the pause does not answer it (T-0321).
+  const n = trouble + states.filter((s) => s === 'needs').length + pausedNeeds;
   return n ? { n, tone: trouble ? 'err' : 'ask' } : null;
 }
 
@@ -54,7 +55,7 @@ export function nextRun(bot: Pick<Bot, 'paused' | 'watch'>, planned: readonly Pi
   return at.length ? at.reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a)) : null;
 }
 
-/** Minutes until a time within the next hour (the row says "7m"), else null and the row shows the clock time. */
+/** Minutes until a time within the next hour (the row says "7m"; 0, a time passed, says "Now"), else null and the row shows the clock time. */
 export function minutesUntil(at: string, now: number): number | null {
   const m = Math.ceil((Date.parse(at) - now) / 60_000);
   return Number.isFinite(m) && m < 60 ? Math.max(0, m) : null;

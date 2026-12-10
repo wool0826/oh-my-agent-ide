@@ -217,9 +217,10 @@ function renderRail(counts: Record<SideSec, number>, runCardKey: string) {
   const bots = botsRail();
   const item = (sec: SideSec) => {
     const n = counts[sec];
-    const label = `${t(SEC_LABEL[sec])} ${n}`;
     const badge = sec === 'bots' ? bots.badge?.tone ?? null : railBadge(sec, n);
     const shown = sec === 'bots' ? bots.badge?.n ?? 0 : n;
+    // The Bots badge counts the bots that need the user, not the button's own number: it is read out too (T-0321).
+    const label = `${t(SEC_LABEL[sec])} ${n}${sec === 'bots' && shown ? `, ${t('bot.st.needs')} ${shown}` : ''}`;
     const cls = `${n ? '' : ' zero'}${sec === 'dec' && blink && n ? ' blink' : ''}`;
     const tip = sec === 'run' && n && runCardKey ? `data-tip-card="${runCardKey}"` : sec === 'bots' && n ? 'data-tip-card="rail:bots"' : `data-tip="${esc(label)}"`;
     const count = badge ? `<span class="n${badge === 'plain' ? '' : ` ${badge}`}" aria-hidden="true">${shown}</span>` : '';

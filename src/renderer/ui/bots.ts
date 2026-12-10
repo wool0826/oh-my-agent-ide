@@ -13,7 +13,7 @@ import { dlgHead, tile } from './popup';
 import { layerClose, layerOpen } from './layer';
 import { segc, syncSegs } from './settings';
 import { go } from './history';
-import { RUNS_SHOWN, keepTyping, knownMax, sideRuns, tabsHtml } from './botTabs';
+import { RUNS_SHOWN, forgetSure, keepTyping, knownMax, sideRuns, tabsHtml } from './botTabs';
 import { stateMark } from '../../shared/botRuns';
 import { botsBadge, failReason, landingTab, minutesUntil, nextRun, runsToday, sideOrder, sideRows, worstState } from '../../shared/botSide';
 import { analysesToday, type WatchRun } from '../../shared/botWatch';
@@ -69,7 +69,7 @@ function failText(bot: Bot, runs: WatchRun[] | undefined) {
 /** "7m" within the hour, else the clock time. */
 function whenText(at: string) {
   const m = minutesUntil(at, Date.now());
-  return m === null ? clockText(at, { locale: locale() }) : t('bot.side.inMin', { n: m });
+  return m === null ? clockText(at, { locale: locale() }) : m === 0 ? t('bot.side.now') : t('bot.side.inMin', { n: m });
 }
 
 /** Where the sidebar redraws itself when a script's runs arrive. */
@@ -121,9 +121,10 @@ export function botsSideHtml(draw: () => void) {
 
 /** The rail's Bots button: how many bots, the worst state's colour, and the count that waits for the user. */
 export function botsRail(): { n: number; kind: string; badge: ReturnType<typeof botsBadge> } {
-  const states = homes().map((x) => x.state);
+  const all = homes();
+  const states = all.map((x) => x.state);
   const worst = worstState(states);
-  return { n: states.length, kind: worst ? STATE_KIND[worst] : 'idle', badge: botsBadge(states) };
+  return { n: states.length, kind: worst ? STATE_KIND[worst] : 'idle', badge: botsBadge(states, all.filter((x) => x.state === 'paused' && x.home.needs.length).length) };
 }
 
 /** A bot's card in the sidebar: its runs, its next run, its analyses, its error, what it does now and its tasks. */
@@ -173,7 +174,10 @@ addTipCards((key) => (key === 'rail:bots' ? railCard() : key.startsWith('bot:') 
 export function openBot(id: string, tab?: string) {
   // The bot already on screen keeps the tab the user is on.
   if (tab && (ui.view !== 'bots' || ui.botSel !== id)) ui.botTab = tab;
+  if (ui.botSel !== id) forgetSure();
   ui.botSel = id;
+  // One just made comes with the next state push: it is picked then, not replaced by the first bot meanwhile.
+  wanted = S?.bots.some((b) => b.id === id) ? null : id;
   if (ui.view !== 'bots') go({ view: 'bots' });
   else renderBots();
 }
@@ -227,25 +231,46 @@ function homeHtml(x: { bot: Bot; home: BotHome; state: BotState }) {
   return `<section class="bot-home" aria-labelledby="bh-name">${head}${tabsHtml(bot, overview, renderBots)}</section>`;
 }
 
+/** A bot opened before the state has it (one just made), picked once it comes (T-0321). */
+let wanted: string | null = null;
+
+/**
+ * The bot the Bots view shows: the one opened, else the first. Set before the sidebar and the view are drawn, so
+ * both mark the same one (T-0321).
+ */
+export function syncBotSel() {
+  const all = homes();
+  if (wanted && all.some((x) => x.bot.id === wanted)) wanted = null;
+  if (!wanted && all.length && !all.some((x) => x.bot.id === ui.botSel)) ui.botSel = all[0].bot.id;
+}
+
+/** What scrolls in the Bots view (the whole view in a narrow window, else its parts): kept over a redraw (T-0321). */
+const SCROLLERS = ['.bots', '.bl-rows', '.bot-home', '.bt-tbl', '.bt-list', '.bc-out', '.bc-diff'];
+let lastHtml = '';
+
 /** The Bots view: the list beside the selected bot's home; with none, the empty view and New bot. */
 export function renderBots() {
   const main = $('#bots-main');
   const all = homes();
   const add = (cls: string) => `<button type="button" class="btn ${cls}" data-action="bot-new">${t('bot.new')}</button>`;
   if (!all.length) {
-    main.innerHTML = `<div class="vhead"><b role="heading" aria-level="1">${t('nav.bots')}</b></div><div class="empty-view">${sym('s-bot')}<b>${t('bot.empty')}</b>${add('btn-primary')}</div>`;
+    main.innerHTML = lastHtml = `<div class="vhead"><b role="heading" aria-level="1">${t('nav.bots')}</b></div><div class="empty-view">${sym('s-bot')}<b>${t('bot.empty')}</b>${add('btn-primary')}</div>`;
     return;
   }
-  if (!all.some((x) => x.bot.id === ui.botSel)) ui.botSel = all[0].bot.id;
-  const sel = all.find((x) => x.bot.id === ui.botSel)!;
+  syncBotSel();
+  const sel = all.find((x) => x.bot.id === ui.botSel) ?? all[0];
   const plus = `<button type="button" class="btn btn-icon btn-sm btn-ghost" data-action="bot-new" aria-label="${esc(t('bot.new'))}" data-tip="${esc(t('bot.new'))}">${sym('s-plus')}</button>`;
-  // Bot Home keeps where it was scrolled to, and what is typed in a secret's field.
-  const top = main.querySelector('.bot-home')?.scrollTop ?? 0;
-  const typed = keepTyping(main);
-  main.innerHTML = `<div class="bots"><nav class="bot-list" aria-labelledby="bl-h"><div class="bl-h"><b id="bl-h" role="heading" aria-level="1">${t('nav.bots')}</b><small>${all.length}</small><span class="gap"></span>${plus}</div>
+  const html = `<div class="bots"><nav class="bot-list" aria-labelledby="bl-h"><div class="bl-h"><b id="bl-h" role="heading" aria-level="1">${t('nav.bots')}</b><small>${all.length}</small><span class="gap"></span>${plus}</div>
     <div class="bl-rows">${all.map((x) => botRow(x, x.bot.id === sel.bot.id)).join('')}</div></nav>${homeHtml(sel)}</div>`;
-  const home = main.querySelector('.bot-home');
-  if (home && top) home.scrollTop = top;
+  // Nothing changed: nothing is written, so a selection, a scroll and what is typed stay as they are.
+  if (html === lastHtml && main.firstElementChild) return;
+  const scrolled = SCROLLERS.map((q) => [...main.querySelectorAll<HTMLElement>(q)].map((el) => [el.scrollTop, el.scrollLeft] as const));
+  const typed = keepTyping(main);
+  main.innerHTML = lastHtml = html;
+  SCROLLERS.forEach((q, i) => main.querySelectorAll<HTMLElement>(q).forEach((el, j) => {
+    const at = scrolled[i][j];
+    if (at) { el.scrollTop = at[0]; el.scrollLeft = at[1]; }
+  }));
   typed();
 }
 
