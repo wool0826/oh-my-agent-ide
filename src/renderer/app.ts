@@ -51,7 +51,7 @@ import { addRepo, jira, loadJira, loadPreflight, refreshRepoSkills, renderRepos,
 import { copyStatus, toggleStatus } from './ui/status';
 import { voiceAction, voiceTermKey } from './ui/voiceSettings';
 import { bindThemeEdit } from './ui/themeEdit';
-import { applyFont, applyTheme, closeSettings, drawUpdate, filterPanes, glideAll, glideSoon, hostOnly, loadModels, markQuiet, openModelPicker, openSettings, openThemeList, openWorkspacePicker, pickSeg, previewFont, readSettingsForm, saveSettingsNow, saveSoon, showPane, syncAccRows, syncSlider, syncSoundRows, themeModeChanged } from './ui/settings';
+import { applyFont, applyTheme, closeSettings, closeSettingsAsk, drawUpdate, filterPanes, glideAll, glideSoon, hostOnly, loadModels, markQuiet, openModelPicker, openSettings, openThemeList, openWorkspacePicker, pickSeg, previewFont, readSettingsForm, saveSettingsNow, saveSoon, showPane, syncAccRows, syncSlider, syncSoundRows, themeModeChanged } from './ui/settings';
 import { drawTelegram, telegramAction, telegramChange } from './ui/telegram';
 import { renderSleep, setSleep } from './ui/sleep';
 import { awaySeen, closeAwayPop, popOpen as awayPopOpen, renderAway, setAwayHours, setAwayOn, setAwayRule, toggleAwayPop } from './ui/away';
@@ -108,6 +108,7 @@ function closeLayer(): boolean {
     return true;
   }
   if (ui.settingsShown && (ui.accRemove || ui.accMenu || ui.accRename)) { ui.accRemove = ui.accMenu = ui.accRename = null; openSettings(); return true; }
+  if (ui.settingsShown && closeSettingsAsk()) return true;
   if (ui.settingsShown) { closeSettings(); return true; }
   if (findOpen()) { closeFind(); return true; }
   return false;
@@ -396,10 +397,12 @@ async function clearOne(kind: 'result' | 'auto', id: string) {
  * drawer opens when the window is narrow) or in the asking Worker's own panel. With nothing waiting, a toast says so.
  */
 /** Away mode on or off by the user (T-0316). Turned off, the digest of what happened leads the inbox, which is shown. */
-async function switchAway(on: boolean) {
+async function switchAway(on: boolean, behind = false) {
   await setAwayOn(on);
   if (on) return;
   ui.insTab = 'inbox';
+  // Behind Settings or a dialog the screen stays as it is; the inbox leads with the digest when it shows.
+  if (behind) return;
   if (ui.insMin) togglePanel('ins');
   go({ view: 'chat' });
   renderChatInspector();
@@ -1720,7 +1723,8 @@ export function init() {
     // Ctrl/Cmd+Shift+U: the usage popover, held open with the focus in it (T-0180), and closed again.
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'KeyU' && !ui.settingsShown && $('#dlg').hidden) { e.preventDefault(); toggleUsagePin(true); return; }
     // Ctrl/Cmd+Shift+A turns Away mode on or off (T-0316).
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'KeyA' && S) { e.preventDefault(); void switchAway(!S.away?.on); return; }
+    // Held down, it switches once; behind a layer it stays on the screen it is on.
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'KeyA' && S) { e.preventDefault(); if (!e.repeat) void switchAway(!S.away?.on, layerShown()); return; }
     // Ctrl/Cmd+U: the file dialog for the composer on screen, as its + button.
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyU' && $('#dlg').hidden && !shotOpen()) { const box = fileTarget(); if (box) { e.preventDefault(); pickFiles(box); return; } }
     // Ctrl/Cmd+Shift+E: publish the open Worker's work (item 12A). Only on its screen, with nothing else on top.
@@ -1747,14 +1751,22 @@ export function init() {
     }
     // A dialog that asks keeps the keyboard inside it: Tab goes round its own controls.
     if (e.key === 'Tab') {
-      // A dialog over the Settings sheet first, then the sheet itself (L14).
+      // An open list closes first, and Tab goes on from the control that opened it.
+      let from = document.activeElement as HTMLElement | null;
+      if (pop.el) {
+        if (pop.el.contains(from) && pop.owner?.isConnected) { from = pop.owner; from.focus(); }
+        closePop();
+      }
+      // A colour picker, then a dialog over the Settings sheet, then the sheet itself (L14).
       const shown = (d: HTMLElement) => !!d.getClientRects().length;
-      const dlg = [...document.querySelectorAll<HTMLElement>('.dlg[aria-modal="true"]')].find(shown) ?? [...document.querySelectorAll<HTMLElement>('#sheet[aria-modal="true"]')].find((d) => !d.hidden && shown(d));
+      const dlg = [...document.querySelectorAll<HTMLElement>('.cpick')].find(shown) ?? [...document.querySelectorAll<HTMLElement>('.dlg[aria-modal="true"]')].find(shown) ?? [...document.querySelectorAll<HTMLElement>('#sheet[aria-modal="true"]')].find((d) => !d.hidden && shown(d));
       if (dlg) {
         const stops = [...dlg.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex="0"]')].filter((x) => x.tabIndex >= 0 && shown(x));
-        const at = stops.indexOf(document.activeElement as HTMLElement);
+        const at = stops.indexOf(from as HTMLElement);
         e.preventDefault();
-        stops[(at + (e.shiftKey ? -1 : 1) + stops.length) % stops.length]?.focus();
+        // From outside it, Tab comes in at the first control and Shift+Tab at the last.
+        const to = at < 0 ? (e.shiftKey ? stops.length - 1 : 0) : (at + (e.shiftKey ? -1 : 1) + stops.length) % stops.length;
+        stops[to]?.focus();
         return;
       }
     }
