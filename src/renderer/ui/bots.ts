@@ -14,7 +14,7 @@ import { layerClose, layerOpen } from './layer';
 import { segc, syncSegs } from './settings';
 import { go } from './history';
 
-const STATE_KIND: Record<BotState, string> = { paused: 'idle', needs: 'ask', working: 'run', waiting: 'wait', idle: 'idle' };
+const STATE_KIND: Record<BotState, string> = { paused: 'idle', approval: 'ask', error: 'err', needs: 'ask', working: 'run', waiting: 'wait', idle: 'idle' };
 
 /** Each bot with what its home holds now. */
 function homes(): { bot: Bot; home: BotHome; state: BotState }[] {
@@ -80,7 +80,7 @@ function homeHtml(x: { bot: Bot; home: BotHome; state: BotState }) {
   const pause = bot.paused ? iconBtn('bot-pause', 's-play', t('bot.resume'), ` data-id="${esc(bot.id)}" data-v="0"`) : iconBtn('bot-pause', 'e-pause', t('bot.pause'), ` data-id="${esc(bot.id)}" data-v="1"`);
   const head = `<header class="bh-head"><span class="bh-ico">${sym('s-bot')}</span><span class="bh-t"><b id="bh-name" role="heading" aria-level="2">${esc(bot.name)}</b><small>${esc(sub)}</small></span>
     <span class="pill bh-st" data-st="${x.state}">${dot(x.state)}${t(`bot.st.${x.state}` as Key)}</span><span class="gap"></span>
-    ${iconBtn('bot-run', 's-bolt', t('bot.runNow'), ` data-id="${esc(bot.id)}"${autos.length ? '' : ' disabled'}`)}${pause}${iconBtn('bot-edit', 's-gear', t('bot.settings'), ` data-id="${esc(bot.id)}"`)}</header>`;
+    ${iconBtn('bot-run', 's-bolt', t('bot.runNow'), ` data-id="${esc(bot.id)}"${autos.length || bot.watch ? '' : ' disabled'}`)}${pause}${iconBtn('bot-edit', 's-gear', t('bot.settings'), ` data-id="${esc(bot.id)}"`)}</header>`;
   const trigs = autos.length
     ? autos.map((a) => `<button type="button" class="bh-trig${a.enabled ? '' : ' off'}" data-action="bot-auto" data-id="${esc(a.id)}" data-tip="${esc(a.prompt)}">${autoChip(a)}</button>`).join('')
     : `<span class="bh-none">${t('bot.noTriggers')}</span>`;

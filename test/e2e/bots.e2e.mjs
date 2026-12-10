@@ -1,5 +1,5 @@
 // End-to-end flows: bots (T-0317), the third view: the new-bot dialog with its templates, Bot Home and its sections,
-// the sidebar's Bots section, a bot's trigger handing work to a Worker, and pause and resume.
+// the sidebar's Bots section, a bot's trigger handing work to a Worker, pause and resume, and a bot's script watch (T-0312).
 // Each flow starts the built app on its own empty profile with fake agents and a stand-in for gh. Run with `npm run e2e`.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -121,6 +121,96 @@ flow('a bot\'s trigger hands work to a Worker as the bot, its card is in Needs y
   await app.click('#bots-main [data-action="bot-pause"][data-v="0"]');
   await app.until("document.querySelector('#bots-main .bh-sec[data-sec=\"planned\"] h3 small').textContent === '1'", 'resumed, the next run planned');
   assert.equal((await state(app)).bots[0].paused, false);
+});
+
+flow('a bot\'s script watch runs only its approved script, hands on a change once, hides its secret, stops on a changed file and caps time and output', { repos: ['demo'] }, async (app) => {
+  const call = (ch, ...args) => app.evaluate(`return await window.ide.call(${[ch, ...args].map((x) => JSON.stringify(x)).join(', ')});`);
+  const SECRET = 'tok-secret-1234';
+  await call('bot:add', { name: 'value-watch', repo: 'demo', job: 'Watch the value.', permission: 'auto', telegram: false, triggers: [] });
+  const id = (await state(app)).bots[0].id;
+  const home = path.join(app.home, 'bots', 'value-watch');
+  const runs = () => call('bot:runs', id);
+  const ran = async (n, what) => { await app.until(`window.ide.call('bot:runs', ${JSON.stringify(id)}).then((r) => r.length === ${n})`, what); return (await runs())[0]; };
+  const botTasks = async () => (await state(app)).tasks.filter((x) => x.botId === id);
+  const pack = (name, manifest, script) => {
+    const dir = path.join(app.home, name);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'bot.json'), JSON.stringify(manifest));
+    fs.writeFileSync(path.join(dir, 'collect.js'), script);
+    fs.writeFileSync(path.join(dir, 'analyze.md'), 'Say what the value became.');
+    return dir;
+  };
+  // Held while installing, so only "Run now" runs it until the timer part below.
+  await call('bot:pause', id, true);
+  await call('bot:secret', id, 'DEMO_TOKEN', SECRET);
+  const v1 = pack('pkg1', { script: 'collect.js', every: 5, cooldownMin: 0, secrets: ['DEMO_TOKEN'], ignore: ['at'] },
+    "const fs = require('fs'); let v = 'none'; try { v = fs.readFileSync(require('path').join(process.env.OMA_STATE, 'value.txt'), 'utf8').trim(); } catch {}\n"
+    + 'console.log(JSON.stringify({ at: Date.now(), value: v, token: process.env.DEMO_TOKEN }));\n');
+  await call('e2e:watchInstall', id, v1);
+  assert.deepEqual(await call('bot:secrets', id), ['DEMO_TOKEN']);
+  // The secret is kept encrypted and never reaches the window.
+  assert.doesNotMatch(JSON.stringify(await state(app)), new RegExp(SECRET));
+  assert.doesNotMatch(fs.readFileSync(path.join(app.home, 'data', 'bot-secrets.json'), 'utf8'), new RegExp(SECRET));
+
+  // The first run sets the base; the same output again is no change; neither makes a task.
+  await call('bot:run', id);
+  let r = await ran(1, 'the first run');
+  assert.equal(r.error, null);
+  assert.equal(r.changed, false);
+  const last = fs.readFileSync(path.join(home, 'out', 'last.txt'), 'utf8');
+  assert.match(last, /"token":"\*\*\*"/);
+  assert.doesNotMatch(last, new RegExp(SECRET));
+  await call('bot:run', id);
+  r = await ran(2, 'the second run');
+  assert.equal(r.changed, false);
+  assert.equal((await botTasks()).length, 0);
+
+  // The value moves: one analysis task as the bot, with the change in its prompt and no secret.
+  fs.writeFileSync(path.join(home, 'state', 'value.txt'), '42');
+  await call('bot:run', id);
+  r = await ran(3, 'the run that sees the change');
+  assert.equal(r.changed, true);
+  assert.ok(r.analysis);
+  await app.until(`window.ide.call('state').then((s) => s.tasks.some((x) => x.id === ${JSON.stringify(r.analysis)} && x.botId === ${JSON.stringify(id)}))`, 'the analysis task');
+  const task = (await botTasks())[0];
+  assert.equal(task.kind, 'other');
+  assert.match(task.prompt, /^\[Bot: value-watch\]/);
+  assert.match(task.prompt, /\+ .*"value": ?"42"/);
+  assert.match(task.prompt, /Say what the value became\./);
+  assert.doesNotMatch(task.prompt, new RegExp(SECRET));
+
+  // Resumed, its timer runs it when due; nothing changed since the analysis, so no second task.
+  await call('bot:pause', id, false);
+  await call('e2e:clock', 6 * 60_000);
+  r = await ran(4, 'the timer\'s run');
+  assert.equal(r.changed, false);
+  assert.equal((await botTasks()).length, 1);
+
+  // A file changed after approval: the run is refused, the watch stops and Bot Home asks for approval.
+  fs.appendFileSync(path.join(home, 'v1', 'collect.js'), 'console.log("more");\n');
+  await call('bot:run', id);
+  r = await ran(5, 'the refused run');
+  assert.equal(r.error, 'changed');
+  assert.equal(r.exit, null);
+  const w = (await state(app)).bots[0].watch;
+  assert.equal(w.blocked, true);
+  assert.equal(w.nextRunAt, null);
+  await app.click('#views [data-v="bots"]');
+  await app.until("document.querySelector('#bots-main .bh-st')?.dataset.st === 'approval'", 'the approval state on Bot Home');
+
+  // The next version runs too long and says too much: stopped at its time and cut at its size.
+  await call('bot:pause', id, true);
+  const v2 = pack('pkg2', { script: 'collect.js', every: 5, timeoutSec: 5, maxOutputKb: 1, secrets: ['DEMO_TOKEN'] },
+    "process.stdout.write('x'.repeat(4096));\nsetInterval(() => {}, 1000);\n");
+  assert.equal((await call('e2e:watchInstall', id, v2)).version, 2);
+  await call('bot:run', id);
+  r = await ran(6, 'the run stopped at its time');
+  assert.equal(r.error, 'timeout');
+  assert.equal(r.timedOut, true);
+  assert.equal(r.truncated, true);
+  assert.ok(r.bytes >= 4096);
+  assert.equal((await state(app)).bots[0].watch.fails, 1);
+  assert.equal((await botTasks()).length, 1);
 });
 
 flow('in a narrow window the bot list wraps above the home and nothing scrolls sideways', { repos: ['demo'] }, async (app) => {
