@@ -208,14 +208,32 @@ export function lineDiff(before: string, after: string, max = 16_000): string {
 /** The secrets' values as `***` wherever they show: output, errors, history, prompts. Values under 4 characters are left (they would hide ordinary words). */
 export function scrubSecrets(text: string, values: readonly string[]): string {
   let out = text;
-  for (const v of [...values].filter((x) => x.length >= 4).sort((x, y) => y.length - x.length)) out = out.split(v).join('***');
+  for (const v of allForms(values).sort((x, y) => y.length - x.length)) out = out.split(v).join('***');
   return out;
 }
 
-/** The longest hidden secret in UTF-8 bytes: how much more than its cap a stream keeps, so no secret is cut before it is hidden. */
+/** A backslash, "u" and four hex digits for each UTF-16 unit of `c`, as JSON writers escape it. */
+const uEscape = (c: string) => Array.from({ length: c.length }, (_, i) => `\\u${c.charCodeAt(i).toString(16).padStart(4, '0')}`).join('');
+
+/**
+ * The ways a secret's value shows in a script's output (T-0321): as it is, and as JSON writes it inside a string:
+ * quotes, backslashes and control characters escaped (JSON.stringify), non-ASCII escaped (Python's json.dumps), and
+ * <, >, & and ' escaped (PowerShell's ConvertTo-Json). One parse of the output turns each back into the value.
+ */
+export function secretForms(v: string): string[] {
+  const json = JSON.stringify(v).slice(1, -1);
+  const ascii = json.replace(/[\u0080-￿]/g, uEscape);
+  const html = (s: string) => s.replace(/[<>&']/g, uEscape);
+  return [...new Set([v, json, ascii, html(json), html(ascii)])];
+}
+
+/** Every form of the secrets long enough to hide (a shorter one would hide ordinary text). */
+const allForms = (values: readonly string[]) => [...new Set(values.filter((x) => x.length >= 4).flatMap(secretForms))];
+
+/** The longest hidden form of a secret in UTF-8 bytes: how much more than its cap a stream keeps, so no secret is cut before it is hidden. */
 export function secretMargin(values: readonly string[]): number {
   const enc = new TextEncoder();
-  return Math.max(0, ...values.filter((x) => x.length >= 4).map((v) => enc.encode(v).length));
+  return Math.max(0, ...allForms(values).map((v) => enc.encode(v).length));
 }
 
 /**

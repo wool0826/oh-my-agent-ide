@@ -235,8 +235,10 @@ class BotWatches {
       const prev = this.runs(id, 500).find((r) => r.at < at && !r.error);
       base = prev ? read(`${outStamp(prev.at)}.txt`) : null;
     }
-    const ignore = this.approved(id)?.manifest.ignore ?? [];
-    return { out: out.slice(0, OUTPUT_SHOW), before: base === null ? null : normalizeOutput(base, ignore).text, after: normalizeOutput(out, ignore).text };
+    const m = this.approved(id)?.manifest;
+    const values = Object.values(this.storedValues(b.id, m?.secrets ?? []));
+    const show = (s: string) => scrubSecrets(normalizeOutput(s, m?.ignore ?? []).text, values);
+    return { out: scrubSecrets(out, values).slice(0, OUTPUT_SHOW), before: base === null ? null : show(base), after: show(out) };
   }
 
   /** A folder of the bot for the file manager: its version in use, or its outputs. */
@@ -248,11 +250,18 @@ class BotWatches {
     return dir;
   }
 
-  /** A dry run of the version in use, with its secrets (the Script tab's Dry run). */
+  /**
+   * A dry run of the version in use, with its secrets (the Script tab's Dry run): only while its files are still the
+   * ones approved, as its timer would run them (T-0321).
+   */
   async trialApproved(id: string): Promise<TrialRun | { error: string }> {
     const b = (store.data.bots ?? []).find((x) => x.id === id);
     if (!b?.watch) return { error: t('err.noItem') };
-    return this.trial(id, this.verDir(b.name, b.watch.version), true);
+    const dir = this.verDir(b.name, b.watch.version);
+    let digest: string | null = null;
+    try { digest = folderDigest(dir); } catch { /* gone or unreadable: not what was approved */ }
+    if (b.watch.blocked || digest !== b.watch.sha256) return { error: t('bot.err.changed', { v: b.watch.version }) };
+    return this.trial(id, dir, true);
   }
 
   /** The bot's runs, newest first. */
@@ -306,6 +315,11 @@ class BotWatches {
     return 'error' in d ? null : { version: b.watch.version, ...d };
   }
 
+  /** The hash of a package folder's files, as an approval keeps it. Throws when the folder cannot be read. */
+  digest(dir: string): string {
+    return folderDigest(dir);
+  }
+
   /** The number a bot's next approved version gets. */
   nextVersion(name: string): number {
     return (this.versions(name).at(-1) ?? 0) + 1;
@@ -357,14 +371,21 @@ class BotWatches {
     try {
       const stateDir = path.join(work, 'state');
       fs.mkdirSync(stateDir);
+      // A copy of what an install copies: the script cannot change the files it came from (a staged proposal), and a
+      // draft that needs more than them fails here as it would once installed (T-0321).
+      const pkgDir = path.join(work, 'pkg');
+      fs.mkdirSync(pkgDir);
+      for (const [name, body] of pkg.files) if (name !== GUIDE || body.length) fs.writeFileSync(path.join(pkgDir, name), body);
       const prevFile = path.join(work, 'prev.txt');
       if (b) try { fs.copyFileSync(path.join(this.dir(b.name), 'out', 'last.txt'), prevFile); } catch { /* no run yet */ }
-      const cmd = runtimeCommand(m.runtime, path.join(dir, m.script), { execPath: process.execPath, platform: process.platform, pwsh: process.platform === 'win32' ? findPwsh() : null });
+      const cmd = runtimeCommand(m.runtime, path.join(pkgDir, m.script), { execPath: process.execPath, platform: process.platform, pwsh: process.platform === 'win32' ? findPwsh() : null });
       const env = scriptEnv(process.env, { ...cmd.env, ...(m.github ? ghVars() : {}), ...values, OMA_STATE: stateDir, OMA_PREV: prevFile, OMA_BOT: b?.name ?? 'trial' });
       const r = await runScript({ cmd: cmd.cmd, args: cmd.args, cwd: stateDir, env, timeoutMs: m.timeoutSec * 1000, maxBytes: m.maxOutputKb * 1024, secrets: Object.values(values) });
+      const hide = (s: string) => scrubSecrets(s, Object.values(values));
       const norm = normalizeOutput(r.stdout, m.ignore);
+      norm.text = hide(norm.text);
       const prev = readText(prevFile);
-      const base = prev ? sha256(normalizeOutput(prev, m.ignore).text) : null;
+      const base = prev ? sha256(hide(normalizeOutput(prev, m.ignore).text)) : null;
       const hash = sha256(norm.text);
       return {
         exit: r.exit, timedOut: r.timedOut, ms: r.ms, bytes: r.bytes, truncated: r.truncated, spawnError: r.spawnError ? scrubSecrets(r.spawnError, Object.values(values)) : null,
@@ -463,6 +484,8 @@ class BotWatches {
     const at = now.toISOString();
     const secrets = Object.values(values);
     const scrub = (s: string) => scrubSecrets(s, secrets);
+    // Parsing JSON undoes its escapes, which can bring a secret back: hidden again after (T-0321).
+    const normalize = (s: string) => { const n = normalizeOutput(s, m.ignore); return { ...n, text: scrub(n.text) }; };
     // Installed again, or the bot removed, while it ran: what this run found belongs to nothing now.
     const gone = () => (store.data.bots ?? []).find((x) => x.id === b.id)?.watch !== w;
     const home = this.dir(b.name);
@@ -481,7 +504,7 @@ class BotWatches {
     if (r.timedOut || r.exit !== 0) return this.failed(w, m, now, line({ ...got, error: r.timedOut ? 'timeout' : 'exit' }));
 
     const out = r.stdout;
-    const norm = normalizeOutput(out, m.ignore);
+    const norm = normalize(out);
     const hash = sha256(norm.text);
     const stamp = outStamp(at);
     const outFile = path.join(outDir, `${stamp}.txt`);
@@ -495,7 +518,7 @@ class BotWatches {
     if (changed) {
       const before = readText(baseFile);
       fs.writeFileSync(seen, before);
-      diff = diffCount(fileDiff(normalizeOutput(before, m.ignore).text, norm.text));
+      diff = diffCount(fileDiff(normalize(before).text, norm.text));
     }
     this.pruneOut(outDir);
     let analysis: string | null = null;
@@ -509,7 +532,7 @@ class BotWatches {
       else {
         const before = readText(baseFile);
         if (!changed) fs.writeFileSync(seen, before);
-        const x = { guide, diff: lineDiff(normalizeOutput(before, m.ignore).text, norm.text), outFile, baseFile: seen, why: m.analyzeWhen, truncated: r.truncated };
+        const x = { guide, diff: lineDiff(normalize(before).text, norm.text), outFile, baseFile: seen, why: m.analyzeWhen, truncated: r.truncated };
         analysis = await this.handOn(b, m, x);
         if (gone()) return line({ ...got, exit: 0, hash, changed, analysis, diff });
         if (analysis) {

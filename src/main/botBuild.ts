@@ -9,7 +9,10 @@ import { assignedEvent, createTask } from './agents/dispatcher';
 import { t } from './i18n';
 import { log } from './log';
 import { uid } from './util';
-import { BOT_FILE_MAX, builderPrompt, builderTitle, proposalReply, proposalRows, proposeInput } from '../shared/botBuild';
+import { askTool } from './agents/workers/permissions';
+import { needsPlan } from './agents/workerPrompt';
+import { insideDir } from '../shared/awayMode';
+import { BOT_DRY_RUN_TOOL, BOT_FILE_MAX, builderPrompt, builderTitle, proposalReply, proposalRows, proposeInput } from '../shared/botBuild';
 import { ALLOW, DENY, type BotProposal, type Task, type Worker } from '../shared/types';
 
 /**
@@ -19,21 +22,32 @@ import { ALLOW, DENY, type BotProposal, type Task, type Worker } from '../shared
 
 const notBuilder = 'Only a bot builder task can use this tool.';
 
-/** The draft folder the Worker named: absolute, or under its working folder. */
+/**
+ * The draft folder the Worker named, under its working folder (relative, or absolute inside it): not another Worker's
+ * worktree, a bot's approved version or a staged proposal. Links are followed before the check.
+ */
 function draftDir(w: Worker, dir: unknown): string | null {
   if (typeof dir !== 'string' || !dir.trim()) return null;
-  const d = path.resolve(w.cwd, dir.trim());
-  try { return fs.statSync(d).isDirectory() ? d : null; } catch { return null; }
+  try {
+    const d = fs.realpathSync(path.resolve(w.cwd, dir.trim()));
+    return insideDir(fs.realpathSync(w.cwd), d) && fs.statSync(d).isDirectory() ? d : null;
+  } catch { return null; }
 }
 
-/** bot_dry_run: the draft once, as its timer would run it, and what came of it. */
+/**
+ * bot_dry_run: the draft once, as its timer would run it, and what came of it. It runs code nobody approved, so it
+ * waits for the plan's approval and then for the user's yes on a permission card, as a shell command does (T-0321).
+ */
 export async function dryRun(w: Worker, task: Task | null, a: { dir?: unknown; bot?: unknown }): Promise<string> {
   if (task?.role !== 'bot-builder') return notBuilder;
   const dir = draftDir(w, a.dir);
-  if (!dir) return `No such folder: ${String(a.dir ?? '')}`;
+  if (!dir) return `No such folder in your working folder: ${String(a.dir ?? '')}`;
   const named = typeof a.bot === 'string' && a.bot.trim() ? a.bot.trim() : null;
   const bot = named ? bots.list().find((b) => b.name === named) ?? null : null;
   if (named && !bot) return `No bot has the name ${named}.`;
+  if (needsPlan(task)) return 'Not run: a dry run runs code, so it waits until the user approves your plan.';
+  const ok = await askTool(workers, w, BOT_DRY_RUN_TOOL, { dir, ...(named ? { bot: named } : {}) });
+  if (ok.behavior === 'deny') return `Not run. ${ok.message}`;
   const r = await botWatch.trial(bot?.id ?? null, dir, false);
   return JSON.stringify(r, null, 2);
 }
@@ -54,21 +68,29 @@ export function makeProposal(dir: string, a: { name?: unknown; repo?: unknown; j
   const input = proposeInput({ ...a, repo }, bots.list(), store.data.repos.map((r) => r.name));
   if ('error' in input) return `Not proposed: ${PROPOSE_ERRORS[input.error]}`;
   const prev = input.botId ? botWatch.approved(input.botId) : null;
+  // The card is made from the staged copy, and its hash kept: Approve installs exactly what the card shows (T-0321).
   let staged: string;
   try { staged = botWatch.stage(dir, uid()); } catch (e) { return `Not proposed: ${(e as Error).message}`; }
+  const shown = botWatch.draft(staged);
+  const long = 'error' in shown ? null : shown.files.find((f) => f.text.length > BOT_FILE_MAX);
+  if ('error' in shown || long) {
+    fs.rmSync(staged, { recursive: true, force: true });
+    return `Not proposed: ${'error' in shown ? shown.error : `${long!.name} is longer than ${BOT_FILE_MAX} characters, more than the card shows; make it shorter.`}`;
+  }
+  const sha256 = botWatch.digest(staged);
   // One open proposal per bot: a newer one replaces it.
   for (const d of store.data.decisions.filter((x) => x.source === 'bot' && x.status === 'pending' && x.bot?.name === input.name)) withdraw(d.id);
   const cut = (s: string) => (s.length > BOT_FILE_MAX ? `${s.slice(0, BOT_FILE_MAX)}\n…` : s);
   const kept = input.botId ? botWatch.secretNames(input.botId) : [];
   const version = botWatch.nextVersion(input.name);
   const bot: BotProposal = {
-    botId: input.botId, name: input.name, repo: input.repo, job: input.job, version, from: prev?.version ?? null, dir: staged,
-    rows: proposalRows(prev?.manifest ?? null, draft.manifest),
-    files: draft.files.map((f) => {
+    botId: input.botId, name: input.name, repo: input.repo, job: input.job, version, from: prev?.version ?? null, dir: staged, sha256,
+    rows: proposalRows(prev?.manifest ?? null, shown.manifest),
+    files: shown.files.map((f) => {
       const before = prev?.files.find((x) => x.name === f.name)?.text;
-      return { name: f.name, before: before === undefined ? null : cut(before), after: cut(f.text) };
+      return { name: f.name, before: before === undefined ? null : cut(before), after: f.text };
     }),
-    secrets: draft.manifest.secrets.map((name) => ({ name, set: kept.includes(name) })),
+    secrets: shown.manifest.secrets.map((name) => ({ name, set: kept.includes(name) })),
   };
   createDecision({
     source: 'bot', workerId: by.workerId, taskId: by.taskId, title: t('bot.proposal', { name: input.name, v: version }), detail: input.job,
@@ -85,8 +107,14 @@ const PROPOSE_ERRORS: Record<string, string> = {
   bot: 'no bot has that name.',
 };
 
+/** The staged copy is still what the card showed. */
+function unchanged(p: BotProposal): boolean {
+  try { return !!p.sha256 && botWatch.digest(p.dir) === p.sha256; } catch { return false; }
+}
+
 /** Approved: the bot (made now when it is new) gets the staged copy as its next version. Throws when it cannot. */
 function install(p: BotProposal): number {
+  if (!unchanged(p)) throw new Error(t('bot.err.proposalChanged'));
   const id = p.botId;
   if (id && !bots.get(id)) throw new Error(t('err.noItem'));
   if (id) return botWatch.install(id, p.dir).version;
@@ -149,6 +177,7 @@ function proposal(id: string): BotProposal {
 /** A dry run of the proposed files from the card, as the builder's own. */
 export async function trialProposal(id: string) {
   const p = proposal(id);
+  if (!unchanged(p)) return { error: t('bot.err.proposalChanged') };
   return botWatch.trial(p.botId, p.dir, true);
 }
 

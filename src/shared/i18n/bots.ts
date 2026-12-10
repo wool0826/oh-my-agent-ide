@@ -170,6 +170,8 @@ export const en = {
   'bot.err.rollback.current': 'v{v} is the version in use.',
   'bot.err.rollback.unknown': 'v{v} has no approval record, so it cannot come back.',
   'bot.err.rollback.changed': 'The files of v{v} changed after its approval.',
+  'bot.err.changed': 'The files of v{v} changed after its approval.',
+  'bot.err.proposalChanged': 'The proposed files changed after the card was made.',
 };
 
 export const ko: Record<keyof typeof en, string> = {
@@ -336,4 +338,6 @@ export const ko: Record<keyof typeof en, string> = {
   'bot.err.rollback.current': 'v{v}는 지금 사용 중인 버전입니다.',
   'bot.err.rollback.unknown': 'v{v}는 승인 기록이 없어 되돌릴 수 없습니다.',
   'bot.err.rollback.changed': 'v{v}의 파일이 승인 뒤에 바뀌었습니다.',
+  'bot.err.changed': 'v{v}의 파일이 승인 뒤에 바뀌었습니다.',
+  'bot.err.proposalChanged': '카드를 만든 뒤에 제안 파일이 바뀌었습니다.',
 };

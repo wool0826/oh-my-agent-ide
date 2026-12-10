@@ -3,6 +3,7 @@
 // what the return digest shows. src/main/away.ts carries them out.
 
 import { cmdTags, written } from './brief';
+import { BOT_DRY_RUN_TOOL } from './botBuild';
 import { ASK_RULES, type AskRule } from './grants';
 import { canMerge } from './prMerge';
 import { readShell, shellOf, type ShellCmd } from './shellWords';
@@ -430,6 +431,8 @@ export interface AwayInput {
   pr?: PrChecks | null;
   /** permission under the merge rule: the task's PR, the only one that may be merged while away. */
   prUrl?: string | null;
+  /** plan: the task is a bot's whose permission is "plan" (its plans wait for the user, T-0321). */
+  botPlan?: boolean;
 }
 
 /** owner/repo (lower case) and the number of a GitHub PR URL, or null. */
@@ -490,7 +493,7 @@ function ruleVerdict(rule: string, cmds: ShellCmd[], x: AwayInput): AwayVerdict 
 
 /**
  * What happens to a decision that comes in while away: allowed as it stands (`auto`), judged by the Dispatcher, or
- * held for the user. Plans are approved and Worker questions go to the Dispatcher. A permission is allowed when it
+ * held for the user. Plans are approved (not a plan-permission bot's) and Worker questions go to the Dispatcher. A permission is allowed when it
  * only touches the worktree in a way that can be put back. An always-ask rule goes by its own setting for the
  * commands it is about, every other command of the line must pass on its own, and the strictest outcome wins; a
  * merge goes ahead only for the task's own PR with CI green. A locked kind of action, and anything else, waits. No
@@ -499,10 +502,11 @@ function ruleVerdict(rule: string, cmds: ShellCmd[], x: AwayInput): AwayVerdict 
 export function awayVerdict(d: Pick<Decision, 'source' | 'kind'>, x: AwayInput): AwayVerdict {
   if (x.limited) return { kind: 'wait', why: 'limit' };
   if (d.kind === 'ci' || d.source === 'dispatcher' || d.source === 'bot') return { kind: 'wait', why: 'kind' };
-  if (d.source === 'plan') return { kind: 'auto', answer: ALLOW };
+  if (d.source === 'plan') return x.botPlan ? { kind: 'wait', why: 'kind' } : { kind: 'auto', answer: ALLOW };
   if (d.source === 'question') return { kind: 'judge' };
   const act = x.act;
-  if (!act) return { kind: 'wait', why: 'kind' };
+  // A bot builder's dry run runs code nobody approved yet, outside the worktree: only the user allows it.
+  if (!act || act.tool === BOT_DRY_RUN_TOOL) return { kind: 'wait', why: 'kind' };
   const lock = awayLock(act.tool, act.input, act.cwd);
   if (lock) return { kind: 'wait', why: 'locked', lock };
   if (act.escapes) return { kind: 'wait', why: 'outside' };

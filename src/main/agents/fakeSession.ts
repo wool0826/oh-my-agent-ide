@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { CanUseTool } from '@anthropic-ai/claude-agent-sdk';
 import { FAKE_DEFAULT_REPORT, fakeReport, parseFakeScript, type FakeStep } from '../../shared/fakeScript';
-import type { StepsFn } from './workerTools';
+import type { BotTools, StepsFn } from './workerTools';
 import type { SessionEvents } from './session';
 import { run } from '../util';
 import { shouldCompact } from '../../shared/context';
@@ -29,6 +29,8 @@ export interface FakeSessionConfig {
   decide?: (a: { question: string; options: string[] }) => void;
   /** Worker only: its set_steps and step_done tools. */
   steps?: StepsFn;
+  /** Worker only: the bot builder's tools (main/botBuild.ts). */
+  bot?: BotTools;
 }
 
 const sleep = (ms: number, signal: AbortSignal) => new Promise<void>((resolve) => {
@@ -197,6 +199,12 @@ export class FakeSession {
         return null;
       }
       case 'fail': return s.message;
+      case 'bot': {
+        const bot = this.cfg.bot;
+        const r = !bot ? 'No such tool.' : s.tool === 'dry-run' ? await bot.dryRun(s.args) : bot.propose(s.args);
+        this.ev.onText?.(`[${s.tool}] ${r}`);
+        return null;
+      }
       default: return null; // report steps: gathered at the end of the turn
     }
   }

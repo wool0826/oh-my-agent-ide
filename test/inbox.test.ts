@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { workerDecisions } from '../src/shared/inbox';
+import { answerTarget, composerAnswers, workerDecisions } from '../src/shared/inbox';
 import type { Decision } from '../src/shared/types';
 
 function dec(id: string, patch: Partial<Decision> = {}): Decision {
@@ -22,4 +22,13 @@ test('inbox: a Worker\'s open decisions are its pending questions, permissions a
   assert.deepEqual(workerDecisions(all, 'W-01').map((d) => d.id), ['a', 'e', 'f']);
   assert.deepEqual(workerDecisions(all, null), []);
   assert.deepEqual(workerDecisions([dec('g', { workerId: null, source: 'dispatcher' })], undefined), []);
+});
+
+test('inbox: the Worker composer never answers a bot proposal or a permission, only a question or a plan', () => {
+  const all = [dec('a', { source: 'bot' }), dec('b', { source: 'permission' }), dec('c', { source: 'plan' })];
+  assert.equal(composerAnswers(all, new Set())?.id, 'c');
+  assert.equal(composerAnswers(all.slice(0, 2), new Set()), null);
+  assert.equal(answerTarget(all, 'W-01', 'a'), null);
+  assert.equal(answerTarget(all, 'W-01', 'b'), null);
+  assert.equal(answerTarget(all, 'W-01', 'c')?.id, 'c');
 });

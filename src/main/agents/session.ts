@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- SDK message fields the SDK types leave out (usage, is_error, terminal_reason, queued_turn_count) and untyped tool input. */
 import { query, type CanUseTool, type McpServerConfig, type Options, type PermissionMode, type Query, type SDKMessage, type SDKStatusMessage, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import { BOT_DRY_RUN_TOOL } from '../../shared/botBuild';
 import { accounts } from '../accounts';
 import { sessionAccountStep } from '../../shared/accountPause';
 import { familyInLimitText } from '../../shared/modelLimit';
@@ -700,6 +701,8 @@ export function summarizeTool(name: string, input: any, max = 140): string {
       case 'WebFetch': return `WebFetch ${input.url ?? ''}`;
       case 'WebSearch': return `WebSearch ${input.query ?? ''}`;
       case 'Agent': case 'Task': return `Agent ${input.description ?? ''}`;
+      // The bot builder's dry run: the folder whose script it runs (T-0321).
+      case BOT_DRY_RUN_TOOL: return `bot_dry_run ${input.dir ?? ''}${input.bot ? ` (${input.bot})` : ''}`;
       default: return name.replace(/^mcp__board__/, '');
     }
   } catch {

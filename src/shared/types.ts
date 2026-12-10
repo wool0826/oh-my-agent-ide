@@ -333,6 +333,8 @@ export interface BotProposal {
   from: number | null;
   /** Where the proposed files wait for the answer (main/botBuild.ts). */
   dir: string;
+  /** The hash of those files as the card shows them: what Approve installs, or nothing (T-0321; unset on older cards). */
+  sha256?: string;
   /** Settings side by side (shared/botBuild.ts proposalRows). */
   rows: BotProposalRow[];
   files: BotProposalFile[];
@@ -345,7 +347,7 @@ export interface BotProposal {
 
 export interface BotProposalRow { key: string; before: string | null; after: string; changed: boolean }
 
-/** A file of the proposal: its text before (null when new) and after, each up to BOT_FILE_MAX characters. */
+/** A file of the proposal: its text before (null when new, cut at BOT_FILE_MAX characters) and after, whole (a longer one is not proposed). */
 export interface BotProposalFile { name: string; before: string | null; after: string }
 
 /** Who settled a decision while the user was away. `judging`: the Dispatcher is deciding it now. */
