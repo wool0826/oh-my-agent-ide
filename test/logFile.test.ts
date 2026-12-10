@@ -25,7 +25,8 @@ function oldReadLog(id: string, before: number | undefined, limit: number): LogP
   try { lines = fs.readFileSync(logPath(id), 'utf8').split('\n').filter(Boolean); } catch { return { items: [], start: 0, total: 0 }; }
   const { start, end } = pageBefore(lines.length, before, limit);
   const items: WorkerLogItem[] = [];
-  for (const l of lines.slice(start, end)) { try { items.push(JSON.parse(l) as WorkerLogItem); } catch { /* torn */ } }
+  // A torn line keeps its place as an empty event, so item i is line start + i.
+  for (const l of lines.slice(start, end)) { try { items.push(JSON.parse(l) as WorkerLogItem); } catch { items.push({ ts: '', from: 'event', text: '' }); } }
   return { items, start, total: lines.length };
 }
 function oldSearchText(query: string, limit = 24): TextHit[] {
@@ -134,6 +135,23 @@ test('searching large logs gives the same hits as reading them whole', async () 
   fs.writeFileSync(logPath('W-94'), JSON.stringify({ ts: 't', from: 'worker', text: 'only-once' }) + '\n' + bigLog(10_000, 4));
   assert.deepEqual(await store.searchText('only-once'), oldSearchText('only-once'));
   assert.equal((await store.searchText('only-once')).length, 1);
+});
+
+test('a Worker hit\'s id is the line its page gives at that place, past torn lines', async () => {
+  forgetLogIndexes();
+  const w = (id: string) => ({ id, status: 'idle', lastActiveAt: '2026-11-05' }) as Worker;
+  store.data.workers = [w('W-95')];
+  store.data.chat = [];
+  fs.writeFileSync(logPath('W-95'), bigLog(3_000, 5));
+  const hits = await store.searchText('needle-5');
+  assert.ok(hits.length >= 2);
+  for (const h of hits) {
+    const at = Number(h.id);
+    // The page reaches back past the torn line 2018.
+    const page = await store.readLog('W-95', at + 1, 1000);
+    assert.ok(page.start < 2018);
+    assert.ok(page.items[at - page.start].text.includes('needle-5'), `line ${at}`);
+  }
 });
 
 test("search_history: dated excerpts with their task, secrets out, the caller's own task left out", async () => {

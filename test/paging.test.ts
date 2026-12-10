@@ -76,7 +76,7 @@ test('paging: "Show more" lists show whole pages, enough to reach an item', () =
   assert.equal(pagesFor(74, 30, 30), 90);
 });
 
-test('store: a 1000-line Worker log reads a page at a time, and a torn line is skipped', async () => {
+test('store: a 1000-line Worker log reads a page at a time, and a torn line keeps its place as an empty event', async () => {
   ensureHome();
   const file = path.join(paths().workerLogs, 'W-99.jsonl');
   const lines = Array.from({ length: 1000 }, (_, i) => JSON.stringify({ ts: new Date(i * 1000).toISOString(), from: 'event', text: `line ${i}` }));
@@ -90,8 +90,9 @@ test('store: a 1000-line Worker log reads a page at a time, and a torn line is s
   assert.equal(last.items[199].text, 'line 999');
   const before = await store.readLog('W-99', last.start, 300);
   assert.equal(before.start, 500);
-  assert.equal(before.items.length, 299);
-  assert.equal(before.items[0].text, 'line 501');
+  assert.equal(before.items.length, 300);
+  assert.deepEqual(before.items[0], { ts: '', from: 'event', text: '' });
+  assert.equal(before.items[1].text, 'line 501');
   const first = await store.readLog('W-99', 100);
   assert.deepEqual([first.start, first.items.length, first.items[0].text], [0, 100, 'line 0']);
   // A line written after the read continues where the page ended.
