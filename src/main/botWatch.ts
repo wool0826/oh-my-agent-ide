@@ -218,7 +218,7 @@ class BotWatches {
     const b = (store.data.bots ?? []).find((x) => x.id === id);
     if (!b?.watch) return null;
     const approved = this.approvals(b.name);
-    const versions = this.versions(b.name).reverse().map((v) => ({ v, at: approved[String(v)]?.at || null }));
+    const versions = this.versions(b.name).reverse().map((v) => ({ v, at: approved[String(v)]?.at || null, approved: !!approved[String(v)] }));
     const d = this.draft(this.verDir(b.name, b.watch.version));
     if ('error' in d) return { error: d.error, version: b.watch.version, versions };
     const set = new Set(this.secretNames(id));
