@@ -919,6 +919,10 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .dec .reason span { color: var(--text-primary); }
 .dec code { display: block; font-size: var(--fs-caption2); padding: var(--space-6) var(--space-8); word-break: break-all; user-select: text; }
 .dec .opt-d { font-size: var(--fs-caption2); color: var(--text-secondary); }
+/* The recommended option (T-0308): first, the one filled button, a star before its label. */
+.dec .btn.rec { font-weight: var(--fw-semibold); }
+.dec .btn.rec .rec-mark { display: inline-flex; flex: none; }
+.dec .btn.rec .opt-d { color: color-mix(in srgb, currentColor 80%, transparent); font-weight: 400; }
 /* Whole text on the card (decision 312, replaces the one-line rows of 226). A card that is not open clamps its question
    to 3 lines and each field to 2; the selected card, the only one and a card in its Worker's panel show the question
    to 12 lines and every field whole; the chevron opens the rest and the long text. A permission's command shows 3 lines,
