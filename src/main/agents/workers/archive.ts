@@ -41,11 +41,19 @@ export async function archive(m: WorkerManager, workerId: string): Promise<{ kep
   let kept: 'task' | 'dirty' | null = w.taskIds.some((id) => holdsWorktree(store.task(id))) ? 'task' : null;
   const repo = w.repo ? store.repo(w.repo) : null;
   if (repo && !kept && fs.existsSync(w.cwd)) {
-    if (fs.existsSync(path.join(w.cwd, '.git')) && !(await worktreeClean(w.cwd))) {
+    const dirty = fs.existsSync(path.join(w.cwd, '.git')) && !(await worktreeClean(w.cwd));
+    // Brought back (a message, a task given to it) while git looked: the folder is in use again.
+    if (w.status !== 'archived' || working(m, w)) { store.changed(); return { kept: null }; }
+    if (dirty) {
       kept = 'dirty';
       store.log(w.id, 'event', t('log.archiveKeptDirty'));
     } else await removeWorktree(repo, w.cwd).catch(() => {});
   }
+  // Messages held for a usage limit or a slot would otherwise open a session later with no worktree under it.
+  const held = (m.held.get(w.id)?.length ?? 0) + (m.shellNotes.get(w.id)?.length ?? 0);
+  m.held.delete(w.id);
+  m.shellNotes.delete(w.id);
+  if (held) store.log(w.id, 'event', t('log.archiveDroppedHeld', { n: held }));
   store.changed();
   return { kept };
 }

@@ -55,7 +55,6 @@ import { BRIEF_MAX, dispatcherBrief } from '../../shared/brief';
 import { rankOptions, recommendedOf } from '../../shared/recommend';
 import { AutoRuns, type AutoRun, type RunDone } from '../../shared/autoRuns';
 import { describePick, lateBind, newWorkLine, pickWorker, rerunWorker } from '../../shared/routing';
-import { unassigned } from './workers/queue';
 import { stepView } from '../../shared/steps';
 import { isNoopReply } from '../../shared/noopReply';
 import { cleanRepoSkills, rememberPicks, repoSkillsLine, taskSkills, userPicks } from '../../shared/skills';
@@ -249,7 +248,7 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
     const worker: Worker | null = await workers.assign(task, a.worker_id ?? reuse?.worker.id ?? null, model);
     return { task, worker, reused: reuse ? describePick(reuse, task.repo) : null };
   } catch (e) {
-    unassigned(task, (e as Error).message);
+    workers.unassigned(task, (e as Error).message);
     throw e;
   }
 }

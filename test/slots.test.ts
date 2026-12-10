@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_WORKERS_DEFAULT, canStart, clampMaxWorkers, holdsSlot, queueOrder, slotsUsed, waitsForLimit, waitsForSlot } from '../src/shared/slots';
+import { MAX_WORKERS_DEFAULT, busyElsewhere, canStart, clampMaxWorkers, holdsSlot, queueOrder, slotsUsed, waitsForLimit, waitsForSlot } from '../src/shared/slots';
 import type { Task } from '../src/shared/types';
 
 function task(id: string, patch: Partial<Task> = {}): Task {
@@ -71,4 +71,13 @@ test('slots: the longest waiting goes first, each kind on its own', () => {
   ];
   assert.deepEqual(queueOrder(tasks, 'slot').map((x) => x.id), ['T-3', 'T-1']);
   assert.deepEqual(queueOrder(tasks, 'limit').map((x) => x.id), ['T-5', 'T-2']);
+});
+
+test('slots: a Worker is busy elsewhere while another of its tasks runs or waits on a decision', () => {
+  const x = task('T-2', { status: 'queued', queueReason: 'slot' });
+  assert.equal(busyElsewhere([task('T-1'), x], 'W-1', 'T-2'), true);
+  assert.equal(busyElsewhere([task('T-1', { status: 'waiting' }), x], 'W-1', 'T-2'), true);
+  assert.equal(busyElsewhere([task('T-1', { status: 'done' }), x], 'W-1', 'T-2'), false);
+  assert.equal(busyElsewhere([task('T-1', { workerId: 'W-2' }), x], 'W-1', 'T-2'), false);
+  assert.equal(busyElsewhere([task('T-2')], 'W-1', 'T-2'), false);
 });

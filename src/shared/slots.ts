@@ -60,6 +60,14 @@ export function canStart(tasks: Pick<Task, 'status' | 'workerId' | 'id' | 'slotR
   return held.has(workerId) || held.size < max;
 }
 
+/**
+ * Another task of the same Worker is open (running, or waiting on a decision): the Worker's slot is that task's, and
+ * starting this one now would take over its turn, steps and result. This one waits for the slot until that one ends.
+ */
+export function busyElsewhere(tasks: Pick<Task, 'status' | 'workerId' | 'id'>[], workerId: string, taskId: string): boolean {
+  return tasks.some((t) => t.workerId === workerId && t.id !== taskId && (t.status === 'running' || t.status === 'waiting'));
+}
+
 /** Queued because every slot was taken, not because of a usage limit. */
 export function waitsForSlot(t: Pick<Task, 'status' | 'queueReason'>): boolean {
   return t.status === 'queued' && t.queueReason === 'slot';
