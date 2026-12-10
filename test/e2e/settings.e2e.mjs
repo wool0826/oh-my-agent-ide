@@ -273,6 +273,55 @@ flow('a custom theme starts from a built-in one, and a colour picked by hand sho
   await app.until("document.querySelector('#te .te-ba .to .tmini').dataset.theme === 'light'", 'the preview over the light base');
 });
 
+flow('the keyboard over Settings: Tab closes an open list, Escape closes one layer at a time, the colour picker keeps Tab inside (T-0323)', {}, async (app) => {
+  await app.click('[data-action="open-settings"]');
+  await app.until("!!document.getElementById('set-q')?.offsetParent", 'Settings');
+  // The font list open, Tab closes it and goes on to the next control; the arrows no longer reach the list.
+  await typeInto(app, '#set-q', 'font');
+  await app.until("!!document.getElementById('set-font')?.offsetParent", 'the font field');
+  await typeInto(app, '#set-font', 'a');
+  await app.until("!!document.querySelector('.pop .menu-item, .menu .menu-item')", 'the font list');
+  await app.key('Tab', 'Tab', 9);
+  assert.deepEqual(await app.evaluate("const a = document.activeElement; return { list: !!document.querySelector('.pop .menu-item, .menu .menu-item'), font: a?.id === 'set-font', sheet: !!a?.closest('#sheet') };"), { list: false, font: false, sheet: true });
+  await app.key('ArrowUp', 'ArrowUp', 38);
+  assert.equal(await app.evaluate("!!document.activeElement?.closest('.menu, .pop')"), false);
+  await typeInto(app, '#set-q', '');
+
+  // The Telegram warning over Settings: Escape closes it and gives the switch the focus; a second one closes Settings.
+  await app.click('[data-action="pane"][data-id="alerts"]');
+  await app.until("!!document.getElementById('tg-on')", 'the Telegram switch');
+  await app.click('#tg-on');
+  await app.until("!!document.querySelector('[data-action=\"tg-warn-yes\"]')", 'the warning');
+  await app.key('Escape', 'Escape', 27);
+  await app.until("!document.querySelector('[data-action=\"tg-warn-yes\"]')", 'the warning closed');
+  assert.deepEqual(await app.evaluate("return { open: !!document.getElementById('set-q')?.offsetParent, focus: document.activeElement?.id };"), { open: true, focus: 'tg-on' });
+
+  // The colour picker: Tab goes round its own controls; Escape after a colour picked focuses the swatch drawn again.
+  await app.click('[data-action="pane"][data-id="display"]');
+  await app.click('#tc-group [data-te="import"]');
+  await app.click('#te [data-te="from"][data-id="ocean"]');
+  await app.until("document.querySelector('#te-name')?.value === 'Ocean'", 'a theme started from Ocean');
+  await app.click('#te [data-te="color"][data-tok="accent"]');
+  await app.until("!!document.querySelector('.cpick .cp-hex')", 'the colour picker');
+  await app.evaluate("document.querySelector('.cpick [data-cp=\"sv\"]').focus(); return 1;");
+  const inside = [];
+  for (let i = 0; i < 6; i++) { await app.key('Tab', 'Tab', 9); inside.push(await app.evaluate("!!document.activeElement?.closest('.cpick')")); }
+  assert.deepEqual(inside, Array(6).fill(true), 'Tab stays in the picker');
+  await typeInto(app, '.cpick .cp-hex', '#ff00aa');
+  await app.until("!!document.querySelector('#te [data-tok=\"accent\"].ed')", 'the colour picked');
+  await app.key('Escape', 'Escape', 27);
+  await app.until("!document.querySelector('.cpick')", 'the picker closed');
+  assert.equal(await app.evaluate("document.activeElement?.matches('[data-te=\"color\"][data-tok=\"accent\"]')"), true, 'the focus on the swatch');
+
+  // Settings closed with the picker open takes the picker with it.
+  await app.click('#te [data-te="color"][data-tok="accent"]');
+  await app.until("!!document.querySelector('.cpick')", 'the picker again');
+  await app.evaluate("document.querySelector('.cpick [data-cp=\"sv\"]').focus(); return 1;");
+  await app.key('KeyW', 'w', 87, process.platform === 'darwin' ? 4 : 2);
+  await app.until("!document.getElementById('set-q')?.offsetParent", 'Settings closed');
+  assert.equal(await app.evaluate("!!document.querySelector('.cpick')"), false, 'no picker left behind');
+});
+
 flow('a key-colour theme makes every token from three colours, and flatness takes depth away for all or per part', {}, async (app) => {
   await app.click('[data-action="open-settings"]');
   await app.click('[data-action="pane"][data-id="display"]');

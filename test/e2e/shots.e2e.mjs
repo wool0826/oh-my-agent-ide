@@ -136,6 +136,20 @@ flow('a result card shows one before/after pair of its screenshots, with switche
   await app.until(`${shown(CARD)}.join() === 'before-inbox-narrow-dark.png,after-inbox-narrow-dark.png'`, 'the narrow dark pair');
   assert.equal(await app.evaluate('document.activeElement?.dataset.v'), 'dark');
 
+  // Opened, the picture takes the focus; B goes to neither the thumbnail behind nor the card under the pointer (T-0318 #3).
+  await app.hover(`${CARD} .shot`);
+  await app.evaluate(`document.querySelector('${CARD} .shot').focus(); return 1;`);
+  await app.click(`${CARD} .shot`);
+  await app.until(`!!document.querySelector('${DLG}') && document.querySelector('${DLG}').contains(document.activeElement)`, 'the focus inside the opened picture');
+  await app.key('KeyB', 'b', 66);
+  await app.key('Escape', 'Escape', 27);
+  await app.until("document.querySelector('#dlg').hidden", 'the picture closed');
+  assert.equal(await app.evaluate(`document.querySelector('${CARD} [data-action="mark"]').getAttribute('aria-pressed')`), 'false', 'no bookmark from behind the picture');
+  await app.key('KeyB', 'b', 66);
+  await app.until(`document.querySelector('${CARD} [data-action="mark"]').getAttribute('aria-pressed') === 'true'`, 'B marks the card once the picture is closed');
+  await app.key('KeyB', 'b', 66);
+  await app.until(`document.querySelector('${CARD} [data-action="mark"]').getAttribute('aria-pressed') === 'false'`, 'the mark off again');
+
   // The other files are one-line chips; the action row has the PR chip, icon-only buttons and the cost.
   // The long name is cut by the chip's room in its middle (T-0238): its start ends in an ellipsis, its end shows whole.
   assert.deepEqual(await app.evaluate(`return [...document.querySelectorAll('${CARD} .rfiles .fchip')].map((c) => { const h = c.querySelector('.nh'), t = c.querySelector('.nt'); return [c.querySelector('.fn').textContent, c.getBoundingClientRect().height, h.scrollWidth > h.clientWidth, !!t && t.scrollWidth === t.clientWidth && t.getBoundingClientRect().right <= c.querySelector('.fn').getBoundingClientRect().right + 0.5]; })`), [['report.md', 24, false, false], ['preflight-run-with-a-rather-long-name-2026-11-26.log', 24, true, true]]);
