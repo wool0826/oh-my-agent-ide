@@ -16,22 +16,22 @@ export const toEnd = (v: View) => v.scrollHeight - v.room - v.scrollTop - v.clie
 export const following = (v: View) => toEnd(v) < AT_END;
 
 /**
- * The space to keep for a tray `trayH` high: that much, or more while the view still reaches into the space a taller
- * tray left, so a tray that folds or goes does not pull the conversation down. Scrolling up gives the extra back.
+ * The space to keep for a tray `trayH` high: exactly that much (T-0313). A tray that folds or goes takes its space
+ * with it, so no empty space is left under the last message; a view inside that space comes down with the tray's top
+ * edge, the last message staying just above it (follows decision 360, which kept the space until the reader scrolled up).
  */
-export function roomFor(trayH: number, v: View): number {
-  return Math.max(0, Math.round(trayH), Math.min(v.room, Math.ceil(-toEnd(v))));
+export function roomFor(trayH: number): number {
+  return Math.max(0, Math.round(trayH));
 }
 
 /**
  * Where a following thread scrolls after its content or the composer under it changed: `before` is the view then,
- * `after` the new sizes. Something new at the end (`added`) goes to the end, the last message just above the tray
- * (room kept past a tray that folded or went is left below); otherwise the view keeps its place against the end of
- * the content, as deep in the tray's space as it was.
+ * `after` the new sizes. Something new at the end (`added`) goes to the very end, the last message just above the
+ * tray; otherwise the view keeps its place against the end of the content, as deep in the tray's space as it was.
  */
 export function followTop(before: View, after: Omit<View, 'scrollTop'>, added: boolean): number {
   const end = Math.max(0, after.scrollHeight - after.clientHeight);
-  if (added) return Math.max(0, end - Math.max(0, after.room - after.tray));
+  if (added) return end;
   const into = Math.min(after.room, Math.max(0, -toEnd(before)));
   return Math.max(0, Math.min(end, end - after.room + into));
 }
