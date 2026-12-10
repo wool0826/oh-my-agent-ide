@@ -14,6 +14,7 @@ import { type CancelReport, type CancelWhy, cancelSet, describeCancel, isQueued,
 import type { Task } from '../../../shared/types';
 import { working } from './archive';
 import { sendFeedback } from './messages';
+import { followUp } from './queue';
 
 /** Cancel one task that is waiting to start (queued or blocked), with the tasks waiting on it. */
 export function cancelTask(m: WorkerManager, id: string, by: 'user' | 'dispatcher') {
@@ -39,6 +40,11 @@ export async function cancel(m: WorkerManager, ids: string[], by: 'user' | 'disp
   const reports = cancelNow(m, ids);
   if (!reports.length) return reports;
   announce(m, reports, all);
+  // A reopened task that went back to done (or to its open PR) settles what waits on it, as its finish did.
+  for (const r of reports) {
+    const x = r.status !== 'cancelled' ? store.task(r.id) : null;
+    if (x) followUp(m, x);
+  }
   store.changed();
   await tidyCancelled(m, reports);
   if (by === 'user') store.pushUpdate(`The user cancelled queued work: ${reports.map(describeCancel).join('; ')}`);

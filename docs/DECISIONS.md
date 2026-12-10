@@ -2242,3 +2242,12 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
 384. **Writes of a whole file retry a rename that a Windows scanner holds up, and a failed write in a timer is logged, not thrown** (T-0322; T-0319 audit S-1).
     - `shared/atomicWrite.ts`: EPERM, EBUSY and EACCES get four short waits (15 to 250 ms) before the error stands. The temp file is then removed.
     - The state's debounced save logs and tries again two seconds later. The account pause timer and the quit handler guard each write, so one held file does not crash the app (crash.ts would relaunch it) or skip the other write.
+385. **A task pinned to a Worker that is still on another task waits for a slot when what it waited for ends, and starts when that task ends** (T-0322; T-0319 audit W-3).
+    - `shared/slots.ts busyElsewhere`: another of the Worker's tasks is running or waiting. `settleBlocked` and `fillSlots` skip such a Worker. `waitForSlot` keeps its status line, which says what it does now.
+    - Rejected: sending the new task into the turn under way, where its message would mix with the review or CI fix the Worker is doing.
+386. **Archiving a Worker drops the messages held for it, and a task paused for a usage limit on an archived Worker gets the worktree back before it goes on** (T-0322; T-0319 audit W-6, W-7).
+    - The chat log says how many were dropped. The retry drops held messages it finds for an archived Worker (saved before this change). `archive` stops after looking at the worktree when the Worker was brought back meanwhile.
+    - Rejected: keeping held messages through the archive, since a later retry would open a session with no folder under it.
+387. **A task that could not get a Worker, a reopened task cancelled back to done, and a task restored for a slot settle what waits on them as any finish does** (T-0322; T-0319 audit W-2, W-4, W-5, W-8, W-9, W-10; follows 92).
+    - `unassigned` fails the task, then cancels the tasks chained to it and fills the freed slot. A cancel that puts a reopened task back to done or pr_open runs its follow-up. Held messages that would reopen the last task wait for a slot, as a new message does.
+    - A restore started by `fillSlots` runs once per Worker; it fails the task only when that task still waits on that Worker. Tasks chained to a task whose branch PR GitHub is being asked for wait for the answer. `fail` clears the review, CI and follow-up marks, as `finalize` does.

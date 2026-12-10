@@ -392,6 +392,7 @@ export class WorkerManager {
   diff(workerId: string) { return results.diff(this, workerId); }
   assign(task: Task, workerId: string | null, model: string): Promise<Worker> { return queue.assign(this, task, workerId, model); }
   enqueue(task: Task, how: 'blocked' | 'slot' | 'limit') { return queue.enqueue(this, task, how); }
+  unassigned(task: Task, msg: string) { return queue.unassigned(this, task, msg); }
   slotFree() { return queue.slotFree(this); }
   accountFree(model: string) { return queue.accountFree(model); }
   onPrSettled(doneTask: Task, merged: boolean) { return queue.onPrSettled(this, doneTask, merged); }
