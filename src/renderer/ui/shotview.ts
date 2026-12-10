@@ -163,7 +163,7 @@ export function openShot(el: HTMLElement) {
   root.classList.add('opening');
   root.hidden = false;
   renderShot();
-  root.querySelector<HTMLButtonElement>('[data-action="shot-close"].btn')?.focus();
+  root.querySelector<HTMLButtonElement>('[data-action="shot-close"].ubtn')?.focus();
 }
 
 export function stepShot(d: number) {
@@ -273,7 +273,7 @@ function paintZoom() {
   }
   // A button disabled by its own press hands the focus to one that still works, so it stays in the view.
   if (had instanceof HTMLButtonElement && had.disabled && had.dataset.action === 'shot-zoom') {
-    (root.querySelector<HTMLButtonElement>('[data-action="shot-zoom"]:not(:disabled)') ?? root.querySelector<HTMLButtonElement>('[data-action="shot-close"].btn'))?.focus();
+    (root.querySelector<HTMLButtonElement>('[data-action="shot-zoom"]:not(:disabled)') ?? root.querySelector<HTMLButtonElement>('[data-action="shot-close"].ubtn'))?.focus();
   }
   if (pct) pct.textContent = s && view ? zoomLabel(view.scale) : '';
   if (!s || !view) return;

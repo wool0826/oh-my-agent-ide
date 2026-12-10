@@ -2266,7 +2266,12 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
     - The editor is read-only until the file's text arrives, so nothing typed is lost to the read; text read from disk keeps `\n` only, as the textarea does, so it compares with what is typed.
     - Limits kept as they were: while a file is edited, a change a Worker makes to it does not reach the editor and Save writes over it; opening another file drops the edit. Rejected for now: a draft per file and a stale mark, a larger change than the audit's bug.
     - Search hits are Tab stops (`role="button"`) as the file rows are, so Enter opens one.
-392. **A branch or a PR the app cannot read is kept and does not slow the PR rounds; git gets no option from a URL or name** (T-0322; T-0319 audit P-1, P-4, P-6, P-8, P-9).
+392. **Over Settings, Escape closes one layer at a time and Tab never leaves an open list behind** (T-0323; T-0318 audit #2, #3, #10, #18–#21).
+    - Escape closes what asks on top of Settings first (the Telegram warning, the restart, a theme's delete) and gives the focus back to what asked; Settings stays. Rejected: one Escape for all of it, which threw away the Settings the user was in.
+    - Tab with a list open (a font, a theme) closes it and goes on from the control that opened it, inside a modal too; an open colour picker keeps Tab among its own controls (it stays on `body`, rejected: moving it into the sheet, a change of structure). Escape in the picker focuses the swatch drawn again in place of the one it opened from, and closing Settings closes the picker.
+    - An opened screenshot takes the focus, and B does not mark a message behind any layer (`layersOpen`).
+    - Ctrl/Cmd+Shift+A switches once per press (the key's repeats do nothing); turned off behind Settings or a dialog it leaves the screen as it is.
+393. **A branch or a PR the app cannot read is kept and does not slow the PR rounds; git gets no option from a URL or name** (T-0322; T-0319 audit P-1, P-4, P-6, P-8, P-9).
     - A cancelled task's branch whose commits git cannot count (`rev-list` failed, such as a missing `origin/<default>`) holds work as far as cleanup knows: it is kept, with its own chat line and a "Kept" badge, rather than deleted as empty.
     - A failed state read counts against the PR rounds only when the call held one of the tasks' own PRs; PRs a report names on a host gh cannot read are asked for only in full rounds after `EXTRA_MISSES_MAX` misses in a row (`shared/taskPrs.ts`). The count is not saved. Rejected: dropping them for good, since a sign-in later makes them readable.
     - The merge queue asks again, just before `gh pr merge`, whether the PR is still in line: the user may take it out while gh reads the repository.
