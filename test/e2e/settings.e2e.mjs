@@ -238,6 +238,12 @@ flow('a VS Code theme file is imported, checked, fixed, saved, applied, renamed,
   // Exported as a VS Code theme file.
   await app.click(`#tc-group [data-te="export"][data-id="${id}"]`);
   await app.until("return (async () => (await window.ide.call('e2e:opened')).some(([c, f]) => c === 'theme:export' && f === 'Night-Renamed-color-theme.json'))()", 'the theme file written');
+  // Escape takes back only the delete's question (T-0323): Settings stays, the delete button has the focus.
+  await app.click(`#tc-group [data-te="del"][data-id="${id}"]`);
+  await app.until(`!!document.querySelector('#tc-group [data-te="del-yes"][data-id="${id}"]')`, 'the delete asked');
+  await app.key('Escape', 'Escape', 27);
+  await app.until(`!document.querySelector('#tc-group [data-te="del-yes"]')`, 'the question gone');
+  assert.deepEqual(await app.evaluate(`return { open: !!document.getElementById('set-q')?.offsetParent, focus: document.activeElement?.matches('[data-te="del"][data-id="${id}"]') };`), { open: true, focus: true });
   // Deleted after asking once: the page goes back to Dark.
   await app.click(`#tc-group [data-te="del"][data-id="${id}"]`);
   await app.click(`#tc-group [data-te="del-yes"][data-id="${id}"]`);

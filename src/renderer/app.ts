@@ -1751,7 +1751,7 @@ export function init() {
       // An open list closes first, and Tab goes on from the control that opened it.
       let from = document.activeElement as HTMLElement | null;
       if (pop.el) {
-        if (pop.el.contains(from)) { from = pop.owner; from?.focus(); }
+        if (pop.el.contains(from) && pop.owner?.isConnected) { from = pop.owner; from.focus(); }
         closePop();
       }
       // A colour picker, then a dialog over the Settings sheet, then the sheet itself (L14).
@@ -1761,7 +1761,9 @@ export function init() {
         const stops = [...dlg.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex="0"]')].filter((x) => x.tabIndex >= 0 && shown(x));
         const at = stops.indexOf(from as HTMLElement);
         e.preventDefault();
-        stops[(at + (e.shiftKey ? -1 : 1) + stops.length) % stops.length]?.focus();
+        // From outside it, Tab comes in at the first control and Shift+Tab at the last.
+        const to = at < 0 ? (e.shiftKey ? stops.length - 1 : 0) : (at + (e.shiftKey ? -1 : 1) + stops.length) % stops.length;
+        stops[to]?.focus();
         return;
       }
     }

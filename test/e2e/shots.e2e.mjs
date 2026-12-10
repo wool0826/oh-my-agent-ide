@@ -139,6 +139,11 @@ flow('a result card shows one before/after pair of its screenshots, with switche
   // Opened, the picture takes the focus; B goes to neither the thumbnail behind nor the card under the pointer (T-0318 #3).
   await app.hover(`${CARD} .shot`);
   await app.evaluate(`document.querySelector('${CARD} .shot').focus(); return 1;`);
+  // With nothing over it, B on the focused thumbnail marks the card, and again takes the mark off.
+  await app.key('KeyB', 'b', 66);
+  await app.until(`document.querySelector('${CARD} [data-action="mark"]').getAttribute('aria-pressed') === 'true'`, 'B marks the card');
+  await app.key('KeyB', 'b', 66);
+  await app.until(`document.querySelector('${CARD} [data-action="mark"]').getAttribute('aria-pressed') === 'false'`, 'B takes the mark off');
   await app.click(`${CARD} .shot`);
   await app.until(`!!document.querySelector('${DLG}') && document.querySelector('${DLG}').contains(document.activeElement)`, 'the focus inside the opened picture');
   await app.key('KeyB', 'b', 66);
