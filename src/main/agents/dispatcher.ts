@@ -6,7 +6,7 @@ import { CodexSession } from './codexSession';
 import { codexToolsFrom, type SdkToolDef } from './codexTools';
 import { codexClient } from '../codex/client';
 import { cachedModels } from '../models';
-import { providerOf } from '../../shared/models';
+import { plansFirst, providerOf } from '../../shared/models';
 import { applyPreset, comparePicks, presetNote } from '../../shared/prompts';
 import { workers, modelLabel } from './workers';
 import { accounts } from '../accounts';
@@ -29,7 +29,7 @@ import { HISTORY_MAX } from '../../shared/historySearch';
 import { memoryDirFor, searchClaudeMemory, userRulesSection } from '../claudeContext';
 import { registerRepo } from '../repos';
 import { paths } from '../paths';
-import { loadSettings } from '../settings';
+import { claudeHelperModel, loadSettings } from '../settings';
 import { attachmentBlock, registerAttachments } from '../attachments';
 import { tellRemote } from '../remote/bridge';
 import { FORWARD_OPEN, remoteRefusal } from '../../shared/remoteChat';
@@ -55,7 +55,6 @@ import { BRIEF_MAX, dispatcherBrief } from '../../shared/brief';
 import { rankOptions, recommendedOf } from '../../shared/recommend';
 import { AutoRuns, type AutoRun, type RunDone } from '../../shared/autoRuns';
 import { describePick, lateBind, newWorkLine, pickWorker, rerunWorker } from '../../shared/routing';
-import { unassigned } from './workers/queue';
 import { stepView } from '../../shared/steps';
 import { isNoopReply } from '../../shared/noopReply';
 import { cleanRepoSkills, rememberPicks, repoSkillsLine, taskSkills, userPicks } from '../../shared/skills';
@@ -193,6 +192,10 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
   }
   // A Worker still on a task takes a new one only after it: started now, the new task would take over its steps and result.
   const named = a.worker_id ? store.worker(a.worker_id) : null;
+  // Checked before the task is made, so a typo leaves no failed task behind (assign checks the same).
+  if (a.worker_id && !named) throw new Error(t('err.noWorker', { id: a.worker_id }));
+  const repoOf = a.repo ? store.repo(a.repo)?.name ?? null : null;
+  if (named && a.kind === 'code' && named.repo !== repoOf) throw new Error(t('err.wrongRepo', { id: named.id, has: named.repo ?? t('general'), want: repoOf ?? a.repo ?? '' }));
   const busy = named ? busyWith(named, (id) => store.task(id), after) : null;
   if (named && busy && a.after_task_id && !after) {
     // Its PR is merged, so after_task_id waits for nothing and the same call would be refused again.
@@ -202,7 +205,16 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
     throw new Error(`${named.id} is still on ${busy.id} (${busy.status}). Give it the new task with after_task_id: ${busy.id} (or a task already chained after it) so it starts once that one is done, send more instructions for the current work with send_to_worker, or leave out worker_id to use another Worker.`);
   }
   const s = loadSettings();
-  const model = a.model_id ?? (a.model === 'fable' ? s.designModel : s.workerModel);
+  let model = a.model_id ?? (a.model === 'fable' ? s.designModel : s.workerModel);
+  // A bot that plans first (T-0317) has every task it makes plan first.
+  const botPlans = a.bot_id ? bots.get(a.bot_id)?.permission === 'plan' : false;
+  const planFirst = !!a.plan_first || botPlans;
+  // The bot's plan step is the user's setting, not this call's: its task runs on a Claude model rather than fail or skip it.
+  if (botPlans && !a.plan_first && !named && !plansFirst(model, cachedModels().models)) model = claudeHelperModel();
+  const runs = named?.model ?? model;
+  if (planFirst && !plansFirst(runs, cachedModels().models)) {
+    throw new Error(`${named ? `${named.id} runs` : 'The task would run on'} ${modelLabel(runs)}, a Codex model, which has no read-only plan step, so it cannot plan first. Pick a Claude model${named ? ' or another Worker' : ''}, or leave out plan_first.`);
+  }
   // The user's picks, the repository's defaults, then what the Dispatcher added; names no skill folder has are left out.
   const repoName = a.repo ? store.repo(a.repo)?.name ?? null : null;
   const own = repoName ? repoSkills(repoName) : [];
@@ -217,8 +229,7 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
     afterTaskId: after, mergedAt: null,
     history: firstMarks('queued', nowIso()),
     effort: s.effortPerTask && a.effort ? a.effort : null,
-    // A bot that plans first (T-0317) has every task it makes plan first.
-    planFirst: !!a.plan_first || (a.bot_id ? bots.get(a.bot_id)?.permission === 'plan' : false),
+    planFirst,
     ...(a.bot_id && bots.get(a.bot_id) ? { botId: a.bot_id } : {}),
     ...(a.role === 'bot-builder' ? { role: 'bot-builder' as const } : {}),
     ...(a.compare ? { compare: a.compare } : {}),
@@ -249,7 +260,7 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
     const worker: Worker | null = await workers.assign(task, a.worker_id ?? reuse?.worker.id ?? null, model);
     return { task, worker, reused: reuse ? describePick(reuse, task.repo) : null };
   } catch (e) {
-    unassigned(task, (e as Error).message);
+    workers.unassigned(task, (e as Error).message);
     throw e;
   }
 }
@@ -276,7 +287,7 @@ function boardServer(d: Dispatcher) {
 }
 
 /** The Dispatcher's tools, the same list whether it runs on Claude Code (an MCP server) or on Codex (dynamic tools). */
-function boardTools(d: Dispatcher) {
+export function boardTools(d: Dispatcher) {
   return [
       tool('list_repos', 'List registered repositories and their descriptions.', {}, async () => {
         const rs = store.data.repos;
@@ -351,6 +362,7 @@ function boardTools(d: Dispatcher) {
           const no = w && d.mayWrite(w.id);
           if (no) return fail(no);
           const how = await workers.send(a.worker_id, 'dispatcher', a.message);
+          d.wrote(a.worker_id);
           return ok(how === 'sent' ? 'Sent.' : heldNote(how, w!));
         } catch (e) {
           return fail((e as Error).message);
@@ -365,6 +377,7 @@ function boardTools(d: Dispatcher) {
           const no = w && d.mayWrite(w.id);
           if (no) return fail(no);
           const how = await workers.ask(a.worker_id, a.question);
+          d.wrote(a.worker_id);
           const later = 'The answer arrives by itself in a "[Worker updates]" message. Tell the user in one line that you asked, and end your turn; do not ask again or check for it.';
           if (how !== 'sent') return ok(`${heldNote(how, w!)} ${later}`);
           return ok(w!.status === 'waiting'
@@ -382,6 +395,7 @@ function boardTools(d: Dispatcher) {
         return view ? ok(view) : fail(t('err.noWorker', { id: a.worker_id }));
       }),
       tool('stop_worker', 'Stop what a Worker is doing (the session stays, so it can continue later).', { worker_id: z.string() }, async (a) => {
+        if (!store.worker(a.worker_id)) return fail(t('err.noWorker', { id: a.worker_id }));
         const how = await workers.stop(a.worker_id, 'dispatcher');
         if (how === 'interrupted') return ok('Stopped.');
         if (how === 'stopped') return ok(`Stopped: ${a.worker_id} was between turns, so its open task is stopped and its slot is free. A message to ${a.worker_id} continues it.`);
@@ -465,7 +479,7 @@ function boardTools(d: Dispatcher) {
           const made: Awaited<ReturnType<typeof createTask>>[] = [];
           for (const model_id of pair) {
             try {
-              made.push(await createTask({ title: `${a.title} (${modelLabel(model_id)})`, prompt: `${a.prompt}\n\n${COMPARE_NOTE}`, kind: 'code', repo: a.repo, new_worker: true, model_id, compare, skills: a.skills, picked_skills }));
+              made.push(await createTask({ title: `${a.title} (${modelLabel(model_id)})`, prompt: `${a.prompt}\n\n${COMPARE_NOTE}`, kind: 'code', repo: a.repo, new_worker: true, model_id, compare, skills: a.skills, picked_skills, bot_id: d.taskBot(undefined) }));
             } catch (e) {
               // One attempt alone compares nothing: the one that started is called off too.
               const undone = await Promise.all(made.map((m) => undoAttempt(m.task)));
@@ -869,9 +883,14 @@ class Dispatcher {
     if (n >= MAX_AUTO_SENDS) {
       return `Not sent: you have written to ${workerId} ${MAX_AUTO_SENDS} times since the user last spoke, and going back and forth without them stops here. Tell the user in a sentence or two where things stand and what you need from them, then end your turn.`;
     }
-    this.autoSends.set(workerId, n + 1);
-    this.autoActed = true;
     return null;
+  }
+
+  /** A message reached the Worker: in an automatic turn it counts towards mayWrite's limit. One that failed does not. */
+  wrote(workerId: string) {
+    if (!this.auto) return;
+    this.autoSends.set(workerId, (this.autoSends.get(workerId) ?? 0) + 1);
+    this.autoActed = true;
   }
 
   /** The turn in progress changed something by itself (created a task). */

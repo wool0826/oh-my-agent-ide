@@ -68,7 +68,7 @@ export function renderMemory() {
   const list = $('#mem-list');
   if (ui.memHits) {
     list.innerHTML = ui.memHits.length
-      ? ui.memHits.map((h) => `<div class="hit" data-action="mem-select" data-id="${esc(h.path)}"><small>${esc(h.path)}:${h.line}</small><span>${esc(h.text)}</span></div>`).join('') + moreBtn('mem-hits', ui.memTotal - ui.memHits.length, PAGE.memHits)
+      ? ui.memHits.map((h) => `<div tabindex="0" role="button" class="hit" data-action="mem-select" data-id="${esc(h.path)}"><small>${esc(h.path)}:${h.line}</small><span>${esc(h.text)}</span></div>`).join('') + moreBtn('mem-hits', ui.memTotal - ui.memHits.length, PAGE.memHits)
       : `<div class="empty-view"><span>${t('search.none')}</span></div>`;
   } else {
     list.innerHTML = ui.memFiles.map((f) => `<div tabindex="0" role="button" class="li${ui.memSel === f.path ? ' sel' : ''}" data-action="mem-select" data-id="${esc(f.path)}">${memIcon(f.kind)}<span class="m"><b>${esc(f.title)}</b><span>${esc(f.path)}</span></span><span class="r">${budgetCell(f)}${hhmm(f.updatedAt)}</span></div>`).join('')
@@ -79,9 +79,17 @@ export function renderMemory() {
     ins.innerHTML = `<div class="allclear"><svg class="big" aria-hidden="true"><use href="#s-sparkle"/></svg><b>${t('mem.pickTitle')}</b></div>`;
     return;
   }
+  const acts = `${ui.memSel.startsWith('repos/') ? promoteBtns(ui.memSel.slice(6, -3)) : ''}<button class="btn btn-primary" data-action="mem-save">${t('save')}</button>`;
+  // The editor of the open file stays as it is (its text, caret and scroll); only its buttons follow the text.
+  const edit = ins.querySelector<HTMLTextAreaElement>('#mem-edit');
+  const act = ins.querySelector<HTMLElement>('.ins-act');
+  if (edit && act && edit.dataset.id === ui.memSel && edit.value === ui.memText && edit.readOnly === !ui.memLoaded) {
+    if (act.innerHTML !== acts) act.innerHTML = acts;
+    return;
+  }
   ins.innerHTML = `<div class="ins-h"><b role="heading" aria-level="2">${esc(ui.memSel)}</b></div>
-    <textarea class="inp memedit" id="mem-edit" aria-label="${esc(ui.memSel)}" spellcheck="false">${esc(ui.memText)}</textarea>
-    <div class="ins-act">${ui.memSel.startsWith('repos/') ? promoteBtns(ui.memSel.slice(6, -3)) : ''}<button class="btn btn-primary" data-action="mem-save">${t('save')}</button></div>`;
+    <textarea class="inp memedit" id="mem-edit" data-id="${esc(ui.memSel)}" aria-label="${esc(ui.memSel)}" spellcheck="false"${ui.memLoaded ? '' : ' readonly'}>${esc(ui.memText)}</textarea>
+    <div class="ins-act">${acts}</div>`;
 }
 
 /** A repository's notes: the CLAUDE.md PR, and the skill PR when they hold saved lessons (ui/skillPr.ts). */

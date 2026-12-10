@@ -23,6 +23,7 @@ import { startBotBuild } from './botBuild';
 import { startPrMonitor, checkPrsSoon, prWatchChanged, resumeCiQuestion } from './prmonitor';
 import { notifyDecision, notifyInfo, notifyUsage, setWindow } from './notify';
 import { notifyActions } from '../shared/notifyActions';
+import { withdrawnAtStart } from '../shared/inbox';
 import { t, whenText } from './i18n';
 import { listModels, setSessionModelSource } from './models';
 import { log } from './log';
@@ -253,7 +254,8 @@ async function boot() {
   pruneDecisions();
   // Questions and permission requests from the last run are withdrawn; Workers ask again as they continue.
   // The PR monitor's CI question has no Worker turn to ask it again, so it is waited for again instead.
-  for (const d of [...store.data.decisions]) if (d.status === 'pending' && d.source !== 'dispatcher' && !resumeCiQuestion(d)) withdraw(d.id);
+  // A bot proposal stays too: its staged copy is kept for it (botBuild.ts), and its answer goes to the builder then.
+  for (const d of [...store.data.decisions]) if (withdrawnAtStart(d) && !resumeCiQuestion(d)) withdraw(d.id);
   // Away mode watches new decisions from here on; a run whose time ran out while the app was closed ends now.
   away.init();
   memoryEvents.on('synced', pushState);
@@ -391,7 +393,8 @@ else {
     workers.closeAll();
     dispatcher.close();
     awake.release();
-    store.flush();
-    saveSettings();
+    // Each written on its own: a state file held open must not keep the settings from being saved.
+    try { store.flush(); } catch (e) { log.error('state not written at quit', (e as Error).message); }
+    try { saveSettings(); } catch (e) { log.error('settings not written at quit', (e as Error).message); }
   });
 }
