@@ -2170,3 +2170,7 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
     - Only the recommended option is `btn-primary`, with the outline `g-star` (pack A has no fills) labelled "Recommended"; a card with none fills no option. Before, the first option was always filled, which read as a recommendation it was not. Older cards and the CI "keep fixing?" card keep their order and now show no filled option.
     - Away mode's judge is told which option the asker recommends. Plans, permissions and compare picks have no recommended option and stay as they are.
     - Rejected: a recommended index (breaks when options are reordered or edited), and a text badge or sentence on the card (layout and the star carry it).
+373. **The Away digest's group heads have room above and below and line up with their rows** (T-0314; follows 361).
+    - Each head (Waiting, Handled) is 40px tall (`--control-sm` + `--space-16`) with or without its button, padded 8/12 like a `.mini` row, so its icon starts at the rows' 12px edge; before, it was 28px with an 8px edge, the button touched the card's top and the two heads stacked with no gap.
+    - A hairline separates the second group from the first, the same `.5px --border-subtle` the rows use; a group's first row comes 2px closer under its head so the head reads as part of its rows.
+    - Only spacing changed: same markup, words and order. Rejected: a gap or a second card between the groups (a layout change).
