@@ -51,7 +51,8 @@ export function trialHtml(r: Trial | undefined): string {
  */
 export function botCardHtml(d: Decision, p: { cls: string; id: string; card: string; head: string; hold: string; approve: string; reject: string; reply: string; custom: string }): string {
   const b = d.bot!;
-  const ver = b.from ? `v${b.from} → v${b.version}` : `${t('bot.newBot')} · v${b.version}`;
+  // A bot with no script yet (a template one the builder fixes) is not a new bot (T-0321).
+  const ver = b.from ? `v${b.from} → v${b.version}` : b.botId ? `v${b.version}` : `${t('bot.newBot')} · v${b.version}`;
   const head = `<div class="bc-h">${sym('s-bot')}<b>${esc(b.name)}</b><span class="pill" data-tone="accent">${esc(ver)}</span><span class="pill">${sym('s-lock')}${esc(t('bot.desktopOnly'))}</span></div>`;
   const cols = b.from ? `<th>v${b.from}</th><th>v${b.version}</th>` : `<th>v${b.version}</th>`;
   const rows = b.rows.map((r) => {

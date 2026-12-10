@@ -291,6 +291,21 @@ export function nextWatchRun(every: number, fails: number, now: Date): string {
   return new Date(now.getTime() + Math.max(base, Math.min(base * 2 ** fails, BACKOFF_MAX))).toISOString();
 }
 
+/** Scripts that run at once, timer runs, Run now and dry runs together (T-0321). */
+export const AT_ONCE = 2;
+
+/**
+ * The bots whose watch starts now, in the free slots: due, not paused or blocked, not running, the longest overdue
+ * first, so two short timers never keep a third bot waiting.
+ */
+export function dueWatches(bots: readonly Pick<Bot, 'id' | 'paused' | 'watch'>[], now: Date, running: ReadonlySet<string>, free: number): string[] {
+  return bots
+    .filter((b) => b.watch && !b.paused && !b.watch.blocked && b.watch.nextRunAt && Date.parse(b.watch.nextRunAt) <= now.getTime() && !running.has(b.id))
+    .sort((a, b) => Date.parse(a.watch!.nextRunAt!) - Date.parse(b.watch!.nextRunAt!))
+    .slice(0, Math.max(0, free))
+    .map((b) => b.id);
+}
+
 /** Why a run did not give an output to compare. `io`: the bot's own files could not be read or written. */
 export type WatchError = 'changed' | 'manifest' | 'secret' | 'spawn' | 'exit' | 'timeout' | 'io';
 

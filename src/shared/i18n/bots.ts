@@ -172,6 +172,7 @@ export const en = {
   'bot.err.rollback.changed': 'The files of v{v} changed after its approval.',
   'bot.err.changed': 'The files of v{v} changed after its approval.',
   'bot.err.proposalChanged': 'The proposed files changed after the card was made.',
+  'bot.err.busy': '{n} scripts are running. Try again when one ends.',
 };
 
 export const ko: Record<keyof typeof en, string> = {
@@ -340,4 +341,5 @@ export const ko: Record<keyof typeof en, string> = {
   'bot.err.rollback.changed': 'v{v}의 파일이 승인 뒤에 바뀌었습니다.',
   'bot.err.changed': 'v{v}의 파일이 승인 뒤에 바뀌었습니다.',
   'bot.err.proposalChanged': '카드를 만든 뒤에 제안 파일이 바뀌었습니다.',
+  'bot.err.busy': '스크립트 {n}개가 실행 중입니다. 하나가 끝나면 다시 시도하세요.',
 };
