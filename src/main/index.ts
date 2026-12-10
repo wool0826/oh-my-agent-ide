@@ -391,7 +391,8 @@ else {
     workers.closeAll();
     dispatcher.close();
     awake.release();
-    store.flush();
-    saveSettings();
+    // Each written on its own: a state file held open must not keep the settings from being saved.
+    try { store.flush(); } catch (e) { log.error('state not written at quit', (e as Error).message); }
+    try { saveSettings(); } catch (e) { log.error('settings not written at quit', (e as Error).message); }
   });
 }
