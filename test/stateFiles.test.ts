@@ -92,6 +92,14 @@ test('store: a second start reads the same state back and writes nothing new', (
   assert.equal(inData('state-v1-before-v2-').length, 1, 'one copy, from the one migration');
 });
 
+test('store: a Worker id with a log file is not handed out again after an older state is read (T-0322)', () => {
+  seed({ state: fixture('v1-history.json') });
+  fs.mkdirSync(paths().workerLogs, { recursive: true });
+  fs.writeFileSync(path.join(paths().workerLogs, 'W-40.jsonl'), '');
+  store.load();
+  assert.equal(store.nextWorkerId(), 'W-41');
+});
+
 test('store: a large version 1 state splits and comes back whole', (t) => {
   const tasks = Array.from({ length: 3000 }, (_x, i) => task(i + 1, i % 50 === 49 ? 'running' : i % 7 === 0 ? 'failed' : 'done'));
   const chat = Array.from({ length: 2000 }, (_x, i) => said(i));
@@ -514,4 +522,40 @@ test('store: a day\'s backup is the three files, and each keeps a week of them',
   appendLines(paths().chatFile, [JSON.stringify(said(50))]);
   store.backup(new Date(2026, 10, 26, 13));
   assert.notEqual(text(path.join(paths().backups, 'chat-2026-11-26.jsonl')), text(paths().chatFile));
+  assert.deepEqual(fs.readdirSync(paths().backups).filter((n) => n.endsWith('.tmp')), [], 'copies are renamed into place');
+});
+
+test('store: nothing is written before the state was read, even by a direct flush (T-0322)', () => {
+  seed({ folder: 'v2' });
+  const was = text(paths().state);
+  store.loaded = false;
+  try {
+    store.flush();
+    assert.equal(text(paths().state), was);
+  } finally { store.load(); }
+});
+
+test('store: a Worker log line cut short by a crash costs only itself, not the next record (T-0322)', () => {
+  seed({ folder: 'v2' });
+  fs.mkdirSync(paths().workerLogs, { recursive: true });
+  const file = path.join(paths().workerLogs, 'W-50.jsonl');
+  fs.writeFileSync(file, '{"ts":"2026-12-01","from":"event","te');
+  store.log('W-50', 'event', 'after the crash');
+  const lines = text(file).split('\n').filter(Boolean);
+  assert.equal(lines.length, 2);
+  assert.equal(JSON.parse(lines[1]).text, 'after the crash');
+});
+
+test('store: a chat file most of whose lines were replaced is written again on load, with the same records (T-0322)', () => {
+  seed({ folder: 'v2' });
+  const before = chatFile();
+  const first = before.items[0];
+  const lines: string[] = [];
+  for (let i = 0; lines.join('\n').length < SPLIT.compactBytes; i++) lines.push(JSON.stringify({ ...first, text: `edit ${i} ${'x'.repeat(200)}` }));
+  lines.push(JSON.stringify(first));
+  appendLines(paths().chatFile, lines);
+  const grown = fs.statSync(paths().chatFile).size;
+  store.load();
+  assert.ok(fs.statSync(paths().chatFile).size < grown / 10);
+  assert.deepEqual(chatFile().items, before.items);
 });

@@ -11,6 +11,7 @@ import { setStatus } from '../../../shared/taskStatus';
 import type { Task, Worker } from '../../../shared/types';
 import { awayAnswerText } from '../../../shared/awayMode';
 import { askedLabel, rankOptions } from '../../../shared/recommend';
+import { trimAutoAnswers } from '../../../shared/memorySuggest';
 import { post } from './messages';
 import { awaitDecision, decided } from './permissions';
 
@@ -25,7 +26,7 @@ export async function answerQuestions(m: WorkerManager, w: Worker, input: Record
     if (verdict?.canAnswer) {
       answers[q.question] = verdict.answer;
       const aa = { id: uid(), workerId: w.id, question: q.question, answer: verdict.answer, basis: verdict.basis, createdAt: nowIso(), corrected: null, cleared: false };
-      store.data.autoAnswers.push(aa);
+      store.data.autoAnswers = trimAutoAnswers([...store.data.autoAnswers, aa]);
       store.chat('auto', t('ev.autoAnswered', { id: w.id, q: q.question, a: verdict.answer, basis: verdict.basis }), aa.id);
       store.log(w.id, 'auto', t('log.autoAnswered', { a: verdict.answer, basis: verdict.basis }));
       continue;

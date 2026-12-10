@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { alreadyKnown, answerWorthChecking, canSuggest, memTerms, overlap, pickSuggestion, sourceTag, trimSuggestions } from '../src/shared/memorySuggest';
-import { ALLOW, DENY, type MemorySuggestion } from '../src/shared/types';
+import { alreadyKnown, answerWorthChecking, canSuggest, memTerms, overlap, pickSuggestion, sourceTag, trimAutoAnswers, trimSuggestions } from '../src/shared/memorySuggest';
+import { ALLOW, DENY, type AutoAnswer, type MemorySuggestion } from '../src/shared/types';
 
 const card = (key: string, status: MemorySuggestion['status'] = 'pending', id = key): MemorySuggestion => ({
   id, key, taskId: key, workerId: 'W-01', repo: null, scope: 'preference', text: 'x', reason: '', source: key, status, createdAt: '2026-11-21T00:00:00Z',
@@ -70,4 +70,16 @@ test('suggest: trimming drops the oldest answered cards and keeps waiting ones',
   assert.deepEqual(trimSuggestions(list, 5).map((s) => s.key), ['a', 'b', 'c', 'd', 'e']);
   assert.deepEqual(trimSuggestions(list, 3).map((s) => s.key), ['b', 'd', 'e']);
   assert.deepEqual(trimSuggestions(list, 1).map((s) => s.key), ['b', 'e']);
+});
+
+test('suggest: self-answered questions drop old cleared ones and the oldest past the limit (T-0322)', () => {
+  const now = Date.parse('2026-12-10T00:00:00Z');
+  const aa = (id: string, daysAgo: number, cleared: boolean): AutoAnswer => ({
+    id, workerId: 'W-01', question: 'q', answer: 'a', basis: '', createdAt: new Date(now - daysAgo * 86_400_000).toISOString(), corrected: null, cleared,
+  });
+  const list = [aa('old-cleared', 40, true), aa('old-open', 40, false), aa('new-cleared', 2, true), aa('new-open', 1, false)];
+  assert.deepEqual(trimAutoAnswers(list, now).map((a) => a.id), ['old-open', 'new-cleared', 'new-open']);
+  assert.deepEqual(trimAutoAnswers(list, now, 2).map((a) => a.id), ['new-cleared', 'new-open']);
+  const recent = list.slice(1);
+  assert.equal(trimAutoAnswers(recent, now), recent);
 });

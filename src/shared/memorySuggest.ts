@@ -1,4 +1,4 @@
-import { ALLOW, DENY, type MemorySuggestion } from './types';
+import { ALLOW, DENY, type AutoAnswer, type MemorySuggestion } from './types';
 
 /**
  * Rules for "Remember this?" cards (see agents/memorySuggest.ts): when to ask the model,
@@ -61,6 +61,21 @@ export function overlap(candidate: string, line: string) {
 /** Memory already holds the fact when one line has most of its words. */
 export function alreadyKnown(candidate: string, lines: string[], threshold = 0.7) {
   return lines.some((l) => overlap(candidate, l) >= threshold);
+}
+
+/** Self-answered questions kept: cleared ones go after KEEP_AUTO_DAYS, and past KEEP_AUTO the oldest go whatever they are. */
+export const KEEP_AUTO = 300;
+export const KEEP_AUTO_DAYS = 30;
+
+/**
+ * Self-answered questions only grow otherwise, and every one is saved and sent to the window again (T-0322).
+ * A chat line whose answer went stays, without its panel entry.
+ */
+export function trimAutoAnswers(list: AutoAnswer[], now = Date.now(), keep = KEEP_AUTO, days = KEEP_AUTO_DAYS): AutoAnswer[] {
+  const cut = now - days * 86_400_000;
+  const kept = list.filter((a) => !a.cleared || !(Date.parse(a.createdAt) < cut));
+  const out = kept.length > keep ? kept.slice(kept.length - keep) : kept;
+  return out.length === list.length ? list : out;
 }
 
 /** Drop the oldest answered cards past the limit; waiting cards stay. */

@@ -20,6 +20,9 @@ export const SPLIT = {
   settle: 10 * 60_000,
   /** Chat items held in memory; older ones are read from the file. */
   chatKeep: 2000,
+  /** A file is written again with one line per record once it is this large and this many times what those lines take. */
+  compactBytes: 1024 * 1024,
+  compactRatio: 2,
 } as const;
 
 /** The app argument that writes the state back as the one file version 1 was, and quits (main/stateFiles.ts). */
@@ -70,6 +73,14 @@ export function foldLines<T extends Rec>(text: string): Fold<T> {
 /** The lines that read back as this fold: what a file put together again is written as. */
 export function foldToLines<T extends Rec>(fold: Fold<T>): string[] {
   return [...fold.items.map((x) => JSON.stringify(x)), ...[...fold.open].map((id) => JSON.stringify({ [OPEN]: id }))];
+}
+
+/**
+ * An appended file grows by a line each time a record changes (T-0322): read on load, it is worth writing again
+ * as its fold when most of what it holds are lines a later one replaced.
+ */
+export function worthCompacting(onDisk: number, folded: number): boolean {
+  return onDisk >= SPLIT.compactBytes && onDisk >= folded * SPLIT.compactRatio;
 }
 
 /** What the two files hold, as the store last wrote or read it: a record that differs from its line is appended again. */
@@ -218,16 +229,31 @@ export const chatOrder = (a: { ts?: unknown }, b: { ts?: unknown }): number => {
   return x === y ? 0 : x < y ? -1 : 1;
 };
 
-/** The task counter is never behind the ids in use, so a state.json from an older day cannot hand an id out twice. */
-export function coverCounters<S extends Record<string, unknown>>(state: S): S {
+const workerNumber = (id: unknown): number => {
+  const m = typeof id === 'string' ? /^W-(\d+)$/.exec(id) : null;
+  return m ? Number(m[1]) : 0;
+};
+
+/**
+ * The task and Worker counters are never behind the ids in use, so a state.json from an older day cannot hand an id
+ * out twice: a Worker id used again would write on in the old Worker's log and work in its worktree. `workerIds`:
+ * more Worker ids in use, such as the names of the Workers' log files.
+ */
+export function coverCounters<S extends Record<string, unknown>>(state: S, workerIds: readonly string[] = []): S {
   const c = state.counters;
   if (!isRecord(c) || typeof c.task !== 'number') return state;
-  let max = c.task;
+  let task = c.task;
   for (const t of list<{ id?: unknown }>(state.tasks)) {
     const n = taskNumber(t);
-    if (n !== Infinity && n > max) max = n;
+    if (n !== Infinity && n > task) task = n;
   }
-  return max === c.task ? state : { ...state, counters: { ...c, task: max } };
+  let worker = typeof c.worker === 'number' ? c.worker : null;
+  if (worker !== null) {
+    const ids = [...list<{ id?: unknown }>(state.workers).map((w) => w?.id), ...list<{ workerId?: unknown }>(state.tasks).map((t) => t?.workerId), ...workerIds];
+    for (const id of ids) worker = Math.max(worker, workerNumber(id));
+  }
+  if (task === c.task && worker === (typeof c.worker === 'number' ? c.worker : null)) return state;
+  return { ...state, counters: { ...c, task, ...(worker !== null ? { worker } : {}) } };
 }
 
 /**
