@@ -184,6 +184,19 @@ test('planSize: added and removed lines in the usual spellings', () => {
   assert.equal(planSize('small'), null);
 });
 
+test('planSize: a range without a "+" is not read as removed lines', () => {
+  assert.deepEqual(planSize('3-5 files, ~40 lines'), { add: 3, del: 0 });
+  assert.deepEqual(planSize('10–20'), { add: 10, del: 0 });
+  assert.deepEqual(planSize('+40 -10'), { add: 40, del: 10 });
+});
+
+test('planDoc: files listed one per line below their label, and numbered or qualified section headings', () => {
+  const doc = planDoc('## 2. Steps\n### 1. Parser\n- **Files:**\n  - `src/a.ts` (new)\n  - src/b.ts\n- **Change:** read it\n## 3. Open questions (if any)\n- Keep the old card?');
+  assert.deepEqual(doc?.steps[0].files, ['src/a.ts', 'src/b.ts']);
+  assert.equal(doc?.steps[0].change, 'read it');
+  assert.deepEqual(doc?.questions, ['Keep the old card?']);
+});
+
 test('planItems: splits a RISK or OUTPUT line, never inside brackets, code or a number', () => {
   assert.deepEqual(planItems('mic by send, live text; marked fixes · Voice settings'), ['mic by send', 'live text', 'marked fixes · Voice settings']);
   // A RISK line splits at ";" only: "·" joins words and a risk's commas are inside one clause.

@@ -1054,8 +1054,8 @@ function planCardHtml(d: Decision, inWorker: boolean, p: { cls: string; open: bo
     ? `<div class="pb-sec"><div class="pb-lab">${t('plan.output')}</div><div class="pb-chips">${outs.map((o) => `<span class="pill"${pillTone('accent')}>${sym('s-check')}<span>${inline(o)}</span></span>`).join('')}</div></div>` : '';
   // The plan itself opens from its button, at the end of the card.
   const open = ui.planOpen.has(d.id);
-  const text = d.code && open ? `<div class="plan-md" data-scroll="plan-${esc(d.id)}">${md(d.code)}</div>` : '';
-  const textBtn = d.code ? iconBtn('s-doc', t('plan.text'), `data-action="plan-toggle" data-id="${d.id}" aria-expanded="${open}"`) : '';
+  const text = d.code && open ? `<div class="plan-md" id="${esc(d.id)}-md" data-scroll="plan-${esc(d.id)}">${md(d.code)}</div>` : '';
+  const textBtn = d.code ? iconBtn('s-doc', t('plan.text'), `data-action="plan-toggle" data-id="${d.id}" aria-expanded="${open}" aria-controls="${esc(d.id)}-md"`) : '';
   const body = how + out + text;
   const conv = d.workerId && !inWorker ? iconBtn('s-chat', t('plan.open'), `data-action="open-worker" data-id="${esc(d.workerId)}"`) : '';
   return `<div class="dec plan${p.cls}" id="${p.id}"${p.card}>

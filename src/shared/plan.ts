@@ -231,6 +231,8 @@ const STEP_FIELD: [keyof Omit<PlanStepDoc, 'title' | 'size'> | 'size', RegExp][]
 ];
 /** A list item that says there is nothing. */
 const NONE = /^(none|n\/a|nothing|-|—|없음|없다|없습니다)\.?$/i;
+/** "4. Open questions (if any):" → "Open questions", for matching DOC_HEAD. */
+const docHead = (title: string) => title.replace(/^\d+\s*[.)]\s*/, '').replace(/[:：]$/, '').replace(/\s*\([^)]*\)$/, '').trim();
 const FIELD_MAX = 400;
 
 /** "**Files:** a, b" → ['Files', 'a, b'], for a label of one or two words. */
@@ -249,7 +251,8 @@ function filesOf(s: string): string[] {
 export function planSize(s: string): PlanSize | null {
   const num = (m: RegExpMatchArray | null) => (m ? Number(m[1].replace(/,/g, '')) : 0);
   const add = s.match(/\+\s*(\d[\d,]*)/);
-  const del = s.match(/[-−–]\s*(\d[\d,]*)/);
+  // Without a "+", only a sign that starts a word removes lines: "3-5 files" is a range.
+  const del = s.match(add ? /[-−–]\s*(\d[\d,]*)/ : /(?:^|\s)[-−–]\s*(\d[\d,]*)/);
   if (add || del) return { add: num(add), del: num(del) };
   const bare = s.match(/^~?\s*(\d[\d,]*)/);
   return bare ? { add: num(bare), del: 0 } : null;
@@ -262,7 +265,7 @@ export function planSize(s: string): PlanSize | null {
  */
 export function planDoc(plan: string): PlanDoc | null {
   const { lines, heads } = outline(plan);
-  const at = heads.findIndex((h) => DOC_HEAD.steps.test(h.title.replace(/[:：]$/, '')));
+  const at = heads.findIndex((h) => DOC_HEAD.steps.test(docHead(h.title)));
   if (at < 0) return null;
   const top = heads[at];
   const end = (k: number) => heads.slice(k + 1).find((x) => x.level <= heads[k].level)?.i ?? lines.length;
@@ -273,16 +276,20 @@ export function planDoc(plan: string): PlanDoc | null {
     const title = plain(h.title.replace(/^(step\s*)?\d+\s*[.):]\s*/i, ''));
     const step: PlanStepDoc = { title: clip(title, 120), files: [], change: '', why: '', test: '', size: null };
     const stop = Math.min(heads[k + 1]?.i ?? lines.length, stepsEnd);
-    let last: keyof Omit<PlanStepDoc, 'title' | 'files' | 'size'> | null = null;
+    let last: keyof Omit<PlanStepDoc, 'title' | 'size'> | null = null;
+    const addFiles = (s: string) => { step.files = [...new Set([...step.files, ...filesOf(s)])]; };
     for (const l of lines.slice(h.i + 1, stop)) {
       const f = fieldOf(l.text);
       const key = f && STEP_FIELD.find(([, re]) => re.test(f[0]))?.[0];
       if (f && key) {
         const v = plain(f[1]);
         last = null;
-        if (key === 'files') step.files = [...new Set([...step.files, ...filesOf(f[1])])];
+        if (key === 'files') { addFiles(f[1]); last = 'files'; }
         else if (key === 'size') step.size = planSize(v);
         else if (!NONE.test(v)) { step[key] = clip(v, FIELD_MAX); last = key; }
+      } else if (last === 'files') {
+        // Files listed one per line below their label.
+        addFiles(unmark(l.text));
       } else if (last) {
         // A field that runs on over the lines below its label.
         step[last] = clip(`${step[last]} ${plain(unmark(l.text))}`.trim(), FIELD_MAX);
@@ -293,7 +300,7 @@ export function planDoc(plan: string): PlanDoc | null {
   if (!steps.some((s) => s.files.length || s.change || s.why || s.test)) return null;
   const list = (re: RegExp) => {
     // Outside the steps, so a step named "Checks" is not taken for the list.
-    const k = heads.findIndex((h) => (h.i < top.i || h.i >= stepsEnd) && re.test(h.title.replace(/[:：]$/, '')));
+    const k = heads.findIndex((h) => (h.i < top.i || h.i >= stepsEnd) && re.test(docHead(h.title)));
     if (k < 0) return [];
     const body = lines.slice(heads[k].i + 1, end(k)).filter((l) => !/^#{1,6}\s/.test(l.text));
     const indent = Math.min(...body.map((l) => l.indent));
