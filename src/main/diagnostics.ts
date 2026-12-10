@@ -41,7 +41,10 @@ export async function diagnostics(): Promise<string> {
   const checks = lastPreflight() ?? await runPreflight();
   let log = '';
   // Only the end is read: the lines kept are far shorter than this, and the log itself can be megabytes.
-  try { log = tailLines(readTail(paths().appLog, TAIL_BYTES), LOG_LINES); } catch { /* no log yet */ }
+  try { log = readTail(paths().appLog, TAIL_BYTES); } catch { /* no log yet */ }
+  // Right after the log moved aside, what came before is in app.log.1.
+  if (log.split('\n').length <= LOG_LINES) try { log = readTail(`${paths().appLog}.1`, TAIL_BYTES) + log; } catch { /* never moved */ }
+  log = tailLines(log, LOG_LINES);
   let crashes = '';
   try { crashes = tailLines(readTail(paths().crashLog, TAIL_BYTES), CRASH_LINES); } catch { /* no crash yet */ }
   return diagnosticsText({

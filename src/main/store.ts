@@ -352,6 +352,8 @@ class Store extends EventEmitter {
       const p = paths();
       const dir = p.backups;
       ensureDir(dir);
+      // Copies a run that stopped mid-backup left behind (named after its pid, so nothing else writes them again).
+      for (const n of fs.readdirSync(dir)) if (n.endsWith('.tmp')) try { fs.rmSync(path.join(dir, n), { force: true }); } catch { /* in use */ }
       let made = false;
       const copies: [BackupPart, string][] = [['state', p.state], ['chat', p.chatFile], ['tasks-done', p.tasksDone], ['bookmarks', p.bookmarks]];
       for (const [part, file] of copies) {

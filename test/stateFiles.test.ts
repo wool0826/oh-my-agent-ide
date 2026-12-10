@@ -520,6 +520,7 @@ test('store: a day\'s backup is the three files, and each keeps a week of them',
   assert.equal(text(path.join(paths().backups, 'tasks-done-2026-11-26.jsonl')), text(paths().tasksDone));
   // The day's copies are made once: a later hour of the same day leaves them.
   appendLines(paths().chatFile, [JSON.stringify(said(50))]);
+  fs.writeFileSync(path.join(paths().backups, 'chat-2026-11-25.jsonl.99999.tmp'), 'cut sh'); // a run that stopped mid-copy
   store.backup(new Date(2026, 10, 26, 13));
   assert.notEqual(text(path.join(paths().backups, 'chat-2026-11-26.jsonl')), text(paths().chatFile));
   assert.deepEqual(fs.readdirSync(paths().backups).filter((n) => n.endsWith('.tmp')), [], 'copies are renamed into place');

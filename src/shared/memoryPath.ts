@@ -4,8 +4,10 @@
  */
 export function memoryPathOk(rel: string): boolean {
   if (typeof rel !== 'string' || !rel.trim()) return false;
-  if (/^[\\/]/.test(rel) || /^[a-z]:/i.test(rel)) return false;
-  const parts = rel.split(/[\\/]+/);
-  if (parts.some((p) => p === '..' || p.toLowerCase() === '.git')) return false;
+  // A colon is a drive or, on Windows, a hidden stream of the file.
+  if (/^[\\/]/.test(rel) || rel.includes(':')) return false;
+  // Windows drops a name's trailing dots and spaces: `.git.` is `.git`, and `... ` is `..`.
+  const parts = rel.split(/[\\/]+/).map((p) => p.replace(/[. ]+$/, '').toLowerCase());
+  if (parts.some((p) => p === '' || p === '.git')) return false;
   return /\.md$/i.test(rel);
 }

@@ -189,7 +189,7 @@ export function listMemory(): MemoryFile[] {
 function inside(rel: string) {
   const p = path.resolve(root(), rel);
   const back = path.relative(path.resolve(root()), p);
-  if (!memoryPathOk(rel) || !back || back.startsWith('..') || path.isAbsolute(back)) throw new Error(t('mem.err.outside'));
+  if (!memoryPathOk(rel) || !back || back === '..' || back.startsWith(`..${path.sep}`) || path.isAbsolute(back)) throw new Error(t('mem.err.outside'));
   return p;
 }
 
