@@ -56,6 +56,7 @@ import { chatTrayDecisions, trayPager } from '../../shared/decisionTray';
 import { following } from '../../shared/trayRoom';
 import { rerunActs } from './rerun';
 import { fit } from './fit';
+import { botCardHtml } from './botCard';
 
 export const CI_BADGE: Record<string, [string, Key]> = { passing: ['ok', 'pr.ciPassing'], failing: ['bad', 'pr.ciFailing'], pending: ['run', 'pr.ciPending'] };
 
@@ -746,10 +747,10 @@ export function updateSendButton() {
 
 /** The free-text hint of a decision: it denies with a reason, asks for plan changes, or gives another answer. */
 export function decisionHint(d: Decision) {
-  return t(d.source === 'permission' ? 'dec.denyWhy' : d.source === 'plan' ? 'plan.revise' : 'dec.other');
+  return t(d.source === 'permission' || d.source === 'bot' ? 'dec.denyWhy' : d.source === 'plan' ? 'plan.revise' : 'dec.other');
 }
 
-const KIND_ICON: Record<DecisionKind, string> = { command: 's-term', permission: 's-edit', question: 's-chat', plan: 's-doc' };
+const KIND_ICON: Record<DecisionKind, string> = { command: 's-term', permission: 's-edit', question: 's-chat', plan: 's-doc', bot: 's-bot' };
 
 /** The kind of a decision as a grey chip with its icon; colour is left to the age and the slot clock. */
 export function kindChip(d: Decision) {
@@ -927,6 +928,9 @@ export function decisionHtml(d: Decision, inWorker = false) {
   // It grows with its text in place (field-sizing, so a redraw keeps the height) and sends on Enter or its button.
   const send = t('send');
   const custom = inWorker ? '' : `<div class="reply"${foldOpen('reply', d.id) ? '' : ' hidden'}><textarea class="inp grow" rows="1" data-keep="dec-${d.id}" data-enter="answer-custom" data-id="${d.id}" placeholder="${esc(hint)}" aria-label="${esc(hint)}"></textarea><button type="button" class="btn btn-icon btn-primary" data-action="answer-custom" data-id="${d.id}" aria-label="${esc(send)}" data-tip="${esc(send)}">${sym('s-up')}</button></div>`;
+  if (d.source === 'bot' && d.bot) {
+    return botCardHtml(d, { cls: `${sel ? ' sel' : ''}${full}`, id, card, head, hold, approve: btn(ALLOW, t('bot.approve'), ' btn-primary'), reject: btn(DENY, t('bot.reject')), reply: inWorker ? '' : foldBtn('reply', d, hint), custom });
+  }
   if (d.source === 'plan') {
     return planCardHtml(d, inWorker, { cls: `${sel ? ' sel' : ''}${full}`, open: sel || inWorker, id, card, head, hold, approve: btn(ALLOW, t('plan.approve'), ' btn-primary'), reply: inWorker ? '' : foldBtn('reply', d, hint), custom });
   }

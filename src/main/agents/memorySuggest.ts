@@ -46,12 +46,13 @@ export function suggestFromDecision(d: Decision) {
     key: d.taskId ?? d.id, taskId: d.taskId, workerId: d.workerId, kind: 'decision', id: d.id,
     lines: [
       `${d.workerId ? `Worker ${d.workerId}` : 'The Dispatcher'} asked the user${task ? ` while working on "${task.title}"` : ''}.`,
-      d.source === 'permission' ? `Permission request: ${d.title}` : d.source === 'plan' ? `Plan to approve: ${d.title}` : `Question: ${d.title}`,
+      d.source === 'permission' ? `Permission request: ${d.title}` : d.source === 'plan' ? `Plan to approve: ${d.title}` : d.source === 'bot' ? `Bot package to approve: ${d.title}` : `Question: ${d.title}`,
       d.detail && d.detail !== task?.title ? `Context: ${oneLine(d.detail, 600)}` : '',
       d.code ? `Details:\n${d.code.slice(0, 1500)}` : '',
       d.options.length ? `Options: ${d.options.map((o) => `"${o.label}"`).join(', ')}` : '',
       d.source === 'permission' ? `The user denied it, giving this reason: ${d.answer}`
         : d.source === 'plan' ? `The user asked for this change to the plan: ${d.answer}`
+        : d.source === 'bot' ? `The user rejected it, saying: ${d.answer}`
         : `The user's answer: ${d.answer}`,
     ],
   });

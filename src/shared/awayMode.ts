@@ -498,7 +498,7 @@ function ruleVerdict(rule: string, cmds: ShellCmd[], x: AwayInput): AwayVerdict 
  */
 export function awayVerdict(d: Pick<Decision, 'source' | 'kind'>, x: AwayInput): AwayVerdict {
   if (x.limited) return { kind: 'wait', why: 'limit' };
-  if (d.kind === 'ci' || d.source === 'dispatcher') return { kind: 'wait', why: 'kind' };
+  if (d.kind === 'ci' || d.source === 'dispatcher' || d.source === 'bot') return { kind: 'wait', why: 'kind' };
   if (d.source === 'plan') return { kind: 'auto', answer: ALLOW };
   if (d.source === 'question') return { kind: 'judge' };
   const act = x.act;

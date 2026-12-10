@@ -27,6 +27,7 @@ import { addAuto, chatAll, cancelAddAuto, pickAutoField, addFiles, addMemo, edit
 import { closeShortcuts, openShortcuts, shortcutsOpen } from './ui/shortcuts';
 import { bindQueueDrag, moveTask, queueKeys, queueMenuHtml } from './ui/queue';
 import { bindBoard, boardKeys, pickBoardCol, renderBoard } from './ui/board';
+import { openCardFiles, pickCardFile, trialFromCard } from './ui/botCard';
 import { addBotTrigger, botDlgOpen, closeBotDialog, dropBotTrigger, openBot, openBotDialog, pickBotRepo, pickBotTemplate, removeBot, renderBots, runBot, saveBot } from './ui/bots';
 import { copyRequest, leaveRerun, rerun, rerunInComposer, rerunMenuHtml, rerunnable } from './ui/rerun';
 import { closeShot, markBrokenShot, openShot, pickAxis, shotOpen, shotZoomKey, showShot, stepShot, wireShotZoom, zoomShot } from './ui/shotview';
@@ -652,6 +653,10 @@ export async function act(el: HTMLElement, e: Event) {
     case 'bot-trig-x': dropBotTrigger(Number(el.dataset.v)); break;
     case 'bot-save': await saveBot(); break;
     case 'bot-remove': await removeBot(); break;
+    // A bot builder's proposal card (T-0315): another file, a dry run, its folder.
+    case 'bot-card-file': if (id) { pickCardFile(id, el.dataset.v); renderAll(true); } break;
+    case 'bot-card-trial': if (id) await trialFromCard(id, () => renderAll(true)); break;
+    case 'bot-card-files': if (id) await openCardFiles(id); break;
     // Two Workers side by side (item 15A).
     case 'open-beside': closeCtxMenu(); openBesideOf(id); break;
     case 'pane-close': closePaneOf(el.dataset.v === 'pair' ? 'pair' : 'sel'); break;

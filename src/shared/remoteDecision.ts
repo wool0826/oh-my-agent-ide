@@ -19,7 +19,7 @@ type Asked = Pick<Decision, 'source' | 'options'>;
  * options when the OS notification would (few, short, nothing to read first); anything else is answered by a reply.
  */
 export function remoteChoices(say: Say, d: Asked): Choice[] {
-  if (d.source === 'permission') return [];
+  if (d.source === 'permission' || d.source === 'bot') return [];
   if (d.source === 'plan') return [{ label: say('plan.approve'), answer: ALLOW }, { label: say('deny'), answer: DENY }];
   return notifyActions(d).map((a) => ({ label: 'key' in a.label ? say(a.label.key) : a.label.text, answer: a.answer }));
 }
@@ -30,7 +30,7 @@ export function remoteChoices(say: Say, d: Asked): Choice[] {
  * app was not reading the chat.
  */
 export function answersByReply(d: Pick<Decision, 'source'>, o: { level: RemoteLevel; stale: boolean }): boolean {
-  return d.source !== 'permission' && o.level === 'summary' && !o.stale;
+  return d.source !== 'permission' && d.source !== 'bot' && o.level === 'summary' && !o.stale;
 }
 
 /** The held messages' buttons (remote/inbound.ts): send them, or drop them. */
@@ -100,7 +100,7 @@ export function readPress(data: string | undefined): Press {
 
 /** An answer as the user would read it: the app's words for allow, allow for the task and deny, else as it is. */
 export function shownAnswer(say: Say, d: Pick<Decision, 'source'>, ans: string): string {
-  if (ans === ALLOW) return say(d.source === 'plan' ? 'plan.approve' : 'allow');
+  if (ans === ALLOW) return say(d.source === 'plan' ? 'plan.approve' : d.source === 'bot' ? 'bot.approve' : 'allow');
   if (ans === ALLOW_TASK) return say('allowTask');
   if (ans === DENY) return say('deny');
   return ans;

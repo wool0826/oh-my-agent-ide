@@ -213,6 +213,136 @@ flow('a bot\'s script watch runs only its approved script, hands on a change onc
   assert.equal((await botTasks()).length, 1);
 });
 
+const CARD = '#chat-tray .dec.botp';
+const packIn = (app, name, manifest, script) => {
+  const dir = path.join(app.home, name);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'bot.json'), JSON.stringify(manifest));
+  fs.writeFileSync(path.join(dir, 'collect.js'), script);
+  fs.writeFileSync(path.join(dir, 'analyze.md'), 'Say what changed.');
+  return dir;
+};
+const lookCard = (app) => app.evaluate(`const c = document.querySelector('${CARD}'); const vis = (el) => !!el && el.getClientRects().length > 0; return {
+  name: c.querySelector('.bc-h b').textContent,
+  pills: [...c.querySelectorAll('.bc-h .pill')].map((x) => x.textContent),
+  cols: [...c.querySelectorAll('.bc-tbl thead th')].map((x) => x.textContent),
+  rows: c.querySelectorAll('.bc-tbl tbody tr').length,
+  changed: [...c.querySelectorAll('.bc-tbl tr.chg')].map((x) => [...x.children].map((td) => td.textContent)),
+  secrets: [...c.querySelectorAll('.bc-body > .bc-pills .pill')].map((x) => [x.textContent, x.dataset.tone ?? null]),
+  files: [...c.querySelectorAll('.bc-files [role="radio"]')].map((x) => [x.firstChild.textContent, x.getAttribute('aria-checked'), x.textContent.slice(x.firstChild.textContent.length)]),
+  diff: [...c.querySelectorAll('.bc-diff .bc-l.add, .bc-diff .bc-l.del')].map((x) => x.textContent),
+  body: vis(c.querySelector('.bc-body')), fits: c.scrollWidth <= c.clientWidth,
+  icons: [...c.querySelectorAll('.bc-btns .btn-icon')].map((b) => [b.getAttribute('aria-label'), b.dataset.tip]),
+};`);
+const openCard = async (app) => {
+  if (!(await app.evaluate(`document.querySelector('${CARD} .bc-body').getClientRects().length > 0`))) await app.click(`${CARD} .bc-h`);
+  await app.until(`document.querySelector('${CARD} .bc-body').getClientRects().length > 0`, 'the card open');
+};
+
+flow('a bot builder\'s proposal is a card with its settings, secrets and files that dry-runs them and installs a new bot on Approve', { repos: ['demo'] }, async (app) => {
+  const call = (ch, ...args) => app.evaluate(`return await window.ide.call(${[ch, ...args].map((x) => JSON.stringify(x)).join(', ')});`);
+  const dir = packIn(app, 'draft', { script: 'collect.js', every: 15, secrets: ['API_TOKEN'] }, "console.log(JSON.stringify({ up: true }));\n");
+  assert.match(await call('e2e:botPropose', dir, { name: 'status', repo: 'demo', job: 'Watch the status page.' }), /^Proposed status v1 /);
+  await app.until(`!!document.querySelector('${CARD}')`, 'the bot card');
+  const d = (await state(app)).decisions.find((x) => x.source === 'bot');
+  assert.equal(d.bot.from, null);
+  await openCard(app);
+  const c = await lookCard(app);
+  assert.equal(c.name, 'status');
+  assert.deepEqual(c.pills, ['New · v1', 'Desktop only']);
+  assert.deepEqual([c.cols, c.rows, c.changed], [['Item', 'v1'], 12, []]);
+  assert.deepEqual(c.secrets, [['API_TOKEN · No value', 'warning']]);
+  assert.deepEqual(c.files.map((f) => f[0]), ['bot.json', 'collect.js', 'analyze.md']);
+  assert.equal(c.files[0][1], 'true');
+  assert.deepEqual([c.body, c.fits], [true, true]);
+  assert.ok(c.icons.length >= 2 && c.icons.every(([label, tip]) => label && label === tip));
+  // The script's tab shows it whole as added lines.
+  await app.click(`${CARD} .bc-files [data-v="collect.js"]`);
+  await app.until(`document.querySelector('${CARD} .bc-files [data-v="collect.js"]').getAttribute('aria-checked') === 'true'`, 'the script picked');
+  assert.deepEqual((await lookCard(app)).diff, ['+console.log(JSON.stringify({ up: true }));']);
+  // A dry run from the card: exit 0, and the missing secret named.
+  await app.click(`${CARD} [data-action="bot-card-trial"]`);
+  await app.until(`!!document.querySelector('${CARD} .bc-trial .pill[data-tone="success"]')`, 'the dry run passed');
+  assert.match(await app.evaluate(`document.querySelector('${CARD} .bc-out').textContent`), /"up":true/);
+  assert.ok(await app.evaluate(`[...document.querySelectorAll('${CARD} .bc-trial .pill[data-tone="warning"]')].some((x) => x.textContent === 'API_TOKEN')`));
+  // Its files open in the file manager, from the staged copy, not the builder's draft.
+  await app.click(`${CARD} [data-action="bot-card-files"]`);
+  await app.until(`window.ide.call('e2e:opened').then((o) => o.some(([k, p]) => k === 'open:path' && p === ${JSON.stringify(d.bot.dir)}))`, 'the staged copy opened');
+  assert.notEqual(d.bot.dir, dir);
+  if (process.env.OMA_E2E_SHOTS) {
+    await app.shot(path.join(process.env.OMA_E2E_SHOTS, 'bot-card-dark.png'), 1440, 900);
+    await app.evaluate("await window.ide.call('settings:save', { theme: 'light' }); return 1;");
+    await app.until("document.documentElement.dataset.theme === 'light'", 'light');
+    await app.shot(path.join(process.env.OMA_E2E_SHOTS, 'bot-card-light.png'), 1440, 900);
+  }
+  // In a narrow window the card, its table and its diff stay inside the tray.
+  await app.size(880, 700);
+  await app.until(`const c = document.querySelector('${CARD}'); return document.documentElement.scrollWidth <= innerWidth && c.scrollWidth <= c.clientWidth && c.getBoundingClientRect().right <= innerWidth;`, 'the card fits a narrow window');
+  if (process.env.OMA_E2E_SHOTS) await app.shot(path.join(process.env.OMA_E2E_SHOTS, 'bot-card-narrow.png'), 880, 700);
+  // Approve: the bot is made with v1 installed and the staged copy goes.
+  await app.click(`${CARD} [data-action="answer"][data-val="allow"]`);
+  await app.until("window.ide.call('state').then((s) => s.bots.some((b) => b.name === 'status' && b.watch?.version === 1))", 'the bot made with v1');
+  const bot = (await state(app)).bots.find((b) => b.name === 'status');
+  assert.deepEqual([bot.repo, bot.job, bot.permission], ['demo', 'Watch the status page.', 'auto']);
+  await waitFor(() => !fs.existsSync(d.bot.dir), 'the staged copy removed');
+  assert.ok(fs.existsSync(path.join(app.home, 'bots', 'status', 'v1', 'collect.js')));
+});
+
+flow('a bot builder\'s change shows the version it replaces with the changed rows and lines, a newer one replaces it, and Reject keeps the bot as it was', { repos: ['demo'] }, async (app) => {
+  const call = (ch, ...args) => app.evaluate(`return await window.ide.call(${[ch, ...args].map((x) => JSON.stringify(x)).join(', ')});`);
+  await call('bot:add', { name: 'value-watch', repo: 'demo', job: 'Watch the value.', permission: 'auto', telegram: false, triggers: [] });
+  const id = (await state(app)).bots[0].id;
+  await call('bot:pause', id, true);
+  await call('e2e:watchInstall', id, packIn(app, 'pkg1', { script: 'collect.js', every: 15 }, "console.log('a');\nconsole.log('b');\n"));
+  // A first change, then a newer one for the same bot: only the newer card is left.
+  assert.match(await call('e2e:botPropose', packIn(app, 'pkg2', { script: 'collect.js', every: 20 }, "console.log('a');\n"), { bot: 'value-watch' }), /^Proposed value-watch v2 /);
+  await app.until(`!!document.querySelector('${CARD}')`, 'the first card');
+  const first = (await state(app)).decisions.find((x) => x.source === 'bot').bot.dir;
+  assert.match(await call('e2e:botPropose', packIn(app, 'pkg3', { script: 'collect.js', every: 30 }, "console.log('a');\nconsole.log('c');\n"), { bot: 'value-watch', repo: 'elsewhere', job: 'other' }), /^Proposed value-watch v2 /);
+  await app.until(`window.ide.call('state').then((s) => s.decisions.filter((x) => x.source === 'bot').length === 1 && s.decisions.find((x) => x.source === 'bot').bot.dir !== ${JSON.stringify(first)})`, 'the older proposal withdrawn');
+  await waitFor(() => !fs.existsSync(first), 'the older staged copy removed');
+  const d = (await state(app)).decisions.find((x) => x.source === 'bot' && x.status === 'pending');
+  await app.until(`document.querySelectorAll('${CARD}').length === 1 && document.querySelector('${CARD}').dataset.dec === ${JSON.stringify(d.id)}`, 'only the newer card');
+  assert.deepEqual([d.bot.repo, d.bot.job, d.bot.from, d.bot.version], ['demo', 'Watch the value.', 1, 2]);
+  await openCard(app);
+  const c = await lookCard(app);
+  assert.deepEqual(c.pills, ['v1 → v2', 'Desktop only']);
+  assert.deepEqual(c.cols, ['Item', 'v1', 'v2']);
+  assert.deepEqual(c.changed, [['Every', '15 min', '30 min']]);
+  // The first changed file is shown first, with its counts; its diff marks the changed line.
+  assert.deepEqual(c.files.filter((f) => f[1] === 'true').map((f) => f[0]), ['bot.json']);
+  assert.deepEqual(c.files.find((f) => f[0] === 'collect.js')[2], '+1−1');
+  await app.click(`${CARD} .bc-files [data-v="collect.js"]`);
+  await app.until(`document.querySelector('${CARD} .bc-files [data-v="collect.js"]').getAttribute('aria-checked') === 'true'`, 'the script picked');
+  assert.deepEqual((await lookCard(app)).diff, ["-console.log('b');", "+console.log('c');"]);
+  // Reject: the bot keeps v1 and the staged copy goes.
+  await app.click(`${CARD} [data-action="answer"][data-val="deny"]`);
+  await app.until(`!document.querySelector('${CARD}')`, 'the card gone');
+  await waitFor(() => !fs.existsSync(d.bot.dir), 'the staged copy removed');
+  assert.equal((await state(app)).bots[0].watch.version, 1);
+  assert.ok(!fs.existsSync(path.join(app.home, 'bots', 'value-watch', 'v2')));
+});
+
+flow('the new-bot dialog\'s Builder asks for a request and hands it to a Worker as a bot builder task', { repos: ['demo'] }, async (app) => {
+  await app.click('#views [data-v="bots"]');
+  await app.click('#bots-main [data-action="bot-new"]');
+  await app.until("!!document.querySelector('#dlg .bd-tpl[data-v=\"builder\"]')", 'the Builder tile');
+  await app.click('#dlg .bd-tpl[data-v="builder"]');
+  await app.until("!!document.getElementById('bd-req') && !document.getElementById('bd-name') && !document.getElementById('bd-job')", 'the request field only');
+  // An empty request is refused in the dialog.
+  await app.click('#dlg [data-action="bot-save"]');
+  await app.until("!!document.querySelector('#dlg .bd-err')", 'the empty request refused');
+  await app.evaluate(set('#bd-req', 'Watch https://status.example.com and tell me when it is not green.'));
+  await app.click('#dlg [data-action="bot-save"]');
+  await app.until("document.getElementById('dlg').hidden && document.querySelector('#views [data-v=\"worker\"]').getAttribute('aria-selected') === 'true'", 'the Worker view');
+  const t = (await state(app)).tasks.find((x) => x.role === 'bot-builder');
+  assert.ok(t);
+  assert.deepEqual([t.repo, t.kind], ['demo', 'other']);
+  assert.match(t.prompt, /^Watch https:\/\/status\.example\.com/);
+  assert.match(t.prompt, /propose_bot/);
+  assert.equal((await state(app)).bots.length, 0);
+});
+
 flow('in a narrow window the bot list wraps above the home and nothing scrolls sideways', { repos: ['demo'] }, async (app) => {
   for (const name of ['ci-watch', 'release-notes', 'issue-triage']) {
     await app.evaluate(`await window.ide.call('bot:add', { name: '${name}', repo: 'demo', job: 'x', permission: 'auto', telegram: true, triggers: [{ trigger: { kind: 'weekly', time: '15:00', day: 5 }, prompt: 'Go.', maxPerDay: null }, { trigger: { kind: 'prOpened' }, prompt: 'Review.', maxPerDay: 3 }] }); return 1;`);

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import os from 'node:os';
 import { safeStorage } from 'electron';
 import { store } from './store';
 import { paths } from './paths';
@@ -26,6 +27,15 @@ export interface WatchHooks {
 
 /** A package's files in the order they are hashed, with its manifest. */
 interface Package { files: [string, Buffer][]; manifest: BotManifest; guide: string }
+
+/** A draft's one run for its builder (trial). `changed`/`analyze`: against the bot's last output; null with none to compare. */
+export interface TrialRun {
+  exit: number | null; timedOut: boolean; ms: number; bytes: number; truncated: boolean; spawnError: string | null;
+  stdout: string; stderr: string; json: boolean; missing: string[]; changed: boolean | null; analyze: boolean | null;
+}
+
+/** Characters of a trial's output its builder sees. */
+const TRIAL_SHOW = 8000;
 
 const MANIFEST = 'bot.json';
 const GUIDE = 'analyze.md';
@@ -196,6 +206,72 @@ class BotWatches {
     this.saveSecrets(all);
   }
 
+  /** A package folder's manifest and files as text (an empty guide left out), or why it is not one. */
+  draft(dir: string): { manifest: BotManifest; files: { name: string; text: string }[] } | { error: string } {
+    const pkg = readPackage(dir);
+    if ('error' in pkg) return pkg;
+    return { manifest: pkg.manifest, files: pkg.files.filter(([n, body]) => n !== GUIDE || body.length).map(([name, body]) => ({ name, text: body.toString('utf8') })) };
+  }
+
+  /** The bot's approved version as its folder holds it; null when it has none or it cannot be read. */
+  approved(id: string): { version: number; manifest: BotManifest; files: { name: string; text: string }[] } | null {
+    const b = (store.data.bots ?? []).find((x) => x.id === id);
+    if (!b?.watch) return null;
+    const d = this.draft(this.verDir(b.name, b.watch.version));
+    return 'error' in d ? null : { version: b.watch.version, ...d };
+  }
+
+  /** The number a bot's next approved version gets. */
+  nextVersion(name: string): number {
+    return (this.versions(name).at(-1) ?? 0) + 1;
+  }
+
+  /** A copy of a draft's files (bots/.proposals/<key>) that waits for the answer: what is approved is this copy, not the draft. */
+  stage(dir: string, key: string): string {
+    const pkg = readPackage(dir);
+    if ('error' in pkg) throw new Error(pkg.error);
+    const to = path.join(this.root(), '.proposals', key);
+    fs.rmSync(to, { recursive: true, force: true });
+    fs.mkdirSync(to, { recursive: true });
+    for (const [name, body] of pkg.files) if (name !== GUIDE || body.length) fs.writeFileSync(path.join(to, name), body);
+    return to;
+  }
+
+  /**
+   * One run of a draft package for its builder (bot_dry_run): the same runner, limits and environment, in a folder of
+   * its own that goes afterwards. The secrets of `botId` that have a value go in; the output is compared with that
+   * bot's last one.
+   */
+  async trial(botId: string | null, dir: string): Promise<TrialRun | { error: string }> {
+    const pkg = readPackage(dir);
+    if ('error' in pkg) return { error: pkg.error };
+    const m = pkg.manifest;
+    const b = botId ? (store.data.bots ?? []).find((x) => x.id === botId) : undefined;
+    const values = b ? this.storedValues(b.id, m.secrets) : {};
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-bot-trial-'));
+    try {
+      const stateDir = path.join(work, 'state');
+      fs.mkdirSync(stateDir);
+      const prevFile = b ? path.join(this.dir(b.name), 'out', 'last.txt') : path.join(work, 'prev.txt');
+      const cmd = runtimeCommand(m.runtime, path.join(dir, m.script), { execPath: process.execPath, platform: process.platform, pwsh: process.platform === 'win32' ? findPwsh() : null });
+      const env = scriptEnv(process.env, { ...cmd.env, ...(m.github ? ghVars() : {}), ...values, OMA_STATE: stateDir, OMA_PREV: prevFile, OMA_BOT: b?.name ?? 'trial' });
+      const r = await runScript({ cmd: cmd.cmd, args: cmd.args, cwd: stateDir, env, timeoutMs: m.timeoutSec * 1000, maxBytes: m.maxOutputKb * 1024, secrets: Object.values(values) });
+      const norm = normalizeOutput(r.stdout, m.ignore);
+      const prev = readText(prevFile);
+      const base = prev ? sha256(normalizeOutput(prev, m.ignore).text) : null;
+      const hash = sha256(norm.text);
+      return {
+        exit: r.exit, timedOut: r.timedOut, ms: r.ms, bytes: r.bytes, truncated: r.truncated, spawnError: r.spawnError ? scrubSecrets(r.spawnError, Object.values(values)) : null,
+        stdout: r.stdout.slice(0, TRIAL_SHOW), stderr: r.stderr, json: norm.json !== undefined && norm.json !== null,
+        missing: m.secrets.filter((n) => !(n in values)),
+        changed: base ? hash !== base : null,
+        analyze: base ? shouldAnalyze(m.analyzeWhen, { base, hash, flag: flagged(norm.json) }) : null,
+      };
+    } finally {
+      fs.rmSync(work, { recursive: true, force: true });
+    }
+  }
+
   private versions(name: string): number[] {
     let names: string[] = [];
     try { names = fs.readdirSync(this.dir(name)); } catch { /* none yet */ }
@@ -221,14 +297,21 @@ class BotWatches {
 
   /** The values of the secrets the manifest names, or the first one with none. */
   private secretValues(id: string, names: readonly string[]): { values: Record<string, string> } | { missing: string } {
+    const values = this.storedValues(id, names);
+    const missing = names.find((n) => !(n in values));
+    return missing ? { missing } : { values };
+  }
+
+  /** The values of those of `names` that are kept and can be read. */
+  private storedValues(id: string, names: readonly string[]): Record<string, string> {
     const mine = this.secrets()[id] ?? {};
     const values: Record<string, string> = {};
     for (const n of names) {
       const enc = mine[n];
-      if (!enc?.startsWith('enc:')) return { missing: n };
-      try { values[n] = safeStorage.decryptString(Buffer.from(enc.slice(4), 'base64')); } catch { return { missing: n }; }
+      if (!enc?.startsWith('enc:')) continue;
+      try { values[n] = safeStorage.decryptString(Buffer.from(enc.slice(4), 'base64')); } catch { /* not readable here: as if not kept */ }
     }
-    return { values };
+    return values;
   }
 
   private async runOnce(b: Bot, w: BotWatch, now: Date): Promise<WatchRun> {
