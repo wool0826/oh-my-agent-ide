@@ -37,19 +37,24 @@ const of = (id: string) => {
   return s;
 };
 
-/** Data fetched from main, kept while its key holds (a new run or version changes it); the old value shows while the new one loads. */
-interface Loaded<T> { key: string; v?: T; busy: boolean }
+/**
+ * Data fetched from main, kept while its key holds (a new run or version changes it); the old value shows while the new
+ * one loads. A failed read keeps its error, shown with a retry, until the key changes or the user retries (T-0323).
+ */
+interface Loaded<T> { key: string; v?: T; busy: boolean; error?: string }
+/** A run's output or an earlier version that could not be read: the error, shown with a retry. */
+interface Failed { failed: string }
 const runsOf = new Map<string, Loaded<WatchRun[]>>();
 const scriptOf = new Map<string, Loaded<ScriptView | ScriptError | null>>();
-const outputs = new Map<string, RunOutput | 'loading'>();
-const versions = new Map<string, { name: string; text: string }[] | null | 'loading'>();
+const outputs = new Map<string, RunOutput | Failed | 'loading'>();
+const versions = new Map<string, { name: string; text: string }[] | null | Failed | 'loading'>();
 /** Bumped after a secret is set or cleared: the Script tab reads its secrets again. */
 let secretsRev = 0;
 let redraw: () => void = () => {};
 /** The sidebar's Bots section reads the same runs (T-0317) and is drawn again when they arrive. */
 let sideRedraw: () => void = () => {};
 
-function load<T>(c: Map<string, Loaded<T>>, id: string, key: string, fetch: () => Promise<{ ok: boolean; v?: T }>): Loaded<T> {
+function load<T>(c: Map<string, Loaded<T>>, id: string, key: string, fetch: () => Promise<{ ok: true; v: T } | { ok: false; error: string }>): Loaded<T> {
   let e = c.get(id);
   if (!e || e.key !== key) {
     const mine: Loaded<T> = { key, v: e?.v, busy: true };
@@ -59,6 +64,7 @@ function load<T>(c: Map<string, Loaded<T>>, id: string, key: string, fetch: () =
       if (c.get(id) !== mine) return;
       mine.busy = false;
       if (r.ok) mine.v = r.v;
+      else mine.error = r.error;
       redraw();
       if (c === runsOf) sideRedraw();
     });
@@ -67,7 +73,8 @@ function load<T>(c: Map<string, Loaded<T>>, id: string, key: string, fetch: () =
 }
 
 const watchKey = (b: Bot) => { const w = b.watch!; return [w.version, w.sha256, w.lastRunAt, w.nextRunAt, w.fails, w.blocked, w.pending].join('|'); };
-const runsFor = (b: Bot) => load(runsOf, b.id, watchKey(b), () => tryCall<WatchRun[]>('bot:runs', b.id, RUNS_SHOWN)).v;
+const runsLoaded = (b: Bot) => load(runsOf, b.id, watchKey(b), () => tryCall<WatchRun[]>('bot:runs', b.id, RUNS_SHOWN));
+const runsFor = (b: Bot) => { const e = runsLoaded(b); return e.error ? undefined : e.v; };
 /** A script's newest runs for the sidebar (T-0317), newest first; read once a run or version changes, `draw` when they arrive. */
 export function sideRuns(b: Bot, draw: () => void): WatchRun[] | undefined {
   sideRedraw = draw;
@@ -80,7 +87,8 @@ export function knownMax(b: Bot): number | null {
   return v && !('error' in v) ? v.manifest.maxAnalysesPerDay : null;
 }
 
-const scriptFor = (b: Bot) => load(scriptOf, b.id, `${b.watch!.version}|${b.watch!.sha256}|${b.watch!.blocked}|${secretsRev}`, () => tryCall<ScriptView | ScriptError | null>('bot:script', b.id)).v;
+const scriptLoaded = (b: Bot) => load(scriptOf, b.id, `${b.watch!.version}|${b.watch!.sha256}|${b.watch!.blocked}|${secretsRev}`, () => tryCall<ScriptView | ScriptError | null>('bot:script', b.id));
+const scriptFor = (b: Bot) => { const e = scriptLoaded(b); return e.error ? undefined : e.v; };
 
 const clock = (at: string) => clockText(at, { locale: locale() });
 const fullClock = (at: string) => fullClockText(at, { locale: locale() });
@@ -89,6 +97,9 @@ const iconBtn = (action: string, icon: string, label: string, attrs = '') =>
 const radios = (label: string, items: { action: string; id: string; v: string; on: boolean; html: string }[], cls = '') =>
   `<span class="seg seg-s${cls && ` ${cls}`}" role="radiogroup" aria-label="${esc(label)}">${items.map((x) =>
     `<button type="button" role="radio" data-action="${x.action}" data-id="${esc(x.id)}" data-v="${esc(x.v)}" aria-checked="${x.on}" tabindex="${x.on ? 0 : -1}">${x.html}</button>`).join('')}</span>`;
+/** A read that failed: its error and a retry, in place of what it would show (T-0323). */
+const failedHtml = (error: string, id: string, what: 'runs' | 'script' | 'out' | 'ver') =>
+  `<div class="bd-err" role="alert">${sym('s-alert')}<span>${esc(error)}</span>${iconBtn('bot-retry', 's-refresh', t('retry'), ` data-id="${esc(id)}" data-v="${what}"`)}</div>`;
 const kv = (k: string, v: string, tip = '') => `<span class="bt-kv"${tip ? ` data-tip="${esc(tip)}"` : ''}><span>${esc(k)}</span><b>${esc(v)}</b></span>`;
 
 /**
@@ -130,6 +141,8 @@ function analysisCell(r: WatchRun): string {
 }
 
 function runsHtml(bot: Bot, runs: WatchRun[] | undefined): string {
+  const failed = runsOf.get(bot.id)?.error;
+  if (failed) return failedHtml(failed, bot.id, 'runs');
   if (!runs) return '<div class="bh-none" aria-busy="true">…</div>';
   const s = of(bot.id);
   const w = bot.watch!;
@@ -162,12 +175,8 @@ function runDetail(bot: Bot, r: WatchRun, s: TabState): string {
   let o = outputs.get(key);
   if (!o) {
     outputs.set(key, o = 'loading');
-    // A call that failed is not kept: the next draw asks again (T-0321).
-    void tryCall<RunOutput>('bot:runOutput', bot.id, r.at).then((x) => {
-      if (!x.ok) { outputs.delete(key); return; }
-      outputs.set(key, x.v ?? { out: null, before: null, after: null });
-      redraw();
-    });
+    // A call that failed shows its error with a retry (T-0323).
+    void tryCall<RunOutput>('bot:runOutput', bot.id, r.at).then((x) => { outputs.set(key, !x.ok ? { failed: x.error } : x.v ?? { out: null, before: null, after: null }); redraw(); });
   }
   const views = (['diff', 'out', 'stderr'] as const).map((v) => ({ action: 'bot-run-view', id: bot.id, v, on: v === s.view, html: esc(t(`bot.runs.v.${v}` as Key)) }));
   const head = `<div class="bt-dh"><b data-tip="${esc(fullClock(r.at))}">${esc(clock(r.at))}</b>${radios(t('bot.runs.detail'), views)}<span class="gap"></span>${r.exit !== null ? kv(t('bot.runs.exitK'), String(r.exit)) : ''}
@@ -175,6 +184,7 @@ function runDetail(bot: Bot, r: WatchRun, s: TabState): string {
   let body: string;
   if (s.view === 'stderr') body = r.stderr ? `<pre class="bc-out">${esc(r.stderr)}</pre>` : `<div class="bh-none">${esc(t('none'))}</div>`;
   else if (o === 'loading') body = '<div class="bh-none" aria-busy="true">…</div>';
+  else if ('failed' in o) body = failedHtml(o.failed, bot.id, 'out');
   // A failed run kept no output; only a run's output older than the ones kept is gone.
   else if (o.out === null) body = `<div class="bh-none">${esc(t(r.error ? 'none' : 'bot.runs.gone'))}</div>`;
   else if (s.view === 'out') body = `<pre class="bc-out">${esc(o.out)}</pre>`;
@@ -199,6 +209,8 @@ function scriptHtml(bot: Bot): string {
   const v = scriptFor(bot);
   const s = of(bot.id);
   const fix = `<button type="button" class="btn btn-sm" data-action="bot-fix" data-id="${esc(bot.id)}">${sym('s-sparkle')}<span>${esc(t('bot.fix'))}</span></button>`;
+  const failed = scriptOf.get(bot.id)?.error;
+  if (failed) return failedHtml(failed, bot.id, 'script');
   if (v === undefined) return '<div class="bh-none" aria-busy="true">…</div>';
   if (v === null) return `<div class="bh-none">${esc(t('none'))}</div>`;
   if ('error' in v) {
@@ -254,13 +266,13 @@ function versHtml(bot: Bot, v: Pick<ScriptView, 'version' | 'versions'>, s: TabS
 function filesHtml(bot: Bot, v: ScriptView, s: TabState): string {
   const cur = v.files.find((f) => f.name === s.file) ?? v.files.find((f) => f.name === v.manifest.script) ?? v.files[0];
   if (!cur) return '';
-  let old: { name: string; text: string }[] | null | 'loading' | undefined;
+  let old: { name: string; text: string }[] | null | Failed | 'loading' | undefined;
   if (s.compare !== null) {
     const key = `${bot.id}|${s.compare}`;
     old = versions.get(key);
     if (old === undefined) {
       versions.set(key, old = 'loading');
-      void tryCall<{ name: string; text: string }[] | null>('bot:version', bot.id, s.compare).then((x) => { versions.set(key, x.ok ? x.v ?? null : null); redraw(); });
+      void tryCall<{ name: string; text: string }[] | null>('bot:version', bot.id, s.compare).then((x) => { versions.set(key, x.ok ? x.v ?? null : { failed: x.error }); redraw(); });
     }
   }
   const seg = radios(t('bot.files'), v.files.map((f) => ({ action: 'bot-file', id: bot.id, v: f.name, on: f === cur, html: esc(f.name) })), 'bt-files');
@@ -270,12 +282,25 @@ function filesHtml(bot: Bot, v: ScriptView, s: TabState): string {
   const head = `<div class="bt-dh">${seg}<code class="bt-sha" data-tip="sha256 ${esc(v.sha256)}">${esc(v.sha256.slice(0, 12))}</code>${vs}<span class="gap"></span>${iconBtn('bot-folder', 's-folder', t('bot.openFiles'), ` data-id="${esc(bot.id)}" data-v="files"`)}</div>`;
   let code: string;
   if (old === 'loading') code = '<div class="bh-none" aria-busy="true">…</div>';
+  else if (old && 'failed' in old) code = failedHtml(old.failed, bot.id, 'ver');
   else if (old !== undefined) code = `<pre class="bc-diff">${diffHtml(old?.find((f) => f.name === cur.name)?.text ?? null, cur.text)}</pre>`;
   else code = `<pre class="bc-diff bt-code">${numbered(cur.text).map((l) => `<span><i>${l.n}</i>${esc(l.t) || ' '}</span>`).join('')}</pre>`;
   return `<section class="bt-box bt-filebox" aria-label="${esc(t('bot.files'))}">${head}${code}</section>`;
 }
 
 /* ---------- actions (app.ts) ---------- */
+
+/** Reads again what failed: the runs, the script, the run open below the table or the version compared. */
+export function retryRead(id: string, what: string | undefined) {
+  const s = of(id);
+  if (what === 'runs') runsOf.delete(id);
+  else if (what === 'script') scriptOf.delete(id);
+  else if (what === 'out' && s.run) outputs.delete(`${id}|${s.run}`);
+  else if (what === 'ver' && s.compare !== null) versions.delete(`${id}|${s.compare}`);
+  else return;
+  redraw();
+  if (what === 'runs') sideRedraw();
+}
 
 export function pickTab(v: string | undefined) {
   if (!v) return;

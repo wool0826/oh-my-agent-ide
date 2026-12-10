@@ -677,3 +677,75 @@ flow('in a narrow window the bot list wraps above the home and nothing scrolls s
     await app.shot(path.join(process.env.OMA_E2E_SHOTS, 'bots-dlg-narrow.png'), 880, 700);
   }
 });
+
+flow('a bot tab whose read fails says so with a retry, and a redraw the user did not ask for keeps the focus and the scroll (T-0323)', { repos: ['demo'] }, async (app) => {
+  const call = (ch, ...args) => app.evaluate(`return await window.ide.call(${[ch, ...args].map((x) => JSON.stringify(x)).join(', ')});`);
+  const failNext = (ch) => call('e2e:failNext', ch);
+  await call('bot:add', { name: 'value-watch', repo: 'demo', job: 'Watch the value.', permission: 'auto', telegram: false, triggers: [] });
+  const id = (await state(app)).bots[0].id;
+  const script = "console.log(JSON.stringify({ value: 1 }));\n";
+  await call('bot:pause', id, true);
+  await call('e2e:watchInstall', id, packIn(app, 'pkg1', { script: 'collect.js', every: 5, cooldownMin: 0, ignore: [] }, script));
+  /** Runs the bot by hand and waits until its runs are drawn: the tab's count, written by the redraw that also draws the sidebar. */
+  const run = async (n) => {
+    await call('bot:run', id);
+    await app.until(`document.querySelector('#bh-tabs [data-v="runs"] small')?.textContent === '${n}'`, `run ${n} drawn`);
+  };
+  const err = (tab) => `document.querySelector('#bh-tab-${tab} .bd-err[role="alert"]')`;
+
+  // The script cannot be read: the error in place of the tab, and a retry that reads it again.
+  await failNext('bot:script');
+  await app.click('#views [data-v="bots"]');
+  await app.until("!!document.querySelector('#bh-tabs [data-v=\"script\"]')", 'the bot\'s tabs');
+  await app.click('#bh-tabs [data-v="script"]');
+  await app.until(`${err('script')}?.innerText.includes('bot:script failed')`, 'the Script tab\'s error');
+  const retry = await app.evaluate(`const b = ${err('script')}.querySelector('[data-action="bot-retry"]'); return [b.getAttribute('aria-label'), b.dataset.tip];`);
+  assert.deepEqual(retry, ['Try again', 'Try again']);
+  await app.click('#bh-tab-script [data-action="bot-retry"]');
+  await app.until(`!${err('script')} && !!document.querySelector('#bh-tab-script .bt-filebox')`, 'the script read again');
+
+  // A run arriving draws the view and the sidebar again; the tab focused, then the sidebar row focused, keep the focus.
+  await app.evaluate("document.querySelector('#bh-tabs [data-v=\"script\"]').focus(); return 1;");
+  await run(1);
+  assert.equal(await app.evaluate("return document.activeElement?.matches('#bh-tabs [data-v=\"script\"]') ?? false;"), true, 'the tab keeps the focus');
+  await app.evaluate("document.querySelector('#side-sec-bots .bot-row .row-main').focus(); return 1;");
+  await run(2);
+  assert.equal(await app.evaluate("return document.activeElement?.matches('#side-sec-bots .bot-row .row-main') ?? false;"), true, 'the sidebar row keeps the focus');
+
+  // The runs cannot be read after a new run: an error, not "no runs" or the old list; the retry lists all three.
+  await app.click('#bh-tabs [data-v="runs"]');
+  await app.until("document.querySelectorAll('#bh-tab-runs .bt-row').length === 2", 'two runs');
+  await failNext('bot:runs');
+  await call('bot:run', id);
+  await app.until(`${err('runs')}?.innerText.includes('bot:runs failed')`, 'the Runs tab\'s error');
+  assert.equal(await app.evaluate("return document.querySelectorAll('#bh-tab-runs .bt-row').length;"), 0);
+  await app.click('#bh-tab-runs [data-action="bot-retry"]');
+  await app.until("document.querySelectorAll('#bh-tab-runs .bt-row').length === 3", 'three runs after the retry');
+
+  // A run's output that cannot be read: an error, not "gone"; the retry shows it.
+  await failNext('bot:runOutput');
+  await app.click('#bh-tab-runs .bt-row');
+  await app.click('#bh-tab-runs [data-action="bot-run-view"][data-v="out"]');
+  await app.until(`${err('runs')}?.innerText.includes('bot:runOutput failed')`, 'the output\'s error');
+  await app.click('#bh-tab-runs .bt-detail [data-action="bot-retry"]');
+  await app.until(`!${err('runs')} && /"value":1/.test(document.querySelector('#bh-tab-runs .bt-detail .bc-out')?.textContent ?? '')`, 'the output read again');
+
+  // An earlier version that cannot be read: an error, not every line drawn as added; the retry shows the real diff.
+  await call('e2e:watchInstall', id, packIn(app, 'pkg2', { script: 'collect.js', every: 5, cooldownMin: 0, ignore: [] }, `${script}// v2\n`));
+  await app.click('#bh-tabs [data-v="script"]');
+  await app.until("!!document.querySelector('#bh-tab-script [data-action=\"bot-compare\"][data-v=\"1\"]')", 'v2 in use');
+  await failNext('bot:version');
+  await app.click('#bh-tab-script [data-action="bot-compare"][data-v="1"]');
+  await app.until(`${err('script')}?.innerText.includes('bot:version failed')`, 'the compare\'s error');
+  assert.equal(await app.evaluate("return document.querySelectorAll('#bh-tab-script .bt-filebox .bc-diff .add').length;"), 0);
+  await app.click('#bh-tab-script .bt-filebox [data-action="bot-retry"]');
+  const adds = "[...document.querySelectorAll('#bh-tab-script .bt-filebox .bc-diff .add')].map((l) => l.textContent)";
+  await app.until(`const a = ${adds}; return a.length === 1 && a[0].includes('// v2');`, 'only the new line added', 20_000, adds);
+
+  // A narrow window scrolled down: a run arriving leaves the view where it was.
+  await app.size(880, 600);
+  await app.until("const b = document.querySelector('#bots-main .bots'); return b.scrollHeight > b.clientHeight + 200;", 'the view taller than the window');
+  const top = await app.evaluate("const b = document.querySelector('#bots-main .bots'); b.scrollTop = 200; return Math.round(b.scrollTop);");
+  await run(4);
+  assert.equal(await app.evaluate("return Math.round(document.querySelector('#bots-main .bots').scrollTop);"), top, 'the view keeps its scroll');
+});

@@ -226,8 +226,8 @@ flow('a VS Code theme file is imported, checked, fixed, saved, applied, renamed,
   await app.click('#te [data-te="apply"]');
   await app.until(`document.documentElement.dataset.palette === '${id}' && ${tokenOf('bg-canvas')} === '#101820' && !document.querySelector('.te-rest').hidden`, 'the theme on the page');
   await app.until(`return (async () => (await window.ide.call('state')).settings.theme === '${id}')()`, 'the theme in effect saved');
-  assert.equal(await app.evaluate(`return !!document.querySelector('#tc-group .tc-row.on[data-id="${id}"]');`), true);
-  assert.match(await app.evaluate("return document.querySelector('[data-dd=\"set-theme-dd\"]').textContent;"), /Night Test/);
+  // Settings is drawn again after the save: waited for, not read once.
+  await app.until(`!!document.querySelector('#tc-group .tc-row.on[data-id="${id}"]') && /Night Test/.test(document.querySelector('[data-dd="set-theme-dd"]').textContent)`, 'the theme marked in the list and the picker');
   // Renamed in the editor.
   await app.click(`#tc-group [data-te="edit"][data-id="${id}"]`);
   await app.until("document.querySelector('#te-name')?.value === 'Night Test'", 'the editor on the theme');
@@ -235,6 +235,9 @@ flow('a VS Code theme file is imported, checked, fixed, saved, applied, renamed,
   await app.click('#te [data-te="save"]');
   await app.until("return (async () => (await window.ide.call('state')).settings.customThemes[0].name === 'Night Renamed')()", 'the new name saved');
   await app.click('#te [data-te="back"]');
+  // The window's copy can be a state behind the saved one for a moment (an earlier push): the list is drawn again from
+  // it until it shows the new name, so the export below reads the renamed theme.
+  await app.until(`const ok = /Night Renamed/.test(document.querySelector('#tc-group .tc-row[data-id="${id}"]')?.textContent ?? ''); if (!ok) { const b = document.createElement('span'); b.dataset.action = 'acc-dismiss'; document.getElementById('sheet').append(b); b.dispatchEvent(new MouseEvent('click', { bubbles: true })); } return ok;`, 'the list showing the new name');
   // Exported as a VS Code theme file.
   await app.click(`#tc-group [data-te="export"][data-id="${id}"]`);
   await app.until("return (async () => (await window.ide.call('e2e:opened')).some(([c, f]) => c === 'theme:export' && f === 'Night-Renamed-color-theme.json'))()", 'the theme file written');
@@ -243,7 +246,10 @@ flow('a VS Code theme file is imported, checked, fixed, saved, applied, renamed,
   await app.until(`!!document.querySelector('#tc-group [data-te="del-yes"][data-id="${id}"]')`, 'the delete asked');
   await app.key('Escape', 'Escape', 27);
   await app.until(`!document.querySelector('#tc-group [data-te="del-yes"]')`, 'the question gone');
-  assert.deepEqual(await app.evaluate(`return { open: !!document.getElementById('set-q')?.offsetParent, focus: document.activeElement?.matches('[data-te="del"][data-id="${id}"]') };`), { open: true, focus: true });
+  await app.until(`!!document.getElementById('set-q')?.offsetParent && !!document.activeElement?.matches('[data-te="del"][data-id="${id}"]')`, 'Settings open, the delete button focused');
+  // Settings drawn again on its own (as when its rule files arrive late): the delete button keeps the focus.
+  await app.evaluate("document.activeElement.dataset.was = '1'; const b = document.createElement('span'); b.dataset.action = 'acc-dismiss'; document.getElementById('sheet').append(b); b.dispatchEvent(new MouseEvent('click', { bubbles: true })); return 1;");
+  await app.until(`!document.querySelector('[data-te="del"][data-was]') && !!document.activeElement?.matches('[data-te="del"][data-id="${id}"]')`, 'the delete button focused after Settings is drawn again');
   // Deleted after asking once: the page goes back to Dark.
   await app.click(`#tc-group [data-te="del"][data-id="${id}"]`);
   await app.click(`#tc-group [data-te="del-yes"][data-id="${id}"]`);
@@ -300,7 +306,7 @@ flow('the keyboard over Settings: Tab closes an open list, Escape closes one lay
   await app.until("!!document.querySelector('[data-action=\"tg-warn-yes\"]')", 'the warning');
   await app.key('Escape', 'Escape', 27);
   await app.until("!document.querySelector('[data-action=\"tg-warn-yes\"]')", 'the warning closed');
-  assert.deepEqual(await app.evaluate("return { open: !!document.getElementById('set-q')?.offsetParent, focus: document.activeElement?.id };"), { open: true, focus: 'tg-on' });
+  await app.until("!!document.getElementById('set-q')?.offsetParent && document.activeElement?.id === 'tg-on'", 'Settings open, the Telegram switch focused');
 
   // The colour picker: Tab goes round its own controls; Escape after a colour picked focuses the swatch drawn again.
   await app.click('[data-action="pane"][data-id="display"]');
@@ -317,7 +323,7 @@ flow('the keyboard over Settings: Tab closes an open list, Escape closes one lay
   await app.until("!!document.querySelector('#te [data-tok=\"accent\"].ed')", 'the colour picked');
   await app.key('Escape', 'Escape', 27);
   await app.until("!document.querySelector('.cpick')", 'the picker closed');
-  assert.equal(await app.evaluate("document.activeElement?.matches('[data-te=\"color\"][data-tok=\"accent\"]')"), true, 'the focus on the swatch');
+  await app.until("!!document.activeElement?.matches('[data-te=\"color\"][data-tok=\"accent\"]')", 'the focus on the swatch');
 
   // Settings closed with the picker open takes the picker with it.
   await app.click('#te [data-te="color"][data-tok="accent"]');

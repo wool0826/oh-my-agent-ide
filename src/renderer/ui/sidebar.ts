@@ -23,7 +23,7 @@ import { applyWidths } from './resize';
 import { narrowLayout } from '../../shared/panelWidth';
 import { ageHtml, tickDecisions } from './chat';
 import { quietUntil } from '../../shared/notifyRules';
-import { $, ago, awaitsDispatcher, esc, finishedToday, hhmm, ic, isMac, locale, lv, meterLevel, oneLine, pct, prNum, S, store, stored, sym, t, task, tryCall, ui, when, workerTask } from './core';
+import { $, ago, awaitsDispatcher, esc, finishedToday, hhmm, ic, isMac, keepFocus, locale, lv, meterLevel, oneLine, pct, prNum, S, store, stored, sym, t, task, tryCall, ui, when, workerTask } from './core';
 import { addTipCards, hovIn, hovOut, setTip } from './tip';
 import { dropPlace, tipLeave } from '../../shared/tip';
 import { runCard } from '../../shared/runCard';
@@ -194,8 +194,10 @@ export function renderSidebar() {
   // Forget the plans of tasks that are gone.
   for (const id of seen.keys()) if (!s.tasks.some((x) => x.id === id)) seen.delete(id);
   const blink = Date.now() < blinkUntil ? ' blink' : '';
-  // The bots on top (T-0317): what they do runs on its own, so it is looked at first.
-  $('#side').innerHTML = botsSideHtml(renderSidebar) + sec('dec', t('side.decisions'), decRows, `sec-dec${blink}`) + sec('run', t('side.running'), runRows) + sec('pr', prTitle, prRows) + sec('queue', qTitle, qRows) + sec('err', t('side.errors'), errRows) + misc;
+  // The bots on top (T-0317): what they do runs on its own, so it is looked at first. Drawn on its own too (a bot's
+  // runs arriving, the minute's tick), so the focused row keeps the focus (T-0323).
+  const side = $('#side');
+  keepFocus(side, () => { side.innerHTML = botsSideHtml(renderSidebar) + sec('dec', t('side.decisions'), decRows, `sec-dec${blink}`) + sec('run', t('side.running'), runRows) + sec('pr', prTitle, prRows) + sec('queue', qTitle, qRows) + sec('err', t('side.errors'), errRows) + misc; });
   tickDecisions($('#side'));
   afterQueueDrawn();
 }

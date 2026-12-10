@@ -22,6 +22,20 @@ export function focusSelector(tag: string, data: Readonly<Record<string, string 
   return sel;
 }
 
+/** Actions whose value follows the state rather than telling one control from another: a bot row's landing tab. */
+const VALUE_FOLLOWS_STATE = new Set(['bot-open']);
+
+/**
+ * The selectors to try, in order, for the same control after a redraw: the full one, then, for a control whose value
+ * follows the state, one without its value (T-0323). Empty when it is not one of the app's controls.
+ */
+export function focusSelectors(tag: string, data: Readonly<Record<string, string | undefined>>): string[] {
+  const full = focusSelector(tag, data);
+  if (!full) return [];
+  const loose = data.v !== undefined && VALUE_FOLLOWS_STATE.has(data.action ?? '') ? focusSelector(tag, { ...data, v: undefined }) : null;
+  return loose && loose !== full ? [full, loose] : [full];
+}
+
 /** A control has a name a screen reader can say: a label, a title, or its own text. */
 export function hasName(el: { ariaLabel: string | null; title: string; text: string; labelled: boolean; placeholder?: string }): boolean {
   return !!(el.ariaLabel?.trim() || el.title.trim() || el.text.trim() || el.labelled || el.placeholder?.trim());
