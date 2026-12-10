@@ -30,19 +30,16 @@ test('decisions: a numbered file holds the entry its name gives, and no number i
   assert.ok(seen.size >= 398, `${seen.size} numbered decisions`);
 });
 
-test('decisions: a task file starts with "# T-xxxx: <topic>", and a task has one file', () => {
-  const seen = new Map<string, string>();
+test('decisions: a task file starts with "# T-xxxx: <topic>"', () => {
   for (const f of files) {
     const m = TASK.exec(f);
-    if (!m) continue;
-    assert.ok(!seen.has(m[1]), `${f} and ${seen.get(m[1])} are both for ${m[1]}`);
-    seen.set(m[1], f);
-    assert.match(firstLine(f), new RegExp(`^# ${m[1]}: \\S`), f);
+    if (m) assert.match(firstLine(f), new RegExp(`^# ${m[1]}: \\S`), f);
   }
 });
 
 test('decisions: docs/DECISIONS.md is only a pointer and gets no new entries', () => {
   const text = fs.readFileSync(path.join(process.cwd(), 'docs', 'DECISIONS.md'), 'utf8');
-  assert.doesNotMatch(text, /^\d+\. /m);
-  assert.match(text, /decisions\//);
+  const lines = text.split(/\r?\n/).filter(l => l.trim());
+  assert.equal(lines.length, 2, 'docs/DECISIONS.md is a heading and a pointer; decisions go to docs/decisions/');
+  assert.match(lines[1], /\(decisions\/README\.md\)/);
 });

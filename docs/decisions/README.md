@@ -14,7 +14,8 @@ Each task writes its decisions to a file of its own, so PRs running side by side
 - **References:** an earlier decision by its task id (`follows T-0325`), or by number for the numbered ones below
   (`follows 195`). When a later task changes an earlier decision, it says so in its own file; earlier files are
   not rewritten.
-- **A second PR of the same task** adds to that task's file.
+- **A later PR of the same task** adds to that task's file once the first is merged; while the first is still
+  open, it starts a file with another slug.
 
 `test/decisionDocs.test.ts` checks the names and headings.
 
