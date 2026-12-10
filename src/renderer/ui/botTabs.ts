@@ -26,7 +26,7 @@ type RunView = 'diff' | 'out' | 'stderr';
 interface TabState {
   filter: RunFilter; run: string | null; view: RunView; file: string | null; compare: number | null; secret: string | null;
   /** The version a rollback was asked for once, and the versions list it was asked on: another list forgets it (T-0321). */
-  sure: number | null; sureOn?: string;
+  sure: number | null; sureOn?: string; sureTimer?: ReturnType<typeof setTimeout>;
   /** The last dry run, of the version it ran (T-0321). */
   trial?: Trial; trialV?: number;
 }
@@ -286,7 +286,7 @@ export function pickTab(v: string | undefined) {
 
 /** A rollback asked once is forgotten on another tab or bot (T-0321). */
 export function forgetSure() {
-  for (const s of state.values()) s.sure = null;
+  for (const s of state.values()) { s.sure = null; clearTimeout(s.sureTimer); }
 }
 
 export function setRunFilter(id: string, f: string | undefined) {
@@ -345,12 +345,15 @@ export async function rollback(id: string, v: string | undefined) {
     s.sure = n;
     s.sureOn = scriptOf.get(id)?.v?.versions.map((x) => x.v).join(',');
     // Asked once, for a few seconds: a press long after is a first press again.
-    setTimeout(() => { if (s.sure === n) { s.sure = null; redraw(); } }, SURE_MS);
+    // An earlier ask's timer would end this one early.
+    clearTimeout(s.sureTimer);
+    s.sureTimer = setTimeout(() => { if (s.sure === n) { s.sure = null; redraw(); } }, SURE_MS);
     redraw();
     $('#bots-main').querySelector<HTMLElement>(`[data-action="bot-rollback"][data-v="${n}"]`)?.focus();
     return;
   }
   s.sure = null;
+  clearTimeout(s.sureTimer);
   s.compare = null;
   const b = S!.bots.find((x) => x.id === id);
   const r = await tryCall('bot:rollback', id, n);

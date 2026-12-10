@@ -246,7 +246,10 @@ export function syncBotSel() {
 
 /** What scrolls in the Bots view (the whole view in a narrow window, else its parts): kept over a redraw (T-0321). */
 const SCROLLERS = ['.bots', '.bl-rows', '.bot-home', '.bt-tbl', '.bt-list', '.bc-out', '.bc-diff'];
+/** The parts inside a tab: kept only while the same bot's same tab is drawn again, never handed to another's. */
+const INNER = 3;
 let lastHtml = '';
+let lastOn = '';
 
 /** The Bots view: the list beside the selected bot's home; with none, the empty view and New bot. */
 export function renderBots() {
@@ -266,9 +269,12 @@ export function renderBots() {
   if (html === lastHtml && main.firstElementChild) return;
   const scrolled = SCROLLERS.map((q) => [...main.querySelectorAll<HTMLElement>(q)].map((el) => [el.scrollTop, el.scrollLeft] as const));
   const typed = keepTyping(main);
+  const on = `${sel.bot.id}|${ui.botTab}`;
+  const same = on === lastOn;
   main.innerHTML = lastHtml = html;
+  lastOn = on;
   SCROLLERS.forEach((q, i) => main.querySelectorAll<HTMLElement>(q).forEach((el, j) => {
-    const at = scrolled[i][j];
+    const at = i < INNER || same ? scrolled[i][j] : undefined;
     if (at) { el.scrollTop = at[0]; el.scrollLeft = at[1]; }
   }));
   typed();
