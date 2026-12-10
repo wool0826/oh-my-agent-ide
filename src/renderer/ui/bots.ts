@@ -6,7 +6,7 @@ import { EVENT_CHOICES, SCHEDULE_CHOICES, isEventKind, type TriggerChoice } from
 import { askLine } from '../../shared/workerState';
 import type { Bot, BotPermission, BotTemplateId, Task } from '../../shared/types';
 import type { Key } from '../../shared/i18n';
-import { $, agoText, esc, ic, locale, modelLabel, prNum, S, sym, t, taskLabel, toast, tryCall, ui } from './core';
+import { $, agoText, esc, ic, keepFocus, locale, modelLabel, prNum, S, sym, t, taskLabel, toast, tryCall, ui } from './core';
 import { autoChip, runWords, triggerLabel, TRIG_ICON } from './chat';
 import { closePop, openPop, pop, type Opt } from './controls';
 import { dlgHead, tile } from './popup';
@@ -230,7 +230,7 @@ function homeHtml(x: { bot: Bot; home: BotHome; state: BotState }) {
     <span class="bh-n">${esc([t('bot.done', { n: c.done }), t('bot.failed', { n: c.failed }), t('bot.tasks', { n: c.total })].join(' · '))}</span></footer>`;
   const overview = `<div class="bh-trigs">${trigs}</div>
     <div class="bh-secs">${section('needs', t('ins.decisions'), 'ask', needs)}${section('waiting', t('bot.sec.waiting'), 'wait', waiting)}${section('progress', t('bot.sec.progress'), 'run', progress)}${section('planned', t('bot.sec.planned'), 'idle', planned)}</div>${foot}`;
-  return `<section class="bot-home" aria-labelledby="bh-name">${head}${tabsHtml(bot, overview, renderBots)}</section>`;
+  return `<section class="bot-home" aria-labelledby="bh-name">${head}${tabsHtml(bot, overview, redrawBots)}</section>`;
 }
 
 /** A bot opened before the state has it (one just made), picked once it comes (T-0321). */
@@ -253,6 +253,9 @@ const INNER = 3;
 let lastHtml = '';
 let lastOn = '';
 
+/** What a tab read arriving draws: the view, while it is on screen (T-0323). */
+const redrawBots = () => { if (ui.view === 'bots') renderBots(); };
+
 /** The Bots view: the list beside the selected bot's home; with none, the empty view and New bot. */
 export function renderBots() {
   const main = $('#bots-main');
@@ -273,12 +276,15 @@ export function renderBots() {
   const typed = keepTyping(main);
   const on = `${sel.bot.id}|${ui.botTab}`;
   const same = on === lastOn;
-  main.innerHTML = lastHtml = html;
   lastOn = on;
-  SCROLLERS.forEach((q, i) => main.querySelectorAll<HTMLElement>(q).forEach((el, j) => {
-    const at = i < INNER || same ? scrolled[i][j] : undefined;
-    if (at) { el.scrollTop = at[0]; el.scrollLeft = at[1]; }
-  }));
+  // The focused control keeps its focus through the rewrite (T-0323).
+  keepFocus(main, () => {
+    main.innerHTML = lastHtml = html;
+    SCROLLERS.forEach((q, i) => main.querySelectorAll<HTMLElement>(q).forEach((el, j) => {
+      const at = i < INNER || same ? scrolled[i][j] : undefined;
+      if (at) { el.scrollTop = at[0]; el.scrollLeft = at[1]; }
+    }));
+  });
   typed();
 }
 

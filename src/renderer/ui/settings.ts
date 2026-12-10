@@ -519,8 +519,10 @@ export function openSettings(pane?: Pane) {
   layerOpen('settings');
   const had = root.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
   const focusId = had?.id ?? '';
-  // A choice in a segmented control has no id: its group and value find it again.
-  const focusSel = !had || focusId ? null : had.dataset.segc ? `[data-segc="${had.dataset.segc}"][data-v="${CSS.escape(had.dataset.v ?? '')}"]` : focusSelector(had.tagName, had.dataset);
+  // A choice in a segmented control has no id: its group and value find it again. A theme editor's control (a theme's
+  // delete, a colour swatch) by its kind, its theme and its token (T-0323).
+  const teSel = (d: DOMStringMap) => `[data-te="${CSS.escape(d.te ?? '')}"]${d.id ? `[data-id="${CSS.escape(d.id)}"]` : ''}${d.tok ? `[data-tok="${CSS.escape(d.tok)}"]` : ''}`;
+  const focusSel = !had || focusId ? null : had.dataset.segc ? `[data-segc="${had.dataset.segc}"][data-v="${CSS.escape(had.dataset.v ?? '')}"]` : had.dataset.te ? teSel(had.dataset) : focusSelector(had.tagName, had.dataset);
   const scroll = root.querySelector('.spanes')?.scrollTop ?? 0;
   clearTimeout(sheetTimer);
   root.classList.remove('closing');

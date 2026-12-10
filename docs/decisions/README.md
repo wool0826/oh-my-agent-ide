@@ -19,7 +19,7 @@ Each task writes its decisions to a file of its own, so PRs running side by side
 
 `test/decisionDocs.test.ts` checks the names and headings.
 
-## Numbered decisions (1 to 399)
+## Numbered decisions (1 to 400)
 
 Until T-0325 the decisions were one numbered list in `docs/DECISIONS.md`. Each entry is now `NNNN-<slug>.md`,
 with its number and text unchanged (368 was never used). Their old sections:
@@ -34,4 +34,4 @@ with its number and text unchanged (368 was never used). Their old sections:
 | 29–33 | UI |
 | 34–35 | Packaging |
 | 36–50 | Round 3 (0.2.0) |
-| 51–399 | Round 4: ideas from other agent IDEs ([survey](../RESEARCH-agent-ides.md)) |
+| 51–400 | Round 4: ideas from other agent IDEs ([survey](../RESEARCH-agent-ides.md)) |

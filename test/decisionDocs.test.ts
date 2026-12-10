@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 // Decisions live one file per task in docs/decisions (T-0325), so PRs running side by side never edit the same file.
-// The numbered ones (1 to 399) moved there from docs/DECISIONS.md, one file per number.
+// The numbered ones (1 to 400) moved there from docs/DECISIONS.md, one file per number.
 
 const DIR = path.join(process.cwd(), 'docs', 'decisions');
 const files = fs.readdirSync(DIR).filter(f => f !== 'README.md');
