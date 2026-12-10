@@ -10,8 +10,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  # A newer push to a PR replaces its run; every push to main keeps its own, so each merge is checked (T-0321).
+  # A newer push to a PR replaces its run; each push to main gets its own group, so no merge's run is cancelled or
+  # dropped as pending (T-0321).
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
