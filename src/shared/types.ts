@@ -278,7 +278,8 @@ export interface PrChecks {
   review: 'approved' | 'changes' | 'required' | null;
 }
 
-export interface DecisionOption { label: string; description?: string }
+/** recommended: the option the asker recommends (shared/recommend.ts); it comes first. Unset on older decisions. */
+export interface DecisionOption { label: string; description?: string; recommended?: boolean }
 
 export interface Decision {
   id: string;

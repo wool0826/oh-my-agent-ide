@@ -18,6 +18,7 @@ import { closeSettings, openSettings } from './settings';
 import { openShortcuts } from './shortcuts';
 import { copyExport, openPublish, saveExport } from './exportMd';
 import { rerun, rerunnable } from './rerun';
+import { showLogLine } from './workers';
 import { hideUsagePop, ms, togglePanel, workerIcon } from './sidebar';
 import { openSide } from './side';
 import { openTerm } from './terminal';
@@ -151,7 +152,7 @@ export function searchSaid(q: string) {
     cmdk.saidFor = query;
     cmdk.said = hits.map((h, i) => ({
       id: `said:${i}`, group: t('cmdk.said'), title: h.snippet, hint: `${h.where === 'chat' ? t('nav.chat') : h.where} · ${when(h.ts)}`, icon: sym('s-chat'), searchOnly: true,
-      run: () => (h.where === 'chat' ? void jumpToChat(h.id, query) : jumpToWorker(h.where, query)),
+      run: () => (h.where === 'chat' ? void jumpToChat(h.id, query) : void jumpToWorker(h.where, query, Number(h.id))),
     }));
     renderPalette(cmdk.q, true);
   })(), 180);
@@ -183,10 +184,23 @@ export async function jumpToChat(id: string, query = ''): Promise<boolean> {
   return true;
 }
 
-/** A Worker's conversation with what was searched for marked, its newest match current. */
-export function jumpToWorker(id: string, query: string) {
-  go({ view: 'worker', wSel: id, wOpen: true, wTab: 'chat' });
-  startFind('ws-thread', query, '');
+let workerJumps = 0;
+
+/**
+ * A Worker's conversation from line `line` of its log on (a search hit's id), loading older pages until it is there,
+ * with what was searched for marked and the first match in that line current. Without the line (or when it is no
+ * longer there, which a toast says): the newest match.
+ */
+export async function jumpToWorker(id: string, query: string, line = -1) {
+  const n = ++workerJumps;
+  const el = line >= 0 ? await showLogLine(id, line) : null;
+  // Another jump started while the pages loaded: that one is shown.
+  if (n !== workerJumps) return;
+  if (line >= 0 && !el) toast(t('marks.gone'), true);
+  if (!el) go({ view: 'worker', wSel: id, wOpen: true, wTab: 'chat' });
+  startFind('ws-thread', query, el ? `log:${line}` : '');
+  // Nothing marked in the line (the words are in a hidden part): the line itself comes to the middle.
+  if (el && !el.querySelector('mark.find')) el.scrollIntoView({ block: 'center' });
 }
 
 export function markPalette(scroll = true) {
