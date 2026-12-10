@@ -3,11 +3,11 @@ import { t } from '../../i18n';
 import { store } from '../../store';
 import { nowIso, oneLine } from '../../util';
 import { AgentSession } from '../session';
-import { planApproved, planNudge, planSummaryRule } from '../workerText';
+import { planApproved, planFormatRule, planNudge, planSummaryRule } from '../workerText';
 import type { StepsOp } from '../workerTools';
 import type { WorkerManager } from '../workers';
 import { planReason } from '../../../shared/askWhy';
-import { planFallback, planSummary } from '../../../shared/plan';
+import { planDoc, planFallback, planSummary } from '../../../shared/plan';
 import { markDone, mergeProgress, progressNote, setSteps, stepView, stepsLine } from '../../../shared/steps';
 import { ALLOW, DENY, type Task, type Worker } from '../../../shared/types';
 import { awaitDecision, decided } from './permissions';
@@ -18,15 +18,18 @@ export async function reviewPlan(m: WorkerManager, w: Worker, input: Record<stri
   if (task) m.planNudged.delete(task.id);
   const plan = String(input.plan ?? '').trim();
   let summary = planSummary(plan);
-  if (!summary) {
-    // Sent back once to add the lines, before the user sees it; a second plan without them is taken as it is.
+  const doc = planDoc(plan);
+  if (!summary || !doc) {
+    // Sent back once to add the lines and the sections, before the user sees it; a second plan without them is
+    // taken as it is, its summary pulled from the text and its steps read as before (decision 51, 327).
     const key = task?.id ?? w.id;
     if (!m.summaryAsked.has(key)) {
       m.summaryAsked.add(key);
-      store.log(w.id, 'event', t('log.planNoSummary'));
-      return { behavior: 'deny' as const, message: `The plan is missing its summary lines. ${planSummaryRule()} Add them at the top, keep the rest of the plan, and present it again with ExitPlanMode.` };
+      store.log(w.id, 'event', t(summary ? 'log.planNoSteps' : 'log.planNoSummary'));
+      const missing = [summary ? '' : `its summary lines. ${planSummaryRule()} Add them at the top`, doc ? '' : `its steps and sections. ${planFormatRule()} Add them`].filter(Boolean);
+      return { behavior: 'deny' as const, message: `The plan is missing ${missing.join('; and ')}, keep the rest of the plan, and present it again with ExitPlanMode.` };
     }
-    summary = planFallback(plan);
+    summary ??= planFallback(plan);
   }
   store.log(w.id, 'worker', plan ? `${t('log.plan')}\n\n${plan}` : t('log.plan'));
   const prev = awaitDecision(m, w, task);
@@ -35,7 +38,7 @@ export async function reviewPlan(m: WorkerManager, w: Worker, input: Record<stri
     // While away it is approved as it comes in (main/away.ts), which writes its own line.
     const dec = createDecision({
       source: 'plan', workerId: w.id, taskId: task?.id ?? null,
-      title: t('plan.title'), detail: task?.title ?? w.title, code: plan || null, summary,
+      title: t('plan.title'), detail: task?.title ?? w.title, code: plan || null, summary, doc,
       options: [{ label: ALLOW }], questionKey: null, reason: planReason(t, { who: w.id, task }),
     });
     const ans = await waitFor(dec.id, signal);
@@ -45,6 +48,8 @@ export async function reviewPlan(m: WorkerManager, w: Worker, input: Record<stri
       if (!dec.away) store.log(w.id, 'user', t('log.planApproved'));
       if (task) {
         task.planApproved = true;
+        // Kept on the task, so the plan can be read after its decision is pruned (decisions.ts prune).
+        task.plan = { text: plan, summary, doc, approvedAt: nowIso() };
         m.summaryAsked.delete(task.id);
         store.pushUpdate(`${w.id} ${task.id} "${task.title}": ${dec.away ? 'the plan was approved by Away mode while the user is away' : 'the user approved the plan'}; ${w.id} is carrying it out.`);
         // Sent mid-turn, it reaches the Worker in this turn right after the tool result.

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planFallback, planItems, planSteps, planSummary } from '../src/shared/plan';
+import { planDoc, planFallback, planItems, planSize, planSteps, planSummary } from '../src/shared/plan';
 
 test('planSummary: the three lines at the top of the plan', () => {
   assert.deepEqual(planSummary('WHAT: Add a toggle.\nHOW: Edit `app.ts`.\nOUTPUT: A PR with the toggle.\n\n## Details\nMore.'), {
@@ -109,10 +109,92 @@ test('planSteps: with no steps heading, the first ordered list; a steps heading 
   assert.deepEqual(planSteps('## Context\n1. Flaw\n2. Flaw\n## Approach\nJust do it.'), []);
 });
 
+test('planSteps: a title heading under the summary lines is not taken for the steps heading', () => {
+  const plan = 'WHAT: A\nHOW: B\nOUTPUT: C\n\n# T-0146: bind waiting tasks\n## Context\nWhy.\n## Rule\n- one\n## Tests\n1. Unit\n2. E2e';
+  assert.deepEqual(planSteps(plan).map((s) => s.title), ['Unit', 'E2e']);
+});
+
 test('planSteps: the declared task steps when the plan lists none, and none with neither', () => {
   assert.deepEqual(planSteps('Just a sentence.', ['Read code', '**Write** it']), [{ title: 'Read code', note: '' }, { title: 'Write it', note: '' }]);
   assert.deepEqual(planSteps('', []), []);
   assert.deepEqual(planSteps('```\n1. code\n2. code\n```'), []);
+});
+
+const DOC = [
+  'WHAT: Bind waiting tasks late', 'HOW: Unbound queue', 'OUTPUT: A PR', '',
+  '## Steps',
+  '### 1. Rule: `bindNow`',
+  '- Files: `src/shared/routing.ts`',
+  '- Change: a pure rule',
+  '- Why: idle Workers reserved',
+  '- Test: routing.test.ts',
+  '- Size: +80',
+  '### 2. Bind at start',
+  '- **Files:** workers/queue.ts, workers/cancel.ts (new), src/shared/routing.ts',
+  '- **Change:** `assign` → `enqueue` + `bind`;',
+  '  binds in `fillSlots`',
+  '- Size: +180 −60',
+  '## Verification',
+  '- `npm test`',
+  '- e2e',
+  '  - nested, not an item',
+  '## Out of scope',
+  'None.',
+  '## Open questions',
+  '1. Show the W-xx on an unbound row?',
+  '## Details',
+  'Anything else.',
+].join('\n');
+
+test('planDoc: steps with their fields, the lists under them, files once each and the size added up', () => {
+  assert.deepEqual(planDoc(DOC), {
+    steps: [
+      { title: 'Rule: `bindNow`', files: ['src/shared/routing.ts'], change: 'a pure rule', why: 'idle Workers reserved', test: 'routing.test.ts', size: { add: 80, del: 0 } },
+      { title: 'Bind at start', files: ['workers/queue.ts', 'workers/cancel.ts', 'src/shared/routing.ts'], change: '`assign` → `enqueue` + `bind`; binds in `fillSlots`', why: '', test: '', size: { add: 180, del: 60 } },
+    ],
+    verify: ['`npm test`', 'e2e'],
+    outOfScope: [],
+    questions: ['Show the W-xx on an unbound row?'],
+    files: ['src/shared/routing.ts', 'workers/queue.ts', 'workers/cancel.ts'],
+    size: { add: 260, del: 60 },
+  });
+});
+
+test('planDoc: Korean labels, "Step N:" titles, CRLF, and no size when no step gives one', () => {
+  const doc = planDoc('## 단계\r\n### Step 1: 파서\r\n- 파일: a.ts\r\n- 변경: 읽기\r\n### 2) 카드\r\n- 이유: 보기\r\n## 검증\r\n- 테스트\r\n## 질문\r\n- 없음');
+  assert.deepEqual(doc?.steps.map((s) => [s.title, s.files, s.change, s.why]), [['파서', ['a.ts'], '읽기', ''], ['카드', [], '', '보기']]);
+  assert.deepEqual(doc?.verify, ['테스트']);
+  assert.deepEqual(doc?.questions, []);
+  assert.equal(doc?.size, null);
+});
+
+test('planDoc: null without a steps section, or when no step has a field (the older forms)', () => {
+  assert.equal(planDoc('WHAT: a\nHOW: b\nOUTPUT: c\n\n## Steps\n1. Edit it.'), null);
+  assert.equal(planDoc('## Steps\n### 1. Parser\nRead the plan.\n### 2. Card\n- Draw it.'), null);
+  assert.equal(planDoc('## Approach\n### 1. a\n- Files: a.ts'), null);
+  assert.equal(planDoc('```\n## Steps\n### 1. a\n- Files: a.ts\n```'), null);
+  assert.equal(planDoc(''), null);
+});
+
+test('planSize: added and removed lines in the usual spellings', () => {
+  assert.deepEqual(planSize('+120 -30'), { add: 120, del: 30 });
+  assert.deepEqual(planSize('+1,200 / −30 lines'), { add: 1200, del: 30 });
+  assert.deepEqual(planSize('~80'), { add: 80, del: 0 });
+  assert.deepEqual(planSize('-15'), { add: 0, del: 15 });
+  assert.equal(planSize('small'), null);
+});
+
+test('planSize: a range without a "+" is not read as removed lines', () => {
+  assert.deepEqual(planSize('3-5 files, ~40 lines'), { add: 3, del: 0 });
+  assert.deepEqual(planSize('10–20'), { add: 10, del: 0 });
+  assert.deepEqual(planSize('+40 -10'), { add: 40, del: 10 });
+});
+
+test('planDoc: files listed one per line below their label, and numbered or qualified section headings', () => {
+  const doc = planDoc('## 2. Steps\n### 1. Parser\n- **Files:**\n  - `src/a.ts` (new)\n  - src/b.ts\n- **Change:** read it\n## 3. Open questions (if any)\n- Keep the old card?');
+  assert.deepEqual(doc?.steps[0].files, ['src/a.ts', 'src/b.ts']);
+  assert.equal(doc?.steps[0].change, 'read it');
+  assert.deepEqual(doc?.questions, ['Keep the old card?']);
 });
 
 test('planItems: splits a RISK or OUTPUT line, never inside brackets, code or a number', () => {
