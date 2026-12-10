@@ -14,6 +14,7 @@ import { store } from '../store';
 import { automations } from '../automations';
 import { bots } from '../bots';
 import { botNotifies, taskBot } from '../../shared/bots';
+import { lastBuilder, withBuilderRules } from '../../shared/botBuild';
 import { pollAutomationEvents } from '../prmonitor';
 import { PER_DAY_DEFAULT, isEventKind } from '../../shared/automations';
 import { autoSleep } from '../sleep';
@@ -178,7 +179,7 @@ export function assignedEvent(task: Task, w: Worker | null, continuing: boolean)
 }
 
 /** Create a task and hand it to a Worker. Used by the Dispatcher tool and by UI buttons. */
-export async function createTask(a: { title: string; prompt: string; kind: 'code' | 'other'; bundle?: string; repo?: string; worker_id?: string; new_worker?: boolean; model?: 'opus' | 'fable'; model_id?: string; compare?: Task['compare']; after_task_id?: string; effort?: Effort; plan_first?: boolean; rerun_of?: string; skills?: string[]; picked_skills?: string[]; bot_id?: string | null }) {
+export async function createTask(a: { title: string; prompt: string; kind: 'code' | 'other'; bundle?: string; repo?: string; worker_id?: string; new_worker?: boolean; model?: 'opus' | 'fable'; model_id?: string; compare?: Task['compare']; after_task_id?: string; effort?: Effort; plan_first?: boolean; rerun_of?: string; skills?: string[]; picked_skills?: string[]; bot_id?: string | null; role?: 'bot-builder' | null }) {
   if (a.kind === 'code' && !a.repo) throw new Error('Code tasks need a repo. Check list_repos.');
   if (a.repo && !store.repo(a.repo)) throw new Error(`Repository is not registered: ${a.repo}`);
   let after: string | null = null;
@@ -209,7 +210,7 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
     ? taskSkills({ picked: a.picked_skills, repoDefaults: cleanRepoSkills(store.repo(repoName ?? '')?.skills, own), dispatcher: a.skills }, skillKnown(listSkills()))
     : { skills: [], suggested: [] };
   const task: Task = {
-    id: store.nextTaskId(), title: a.title, prompt: a.prompt, kind: a.kind,
+    id: store.nextTaskId(), title: a.title, prompt: a.role === 'bot-builder' ? withBuilderRules(a.prompt) : a.prompt, kind: a.kind,
     repo: a.repo ? store.repo(a.repo)?.name ?? null : null,
     workerId: null, status: 'queued', branch: null, prUrl: null, prState: null, summary: null, files: [],
     createdAt: nowIso(), updatedAt: nowIso(), startedAt: null, finishedAt: null, reviewSyncedAt: null, seenCommentIds: [],
@@ -219,6 +220,7 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
     // A bot that plans first (T-0317) has every task it makes plan first.
     planFirst: !!a.plan_first || (a.bot_id ? bots.get(a.bot_id)?.permission === 'plan' : false),
     ...(a.bot_id && bots.get(a.bot_id) ? { botId: a.bot_id } : {}),
+    ...(a.role === 'bot-builder' ? { role: 'bot-builder' as const } : {}),
     ...(a.compare ? { compare: a.compare } : {}),
     ...(bundleName(a.bundle) ? { bundle: bundleName(a.bundle) } : {}),
     ...(a.rerun_of && !a.new_worker ? { rerunOf: a.rerun_of } : {}),
@@ -240,7 +242,8 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
   }
   // No Worker named: reuse the idle one that best knows this code; a new Worker only when none fits.
   // A rerun (4B) goes back to the Worker that ran it when that one can take it by the same rules.
-  const prefer = a.rerun_of ? store.task(a.rerun_of)?.workerId ?? null : null;
+  // A builder task goes back to the last builder Worker, which knows the bots it made (T-0315).
+  const prefer = a.rerun_of ? store.task(a.rerun_of)?.workerId ?? null : a.role === 'bot-builder' ? lastBuilder(store.data.tasks.filter((x) => x.id !== task.id)) : null;
   const reuse = pinned ? null : prefer ? rerunWorker(store.data.workers, store.data.tasks, task, model, prefer) : pickWorker(store.data.workers, store.data.tasks, task, model);
   try {
     const worker: Worker | null = await workers.assign(task, a.worker_id ?? reuse?.worker.id ?? null, model);
@@ -317,6 +320,7 @@ function boardTools(d: Dispatcher) {
         plan_first: z.boolean().optional().describe('The Worker investigates read-only and proposes a plan; the user approves it in the decision inbox before any change, and the same Worker then carries it out. Use when the user asks to see a plan first, or the change is large, risky, or ambiguous. Write the prompt for the whole job, not "plan only".'),
         skills: z.array(z.string()).optional().describe('Skills the Worker must use, by name without "/". Always pass every skill the user picked ("[Skills the user picked: ...]"). You may add a skill list_repos names for that repository when it clearly fits the task; the user sees which ones you added. The repository\'s "always added" skills are added by the app.'),
         bot: z.string().optional().describe('The bot the task is for, when a "[Bot: name]" message asked for the work. Omit otherwise.'),
+        role: z.enum(['bot-builder']).optional().describe('bot-builder: the user wants a bot that checks or fetches something by itself on a timer (a script), or wants such a bot\'s script changed. Use kind other, the bot\'s repository as repo, and the user\'s request as the prompt; the Worker gets the builder\'s rules and tools and proposes the bot for the user\'s approval.'),
       }, async (a) => {
         try {
           // The preset chips the user sent the message with (shared/prompts.ts) win over the Dispatcher's choice;

@@ -1019,6 +1019,38 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .dec.plan:not(.sel, .full):not(#sec-dec .pk:only-child .dec) > :is(.pb-body, .pb-risks) { display: none; }
 .dec.plan:not(.sel, .full):not(#sec-dec .pk:only-child .dec) .pb-h { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .dec.plan:not(.sel, .full):not(#sec-dec .pk:only-child .dec) .pb-badge { pointer-events: none; }
+/* Bot proposal card (T-0315): name and version, the settings side by side with a change marked, each file's diff, a
+   dry run. A card in the inbox that is not selected keeps its head line. */
+.dec .bc-h { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-6); font-size: var(--fs-body); }
+.dec .bc-h b { font-weight: 600; overflow-wrap: anywhere; }
+.dec .bc-h > .sym { color: var(--text-secondary); }
+.dec .bc-body { display: flex; flex-direction: column; gap: var(--space-8); min-width: 0; }
+.dec .bc-job { font-size: var(--fs-caption); color: var(--text-secondary); overflow-wrap: anywhere; user-select: text; }
+.dec .bc-tbl { overflow-x: auto; border-radius: var(--radius-md); background: var(--surface-sunken); box-shadow: var(--well); }
+.dec .bc-tbl table { width: 100%; border-collapse: collapse; font-size: var(--fs-caption); line-height: var(--lh-ui); }
+.dec .bc-tbl :is(th, td) { padding: var(--space-4) var(--space-10); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.dec .bc-tbl thead th { color: var(--text-tertiary); font-size: var(--fs-caption2); font-weight: 600; }
+.dec .bc-tbl tbody th { color: var(--text-secondary); font-weight: 500; white-space: nowrap; }
+.dec .bc-tbl tr + tr > * { border-top: .5px solid var(--border-subtle); }
+.dec .bc-tbl tr.chg td:last-child { color: var(--accent-text); font-weight: 600; }
+.dec .bc-pills { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.dec .bc-files { align-self: flex-start; max-width: 100%; overflow-x: auto; }
+.dec .bc-files small { margin-left: var(--space-4); font-variant-numeric: tabular-nums; }
+.dec .bc-files small.add { color: var(--diff-add-text); }
+.dec .bc-files small.del { margin-left: var(--space-2); color: var(--diff-del-text); }
+.dec :is(.bc-diff, .bc-out) { margin: 0; max-height: 22em; overflow: auto; padding: var(--space-6) 0; border-radius: var(--radius-md); background: var(--surface-sunken); box-shadow: var(--well); font-family: var(--font-mono); font-size: var(--fs-caption2); line-height: var(--lh-ui); user-select: text; }
+.dec .bc-out { padding: var(--space-6) var(--space-10); white-space: pre-wrap; overflow-wrap: anywhere; }
+.dec .bc-diff > span { display: block; padding: 0 var(--space-10); white-space: pre-wrap; overflow-wrap: anywhere; }
+.dec .bc-diff i { display: inline-block; width: 1.5em; font-style: normal; color: var(--text-tertiary); user-select: none; }
+.dec .bc-diff .add { background: var(--diff-add-bg); }
+.dec .bc-diff .add i { color: var(--diff-add-text); }
+.dec .bc-diff .del { background: var(--diff-del-bg); }
+.dec .bc-diff .del i { color: var(--diff-del-text); }
+.dec .bc-diff .bc-gap { background: var(--diff-hunk-bg); color: var(--text-tertiary); }
+.dec .bc-trial { display: flex; flex-direction: column; gap: var(--space-6); }
+.dec .bc-btns { justify-content: flex-start; align-items: center; flex-wrap: wrap; }
+.dec .bc-btns .gap { flex: 1; }
+.dec.botp:not(.sel, .full):not(#sec-dec .pk:only-child .dec) > .bc-body { display: none; }
 .btns { display: flex; gap: var(--space-6); justify-content: flex-end; flex-wrap: wrap; }
 .btns.col { flex-direction: column; align-items: stretch; }
 /* Answer buttons are one row or a stack, never a broken row: stacked at full width, the default (last in the row) first. */

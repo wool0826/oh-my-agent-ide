@@ -29,7 +29,7 @@ const isGenericAnswer = (a: string) => GENERIC_ANSWERS.has(norm(a));
 export function worthRemembering(d: Pick<Decision, 'source' | 'kind' | 'title' | 'answer'>): boolean {
   const title = d.title.trim();
   const ans = (d.answer ?? '').trim();
-  if (d.source === 'permission' || d.kind === 'ci') return false;
+  if (d.source === 'permission' || d.source === 'bot' || d.kind === 'ci') return false;
   if (!title || !ans) return false;
   if (d.source === 'plan' && (ans === ALLOW || ans === DENY)) return false;
   return !(isGenericAnswer(ans) && GENERIC_QUESTION.test(title));

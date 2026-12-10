@@ -19,6 +19,7 @@ import { side } from './side';
 import { automations } from './automations';
 import { bots } from './bots';
 import { botWatch } from './botWatch';
+import { startBotBuild } from './botBuild';
 import { startPrMonitor, checkPrsSoon, prWatchChanged, resumeCiQuestion } from './prmonitor';
 import { notifyDecision, notifyInfo, notifyUsage, setWindow } from './notify';
 import { notifyActions } from '../shared/notifyActions';
@@ -297,7 +298,8 @@ async function boot() {
     tellRemote(decisionNews(d, remoteChoices(t, d), task?.repo ?? null));
   });
   onLateAnswer((d) => {
-    if (d.workerId) {
+    // A bot proposal's answer goes to its builder from main/botBuild.ts.
+    if (d.workerId && d.source !== 'bot') {
       workers.send(d.workerId, 'user', `[User answer] Question: ${d.title}\nAnswer: ${d.answer}`).catch((e) => log.warn('late answer', e));
     }
   });
@@ -327,6 +329,8 @@ async function boot() {
     analyze: async (b, x) => (await createTask({ title: x.title, prompt: x.prompt, kind: 'other', repo: b.repo || undefined, bot_id: b.id, ...(x.model ? { model_id: x.model } : {}) })).task.id,
     send: (b, text, note) => { dispatcher.send(text, [], null, 'auto', null, { id: b.id, title: text, at: whenText(Date.now()), bot: b.id }, note); },
   });
+  // A bot builder's proposal (T-0315): its answer installs the package and goes back to the builder.
+  startBotBuild();
   setInterval(retryAfterLimits, 2 * 60_000).unref();
   scheduleLimitRetry();
   setInterval(() => { workers.autoArchive(); pruneDecisions(); }, 60 * 60_000).unref();

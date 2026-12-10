@@ -216,6 +216,8 @@ export interface Task {
   lessonChecked?: boolean;
   /** The bot whose run created it (shared/bots.ts); its Bot Home lists it. */
   botId?: string | null;
+  /** A bot builder task (T-0315, shared/botBuild.ts): its Worker may try a bot package and propose it for approval. */
+  role?: 'bot-builder' | null;
 }
 
 /** A task in progress whose branch already changes files a new task's prompt names. */
@@ -283,7 +285,7 @@ export interface DecisionOption { label: string; description?: string; recommend
 
 export interface Decision {
   id: string;
-  source: 'permission' | 'question' | 'dispatcher' | 'plan';
+  source: 'permission' | 'question' | 'dispatcher' | 'plan' | 'bot';
   workerId: string | null;
   taskId: string | null;
   title: string;
@@ -315,7 +317,36 @@ export interface Decision {
   msgs?: string[];
   /** Settled while the user was away (shared/awayMode.ts): by the policy as it stands, or judged by the Dispatcher with its reason. */
   away?: AwayMark | null;
+  /** bot: the package a bot builder proposes (T-0315). Approved only on the desktop. */
+  bot?: BotProposal | null;
 }
+
+/** A bot package proposed for approval (T-0315, shared/botBuild.ts): what it would make or change, side by side. */
+export interface BotProposal {
+  /** The bot it changes; null makes a new one. */
+  botId: string | null;
+  name: string;
+  repo: string;
+  job: string;
+  /** The version it would become, and the one it replaces (null for a first version). */
+  version: number;
+  from: number | null;
+  /** Where the proposed files wait for the answer (main/botBuild.ts). */
+  dir: string;
+  /** Settings side by side (shared/botBuild.ts proposalRows). */
+  rows: BotProposalRow[];
+  files: BotProposalFile[];
+  /** Secrets the manifest names, and whether each has a value yet. */
+  secrets: { name: string; set: boolean }[];
+  /** After the answer: the version installed, or why it could not be. */
+  installed?: number | null;
+  error?: string | null;
+}
+
+export interface BotProposalRow { key: string; before: string | null; after: string; changed: boolean }
+
+/** A file of the proposal: its text before (null when new) and after, each up to BOT_FILE_MAX characters. */
+export interface BotProposalFile { name: string; before: string | null; after: string }
 
 /** Who settled a decision while the user was away. `judging`: the Dispatcher is deciding it now. */
 export interface AwayMark {

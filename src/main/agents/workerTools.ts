@@ -24,6 +24,16 @@ const SUGGEST_MEMORY = "Propose one lasting lesson about this repository for the
 const SUGGEST_TEXT = 'One sentence that stands on its own as a rule, in the language of your reports.';
 const SUGGEST_REASON = 'One sentence on how it helps later tasks.';
 const noSuggest: SuggestFn = () => 'Not available.';
+
+/** The bot builder's tools (main/botBuild.ts); they refuse on any task that is not a builder's. */
+export interface BotTools {
+  dryRun(a: { dir?: unknown; bot?: unknown }): Promise<string>;
+  propose(a: { dir?: unknown; name?: unknown; repo?: unknown; job?: unknown; bot?: unknown }): string;
+}
+const BOT_DRY_RUN = 'Bot builder tasks only. Run a bot package folder (bot.json, its script, analyze.md) once, as its timer would: same runner, limits and environment, but no secret values (they are listed as missing; make the script handle that). Returns exit, timedOut, stdout, stderr, missing secrets, and (with bot, a bot\'s name) whether the output changed from that bot\'s last run and would be analyzed.';
+const PROPOSE_BOT = 'Bot builder tasks only. Propose a bot package folder for the user\'s approval: a new bot (name, repo, job) or the next version of a bot (bot: its name). Returns at once; the answer comes later as a "[Bot approval]" message.';
+const BOT_DIR = 'The package folder: absolute, or relative to your working folder.';
+const BOT_NAME = 'An existing bot\'s name: compare with its last run (bot_dry_run), or propose its next version (propose_bot).';
 const STEP_DONE = 'Mark a step of your current task done (its 1-based number from set_steps) as soon as you finish it. The Dispatcher is told without being interrupted.';
 
 /** Claude Code memory of the repository's main checkout; Workers without a repository share the IDE home's. */
@@ -38,7 +48,7 @@ export function workerMemoryDir(w: Worker) {
  * None changes files, so all work in plan mode too.
  */
 
-export function workerTools(memDir: string | null, tell: (kind: TellKind, text: string) => string, steps: StepsFn, current: CurrentFn = () => null, suggest: SuggestFn = noSuggest) {
+export function workerTools(memDir: string | null, tell: (kind: TellKind, text: string) => string, steps: StepsFn, current: CurrentFn = () => null, suggest: SuggestFn = noSuggest, bot: BotTools | null = null) {
   return createSdkMcpServer({
     name: 'oma',
     version: '0.6.2',
@@ -68,6 +78,17 @@ export function workerTools(memDir: string | null, tell: (kind: TellKind, text: 
         async (a) => ({ content: [{ type: 'text' as const, text: suggest(a.text, a.reason) }] }), { annotations: { readOnlyHint: true } }),
       tool('search_history', HISTORY_TOOL, { query: z.string(), limit: z.number().int().min(1).max(HISTORY_MAX).optional() },
         async (a) => ({ content: [{ type: 'text' as const, text: await searchHistory(a.query, a.limit, current()) }] }), { annotations: { readOnlyHint: true } }),
+      ...(bot ? [
+        tool('bot_dry_run', BOT_DRY_RUN, { dir: z.string().describe(BOT_DIR), bot: z.string().optional().describe(BOT_NAME) },
+          async (a) => ({ content: [{ type: 'text' as const, text: await bot.dryRun(a) }] })),
+        tool('propose_bot', PROPOSE_BOT, {
+          dir: z.string().describe(BOT_DIR),
+          name: z.string().optional().describe('A new bot\'s name: lower-case letters, digits and "-".'),
+          repo: z.string().optional().describe('A new bot\'s registered repository.'),
+          job: z.string().optional().describe('A new bot\'s job in a sentence or two, in the user\'s words.'),
+          bot: z.string().optional().describe(BOT_NAME),
+        }, async (a) => ({ content: [{ type: 'text' as const, text: bot.propose(a) }] })),
+      ] : []),
     ],
   });
 }
@@ -81,7 +102,7 @@ export function recallText(memDir: string | null, query: string) {
 }
 
 /** The same tools for a Worker that runs on Codex. */
-export function workerCodexTools(memDir: string | null, tell: (kind: TellKind, text: string) => string, steps: StepsFn, current: CurrentFn = () => null, suggest: SuggestFn = noSuggest): CodexTool[] {
+export function workerCodexTools(memDir: string | null, tell: (kind: TellKind, text: string) => string, steps: StepsFn, current: CurrentFn = () => null, suggest: SuggestFn = noSuggest, bot: BotTools | null = null): CodexTool[] {
   return [
     {
       name: 'tell_dispatcher',
@@ -135,5 +156,22 @@ export function workerCodexTools(memDir: string | null, tell: (kind: TellKind, t
       },
       run: (a) => searchHistory(String(a?.query ?? ''), a?.limit, current()),
     },
+    ...(bot ? [
+      {
+        name: 'bot_dry_run',
+        description: BOT_DRY_RUN,
+        inputSchema: { type: 'object', additionalProperties: false, required: ['dir'], properties: { dir: { type: 'string', description: BOT_DIR }, bot: { type: 'string', description: BOT_NAME } } },
+        run: (a: Record<string, unknown> | undefined) => bot.dryRun({ dir: a?.dir, bot: a?.bot }),
+      },
+      {
+        name: 'propose_bot',
+        description: PROPOSE_BOT,
+        inputSchema: {
+          type: 'object', additionalProperties: false, required: ['dir'],
+          properties: { dir: { type: 'string', description: BOT_DIR }, name: { type: 'string' }, repo: { type: 'string' }, job: { type: 'string' }, bot: { type: 'string', description: BOT_NAME } },
+        },
+        run: (a: Record<string, unknown> | undefined) => bot.propose({ dir: a?.dir, name: a?.name, repo: a?.repo, job: a?.job, bot: a?.bot }),
+      },
+    ] : []),
   ];
 }

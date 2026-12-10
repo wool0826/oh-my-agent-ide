@@ -119,6 +119,9 @@ export function renderBots() {
 interface Dlg {
   id: string | null;
   template: BotTemplateId;
+  /** The Builder tile (T-0315): a request for the bot builder instead of a template. */
+  builder: boolean;
+  request: string;
   name: string;
   repo: string;
   job: string;
@@ -146,13 +149,13 @@ export function openBotDialog(id: string | null) {
   const b = id ? S!.bots.find((x) => x.id === id) : null;
   if (b) {
     dlg = {
-      id: b.id, template: b.template, name: b.name, repo: b.repo, job: b.job, permission: b.permission, telegram: b.telegram, sure: false, err: '', busy: false,
+      id: b.id, template: b.template, builder: false, request: '', name: b.name, repo: b.repo, job: b.job, permission: b.permission, telegram: b.telegram, sure: false, err: '', busy: false,
       triggers: botAutos(b, S!.automations).map((a) => ({ id: a.id, trigger: a.trigger, prompt: a.prompt, maxPerDay: a.maxPerDay ?? null })),
     };
   } else {
     const repo = (ui.repoSel && repoNames().includes(ui.repoSel) ? ui.repoSel : repoNames()[0]) ?? '';
     const tpl = BOT_TEMPLATES.ciWatch;
-    dlg = { id: null, template: 'ciWatch', name: freeBotName(tpl.name, S!.bots), repo, job: tpl.job, permission: tpl.permission, telegram: true, triggers: templateTriggers('ciWatch', repo), sure: false, err: '', busy: false };
+    dlg = { id: null, template: 'ciWatch', builder: false, request: '', name: freeBotName(tpl.name, S!.bots), repo, job: tpl.job, permission: tpl.permission, telegram: true, triggers: templateTriggers('ciWatch', repo), sure: false, err: '', busy: false };
   }
   layerClose('bot', false);
   layerOpen('bot');
@@ -180,6 +183,7 @@ function readFields() {
   const v = (id: string) => (document.getElementById(id) as HTMLInputElement | null);
   if (v('bd-name')) dlg.name = v('bd-name')!.value;
   if (v('bd-job')) dlg.job = v('bd-job')!.value;
+  if (v('bd-req')) dlg.request = v('bd-req')!.value;
   if (v('bd-perm')) dlg.permission = v('bd-perm')!.value === 'plan' ? 'plan' : 'auto';
   if (v('bd-tg')) dlg.telegram = v('bd-tg')!.checked;
 }
@@ -195,10 +199,11 @@ export function renderBotDialog() {
   if (!d || !botDlgOpen()) return;
   const isNew = !d.id;
   const tpls = isNew ? `<span class="bd-l" id="bd-tpl-l">${t('bot.template')}</span><div class="bd-tpls" role="radiogroup" aria-labelledby="bd-tpl-l">${TEMPLATE_IDS.map((id) =>
-    `<button type="button" role="radio" class="bd-tpl" data-action="bot-tpl" data-v="${id}" aria-checked="${d.template === id}">${sym(id === 'custom' ? 's-plus' : TPL_ICON[id])}<span>${t(`bot.tpl.${id}` as Key)}</span></button>`).join('')}</div>` : '';
+    `<button type="button" role="radio" class="bd-tpl" data-action="bot-tpl" data-v="${id}" aria-checked="${!d.builder && d.template === id}">${sym(id === 'custom' ? 's-plus' : TPL_ICON[id])}<span>${t(`bot.tpl.${id}` as Key)}</span></button>`).join('')}<button type="button" role="radio" class="bd-tpl" data-action="bot-tpl" data-v="builder" aria-checked="${d.builder}">${sym('s-sparkle')}<span>${t('bot.tpl.builder')}</span></button></div>` : '';
   const name = isNew ? `<label class="bd-l" for="bd-name">${t('bot.name')}</label><input class="inp" id="bd-name" value="${esc(d.name)}" spellcheck="false" autocomplete="off" maxlength="40">` : '';
   const repo = `<span class="bd-l">${t('bot.repo')}</span><span class="bd-v"><button type="button" class="dd-btn" data-action="bot-repo" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(t('bot.repo'))}">${sym('e-repo')}<span>${esc(d.repo || '–')}</span>${sym('s-updown')}</button></span>`;
   const job = `<label class="bd-l" for="bd-job">${t('bot.job')}</label><textarea class="inp" id="bd-job" rows="4">${esc(d.job)}</textarea>`;
+  const request = `<label class="bd-l" for="bd-req">${t('bot.request')}</label><textarea class="inp" id="bd-req" rows="6">${esc(d.request)}</textarea>`;
   const add = `<button type="button" class="btn btn-icon btn-sm" data-action="bot-trig-add" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(t('bot.addTrigger'))}" data-tip="${esc(t('bot.addTrigger'))}">${sym('s-plus')}</button>`;
   const trigs = `<span class="bd-l">${t('bot.triggers')}</span><div class="bd-trigs">${d.triggers.map(trigChip).join('')}${add}</div>`;
   const perm = `<span class="bd-l">${t('bot.permission')}</span><span class="bd-v">${segc('bd-perm', d.permission, [{ value: 'auto', label: t('bot.perm.auto') }, { value: 'plan', label: t('bot.perm.plan') }], t('bot.permission'))}</span>`;
@@ -212,7 +217,7 @@ export function renderBotDialog() {
   root.innerHTML = `<div class="dlg-back" data-action="bot-dlg-close"></div>
   <div class="dlg bot-dlg" role="dialog" aria-modal="true" aria-labelledby="bdlg-t">
     ${dlgHead({ id: 'bdlg-t', title: isNew ? t('bot.new') : d.name, lead: tile('s-bot', 'acc'), close: 'bot-dlg-close' })}
-    <div class="pp-bd"><div class="bd-form">${tpls}${name}${repo}${job}${trigs}${perm}${tg}</div>${err}</div>
+    <div class="pp-bd"><div class="bd-form">${tpls}${d.builder ? `${repo}${request}` : `${name}${repo}${job}${trigs}${perm}${tg}`}</div>${err}</div>
     <footer class="pp-ft dlg-btns">${remove}<span class="gap"></span><button type="button" class="btn" data-action="bot-dlg-close">${t('cancel')}</button><button type="button" class="btn btn-primary" data-action="bot-save"${d.busy ? ' disabled' : ''}>${t(isNew ? 'bot.create' : 'save')}</button></footer>
   </div>`;
   syncSegs(root);
@@ -230,8 +235,18 @@ function redraw(focus?: string) {
 
 /** A template fills in the job, the name, the triggers and the permission; what the user typed over them stays. */
 export function pickBotTemplate(id: string | undefined) {
-  if (!dlg || !id || !(TEMPLATE_IDS as readonly string[]).includes(id)) return;
+  if (!dlg || !id) return;
   readFields();
+  if (id === 'builder' || dlg.builder) {
+    dlg.builder = id === 'builder';
+    dlg.err = '';
+    if (dlg.builder) {
+      renderBotDialog();
+      $('#dlg').querySelector<HTMLElement>('#bd-req')?.focus();
+      return;
+    }
+  }
+  if (!(TEMPLATE_IDS as readonly string[]).includes(id)) return;
   const prev = dlg.template === 'custom' ? null : BOT_TEMPLATES[dlg.template];
   const next = id === 'custom' ? null : BOT_TEMPLATES[id as Exclude<BotTemplateId, 'custom'>];
   const others = S!.bots;
@@ -281,6 +296,7 @@ export async function saveBot() {
   const d = dlg;
   if (!d || d.busy) return;
   readFields();
+  if (d.builder) return buildFromDialog(d);
   d.busy = true;
   const input = { name: d.name, repo: d.repo, job: d.job, permission: d.permission, telegram: d.telegram, template: d.template, triggers: d.triggers };
   const r = d.id ? await tryCall<Bot>('bot:update', d.id, input) : await tryCall<Bot>('bot:add', input);
@@ -295,6 +311,30 @@ export async function saveBot() {
   const made = r.v;
   closeBotDialog();
   openBot(made.id);
+}
+
+/** The Builder tile's Create: a builder task with the request, then its Worker. */
+async function buildFromDialog(d: Dlg) {
+  if (!d.request.trim()) {
+    d.err = t('bot.err.request');
+    renderBotDialog();
+    $('#dlg').querySelector<HTMLElement>('#bd-req')?.focus();
+    return;
+  }
+  d.busy = true;
+  renderBotDialog();
+  const r = await tryCall<{ id: string; worker: string | null }>('bot:build', d.request, d.repo, null);
+  if (dlg !== d) return;
+  d.busy = false;
+  if (!r.ok || !r.v) {
+    d.err = r.ok ? '' : r.error;
+    renderBotDialog();
+    return;
+  }
+  const w = r.v.worker;
+  closeBotDialog();
+  if (w) go({ view: 'worker', wSel: w, wOpen: true });
+  else go({ view: 'chat' });
 }
 
 /** Remove asks once more on the same button; the second press removes the bot and its triggers. */

@@ -6,11 +6,12 @@ import type { Decision, Task } from './types';
  * keeps meanwhile, and the keys of the selected card. Pure, so the renderer and the tests share it.
  */
 
-export type DecisionKind = 'command' | 'permission' | 'question' | 'plan';
+export type DecisionKind = 'command' | 'permission' | 'question' | 'plan' | 'bot';
 
 /** A command asks to run a shell line (its code starts with "$ "); any other permission is about files or a tool. */
 export function decisionKind(d: Pick<Decision, 'source' | 'code'>): DecisionKind {
   if (d.source === 'plan') return 'plan';
+  if (d.source === 'bot') return 'bot';
   if (d.source === 'permission') return String(d.code ?? '').startsWith('$ ') ? 'command' : 'permission';
   return 'question';
 }
@@ -65,6 +66,7 @@ export function cardKey(e: { code: string; ctrlKey?: boolean; metaKey?: boolean;
 /** The answer a key gives on this decision, or null when the key means nothing on it. */
 export function keyAnswer(d: Pick<Decision, 'source' | 'options'>, k: CardKey): string | null {
   if (d.source === 'plan') return k.act === 'enter' ? ALLOW : null;
+  if (d.source === 'bot') return k.act === 'enter' ? ALLOW : k.act === 'deny' ? DENY : null;
   if (d.source === 'permission') {
     if (k.act === 'enter') return ALLOW;
     if (k.act === 'deny') return DENY;
@@ -79,7 +81,7 @@ export function keyAnswer(d: Pick<Decision, 'source' | 'options'>, k: CardKey): 
 export function decisionKeys(d: Pick<Decision, 'source' | 'options'>): Map<string, string> {
   const out = new Map<string, string>();
   if (d.source === 'plan') out.set(ALLOW, '↵');
-  else if (d.source === 'permission') {
+  else if (d.source === 'permission' || d.source === 'bot') {
     out.set(ALLOW, '↵');
     out.set(DENY, 'D');
     if (d.options.some((o) => o.label === ALLOW_TASK)) out.set(ALLOW_TASK, 'T');

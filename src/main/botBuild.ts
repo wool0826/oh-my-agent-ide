@@ -1,0 +1,158 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { store } from './store';
+import { botWatch } from './botWatch';
+import { bots } from './bots';
+import { createDecision, onDecisionSettled, withdraw } from './decisions';
+import { workers } from './agents/workers';
+import { assignedEvent, createTask } from './agents/dispatcher';
+import { t } from './i18n';
+import { log } from './log';
+import { uid } from './util';
+import { BOT_FILE_MAX, builderPrompt, builderTitle, proposalReply, proposalRows, proposeInput } from '../shared/botBuild';
+import { ALLOW, DENY, type BotProposal, type Task, type Worker } from '../shared/types';
+
+/**
+ * The bot builder's two tools (T-0315, shared/botBuild.ts): a dry run of its draft package, and its proposal as a
+ * card. The card's answer installs the staged copy (a new bot is made first) and goes back to the Worker as a message.
+ */
+
+const notBuilder = 'Only a bot builder task can use this tool.';
+
+/** The draft folder the Worker named: absolute, or under its working folder. */
+function draftDir(w: Worker, dir: unknown): string | null {
+  if (typeof dir !== 'string' || !dir.trim()) return null;
+  const d = path.resolve(w.cwd, dir.trim());
+  try { return fs.statSync(d).isDirectory() ? d : null; } catch { return null; }
+}
+
+/** bot_dry_run: the draft once, as its timer would run it, and what came of it. */
+export async function dryRun(w: Worker, task: Task | null, a: { dir?: unknown; bot?: unknown }): Promise<string> {
+  if (task?.role !== 'bot-builder') return notBuilder;
+  const dir = draftDir(w, a.dir);
+  if (!dir) return `No such folder: ${String(a.dir ?? '')}`;
+  const named = typeof a.bot === 'string' && a.bot.trim() ? a.bot.trim() : null;
+  const bot = named ? bots.list().find((b) => b.name === named) ?? null : null;
+  if (named && !bot) return `No bot has the name ${named}.`;
+  const r = await botWatch.trial(bot?.id ?? null, dir, false);
+  return JSON.stringify(r, null, 2);
+}
+
+/** propose_bot: checks the draft and what it is for, keeps a copy, and asks the user on a card. */
+export function propose(w: Worker, task: Task | null, a: { dir?: unknown; name?: unknown; repo?: unknown; job?: unknown; bot?: unknown }): string {
+  if (task?.role !== 'bot-builder') return notBuilder;
+  const dir = draftDir(w, a.dir);
+  if (!dir) return `No such folder: ${String(a.dir ?? '')}`;
+  return makeProposal(dir, a, { workerId: w.id, taskId: task.id });
+}
+
+/** The card for a draft folder, from a builder (or an e2e hook); what the tool answers. */
+export function makeProposal(dir: string, a: { name?: unknown; repo?: unknown; job?: unknown; bot?: unknown }, by: { workerId: string | null; taskId: string | null }): string {
+  const draft = botWatch.draft(dir);
+  if ('error' in draft) return `Not proposed: ${draft.error}`;
+  const repo = typeof a.repo === 'string' ? store.repo(a.repo)?.name ?? a.repo : a.repo;
+  const input = proposeInput({ ...a, repo }, bots.list(), store.data.repos.map((r) => r.name));
+  if ('error' in input) return `Not proposed: ${PROPOSE_ERRORS[input.error]}`;
+  const prev = input.botId ? botWatch.approved(input.botId) : null;
+  let staged: string;
+  try { staged = botWatch.stage(dir, uid()); } catch (e) { return `Not proposed: ${(e as Error).message}`; }
+  // One open proposal per bot: a newer one replaces it.
+  for (const d of store.data.decisions.filter((x) => x.source === 'bot' && x.status === 'pending' && x.bot?.name === input.name)) withdraw(d.id);
+  const cut = (s: string) => (s.length > BOT_FILE_MAX ? `${s.slice(0, BOT_FILE_MAX)}\n…` : s);
+  const kept = input.botId ? botWatch.secretNames(input.botId) : [];
+  const version = botWatch.nextVersion(input.name);
+  const bot: BotProposal = {
+    botId: input.botId, name: input.name, repo: input.repo, job: input.job, version, from: prev?.version ?? null, dir: staged,
+    rows: proposalRows(prev?.manifest ?? null, draft.manifest),
+    files: draft.files.map((f) => {
+      const before = prev?.files.find((x) => x.name === f.name)?.text;
+      return { name: f.name, before: before === undefined ? null : cut(before), after: cut(f.text) };
+    }),
+    secrets: draft.manifest.secrets.map((name) => ({ name, set: kept.includes(name) })),
+  };
+  createDecision({
+    source: 'bot', workerId: by.workerId, taskId: by.taskId, title: t('bot.proposal', { name: input.name, v: version }), detail: input.job,
+    code: null, options: [{ label: ALLOW }], questionKey: null, bot,
+  });
+  return `Proposed ${input.name} v${version} for approval. End your turn with your report; the user's answer comes as a "[Bot approval]" message.`;
+}
+
+const PROPOSE_ERRORS: Record<string, string> = {
+  name: 'name must be lower-case letters, digits and "-" (up to 40).',
+  taken: 'a bot has that name already; to change it, pass bot: "<its name>" instead of name.',
+  repo: 'repo is not a registered repository (list them with the user or the Dispatcher).',
+  job: 'job is empty: say in a sentence what the bot does.',
+  bot: 'no bot has that name.',
+};
+
+/** Approved: the bot (made now when it is new) gets the staged copy as its next version. Throws when it cannot. */
+function install(p: BotProposal): number {
+  const id = p.botId;
+  if (id && !bots.get(id)) throw new Error(t('err.noItem'));
+  if (id) return botWatch.install(id, p.dir).version;
+  const made = bots.add({ name: p.name, repo: p.repo, job: p.job, permission: 'auto', telegram: true, template: 'custom', triggers: [] }).id;
+  try {
+    const v = botWatch.install(made, p.dir).version;
+    p.botId = made;
+    return v;
+  } catch (e) {
+    // Not half made: a bot with no script would take the name from the builder's next try.
+    bots.remove(made);
+    throw e;
+  }
+}
+
+/** The answer to a proposal: installed or not, the staged copy goes, and the Worker hears it. */
+export function startBotBuild() {
+  botWatch.sweepStaged(store.data.decisions.filter((d) => d.source === 'bot' && d.status === 'pending' && d.bot).map((d) => d.bot!.dir));
+  onDecisionSettled((d, answered) => {
+    const p = d.bot;
+    if (d.source !== 'bot' || !p) return;
+    const approved = answered && d.answer === ALLOW;
+    if (approved) {
+      try { p.installed = install(p); } catch (e) { p.error = (e as Error).message; log.warn('bot proposal not installed', p.name, p.error); }
+    }
+    if (botWatch.isStaged(p.dir)) fs.rmSync(p.dir, { recursive: true, force: true });
+    store.changed();
+    if (!answered || !d.workerId) return;
+    const reason = approved || d.answer === DENY ? null : d.answer;
+    const text = proposalReply({ name: p.name, version: p.installed ?? p.version, approved, reason, error: p.error });
+    workers.send(d.workerId, 'dispatcher', text).catch((e) => log.warn('bot approval not sent', (e as Error).message));
+  });
+}
+
+/**
+ * A builder task from the window (the new-bot dialog's Builder, or "fix with the builder" on a bot): the request, the
+ * bot it changes with its latest failures, and the builder's rules.
+ */
+export async function buildBot(request: string, repo: string, botId: string | null): Promise<{ id: string; worker: string | null }> {
+  const text = request.trim();
+  if (!text) throw new Error(t('bot.err.request'));
+  const bot = botId ? bots.get(botId) ?? null : null;
+  const name = store.repo(bot?.repo ?? repo)?.name;
+  if (!name) throw new Error(t('bot.err.repo'));
+  const fails = bot ? botWatch.runs(bot.id, 10).filter((r) => r.error).slice(0, 3).map((r) => `${r.at} ${r.error}: ${r.stderr.slice(-400)}`).join('\n') : '';
+  const prompt = builderPrompt(text, bot ? { name: bot.name, version: bot.watch?.version ?? null, job: bot.job, trouble: fails || null } : null);
+  const { task, worker } = await createTask({ title: builderTitle(text), prompt, kind: 'other', repo: name, role: 'bot-builder', ...(bot ? { bot_id: bot.id } : {}) });
+  store.handout(assignedEvent(task, worker, false), task.id);
+  store.pushUpdate(`The user asked the bot builder for ${bot ? `a change to the bot ${bot.name}` : 'a new bot'} as ${task.id}${worker ? ` on ${worker.id}` : ''}.`);
+  return { id: task.id, worker: worker?.id ?? null };
+}
+
+/** The pending proposal behind a card. */
+function proposal(id: string): BotProposal {
+  const d = store.data.decisions.find((x) => x.id === id && x.source === 'bot' && x.status === 'pending');
+  if (!d?.bot) throw new Error(t('err.noItem'));
+  return d.bot;
+}
+
+/** A dry run of the proposed files from the card, as the builder's own. */
+export async function trialProposal(id: string) {
+  const p = proposal(id);
+  return botWatch.trial(p.botId, p.dir, true);
+}
+
+/** The proposed files' folder. */
+export function proposalDir(id: string): string {
+  return proposal(id).dir;
+}
