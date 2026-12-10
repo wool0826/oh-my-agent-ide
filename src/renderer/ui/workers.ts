@@ -30,8 +30,9 @@ import { linkUrl, linkify, reportLinks, shortUrls } from '../../shared/linkify';
 import { openPop } from './controls';
 import { layerClose, layerOpen } from './layer';
 import { sentFiles, shotsOf } from './shotview';
-import { $, acctLabel, ago, agoText, base, call, errText, esc, finishedToday, hhmm, ic, ide, inline, k, keepInputs, keepScroll, lang, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, threadView, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask } from './core';
+import { $, acctLabel, ago, agoText, base, call, errText, esc, finishedToday, hhmm, holdTop, ic, ide, inline, k, keepInputs, keepScroll, lang, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, threadView, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask } from './core';
 import { closeTab } from './xterm';
+import { go } from './history';
 import { dlgHead, tile } from './popup';
 import { jumpAfterDraw, jumpHasFocus } from './jump';
 import { grantsHtml } from './repos';
@@ -206,23 +207,25 @@ const logMark = (it: WorkerLogItem, wid: string) => markBtnHtml({ box: 'worker',
  * A "!" run's result the Dispatcher passed on (T-0314): the run's header (command, where, exit code, time) and its
  * last lines, apart from the Dispatcher's own messages.
  */
-function relayItemHtml(it: WorkerLogItem, wid: string, prev: WorkerLogItem | null) {
+function relayItemHtml(it: WorkerLogItem, wid: string, prev: WorkerLogItem | null, id: string) {
   const r = it.shell!;
   const tone = r.code === 0 ? 'success' : 'danger';
   const via = esc(t('wk.shellRelayed'));
   const head = `<header><span class="sh-bang" aria-hidden="true">!</span>${r.script ? `<b class="sh-name">${esc(r.script)}</b>` : ''}<code>${esc(r.cmd.split('\n')[0])}</code><span class="sh-in">${t('shell.in', { where: esc(r.worktree ? `${r.worktree} · ${r.repo}` : r.repo || t('shell.home')) })}</span><span class="pill" data-tone="${tone}">${t('shell.exit', { n: r.code ?? '?' })}</span><time>${shellTook(r.ms)}</time><span class="bub-via" role="img" aria-label="${via}" data-tip="${via}">${sym('s-fwd')}</span></header>`;
   const out = r.out ? `<pre class="sh-out">${esc(r.out)}</pre>` : '';
-  return `${prev?.from === 'dispatcher' ? '' : '<span class="who">Dispatcher</span>'}<div class="sh-run ws-relay" role="group" aria-label="${esc(t('shell.blockAria', { cmd: r.cmd }))}">${head}${out}${logMark(it, wid)}</div>`;
+  return `${prev?.from === 'dispatcher' ? '' : '<span class="who">Dispatcher</span>'}<div class="sh-run ws-relay"${id} role="group" aria-label="${esc(t('shell.blockAria', { cmd: r.cmd }))}">${head}${out}${logMark(it, wid)}</div>`;
 }
 
-export function logItemHtml(it: WorkerLogItem, wid: string, prev: WorkerLogItem | null) {
-  if (it.shell) return relayItemHtml(it, wid, prev);
+/** `n`: the item's line number in the log, which a search hit names (main/logFile.ts searchLog); -1 when not known. */
+export function logItemHtml(it: WorkerLogItem, wid: string, prev: WorkerLogItem | null, n = -1) {
+  const id = n >= 0 ? ` data-msg="log:${n}"` : '';
+  if (it.shell) return relayItemHtml(it, wid, prev, id);
   switch (it.from) {
-    case 'dispatcher': return `${prev?.from === 'dispatcher' ? '' : '<span class="who">Dispatcher</span>'}${replyable(`<div class="bub ai">${md(it.text)}${logMark(it, wid)}</div>`, 'ws', 'Dispatcher', it.text, undefined, `log:${it.ts}`)}`;
-    case 'worker': return `${prev?.from === 'worker' ? '' : `<span class="who">${esc(wid)}</span>`}${replyable(`<div class="bub wk">${workerReport(it.text, `rep:${wid}:${it.ts}`)}${logMark(it, wid)}</div>`, 'ws', wid, it.text, undefined, `log:${it.ts}`)}`;
-    case 'user': return `${sentMentions(it.text)}<div class="bub me" data-src="${esc(`log:${it.ts}`)}">${userText(it.text, (f) => sentFiles(f, `me:${wid}:${it.ts}`))}${it.fwd ? `<span class="bub-via" role="img" aria-label="${esc(t('wk.forwarded'))}" data-tip="${esc(t('wk.forwarded'))}">${sym('s-fwd')}</span>` : ''}${logMark(it, wid)}</div>`;
-    case 'auto': return `<span class="event self">${sym('s-check', 'c-green')}<span>${esc(it.text)}</span></span>`;
-    default: return `<span class="event">${sym('s-cpu', 'c-blue')}<span>${linkify(esc(it.text))}</span></span>`;
+    case 'dispatcher': return `${prev?.from === 'dispatcher' ? '' : '<span class="who">Dispatcher</span>'}${replyable(`<div class="bub ai"${id}>${md(it.text)}${logMark(it, wid)}</div>`, 'ws', 'Dispatcher', it.text, undefined, `log:${it.ts}`)}`;
+    case 'worker': return `${prev?.from === 'worker' ? '' : `<span class="who">${esc(wid)}</span>`}${replyable(`<div class="bub wk"${id}>${workerReport(it.text, `rep:${wid}:${it.ts}`)}${logMark(it, wid)}</div>`, 'ws', wid, it.text, undefined, `log:${it.ts}`)}`;
+    case 'user': return `${sentMentions(it.text)}<div class="bub me"${id} data-src="${esc(`log:${it.ts}`)}">${userText(it.text, (f) => sentFiles(f, `me:${wid}:${it.ts}`))}${it.fwd ? `<span class="bub-via" role="img" aria-label="${esc(t('wk.forwarded'))}" data-tip="${esc(t('wk.forwarded'))}">${sym('s-fwd')}</span>` : ''}${logMark(it, wid)}</div>`;
+    case 'auto': return `<span class="event self"${id}>${sym('s-check', 'c-green')}<span>${esc(it.text)}</span></span>`;
+    default: return `<span class="event"${id}>${sym('s-cpu', 'c-blue')}<span>${linkify(esc(it.text))}</span></span>`;
   }
 }
 
@@ -230,17 +233,19 @@ export function logItemHtml(it: WorkerLogItem, wid: string, prev: WorkerLogItem 
  * A Worker's conversation as loaded: a time stamp after a pause, "new from here" at `seen`, and what it is doing now
  * while it runs. The pane beside the selected one draws its Worker's with it too (ui/panes.ts).
  */
-export function logHtml(w: Worker, log: WorkerLogItem[], seen = -1) {
+export function logHtml(w: Worker, log: WorkerLogItem[], seen = -1, start = -1) {
   if (!log.length) return `<div class="empty-view"><span>${t('ws.empty')}</span></div>${typingHtml(w)}`;
   let html = '';
   let last = 0;
   log.forEach((it, i) => {
     if (seen > 0 && i === seen) html += NEW_FROM;
+    // A line that did not parse (main/logFile.ts readLogPage) only keeps the numbering.
+    if (!it.ts && !it.text) return;
     const ts = Date.parse(it.ts);
     const gap = ts - last > 30 * 60_000;
     if (gap) html += `<span class="stamp">${hhmm(it.ts)}</span>`;
     last = ts;
-    html += logItemHtml(it, w.id, i > 0 && !gap ? log[i - 1] : null);
+    html += logItemHtml(it, w.id, i > 0 && !gap ? log[i - 1] : null, start >= 0 ? start + i : -1);
   });
   return html + typingHtml(w);
 }
@@ -294,7 +299,7 @@ export function renderSession(force = false, older = false) {
   if (!force && !older && key === ui.lastLogKey) return;
   ui.lastLogKey = key;
   const seen = !older && ui.logSeen?.wid === w.id ? ui.logSeen.n - start : -1;
-  const html = (start > 0 && log.length ? olderBtn('log', loading) : '') + logHtml(w, log, seen);
+  const html = (start > 0 && log.length ? olderBtn('log', loading) : '') + logHtml(w, log, seen, start);
   ui.logSeen = { wid: w.id, n: start + log.length };
   const jf = jumpHasFocus(th);
   setThread(th, html, nearBottom || force, older, force || seen < 0 || log.length - seen > 0);
@@ -484,6 +489,24 @@ export async function olderLog(id: string) {
     ui.logFrom.set(id, r.start);
   }
   if (ui.view === 'worker' && ui.wOpen && ui.wSel === id && ui.wTab === 'chat') renderSession(false, true);
+}
+
+/**
+ * Opens a Worker's conversation with line `at` of its log drawn: the pages before the one loaded come in until the
+ * line's own is in (at most 80). Older pages above it wait until the user scrolls up. The line's element, or null.
+ */
+export async function showLogLine(id: string, at: number): Promise<HTMLElement | null> {
+  holdTop($('#ws-thread'));
+  go({ view: 'worker', wSel: id, wOpen: true, wTab: 'chat' });
+  await logLoaded(id);
+  // A page already being loaded (the user scrolled up) is waited for, not taken for the start of the log.
+  for (let i = 0; i < 80 && (ui.logFrom.get(id) ?? 0) > at; i++) {
+    if (ui.loadingOlder.has(id)) { await new Promise((r) => setTimeout(r, 50)); continue; }
+    const from = ui.logFrom.get(id);
+    await olderLog(id);
+    if (ui.logFrom.get(id) === from && !ui.loadingOlder.has(id)) break;
+  }
+  return $('#ws-thread').querySelector<HTMLElement>(`[data-msg="log:${at}"]`);
 }
 
 /** What the "why it waits" rules (shared/queueWhy.ts) read from the state. */

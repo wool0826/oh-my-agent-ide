@@ -1,6 +1,7 @@
 // End-to-end flows: The palette and the quick message box: finding a task or something said, and sending from anywhere.
 // Each flow starts the built app on its own empty profile with fake agents and a stand-in for gh. Run with `npm run e2e`.
 import assert from 'node:assert/strict';
+import os from 'node:os';
 import { flow } from './harness.mjs';
 
 flow('the palette finds a finished task, and coming back shows what happened', {}, async (app) => {
@@ -82,6 +83,39 @@ flow('the palette finds something said and shows the chat from that message', {}
   // The wheel turned up at the top: what was said before the message found loads.
   await app.evaluate("const th = document.querySelector('#chat-thread'); th.scrollTop = 0; th.dispatchEvent(new WheelEvent('wheel', { deltaY: -100 })); return 1;");
   await app.until("document.querySelector('#chat-thread').innerText.includes('Please remember the pineapple rule')", 'the earlier messages loaded once the user scrolled up');
+});
+
+/** A Worker's conversation of 1000 lines, a torn one at 420; the only walrus is on line 450, pages before the last. */
+function longLog() {
+  const lines = [];
+  for (let i = 0; i < 1000; i++) {
+    const ts = new Date(Date.now() - (1000 - i) * 60_000).toISOString();
+    const text = i === 450 ? 'The walrus parser keeps blank lines.' : `Line ${i} of the work.`;
+    lines.push(i === 420 ? '{"ts":"torn' : JSON.stringify({ ts, from: i % 2 ? 'worker' : 'dispatcher', text }));
+  }
+  return `${lines.join('\n')}\n`;
+}
+const ONE_WORKER = JSON.stringify({
+  version: 1, counters: { worker: 1, task: 0 }, tasks: [],
+  workers: [{ id: 'W-01', title: 'Parse the logs', model: 'opus', accountId: null, sessionId: null, cwd: os.tmpdir(), repo: null, status: 'idle', statusText: '', contextTokens: 0, taskIds: [], createdAt: new Date(Date.now() - 2e6).toISOString(), lastActiveAt: new Date().toISOString(), knowledge: '' }],
+});
+
+flow("a hit in a Worker's conversation opens it at that line, loading the pages before the last", {
+  files: { 'data/state.json': ONE_WORKER, 'data/workers/W-01.jsonl': longLog() },
+}, async (app) => {
+  await app.click('#cmdk-btn');
+  await app.evaluate("const q = document.querySelector('#cmdk-q'); q.value = 'walrus parser'; q.dispatchEvent(new Event('input', { bubbles: true })); return 1;");
+  await app.until("const el = [...document.querySelectorAll('.cmdk-it')].find((x) => x.innerText.includes('walrus parser')); el?.click(); return !!el;", 'the Worker line among the results');
+  // The line found is drawn with its number, its match current and in the middle of the thread.
+  const read = `const th = document.querySelector('#ws-thread'), cur = th.querySelector('mark.find.cur'), r = cur?.getBoundingClientRect(), tr = th.getBoundingClientRect();
+    return cur && JSON.stringify({ msg: cur.closest('[data-msg]')?.dataset.msg, text: cur.closest('.bub')?.innerText ?? '', tab: document.querySelector('[data-action="ws-tab"][aria-selected="true"]')?.dataset.v,
+      middle: Math.abs((r.top + r.bottom) / 2 - (tr.top + tr.bottom) / 2) < tr.height / 3, count: document.querySelector('.findbar:not(.tm-find) .cnt')?.textContent });`;
+  const hit = JSON.parse(await app.until(read, 'the match marked in the Worker line'));
+  assert.deepEqual([hit.msg, hit.tab, hit.middle, hit.count], ['log:450', 'chat', true, '1 / 2']);
+  assert.match(hit.text, /^The walrus parser keeps blank lines\./);
+  // Its page is in, the one before it waits until the user scrolls up.
+  const shown = "const t = document.querySelector('#ws-thread').innerText; return [t.includes('Line 401 of the work.'), t.includes('Line 399 of the work.')];";
+  assert.deepEqual(await app.evaluate(`for (let i = 0; i < 5; i++) await new Promise((r) => requestAnimationFrame(r)); ${shown}`), [true, false]);
 });
 
 flow('the quick message box completes a repository name, sends to the Dispatcher and remembers the line', { repos: ['billing', 'docs'] }, async (app) => {
