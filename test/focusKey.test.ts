@@ -1,6 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { focusSelector, hasName } from '../src/shared/focusKey';
+import { focusSelector, focusSelectors, hasName } from '../src/shared/focusKey';
+
+test('focusKey: a control whose value follows the state is tried again by its action and id alone', () => {
+  assert.deepEqual(focusSelectors('BUTTON', { action: 'bot-open', id: 'b1', v: 'runs' }), ['button[data-action="bot-open"][data-id="b1"][data-v="runs"]', 'button[data-action="bot-open"][data-id="b1"]']);
+  // Without an id the value is what tells it apart: no looser try.
+  assert.deepEqual(focusSelectors('BUTTON', { action: 'bot-tab', v: 'runs' }), ['button[data-action="bot-tab"][data-v="runs"]']);
+  assert.deepEqual(focusSelectors('DIV', { id: 'x' }), []);
+});
 
 test('a control is found again by its tag, its action and what it acts on', () => {
   assert.equal(focusSelector('BUTTON', { action: 'answer', id: 'd1', val: 'allow' }), 'button[data-action="answer"][data-id="d1"]');

@@ -6,7 +6,7 @@ import { EVENT_CHOICES, SCHEDULE_CHOICES, isEventKind, type TriggerChoice } from
 import { askLine } from '../../shared/workerState';
 import type { Bot, BotPermission, BotTemplateId, Task } from '../../shared/types';
 import type { Key } from '../../shared/i18n';
-import { $, agoText, esc, ic, locale, modelLabel, prNum, S, sym, t, taskLabel, toast, tryCall, ui } from './core';
+import { $, agoText, esc, ic, keepFocus, locale, modelLabel, prNum, S, sym, t, taskLabel, toast, tryCall, ui } from './core';
 import { autoChip, runWords, triggerLabel, TRIG_ICON } from './chat';
 import { closePop, openPop, pop, type Opt } from './controls';
 import { dlgHead, tile } from './popup';
@@ -112,6 +112,7 @@ export function botsSideHtml(draw: () => void) {
   if (!all.length) body = `<div class="bot-empty"><span>${t('bot.empty')}</span><button type="button" class="btn btn-sm" data-action="bot-new">${sym('s-plus')}<span>${t('bot.new')}</span></button></div>`;
   else if (!fold) {
     const on = ui.view === 'bots';
+    selHome();
     const { shown, more } = sideRows(all);
     body = shown.map((x) => sideRow(x, on && x.bot.id === ui.botSel)).join('')
       + (more ? `<div tabindex="0" role="button" class="row bot-more" data-action="bots-view"><span class="t"><small>${t('bot.side.more', { n: more })}</small></span></div>` : '');
@@ -169,13 +170,22 @@ function railCard() {
 
 addTipCards((key) => (key === 'rail:bots' ? railCard() : key.startsWith('bot:') ? botCard(key.slice(4)) : ''));
 
+/**
+ * The bot Bot Home shows: the one picked, else the first. The sidebar is drawn before the view and marks the same one
+ * (T-0323).
+ */
+function selHome(all = homes()) {
+  if (!all.some((x) => x.bot.id === ui.botSel)) ui.botSel = all[0]?.bot.id ?? null;
+  return all.find((x) => x.bot.id === ui.botSel);
+}
+
 /** Shows a bot's home: from the sidebar (on the tab its row picks), a toast, or the list. */
 export function openBot(id: string, tab?: string) {
   // The bot already on screen keeps the tab the user is on.
   if (tab && (ui.view !== 'bots' || ui.botSel !== id)) ui.botTab = tab;
   ui.botSel = id;
   if (ui.view !== 'bots') go({ view: 'bots' });
-  else renderBots();
+  else { renderBots(); sideDraw(); }
 }
 
 const iconBtn = (action: string, icon: string, label: string, attrs = '') =>
@@ -224,8 +234,11 @@ function homeHtml(x: { bot: Bot; home: BotHome; state: BotState }) {
     <span class="bh-n">${esc([t('bot.done', { n: c.done }), t('bot.failed', { n: c.failed }), t('bot.tasks', { n: c.total })].join(' · '))}</span></footer>`;
   const overview = `<div class="bh-trigs">${trigs}</div>
     <div class="bh-secs">${section('needs', t('ins.decisions'), 'ask', needs)}${section('waiting', t('bot.sec.waiting'), 'wait', waiting)}${section('progress', t('bot.sec.progress'), 'run', progress)}${section('planned', t('bot.sec.planned'), 'idle', planned)}</div>${foot}`;
-  return `<section class="bot-home" aria-labelledby="bh-name">${head}${tabsHtml(bot, overview, renderBots)}</section>`;
+  return `<section class="bot-home" aria-labelledby="bh-name">${head}${tabsHtml(bot, overview, redrawBots)}</section>`;
 }
+
+/** What a tab read arriving draws: the view, while it is on screen. */
+const redrawBots = () => { if (ui.view === 'bots') renderBots(); };
 
 /** The Bots view: the list beside the selected bot's home; with none, the empty view and New bot. */
 export function renderBots() {
@@ -236,16 +249,18 @@ export function renderBots() {
     main.innerHTML = `<div class="vhead"><b role="heading" aria-level="1">${t('nav.bots')}</b></div><div class="empty-view">${sym('s-bot')}<b>${t('bot.empty')}</b>${add('btn-primary')}</div>`;
     return;
   }
-  if (!all.some((x) => x.bot.id === ui.botSel)) ui.botSel = all[0].bot.id;
-  const sel = all.find((x) => x.bot.id === ui.botSel)!;
+  const sel = selHome(all)!;
   const plus = `<button type="button" class="btn btn-icon btn-sm btn-ghost" data-action="bot-new" aria-label="${esc(t('bot.new'))}" data-tip="${esc(t('bot.new'))}">${sym('s-plus')}</button>`;
-  // Bot Home keeps where it was scrolled to, and what is typed in a secret's field.
-  const top = main.querySelector('.bot-home')?.scrollTop ?? 0;
+  // Bot Home keeps where it was scrolled to, and what is typed in a secret's field; the list and the view, scrolled in a
+  // narrow window, keep their place too, and the focused control its focus (T-0323).
+  const SCROLLS = ['.bot-home', '.bots', '.bot-list'];
+  const tops = SCROLLS.map((q) => main.querySelector(q)?.scrollTop ?? 0);
   const typed = keepTyping(main);
-  main.innerHTML = `<div class="bots"><nav class="bot-list" aria-labelledby="bl-h"><div class="bl-h"><b id="bl-h" role="heading" aria-level="1">${t('nav.bots')}</b><small>${all.length}</small><span class="gap"></span>${plus}</div>
+  keepFocus(main, () => {
+    main.innerHTML = `<div class="bots"><nav class="bot-list" aria-labelledby="bl-h"><div class="bl-h"><b id="bl-h" role="heading" aria-level="1">${t('nav.bots')}</b><small>${all.length}</small><span class="gap"></span>${plus}</div>
     <div class="bl-rows">${all.map((x) => botRow(x, x.bot.id === sel.bot.id)).join('')}</div></nav>${homeHtml(sel)}</div>`;
-  const home = main.querySelector('.bot-home');
-  if (home && top) home.scrollTop = top;
+    SCROLLS.forEach((q, i) => { const el = main.querySelector(q); if (el && tops[i]) el.scrollTop = tops[i]; });
+  });
   typed();
 }
 

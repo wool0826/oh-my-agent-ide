@@ -32,6 +32,7 @@ import { ms } from './sidebar';
 import { keepThreadFocus } from './thread';
 import { countsAsAct, receive, type Held, type Part, type StateMsg } from '../../shared/stateSync';
 import { INS_TABS, type InsTab } from '../../shared/insRail';
+import { focusSelectors } from '../../shared/focusKey';
 
 declare global {
   interface Window {
@@ -666,6 +667,23 @@ export async function tryCall<T = any>(ch: string, ...args: unknown[]): Promise<
   } catch (e) {
     askWholeState();
     return { ok: false, error: errText(e) };
+  }
+}
+
+/**
+ * Draws a part of the window again by replacing its HTML and gives the focus back to the control that took the place of
+ * the one focused in it (as renderAll does for the whole window), so a redraw the user did not ask for does not drop
+ * the keyboard's place (T-0323).
+ */
+export function keepFocus(root: HTMLElement, draw: () => void) {
+  const el = document.activeElement;
+  const focused = el instanceof HTMLElement && root.contains(el) ? el : null;
+  const keys = focused ? focusSelectors(focused.tagName, focused.dataset) : [];
+  draw();
+  if (!focused || focused.isConnected || (document.activeElement && document.activeElement !== document.body)) return;
+  for (const k of keys) {
+    const again = root.querySelector<HTMLElement>(k);
+    if (again) { again.focus({ preventScroll: true }); return; }
   }
 }
 
