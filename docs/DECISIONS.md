@@ -2234,4 +2234,6 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
     - Not done: option B's run strip under each row and option C's grouping, which can follow on the same data.
 382. **The memory editor keeps an edit not saved yet: a search, a page of hits and picking the open file again leave it as it is** (T-0323; T-0318 audit #1, #28).
     - Every keystroke in `#mem-edit` becomes `ui.memText` and marks the file edited; the view draws the editor again only for another file or a text read from disk, else only its buttons, so the caret, scroll and focus stay. Picking the open file (its row or a search hit) reads it again only when nothing is edited. Rejected: asking before reading over the edit, one more dialog where keeping the text loses nothing.
+    - The editor is read-only until the file's text arrives, so nothing typed is lost to the read; text read from disk keeps `\n` only, as the textarea does, so it compares with what is typed.
+    - Limits kept as they were: while a file is edited, a change a Worker makes to it does not reach the editor and Save writes over it; opening another file drops the edit. Rejected for now: a draft per file and a stale mark, a larger change than the audit's bug.
     - Search hits are Tab stops (`role="button"`) as the file rows are, so Enter opens one.

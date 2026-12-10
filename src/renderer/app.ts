@@ -1113,9 +1113,10 @@ export async function act(el: HTMLElement, e: Event) {
     case 'mem-sync': await call('memory:sync'); break;
     case 'mem-save': {
       if (!ui.memSel) return;
-      ui.memText = $<HTMLTextAreaElement>('#mem-edit').value;
-      await call('memory:write', ui.memSel, ui.memText);
-      ui.memDirty = false;
+      const saved = ui.memText = $<HTMLTextAreaElement>('#mem-edit').value;
+      await call('memory:write', ui.memSel, saved);
+      // What was typed while it was being written stays an edit.
+      if (ui.memText === saved) ui.memDirty = false;
       toast(t('toast.memSaved'));
       void loadMemory();
       break;

@@ -1,6 +1,8 @@
 // End-to-end flows for the Memory view. Run with `npm run e2e`.
 import assert from 'node:assert/strict';
-import { flow } from './harness.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { flow, waitFor } from './harness.mjs';
 
 const notes = [
   '# app repository',
@@ -79,15 +81,24 @@ flow('an edit not saved yet stays through a search, a hit of the same file and t
   await app.cdp('Input.insertText', { text: 'UNSAVED' });
   await app.until("document.getElementById('mem-edit').value.endsWith('UNSAVED')", 'the typed text');
 
-  // A search draws the list again: the editor keeps the text, the caret and the focus.
-  await app.evaluate("const q = document.getElementById('mem-q'); q.value = 'original'; q.dispatchEvent(new Event('input', { bubbles: true })); return 1;");
+  // A search draws the list again: the editor stays the same element, with its text and caret.
+  await app.evaluate("document.getElementById('mem-edit').__kept = 1; const q = document.getElementById('mem-q'); q.value = 'original'; q.dispatchEvent(new Event('input', { bubbles: true })); return 1;");
   await app.until("document.querySelectorAll('#mem-list .hit').length === 2", 'the hits of both files');
-  assert.deepEqual(await app.evaluate("const e = document.getElementById('mem-edit'); return { kept: e.value.endsWith('UNSAVED'), caret: e.selectionStart === e.value.length };"), { kept: true, caret: true });
+  assert.deepEqual(await app.evaluate("const e = document.getElementById('mem-edit'); return { same: e.__kept === 1, kept: e.value.endsWith('UNSAVED'), caret: e.selectionStart === e.value.length };"), { same: true, kept: true, caret: true });
 
   // The hit of the open file does not read the file over the edit.
+  // Its read would land before two more round trips to the main process.
   await app.click('#mem-list .hit[data-id="repos/app.md"]');
-  await app.evaluate("return await window.ide.call('memory:read', 'repos/app.md');");
-  assert.equal(await app.evaluate("document.getElementById('mem-edit').value.endsWith('UNSAVED')"), true);
+  await app.evaluate("await window.ide.call('memory:read', 'repos/app.md'); await window.ide.call('memory:read', 'repos/app.md'); return 1;");
+  assert.deepEqual(await app.evaluate("const e = document.getElementById('mem-edit'); return { same: e.__kept === 1, kept: e.value.endsWith('UNSAVED') };"), { same: true, kept: true });
+
+  // Saved, the file is no longer edited: picking it again reads what a Worker wrote to it since.
+  await app.click('#mem-ins [data-action="mem-save"]');
+  await app.until("[...document.querySelectorAll('#toasts .toast')].some((x) => x.textContent.includes('Memory saved.'))", 'the saved toast');
+  await waitFor(() => fs.readFileSync(path.join(app.home, 'memory', 'repos', 'app.md'), 'utf8').endsWith('UNSAVED'), 'the saved file');
+  fs.writeFileSync(path.join(app.home, 'memory', 'repos', 'app.md'), '# app\n\n- written by a Worker\n');
+  await app.click('#mem-list .hit[data-id="repos/app.md"]');
+  await app.until("document.getElementById('mem-edit').value.includes('written by a Worker')", 'the file read again');
 
   // A hit is a Tab stop, and Enter opens its file.
   const hit = await app.evaluate("const h = document.querySelector('#mem-list .hit[data-id=\"repos/web.md\"]'); return { tab: h.tabIndex, role: h.getAttribute('role') };");

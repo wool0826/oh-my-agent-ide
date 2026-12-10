@@ -83,12 +83,12 @@ export function renderMemory() {
   // The editor of the open file stays as it is (its text, caret and scroll); only its buttons follow the text.
   const edit = ins.querySelector<HTMLTextAreaElement>('#mem-edit');
   const act = ins.querySelector<HTMLElement>('.ins-act');
-  if (edit && act && edit.dataset.id === ui.memSel && edit.value === ui.memText) {
+  if (edit && act && edit.dataset.id === ui.memSel && edit.value === ui.memText && edit.readOnly === !ui.memLoaded) {
     if (act.innerHTML !== acts) act.innerHTML = acts;
     return;
   }
   ins.innerHTML = `<div class="ins-h"><b role="heading" aria-level="2">${esc(ui.memSel)}</b></div>
-    <textarea class="inp memedit" id="mem-edit" data-id="${esc(ui.memSel)}" aria-label="${esc(ui.memSel)}" spellcheck="false">${esc(ui.memText)}</textarea>
+    <textarea class="inp memedit" id="mem-edit" data-id="${esc(ui.memSel)}" aria-label="${esc(ui.memSel)}" spellcheck="false"${ui.memLoaded ? '' : ' readonly'}>${esc(ui.memText)}</textarea>
     <div class="ins-act">${acts}</div>`;
 }
 

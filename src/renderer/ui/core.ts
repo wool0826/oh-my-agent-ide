@@ -160,6 +160,8 @@ export const ui = {
   /** The open memory file's text as it is in the editor, and whether it holds edits not saved yet. */
   memText: '' as string,
   memDirty: false,
+  /** The open file's text has come; the editor is read-only until then, so nothing typed is lost to the read. */
+  memLoaded: false,
   aaSel: null as string | null,
   /** The selected decision card in the inbox (it takes the keys), and the pending ids it was chosen among. */
   decSel: null as string | null,
