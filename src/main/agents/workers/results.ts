@@ -146,6 +146,12 @@ export function fail(m: WorkerManager, w: Worker, task: Task, text: string) {
   task.summary = stopped ? t(by === 'user' ? 'task.stoppedUser' : 'task.stoppedDispatcher') : oneLine(text || t('err.stopped'), 200);
   w.request = null;
   m.requestWakes.delete(task.id);
+  // What the turn was doing ends with it, as in finalize: a reopened task is not taken for a review or CI fix.
+  m.reviewing.delete(task.id);
+  m.ciFixing.delete(task.id);
+  m.followups.delete(task.id);
+  m.resultReminded.delete(task.id);
+  m.branchChecked.delete(task.id);
   if (stopped) {
     // A result, not an error: the user meant it. The Dispatcher hears it without a turn of its own.
     store.chat('result', t(by === 'user' ? 'ev.stopped' : 'ev.stoppedDispatcher', { id: w.id }), task.id).links = [];
