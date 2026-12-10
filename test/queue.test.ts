@@ -234,6 +234,12 @@ test('rerun: again keeps the request and its settings, without its Worker, PR or
   });
 });
 
+test('rerun: a plan-first task that ran on a Codex model runs again without plan_first (T-0322)', () => {
+  const x = task('T-9', { status: 'done', prompt: 'Fix it', planFirst: true });
+  assert.equal(rerunInput(x, 'again', 'gpt-5.5').plan_first, undefined);
+  assert.equal(rerunInput(x, 'again', 'claude-opus-5-5').plan_first, true);
+});
+
 test('rerun: copy asks for a new Worker, and the edited text replaces the request', () => {
   const r = rerunInput(task('T-9', { status: 'done', prompt: 'Old' }), 'copy', null, '  New request  ');
   assert.equal(r.new_worker, true);
