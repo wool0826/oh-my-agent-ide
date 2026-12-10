@@ -2283,7 +2283,7 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
     - The merge queue asks again, just before `gh pr merge`, whether the PR is still in line: the user may take it out while gh reads the repository.
     - A repository URL starting with "-" is refused, and `git clone` gets `--`. A name of only dots becomes "repo", so the clone cannot land in the repositories folder or its parent.
     - Cleanup pushes and cancels use `gitEnv()` (no sign-in prompt), the cleanup fetch has a 60-second limit, and a `taskkill` that cannot start falls back to killing the process instead of ending the app.
-392. **Files the app keeps growing have a limit, and a save that dies halfway leaves no half file** (T-0322; T-0319 audit S-4 to S-9, S-11).
+393. **Files the app keeps growing have a limit, and a save that dies halfway leaves no half file** (T-0322; T-0319 audit S-4 to S-9, S-11).
     - The next Worker number is raised past every Worker the state or the Worker log folder knows (`coverCounters`), so a state restored from an older backup does not hand out an id whose log already exists.
     - app.log moves to app.log.1 past 5 MB (the one before goes), and the diagnostics report reads only the last 512 KB of the app and crash logs, with the end of app.log.1 before a log that was just moved aside.
     - Self-answered questions: cleared ones go after 30 days and only the newest 300 are kept (`trimAutoAnswers`), on load and on each new one. A chat line whose answer went stays. Rejected: dropping cleared ones at once, since a correction still feeds the task's lesson card.
