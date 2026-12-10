@@ -5,6 +5,8 @@ export const en = {
   'bot.new': 'New bot',
   'bot.empty': 'No bots',
   'bot.st.paused': 'Paused',
+  'bot.st.approval': 'Script changed',
+  'bot.st.error': 'Script failing',
   'bot.st.needs': 'Needs you',
   'bot.st.working': 'Working',
   'bot.st.waiting': 'Waiting',
@@ -62,12 +64,17 @@ export const en = {
   'bot.err.taken': 'Another bot has this name.',
   'bot.err.repo': 'Pick a repository.',
   'bot.err.noTrigger': 'The bot has no trigger.',
+  'bot.watchRun': '{name}: watch finding',
+  'bot.err.secretName': 'A secret\'s name is upper-case letters, digits and "_".',
+  'bot.err.noCrypt': 'This computer offers no encryption, so the secret is not kept.',
 };
 
 export const ko: Record<keyof typeof en, string> = {
   'bot.new': '새 봇',
   'bot.empty': '봇 없음',
   'bot.st.paused': '일시 정지',
+  'bot.st.approval': '스크립트 변경됨',
+  'bot.st.error': '스크립트 실패',
   'bot.st.needs': '결정 필요',
   'bot.st.working': '작업 중',
   'bot.st.waiting': '대기',
@@ -122,4 +129,7 @@ export const ko: Record<keyof typeof en, string> = {
   'bot.err.taken': '같은 이름의 봇이 있습니다.',
   'bot.err.repo': '저장소를 골라 주세요.',
   'bot.err.noTrigger': '봇에 트리거가 없습니다.',
+  'bot.watchRun': '{name}: 감시 결과',
+  'bot.err.secretName': '비밀값 이름은 대문자, 숫자, "_"만 씁니다.',
+  'bot.err.noCrypt': '이 컴퓨터에서 암호화를 쓸 수 없어 비밀값을 저장하지 않았습니다.',
 };

@@ -2335,10 +2335,14 @@ a[data-action]:focus-visible { outline: var(--focus-outline); outline-offset: 1p
 #sec-away.arrive { animation: rise-in var(--dur-base) var(--ease-out); }
 /* Away mode's return digest (T-0316): what waits, then what was settled, each with who settled it. */
 #sec-awm .ins-h small { font-variant-numeric: tabular-nums; }
-.awm-gh { display: flex; align-items: center; gap: var(--space-6); min-height: var(--control-md); padding: 0 var(--space-8); font-size: var(--fs-caption); color: var(--text-secondary); }
+/* A group's head: one height with or without its button, in line with the rows' 12px edge; a hairline between groups,
+   and its first row close under it (T-0314). */
+.awm-gh { display: flex; align-items: center; gap: var(--space-6); min-height: calc(var(--control-sm) + var(--space-16)); padding: var(--space-8) var(--space-12); font-size: var(--fs-caption); color: var(--text-secondary); }
+.awm-gh:not(:first-child) { border-top: .5px solid var(--border-subtle); }
 .awm-gh > .sym, .awm-gh > svg { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
 .awm-gh .gap { flex: 1; }
 .mini.awm-row { gap: var(--space-2); }
+.awm-gh + .mini.awm-row { padding-top: var(--space-2); }
 .awm-row .awm-t { display: flex; align-items: center; gap: var(--space-6); min-width: 0; }
 .awm-row .awm-t b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: var(--fs-caption); font-weight: 500; }
 .awm-row .awm-t .pill { font-style: normal; }

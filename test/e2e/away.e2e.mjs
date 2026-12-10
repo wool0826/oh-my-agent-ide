@@ -69,6 +69,10 @@ flow('Away settles a plan, a worktree permission and a question; a force push wa
     open: d.querySelectorAll('.awm-row [data-action="open-worker"]').length,
   };`);
   assert.deepEqual(digest, { head: 'While you were away', groups: ['Waiting · 1', 'Handled · 3'], rows: 3, why: ['Fake judgment: the first option fits the task.'], open: 3 });
+  // Each group's head has room above and below, one height with its button or without, and starts at the rows' edge (T-0314).
+  const heads = await app.evaluate(`const d = document.querySelector('#sec-awm'); const x = (s) => d.querySelector(s).getBoundingClientRect().left;
+    return { h: [...d.querySelectorAll('.awm-gh')].map((g) => Math.round(g.getBoundingClientRect().height)), edge: Math.round(x('.awm-gh > svg') - x('.awm-row .pill')) };`);
+  assert.deepEqual(heads, { h: [40, 40], edge: 0 });
   // The waiting one opens in the decision tray, where it is answered as always.
   await app.click('#sec-awm [data-action="goto-decision"]');
   await app.until(`!!document.querySelector('${DEC}.sel')`, 'the held card selected');
