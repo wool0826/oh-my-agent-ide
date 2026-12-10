@@ -235,6 +235,9 @@ flow('a VS Code theme file is imported, checked, fixed, saved, applied, renamed,
   await app.click('#te [data-te="save"]');
   await app.until("return (async () => (await window.ide.call('state')).settings.customThemes[0].name === 'Night Renamed')()", 'the new name saved');
   await app.click('#te [data-te="back"]');
+  // The window's copy can be a state behind the saved one for a moment (an earlier push): the list is drawn again from
+  // it until it shows the new name, so the export below reads the renamed theme.
+  await app.until(`const ok = /Night Renamed/.test(document.querySelector('#tc-group .tc-row[data-id="${id}"]')?.textContent ?? ''); if (!ok) { const b = document.createElement('span'); b.dataset.action = 'acc-dismiss'; document.getElementById('sheet').append(b); b.dispatchEvent(new MouseEvent('click', { bubbles: true })); } return ok;`, 'the list showing the new name');
   // Exported as a VS Code theme file.
   await app.click(`#tc-group [data-te="export"][data-id="${id}"]`);
   await app.until("return (async () => (await window.ide.call('e2e:opened')).some(([c, f]) => c === 'theme:export' && f === 'Night-Renamed-color-theme.json'))()", 'the theme file written');
