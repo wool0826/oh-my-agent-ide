@@ -7,7 +7,10 @@ import type { Say } from './askWhy';
 import type { Key } from './i18n';
 import type { Bot, BotProposalRow, Task } from './types';
 
-/** Characters of each file a card keeps, before and after. */
+/** The builder's dry run as a permission card names it: it runs code nobody approved yet, so it asks (T-0321). */
+export const BOT_DRY_RUN_TOOL = 'mcp__oma__bot_dry_run';
+
+/** Characters of each file a card keeps, before and after; a proposal with a longer file is refused, not cut. */
 export const BOT_FILE_MAX = 20_000;
 /** Lines past which a file's diff is shown as all removed and all added. */
 const DIFF_LINES_MAX = 600;
