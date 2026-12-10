@@ -158,7 +158,11 @@ export const ui = {
   /** The query memHits answer, and how many hits it has in all (they load a page at a time). */
   memQ: '',
   memTotal: 0,
+  /** The open memory file's text as it is in the editor, and whether it holds edits not saved yet. */
   memText: '' as string,
+  memDirty: false,
+  /** The open file's text has come; the editor is read-only until then, so nothing typed is lost to the read. */
+  memLoaded: false,
   aaSel: null as string | null,
   /** The selected decision card in the inbox (it takes the keys), and the pending ids it was chosen among. */
   decSel: null as string | null,
@@ -989,7 +993,9 @@ function placePieces(th: HTMLElement, pieces: string[]) {
 /** A thread's scroll box with the space kept under it for the decision tray floating over its end (ui/tray.ts). */
 export function threadView(th: HTMLElement): ThreadView {
   const px = (name: string) => parseFloat(th.parentElement?.style.getPropertyValue(name) ?? '') || 0;
-  return { scrollHeight: th.scrollHeight, scrollTop: th.scrollTop, clientHeight: th.clientHeight, room: px('--tray-room'), tray: px('--tray-at') };
+  // With the dock open the thread keeps no room under its end (styles.css .dock-open > .thread) (T-0323).
+  const room = th.parentElement?.classList.contains('dock-open') ? 0 : px('--tray-room');
+  return { scrollHeight: th.scrollHeight, scrollTop: th.scrollTop, clientHeight: th.clientHeight, room, tray: px('--tray-at') };
 }
 
 /**

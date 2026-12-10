@@ -23,7 +23,7 @@ import { DISPATCHER_DRAFT, Drafts, parseDraft } from '../shared/drafts';
 import { readReply } from '../shared/reply';
 import { restoreScreen, type Screen, type View, type WorkerFilter } from '../shared/history';
 import { menuPlace } from '../shared/menu';
-import { addAuto, chatAll, cancelAddAuto, pickAutoField, addFiles, addMemo, editAuto, saveAuto, pasteFiles, askMemoDel, Box, checkAway, markSeen, olderChat, removeMemo, bindBranches, renderChat, renderChatInspector, renderChatTray, rootEl, renderChips, renderDispatcherStatus, tickDispatcher, saveSug, setAway, spendHtml, updateSendButton, visibleAutos, markDecision, decisionCard, tickDecisions } from './ui/chat';
+import { addAuto, chatAll, cancelAddAuto, pickAutoField, addFiles, addMemo, editAuto, saveAuto, pasteFiles, askMemoDel, Box, checkAway, markSeen, olderChat, removeMemo, bindBranches, renderChat, renderChatInspector, renderChatTray, rootEl, renderChips, renderDispatcherStatus, tickDispatcher, saveSug, setAway, spendHtml, updateSendButton, visibleAutos, markDecision, decisionCard, tickDecisions, forgetChatTray } from './ui/chat';
 import { closeShortcuts, openShortcuts, shortcutsOpen } from './ui/shortcuts';
 import { bindQueueDrag, moveTask, queueKeys, queueMenuHtml } from './ui/queue';
 import { bindBoard, boardKeys, pickBoardCol, renderBoard } from './ui/board';
@@ -51,7 +51,7 @@ import { addRepo, jira, loadJira, loadPreflight, refreshRepoSkills, renderRepos,
 import { copyStatus, toggleStatus } from './ui/status';
 import { voiceAction, voiceTermKey } from './ui/voiceSettings';
 import { bindThemeEdit } from './ui/themeEdit';
-import { applyFont, applyTheme, closeSettings, drawUpdate, filterPanes, glideAll, glideSoon, hostOnly, loadModels, markQuiet, openModelPicker, openSettings, openThemeList, openWorkspacePicker, pickSeg, previewFont, readSettingsForm, saveSettingsNow, saveSoon, showPane, syncAccRows, syncSlider, syncSoundRows, themeModeChanged } from './ui/settings';
+import { applyFont, applyTheme, closeSettings, closeSettingsAsk, drawUpdate, filterPanes, glideAll, glideSoon, hostOnly, loadModels, markQuiet, openModelPicker, openSettings, openThemeList, openWorkspacePicker, pickSeg, previewFont, readSettingsForm, saveSettingsNow, saveSoon, showPane, syncAccRows, syncSlider, syncSoundRows, themeModeChanged } from './ui/settings';
 import { drawTelegram, telegramAction, telegramChange } from './ui/telegram';
 import { renderSleep, setSleep } from './ui/sleep';
 import { awaySeen, closeAwayPop, popOpen as awayPopOpen, renderAway, setAwayHours, setAwayOn, setAwayRule, toggleAwayPop } from './ui/away';
@@ -81,7 +81,7 @@ import { bindTerm, hideTerm, newTermTab, openTerm, pickTermFolder, renderTerm, s
 import { clearPty, closeTab, closeTermFind, openTermFind, pty, ptyOn, restartTab, selectTab, termFindStep } from './ui/xterm';
 import { bindSide, closeSide, minimiseSide, openSide, pickSideFolder, pickSideModel, renderSide, setSideView, sideToDispatcher, sideToMemo, sq, toggleSide } from './ui/side';
 import { listRootOf, navItem, navItems, noteNav, rove, waitingStop } from './ui/panes';
-import { addDiffNote, archiveWorker, askRepoRemove, confirmCancel, confirmOk, olderLog, openCheckpoints, renderCancelDialog, renderComposerDecision, renderConfirmDialog, renderDiff, renderSession, renderWorkerInspector, renderWorkerList } from './ui/workers';
+import { addDiffNote, archiveWorker, askRepoRemove, confirmCancel, confirmOk, forgetWsTray, olderLog, openCheckpoints, renderCancelDialog, renderComposerDecision, renderConfirmDialog, renderDiff, renderSession, renderWorkerInspector, renderWorkerList } from './ui/workers';
 import { canStop } from '../shared/canStop';
 
 /** Closes the top layer, as Escape does: a popover or menu, the palette, a dialog, the Settings sheet, the find bar. */
@@ -108,6 +108,7 @@ function closeLayer(): boolean {
     return true;
   }
   if (ui.settingsShown && (ui.accRemove || ui.accMenu || ui.accRename)) { ui.accRemove = ui.accMenu = ui.accRename = null; openSettings(); return true; }
+  if (ui.settingsShown && closeSettingsAsk()) return true;
   if (ui.settingsShown) { closeSettings(); return true; }
   if (findOpen()) { closeFind(); return true; }
   return false;
@@ -396,10 +397,12 @@ async function clearOne(kind: 'result' | 'auto', id: string) {
  * drawer opens when the window is narrow) or in the asking Worker's own panel. With nothing waiting, a toast says so.
  */
 /** Away mode on or off by the user (T-0316). Turned off, the digest of what happened leads the inbox, which is shown. */
-async function switchAway(on: boolean) {
+async function switchAway(on: boolean, behind = false) {
   await setAwayOn(on);
   if (on) return;
   ui.insTab = 'inbox';
+  // Behind Settings or a dialog the screen stays as it is; the inbox leads with the digest when it shows.
+  if (behind) return;
   if (ui.insMin) togglePanel('ins');
   go({ view: 'chat' });
   renderChatInspector();
@@ -527,7 +530,7 @@ export async function act(el: HTMLElement, e: Event) {
     case 'dec-answer-it': if (id) { ui.decAsMessage.delete(id); renderComposerDecision(); $('#ws-input').focus(); } break;
     case 'memo-add': await addMemo(); break;
     case 'pick': await pick(el, e); break;
-    case 'open-chat': if (id && !(await jumpToChat(id))) toast(t('auto.runGone')); break;
+    case 'open-chat': if (id && (await jumpToChat(id)) === false) toast(t('auto.runGone')); break;
     case 'auto-add': await addAuto(); break;
     case 'auto-cancel': cancelAddAuto(); break;
     case 'auto-trig': case 'auto-repo': case 'auto-day': pickAutoField(el); break;
@@ -912,7 +915,17 @@ export async function act(el: HTMLElement, e: Event) {
     case 'answer': {
       if (el.closest('[data-dec]')) ui.decAnswered = { id, at: Date.now() };
       el.closest('.dec')?.querySelectorAll('button').forEach((b) => ((b as HTMLButtonElement).disabled = true));
-      await call('decision:answer', id, el.dataset.val);
+      const r = await tryCall('decision:answer', id, el.dataset.val);
+      if (!r.ok) {
+        toast(r.error, true);
+        // The card is drawn again with its buttons on: its html is what the trays last drew, so they forget it (T-0323).
+        if (ui.decAnswered?.id === id) ui.decAnswered = null;
+        forgetChatTray();
+        forgetWsTray();
+        renderChatInspector();
+        renderChatTray();
+        renderComposerDecision();
+      }
       break;
     }
     case 'answer-custom': {
@@ -928,10 +941,13 @@ export async function act(el: HTMLElement, e: Event) {
     }
     case 'plan-toggle': {
       if (!ui.planOpen.delete(id)) ui.planOpen.add(id);
-      // A card in the tray over the composer is drawn with it, not with the right sidebar (T-0254).
+      // A card in the tray over the composer is drawn with it, not with the right sidebar (T-0254); a Worker's tray too.
+      const box = el.closest<HTMLElement>('#chat-tray, #ws-tray, #chat-ins');
       renderChatInspector();
       renderChatTray();
-      document.querySelector<HTMLButtonElement>(`[data-action="plan-toggle"][data-id="${CSS.escape(id)}"]`)?.focus();
+      renderComposerDecision();
+      // The focus stays on the button pressed, not on the same card's in another tray.
+      (box ?? document).querySelector<HTMLButtonElement>(`[data-action="plan-toggle"][data-id="${CSS.escape(id)}"]`)?.focus();
       break;
     }
     case 'dec-fold': {
@@ -1109,12 +1125,15 @@ export async function act(el: HTMLElement, e: Event) {
     }
     case 'repo-remove': askRepoRemove(id); break;
     // Picking the open file again reads it again (a Worker may have changed it).
-    case 'mem-select': if (ui.memSel === id) void readMemFile(id); else go({ memSel: id }); break;
+    // Edits not saved yet are kept: the file is not read over them.
+    case 'mem-select': if (ui.memSel !== id) go({ memSel: id }); else if (!ui.memDirty) void readMemFile(id); break;
     case 'mem-sync': await call('memory:sync'); break;
     case 'mem-save': {
       if (!ui.memSel) return;
-      ui.memText = $<HTMLTextAreaElement>('#mem-edit').value;
-      await call('memory:write', ui.memSel, ui.memText);
+      const saved = ui.memText = $<HTMLTextAreaElement>('#mem-edit').value;
+      await call('memory:write', ui.memSel, saved);
+      // What was typed while it was being written stays an edit.
+      if (ui.memText === saved) ui.memDirty = false;
       toast(t('toast.memSaved'));
       void loadMemory();
       break;
@@ -1718,7 +1737,8 @@ export function init() {
     // Ctrl/Cmd+Shift+U: the usage popover, held open with the focus in it (T-0180), and closed again.
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'KeyU' && !ui.settingsShown && $('#dlg').hidden) { e.preventDefault(); toggleUsagePin(true); return; }
     // Ctrl/Cmd+Shift+A turns Away mode on or off (T-0316).
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'KeyA' && S) { e.preventDefault(); void switchAway(!S.away?.on); return; }
+    // Held down, it switches once; behind a layer it stays on the screen it is on.
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'KeyA' && S) { e.preventDefault(); if (!e.repeat) void switchAway(!S.away?.on, layerShown()); return; }
     // Ctrl/Cmd+U: the file dialog for the composer on screen, as its + button.
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyU' && $('#dlg').hidden && !shotOpen()) { const box = fileTarget(); if (box) { e.preventDefault(); pickFiles(box); return; } }
     // Ctrl/Cmd+Shift+E: publish the open Worker's work (item 12A). Only on its screen, with nothing else on top.
@@ -1745,14 +1765,22 @@ export function init() {
     }
     // A dialog that asks keeps the keyboard inside it: Tab goes round its own controls.
     if (e.key === 'Tab') {
-      // A dialog over the Settings sheet first, then the sheet itself (L14).
+      // An open list closes first, and Tab goes on from the control that opened it.
+      let from = document.activeElement as HTMLElement | null;
+      if (pop.el) {
+        if (pop.el.contains(from) && pop.owner?.isConnected) { from = pop.owner; from.focus(); }
+        closePop();
+      }
+      // A colour picker, then a dialog over the Settings sheet, then the sheet itself (L14).
       const shown = (d: HTMLElement) => !!d.getClientRects().length;
-      const dlg = [...document.querySelectorAll<HTMLElement>('.dlg[aria-modal="true"]')].find(shown) ?? [...document.querySelectorAll<HTMLElement>('#sheet[aria-modal="true"]')].find((d) => !d.hidden && shown(d));
+      const dlg = [...document.querySelectorAll<HTMLElement>('.cpick')].find(shown) ?? [...document.querySelectorAll<HTMLElement>('.dlg[aria-modal="true"]')].find(shown) ?? [...document.querySelectorAll<HTMLElement>('#sheet[aria-modal="true"]')].find((d) => !d.hidden && shown(d));
       if (dlg) {
         const stops = [...dlg.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex="0"]')].filter((x) => x.tabIndex >= 0 && shown(x));
-        const at = stops.indexOf(document.activeElement as HTMLElement);
+        const at = stops.indexOf(from as HTMLElement);
         e.preventDefault();
-        stops[(at + (e.shiftKey ? -1 : 1) + stops.length) % stops.length]?.focus();
+        // From outside it, Tab comes in at the first control and Shift+Tab at the last.
+        const to = at < 0 ? (e.shiftKey ? stops.length - 1 : 0) : (at + (e.shiftKey ? -1 : 1) + stops.length) % stops.length;
+        stops[to]?.focus();
         return;
       }
     }
@@ -2016,6 +2044,13 @@ export function init() {
     clearTimeout(memTimer);
     const q = (e.target as HTMLInputElement).value.trim();
     memTimer = window.setTimeout(() => void searchMem(q), 200);
+  });
+  // What is typed in the memory editor is the text the view draws again (a search, a page of hits).
+  $('#mem-ins').addEventListener('input', (e) => {
+    const box = e.target as HTMLTextAreaElement;
+    if (box.id !== 'mem-edit' || box.dataset.id !== ui.memSel) return;
+    ui.memText = box.value;
+    ui.memDirty = true;
   });
 
   // The main process sends the parts of the state that changed; the panels that read them are drawn again.

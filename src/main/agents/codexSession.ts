@@ -136,9 +136,14 @@ export class CodexSession {
   /** Aborted when the turn is interrupted or the session closes, so an open approval card does not outlive it. */
   private approvals = new AbortController();
 
-  async interrupt() {
+  /** Approval cards of a turn that is over (interrupted, ended, or its process died) are withdrawn. */
+  private dropApprovals() {
     this.approvals.abort();
     this.approvals = new AbortController();
+  }
+
+  async interrupt() {
+    this.dropApprovals();
     if (!this.sessionId || !this.turnId) return;
     try { await this.link.request('turn/interrupt', { threadId: this.sessionId, turnId: this.turnId }, 15_000); } catch { /* already finished */ }
   }
@@ -216,6 +221,7 @@ export class CodexSession {
       this.attached = false;
       this.detach = null;
       this.turnId = null;
+      this.dropApprovals();
       if (this.closed) return;
       this.busy = this.queue.length > 0;
       if (!this.busy) this.ev.onStatus?.('idle', '');
@@ -279,6 +285,7 @@ export class CodexSession {
 
   private endTurn(turn: { status?: string; error?: { message?: string; codexErrorInfo?: unknown } | null }) {
     this.turnId = null;
+    this.dropApprovals();
     const err = turn.error ? { message: String(turn.error.message ?? ''), info: turn.error.codexErrorInfo } : this.turnError;
     this.turnError = null;
     const said = this.turnText.length ? this.turnText[this.turnText.length - 1] : '';

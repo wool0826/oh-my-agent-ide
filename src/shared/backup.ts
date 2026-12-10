@@ -46,3 +46,17 @@ export function stateText(text: string | null): 'ok' | 'empty' | 'broken' {
     return 'broken';
   }
 }
+
+/**
+ * Where the settings of this launch come from, by what settings.json and its copy from the last good launch hold:
+ * the file; the copy when the file cannot be read; or, with no good copy either, the defaults with nothing written
+ * this launch (`readOnly`), so the accounts and tokens in the unreadable file are never written over. An empty file
+ * is what a crash mid-write leaves, so it counts as unreadable when a good copy exists. A file that is not there
+ * (`missing`) is a first run, or one the user removed to start over: defaults, written as usual.
+ */
+export function settingsFrom(file: 'ok' | 'empty' | 'broken' | 'missing', copy: 'ok' | 'empty' | 'broken'): 'file' | 'copy' | 'defaults' | 'readOnly' {
+  if (file === 'ok') return 'file';
+  if (file === 'missing') return 'defaults';
+  if (copy === 'ok') return 'copy';
+  return file === 'empty' ? 'defaults' : 'readOnly';
+}

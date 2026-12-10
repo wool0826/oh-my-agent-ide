@@ -766,3 +766,14 @@ flow('after a reload the side terminal finds its shells again, with what they pr
   await app.key('Enter', 'Enter', 13);
   await app.until(`window.__ptyText(${JSON.stringify(id)}).includes('after-reload')`, 'the line after the reload', 60_000);
 });
+
+flow("the dock's put-away button takes a new language while the dock is open (T-0323)", { env: { OMA_PTY: '0' } }, async (app) => {
+  await app.click('#chat-tm');
+  await app.until("!document.querySelector('#dock').hidden", 'the dock open');
+  const name = "const b = document.querySelector('#dock-hide'); return [b.getAttribute('aria-label'), b.dataset.tip];";
+  assert.deepEqual(await app.evaluate(name), ['Put away', 'Put away']);
+  await app.evaluate("await window.ide.call('settings:save', { language: 'ko' }); return 1;");
+  await app.until("document.querySelector('#dock-hide').getAttribute('aria-label') === '내리기'", 'the button named in Korean');
+  assert.deepEqual(await app.evaluate(name), ['내리기', '내리기']);
+  assert.equal(await app.evaluate("document.querySelector('#dock').hidden"), false);
+});

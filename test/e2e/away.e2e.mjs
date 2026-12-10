@@ -118,3 +118,26 @@ flow('Away keeps its length and rule choices, holds over a restart, and ends whe
   assert.equal(await app.evaluate("document.querySelector('#away-btn').classList.contains('on')"), false);
   assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#sec-awm .awm-gh b')].map((x) => x.textContent);"), ['Waiting · 0', 'Handled · 1']);
 });
+
+flow('Ctrl+Shift+A held down switches Away once, and turned off behind Settings leaves the screen as it is (T-0323)', {}, async (app) => {
+  const down = { code: 'KeyA', key: 'A', windowsVirtualKeyCode: 65, modifiers: 2 | 8 };
+  await app.cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...down });
+  await app.until("document.querySelector('#away-btn').classList.contains('on')", 'the window showing Away on');
+  // The key's repeats, each after the window knows it is on: none of them switches it back.
+  await app.evaluate("window.__keys = 0; document.addEventListener('keydown', (e) => { if (e.repeat) window.__keys++; }); return 1;");
+  for (let i = 1; i <= 3; i++) {
+    await app.cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...down, autoRepeat: true });
+    await app.until(`window.__keys === ${i}`, `repeat ${i}`);
+    await app.evaluate("await window.ide.call('state'); return 1;");
+  }
+  await app.cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...down });
+  assert.equal(await app.evaluate("return !!(await window.ide.call('state')).away?.on;"), true, 'the repeats did not switch it back');
+  assert.equal(await app.evaluate("document.querySelector('#away-btn').classList.contains('on')"), true);
+
+  await app.click('#views button[data-v="memory"]');
+  await app.click('[data-action="open-settings"]');
+  await app.until("!!document.getElementById('set-q')?.offsetParent", 'Settings');
+  await awayKey(app);
+  await app.until("window.ide.call('state').then((s) => !s.away?.on)", 'Away off');
+  assert.deepEqual(await app.evaluate("return { settings: !!document.getElementById('set-q')?.offsetParent, memory: !document.getElementById('mem-list').closest('[hidden]') && !!document.getElementById('mem-list').offsetParent };"), { settings: true, memory: true });
+});
