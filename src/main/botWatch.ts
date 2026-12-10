@@ -232,27 +232,48 @@ class BotWatches {
     if ('error' in pkg) throw new Error(pkg.error);
     const to = path.join(this.root(), '.proposals', key);
     fs.rmSync(to, { recursive: true, force: true });
-    fs.mkdirSync(to, { recursive: true });
-    for (const [name, body] of pkg.files) if (name !== GUIDE || body.length) fs.writeFileSync(path.join(to, name), body);
+    try {
+      fs.mkdirSync(to, { recursive: true });
+      for (const [name, body] of pkg.files) if (name !== GUIDE || body.length) fs.writeFileSync(path.join(to, name), body);
+    } catch (e) {
+      fs.rmSync(to, { recursive: true, force: true });
+      throw e;
+    }
     return to;
+  }
+
+  /** A staged copy's folder, when `dir` is one (bots/.proposals/<key>); what may be removed with its card. */
+  isStaged(dir: string): boolean {
+    return path.dirname(path.resolve(dir)) === path.join(this.root(), '.proposals');
+  }
+
+  /** Staged copies no open card names (left by a quit or a crash while a card waited). */
+  sweepStaged(keep: string[]) {
+    const at = path.join(this.root(), '.proposals');
+    let names: string[];
+    try { names = fs.readdirSync(at); } catch { return; }
+    const kept = new Set(keep.map((d) => path.resolve(d)));
+    for (const n of names) if (!kept.has(path.join(at, n))) fs.rmSync(path.join(at, n), { recursive: true, force: true });
   }
 
   /**
    * One run of a draft package for its builder (bot_dry_run): the same runner, limits and environment, in a folder of
-   * its own that goes afterwards. The secrets of `botId` that have a value go in; the output is compared with that
-   * bot's last one.
+   * its own that goes afterwards. The output is compared with the last one of `botId`, read from a copy. Its stored
+   * secrets go in only with `secrets` (a run the user starts from the card): code nobody approved yet never gets them
+   * from its builder.
    */
-  async trial(botId: string | null, dir: string): Promise<TrialRun | { error: string }> {
+  async trial(botId: string | null, dir: string, secrets: boolean): Promise<TrialRun | { error: string }> {
     const pkg = readPackage(dir);
     if ('error' in pkg) return { error: pkg.error };
     const m = pkg.manifest;
     const b = botId ? (store.data.bots ?? []).find((x) => x.id === botId) : undefined;
-    const values = b ? this.storedValues(b.id, m.secrets) : {};
+    const values = b && secrets ? this.storedValues(b.id, m.secrets) : {};
     const work = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-bot-trial-'));
     try {
       const stateDir = path.join(work, 'state');
       fs.mkdirSync(stateDir);
-      const prevFile = b ? path.join(this.dir(b.name), 'out', 'last.txt') : path.join(work, 'prev.txt');
+      const prevFile = path.join(work, 'prev.txt');
+      if (b) try { fs.copyFileSync(path.join(this.dir(b.name), 'out', 'last.txt'), prevFile); } catch { /* no run yet */ }
       const cmd = runtimeCommand(m.runtime, path.join(dir, m.script), { execPath: process.execPath, platform: process.platform, pwsh: process.platform === 'win32' ? findPwsh() : null });
       const env = scriptEnv(process.env, { ...cmd.env, ...(m.github ? ghVars() : {}), ...values, OMA_STATE: stateDir, OMA_PREV: prevFile, OMA_BOT: b?.name ?? 'trial' });
       const r = await runScript({ cmd: cmd.cmd, args: cmd.args, cwd: stateDir, env, timeoutMs: m.timeoutSec * 1000, maxBytes: m.maxOutputKb * 1024, secrets: Object.values(values) });

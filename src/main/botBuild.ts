@@ -31,8 +31,10 @@ export async function dryRun(w: Worker, task: Task | null, a: { dir?: unknown; b
   if (task?.role !== 'bot-builder') return notBuilder;
   const dir = draftDir(w, a.dir);
   if (!dir) return `No such folder: ${String(a.dir ?? '')}`;
-  const bot = typeof a.bot === 'string' && a.bot.trim() ? bots.list().find((b) => b.name === a.bot) ?? null : null;
-  const r = await botWatch.trial(bot?.id ?? null, dir);
+  const named = typeof a.bot === 'string' && a.bot.trim() ? a.bot.trim() : null;
+  const bot = named ? bots.list().find((b) => b.name === named) ?? null : null;
+  if (named && !bot) return `No bot has the name ${named}.`;
+  const r = await botWatch.trial(bot?.id ?? null, dir, false);
   return JSON.stringify(r, null, 2);
 }
 
@@ -51,12 +53,11 @@ export function makeProposal(dir: string, a: { name?: unknown; repo?: unknown; j
   const repo = typeof a.repo === 'string' ? store.repo(a.repo)?.name ?? a.repo : a.repo;
   const input = proposeInput({ ...a, repo }, bots.list(), store.data.repos.map((r) => r.name));
   if ('error' in input) return `Not proposed: ${PROPOSE_ERRORS[input.error]}`;
-  // One open proposal per bot: a newer one replaces it.
-  for (const d of store.data.decisions) if (d.source === 'bot' && d.status === 'pending' && d.bot?.name === input.name) withdraw(d.id);
   const prev = input.botId ? botWatch.approved(input.botId) : null;
-  const key = uid();
   let staged: string;
-  try { staged = botWatch.stage(dir, key); } catch (e) { return `Not proposed: ${(e as Error).message}`; }
+  try { staged = botWatch.stage(dir, uid()); } catch (e) { return `Not proposed: ${(e as Error).message}`; }
+  // One open proposal per bot: a newer one replaces it.
+  for (const d of store.data.decisions.filter((x) => x.source === 'bot' && x.status === 'pending' && x.bot?.name === input.name)) withdraw(d.id);
   const cut = (s: string) => (s.length > BOT_FILE_MAX ? `${s.slice(0, BOT_FILE_MAX)}\n…` : s);
   const kept = input.botId ? botWatch.secretNames(input.botId) : [];
   const version = botWatch.nextVersion(input.name);
@@ -86,17 +87,24 @@ const PROPOSE_ERRORS: Record<string, string> = {
 
 /** Approved: the bot (made now when it is new) gets the staged copy as its next version. Throws when it cannot. */
 function install(p: BotProposal): number {
-  let id = p.botId;
+  const id = p.botId;
   if (id && !bots.get(id)) throw new Error(t('err.noItem'));
-  if (!id) {
-    id = bots.add({ name: p.name, repo: p.repo, job: p.job, permission: 'auto', telegram: true, template: 'custom', triggers: [] }).id;
-    p.botId = id;
+  if (id) return botWatch.install(id, p.dir).version;
+  const made = bots.add({ name: p.name, repo: p.repo, job: p.job, permission: 'auto', telegram: true, template: 'custom', triggers: [] }).id;
+  try {
+    const v = botWatch.install(made, p.dir).version;
+    p.botId = made;
+    return v;
+  } catch (e) {
+    // Not half made: a bot with no script would take the name from the builder's next try.
+    bots.remove(made);
+    throw e;
   }
-  return botWatch.install(id, p.dir).version;
 }
 
 /** The answer to a proposal: installed or not, the staged copy goes, and the Worker hears it. */
 export function startBotBuild() {
+  botWatch.sweepStaged(store.data.decisions.filter((d) => d.source === 'bot' && d.status === 'pending' && d.bot).map((d) => d.bot!.dir));
   onDecisionSettled((d, answered) => {
     const p = d.bot;
     if (d.source !== 'bot' || !p) return;
@@ -104,7 +112,7 @@ export function startBotBuild() {
     if (approved) {
       try { p.installed = install(p); } catch (e) { p.error = (e as Error).message; log.warn('bot proposal not installed', p.name, p.error); }
     }
-    fs.rmSync(p.dir, { recursive: true, force: true });
+    if (botWatch.isStaged(p.dir)) fs.rmSync(p.dir, { recursive: true, force: true });
     store.changed();
     if (!answered || !d.workerId) return;
     const reason = approved || d.answer === DENY ? null : d.answer;
@@ -141,7 +149,7 @@ function proposal(id: string): BotProposal {
 /** A dry run of the proposed files from the card, as the builder's own. */
 export async function trialProposal(id: string) {
   const p = proposal(id);
-  return botWatch.trial(p.botId, p.dir);
+  return botWatch.trial(p.botId, p.dir, true);
 }
 
 /** The proposed files' folder. */
