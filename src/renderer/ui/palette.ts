@@ -18,7 +18,7 @@ import { closeSettings, openSettings } from './settings';
 import { openShortcuts } from './shortcuts';
 import { copyExport, openPublish, saveExport } from './exportMd';
 import { rerun, rerunnable } from './rerun';
-import { showLogLine } from './workers';
+import { jumpLive, newJump, showLogLine } from './workers';
 import { hideUsagePop, ms, togglePanel, workerIcon } from './sidebar';
 import { openSide } from './side';
 import { openTerm } from './terminal';
@@ -152,7 +152,7 @@ export function searchSaid(q: string) {
     cmdk.saidFor = query;
     cmdk.said = hits.map((h, i) => ({
       id: `said:${i}`, group: t('cmdk.said'), title: h.snippet, hint: `${h.where === 'chat' ? t('nav.chat') : h.where} · ${when(h.ts)}`, icon: sym('s-chat'), searchOnly: true,
-      run: () => (h.where === 'chat' ? void jumpToChat(h.id, query) : void jumpToWorker(h.where, query, Number(h.id))),
+      run: () => (h.where === 'chat' ? void chatHit(h.id, query) : void jumpToWorker(h.where, query, Number(h.id))),
     }));
     renderPalette(cmdk.q, true);
   })(), 180);
@@ -162,12 +162,15 @@ export function searchSaid(q: string) {
  * Shows the chat from a message on, loading older pages until it is there (at most 40), and marks what was searched
  * for in it: every match, with the first one in that message current and in the middle of the thread (find.ts).
  */
-export async function jumpToChat(id: string, query = ''): Promise<boolean> {
+export async function jumpToChat(id: string, query = ''): Promise<boolean | null> {
+  const n = newJump();
   go({ view: 'chat' });
   for (let i = 0; i < 40 && !chatAll().some((c) => c.id === id); i++) {
     const first = chatAll()[0]?.id;
     if (!first) break;
     const r = await call<{ items: ChatItem[]; more: boolean }>('chat:page', first, PAGE.chat);
+    // Another jump started, or the user went elsewhere, while the page came: null, and nothing is said (T-0323).
+    if (!jumpLive(n) || ui.view !== 'chat') return null;
     if (!r?.items.length) break;
     ui.chatOlder = [...r.items, ...ui.chatOlder];
   }
@@ -184,7 +187,10 @@ export async function jumpToChat(id: string, query = ''): Promise<boolean> {
   return true;
 }
 
-let workerJumps = 0;
+/** A chat search hit: the message, or a toast when it is no longer there (T-0323). */
+async function chatHit(id: string, query: string) {
+  if ((await jumpToChat(id, query)) === false) toast(t('marks.gone'), true);
+}
 
 /**
  * A Worker's conversation from line `line` of its log on (a search hit's id), loading older pages until it is there,
@@ -192,10 +198,10 @@ let workerJumps = 0;
  * longer there, which a toast says): the newest match.
  */
 export async function jumpToWorker(id: string, query: string, line = -1) {
-  const n = ++workerJumps;
-  const el = line >= 0 ? await showLogLine(id, line) : null;
-  // Another jump started while the pages loaded: that one is shown.
-  if (n !== workerJumps) return;
+  const n = newJump();
+  const el = line >= 0 ? await showLogLine(id, line, n) : null;
+  // Another jump started, or the user went elsewhere, while the pages loaded: nothing more is done.
+  if (el === 'left' || !jumpLive(n)) return;
   if (line >= 0 && !el) toast(t('marks.gone'), true);
   if (!el) go({ view: 'worker', wSel: id, wOpen: true, wTab: 'chat' });
   startFind('ws-thread', query, el ? `log:${line}` : '');

@@ -782,6 +782,8 @@ export function markDecision(id: string | null) {
     el.classList.toggle('sel', on);
     el.tabIndex = on ? 0 : -1;
     if (on) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current');
+    // A plan's risk badge is a Tab stop on the selected card only, as planCardHtml draws it (T-0323).
+    el.querySelectorAll<HTMLElement>('.pb-badge').forEach((b) => { if (on) b.removeAttribute('tabindex'); else b.tabIndex = -1; });
     // Selecting unclamps the card in place; its chevrons are measured again, its height may not change.
     el.querySelectorAll<HTMLElement>('[data-fit="clamp"]').forEach(fit);
     if (el.dataset.fit === 'clamp') fit(el);
@@ -959,6 +961,8 @@ export function trayHeadHtml(n: number, end = '') {
 
 /** What the Dispatcher's tray last drew, so a state change that leaves its cards alone does not draw them again. */
 let chatTrayDrawn = '';
+/** The next draw of the tray over the composer is a real one, even with the same html (an answer that failed, T-0323). */
+export const forgetChatTray = () => { chatTrayDrawn = ''; };
 
 /**
  * The tray over the Dispatcher's composer (T-0254, option C): every waiting decision, the selected one open, the
@@ -1061,8 +1065,10 @@ function planCardHtml(d: Decision, inWorker: boolean, p: { cls: string; open: bo
     ? `<div class="pb-sec"><div class="pb-lab">${t('plan.output')}</div><div class="pb-chips">${outs.map((o) => `<span class="pill"${pillTone('accent')}>${sym('s-check')}<span>${inline(o)}</span></span>`).join('')}</div></div>` : '';
   // The plan itself opens from its button, at the end of the card.
   const open = ui.planOpen.has(d.id);
-  const text = d.code && open ? `<div class="plan-md" id="${esc(d.id)}-md" data-scroll="plan-${esc(d.id)}">${md(d.code)}</div>` : '';
-  const textBtn = d.code ? iconBtn('s-doc', t('plan.text'), `data-action="plan-toggle" data-id="${d.id}" aria-expanded="${open}" aria-controls="${esc(d.id)}-md"`) : '';
+  // Its id carries the card's (dec- or wdec-), so the same plan in the chat's tray and a Worker's has two (T-0323).
+  const mdId = `${esc(p.id)}-md`;
+  const text = d.code && open ? `<div class="plan-md" id="${mdId}" data-scroll="plan-${esc(d.id)}">${md(d.code)}</div>` : '';
+  const textBtn = d.code ? iconBtn('s-doc', t('plan.text'), `data-action="plan-toggle" data-id="${d.id}" aria-expanded="${open}" aria-controls="${mdId}"`) : '';
   const body = how + out + text;
   const conv = d.workerId && !inWorker ? iconBtn('s-chat', t('plan.open'), `data-action="open-worker" data-id="${esc(d.workerId)}"`) : '';
   return `<div class="dec plan${p.cls}" id="${p.id}"${p.card}>
