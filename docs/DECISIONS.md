@@ -2170,8 +2170,12 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
     - Only the recommended option is `btn-primary`, with the outline `g-star` (pack A has no fills) labelled "Recommended"; a card with none fills no option. Before, the first option was always filled, which read as a recommendation it was not. Older cards and the CI "keep fixing?" card keep their order and now show no filled option.
     - Away mode's judge is told which option the asker recommends. Plans, permissions and compare picks have no recommended option and stay as they are.
     - Rejected: a recommended index (breaks when options are reordered or edited), and a text badge or sentence on the card (layout and the star carry it).
+373. **The Away digest's group heads have room above and below and line up with their rows** (T-0314; follows 361).
+    - Each head (Waiting, Handled) is 40px tall (`--control-sm` + `--space-16`) with or without its button, padded 8/12 like a `.mini` row, so its icon starts at the rows' 12px edge; before, it was 28px with an 8px edge, the button touched the card's top and the two heads stacked with no gap.
+    - A hairline separates the second group from the first, the same `.5px --border-subtle` the rows use; a group's first row comes 2px closer under its head so the head reads as part of its rows.
+    - Only spacing changed: same markup, words and order. Rejected: a gap or a second card between the groups (a layout change).
 
-373. **A dialog drawn again in place keeps still: `.opening` is only on for its first drawing** (T-0311).
+374. **A dialog drawn again in place keeps still: `.opening` is only on for its first drawing** (T-0311).
     - The bot dialog and the publish dialog set `#dlg.opening` when they open and never took it off, and every redraw replaces the dialog's markup, so a template picked, a trigger added or removed, a refused save or a publish played the fade and scale-in again: the dialog flickered. Both renders now drop `.opening` when their dialog is already on screen, as the skill and shot dialogs already did; the bot form also keeps its scroll position across a redraw.
     - Rejected: a timer that takes the class off after the opening (`palette.ts` does that), since a click inside the opening would still replay it; and redrawing only the changed fields, a larger change for the same result.
     - The bots and publish e2e flows check the computed `animationName` of the dialog after a redraw.
