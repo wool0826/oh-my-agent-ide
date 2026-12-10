@@ -1,0 +1,130 @@
+// Bot Home's Runs and Script tabs (T-0315, mock-up A): how a watch run reads in the table, the filter, the tabs a bot
+// has, the sidebar's mark for a bot in trouble, and when an earlier version may come back. ui/bots.ts draws them;
+// main/botWatch.ts keeps the runs and versions.
+
+import type { BotManifest, WatchRun } from './botWatch';
+import type { Bot } from './types';
+import type { BotState } from './bots';
+
+/** The Script tab's view of a bot's approved version: its files, the versions kept, and which secrets have a value. */
+export interface ScriptView {
+  version: number; sha256: string; at: string | null; manifest: BotManifest; files: { name: string; text: string }[];
+  versions: { v: number; at: string | null }[]; secrets: { name: string; set: boolean }[];
+}
+
+/** A run's output for its detail: as it came (cut for the window), and both sides of the comparison, normalized. */
+export interface RunOutput { out: string | null; before: string | null; after: string | null }
+
+export type RunKind = 'changed' | 'same' | 'fail';
+
+/** A run in a word: it failed, or its output changed from what the last analysis saw, or not. */
+export const runKind = (r: Pick<WatchRun, 'error' | 'changed'>): RunKind => (r.error ? 'fail' : r.changed ? 'changed' : 'same');
+
+export const RUN_FILTERS = ['all', 'changed', 'failed'] as const;
+export type RunFilter = typeof RUN_FILTERS[number];
+
+export function filterRuns<T extends Pick<WatchRun, 'error' | 'changed'>>(runs: readonly T[], f: RunFilter): T[] {
+  if (f === 'all') return [...runs];
+  const want: RunKind = f === 'failed' ? 'fail' : 'changed';
+  return runs.filter((r) => runKind(r) === want);
+}
+
+/** How many runs each filter shows. */
+export function runCounts(runs: readonly Pick<WatchRun, 'error' | 'changed'>[]): Record<RunFilter, number> {
+  const n = { all: runs.length, changed: 0, failed: 0 };
+  for (const r of runs) {
+    const k = runKind(r);
+    if (k === 'changed') n.changed++;
+    else if (k === 'fail') n.failed++;
+  }
+  return n;
+}
+
+/** The result column's words, by key: changed or same, or how it failed. */
+export type RunResult = 'changed' | 'same' | 'timeout' | 'exit' | 'spawn' | 'secret' | 'files' | 'io';
+
+export function runResult(r: Pick<WatchRun, 'error' | 'changed'>): RunResult {
+  switch (r.error) {
+    case null: return r.changed ? 'changed' : 'same';
+    case 'changed': case 'manifest': return 'files';
+    default: return r.error;
+  }
+}
+
+/** The analysis column: the task it made, the Dispatcher, why it waits (cooldown, the day's limit, or a hand-on that failed), or nothing. */
+export type RunAnalysis = { task: string } | { held: 'cooldown' | 'cap' | 'retry' } | 'dispatcher' | null;
+
+export function runAnalysis(r: Pick<WatchRun, 'analysis' | 'held' | 'changed' | 'error' | 'pending'>): RunAnalysis {
+  if (r.analysis === 'dispatcher') return 'dispatcher';
+  if (r.analysis) return { task: r.analysis };
+  if (r.held) return { held: r.held };
+  // Owed a look (changed, or an earlier finding still waits) but not handed on: tried again next run.
+  if (!r.error && (r.changed || r.pending)) return { held: 'retry' };
+  return null;
+}
+
+/** A run's time in seconds: one decimal under 10s. */
+export function runSecs(ms: number): string {
+  const s = ms / 1000;
+  return s < 10 ? `${s.toFixed(1)}s` : `${Math.round(s)}s`;
+}
+
+/** A size in B, KB or MB. */
+export function byteSize(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/** A run's output file in the bot's out folder (main/botWatch.ts names them by the run's time). */
+export const outStamp = (at: string) => at.replace(/[:.]/g, '-');
+
+/** Only a run's own ISO time names an output, so the window cannot reach another file of the folder. */
+export const isRunAt = (at: string) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/.test(at);
+
+/** The out folder's files to remove: all but those of the newest `keep` runs, a run's output and its base going together. */
+export function prunedOut(files: string[], keep: number): string[] {
+  const own = files.filter((f) => f !== 'last.txt' && f !== 'base.txt');
+  const run = (f: string) => f.replace(/(-base)?\.txt$/, '');
+  const runs = [...new Set(own.map(run))].sort();
+  const gone = new Set(runs.slice(0, Math.max(0, runs.length - keep)));
+  return own.filter((f) => gone.has(run(f)));
+}
+
+export const BOT_TABS = ['overview', 'runs', 'script'] as const;
+export type BotTab = typeof BOT_TABS[number];
+
+/** The tabs a bot's home has: a bot with a script has three; one without has its overview alone, with no tabs. */
+export function botTabs(bot: Pick<Bot, 'watch'>): BotTab[] {
+  return bot.watch ? [...BOT_TABS] : [];
+}
+
+/** The tab shown: the one picked when the bot has it, else the overview. */
+export function shownTab(bot: Pick<Bot, 'watch'>, picked: string | null | undefined): BotTab {
+  return botTabs(bot).includes(picked as BotTab) ? picked as BotTab : 'overview';
+}
+
+/** The sidebar's mark beside a bot's dot: a lock while its script changed since approval, an alert while it fails. */
+export function stateMark(st: BotState): 'lock' | 'alert' | null {
+  return st === 'approval' ? 'lock' : st === 'error' ? 'alert' : null;
+}
+
+export type RollbackError = 'current' | 'unknown' | 'changed';
+
+/**
+ * Whether version `v` may be approved again as the next version: not the one in use, one whose approval was kept,
+ * and its folder still hashing to what was approved then (an old folder edited since is not what the user approved).
+ */
+export function rollbackError(v: number, current: number, approved: Readonly<Record<string, { sha256: string }>>, digest: string | null): RollbackError | null {
+  if (v === current) return 'current';
+  const kept = approved[String(v)];
+  if (!kept) return 'unknown';
+  return digest === kept.sha256 ? null : 'changed';
+}
+
+/** A file's text as numbered lines for the Script tab's viewer; a final newline is not a line of its own. */
+export function numbered(text: string): { n: number; t: string }[] {
+  const l = text.replace(/\r\n/g, '\n').split('\n');
+  if (l.length > 1 && l.at(-1) === '') l.pop();
+  return l.map((t, i) => ({ n: i + 1, t }));
+}

@@ -13,6 +13,8 @@ import { dlgHead, tile } from './popup';
 import { layerClose, layerOpen } from './layer';
 import { segc, syncSegs } from './settings';
 import { go } from './history';
+import { keepTyping, tabsHtml } from './botTabs';
+import { stateMark } from '../../shared/botRuns';
 
 const STATE_KIND: Record<BotState, string> = { paused: 'idle', approval: 'ask', error: 'err', needs: 'ask', working: 'run', waiting: 'wait', idle: 'idle' };
 
@@ -29,10 +31,18 @@ function homes(): { bot: Bot; home: BotHome; state: BotState }[] {
 const dot = (st: BotState) => `<span class="bdot k-${STATE_KIND[st]}${st === 'paused' ? ' off' : ''}" aria-hidden="true"></span>`;
 const needsBadge = (n: number) => (n ? `<span class="badge ask" aria-label="${esc(t('bot.needsN', { n }))}">${n}</span>` : '');
 
-/** A bot's row, in the sidebar and in the view's list: its dot, name, repository and state, and how many wait for the user. */
+/** A lock while the bot's script changed since approval, an alert while it fails (T-0315). */
+function stateIcon(st: BotState) {
+  const m = stateMark(st);
+  if (!m) return '';
+  const label = esc(t(`bot.st.${st}` as Key));
+  return `<span class="bmark ${m === 'lock' ? 'warn' : 'bad'}" role="img" aria-label="${label}" data-tip="${label}">${sym(m === 'lock' ? 's-lock' : 's-alert')}</span>`;
+}
+
+/** A bot's row, in the sidebar and in the view's list: its dot, name, repository and state, a mark when its script is in trouble, and how many wait for the user. */
 function botRow(x: { bot: Bot; home: BotHome; state: BotState }, sel: boolean) {
   const small = `${x.bot.repo} · ${t(`bot.st.${x.state}` as Key)}`;
-  return `<div tabindex="0" role="button" class="row bot-row${sel ? ' sel' : ''}"${sel ? ' aria-current="true"' : ''} data-action="bot-open" data-id="${esc(x.bot.id)}">${dot(x.state)}<span class="t"><b>${esc(x.bot.name)}</b><small>${esc(small)}</small></span>${needsBadge(x.home.needs.length)}</div>`;
+  return `<div tabindex="0" role="button" class="row bot-row${sel ? ' sel' : ''}"${sel ? ' aria-current="true"' : ''} data-action="bot-open" data-id="${esc(x.bot.id)}">${dot(x.state)}<span class="t"><b>${esc(x.bot.name)}</b><small>${esc(small)}</small></span>${stateIcon(x.state)}${needsBadge(x.home.needs.length)}</div>`;
 }
 
 /** The sidebar's Bots section; none until a bot is made. */
@@ -94,8 +104,9 @@ function homeHtml(x: { bot: Bot; home: BotHome; state: BotState }) {
   const file = botMemoryFile(bot.name);
   const foot = `<footer class="bh-foot"><a tabindex="0" role="link" class="bh-mem" data-action="bot-memory" data-id="${esc(file)}" data-tip="${esc(t('bot.openMemory'))}">${sym('e-memory')}<span>${esc(file)}</span></a><span class="gap"></span>
     <span class="bh-n">${esc([t('bot.done', { n: c.done }), t('bot.failed', { n: c.failed }), t('bot.tasks', { n: c.total })].join(' · '))}</span></footer>`;
-  return `<section class="bot-home" aria-labelledby="bh-name">${head}<div class="bh-trigs">${trigs}</div>
-    <div class="bh-secs">${section('needs', t('ins.decisions'), 'ask', needs)}${section('waiting', t('bot.sec.waiting'), 'wait', waiting)}${section('progress', t('bot.sec.progress'), 'run', progress)}${section('planned', t('bot.sec.planned'), 'idle', planned)}</div>${foot}</section>`;
+  const overview = `<div class="bh-trigs">${trigs}</div>
+    <div class="bh-secs">${section('needs', t('ins.decisions'), 'ask', needs)}${section('waiting', t('bot.sec.waiting'), 'wait', waiting)}${section('progress', t('bot.sec.progress'), 'run', progress)}${section('planned', t('bot.sec.planned'), 'idle', planned)}</div>${foot}`;
+  return `<section class="bot-home" aria-labelledby="bh-name">${head}${tabsHtml(bot, overview, renderBots)}</section>`;
 }
 
 /** The Bots view: the list beside the selected bot's home; with none, the empty view and New bot. */
@@ -110,8 +121,14 @@ export function renderBots() {
   if (!all.some((x) => x.bot.id === ui.botSel)) ui.botSel = all[0].bot.id;
   const sel = all.find((x) => x.bot.id === ui.botSel)!;
   const plus = `<button type="button" class="btn btn-icon btn-sm btn-ghost" data-action="bot-new" aria-label="${esc(t('bot.new'))}" data-tip="${esc(t('bot.new'))}">${sym('s-plus')}</button>`;
+  // Bot Home keeps where it was scrolled to, and what is typed in a secret's field.
+  const top = main.querySelector('.bot-home')?.scrollTop ?? 0;
+  const typed = keepTyping(main);
   main.innerHTML = `<div class="bots"><nav class="bot-list" aria-labelledby="bl-h"><div class="bl-h"><b id="bl-h" role="heading" aria-level="1">${t('nav.bots')}</b><small>${all.length}</small><span class="gap"></span>${plus}</div>
     <div class="bl-rows">${all.map((x) => botRow(x, x.bot.id === sel.bot.id)).join('')}</div></nav>${homeHtml(sel)}</div>`;
+  const home = main.querySelector('.bot-home');
+  if (home && top) home.scrollTop = top;
+  typed();
 }
 
 /* ---------- the new-bot and settings dialog ---------- */
@@ -122,6 +139,8 @@ interface Dlg {
   /** The Builder tile (T-0315): a request for the bot builder instead of a template. */
   builder: boolean;
   request: string;
+  /** Fix with builder (T-0315): the bot whose script the builder task changes; the dialog asks for the request alone. */
+  fix: string | null;
   name: string;
   repo: string;
   job: string;
@@ -149,21 +168,35 @@ export function openBotDialog(id: string | null) {
   const b = id ? S!.bots.find((x) => x.id === id) : null;
   if (b) {
     dlg = {
-      id: b.id, template: b.template, builder: false, request: '', name: b.name, repo: b.repo, job: b.job, permission: b.permission, telegram: b.telegram, sure: false, err: '', busy: false,
+      id: b.id, template: b.template, builder: false, request: '', fix: null, name: b.name, repo: b.repo, job: b.job, permission: b.permission, telegram: b.telegram, sure: false, err: '', busy: false,
       triggers: botAutos(b, S!.automations).map((a) => ({ id: a.id, trigger: a.trigger, prompt: a.prompt, maxPerDay: a.maxPerDay ?? null })),
     };
   } else {
     const repo = (ui.repoSel && repoNames().includes(ui.repoSel) ? ui.repoSel : repoNames()[0]) ?? '';
     const tpl = BOT_TEMPLATES.ciWatch;
-    dlg = { id: null, template: 'ciWatch', builder: false, request: '', name: freeBotName(tpl.name, S!.bots), repo, job: tpl.job, permission: tpl.permission, telegram: true, triggers: templateTriggers('ciWatch', repo), sure: false, err: '', busy: false };
+    dlg = { id: null, template: 'ciWatch', builder: false, request: '', fix: null, name: freeBotName(tpl.name, S!.bots), repo, job: tpl.job, permission: tpl.permission, telegram: true, triggers: templateTriggers('ciWatch', repo), sure: false, err: '', busy: false };
   }
+  showDialog(b ? '#bd-job' : '#bd-name');
+}
+
+/** Fix with builder (T-0315): the builder dialog for the bot `id`, its repository fixed; the task gets the bot's version and failures. */
+export function openBuilderFor(id: string) {
+  if (!$('#dlg').hidden) return;
+  const b = S!.bots.find((x) => x.id === id);
+  if (!b) return;
+  dlg = { id: null, template: b.template, builder: true, request: '', fix: b.id, name: b.name, repo: b.repo, job: b.job, permission: b.permission, telegram: b.telegram, triggers: [], sure: false, err: '', busy: false };
+  showDialog('#bd-req');
+}
+
+function showDialog(focus: string) {
+  const root = $('#dlg');
   layerClose('bot', false);
   layerOpen('bot');
   root.dataset.key = 'bot';
   root.classList.add('opening');
   root.hidden = false;
   renderBotDialog();
-  root.querySelector<HTMLElement>(b ? '#bd-job' : '#bd-name')?.focus();
+  root.querySelector<HTMLElement>(focus)?.focus();
 }
 
 export function closeBotDialog() {
@@ -198,10 +231,10 @@ export function renderBotDialog() {
   const d = dlg;
   if (!d || !botDlgOpen()) return;
   const isNew = !d.id;
-  const tpls = isNew ? `<span class="bd-l" id="bd-tpl-l">${t('bot.template')}</span><div class="bd-tpls" role="radiogroup" aria-labelledby="bd-tpl-l">${TEMPLATE_IDS.map((id) =>
+  const tpls = isNew && !d.fix ? `<span class="bd-l" id="bd-tpl-l">${t('bot.template')}</span><div class="bd-tpls" role="radiogroup" aria-labelledby="bd-tpl-l">${TEMPLATE_IDS.map((id) =>
     `<button type="button" role="radio" class="bd-tpl" data-action="bot-tpl" data-v="${id}" aria-checked="${!d.builder && d.template === id}">${sym(id === 'custom' ? 's-plus' : TPL_ICON[id])}<span>${t(`bot.tpl.${id}` as Key)}</span></button>`).join('')}<button type="button" role="radio" class="bd-tpl" data-action="bot-tpl" data-v="builder" aria-checked="${d.builder}">${sym('s-sparkle')}<span>${t('bot.tpl.builder')}</span></button></div>` : '';
   const name = isNew ? `<label class="bd-l" for="bd-name">${t('bot.name')}</label><input class="inp" id="bd-name" value="${esc(d.name)}" spellcheck="false" autocomplete="off" maxlength="40">` : '';
-  const repo = `<span class="bd-l">${t('bot.repo')}</span><span class="bd-v"><button type="button" class="dd-btn" data-action="bot-repo" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(t('bot.repo'))}">${sym('e-repo')}<span>${esc(d.repo || '–')}</span>${sym('s-updown')}</button></span>`;
+  const repo = d.fix ? `<span class="bd-l">${t('bot.repo')}</span><span class="bd-v">${esc(d.repo)}</span>` : `<span class="bd-l">${t('bot.repo')}</span><span class="bd-v"><button type="button" class="dd-btn" data-action="bot-repo" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(t('bot.repo'))}">${sym('e-repo')}<span>${esc(d.repo || '–')}</span>${sym('s-updown')}</button></span>`;
   const job = `<label class="bd-l" for="bd-job">${t('bot.job')}</label><textarea class="inp" id="bd-job" rows="4">${esc(d.job)}</textarea>`;
   const request = `<label class="bd-l" for="bd-req">${t('bot.request')}</label><textarea class="inp" id="bd-req" rows="6">${esc(d.request)}</textarea>`;
   const add = `<button type="button" class="btn btn-icon btn-sm" data-action="bot-trig-add" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(t('bot.addTrigger'))}" data-tip="${esc(t('bot.addTrigger'))}">${sym('s-plus')}</button>`;
@@ -216,9 +249,9 @@ export function renderBotDialog() {
   if (drawn) root.classList.remove('opening');
   root.innerHTML = `<div class="dlg-back" data-action="bot-dlg-close"></div>
   <div class="dlg bot-dlg" role="dialog" aria-modal="true" aria-labelledby="bdlg-t">
-    ${dlgHead({ id: 'bdlg-t', title: isNew ? t('bot.new') : d.name, lead: tile('s-bot', 'acc'), close: 'bot-dlg-close' })}
+    ${dlgHead({ id: 'bdlg-t', title: d.fix ? `${d.name} · ${t('bot.fix')}` : isNew ? t('bot.new') : d.name, lead: tile(d.fix ? 's-sparkle' : 's-bot', 'acc'), close: 'bot-dlg-close' })}
     <div class="pp-bd"><div class="bd-form">${tpls}${d.builder ? `${repo}${request}` : `${name}${repo}${job}${trigs}${perm}${tg}`}</div>${err}</div>
-    <footer class="pp-ft dlg-btns">${remove}<span class="gap"></span><button type="button" class="btn" data-action="bot-dlg-close">${t('cancel')}</button><button type="button" class="btn btn-primary" data-action="bot-save"${d.busy ? ' disabled' : ''}>${t(isNew ? 'bot.create' : 'save')}</button></footer>
+    <footer class="pp-ft dlg-btns">${remove}<span class="gap"></span><button type="button" class="btn" data-action="bot-dlg-close">${t('cancel')}</button><button type="button" class="btn btn-primary" data-action="bot-save"${d.busy ? ' disabled' : ''}>${t(d.fix ? 'send' : isNew ? 'bot.create' : 'save')}</button></footer>
   </div>`;
   syncSegs(root);
   if (top) root.querySelector('.bot-dlg .pp-bd')!.scrollTop = top;
@@ -323,7 +356,7 @@ async function buildFromDialog(d: Dlg) {
   }
   d.busy = true;
   renderBotDialog();
-  const r = await tryCall<{ id: string; worker: string | null }>('bot:build', d.request, d.repo, null);
+  const r = await tryCall<{ id: string; worker: string | null }>('bot:build', d.request, d.repo, d.fix);
   if (dlg !== d) return;
   d.busy = false;
   if (!r.ok || !r.v) {

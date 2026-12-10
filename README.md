@@ -18,7 +18,7 @@ A desktop app where one Dispatcher hands your requests to Claude Code (and Codex
 - **Accounts and usage**: up to 4 accounts (Claude, and one ChatGPT through Codex), usage rings with reset times and forecasts.
 - **Memory**: Markdown memory in git with optional remote sync, search of past conversations, "Remember this?" suggestions.
 - **Tools**: `!` shell lines, a side terminal, side questions, a quick message box, voice input on your computer (whisper.cpp), automations on schedules and GitHub events, GitHub and Jira issues.
-- **Bots**: standing jobs on a repository (CI watch, PR review, release, issue triage) with their own memory file, fired by schedules and GitHub events, handing code work to Workers; a Bot Home per bot. A bot builder Worker can write a bot a script that watches on its own timer, approved on a card before it runs.
+- **Bots**: standing jobs on a repository (CI watch, PR review, release, issue triage) with their own memory file, fired by schedules and GitHub events, handing code work to Workers; a Bot Home per bot. A bot builder Worker can write a bot a script that watches on its own timer, approved on a card before it runs; its Runs and Script tabs show each run's change and the script's versions, secrets and rollback.
 - **Telegram**: optional bot for results and decisions on your phone.
 
 All features: [docs/features.md](docs/features.md).

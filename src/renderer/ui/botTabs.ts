@@ -1,0 +1,360 @@
+// Bot Home's tabs (T-0315, mock-up A) for a bot with a script: Overview (what bots.ts drew before), Runs (its watch's
+// runs, a filter, one run's diff, output and stderr) and Script (the version in use, earlier versions, secrets,
+// settings and files, a dry run). Rules are in shared/botRuns.ts; main/botWatch.ts keeps the runs and versions.
+
+import { analysesToday, type WatchRun } from '../../shared/botWatch';
+import { PROPOSAL_KEYS, manifestValue, settingLabel, shownValue } from '../../shared/botBuild';
+import {
+  RUN_FILTERS, botTabs, byteSize, filterRuns, numbered, runAnalysis, runCounts, runKind, runResult, runSecs, shownTab,
+  type BotTab, type RunFilter, type RunOutput, type ScriptView,
+} from '../../shared/botRuns';
+import { clockText, fullClockText } from '../../shared/clockText';
+import type { Bot } from '../../shared/types';
+import type { Key } from '../../shared/i18n';
+import { $, esc, locale, S, sym, t, toast, tryCall, ui } from './core';
+import { diffHtml, trialHtml, type Trial } from './botCard';
+
+/** Runs the Runs tab lists. */
+const RUNS_SHOWN = 100;
+
+type RunView = 'diff' | 'out' | 'stderr';
+
+/** What each bot's tabs show: the filter, the run open below the table, the file, the version compared, the secret typed, a rollback asked once. */
+interface TabState { filter: RunFilter; run: string | null; view: RunView; file: string | null; compare: number | null; secret: string | null; sure: number | null; trial?: Trial }
+const state = new Map<string, TabState>();
+const of = (id: string) => {
+  let s = state.get(id);
+  if (!s) state.set(id, s = { filter: 'all', run: null, view: 'out', file: null, compare: null, secret: null, sure: null });
+  return s;
+};
+
+/** Data fetched from main, kept while its key holds (a new run or version changes it); the old value shows while the new one loads. */
+interface Loaded<T> { key: string; v?: T; busy: boolean }
+const runsOf = new Map<string, Loaded<WatchRun[]>>();
+const scriptOf = new Map<string, Loaded<ScriptView | { error: string } | null>>();
+const outputs = new Map<string, RunOutput | 'loading'>();
+const versions = new Map<string, { name: string; text: string }[] | null | 'loading'>();
+/** Bumped after a secret is set or cleared: the Script tab reads its secrets again. */
+let secretsRev = 0;
+let redraw: () => void = () => {};
+
+function load<T>(c: Map<string, Loaded<T>>, id: string, key: string, fetch: () => Promise<{ ok: boolean; v?: T }>): Loaded<T> {
+  let e = c.get(id);
+  if (!e || e.key !== key) {
+    const mine: Loaded<T> = { key, v: e?.v, busy: true };
+    c.set(id, mine);
+    e = mine;
+    void fetch().then((r) => {
+      if (c.get(id) !== mine) return;
+      mine.busy = false;
+      if (r.ok) mine.v = r.v;
+      redraw();
+    });
+  }
+  return e;
+}
+
+const watchKey = (b: Bot) => { const w = b.watch!; return [w.version, w.sha256, w.lastRunAt, w.nextRunAt, w.fails, w.blocked, w.pending].join('|'); };
+const runsFor = (b: Bot) => load(runsOf, b.id, watchKey(b), () => tryCall<WatchRun[]>('bot:runs', b.id, RUNS_SHOWN)).v;
+const scriptFor = (b: Bot) => load(scriptOf, b.id, `${b.watch!.version}|${b.watch!.sha256}|${secretsRev}`, () => tryCall<ScriptView | { error: string } | null>('bot:script', b.id)).v;
+
+const clock = (at: string) => clockText(at, { locale: locale() });
+const fullClock = (at: string) => fullClockText(at, { locale: locale() });
+const iconBtn = (action: string, icon: string, label: string, attrs = '') =>
+  `<button type="button" class="btn btn-icon btn-sm btn-ghost" data-action="${action}" aria-label="${esc(label)}" data-tip="${esc(label)}"${attrs}>${sym(icon)}</button>`;
+const radios = (label: string, items: { action: string; id: string; v: string; on: boolean; html: string }[], cls = '') =>
+  `<span class="seg seg-s${cls && ` ${cls}`}" role="radiogroup" aria-label="${esc(label)}">${items.map((x) =>
+    `<button type="button" role="radio" data-action="${x.action}" data-id="${esc(x.id)}" data-v="${esc(x.v)}" aria-checked="${x.on}" tabindex="${x.on ? 0 : -1}">${x.html}</button>`).join('')}</span>`;
+const kv = (k: string, v: string, tip = '') => `<span class="bt-kv"${tip ? ` data-tip="${esc(tip)}"` : ''}><span>${esc(k)}</span><b>${esc(v)}</b></span>`;
+
+/**
+ * Bot Home below its header: the tabs and the picked one's panel for a bot with a script, else `overview` alone.
+ * `draw` draws the view again when something fetched arrives.
+ */
+export function tabsHtml(bot: Bot, overview: string, draw: () => void): string {
+  redraw = draw;
+  const tabs = botTabs(bot);
+  if (!tabs.length) return overview;
+  const cur = shownTab(bot, ui.botTab);
+  const runs = runsFor(bot);
+  const names: Record<BotTab, string> = { overview: t('bot.tab.overview'), runs: t('bot.tab.runs'), script: t('bot.tab.script') };
+  const small: Record<BotTab, string> = { overview: '', runs: runs ? String(runs.length) : '', script: `v${bot.watch!.version}` };
+  const bar = `<div class="bt-tabs" id="bh-tabs" role="tablist" aria-label="${esc(bot.name)}">${tabs.map((v) =>
+    `<button type="button" role="tab" id="bh-tabb-${v}" data-action="bot-tab" data-v="${v}" aria-selected="${v === cur}" aria-controls="bh-tab-${v}" tabindex="${v === cur ? 0 : -1}">${names[v]}${small[v] ? `<small>${esc(small[v])}</small>` : ''}</button>`).join('')}</div>`;
+  const body = cur === 'runs' ? runsHtml(bot, runs) : cur === 'script' ? scriptHtml(bot) : overview;
+  return `${bar}<div class="bt-panel" role="tabpanel" id="bh-tab-${cur}" aria-labelledby="bh-tabb-${cur}">${body}</div>`;
+}
+
+/* ---------- Runs ---------- */
+
+const KIND_DOT = { changed: 'run', same: 'idle', fail: 'err' } as const;
+
+function resultText(r: WatchRun): string {
+  const k = runResult(r);
+  return k === 'exit' ? t('bot.runs.r.exit', { code: r.exit ?? '–' }) : t(`bot.runs.r.${k}` as Key);
+}
+
+function analysisCell(r: WatchRun): string {
+  const a = runAnalysis(r);
+  if (!a) return '<span class="bt-dim">—</span>';
+  if (a === 'dispatcher') return esc(t('bot.runs.dispatcher'));
+  if ('held' in a) return `<span class="bt-warn">${esc(t(`bot.runs.h.${a.held}` as Key))}</span>`;
+  const task = S!.tasks.find((x) => x.id === a.task);
+  if (!task) return esc(a.task);
+  const open = task.workerId ? `data-action="open-worker" data-id="${esc(task.workerId)}"` : `data-action="open-queued" data-id="${esc(task.id)}"`;
+  return `<a tabindex="0" role="link" class="bt-link" ${open} data-tip="${esc(task.title)}">${esc(task.id)}</a>`;
+}
+
+function runsHtml(bot: Bot, runs: WatchRun[] | undefined): string {
+  if (!runs) return '<div class="bh-none" aria-busy="true">…</div>';
+  const s = of(bot.id);
+  const w = bot.watch!;
+  const n = runCounts(runs);
+  const filter = radios(t('bot.runs.filter'), RUN_FILTERS.map((f) => ({ action: 'bot-runs-f', id: bot.id, v: f, on: f === s.filter, html: `${esc(t(`bot.runs.f.${f}` as Key))}<small>${n[f]}</small>` })));
+  const sv = scriptFor(bot);
+  const max = sv && !('error' in sv) ? String(sv.manifest.maxAnalysesPerDay) : '–';
+  const next = bot.paused ? t('bot.st.paused') : w.blocked || !w.nextRunAt ? '—' : clock(w.nextRunAt);
+  const bar = `<div class="bt-bar">${filter}<span class="gap"></span>${kv(t('bot.runs.today'), `${analysesToday(w, new Date())} / ${max}`)}${kv(t('bot.runs.next'), next, w.nextRunAt && !bot.paused ? fullClock(w.nextRunAt) : '')}</div>`;
+  if (!runs.length) return `${bar}<div class="bh-none">${esc(t('bot.runs.none'))}</div>`;
+  const shown = filterRuns(runs, s.filter);
+  const head = ['at', 'result', 'ms', 'bytes', 'diff', 'analysis'].map((c) => `<span role="columnheader">${esc(t(`bot.runs.${c}` as Key))}</span>`).join('');
+  const rows = shown.map((r) => {
+    const sel = r.at === s.run;
+    const kind = runKind(r);
+    const diff = r.diff ? `<small class="add">+${r.diff.add}</small><small class="del">−${r.diff.del}</small>` : '<span class="bt-dim">—</span>';
+    const cut = r.truncated ? `<span class="bt-warn" role="img" aria-label="${esc(t('bot.runs.truncated'))}" data-tip="${esc(t('bot.runs.truncated'))}">${sym('s-alert')}</span>` : '';
+    return `<div role="row" tabindex="0" class="bt-row${sel ? ' sel' : ''}" aria-selected="${sel}" data-action="bot-run-pick" data-id="${esc(bot.id)}" data-v="${esc(r.at)}">
+      <span role="cell" data-tip="${esc(fullClock(r.at))}">${esc(clock(r.at))}</span><span role="cell" class="bt-res"><span class="bdot k-${KIND_DOT[kind]}" aria-hidden="true"></span>${esc(resultText(r))}</span>
+      <span role="cell" class="bt-num">${r.error && r.exit === null && !r.timedOut ? '—' : runSecs(r.ms)}</span><span role="cell" class="bt-num">${r.bytes || !r.error ? byteSize(r.bytes) : '—'}${cut}</span>
+      <span role="cell" class="bt-num">${diff}</span><span role="cell">${analysisCell(r)}</span></div>`;
+  }).join('');
+  const table = `<div class="bt-tbl" role="table" aria-label="${esc(t('bot.tab.runs'))}"><div role="row" class="bt-th">${head}</div>${rows || `<div class="bh-none">${esc(t('none'))}</div>`}</div>`;
+  const picked = runs.find((r) => r.at === s.run);
+  return `${bar}${table}${picked ? runDetail(bot, picked, s) : ''}`;
+}
+
+function runDetail(bot: Bot, r: WatchRun, s: TabState): string {
+  const key = `${bot.id}|${r.at}`;
+  let o = outputs.get(key);
+  if (!o) {
+    outputs.set(key, o = 'loading');
+    void tryCall<RunOutput>('bot:runOutput', bot.id, r.at).then((x) => { outputs.set(key, x.ok && x.v ? x.v : { out: null, before: null, after: null }); redraw(); });
+  }
+  const views = (['diff', 'out', 'stderr'] as const).map((v) => ({ action: 'bot-run-view', id: bot.id, v, on: v === s.view, html: esc(t(`bot.runs.v.${v}` as Key)) }));
+  const head = `<div class="bt-dh"><b data-tip="${esc(fullClock(r.at))}">${esc(clock(r.at))}</b>${radios(t('bot.runs.detail'), views)}<span class="gap"></span>${r.exit !== null ? kv(t('bot.runs.exitK'), String(r.exit)) : ''}
+    ${iconBtn('bot-folder', 's-folder', t('bot.runs.openOut'), ` data-id="${esc(bot.id)}" data-v="out"`)}${iconBtn('bot-run-close', 's-x', t('close'), ` data-id="${esc(bot.id)}"`)}</div>`;
+  let body: string;
+  if (s.view === 'stderr') body = r.stderr ? `<pre class="bc-out">${esc(r.stderr)}</pre>` : `<div class="bh-none">${esc(t('none'))}</div>`;
+  else if (o === 'loading') body = '<div class="bh-none" aria-busy="true">…</div>';
+  else if (o.out === null) body = `<div class="bh-none">${esc(t('bot.runs.gone'))}</div>`;
+  else if (s.view === 'out') body = `<pre class="bc-out">${esc(o.out)}</pre>`;
+  else body = `<pre class="bc-diff">${diffHtml(o.before, o.after ?? '')}</pre>`;
+  return `<section class="bt-detail" aria-label="${esc(fullClock(r.at))}">${head}${body}</section>`;
+}
+
+/** A row picked opens its detail on the part that tells most: the diff of a change, the error of a failure, else the output. */
+export function pickRun(id: string, at: string | undefined) {
+  if (!at) return;
+  const s = of(id);
+  if (s.run === at) { s.run = null; redraw(); return; }
+  s.run = at;
+  const r = runsOf.get(id)?.v?.find((x) => x.at === at);
+  s.view = r?.error ? 'stderr' : r?.changed ? 'diff' : 'out';
+  redraw();
+}
+
+/* ---------- Script ---------- */
+
+function scriptHtml(bot: Bot): string {
+  const v = scriptFor(bot);
+  const s = of(bot.id);
+  const fix = `<button type="button" class="btn btn-sm" data-action="bot-fix" data-id="${esc(bot.id)}">${sym('s-sparkle')}<span>${esc(t('bot.fix'))}</span></button>`;
+  if (v === undefined) return '<div class="bh-none" aria-busy="true">…</div>';
+  if (v === null) return `<div class="bh-none">${esc(t('none'))}</div>`;
+  if ('error' in v) return `<div class="bt-bar"><div class="bd-err" role="alert">${sym('s-alert')}<span>${esc(v.error)}</span></div><span class="gap"></span>${fix}</div>`;
+  const w = bot.watch!;
+  const pill = w.blocked
+    ? `<span class="pill" data-tone="warning">${sym('s-lock')}v${v.version} · ${esc(t('bot.st.approval'))}</span>`
+    : `<span class="pill" data-tone="success">${sym('s-check')}v${v.version} · ${esc(t('bot.approved'))}</span>`;
+  const trial = `<button type="button" class="btn btn-sm" data-action="bot-trial" data-id="${esc(bot.id)}"${s.trial === 'running' ? ' disabled' : ''}>${sym('s-play')}<span>${esc(t('bot.trial'))}</span></button>`;
+  const bar = `<div class="bt-bar">${pill}${v.at ? kv(t('bot.approvedAt'), clock(v.at), fullClock(v.at)) : ''}<span class="gap"></span>${trial}${fix}</div>`;
+
+  const vers = v.versions.map((x) => {
+    const cur = x.v === v.version;
+    const when = x.at ? `<small data-tip="${esc(fullClock(x.at))}">${esc(clock(x.at))}</small>` : '';
+    const tools = cur
+      ? `<span class="pill" data-tone="accent">${esc(t('bot.inUse'))}</span>`
+      : `${iconBtn('bot-compare', 's-code', t('bot.compare', { v: x.v }), ` data-id="${esc(bot.id)}" data-v="${x.v}" aria-pressed="${s.compare === x.v}"`)}${s.sure === x.v
+        ? `<button type="button" class="btn btn-sm btn-danger sure" data-action="bot-rollback" data-id="${esc(bot.id)}" data-v="${x.v}">${esc(t('bot.rollbackSure'))}</button>`
+        : iconBtn('bot-rollback', 's-undo', t('bot.rollback', { v: x.v }), ` data-id="${esc(bot.id)}" data-v="${x.v}"`)}`;
+    return `<div class="bt-li${cur ? ' cur' : ''}"><b>v${x.v}</b>${when}<span class="gap"></span>${tools}</div>`;
+  }).join('');
+  const setN = v.secrets.filter((x) => x.set).length;
+  const secs = v.secrets.map((x) => {
+    if (s.secret === x.name) {
+      return `<div class="bt-li bt-edit"><code>${esc(x.name)}</code><input class="inp" id="bs-val" type="password" autocomplete="off" spellcheck="false" aria-label="${esc(x.name)}" data-id="${esc(bot.id)}" data-v="${esc(x.name)}">
+        ${iconBtn('bot-secret-save', 's-check', t('save'), ` data-id="${esc(bot.id)}" data-v="${esc(x.name)}"`)}${iconBtn('bot-secret-cancel', 's-x', t('cancel'), ` data-id="${esc(bot.id)}"`)}</div>`;
+    }
+    const value = x.set ? '<span class="bt-dots" aria-hidden="true">••••</span>' : `<span class="bt-warn">${esc(t('bot.noValue'))}</span>`;
+    const edit = iconBtn('bot-secret-edit', x.set ? 's-pencil' : 's-plus', t(x.set ? 'bot.secret.change' : 'bot.secret.set', { name: x.name }), ` data-id="${esc(bot.id)}" data-v="${esc(x.name)}"`);
+    const clear = x.set ? iconBtn('bot-secret-clear', 's-trash', t('bot.secret.clear', { name: x.name }), ` data-id="${esc(bot.id)}" data-v="${esc(x.name)}"`) : '';
+    return `<div class="bt-li"><code>${esc(x.name)}</code>${value}<span class="gap"></span>${edit}${clear}</div>`;
+  }).join('');
+  const panel = (id: string, title: string, count: string, body: string) =>
+    `<section class="bt-box" aria-labelledby="bt-${id}"><h3 id="bt-${id}"><span>${esc(title)}</span>${count ? `<small>${esc(count)}</small>` : ''}</h3>${body}</section>`;
+  const left = `<div class="bt-col">${panel('vers', t('bot.versions'), String(v.versions.length), `<div class="bt-list">${vers}</div>`)}${v.secrets.length ? panel('secs', t('bot.k.secrets'), `${setN} / ${v.secrets.length}`, `<div class="bt-list">${secs}</div>`) : ''}</div>`;
+  const keys = PROPOSAL_KEYS.filter((k) => k !== 'secrets');
+  const settings = panel('set', t('bot.settingsK'), '', `<div class="kv bt-kvs">${keys.map((k) => `<span>${esc(settingLabel(t, k))}</span><span>${esc(shownValue(t, k, manifestValue(v.manifest, k)))}</span>`).join('')}</div>`);
+  return `${bar}${s.trial ? trialHtml(s.trial) : ''}<div class="bt-grid">${left}${settings}</div>${filesHtml(bot, v, s)}`;
+}
+
+function filesHtml(bot: Bot, v: ScriptView, s: TabState): string {
+  const cur = v.files.find((f) => f.name === s.file) ?? v.files.find((f) => f.name === v.manifest.script) ?? v.files[0];
+  if (!cur) return '';
+  let old: { name: string; text: string }[] | null | 'loading' | undefined;
+  if (s.compare !== null) {
+    const key = `${bot.id}|${s.compare}`;
+    old = versions.get(key);
+    if (old === undefined) {
+      versions.set(key, old = 'loading');
+      void tryCall<{ name: string; text: string }[] | null>('bot:version', bot.id, s.compare).then((x) => { versions.set(key, x.ok ? x.v ?? null : null); redraw(); });
+    }
+  }
+  const seg = radios(t('bot.files'), v.files.map((f) => ({ action: 'bot-file', id: bot.id, v: f.name, on: f === cur, html: esc(f.name) })), 'bt-files');
+  const vs = s.compare !== null
+    ? `<span class="pill" data-tone="accent">v${s.compare} → v${v.version}</span>${iconBtn('bot-compare', 's-x', t('close'), ` data-id="${esc(bot.id)}" data-v="${s.compare}"`)}`
+    : '';
+  const head = `<div class="bt-dh">${seg}<code class="bt-sha" data-tip="sha256 ${esc(v.sha256)}">${esc(v.sha256.slice(0, 12))}</code>${vs}<span class="gap"></span>${iconBtn('bot-folder', 's-folder', t('bot.openFiles'), ` data-id="${esc(bot.id)}" data-v="files"`)}</div>`;
+  let code: string;
+  if (old === 'loading') code = '<div class="bh-none" aria-busy="true">…</div>';
+  else if (old !== undefined) code = `<pre class="bc-diff">${diffHtml(old?.find((f) => f.name === cur.name)?.text ?? null, cur.text)}</pre>`;
+  else code = `<pre class="bc-diff bt-code">${numbered(cur.text).map((l) => `<span><i>${l.n}</i>${esc(l.t) || ' '}</span>`).join('')}</pre>`;
+  return `<section class="bt-box bt-filebox" aria-label="${esc(t('bot.files'))}">${head}${code}</section>`;
+}
+
+/* ---------- actions (app.ts) ---------- */
+
+export function pickTab(v: string | undefined) {
+  if (!v) return;
+  ui.botTab = v;
+  redraw();
+}
+
+export function setRunFilter(id: string, f: string | undefined) {
+  if (!(RUN_FILTERS as readonly string[]).includes(f ?? '')) return;
+  of(id).filter = f as RunFilter;
+  redraw();
+}
+
+export function setRunView(id: string, v: string | undefined) {
+  if (v !== 'diff' && v !== 'out' && v !== 'stderr') return;
+  of(id).view = v;
+  redraw();
+}
+
+export function closeRun(id: string) {
+  of(id).run = null;
+  redraw();
+}
+
+export function pickFile(id: string, name: string | undefined) {
+  of(id).file = name ?? null;
+  redraw();
+}
+
+/** Compare turns on for a version, or off when it was on. */
+export function toggleCompare(id: string, v: string | undefined) {
+  const s = of(id);
+  const n = Number(v);
+  s.compare = s.compare === n || !Number.isInteger(n) ? null : n;
+  redraw();
+}
+
+export async function openFolder(id: string, which: string | undefined) {
+  const dir = await tryCall<string | null>('bot:folder', id, which === 'out' ? 'out' : 'files');
+  if (dir.ok && dir.v) await tryCall('open:path', dir.v);
+  else if (!dir.ok) toast(dir.error, true);
+}
+
+export async function trialBot(id: string) {
+  const s = of(id);
+  if (s.trial === 'running') return;
+  s.trial = 'running';
+  redraw();
+  const r = await tryCall<Trial>('bot:trial', id);
+  s.trial = r.ok && r.v ? r.v : { error: r.ok ? '' : r.error };
+  redraw();
+}
+
+/** Rollback asks once more on its own button; the second press makes that version the next one. */
+export async function rollback(id: string, v: string | undefined) {
+  const s = of(id);
+  const n = Number(v);
+  if (!Number.isInteger(n)) return;
+  if (s.sure !== n) {
+    s.sure = n;
+    redraw();
+    $('#bots-main').querySelector<HTMLElement>(`[data-action="bot-rollback"][data-v="${n}"]`)?.focus();
+    return;
+  }
+  s.sure = null;
+  s.compare = null;
+  const b = S!.bots.find((x) => x.id === id);
+  const r = await tryCall('bot:rollback', id, n);
+  if (!r.ok) { toast(r.error, true); redraw(); return; }
+  if (b) toast(t('bot.rolledBack', { name: b.name, v: n }));
+}
+
+export function editSecret(id: string, name: string | undefined) {
+  of(id).secret = name ?? null;
+  redraw();
+  $('#bots-main').querySelector<HTMLInputElement>('#bs-val')?.focus();
+}
+
+export function cancelSecret(id: string) {
+  const s = of(id);
+  const name = s.secret;
+  s.secret = null;
+  redraw();
+  if (name) $('#bots-main').querySelector<HTMLElement>(`[data-action="bot-secret-edit"][data-v="${CSS.escape(name)}"]`)?.focus();
+}
+
+/** Saves what is typed (nothing typed keeps the value as it was), or clears the secret with `clear`. */
+export async function saveSecret(id: string, name: string | undefined, clear = false) {
+  if (!name) return;
+  const inp = $('#bots-main').querySelector<HTMLInputElement>('#bs-val');
+  const value = clear ? null : inp?.value ?? '';
+  if (!clear && !value) { cancelSecret(id); return; }
+  const r = await tryCall('bot:secret', id, name, value);
+  if (!r.ok) { toast(r.error, true); return; }
+  if (inp) inp.value = '';
+  of(id).secret = null;
+  secretsRev++;
+  redraw();
+}
+
+/**
+ * Before the view is drawn again: what is typed in a secret's field, and whether it had the focus; after, put back.
+ * A state push while the user types must not lose the value.
+ */
+export function keepTyping(root: HTMLElement): () => void {
+  const inp = root.querySelector<HTMLInputElement>('#bs-val');
+  if (!inp) return () => {};
+  const value = inp.value;
+  const focused = document.activeElement === inp;
+  return () => {
+    const again = root.querySelector<HTMLInputElement>('#bs-val');
+    if (!again) return;
+    again.value = value;
+    if (focused) again.focus();
+  };
+}
+
+/** Keys in a secret's field: Enter saves, Escape cancels. */
+export function secretKey(e: KeyboardEvent): boolean {
+  const el = e.target as HTMLInputElement;
+  if (el.id !== 'bs-val' || e.isComposing) return false;
+  if (e.key === 'Enter') { e.preventDefault(); void saveSecret(el.dataset.id!, el.dataset.v); return true; }
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelSecret(el.dataset.id!); return true; }
+  return false;
+}

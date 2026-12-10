@@ -28,7 +28,8 @@ import { closeShortcuts, openShortcuts, shortcutsOpen } from './ui/shortcuts';
 import { bindQueueDrag, moveTask, queueKeys, queueMenuHtml } from './ui/queue';
 import { bindBoard, boardKeys, pickBoardCol, renderBoard } from './ui/board';
 import { openCardFiles, pickCardFile, trialFromCard } from './ui/botCard';
-import { addBotTrigger, botDlgOpen, closeBotDialog, dropBotTrigger, openBot, openBotDialog, pickBotRepo, pickBotTemplate, removeBot, renderBots, runBot, saveBot } from './ui/bots';
+import { closeRun, cancelSecret, editSecret, openFolder as openBotFolder, pickFile, pickRun, pickTab, rollback, saveSecret, secretKey, setRunFilter, setRunView, toggleCompare, trialBot } from './ui/botTabs';
+import { addBotTrigger, botDlgOpen, closeBotDialog, dropBotTrigger, openBot, openBotDialog, openBuilderFor, pickBotRepo, pickBotTemplate, removeBot, renderBots, runBot, saveBot } from './ui/bots';
 import { copyRequest, leaveRerun, rerun, rerunInComposer, rerunMenuHtml, rerunnable } from './ui/rerun';
 import { closeShot, markBrokenShot, openShot, pickAxis, shotOpen, shotZoomKey, showShot, stepShot, wireShotZoom, zoomShot } from './ui/shotview';
 import { cardKey, keyAnswer } from '../shared/decisionView';
@@ -657,6 +658,22 @@ export async function act(el: HTMLElement, e: Event) {
     case 'bot-card-file': if (id) { pickCardFile(id, el.dataset.v); renderAll(true); } break;
     case 'bot-card-trial': if (id) await trialFromCard(id, () => renderAll(true)); break;
     case 'bot-card-files': if (id) await openCardFiles(id); break;
+    // Bot Home's tabs (T-0315): Runs (filter, a run's detail) and Script (dry run, builder, versions, secrets, files).
+    case 'bot-tab': pickTab(el.dataset.v); break;
+    case 'bot-runs-f': if (id) setRunFilter(id, el.dataset.v); break;
+    case 'bot-run-pick': if (id) pickRun(id, el.dataset.v); break;
+    case 'bot-run-view': if (id) setRunView(id, el.dataset.v); break;
+    case 'bot-run-close': if (id) closeRun(id); break;
+    case 'bot-folder': if (id) await openBotFolder(id, el.dataset.v); break;
+    case 'bot-trial': if (id) await trialBot(id); break;
+    case 'bot-fix': if (id) openBuilderFor(id); break;
+    case 'bot-compare': if (id) toggleCompare(id, el.dataset.v); break;
+    case 'bot-rollback': if (id) await rollback(id, el.dataset.v); break;
+    case 'bot-file': if (id) pickFile(id, el.dataset.v); break;
+    case 'bot-secret-edit': if (id) editSecret(id, el.dataset.v); break;
+    case 'bot-secret-cancel': if (id) cancelSecret(id); break;
+    case 'bot-secret-save': if (id) await saveSecret(id, el.dataset.v); break;
+    case 'bot-secret-clear': if (id) await saveSecret(id, el.dataset.v, true); break;
     // Two Workers side by side (item 15A).
     case 'open-beside': closeCtxMenu(); openBesideOf(id); break;
     case 'pane-close': closePaneOf(el.dataset.v === 'pair' ? 'pair' : 'sel'); break;
@@ -1737,6 +1754,7 @@ export function init() {
       }
     }
     if (popKeys(e)) return;
+    if (secretKey(e)) return;
     // A tab list or a group of choices is one Tab stop: ←/→, Home and End move in it and choose (↑/↓ too among choices).
     const set = !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && el.matches?.('button[role="tab"], button[role="radio"]') ? el.closest<HTMLElement>('[role="tablist"], [role="radiogroup"]') : null;
     if (set) {

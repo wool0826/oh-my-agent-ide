@@ -16,6 +16,8 @@ import {
   EVERY_MIN, FAILS_ERROR, analysisGate, analysisPrompt, checkManifest, countAnalysis, flagged, lineDiff, nextWatchRun, normalizeOutput,
   runtimeCommand, scriptEnv, scrubSecrets, shouldAnalyze, trimRuns, watchNote, type BotManifest, type WatchRun,
 } from '../shared/botWatch';
+import { diffCount, fileDiff } from '../shared/botBuild';
+import { isRunAt, outStamp, prunedOut, rollbackError, type RunOutput, type ScriptView } from '../shared/botRuns';
 import { writeLines } from './stateFiles';
 import type { Bot, BotWatch } from '../shared/types';
 
@@ -34,13 +36,17 @@ export interface TrialRun {
   stdout: string; stderr: string; json: boolean; missing: string[]; changed: boolean | null; analyze: boolean | null;
 }
 
+/** Characters of a run's output the window gets. */
+const OUTPUT_SHOW = 64_000;
+
 /** Characters of a trial's output its builder sees. */
 const TRIAL_SHOW = 8000;
 
 const MANIFEST = 'bot.json';
 const GUIDE = 'analyze.md';
 const VERSIONS_KEEP = 10;
-const OUT_KEEP = 20;
+const OUT_KEEP = 40;
+const APPROVED = 'versions.json';
 /** Scripts running at once, over all bots. */
 const AT_ONCE = 2;
 
@@ -164,10 +170,89 @@ class BotWatches {
     const to = this.verDir(b.name, version);
     fs.mkdirSync(to, { recursive: true });
     for (const [name, body] of pkg.files) if (name !== GUIDE || body.length) fs.writeFileSync(path.join(to, name), body);
-    for (const v of [...versions, version].slice(0, -VERSIONS_KEEP)) fs.rmSync(this.verDir(b.name, v), { recursive: true, force: true });
-    b.watch = { ...b.watch, version, sha256: folderDigest(to), nextRunAt: new Date().toISOString(), baseHash: null, fails: 0, blocked: false, pending: false };
+    const gone = [...versions, version].slice(0, -VERSIONS_KEEP);
+    for (const v of gone) fs.rmSync(this.verDir(b.name, v), { recursive: true, force: true });
+    const sha256 = folderDigest(to);
+    const at = new Date().toISOString();
+    // Each version's approval is kept by its folder, so an earlier one comes back only as it was approved.
+    const approved = this.approvals(b.name);
+    for (const v of gone) delete approved[String(v)];
+    approved[String(version)] = { sha256, at };
+    writeLines(path.join(this.dir(b.name), APPROVED), [JSON.stringify(approved, null, 2)]);
+    b.watch = { ...b.watch, version, sha256, nextRunAt: at, baseHash: null, fails: 0, blocked: false, pending: false };
     store.changed();
     return b.watch;
+  }
+
+  /** Approves version `v` again as the next version (a rollback), when its folder is still what was approved. */
+  rollback(id: string, v: number): BotWatch {
+    const b = (store.data.bots ?? []).find((x) => x.id === id);
+    if (!b?.watch) throw new Error(t('err.noItem'));
+    const dir = this.verDir(b.name, v);
+    let digest: string | null = null;
+    try { digest = folderDigest(dir); } catch { /* gone or unreadable */ }
+    const bad = rollbackError(v, b.watch.version, this.approvals(b.name), digest);
+    if (bad) throw new Error(t(`bot.err.rollback.${bad}`, { v }));
+    return this.install(id, dir);
+  }
+
+  /** The Script tab's view of the bot's approved version; null without a watch, its error when its files cannot be read. */
+  script(id: string): ScriptView | { error: string } | null {
+    const b = (store.data.bots ?? []).find((x) => x.id === id);
+    if (!b?.watch) return null;
+    const d = this.draft(this.verDir(b.name, b.watch.version));
+    if ('error' in d) return d;
+    const approved = this.approvals(b.name);
+    const set = new Set(this.secretNames(id));
+    return {
+      version: b.watch.version, sha256: b.watch.sha256, at: approved[String(b.watch.version)]?.at ?? null, manifest: d.manifest, files: d.files,
+      versions: this.versions(b.name).reverse().map((v) => ({ v, at: approved[String(v)]?.at ?? null })),
+      secrets: d.manifest.secrets.map((name) => ({ name, set: set.has(name) })),
+    };
+  }
+
+  /** The files of the bot's version `v`, to compare with the one in use; null when it is not kept. */
+  versionFiles(id: string, v: number): { name: string; text: string }[] | null {
+    const b = (store.data.bots ?? []).find((x) => x.id === id);
+    if (!b || !Number.isInteger(v) || v < 1) return null;
+    const d = this.draft(this.verDir(b.name, v));
+    return 'error' in d ? null : d.files;
+  }
+
+  /**
+   * The output of the run at `at`, and what it was compared with: what the last analysis saw when it changed (kept
+   * beside it), else the run before it. Outputs older than the ones kept are null.
+   */
+  runOutput(id: string, at: string): RunOutput {
+    const b = (store.data.bots ?? []).find((x) => x.id === id);
+    if (!b || !isRunAt(at)) return { out: null, before: null, after: null };
+    const outDir = path.join(this.dir(b.name), 'out');
+    const read = (f: string) => { try { return fs.readFileSync(path.join(outDir, f), 'utf8'); } catch { return null; } };
+    const out = read(`${outStamp(at)}.txt`);
+    if (out === null) return { out: null, before: null, after: null };
+    let base = read(`${outStamp(at)}-base.txt`);
+    if (base === null) {
+      const prev = this.runs(id, 500).find((r) => r.at < at && !r.error);
+      base = prev ? read(`${outStamp(prev.at)}.txt`) : null;
+    }
+    const ignore = this.approved(id)?.manifest.ignore ?? [];
+    return { out: out.slice(0, OUTPUT_SHOW), before: base === null ? null : normalizeOutput(base, ignore).text, after: normalizeOutput(out, ignore).text };
+  }
+
+  /** A folder of the bot for the file manager: its version in use, or its outputs. */
+  folder(id: string, which: 'files' | 'out'): string | null {
+    const b = (store.data.bots ?? []).find((x) => x.id === id);
+    if (!b?.watch) return null;
+    const dir = which === 'out' ? path.join(this.dir(b.name), 'out') : this.verDir(b.name, b.watch.version);
+    fs.mkdirSync(dir, { recursive: true });
+    return dir;
+  }
+
+  /** A dry run of the version in use, with its secrets (the Script tab's Dry run). */
+  async trialApproved(id: string): Promise<TrialRun | { error: string }> {
+    const b = (store.data.bots ?? []).find((x) => x.id === id);
+    if (!b?.watch) return { error: t('err.noItem') };
+    return this.trial(id, this.verDir(b.name, b.watch.version), true);
   }
 
   /** The bot's runs, newest first. */
@@ -293,6 +378,11 @@ class BotWatches {
     }
   }
 
+  /** Each kept version's approval (versions.json): its hash and when. */
+  private approvals(name: string): Record<string, { sha256: string; at: string }> {
+    try { return JSON.parse(fs.readFileSync(path.join(this.dir(name), APPROVED), 'utf8')) as Record<string, { sha256: string; at: string }>; } catch { return {}; }
+  }
+
   private versions(name: string): number[] {
     let names: string[] = [];
     try { names = fs.readdirSync(this.dir(name)); } catch { /* none yet */ }
@@ -393,26 +483,35 @@ class BotWatches {
     const out = r.stdout;
     const norm = normalizeOutput(out, m.ignore);
     const hash = sha256(norm.text);
-    const stamp = at.replace(/[:.]/g, '-');
+    const stamp = outStamp(at);
     const outFile = path.join(outDir, `${stamp}.txt`);
+    // What the last analysis saw, kept beside a changed output (its diff in Bot Home and the analysis).
+    const seen = path.join(outDir, `${stamp}-base.txt`);
     fs.writeFileSync(outFile, out);
     fs.writeFileSync(lastFile, out);
-    this.pruneOut(outDir);
     w.fails = 0;
     const changed = !!w.baseHash && hash !== w.baseHash;
+    let diff: WatchRun['diff'];
+    if (changed) {
+      const before = readText(baseFile);
+      fs.writeFileSync(seen, before);
+      diff = diffCount(fileDiff(normalizeOutput(before, m.ignore).text, norm.text));
+    }
+    this.pruneOut(outDir);
     let analysis: string | null = null;
+    let held: WatchRun['held'];
     if (!w.baseHash) {
       w.baseHash = hash;
       fs.writeFileSync(baseFile, out);
     } else if (shouldAnalyze(m.analyzeWhen, { base: w.baseHash, hash, flag: flagged(norm.json), pending: w.pending })) {
-      if (analysisGate(w, m, now) !== 'go') w.pending = true;
+      const gate = analysisGate(w, m, now);
+      if (gate !== 'go') { w.pending = true; held = gate; }
       else {
         const before = readText(baseFile);
-        const seen = path.join(outDir, `${stamp}-base.txt`);
-        fs.writeFileSync(seen, before);
+        if (!changed) fs.writeFileSync(seen, before);
         const x = { guide, diff: lineDiff(normalizeOutput(before, m.ignore).text, norm.text), outFile, baseFile: seen, why: m.analyzeWhen, truncated: r.truncated };
         analysis = await this.handOn(b, m, x);
-        if (gone()) return line({ ...got, exit: 0, hash, changed, analysis });
+        if (gone()) return line({ ...got, exit: 0, hash, changed, analysis, diff });
         if (analysis) {
           w.pending = false;
           w.baseHash = hash;
@@ -424,7 +523,7 @@ class BotWatches {
     } else w.pending = false; // back to what the last analysis saw: nothing is owed any more
     w.nextRunAt = nextWatchRun(m.every, 0, now);
     store.changed();
-    return line({ ...got, exit: 0, hash, changed, analysis });
+    return line({ ...got, exit: 0, hash, changed, analysis, diff, held });
   }
 
   /** Gives the finding to an analysis task or the Dispatcher; null when it could not (it is tried again next run). */
@@ -462,10 +561,9 @@ class BotWatches {
     } catch (e) { log.warn('bot watch history not written', (e as Error).message); }
   }
 
-  /** The newest outputs stay (last.txt and base.txt always). */
+  /** The outputs of the newest runs stay, each with its base (last.txt and base.txt always). */
   private pruneOut(dir: string) {
-    const files = fs.readdirSync(dir).filter((f) => f !== 'last.txt' && f !== 'base.txt').sort();
-    for (const f of files.slice(0, -OUT_KEEP)) fs.rmSync(path.join(dir, f), { force: true });
+    for (const f of prunedOut(fs.readdirSync(dir), OUT_KEEP)) fs.rmSync(path.join(dir, f), { force: true });
   }
 }
 
