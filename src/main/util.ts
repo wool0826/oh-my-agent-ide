@@ -96,8 +96,9 @@ export function debounce<T extends (...a: any[]) => void>(fn: T, ms: number): T 
   }) as T;
 }
 
+/** A folder name made of a name: "." or ".." would name the folder itself or its parent, so they become "repo". */
 export function slug(s: string) {
-  return s.toLowerCase().replace(/\.git$/, '').replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'repo';
+  return s.toLowerCase().replace(/\.git$/, '').replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/^\.+$/, '') || 'repo';
 }
 
 export function oneLine(s: string, max = 160) {

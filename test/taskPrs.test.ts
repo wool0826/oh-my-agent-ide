@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { extraPrs, keepPrStates, linkedPrs, prBase, taskPrs, type PrTask } from '../src/shared/taskPrs';
+import { EXTRA_MISSES_MAX, extraPrs, extrasToAsk, keepPrStates, linkedPrs, nextMisses, prBase, taskPrs, type PrTask } from '../src/shared/taskPrs';
 
 const G = 'https://github.com/o/r/pull/';
 const task = (id: string, o: Partial<PrTask> = {}): PrTask => ({ id, prUrl: null, prState: null, summary: null, links: [], ...o });
@@ -27,6 +27,21 @@ test('taskPrs: the monitor reads named PRs no task opened until they are merged 
   const b = task('T-2', { prUrl: `${G}8`, summary: `see ${G}11` });
   assert.deepEqual(extraPrs([a, b]), [`${G}11`, `${G}10`]);
   assert.deepEqual(extraPrs([a, b], 1), [`${G}11`]);
+});
+
+test('taskPrs: a named PR that keeps failing to read is asked for only in full rounds, and a read clears it (T-0322)', () => {
+  const a = 'https://ghe.other/o/r/pull/1';
+  const b = 'https://github.com/o/r/pull/2';
+  let misses = new Map<string, number>();
+  for (let i = 0; i < EXTRA_MISSES_MAX; i++) {
+    assert.deepEqual(extrasToAsk([a, b], misses, false), [a, b]);
+    misses = nextMisses(misses, [a, b], [a, b], new Set([b]));
+  }
+  assert.deepEqual(extrasToAsk([a, b], misses, false), [b]);
+  assert.deepEqual(extrasToAsk([a, b], misses, true), [a, b]);
+  assert.deepEqual([...nextMisses(misses, [b], [b], new Set())], [[b, 1]], 'a PR no longer named is forgotten');
+  misses = nextMisses(misses, [a, b], [a, b], new Set([a, b]));
+  assert.deepEqual([...misses], []);
 });
 
 test('taskPrs: a result card lists the PRs its own report named, not the other turns of the task', () => {

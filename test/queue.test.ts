@@ -79,6 +79,7 @@ test('queue: followers keep waiting when the task keeps an open PR', () => {
 test('queue: the Dispatcher reads what happened to each task', () => {
   assert.equal(describeCancel({ id: 'T-1', title: 'A', workerId: 'W-01', status: 'cancelled', followerOf: null, kept: null }), 'T-1 "A" cancelled');
   assert.equal(describeCancel({ id: 'T-2', title: 'B', workerId: 'W-01', status: 'cancelled', followerOf: 'T-1', kept: null }), 'T-2 "B" cancelled (it waited for T-1)');
+  assert.equal(describeCancel({ id: 'T-3', title: 'C', workerId: 'W-01', status: 'cancelled', followerOf: null, kept: { branch: 'b', commits: null, dirty: false, path: 'p' } }), 'T-3 "C" cancelled; branch b kept in p (commits could not be counted)');
   assert.equal(describeCancel({ id: 'T-3', title: 'C', workerId: 'W-01', status: 'pr_open', followerOf: null, kept: null }), 'T-3 "C" queued work dropped; the task stays pr_open and its PR stays open');
   assert.equal(
     describeCancel({ id: 'T-4', title: 'D', workerId: 'W-01', status: 'cancelled', followerOf: null, kept: { branch: 'agent/t-4', commits: 2, dirty: true, path: '/wt/W-01' } }),

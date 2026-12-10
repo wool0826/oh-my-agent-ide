@@ -131,8 +131,13 @@ async function firstFree(ports: number[]): Promise<number | null> {
 export function kill(proc: ChildProcess) {
   if (!proc.pid) return;
   try {
-    if (process.platform === 'win32') spawn('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { windowsHide: true });
-    else process.kill(-proc.pid, 'SIGTERM');
+    if (process.platform === 'win32') {
+      // taskkill that cannot start reports it later, as an event: without a listener it would end the app.
+      spawn('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { windowsHide: true }).on('error', (e) => {
+        log.warn('stopping a run failed', e.message);
+        try { proc.kill(); } catch { /* already gone */ }
+      });
+    } else process.kill(-proc.pid, 'SIGTERM');
   } catch (e) {
     log.warn('stopping a run failed', (e as Error).message);
     try { proc.kill(); } catch { /* already gone */ }

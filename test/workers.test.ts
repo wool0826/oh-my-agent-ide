@@ -1982,8 +1982,9 @@ test('T-0322 W-5: while GitHub is asked for a finished task\'s branch PR, a task
   workers.enqueue(x2, 'blocked');
   assert.deepEqual([x1.status, x1.workerId, x2.status, x2.workerId], ['blocked', null, 'blocked', null]);
   assert.equal(workers.binding.size, 0, 'no Worker is being made for them either');
-  // gh cannot tell here (no repository in this folder): they start once it answers, as before.
-  for (let i = 0; i < 300 && x1.status === 'blocked'; i++) await new Promise((r) => setTimeout(r, 20));
+  // gh cannot tell here (no repository in this folder): they start once it answers, as before. A CI runner's gh
+  // can take several seconds to give up, so the wait ends on the answer, with a cap far past it.
+  for (let i = 0; i < 1500 && x1.status === 'blocked'; i++) await new Promise((r) => setTimeout(r, 20));
   assert.notEqual(x1.status, 'blocked');
   assert.notEqual(x2.status, 'blocked');
 });
