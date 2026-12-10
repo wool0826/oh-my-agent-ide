@@ -409,7 +409,7 @@ const agents = (n: number, shells = 0) => ({ type: 'system', subtype: 'backgroun
   { task_id: 'wt', task_type: 'local_bash', description: 'live-update watcher', ambient: true },
 ] });
 
-const PLAN = '# Plan\nWHAT: Add the thing.\nHOW: Change one file.\nOUTPUT: A PR.\n\n## Steps\n1. Edit it.';
+const PLAN = '# Plan\nWHAT: Add the thing.\nHOW: Change one file.\nOUTPUT: A PR.\n\n## Steps\n### 1. Edit it\n- Files: a.ts\n- Change: the thing\n- Size: +10\n## Open questions\n- None';
 
 /** The Worker calls ExitPlanMode; resolves once the plan card is in the decision inbox (no card if the plan was sent back). */
 async function presentPlan(session: unknown, plan = PLAN) {
@@ -441,12 +441,16 @@ test('a plan-first turn that ends while its subagents run leaves the task open; 
   const { result, card } = await presentPlan(s);
   assert.equal(x.status, 'waiting');
   assert.deepEqual(card.summary, { what: 'Add the thing.', how: 'Change one file.', output: 'A PR.' });
+  assert.deepEqual(card.doc?.steps.map((st) => [st.title, st.files, st.change]), [['Edit it', ['a.ts'], 'the thing']]);
   answer(card.id, ALLOW);
   const r = (await result)!;
   assert.equal(r.behavior, 'allow');
   assert.deepEqual((r as { updatedPermissions?: unknown[] }).updatedPermissions, [{ type: 'setMode', mode: 'auto', destination: 'session' }]);
   assert.equal(s.cfg.permissionMode, 'auto');
   assert.equal(x.planApproved, true);
+  // The approved plan stays on the task when its decision is pruned.
+  assert.equal(x.plan?.text, PLAN);
+  assert.deepEqual(x.plan?.doc, card.doc);
   assert.equal(x.status, 'running');
   // Whatever the task message said ("plan only"), the Worker hears that this approval is the go-ahead.
   assert.match(sent.get(w.id)!.at(-1)!, /^\[Plan approved\] .*carry out the plan now in this session/);
@@ -638,6 +642,26 @@ test('a plan without its WHAT / HOW / OUTPUT lines is sent back once, then taken
   assert.equal(third.card.summary?.auto, undefined);
   answer(third.card.id, ALLOW);
   assert.equal((await third.result)!.behavior, 'allow');
+});
+
+test('a plan with its summary but without the Steps section is sent back once, then taken and shown from its text', async () => {
+  const w = addWorker({ sessionId: 'sid' });
+  const x = addTask(w, { planFirst: true });
+  assert.match(taskMessage(workers, w, x), /"## Steps", then for each step "### N\. <step title>" with the lines "- Files: ".*"## Open questions"/);
+  const s = workers.ensureSession(w)!;
+  const old = 'WHAT: Add it.\nHOW: One file.\nOUTPUT: A PR.\n\n## Steps\n1. Edit it.\n2. Test it.';
+  const first = await presentPlan(s, old);
+  assert.equal(first.card, undefined);
+  const msg = ((await first.result) as { message: string }).message;
+  assert.match(msg, /^The plan is missing its steps and sections\. .*"- Files: ".* present it again with ExitPlanMode\.$/);
+  assert.doesNotMatch(msg, /missing its summary/);
+  const second = await presentPlan(s, old);
+  assert.equal(second.card.doc, null);
+  assert.equal(second.card.summary?.auto, undefined);
+  answer(second.card.id, ALLOW);
+  assert.equal((await second.result)!.behavior, 'allow');
+  assert.equal(x.plan?.doc, null);
+  assert.equal(x.plan?.text, old);
 });
 
 test('a turn with more input queued behind it leaves the task to the turn that follows', () => {

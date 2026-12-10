@@ -174,6 +174,8 @@ export interface Task {
   /** The Worker plans in read-only mode first; the user approves the plan in the decision inbox. */
   planFirst?: boolean;
   planApproved?: boolean;
+  /** The plan as the user approved it; unset before T-0307 and on tasks without a plan. */
+  plan?: ApprovedPlan | null;
   /** Skills the Worker is told to use (shared/skills.ts): the user's picks, the repository's defaults, the Dispatcher's. */
   skills?: string[];
   /** Those of `skills` the Dispatcher added by itself, which the user did not pick. */
@@ -295,6 +297,8 @@ export interface Decision {
   answeredAt: string | null;
   /** plan: the plan's WHAT / HOW / OUTPUT lines, shown on the card above the collapsed plan. */
   summary?: PlanSummary | null;
+  /** plan: its steps, files, checks, scope and questions, when it is in the structured form; unset on older ones. */
+  doc?: PlanDoc | null;
   /** Why the user is asked (src/shared/askWhy.ts). The card, the sidebar row and the OS notification all show it. Unset on older decisions. */
   reason?: DecisionReason | null;
   /**
@@ -393,6 +397,42 @@ export interface PlanSummary {
   risk?: string;
   /** The Worker left the lines out even when asked; these were pulled from the plan text. */
   auto?: boolean;
+}
+
+/** Lines a plan expects to add and remove, as the Worker estimated them. */
+export interface PlanSize {
+  add: number;
+  del: number;
+}
+
+/** One step of a structured plan (`### N. title` under `## Steps`, src/shared/plan.ts planDoc). */
+export interface PlanStepDoc {
+  title: string;
+  files: string[];
+  change: string;
+  why: string;
+  test: string;
+  size: PlanSize | null;
+}
+
+/** A plan in the structured form Workers are told to write: its steps, and the lists under them. */
+export interface PlanDoc {
+  steps: PlanStepDoc[];
+  verify: string[];
+  outOfScope: string[];
+  questions: string[];
+  /** Every step's files, once each, in order. */
+  files: string[];
+  /** The steps' sizes added up; null when no step gives one. */
+  size: PlanSize | null;
+}
+
+/** The plan the user approved, kept on its task after the decision is pruned. */
+export interface ApprovedPlan {
+  text: string;
+  summary: PlanSummary | null;
+  doc: PlanDoc | null;
+  approvedAt: string;
 }
 
 /** Answer values for permission decisions. The renderer shows localized labels. */

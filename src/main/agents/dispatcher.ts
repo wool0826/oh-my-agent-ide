@@ -438,7 +438,9 @@ function boardTools(d: Dispatcher) {
         const task = store.task(a.task_id);
         if (!task) return fail('No such task.');
         const spend = task.spend ? { ...task.spend, note: SPEND_NOTE } : undefined;
-        return ok(JSON.stringify({ ...task, seenCommentIds: undefined, spend }, null, 2));
+        // The approved plan as its parsed steps; its whole text stays in the Worker's log.
+        const plan = task.plan ? { ...task.plan, text: undefined } : undefined;
+        return ok(JSON.stringify({ ...task, seenCommentIds: undefined, spend, plan }, null, 2));
       }),
       tool('compare_task', 'Give one code task to two new Workers on different models, so the user can compare the two attempts and pick one. Each attempt commits on its own branch without pushing or opening a PR; the user picks in the inbox, and only the picked one opens a PR. It uses twice the usage, so use it only when the user asks to compare approaches or models, or for a design question with more than one reasonable answer.', {
         title: z.string().describe('Short task name'),

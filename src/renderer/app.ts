@@ -921,6 +921,12 @@ export async function act(el: HTMLElement, e: Event) {
       const card = el.closest('.dec');
       if (fold === 'risk') { const list = card?.querySelector<HTMLElement>(':scope > .pb-risks'); if (list) list.hidden = !open; }
       if (fold === 'steps') el.closest('ol')?.setAttribute('data-open', String(open));
+      // One step of a structured plan: its files, change, reason and test under its row.
+      if (/^step\d+$/.test(fold)) {
+        const det = document.getElementById(el.getAttribute('aria-controls') ?? '');
+        if (det) det.hidden = !open;
+        el.closest('li')?.classList.toggle('on', open);
+      }
       if (fold === 'more') {
         card?.classList.toggle('open', open);
         const more = card?.querySelector<HTMLElement>(':scope > .more'); if (more) more.hidden = !open;

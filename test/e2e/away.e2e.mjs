@@ -35,7 +35,7 @@ flow('Away settles a plan, a worktree permission and a question; a force push wa
   await app.until("document.querySelector('#away-btn').classList.contains('on')", 'the indigo pill');
   assert.equal(await app.evaluate("document.querySelector('#away-btn .al').textContent"), 'Away');
 
-  await app.say(['@fake task - Tidy the notes', '@@fake plan WHAT: tidy the notes\\nHOW: one pass\\nOUTPUT: a notes folder',
+  await app.say(['@fake task - Tidy the notes', '@@fake plan WHAT: tidy the notes\\nHOW: one pass\\nOUTPUT: a notes folder\\n\\n## Steps\\n### 1. Tidy\\n- Files: notes.md\\n- Change: one pass',
     '@@fake permission mkdir -p out/notes', '@@fake ask Which file name? | notes.md | todo.md',
     '@@fake permission git push --force origin feature', '@@fake result Tidied the notes.'].join('\n'));
   // The force push is locked: its card is in the tray as usual.
