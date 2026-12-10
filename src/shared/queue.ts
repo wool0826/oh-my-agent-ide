@@ -218,7 +218,7 @@ export interface CancelReport {
   /** Cancelled because it waited (after_task_id) for this task. */
   followerOf: string | null;
   /** Its branch was kept because deleting it would lose work. */
-  kept: { branch: string; commits: number; dirty: boolean; path: string } | null;
+  kept: { branch: string; commits: number | null; dirty: boolean; path: string } | null;
 }
 
 /** One line for the Dispatcher (English, like every agent-facing text). */
@@ -227,7 +227,7 @@ export function describeCancel(r: CancelReport): string {
     ? `cancelled${r.followerOf ? ` (it waited for ${r.followerOf})` : ''}`
     : `queued work dropped; the task stays ${r.status}${r.status === 'pr_open' ? ' and its PR stays open' : ''}`;
   const kept = r.kept
-    ? `; branch ${r.kept.branch} kept in ${r.kept.path} (${[r.kept.commits ? `${r.kept.commits} commit(s)` : '', r.kept.dirty ? 'uncommitted changes' : ''].filter(Boolean).join(', ')})`
+    ? `; branch ${r.kept.branch} kept in ${r.kept.path} (${[r.kept.commits === null ? 'commits could not be counted' : r.kept.commits ? `${r.kept.commits} commit(s)` : '', r.kept.dirty ? 'uncommitted changes' : ''].filter(Boolean).join(', ')})`
     : '';
   return `${r.id} "${r.title}" ${what}${kept}`;
 }

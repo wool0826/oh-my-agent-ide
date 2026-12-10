@@ -2277,3 +2277,9 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
     - Voice: Settings opened mid-recording puts the draft back unless the Worker changed; Esc and Enter act on the recording only while the focus is in its composer.
     - With the dock open the thread keeps no room for the tray (the tray is under the dock), so a reader a little above the end is not pulled down; the dock's put-away button follows a language change.
     - Tests make a channel fail with the e2e hook `e2e:failNext` (main's `handle()` throws for the next call), since `window.ide` cannot be stubbed. Rejected: a renderer-side switch only tests could reach.
+394. **A branch or a PR the app cannot read is kept and does not slow the PR rounds; git gets no option from a URL or name** (T-0322; T-0319 audit P-1, P-4, P-6, P-8, P-9).
+    - A cancelled task's branch whose commits git cannot count (`rev-list` failed, such as a missing `origin/<default>`) holds work as far as cleanup knows: it is kept, with its own chat line and a "Kept" badge, rather than deleted as empty.
+    - A failed state read counts against the PR rounds only when the call held one of the tasks' own PRs; PRs a report names on a host gh cannot read are asked for only in full rounds after `EXTRA_MISSES_MAX` misses in a row (`shared/taskPrs.ts`). The count is not saved. Rejected: dropping them for good, since a sign-in later makes them readable.
+    - The merge queue asks again, just before `gh pr merge`, whether the PR is still in line: the user may take it out while gh reads the repository.
+    - A repository URL starting with "-" is refused, and `git clone` gets `--`. A name of only dots becomes "repo", so the clone cannot land in the repositories folder or its parent.
+    - Cleanup pushes and cancels use `gitEnv()` (no sign-in prompt), the cleanup fetch has a 60-second limit, and a `taskkill` that cannot start falls back to killing the process instead of ending the app.

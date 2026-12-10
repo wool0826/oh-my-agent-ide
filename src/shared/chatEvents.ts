@@ -108,7 +108,8 @@ export function evBadge(e: ChatEv): { key: string; vars: Record<string, string |
       case 'merged': return e.pr ? 'evb.mergedPr' : 'evb.merged';
       case 'closed': return e.pr ? 'evb.closedPr' : 'evb.closed';
       case 'failed': return e.max ? 'evb.failedAt' : 'evb.failed';
-      case 'kept': return e.alt ? 'evb.uncommitted' : 'evb.commits';
+      // No count: git could not compare the branch with the default branch (T-0322).
+      case 'kept': return e.alt ? 'evb.uncommitted' : e.n === undefined ? 'evb.kept' : 'evb.commits';
       case 'registered': return e.alt ? 'evb.local' : 'evb.registered';
       case 'replied': return e.alt ? 'evb.noReply' : 'evb.replied';
       case 'ci': return e.max ? 'evb.ci' : 'evb.ciFix';
@@ -124,7 +125,7 @@ export function evBadge(e: ChatEv): { key: string; vars: Record<string, string |
 
 /** The badge keys `evBadge` can give, so a test can check each has its words. */
 export const EV_BADGE_KEYS = [
-  'evb.mergedPr', 'evb.merged', 'evb.closedPr', 'evb.closed', 'evb.failedAt', 'evb.failed', 'evb.uncommitted', 'evb.commits',
+  'evb.mergedPr', 'evb.merged', 'evb.closedPr', 'evb.closed', 'evb.failedAt', 'evb.failed', 'evb.uncommitted', 'evb.commits', 'evb.kept',
   'evb.local', 'evb.registered', 'evb.noReply', 'evb.replied', 'evb.ci', 'evb.ciFix', 'evb.until', 'evb.limit', 'evb.idle',
   'evb.note', 'evb.compacted',
   ...(Object.keys(EV_KINDS) as EvKind[]).filter((k) => !['merged', 'closed', 'failed', 'kept', 'registered', 'replied', 'ci', 'limitPaused', 'limitHeld', 'stalled', 'compacted'].includes(k)).map((k) => `evb.${k}`),
