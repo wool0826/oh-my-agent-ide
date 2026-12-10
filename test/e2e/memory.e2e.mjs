@@ -1,6 +1,8 @@
 // End-to-end flows for the Memory view. Run with `npm run e2e`.
 import assert from 'node:assert/strict';
-import { flow } from './harness.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { flow, waitFor } from './harness.mjs';
 
 const notes = [
   '# app repository',
@@ -66,4 +68,42 @@ flow('saved lessons go into a skill PR: picked lessons, a cleaned name, one Work
   await app.evaluate("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); return 1;");
   await app.until("document.getElementById('dlg').hidden", 'closed with Esc');
   assert.equal(await app.evaluate("return (await window.ide.call('state')).tasks.filter((x) => x.title.startsWith('Add lessons')).length;"), 1);
+});
+
+flow('an edit not saved yet stays through a search, a hit of the same file and the keyboard on the hits (T-0323)', {
+  files: { 'memory/repos/app.md': '# app\n\n- original line\n', 'memory/repos/web.md': '# web\n\n- original web line\n' },
+}, async (app) => {
+  await app.click('#views button[data-v="memory"]');
+  await app.until("!!document.querySelector('#mem-list [data-id=\"repos/app.md\"]')", 'the notes in the list');
+  await app.click('#mem-list [data-id="repos/app.md"]');
+  await app.until("document.getElementById('mem-edit')?.value.includes('original line')", 'the file in the editor');
+  await app.evaluate("const e = document.getElementById('mem-edit'); e.focus(); e.setSelectionRange(e.value.length, e.value.length); return 1;");
+  await app.cdp('Input.insertText', { text: 'UNSAVED' });
+  await app.until("document.getElementById('mem-edit').value.endsWith('UNSAVED')", 'the typed text');
+
+  // A search draws the list again: the editor stays the same element, with its text and caret.
+  await app.evaluate("document.getElementById('mem-edit').__kept = 1; const q = document.getElementById('mem-q'); q.value = 'original'; q.dispatchEvent(new Event('input', { bubbles: true })); return 1;");
+  await app.until("document.querySelectorAll('#mem-list .hit').length === 2", 'the hits of both files');
+  assert.deepEqual(await app.evaluate("const e = document.getElementById('mem-edit'); return { same: e.__kept === 1, kept: e.value.endsWith('UNSAVED'), caret: e.selectionStart === e.value.length };"), { same: true, kept: true, caret: true });
+
+  // The hit of the open file does not read the file over the edit.
+  // Its read would land before two more round trips to the main process.
+  await app.click('#mem-list .hit[data-id="repos/app.md"]');
+  await app.evaluate("await window.ide.call('memory:read', 'repos/app.md'); await window.ide.call('memory:read', 'repos/app.md'); return 1;");
+  assert.deepEqual(await app.evaluate("const e = document.getElementById('mem-edit'); return { same: e.__kept === 1, kept: e.value.endsWith('UNSAVED') };"), { same: true, kept: true });
+
+  // Saved, the file is no longer edited: picking it again reads what a Worker wrote to it since.
+  await app.click('#mem-ins [data-action="mem-save"]');
+  await app.until("[...document.querySelectorAll('#toasts .toast')].some((x) => x.textContent.includes('Memory saved.'))", 'the saved toast');
+  await waitFor(() => fs.readFileSync(path.join(app.home, 'memory', 'repos', 'app.md'), 'utf8').endsWith('UNSAVED'), 'the saved file');
+  fs.writeFileSync(path.join(app.home, 'memory', 'repos', 'app.md'), '# app\n\n- written by a Worker\n');
+  await app.click('#mem-list .hit[data-id="repos/app.md"]');
+  await app.until("document.getElementById('mem-edit').value.includes('written by a Worker')", 'the file read again');
+
+  // A hit is a Tab stop, and Enter opens its file.
+  const hit = await app.evaluate("const h = document.querySelector('#mem-list .hit[data-id=\"repos/web.md\"]'); return { tab: h.tabIndex, role: h.getAttribute('role') };");
+  assert.deepEqual(hit, { tab: 0, role: 'button' });
+  await app.evaluate("document.querySelector('#mem-list .hit[data-id=\"repos/web.md\"]').focus(); return 1;");
+  await app.key('Enter', 'Enter', 13);
+  await app.until("document.getElementById('mem-edit')?.value.includes('original web line')", 'the other file opened with Enter');
 });

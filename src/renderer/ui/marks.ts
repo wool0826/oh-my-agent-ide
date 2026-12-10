@@ -3,6 +3,7 @@
 // The rules are in shared/bookmarks.ts; main keeps the list in bookmarks.jsonl (main/bookmarks.ts).
 import { bookmarkExcerpt, bookmarkKey, filterBookmarks, groupBookmarks, type Bookmark, type BookmarkWho } from '../../shared/bookmarks';
 import { $, call, esc, markReplyTarget, paged, S, sym, t, toast, ui, when } from './core';
+import { layersOpen } from './layer';
 import { jumpToChat } from './palette';
 import { jumpLive, newJump, showLogLine } from './workers';
 
@@ -155,7 +156,8 @@ export function bindMarks() {
     th.addEventListener('mouseleave', () => { over = null; });
   }
   document.addEventListener('keydown', (e) => {
-    if (e.code !== 'KeyB' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.isComposing || e.repeat) return;
+    // Not through a layer (a screenshot, Settings, the palette, a dialog) to the message behind it.
+    if (e.code !== 'KeyB' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.isComposing || e.repeat || layersOpen()) return;
     const focus = document.activeElement as HTMLElement | null;
     if (focus?.matches('input, textarea, [contenteditable], [contenteditable] *')) return;
     const inThread = (el: HTMLElement | null) => (el?.closest('#chat-thread, #ws-thread') ? el : null);

@@ -4,12 +4,14 @@ import { changedFiles } from '../../gitwork';
 import { t } from '../../i18n';
 import { log } from '../../log';
 import { remember } from '../../memory';
+import { cachedModels } from '../../models';
 import { suggestLesson } from '../memorySuggest';
 import { notifyTaskEnd } from '../../notify';
 import { tellRemote } from '../../remote/bridge';
 import { store } from '../../store';
 import { nowIso, oneLine } from '../../util';
 import { needsPlan, parseResult } from '../workerPrompt';
+import { plansFirst } from '../../../shared/models';
 import { pickTaskPr } from '../../../shared/prOwner';
 import { GO_ON_MSG, clip, noResultMsg } from '../workerText';
 import type { WorkerManager } from '../workers';
@@ -46,7 +48,8 @@ export function turnEnded(m: WorkerManager, w: Worker, text: string, isError: bo
   if (!task) { m.direct.delete(w.id); return; }
   // A plan-first task is not done before its plan is approved.
   // A stop for a plan or for the Dispatcher brings others in: what follows is not the user's turn alone.
-  if (needsPlan(task) && !isError) { m.direct.delete(w.id); return awaitPlan(m, w, task, text, background); }
+  // A Codex Worker cannot present one (create_task refuses that now; saved tasks from before finish as usual).
+  if (needsPlan(task) && !isError && plansFirst(w.model, cachedModels().models)) { m.direct.delete(w.id); return awaitPlan(m, w, task, text, background); }
   if (!isError) {
     const { reported, blocked } = parseResult(text, w.cwd);
     const s = m.sessions.get(w.id);
@@ -146,6 +149,12 @@ export function fail(m: WorkerManager, w: Worker, task: Task, text: string) {
   task.summary = stopped ? t(by === 'user' ? 'task.stoppedUser' : 'task.stoppedDispatcher') : oneLine(text || t('err.stopped'), 200);
   w.request = null;
   m.requestWakes.delete(task.id);
+  // What the turn was doing ends with it, as in finalize: a reopened task is not taken for a review or CI fix.
+  m.reviewing.delete(task.id);
+  m.ciFixing.delete(task.id);
+  m.followups.delete(task.id);
+  m.resultReminded.delete(task.id);
+  m.branchChecked.delete(task.id);
   if (stopped) {
     // A result, not an error: the user meant it. The Dispatcher hears it without a turn of its own.
     store.chat('result', t(by === 'user' ? 'ev.stopped' : 'ev.stoppedDispatcher', { id: w.id }), task.id).links = [];

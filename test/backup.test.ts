@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { backupDay, backupName, backupsNewestFirst, backupsToDrop, stateText } from '../src/shared/backup';
+import { backupDay, backupName, backupsNewestFirst, backupsToDrop, settingsFrom, stateText } from '../src/shared/backup';
 
 test('a backup is named for its local day', () => {
   assert.equal(backupName(new Date(2026, 10, 2, 23, 59)), 'state-2026-11-02.json');
@@ -40,4 +40,14 @@ test('a state file is broken only when it holds something that is not a JSON obj
   assert.equal(stateText('{"tasks":['), 'broken');
   assert.equal(stateText('[]'), 'broken');
   assert.equal(stateText('null'), 'broken');
+});
+
+test('an unreadable settings file gives way to its last good copy, or to defaults that are not written', () => {
+  assert.equal(settingsFrom('ok', 'broken'), 'file');
+  assert.equal(settingsFrom('missing', 'ok'), 'defaults');
+  assert.equal(settingsFrom('empty', 'ok'), 'copy');
+  assert.equal(settingsFrom('empty', 'empty'), 'defaults');
+  assert.equal(settingsFrom('broken', 'ok'), 'copy');
+  assert.equal(settingsFrom('broken', 'empty'), 'readOnly');
+  assert.equal(settingsFrom('broken', 'broken'), 'readOnly');
 });

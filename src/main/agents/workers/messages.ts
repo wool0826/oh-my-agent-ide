@@ -61,6 +61,15 @@ export function taskMessage(m: WorkerManager, w: Worker, task: Task) {
  */
 export function deliver(m: WorkerManager, w: Worker, s: WorkerSession, msgs: string[], task = m.currentTask(w)) {
   const out = [...(m.held.get(w.id) ?? []), ...msgs];
+  // Held messages that reopen the last task start work, as post() says: past the Worker limit they wait for a slot.
+  if (!task && out.some((msg) => !isNote(msg)) && !hasSlot(m, w)) {
+    const reopens = reopenLast(m, w);
+    if (reopens) {
+      m.held.set(w.id, out);
+      waitForSlot(m, w, reopens);
+      return;
+    }
+  }
   checkpoint(m, w, out[0] ?? task?.title ?? '');
   const paused = task?.status === 'queued';
   const slot = !!task && waitsForSlot(task);

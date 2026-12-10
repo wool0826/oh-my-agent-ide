@@ -15,6 +15,9 @@ export function layerOpen(name: string) {
   backs.set(name, el ? { el, sel: focusSelector(el.tagName, el.dataset) } : null);
 }
 
+/** A layer is open (any of them). */
+export const layersOpen = () => backs.size > 0;
+
 const shown = (x: HTMLElement) => x.isConnected && !!x.getClientRects().length;
 
 /**

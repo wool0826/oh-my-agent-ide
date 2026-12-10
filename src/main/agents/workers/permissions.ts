@@ -14,7 +14,7 @@ import { permissionPurpose, permissionReason } from '../../../shared/askWhy';
 import { needsGuess, permissionBrief, shellBrief } from '../../../shared/brief';
 import { guessWhy } from '../permissionGuess';
 import { type GrantScope, answerLabel, grantScope, hasGrant, permissionOptions, withGrant, withoutGrant } from '../../../shared/grants';
-import { workerDecisions } from '../../../shared/inbox';
+import { turnDecisions } from '../../../shared/inbox';
 import { withPermission } from '../../../shared/retro';
 import { shellOf } from '../../../shared/shellWords';
 import { setStatus } from '../../../shared/taskStatus';
@@ -127,9 +127,9 @@ export function awaitDecision(m: WorkerManager, w: Worker, task: Task | null): W
   return prev;
 }
 
-/** A decision was answered or withdrawn: back to work, unless another one of this Worker's is still open. */
+/** A decision was answered or withdrawn: back to work, unless another card holding up this Worker's turn is still open. */
 export function decided(m: WorkerManager, w: Worker, task: Task | null, prev: WorkerStatus) {
-  if (!workerDecisions(store.data.decisions, w.id).length) {
+  if (!turnDecisions(store.data.decisions, w.id).length) {
     if (w.status === 'waiting') w.status = prev === 'waiting' ? 'running' : prev;
     if (task && task.status === 'waiting') setStatus(task, 'running');
   }

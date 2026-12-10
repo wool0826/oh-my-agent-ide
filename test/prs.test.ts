@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { adoptSeen, byPr, isBot, parsePages, prBusy, prKey, prsInReview, prsToWatch } from '../src/shared/prs';
+import { adoptSeen, byPr, isBot, keepAfterSettle, parsePages, prBusy, prKey, prsInReview, prsToWatch } from '../src/shared/prs';
 import type { Task } from '../src/shared/types';
 
 const PR17 = 'https://github.com/wool0826/oh-my-agent-ide/pull/17';
@@ -107,4 +107,11 @@ test('parsePages: one array per page from gh api --paginate, back to back; null 
 test('isBot: "[bot]" logins and type Bot from REST, and bare app names from gh pr view', () => {
   for (const [login, type] of [['dependabot[bot]', null], ['ci-helper', 'Bot'], ['github-actions', null], ['Codecov', undefined]] as const) assert.ok(isBot(login, type), login);
   for (const login of ['octocat', 'robot-reviewer', 'botanist']) assert.ok(!isBot(login, 'User'), login);
+});
+
+test('prs: a branch whose cleanup waited for a turn is kept when that turn added commits or changes', () => {
+  assert.equal(keepAfterSettle({ commits: 0, dirty: false }), false);
+  assert.equal(keepAfterSettle({ commits: 2, dirty: false }), true);
+  assert.equal(keepAfterSettle({ commits: 0, dirty: true }), true);
+  assert.equal(keepAfterSettle({ commits: null, dirty: false }), true);
 });

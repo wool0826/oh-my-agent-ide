@@ -75,6 +75,8 @@ export function waitFor(id: string, signal?: AbortSignal): Promise<string> {
 export function answer(id: string, ans: string, late = true) {
   const d = store.data.decisions.find((x) => x.id === id);
   if (!d || d.status !== 'pending') return null;
+  // The user answered while the Dispatcher was still judging it for Away: the answer is theirs (its late judgment is dropped).
+  if (d.away?.judging) d.away = null;
   d.status = 'answered';
   d.answer = ans;
   d.answeredAt = nowIso();
