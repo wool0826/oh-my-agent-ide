@@ -48,6 +48,7 @@ export function show(to: Screen, from: Screen) {
   if (to.wTab === 'changes' && to.wSel && (from.wTab !== 'changes' || from.wSel !== to.wSel) && !shown) ui.diffs.delete(to.wSel);
   if (to.memSel !== from.memSel) {
     ui.memText = '';
+    ui.memDirty = false;
     if (to.memSel) void readMemFile(to.memSel);
   }
   setView(to.view);
@@ -57,7 +58,7 @@ export function show(to: Screen, from: Screen) {
 
 export async function readMemFile(id: string) {
   const text = await call<string>('memory:read', id);
-  if (ui.memSel === id) { ui.memText = text ?? ''; renderMemory(); }
+  if (ui.memSel === id && !ui.memDirty) { ui.memText = text ?? ''; renderMemory(); }
 }
 
 /** What a saved screen looks like now: a removed repository is deselected; a Worker that is gone too, and its conversation dropped. */

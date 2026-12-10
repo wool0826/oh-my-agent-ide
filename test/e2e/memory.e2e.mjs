@@ -67,3 +67,32 @@ flow('saved lessons go into a skill PR: picked lessons, a cleaned name, one Work
   await app.until("document.getElementById('dlg').hidden", 'closed with Esc');
   assert.equal(await app.evaluate("return (await window.ide.call('state')).tasks.filter((x) => x.title.startsWith('Add lessons')).length;"), 1);
 });
+
+flow('an edit not saved yet stays through a search, a hit of the same file and the keyboard on the hits (T-0323)', {
+  files: { 'memory/repos/app.md': '# app\n\n- original line\n', 'memory/repos/web.md': '# web\n\n- original web line\n' },
+}, async (app) => {
+  await app.click('#views button[data-v="memory"]');
+  await app.until("!!document.querySelector('#mem-list [data-id=\"repos/app.md\"]')", 'the notes in the list');
+  await app.click('#mem-list [data-id="repos/app.md"]');
+  await app.until("document.getElementById('mem-edit')?.value.includes('original line')", 'the file in the editor');
+  await app.evaluate("const e = document.getElementById('mem-edit'); e.focus(); e.setSelectionRange(e.value.length, e.value.length); return 1;");
+  await app.cdp('Input.insertText', { text: 'UNSAVED' });
+  await app.until("document.getElementById('mem-edit').value.endsWith('UNSAVED')", 'the typed text');
+
+  // A search draws the list again: the editor keeps the text, the caret and the focus.
+  await app.evaluate("const q = document.getElementById('mem-q'); q.value = 'original'; q.dispatchEvent(new Event('input', { bubbles: true })); return 1;");
+  await app.until("document.querySelectorAll('#mem-list .hit').length === 2", 'the hits of both files');
+  assert.deepEqual(await app.evaluate("const e = document.getElementById('mem-edit'); return { kept: e.value.endsWith('UNSAVED'), caret: e.selectionStart === e.value.length };"), { kept: true, caret: true });
+
+  // The hit of the open file does not read the file over the edit.
+  await app.click('#mem-list .hit[data-id="repos/app.md"]');
+  await app.evaluate("return await window.ide.call('memory:read', 'repos/app.md');");
+  assert.equal(await app.evaluate("document.getElementById('mem-edit').value.endsWith('UNSAVED')"), true);
+
+  // A hit is a Tab stop, and Enter opens its file.
+  const hit = await app.evaluate("const h = document.querySelector('#mem-list .hit[data-id=\"repos/web.md\"]'); return { tab: h.tabIndex, role: h.getAttribute('role') };");
+  assert.deepEqual(hit, { tab: 0, role: 'button' });
+  await app.evaluate("document.querySelector('#mem-list .hit[data-id=\"repos/web.md\"]').focus(); return 1;");
+  await app.key('Enter', 'Enter', 13);
+  await app.until("document.getElementById('mem-edit')?.value.includes('original web line')", 'the other file opened with Enter');
+});

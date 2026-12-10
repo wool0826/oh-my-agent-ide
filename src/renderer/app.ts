@@ -1108,12 +1108,14 @@ export async function act(el: HTMLElement, e: Event) {
     }
     case 'repo-remove': askRepoRemove(id); break;
     // Picking the open file again reads it again (a Worker may have changed it).
-    case 'mem-select': if (ui.memSel === id) void readMemFile(id); else go({ memSel: id }); break;
+    // Edits not saved yet are kept: the file is not read over them.
+    case 'mem-select': if (ui.memSel !== id) go({ memSel: id }); else if (!ui.memDirty) void readMemFile(id); break;
     case 'mem-sync': await call('memory:sync'); break;
     case 'mem-save': {
       if (!ui.memSel) return;
       ui.memText = $<HTMLTextAreaElement>('#mem-edit').value;
       await call('memory:write', ui.memSel, ui.memText);
+      ui.memDirty = false;
       toast(t('toast.memSaved'));
       void loadMemory();
       break;
@@ -2015,6 +2017,13 @@ export function init() {
     clearTimeout(memTimer);
     const q = (e.target as HTMLInputElement).value.trim();
     memTimer = window.setTimeout(() => void searchMem(q), 200);
+  });
+  // What is typed in the memory editor is the text the view draws again (a search, a page of hits).
+  $('#mem-ins').addEventListener('input', (e) => {
+    const box = e.target as HTMLTextAreaElement;
+    if (box.id !== 'mem-edit' || box.dataset.id !== ui.memSel) return;
+    ui.memText = box.value;
+    ui.memDirty = true;
   });
 
   // The main process sends the parts of the state that changed; the panels that read them are drawn again.
