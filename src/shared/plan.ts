@@ -1,7 +1,7 @@
 // The three-line summary at the top of a plan-first plan (WHAT / HOW / OUTPUT), shown on the plan card
 // so the user can approve from it. Pure functions: the main process parses, the renderer only displays.
 
-import type { PlanSummary } from './types';
+import type { PlanDoc, PlanSize, PlanStepDoc, PlanSummary } from './types';
 
 /** Label words per line, longest first. Korean labels are accepted too, though Workers are told to write the English ones. */
 const LABELS: Record<keyof Omit<PlanSummary, 'auto'>, string[]> = {
@@ -189,8 +189,8 @@ export function planSteps(plan: string, declared: readonly string[] = []): PlanS
   const { lines, heads } = outline(plan);
   const found = (() => {
     for (const [k, h] of heads.entries()) {
-      // The plan's title names the whole plan, not its steps.
-      if ((h.i === 0 && h.level === 1) || !STEP_HEAD.test(h.title)) continue;
+      // The plan's title names the whole plan, not its steps; it may sit under the summary lines.
+      if ((k === 0 && h.level === 1) || !STEP_HEAD.test(h.title)) continue;
       const end = heads.slice(k + 1).find((x) => x.level <= h.level)?.i ?? lines.length;
       const subs = heads.filter((x) => x.i > h.i && x.i < end && x.level === h.level + 1);
       if (subs.length >= 2) {
@@ -206,12 +206,115 @@ export function planSteps(plan: string, declared: readonly string[] = []): PlanS
     // No steps heading: the first ordered list of two or more items, outside the labelled lines at the top.
     const { taken } = labels(lines.map((l) => l.text));
     const start = lines.findIndex((l, i) => !taken.has(i) && ORDERED.test(l.text));
-    if (start < 0 || heads.some((h) => !(h.i === 0 && h.level === 1) && STEP_HEAD.test(h.title))) return [];
+    if (start < 0 || heads.some((h, k) => !(k === 0 && h.level === 1) && STEP_HEAD.test(h.title))) return [];
     const end = heads.find((h) => h.i > start)?.i ?? lines.length;
     return stepsIn(lines, start, end);
   })();
   if (found.length) return found.slice(0, MAX_STEPS);
   return declared.map((title) => ({ title: clip(plain(title), 120), note: '' })).filter((s) => s.title).slice(0, MAX_STEPS);
+}
+
+/** The section headings of the structured form (planDoc), English first; Korean is read too. */
+const DOC_HEAD = {
+  steps: /^(steps?|단계)$/i,
+  verify: /^(verification|verify|checks?|검증)$/i,
+  outOfScope: /^(out of scope|not in scope|non-?goals?|범위 밖)$/i,
+  questions: /^(open questions?|questions?|열린 질문|질문)$/i,
+};
+/** The fields of a step, by label. */
+const STEP_FIELD: [keyof Omit<PlanStepDoc, 'title' | 'size'> | 'size', RegExp][] = [
+  ['files', /^(files?|파일)$/i],
+  ['change', /^(changes?|변경)$/i],
+  ['why', /^(why|reason|이유)$/i],
+  ['test', /^(tests?|테스트)$/i],
+  ['size', /^(size|규모)$/i],
+];
+/** A list item that says there is nothing. */
+const NONE = /^(none|n\/a|nothing|-|—|없음|없다|없습니다)\.?$/i;
+/** "4. Open questions (if any):" → "Open questions", for matching DOC_HEAD. */
+const docHead = (title: string) => title.replace(/^\d+\s*[.)]\s*/, '').replace(/[:：]$/, '').replace(/\s*\([^)]*\)$/, '').trim();
+const FIELD_MAX = 400;
+
+/** "**Files:** a, b" → ['Files', 'a, b'], for a label of one or two words. */
+function fieldOf(text: string): [string, string] | null {
+  const m = unmark(text).match(/^(?:\*\*|__)?([A-Za-z가-힣][A-Za-z가-힣 ]{0,14}?)(?:\*\*|__)?\s*[:：]\s*(?:\*\*|__)?\s*(.*)$/);
+  return m ? [m[1].trim(), m[2]] : null;
+}
+
+/** "a.ts, `b/c.ts` (new); d.ts" → its paths, each once. */
+function filesOf(s: string): string[] {
+  const out = planItems(s).flatMap((x) => x.split(/\s+(?=`)/)).map((x) => x.replace(/`/g, '').replace(/\s*\([^)]*\)\s*$/, '').trim());
+  return [...new Set(out.filter((x) => x && !NONE.test(x)))];
+}
+
+/** "+120 -30", "+120 / −30 lines", "~80 added": the lines added and removed; null without a number. */
+export function planSize(s: string): PlanSize | null {
+  const num = (m: RegExpMatchArray | null) => (m ? Number(m[1].replace(/,/g, '')) : 0);
+  const add = s.match(/\+\s*(\d[\d,]*)/);
+  // Without a "+", only a sign that starts a word removes lines: "3-5 files" is a range.
+  const del = s.match(add ? /[-−–]\s*(\d[\d,]*)/ : /(?:^|\s)[-−–]\s*(\d[\d,]*)/);
+  if (add || del) return { add: num(add), del: num(del) };
+  const bare = s.match(/^~?\s*(\d[\d,]*)/);
+  return bare ? { add: num(bare), del: 0 } : null;
+}
+
+/**
+ * A plan in the structured form (workerText.ts planFormatRule): under `## Steps`, a `### N. title` per step with its
+ * Files / Change / Why / Test / Size lines; then `## Verification`, `## Out of scope` and `## Open questions` lists.
+ * Null when the plan has no steps section or none of its steps has a field: it is shown from its text (planSteps).
+ */
+export function planDoc(plan: string): PlanDoc | null {
+  const { lines, heads } = outline(plan);
+  const at = heads.findIndex((h) => DOC_HEAD.steps.test(docHead(h.title)));
+  if (at < 0) return null;
+  const top = heads[at];
+  const end = (k: number) => heads.slice(k + 1).find((x) => x.level <= heads[k].level)?.i ?? lines.length;
+  const stepsEnd = end(at);
+  const steps: PlanStepDoc[] = [];
+  heads.forEach((h, k) => {
+    if (h.i <= top.i || h.i >= stepsEnd || h.level !== top.level + 1) return;
+    const title = plain(h.title.replace(/^(step\s*)?\d+\s*[.):]\s*/i, ''));
+    const step: PlanStepDoc = { title: clip(title, 120), files: [], change: '', why: '', test: '', size: null };
+    const stop = Math.min(heads[k + 1]?.i ?? lines.length, stepsEnd);
+    let last: keyof Omit<PlanStepDoc, 'title' | 'size'> | null = null;
+    const addFiles = (s: string) => { step.files = [...new Set([...step.files, ...filesOf(s)])]; };
+    for (const l of lines.slice(h.i + 1, stop)) {
+      const f = fieldOf(l.text);
+      const key = f && STEP_FIELD.find(([, re]) => re.test(f[0]))?.[0];
+      if (f && key) {
+        const v = plain(f[1]);
+        last = null;
+        if (key === 'files') { addFiles(f[1]); last = 'files'; }
+        else if (key === 'size') step.size = planSize(v);
+        else if (!NONE.test(v)) { step[key] = clip(v, FIELD_MAX); last = key; }
+      } else if (last === 'files') {
+        // Files listed one per line below their label.
+        addFiles(unmark(l.text));
+      } else if (last) {
+        // A field that runs on over the lines below its label.
+        step[last] = clip(`${step[last]} ${plain(unmark(l.text))}`.trim(), FIELD_MAX);
+      }
+    }
+    if (step.title) steps.push(step);
+  });
+  if (!steps.some((s) => s.files.length || s.change || s.why || s.test)) return null;
+  const list = (re: RegExp) => {
+    // Outside the steps, so a step named "Checks" is not taken for the list.
+    const k = heads.findIndex((h) => (h.i < top.i || h.i >= stepsEnd) && re.test(docHead(h.title)));
+    if (k < 0) return [];
+    const body = lines.slice(heads[k].i + 1, end(k)).filter((l) => !/^#{1,6}\s/.test(l.text));
+    const indent = Math.min(...body.map((l) => l.indent));
+    return body.filter((l) => l.indent === indent).map((l) => clip(plain(unmark(l.text)), 240)).filter((s) => s && !NONE.test(s));
+  };
+  const sized = steps.filter((s) => s.size);
+  return {
+    steps: steps.slice(0, MAX_STEPS),
+    verify: list(DOC_HEAD.verify),
+    outOfScope: list(DOC_HEAD.outOfScope),
+    questions: list(DOC_HEAD.questions),
+    files: [...new Set(steps.flatMap((s) => s.files))],
+    size: sized.length ? sized.reduce((a, s) => ({ add: a.add + s.size!.add, del: a.del + s.size!.del }), { add: 0, del: 0 }) : null,
+  };
 }
 
 /**

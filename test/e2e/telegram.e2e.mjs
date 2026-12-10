@@ -182,7 +182,7 @@ flow('a photo from the phone is saved in the app folder and reaches the Dispatch
 flow('a plan reaches the phone with its text and Approve, and a press lets the Worker go on', { env: { OMA_TELEGRAM_API: tg.url } }, async (app) => {
   await pair(app);
   const from = tg.state.sent.length;
-  await app.say('@fake task - Plan the change\n@@fake plan WHAT: rename the field\\nHOW: one commit\\nOUTPUT: a PR\n@@fake result Carried out the plan.');
+  await app.say('@fake task - Plan the change\n@@fake plan WHAT: rename the field\\nHOW: one commit\\nOUTPUT: a PR\\n\\n## Steps\\n### 1. Rename\\n- Files: a.ts\\n- Change: the field\n@@fake result Carried out the plan.');
   await waitFor(() => tg.state.sent.slice(from).some((m) => m.reply_markup), 'the plan with buttons');
   const plan = tg.state.sent.slice(from).find((m) => m.reply_markup);
   assert.match(plan.text, /rename the field/);

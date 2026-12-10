@@ -442,19 +442,56 @@ flow('the Next button and Ctrl/Cmd+I go round the waiting decisions; the count i
 });
 
 flow('a plan waits for approval before the work goes on', {}, async (app) => {
-  await app.say('@fake task - Plan the change\n@@fake plan WHAT: rename the field\\nHOW: one commit\\nOUTPUT: a PR\n@@fake result Carried out the plan.');
+  await app.say('@fake task - Plan the change\n@@fake plan WHAT: rename the field\\nHOW: one commit\\nOUTPUT: a PR\\n\\n## Steps\\n### 1. Rename\\n- Files: a.ts\\n- Change: the field\n@@fake result Carried out the plan.');
   await app.until(`!!document.querySelector('${DEC}')`, 'the plan card');
   assert.equal((await app.state()).decisions.find((d) => d.status === 'pending').source, 'plan');
   await app.click(answer('allow'));
   await app.until("!!document.querySelector('#chat-ins .res')", 'the result card');
   const t = task(await app.state(), 'Plan the change');
   assert.match(await app.workerLog(t.workerId), /Plan approved\./);
+  assert.deepEqual(t.plan.doc.steps.map((s) => s.title), ['Rename']);
 });
 
-flow('a plan card leads with what it does, lists its risks, steps and results, and folds the plan itself', {}, async (app) => {
+flow('a structured plan card badges its questions, files and size, and opens a step to its files, change, reason and test', {}, async (app) => {
+  const plan = ['WHAT: bind waiting tasks late', 'HOW: an unbound queue', 'RISK: a start path misses a task', 'OUTPUT: one PR', '',
+    '## Steps', '### 1. Rule: `bindNow`', '- Files: src/shared/routing.ts', '- Change: a pure rule', '- Why: idle Workers reserved', '- Test: routing.test.ts', '- Size: +80',
+    '### 2. Bind at start', '- Files: src/main/agents/workers/queue.ts, src/main/agents/workers/cancel.ts, src/shared/routing.ts', '- Change: `assign` becomes `enqueue` and `bind`', '- Size: +180 -60',
+    '## Verification', '- typecheck', '- e2e', '## Out of scope', '- compare_task', '## Open questions', '- Show the W-xx on an unbound row?'].join('\\n');
+  await app.say(`@fake task - Plan the binding\n@@fake plan ${plan}\n@@fake result Done.`);
+  const CARD = `${DEC}.plan`;
+  await app.until(`!!document.querySelector('${CARD}')`, 'the plan card');
+  const look = () => app.evaluate(`const c = document.querySelector('${CARD}'); const vis = (el) => !!el && el.getClientRects().length > 0; return {
+    pills: [...c.querySelectorAll('.pb-meta .pill')].map((x) => x.textContent),
+    rows: [...c.querySelectorAll('.pb-rows .pb-st')].map((x) => [x.querySelector('.t').textContent, x.querySelector('.r').textContent, x.getAttribute('aria-expanded')]),
+    det: [...c.querySelectorAll('.pb-det')].filter(vis).map((x) => [...x.querySelectorAll('dt')].map((d) => d.textContent + ': ' + d.nextElementSibling.textContent)),
+    kv: [...c.querySelectorAll('.pb-kv dt')].map((d) => d.textContent + ': ' + [...d.nextElementSibling.children].map((s) => s.textContent).join('|')),
+    fits: c.scrollWidth <= c.clientWidth,
+    icons: [...c.querySelectorAll('.pb-btns .btn-icon')].map((b) => [b.getAttribute('aria-label'), b.dataset.tip]),
+  };`);
+  let c = await look();
+  assert.deepEqual(c.pills.slice(0, 5), ['Risks 1', 'Questions 1', '2 steps', 'Files 3', '+260 −60']);
+  assert.deepEqual(c.rows, [['Rule: bindNow', 'Files 1+80', 'false'], ['Bind at start', 'Files 3+180 −60', 'false']]);
+  assert.deepEqual(c.det, []);
+  assert.deepEqual(c.kv, ['Checks: typecheck|e2e', 'Out of scope: compare_task', 'Questions: Show the W-xx on an unbound row?']);
+  assert.deepEqual(c.icons.map((x) => x[0]), ['What to change', 'Full plan', 'Open conversation']);
+  assert.ok(c.icons.every(([label, tip]) => label && label === tip), 'icon buttons carry their label and tip');
+  // A step opens in place; it stays open over a redraw (the plan text opening).
+  await app.click(`${CARD} .pb-st[data-fold="step0"]`);
+  await app.click(`${CARD} [data-action="plan-toggle"]`);
+  await app.until(`!!document.querySelector('${CARD} .plan-md')`, 'the plan opened');
+  c = await look();
+  assert.equal(c.rows[0][2], 'true');
+  assert.deepEqual(c.det, [['Files: src/shared/routing.ts', 'Change: a pure rule', 'Why: idle Workers reserved', 'Test: routing.test.ts']]);
+  assert.ok(c.fits, 'nothing runs out of the card');
+  await app.click(answer('allow'));
+  await app.until("!!document.querySelector('#chat-ins .res')", 'the result card');
+});
+
+flow('a plan in the older form is sent back once, then shown with the steps read from its text and the plan behind its button', {}, async (app) => {
   const long = 'Remove the inner list and detail split from the right panel so that every tab is one column at any width, and keep the selection ring on the row that was chosen before the split went away';
   const steps = '## Steps\\n1. **Parser** — read the plan\\n2. Card: draw it\\n3. Fold the text\\n4. Tests\\n5. Shots';
-  await app.say(`@fake task - Plan the panel\n@@fake plan WHAT: ${long}\\nHOW: drop the split mode\\nRISK: visual baselines change; one e2e flow moves\\nOUTPUT: one merged PR, new baselines\\n\\n${steps}\n@@fake result Done.`);
+  const plan = `WHAT: ${long}\\nHOW: drop the split mode\\nRISK: visual baselines change; one e2e flow moves\\nOUTPUT: one merged PR, new baselines\\n\\n${steps}`;
+  await app.say(`@fake task - Plan the panel\n@@fake plan ${plan}\n@@fake plan ${plan}\n@@fake result Done.`);
   const CARD = `${DEC}.plan`;
   await app.until(`!!document.querySelector('${CARD}')`, 'the plan card');
   const look = () => app.evaluate(`const c = document.querySelector('${CARD}'); const inp = c.querySelector('.reply textarea'); const vis = (el) => !!el && el.getClientRects().length > 0; return {
@@ -466,7 +503,7 @@ flow('a plan card leads with what it does, lists its risks, steps and results, a
     steps: [...c.querySelectorAll('.pb-steps li:not(.pb-rest)')].filter(vis).map((x) => x.querySelector('b').textContent),
     rest: vis(c.querySelector('.pb-rest span')) ? c.querySelector('.pb-rest span').textContent : null,
     chips: [...c.querySelectorAll('.pb-chips .pill')].map((x) => x.textContent),
-    md: !!c.querySelector('.plan-md'), lines: c.querySelector('.pb-fold small').textContent,
+    md: !!c.querySelector('.plan-md'),
     fits: c.scrollWidth <= c.clientWidth,
     inp: c.querySelector('.reply').hidden, focus: document.activeElement === inp,
     icons: [...c.querySelectorAll('.pb-btns .btn-icon')].map((b) => [b.getAttribute('aria-label'), b.dataset.tip]),
@@ -482,8 +519,9 @@ flow('a plan card leads with what it does, lists its risks, steps and results, a
   // How over the plan's first three steps, "+2" for the rest; the result as chips; the plan itself folded.
   assert.deepEqual([c.how, c.steps, c.rest], ['drop the split mode', ['Parser', 'Card', 'Fold the text'], '+2']);
   assert.deepEqual(c.chips, ['one merged PR', 'new baselines']);
-  assert.deepEqual([c.md, c.lines, c.fits, c.inp], [false, '10 lines', true, true]);
-  assert.deepEqual(c.icons, [['What to change', 'What to change'], ['Open conversation', 'Open conversation']]);
+  assert.deepEqual([c.md, c.fits, c.inp], [false, true, true]);
+  assert.deepEqual(c.icons, [['What to change', 'What to change'], ['Full plan', 'Full plan'], ['Open conversation', 'Open conversation']]);
+  assert.match(await app.workerLog(task(await app.state(), 'Plan the panel').workerId), /Plan sent back: The plan is missing its steps and sections/);
   // The badge folds the risks away, "+2" shows every step, and both stay so when the plan opens (a redraw).
   await app.click(`${CARD} .pb-badge`);
   await app.click(`${CARD} .pb-rest button`);

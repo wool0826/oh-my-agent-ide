@@ -69,3 +69,7 @@ export const planApproved = (task: Task) =>
 /** The user approves from these lines; the full plan stays folded under them. */
 export const planSummaryRule = () =>
   `Start the plan with these lines in ${langName()}, each one short phrase of at most ${BRIEF_MAX} characters, not a sentence: "WHAT: " what you will do, "HOW: " how you will do it, "RISK: " what could go wrong or is hard to undo, "OUTPUT: " what the user gets when it is done. The approval card shows them as they are; put the details below them.`;
+
+/** The approval card lists the steps, their files and checks from these sections (shared/plan.ts planDoc). */
+export const planFormatRule = () =>
+  `Below the summary lines, write these sections with the headings and labels in English and the text in ${langName()}, short phrases rather than paragraphs: "## Steps", then for each step "### N. <step title>" with the lines "- Files: " the paths it changes (comma-separated), "- Change: " what changes, "- Why: " the reason, "- Test: " how it is checked, "- Size: " the lines you expect to add and remove, like "+120 -30"; then "## Verification" (the checks you will run), "## Out of scope" (what you will not do) and "## Open questions" (what the user should answer; "None" when there is nothing), each a list. Any other details go below them.`;

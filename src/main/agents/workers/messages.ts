@@ -8,7 +8,7 @@ import { nowIso, oneLine } from '../../util';
 import { selfReviewLine } from '../selfReview';
 import { STEPS_TASK_LINE, followUpStepsLine } from '../stepsReminder';
 import { needsPlan, taskStarted } from '../workerPrompt';
-import { LIMIT_RESET_MSG, QUESTION_TAG, SLOT_FREE_MSG, planSummaryRule } from '../workerText';
+import { LIMIT_RESET_MSG, QUESTION_TAG, SLOT_FREE_MSG, planFormatRule, planSummaryRule } from '../workerText';
 import type { FeedbackKind, WorkerManager, WorkerSession } from '../workers';
 import { lastTask } from '../../../shared/currentTask';
 import { directAfter } from '../../../shared/directTurn';
@@ -39,7 +39,7 @@ export function taskMessage(m: WorkerManager, w: Worker, task: Task) {
   } else {
     head.push(`Output folder: ${path.join(outputRoot(w.id), task.id)}`);
   }
-  if (needsPlan(task)) head.push(`Plan first: you are in plan mode (read-only). Investigate, then present your plan with ExitPlanMode. ${planSummaryRule()} The user approves it before you change anything; if they ask for changes, revise and present it again. Once it is approved, carry out the plan in this session and report the finished work.`);
+  if (needsPlan(task)) head.push(`Plan first: you are in plan mode (read-only). Investigate, then present your plan with ExitPlanMode. ${planSummaryRule()} ${planFormatRule()} The user approves it before you change anything; if they ask for changes, revise and present it again. Once it is approved, carry out the plan in this session and report the finished work.`);
   if (task.afterTaskId) {
     const dep = store.task(task.afterTaskId);
     if (dep?.prUrl && dep.prState === 'MERGED') head.push(`This task builds on ${dep.prUrl}, which has been merged into the default branch.`);

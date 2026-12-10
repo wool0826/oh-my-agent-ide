@@ -118,7 +118,7 @@ flow('README: the main window, the Workers side by side, the board and the palet
     '@@fake step 1',
     '@@fake permission npm install date-fns@4.1.0',
     '@fake task billing Rename the invoice export',
-    '@@fake plan WHAT: rename exportInvoices to exportInvoiceCsv\\nHOW: rename the uses, keep the old name as a deprecated alias\\nRISK: callers outside the repo\\nOUTPUT: one PR',
+    '@@fake plan WHAT: rename exportInvoices to exportInvoiceCsv\\nHOW: rename the uses, keep the old name as a deprecated alias\\nRISK: callers outside the repo\\nOUTPUT: one PR\\n\\n## Steps\\n### 1. Rename the function\\n- Files: src/export.ts, src/api.ts\\n- Change: exportInvoiceCsv, old name as an alias\\n- Test: export.test.ts\\n- Size: +40 -12\\n### 2. Note it\\n- Files: CHANGELOG.md\\n- Change: deprecation line\\n- Size: +3\\n## Open questions\\n- None',
   ].join('\n'));
   await app.until("document.querySelectorAll('#chat-tray .dec').length >= 2", 'two decisions waiting').catch(async (e) => {
     console.log(`${e.message.split('\n')[0]}; the main screen goes with what waits`);
