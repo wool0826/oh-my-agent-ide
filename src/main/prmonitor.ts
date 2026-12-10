@@ -550,11 +550,12 @@ export async function checkPrs(opts: { full?: boolean } = {}): Promise<void> {
     fullAsked = false;
     if (full) lastFull = Date.now();
     // The other PRs reports name (item 2A of T-0261) are read in the same call, for their chips.
-    const extras = extrasToAsk(extraPrs(store.data.tasks), extraMisses, full);
+    const named = extraPrs(store.data.tasks);
+    const extras = extrasToAsk(named, extraMisses, full);
     const urls = [...watches.map((x) => x.url), ...extras];
     const { states, failed } = urls.length ? await readStates(urls, new Set(watches.map((x) => x.url))) : { states: new Map<string, PrState>(), failed: false };
     const read = new Map(extras.flatMap((k): [string, PrSt][] => { const s = states.get(k); return s ? [[k, s.state]] : []; }));
-    extraMisses = nextMisses(extraMisses, extras, new Set(read.keys()));
+    extraMisses = nextMisses(extraMisses, named, extras, new Set(read.keys()));
     if (read.size && keepPrStates(store.data.tasks, read)) store.changed();
     if (failed) roundFailed = true;
     const rest: PrWatch<Task>[] = [];

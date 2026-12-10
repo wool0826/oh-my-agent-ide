@@ -92,9 +92,13 @@ export function extraPrs(tasks: readonly PrTask[], max = EXTRA_PRS_MAX): string[
 /** Rounds in a row one of those PRs could not be read (another host, no access) after which only full rounds ask for it. */
 export const EXTRA_MISSES_MAX = 3;
 
-/** The misses in a row after a round that asked for `asked`: a PR read clears its count, one not read adds one. */
-export function nextMisses(prev: ReadonlyMap<string, number>, asked: readonly string[], read: ReadonlySet<string>): Map<string, number> {
-  const out = new Map(prev);
+/**
+ * The misses in a row after a round that asked for `asked` out of `named` (all of `extraPrs`): a PR read clears its
+ * count, one not read adds one, and a PR no longer named is forgotten.
+ */
+export function nextMisses(prev: ReadonlyMap<string, number>, named: readonly string[], asked: readonly string[], read: ReadonlySet<string>): Map<string, number> {
+  const keep = new Set(named);
+  const out = new Map([...prev].filter(([k]) => keep.has(k)));
   for (const k of asked) {
     if (read.has(k)) out.delete(k);
     else out.set(k, (out.get(k) ?? 0) + 1);

@@ -35,11 +35,12 @@ test('taskPrs: a named PR that keeps failing to read is asked for only in full r
   let misses = new Map<string, number>();
   for (let i = 0; i < EXTRA_MISSES_MAX; i++) {
     assert.deepEqual(extrasToAsk([a, b], misses, false), [a, b]);
-    misses = nextMisses(misses, [a, b], new Set([b]));
+    misses = nextMisses(misses, [a, b], [a, b], new Set([b]));
   }
   assert.deepEqual(extrasToAsk([a, b], misses, false), [b]);
   assert.deepEqual(extrasToAsk([a, b], misses, true), [a, b]);
-  misses = nextMisses(misses, [a, b], new Set([a, b]));
+  assert.deepEqual([...nextMisses(misses, [b], [b], new Set())], [[b, 1]], 'a PR no longer named is forgotten');
+  misses = nextMisses(misses, [a, b], [a, b], new Set([a, b]));
   assert.deepEqual([...misses], []);
 });
 

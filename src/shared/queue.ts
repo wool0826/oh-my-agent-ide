@@ -227,7 +227,7 @@ export function describeCancel(r: CancelReport): string {
     ? `cancelled${r.followerOf ? ` (it waited for ${r.followerOf})` : ''}`
     : `queued work dropped; the task stays ${r.status}${r.status === 'pr_open' ? ' and its PR stays open' : ''}`;
   const kept = r.kept
-    ? `; branch ${r.kept.branch} kept in ${r.kept.path} (${[r.kept.commits ? `${r.kept.commits} commit(s)` : '', r.kept.dirty ? 'uncommitted changes' : ''].filter(Boolean).join(', ')})`
+    ? `; branch ${r.kept.branch} kept in ${r.kept.path} (${[r.kept.commits === null ? 'commits could not be counted' : r.kept.commits ? `${r.kept.commits} commit(s)` : '', r.kept.dirty ? 'uncommitted changes' : ''].filter(Boolean).join(', ')})`
     : '';
   return `${r.id} "${r.title}" ${what}${kept}`;
 }
