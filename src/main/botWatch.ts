@@ -17,7 +17,7 @@ import {
   runtimeCommand, scriptEnv, scrubSecrets, shouldAnalyze, trimRuns, watchNote, type BotManifest, type WatchRun,
 } from '../shared/botWatch';
 import { diffCount, fileDiff } from '../shared/botBuild';
-import { outStamp, rollbackError, type RunOutput, type ScriptView } from '../shared/botRuns';
+import { isRunAt, outStamp, prunedOut, rollbackError, type RunOutput, type ScriptView } from '../shared/botRuns';
 import { writeLines } from './stateFiles';
 import type { Bot, BotWatch } from '../shared/types';
 
@@ -225,7 +225,7 @@ class BotWatches {
    */
   runOutput(id: string, at: string): RunOutput {
     const b = (store.data.bots ?? []).find((x) => x.id === id);
-    if (!b) return { out: null, before: null, after: null };
+    if (!b || !isRunAt(at)) return { out: null, before: null, after: null };
     const outDir = path.join(this.dir(b.name), 'out');
     const read = (f: string) => { try { return fs.readFileSync(path.join(outDir, f), 'utf8'); } catch { return null; } };
     const out = read(`${outStamp(at)}.txt`);
@@ -561,10 +561,9 @@ class BotWatches {
     } catch (e) { log.warn('bot watch history not written', (e as Error).message); }
   }
 
-  /** The newest outputs stay (last.txt and base.txt always). */
+  /** The outputs of the newest runs stay, each with its base (last.txt and base.txt always). */
   private pruneOut(dir: string) {
-    const files = fs.readdirSync(dir).filter((f) => f !== 'last.txt' && f !== 'base.txt').sort();
-    for (const f of files.slice(0, -OUT_KEEP)) fs.rmSync(path.join(dir, f), { force: true });
+    for (const f of prunedOut(fs.readdirSync(dir), OUT_KEEP)) fs.rmSync(path.join(dir, f), { force: true });
   }
 }
 

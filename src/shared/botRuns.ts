@@ -79,6 +79,18 @@ export function byteSize(n: number): string {
 /** A run's output file in the bot's out folder (main/botWatch.ts names them by the run's time). */
 export const outStamp = (at: string) => at.replace(/[:.]/g, '-');
 
+/** Only a run's own ISO time names an output, so the window cannot reach another file of the folder. */
+export const isRunAt = (at: string) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/.test(at);
+
+/** The out folder's files to remove: all but those of the newest `keep` runs, a run's output and its base going together. */
+export function prunedOut(files: string[], keep: number): string[] {
+  const own = files.filter((f) => f !== 'last.txt' && f !== 'base.txt');
+  const run = (f: string) => f.replace(/(-base)?\.txt$/, '');
+  const runs = [...new Set(own.map(run))].sort();
+  const gone = new Set(runs.slice(0, Math.max(0, runs.length - keep)));
+  return own.filter((f) => gone.has(run(f)));
+}
+
 export const BOT_TABS = ['overview', 'runs', 'script'] as const;
 export type BotTab = typeof BOT_TABS[number];
 

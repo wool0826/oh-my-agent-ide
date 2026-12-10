@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  botTabs, byteSize, filterRuns, numbered, outStamp, rollbackError, runAnalysis, runCounts, runKind, runResult, runSecs, shownTab, stateMark,
+  botTabs, byteSize, filterRuns, isRunAt, numbered, outStamp, prunedOut, rollbackError, runAnalysis, runCounts, runKind, runResult, runSecs, shownTab, stateMark,
 } from '../src/shared/botRuns';
 import { analysesToday, type WatchRun } from '../src/shared/botWatch';
 import { tr, type Key } from '../src/shared/i18n';
@@ -56,6 +56,20 @@ test('botRuns: times in seconds and sizes in B, KB or MB', () => {
 
 test('botRuns: a run\'s output file is named by its time', () => {
   assert.equal(outStamp('2026-12-10T05:00:00.000Z'), '2026-12-10T05-00-00-000Z');
+});
+
+test('botRuns: only a run\'s ISO time can name an output to read', () => {
+  assert.ok(isRunAt('2026-12-10T05:00:00.000Z'));
+  assert.ok(!isRunAt('2026-12-10T05:00:00.000Z/x'));
+  assert.ok(!isRunAt('..\\last'));
+  assert.ok(!isRunAt(''));
+});
+
+test('botRuns: the out folder keeps the newest runs, each with its base, and last.txt and base.txt', () => {
+  const files = ['a.txt', 'a-base.txt', 'b.txt', 'c.txt', 'c-base.txt', 'last.txt', 'base.txt'];
+  assert.deepEqual(prunedOut(files, 2), ['a.txt', 'a-base.txt']);
+  assert.deepEqual(prunedOut(files, 3), []);
+  assert.deepEqual(prunedOut(files, 0), ['a.txt', 'a-base.txt', 'b.txt', 'c.txt', 'c-base.txt']);
 });
 
 test('botRuns: only a bot with a script has tabs, and an unknown tab falls back to the overview', () => {
