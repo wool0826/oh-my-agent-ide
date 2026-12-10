@@ -24,7 +24,7 @@ export function stripMark(label: string): { label: string; marked: boolean } {
 export function rankOptions(opts: DecisionOption[], rec?: string | number | null): DecisionOption[] {
   const plain = opts.map((o) => {
     const s = stripMark(o.label);
-    const taken = s.marked && opts.some((x) => x !== o && x.label.trim() === s.label);
+    const taken = s.marked && opts.some((x) => x !== o && (x.label.trim() === s.label || stripMark(x.label).label === s.label));
     return { o, label: taken ? o.label : s.label, marked: s.marked || !!o.recommended };
   });
   const at = pick(plain.map((p) => p.label), rec);
@@ -46,6 +46,11 @@ function pick(labels: string[], rec: string | number | null | undefined): number
   if (byLabel >= 0) return byLabel;
   const n = /^\d+$/.test(s) ? Number(s) : NaN;
   return n >= 1 && n <= labels.length ? n - 1 : -1;
+}
+
+/** The label the asker wrote for the option a card shows as `label` (its mark back on), so its answer reads as it was asked. */
+export function askedLabel(asked: string[], label: string): string {
+  return asked.find((a) => a.trim() === label) ?? asked.find((a) => stripMark(a).label === label) ?? label;
 }
 
 /** The recommended option of a decision, if it has one. */

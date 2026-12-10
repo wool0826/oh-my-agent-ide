@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rankOptions, recommendedOf, stripMark } from '../src/shared/recommend';
+import { askedLabel, rankOptions, recommendedOf, stripMark } from '../src/shared/recommend';
 import { decisionKeys, keyAnswer } from '../src/shared/decisionView';
 
 const opts = (...labels: string[]) => labels.map((label) => ({ label }));
@@ -40,6 +40,21 @@ test('recommend: the named option wins over a mark, and only one option is recom
 
 test('recommend: a mark whose removal would repeat another label stays in the label', () => {
   assert.deepEqual(view(rankOptions(opts('Keep', 'Keep (Recommended)'))), ['Keep (Recommended)*', 'Keep']);
+});
+
+test('recommend: two marks that would leave the same label both stay', () => {
+  assert.deepEqual(view(rankOptions(opts('A (Recommended)', 'A (추천)', 'B'))), ['A (Recommended)*', 'A (추천)', 'B']);
+});
+
+test('recommend: other ways of writing it ("Recommended: X", "X - recommended") are not read as a mark', () => {
+  assert.deepEqual(view(rankOptions(opts('A', 'Recommended: B', 'C - recommended'))), ['A', 'Recommended: B', 'C - recommended']);
+});
+
+test('recommend: an answer goes back with the label the asker wrote', () => {
+  const asked = ['Split', 'Keep as one (Recommended)'];
+  assert.equal(askedLabel(asked, 'Keep as one'), 'Keep as one (Recommended)');
+  assert.equal(askedLabel(asked, 'Split'), 'Split');
+  assert.equal(askedLabel(asked, 'my own answer'), 'my own answer');
 });
 
 test('recommend: the description goes along with its option, and ranking twice changes nothing', () => {
