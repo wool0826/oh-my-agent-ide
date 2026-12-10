@@ -1,0 +1,368 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { safeStorage } from 'electron';
+import { store } from './store';
+import { paths } from './paths';
+import { log } from './log';
+import { t } from './i18n';
+import { findPwsh } from './shell';
+import { ghEnv } from './repos';
+import { botMemory } from './memory';
+import { runScript, stopScripts } from './botRunner';
+import { botNote } from '../shared/bots';
+import {
+  EVERY_MIN, FAILS_ERROR, analysisGate, analysisPrompt, checkManifest, countAnalysis, flagged, lineDiff, nextWatchRun, normalizeOutput,
+  runtimeCommand, scriptEnv, scrubSecrets, shouldAnalyze, trimRuns, watchNote, type BotManifest, type WatchRun,
+} from '../shared/botWatch';
+import { writeLines } from './stateFiles';
+import type { Bot, BotWatch } from '../shared/types';
+
+/** What a watch hands its findings to: an analysis task it makes (its id back), or the Dispatcher as the bot's run. */
+export interface WatchHooks {
+  analyze(bot: Bot, a: { title: string; prompt: string; model: string }): Promise<string | null>;
+  send(bot: Bot, text: string, note: string): void;
+}
+
+/** A package's files in the order they are hashed, with its manifest. */
+interface Package { files: [string, Buffer][]; manifest: BotManifest; guide: string }
+
+const MANIFEST = 'bot.json';
+const GUIDE = 'analyze.md';
+const VERSIONS_KEEP = 10;
+const OUT_KEEP = 20;
+/** Scripts running at once, over all bots. */
+const AT_ONCE = 2;
+
+const sha256 = (b: Buffer | string) => crypto.createHash('sha256').update(b).digest('hex');
+
+/** A package folder's manifest, script and guide, or why it cannot be one. */
+function readPackage(dir: string): Package | { error: string } {
+  let json: Buffer;
+  try { json = fs.readFileSync(path.join(dir, MANIFEST)); } catch { return { error: `${MANIFEST}: missing` }; }
+  let raw: unknown;
+  try { raw = JSON.parse(json.toString('utf8').replace(/^\uFEFF/, '')); } catch (e) { return { error: `${MANIFEST}: ${(e as Error).message}` }; }
+  const m = checkManifest(raw);
+  if ('error' in m) return m;
+  let script: Buffer;
+  try { script = fs.readFileSync(path.join(dir, m.manifest.script)); } catch { return { error: `script: ${m.manifest.script} is missing` }; }
+  let guide = Buffer.alloc(0);
+  try { guide = fs.readFileSync(path.join(dir, GUIDE)); } catch { /* the guide is optional */ }
+  return { files: [[MANIFEST, json], [m.manifest.script, script], [GUIDE, guide]], manifest: m.manifest, guide: guide.toString('utf8') };
+}
+
+/**
+ * One hash over every file in a version folder, by its path and contents: a file changed, added (one the script could
+ * load) or taken away changes it, and so does renaming or moving content between files.
+ */
+function folderDigest(dir: string): string {
+  const files: string[] = [];
+  const walk = (rel: string) => {
+    for (const e of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) walk(r);
+      else files.push(r);
+    }
+  };
+  walk('');
+  const h = crypto.createHash('sha256');
+  for (const r of files.sort()) {
+    const body = fs.readFileSync(path.join(dir, r));
+    h.update(`${r}\0${body.length}\0`).update(body).update('\0');
+  }
+  return h.digest('hex');
+}
+
+/** Only the gh host setting passes to a script that asks for GitHub; gh finds its own login. */
+function ghVars(): Record<string, string> {
+  const host = ghEnv().GH_HOST;
+  return host ? { GH_HOST: host } : {};
+}
+
+const readText = (f: string) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
+
+/**
+ * Bot script watches (T-0312, shared/botWatch.ts). Each bot with a watch runs the script of its approved package
+ * (bots/<name>/v<N> in the IDE home) every few minutes, only while its files hash to what was approved. The output is
+ * compared with what the last analysis saw; a change, within the day's limit and the cooldown, becomes an analysis
+ * task (or a Dispatcher run). Every run is a line of bots/<name>/runs.jsonl. Secret values live encrypted in
+ * data/bot-secrets.json, never in the state the window gets.
+ */
+class BotWatches {
+  private timer: NodeJS.Timeout | null = null;
+  private running = new Set<string>();
+  private hooks: WatchHooks | null = null;
+
+  root() { return path.join(paths().home, 'bots'); }
+  private dir(name: string) { return path.join(this.root(), name); }
+  private verDir(name: string, v: number) { return path.join(this.dir(name), `v${v}`); }
+  private secretsFile() { return path.join(paths().data, 'bot-secrets.json'); }
+
+  start(hooks: WatchHooks) {
+    this.hooks = hooks;
+    this.timer ??= setInterval(() => this.tick(), 30_000);
+    setTimeout(() => this.tick(), 8_000);
+  }
+
+  stop() {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    stopScripts();
+  }
+
+  /** Starts each watch that is due: not paused, not changed since approval, not running, two at a time at most. */
+  tick(now = new Date()) {
+    for (const b of store.data.bots ?? []) {
+      const w = b.watch;
+      if (!w || b.paused || w.blocked || !w.nextRunAt || Date.parse(w.nextRunAt) > now.getTime()) continue;
+      if (this.running.has(b.id) || this.running.size >= AT_ONCE) continue;
+      void this.run(b.id, now);
+    }
+  }
+
+  /** Runs the bot's watch once now (its timer, or "Run now"); null when it has none or one is running. */
+  async run(id: string, now = new Date()): Promise<WatchRun | null> {
+    const b = (store.data.bots ?? []).find((x) => x.id === id);
+    if (!b?.watch || this.running.has(id)) return null;
+    this.running.add(id);
+    const w = b.watch;
+    try {
+      return await this.runOnce(b, w, now);
+    } catch (e) {
+      // Its files could not be read or written: tried again later, not on every tick.
+      log.warn('bot watch failed', b.name, (e as Error).message);
+      w.fails = (w.fails ?? 0) + 1;
+      w.nextRunAt = nextWatchRun(EVERY_MIN, w.fails, now);
+      store.changed();
+      return null;
+    } finally {
+      this.running.delete(id);
+    }
+  }
+
+  /**
+   * Makes `dir`'s package the bot's next approved version: copied to bots/<name>/v<N+1>, its hash kept, and run at
+   * the next tick. The output is compared afresh (its first run sets the base); the day's analyses still count.
+   */
+  install(id: string, dir: string): BotWatch {
+    const b = (store.data.bots ?? []).find((x) => x.id === id);
+    if (!b) throw new Error(t('err.noItem'));
+    const pkg = readPackage(dir);
+    if ('error' in pkg) throw new Error(pkg.error);
+    const versions = this.versions(b.name);
+    const version = (versions.at(-1) ?? 0) + 1;
+    const to = this.verDir(b.name, version);
+    fs.mkdirSync(to, { recursive: true });
+    for (const [name, body] of pkg.files) if (name !== GUIDE || body.length) fs.writeFileSync(path.join(to, name), body);
+    for (const v of [...versions, version].slice(0, -VERSIONS_KEEP)) fs.rmSync(this.verDir(b.name, v), { recursive: true, force: true });
+    b.watch = { ...b.watch, version, sha256: folderDigest(to), nextRunAt: new Date().toISOString(), baseHash: null, fails: 0, blocked: false, pending: false };
+    store.changed();
+    return b.watch;
+  }
+
+  /** The bot's runs, newest first. */
+  runs(id: string, limit = 50): WatchRun[] {
+    const b = (store.data.bots ?? []).find((x) => x.id === id);
+    if (!b) return [];
+    const lines = readText(path.join(this.dir(b.name), 'runs.jsonl')).split('\n').filter(Boolean).slice(-Math.max(1, Math.min(limit, 500)));
+    return lines.reverse().flatMap((l) => { try { return [JSON.parse(l) as WatchRun]; } catch { return []; } });
+  }
+
+  /** Names of the bot's secrets that have a value. */
+  secretNames(id: string): string[] {
+    return Object.keys(this.secrets()[id] ?? {}).sort();
+  }
+
+  /** Keeps a secret's value encrypted (OS encryption only: none means it is not kept), or drops it (`value` null or ''). */
+  setSecret(id: string, name: string, value: string | null) {
+    if (!(store.data.bots ?? []).some((b) => b.id === id)) throw new Error(t('err.noItem'));
+    if (!/^[A-Z][A-Z0-9_]{0,63}$/.test(name)) throw new Error(t('bot.err.secretName'));
+    const all = this.secrets(true);
+    const mine = { ...all[id] };
+    if (value) {
+      if (!safeStorage.isEncryptionAvailable()) throw new Error(t('bot.err.noCrypt'));
+      mine[name] = `enc:${safeStorage.encryptString(value).toString('base64')}`;
+    } else delete mine[name];
+    all[id] = mine;
+    if (!Object.keys(mine).length) delete all[id];
+    this.saveSecrets(all);
+  }
+
+  /** The bot is removed: its secrets go. Its folder (versions, history) stays, as its memory file does. */
+  forget(id: string) {
+    const all = this.secrets(true);
+    if (!all[id]) return;
+    delete all[id];
+    this.saveSecrets(all);
+  }
+
+  private versions(name: string): number[] {
+    let names: string[] = [];
+    try { names = fs.readdirSync(this.dir(name)); } catch { /* none yet */ }
+    return names.map((n) => /^v(\d+)$/.exec(n)?.[1]).filter((n): n is string => !!n).map(Number).sort((a, b) => a - b);
+  }
+
+  /** Every bot's encrypted secrets; none when there is no file. `forWrite`: a file that cannot be read throws, so a save never drops the others. */
+  private secrets(forWrite = false): Record<string, Record<string, string>> {
+    let text: string;
+    try { text = fs.readFileSync(this.secretsFile(), 'utf8'); } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT' || !forWrite) return {};
+      throw e;
+    }
+    try { return JSON.parse(text) as Record<string, Record<string, string>>; } catch (e) {
+      if (forWrite) throw new Error(`${path.basename(this.secretsFile())}: ${(e as Error).message}`, { cause: e });
+      return {};
+    }
+  }
+
+  private saveSecrets(all: Record<string, Record<string, string>>) {
+    writeLines(this.secretsFile(), [JSON.stringify(all, null, 2)]);
+  }
+
+  /** The values of the secrets the manifest names, or the first one with none. */
+  private secretValues(id: string, names: readonly string[]): { values: Record<string, string> } | { missing: string } {
+    const mine = this.secrets()[id] ?? {};
+    const values: Record<string, string> = {};
+    for (const n of names) {
+      const enc = mine[n];
+      if (!enc?.startsWith('enc:')) return { missing: n };
+      try { values[n] = safeStorage.decryptString(Buffer.from(enc.slice(4), 'base64')); } catch { return { missing: n }; }
+    }
+    return { values };
+  }
+
+  private async runOnce(b: Bot, w: BotWatch, now: Date): Promise<WatchRun> {
+    const at = now.toISOString();
+    const started = Date.now();
+    const line = (r: Partial<WatchRun>): WatchRun => {
+      const run: WatchRun = { at, ms: Date.now() - started, exit: null, timedOut: false, bytes: 0, truncated: false, hash: null, changed: false, analysis: null, pending: !!w.pending, error: null, stderr: '', ...r };
+      this.append(b.name, run, now);
+      return run;
+    };
+    w.lastRunAt = at;
+    // Only what was approved runs: a file changed, added to or taken from the version folder stops the watch.
+    const ver = this.verDir(b.name, w.version);
+    const pkg = readPackage(ver);
+    let sum: string | null = null;
+    try { sum = folderDigest(ver); } catch { /* unreadable: not what was approved */ }
+    if ('error' in pkg || sum !== w.sha256) {
+      w.blocked = true;
+      w.nextRunAt = null;
+      store.changed();
+      log.warn('bot watch stopped: its files changed since approval', b.name);
+      return line({ error: 'changed', stderr: 'error' in pkg ? pkg.error : `v${w.version} differs from the approved files.` });
+    }
+    // Run by hand after the files were put back: approved again as they are.
+    if (w.blocked) w.blocked = false;
+    const m = pkg.manifest;
+    const sec = this.secretValues(b.id, m.secrets);
+    if ('missing' in sec) return this.failed(w, m, now, line({ error: 'secret', stderr: `No value for the secret ${sec.missing}.` }));
+    try {
+      return await this.collect(b, w, m, pkg.guide, sec.values, now, line);
+    } catch (e) {
+      return this.failed(w, m, now, line({ error: 'io', stderr: scrubSecrets((e as Error).message, Object.values(sec.values)) }));
+    }
+  }
+
+  /** The approved script's run and what follows from its output. `line` writes the run's history line. */
+  private async collect(b: Bot, w: BotWatch, m: BotManifest, guide: string, values: Record<string, string>, now: Date, line: (r: Partial<WatchRun>) => WatchRun): Promise<WatchRun> {
+    const at = now.toISOString();
+    const secrets = Object.values(values);
+    const scrub = (s: string) => scrubSecrets(s, secrets);
+    // Installed again, or the bot removed, while it ran: what this run found belongs to nothing now.
+    const gone = () => (store.data.bots ?? []).find((x) => x.id === b.id)?.watch !== w;
+    const home = this.dir(b.name);
+    const stateDir = path.join(home, 'state');
+    const outDir = path.join(home, 'out');
+    fs.mkdirSync(stateDir, { recursive: true });
+    fs.mkdirSync(outDir, { recursive: true });
+    const lastFile = path.join(outDir, 'last.txt');
+    const baseFile = path.join(outDir, 'base.txt');
+    const cmd = runtimeCommand(m.runtime, path.join(this.verDir(b.name, w.version), m.script), { execPath: process.execPath, platform: process.platform, pwsh: process.platform === 'win32' ? findPwsh() : null });
+    const env = scriptEnv(process.env, { ...cmd.env, ...(m.github ? ghVars() : {}), ...values, OMA_STATE: stateDir, OMA_PREV: lastFile, OMA_BOT: b.name });
+    const r = await runScript({ cmd: cmd.cmd, args: cmd.args, cwd: stateDir, env, timeoutMs: m.timeoutSec * 1000, maxBytes: m.maxOutputKb * 1024, secrets });
+    const got = { exit: r.exit, timedOut: r.timedOut, bytes: r.bytes, truncated: r.truncated, stderr: r.stderr };
+    if (gone()) return line({ ...got, error: 'changed' });
+    if (r.spawnError) return this.failed(w, m, now, line({ ...got, error: 'spawn', stderr: scrub(r.spawnError) }));
+    if (r.timedOut || r.exit !== 0) return this.failed(w, m, now, line({ ...got, error: r.timedOut ? 'timeout' : 'exit' }));
+
+    const out = r.stdout;
+    const norm = normalizeOutput(out, m.ignore);
+    const hash = sha256(norm.text);
+    const stamp = at.replace(/[:.]/g, '-');
+    const outFile = path.join(outDir, `${stamp}.txt`);
+    fs.writeFileSync(outFile, out);
+    fs.writeFileSync(lastFile, out);
+    this.pruneOut(outDir);
+    w.fails = 0;
+    const changed = !!w.baseHash && hash !== w.baseHash;
+    let analysis: string | null = null;
+    if (!w.baseHash) {
+      w.baseHash = hash;
+      fs.writeFileSync(baseFile, out);
+    } else if (shouldAnalyze(m.analyzeWhen, { base: w.baseHash, hash, flag: flagged(norm.json), pending: w.pending })) {
+      if (analysisGate(w, m, now) !== 'go') w.pending = true;
+      else {
+        const before = readText(baseFile);
+        const seen = path.join(outDir, `${stamp}-base.txt`);
+        fs.writeFileSync(seen, before);
+        const x = { guide, diff: lineDiff(normalizeOutput(before, m.ignore).text, norm.text), outFile, baseFile: seen, why: m.analyzeWhen, truncated: r.truncated };
+        analysis = await this.handOn(b, m, x);
+        if (gone()) return line({ ...got, exit: 0, hash, changed, analysis });
+        if (analysis) {
+          w.pending = false;
+          w.baseHash = hash;
+          w.analyses = countAnalysis(w, now);
+          w.lastAnalysisAt = at;
+          fs.writeFileSync(baseFile, out);
+        } else w.pending = true;
+      }
+    } else w.pending = false; // back to what the last analysis saw: nothing is owed any more
+    w.nextRunAt = nextWatchRun(m.every, 0, now);
+    store.changed();
+    return line({ ...got, exit: 0, hash, changed, analysis });
+  }
+
+  /** Gives the finding to an analysis task or the Dispatcher; null when it could not (it is tried again next run). */
+  private async handOn(b: Bot, m: BotManifest, x: { guide: string; diff: string; outFile: string; baseFile: string; why: BotManifest['analyzeWhen']; truncated: boolean }): Promise<string | null> {
+    if (!this.hooks) return null;
+    const title = t('bot.watchRun', { name: b.name });
+    try {
+      if (m.analyst === 'dispatcher') {
+        this.hooks.send(b, title, `${botNote(b, botMemory(b.name))}\n${watchNote(x)}`);
+        return 'dispatcher';
+      }
+      return await this.hooks.analyze(b, { title, prompt: analysisPrompt({ ...x, bot: b, memory: botMemory(b.name) }), model: m.model });
+    } catch (e) {
+      log.warn('bot watch could not hand on its finding', b.name, (e as Error).message);
+      return null;
+    }
+  }
+
+  /** A run that gave nothing to compare: the next one waits longer each time in a row. */
+  private failed(w: BotWatch, m: BotManifest, now: Date, run: WatchRun): WatchRun {
+    w.fails = (w.fails ?? 0) + 1;
+    w.nextRunAt = nextWatchRun(m.every, w.fails, now);
+    if (w.fails === FAILS_ERROR) log.warn('bot watch keeps failing', run.error);
+    store.changed();
+    return run;
+  }
+
+  private append(name: string, run: WatchRun, now: Date) {
+    const f = path.join(this.dir(name), 'runs.jsonl');
+    try {
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      fs.appendFileSync(f, `${JSON.stringify(run)}\n`);
+      const kept = trimRuns(readText(f).split('\n').filter(Boolean), now);
+      if (kept) writeLines(f, kept);
+    } catch (e) { log.warn('bot watch history not written', (e as Error).message); }
+  }
+
+  /** The newest outputs stay (last.txt and base.txt always). */
+  private pruneOut(dir: string) {
+    const files = fs.readdirSync(dir).filter((f) => f !== 'last.txt' && f !== 'base.txt').sort();
+    for (const f of files.slice(0, -OUT_KEEP)) fs.rmSync(path.join(dir, f), { force: true });
+  }
+}
+
+export const botWatch = new BotWatches();
