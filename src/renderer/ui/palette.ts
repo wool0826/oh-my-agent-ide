@@ -184,12 +184,19 @@ export async function jumpToChat(id: string, query = ''): Promise<boolean> {
   return true;
 }
 
+let workerJumps = 0;
+
 /**
  * A Worker's conversation from line `line` of its log on (a search hit's id), loading older pages until it is there,
- * with what was searched for marked and the first match in that line current. Without the line: the newest match.
+ * with what was searched for marked and the first match in that line current. Without the line (or when it is no
+ * longer there, which a toast says): the newest match.
  */
 export async function jumpToWorker(id: string, query: string, line = -1) {
+  const n = ++workerJumps;
   const el = line >= 0 ? await showLogLine(id, line) : null;
+  // Another jump started while the pages loaded: that one is shown.
+  if (n !== workerJumps) return;
+  if (line >= 0 && !el) toast(t('marks.gone'), true);
   if (!el) go({ view: 'worker', wSel: id, wOpen: true, wTab: 'chat' });
   startFind('ws-thread', query, el ? `log:${line}` : '');
   // Nothing marked in the line (the words are in a hidden part): the line itself comes to the middle.

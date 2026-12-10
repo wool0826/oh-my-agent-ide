@@ -110,6 +110,7 @@ flow("a hit in a Worker's conversation opens it at that line, loading the pages 
   const read = `const th = document.querySelector('#ws-thread'), cur = th.querySelector('mark.find.cur'), r = cur?.getBoundingClientRect(), tr = th.getBoundingClientRect();
     return cur && JSON.stringify({ msg: cur.closest('[data-msg]')?.dataset.msg, text: cur.closest('.bub')?.innerText ?? '', tab: document.querySelector('[data-action="ws-tab"][aria-selected="true"]')?.dataset.v,
       middle: Math.abs((r.top + r.bottom) / 2 - (tr.top + tr.bottom) / 2) < tr.height / 3, count: document.querySelector('.findbar:not(.tm-find) .cnt')?.textContent });`;
+  // Both words are marked in that line: "walrus" current, "parser" the second of two.
   const hit = JSON.parse(await app.until(read, 'the match marked in the Worker line'));
   assert.deepEqual([hit.msg, hit.tab, hit.middle, hit.count], ['log:450', 'chat', true, '1 / 2']);
   assert.match(hit.text, /^The walrus parser keeps blank lines\./);

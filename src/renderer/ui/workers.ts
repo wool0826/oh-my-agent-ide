@@ -237,6 +237,7 @@ export function logHtml(w: Worker, log: WorkerLogItem[], seen = -1, start = -1) 
   if (!log.length) return `<div class="empty-view"><span>${t('ws.empty')}</span></div>${typingHtml(w)}`;
   let html = '';
   let last = 0;
+  let prev: WorkerLogItem | null = null;
   log.forEach((it, i) => {
     if (seen > 0 && i === seen) html += NEW_FROM;
     // A line that did not parse (main/logFile.ts readLogPage) only keeps the numbering.
@@ -245,7 +246,8 @@ export function logHtml(w: Worker, log: WorkerLogItem[], seen = -1, start = -1) 
     const gap = ts - last > 30 * 60_000;
     if (gap) html += `<span class="stamp">${hhmm(it.ts)}</span>`;
     last = ts;
-    html += logItemHtml(it, w.id, i > 0 && !gap ? log[i - 1] : null, start >= 0 ? start + i : -1);
+    html += logItemHtml(it, w.id, gap ? null : prev, start >= 0 ? start + i : -1);
+    prev = it;
   });
   return html + typingHtml(w);
 }
