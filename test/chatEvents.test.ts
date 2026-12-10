@@ -111,6 +111,8 @@ test('chatEvents: the badge picks its words by kind and values', () => {
   assert.equal(evBadge({ k: 'failed', n: 3, max: 5 }).key, 'evb.failedAt');
   assert.equal(evBadge({ k: 'limitPaused', note: '23:40' }).key, 'evb.until');
   assert.equal(evBadge({ k: 'kept', alt: true }).key, 'evb.uncommitted');
+  assert.equal(evBadge({ k: 'kept' }).key, 'evb.kept', 'no count: the branch could not be compared');
+  assert.equal(evBadge({ k: 'kept', n: 2 }).key, 'evb.commits');
   assert.equal(evBadge({ k: 'asked' }).key, 'evb.asked');
 });
 

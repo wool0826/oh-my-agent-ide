@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { cleanUpLeft, pendingCleanups, resumeCiQuestion, settle } from '../src/main/prmonitor';
+import { checkPrs, cleanUpLeft, mergeNow, pendingCleanups, resumeCiQuestion, roundFailures, settle } from '../src/main/prmonitor';
+import { parsePrUrl } from '../src/shared/prPoll';
 import { workers } from '../src/main/agents/workers';
 import { answer } from '../src/main/decisions';
 import { store } from '../src/main/store';
@@ -201,3 +202,50 @@ for (const late of [true, false]) {
     else assert.equal(said, '');
   });
 }
+
+test('prmonitor: a PR taken out of the merge queue while gh reads its repository is not merged (T-0322)', async () => {
+  const dir = fs.mkdtempSync(path.join(tmp, 'gh-'));
+  const stub = path.join(dir, 'gh.mjs');
+  // gh as a script: it notes each command it runs.
+  fs.writeFileSync(stub, [
+    "import fs from 'node:fs';",
+    "import path from 'node:path';",
+    `fs.appendFileSync(path.join(${JSON.stringify(dir)}, 'calls.txt'), process.argv.slice(2, 4).join(' ') + String.fromCharCode(10));`,
+    "if (process.argv[2] === 'repo') process.stdout.write('{\"squashMergeAllowed\":true}');",
+  ].join('\n'));
+  const was = process.env.OMA_GH_STUB;
+  process.env.OMA_GH_STUB = stub;
+  try {
+    const url = 'https://github.com/o/r/pull/7';
+    const calls = () => fs.readFileSync(path.join(dir, 'calls.txt'), 'utf8').trim().split('\n');
+    // Asked only once gh has read the repository: what the merge queue holds by then decides.
+    let askedAfter: string[] = [];
+    assert.equal(await mergeNow(url, process.env, parsePrUrl(url)!, 'abc', () => { askedAfter = calls(); return false; }), false);
+    assert.deepEqual(askedAfter, ['repo view']);
+    assert.deepEqual(calls(), ['repo view'], 'no gh pr merge');
+    assert.equal(await mergeNow(url, process.env, parsePrUrl(url)!, 'abc', () => true), null);
+    assert.deepEqual(calls(), ['repo view', 'repo view', 'pr merge']);
+  } finally {
+    if (was === undefined) delete process.env.OMA_GH_STUB; else process.env.OMA_GH_STUB = was;
+  }
+});
+
+test('prmonitor: a PR a report names on a host gh cannot read does not slow the rounds down (T-0322)', async () => {
+  const dir = fs.mkdtempSync(path.join(tmp, 'gh-'));
+  const stub = path.join(dir, 'gh.mjs');
+  // Every state query fails, as it does for a host gh is not signed in to.
+  fs.writeFileSync(stub, "process.stderr.write('not logged in'); process.exit(1);");
+  const was = process.env.OMA_GH_STUB;
+  process.env.OMA_GH_STUB = stub;
+  const tasks = store.data.tasks;
+  try {
+    store.data.tasks = [];
+    // A company GitHub user's report names a github.com PR, where gh is not signed in.
+    addTask({ status: 'done', summary: 'Also see https://github.com/o/r/pull/5' });
+    await checkPrs();
+    assert.equal(roundFailures(), 0);
+  } finally {
+    store.data.tasks = tasks;
+    if (was === undefined) delete process.env.OMA_GH_STUB; else process.env.OMA_GH_STUB = was;
+  }
+});

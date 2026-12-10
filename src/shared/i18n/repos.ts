@@ -256,6 +256,7 @@ export const en = {
   'repo.remove': 'Unregister',
   'repo.running': '{n} running',
   'repo.err.exists': 'A repository named {name} already exists.',
+  'repo.err.badUrl': 'A repository URL cannot start with "-".',
 };
 
 export const ko: Record<keyof typeof en, string> = {
@@ -513,4 +514,5 @@ export const ko: Record<keyof typeof en, string> = {
   'repo.remove': '등록 해제',
   'repo.running': '작업 {n}',
   'repo.err.exists': '{name} 이름의 저장소가 이미 있어요.',
+  'repo.err.badUrl': '저장소 URL은 "-"로 시작할 수 없어요.',
 };

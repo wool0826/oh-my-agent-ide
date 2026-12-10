@@ -2261,3 +2261,9 @@ The survey is in [RESEARCH-agent-ides.md](RESEARCH-agent-ides.md).
     - `create_task` checks `worker_id` (it exists, and it works on the same repository) before the task is made, so a typo leaves no failed task. This follows M2, which still covers a Worker that cannot be set up.
     - `stop_worker` answers "No such Worker". `mayWrite` only checks the limit, and `wrote` counts after the send. `compare_task` gives both attempts the turn's bot.
     - A user's answer to a card the Dispatcher is still judging for Away clears that mark, so the answer is recorded as the user's. A Codex turn that ends, or whose process dies, withdraws its open approval cards.
+391. **A branch or a PR the app cannot read is kept and does not slow the PR rounds; git gets no option from a URL or name** (T-0322; T-0319 audit P-1, P-4, P-6, P-8, P-9).
+    - A cancelled task's branch whose commits git cannot count (`rev-list` failed, such as a missing `origin/<default>`) holds work as far as cleanup knows: it is kept, with its own chat line and a "Kept" badge, rather than deleted as empty.
+    - A failed state read counts against the PR rounds only when the call held one of the tasks' own PRs; PRs a report names on a host gh cannot read are asked for only in full rounds after `EXTRA_MISSES_MAX` misses in a row (`shared/taskPrs.ts`). The count is not saved. Rejected: dropping them for good, since a sign-in later makes them readable.
+    - The merge queue asks again, just before `gh pr merge`, whether the PR is still in line: the user may take it out while gh reads the repository.
+    - A repository URL starting with "-" is refused, and `git clone` gets `--`. A name of only dots becomes "repo", so the clone cannot land in the repositories folder or its parent.
+    - Cleanup pushes and cancels use `gitEnv()` (no sign-in prompt), the cleanup fetch has a 60-second limit, and a `taskkill` that cannot start falls back to killing the process instead of ending the app.

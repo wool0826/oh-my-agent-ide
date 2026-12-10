@@ -18,7 +18,7 @@ import { ciReason } from '../shared/askWhy';
 import { evAbout, prNumber } from '../shared/chatEvents';
 import { busyPrs, canMerge, conflictBody, mergeMethod, planConflictFix } from '../shared/prMerge';
 import { PR_POLL, eachLimited, isFullRound, isRateLimited, nextPollDelay, parsePrUrl, prStateQueries, readPrStates, type PrState } from '../shared/prPoll';
-import { extraPrs, keepPrStates, type PrSt } from '../shared/taskPrs';
+import { extraPrs, extrasToAsk, keepPrStates, nextMisses, type PrSt } from '../shared/taskPrs';
 import { eventWatches, freshEvents, parseEvents, watchArgs, watchKey } from '../shared/automations';
 import { ghRepoRef } from '../shared/issues';
 import type { Decision, MergeQueueEntry, MergeQueueLeft, Task } from '../shared/types';
@@ -253,12 +253,16 @@ function sendConflict(task: Task, conflicts: boolean, headSha: string, baseSha: 
 
 const firstLine = (text: string) => text.trim().split('\n')[0];
 
-/** Merge the PR the way its repository allows (squash first), and only at the commit that was checked. Null, or why not. */
-async function mergeNow(url: string, env: NodeJS.ProcessEnv, p: NonNullable<ReturnType<typeof parsePr>>, headSha: string): Promise<string | null> {
+/**
+ * Merge the PR the way its repository allows (squash first), and only at the commit that was checked. Null, or why
+ * not; false when `wanted` says no just before the merge (the PR was taken out of the queue while gh read the repository).
+ */
+export async function mergeNow(url: string, env: NodeJS.ProcessEnv, p: NonNullable<ReturnType<typeof parsePr>>, headSha: string, wanted: () => boolean = () => true): Promise<string | null | false> {
   const repo = await run('gh', ['repo', 'view', `${p.host}/${p.owner}/${p.repo}`, '--json', 'squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed'], { env, timeoutMs: 60_000 });
   let allowed: Parameters<typeof mergeMethod>[0] = null;
   try { if (repo.code === 0) allowed = JSON.parse(repo.stdout); } catch { /* squash */ }
   const method = mergeMethod(allowed);
+  if (!wanted()) return false;
   const r = await run('gh', ['pr', 'merge', url, `--${method}`, ...(headSha ? ['--match-head-commit', headSha] : [])], { env, timeoutMs: 120_000 });
   if (r.code !== 0) return firstLine(r.stderr) || t('pr.err.merge');
   log.info('merged from the app', url, method);
@@ -399,7 +403,8 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
     }
     case 'merge': {
       putEntry(inPhase(cur, 'merging', nowIso()));
-      const err = await mergeNow(url, env, p, head);
+      const err = await mergeNow(url, env, p, head, () => queue().some((e) => e.taskId === task.id && !e.left));
+      if (err === false) return null;
       if (err) { leaveQueue(task, 'mergeFailed', err.slice(0, 200)); return null; }
       setQueue(merged(queue(), task.id));
       // Read it at once, whenever the last round was: the task shows as merged now, not at the next round.
@@ -491,6 +496,10 @@ let fullAsked = false;
 /** Rounds in a row that failed (the state query failed, or GitHub limited the calls): the next ones wait longer. */
 let failures = 0;
 let roundFailed = false;
+/** Rounds in a row each PR a report names could not be read (shared/taskPrs.ts nextMisses); not saved. */
+let extraMisses = new Map<string, number>();
+/** Rounds in a row that failed, for tests. */
+export const roundFailures = () => failures;
 let timer: NodeJS.Timeout | null = null;
 /** When the timer is due (ms since epoch). */
 let dueAt = 0;
@@ -500,9 +509,11 @@ const roundWaiters: (() => void)[] = [];
 
 /**
  * The state of every watched PR, in one call per host. A PR missing from the map is unknown: its host's call
- * failed (then `failed` is set), or the answer had no state for it (deleted, no access, or a URL the query skips).
+ * failed, or the answer had no state for it (deleted, no access, or a URL the query skips). `failed` is set when a
+ * call for one of the `counted` PRs failed, or GitHub limited the calls: a host only other PRs a report names are on
+ * (one not signed in to) does not slow the rounds down.
  */
-async function readStates(urls: string[]): Promise<{ states: Map<string, PrState>; failed: boolean }> {
+async function readStates(urls: string[], counted: ReadonlySet<string>): Promise<{ states: Map<string, PrState>; failed: boolean }> {
   const states = new Map<string, PrState>();
   let failed = false;
   for (const q of prStateQueries(urls)) {
@@ -510,7 +521,7 @@ async function readStates(urls: string[]): Promise<{ states: Map<string, PrState
     // A PR that is gone makes gh exit 1 while the others are still in the answer.
     const got = readPrStates(r.stdout, q.keys);
     if (!got) {
-      failed = true;
+      if ([...q.keys.values()].some((u) => counted.has(u))) failed = true;
       log.warn('pr states failed', q.host, r.stderr.trim().slice(0, 200));
       continue;
     }
@@ -539,10 +550,11 @@ export async function checkPrs(opts: { full?: boolean } = {}): Promise<void> {
     fullAsked = false;
     if (full) lastFull = Date.now();
     // The other PRs reports name (item 2A of T-0261) are read in the same call, for their chips.
-    const extras = extraPrs(store.data.tasks);
+    const extras = extrasToAsk(extraPrs(store.data.tasks), extraMisses, full);
     const urls = [...watches.map((x) => x.url), ...extras];
-    const { states, failed } = urls.length ? await readStates(urls) : { states: new Map<string, PrState>(), failed: false };
+    const { states, failed } = urls.length ? await readStates(urls, new Set(watches.map((x) => x.url))) : { states: new Map<string, PrState>(), failed: false };
     const read = new Map(extras.flatMap((k): [string, PrSt][] => { const s = states.get(k); return s ? [[k, s.state]] : []; }));
+    extraMisses = nextMisses(extraMisses, extras, new Set(read.keys()));
     if (read.size && keepPrStates(store.data.tasks, read)) store.changed();
     if (failed) roundFailed = true;
     const rest: PrWatch<Task>[] = [];

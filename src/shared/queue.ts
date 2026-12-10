@@ -218,7 +218,7 @@ export interface CancelReport {
   /** Cancelled because it waited (after_task_id) for this task. */
   followerOf: string | null;
   /** Its branch was kept because deleting it would lose work. */
-  kept: { branch: string; commits: number; dirty: boolean; path: string } | null;
+  kept: { branch: string; commits: number | null; dirty: boolean; path: string } | null;
 }
 
 /** One line for the Dispatcher (English, like every agent-facing text). */
