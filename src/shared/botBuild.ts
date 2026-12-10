@@ -169,7 +169,7 @@ export function proposalReply(o: { name: string; version: number; approved: bool
  * now (a message would wake an archived Worker, or land in someone else's work), else the Dispatcher.
  */
 export function proposalListener(w: { status: string } | null, current: string | null, taskId: string | null): 'worker' | 'dispatcher' {
-  return w && w.status !== 'archived' && (current === null || current === taskId) ? 'worker' : 'dispatcher';
+  return w && w.status !== 'archived' && (current === null || (taskId !== null && current === taskId)) ? 'worker' : 'dispatcher';
 }
 
 /** A builder task's prompt as given (by the Dispatcher, say) with the builder's rules added once. */

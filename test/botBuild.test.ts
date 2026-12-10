@@ -132,4 +132,6 @@ test('botBuild: a proposal\'s answer goes to its Worker only while it has not mo
   assert.equal(proposalListener({ status: 'running' }, 'T-2', 'T-1'), 'dispatcher');
   assert.equal(proposalListener({ status: 'archived' }, null, 'T-1'), 'dispatcher');
   assert.equal(proposalListener(null, null, 'T-1'), 'dispatcher');
+  assert.equal(proposalListener({ status: 'running' }, 'T-2', null), 'dispatcher');
+  assert.equal(proposalListener({ status: 'idle' }, null, null), 'worker');
 });

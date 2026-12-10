@@ -107,6 +107,8 @@ class BotWatches {
   private running = new Set<string>();
   /** Dry runs going on now; they take a slot of AT_ONCE as timer runs do. */
   private trials = 0;
+  /** Removed bots whose run was still going: their folder is set aside when it ends (forget). */
+  private retired = new Map<string, string>();
   private hooks: WatchHooks | null = null;
 
   root() { return path.join(paths().home, 'bots'); }
@@ -158,6 +160,11 @@ class BotWatches {
       return null;
     } finally {
       this.running.delete(id);
+      const name = this.retired.get(id);
+      if (name) {
+        this.retired.delete(id);
+        this.setAside(id, name);
+      }
     }
   }
 
@@ -308,17 +315,30 @@ class BotWatches {
    * a new bot of the same name starts at v1 with nothing of the old one's (T-0321). Throws when either cannot be done.
    */
   forget(id: string, name: string) {
-    const from = this.dir(name);
-    if (fs.existsSync(from)) {
-      const to = path.join(this.root(), '.removed', `${name}-${id}`);
-      fs.mkdirSync(path.dirname(to), { recursive: true });
-      fs.rmSync(to, { recursive: true, force: true });
-      fs.renameSync(from, to);
-    }
+    // A run still going writes into the folder: it moves when that run ends.
+    if (this.running.has(id)) this.retired.set(id, name);
+    else this.setAside(id, name);
     const all = this.secrets(true);
     if (!all[id]) return;
     delete all[id];
     this.saveSecrets(all);
+  }
+
+  /** Moves a removed bot's folder aside; copied and then deleted when it cannot be moved (open elsewhere on Windows). */
+  private setAside(id: string, name: string) {
+    const from = this.dir(name);
+    if (!fs.existsSync(from)) return;
+    const to = path.join(this.root(), '.removed', `${name}-${id}`);
+    try {
+      fs.mkdirSync(path.dirname(to), { recursive: true });
+      fs.rmSync(to, { recursive: true, force: true });
+      try { fs.renameSync(from, to); } catch {
+        fs.cpSync(from, to, { recursive: true });
+        fs.rmSync(from, { recursive: true, force: true });
+      }
+    } catch (e) {
+      log.warn('removed bot folder not set aside', name, (e as Error).message);
+    }
   }
 
   /** A package folder's manifest and files as text (an empty guide left out), or why it is not one. */
@@ -388,10 +408,12 @@ class BotWatches {
     const m = pkg.manifest;
     const b = botId ? (store.data.bots ?? []).find((x) => x.id === botId) : undefined;
     const values = b && secrets ? this.storedValues(b.id, m.secrets) : {};
+    // The slot is taken right after the check, with no await between, so two calls never both get the last one.
     if (this.busy()) return { error: t('bot.err.busy', { n: AT_ONCE }) };
-    const work = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-bot-trial-'));
     this.trials++;
+    let work = '';
     try {
+      work = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-bot-trial-'));
       const stateDir = path.join(work, 'state');
       fs.mkdirSync(stateDir);
       // A copy of what an install copies: the script cannot change the files it came from (a staged proposal), and a
@@ -419,7 +441,7 @@ class BotWatches {
       };
     } finally {
       this.trials--;
-      fs.rmSync(work, { recursive: true, force: true });
+      if (work) fs.rmSync(work, { recursive: true, force: true });
     }
   }
 
