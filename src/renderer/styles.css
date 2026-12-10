@@ -250,8 +250,6 @@ circle.lv-g { stroke: var(--meter-ok); } circle.lv-y { stroke: var(--meter-cauti
 .upop.on { opacity: 1; translate: 0 0; }
 .upop:not(.on) { pointer-events: none; }
 @media (forced-colors: active) { .upop { border: 1px solid CanvasText; } }
-/* Also the opening motion of the palette and the dock. */
-@keyframes upop-in { from { opacity: 0; scale: .97; translate: 0 -4px; } }
 .ua { flex: none; padding: var(--space-12); display: flex; flex-direction: column; gap: var(--space-10); transition: background var(--dur-fast) var(--ease-standard); }
 .ua + .ua { border-top: .5px solid var(--border-subtle); }
 .ua.on { background: var(--surface-hover); }
@@ -2798,9 +2796,16 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 /* The dock (ui/dock.ts, G1 of the T-0079 audit): the terminal and the side question as two tabs of one panel between
    the chat and its composer. It takes its height from the chat, which gets shorter, so no card is covered. A decision
    tray over the composer takes its height from the dock's foot, so the chat above keeps its height (T-0312). */
-.dock { flex: none; position: relative; height: calc(var(--dock-h, 300px) - var(--tray-at, 0px)); max-height: calc(100% - var(--composer-h, 46px) - var(--tray-at, 0px) - 160px); min-height: 120px; margin: 0 var(--space-16) calc(var(--composer-h, 46px) + var(--tray-at, 0px) + var(--space-16) + var(--space-8)); display: flex; flex-direction: column; border-radius: var(--radius-xl); background: var(--surface-overlay-solid, var(--surface-overlay)); box-shadow: var(--rim-strong), var(--shadow-2); overflow: hidden; animation: upop-in var(--dur-base) var(--ease-standard); }
+.dock { flex: none; position: relative; height: calc(var(--dock-h, 300px) - var(--tray-at, 0px)); max-height: calc(100% - var(--composer-h, 46px) - var(--tray-at, 0px) - 160px); min-height: 120px; margin: 0 var(--space-16) calc(var(--composer-h, 46px) + var(--tray-at, 0px) + var(--space-16) + var(--space-8)); display: flex; flex-direction: column; border-radius: var(--radius-xl); background: var(--surface-overlay-solid, var(--surface-overlay)); box-shadow: var(--rim-strong), var(--shadow-2); overflow: hidden; transform-origin: 50% 100%; }
 .dock[hidden] { display: none; }
-.dock.sizing { animation: none; user-select: none; }
+/* Its motion (T-0310, ui/dock.ts): it comes up out of the composer as it opens, a tab's panel rises in as the right
+   sidebar's tabs do, and it sinks back as Settings closes, out of reach meanwhile. By its id: the view's own fade
+   (main.view > *, motion below) is the stronger rule otherwise, and the dock never came up. */
+@keyframes dock-in { from { opacity: 0; scale: .98; translate: 0 12px; } }
+#dock { animation: dock-in var(--dur-slow) var(--ease-out); }
+.dock > :is(.sq, .tm).swap { animation: rise-in var(--dur-base) var(--ease-out); }
+#dock.closing { opacity: 0; scale: .98; translate: 0 8px; animation: none; transition: opacity var(--dur-fast) var(--ease-standard), scale var(--dur-fast) var(--ease-standard), translate var(--dur-fast) var(--ease-standard); }
+.dock.sizing { user-select: none; }
 /* With the dock, the chat ends above it: no room kept for the composer under the last message. */
 .content.dock-open > .thread { padding-bottom: var(--space-12); }
 .dock-h { flex: none; display: flex; align-items: center; gap: var(--space-8); min-width: 0; padding: var(--space-6) var(--space-8); box-shadow: inset 0 -.5px 0 var(--border-subtle); }
@@ -2923,7 +2928,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .cerr > .vbar, .vmodel > .vbar { flex: 1 1 0%; min-width: 0; height: 4px; border-radius: var(--radius-full); background: var(--neutral-soft); overflow: hidden; }
 .cerr > .vbar > b, .vmodel > .vbar > b { display: block; height: 100%; width: var(--p, 0%); border-radius: inherit; background: var(--accent); transition: width var(--dur-base) var(--ease-out); }
 .cerr > span.vdl { flex: none; font-variant-numeric: tabular-nums; color: var(--text-secondary); white-space: nowrap; }
-@media (prefers-reduced-motion: reduce) { .dock { animation: none; } .sq-spin { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #dock, .dock > .swap { animation: none; } #dock.closing { transition: none; } .sq-spin { animation: none; } }
 /* The terminal in use: a grey edge round the dock, no accent line (T-0169). */
 .dock:has(.tm:focus-within) { box-shadow: var(--rim-strong), 0 0 0 1px var(--border-strong), var(--shadow-2); }
 @media (forced-colors: active) { .dock { border: 1px solid CanvasText; } .dock:has(.tm:focus-within) { border-color: Highlight; } .dock-tab[aria-selected="true"] { outline: 2px solid Highlight; } .sqb.on { outline: 2px solid Highlight; } }

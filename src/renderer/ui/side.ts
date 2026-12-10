@@ -6,7 +6,7 @@ import { openPop, pop } from './controls';
 import type { ModelList } from '../../shared/types';
 import { $, call, esc, isMac, k, lang, md, modelLabel, renderReply, ring, S, sym, t, toast, tryCall, ui } from './core';
 import { setTip } from './tip';
-import { dock, onDock, setDock } from './dock';
+import { dock, dockShows, onDock, setDock } from './dock';
 
 export const sq = {
   /** Its tab shows in the dock; when not, the thread stays behind the composer button until Close. */
@@ -146,7 +146,7 @@ function renderButton() {
 export function renderSide() {
   renderButton();
   const panel = $('#sq');
-  panel.hidden = !sq.open;
+  panel.hidden = !dockShows('sq');
   if (!sq.open) return;
   const v = sq.view;
   const key = JSON.stringify([v, model(), repo(), lang(), ui.models.models.length]);
