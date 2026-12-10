@@ -120,3 +120,12 @@ const BOT_LOGINS = new Set(['github-actions', 'dependabot', 'renovate', 'codecov
 export function isBot(login: string, type?: string | null): boolean {
   return type === 'Bot' || /\[bot\]$/i.test(login) || BOT_LOGINS.has(login.toLowerCase());
 }
+
+/**
+ * The PR was merged or closed while its Worker was in a turn, so its branch cleanup waited for the turn to end. The
+ * branch is kept when that turn added to it: commits after the tip it had then (null: they cannot be read, so they
+ * may be there) or uncommitted changes. Deleting it would lose work the PR does not have.
+ */
+export function keepAfterSettle(since: { commits: number | null; dirty: boolean }): boolean {
+  return since.commits === null || since.commits > 0 || since.dirty;
+}
