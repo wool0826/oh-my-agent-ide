@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { modelLabel, sortModels } from '../src/shared/models';
+import { modelLabel, plansFirst, sortModels } from '../src/shared/models';
 
 test('models: the API display name wins, without "Claude"', () => {
   assert.equal(modelLabel('claude-opus-5-5', [{ id: 'claude-opus-5-5', name: 'Claude Opus 5.5', created: '' }]), 'Opus 5.5');
@@ -22,4 +22,10 @@ test('models: newest first', () => {
     { id: 'c', name: 'C', created: '2024-03-07T00:00:00Z' },
   ]);
   assert.deepEqual(list.map((m) => m.id), ['b', 'a', 'c']);
+});
+
+test('models: only a Claude model can plan first; Codex has no read-only plan step (T-0322)', () => {
+  assert.equal(plansFirst('claude-opus-5-5'), true);
+  assert.equal(plansFirst('gpt-5.5'), false);
+  assert.equal(plansFirst('custom', [{ id: 'custom', name: 'Custom', provider: 'claude' } as never]), true);
 });

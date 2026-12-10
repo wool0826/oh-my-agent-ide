@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { accountsOffLines, createTask, dispatcher, readWorker, systemPrompt } from '../src/main/agents/dispatcher';
+import { accountsOffLines, boardTools, createTask, dispatcher, readWorker, systemPrompt } from '../src/main/agents/dispatcher';
+import { workers } from '../src/main/agents/workers';
+import { bots } from '../src/main/bots';
 import { AgentSession } from '../src/main/agents/session';
 import { store } from '../src/main/store';
 import { loadSettings } from '../src/main/settings';
@@ -162,13 +164,14 @@ test('automatic turns that only report do not count towards that limit', async (
 
 test('in automatic turns the Dispatcher writes to one Worker three times at most, until the user speaks', async () => {
   dispatcher.send('Ask W-1 as often as you like.');
-  for (let i = 0; i < 5; i++) assert.equal(dispatcher.mayWrite('W-1'), null, "the user's own turn has no such limit");
+  for (let i = 0; i < 5; i++) { assert.equal(dispatcher.mayWrite('W-1'), null, "the user's own turn has no such limit"); dispatcher.wrote('W-1'); }
   turn('Asked.');
 
   for (let i = 1; i <= 3; i++) {
     news(`W-1 answered your question "Q${i}": A${i}`);
     await settled();
     assert.equal(dispatcher.mayWrite('W-1'), null);
+    dispatcher.wrote('W-1');
     turn('Asked again.');
   }
   news('W-1 answered your question "Q4": A4');
@@ -260,12 +263,23 @@ test('a context refresh during a turn starts the fresh session with the next mes
   assert.equal(first?.closed, true);
 });
 
-test('a task that could not be handed to a Worker fails with the error instead of waiting in the queue (M2)', async () => {
-  await assert.rejects(createTask({ title: 'Lost', prompt: 'Do it.', kind: 'other', worker_id: 'W-404' }), /W-404/);
-  const x = store.data.tasks[store.data.tasks.length - 1];
-  assert.equal(x.status, 'failed');
-  assert.match(x.summary ?? '', /W-404/);
-  assert.ok(store.data.chat.some((c) => c.kind === 'error' && c.ref === x.id && c.text.startsWith('Could not start "Lost"')));
+test('create_task with a Worker that does not exist, or one of another repository, is refused before any task is made (M2, T-0322)', async () => {
+  await assert.rejects(createTask({ title: 'Lost', prompt: 'Do it.', kind: 'other', worker_id: 'W-404' }), /No such Worker: W-404/);
+  assert.equal(store.data.tasks.length, 0);
+  if (!store.repo('d6')) store.data.repos.push({ name: 'd6', url: '', path: tmp, description: '', defaultBranch: 'main', addedAt: '' } as never);
+  const at = new Date().toISOString();
+  store.data.workers.push({ id: 'W-9', title: 'Worker', model: 'claude-opus-5-5', accountId: null, sessionId: null, cwd: tmp, repo: null, status: 'idle', statusText: '', contextTokens: 0, taskIds: [], createdAt: at, lastActiveAt: at, knowledge: '' });
+  await assert.rejects(createTask({ title: 'Code', prompt: 'Do it.', kind: 'code', repo: 'd6', worker_id: 'W-9' }), /W-9 works on general, so it cannot take a d6 task/);
+  assert.equal(store.data.tasks.length, 0);
+  assert.equal(store.data.chat.some((c) => c.kind === 'error'), false, 'no failed task in the chat either');
+});
+
+test('create_task refuses plan_first on a Codex model, which has no read-only plan step (T-0322)', async () => {
+  await assert.rejects(createTask({ title: 'Plan', prompt: 'Do it.', kind: 'other', model_id: 'gpt-5.5', plan_first: true }), /a Codex model, which has no read-only plan step/);
+  const at = new Date().toISOString();
+  store.data.workers.push({ id: 'W-7', title: 'Worker', model: 'gpt-5.5', accountId: null, sessionId: null, cwd: tmp, repo: null, status: 'idle', statusText: '', contextTokens: 0, taskIds: [], createdAt: at, lastActiveAt: at, knowledge: '' });
+  await assert.rejects(createTask({ title: 'Plan', prompt: 'Do it.', kind: 'other', worker_id: 'W-7', plan_first: true }), /W-7 runs .*Pick a Claude model or another Worker/);
+  assert.equal(store.data.tasks.length, 0);
 });
 
 test('create_task: a Worker still on a task takes a new one only after it, never started beside it', async () => {
@@ -591,4 +605,56 @@ test('a reply from the phone answers the card too; with no account nothing reads
   loadSettings().accounts = accs;
   dispatcher.send('Split', [], msg.id, 'telegram');
   assert.deepEqual([d.status, d.answer], ['answered', 'Split']);
+});
+
+/** Call one of the Dispatcher's tools as its session would. */
+async function callTool(name: string, args: Record<string, unknown>) {
+  const t = (boardTools(dispatcher) as unknown as { name: string; handler(a: unknown, x: unknown): Promise<{ content: { text?: string }[]; isError?: boolean }> }[]).find((x) => x.name === name)!;
+  const r = await t.handler(args, {});
+  return { text: r.content.map((c) => c.text ?? '').join(''), error: !!r.isError };
+}
+
+test('stop_worker with a Worker id that does not exist says so, instead of reporting nothing to stop (T-0322)', async () => {
+  assert.deepEqual(await callTool('stop_worker', { worker_id: 'W-404' }), { text: 'No such Worker: W-404', error: true });
+});
+
+test('in automatic turns a message that could not be sent does not count towards the limit of three (T-0322)', async () => {
+  const at = new Date().toISOString();
+  store.data.workers.push({ id: 'W-1', title: 'Worker', model: 'claude-opus-5-5', accountId: null, sessionId: null, cwd: tmp, repo: null, status: 'idle', statusText: '', contextTokens: 0, taskIds: [], createdAt: at, lastActiveAt: at, knowledge: '' });
+  dispatcher.send('Start.');
+  turn('Started.');
+  news('W-1 answered your question "Q1": A1');
+  await settled();
+  const send = workers.send;
+  try {
+    workers.send = async () => { throw new Error('boom'); };
+    for (let i = 0; i < 4; i++) assert.deepEqual(await callTool('send_to_worker', { worker_id: 'W-1', message: 'More.' }), { text: 'boom', error: true });
+    workers.send = async () => 'sent';
+    for (let i = 0; i < 3; i++) assert.equal((await callTool('send_to_worker', { worker_id: 'W-1', message: 'More.' })).text, 'Sent.');
+    assert.match((await callTool('send_to_worker', { worker_id: 'W-1', message: 'More.' })).text, /^Not sent: you have written to W-1 3 times/);
+  } finally {
+    workers.send = send;
+  }
+  turn('Done.');
+});
+
+test('compare_task gives both attempts the bot of the turn, as create_task does (T-0322)', async () => {
+  if (!store.repo('d9')) store.data.repos.push({ name: 'd9', url: '', path: tmp, description: '', defaultBranch: 'main', addedAt: '' } as never);
+  const bot = bots.add({ name: 'nightly', repo: 'd9', job: 'Check things.', permission: 'auto', telegram: false, template: 'custom', triggers: [] });
+  const d = dispatcher as unknown as { taskBot(n: string | undefined): string | null };
+  const taskBot = d.taskBot;
+  const assign = workers.assign;
+  try {
+    d.taskBot = () => bot.id;
+    workers.assign = async () => null as never;
+    const r = await callTool('compare_task', { title: 'Try', prompt: 'Do it.', repo: 'd9' });
+    assert.equal(r.error, false, r.text);
+    const made = store.data.tasks.filter((x) => x.compare);
+    assert.equal(made.length, 2);
+    assert.deepEqual(made.map((x) => x.botId), [bot.id, bot.id]);
+  } finally {
+    d.taskBot = taskBot;
+    workers.assign = assign;
+    bots.remove(bot.id);
+  }
 });

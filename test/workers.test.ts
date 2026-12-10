@@ -2079,3 +2079,27 @@ test('T-0322 W-10: a failed task is no longer taken for a review or CI fix turn'
   fail(workers, w, x, 'boom');
   for (const s of [workers.reviewing, workers.ciFixing, workers.followups, workers.resultReminded, workers.branchChecked]) assert.equal(s.has(x.id), false);
 });
+
+/* ---------- T-0322: decisions and plans ---------- */
+
+test('T-0322 D-5: a bot proposal or a CI question of the Worker does not keep it waiting once its own question is answered', async () => {
+  const { awaitDecision, decided } = await import('../src/main/agents/workers/permissions');
+  const w = addWorker({ status: 'running' });
+  const x = addTask(w);
+  const card = { workerId: w.id, taskId: x.id, title: 'Card', detail: '', code: null, options: [], questionKey: null, status: 'pending' as const, answer: null, createdAt: now, answeredAt: null };
+  store.data.decisions.push({ ...card, id: 'bot-card', source: 'bot' }, { ...card, id: 'ci-card', source: 'question', kind: 'ci' });
+  const prev = awaitDecision(workers, w, x);
+  assert.equal(x.status, 'waiting');
+  decided(workers, w, x, prev);
+  assert.deepEqual([w.status, x.status], ['running', 'running']);
+});
+
+test('T-0322 D-4: a plan-first task saved on a Codex Worker finishes with its report instead of waiting for a plan forever', () => {
+  const w = addWorker({ sessionId: 'sid' });
+  const x = addTask(w, { planFirst: true });
+  workers.ensureSession(w);
+  w.model = 'gpt-5.5';
+  report(w, 'RESULT: Done without a plan');
+  assert.equal(x.status, 'done');
+  assert.equal(x.summary, 'Done without a plan');
+});
