@@ -1,46 +1,61 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { StringDecoder } from 'node:string_decoder';
 import { kill } from './runs';
+import { scrubPart, secretMargin } from '../shared/botWatch';
 
 /** How one run of a bot's script went (T-0312). `spawnError`: it could not start (the runtime is not installed). */
 export interface ScriptRun {
   exit: number | null;
   timedOut: boolean;
   ms: number;
-  /** What it printed, up to the cap. */
+  /** What it printed, up to the cap, secrets hidden. */
   stdout: string;
   /** All it printed, counted past the cap too. */
   bytes: number;
   truncated: boolean;
-  /** The end of its error output. */
+  /** The end of its error output, secrets hidden. */
   stderr: string;
   spawnError: string | null;
 }
 
 const ERR_KEEP = 8192;
+/** After a time-out's stop, how long the script and its pipes get before the run ends without them. */
+const GRACE_MS = 5000;
 const live = new Set<ChildProcess>();
 
 /**
  * Runs a bot's script once: no shell, no input, the environment it is given (shared/botWatch.ts scriptEnv), its own
- * folder as the working directory. Past `timeoutMs` the process tree is ended; past `maxBytes` its output is no longer
- * kept but still counted. Never throws.
+ * folder as the working directory. Past `timeoutMs` the process tree is ended, and the run ends `GRACE_MS` later even
+ * if something it started still holds its output; past `maxBytes` its output is no longer kept but still counted.
+ * `secrets` are hidden in what it returns. Never throws.
  */
-export function runScript(o: { cmd: string; args: string[]; cwd: string; env: Record<string, string>; timeoutMs: number; maxBytes: number }): Promise<ScriptRun> {
+export function runScript(o: { cmd: string; args: string[]; cwd: string; env: Record<string, string>; timeoutMs: number; maxBytes: number; secrets: readonly string[] }): Promise<ScriptRun> {
   const start = Date.now();
+  // Kept past the caps by the longest secret, so one cut at the edge is still whole when it is hidden (scrubPart).
+  const margin = secretMargin(o.secrets);
   return new Promise((resolve) => {
     const out: Buffer[] = [];
     let kept = 0;
     let bytes = 0;
-    let truncated = false;
+    const errText = new StringDecoder('utf8');
     let err = '';
+    let errCut = false;
     let timedOut = false;
     let done = false;
+    let grace: NodeJS.Timeout | undefined;
     let child: ChildProcess;
     const finish = (exit: number | null, spawnError: string | null) => {
       if (done) return;
       done = true;
       clearTimeout(timer);
+      clearTimeout(grace);
       live.delete(child);
-      resolve({ exit, timedOut, ms: Date.now() - start, stdout: Buffer.concat(out).toString('utf8'), bytes, truncated, stderr: err, spawnError });
+      const raw = Buffer.concat(out);
+      const text = scrubPart(raw.toString('utf8'), o.secrets, bytes > raw.length ? 'end' : null);
+      const capped = Buffer.from(text);
+      const stdout = capped.length > o.maxBytes ? capped.subarray(0, o.maxBytes).toString('utf8') : text;
+      const stderr = scrubPart(err + errText.end(), o.secrets, errCut ? 'start' : null).slice(-ERR_KEEP);
+      resolve({ exit, timedOut, ms: Date.now() - start, stdout, bytes, truncated: bytes > o.maxBytes, stderr, spawnError });
     };
     try {
       // Its own process group off Windows, so a time-out ends what it started too (runs.ts kill).
@@ -50,17 +65,29 @@ export function runScript(o: { cmd: string; args: string[]; cwd: string; env: Re
       return;
     }
     live.add(child);
-    const timer = setTimeout(() => { timedOut = true; kill(child); }, o.timeoutMs);
+    const timer = setTimeout(() => {
+      timedOut = true;
+      kill(child);
+      // A script that ignores the stop, or something it started that keeps its pipes open, must not hold its slot.
+      grace = setTimeout(() => {
+        if (process.platform !== 'win32' && child.pid) { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ } }
+        child.stdout?.destroy();
+        child.stderr?.destroy();
+        finish(null, null);
+      }, GRACE_MS);
+    }, o.timeoutMs);
     child.stdout?.on('data', (b: Buffer) => {
       bytes += b.length;
-      const room = o.maxBytes - kept;
-      if (b.length > room) truncated = true;
+      const room = o.maxBytes + margin - kept;
       if (room <= 0) return;
       const part = b.length > room ? b.subarray(0, room) : b;
       out.push(part);
       kept += part.length;
     });
-    child.stderr?.on('data', (b: Buffer) => { err = (err + b.toString('utf8')).slice(-ERR_KEEP); });
+    child.stderr?.on('data', (b: Buffer) => {
+      err += errText.write(b);
+      if (err.length > ERR_KEEP + margin) { err = err.slice(-(ERR_KEEP + margin)); errCut = true; }
+    });
     child.on('error', (e) => finish(null, e.message));
     child.on('close', (code) => finish(code, null));
   });

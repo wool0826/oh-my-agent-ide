@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   analysisGate, analysisPrompt, checkManifest, countAnalysis, flagged, lineDiff, nextWatchRun, normalizeOutput, runtimeCommand, scriptEnv,
-  scrubSecrets, shouldAnalyze, trimRuns, watchTrouble, RUNS_KEEP, type BotManifest,
+  scrubPart, scrubSecrets, secretMargin, shouldAnalyze, trimRuns, watchTrouble, RUNS_KEEP, type BotManifest,
 } from '../src/shared/botWatch';
 import { botState } from '../src/shared/bots';
 import { dayKey } from '../src/shared/automations';
@@ -99,6 +99,17 @@ test('botWatch: the diff names lines only before and only now, repeated lines co
 test('botWatch: secrets are hidden wherever they show, longest first, short ones left', () => {
   assert.equal(scrubSecrets('token=abcd1234 and abcd1234x, abc', ['abcd1234', 'abcd1234x', 'abc']), 'token=*** and ***, abc');
   assert.equal(scrubSecrets('nothing', []), 'nothing');
+});
+
+test('botWatch: a stream kept in part loses the edge where a secret could be cut, after hiding the whole ones', () => {
+  assert.equal(secretMargin(['abcd1234', 'héllo', 'abc']), 8);
+  assert.equal(secretMargin([]), 0);
+  // Its last bytes kept: "1234" is what is left of a secret cut at the start.
+  assert.equal(scrubPart('1234 xyz abcd1234 and the rest', ['abcd1234'], 'start'), ' *** and the rest');
+  // Its first bytes kept: "abcd" is the start of a cut secret.
+  assert.equal(scrubPart('abcd1234 here, then abcd', ['abcd1234'], 'end'), '*** here, t');
+  assert.equal(scrubPart('abcd1234 whole', ['abcd1234'], null), '*** whole');
+  assert.equal(scrubPart('no secrets', [], 'end'), 'no secrets');
 });
 
 test('botWatch: a script keeps only the allowed environment names, and what the run adds', () => {

@@ -714,7 +714,7 @@ export interface Bot {
  */
 export interface BotWatch {
   version: number;
-  /** sha256 of the folder's manifest, script and analysis guide as approved: other files are not run. */
+  /** sha256 of every file in the version folder (paths and contents) as approved: any file changed, added or taken away stops the watch. */
   sha256: string;
   nextRunAt: string | null;
   lastRunAt?: string | null;

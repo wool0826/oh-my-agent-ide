@@ -47,6 +47,9 @@ const NUMBERS = {
   cooldownMin: [0, 1440, 30],
 } as const satisfies Record<string, readonly [number, number, number | null]>;
 
+/** The shortest interval between runs, in minutes. */
+export const EVERY_MIN = NUMBERS.every[0];
+
 export const IGNORE_MAX = 20;
 export const SECRETS_MAX = 10;
 /** Names a secret cannot take: what the app sets itself, or what changes how a program starts. */
@@ -205,6 +208,23 @@ export function scrubSecrets(text: string, values: readonly string[]): string {
   return out;
 }
 
+/** The longest hidden secret in UTF-8 bytes: how much more than its cap a stream keeps, so no secret is cut before it is hidden. */
+export function secretMargin(values: readonly string[]): number {
+  const enc = new TextEncoder();
+  return Math.max(0, ...values.filter((x) => x.length >= 4).map((v) => enc.encode(v).length));
+}
+
+/**
+ * A stream kept only in part (its first or last bytes, plus `secretMargin`), with its secrets hidden. A secret cut at
+ * the kept part's edge leaves a piece no exact match finds, so after hiding, `secretMargin` characters go from that edge.
+ */
+export function scrubPart(text: string, values: readonly string[], cut: 'start' | 'end' | null): string {
+  const out = scrubSecrets(text, values);
+  const margin = secretMargin(values);
+  if (!cut || !margin) return out;
+  return cut === 'start' ? out.slice(margin) : out.slice(0, Math.max(0, out.length - margin));
+}
+
 /** The environment names a script keeps from the app's: what programs need to start, find files and reach the network. */
 const ENV_KEEP = new Set([
   'PATH', 'PATHEXT', 'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'SYSTEMDRIVE', 'TEMP', 'TMP', 'TMPDIR', 'HOME', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH',
@@ -248,8 +268,8 @@ export function nextWatchRun(every: number, fails: number, now: Date): string {
   return new Date(now.getTime() + Math.max(base, Math.min(base * 2 ** fails, BACKOFF_MAX))).toISOString();
 }
 
-/** Why a run did not give an output to compare. */
-export type WatchError = 'changed' | 'manifest' | 'secret' | 'spawn' | 'exit' | 'timeout';
+/** Why a run did not give an output to compare. `io`: the bot's own files could not be read or written. */
+export type WatchError = 'changed' | 'manifest' | 'secret' | 'spawn' | 'exit' | 'timeout' | 'io';
 
 /** One line of a bot's runs.jsonl. `analysis`: the task made for it, 'dispatcher', or null. */
 export interface WatchRun {
