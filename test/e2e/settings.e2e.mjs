@@ -282,16 +282,16 @@ flow('a custom theme starts from a built-in one, and a colour picked by hand sho
 flow('the keyboard over Settings: Tab closes an open list, Escape closes one layer at a time, the colour picker keeps Tab inside (T-0323)', {}, async (app) => {
   await app.click('[data-action="open-settings"]');
   await app.until("!!document.getElementById('set-q')?.offsetParent", 'Settings');
-  // The font list open, Tab closes it and goes on to the next control; the arrows no longer reach the list.
-  await typeInto(app, '#set-q', 'font');
-  await app.until("!!document.getElementById('set-font')?.offsetParent", 'the font field');
-  await typeInto(app, '#set-font', 'a');
-  await app.until("!!document.querySelector('.pop .menu-item, .menu .menu-item')", 'the font list');
+  // The theme list open, Tab closes it and goes on to the next control; the arrows no longer reach the list.
+  // (Not the font list: it waits on the system's fonts, which a macOS runner may not give.)
+  await app.click('[data-action="pane"][data-id="display"]');
+  await app.click('[data-dd="set-theme-dd"]');
+  await app.until("!!document.querySelector('.menu.pop .menu-item')", 'the theme list');
   await app.key('Tab', 'Tab', 9);
-  assert.deepEqual(await app.evaluate("const a = document.activeElement; return { list: !!document.querySelector('.pop .menu-item, .menu .menu-item'), font: a?.id === 'set-font', sheet: !!a?.closest('#sheet') };"), { list: false, font: false, sheet: true });
+  assert.deepEqual(await app.evaluate("const a = document.activeElement; return { list: !!document.querySelector('.menu.pop'), owner: a?.dataset.dd === 'set-theme-dd', sheet: !!a?.closest('#sheet') };"), { list: false, owner: false, sheet: true });
   await app.key('ArrowUp', 'ArrowUp', 38);
   assert.equal(await app.evaluate("!!document.activeElement?.closest('.menu, .pop')"), false);
-  await typeInto(app, '#set-q', '');
+  assert.equal(await app.evaluate("return document.documentElement.dataset.palette || '';"), '');
 
   // The Telegram warning over Settings: Escape closes it and gives the switch the focus; a second one closes Settings.
   await app.click('[data-action="pane"][data-id="alerts"]');
