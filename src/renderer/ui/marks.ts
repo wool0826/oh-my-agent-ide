@@ -4,7 +4,7 @@
 import { bookmarkExcerpt, bookmarkKey, filterBookmarks, groupBookmarks, type Bookmark, type BookmarkWho } from '../../shared/bookmarks';
 import { $, call, esc, markReplyTarget, paged, S, sym, t, toast, ui, when } from './core';
 import { jumpToChat } from './palette';
-import { showLogLine } from './workers';
+import { jumpLive, newJump, showLogLine } from './workers';
 
 const PAGE_MARKS = 60;
 
@@ -121,16 +121,20 @@ export async function openMark(id: string, redraw: () => void): Promise<boolean>
   const b = ui.marks.find((x) => x.id === id);
   if (!b) return false;
   if (b.box === 'chat') {
-    if (!b.chatId || !(await jumpToChat(b.chatId))) { toast(t('marks.gone'), true); return false; }
-    ring('chat', b.who === 'result' && b.taskId ? `card:${b.taskId}` : b.chatId);
+    const shown = b.chatId ? await jumpToChat(b.chatId) : false;
+    // null: another jump, or the user went elsewhere, while the pages came.
+    if (shown === null) return false;
+    if (!shown) { toast(t('marks.gone'), true); return false; }
+    ring('chat', b.who === 'result' && b.taskId ? `card:${b.taskId}` : b.chatId ?? '');
     return true;
   }
   const wid = b.workerId ?? '';
+  const n = newJump();
   const at = S!.workers.some((w) => w.id === wid) ? await call<number>('worker:findLine', wid, b.line) : -1;
   if (typeof at !== 'number') return false; // the call failed and said so
   lineAt.set(bookmarkKey(b), at);
   if (at < 0) { redraw(); return false; }
-  await showLogLine(wid, at);
+  if (!jumpLive(n) || (await showLogLine(wid, at, n)) === 'left') return false;
   // Its own button finds the line among others written at the same time.
   const el = $('#ws-thread').querySelector<HTMLElement>(`[data-action="mark"][data-mk="${CSS.escape(bookmarkKey(b))}"]`)?.closest<HTMLElement>('.bub');
   if (!el) { toast(t('marks.gone'), true); return false; }

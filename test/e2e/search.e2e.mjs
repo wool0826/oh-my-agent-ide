@@ -137,3 +137,48 @@ flow('the quick message box completes a repository name, sends to the Dispatcher
   assert.equal(await again.evaluate("document.getElementById('q').value"), '');
   assert.equal(await again.evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true })); return document.getElementById('q').value;"), 'update the guide in @docs');
 });
+
+const TWO_WORKERS = JSON.stringify({ ...JSON.parse(ONE_WORKER), counters: { worker: 2, task: 0 }, workers: [...JSON.parse(ONE_WORKER).workers, { ...JSON.parse(ONE_WORKER).workers[0], id: 'W-02', title: 'Tidy the docs' }] });
+/** Lets what the window started finish: a few round trips to main and a few frames. */
+const settle = (app) => app.evaluate("for (let i = 0; i < 3; i++) await window.ide.call('state'); for (let i = 0; i < 10; i++) await new Promise((r) => requestAnimationFrame(r)); return 1;");
+const toasted = (words) => `[...document.querySelectorAll('#toasts .toast')].some((x) => x.innerText.includes(${JSON.stringify(words)}))`;
+
+flow("a Worker hit the user leaves for another Worker stops there: no toast and no way back (T-0323)", {
+  files: { 'data/state.json': TWO_WORKERS, 'data/workers/W-01.jsonl': longLog(), 'data/workers/W-02.jsonl': `${JSON.stringify({ ts: new Date().toISOString(), from: 'worker', text: 'The docs are tidy.' })}\n` },
+}, async (app) => {
+  await app.click('#cmdk-btn');
+  await app.evaluate("const q = document.querySelector('#cmdk-q'); q.value = 'walrus parser'; q.dispatchEvent(new Event('input', { bubbles: true })); return 1;");
+  const hit = "[...document.querySelectorAll('.cmdk-it')].find((x) => x.innerText.includes('walrus parser'))";
+  await app.until(`!!${hit}`, 'the Worker line among the results');
+  // The hit and the other Worker in one go: the jump's pages are still to come when W-02 opens.
+  await app.evaluate(`${hit}.click(); document.querySelector('#wk-list [data-action="select-worker"][data-id="W-02"]').click(); return 1;`);
+  await app.until("document.querySelector('#ws-thread').innerText.includes('The docs are tidy.')", "W-02's conversation");
+  await settle(app);
+  const seen = await app.evaluate(`return { docs: document.querySelector('#ws-thread').innerText.includes('The docs are tidy.'), walrus: document.querySelector('#ws-thread').innerText.includes('walrus'), find: !!document.querySelector('.findbar:not(.tm-find)'), gone: ${toasted('Not found')} };`);
+  assert.deepEqual(seen, { docs: true, walrus: false, find: false, gone: false });
+});
+
+const said = (n, text = `message ${n}`) => ({ id: `c${n}`, ts: new Date(Date.UTC(2026, 9, 1) + n * 1000).toISOString(), kind: n % 2 ? 'dispatcher' : 'user', text });
+// More chat than the state's snapshot holds (400), with one old message to look for.
+const LONG_CHAT = JSON.stringify({ version: 1, counters: { worker: 0, task: 0 }, tasks: [], chat: Array.from({ length: 1000 },(_x, i) => said(i, i === 7 ? 'The lighthouse rule: lamps on at dusk.' : `message ${i}`)) });
+
+flow('a chat hit whose message does not come says so, and one the user leaves is dropped quietly (T-0323)', { files: { 'data/state.json': LONG_CHAT } }, async (app) => {
+  const find = async () => {
+    await app.click('#cmdk-btn');
+    await app.evaluate("const q = document.querySelector('#cmdk-q'); q.value = 'lighthouse rule'; q.dispatchEvent(new Event('input', { bubbles: true })); return 1;");
+    await app.until("!![...document.querySelectorAll('.cmdk-it')].find((x) => x.innerText.includes('lighthouse'))", 'the old message among the results');
+  };
+  const hit = "[...document.querySelectorAll('.cmdk-it')].find((x) => x.innerText.includes('lighthouse')).click()";
+  // The older pages do not come: the toast says the message is not found.
+  await app.evaluate("await window.ide.call('e2e:failNext', 'chat:page'); return 1;");
+  await find();
+  await app.evaluate(`${hit}; return 1;`);
+  await app.until(toasted('Not found'), 'the not-found toast');
+  await app.evaluate("document.querySelectorAll('#toasts .toast').forEach((x) => x.remove()); return 1;");
+  // Left for the memory view while the pages come: nothing is said, and the view stays.
+  await find();
+  await app.evaluate(`${hit}; document.querySelector('button[data-v="memory"]').click(); return 1;`);
+  await settle(app);
+  const seen = await app.evaluate(`return { memory: document.querySelector('button[data-v="memory"]').getAttribute('aria-selected'), find: !!document.querySelector('.findbar:not(.tm-find)'), gone: ${toasted('Not found')} };`);
+  assert.deepEqual(seen, { memory: 'true', find: false, gone: false });
+});
