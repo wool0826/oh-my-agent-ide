@@ -82,14 +82,17 @@ async function readLines(file: string, ix: LineIndex, start: number, end: number
   });
 }
 
-/** A page of a log: the last `limit` lines before line `before` (the end when absent). Lines that don't parse are skipped. */
+/**
+ * A page of a log: the last `limit` lines before line `before` (the end when absent). A line that doesn't parse stays
+ * as an empty event, drawn as nothing, so item i is line start + i: a search hit's line number finds its item.
+ */
 export async function readLogPage(file: string, before: number | undefined, limit: number): Promise<LogPage> {
   try {
     const ix = await lineIndex(file);
     if (!ix) return { items: [], start: 0, total: 0 };
     const total = ix.starts.length;
     const { start, end } = pageBefore(total, before, limit);
-    const items = (await readLines(file, ix, start, end)).filter((x): x is WorkerLogItem => x !== null);
+    const items = (await readLines(file, ix, start, end)).map((x): WorkerLogItem => x ?? { ts: '', from: 'event', text: '' });
     return { items, start, total };
   } catch {
     return { items: [], start: 0, total: 0 };
