@@ -217,7 +217,12 @@ class Accounts extends EventEmitter {
       const now = Date.now();
       const ended = this.list().filter((a) => a.paused && a.pausedUntil && !isPaused(a, now));
       for (const a of ended) Object.assign(a, pauseFields('on'));
-      if (ended.length) { saveSettings(); this.emit('changed'); this.emit('resumed'); }
+      if (ended.length) {
+        // A failed write is not thrown from the timer: the pause ends in memory and the next save writes it.
+        try { saveSettings(); } catch (e) { log.error('settings not written', (e as Error).message); }
+        this.emit('changed');
+        this.emit('resumed');
+      }
       this.armPause();
     }, Math.min(2 ** 31 - 1, Math.max(1_000, at - Date.now() + 1_000)));
     this.pauseTimer.unref();

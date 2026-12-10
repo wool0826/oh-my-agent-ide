@@ -69,6 +69,33 @@ export async function worktreeClean(worktree: string) {
   return r.code === 0 && r.stdout.trim() === '';
 }
 
+/** The commit a local branch points at, or null when there is no such branch. */
+export async function branchTip(repoPath: string, branch: string): Promise<string | null> {
+  const r = await run('git', ['rev-parse', '--verify', '-q', `refs/heads/${branch}`], { cwd: repoPath });
+  return r.code === 0 ? r.stdout.trim() || null : null;
+}
+
+/**
+ * What a branch gained since it pointed at `tip`: its commits after that one (null when that cannot be read, or the
+ * branch is there now and `tip` was not), and uncommitted changes in the worktree while it is on that branch.
+ */
+export async function workSince(repoPath: string, worktree: string | null, branch: string, tip: string | null): Promise<{ commits: number | null; dirty: boolean }> {
+  let commits: number | null = 0;
+  if (await hasRef(repoPath, `refs/heads/${branch}`)) {
+    if (!tip) commits = null;
+    else {
+      const r = await run('git', ['rev-list', '--count', `${tip}..refs/heads/${branch}`], { cwd: repoPath });
+      commits = r.code === 0 ? Number(r.stdout.trim()) : null;
+      if (Number.isNaN(commits)) commits = null;
+    }
+  }
+  let dirty = false;
+  if (worktree && fs.existsSync(worktree) && (await run('git', ['branch', '--show-current'], { cwd: worktree })).stdout.trim() === branch) {
+    dirty = !(await worktreeClean(worktree));
+  }
+  return { commits, dirty };
+}
+
 /** The branch holds commits or uncommitted changes that deleting it would lose. */
 export function holdsWork(b: BranchWork) {
   return b.commits > 0 || b.dirty;

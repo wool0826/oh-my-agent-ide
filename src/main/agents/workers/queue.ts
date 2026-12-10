@@ -14,7 +14,7 @@ import { WORKER_TASK_COMPACT } from '../../../shared/context';
 import { providerOf } from '../../../shared/models';
 import { isLocalRepo } from '../../../shared/localRepo';
 import { branchPrOwned } from '../../../shared/prOwner';
-import { afterDependency, branchPrDue, cancelWhy, describeCancel, isQueued, moveQueued, pickBranchPr, type QueueMove } from '../../../shared/queue';
+import { afterDependency, branchPrDue, cancelWhy, describeCancel, isQueued, moveQueued, pickBranchPr, stillToTake, type QueueMove } from '../../../shared/queue';
 import { describePick, rerunWorker, startWorker } from '../../../shared/routing';
 import { canStart, queueOrder, slotsUsed, waitStep, waitsForSlot } from '../../../shared/slots';
 import { isStalled } from '../../../shared/stall';
@@ -39,6 +39,8 @@ export async function assign(m: WorkerManager, task: Task, workerId: string | nu
     if (!w) w = await m.create({ title: task.title, repo: task.kind === 'code' ? task.repo : null, model });
     if (w.status === 'archived') await m.unarchive(w);
     m.binding.delete(task.id);
+    // Cancelled (or given to another Worker) while this one was set up: it stays cancelled, the Worker stays idle.
+    if (!stillToTake(task)) return w;
     take(m, w, task, false);
     return w;
   } finally {
@@ -107,7 +109,7 @@ export function startLate(m: WorkerManager, task: Task, dep: Task | null = null)
   m.create({ title: task.title, repo: task.kind === 'code' ? task.repo : null, model }).then((w) => {
     m.binding.delete(task.id);
     // Cancelled while its Worker was made: that Worker stays free for other work.
-    if (isQueued(task) && !task.workerId && store.task(task.id)) begin(m, w, task, dep, 'a new Worker: no idle one fit');
+    if (stillToTake(task) && store.task(task.id)) begin(m, w, task, dep, 'a new Worker: no idle one fit');
     m.fillSlots();
   }, (e: Error) => {
     m.binding.delete(task.id);

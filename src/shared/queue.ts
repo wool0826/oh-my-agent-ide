@@ -10,6 +10,14 @@ export function isQueued(t: Pick<Task, 'status'>): boolean {
 }
 
 /**
+ * A task whose Worker was being set up (made, or brought back from the archive) still goes to it: it is still
+ * waiting and no other Worker took it meanwhile. One cancelled meanwhile does not start.
+ */
+export function stillToTake(t: Pick<Task, 'status' | 'workerId'>): boolean {
+  return isQueued(t) && !t.workerId;
+}
+
+/**
  * Keep the time each task entered the queue (L13). Called on every state change: a task seen queued for the first
  * time takes its updatedAt, which every queueing sets; one that left the queue loses it. Says whether anything changed.
  */
