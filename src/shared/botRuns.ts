@@ -12,6 +12,9 @@ export interface ScriptView {
   versions: { v: number; at: string | null }[]; secrets: { name: string; set: boolean }[];
 }
 
+/** The Script tab when the version in use cannot be read: why, and the kept versions to roll back to. */
+export interface ScriptError { error: string; version: number; versions: { v: number; at: string | null }[] }
+
 /** A run's output for its detail: as it came (cut for the window), and both sides of the comparison, normalized. */
 export interface RunOutput { out: string | null; before: string | null; after: string | null }
 

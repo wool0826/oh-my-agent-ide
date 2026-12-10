@@ -164,6 +164,14 @@ export function proposalReply(o: { name: string; version: number; approved: bool
     : `[Bot approval] The user rejected ${o.name} v${o.version}.${o.reason ? ` Their words: ${o.reason}` : ''} Change the package and propose again, or say why not.`;
 }
 
+/**
+ * Who hears the answer to a proposal (T-0321): its Worker while that one is not archived and not on another task by
+ * now (a message would wake an archived Worker, or land in someone else's work), else the Dispatcher.
+ */
+export function proposalListener(w: { status: string } | null, current: string | null, taskId: string | null): 'worker' | 'dispatcher' {
+  return w && w.status !== 'archived' && (current === null || current === taskId) ? 'worker' : 'dispatcher';
+}
+
 /** A builder task's prompt as given (by the Dispatcher, say) with the builder's rules added once. */
 export function withBuilderRules(prompt: string): string {
   return prompt.includes(BUILDER_RULES[0]) ? prompt : builderPrompt(prompt);

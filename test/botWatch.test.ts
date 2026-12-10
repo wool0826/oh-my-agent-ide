@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  analysisGate, analysisPrompt, checkManifest, countAnalysis, flagged, lineDiff, nextWatchRun, normalizeOutput, runtimeCommand, scriptEnv,
+  analysisGate, analysisPrompt, checkManifest, countAnalysis, dueWatches, flagged, lineDiff, nextWatchRun, normalizeOutput, runtimeCommand, scriptEnv,
   scrubPart, scrubSecrets, secretMargin, shouldAnalyze, trimRuns, watchTrouble, RUNS_KEEP, type BotManifest,
 } from '../src/shared/botWatch';
 import { botState } from '../src/shared/bots';
@@ -183,4 +183,21 @@ test('botWatch: the analysis task is told the guide, the change, where the outpu
   assert.match(p, /\+ "down": true/);
   assert.match(p, /\/o\/new\.txt \(cut at the size limit\).*\/o\/base\.txt/);
   assert.match(p, /tell_dispatcher/);
+});
+
+test('botWatch: due watches start longest overdue first, in the free slots only', () => {
+  const now = new Date('2026-12-10T10:00:00Z');
+  const w = (at: string | null, more: Record<string, unknown> = {}) => ({ version: 1, sha256: 'x', nextRunAt: at, baseHash: null, fails: 0, blocked: false, pending: false, ...more }) as never;
+  const bots = [
+    { id: 'a', paused: false, watch: w('2026-12-10T09:59:00Z') },
+    { id: 'b', paused: false, watch: w('2026-12-10T09:00:00Z') },
+    { id: 'c', paused: false, watch: w('2026-12-10T09:30:00Z') },
+    { id: 'later', paused: false, watch: w('2026-12-10T11:00:00Z') },
+    { id: 'paused', paused: true, watch: w('2026-12-10T08:00:00Z') },
+    { id: 'blocked', paused: false, watch: w('2026-12-10T08:00:00Z', { blocked: true }) },
+    { id: 'none', paused: false },
+  ];
+  assert.deepEqual(dueWatches(bots, now, new Set(), 2), ['b', 'c']);
+  assert.deepEqual(dueWatches(bots, now, new Set(['b']), 2), ['c', 'a']);
+  assert.deepEqual(dueWatches(bots, now, new Set(), 0), []);
 });

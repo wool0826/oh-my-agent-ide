@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  BUILDER_RULES, builderPrompt, builderTitle, diffCount, diffHunks, fileDiff, lastBuilder, proposalReply, proposalRows, proposeInput, shownValue,
+  BUILDER_RULES, builderPrompt, builderTitle, diffCount, diffHunks, fileDiff, lastBuilder, proposalListener, proposalReply, proposalRows, proposeInput, shownValue,
   withBuilderRules, PROPOSAL_KEYS,
 } from '../src/shared/botBuild';
 import { checkManifest, type BotManifest } from '../src/shared/botWatch';
@@ -124,4 +124,12 @@ test('botBuild: a bot proposal card approves on Enter and rejects on D', () => {
   assert.equal(keyAnswer(d, { act: 'deny' }), DENY);
   assert.equal(keyAnswer(d, { act: 'pick', n: 1 }), null);
   assert.deepEqual([...decisionKeys(d)], [[ALLOW, '↵'], [DENY, 'D']]);
+});
+
+test('botBuild: a proposal\'s answer goes to its Worker only while it has not moved on', () => {
+  assert.equal(proposalListener({ status: 'idle' }, null, 'T-1'), 'worker');
+  assert.equal(proposalListener({ status: 'running' }, 'T-1', 'T-1'), 'worker');
+  assert.equal(proposalListener({ status: 'running' }, 'T-2', 'T-1'), 'dispatcher');
+  assert.equal(proposalListener({ status: 'archived' }, null, 'T-1'), 'dispatcher');
+  assert.equal(proposalListener(null, null, 'T-1'), 'dispatcher');
 });

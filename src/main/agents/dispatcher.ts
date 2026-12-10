@@ -206,8 +206,9 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
   }
   const s = loadSettings();
   let model = a.model_id ?? (a.model === 'fable' ? s.designModel : s.workerModel);
-  // A bot that plans first (T-0317) has every task it makes plan first.
-  const botPlans = a.bot_id ? bots.get(a.bot_id)?.permission === 'plan' : false;
+  // A bot that plans first (T-0317) has every task it makes plan first. A builder writes its draft before anything
+  // runs, and its dry run and proposal ask the user anyway (T-0321).
+  const botPlans = a.role !== 'bot-builder' && a.bot_id ? bots.get(a.bot_id)?.permission === 'plan' : false;
   const planFirst = !!a.plan_first || botPlans;
   // The bot's plan step is the user's setting, not this call's: its task runs on a Claude model rather than fail or skip it.
   if (botPlans && !a.plan_first && !named && !plansFirst(model, cachedModels().models)) model = claudeHelperModel();

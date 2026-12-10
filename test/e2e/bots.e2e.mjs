@@ -419,6 +419,56 @@ flow('a bot proposal installs only the files its card showed: a changed staged c
   assert.match(s.decisions.find((x) => x.source === 'bot').bot.error, /changed after the card was made/);
 });
 
+flow('a bot proposal outlasts a restart, scripts share two slots with Run now, and a removed bot\'s name starts again at v1', { repos: ['demo'] }, async (app) => {
+  const call = (ch, ...args) => app.evaluate(`return await window.ide.call(${[ch, ...args].map((x) => JSON.stringify(x)).join(', ')});`);
+  const dir = packIn(app, 'draft', { script: 'collect.js', every: 15 }, "console.log('a');\n");
+  assert.match(await call('e2e:botPropose', dir, { name: 'keep', repo: 'demo', job: 'Watch.' }), /^Proposed keep v1 /);
+  const saved = path.join(app.home, 'data', 'state.json');
+  const onDisk = () => { try { return JSON.parse(fs.readFileSync(saved, 'utf8')).decisions.filter((x) => x.source === 'bot' && x.status === 'pending').length; } catch { return 0; } };
+  await waitFor(() => onDisk() === 1, 'the proposal saved');
+  await app.restart();
+  let d = (await state(app)).decisions.find((x) => x.source === 'bot' && x.status === 'pending');
+  assert.ok(d, 'the proposal is still open after a restart');
+  assert.ok(fs.existsSync(path.join(d.bot.dir, 'collect.js')), 'with its staged copy');
+  await call('decision:answer', d.id, 'allow');
+  await app.until("window.ide.call('state').then((s) => s.bots.some((b) => b.name === 'keep' && b.watch?.version === 1))", 'keep v1 installed');
+  // Off its timer, so only the runs below take the slots.
+  const keepId = (await state(app)).bots.find((b) => b.name === 'keep').id;
+  await call('bot:pause', keepId, true);
+  // A card that compared with v1 is refused once the bot is at another version.
+  assert.match(await call('e2e:botPropose', dir, { bot: 'keep', repo: 'demo', job: 'Watch.' }), /^Proposed keep v2 /);
+  d = (await state(app)).decisions.find((x) => x.source === 'bot' && x.status === 'pending');
+  await call('e2e:watchInstall', keepId, dir);
+  await call('decision:answer', d.id, 'allow');
+  await app.until(`window.ide.call('state').then((s) => s.decisions.find((x) => x.id === ${JSON.stringify(d.id)})?.status === 'answered')`, 'the stale card answered');
+  assert.match((await state(app)).decisions.find((x) => x.id === d.id).bot.error, /keep is at v2 now, not the v1 the card compared with/);
+
+  // Two slow scripts take both slots: Run now of a third is refused, as a dry run is.
+  const slow = "setTimeout(() => console.log('done'), 4000);\n";
+  for (const name of ['slow-a', 'slow-b']) {
+    await call('bot:add', { name, repo: 'demo', job: 'Watch.', permission: 'auto', telegram: false, triggers: [] });
+    const id = (await state(app)).bots.find((b) => b.name === name).id;
+    await call('bot:pause', id, true);
+    await call('e2e:watchInstall', id, packIn(app, name, { script: 'collect.js', every: 15 }, slow));
+  }
+  const ids = (await state(app)).bots.map((b) => [b.name, b.id]);
+  const idOf = (n) => ids.find(([name]) => name === n)[1];
+  await call('bot:run', idOf('slow-a'));
+  await call('bot:run', idOf('slow-b'));
+  await assert.rejects(call('bot:run', idOf('keep')), /2 scripts are running/);
+  assert.match((await call('bot:trial', idOf('keep'))).error, /2 scripts are running/);
+  await app.until(`window.ide.call('bot:runs', ${JSON.stringify(idOf('slow-b'))}).then((r) => r.length > 0)`, 'the slow runs done');
+  await app.until(`window.ide.call('bot:runs', ${JSON.stringify(idOf('slow-a'))}).then((r) => r.length > 0)`, 'both slow runs done');
+  assert.equal((await call('bot:trial', idOf('keep'))).exit, 0);
+
+  // Removed: a new bot of its name starts at v1, with none of its versions or runs.
+  await call('bot:remove', idOf('keep'));
+  assert.ok(fs.existsSync(path.join(app.home, 'bots', '.removed', `keep-${idOf('keep')}`, 'v1')), 'its folder set aside');
+  assert.match(await call('e2e:botPropose', dir, { name: 'keep', repo: 'demo', job: 'Watch.' }), /^Proposed keep v1 /);
+  d = (await state(app)).decisions.find((x) => x.source === 'bot' && x.status === 'pending');
+  assert.equal(d.bot.from, null);
+});
+
 flow('a bot with a script has Overview, Runs and Script tabs: its runs and a change\'s diff, its secrets, earlier versions and a rollback, and the sidebar marks its trouble', { repos: ['demo'] }, async (app) => {
   const call = (ch, ...args) => app.evaluate(`return await window.ide.call(${[ch, ...args].map((x) => JSON.stringify(x)).join(', ')});`);
   await call('bot:add', { name: 'value-watch', repo: 'demo', job: 'Watch the value.', permission: 'auto', telegram: false, triggers: [] });
