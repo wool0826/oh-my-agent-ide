@@ -57,10 +57,13 @@ flow('"/" and the Skills button pick several skills as chips, and the task carri
   await app.until("[...document.querySelectorAll('#cpop-chat .cpop-it')].some((r) => r.textContent.includes('/review'))", 'skills under the commands');
   assert.ok((await app.evaluate("return [...document.querySelectorAll('#cpop-chat .cpop-h')].map((h) => h.textContent)")).includes('Commands'));
   await app.key('Escape', 'Escape', 27);
-  // The Skills button puts a "/" at the caret and lists the skills only, even at the start of the text.
+  // The composer has no Skills button (T-0329); its skills-open action still puts a "/" at the caret and lists the skills only.
   await set(app, '');
-  await app.click('#chat-skills');
-  await app.until("document.querySelector('#cpop-chat')?.dataset.kind === 'skills'", 'the list from the button');
+  assert.equal(await app.evaluate("!document.querySelector('#chat-skills, .composer [data-action=\"skills-open\"]')"), true);
+  await app.evaluate("const b = document.createElement('button'); b.type = 'button'; b.id = 'e2e-skills'; b.dataset.action = 'skills-open'; document.querySelector('#chat-form').append(b); return 1;");
+  await app.click('#e2e-skills');
+  await app.until("document.querySelector('#cpop-chat')?.dataset.kind === 'skills'", 'the list from the action');
+  await app.evaluate("document.querySelector('#e2e-skills').remove(); return 1;");
   assert.equal(await app.evaluate("document.querySelector('#chat-input').value"), '/');
   await app.evaluate("const i = document.querySelector('#chat-input'); i.value = '/rev'; i.setSelectionRange(4, 4); i.dispatchEvent(new Event('input', { bubbles: true })); return 1;");
   await app.until("document.querySelectorAll('#cpop-chat .cpop-it').length === 1", 'the button list narrowed');
