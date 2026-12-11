@@ -12,7 +12,7 @@ import type { Key } from '../../shared/i18n';
 interface Index { state: 'ready' | 'indexing' | 'error'; count: number; version: number; repos: { name: string; where: string; files: string[] }[] }
 type Sent = Omit<Index, 'repos'> & { repos: { name: string; where: string; files?: string[] }[] };
 
-/** The preset's chips that come first in the chat's row (ui/prompts.ts sets it, so neither module imports the other). */
+/** The preset's chips that come first in the chat's row (ui/slash.ts sets it, so neither module imports the other). */
 let presetHtml = () => '';
 export function chipsBefore(fn: () => string) { presetHtml = fn; }
 

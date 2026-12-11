@@ -7,7 +7,7 @@ import { codexToolsFrom, type SdkToolDef } from './codexTools';
 import { codexClient } from '../codex/client';
 import { cachedModels } from '../models';
 import { plansFirst, providerOf } from '../../shared/models';
-import { applyPreset, comparePicks, presetNote } from '../../shared/prompts';
+import { applyPreset, comparePicks, presetNote } from '../../shared/preset';
 import { workers, modelLabel } from './workers';
 import { accounts } from '../accounts';
 import { store } from '../store';
@@ -36,7 +36,7 @@ import { tellRemote } from '../remote/bridge';
 import { FORWARD_OPEN, remoteRefusal } from '../../shared/remoteChat';
 import { limitResetText, t, langName } from '../i18n';
 import { nowIso, oneLine, today, uid } from '../util';
-import { EFFORTS, type AutoTrigger, type Decision, type Effort, type PromptPreset, type Task, type Worker } from '../../shared/types';
+import { EFFORTS, type AutoTrigger, type Decision, type Effort, type MessagePreset, type Task, type Worker } from '../../shared/types';
 import { artifactCommentLine } from '../../shared/artifactComment';
 import { hasSpend } from '../../shared/spend';
 import { threadTarget, turnReplyTo } from '../../shared/thread';
@@ -373,7 +373,7 @@ export function boardTools(d: Dispatcher) {
         try {
           const owner = d.taskBot(a.bot);
           if ('error' in owner) return fail(`Could not create the task: ${owner.error}`);
-          // The preset chips the user sent the message with (shared/prompts.ts) win over the Dispatcher's choice;
+          // The skill chips the user sent the message with (shared/preset.ts) go to the task with the Dispatcher's;
           // a skill the user picked earlier counts as theirs when the Dispatcher passes it on in a later turn.
           const args = applyPreset(a, d.preset);
           const { task, worker: w, reused } = await createTask({ ...args, picked_skills: userPicks(args.picked_skills, a.skills, d.userSkills), bot_id: owner.bot });
@@ -517,7 +517,7 @@ export function boardTools(d: Dispatcher) {
           // A bot's turn makes the bot's tasks, which plan first when the bot does.
           const owner = d.taskBot(undefined);
           if ('error' in owner) return fail(`Could not start the comparison: ${owner.error}`);
-          // The user's skills reach both attempts as they reach create_task's task (shared/prompts.ts comparePicks).
+          // The user's skills reach both attempts as they reach create_task's task (shared/preset.ts comparePicks).
           const picked_skills = comparePicks(d.preset, a.skills, d.userSkills);
           const st = loadSettings();
           const pair = compareModels(st.workerModel, st.designModel, cachedModels().models.map((m) => ({ id: m.id, provider: providerOf(m.id, cachedModels().models) })), [...new Set(accounts.list().map((x) => x.provider))]);
@@ -691,8 +691,8 @@ class Dispatcher {
   private heldRemote = false;
   /** Where the user last wrote from: a turn that starts by itself answers there too. */
   private lastVia: 'desktop' | 'telegram' = 'desktop';
-  /** The preset of the user's last message (shared/prompts.ts), applied to the tasks created until the Dispatcher is idle again. */
-  preset: PromptPreset | null = null;
+  /** The preset of the user's last message (shared/preset.ts), applied to the tasks created until the Dispatcher is idle again. */
+  preset: MessagePreset | null = null;
   /** Skills the user picked in this conversation's messages (shared/skills.ts userPicks), newest last. */
   userSkills: string[] = [];
   /** Something waits for a usage limit to reset. */
@@ -704,7 +704,7 @@ class Dispatcher {
   private botRuns: { said: string; remote: boolean; run: AutoRun }[] = [];
   /** What is held waits for a bot's turn to end, not for a usage limit; and the chips of a user message among it. */
   private heldBehindBot = false;
-  private heldPreset: PromptPreset | null | undefined = undefined;
+  private heldPreset: MessagePreset | null | undefined = undefined;
   /** When the work in progress started: the composer's status line counts from it. Null while idle. */
   private busyAt: string | null = null;
   get busySince() { return this.busy ? this.busyAt : null; }
@@ -993,7 +993,7 @@ class Dispatcher {
    * `auto`: the automation it is from, whose result then goes to the phone.
    * `note`: what the model hears before the message and the chat does not show (a bot's job and memory, T-0317).
    */
-  send(text: string, files: string[] = [], replyTo: string | null = null, via: 'desktop' | 'telegram' | 'auto' = 'desktop', preset: PromptPreset | null = null, auto: Omit<AutoRun, 'run'> | null = null, note = ''): string {
+  send(text: string, files: string[] = [], replyTo: string | null = null, via: 'desktop' | 'telegram' | 'auto' = 'desktop', preset: MessagePreset | null = null, auto: Omit<AutoRun, 'run'> | null = null, note = ''): string {
     const attached = registerAttachments(files);
     const full = text + attachmentBlock(attached);
     // Behind a bot's turn the chips wait with the message, so the bot's tasks do not take them.
@@ -1020,7 +1020,7 @@ class Dispatcher {
     if (asked) answerInChat(asked.id, words);
     const cards = user ? openCardsNote(store.data.decisions) : '';
     // The model hears where the words came from; the chat shows them as they were sent.
-    const said = (note ? `${note}\n\n` : '') + (via === 'telegram' ? `[From Telegram]\n${full}` : full) + (preset ? `\n\n${presetNote(preset, modelLabel(preset.model))}` : '')
+    const said = (note ? `${note}\n\n` : '') + (via === 'telegram' ? `[From Telegram]\n${full}` : full) + (preset ? `\n\n${presetNote(preset)}` : '')
       + (asked ? `\n\n${answeredNote(asked)}` : '') + (cards ? `\n\n${cards}` : '');
     if (auto?.bot) {
       if (!s && !accounts.list().length) { store.event(t('err.noAccount'), { k: 'noAccount' }, { kind: 'error' }); return item.id; }
