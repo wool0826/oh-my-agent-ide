@@ -3009,7 +3009,6 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 /* The attach + (item 1A): the composer's first control, a ghost circle as far left as the send button sits right. */
 .composer > .att { margin-left: calc(var(--space-6) - var(--space-16)); }
 .composer.shell > .att { display: none; }
-.composer.shell > .skb { display: none; }
 /* Voice input (T-0202, 2A): the mic left of send, red while it records. Every row of the composer has the inset of the
    + and send buttons on both sides (--space-6); the recording row's dot sits over the +, its ✓ over send. */
 .sqb.mic[hidden], .composer.shell > .mic { display: none; }

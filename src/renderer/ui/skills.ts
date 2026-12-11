@@ -1,4 +1,4 @@
-// Skills for a task (T-0315, shared/skills.ts): "/" at a word's start in the chat composer, or its Skills button, lists
+// Skills for a task (T-0315, shared/skills.ts): "/" at a word's start in the chat composer, or its skills-open action, lists
 // the repositories' and the user's own skills; a pick becomes a chip over the text (with the preset's, ui/prompts.ts)
 // and the list stays open with check marks, so several can be picked. The chips go with the message to the Dispatcher.
 import { dropSkillSlash, filterSkills, toggleSkill, type SkillInfo } from '../../shared/skills';
@@ -17,7 +17,7 @@ let reading = false;
 let picking = false;
 export const skillPicking = () => picking;
 
-/** Where the Skills button put its "/": a list from that "/" has the skills only. */
+/** Where the skills-open action put its "/": a list from that "/" has the skills only. */
 let buttonAt = -1;
 
 const input = () => $<HTMLTextAreaElement>('#chat-input');
@@ -48,7 +48,7 @@ export function skillRows(query: string, mixed = false): CpopRow[] {
   });
 }
 
-/** Whether the "/" at `start` is the one the Skills button put in; with no "/" at the caret (null) it is forgotten. */
+/** Whether the "/" at `start` is the one the skills-open action put in; with no "/" at the caret (null) it is forgotten. */
 export function fromButton(start: number | null) {
   if (start === null) buttonAt = -1;
   return start !== null && start === buttonAt;
@@ -98,7 +98,7 @@ export function pickTyped(at: { start: number; query: string }, name: string) {
   showCpop('chat', pickedList());
 }
 
-/** What "/" at a word's start lists when it is not at a line's start (or came from the Skills button): the skills only. */
+/** What "/" at a word's start lists when it is not at a line's start (or came from the skills-open action): the skills only. */
 export function skillList(at: { start: number; query: string }): CpopList {
   return {
     kind: 'skills',
@@ -112,7 +112,7 @@ export function skillList(at: { start: number; query: string }): CpopList {
   };
 }
 
-/** The Skills button: a "/" at the caret (after a space when a word is there), which opens the skills list. */
+/** The skills-open action: a "/" at the caret (after a space when a word is there), which opens the skills list. */
 export function openSkills() {
   const el = input();
   el.focus();
