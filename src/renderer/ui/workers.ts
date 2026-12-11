@@ -304,7 +304,7 @@ export function renderSession(force = false, older = false) {
   const html = (start > 0 && log.length ? olderBtn('log', loading) : '') + logHtml(w, log, seen, start);
   ui.logSeen = { wid: w.id, n: start + log.length };
   const jf = jumpHasFocus(th);
-  setThread(th, html, nearBottom || force, older, force || seen < 0 || log.length - seen > 0);
+  setThread(th, html, nearBottom || force, older);
   jumpAfterDraw(th, w.id, seen >= 0 ? log.length - seen : 0, nearBottom || force, jf);
   refreshFind('ws-thread');
   markReplyTarget('ws');

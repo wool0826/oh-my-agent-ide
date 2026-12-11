@@ -335,7 +335,7 @@ circle.lv-g { stroke: var(--meter-ok); } circle.lv-y { stroke: var(--meter-cauti
 /* content */
 .content { grid-row: 2; grid-column: 2; min-height: 0; display: flex; flex-direction: column; position: relative; }
 /* The composer floats over the thread (its height is --composer-h), so the end of the thread clears it; its decision
-   tray floats there too, and the thread keeps room for it under the last message (--tray-room, ui/tray.ts). */
+   tray is a popup over the thread, which keeps room only for its head while it is folded (T-0330, ui/tray.ts). */
 .thread { flex: 1; overflow-y: auto; padding: var(--space-12) var(--space-20) calc(var(--composer-h, 46px) + var(--tray-room, 0px) + 30px); display: flex; flex-direction: column; gap: var(--space-8); -webkit-mask-image: var(--thread-mask); mask-image: var(--thread-mask); }
 /* The thread fades out at the top, and below the floating composer's lower edge, so no card shows under it (I1). */
 .thread { --thread-mask: linear-gradient(to bottom, transparent 0, var(--mask-solid) 14px); }
@@ -343,7 +343,7 @@ circle.lv-g { stroke: var(--meter-ok); } circle.lv-y { stroke: var(--meter-cauti
 .thread > * { flex-shrink: 0; }
 /* Jump to latest (T-0189): stuck to the bottom of what shows, which the thread's padding keeps clear of the composer
    (and of the dock); no height of its own, so the messages don't move when it shows. */
-.thread > .jump { position: sticky; bottom: 0; z-index: var(--z-composer); height: 0; margin-top: calc(-1 * var(--space-8)); display: flex; align-items: flex-end; justify-content: center; pointer-events: none; }
+.thread > .jump { position: sticky; bottom: calc(var(--tray-at, 0px) - var(--tray-room, 0px)); z-index: var(--z-composer); height: 0; margin-top: calc(-1 * var(--space-8)); display: flex; align-items: flex-end; justify-content: center; pointer-events: none; }
 .thread > .jump[hidden] { display: none; }
 .jump-btn { pointer-events: auto; box-sizing: border-box; height: var(--control-lg); min-width: var(--control-lg); padding: 0 var(--space-10); border: 0; border-radius: var(--radius-full); color: var(--text-primary); display: inline-flex; align-items: center; justify-content: center; gap: var(--space-6); font: inherit; cursor: pointer; animation: rise-in var(--dur-base) var(--ease-out); }
 .jump-btn .sym { font-size: var(--icon-sm); transform: rotate(180deg); }
@@ -2870,14 +2870,16 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
   #views > button { display: inline-grid; place-items: center; padding: 0 var(--space-8); }
 }
 
-/* The decisions tray over a composer (T-0254, option C): it grows up from the composer (rows 0fr -> 1fr) when a card
-   comes and folds back down once the last is answered; its own bottom margin takes back the composer's row gap. */
-.dtray { flex: 0 0 100%; display: grid; grid-template-rows: 0fr; min-width: 0; margin: calc(-1 * var(--space-6)) calc(-1 * var(--space-6)) calc(-1 * var(--space-8)) calc(-1 * var(--space-16)); border-radius: var(--radius-2xl) var(--radius-2xl) 0 0; transition: grid-template-rows var(--dur-slow) var(--ease-standard), margin-bottom var(--dur-slow) var(--ease-standard), box-shadow var(--dur-slow) var(--ease-standard); }
+/* The decisions tray over a composer (T-0254, option C): a popup of its own just above the composer, over the end of
+   the conversation, out of the composer's flow so nothing under it moves (T-0330). Anchored at its bottom edge, its
+   rows go 0fr -> 1fr as a card comes, so it slides up from the composer, and back down once the last is answered.
+   Opaque, cards included: the conversation does not show through it (T-0330). */
+.dtray { position: absolute; left: 0; right: 0; bottom: calc(100% + var(--space-8)); display: grid; grid-template-rows: 0fr; min-width: 0; border-radius: var(--radius-2xl); transition: grid-template-rows var(--dur-slow) var(--ease-standard), box-shadow var(--dur-slow) var(--ease-standard); }
 .dtray[hidden] { display: none; }
-/* It floats over the end of the conversation (T-0312): a shadow on its top edge lifts it off the messages under it. */
-.dtray.open { grid-template-rows: 1fr; margin-bottom: 0; box-shadow: var(--shadow-up); }
+.dtray.open { grid-template-rows: 1fr; box-shadow: var(--rim-strong), var(--shadow-3); }
 /* clip, not hidden: a hidden box is a scroller, and a field typed into inside it keeps its caret at the start */
-.dtray-in { min-height: 0; overflow: clip; display: flex; flex-direction: column; box-shadow: inset 0 -.5px 0 var(--border-subtle); }
+.dtray-in { min-height: 0; overflow: clip; display: flex; flex-direction: column; border-radius: inherit; background: var(--surface-composer-solid); }
+.dtray .group { background: var(--surface-raised-solid); }
 .dtray-h { flex: none; display: flex; align-items: center; gap: var(--space-6); min-width: 0; padding: 0 var(--space-10) 0 var(--space-16); font-size: var(--fs-caption); color: var(--warning); }
 .dtray-h > .sym { flex: none; font-size: var(--icon-sm); }
 .dtray-h > b { font-weight: 600; white-space: nowrap; }
@@ -2899,7 +2901,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .dtray-fold svg { rotate: 90deg; transition: rotate var(--dur-fast) var(--ease-out); }
 .dtray.fold .dtray-fold svg { rotate: -90deg; }
 .dtray.fold .dtray-box { display: none; }
-.dtray.sized { height: 0; transition: grid-template-rows var(--dur-slow) var(--ease-standard), margin-bottom var(--dur-slow) var(--ease-standard), height var(--dur-slow) var(--ease-standard), box-shadow var(--dur-slow) var(--ease-standard); }
+.dtray.sized { height: 0; transition: grid-template-rows var(--dur-slow) var(--ease-standard), height var(--dur-slow) var(--ease-standard), box-shadow var(--dur-slow) var(--ease-standard); }
 .dtray.sized.open { height: var(--tray-h); }
 .dtray.sized .dtray-box { flex: 1 1 auto; max-height: none; }
 .dtray.sized .dec { gap: var(--g, var(--space-8)); }
@@ -2948,6 +2950,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .dock.sizing { user-select: none; }
 /* With the dock, the chat ends above it: no room kept for the composer under the last message. */
 .content.dock-open > .thread { padding-bottom: var(--space-12); }
+.content.dock-open > .thread > .jump { bottom: 0; }
 .dock-h { flex: none; display: flex; align-items: center; gap: var(--space-8); min-width: 0; padding: var(--space-6) var(--space-8); box-shadow: inset 0 -.5px 0 var(--border-subtle); }
 /* A short header (a zoomed window beside the right sidebar's rail) cuts the tabs' words before the tools. */
 .dock-tabs { flex: 0 1 auto; min-width: 0; display: flex; gap: var(--space-2); }

@@ -1,8 +1,9 @@
-// The tray of decisions over a composer (T-0254): it grows up from the composer when a card comes and folds back
-// down once the last one is answered. The phases are in shared/decisionTray.ts; the motion is the CSS of .dtray
-// (grid rows 0fr -> 1fr), off under prefers-reduced-motion.
+// The tray of decisions over a composer (T-0254): a popup of its own just above the composer, over the end of the
+// conversation (T-0330). It slides up when a card comes and back down once the last one is answered. The phases are in
+// shared/decisionTray.ts; the motion is the CSS of .dtray (grid rows 0fr -> 1fr from its bottom edge), off under
+// prefers-reduced-motion.
 import { TRAY_MIN, trayDrag, trayGap, trayKey, trayMax, traySizeOf, trayPhase, type TrayPhase, type TraySize } from '../../shared/decisionTray';
-import { followTop, following, roomFor } from '../../shared/trayRoom';
+import { endTop, following } from '../../shared/trayRoom';
 import { esc, scrollQuietly, sym, t, threadView } from './core';
 
 const phases = new WeakMap<HTMLElement, TrayPhase>();
@@ -76,11 +77,11 @@ export function trayFoldHtml() {
   return `<button type="button" class="btn btn-icon btn-sm btn-ghost dtray-fold" data-tray-fold>${sym('s-chev')}</button>`;
 }
 
-/** The highest this tray may be: its column less the room kept for the conversation and the rest of the composer. */
+/** The highest this tray may be: its column less the room kept for the conversation and the composer under it. */
 function maxOf(el: HTMLElement) {
   const form = el.parentElement!;
   const col = form.parentElement!;
-  return trayMax(col.clientHeight - (form.offsetHeight - el.offsetHeight));
+  return trayMax(col.clientHeight - form.offsetHeight);
 }
 
 /**
@@ -191,40 +192,47 @@ export function initTraySize() {
   }
 }
 
-/* The tray floats over the end of its thread (T-0312): the composer it is part of already floats there, and the thread
-   keeps a space as high as the tray under its last message (--tray-room) instead of being scrolled for it. Nothing the
-   reader sees moves as the tray comes or grows; as it folds or goes its space goes with it, so a view at the end comes
-   down with the tray's edge and no empty space is left (T-0313). The rules are in shared/trayRoom.ts. */
+/* The tray is a popup over the end of its thread (T-0330, replacing decisions 360 and 375): it is out of the
+   composer's flow, so the composer keeps its height, and the thread keeps no room for it and is never scrolled for it
+   as it comes, grows or goes. It is folded to read what it covers: only then the thread keeps room for its head
+   (--tray-room), and a thread at its end comes up so its last message is above the head. */
 
-/** How much taller the tray makes its composer: its box, its margins and the gap to the row under it. */
+/** How far the tray reaches above the composer: its box and the gap under it; nothing while it is closed. */
 function trayHeight(form: HTMLElement, tray: HTMLElement | null) {
-  if (!tray || tray.hidden) return 0;
-  const cs = getComputedStyle(tray);
-  return tray.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom) + (parseFloat(getComputedStyle(form).rowGap) || 0);
+  if (!tray || tray.hidden || !tray.offsetHeight) return 0;
+  return Math.max(0, form.getBoundingClientRect().top - tray.getBoundingClientRect().top);
 }
 
 /**
- * Keeps the room under `form`'s thread: --composer-h is the composer without its tray, --tray-at the tray's height
- * and --tray-room the space kept for it under the thread's last message.
+ * Keeps the sizes on `form`'s column: --composer-h is the composer's height (the thread's room under its last
+ * message), --tray-at how far the tray reaches above it (what a dock or a diff gives it, styles.css) and --tray-room
+ * the room the thread keeps for a folded tray's head.
  */
 export function floatTray(form: HTMLElement) {
   const host = form.parentElement!;
   const thread = host.querySelector<HTMLElement>('.thread');
   const tray = form.querySelector<HTMLElement>(':scope > .dtray');
   let composer = '';
-  new ResizeObserver(() => {
-    const th = trayHeight(form, tray);
-    const at = roomFor(th);
-    const h = `${Math.round(form.offsetHeight - th)}px`;
+  let at = 0;
+  let room = 0;
+  const sizes = new ResizeObserver(() => {
+    const was = at;
+    at = Math.round(trayHeight(form, tray));
     host.style.setProperty('--tray-at', `${at}px`);
-    if (!thread) { host.style.setProperty('--composer-h', h); return; }
-    const before = threadView(thread);
-    const room = `${at}px`;
-    if (host.style.getPropertyValue('--tray-room') !== room) host.style.setProperty('--tray-room', room);
-    if (h === composer) return;
-    // The composer's own height (its text growing) keeps a following thread's place against the end of its messages.
+    const r = at && tray!.classList.contains('fold') ? at : 0;
+    const h = `${Math.round(form.offsetHeight)}px`;
+    if (r === room && h === composer) return;
+    const follow = !!thread && following(threadView(thread));
+    // Folded from its full height (not opened folded, which moves nothing): a following thread shows its last message
+    // above the head. Opened again or gone, the room goes; the composer's own height keeps a following thread at its end.
+    const fold = r > room && was > r;
+    const grew = h !== composer;
+    room = r;
     composer = h;
+    host.style.setProperty('--tray-room', `${r}px`);
     host.style.setProperty('--composer-h', h);
-    if (following(before)) scrollQuietly(thread, followTop(before, threadView(thread), false));
-  }).observe(form);
+    if (thread && follow && (fold || grew)) scrollQuietly(thread, endTop(thread));
+  });
+  sizes.observe(form);
+  if (tray) sizes.observe(tray);
 }

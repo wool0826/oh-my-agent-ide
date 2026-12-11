@@ -26,7 +26,7 @@ import { SIDE_WHO } from '../../shared/side';
 import { slotsUsed, waitsForSlot } from '../../shared/slots';
 import { restoreScroll, saveScroll } from '../../shared/scroll';
 import { endsTopHold, firstPage, isUpKey } from '../../shared/paging';
-import { followTop, type View as ThreadView } from '../../shared/trayRoom';
+import { endTop, type View as ThreadView } from '../../shared/trayRoom';
 import { type NavDir, type View, type WorkerFilter } from '../../shared/history';
 import { ms } from './sidebar';
 import { keepThreadFocus } from './thread';
@@ -990,27 +990,22 @@ function placePieces(th: HTMLElement, pieces: string[]) {
   drawn.set(th, { pieces: next, touched: false });
 }
 
-/** A thread's scroll box with the space kept under it for the decision tray floating over its end (ui/tray.ts). */
+/** A thread's scroll box (shared/trayRoom.ts). */
 export function threadView(th: HTMLElement): ThreadView {
-  const px = (name: string) => parseFloat(th.parentElement?.style.getPropertyValue(name) ?? '') || 0;
-  // With the dock open the thread keeps no room under its end (styles.css .dock-open > .thread) (T-0323).
-  const room = th.parentElement?.classList.contains('dock-open') ? 0 : px('--tray-room');
-  return { scrollHeight: th.scrollHeight, scrollTop: th.scrollTop, clientHeight: th.clientHeight, room, tray: px('--tray-at') };
+  return { scrollHeight: th.scrollHeight, scrollTop: th.scrollTop, clientHeight: th.clientHeight };
 }
 
 /**
  * Draws a thread from one string, or from pieces that keep their elements while their HTML stays the same. A thread
- * that follows its end goes to the very end when `added` (something new came in), else keeps its place against the end
- * of its messages, so a decision tray over it is not scrolled away from (shared/trayRoom.ts).
+ * that follows its end goes to its very end; a decision tray over it changes nothing (shared/trayRoom.ts).
  */
-export function setThread(th: HTMLElement, html: string | string[], follow: boolean, older: boolean, added = true) {
+export function setThread(th: HTMLElement, html: string | string[], follow: boolean, older: boolean) {
   const fromEnd = th.scrollHeight - th.scrollTop;
-  const before = threadView(th);
   // The message that has the keyboard is a new element after this: the focus goes to the one in its place.
   const refocus = keepThreadFocus(th);
   if (typeof html === 'string') { drawn.delete(th); th.innerHTML = html; } else placePieces(th, html);
   if (older) scrollQuietly(th, th.scrollHeight - fromEnd);
-  else if (follow) scrollQuietly(th, followTop(before, threadView(th), added));
+  else if (follow) scrollQuietly(th, endTop(th));
   refocus?.(older);
 }
 

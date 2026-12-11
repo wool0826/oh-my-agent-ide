@@ -5,3 +5,4 @@
     - With the side dock open, the tray takes its height from the dock's foot (the dock is shorter, down to its least height) so the chat above it keeps its height; the dock's own set height is kept.
     - A shadow on the tray's top edge lifts it off the messages under it: a new token `--shadow-up` (both themes), since every elevation token casts downward, where the tray has the composer under it.
     - Rejected: taking the tray out of the composer as its own layer (a second surface with its own edge, ring and focus, when the user asked for the same look); scrolling the thread to keep the last message above the tray when it comes (the jump this fixes).
+    - Replaced by T-0330: the tray is a popup over the conversation and the thread keeps no room for it.

@@ -38,7 +38,7 @@ import { MENU_SEP, menuHead, mrow, watchPop } from './ui/popup';
 import { leaveShell, pickShellFolder, pickShellTo, shellInput, shellKeys, shellRepo, shellWorktree, toggleShellAsk } from './ui/shell';
 import { initVoice, syncVoice, voiceCancel, voiceSubmit } from './ui/voice';
 import { closeCpop, cpopKeys, cpopOpen, historyKeys, historyTyped, rememberSent } from './ui/cpop';
-import { $, ACTS, announce, fileTarget, isMac, applyStaticText, call, esc, hhmm, ide, lang, markBad, onScroll, Pane, playSound, readState, actedSinceWholeDraw, renderReply, replyText, S, scrollQuietly, setS, setSendErr, threadView, shownOf, store, swapIn, t, task, toast, tryCall, ui, worker, workerTask, skipSameHtml, userActed } from './ui/core';
+import { $, ACTS, announce, fileTarget, isMac, applyStaticText, call, esc, hhmm, ide, lang, markBad, onScroll, Pane, playSound, readState, actedSinceWholeDraw, renderReply, replyText, S, scrollQuietly, setS, setSendErr, shownOf, store, swapIn, t, task, toast, tryCall, ui, worker, workerTask, skipSameHtml, userActed } from './ui/core';
 import { midPath } from '../shared/pathText';
 import type { Mention } from '../shared/types';
 import type { SideSec } from '../shared/sideRail';
@@ -66,7 +66,7 @@ import { closeSkillPr, openSkillPr, skillGo, skillNameTyped, skillPicked, skillP
 import { applyPanels, bindSideRail, boardRail, closeDrawer, jumpTo, pingDecisions, hideUsagePop, hideUsageSoon, hoverUsage, renderAccountsOff, renderSidebar, renderUsage, showUsagePop, togglePanel, toggleUsagePin, usagePop } from './ui/sidebar';
 import { initResize } from './ui/resize';
 import { floatTray, initTraySize } from './ui/tray';
-import { followTop } from '../shared/trayRoom';
+import { endTop } from '../shared/trayRoom';
 import { initSwipe } from './ui/swipe';
 import { installStrips, stepStrip } from './ui/strip';
 import { initTip } from './ui/tip';
@@ -1427,11 +1427,11 @@ export function bindComposer(box: Box, formSel: string, inputSel: string, send: 
   const sending = new Set<string>();
   const form = $<HTMLFormElement>(formSel);
   const input = $<HTMLTextAreaElement>(inputSel);
-  // The composer and its decision tray float over the end of its thread, so the thread keeps that much room below the
-  // last message (ui/tray.ts).
+  // The composer floats over the end of its thread, so the thread keeps that much room below the last message; its
+  // decision tray is a popup over the thread that keeps none (ui/tray.ts).
   floatTray(form);
-  // Its end: the last message just above the tray, if one is up.
-  const toEnd = (th: HTMLElement) => followTop(threadView(th), threadView(th), true);
+  // Its end: the last message just above the composer.
+  const toEnd = (th: HTMLElement) => endTop(th);
   const thread = form.parentElement!.querySelector<HTMLElement>('.thread');
   input.addEventListener('input', () => { if (box === 'chat') shellInput(input); autosize(input); updateSendButton(); historyTyped(box); slashTyped(box); mentionTyped(box); });
   // The list over the composer goes with the focus; a press on one of its rows keeps the focus here.

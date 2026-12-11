@@ -3,3 +3,4 @@
     - Why: decision 360 kept the room so nothing moved when the tray went, but a thread at its end then showed an empty band as high as the tray under its last message, which read as a layout bug.
     - Unchanged: the tray coming or growing still scrolls nothing (it covers the end of the conversation), and something new at the end still goes to the end above the tray.
     - Rejected: giving the room back only after the fold ends (the conversation would jump down in one step), and scrolling the thread for it (the same movement with an extra scroll).
+    - Replaced by T-0330.

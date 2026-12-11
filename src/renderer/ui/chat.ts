@@ -595,8 +595,7 @@ export function renderChat(force = false, older = false) {
   if (!all.length) pieces = [s.setupNeeded ? setupHtml() : `<div class="empty-view">${sym('s-chat')}<b>${t('chat.emptyTitle')}</b><div class="starts">${STARTS.map((key) => `<button type="button" class="btn" data-action="chat-start" data-text="${esc(t(key))}">${t(key)}</button>`).join('')}</div></div>`];
   ui.chatSeen = tail;
   const jf = jumpHasFocus(th);
-  // Only something new takes the thread to its very end, above the tray; a redraw with nothing new leaves it in place.
-  setThread(th, pieces, nearBottom || force, older, force || seenAt < 0 || listed.length - seenAt - 1 > 0);
+  setThread(th, pieces, nearBottom || force, older);
   // Scrolled up, what came in below shows as a count on the jump button.
   jumpAfterDraw(th, 'chat', seenAt >= 0 ? listed.length - seenAt - 1 : 0, nearBottom || force, jf);
   refreshFind('chat-thread');
