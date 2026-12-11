@@ -388,18 +388,21 @@ function notReversible(tool: string, input: unknown, cwd: string | null, skip: R
   if (line.unread || !line.cmds.length) return 'outside';
   // `git -c core.hooksPath=… commit` runs what the option names; the reader leaves git's global options out.
   if (/\bgit(?:\.exe)?\s+(?:-\S+\s+)*?(?:-c\s*\S|--config-env)/i.test(text)) return 'guarded';
+  // A command that runs code is told last: what else the line does (outside, guarded) is a stricter reason (T-0335).
+  let code = false;
   for (let i = 0; i < line.cmds.length; i++) {
     const c = line.cmds[i];
-    if (skip.has(i)) { if (runsCode(c)) return 'code'; continue; }
+    if (skip.has(i)) { if (runsCode(c)) code = true; continue; }
     const why = cmdNotReversible(c, cwd);
-    if (why) return why;
+    if (why === 'code') code = true;
+    else if (why) return why;
   }
   // Files written with `>` count as words of the line too.
   for (const f of written(text)) {
     if (!insideDir(cwd, f)) return 'outside';
     if (guardedPath(cwd, f)) return 'guarded';
   }
-  return null;
+  return code ? 'code' : null;
 }
 
 /**

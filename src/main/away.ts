@@ -61,10 +61,11 @@ function end() {
 /** The Dispatcher hears that Away went on or off with its next turn, and its limits for turns of its own follow (T-0335). */
 function told(on: boolean) {
   const until = kept().on?.until;
+  // Emitted first: the Dispatcher wakes for news already waiting, not for this notice alone.
+  store.emit('away', on);
   store.pushUpdate(on
     ? `The user turned Away on${until ? ` until ${new Date(until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}: decide ordinary choices yourself from now on (see "[Away]").`
     : 'The user is back: Away is off. Ask with request_decision as usual.');
-  store.emit('away', on);
 }
 
 /** What an answer reads as in a Worker's conversation. */

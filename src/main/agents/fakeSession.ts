@@ -163,7 +163,7 @@ export class FakeSession {
         return null;
       }
       case 'ask': {
-        if (this.cfg.decide) { this.cfg.decide({ question: s.question, options: s.options, recommended: s.recommended, needs_user: s.needsUser }); return null; }
+        if (this.cfg.decide) { this.cfg.decide({ question: s.question, options: s.options, recommended: s.recommended, needs_user: !!s.needsUser }); return null; }
         if (!ask) return null;
         const input = { questions: [{ question: s.question, header: 'Fake', multiSelect: false, options: s.options.map((label) => ({ label, description: '' })) }] };
         const r = await ask('AskUserQuestion', input, opts);

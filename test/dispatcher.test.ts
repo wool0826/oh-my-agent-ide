@@ -562,6 +562,13 @@ test('a card keeps the messages of the turn that posted it, before and after it,
   assert.deepEqual(d.msgs, [before, after]);
 });
 
+test('a card waits for the user unless the Dispatcher says needs_user false (T-0335)', () => {
+  store.data.decisions = [];
+  assert.equal(dispatcher.postDecision({ question: 'A?', options: ['X', 'Y'] }).userOnly, true);
+  assert.equal(dispatcher.postDecision({ question: 'B?', options: ['X', 'Y'], needs_user: true }).userOnly, true);
+  assert.equal(dispatcher.postDecision({ question: 'C?', options: ['X', 'Y'], needs_user: false }).userOnly, false);
+});
+
 test('a reply to the message a card was posted with answers the card; the Dispatcher hears it with the reply, in one turn (T-0237)', async () => {
   store.data.decisions = [];
   dispatcher.send('Ship it?');

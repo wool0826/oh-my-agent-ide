@@ -431,7 +431,7 @@ export function boardTools(d: Dispatcher) {
         why: z.string().optional().describe(`One line in ${langName()}, at most ${BRIEF_MAX} characters, a phrase not a sentence: why the user must decide this.`),
         risk: z.string().optional().describe(`One line in ${langName()}, at most ${BRIEF_MAX} characters, a phrase not a sentence: what could go wrong or is hard to undo.`),
         outcome: z.string().optional().describe(`One line in ${langName()}, at most ${BRIEF_MAX} characters, a phrase not a sentence: what happens once it is answered.`),
-        needs_user: z.boolean().optional().describe('true when only the user may decide this, even while they are away: risky or irreversible (force push, deleting data or branches with unmerged work), spending money, sending content outside the repository, security-sensitive, or reserved to the user by their rules or memory. Otherwise false.'),
+        needs_user: z.boolean().optional().describe('true when only the user may decide this, even while they are away: risky or irreversible (force push, deleting data or branches with unmerged work), spending money, sending content outside the repository, security-sensitive, or reserved to the user by their rules or memory. Otherwise false. Left out, it counts as true.'),
       }, async (a) => {
         const card = d.postDecision(a);
         const missed = a.recommended?.trim() && !recommendedOf(card.options) ? ` "recommended" matched none of the options, so none is marked.` : '';
@@ -1026,7 +1026,7 @@ class Dispatcher {
     const card = createDecision({
       source: 'dispatcher', workerId: null, taskId: null, title: a.question, detail: a.context ?? '', code: null,
       options: rankOptions(a.options.map((o) => ({ label: o })), a.recommended), questionKey: null, reason: dispatcherReason(t, a.why),
-      brief: dispatcherBrief(a), msgs: [...this.turnMsgs], userOnly: a.needs_user === true,
+      brief: dispatcherBrief(a), msgs: [...this.turnMsgs], userOnly: a.needs_user !== false,
     });
     this.linkTurn(null, card.id);
     return card;
