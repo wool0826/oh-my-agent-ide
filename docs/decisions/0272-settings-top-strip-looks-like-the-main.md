@@ -1,0 +1,4 @@
+272. **Settings' top strip looks like the main one: no line under it and no fill of its own** (T-0174, follows 266 and 269).
+    - Settings' `.stopbar` already had the main strip's height (`--toolbar-h`, 56), its `--strip-start` / `--strip-end` and panes starting right under it; what differed was a 1 line and a 55% panel tint. Both are gone, so the window's backdrop shows through as on the main screen, and the back button and the title sit on the strip's middle line (y = 28; the line had pulled them up to 27.67).
+    - No other view draws its own top strip (the quick-prompt window has none; dialogs and popovers have no title bar), so nothing else changed.
+    - Rejected: sharing one class between `.toolbar` and `.stopbar` (their layouts differ, flex row against a two-column grid; with neither drawing a line or a fill there is no style left to share).

@@ -1,0 +1,4 @@
+94. **Stop and Open on sidebar Worker rows, and a Stop is not a failure.** Before, Stop was only in the Worker view, and a stopped task showed as a red error with the Worker under "Stopped with an error".
+    - **Each Worker row in the sidebar shows Stop (while it works) and Open on hover**, and both in its context menu. They take room only while hovered, so titles keep their width.
+    - **A task the user stops stays `failed`** (so a message to the Worker continues it, and tasks waiting on it are cancelled, decision 92), but it is marked `stopped`. It shows as "Stopped by user" with a grey stop glyph in the results and the Worker's task list, not as a red error, and its Worker goes idle instead of into the error list. A stop by the Dispatcher (`stop_worker`) is shown as "Stopped by the Dispatcher".
+    - The Dispatcher hears about a user's stop without a turn of its own: the user did it on purpose.

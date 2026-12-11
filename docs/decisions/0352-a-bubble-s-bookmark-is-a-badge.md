@@ -1,0 +1,6 @@
+352. **A bubble's bookmark is a badge on its top corner; the user's own messages can be bookmarked too** (T-0302).
+   - Chosen by the user: option A of the mock-up (corner badge). The 20px badge sits 7px out of the bubble's top corner, the outer (right) one for the Dispatcher and Workers and the inner (left) one for the user's own; it shows with the pointer or the keyboard on the message and stays once bookmarked, so nothing floats beside a bookmarked bubble. Reply alone stays beside the bubble (changes 322).
+   - Bookmarked, the badge is filled with the accent and ringed with the canvas; on the user's accent bubble it is the overlay surface with the glyph in the accent, as the mock-up has it.
+   - The glyph once on is the bookmark filled, which reads at 11px where the pack's thin line does not. The icon pack has no fills (T-0247), so the CSS draws that shape (`clip-path`) instead of a new symbol. Rejected: a filled symbol in `icons.ts`, which breaks the pack's rule and its test.
+   - The user's messages get the badge as the mock-up shows (`who: 'user'`, which the stored format already had), in the chat and in a Worker's conversation. A bookmark opened at one rings it in the on-accent colour: an accent ring does not show on the accent fill.
+   - A result card keeps its bookmark button in its foot.

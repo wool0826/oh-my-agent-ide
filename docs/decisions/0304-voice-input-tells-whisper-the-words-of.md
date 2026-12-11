@@ -1,0 +1,8 @@
+304. **Voice input tells Whisper the words of the work: the user's own, repositories, open tasks and Workers, their files and the code names of the last messages, within Whisper's prompt budget** (T-0202, follows 301).
+   - Order when the budget runs out: the user's words (Settings › Voice, `voiceTerms`, up to 200), repository names, open tasks' IDs and branches and active Workers' IDs (newest first), the file names (not paths: people say `chat.ts`) open tasks change, then code-like words of the last 30 chat messages, newest first. Each word once, case-insensitively.
+   - Code-like: has a dot, slash, dash or underscore inside, camelCase, ALLCAPS, `T-123`/`W-4`, `#12`; plain words are left out (Whisper knows them).
+   - Budget: Whisper reads 224 prompt tokens and cuts a longer prompt from its start; the app keeps to 200 and over-counts (a Hangul syllable 2, other non-ASCII 3, a digit or mark 1, Latin 1 per 2 letters). Worked out again at most every 5 s, and afresh at the start of each recording.
+   - Order in the prompt: the chosen words reversed, then the base sentence, so the most important word sits next to the end, which Whisper heeds most and never cuts.
+   - Left out as code-like look-alikes: lowercase words with one dash or slash (`follow-up`, `and/or`), `e.g`, and OK/AM/PM/ID/OS.
+   - Measured on this PC (same 10 s of Korean speech): with no prompt "오마이 에이전트 아이디 … 채트 TS … 피하울 올려줘"; with the base sentence and terms "Oh My Agent IDE … chatts … PR을 올려줘". `chat.ts` still comes out "chatts": the correction pass (part 4) gets the term list for that.
+   - Rejected: every file of the repositories (thousands; the budget holds a few dozen words); Whisper's tokenizer in the app (a 1 MB vocabulary for a count an estimate does well enough).

@@ -1,0 +1,3 @@
+382. **A branch whose cleanup waited for its Worker's turn is kept, not deleted, when that turn added commits or changes after the PR ended** (T-0322; T-0319 audit P-2).
+    - Its tip is read when the cleanup is put off (`gitwork.branchTip`), and again before the cleanup runs (`workSince`). With commits past it, uncommitted changes, or a count that cannot be read, the branch and worktree stay (`shared/prs.ts keepAfterSettle`). The chat gets a `kept` row, and the Dispatcher an update that the work is not in the PR.
+    - Rejected: settling a running task only after its turn, which would hold back the merge's other effects (the tasks waiting on it, the board) for a whole turn.

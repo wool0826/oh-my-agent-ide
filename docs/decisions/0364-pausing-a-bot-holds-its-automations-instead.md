@@ -1,0 +1,3 @@
+364. **Pausing a bot holds its automations instead of switching them off; resuming runs its schedules from now** (T-0317).
+    - `automations.held` (`botHolds`) skips a paused or removed bot's automations at their time and on events; a schedule's next run moves on as at its limit a day. Each automation keeps its own on/off, so a pause does not lose which ones the user had switched off. "Run now" on Bot Home runs its first trigger now, paused or not, as "Run now" on an automation does.
+    - Telegram: a bot's run result goes to the phone only with its switch on (`botNotifies`); an automation of no bot is unchanged.

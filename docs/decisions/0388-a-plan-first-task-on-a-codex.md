@@ -1,0 +1,4 @@
+388. **A plan-first task on a Codex model is refused when it is made; one saved before finishes with its report** (T-0322; T-0319 audit D-4).
+    - Codex has no read-only plan mode and no ExitPlanMode, so such a task changed files at once and then waited for a plan forever. `create_task` refuses it with the reason: plan_first, a preset's Plan first, or a bot that plans first, on a Codex model or a pinned Codex Worker (`shared/models.ts plansFirst`). A saved one on a Codex Worker is no longer held for a plan.
+    - A bot that plans first is the user's own setting, not the call's: when its task would run on Codex (and names no Worker), it runs on the Claude helper model instead of failing or skipping the plan. Running such a saved task again (`rerunInput`) leaves out plan_first on a Codex model.
+    - Rejected: dropping plan-first quietly, which would skip the approval the user or the bot asked for. Also rejected: a plan tool for Codex. That is a feature, not a fix.

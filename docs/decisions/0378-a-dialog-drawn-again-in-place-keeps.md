@@ -1,0 +1,4 @@
+378. **A dialog drawn again in place keeps still: `.opening` is only on for its first drawing** (T-0311).
+    - The bot dialog and the publish dialog set `#dlg.opening` when they open and never took it off, and every redraw replaces the dialog's markup, so a template picked, a trigger added or removed, a refused save or a publish played the fade and scale-in again: the dialog flickered. Both renders now drop `.opening` when their dialog is already on screen, as the skill and shot dialogs already did; the bot form also keeps its scroll position across a redraw.
+    - Rejected: a timer that takes the class off after the opening (`palette.ts` does that), since a click inside the opening would still replay it; and redrawing only the changed fields, a larger change for the same result.
+    - The bots and publish e2e flows check the computed `animationName` of the dialog after a redraw.

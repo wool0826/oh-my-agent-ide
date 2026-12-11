@@ -1,0 +1,7 @@
+105. **The Dispatcher runs on Codex too, with the same tools.**
+    - **One tool list:** `boardTools` is what the Claude session's MCP server serves and, through `codexToolsFrom`, what a Codex session gets as dynamic tools. The arguments are checked against each tool's own zod schema before its handler runs, so a tool behaves the same for either agent.
+    - **Read-only and never asking:** the Dispatcher's Codex thread runs in the `read-only` sandbox with approval `never`. It reads and hands out work; it has no card to ask with.
+    - **Changing sides:** a conversation cannot move between Claude Code and Codex. The saved session records its provider; when the Dispatcher's model changes to the other side, a new conversation starts with the next message (memory and the Worker board carry what matters).
+    - **Limits per provider:** a session can only use its own provider's accounts, so "when is an account free again" is asked per provider (`nextFreeAtFor`). A free Claude account no longer hides that the ChatGPT account is held, and the retry timer fires for whichever provider resets first.
+    - **Claude-only helpers** (the answer-for-you check, the memory suggestion, the reviewer subagent) use a Claude model even when the Dispatcher's is a ChatGPT one (`claudeHelperModel`); without a Claude account they do not run.
+    - **Checked live** on a profile with only a ChatGPT account: the Dispatcher answered from `list_workers`, created a Worker and a task with `create_task`, and the Codex Worker finished it with the RESULT and FILE lines the app reads.

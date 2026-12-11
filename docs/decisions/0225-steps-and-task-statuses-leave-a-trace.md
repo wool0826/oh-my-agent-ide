@@ -1,0 +1,3 @@
+225. **Steps and task statuses leave a trace: the task id on step events, every status change in the app log, reopen and window mismatches** (T-0133, from section 5 of the T-0131 report).
+    - **How:** set_steps and step_done Worker log items carry `task`. `store.changed()` logs each status change as `task T-1 running -> failed (PR: no) via fail < finalize`; the cause is the functions on the stack, outside the store. `reopenLast` logs whether the plan was kept or cleared. The window logs once (`app:warn`) when it draws a Worker with another open task than `openTasks`, which main sends in the same state.
+    - **Rejected:** the task id in the visible `log.steps` text (UI text), and a cause argument at each of the 20 places that set a status, where one is easy to miss.

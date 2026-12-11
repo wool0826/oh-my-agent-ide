@@ -1,0 +1,4 @@
+398. **CI checks every merge to main, and a picture update writes only the screens that changed** (T-0321; the CI items of the T-0320 review).
+    - A newer push replaces a PR's running checks, but each push to `main` has its own concurrency group (its commit), so no merge's run is cancelled or dropped as a pending one; a shared group with `cancel-in-progress: false` still keeps only the newest pending run. Rejected: a separate workflow for `main`, which would repeat the jobs.
+    - `npm run e2e:visual:update` writes a picture only when it differs beyond the comparison's tolerance, so a PR carries only the screens it changed instead of every picture redrawn a few pixels off.
+    - A bot's Script tab (a bot with a script, paused, its secret unset) joins the pictures in both themes (`bots-script-*`).

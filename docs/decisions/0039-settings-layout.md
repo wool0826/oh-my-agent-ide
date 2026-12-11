@@ -1,0 +1,1 @@
+39. **Settings layout.** Sections on the left (Accounts, General, Display, Notifications, Memory, Models), the chosen section on the right, one Save button for everything. Switching sections keeps unsaved values. Settings carry no explanatory paragraphs; labels and placeholders only.

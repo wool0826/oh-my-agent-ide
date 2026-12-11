@@ -1,0 +1,1 @@
+54. **Usage in the toolbar with 3 or 4 accounts.** One row per account no longer fits the 52 px toolbar, so from three accounts on they sit two per row and the "5h"/"7d" labels are dropped (the bars stay in that order). Hovering an account shows its name, both percentages and when they were read.

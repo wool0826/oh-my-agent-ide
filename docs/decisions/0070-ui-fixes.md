@@ -1,0 +1,1 @@
+70. **UI fixes.** The account menu in Settings drew under the next card (each card was its own blur layer); settings cards no longer blur, which changes nothing visible on the plain backdrop. Labels in info tables (Repositories, Workers) size to the longest label up to 140 px and wrap past that, instead of a fixed 84 px column that "Default branch" overflowed.

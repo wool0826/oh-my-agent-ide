@@ -1,0 +1,6 @@
+129. **The state file is backed up daily, and an unreadable one is replaced by a backup.**
+    - **Why:** tasks, Workers, decisions and the chat live in one file. It is written atomically, which protects it from a crash mid-write, but nothing protected it from being wrong: a truncated or hand-edited file was read as "no state", and the next save wrote that emptiness over it without a word.
+    - **Daily copy** (`Store.backup`): at launch and every hour, the state as it is on disk is copied to `data/backups/state-<date>.json` unless that day already has its copy. The newest seven are kept. A file that cannot be read is never copied.
+    - **Unreadable at launch** (`Store.load`, rules in `shared/backup.ts`): the file is first copied aside as `data/state-broken-<time>.json`, so nothing is lost by what follows. Then the newest backup that can be read takes its place. With none, the app starts empty.
+    - **It says so:** one error line in the chat names the day of the backup that was put back, or says that there was none, and that the unreadable file was kept. An empty or missing file is a first run and says nothing.
+    - **What is not covered:** Worker conversations (`data/workers/*.jsonl`) and memory, which is its own git repository, are separate files and are not part of this copy.

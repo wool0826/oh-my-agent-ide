@@ -1,0 +1,4 @@
+390. **The Dispatcher's tools check before they act: an unknown Worker is named as such, and only a message that reached a Worker counts towards the automatic-turn limit** (T-0322; T-0319 audit D-1, D-3, D-6 to D-9).
+    - `create_task` checks `worker_id` (it exists, and it works on the same repository) before the task is made, so a typo leaves no failed task. This follows M2, which still covers a Worker that cannot be set up.
+    - `stop_worker` answers "No such Worker". `mayWrite` only checks the limit, and `wrote` counts after the send. `compare_task` gives both attempts the turn's bot.
+    - A user's answer to a card the Dispatcher is still judging for Away clears that mark, so the answer is recorded as the user's. A Codex turn that ends, or whose process dies, withdraws its open approval cards.
