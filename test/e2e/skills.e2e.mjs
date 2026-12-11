@@ -1,4 +1,4 @@
-// End-to-end flows: Skills for a task (T-0315): "/" and the Skills button in the chat composer, the chips that go with
+// End-to-end flows: Skills for a task (T-0315): "/" and the skills-open action in the chat composer, the chips that go with
 // a message, the skills a task carries to its Worker, and a repository's default skills.
 // Each flow starts the built app on its own empty profile with fake agents and a stand-in for gh. Run with `npm run e2e`.
 import assert from 'node:assert/strict';
@@ -28,7 +28,7 @@ const set = (app, v) => app.evaluate(`const i = document.querySelector('#chat-in
 const rows = (app) => app.evaluate("return [...document.querySelectorAll('#cpop-chat .cpop-it')].map((r) => (r.classList.contains('on') ? '*' : '') + r.querySelector('span').textContent + (r.getAttribute('aria-checked') === 'true' ? ' ✓' : ''))");
 const chips = (app) => app.evaluate("return [...document.querySelectorAll('#chat-preset .skchip .fn')].map((c) => c.textContent)");
 
-flow('"/" and the Skills button pick several skills as chips, and the task carries them to its Worker', { repos: ['demo'], env: { CLAUDE_CONFIG_DIR: config } }, async (app) => {
+flow('"/" and the skills-open action pick several skills as chips, and the task carries them to its Worker', { repos: ['demo'], env: { CLAUDE_CONFIG_DIR: config } }, async (app) => {
   await repoSkills(app);
   // After a word, "/" lists the skills only, the repository's first and then the user's own, each under its source.
   await set(app, 'fix it /');
