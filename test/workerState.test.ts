@@ -112,6 +112,17 @@ test('a Worker flagged as stalled says so while it sits idle on its open task, w
   assert.equal(stateCounts(['stalled', 'run']).stalled, 1);
 });
 
+test('T-0337: a Worker idle between two turns of its running task keeps running with its steps, as before the turn ended', () => {
+  // Its turn ended to wait (or its conversation was compacted): the session is idle, the task is still open.
+  const between = w('idle', { statusText: 'Compacting the conversation…' });
+  assert.equal(workerState(between, x('running')), 'run');
+  const line = workerLine(en, between, x('running', { steps: plan(1) }), {});
+  assert.equal(line.text, '2/3 · Write tests');
+  assert.equal(line.steps?.done, 1);
+  // An error still reads as failed.
+  assert.equal(workerState(w('error'), x('running')), 'failed');
+});
+
 test('every screen writes a plan the same way: the step on, where it stopped, or all done', () => {
   const ko: Say = (k, v) => tr('ko', k, v);
   const v = { done: 1, total: 3, at: 1, current: 'Review', allDone: false };

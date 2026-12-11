@@ -120,6 +120,13 @@ test('canStop: one rule for every place that offers Stop', () => {
   assert.equal(canStop(w('idle'), { status: 'waiting' }), false);
 });
 
+test('canStop: an idle Worker between two turns of its running task (a turn that waits, a compaction) is still on it (T-0337)', () => {
+  const w = (status: string) => ({ status, request: null }) as never;
+  assert.equal(canStop(w('idle'), { status: 'running' }), true);
+  assert.equal(canStop(w('idle'), { status: 'queued' }), false);
+  assert.equal(canStop(w('error'), { status: 'running' }), false);
+});
+
 const D = (id: string, source: Decision['source'], extra: Partial<Decision> = {}): Decision => ({
   id, source, workerId: 'W-01', taskId: 'T-1', title: `q ${id}`, detail: '', code: null, options: [], status: 'pending', createdAt: '2026-11-22T00:00:00Z', ...extra,
 } as Decision);

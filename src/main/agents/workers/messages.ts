@@ -8,7 +8,8 @@ import { nowIso, oneLine } from '../../util';
 import { selfReviewLine } from '../selfReview';
 import { STEPS_TASK_LINE, followUpStepsLine } from '../stepsReminder';
 import { needsPlan, taskStarted } from '../workerPrompt';
-import { LIMIT_RESET_MSG, QUESTION_TAG, SLOT_FREE_MSG, planFormatRule, planSummaryRule } from '../workerText';
+import { LIMIT_RESET_MSG, QUESTION_TAG, RESUME_MSG, SLOT_FREE_MSG, planFormatRule, planSummaryRule } from '../workerText';
+import { resumeText } from './carry';
 import type { FeedbackKind, WorkerManager, WorkerSession } from '../workers';
 import { lastTask } from '../../../shared/currentTask';
 import { directAfter } from '../../../shared/directTurn';
@@ -89,7 +90,9 @@ export function deliver(m: WorkerManager, w: Worker, s: WorkerSession, msgs: str
     if (!out.length) out.push(slot ? SLOT_FREE_MSG : LIMIT_RESET_MSG);
   }
   if (out.some((msg) => !isNote(msg))) reopenLast(m, w);
-  out.forEach((msg, i) => s.send(i ? msg : withNotes(m, w, msg)));
+  // A resume held for a slot gets its task's record now, as it is when sent.
+  const sent = out.map((msg) => (msg === RESUME_MSG ? resumeText(m, w) : msg));
+  sent.forEach((msg, i) => s.send(i ? msg : withNotes(m, w, msg)));
   m.touch(w);
 }
 

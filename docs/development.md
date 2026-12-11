@@ -34,7 +34,7 @@ Build output goes to `dist/`, installers to `release/`.
 |---|---|
 | `src/main/index.ts` | Start-up, the window, the state push and the wiring |
 | `src/main/ipc/` | The channels the window calls, one file per area, each with one register function |
-| `src/main/agents/session.ts` | One Claude Code session: account failover, compaction (80% of a 250K window, before a Worker's next task from 60K, and by Claude Code mid-turn), usage reading |
+| `src/main/agents/session.ts` | One Claude Code session: account failover, compaction (the Dispatcher at 80% of a 250K window; a Worker before its next task from 60K, and mid-task only by Claude Code past its 500K window, with the task's record given back), usage reading |
 | `src/main/agents/dispatcher.ts` | The Dispatcher session, its task-board MCP tools, and the turns Worker news starts |
 | `src/main/agents/workers.ts` | The Workers' state and sessions, and the methods the rest of the app calls |
 | `src/main/agents/workers/` | What Workers do, one file per area: permissions, questions to and from the Dispatcher, plans and steps, results, the queue and slots, messages, cancelling, archiving |
