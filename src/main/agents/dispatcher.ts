@@ -56,6 +56,7 @@ import { rankOptions, recommendedOf } from '../../shared/recommend';
 import { AutoRuns, afterTurn, botRunStarts, nextBotRun, otherWaits, type AutoRun, type RunDone, type TurnState } from '../../shared/autoRuns';
 import { log } from '../log';
 import { describePick, lateBind, newWorkLine, pickWorker, rerunWorker } from '../../shared/routing';
+import { accountListText, knownModel, pinAccount } from '../../shared/accountPin';
 import { stepView } from '../../shared/steps';
 import { isNoopReply } from '../../shared/noopReply';
 import { cleanRepoSkills, rememberPicks, repoSkillsLine, taskSkills, userPicks } from '../../shared/skills';
@@ -102,7 +103,7 @@ function workerLine(id: string) {
   const idleDays = Math.floor((Date.now() - Date.parse(w.lastActiveAt)) / 86400_000);
   // The plan of an open task; a finished task's steps are history.
   const steps = last && ['running', 'waiting', 'queued'].includes(last.status) ? stepView(last) : null;
-  return `- ${w.id} [${w.status}] ${w.repo ?? 'general'}, ${modelLabel(w.model)}, context ${Math.round(w.contextTokens / 1000)}K` +
+  return `- ${w.id} [${w.status}] ${w.repo ?? 'general'}, ${modelLabel(w.model)}${w.accountId ? `, account ${accounts.labelOf(w.accountId)}` : ''}, context ${Math.round(w.contextTokens / 1000)}K` +
     `${idleDays ? `, last active ${idleDays} day(s) ago` : ''}${w.statusText ? `\n  Now: ${oneLine(w.statusText, 120)}` : ''}` +
     `\n  Tasks: ${tasks.map((x) => `${x.id} ${x.title} (${statusLine(x)}${x.prUrl ? ` ${x.prUrl}` : ''}${x.prState === 'MERGED' ? ' merged' : ''})`).join('; ') || 'none'}` +
     `${steps ? `\n  Steps: ${steps.done}/${steps.total} done${steps.allDone ? '' : `, now: ${steps.current}`}` : ''}` +
@@ -137,7 +138,7 @@ export function accountsOffLines(list: { label: string; paused: boolean; pausedU
   const all = off.length === list.length
     ? ' Every account is off: new tasks wait in the queue and start when the user switches one on. Do not promise when.'
     : ' Tasks run on the other accounts; do not count these as capacity.';
-  return `\n\nAccounts switched off in Settings (no new task, Worker or Dispatcher session starts on them; work already running on them finishes):${all}\n${each}`;
+  return `\n\nAccounts switched off in Settings (no new task, Worker or Dispatcher session starts on them; work running on them moves to an account that is on, or waits for one; a task pinned to one of them waits for it):${all}\n${each}`;
 }
 
 /** Tasks waiting to start with no Worker yet (T-0146), after the Workers in list_workers; empty when there are none. */
@@ -145,8 +146,19 @@ function unassignedLines() {
   const xs = store.data.tasks.filter((x) => isQueued(x) && !x.workerId);
   if (!xs.length) return '';
   const off = accounts.allPaused();
-  const why = (x: Task) => x.status === 'blocked' ? `starts after ${x.afterTaskId}` : waitsForSlot(x) ? 'waits for a free Worker slot' : off ? 'waits for an account to be switched on' : 'waits for a usage limit to reset';
+  const why = (x: Task) => x.status === 'blocked' ? `starts after ${x.afterTaskId}` : waitsForSlot(x) ? 'waits for a free Worker slot' : x.account ? `waits for its account ${accounts.labelOf(x.account)}` : off ? 'waits for an account to be switched on' : 'waits for a usage limit to reset';
   return `\n\nWaiting for a Worker (one is picked when each can start; cancel_task works on them):\n${xs.map((x) => `- ${x.id} ${x.title}${x.repo ? ` (${x.repo})` : ''}: ${why(x)}`).join('\n')}`;
+}
+
+/** Why a task pinned to an account (T-0334) waits, for the Dispatcher: that account, never another. */
+function pinWaitNote(task: Task) {
+  const w = accounts.pinWait(task.account!, task.model ?? null);
+  const name = accounts.labelOf(task.account!);
+  if (!w || w.kind === 'gone') return '';
+  const why = w.kind === 'off' ? 'is switched off in Settings'
+    : w.kind === 'pause' ? `is switched off until ${clock(new Date(w.at!).toISOString())}`
+    : `is at its usage limit${w.at ? ` until ${clock(new Date(w.at).toISOString())}` : ''}`;
+  return ` ${name} ${why}; the task waits in the queue and starts on ${name} when it can take it. It does not move to another account.`;
 }
 
 /** What the Dispatcher is told when a message or question could not go to the Worker right away. */
@@ -179,7 +191,7 @@ export function assignedEvent(task: Task, w: Worker | null, continuing: boolean)
 }
 
 /** Create a task and hand it to a Worker. Used by the Dispatcher tool and by UI buttons. */
-export async function createTask(a: { title: string; prompt: string; kind: 'code' | 'other'; bundle?: string; repo?: string; worker_id?: string; new_worker?: boolean; model?: 'opus' | 'fable'; model_id?: string; compare?: Task['compare']; after_task_id?: string; effort?: Effort; plan_first?: boolean; rerun_of?: string; skills?: string[]; picked_skills?: string[]; bot_id?: string | null; role?: 'bot-builder' | null }) {
+export async function createTask(a: { title: string; prompt: string; kind: 'code' | 'other'; bundle?: string; repo?: string; worker_id?: string; new_worker?: boolean; model?: 'opus' | 'fable'; model_id?: string; account?: string; compare?: Task['compare']; after_task_id?: string; effort?: Effort; plan_first?: boolean; rerun_of?: string; skills?: string[]; picked_skills?: string[]; bot_id?: string | null; role?: 'bot-builder' | null }) {
   if (a.kind === 'code' && !a.repo) throw new Error('Code tasks need a repo. Check list_repos.');
   if (a.repo && !store.repo(a.repo)) throw new Error(`Repository is not registered: ${a.repo}`);
   let after: string | null = null;
@@ -206,6 +218,8 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
     throw new Error(`${named.id} is still on ${busy.id} (${busy.status}). Give it the new task with after_task_id: ${busy.id} (or a task already chained after it) so it starts once that one is done, send more instructions for the current work with send_to_worker, or leave out worker_id to use another Worker.`);
   }
   const s = loadSettings();
+  const models = cachedModels().models;
+  if (a.model_id && !knownModel(models, a.model_id)) throw new Error(`No model ${a.model_id}. Pass an id list_accounts lists: ${models.map((m) => m.id).join(', ')}.`);
   let model = a.model_id ?? (a.model === 'fable' ? s.designModel : s.workerModel);
   // A bot that plans first (T-0317) has every task it makes plan first. A builder writes its draft before anything
   // runs, and its dry run and proposal ask the user anyway (T-0321).
@@ -216,6 +230,14 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
   const runs = named?.model ?? model;
   if (planFirst && !plansFirst(runs, cachedModels().models)) {
     throw new Error(`${named ? `${named.id} runs` : 'The task would run on'} ${modelLabel(runs)}, a Codex model, which has no read-only plan step, so it cannot plan first. Pick a Claude model${named ? ' or another Worker' : ''}, or leave out plan_first.`);
+  }
+  // The account the Dispatcher named (T-0334): checked before the task is made, so a typo leaves nothing behind.
+  const pin = a.account ? pinAccount(accounts.list(), a.account, providerOf(runs, models)) : null;
+  if (pin && 'error' in pin) {
+    const names = accounts.list().map((x) => `${x.label} (${x.provider ?? 'claude'})`).join(', ') || 'none';
+    throw new Error(pin.error === 'unknown'
+      ? `No account named "${a.account}". Accounts: ${names}.`
+      : `${pin.account.label} is a ${pin.account.provider ?? 'claude'} account and cannot run ${modelLabel(runs)}. Pick a model of that provider with model_id (list_accounts), or another account.`);
   }
   // The user's picks, the repository's defaults, then what the Dispatcher added; names no skill folder has are left out.
   const repoName = a.repo ? store.repo(a.repo)?.name ?? null : null;
@@ -232,6 +254,7 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
     history: firstMarks('queued', nowIso()),
     effort: s.effortPerTask && a.effort ? a.effort : null,
     planFirst,
+    ...(pin ? { account: pin.ok.id } : {}),
     ...(a.bot_id && bots.get(a.bot_id) ? { botId: a.bot_id } : {}),
     ...(a.role === 'bot-builder' ? { role: 'bot-builder' as const } : {}),
     ...(a.compare ? { compare: a.compare } : {}),
@@ -247,7 +270,7 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
   store.changed();
   // Not pinned and not able to start yet: it waits without a Worker, so none is held idle for it (T-0146).
   const pinned = !!a.worker_id || !!a.new_worker;
-  const how = lateBind({ pinned, after: !!after, slotFree: workers.slotFree(), accountFree: workers.accountFree(model) });
+  const how = lateBind({ pinned, after: !!after, slotFree: workers.slotFree(), accountFree: workers.accountFree(model, task.account) });
   if (how !== 'now') {
     task.model = model;
     workers.enqueue(task, how);
@@ -319,6 +342,13 @@ export function boardTools(d: Dispatcher) {
         const list = ws.length ? ws.map((w) => workerLine(w.id)).join('\n') : 'No Workers.';
         return ok(`${list}${unassignedLines()}${accountsOffLines(accounts.views())}`);
       }),
+      tool('list_accounts', 'List the accounts (label, provider, on or off, usage limit, usage, the Workers on each) and the model ids, for create_task\'s account and model_id.', {}, async () => {
+        const s = loadSettings();
+        return ok(accountListText({
+          accounts: accounts.views(), workers: store.data.workers, models: cachedModels().models,
+          defaults: { worker: s.workerModel, design: s.designModel }, time: (ms) => clock(new Date(ms).toISOString()),
+        }));
+      }),
       tool('create_task', 'Create a task and hand it to a Worker. Without worker_id it goes to the idle Worker that best knows the code (same repository, related past tasks, then the smaller context, same model), and a new Worker is created only when none fits; the result says which. With worker_id that Worker continues with its context; a Worker that still has an open task (running, waiting for an answer, or queued) takes a new task only with after_task_id on that task (or on one already chained after it), otherwise the call fails. A task that cannot start yet (after_task_id, no free Worker slot, a usage limit) waits with no Worker unless worker_id is given; its Worker is picked when it starts (with after_task_id, the Worker of that task first if it is idle and fits), and you are told which. With after_task_id the task waits until that task\'s PR is merged, then starts automatically; if that task finishes without a PR it starts then, and if it fails or its PR is closed unmerged the waiting task is cancelled and you are told.', {
         title: z.string().describe('Short task name'),
         prompt: z.string().describe('Instructions for the Worker: background, desired result, definition of done. Include any attached file paths.'),
@@ -327,6 +357,8 @@ export function boardTools(d: Dispatcher) {
         worker_id: z.string().optional(),
         new_worker: z.boolean().optional().describe('Always start a new Worker, even if an idle one knows the code. Only when the user asks for a fresh Worker.'),
         model: z.enum(['opus', 'fable']).optional().describe('Default opus. fable only for deep design work'),
+        model_id: z.string().optional().describe('An exact model id from list_accounts (e.g. claude-opus-5-5), when the user names a model or version ("opus 5.5"). Wins over model.'),
+        account: z.string().optional().describe('Only when the user names an account: its label from list_accounts (case does not matter). The task then runs only on that account: an idle Worker is reused only if its session is on it, else a new Worker starts there; while that account is off or at its limit the task waits in the queue for it and never moves to another account. An unknown account or one whose provider cannot run the model fails the call.'),
         after_task_id: z.string().optional().describe('Start only after this task\'s PR is merged (e.g. a follow-up that needs the merged change)'),
         bundle: z.string().optional().describe('When one request needs changes in several repositories, create one task per repository and give them all the same short bundle name (e.g. "rename billing API"). The user then sees them together and merges their PRs in the order you created them, so create the task whose PR must merge first (the library, the API) before the ones that depend on it. Tell each Worker in its prompt what the other repositories\' tasks change. Omit for a task on its own.'),
         effort: z.enum(EFFORTS as [Effort, ...Effort[]]).optional().describe('Reasoning effort for this task. Omit for the default. medium for mechanical work (resolving conflicts, renames, small or CI fixes), low for trivial edits or lookups, xhigh or max for hard debugging, tricky concurrency, or design.'),
@@ -346,13 +378,17 @@ export function boardTools(d: Dispatcher) {
           store.handout(assignedEvent(task, w, !!a.worker_id || !!reused), task.id);
           const wait = waitsForSlot(task)
             ? ` All ${loadSettings().maxWorkers} Worker slots are in use; it waits in the queue and starts by itself when one frees up.`
+            : task.status === 'queued' && task.account ? pinWaitNote(task)
             : task.status === 'queued' ? (accounts.wait(providerOf(task.model ?? loadSettings().workerModel, cachedModels().models))?.kind === 'off' || accounts.allPaused()
               ? ' Every account is switched off in Settings; it waits in the queue and starts when the user switches one on.'
               : ' Every account is held by a usage limit or switched off; it starts when the first one can take it.')
             : task.status === 'blocked' ? ` It starts when ${task.afterTaskId}'s PR is merged.` : '';
-          if (!w) return ok(`${task.id} is queued with no Worker yet: one is picked when it can start${task.afterTaskId ? ` (the Worker of ${task.afterTaskId} if it is free then)` : ''}, and you are told which.${wait}${overlapNote(task, task.overlaps ?? [], store.data.tasks)}`);
-          const how = reused ? ` Reused ${w.id}: ${reused}.` : a.worker_id ? '' : ` ${w.id} is a new Worker: no idle Worker${task.repo ? ` on ${task.repo}` : ''} fit (busy, compacting, or none yet).`;
-          return ok(`${task.id} assigned to ${w.id}.${how}${wait}${overlapNote(task, task.overlaps ?? [], store.data.tasks)}`);
+          const on = task.account ? ` It runs only on ${accounts.labelOf(task.account)}.` : '';
+          const dropped = a.effort && !task.effort ? ` Effort ${a.effort} was not applied: the user fixed effort in Settings (${loadSettings().workerEffort}).` : '';
+          const notes = `${on}${wait}${dropped}${overlapNote(task, task.overlaps ?? [], store.data.tasks)}`;
+          if (!w) return ok(`${task.id} is queued with no Worker yet: one is picked when it can start${task.afterTaskId ? ` (the Worker of ${task.afterTaskId} if it is free then)` : ''}, and you are told which.${notes}`);
+          const how = reused ? ` Reused ${w.id}: ${reused}.` : a.worker_id ? '' : ` ${w.id} is a new Worker: no idle Worker${task.repo ? ` on ${task.repo}` : ''}${task.account ? ` and on ${accounts.labelOf(task.account)}` : ''} fit (busy, compacting, or none yet).`;
+          return ok(`${task.id} assigned to ${w.id}.${how}${notes}`);
         } catch (e) {
           return fail(`Could not create the task: ${(e as Error).message}`);
         }
@@ -557,15 +593,15 @@ export function systemPrompt(codex = false) {
     '1. Split requests into tasks and hand them to Workers with create_task. Do not edit code or do long research yourself; a quick look at a repository to route work is fine.',
     '2. Prefer Workers that already know the code. More instructions on work in progress go to its Worker with send_to_worker. For a new task, create_task without worker_id hands it to the idle Worker that best knows the repository (related past tasks, room left in its context) and creates a new Worker only when none fits. Give worker_id yourself to continue a specific thread of work (same PR, a follow-up); list_workers says under "New work" whether a Worker can take it, and do not pick one it says cannot (busy, compacting, a context it cannot compact first); a large context alone is fine, it is compacted before the task starts (to line up more work behind the task of a busy Worker, use after_task_id on that task). Use new_worker only when the user asks for a fresh Worker. Several independent tasks at once go to different Workers by themselves.',
     '3. If the user names a repo with @name, use it; otherwise pick by description. If unclear, ask with request_decision. Requests like "register this" use register_repo.',
-    '4. Model: opus by default; fable only for deep design work such as architecture or large structural changes.',
+    '4. Model: opus by default; fable only for deep design work such as architecture or large structural changes. When the user names a model version ("opus 5.5") or an account ("on TEAM-A"), check list_accounts and pass the exact model id as model_id and the account label as account; never pick an account the user did not name. A task with account runs only there: while that account is off or at its limit it waits for it, and if the call fails (unknown account, a model its provider cannot run) tell the user instead of trying another account.',
     '5. Put anything the user must decide into the decision inbox with request_decision: a short question, and what, why, risk and outcome as one-line phrases the card shows as they are; the long background goes in context. When you recommend an option, name it in recommended (the card puts it first and marks it), not in its label. Ask back in chat only when you cannot understand the request.',
     '6. Save preferences, principles and repository traits the user states with remember. Use recall when you need a basis for a judgment, and search_history to find what was said or done in past conversations (dated excerpts, not current facts).',
-    `7. ${loadSettings().effortPerTask ? `Effort on create_task: omit it for ordinary work (the default is ${loadSettings().workerEffort}). Set medium for mechanical work (resolving conflicts, renames, small fixes, CI fixes, routine follow-ups) and low for trivial edits or lookups; set xhigh or max only for design, hard debugging or tricky concurrency.` : 'Do not set effort on create_task; the user fixed it in settings.'}`,
+    `7. ${loadSettings().effortPerTask ? `Effort on create_task: omit it for ordinary work (the default is ${loadSettings().workerEffort}). Set medium for mechanical work (resolving conflicts, renames, small fixes, CI fixes, routine follow-ups) and low for trivial edits or lookups; set xhigh or max only for design, hard debugging or tricky concurrency.` : 'Do not set effort on create_task; the user fixed it in settings. When the user asks for an effort, say it follows that setting.'}`,
     '8. When work depends on a change that is still in an open PR, create it with after_task_id so it starts automatically after the merge. Use plan_first when the user wants to review the approach first (for example plan first or show me the plan) or a code change is large, risky or open to several designs; small, clear changes do not need it.',
     '9. If the message ends with "[Attached files]", pass those absolute paths to the Worker in the task prompt. You may Read them to decide routing. A "[Mentioned]" list names the repositories, files, PRs, tasks or Workers the user pointed at: use them to route and pass them on in the task prompt.',
     '10. Keep replies short: one or two sentences on what you gave to whom. Avoid lists and headings.',
     '11. To cancel work that has not started or is paused (queued or blocked), use cancel_task; when the user asks to clear or reset the queue, use clear_queue. If a branch was kept because it holds work, tell the user where it is. Running work is stopped with stop_worker instead.',
-    '12. Only a set number of Workers run at once (Settings). A task queued for a free Worker slot starts by itself, the longest waiting first, when a running one finishes; do not cancel or re-create it for that. The user can switch an account off in Settings (list_workers lists them): nothing new starts on it, and work already on it finishes. With every account off, tasks wait in the queue until the user switches one on; do not promise capacity or a start time for accounts that are off.',
+    '12. Only a set number of Workers run at once (Settings). A task queued for a free Worker slot starts by itself, the longest waiting first, when a running one finishes; do not cancel or re-create it for that. The user can switch an account off in Settings (list_workers lists them): nothing new starts on it, and work running on it moves to another account that is on and goes on there (with none on, it waits until one is switched on). A task pinned to an account (account on create_task) never moves: it waits for that account. With every account off, tasks wait in the queue until the user switches one on; do not promise capacity or a start time for accounts that are off.',
     '13. To learn something from a Worker, look with read_worker first (its status and what it said last). If the answer is not there, ask with ask_worker: the Worker answers from its own context without stopping its work, and no task is opened for it. The answer does not come in the same turn, so say in one line that you asked and end your turn. Do not ask again while a question is unanswered, and do not create a task just to get an answer.',
     '14. A Worker may ask you for something or report that it is blocked; you see it in "[Worker updates]". A task that stopped for you stays open and keeps its Worker slot until that Worker hears from you, so always finish with send_to_worker: the answer, or what you did about it (the task you created with create_task, what the user decided). If only the user can decide, ask with request_decision first and write to the Worker when the answer comes; do not write to it just to say it should wait.',
     '15. A screen\'s structure is settled on a mock-up before any code. When a request adds a screen, view, panel or dialog, or changes how a screen is laid out (what it shows where, how its parts are grouped, how one moves through it), first create a mock-up task: kind other, no code, two or three options in the app\'s real look, published as an artifact with its link on a LINK: line (an HTML file on a FILE: line when it cannot be published). When it is done, put the choice in the decision inbox with request_decision, one option per mock-up. Only after the answer create the code task, with the chosen option\'s link and name in its prompt. Skip the mock-up for small fixes, which go straight to a code task: wording, spacing, colours or alignment within the existing layout, a bug, or a change the user already showed exactly (their own mock-up, a screenshot, a precise description) or asked to build without one.',

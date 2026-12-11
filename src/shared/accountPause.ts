@@ -1,5 +1,5 @@
-// An account the user switched off in Settings: no new task, Worker or Dispatcher session starts on it, while the
-// sessions already on it run to the end. Off until switched on again, or off for an hour. The usage of an account
+// An account the user switched off in Settings: no new task, Worker or Dispatcher session starts on it, and the
+// Workers at work on it move to another account (T-0334). Off until switched on again, or off for an hour. The usage of an account
 // that is off is still read, so its numbers are current when it comes back.
 
 /** On; off for an hour, then on again by itself; off until switched on. */
@@ -69,14 +69,22 @@ export function nextPauseEnd(list: readonly Pausable[], now = Date.now()): numbe
 
 /**
  * What a session does with its account before it takes work: keep it, move to another (it resumes there), or wait
- * (nothing can carry it now). A turn in progress keeps its account: switching an account off stops nothing. A live
- * session between turns on an account switched off moves when another is free; with none left, only work already
- * begun goes on there, and a new task waits. A live session on a limited account keeps it: the limit moves it.
+ * (nothing can carry it now). A turn in progress keeps its account here: switching one off moves that turn on its own
+ * (the session's relocate, T-0334). Between turns, a session on an account switched off (`off`) moves when another is
+ * free and waits when none is: work already begun does not go on there. Past the usage warning with "Switch accounts
+ * before the limit" on (`early`), it moves when another is free, and work already begun stays. A live session on a
+ * limited account keeps it: the limit moves it. A pinned task (`pinned`) only ever runs on its own account: there
+ * while it is free, else it waits.
  */
-export function sessionAccountStep(s: { free: boolean; live: boolean; busy: boolean; paused: boolean; otherFree: boolean; begun: boolean }): 'keep' | 'move' | 'wait' {
-  if (s.free || s.busy || (s.live && !s.paused)) return 'keep';
+export function sessionAccountStep(s: {
+  free: boolean; live: boolean; busy: boolean; off: boolean; early: boolean; otherFree: boolean; begun: boolean;
+  pinned?: { here: boolean; free: boolean } | null;
+}): 'keep' | 'move' | 'wait' {
+  if (s.busy) return 'keep';
+  if (s.pinned) return !s.pinned.free ? 'wait' : s.pinned.here ? 'keep' : 'move';
+  if ((s.free && !s.early) || (s.live && !s.off && !s.early)) return 'keep';
   if (s.otherFree) return 'move';
-  return s.live && s.begun ? 'keep' : 'wait';
+  return s.live && s.begun && !s.off ? 'keep' : 'wait';
 }
 
 /** Workers at work on an account: what still runs there after it is switched off ("Off · 2 running"). */
