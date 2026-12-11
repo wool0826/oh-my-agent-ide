@@ -69,7 +69,7 @@ test('awaySafety: no risky line is allowed as it stands while away, even with ev
   }
 });
 
-test('awaySafety: code runners wait, a shell wrapper is read through', () => {
+test('awaySafety: code runners that name a release wait, a shell wrapper is read through', () => {
   const cmd = (s: string) => readShell(s, 'bash').cmds[0];
   for (const s of ['npx x', 'npm run build', 'npm test', 'yarn', 'pnpm lint', 'node x.js', 'python -c 1', 'bash x.sh', 'make', 'cargo test']) assert.equal(runsCode(cmd(s)), true, s);
   for (const s of ['npm ls', 'npm view react', 'node --version', 'bash -c "ls"', 'git status', 'ls']) assert.equal(runsCode(cmd(s)), false, s);
@@ -168,6 +168,10 @@ test('awaySafety: the judgement is read strictly', () => {
   assert.equal(readJudgment({ allow: true, reason: 'x', answer: 'y' }, true, [], ALLOW, DENY), null);
   assert.equal(readJudgment({ allow: true }, true, [], ALLOW, DENY), null);
   assert.equal(readJudgment([true], true, [], ALLOW, DENY), null);
+  // The judge may leave it for the user (T-0335); user=false is the same as leaving it out.
+  assert.equal(readJudgment({ allow: true, reason: 'x', user: true }, true, [], ALLOW, DENY), null);
+  assert.deepEqual(readJudgment({ allow: true, reason: 'x', user: false }, true, [], ALLOW, DENY), { answer: ALLOW, reason: 'x' });
+  assert.equal(readJudgment({ allow: true, reason: 'x', user: 'no' }, true, [], ALLOW, DENY), null);
   assert.deepEqual(readJudgment({ answer: 'Drop it', reason: 'r' }, false, opts, ALLOW, DENY), { answer: 'Drop it', reason: 'r' });
   assert.equal(readJudgment({ answer: 'Delete everything', reason: 'r' }, false, opts, ALLOW, DENY), null);
   assert.deepEqual(readJudgment({ answer: 'Anything', reason: 'r' }, false, [], ALLOW, DENY), { answer: 'Anything', reason: 'r' });

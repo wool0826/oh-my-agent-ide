@@ -436,6 +436,15 @@ test('a reply held by a usage limit: the answer, when it goes, is filed under th
   assert.deepEqual(replies(), [['Hi.', null], ['T-1 is fine.', 'T-1']]);
 });
 
+test('dispatcher: under "[Away]" it decides ordinary choices itself and keeps request_decision for needs_user', () => {
+  for (const p of [systemPrompt(), systemPrompt(true)]) {
+    assert.match(p, /"\[Away\]" under a message means the user is away/);
+    assert.match(p, /answer it with send_to_worker/);
+    assert.match(p, /with needs_user true/);
+    assert.match(p, /set needs_user false and name recommended/);
+  }
+});
+
 test('dispatcher: a new screen or a change to its structure goes through a mock-up and the user\'s pick first', () => {
   for (const p of [systemPrompt(), systemPrompt(true)]) {
     assert.match(p, /first create a mock-up task: kind other/);
@@ -551,6 +560,13 @@ test('a card keeps the messages of the turn that posted it, before and after it,
   dispatcher.send('Ok');
   turn('Waiting for you.');
   assert.deepEqual(d.msgs, [before, after]);
+});
+
+test('a card waits for the user unless the Dispatcher says needs_user false (T-0335)', () => {
+  store.data.decisions = [];
+  assert.equal(dispatcher.postDecision({ question: 'A?', options: ['X', 'Y'] }).userOnly, true);
+  assert.equal(dispatcher.postDecision({ question: 'B?', options: ['X', 'Y'], needs_user: true }).userOnly, true);
+  assert.equal(dispatcher.postDecision({ question: 'C?', options: ['X', 'Y'], needs_user: false }).userOnly, false);
 });
 
 test('a reply to the message a card was posted with answers the card; the Dispatcher hears it with the reply, in one turn (T-0237)', async () => {

@@ -15,6 +15,7 @@ import { automations } from '../automations';
 import { bots } from '../bots';
 import { botHolds, botNotifies, findBot, taskBot, type TaskBot } from '../../shared/bots';
 import { lastBuilder, withBuilderRules } from '../../shared/botBuild';
+import { autoLimits, awayCardNote, awayNote } from '../../shared/awayMode';
 import { pollAutomationEvents } from '../prmonitor';
 import { PER_DAY_DEFAULT, isEventKind } from '../../shared/automations';
 import { autoSleep } from '../sleep';
@@ -81,10 +82,12 @@ function statusLine(x: Task) {
 
 /** Worker news that starts a Dispatcher turn is gathered this long, so several items make one turn. */
 const WAKE_DELAY_MS = 3000;
-/** Turns in a row that the Dispatcher started by itself and acted in (wrote to a Worker, created a task), with no word from the user in between. */
-const MAX_AUTO_TURNS = 8;
-/** Messages and questions to one Worker in those turns. */
-const MAX_AUTO_SENDS = 3;
+/**
+ * Turns in a row that the Dispatcher started by itself and acted in (wrote to a Worker, created a task), with no word
+ * from the user in between, and messages and questions to one Worker in those turns: shared/awayMode.ts autoLimits,
+ * higher while the user is away.
+ */
+const limits = () => autoLimits(!!store.data.away?.on);
 const SHELL_NOTE = '[Shell result] The user ran the command in the [Shell run] above themselves and handed you its result. Tell them in a few lines what it shows and what to do next, if anything. Do not start tasks or write to Workers for it unless they asked for that.';
 const AUTO_NOTE = '[Automatic turn] No message from the user: the Worker updates above started this turn. Judge them, tell the user only what they should know, and act only where needed. If there is nothing to say or do, reply with exactly NOOP.';
 
@@ -464,10 +467,11 @@ export function boardTools(d: Dispatcher) {
         why: z.string().optional().describe(`One line in ${langName()}, at most ${BRIEF_MAX} characters, a phrase not a sentence: why the user must decide this.`),
         risk: z.string().optional().describe(`One line in ${langName()}, at most ${BRIEF_MAX} characters, a phrase not a sentence: what could go wrong or is hard to undo.`),
         outcome: z.string().optional().describe(`One line in ${langName()}, at most ${BRIEF_MAX} characters, a phrase not a sentence: what happens once it is answered.`),
+        needs_user: z.boolean().optional().describe('true when only the user may decide this, even while they are away: risky or irreversible (force push, deleting data or branches with unmerged work), spending money, sending content outside the repository, security-sensitive, or reserved to the user by their rules or memory. Otherwise false. Left out, it counts as true.'),
       }, async (a) => {
         const card = d.postDecision(a);
         const missed = a.recommended?.trim() && !recommendedOf(card.options) ? ` "recommended" matched none of the options, so none is marked.` : '';
-        return ok(`Posted to the decision inbox as ${card.id}.${missed} Do not ask the user the same question again.`);
+        return ok(`${awayCardNote(card, !!store.data.away?.on)}${missed}`);
       }),
       tool('close_decision', 'Close one of your open decision cards (listed under "[Open decision cards]") that the user\'s message in this turn clearly answers, recording it as the card\'s answer. Not for a question back, a different topic, or when unsure which card is meant: then leave it open.', {
         decision_id: z.string(),
@@ -610,6 +614,7 @@ export function systemPrompt(codex = false) {
     '',
     'A message prefixed with "[Worker updates]" lists what happened to Workers since your last turn. With a message from the user, use what is relevant to the request; no need to report the rest. A line "The user worked with W-xx directly:" is work the user did with that Worker themselves: take it as context only, and do not report it, act on it or write to that Worker about it unless the user asks.',
     '"[Automatic turn]" means nobody wrote to you: Worker news started this turn. Judge it. If the user should know (an answer you asked for, a problem, a result that changes what happens next), tell them in one to three sentences what it means for them, not a copy of it; every finished task already shows a result card. Act where needed: answer the Worker, create the next task, or ask the user with request_decision. If there is nothing to say or do, reply with exactly NOOP and nothing else.',
+    '"[Away]" under a message means the user is away and left you in charge. Decide ordinary choices yourself from the task, recall and the user\'s rules, and carry on: plan approvals, mock-up picks, a Worker\'s request or BLOCKED (answer it with send_to_worker), PR merges, next tasks. Use request_decision only for what only the user may decide (risky or irreversible: force push, deleting data or branches with unmerged work, spending money, sending content outside the repository, security-sensitive changes, or what their rules or memory reserve to them), with needs_user true. For any other card, set needs_user false and name recommended: while away it is settled at once with that option. Say in one line what you decided and why; the user reads it when they are back.',
     '"[Decision answer]" is the user\'s answer from the decision inbox, or the note that their message just answered one of your cards. Follow up accordingly.',
     '"[Open decision cards]" under a user message lists your cards still waiting. When the message clearly answers one, close it with close_decision and follow up as for a "[Decision answer]"; otherwise leave them open and do not mention them.',
     ...(loadSettings().claudeConnectors && !codex ? ['', ...connectorPrompt(loadSettings().artifactAutoReply)] : []),
@@ -914,10 +919,11 @@ class Dispatcher {
     // Held by a usage limit: the updates go along when it resets.
     if (this.held.length || this.cutOff) return this.retryHeld();
     if (!store.data.pendingUpdates.length) { this.wakeDue = false; return; }
-    if (this.autoTurns >= MAX_AUTO_TURNS) {
+    const max = limits().turns;
+    if (this.autoTurns >= max) {
       // The updates stay for the user's next message.
       this.wakeDue = false;
-      if (!this.autoPaused) store.event(t('ev.autoPaused', { n: MAX_AUTO_TURNS }), { k: 'autoPaused', n: MAX_AUTO_TURNS });
+      if (!this.autoPaused) store.event(t('ev.autoPaused', { n: max }), { k: 'autoPaused', n: max });
       this.autoPaused = true;
       return;
     }
@@ -936,8 +942,9 @@ class Dispatcher {
   mayWrite(workerId: string): string | null {
     if (!this.auto) return null;
     const n = this.autoSends.get(workerId) ?? 0;
-    if (n >= MAX_AUTO_SENDS) {
-      return `Not sent: you have written to ${workerId} ${MAX_AUTO_SENDS} times since the user last spoke, and going back and forth without them stops here. Tell the user in a sentence or two where things stand and what you need from them, then end your turn.`;
+    const max = limits().sends;
+    if (n >= max) {
+      return `Not sent: you have written to ${workerId} ${max} times since the user last spoke, and going back and forth without them stops here. Tell the user in a sentence or two where things stand and what you need from them, then end your turn.`;
     }
     return null;
   }
@@ -957,6 +964,18 @@ class Dispatcher {
   /** The bot a task made now belongs to (shared/bots.ts taskBot): none outside a bot's turn, else that bot. */
   taskBot(named: string | undefined): TaskBot {
     return taskBot(named, this.runs.bots(), bots.list());
+  }
+
+  /**
+   * The user turned Away on or off. On: what the Dispatcher may do by itself starts over, as when the user speaks, and
+   * news that waited for a turn gets one.
+   */
+  awayChanged(on: boolean) {
+    if (!on) return;
+    this.autoTurns = 0;
+    this.autoSends.clear();
+    this.autoPaused = false;
+    if (store.data.pendingUpdates.length) this.wake();
   }
 
   /** The user spoke: what the Dispatcher may do by itself starts over. */
@@ -1039,11 +1058,11 @@ class Dispatcher {
   }
 
   /** request_decision: the card goes to the inbox, tied to this turn's messages (shared/chatAnswer.ts). */
-  postDecision(a: { question: string; options: string[]; recommended?: string; context?: string; what?: string; why?: string; risk?: string; outcome?: string }): Decision {
+  postDecision(a: { question: string; options: string[]; recommended?: string; context?: string; what?: string; why?: string; risk?: string; outcome?: string; needs_user?: boolean }): Decision {
     const card = createDecision({
       source: 'dispatcher', workerId: null, taskId: null, title: a.question, detail: a.context ?? '', code: null,
       options: rankOptions(a.options.map((o) => ({ label: o })), a.recommended), questionKey: null, reason: dispatcherReason(t, a.why),
-      brief: dispatcherBrief(a), msgs: [...this.turnMsgs],
+      brief: dispatcherBrief(a), msgs: [...this.turnMsgs], userOnly: a.needs_user !== false,
     });
     this.linkTurn(null, card.id);
     return card;
@@ -1223,7 +1242,9 @@ class Dispatcher {
     if (!bot) this.runs.deliver(run, s.busy);
     else if (run) this.runs.start(run);
     const prefix = updates.length ? `[Worker updates]\n${updates.map((u) => `- ${u}`).join('\n')}\n\n` : '';
-    s.send(prefix + parts.join('\n\n'));
+    // While the user is away every turn says so, whatever started it (T-0335).
+    const away = awayNote(store.data.away?.on, accounts.allLimited());
+    s.send(prefix + parts.join('\n\n') + (away ? `\n\n${away}` : ''));
     store.changed();
   }
 
