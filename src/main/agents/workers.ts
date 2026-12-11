@@ -25,7 +25,7 @@ import { currentTask, openTask } from '../../shared/currentTask';
 import { FakeSession } from './fakeSession';
 import { fakeMode } from '../fake';
 import { addSpend, hasSpend } from '../../shared/spend';
-import { COMPACT_AT, kTokens } from '../../shared/context';
+import { WORKER_CONTEXT_WINDOW, kTokens } from '../../shared/context';
 import { WORKER_COMPACT } from '../../shared/compactInstructions';
 import type { QueueMove } from '../../shared/queue';
 import { needsPlan, taskStarted, workerPrompt } from './workerPrompt';
@@ -34,6 +34,7 @@ import { workerCodexTools, workerMemoryDir, workerTools, type BotTools, type Ste
 import { dryRun as botDryRun, propose as proposeBot } from '../botBuild';
 import { suggestFromWorker } from './memorySuggest';
 import * as archive from './workers/archive';
+import * as carry from './workers/carry';
 import * as cancel from './workers/cancel';
 import * as messages from './workers/messages';
 import * as permissions from './workers/permissions';
@@ -177,7 +178,7 @@ export class WorkerManager {
     if (fakeMode()) {
       const acc = accounts.list().length ? this.openOn(w, provider, w.model, pin()) : null;
       if (accounts.list().length && !acc) return null;
-      const fake = new FakeSession({ label: w.id, model: w.model, cwd: w.cwd, accountId: acc?.id ?? null, pin, resume: w.sessionId, steps: (op) => this.steps(w, op), bot: this.botTools(w), canUseTool: permissions.permissionHandler(this, w), permissionMode: needsPlan(this.currentTask(w)) ? 'plan' : 'auto' }, this.sessionEvents(w));
+      const fake = new FakeSession({ label: w.id, model: w.model, cwd: w.cwd, accountId: acc?.id ?? null, pin, resume: w.sessionId, steps: (op) => this.steps(w, op), carry: () => carry.carryBack(this, w, 'compact'), bot: this.botTools(w), canUseTool: permissions.permissionHandler(this, w), permissionMode: needsPlan(this.currentTask(w)) ? 'plan' : 'auto' }, this.sessionEvents(w));
       this.sessions.set(w.id, fake);
       return fake;
     }
@@ -232,8 +233,10 @@ export class WorkerManager {
       env: WORKER_ENV,
       connectors: loadSettings().claudeConnectors,
       allowedTools: connectorAllowedTools(loadSettings().claudeConnectors, loadSettings().artifactAutoReply),
-      // Not when its task has finished: it is compacted before its next task instead (startTask, WORKER_TASK_COMPACT).
-      compactAt: () => (this.currentTask(w) ? COMPACT_AT : Infinity),
+      // Never between turns: a Worker is compacted before its next task (startTask, WORKER_TASK_COMPACT), not in the
+      // middle of one. Claude Code compacts by itself only near the larger Worker window, when the task would not fit.
+      compactAt: () => Infinity,
+      contextWindow: WORKER_CONTEXT_WINDOW,
       compactInstructions: WORKER_COMPACT,
       accountId: acc.id,
       pin,
@@ -243,7 +246,7 @@ export class WorkerManager {
       effort: loadSettings().workerEffort,
       permissionMode: needsPlan(this.currentTask(w)) ? 'plan' : 'auto',
       canUseTool: permissions.permissionHandler(this, w),
-      hooks: { PreToolUse: [alwaysAskHook(() => (store.data.away?.on ? { cwd: w.cwd } : null))], PostToolUse: [stepsReminderHook((tool) => stepsReminder(this.stepless, this.currentTask(w), tool))] },
+      hooks: { PreToolUse: [alwaysAskHook(() => (store.data.away?.on ? { cwd: w.cwd } : null))], PostToolUse: [stepsReminderHook((tool) => stepsReminder(this.stepless, this.currentTask(w), tool))], ...carry.carryHooks(this, w) },
       // Registered even with self-review off, so turning it on reaches sessions that are already open.
       // Its model is read when the session starts, like the Worker's own.
       agents: { [REVIEWER]: reviewerAgent(claudeHelperModel()) },
@@ -369,6 +372,9 @@ export class WorkerManager {
       // Shown in the Worker's conversation. A failed compaction leaves the task alone (it is retried later).
       onCompact: (e) => {
         w.compactingSince = e.phase === 'start' ? nowIso() : null;
+        // The task's record is written before the summary, whoever compacts (Codex has no hook for it). Not before a
+        // new task: the task it would record has not reached the conversation yet.
+        if (e.phase === 'start' && !this.sessions.get(w.id)?.compactingForTask) carry.saveCarry(this, w);
         if (e.phase === 'start') {
           w.statusText = t('st.compacting');
           store.log(w.id, 'event', t('log.compacting', { a: kTokens(e.tokens) }));

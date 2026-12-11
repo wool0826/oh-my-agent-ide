@@ -61,6 +61,8 @@ export class CodexSession {
   /** Its account was switched off during this turn (relocate). */
   private relocating = false;
   closed = false;
+  /** Codex is not compacted before a new task (shared/routing.ts compactsBeforeTask). */
+  readonly compactingForTask = false;
   /** Codex has no background subagents that outlive a turn. */
   readonly background = 0;
   readonly shells = 0;

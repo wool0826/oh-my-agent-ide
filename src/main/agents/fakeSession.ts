@@ -37,6 +37,8 @@ export interface FakeSessionConfig {
   decide?: (a: { question: string; options: string[]; recommended?: string; needs_user?: boolean }) => void;
   /** Worker only: its set_steps and step_done tools. */
   steps?: StepsFn;
+  /** Worker only: the task's record, given back after a compaction (the real session's SessionStart hook). */
+  carry?: () => string | null;
   /** Worker only: the bot builder's tools (main/botBuild.ts). */
   bot?: BotTools;
 }
@@ -108,6 +110,10 @@ export class FakeSession {
   }
 
   compact() { /* nothing to compact */ }
+
+  /** The task's record given back after the last pretend compaction in a turn. */
+  carried: string | null = null;
+  get compactingForTask() { return this.compactingFirst; }
 
   /** Like AgentSession.compactFirst: a short pretend compaction to a quarter, and what is sent meanwhile waits for it. */
   private compactingFirst = false;
@@ -190,7 +196,9 @@ export class FakeSession {
     }
     if (signal.aborted) return { text: 'Interrupted.', isError: true };
     // A Worker's turn always ends in a report, so its task settles; the Dispatcher only says what its script says.
-    const report = fakeReport(steps) || (this.cfg.createTask ? '' : FAKE_DEFAULT_REPORT);
+    // A silent turn says nothing, like one that ended to wait for background work.
+    const silent = steps.some((s) => s.do === 'silent');
+    const report = fakeReport(steps) || (this.cfg.createTask || silent ? '' : FAKE_DEFAULT_REPORT);
     if (report) this.ev.onText?.(report);
     return { text: report, isError: false };
   }
@@ -204,6 +212,18 @@ export class FakeSession {
       case 'tool': this.ev.onTool?.(s.name, s.summary); return null;
       case 'wait': await sleep(s.ms, signal); return null;
       case 'tokens': this.contextTokens = s.n; this.ev.onContext?.(s.n); return null;
+      case 'silent': return null;
+      case 'compact': {
+        // As Claude Code compacts mid-turn: started, summarized to a quarter, then the task's record goes back in.
+        const from = this.contextTokens;
+        this.ev.onCompact?.({ phase: 'start', tokens: from });
+        await sleep(FAKE_COMPACT_MS, signal);
+        this.contextTokens = this.floor = Math.round(from / 4);
+        this.ev.onContext?.(this.contextTokens);
+        this.ev.onCompact?.({ phase: 'done', from, to: this.contextTokens });
+        this.carried = this.cfg.carry?.() ?? null;
+        return null;
+      }
       case 'steps': this.cfg.steps?.({ kind: 'set', steps: s.steps }); return null;
       case 'step': this.cfg.steps?.({ kind: 'done', step: s.n }); return null;
       case 'permission': {

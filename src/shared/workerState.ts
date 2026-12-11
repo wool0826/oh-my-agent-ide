@@ -32,6 +32,8 @@ export function workerState(w: Pick<Worker, 'status' | 'request' | 'stalledAt'>,
   if (shownStalled(w)) return 'stalled';
   if (lastFailed(w, last)) return 'failed';
   if (last?.status === 'waiting' && w.request) return 'asked';
+  // Between two turns of its task, its session idle (a turn that waits, a compaction): still on it, with its steps.
+  if (last?.status === 'running') return 'run';
   if (last?.status === 'queued' || last?.status === 'blocked') return 'queued';
   if (last?.status === 'pr_open') return 'pr';
   if (last?.status === 'done') return 'done';
