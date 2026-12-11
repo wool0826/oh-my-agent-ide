@@ -42,9 +42,10 @@ export function contextCost(w: Pick<Worker, 'model' | 'contextTokens'>) {
 /** Words shared with a Worker's past tasks before a task with no repository goes to it rather than to a new Worker. */
 const MIN_RELATED_NO_REPO = 2;
 
-export interface NewTask { title: string; prompt: string; kind: 'code' | 'other'; repo: string | null }
+/** `account`: the task is pinned to that account (T-0334), so only a Worker on it is reused. */
+export interface NewTask { title: string; prompt: string; kind: 'code' | 'other'; repo: string | null; account?: string | null }
 
-type W = Pick<Worker, 'id' | 'status' | 'repo' | 'model' | 'contextTokens' | 'taskIds' | 'lastActiveAt' | 'compactingSince'>;
+type W = Pick<Worker, 'id' | 'status' | 'repo' | 'model' | 'contextTokens' | 'taskIds' | 'lastActiveAt' | 'compactingSince'> & { accountId?: string | null };
 type T = Pick<Task, 'id' | 'title' | 'summary' | 'repo' | 'status' | 'workerId'>;
 
 export interface Candidate<X extends W = W> {
@@ -98,7 +99,8 @@ export function newWorkLine(w: W, tasks: T[], now = Date.now()): string {
 }
 
 /**
- * Idle Workers that can take the task, best first. They run the same model and hold no open work.
+ * Idle Workers that can take the task, best first. They run the same model and hold no open work; for a task pinned
+ * to an account, they are on that account.
  * A code task needs the Worker's own repository (its worktree); another task with a repository needs a Worker that worked there;
  * a task with no repository needs one whose past tasks share a few words with it.
  * Score: shared words (the area), then past tasks in the repository, then recent activity, less contextCost.
@@ -108,6 +110,7 @@ export function rankWorkers<X extends W>(workers: X[], tasks: T[], nt: NewTask, 
   const out: Candidate<X>[] = [];
   for (const w of workers) {
     if (w.model !== model || reuseBlock(w, tasks, now)) continue;
+    if (nt.account && w.accountId !== nt.account) continue;
     const own = tasks.filter((x) => x.workerId === w.id);
     const repoTasks = nt.repo ? own.filter((x) => x.repo === nt.repo).length : 0;
     if (nt.kind === 'code' && (!nt.repo || w.repo !== nt.repo)) continue;
@@ -161,7 +164,7 @@ export function startWorker<X extends W>(workers: X[], tasks: T[], nt: NewTask, 
  */
 export function rerunWorker<X extends W>(workers: X[], tasks: T[], nt: NewTask, model: string, ranOn: string | null, now = Date.now()): Candidate<X> | null {
   const w = ranOn ? workers.find((x) => x.id === ranOn) : undefined;
-  const fits = !!w && w.model === model && !reuseBlock(w, tasks, now) && (nt.kind !== 'code' || (!!nt.repo && w.repo === nt.repo));
+  const fits = !!w && w.model === model && !reuseBlock(w, tasks, now) && (nt.kind !== 'code' || (!!nt.repo && w.repo === nt.repo)) && (!nt.account || w.accountId === nt.account);
   if (w && fits) return rankWorkers([w], tasks, nt, model, now)[0] ?? { worker: w, score: 0, related: [], repoTasks: 0 };
   return pickWorker(workers, tasks, nt, model, now);
 }

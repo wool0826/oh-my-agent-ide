@@ -235,6 +235,11 @@ test('rerun: again keeps the request and its settings, without its Worker, PR or
   });
 });
 
+test('rerun: a task pinned to an account runs again on that account (T-0334)', () => {
+  assert.equal(rerunInput(task('T-9', { status: 'done', prompt: 'Fix it', account: 'acc-b' }), 'again', null).account, 'acc-b');
+  assert.equal(rerunInput(task('T-9', { status: 'done', prompt: 'Fix it' }), 'copy', null).account, undefined);
+});
+
 test('rerun: a plan-first task that ran on a Codex model runs again without plan_first (T-0322)', () => {
   const x = task('T-9', { status: 'done', prompt: 'Fix it', planFirst: true });
   assert.equal(rerunInput(x, 'again', 'gpt-5.5').plan_first, undefined);
