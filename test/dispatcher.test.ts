@@ -657,11 +657,11 @@ test('in automatic turns a message that could not be sent does not count towards
 test('compare_task gives both attempts the bot of the turn, as create_task does (T-0322)', async () => {
   if (!store.repo('d9')) store.data.repos.push({ name: 'd9', url: '', path: tmp, description: '', defaultBranch: 'main', addedAt: '' } as never);
   const bot = bots.add({ name: 'nightly', repo: 'd9', job: 'Check things.', permission: 'auto', telegram: false, template: 'custom', triggers: [] });
-  const d = dispatcher as unknown as { taskBot(n: string | undefined): string | null };
+  const d = dispatcher as unknown as { taskBot(n: string | undefined): { bot: string | null } | { error: string } };
   const taskBot = d.taskBot;
   const assign = workers.assign;
   try {
-    d.taskBot = () => bot.id;
+    d.taskBot = () => ({ bot: bot.id });
     workers.assign = async () => null as never;
     const r = await callTool('compare_task', { title: 'Try', prompt: 'Do it.', repo: 'd9' });
     assert.equal(r.error, false, r.text);

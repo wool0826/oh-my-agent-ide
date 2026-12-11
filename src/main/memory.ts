@@ -8,8 +8,8 @@ import { commitAll, syncRepo } from './memorySync';
 import { log } from './log';
 import { t } from './i18n';
 import { alreadySaved, cleanDecisionFile } from '../shared/decisionMemory';
-import { TASK_HITS_MAX, dispatcherDigest, memoryBudget, rankHits, workerDigest } from '../shared/memoryBudget';
-import { botMemoryFile } from '../shared/bots';
+import { TASK_HITS_MAX, botDigest, dispatcherDigest, memoryBudget, rankHits, workerDigest } from '../shared/memoryBudget';
+import { archivedBotMemoryFile, botMemoryFile } from '../shared/bots';
 import { memoryPathOk } from '../shared/memoryPath';
 import type { MemoryFile, MemoryHit, MemoryHits, MemorySync } from '../shared/types';
 
@@ -206,9 +206,22 @@ export function ensureBotMemory(name: string) {
   commitSoon(`bot: ${name}`);
 }
 
-/** What a bot remembers, without its heading; '' when it has no file. */
+/** What a bot's run is told it remembers: no heading, its newest entries within its budget (botDigest); '' with no file. */
 export function botMemory(name: string): string {
-  try { return fs.readFileSync(fileFor('bot', name), 'utf8').replace(/^# .*\r?\n/, '').trim(); } catch { return ''; }
+  try { return botDigest(fs.readFileSync(fileFor('bot', name), 'utf8').replace(/^# .*\r?\n/, '').trim()); } catch { return ''; }
+}
+
+/**
+ * A removed bot's memory file is kept as bots/<name>.<date>.md (T-0319), so a new bot of the same name starts with an
+ * empty one. Gives the new path, or null when it had no file.
+ */
+export function archiveBotMemory(name: string): string | null {
+  const f = fileFor('bot', name);
+  if (!fs.existsSync(f)) return null;
+  const rel = archivedBotMemoryFile(name, today(), (r) => fs.existsSync(path.join(root(), r)));
+  fs.renameSync(f, path.join(root(), rel));
+  commitSoon(`bot removed: ${name}`);
+  return rel;
 }
 
 export function writeMemory(rel: string, content: string) {

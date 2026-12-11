@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { AutoRuns, type AutoRun } from '../src/shared/autoRuns';
+import { AutoRuns, afterTurn, botRunStarts, nextBotRun, otherWaits, type AutoRun } from '../src/shared/autoRuns';
 
 const run = (n: number): AutoRun => ({ id: `a${n}`, title: `Auto ${n}`, run: `c${n}`, at: '09:00' });
 
@@ -81,4 +81,59 @@ test('autoRuns: the bots of the turn are those of the runs it answers, not of th
   assert.deepEqual(r.bots(), ['b1']);
   r.end(true, true);
   assert.deepEqual(r.bots(), ['b2']);
+});
+
+test('autoRuns: a bot\'s run starts its own turn only with the Dispatcher idle and nothing held before it', () => {
+  assert.equal(botRunStarts({ busy: false, botTurn: false, held: 0 }), true);
+  assert.equal(botRunStarts({ busy: true, botTurn: false, held: 0 }), false);
+  assert.equal(botRunStarts({ busy: false, botTurn: true, held: 0 }), false);
+  assert.equal(botRunStarts({ busy: false, botTurn: false, held: 1 }), false);
+});
+
+test('autoRuns: input that is no bot\'s waits while a bot\'s turn is on, and joins any other turn as before', () => {
+  assert.equal(otherWaits({ botTurn: true }), true);
+  assert.equal(otherWaits({ botTurn: false }), false);
+});
+
+test('autoRuns: after a turn, what was held goes first, then one bot run; nothing while a bot\'s turn is cut off', () => {
+  assert.equal(afterTurn({ botTurn: false, held: 2, botsWaiting: 1 }), 'held');
+  assert.equal(afterTurn({ botTurn: false, held: 0, botsWaiting: 2 }), 'bot');
+  assert.equal(afterTurn({ botTurn: false, held: 0, botsWaiting: 0 }), null);
+  assert.equal(afterTurn({ botTurn: true, held: 1, botsWaiting: 1 }), null);
+});
+
+test('autoRuns: a waiting bot run whose bot was paused or removed is dropped, not run', () => {
+  const w = (bot: string) => ({ run: { ...run(1), bot } });
+  const waiting = [w('paused'), w('gone'), w('b1'), w('paused')];
+  const r = nextBotRun(waiting, (id) => id !== 'b1');
+  assert.equal(r.next, waiting[2]);
+  assert.deepEqual(r.dropped, [waiting[0], waiting[1]]);
+  assert.deepEqual(nextBotRun([w('paused')], () => true), { next: null, dropped: [w('paused')] });
+});
+
+test('autoRuns: a bot\'s run started alone leaves held runs for the turn after it', () => {
+  const r = new AutoRuns();
+  r.hold(run(1));
+  r.start({ ...run(2), bot: 'b1' });
+  assert.deepEqual(r.bots(), ['b1']);
+  assert.equal(r.botTurn, true);
+  assert.deepEqual(r.end(true, false).map((d) => d.id), ['a2']);
+  assert.equal(r.botTurn, false);
+  r.deliver(null, false);
+  assert.deepEqual(r.bots(), []);
+  assert.deepEqual(r.end(true, false).map((d) => d.id), ['a1']);
+});
+
+test('autoRuns: a bot\'s turn cut off by a usage limit stays the bot\'s and goes on alone', () => {
+  const r = new AutoRuns();
+  r.start({ ...run(1), bot: 'b1' });
+  r.hold(run(2));
+  r.park();
+  assert.equal(r.active, false);
+  assert.equal(r.botTurn, true);
+  r.resume();
+  assert.deepEqual(r.bots(), ['b1']);
+  assert.deepEqual(r.end(true, false).map((d) => d.id), ['a1']);
+  r.deliver(null, false);
+  assert.deepEqual(r.end(true, false).map((d) => d.id), ['a2']);
 });

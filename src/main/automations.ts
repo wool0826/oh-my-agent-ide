@@ -80,11 +80,14 @@ class Automations {
     return true;
   }
 
-  /** "Run now" from its card: at once, on or off, and counted toward today's limit like any run. */
-  runNow(id: string) {
+  /**
+   * "Run now" from its card: at once, on or off, and counted toward today's limit like any run. `prompt`: said instead
+   * of its own (a bot's event trigger run with no event, main/bots.ts runNow).
+   */
+  runNow(id: string, prompt?: string) {
     const a = this.list().find((x) => x.id === id);
     if (!a) throw new Error(t('err.noItem'));
-    this.fire(a, '', new Date(), false);
+    this.fire(a, '', new Date(), false, prompt);
   }
 
   /** A task's PR was merged: every automation waiting for that fires, told which PR it was. */
@@ -117,14 +120,14 @@ class Automations {
     }
   }
 
-  private fire(a: Automation, context = '', now = new Date(), schedule = true) {
+  private fire(a: Automation, context = '', now = new Date(), schedule = true, prompt?: string) {
     a.lastRunAt = nowIso();
     a.runs = countRun(a, now);
     if (schedule) a.nextRunAt = nextRun(a.trigger, now)?.toISOString() ?? null;
     log.info('automation fired', a.title);
     store.changed();
     try {
-      const id = this.send(automationMessage(a, context), a);
+      const id = this.send(automationMessage(prompt ? { ...a, prompt } : a, context), a);
       if (id) { a.lastRunChatId = id; store.changed(); }
     } catch (e) { log.warn('automation failed to send', (e as Error).message); }
   }
