@@ -99,6 +99,32 @@ test('queueWhy: an account switched back on ends the wait', () => {
   assert.equal(queueWhy(en, q, ctx([q], { accounts }))!.starts, 'The limit has reset, so it starts shortly.');
 });
 
+test('queueWhy: a task pinned to an account waits for that account only', () => {
+  const q = T('P', { status: 'queued', queueReason: 'limit', account: 'a1' });
+  const free = { id: 'b2', label: 'TEAM-B', limitedUntil: null, paused: false, pausedUntil: null };
+  const off = [{ id: 'a1', label: 'TEAM-A', limitedUntil: null, paused: true, pausedUntil: null }, free];
+  const r = queueWhy(en, q, ctx([q], { accounts: off }))!;
+  assert.equal(r.why, 'It runs only on TEAM-A, which is switched off.');
+  assert.equal(r.starts, 'When TEAM-A is switched on in Settings.');
+  assert.equal(queueLine(en, q, ctx([q], { accounts: off }))!.text, 'when TEAM-A is switched on');
+  assert.equal(queueLine(ko, q, ctx([q], { accounts: off }))!.text, 'TEAM-A 켜지면 시작');
+
+  const hour = [{ ...off[0], pausedUntil: new Date(NOW + 45 * 60_000).toISOString() }, free];
+  assert.equal(queueWhy(en, q, ctx([q], { accounts: hour }))!.starts, 'When TEAM-A is back on at 12:45.');
+  assert.equal(queueLine(en, q, ctx([q], { accounts: hour }))!.text, 'when TEAM-A is back on at 12:45');
+
+  const limited = [{ id: 'a1', label: 'TEAM-A', limitedUntil: new Date(NOW + 30 * 60_000).toISOString() }, free];
+  const l = queueWhy(en, q, ctx([q], { accounts: limited }))!;
+  assert.equal(l.why, 'It runs only on TEAM-A, which is at its usage limit.');
+  assert.equal(l.starts, 'When the TEAM-A limit resets at 12:30.');
+  assert.equal(queueLine(en, q, ctx([q], { accounts: limited }))!.text, 'when the TEAM-A limit resets at 12:30');
+
+  // Back on: it starts shortly, or when a slot frees.
+  const on = [{ id: 'a1', label: 'TEAM-A', limitedUntil: null, paused: false, pausedUntil: null }];
+  assert.equal(queueWhy(en, q, ctx([q], { accounts: on }))!.starts, 'The limit has reset, so it starts shortly.');
+  assert.equal(queueLine(en, q, ctx([T('R1'), T('R2'), q], { accounts: on }))!.text, 'limit reset, waiting for a slot');
+});
+
 test('queueWhy: a blocked task follows the state of the task it waits for', () => {
   const b = T('B', { status: 'blocked', afterTaskId: 'D' });
   const run = (dep: Task | null) => queueWhy(en, b, ctx(dep ? [dep, b] : [b]))!;

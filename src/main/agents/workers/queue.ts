@@ -98,8 +98,10 @@ export function startLate(m: WorkerManager, task: Task, dep: Task | null = null)
   // A chained task that then waited for a slot or a limit still prefers the Worker of its dependency.
   dep ??= task.afterTaskId ? store.task(task.afterTaskId) ?? null : null;
   const model = task.model ?? loadSettings().workerModel;
+  // Its account was removed while it waited: it can never start, so it fails and says why.
+  if (pinGone(task)) return unassigned(m, task, pinGoneText(task));
   if (!slotFree(m)) return waitUnassigned(task, 'slot');
-  if (!accountFree(model)) return waitUnassigned(task, 'limit');
+  if (!accountFree(model, task.account)) return waitUnassigned(task, 'limit');
   // A rerun (4B) that waits for nothing else goes back to the Worker that ran it the first time.
   const ranOn = !dep && task.rerunOf ? store.task(task.rerunOf)?.workerId ?? null : null;
   const pick = ranOn ? rerunWorker(store.data.workers, store.data.tasks, task, model, ranOn) : startWorker(store.data.workers, store.data.tasks, task, model, dep?.workerId ?? null);
@@ -302,9 +304,19 @@ export function startTask(m: WorkerManager, w: Worker, s: WorkerSession, task: T
 
 /**
  * What a Worker says while no account can take it: a usage limit holds every one, or every one is switched off in
- * Settings (off for an hour: until it is back on). `held`: a message waits, not the task.
+ * Settings (off for an hour: until it is back on); for a task pinned to an account (T-0334), that account.
+ * `held`: a message waits, not the task.
  */
-function accountWaitText(w: Worker, held: boolean) {
+function accountWaitText(w: Worker, held: boolean, task: Task | null = null) {
+  const pinned = task?.account ? accounts.pinWait(task.account, w.model) : null;
+  if (pinned && pinned.kind !== 'gone') {
+    const name = accounts.labelOf(task!.account!);
+    if (pinned.kind === 'off') return { status: t('st.pinOff', { name }), log: t('log.pinOffWait', { name }) };
+    const time = limitResetText(pinned.at);
+    return pinned.kind === 'pause'
+      ? { status: t('st.pinPause', { name, time }), log: t('log.pinPauseWait', { name, time }) }
+      : { status: t('st.pinLimit', { name, time }), log: t('log.pinLimitWait', { name, time }) };
+  }
   const provider = providerOf(w.model, cachedModels().models);
   const wait = accounts.wait(provider);
   const time = limitResetText(accounts.nextFreeAt(provider));
@@ -318,8 +330,9 @@ function accountWaitText(w: Worker, held: boolean) {
  * one can, without failing.
  */
 export function pause(m: WorkerManager, w: Worker, task: Task | null) {
+  if (task && pinGone(task)) return fail(m, w, task, pinGoneText(task));
   if (task) { task.status = 'queued'; task.queueReason = 'limit'; task.updatedAt = nowIso(); }
-  const say = accountWaitText(w, false);
+  const say = accountWaitText(w, false, task);
   w.status = 'idle';
   w.statusText = say.status;
   store.log(w.id, 'event', say.log);
@@ -336,9 +349,22 @@ export function slotFree(m: WorkerManager) {
   return slotsUsed(store.data.tasks) + m.binding.size < loadSettings().maxWorkers;
 }
 
-/** An account could open a session for this model now (fake agents need none). */
-export function accountFree(model: string) {
-  return fakeMode() || accounts.hasFree(providerOf(model, cachedModels().models));
+/**
+ * An account could open a session for this model now: the one the task is pinned to (T-0334), else any of its
+ * provider's. Fake agents need none, unless the test registered some.
+ */
+export function accountFree(model: string, account?: string | null) {
+  if (account) return !accounts.pinWait(account, model);
+  return (fakeMode() && !accounts.list().length) || accounts.hasFree(providerOf(model, cachedModels().models));
+}
+
+/** The account the task is pinned to was removed: it can never run. */
+function pinGone(task: Task) {
+  return !!task.account && !accounts.get(task.account);
+}
+
+function pinGoneText(task: Task) {
+  return t('err.pinGone', { id: task.id });
 }
 
 /**
@@ -361,7 +387,7 @@ export function hold(m: WorkerManager, w: Worker, msg: string) {
   // Its task cannot go on before the limit resets either (the session is gone), so it waits in the queue.
   const task = m.currentTask(w);
   if (task?.status === 'running') { task.status = 'queued'; task.queueReason = 'limit'; task.updatedAt = nowIso(); }
-  const say = accountWaitText(w, true);
+  const say = accountWaitText(w, true, task);
   w.statusText = say.status;
   store.log(w.id, 'event', say.log);
   store.changed();
@@ -490,6 +516,7 @@ export function retryQueued(m: WorkerManager) {
       });
       continue;
     }
+    if (w && pinGone(task)) { fail(m, w, task, pinGoneText(task)); continue; }
     const s = w && m.ensureSession(w);
     if (!w || !s) continue;
     if (hasSlot(m, w)) deliver(m, w, s, [], task);
