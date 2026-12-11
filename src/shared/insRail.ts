@@ -2,7 +2,7 @@
 // with no menu, sub-tab or overflow inside another. The rail stays when the panel beside it is put away.
 
 /** The rail's groups, top to bottom: what waits for the user, what the user keeps, what runs for the user. */
-export const RAIL_GROUPS = [['inbox'], ['memo', 'mark', 'files'], ['prompt', 'script', 'auto']] as const;
+export const RAIL_GROUPS = [['inbox'], ['memo', 'mark', 'files'], ['script', 'auto']] as const;
 
 export type InsTab = (typeof RAIL_GROUPS)[number][number];
 

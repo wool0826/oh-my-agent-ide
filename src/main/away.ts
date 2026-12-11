@@ -11,7 +11,7 @@ import { t } from './i18n';
 import { log } from './log';
 import { nowIso, oneLine } from './util';
 import {
-  type AwayAct, type AwayChoice, AwayFlights, awayExpired, awayPathWords, awayUntil, awayVerdict, cleanAwayHours, endRun, insideDir, lateJudgment,
+  type AwayAct, type AwayChoice, AwayFlights, awayCardAnswered, awayExpired, awayPathWords, awayUntil, awayVerdict, cleanAwayHours, endRun, insideDir, lateJudgment,
   withEntry, withHeld,
 } from '../shared/awayMode';
 import { answerLabel } from '../shared/grants';
@@ -49,6 +49,7 @@ function end() {
   kept().on = null;
   kept().last = endRun(run, nowIso());
   arm();
+  told(false);
   // Decisions still being judged go to the user now.
   for (const d of store.data.decisions) {
     if (d.status === 'pending' && d.away?.judging) { d.away = null; releaseDecision(d); }
@@ -57,10 +58,24 @@ function end() {
   store.changed();
 }
 
+/** The Dispatcher hears that Away went on or off with its next turn, and its limits for turns of its own follow (T-0335). */
+function told(on: boolean) {
+  const until = kept().on?.until;
+  // Emitted first: the Dispatcher wakes for news already waiting, not for this notice alone.
+  store.emit('away', on);
+  store.pushUpdate(on
+    ? `The user turned Away on${until ? ` until ${new Date(until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}: decide ordinary choices yourself from now on (see "[Away]").`
+    : 'The user is back: Away is off. Ask with request_decision as usual.');
+}
+
 /** What an answer reads as in a Worker's conversation. */
 const shown = (d: Decision, ans: string) => (d.source === 'permission' ? answerLabel(t, ans) : d.source === 'plan' ? t('log.awayPlan') : ans);
 
-/** The decision is settled for the user: recorded with it, in the run, and in the Worker's conversation. */
+/**
+ * The decision is settled for the user: recorded with it, in the run, and in the Worker's conversation. One of the
+ * Dispatcher's own cards goes in the chat as a user's answer does; settled after its turn ended (`late`), the
+ * Dispatcher hears it in a turn of its own.
+ */
 function settle(d: Decision, ans: string, by: 'rule' | 'dispatcher', reason: string | null, late: boolean) {
   d.away = { by, reason };
   const run = kept().on;
@@ -72,6 +87,10 @@ function settle(d: Decision, ans: string, by: 'rule' | 'dispatcher', reason: str
       : t('log.awayJudged', { what, a: shown(d, ans), why: reason || '—' }));
   }
   answer(d.id, ans, late);
+  if (d.source === 'dispatcher') {
+    store.chat('decision', t('awm.decided', { q: oneLine(d.title, 80), a: ans }));
+    if (late) store.pushUpdate(awayCardAnswered(d.title, ans, reason), true);
+  }
 }
 
 function hold(d: Decision) {
@@ -129,7 +148,7 @@ function take(d: Decision, act: AwayAct | null, late: boolean): boolean {
   const real = act ? { ...act, escapes: escapes(act) } : null;
   const v = awayVerdict(d, { limited: accounts.allLimited(), rules: loadSettings().awayRules, act: real, pr: task?.prChecks ?? null, prUrl: task?.prUrl ?? null,
     botPlan: !!task?.botId && store.data.bots?.find((b) => b.id === task.botId)?.permission === 'plan' });
-  if (v.kind === 'auto') { settle(d, v.answer, 'rule', null, late); return true; }
+  if (v.kind === 'auto') { settle(d, v.answer, v.by ?? 'rule', v.reason === 'recommended' ? t('awm.v.recommended') : null, late); return true; }
   if (v.kind === 'judge') {
     // A judge from before Away was turned off and on is still out for it: no second one; it waits for the user.
     const token = flights.start(d.id);
@@ -154,8 +173,8 @@ export const away = {
   },
 
   /**
-   * Turns Away on or off. On, the plans and Worker questions already waiting are taken as if they came in now
-   * (a permission waiting from before has no call to read, so it stays with the user).
+   * Turns Away on or off. On, the plans, Worker questions and the Dispatcher's cards already waiting are taken as if
+   * they came in now (a permission waiting from before has no call to read, so it stays with the user).
    */
   set(on: boolean) {
     if (!on) return end();
@@ -165,9 +184,10 @@ export const away = {
     setRun({ since: new Date(now).toISOString(), until: awayUntil(now, loadSettings().awayHours), handled: [], held: [] });
     arm();
     log.info('away: on', kept().on?.until ?? 'until off');
+    told(true);
     for (const d of [...store.data.decisions]) {
       if (d.status !== 'pending') continue;
-      if (d.source === 'plan' || d.source === 'question') take(d, null, true);
+      if (d.source === 'plan' || d.source === 'question' || d.source === 'dispatcher') take(d, null, true);
       else hold(d);
     }
   },

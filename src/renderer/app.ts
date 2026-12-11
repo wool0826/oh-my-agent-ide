@@ -74,7 +74,7 @@ import { copyText } from './ui/copy';
 import { lastPress, selectionMark, watchPresses } from './ui/press';
 import { copiesSelection, opensLink } from '../shared/linkClick';
 import { cancelScriptEdit, editScript, pickScriptFolder, runScript, saveScript } from './ui/scripts';
-import { cancelPromptEdit, chatPreset, dropPreset, editPrompt, openPromptForm, pickPromptSetting, savePrompt, setPreset, setPromptPlan, slashTyped, usePrompt } from './ui/prompts';
+import { chatPreset, dropPreset, setPreset, slashTyped } from './ui/slash';
 import { openSkills } from './ui/skills';
 import { bindDock, dock } from './ui/dock';
 import { bindTerm, hideTerm, newTermTab, openTerm, pickTermFolder, renderTerm, setTermView, term, toggleTerm } from './ui/terminal';
@@ -512,20 +512,13 @@ export async function act(el: HTMLElement, e: Event) {
     // An item on the rail opens on one press, with the panel put away too (T-0229).
     // The open item's button again puts the sidebar away; another item's switches to it, open (T-0256).
     case 'ins-tab': if (!ui.insMin && ui.insTab === insTabOf(el.dataset.v)) { togglePanel('ins'); break; }
-      ui.insTab = insTabOf(el.dataset.v); if (ui.insTab === 'files') recheckFiles(); ui.memoEdit = null; cancelScriptEdit(); cancelPromptEdit(); ui.memoDel = null; if (ui.insMin) togglePanel('ins'); renderChatInspector(); swapIn($('#chat-ins')); break;
-    case 'prompt-new': openPromptForm(); break;
-    case 'prompt-save': await savePrompt(id ?? 'new'); renderChatInspector(); break;
-    case 'prompt-cancel': cancelPromptEdit(); renderChatInspector(); break;
-    case 'prompt-edit': if (id) { editPrompt(id); renderChatInspector(); document.querySelector<HTMLInputElement>(`#chat-ins [data-keep="prompt-name-${CSS.escape(id)}"]`)?.focus(); } break;
-    case 'prompt-remove': if (ui.memoDel === id) { ui.memoDel = null; await call('prompt:remove', id); } else askMemoDel(id ?? null); break;
-    case 'prompt-use': if (id) usePrompt(id); break;
-    case 'prompt-repo': case 'prompt-model': pickPromptSetting(el, renderChatInspector); break;
-    case 'preset-x': dropPreset(el.dataset.k ?? '', el.dataset.v ?? ''); break;
+      ui.insTab = insTabOf(el.dataset.v); if (ui.insTab === 'files') recheckFiles(); ui.memoEdit = null; cancelScriptEdit(); ui.memoDel = null; if (ui.insMin) togglePanel('ins'); renderChatInspector(); swapIn($('#chat-ins')); break;
+    case 'preset-x': dropPreset(el.dataset.v ?? ''); break;
     case 'skills-open': openSkills(); break;
     case 'mention-x': dropMentionChip(el.dataset.box as Box, Number(el.dataset.i)); break;
     case 'mention-more': openMentionChips(el.dataset.box as Box); break;
     case 'send-err-x': { const box = el.dataset.box === 'ws' ? 'ws' : 'chat'; setSendErr(box, ''); $(box === 'chat' ? '#chat-input' : '#ws-input').focus(); break; }
-    case 'form-err-x': if (id === 'memo' || id === 'auto' || id === 'script' || id === 'prompt') { ui.formErr[id] = ''; renderChatInspector(); } break;
+    case 'form-err-x': if (id === 'memo' || id === 'auto' || id === 'script') { ui.formErr[id] = ''; renderChatInspector(); } break;
     // The Worker composer: send a normal message past the open decision, or answer it after all (M7).
     case 'ws-fwd': setFwd(!ui.wFwd); $('#ws-input').focus(); break;
     case 'dec-as-message': if (id) { ui.decAsMessage.add(id); renderComposerDecision(); $('#ws-input').focus(); } break;
@@ -1618,7 +1611,6 @@ export function init() {
     }
     if (el.dataset.change === 'auto-toggle') { void call('auto:toggle', el.dataset.id, (el as unknown as HTMLInputElement).checked); return; }
     if (el.dataset.change === 'repo-skill') { void setRepoSkill(el.dataset.id ?? '', el.dataset.v ?? '', (el as unknown as HTMLInputElement).checked); return; }
-    if (el.dataset.change === 'prompt-plan') { setPromptPlan(el.dataset.id ?? 'new', (el as unknown as HTMLInputElement).checked); return; }
     if (el.dataset.change === 'acc-kind') { ui.accKind = el.value as typeof ui.accKind; syncAccRows(); }
     if (el.dataset.change === 'acc-assign') { void call('account:assign', el.dataset.id, el.value); return; }
     if (el.id === 'usage-every') { void call('settings:save', { usageRefreshMins: Number(el.value) }); return; }
@@ -1855,8 +1847,6 @@ export function init() {
         void addMemo();
       } else if (el.dataset.enter === 'script-save') {
         void act(actionAs('script-save', el.dataset.id), e);
-      } else if (el.dataset.enter === 'prompt-save') {
-        void act(actionAs('prompt-save', el.dataset.id), e);
       } else if (el.dataset.enter === 'memo-save') {
         void act(actionAs('memo-save', el.dataset.id), e);
       } else if (el.dataset.enter === 'sug-save') {

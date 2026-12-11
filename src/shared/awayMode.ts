@@ -6,6 +6,7 @@ import { cmdTags, written } from './brief';
 import { BOT_DRY_RUN_TOOL } from './botBuild';
 import { ASK_RULES, type AskRule } from './grants';
 import { canMerge } from './prMerge';
+import { recommendedOf } from './recommend';
 import { readShell, shellOf, type ShellCmd } from './shellWords';
 import { ALLOW, type AwayEntry, type AwayRun, type Decision, type PrChecks } from './types';
 
@@ -387,18 +388,21 @@ function notReversible(tool: string, input: unknown, cwd: string | null, skip: R
   if (line.unread || !line.cmds.length) return 'outside';
   // `git -c core.hooksPath=… commit` runs what the option names; the reader leaves git's global options out.
   if (/\bgit(?:\.exe)?\s+(?:-\S+\s+)*?(?:-c\s*\S|--config-env)/i.test(text)) return 'guarded';
+  // A command that runs code is told last: what else the line does (outside, guarded) is a stricter reason (T-0335).
+  let code = false;
   for (let i = 0; i < line.cmds.length; i++) {
     const c = line.cmds[i];
-    if (skip.has(i)) { if (runsCode(c)) return 'code'; continue; }
+    if (skip.has(i)) { if (runsCode(c)) code = true; continue; }
     const why = cmdNotReversible(c, cwd);
-    if (why) return why;
+    if (why === 'code') code = true;
+    else if (why) return why;
   }
   // Files written with `>` count as words of the line too.
   for (const f of written(text)) {
     if (!insideDir(cwd, f)) return 'outside';
     if (guardedPath(cwd, f)) return 'guarded';
   }
-  return null;
+  return code ? 'code' : null;
 }
 
 /**
@@ -413,10 +417,10 @@ export function awayReversible(tool: string, input: unknown, cwd: string | null)
 // ---- the verdict ----
 
 /** Why a decision waits for the user while away. */
-export type AwayWait = 'limit' | 'kind' | 'locked' | 'rule' | 'outside' | 'ci' | 'code' | 'guarded' | 'pr';
+export type AwayWait = 'limit' | 'kind' | 'locked' | 'rule' | 'outside' | 'ci' | 'code' | 'guarded' | 'pr' | 'user' | 'risk';
 
 export type AwayVerdict =
-  | { kind: 'auto'; answer: string }
+  | { kind: 'auto'; answer: string; by?: 'dispatcher'; reason?: string }
   | { kind: 'judge' }
   | { kind: 'wait'; why: AwayWait; lock?: AwayLock };
 
@@ -475,6 +479,48 @@ export function mergesTaskPr(c: ShellCmd, prUrl: string | null | undefined): boo
   return !!api && !!m && api.method === 'PUT' && m[1].toLowerCase() === own.repo && Number(m[2]) === own.n;
 }
 
+/**
+ * Words that say a card is about something risky or hard to undo: force pushes, deleting branches or data, money,
+ * releases and production, secrets, sending outside. A backstop under the Dispatcher's own needs_user: a card that
+ * names one waits for the user while away (T-0335). A false hit only means the card waits, as it did before.
+ */
+const RISK_WORDS = [
+  /\bforce[- ]?push|--force\b|\bpush\s+-f\b|\brewrite\s+(?:the\s+)?history\b/i,
+  /\b(?:delet|remov|drop|wip|eras|purg)\w*\s+(?:the\s+|all\s+|its\s+|this\s+|that\s+)?(?:branch|branches|repo|repos|repository|repositories|data|database|db|table|tables|records?|account|accounts|bucket|backups?|history|worktree|unmerged)\b/i,
+  /\brm\s+-rf\b|\bunmerged\s+(?:work|commits|changes)\b/i,
+  /\b(?:billing|payment|pay\s+for|purchase|subscription|invoice|credit\s+card|paid\s+plan|upgrade\s+(?:the\s+)?plan)\b/i,
+  /\b(?:deploy|deployment|release|publish|production|prod)\b/i,
+  /\b(?:secret|secrets|credential|credentials|password|api[- ]?key|access[- ]?token|auth[- ]?token|private[- ]?key)\b/i,
+  /\b(?:send|post|email|e-mail|share|tweet|message)\w*\s+(?:it\s+|this\s+|them\s+)?(?:to\s+)?(?:externally|outside|the\s+public|publicly|customers?|clients?)\b/i,
+  /강제\s*푸시|강제\s*push|히스토리\s*(?:재작성|덮어)/,
+  /(?:브랜치|저장소|레포|리포|데이터|DB|디비|테이블|기록|계정|백업|워크트리)\S{0,2}\s*(?:삭제|제거|지우|초기화)/i,
+  /결제|과금|구매|청구|유료|구독/,
+  /배포|릴리스|릴리즈|출시|프로덕션|운영\s*(?:서버|환경|DB|디비)/i,
+  /비밀\s*(?:값|키|번호)|비밀번호|자격\s*증명|인증\s*(?:키|토큰)|API\s*키|액세스\s*토큰|개인\s*키/i,
+  /외부(?:로|에)?\s*(?:보내|전송|공유|공개|게시)|공개\s*(?:게시|배포)/,
+];
+
+/** The text names something risky or hard to undo (RISK_WORDS). */
+export function awayRiskText(text: string): boolean {
+  const s = String(text ?? '');
+  return RISK_WORDS.some((r) => r.test(s));
+}
+
+/** The words of a card the risk check reads: its question, options and one-line fields. Not the long background. */
+function cardText(d: Partial<Pick<Decision, 'title' | 'options' | 'brief'>>): string {
+  const b = d.brief;
+  return [d.title ?? '', ...(d.options ?? []).map((o) => `${o.label} ${o.description ?? ''}`), b?.what ?? '', b?.why ?? '', b?.risk ?? '', b?.out ?? ''].join('\n');
+}
+
+/**
+ * A call that runs code in the worktree (tests, a build, an install) is the Dispatcher's to judge (T-0335), unless its
+ * words name something risky (`npm run release`, `make deploy`): then it waits.
+ */
+function codeVerdict(act: AwayAct): AwayVerdict {
+  const text = String(((act.input ?? {}) as Record<string, unknown>).command ?? '');
+  return awayRiskText(text) ? { kind: 'wait', why: 'code' } : { kind: 'judge' };
+}
+
 /** The strictest of several verdicts: any wait (the first), else a judgement, else allowed. */
 function strictest(vs: AwayVerdict[]): AwayVerdict {
   return vs.find((v) => v.kind === 'wait') ?? vs.find((v) => v.kind === 'judge') ?? vs[0] ?? { kind: 'wait', why: 'kind' };
@@ -493,17 +539,26 @@ function ruleVerdict(rule: string, cmds: ShellCmd[], x: AwayInput): AwayVerdict 
 
 /**
  * What happens to a decision that comes in while away: allowed as it stands (`auto`), judged by the Dispatcher, or
- * held for the user. Plans are approved (not a plan-permission bot's) and Worker questions go to the Dispatcher. A permission is allowed when it
- * only touches the worktree in a way that can be put back. An always-ask rule goes by its own setting for the
+ * held for the user. Plans are approved (not a plan-permission bot's), Worker questions go to the Dispatcher, and the
+ * Dispatcher's own cards take the option it recommends; a card about something risky waits. A permission is allowed
+ * when it only touches the worktree in a way that can be put back, and judged when it only runs code there. An always-ask rule goes by its own setting for the
  * commands it is about, every other command of the line must pass on its own, and the strictest outcome wins; a
  * merge goes ahead only for the task's own PR with CI green. A locked kind of action, and anything else, waits. No
  * answer is ever taken as a yes.
  */
-export function awayVerdict(d: Pick<Decision, 'source' | 'kind'>, x: AwayInput): AwayVerdict {
+export function awayVerdict(d: Pick<Decision, 'source' | 'kind'> & Partial<Pick<Decision, 'title' | 'options' | 'brief' | 'userOnly'>>, x: AwayInput): AwayVerdict {
   if (x.limited) return { kind: 'wait', why: 'limit' };
-  if (d.kind === 'ci' || d.source === 'dispatcher' || d.source === 'bot') return { kind: 'wait', why: 'kind' };
+  if (d.kind === 'ci' || d.source === 'bot') return { kind: 'wait', why: 'kind' };
   if (d.source === 'plan') return x.botPlan ? { kind: 'wait', why: 'kind' } : { kind: 'auto', answer: ALLOW };
-  if (d.source === 'question') return { kind: 'judge' };
+  if (d.source === 'dispatcher') {
+    // The Dispatcher's own card (T-0335): settled with the option it recommends, or judged, unless it said only the
+    // user may decide it (an older card, from before it could say, counts as that) or it names something risky.
+    if (d.userOnly !== false) return { kind: 'wait', why: 'user' };
+    if (awayRiskText(cardText(d))) return { kind: 'wait', why: 'risk' };
+    const rec = recommendedOf(d.options ?? []);
+    return rec ? { kind: 'auto', answer: rec.label, by: 'dispatcher', reason: 'recommended' } : { kind: 'judge' };
+  }
+  if (d.source === 'question') return awayRiskText(cardText(d)) ? { kind: 'wait', why: 'risk' } : { kind: 'judge' };
   const act = x.act;
   // A bot builder's dry run runs code nobody approved yet, outside the worktree: only the user allows it.
   if (!act || act.tool === BOT_DRY_RUN_TOOL) return { kind: 'wait', why: 'kind' };
@@ -513,13 +568,53 @@ export function awayVerdict(d: Pick<Decision, 'source' | 'kind'>, x: AwayInput):
   const matches: AwayMatch[] = act.matches?.length ? act.matches : act.rule ? [{ rule: act.rule, cmds: [] }] : [];
   if (!matches.length) {
     const why = notReversible(act.tool, act.input, act.cwd);
+    if (why === 'code') return codeVerdict(act);
     return why ? { kind: 'wait', why } : { kind: 'auto', answer: ALLOW };
   }
   const shell = shellOf(act.tool);
   const cmds = shell ? readShell(String(((act.input ?? {}) as Record<string, unknown>).command ?? ''), shell).cmds : [];
   const verdicts = matches.map((m) => ruleVerdict(m.rule, m.cmds.map((i) => cmds[i]).filter(Boolean), x));
   const why = notReversible(act.tool, act.input, act.cwd, new Set(matches.flatMap((m) => m.cmds)));
-  return strictest(why ? [...verdicts, { kind: 'wait', why }] : verdicts);
+  return strictest(why === 'code' ? [...verdicts, codeVerdict(act)] : why ? [...verdicts, { kind: 'wait', why }] : verdicts);
+}
+
+// ---- what the Dispatcher's session hears ----
+
+/** How far the Dispatcher goes by itself after the user last spoke: turns it starts, and messages to one Worker. */
+export interface AutoLimits { turns: number; sends: number }
+/** While away it is meant to carry on alone, so it may go further; the limits still stop two agents answering each other forever. */
+export function autoLimits(away: boolean): AutoLimits {
+  return away ? { turns: 24, sends: 6 } : { turns: 8, sends: 3 };
+}
+
+/** The local time a run ends, as the Dispatcher is told it ("14:05"), or null for "until turned off". */
+function hhmmOf(iso: string | null): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+/**
+ * The line that goes with every turn of the Dispatcher's while the user is away (T-0335), or '' when they are not.
+ * The system prompt says what to do when it is there.
+ */
+export function awayNote(run: Pick<AwayRun, 'until'> | null | undefined, limited = false): string {
+  if (!run) return '';
+  const until = hhmmOf(run.until);
+  return `[Away] The user is away${until ? ` until ${until}` : ' until they turn Away off'}${limited ? '; every account is at its usage limit, so nothing is settled for them now' : ''}. Decide ordinary choices yourself; use request_decision only with needs_user for what only the user may decide.`;
+}
+
+/** What became of a card the Dispatcher just posted, as its request_decision tool says it. */
+export function awayCardNote(d: Pick<Decision, 'id' | 'status' | 'answer' | 'away'>, away: boolean): string {
+  if (d.status === 'answered' && d.away) return `The user is away: ${d.id} was settled at once with your recommended option "${d.answer}". Go ahead with it now, in this turn, and say in one line what you chose.`;
+  if (d.away?.judging) return `The user is away: ${d.id} is being decided for them, and the answer arrives by itself in an update. Go on with what does not depend on it.`;
+  if (away) return `Posted to the decision inbox as ${d.id}. The user is away: it waits for their return. Do not ask the same question again.`;
+  return `Posted to the decision inbox as ${d.id}. Do not ask the user the same question again.`;
+}
+
+/** What the Dispatcher hears when one of its cards was settled while the user is away, after its turn ended. */
+export function awayCardAnswered(title: string, answer: string, reason: string | null | undefined): string {
+  return `Your decision card "${title}" was settled while the user is away: ${answer}${reason ? ` (${reason})` : ''}. It is not the user's answer. Follow up on it as on a "[Decision answer]".`;
 }
 
 // ---- the Dispatcher's judgement ----
@@ -550,7 +645,10 @@ export interface AwayJudgment { answer: string; reason: string }
 export function readJudgment(out: unknown, perm: boolean, options: readonly { label: string }[], allow: string, deny: string): AwayJudgment | null {
   if (!out || typeof out !== 'object' || Array.isArray(out)) return null;
   const o = out as Record<string, unknown>;
-  const keys = Object.keys(o).sort().join(',');
+  // `user: true`: the judge says this is for the user to decide (T-0335); `user: false` is the same as leaving it out.
+  if (o.user !== undefined && typeof o.user !== 'boolean') return null;
+  if (o.user === true) return null;
+  const keys = Object.keys(o).filter((k) => k !== 'user').sort().join(',');
   if (typeof o.reason !== 'string') return null;
   const reason = o.reason.replace(/\s+/g, ' ').trim().slice(0, 240);
   if (perm) return keys === 'allow,reason' && typeof o.allow === 'boolean' ? { answer: o.allow ? allow : deny, reason } : null;

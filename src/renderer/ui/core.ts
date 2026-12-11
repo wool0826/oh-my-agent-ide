@@ -3,7 +3,7 @@
 import { nameParts } from '../../shared/middleName';
 import { NOTES } from '../../shared/sounds';
 import { toastLife } from '../../shared/popup';
-import type { AppState, ChatItem, ClaudeInfo, DiffView, MemoryFile, MemoryHit, Mention, MentionKind, ModelList, PromptPreset, Task, Worker, WorkerLogItem, SoundName, Lang } from '../../shared/types';
+import type { AppState, ChatItem, ClaudeInfo, DiffView, MemoryFile, MemoryHit, Mention, MentionKind, ModelList, MessagePreset, Task, Worker, WorkerLogItem, SoundName, Lang } from '../../shared/types';
 import { splitMentions } from '../../shared/mentions';
 import { currentTask } from '../../shared/currentTask';
 import type { SideView } from '../../shared/side';
@@ -287,10 +287,8 @@ export const ui = {
   /** The selected saved script ('new': the add form), and the one being edited (ui/scripts.ts). */
   scriptSel: null as string | null,
   scriptEdit: null as string | null,
-  /** The prompt form open: 'new' or a prompt's id. */
-  promptEdit: null as string | null,
-  /** The preset chips over the chat composer, sent with its next message (shared/prompts.ts). */
-  presetChat: null as PromptPreset | null,
+  /** The preset chips over the chat composer, sent with its next message (shared/preset.ts). */
+  presetChat: null as MessagePreset | null,
   /** The "@" chips over each composer (decision 7C), the one Backspace chose (-1: none), and whether "+N" is open. */
   mentions: { chat: [] as Mention[], ws: [] as Mention[] },
   mentionSel: { chat: -1, ws: -1 },
@@ -315,7 +313,7 @@ export const ui = {
   stopping: new Set<string>(),
   /** Why the last send from a composer, a new memo or a new automation failed; shown until it is dismissed or sent again (L8). */
   sendErr: { chat: '', ws: '' } as Record<'chat' | 'ws', string>,
-  formErr: { memo: '', auto: '', script: '', prompt: '' } as Record<'memo' | 'auto' | 'script' | 'prompt', string>,
+  formErr: { memo: '', auto: '', script: '' } as Record<'memo' | 'auto' | 'script', string>,
 };
 
 /* ---------- helpers ---------- */
@@ -448,14 +446,9 @@ export const MENTION_ICON: Record<MentionKind, string> = { repo: 'e-repo', file:
 export const mentionChip = (m: Pick<Mention, 'kind' | 'label'>, inner = '') => `${sym(MENTION_ICON[m.kind])}<span class="fn">${esc(m.label)}</span>${inner}`;
 
 /** The chips a sent message's "[Mentioned]" block names, as a row over its bubble; nothing when it has none. */
-export function sentMentions(text: string, preset?: PromptPreset): string {
+export function sentMentions(text: string, preset?: MessagePreset): string {
   const { mentions } = splitMentions(parseReply(text)?.body ?? text);
-  const pre = preset ? [
-    preset.repo ? `<span class="fchip pchip">${sym('s-folder')}<span class="fn">${esc(preset.repo)}</span></span>` : '',
-    preset.model ? `<span class="fchip pchip">${sym('s-cpu')}<span class="fn">${esc(modelLabel(preset.model))}</span></span>` : '',
-    preset.planFirst ? `<span class="fchip pchip">${sym('s-doc')}<span class="fn">${esc(t('prompt.planFirst'))}</span></span>` : '',
-    ...(preset.skills ?? []).map((n) => `<span class="fchip skchip">${sym('s-bolt')}<span class="fn">/${esc(n)}</span></span>`),
-  ].join('') : '';
+  const pre = (preset?.skills ?? []).map((n) => `<span class="fchip skchip">${sym('s-bolt')}<span class="fn">/${esc(n)}</span></span>`).join('');
   const men = mentions.map((m) => `<span class="fchip mchip">${mentionChip(m)}</span>`).join('');
   if (!pre && !men) return '';
   return `<div class="sent-chips">${pre}${pre && men ? '<span class="chip-sep" aria-hidden="true"></span>' : ''}${men}</div>`;

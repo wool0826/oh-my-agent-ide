@@ -251,14 +251,14 @@ flow('the right sidebar\'s rail: every item one press away, in groups, with the 
       named: [...r.querySelectorAll('[role="tab"]')].every((b) => b.getAttribute('aria-label')?.startsWith(b.dataset.tip) && !b.innerText.replace(/[0-9]/g, '').trim()),
       menus: r.querySelectorAll('[aria-haspopup], .seg').length, badge: document.querySelector('#ins-tab-inbox .count')?.textContent,
       foot: r.lastElementChild.id, stripToggle: !!document.querySelector('#ins-toggle').getClientRects().length });`));
-  assert.deepEqual(rail, { items: ['inbox', '|', 'memo', 'mark', 'files', '|', 'prompt', 'script', 'auto'], named: true, menus: 0, badge: '1', foot: 'rail-toggle', stripToggle: false });
+  assert.deepEqual(rail, { items: ['inbox', '|', 'memo', 'mark', 'files', '|', 'script', 'auto'], named: true, menus: 0, badge: '1', foot: 'rail-toggle', stripToggle: false });
   // At the window's right edge, past the panel; the chosen item has the ring.
   await app.until("!document.querySelector('#win').getAnimations({ subtree: true }).some((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity)", 'the columns settled');
   const edges = "const r = document.querySelector('#ins-rail').getBoundingClientRect(), p = document.querySelector('#chat-ins').getBoundingClientRect(); return JSON.stringify({ edge: Math.round(innerWidth - r.right), gap: Math.round(r.left - p.right), ring: getComputedStyle(document.querySelector('#ins-rail [aria-selected=\"true\"]')).boxShadow !== 'none' });";
   assert.deepEqual(JSON.parse(await app.evaluate(edges)), { edge: 8, gap: 8, ring: true });
-  // Prompts is an item of its own: the memos have no segments over them.
-  await app.click('#ins-tab-prompt');
-  await app.until("document.querySelector('#ins-panel')?.getAttribute('aria-labelledby') === 'ins-tab-prompt' && !!document.querySelector('#chat-ins .pr-empty, #chat-ins .pr-list')", 'the prompts');
+  // Each item is one of its own: the memos have no segments over them.
+  await app.click('#ins-tab-script');
+  await app.until("document.querySelector('#ins-panel')?.getAttribute('aria-labelledby') === 'ins-tab-script'", 'the scripts');
   await app.click('#ins-tab-memo');
   await app.until("!!document.querySelector('#memo-new')", 'the memos');
   assert.equal(await app.evaluate("document.querySelectorAll('#chat-ins .seg').length"), 0);

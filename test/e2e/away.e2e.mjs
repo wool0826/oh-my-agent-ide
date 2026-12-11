@@ -84,6 +84,57 @@ flow('Away settles a plan, a worktree permission and a question; a force push wa
   assert.equal((await app.state()).away.last, null);
 });
 
+flow('Away lets the Dispatcher settle its own cards with the option it recommends; risky and user-only cards wait (T-0335)', {}, async (app) => {
+  const card = (s, title) => s.decisions.find((d) => d.title === title);
+  // Off: a card with a recommended option waits for the user as always.
+  await app.say('@fake ask Pick a name | *Alpha | Beta');
+  await app.until("window.ide.call('state').then((s) => s.decisions.some((d) => d.title === 'Pick a name'))", 'the card posted');
+  let s = await app.state();
+  assert.equal(card(s, 'Pick a name').status, 'pending');
+  assert.equal(card(s, 'Pick a name').away ?? null, null);
+
+  // On: the card already waiting is settled with its recommended option, by the Dispatcher, and the chat says so.
+  await awayKey(app);
+  await app.until("window.ide.call('state').then((s) => s.decisions.find((d) => d.title === 'Pick a name')?.status === 'answered')", 'the waiting card settled');
+  s = await app.state();
+  assert.deepEqual([card(s, 'Pick a name').answer, card(s, 'Pick a name').away?.by], ['Alpha', 'dispatcher']);
+  assert.ok(s.chat.some((c) => c.kind === 'decision' && c.text === 'Away · Pick a name → Alpha'));
+
+  // New cards: settled at once with the recommended option; one marked needs_user and one about a force push wait.
+  await app.say(['Carry on.', '@fake ask Which mock-up? | A | *B', '@fake ask !Rename the product? | Yes | *No', '@fake ask Force push the rewrite? | *Yes | No', '@fake echo [Away]'].join('\n'));
+  await app.until("window.ide.call('state').then((s) => s.decisions.some((d) => d.title === 'Force push the rewrite?'))", 'the cards posted');
+  // Every turn while away tells the Dispatcher so.
+  await app.until("[...document.querySelectorAll('#chat-thread .bub.ai')].some((b) => b.innerText.includes('[Away] The user is away'))", 'the Away note in what the Dispatcher received');
+  s = await app.state();
+  assert.deepEqual([card(s, 'Which mock-up?').status, card(s, 'Which mock-up?').answer, card(s, 'Which mock-up?').away?.by], ['answered', 'B', 'dispatcher']);
+  const held = ['Rename the product?', 'Force push the rewrite?'].map((q) => card(s, q));
+  assert.deepEqual(held.map((d) => d.status), ['pending', 'pending']);
+  assert.deepEqual(held.map((d) => s.away.on.held.includes(d.id)), [true, true]);
+  assert.deepEqual(s.away.on.handled.filter((e) => e.source === 'dispatcher').map((e) => [e.title, e.answer, e.by]), [['Pick a name', 'Alpha', 'dispatcher'], ['Which mock-up?', 'B', 'dispatcher']]);
+  // The popover states the policy for them.
+  await app.click('#away-btn');
+  await app.until("!document.querySelector('#away-pop').hidden", 'the Away popover');
+  const rows = await app.evaluate("return [...document.querySelectorAll('#away-pop .ap-r')].map((r) => [...r.children].map((c) => c.textContent).join('='));");
+  assert.ok(rows.includes('Dispatcher decisions=Recommended option'), rows.join(' | '));
+  assert.ok(rows.includes('Tests · builds · installs=Dispatcher judges'), rows.join(' | '));
+  await app.key('Escape', 'Escape', 27);
+  await app.until("document.querySelector('#away-pop').hidden", 'the popover closed');
+
+  // Back: the digest lists what the Dispatcher decided and the two that wait.
+  await awayKey(app);
+  await app.until("!!document.querySelector('#sec-awm')", 'the return digest');
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#sec-awm .awm-gh b')].map((x) => x.textContent);"), ['Waiting · 2', 'Handled · 2']);
+  const why = await app.evaluate("return [...document.querySelectorAll('#sec-awm .awm-why')].map((x) => x.textContent);");
+  assert.deepEqual(why, ['Recommended option', 'Recommended option']);
+
+  // Off again: a new card with a recommended option waits for the user.
+  await app.say('@fake ask Pick a colour | *Red | Blue');
+  await app.until("window.ide.call('state').then((s) => s.decisions.some((d) => d.title === 'Pick a colour'))", 'the card posted');
+  s = await app.state();
+  assert.equal(card(s, 'Pick a colour').status, 'pending');
+  assert.equal(card(s, 'Pick a colour').away ?? null, null);
+});
+
 flow('Away keeps its length and rule choices, holds over a restart, and ends when its time is up', {}, async (app) => {
   await app.click('#away-btn');
   await app.until("!!document.querySelector('#away-pop [data-action=\"away-hours\"]')", 'the Away popover');

@@ -28,7 +28,6 @@ import { memoSections } from '../../shared/memos';
 import { scriptsHtml } from './scripts';
 import { filesHtml } from './files';
 import { markBtnHtml, marksHtml } from './marks';
-import { promptsHtml } from './prompts';
 import { renderRail } from './rail';
 import { drawAfterSwipe } from './swipe';
 import { COMPACT_AT, CONTEXT_WINDOW } from '../../shared/context';
@@ -1206,7 +1205,6 @@ export function renderChatInspector() {
     // The selected card is placed inside the draw, so the typed text and the focus go back to where it ends up.
     const draw = (list: string) => { root.innerHTML = colsHtml(list, ` role="tabpanel" id="ins-panel" aria-labelledby="ins-tab-${ui.insTab}"`); rove(root); };
     if (ui.insTab === 'memo') return draw(memosHtml());
-    if (ui.insTab === 'prompt') return draw(promptsHtml());
     if (ui.insTab === 'auto') return draw(autosHtml());
     if (ui.insTab === 'script') return draw(scriptsHtml());
     if (ui.insTab === 'files') return draw(filesHtml(renderChatInspector));

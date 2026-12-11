@@ -1,4 +1,4 @@
-// The popover over a composer (decisions 1B, 6A, 7C): one list at a time, the text field keeps the focus and the
+// The popover over a composer (decisions 1B, 275, 7C): one list at a time, the text field keeps the focus and the
 // keys, and the row chosen is marked with aria-activedescendant. Up on an empty composer opens the prompt history.
 import { filterSent, historyKey, historyRows, historyStep, matchParts, opensHistory, sentAge, type MatchPart, type SentPrompt } from '../../shared/quickInput';
 import type { Key } from '../../shared/i18n';
@@ -19,14 +19,14 @@ export interface CpopRow {
 }
 
 export interface CpopList {
-  kind: 'history' | 'prompts' | 'mentions' | 'skills';
+  kind: 'history' | 'slash' | 'mentions' | 'skills';
   /** The heading of the rows with no group, with `count` after it when given. */
   title?: string;
   count?: number;
   rows: CpopRow[];
   /** What an empty list says. */
   empty: string;
-  /** Said under the heading when the rows there are none but the list goes on (no prompt matches, none saved). */
+  /** Said under the heading when the rows there are none but the list goes on (nothing matches). */
   note?: string;
   /** The keys at the foot: [keys, what they do]. None while the list is empty. */
   hints: [string[], Key][];

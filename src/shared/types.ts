@@ -320,6 +320,11 @@ export interface Decision {
   kind?: 'ci';
   /** dispatcher: its chat messages from the turn that posted it; a reply to one answers it (shared/chatAnswer.ts). */
   msgs?: string[];
+  /**
+   * dispatcher: whether only the user may decide it, even while away (request_decision's needs_user, T-0335). Unset on
+   * cards from before it could be said, which wait for the user as before.
+   */
+  userOnly?: boolean;
   /** Settled while the user was away (shared/awayMode.ts): by the policy as it stands, or judged by the Dispatcher with its reason. */
   away?: AwayMark | null;
   /** bot: the package a bot builder proposes (T-0315). Approved only on the desktop. */
@@ -587,8 +592,8 @@ export interface ChatItem {
   cleared?: boolean;
   /** kind 'user': sent from the phone (decision 250). */
   via?: 'telegram';
-  /** A user message sent with a saved prompt's preset chips (shared/prompts.ts). */
-  preset?: PromptPreset;
+  /** A user message sent with chips over its text: the skills picked (shared/preset.ts). */
+  preset?: MessagePreset;
 }
 
 export interface WorkerLogItem {
@@ -870,8 +875,6 @@ export interface AppState {
   bots: Bot[];
   /** Saved shell scripts, shown in the right sidebar's Scripts tab. */
   scripts: ShellScript[];
-  /** Saved prompts, put into a composer with "/" and kept in the right sidebar's Prompts item. */
-  prompts: SavedPrompt[];
   /** Run commands started in this session of the app. */
   runs: RunView[];
   /** The IDE memory's sync with its remote repository. */
@@ -897,26 +900,10 @@ export interface ShellScript {
   lastRunAt: string | null;
 }
 
-/** What a saved prompt sets for the tasks of the message it goes with: '' and false set nothing. */
-export interface PromptPreset {
-  /** A registered repository's name. */
-  repo: string;
-  /** A model id. */
-  model: string;
-  planFirst: boolean;
-  /** Skills the user picked for the message's tasks (shared/skills.ts); left out when none. */
+/** What rides with the next chat message as chips over its text (shared/preset.ts). */
+export interface MessagePreset {
+  /** Skills the user picked for the message's tasks (shared/skills.ts). */
   skills?: string[];
-}
-
-/** A text the user keeps and puts into a composer with "/" and its command (shared/prompts.ts). */
-export interface SavedPrompt extends PromptPreset {
-  id: string;
-  name: string;
-  /** Without its "/". */
-  cmd: string;
-  text: string;
-  createdAt: string;
-  updatedAt: string;
 }
 
 export type MentionKind = 'repo' | 'file' | 'pr' | 'task' | 'worker';

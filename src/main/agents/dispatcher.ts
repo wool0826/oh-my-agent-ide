@@ -7,7 +7,7 @@ import { codexToolsFrom, type SdkToolDef } from './codexTools';
 import { codexClient } from '../codex/client';
 import { cachedModels } from '../models';
 import { plansFirst, providerOf } from '../../shared/models';
-import { applyPreset, comparePicks, presetNote } from '../../shared/prompts';
+import { applyPreset, comparePicks, presetNote } from '../../shared/preset';
 import { workers, modelLabel } from './workers';
 import { accounts } from '../accounts';
 import { store } from '../store';
@@ -15,6 +15,7 @@ import { automations } from '../automations';
 import { bots } from '../bots';
 import { botHolds, botNotifies, findBot, taskBot, type TaskBot } from '../../shared/bots';
 import { lastBuilder, withBuilderRules } from '../../shared/botBuild';
+import { autoLimits, awayCardNote, awayNote } from '../../shared/awayMode';
 import { pollAutomationEvents } from '../prmonitor';
 import { PER_DAY_DEFAULT, isEventKind } from '../../shared/automations';
 import { autoSleep } from '../sleep';
@@ -35,7 +36,7 @@ import { tellRemote } from '../remote/bridge';
 import { FORWARD_OPEN, remoteRefusal } from '../../shared/remoteChat';
 import { limitResetText, t, langName } from '../i18n';
 import { nowIso, oneLine, today, uid } from '../util';
-import { EFFORTS, type AutoTrigger, type Decision, type Effort, type PromptPreset, type Task, type Worker } from '../../shared/types';
+import { EFFORTS, type AutoTrigger, type Decision, type Effort, type MessagePreset, type Task, type Worker } from '../../shared/types';
 import { artifactCommentLine } from '../../shared/artifactComment';
 import { hasSpend } from '../../shared/spend';
 import { threadTarget, turnReplyTo } from '../../shared/thread';
@@ -81,10 +82,12 @@ function statusLine(x: Task) {
 
 /** Worker news that starts a Dispatcher turn is gathered this long, so several items make one turn. */
 const WAKE_DELAY_MS = 3000;
-/** Turns in a row that the Dispatcher started by itself and acted in (wrote to a Worker, created a task), with no word from the user in between. */
-const MAX_AUTO_TURNS = 8;
-/** Messages and questions to one Worker in those turns. */
-const MAX_AUTO_SENDS = 3;
+/**
+ * Turns in a row that the Dispatcher started by itself and acted in (wrote to a Worker, created a task), with no word
+ * from the user in between, and messages and questions to one Worker in those turns: shared/awayMode.ts autoLimits,
+ * higher while the user is away.
+ */
+const limits = () => autoLimits(!!store.data.away?.on);
 const SHELL_NOTE = '[Shell result] The user ran the command in the [Shell run] above themselves and handed you its result. Tell them in a few lines what it shows and what to do next, if anything. Do not start tasks or write to Workers for it unless they asked for that.';
 const AUTO_NOTE = '[Automatic turn] No message from the user: the Worker updates above started this turn. Judge them, tell the user only what they should know, and act only where needed. If there is nothing to say or do, reply with exactly NOOP.';
 
@@ -370,7 +373,7 @@ export function boardTools(d: Dispatcher) {
         try {
           const owner = d.taskBot(a.bot);
           if ('error' in owner) return fail(`Could not create the task: ${owner.error}`);
-          // The preset chips the user sent the message with (shared/prompts.ts) win over the Dispatcher's choice;
+          // The skill chips the user sent the message with (shared/preset.ts) go to the task with the Dispatcher's;
           // a skill the user picked earlier counts as theirs when the Dispatcher passes it on in a later turn.
           const args = applyPreset(a, d.preset);
           const { task, worker: w, reused } = await createTask({ ...args, picked_skills: userPicks(args.picked_skills, a.skills, d.userSkills), bot_id: owner.bot });
@@ -464,10 +467,11 @@ export function boardTools(d: Dispatcher) {
         why: z.string().optional().describe(`One line in ${langName()}, at most ${BRIEF_MAX} characters, a phrase not a sentence: why the user must decide this.`),
         risk: z.string().optional().describe(`One line in ${langName()}, at most ${BRIEF_MAX} characters, a phrase not a sentence: what could go wrong or is hard to undo.`),
         outcome: z.string().optional().describe(`One line in ${langName()}, at most ${BRIEF_MAX} characters, a phrase not a sentence: what happens once it is answered.`),
+        needs_user: z.boolean().optional().describe('true when only the user may decide this, even while they are away: risky or irreversible (force push, deleting data or branches with unmerged work), spending money, sending content outside the repository, security-sensitive, or reserved to the user by their rules or memory. Otherwise false. Left out, it counts as true.'),
       }, async (a) => {
         const card = d.postDecision(a);
         const missed = a.recommended?.trim() && !recommendedOf(card.options) ? ` "recommended" matched none of the options, so none is marked.` : '';
-        return ok(`Posted to the decision inbox as ${card.id}.${missed} Do not ask the user the same question again.`);
+        return ok(`${awayCardNote(card, !!store.data.away?.on)}${missed}`);
       }),
       tool('close_decision', 'Close one of your open decision cards (listed under "[Open decision cards]") that the user\'s message in this turn clearly answers, recording it as the card\'s answer. Not for a question back, a different topic, or when unsure which card is meant: then leave it open.', {
         decision_id: z.string(),
@@ -513,7 +517,7 @@ export function boardTools(d: Dispatcher) {
           // A bot's turn makes the bot's tasks, which plan first when the bot does.
           const owner = d.taskBot(undefined);
           if ('error' in owner) return fail(`Could not start the comparison: ${owner.error}`);
-          // The user's skills reach both attempts as they reach create_task's task (shared/prompts.ts comparePicks).
+          // The user's skills reach both attempts as they reach create_task's task (shared/preset.ts comparePicks).
           const picked_skills = comparePicks(d.preset, a.skills, d.userSkills);
           const st = loadSettings();
           const pair = compareModels(st.workerModel, st.designModel, cachedModels().models.map((m) => ({ id: m.id, provider: providerOf(m.id, cachedModels().models) })), [...new Set(accounts.list().map((x) => x.provider))]);
@@ -610,6 +614,7 @@ export function systemPrompt(codex = false) {
     '',
     'A message prefixed with "[Worker updates]" lists what happened to Workers since your last turn. With a message from the user, use what is relevant to the request; no need to report the rest. A line "The user worked with W-xx directly:" is work the user did with that Worker themselves: take it as context only, and do not report it, act on it or write to that Worker about it unless the user asks.',
     '"[Automatic turn]" means nobody wrote to you: Worker news started this turn. Judge it. If the user should know (an answer you asked for, a problem, a result that changes what happens next), tell them in one to three sentences what it means for them, not a copy of it; every finished task already shows a result card. Act where needed: answer the Worker, create the next task, or ask the user with request_decision. If there is nothing to say or do, reply with exactly NOOP and nothing else.',
+    '"[Away]" under a message means the user is away and left you in charge. Decide ordinary choices yourself from the task, recall and the user\'s rules, and carry on: plan approvals, mock-up picks, a Worker\'s request or BLOCKED (answer it with send_to_worker), PR merges, next tasks. Use request_decision only for what only the user may decide (risky or irreversible: force push, deleting data or branches with unmerged work, spending money, sending content outside the repository, security-sensitive changes, or what their rules or memory reserve to them), with needs_user true. For any other card, set needs_user false and name recommended: while away it is settled at once with that option. Say in one line what you decided and why; the user reads it when they are back.',
     '"[Decision answer]" is the user\'s answer from the decision inbox, or the note that their message just answered one of your cards. Follow up accordingly.',
     '"[Open decision cards]" under a user message lists your cards still waiting. When the message clearly answers one, close it with close_decision and follow up as for a "[Decision answer]"; otherwise leave them open and do not mention them.',
     ...(loadSettings().claudeConnectors && !codex ? ['', ...connectorPrompt(loadSettings().artifactAutoReply)] : []),
@@ -686,8 +691,8 @@ class Dispatcher {
   private heldRemote = false;
   /** Where the user last wrote from: a turn that starts by itself answers there too. */
   private lastVia: 'desktop' | 'telegram' = 'desktop';
-  /** The preset of the user's last message (shared/prompts.ts), applied to the tasks created until the Dispatcher is idle again. */
-  preset: PromptPreset | null = null;
+  /** The preset of the user's last message (shared/preset.ts), applied to the tasks created until the Dispatcher is idle again. */
+  preset: MessagePreset | null = null;
   /** Skills the user picked in this conversation's messages (shared/skills.ts userPicks), newest last. */
   userSkills: string[] = [];
   /** Something waits for a usage limit to reset. */
@@ -699,7 +704,7 @@ class Dispatcher {
   private botRuns: { said: string; remote: boolean; run: AutoRun }[] = [];
   /** What is held waits for a bot's turn to end, not for a usage limit; and the chips of a user message among it. */
   private heldBehindBot = false;
-  private heldPreset: PromptPreset | null | undefined = undefined;
+  private heldPreset: MessagePreset | null | undefined = undefined;
   /** When the work in progress started: the composer's status line counts from it. Null while idle. */
   private busyAt: string | null = null;
   get busySince() { return this.busy ? this.busyAt : null; }
@@ -914,10 +919,11 @@ class Dispatcher {
     // Held by a usage limit: the updates go along when it resets.
     if (this.held.length || this.cutOff) return this.retryHeld();
     if (!store.data.pendingUpdates.length) { this.wakeDue = false; return; }
-    if (this.autoTurns >= MAX_AUTO_TURNS) {
+    const max = limits().turns;
+    if (this.autoTurns >= max) {
       // The updates stay for the user's next message.
       this.wakeDue = false;
-      if (!this.autoPaused) store.event(t('ev.autoPaused', { n: MAX_AUTO_TURNS }), { k: 'autoPaused', n: MAX_AUTO_TURNS });
+      if (!this.autoPaused) store.event(t('ev.autoPaused', { n: max }), { k: 'autoPaused', n: max });
       this.autoPaused = true;
       return;
     }
@@ -936,8 +942,9 @@ class Dispatcher {
   mayWrite(workerId: string): string | null {
     if (!this.auto) return null;
     const n = this.autoSends.get(workerId) ?? 0;
-    if (n >= MAX_AUTO_SENDS) {
-      return `Not sent: you have written to ${workerId} ${MAX_AUTO_SENDS} times since the user last spoke, and going back and forth without them stops here. Tell the user in a sentence or two where things stand and what you need from them, then end your turn.`;
+    const max = limits().sends;
+    if (n >= max) {
+      return `Not sent: you have written to ${workerId} ${max} times since the user last spoke, and going back and forth without them stops here. Tell the user in a sentence or two where things stand and what you need from them, then end your turn.`;
     }
     return null;
   }
@@ -959,6 +966,18 @@ class Dispatcher {
     return taskBot(named, this.runs.bots(), bots.list());
   }
 
+  /**
+   * The user turned Away on or off. On: what the Dispatcher may do by itself starts over, as when the user speaks, and
+   * news that waited for a turn gets one.
+   */
+  awayChanged(on: boolean) {
+    if (!on) return;
+    this.autoTurns = 0;
+    this.autoSends.clear();
+    this.autoPaused = false;
+    if (store.data.pendingUpdates.length) this.wake();
+  }
+
   /** The user spoke: what the Dispatcher may do by itself starts over. */
   private userSpoke() {
     this.auto = false;
@@ -974,7 +993,7 @@ class Dispatcher {
    * `auto`: the automation it is from, whose result then goes to the phone.
    * `note`: what the model hears before the message and the chat does not show (a bot's job and memory, T-0317).
    */
-  send(text: string, files: string[] = [], replyTo: string | null = null, via: 'desktop' | 'telegram' | 'auto' = 'desktop', preset: PromptPreset | null = null, auto: Omit<AutoRun, 'run'> | null = null, note = ''): string {
+  send(text: string, files: string[] = [], replyTo: string | null = null, via: 'desktop' | 'telegram' | 'auto' = 'desktop', preset: MessagePreset | null = null, auto: Omit<AutoRun, 'run'> | null = null, note = ''): string {
     const attached = registerAttachments(files);
     const full = text + attachmentBlock(attached);
     // Behind a bot's turn the chips wait with the message, so the bot's tasks do not take them.
@@ -1001,7 +1020,7 @@ class Dispatcher {
     if (asked) answerInChat(asked.id, words);
     const cards = user ? openCardsNote(store.data.decisions) : '';
     // The model hears where the words came from; the chat shows them as they were sent.
-    const said = (note ? `${note}\n\n` : '') + (via === 'telegram' ? `[From Telegram]\n${full}` : full) + (preset ? `\n\n${presetNote(preset, modelLabel(preset.model))}` : '')
+    const said = (note ? `${note}\n\n` : '') + (via === 'telegram' ? `[From Telegram]\n${full}` : full) + (preset ? `\n\n${presetNote(preset)}` : '')
       + (asked ? `\n\n${answeredNote(asked)}` : '') + (cards ? `\n\n${cards}` : '');
     if (auto?.bot) {
       if (!s && !accounts.list().length) { store.event(t('err.noAccount'), { k: 'noAccount' }, { kind: 'error' }); return item.id; }
@@ -1039,11 +1058,11 @@ class Dispatcher {
   }
 
   /** request_decision: the card goes to the inbox, tied to this turn's messages (shared/chatAnswer.ts). */
-  postDecision(a: { question: string; options: string[]; recommended?: string; context?: string; what?: string; why?: string; risk?: string; outcome?: string }): Decision {
+  postDecision(a: { question: string; options: string[]; recommended?: string; context?: string; what?: string; why?: string; risk?: string; outcome?: string; needs_user?: boolean }): Decision {
     const card = createDecision({
       source: 'dispatcher', workerId: null, taskId: null, title: a.question, detail: a.context ?? '', code: null,
       options: rankOptions(a.options.map((o) => ({ label: o })), a.recommended), questionKey: null, reason: dispatcherReason(t, a.why),
-      brief: dispatcherBrief(a), msgs: [...this.turnMsgs],
+      brief: dispatcherBrief(a), msgs: [...this.turnMsgs], userOnly: a.needs_user !== false,
     });
     this.linkTurn(null, card.id);
     return card;
@@ -1223,7 +1242,9 @@ class Dispatcher {
     if (!bot) this.runs.deliver(run, s.busy);
     else if (run) this.runs.start(run);
     const prefix = updates.length ? `[Worker updates]\n${updates.map((u) => `- ${u}`).join('\n')}\n\n` : '';
-    s.send(prefix + parts.join('\n\n'));
+    // While the user is away every turn says so, whatever started it (T-0335).
+    const away = awayNote(store.data.away?.on, accounts.allLimited());
+    s.send(prefix + parts.join('\n\n') + (away ? `\n\n${away}` : ''));
     store.changed();
   }
 
