@@ -42,6 +42,16 @@ test('routing: a code task goes to an idle Worker on its repository, never one o
   assert.equal(pickWorker(ws, tasks, nt({ repo: null }), MODEL, NOW), null, 'a code task with no repository has no worktree to reuse');
 });
 
+test('routing: a task pinned to an account reuses only an idle Worker on that account', () => {
+  const ws = [worker('W-01', { accountId: 'b' }), worker('W-02', { accountId: 'a', lastActiveAt: hoursAgo(80) })];
+  const tasks = [task('T-1', { workerId: 'W-01' }), task('T-2', { workerId: 'W-02' })];
+  assert.equal(pickWorker(ws, tasks, nt(), MODEL, NOW)?.worker.id, 'W-01');
+  assert.equal(pickWorker(ws, tasks, nt({ account: 'a' }), MODEL, NOW)?.worker.id, 'W-02');
+  assert.equal(pickWorker([ws[0]], tasks, nt({ account: 'a' }), MODEL, NOW), null);
+  // A rerun goes back to its Worker only while that one is on the pinned account.
+  assert.equal(rerunWorker(ws, tasks, nt({ account: 'a' }), MODEL, 'W-01', NOW)?.worker.id, 'W-02');
+});
+
 test('routing: busy, open-work, compacting, archived and other-model Workers are left out', () => {
   const ws = [
     worker('W-01', { status: 'running' }),

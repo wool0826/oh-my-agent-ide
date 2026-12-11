@@ -114,7 +114,7 @@ test('when the limit resets, the paused task runs again and the Worker is told t
   assert.equal(x.status, 'running');
   assert.equal(w.status, 'running');
   assert.equal(sent.get(w.id)?.length, 1);
-  assert.match(sent.get(w.id)![0], /usage limit has reset/);
+  assert.match(sent.get(w.id)![0], /account can take the work again/);
 });
 
 test('a message held during the limit pauses the running task and goes out before the next one', () => {
@@ -165,7 +165,7 @@ test('with every account switched off a new task waits in the queue, and starts 
   assert.ok(sent.get(w.id)![0].startsWith(`[Task ${x.id}]`));
 });
 
-test('switching an account off stops no running task: its turn goes on there', () => {
+test('a turn under way is not cut by a look at its account: it moves only when told its account was switched off', () => {
   const w = addWorker({ sessionId: 'sid' });
   const x = addTask(w);
   const s = workers.ensureSession(w)!;
@@ -174,6 +174,113 @@ test('switching an account off stops no running task: its turn goes on there', (
   assert.equal(workers.ensureSession(w), s);
   assert.equal(x.status, 'running');
   assert.equal(w.status, 'running');
+});
+
+/** A second Claude account that is on (T-0334); `drop` removes it. */
+function teamB() {
+  loadSettings().accounts.push({ id: 'acc-b', label: 'TEAM-B', kind: 'login', plan: 'team', provider: 'claude', fiveHour: { utilization: null, resetsAt: null }, sevenDay: { utilization: null, resetsAt: null }, limitedUntil: null } as never);
+  return () => { loadSettings().accounts = loadSettings().accounts.filter((a) => a.id !== 'acc-b'); };
+}
+type Movable = { accountId: string | null; failover(compact: boolean, why: 'limit' | 'off'): Promise<void>; start(): void; input: unknown };
+/** A busy session whose next start is recorded instead of spawning Claude Code. */
+function movable(w: Worker) {
+  const session = workers.ensureSession(w)!;
+  session.send('Go on.');
+  const s = session as unknown as Movable;
+  const pushed: string[] = [];
+  s.start = function (this: Movable) { this.input = { push: (m: { message: { content: string } }) => pushed.push(m.message.content), close() {} }; };
+  return { s, pushed };
+}
+
+test('switching an account off tells each busy session on it to move, and no other (T-0334)', () => {
+  const drop = teamB();
+  try {
+    const busy = addWorker({ accountId: 'acc' });
+    const idle = addWorker({ accountId: 'acc' });
+    const other = addWorker({ accountId: 'acc-b' });
+    addTask(busy); addTask(other);
+    const moved: string[] = [];
+    for (const w of [busy, idle, other]) {
+      const s = workers.ensureSession(w)!;
+      if (w !== idle) s.send('Go on.');
+      (s as unknown as { relocate(): void }).relocate = () => moved.push(w.id);
+    }
+    workers.accountOff('acc');
+    assert.deepEqual(moved, [busy.id]);
+  } finally {
+    drop();
+  }
+});
+
+test('a session moved off a switched-off account keeps its Worker, session and task, goes on, and its log says where it went (T-0334)', async () => {
+  const drop = teamB();
+  try {
+    const w = addWorker({ sessionId: 'sid', accountId: 'acc' });
+    const x = addTask(w);
+    const { s, pushed } = movable(w);
+    assert.equal(s.accountId, 'acc');
+    switchOff(true);
+    await s.failover(false, 'off');
+    assert.equal(s.accountId, 'acc-b');
+    assert.equal(workers.ensureSession(w), s, 'the same session, resumed');
+    assert.deepEqual([x.status, x.workerId, w.status], ['running', w.id, 'running']);
+    assert.match(pushed[0], /resumed on another account because its account was switched off/);
+    const log = (await store.readLog(w.id, undefined, 5)).items.map((i) => i.text);
+    assert.ok(log.includes('Account Test → TEAM-B · switched off'), log.join(' | '));
+    // Switched on again, the Worker stays where it went.
+    switchOff(false);
+    assert.equal(workers.ensureSession(w), s);
+    assert.equal(s.accountId, 'acc-b');
+  } finally {
+    drop();
+  }
+});
+
+test('with no other account on, the work of a switched-off account waits, and goes on when one is switched on (T-0334)', async () => {
+  const w = addWorker({ sessionId: 'sid', accountId: 'acc' });
+  const x = addTask(w);
+  const { s } = movable(w);
+  switchOff(true);
+  await s.failover(false, 'off');
+  assert.deepEqual([x.status, x.queueReason, w.status], ['queued', 'limit', 'idle']);
+  assert.match(w.statusText, /switched on/i);
+  switchOff(false);
+  workers.retryQueued();
+  await tick();
+  assert.equal(x.status, 'running');
+  assert.match(sent.get(w.id)!.at(-1)!, /account can take the work again/);
+});
+
+test('a task pinned to an account never moves: switched off, it waits for that account even when another is on (T-0334)', async () => {
+  const drop = teamB();
+  try {
+    const w = addWorker({ sessionId: 'sid', accountId: 'acc' });
+    const x = addTask(w, { account: 'acc' });
+    const { s, pushed } = movable(w);
+    switchOff(true);
+    await s.failover(false, 'off');
+    assert.equal(s.accountId, 'acc');
+    assert.deepEqual(pushed, []);
+    assert.deepEqual([x.status, x.queueReason, w.status], ['queued', 'limit', 'idle']);
+    assert.equal(w.statusText, 'Waits for Test to be switched on');
+    assert.equal(workers.ensureSession(w), null, 'not while its account is off');
+    switchOff(false);
+    workers.retryQueued();
+    await tick();
+    assert.equal(x.status, 'running');
+    assert.equal(s.accountId, 'acc');
+  } finally {
+    drop();
+  }
+});
+
+test('a task pinned to an account that was removed fails with that reason instead of waiting for ever (T-0334)', async () => {
+  const w = addWorker({ sessionId: 'sid' });
+  const x = addTask(w, { account: 'gone', status: 'queued', queueReason: 'limit' });
+  workers.retryQueued();
+  await tick();
+  assert.equal(x.status, 'failed');
+  assert.match(x.summary ?? '', /was removed/);
 });
 
 test('a session that dies mid-task fails the task with it; told to continue, the Worker picks it up again', () => {
@@ -222,7 +329,7 @@ test('on restart, saved state that disagrees is settled: running on a queued tas
   assert.deepEqual([b.status, tb.status], ['error', 'failed']);
   assert.equal(sent.get(b.id), undefined);
   assert.deepEqual([c.status, tc.status], ['running', 'running']);
-  assert.match(sent.get(c.id)![0], /usage limit has reset/);
+  assert.match(sent.get(c.id)![0], /account can take the work again/);
 });
 
 test('on restart while every account is limited, no Worker is left running', () => {
@@ -984,7 +1091,7 @@ test('when a usage limit resets, paused work takes the free slot before a task t
   limit(false);
   workers.retryQueued();
   assert.equal(x.status, 'running');
-  assert.match(sent.get(w.id)![0], /usage limit has reset/);
+  assert.match(sent.get(w.id)![0], /account can take the work again/);
   assert.deepEqual([y.status, y.queueReason], ['queued', 'slot']);
   assert.equal(sent.get(b.id), undefined);
 });

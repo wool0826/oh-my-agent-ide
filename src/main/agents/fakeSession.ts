@@ -1,5 +1,6 @@
 // A stand-in for a Claude Code or Codex session that follows a script instead of a model (decision 127).
-// With OMA_FAKE_AGENT=1 every agent in the app is one of these: no account is used, nothing is sent anywhere,
+// With OMA_FAKE_AGENT=1 every agent in the app is one of these: no account is used (accounts a test registers are
+// only routed, T-0334), nothing is sent anywhere,
 // and the app's own paths (permissions, questions, plans, results, slots) run exactly as they do for a real agent.
 
 import fs from 'node:fs';
@@ -10,6 +11,10 @@ import type { BotTools, StepsFn } from './workerTools';
 import type { SessionEvents } from './session';
 import { run } from '../util';
 import { shouldCompact } from '../../shared/context';
+import { providerOf } from '../../shared/models';
+import { accounts } from '../accounts';
+import { cachedModels } from '../models';
+import { accountStep, type MoveWhy } from './accountMove';
 
 /** How long the fake agent's pretend compaction takes. */
 const FAKE_COMPACT_MS = 400;
@@ -18,13 +23,16 @@ export interface FakeSessionConfig {
   label: string;
   model: string;
   cwd: string;
+  /** Null with no account registered (most tests); with accounts, the one it runs on, moved as a real session is. */
   accountId: string | null;
+  /** The account its task is pinned to (T-0334). */
+  pin?: () => string | null;
   resume: string | null;
   /** The owner's real permission, question and plan handler: the script's asks go through it. */
   canUseTool?: CanUseTool;
   permissionMode?: string;
   /** Dispatcher only: creates a task the way its create_task tool does, and says what happened. */
-  createTask?: (a: { title: string; prompt: string; kind: 'code' | 'other'; repo?: string; bundle?: string; skills?: string[] }) => Promise<string>;
+  createTask?: (a: { title: string; prompt: string; kind: 'code' | 'other'; repo?: string; bundle?: string; skills?: string[]; account?: string }) => Promise<string>;
   /** Dispatcher only: an "ask" step posts a decision card the way its request_decision tool does. */
   decide?: (a: { question: string; options: string[]; recommended?: string; needs_user?: boolean }) => void;
   /** Worker only: its set_steps and step_done tools. */
@@ -49,6 +57,10 @@ export class FakeSession {
   shells = 0;
   private queue: string[] = [];
   private abort: AbortController | null = null;
+  /** Its account was switched off during this turn (relocate). */
+  private relocating = false;
+  /** Its account was reported to its owner. */
+  private placed = false;
 
   constructor(cfg: FakeSessionConfig, ev: SessionEvents) {
     this.cfg = cfg;
@@ -57,7 +69,30 @@ export class FakeSession {
   }
 
   get accountId() { return this.cfg.accountId; }
-  ready(_begun = true) { return true; }
+
+  /** With accounts registered, like AgentSession.ready: keep its account, move (it resumes there), or wait. */
+  ready(begun = true) {
+    const pin = this.cfg.pin?.() ?? null;
+    if (!this.cfg.accountId && !pin) return true;
+    const r = accountStep({ id: this.cfg.accountId, live: true, busy: this.busy, model: this.cfg.model, provider: providerOf(this.cfg.model, cachedModels().models), pin, begun });
+    if (r.step !== 'move') return r.step === 'keep';
+    this.moveTo(r.to, r.why);
+    return true;
+  }
+
+  /** Like AgentSession.relocate: the turn in progress stops, and goes on on another account or waits for one. */
+  relocate() {
+    if (!this.busy || this.closed || !this.abort) return;
+    this.relocating = true;
+    this.abort.abort();
+  }
+
+  private moveTo(to: string, why: MoveWhy) {
+    const from = this.cfg.accountId;
+    this.cfg.accountId = to;
+    this.ev.onMove?.(from, to, why);
+    this.ev.onAccount?.(to);
+  }
 
   start() {
     if (!this.sessionId) this.sessionId = `fake-${this.cfg.label}-${Date.now().toString(36)}`;
@@ -109,10 +144,26 @@ export class FakeSession {
   private async drain() {
     this.busy = true;
     this.ev.onStatus?.('busy', '');
+    // Like AgentSession.start: the account it opened on, once registered accounts place it.
+    if (this.cfg.accountId && !this.placed) { this.placed = true; this.ev.onAccount?.(this.cfg.accountId); }
     while (this.queue.length && !this.closed) {
       const text = this.queue.shift()!;
       const r = await this.turn(text);
       if (this.closed) break;
+      if (this.relocating) {
+        // Its account was switched off: on to another one with the same message a real session gets, or wait.
+        this.relocating = false;
+        const next = this.cfg.pin?.() ? null : accounts.pick(this.cfg.accountId, providerOf(this.cfg.model, cachedModels().models), this.cfg.model);
+        if (!next) {
+          this.busy = false;
+          this.ev.onStatus?.('idle', '');
+          this.ev.onLimited?.();
+          return;
+        }
+        this.moveTo(next.id, 'off');
+        this.queue.unshift('This session was resumed on another account because its account was switched off. Continue the work where you left off.');
+        continue;
+      }
       this.ev.onTurnEnd?.({ text: r.text, isError: r.isError, internal: false, queued: this.queue.length > 0 });
     }
     this.busy = false;
@@ -194,7 +245,7 @@ export class FakeSession {
       }
       case 'task': {
         if (!this.cfg.createTask) return null;
-        const said = await this.cfg.createTask({ title: s.title, prompt: s.prompt || s.title, kind: s.repo ? 'code' : 'other', repo: s.repo ?? undefined, bundle: s.bundle ?? undefined, skills: s.skills });
+        const said = await this.cfg.createTask({ title: s.title, prompt: s.prompt || s.title, kind: s.repo ? 'code' : 'other', repo: s.repo ?? undefined, bundle: s.bundle ?? undefined, skills: s.skills, account: s.account });
         this.ev.onText?.(said);
         return null;
       }

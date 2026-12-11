@@ -37,6 +37,12 @@ test('a task step may name skills after its bundle', () => {
   ]);
 });
 
+test('a task step may name the account it runs on, last of its options', () => {
+  assert.deepEqual(parseFakeScript('@fake task - skills=a account=TEAM-A Write'), [
+    { do: 'task', repo: null, title: 'Write', bundle: null, prompt: '', skills: ['a'], account: 'TEAM-A' },
+  ]);
+});
+
 test('what cannot be read is skipped, not guessed', () => {
   assert.deepEqual(parseFakeScript('@fake dance now\n@fake ask Only one option | A\n@fake permission\n@@fake result orphan\nplain text'), []);
   assert.equal(fakeReport([]), '');

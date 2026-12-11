@@ -638,6 +638,87 @@ test('a reply from the phone answers the card too; with no account nothing reads
   dispatcher.send('Split', [], msg.id, 'telegram');
   assert.deepEqual([d.status, d.answer], ['answered', 'Split']);
 });
+/** A second Claude account for the tests that pin a task to one (T-0334); removed again by `drop`. */
+function teamB(extra: Record<string, unknown> = {}) {
+  loadSettings().accounts.push({ id: 'acc-b', label: 'TEAM-B', kind: 'login', plan: 'team', provider: 'claude', fiveHour: { utilization: null, resetsAt: null }, sevenDay: { utilization: null, resetsAt: null }, limitedUntil: null, ...extra } as never);
+  return () => { loadSettings().accounts = loadSettings().accounts.filter((a) => a.id !== 'acc-b'); };
+}
+const sessionOf = (id: string) => (workers as unknown as { sessions: Map<string, { accountId: string | null }> }).sessions.get(id);
+
+test('create_task: an account is matched by its label ignoring case; an unknown one, or one that cannot run the model, is refused before any task is made (T-0334)', async () => {
+  const drop = teamB();
+  try {
+    await assert.rejects(createTask({ title: 'Lost', prompt: 'Do it.', kind: 'other', account: 'TEAM-C' }), /No account named "TEAM-C"\. Accounts: Test \(claude\), TEAM-B \(claude\)\./);
+    await assert.rejects(createTask({ title: 'Codex', prompt: 'Do it.', kind: 'other', account: 'team-b', model_id: 'gpt-5.5' }), /TEAM-B is a claude account and cannot run/);
+    assert.equal(store.data.tasks.length, 0);
+    const { task, worker } = await createTask({ title: 'Pinned', prompt: 'Do it.', kind: 'other', account: '  team-b ' });
+    assert.equal(task.account, 'acc-b');
+    assert.equal(sessionOf(worker!.id)?.accountId, 'acc-b', 'its session opened on the pinned account, not the freest one');
+  } finally {
+    drop();
+  }
+});
+
+test('create_task: a pinned task reuses an idle Worker only when its session is on that account; else a new Worker starts there (T-0334)', async () => {
+  const drop = teamB();
+  try {
+    const at = new Date().toISOString();
+    store.data.workers.push({ id: 'W-5', title: 'Worker', model: 'claude-opus-5-5', accountId: 'acc', sessionId: null, cwd: tmp, repo: null, status: 'idle', statusText: '', contextTokens: 0, taskIds: [], createdAt: at, lastActiveAt: at, knowledge: '' });
+    const r = await callTool('create_task', { title: 'On B', prompt: 'Do it.', kind: 'other', account: 'TEAM-B' });
+    assert.equal(r.error, false, r.text);
+    assert.match(r.text, /is a new Worker: no idle Worker and on TEAM-B fit/);
+    assert.match(r.text, /It runs only on TEAM-B\./);
+    const task = store.data.tasks.at(-1)!;
+    assert.notEqual(task.workerId, 'W-5');
+  } finally {
+    drop();
+  }
+});
+
+test('create_task: a task pinned to an account that is off waits in the queue for it and never starts on another (T-0334)', async () => {
+  const drop = teamB({ paused: true, pausedUntil: null });
+  try {
+    const r = await callTool('create_task', { title: 'Wait for B', prompt: 'Do it.', kind: 'other', account: 'team-b' });
+    assert.equal(r.error, false, r.text);
+    assert.match(r.text, /queued with no Worker yet/);
+    assert.match(r.text, /TEAM-B is switched off in Settings; the task waits in the queue and starts on TEAM-B when it can take it\. It does not move to another account\./);
+    const task = store.data.tasks.at(-1)!;
+    assert.deepEqual([task.status, task.workerId, task.account], ['queued', null, 'acc-b']);
+    assert.equal(workers.accountFree('claude-opus-5-5', 'acc-b'), false);
+    assert.equal(workers.accountFree('claude-opus-5-5'), true, 'another account is free, and still not used');
+    Object.assign(loadSettings().accounts.find((a) => a.id === 'acc-b')!, { paused: false });
+    assert.equal(workers.accountFree('claude-opus-5-5', 'acc-b'), true);
+  } finally {
+    drop();
+  }
+});
+
+test('create_task says when the effort it was given was not applied because the user fixed effort in Settings', async () => {
+  const s = loadSettings();
+  const was = s.effortPerTask;
+  s.effortPerTask = false;
+  try {
+    const r = await callTool('create_task', { title: 'Hard', prompt: 'Do it.', kind: 'other', effort: 'high' });
+    assert.match(r.text, /Effort high was not applied: the user fixed effort in Settings/);
+    assert.equal(store.data.tasks.at(-1)!.effort, null);
+  } finally {
+    s.effortPerTask = was;
+  }
+});
+
+test('list_accounts lists each account with its state and Workers, and the model ids create_task takes (T-0334)', async () => {
+  const drop = teamB({ paused: true, pausedUntil: null });
+  try {
+    const at = new Date().toISOString();
+    store.data.workers.push({ id: 'W-6', title: 'Worker', model: 'claude-opus-5-5', accountId: 'acc', sessionId: null, cwd: tmp, repo: null, status: 'idle', statusText: '', contextTokens: 0, taskIds: [], createdAt: at, lastActiveAt: at, knowledge: '' });
+    const r = await callTool('list_accounts', {});
+    assert.match(r.text, /- Test \(claude\): on; usage 5h .*; Workers: W-6 \(idle\)/);
+    assert.match(r.text, /- TEAM-B \(claude\): off until the user switches it on; .*Workers: none/);
+    assert.match(r.text, /Defaults: opus = claude-/);
+  } finally {
+    drop();
+  }
+});
 
 /** Call one of the Dispatcher's tools as its session would. */
 async function callTool(name: string, args: Record<string, unknown>) {

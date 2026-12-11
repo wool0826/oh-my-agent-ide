@@ -69,3 +69,24 @@ test('account switch: turn all on switches every account on at once', () => {
   accounts.resumeAll();
   assert.equal(resumed, 1);
 });
+
+test('account switch: switching an account off tells the app once, so the work on it can move (T-0334)', () => {
+  const off: string[] = [];
+  const listen = (id: string) => off.push(id);
+  accounts.on('switchedOff', listen);
+  try {
+    accounts.setAssign('a1', 'on');
+    accounts.setAssign('a1', 'hour');
+    accounts.setAssign('a1', 'off');
+    accounts.setAssign('a1', 'on');
+    accounts.setAssign('a1', 'off');
+    assert.deepEqual(off, ['a1', 'a1']);
+    assert.deepEqual(accounts.pinWait('a1'), { kind: 'off' });
+    assert.deepEqual(accounts.pinWait('nope'), { kind: 'gone' });
+    assert.equal(accounts.labelOf('a1'), 'One');
+    assert.equal(accounts.labelOf('nope'), 'nope');
+  } finally {
+    accounts.off('switchedOff', listen);
+    accounts.setAssign('a1', 'on');
+  }
+});

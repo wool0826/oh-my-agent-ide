@@ -280,6 +280,8 @@ async function boot() {
   accounts.on('changed', () => notifyUsage(accounts.views(), waiting()));
   // An account switched back on (by hand or when its hour ends): work that waited for one goes on now.
   accounts.on('resumed', retryAfterLimits);
+  // An account switched off (T-0334): the work running on it moves to another account now, or waits for one.
+  accounts.on('switchedOff', (id: string) => workers.accountOff(id));
   store.on('workerLog', (id, item) => win?.webContents.send('workerLog', id, item));
   side.onChange((v) => win?.webContents.send('side-state', v));
   terminal.onChange((v) => win?.webContents.send('term-state', v));
