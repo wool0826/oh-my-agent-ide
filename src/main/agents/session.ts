@@ -233,7 +233,8 @@ export class AgentSession {
     if (!this.busy || !this.q || this.closed || this.failingOver || this.heldForCompact || this.compacting) return;
     log.info(`[${this.cfg.label}] account ${this.cfg.accountId} switched off; interrupting the turn to move it`);
     this.relocating = true;
-    void this.q.interrupt().catch(() => { /* already finished */ });
+    // Not interrupted (the turn had already finished): an unrelated error of a later end is not taken for the move.
+    void this.q.interrupt().catch(() => { this.relocating = false; });
   }
 
   start() {

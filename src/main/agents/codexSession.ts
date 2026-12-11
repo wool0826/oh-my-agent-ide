@@ -304,6 +304,9 @@ export class CodexSession {
     const spent = this.meter.take(usageSpend(this.usageTotal));
     if (spent && this.sessionId && this.meter.total) this.ev.onSpend?.(spent, { sessionId: this.sessionId, total: this.meter.total });
     if (this.compacting) this.endCompact();
+    // Read before the limit branch, so a switch-off never stays set for the next turn.
+    const relocating = this.relocating;
+    this.relocating = false;
     if (turn.status === 'failed' && isUsageLimit(err?.info)) {
       // The plan's allowance is used up. The thread belongs to this account, so the owner continues it after the reset.
       accounts.markLimited(this.cfg.accountId);
@@ -313,8 +316,6 @@ export class CodexSession {
       return;
     }
     // Interrupted because its account was switched off: it waits for the account like a limit, with no turn end.
-    const relocating = this.relocating;
-    this.relocating = false;
     if (relocating && turn.status !== 'completed') {
       this.busy = false;
       this.ev.onStatus?.('idle', '');
