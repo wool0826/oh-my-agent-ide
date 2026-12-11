@@ -57,7 +57,7 @@ async function pickSlash(at: { start: number; query: string }, row: CpopRow) {
 
 /**
  * The chat's text changed: "/" at the start of the caret's line opens the list; "/" at a word's start elsewhere (or
- * the one the Skills button put in) lists the skills, when one matches. Anything else closes it. A Worker's composer
+ * the one the skills-open action put in) lists the skills, when one matches. Anything else closes it. A Worker's composer
  * has no "/" list.
  */
 export function slashTyped(box: Box) {

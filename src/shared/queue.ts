@@ -260,6 +260,8 @@ export interface RerunInput {
   effort?: Effort;
   plan_first?: boolean;
   new_worker?: boolean;
+  /** The account it was pinned to (T-0334): an id, which create_task's account matches too. */
+  account?: string;
   rerun_of: string;
 }
 
@@ -290,6 +292,7 @@ export function rerunInput(x: Task, mode: RerunMode, model: string | null, text?
     // A plan-first task saved from a Codex run (before decision 389) runs again without the plan step it never had.
     ...(x.planFirst && (!model || plansFirst(model)) ? { plan_first: true } : {}),
     ...(mode === 'copy' ? { new_worker: true } : {}),
+    ...(x.account ? { account: x.account } : {}),
     rerun_of: x.id,
   };
 }

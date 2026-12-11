@@ -170,6 +170,11 @@ export interface Task {
   slotReleased?: boolean;
   /** Effort the Dispatcher chose for this task; null = the Worker default. */
   effort?: Effort | null;
+  /**
+   * The account the task must run on (its id), when the Dispatcher named one (T-0334): it never moves to another
+   * account, and waits while that one is off or at its limit. Unset: any account.
+   */
+  account?: string | null;
   mergedAt?: string | null;
   /** The Worker plans in read-only mode first; the user approves the plan in the decision inbox. */
   planFirst?: boolean;

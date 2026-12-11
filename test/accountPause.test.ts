@@ -60,24 +60,41 @@ test('accountPause: the next timed pause to end', () => {
   assert.equal(nextPauseEnd([{ paused: true, pausedUntil: null }], now), null);
 });
 
-test('accountPause: a turn in progress keeps an account switched off', () => {
-  assert.equal(sessionAccountStep({ free: false, live: true, busy: true, paused: true, otherFree: true, begun: true }), 'keep');
+const step = (o: Partial<Parameters<typeof sessionAccountStep>[0]>) =>
+  sessionAccountStep({ free: false, live: true, busy: false, off: false, early: false, otherFree: false, begun: false, ...o });
+
+test('accountPause: a turn in progress keeps an account switched off (relocate moves it)', () => {
+  assert.equal(step({ busy: true, off: true, otherFree: true, begun: true }), 'keep');
 });
 
 test('accountPause: an idle session on an account switched off moves to a free one', () => {
-  assert.equal(sessionAccountStep({ free: false, live: true, busy: false, paused: true, otherFree: true, begun: false }), 'move');
-  assert.equal(sessionAccountStep({ free: false, live: false, busy: false, paused: true, otherFree: true, begun: false }), 'move');
+  assert.equal(step({ off: true, otherFree: true }), 'move');
+  assert.equal(step({ live: false, off: true, otherFree: true }), 'move');
 });
 
-test('accountPause: with every account off a new task waits and begun work goes on', () => {
-  assert.equal(sessionAccountStep({ free: false, live: true, busy: false, paused: true, otherFree: false, begun: false }), 'wait');
-  assert.equal(sessionAccountStep({ free: false, live: false, busy: false, paused: true, otherFree: false, begun: true }), 'wait');
-  assert.equal(sessionAccountStep({ free: false, live: true, busy: false, paused: true, otherFree: false, begun: true }), 'keep');
+test('accountPause: with every account off, a new task and begun work both wait', () => {
+  assert.equal(step({ off: true }), 'wait');
+  assert.equal(step({ live: false, off: true, begun: true }), 'wait');
+  assert.equal(step({ off: true, begun: true }), 'wait');
+});
+
+test('accountPause: past the usage warning, begun work stays when no other account is free', () => {
+  assert.equal(step({ free: true, early: true, otherFree: true }), 'move');
+  assert.equal(step({ free: true, early: true, begun: true }), 'keep');
+  assert.equal(step({ free: true, early: true }), 'wait');
 });
 
 test('accountPause: a live session on a limited account keeps it', () => {
-  assert.equal(sessionAccountStep({ free: false, live: true, busy: false, paused: false, otherFree: true, begun: false }), 'keep');
-  assert.equal(sessionAccountStep({ free: true, live: false, busy: false, paused: false, otherFree: false, begun: false }), 'keep');
+  assert.equal(step({ otherFree: true }), 'keep');
+  assert.equal(step({ free: true, live: false }), 'keep');
+});
+
+test('accountPause: a pinned task keeps its own account, moves back to it, or waits for it', () => {
+  assert.equal(step({ free: true, pinned: { here: true, free: true } }), 'keep');
+  assert.equal(step({ free: true, otherFree: true, pinned: { here: false, free: true } }), 'move');
+  assert.equal(step({ off: true, otherFree: true, begun: true, pinned: { here: true, free: false } }), 'wait');
+  assert.equal(step({ live: false, otherFree: true, pinned: { here: true, free: false } }), 'wait');
+  assert.equal(step({ busy: true, pinned: { here: true, free: false } }), 'keep');
 });
 
 test('accountPause: what still runs on an account', () => {

@@ -8,10 +8,11 @@ import { canStart, queueOrder, slotsUsed, waitsForSlot } from './slots';
 import type { AccountView, Task } from './types';
 import { freeAt } from './usage';
 import { allPaused, isPaused, pauseEnd } from './accountPause';
+import { pinWait } from './accountPin';
 
 export interface QueueCtx {
   tasks: Task[];
-  accounts: (Pick<AccountView, 'label' | 'limitedUntil'> & Partial<Pick<AccountView, 'paused' | 'pausedUntil'>>)[];
+  accounts: (Pick<AccountView, 'label' | 'limitedUntil'> & Partial<Pick<AccountView, 'id' | 'paused' | 'pausedUntil'>>)[];
   maxWorkers: number;
   /** Formats a reset time for the reader (the renderer's clock time). */
   time: (ms: number) => string;
@@ -66,6 +67,20 @@ export function queueWhy(say: Say, task: Task, ctx: QueueCtx): QueueWhy | null {
     return { why: say('q.slotWhy', { n, max: ctx.maxWorkers }), starts: say('q.slotStarts', place), cancelled: false, again };
   }
 
+  // Pinned to one account (T-0334): only that account starts it.
+  const pin = pinnedOn(task, ctx, now);
+  if (pin) {
+    const account = pin.label;
+    const w = pin.wait;
+    if (!w || (w.kind === 'limit' && w.at === null)) {
+      const slot = canStart(ctx.tasks, task.workerId ?? task.id, ctx.maxWorkers);
+      return { why: say('q.pinWhy', { account }), starts: say(slot ? 'q.limitReset' : 'q.limitResetSlot', { max: ctx.maxWorkers }), cancelled: false, again };
+    }
+    if (w.kind === 'off') return { why: say('q.pinOffWhy', { account }), starts: say('q.pinOffStarts', { account }), cancelled: false, again };
+    if (w.kind === 'pause') return { why: say('q.pinOffWhy', { account }), starts: say('q.pauseStarts', { account, time: ctx.time(w.at!) }), cancelled: false, again };
+    return { why: say('q.pinLimitWhy', { account }), starts: say('q.limitStarts', { account, time: ctx.time(w.at!) }), cancelled: false, again };
+  }
+
   // Paused for a usage limit, or with every account switched off: it goes on when the first account can take it.
   const why = say(allPaused(ctx.accounts, now) ? 'q.offWhy' : 'q.limitWhy');
   // The same rule as nextFreeAt (shared/usage.ts): only when every account is held or off does it wait.
@@ -79,6 +94,16 @@ export function queueWhy(say: Say, task: Task, ctx: QueueCtx): QueueWhy | null {
   if (!Number.isFinite(at)) return { why, starts: say('q.offStarts'), cancelled: false, again };
   const first = ctx.accounts[ends.indexOf(at)];
   return { why, starts: say(backOn(first, at, now) ? 'q.pauseStarts' : 'q.limitStarts', { account: first.label, time: ctx.time(at) }), cancelled: false, again };
+}
+
+/**
+ * The account a task pinned to one (T-0334) waits for, with why it cannot take it now (null: it can). Null for a task
+ * any account can take, or one whose account is gone (the main process fails it).
+ */
+function pinnedOn(task: Task, ctx: QueueCtx, now: number) {
+  if (!task.account) return null;
+  const a = ctx.accounts.find((x) => x.id === task.account);
+  return a ? { label: a.label, wait: pinWait(a, task.model, now) } : null;
 }
 
 /** The account comes back at `at` because its hour off ends then, not a usage limit. */
@@ -128,6 +153,15 @@ export function queueLine(say: Say, task: Task, ctx: QueueCtx): QueueLine | null
     const pos = queuePlace(ctx.tasks, task.id)?.pos ?? null;
     if (canStart(ctx.tasks, task.workerId ?? task.id, ctx.maxWorkers)) return soon(pos);
     return { pos, text: pos === null || pos === 1 ? say('ql.next') : say('ql.place', { pos, ord: ordinal(pos) }), cancelled: false };
+  }
+
+  const pin = pinnedOn(task, ctx, now);
+  if (pin) {
+    const account = pin.label;
+    const w = pin.wait;
+    if (w?.kind === 'off') return { pos: null, text: say('ql.pinOff', { account }), cancelled: false };
+    if (w?.at) return { pos: null, text: say(w.kind === 'pause' ? 'ql.pause' : 'ql.limit', { account, time: ctx.time(w.at) }), cancelled: false };
+    return canStart(ctx.tasks, task.workerId ?? task.id, ctx.maxWorkers) ? soon(null) : { pos: null, text: say('ql.limitSlot'), cancelled: false };
   }
 
   const ends = ctx.accounts.map((a) => freeAt(a, now));
