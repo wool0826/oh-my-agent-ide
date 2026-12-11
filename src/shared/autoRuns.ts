@@ -6,7 +6,7 @@
  * One automation firing: which automation, its chat message (`run`), and when it fired as the computer shows it.
  * `bot`: the bot the automation is a trigger of (shared/bots.ts), whose tasks the turn makes.
  */
-export interface AutoRun { id: string; title: string; run: string; at: string; bot?: string }
+export interface AutoRun { id: string; title: string; run: string; at: string; bot?: string; /** When it fired (ISO), for the bot's runs (T-0339). */ iso?: string }
 /** A run whose turn ended: what the Dispatcher said in it, and whether the turn ended well. */
 export interface RunDone extends AutoRun { ok: boolean; text: string }
 
@@ -43,6 +43,14 @@ export function nextBotRun<T extends { run: Pick<AutoRun, 'bot'> }>(waiting: rea
   return { next: null, dropped };
 }
 
+/**
+ * The bots whose run waits for a usage limit or an account (T-0339): the turn it cut off, and the runs waiting for a
+ * turn while no account can take one. Each once, in that order.
+ */
+export function limitedBots(parked: readonly string[], waiting: readonly string[], limited: boolean): string[] {
+  return [...new Set([...parked, ...(limited ? waiting : [])])];
+}
+
 export class AutoRuns {
   private current: AutoRun[] = [];
   private queued: AutoRun[] = [];
@@ -72,6 +80,9 @@ export class AutoRuns {
 
   /** The turn in progress, or the one a usage limit cut off, is a bot's. */
   get botTurn() { return [...this.current, ...this.parked].some((r) => !!r.bot); }
+
+  /** The bots whose turn a usage limit cut off (T-0339). */
+  get parkedBots(): string[] { return this.parked.flatMap((r) => (r.bot ? [r.bot] : [])); }
 
   /** The bot's turn a usage limit cut off goes on: its run is the turn's again. */
   resume() { this.current.push(...this.parked); this.parked = []; }

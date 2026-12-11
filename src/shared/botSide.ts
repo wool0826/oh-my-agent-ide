@@ -1,7 +1,7 @@
 // The sidebar's Bots section (T-0317, option A of the T-0316 mock-up): on top of the left sidebar, a row a bot with
 // its state, why its script fails, when it runs next, and a card with its runs today; the rail's Bots button.
 
-import type { Bot } from './types';
+import type { Bot, BotWait } from './types';
 import type { BotState, PlannedRow } from './bots';
 import { runResult, type BotTab, type RunResult } from './botRuns';
 import { daysAhead } from './clockText';
@@ -11,7 +11,7 @@ import type { WatchRun } from './botWatch';
 export const SIDE_ROWS = 5;
 
 /** States from the one that needs the user most to the quietest: the rows' order and the rail's glyph. */
-export const STATE_RANK: readonly BotState[] = ['error', 'approval', 'needs', 'working', 'waiting', 'idle', 'paused'];
+export const STATE_RANK: readonly BotState[] = ['error', 'approval', 'setup', 'needs', 'limit', 'working', 'waiting', 'idle', 'paused'];
 
 /** The bots in the order the sidebar lists them: trouble first; bots of the same state keep their own order. */
 export function sideOrder<T extends { state: BotState }>(xs: readonly T[]): T[] {
@@ -31,13 +31,13 @@ export function worstState(states: readonly BotState[]): BotState | null {
 }
 
 /**
- * The count on the rail's Bots button: the bots that wait for the user (a failing or changed script, a decision).
- * Red while a script is in trouble, orange while only decisions wait; none at zero.
+ * The count on the rail's Bots button: the bots that wait for the user (a failing or changed script, a secret to set,
+ * a decision). Red while a script is in trouble, orange while only decisions and setup wait; none at zero.
  */
 export function botsBadge(states: readonly BotState[], pausedNeeds = 0): { n: number; tone: 'err' | 'ask' } | null {
   const trouble = states.filter((s) => s === 'error' || s === 'approval').length;
   // `pausedNeeds`: paused bots with a decision open; the pause does not answer it (T-0321).
-  const n = trouble + states.filter((s) => s === 'needs').length + pausedNeeds;
+  const n = trouble + states.filter((s) => s === 'needs' || s === 'setup').length + pausedNeeds;
   return n ? { n, tone: trouble ? 'err' : 'ask' } : null;
 }
 
@@ -47,10 +47,13 @@ export function landingTab(state: BotState, bot: Pick<Bot, 'watch'>): BotTab {
   return state === 'error' ? 'runs' : state === 'approval' ? 'script' : 'overview';
 }
 
-/** When the bot runs next: its script's next run or its first planned trigger, whichever comes first; none while paused or blocked. */
+/**
+ * When the bot runs next: its script's next run or its first planned trigger, whichever comes first; none while paused,
+ * and not the script's while it is blocked or a secret has no value.
+ */
 export function nextRun(bot: Pick<Bot, 'paused' | 'watch'>, planned: readonly Pick<PlannedRow, 'at'>[]): string | null {
   if (bot.paused) return null;
-  const at = [bot.watch && !bot.watch.blocked ? bot.watch.nextRunAt : null, ...planned.map((p) => p.at)]
+  const at = [bot.watch && !bot.watch.blocked && !bot.watch.missing?.length ? bot.watch.nextRunAt : null, ...planned.map((p) => p.at)]
     .filter((x): x is string => !!x && Number.isFinite(Date.parse(x)));
   return at.length ? at.reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a)) : null;
 }
@@ -59,6 +62,11 @@ export function nextRun(bot: Pick<Bot, 'paused' | 'watch'>, planned: readonly Pi
 export function minutesUntil(at: string, now: number): number | null {
   const m = Math.ceil((Date.parse(at) - now) / 60_000);
   return Number.isFinite(m) && m < 60 ? Math.max(0, m) : null;
+}
+
+/** The bot's run waits for a usage limit to reset or an account to be switched on (T-0339): until when, or null when it does not wait. */
+export function limitWait(botId: string, wait: BotWait | null | undefined): { until: string | null; off: boolean } | null {
+  return wait?.bots.includes(botId) ? { until: wait.until, off: wait.off } : null;
 }
 
 /**

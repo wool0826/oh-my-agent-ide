@@ -207,6 +207,10 @@ export const PART_PANELS: Record<Part, readonly Panel[]> = {
   // The sidebar's bot rows show the next run (T-0321).
   automations: ['chatIns', 'bots', 'frame'],
   bots: ['frame', 'bots'],
+  // The sidebar's row and Bot Home's state (T-0339).
+  botWait: ['frame', 'bots'],
+  // Bot Home's footer (T-0339).
+  botMemory: ['bots'],
   scripts: ['chatIns'],
   runs: ['workers'],
   memorySync: ['memSync'],

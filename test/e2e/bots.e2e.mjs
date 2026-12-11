@@ -56,6 +56,8 @@ flow('a bot made from a template has its home, its sidebar row, its automations 
   assert.equal(await app.evaluate("document.querySelector('#bots-main .bh-mem').textContent"), 'bots/release.md');
   await waitFor(() => fs.existsSync(path.join(app.home, 'memory', 'bots', 'release.md')), 'the memory file');
   assert.match(fs.readFileSync(path.join(app.home, 'memory', 'bots', 'release.md'), 'utf8'), /^# Bot release\n/);
+  // Beside it, its size against the bot memory budget (T-0339).
+  await app.until("/^Memory\\d+\\/1,500$/.test(document.querySelector('#bots-main .bh-memn')?.textContent ?? '')", 'the memory size in the footer');
   // The sidebar lists it with its dot, selected while its home is on screen.
   await app.until("document.querySelector('#side-sec-bots .bot-row.sel b')?.textContent === 'release'", 'the sidebar row, selected');
   // The Bots section is the sidebar's first (T-0317); folded, its heading keeps a dot a bot, and stays so.
@@ -116,6 +118,10 @@ flow('a bot\'s trigger hands work to a Worker as the bot, its card is in Needs y
   await app.click('#views [data-v="bots"]');
   await app.until("document.querySelector('#bots-main .bh-sec[data-sec=\"needs\"] h3 small')?.textContent === '1'", 'one row in Needs your decision');
   await app.until("document.querySelector('#side-sec-bots .bot-row .badge.ask')?.textContent === '1' && !!document.querySelector('#side-sec-bots .bdot.k-ask')", 'the needs count and dot in the sidebar');
+  // The run is its last run, a chip beside its triggers that opens the run's chat (T-0339).
+  await app.until("/^Last .+ · Done$/.test(document.querySelector('#bots-main .bh-trigs .bh-last')?.textContent ?? '')", 'the last run chip');
+  assert.equal(await app.evaluate("return document.querySelector('#bots-main .bh-last').dataset.action;"), 'open-chat');
+  assert.equal((await state(app)).bots[0].runs.length, 1);
   // Its row goes to the card.
   await app.click('#bots-main .bh-sec[data-sec="needs"] .row');
   await app.until("document.querySelector('#views [data-v=\"chat\"]').getAttribute('aria-selected') === 'true'", 'the card in the chat');
@@ -131,6 +137,23 @@ flow('a bot\'s trigger hands work to a Worker as the bot, its card is in Needs y
   await app.click('#bots-main [data-action="bot-pause"][data-v="0"]');
   await app.until("document.querySelector('#bots-main .bh-sec[data-sec=\"planned\"] h3 small').textContent === '1'", 'resumed, the next run planned');
   assert.equal((await state(app)).bots[0].paused, false);
+});
+
+const account = { id: 'a', label: 'Team A', kind: 'token', plan: 'team', provider: 'claude', tokenEnc: '', planLabel: null, windowMins: null, usageSource: 'probe',
+  limitedUntil: null, lastAssignedAt: null, lastError: null, usageBackoffUntil: null, usageUpdatedAt: null, fiveHour: null, sevenDay: null };
+
+flow('a bot\'s run held by a usage limit says so with the reset time on its sidebar row and its home (T-0339)', { repos: ['demo'], settings: { accounts: [account] } }, async (app) => {
+  await app.evaluate("await window.ide.call('bot:add', { name: 'ci-watch', repo: 'demo', job: 'Look at CI.', permission: 'auto', telegram: false, triggers: [{ trigger: { kind: 'daily', time: '09:00', weekdays: false }, prompt: 'Look at CI.', maxPerDay: null }] }); return 1;");
+  const id = (await state(app)).bots[0].id;
+  const reset = Date.now() + 2 * 3_600_000;
+  await app.evaluate(`await window.ide.call('e2e:limit', ${reset}); await window.ide.call('bot:run', ${JSON.stringify(id)}); return 1;`);
+  await app.until(`window.ide.call('state').then((s) => s.botWait?.bots.join() === ${JSON.stringify(id)} && !s.botWait.off)`, 'the run held');
+  assert.equal(Date.parse((await state(app)).botWait.until), reset);
+  await app.click('#views [data-v="bots"]');
+  await app.until("/^demo · Usage limit · .+/.test(document.querySelector('#side-sec-bots .bot-row small')?.textContent ?? '') && !!document.querySelector('#side-sec-bots .bot-row .bdot.k-wait')", 'the wait on the sidebar row');
+  await app.until("document.querySelector('#bots-main .bh-st')?.dataset.st === 'limit' && /^Usage limit · .+/.test(document.querySelector('#bots-main .bh-st').textContent)", 'the wait on its home');
+  // Not counted on the rail: nothing for the user to do.
+  assert.equal(await app.evaluate("return document.querySelector('#side-tabs .rail-btn[data-v=\"bots\"] .n');"), null);
 });
 
 flow('a bot\'s run is a turn of its own: it waits for the user\'s turn, the user waits for it, and only its tasks are the bot\'s', { repos: ['demo'] }, async (app) => {
@@ -499,25 +522,44 @@ flow('a bot with a script has Overview, Runs and Script tabs: its runs and a cha
   const home = path.join(app.home, 'bots', 'value-watch');
   const ran = (n, what) => app.until(`window.ide.call('bot:runs', ${JSON.stringify(id)}).then((r) => r.length === ${n})`, what);
   const script = "const fs = require('fs'); let v = 'none'; try { v = fs.readFileSync(require('path').join(process.env.OMA_STATE, 'value.txt'), 'utf8').trim(); } catch {}\n"
+    + "if (v === 'fail') process.exit(1);\n"
     + 'console.log(JSON.stringify({ at: Date.now(), value: v }));\n';
-  // Run by hand only.
-  await call('bot:pause', id, true);
   await call('e2e:watchInstall', id, packIn(app, 'pkg1', { script: 'collect.js', every: 5, cooldownMin: 0, secrets: ['DEMO_TOKEN'], ignore: ['at'] }, script));
 
-  // Without its secret each run fails; the third in a row puts an alert on its sidebar row.
+  // Its secret has no value: Needs setup, with a key on its sidebar row, counted on the rail, and the secret in Needs
+  // your decision, whose button opens the secret's field on the Script tab (T-0339). Its timer does not run it.
   await app.click('#views [data-v="bots"]');
+  await app.until("document.querySelector('#side-sec-bots .bot-row small.warn')?.textContent === 'demo · Needs setup' && document.querySelector('#side-sec-bots .bot-row .bmark.warn use')?.getAttribute('href') === '#s-key'", 'Needs setup on the sidebar row');
+  await app.until("document.querySelector('#side-tabs .rail-btn[data-v=\"bots\"] .n:not(.err)')?.textContent === '1'", 'the rail counting it');
+  await app.click('#side-sec-bots .bot-row .row-main');
+  await app.until("document.querySelector('#bots-main .bh-st')?.dataset.st === 'setup' && document.querySelector('#bots-main .bh-st').textContent === 'Needs setup' && document.querySelector('#bots-main .bh-sec[data-sec=\"needs\"] h3 small')?.textContent === '1'", 'Needs setup on its home');
+  assert.equal((await state(app)).bots[0].watch.missing.join(), 'DEMO_TOKEN');
+  // Run by hand only from here.
+  await call('bot:pause', id, true);
+  await app.click('#bots-main .bh-sec[data-sec="needs"] [data-action="bot-secret-go"][data-v="DEMO_TOKEN"]');
+  await app.until("document.querySelector('#bh-tabs [aria-selected=\"true\"]')?.dataset.v === 'script' && document.activeElement?.id === 'bs-val'", 'the secret field on the Script tab');
+  assert.equal(await app.evaluate("return document.querySelector('#bh-tabs [data-v=\"script\"] small')?.textContent;"), 'v1');
+  await app.evaluate(set('#bs-val', 'tok-1'));
+  await app.key('Enter', 'Enter', 13);
+  await app.until(`window.ide.call('bot:secrets', ${JSON.stringify(id)}).then((n) => n.includes('DEMO_TOKEN'))`, 'the secret kept');
+  await app.until("!document.getElementById('bs-val') && document.querySelector('#bt-secs small')?.textContent === '1 / 1'", 'the secret set');
+  await app.until("window.ide.call('state').then((s) => !s.bots[0].watch.missing)", 'no secret left to set');
+
+  // Each run fails; the third in a row puts an alert on its sidebar row.
+  fs.mkdirSync(path.join(home, 'state'), { recursive: true });
+  fs.writeFileSync(path.join(home, 'state', 'value.txt'), 'fail');
   for (let n = 1; n <= 3; n++) { await call('bot:run', id); await ran(n, `failed run ${n}`); }
   // A paused bot shows as paused; resumed (its next run backs off for minutes), the failing state shows.
   await call('bot:pause', id, false);
   await app.until("!!document.querySelector('#side-sec-bots .bot-row .bmark.bad[aria-label]')", 'the alert on the sidebar row');
   // The row says why it fails (T-0317), its card counts the day's runs, the rail's Bots button counts it in red, and
   // the row opens its Runs.
-  await app.until("/^demo · Secret missing ×3$/.test(document.querySelector('#side-sec-bots .bot-row small.err')?.textContent ?? '')", 'the reason on the row');
+  await app.until("/^demo · Exit 1 ×3$/.test(document.querySelector('#side-sec-bots .bot-row small.err')?.textContent ?? '')", 'the reason on the row');
   assert.equal(await app.evaluate("return document.querySelector('#side-tabs .rail-btn[data-v=\"bots\"] .n.err')?.textContent;"), '1');
   // A screen reader hears that count too (T-0321).
   assert.equal(await app.evaluate("return document.querySelector('#side-tabs .rail-btn[data-v=\"bots\"]').getAttribute('aria-label');"), 'Bots 1, Needs you 1');
   await app.hover('#side-sec-bots .bot-row .row-main b');
-  await app.until("/Runs 3/.test(document.querySelector('.tip.card.on .bsc-dl')?.textContent ?? '') && /Secret missing ×3/.test(document.querySelector('.tip.card.on .bsc-dl dd.err')?.textContent ?? '')", 'the card with the runs of the day and the error');
+  await app.until("/Runs 3/.test(document.querySelector('.tip.card.on .bsc-dl')?.textContent ?? '') && /Exit 1 ×3/.test(document.querySelector('.tip.card.on .bsc-dl dd.err')?.textContent ?? '')", 'the card with the runs of the day and the error');
   await app.hover({ x: 3, y: 3 });
   await app.click('#views [data-v="worker"]');
   await app.click('#side-sec-bots .bot-row .row-main');
@@ -531,23 +573,15 @@ flow('a bot with a script has Overview, Runs and Script tabs: its runs and a cha
   assert.deepEqual(tabs, [['overview', 'true'], ['runs', 'false'], ['script', 'false']]);
   assert.ok(await app.evaluate("return !!document.querySelector('#bh-tab-overview .bh-secs');"));
 
-  // Script: v1 approved, its secret has no value; one is typed and kept on Enter.
-  await app.click('#bh-tabs [data-v="script"]');
-  await app.until("!!document.querySelector('#bh-tab-script .bt-box') && document.querySelector('#bh-tabs [data-v=\"script\"] small')?.textContent === 'v1'", 'the Script tab');
-  assert.ok(await app.evaluate("return !!document.querySelector('#bh-tab-script [data-action=\"bot-secret-edit\"][data-v=\"DEMO_TOKEN\"]') && document.querySelector('#bt-secs + .bt-list .bt-warn') !== null;"));
-  await app.click('#bh-tab-script [data-action="bot-secret-edit"][data-v="DEMO_TOKEN"]');
-  await app.until("document.activeElement?.id === 'bs-val'", 'the secret field');
-  await app.evaluate(set('#bs-val', 'tok-1'));
-  await app.key('Enter', 'Enter', 13);
-  await app.until(`window.ide.call('bot:secrets', ${JSON.stringify(id)}).then((n) => n.includes('DEMO_TOKEN'))`, 'the secret kept');
-  await app.until("!document.getElementById('bs-val') && document.querySelector('#bt-secs small')?.textContent === '1 / 1'", 'the secret set');
-
   // Two good runs: the base, then a change. The alert goes; Runs lists five, two of them failing filters away.
+  fs.writeFileSync(path.join(home, 'state', 'value.txt'), 'none');
   await call('bot:run', id);
   await ran(4, 'the base run');
   fs.writeFileSync(path.join(home, 'state', 'value.txt'), '42');
   await call('bot:run', id);
   await ran(5, 'the changed run');
+  // Its last run is the script's (T-0339).
+  await app.until("/^Last .+ · Changed$/.test(document.querySelector('#bots-main .bh-last')?.textContent ?? '')", 'the last run chip');
   await app.until("!document.querySelector('#side-sec-bots .bmark')", 'no mark once it runs again');
   await app.click('#bh-tabs [data-v="runs"]');
   await app.until("document.querySelectorAll('#bh-tab-runs .bt-row').length === 5", 'five runs');

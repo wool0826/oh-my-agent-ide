@@ -329,7 +329,7 @@ async function boot() {
   // Its result goes to the phone as one card when the turn that answers it ends.
   // A bot's automation (T-0317) goes with the bot's job and memory, and the tasks of its turn are the bot's.
   bots.start();
-  automations.start((text, a) => dispatcher.send(text, [], null, 'auto', null, { id: a.id, title: a.title, at: whenText(Date.now()), ...(a.botId ? { bot: a.botId } : {}) }, bots.note(a)));
+  automations.start((text, a) => dispatcher.send(text, [], null, 'auto', null, { id: a.id, title: a.title, at: whenText(Date.now()), iso: new Date().toISOString(), ...(a.botId ? { bot: a.botId } : {}) }, bots.note(a)));
   // A bot's script watch (T-0312): a change becomes an analysis task of the bot's own, or a Dispatcher run as the bot.
   botWatch.start({
     analyze: async (b, x) => (await createTask({ title: x.title, prompt: x.prompt, kind: 'other', repo: b.repo || undefined, bot_id: b.id, ...(x.model ? { model_id: x.model } : {}) })).task.id,

@@ -36,7 +36,7 @@ import { tellRemote } from '../remote/bridge';
 import { FORWARD_OPEN, remoteRefusal } from '../../shared/remoteChat';
 import { limitResetText, t, langName } from '../i18n';
 import { nowIso, oneLine, today, uid } from '../util';
-import { EFFORTS, type AutoTrigger, type Decision, type Effort, type MessagePreset, type Task, type Worker } from '../../shared/types';
+import { EFFORTS, type AutoTrigger, type BotWait, type Decision, type Effort, type MessagePreset, type Task, type Worker } from '../../shared/types';
 import { artifactCommentLine } from '../../shared/artifactComment';
 import { hasSpend } from '../../shared/spend';
 import { threadTarget, turnReplyTo } from '../../shared/thread';
@@ -54,7 +54,7 @@ import { recapChat } from '../../shared/recap';
 import { dispatcherReason } from '../../shared/askWhy';
 import { BRIEF_MAX, dispatcherBrief } from '../../shared/brief';
 import { rankOptions, recommendedOf } from '../../shared/recommend';
-import { AutoRuns, afterTurn, botRunStarts, nextBotRun, otherWaits, type AutoRun, type RunDone, type TurnState } from '../../shared/autoRuns';
+import { AutoRuns, afterTurn, botRunStarts, limitedBots, nextBotRun, otherWaits, type AutoRun, type RunDone, type TurnState } from '../../shared/autoRuns';
 import { log } from '../log';
 import { describePick, lateBind, newWorkLine, pickWorker, rerunWorker } from '../../shared/routing';
 import { accountListText, knownModel, pinAccount } from '../../shared/accountPin';
@@ -167,6 +167,8 @@ function pinWaitNote(task: Task) {
 /** What the Dispatcher is told when a message or question could not go to the Worker right away. */
 /** Automations whose turn ended: each one's result card to the phone. */
 function tellRuns(done: RunDone[]) {
+  // A bot keeps its triggers' runs (T-0339).
+  for (const d of done) if (d.bot) bots.recordRun(d.bot, d);
   // A bot's run goes to the phone only when the bot is set to (T-0317).
   for (const d of done) if (botNotifies(d.bot, bots.list())) tellRemote({ type: 'auto', ...d });
 }
@@ -826,6 +828,8 @@ class Dispatcher {
     this.stale = false;
     // Fake agent mode: the Dispatcher follows the script in the user's message; "@fake task" makes a task as create_task does.
     if (fakeMode()) {
+      // Accounts a test gave it hold it at their limit as they hold a real session (T-0339).
+      if (accounts.list().length && accounts.wait(provider)) return null;
       const fake = new FakeSession({
         label: 'Dispatcher', model: loadSettings().dispatcherModel, cwd: paths().home, accountId: null, resume: d.sessionId,
         createTask: async (a) => {
@@ -1124,6 +1128,16 @@ class Dispatcher {
   /** What the Dispatcher knows about its turns for shared/autoRuns.ts's rules. */
   private turnState(): TurnState {
     return { busy: this.busy, botTurn: this.runs.botTurn, held: this.held.length + (this.cutOff && !this.runs.botTurn ? 1 : 0), botsWaiting: this.botRuns.length };
+  }
+
+  /** Bots whose run waits for a usage limit to reset or an account to be switched on (T-0339), for their rows. */
+  botWait(): BotWait | null {
+    const wait = accounts.wait(this.provider);
+    const ids = limitedBots(this.cutOff ? this.runs.parkedBots : [], this.botRuns.map((x) => x.run.bot ?? ''), this.cutOff || !!wait);
+    const mine = ids.filter(Boolean);
+    if (!mine.length) return null;
+    const at = !wait ? accounts.nextFreeAt(this.provider) : wait.kind === 'off' ? null : wait.at;
+    return { bots: mine, until: at ? new Date(at).toISOString() : null, off: wait?.kind === 'off' || wait?.kind === 'pause' };
   }
 
   /** A bot's run waits for a turn of its own, and starts at once when the Dispatcher is free. */

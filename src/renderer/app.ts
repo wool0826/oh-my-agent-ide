@@ -28,7 +28,7 @@ import { closeShortcuts, openShortcuts, shortcutsOpen } from './ui/shortcuts';
 import { bindQueueDrag, moveTask, queueKeys, queueMenuHtml } from './ui/queue';
 import { bindBoard, boardKeys, pickBoardCol, renderBoard } from './ui/board';
 import { openCardFiles, pickCardFile, trialFromCard } from './ui/botCard';
-import { closeRun, cancelSecret, editSecret, openFolder as openBotFolder, pickFile, pickRun, pickTab, retryRead, rollback, saveSecret, secretKey, setRunFilter, setRunView, toggleCompare, trialBot } from './ui/botTabs';
+import { closeRun, cancelSecret, editSecret, openFolder as openBotFolder, pickFile, pickRun, pickTab, retryRead, rollback, saveSecret, secretKey, setSecretFrom, setRunFilter, setRunView, toggleCompare, trialBot } from './ui/botTabs';
 import { addBotTrigger, botDlgOpen, closeBotDialog, dropBotTrigger, openBot, openBotDialog, openBuilderFor, pickBotRepo, pickBotTemplate, removeBot, renderBots, runBot, saveBot, syncBotSel } from './ui/bots';
 import { copyRequest, leaveRerun, rerun, rerunInComposer, rerunMenuHtml, rerunnable } from './ui/rerun';
 import { closeShot, markBrokenShot, openShot, pickAxis, shotOpen, shotZoomKey, showShot, stepShot, wireShotZoom, zoomShot } from './ui/shotview';
@@ -672,6 +672,7 @@ export async function act(el: HTMLElement, e: Event) {
     case 'bot-rollback': if (id) await rollback(id, el.dataset.v); break;
     case 'bot-file': if (id) pickFile(id, el.dataset.v); break;
     case 'bot-secret-edit': if (id) editSecret(id, el.dataset.v); break;
+    case 'bot-secret-go': if (id) setSecretFrom(id, el.dataset.v); break;
     case 'bot-secret-cancel': if (id) cancelSecret(id); break;
     case 'bot-secret-save': if (id) await saveSecret(id, el.dataset.v); break;
     case 'bot-secret-clear': if (id) await saveSecret(id, el.dataset.v, true); break;
