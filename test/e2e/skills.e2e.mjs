@@ -1,4 +1,4 @@
-// End-to-end flows: Skills for a task (T-0315): "/" and the Skills button in the chat composer, the chips that go with
+// End-to-end flows: Skills for a task (T-0315): "/" and the skills-open action in the chat composer, the chips that go with
 // a message, the skills a task carries to its Worker, and a repository's default skills.
 // Each flow starts the built app on its own empty profile with fake agents and a stand-in for gh. Run with `npm run e2e`.
 import assert from 'node:assert/strict';
@@ -28,7 +28,7 @@ const set = (app, v) => app.evaluate(`const i = document.querySelector('#chat-in
 const rows = (app) => app.evaluate("return [...document.querySelectorAll('#cpop-chat .cpop-it')].map((r) => (r.classList.contains('on') ? '*' : '') + r.querySelector('span').textContent + (r.getAttribute('aria-checked') === 'true' ? ' ✓' : ''))");
 const chips = (app) => app.evaluate("return [...document.querySelectorAll('#chat-preset .skchip .fn')].map((c) => c.textContent)");
 
-flow('"/" and the Skills button pick several skills as chips, and the task carries them to its Worker', { repos: ['demo'], env: { CLAUDE_CONFIG_DIR: config } }, async (app) => {
+flow('"/" and the skills-open action pick several skills as chips, and the task carries them to its Worker', { repos: ['demo'], env: { CLAUDE_CONFIG_DIR: config } }, async (app) => {
   await repoSkills(app);
   // After a word, "/" lists the skills only, the repository's first and then the user's own, each under its source.
   await set(app, 'fix it /');
@@ -57,10 +57,13 @@ flow('"/" and the Skills button pick several skills as chips, and the task carri
   await app.until("[...document.querySelectorAll('#cpop-chat .cpop-it')].some((r) => r.textContent.includes('/review'))", 'skills under the commands');
   assert.ok((await app.evaluate("return [...document.querySelectorAll('#cpop-chat .cpop-h')].map((h) => h.textContent)")).includes('Commands'));
   await app.key('Escape', 'Escape', 27);
-  // The Skills button puts a "/" at the caret and lists the skills only, even at the start of the text.
+  // The composer has no Skills button (T-0329); its skills-open action still puts a "/" at the caret and lists the skills only.
   await set(app, '');
-  await app.click('#chat-skills');
-  await app.until("document.querySelector('#cpop-chat')?.dataset.kind === 'skills'", 'the list from the button');
+  assert.equal(await app.evaluate("!document.querySelector('#chat-skills, .composer [data-action=\"skills-open\"]')"), true);
+  await app.evaluate("const b = document.createElement('button'); b.type = 'button'; b.id = 'e2e-skills'; b.dataset.action = 'skills-open'; document.querySelector('#chat-form').append(b); return 1;");
+  await app.click('#e2e-skills');
+  await app.until("document.querySelector('#cpop-chat')?.dataset.kind === 'skills'", 'the list from the action');
+  await app.evaluate("document.querySelector('#e2e-skills').remove(); return 1;");
   assert.equal(await app.evaluate("document.querySelector('#chat-input').value"), '/');
   await app.evaluate("const i = document.querySelector('#chat-input'); i.value = '/rev'; i.setSelectionRange(4, 4); i.dispatchEvent(new Event('input', { bubbles: true })); return 1;");
   await app.until("document.querySelectorAll('#cpop-chat .cpop-it').length === 1", 'the button list narrowed');
