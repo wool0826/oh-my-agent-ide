@@ -315,6 +315,11 @@ export interface Decision {
   kind?: 'ci';
   /** dispatcher: its chat messages from the turn that posted it; a reply to one answers it (shared/chatAnswer.ts). */
   msgs?: string[];
+  /**
+   * dispatcher: whether only the user may decide it, even while away (request_decision's needs_user, T-0335). Unset on
+   * cards from before it could be said, which wait for the user as before.
+   */
+  userOnly?: boolean;
   /** Settled while the user was away (shared/awayMode.ts): by the policy as it stands, or judged by the Dispatcher with its reason. */
   away?: AwayMark | null;
   /** bot: the package a bot builder proposes (T-0315). Approved only on the desktop. */

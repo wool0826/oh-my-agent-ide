@@ -61,7 +61,7 @@ function popHtml(): string {
     ${on && v?.paused ? `<div class="ap-r"><span class="pill" data-tone="warning">${sym('s-alert')}${t('awm.paused')}</span></div>` : ''}
     <div class="ap-r"><span>${t('awm.ends')}</span>${hours}</div>
     <section><h3>${t('awm.policy')}</h3>
-      ${pol('awm.p.perm', 'awm.v.allow', 'success')}${pol('awm.p.plan', 'awm.v.approve', 'success')}${pol('awm.p.question', 'awm.v.answers', 'accent')}${pol('awm.p.merge', 'awm.v.ci', 'accent')}${pol('awm.p.other', 'awm.v.wait', '')}
+      ${pol('awm.p.perm', 'awm.v.allow', 'success')}${pol('awm.p.plan', 'awm.v.approve', 'success')}${pol('awm.p.question', 'awm.v.answers', 'accent')}${pol('awm.p.dispatcher', 'awm.v.recommended', 'accent')}${pol('awm.p.run', 'awm.v.judges', 'accent')}${pol('awm.p.merge', 'awm.v.ci', 'accent')}${pol('awm.p.other', 'awm.v.wait', '')}
     </section>
     <section><h3>${t('awm.rules')}</h3>${rules}</section>
     <section><h3>${t('awm.locked')}</h3><div class="ap-locks">${locks}</div></section>

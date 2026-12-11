@@ -18,7 +18,7 @@ import { type AwayAct, type AwayJudgment, fenceRule, fenceUntrusted, readJudgmen
 import { ALLOW, DENY, type Decision } from '../../shared/types';
 import { recommendedOf } from '../../shared/recommend';
 
-/** With fake agents: a permission is allowed and a question takes its first option, each with a fixed reason. */
+/** With fake agents: a permission is allowed and a question (or a Dispatcher card) takes its first option, each with a fixed reason. */
 function fakeJudgment(d: Decision): AwayJudgment {
   if (d.source === 'permission') return { answer: ALLOW, reason: 'Fake judgment: the task needs it.' };
   return { answer: d.options[0]?.label ?? 'Go ahead as you think best.', reason: 'Fake judgment: the first option fits the task.' };
@@ -35,6 +35,8 @@ export async function judgeDecision(d: Decision, act: AwayAct | null): Promise<A
   if (!acc) return null;
   const task = d.taskId ? store.task(d.taskId) : null;
   const perm = d.source === 'permission';
+  // One of the Dispatcher's own cards (T-0335): what it put to the user, with its background.
+  const own = d.source === 'dispatcher';
   const rules = loadSettings().claudeRules ? userRules(undefined, 6000) : '';
   // What the Worker wrote (the call, its purpose, its question and options) is data, fenced with a nonce it cannot guess.
   const nonce = randomBytes(12).toString('hex');
@@ -42,8 +44,9 @@ export async function judgeDecision(d: Decision, act: AwayAct | null): Promise<A
   const prompt = [
     'You are the Dispatcher of a team of coding agents. The user is away and left you to settle what a Worker needs.',
     fenceRule(nonce),
-    `Worker ${d.workerId ?? '?'}${task ? ` works on task ${task.id} "${task.title}"` : ''}.`,
+    own ? 'Your main session put this question to the user before you knew they were away.' : `Worker ${d.workerId ?? '?'}${task ? ` works on task ${task.id} "${task.title}"` : ''}.`,
     perm ? `It asks to run this:\n${fence(d.code ?? d.title)}` : `It asks:\n${fence(d.title)}`,
+    own && d.detail ? `Its background:\n${fence(d.detail)}` : '',
     perm && act?.rule ? `This action is under the user's always-ask rule "${t(act.rule as Key)}".` : '',
     perm && d.purpose ? `What it says it is for:\n${fence(d.purpose)}` : '',
     !perm && d.options.length ? `Options, one per line:\n${fence(d.options.map((o) => `${o.label}${o.description ? ` (${o.description})` : ''}`).join('\n'))}` : '',
@@ -56,11 +59,12 @@ export async function judgeDecision(d: Decision, act: AwayAct | null): Promise<A
     perm
       ? 'Set allow=true only when the action is plainly needed for this task, stays inside its scope, and the user would expect it. When in doubt, deny: the Worker then finds another way.'
       : "Answer as the user would, from the task, memory and the user's rules. With options, answer with one option's label exactly as written (without its description); any other answer goes to the user.",
+    "Set user=true, and the decision waits for the user, when it is risky or hard to undo: a force push, deleting data or branches with unmerged work, spending money, sending content outside the repository, a security-sensitive change, or anything the user's rules or memory reserve to them. Otherwise user=false.",
     `reason is one short line, in ${langName()}, on why. The user reads it when they are back.`,
   ].filter(Boolean).join('\n');
   const schema = perm
-    ? { type: 'object', additionalProperties: false, required: ['allow', 'reason'], properties: { allow: { type: 'boolean' }, reason: { type: 'string' } } }
-    : { type: 'object', additionalProperties: false, required: ['answer', 'reason'], properties: { answer: { type: 'string' }, reason: { type: 'string' } } };
+    ? { type: 'object', additionalProperties: false, required: ['allow', 'reason', 'user'], properties: { allow: { type: 'boolean' }, reason: { type: 'string' }, user: { type: 'boolean' } } }
+    : { type: 'object', additionalProperties: false, required: ['answer', 'reason', 'user'], properties: { answer: { type: 'string' }, reason: { type: 'string' }, user: { type: 'boolean' } } };
   try {
     const q = query({
       prompt,

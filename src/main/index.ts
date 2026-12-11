@@ -291,6 +291,8 @@ async function boot() {
   // Worker news worth a turn of its own: the Dispatcher starts one by itself.
   store.on('wake', () => dispatcher.wake());
   store.on('shell-done', () => dispatcher.shellDone());
+  // Away went on or off (main/away.ts): the Dispatcher's limits for turns of its own follow.
+  store.on('away', (on: boolean) => dispatcher.awayChanged(on));
   shellRuns.onRelay((id, text, run) => workers.relayShell(id, text, run));
   onDecisionCreated((d) => {
     // Simple decisions carry their answers as buttons on the notification.

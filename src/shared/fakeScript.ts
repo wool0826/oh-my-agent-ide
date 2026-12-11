@@ -12,7 +12,11 @@ export type FakeStep =
    */
   | { do: 'permission'; command: string; tool?: 'PowerShell'; description?: string }
   /** Asks the user a question with options through the real question path. */
-  | { do: 'ask'; question: string; options: string[] }
+  /**
+   * A question. For the Dispatcher it is a request_decision card: "!" before the question is needs_user, and "*" before
+   * an option makes it the recommended one.
+   */
+  | { do: 'ask'; question: string; options: string[]; recommended?: string; needsUser?: boolean }
   /** Submits a plan for approval. */
   | { do: 'plan'; plan: string }
   /** Writes a file in the working folder. */
@@ -72,8 +76,13 @@ export function parseFakeScript(text: string): FakeStep[] {
       case 'permission': if (arg) out.push(permission(arg)); break;
       case 'pspermission': if (arg) out.push({ ...permission(arg), tool: 'PowerShell' }); break;
       case 'ask': {
-        const [question, ...options] = arg.split('|').map((s) => s.trim()).filter(Boolean);
-        if (question && options.length >= 2) out.push({ do: 'ask', question, options });
+        const [head, ...raw] = arg.split('|').map((s) => s.trim()).filter(Boolean);
+        const question = head?.replace(/^!\s*/, '');
+        const options = raw.map((o) => o.replace(/^\*\s*/, ''));
+        const rec = raw.find((o) => o.startsWith('*'));
+        if (question && options.length >= 2) {
+          out.push({ do: 'ask', question, options, ...(rec ? { recommended: rec.replace(/^\*\s*/, '') } : {}), ...(head.startsWith('!') ? { needsUser: true } : {}) });
+        }
         break;
       }
       case 'plan': if (arg) out.push({ do: 'plan', plan: arg.replace(/\\n/g, '\n') }); break;

@@ -436,6 +436,15 @@ test('a reply held by a usage limit: the answer, when it goes, is filed under th
   assert.deepEqual(replies(), [['Hi.', null], ['T-1 is fine.', 'T-1']]);
 });
 
+test('dispatcher: under "[Away]" it decides ordinary choices itself and keeps request_decision for needs_user', () => {
+  for (const p of [systemPrompt(), systemPrompt(true)]) {
+    assert.match(p, /"\[Away\]" under a message means the user is away/);
+    assert.match(p, /answer it with send_to_worker/);
+    assert.match(p, /with needs_user true/);
+    assert.match(p, /set needs_user false and name recommended/);
+  }
+});
+
 test('dispatcher: a new screen or a change to its structure goes through a mock-up and the user\'s pick first', () => {
   for (const p of [systemPrompt(), systemPrompt(true)]) {
     assert.match(p, /first create a mock-up task: kind other/);

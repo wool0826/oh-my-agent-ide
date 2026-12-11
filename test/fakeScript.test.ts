@@ -70,3 +70,8 @@ test('fakeScript: pspermission asks for its command as PowerShell', () => {
 test('fakeScript: a task message without its script keeps only its own words', () => {
   assert.equal(withoutFakeScript('Publish notes\n@fake result Published https://claude.ai/artifact/abc\n@fake link https://example.com'), 'Publish notes');
 });
+
+test('an ask line marks needs_user with "!" and the recommended option with "*"', () => {
+  assert.deepEqual(parseFakeScript('@fake ask !Force push? | Yes | *No'), [{ do: 'ask', question: 'Force push?', options: ['Yes', 'No'], recommended: 'No', needsUser: true }]);
+  assert.deepEqual(parseFakeScript('@fake ask Pick | A | B'), [{ do: 'ask', question: 'Pick', options: ['A', 'B'] }]);
+});
