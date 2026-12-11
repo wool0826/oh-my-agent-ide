@@ -5,6 +5,7 @@ import { loadSettings, saveSettings, encryptToken, decryptToken, type StoredAcco
 import { log } from './log';
 import { nowIso, uid } from './util';
 import { t } from './i18n';
+import { pinWait, type PinWait } from '../shared/accountPin';
 import { accountWait, chooseAccount, clampUsageMins, isExhausted, limitEnd, liveWindow, nextFreeAtFor, type AccountWait, type UsageClock } from '../shared/usage';
 import { allPaused, isPaused, nextPauseEnd, pauseEnd, pauseFields, type AssignMode } from '../shared/accountPause';
 import { readUnifiedHeaders } from '../shared/usageHeaders';
@@ -175,8 +176,8 @@ class Accounts extends EventEmitter {
   }
 
   /**
-   * Switch an account on, off for an hour, or off. Sessions already on it go on; switched on, work that waited for an
-   * account is tried again ('resumed').
+   * Switch an account on, off for an hour, or off. Switched off, the Workers at work on it move to another account
+   * ('switchedOff', T-0334); switched on, work that waited for an account is tried again ('resumed').
    */
   setAssign(id: string, mode: AssignMode) {
     const a = this.get(id);
@@ -188,6 +189,7 @@ class Accounts extends EventEmitter {
     this.armPause();
     this.emit('changed');
     if (was && mode === 'on') this.emit('resumed');
+    if (!was && mode !== 'on') this.emit('switchedOff', id);
   }
 
   /** Every account is switched off ("Turn all on" in Settings). */
@@ -318,6 +320,20 @@ class Accounts extends EventEmitter {
     log.info('model limit', a.label, family, 'until', limits[family]);
     saveSettings();
     this.emit('changed');
+  }
+
+  /**
+   * Why the account a task is pinned to cannot take it now (shared/accountPin.ts), `gone` when it was removed; null
+   * when it can.
+   */
+  pinWait(id: string, model?: string | null): PinWait | { kind: 'gone' } | null {
+    const a = this.get(id);
+    return a ? pinWait(a, model) : { kind: 'gone' };
+  }
+
+  /** The account's name, or its id when it is gone. */
+  labelOf(id: string | null) {
+    return this.get(id)?.label ?? id ?? '';
   }
 
   /** The account is switched off in Settings now. */

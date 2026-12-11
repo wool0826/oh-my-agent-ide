@@ -2,7 +2,7 @@
 import { query, type CanUseTool, type McpServerConfig, type Options, type PermissionMode, type Query, type SDKMessage, type SDKStatusMessage, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { BOT_DRY_RUN_TOOL } from '../../shared/botBuild';
 import { accounts } from '../accounts';
-import { sessionAccountStep } from '../../shared/accountPause';
+import { accountStep, type MoveWhy } from './accountMove';
 import { familyInLimitText } from '../../shared/modelLimit';
 import { claudeExecutable, pluginPath } from '../runtime';
 import { log } from '../log';
@@ -60,6 +60,8 @@ export interface SessionConfig {
    * failed; false keeps them out. Unset leaves Claude Code's defaults.
    */
   connectors?: boolean;
+  /** The account the session's current task is pinned to (T-0334), read when it takes work or hits a limit: it never moves off it. */
+  pin?: () => string | null;
 }
 
 export interface SessionEvents {
@@ -76,6 +78,8 @@ export interface SessionEvents {
   onSpend?(turn: Spend, session: SessionSpend): void;
   onContext?(tokens: number): void;
   onAccount?(accountId: string | null): void;
+  /** The session moved to another account (T-0334): it resumes there. */
+  onMove?(from: string | null, to: string, why: MoveWhy): void;
   onStatus?(status: 'busy' | 'idle' | 'error', text: string): void;
   /** The number of background subagents/workflows (n) or shells/monitors (shells) still running changed (between turns too). */
   onBackground?(n: number, shells: number): void;
@@ -150,6 +154,8 @@ export class AgentSession {
   /** Sent after interrupt(), before the stopped turn ended: kept when the queue is dropped. */
   private afterStop: string[] = [];
   private failingOver = false;
+  /** Its account was switched off during this turn (relocate): the turn was interrupted to resume on another account. */
+  private relocating = false;
   /** A compaction in progress, with the context size it started from. */
   private compacting: { from: number } | null = null;
   /**
@@ -198,30 +204,39 @@ export class AgentSession {
   }
 
   /**
-   * Before the session (re)starts or takes work, move it off an account a usage limit holds or the user switched off
-   * (shared/accountPause.ts). `begun`: the work is a task already under way, which may go on where it is.
+   * Before the session (re)starts or takes work, move it off an account a usage limit holds or the user switched off,
+   * or onto the account its task is pinned to (agents/accountMove.ts). `begun`: the work is a task already under way.
    * False when it cannot go on now.
    */
   ready(begun = true): boolean {
     this.followModel();
-    const model = this.cfg.model;
-    const id = this.cfg.accountId;
-    // Past the usage warning with "Switch accounts before the limit" on, the account counts as switched off (T-0180).
-    const early = accounts.leaveEarly(id);
-    const step = sessionAccountStep({ free: accounts.isFree(id, model) && !early, live: !!this.q, busy: this.busy, paused: accounts.isPausedId(id) || early, otherFree: accounts.hasFree('claude', id, model), begun });
-    if (step !== 'move') return step === 'keep';
-    const next = accounts.pick(id, 'claude', model);
-    if (!next) return false;
+    const r = accountStep({ id: this.cfg.accountId, live: !!this.q, busy: this.busy, model: this.cfg.model, provider: 'claude', pin: this.cfg.pin?.() ?? null, begun });
+    if (r.step !== 'move') return r.step === 'keep';
+    const from = this.cfg.accountId;
     if (this.q) {
       // Between turns: the process ends here and the same session resumes on the other account with the next message.
-      log.info(`[${this.cfg.label}] account ${id} is ${early ? 'past the usage warning' : 'switched off'}; moving to ${next.id}`);
+      log.info(`[${this.cfg.label}] account ${from} (${r.why}); moving to ${r.to}`);
       this.input?.close();
       try { this.q.close(); } catch { /* ignore */ }
       this.q = null;
       this.input = null;
     }
-    this.cfg.accountId = next.id;
+    this.cfg.accountId = r.to;
+    this.ev.onMove?.(from, r.to, r.why);
     return true;
+  }
+
+  /**
+   * Its account was switched off (T-0334). A turn in progress is interrupted, and its end resumes the same session on
+   * another account the way a usage limit does (failover), or waits for one. Between turns nothing happens now: the
+   * next message moves it (ready). A compaction under way is left to end first.
+   */
+  relocate() {
+    if (!this.busy || !this.q || this.closed || this.failingOver || this.heldForCompact || this.compacting) return;
+    log.info(`[${this.cfg.label}] account ${this.cfg.accountId} switched off; interrupting the turn to move it`);
+    this.relocating = true;
+    // Not interrupted (the turn had already finished): an unrelated error of a later end is not taken for the move.
+    void this.q.interrupt().catch(() => { this.relocating = false; });
   }
 
   start() {
@@ -529,11 +544,18 @@ export class AgentSession {
         const userStop = this.interrupted;
         const stopped = userStop || ABORTED.has((m as any).terminal_reason);
         const limitHit = this.limitHit;
+        const relocating = this.relocating;
         this.interrupted = false;
         this.limitHit = false;
+        this.relocating = false;
         if (isError && !stopped && (limitHit || (m as any).api_error_status === 429 || LIMIT_RE.test(text))) {
           this.markLimit(text);
           void this.failover();
+          return;
+        }
+        // Cut off because its account was switched off: the turn goes on elsewhere, so it is no turn end.
+        if (relocating && !userStop && (stopped || isError)) {
+          void this.failover(false, 'off');
           return;
         }
         let queued = ((m as any).queued_turn_count ?? 0) > 0;
@@ -643,15 +665,19 @@ export class AgentSession {
     this.input = null;
   }
 
-  /** The current account hit its limit: resume the same session on another account. compact: retry the /compact the limit stopped. */
-  private async failover(compact = false) {
+  /**
+   * The current account hit its limit, or was switched off (`why`): resume the same session on another account.
+   * compact: retry the /compact the limit stopped. A task pinned to its account (T-0334) never moves: it waits.
+   */
+  private async failover(compact = false, why: 'limit' | 'off' = 'limit') {
     if (this.failingOver || this.closed) return;
     this.failingOver = true;
     try {
       const old = this.cfg.accountId;
+      const pinned = !!this.cfg.pin?.();
       // Another account with room for this model; else, when only the model's own limit holds it, another model.
-      let next = accounts.pick(old, 'claude', this.cfg.model);
-      if (!next) {
+      let next = pinned ? null : accounts.pick(old, 'claude', this.cfg.model);
+      if (!next && !pinned) {
         this.followModel();
         if (this.cfg.model !== this.wanted) next = accounts.pick(undefined, 'claude', this.cfg.model);
       }
@@ -659,7 +685,7 @@ export class AgentSession {
       try { this.q?.close(); } catch { /* ignore */ }
       this.q = null;
       if (!next) {
-        // Every account is held by a limit: the owner picks this up again when the first one resets.
+        // Every account is held by a limit or off, or the pinned one is: the owner picks this up again when it can.
         this.busy = false;
         this.ev.onStatus?.('idle', '');
         // A failed compaction cut nothing off: it is tried again after a later turn, or by Claude Code mid-turn.
@@ -668,15 +694,18 @@ export class AgentSession {
         if (!compact || held.length) this.ev.onLimited?.(held);
         return;
       }
-      log.info(`[${this.cfg.label}] failover ${old} -> ${next.id}`);
+      log.info(`[${this.cfg.label}] failover (${why}) ${old} -> ${next.id}`);
       this.cfg.accountId = next.id;
+      if (next.id !== old) this.ev.onMove?.(old, next.id, why);
       this.start();
       if (compact) return this.requestCompact();
       // The continued work should be visible, so this is not an internal turn.
       this.busy = true;
       this.input!.push(userMsg(next.id === old
         ? 'This session was switched to another model because of a usage limit. Continue the work where you left off.'
-        : 'This session was resumed on another account because of a usage limit. Continue the work where you left off.'));
+        : why === 'off'
+          ? 'This session was resumed on another account because its account was switched off. Continue the work where you left off.'
+          : 'This session was resumed on another account because of a usage limit. Continue the work where you left off.'));
     } finally {
       this.failingOver = false;
     }

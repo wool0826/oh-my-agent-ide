@@ -686,3 +686,45 @@ flow('the Changes tab marks files as seen, folds them, steps through them by key
   await app.until("!!document.querySelector('#ws-diff .df-b.s')", 'side by side again when wide');
   await app.evaluate("localStorage.removeItem('oma.diffLayout'); return 1;");
 });
+
+{
+  // Two accounts (T-0334): a Worker opens on the one with less use, TEAM-A.
+  const at = (mins) => new Date(Date.now() + mins * 60_000).toISOString();
+  const win = (utilization) => ({ utilization, resetsAt: at(120) });
+  const acc = (id, label, use, x = {}) => ({ id, label, kind: 'token', plan: 'team', provider: 'claude', tokenEnc: '', planLabel: null, windowMins: null, usageSource: 'probe', limitedUntil: null, lastAssignedAt: null, lastError: null, usageBackoffUntil: null, usageUpdatedAt: at(-2), fiveHour: win(use), sevenDay: win(use), paused: false, pausedUntil: null, ...x });
+  const assign = (id, mode) => `await window.ide.call('account:assign', '${id}', '${mode}'); return 1;`;
+  const running = "const s = await window.ide.call('state'); return s.tasks[0]?.status === 'running' && s.workers[0]?.status === 'running' && s;";
+  const done = "const s = await window.ide.call('state'); return s.tasks[0]?.status === 'done' && s;";
+  const moved = (wid) => `return (await window.ide.call('worker:log', '${wid}')).items.some((x) => x.text === 'Account TEAM-A → TEAM-B · switched off');`;
+
+  flow('an account switched off under a running Worker: it moves to the account that is on and finishes the same task there', { settings: { accounts: [acc('a', 'TEAM-A', 10), acc('b', 'TEAM-B', 40)] } }, async (app) => {
+    await app.say('@fake task - Long job\n@@fake wait 60000');
+    const wid = (await app.until(running, 'the Worker at work')).workers[0].id;
+    await app.evaluate(assign('a', 'off'));
+    const s = await app.until(done, 'the task finished after the move');
+    assert.deepEqual([s.workers.length, s.tasks[0].workerId, s.workers[0].accountId], [1, wid, 'b']);
+    await app.until(moved(wid), 'the move in the Worker log');
+  });
+
+  flow('a task pinned to an account that is off waits for that one, not the one that is on, and starts there when it is switched on', { settings: { accounts: [acc('a', 'TEAM-A', 10), acc('b', 'TEAM-B', 40, { paused: true })] } }, async (app) => {
+    await app.say('@fake task - account=team-b Pinned job');
+    await app.until("document.querySelector('#side').innerText.includes('when TEAM-B is switched on')", 'the queue row waiting for TEAM-B');
+    let s = await app.state();
+    assert.deepEqual([s.tasks[0].status, s.tasks[0].workerId, s.tasks[0].account], ['queued', null, 'b']);
+    await app.evaluate(assign('b', 'on'));
+    s = await app.until(done, 'the pinned task done');
+    assert.equal(s.workers.find((w) => w.id === s.tasks[0].workerId).accountId, 'b');
+  });
+
+  flow('with every account off, the work of the one switched off waits, and goes on when another is switched on', { settings: { accounts: [acc('a', 'TEAM-A', 10), acc('b', 'TEAM-B', 40, { paused: true })] } }, async (app) => {
+    await app.say('@fake task - Long job\n@@fake wait 60000');
+    const wid = (await app.until(running, 'the Worker at work')).workers[0].id;
+    await app.evaluate(assign('a', 'off'));
+    await app.until("const s = await window.ide.call('state'); return s.tasks[0].status === 'queued' && s.tasks[0].queueReason === 'limit';", 'the task waiting for an account');
+    await app.until("document.querySelector('#side').innerText.includes('waiting for an account')", 'the queue row waiting for an account');
+    await app.evaluate(assign('b', 'on'));
+    const s = await app.until(done, 'the task finished on TEAM-B');
+    assert.deepEqual([s.tasks[0].workerId, s.workers[0].accountId], [wid, 'b']);
+    await app.until(moved(wid), 'the move in the Worker log');
+  });
+}

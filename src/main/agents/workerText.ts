@@ -5,7 +5,7 @@ import { type Task } from '../../shared/types';
 
 export const RESUME_MSG = 'The app restarted and interrupted your work. Continue the task where you left off.';
 
-export const LIMIT_RESET_MSG = 'The usage limit has reset. Continue the task where you left off.';
+export const LIMIT_RESET_MSG = 'An account can take the work again (a usage limit reset, or an account was switched on). Continue the task where you left off.';
 
 export const SLOT_FREE_MSG = 'Continue the task where you left off.';
 

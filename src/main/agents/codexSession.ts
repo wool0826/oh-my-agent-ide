@@ -58,6 +58,8 @@ export class CodexSession {
   sessionId: string | null;
   contextTokens = 0;
   busy = false;
+  /** Its account was switched off during this turn (relocate). */
+  private relocating = false;
   closed = false;
   /** Codex is not compacted before a new task (shared/routing.ts compactsBeforeTask). */
   readonly compactingForTask = false;
@@ -87,11 +89,20 @@ export class CodexSession {
 
   /**
    * False while the account's usage limit holds it: a Codex thread stays with the account that started it. Switched
-   * off in Settings, a thread goes on only with work already begun (`begun`); a new task waits.
+   * off in Settings, it waits until the account is on again, work already begun too (T-0334).
    */
-  ready(begun = true): boolean {
-    if (this.attached && (begun || !accounts.isPausedId(this.cfg.accountId))) return true;
+  ready(_begun = true): boolean {
+    if (accounts.isPausedId(this.cfg.accountId)) return false;
+    if (this.attached) return true;
     return accounts.isFree(this.cfg.accountId);
+  }
+
+  /** Its account was switched off (T-0334): a thread cannot move, so a turn in progress stops and waits for it to come back. */
+  relocate() {
+    if (!this.busy || !this.turnId || this.closed) return;
+    log.info(`[${this.cfg.label}] account ${this.cfg.accountId} switched off; interrupting the turn to wait for it`);
+    this.relocating = true;
+    void this.interrupt();
   }
 
   send(text: string) {
@@ -295,9 +306,19 @@ export class CodexSession {
     const spent = this.meter.take(usageSpend(this.usageTotal));
     if (spent && this.sessionId && this.meter.total) this.ev.onSpend?.(spent, { sessionId: this.sessionId, total: this.meter.total });
     if (this.compacting) this.endCompact();
+    // Read before the limit branch, so a switch-off never stays set for the next turn.
+    const relocating = this.relocating;
+    this.relocating = false;
     if (turn.status === 'failed' && isUsageLimit(err?.info)) {
       // The plan's allowance is used up. The thread belongs to this account, so the owner continues it after the reset.
       accounts.markLimited(this.cfg.accountId);
+      this.busy = false;
+      this.ev.onStatus?.('idle', '');
+      this.ev.onLimited?.();
+      return;
+    }
+    // Interrupted because its account was switched off: it waits for the account like a limit, with no turn end.
+    if (relocating && turn.status !== 'completed') {
       this.busy = false;
       this.ev.onStatus?.('idle', '');
       this.ev.onLimited?.();

@@ -17,8 +17,10 @@ import { modelLabel as labelFor } from '../../shared/models';
 import { ensureWorktree, ghEnv } from '../repos';
 import { t } from '../i18n';
 import { ensureDir, nowIso, oneLine } from '../util';
+import { log } from '../log';
 import { artifactCommentLine } from '../../shared/artifactComment';
-import type { ShellRelayLog, Task, Worker } from '../../shared/types';
+import type { Provider, ShellRelayLog, Task, Worker } from '../../shared/types';
+import type { MoveWhy } from './accountMove';
 import { currentTask, openTask } from '../../shared/currentTask';
 import { FakeSession } from './fakeSession';
 import { fakeMode } from '../fake';
@@ -167,18 +169,22 @@ export class WorkerManager {
     const existing = this.sessions.get(w.id);
     const task = this.currentTask(w);
     if (existing && !existing.closed) return existing.ready(!!task && taskStarted(w, task)) ? existing : null;
-    // Fake agent mode: a scripted session with the Worker's real permission, question and plan handler. No account.
+    // The Worker's model decides whose agent runs it, and so which accounts can carry it.
+    const provider = providerOf(w.model, cachedModels().models);
+    // The account the task is pinned to (T-0334), read again whenever the session takes work.
+    const pin = () => this.currentTask(w)?.account ?? null;
+    // Fake agent mode: a scripted session with the Worker's real permission, question and plan handler. No account,
+    // unless the test registered some: then it is placed and moved the way a real session is.
     if (fakeMode()) {
-      const fake = new FakeSession({ label: w.id, model: w.model, cwd: w.cwd, accountId: null, resume: w.sessionId, steps: (op) => this.steps(w, op), carry: () => carry.carryBack(this, w, 'compact'), bot: this.botTools(w), canUseTool: permissions.permissionHandler(this, w), permissionMode: needsPlan(this.currentTask(w)) ? 'plan' : 'auto' }, this.sessionEvents(w));
+      const acc = accounts.list().length ? this.openOn(w, provider, w.model, pin()) : null;
+      if (accounts.list().length && !acc) return null;
+      const fake = new FakeSession({ label: w.id, model: w.model, cwd: w.cwd, accountId: acc?.id ?? null, pin, resume: w.sessionId, steps: (op) => this.steps(w, op), carry: () => carry.carryBack(this, w, 'compact'), bot: this.botTools(w), canUseTool: permissions.permissionHandler(this, w), permissionMode: needsPlan(this.currentTask(w)) ? 'plan' : 'auto' }, this.sessionEvents(w));
       this.sessions.set(w.id, fake);
       return fake;
     }
-    // The Worker's model decides whose agent runs it, and so which accounts can carry it.
-    const provider = providerOf(w.model, cachedModels().models);
-    const own = accounts.get(w.accountId);
     // A model held by its own weekly limit on every account runs as another one (T-0310); the session does the same.
     const model = accounts.modelFor(w.model);
-    const acc = own && own.provider === provider && accounts.isFree(own.id, model) ? own : accounts.pick(undefined, provider, model);
+    const acc = this.openOn(w, provider, model, pin());
     if (!acc) return null;
     const memDir = workerMemoryDir(w);
     // A repository Worker saves a task's files outside its worktree (decision 321): that folder is its to write too.
@@ -233,6 +239,7 @@ export class WorkerManager {
       contextWindow: WORKER_CONTEXT_WINDOW,
       compactInstructions: WORKER_COMPACT,
       accountId: acc.id,
+      pin,
       resume: w.sessionId,
       spent: w.sessionSpend,
       settingSources: w.repo ? ['project', 'local'] : [],
@@ -248,11 +255,43 @@ export class WorkerManager {
     return s;
   }
 
+  /**
+   * The account a new session opens on: the one its task is pinned to while that is free; else the Worker's own while
+   * free, else the freest. Opened elsewhere than the Worker was, it has moved, and its log says so. Null: none can.
+   */
+  private openOn(w: Worker, provider: Provider, model: string, pin: string | null) {
+    const own = accounts.get(w.accountId);
+    const acc = pin
+      ? (accounts.isFree(pin, model) ? accounts.get(pin) : null)
+      : own && own.provider === provider && accounts.isFree(own.id, model) ? own : accounts.pick(undefined, provider, model);
+    if (acc && own && own.id !== acc.id && own.provider === acc.provider) this.moved(w, own.id, acc.id, pin ? 'pin' : accounts.isPausedId(own.id) ? 'off' : 'limit');
+    return acc;
+  }
+
+  /** A Worker's session moved to another account: a line in its log says from where, to where and why. */
+  private moved(w: Worker, from: string | null, to: string, why: MoveWhy) {
+    store.log(w.id, 'event', t('log.accountMoved', { from: accounts.labelOf(from), to: accounts.labelOf(to), why: t(`log.moveWhy.${why}`) }));
+  }
+
+  /**
+   * An account was switched off (T-0334): each Worker at work on it moves to another account and goes on, the way a
+   * usage limit moves it (the session's relocate); a task pinned to it, a Codex thread, or no free account: it waits
+   * until it can go on. Workers between turns move with their next message.
+   */
+  accountOff(id: string) {
+    for (const [wid, s] of this.sessions) {
+      if (s.closed || s.accountId !== id || !s.busy) continue;
+      log.info(`[${wid}] its account was switched off`);
+      s.relocate();
+    }
+  }
+
   /** What a Worker's session reports, whichever agent runs it. */
   private sessionEvents(w: Worker): SessionEvents {
     return {
       onInit: (sid) => { w.sessionId = sid; store.changed(); },
       onAccount: (id) => { w.accountId = id; store.changed(); },
+      onMove: (from, to, why) => this.moved(w, from, to, why),
       onText: (text) => {
         store.log(w.id, 'worker', text);
         if (text.trim()) this.said.set(w.id, text);
@@ -400,7 +439,7 @@ export class WorkerManager {
   enqueue(task: Task, how: 'blocked' | 'slot' | 'limit') { return queue.enqueue(this, task, how); }
   unassigned(task: Task, msg: string) { return queue.unassigned(this, task, msg); }
   slotFree() { return queue.slotFree(this); }
-  accountFree(model: string) { return queue.accountFree(model); }
+  accountFree(model: string, account?: string | null) { return queue.accountFree(model, account); }
   onPrSettled(doneTask: Task, merged: boolean) { return queue.onPrSettled(this, doneTask, merged); }
   sweepWaiting(now?: number) { return queue.sweepWaiting(this, now); }
   sweepStalled(now?: number) { return queue.sweepStalled(this, now); }
