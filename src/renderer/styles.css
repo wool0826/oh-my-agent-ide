@@ -622,7 +622,7 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 
 /* The list over a composer (ui/cpop.ts): prompt history, saved prompts, mentions. The text field keeps the focus; the
    row chosen is a filled row, as in the palette. Opaque, since it sits inside the composer's own blur. */
-.cpop { position: absolute; left: var(--space-8); bottom: calc(100% + var(--space-6)); z-index: var(--z-composer); width: min(380px, calc(100% - var(--space-16))); max-height: min(360px, 50vh); display: flex; flex-direction: column; padding: var(--space-4); box-sizing: border-box; --pop-from: 2px; animation: pop-in var(--dur-fast) var(--ease-out); cursor: default; }
+.cpop { position: absolute; left: var(--space-8); bottom: calc(100% + var(--tray-at, 0px) + var(--space-6)); z-index: var(--z-composer); width: min(380px, calc(100% - var(--space-16))); max-height: min(360px, 50vh); display: flex; flex-direction: column; padding: var(--space-4); box-sizing: border-box; --pop-from: 2px; animation: pop-in var(--dur-fast) var(--ease-out); cursor: default; }
 .cpop-l { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; }
 .cpop-h { flex: none; display: flex; align-items: center; gap: var(--space-6); padding: var(--space-6) var(--space-8) var(--space-2); font-size: var(--fs-caption2); color: var(--text-tertiary); }
 .cpop-h .gap { flex: 1; }

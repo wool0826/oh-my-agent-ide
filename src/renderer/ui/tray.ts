@@ -225,6 +225,7 @@ export function floatTray(form: HTMLElement) {
     const follow = !!thread && following(threadView(thread));
     // Folded from its full height (not opened folded, which moves nothing): a following thread shows its last message
     // above the head. Opened again or gone, the room goes; the composer's own height keeps a following thread at its end.
+    // The fold is read from the height drop in one frame: folding drops `.sized` and has no height transition.
     const fold = r > room && was > r;
     const grew = h !== composer;
     room = r;

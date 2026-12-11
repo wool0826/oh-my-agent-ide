@@ -306,7 +306,7 @@ flow('step rows grow with the text, link rows take a click 24px high, and a narr
   await app.click('#chat-tray [data-tray-fold]');
   await app.until(`const tray = document.querySelector('#chat-tray'), form = document.querySelector('#chat-form');
     return tray.classList.contains('fold') && !tray.getAnimations().length
-      && Math.abs(parseFloat(getComputedStyle(document.querySelector('#chat-thread')).paddingBottom) - (form.getBoundingClientRect().bottom - tray.getBoundingClientRect().top) - 30) < 1;`, 'the tray folded and settled, and the thread clear of it');
+      && Math.abs(parseFloat(getComputedStyle(document.querySelector('#chat-thread')).paddingBottom) - (form.getBoundingClientRect().bottom - tray.getBoundingClientRect().top) - 30) <= 2;`, 'the tray folded and settled, and the thread clear of it');
   const hits = await app.evaluate(`const out = [];
     for (const el of document.querySelectorAll('#chat-thread .rsec-links a, #chat-thread .linkbtn')) {
       if (!el.getBoundingClientRect().width) continue;

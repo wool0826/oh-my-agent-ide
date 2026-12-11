@@ -238,6 +238,12 @@ flow('the tray is a popup over the conversation: the thread keeps its box and sc
     assert.ok(surf.cards.length > 0);
   }
   await app.evaluate("document.documentElement.dataset.theme = 'dark'; return 1;");
+  // The composer's own popup ("/", "@", history) opens above the tray, not over its cards.
+  await app.evaluate("const i = document.querySelector('#chat-input'); i.focus(); i.value = '/'; i.setSelectionRange(1, 1); i.dispatchEvent(new Event('input', { bubbles: true })); return 1;");
+  await app.until(`const p = document.querySelector('#cpop-chat'); return !!p && !p.getAnimations().length && p.getBoundingClientRect().bottom <= document.querySelector('${T}').getBoundingClientRect().top;`, 'the slash list above the tray');
+  await app.key('Escape', 'Escape', 27);
+  await app.evaluate("const i = document.querySelector('#chat-input'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); return 1;");
+  await app.until(`!document.querySelector('#cpop-chat') && document.querySelector('${T}').classList.contains('open')`, 'the slash list closed, the tray still open');
   // Folded to read what it covers: the thread keeps its box and keeps room for the head only, its last message coming
   // up to just above the head.
   const boxOf = (l) => l.split(',').slice(0, 4).join();
