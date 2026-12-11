@@ -51,6 +51,8 @@ export interface SessionConfig {
   compactAt?: () => number;
   /** What the app's /compact asks the summary to keep (see shared/compactInstructions). */
   compactInstructions?: string;
+  /** The window Claude Code compacts by itself in (autoCompactWindow). Default CONTEXT_WINDOW; Workers run in WORKER_CONTEXT_WINDOW. */
+  contextWindow?: number;
   /** Extra environment for this session's Claude Code process, over the account's. */
   env?: NodeJS.ProcessEnv;
   /**
@@ -109,9 +111,9 @@ const REPORT_RE = /^\s*(?:RESULT|BLOCKED):/im;
 
 /** The session's flag settings plus the app's context window, so Claude Code compacts by itself before reaching it. */
 /** A settings file path (a string) is passed as is: neither the context window nor the connector switch is added. */
-export function sessionSettings(settings: Options['settings'], connectors?: boolean): Options['settings'] {
+export function sessionSettings(settings: Options['settings'], connectors?: boolean, window = CONTEXT_WINDOW): Options['settings'] {
   if (typeof settings === 'string') return settings;
-  return { ...(connectors === undefined ? {} : connectorSettings(connectors)), ...settings, autoCompactWindow: CONTEXT_WINDOW };
+  return { ...(connectors === undefined ? {} : connectorSettings(connectors)), ...settings, autoCompactWindow: window };
 }
 
 /**
@@ -250,7 +252,7 @@ export class AgentSession {
       additionalDirectories: this.cfg.additionalDirectories,
       hooks: this.cfg.hooks,
       tools: this.cfg.tools,
-      settings: sessionSettings(this.cfg.settings, this.cfg.connectors),
+      settings: sessionSettings(this.cfg.settings, this.cfg.connectors, this.cfg.contextWindow),
       agents: this.cfg.agents,
       resume: this.sessionId ?? undefined,
       pathToClaudeCodeExecutable: claudeExecutable(),
@@ -303,6 +305,9 @@ export class AgentSession {
   }
 
   private heldForCompact: string[] | null = null;
+
+  /** The compaction under way was asked for by compactFirst, before a new task: the next message is that task's. */
+  get compactingForTask() { return this.heldForCompact !== null; }
 
   /** What compactFirst held, now that its compaction is over. */
   private takeHeld() {

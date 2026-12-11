@@ -21,6 +21,10 @@ export type FakeStep =
   | { do: 'commit'; message: string }
   | { do: 'wait'; ms: number }
   | { do: 'tokens'; n: number }
+  /** Worker only: Claude Code compacts the conversation by itself in the middle of the turn (the task's record goes back after it). */
+  | { do: 'compact' }
+  /** The turn ends without a report, as one that waits for background work does: the task stays open. */
+  | { do: 'silent' }
   /** Worker only: declares its plan (set_steps), labels split by "|". */
   | { do: 'steps'; steps: string[] }
   /** Worker only: marks step n done (step_done). */
@@ -81,6 +85,8 @@ export function parseFakeScript(text: string): FakeStep[] {
       case 'commit': out.push({ do: 'commit', message: arg || 'Fake change' }); break;
       case 'wait': out.push({ do: 'wait', ms: Math.min(60_000, Math.max(0, Number(arg) || 0)) }); break;
       case 'tokens': out.push({ do: 'tokens', n: Math.max(0, Number(arg) || 0) }); break;
+      case 'compact': out.push({ do: 'compact' }); break;
+      case 'silent': out.push({ do: 'silent' }); break;
       case 'steps': {
         const steps = arg.split('|').map((s) => s.trim()).filter(Boolean);
         if (steps.length) out.push({ do: 'steps', steps });

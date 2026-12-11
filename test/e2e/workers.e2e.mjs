@@ -437,6 +437,23 @@ flow('a follow-up chained after the running task on the same Worker does not hid
   await app.until("const r = document.querySelector('#side .row[data-id=\"W-01\"]'); return r?.querySelector('.t b')?.textContent === 'T-1 title' && !!r.querySelector('.stp');", 'the W-01 row names T-1 and draws its Stepper');
 });
 
+flow('T-0337: a Worker compacted in the middle of its task keeps its row and steps after its turn ends, and gets its task record back', {}, async (app) => {
+  // The Worker plans, marks a step, is compacted by Claude Code mid-turn, then ends the turn to wait: its task stays open.
+  // The window gets the state a moment later than main has it: the checks below wait for the push of the idle Worker.
+  await app.evaluate("window.__wkPushed = {}; window.ide.onState((m) => { const ws = m.kind === 'full' ? m.state.workers : m.changes.lists.workers?.put ?? m.changes.set.workers ?? []; for (const w of ws) window.__wkPushed[w.id] = w.status; }); return 1;");
+  await app.say('@fake task - Keep steps\n@@fake steps Find | Fix | Check\n@@fake step 1\n@@fake tokens 300000\n@@fake compact\n@@fake silent');
+  const s = await app.until("return window.ide.call('state').then((s) => { const x = s.tasks.find((t) => t.title === 'Keep steps'); const w = x && s.workers.find((v) => v.id === x.workerId); return w?.status === 'idle' && x.status === 'running' && w.contextTokens === 75000 && s; });", 'the Worker idle on its open task after the compaction');
+  const x = task(s, 'Keep steps');
+  assert.deepEqual(x.steps.map((st) => !!st.doneAt), [true, false, false]);
+  await app.until(`window.__wkPushed['${x.workerId}'] === 'idle'`, 'the window told the Worker is idle');
+  // Still under Running, with its Stepper on step 2, in the sidebar and in the Worker list.
+  await app.until(`const r = document.querySelector('#side .rg .row[data-id="${x.workerId}"]'); return !!r?.querySelector('.stp') && r.innerText.includes('2/3 · Fix');`, 'its running row with the Stepper at step 2');
+  await app.click('button[data-v="worker"]');
+  await app.until("document.querySelector('#wk-list .wrow')?.innerText.includes('2/3 · Fix')", 'the Worker list row at step 2');
+  const log = await app.workerLog(x.workerId);
+  assert.match(log, /Compacted the conversation \(300K → 75K\)\.\nTask record given back \(T-\d+, steps 1\/3\)\./);
+});
+
 flow('a running row shows a card with its whole title, its steps and what it does now, by hover or keyboard, and Esc closes it', {}, async (app) => {
   const long = 'Lay out the left sidebar below a top strip, keep the traffic lights clear on macOS and check every narrow width';
   await app.say(`@fake task - ${long}\n@@fake steps Reproduce | Fix the wait | Run e2e | Open PR\n@@fake step 1\n@@fake step 2\n@@fake tool gh pr checks 212 --watch\n@@fake wait 60000`);

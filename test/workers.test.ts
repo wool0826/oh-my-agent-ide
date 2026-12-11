@@ -13,6 +13,7 @@ import { AgentSession } from '../src/main/agents/session';
 import { store } from '../src/main/store';
 import { loadSettings } from '../src/main/settings';
 import { paths } from '../src/main/paths';
+import { carryFile, readCarry } from '../src/main/agents/workers/carry';
 import { answer } from '../src/main/decisions';
 import type { CanUseTool } from '@anthropic-ai/claude-agent-sdk';
 import { ALLOW, ALLOW_TASK, DENY, type Task, type Worker } from '../src/shared/types';
@@ -223,6 +224,23 @@ test('on restart, saved state that disagrees is settled: running on a queued tas
   assert.equal(sent.get(b.id), undefined);
   assert.deepEqual([c.status, tc.status], ['running', 'running']);
   assert.match(sent.get(c.id)![0], /usage limit has reset/);
+});
+
+test("T-0337: on restart the interrupted task is resumed with its record, and steps the saved state missed come back", () => {
+  const w = addWorker({ status: 'running', sessionId: 'sa' });
+  const x = addTask(w, { status: 'running', branch: 'agent/t-r', steps: [{ title: 'Read', doneAt: null }, { title: 'Fix', doneAt: null }] });
+  // The record has step 1 done; the app stopped before the state with it was saved.
+  workers.steps(w, { kind: 'done', step: 1 });
+  assert.equal(readCarry(w.id)?.steps[0].doneAt !== null, true);
+  x.steps![0].doneAt = null;
+  workers.resumeAfterRestart();
+  assert.notEqual(x.steps![0].doneAt, null);
+  const msg = sent.get(w.id)![0];
+  assert.match(msg, /^The app restarted/);
+  assert.match(msg, new RegExp(`\\[Task record\\] This is the app's record of ${x.id}`));
+  assert.match(msg, /Branch: agent\/t-r/);
+  assert.match(msg, /1\. \[done\] Read\n {2}2\. \[now\] Fix/);
+  fs.rmSync(carryFile(w.id), { force: true });
 });
 
 test('on restart while every account is limited, no Worker is left running', () => {
