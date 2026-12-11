@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { pendingCleanups, resumeCiQuestion, settle } from '../src/main/prmonitor';
+import { execFileSync } from 'node:child_process';
+import { checkPrs, cleanUpLeft, mergeNow, pendingCleanups, resumeCiQuestion, roundFailures, settle } from '../src/main/prmonitor';
+import { parsePrUrl } from '../src/shared/prPoll';
 import { workers } from '../src/main/agents/workers';
 import { answer } from '../src/main/decisions';
 import { store } from '../src/main/store';
@@ -142,4 +144,108 @@ test('prmonitor: a CI question left open at a restart is waited for again, and k
   assert.equal(sent[0][1], 'ci');
   assert.match(sent[0][2], /Checks still fail on https:\/\/github.com\/o\/r\/pull\/41: build, lint/);
   assert.equal(x.ciFixAttempts, 1);
+});
+
+/** Like the app: origin (bare), the registered checkout, and the Worker's worktree on the task branch, pushed. */
+function gitFixture(branch: string) {
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8' });
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-settle-'));
+  const origin = path.join(root, 'origin.git');
+  const repo = path.join(root, 'repo');
+  const wt = path.join(root, 'wt');
+  git(root, 'init', '-q', '--bare', '-b', 'main', origin);
+  git(root, 'clone', '-q', origin, repo);
+  fs.writeFileSync(path.join(repo, 'a.txt'), 'one\n');
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-q', '-m', 'init');
+  git(repo, 'push', '-q', 'origin', 'HEAD:main');
+  git(repo, 'fetch', '-q', 'origin');
+  git(repo, 'worktree', 'add', '-q', '-b', branch, wt, 'origin/main');
+  fs.writeFileSync(path.join(wt, 'b.txt'), 'two\n');
+  git(wt, 'add', '.');
+  git(wt, 'commit', '-q', '-m', 'work');
+  git(wt, 'push', '-q', 'origin', branch);
+  const has = (b: string) => git(repo, 'branch', '--list', b).trim() !== '';
+  return { git, repo, wt, has };
+}
+
+for (const late of [true, false]) {
+  test(`prmonitor: a branch whose cleanup waited for the Worker's turn is ${late ? 'kept when the turn committed after the merge' : 'deleted when the turn added nothing'}`, async () => {
+    const id = late ? 'W-41' : 'W-42';
+    const name = late ? 'late' : 'quiet';
+    const branch = `agent/t-${name}`;
+    const g = gitFixture(branch);
+    store.data.repos.push({ name, url: '', path: g.repo, description: '', defaultBranch: 'main', addedAt: now });
+    store.data.workers.push({
+      id, title: 'Worker', model: 'claude-opus-5-5', accountId: null, sessionId: null, cwd: g.wt, repo: name,
+      status: 'running', statusText: '', contextTokens: 0, taskIds: [], createdAt: now, lastActiveAt: now, knowledge: '',
+    });
+    const url = `https://github.com/o/r/pull/${late ? 51 : 52}`;
+    const x = addTask({ workerId: id, repo: name, branch, prUrl: url, prState: 'OPEN' });
+    const fixing = addTask({ workerId: id, repo: name, status: 'running', branch: null });
+    store.worker(id)!.taskIds.push(x.id, fixing.id);
+    await settle(onPr(url), 'MERGED', branch);
+    assert.ok(pendingCleanups().includes(branch));
+    // The review fix the turn was making lands after the merge.
+    if (late) {
+      fs.writeFileSync(path.join(g.wt, 'c.txt'), 'fix\n');
+      g.git(g.wt, 'add', '.');
+      g.git(g.wt, 'commit', '-q', '-m', 'late fix');
+    }
+    fixing.status = 'done';
+    const updates = store.data.pendingUpdates.length;
+    await cleanUpLeft();
+    assert.equal(pendingCleanups().includes(branch), false);
+    assert.equal(g.has(branch), late);
+    const said = store.data.pendingUpdates.slice(updates).join('\n');
+    if (late) assert.ok(said.includes(`${id} added 1 commit(s) to ${branch} after the PR of ${x.id} was merged`), said);
+    else assert.equal(said, '');
+  });
+}
+
+test('prmonitor: a PR taken out of the merge queue while gh reads its repository is not merged (T-0322)', async () => {
+  const dir = fs.mkdtempSync(path.join(tmp, 'gh-'));
+  const stub = path.join(dir, 'gh.mjs');
+  // gh as a script: it notes each command it runs.
+  fs.writeFileSync(stub, [
+    "import fs from 'node:fs';",
+    "import path from 'node:path';",
+    `fs.appendFileSync(path.join(${JSON.stringify(dir)}, 'calls.txt'), process.argv.slice(2, 4).join(' ') + String.fromCharCode(10));`,
+    "if (process.argv[2] === 'repo') process.stdout.write('{\"squashMergeAllowed\":true}');",
+  ].join('\n'));
+  const was = process.env.OMA_GH_STUB;
+  process.env.OMA_GH_STUB = stub;
+  try {
+    const url = 'https://github.com/o/r/pull/7';
+    const calls = () => fs.readFileSync(path.join(dir, 'calls.txt'), 'utf8').trim().split('\n');
+    // Asked only once gh has read the repository: what the merge queue holds by then decides.
+    let askedAfter: string[] = [];
+    assert.equal(await mergeNow(url, process.env, parsePrUrl(url)!, 'abc', () => { askedAfter = calls(); return false; }), false);
+    assert.deepEqual(askedAfter, ['repo view']);
+    assert.deepEqual(calls(), ['repo view'], 'no gh pr merge');
+    assert.equal(await mergeNow(url, process.env, parsePrUrl(url)!, 'abc', () => true), null);
+    assert.deepEqual(calls(), ['repo view', 'repo view', 'pr merge']);
+  } finally {
+    if (was === undefined) delete process.env.OMA_GH_STUB; else process.env.OMA_GH_STUB = was;
+  }
+});
+
+test('prmonitor: a PR a report names on a host gh cannot read does not slow the rounds down (T-0322)', async () => {
+  const dir = fs.mkdtempSync(path.join(tmp, 'gh-'));
+  const stub = path.join(dir, 'gh.mjs');
+  // Every state query fails, as it does for a host gh is not signed in to.
+  fs.writeFileSync(stub, "process.stderr.write('not logged in'); process.exit(1);");
+  const was = process.env.OMA_GH_STUB;
+  process.env.OMA_GH_STUB = stub;
+  const tasks = store.data.tasks;
+  try {
+    store.data.tasks = [];
+    // A company GitHub user's report names a github.com PR, where gh is not signed in.
+    addTask({ status: 'done', summary: 'Also see https://github.com/o/r/pull/5' });
+    await checkPrs();
+    assert.equal(roundFailures(), 0);
+  } finally {
+    store.data.tasks = tasks;
+    if (was === undefined) delete process.env.OMA_GH_STUB; else process.env.OMA_GH_STUB = was;
+  }
 });

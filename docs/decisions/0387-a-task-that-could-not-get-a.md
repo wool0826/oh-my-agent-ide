@@ -1,0 +1,3 @@
+387. **A task that could not get a Worker, a reopened task cancelled back to done, and a task restored for a slot settle what waits on them as any finish does** (T-0322; T-0319 audit W-2, W-4, W-5, W-8, W-9, W-10; follows 92).
+    - `unassigned` fails the task, then cancels the tasks chained to it and fills the freed slot. A cancel that puts a reopened task back to done or pr_open runs its follow-up. Held messages that would reopen the last task wait for a slot, as a new message does.
+    - A restore started by `fillSlots` runs once per Worker; it fails the task only when that task still waits on that Worker. Tasks chained to a task whose branch PR GitHub is being asked for wait for the answer. `fail` clears the review, CI and follow-up marks, as `finalize` does.

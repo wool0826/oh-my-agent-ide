@@ -3,7 +3,8 @@
 // drawn with fake agents, fixed data and a stopped clock at a fixed size, against the pictures in test/e2e/visual/.
 // Fonts draw differently on each system, so the pictures are of one system (BASE_OS) and the flows run only there;
 // CI runs them as their own job (visual), and `npm run e2e` leaves them out. Run with `npm run e2e:visual`; after a change that is meant to change the
-// look, write the pictures again with `npm run e2e:visual:update` and look at them in the PR.
+// look, write the pictures again with `npm run e2e:visual:update` and look at them in the PR: it writes only the pictures
+// that differ, so the PR has only the screens that changed.
 // A screen that differs leaves <screen>-expected.png, -actual.png and -diff.png (in red) in test-results/visual/.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -68,9 +69,9 @@ async function look(app, name, misses, clip = null) {
   const m = await within(app.cdp('Page.captureScreenshot', { format: 'png', ...(area ? { clip: area } : {}) }), 20_000, `the picture of ${name}`);
   const png = Buffer.from(m.result.data, 'base64');
   const file = path.join(BASE_DIR, `${name}.png`);
-  if (UPDATE || !fs.existsSync(file)) {
-    fs.mkdirSync(BASE_DIR, { recursive: true });
-    fs.writeFileSync(file, png);
+  const write = () => { fs.mkdirSync(BASE_DIR, { recursive: true }); fs.writeFileSync(file, png); };
+  if (!fs.existsSync(file)) {
+    write();
     if (!UPDATE) misses.push(`${name}: no picture yet; wrote ${path.relative(process.cwd(), file)}`);
     return;
   }
@@ -78,6 +79,9 @@ async function look(app, name, misses, clip = null) {
   const { size, differ, diff } = compare(expected, actual, THRESHOLD);
   const allowed = Math.floor(expected.w * expected.h * MAX_SHARE);
   if (size && differ <= allowed) return;
+  // An update writes only a screen that differs: the same screen drawn again is a few pixels off, and a PR would
+  // otherwise carry every picture (T-0321).
+  if (UPDATE) { write(); return; }
   fs.mkdirSync(OUT_DIR, { recursive: true });
   fs.copyFileSync(file, path.join(OUT_DIR, `${name}-expected.png`));
   fs.writeFileSync(path.join(OUT_DIR, `${name}-actual.png`), png);
@@ -158,10 +162,27 @@ for (const theme of ['dark', 'light']) {
 
     // A bot (T-0317): its home with a run planned, and the sidebar's Bots section beside it.
     await app.evaluate("await window.ide.call('bot:add', { name: 'release', repo: 'demo', job: 'Write the release notes.', permission: 'plan', telegram: true, template: 'release', triggers: [{ trigger: { kind: 'weekly', time: '15:00', day: 5 }, prompt: 'Prepare the release.', maxPerDay: null }, { trigger: { kind: 'ciFailed' }, prompt: 'Fix CI.', maxPerDay: 3 }] }); return 1;");
-    await app.click('button[data-v="bots"]');
+    await app.click('#views [data-v="bots"]');
     await app.until("document.querySelectorAll('#bots-main .bh-trig').length === 2 && !!document.querySelector('#side-sec-bots .bot-row')", 'the bot home');
     await app.hover({ x: 3, y: 3 });
     await shot('bots');
+
+    // A bot with a script (T-0321): its Script tab with the files, the version in use and its secret.
+    const pkg = path.join(app.home, 'pkg-visual');
+    fs.mkdirSync(pkg, { recursive: true });
+    fs.writeFileSync(path.join(pkg, 'bot.json'), JSON.stringify({ script: 'collect.js', every: 30, cooldownMin: 60, secrets: ['DEMO_TOKEN'], ignore: ['at'] }));
+    fs.writeFileSync(path.join(pkg, 'collect.js'), "console.log(JSON.stringify({ at: Date.now(), open: 3 }));\n");
+    fs.writeFileSync(path.join(pkg, 'analyze.md'), 'Say which issues opened.');
+    const id = await app.evaluate(`const b = await window.ide.call('bot:add', { name: 'issue-watch', repo: 'demo', job: 'Watch the open issues.', permission: 'auto', telegram: false, triggers: [] });
+      await window.ide.call('bot:pause', b.id, true); await window.ide.call('e2e:watchInstall', b.id, ${JSON.stringify(pkg)}); return b.id;`);
+    const row = `#bots-main [data-action="bot-open"][data-id="${id}"]`;
+    await app.until(`!!document.querySelector(${JSON.stringify(row)})`, 'its row in the list');
+    await app.click(row);
+    await app.until(`document.querySelector('#bh-name')?.textContent === 'issue-watch' && !!document.querySelector('#bh-tabs [data-v="script"]')`, 'the bot with a script');
+    await app.click('#bh-tabs [data-v="script"]');
+    await app.until("!!document.querySelector('#bh-tab-script .bt-box') && document.querySelectorAll('#bt-vers + .bt-list .bt-li').length === 1", 'its Script tab');
+    await app.hover({ x: 3, y: 3 });
+    await shot('bots-script');
 
     assert.deepEqual(misses, [], `Screens that look different; their pictures are in ${OUT_DIR}`);
   });

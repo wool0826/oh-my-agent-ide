@@ -1,0 +1,1 @@
+50. **Fonts with coarse Hangul at small sizes.** D2Coding's `gasp` table turns smoothing off at 9–16 ppem, but Chromium on Windows ignores `gasp`: a copy with `gasp` set to smooth renders pixel-for-pixel the same. So the app does not patch fonts. Coding fonts look rough as the UI font because of their design at 13 px.

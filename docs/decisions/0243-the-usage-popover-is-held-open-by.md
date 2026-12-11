@@ -1,0 +1,5 @@
+243. **The usage popover is held open by the pointer over it or by focus that came with the keyboard; focus left by a click does not hold it, and a press outside closes it at once** (T-0153).
+    - Cause: a click on refresh left the focus on the popover's buttons (a redraw moves it to the chips while the round runs). The pointer's leave kept the popover while the focus was inside, and a press on nothing focusable moved no focus, so `focusout` never closed it.
+    - Chosen: a `keys` flag on the popover (set by ↓/Enter on the rings, a focus-visible focus or a key inside it, cleared by a press inside it), plus a capture `pointerdown` outside the rings and the popover. Escape already closed it.
+    - Rejected: reading `:focus-visible` on the moved focus (it depends on the browser's guess after a programmatic focus) and blurring the button after a click (keyboard users lose their place).
+    - Other popovers: the menu and picker popovers (`openPop`) close on a click outside and on Escape, and tooltips on any press. None of them uses the usage popover's hover-intent helpers.

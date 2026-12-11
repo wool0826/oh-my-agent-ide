@@ -19,7 +19,7 @@ const MAX_LABEL = 28;
  */
 export function notifyActions(d: Pick<Decision, 'source' | 'options'>): NotifyAction[] {
   if (d.source === 'permission') return [{ label: { key: 'allow' }, answer: ALLOW }, { label: { key: 'deny' }, answer: DENY }];
-  if (d.source === 'plan') return [];
+  if (d.source === 'plan' || d.source === 'bot') return [];
   const o = d.options;
   if (o.length < 2 || o.length > MAX_BUTTONS) return [];
   if (o.some((x) => x.description || x.label.length > MAX_LABEL)) return [];

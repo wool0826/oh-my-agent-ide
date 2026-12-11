@@ -40,7 +40,9 @@ function onKey(e: KeyboardEvent) {
   e.preventDefault();
   const a = cur.anchor;
   closeColorPick();
-  if (a.isConnected) a.focus();
+  // A colour picked drew the swatch again: the focus goes to the one that took its place.
+  const again = () => document.querySelector<HTMLElement>(`[data-te="${CSS.escape(a.dataset.te ?? '')}"][data-tok="${CSS.escape(a.dataset.tok ?? '')}"]`);
+  (a.isConnected ? a : again())?.focus();
 }
 
 /** Draws the knobs, gradients and field for the colour now. */

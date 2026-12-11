@@ -2,11 +2,20 @@
 // Shared by the main process (which cancels) and the renderer (which asks first).
 
 import { COMPARE_NOTE } from './compare';
+import { plansFirst } from './models';
 import type { Effort, Task, TaskStatus } from './types';
 
 /** Waiting to start: paused by a usage limit (queued) or waiting for another task's PR to merge (blocked). */
 export function isQueued(t: Pick<Task, 'status'>): boolean {
   return t.status === 'queued' || t.status === 'blocked';
+}
+
+/**
+ * A task whose Worker was being set up (made, or brought back from the archive) still goes to it: it is still
+ * waiting and no other Worker took it meanwhile. One cancelled meanwhile does not start.
+ */
+export function stillToTake(t: Pick<Task, 'status' | 'workerId'>): boolean {
+  return isQueued(t) && !t.workerId;
 }
 
 /**
@@ -209,7 +218,7 @@ export interface CancelReport {
   /** Cancelled because it waited (after_task_id) for this task. */
   followerOf: string | null;
   /** Its branch was kept because deleting it would lose work. */
-  kept: { branch: string; commits: number; dirty: boolean; path: string } | null;
+  kept: { branch: string; commits: number | null; dirty: boolean; path: string } | null;
 }
 
 /** One line for the Dispatcher (English, like every agent-facing text). */
@@ -218,7 +227,7 @@ export function describeCancel(r: CancelReport): string {
     ? `cancelled${r.followerOf ? ` (it waited for ${r.followerOf})` : ''}`
     : `queued work dropped; the task stays ${r.status}${r.status === 'pr_open' ? ' and its PR stays open' : ''}`;
   const kept = r.kept
-    ? `; branch ${r.kept.branch} kept in ${r.kept.path} (${[r.kept.commits ? `${r.kept.commits} commit(s)` : '', r.kept.dirty ? 'uncommitted changes' : ''].filter(Boolean).join(', ')})`
+    ? `; branch ${r.kept.branch} kept in ${r.kept.path} (${[r.kept.commits === null ? 'commits could not be counted' : r.kept.commits ? `${r.kept.commits} commit(s)` : '', r.kept.dirty ? 'uncommitted changes' : ''].filter(Boolean).join(', ')})`
     : '';
   return `${r.id} "${r.title}" ${what}${kept}`;
 }
@@ -278,7 +287,8 @@ export function rerunInput(x: Task, mode: RerunMode, model: string | null, text?
     ...(x.kind === 'code' && x.repo ? { repo: x.repo } : {}),
     ...(model ? { model_id: model } : {}),
     ...(x.effort ? { effort: x.effort } : {}),
-    ...(x.planFirst ? { plan_first: true } : {}),
+    // A plan-first task saved from a Codex run (before decision 389) runs again without the plan step it never had.
+    ...(x.planFirst && (!model || plansFirst(model)) ? { plan_first: true } : {}),
     ...(mode === 'copy' ? { new_worker: true } : {}),
     rerun_of: x.id,
   };

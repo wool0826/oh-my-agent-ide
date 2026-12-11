@@ -1,0 +1,1 @@
+176. **The right sidebar's tabs stay in view; only the tab under them scrolls** (T-0062, asked for by the user; #133). The tab's content sits in its own scrolling box (`.ins-body`, which keeps its offset across draws). The tabs and the panel itself do not scroll.

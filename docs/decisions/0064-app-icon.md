@@ -1,0 +1,1 @@
+64. **App icon.** Was stacked frosted glass windows with a prompt on a blue squircle, in the Liquid Glass style of macOS Tahoe / iOS 26. Redrawn in Graphite Glass (decision 89), which also describes the files and how they are made.

@@ -1,7 +1,9 @@
-import { handle } from './handle';
+import { failNext, handle } from './handle';
 import { workers } from '../agents/workers';
 import { store } from '../store';
 import { automations } from '../automations';
+import { botWatch } from '../botWatch';
+import { makeProposal } from '../botBuild';
 import { checkPrs, pollAutomationEvents, runMergeQueue } from '../prmonitor';
 import { diagnostics } from '../diagnostics';
 import { autoSleep } from '../sleep';
@@ -21,10 +23,16 @@ export const e2ePublish: { why: 'login' | 'failed' | null; delay: number } = { w
 export function registerE2eIpc(awake: { readonly held: boolean }) {
   handle('diag:text', () => diagnostics());
   handle('e2e:window', (op: Parameters<typeof e2eWindow>[0]) => e2eWindow(op ?? {}));
+  // The next `times` calls of a channel fail, so a flow sees what the window does with an error (T-0323).
+  handle('e2e:failNext', (channel: string, times = 1) => { failNext.set(String(channel), Math.max(1, Number(times) || 1)); });
   handle('pr:check', () => checkPrs({ full: true }));
   // The half-minute checks run as if `ms` had passed: a slot given up after a long wait, a daily automation's time.
   handle('e2e:autoPoll', () => pollAutomationEvents());
-  handle('e2e:clock', (ms: number) => { const now = Date.now() + Number(ms); workers.sweepWaiting(now); automations.tick(new Date(now)); });
+  handle('e2e:clock', (ms: number) => { const now = Date.now() + Number(ms); workers.sweepWaiting(now); automations.tick(new Date(now)); botWatch.tick(new Date(now)); });
+  // A bot's script package approved as its next version, as a builder's approved card will do (T-0312).
+  handle('e2e:watchInstall', (id: string, dir: string) => botWatch.install(String(id), String(dir)));
+  // A bot builder's proposal card for a package folder, as its propose_bot tool makes it (T-0315).
+  handle('e2e:botPropose', (dir: string, a: Record<string, unknown>) => makeProposal(String(dir), a ?? {}, { workerId: null, taskId: null }));
   // What a test run would have opened on the computer (open:path, open:external keep it instead).
   handle('e2e:opened', () => e2eOpened);
   // The Worker news waiting for the Dispatcher's next turn.

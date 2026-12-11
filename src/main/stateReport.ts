@@ -1,6 +1,7 @@
 import { store } from './store';
 import { log } from './log';
 import { t } from './i18n';
+import { settingsTrouble } from './settings';
 
 /** What loading the state file found that the user must hear about, said once in the chat and in the log. */
 export function reportStateLoad() {
@@ -14,6 +15,12 @@ export function reportStateLoad() {
   if (ro) {
     log.error('state file opened read-only', JSON.stringify(ro));
     store.event(ro.why === 'newer' ? t('state.newer', { version: ro.version }) : t('state.migrateFailed', { error: ro.error }), { k: 'state' }, { kind: 'error' });
+  }
+  // settings.json was unreadable: the copy from the last launch took its place, or nothing is written this launch.
+  const st = settingsTrouble();
+  if (st) {
+    log.error('settings file unreadable', JSON.stringify(st));
+    store.event(t(st.restored ? 'backup.settingsRestored' : 'backup.settingsReadOnly', { file: st.aside }), { k: 'state' }, { kind: 'error' });
   }
   if (store.migrated) log.info('state file migrated from version', store.migrated.from, 'copy kept at', store.migrated.copy);
   // One of the two files beside state.json held fewer records than state.json counted: what the backups gave back.

@@ -9,7 +9,7 @@ import { initMemory, memoryEvents } from './memory';
 import { repoEvents } from './repos';
 import { installPlugin } from './runtime';
 import { onDecisionCreated, onLateAnswer, pruneDecisions, withdraw } from './decisions';
-import { dispatcher } from './agents/dispatcher';
+import { createTask, dispatcher } from './agents/dispatcher';
 import { workers } from './agents/workers';
 import { runs } from './runs';
 import { shell as shellRuns } from './shell';
@@ -18,9 +18,12 @@ import { ptys } from './pty';
 import { side } from './side';
 import { automations } from './automations';
 import { bots } from './bots';
+import { botWatch } from './botWatch';
+import { startBotBuild } from './botBuild';
 import { startPrMonitor, checkPrsSoon, prWatchChanged, resumeCiQuestion } from './prmonitor';
 import { notifyDecision, notifyInfo, notifyUsage, setWindow } from './notify';
 import { notifyActions } from '../shared/notifyActions';
+import { withdrawnAtStart } from '../shared/inbox';
 import { t, whenText } from './i18n';
 import { listModels, setSessionModelSource } from './models';
 import { log } from './log';
@@ -251,7 +254,8 @@ async function boot() {
   pruneDecisions();
   // Questions and permission requests from the last run are withdrawn; Workers ask again as they continue.
   // The PR monitor's CI question has no Worker turn to ask it again, so it is waited for again instead.
-  for (const d of [...store.data.decisions]) if (d.status === 'pending' && d.source !== 'dispatcher' && !resumeCiQuestion(d)) withdraw(d.id);
+  // A bot proposal stays too: its staged copy is kept for it (botBuild.ts), and its answer goes to the builder then.
+  for (const d of [...store.data.decisions]) if (withdrawnAtStart(d) && !resumeCiQuestion(d)) withdraw(d.id);
   // Away mode watches new decisions from here on; a run whose time ran out while the app was closed ends now.
   away.init();
   memoryEvents.on('synced', pushState);
@@ -296,7 +300,8 @@ async function boot() {
     tellRemote(decisionNews(d, remoteChoices(t, d), task?.repo ?? null));
   });
   onLateAnswer((d) => {
-    if (d.workerId) {
+    // A bot proposal's answer goes to its builder from main/botBuild.ts.
+    if (d.workerId && d.source !== 'bot') {
       workers.send(d.workerId, 'user', `[User answer] Question: ${d.title}\nAnswer: ${d.answer}`).catch((e) => log.warn('late answer', e));
     }
   });
@@ -321,6 +326,13 @@ async function boot() {
   // A bot's automation (T-0317) goes with the bot's job and memory, and the tasks of its turn are the bot's.
   bots.start();
   automations.start((text, a) => dispatcher.send(text, [], null, 'auto', null, { id: a.id, title: a.title, at: whenText(Date.now()), ...(a.botId ? { bot: a.botId } : {}) }, bots.note(a)));
+  // A bot's script watch (T-0312): a change becomes an analysis task of the bot's own, or a Dispatcher run as the bot.
+  botWatch.start({
+    analyze: async (b, x) => (await createTask({ title: x.title, prompt: x.prompt, kind: 'other', repo: b.repo || undefined, bot_id: b.id, ...(x.model ? { model_id: x.model } : {}) })).task.id,
+    send: (b, text, note) => { dispatcher.send(text, [], null, 'auto', null, { id: b.id, title: text, at: whenText(Date.now()), bot: b.id }, note); },
+  });
+  // A bot builder's proposal (T-0315): its answer installs the package and goes back to the builder.
+  startBotBuild();
   setInterval(retryAfterLimits, 2 * 60_000).unref();
   scheduleLimitRetry();
   setInterval(() => { workers.autoArchive(); pruneDecisions(); }, 60 * 60_000).unref();
@@ -376,11 +388,13 @@ else {
     voice.stop();
     side.reset();
     automations.stop();
+    botWatch.stop();
     void telegram.halt();
     workers.closeAll();
     dispatcher.close();
     awake.release();
-    store.flush();
-    saveSettings();
+    // Each written on its own: a state file held open must not keep the settings from being saved.
+    try { store.flush(); } catch (e) { log.error('state not written at quit', (e as Error).message); }
+    try { saveSettings(); } catch (e) { log.error('settings not written at quit', (e as Error).message); }
   });
 }

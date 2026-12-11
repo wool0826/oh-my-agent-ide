@@ -32,6 +32,7 @@ import { ms } from './sidebar';
 import { keepThreadFocus } from './thread';
 import { countsAsAct, receive, type Held, type Part, type StateMsg } from '../../shared/stateSync';
 import { INS_TABS, type InsTab } from '../../shared/insRail';
+import { focusSelectors } from '../../shared/focusKey';
 
 declare global {
   interface Window {
@@ -144,6 +145,8 @@ export const ui = {
   repoSel: null as string | null,
   /** The bot whose home the Bots view shows (T-0317); not a history field, the view keeps the last one picked. */
   botSel: null as string | null,
+  /** Bot Home's tab (T-0315): overview, runs or script; a bot without a script shows its overview. */
+  botTab: 'overview',
   /** The Repositories view's add form is open in its right panel, and whether an add is under way (a clone can take minutes). */
   repoAdd: false,
   repoAdding: false,
@@ -155,7 +158,11 @@ export const ui = {
   /** The query memHits answer, and how many hits it has in all (they load a page at a time). */
   memQ: '',
   memTotal: 0,
+  /** The open memory file's text as it is in the editor, and whether it holds edits not saved yet. */
   memText: '' as string,
+  memDirty: false,
+  /** The open file's text has come; the editor is read-only until then, so nothing typed is lost to the read. */
+  memLoaded: false,
   aaSel: null as string | null,
   /** The selected decision card in the inbox (it takes the keys), and the pending ids it was chosen among. */
   decSel: null as string | null,
@@ -257,6 +264,8 @@ export const ui = {
   rail: false,
   /** "Done today" in the sidebar shows its latest tasks (kept across launches). */
   doneOpen: stored('oma.doneOpen'),
+  /** The sidebar's Bots section is folded to its heading and a dot a bot (T-0317, kept across launches). */
+  botsFold: stored('oma.botsFold'),
   /** The chat view's right sidebar shows the inbox or the memos; the memo being edited, and the one asked about before deleting. */
   /** The message being answered in each composer; the Worker's is dropped when another Worker is opened. */
   reply: { chat: null as Reply | null, ws: null as (Reply & { wid: string }) | null },
@@ -665,6 +674,23 @@ export async function tryCall<T = any>(ch: string, ...args: unknown[]): Promise<
   }
 }
 
+/**
+ * Draws a part of the window again by replacing its HTML and gives the focus back to the control that took the place of
+ * the one focused in it (as renderAll does for the whole window), so a redraw the user did not ask for does not drop
+ * the keyboard's place (T-0323).
+ */
+export function keepFocus(root: HTMLElement, draw: () => void) {
+  const el = document.activeElement;
+  const focused = el instanceof HTMLElement && root.contains(el) ? el : null;
+  const keys = focused ? focusSelectors(focused.tagName, focused.dataset) : [];
+  draw();
+  if (!focused || focused.isConnected || (document.activeElement && document.activeElement !== document.body)) return;
+  for (const k of keys) {
+    const again = root.querySelector<HTMLElement>(k);
+    if (again) { again.focus({ preventScroll: true }); return; }
+  }
+}
+
 /* ---------- IME composition ---------- */
 
 /** The field a composition (Korean, Japanese) is going on in, from compositionstart to compositionend. */
@@ -967,7 +993,9 @@ function placePieces(th: HTMLElement, pieces: string[]) {
 /** A thread's scroll box with the space kept under it for the decision tray floating over its end (ui/tray.ts). */
 export function threadView(th: HTMLElement): ThreadView {
   const px = (name: string) => parseFloat(th.parentElement?.style.getPropertyValue(name) ?? '') || 0;
-  return { scrollHeight: th.scrollHeight, scrollTop: th.scrollTop, clientHeight: th.clientHeight, room: px('--tray-room'), tray: px('--tray-at') };
+  // With the dock open the thread keeps no room under its end (styles.css .dock-open > .thread) (T-0323).
+  const room = th.parentElement?.classList.contains('dock-open') ? 0 : px('--tray-room');
+  return { scrollHeight: th.scrollHeight, scrollTop: th.scrollTop, clientHeight: th.clientHeight, room, tray: px('--tray-at') };
 }
 
 /**

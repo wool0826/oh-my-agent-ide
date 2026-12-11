@@ -1,7 +1,7 @@
 # 1. Current design system — extraction and audit
 
 Source: `wool0826/oh-my-agent-ide` `origin/main` at `73d8433` ("Route at any usage and retry when a usage limit resets").
-Files read: `src/renderer/styles.css` (567 lines), `src/renderer/index.html` (symbols, layout), `src/renderer/app.ts` (markup of every component, glide script, usage levels), `src/shared/i18n.ts` (EN/KO copy), `docs/DECISIONS.md` (#30 fonts, #46/#48 custom controls, #65 Liquid Glass, #66 sliding pill, #71 dark frame).
+Files read: `src/renderer/styles.css` (567 lines), `src/renderer/index.html` (symbols, layout), `src/renderer/app.ts` (markup of every component, glide script, usage levels), `src/shared/i18n.ts` (EN/KO copy), `docs/decisions/` (#30 fonts, #46/#48 custom controls, #65 Liquid Glass, #66 sliding pill, #71 dark frame).
 Line numbers below refer to `styles.css` unless another file is named.
 
 The app follows Apple HIG "Liquid Glass" (macOS Tahoe): dark only, a graphite backdrop, floating glass panels with a specular rim, capsule controls and a glass pill that slides between segments.

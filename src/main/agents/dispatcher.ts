@@ -6,7 +6,7 @@ import { CodexSession } from './codexSession';
 import { codexToolsFrom, type SdkToolDef } from './codexTools';
 import { codexClient } from '../codex/client';
 import { cachedModels } from '../models';
-import { providerOf } from '../../shared/models';
+import { plansFirst, providerOf } from '../../shared/models';
 import { applyPreset, comparePicks, presetNote } from '../../shared/prompts';
 import { workers, modelLabel } from './workers';
 import { accounts } from '../accounts';
@@ -14,6 +14,7 @@ import { store } from '../store';
 import { automations } from '../automations';
 import { bots } from '../bots';
 import { botHolds, botNotifies, findBot, taskBot, type TaskBot } from '../../shared/bots';
+import { lastBuilder, withBuilderRules } from '../../shared/botBuild';
 import { pollAutomationEvents } from '../prmonitor';
 import { PER_DAY_DEFAULT, isEventKind } from '../../shared/automations';
 import { autoSleep } from '../sleep';
@@ -28,7 +29,7 @@ import { HISTORY_MAX } from '../../shared/historySearch';
 import { memoryDirFor, searchClaudeMemory, userRulesSection } from '../claudeContext';
 import { registerRepo } from '../repos';
 import { paths } from '../paths';
-import { loadSettings } from '../settings';
+import { claudeHelperModel, loadSettings } from '../settings';
 import { attachmentBlock, registerAttachments } from '../attachments';
 import { tellRemote } from '../remote/bridge';
 import { FORWARD_OPEN, remoteRefusal } from '../../shared/remoteChat';
@@ -51,10 +52,10 @@ import { DISPATCHER_COMPACT } from '../../shared/compactInstructions';
 import { recapChat } from '../../shared/recap';
 import { dispatcherReason } from '../../shared/askWhy';
 import { BRIEF_MAX, dispatcherBrief } from '../../shared/brief';
+import { rankOptions, recommendedOf } from '../../shared/recommend';
 import { AutoRuns, afterTurn, botRunStarts, nextBotRun, otherWaits, type AutoRun, type RunDone, type TurnState } from '../../shared/autoRuns';
 import { log } from '../log';
 import { describePick, lateBind, newWorkLine, pickWorker, rerunWorker } from '../../shared/routing';
-import { unassigned } from './workers/queue';
 import { stepView } from '../../shared/steps';
 import { isNoopReply } from '../../shared/noopReply';
 import { cleanRepoSkills, rememberPicks, repoSkillsLine, taskSkills, userPicks } from '../../shared/skills';
@@ -178,7 +179,7 @@ export function assignedEvent(task: Task, w: Worker | null, continuing: boolean)
 }
 
 /** Create a task and hand it to a Worker. Used by the Dispatcher tool and by UI buttons. */
-export async function createTask(a: { title: string; prompt: string; kind: 'code' | 'other'; bundle?: string; repo?: string; worker_id?: string; new_worker?: boolean; model?: 'opus' | 'fable'; model_id?: string; compare?: Task['compare']; after_task_id?: string; effort?: Effort; plan_first?: boolean; rerun_of?: string; skills?: string[]; picked_skills?: string[]; bot_id?: string | null }) {
+export async function createTask(a: { title: string; prompt: string; kind: 'code' | 'other'; bundle?: string; repo?: string; worker_id?: string; new_worker?: boolean; model?: 'opus' | 'fable'; model_id?: string; compare?: Task['compare']; after_task_id?: string; effort?: Effort; plan_first?: boolean; rerun_of?: string; skills?: string[]; picked_skills?: string[]; bot_id?: string | null; role?: 'bot-builder' | null }) {
   if (a.kind === 'code' && !a.repo) throw new Error('Code tasks need a repo. Check list_repos.');
   if (a.repo && !store.repo(a.repo)) throw new Error(`Repository is not registered: ${a.repo}`);
   let after: string | null = null;
@@ -192,6 +193,10 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
   }
   // A Worker still on a task takes a new one only after it: started now, the new task would take over its steps and result.
   const named = a.worker_id ? store.worker(a.worker_id) : null;
+  // Checked before the task is made, so a typo leaves no failed task behind (assign checks the same).
+  if (a.worker_id && !named) throw new Error(t('err.noWorker', { id: a.worker_id }));
+  const repoOf = a.repo ? store.repo(a.repo)?.name ?? null : null;
+  if (named && a.kind === 'code' && named.repo !== repoOf) throw new Error(t('err.wrongRepo', { id: named.id, has: named.repo ?? t('general'), want: repoOf ?? a.repo ?? '' }));
   const busy = named ? busyWith(named, (id) => store.task(id), after) : null;
   if (named && busy && a.after_task_id && !after) {
     // Its PR is merged, so after_task_id waits for nothing and the same call would be refused again.
@@ -201,7 +206,17 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
     throw new Error(`${named.id} is still on ${busy.id} (${busy.status}). Give it the new task with after_task_id: ${busy.id} (or a task already chained after it) so it starts once that one is done, send more instructions for the current work with send_to_worker, or leave out worker_id to use another Worker.`);
   }
   const s = loadSettings();
-  const model = a.model_id ?? (a.model === 'fable' ? s.designModel : s.workerModel);
+  let model = a.model_id ?? (a.model === 'fable' ? s.designModel : s.workerModel);
+  // A bot that plans first (T-0317) has every task it makes plan first. A builder writes its draft before anything
+  // runs, and its dry run and proposal ask the user anyway (T-0321).
+  const botPlans = a.role !== 'bot-builder' && a.bot_id ? bots.get(a.bot_id)?.permission === 'plan' : false;
+  const planFirst = !!a.plan_first || botPlans;
+  // The bot's plan step is the user's setting, not this call's: its task runs on a Claude model rather than fail or skip it.
+  if (botPlans && !a.plan_first && !named && !plansFirst(model, cachedModels().models)) model = claudeHelperModel();
+  const runs = named?.model ?? model;
+  if (planFirst && !plansFirst(runs, cachedModels().models)) {
+    throw new Error(`${named ? `${named.id} runs` : 'The task would run on'} ${modelLabel(runs)}, a Codex model, which has no read-only plan step, so it cannot plan first. Pick a Claude model${named ? ' or another Worker' : ''}, or leave out plan_first.`);
+  }
   // The user's picks, the repository's defaults, then what the Dispatcher added; names no skill folder has are left out.
   const repoName = a.repo ? store.repo(a.repo)?.name ?? null : null;
   const own = repoName ? repoSkills(repoName) : [];
@@ -209,16 +224,16 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
     ? taskSkills({ picked: a.picked_skills, repoDefaults: cleanRepoSkills(store.repo(repoName ?? '')?.skills, own), dispatcher: a.skills }, skillKnown(listSkills()))
     : { skills: [], suggested: [] };
   const task: Task = {
-    id: store.nextTaskId(), title: a.title, prompt: a.prompt, kind: a.kind,
+    id: store.nextTaskId(), title: a.title, prompt: a.role === 'bot-builder' ? withBuilderRules(a.prompt) : a.prompt, kind: a.kind,
     repo: a.repo ? store.repo(a.repo)?.name ?? null : null,
     workerId: null, status: 'queued', branch: null, prUrl: null, prState: null, summary: null, files: [],
     createdAt: nowIso(), updatedAt: nowIso(), startedAt: null, finishedAt: null, reviewSyncedAt: null, seenCommentIds: [],
     afterTaskId: after, mergedAt: null,
     history: firstMarks('queued', nowIso()),
     effort: s.effortPerTask && a.effort ? a.effort : null,
-    // A bot that plans first (T-0317) has every task it makes plan first.
-    planFirst: !!a.plan_first || (a.bot_id ? bots.get(a.bot_id)?.permission === 'plan' : false),
+    planFirst,
     ...(a.bot_id && bots.get(a.bot_id) ? { botId: a.bot_id } : {}),
+    ...(a.role === 'bot-builder' ? { role: 'bot-builder' as const } : {}),
     ...(a.compare ? { compare: a.compare } : {}),
     ...(bundleName(a.bundle) ? { bundle: bundleName(a.bundle) } : {}),
     ...(a.rerun_of && !a.new_worker ? { rerunOf: a.rerun_of } : {}),
@@ -240,13 +255,14 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
   }
   // No Worker named: reuse the idle one that best knows this code; a new Worker only when none fits.
   // A rerun (4B) goes back to the Worker that ran it when that one can take it by the same rules.
-  const prefer = a.rerun_of ? store.task(a.rerun_of)?.workerId ?? null : null;
+  // A builder task goes back to the last builder Worker, which knows the bots it made (T-0315).
+  const prefer = a.rerun_of ? store.task(a.rerun_of)?.workerId ?? null : a.role === 'bot-builder' ? lastBuilder(store.data.tasks.filter((x) => x.id !== task.id)) : null;
   const reuse = pinned ? null : prefer ? rerunWorker(store.data.workers, store.data.tasks, task, model, prefer) : pickWorker(store.data.workers, store.data.tasks, task, model);
   try {
     const worker: Worker | null = await workers.assign(task, a.worker_id ?? reuse?.worker.id ?? null, model);
     return { task, worker, reused: reuse ? describePick(reuse, task.repo) : null };
   } catch (e) {
-    unassigned(task, (e as Error).message);
+    workers.unassigned(task, (e as Error).message);
     throw e;
   }
 }
@@ -273,7 +289,7 @@ function boardServer(d: Dispatcher) {
 }
 
 /** The Dispatcher's tools, the same list whether it runs on Claude Code (an MCP server) or on Codex (dynamic tools). */
-function boardTools(d: Dispatcher) {
+export function boardTools(d: Dispatcher) {
   return [
       tool('list_repos', 'List registered repositories and their descriptions.', {}, async () => {
         const rs = store.data.repos;
@@ -317,6 +333,7 @@ function boardTools(d: Dispatcher) {
         plan_first: z.boolean().optional().describe('The Worker investigates read-only and proposes a plan; the user approves it in the decision inbox before any change, and the same Worker then carries it out. Use when the user asks to see a plan first, or the change is large, risky, or ambiguous. Write the prompt for the whole job, not "plan only".'),
         skills: z.array(z.string()).optional().describe('Skills the Worker must use, by name without "/". Always pass every skill the user picked ("[Skills the user picked: ...]"). You may add a skill list_repos names for that repository when it clearly fits the task; the user sees which ones you added. The repository\'s "always added" skills are added by the app.'),
         bot: z.string().optional().describe('In a "[Bot: name]" turn, the bot\'s name; left out, the task is the turn\'s bot\'s. Ignored in other turns.'),
+        role: z.enum(['bot-builder']).optional().describe('bot-builder: the user wants a bot that checks or fetches something by itself on a timer (a script), or wants such a bot\'s script changed. Use kind other, the bot\'s repository as repo, and the user\'s request as the prompt; the Worker gets the builder\'s rules and tools and proposes the bot for the user\'s approval.'),
       }, async (a) => {
         try {
           const owner = d.taskBot(a.bot);
@@ -349,6 +366,7 @@ function boardTools(d: Dispatcher) {
           const no = w && d.mayWrite(w.id);
           if (no) return fail(no);
           const how = await workers.send(a.worker_id, 'dispatcher', a.message);
+          d.wrote(a.worker_id);
           return ok(how === 'sent' ? 'Sent.' : heldNote(how, w!));
         } catch (e) {
           return fail((e as Error).message);
@@ -363,6 +381,7 @@ function boardTools(d: Dispatcher) {
           const no = w && d.mayWrite(w.id);
           if (no) return fail(no);
           const how = await workers.ask(a.worker_id, a.question);
+          d.wrote(a.worker_id);
           const later = 'The answer arrives by itself in a "[Worker updates]" message. Tell the user in one line that you asked, and end your turn; do not ask again or check for it.';
           if (how !== 'sent') return ok(`${heldNote(how, w!)} ${later}`);
           return ok(w!.status === 'waiting'
@@ -380,6 +399,7 @@ function boardTools(d: Dispatcher) {
         return view ? ok(view) : fail(t('err.noWorker', { id: a.worker_id }));
       }),
       tool('stop_worker', 'Stop what a Worker is doing (the session stays, so it can continue later).', { worker_id: z.string() }, async (a) => {
+        if (!store.worker(a.worker_id)) return fail(t('err.noWorker', { id: a.worker_id }));
         const how = await workers.stop(a.worker_id, 'dispatcher');
         if (how === 'interrupted') return ok('Stopped.');
         if (how === 'stopped') return ok(`Stopped: ${a.worker_id} was between turns, so its open task is stopped and its slot is free. A message to ${a.worker_id} continues it.`);
@@ -401,7 +421,8 @@ function boardTools(d: Dispatcher) {
       }),
       tool('request_decision', 'Put something the user must decide into the decision inbox. The answer arrives later as a "[Decision answer]" message.', {
         question: z.string().describe(`The question as a short title in ${langName()}, at most ${BRIEF_MAX} characters.`),
-        options: z.array(z.string()).min(2).max(4).describe('Short button labels, a few words each.'),
+        options: z.array(z.string()).min(2).max(4).describe('Short button labels, a few words each, with no "(recommended)" in them.'),
+        recommended: z.string().optional().describe('The option you recommend, written exactly as in options. The card puts it first and marks it. Leave it out when you have no recommendation.'),
         context: z.string().optional().describe('The full background; the card keeps it behind its details control.'),
         what: z.string().optional().describe(`One line in ${langName()}, at most ${BRIEF_MAX} characters, a phrase not a sentence: what is decided.`),
         why: z.string().optional().describe(`One line in ${langName()}, at most ${BRIEF_MAX} characters, a phrase not a sentence: why the user must decide this.`),
@@ -409,7 +430,8 @@ function boardTools(d: Dispatcher) {
         outcome: z.string().optional().describe(`One line in ${langName()}, at most ${BRIEF_MAX} characters, a phrase not a sentence: what happens once it is answered.`),
       }, async (a) => {
         const card = d.postDecision(a);
-        return ok(`Posted to the decision inbox as ${card.id}. Do not ask the user the same question again.`);
+        const missed = a.recommended?.trim() && !recommendedOf(card.options) ? ` "recommended" matched none of the options, so none is marked.` : '';
+        return ok(`Posted to the decision inbox as ${card.id}.${missed} Do not ask the user the same question again.`);
       }),
       tool('close_decision', 'Close one of your open decision cards (listed under "[Open decision cards]") that the user\'s message in this turn clearly answers, recording it as the card\'s answer. Not for a question back, a different topic, or when unsure which card is meant: then leave it open.', {
         decision_id: z.string(),
@@ -441,7 +463,9 @@ function boardTools(d: Dispatcher) {
         const task = store.task(a.task_id);
         if (!task) return fail('No such task.');
         const spend = task.spend ? { ...task.spend, note: SPEND_NOTE } : undefined;
-        return ok(JSON.stringify({ ...task, seenCommentIds: undefined, spend }, null, 2));
+        // The approved plan as its parsed steps; its whole text stays in the Worker's log.
+        const plan = task.plan ? { ...task.plan, text: undefined } : undefined;
+        return ok(JSON.stringify({ ...task, seenCommentIds: undefined, spend, plan }, null, 2));
       }),
       tool('compare_task', 'Give one code task to two new Workers on different models, so the user can compare the two attempts and pick one. Each attempt commits on its own branch without pushing or opening a PR; the user picks in the inbox, and only the picked one opens a PR. It uses twice the usage, so use it only when the user asks to compare approaches or models, or for a design question with more than one reasonable answer.', {
         title: z.string().describe('Short task name'),
@@ -534,7 +558,7 @@ export function systemPrompt(codex = false) {
     '2. Prefer Workers that already know the code. More instructions on work in progress go to its Worker with send_to_worker. For a new task, create_task without worker_id hands it to the idle Worker that best knows the repository (related past tasks, room left in its context) and creates a new Worker only when none fits. Give worker_id yourself to continue a specific thread of work (same PR, a follow-up); list_workers says under "New work" whether a Worker can take it, and do not pick one it says cannot (busy, compacting, a context it cannot compact first); a large context alone is fine, it is compacted before the task starts (to line up more work behind the task of a busy Worker, use after_task_id on that task). Use new_worker only when the user asks for a fresh Worker. Several independent tasks at once go to different Workers by themselves.',
     '3. If the user names a repo with @name, use it; otherwise pick by description. If unclear, ask with request_decision. Requests like "register this" use register_repo.',
     '4. Model: opus by default; fable only for deep design work such as architecture or large structural changes.',
-    '5. Put anything the user must decide into the decision inbox with request_decision: a short question, and what, why, risk and outcome as one-line phrases the card shows as they are; the long background goes in context. Ask back in chat only when you cannot understand the request.',
+    '5. Put anything the user must decide into the decision inbox with request_decision: a short question, and what, why, risk and outcome as one-line phrases the card shows as they are; the long background goes in context. When you recommend an option, name it in recommended (the card puts it first and marks it), not in its label. Ask back in chat only when you cannot understand the request.',
     '6. Save preferences, principles and repository traits the user states with remember. Use recall when you need a basis for a judgment, and search_history to find what was said or done in past conversations (dated excerpts, not current facts).',
     `7. ${loadSettings().effortPerTask ? `Effort on create_task: omit it for ordinary work (the default is ${loadSettings().workerEffort}). Set medium for mechanical work (resolving conflicts, renames, small fixes, CI fixes, routine follow-ups) and low for trivial edits or lookups; set xhigh or max only for design, hard debugging or tricky concurrency.` : 'Do not set effort on create_task; the user fixed it in settings.'}`,
     '8. When work depends on a change that is still in an open PR, create it with after_task_id so it starts automatically after the merge. Use plan_first when the user wants to review the approach first (for example plan first or show me the plan) or a code change is large, risky or open to several designs; small, clear changes do not need it.',
@@ -879,9 +903,14 @@ class Dispatcher {
     if (n >= MAX_AUTO_SENDS) {
       return `Not sent: you have written to ${workerId} ${MAX_AUTO_SENDS} times since the user last spoke, and going back and forth without them stops here. Tell the user in a sentence or two where things stand and what you need from them, then end your turn.`;
     }
-    this.autoSends.set(workerId, n + 1);
-    this.autoActed = true;
     return null;
+  }
+
+  /** A message reached the Worker: in an automatic turn it counts towards mayWrite's limit. One that failed does not. */
+  wrote(workerId: string) {
+    if (!this.auto) return;
+    this.autoSends.set(workerId, (this.autoSends.get(workerId) ?? 0) + 1);
+    this.autoActed = true;
   }
 
   /** The turn in progress changed something by itself (created a task). */
@@ -974,10 +1003,10 @@ class Dispatcher {
   }
 
   /** request_decision: the card goes to the inbox, tied to this turn's messages (shared/chatAnswer.ts). */
-  postDecision(a: { question: string; options: string[]; context?: string; what?: string; why?: string; risk?: string; outcome?: string }): Decision {
+  postDecision(a: { question: string; options: string[]; recommended?: string; context?: string; what?: string; why?: string; risk?: string; outcome?: string }): Decision {
     const card = createDecision({
       source: 'dispatcher', workerId: null, taskId: null, title: a.question, detail: a.context ?? '', code: null,
-      options: a.options.map((o) => ({ label: o })), questionKey: null, reason: dispatcherReason(t, a.why),
+      options: rankOptions(a.options.map((o) => ({ label: o })), a.recommended), questionKey: null, reason: dispatcherReason(t, a.why),
       brief: dispatcherBrief(a), msgs: [...this.turnMsgs],
     });
     this.linkTurn(null, card.id);

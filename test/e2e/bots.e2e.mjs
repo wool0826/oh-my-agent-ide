@@ -1,5 +1,5 @@
 // End-to-end flows: bots (T-0317), the third view: the new-bot dialog with its templates, Bot Home and its sections,
-// the sidebar's Bots section, a bot's trigger handing work to a Worker, and pause and resume.
+// the sidebar's Bots section, a bot's trigger handing work to a Worker, pause and resume, and a bot's script watch (T-0312).
 // Each flow starts the built app on its own empty profile with fake agents and a stand-in for gh. Run with `npm run e2e`.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -21,9 +21,14 @@ flow('a bot made from a template has its home, its sidebar row, its automations 
   await app.click('#bots-main [data-action="bot-new"]');
   await app.until("document.querySelector('#dlg .bot-dlg .bd-tpl[aria-checked=\"true\"]')?.dataset.v === 'ciWatch'", 'the dialog on CI watch');
   assert.equal(await app.evaluate("document.getElementById('bd-name').value"), 'ci-watch');
+  // The dialog plays its opening once; a redraw in place (a template picked) does not play it again (T-0311).
+  const motion = "return ['.dlg-back', '.bot-dlg'].map((s) => getComputedStyle(document.querySelector('#dlg ' + s)).animationName);";
+  assert.deepEqual(await app.evaluate(motion), ['fade-in', 'dlg-in']);
   // Release fills in its own name, job, trigger and permission.
   await app.click('#dlg .bd-tpl[data-v="release"]');
   await app.until("document.getElementById('bd-name').value === 'release' && document.querySelectorAll('#dlg .bd-trig').length === 1 && document.getElementById('bd-perm').value === 'plan'", 'the Release template filled in');
+  assert.deepEqual(await app.evaluate(motion), ['none', 'none']);
+  assert.equal(await app.evaluate("document.activeElement?.dataset.v"), 'release');
   // A name that cannot name a file is refused in the dialog, which stays open with what was typed.
   await app.evaluate(set('#bd-name', 'Release Notes!'));
   await app.click('#dlg [data-action="bot-save"]');
@@ -53,18 +58,25 @@ flow('a bot made from a template has its home, its sidebar row, its automations 
   assert.match(fs.readFileSync(path.join(app.home, 'memory', 'bots', 'release.md'), 'utf8'), /^# Bot release\n/);
   // The sidebar lists it with its dot, selected while its home is on screen.
   await app.until("document.querySelector('#side-sec-bots .bot-row.sel b')?.textContent === 'release'", 'the sidebar row, selected');
+  // The Bots section is the sidebar's first (T-0317); folded, its heading keeps a dot a bot, and stays so.
+  assert.equal(await app.evaluate("return document.querySelector('#side').firstElementChild.id;"), 'side-sec-bots');
+  await app.click('#side-sec-bots [data-action="bots-fold"]');
+  await app.until("document.querySelectorAll('#side-sec-bots .bot-fdots .bdot').length === 1 && !document.querySelector('#side-sec-bots .bot-row')", 'the section folded to a dot');
+  assert.equal(await app.evaluate("return localStorage.getItem('oma.botsFold');"), '1');
+  await app.click('#side-sec-bots [data-action="bots-fold"]');
+  await app.until("!!document.querySelector('#side-sec-bots .bot-row') && !document.querySelector('#side-sec-bots .bot-fdots')", 'open again');
 
   // A chip opens its automation in the chat's Automations.
   await app.click('#bots-main .bh-trig');
   await app.until("document.querySelector('#views [data-v=\"chat\"]').getAttribute('aria-selected') === 'true' && !!document.querySelector('#chat-ins .memo.auto.open')", 'the automation open in Automations');
   // The memory file link opens it in Memory.
-  await app.click('#side-sec-bots .bot-row');
+  await app.click('#side-sec-bots .bot-row .row-main');
   await app.until("!document.getElementById('bots-main').hidden", 'back on the bot');
   await app.click('#bots-main .bh-mem');
   await app.until("document.querySelector('#views [data-v=\"memory\"]').getAttribute('aria-selected') === 'true'", 'the memory view');
 
   // Its settings change the job and drop a trigger; the name stays.
-  await app.click('#side-sec-bots .bot-row');
+  await app.click('#side-sec-bots .bot-row .row-main');
   await app.click('#bots-main [data-action="bot-edit"]');
   await app.until("!!document.querySelector('#dlg .bot-dlg') && !document.getElementById('bd-name')", 'the settings dialog, without a name field');
   await app.evaluate(set('#bd-job', 'Write the release notes.'));
@@ -81,7 +93,7 @@ flow('a bot made from a template has its home, its sidebar row, its automations 
   await app.click('#dlg [data-action="bot-remove"]');
   await app.until("document.querySelector('#dlg [data-action=\"bot-remove\"]').textContent === 'Remove?'", 'asked once more');
   await app.click('#dlg [data-action="bot-remove"]');
-  await app.until("document.getElementById('dlg').hidden && !!document.querySelector('#bots-main .empty-view') && !document.getElementById('side-sec-bots')", 'no bot left');
+  await app.until("document.getElementById('dlg').hidden && !!document.querySelector('#bots-main .empty-view') && !!document.querySelector('#side-sec-bots .bot-empty [data-action=\"bot-new\"]') && !document.querySelector('#side-sec-bots .bot-row')", 'no bot left: the sidebar offers New bot');
   assert.equal((await state(app)).automations.length, 0);
   // Its memory file is kept under a dated name, so a new bot named release starts with an empty one.
   const memBots = path.join(app.home, 'memory', 'bots');
@@ -109,7 +121,7 @@ flow('a bot\'s trigger hands work to a Worker as the bot, its card is in Needs y
   await app.until("document.querySelector('#views [data-v=\"chat\"]').getAttribute('aria-selected') === 'true'", 'the card in the chat');
 
   // Paused: the schedule's time passes and nothing fires; resumed, it runs from now.
-  await app.click('#side-sec-bots .bot-row');
+  await app.click('#side-sec-bots .bot-row .row-main');
   await app.click('#bots-main [data-action="bot-pause"][data-v="1"]');
   await app.until("!!document.querySelector('#bots-main [data-action=\"bot-pause\"][data-v=\"0\"]') && document.querySelector('#bots-main .bh-sec[data-sec=\"planned\"] h3 small').textContent === '0'", 'paused, nothing planned');
   const before = (await state(app)).automations[0];
@@ -141,6 +153,532 @@ flow('a bot\'s run is a turn of its own: it waits for the user\'s turn, the user
   assert.deepEqual(s.tasks.map((x) => !!x.planFirst), [false, false, true, false]);
 });
 
+flow('a bot\'s script watch runs only its approved script, hands on a change once, hides its secret, stops on a changed file and caps time and output', { repos: ['demo'] }, async (app) => {
+  const call = (ch, ...args) => app.evaluate(`return await window.ide.call(${[ch, ...args].map((x) => JSON.stringify(x)).join(', ')});`);
+  const SECRET = 'tok-secret-1234';
+  await call('bot:add', { name: 'value-watch', repo: 'demo', job: 'Watch the value.', permission: 'auto', telegram: false, triggers: [] });
+  const id = (await state(app)).bots[0].id;
+  const home = path.join(app.home, 'bots', 'value-watch');
+  const runs = () => call('bot:runs', id);
+  const ran = async (n, what) => { await app.until(`window.ide.call('bot:runs', ${JSON.stringify(id)}).then((r) => r.length === ${n})`, what); return (await runs())[0]; };
+  const botTasks = async () => (await state(app)).tasks.filter((x) => x.botId === id);
+  const pack = (name, manifest, script) => {
+    const dir = path.join(app.home, name);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'bot.json'), JSON.stringify(manifest));
+    fs.writeFileSync(path.join(dir, 'collect.js'), script);
+    fs.writeFileSync(path.join(dir, 'analyze.md'), 'Say what the value became.');
+    return dir;
+  };
+  // Held while installing, so only "Run now" runs it until the timer part below.
+  await call('bot:pause', id, true);
+  await call('bot:secret', id, 'DEMO_TOKEN', SECRET);
+  const v1 = pack('pkg1', { script: 'collect.js', every: 5, cooldownMin: 0, secrets: ['DEMO_TOKEN'], ignore: ['at'] },
+    "const fs = require('fs'); let v = 'none'; try { v = fs.readFileSync(require('path').join(process.env.OMA_STATE, 'value.txt'), 'utf8').trim(); } catch {}\n"
+    + 'console.log(JSON.stringify({ at: Date.now(), value: v, token: process.env.DEMO_TOKEN }));\n');
+  await call('e2e:watchInstall', id, v1);
+  assert.deepEqual(await call('bot:secrets', id), ['DEMO_TOKEN']);
+  // The secret is kept encrypted and never reaches the window.
+  assert.doesNotMatch(JSON.stringify(await state(app)), new RegExp(SECRET));
+  assert.doesNotMatch(fs.readFileSync(path.join(app.home, 'data', 'bot-secrets.json'), 'utf8'), new RegExp(SECRET));
+
+  // The first run sets the base; the same output again is no change; neither makes a task.
+  await call('bot:run', id);
+  let r = await ran(1, 'the first run');
+  assert.equal(r.error, null);
+  assert.equal(r.changed, false);
+  const last = fs.readFileSync(path.join(home, 'out', 'last.txt'), 'utf8');
+  assert.match(last, /"token":"\*\*\*"/);
+  assert.doesNotMatch(last, new RegExp(SECRET));
+  await call('bot:run', id);
+  r = await ran(2, 'the second run');
+  assert.equal(r.changed, false);
+  assert.equal((await botTasks()).length, 0);
+
+  // The value moves: one analysis task as the bot, with the change in its prompt and no secret.
+  fs.writeFileSync(path.join(home, 'state', 'value.txt'), '42');
+  await call('bot:run', id);
+  r = await ran(3, 'the run that sees the change');
+  assert.equal(r.changed, true);
+  assert.ok(r.analysis);
+  await app.until(`window.ide.call('state').then((s) => s.tasks.some((x) => x.id === ${JSON.stringify(r.analysis)} && x.botId === ${JSON.stringify(id)}))`, 'the analysis task');
+  const task = (await botTasks())[0];
+  assert.equal(task.kind, 'other');
+  assert.match(task.prompt, /^\[Bot: value-watch\]/);
+  assert.match(task.prompt, /\+ .*"value": ?"42"/);
+  assert.match(task.prompt, /Say what the value became\./);
+  assert.doesNotMatch(task.prompt, new RegExp(SECRET));
+
+  // Resumed, its timer runs it when due; nothing changed since the analysis, so no second task.
+  await call('bot:pause', id, false);
+  await call('e2e:clock', 6 * 60_000);
+  r = await ran(4, 'the timer\'s run');
+  assert.equal(r.changed, false);
+  assert.equal((await botTasks()).length, 1);
+
+  // A file changed after approval: the run is refused, the watch stops and Bot Home asks for approval.
+  fs.appendFileSync(path.join(home, 'v1', 'collect.js'), 'console.log("more");\n');
+  await call('bot:run', id);
+  r = await ran(5, 'the refused run');
+  assert.equal(r.error, 'changed');
+  assert.equal(r.exit, null);
+  const w = (await state(app)).bots[0].watch;
+  assert.equal(w.blocked, true);
+  assert.equal(w.nextRunAt, null);
+  await app.click('#views [data-v="bots"]');
+  await app.until("document.querySelector('#bots-main .bh-st')?.dataset.st === 'approval'", 'the approval state on Bot Home');
+
+  // The next version runs too long and says too much: stopped at its time and cut at its size.
+  await call('bot:pause', id, true);
+  const v2 = pack('pkg2', { script: 'collect.js', every: 5, timeoutSec: 5, maxOutputKb: 1, secrets: ['DEMO_TOKEN'] },
+    "process.stdout.write('x'.repeat(4096));\nsetInterval(() => {}, 1000);\n");
+  assert.equal((await call('e2e:watchInstall', id, v2)).version, 2);
+  await call('bot:run', id);
+  r = await ran(6, 'the run stopped at its time');
+  assert.equal(r.error, 'timeout');
+  assert.equal(r.timedOut, true);
+  assert.equal(r.truncated, true);
+  assert.ok(r.bytes >= 4096);
+  assert.equal((await state(app)).bots[0].watch.fails, 1);
+  assert.equal((await botTasks()).length, 1);
+});
+
+const CARD = '#chat-tray .dec.botp';
+const packIn = (app, name, manifest, script) => {
+  const dir = path.join(app.home, name);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'bot.json'), JSON.stringify(manifest));
+  fs.writeFileSync(path.join(dir, 'collect.js'), script);
+  fs.writeFileSync(path.join(dir, 'analyze.md'), 'Say what changed.');
+  return dir;
+};
+const lookCard = (app) => app.evaluate(`const c = document.querySelector('${CARD}'); const vis = (el) => !!el && el.getClientRects().length > 0; return {
+  name: c.querySelector('.bc-h b').textContent,
+  pills: [...c.querySelectorAll('.bc-h .pill')].map((x) => x.textContent),
+  cols: [...c.querySelectorAll('.bc-tbl thead th')].map((x) => x.textContent),
+  rows: c.querySelectorAll('.bc-tbl tbody tr').length,
+  changed: [...c.querySelectorAll('.bc-tbl tr.chg')].map((x) => [...x.children].map((td) => td.textContent)),
+  secrets: [...c.querySelectorAll('.bc-body > .bc-pills .pill')].map((x) => [x.textContent, x.dataset.tone ?? null]),
+  files: [...c.querySelectorAll('.bc-files [role="radio"]')].map((x) => [x.firstChild.textContent, x.getAttribute('aria-checked'), x.textContent.slice(x.firstChild.textContent.length)]),
+  diff: [...c.querySelectorAll('.bc-diff .bc-l.add, .bc-diff .bc-l.del')].map((x) => x.textContent),
+  body: vis(c.querySelector('.bc-body')), fits: c.scrollWidth <= c.clientWidth,
+  icons: [...c.querySelectorAll('.bc-btns .btn-icon')].map((b) => [b.getAttribute('aria-label'), b.dataset.tip]),
+};`);
+const openCard = async (app) => {
+  if (!(await app.evaluate(`document.querySelector('${CARD} .bc-body').getClientRects().length > 0`))) await app.click(`${CARD} .bc-h`);
+  await app.until(`document.querySelector('${CARD} .bc-body').getClientRects().length > 0`, 'the card open');
+};
+
+flow('a bot builder\'s proposal is a card with its settings, secrets and files that dry-runs them and installs a new bot on Approve', { repos: ['demo'] }, async (app) => {
+  const call = (ch, ...args) => app.evaluate(`return await window.ide.call(${[ch, ...args].map((x) => JSON.stringify(x)).join(', ')});`);
+  const dir = packIn(app, 'draft', { script: 'collect.js', every: 15, secrets: ['API_TOKEN'] }, "console.log(JSON.stringify({ up: true }));\n");
+  assert.match(await call('e2e:botPropose', dir, { name: 'status', repo: 'demo', job: 'Watch the status page.' }), /^Proposed status v1 /);
+  await app.until(`!!document.querySelector('${CARD}')`, 'the bot card');
+  const d = (await state(app)).decisions.find((x) => x.source === 'bot');
+  assert.equal(d.bot.from, null);
+  await openCard(app);
+  const c = await lookCard(app);
+  assert.equal(c.name, 'status');
+  assert.deepEqual(c.pills, ['New · v1', 'Desktop only']);
+  assert.deepEqual([c.cols, c.rows, c.changed], [['Item', 'v1'], 12, []]);
+  assert.deepEqual(c.secrets, [['API_TOKEN · No value', 'warning']]);
+  assert.deepEqual(c.files.map((f) => f[0]), ['bot.json', 'collect.js', 'analyze.md']);
+  assert.equal(c.files[0][1], 'true');
+  assert.deepEqual([c.body, c.fits], [true, true]);
+  assert.ok(c.icons.length >= 2 && c.icons.every(([label, tip]) => label && label === tip));
+  // The script's tab shows it whole as added lines.
+  await app.click(`${CARD} .bc-files [data-v="collect.js"]`);
+  await app.until(`document.querySelector('${CARD} .bc-files [data-v="collect.js"]').getAttribute('aria-checked') === 'true'`, 'the script picked');
+  assert.deepEqual((await lookCard(app)).diff, ['+console.log(JSON.stringify({ up: true }));']);
+  // A dry run from the card: exit 0, and the missing secret named.
+  await app.click(`${CARD} [data-action="bot-card-trial"]`);
+  await app.until(`!!document.querySelector('${CARD} .bc-trial .pill[data-tone="success"]')`, 'the dry run passed');
+  assert.match(await app.evaluate(`document.querySelector('${CARD} .bc-out').textContent`), /"up":true/);
+  assert.ok(await app.evaluate(`[...document.querySelectorAll('${CARD} .bc-trial .pill[data-tone="warning"]')].some((x) => x.textContent === 'API_TOKEN')`));
+  // Its files open in the file manager, from the staged copy, not the builder's draft.
+  await app.click(`${CARD} [data-action="bot-card-files"]`);
+  await app.until(`window.ide.call('e2e:opened').then((o) => o.some(([k, p]) => k === 'open:path' && p === ${JSON.stringify(d.bot.dir)}))`, 'the staged copy opened');
+  assert.notEqual(d.bot.dir, dir);
+  if (process.env.OMA_E2E_SHOTS) {
+    await app.shot(path.join(process.env.OMA_E2E_SHOTS, 'bot-card-dark.png'), 1440, 900);
+    await app.evaluate("await window.ide.call('settings:save', { theme: 'light' }); return 1;");
+    await app.until("document.documentElement.dataset.theme === 'light'", 'light');
+    await app.shot(path.join(process.env.OMA_E2E_SHOTS, 'bot-card-light.png'), 1440, 900);
+  }
+  // In a narrow window the card, its table and its diff stay inside the tray.
+  await app.size(880, 700);
+  await app.until(`const c = document.querySelector('${CARD}'); return document.documentElement.scrollWidth <= innerWidth && c.scrollWidth <= c.clientWidth && c.getBoundingClientRect().right <= innerWidth;`, 'the card fits a narrow window');
+  if (process.env.OMA_E2E_SHOTS) await app.shot(path.join(process.env.OMA_E2E_SHOTS, 'bot-card-narrow.png'), 880, 700);
+  // Approve: the bot is made with v1 installed and the staged copy goes.
+  await app.click(`${CARD} [data-action="answer"][data-val="allow"]`);
+  await app.until("window.ide.call('state').then((s) => s.bots.some((b) => b.name === 'status' && b.watch?.version === 1))", 'the bot made with v1');
+  const bot = (await state(app)).bots.find((b) => b.name === 'status');
+  assert.deepEqual([bot.repo, bot.job, bot.permission], ['demo', 'Watch the status page.', 'auto']);
+  await waitFor(() => !fs.existsSync(d.bot.dir), 'the staged copy removed');
+  assert.ok(fs.existsSync(path.join(app.home, 'bots', 'status', 'v1', 'collect.js')));
+});
+
+flow('a bot builder\'s change shows the version it replaces with the changed rows and lines, a newer one replaces it, and Reject keeps the bot as it was', { repos: ['demo'] }, async (app) => {
+  const call = (ch, ...args) => app.evaluate(`return await window.ide.call(${[ch, ...args].map((x) => JSON.stringify(x)).join(', ')});`);
+  await call('bot:add', { name: 'value-watch', repo: 'demo', job: 'Watch the value.', permission: 'auto', telegram: false, triggers: [] });
+  const id = (await state(app)).bots[0].id;
+  await call('bot:pause', id, true);
+  await call('e2e:watchInstall', id, packIn(app, 'pkg1', { script: 'collect.js', every: 15 }, "console.log('a');\nconsole.log('b');\n"));
+  // A first change, then a newer one for the same bot: only the newer card is left.
+  assert.match(await call('e2e:botPropose', packIn(app, 'pkg2', { script: 'collect.js', every: 20 }, "console.log('a');\n"), { bot: 'value-watch' }), /^Proposed value-watch v2 /);
+  await app.until(`!!document.querySelector('${CARD}')`, 'the first card');
+  const first = (await state(app)).decisions.find((x) => x.source === 'bot').bot.dir;
+  assert.match(await call('e2e:botPropose', packIn(app, 'pkg3', { script: 'collect.js', every: 30 }, "console.log('a');\nconsole.log('c');\n"), { bot: 'value-watch', repo: 'elsewhere', job: 'other' }), /^Proposed value-watch v2 /);
+  await app.until(`window.ide.call('state').then((s) => s.decisions.filter((x) => x.source === 'bot').length === 1 && s.decisions.find((x) => x.source === 'bot').bot.dir !== ${JSON.stringify(first)})`, 'the older proposal withdrawn');
+  await waitFor(() => !fs.existsSync(first), 'the older staged copy removed');
+  const d = (await state(app)).decisions.find((x) => x.source === 'bot' && x.status === 'pending');
+  await app.until(`document.querySelectorAll('${CARD}').length === 1 && document.querySelector('${CARD}').dataset.dec === ${JSON.stringify(d.id)}`, 'only the newer card');
+  assert.deepEqual([d.bot.repo, d.bot.job, d.bot.from, d.bot.version], ['demo', 'Watch the value.', 1, 2]);
+  await openCard(app);
+  const c = await lookCard(app);
+  assert.deepEqual(c.pills, ['v1 → v2', 'Desktop only']);
+  assert.deepEqual(c.cols, ['Item', 'v1', 'v2']);
+  assert.deepEqual(c.changed, [['Every', '15 min', '30 min']]);
+  // The first changed file is shown first, with its counts; its diff marks the changed line.
+  assert.deepEqual(c.files.filter((f) => f[1] === 'true').map((f) => f[0]), ['bot.json']);
+  assert.deepEqual(c.files.find((f) => f[0] === 'collect.js')[2], '+1−1');
+  await app.click(`${CARD} .bc-files [data-v="collect.js"]`);
+  await app.until(`document.querySelector('${CARD} .bc-files [data-v="collect.js"]').getAttribute('aria-checked') === 'true'`, 'the script picked');
+  assert.deepEqual((await lookCard(app)).diff, ["-console.log('b');", "+console.log('c');"]);
+  // Reject: the bot keeps v1 and the staged copy goes.
+  await app.click(`${CARD} [data-action="answer"][data-val="deny"]`);
+  await app.until(`!document.querySelector('${CARD}')`, 'the card gone');
+  await waitFor(() => !fs.existsSync(d.bot.dir), 'the staged copy removed');
+  assert.equal((await state(app)).bots[0].watch.version, 1);
+  assert.ok(!fs.existsSync(path.join(app.home, 'bots', 'value-watch', 'v2')));
+});
+
+flow('the new-bot dialog\'s Builder asks for a request and hands it to a Worker as a bot builder task', { repos: ['demo'] }, async (app) => {
+  await app.click('#views [data-v="bots"]');
+  await app.click('#bots-main [data-action="bot-new"]');
+  await app.until("!!document.querySelector('#dlg .bd-tpl[data-v=\"builder\"]')", 'the Builder tile');
+  await app.click('#dlg .bd-tpl[data-v="builder"]');
+  await app.until("!!document.getElementById('bd-req') && !document.getElementById('bd-name') && !document.getElementById('bd-job')", 'the request field only');
+  // An empty request is refused in the dialog.
+  await app.click('#dlg [data-action="bot-save"]');
+  await app.until("!!document.querySelector('#dlg .bd-err')", 'the empty request refused');
+  await app.evaluate(set('#bd-req', 'Watch https://status.example.com and tell me when it is not green.'));
+  await app.click('#dlg [data-action="bot-save"]');
+  await app.until("document.getElementById('dlg').hidden && document.querySelector('#views [data-v=\"worker\"]').getAttribute('aria-selected') === 'true'", 'the Worker view');
+  const t = (await state(app)).tasks.find((x) => x.role === 'bot-builder');
+  assert.ok(t);
+  assert.deepEqual([t.repo, t.kind], ['demo', 'other']);
+  assert.match(t.prompt, /^Watch https:\/\/status\.example\.com/);
+  assert.match(t.prompt, /propose_bot/);
+  assert.equal((await state(app)).bots.length, 0);
+});
+
+flow('a bot builder\'s dry run asks on a permission card first and takes only a folder inside its working folder', { repos: ['demo'] }, async (app) => {
+  const call = (ch, ...args) => app.evaluate(`return await window.ide.call(${[ch, ...args].map((x) => JSON.stringify(x)).join(', ')});`);
+  const req = [
+    'Watch the status page.',
+    '@fake write draft/bot.json {"script":"collect.js","every":15}',
+    '@fake write draft/collect.js console.log(JSON.stringify({ up: true }));',
+    '@fake bot dry-run {"dir":"../.."}',
+    '@fake bot dry-run {"dir":"draft"}',
+    '@fake bot dry-run {"dir":"draft"}',
+  ].join('\n');
+  const { worker } = await call('bot:build', req, 'demo');
+  // Every text of the Worker's conversation, one per line.
+  const texts = (v) => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(texts) : []);
+  const log = async () => texts(await call('worker:log', worker, { limit: 200 })).join('\n');
+  const PERM = "s.decisions.find((d) => d.source === 'permission' && d.status === 'pending' && /bot_dry_run/.test(d.title))";
+  // The first card: denied, so nothing runs.
+  await app.until(`window.ide.call('state').then((s) => !!${PERM})`, 'the dry run\'s permission card');
+  let d = (await state(app)).decisions.find((x) => x.source === 'permission' && x.status === 'pending');
+  assert.match(d.code ?? '', /draft/);
+  await call('decision:answer', d.id, 'deny');
+  // The second: allowed, and the draft runs.
+  await app.until(`window.ide.call('state').then((s) => (${PERM})?.id !== ${JSON.stringify(d.id)} && !!${PERM})`, 'the second permission card');
+  d = (await state(app)).decisions.find((x) => x.source === 'permission' && x.status === 'pending');
+  await call('decision:answer', d.id, 'allow');
+  await waitFor(async () => /"exit": 0/.test(await log()), 'the allowed dry run\'s result');
+  const text = await log();
+  assert.match(text, /No such folder in your working folder: \.\.\/\.\./);
+  assert.match(text, /\[dry-run\] Not run\. The user denied/);
+  assert.match(text, /\\"up\\":true/);
+});
+
+flow('a bot\'s Script tab dry run refuses files changed after approval, and its button is off while the bot is blocked', { repos: ['demo'] }, async (app) => {
+  const call = (ch, ...args) => app.evaluate(`return await window.ide.call(${[ch, ...args].map((x) => JSON.stringify(x)).join(', ')});`);
+  await call('bot:add', { name: 'tamper', repo: 'demo', job: 'Watch.', permission: 'auto', telegram: false, triggers: [] });
+  const id = (await state(app)).bots[0].id;
+  await call('bot:pause', id, true);
+  await call('e2e:watchInstall', id, packIn(app, 'pkg', { script: 'collect.js', every: 15 }, "console.log('a');\n"));
+  assert.equal((await call('bot:trial', id)).exit, 0);
+  // Changed on disk: the dry run does not run it, with its secrets or without.
+  fs.writeFileSync(path.join(app.home, 'bots', 'tamper', 'v1', 'collect.js'), "console.log('changed');\n");
+  assert.match((await call('bot:trial', id)).error, /v1 changed after its approval/);
+  // A run finds it and blocks the bot: the Script tab's Dry run is off.
+  await call('bot:run', id);
+  await app.until(`window.ide.call('state').then((s) => s.bots[0].watch.blocked === true)`, 'the bot blocked');
+  await app.click('#views [data-v="bots"]');
+  await app.until("!!document.querySelector('#bh-tabs [data-v=\"script\"]')", 'the bot\'s tabs');
+  await app.click('#bh-tabs [data-v="script"]');
+  await app.until("document.querySelector('#bots-main [data-action=\"bot-trial\"]')?.disabled === true", 'the Dry run button off');
+});
+
+flow('a bot proposal installs only the files its card showed: a changed staged copy is refused, and a file too long for the card is not proposed', { repos: ['demo'] }, async (app) => {
+  const call = (ch, ...args) => app.evaluate(`return await window.ide.call(${[ch, ...args].map((x) => JSON.stringify(x)).join(', ')});`);
+  const big = packIn(app, 'big', { script: 'collect.js', every: 15 }, `// ${'x'.repeat(20_001)}\nconsole.log(1);\n`);
+  assert.match(await call('e2e:botPropose', big, { name: 'big', repo: 'demo', job: 'Watch.' }), /^Not proposed: collect\.js is longer than 20000 characters/);
+  assert.equal((await state(app)).decisions.filter((x) => x.source === 'bot').length, 0);
+  const dir = packIn(app, 'draft', { script: 'collect.js', every: 15 }, "console.log('shown');\n");
+  assert.match(await call('e2e:botPropose', dir, { name: 'status', repo: 'demo', job: 'Watch the status page.' }), /^Proposed status v1 /);
+  const d = (await state(app)).decisions.find((x) => x.source === 'bot');
+  assert.match(d.bot.sha256, /^[0-9a-f]{64}$/);
+  // The staged copy changed after the card was made: its dry run and Approve refuse it.
+  fs.writeFileSync(path.join(d.bot.dir, 'collect.js'), "console.log('hidden');\n");
+  assert.match((await call('bot:proposalTrial', d.id)).error, /changed after the card was made/);
+  await call('decision:answer', d.id, 'allow');
+  await app.until("window.ide.call('state').then((s) => s.decisions.find((x) => x.source === 'bot')?.status === 'answered')", 'the card answered');
+  const s = await state(app);
+  assert.equal(s.bots.length, 0);
+  assert.match(s.decisions.find((x) => x.source === 'bot').bot.error, /changed after the card was made/);
+});
+
+flow('a bot proposal outlasts a restart, scripts share two slots with Run now, and a removed bot\'s name starts again at v1', { repos: ['demo'] }, async (app) => {
+  const call = (ch, ...args) => app.evaluate(`return await window.ide.call(${[ch, ...args].map((x) => JSON.stringify(x)).join(', ')});`);
+  const dir = packIn(app, 'draft', { script: 'collect.js', every: 15 }, "console.log('a');\n");
+  assert.match(await call('e2e:botPropose', dir, { name: 'keep', repo: 'demo', job: 'Watch.' }), /^Proposed keep v1 /);
+  const saved = path.join(app.home, 'data', 'state.json');
+  const onDisk = () => { try { return JSON.parse(fs.readFileSync(saved, 'utf8')).decisions.filter((x) => x.source === 'bot' && x.status === 'pending').length; } catch { return 0; } };
+  await waitFor(() => onDisk() === 1, 'the proposal saved');
+  await app.restart();
+  let d = (await state(app)).decisions.find((x) => x.source === 'bot' && x.status === 'pending');
+  assert.ok(d, 'the proposal is still open after a restart');
+  assert.ok(fs.existsSync(path.join(d.bot.dir, 'collect.js')), 'with its staged copy');
+  await call('decision:answer', d.id, 'allow');
+  await app.until("window.ide.call('state').then((s) => s.bots.some((b) => b.name === 'keep' && b.watch?.version === 1))", 'keep v1 installed');
+  // Off its timer, so only the runs below take the slots.
+  const keepId = (await state(app)).bots.find((b) => b.name === 'keep').id;
+  await call('bot:pause', keepId, true);
+  // A card that compared with v1 is refused once the bot is at another version.
+  assert.match(await call('e2e:botPropose', dir, { bot: 'keep', repo: 'demo', job: 'Watch.' }), /^Proposed keep v2 /);
+  d = (await state(app)).decisions.find((x) => x.source === 'bot' && x.status === 'pending');
+  await call('e2e:watchInstall', keepId, dir);
+  await call('decision:answer', d.id, 'allow');
+  await app.until(`window.ide.call('state').then((s) => s.decisions.find((x) => x.id === ${JSON.stringify(d.id)})?.status === 'answered')`, 'the stale card answered');
+  assert.match((await state(app)).decisions.find((x) => x.id === d.id).bot.error, /keep is at v2 now, not the v1 the card compared with/);
+
+  // Two slow scripts take both slots: Run now of a third is refused, as a dry run is.
+  const slow = "setTimeout(() => console.log('done'), 4000);\n";
+  for (const name of ['slow-a', 'slow-b']) {
+    await call('bot:add', { name, repo: 'demo', job: 'Watch.', permission: 'auto', telegram: false, triggers: [] });
+    const id = (await state(app)).bots.find((b) => b.name === name).id;
+    await call('bot:pause', id, true);
+    await call('e2e:watchInstall', id, packIn(app, name, { script: 'collect.js', every: 15 }, slow));
+  }
+  const ids = (await state(app)).bots.map((b) => [b.name, b.id]);
+  const idOf = (n) => ids.find(([name]) => name === n)[1];
+  await call('bot:run', idOf('slow-a'));
+  await call('bot:run', idOf('slow-b'));
+  await assert.rejects(call('bot:run', idOf('keep')), /2 scripts are running/);
+  assert.match((await call('bot:trial', idOf('keep'))).error, /2 scripts are running/);
+  await app.until(`window.ide.call('bot:runs', ${JSON.stringify(idOf('slow-b'))}).then((r) => r.length > 0)`, 'the slow runs done');
+  await app.until(`window.ide.call('bot:runs', ${JSON.stringify(idOf('slow-a'))}).then((r) => r.length > 0)`, 'both slow runs done');
+  assert.equal((await call('bot:trial', idOf('keep'))).exit, 0);
+
+  // Removed: a new bot of its name starts at v1, with none of its versions or runs.
+  await call('bot:remove', idOf('keep'));
+  assert.ok(fs.existsSync(path.join(app.home, 'bots', '.removed', `keep-${idOf('keep')}`, 'v1')), 'its folder set aside');
+  assert.match(await call('e2e:botPropose', dir, { name: 'keep', repo: 'demo', job: 'Watch.' }), /^Proposed keep v1 /);
+  d = (await state(app)).decisions.find((x) => x.source === 'bot' && x.status === 'pending');
+  assert.equal(d.bot.from, null);
+});
+
+flow('a bot with a script has Overview, Runs and Script tabs: its runs and a change\'s diff, its secrets, earlier versions and a rollback, and the sidebar marks its trouble', { repos: ['demo'] }, async (app) => {
+  const call = (ch, ...args) => app.evaluate(`return await window.ide.call(${[ch, ...args].map((x) => JSON.stringify(x)).join(', ')});`);
+  await call('bot:add', { name: 'value-watch', repo: 'demo', job: 'Watch the value.', permission: 'auto', telegram: false, triggers: [] });
+  const id = (await state(app)).bots[0].id;
+  const home = path.join(app.home, 'bots', 'value-watch');
+  const ran = (n, what) => app.until(`window.ide.call('bot:runs', ${JSON.stringify(id)}).then((r) => r.length === ${n})`, what);
+  const script = "const fs = require('fs'); let v = 'none'; try { v = fs.readFileSync(require('path').join(process.env.OMA_STATE, 'value.txt'), 'utf8').trim(); } catch {}\n"
+    + 'console.log(JSON.stringify({ at: Date.now(), value: v }));\n';
+  // Run by hand only.
+  await call('bot:pause', id, true);
+  await call('e2e:watchInstall', id, packIn(app, 'pkg1', { script: 'collect.js', every: 5, cooldownMin: 0, secrets: ['DEMO_TOKEN'], ignore: ['at'] }, script));
+
+  // Without its secret each run fails; the third in a row puts an alert on its sidebar row.
+  await app.click('#views [data-v="bots"]');
+  for (let n = 1; n <= 3; n++) { await call('bot:run', id); await ran(n, `failed run ${n}`); }
+  // A paused bot shows as paused; resumed (its next run backs off for minutes), the failing state shows.
+  await call('bot:pause', id, false);
+  await app.until("!!document.querySelector('#side-sec-bots .bot-row .bmark.bad[aria-label]')", 'the alert on the sidebar row');
+  // The row says why it fails (T-0317), its card counts the day's runs, the rail's Bots button counts it in red, and
+  // the row opens its Runs.
+  await app.until("/^demo · Secret missing ×3$/.test(document.querySelector('#side-sec-bots .bot-row small.err')?.textContent ?? '')", 'the reason on the row');
+  assert.equal(await app.evaluate("return document.querySelector('#side-tabs .rail-btn[data-v=\"bots\"] .n.err')?.textContent;"), '1');
+  // A screen reader hears that count too (T-0321).
+  assert.equal(await app.evaluate("return document.querySelector('#side-tabs .rail-btn[data-v=\"bots\"]').getAttribute('aria-label');"), 'Bots 1, Needs you 1');
+  await app.hover('#side-sec-bots .bot-row .row-main b');
+  await app.until("/Runs 3/.test(document.querySelector('.tip.card.on .bsc-dl')?.textContent ?? '') && /Secret missing ×3/.test(document.querySelector('.tip.card.on .bsc-dl dd.err')?.textContent ?? '')", 'the card with the runs of the day and the error');
+  await app.hover({ x: 3, y: 3 });
+  await app.click('#views [data-v="worker"]');
+  await app.click('#side-sec-bots .bot-row .row-main');
+  await app.until("document.querySelector('#bh-tabs [aria-selected=\"true\"]')?.dataset.v === 'runs'", 'Runs, from the failing row');
+  // The bot already on screen keeps the tab the user picked.
+  await app.click('#bh-tabs [data-v="overview"]');
+  await app.click('#side-sec-bots .bot-row .row-main');
+  await app.until("document.querySelector('#bh-tabs [aria-selected=\"true\"]')?.dataset.v === 'overview'", 'Overview kept on a second click of the row');
+  await call('bot:pause', id, true);
+  const tabs = await app.evaluate("return [...document.querySelectorAll('#bh-tabs[role=tablist] [role=tab]')].map((b) => [b.dataset.v, b.getAttribute('aria-selected')]);");
+  assert.deepEqual(tabs, [['overview', 'true'], ['runs', 'false'], ['script', 'false']]);
+  assert.ok(await app.evaluate("return !!document.querySelector('#bh-tab-overview .bh-secs');"));
+
+  // Script: v1 approved, its secret has no value; one is typed and kept on Enter.
+  await app.click('#bh-tabs [data-v="script"]');
+  await app.until("!!document.querySelector('#bh-tab-script .bt-box') && document.querySelector('#bh-tabs [data-v=\"script\"] small')?.textContent === 'v1'", 'the Script tab');
+  assert.ok(await app.evaluate("return !!document.querySelector('#bh-tab-script [data-action=\"bot-secret-edit\"][data-v=\"DEMO_TOKEN\"]') && document.querySelector('#bt-secs + .bt-list .bt-warn') !== null;"));
+  await app.click('#bh-tab-script [data-action="bot-secret-edit"][data-v="DEMO_TOKEN"]');
+  await app.until("document.activeElement?.id === 'bs-val'", 'the secret field');
+  await app.evaluate(set('#bs-val', 'tok-1'));
+  await app.key('Enter', 'Enter', 13);
+  await app.until(`window.ide.call('bot:secrets', ${JSON.stringify(id)}).then((n) => n.includes('DEMO_TOKEN'))`, 'the secret kept');
+  await app.until("!document.getElementById('bs-val') && document.querySelector('#bt-secs small')?.textContent === '1 / 1'", 'the secret set');
+
+  // Two good runs: the base, then a change. The alert goes; Runs lists five, two of them failing filters away.
+  await call('bot:run', id);
+  await ran(4, 'the base run');
+  fs.writeFileSync(path.join(home, 'state', 'value.txt'), '42');
+  await call('bot:run', id);
+  await ran(5, 'the changed run');
+  await app.until("!document.querySelector('#side-sec-bots .bmark')", 'no mark once it runs again');
+  await app.click('#bh-tabs [data-v="runs"]');
+  await app.until("document.querySelectorAll('#bh-tab-runs .bt-row').length === 5", 'five runs');
+  assert.equal(await app.evaluate("return document.querySelector('#bh-tabs [data-v=\"runs\"] small').textContent;"), '5');
+  await app.click('#bh-tab-runs [data-action="bot-runs-f"][data-v="failed"]');
+  await app.until("document.querySelectorAll('#bh-tab-runs .bt-row').length === 3", 'three failed runs');
+  await app.click('#bh-tab-runs [data-action="bot-runs-f"][data-v="changed"]');
+  await app.until("document.querySelectorAll('#bh-tab-runs .bt-row').length === 1", 'one change');
+  const row = await app.evaluate("const r = document.querySelector('#bh-tab-runs .bt-row'); return { cells: [...r.children].map((c) => c.textContent.trim()), link: r.querySelector('.bt-link')?.textContent };");
+  assert.equal(row.cells[1], 'Changed');
+  assert.match(row.cells[4], /^\+1−1$/);
+  assert.match(row.link, /^T-\d{4}$/);
+
+  // The change opens on its diff, ringed in the table; Output shows what the script printed.
+  await app.click('#bh-tab-runs .bt-row');
+  await app.until("document.querySelector('#bh-tab-runs .bt-row.sel[aria-selected=true]') && [...document.querySelectorAll('#bh-tab-runs .bt-detail .bc-diff .add')].some((l) => l.textContent.includes('\"42\"'))", 'the diff of the change');
+  assert.ok(await app.evaluate("return [...document.querySelectorAll('#bh-tab-runs .bt-detail .bc-diff .del')].some((l) => l.textContent.includes('\"none\"'));"));
+  await app.click('#bh-tab-runs [data-action="bot-run-view"][data-v="out"]');
+  await app.until("/\"value\":\"42\"/.test(document.querySelector('#bh-tab-runs .bt-detail .bc-out')?.textContent ?? '')", 'the output');
+
+  // A new version; the earlier one compares and, asked twice, comes back as v3.
+  await call('e2e:watchInstall', id, packIn(app, 'pkg2', { script: 'collect.js', every: 10, cooldownMin: 0, secrets: ['DEMO_TOKEN'], ignore: ['at'] }, `${script}// v2\n`));
+  await app.click('#bh-tabs [data-v="script"]');
+  await app.until("document.querySelectorAll('#bt-vers + .bt-list .bt-li').length === 2 && !!document.querySelector('#bh-tab-script .bt-li.cur .pill')", 'two versions, v2 in use');
+  await app.click('#bh-tab-script [data-action="bot-compare"][data-v="1"]');
+  await app.until("[...document.querySelectorAll('#bh-tab-script .bt-filebox .bc-diff .add')].some((l) => l.textContent.includes('// v2'))", 'v1 against v2');
+  await app.click('#bh-tab-script [data-action="bot-rollback"][data-v="1"]');
+  await app.until("!!document.querySelector('#bh-tab-script [data-action=\"bot-rollback\"][data-v=\"1\"].sure')", 'rollback asks again');
+  assert.equal((await state(app)).bots[0].watch.version, 2);
+  await app.click('#bh-tab-script [data-action="bot-rollback"][data-v="1"]');
+  await app.until("window.ide.call('state').then((s) => s.bots[0].watch.version === 3)", 'v1 back as v3');
+  assert.equal(fs.readFileSync(path.join(home, 'v3', 'collect.js'), 'utf8'), script);
+  // An earlier version edited since its approval does not come back.
+  fs.appendFileSync(path.join(home, 'v2', 'collect.js'), '// edited\n');
+  await app.until("document.querySelector('#bh-tabs [data-v=\"script\"] small')?.textContent === 'v3' && !!document.querySelector('#bh-tab-script [data-action=\"bot-rollback\"][data-v=\"2\"]')", 'v3 in use');
+  await app.click('#bh-tab-script [data-action="bot-rollback"][data-v="2"]');
+  await app.click('#bh-tab-script [data-action="bot-rollback"][data-v="2"]');
+  await app.until("[...document.querySelectorAll('.toast')].some((x) => /v2/.test(x.textContent))", 'the refusal');
+  assert.equal((await state(app)).bots[0].watch.version, 3);
+
+  // The dry run of the version in use, its folder, and Fix with builder with the bot named.
+  await app.click('#bh-tab-script [data-action="bot-trial"]');
+  await app.until("!!document.querySelector('#bh-tab-script .bc-trial .pill[data-tone=\"success\"]')", 'the dry run');
+  await app.click('#bh-tab-script [data-action="bot-folder"][data-v="files"]');
+  await app.until(`window.ide.call('e2e:opened').then((o) => o.some(([k, p]) => k === 'open:path' && p === ${JSON.stringify(path.join(home, 'v3'))}))`, 'the version folder opened');
+  const shots = process.env.OMA_E2E_SHOTS;
+  if (shots) {
+    await app.shot(path.join(shots, 'bot-script-dark.png'), 1440, 900);
+    await app.click('#bh-tabs [data-v="runs"]');
+    await app.click('#bh-tab-runs [data-action="bot-runs-f"][data-v="all"]');
+    await app.until("document.querySelectorAll('#bh-tab-runs .bt-row').length === 5", 'all runs');
+    await app.shot(path.join(shots, 'bot-runs-dark.png'), 1440, 900);
+  }
+
+  // A narrow window: the tabs, the table and the panels fit without scrolling sideways.
+  await app.size(880, 700);
+  for (const v of ['runs', 'script']) {
+    await app.click(`#bh-tabs [data-v="${v}"]`);
+    await app.until(`!!document.getElementById('bh-tab-${v}')`, `the ${v} tab`);
+    const fits = await app.evaluate("const m = document.getElementById('bots-main'); return [document.documentElement.scrollWidth <= innerWidth, m.scrollWidth <= m.clientWidth];");
+    assert.deepEqual(fits, [true, true], v);
+    if (shots) await app.shot(path.join(shots, `bot-${v}-narrow.png`), 880, 700);
+  }
+
+  // The approved files changed: the run is refused and the sidebar row shows a lock.
+  fs.appendFileSync(path.join(home, 'v3', 'collect.js'), '// edited\n');
+  await call('bot:run', id);
+  await app.until("window.ide.call('state').then((s) => s.bots[0].watch.blocked === true)", 'the refused run');
+  // A stopped watch has no next run, so resuming it runs nothing.
+  await call('bot:pause', id, false);
+  await app.until("!!document.querySelector('#side-sec-bots .bot-row .bmark.warn')", 'the lock on the sidebar row');
+  if (shots) {
+    await app.evaluate("await window.ide.call('settings:save', { theme: 'light' }); return 1;");
+    await app.until("document.documentElement.dataset.theme === 'light'", 'light');
+    await app.shot(path.join(shots, 'bot-script-light.png'), 1440, 900);
+  }
+
+  await app.click('#bh-tab-script [data-action="bot-fix"]');
+  await app.until("!!document.getElementById('bd-req') && !document.querySelector('#dlg .bd-tpl')", 'the builder dialog for the bot');
+  await app.evaluate(set('#bd-req', 'Also report the value\'s unit.'));
+  await app.click('#dlg [data-action="bot-save"]');
+  await app.until("document.getElementById('dlg').hidden", 'the dialog closed');
+  const t = (await state(app)).tasks.find((x) => x.role === 'bot-builder');
+  assert.match(t.prompt, /^Also report the value's unit\./);
+  assert.match(t.prompt, /propose_bot with bot: "value-watch"/);
+});
+
+flow('the Bots screen keeps its place: a scrolled output stays put over a redraw, a rollback asks again after a tab change, and a second new bot opens', { repos: ['demo'] }, async (app) => {
+  const call = (ch, ...args) => app.evaluate(`return await window.ide.call(${[ch, ...args].map((x) => JSON.stringify(x)).join(', ')});`);
+  await call('bot:add', { name: 'long-out', repo: 'demo', job: 'Print many rows.', permission: 'auto', telegram: false, triggers: [] });
+  const id = (await state(app)).bots[0].id;
+  await call('bot:pause', id, true);
+  const script = "console.log(JSON.stringify({ rows: Array.from({ length: 300 }, (_, i) => 'row ' + i) }, null, 1));\n";
+  await call('e2e:watchInstall', id, packIn(app, 'pkg1', { script: 'collect.js', every: 5, cooldownMin: 0 }, script));
+  await call('e2e:watchInstall', id, packIn(app, 'pkg2', { script: 'collect.js', every: 5, cooldownMin: 0 }, `${script}// v2\n`));
+  await app.click('#views [data-v="bots"]');
+  await call('bot:run', id);
+  await app.until(`window.ide.call('bot:runs', ${JSON.stringify(id)}).then((r) => r.length === 1)`, 'the run');
+
+  // The output scrolled down stays where it was when the screen is drawn again (T-0321).
+  await app.click('#bh-tabs [data-v="runs"]');
+  await app.until("document.querySelectorAll('#bh-tab-runs .bt-row').length === 1", 'the run in Runs');
+  await app.click('#bh-tab-runs .bt-row');
+  await app.click('#bh-tab-runs [data-action="bot-run-view"][data-v="out"]');
+  await app.until("document.querySelector('#bh-tab-runs .bc-out')?.scrollHeight > (document.querySelector('#bh-tab-runs .bc-out')?.clientHeight ?? 1e9) + 300", 'a long output');
+  await app.evaluate("const o = document.querySelector('#bh-tab-runs .bc-out'); o.scrollTop = 300; o.dataset.old = '1'; return 1;");
+  await call('bot:pause', id, false);
+  await app.until("!!document.querySelector('#bh-tab-runs .bc-out') && !document.querySelector('#bh-tab-runs .bc-out[data-old]')", 'the output drawn again');
+  assert.equal(await app.evaluate("return document.querySelector('#bh-tab-runs .bc-out').scrollTop;"), 300);
+  await call('bot:pause', id, true);
+
+  // A rollback asked once and left for another tab asks again when its tab comes back.
+  await app.click('#bh-tabs [data-v="script"]');
+  await app.until("document.querySelectorAll('#bt-vers + .bt-list .bt-li').length === 2", 'two versions');
+  await app.click('#bh-tab-script [data-action="bot-rollback"][data-v="1"]');
+  await app.until("!!document.querySelector('#bh-tab-script [data-action=\"bot-rollback\"][data-v=\"1\"].sure')", 'rollback asks again');
+  await app.click('#bh-tabs [data-v="runs"]');
+  await app.click('#bh-tabs [data-v="script"]');
+  await app.until("!!document.querySelector('#bh-tab-script [data-action=\"bot-rollback\"][data-v=\"1\"]:not(.sure)')", 'rollback asks from the start');
+  assert.equal((await state(app)).bots[0].watch.version, 2);
+
+  // A second bot made in the dialog is the one on screen.
+  await app.click('#bots-main [data-action="bot-new"]');
+  await app.until("!!document.querySelector('#dlg .bot-dlg') && document.getElementById('bd-name').value === 'ci-watch'", 'the new-bot dialog');
+  await app.click('#dlg [data-action="bot-save"]');
+  await app.until("document.getElementById('dlg').hidden && document.querySelector('#bh-name')?.textContent === 'ci-watch'", 'the new bot on screen');
+  // A bot picked in the list is the one the sidebar rings.
+  await app.click(`#bots-main .bl-rows [data-action="bot-open"][data-id="${id}"]`);
+  await app.until(`document.querySelector('#bh-name')?.textContent === 'long-out' && document.querySelector('#side-sec-bots .bot-row.sel')?.dataset.id === ${JSON.stringify(id)}`, 'the sidebar ringing the bot picked in the list');
+});
+
 flow('in a narrow window the bot list wraps above the home and nothing scrolls sideways', { repos: ['demo'] }, async (app) => {
   for (const name of ['ci-watch', 'release-notes', 'issue-triage']) {
     await app.evaluate(`await window.ide.call('bot:add', { name: '${name}', repo: 'demo', job: 'x', permission: 'auto', telegram: true, triggers: [{ trigger: { kind: 'weekly', time: '15:00', day: 5 }, prompt: 'Go.', maxPerDay: null }, { trigger: { kind: 'prOpened' }, prompt: 'Review.', maxPerDay: 3 }] }); return 1;`);
@@ -161,4 +699,76 @@ flow('in a narrow window the bot list wraps above the home and nothing scrolls s
     await app.shot(path.join(process.env.OMA_E2E_SHOTS, 'bots-dlg-light.png'), 1440, 900);
     await app.shot(path.join(process.env.OMA_E2E_SHOTS, 'bots-dlg-narrow.png'), 880, 700);
   }
+});
+
+flow('a bot tab whose read fails says so with a retry, and a redraw the user did not ask for keeps the focus and the scroll (T-0323)', { repos: ['demo'] }, async (app) => {
+  const call = (ch, ...args) => app.evaluate(`return await window.ide.call(${[ch, ...args].map((x) => JSON.stringify(x)).join(', ')});`);
+  const failNext = (ch) => call('e2e:failNext', ch);
+  await call('bot:add', { name: 'value-watch', repo: 'demo', job: 'Watch the value.', permission: 'auto', telegram: false, triggers: [] });
+  const id = (await state(app)).bots[0].id;
+  const script = "console.log(JSON.stringify({ value: 1 }));\n";
+  await call('bot:pause', id, true);
+  await call('e2e:watchInstall', id, packIn(app, 'pkg1', { script: 'collect.js', every: 5, cooldownMin: 0, ignore: [] }, script));
+  /** Runs the bot by hand and waits until its runs are drawn: the tab's count, written by the redraw that also draws the sidebar. */
+  const run = async (n) => {
+    await call('bot:run', id);
+    await app.until(`document.querySelector('#bh-tabs [data-v="runs"] small')?.textContent === '${n}'`, `run ${n} drawn`);
+  };
+  const err = (tab) => `document.querySelector('#bh-tab-${tab} .bd-err[role="alert"]')`;
+
+  // The script cannot be read: the error in place of the tab, and a retry that reads it again.
+  await failNext('bot:script');
+  await app.click('#views [data-v="bots"]');
+  await app.until("!!document.querySelector('#bh-tabs [data-v=\"script\"]')", 'the bot\'s tabs');
+  await app.click('#bh-tabs [data-v="script"]');
+  await app.until(`${err('script')}?.innerText.includes('bot:script failed')`, 'the Script tab\'s error');
+  const retry = await app.evaluate(`const b = ${err('script')}.querySelector('[data-action="bot-retry"]'); return [b.getAttribute('aria-label'), b.dataset.tip];`);
+  assert.deepEqual(retry, ['Try again', 'Try again']);
+  await app.click('#bh-tab-script [data-action="bot-retry"]');
+  await app.until(`!${err('script')} && !!document.querySelector('#bh-tab-script .bt-filebox')`, 'the script read again');
+
+  // A run arriving draws the view and the sidebar again; the tab focused, then the sidebar row focused, keep the focus.
+  await app.evaluate("document.querySelector('#bh-tabs [data-v=\"script\"]').focus(); return 1;");
+  await run(1);
+  assert.equal(await app.evaluate("return document.activeElement?.matches('#bh-tabs [data-v=\"script\"]') ?? false;"), true, 'the tab keeps the focus');
+  await app.evaluate("document.querySelector('#side-sec-bots .bot-row .row-main').focus(); return 1;");
+  await run(2);
+  assert.equal(await app.evaluate("return document.activeElement?.matches('#side-sec-bots .bot-row .row-main') ?? false;"), true, 'the sidebar row keeps the focus');
+
+  // The runs cannot be read after a new run: an error, not "no runs" or the old list; the retry lists all three.
+  await app.click('#bh-tabs [data-v="runs"]');
+  await app.until("document.querySelectorAll('#bh-tab-runs .bt-row').length === 2", 'two runs');
+  await failNext('bot:runs');
+  await call('bot:run', id);
+  await app.until(`${err('runs')}?.innerText.includes('bot:runs failed')`, 'the Runs tab\'s error');
+  assert.equal(await app.evaluate("return document.querySelectorAll('#bh-tab-runs .bt-row').length;"), 0);
+  await app.click('#bh-tab-runs [data-action="bot-retry"]');
+  await app.until("document.querySelectorAll('#bh-tab-runs .bt-row').length === 3", 'three runs after the retry');
+
+  // A run's output that cannot be read: an error, not "gone"; the retry shows it.
+  await failNext('bot:runOutput');
+  await app.click('#bh-tab-runs .bt-row');
+  await app.click('#bh-tab-runs [data-action="bot-run-view"][data-v="out"]');
+  await app.until(`${err('runs')}?.innerText.includes('bot:runOutput failed')`, 'the output\'s error');
+  await app.click('#bh-tab-runs .bt-detail [data-action="bot-retry"]');
+  await app.until(`!${err('runs')} && /"value":1/.test(document.querySelector('#bh-tab-runs .bt-detail .bc-out')?.textContent ?? '')`, 'the output read again');
+
+  // An earlier version that cannot be read: an error, not every line drawn as added; the retry shows the real diff.
+  await call('e2e:watchInstall', id, packIn(app, 'pkg2', { script: 'collect.js', every: 5, cooldownMin: 0, ignore: [] }, `${script}// v2\n`));
+  await app.click('#bh-tabs [data-v="script"]');
+  await app.until("!!document.querySelector('#bh-tab-script [data-action=\"bot-compare\"][data-v=\"1\"]')", 'v2 in use');
+  await failNext('bot:version');
+  await app.click('#bh-tab-script [data-action="bot-compare"][data-v="1"]');
+  await app.until(`${err('script')}?.innerText.includes('bot:version failed')`, 'the compare\'s error');
+  assert.equal(await app.evaluate("return document.querySelectorAll('#bh-tab-script .bt-filebox .bc-diff .add').length;"), 0);
+  await app.click('#bh-tab-script .bt-filebox [data-action="bot-retry"]');
+  const adds = "[...document.querySelectorAll('#bh-tab-script .bt-filebox .bc-diff .add')].map((l) => l.textContent)";
+  await app.until(`const a = ${adds}; return a.length === 1 && a[0].includes('// v2');`, 'only the new line added', 20_000, adds);
+
+  // A narrow window scrolled down: a run arriving leaves the view where it was.
+  await app.size(880, 600);
+  await app.until("const b = document.querySelector('#bots-main .bots'); return b.scrollHeight > b.clientHeight + 200;", 'the view taller than the window');
+  const top = await app.evaluate("const b = document.querySelector('#bots-main .bots'); b.scrollTop = 200; return Math.round(b.scrollTop);");
+  await run(4);
+  assert.equal(await app.evaluate("return Math.round(document.querySelector('#bots-main .bots').scrollTop);"), top, 'the view keeps its scroll');
 });

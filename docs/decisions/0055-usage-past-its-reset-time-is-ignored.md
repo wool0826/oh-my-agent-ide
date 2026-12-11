@@ -1,0 +1,1 @@
+55. **Usage past its reset time is ignored.** A 5h or 7d value whose `resetsAt` has passed counts as unknown (0 for picking accounts, "–" on screen). Before this, an account stored above 80% stayed "limited" after the window reset. A PC-login account learns usage only from running sessions, and none start while every account looks limited, so the app could stay stuck.

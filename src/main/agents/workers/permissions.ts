@@ -14,12 +14,13 @@ import { permissionPurpose, permissionReason } from '../../../shared/askWhy';
 import { needsGuess, permissionBrief, shellBrief } from '../../../shared/brief';
 import { guessWhy } from '../permissionGuess';
 import { type GrantScope, answerLabel, grantScope, hasGrant, permissionOptions, withGrant, withoutGrant } from '../../../shared/grants';
-import { workerDecisions } from '../../../shared/inbox';
+import { turnDecisions } from '../../../shared/inbox';
 import { withPermission } from '../../../shared/retro';
 import { shellOf } from '../../../shared/shellWords';
 import { setStatus } from '../../../shared/taskStatus';
 import { ALLOW, ALLOW_TASK, DENY, GRANT_USED, type Decision, type Task, type Worker, type WorkerStatus } from '../../../shared/types';
 import { type AwayAct, awayLock } from '../../../shared/awayMode';
+import { BOT_DRY_RUN_TOOL } from '../../../shared/botBuild';
 import { reviewPlan } from './plans';
 import { answerQuestions } from './questions';
 
@@ -39,7 +40,7 @@ export function revokeGrant(m: WorkerManager, taskId: string, key: string) {
 
 /** The user is away and the call is a locked kind of action: an "Allow for this task" does not let it through. */
 function lockedAway(w: Worker, tool: string, input: unknown): boolean {
-  return !!store.data.away?.on && !!awayLock(tool, input, w.cwd);
+  return !!store.data.away?.on && (!!awayLock(tool, input, w.cwd) || tool === BOT_DRY_RUN_TOOL);
 }
 
 /**
@@ -127,9 +128,9 @@ export function awaitDecision(m: WorkerManager, w: Worker, task: Task | null): W
   return prev;
 }
 
-/** A decision was answered or withdrawn: back to work, unless another one of this Worker's is still open. */
+/** A decision was answered or withdrawn: back to work, unless another card holding up this Worker's turn is still open. */
 export function decided(m: WorkerManager, w: Worker, task: Task | null, prev: WorkerStatus) {
-  if (!workerDecisions(store.data.decisions, w.id).length) {
+  if (!turnDecisions(store.data.decisions, w.id).length) {
     if (w.status === 'waiting') w.status = prev === 'waiting' ? 'running' : prev;
     if (task && task.status === 'waiting') setStatus(task, 'running');
   }
@@ -140,45 +141,55 @@ export function permissionHandler(m: WorkerManager, w: Worker): CanUseTool {
   return async (toolName, input, opts) => {
     if (toolName === 'AskUserQuestion') return answerQuestions(m, w, input, opts.signal);
     if (toolName === 'ExitPlanMode') return reviewPlan(m, w, input, opts.signal);
-    // The app's own tools (recall, tell_dispatcher) change nothing in the worktree; in plan mode too.
+    // The app's own tools (recall, tell_dispatcher) change nothing in the worktree; in plan mode too. bot_dry_run runs
+    // code: it asks inside the tool (askTool), for Claude and Codex Workers alike.
     if (toolName.startsWith('mcp__oma__')) return { behavior: 'allow', updatedInput: input };
     // Files the user attached may be read without asking.
     const rp = readPath(toolName, input);
     if (rp && isAttached(rp)) return { behavior: 'allow', updatedInput: input };
-    const task = m.currentTask(w);
-    // Allowed for this task already: the same kind of action goes ahead, with a line in the conversation.
-    const scope = taskScope(m, task, toolName, input);
-    if (task && scope && hasGrant(task, scope.key) && !lockedAway(w, toolName, input)) {
-      grantUsed(task, summarizeTool(toolName, input, 1200));
-      store.log(w.id, 'event', t('log.grantUsed', { what: scope.label }));
-      store.changed();
-      return { behavior: 'allow', updatedInput: input };
-    }
-    const prev = awaitDecision(m, w, task);
-    try {
-      // The always-ask hook's reason is ours (the rule says it better); any other is Claude Code's own.
-      const cc = opts.decisionReason?.startsWith(ALWAYS_ASK_PREFIX) ? null : opts.decisionReason;
-      const rule = alwaysAskRule(toolName, input, loadSettings().askOff);
-      const reason = permissionReason(t, { who: w.id, task, tool: toolName, input, rule, blockedPath: opts.blockedPath, decisionReason: cc, impact: opts.description });
-      const { ans, dec } = await askPermission(m, w, {
-        source: 'permission', workerId: w.id, taskId: task?.id ?? null,
-        title: shellOf(toolName) ? t('perm.bash') : t('perm.tool', { tool: connectorToolLabel(toolName) ?? toolName.replace(/^mcp__\w+__/, '') }),
-        detail: '',
-        code: summarizeTool(toolName, input, 1200),
-        options: permissionOptions(scope),
-        questionKey: null,
-        reason,
-        purpose: permissionPurpose(t, { steps: task?.steps, said: m.said.get(w.id), input }),
-        brief: permissionBrief(t, { tool: toolName, input, rule, steps: task?.steps, said: m.said.get(w.id), asked: reason.why }),
-      }, awayAct(toolName, input, w.cwd), opts.signal);
-      if (!dec.away) store.log(w.id, 'user', `${summarizeTool(toolName, input)} → ${answerLabel(t, ans)}`);
-      if (ans === ALLOW_TASK && task && scope) task.grants = withGrant(task.grants, scope);
-      if (ans === ALLOW || ans === ALLOW_TASK) return { behavior: 'allow', updatedInput: input };
-      return { behavior: 'deny', message: denied(ans, dec) };
-    } catch {
-      return { behavior: 'deny', message: 'The request was cancelled.' };
-    } finally {
-      decided(m, w, task, prev);
-    }
+    return askTool(m, w, toolName, input, opts);
   };
+}
+
+/**
+ * The user's yes for one call, on a permission card: an allow-for-this-task rule lets it through (not a locked kind of
+ * action while away); else the Worker and its task wait for the card's answer.
+ */
+export async function askTool(m: WorkerManager, w: Worker, toolName: string, input: Record<string, unknown>,
+  opts: { signal?: AbortSignal; decisionReason?: string; blockedPath?: string; description?: string } = {}): Promise<{ behavior: 'allow'; updatedInput: Record<string, unknown> } | { behavior: 'deny'; message: string }> {
+  const task = m.currentTask(w);
+  // Allowed for this task already: the same kind of action goes ahead, with a line in the conversation.
+  const scope = taskScope(m, task, toolName, input);
+  if (task && scope && hasGrant(task, scope.key) && !lockedAway(w, toolName, input)) {
+    grantUsed(task, summarizeTool(toolName, input, 1200));
+    store.log(w.id, 'event', t('log.grantUsed', { what: scope.label }));
+    store.changed();
+    return { behavior: 'allow', updatedInput: input };
+  }
+  const prev = awaitDecision(m, w, task);
+  try {
+    // The always-ask hook's reason is ours (the rule says it better); any other is Claude Code's own.
+    const cc = opts.decisionReason?.startsWith(ALWAYS_ASK_PREFIX) ? null : opts.decisionReason;
+    const rule = alwaysAskRule(toolName, input, loadSettings().askOff);
+    const reason = permissionReason(t, { who: w.id, task, tool: toolName, input, rule, blockedPath: opts.blockedPath, decisionReason: cc, impact: opts.description });
+    const { ans, dec } = await askPermission(m, w, {
+      source: 'permission', workerId: w.id, taskId: task?.id ?? null,
+      title: shellOf(toolName) ? t('perm.bash') : t('perm.tool', { tool: connectorToolLabel(toolName) ?? toolName.replace(/^mcp__\w+__/, '') }),
+      detail: '',
+      code: summarizeTool(toolName, input, 1200),
+      options: permissionOptions(scope),
+      questionKey: null,
+      reason,
+      purpose: permissionPurpose(t, { steps: task?.steps, said: m.said.get(w.id), input }),
+      brief: permissionBrief(t, { tool: toolName, input, rule, steps: task?.steps, said: m.said.get(w.id), asked: reason.why }),
+    }, awayAct(toolName, input, w.cwd), opts.signal);
+    if (!dec.away) store.log(w.id, 'user', `${summarizeTool(toolName, input)} → ${answerLabel(t, ans)}`);
+    if (ans === ALLOW_TASK && task && scope) task.grants = withGrant(task.grants, scope);
+    if (ans === ALLOW || ans === ALLOW_TASK) return { behavior: 'allow', updatedInput: input };
+    return { behavior: 'deny', message: denied(ans, dec) };
+  } catch {
+    return { behavior: 'deny', message: 'The request was cancelled.' };
+  } finally {
+    decided(m, w, task, prev);
+  }
 }

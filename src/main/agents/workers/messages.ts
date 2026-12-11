@@ -8,7 +8,7 @@ import { nowIso, oneLine } from '../../util';
 import { selfReviewLine } from '../selfReview';
 import { STEPS_TASK_LINE, followUpStepsLine } from '../stepsReminder';
 import { needsPlan, taskStarted } from '../workerPrompt';
-import { LIMIT_RESET_MSG, QUESTION_TAG, SLOT_FREE_MSG, planSummaryRule } from '../workerText';
+import { LIMIT_RESET_MSG, QUESTION_TAG, SLOT_FREE_MSG, planFormatRule, planSummaryRule } from '../workerText';
 import type { FeedbackKind, WorkerManager, WorkerSession } from '../workers';
 import { lastTask } from '../../../shared/currentTask';
 import { directAfter } from '../../../shared/directTurn';
@@ -39,7 +39,7 @@ export function taskMessage(m: WorkerManager, w: Worker, task: Task) {
   } else {
     head.push(`Output folder: ${path.join(outputRoot(w.id), task.id)}`);
   }
-  if (needsPlan(task)) head.push(`Plan first: you are in plan mode (read-only). Investigate, then present your plan with ExitPlanMode. ${planSummaryRule()} The user approves it before you change anything; if they ask for changes, revise and present it again. Once it is approved, carry out the plan in this session and report the finished work.`);
+  if (needsPlan(task)) head.push(`Plan first: you are in plan mode (read-only). Investigate, then present your plan with ExitPlanMode. ${planSummaryRule()} ${planFormatRule()} The user approves it before you change anything; if they ask for changes, revise and present it again. Once it is approved, carry out the plan in this session and report the finished work.`);
   if (task.afterTaskId) {
     const dep = store.task(task.afterTaskId);
     if (dep?.prUrl && dep.prState === 'MERGED') head.push(`This task builds on ${dep.prUrl}, which has been merged into the default branch.`);
@@ -61,6 +61,15 @@ export function taskMessage(m: WorkerManager, w: Worker, task: Task) {
  */
 export function deliver(m: WorkerManager, w: Worker, s: WorkerSession, msgs: string[], task = m.currentTask(w)) {
   const out = [...(m.held.get(w.id) ?? []), ...msgs];
+  // Held messages that reopen the last task start work, as post() says: past the Worker limit they wait for a slot.
+  if (!task && out.some((msg) => !isNote(msg)) && !hasSlot(m, w)) {
+    const reopens = reopenLast(m, w);
+    if (reopens) {
+      m.held.set(w.id, out);
+      waitForSlot(m, w, reopens);
+      return;
+    }
+  }
   checkpoint(m, w, out[0] ?? task?.title ?? '');
   const paused = task?.status === 'queued';
   const slot = !!task && waitsForSlot(task);

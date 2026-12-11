@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clampDockH, DOCK_DEF, DOCK_MIN, DOCK_STEP, keyDockH, parseDockH } from '../src/shared/dock';
+import { clampDockH, DOCK_DEF, DOCK_MIN, DOCK_STEP, dockMove, keyDockH, parseDockH } from '../src/shared/dock';
 
 test('the dock keeps within its least height and the room it has', () => {
   assert.equal(clampDockH(300.4, 600), 300);
@@ -23,4 +23,14 @@ test('the handle: up taller, down shorter, Shift by four steps, within the room;
   assert.equal(keyDockH('ArrowDown', false, DOCK_MIN + 4, 600), DOCK_MIN);
   assert.equal(keyDockH('ArrowLeft', false, 300, 600), null);
   assert.equal(keyDockH('Enter', false, 300, 600), null);
+});
+
+test('dock: it comes in when a tab opens, swaps its panel between tabs, goes when put away, and stays still otherwise', () => {
+  assert.equal(dockMove(null, 'tm'), 'in');
+  assert.equal(dockMove(null, 'sq'), 'in');
+  assert.equal(dockMove('tm', 'sq'), 'swap');
+  assert.equal(dockMove('sq', 'tm'), 'swap');
+  assert.equal(dockMove('sq', null), 'out');
+  assert.equal(dockMove('tm', 'tm'), null);
+  assert.equal(dockMove(null, null), null);
 });

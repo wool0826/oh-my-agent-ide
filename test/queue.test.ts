@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { afterDependency, canRerun, parseRerunMode, rerunInput, branchPrDue, byQueue, dropBefore, parseQueueMove, cancelSet, cancelWhy, describeCancel, followersOf, hasOpenPr, isQueued, moveQueued, pickBranchPr, stampQueued, statusAfterCancel, type QueueMove } from '../src/shared/queue';
+import { afterDependency, canRerun, parseRerunMode, rerunInput, branchPrDue, byQueue, dropBefore, parseQueueMove, cancelSet, cancelWhy, describeCancel, followersOf, hasOpenPr, isQueued, moveQueued, pickBranchPr, stampQueued, statusAfterCancel, stillToTake, type QueueMove } from '../src/shared/queue';
 import { COMPARE_NOTE } from '../src/shared/compare';
 import type { Task } from '../src/shared/types';
 
@@ -79,6 +79,7 @@ test('queue: followers keep waiting when the task keeps an open PR', () => {
 test('queue: the Dispatcher reads what happened to each task', () => {
   assert.equal(describeCancel({ id: 'T-1', title: 'A', workerId: 'W-01', status: 'cancelled', followerOf: null, kept: null }), 'T-1 "A" cancelled');
   assert.equal(describeCancel({ id: 'T-2', title: 'B', workerId: 'W-01', status: 'cancelled', followerOf: 'T-1', kept: null }), 'T-2 "B" cancelled (it waited for T-1)');
+  assert.equal(describeCancel({ id: 'T-3', title: 'C', workerId: 'W-01', status: 'cancelled', followerOf: null, kept: { branch: 'b', commits: null, dirty: false, path: 'p' } }), 'T-3 "C" cancelled; branch b kept in p (commits could not be counted)');
   assert.equal(describeCancel({ id: 'T-3', title: 'C', workerId: 'W-01', status: 'pr_open', followerOf: null, kept: null }), 'T-3 "C" queued work dropped; the task stays pr_open and its PR stays open');
   assert.equal(
     describeCancel({ id: 'T-4', title: 'D', workerId: 'W-01', status: 'cancelled', followerOf: null, kept: { branch: 'agent/t-4', commits: 2, dirty: true, path: '/wt/W-01' } }),
@@ -234,6 +235,12 @@ test('rerun: again keeps the request and its settings, without its Worker, PR or
   });
 });
 
+test('rerun: a plan-first task that ran on a Codex model runs again without plan_first (T-0322)', () => {
+  const x = task('T-9', { status: 'done', prompt: 'Fix it', planFirst: true });
+  assert.equal(rerunInput(x, 'again', 'gpt-5.5').plan_first, undefined);
+  assert.equal(rerunInput(x, 'again', 'claude-opus-5-5').plan_first, true);
+});
+
 test('rerun: copy asks for a new Worker, and the edited text replaces the request', () => {
   const r = rerunInput(task('T-9', { status: 'done', prompt: 'Old' }), 'copy', null, '  New request  ');
   assert.equal(r.new_worker, true);
@@ -254,4 +261,11 @@ test('rerun: only the two modes pass', () => {
   assert.equal(parseRerunMode('copy'), 'copy');
   assert.equal(parseRerunMode('x'), null);
   assert.equal(parseRerunMode(undefined), null);
+});
+
+test('queue: a task whose Worker was being set up still goes to it only while it waits unassigned', () => {
+  assert.equal(stillToTake({ status: 'queued', workerId: null }), true);
+  assert.equal(stillToTake({ status: 'blocked', workerId: null }), true);
+  assert.equal(stillToTake({ status: 'cancelled', workerId: null }), false);
+  assert.equal(stillToTake({ status: 'queued', workerId: 'W-02' }), false);
 });

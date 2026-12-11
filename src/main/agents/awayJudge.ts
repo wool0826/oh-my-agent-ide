@@ -16,6 +16,7 @@ import { safeJson } from './advisor';
 import { hasSpend, spendOf } from '../../shared/spend';
 import { type AwayAct, type AwayJudgment, fenceRule, fenceUntrusted, readJudgment } from '../../shared/awayMode';
 import { ALLOW, DENY, type Decision } from '../../shared/types';
+import { recommendedOf } from '../../shared/recommend';
 
 /** With fake agents: a permission is allowed and a question takes its first option, each with a fixed reason. */
 function fakeJudgment(d: Decision): AwayJudgment {
@@ -46,6 +47,7 @@ export async function judgeDecision(d: Decision, act: AwayAct | null): Promise<A
     perm && act?.rule ? `This action is under the user's always-ask rule "${t(act.rule as Key)}".` : '',
     perm && d.purpose ? `What it says it is for:\n${fence(d.purpose)}` : '',
     !perm && d.options.length ? `Options, one per line:\n${fence(d.options.map((o) => `${o.label}${o.description ? ` (${o.description})` : ''}`).join('\n'))}` : '',
+    !perm && recommendedOf(d.options) ? `The option the asker recommends:\n${fence(recommendedOf(d.options)!.label)}` : '',
     '',
     "The user's memory (preferences, repo notes, past decisions):",
     memoryDigest(4000) || '(empty)',

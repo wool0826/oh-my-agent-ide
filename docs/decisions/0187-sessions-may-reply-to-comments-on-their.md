@@ -1,0 +1,6 @@
+187. **Sessions may reply to comments on their artifacts without asking** (T-0075, item 1 of T-0074).
+   - Replying to a comment on an artifact a Worker published showed "Auto mode in a listening Claude session declined to reply": sessions run in auto mode, Claude Code checks the permission to reply before it answers a comment sent to Claude, and with no allow rule the auto-mode check declined it.
+   - With the claude.ai connectors on, Dispatcher and Worker sessions get `allowedTools: ['ArtifactComments']`, so the rule settles that check. Only the comment tool: publishing (`Artifact`), `ArtifactData` and every other tool still go through auto mode. Comment text is untrusted input, and the prompt says so.
+   - `connectorPrompt()` gets one line: answer comments with ArtifactComments, and if told an automatic reply was not approved, read the thread and reply in that turn (the fallback if the rule is not honoured).
+   - Settings, Claude Code group: "Reply to artifact comments", on by default. Off, neither the rule nor the line is added, as before. Changing it restarts like the connectors switch.
+   - Not verified with a real comment: this depends on Claude Code behaviour that is not documented (like `CLAUDE_CODE_ARTIFACT`), so it is checked again with each SDK upgrade.

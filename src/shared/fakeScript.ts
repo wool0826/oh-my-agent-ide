@@ -35,6 +35,8 @@ export type FakeStep =
   /** A line of the explanation under the report's protocol lines, after a blank line. */
   | { do: 'body'; text: string }
   | { do: 'blocked'; why: string }
+  /** A bot builder's tool (bot_dry_run, propose_bot) called with its JSON arguments; the turn says its answer. */
+  | { do: 'bot'; tool: 'dry-run' | 'propose'; args: Record<string, unknown> }
   /** The turn ends in an error. */
   | { do: 'fail'; message: string };
 
@@ -108,6 +110,14 @@ export function parseFakeScript(text: string): FakeStep[] {
       case 'body': if (arg) out.push({ do: 'body', text: arg }); break;
       case 'blocked': out.push({ do: 'blocked', why: arg || 'Blocked.' }); break;
       case 'fail': out.push({ do: 'fail', message: arg || 'Failed.' }); break;
+      case 'bot': {
+        // "@fake bot dry-run|propose {json}"
+        if (head !== 'dry-run' && head !== 'propose') break;
+        let args: unknown;
+        try { args = tail ? JSON.parse(tail) : {}; } catch { break; }
+        if (args && typeof args === 'object' && !Array.isArray(args)) out.push({ do: 'bot', tool: head, args: args as Record<string, unknown> });
+        break;
+      }
       default: break;
     }
   }

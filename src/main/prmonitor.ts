@@ -11,13 +11,14 @@ import { automations } from './automations';
 import { ask, waitFor } from './decisions';
 import { MAX_CI_FIXES, ciFixBody, failedLogTail, parseChecks, planCiFix, readiness, runsOf, type Check, type RollupItem } from './prchecks';
 import { ownsPr } from '../shared/prOwner';
-import { adoptSeen, isBot, parsePages, prBusy, prsToWatch, type PrWatch } from '../shared/prs';
+import { adoptSeen, isBot, keepAfterSettle, parsePages, prBusy, prsToWatch, type PrWatch } from '../shared/prs';
+import { branchTip, workSince } from './gitwork';
 import { MERGE_QUEUE, enqueue, headEntry, inPhase, leave, leftKey, leftNote, merged, newlyLeft, nextStep, prune, removeEntry, tickAfter, updateRefused, updating } from '../shared/mergeQueue';
 import { ciReason } from '../shared/askWhy';
 import { evAbout, prNumber } from '../shared/chatEvents';
 import { busyPrs, canMerge, conflictBody, mergeMethod, planConflictFix } from '../shared/prMerge';
 import { PR_POLL, eachLimited, isFullRound, isRateLimited, nextPollDelay, parsePrUrl, prStateQueries, readPrStates, type PrState } from '../shared/prPoll';
-import { extraPrs, keepPrStates, type PrSt } from '../shared/taskPrs';
+import { extraPrs, extrasToAsk, keepPrStates, nextMisses, type PrSt } from '../shared/taskPrs';
 import { eventWatches, freshEvents, parseEvents, watchArgs, watchKey } from '../shared/automations';
 import { ghRepoRef } from '../shared/issues';
 import type { Decision, MergeQueueEntry, MergeQueueLeft, Task } from '../shared/types';
@@ -103,7 +104,12 @@ export async function settle(watch: PrWatch<Task>, state: 'MERGED' | 'CLOSED', h
     const w = task.workerId ? store.worker(task.workerId) : null;
     const worktree = w?.repo === repo.name ? w.cwd : null;
     // Not under a turn in that worktree: switching its branch would pull the files from under the Worker.
-    if (w && worktree && workers.inUse(w.id)) { cleanupLater.push({ repo: repo.name, worktree, branch, workerId: w.id }); continue; }
+    // Its tip, read before the Worker is checked: what a turn adds after it keeps the branch (cleanUpLeft).
+    const tip = w && worktree ? await branchTip(repo.path, branch) : null;
+    if (w && worktree && workers.inUse(w.id)) {
+      cleanupLater.push({ repo: repo.name, worktree, branch, workerId: w.id, taskId: task.id, merged, tip });
+      continue;
+    }
     await cleanupBranch(repo, worktree, branch).catch((e) => log.warn('cleanup', e));
   }
 }
@@ -247,12 +253,16 @@ function sendConflict(task: Task, conflicts: boolean, headSha: string, baseSha: 
 
 const firstLine = (text: string) => text.trim().split('\n')[0];
 
-/** Merge the PR the way its repository allows (squash first), and only at the commit that was checked. Null, or why not. */
-async function mergeNow(url: string, env: NodeJS.ProcessEnv, p: NonNullable<ReturnType<typeof parsePr>>, headSha: string): Promise<string | null> {
+/**
+ * Merge the PR the way its repository allows (squash first), and only at the commit that was checked. Null, or why
+ * not; false when `wanted` says no just before the merge (the PR was taken out of the queue while gh read the repository).
+ */
+export async function mergeNow(url: string, env: NodeJS.ProcessEnv, p: NonNullable<ReturnType<typeof parsePr>>, headSha: string, wanted: () => boolean = () => true): Promise<string | null | false> {
   const repo = await run('gh', ['repo', 'view', `${p.host}/${p.owner}/${p.repo}`, '--json', 'squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed'], { env, timeoutMs: 60_000 });
   let allowed: Parameters<typeof mergeMethod>[0] = null;
   try { if (repo.code === 0) allowed = JSON.parse(repo.stdout); } catch { /* squash */ }
   const method = mergeMethod(allowed);
+  if (!wanted()) return false;
   const r = await run('gh', ['pr', 'merge', url, `--${method}`, ...(headSha ? ['--match-head-commit', headSha] : [])], { env, timeoutMs: 120_000 });
   if (r.code !== 0) return firstLine(r.stderr) || t('pr.err.merge');
   log.info('merged from the app', url, method);
@@ -393,7 +403,8 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
     }
     case 'merge': {
       putEntry(inPhase(cur, 'merging', nowIso()));
-      const err = await mergeNow(url, env, p, head);
+      const err = await mergeNow(url, env, p, head, () => queue().some((e) => e.taskId === task.id && !e.left));
+      if (err === false) return null;
       if (err) { leaveQueue(task, 'mergeFailed', err.slice(0, 200)); return null; }
       setQueue(merged(queue(), task.id));
       // Read it at once, whenever the last round was: the task shows as merged now, not at the next round.
@@ -444,16 +455,32 @@ export async function runMergeQueue(): Promise<void> {
 }
 
 /** Branch cleanups put off while the Worker was in a turn in that worktree; each PR round tries them again. */
-const cleanupLater: { repo: string; worktree: string; branch: string; workerId: string }[] = [];
+type LaterCleanup = { repo: string; worktree: string; branch: string; workerId: string; taskId: string; merged: boolean; tip: string | null };
+const cleanupLater: LaterCleanup[] = [];
 
-async function cleanUpLeft() {
+export async function cleanUpLeft() {
   for (const c of cleanupLater.splice(0)) {
     const repo = store.repo(c.repo);
     if (!repo) continue;
     if (store.worker(c.workerId) && workers.inUse(c.workerId)) { cleanupLater.push(c); continue; }
     // The worktree may have gone meanwhile (the Worker archived): then only the branch is cleaned up.
-    await cleanupBranch(repo, fs.existsSync(c.worktree) ? c.worktree : null, c.branch).catch((e) => log.warn('cleanup', e));
+    const worktree = fs.existsSync(c.worktree) ? c.worktree : null;
+    // The turn went on with the branch after the PR ended (a review fix pushed too late): kept, and the user hears.
+    const since = await workSince(repo.path, worktree, c.branch, c.tip);
+    if (keepAfterSettle(since)) { keptAfterSettle(c, since); continue; }
+    await cleanupBranch(repo, worktree, c.branch).catch((e) => log.warn('cleanup', e));
   }
+}
+
+function keptAfterSettle(c: LaterCleanup, since: { commits: number | null; dirty: boolean }) {
+  const task = store.task(c.taskId);
+  const title = task?.title ?? c.taskId;
+  const text = t(c.merged ? 'ev.keptAfterMerge' : 'ev.keptAfterClose', { id: c.workerId, title, branch: c.branch });
+  log.warn('branch kept after its PR ended', c.branch, JSON.stringify(since));
+  store.event(text, { k: 'kept', task: c.taskId, worker: c.workerId, title, n: since.commits ?? 0, alt: !since.commits && since.dirty });
+  if (store.worker(c.workerId)) store.log(c.workerId, 'event', text);
+  const what = since.commits === null ? 'changes' : `${since.commits} commit(s)${since.dirty ? ' and uncommitted changes' : ''}`;
+  store.pushUpdate(`${c.workerId} added ${since.commits === 0 ? 'uncommitted changes' : what} to ${c.branch} after the PR of ${c.taskId} was ${c.merged ? 'merged' : 'closed'}. That work is not in the PR, so the branch was kept, not deleted.`);
 }
 
 /** Cleanups still put off (for tests). */
@@ -469,6 +496,10 @@ let fullAsked = false;
 /** Rounds in a row that failed (the state query failed, or GitHub limited the calls): the next ones wait longer. */
 let failures = 0;
 let roundFailed = false;
+/** Rounds in a row each PR a report names could not be read (shared/taskPrs.ts nextMisses); not saved. */
+let extraMisses = new Map<string, number>();
+/** Rounds in a row that failed, for tests. */
+export const roundFailures = () => failures;
 let timer: NodeJS.Timeout | null = null;
 /** When the timer is due (ms since epoch). */
 let dueAt = 0;
@@ -478,9 +509,11 @@ const roundWaiters: (() => void)[] = [];
 
 /**
  * The state of every watched PR, in one call per host. A PR missing from the map is unknown: its host's call
- * failed (then `failed` is set), or the answer had no state for it (deleted, no access, or a URL the query skips).
+ * failed, or the answer had no state for it (deleted, no access, or a URL the query skips). `failed` is set when a
+ * call for one of the `counted` PRs failed, or GitHub limited the calls: a host only other PRs a report names are on
+ * (one not signed in to) does not slow the rounds down.
  */
-async function readStates(urls: string[]): Promise<{ states: Map<string, PrState>; failed: boolean }> {
+async function readStates(urls: string[], counted: ReadonlySet<string>): Promise<{ states: Map<string, PrState>; failed: boolean }> {
   const states = new Map<string, PrState>();
   let failed = false;
   for (const q of prStateQueries(urls)) {
@@ -488,7 +521,7 @@ async function readStates(urls: string[]): Promise<{ states: Map<string, PrState
     // A PR that is gone makes gh exit 1 while the others are still in the answer.
     const got = readPrStates(r.stdout, q.keys);
     if (!got) {
-      failed = true;
+      if ([...q.keys.values()].some((u) => counted.has(u))) failed = true;
       log.warn('pr states failed', q.host, r.stderr.trim().slice(0, 200));
       continue;
     }
@@ -517,10 +550,12 @@ export async function checkPrs(opts: { full?: boolean } = {}): Promise<void> {
     fullAsked = false;
     if (full) lastFull = Date.now();
     // The other PRs reports name (item 2A of T-0261) are read in the same call, for their chips.
-    const extras = extraPrs(store.data.tasks);
+    const named = extraPrs(store.data.tasks);
+    const extras = extrasToAsk(named, extraMisses, full);
     const urls = [...watches.map((x) => x.url), ...extras];
-    const { states, failed } = urls.length ? await readStates(urls) : { states: new Map<string, PrState>(), failed: false };
+    const { states, failed } = urls.length ? await readStates(urls, new Set(watches.map((x) => x.url))) : { states: new Map<string, PrState>(), failed: false };
     const read = new Map(extras.flatMap((k): [string, PrSt][] => { const s = states.get(k); return s ? [[k, s.state]] : []; }));
+    extraMisses = nextMisses(extraMisses, named, extras, new Set(read.keys()));
     if (read.size && keepPrStates(store.data.tasks, read)) store.changed();
     if (failed) roundFailed = true;
     const rest: PrWatch<Task>[] = [];

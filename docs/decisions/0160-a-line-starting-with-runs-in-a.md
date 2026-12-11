@@ -1,0 +1,4 @@
+160. **A line starting with `!` runs in a shell, and its output goes to the Dispatcher with the next message** (T-0054, #121).
+    - The composer turns into a shell line: red ring, mono input, a folder picker (IDE home or a registered repository, remembered), and a play button. Esc, or Backspace on an empty line, goes back to a message.
+    - Commands run in PowerShell on Windows and `$SHELL -lc` elsewhere, in their own process group; Stop kills the tree. The chat shows a run block with live output folded to the last 12 lines (200 lines and 50k characters kept), the exit code and time, Copy and Run again.
+    - The run is handed over as a pending update (up to 8000 characters of the output, fenced and marked as printed text, not instructions). It does not start a Dispatcher turn; it goes with the next one, and the block then says "sent". A run the user stopped is not sent.

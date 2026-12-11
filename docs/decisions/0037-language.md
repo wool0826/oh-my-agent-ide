@@ -1,0 +1,1 @@
+37. **Language.** English is the default; Korean can be chosen in Settings → General. All UI text lives in `src/shared/i18n.ts`. Agent prompts are written in English and tell agents to write to the user in the chosen language. Chat lines already written stay in the language they were written in. Code, comments, docs and commit messages in this repository are in English.

@@ -13,6 +13,7 @@ import { typedTime } from '../../shared/notifyRules';
 import { focusSelector } from '../../shared/focusKey';
 import { midPath } from '../../shared/pathText';
 import { mayApply, type ApplyBlockers } from '../../shared/update';
+import { closeColorPick } from './colorPick';
 import { layerClose, layerFocus, layerOpen } from './layer';
 import { DECISION_SOUNDS, DONE_SOUNDS } from '../../shared/sounds';
 import { MAX_WORKERS_MAX, MAX_WORKERS_MIN, WAIT_SLOT_MAX, clampMaxWorkers, clampWaitSlot } from '../../shared/slots';
@@ -25,7 +26,7 @@ import { renderMemSync } from './memory';
 import { loadPreflight, preflightRows } from './repos';
 import { ms, offText, untilText, usageWindows } from './sidebar';
 import { activeOf, allPaused, assignMode, runningOn } from '../../shared/accountPause';
-import { telegramClosed, telegramDialog, telegramGroup } from './telegram';
+import { telegramAsking, telegramClosed, telegramDialog, telegramGroup } from './telegram';
 import { EDITORS, cleanEditor, editorLabel, editorProgram, presetTemplate, terminalsFor, type EditorId } from '../../shared/openWith';
 import { badge, editorsFound, loadEditors, terminalName } from './openWith';
 import { cleanVoiceBy, cleanVoiceLang, cleanVoiceMode } from '../../shared/voice';
@@ -518,8 +519,10 @@ export function openSettings(pane?: Pane) {
   layerOpen('settings');
   const had = root.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
   const focusId = had?.id ?? '';
-  // A choice in a segmented control has no id: its group and value find it again.
-  const focusSel = !had || focusId ? null : had.dataset.segc ? `[data-segc="${had.dataset.segc}"][data-v="${CSS.escape(had.dataset.v ?? '')}"]` : focusSelector(had.tagName, had.dataset);
+  // A choice in a segmented control has no id: its group and value find it again. A theme editor's control (a theme's
+  // delete, a colour swatch) by its kind, its theme and its token (T-0323).
+  const teSel = (d: DOMStringMap) => `[data-te="${CSS.escape(d.te ?? '')}"]${d.id ? `[data-id="${CSS.escape(d.id)}"]` : ''}${d.tok ? `[data-tok="${CSS.escape(d.tok)}"]` : ''}`;
+  const focusSel = !had || focusId ? null : had.dataset.segc ? `[data-segc="${had.dataset.segc}"][data-v="${CSS.escape(had.dataset.v ?? '')}"]` : had.dataset.te ? teSel(had.dataset) : focusSelector(had.tagName, had.dataset);
   const scroll = root.querySelector('.spanes')?.scrollTop ?? 0;
   clearTimeout(sheetTimer);
   root.classList.remove('closing');
@@ -755,9 +758,26 @@ export function showPane(id: Pane) {
   if (id === 'voice') void loadVoicePane();
 }
 
+/**
+ * Escape over Settings closes what asks on top of it first (the Telegram warning, the restart, a theme's delete),
+ * one at a time, and Settings stays. True when there was one.
+ */
+export function closeSettingsAsk() {
+  // The focus goes back to what asked: the switch, or the theme's delete button.
+  let back = '';
+  if (telegramAsking()) { telegramClosed(); back = '#tg-on'; }
+  else if (ui.restartAsk) ui.restartAsk = false;
+  else if (te.del) { back = `[data-te="del"][data-id="${CSS.escape(te.del)}"]`; te.del = ''; }
+  else return false;
+  openSettings();
+  if (back) document.querySelector<HTMLElement>(`#sheet ${back}`)?.focus();
+  return true;
+}
+
 export function closeSettings() {
   void saveSettingsNow(); // reads the form before it goes away
   closePop();
+  closeColorPick();
   ui.settingsShown = false;
   ui.accMenu = ui.accRename = ui.accRemove = null;
   accMenuWas = null;

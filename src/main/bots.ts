@@ -1,9 +1,11 @@
 import { store } from './store';
 import { automations } from './automations';
+import { botWatch } from './botWatch';
 import { archiveBotMemory, botMemory, ensureBotMemory } from './memory';
-import { log } from './log';
 import { nowIso, uid } from './util';
 import { t } from './i18n';
+import { log } from './log';
+import { AT_ONCE } from '../shared/botWatch';
 import { nextRun, normalizeTrigger, clampPerDay } from '../shared/automations';
 import { TEMPLATE_IDS, botAutoTitle, botAutos, botHolds, botNameError, botNote, cleanBotName, runNowPlan, withRepo, type BotTrigger } from '../shared/bots';
 import type { Automation, Bot, BotPermission, BotTemplateId } from '../shared/types';
@@ -82,12 +84,14 @@ class Bots {
 
   /**
    * The bot and its triggers go; its tasks keep their history. Its memory file is kept as bots/<name>.<date>.md
-   * (T-0319): a new bot of the same name starts with an empty memory, not this one's.
+   * (T-0319): a new bot of the same name starts with an empty memory, not this one's. Its script's folder is set
+   * aside (botWatch.forget).
    */
   remove(id: string): boolean {
     const list = this.list();
     const i = list.findIndex((b) => b.id === id);
     if (i < 0) return false;
+    const { name } = list[i];
     for (const a of botAutos(list[i], automations.list())) automations.remove(a.id);
     try {
       const kept = archiveBotMemory(list[i].name);
@@ -95,16 +99,24 @@ class Bots {
     } catch (e) { log.warn('bot memory not archived', (e as Error).message); }
     list.splice(i, 1);
     store.changed();
+    // Last, so a secrets file that cannot be read or a folder in use never leaves the bot half removed (T-0321).
+    try { botWatch.forget(id, name); } catch (e) { log.warn('bot folder or secrets not removed', name, (e as Error).message); }
     return true;
   }
 
   /**
-   * One run now, as "Run now" does on an automation (shared/bots.ts runNowPlan): its first schedule with its prompt;
-   * with only event triggers, no event happened, so the run is asked to go over what is open now. None: nothing to run.
+   * "Run now": its script watch when it has one (T-0312); else, as "Run now" does on an automation (shared/bots.ts
+   * runNowPlan), its first schedule with its prompt, or with only event triggers a run asked to go over what is open
+   * now. A bot with neither has nothing to run.
    */
   runNow(id: string) {
     const b = this.get(id);
     if (!b) throw new Error(t('err.noItem'));
+    if (b.watch) {
+      if (botWatch.busy()) throw new Error(t('bot.err.busy', { n: AT_ONCE }));
+      void botWatch.run(b.id);
+      return;
+    }
     const plan = runNowPlan(b, automations.list());
     if (!plan) throw new Error(t('bot.err.noTrigger'));
     automations.runNow(plan.auto.id, plan.prompt);

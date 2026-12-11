@@ -181,6 +181,8 @@ export function initVoice() {
       const box = fileTarget();
       const f = box ? fixes[box] : null;
       if (!box || !f) return;
+      // Keys meant elsewhere (a terminal, a dialog) are left alone (T-0323).
+      if (!els(box).form.contains(document.activeElement)) return;
       // Esc skips a pass on its way; Ctrl/Cmd+Z in the text, before the user changed it, puts every fixed word back.
       if (e.key === 'Escape' && f.wait) { e.preventDefault(); e.stopPropagation(); endFix(box); return; }
       if (!f.wait && !f.edited && e.code === 'KeyZ' && (isMac ? e.metaKey : e.ctrlKey) && !e.shiftKey && !e.altKey && document.activeElement === els(box).input) {
@@ -190,8 +192,10 @@ export function initVoice() {
       }
       return;
     }
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel(); return; }
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.stopPropagation(); void stop(); }
+    // Only in its composer: Esc there, Enter in the input (on ✗ and ✓ it presses them) (T-0323).
+    const { form, input } = els(rec.box);
+    if (e.key === 'Escape' && form.contains(document.activeElement)) { e.preventDefault(); e.stopPropagation(); cancel(); return; }
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && document.activeElement === input) { e.preventDefault(); e.stopPropagation(); void stop(); }
   }, true);
   window.addEventListener('keyup', (e) => {
     if (!keyDown) return;
@@ -354,7 +358,12 @@ function finish(r: Rec, out: { text: string } | { error: VoiceError } | null, re
   rec = null;
   const { input } = els(r.box);
   input.readOnly = false;
-  if (away(r) && !restore) { drawAll(); return; }
+  if (away(r) && !restore) {
+    // Another Worker's draft is in the input now; otherwise it still holds the heard words, which go (T-0323).
+    if (!(r.box === 'ws' && ui.wSel !== r.worker)) { input.value = r.base; autosize(input); }
+    drawAll();
+    return;
+  }
   if (out && 'text' in out) {
     const put = insertSpoken(r.base, r.s, r.e, out.text);
     input.value = put.value;

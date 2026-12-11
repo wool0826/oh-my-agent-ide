@@ -124,6 +124,8 @@ function footHtml(p: Publish) {
 export function renderPublish() {
   const root = $('#dlg');
   if (!pub || !publishOpen()) return;
+  // Drawn again in place (publishing, done, failed): the dialog does not play its opening again.
+  if (root.querySelector('.dlg.pub')) root.classList.remove('opening');
   root.innerHTML = `<div class="dlg-back" data-action="export-close"></div>
   <div class="dlg pub" role="dialog" aria-modal="true" aria-labelledby="pub-t">
     ${dlgHead({ id: 'pub-t', title: t('export.title'), lead: tile('s-export', 'acc'), close: 'export-close' })}

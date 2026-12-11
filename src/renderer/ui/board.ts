@@ -24,7 +24,7 @@ const HEAD: Record<BoardCol, [string, Key, Key]> = {
   pr: ['pr', 'board.pr', 'board.pr'],
   done: ['done', 'board.done', 'board.doneShort'],
 };
-const KIND_ICON: Record<DecisionKind, string> = { command: 's-term', permission: 's-lock', plan: 's-doc', question: 'e-question' };
+const KIND_ICON: Record<DecisionKind, string> = { command: 's-term', permission: 's-lock', plan: 's-doc', question: 'e-question', bot: 's-bot' };
 
 interface Card { id: string; html: string }
 

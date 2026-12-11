@@ -1,7 +1,7 @@
 # Oh My Agent IDE — rules for agents
 
 Electron app: `src/main` (main process, agents, git, IPC), `src/renderer` (window UI), `src/shared` (code both sides use).
-Product and user docs are in `README.md`; past choices are in `docs/DECISIONS.md`.
+Product and user docs are in `README.md`; past choices are in `docs/decisions/`.
 
 ## Where rules live
 
@@ -77,11 +77,14 @@ The spec, tokens and component gallery are in `docs/design-system/` (start with 
 
 ## Decisions
 
-Record every choice the user did not make themselves in `docs/DECISIONS.md`, in the same PR:
+Record every choice the user did not make themselves in the same PR, in a file of the task's own:
+`docs/decisions/T-xxxx-<slug>.md` (rules in `docs/decisions/README.md`). Never add to another task's file or to
+`docs/DECISIONS.md`, so parallel PRs do not conflict.
 
-- Append the next number under the matching heading (or the latest round): `N. **One-line rule in bold** (T-xxxx).`
-- Below it, short bullets: what was chosen, why this way, and what was rejected. Refer to an earlier entry by number
-  when it changes or follows one (`follows 195`).
+- Start it with `# T-xxxx: <topic>`, then a numbered list: `1. **One-line rule in bold.**`
+- Below each, short bullets: what was chosen, why this way, and what was rejected. Refer to an earlier decision by
+  task id or, for the numbered ones (`docs/decisions/NNNN-*.md`), by number when it changes or follows one
+  (`follows T-0325`, `follows 195`).
 
 ## Commits and PRs
 

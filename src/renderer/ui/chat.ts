@@ -1,7 +1,7 @@
 // The chat with the Dispatcher and its right sidebar: decisions, comparisons, bundles, results, memos, automations, and attachments.
 import { refreshFind } from './find';
 import type { Automation, AutoTrigger, Memo } from '../../shared/types';
-import type { AutoAnswer, ChatItem, Decision, MemorySuggestion, RiskTag, Task } from '../../shared/types';
+import type { AutoAnswer, ChatItem, Decision, MemorySuggestion, PlanDoc, PlanSize, RiskTag, Task } from '../../shared/types';
 import { ALLOW, ALLOW_TASK, DENY } from '../../shared/types';
 import { stepView } from '../../shared/steps';
 import { taskMinutes } from '../../shared/workerSummary';
@@ -56,6 +56,7 @@ import { chatTrayDecisions, trayPager } from '../../shared/decisionTray';
 import { following } from '../../shared/trayRoom';
 import { rerunActs } from './rerun';
 import { fit } from './fit';
+import { botCardHtml } from './botCard';
 
 export const CI_BADGE: Record<string, [string, Key]> = { passing: ['ok', 'pr.ciPassing'], failing: ['bad', 'pr.ciFailing'], pending: ['run', 'pr.ciPending'] };
 
@@ -746,10 +747,10 @@ export function updateSendButton() {
 
 /** The free-text hint of a decision: it denies with a reason, asks for plan changes, or gives another answer. */
 export function decisionHint(d: Decision) {
-  return t(d.source === 'permission' ? 'dec.denyWhy' : d.source === 'plan' ? 'plan.revise' : 'dec.other');
+  return t(d.source === 'permission' || d.source === 'bot' ? 'dec.denyWhy' : d.source === 'plan' ? 'plan.revise' : 'dec.other');
 }
 
-const KIND_ICON: Record<DecisionKind, string> = { command: 's-term', permission: 's-edit', question: 's-chat', plan: 's-doc' };
+const KIND_ICON: Record<DecisionKind, string> = { command: 's-term', permission: 's-edit', question: 's-chat', plan: 's-doc', bot: 's-bot' };
 
 /** The kind of a decision as a grey chip with its icon; colour is left to the age and the slot clock. */
 export function kindChip(d: Decision) {
@@ -781,6 +782,8 @@ export function markDecision(id: string | null) {
     el.classList.toggle('sel', on);
     el.tabIndex = on ? 0 : -1;
     if (on) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current');
+    // A plan's risk badge is a Tab stop on the selected card only, as planCardHtml draws it (T-0323).
+    el.querySelectorAll<HTMLElement>('.pb-badge').forEach((b) => { if (on) b.removeAttribute('tabindex'); else b.tabIndex = -1; });
     // Selecting unclamps the card in place; its chevrons are measured again, its height may not change.
     el.querySelectorAll<HTMLElement>('[data-fit="clamp"]').forEach(fit);
     if (el.dataset.fit === 'clamp') fit(el);
@@ -918,12 +921,18 @@ export function decisionHtml(d: Decision, inWorker = false) {
     d.code ? `<code>${esc(d.code)}</code>` : '',
   ].join('');
   const col = d.options.some((o) => o.description);
-  const buttons = d.options.map((o, i) => `<button class="btn${i === 0 ? ' btn-primary' : ''}" data-action="answer" data-id="${d.id}" data-val="${esc(o.label)}">${col ? kbd(o.label) : ''}${esc(o.label)}${col ? '' : kbd(o.label)}${o.description ? `<div class="opt-d">${esc(o.description)}</div>` : ''}</button>`).join('');
+  // The recommended option is first (shared/recommend.ts) and the one filled button, with its star; with none, no
+  // option is filled, so a fill always means a recommendation.
+  const rec = `<span class="rec-mark" role="img" aria-label="${esc(t('dec.recommended'))}" data-tip="${esc(t('dec.recommended'))}">${sym('g-star')}</span>`;
+  const buttons = d.options.map((o) => `<button class="btn${o.recommended ? ' btn-primary rec' : ''}" data-action="answer" data-id="${d.id}" data-val="${esc(o.label)}">${col ? kbd(o.label) : ''}${o.recommended ? rec : ''}${esc(o.label)}${col ? '' : kbd(o.label)}${o.description ? `<div class="opt-d">${esc(o.description)}</div>` : ''}</button>`).join('');
   // The free-text answer (another answer, or what to change in a plan) opens from its button; in the Worker's panel it is the composer.
   const hint = decisionHint(d);
   // It grows with its text in place (field-sizing, so a redraw keeps the height) and sends on Enter or its button.
   const send = t('send');
   const custom = inWorker ? '' : `<div class="reply"${foldOpen('reply', d.id) ? '' : ' hidden'}><textarea class="inp grow" rows="1" data-keep="dec-${d.id}" data-enter="answer-custom" data-id="${d.id}" placeholder="${esc(hint)}" aria-label="${esc(hint)}"></textarea><button type="button" class="btn btn-icon btn-primary" data-action="answer-custom" data-id="${d.id}" aria-label="${esc(send)}" data-tip="${esc(send)}">${sym('s-up')}</button></div>`;
+  if (d.source === 'bot' && d.bot) {
+    return botCardHtml(d, { cls: `${sel ? ' sel' : ''}${full}`, id, card, head, hold, approve: btn(ALLOW, t('bot.approve'), ' btn-primary'), reject: btn(DENY, t('bot.reject')), reply: inWorker ? '' : foldBtn('reply', d, hint), custom });
+  }
   if (d.source === 'plan') {
     return planCardHtml(d, inWorker, { cls: `${sel ? ' sel' : ''}${full}`, open: sel || inWorker, id, card, head, hold, approve: btn(ALLOW, t('plan.approve'), ' btn-primary'), reply: inWorker ? '' : foldBtn('reply', d, hint), custom });
   }
@@ -952,6 +961,8 @@ export function trayHeadHtml(n: number, end = '') {
 
 /** What the Dispatcher's tray last drew, so a state change that leaves its cards alone does not draw them again. */
 let chatTrayDrawn = '';
+/** The next draw of the tray over the composer is a real one, even with the same html (an answer that failed, T-0323). */
+export const forgetChatTray = () => { chatTrayDrawn = ''; };
 
 /**
  * The tray over the Dispatcher's composer (T-0254, option C): every waiting decision, the selected one open, the
@@ -982,17 +993,49 @@ export function renderChatTray() {
 /** Steps a plan card lists before its "+N" button. */
 const PLAN_STEPS_SHOWN = 3;
 
+/** "+120 −30": the lines a plan or a step expects to add and remove. */
+const sizeHtml = (s: PlanSize) => [s.add ? `<span class="pb-add">+${s.add}</span>` : '', s.del ? `<span class="pb-del">−${s.del}</span>` : ''].filter(Boolean).join(' ') || '±0';
+
+/**
+ * A structured plan's steps (T-0307): a row each with its number, title, file count and size; a row opens its files,
+ * change, reason and test. Under them its checks, what is out of scope, and its open questions.
+ */
+function planDocHtml(d: Decision, doc: PlanDoc, id: string) {
+  const row = (key: Key, v: string) => v ? `<dt>${t(key)}</dt><dd>${inline(v)}</dd>` : '';
+  const rows = doc.steps.map((s, i) => {
+    const fold = `step${i}`;
+    const open = foldOpen(fold, d.id);
+    const det = [
+      s.files.length ? `<dt>${t('plan.f.files')}</dt><dd class="pb-files">${s.files.map((f) => `<span class="pill pb-file">${esc(f)}</span>`).join('')}</dd>` : '',
+      row('plan.f.change', s.change), row('plan.f.why', s.why), row('plan.f.test', s.test),
+    ].join('');
+    const right = `${s.files.length ? `<span>${esc(t('plan.files', { n: s.files.length }))}</span>` : ''}${s.size ? `<span class="pb-size">${sizeHtml(s.size)}</span>` : ''}`;
+    const detId = `${id}-s${i}`;
+    const head = `<i>${i + 1}</i><span class="t">${inline(s.title)}</span><span class="r">${right}</span>`;
+    return det
+      ? `<li${open ? ' class="on"' : ''}><button type="button" class="pb-st" data-action="dec-fold" data-fold="${fold}" data-id="${d.id}" aria-expanded="${open}" aria-controls="${detId}">${head}${sym('s-chev', 'chev')}</button><dl class="pb-det" id="${detId}"${open ? '' : ' hidden'}>${det}</dl></li>`
+      : `<li><div class="pb-st">${head}</div></li>`;
+  }).join('');
+  const list = (key: Key, items: string[], cls = '') => items.length ? `<dt>${t(key)}</dt><dd${cls}>${items.map((x) => `<span>${inline(x)}</span>`).join('')}</dd>` : '';
+  const kv = list('plan.verify', doc.verify) + list('plan.outOfScope', doc.outOfScope) + list('plan.question', doc.questions, ' class="pb-q"');
+  return `<ol class="pb-rows">${rows}</ol>${kv ? `<dl class="kv pb-kv">${kv}</dl>` : ''}`;
+}
+
 /**
  * A plan card (T-0236): what it does as the headline; its risks, step count and task as badges, the risks listed
- * under them (the badge folds them away); how, over its numbered steps; the result as chips; the plan itself folded
- * at the end. A card in the inbox that is not selected shows the headline and badges only (styles.css).
+ * under them (the badge folds them away); how, over its numbered steps; the result as chips; the plan itself behind
+ * its button. A structured plan (T-0307) also badges its questions, files and size, and its steps open one by one.
+ * A card in the inbox that is not selected shows the headline and badges only (styles.css).
  */
 function planCardHtml(d: Decision, inWorker: boolean, p: { cls: string; open: boolean; id: string; card: string; head: string; hold: string; approve: string; reply: string; custom: string }) {
   const sum = d.summary ?? null;
+  const doc = d.doc ?? null;
   const what = cardBrief(t, d).what || d.title;
   const risks = planItems(sum?.risk, false);
   const outs = planItems(sum?.output);
-  const steps = planSteps(d.code ?? '', task(d.taskId)?.steps?.map((x) => x.title) ?? []);
+  // An older plan, or one sent back and still not in the structured form, lists the steps read from its text.
+  const read = doc ? [] : planSteps(d.code ?? '', task(d.taskId)?.steps?.map((x) => x.title) ?? []);
+  const steps: { title: string }[] = doc ? doc.steps : read;
   // The risk list starts open; its fold key is kept when the user folds it away.
   const riskShut = foldOpen('risk', d.id);
   const riskId = `${p.id}-risk`;
@@ -1002,24 +1045,30 @@ function planCardHtml(d: Decision, inWorker: boolean, p: { cls: string; open: bo
     : sum && !sum.auto ? `<span class="pill"${pillTone('success')}>${sym('s-check')}${esc(t('plan.noRisk'))}</span>` : '';
   const meta = [
     badge,
+    doc?.questions.length ? `<span class="pill"${pillTone('warning')}>${sym('e-question')}${esc(t('plan.questions', { n: doc.questions.length }))}</span>` : '',
     steps.length ? `<span class="pill">${esc(steps.length === 1 ? t('plan.stepOne') : t('plan.stepCount', { n: steps.length }))}</span>` : '',
+    doc?.files.length ? `<span class="pill">${esc(t('plan.files', { n: doc.files.length }))}</span>` : '',
+    doc?.size ? `<span class="pill pb-size" data-tip="${esc(t('plan.size'))}">${sizeHtml(doc.size)}</span>` : '',
     d.taskId ? `<span class="pill pb-id">${esc(d.taskId)}</span>` : '',
     sum?.auto ? `<span class="pill" data-tip="${esc(t('plan.autoHint'))}">${t('plan.auto')}</span>` : '',
   ].join('');
   const riskList = risks.length ? `<ul class="pb-risks" id="${riskId}"${riskShut ? ' hidden' : ''}>${risks.map((r) => `<li>${inline(r)}</li>`).join('')}</ul>` : '';
   const stepsOpen = foldOpen('steps', d.id);
-  const rest = steps.length - PLAN_STEPS_SHOWN;
+  const rest = read.length - PLAN_STEPS_SHOWN;
   const all = t('plan.allSteps');
-  const items = steps.map((x, i) => `<li${i >= PLAN_STEPS_SHOWN ? ' class="x"' : ''}><i>${i + 1}</i><span><b>${inline(x.title)}</b>${x.note ? `<small>${inline(x.note)}</small>` : ''}</span></li>`).join('')
+  const items = read.map((x, i) => `<li${i >= PLAN_STEPS_SHOWN ? ' class="x"' : ''}><i>${i + 1}</i><span><b>${inline(x.title)}</b>${x.note ? `<small>${inline(x.note)}</small>` : ''}</span></li>`).join('')
     + (rest > 0 ? `<li class="pb-rest"><button type="button" data-action="dec-fold" data-fold="steps" data-id="${d.id}" aria-expanded="${stepsOpen}" aria-label="${esc(all)}" data-tip="${esc(all)}">${sym('s-chev')}<span>+${rest}</span></button></li>` : '');
+  const list = doc ? planDocHtml(d, doc, p.id) : read.length ? `<ol class="pb-steps" data-open="${stepsOpen}">${items}</ol>` : '';
   const how = sum?.how || steps.length
-    ? `<div class="pb-sec"><div class="pb-lab">${t('plan.how')}${sum?.how ? `<span>${inline(sum.how)}</span>` : ''}</div>${steps.length ? `<ol class="pb-steps" data-open="${stepsOpen}">${items}</ol>` : ''}</div>` : '';
+    ? `<div class="pb-sec"><div class="pb-lab">${t('plan.how')}${sum?.how ? `<span>${inline(sum.how)}</span>` : ''}</div>${list}</div>` : '';
   const out = outs.length
     ? `<div class="pb-sec"><div class="pb-lab">${t('plan.output')}</div><div class="pb-chips">${outs.map((o) => `<span class="pill"${pillTone('accent')}>${sym('s-check')}<span>${inline(o)}</span></span>`).join('')}</div></div>` : '';
+  // The plan itself opens from its button, at the end of the card.
   const open = ui.planOpen.has(d.id);
-  const lines = (d.code ?? '').split(/\r?\n/).filter((l) => l.trim()).length;
-  const text = d.code
-    ? `<button type="button" class="pb-fold" data-action="plan-toggle" data-id="${d.id}" aria-expanded="${open}">${sym('s-doc')}<span>${t('plan.text')}</span><small>${esc(t('plan.lines', { n: lines }))}</small>${sym('s-chev', 'chev')}</button>${open ? `<div class="plan-md" data-scroll="plan-${esc(d.id)}">${md(d.code)}</div>` : ''}` : '';
+  // Its id carries the card's (dec- or wdec-), so the same plan in the chat's tray and a Worker's has two (T-0323).
+  const mdId = `${esc(p.id)}-md`;
+  const text = d.code && open ? `<div class="plan-md" id="${mdId}" data-scroll="plan-${esc(d.id)}">${md(d.code)}</div>` : '';
+  const textBtn = d.code ? iconBtn('s-doc', t('plan.text'), `data-action="plan-toggle" data-id="${d.id}" aria-expanded="${open}" aria-controls="${mdId}"`) : '';
   const body = how + out + text;
   const conv = d.workerId && !inWorker ? iconBtn('s-chat', t('plan.open'), `data-action="open-worker" data-id="${esc(d.workerId)}"`) : '';
   return `<div class="dec plan${p.cls}" id="${p.id}"${p.card}>
@@ -1029,7 +1078,7 @@ function planCardHtml(d: Decision, inWorker: boolean, p: { cls: string; open: bo
     ${riskList}
     ${body ? `<div class="pb-body">${body}</div>` : ''}
     ${p.hold}
-    <div class="btns pb-btns">${p.approve}${p.reply}${conv}</div>
+    <div class="btns pb-btns">${p.approve}${p.reply}${textBtn}${conv}</div>
     ${p.custom}
   </div>`;
 }

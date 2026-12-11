@@ -1,0 +1,5 @@
+92. **A task waiting on another (after_task_id) no longer waits forever when that task opens no PR.** Before, only a merged or closed PR released it, so a dependency that finished without a PR, failed or was stopped left it blocked until someone cancelled it by hand.
+    - **Finished without a PR: it starts** (or takes the next free slot). The dependency did its work; there is just nothing to merge (a report, or a task that ended without pushing). Its task message says so and carries the dependency's summary and files.
+    - **Failed (stopping counts), cancelled, PR closed unmerged, or gone: it is cancelled**, with the tasks waiting on it, the way cancelling from the queue already does. What it builds on never comes, and starting it on the default branch would build on nothing. The Dispatcher is told why and can plan it again.
+    - **An open PR still means waiting for the merge**, even when a later review or CI fix on it fails.
+    - Checked when a task finishes or fails, when a blocked task is assigned, and on app start (state saved before this rule).

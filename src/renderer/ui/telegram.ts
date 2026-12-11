@@ -140,3 +140,6 @@ export async function telegramAction(a: string, el: HTMLElement, redraw: () => v
 
 /** Settings closed: no dialog is left open for next time. */
 export function telegramClosed() { asking = false; }
+
+/** The warning before the switch goes on is open. */
+export const telegramAsking = () => asking;

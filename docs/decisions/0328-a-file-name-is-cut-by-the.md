@@ -1,0 +1,5 @@
+328. **A file name is cut by the room it has, not by a character count: its start ends in an ellipsis and its last 6 characters and extension stay** (T-0238, changes 227).
+   - `shared/middleName` now only splits a name into a start and an end (`nameParts`); a `.nm` flex box cuts the start with `text-overflow: ellipsis` and keeps the end whole. It is used by the Files tab's rows, the composer, sent and result chips, and a lone image's caption. Before, `middleName` cut to 24 or 30 columns, so a wider sidebar still showed the same short name.
+   - Result chips in the right sidebar may take its whole width (`#chat-ins .rfiles .fchip`); chips in the thread keep 227's 240px.
+   - Chromium reads the two parts with a space between them in an accessible name and `innerText` (flex items are blocks); `textContent` and the tooltip keep the whole name.
+   - Rejected: measuring the text in JS on every resize (a layout read per row); an ellipsis only at the end (the extension is lost); inline-blocks with a guessed tail width (they cut names that would fit).

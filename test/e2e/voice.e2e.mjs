@@ -213,6 +213,25 @@ flow('a pass ends when the text changes meanwhile or Esc skips it, and typing in
   assert.equal(await app.evaluate("document.querySelector('#chat-vrow .vmode').textContent"), '2 fixed');
 });
 
+flow('Settings opened mid-recording puts the draft back, and Esc meant for another control leaves the correction pass running (T-0323)', ON, async (app) => {
+  // The recording goes with the composer off screen; the heard words go with it, the draft stays.
+  await app.evaluate("const i = document.querySelector('#chat-input'); i.focus(); i.value = 'draft'; return 1;");
+  await keyDown(app);
+  await keyUp(app);
+  await app.until("document.querySelector('#chat-input').value.startsWith('draft 오마이')", 'the partial text after the draft');
+  await app.click('[data-action="open-settings"]');
+  await app.until("document.querySelector('#chat-vrow').hidden && document.querySelector('#chat-input').value === 'draft'", 'the draft back once Settings is open');
+  await press(app, 'Escape', 'Escape', 27);
+  await app.until("!document.querySelector('#chat-input').readOnly && document.querySelector('#chat-input').value === 'draft'", 'the draft as it was after Settings');
+  // Esc with the focus outside the composer is not the pass's: the pass goes on to its fixed text.
+  await app.evaluate(`await window.ide.call('e2e:voice', { fix: ${JSON.stringify(FIXED)}, fixMs: 1500 }); const i = document.querySelector('#chat-input'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); return 1;`);
+  await dictate(app);
+  await app.until("!!document.querySelector('#chat-vmirror .shim')", 'the pass under way');
+  await app.evaluate("document.querySelector('[data-action=\"open-settings\"]').focus(); return 1;");
+  await press(app, 'Escape', 'Escape', 27);
+  await app.until(`${value()} === ${JSON.stringify(FIXED)} && document.querySelectorAll('#chat-vmirror .fx').length === 3`, 'the pass not skipped: its fixed text');
+});
+
 flow('Settings › Voice turns voice input on, sets how the key works, and keeps the words the user adds', { args: MIC }, async (app) => {
   const saved = (k, v) => `return JSON.stringify((await window.ide.call('state')).settings.${k}) === ${JSON.stringify(JSON.stringify(v))};`;
   await app.click('[data-action="open-settings"]');

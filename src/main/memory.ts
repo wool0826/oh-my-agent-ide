@@ -10,6 +10,7 @@ import { t } from './i18n';
 import { alreadySaved, cleanDecisionFile } from '../shared/decisionMemory';
 import { TASK_HITS_MAX, botDigest, dispatcherDigest, memoryBudget, rankHits, workerDigest } from '../shared/memoryBudget';
 import { archivedBotMemoryFile, botMemoryFile } from '../shared/bots';
+import { memoryPathOk } from '../shared/memoryPath';
 import type { MemoryFile, MemoryHit, MemoryHits, MemorySync } from '../shared/types';
 
 /**
@@ -184,9 +185,11 @@ export function listMemory(): MemoryFile[] {
   }).sort((a, b) => (a.kind === 'preference' ? -1 : b.kind === 'preference' ? 1 : b.updatedAt.localeCompare(a.updatedAt)));
 }
 
+/** A memory file's full path. A prefix check let `../memory-x/a.md` and `.git/hooks/*` through (T-0322). */
 function inside(rel: string) {
   const p = path.resolve(root(), rel);
-  if (!p.startsWith(path.resolve(root()))) throw new Error(t('mem.err.outside'));
+  const back = path.relative(path.resolve(root()), p);
+  if (!memoryPathOk(rel) || !back || back === '..' || back.startsWith(`..${path.sep}`) || path.isAbsolute(back)) throw new Error(t('mem.err.outside'));
   return p;
 }
 

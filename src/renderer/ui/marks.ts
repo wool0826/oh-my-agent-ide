@@ -3,9 +3,9 @@
 // The rules are in shared/bookmarks.ts; main keeps the list in bookmarks.jsonl (main/bookmarks.ts).
 import { bookmarkExcerpt, bookmarkKey, filterBookmarks, groupBookmarks, type Bookmark, type BookmarkWho } from '../../shared/bookmarks';
 import { $, call, esc, markReplyTarget, paged, S, sym, t, toast, ui, when } from './core';
-import { go } from './history';
+import { layersOpen } from './layer';
 import { jumpToChat } from './palette';
-import { logLoaded, olderLog } from './workers';
+import { jumpLive, newJump, showLogLine } from './workers';
 
 const PAGE_MARKS = 60;
 
@@ -122,25 +122,23 @@ export async function openMark(id: string, redraw: () => void): Promise<boolean>
   const b = ui.marks.find((x) => x.id === id);
   if (!b) return false;
   if (b.box === 'chat') {
-    if (!b.chatId || !(await jumpToChat(b.chatId))) { toast(t('marks.gone'), true); return false; }
-    ring('chat', b.who === 'result' && b.taskId ? `card:${b.taskId}` : b.chatId);
+    const shown = b.chatId ? await jumpToChat(b.chatId) : false;
+    // null: another jump, or the user went elsewhere, while the pages came.
+    if (shown === null) return false;
+    if (!shown) { toast(t('marks.gone'), true); return false; }
+    ring('chat', b.who === 'result' && b.taskId ? `card:${b.taskId}` : b.chatId ?? '');
     return true;
   }
   const wid = b.workerId ?? '';
+  const n = newJump();
+  // Where the user was: a view or Worker left while the line is looked for ends the jump (T-0323).
+  const from = `${ui.view}|${ui.wSel}`;
   const at = S!.workers.some((w) => w.id === wid) ? await call<number>('worker:findLine', wid, b.line) : -1;
+  if (`${ui.view}|${ui.wSel}` !== from) return false;
   if (typeof at !== 'number') return false; // the call failed and said so
   lineAt.set(bookmarkKey(b), at);
   if (at < 0) { redraw(); return false; }
-  go({ view: 'worker', wSel: wid, wOpen: true, wTab: 'chat' });
-  await logLoaded(wid);
-  // The pages before the one loaded, until the line's own is in.
-  // A page already being loaded (the user scrolled up) is waited for, not taken for the start of the log.
-  for (let i = 0; i < 80 && (ui.logFrom.get(wid) ?? 0) > at; i++) {
-    if (ui.loadingOlder.has(wid)) { await new Promise((r) => setTimeout(r, 50)); continue; }
-    const from = ui.logFrom.get(wid);
-    await olderLog(wid);
-    if (ui.logFrom.get(wid) === from && !ui.loadingOlder.has(wid)) break;
-  }
+  if (!jumpLive(n) || (await showLogLine(wid, at, n)) === 'left') return false;
   // Its own button finds the line among others written at the same time.
   const el = $('#ws-thread').querySelector<HTMLElement>(`[data-action="mark"][data-mk="${CSS.escape(bookmarkKey(b))}"]`)?.closest<HTMLElement>('.bub');
   if (!el) { toast(t('marks.gone'), true); return false; }
@@ -158,7 +156,8 @@ export function bindMarks() {
     th.addEventListener('mouseleave', () => { over = null; });
   }
   document.addEventListener('keydown', (e) => {
-    if (e.code !== 'KeyB' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.isComposing || e.repeat) return;
+    // Not through a layer (a screenshot, Settings, the palette, a dialog) to the message behind it.
+    if (e.code !== 'KeyB' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.isComposing || e.repeat || layersOpen()) return;
     const focus = document.activeElement as HTMLElement | null;
     if (focus?.matches('input, textarea, [contenteditable], [contenteditable] *')) return;
     const inThread = (el: HTMLElement | null) => (el?.closest('#chat-thread, #ws-thread') ? el : null);

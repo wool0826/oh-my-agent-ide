@@ -409,7 +409,7 @@ const agents = (n: number, shells = 0) => ({ type: 'system', subtype: 'backgroun
   { task_id: 'wt', task_type: 'local_bash', description: 'live-update watcher', ambient: true },
 ] });
 
-const PLAN = '# Plan\nWHAT: Add the thing.\nHOW: Change one file.\nOUTPUT: A PR.\n\n## Steps\n1. Edit it.';
+const PLAN = '# Plan\nWHAT: Add the thing.\nHOW: Change one file.\nOUTPUT: A PR.\n\n## Steps\n### 1. Edit it\n- Files: a.ts\n- Change: the thing\n- Size: +10\n## Open questions\n- None';
 
 /** The Worker calls ExitPlanMode; resolves once the plan card is in the decision inbox (no card if the plan was sent back). */
 async function presentPlan(session: unknown, plan = PLAN) {
@@ -441,12 +441,16 @@ test('a plan-first turn that ends while its subagents run leaves the task open; 
   const { result, card } = await presentPlan(s);
   assert.equal(x.status, 'waiting');
   assert.deepEqual(card.summary, { what: 'Add the thing.', how: 'Change one file.', output: 'A PR.' });
+  assert.deepEqual(card.doc?.steps.map((st) => [st.title, st.files, st.change]), [['Edit it', ['a.ts'], 'the thing']]);
   answer(card.id, ALLOW);
   const r = (await result)!;
   assert.equal(r.behavior, 'allow');
   assert.deepEqual((r as { updatedPermissions?: unknown[] }).updatedPermissions, [{ type: 'setMode', mode: 'auto', destination: 'session' }]);
   assert.equal(s.cfg.permissionMode, 'auto');
   assert.equal(x.planApproved, true);
+  // The approved plan stays on the task when its decision is pruned.
+  assert.equal(x.plan?.text, PLAN);
+  assert.deepEqual(x.plan?.doc, card.doc);
   assert.equal(x.status, 'running');
   // Whatever the task message said ("plan only"), the Worker hears that this approval is the go-ahead.
   assert.match(sent.get(w.id)!.at(-1)!, /^\[Plan approved\] .*carry out the plan now in this session/);
@@ -638,6 +642,26 @@ test('a plan without its WHAT / HOW / OUTPUT lines is sent back once, then taken
   assert.equal(third.card.summary?.auto, undefined);
   answer(third.card.id, ALLOW);
   assert.equal((await third.result)!.behavior, 'allow');
+});
+
+test('a plan with its summary but without the Steps section is sent back once, then taken and shown from its text', async () => {
+  const w = addWorker({ sessionId: 'sid' });
+  const x = addTask(w, { planFirst: true });
+  assert.match(taskMessage(workers, w, x), /"## Steps", then for each step "### N\. <step title>" with the lines "- Files: ".*"## Open questions"/);
+  const s = workers.ensureSession(w)!;
+  const old = 'WHAT: Add it.\nHOW: One file.\nOUTPUT: A PR.\n\n## Steps\n1. Edit it.\n2. Test it.';
+  const first = await presentPlan(s, old);
+  assert.equal(first.card, undefined);
+  const msg = ((await first.result) as { message: string }).message;
+  assert.match(msg, /^The plan is missing its steps and sections\. .*"- Files: ".* present it again with ExitPlanMode\.$/);
+  assert.doesNotMatch(msg, /missing its summary/);
+  const second = await presentPlan(s, old);
+  assert.equal(second.card.doc, null);
+  assert.equal(second.card.summary?.auto, undefined);
+  answer(second.card.id, ALLOW);
+  assert.equal((await second.result)!.behavior, 'allow');
+  assert.equal(x.plan?.doc, null);
+  assert.equal(x.plan?.text, old);
 });
 
 test('a turn with more input queued behind it leaves the task to the turn that follows', () => {
@@ -894,6 +918,18 @@ test('waiting without a Worker: a task cancelled while its new Worker is made st
   assert.equal(store.data.workers.length, 1);
   assert.equal(store.data.workers[0].status, 'idle');
   assert.deepEqual(store.data.workers[0].taskIds, []);
+});
+
+test('a new task cancelled while its Worker is set up stays cancelled; that Worker is left idle', async () => {
+  const x = addTask(null, { status: 'queued', startedAt: null });
+  const made = workers.assign(x, null, loadSettings().workerModel);
+  await workers.cancelTask(x.id, 'user');
+  const w = await made;
+  await settle();
+  assert.deepEqual([x.status, x.workerId], ['cancelled', null]);
+  assert.equal(w.status, 'idle');
+  assert.deepEqual(w.taskIds, []);
+  assert.equal(sent.get(w.id), undefined);
 });
 
 test('waiting without a Worker: a saved blocked task that already has a Worker still starts on it', async () => {
@@ -1161,7 +1197,8 @@ test('steps: set and marked on the open task, the Dispatcher hears the latest on
   assert.match(workers.steps(w, { kind: 'done', step: 9 }), /no step 9/);
   assert.equal(wakes, 0);
   assert.deepEqual(x.steps!.map((s) => !!s.doneAt), [true, true, false]);
-  // Saved with the task, so a restart keeps them.
+  // Saved with the task, so a restart keeps them (this file's state counts as read: flush writes nothing before that).
+  store.loaded = true;
   store.flush();
   assert.equal(JSON.parse(fs.readFileSync(paths().state, 'utf8')).tasks.find((t: Task) => t.id === x.id).steps.length, 3);
 });
@@ -1847,4 +1884,224 @@ test('the artifact a report names under its RESULT line is kept with the result 
   const more = 'RESULT: Added a page\n\nSee https://github.com/o/r/pull/3 and https://claude.ai/artifact/second';
   feed(s, said(more), turnEnd(more));
   assert.deepEqual(x.links, ['https://claude.ai/artifact/2hL4515n1HmJCSDrwV96T7', 'https://claude.ai/artifact/second']);
+});
+
+/* ---------- T-0322: Worker queue fixes from the T-0319 audit ---------- */
+
+test('T-0322 W-2: a task that could not get a Worker fails, and the tasks chained to it are cancelled', () => {
+  const x = unbound('slot');
+  const f = chained(x);
+  workers.unassigned(x, 'boom');
+  assert.deepEqual([x.status, x.summary], ['failed', 'boom']);
+  assert.equal(f.status, 'cancelled');
+});
+
+test('T-0322 W-3: a pinned task whose dependency merged waits while its Worker is still on another task, then starts', async () => {
+  const a = addWorker();
+  const r = addTask(a, { ...area, status: 'running' });
+  const c = addWorker();
+  const d = addTask(c, { ...area, status: 'pr_open', prUrl: 'https://github.com/o/r/pull/9', prState: 'OPEN' });
+  const x = addTask(a, { ...area, status: 'blocked', afterTaskId: d.id, startedAt: null });
+  merge(d);
+  assert.deepEqual([x.status, x.queueReason], ['queued', 'slot']);
+  assert.equal(sent.get(a.id), undefined);
+  r.status = 'done';
+  workers.fillSlots();
+  assert.equal(x.status, 'running');
+  await settle();
+  assert.ok(sent.get(a.id)![0].startsWith(`[Task ${x.id}]`), sent.get(a.id)![0]);
+});
+
+test('T-0322 W-4: a slot task whose archived Worker cannot come back fails once, however often the queue is filled', async () => {
+  const repo = { name: 'gone4', path: path.join(tmp, 'no-such-repo-4'), url: '', defaultBranch: 'main', description: '' } as never;
+  store.data.repos.push(repo);
+  try {
+    const w = addWorker({ sessionId: 'sid', repo: 'gone4', status: 'archived', cwd: path.join(tmp, 'no-such-worktree-4') });
+    const x = addTask(w, { status: 'queued', queueReason: 'slot', startedAt: null });
+    workers.fillSlots();
+    workers.fillSlots();
+    for (let i = 0; i < 100 && x.status === 'queued'; i++) await new Promise((r) => setTimeout(r, 20));
+    await settle();
+    assert.equal(x.status, 'failed');
+    assert.equal(store.data.chat.filter((c) => c.ref === x.id).length, 1);
+  } finally {
+    store.data.repos.splice(store.data.repos.indexOf(repo), 1);
+  }
+});
+
+test('T-0322 W-4: a slot task cancelled while its archived Worker is being restored stays cancelled when that fails', async () => {
+  const repo = { name: 'gone5', path: path.join(tmp, 'no-such-repo-5'), url: '', defaultBranch: 'main', description: '' } as never;
+  store.data.repos.push(repo);
+  try {
+    const w = addWorker({ sessionId: 'sid', repo: 'gone5', status: 'archived', cwd: path.join(tmp, 'no-such-worktree-5') });
+    const x = addTask(w, { status: 'queued', queueReason: 'slot', startedAt: null });
+    workers.fillSlots();
+    const restoring = workers.unarchiving.get(w.id)!;
+    await workers.cancelTask(x.id, 'user');
+    await restoring.catch(() => {});
+    await settle();
+    assert.equal(x.status, 'cancelled');
+  } finally {
+    store.data.repos.splice(store.data.repos.indexOf(repo), 1);
+  }
+});
+
+test('T-0322 W-4: a slot task whose Worker is being restored by something else starts once that restore ends', async () => {
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd, stdio: 'pipe' });
+  const origin = path.join(tmp, 'origin-w4');
+  const clone = path.join(tmp, 'clone-w4');
+  fs.mkdirSync(origin);
+  git(origin, 'init', '-q', '-b', 'main');
+  fs.writeFileSync(path.join(origin, 'a.txt'), 'a');
+  git(origin, 'add', '.');
+  git(origin, 'commit', '-q', '-m', 'init');
+  git(tmp, 'clone', '-q', origin, clone);
+  const repo = { name: 'r4', path: clone, url: origin, defaultBranch: 'main', description: '' } as never;
+  store.data.repos.push(repo);
+  try {
+    const id = `W-${n + 1}`;
+    const w = addWorker({ sessionId: 'sid', repo: 'r4', status: 'archived', cwd: path.join(paths().worktrees, 'r4', id) });
+    const x = addTask(w, { status: 'queued', queueReason: 'slot', startedAt: null });
+    const restoring = workers.unarchive(w);
+    assert.equal(w.status, 'archived');
+    workers.fillSlots();
+    await restoring;
+    await settle();
+    assert.equal(x.status, 'running');
+    assert.equal(sent.get(w.id)!.length, 1);
+  } finally {
+    store.data.repos.splice(store.data.repos.indexOf(repo), 1);
+  }
+});
+
+test('T-0322 W-5: while GitHub is asked for a finished task\'s branch PR, a task chained to it later does not start', async () => {
+  const a = addWorker();
+  const dep = addTask(a, { ...OWN, title: 'Dep', branch: 'agent/t-w5', status: 'done', finishedAt: now });
+  const x1 = chained(dep);
+  workers.enqueue(x1, 'blocked');
+  const x2 = chained(dep);
+  workers.enqueue(x2, 'blocked');
+  assert.deepEqual([x1.status, x1.workerId, x2.status, x2.workerId], ['blocked', null, 'blocked', null]);
+  assert.equal(workers.binding.size, 0, 'no Worker is being made for them either');
+  // gh cannot tell here (no repository in this folder): they start once it answers, as before. A CI runner's gh
+  // can take several seconds to give up, so the wait ends on the answer, with a cap far past it.
+  for (let i = 0; i < 1500 && x1.status === 'blocked'; i++) await new Promise((r) => setTimeout(r, 20));
+  assert.notEqual(x1.status, 'blocked');
+  assert.notEqual(x2.status, 'blocked');
+});
+
+test('T-0322 W-6: a Worker brought back while archive looks at its worktree keeps that folder', async () => {
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd, stdio: 'pipe' });
+  const origin = path.join(tmp, 'origin-w6');
+  fs.mkdirSync(origin);
+  git(origin, 'init', '-q', '-b', 'main');
+  fs.writeFileSync(path.join(origin, 'a.txt'), 'a');
+  git(origin, 'add', '.');
+  git(origin, 'commit', '-q', '-m', 'init');
+  const wt = path.join(tmp, 'wt-w6');
+  git(origin, 'worktree', 'add', '-q', '--detach', wt);
+  const repo = { name: 'r6', path: origin, url: origin, defaultBranch: 'main', description: '' } as never;
+  store.data.repos.push(repo);
+  try {
+    const w = addWorker({ repo: 'r6', cwd: wt });
+    workers.held.set(w.id, ['[User message] Later.']);
+    const archiving = workers.archive(w.id);
+    w.status = 'idle';
+    assert.deepEqual(await archiving, { kept: null });
+    assert.deepEqual(workers.held.get(w.id), ['[User message] Later.'], 'its held messages stay too');
+    workers.held.delete(w.id);
+    assert.ok(fs.existsSync(path.join(wt, '.git')), 'the folder of a Worker in use again stays');
+    // Archived for real, the clean folder goes.
+    await workers.archive(w.id);
+    assert.equal(fs.existsSync(path.join(wt, '.git')), false);
+  } finally {
+    store.data.repos.splice(store.data.repos.indexOf(repo), 1);
+  }
+});
+
+test('T-0322 W-7: archiving drops the messages held for the Worker, so no session opens later without a worktree', async () => {
+  const w = addWorker({ sessionId: 'sid' });
+  workers.held.set(w.id, ['[User message] Later.']);
+  await workers.archive(w.id);
+  assert.equal(workers.held.has(w.id), false);
+  // Saved before that change: the retry drops them too.
+  workers.held.set(w.id, ['[User message] Later.']);
+  workers.retryQueued();
+  assert.equal(workers.held.has(w.id), false);
+  assert.equal(sent.get(w.id), undefined);
+  assert.equal(w.status, 'archived');
+});
+
+test('T-0322 W-7: a task paused for a usage limit on a Worker archived meanwhile gets its worktree back before it goes on', async () => {
+  const w = addWorker({ sessionId: 'sid', status: 'archived', cwd: path.join(tmp, 'w7-folder') });
+  const x = addTask(w, { status: 'queued', queueReason: 'limit' });
+  workers.retryQueued();
+  assert.equal(sent.get(w.id), undefined, 'nothing is sent before the Worker is back');
+  await settle();
+  assert.notEqual(w.status, 'archived');
+  assert.equal(x.status, 'running');
+  assert.equal(sent.get(w.id)!.length, 1);
+});
+
+test('T-0322 W-8: held messages that reopen the last task wait for a slot when all are taken', () => {
+  loadSettings().maxWorkers = 1;
+  const b = addWorker();
+  const r = addTask(b, { status: 'running' });
+  const w = addWorker({ sessionId: 'sid' });
+  const last = addTask(w, { status: 'done', finishedAt: now });
+  workers.held.set(w.id, ['[User message] One more change.']);
+  workers.retryQueued();
+  assert.equal(sent.get(w.id), undefined);
+  assert.deepEqual([last.status, last.queueReason], ['queued', 'slot']);
+  r.status = 'done';
+  workers.fillSlots();
+  assert.equal(last.status, 'running');
+  assert.ok(sent.get(w.id)!.some((s) => s.includes('One more change.')), String(sent.get(w.id)));
+});
+
+test('T-0322 W-9: cancelling a reopened task that waits for a slot settles the task chained to it', async () => {
+  loadSettings().maxWorkers = 1;
+  const b = addWorker();
+  addTask(b, { status: 'running' });
+  const w = addWorker({ sessionId: 'sid' });
+  const last = addTask(w, { ...area, status: 'done', finishedAt: now });
+  assert.equal(await workers.send(w.id, 'user', 'One more change.'), 'slot');
+  assert.deepEqual([last.status, last.queueReason], ['queued', 'slot']);
+  const f = chained(last);
+  await workers.cancelTask(last.id, 'user');
+  assert.equal(last.status, 'done');
+  assert.deepEqual([f.status, f.queueReason], ['queued', 'slot']);
+});
+
+test('T-0322 W-10: a failed task is no longer taken for a review or CI fix turn', async () => {
+  const { fail } = await import('../src/main/agents/workers/results');
+  const w = addWorker({ sessionId: 'sid' });
+  const x = addTask(w);
+  for (const s of [workers.reviewing, workers.ciFixing, workers.followups, workers.resultReminded, workers.branchChecked]) s.add(x.id);
+  fail(workers, w, x, 'boom');
+  for (const s of [workers.reviewing, workers.ciFixing, workers.followups, workers.resultReminded, workers.branchChecked]) assert.equal(s.has(x.id), false);
+});
+
+/* ---------- T-0322: decisions and plans ---------- */
+
+test('T-0322 D-5: a bot proposal or a CI question of the Worker does not keep it waiting once its own question is answered', async () => {
+  const { awaitDecision, decided } = await import('../src/main/agents/workers/permissions');
+  const w = addWorker({ status: 'running' });
+  const x = addTask(w);
+  const card = { workerId: w.id, taskId: x.id, title: 'Card', detail: '', code: null, options: [], questionKey: null, status: 'pending' as const, answer: null, createdAt: now, answeredAt: null };
+  store.data.decisions.push({ ...card, id: 'bot-card', source: 'bot' }, { ...card, id: 'ci-card', source: 'question', kind: 'ci' });
+  const prev = awaitDecision(workers, w, x);
+  assert.equal(x.status, 'waiting');
+  decided(workers, w, x, prev);
+  assert.deepEqual([w.status, x.status], ['running', 'running']);
+});
+
+test('T-0322 D-4: a plan-first task saved on a Codex Worker finishes with its report instead of waiting for a plan forever', () => {
+  const w = addWorker({ sessionId: 'sid' });
+  const x = addTask(w, { planFirst: true });
+  workers.ensureSession(w);
+  w.model = 'gpt-5.5';
+  report(w, 'RESULT: Done without a plan');
+  assert.equal(x.status, 'done');
+  assert.equal(x.summary, 'Done without a plan');
 });

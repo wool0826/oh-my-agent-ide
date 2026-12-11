@@ -90,6 +90,20 @@ test('cancel: a branch with commits is kept', async () => {
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
+test('cancel: a branch whose commits cannot be counted is kept, not deleted as empty (T-0322)', async () => {
+  const { root, repo, wt } = fixture();
+  try {
+    fs.writeFileSync(path.join(wt, 'a.txt'), 'two\n');
+    git(wt, 'commit', '-q', '-am', 'work');
+    git(repo, 'update-ref', '-d', 'refs/remotes/origin/main'); // the base to count against is gone
+    const b = await inspectBranch(repo, wt, 'main', BRANCH);
+    assert.equal(b.commits, null);
+    assert.equal(holdsWork(b), true);
+    await assert.rejects(dropBranch(repo, wt, 'main', BRANCH, b));
+    assert.deepEqual(branches(repo).sort(), [BRANCH, 'main']);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 test('cancel: commits that exist only on the pushed branch count too', async () => {
   const { root, repo, wt } = fixture();
   try {

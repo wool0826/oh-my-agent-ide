@@ -176,7 +176,7 @@ export function watchClone(p: CloneChild, o: CloneWatch): Promise<void> {
 
 /** git clone into `dir`, with progress for the window. Rejects when it fails, stalls, times out or is cancelled. */
 function clone(url: string, dir: string): Promise<void> {
-  const p = spawn(toolCommand('git'), ['clone', '--progress', url, dir], { env: gitEnv(), windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+  const p = spawn(toolCommand('git'), ['clone', '--progress', '--', url, dir], { env: gitEnv(), windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
   if (adding) adding.child = p;
   const job = adding;
   return watchClone(p, {
@@ -203,6 +203,8 @@ function removeDir(dir: string) {
  */
 export async function registerRepo(input: { url: string; name?: string; description?: string }): Promise<Repo> {
   let url = input.url.trim();
+  // git would read it as an option (such as --upload-pack), not as the place to clone from.
+  if (url.startsWith('-')) throw new Error(t('repo.err.badUrl'));
   const host = loadSettings().githubHost.trim();
   if (/^[\w.-]+\/[\w.-]+$/.test(url)) url = `https://${host || 'github.com'}/${url}.git`;
   const isLocal = fs.existsSync(url) && fs.statSync(url).isDirectory();
@@ -363,10 +365,12 @@ export async function removeWorktree(repo: Repo, dir: string) {
 export async function cleanupBranch(repo: Repo, worktree: string | null, branch: string) {
   if (repo.local) return;
   if (worktree && fs.existsSync(worktree)) {
-    await run('git', ['fetch', '-q', 'origin'], { cwd: worktree, env: gitEnv() });
+    // Short: the PR round waits for this cleanup, and a stale origin/<default> only moves the worktree less far.
+    await run('git', ['fetch', '-q', 'origin'], { cwd: worktree, env: gitEnv(), timeoutMs: 60_000 });
     const cur = await run('git', ['branch', '--show-current'], { cwd: worktree });
     if (cur.stdout.trim() === branch) await run('git', ['switch', '--detach', `origin/${repo.defaultBranch}`], { cwd: worktree });
   }
   await run('git', ['branch', '-D', branch], { cwd: repo.path });
-  await run('git', ['push', 'origin', '--delete', branch], { cwd: repo.path, env: ghEnv(), timeoutMs: 120_000 });
+  // No sign-in prompt: a cleanup nobody watches must not open a credential window.
+  await run('git', ['push', 'origin', '--delete', branch], { cwd: repo.path, env: gitEnv(), timeoutMs: 120_000 });
 }

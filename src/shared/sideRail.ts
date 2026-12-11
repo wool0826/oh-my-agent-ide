@@ -1,20 +1,24 @@
 // The left sidebar's table of contents (T-0248, option B of T-0246): a rail with one button a section, always the same
-// seven in three groups, beside a panel that lists every section. A button jumps to its section; while the panel
+// eight in four groups, beside a panel that lists every section. Bots are on top of both (T-0317). A button jumps to its section; while the panel
 // scrolls, the section at its top is the one the rail marks.
 
-export type SideSec = 'dec' | 'run' | 'pr' | 'queue' | 'err' | 'done' | 'arch';
+export type SideSec = 'bots' | 'dec' | 'run' | 'pr' | 'queue' | 'err' | 'done' | 'arch';
 
-/** The rail's buttons, top to bottom, in groups split by a line: what waits for the user, the work, the history. */
-export const SIDE_RAIL: SideSec[][] = [['dec'], ['run', 'pr', 'queue', 'err'], ['done', 'arch']];
+/** The rail's buttons, top to bottom, in groups split by a line: the bots, what waits for the user, the work, the history. */
+export const SIDE_RAIL: SideSec[][] = [['bots'], ['dec'], ['run', 'pr', 'queue', 'err'], ['done', 'arch']];
 
-/** The state glyph (the `g-*` symbol and its `k-*` colour) each button shows, as the rows of its section do. */
-export const SIDE_GLYPH: Record<SideSec, 'ask' | 'run' | 'pr' | 'wait' | 'err' | 'done' | 'arch'> = {
-  dec: 'ask', run: 'run', pr: 'pr', queue: 'wait', err: 'err', done: 'done', arch: 'arch',
+/**
+ * The state glyph (the `g-*` symbol and its `k-*` colour) each button shows, as the rows of its section do. Bots show
+ * the bot, in the colour of the worst bot's state (shared/botSide.ts worstState).
+ */
+export const SIDE_GLYPH: Record<SideSec, 'bot' | 'ask' | 'run' | 'pr' | 'wait' | 'err' | 'done' | 'arch'> = {
+  bots: 'bot', dec: 'ask', run: 'run', pr: 'pr', queue: 'wait', err: 'err', done: 'done', arch: 'arch',
 };
 
 /**
  * The count on a button: none at zero; orange where the user is waited for, red for errors, grey for the rest.
- * A button with nothing in its section is dimmed instead (`zero`).
+ * A button with nothing in its section is dimmed instead (`zero`). The Bots button counts and colours its own
+ * (shared/botSide.ts botsBadge).
  */
 export function railBadge(sec: SideSec, n: number): 'ask' | 'err' | 'plain' | null {
   if (n <= 0) return null;
@@ -22,7 +26,7 @@ export function railBadge(sec: SideSec, n: number): 'ask' | 'err' | 'plain' | nu
 }
 
 /** Sections with no row show a 0 in their heading so the rail has a place to jump to; these headings carry their own. */
-export const OWN_HEAD: ReadonlySet<SideSec> = new Set(['pr', 'queue', 'done', 'arch']);
+export const OWN_HEAD: ReadonlySet<SideSec> = new Set(['bots', 'pr', 'queue', 'done', 'arch']);
 
 /** How far below the panel's top edge a section's heading still counts as reached, in px. */
 export const REACH = 24;
@@ -33,7 +37,7 @@ export const REACH = 24;
  * panel's content top, in order.
  */
 export function sectionAt(tops: { sec: SideSec; top: number }[], scrollTop: number, atEnd: boolean): SideSec {
-  if (!tops.length) return 'dec';
+  if (!tops.length) return SIDE_RAIL[0][0];
   if (atEnd) return tops[tops.length - 1].sec;
   let sec = tops[0].sec;
   for (const t of tops) if (t.top <= scrollTop + REACH) sec = t.sec;

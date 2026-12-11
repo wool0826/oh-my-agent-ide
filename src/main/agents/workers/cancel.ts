@@ -3,8 +3,9 @@ import path from 'node:path';
 import { dropBranch, holdsWork, inspectBranch, worktreeClean } from '../../gitwork';
 import { t } from '../../i18n';
 import { log } from '../../log';
-import { ghEnv } from '../../repos';
+import { gitEnv } from '../../repos';
 import { store } from '../../store';
+import { withdraw } from '../../decisions';
 import { nowIso } from '../../util';
 import { taskStarted } from '../workerPrompt';
 import type { WorkerManager } from '../workers';
@@ -14,6 +15,7 @@ import { type CancelReport, type CancelWhy, cancelSet, describeCancel, isQueued,
 import type { Task } from '../../../shared/types';
 import { working } from './archive';
 import { sendFeedback } from './messages';
+import { followUp } from './queue';
 
 /** Cancel one task that is waiting to start (queued or blocked), with the tasks waiting on it. */
 export function cancelTask(m: WorkerManager, id: string, by: 'user' | 'dispatcher') {
@@ -39,6 +41,11 @@ export async function cancel(m: WorkerManager, ids: string[], by: 'user' | 'disp
   const reports = cancelNow(m, ids);
   if (!reports.length) return reports;
   announce(m, reports, all);
+  // A reopened task that went back to done (or to its open PR) settles what waits on it, as its finish did.
+  for (const r of reports) {
+    const x = r.status !== 'cancelled' ? store.task(r.id) : null;
+    if (x) followUp(m, x);
+  }
   store.changed();
   await tidyCancelled(m, reports);
   if (by === 'user') store.pushUpdate(`The user cancelled queued work: ${reports.map(describeCancel).join('; ')}`);
@@ -68,8 +75,9 @@ export async function tidyCancelled(m: WorkerManager, reports: CancelReport[]) {
   }
   for (const r of reports) {
     if (!r.kept) continue;
-    const vars = { title: r.title, branch: r.kept.branch, n: r.kept.commits, path: r.kept.path };
-    store.event(t(r.kept.dirty ? 'ev.cancelKeptChanges' : 'ev.cancelKeptCommits', vars), { k: 'kept', task: r.id, worker: r.workerId ?? undefined, title: r.title, n: r.kept.commits, alt: !!r.kept.dirty });
+    const vars = { title: r.title, branch: r.kept.branch, n: r.kept.commits ?? 0, path: r.kept.path };
+    const key = r.kept.dirty ? 'ev.cancelKeptChanges' : r.kept.commits === null ? 'ev.cancelKeptUnread' : 'ev.cancelKeptCommits';
+    store.event(t(key, vars), { k: 'kept', task: r.id, worker: r.workerId ?? undefined, title: r.title, n: r.kept.commits ?? undefined, alt: !!r.kept.dirty });
   }
 }
 
@@ -81,6 +89,8 @@ export function markCancelled(m: WorkerManager, task: Task, followerOf: string |
   m.reviewing.delete(task.id);
   m.ciFixing.delete(task.id);
   m.followups.delete(task.id);
+  // Its bot proposals go with it: an answer later would install a cancelled task's work (T-0321).
+  if (task.status === 'cancelled') for (const d of store.data.decisions.filter((x) => x.source === 'bot' && x.status === 'pending' && x.taskId === task.id)) withdraw(d.id);
   const w = task.workerId ? store.worker(task.workerId) : null;
   if (w) {
     m.direct.delete(w.id);
@@ -127,7 +137,7 @@ export async function cleanUp(m: WorkerManager, r: CancelReport) {
   }
   // A Worker busy in the worktree stays on its branch; that branch is the cancelled one only in odd states.
   if (b.checkedOut && working(m, w)) return;
-  await dropBranch(repo.path, wt, repo.defaultBranch, task.branch, b, ghEnv(), isLocalRepo(repo));
+  await dropBranch(repo.path, wt, repo.defaultBranch, task.branch, b, gitEnv(), isLocalRepo(repo));
 }
 
 /**

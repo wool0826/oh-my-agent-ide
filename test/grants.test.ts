@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { answerLabel, cleanAskOff, grantScope, hasGrant, permissionOptions, withGrant, withoutGrant } from '../src/shared/grants';
+import { BOT_DRY_RUN_TOOL } from '../src/shared/botBuild';
 import type { Say } from '../src/shared/askWhy';
 import { tr } from '../src/shared/i18n';
 import { ALLOW, ALLOW_TASK, DENY } from '../src/shared/types';
@@ -62,6 +63,10 @@ test('a file tool is the same kind within one folder', () => {
 
 test('any other tool is its own kind', () => {
   assert.deepEqual(grantScope('mcp__github__create_issue', {}), { key: 'tool:mcp__github__create_issue', label: 'create_issue' });
+});
+
+test('a bot builder\'s dry run is asked about every time', () => {
+  assert.equal(grantScope(BOT_DRY_RUN_TOOL, { dir: 'draft' }), null);
 });
 
 test('switched-off rules keep only known keys', () => {

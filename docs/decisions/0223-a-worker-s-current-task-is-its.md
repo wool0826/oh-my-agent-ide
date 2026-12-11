@@ -1,0 +1,4 @@
+223. **A Worker's current task is its last open task (running, waiting, queued), otherwise its last task; main and every screen pick it with `src/shared/currentTask.ts`** (T-0133, from the T-0131 investigation).
+    - **Why:** main wrote set_steps and step_done to the last open task, while the window drew the last of `taskIds`. A follow-up chained after the running task on the same Worker (after_task_id) is last but blocked, so the row showed its title and no Stepper (W-08 T-0117 to T-0119, W-05 T-0096 then T-0099).
+    - **How:** `openTask` is main's `currentTask`; `currentTask` (open, otherwise last) is the window's `workerTask` in `ui/core.ts`. The sidebar row and icon, Stop, the context menu, the palette, the Worker view with its Plan card and the failed card's Continue all use it.
+    - **Rejected:** keeping the last task on screen and moving the steps to it, which would put a plan on a task that has not started.

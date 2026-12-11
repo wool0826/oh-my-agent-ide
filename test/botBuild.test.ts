@@ -1,0 +1,137 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  BUILDER_RULES, builderPrompt, builderTitle, diffCount, diffHunks, fileDiff, lastBuilder, proposalListener, proposalReply, proposalRows, proposeInput, shownValue,
+  withBuilderRules, PROPOSAL_KEYS,
+} from '../src/shared/botBuild';
+import { checkManifest, type BotManifest } from '../src/shared/botWatch';
+import { awayVerdict } from '../src/shared/awayMode';
+import { remoteChoices, answersByReply } from '../src/shared/remoteDecision';
+import { notifyActions } from '../src/shared/notifyActions';
+import { decisionKeys, decisionKind, keyAnswer } from '../src/shared/decisionView';
+import { worthRemembering } from '../src/shared/decisionMemory';
+import { tr, type Key } from '../src/shared/i18n';
+import { ALLOW, DENY } from '../src/shared/types';
+
+const manifest = (raw: Record<string, unknown>): BotManifest => {
+  const r = checkManifest({ script: 'collect.js', every: 15, ...raw });
+  if ('error' in r) throw new Error(r.error);
+  return r.manifest;
+};
+const say = (key: Key, vars?: Record<string, string | number>) => tr('en', key, vars);
+
+test('botBuild: a new bot lists every setting once with no change marked', () => {
+  const rows = proposalRows(null, manifest({ secrets: ['API_TOKEN'] }));
+  assert.deepEqual(rows.map((r) => r.key), [...PROPOSAL_KEYS]);
+  assert.ok(rows.every((r) => r.before === null && !r.changed));
+  assert.equal(rows.find((r) => r.key === 'secrets')!.after, 'API_TOKEN');
+});
+
+test('botBuild: a new version marks only the settings it changes', () => {
+  const rows = proposalRows(manifest({}), manifest({ every: 30, ignore: ['at'], model: 'claude-sonnet-5-5' }));
+  assert.deepEqual(rows.filter((r) => r.changed).map((r) => r.key), ['every', 'ignore', 'analyst']);
+  const every = rows.find((r) => r.key === 'every')!;
+  assert.deepEqual([every.before, every.after], ['15', '30']);
+  assert.equal(rows.find((r) => r.key === 'analyst')!.after, 'worker · claude-sonnet-5-5');
+});
+
+test('botBuild: a setting shows in words and units, none as a dash', () => {
+  assert.equal(shownValue(say, 'every', '15'), '15 min');
+  assert.equal(shownValue(say, 'timeoutSec', '60'), '60s');
+  assert.equal(shownValue(say, 'maxOutputKb', '256'), '256 KB');
+  assert.equal(shownValue(say, 'analyzeWhen', 'changed'), 'On change');
+  assert.equal(shownValue(say, 'github', 'off'), 'Off');
+  assert.equal(shownValue(say, 'analyst', 'dispatcher'), 'Dispatcher');
+  assert.equal(shownValue(say, 'ignore', ''), '—');
+  assert.equal(shownValue(say, 'every', null), '—');
+});
+
+test('botBuild: a file diff keeps the common lines in order and marks the rest', () => {
+  const d = fileDiff('a\nb\nc\nd', 'a\nc\nx\nd');
+  assert.deepEqual(d.map((l) => `${l.k}${l.t}`), [' a', '-b', ' c', '+x', ' d']);
+  assert.deepEqual(diffCount(d), { add: 1, del: 1 });
+  assert.deepEqual(fileDiff(null, 'a\nb').map((l) => l.k), ['+', '+']);
+  // A final newline is not a line of its own, and CRLF reads as LF.
+  assert.deepEqual(fileDiff('a\r\nb\r\n', 'a\nb\n').map((l) => `${l.k}${l.t}`), [' a', ' b']);
+});
+
+test('botBuild: a diff folds long runs of kept lines around its changes', () => {
+  const before = Array.from({ length: 20 }, (_, i) => `l${i}`).join('\n');
+  const after = before.replace('l10', 'L10');
+  const h = diffHunks(fileDiff(before, after), 2);
+  assert.deepEqual(h[0], { gap: 8 });
+  assert.deepEqual(h.at(-1), { gap: 7 });
+  assert.equal(h.filter((x) => 'k' in x).length, 6);
+  // Nothing changed: shown whole.
+  assert.equal(diffHunks(fileDiff('a\nb', 'a\nb')).length, 2);
+});
+
+test('botBuild: a new bot needs a free name, a registered repository and a job', () => {
+  const bots = [{ id: 'b1', name: 'ci-watch', repo: 'app', job: 'Watch CI' }];
+  assert.deepEqual(proposeInput({ name: 'API Status', repo: 'app', job: 'Watch the API' }, bots, ['app']), { botId: null, name: 'api-status', repo: 'app', job: 'Watch the API' });
+  assert.deepEqual(proposeInput({ name: 'ci-watch', repo: 'app', job: 'x' }, bots, ['app']), { error: 'taken' });
+  assert.deepEqual(proposeInput({ name: 'x!', repo: 'app', job: 'x' }, bots, ['app']), { error: 'name' });
+  assert.deepEqual(proposeInput({ name: 'api', repo: 'web', job: 'x' }, bots, ['app']), { error: 'repo' });
+  assert.deepEqual(proposeInput({ name: 'api', repo: 'app', job: ' ' }, bots, ['app']), { error: 'job' });
+});
+
+test('botBuild: a change names its bot and keeps the bot\'s repository and job', () => {
+  const bots = [{ id: 'b1', name: 'ci-watch', repo: 'app', job: 'Watch CI' }];
+  assert.deepEqual(proposeInput({ bot: 'ci-watch', repo: 'web', job: 'other' }, bots, ['app']), { botId: 'b1', name: 'ci-watch', repo: 'app', job: 'Watch CI' });
+  assert.deepEqual(proposeInput({ bot: 'nope' }, bots, ['app']), { error: 'bot' });
+});
+
+test('botBuild: the builder prompt carries the request, the bot it changes and the rules once', () => {
+  const p = builderPrompt('Watch the status page', { name: 'status', version: 3, job: 'Status', trouble: 'exit 1' });
+  assert.ok(p.startsWith('Watch the status page'));
+  assert.match(p, /v3; propose_bot with bot: "status"/);
+  assert.match(p, /Its latest failures:\nexit 1/);
+  assert.equal(p.split(BUILDER_RULES[0]).length, 2);
+  assert.equal(withBuilderRules(p), p);
+  assert.ok(withBuilderRules('Make a bot').includes(BUILDER_RULES[0]));
+  assert.equal(builderTitle(`${'x'.repeat(80)}\nmore`, 10), `${'x'.repeat(9)}…`);
+});
+
+test('botBuild: a builder task goes back to the latest builder Worker', () => {
+  const tasks = [
+    { role: 'bot-builder' as const, workerId: 'W-1', createdAt: '2026-12-01T00:00:00Z' },
+    { role: null, workerId: 'W-2', createdAt: '2026-12-03T00:00:00Z' },
+    { role: 'bot-builder' as const, workerId: 'W-3', createdAt: '2026-12-02T00:00:00Z' },
+  ];
+  assert.equal(lastBuilder(tasks), 'W-3');
+  assert.equal(lastBuilder([]), null);
+});
+
+test('botBuild: the builder hears the answer, with the reason or the install error', () => {
+  assert.match(proposalReply({ name: 'status', version: 2, approved: true }), /approved status v2; it is installed/);
+  assert.match(proposalReply({ name: 'status', version: 2, approved: false, reason: 'too often' }), /rejected status v2\. Their words: too often/);
+  assert.match(proposalReply({ name: 'status', version: 2, approved: true, error: 'bot.json: missing' }), /could not be installed: bot\.json: missing/);
+});
+
+test('botBuild: a bot proposal is answered only on the desktop, never by Away or the phone', () => {
+  const d = { source: 'bot' as const, options: [{ label: ALLOW }] };
+  assert.deepEqual(awayVerdict(d, { limited: false, rules: {} }), { kind: 'wait', why: 'kind' });
+  assert.deepEqual(remoteChoices(say, d), []);
+  assert.equal(answersByReply(d, { level: 'summary', stale: false }), false);
+  assert.deepEqual(notifyActions(d), []);
+  assert.equal(worthRemembering({ ...d, title: 'Bot status v2', answer: 'too often' }), false);
+});
+
+test('botBuild: a bot proposal card approves on Enter and rejects on D', () => {
+  const d = { source: 'bot' as const, options: [{ label: ALLOW }], code: null };
+  assert.equal(decisionKind(d), 'bot');
+  assert.equal(keyAnswer(d, { act: 'enter' }), ALLOW);
+  assert.equal(keyAnswer(d, { act: 'deny' }), DENY);
+  assert.equal(keyAnswer(d, { act: 'pick', n: 1 }), null);
+  assert.deepEqual([...decisionKeys(d)], [[ALLOW, '↵'], [DENY, 'D']]);
+});
+
+test('botBuild: a proposal\'s answer goes to its Worker only while it has not moved on', () => {
+  assert.equal(proposalListener({ status: 'idle' }, null, 'T-1'), 'worker');
+  assert.equal(proposalListener({ status: 'running' }, 'T-1', 'T-1'), 'worker');
+  assert.equal(proposalListener({ status: 'running' }, 'T-2', 'T-1'), 'dispatcher');
+  assert.equal(proposalListener({ status: 'archived' }, null, 'T-1'), 'dispatcher');
+  assert.equal(proposalListener(null, null, 'T-1'), 'dispatcher');
+  assert.equal(proposalListener({ status: 'running' }, 'T-2', null), 'dispatcher');
+  assert.equal(proposalListener({ status: 'idle' }, null, null), 'worker');
+});

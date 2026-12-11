@@ -1,0 +1,5 @@
+217. **While a Worker works or the Dispatcher is in a turn, the app keeps the computer from sleeping, with a switch in Settings, on by default** (T-0122).
+    - One `powerSaveBlocker` with `prevent-app-suspension` is held while a Worker is starting, running or waiting on a decision or an approval, or the Dispatcher is in a turn. It is stopped when none is left, when the switch is turned off, and on quit. The rule and the one-id holder live in `shared/awake.ts`.
+    - The same call on macOS and Windows, with no `process.platform` check: Electron maps it to a power assertion on macOS and to `SetThreadExecutionState` on Windows.
+    - Rejected: `prevent-display-sleep`, which also keeps the screen on, more than a long run needs.
+    - The setting is a new key in `settings.json` with a default, so older files need no migration. The note under it says that closing a laptop lid still sleeps; an app cannot stop that. The task asked for this note, so it is a deliberate exception to the rule against help sentences in the UI.

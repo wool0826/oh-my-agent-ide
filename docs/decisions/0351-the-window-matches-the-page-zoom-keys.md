@@ -1,0 +1,5 @@
+351. **The window matches the page zoom keys itself; zoom in takes Ctrl/Cmd with = or + from the main row or the number pad** (T-0296).
+   - The app had no menu of its own, so the keys came from Electron's default menu, whose only zoom in key is `CmdOrCtrl+Plus`: Ctrl+= and Ctrl++ did nothing while Ctrl+- worked.
+   - `src/shared/zoomKeys.ts` matches the key press (the main row by the character typed, so a layout with another character on that place keeps it; the number pad by its place; Ctrl on Windows and Linux, Cmd on macOS) and `before-input-event` steps the zoom level half a level, as the menu roles do; Ctrl+0 still sets it to 0, and the zoom is kept the same way as before.
+   - Tested by `test/zoomKeys.test.ts` only: key presses sent over the DevTools protocol (the e2e harness) reach neither the menu's keys nor `before-input-event`, so no e2e flow can press them.
+   - Rejected: an app menu with extra hidden zoom items. It would replace the default menu with its other keys (reload, devtools, edit) for one fix.

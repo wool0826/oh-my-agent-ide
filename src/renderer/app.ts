@@ -23,11 +23,13 @@ import { DISPATCHER_DRAFT, Drafts, parseDraft } from '../shared/drafts';
 import { readReply } from '../shared/reply';
 import { restoreScreen, type Screen, type View, type WorkerFilter } from '../shared/history';
 import { menuPlace } from '../shared/menu';
-import { addAuto, chatAll, cancelAddAuto, pickAutoField, addFiles, addMemo, editAuto, saveAuto, pasteFiles, askMemoDel, Box, checkAway, markSeen, olderChat, removeMemo, bindBranches, renderChat, renderChatInspector, renderChatTray, rootEl, renderChips, renderDispatcherStatus, tickDispatcher, saveSug, setAway, spendHtml, updateSendButton, visibleAutos, markDecision, decisionCard, tickDecisions } from './ui/chat';
+import { addAuto, chatAll, cancelAddAuto, pickAutoField, addFiles, addMemo, editAuto, saveAuto, pasteFiles, askMemoDel, Box, checkAway, markSeen, olderChat, removeMemo, bindBranches, renderChat, renderChatInspector, renderChatTray, rootEl, renderChips, renderDispatcherStatus, tickDispatcher, saveSug, setAway, spendHtml, updateSendButton, visibleAutos, markDecision, decisionCard, tickDecisions, forgetChatTray } from './ui/chat';
 import { closeShortcuts, openShortcuts, shortcutsOpen } from './ui/shortcuts';
 import { bindQueueDrag, moveTask, queueKeys, queueMenuHtml } from './ui/queue';
 import { bindBoard, boardKeys, pickBoardCol, renderBoard } from './ui/board';
-import { addBotTrigger, botDlgOpen, closeBotDialog, dropBotTrigger, openBot, openBotDialog, pickBotRepo, pickBotTemplate, removeBot, renderBots, runBot, saveBot } from './ui/bots';
+import { openCardFiles, pickCardFile, trialFromCard } from './ui/botCard';
+import { closeRun, cancelSecret, editSecret, openFolder as openBotFolder, pickFile, pickRun, pickTab, retryRead, rollback, saveSecret, secretKey, setRunFilter, setRunView, toggleCompare, trialBot } from './ui/botTabs';
+import { addBotTrigger, botDlgOpen, closeBotDialog, dropBotTrigger, openBot, openBotDialog, openBuilderFor, pickBotRepo, pickBotTemplate, removeBot, renderBots, runBot, saveBot, syncBotSel } from './ui/bots';
 import { copyRequest, leaveRerun, rerun, rerunInComposer, rerunMenuHtml, rerunnable } from './ui/rerun';
 import { closeShot, markBrokenShot, openShot, pickAxis, shotOpen, shotZoomKey, showShot, stepShot, wireShotZoom, zoomShot } from './ui/shotview';
 import { cardKey, keyAnswer } from '../shared/decisionView';
@@ -49,7 +51,7 @@ import { addRepo, jira, loadJira, loadPreflight, refreshRepoSkills, renderRepos,
 import { copyStatus, toggleStatus } from './ui/status';
 import { voiceAction, voiceTermKey } from './ui/voiceSettings';
 import { bindThemeEdit } from './ui/themeEdit';
-import { applyFont, applyTheme, closeSettings, drawUpdate, filterPanes, glideAll, glideSoon, hostOnly, loadModels, markQuiet, openModelPicker, openSettings, openThemeList, openWorkspacePicker, pickSeg, previewFont, readSettingsForm, saveSettingsNow, saveSoon, showPane, syncAccRows, syncSlider, syncSoundRows, themeModeChanged } from './ui/settings';
+import { applyFont, applyTheme, closeSettings, closeSettingsAsk, drawUpdate, filterPanes, glideAll, glideSoon, hostOnly, loadModels, markQuiet, openModelPicker, openSettings, openThemeList, openWorkspacePicker, pickSeg, previewFont, readSettingsForm, saveSettingsNow, saveSoon, showPane, syncAccRows, syncSlider, syncSoundRows, themeModeChanged } from './ui/settings';
 import { drawTelegram, telegramAction, telegramChange } from './ui/telegram';
 import { renderSleep, setSleep } from './ui/sleep';
 import { awaySeen, closeAwayPop, popOpen as awayPopOpen, renderAway, setAwayHours, setAwayOn, setAwayRule, toggleAwayPop } from './ui/away';
@@ -79,7 +81,7 @@ import { bindTerm, hideTerm, newTermTab, openTerm, pickTermFolder, renderTerm, s
 import { clearPty, closeTab, closeTermFind, openTermFind, pty, ptyOn, restartTab, selectTab, termFindStep } from './ui/xterm';
 import { bindSide, closeSide, minimiseSide, openSide, pickSideFolder, pickSideModel, renderSide, setSideView, sideToDispatcher, sideToMemo, sq, toggleSide } from './ui/side';
 import { listRootOf, navItem, navItems, noteNav, rove, waitingStop } from './ui/panes';
-import { addDiffNote, archiveWorker, askRepoRemove, confirmCancel, confirmOk, olderLog, openCheckpoints, renderCancelDialog, renderComposerDecision, renderConfirmDialog, renderDiff, renderSession, renderWorkerInspector, renderWorkerList } from './ui/workers';
+import { addDiffNote, archiveWorker, askRepoRemove, confirmCancel, confirmOk, forgetWsTray, olderLog, openCheckpoints, renderCancelDialog, renderComposerDecision, renderConfirmDialog, renderDiff, renderSession, renderWorkerInspector, renderWorkerList } from './ui/workers';
 import { canStop } from '../shared/canStop';
 
 /** Closes the top layer, as Escape does: a popover or menu, the palette, a dialog, the Settings sheet, the find bar. */
@@ -106,6 +108,7 @@ function closeLayer(): boolean {
     return true;
   }
   if (ui.settingsShown && (ui.accRemove || ui.accMenu || ui.accRename)) { ui.accRemove = ui.accMenu = ui.accRename = null; openSettings(); return true; }
+  if (ui.settingsShown && closeSettingsAsk()) return true;
   if (ui.settingsShown) { closeSettings(); return true; }
   if (findOpen()) { closeFind(); return true; }
   return false;
@@ -219,6 +222,8 @@ export function renderAll(force = false, parts: ReadonlySet<Part> | null = null)
   const focused = document.activeElement instanceof HTMLElement && document.activeElement.matches('[data-action]') ? document.activeElement : null;
   const focusKey = focused ? focusSelector(focused.tagName, focused.dataset) ?? '' : '';
   const focusRoot = focused?.closest<HTMLElement>('.sidebar, .view');
+  // The bot the view shows is picked first: the sidebar rings the same one (T-0321).
+  if (ui.view === 'bots') syncBotSel();
   if (draw('frame')) { applyPanels(); renderSidebar(); renderSleep(); renderAway(); }
   if (draw('usage')) renderUsage();
   // The chat's line for every account switched off counts the queue too: drawn with any change (it writes only a change).
@@ -394,10 +399,12 @@ async function clearOne(kind: 'result' | 'auto', id: string) {
  * drawer opens when the window is narrow) or in the asking Worker's own panel. With nothing waiting, a toast says so.
  */
 /** Away mode on or off by the user (T-0316). Turned off, the digest of what happened leads the inbox, which is shown. */
-async function switchAway(on: boolean) {
+async function switchAway(on: boolean, behind = false) {
   await setAwayOn(on);
   if (on) return;
   ui.insTab = 'inbox';
+  // Behind Settings or a dialog the screen stays as it is; the inbox leads with the digest when it shows.
+  if (behind) return;
   if (ui.insMin) togglePanel('ins');
   go({ view: 'chat' });
   renderChatInspector();
@@ -525,7 +532,7 @@ export async function act(el: HTMLElement, e: Event) {
     case 'dec-answer-it': if (id) { ui.decAsMessage.delete(id); renderComposerDecision(); $('#ws-input').focus(); } break;
     case 'memo-add': await addMemo(); break;
     case 'pick': await pick(el, e); break;
-    case 'open-chat': if (id && !(await jumpToChat(id))) toast(t('auto.runGone')); break;
+    case 'open-chat': if (id && (await jumpToChat(id)) === false) toast(t('auto.runGone')); break;
     case 'auto-add': await addAuto(); break;
     case 'auto-cancel': cancelAddAuto(); break;
     case 'auto-trig': case 'auto-repo': case 'auto-day': pickAutoField(el); break;
@@ -638,7 +645,9 @@ export async function act(el: HTMLElement, e: Event) {
     }
     case 'open-worker': openWorker(id); break;
     // Bots (T-0317): the view, Bot Home's buttons and the new-bot dialog.
-    case 'bot-open': if (id) openBot(id); break;
+    case 'bot-open': if (id) openBot(id, el.dataset.v); break;
+    case 'bots-view': go({ view: 'bots' }); break;
+    case 'bots-fold': ui.botsFold = !ui.botsFold; store('oma.botsFold', ui.botsFold); renderSidebar(); break;
     case 'bot-new': openBotDialog(null); break;
     case 'bot-edit': if (id) openBotDialog(id); break;
     case 'bot-run': if (id) await runBot(id); break;
@@ -652,6 +661,27 @@ export async function act(el: HTMLElement, e: Event) {
     case 'bot-trig-x': dropBotTrigger(Number(el.dataset.v)); break;
     case 'bot-save': await saveBot(); break;
     case 'bot-remove': await removeBot(); break;
+    // A bot builder's proposal card (T-0315): another file, a dry run, its folder.
+    case 'bot-card-file': if (id) { pickCardFile(id, el.dataset.v); renderAll(true); } break;
+    case 'bot-card-trial': if (id) await trialFromCard(id, () => renderAll(true)); break;
+    case 'bot-card-files': if (id) await openCardFiles(id); break;
+    // Bot Home's tabs (T-0315): Runs (filter, a run's detail) and Script (dry run, builder, versions, secrets, files).
+    case 'bot-tab': pickTab(el.dataset.v); break;
+    case 'bot-runs-f': if (id) setRunFilter(id, el.dataset.v); break;
+    case 'bot-run-pick': if (id) pickRun(id, el.dataset.v); break;
+    case 'bot-retry': if (id) retryRead(id, el.dataset.v); break;
+    case 'bot-run-view': if (id) setRunView(id, el.dataset.v); break;
+    case 'bot-run-close': if (id) closeRun(id); break;
+    case 'bot-folder': if (id) await openBotFolder(id, el.dataset.v); break;
+    case 'bot-trial': if (id) await trialBot(id); break;
+    case 'bot-fix': if (id) openBuilderFor(id); break;
+    case 'bot-compare': if (id) toggleCompare(id, el.dataset.v); break;
+    case 'bot-rollback': if (id) await rollback(id, el.dataset.v); break;
+    case 'bot-file': if (id) pickFile(id, el.dataset.v); break;
+    case 'bot-secret-edit': if (id) editSecret(id, el.dataset.v); break;
+    case 'bot-secret-cancel': if (id) cancelSecret(id); break;
+    case 'bot-secret-save': if (id) await saveSecret(id, el.dataset.v); break;
+    case 'bot-secret-clear': if (id) await saveSecret(id, el.dataset.v, true); break;
     // Two Workers side by side (item 15A).
     case 'open-beside': closeCtxMenu(); openBesideOf(id); break;
     case 'pane-close': closePaneOf(el.dataset.v === 'pair' ? 'pair' : 'sel'); break;
@@ -887,7 +917,17 @@ export async function act(el: HTMLElement, e: Event) {
     case 'answer': {
       if (el.closest('[data-dec]')) ui.decAnswered = { id, at: Date.now() };
       el.closest('.dec')?.querySelectorAll('button').forEach((b) => ((b as HTMLButtonElement).disabled = true));
-      await call('decision:answer', id, el.dataset.val);
+      const r = await tryCall('decision:answer', id, el.dataset.val);
+      if (!r.ok) {
+        toast(r.error, true);
+        // The card is drawn again with its buttons on: its html is what the trays last drew, so they forget it (T-0323).
+        if (ui.decAnswered?.id === id) ui.decAnswered = null;
+        forgetChatTray();
+        forgetWsTray();
+        renderChatInspector();
+        renderChatTray();
+        renderComposerDecision();
+      }
       break;
     }
     case 'answer-custom': {
@@ -903,10 +943,13 @@ export async function act(el: HTMLElement, e: Event) {
     }
     case 'plan-toggle': {
       if (!ui.planOpen.delete(id)) ui.planOpen.add(id);
-      // A card in the tray over the composer is drawn with it, not with the right sidebar (T-0254).
+      // A card in the tray over the composer is drawn with it, not with the right sidebar (T-0254); a Worker's tray too.
+      const box = el.closest<HTMLElement>('#chat-tray, #ws-tray, #chat-ins');
       renderChatInspector();
       renderChatTray();
-      document.querySelector<HTMLButtonElement>(`[data-action="plan-toggle"][data-id="${CSS.escape(id)}"]`)?.focus();
+      renderComposerDecision();
+      // The focus stays on the button pressed, not on the same card's in another tray.
+      (box ?? document).querySelector<HTMLButtonElement>(`[data-action="plan-toggle"][data-id="${CSS.escape(id)}"]`)?.focus();
       break;
     }
     case 'dec-fold': {
@@ -921,6 +964,12 @@ export async function act(el: HTMLElement, e: Event) {
       const card = el.closest('.dec');
       if (fold === 'risk') { const list = card?.querySelector<HTMLElement>(':scope > .pb-risks'); if (list) list.hidden = !open; }
       if (fold === 'steps') el.closest('ol')?.setAttribute('data-open', String(open));
+      // One step of a structured plan: its files, change, reason and test under its row.
+      if (/^step\d+$/.test(fold)) {
+        const det = document.getElementById(el.getAttribute('aria-controls') ?? '');
+        if (det) det.hidden = !open;
+        el.closest('li')?.classList.toggle('on', open);
+      }
       if (fold === 'more') {
         card?.classList.toggle('open', open);
         const more = card?.querySelector<HTMLElement>(':scope > .more'); if (more) more.hidden = !open;
@@ -1078,12 +1127,15 @@ export async function act(el: HTMLElement, e: Event) {
     }
     case 'repo-remove': askRepoRemove(id); break;
     // Picking the open file again reads it again (a Worker may have changed it).
-    case 'mem-select': if (ui.memSel === id) void readMemFile(id); else go({ memSel: id }); break;
+    // Edits not saved yet are kept: the file is not read over them.
+    case 'mem-select': if (ui.memSel !== id) go({ memSel: id }); else if (!ui.memDirty) void readMemFile(id); break;
     case 'mem-sync': await call('memory:sync'); break;
     case 'mem-save': {
       if (!ui.memSel) return;
-      ui.memText = $<HTMLTextAreaElement>('#mem-edit').value;
-      await call('memory:write', ui.memSel, ui.memText);
+      const saved = ui.memText = $<HTMLTextAreaElement>('#mem-edit').value;
+      await call('memory:write', ui.memSel, saved);
+      // What was typed while it was being written stays an edit.
+      if (ui.memText === saved) ui.memDirty = false;
       toast(t('toast.memSaved'));
       void loadMemory();
       break;
@@ -1687,7 +1739,8 @@ export function init() {
     // Ctrl/Cmd+Shift+U: the usage popover, held open with the focus in it (T-0180), and closed again.
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'KeyU' && !ui.settingsShown && $('#dlg').hidden) { e.preventDefault(); toggleUsagePin(true); return; }
     // Ctrl/Cmd+Shift+A turns Away mode on or off (T-0316).
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'KeyA' && S) { e.preventDefault(); void switchAway(!S.away?.on); return; }
+    // Held down, it switches once; behind a layer it stays on the screen it is on.
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'KeyA' && S) { e.preventDefault(); if (!e.repeat) void switchAway(!S.away?.on, layerShown()); return; }
     // Ctrl/Cmd+U: the file dialog for the composer on screen, as its + button.
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyU' && $('#dlg').hidden && !shotOpen()) { const box = fileTarget(); if (box) { e.preventDefault(); pickFiles(box); return; } }
     // Ctrl/Cmd+Shift+E: publish the open Worker's work (item 12A). Only on its screen, with nothing else on top.
@@ -1714,18 +1767,27 @@ export function init() {
     }
     // A dialog that asks keeps the keyboard inside it: Tab goes round its own controls.
     if (e.key === 'Tab') {
-      // A dialog over the Settings sheet first, then the sheet itself (L14).
+      // An open list closes first, and Tab goes on from the control that opened it.
+      let from = document.activeElement as HTMLElement | null;
+      if (pop.el) {
+        if (pop.el.contains(from) && pop.owner?.isConnected) { from = pop.owner; from.focus(); }
+        closePop();
+      }
+      // A colour picker, then a dialog over the Settings sheet, then the sheet itself (L14).
       const shown = (d: HTMLElement) => !!d.getClientRects().length;
-      const dlg = [...document.querySelectorAll<HTMLElement>('.dlg[aria-modal="true"]')].find(shown) ?? [...document.querySelectorAll<HTMLElement>('#sheet[aria-modal="true"]')].find((d) => !d.hidden && shown(d));
+      const dlg = [...document.querySelectorAll<HTMLElement>('.cpick')].find(shown) ?? [...document.querySelectorAll<HTMLElement>('.dlg[aria-modal="true"]')].find(shown) ?? [...document.querySelectorAll<HTMLElement>('#sheet[aria-modal="true"]')].find((d) => !d.hidden && shown(d));
       if (dlg) {
         const stops = [...dlg.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex="0"]')].filter((x) => x.tabIndex >= 0 && shown(x));
-        const at = stops.indexOf(document.activeElement as HTMLElement);
+        const at = stops.indexOf(from as HTMLElement);
         e.preventDefault();
-        stops[(at + (e.shiftKey ? -1 : 1) + stops.length) % stops.length]?.focus();
+        // From outside it, Tab comes in at the first control and Shift+Tab at the last.
+        const to = at < 0 ? (e.shiftKey ? stops.length - 1 : 0) : (at + (e.shiftKey ? -1 : 1) + stops.length) % stops.length;
+        stops[to]?.focus();
         return;
       }
     }
     if (popKeys(e)) return;
+    if (secretKey(e)) return;
     // A tab list or a group of choices is one Tab stop: ←/→, Home and End move in it and choose (↑/↓ too among choices).
     const set = !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && el.matches?.('button[role="tab"], button[role="radio"]') ? el.closest<HTMLElement>('[role="tablist"], [role="radiogroup"]') : null;
     if (set) {
@@ -1984,6 +2046,13 @@ export function init() {
     clearTimeout(memTimer);
     const q = (e.target as HTMLInputElement).value.trim();
     memTimer = window.setTimeout(() => void searchMem(q), 200);
+  });
+  // What is typed in the memory editor is the text the view draws again (a search, a page of hits).
+  $('#mem-ins').addEventListener('input', (e) => {
+    const box = e.target as HTMLTextAreaElement;
+    if (box.id !== 'mem-edit' || box.dataset.id !== ui.memSel) return;
+    ui.memText = box.value;
+    ui.memDirty = true;
   });
 
   // The main process sends the parts of the state that changed; the panels that read them are drawn again.

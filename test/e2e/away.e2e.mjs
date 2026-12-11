@@ -35,7 +35,7 @@ flow('Away settles a plan, a worktree permission and a question; a force push wa
   await app.until("document.querySelector('#away-btn').classList.contains('on')", 'the indigo pill');
   assert.equal(await app.evaluate("document.querySelector('#away-btn .al').textContent"), 'Away');
 
-  await app.say(['@fake task - Tidy the notes', '@@fake plan WHAT: tidy the notes\\nHOW: one pass\\nOUTPUT: a notes folder',
+  await app.say(['@fake task - Tidy the notes', '@@fake plan WHAT: tidy the notes\\nHOW: one pass\\nOUTPUT: a notes folder\\n\\n## Steps\\n### 1. Tidy\\n- Files: notes.md\\n- Change: one pass',
     '@@fake permission mkdir -p out/notes', '@@fake ask Which file name? | notes.md | todo.md',
     '@@fake permission git push --force origin feature', '@@fake result Tidied the notes.'].join('\n'));
   // The force push is locked: its card is in the tray as usual.
@@ -69,6 +69,10 @@ flow('Away settles a plan, a worktree permission and a question; a force push wa
     open: d.querySelectorAll('.awm-row [data-action="open-worker"]').length,
   };`);
   assert.deepEqual(digest, { head: 'While you were away', groups: ['Waiting · 1', 'Handled · 3'], rows: 3, why: ['Fake judgment: the first option fits the task.'], open: 3 });
+  // Each group's head has room above and below, one height with its button or without, and starts at the rows' edge (T-0314).
+  const heads = await app.evaluate(`const d = document.querySelector('#sec-awm'); const x = (s) => d.querySelector(s).getBoundingClientRect().left;
+    return { h: [...d.querySelectorAll('.awm-gh')].map((g) => Math.round(g.getBoundingClientRect().height)), edge: Math.round(x('.awm-gh > svg') - x('.awm-row .pill')) };`);
+  assert.deepEqual(heads, { h: [40, 40], edge: 0 });
   // The waiting one opens in the decision tray, where it is answered as always.
   await app.click('#sec-awm [data-action="goto-decision"]');
   await app.until(`!!document.querySelector('${DEC}.sel')`, 'the held card selected');
@@ -113,4 +117,27 @@ flow('Away keeps its length and rule choices, holds over a restart, and ends whe
   await app.until("!!document.querySelector('#sec-awm')", 'the return digest');
   assert.equal(await app.evaluate("document.querySelector('#away-btn').classList.contains('on')"), false);
   assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#sec-awm .awm-gh b')].map((x) => x.textContent);"), ['Waiting · 0', 'Handled · 1']);
+});
+
+flow('Ctrl+Shift+A held down switches Away once, and turned off behind Settings leaves the screen as it is (T-0323)', {}, async (app) => {
+  const down = { code: 'KeyA', key: 'A', windowsVirtualKeyCode: 65, modifiers: 2 | 8 };
+  await app.cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...down });
+  await app.until("document.querySelector('#away-btn').classList.contains('on')", 'the window showing Away on');
+  // The key's repeats, each after the window knows it is on: none of them switches it back.
+  await app.evaluate("window.__keys = 0; document.addEventListener('keydown', (e) => { if (e.repeat) window.__keys++; }); return 1;");
+  for (let i = 1; i <= 3; i++) {
+    await app.cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...down, autoRepeat: true });
+    await app.until(`window.__keys === ${i}`, `repeat ${i}`);
+    await app.evaluate("await window.ide.call('state'); return 1;");
+  }
+  await app.cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...down });
+  assert.equal(await app.evaluate("return !!(await window.ide.call('state')).away?.on;"), true, 'the repeats did not switch it back');
+  assert.equal(await app.evaluate("document.querySelector('#away-btn').classList.contains('on')"), true);
+
+  await app.click('#views button[data-v="memory"]');
+  await app.click('[data-action="open-settings"]');
+  await app.until("!!document.getElementById('set-q')?.offsetParent", 'Settings');
+  await awayKey(app);
+  await app.until("window.ide.call('state').then((s) => !s.away?.on)", 'Away off');
+  assert.deepEqual(await app.evaluate("return { settings: !!document.getElementById('set-q')?.offsetParent, memory: !document.getElementById('mem-list').closest('[hidden]') && !!document.getElementById('mem-list').offsetParent };"), { settings: true, memory: true });
 });

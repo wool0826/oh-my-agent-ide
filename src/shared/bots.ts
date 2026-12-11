@@ -3,6 +3,7 @@
 // tasks a run hands to Workers carry the bot too, and its Bot Home sorts them. Pure: main and the window both use it.
 
 import { isEventKind, nextRun, PER_DAY_DEFAULT, type TriggerChoice } from './automations';
+import { watchTrouble } from './botWatch';
 import type { AutoTrigger, Automation, Bot, BotPermission, BotTemplateId, Decision, Task } from './types';
 
 /* ---------- names ---------- */
@@ -251,11 +252,16 @@ export function botHome(bot: Pick<Bot, 'id' | 'paused'>, tasks: readonly Task[],
   return { needs, waiting, progress, planned };
 }
 
-/** The bot at a glance, as its dot shows it: paused, needs the user, at work, waiting, or idle. */
-export type BotState = 'paused' | 'needs' | 'working' | 'waiting' | 'idle';
+/**
+ * The bot at a glance, as its dot shows it: paused, its watch's files need approving again or its watch keeps failing
+ * (T-0312), needs the user, at work, waiting, or idle.
+ */
+export type BotState = 'paused' | 'approval' | 'error' | 'needs' | 'working' | 'waiting' | 'idle';
 
-export function botState(bot: Pick<Bot, 'paused'>, home: Pick<BotHome, 'needs' | 'progress' | 'waiting'>): BotState {
+export function botState(bot: Pick<Bot, 'paused' | 'watch'>, home: Pick<BotHome, 'needs' | 'progress' | 'waiting'>): BotState {
   if (bot.paused) return 'paused';
+  const trouble = watchTrouble(bot.watch);
+  if (trouble) return trouble;
   if (home.needs.length) return 'needs';
   if (home.progress.length) return 'working';
   if (home.waiting.length) return 'waiting';

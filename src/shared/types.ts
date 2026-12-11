@@ -174,6 +174,8 @@ export interface Task {
   /** The Worker plans in read-only mode first; the user approves the plan in the decision inbox. */
   planFirst?: boolean;
   planApproved?: boolean;
+  /** The plan as the user approved it; unset before T-0307 and on tasks without a plan. */
+  plan?: ApprovedPlan | null;
   /** Skills the Worker is told to use (shared/skills.ts): the user's picks, the repository's defaults, the Dispatcher's. */
   skills?: string[];
   /** Those of `skills` the Dispatcher added by itself, which the user did not pick. */
@@ -214,6 +216,8 @@ export interface Task {
   lessonChecked?: boolean;
   /** The bot whose run created it (shared/bots.ts); its Bot Home lists it. */
   botId?: string | null;
+  /** A bot builder task (T-0315, shared/botBuild.ts): its Worker may try a bot package and propose it for approval. */
+  role?: 'bot-builder' | null;
 }
 
 /** A task in progress whose branch already changes files a new task's prompt names. */
@@ -276,11 +280,12 @@ export interface PrChecks {
   review: 'approved' | 'changes' | 'required' | null;
 }
 
-export interface DecisionOption { label: string; description?: string }
+/** recommended: the option the asker recommends (shared/recommend.ts); it comes first. Unset on older decisions. */
+export interface DecisionOption { label: string; description?: string; recommended?: boolean }
 
 export interface Decision {
   id: string;
-  source: 'permission' | 'question' | 'dispatcher' | 'plan';
+  source: 'permission' | 'question' | 'dispatcher' | 'plan' | 'bot';
   workerId: string | null;
   taskId: string | null;
   title: string;
@@ -295,6 +300,8 @@ export interface Decision {
   answeredAt: string | null;
   /** plan: the plan's WHAT / HOW / OUTPUT lines, shown on the card above the collapsed plan. */
   summary?: PlanSummary | null;
+  /** plan: its steps, files, checks, scope and questions, when it is in the structured form; unset on older ones. */
+  doc?: PlanDoc | null;
   /** Why the user is asked (src/shared/askWhy.ts). The card, the sidebar row and the OS notification all show it. Unset on older decisions. */
   reason?: DecisionReason | null;
   /**
@@ -310,7 +317,38 @@ export interface Decision {
   msgs?: string[];
   /** Settled while the user was away (shared/awayMode.ts): by the policy as it stands, or judged by the Dispatcher with its reason. */
   away?: AwayMark | null;
+  /** bot: the package a bot builder proposes (T-0315). Approved only on the desktop. */
+  bot?: BotProposal | null;
 }
+
+/** A bot package proposed for approval (T-0315, shared/botBuild.ts): what it would make or change, side by side. */
+export interface BotProposal {
+  /** The bot it changes; null makes a new one. */
+  botId: string | null;
+  name: string;
+  repo: string;
+  job: string;
+  /** The version it would become, and the one it replaces (null for a first version). */
+  version: number;
+  from: number | null;
+  /** Where the proposed files wait for the answer (main/botBuild.ts). */
+  dir: string;
+  /** The hash of those files as the card shows them: what Approve installs, or nothing (T-0321; unset on older cards). */
+  sha256?: string;
+  /** Settings side by side (shared/botBuild.ts proposalRows). */
+  rows: BotProposalRow[];
+  files: BotProposalFile[];
+  /** Secrets the manifest names, and whether each has a value yet. */
+  secrets: { name: string; set: boolean }[];
+  /** After the answer: the version installed, or why it could not be. */
+  installed?: number | null;
+  error?: string | null;
+}
+
+export interface BotProposalRow { key: string; before: string | null; after: string; changed: boolean }
+
+/** A file of the proposal: its text before (null when new, cut at BOT_FILE_MAX characters) and after, whole (a longer one is not proposed). */
+export interface BotProposalFile { name: string; before: string | null; after: string }
 
 /** Who settled a decision while the user was away. `judging`: the Dispatcher is deciding it now. */
 export interface AwayMark {
@@ -393,6 +431,42 @@ export interface PlanSummary {
   risk?: string;
   /** The Worker left the lines out even when asked; these were pulled from the plan text. */
   auto?: boolean;
+}
+
+/** Lines a plan expects to add and remove, as the Worker estimated them. */
+export interface PlanSize {
+  add: number;
+  del: number;
+}
+
+/** One step of a structured plan (`### N. title` under `## Steps`, src/shared/plan.ts planDoc). */
+export interface PlanStepDoc {
+  title: string;
+  files: string[];
+  change: string;
+  why: string;
+  test: string;
+  size: PlanSize | null;
+}
+
+/** A plan in the structured form Workers are told to write: its steps, and the lists under them. */
+export interface PlanDoc {
+  steps: PlanStepDoc[];
+  verify: string[];
+  outOfScope: string[];
+  questions: string[];
+  /** Every step's files, once each, in order. */
+  files: string[];
+  /** The steps' sizes added up; null when no step gives one. */
+  size: PlanSize | null;
+}
+
+/** The plan the user approved, kept on its task after the decision is pruned. */
+export interface ApprovedPlan {
+  text: string;
+  summary: PlanSummary | null;
+  doc: PlanDoc | null;
+  approvedAt: string;
 }
 
 /** Answer values for permission decisions. The renderer shows localized labels. */
@@ -703,6 +777,30 @@ export interface Bot {
   paused: boolean;
   template: BotTemplateId;
   createdAt: string;
+  /** Its script watch (T-0312, shared/botWatch.ts); none for a bot that only has triggers. */
+  watch?: BotWatch;
+}
+
+/**
+ * A bot's script watch (T-0312): the approved package folder bots/<name>/v<version> in the IDE home, its hash, and
+ * how its runs go. Secret values are not here (main/botWatch.ts keeps them apart, encrypted).
+ */
+export interface BotWatch {
+  version: number;
+  /** sha256 of every file in the version folder (paths and contents) as approved: any file changed, added or taken away stops the watch. */
+  sha256: string;
+  nextRunAt: string | null;
+  lastRunAt?: string | null;
+  /** The output's hash at the last analysis (or the first run): what a change is measured against. */
+  baseHash?: string | null;
+  /** Runs failed in a row. */
+  fails?: number;
+  /** The files no longer match the approved hash: not run until a version is approved again. */
+  blocked?: boolean;
+  /** Something to analyze waits for the cooldown or the next day. */
+  pending?: boolean;
+  analyses?: { day: string; n: number };
+  lastAnalysisAt?: string | null;
 }
 
 /** A repository's run command going in a Worker's worktree, or its last output once it ended. */
