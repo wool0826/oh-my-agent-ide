@@ -21,7 +21,7 @@ import { isStalled } from '../../../shared/stall';
 import { setStatus } from '../../../shared/taskStatus';
 import type { Task, Worker } from '../../../shared/types';
 import { restoreWorker } from './archive';
-import { carryBack, restoreCarries } from './carry';
+import { restoreCarries, resumeText } from './carry';
 import { cancelNow, tidyCancelled } from './cancel';
 import { deliver, sendFeedback, taskMessage, withNotes } from './messages';
 import { unanswered } from './questions';
@@ -515,14 +515,6 @@ export function retryQueued(m: WorkerManager) {
  * Paused tasks start right away when their limit reset while the app was closed.
  * Interrupted work takes the free slots first, in Worker order; past the limit (lowered meanwhile) it waits for one.
  */
-/** The message that resumes a task the restart interrupted, with the task's record: the conversation may have lost it. */
-function resumeMsg(m: WorkerManager, w: Worker) {
-  const record = carryBack(m, w, 'restart');
-  return record ? `${RESUME_MSG}
-
-${record}` : RESUME_MSG;
-}
-
 export function resumeAfterRestart(m: WorkerManager) {
   const resume: { w: Worker; task: Task }[] = [];
   const failed: { w: Worker; task: Task }[] = [];
@@ -555,14 +547,14 @@ export function resumeAfterRestart(m: WorkerManager) {
   const settling = new Set([...resume, ...failed].map((r) => r.task));
   let free = loadSettings().maxWorkers - slotsUsed(store.data.tasks.filter((x) => !settling.has(x)));
   for (const { w, task } of resume) {
-    if (free <= 0) { waitForSlot(m, w, task, taskStarted(w, task) ? resumeMsg(m, w) : undefined); continue; }
+    if (free <= 0) { waitForSlot(m, w, task, taskStarted(w, task) ? RESUME_MSG : undefined); continue; }
     free -= 1;
     const s = m.ensureSession(w);
     if (!s) { pause(m, w, task); continue; }
     setStatus(task, 'running');
     task.updatedAt = nowIso();
     store.log(w.id, 'event', t('log.restarted'));
-    if (taskStarted(w, task)) s.send(resumeMsg(m, w));
+    if (taskStarted(w, task)) s.send(resumeText(m, w));
     else startTask(m, w, s, task);
   }
   // After the resumes, so the slots these free go to tasks that waited for one, oldest first.

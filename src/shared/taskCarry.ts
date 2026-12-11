@@ -102,7 +102,8 @@ function stepLines(steps: TaskStep[]): string[] {
 
 /**
  * What the Worker is told after its conversation was compacted (or its session restarted) in the middle of the task:
- * which task it is on and how far it got, so it goes on instead of starting over or declaring a new plan.
+ * which task it is on and how far it got, so it goes on instead of starting over or declaring a new plan. Only after
+ * a compaction does it repeat the task message, which the summary may have cut.
  */
 export function carryText(c: TaskCarry, why: 'compact' | 'restart'): string {
   const head = why === 'compact'
@@ -120,7 +121,7 @@ export function carryText(c: TaskCarry, why: 'compact' | 'restart'): string {
     c.request ? `You asked the Dispatcher, no answer yet: ${c.request}` : '',
     c.ask ? `The Dispatcher asked you, not answered yet: ${c.ask}` : '',
     c.note ? `Last activity: ${c.note}` : '',
-    'Task message:',
-    c.prompt,
+    // A resumed session still holds the task message (and the record given back after any compaction in it).
+    ...(why === 'compact' ? ['Task message:', c.prompt] : []),
   ].filter(Boolean).join('\n');
 }

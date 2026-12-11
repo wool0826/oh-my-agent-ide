@@ -12,6 +12,7 @@ import { paths } from '../../paths';
 import { store } from '../../store';
 import { nowIso, writeJsonAtomic } from '../../util';
 import type { WorkerManager } from '../workers';
+import { RESUME_MSG } from '../workerText';
 import { stepView } from '../../../shared/steps';
 import { carryOf, carryText, parseCarry, restoreSteps, type TaskCarry } from '../../../shared/taskCarry';
 import type { Worker } from '../../../shared/types';
@@ -51,6 +52,15 @@ export function carryBack(m: WorkerManager, w: Worker, why: 'compact' | 'restart
   const v = stepView(task);
   store.log(w.id, 'event', t('log.carried', { task: task.id, done: v?.done ?? 0, total: v?.total ?? 0 }), task.id);
   return carryText(c, why);
+}
+
+/**
+ * The message that resumes a task the restart interrupted, with the task's record: its plan may be newer than the
+ * conversation. Built when it is sent (a resume held for a slot is sent later), so the record is current.
+ */
+export function resumeText(m: WorkerManager, w: Worker): string {
+  const record = carryBack(m, w, 'restart');
+  return record ? `${RESUME_MSG}\n\n${record}` : RESUME_MSG;
 }
 
 /**

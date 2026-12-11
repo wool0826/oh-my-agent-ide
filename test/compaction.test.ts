@@ -304,6 +304,19 @@ test("T-0337: a task's lost steps come back from its record after a compaction",
   workers.closeAll();
 });
 
+test('T-0337: a compaction with no open task writes no record and gives none back', async () => {
+  workers.closeAll();
+  const { w, x } = worker();
+  const s = workers.ensureSession(w) as AgentSession;
+  s.send('Task');
+  x.status = 'done';
+  fs.rmSync(carryFile(w.id), { force: true });
+  assert.deepEqual(await hook(s, 'PreCompact', { trigger: 'auto', custom_instructions: null }), {});
+  assert.deepEqual(await hook(s, 'SessionStart', { source: 'compact' }), {});
+  assert.equal(readCarry(w.id), null);
+  workers.closeAll();
+});
+
 test('T-0337: the compaction before a new task writes no record and gives none back: the task message follows it', async () => {
   workers.closeAll();
   const { w, x } = worker();

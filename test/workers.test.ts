@@ -994,6 +994,24 @@ test('on restart, interrupted work past the limit waits for a slot and is told t
   assert.match(sent.get(b.id)![0], /app restarted/);
 });
 
+test('T-0337: a resume held for a slot carries the task record as it is when sent, not as it was at the restart', () => {
+  loadSettings().maxWorkers = 1;
+  const a = addWorker({ status: 'running', sessionId: 'sa' });
+  addTask(a);
+  const b = addWorker({ status: 'running', sessionId: 'sb' });
+  const tb = addTask(b, { steps: [{ title: 'Read', doneAt: null }, { title: 'Fix', doneAt: null }] });
+  workers.resumeAfterRestart();
+  assert.equal(tb.status, 'queued');
+  // While it waits, its plan moves on (a step_done the saved state had, read in after the restart).
+  tb.steps![0].doneAt = new Date().toISOString();
+  report(a);
+  const msg = sent.get(b.id)![0];
+  assert.match(msg, /app restarted/);
+  assert.match(msg, /1\. \[done\] Read\n {2}2\. \[now\] Fix/);
+  assert.match(msg, /status running\./);
+  fs.rmSync(carryFile(b.id), { force: true });
+});
+
 test('when a usage limit resets, paused work takes the free slot before a task that waited for one', async () => {
   loadSettings().maxWorkers = 1;
   const { w, x } = pausedWorker();

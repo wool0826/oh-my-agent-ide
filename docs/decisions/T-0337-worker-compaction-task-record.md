@@ -3,6 +3,7 @@
 1. **A Worker is compacted before its next task, never by the app in the middle of one** (changes 79 for Workers, follows 198).
    - The between-turn rule of 79 (compact an open task's Worker past 200K) no longer applies to Workers: `compactAt` is `Infinity`. The Dispatcher keeps it.
    - The compaction before the next task (198, from 60K) is the only one the app starts for a Worker.
+   - A task reopened for review comments, a CI fix or a follow-up goes on in the same conversation, without a compaction: it is the same task, and its branch and PR are what that conversation holds. A Worker with many such rounds grows until the safety net (2).
    - Rejected: a higher between-turn threshold. Any mid-task compaction drops the task's details from the conversation. The record (3) makes the rare one safe, but it should stay rare.
 
 2. **The one mid-task path left is Claude Code's own, as an overflow safety net, at a 500K window** (`WORKER_CONTEXT_WINDOW`, follows 248).
@@ -19,8 +20,8 @@
    - Rejected: a field on the task in `state.json`. It is the same debounced save, so it cannot cover the crash case.
 
 4. **After a compaction the record is given back to the Worker; after a restart it goes with the resume message.**
-   - For Claude, the `SessionStart` hook with source `compact` returns the record as `additionalContext`.
-   - After a restart, `RESUME_MSG` is followed by the same record.
+   - For Claude, the `SessionStart` hook with source `compact` returns the record as `additionalContext`, with the task message.
+   - After a restart, `RESUME_MSG` is followed by the record without the task message: the resumed session still holds it. A resume held for a free slot gets the record when it is sent, not at the restart.
    - The text names the task and branch and lists the steps as done, now, and to do. It tells the Worker to go on rather than start over, and not to call `set_steps` again unless the work changed.
    - The Worker's log gets one line: "Task record given back (T-x, steps n/m)".
 
@@ -28,6 +29,7 @@
    - A task with no steps gets all of them.
    - A task with the same plan gets back the `doneAt` times the state missed.
    - A different plan is newer and is kept.
+   - Giving the record back writes it again from the task, so a plan the Worker declares after that replaces the old one in the record as well.
    - A record written before the task last finished is ignored: a task reopened for review comments or a CI fix starts a new round without steps.
 
 6. **An idle Worker whose task is still running is shown as running, with its steps.**

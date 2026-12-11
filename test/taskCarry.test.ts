@@ -37,6 +37,13 @@ test('taskCarry: a long task message is cut, saying how much was left out', () =
   assert.match(c.prompt, /\[… 50 more characters of the task message not kept\]$/);
 });
 
+test('taskCarry: after a restart the record leaves out the task message, which the resumed session still holds', () => {
+  const text = carryText(carryOf(w, task(), at), 'restart');
+  assert.match(text, /This is the app's record of T-9/);
+  assert.match(text, /2\. \[now\] Fix it/);
+  assert.doesNotMatch(text, /Task message:|Do the thing/);
+});
+
 test('taskCarry: a task with no steps yet is told to declare them', () => {
   assert.match(carryText(carryOf(w, task({ steps: null }), at), 'restart'), /Steps: none declared yet/);
 });
@@ -70,5 +77,7 @@ test("taskCarry: another task's record, or one from before the task last finishe
   const reopened = task({ steps: null, finishedAt: '2026-12-11T11:00:00.000Z' });
   assert.equal(restoreSteps(reopened, c), false);
   assert.equal(reopened.steps, null);
+  // Written in the same millisecond as the finish: still the old round's.
+  assert.equal(restoreSteps(reopened, { ...c, at: '2026-12-11T11:00:00.000Z' }), false);
   assert.equal(restoreSteps(reopened, { ...c, at: '2026-12-11T12:00:00.000Z' }), true);
 });
