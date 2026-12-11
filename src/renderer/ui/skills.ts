@@ -1,8 +1,8 @@
 // Skills for a task (T-0315, shared/skills.ts): "/" at a word's start in the chat composer, or its Skills button, lists
-// the repositories' and the user's own skills; a pick becomes a chip over the text (with the preset's, ui/prompts.ts)
+// the repositories' and the user's own skills; a pick becomes a chip over the text (ui/slash.ts)
 // and the list stays open with check marks, so several can be picked. The chips go with the message to the Dispatcher.
 import { dropSkillSlash, filterSkills, toggleSkill, type SkillInfo } from '../../shared/skills';
-import { presetOf } from '../../shared/prompts';
+import { presetOf } from '../../shared/preset';
 import { matchParts } from '../../shared/quickInput';
 import type { Task } from '../../shared/types';
 import { $, call, esc, S, sym, t, ui } from './core';
@@ -55,8 +55,7 @@ export function fromButton(start: number | null) {
 }
 
 function setSkills(names: string[]) {
-  const cur = ui.presetChat ?? { repo: '', model: '', planFirst: false };
-  ui.presetChat = presetOf({ ...cur, skills: names });
+  ui.presetChat = presetOf(names);
   drawComposerChips('chat');
 }
 

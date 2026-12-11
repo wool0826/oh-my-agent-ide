@@ -49,7 +49,6 @@ export function snapshot(): AppState {
     automations: automations.list(),
     bots: bots.list(),
     scripts: d.scripts ?? [],
-    prompts: d.prompts ?? [],
     runs: runs.views(),
     memorySync: memorySync(),
     update: updateView(updateBlockers()),

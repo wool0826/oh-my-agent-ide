@@ -208,7 +208,6 @@ export const PART_PANELS: Record<Part, readonly Panel[]> = {
   automations: ['chatIns', 'bots', 'frame'],
   bots: ['frame', 'bots'],
   scripts: ['chatIns'],
-  prompts: ['chatIns'],
   runs: ['workers'],
   memorySync: ['memSync'],
   dispatcher: ['dispatcher', 'chat'],

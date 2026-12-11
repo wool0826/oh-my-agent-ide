@@ -31,7 +31,7 @@ export function shortcutsHtml() {
     row(t('keys.layout'), ['S']),
   ].join('')) + group('keys.composer', [
     row(t('keys.history'), ['↑']),
-    row(t('keys.prompts'), ['/']),
+    row(t('keys.slash'), ['/']),
     row(t('keys.mention'), ['@']),
     row(t('keys.chipErase'), ['⌫']),
     row(t('keys.attach'), [mod, 'U']),
