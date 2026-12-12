@@ -370,8 +370,9 @@ export function renderBots() {
   syncBotSel();
   const sel = all.find((x) => x.bot.id === ui.botSel) ?? all[0];
   const plus = `<button type="button" class="btn btn-icon btn-sm btn-ghost" data-action="bot-new" aria-label="${esc(t('bot.new'))}" data-tip="${esc(t('bot.new'))}">${sym('s-plus')}</button>`;
-  // The sidebar lists every bot while its Bots section is open: the view's own list goes then, in a wide window (T-0342).
-  const html = `<div class="bots${ui.botsFold ? '' : ' bl-side'}"><nav class="bot-list" aria-labelledby="bl-h"><div class="bl-h"><b id="bl-h" role="heading" aria-level="1">${t('nav.bots')}</b><small>${all.length}</small><span class="gap"></span>${plus}</div>
+  // The sidebar lists every bot while its Bots section is open: the view's own list goes then, in a wide window, and
+  // the hidden heading stands in for the list's (T-0342).
+  const html = `<div class="bots${ui.botsFold ? '' : ' bl-side'}"><b class="bl-sr sr-only" role="heading" aria-level="1">${t('nav.bots')}</b><nav class="bot-list" aria-labelledby="bl-h"><div class="bl-h"><b id="bl-h" role="heading" aria-level="1">${t('nav.bots')}</b><small>${all.length}</small><span class="gap"></span>${plus}</div>
     <div class="bl-rows">${all.map((x) => botRow(x, x.bot.id === sel.bot.id)).join('')}${draftRows(S!.decisions).map((x) => draftRow(x, false)).join('')}</div></nav>${homeHtml(sel)}</div>`;
   // Nothing changed: nothing is written, so a selection, a scroll and what is typed stay as they are.
   if (html === lastHtml && main.firstElementChild) return;

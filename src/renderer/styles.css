@@ -2678,8 +2678,12 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
    above the home and the sections go one under another. */
 #bots-main { padding: 0; }
 .bots { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(160px, 220px) minmax(0, 1fr); }
-.win:not(.side-min) .bots.bl-side { grid-template-columns: minmax(0, 1fr); }
-.win:not(.side-min) .bots.bl-side > .bot-list { display: none; }
+.bots > .bl-sr { display: none; }
+@media (min-width: 901px) {
+  .win:not(.side-min) .bots.bl-side { grid-template-columns: minmax(0, 1fr); }
+  .win:not(.side-min) .bots.bl-side > .bot-list { display: none; }
+  .win:not(.side-min) .bots.bl-side > .bl-sr { display: block; }
+}
 .bot-list { display: flex; flex-direction: column; gap: var(--space-4); min-height: 0; overflow-y: auto; padding: var(--space-12) var(--space-8); box-shadow: inset -.5px 0 0 var(--border-subtle); }
 .bl-h { display: flex; align-items: center; gap: var(--space-6); padding: 0 var(--space-8) var(--space-6); }
 .bl-h b { font-size: var(--fs-headline); font-weight: 700; }
@@ -2817,7 +2821,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .bot-home .bt-code i { width: 3em; padding-right: var(--space-10); text-align: right; }
 @media (max-width: 900px) {
   .bots { display: flex; flex-direction: column; overflow-y: auto; }
-  .bot-list, .win:not(.side-min) .bots.bl-side > .bot-list { display: flex; flex: none; overflow: visible; padding-bottom: var(--space-4); box-shadow: inset 0 -.5px 0 var(--border-subtle); }
+  .bot-list { display: flex; flex: none; overflow: visible; padding-bottom: var(--space-4); box-shadow: inset 0 -.5px 0 var(--border-subtle); }
   .bl-rows { flex-direction: row; flex-wrap: wrap; }
   .bl-rows .bot-row { flex: 0 1 auto; max-width: 100%; }
   .bot-home { flex: none; overflow: visible; padding: var(--space-12); }

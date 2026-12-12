@@ -819,7 +819,7 @@ flow('in a narrow window the bot list wraps above the home and nothing scrolls s
     await app.evaluate("await window.ide.call('settings:save', { theme: 'light' }); return 1;");
     await app.until("document.documentElement.dataset.theme === 'light'", 'light');
     await app.shot(path.join(process.env.OMA_E2E_SHOTS, 'bots-light.png'), 1440, 900);
-    await app.click('#bots-main [data-action="bot-new"]');
+    await app.click('#side-sec-bots [data-action="bot-new"]');
     await app.until("!!document.querySelector('#dlg .bot-dlg')", 'dialog');
     await app.shot(path.join(process.env.OMA_E2E_SHOTS, 'bots-dlg-light.png'), 1440, 900);
     await app.shot(path.join(process.env.OMA_E2E_SHOTS, 'bots-dlg-narrow.png'), 880, 700);
@@ -853,7 +853,8 @@ flow('Bot Home folds its empty sections into one line and lists its recent ended
   assert.equal(await app.evaluate("const [a, b] = [...document.querySelectorAll('#bots-main .bh-secs:not(.bh-zero) > .bh-sec')].map((x) => x.getBoundingClientRect()); return Math.abs(a.top - b.top) < 1 && a.right <= b.left;"), true);
 
   // Wide with the sidebar open, the sidebar lists every bot (no "more" row in this view) and the view's own list goes.
-  const list = (on) => `(!!document.querySelector('#bots-main .bot-list') && getComputedStyle(document.querySelector('#bots-main .bot-list')).display !== 'none') === ${on}`;
+  // With or without its list, the view keeps one level-1 heading (the hidden one stands in for the list's).
+  const list = (on) => `(!!document.querySelector('#bots-main .bot-list') && getComputedStyle(document.querySelector('#bots-main .bot-list')).display !== 'none') === ${on} && [...document.querySelectorAll('#bots-main [aria-level="1"]')].filter((e) => e.getClientRects().length).length === 1`;
   await app.until(`document.querySelectorAll('#side-sec-bots .bot-row').length === 7 && !document.querySelector('#side-sec-bots .bot-more') && ${list(false)}`, 'every bot in the sidebar, no list in the view');
   assert.equal(await app.evaluate("return Math.abs(document.querySelector('#bots-main .bot-home').getBoundingClientRect().width - document.querySelector('#bots-main .bots').getBoundingClientRect().width) < 1;"), true);
   // Elsewhere the section keeps its cap and its more row, which opens the view.
