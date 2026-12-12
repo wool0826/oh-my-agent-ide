@@ -561,8 +561,9 @@ flow('a bot proposal outlasts a restart, scripts share two slots with Run now, a
   assert.ok(fs.existsSync(path.join(d.bot.dir, 'collect.js')), 'with its staged copy');
   await call('decision:answer', d.id, 'allow');
   await app.until("window.ide.call('state').then((s) => s.bots.some((b) => b.name === 'keep' && b.watch?.version === 1))", 'keep v1 installed');
-  // Off its timer, so only the runs below take the slots.
+  // Approved, it runs once at once (T-0341); then off its timer, so only the runs below take the slots.
   const keepId = (await state(app)).bots.find((b) => b.name === 'keep').id;
+  await app.until(`window.ide.call('bot:runs', ${JSON.stringify(keepId)}).then((r) => r.length > 0)`, 'keep\'s first run right after approval');
   await call('bot:pause', keepId, true);
   // A card that compared with v1 is refused once the bot is at another version.
   assert.match(await call('e2e:botPropose', dir, { bot: 'keep', repo: 'demo', job: 'Watch.' }), /^Proposed keep v2 /);
