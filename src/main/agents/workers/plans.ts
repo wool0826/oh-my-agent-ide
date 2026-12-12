@@ -10,6 +10,7 @@ import { planReason } from '../../../shared/askWhy';
 import { planDoc, planFallback, planSummary } from '../../../shared/plan';
 import { markDone, mergeProgress, progressNote, setSteps, stepView, stepsLine } from '../../../shared/steps';
 import { ALLOW, DENY, type Task, type Worker } from '../../../shared/types';
+import { saveCarry } from './carry';
 import { awaitDecision, decided } from './permissions';
 
 /** The Worker finished planning: the user approves the plan or says what to change. */
@@ -113,5 +114,7 @@ export function steps(m: WorkerManager, w: Worker, op: StepsOp): string {
     mergeProgress(store.data.pendingUpdates, prefix, `${prefix} ${progressNote(steps, n)}`);
   }
   store.changed();
+  // Written now, apart from the state, so the plan outlives a compaction or a crash before the next save.
+  saveCarry(m, w);
   return `${op.kind === 'set' ? `${steps.length} steps set. ` : ''}${stepsLine(steps)}`;
 }

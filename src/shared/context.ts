@@ -8,7 +8,14 @@
  */
 export const CONTEXT_WINDOW = 250_000;
 
-/** When a turn ends at or above this (80% of the window), the idle session is compacted. */
+/**
+ * The window a Worker's session runs in (T-0337). A Worker is compacted before its next task, never by the app in the
+ * middle of one; Claude Code compacts it by itself only past this window minus its 33K reserve (467K), when the task
+ * would not fit otherwise. The task's record is given back after such a compaction (shared/taskCarry.ts).
+ */
+export const WORKER_CONTEXT_WINDOW = 500_000;
+
+/** When a turn ends at or above this (80% of the window), the idle session is compacted. The Dispatcher's rule: Workers are not compacted between turns. */
 export const COMPACT_AT = Math.round(CONTEXT_WINDOW * 0.8);
 
 /**

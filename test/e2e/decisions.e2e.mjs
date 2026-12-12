@@ -114,11 +114,11 @@ flow('the decision tray grows up from the composer when a card comes and folds b
   await app.say('@fake task - Pick one\n@@fake ask Which side? | Left | Right\n@@fake result Picked.');
   await app.until(`!!document.querySelector('${T}.open .dec')`, 'the tray open with the card');
   await app.until("window.__tr.some((x) => x.startsWith('end'))", 'the tray grown', 20_000, 'window.__tr.join()');
-  // It grew from nothing, above the field: the composer is taller by the tray.
+  // It grew from nothing, above the field; the composer under it keeps its height (T-0330).
   const grown = await app.evaluate(`const t = document.querySelector('${T}'); const f = document.querySelector('#chat-input'); return { tr: window.__tr.slice(), tray: Math.round(t.getBoundingClientRect().height), above: t.getBoundingClientRect().bottom <= f.getBoundingClientRect().top + 1, inert: t.inert, form: document.querySelector('#chat-form').offsetHeight, head: t.querySelector('.dtray-h').innerText };`);
   assert.deepEqual(grown.tr.map((x) => x.split(' ')[0]), ['start', 'end'], grown.tr.join());
   assert.ok(Number(grown.tr[0].split(' ')[1]) < grown.tray / 2, `from small: ${grown.tr.join()} of ${grown.tray}`);
-  assert.deepEqual([grown.above, grown.inert, grown.form > composer + 40], [true, false, true]);
+  assert.deepEqual([grown.above, grown.inert, grown.form, grown.tray > 40], [true, false, composer, true]);
   assert.match(grown.head.replace(/\s+/g, ' '), /Needs your decision 1/);
   // The right sidebar, with nothing else, points to the tray rather than standing empty.
   assert.equal(await app.evaluate("document.querySelector('#chat-ins .allclear [data-action=\"next-waiting\"]')?.textContent"), '1');
@@ -201,71 +201,92 @@ flow('the tray\'s handle sets its height, the card follows it and its long value
   assert.ok(Math.abs(again.h - again.max) <= 2, `at the size kept: ${again.h} of ${again.max}`);
 });
 
-flow('the tray floats over the conversation: the thread keeps its height and place as it comes, keeps room to scroll the last message above it, and leaves no empty space once it folds or goes (T-0312, T-0313)', {}, async (app) => {
-  await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+flow('the tray is a popup over the conversation: the thread keeps its box and scroll as it comes and goes and under a new message, a fold shows the last message above its head, and the tray and its cards are opaque (T-0330)', {}, async (app) => {
+  await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   const T = '#chat-tray';
   const long = Array.from({ length: 12 }, (_, i) => `@fake say Answer ${i + 1}: ${'a long line of text that takes room. '.repeat(6)}`);
   await app.say([...long, '@fake task - Pick a side', '@@fake wait 4000', '@@fake ask Which side? | Left | Right', '@@fake wait 4000', '@@fake result Picked.'].join('\n'));
   await app.until("document.querySelectorAll('#chat-thread .bub.ai').length >= 12 && document.querySelector('#chat-thread').innerText.includes('Pick a side') && document.querySelector('#chat-dstat').hidden", 'the answers and the hand-out in, the Dispatcher done');
-  // The thread, its last message and the tray, as the reader sees them.
-  const look = () => app.evaluate(`const th = document.querySelector('#chat-thread'), t = document.querySelector('${T}');
-    const last = [...th.querySelectorAll('[data-msg]')].pop();
-    return { client: th.clientHeight, top: Math.round(th.scrollTop), toBottom: Math.round(th.scrollHeight - th.scrollTop - th.clientHeight), last: Math.round(last.getBoundingClientRect().bottom),
-      tray: t.hidden ? null : Math.round(t.getBoundingClientRect().top), at: parseFloat(th.parentElement.style.getPropertyValue('--tray-at')) || 0, room: parseFloat(th.parentElement.style.getPropertyValue('--tray-room')) || 0 };`);
-  // At the end, and settled: the thread's height and its last message the same over two frames (a card above may
-  // still be drawing in when the Dispatcher's status goes).
-  await app.until(`const th = document.querySelector('#chat-thread'); th.scrollTop = th.scrollHeight;
-    const m = () => [th.scrollHeight, th.scrollTop, Math.round([...th.querySelectorAll('[data-msg]')].pop().getBoundingClientRect().bottom)].join();
-    const a = m(); await new Promise((r) => requestAnimationFrame(r)); await new Promise((r) => requestAnimationFrame(r)); return a === m();`, 'the thread settled at its end');
+  // The thread's box, its scroll and the bottom of its last message, as the reader sees them.
+  const LOOK = `(() => { const th = document.querySelector('#chat-thread'), r = th.getBoundingClientRect(), last = [...th.querySelectorAll('[data-msg]')].pop();
+    return [r.top, r.left, r.width, r.height, th.scrollTop, th.scrollHeight, th.clientHeight, last.getBoundingClientRect().bottom].map(Math.round).join(); })()`;
+  const look = () => app.evaluate(`return ${LOOK};`);
+  // Every look the thread had while something happened, sampled every 10ms.
+  const watch = () => app.evaluate(`window.__looks = new Set([${LOOK}]); clearInterval(window.__watch); window.__watch = setInterval(() => window.__looks.add(${LOOK}), 10); return 1;`);
+  const seen = () => app.evaluate('clearInterval(window.__watch); return [...window.__looks];');
+  const still = (what) => app.until(`const t = document.querySelector('${T}'); return ${what} && !t.getAnimations({ subtree: true }).length;`, 'the tray settled', 20_000);
+  await app.until(`const th = document.querySelector('#chat-thread'); th.scrollTop = th.scrollHeight; const a = ${LOOK};
+    await new Promise((r) => requestAnimationFrame(r)); await new Promise((r) => requestAnimationFrame(r)); return a === ${LOOK};`, 'the thread settled at its end');
   const before = await look();
-  assert.equal(before.tray, null);
-  // The card comes: the tray covers the end of the conversation; the thread's height and place do not change.
+  assert.equal(await app.evaluate(`document.querySelector('${T}').hidden`), true);
+  // The card comes: the tray slides up over the end of the conversation, which does not move or change size at all.
+  await watch();
   await app.until(`!!document.querySelector('${T}.open .dec')`, 'the tray open with the card', 20_000);
-  await app.until("const h = document.querySelector('#chat-thread').parentElement.style; return parseFloat(h.getPropertyValue('--tray-room')) > 100 && h.getPropertyValue('--tray-room') === h.getPropertyValue('--tray-at');", 'room kept for the tray', 20_000, "const h = document.querySelector('#chat-thread').parentElement.style; return [h.getPropertyValue('--tray-room'), h.getPropertyValue('--tray-at')].join();");
-  const open = await look();
-  // The same distance from the end of the conversation (the room below it aside), and the last message in its place.
-  assert.deepEqual([open.client, open.last], [before.client, before.last], `the thread did not move: ${JSON.stringify(before)} -> ${JSON.stringify(open)}`);
-  assert.ok(Math.abs((open.toBottom - open.room) - (before.toBottom - before.room)) <= 2, `room to scroll as high as the tray, the place kept: ${JSON.stringify(before)} -> ${JSON.stringify(open)}`);
-  assert.ok(open.last > open.tray, 'the tray is over the last message');
-  // Scrolled to the end, the last message is above the tray.
-  await app.evaluate("const th = document.querySelector('#chat-thread'); th.scrollTop = th.scrollHeight; return 1;");
-  const end = await look();
-  assert.ok(end.last <= end.tray, `the last message above the tray: ${end.last} vs ${end.tray}`);
-  // Folded to its head: its room goes with it, the last message comes down to just above the head (T-0313).
+  await still(`t.classList.contains('open')`);
+  assert.deepEqual(await seen(), [before], 'the thread did not move as the tray came');
+  // Its own surface over the thread, above the composer, covering the end of the conversation.
+  const at = await app.evaluate(`const t = document.querySelector('${T}').getBoundingClientRect(), f = document.querySelector('#chat-form').getBoundingClientRect(), th = document.querySelector('#chat-thread').getBoundingClientRect();
+    const last = [...document.querySelectorAll('#chat-thread [data-msg]')].pop().getBoundingClientRect();
+    return { top: t.top, bottom: t.bottom, form: f.top, thread: th.bottom, last: last.bottom, h: t.height };`);
+  assert.ok(at.bottom <= at.form && at.top < at.last && at.h > 100, `a popup over the end of the thread, above the composer: ${JSON.stringify(at)}`);
+  // Opaque in both themes: the tray, its cards and anything on them hide the conversation under them.
+  for (const theme of ['dark', 'light']) {
+    const surf = await app.evaluate(`document.documentElement.dataset.theme = '${theme}'; const t = document.querySelector('${T}');
+      const alpha = (el) => { const c = getComputedStyle(el).backgroundColor.match(/[\\d.]+/g).map(Number); return c.length > 3 ? c[3] : 1; };
+      return { tray: alpha(t.querySelector('.dtray-in')), cards: [...t.querySelectorAll('.group')].map(alpha), blur: getComputedStyle(t).backdropFilter + getComputedStyle(t.querySelector('.dtray-in')).backdropFilter, opacity: getComputedStyle(t).opacity };`);
+    assert.deepEqual(surf, { tray: 1, cards: surf.cards.map(() => 1), blur: 'nonenone', opacity: '1' }, `${theme}: ${JSON.stringify(surf)}`);
+    assert.ok(surf.cards.length > 0);
+  }
+  await app.evaluate("document.documentElement.dataset.theme = 'dark'; return 1;");
+  // The composer's own popup ("/", "@", history) opens above the tray, not over its cards.
+  await app.evaluate("const i = document.querySelector('#chat-input'); i.focus(); i.value = '/'; i.setSelectionRange(1, 1); i.dispatchEvent(new Event('input', { bubbles: true })); return 1;");
+  await app.until(`const p = document.querySelector('#cpop-chat'); return !!p && !p.getAnimations().length && p.getBoundingClientRect().bottom <= document.querySelector('${T}').getBoundingClientRect().top;`, 'the slash list above the tray');
+  await app.key('Escape', 'Escape', 27);
+  await app.evaluate("const i = document.querySelector('#chat-input'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); return 1;");
+  await app.until(`!document.querySelector('#cpop-chat') && document.querySelector('${T}').classList.contains('open')`, 'the slash list closed, the tray still open');
+  // Folded to read what it covers: the thread keeps its box and keeps room for the head only, its last message coming
+  // up to just above the head.
+  const boxOf = (l) => l.split(',').slice(0, 4).join();
   await app.click(`${T} [data-tray-fold]`);
-  await app.until(`document.querySelector('${T}').classList.contains('fold')`, 'the tray folded');
-  await app.until(`parseFloat(document.querySelector('#chat-thread').parentElement.style.getPropertyValue('--tray-at')) < ${end.at / 2}`, 'its height taken in');
-  const folded = await look();
-  assert.equal(folded.client, end.client, 'the thread keeps its height');
-  assert.equal(folded.room, folded.at, `only the head's room is kept: ${JSON.stringify(folded)}`);
-  assert.ok(folded.last <= folded.tray && folded.tray - folded.last <= 60, `the last message just above the folded tray, no empty space: ${JSON.stringify(folded)}`);
+  await still(`t.classList.contains('fold')`);
+  await app.until(`const th = document.querySelector('#chat-thread'); return Math.abs(th.scrollTop - (th.scrollHeight - th.clientHeight)) <= 1 && parseFloat(th.parentElement.style.getPropertyValue('--tray-room')) > 0;`, 'the thread at its end over the room for the head');
+  const folded = await app.evaluate(`const t = document.querySelector('${T}').getBoundingClientRect(), last = [...document.querySelectorAll('#chat-thread [data-msg]')].pop().getBoundingClientRect();
+    return { head: Math.round(t.height), tray: Math.round(t.top), last: Math.round(last.bottom), look: ${LOOK} };`);
+  assert.ok(folded.head < 60, `only its head: ${folded.head}`);
+  assert.ok(folded.last <= folded.tray && folded.tray - folded.last <= 40, `the last message just above the head: ${JSON.stringify(folded)}`);
+  assert.equal(boxOf(folded.look), boxOf(before), 'the thread keeps its box');
+  // Opened again: the head's room goes; the thread keeps its box.
   await app.click(`${T} [data-tray-fold]`);
-  await app.until(`!document.querySelector('${T}').classList.contains('fold') && document.querySelector('#chat-thread').parentElement.style.getPropertyValue('--tray-at') === '${end.at}px'`, 'the tray open again at its height');
-  // Something new while at the end: the thread follows it, the new last message above the tray.
+  await still(`!t.classList.contains('fold')`);
+  await app.until("!parseFloat(document.querySelector('#chat-thread').parentElement.style.getPropertyValue('--tray-room'))", 'the room for the head given back');
+  assert.equal(boxOf(await look()), boxOf(before), 'the thread keeps its box');
+  // Something new at the end while it is up: the thread follows it as it would with no tray, the new message where the
+  // last one was, under the tray (it used to jump up by the tray's height, T-0312).
   await app.say('@fake say One more answer.');
-  await app.until("[...document.querySelectorAll('#chat-thread .bub.ai')].pop()?.innerText.includes('One more answer')", 'the new answer');
-  await app.until(`const t = document.querySelector('${T}').getBoundingClientRect().top; const b = [...document.querySelectorAll('#chat-thread .bub.ai')].pop().getBoundingClientRect().bottom; return b <= t + 1;`, 'the new answer above the tray');
-  // Answered: the tray goes and takes its room with it; the thread at its end shows no empty space under the last
-  // message (T-0313: the room used to stay until the reader scrolled up).
-  const answered = await look();
+  await app.until(`const th = document.querySelector('#chat-thread');
+    return [...th.querySelectorAll('.bub.ai')].pop()?.innerText.includes('One more answer') && Math.abs(th.scrollTop - (th.scrollHeight - th.clientHeight)) <= 1;`, 'the new answer, the thread at its end', 20_000, "const th = document.querySelector('#chat-thread'); return [th.scrollTop, th.scrollHeight, th.clientHeight, [...document.querySelectorAll('#chat-thread .bub.ai')].pop()?.innerText.slice(0, 40)].join(' | ');");
+  const more = (await look()).split(',').map(Number);
+  const was = before.split(',').map(Number);
+  // (Within a message's own margin: the last one before was the hand-out.)
+  assert.ok(Math.abs(more[7] - was[7]) <= 12 && more[7] > at.top + 100, `the new last message where the last one was, under the tray: ${was[7]} -> ${more[7]}, tray at ${Math.round(at.top)}`);
+  // Answered: the tray slides away; the thread keeps its box and stays at its end (the hand-out under it takes the
+  // answer, which the thread follows as it would with no tray).
+  const box = (l) => { const [top, left, width, height, st, sh, ch] = l.split(',').map(Number); return [top, left, width, height, ch, sh - st - ch].join(); };
+  const answered = box(await look());
+  await watch();
   await app.click(`${DEC} [data-val="Left"]`);
-  await app.until(`document.querySelector('${T}').hidden && document.querySelector('#chat-thread').parentElement.style.getPropertyValue('--tray-at') === '0px'`, 'the tray closed and its height gone');
-  await app.until("!parseFloat(document.querySelector('#chat-thread').parentElement.style.getPropertyValue('--tray-room'))", 'the room given back at once');
-  const gone = await look();
-  assert.equal(gone.client, answered.client, 'the thread keeps its height');
-  const composer = await app.evaluate("return Math.round(document.querySelector('#chat-form').getBoundingClientRect().top);");
-  assert.ok(gone.last <= composer && composer - gone.last <= 60, `the last message just above the composer, no empty space: ${gone.last} vs ${composer}`);
+  await app.until(`document.querySelector('${T}').hidden`, 'the tray closed');
+  assert.deepEqual([...new Set((await seen()).map(box))], [answered], 'the thread did not move as the tray went');
 });
 
-flow('with the dock open the thread keeps no room for the tray, so a reader a little above the end stays there when something new comes (T-0323)', { env: { OMA_PTY: '0' } }, async (app) => {
+flow('with the dock open and a tray up, a reader a little above the end stays there when something new comes (T-0323)', { env: { OMA_PTY: '0' } }, async (app) => {
   await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   const long = Array.from({ length: 12 }, (_, i) => `@fake say Answer ${i + 1}: ${'a long line of text that takes room. '.repeat(6)}`);
   await app.say([...long, '@fake task - Pick a side', '@@fake ask Which side? | Left | Right', '@@fake result Picked.', '@fake wait 10000', '@fake say Late one.'].join('\n'));
   await app.until("!!document.querySelector('#chat-tray.open .dec')", 'the tray open with the card', 20_000);
-  await app.until("parseFloat(document.querySelector('#chat-thread').parentElement.style.getPropertyValue('--tray-room')) > 100", 'room kept for the tray');
   await app.click('#chat-tm');
   await app.until("document.querySelector('#chat-thread').parentElement.classList.contains('dock-open') && !document.querySelector('#dock').getAnimations({ subtree: true }).length", 'the dock open and settled');
-  // 120px above the end: past the 80px that counts as at the end, inside the tray's room the thread no longer keeps.
+  // 120px above the end: past the 80px that counts as at the end.
   const top = await app.evaluate("const th = document.querySelector('#chat-thread'); th.scrollTop = th.scrollHeight - th.clientHeight - 120; return Math.round(th.scrollTop);");
   // The user's own message holds the script, so only the Dispatcher's answers count.
   const late = "[...document.querySelectorAll('#chat-thread .bub.ai')].some((b) => b.innerText.includes('Late one.'))";

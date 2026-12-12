@@ -10,7 +10,8 @@ import { dispatcher } from '../src/main/agents/dispatcher';
 import { accounts } from '../src/main/accounts';
 import { store } from '../src/main/store';
 import { loadSettings } from '../src/main/settings';
-import { COMPACT_AT, COMPACT_MIN_GROWTH, CONTEXT_WINDOW, WORKER_TASK_COMPACT, shouldCompact } from '../src/shared/context';
+import { COMPACT_AT, COMPACT_MIN_GROWTH, CONTEXT_WINDOW, WORKER_CONTEXT_WINDOW, WORKER_TASK_COMPACT, shouldCompact } from '../src/shared/context';
+import { carryFile, readCarry } from '../src/main/agents/workers/carry';
 import type { Task, Worker } from '../src/shared/types';
 import { DISPATCHER_COMPACT, WORKER_COMPACT, compactCommand } from '../src/shared/compactInstructions';
 
@@ -237,6 +238,102 @@ test('a Worker is not compacted when its task finishes, only before its next tas
   feed(s, result());
   assert.equal(sent().length, 5);
   assert.match(sent()[4], /^\[Task T-2\] Next/);
+  workers.closeAll();
+});
+
+/** Runs the session's hook for `event` as Claude Code would, and returns what it answered. */
+async function hook(s: AgentSession, event: 'PreCompact' | 'SessionStart', input: Record<string, unknown>) {
+  const m = s.cfg.hooks?.[event]?.[0];
+  assert.ok(m, `no ${event} hook`);
+  return m.hooks[0]({ hook_event_name: event, session_id: 'sid', transcript_path: '', cwd: tmp, ...input } as never, undefined, { signal: new AbortController().signal }) as Promise<Record<string, any>>;
+}
+
+test('T-0337: a Worker is never compacted between turns of its task; Claude Code compacts it only past the Worker window', () => {
+  workers.closeAll();
+  const { w, x } = worker();
+  const s = workers.ensureSession(w) as AgentSession;
+  assert.equal(WORKER_CONTEXT_WINDOW, 500_000);
+  assert.equal(s.cfg.contextWindow, WORKER_CONTEXT_WINDOW);
+  assert.deepEqual(sessionSettings(undefined, undefined, s.cfg.contextWindow), { autoCompactWindow: WORKER_CONTEXT_WINDOW });
+  s.send('Task');
+  // The turn ends to wait for a background run, far past 80% of the old window: the task is still open.
+  feed(s, assistant(COMPACT_AT + 40_000, 'Waiting for the e2e run in the background.'));
+  feed(s, { type: 'system', subtype: 'background_tasks_changed', tasks: [{ id: 'b1', type: 'local_bash', status: 'running' }] });
+  feed(s, result({ result: 'Waiting for the e2e run in the background.' }));
+  assert.equal(x.status, 'running');
+  assert.deepEqual(sent(), ['Task']);
+  workers.closeAll();
+});
+
+test("T-0337: before any compaction in a task the task's record is written, and after it the record goes back into the conversation", async () => {
+  workers.closeAll();
+  const { w, x } = worker();
+  x.steps = [{ title: 'Find the cause', doneAt: now }, { title: 'Fix it', doneAt: null }];
+  x.branch = 'agent/t-1';
+  const s = workers.ensureSession(w) as AgentSession;
+  s.send('Task');
+  fs.rmSync(carryFile(w.id), { force: true });
+  assert.deepEqual(await hook(s, 'PreCompact', { trigger: 'auto', custom_instructions: null }), {});
+  const c = readCarry(w.id)!;
+  assert.deepEqual([c.taskId, c.branch, c.steps.map((st) => st.doneAt !== null)], ['T-1', 'agent/t-1', [true, false]]);
+  // The summary is written; the session starts again from it and the record is given back, steps and all.
+  const out = await hook(s, 'SessionStart', { source: 'compact' });
+  assert.equal(out.hookSpecificOutput.hookEventName, 'SessionStart');
+  assert.match(out.hookSpecificOutput.additionalContext, /^\[Task record\] Your conversation was compacted while you were on T-1\./);
+  assert.match(out.hookSpecificOutput.additionalContext, /1\. \[done\] Find the cause\n {2}2\. \[now\] Fix it/);
+  assert.deepEqual(await hook(s, 'SessionStart', { source: 'resume' }), {});
+  const log = (await store.readLog(w.id)).items.filter((i) => i.from === 'event').map((i) => i.text);
+  assert.ok(log.includes('Task record given back (T-1, steps 1/2).'), log.join(' | '));
+  workers.closeAll();
+});
+
+test("T-0337: a task's lost steps come back from its record after a compaction", async () => {
+  workers.closeAll();
+  const { w, x } = worker();
+  x.steps = [{ title: 'Find the cause', doneAt: now }, { title: 'Fix it', doneAt: null }];
+  const s = workers.ensureSession(w) as AgentSession;
+  s.send('Task');
+  // Claude Code's own compaction starts: the record is written from its status message too (Codex has no hooks).
+  fs.rmSync(carryFile(w.id), { force: true });
+  feed(s, assistant(480_000));
+  feed(s, status({ status: 'compacting' }));
+  assert.equal(readCarry(w.id)?.steps.length, 2);
+  x.steps = null;
+  await hook(s, 'SessionStart', { source: 'compact' });
+  assert.deepEqual(x.steps!.map((st) => st.title), ['Find the cause', 'Fix it']);
+  workers.closeAll();
+});
+
+test('T-0337: a compaction with no open task writes no record and gives none back', async () => {
+  workers.closeAll();
+  const { w, x } = worker();
+  const s = workers.ensureSession(w) as AgentSession;
+  s.send('Task');
+  x.status = 'done';
+  fs.rmSync(carryFile(w.id), { force: true });
+  assert.deepEqual(await hook(s, 'PreCompact', { trigger: 'auto', custom_instructions: null }), {});
+  assert.deepEqual(await hook(s, 'SessionStart', { source: 'compact' }), {});
+  assert.equal(readCarry(w.id), null);
+  workers.closeAll();
+});
+
+test('T-0337: the compaction before a new task writes no record and gives none back: the task message follows it', async () => {
+  workers.closeAll();
+  const { w, x } = worker();
+  x.status = 'done';
+  const s = workers.ensureSession(w) as AgentSession;
+  s.send('Task');
+  feed(s, assistant(WORKER_TASK_COMPACT + 30_000, 'RESULT: Done'));
+  feed(s, result({ result: 'RESULT: Done' }));
+  const next: Task = { ...x, id: 'T-2', title: 'Next', status: 'running', startedAt: undefined, steps: null };
+  store.data.tasks.push(next);
+  w.taskIds.push(next.id);
+  fs.rmSync(carryFile(w.id), { force: true });
+  startTask(workers, w, s, next);
+  assert.equal(s.compactingForTask, true);
+  assert.deepEqual(await hook(s, 'PreCompact', { trigger: 'manual', custom_instructions: null }), {});
+  assert.deepEqual(await hook(s, 'SessionStart', { source: 'compact' }), {});
+  assert.equal(readCarry(w.id), null);
   workers.closeAll();
 });
 

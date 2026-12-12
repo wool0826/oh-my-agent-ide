@@ -300,15 +300,18 @@ flow('step rows grow with the text, link rows take a click 24px high, and a narr
   assert.equal(await app.evaluate("getComputedStyle(document.querySelector('#chat-input'), '::placeholder').whiteSpace"), 'nowrap');
   // At the usual size a link row is one text line high, and the click is taken 11px above and below its middle.
   await app.evaluate("document.documentElement.style.setProperty('--ui-font-size', '13px'); return 1;");
-  // The thread's room under its end follows the composer a frame late (a ResizeObserver): measure once it caught up.
+  // The decision tray is a popup over the end of the thread (T-0330): folded to its head, the thread keeps room for
+  // it, a ResizeObserver a frame late: measure once it caught up.
+  await app.until("document.querySelector('#chat-tray').classList.contains('open')", 'the tray open');
+  await app.click('#chat-tray [data-tray-fold]');
   await app.until(`const tray = document.querySelector('#chat-tray'), form = document.querySelector('#chat-form');
-    return tray.classList.contains('open') && !tray.getAnimations().length
-      && Math.abs(parseFloat(getComputedStyle(document.querySelector('#chat-thread')).paddingBottom) - form.offsetHeight - 30) < 1;`, 'the tray open and settled, and the thread clear of it');
+    return tray.classList.contains('fold') && !tray.getAnimations().length
+      && Math.abs(parseFloat(getComputedStyle(document.querySelector('#chat-thread')).paddingBottom) - (form.getBoundingClientRect().bottom - tray.getBoundingClientRect().top) - 30) <= 2;`, 'the tray folded and settled, and the thread clear of it');
   const hits = await app.evaluate(`const out = [];
     for (const el of document.querySelectorAll('#chat-thread .rsec-links a, #chat-thread .linkbtn')) {
       if (!el.getBoundingClientRect().width) continue;
-      // In the middle of the thread's part above the composer, which grows with the decision tray over it.
-      const th = el.closest('.thread'), top = th.getBoundingClientRect().top, form = document.querySelector('#chat-form').getBoundingClientRect().top;
+      // In the middle of the thread's part above the composer and the decision tray over it.
+      const th = el.closest('.thread'), top = th.getBoundingClientRect().top, form = document.querySelector('#chat-tray.open')?.getBoundingClientRect().top ?? document.querySelector('#chat-form').getBoundingClientRect().top;
       th.scrollTop += el.getBoundingClientRect().top - (top + form) / 2;
       const r = el.getBoundingClientRect();
       const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
@@ -318,6 +321,8 @@ flow('step rows grow with the text, link rows take a click 24px high, and a narr
     return out.join(', ');`);
   assert.ok(hits.length > 0 && !hits.includes('false'), hits);
   assert.match(hits, / 1[0-9] true/, 'a link row lower than 24px was measured');
+  await app.click('#chat-tray [data-tray-fold]');
+  await app.until("!document.querySelector('#chat-tray').classList.contains('fold')", 'the tray open again');
   // The source line of a decision card in the tray over the composer: with room, the kind, the age and the title share a line.
   const src = "const s = document.querySelector('#chat-tray .dec .src'); const top = (q) => s.querySelector(q).getBoundingClientRect().top; return JSON.stringify([top('.who') - top('.dkind'), s.querySelector('.who').getBoundingClientRect().width, s.getBoundingClientRect().width]);";
   let [down, who, line] = JSON.parse(await app.evaluate(src));

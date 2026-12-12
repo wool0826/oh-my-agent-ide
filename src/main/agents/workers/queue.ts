@@ -21,6 +21,7 @@ import { isStalled } from '../../../shared/stall';
 import { setStatus } from '../../../shared/taskStatus';
 import type { Task, Worker } from '../../../shared/types';
 import { restoreWorker } from './archive';
+import { restoreCarries, resumeText } from './carry';
 import { cancelNow, tidyCancelled } from './cancel';
 import { deliver, sendFeedback, taskMessage, withNotes } from './messages';
 import { unanswered } from './questions';
@@ -544,6 +545,8 @@ export function retryQueued(m: WorkerManager) {
 export function resumeAfterRestart(m: WorkerManager) {
   const resume: { w: Worker; task: Task }[] = [];
   const failed: { w: Worker; task: Task }[] = [];
+  // Steps the saved state missed (the app stopped between a step_done and the next save) come back from the records.
+  restoreCarries(store.data.workers, (id) => store.task(id) ?? null);
   for (const w of store.data.workers) {
     // The compaction went with its session.
     w.compactingSince = null;
@@ -578,7 +581,7 @@ export function resumeAfterRestart(m: WorkerManager) {
     setStatus(task, 'running');
     task.updatedAt = nowIso();
     store.log(w.id, 'event', t('log.restarted'));
-    if (taskStarted(w, task)) s.send(RESUME_MSG);
+    if (taskStarted(w, task)) s.send(resumeText(m, w));
     else startTask(m, w, s, task);
   }
   // After the resumes, so the slots these free go to tasks that waited for one, oldest first.
