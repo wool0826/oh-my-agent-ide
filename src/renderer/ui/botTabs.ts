@@ -1,6 +1,7 @@
 // Bot Home's tabs (T-0315, mock-up A): Overview (what bots.ts drew before), Runs (a script's runs, a filter, one run's
 // diff, output and stderr; a trigger bot's turns, T-0343), Script (the version in use, earlier versions, its Run and
-// Analysis settings and files, a dry run) and Tools (the programs it requires, its env values and secrets, T-0343).
+// Analysis settings and files, a dry run), Tools (the programs it requires, its env values and secrets, T-0343) and
+// Memory (its memory file against the budget, a tidy proposed with Reject and Apply, the nightly switch, T-0346).
 // Rules are in shared/botRuns.ts; main/botWatch.ts keeps the runs and versions, main/bots.ts a trigger bot's turns.
 
 import { analysesToday, type WatchRun } from '../../shared/botWatch';
@@ -11,7 +12,9 @@ import {
   triggerCounts, turnMs, turnTasks, turnTime,
   type BotTab, type RunFilter, type RunOutput, type RunResult, type ScriptError, type ScriptView, type TriggerFilter,
 } from '../../shared/botRuns';
-import { botAutos } from '../../shared/bots';
+import { botAutos, botMemoryFile } from '../../shared/bots';
+import { budgetLabel, memoryBudget, overBudget } from '../../shared/memoryBudget';
+import { usedPct } from '../../shared/memoryTidy';
 import type { TriggerChoice } from '../../shared/automations';
 import { clockText, fullClockText } from '../../shared/clockText';
 import type { Bot, BotRun } from '../../shared/types';
@@ -57,6 +60,10 @@ const outputs = new Map<string, RunOutput | Failed | 'loading'>();
 const versions = new Map<string, { name: string; text: string }[] | null | Failed | 'loading'>();
 /** The programs the version in use requires, found or not (T-0343); Check again reads them anew. */
 const clisOf = new Map<string, Loaded<{ name: string; found: boolean }[]>>();
+/** A bot's memory file (T-0346), read again when its size or its last tidy changes. */
+const memOf = new Map<string, Loaded<string>>();
+/** A tidy asked on the Memory tab: under way, its proposal (the file it was made from and the shorter text) or its error. */
+const tidies = new Map<string, { busy?: boolean; before?: string; text?: string; error?: string }>();
 /** Bumped after a secret is set or cleared: the Script tab reads its secrets again. */
 let secretsRev = 0;
 let redraw: () => void = () => {};
@@ -114,7 +121,7 @@ const radios = (label: string, items: { action: string; id: string; v: string; o
   `<span class="seg seg-s${cls && ` ${cls}`}" role="radiogroup" aria-label="${esc(label)}">${items.map((x) =>
     `<button type="button" role="radio" data-action="${x.action}" data-id="${esc(x.id)}" data-v="${esc(x.v)}" aria-checked="${x.on}" tabindex="${x.on ? 0 : -1}">${x.html}</button>`).join('')}</span>`;
 /** A read that failed: its error and a retry, in place of what it would show (T-0323). */
-const failedHtml = (error: string, id: string, what: 'runs' | 'script' | 'out' | 'ver' | 'clis') =>
+const failedHtml = (error: string, id: string, what: 'runs' | 'script' | 'out' | 'ver' | 'clis' | 'mem') =>
   `<div class="bd-err" role="alert">${sym('s-alert')}<span>${esc(error)}</span>${iconBtn('bot-retry', 's-refresh', t('retry'), ` data-id="${esc(id)}" data-v="${what}"`)}</div>`;
 const kv = (k: string, v: string, tip = '') => `<span class="bt-kv"${tip ? ` data-tip="${esc(tip)}"` : ''}><span>${esc(k)}</span><b>${esc(v)}</b></span>`;
 
@@ -128,13 +135,15 @@ export function tabsHtml(bot: Bot, overview: string, draw: () => void, next: str
   if (!tabs.length) return overview;
   const cur = shownTab(bot, ui.botTab);
   const runs = bot.watch ? runsFor(bot) : undefined;
-  const names: Record<BotTab, string> = { overview: t('bot.tab.overview'), runs: t('bot.tab.runs'), script: t('bot.tab.script'), tools: t('bot.tab.tools') };
+  const names: Record<BotTab, string> = { overview: t('bot.tab.overview'), runs: t('bot.tab.runs'), script: t('bot.tab.script'), tools: t('bot.tab.tools'), memory: t('bot.memory') };
+  const chars = S?.botMemory?.[bot.id];
   const small: Record<BotTab, string> = {
     overview: '', runs: bot.watch ? (runs ? String(runs.length) : '') : String(bot.runs?.length ?? 0), script: bot.watch ? `v${bot.watch.version}` : '', tools: '',
+    memory: chars === undefined ? '' : usedPct(chars, memoryBudget(botMemoryFile(bot.name))) ?? '',
   };
   const bar = `<div class="bt-tabs" id="bh-tabs" role="tablist" aria-label="${esc(bot.name)}">${tabs.map((v) =>
     `<button type="button" role="tab" id="bh-tabb-${v}" data-action="bot-tab" data-v="${v}" aria-selected="${v === cur}" aria-controls="bh-tab-${v}" tabindex="${v === cur ? 0 : -1}">${names[v]}${small[v] ? `<small>${esc(small[v])}</small>` : ''}</button>`).join('')}</div>`;
-  const body = cur === 'runs' ? (bot.watch ? runsHtml(bot, runs) : turnsHtml(bot, next)) : cur === 'script' ? scriptHtml(bot) : cur === 'tools' ? toolsHtml(bot) : overview;
+  const body = cur === 'runs' ? (bot.watch ? runsHtml(bot, runs) : turnsHtml(bot, next)) : cur === 'script' ? scriptHtml(bot) : cur === 'tools' ? toolsHtml(bot) : cur === 'memory' ? memoryHtml(bot) : overview;
   return `${bar}<div class="bt-panel" role="tabpanel" id="bh-tab-${cur}" aria-labelledby="bh-tabb-${cur}">${body}</div>`;
 }
 
@@ -435,6 +444,65 @@ function filesHtml(bot: Bot, v: ScriptView, s: TabState): string {
   return `<section class="bt-box bt-filebox" aria-label="${esc(t('bot.files'))}">${head}${code}</section>`;
 }
 
+/* ---------- Memory ---------- */
+
+/** The Memory tab (T-0346): Used and Tidied, the nightly switch and Tidy; the file, and beside it a tidy's diff to reject or apply. */
+function memoryHtml(bot: Bot): string {
+  const id = esc(bot.id);
+  const file = botMemoryFile(bot.name);
+  const chars = S?.botMemory?.[bot.id] ?? 0;
+  const budget = memoryBudget(file);
+  const at = bot.memory?.tidiedAt;
+  const x = tidies.get(bot.id) ?? {};
+  const used = `<span class="bt-kv"><span>${esc(t('bot.mem.used'))}</span><b${overBudget(chars, budget) ? ' class="bt-warn"' : ''}>${esc(budgetLabel(chars, budget) ?? String(chars))}</b></span>`;
+  const tidied = `<span class="bt-kv"${at ? ` data-tip="${esc(fullClock(at))}"` : ''}><span>${esc(t('bot.mem.tidied'))}</span><b>${esc(at ? clock(at) : '—')}</b></span>`;
+  const nightly = `<label class="bt-kv bt-sw"><span>${esc(t('bot.mem.nightly'))}</span><input class="switch" type="checkbox" data-change="bot-mem-nightly" data-id="${id}" aria-label="${esc(t('bot.mem.nightly'))}"${bot.memory?.nightly ? ' checked' : ''}></label>`;
+  const tidy = `<button type="button" class="btn btn-sm" data-action="bot-mem-tidy" data-id="${id}"${x.busy ? ' aria-busy="true" disabled' : !chars ? ' disabled' : ''}>${sym('s-sparkle')}<span>${esc(t('bot.mem.tidy'))}</span></button>`;
+  const bar = `<div class="bt-bar">${used}${tidied}<span class="gap"></span>${nightly}${tidy}</div>`;
+  const err = x.error ? `<div class="bd-err" role="alert">${sym('s-alert')}<span>${esc(x.error)}</span></div>` : '';
+  const e = load(memOf, bot.id, `${chars}|${at ?? ''}`, () => tryCall<string>('bot:memory', bot.id));
+  const code = e.error ? failedHtml(e.error, bot.id, 'mem')
+    : e.v === undefined ? '<div class="bh-none" aria-busy="true">…</div>'
+      : e.v.trim() ? `<pre class="bc-diff bt-code">${numbered(e.v.replace(/\r\n/g, '\n').replace(/\n$/, '')).map((l) => `<span><i>${l.n}</i>${esc(l.t) || ' '}</span>`).join('')}</pre>`
+        : `<div class="bh-none">${esc(t('none'))}</div>`;
+  const box = `<section class="bt-box bt-filebox" aria-label="${esc(file)}"><div class="bt-dh"><b>${esc(file)}</b><span class="gap"></span>${iconBtn('bot-memory', 's-open', t('bot.openMemory'), ` data-id="${esc(file)}"`)}</div>${code}</section>`;
+  if (x.text === undefined || x.before === undefined) return `${bar}${err}${box}`;
+  const n = (s: string) => s.replace(/\r\n/g, '\n').length.toLocaleString('en-US');
+  const prop = `<section class="bt-box bt-filebox" aria-label="${esc(t('bot.mem.tidy'))}"><div class="bt-dh"><b>${esc(t('bot.mem.tidy'))}</b><small class="bt-dim">${n(x.before)} → ${n(x.text)}</small><span class="gap"></span>
+    <button type="button" class="btn btn-sm" data-action="bot-mem-reject" data-id="${id}">${esc(t('bot.reject'))}</button><button type="button" class="btn btn-sm btn-primary" data-action="bot-mem-apply" data-id="${id}">${esc(t('bot.mem.apply'))}</button></div>
+    <pre class="bc-diff">${diffHtml(x.before, x.text)}</pre></section>`;
+  return `${bar}${err}<div class="bt-grid">${box}${prop}</div>`;
+}
+
+/** Tidy: the model's shorter file, shown as a diff beside the file. */
+export async function tidyMemory(id: string) {
+  if (tidies.get(id)?.busy) return;
+  tidies.set(id, { busy: true });
+  redraw();
+  const r = await tryCall<{ before: string; text: string }>('bot:memTidy', id);
+  tidies.set(id, r.ok ? { before: r.v.before, text: r.v.text } : { error: r.error });
+  redraw();
+}
+
+export function rejectTidy(id: string) {
+  tidies.delete(id);
+  redraw();
+}
+
+/** Apply: the proposal goes into the file, when the file still says what it was made from. */
+export async function applyTidy(id: string) {
+  const x = tidies.get(id);
+  if (x?.before === undefined || x.text === undefined) return;
+  const r = await tryCall('bot:memApply', id, x.before, x.text);
+  tidies.set(id, r.ok ? {} : { error: r.error });
+  redraw();
+}
+
+export async function setNightly(id: string, on: boolean) {
+  const r = await tryCall('bot:memNightly', id, on);
+  if (!r.ok) { toast(r.error, true); redraw(); }
+}
+
 /* ---------- actions (app.ts) ---------- */
 
 /** Reads again what failed: the runs, the script, the run open below the table or the version compared. */
@@ -443,6 +511,7 @@ export function retryRead(id: string, what: string | undefined) {
   if (what === 'runs') runsOf.delete(id);
   else if (what === 'script') scriptOf.delete(id);
   else if (what === 'clis') clisOf.delete(id);
+  else if (what === 'mem') memOf.delete(id);
   else if (what === 'out' && s.run) outputs.delete(`${id}|${s.run}`);
   else if (what === 'ver' && s.compare !== null) versions.delete(`${id}|${s.compare}`);
   else return;

@@ -217,7 +217,11 @@ flow('a bot\'s trigger hands work to a Worker as the bot, its card is in Needs y
   // The last-run chip opens Runs (T-0343): Overview and Runs only, a row per run with its trigger, result and task.
   await app.click('#bots-main .bh-last');
   await app.until("document.querySelector('#bh-tabs [aria-selected=\"true\"]')?.dataset.v === 'runs' && document.querySelectorAll('#bh-tab-runs .bt-turns .bt-row').length === 1", 'the Runs table of the trigger bot');
-  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#bh-tabs [role=tab]')].map((b) => b.dataset.v + ':' + (b.querySelector('small')?.textContent ?? ''));"), ['overview:', 'runs:1']);
+  const trigTabs = await app.evaluate("return [...document.querySelectorAll('#bh-tabs [role=tab]')].map((b) => b.dataset.v + ':' + (b.querySelector('small')?.textContent ?? ''));");
+  assert.deepEqual(trigTabs.slice(0, 2), ['overview:', 'runs:1']);
+  // Its memory too (T-0346), with its share of the budget.
+  assert.match(trigTabs[2], /^memory:\d+%$/);
+  assert.equal(trigTabs.length, 3);
   assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#bh-tab-runs .bt-turns .bt-row > [role=cell]')].slice(1, 3).map((x) => x.textContent.trim());"), ['Daily 09:00', 'Done']);
   assert.equal(await app.evaluate("return document.querySelector('#bh-tab-runs .bt-turns .bt-row > [role=cell]:nth-child(5) .bt-link')?.textContent;"), (await state(app)).tasks.find((x) => x.botId === bot.id).id);
   assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#bh-tab-runs .bt-bar [data-action=\"bot-runs-f\"]')].map((b) => b.dataset.v + b.querySelector('small').textContent);"), ['all1', 'done1', 'failed0']);
@@ -704,7 +708,7 @@ flow('a bot with a script has Overview, Runs and Script tabs: its runs and a cha
   await app.until("document.querySelector('#bh-tabs [aria-selected=\"true\"]')?.dataset.v === 'overview'", 'Overview kept on a second click of the row');
   await call('bot:pause', id, true);
   const tabs = await app.evaluate("return [...document.querySelectorAll('#bh-tabs[role=tablist] [role=tab]')].map((b) => [b.dataset.v, b.getAttribute('aria-selected')]);");
-  assert.deepEqual(tabs, [['overview', 'true'], ['runs', 'false'], ['script', 'false'], ['tools', 'false']]);
+  assert.deepEqual(tabs, [['overview', 'true'], ['runs', 'false'], ['script', 'false'], ['tools', 'false'], ['memory', 'false']]);
   assert.ok(await app.evaluate("return !!document.querySelector('#bh-tab-overview .bh-secs');"));
 
   // Two good runs: the base, then a change. The alert goes; Runs lists five, two of them failing filters away.
@@ -1195,4 +1199,84 @@ flow('a bot\'s MCP servers show their status and tool switches on its Tools tab,
   await app.click('#bh-tab-tools input[data-tool="write_note"]');
   await app.until("document.querySelector('#bh-tab-tools #bt-mcp-demo small')?.textContent === '2 / 3'", 'two tools on');
   assert.deepEqual((await state(app)).bots[0].watch.mcpTools, { demo: { write_note: true } });
+});
+
+flow('a bot\'s Memory tab shows its file against the budget, Tidy proposes a shorter one to reject or apply, and the nightly switch tidies by itself (T-0346)', { repos: ['demo'] }, async (app) => {
+  const call = (ch, ...args) => app.evaluate(`return await window.ide.call(${[ch, ...args].map((x) => JSON.stringify(x)).join(', ')});`);
+  await call('bot:add', { name: 'release', repo: 'demo', job: 'Write the release notes.', permission: 'auto', telegram: false, triggers: [] });
+  const id = (await state(app)).bots[0].id;
+  const file = path.join(app.home, 'memory', 'bots', 'release.md');
+  const long = `# Bot release\n\n${Array.from({ length: 40 }, (_, i) => `- 0.${i}.0: PR #${i + 10}, ${'notes '.repeat(6)}_(2026-11-${String((i % 28) + 1).padStart(2, '0')})_`).join('\n')}\n`;
+  await waitFor(() => fs.existsSync(file), 'its memory file');
+  fs.writeFileSync(file, long);
+  // A change to the bot pushes the state again, with the file's new size.
+  await call('bot:pause', id, true);
+  await app.click('#views [data-v="bots"]');
+  await app.until("!!document.querySelector('#side-sec-bots .bot-row .row-main')", 'its sidebar row');
+  await app.click('#side-sec-bots .bot-row .row-main');
+  await app.until("document.querySelector('#bh-name')?.textContent === 'release'", 'its home');
+
+  // The tab says how much of the budget the file takes; Used is over it, never tidied, Nightly off.
+  const pct = Math.round((long.length / 1500) * 100);
+  await app.until(`document.querySelector('#bh-tabs [data-v="memory"] small')?.textContent === '${pct}%'`, 'the share on the Memory tab');
+  await app.click('#bh-tabs [data-v="memory"]');
+  await app.until("document.querySelectorAll('#bh-tab-memory pre.bt-code > span').length === 42", 'the file, line by line');
+  const kvs = "return [...document.querySelectorAll('#bh-tab-memory .bt-bar .bt-kv')].map((x) => x.textContent + (x.querySelector('.bt-warn') ? '!' : ''));";
+  assert.deepEqual(await app.evaluate(kvs), [`Used${long.length.toLocaleString('en-US')}/1,500!`, 'Tidied—', 'Nightly']);
+  assert.equal(await app.evaluate("document.querySelector('#bh-tab-memory input[data-change=\"bot-mem-nightly\"]').checked"), false);
+  assert.equal(await app.evaluate("document.querySelector('#bh-tab-memory .bt-dh b').textContent"), 'bots/release.md');
+  assert.deepEqual(await app.evaluate("const b = document.querySelector('#bh-tab-memory [data-action=\"bot-memory\"]'); return [b.dataset.id, b.getAttribute('aria-label'), b.dataset.tip];"), ['bots/release.md', 'Open memory file', 'Open memory file']);
+
+  // Tidy: a shorter file beside it as a diff; Reject keeps the file as it was.
+  await app.click('#bh-tab-memory [data-action="bot-mem-tidy"]');
+  await app.until("!!document.querySelector('#bh-tab-memory [data-action=\"bot-mem-apply\"]')", 'the tidy proposal');
+  const prop = await app.evaluate("const s = document.querySelector('#bh-tab-memory .bt-grid .bt-box:nth-child(2)'); return [s.querySelector('.bt-dh b').textContent, s.querySelector('.bt-dh small').textContent, s.querySelectorAll('.bc-l.del').length > 0, [...s.querySelectorAll('.bt-dh .btn')].map((b) => b.textContent)];");
+  assert.equal(prop[0], 'Tidy');
+  const [before, after] = prop[1].split(' → ').map((x) => Number(x.replace(/,/g, '')));
+  assert.equal(before, long.length);
+  assert.ok(after <= 1050, `tidied to ${after}`);
+  assert.deepEqual(prop.slice(2), [true, ['Reject', 'Apply']]);
+  await app.click('#bh-tab-memory [data-action="bot-mem-reject"]');
+  await app.until("!document.querySelector('#bh-tab-memory .bt-grid') && document.querySelectorAll('#bh-tab-memory pre.bt-code > span').length === 42", 'the proposal gone');
+  assert.equal(fs.readFileSync(file, 'utf8'), long);
+
+  // A run that adds to the file after the tidy: Apply says so and leaves it.
+  await app.click('#bh-tab-memory [data-action="bot-mem-tidy"]');
+  await app.until("!!document.querySelector('#bh-tab-memory [data-action=\"bot-mem-apply\"]')", 'the tidy proposal again');
+  fs.appendFileSync(file, '- 0.99.0: PR #99\n');
+  await app.click('#bh-tab-memory [data-action="bot-mem-apply"]');
+  await app.until("document.querySelector('#bh-tab-memory .bd-err')?.textContent === 'Memory changed since the tidy · Tidy again'", 'the changed file refused');
+  assert.equal(fs.readFileSync(file, 'utf8'), `${long}- 0.99.0: PR #99\n`);
+
+  // Apply: the file is the shorter one, Used is within the budget and Tidied has its time.
+  await app.click('#bh-tab-memory [data-action="bot-mem-tidy"]');
+  await app.until("!!document.querySelector('#bh-tab-memory [data-action=\"bot-mem-apply\"]') && !document.querySelector('#bh-tab-memory .bd-err')", 'a new proposal');
+  await app.click('#bh-tab-memory [data-action="bot-mem-apply"]');
+  await waitFor(() => fs.readFileSync(file, 'utf8').length <= 1050, 'the file tidied');
+  const tidied = fs.readFileSync(file, 'utf8');
+  assert.match(tidied, /^# Bot release\n\n- /);
+  assert.ok(tidied.includes('- 0.99.0: PR #99'), 'the newest entry kept');
+  await app.until("const k = [...document.querySelectorAll('#bh-tab-memory .bt-bar .bt-kv')]; return !document.querySelector('#bh-tab-memory .bt-grid') && !k[0].querySelector('.bt-warn') && k[1].querySelector('b').textContent !== '—';", 'Used within the budget and Tidied set');
+  assert.ok((await state(app)).bots[0].memory.tidiedAt);
+  // A file with nothing to cut: Tidy says so.
+  await app.click('#bh-tab-memory [data-action="bot-mem-tidy"]');
+  await app.until("document.querySelector('#bh-tab-memory .bd-err')?.textContent === 'Nothing to tidy'", 'nothing to tidy');
+
+  // Nightly: off, its check leaves a long file alone; on, the next night's check tidies it, once.
+  fs.writeFileSync(file, long);
+  const night = new Date();
+  night.setDate(night.getDate() + 1);
+  night.setHours(4, 0, 0, 0);
+  await call('e2e:tidyNightly', night.toISOString());
+  assert.equal(fs.readFileSync(file, 'utf8'), long);
+  await app.click('#bh-tab-memory input[data-change="bot-mem-nightly"]');
+  await app.until("return (await window.ide.call('state')).bots[0].memory?.nightly === true;", 'Nightly on');
+  await call('e2e:tidyNightly', night.toISOString());
+  await waitFor(() => fs.readFileSync(file, 'utf8').length <= 1050, 'the nightly tidy');
+  assert.equal((await state(app)).bots[0].memory.tidiedAt, night.toISOString());
+  await app.until("document.querySelector('#bh-tab-memory input[data-change=\"bot-mem-nightly\"]').checked", 'the switch on after the redraw');
+
+  // In a narrow window the bar wraps and nothing scrolls sideways.
+  await app.size(880, 700);
+  await app.until("const m = document.getElementById('bots-main'); return document.documentElement.scrollWidth <= innerWidth && m.scrollWidth <= m.clientWidth;", 'the Memory tab fits a narrow window');
 });

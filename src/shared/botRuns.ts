@@ -95,15 +95,15 @@ export function prunedOut(files: string[], keep: number): string[] {
   return own.filter((f) => gone.has(run(f)));
 }
 
-export const BOT_TABS = ['overview', 'runs', 'script', 'tools'] as const;
+export const BOT_TABS = ['overview', 'runs', 'script', 'tools', 'memory'] as const;
 export type BotTab = typeof BOT_TABS[number];
 
 /**
- * The tabs a bot's home has: a bot with a script has all four; one with triggers only has its overview and its
- * triggers' runs (T-0343), as its script and tools are the script's.
+ * The tabs a bot's home has: a bot with a script has all of them; one with triggers only has its overview, its
+ * triggers' runs (T-0343) and its memory (T-0346), as its script and tools are the script's.
  */
 export function botTabs(bot: Pick<Bot, 'watch'>): BotTab[] {
-  return bot.watch ? [...BOT_TABS] : ['overview', 'runs'];
+  return bot.watch ? [...BOT_TABS] : ['overview', 'runs', 'memory'];
 }
 
 /** The tab shown: the one picked when the bot has it, else the overview. */

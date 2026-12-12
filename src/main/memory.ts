@@ -228,6 +228,19 @@ export function botMemoryChars(name: string): number {
   return n;
 }
 
+/** A bot's whole memory file, as its Memory tab shows it (T-0346); '' with no file. */
+export function botMemoryText(name: string): string {
+  try { return fs.readFileSync(fileFor('bot', name), 'utf8'); } catch { return ''; }
+}
+
+/** A tidied memory file in place of the old one (T-0346); the memory repository's commit keeps the old text. */
+export function writeBotMemory(name: string, text: string) {
+  const f = fileFor('bot', name);
+  ensureDir(path.dirname(f));
+  fs.writeFileSync(f, text, 'utf8');
+  commitSoon(`tidied: bot ${name}`);
+}
+
 /**
  * A removed bot's memory file is kept as bots/<name>.<date>.md (T-0319), so a new bot of the same name starts with an
  * empty one. Gives the new path, or null when it had no file.
