@@ -5,7 +5,7 @@ import { BOT_RUNS_KEEP, botState, withRun } from '../src/shared/bots';
 import { lastRun, stateMark } from '../src/shared/botRuns';
 import { STATE_RANK, botsBadge, limitWait, nextRun, sideOrder } from '../src/shared/botSide';
 import { dueWatches, missingSecrets, watchTrouble, type WatchRun } from '../src/shared/botWatch';
-import { limitedBots } from '../src/shared/autoRuns';
+import { botWaitOf, limitedBots } from '../src/shared/autoRuns';
 import { MEM_BUDGET, budgetLabel, overBudget } from '../src/shared/memoryBudget';
 import type { Bot, BotRun, BotWatch } from '../src/shared/types';
 
@@ -103,6 +103,17 @@ test('autoRuns: the bots on hold are the cut-off turn\'s, and the waiting ones o
   assert.deepEqual(limitedBots(['a'], ['b', 'a'], true), ['a', 'b']);
   assert.deepEqual(limitedBots(['a'], ['b'], false), ['a']);
   assert.deepEqual(limitedBots([], ['b'], false), []);
+});
+
+test('autoRuns: the bots wait until the account resets, with no time while every account is off', () => {
+  const at = Date.parse('2026-12-12T09:00:00.000Z');
+  const base = { parked: [], waiting: ['a', ''], cutOff: false, nextFree: null };
+  assert.deepEqual(botWaitOf({ ...base, wait: { kind: 'limit', at, id: 'x' } }), { bots: ['a'], until: '2026-12-12T09:00:00.000Z', off: false });
+  assert.deepEqual(botWaitOf({ ...base, wait: { kind: 'off' } }), { bots: ['a'], until: null, off: true });
+  assert.deepEqual(botWaitOf({ ...base, wait: { kind: 'pause', at, id: 'x' } }), { bots: ['a'], until: '2026-12-12T09:00:00.000Z', off: true });
+  assert.equal(botWaitOf({ ...base, wait: null }), null);
+  // A cut-off turn waits for the first account to free up.
+  assert.deepEqual(botWaitOf({ ...base, parked: ['p'], cutOff: true, wait: null, nextFree: at }), { bots: ['p', 'a'], until: '2026-12-12T09:00:00.000Z', off: false });
 });
 
 test('memoryBudget: a bot file over its budget is marked, one at or under it is not', () => {

@@ -306,6 +306,8 @@ export function retryRead(id: string, what: string | undefined) {
 export function pickTab(v: string | undefined) {
   if (!v) return;
   if (v !== ui.botTab) forgetSure();
+  // A secret's field waits for the Script tab only while it is the one on screen.
+  if (v !== 'script') secretFocus = false;
   ui.botTab = v;
   redraw();
 }

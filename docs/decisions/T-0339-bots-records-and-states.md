@@ -12,6 +12,8 @@
 3. **Needs setup is a state of its own: a script secret with no value.**
    - It ranks after a changed script (approval) and before failing (error). Its mark is a key, its tone is a warning, and it counts on the rail as a decision does.
    - `BotWatch.missing` is kept up to date when the app starts, when a package is installed, when a secret is set, and when a script runs.
+   - A value that can no longer be decrypted (a copied profile, a locked keychain) counts as missing. Why: the fix is the same, setting it again.
+   - An unreadable version keeps what was known. Its run fails on its own.
 4. **The timer does not run a script with a secret to set; Run now still does.**
    - Why: each timed run would only fail with "Secret missing" and back off. That turned a setup task into an error state.
    - The next-run time is hidden while the secret is missing.
@@ -28,4 +30,5 @@
    - Sizes are cached by the file's mtime and size, so a state push does not read every file again.
 8. **With fake agents, accounts a test gives the Dispatcher hold it at their limit.**
    - Without accounts, fake mode runs as before.
-   - Why: this lets e2e reach the usage-limit wait. A new `e2e:limit` hook marks every account limited.
+   - Why: this lets e2e reach the usage-limit wait. A new `e2e:limit` hook marks every account limited until the given time.
+   - The wait's rule is `botWaitOf` in `shared/autoRuns.ts`.

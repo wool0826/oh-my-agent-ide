@@ -1,6 +1,8 @@
 // Which Dispatcher turn answers an automation's message, so its result can go to the phone as one card (3A). Kept
 // as the Dispatcher keeps where a turn's words go (dispatcher.ts remoteTurn): for the turn in progress, for the input
 // queued behind it, and for what a usage limit held back. Pure: dispatcher.ts feeds it and tells what it gives back.
+import type { BotWait } from './types';
+import type { AccountWait } from './usage';
 
 /**
  * One automation firing: which automation, its chat message (`run`), and when it fired as the computer shows it.
@@ -49,6 +51,18 @@ export function nextBotRun<T extends { run: Pick<AutoRun, 'bot'> }>(waiting: rea
  */
 export function limitedBots(parked: readonly string[], waiting: readonly string[], limited: boolean): string[] {
   return [...new Set([...parked, ...(limited ? waiting : [])])];
+}
+
+/**
+ * The bots' wait for their rows (T-0339): who waits, until when (the account's reset, none while every account is
+ * off) and whether it is the accounts being off. `nextFree`: when the first account frees up, for a cut-off turn
+ * whose accounts no longer report a wait.
+ */
+export function botWaitOf(a: { parked: readonly string[]; waiting: readonly string[]; cutOff: boolean; wait: AccountWait | null; nextFree: number | null }): BotWait | null {
+  const bots = limitedBots(a.cutOff ? a.parked : [], a.waiting, a.cutOff || !!a.wait).filter(Boolean);
+  if (!bots.length) return null;
+  const at = !a.wait ? a.nextFree : a.wait.kind === 'off' ? null : a.wait.at;
+  return { bots, until: at ? new Date(at).toISOString() : null, off: a.wait?.kind === 'off' || a.wait?.kind === 'pause' };
 }
 
 export class AutoRuns {

@@ -54,7 +54,7 @@ import { recapChat } from '../../shared/recap';
 import { dispatcherReason } from '../../shared/askWhy';
 import { BRIEF_MAX, dispatcherBrief } from '../../shared/brief';
 import { rankOptions, recommendedOf } from '../../shared/recommend';
-import { AutoRuns, afterTurn, botRunStarts, limitedBots, nextBotRun, otherWaits, type AutoRun, type RunDone, type TurnState } from '../../shared/autoRuns';
+import { AutoRuns, afterTurn, botRunStarts, botWaitOf, nextBotRun, otherWaits, type AutoRun, type RunDone, type TurnState } from '../../shared/autoRuns';
 import { log } from '../log';
 import { describePick, lateBind, newWorkLine, pickWorker, rerunWorker } from '../../shared/routing';
 import { accountListText, knownModel, pinAccount } from '../../shared/accountPin';
@@ -1132,12 +1132,10 @@ class Dispatcher {
 
   /** Bots whose run waits for a usage limit to reset or an account to be switched on (T-0339), for their rows. */
   botWait(): BotWait | null {
-    const wait = accounts.wait(this.provider);
-    const ids = limitedBots(this.cutOff ? this.runs.parkedBots : [], this.botRuns.map((x) => x.run.bot ?? ''), this.cutOff || !!wait);
-    const mine = ids.filter(Boolean);
-    if (!mine.length) return null;
-    const at = !wait ? accounts.nextFreeAt(this.provider) : wait.kind === 'off' ? null : wait.at;
-    return { bots: mine, until: at ? new Date(at).toISOString() : null, off: wait?.kind === 'off' || wait?.kind === 'pause' };
+    return botWaitOf({
+      parked: this.runs.parkedBots, waiting: this.botRuns.map((x) => x.run.bot ?? ''), cutOff: this.cutOff,
+      wait: accounts.wait(this.provider), nextFree: accounts.nextFreeAt(this.provider),
+    });
   }
 
   /** A bot's run waits for a turn of its own, and starts at once when the Dispatcher is free. */

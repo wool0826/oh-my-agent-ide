@@ -325,7 +325,9 @@ class BotWatches {
     let want = names;
     if (!want) {
       const pkg = readPackage(this.verDir(b.name, w.version));
-      want = 'error' in pkg ? [] : pkg.manifest.secrets;
+      // An unreadable version says nothing about its secrets: what was known stays.
+      if ('error' in pkg) return;
+      want = pkg.manifest.secrets;
     }
     const miss = missingSecrets(want, Object.keys(this.storedValues(b.id, want)));
     if (miss.join('|') === (w.missing ?? []).join('|')) return;
