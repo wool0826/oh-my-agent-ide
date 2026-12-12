@@ -33,6 +33,8 @@ test('a running Worker whose session is not busy, with nothing left in the backg
   // It waits on the turn its last subagent starts; when none comes, the watchdog catches it.
   assert.equal(isStalled(w({ status: 'running' }), task(), idle, later - 1), false);
   assert.equal(isStalled(w({ status: 'running' }), task(), idle, later), true);
+  // Running with no session at all (it closed or died): nothing will run it either.
+  assert.equal(isStalled(w({ status: 'running' }), task(), null, later), true);
   assert.equal(isStalled(w({ status: 'running' }), task(), { busy: true, background: 0 }, later), false);
 });
 
