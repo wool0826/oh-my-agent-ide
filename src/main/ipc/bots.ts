@@ -3,6 +3,8 @@ import { bots, type BotInput } from '../bots';
 import { pollAutomationEvents } from '../prmonitor';
 import { botWatch } from '../botWatch';
 import { buildBot, proposalDir, trialProposal } from '../botBuild';
+import { botMemoryText } from '../memory';
+import { applyTidy, proposeTidy, setNightly } from '../memoryTidy';
 
 /** Bots (T-0317): made, changed, paused and removed from the Bots view; their triggers are automations. */
 export function registerBotIpc() {
@@ -34,4 +36,9 @@ export function registerBotIpc() {
   handle('bot:rollback', (id: string, v: number) => { botWatch.rollback(String(id), Number(v)); });
   handle('bot:trial', (id: string) => botWatch.trialApproved(String(id)));
   handle('bot:folder', (id: string, which: string) => botWatch.folder(String(id), which === 'out' ? 'out' : 'files'));
+  // The Memory tab (T-0346): the file, a tidy proposed and applied, the nightly switch.
+  handle('bot:memory', (id: string) => { const b = bots.get(String(id)); return b ? botMemoryText(b.name) : ''; });
+  handle('bot:memTidy', (id: string) => proposeTidy(String(id)));
+  handle('bot:memApply', (id: string, before: string, text: string) => { applyTidy(String(id), String(before ?? ''), String(text ?? '')); });
+  handle('bot:memNightly', (id: string, on: boolean) => { setNightly(String(id), on === true); });
 }

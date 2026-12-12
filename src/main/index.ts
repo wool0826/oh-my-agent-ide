@@ -20,6 +20,7 @@ import { automations } from './automations';
 import { bots } from './bots';
 import { botWatch } from './botWatch';
 import { startBotBuild } from './botBuild';
+import { startNightlyTidy } from './memoryTidy';
 import { startPrMonitor, checkPrsSoon, prWatchChanged, resumeCiQuestion } from './prmonitor';
 import { notifyDecision, notifyInfo, notifyUsage, setWindow } from './notify';
 import { notifyActions } from '../shared/notifyActions';
@@ -337,6 +338,8 @@ async function boot() {
   });
   // A bot builder's proposal (T-0315): its answer installs the package and goes back to the builder.
   startBotBuild();
+  // A bot's memory file tidied once a day while over its budget, when its Nightly switch is on (T-0346).
+  startNightlyTidy();
   setInterval(retryAfterLimits, 2 * 60_000).unref();
   scheduleLimitRetry();
   setInterval(() => { workers.autoArchive(); pruneDecisions(); }, 60 * 60_000).unref();

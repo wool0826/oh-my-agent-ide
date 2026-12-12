@@ -74,9 +74,10 @@ test('botRuns: the out folder keeps the newest runs, each with its base, and las
   assert.deepEqual(prunedOut(files, 0), ['a.txt', 'a-base.txt', 'b.txt', 'c.txt', 'c-base.txt']);
 });
 
-test('botRuns: a bot with a script has four tabs, one with triggers only Overview and Runs; an unknown tab falls back to the overview', () => {
-  assert.deepEqual(botTabs({}), ['overview', 'runs']);
-  assert.deepEqual(botTabs({ watch }), ['overview', 'runs', 'script', 'tools']);
+test('botRuns: a bot with a script has every tab, one with triggers only Overview, Runs and Memory; an unknown tab falls back to the overview', () => {
+  assert.deepEqual(botTabs({}), ['overview', 'runs', 'memory']);
+  assert.deepEqual(botTabs({ watch }), ['overview', 'runs', 'script', 'tools', 'memory']);
+  assert.equal(shownTab({}, 'memory'), 'memory');
   assert.equal(shownTab({ watch }, 'runs'), 'runs');
   assert.equal(shownTab({}, 'runs'), 'runs');
   assert.equal(shownTab({}, 'tools'), 'overview');

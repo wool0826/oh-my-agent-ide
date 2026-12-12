@@ -137,6 +137,19 @@ export const en = {
   'bot.src.mcp': 'MCP',
   'bot.trig.edit': 'Edit',
 
+  // The Memory tab (T-0346): the file against its budget, a tidy proposed (Reject, Apply), the nightly switch
+  'bot.mem.used': 'Used',
+  'bot.mem.tidied': 'Tidied',
+  'bot.mem.nightly': 'Nightly',
+  'bot.mem.tidy': 'Tidy',
+  'bot.mem.apply': 'Apply',
+  'bot.mem.err.busy': 'Tidy already running',
+  'bot.mem.err.same': 'Nothing to tidy',
+  'bot.mem.err.empty': 'Tidy left no entries',
+  'bot.mem.err.longer': 'Tidy not shorter',
+  'bot.mem.err.failed': 'Tidy failed',
+  'bot.mem.err.changed': 'Memory changed since the tidy · Tidy again',
+
   // The new-bot and settings dialog
   'bot.template': 'Template',
   'bot.tpl.ciWatch': 'CI watch',
@@ -364,6 +377,19 @@ export const ko: Record<keyof typeof en, string> = {
   'bot.src.script': '스크립트',
   'bot.src.mcp': 'MCP',
   'bot.trig.edit': '편집',
+
+  // The Memory tab (T-0346): the file against its budget, a tidy proposed (Reject, Apply), the nightly switch
+  'bot.mem.used': '사용',
+  'bot.mem.tidied': '정리',
+  'bot.mem.nightly': '매일 밤',
+  'bot.mem.tidy': '정리',
+  'bot.mem.apply': '적용',
+  'bot.mem.err.busy': '이미 정리 중',
+  'bot.mem.err.same': '정리할 내용 없음',
+  'bot.mem.err.empty': '정리 후 남은 항목 없음',
+  'bot.mem.err.longer': '정리해도 줄지 않음',
+  'bot.mem.err.failed': '정리 실패',
+  'bot.mem.err.changed': '정리 뒤 메모리가 바뀜 · 다시 정리',
 
   'bot.template': '템플릿',
   'bot.tpl.ciWatch': 'CI 감시',

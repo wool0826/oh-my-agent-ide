@@ -4,6 +4,7 @@ import { store } from '../store';
 import { automations } from '../automations';
 import { botWatch } from '../botWatch';
 import { makeProposal } from '../botBuild';
+import { tidyNightly } from '../memoryTidy';
 import { checkPrs, pollAutomationEvents, runMergeQueue } from '../prmonitor';
 import { diagnostics } from '../diagnostics';
 import { autoSleep } from '../sleep';
@@ -33,6 +34,8 @@ export function registerE2eIpc(awake: { readonly held: boolean }) {
   handle('e2e:watchInstall', (id: string, dir: string) => botWatch.install(String(id), String(dir)));
   // A bot builder's proposal card for a package folder, as its propose_bot tool makes it (T-0315).
   handle('e2e:botPropose', (dir: string, a: Record<string, unknown>) => makeProposal(String(dir), a ?? {}, { workerId: null, taskId: null }));
+  // The nightly memory tidy's check at the given time (T-0346).
+  handle('e2e:tidyNightly', (iso: string) => tidyNightly(new Date(String(iso))));
   // What a test run would have opened on the computer (open:path, open:external keep it instead).
   handle('e2e:opened', () => e2eOpened);
   // The Worker news waiting for the Dispatcher's next turn.
