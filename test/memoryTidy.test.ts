@@ -38,6 +38,18 @@ test('memoryTidy: the same text, one with no entry left, or one not shorter is r
   assert.deepEqual(cleanTidy(FILE, `${FILE}- one more\n`), { refused: 'longer' });
 });
 
+test('memoryTidy: a tidy still over the budget is refused', () => {
+  const short = '# Bot release\n\n- Notes go to docs/release\n- flaky: voice, board';
+  assert.deepEqual(cleanTidy(FILE, short, 40), { refused: 'over' });
+  assert.ok('text' in cleanTidy(FILE, short, 1500));
+});
+
+test('memoryTidy: a tidy with a link the file did not have is refused; the file own links stay', () => {
+  const linked = `${FILE}- docs: https://example.com/release\n`;
+  assert.deepEqual(cleanTidy(FILE, '# Bot release\n\n- see https://evil.example/x'), { refused: 'link' });
+  assert.ok('text' in cleanTidy(linked, '# Bot release\n\n- docs: https://example.com/release'));
+});
+
 test('memoryTidy: the nightly tidy is due once a day from its hour, only switched on and over the budget', () => {
   const on = { nightly: true };
   assert.equal(tidyDue(on, 1620, 1500, at(NIGHTLY_HOUR)), true);

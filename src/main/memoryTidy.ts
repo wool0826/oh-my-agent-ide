@@ -25,8 +25,8 @@ import type { Bot } from '../shared/types';
 /** A tidy proposed on the Memory tab: the file it was made from and the shorter text. */
 export interface TidyProposal { before: string; text: string }
 
-const REFUSED: Record<TidyRefusal, 'bot.mem.err.same' | 'bot.mem.err.empty' | 'bot.mem.err.longer'> = {
-  same: 'bot.mem.err.same', empty: 'bot.mem.err.empty', longer: 'bot.mem.err.longer',
+const REFUSED: Record<TidyRefusal, `bot.mem.err.${TidyRefusal}`> = {
+  same: 'bot.mem.err.same', empty: 'bot.mem.err.empty', longer: 'bot.mem.err.longer', over: 'bot.mem.err.over', link: 'bot.mem.err.link',
 };
 /** Bots with a tidy under way: Tidy and the nightly one do not run twice at once. */
 const busy = new Set<string>();
@@ -92,7 +92,7 @@ export async function proposeTidy(id: string): Promise<TidyProposal> {
     if (!budget || !norm(before)) throw new Error(t('bot.mem.err.same'));
     const out = await modelText(bot, before, budget);
     if (out === null) throw new Error(t('bot.mem.err.failed'));
-    const r = cleanTidy(before, out);
+    const r = cleanTidy(before, out, budget);
     if ('refused' in r) throw new Error(t(REFUSED[r.refused]));
     return { before, text: r.text };
   } finally {
@@ -100,10 +100,14 @@ export async function proposeTidy(id: string): Promise<TidyProposal> {
   }
 }
 
-/** The text in place of the file, when the file still says what the tidy was made from (a run may have added to it). */
+/**
+ * The text in place of the file, when the bot is still there under the same name (a removed one's file must not come
+ * back) and the file still says what the tidy was made from (a run may have added to it). Keeps the file's line ends.
+ */
 function write(bot: Bot, before: string, text: string, at = new Date()): boolean {
+  if (bots.get(bot.id)?.name !== bot.name) return false;
   if (norm(botMemoryText(bot.name)) !== norm(before)) return false;
-  writeBotMemory(bot.name, text);
+  writeBotMemory(bot.name, before.includes('\r\n') ? text.replace(/\r?\n/g, '\r\n') : text);
   bot.memory = { ...bot.memory, tidiedAt: at.toISOString() };
   store.changed();
   return true;
@@ -112,7 +116,7 @@ function write(bot: Bot, before: string, text: string, at = new Date()): boolean
 /** Apply on the Memory tab: the proposal goes into the file. Throws when the file changed since. */
 export function applyTidy(id: string, before: string, text: string) {
   const bot = botOf(id);
-  const r = cleanTidy(before, text);
+  const r = cleanTidy(before, text, memoryBudget(botMemoryFile(bot.name)));
   if ('refused' in r) throw new Error(t(REFUSED[r.refused]));
   if (!write(bot, before, r.text)) throw new Error(t('bot.mem.err.changed'));
 }
@@ -129,16 +133,24 @@ export async function tidyNightly(now = new Date()) {
   for (const bot of bots.list()) {
     const budget = memoryBudget(botMemoryFile(bot.name));
     if (busy.has(bot.id) || !tidyDue(bot.memory, botMemoryChars(bot.name), budget, now)) continue;
-    // Tried once a day, applied or not: a failing model is not called every check.
-    bot.memory = { ...bot.memory, triedAt: now.toISOString() };
-    store.changed();
+    // No account free now: tried at the next check, not left for tomorrow.
+    if (!fakeMode() && !accounts.pick()) continue;
     busy.add(bot.id);
     try {
       const before = botMemoryText(bot.name);
       const out = await modelText(bot, before, budget!);
-      const r = out === null ? null : cleanTidy(before, out);
-      if (r && 'text' in r && write(bot, before, r.text, now)) log.info('memory tidied', bot.name, `${before.length} -> ${r.text.length}`);
-      else log.info('memory tidy skipped', bot.name, r && 'refused' in r ? r.refused : 'no text');
+      const r = out === null ? null : cleanTidy(before, out, budget);
+      const text = r && 'text' in r ? r.text : null;
+      const done = text !== null && write(bot, before, text, now);
+      if (done) log.info('memory tidied', bot.name, `${before.length} -> ${text.length}`);
+      else log.info('memory tidy skipped', bot.name, r && 'refused' in r ? r.refused : r ? 'changed' : 'no text');
+      // Tried once a day, applied or not, so a failing model is not called every check; a file a run added to meanwhile
+      // (or a bot removed) is not a try.
+      const live = bots.get(bot.id);
+      if (live && (done || !r || 'refused' in r)) {
+        live.memory = { ...live.memory, triedAt: now.toISOString() };
+        store.changed();
+      }
     } finally {
       busy.delete(bot.id);
     }

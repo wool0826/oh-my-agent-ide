@@ -26,19 +26,21 @@ export function usedPct(chars: number, budget: number | null): string | null {
   return budget ? `${Math.round((chars / budget) * 100)}%` : null;
 }
 
-/** Why a proposed text is not taken: it says the same, lost every entry, or is not shorter. */
-export type TidyRefusal = 'same' | 'empty' | 'longer';
+/** Why a proposed text is not taken: it says the same, lost every entry, is not shorter, is still over the budget or links somewhere new. */
+export type TidyRefusal = 'same' | 'empty' | 'longer' | 'over' | 'link';
 
 const norm = (s: string) => s.replace(/\r\n/g, '\n').trim();
 const heading = (s: string) => /^# .*$/m.exec(s.split('\n').find((l) => l.trim()) ?? '')?.[0] ?? null;
 const hasEntry = (s: string) => /^(?:[-*]|\d+\.) /m.test(s);
+const links = (s: string) => s.match(/\b[a-z][a-z0-9+.-]*:\/\/[^\s)>\]"'`]+/gi) ?? [];
 
 /**
  * The model's text as the file would hold it: no code fence around it, the file's own heading first (a missing or
  * changed one is put back), ending in a newline. Refused when it says the same, keeps no entry of a file that had
- * some, or is not shorter.
+ * some, is not shorter, is still over the budget, or has a link the file did not (the file it was given is the bot's
+ * runs' untrusted text, and the nightly tidy applies it unread).
  */
-export function cleanTidy(before: string, proposed: string): { text: string } | { refused: TidyRefusal } {
+export function cleanTidy(before: string, proposed: string, budget?: number | null): { text: string } | { refused: TidyRefusal } {
   const old = norm(before);
   let next = norm(proposed).replace(/^```[\w-]*\n([\s\S]*?)\n```$/, '$1').trim();
   const title = heading(old);
@@ -53,6 +55,9 @@ export function cleanTidy(before: string, proposed: string): { text: string } | 
   if (next === titled(old)) return { refused: 'same' };
   if (hasEntry(old) && !hasEntry(next)) return { refused: 'empty' };
   if (next.length >= old.length) return { refused: 'longer' };
+  if (budget && next.length + 1 > budget) return { refused: 'over' };
+  const known = new Set(links(old));
+  if (links(next).some((l) => !known.has(l))) return { refused: 'link' };
   return { text: `${next}\n` };
 }
 

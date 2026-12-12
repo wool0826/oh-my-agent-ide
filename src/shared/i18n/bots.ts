@@ -147,6 +147,8 @@ export const en = {
   'bot.mem.err.same': 'Nothing to tidy',
   'bot.mem.err.empty': 'Tidy left no entries',
   'bot.mem.err.longer': 'Tidy not shorter',
+  'bot.mem.err.over': 'Tidy still over budget',
+  'bot.mem.err.link': 'Tidy added a link',
   'bot.mem.err.failed': 'Tidy failed',
   'bot.mem.err.changed': 'Memory changed since the tidy · Tidy again',
 
@@ -388,6 +390,8 @@ export const ko: Record<keyof typeof en, string> = {
   'bot.mem.err.same': '정리할 내용 없음',
   'bot.mem.err.empty': '정리 후 남은 항목 없음',
   'bot.mem.err.longer': '정리해도 줄지 않음',
+  'bot.mem.err.over': '정리 후에도 예산 초과',
+  'bot.mem.err.link': '정리에 새 링크 추가됨',
   'bot.mem.err.failed': '정리 실패',
   'bot.mem.err.changed': '정리 뒤 메모리가 바뀜 · 다시 정리',
 

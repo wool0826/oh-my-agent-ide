@@ -796,7 +796,8 @@ export interface Bot {
   /** Its script watch (T-0312, shared/botWatch.ts); none for a bot that only has triggers. */
   watch?: BotWatch;
   /** Its triggers' runs (T-0339), newest first and at most BOT_RUNS_KEEP: a Dispatcher turn each. */
-  runs?: BotRun[];  /** Its memory file's tidies (T-0346): the nightly switch, the last tidied and the last nightly try. */
+  runs?: BotRun[];
+  /** Its memory file's tidies (T-0346): the nightly switch, the last tidied and the last nightly try. */
   memory?: BotMemoryState;
 }
 
