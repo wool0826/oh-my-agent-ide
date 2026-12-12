@@ -189,6 +189,19 @@ export function lastBuilder(tasks: readonly Pick<Task, 'role' | 'workerId' | 'cr
   return best?.workerId ?? null;
 }
 
+/** A builder task not ended yet: queued, at work, or waiting for the user or the Dispatcher. */
+const BUILDING = new Set<Task['status']>(['queued', 'blocked', 'running', 'waiting']);
+
+/**
+ * A builder at work on the bot (T-0341): its newest builder task that has not ended, and the version it would make.
+ * Bot Home's chip shows it while the builder works.
+ */
+export function builderAt<T extends Pick<Task, 'role' | 'botId' | 'status' | 'createdAt'>>(bot: Pick<Bot, 'id' | 'watch'>, tasks: readonly T[]): { task: T; version: number } | null {
+  let best: T | null = null;
+  for (const x of tasks) if (x.role === 'bot-builder' && x.botId === bot.id && BUILDING.has(x.status) && (!best || x.createdAt > best.createdAt)) best = x;
+  return best ? { task: best, version: (bot.watch?.version ?? 0) + 1 } : null;
+}
+
 /** A setting's name on the card and the Script tab. */
 export const settingLabel = (say: Say, key: string) => say(`bot.k.${key}` as Key);
 

@@ -206,6 +206,33 @@ flow('a CI failure on GitHub sets off its automation, up to its limit a day', {
   assert.match(await app.evaluate("document.querySelector('#chat-ins .memo.auto').innerText"), /CI failed · main[\s\S]*1\/1/);
 });
 
+flow('a new PR comment by someone else and a new security alert set off their automations (T-0341)', {
+  repos: ['demo'],
+  gh: { login: 'me', comments: [], alerts: [{ number: 1, state: 'open', html_url: 'https://github.com/o/demo/security/dependabot/1' }] },
+}, async (app) => {
+  const comment = (id, login, type = 'User') => ({ id, body: `Comment ${id}\nmore`, html_url: `https://github.com/o/demo/pull/7#issuecomment-${id}`, user: { login, type } });
+  await app.evaluate("await window.ide.call('auto:add', 'Answer it\\n@fake say Comment handled.', { kind: 'prComment', repo: 'demo' }); await window.ide.call('auto:add', 'Check it\\n@fake say Alert handled.', { kind: 'securityAlert', repo: 'demo' }); return 1;");
+  const autos = "return (await window.ide.call('state')).automations.map((a) => [a.trigger.kind, a.lastRunAt])";
+  // The first look only takes note.
+  await app.evaluate("await window.ide.call('e2e:autoPoll'); await window.ide.call('e2e:autoPoll'); return 1;");
+  assert.ok(app.gh().calls.some((c) => c.startsWith('api repos/o/demo/issues/comments?')), 'the comments were asked');
+  assert.ok(app.gh().calls.some((c) => c.startsWith('api repos/o/demo/dependabot/alerts?')), 'the alerts were asked');
+  assert.deepEqual(await app.evaluate(autos), [['prComment', null], ['securityAlert', null]]);
+  // The user's own comment and a bot's do not set it off; someone else's does, with who wrote it.
+  await app.ghEdit((db) => { db.comments = [comment(11, 'me'), comment(12, 'ci-bot[bot]', 'Bot')]; });
+  await app.evaluate("await window.ide.call('e2e:autoPoll'); return 1;");
+  assert.deepEqual(await app.evaluate(autos), [['prComment', null], ['securityAlert', null]]);
+  await app.ghEdit((db) => { db.comments = [comment(13, 'alice'), ...db.comments]; });
+  await app.evaluate("await window.ide.call('e2e:autoPoll'); return 1;");
+  await app.until("document.querySelector('#chat-thread').innerText.includes('Comment handled.')", "the PR comment automation's turn");
+  assert.ok((await app.evaluate("document.querySelector('#chat-thread').innerText")).includes('New PR comment https://github.com/o/demo/pull/7#issuecomment-13 by @alice ("Comment 13")'));
+  // A new open alert sets off its own.
+  await app.ghEdit((db) => { db.alerts = [{ number: 2, state: 'open', html_url: 'https://github.com/o/demo/security/dependabot/2', dependency: { package: { name: 'lodash' } }, security_advisory: { severity: 'high', summary: 'Prototype pollution' } }, ...db.alerts]; });
+  await app.evaluate("await window.ide.call('e2e:autoPoll'); return 1;");
+  await app.until("document.querySelector('#chat-thread').innerText.includes('Alert handled.')", "the security alert automation's turn");
+  assert.ok((await app.evaluate("document.querySelector('#chat-thread').innerText")).includes('Security alert https://github.com/o/demo/security/dependabot/2 ("high · lodash: Prototype pollution")'));
+});
+
 flow('an issue of a repository is handed to the Dispatcher', {
   repos: ['demo'],
   gh: { issues: [{ number: 12, title: 'Tax is rounded twice', url: 'https://github.com/o/demo/issues/12', labels: [{ name: 'bug' }], updatedAt: '2026-11-20T00:00:00Z' }] },

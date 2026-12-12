@@ -19,7 +19,7 @@ import { evAbout, prNumber } from '../shared/chatEvents';
 import { busyPrs, canMerge, conflictBody, mergeMethod, planConflictFix } from '../shared/prMerge';
 import { PR_POLL, eachLimited, isFullRound, isRateLimited, nextPollDelay, parsePrUrl, prStateQueries, readPrStates, type PrState } from '../shared/prPoll';
 import { extraPrs, extrasToAsk, keepPrStates, nextMisses, type PrSt } from '../shared/taskPrs';
-import { eventWatches, freshEvents, parseEvents, watchArgs, watchKey } from '../shared/automations';
+import { eventWatches, freshEvents, needsLogin, parseEvents, watchArgs, watchKey } from '../shared/automations';
 import { ghRepoRef } from '../shared/issues';
 import type { Decision, MergeQueueEntry, MergeQueueLeft, Task } from '../shared/types';
 
@@ -624,9 +624,24 @@ let autoTimer: NodeJS.Timeout | null = null;
 let autoRunning: Promise<void> | null = null;
 /** Asked for while a read was under way (an automation added): one more read follows it, so the new watch takes note now. */
 let autoAgain = false;
+/** The signed-in user's login on each host: a PR comment of their own sets nothing off (T-0341). Read again after
+ * LOGIN_TTL, so a `gh auth switch` is picked up. */
+const logins = new Map<string, { login: string; at: number }>();
+const LOGIN_TTL = 15 * 60_000;
+
+async function loginOn(host: string): Promise<string> {
+  const known = logins.get(host);
+  if (known && Date.now() - known.at < LOGIN_TTL) return known.login;
+  const r = await run('gh', ['api', 'user', '--jq', '.login', '--hostname', host], { env: { ...ghEnv(), GH_HOST: host }, timeoutMs: 30_000 });
+  const login = r.code === 0 ? r.stdout.trim() : '';
+  if (login) logins.set(host, { login, at: Date.now() });
+  else logins.delete(host);
+  return login;
+}
 
 /**
- * The automations' GitHub events (spec 9A): failed CI runs, opened PRs, reviews asked of the user and labelled issues,
+ * The automations' GitHub events (spec 9A): failed CI runs, opened PRs, reviews asked of the user, labelled issues, and
+ * (T-0341) PR comments, PRs in conflict and security alerts,
  * read once per repository and kind for the automations switched on. What is new since the last look is handed to
  * automations.onEvent, oldest first; the first look only takes note. Merges come from the PR watch (settle).
  */
@@ -641,10 +656,13 @@ export function pollAutomationEvents(): Promise<void> {
     const own = new Set(store.data.tasks.map((x) => x.prUrl).filter((u): u is string => !!u));
     for (const w of watches) {
       const ref = ghRepoRef(store.repo(w.repo)!.url)!;
-      const r = await run('gh', [...watchArgs(w), '-R', `${ref.host}/${ref.slug}`], { env: { ...ghEnv(), GH_HOST: ref.host }, timeoutMs: 60_000 });
+      const r = await run('gh', watchArgs(w, ref.host, ref.slug), { env: { ...ghEnv(), GH_HOST: ref.host }, timeoutMs: 60_000 });
       if (r.code !== 0) { log.warn('automation events', watchKey(w), r.stderr.trim().slice(0, 200)); continue; }
       const key = watchKey(w);
-      const { fresh, seen: next } = freshEvents(seen[key], parseEvents(w, r.stdout, own));
+      const me = needsLogin(w) ? await loginOn(ref.host) : '';
+      // Not known, the user's own comments (and their Workers', posted as them) would set the bot off: read again next time.
+      if (needsLogin(w) && !me) { log.warn('automation events', watchKey(w), 'no gh login'); continue; }
+      const { fresh, seen: next } = freshEvents(seen[key], parseEvents(w, r.stdout, own, me));
       seen[key] = next;
       store.changed();
       for (const ev of fresh.reverse()) automations.onEvent(ev);

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { atLimit, autoTitle, choiceOf, clampPerDay, countRun, editedAutomation, eventContext, eventWatches, freshEvents, automationMessage, isDue, matchesEvent, nextRun, normalizeTrigger, parseEvents, parseTime, runsToday, SEEN_MAX, watchArgs, type AutoEvent } from '../src/shared/automations';
+import { atLimit, autoTitle, choiceOf, clampPerDay, countRun, editedAutomation, eventContext, eventWatches, freshEvents, automationMessage, isDue, matchesEvent, nextRun, normalizeTrigger, needsLogin, parseEvents, parseTime, runsToday, SEEN_MAX, watchArgs, type AutoEvent } from '../src/shared/automations';
 import type { Automation } from '../src/shared/types';
 
 test('a time of day is read loosely and written as HH:MM', () => {
@@ -207,11 +207,61 @@ test('opened PRs leave out the ones the app opened, and issues carry their label
 });
 
 test('each watch reads GitHub with its own gh command', () => {
-  assert.deepEqual(watchArgs({ kind: 'ciFailed', repo: 'demo' }).slice(0, 2), ['run', 'list']);
-  assert.ok(watchArgs({ kind: 'reviewRequested', repo: 'demo' }).includes('review-requested:@me'));
-  assert.ok(!watchArgs({ kind: 'prOpened', repo: 'demo' }).includes('--search'));
-  const issue = watchArgs({ kind: 'issueLabel', repo: 'demo', label: 'bug' });
+  const args = (w: Parameters<typeof watchArgs>[0]) => watchArgs(w, 'github.com', 'o/demo');
+  assert.deepEqual(args({ kind: 'ciFailed', repo: 'demo' }).slice(0, 2), ['run', 'list']);
+  assert.deepEqual(args({ kind: 'ciFailed', repo: 'demo' }).slice(-2), ['-R', 'github.com/o/demo']);
+  assert.ok(args({ kind: 'reviewRequested', repo: 'demo' }).includes('review-requested:@me'));
+  assert.ok(!args({ kind: 'prOpened', repo: 'demo' }).includes('--search'));
+  const issue = args({ kind: 'issueLabel', repo: 'demo', label: 'bug' });
   assert.equal(issue[issue.indexOf('--label') + 1], 'bug');
+});
+
+test('automations: the T-0341 events read comments, conflicts and alerts through the API on the repository\'s host', () => {
+  const comments = watchArgs({ kind: 'prComment', repo: 'demo' }, 'ghe.example.com', 'o/demo');
+  assert.deepEqual(comments.slice(0, 2), ['api', 'repos/o/demo/issues/comments?sort=created&direction=desc&per_page=30']);
+  assert.deepEqual(comments.slice(-2), ['--hostname', 'ghe.example.com']);
+  assert.match(watchArgs({ kind: 'securityAlert', repo: 'demo' }, 'github.com', 'o/demo')[1], /^repos\/o\/demo\/dependabot\/alerts\?state=open/);
+  const conflict = watchArgs({ kind: 'mergeConflict', repo: 'demo' }, 'github.com', 'o/demo');
+  assert.match(conflict[conflict.indexOf('--json') + 1], /mergeable/);
+  assert.deepEqual([needsLogin({ kind: 'prComment', repo: 'demo' }), needsLogin({ kind: 'mergeConflict', repo: 'demo' })], [true, false]);
+});
+
+test('automations: PR comments leave out the user\'s own, bots\', issues\' and those on the app\'s own PRs', () => {
+  const c = (id: number, url: string, login: string, type = 'User', body = 'Please rename this\nand more') => ({ id, html_url: url, body, user: { login, type } });
+  const text = JSON.stringify([
+    c(1, 'https://github.com/o/demo/pull/4#issuecomment-1', 'amy'),
+    c(2, 'https://github.com/o/demo/pull/4#issuecomment-2', 'me'),
+    c(3, 'https://github.com/o/demo/pull/4#issuecomment-3', 'ci-bot', 'Bot'),
+    c(4, 'https://github.com/o/demo/issues/9#issuecomment-4', 'amy'),
+    c(5, 'https://github.com/o/demo/pull/7#issuecomment-5', 'amy'),
+  ]);
+  const evs = parseEvents({ kind: 'prComment', repo: 'demo' }, text, new Set(['https://github.com/o/demo/pull/7']), 'me');
+  assert.deepEqual(evs, [{ kind: 'prComment', repo: 'demo', id: '1', title: 'Please rename this', url: 'https://github.com/o/demo/pull/4#issuecomment-1', author: 'amy' }]);
+  assert.match(eventContext(evs[0]), /^New PR comment https:\/\/github\.com\/o\/demo\/pull\/4#issuecomment-1 by @amy \("Please rename this"\)/);
+});
+
+test('automations: a PR in conflict is an event once per head, the app\'s own PRs left out; alerts carry severity and package', () => {
+  const pr = (n: number, mergeable: string, head = 'abcdef1234567890') => ({ number: n, title: `PR ${n}`, url: `u${n}`, baseRefName: 'main', mergeable, headRefOid: head });
+  const text = JSON.stringify([pr(4, 'CONFLICTING'), pr(5, 'MERGEABLE'), pr(6, 'UNKNOWN'), pr(7, 'CONFLICTING')]);
+  const evs = parseEvents({ kind: 'mergeConflict', repo: 'demo' }, text, new Set(['u7']));
+  assert.deepEqual(evs.map((e) => [e.id, e.branch]), [['4@abcdef123456', 'main']]);
+  assert.notEqual(parseEvents({ kind: 'mergeConflict', repo: 'demo' }, JSON.stringify([pr(4, 'CONFLICTING', '0123456789abcdef')]))[0].id, evs[0].id);
+  assert.ok(matchesEvent({ kind: 'mergeConflict', repo: 'demo', branch: 'main' }, evs[0]));
+  assert.ok(!matchesEvent({ kind: 'mergeConflict', repo: 'demo', branch: 'dev' }, evs[0]));
+  const alerts = JSON.stringify([
+    { number: 3, state: 'open', html_url: 'a3', security_advisory: { summary: 'Prototype pollution' }, security_vulnerability: { severity: 'high' }, dependency: { package: { name: 'lodash' } } },
+    { number: 2, state: 'dismissed', html_url: 'a2' },
+  ]);
+  const a = parseEvents({ kind: 'securityAlert', repo: 'demo' }, alerts);
+  assert.deepEqual(a.map((e) => [e.id, e.title]), [['3', 'high · lodash: Prototype pollution']]);
+  assert.match(eventContext(a[0]), /^Security alert a3 \("high · lodash: Prototype pollution"\) was opened \(repository demo\)/);
+});
+
+test('automations: the new events normalize to a repository, and only a conflict takes a branch', () => {
+  assert.deepEqual(normalizeTrigger({ kind: 'prComment', repo: ' demo ', branch: 'main' }), { kind: 'prComment', repo: 'demo' });
+  assert.deepEqual(normalizeTrigger({ kind: 'securityAlert' }), { kind: 'securityAlert', repo: undefined });
+  assert.deepEqual(normalizeTrigger({ kind: 'mergeConflict', repo: 'demo', branch: 'main' }), { kind: 'mergeConflict', repo: 'demo', branch: 'main' });
+  assert.deepEqual(eventWatches([{ enabled: true, trigger: { kind: 'securityAlert', repo: 'demo' } }], ['demo']), [{ kind: 'securityAlert', repo: 'demo' }]);
 });
 
 test('an edited automation keeps or changes its limit', () => {

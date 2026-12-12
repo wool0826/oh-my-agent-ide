@@ -1,7 +1,7 @@
 // The sidebar's Bots section (T-0317, option A of the T-0316 mock-up): on top of the left sidebar, a row a bot with
 // its state, why its script fails, when it runs next, and a card with its runs today; the rail's Bots button.
 
-import type { Bot, BotWait } from './types';
+import type { Bot, BotWait, Decision } from './types';
 import type { BotState, PlannedRow } from './bots';
 import { runResult, type BotTab, type RunResult } from './botRuns';
 import { daysAhead } from './clockText';
@@ -83,4 +83,17 @@ export function failReason(runs: readonly Pick<WatchRun, 'error' | 'changed'>[] 
   const last = runs?.[0];
   if (!last?.error) return null;
   return { result: runResult(last), times: Math.max(1, fails ?? 1) };
+}
+
+/** A new bot a builder proposed (T-0341): its card's id, the name and repository, and the version to approve. */
+export interface DraftRow { id: string; name: string; repo: string; version: number }
+
+/**
+ * The drafts the sidebar lists under the bots: proposals of a new bot still waiting for an answer, oldest first. A
+ * change to a bot that exists is in that bot's Needs your decision instead.
+ */
+export function draftRows(decisions: readonly Pick<Decision, 'id' | 'status' | 'source' | 'bot'>[]): DraftRow[] {
+  return decisions
+    .filter((d) => d.status === 'pending' && d.source === 'bot' && d.bot && !d.bot.botId)
+    .map((d) => ({ id: d.id, name: d.bot!.name, repo: d.bot!.repo, version: d.bot!.version }));
 }

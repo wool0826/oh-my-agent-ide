@@ -29,7 +29,7 @@ import { bindQueueDrag, moveTask, queueKeys, queueMenuHtml } from './ui/queue';
 import { bindBoard, boardKeys, pickBoardCol, renderBoard } from './ui/board';
 import { openCardFiles, pickCardFile, trialFromCard } from './ui/botCard';
 import { closeRun, cancelSecret, editSecret, openFolder as openBotFolder, pickFile, pickRun, pickTab, retryRead, rollback, saveSecret, secretKey, setSecretFrom, setRunFilter, setRunView, toggleCompare, trialBot } from './ui/botTabs';
-import { addBotTrigger, botDlgOpen, closeBotDialog, dropBotTrigger, openBot, openBotDialog, openBuilderFor, pickBotRepo, pickBotTemplate, removeBot, renderBots, runBot, saveBot, syncBotSel } from './ui/bots';
+import { addBotTrigger, botDlgOpen, closeBotDialog, dropBotTrigger, openBot, openBotDialog, openBuilderFor, pickBotModel, pickBotRepo, pickBotTemplate, removeBot, renderBots, runBot, saveBot, syncBotSel } from './ui/bots';
 import { copyRequest, leaveRerun, rerun, rerunInComposer, rerunMenuHtml, rerunnable } from './ui/rerun';
 import { closeShot, markBrokenShot, openShot, pickAxis, shotOpen, shotZoomKey, showShot, stepShot, wireShotZoom, zoomShot } from './ui/shotview';
 import { cardKey, keyAnswer } from '../shared/decisionView';
@@ -650,6 +650,7 @@ export async function act(el: HTMLElement, e: Event) {
     case 'bot-dlg-close': closeBotDialog(); break;
     case 'bot-tpl': pickBotTemplate(el.dataset.v); break;
     case 'bot-repo': pickBotRepo(el); break;
+    case 'bot-model': pickBotModel(el); break;
     case 'bot-trig-add': addBotTrigger(el); break;
     case 'bot-trig-x': dropBotTrigger(Number(el.dataset.v)); break;
     case 'bot-save': await saveBot(); break;

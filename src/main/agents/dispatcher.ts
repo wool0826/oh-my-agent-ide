@@ -13,7 +13,7 @@ import { accounts } from '../accounts';
 import { store } from '../store';
 import { automations } from '../automations';
 import { bots } from '../bots';
-import { botHolds, botNotifies, findBot, taskBot, type TaskBot } from '../../shared/bots';
+import { botHolds, botNotifies, botTaskModel, findBot, taskBot, type TaskBot } from '../../shared/bots';
 import { lastBuilder, withBuilderRules } from '../../shared/botBuild';
 import { autoLimits, awayCardNote, awayNote } from '../../shared/awayMode';
 import { pollAutomationEvents } from '../prmonitor';
@@ -225,7 +225,9 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
   const s = loadSettings();
   const models = cachedModels().models;
   if (a.model_id && !knownModel(models, a.model_id)) throw new Error(`No model ${a.model_id}. Pass an id list_accounts lists: ${models.map((m) => m.id).join(', ')}.`);
-  let model = a.model_id ?? (a.model === 'fable' ? s.designModel : s.workerModel);
+  // A bot's task runs on the bot's model when it has one (T-0341); a model the Dispatcher names (or design) still wins.
+  const botModel = a.bot_id && a.model !== 'fable' ? botTaskModel(bots.get(a.bot_id), a.role, (id) => knownModel(models, id)) : null;
+  let model = a.model_id ?? botModel ?? (a.model === 'fable' ? s.designModel : s.workerModel);
   // A bot that plans first (T-0317) has every task it makes plan first. A builder writes its draft before anything
   // runs, and its dry run and proposal ask the user anyway (T-0321).
   const botPlans = a.role !== 'bot-builder' && a.bot_id ? bots.get(a.bot_id)?.permission === 'plan' : false;
@@ -542,16 +544,16 @@ export function boardTools(d: Dispatcher) {
           return fail(`Could not start the comparison: ${(e as Error).message}`);
         }
       }),
-      tool('create_automation', 'Set up work that starts by itself: on a schedule (daily, weekly, every N hours) or on a GitHub event (a PR merged or opened, CI failing, a review requested from the user, an issue with a label). When it fires you get its prompt as a message starting with "[Automation: title]", with what set it off, and handle it like any request. Use it when the user asks for something to happen regularly or when something happens on GitHub.', {
+      tool('create_automation', 'Set up work that starts by itself: on a schedule (daily, weekly, every N hours) or on a GitHub event (a PR merged or opened, CI failing, a review requested from the user, an issue with a label, a new comment on a PR, a PR in merge conflict, a security alert). When it fires you get its prompt as a message starting with "[Automation: title]", with what set it off, and handle it like any request. Use it when the user asks for something to happen regularly or when something happens on GitHub.', {
         prompt: z.string().describe('What to do each time, written so it stands on its own.'),
         title: z.string().optional().describe('Short name for the list.'),
-        trigger: z.enum(['daily', 'weekly', 'every', 'merged', 'ciFailed', 'prOpened', 'reviewRequested', 'issueLabel']),
+        trigger: z.enum(['daily', 'weekly', 'every', 'merged', 'ciFailed', 'prOpened', 'reviewRequested', 'issueLabel', 'prComment', 'mergeConflict', 'securityAlert']),
         time: z.string().optional().describe('For daily and weekly: local time of day as HH:MM. Default 09:00.'),
         weekdays_only: z.boolean().optional().describe('For daily: skip Saturday and Sunday.'),
         day: z.number().int().min(0).max(6).optional().describe('For weekly: 0 Sunday to 6 Saturday. Default 1 (Monday).'),
         hours: z.number().int().min(1).max(24).optional().describe('For every: the hours between runs.'),
         repo: z.string().optional().describe('For events: the registered repository to watch. Omit for all of them.'),
-        branch: z.string().optional().describe('For merged, ciFailed and prOpened: the branch (the PR base, or the branch CI ran on). Omit for any.'),
+        branch: z.string().optional().describe('For merged, ciFailed, prOpened and mergeConflict: the branch (the PR base, or the branch CI ran on). Omit for any.'),
         label: z.string().optional().describe('For issueLabel: the label.'),
         max_per_day: z.number().int().min(1).max(24).optional().describe('At most this many runs a day. Default 3 for events, none for schedules.'),
       }, async (a) => {

@@ -173,8 +173,9 @@ class BotWatches {
   }
 
   /**
-   * Makes `dir`'s package the bot's next approved version: copied to bots/<name>/v<N+1>, its hash kept, and run at
-   * the next tick. The output is compared afresh (its first run sets the base); the day's analyses still count.
+   * Makes `dir`'s package the bot's next approved version: copied to bots/<name>/v<N+1>, its hash kept, and run once
+   * right after (T-0341) so its first run sets the base now, not at the next tick. It waits like any due run for a
+   * free slot, a secret with no value or a paused bot (dueWatches). The day's analyses still count.
    */
   install(id: string, dir: string): BotWatch {
     const b = (store.data.bots ?? []).find((x) => x.id === id);
@@ -200,6 +201,8 @@ class BotWatches {
     b.watch = { ...b.watch, version, sha256, nextRunAt: at, baseHash: null, fails: 0, blocked: false, pending: false };
     this.syncMissing(b, pkg.manifest.secrets);
     store.changed();
+    // After the caller is done with the bot (a new one gets its id on the card first).
+    setImmediate(() => this.tick());
     return b.watch;
   }
 

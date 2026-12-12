@@ -4,18 +4,19 @@
 import { BOT_TEMPLATES, TEMPLATE_IDS, botAutos, botCounts, botHome, botMemoryFile, botState, freeBotName, templateTriggers, withRepo, defaultTrigger, type BotHome, type BotState, type BotTrigger } from '../../shared/bots';
 import { EVENT_CHOICES, SCHEDULE_CHOICES, isEventKind, type TriggerChoice } from '../../shared/automations';
 import { askLine } from '../../shared/workerState';
-import type { Bot, BotPermission, BotTemplateId, Task } from '../../shared/types';
+import type { Bot, BotPermission, BotTemplateId, ModelList, Task } from '../../shared/types';
 import type { Key } from '../../shared/i18n';
-import { $, agoText, esc, ic, keepFocus, locale, modelLabel, prNum, S, sym, t, taskLabel, toast, tryCall, ui } from './core';
+import { $, agoText, call, esc, ic, keepFocus, locale, modelLabel, prNum, S, sym, t, taskLabel, toast, tryCall, ui } from './core';
 import { autoChip, runWords, triggerLabel, TRIG_ICON } from './chat';
 import { closePop, openPop, pop, type Opt } from './controls';
 import { dlgHead, tile } from './popup';
 import { layerClose, layerOpen } from './layer';
-import { segc, syncSegs } from './settings';
+import { modelOpts, segc, syncSegs } from './settings';
 import { go } from './history';
 import { RUNS_SHOWN, forgetSure, keepTyping, knownMax, resultWord, sideRuns, tabsHtml } from './botTabs';
 import { lastRun, shownTab, stateMark } from '../../shared/botRuns';
-import { botsBadge, failReason, landingTab, limitWait, minutesUntil, nextRun, runsToday, sideOrder, sideRows, worstState } from '../../shared/botSide';
+import { botsBadge, draftRows, failReason, landingTab, limitWait, minutesUntil, nextRun, runsToday, sideOrder, sideRows, worstState, type DraftRow } from '../../shared/botSide';
+import { builderAt } from '../../shared/botBuild';
 import { analysesToday, type WatchRun } from '../../shared/botWatch';
 import { clockText, fullClockText } from '../../shared/clockText';
 import { budgetLabel, memoryBudget, overBudget } from '../../shared/memoryBudget';
@@ -108,6 +109,17 @@ function sideRow(x: Home, sel: boolean) {
   return `<div class="row split bot-row${sel ? ' sel' : ''}" data-id="${id}" data-tip-card="bot:${id}"><button type="button" class="row-main" data-action="bot-open" data-id="${id}" data-v="${landingTab(state, bot)}"${sel ? ' aria-current="true"' : ''}>${sideDot(state)}<span class="t"><b>${esc(bot.name)}</b><small${tone}>${esc(small)}</small></span>${stateIcon(state)}${needsBadge(x.home.needs.length)}${when}</button><span class="row-acts">${run}${pause}</span></div>`;
 }
 
+/** A new bot a builder proposed (T-0341): its row opens the approval card. `side`: the sidebar's, else the Bots view list's. */
+function draftRow(x: DraftRow, side: boolean) {
+  const id = esc(x.id);
+  const t1 = `<span class="t"><b>${esc(x.name)}</b><small>${esc(`${x.repo} · ${t('bot.side.toApprove', { v: x.version })}`)}</small></span>`;
+  const label = esc(t('bot.side.draft'));
+  const mark = `<span class="bmark warn" role="img" aria-label="${label}" data-tip="${label}">${sym('s-pencil')}</span>`;
+  return side
+    ? `<div class="row split bot-row bot-draft" data-id="${id}"><button type="button" class="row-main" data-action="goto-decision" data-id="${id}"><span class="bdot k-ask off" aria-hidden="true"></span>${t1}${mark}</button></div>`
+    : `<div tabindex="0" role="button" class="row bot-row bot-draft" data-action="goto-decision" data-id="${id}"><span class="bdot k-ask off" aria-hidden="true"></span>${t1}${mark}</div>`;
+}
+
 /**
  * The sidebar's Bots section, the first one: a row a bot, trouble first, at most SIDE_ROWS and then one row that
  * opens the Bots view. Folded, its heading keeps a dot a bot; with no bot, New bot.
@@ -120,12 +132,14 @@ export function botsSideHtml(draw: () => void) {
   const disc = all.length ? `<button type="button" class="disc" data-action="bots-fold" aria-expanded="${!fold}" aria-label="${t(fold ? 'bot.side.unfold' : 'bot.side.fold')}" data-tip="${t(fold ? 'bot.side.unfold' : 'bot.side.fold')}"><svg aria-hidden="true"><use href="#s-chev"/></svg></button>` : '';
   const dots = fold ? `<span class="bot-fdots" aria-hidden="true">${all.map((x) => sideDot(x.state)).join('')}</span>` : '';
   const head = `<h4 aria-level="3">${t('nav.bots')}<span class="sec-n">${all.length}</span>${dots}<span class="bot-hacts">${plus}${disc}</span></h4>`;
+  // Drafts of new bots (T-0341) under the bots, kept while the section is folded away with them.
+  const drafts = fold ? '' : draftRows(S!.decisions).map((x) => draftRow(x, true)).join('');
   let body = '';
-  if (!all.length) body = `<div class="bot-empty"><span>${t('bot.empty')}</span><button type="button" class="btn btn-sm" data-action="bot-new">${sym('s-plus')}<span>${t('bot.new')}</span></button></div>`;
+  if (!all.length) body = `${drafts}<div class="bot-empty"><span>${t('bot.empty')}</span><button type="button" class="btn btn-sm" data-action="bot-new">${sym('s-plus')}<span>${t('bot.new')}</span></button></div>`;
   else if (!fold) {
     const on = ui.view === 'bots';
     const { shown, more } = sideRows(all);
-    body = shown.map((x) => sideRow(x, on && x.bot.id === ui.botSel)).join('')
+    body = shown.map((x) => sideRow(x, on && x.bot.id === ui.botSel)).join('') + drafts
       + (more ? `<div tabindex="0" role="button" class="row bot-more" data-action="bots-view"><span class="t"><small>${t('bot.side.more', { n: more })}</small></span></div>` : '');
   }
   return `<section class="side-sec" id="side-sec-bots" data-sec="bots">${head}${body}</section>`;
@@ -223,6 +237,15 @@ function lastChip(bot: Bot) {
   return `<button type="button" class="bh-trig bh-last" ${act} data-tip="${esc(fullClockText(r.at, { locale: locale() }))}"><span class="achip">${sym(r.ok ? 'e-check' : 'e-failed')}<span>${esc(t('bot.last', { t: when, r: word }))}</span></span></button>`;
 }
 
+/** "v2 · W-03" (T-0341): a builder at work on the bot, the version it makes; it opens the builder's Worker, or its task while queued. */
+function builderChip(bot: Bot) {
+  const b = builderAt(bot, S!.tasks);
+  if (!b) return '';
+  const x = b.task;
+  const act = x.workerId ? `data-action="open-worker" data-id="${esc(x.workerId)}"` : `data-action="open-queued" data-id="${esc(x.id)}"`;
+  return `<button type="button" class="bh-trig bh-build" ${act} data-tip="${esc(x.title)}"><span class="achip ev">${sym('s-sparkle')}<span>${esc(`v${b.version} · ${x.workerId ?? x.id}`)}</span></span></button>`;
+}
+
 function section(id: string, title: string, kind: string, rows: string[]) {
   return `<section class="bh-sec" data-sec="${id}" aria-labelledby="bh-sec-${id}"><h3 id="bh-sec-${id}">${ic(kind)}<span>${esc(title)}</span><small>${rows.length}</small></h3>${rows.length ? `<div class="bh-rows">${rows.join('')}</div>` : `<div class="bh-none">${t('none')}</div>`}</section>`;
 }
@@ -231,14 +254,15 @@ function homeHtml(x: { bot: Bot; home: BotHome; state: BotState }) {
   const s = S!;
   const { bot, home } = x;
   const autos = botAutos(bot, s.automations);
-  const sub = [bot.repo, modelLabel(s.settings.dispatcherModel), t(`bot.perm.${bot.permission}` as Key)].join(' · ');
+  const sub = [bot.repo, modelLabel(bot.model || s.settings.workerModel), t(`bot.perm.${bot.permission}` as Key)].join(' · ');
   const pause = bot.paused ? iconBtn('bot-pause', 's-play', t('bot.resume'), ` data-id="${esc(bot.id)}" data-v="0"`) : iconBtn('bot-pause', 'e-pause', t('bot.pause'), ` data-id="${esc(bot.id)}" data-v="1"`);
   const head = `<header class="bh-head"><span class="bh-ico">${sym('s-bot')}</span><span class="bh-t"><b id="bh-name" role="heading" aria-level="2">${esc(bot.name)}</b><small>${esc(sub)}</small></span>
     <span class="pill bh-st" data-st="${x.state}"${x.state === 'setup' ? ' data-tone="warning"' : ''}>${dot(x.state)}${esc(stateText(bot, x.state))}</span><span class="gap"></span>
     ${iconBtn('bot-run', 's-bolt', t('bot.runNow'), ` data-id="${esc(bot.id)}"${autos.length || bot.watch ? '' : ' disabled'}`)}${pause}${iconBtn('bot-edit', 's-gear', t('bot.settings'), ` data-id="${esc(bot.id)}"`)}</header>`;
   const last = lastChip(bot);
-  const trigs = autos.length || last
-    ? autos.map((a) => `<button type="button" class="bh-trig${a.enabled ? '' : ' off'}" data-action="bot-auto" data-id="${esc(a.id)}" data-tip="${esc(a.prompt)}">${autoChip(a)}</button>`).join('') + last
+  const build = builderChip(bot);
+  const trigs = autos.length || last || build
+    ? autos.map((a) => `<button type="button" class="bh-trig${a.enabled ? '' : ' off'}" data-action="bot-auto" data-id="${esc(a.id)}" data-tip="${esc(a.prompt)}">${autoChip(a)}</button>`).join('') + last + build
     : `<span class="bh-none">${t('bot.noTriggers')}</span>`;
   // A secret without a value (T-0339): set from here, in the Script tab.
   const setup = (bot.watch?.missing ?? []).map((n) => {
@@ -263,7 +287,7 @@ function homeHtml(x: { bot: Bot; home: BotHome; state: BotState }) {
   const overview = `<div class="bh-trigs">${trigs}</div>
     <div class="bh-secs">${section('needs', t('ins.decisions'), 'ask', needs)}${section('waiting', t('bot.sec.waiting'), 'wait', waiting)}${section('progress', t('bot.sec.progress'), 'run', progress)}${section('planned', t('bot.sec.planned'), 'idle', planned)}</div>${foot}`;
   // A script's other tabs keep its last run under the header (T-0339); the overview has it among the triggers.
-  const above = bot.watch && last && shownTab(bot, ui.botTab) !== 'overview' ? `<div class="bh-trigs">${last}</div>` : '';
+  const above = bot.watch && (last || build) && shownTab(bot, ui.botTab) !== 'overview' ? `<div class="bh-trigs">${last}${build}</div>` : '';
   return `<section class="bot-home" aria-labelledby="bh-name">${head}${above}${tabsHtml(bot, overview, redrawBots)}</section>`;
 }
 
@@ -303,7 +327,7 @@ export function renderBots() {
   const sel = all.find((x) => x.bot.id === ui.botSel) ?? all[0];
   const plus = `<button type="button" class="btn btn-icon btn-sm btn-ghost" data-action="bot-new" aria-label="${esc(t('bot.new'))}" data-tip="${esc(t('bot.new'))}">${sym('s-plus')}</button>`;
   const html = `<div class="bots"><nav class="bot-list" aria-labelledby="bl-h"><div class="bl-h"><b id="bl-h" role="heading" aria-level="1">${t('nav.bots')}</b><small>${all.length}</small><span class="gap"></span>${plus}</div>
-    <div class="bl-rows">${all.map((x) => botRow(x, x.bot.id === sel.bot.id)).join('')}</div></nav>${homeHtml(sel)}</div>`;
+    <div class="bl-rows">${all.map((x) => botRow(x, x.bot.id === sel.bot.id)).join('')}${draftRows(S!.decisions).map((x) => draftRow(x, false)).join('')}</div></nav>${homeHtml(sel)}</div>`;
   // Nothing changed: nothing is written, so a selection, a scroll and what is typed stay as they are.
   if (html === lastHtml && main.firstElementChild) return;
   const scrolled = SCROLLERS.map((q) => [...main.querySelectorAll<HTMLElement>(q)].map((el) => [el.scrollTop, el.scrollLeft] as const));
@@ -336,6 +360,8 @@ interface Dlg {
   repo: string;
   job: string;
   permission: BotPermission;
+  /** The model its tasks run on (T-0341); '' for the settings' Worker model. */
+  model: string;
   telegram: boolean;
   triggers: (BotTrigger & { id?: string })[];
   sure: boolean;
@@ -359,13 +385,13 @@ export function openBotDialog(id: string | null) {
   const b = id ? S!.bots.find((x) => x.id === id) : null;
   if (b) {
     dlg = {
-      id: b.id, template: b.template, builder: false, request: '', fix: null, name: b.name, repo: b.repo, job: b.job, permission: b.permission, telegram: b.telegram, sure: false, err: '', busy: false,
+      id: b.id, template: b.template, builder: false, request: '', fix: null, name: b.name, repo: b.repo, job: b.job, permission: b.permission, model: b.model ?? '', telegram: b.telegram, sure: false, err: '', busy: false,
       triggers: botAutos(b, S!.automations).map((a) => ({ id: a.id, trigger: a.trigger, prompt: a.prompt, maxPerDay: a.maxPerDay ?? null })),
     };
   } else {
     const repo = (ui.repoSel && repoNames().includes(ui.repoSel) ? ui.repoSel : repoNames()[0]) ?? '';
     const tpl = BOT_TEMPLATES.ciWatch;
-    dlg = { id: null, template: 'ciWatch', builder: false, request: '', fix: null, name: freeBotName(tpl.name, S!.bots), repo, job: tpl.job, permission: tpl.permission, telegram: true, triggers: templateTriggers('ciWatch', repo), sure: false, err: '', busy: false };
+    dlg = { id: null, template: 'ciWatch', builder: false, request: '', fix: null, name: freeBotName(tpl.name, S!.bots), repo, job: tpl.job, permission: tpl.permission, model: '', telegram: true, triggers: templateTriggers('ciWatch', repo), sure: false, err: '', busy: false };
   }
   showDialog(b ? '#bd-job' : '#bd-name');
 }
@@ -375,7 +401,7 @@ export function openBuilderFor(id: string) {
   if (!$('#dlg').hidden) return;
   const b = S!.bots.find((x) => x.id === id);
   if (!b) return;
-  dlg = { id: null, template: b.template, builder: true, request: '', fix: b.id, name: b.name, repo: b.repo, job: b.job, permission: b.permission, telegram: b.telegram, triggers: [], sure: false, err: '', busy: false };
+  dlg = { id: null, template: b.template, builder: true, request: '', fix: b.id, name: b.name, repo: b.repo, job: b.job, permission: b.permission, model: b.model ?? '', telegram: b.telegram, triggers: [], sure: false, err: '', busy: false };
   showDialog('#bd-req');
 }
 
@@ -431,6 +457,7 @@ export function renderBotDialog() {
   const add = `<button type="button" class="btn btn-icon btn-sm" data-action="bot-trig-add" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(t('bot.addTrigger'))}" data-tip="${esc(t('bot.addTrigger'))}">${sym('s-plus')}</button>`;
   const trigs = `<span class="bd-l">${t('bot.triggers')}</span><div class="bd-trigs">${d.triggers.map(trigChip).join('')}${add}</div>`;
   const perm = `<span class="bd-l">${t('bot.permission')}</span><span class="bd-v">${segc('bd-perm', d.permission, [{ value: 'auto', label: t('bot.perm.auto') }, { value: 'plan', label: t('bot.perm.plan') }], t('bot.permission'))}</span>`;
+  const model = `<span class="bd-l">${t('bot.model')}</span><span class="bd-v"><button type="button" class="dd-btn" data-action="bot-model" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(t('bot.model'))}">${sym('s-cpu')}<span>${esc(d.model ? modelLabel(d.model) : t('bot.model.default'))}</span>${sym('s-updown')}</button></span>`;
   const tg = `<label class="bd-l" for="bd-tg">${t('bot.telegram')}</label><span class="bd-v"><input class="switch" id="bd-tg" type="checkbox"${d.telegram ? ' checked' : ''}></span>`;
   const err = d.err ? `<div class="bd-err" role="alert">${sym('s-alert')}<span>${esc(d.err)}</span></div>` : '';
   const remove = isNew ? '' : `<button type="button" class="btn btn-danger${d.sure ? ' sure' : ''}" data-action="bot-remove">${t(d.sure ? 'bot.removeSure' : 'bot.remove')}</button>`;
@@ -441,14 +468,16 @@ export function renderBotDialog() {
   root.innerHTML = `<div class="dlg-back" data-action="bot-dlg-close"></div>
   <div class="dlg bot-dlg" role="dialog" aria-modal="true" aria-labelledby="bdlg-t">
     ${dlgHead({ id: 'bdlg-t', title: d.fix ? `${d.name} · ${t('bot.fix')}` : isNew ? t('bot.new') : d.name, lead: tile(d.fix ? 's-sparkle' : 's-bot', 'acc'), close: 'bot-dlg-close' })}
-    <div class="pp-bd"><div class="bd-form">${tpls}${d.builder ? `${repo}${request}` : `${name}${repo}${job}${trigs}${perm}${tg}`}</div>${err}</div>
+    <div class="pp-bd"><div class="bd-form">${tpls}${d.builder ? `${repo}${request}` : `${name}${repo}${job}${trigs}${perm}${model}${tg}`}</div>${err}</div>
     <footer class="pp-ft dlg-btns">${remove}<span class="gap"></span><button type="button" class="btn" data-action="bot-dlg-close">${t('cancel')}</button><button type="button" class="btn btn-primary" data-action="bot-save"${d.busy ? ' disabled' : ''}>${t(d.fix ? 'send' : isNew ? 'bot.create' : 'save')}</button></footer>
   </div>`;
   syncSegs(root);
   if (top) root.querySelector('.bot-dlg .pp-bd')!.scrollTop = top;
 }
 
-const TPL_ICON: Record<Exclude<BotTemplateId, 'custom'>, string> = { ciWatch: 'e-ci', prReview: 's-pr', release: 's-merge', issueTriage: 's-box' };
+const TPL_ICON: Record<Exclude<BotTemplateId, 'custom'>, string> = {
+  ciWatch: 'e-ci', prReview: 's-pr', release: 's-merge', issueTriage: 's-box', deps: 's-refresh', security: 's-lock', docs: 's-doc', stalePrs: 'e-clock', digest: 'e-bubble',
+};
 
 /** Draws the dialog again with what was typed, the focus back on the control that had it. */
 function redraw(focus?: string) {
@@ -496,6 +525,32 @@ export function pickBotRepo(btn: HTMLElement) {
   }, 200);
 }
 
+/** The Model row (T-0341): Default (the settings' Worker model), then the accounts' models. */
+export function pickBotModel(btn: HTMLElement) {
+  if (!dlg) return;
+  if (pop.owner === btn) { closePop(); return; }
+  readFields();
+  const open = () => {
+    if (!dlg) return;
+    const opts: Opt[] = [{ value: '', label: t('bot.model.default'), sub: modelLabel(S!.settings.workerModel) }, ...modelOpts(dlg.model)];
+    openPop(btn, opts, dlg.model, (v) => {
+      if (!dlg) return;
+      dlg.model = v;
+      redraw('[data-action="bot-model"]');
+    }, 200);
+  };
+  // The list is read once a session; until then the menu offers the usual models.
+  if (!ui.models.models.length) {
+    void call<ModelList>('models:list', 'cached').then((r) => {
+      if (!r?.models.length || ui.models.models.length) return;
+      ui.models = r;
+      // A menu still open on the usual models shows the read list instead.
+      if (pop.owner === btn) { closePop(); open(); }
+    });
+  }
+  open();
+}
+
 export function addBotTrigger(btn: HTMLElement) {
   if (!dlg) return;
   if (pop.owner === btn) { closePop(); return; }
@@ -522,7 +577,7 @@ export async function saveBot() {
   readFields();
   if (d.builder) return buildFromDialog(d);
   d.busy = true;
-  const input = { name: d.name, repo: d.repo, job: d.job, permission: d.permission, telegram: d.telegram, template: d.template, triggers: d.triggers };
+  const input = { name: d.name, repo: d.repo, job: d.job, permission: d.permission, model: d.model || null, telegram: d.telegram, template: d.template, triggers: d.triggers };
   const r = d.id ? await tryCall<Bot>('bot:update', d.id, input) : await tryCall<Bot>('bot:add', input);
   if (dlg !== d) return;
   d.busy = false;

@@ -102,6 +102,64 @@ flow('a bot made from a template has its home, its sidebar row, its automations 
   await waitFor(() => !fs.existsSync(path.join(memBots, 'release.md')) && fs.readdirSync(memBots).some((n) => /^release\.\d{4}-\d{2}-\d{2}\.md$/.test(n)), 'the memory file kept under a dated name');
 });
 
+flow('the new-bot dialog has the new templates, the PR comment, merge conflict and security alert triggers, and a model its tasks run on (T-0341)', { repos: ['demo'] }, async (app) => {
+  await app.click('#views [data-v="bots"]');
+  await app.click('#bots-main [data-action="bot-new"]');
+  await app.until("!!document.querySelector('#dlg .bd-tpl[data-v=\"builder\"]')", 'the dialog');
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#dlg .bd-tpl')].map((b) => b.dataset.v);"),
+    ['ciWatch', 'prReview', 'release', 'issueTriage', 'deps', 'security', 'docs', 'stalePrs', 'digest', 'custom', 'builder']);
+  // Security check fills in its name, its Security alert trigger and Plan first.
+  await app.click('#dlg .bd-tpl[data-v="security"]');
+  await app.until("document.getElementById('bd-name').value === 'security' && document.querySelectorAll('#dlg .bd-trig').length === 1 && document.querySelector('#dlg .bd-trig').textContent.includes('Security alert') && document.getElementById('bd-perm').value === 'plan'", 'the Security check template filled in');
+  // The trigger menu offers the three new events; Merge conflict is added.
+  await app.click('#dlg [data-action="bot-trig-add"]');
+  await app.until("['prComment', 'mergeConflict', 'securityAlert'].every((k) => !!document.querySelector('.menu.pop [data-v=\"' + k + '\"]'))", 'the new events in the trigger menu');
+  await app.click('.menu.pop [data-v="mergeConflict"]');
+  await app.until("document.querySelectorAll('#dlg .bd-trig').length === 2", 'two triggers');
+  // The Model row starts on Default; a model from its menu is kept.
+  assert.equal(await app.evaluate("document.querySelector('#dlg [data-action=\"bot-model\"]').textContent"), 'Default');
+  await app.click('#dlg [data-action="bot-model"]');
+  await app.until("document.querySelectorAll('.menu.pop [data-v]').length >= 2", 'the model menu');
+  const model = await app.evaluate("return document.querySelectorAll('.menu.pop [data-v]')[1].dataset.v;");
+  assert.ok(model);
+  await app.click(`.menu.pop [data-v="${model}"]`);
+  await app.until("document.querySelector('#dlg [data-action=\"bot-model\"]').textContent !== 'Default'", 'the model picked');
+  const label = await app.evaluate("document.querySelector('#dlg [data-action=\"bot-model\"]').textContent");
+  // In a narrow window the dialog's rows stay inside it.
+  await app.size(900, 700);
+  await app.until("const d = document.querySelector('#dlg .bot-dlg'); return document.documentElement.scrollWidth <= innerWidth && d.scrollWidth <= d.clientWidth && d.getBoundingClientRect().right <= innerWidth;", 'the dialog fits a narrow window');
+  await app.click('#dlg [data-action="bot-save"]');
+  await app.until("document.getElementById('dlg').hidden && document.querySelector('#bh-name')?.textContent === 'security'", 'the bot home');
+  let s = await state(app);
+  const bot = s.bots[0];
+  assert.deepEqual([bot.template, bot.permission, bot.model], ['security', 'plan', model]);
+  assert.deepEqual(s.automations.filter((a) => a.botId === bot.id).map((a) => [a.trigger.kind, a.trigger.repo]), [['securityAlert', 'demo'], ['mergeConflict', 'demo']]);
+  // Its home names the bot's model.
+  assert.equal(await app.evaluate("document.querySelector('#bots-main .bh-head small').textContent"), `demo · ${label} · Plan first`);
+  // Back on Default, the bot has no model of its own.
+  await app.click('#bots-main [data-action="bot-edit"]');
+  await app.until(`document.querySelector('#dlg [data-action="bot-model"]')?.textContent === ${JSON.stringify(label)}`, 'the settings with the model');
+  await app.click('#dlg [data-action="bot-model"]');
+  await app.until("!!document.querySelector('.menu.pop [data-v=\"\"]')", 'the model menu');
+  await app.click('.menu.pop [data-v=""]');
+  await app.until("document.querySelector('#dlg [data-action=\"bot-model\"]').textContent === 'Default'", 'Default picked');
+  await app.click('#dlg [data-action="bot-save"]');
+  await app.until("document.getElementById('dlg').hidden", 'the dialog closed');
+  assert.equal((await state(app)).bots[0].model, null);
+
+  // A bot with a model has its tasks run on it.
+  const job = 'Check.\n@fake task demo Check the docs\n@@fake result Done.';
+  await app.evaluate(`await window.ide.call('bot:add', { name: 'docs', repo: 'demo', job: ${JSON.stringify(job)}, permission: 'auto', telegram: false, template: 'docs', model: ${JSON.stringify(model)}, triggers: [{ trigger: { kind: 'weekly', day: 5, time: '10:00' }, prompt: 'Check the docs.', maxPerDay: null }] }); return 1;`);
+  s = await state(app);
+  const docs = s.bots.find((b) => b.name === 'docs');
+  assert.equal(docs.model, model);
+  await app.evaluate(`await window.ide.call('bot:run', ${JSON.stringify(docs.id)}); return 1;`);
+  await app.until(`window.ide.call('state').then((s) => s.tasks.some((x) => x.botId === ${JSON.stringify(docs.id)} && x.title === 'Check the docs' && !!x.workerId))`, 'the bot\'s task on a Worker');
+  s = await state(app);
+  const task = s.tasks.find((x) => x.botId === docs.id);
+  assert.equal(s.workers.find((w) => w.id === task.workerId).model, model);
+});
+
 flow('a bot\'s trigger hands work to a Worker as the bot, its card is in Needs your decision, and a paused bot does not fire', { repos: ['demo'], settings: { maxWorkers: 1 } }, async (app) => {
   const job = 'Fix what breaks.\n@fake task demo Fix the flaky test\n@@fake permission npm install\n@@fake result Fixed.';
   await app.evaluate(`await window.ide.call('bot:add', { name: 'ci-watch', repo: 'demo', job: ${JSON.stringify(job)}, permission: 'auto', telegram: false, template: 'ciWatch', triggers: [{ trigger: { kind: 'daily', time: '09:00', weekdays: false }, prompt: 'Look at CI.', maxPerDay: null }] }); return 1;`);
@@ -400,6 +458,31 @@ flow('the new-bot dialog\'s Builder asks for a request and hands it to a Worker 
   assert.equal((await state(app)).bots.length, 0);
 });
 
+flow('a new bot\'s proposal is a draft row until it is approved, an approved script runs at once, and a builder at work shows its version and Worker on the bot (T-0341)', { repos: ['demo'] }, async (app) => {
+  const call = (ch, ...args) => app.evaluate(`return await window.ide.call(${[ch, ...args].map((x) => JSON.stringify(x)).join(', ')});`);
+  await call('e2e:botPropose', packIn(app, 'draft', { script: 'collect.js', every: 15 }, "console.log(JSON.stringify({ up: true }));\n"), { name: 'status', repo: 'demo', job: 'Watch the status page.' });
+  // The sidebar lists the draft with its repository and the version to approve.
+  await app.until("const r = document.querySelector('#side-sec-bots .bot-draft'); return r?.querySelector('b')?.textContent === 'status' && r.querySelector('small')?.textContent === 'demo · v1 to approve';", 'the draft row in the sidebar');
+  assert.equal(await app.evaluate("return document.querySelectorAll('#side-sec-bots .bot-draft .bmark[aria-label]').length;"), 1);
+  // It goes to the card.
+  await app.click('#side-sec-bots .bot-draft .row-main');
+  await app.until(`document.querySelector('#views [data-v="chat"]').getAttribute('aria-selected') === 'true' && !!document.querySelector('${CARD}')`, 'the card in the chat');
+  // Approved: the row is the bot's, and its script has run once, so later runs compare with it.
+  const approvedAt = Date.now();
+  await app.click(`${CARD} [data-action="answer"][data-val="allow"]`);
+  await app.until("!document.querySelector('#side-sec-bots .bot-draft') && document.querySelector('#side-sec-bots .bot-row b')?.textContent === 'status'", 'the bot\'s own row');
+  await app.until("window.ide.call('state').then((s) => s.bots.some((b) => b.name === 'status' && !!b.watch?.lastRunAt && !!b.watch.baseHash))", 'the first run right after approval');
+  const bot = (await state(app)).bots.find((b) => b.name === 'status');
+  assert.ok(Date.parse(bot.watch.lastRunAt) - approvedAt < 5000, 'run at once, not at the next tick');
+
+  // A builder changing it: its chip says the version it is writing and its Worker.
+  await call('bot:build', 'Check every 5 minutes.\n@fake wait 20000', 'demo', bot.id);
+  await app.until(`window.ide.call('state').then((s) => s.tasks.some((x) => x.role === 'bot-builder' && x.botId === ${JSON.stringify(bot.id)} && x.status === 'running'))`, 'the builder at work');
+  await app.click('#views [data-v="bots"]');
+  await app.until("/^v2 · W-\\d+$/.test(document.querySelector('#bots-main .bh-build')?.textContent ?? '')", 'the builder chip');
+  assert.equal(await app.evaluate("document.querySelector('#bots-main .bh-build').dataset.action"), 'open-worker');
+});
+
 flow('a bot builder\'s dry run asks on a permission card first and takes only a folder inside its working folder', { repos: ['demo'] }, async (app) => {
   const call = (ch, ...args) => app.evaluate(`return await window.ide.call(${[ch, ...args].map((x) => JSON.stringify(x)).join(', ')});`);
   const req = [
@@ -482,8 +565,9 @@ flow('a bot proposal outlasts a restart, scripts share two slots with Run now, a
   assert.ok(fs.existsSync(path.join(d.bot.dir, 'collect.js')), 'with its staged copy');
   await call('decision:answer', d.id, 'allow');
   await app.until("window.ide.call('state').then((s) => s.bots.some((b) => b.name === 'keep' && b.watch?.version === 1))", 'keep v1 installed');
-  // Off its timer, so only the runs below take the slots.
+  // Approved, it runs once at once (T-0341); then off its timer, so only the runs below take the slots.
   const keepId = (await state(app)).bots.find((b) => b.name === 'keep').id;
+  await app.until(`window.ide.call('bot:runs', ${JSON.stringify(keepId)}).then((r) => r.length > 0)`, 'keep\'s first run right after approval');
   await call('bot:pause', keepId, true);
   // A card that compared with v1 is refused once the bot is at another version.
   assert.match(await call('e2e:botPropose', dir, { bot: 'keep', repo: 'demo', job: 'Watch.' }), /^Proposed keep v2 /);

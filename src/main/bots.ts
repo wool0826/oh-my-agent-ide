@@ -7,7 +7,7 @@ import { t } from './i18n';
 import { log } from './log';
 import { AT_ONCE } from '../shared/botWatch';
 import { nextRun, normalizeTrigger, clampPerDay } from '../shared/automations';
-import { TEMPLATE_IDS, botAutoTitle, botAutos, botHolds, botNameError, botNote, cleanBotName, runNowPlan, withRepo, withRun, type BotTrigger } from '../shared/bots';
+import { TEMPLATE_IDS, botAutoTitle, botAutos, botHolds, botNameError, botNote, cleanBotModel, cleanBotName, runNowPlan, withRepo, withRun, type BotTrigger } from '../shared/bots';
 import type { RunDone } from '../shared/autoRuns';
 import type { Automation, Bot, BotPermission, BotTemplateId } from '../shared/types';
 
@@ -17,6 +17,8 @@ export interface BotInput {
   repo: string;
   job: string;
   permission: BotPermission;
+  /** The model its tasks run on (T-0341); null or left out: the settings' Worker model. */
+  model?: string | null;
   telegram: boolean;
   template?: BotTemplateId;
   triggers: (BotTrigger & { id?: string })[];
@@ -46,6 +48,7 @@ class Bots {
     const b: Bot = {
       id: uid(), name: v.name, repo: v.repo, job: input.job.trim(), permission: v.permission, telegram: input.telegram !== false,
       paused: false, template: TEMPLATE_IDS.includes(input.template as BotTemplateId) ? input.template! : 'custom', createdAt: nowIso(),
+      ...(cleanBotModel(input.model) ? { model: cleanBotModel(input.model) } : {}),
     };
     this.list().push(b);
     for (const x of input.triggers ?? []) this.addTrigger(b, x);
@@ -55,7 +58,7 @@ class Bots {
   }
 
   /**
-   * Its job, repository, permission, phone setting and triggers. The name stays: it names the memory file. A trigger
+   * Its job, repository, permission, model, phone setting and triggers. The name stays: it names the memory file. A trigger
    * not sent any more is removed; a new one is added; one kept keeps its own settings (changed in Automations).
    */
   update(id: string, input: BotInput): Bot {
@@ -63,6 +66,8 @@ class Bots {
     if (!b) throw new Error(t('err.noItem'));
     const v = this.check({ ...input, name: b.name }, b.id);
     Object.assign(b, { repo: v.repo, job: input.job.trim(), permission: v.permission, telegram: input.telegram !== false });
+    // A window from before the Model row sends none: the bot keeps its model.
+    if (input.model !== undefined) b.model = cleanBotModel(input.model);
     const keep = new Set((input.triggers ?? []).map((x) => x.id).filter(Boolean));
     // The events it keeps watch its repository, which may have changed.
     for (const a of botAutos(b, automations.list())) {

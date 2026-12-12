@@ -1,6 +1,6 @@
 // Automations: work the Dispatcher is handed without the user typing it, on a schedule (every day, on weekdays, once a
 // week, every N hours) or on a GitHub event (a PR merged or opened, CI failing, a review asked of the user, an issue
-// labelled), at most a set number of times a day (T-0180, spec 9A).
+// labelled, a PR comment, a PR in conflict, a security alert), at most a set number of times a day (T-0180, spec 9A).
 
 import type { Automation, AutoTrigger, AutoEventKind } from './types';
 
@@ -15,7 +15,7 @@ export function parseTime(text: string): string | null {
 
 /** The trigger menu, in its order: the schedules, then the events. "weekdays" is a daily trigger on weekdays. */
 export const SCHEDULE_CHOICES = ['daily', 'weekdays', 'weekly', 'every'] as const;
-export const EVENT_CHOICES = ['merged', 'ciFailed', 'prOpened', 'reviewRequested', 'issueLabel'] as const;
+export const EVENT_CHOICES = ['merged', 'ciFailed', 'prOpened', 'reviewRequested', 'issueLabel', 'prComment', 'mergeConflict', 'securityAlert'] as const;
 export type TriggerChoice = typeof SCHEDULE_CHOICES[number] | AutoEventKind;
 
 export function isEventKind(kind: string): kind is AutoEventKind {
@@ -28,7 +28,7 @@ export function choiceOf(t: AutoTrigger): TriggerChoice {
 }
 
 /** Events that take a branch (the base of a PR, the branch CI ran on); an issue takes a label instead. */
-export const takesBranch = (kind: string) => kind === 'merged' || kind === 'ciFailed' || kind === 'prOpened';
+export const takesBranch = (kind: string) => kind === 'merged' || kind === 'ciFailed' || kind === 'prOpened' || kind === 'mergeConflict';
 
 /** The limits a day the form offers, and the default for a new automation. */
 export const PER_DAY_MAX = 24;
@@ -68,7 +68,7 @@ export function normalizeTrigger(input: AutoTrigger): AutoTrigger | { error: Tri
     if (!label) return { error: 'badLabel' };
     return { kind: k, repo, label };
   }
-  if (k === 'reviewRequested') return { kind: k, repo };
+  if (k === 'reviewRequested' || k === 'prComment' || k === 'securityAlert') return { kind: k, repo };
   if (k === 'merged' && !repo && !input.branch?.trim()) return { kind: 'merged' };
   return { kind: k, repo, branch: input.branch?.trim() || undefined };
 }
@@ -160,6 +160,8 @@ export interface AutoEvent {
   labels?: string[];
   title?: string;
   url?: string;
+  /** Who wrote a PR comment. */
+  author?: string;
 }
 
 /** Does the event set off this trigger: same kind, and the repository, branch and label it names (none: any). */
@@ -183,6 +185,9 @@ export function eventContext(ev: AutoEvent): string {
     case 'prOpened': return `PR ${what}${title} was opened (${where}).`;
     case 'reviewRequested': return `Your review was requested on PR ${what}${title} (${where}).`;
     case 'issueLabel': return `Issue ${what}${title} has the label ${(ev.labels ?? []).join(', ')} (${where}).`;
+    case 'prComment': return `New PR comment ${what}${ev.author ? ` by @${ev.author}` : ''}${title} (${where}). Read the PR and its comments with gh.`;
+    case 'mergeConflict': return `PR ${what}${title} has a merge conflict with its base (${where}).`;
+    case 'securityAlert': return `Security alert ${what}${title} was opened (${where}). Read it with \`gh api\`.`;
   }
 }
 
@@ -230,13 +235,42 @@ type Json = Record<string, unknown>;
 const arr = (text: string): Json[] => { try { const v = JSON.parse(text); return Array.isArray(v) ? v : []; } catch { return []; } };
 const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
 
+const obj = (v: unknown): Json => (v && typeof v === 'object' ? v as Json : {});
+/** A comment's first line, short enough for the Dispatcher's message. */
+const firstLine = (v: unknown, max = 120) => {
+  const line = (str(v) ?? '').trim().split('\n')[0].replace(/\s+/g, ' ');
+  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
+};
+
 /**
  * GitHub's answer for a watch as events. `gh run list --json databaseId,conclusion,headBranch,displayTitle,url`
  * keeps the failed runs; `gh pr list --json number,title,url,baseRefName` the PRs (`own`: URLs of PRs the app's own
- * Workers opened, left out of "PR opened"); `gh issue list --json number,title,url,labels` the issues.
+ * Workers opened, left out of "PR opened" and "Merge conflict", whose own watch handles them); `gh issue list --json
+ * number,title,url,labels` the issues. PR comments (T-0341) leave out the user's own (`me`), bots' and those on the app's
+ * own PRs (their Workers hear them as review comments); a conflict is new again once the PR's head moved.
  */
-export function parseEvents(w: EventWatch, text: string, own: ReadonlySet<string> = new Set()): AutoEvent[] {
+export function parseEvents(w: EventWatch, text: string, own: ReadonlySet<string> = new Set(), me = ''): AutoEvent[] {
   const rows = arr(text);
+  if (w.kind === 'prComment') {
+    return rows.filter((r) => {
+      const url = str(r.html_url) ?? '';
+      const user = obj(r.user);
+      return r.id != null && /\/pull\/\d+/.test(url) && !own.has(url.replace(/#.*$/, '')) && user.type !== 'Bot' && (!me || str(user.login) !== me);
+    }).map((r) => ({ kind: w.kind, repo: w.repo, id: String(r.id), title: firstLine(r.body), url: str(r.html_url), author: str(obj(r.user).login) }));
+  }
+  if (w.kind === 'mergeConflict') {
+    return rows.filter((r) => r.number != null && r.mergeable === 'CONFLICTING' && !own.has(str(r.url) ?? ''))
+      .map((r) => ({ kind: w.kind, repo: w.repo, id: `${r.number}@${(str(r.headRefOid) ?? '').slice(0, 12)}`, branch: str(r.baseRefName), title: str(r.title), url: str(r.url) }));
+  }
+  if (w.kind === 'securityAlert') {
+    return rows.filter((r) => r.number != null && (r.state === undefined || r.state === 'open')).map((r) => {
+      const sev = str(obj(r.security_vulnerability).severity) ?? str(obj(r.security_advisory).severity);
+      const pkg = str(obj(obj(r.dependency).package).name);
+      const what = [sev, pkg].filter(Boolean).join(' · ');
+      const summary = str(obj(r.security_advisory).summary);
+      return { kind: w.kind, repo: w.repo, id: String(r.number), title: [what, summary].filter(Boolean).join(': ') || undefined, url: str(r.html_url) };
+    });
+  }
   if (w.kind === 'ciFailed') {
     return rows.filter((r) => r.conclusion === 'failure' && r.databaseId != null)
       .map((r) => ({ kind: w.kind, repo: w.repo, id: String(r.databaseId), branch: str(r.headBranch), title: str(r.displayTitle), url: str(r.url) }));
@@ -251,12 +285,20 @@ export function parseEvents(w: EventWatch, text: string, own: ReadonlySet<string
     .map((r) => ({ kind: w.kind, repo: w.repo, id: String(r.number), branch: str(r.baseRefName), title: str(r.title), url: str(r.url) }));
 }
 
-/** The `gh` arguments that read a watch (run in the repository; `-R` is added by the caller). */
-export function watchArgs(w: EventWatch): string[] {
+/** Watches that need the signed-in user's login (parseEvents `me`). */
+export const needsLogin = (w: EventWatch) => w.kind === 'prComment';
+
+/** The `gh` arguments that read a watch of the repository `slug` ("owner/name") on `host`. */
+export function watchArgs(w: EventWatch, host: string, slug: string): string[] {
+  const R = ['-R', `${host}/${slug}`];
+  const api = (p: string) => ['api', `repos/${slug}/${p}`, '--hostname', host];
   switch (w.kind) {
-    case 'ciFailed': return ['run', 'list', '--limit', '20', '--json', 'databaseId,conclusion,headBranch,displayTitle,url'];
-    case 'prOpened': return ['pr', 'list', '--state', 'open', '--limit', '30', '--json', 'number,title,url,baseRefName'];
-    case 'reviewRequested': return ['pr', 'list', '--state', 'open', '--search', 'review-requested:@me', '--limit', '30', '--json', 'number,title,url,baseRefName'];
-    case 'issueLabel': return ['issue', 'list', '--state', 'open', '--label', w.label ?? '', '--limit', '30', '--json', 'number,title,url,labels'];
+    case 'ciFailed': return ['run', 'list', '--limit', '20', '--json', 'databaseId,conclusion,headBranch,displayTitle,url', ...R];
+    case 'prOpened': return ['pr', 'list', '--state', 'open', '--limit', '30', '--json', 'number,title,url,baseRefName', ...R];
+    case 'reviewRequested': return ['pr', 'list', '--state', 'open', '--search', 'review-requested:@me', '--limit', '30', '--json', 'number,title,url,baseRefName', ...R];
+    case 'issueLabel': return ['issue', 'list', '--state', 'open', '--label', w.label ?? '', '--limit', '30', '--json', 'number,title,url,labels', ...R];
+    case 'mergeConflict': return ['pr', 'list', '--state', 'open', '--limit', '30', '--json', 'number,title,url,baseRefName,mergeable,headRefOid', ...R];
+    case 'prComment': return api('issues/comments?sort=created&direction=desc&per_page=30');
+    case 'securityAlert': return api('dependabot/alerts?state=open&sort=created&direction=desc&per_page=30');
   }
 }
