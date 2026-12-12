@@ -19,13 +19,21 @@ test('an open task whose Worker sat idle for the stall time, with nothing runnin
 test('busy sessions, running subagents and tasks that wait for someone are not stalled', () => {
   assert.equal(isStalled(w(), task(), { busy: true, background: 0 }, later), false);
   assert.equal(isStalled(w(), task(), { busy: false, background: 2 }, later), false);
-  assert.equal(isStalled(w({ status: 'running' }), task(), idle, later), false);
+  assert.equal(isStalled(w({ status: 'waiting' }), task(), idle, later), false);
+  assert.equal(isStalled(w({ status: 'starting' }), task(), idle, later), false);
   assert.equal(isStalled(w(), task({ status: 'waiting' }), idle, later), false);
   assert.equal(isStalled(w(), task({ status: 'queued' }), idle, later), false);
   assert.equal(isStalled(w(), null, idle, later), false);
   assert.equal(isStalled(w(), task({ planFirst: true }), idle, later), false);
   assert.equal(isStalled(w(), task({ planFirst: true, planApproved: true }), idle, later), true);
   assert.equal(isStalled(w({ request: { text: 'Which repo?', at: '' } }), task(), idle, later), false);
+});
+
+test('a running Worker whose session is not busy, with nothing left in the background, stalls like an idle one (T-0348)', () => {
+  // It waits on the turn its last subagent starts; when none comes, the watchdog catches it.
+  assert.equal(isStalled(w({ status: 'running' }), task(), idle, later - 1), false);
+  assert.equal(isStalled(w({ status: 'running' }), task(), idle, later), true);
+  assert.equal(isStalled(w({ status: 'running' }), task(), { busy: true, background: 0 }, later), false);
 });
 
 test('the stalled flag shows only while the Worker is still idle', () => {

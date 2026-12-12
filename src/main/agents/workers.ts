@@ -351,12 +351,19 @@ export class WorkerManager {
         if (r.internal || r.queued) return;
         results.turnEnded(this, w, r.text, r.isError, !!r.background);
       },
-      // Between turns: the last background task settled without a turn of its own starting (yet), so the Worker is idle.
+      // Between turns: the background work it waited on changed, before a turn of its own started.
       onBackground: () => {
         if (this.sessions.get(w.id)?.busy || w.status !== 'running') return;
         const text = this.pendingText(w);
         // Shells coming and going are not activity: they must not restart the wait before the stall reminder.
         if (text) { w.statusText = text; return store.changed(); }
+        // The last one settled on its running task: Claude Code starts a turn by itself to hear it, and that turn may
+        // think for minutes before it says anything. Still at work until it ends (T-0348); if no turn comes, the
+        // stall watchdog (shared/stall.ts) catches it as it would an idle Worker.
+        if (this.currentTask(w)?.status === 'running') {
+          w.statusText = '';
+          return this.touch(w);
+        }
         w.status = 'idle';
         w.statusText = '';
         this.touch(w);
