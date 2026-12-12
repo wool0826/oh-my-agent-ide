@@ -58,9 +58,9 @@ export interface BotTrigger { trigger: AutoTrigger; prompt: string; maxPerDay: n
 export interface BotTemplate { id: Exclude<BotTemplateId, 'custom'>; name: string; permission: BotPermission; job: string; triggers: BotTrigger[] }
 
 /** The templates in the order the dialog offers them; 'custom' after them starts with no job and no trigger. */
-export const TEMPLATE_IDS: readonly BotTemplateId[] = ['ciWatch', 'prReview', 'release', 'issueTriage', 'custom'];
+export const TEMPLATE_IDS: readonly BotTemplateId[] = ['ciWatch', 'prReview', 'release', 'issueTriage', 'deps', 'security', 'docs', 'stalePrs', 'digest', 'custom'];
 
-const ev = (kind: Extract<AutoTrigger['kind'], 'ciFailed' | 'prOpened' | 'reviewRequested' | 'issueLabel' | 'merged'>, prompt: string, more: { label?: string } = {}): BotTrigger =>
+const ev = (kind: Extract<AutoTrigger['kind'], 'ciFailed' | 'prOpened' | 'reviewRequested' | 'issueLabel' | 'merged' | 'securityAlert'>, prompt: string, more: { label?: string } = {}): BotTrigger =>
   ({ trigger: { kind, ...more }, prompt, maxPerDay: PER_DAY_DEFAULT });
 
 /**
@@ -91,6 +91,32 @@ export const BOT_TEMPLATES: Record<Exclude<BotTemplateId, 'custom'>, BotTemplate
       ev('issueLabel', 'An issue got the label. Triage it.', { label: 'bug' }),
       { trigger: { kind: 'daily', time: '09:00', weekdays: true }, prompt: 'Go over the open issues not triaged yet.', maxPerDay: null },
     ],
+  },
+  // T-0341: five more, on the triggers the app has.
+  deps: {
+    id: 'deps', name: 'deps', permission: 'plan',
+    job: 'Keep the dependencies up to date. Hand it to a Worker as one code task on this repository: find the outdated dependencies with the package manager, update the ones that are safe (patch and minor versions, and major ones whose changelog breaks nothing this code uses), run the tests, and open one PR that lists what was left out and why. Keep in your memory the updates that broke something before.',
+    triggers: [{ trigger: { kind: 'weekly', day: 1, time: '09:00' }, prompt: 'Check the dependencies for updates.', maxPerDay: null }],
+  },
+  security: {
+    id: 'security', name: 'security', permission: 'plan',
+    job: 'Handle security alerts. Hand each one to a Worker as a task of kind other on this repository: read the alert with gh api, check whether this code uses the affected part, and report the risk. When the fix is a dependency update or a small code change, hand it to a Worker as a code task.',
+    triggers: [ev('securityAlert', 'A security alert was opened. Have a Worker assess it, and hand a fix to a Worker if one is needed.')],
+  },
+  docs: {
+    id: 'docs', name: 'docs', permission: 'plan',
+    job: 'Keep the docs in step with the code. Hand it to a Worker as one code task on this repository: read what was merged since the last round with gh, find the README and docs pages it made out of date, and open one PR that fixes them. Change no code. When nothing in the docs needs to change, make no task.',
+    triggers: [{ trigger: { kind: 'weekly', day: 5, time: '10:00' }, prompt: 'Bring the docs up to date with what was merged this week.', maxPerDay: null }],
+  },
+  stalePrs: {
+    id: 'stalePrs', name: 'stale-prs', permission: 'auto',
+    job: 'Keep open PRs moving. Hand it to a Worker as a task of kind other on this repository: list the open PRs with no activity for 7 days with gh, and post one short comment on each that says what it waits for (a review, CI, a conflict, its author). Change no code and close nothing. Keep in your memory the PRs pinged and when, so none is pinged twice in a week.',
+    triggers: [{ trigger: { kind: 'daily', time: '10:00', weekdays: true }, prompt: 'Go over the open PRs that stalled.', maxPerDay: null }],
+  },
+  digest: {
+    id: 'digest', name: 'digest', permission: 'auto',
+    job: 'Write a daily digest of this repository. Hand it to a Worker as a task of kind other on this repository: with gh, collect what was merged, opened and failed in CI in the last day and the issues opened, and report it as a short list. Change no code and post nothing.',
+    triggers: [{ trigger: { kind: 'daily', time: '09:00', weekdays: true }, prompt: 'Write the digest of the last day.', maxPerDay: null }],
   },
 };
 
@@ -129,6 +155,7 @@ export function botAutoTitle(name: string, prompt: string, max = 48): string {
 /** What a "Run now" on a bot's event trigger asks for, by the event it waits for. */
 const RUN_NOW_WHAT: Record<string, string> = {
   prOpened: 'open PRs', reviewRequested: 'open PRs', issueLabel: 'open issues', ciFailed: 'recent CI runs', merged: 'recently merged PRs',
+  prComment: 'recent PR comments', mergeConflict: 'open PRs in conflict', securityAlert: 'open security alerts',
 };
 
 /**
@@ -143,6 +170,21 @@ export function runNowPlan(bot: Pick<Bot, 'id' | 'repo'>, autos: readonly Automa
   if (!mine.length) return null;
   const what = [...new Set(mine.map((a) => RUN_NOW_WHAT[a.trigger.kind]).filter(Boolean))];
   return { auto: mine[0], prompt: `Go over the ${what.join(' and ') || 'open work'} on ${bot.repo} that need your job now.` };
+}
+
+/**
+ * The model a bot's task runs on (T-0341): the bot's own when it has one the accounts still offer (`known`), else
+ * none and the settings decide. A builder task is the builder's, not the bot's work.
+ */
+export function botTaskModel(bot: Pick<Bot, 'model'> | null | undefined, role: string | null | undefined, known: (id: string) => boolean): string | null {
+  const m = bot?.model?.trim();
+  return m && role !== 'bot-builder' && known(m) ? m : null;
+}
+
+/** A model from the window for a bot: trimmed, null for none (the settings' Worker model). */
+export function cleanBotModel(v: unknown): string | null {
+  const m = typeof v === 'string' ? v.trim() : '';
+  return m && m.length <= 100 ? m : null;
 }
 
 /** The bot's triggers. */

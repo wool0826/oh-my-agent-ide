@@ -98,6 +98,13 @@ try {
     const at = `https://${host}/${owner}/${name}/pull/`;
     const found = Object.entries(db.prs).find(([url, p]) => url.startsWith(at) && head(url, p) === sha);
     out(String(found?.[1].behind ? 1 : 0));
+  } else if (args[0] === 'api' && args[1] === 'user') {
+    // The signed-in login (`--jq .login`), so a PR comment watch leaves out the user's own comments.
+    out(db.login ?? 'me');
+  } else if (args[0] === 'api' && /^repos\/[^/]+\/[^/]+\/issues\/comments\?/.test(args[1] ?? '')) {
+    out(db.comments ?? []);
+  } else if (args[0] === 'api' && /^repos\/[^/]+\/[^/]+\/dependabot\/alerts\?/.test(args[1] ?? '')) {
+    out(db.alerts ?? []);
   } else if (args[0] === 'api') {
     out([]);
   } else {

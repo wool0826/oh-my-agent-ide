@@ -1319,6 +1319,7 @@ export function bundlesHtml() {
 export const TRIG_ICON: Record<TriggerChoice, string> = {
   daily: 'e-clock', weekdays: 'e-clock', weekly: 'e-clock', every: 'e-clock',
   merged: 's-merge', ciFailed: 'e-ci', prOpened: 's-pr', reviewRequested: 'e-bubble', issueLabel: 's-box',
+  prComment: 'e-bubble', mergeConflict: 's-branch', securityAlert: 's-lock',
 };
 
 /** A weekday's short name in the window's language; 0 is Sunday. */

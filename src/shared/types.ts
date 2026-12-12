@@ -730,7 +730,7 @@ export interface ModelList { models: ModelInfo[]; fetchedAt: string | null; erro
 
 /** What sets an automation off: a time every day (local, "HH:MM"; on weekdays only if asked), or a PR being merged. */
 /** A GitHub event an automation can wait for (shared/automations.ts). */
-export type AutoEventKind = 'merged' | 'ciFailed' | 'prOpened' | 'reviewRequested' | 'issueLabel';
+export type AutoEventKind = 'merged' | 'ciFailed' | 'prOpened' | 'reviewRequested' | 'issueLabel' | 'prComment' | 'mergeConflict' | 'securityAlert';
 
 export type AutoTrigger =
   | { kind: 'daily'; time: string; weekdays: boolean }
@@ -766,7 +766,7 @@ export interface Automation {
 export type BotPermission = 'auto' | 'plan';
 
 /** The templates a new bot can start from (shared/bots.ts BOT_TEMPLATES); 'custom' starts empty. */
-export type BotTemplateId = 'ciWatch' | 'prReview' | 'release' | 'issueTriage' | 'custom';
+export type BotTemplateId = 'ciWatch' | 'prReview' | 'release' | 'issueTriage' | 'deps' | 'security' | 'docs' | 'stalePrs' | 'digest' | 'custom';
 
 /**
  * A bot (T-0317): a standing job on one repository that the Dispatcher does when one of its triggers fires, with its
@@ -781,6 +781,8 @@ export interface Bot {
   /** What the bot does, in the user's words: the Dispatcher is told it each time the bot runs. */
   job: string;
   permission: BotPermission;
+  /** The model its tasks run on (T-0341); unset or null: the Worker model of the settings. */
+  model?: string | null;
   /** Its runs' results go to the phone (when Telegram is connected). */
   telegram: boolean;
   /** Paused: its triggers do not fire. */

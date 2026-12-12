@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  BUILDER_RULES, builderPrompt, builderTitle, diffCount, diffHunks, fileDiff, lastBuilder, proposalListener, proposalReply, proposalRows, proposeInput, shownValue,
+  BUILDER_RULES, builderAt, builderPrompt, builderTitle, diffCount, diffHunks, fileDiff, lastBuilder, proposalListener, proposalReply, proposalRows, proposeInput, shownValue,
   withBuilderRules, PROPOSAL_KEYS,
 } from '../src/shared/botBuild';
 import { checkManifest, type BotManifest } from '../src/shared/botWatch';
@@ -11,7 +11,7 @@ import { notifyActions } from '../src/shared/notifyActions';
 import { decisionKeys, decisionKind, keyAnswer } from '../src/shared/decisionView';
 import { worthRemembering } from '../src/shared/decisionMemory';
 import { tr, type Key } from '../src/shared/i18n';
-import { ALLOW, DENY } from '../src/shared/types';
+import { ALLOW, DENY, type Bot, type Task } from '../src/shared/types';
 
 const manifest = (raw: Record<string, unknown>): BotManifest => {
   const r = checkManifest({ script: 'collect.js', every: 15, ...raw });
@@ -134,4 +134,15 @@ test('botBuild: a proposal\'s answer goes to its Worker only while it has not mo
   assert.equal(proposalListener(null, null, 'T-1'), 'dispatcher');
   assert.equal(proposalListener({ status: 'running' }, 'T-2', null), 'dispatcher');
   assert.equal(proposalListener({ status: 'idle' }, null, null), 'worker');
+});
+
+test('botBuild: a builder at work on a bot is its newest open builder task, with the version it makes', () => {
+  const x = (id: string, status: Task['status'], createdAt: string, more: Partial<Task> = {}) => ({ id, role: 'bot-builder' as const, botId: 'b', status, createdAt, workerId: 'W-03', ...more });
+  const bot = { id: 'b', watch: { version: 1 } as Bot['watch'] };
+  assert.equal(builderAt(bot, [x('T-1', 'done', '1')]), null);
+  assert.equal(builderAt(bot, [x('T-1', 'running', '1', { botId: 'other' })]), null);
+  assert.equal(builderAt(bot, [x('T-1', 'running', '1', { role: null })]), null);
+  const r = builderAt(bot, [x('T-1', 'waiting', '1'), x('T-2', 'queued', '2'), x('T-3', 'failed', '3')]);
+  assert.deepEqual([r?.task.id, r?.version], ['T-2', 2]);
+  assert.equal(builderAt({ id: 'b' }, [x('T-1', 'running', '1')])?.version, 1);
 });

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { botsBadge, failReason, landingTab, minutesUntil, nextRun, runsToday, sideOrder, sideRows, worstState } from '../src/shared/botSide';
+import { botsBadge, draftRows, failReason, landingTab, minutesUntil, nextRun, runsToday, sideOrder, sideRows, worstState } from '../src/shared/botSide';
 import type { BotState } from '../src/shared/bots';
 import type { WatchRun } from '../src/shared/botWatch';
 
@@ -69,4 +69,11 @@ test('botSide: a failing script says its newest error and how many runs failed i
   assert.equal(failReason([run({})], 0), null);
   assert.deepEqual(failReason([{ error: 'timeout', changed: false }], 3), { result: 'timeout', times: 3 });
   assert.deepEqual(failReason([{ error: 'manifest', changed: false }], undefined), { result: 'files', times: 1 });
+});
+
+test('botSide: a draft row a new bot proposed and not answered yet; a change to a bot is not one', () => {
+  const d = (id: string, status: 'pending' | 'answered', botId: string | null, source: 'bot' | 'permission' = 'bot') =>
+    ({ id, status, source, bot: { botId, name: `n${id}`, repo: 'demo', version: botId ? 2 : 1 } as never });
+  assert.deepEqual(draftRows([d('1', 'pending', null), d('2', 'answered', null), d('3', 'pending', 'b'), d('4', 'pending', null, 'permission'), { id: '5', status: 'pending', source: 'bot', bot: null }]),
+    [{ id: '1', name: 'n1', repo: 'demo', version: 1 }]);
 });

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BOT_TEMPLATES, TEMPLATE_IDS, archivedBotMemoryFile, botAutoTitle, botCounts, botHolds, botHome, botMemoryFile, botNameError, botNote,
-  botNotifies, botState, cleanBotName, defaultTrigger, findBot, freeBotName, runNowPlan, taskBot, templateTriggers,
+  botNotifies, botState, botTaskModel, cleanBotModel, cleanBotName, defaultTrigger, findBot, freeBotName, runNowPlan, taskBot, templateTriggers,
 } from '../src/shared/bots';
 import { normalizeTrigger } from '../src/shared/automations';
 import type { Automation, Bot, Decision, Task } from '../src/shared/types';
@@ -228,4 +228,29 @@ test('bots: the footer counts done, failed and all of the bot\'s tasks', () => {
     task('T-4', { status: 'failed', stopped: true }), task('T-5', { status: 'running' }), task('T-6', { status: 'done', botId: null }),
   ];
   assert.deepEqual(botCounts(bot(), tasks), { done: 2, failed: 1, total: 5 });
+});
+
+test('bots: the five T-0341 templates come before Custom, each with its own trigger', () => {
+  assert.deepEqual(TEMPLATE_IDS.slice(4), ['deps', 'security', 'docs', 'stalePrs', 'digest', 'custom']);
+  assert.deepEqual(templateTriggers('security', 'demo').map((x) => x.trigger), [{ kind: 'securityAlert', repo: 'demo' }]);
+  assert.deepEqual(templateTriggers('deps', 'demo').map((x) => x.trigger), [{ kind: 'weekly', day: 1, time: '09:00' }]);
+  assert.deepEqual([BOT_TEMPLATES.deps.permission, BOT_TEMPLATES.docs.permission, BOT_TEMPLATES.stalePrs.permission, BOT_TEMPLATES.digest.permission], ['plan', 'plan', 'auto', 'auto']);
+  for (const id of ['stalePrs', 'digest'] as const) assert.match(BOT_TEMPLATES[id].job, /Change no code/, id);
+  assert.equal(new Set(TEMPLATE_IDS.filter((x) => x !== 'custom').map((x) => BOT_TEMPLATES[x as Exclude<typeof x, 'custom'>].name)).size, 9);
+});
+
+test('bots: a bot\'s tasks run on its model while the accounts offer it; a builder\'s do not', () => {
+  const known = (id: string) => id !== 'gone-model';
+  assert.equal(botTaskModel({ model: 'claude-sonnet-5-5' }, null, known), 'claude-sonnet-5-5');
+  assert.equal(botTaskModel({ model: 'claude-sonnet-5-5' }, 'bot-builder', known), null);
+  assert.equal(botTaskModel({ model: 'gone-model' }, null, known), null);
+  assert.equal(botTaskModel({}, null, known), null);
+  assert.equal(botTaskModel(undefined, null, known), null);
+  assert.deepEqual([cleanBotModel(' claude-opus-5-5 '), cleanBotModel(''), cleanBotModel(null), cleanBotModel(3), cleanBotModel('x'.repeat(101))], ['claude-opus-5-5', null, null, null, null]);
+});
+
+test('bots: Run now on a bot with only the new events asks it to go over what they watch', () => {
+  const auto = (id: string, kind: 'prComment' | 'securityAlert'): Automation => ({ id, title: id, prompt: 'p', trigger: { kind, repo: 'demo' }, enabled: true, lastRunAt: null, nextRunAt: null, createdAt: '', botId: 'b' });
+  const plan = runNowPlan({ id: 'b', repo: 'demo' }, [auto('1', 'prComment'), auto('2', 'securityAlert')]);
+  assert.equal(plan?.prompt, 'Go over the recent PR comments and open security alerts on demo that need your job now.');
 });
