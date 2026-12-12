@@ -29,10 +29,11 @@ test('botBuild: a new bot lists every setting once with no change marked', () =>
 
 test('botBuild: a new version marks only the settings it changes', () => {
   const rows = proposalRows(manifest({}), manifest({ every: 30, ignore: ['at'], model: 'claude-sonnet-5-5' }));
-  assert.deepEqual(rows.filter((r) => r.changed).map((r) => r.key), ['every', 'ignore', 'analyst']);
+  assert.deepEqual(rows.filter((r) => r.changed).map((r) => r.key), ['every', 'ignore', 'model']);
   const every = rows.find((r) => r.key === 'every')!;
   assert.deepEqual([every.before, every.after], ['15', '30']);
-  assert.equal(rows.find((r) => r.key === 'analyst')!.after, 'worker · claude-sonnet-5-5');
+  assert.equal(rows.find((r) => r.key === 'model')!.after, 'claude-sonnet-5-5');
+  assert.equal(rows.find((r) => r.key === 'analyst')!.after, 'worker');
 });
 
 test('botBuild: a setting shows in words and units, none as a dash', () => {
@@ -44,6 +45,19 @@ test('botBuild: a setting shows in words and units, none as a dash', () => {
   assert.equal(shownValue(say, 'analyst', 'dispatcher'), 'Dispatcher');
   assert.equal(shownValue(say, 'ignore', ''), '—');
   assert.equal(shownValue(say, 'every', null), '—');
+  assert.equal(shownValue(say, 'model', 'claude-sonnet-5-5'), 'Sonnet 5.5');
+  assert.equal(shownValue(say, 'model', ''), 'Default');
+  assert.equal(shownValue(say, 'model', null), '—');
+});
+
+test('botBuild: the programs a package requires and its env values are rows to approve, a changed value marked', () => {
+  const before = manifest({ requires: ['gh'], env: { SENTRY_ORG: 'acme' } });
+  const rows = proposalRows(before, manifest({ requires: ['gh', 'sentry-cli'], env: { SENTRY_ORG: 'other' } }));
+  const row = (k: string) => rows.find((r) => r.key === k)!;
+  assert.deepEqual([row('requires').before, row('requires').after, row('requires').changed], ['gh', 'gh, sentry-cli', true]);
+  assert.deepEqual([row('env').before, row('env').after, row('env').changed], ['SENTRY_ORG=acme', 'SENTRY_ORG=other', true]);
+  assert.deepEqual(PROPOSAL_KEYS.slice(1, 4), ['runtime', 'requires', 'env']);
+  assert.ok(BUILDER_RULES.some((r) => r.includes('requires') && r.includes('env')));
 });
 
 test('botBuild: a file diff keeps the common lines in order and marks the rest', () => {

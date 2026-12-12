@@ -67,6 +67,8 @@ test('botRuns: the last run is the script\'s newest run, else the triggers\' new
   assert.equal(lastRun(script, undefined), null);
   assert.deepEqual(lastRun(script, [wrun('s2', { error: 'exit', exit: 1 }), wrun('s1')]), { at: 's2', ok: false, result: 'exit', exit: 1, chat: null });
   assert.equal(lastRun(script, [wrun('s3', { changed: true })])!.result, 'changed');
+  // A run held by a missing program names it (T-0340).
+  assert.deepEqual(lastRun(script, [wrun('s4', { error: 'cli', exit: null, cli: ['sentry-cli'] })]), { at: 's4', ok: false, result: 'cli', exit: null, chat: null, cli: ['sentry-cli'] });
 });
 
 test('botRuns: Needs setup is marked with a key', () => {
