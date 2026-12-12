@@ -51,6 +51,12 @@ const NUMBERS = {
   cooldownMin: [0, 1440, 30],
 } as const satisfies Record<string, readonly [number, number, number | null]>;
 
+/** What a field is when bot.json leaves it out (the Script tab dims these, T-0343); `script` and `every` have none. */
+export const MANIFEST_DEFAULTS: Readonly<Partial<BotManifest>> = {
+  runtime: 'node', timeoutSec: NUMBERS.timeoutSec[2], maxOutputKb: NUMBERS.maxOutputKb[2], analyzeWhen: 'changed', ignore: [], secrets: [], requires: [], env: {},
+  github: false, analyst: 'worker', model: '', maxAnalysesPerDay: NUMBERS.maxAnalysesPerDay[2], cooldownMin: NUMBERS.cooldownMin[2],
+};
+
 /** The shortest interval between runs, in minutes. */
 export const EVERY_MIN = NUMBERS.every[0];
 

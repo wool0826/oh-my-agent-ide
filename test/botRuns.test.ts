@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  botTabs, byteSize, filterRuns, isRunAt, numbered, outStamp, prunedOut, rollbackError, runAnalysis, runCounts, runKind, runResult, runSecs, shownTab, stateMark,
+  botTabs, byteSize, filterRuns, filterTriggerRuns, isRunAt, numbered, outStamp, prunedOut, rollbackError, runAnalysis, runCounts, runKind, runResult, runSecs, shownTab, stateMark,
+  triggerCounts, turnMs, turnTasks, turnTime,
 } from '../src/shared/botRuns';
 import { analysesToday, type WatchRun } from '../src/shared/botWatch';
 import { tr, type Key } from '../src/shared/i18n';
@@ -73,11 +74,13 @@ test('botRuns: the out folder keeps the newest runs, each with its base, and las
   assert.deepEqual(prunedOut(files, 0), ['a.txt', 'a-base.txt', 'b.txt', 'c.txt', 'c-base.txt']);
 });
 
-test('botRuns: only a bot with a script has tabs, and an unknown tab falls back to the overview', () => {
-  assert.deepEqual(botTabs({}), []);
-  assert.deepEqual(botTabs({ watch }), ['overview', 'runs', 'script']);
+test('botRuns: a bot with a script has four tabs, one with triggers only Overview and Runs; an unknown tab falls back to the overview', () => {
+  assert.deepEqual(botTabs({}), ['overview', 'runs']);
+  assert.deepEqual(botTabs({ watch }), ['overview', 'runs', 'script', 'tools']);
   assert.equal(shownTab({ watch }, 'runs'), 'runs');
-  assert.equal(shownTab({}, 'runs'), 'overview');
+  assert.equal(shownTab({}, 'runs'), 'runs');
+  assert.equal(shownTab({}, 'tools'), 'overview');
+  assert.equal(shownTab({}, 'script'), 'overview');
   assert.equal(shownTab({ watch }, 'nope'), 'overview');
 });
 
@@ -108,4 +111,33 @@ test('botRuns: the analyses counted today start again on a new day', () => {
   assert.equal(analysesToday({ analyses: { day, n: 2 } }, now), 2);
   assert.equal(analysesToday({ analyses: { day: '2026-12-09', n: 5 } }, now), 0);
   assert.equal(analysesToday({}, now), 0);
+});
+
+const turn = (at: string, end: string, ok = true) => ({ at, end, auto: 'a1', chat: 'c1', ok });
+
+test('botRuns: a trigger bot\'s Runs filter keeps the turns that ended well, or the others, and counts each', () => {
+  const runs = [turn('2026-12-10T05:00:00.000Z', '2026-12-10T05:04:00.000Z'), turn('2026-12-10T04:00:00.000Z', '2026-12-10T04:01:00.000Z', false), turn('2026-12-10T03:00:00.000Z', '2026-12-10T03:02:00.000Z')];
+  assert.equal(filterTriggerRuns(runs, 'all').length, 3);
+  assert.deepEqual(filterTriggerRuns(runs, 'done').map((r) => r.at.slice(11, 13)), ['05', '03']);
+  assert.deepEqual(filterTriggerRuns(runs, 'failed').map((r) => r.at.slice(11, 13)), ['04']);
+  assert.deepEqual(triggerCounts(runs), { all: 3, done: 2, failed: 1 });
+  assert.deepEqual(triggerCounts([]), { all: 0, done: 0, failed: 0 });
+});
+
+test('botRuns: a turn lasts from when it fired to its end, never less than nothing, in s, m or h m', () => {
+  assert.equal(turnMs(turn('2026-12-10T05:00:00.000Z', '2026-12-10T05:04:00.000Z')), 240_000);
+  assert.equal(turnMs(turn('2026-12-10T05:00:00.000Z', '2026-12-10T04:00:00.000Z')), 0);
+  assert.equal(turnMs(turn('x', '2026-12-10T04:00:00.000Z')), 0);
+  assert.equal(turnTime(4_200), '4.2s');
+  assert.equal(turnTime(42_000), '42s');
+  assert.equal(turnTime(240_000), '4m');
+  assert.equal(turnTime(125 * 60_000), '2h 5m');
+});
+
+test('botRuns: the tasks of a turn are the bot\'s tasks created while it ran, oldest first', () => {
+  const r = turn('2026-12-10T05:00:00.000Z', '2026-12-10T05:04:00.000Z');
+  const x = (id: string, botId: string | null, createdAt: string) => ({ id, botId, createdAt });
+  const tasks = [x('T-3', 'b', '2026-12-10T05:03:00.000Z'), x('T-1', 'b', '2026-12-10T05:01:00.000Z'), x('T-2', 'other', '2026-12-10T05:02:00.000Z'),
+    x('T-0', 'b', '2026-12-10T04:59:59.000Z'), x('T-9', 'b', '2026-12-10T05:05:00.000Z')];
+  assert.deepEqual(turnTasks(r, 'b', tasks).map((t) => t.id), ['T-1', 'T-3']);
 });

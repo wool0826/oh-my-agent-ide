@@ -41,10 +41,13 @@ export function botsBadge(states: readonly BotState[], pausedNeeds = 0): { n: nu
   return n ? { n, tone: trouble ? 'err' : 'ask' } : null;
 }
 
-/** The Bot Home tab a sidebar row opens: the runs of a failing script, the script that changed, else the overview. */
+/**
+ * The Bot Home tab a sidebar row opens: the runs of a failing script, the script that changed, the tools while a
+ * secret has no value (T-0343), else the overview.
+ */
 export function landingTab(state: BotState, bot: Pick<Bot, 'watch'>): BotTab {
   if (!bot.watch) return 'overview';
-  return state === 'error' ? 'runs' : state === 'approval' ? 'script' : 'overview';
+  return state === 'error' ? 'runs' : state === 'approval' ? 'script' : state === 'setup' ? 'tools' : 'overview';
 }
 
 /**

@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  BOT_TEMPLATES, TEMPLATE_IDS, archivedBotMemoryFile, botAutoTitle, botCounts, botHolds, botHome, botMemoryFile, botNameError, botNote,
-  botNotifies, botRecent, botState, botTaskModel, cleanBotModel, cleanBotName, defaultTrigger, findBot, foldSections, freeBotName, runNowPlan, taskBot, templateTriggers,
+  BOT_TEMPLATES, NEW_BOT_WAYS, TEMPLATE_IDS, TEMPLATE_TILES, archivedBotMemoryFile, botAutoTitle, botCounts, botHolds, botHome, botMemoryFile, botNameError, botNote,
+  botNotifies, botRecent, botState, botTaskModel, cleanBotModel, cleanBotName, defaultTrigger, findBot, foldSections, freeBotName, runNowPlan, taskBot, templateTriggers, trigNext,
 } from '../src/shared/bots';
 import { normalizeTrigger } from '../src/shared/automations';
 import type { Automation, Bot, Decision, Task } from '../src/shared/types';
@@ -277,4 +277,18 @@ test('bots: Run now on a bot with only the new events asks it to go over what th
   const auto = (id: string, kind: 'prComment' | 'securityAlert'): Automation => ({ id, title: id, prompt: 'p', trigger: { kind, repo: 'demo' }, enabled: true, lastRunAt: null, nextRunAt: null, createdAt: '', botId: 'b' });
   const plan = runNowPlan({ id: 'b', repo: 'demo' }, [auto('1', 'prComment'), auto('2', 'securityAlert')]);
   assert.equal(plan?.prompt, 'Go over the recent PR comments and open security alerts on demo that need your job now.');
+});
+
+test('bots: the dialog\'s tiles are the templates without Custom; Custom and Builder are ways of the New bot menu', () => {
+  assert.deepEqual(TEMPLATE_TILES, TEMPLATE_IDS.filter((id) => id !== 'custom'));
+  assert.ok(!(TEMPLATE_TILES as readonly string[]).includes('custom'));
+  assert.deepEqual([...NEW_BOT_WAYS], ['template', 'custom', 'builder']);
+});
+
+test('bots: a trigger chip\'s menu says when a schedule switched on runs next, none while it is off or its bot is paused', () => {
+  const at = '2026-12-11T09:00:00.000Z';
+  assert.equal(trigNext({ enabled: true, nextRunAt: at }, { paused: false }), at);
+  assert.equal(trigNext({ enabled: false, nextRunAt: at }, { paused: false }), null);
+  assert.equal(trigNext({ enabled: true, nextRunAt: at }, { paused: true }), null);
+  assert.equal(trigNext({ enabled: true, nextRunAt: null }, { paused: false }), null);
 });

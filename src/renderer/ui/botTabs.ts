@@ -1,18 +1,23 @@
-// Bot Home's tabs (T-0315, mock-up A) for a bot with a script: Overview (what bots.ts drew before), Runs (its watch's
-// runs, a filter, one run's diff, output and stderr) and Script (the version in use, earlier versions, secrets,
-// settings and files, a dry run). Rules are in shared/botRuns.ts; main/botWatch.ts keeps the runs and versions.
+// Bot Home's tabs (T-0315, mock-up A): Overview (what bots.ts drew before), Runs (a script's runs, a filter, one run's
+// diff, output and stderr; a trigger bot's turns, T-0343), Script (the version in use, earlier versions, its Run and
+// Analysis settings and files, a dry run) and Tools (the programs it requires, its env values and secrets, T-0343).
+// Rules are in shared/botRuns.ts; main/botWatch.ts keeps the runs and versions, main/bots.ts a trigger bot's turns.
 
 import { analysesToday, type WatchRun } from '../../shared/botWatch';
-import { PROPOSAL_KEYS, manifestValue, settingLabel, shownValue } from '../../shared/botBuild';
+import { SETTING_BOXES, isDefaultSetting, manifestValue, settingLabel, shownValue, type ProposalKey } from '../../shared/botBuild';
 import {
-  RUN_FILTERS, botTabs, byteSize, filterRuns, numbered, runAnalysis, runCounts, runKind, runResult, runSecs, shownTab,
-  type BotTab, type RunFilter, type RunOutput, type RunResult, type ScriptError, type ScriptView,
+  RUN_FILTERS, TRIGGER_FILTERS, botTabs, byteSize, filterRuns, filterTriggerRuns, numbered, runAnalysis, runCounts, runKind, runResult, runSecs, shownTab,
+  triggerCounts, turnMs, turnTasks, turnTime,
+  type BotTab, type RunFilter, type RunOutput, type RunResult, type ScriptError, type ScriptView, type TriggerFilter,
 } from '../../shared/botRuns';
+import { botAutos } from '../../shared/bots';
+import type { TriggerChoice } from '../../shared/automations';
 import { clockText, fullClockText } from '../../shared/clockText';
-import type { Bot } from '../../shared/types';
+import type { Bot, BotRun } from '../../shared/types';
 import type { Key } from '../../shared/i18n';
 import { $, esc, locale, S, sym, t, toast, tryCall, ui } from './core';
 import { diffHtml, trialHtml, type Trial } from './botCard';
+import { TRIG_ICON, triggerLabel } from './chat';
 
 /** Runs the Runs tab lists; the sidebar's card counts today's among them. */
 export const RUNS_SHOWN = 100;
@@ -24,7 +29,8 @@ type RunView = 'diff' | 'out' | 'stderr';
 
 /** What each bot's tabs show: the filter, the run open below the table, the file, the version compared, the secret typed, a rollback asked once. */
 interface TabState {
-  filter: RunFilter; run: string | null; view: RunView; file: string | null; compare: number | null; secret: string | null;
+  /** A script's filter, or a trigger bot's (T-0343). */
+  filter: RunFilter | TriggerFilter; run: string | null; view: RunView; file: string | null; compare: number | null; secret: string | null;
   /** The version a rollback was asked for once, and the versions list it was asked on: another list forgets it (T-0321). */
   sure: number | null; sureOn?: string; sureTimer?: ReturnType<typeof setTimeout>;
   /** The last dry run, of the version it ran (T-0321). */
@@ -48,6 +54,8 @@ const runsOf = new Map<string, Loaded<WatchRun[]>>();
 const scriptOf = new Map<string, Loaded<ScriptView | ScriptError | null>>();
 const outputs = new Map<string, RunOutput | Failed | 'loading'>();
 const versions = new Map<string, { name: string; text: string }[] | null | Failed | 'loading'>();
+/** The programs the version in use requires, found or not (T-0343); Check again reads them anew. */
+const clisOf = new Map<string, Loaded<{ name: string; found: boolean }[]>>();
 /** Bumped after a secret is set or cleared: the Script tab reads its secrets again. */
 let secretsRev = 0;
 let redraw: () => void = () => {};
@@ -90,6 +98,8 @@ export function knownMax(b: Bot): number | null {
 
 const scriptLoaded = (b: Bot) => load(scriptOf, b.id, `${b.watch!.version}|${b.watch!.sha256}|${b.watch!.blocked}|${secretsRev}`, () => tryCall<ScriptView | ScriptError | null>('bot:script', b.id));
 const scriptFor = (b: Bot) => { const e = scriptLoaded(b); return e.error ? undefined : e.v; };
+let clisRev = 0;
+const clisLoaded = (b: Bot) => load(clisOf, b.id, `${b.watch!.version}|${b.watch!.sha256}|${clisRev}`, () => tryCall<{ name: string; found: boolean }[]>('bot:clis', b.id));
 
 const clock = (at: string) => clockText(at, { locale: locale() });
 const fullClock = (at: string) => fullClockText(at, { locale: locale() });
@@ -99,25 +109,27 @@ const radios = (label: string, items: { action: string; id: string; v: string; o
   `<span class="seg seg-s${cls && ` ${cls}`}" role="radiogroup" aria-label="${esc(label)}">${items.map((x) =>
     `<button type="button" role="radio" data-action="${x.action}" data-id="${esc(x.id)}" data-v="${esc(x.v)}" aria-checked="${x.on}" tabindex="${x.on ? 0 : -1}">${x.html}</button>`).join('')}</span>`;
 /** A read that failed: its error and a retry, in place of what it would show (T-0323). */
-const failedHtml = (error: string, id: string, what: 'runs' | 'script' | 'out' | 'ver') =>
+const failedHtml = (error: string, id: string, what: 'runs' | 'script' | 'out' | 'ver' | 'clis') =>
   `<div class="bd-err" role="alert">${sym('s-alert')}<span>${esc(error)}</span>${iconBtn('bot-retry', 's-refresh', t('retry'), ` data-id="${esc(id)}" data-v="${what}"`)}</div>`;
 const kv = (k: string, v: string, tip = '') => `<span class="bt-kv"${tip ? ` data-tip="${esc(tip)}"` : ''}><span>${esc(k)}</span><b>${esc(v)}</b></span>`;
 
 /**
- * Bot Home below its header: the tabs and the picked one's panel for a bot with a script, else `overview` alone.
- * `draw` draws the view again when something fetched arrives.
+ * Bot Home below its header: the tabs and the picked one's panel. `next`: when its triggers run next (a trigger bot's
+ * Runs shows it). `draw` draws the view again when something fetched arrives.
  */
-export function tabsHtml(bot: Bot, overview: string, draw: () => void): string {
+export function tabsHtml(bot: Bot, overview: string, draw: () => void, next: string | null = null): string {
   redraw = draw;
   const tabs = botTabs(bot);
   if (!tabs.length) return overview;
   const cur = shownTab(bot, ui.botTab);
-  const runs = runsFor(bot);
-  const names: Record<BotTab, string> = { overview: t('bot.tab.overview'), runs: t('bot.tab.runs'), script: t('bot.tab.script') };
-  const small: Record<BotTab, string> = { overview: '', runs: runs ? String(runs.length) : '', script: `v${bot.watch!.version}` };
+  const runs = bot.watch ? runsFor(bot) : undefined;
+  const names: Record<BotTab, string> = { overview: t('bot.tab.overview'), runs: t('bot.tab.runs'), script: t('bot.tab.script'), tools: t('bot.tab.tools') };
+  const small: Record<BotTab, string> = {
+    overview: '', runs: bot.watch ? (runs ? String(runs.length) : '') : String(bot.runs?.length ?? 0), script: bot.watch ? `v${bot.watch.version}` : '', tools: '',
+  };
   const bar = `<div class="bt-tabs" id="bh-tabs" role="tablist" aria-label="${esc(bot.name)}">${tabs.map((v) =>
     `<button type="button" role="tab" id="bh-tabb-${v}" data-action="bot-tab" data-v="${v}" aria-selected="${v === cur}" aria-controls="bh-tab-${v}" tabindex="${v === cur ? 0 : -1}">${names[v]}${small[v] ? `<small>${esc(small[v])}</small>` : ''}</button>`).join('')}</div>`;
-  const body = cur === 'runs' ? runsHtml(bot, runs) : cur === 'script' ? scriptHtml(bot) : overview;
+  const body = cur === 'runs' ? (bot.watch ? runsHtml(bot, runs) : turnsHtml(bot, next)) : cur === 'script' ? scriptHtml(bot) : cur === 'tools' ? toolsHtml(bot) : overview;
   return `${bar}<div class="bt-panel" role="tabpanel" id="bh-tab-${cur}" aria-labelledby="bh-tabb-${cur}">${body}</div>`;
 }
 
@@ -139,10 +151,7 @@ function analysisCell(r: WatchRun): string {
   if (!a) return '<span class="bt-dim">—</span>';
   if (a === 'dispatcher') return esc(t('bot.runs.dispatcher'));
   if ('held' in a) return `<span class="bt-warn">${esc(t(`bot.runs.h.${a.held}` as Key))}</span>`;
-  const task = S!.tasks.find((x) => x.id === a.task);
-  if (!task) return esc(a.task);
-  const open = task.workerId ? `data-action="open-worker" data-id="${esc(task.workerId)}"` : `data-action="open-queued" data-id="${esc(task.id)}"`;
-  return `<a tabindex="0" role="link" class="bt-link" ${open} data-tip="${esc(task.title)}">${esc(task.id)}</a>`;
+  return taskLink(a.task);
 }
 
 function runsHtml(bot: Bot, runs: WatchRun[] | undefined): string {
@@ -152,13 +161,14 @@ function runsHtml(bot: Bot, runs: WatchRun[] | undefined): string {
   const s = of(bot.id);
   const w = bot.watch!;
   const n = runCounts(runs);
-  const filter = radios(t('bot.runs.filter'), RUN_FILTERS.map((f) => ({ action: 'bot-runs-f', id: bot.id, v: f, on: f === s.filter, html: `${esc(t(`bot.runs.f.${f}` as Key))}<small>${n[f]}</small>` })));
+  const f0 = (RUN_FILTERS as readonly string[]).includes(s.filter) ? s.filter as RunFilter : 'all';
+  const filter = radios(t('bot.runs.filter'), RUN_FILTERS.map((f) => ({ action: 'bot-runs-f', id: bot.id, v: f, on: f === f0, html: `${esc(t(`bot.runs.f.${f}` as Key))}<small>${n[f]}</small>` })));
   const sv = scriptFor(bot);
   const max = sv && !('error' in sv) ? String(sv.manifest.maxAnalysesPerDay) : '–';
   const next = bot.paused ? t('bot.st.paused') : w.blocked || !w.nextRunAt ? '—' : clock(w.nextRunAt);
   const bar = `<div class="bt-bar">${filter}<span class="gap"></span>${kv(t('bot.runs.today'), `${analysesToday(w, new Date())} / ${max}`)}${kv(t('bot.runs.next'), next, w.nextRunAt && !bot.paused ? fullClock(w.nextRunAt) : '')}</div>`;
   if (!runs.length) return `${bar}<div class="bh-none">${esc(t('bot.runs.none'))}</div>`;
-  const shown = filterRuns(runs, s.filter);
+  const shown = filterRuns(runs, f0);
   const head = ['at', 'result', 'ms', 'bytes', 'diff', 'analysis'].map((c) => `<span role="columnheader">${esc(t(`bot.runs.${c}` as Key))}</span>`).join('');
   const rows = shown.map((r) => {
     const sel = r.at === s.run;
@@ -173,6 +183,43 @@ function runsHtml(bot: Bot, runs: WatchRun[] | undefined): string {
   const table = `<div class="bt-tbl" role="table" aria-label="${esc(t('bot.tab.runs'))}"><div role="row" class="bt-th">${head}</div>${rows || `<div class="bh-none">${esc(t('none'))}</div>`}</div>`;
   const picked = runs.find((r) => r.at === s.run);
   return `${bar}${table}${picked ? runDetail(bot, picked, s) : ''}`;
+}
+
+/** A task a run made, as a link to its Worker (or to the queue while it waits). */
+function taskLink(id: string): string {
+  const task = S!.tasks.find((x) => x.id === id);
+  if (!task) return esc(id);
+  const open = task.workerId ? `data-action="open-worker" data-id="${esc(task.workerId)}"` : `data-action="open-queued" data-id="${esc(task.id)}"`;
+  return `<a tabindex="0" role="link" class="bt-link" ${open} data-tip="${esc(task.title)}">${esc(task.id)}</a>`;
+}
+
+/**
+ * A trigger bot's Runs (T-0343): its triggers' turns, newest first, with the trigger, how it ended, how long it took, the
+ * tasks it made and a Rerun of that trigger; a filter, and when its triggers run next.
+ */
+function turnsHtml(bot: Bot, next: string | null): string {
+  const s = of(bot.id);
+  const runs: BotRun[] = bot.runs ?? [];
+  const f0 = (TRIGGER_FILTERS as readonly string[]).includes(s.filter) ? s.filter as TriggerFilter : 'all';
+  const n = triggerCounts(runs);
+  const filter = radios(t('bot.runs.filter'), TRIGGER_FILTERS.map((f) => ({ action: 'bot-runs-f', id: bot.id, v: f, on: f === f0, html: `${esc(t(`bot.runs.f.${f}` as Key))}<small>${n[f]}</small>` })));
+  const nextV = bot.paused ? t('bot.st.paused') : next ? clock(next) : '—';
+  const bar = `<div class="bt-bar">${filter}<span class="gap"></span>${kv(t('bot.runs.next'), nextV, next && !bot.paused ? fullClock(next) : '')}</div>`;
+  if (!runs.length) return `${bar}<div class="bh-none">${esc(t('bot.runs.none'))}</div>`;
+  const autos = botAutos(bot, S!.automations);
+  const head = ['at', 'trigger', 'result', 'ms', 'task'].map((c) => `<span role="columnheader">${esc(t(`bot.runs.${c}` as Key))}</span>`).join('') + '<span role="columnheader"></span>';
+  const rows = filterTriggerRuns(runs, f0).map((r) => {
+    const a = autos.find((x) => x.id === r.auto);
+    const trig = a ? `${sym(TRIG_ICON[a.trigger.kind === 'daily' && a.trigger.weekdays ? 'weekdays' : a.trigger.kind as TriggerChoice])}<span>${esc(triggerLabel(a))}</span>` : '<span class="bt-dim">—</span>';
+    const tasks = turnTasks(r, bot.id, S!.tasks);
+    const task = tasks.length ? `${taskLink(tasks[0].id)}${tasks.length > 1 ? `<small class="bt-dim"> +${tasks.length - 1}</small>` : ''}` : '<span class="bt-dim">—</span>';
+    const again = a ? iconBtn('bot-rerun', 's-refresh', t('bot.runs.rerun'), ` data-id="${esc(bot.id)}" data-v="${esc(a.id)}"`) : '';
+    return `<div role="row" class="bt-row">
+      <span role="cell"><a tabindex="0" role="link" class="bt-link" data-action="open-chat" data-id="${esc(r.chat)}" data-tip="${esc(fullClock(r.at))}">${esc(clock(r.at))}</a></span><span role="cell" class="bt-res">${trig}</span>
+      <span role="cell" class="bt-res"><span class="bdot k-${r.ok ? 'done' : 'err'}" aria-hidden="true"></span>${esc(t(r.ok ? 'bot.last.done' : 'bot.last.failed'))}</span>
+      <span role="cell" class="bt-num">${turnTime(turnMs(r))}</span><span role="cell">${task}</span><span role="cell">${again}</span></div>`;
+  }).join('');
+  return `${bar}<div class="bt-tbl bt-turns" role="table" aria-label="${esc(t('bot.tab.runs'))}"><div role="row" class="bt-th">${head}</div>${rows || `<div class="bh-none">${esc(t('none'))}</div>`}</div>`;
 }
 
 function runDetail(bot: Bot, r: WatchRun, s: TabState): string {
@@ -224,10 +271,7 @@ function scriptHtml(bot: Bot): string {
   const v = scriptFor(bot);
   const s = of(bot.id);
   const fix = `<button type="button" class="btn btn-sm" data-action="bot-fix" data-id="${esc(bot.id)}">${sym('s-sparkle')}<span>${esc(t('bot.fix'))}</span></button>`;
-  const failed = scriptOf.get(bot.id)?.error;
-  if (failed) return failedHtml(failed, bot.id, 'script');
-  if (v === undefined) return '<div class="bh-none" aria-busy="true">…</div>';
-  if (v === null) return `<div class="bh-none">${esc(t('none'))}</div>`;
+  if (v === undefined || v === null || scriptOf.get(bot.id)?.error) return scriptWait(bot, v)!;
   if ('error' in v) {
     // The files in use cannot be read: the kept versions stay, to roll back to one (T-0321).
     const err = `<div class="bt-bar"><div class="bd-err" role="alert">${sym('s-alert')}<span>${esc(v.error)}</span></div><span class="gap"></span>${fix}</div>`;
@@ -243,6 +287,47 @@ function scriptHtml(bot: Bot): string {
   const bar = `<div class="bt-bar">${pill}${v.at ? kv(t('bot.approvedAt'), clock(v.at), fullClock(v.at)) : ''}<span class="gap"></span>${trial}${fix}</div>`;
 
   const vers = versHtml(bot, v, s, true);
+  const left = `<div class="bt-col">${panel('vers', t('bot.versions'), String(v.versions.length), `<div class="bt-list">${vers}</div>`)}</div>`;
+  // Run and Analysis (T-0343); a value bot.json left out is dimmed.
+  const box = (id: keyof typeof SETTING_BOXES, title: string) => panel(`set-${id}`, title, '', `<div class="kv bt-kvs">${SETTING_BOXES[id].map((k: ProposalKey) =>
+    `<span>${esc(settingLabel(t, k))}</span><span${isDefaultSetting(v.manifest, k) ? ' class="bt-dim"' : ''}>${esc(shownValue(t, k, manifestValue(v.manifest, k)))}</span>`).join('')}</div>`);
+  const settings = `<div class="bt-col">${box('run', t('bot.set.run'))}${box('analysis', t('bot.set.analysis'))}</div>`;
+  return `${bar}${s.trial && (s.trial === 'running' || s.trialV === v.version) ? trialHtml(s.trial) : ''}<div class="bt-grid">${left}${settings}</div>${filesHtml(bot, v, s)}`;
+}
+
+/** A read of the script that failed or has not come yet, in place of a tab's body; null once it can be drawn. */
+function scriptWait(bot: Bot, v: ScriptView | ScriptError | null | undefined): string | null {
+  const failed = scriptOf.get(bot.id)?.error;
+  if (failed) return failedHtml(failed, bot.id, 'script');
+  if (v === undefined) return '<div class="bh-none" aria-busy="true">…</div>';
+  if (v === null) return `<div class="bh-none">${esc(t('none'))}</div>`;
+  if ('error' in v) return `<div class="bd-err" role="alert">${sym('s-alert')}<span>${esc(v.error)}</span></div>`;
+  return null;
+}
+
+/** Tools (T-0343): the programs the version in use requires, found on the PATH or not, its env values and its secrets. */
+function toolsHtml(bot: Bot): string {
+  const v = scriptFor(bot);
+  const wait = scriptWait(bot, v);
+  if (wait !== null || !v || 'error' in v) return wait ?? '';
+  const s = of(bot.id);
+  const m = v.manifest;
+  const none = `<div class="bh-none">${esc(t('none'))}</div>`;
+  const req = m.requires ?? [];
+  const e = req.length ? clisLoaded(bot) : null;
+  const found = new Map((e?.v ?? []).map((x) => [x.name, x.found]));
+  const check = (name: string) => iconBtn('bot-cli-check', 's-refresh', t('bot.tools.check'), ` data-id="${esc(bot.id)}" data-v="${esc(name)}"${e?.busy ? ' disabled' : ''}`);
+  const cliRows = e?.error ? failedHtml(e.error, bot.id, 'clis') : req.map((name) => {
+    const f = found.get(name);
+    const pill = f === undefined ? '<span class="bt-dim" aria-busy="true">…</span>'
+      : f ? `<span class="pill" data-tone="success">${esc(t('bot.tools.found'))}</span>` : `<span class="pill" data-tone="warning">${esc(t('bot.tools.notFound'))}</span>`;
+    return `<div class="bt-li"><code>${esc(name)}</code><span class="gap"></span>${pill}${f === false ? check(name) : ''}</div>`;
+  }).join('');
+  const nFound = req.filter((x) => found.get(x)).length;
+  const cli = panel('cli', t('bot.tools.cli'), req.length ? `${e?.v ? nFound : '–'} / ${req.length}` : '', req.length ? `<div class="bt-list">${cliRows}</div>` : none);
+  const envs = Object.entries(m.env ?? {});
+  const env = panel('env', t('bot.k.env'), envs.length ? String(envs.length) : '', envs.length
+    ? `<div class="bt-list">${envs.map(([k, x]) => `<div class="bt-li"><code>${esc(k)}</code><span class="bt-val" data-tip="${esc(x)}">${esc(x)}</span></div>`).join('')}</div>` : none);
   const setN = v.secrets.filter((x) => x.set).length;
   const secs = v.secrets.map((x) => {
     if (s.secret === x.name) {
@@ -254,10 +339,8 @@ function scriptHtml(bot: Bot): string {
     const clear = x.set ? iconBtn('bot-secret-clear', 's-trash', t('bot.secret.clear', { name: x.name }), ` data-id="${esc(bot.id)}" data-v="${esc(x.name)}"`) : '';
     return `<div class="bt-li"><code>${esc(x.name)}</code>${value}<span class="gap"></span>${edit}${clear}</div>`;
   }).join('');
-  const left = `<div class="bt-col">${panel('vers', t('bot.versions'), String(v.versions.length), `<div class="bt-list">${vers}</div>`)}${v.secrets.length ? panel('secs', t('bot.k.secrets'), `${setN} / ${v.secrets.length}`, `<div class="bt-list">${secs}</div>`) : ''}</div>`;
-  const keys = PROPOSAL_KEYS.filter((k) => k !== 'secrets');
-  const settings = panel('set', t('bot.settingsK'), '', `<div class="kv bt-kvs">${keys.map((k) => `<span>${esc(settingLabel(t, k))}</span><span>${esc(shownValue(t, k, manifestValue(v.manifest, k)))}</span>`).join('')}</div>`);
-  return `${bar}${s.trial && (s.trial === 'running' || s.trialV === v.version) ? trialHtml(s.trial) : ''}<div class="bt-grid">${left}${settings}</div>${filesHtml(bot, v, s)}`;
+  const sec = panel('secs', t('bot.k.secrets'), v.secrets.length ? `${setN} / ${v.secrets.length}` : '', v.secrets.length ? `<div class="bt-list">${secs}</div>` : none);
+  return `<div class="bt-grid"><div class="bt-col">${cli}${env}</div><div class="bt-col">${sec}</div></div>`;
 }
 
 function panel(id: string, title: string, count: string, body: string): string {
@@ -310,6 +393,7 @@ export function retryRead(id: string, what: string | undefined) {
   const s = of(id);
   if (what === 'runs') runsOf.delete(id);
   else if (what === 'script') scriptOf.delete(id);
+  else if (what === 'clis') clisOf.delete(id);
   else if (what === 'out' && s.run) outputs.delete(`${id}|${s.run}`);
   else if (what === 'ver' && s.compare !== null) versions.delete(`${id}|${s.compare}`);
   else return;
@@ -320,8 +404,8 @@ export function retryRead(id: string, what: string | undefined) {
 export function pickTab(v: string | undefined) {
   if (!v) return;
   if (v !== ui.botTab) forgetSure();
-  // A secret's field waits for the Script tab only while it is the one on screen.
-  if (v !== 'script') secretFocus = false;
+  // A secret's field waits for the Tools tab only while it is the one on screen.
+  if (v !== 'tools') secretFocus = false;
   ui.botTab = v;
   redraw();
 }
@@ -332,9 +416,25 @@ export function forgetSure() {
 }
 
 export function setRunFilter(id: string, f: string | undefined) {
-  if (!(RUN_FILTERS as readonly string[]).includes(f ?? '')) return;
-  of(id).filter = f as RunFilter;
+  if (![...RUN_FILTERS, ...TRIGGER_FILTERS].includes(f as RunFilter)) return;
+  of(id).filter = f as RunFilter | TriggerFilter;
   redraw();
+}
+
+/** Check again (T-0343): the programs looked up on the PATH once more, after one was installed. */
+export function checkClis(id: string) {
+  clisOf.delete(id);
+  clisRev++;
+  redraw();
+}
+
+/** A trigger's run once more, from a trigger bot's Runs (T-0343). */
+export async function rerunTrigger(id: string, auto: string | undefined) {
+  if (!auto) return;
+  const r = await tryCall('bot:rerun', id, auto);
+  if (!r.ok) { toast(r.error, true); return; }
+  const b = S!.bots.find((x) => x.id === id);
+  if (b) toast(t('bot.ran', { name: b.name }));
 }
 
 export function setRunView(id: string, v: string | undefined) {
@@ -409,7 +509,7 @@ export function editSecret(id: string, name: string | undefined) {
   $('#bots-main').querySelector<HTMLInputElement>('#bs-val')?.focus();
 }
 
-/** Its field opened from Bot Home's Needs your decision (T-0339): focused once the Script tab has drawn it. */
+/** Its field opened from Bot Home's Needs your decision (T-0339): focused once the Tools tab has drawn it (T-0343). */
 let secretFocus = false;
 
 function focusSecret() {
@@ -419,12 +519,12 @@ function focusSecret() {
   inp.focus();
 }
 
-/** A secret without a value, set from Bot Home (T-0339): the Script tab with its field open. */
+/** A secret without a value, set from Bot Home (T-0339): the Tools tab with its field open (T-0343). */
 export function setSecretFrom(id: string, name: string | undefined) {
   if (!name) return;
   of(id).secret = name;
   secretFocus = true;
-  pickTab('script');
+  pickTab('tools');
   focusSecret();
 }
 

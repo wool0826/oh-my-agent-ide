@@ -60,6 +60,13 @@ export interface BotTemplate { id: Exclude<BotTemplateId, 'custom'>; name: strin
 /** The templates in the order the dialog offers them; 'custom' after them starts with no job and no trigger. */
 export const TEMPLATE_IDS: readonly BotTemplateId[] = ['ciWatch', 'prReview', 'release', 'issueTriage', 'deps', 'security', 'docs', 'stalePrs', 'digest', 'custom'];
 
+/** The dialog's template tiles (T-0343): Custom and Builder are ways in of their own, in the New bot menu. */
+export const TEMPLATE_TILES = TEMPLATE_IDS.filter((id): id is Exclude<BotTemplateId, 'custom'> => id !== 'custom');
+
+/** How the New bot menu starts a bot (T-0343): from a template, from nothing, or by asking the bot builder. */
+export const NEW_BOT_WAYS = ['template', 'custom', 'builder'] as const;
+export type NewBotWay = typeof NEW_BOT_WAYS[number];
+
 const ev = (kind: Extract<AutoTrigger['kind'], 'ciFailed' | 'prOpened' | 'reviewRequested' | 'issueLabel' | 'merged' | 'securityAlert'>, prompt: string, more: { label?: string } = {}): BotTrigger =>
   ({ trigger: { kind, ...more }, prompt, maxPerDay: PER_DAY_DEFAULT });
 
@@ -189,6 +196,11 @@ export function cleanBotModel(v: unknown): string | null {
 
 /** The bot's triggers. */
 export const botAutos = (bot: Pick<Bot, 'id'>, autos: readonly Automation[]) => autos.filter((a) => a.botId === bot.id);
+
+/** When a trigger chip's menu says it runs next (T-0343): a schedule switched on, of a bot not paused; else none. */
+export function trigNext(a: Pick<Automation, 'enabled' | 'nextRunAt'>, bot: Pick<Bot, 'paused'>): string | null {
+  return a.enabled && !bot.paused ? a.nextRunAt : null;
+}
 
 /** The bot's tasks, oldest first. */
 export const botTasks = (bot: Pick<Bot, 'id'>, tasks: readonly Task[]) => tasks.filter((x) => x.botId === bot.id);

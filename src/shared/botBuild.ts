@@ -2,7 +2,7 @@
 // main/botBuild.ts runs it; renderer/ui/botCard.ts draws the card.
 
 import { botNameError, cleanBotName } from './bots';
-import type { BotManifest } from './botWatch';
+import { MANIFEST_DEFAULTS, type BotManifest } from './botWatch';
 import type { Say } from './askWhy';
 import { modelLabel } from './models';
 import type { Key } from './i18n';
@@ -19,6 +19,22 @@ const DIFF_LINES_MAX = 600;
 /** The manifest fields the card lists, in its order. */
 export const PROPOSAL_KEYS = ['script', 'runtime', 'requires', 'env', 'every', 'timeoutSec', 'maxOutputKb', 'analyzeWhen', 'ignore', 'secrets', 'analyst', 'model', 'maxAnalysesPerDay', 'cooldownMin', 'github'] as const;
 export type ProposalKey = typeof PROPOSAL_KEYS[number];
+
+/**
+ * The Script tab's settings (T-0343): how the script runs and how its output is analysed, a box each. What it may
+ * reach (programs, env values, secrets) is the Tools tab's.
+ */
+export const SETTING_BOXES = {
+  run: ['script', 'runtime', 'every', 'timeoutSec', 'maxOutputKb', 'github'],
+  analysis: ['analyzeWhen', 'ignore', 'analyst', 'model', 'maxAnalysesPerDay', 'cooldownMin'],
+} as const satisfies Record<string, readonly ProposalKey[]>;
+export const TOOL_KEYS = ['requires', 'env', 'secrets'] as const satisfies readonly ProposalKey[];
+
+/** The field is what bot.json gets when it leaves it out: the Script tab shows it dimmed (T-0343). */
+export function isDefaultSetting(m: BotManifest, key: ProposalKey): boolean {
+  const d = MANIFEST_DEFAULTS[key];
+  return d !== undefined && JSON.stringify(m[key]) === JSON.stringify(d);
+}
 
 /** A manifest field as the card shows it, before units and words: numbers as digits, lists joined. */
 export function manifestValue(m: BotManifest, key: ProposalKey): string {

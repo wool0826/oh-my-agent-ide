@@ -1,15 +1,15 @@
 // Bots (T-0317): the Bots view (the bot list and the selected bot's Bot Home), the sidebar's Bots section and the
 // dialog that makes a bot from a template or changes one. What goes in each section is shared/bots.ts botHome.
 
-import { BOT_TEMPLATES, TEMPLATE_IDS, botAutos, botCounts, botHome, botRecent, foldSections, botMemoryFile, botState, freeBotName, templateTriggers, withRepo, defaultTrigger, type BotHome, type BotState, type BotTrigger, type RecentRow } from '../../shared/bots';
+import { BOT_TEMPLATES, TEMPLATE_IDS, TEMPLATE_TILES, trigNext, type NewBotWay, botAutos, botCounts, botHome, botRecent, foldSections, botMemoryFile, botState, freeBotName, templateTriggers, withRepo, defaultTrigger, type BotHome, type BotState, type BotTrigger, type RecentRow } from '../../shared/bots';
 import { EVENT_CHOICES, SCHEDULE_CHOICES, isEventKind, type TriggerChoice } from '../../shared/automations';
 import { askLine } from '../../shared/workerState';
 import type { Bot, BotPermission, BotTemplateId, ModelList, Task } from '../../shared/types';
 import type { Key } from '../../shared/i18n';
 import { $, agoText, call, esc, ic, keepFocus, locale, modelLabel, prNum, S, sym, t, taskLabel, toast, tryCall, ui } from './core';
 import { autoChip, runWords, triggerLabel, TRIG_ICON } from './chat';
-import { closePop, openPop, pop, type Opt } from './controls';
-import { dlgHead, tile } from './popup';
+import { closePop, openPop, placePop, pop, type Opt } from './controls';
+import { MENU_SEP, dlgHead, menuHead, tile } from './popup';
 import { layerClose, layerOpen } from './layer';
 import { modelOpts, segc, syncSegs } from './settings';
 import { go } from './history';
@@ -228,14 +228,13 @@ function waitWhy(x: Task) {
   return x.prUrl ? `PR #${prNum(x.prUrl)} · ${what}` : what;
 }
 
-/** "Last Fri 3:02 PM · Done" (T-0339): the bot's last run, a script's or a trigger's; it opens the runs, or the run's chat message. */
+/** "Last Fri 3:02 PM · Done" (T-0339): the bot's last run, a script's or a trigger's; it opens the Runs tab. */
 function lastChip(bot: Bot) {
   const r = lastRun(bot, bot.watch ? sideRuns(bot, sideDraw) : undefined);
   if (!r) return '';
   const word = r.result === 'done' || r.result === 'failed' ? t(`bot.last.${r.result}`) : resultWord(r.result, r);
   const when = dayWord(new Date(r.at), new Date()) === 'today' ? runWords(r.at, true) : runWords(r.at);
-  const act = bot.watch ? 'data-action="bot-tab" data-v="runs"' : `data-action="open-chat" data-id="${esc(r.chat ?? '')}"`;
-  return `<button type="button" class="bh-trig bh-last" ${act} data-tip="${esc(fullClockText(r.at, { locale: locale() }))}"><span class="achip">${sym(r.ok ? 'e-check' : 'e-failed')}<span>${esc(t('bot.last', { t: when, r: word }))}</span></span></button>`;
+  return `<button type="button" class="bh-trig bh-last" data-action="bot-tab" data-v="runs" data-tip="${esc(fullClockText(r.at, { locale: locale() }))}"><span class="achip">${sym(r.ok ? 'e-check' : 'e-failed')}<span>${esc(t('bot.last', { t: when, r: word }))}</span></span></button>`;
 }
 
 /** "v2 · W-03" (T-0341): a builder at work on the bot, the version it makes; it opens the builder's Worker, or its task while queued. */
@@ -302,7 +301,7 @@ function homeHtml(x: { bot: Bot; home: BotHome; state: BotState }) {
   const last = lastChip(bot);
   const build = builderChip(bot);
   const trigs = autos.length || last || build
-    ? autos.map((a) => `<button type="button" class="bh-trig${a.enabled ? '' : ' off'}" data-action="bot-auto" data-id="${esc(a.id)}" data-tip="${esc(a.prompt)}">${autoChip(a)}</button>`).join('') + last + build
+    ? autos.map((a) => `<button type="button" class="bh-trig${a.enabled ? '' : ' off'}" data-action="bot-trig-menu" data-id="${esc(a.id)}" aria-haspopup="listbox" aria-expanded="false" data-tip="${esc(a.prompt)}">${autoChip(a)}</button>`).join('') + last + build
     : `<span class="bh-none">${t('bot.noTriggers')}</span>`;
   // A secret without a value (T-0339): set from here, in the Script tab.
   const setup = (bot.watch?.missing ?? []).map((n) => {
@@ -330,9 +329,9 @@ function homeHtml(x: { bot: Bot; home: BotHome; state: BotState }) {
     sec('planned', t('bot.sec.planned'), 'idle', planned), sec('recent', t('bot.sec.recent'), 'done', recent)];
   const overview = `<div class="bh-trigs">${trigs}</div>${band}
     ${sectionsHtml(secs)}${foot}`;
-  // A script's other tabs keep its last run under the header (T-0339); the overview has it among the triggers.
-  const above = bot.watch && (last || build) && shownTab(bot, ui.botTab) !== 'overview' ? `<div class="bh-trigs">${last}${build}</div>` : '';
-  return `<section class="bot-home" aria-labelledby="bh-name">${head}${above}${tabsHtml(bot, overview, redrawBots)}</section>`;
+  // The other tabs keep its last run under the header (T-0339, every bot's since T-0343); the overview has it among the triggers.
+  const above = (last || build) && shownTab(bot, ui.botTab) !== 'overview' ? `<div class="bh-trigs">${last}${build}</div>` : '';
+  return `<section class="bot-home" aria-labelledby="bh-name">${head}${above}${tabsHtml(bot, overview, redrawBots, nextRun(bot, home.planned))}</section>`;
 }
 
 /** A bot opened before the state has it (one just made), picked once it comes (T-0321). */
@@ -424,8 +423,45 @@ export function botDlgOpen() {
 
 const repoNames = () => S!.repos.map((r) => r.name);
 
-/** Opens the dialog: a new bot (the first template, the selected repository or the first) or the bot `id` to change. */
-export function openBotDialog(id: string | null) {
+/**
+ * The New bot menu (T-0343) of the sidebar's and the view's + and of the empty Bots: a template, a bot from nothing,
+ * or a request to the bot builder, each the dialog in that way.
+ */
+export function newBotMenu(btn: HTMLElement) {
+  if (pop.owner === btn) { closePop(); return; }
+  const items: Opt[] = [
+    { value: 'template', label: t('bot.template'), icon: 's-box', sub: String(TEMPLATE_TILES.length) },
+    { value: 'custom', label: t('bot.tpl.custom'), icon: 's-plus' },
+    { value: 'builder', label: t('bot.tpl.builder'), icon: 's-sparkle' },
+  ];
+  openPop(btn, items, '', (v) => openBotDialog(null, v as NewBotWay), 180);
+}
+
+/**
+ * A trigger chip's menu (T-0343): when it runs next, On, Run now, and Edit, which opens it in Automations (`edit`).
+ */
+export function trigMenu(btn: HTMLElement, edit: (id: string) => void) {
+  if (pop.owner === btn) { closePop(); return; }
+  const a = S!.automations.find((x) => x.id === btn.dataset.id);
+  const bot = a && S!.bots.find((b) => b.id === a.botId);
+  if (!a || !bot) return;
+  const next = trigNext(a, bot);
+  const items: Opt[] = [
+    { value: 'on', label: t('auto.on'), icon: 's-play' },
+    { value: 'run', label: t('bot.runNow'), icon: 's-bolt' },
+    { value: 'edit', label: t('bot.trig.edit'), icon: 's-pencil' },
+  ];
+  openPop(btn, items, a.enabled ? 'on' : '', (v) => {
+    if (v === 'on') void call('auto:toggle', a.id, !a.enabled);
+    else if (v === 'run') void tryCall('auto:run', a.id).then((r) => toast(r.ok ? t('bot.ran', { name: bot.name }) : r.error, !r.ok));
+    else if (v === 'edit') edit(a.id);
+  }, 180);
+  pop.el?.insertAdjacentHTML('afterbegin', `${menuHead(t('bot.runs.next'), esc(next ? runWords(next) : '—'))}${MENU_SEP}`);
+  if (pop.el) placePop(pop.el, btn, 180);
+}
+
+/** Opens the dialog: a new bot (`way`: the first template, a bot from nothing, or the builder; the selected repository or the first) or the bot `id` to change. */
+export function openBotDialog(id: string | null, way: NewBotWay = 'template') {
   const root = $('#dlg');
   if (!root.hidden) return;
   const b = id ? S!.bots.find((x) => x.id === id) : null;
@@ -436,10 +472,13 @@ export function openBotDialog(id: string | null) {
     };
   } else {
     const repo = (ui.repoSel && repoNames().includes(ui.repoSel) ? ui.repoSel : repoNames()[0]) ?? '';
-    const tpl = BOT_TEMPLATES.ciWatch;
-    dlg = { id: null, template: 'ciWatch', builder: false, request: '', fix: null, name: freeBotName(tpl.name, S!.bots), repo, job: tpl.job, permission: tpl.permission, model: '', telegram: true, triggers: templateTriggers('ciWatch', repo), sure: false, err: '', busy: false };
+    const tpl = way === 'template' ? BOT_TEMPLATES.ciWatch : null;
+    dlg = {
+      id: null, template: tpl ? 'ciWatch' : 'custom', builder: way === 'builder', request: '', fix: null, name: tpl ? freeBotName(tpl.name, S!.bots) : '', repo, job: tpl?.job ?? '',
+      permission: tpl?.permission ?? 'auto', model: '', telegram: true, triggers: tpl ? templateTriggers('ciWatch', repo) : [], sure: false, err: '', busy: false,
+    };
   }
-  showDialog(b ? '#bd-job' : '#bd-name');
+  showDialog(b ? '#bd-job' : way === 'builder' ? '#bd-req' : '#bd-name');
 }
 
 /** Fix with builder (T-0315): the builder dialog for the bot `id`, its repository fixed; the task gets the bot's version and failures. */
@@ -494,8 +533,9 @@ export function renderBotDialog() {
   const d = dlg;
   if (!d || !botDlgOpen()) return;
   const isNew = !d.id;
-  const tpls = isNew && !d.fix ? `<span class="bd-l" id="bd-tpl-l">${t('bot.template')}</span><div class="bd-tpls" role="radiogroup" aria-labelledby="bd-tpl-l">${TEMPLATE_IDS.map((id) =>
-    `<button type="button" role="radio" class="bd-tpl" data-action="bot-tpl" data-v="${id}" aria-checked="${!d.builder && d.template === id}">${sym(id === 'custom' ? 's-plus' : TPL_ICON[id])}<span>${t(`bot.tpl.${id}` as Key)}</span></button>`).join('')}<button type="button" role="radio" class="bd-tpl" data-action="bot-tpl" data-v="builder" aria-checked="${d.builder}">${sym('s-sparkle')}<span>${t('bot.tpl.builder')}</span></button></div>` : '';
+  // The templates alone (T-0343): Custom and Builder are ways in of their own, from the New bot menu.
+  const tpls = isNew && !d.fix && !d.builder && d.template !== 'custom' ? `<span class="bd-l" id="bd-tpl-l">${t('bot.template')}</span><div class="bd-tpls" role="radiogroup" aria-labelledby="bd-tpl-l">${TEMPLATE_TILES.map((id) =>
+    `<button type="button" role="radio" class="bd-tpl" data-action="bot-tpl" data-v="${id}" aria-checked="${d.template === id}">${sym(TPL_ICON[id])}<span>${t(`bot.tpl.${id}` as Key)}</span></button>`).join('')}</div>` : '';
   const name = isNew ? `<label class="bd-l" for="bd-name">${t('bot.name')}</label><input class="inp" id="bd-name" value="${esc(d.name)}" spellcheck="false" autocomplete="off" maxlength="40">` : '';
   const repo = d.fix ? `<span class="bd-l">${t('bot.repo')}</span><span class="bd-v">${esc(d.repo)}</span>` : `<span class="bd-l">${t('bot.repo')}</span><span class="bd-v"><button type="button" class="dd-btn" data-action="bot-repo" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(t('bot.repo'))}">${sym('e-repo')}<span>${esc(d.repo || '–')}</span>${sym('s-updown')}</button></span>`;
   const job = `<label class="bd-l" for="bd-job">${t('bot.job')}</label><textarea class="inp" id="bd-job" rows="4">${esc(d.job)}</textarea>`;
@@ -534,17 +574,8 @@ function redraw(focus?: string) {
 
 /** A template fills in the job, the name, the triggers and the permission; what the user typed over them stays. */
 export function pickBotTemplate(id: string | undefined) {
-  if (!dlg || !id) return;
+  if (!dlg || !id || dlg.builder) return;
   readFields();
-  if (id === 'builder' || dlg.builder) {
-    dlg.builder = id === 'builder';
-    dlg.err = '';
-    if (dlg.builder) {
-      renderBotDialog();
-      $('#dlg').querySelector<HTMLElement>('#bd-req')?.focus();
-      return;
-    }
-  }
   if (!(TEMPLATE_IDS as readonly string[]).includes(id)) return;
   const prev = dlg.template === 'custom' ? null : BOT_TEMPLATES[dlg.template];
   const next = id === 'custom' ? null : BOT_TEMPLATES[id as Exclude<BotTemplateId, 'custom'>];

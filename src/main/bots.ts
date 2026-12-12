@@ -128,6 +128,17 @@ class Bots {
     automations.runNow(plan.auto.id, plan.prompt);
   }
 
+  /**
+   * A trigger's run once more (T-0343, the Runs tab's Rerun): the automation that fired it, with its own prompt. One
+   * the bot does not have any more cannot run.
+   */
+  rerun(id: string, autoId: string) {
+    const b = this.get(id);
+    const a = b ? botAutos(b, automations.list()).find((x) => x.id === autoId) : undefined;
+    if (!a) throw new Error(t('err.noItem'));
+    automations.runNow(a.id);
+  }
+
   /** A trigger's turn for the bot ended (T-0339): kept as its newest run. */
   recordRun(id: string, d: Pick<RunDone, 'id' | 'run' | 'ok' | 'iso'>) {
     const b = this.get(id);

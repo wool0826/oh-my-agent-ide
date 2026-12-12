@@ -2793,6 +2793,10 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .bt-row.sel { box-shadow: inset 0 0 0 2px var(--accent); }
 .bt-row:focus-visible { outline: var(--focus-outline); outline-offset: -1px; }
 .bt-tbl > .bh-none { grid-column: 1 / -1; }
+/* A trigger bot's turns (T-0343): the trigger takes the room, Rerun stays at the end; a row opens nothing itself. */
+.bt-turns { grid-template-columns: max-content minmax(max-content, 1fr) repeat(4, max-content); }
+.bt-turns > .bt-row { cursor: default; }
+.bt-turns .bt-res > svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; color: var(--text-tertiary); }
 .bt-res { display: flex; align-items: center; gap: var(--space-6); }
 .bt-num { font-variant-numeric: tabular-nums; }
 .bt-num small.add { color: var(--diff-add-text); }
@@ -2814,6 +2818,8 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .bt-li code, .bt-sha { font-family: var(--font-mono); font-size: var(--fs-caption2); overflow-wrap: anywhere; }
 .bt-sha { color: var(--text-tertiary); }
 .bt-dots { color: var(--text-tertiary); letter-spacing: .15em; }
+/* An env value of the Tools tab (T-0343): one line, cut with its whole text in the tooltip. */
+.bt-val { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: end; color: var(--text-secondary); }
 .bt-edit .inp { flex: 1; min-width: 0; height: var(--control-sm); font-size: var(--fs-caption); }
 .bt-li .btn-icon[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent-text); }
 .bt-box .kv { margin: 0 calc(-1 * var(--space-6)); }
