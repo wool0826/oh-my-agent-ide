@@ -33,10 +33,11 @@ test('botSide: the rail counts bots waiting for the user, red while a script is 
   assert.deepEqual(botsBadge(['paused', 'idle'], 1), { n: 1, tone: 'ask' });
 });
 
-test('botSide: a row opens Runs for a failing script, Script for a changed one, else Overview', () => {
+test('botSide: a row opens Runs for a failing script, Script for a changed one, Tools for a missing secret, else Overview', () => {
   assert.equal(landingTab('error', { watch }), 'runs');
   assert.equal(landingTab('approval', { watch }), 'script');
   assert.equal(landingTab('needs', { watch }), 'overview');
+  assert.equal(landingTab('setup', { watch }), 'tools');
   assert.equal(landingTab('error', {}), 'overview');
 });
 

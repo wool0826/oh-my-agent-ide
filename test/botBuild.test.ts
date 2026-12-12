@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BUILDER_RULES, builderAt, builderPrompt, builderTitle, diffCount, diffHunks, fileDiff, lastBuilder, proposalListener, proposalReply, proposalRows, proposeInput, shownValue,
-  withBuilderRules, PROPOSAL_KEYS,
+  withBuilderRules, PROPOSAL_KEYS, SETTING_BOXES, TOOL_KEYS, isDefaultSetting,
 } from '../src/shared/botBuild';
 import { checkManifest, type BotManifest } from '../src/shared/botWatch';
 import { awayVerdict } from '../src/shared/awayMode';
@@ -159,4 +159,22 @@ test('botBuild: a builder at work on a bot is its newest open builder task, with
   const r = builderAt(bot, [x('T-1', 'waiting', '1'), x('T-2', 'queued', '2'), x('T-3', 'failed', '3')]);
   assert.deepEqual([r?.task.id, r?.version], ['T-2', 2]);
   assert.equal(builderAt({ id: 'b' }, [x('T-1', 'running', '1')])?.version, 1);
+});
+
+test('botBuild: the Run and Analysis boxes and the Tools tab show every manifest field once', () => {
+  const all = [...SETTING_BOXES.run, ...SETTING_BOXES.analysis, ...TOOL_KEYS];
+  assert.equal(new Set(all).size, all.length);
+  assert.deepEqual([...all].sort(), [...PROPOSAL_KEYS].sort());
+});
+
+test('botBuild: a field bot.json left out is a default, one it set otherwise is not; script and every have none', () => {
+  const r = checkManifest({ script: 'a.js', every: 15 });
+  assert.ok('manifest' in r);
+  const m = r.manifest;
+  for (const k of ['runtime', 'timeoutSec', 'maxOutputKb', 'analyzeWhen', 'ignore', 'analyst', 'model', 'maxAnalysesPerDay', 'cooldownMin', 'github', 'env', 'requires', 'secrets'] as const) assert.ok(isDefaultSetting(m, k), k);
+  assert.equal(isDefaultSetting(m, 'script'), false);
+  assert.equal(isDefaultSetting(m, 'every'), false);
+  const set = checkManifest({ script: 'a.js', every: 15, timeoutSec: 90, ignore: ['at'], analyzeWhen: 'always', env: { A: 'b' } });
+  assert.ok('manifest' in set);
+  for (const k of ['timeoutSec', 'ignore', 'analyzeWhen', 'env'] as const) assert.equal(isDefaultSetting(set.manifest, k), false, k);
 });

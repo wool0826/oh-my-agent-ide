@@ -237,6 +237,19 @@ class BotWatches {
     };
   }
 
+  /**
+   * The programs the version in use requires (T-0343, the Tools tab), each found on the PATH or not, looked up now as a
+   * run would; [] when the version cannot be read.
+   */
+  clis(id: string): { name: string; found: boolean }[] {
+    const b = (store.data.bots ?? []).find((x) => x.id === id);
+    if (!b?.watch) return [];
+    const d = this.draft(this.verDir(b.name, b.watch.version));
+    if ('error' in d) throw new Error(d.error);
+    const missing = new Set(missingClis(d.manifest.requires, process.env));
+    return d.manifest.requires.map((name) => ({ name, found: !missing.has(name) }));
+  }
+
   /** The files of the bot's version `v`, to compare with the one in use; null when it is not kept. */
   versionFiles(id: string, v: number): { name: string; text: string }[] | null {
     const b = (store.data.bots ?? []).find((x) => x.id === id);

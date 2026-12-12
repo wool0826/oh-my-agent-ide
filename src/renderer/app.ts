@@ -28,8 +28,8 @@ import { closeShortcuts, openShortcuts, shortcutsOpen } from './ui/shortcuts';
 import { bindQueueDrag, moveTask, queueKeys, queueMenuHtml } from './ui/queue';
 import { bindBoard, boardKeys, pickBoardCol, renderBoard } from './ui/board';
 import { openCardFiles, pickCardFile, trialFromCard } from './ui/botCard';
-import { closeRun, cancelSecret, editSecret, openFolder as openBotFolder, pickFile, pickRun, pickTab, retryRead, rollback, saveSecret, secretKey, setSecretFrom, setRunFilter, showFailedRun, setRunView, toggleCompare, trialBot } from './ui/botTabs';
-import { addBotTrigger, botDlgOpen, closeBotDialog, dropBotTrigger, openBot, openBotDialog, openBuilderFor, pickBotModel, pickBotRepo, pickBotTemplate, removeBot, renderBots, runBot, saveBot, syncBotSel } from './ui/bots';
+import { checkClis, closeRun, cancelSecret, editSecret, rerunTrigger, openFolder as openBotFolder, pickFile, pickRun, pickTab, retryRead, rollback, saveSecret, secretKey, setSecretFrom, setRunFilter, showFailedRun, setRunView, toggleCompare, trialBot } from './ui/botTabs';
+import { addBotTrigger, botDlgOpen, closeBotDialog, dropBotTrigger, newBotMenu, openBot, openBotDialog, openBuilderFor, pickBotModel, pickBotRepo, pickBotTemplate, removeBot, renderBots, runBot, saveBot, syncBotSel, trigMenu } from './ui/bots';
 import { copyRequest, leaveRerun, rerun, rerunInComposer, rerunMenuHtml, rerunnable } from './ui/rerun';
 import { closeShot, markBrokenShot, openShot, pickAxis, shotOpen, shotZoomKey, showShot, stepShot, wireShotZoom, zoomShot } from './ui/shotview';
 import { cardKey, keyAnswer } from '../shared/decisionView';
@@ -379,6 +379,15 @@ function listKeys(e: KeyboardEvent, el: HTMLElement): boolean {
 }
 
 /** Clears one result or auto-answer, with Undo; the focus on it goes to the next item (the one before it at the end). */
+/** An automation opened in the chat's Automations tab: a bot's trigger to change (Bot Home's planned rows and chip menu). */
+function openAutoEdit(id: string) {
+  ui.insTab = 'auto';
+  ui.autoSel = id;
+  go({ view: 'chat' });
+  if (ui.insMin) togglePanel('ins');
+  renderChatInspector();
+}
+
 async function clearOne(kind: 'result' | 'auto', id: string) {
   const key = `${kind === 'auto' ? 'aa' : 'res'}:${id}`;
   if (navItem(document.activeElement)?.dataset.nav === key) {
@@ -642,12 +651,13 @@ export async function act(el: HTMLElement, e: Event) {
     case 'bots-view': go({ view: 'bots' }); break;
     // The Bots view shows its own list while the sidebar's section is folded (T-0342).
     case 'bots-fold': ui.botsFold = !ui.botsFold; store('oma.botsFold', ui.botsFold); renderSidebar(); if (ui.view === 'bots') renderBots(); break;
-    case 'bot-new': openBotDialog(null); break;
+    case 'bot-new': newBotMenu(el); break;
     case 'bot-edit': if (id) openBotDialog(id); break;
     case 'bot-run': if (id) await runBot(id); break;
     case 'bot-pause': if (id) await call('bot:pause', id, el.dataset.v === '1'); break;
     case 'bot-memory': if (id) go({ view: 'memory', memSel: id }); break;
-    case 'bot-auto': if (id) { ui.insTab = 'auto'; ui.autoSel = id; go({ view: 'chat' }); if (ui.insMin) togglePanel('ins'); renderChatInspector(); } break;
+    case 'bot-auto': if (id) openAutoEdit(id); break;
+    case 'bot-trig-menu': trigMenu(el, openAutoEdit); break;
     case 'bot-dlg-close': closeBotDialog(); break;
     case 'bot-tpl': pickBotTemplate(el.dataset.v); break;
     case 'bot-repo': pickBotRepo(el); break;
@@ -665,6 +675,8 @@ export async function act(el: HTMLElement, e: Event) {
     case 'bot-runs-f': if (id) setRunFilter(id, el.dataset.v); break;
     case 'bot-run-pick': if (id) pickRun(id, el.dataset.v); break;
     case 'bot-err-out': if (id) showFailedRun(id, el.dataset.v); break;
+    case 'bot-rerun': if (id) await rerunTrigger(id, el.dataset.v); break;
+    case 'bot-cli-check': if (id) checkClis(id); break;
     case 'bot-retry': if (id) retryRead(id, el.dataset.v); break;
     case 'bot-run-view': if (id) setRunView(id, el.dataset.v); break;
     case 'bot-run-close': if (id) closeRun(id); break;

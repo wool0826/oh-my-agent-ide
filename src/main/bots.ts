@@ -7,7 +7,7 @@ import { t } from './i18n';
 import { log } from './log';
 import { AT_ONCE } from '../shared/botWatch';
 import { nextRun, normalizeTrigger, clampPerDay } from '../shared/automations';
-import { TEMPLATE_IDS, botAutoTitle, botAutos, botHolds, botNameError, botNote, cleanBotModel, cleanBotName, runNowPlan, withRepo, withRun, type BotTrigger } from '../shared/bots';
+import { TEMPLATE_IDS, botAutoTitle, botAutos, botHolds, botNameError, botNote, cleanBotModel, cleanBotName, runNowPlan, triggerRunPlan, withRepo, withRun, type BotTrigger } from '../shared/bots';
 import type { RunDone } from '../shared/autoRuns';
 import type { Automation, Bot, BotPermission, BotTemplateId } from '../shared/types';
 
@@ -125,6 +125,17 @@ class Bots {
     }
     const plan = runNowPlan(b, automations.list());
     if (!plan) throw new Error(t('bot.err.noTrigger'));
+    automations.runNow(plan.auto.id, plan.prompt);
+  }
+
+  /**
+   * One of its triggers run now (T-0343: the Runs tab's Rerun, the trigger chip's Run now), as shared/bots.ts
+   * triggerRunPlan says. One the bot does not have any more cannot run.
+   */
+  rerun(id: string, autoId: string) {
+    const b = this.get(id);
+    const plan = b ? triggerRunPlan(b, automations.list(), autoId) : null;
+    if (!plan) throw new Error(t('err.noItem'));
     automations.runNow(plan.auto.id, plan.prompt);
   }
 

@@ -3,7 +3,7 @@
 // main/botWatch.ts keeps the runs and versions.
 
 import type { BotManifest, WatchRun } from './botWatch';
-import type { Bot } from './types';
+import type { Bot, BotRun, Task } from './types';
 import type { BotState } from './bots';
 
 /** The Script tab's view of a bot's approved version: its files, the versions kept, and which secrets have a value. */
@@ -95,17 +95,56 @@ export function prunedOut(files: string[], keep: number): string[] {
   return own.filter((f) => gone.has(run(f)));
 }
 
-export const BOT_TABS = ['overview', 'runs', 'script'] as const;
+export const BOT_TABS = ['overview', 'runs', 'script', 'tools'] as const;
 export type BotTab = typeof BOT_TABS[number];
 
-/** The tabs a bot's home has: a bot with a script has three; one without has its overview alone, with no tabs. */
+/**
+ * The tabs a bot's home has: a bot with a script has all four; one with triggers only has its overview and its
+ * triggers' runs (T-0343), as its script and tools are the script's.
+ */
 export function botTabs(bot: Pick<Bot, 'watch'>): BotTab[] {
-  return bot.watch ? [...BOT_TABS] : [];
+  return bot.watch ? [...BOT_TABS] : ['overview', 'runs'];
 }
 
 /** The tab shown: the one picked when the bot has it, else the overview. */
 export function shownTab(bot: Pick<Bot, 'watch'>, picked: string | null | undefined): BotTab {
   return botTabs(bot).includes(picked as BotTab) ? picked as BotTab : 'overview';
+}
+
+/** The Runs filter of a bot with triggers only (T-0343): its turns ended well or not. */
+export const TRIGGER_FILTERS = ['all', 'done', 'failed'] as const;
+export type TriggerFilter = typeof TRIGGER_FILTERS[number];
+
+export function filterTriggerRuns<T extends Pick<BotRun, 'ok'>>(runs: readonly T[], f: TriggerFilter): T[] {
+  return f === 'all' ? [...runs] : runs.filter((r) => r.ok === (f === 'done'));
+}
+
+/** How many trigger runs each filter shows. */
+export function triggerCounts(runs: readonly Pick<BotRun, 'ok'>[]): Record<TriggerFilter, number> {
+  const done = runs.filter((r) => r.ok).length;
+  return { all: runs.length, done, failed: runs.length - done };
+}
+
+/** How long a trigger's turn took, in ms; 0 for times that cannot be read or run backwards. */
+export function turnMs(r: Pick<BotRun, 'at' | 'end'>): number {
+  const ms = Date.parse(r.end) - Date.parse(r.at);
+  return Number.isFinite(ms) && ms > 0 ? ms : 0;
+}
+
+/** A turn's length for the Runs table: seconds under a minute, then minutes, then hours and minutes. */
+export function turnTime(ms: number): string {
+  if (ms < 60_000) return runSecs(ms);
+  const m = Math.round(ms / 60_000);
+  return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`;
+}
+
+/** The tasks a trigger's turn made (T-0343): the bot's tasks created while the turn ran, oldest first. */
+export function turnTasks<T extends Pick<Task, 'botId' | 'createdAt'>>(r: Pick<BotRun, 'at' | 'end'>, botId: string, tasks: readonly T[]): T[] {
+  const from = Date.parse(r.at), to = Date.parse(r.end);
+  return tasks.filter((x) => {
+    const at = Date.parse(x.createdAt);
+    return x.botId === botId && at >= from && at <= to;
+  }).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
 }
 
 /** The sidebar's mark beside a bot's dot: a lock while its script changed since approval, a key while a secret has no value, an alert while it fails. */

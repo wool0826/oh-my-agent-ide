@@ -18,7 +18,10 @@ flow('a bot made from a template has its home, its sidebar row, its automations 
   // No right sidebar beside the bots.
   await app.until("document.querySelector('#win').classList.contains('bots-on') && document.getElementById('ins-toggle').disabled", 'the right sidebar closed');
 
+  // New bot is a menu: Template, Custom, Builder (T-0343).
   await app.click('#bots-main [data-action="bot-new"]');
+  await app.until("[...document.querySelectorAll('.menu.pop .menu-item[data-v]')].map((b) => b.dataset.v).join() === 'template,custom,builder'", 'the new-bot menu');
+  await app.click('.menu.pop .menu-item[data-v="template"]');
   await app.until("document.querySelector('#dlg .bot-dlg .bd-tpl[aria-checked=\"true\"]')?.dataset.v === 'ciWatch'", 'the dialog on CI watch');
   assert.equal(await app.evaluate("document.getElementById('bd-name').value"), 'ci-watch');
   // The dialog plays its opening once; a redraw in place (a template picked) does not play it again (T-0311).
@@ -70,8 +73,17 @@ flow('a bot made from a template has its home, its sidebar row, its automations 
   await app.click('#side-sec-bots [data-action="bots-fold"]');
   await app.until("!!document.querySelector('#side-sec-bots .bot-row') && !document.querySelector('#side-sec-bots .bot-fdots')", 'open again');
 
-  // A chip opens its automation in the chat's Automations.
+  // A chip opens its menu (T-0343): the next run, On, Run now and Edit; Edit opens the automation in the chat's Automations.
   await app.click('#bots-main .bh-trig');
+  await app.until("[...document.querySelectorAll('.menu.pop .menu-item[data-v]')].map((b) => b.dataset.v).join() === 'on,run,edit' && /^Next/.test(document.querySelector('.menu.pop .menu-hd')?.textContent ?? '')", 'the chip menu');
+  assert.equal(await app.evaluate("return document.querySelector('.menu.pop .menu-item[data-v=\"on\"]').getAttribute('aria-selected');"), 'true');
+  // On turns it off; off, it has no next run.
+  await app.click('.menu.pop .menu-item[data-v="on"]');
+  await app.until(`window.ide.call('state').then((s) => s.automations.find((a) => a.id === ${JSON.stringify(autos[0].id)}).enabled === false)`, 'the weekly trigger off');
+  await app.until("!document.querySelector('.menu.pop') && document.querySelector('#bots-main .bh-trig')?.classList.contains('off')", 'the menu closed, the chip off');
+  await app.click('#bots-main .bh-trig');
+  await app.until("document.querySelector('.menu.pop .menu-item[data-v=\"on\"]')?.getAttribute('aria-selected') === 'false' && /—$/.test(document.querySelector('.menu.pop .menu-hd')?.textContent ?? '')", 'the chip menu, off');
+  await app.click('.menu.pop .menu-item[data-v="edit"]');
   await app.until("document.querySelector('#views [data-v=\"chat\"]').getAttribute('aria-selected') === 'true' && !!document.querySelector('#chat-ins .memo.auto.open')", 'the automation open in Automations');
   // The memory file link opens it in Memory.
   await app.click('#side-sec-bots .bot-row .row-main');
@@ -107,9 +119,11 @@ flow('a bot made from a template has its home, its sidebar row, its automations 
 flow('the new-bot dialog has the new templates, the PR comment, merge conflict and security alert triggers, and a model its tasks run on (T-0341)', { repos: ['demo'] }, async (app) => {
   await app.click('#views [data-v="bots"]');
   await app.click('#bots-main [data-action="bot-new"]');
-  await app.until("!!document.querySelector('#dlg .bd-tpl[data-v=\"builder\"]')", 'the dialog');
+  await app.click('.menu.pop .menu-item[data-v="template"]');
+  await app.until("!!document.querySelector('#dlg .bd-tpl[data-v=\"digest\"]')", 'the dialog');
+  // Custom and Builder are in the New bot menu, not among the tiles (T-0343).
   assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#dlg .bd-tpl')].map((b) => b.dataset.v);"),
-    ['ciWatch', 'prReview', 'release', 'issueTriage', 'deps', 'security', 'docs', 'stalePrs', 'digest', 'custom', 'builder']);
+    ['ciWatch', 'prReview', 'release', 'issueTriage', 'deps', 'security', 'docs', 'stalePrs', 'digest']);
   // Security check fills in its name, its Security alert trigger and Plan first.
   await app.click('#dlg .bd-tpl[data-v="security"]');
   await app.until("document.getElementById('bd-name').value === 'security' && document.querySelectorAll('#dlg .bd-trig').length === 1 && document.querySelector('#dlg .bd-trig').textContent.includes('Security alert') && document.getElementById('bd-perm').value === 'plan'", 'the Security check template filled in');
@@ -178,9 +192,9 @@ flow('a bot\'s trigger hands work to a Worker as the bot, its card is in Needs y
   await app.click('#views [data-v="bots"]');
   await app.until("document.querySelector('#bots-main .bh-sec[data-sec=\"needs\"] h3 small')?.textContent === '1'", 'one row in Needs your decision');
   await app.until("document.querySelector('#side-sec-bots .bot-row .badge.ask')?.textContent === '1' && !!document.querySelector('#side-sec-bots .bdot.k-ask')", 'the needs count and dot in the sidebar');
-  // The run is its last run, a chip beside its triggers that opens the run's chat (T-0339).
+  // The run is its last run, a chip beside its triggers that opens its Runs (T-0339, T-0343).
   await app.until("/^Last .+ · Done$/.test(document.querySelector('#bots-main .bh-trigs .bh-last')?.textContent ?? '')", 'the last run chip');
-  assert.equal(await app.evaluate("return document.querySelector('#bots-main .bh-last').dataset.action;"), 'open-chat');
+  assert.equal(await app.evaluate("return document.querySelector('#bots-main .bh-last').dataset.action;"), 'bot-tab');
   assert.equal((await state(app)).bots[0].runs.length, 1);
   // Its row goes to the card.
   await app.click('#bots-main .bh-sec[data-sec="needs"] .row');
@@ -197,6 +211,20 @@ flow('a bot\'s trigger hands work to a Worker as the bot, its card is in Needs y
   await app.click('#bots-main [data-action="bot-pause"][data-v="0"]');
   await app.until("document.querySelector('#bots-main .bh-sec[data-sec=\"planned\"] h3 small').textContent === '1'", 'resumed, the next run planned');
   assert.equal((await state(app)).bots[0].paused, false);
+
+  // The last-run chip opens Runs (T-0343): Overview and Runs only, a row per run with its trigger, result and task.
+  await app.click('#bots-main .bh-last');
+  await app.until("document.querySelector('#bh-tabs [aria-selected=\"true\"]')?.dataset.v === 'runs' && document.querySelectorAll('#bh-tab-runs .bt-turns .bt-row').length === 1", 'the Runs table of the trigger bot');
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#bh-tabs [role=tab]')].map((b) => b.dataset.v + ':' + (b.querySelector('small')?.textContent ?? ''));"), ['overview:', 'runs:1']);
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#bh-tab-runs .bt-turns .bt-row > [role=cell]')].slice(1, 3).map((x) => x.textContent.trim());"), ['Daily 09:00', 'Done']);
+  assert.equal(await app.evaluate("return document.querySelector('#bh-tab-runs .bt-turns .bt-row > [role=cell]:nth-child(5) .bt-link')?.textContent;"), (await state(app)).tasks.find((x) => x.botId === bot.id).id);
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#bh-tab-runs .bt-bar [data-action=\"bot-runs-f\"]')].map((b) => b.dataset.v + b.querySelector('small').textContent);"), ['all1', 'done1', 'failed0']);
+  await app.click('#bh-tab-runs [data-action="bot-runs-f"][data-v="failed"]');
+  await app.until("!document.querySelector('#bh-tab-runs .bt-turns .bt-row') && !!document.querySelector('#bh-tab-runs .bt-turns .bh-none')", 'no failed run');
+  await app.click('#bh-tab-runs [data-action="bot-runs-f"][data-v="all"]');
+  // Rerun fires its trigger again: a second run.
+  await app.click('#bh-tab-runs [data-action="bot-rerun"]');
+  await app.until("document.querySelector('#bh-tabs [data-v=\"runs\"] small')?.textContent === '2' && document.querySelectorAll('#bh-tab-runs .bt-turns .bt-row').length === 2", 'the rerun in the table');
 });
 
 const account = { id: 'a', label: 'Team A', kind: 'token', plan: 'team', provider: 'claude', tokenEnc: '', planLabel: null, windowMins: null, usageSource: 'probe',
@@ -440,11 +468,25 @@ flow('a bot builder\'s change shows the version it replaces with the changed row
   assert.ok(!fs.existsSync(path.join(app.home, 'bots', 'value-watch', 'v2')));
 });
 
+flow('the New bot menu\'s Custom opens the dialog with no template: no tiles, an empty name, job and triggers (T-0343)', { repos: ['demo'] }, async (app) => {
+  await app.click('#views [data-v="bots"]');
+  await app.click('#bots-main [data-action="bot-new"]');
+  await app.until("document.querySelector('.menu.pop .menu-item[data-v=\"template\"] small')?.textContent === '9'", 'the menu with the template count');
+  await app.click('.menu.pop .menu-item[data-v="custom"]');
+  await app.until("!!document.getElementById('bd-name') && !document.querySelector('#dlg .bd-tpl')", 'the dialog without tiles');
+  assert.deepEqual(await app.evaluate("return [document.getElementById('bd-name').value, document.getElementById('bd-job').value, document.querySelectorAll('#dlg .bd-trig').length];"), ['', '', 0]);
+  await app.evaluate(set('#bd-name', 'mine'));
+  await app.evaluate(set('#bd-job', 'Do my thing.'));
+  await app.click('#dlg [data-action="bot-save"]');
+  await app.until("document.getElementById('dlg').hidden && document.querySelector('#bh-name')?.textContent === 'mine'", 'the bot home');
+  assert.equal((await state(app)).bots[0].template, 'custom');
+});
+
 flow('the new-bot dialog\'s Builder asks for a request and hands it to a Worker as a bot builder task', { repos: ['demo'] }, async (app) => {
   await app.click('#views [data-v="bots"]');
   await app.click('#bots-main [data-action="bot-new"]');
-  await app.until("!!document.querySelector('#dlg .bd-tpl[data-v=\"builder\"]')", 'the Builder tile');
-  await app.click('#dlg .bd-tpl[data-v="builder"]');
+  await app.click('.menu.pop .menu-item[data-v="builder"]');
+  await app.until("!document.querySelector('#dlg .bd-tpl')", 'no tiles in the builder dialog');
   await app.until("!!document.getElementById('bd-req') && !document.getElementById('bd-name') && !document.getElementById('bd-job')", 'the request field only');
   // An empty request is refused in the dialog.
   await app.click('#dlg [data-action="bot-save"]');
@@ -617,7 +659,7 @@ flow('a bot with a script has Overview, Runs and Script tabs: its runs and a cha
   await call('e2e:watchInstall', id, packIn(app, 'pkg1', { script: 'collect.js', every: 5, cooldownMin: 0, secrets: ['DEMO_TOKEN'], ignore: ['at'] }, script));
 
   // Its secret has no value: Needs setup, with a key on its sidebar row, counted on the rail, and the secret in Needs
-  // your decision, whose button opens the secret's field on the Script tab (T-0339). Its timer does not run it.
+  // your decision, whose button opens the secret's field on the Tools tab (T-0339, T-0343). Its timer does not run it.
   await app.click('#views [data-v="bots"]');
   await app.until("document.querySelector('#side-sec-bots .bot-row small.warn')?.textContent === 'demo · Needs setup' && document.querySelector('#side-sec-bots .bot-row .bmark.warn use')?.getAttribute('href') === '#s-key'", 'Needs setup on the sidebar row');
   await app.until("document.querySelector('#side-tabs .rail-btn[data-v=\"bots\"] .n:not(.err)')?.textContent === '1'", 'the rail counting it');
@@ -627,7 +669,7 @@ flow('a bot with a script has Overview, Runs and Script tabs: its runs and a cha
   // Run by hand only from here.
   await call('bot:pause', id, true);
   await app.click('#bots-main .bh-sec[data-sec="needs"] [data-action="bot-secret-go"][data-v="DEMO_TOKEN"]');
-  await app.until("document.querySelector('#bh-tabs [aria-selected=\"true\"]')?.dataset.v === 'script' && document.activeElement?.id === 'bs-val'", 'the secret field on the Script tab');
+  await app.until("document.querySelector('#bh-tabs [aria-selected=\"true\"]')?.dataset.v === 'tools' && document.activeElement?.id === 'bs-val'", 'the secret field on the Tools tab');
   assert.equal(await app.evaluate("return document.querySelector('#bh-tabs [data-v=\"script\"] small')?.textContent;"), 'v1');
   await app.evaluate(set('#bs-val', 'tok-1'));
   await app.key('Enter', 'Enter', 13);
@@ -660,7 +702,7 @@ flow('a bot with a script has Overview, Runs and Script tabs: its runs and a cha
   await app.until("document.querySelector('#bh-tabs [aria-selected=\"true\"]')?.dataset.v === 'overview'", 'Overview kept on a second click of the row');
   await call('bot:pause', id, true);
   const tabs = await app.evaluate("return [...document.querySelectorAll('#bh-tabs[role=tablist] [role=tab]')].map((b) => [b.dataset.v, b.getAttribute('aria-selected')]);");
-  assert.deepEqual(tabs, [['overview', 'true'], ['runs', 'false'], ['script', 'false']]);
+  assert.deepEqual(tabs, [['overview', 'true'], ['runs', 'false'], ['script', 'false'], ['tools', 'false']]);
   assert.ok(await app.evaluate("return !!document.querySelector('#bh-tab-overview .bh-secs');"));
 
   // Two good runs: the base, then a change. The alert goes; Runs lists five, two of them failing filters away.
@@ -795,6 +837,7 @@ flow('the Bots screen keeps its place: a scrolled output stays put over a redraw
 
   // A second bot made in the dialog is the one on screen.
   await app.click('#side-sec-bots [data-action="bot-new"]');
+  await app.click('.menu.pop .menu-item[data-v="template"]');
   await app.until("!!document.querySelector('#dlg .bot-dlg') && document.getElementById('bd-name').value === 'ci-watch'", 'the new-bot dialog');
   await app.click('#dlg [data-action="bot-save"]');
   await app.until("document.getElementById('dlg').hidden && document.querySelector('#bh-name')?.textContent === 'ci-watch'", 'the new bot on screen');
@@ -820,6 +863,7 @@ flow('in a narrow window the bot list wraps above the home and nothing scrolls s
     await app.until("document.documentElement.dataset.theme === 'light'", 'light');
     await app.shot(path.join(process.env.OMA_E2E_SHOTS, 'bots-light.png'), 1440, 900);
     await app.click('#side-sec-bots [data-action="bot-new"]');
+    await app.click('.menu.pop .menu-item[data-v="template"]');
     await app.until("!!document.querySelector('#dlg .bot-dlg')", 'dialog');
     await app.shot(path.join(process.env.OMA_E2E_SHOTS, 'bots-dlg-light.png'), 1440, 900);
     await app.shot(path.join(process.env.OMA_E2E_SHOTS, 'bots-dlg-narrow.png'), 880, 700);
@@ -979,7 +1023,7 @@ flow('a bot tab whose read fails says so with a retry, and a redraw the user did
   assert.equal(await app.evaluate("return Math.round(document.querySelector('#bots-main .bots').scrollTop);"), top, 'the view keeps its scroll');
 });
 
-flow('a bot\'s script gets its env values, shows what it requires on its Script tab, and a run without a required program says CLI missing (T-0340)', { repos: ['demo'] }, async (app) => {
+flow('a bot\'s script gets its env values, shows what it requires on its Tools tab, and a run without a required program says CLI missing (T-0340)', { repos: ['demo'] }, async (app) => {
   const call = (ch, ...args) => app.evaluate(`return await window.ide.call(${[ch, ...args].map((x) => JSON.stringify(x)).join(', ')});`);
   await call('bot:add', { name: 'errors', repo: 'demo', job: 'Watch the errors.', permission: 'auto', telegram: false, triggers: [] });
   const id = (await state(app)).bots[0].id;
@@ -991,9 +1035,19 @@ flow('a bot\'s script gets its env values, shows what it requires on its Script 
   await app.click('#side-sec-bots .bot-row .row-main');
   await app.until("document.querySelector('#bh-name')?.textContent === 'errors'", 'its home');
 
-  // Its Script tab lists what it requires, its env and its model among the settings.
+  // Its Script tab has its settings in two boxes, Run and Analysis, the model in Analysis and values left out dimmed (T-0343).
   await app.click('#bh-tabs [data-v="script"]');
-  await app.until("const s = [...document.querySelectorAll('#bh-tab-script .bt-kvs > span')].map((x) => x.textContent); const v = (k) => s[s.indexOf(k) + 1]; return [v('Requires'), v('Env'), v('Model')].join(' | ') === 'oma-no-such-cli | DEMO_ORG=acme | Sonnet 5.5';", 'the Requires, Env and Model rows');
+  await app.until("const s = [...document.querySelectorAll('#bh-tab-script #bt-set-analysis + .bt-kvs > span')].map((x) => x.textContent); return s[s.indexOf('Model') + 1] === 'Sonnet 5.5';", 'the Model row in Analysis');
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#bh-tab-script .bt-box h3 > span')].map((x) => x.textContent);"), ['Versions', 'Run', 'Analysis']);
+  assert.equal(await app.evaluate("return [...document.querySelectorAll('#bh-tab-script .bt-kvs > span')].some((x) => ['Requires', 'Env', 'Secrets'].includes(x.textContent));"), false);
+  assert.equal(await app.evaluate("const s = [...document.querySelectorAll('#bh-tab-script #bt-set-run + .bt-kvs > span')]; const i = s.findIndex((x) => x.textContent === 'Time limit'); return s[i + 1].classList.contains('bt-dim');"), true);
+  // Its Tools tab lists the program it requires, not found on the PATH, and its env value; Check again reads the PATH again.
+  await app.click('#bh-tabs [data-v="tools"]');
+  await app.until("document.querySelector('#bh-tab-tools #bt-cli small')?.textContent === '0 / 1' && document.querySelector('#bh-tab-tools #bt-cli + .bt-list .pill')?.textContent === 'Not found'", 'the CLI not found');
+  assert.equal(await app.evaluate("return [...document.querySelectorAll('#bh-tab-tools #bt-env + .bt-list .bt-li')].map((x) => x.textContent).join();"), 'DEMO_ORGacme');
+  assert.equal(await app.evaluate("return document.querySelector('#bh-tab-tools #bt-secs + .bh-none')?.textContent;"), 'None yet');
+  await app.click('#bh-tab-tools [data-action="bot-cli-check"][data-v="oma-no-such-cli"]');
+  await app.until("document.querySelector('#bh-tab-tools #bt-cli + .bt-list .pill')?.textContent === 'Not found' && !!document.querySelector('#bh-tab-tools [data-action=\"bot-cli-check\"]:not(:disabled)')", 'read again, still not found');
 
   // A run without the program does not start the script: CLI missing, in the Runs table and on the last-run chip.
   await call('bot:run', id);
