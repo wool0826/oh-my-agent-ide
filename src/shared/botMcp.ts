@@ -54,6 +54,17 @@ export const sessionName = (server: string) => `${SESSION_PREFIX}${server}`;
 /** A tool's name as Claude Code writes it in mcp__<server>__<tool>: other characters become "_". */
 const toolKey = (s: string) => s.replace(/[^A-Za-z0-9_-]/g, '_');
 
+/**
+ * A server's tools without those whose session names are the same (`a.b` and `a_b`): a call could not say which one it
+ * is, so a switch could not hold. Each name once.
+ */
+export function distinctTools(tools: readonly McpTool[]): McpTool[] {
+  const n = new Map<string, number>();
+  for (const x of new Map(tools.map((t) => [t.name, t])).values()) n.set(toolKey(x.name), (n.get(toolKey(x.name)) ?? 0) + 1);
+  const seen = new Set<string>();
+  return tools.filter((x) => n.get(toolKey(x.name)) === 1 && !seen.has(x.name) && !!seen.add(x.name));
+}
+
 /** The names of the secrets a server's values use, each once. */
 export function serverSecrets(def: McpServerDef): string[] {
   const texts = [def.url ?? '', ...Object.values(def.env ?? {}), ...Object.values(def.headers ?? {})];
@@ -90,9 +101,15 @@ export function resolveServer(def: McpServerDef, values: Readonly<Record<string,
   return def.command && env ? { type: 'stdio', command: def.command, args: [...(def.args ?? [])], env } : null;
 }
 
-/** Whether two definitions start the same program with the same arguments, or reach the same address: else its switches go. */
+/**
+ * Whether two definitions start the same program with the same arguments and env, or reach the same address with the
+ * same headers: else its switches go (an env value can point the same program elsewhere). Values are compared as
+ * written, so a secret's new value keeps them.
+ */
 export function sameEndpoint(a: McpServerDef, b: McpServerDef): boolean {
-  return (a.command ?? '') === (b.command ?? '') && JSON.stringify(a.args ?? []) === JSON.stringify(b.args ?? []) && (a.url ?? '') === (b.url ?? '');
+  const sorted = (o: Record<string, string> | undefined) => JSON.stringify(Object.entries(o ?? {}).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)));
+  return (a.command ?? '') === (b.command ?? '') && JSON.stringify(a.args ?? []) === JSON.stringify(b.args ?? []) && (a.url ?? '') === (b.url ?? '')
+    && sorted(a.env) === sorted(b.env) && sorted(a.headers) === sorted(b.headers);
 }
 
 /** What a server's row shows under its name before it is listed: its kind. */

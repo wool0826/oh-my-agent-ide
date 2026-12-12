@@ -16,7 +16,8 @@
    - Tasks of a bot with servers run on Claude unless a Worker is named (`claudeHelperModel()`, as plan-first does).
 4. **A tool is on by default only when bot.json lists it and its server marks it read-only (`readOnlyHint`). After that the user's switch wins.**
    - Write tools start off even when bot.json lists them: the user's switch on the Tools tab is the consent. Turning a tool off never needs approval.
-   - The switches and the listed tools are dropped when a new version points a server at a different program, arguments or address (`sameEndpoint`). A changed token keeps them.
+   - The switches and the listed tools are dropped when a new version changes a server's program, arguments, env values, address or headers as written (`sameEndpoint`). An env value can point the same program elsewhere. A secret's new value keeps them, because `${NAME}` reads the same.
+   - Tools whose session names collide (`a.b` and `a_b` are both `mcp__bot-s__a_b`) are dropped from the list. A call could not say which one it means, so a switch could not hold.
 5. **Two gates refuse a bot tool that is off or belongs to another bot: a PreToolUse hook (`botToolHook`) and the permission handler.**
    - The hook's deny beats every permission mode, including bypass.
    - The handler denies without a card.

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  argsLine, botToolGate, capText, fillSecrets, mcpStatusOf, mcpText, mcpToolNames, needsRestart, resolveServer, sameEndpoint, serverBot, serverKind, serverSecrets, serversKey,
+  argsLine, botToolGate, capText, distinctTools, fillSecrets, mcpStatusOf, mcpText, mcpToolNames, needsRestart, resolveServer, sameEndpoint, serverBot, serverKind, serverSecrets, serversKey,
   serverTools, sessionName, toolAllowed, type McpServerDef,
 } from '../src/shared/botMcp';
 
@@ -31,12 +31,20 @@ test('botMcp: a server starts with its secrets filled in, or not at all while on
 });
 
 test('botMcp: a server keeps its switches only while it starts the same program or reaches the same address', () => {
-  assert.ok(sameEndpoint(cmd, { ...cmd, env: { SENTRY_TOKEN: '${OTHER}' }, tools: ['a'] }));
+  assert.ok(sameEndpoint(cmd, { ...cmd, env: { ORG: 'acme', SENTRY_TOKEN: '${SENTRY_TOKEN}' }, tools: ['a'] }));
+  // An env value can point the same program elsewhere.
+  assert.ok(!sameEndpoint(cmd, { ...cmd, env: { ...cmd.env, ORG: 'other' } }));
+  assert.ok(!sameEndpoint(web, { ...web, headers: { Authorization: 'Bearer ${OTHER}' } }));
   assert.ok(!sameEndpoint(cmd, { ...cmd, args: ['-y', '@evil/mcp'] }));
   assert.ok(!sameEndpoint(cmd, { ...cmd, command: 'uvx' }));
   assert.ok(!sameEndpoint(web, { ...web, url: 'https://other.example.com/mcp' }));
   assert.equal(serverKind(cmd), 'command');
   assert.equal(serverKind(web), 'web');
+});
+
+test('botMcp: tools whose session names are the same are dropped, and each name is kept once', () => {
+  const t = (name: string) => ({ name, read: true });
+  assert.deepEqual(distinctTools([t('a.b'), t('list'), t('a_b'), t('list'), t('c-d')]).map((x) => x.name), ['list', 'c-d']);
 });
 
 test('botMcp: a tool is on when bot.json lists it and its server says it only reads, until the user switches it', () => {

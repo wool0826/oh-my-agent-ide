@@ -11,7 +11,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { McpServerConfig } from '@anthropic-ai/claude-agent-sdk';
-import { MCP_TOOL_NAME, capText, mcpStatusOf, mcpText, serversKey, type McpSeen, type McpStatus, type McpTool, type ResolvedServer } from '../shared/botMcp';
+import { MCP_TOOL_NAME, capText, distinctTools, mcpStatusOf, mcpText, serversKey, type McpSeen, type McpStatus, type McpTool, type ResolvedServer } from '../shared/botMcp';
 import { scriptEnv, scrubSecrets } from '../shared/botWatch';
 import type { BotServers } from './agents/session';
 
@@ -70,7 +70,7 @@ async function listed(c: Client, timeout: number): Promise<McpTool[]> {
     cursor = r.nextCursor;
     if (!cursor) break;
   }
-  return out.slice(0, TOOLS_KEEP);
+  return distinctTools(out).slice(0, TOOLS_KEEP);
 }
 
 /** What a server answers now: its tools, or why it did not. */

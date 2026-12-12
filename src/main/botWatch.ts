@@ -286,10 +286,12 @@ class BotWatches {
    * one's status and tools are kept in its watch. A server with a secret that has no value is not started: it needs
    * sign-in. `only`: that server alone.
    */
-  refreshMcp(id: string, only?: string): Promise<void> {
-    const key = `${id} ${only ?? ''}`;
+  refreshMcp(id: string, only?: string, again = false): Promise<void> {
+    // A listing of another version is not this one's: an install lists its servers afresh.
+    const key = `${id} ${(store.data.bots ?? []).find((x) => x.id === id)?.watch?.sha256 ?? ''} ${only ?? ''}`;
     const going = this.listing.get(key);
-    if (going) return going;
+    // `again`: what it lists changed while one was on its way (a secret saved): listed once more after it.
+    if (going) return again ? going.catch(() => undefined).then(() => this.refreshMcp(id, only)) : going;
     const p = this.listMcp(id, only).finally(() => this.listing.delete(key));
     this.listing.set(key, p);
     return p;
@@ -314,8 +316,12 @@ class BotWatches {
     }));
   }
 
-  /** What a server answered, kept in the watch; a failed attempt keeps the tools last listed, so their switches stay in view. */
+  /**
+   * What a server answered, kept in the watch; a failed attempt keeps the tools last listed, so their switches stay in
+   * view. Not kept when the watch was installed again meanwhile: it is the bot's no more.
+   */
   private keepSeen(w: BotWatch, server: string, seen: McpSeen) {
+    if (!(store.data.bots ?? []).some((x) => x.watch === w)) return;
     const prev = w.mcp?.[server];
     w.mcp = { ...w.mcp, [server]: seen.status === 'connected' ? seen : { ...seen, tools: prev?.tools ?? [] } };
     store.changed();
@@ -324,7 +330,7 @@ class BotWatches {
   /** The user's switch for one tool of one of the bot's servers (its Tools tab): it wins over the default. */
   setTool(id: string, server: string, tool: string, on: boolean) {
     const w = (store.data.bots ?? []).find((x) => x.id === id)?.watch;
-    if (!w || !MCP_SERVER_NAME.test(server) || !MCP_TOOL_NAME.test(tool)) throw new Error(t('err.noItem'));
+    if (!w || !MCP_SERVER_NAME.test(server) || !MCP_TOOL_NAME.test(tool) || !Object.hasOwn(this.approved(id)?.manifest.mcpServers ?? {}, server)) throw new Error(t('err.noItem'));
     w.mcpTools = { ...w.mcpTools, [server]: { ...w.mcpTools?.[server], [tool]: !!on } };
     store.changed();
   }
@@ -441,7 +447,7 @@ class BotWatches {
     if (b) this.syncMissing(b);
     // The servers that use it are listed again with it: their status on the Tools tab follows (T-0344).
     for (const [server, def] of Object.entries(this.approved(id)?.manifest.mcpServers ?? {})) {
-      if (serverSecrets(def).includes(name)) void this.refreshMcp(id, server).catch(() => undefined);
+      if (serverSecrets(def).includes(name)) void this.refreshMcp(id, server, true).catch(() => undefined);
     }
   }
 
