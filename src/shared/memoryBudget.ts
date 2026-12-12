@@ -153,6 +153,9 @@ export function rankHits<T extends ScoredLine>(hits: T[], now: Date, taskMax?: n
   return [...head, ...later];
 }
 
+/** A file holds more than its digest takes (T-0339): only its newest entries are told, the rest only found by recall. */
+export const overBudget = (chars: number, budget: number | null) => budget !== null && chars > budget;
+
 /** "2,431/2,500": a file's characters against its digest budget, for the Memory view's list; null when it has none. */
 export function budgetLabel(chars: number, budget: number | null): string | null {
   return budget === null ? null : `${chars.toLocaleString('en-US')}/${budget.toLocaleString('en-US')}`;

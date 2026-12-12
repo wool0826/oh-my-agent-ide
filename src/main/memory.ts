@@ -211,6 +211,23 @@ export function botMemory(name: string): string {
   try { return botDigest(fs.readFileSync(fileFor('bot', name), 'utf8').replace(/^# .*\r?\n/, '').trim()); } catch { return ''; }
 }
 
+/** Each bot file's characters, read again only when its time or size changes: the snapshot asks on every push. */
+const memChars = new Map<string, { key: string; n: number }>();
+
+/** Characters of a bot's memory file as the Memory view counts them (T-0339); 0 with no file. */
+export function botMemoryChars(name: string): number {
+  const f = fileFor('bot', name);
+  let st: fs.Stats;
+  try { st = fs.statSync(f); } catch { memChars.delete(name); return 0; }
+  const key = `${st.mtimeMs}|${st.size}`;
+  const hit = memChars.get(name);
+  if (hit?.key === key) return hit.n;
+  let n = 0;
+  try { n = fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n').length; } catch { /* gone meanwhile */ }
+  memChars.set(name, { key, n });
+  return n;
+}
+
 /**
  * A removed bot's memory file is kept as bots/<name>.<date>.md (T-0319), so a new bot of the same name starts with an
  * empty one. Gives the new path, or null when it had no file.

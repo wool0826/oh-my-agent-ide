@@ -14,7 +14,7 @@ import { runScript, stopScripts } from './botRunner';
 import { botNote } from '../shared/bots';
 import {
   AT_ONCE, EVERY_MIN, FAILS_ERROR, analysisGate, analysisPrompt, checkManifest, countAnalysis, dueWatches, flagged, lineDiff, nextWatchRun, normalizeOutput,
-  runtimeCommand, scriptEnv, scrubSecrets, shouldAnalyze, trimRuns, watchNote, type BotManifest, type WatchRun,
+  missingSecrets, runtimeCommand, scriptEnv, scrubSecrets, shouldAnalyze, trimRuns, watchNote, type BotManifest, type WatchRun,
 } from '../shared/botWatch';
 import { diffCount, fileDiff } from '../shared/botBuild';
 import { isRunAt, outStamp, prunedOut, rollbackError, type RunOutput, type ScriptError, type ScriptView } from '../shared/botRuns';
@@ -118,6 +118,8 @@ class BotWatches {
 
   start(hooks: WatchHooks) {
     this.hooks = hooks;
+    // Which secrets have no value, as the window shows it (T-0339); a value kept or lost since is read now.
+    for (const b of store.data.bots ?? []) this.syncMissing(b);
     this.timer ??= setInterval(() => this.tick(), 30_000);
     setTimeout(() => this.tick(), 8_000);
   }
@@ -194,6 +196,7 @@ class BotWatches {
     approved[String(version)] = { sha256, at };
     writeLines(path.join(this.dir(b.name), APPROVED), [JSON.stringify(approved, null, 2)]);
     b.watch = { ...b.watch, version, sha256, nextRunAt: at, baseHash: null, fails: 0, blocked: false, pending: false };
+    this.syncMissing(b, pkg.manifest.secrets);
     store.changed();
     return b.watch;
   }
@@ -308,6 +311,29 @@ class BotWatches {
     all[id] = mine;
     if (!Object.keys(mine).length) delete all[id];
     this.saveSecrets(all);
+    const b = (store.data.bots ?? []).find((x) => x.id === id);
+    if (b) this.syncMissing(b);
+  }
+
+  /**
+   * Keeps which of the manifest's secrets (`names`, else read from the version in use) have no value (T-0339). With
+   * all of them set again, a run that was due goes at the next tick.
+   */
+  private syncMissing(b: Bot, names?: readonly string[]) {
+    const w = b.watch;
+    if (!w) return;
+    let want = names;
+    if (!want) {
+      const pkg = readPackage(this.verDir(b.name, w.version));
+      // An unreadable version says nothing about its secrets: what was known stays.
+      if ('error' in pkg) return;
+      want = pkg.manifest.secrets;
+    }
+    const miss = missingSecrets(want, Object.keys(this.storedValues(b.id, want)));
+    if (miss.join('|') === (w.missing ?? []).join('|')) return;
+    if (miss.length) w.missing = miss;
+    else delete w.missing;
+    store.changed();
   }
 
   /**
@@ -517,6 +543,7 @@ class BotWatches {
     if (w.blocked) w.blocked = false;
     const m = pkg.manifest;
     const sec = this.secretValues(b.id, m.secrets);
+    this.syncMissing(b, m.secrets);
     if ('missing' in sec) return this.failed(w, m, now, line({ error: 'secret', stderr: `No value for the secret ${sec.missing}.` }));
     try {
       return await this.collect(b, w, m, pkg.guide, sec.values, now, line);

@@ -295,15 +295,21 @@ export function nextWatchRun(every: number, fails: number, now: Date): string {
 export const AT_ONCE = 2;
 
 /**
- * The bots whose watch starts now, in the free slots: due, not paused or blocked, not running, the longest overdue
- * first, so two short timers never keep a third bot waiting.
+ * The bots whose watch starts now, in the free slots: due, not paused or blocked, no secret without a value (T-0339),
+ * not running, the longest overdue first, so two short timers never keep a third bot waiting.
  */
 export function dueWatches(bots: readonly Pick<Bot, 'id' | 'paused' | 'watch'>[], now: Date, running: ReadonlySet<string>, free: number): string[] {
   return bots
-    .filter((b) => b.watch && !b.paused && !b.watch.blocked && b.watch.nextRunAt && Date.parse(b.watch.nextRunAt) <= now.getTime() && !running.has(b.id))
+    .filter((b) => b.watch && !b.paused && !b.watch.blocked && !b.watch.missing?.length && b.watch.nextRunAt && Date.parse(b.watch.nextRunAt) <= now.getTime() && !running.has(b.id))
     .sort((a, b) => Date.parse(a.watch!.nextRunAt!) - Date.parse(b.watch!.nextRunAt!))
     .slice(0, Math.max(0, free))
     .map((b) => b.id);
+}
+
+/** The secrets of `names` that have no value among `kept` (T-0339), in the manifest's order. */
+export function missingSecrets(names: readonly string[], kept: readonly string[]): string[] {
+  const have = new Set(kept);
+  return names.filter((n) => !have.has(n));
 }
 
 /** Why a run did not give an output to compare. `io`: the bot's own files could not be read or written. */
@@ -342,10 +348,14 @@ export function trimRuns(lines: readonly string[], now: Date): string[] | null {
   });
 }
 
-/** What the bot's dot shows for its watch: its files changed since approval, or it keeps failing. Null when fine. */
-export function watchTrouble(w: Pick<BotWatch, 'blocked' | 'fails'> | undefined): 'approval' | 'error' | null {
+/**
+ * What the bot's dot shows for its watch: its files changed since approval, a secret has no value (T-0339; it does not
+ * run, so it is not failing), or it keeps failing. Null when fine.
+ */
+export function watchTrouble(w: Pick<BotWatch, 'blocked' | 'fails' | 'missing'> | undefined): 'approval' | 'setup' | 'error' | null {
   if (!w) return null;
   if (w.blocked) return 'approval';
+  if (w.missing?.length) return 'setup';
   return (w.fails ?? 0) >= FAILS_ERROR ? 'error' : null;
 }
 

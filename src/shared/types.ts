@@ -789,7 +789,24 @@ export interface Bot {
   createdAt: string;
   /** Its script watch (T-0312, shared/botWatch.ts); none for a bot that only has triggers. */
   watch?: BotWatch;
+  /** Its triggers' runs (T-0339), newest first and at most BOT_RUNS_KEEP: a Dispatcher turn each. */
+  runs?: BotRun[];
 }
+
+/** A bot's trigger fired and the Dispatcher's turn for it ended (T-0339). */
+export interface BotRun {
+  /** When it fired and when its turn ended. */
+  at: string;
+  end: string;
+  /** The automation that fired, and its chat message. */
+  auto: string;
+  chat: string;
+  /** The turn ended well (not stopped, not an error). */
+  ok: boolean;
+}
+
+/** Bots whose run waits for a usage limit to reset or for an account to be switched on (T-0339), and until when. */
+export interface BotWait { bots: string[]; until: string | null; off: boolean }
 
 /**
  * A bot's script watch (T-0312): the approved package folder bots/<name>/v<version> in the IDE home, its hash, and
@@ -810,6 +827,8 @@ export interface BotWatch {
   /** Something to analyze waits for the cooldown or the next day. */
   pending?: boolean;
   analyses?: { day: string; n: number };
+  /** Secrets its manifest names that have no value kept (T-0339): it does not run until they have one. */
+  missing?: string[];
   lastAnalysisAt?: string | null;
 }
 
@@ -873,6 +892,10 @@ export interface AppState {
   automations: Automation[];
   /** Bots (shared/bots.ts), with their triggers among `automations`. */
   bots: Bot[];
+  /** Characters of each bot's memory file, by bot id (T-0339). */
+  botMemory?: Record<string, number>;
+  /** Bots whose run waits for a usage limit or an account (T-0339); apart from `dispatcher`, which changes all the time. */
+  botWait?: BotWait | null;
   /** Saved shell scripts, shown in the right sidebar's Scripts tab. */
   scripts: ShellScript[];
   /** Run commands started in this session of the app. */

@@ -108,9 +108,25 @@ export function shownTab(bot: Pick<Bot, 'watch'>, picked: string | null | undefi
   return botTabs(bot).includes(picked as BotTab) ? picked as BotTab : 'overview';
 }
 
-/** The sidebar's mark beside a bot's dot: a lock while its script changed since approval, an alert while it fails. */
-export function stateMark(st: BotState): 'lock' | 'alert' | null {
-  return st === 'approval' ? 'lock' : st === 'error' ? 'alert' : null;
+/** The sidebar's mark beside a bot's dot: a lock while its script changed since approval, a key while a secret has no value, an alert while it fails. */
+export function stateMark(st: BotState): 'lock' | 'key' | 'alert' | null {
+  return st === 'approval' ? 'lock' : st === 'setup' ? 'key' : st === 'error' ? 'alert' : null;
+}
+
+/** The bot's last run for its header (T-0339). `result`: the script's result, or 'done' / 'failed' for a trigger's turn. */
+export interface LastRun { at: string; ok: boolean; result: RunResult | 'done' | 'failed'; exit: number | null; chat: string | null }
+
+/**
+ * The bot's last run: its script's newest run (`runs`, newest first, once read) when it has a script, else its
+ * triggers' newest turn. Null before any.
+ */
+export function lastRun(bot: Pick<Bot, 'watch' | 'runs'>, runs: readonly Pick<WatchRun, 'at' | 'error' | 'changed' | 'exit'>[] | undefined): LastRun | null {
+  if (bot.watch) {
+    const r = runs?.[0];
+    return r ? { at: r.at, ok: !r.error, result: runResult(r), exit: r.exit, chat: null } : null;
+  }
+  const x = bot.runs?.[0];
+  return x ? { at: x.at, ok: x.ok, result: x.ok ? 'done' : 'failed', exit: null, chat: x.chat } : null;
 }
 
 export type RollbackError = 'current' | 'unknown' | 'changed';

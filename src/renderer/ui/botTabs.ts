@@ -67,6 +67,7 @@ function load<T>(c: Map<string, Loaded<T>>, id: string, key: string, fetch: () =
       else mine.error = r.error;
       redraw();
       if (c === runsOf) sideRedraw();
+      focusSecret();
     });
   }
   return e;
@@ -305,6 +306,8 @@ export function retryRead(id: string, what: string | undefined) {
 export function pickTab(v: string | undefined) {
   if (!v) return;
   if (v !== ui.botTab) forgetSure();
+  // A secret's field waits for the Script tab only while it is the one on screen.
+  if (v !== 'script') secretFocus = false;
   ui.botTab = v;
   redraw();
 }
@@ -390,6 +393,25 @@ export function editSecret(id: string, name: string | undefined) {
   of(id).secret = name ?? null;
   redraw();
   $('#bots-main').querySelector<HTMLInputElement>('#bs-val')?.focus();
+}
+
+/** Its field opened from Bot Home's Needs your decision (T-0339): focused once the Script tab has drawn it. */
+let secretFocus = false;
+
+function focusSecret() {
+  const inp = secretFocus ? $('#bots-main').querySelector<HTMLInputElement>('#bs-val') : null;
+  if (!inp) return;
+  secretFocus = false;
+  inp.focus();
+}
+
+/** A secret without a value, set from Bot Home (T-0339): the Script tab with its field open. */
+export function setSecretFrom(id: string, name: string | undefined) {
+  if (!name) return;
+  of(id).secret = name;
+  secretFocus = true;
+  pickTab('script');
+  focusSecret();
 }
 
 export function cancelSecret(id: string) {

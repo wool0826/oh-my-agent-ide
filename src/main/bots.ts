@@ -7,7 +7,8 @@ import { t } from './i18n';
 import { log } from './log';
 import { AT_ONCE } from '../shared/botWatch';
 import { nextRun, normalizeTrigger, clampPerDay } from '../shared/automations';
-import { TEMPLATE_IDS, botAutoTitle, botAutos, botHolds, botNameError, botNote, cleanBotName, runNowPlan, withRepo, type BotTrigger } from '../shared/bots';
+import { TEMPLATE_IDS, botAutoTitle, botAutos, botHolds, botNameError, botNote, cleanBotName, runNowPlan, withRepo, withRun, type BotTrigger } from '../shared/bots';
+import type { RunDone } from '../shared/autoRuns';
 import type { Automation, Bot, BotPermission, BotTemplateId } from '../shared/types';
 
 /** What the window sends for a new bot or a changed one. A trigger with an `id` is one the bot already has. */
@@ -120,6 +121,15 @@ class Bots {
     const plan = runNowPlan(b, automations.list());
     if (!plan) throw new Error(t('bot.err.noTrigger'));
     automations.runNow(plan.auto.id, plan.prompt);
+  }
+
+  /** A trigger's turn for the bot ended (T-0339): kept as its newest run. */
+  recordRun(id: string, d: Pick<RunDone, 'id' | 'run' | 'ok' | 'iso'>) {
+    const b = this.get(id);
+    if (!b) return;
+    const end = nowIso();
+    b.runs = withRun(b.runs, { at: d.iso ?? end, end, auto: d.id, chat: d.run, ok: d.ok });
+    store.changed();
   }
 
   /** What the Dispatcher hears before a bot's automation message; '' for an automation of no bot. */

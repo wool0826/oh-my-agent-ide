@@ -14,14 +14,16 @@ import { layerClose, layerOpen } from './layer';
 import { segc, syncSegs } from './settings';
 import { go } from './history';
 import { RUNS_SHOWN, forgetSure, keepTyping, knownMax, sideRuns, tabsHtml } from './botTabs';
-import { stateMark } from '../../shared/botRuns';
-import { botsBadge, failReason, landingTab, minutesUntil, nextRun, runsToday, sideOrder, sideRows, worstState } from '../../shared/botSide';
+import { lastRun, shownTab, stateMark } from '../../shared/botRuns';
+import { botsBadge, failReason, landingTab, limitWait, minutesUntil, nextRun, runsToday, sideOrder, sideRows, worstState } from '../../shared/botSide';
 import { analysesToday, type WatchRun } from '../../shared/botWatch';
-import { clockText } from '../../shared/clockText';
+import { clockText, fullClockText } from '../../shared/clockText';
+import { budgetLabel, memoryBudget, overBudget } from '../../shared/memoryBudget';
+import { dayWord } from '../../shared/insPanes';
 import { addTipCards } from './tip';
 import { renderSidebar } from './sidebar';
 
-const STATE_KIND: Record<BotState, string> = { paused: 'idle', approval: 'ask', error: 'err', needs: 'ask', working: 'run', waiting: 'wait', idle: 'idle' };
+const STATE_KIND: Record<BotState, string> = { paused: 'idle', approval: 'ask', setup: 'wait', error: 'err', needs: 'ask', limit: 'wait', working: 'run', waiting: 'wait', idle: 'idle' };
 
 /** Each bot with what its home holds now. */
 function homes(): { bot: Bot; home: BotHome; state: BotState }[] {
@@ -29,24 +31,32 @@ function homes(): { bot: Bot; home: BotHome; state: BotState }[] {
   const now = new Date();
   return (s.bots ?? []).map((bot) => {
     const home = botHome(bot, s.tasks, s.decisions, s.automations, now);
-    return { bot, home, state: botState(bot, home) };
+    return { bot, home, state: botState(bot, home, !!limitWait(bot.id, s.botWait)) };
   });
 }
 
 const dot = (st: BotState) => `<span class="bdot k-${STATE_KIND[st]}${st === 'paused' ? ' off' : ''}" aria-hidden="true"></span>`;
 const needsBadge = (n: number) => (n ? `<span class="badge ask" aria-label="${esc(t('bot.needsN', { n }))}">${n}</span>` : '');
 
-/** A lock while the bot's script changed since approval, an alert while it fails (T-0315). */
+/** A lock while the bot's script changed since approval, a key while a secret has no value (T-0339), an alert while it fails (T-0315). */
 function stateIcon(st: BotState) {
   const m = stateMark(st);
   if (!m) return '';
   const label = esc(t(`bot.st.${st}` as Key));
-  return `<span class="bmark ${m === 'lock' ? 'warn' : 'bad'}" role="img" aria-label="${label}" data-tip="${label}">${sym(m === 'lock' ? 's-lock' : 's-alert')}</span>`;
+  return `<span class="bmark ${m === 'alert' ? 'bad' : 'warn'}" role="img" aria-label="${label}" data-tip="${label}">${sym(m === 'lock' ? 's-lock' : m === 'key' ? 's-key' : 's-alert')}</span>`;
+}
+
+/** The state in words: "Usage limit · 9:00 AM" while its run waits for a limit or an account (T-0339). */
+function stateText(bot: Bot, st: BotState) {
+  const w = st === 'limit' ? limitWait(bot.id, S!.botWait) : null;
+  if (!w) return t(`bot.st.${st}` as Key);
+  const word = t(w.off ? 'bot.st.off' : 'bot.st.limit');
+  return w.until ? `${word} · ${clockText(w.until, { locale: locale() })}` : word;
 }
 
 /** A bot's row in the Bots view's list (the sidebar's is sideRow): its dot, name, repository and state, a mark when its script is in trouble, and how many wait for the user. */
 function botRow(x: { bot: Bot; home: BotHome; state: BotState }, sel: boolean) {
-  const small = `${x.bot.repo} · ${t(`bot.st.${x.state}` as Key)}`;
+  const small = `${x.bot.repo} · ${stateText(x.bot, x.state)}`;
   return `<div tabindex="0" role="button" class="row bot-row${sel ? ' sel' : ''}"${sel ? ' aria-current="true"' : ''} data-action="bot-open" data-id="${esc(x.bot.id)}">${dot(x.state)}<span class="t"><b>${esc(x.bot.name)}</b><small>${esc(small)}</small></span>${stateIcon(x.state)}${needsBadge(x.home.needs.length)}</div>`;
 }
 
@@ -87,9 +97,10 @@ function sideRow(x: Home, sel: boolean) {
   const runs = sideRuns(bot, sideDraw);
   // A failing script says why instead of its state: the red line and the alert say it fails already.
   const why = state === 'error' ? failText(bot, runs) : '';
-  const small = `${bot.repo} · ${why || t(`bot.st.${state}` as Key)}`;
-  const tone = state === 'error' ? ' class="err"' : state === 'approval' ? ' class="warn"' : '';
-  const next = nextRun(bot, x.home.planned);
+  const small = `${bot.repo} · ${why || stateText(bot, state)}`;
+  const tone = state === 'error' ? ' class="err"' : state === 'approval' || state === 'setup' ? ' class="warn"' : '';
+  // Waiting for a limit, its row says until when instead of its next run.
+  const next = state === 'limit' ? null : nextRun(bot, x.home.planned);
   const when = next ? `<span class="bot-when">${sym('e-clock')}<span>${esc(whenText(next))}</span></span>` : '';
   const canRun = botAutos(bot, S!.automations).length > 0 || !!bot.watch;
   const run = sideBtn('bot-run', 's-bolt', t('bot.runNow'), ` data-id="${id}"${canRun ? '' : ' disabled'}`);
@@ -153,7 +164,7 @@ function botCard(id: string) {
   if (now) rows.push([t('bot.side.now'), [now.title, now.workerId].filter(Boolean).join(' · ')]);
   const c = botCounts(bot, S!.tasks);
   if (c.total) rows.push([t('bot.side.tasks'), [t('bot.done', { n: c.done }), t('bot.failed', { n: c.failed })].join(' · ')]);
-  return `<div class="bsc-h">${sideDot(state)}<b>${esc(bot.name)}</b><span class="pill">${t(`bot.st.${state}` as Key)}</span></div>`
+  return `<div class="bsc-h">${sideDot(state)}<b>${esc(bot.name)}</b><span class="pill">${esc(stateText(bot, state))}</span></div>`
     + `<dl class="bsc-dl">${rows.map(([k, v, cls]) => `<dt>${esc(k)}</dt><dd${cls ? ` class="${cls}"` : ''}>${esc(v)}</dd>`).join('')}</dl>`;
 }
 
@@ -164,7 +175,7 @@ function railCard() {
   const quiet = new Set<BotState>(['idle', 'waiting']);
   const line = (x: Home) => {
     const next = quiet.has(x.state) ? nextRun(x.bot, x.home.planned) : null;
-    return `<li>${sideDot(x.state)}<b>${esc(x.bot.name)}</b><span>${esc(next ? whenText(next) : t(`bot.st.${x.state}` as Key))}</span></li>`;
+    return `<li>${sideDot(x.state)}<b>${esc(x.bot.name)}</b><span>${esc(next ? whenText(next) : stateText(x.bot, x.state))}</span></li>`;
   };
   return `<div class="bsc-h"><b>${t('nav.bots')}</b><span class="sec-n">${all.length}</span></div><ul class="bsc-list">${all.map(line).join('')}</ul>`;
 }
@@ -202,6 +213,17 @@ function waitWhy(x: Task) {
   return x.prUrl ? `PR #${prNum(x.prUrl)} · ${what}` : what;
 }
 
+/** "Last Fri 3:02 PM · Done" (T-0339): the bot's last run, a script's or a trigger's; it opens the runs, or the run's chat message. */
+function lastChip(bot: Bot) {
+  const r = lastRun(bot, bot.watch ? sideRuns(bot, sideDraw) : undefined);
+  if (!r) return '';
+  const word = r.result === 'exit' ? t('bot.runs.r.exit', { code: r.exit ?? '–' })
+    : r.result === 'done' || r.result === 'failed' ? t(`bot.last.${r.result}`) : t(`bot.runs.r.${r.result}` as Key);
+  const when = dayWord(new Date(r.at), new Date()) === 'today' ? runWords(r.at, true) : runWords(r.at);
+  const act = bot.watch ? 'data-action="bot-tab" data-v="runs"' : `data-action="open-chat" data-id="${esc(r.chat ?? '')}"`;
+  return `<button type="button" class="bh-trig bh-last" ${act} data-tip="${esc(fullClockText(r.at, { locale: locale() }))}"><span class="achip">${sym(r.ok ? 'e-check' : 'e-failed')}<span>${esc(t('bot.last', { t: when, r: word }))}</span></span></button>`;
+}
+
 function section(id: string, title: string, kind: string, rows: string[]) {
   return `<section class="bh-sec" data-sec="${id}" aria-labelledby="bh-sec-${id}"><h3 id="bh-sec-${id}">${ic(kind)}<span>${esc(title)}</span><small>${rows.length}</small></h3>${rows.length ? `<div class="bh-rows">${rows.join('')}</div>` : `<div class="bh-none">${t('none')}</div>`}</section>`;
 }
@@ -213,24 +235,37 @@ function homeHtml(x: { bot: Bot; home: BotHome; state: BotState }) {
   const sub = [bot.repo, modelLabel(s.settings.dispatcherModel), t(`bot.perm.${bot.permission}` as Key)].join(' · ');
   const pause = bot.paused ? iconBtn('bot-pause', 's-play', t('bot.resume'), ` data-id="${esc(bot.id)}" data-v="0"`) : iconBtn('bot-pause', 'e-pause', t('bot.pause'), ` data-id="${esc(bot.id)}" data-v="1"`);
   const head = `<header class="bh-head"><span class="bh-ico">${sym('s-bot')}</span><span class="bh-t"><b id="bh-name" role="heading" aria-level="2">${esc(bot.name)}</b><small>${esc(sub)}</small></span>
-    <span class="pill bh-st" data-st="${x.state}">${dot(x.state)}${t(`bot.st.${x.state}` as Key)}</span><span class="gap"></span>
+    <span class="pill bh-st" data-st="${x.state}"${x.state === 'setup' ? ' data-tone="warning"' : ''}>${dot(x.state)}${esc(stateText(bot, x.state))}</span><span class="gap"></span>
     ${iconBtn('bot-run', 's-bolt', t('bot.runNow'), ` data-id="${esc(bot.id)}"${autos.length || bot.watch ? '' : ' disabled'}`)}${pause}${iconBtn('bot-edit', 's-gear', t('bot.settings'), ` data-id="${esc(bot.id)}"`)}</header>`;
-  const trigs = autos.length
-    ? autos.map((a) => `<button type="button" class="bh-trig${a.enabled ? '' : ' off'}" data-action="bot-auto" data-id="${esc(a.id)}" data-tip="${esc(a.prompt)}">${autoChip(a)}</button>`).join('')
+  const last = lastChip(bot);
+  const trigs = autos.length || last
+    ? autos.map((a) => `<button type="button" class="bh-trig${a.enabled ? '' : ' off'}" data-action="bot-auto" data-id="${esc(a.id)}" data-tip="${esc(a.prompt)}">${autoChip(a)}</button>`).join('') + last
     : `<span class="bh-none">${t('bot.noTriggers')}</span>`;
-  const needs = home.needs.map((r) => r.decision
+  // A secret without a value (T-0339): set from here, in the Script tab.
+  const setup = (bot.watch?.missing ?? []).map((n) => {
+    const label = t('bot.secret.set', { name: n });
+    return `<div class="row">${sym('s-key', 'bh-clock')}<span class="t"><b>${esc(n)}</b><small>${esc(t('bot.noValue'))}</small></span><button type="button" class="btn btn-icon btn-sm btn-ghost" data-action="bot-secret-go" data-id="${esc(bot.id)}" data-v="${esc(n)}" aria-label="${esc(label)}" data-tip="${esc(label)}">${sym('s-plus')}</button></div>`;
+  });
+  const needs = [...setup, ...home.needs.map((r) => r.decision
     ? `<div tabindex="0" role="button" class="row" data-action="goto-decision" data-id="${esc(r.decision.id)}">${ic('ask')}<span class="t"><b>${esc(askLine(r.decision))}</b><small>${esc([r.task.title, r.task.workerId].filter(Boolean).join(' · '))}</small></span></div>`
-    : taskRow(r.task, 'ask', `${r.task.workerId ?? ''} · ${taskLabel(r.task)}`));
+    : taskRow(r.task, 'ask', `${r.task.workerId ?? ''} · ${taskLabel(r.task)}`))];
   const waiting = home.waiting.map((x2) => taskRow(x2, x2.status === 'pr_open' ? 'pr' : 'wait', waitWhy(x2)));
   const progress = home.progress.map((x2) => taskRow(x2, 'run', [x2.workerId, taskLabel(x2)].filter(Boolean).join(' · ')));
   const planned = home.planned.map((r) => `<div tabindex="0" role="button" class="row" data-action="bot-auto" data-id="${esc(r.auto.id)}">${sym(TRIG_ICON[r.auto.trigger.kind === 'daily' && r.auto.trigger.weekdays ? 'weekdays' : r.auto.trigger.kind as TriggerChoice], 'bh-clock')}<span class="t"><b>${esc(runWords(r.at))}</b><small>${esc(triggerLabel(r.auto))}</small></span></div>`);
   const c = botCounts(bot, s.tasks);
   const file = botMemoryFile(bot.name);
+  // How much of its memory file its runs are told (T-0339): over the budget, the oldest entries are left out.
+  const chars = s.botMemory?.[bot.id];
+  const budget = memoryBudget(file);
+  const used = chars === undefined ? '' : budgetLabel(chars, budget);
+  const mem = used ? `<span class="bt-kv bh-memn"><span>${esc(t('bot.memory'))}</span><b${overBudget(chars!, budget) ? ' class="bt-warn"' : ''}>${esc(used)}</b></span>` : '';
   const foot = `<footer class="bh-foot"><a tabindex="0" role="link" class="bh-mem" data-action="bot-memory" data-id="${esc(file)}" data-tip="${esc(t('bot.openMemory'))}">${sym('e-memory')}<span>${esc(file)}</span></a><span class="gap"></span>
-    <span class="bh-n">${esc([t('bot.done', { n: c.done }), t('bot.failed', { n: c.failed }), t('bot.tasks', { n: c.total })].join(' · '))}</span></footer>`;
+    ${mem}<span class="bh-n">${esc([t('bot.done', { n: c.done }), t('bot.failed', { n: c.failed }), t('bot.tasks', { n: c.total })].join(' · '))}</span></footer>`;
   const overview = `<div class="bh-trigs">${trigs}</div>
     <div class="bh-secs">${section('needs', t('ins.decisions'), 'ask', needs)}${section('waiting', t('bot.sec.waiting'), 'wait', waiting)}${section('progress', t('bot.sec.progress'), 'run', progress)}${section('planned', t('bot.sec.planned'), 'idle', planned)}</div>${foot}`;
-  return `<section class="bot-home" aria-labelledby="bh-name">${head}${tabsHtml(bot, overview, redrawBots)}</section>`;
+  // A script's other tabs keep its last run under the header (T-0339); the overview has it among the triggers.
+  const above = bot.watch && last && shownTab(bot, ui.botTab) !== 'overview' ? `<div class="bh-trigs">${last}</div>` : '';
+  return `<section class="bot-home" aria-labelledby="bh-name">${head}${above}${tabsHtml(bot, overview, redrawBots)}</section>`;
 }
 
 /** A bot opened before the state has it (one just made), picked once it comes (T-0321). */

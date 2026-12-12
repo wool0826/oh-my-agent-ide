@@ -4,7 +4,7 @@
 
 import { isEventKind, nextRun, PER_DAY_DEFAULT, type TriggerChoice } from './automations';
 import { watchTrouble } from './botWatch';
-import type { AutoTrigger, Automation, Bot, BotPermission, BotTemplateId, Decision, Task } from './types';
+import type { AutoTrigger, Automation, Bot, BotPermission, BotRun, BotTemplateId, Decision, Task } from './types';
 
 /* ---------- names ---------- */
 
@@ -253,19 +253,30 @@ export function botHome(bot: Pick<Bot, 'id' | 'paused'>, tasks: readonly Task[],
 }
 
 /**
- * The bot at a glance, as its dot shows it: paused, its watch's files need approving again or its watch keeps failing
- * (T-0312), needs the user, at work, waiting, or idle.
+ * The bot at a glance, as its dot shows it: paused, its watch's files need approving again, a secret has no value
+ * (T-0339) or its watch keeps failing (T-0312), needs the user, its run waits for a usage limit (T-0339), at work,
+ * waiting, or idle.
  */
-export type BotState = 'paused' | 'approval' | 'error' | 'needs' | 'working' | 'waiting' | 'idle';
+export type BotState = 'paused' | 'approval' | 'setup' | 'error' | 'needs' | 'limit' | 'working' | 'waiting' | 'idle';
 
-export function botState(bot: Pick<Bot, 'paused' | 'watch'>, home: Pick<BotHome, 'needs' | 'progress' | 'waiting'>): BotState {
+/** `limited`: the bot's run waits for a usage limit to reset or an account to be switched on (BotWait). */
+export function botState(bot: Pick<Bot, 'paused' | 'watch'>, home: Pick<BotHome, 'needs' | 'progress' | 'waiting'>, limited = false): BotState {
   if (bot.paused) return 'paused';
   const trouble = watchTrouble(bot.watch);
   if (trouble) return trouble;
   if (home.needs.length) return 'needs';
+  if (limited) return 'limit';
   if (home.progress.length) return 'working';
   if (home.waiting.length) return 'waiting';
   return 'idle';
+}
+
+/** Trigger runs a bot keeps (T-0339). */
+export const BOT_RUNS_KEEP = 50;
+
+/** The bot's runs with `run` first, at most `keep`. */
+export function withRun(runs: readonly BotRun[] | undefined, run: BotRun, keep = BOT_RUNS_KEEP): BotRun[] {
+  return [run, ...(runs ?? [])].slice(0, keep);
 }
 
 /** The Bot Home's footer: tasks done (PR merged or ended well), failed, and all of them. */

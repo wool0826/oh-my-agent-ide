@@ -1,7 +1,7 @@
 import { loadSettings, settingsView } from './settings';
 import { store } from './store';
 import { accounts } from './accounts';
-import { memorySync } from './memory';
+import { botMemoryChars, memorySync } from './memory';
 import { addingRepo } from './repos';
 import { dispatcher } from './agents/dispatcher';
 import { runs } from './runs';
@@ -48,6 +48,8 @@ export function snapshot(): AppState {
     memos: d.memos ?? [],
     automations: automations.list(),
     bots: bots.list(),
+    botWait: dispatcher.botWait(),
+    botMemory: Object.fromEntries(bots.list().map((b) => [b.id, botMemoryChars(b.name)])),
     scripts: d.scripts ?? [],
     runs: runs.views(),
     memorySync: memorySync(),

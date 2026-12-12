@@ -42,6 +42,8 @@ export function registerE2eIpc(awake: { readonly held: boolean }) {
   // A session reports an account's 5h usage; the usage warnings told so far (T-0180).
   handle('e2e:usage', (id: string, pct: number, resetsAt: string) => accounts.applyUsage(id, { five_hour: { utilization: pct, resets_at: resetsAt } }));
   handle('e2e:usageNotes', () => usageNotes);
+  // A usage limit rejects every account until `resetsAtMs`, as a session's rejection does (T-0339).
+  handle('e2e:limit', (resetsAtMs: number) => { for (const a of accounts.list()) accounts.markLimited(a.id, Number(resetsAtMs)); });
   handle('mq:run', () => runMergeQueue());
   handle('e2e:awake', () => awake.held);
   // "Sleep when done": the countdown's clock moved on by `ms`, and how often the computer would have slept.

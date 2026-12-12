@@ -1,12 +1,14 @@
 // Which Dispatcher turn answers an automation's message, so its result can go to the phone as one card (3A). Kept
 // as the Dispatcher keeps where a turn's words go (dispatcher.ts remoteTurn): for the turn in progress, for the input
 // queued behind it, and for what a usage limit held back. Pure: dispatcher.ts feeds it and tells what it gives back.
+import type { BotWait } from './types';
+import type { AccountWait } from './usage';
 
 /**
  * One automation firing: which automation, its chat message (`run`), and when it fired as the computer shows it.
  * `bot`: the bot the automation is a trigger of (shared/bots.ts), whose tasks the turn makes.
  */
-export interface AutoRun { id: string; title: string; run: string; at: string; bot?: string }
+export interface AutoRun { id: string; title: string; run: string; at: string; bot?: string; /** When it fired (ISO), for the bot's runs (T-0339). */ iso?: string }
 /** A run whose turn ended: what the Dispatcher said in it, and whether the turn ended well. */
 export interface RunDone extends AutoRun { ok: boolean; text: string }
 
@@ -43,6 +45,26 @@ export function nextBotRun<T extends { run: Pick<AutoRun, 'bot'> }>(waiting: rea
   return { next: null, dropped };
 }
 
+/**
+ * The bots whose run waits for a usage limit or an account (T-0339): the turn it cut off, and the runs waiting for a
+ * turn while no account can take one. Each once, in that order.
+ */
+export function limitedBots(parked: readonly string[], waiting: readonly string[], limited: boolean): string[] {
+  return [...new Set([...parked, ...(limited ? waiting : [])])];
+}
+
+/**
+ * The bots' wait for their rows (T-0339): who waits, until when (the account's reset, none while every account is
+ * off) and whether it is the accounts being off. `nextFree`: when the first account frees up, for a cut-off turn
+ * whose accounts no longer report a wait.
+ */
+export function botWaitOf(a: { parked: readonly string[]; waiting: readonly string[]; cutOff: boolean; wait: AccountWait | null; nextFree: number | null }): BotWait | null {
+  const bots = limitedBots(a.cutOff ? a.parked : [], a.waiting, a.cutOff || !!a.wait).filter(Boolean);
+  if (!bots.length) return null;
+  const at = !a.wait ? a.nextFree : a.wait.kind === 'off' ? null : a.wait.at;
+  return { bots, until: at ? new Date(at).toISOString() : null, off: a.wait?.kind === 'off' || a.wait?.kind === 'pause' };
+}
+
 export class AutoRuns {
   private current: AutoRun[] = [];
   private queued: AutoRun[] = [];
@@ -72,6 +94,9 @@ export class AutoRuns {
 
   /** The turn in progress, or the one a usage limit cut off, is a bot's. */
   get botTurn() { return [...this.current, ...this.parked].some((r) => !!r.bot); }
+
+  /** The bots whose turn a usage limit cut off (T-0339). */
+  get parkedBots(): string[] { return this.parked.flatMap((r) => (r.bot ? [r.bot] : [])); }
 
   /** The bot's turn a usage limit cut off goes on: its run is the turn's again. */
   resume() { this.current.push(...this.parked); this.parked = []; }
