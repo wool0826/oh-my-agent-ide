@@ -36,6 +36,8 @@ export interface ShellLine {
   single: ShellCmd | null;
   /** True when part of the line was left unread: it nests deeper than anything is written by hand. What it runs is then not known. */
   unread: boolean;
+  /** True when something in the line runs more than its listed commands show: a wrapper (`sudo`, `xargs`, `Start-Process`), text read as a command, or git's `-c`/`--exec-path`. */
+  opaque: boolean;
 }
 
 /** A command as it stands in the line: its words, the here-documents fed to it, and the command piped into it. */
@@ -436,9 +438,9 @@ export function readShell(command: string, shell: Shell): ShellLine {
     const { raws, ops } = scanAll(String(command ?? '').trim(), shell, 0, found.lim);
     for (const r of raws) resolve(r, shell, 0, found);
     const plain = ops === 0 && raws.length === 1 && !found.opaque && !found.lim.unread && found.cmds.length === 1;
-    return { cmds: found.cmds, single: plain ? found.cmds[0] : null, unread: found.lim.unread };
+    return { cmds: found.cmds, single: plain ? found.cmds[0] : null, unread: found.lim.unread, opaque: found.opaque };
   } catch {
     // A line this reader fails on is one it cannot vouch for.
-    return { cmds: found.cmds, single: null, unread: true };
+    return { cmds: found.cmds, single: null, unread: true, opaque: true };
   }
 }

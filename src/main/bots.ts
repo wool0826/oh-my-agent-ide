@@ -12,7 +12,7 @@ import { scriptEnv } from '../shared/botWatch';
 import { runScript } from './botRunner';
 import { loadSettings } from './settings';
 import type { RunDone } from '../shared/autoRuns';
-import type { Automation, Bot, BotPermission, BotTemplateId } from '../shared/types';
+import type { Automation, Bot, BotPermission, BotRun, BotTemplateId } from '../shared/types';
 
 /** What the window sends for a new bot or a changed one. A trigger with an `id` is one the bot already has. */
 export interface BotInput {
@@ -59,16 +59,22 @@ class Bots {
     if (!b?.precheck) return null;
     const host = loadSettings().githubHost.trim();
     const sh = precheckShell(b.precheck, process.platform, process.env.SHELL);
-    const cwd = store.repo(b.repo)?.path ?? process.cwd();
+    const cwd = store.repo(b.repo)?.path;
+    // No repository to run it in: the run is skipped rather than run somewhere else.
+    if (!cwd) return Promise.resolve(this.skip(b, a, { exit: null, tail: '' }));
     return runScript({ ...sh, cwd, env: scriptEnv(process.env, host ? { GH_HOST: host } : {}), timeoutMs: PRECHECK_MS, maxBytes: 16_384, secrets: [] }).then((r) => {
       const skipped = precheckSkip(r);
-      if (!skipped) return true;
-      const at = nowIso();
-      b.runs = withRun(b.runs, { at, end: at, auto: a.id, chat: '', ok: false, skipped });
-      log.info('bot precheck skipped a run', b.name, skipped.exit);
-      store.changed();
-      return false;
+      return skipped ? this.skip(b, a, skipped) : true;
     });
+  }
+
+  /** A run its precheck stopped: kept among the bot's runs as skipped. */
+  private skip(b: Bot, a: Automation, skipped: NonNullable<BotRun['skipped']>): false {
+    const at = nowIso();
+    b.runs = withRun(b.runs, { at, end: at, auto: a.id, chat: '', ok: false, skipped });
+    log.info('bot precheck skipped a run', b.name, skipped.exit);
+    store.changed();
+    return false;
   }
 
   add(input: BotInput): Bot {

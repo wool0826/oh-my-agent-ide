@@ -128,15 +128,22 @@ class Automations {
    * counts toward the day's limit.
    */
   private fire(a: Automation, context = '', now = new Date(), schedule = true, prompt?: string) {
+    // An event that comes while this automation's precheck runs is dropped: one check, one run at most.
+    if (schedule && this.checking.has(a.id)) return;
     const check = schedule ? this.precheck(a) : null;
     if (!check) return this.go(a, context, now, schedule, prompt);
+    this.checking.add(a.id);
     a.nextRunAt = nextRun(a.trigger, now)?.toISOString() ?? null;
     store.changed();
     void check.then((on) => {
-      // Paused or removed while its precheck ran: it does not fire.
-      if (on && this.list().includes(a) && !this.held(a)) this.go(a, context, new Date(), false, prompt);
-    }, (e) => log.warn('precheck failed to run', (e as Error).message));
+      // Paused, switched off, removed or at its limit while its precheck ran: it does not fire.
+      const at = new Date();
+      if (on && a.enabled && this.list().includes(a) && !this.held(a) && !atLimit(a, at)) this.go(a, context, at, false, prompt);
+    }, (e) => log.warn('precheck failed to run', (e as Error).message)).finally(() => this.checking.delete(a.id));
   }
+
+  /** Automations whose precheck is running. */
+  private checking = new Set<string>();
 
   private go(a: Automation, context: string, now: Date, schedule: boolean, prompt?: string) {
     a.lastRunAt = nowIso();

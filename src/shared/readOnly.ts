@@ -77,7 +77,14 @@ export function readsOnly(c: ShellCmd): boolean {
   if (c.prog === 'git') return gitReads(c.args);
   if (c.prog === 'gh') return ghReads(c.args);
   if (c.prog === 'find') return !c.args.some((a) => /^-(delete|exec|execdir|ok|okdir|fprint|fprint0|fprintf|fls)$/.test(a));
-  if (c.prog === 'sort') return !c.args.some((a) => /^(-o|--output)/.test(a));
+  // sort -o / -uo / --output write a file; --compress-program runs one.
+  if (c.prog === 'sort') return !c.args.some((a) => /^-[^-]*o/.test(a) || /^--(output|compress-program)/.test(a));
+  // rg --pre / --hostname-bin run a program.
+  if (c.prog === 'rg') return !c.args.some((a) => /^--(pre|pre-glob|hostname-bin)(=|$)/.test(a));
+  // uniq IN OUT writes OUT.
+  if (c.prog === 'uniq') return c.args.filter((a) => !a.startsWith('-')).length <= 1;
+  if (c.prog === 'file') return !c.args.some((a) => /^(-[^-]*C|--compile)/.test(a));
+  if (c.prog === 'date') return !c.args.some((a) => /^(-[^-]*s|--set)/.test(a));
   return READ_PROGS.has(c.prog);
 }
 
@@ -86,7 +93,8 @@ export function shellReadOnly(command: string, tool: string): string | null {
   const shell = shellOf(tool);
   if (!shell) return null;
   const line = readShell(String(command ?? ''), shell);
-  if (line.unread || !line.cmds.length) return 'it could not be read as commands that only read';
+  // `opaque`: a wrapper, a command in text or git's `-c` may run more than the commands listed.
+  if (line.unread || line.opaque || !line.cmds.length) return 'it could not be read as commands that only read';
   const out = written(command);
   if (out.length) return `it writes ${out[0]}`;
   const bad = line.cmds.find((c) => !readsOnly(c));
