@@ -4,7 +4,7 @@ import { connectorAllowedTools } from './connectors';
 import { CodexSession } from './codexSession';
 import { codexClient } from '../codex/client';
 import { providerOf } from '../../shared/models';
-import { alwaysAskHook } from './permissions';
+import { alwaysAskHook, botToolHook } from './permissions';
 import { REMIND_AFTER, stepsReminder, stepsReminderHook } from './stepsReminder';
 import { REVIEWER, reviewerAgent } from './selfReview';
 import { accounts } from '../accounts';
@@ -32,6 +32,9 @@ import { needsPlan, taskStarted, workerPrompt } from './workerPrompt';
 import { SHELL_OUTPUT_CHARS, type TellKind, UNUSED_TOOLS, WORKER_ENV } from './workerText';
 import { workerCodexTools, workerMemoryDir, workerTools, type BotTools, type StepsOp } from './workerTools';
 import { dryRun as botDryRun, propose as proposeBot } from '../botBuild';
+import { botWatch } from '../botWatch';
+import { botServers } from '../botMcp';
+import { serverBot } from '../../shared/botMcp';
 import { suggestFromWorker } from './memorySuggest';
 import * as archive from './workers/archive';
 import * as carry from './workers/carry';
@@ -173,12 +176,15 @@ export class WorkerManager {
     const provider = providerOf(w.model, cachedModels().models);
     // The account the task is pinned to (T-0334), read again whenever the session takes work.
     const pin = () => this.currentTask(w)?.account ?? null;
+    // The MCP servers of the task's bot (T-0344), read the same way; not a builder's task's, and not on Codex, which has
+    // no approval path for them. The bot's tool switches are checked on every call (botToolHook, permissionHandler).
+    const servers = () => botServers(botWatch.sessionServers(serverBot(this.currentTask(w))));
     // Fake agent mode: a scripted session with the Worker's real permission, question and plan handler. No account,
     // unless the test registered some: then it is placed and moved the way a real session is.
     if (fakeMode()) {
       const acc = accounts.list().length ? this.openOn(w, provider, w.model, pin()) : null;
       if (accounts.list().length && !acc) return null;
-      const fake = new FakeSession({ label: w.id, model: w.model, cwd: w.cwd, accountId: acc?.id ?? null, pin, resume: w.sessionId, steps: (op) => this.steps(w, op), carry: () => carry.carryBack(this, w, 'compact'), bot: this.botTools(w), canUseTool: permissions.permissionHandler(this, w), permissionMode: needsPlan(this.currentTask(w)) ? 'plan' : 'auto' }, this.sessionEvents(w));
+      const fake = new FakeSession({ label: w.id, model: w.model, cwd: w.cwd, accountId: acc?.id ?? null, pin, resume: w.sessionId, steps: (op) => this.steps(w, op), carry: () => carry.carryBack(this, w, 'compact'), bot: this.botTools(w), servers, canUseTool: permissions.permissionHandler(this, w), permissionMode: needsPlan(this.currentTask(w)) ? 'plan' : 'auto' }, this.sessionEvents(w));
       this.sessions.set(w.id, fake);
       return fake;
     }
@@ -240,13 +246,14 @@ export class WorkerManager {
       compactInstructions: WORKER_COMPACT,
       accountId: acc.id,
       pin,
+      servers,
       resume: w.sessionId,
       spent: w.sessionSpend,
       settingSources: w.repo ? ['project', 'local'] : [],
       effort: loadSettings().workerEffort,
       permissionMode: needsPlan(this.currentTask(w)) ? 'plan' : 'auto',
       canUseTool: permissions.permissionHandler(this, w),
-      hooks: { PreToolUse: [alwaysAskHook(() => (store.data.away?.on ? { cwd: w.cwd } : null))], PostToolUse: [stepsReminderHook((tool) => stepsReminder(this.stepless, this.currentTask(w), tool))], ...carry.carryHooks(this, w) },
+      hooks: { PreToolUse: [botToolHook(() => botWatch.allowedTools(serverBot(this.currentTask(w)))), alwaysAskHook(() => (store.data.away?.on ? { cwd: w.cwd } : null))], PostToolUse: [stepsReminderHook((tool) => stepsReminder(this.stepless, this.currentTask(w), tool))], ...carry.carryHooks(this, w) },
       // Registered even with self-review off, so turning it on reaches sessions that are already open.
       // Its model is read when the session starts, like the Worker's own.
       agents: { [REVIEWER]: reviewerAgent(claudeHelperModel()) },

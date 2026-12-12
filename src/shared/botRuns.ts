@@ -45,7 +45,7 @@ export function runCounts(runs: readonly Pick<WatchRun, 'error' | 'changed'>[]):
 }
 
 /** The result column's words, by key: changed or same, or how it failed. */
-export type RunResult = 'changed' | 'same' | 'timeout' | 'exit' | 'spawn' | 'secret' | 'cli' | 'files' | 'io';
+export type RunResult = 'changed' | 'same' | 'timeout' | 'exit' | 'spawn' | 'secret' | 'cli' | 'files' | 'io' | 'mcp';
 
 export function runResult(r: Pick<WatchRun, 'error' | 'changed'>): RunResult {
   switch (r.error) {

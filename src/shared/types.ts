@@ -10,6 +10,7 @@ import type { ChatEv } from './chatEvents';
 import type { SleepView } from './autoSleep';
 import type { TelegramView } from './remote';
 import type { EditorId, TerminalId } from './openWith';
+import type { McpSeen } from './botMcp';
 import type { RelayState, RelayWhen } from './shellRelay';
 
 export type Lang = 'en' | 'ko';
@@ -834,6 +835,10 @@ export interface BotWatch {
   /** Secrets its manifest names that have no value kept (T-0339): it does not run until they have one. */
   missing?: string[];
   lastAnalysisAt?: string | null;
+  /** What each MCP server of its manifest last answered (T-0344): status and tools, no secret. */
+  mcp?: Record<string, McpSeen>;
+  /** The user's tool switches, by server and tool (T-0344): they win over the default (listed in bot.json and read-only). */
+  mcpTools?: Record<string, Record<string, boolean>>;
 }
 
 /** A repository's run command going in a Worker's worktree, or its last output once it ended. */

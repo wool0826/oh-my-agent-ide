@@ -19,6 +19,9 @@ export function registerBotIpc() {
   handle('bot:secrets', (id: string) => botWatch.secretNames(String(id)));
   // The Tools tab (T-0343): the programs the version in use requires, found on the PATH or not.
   handle('bot:clis', (id: string) => botWatch.clis(String(id)));
+  // Its MCP servers (T-0344): list them again (one, or all), and one tool's switch.
+  handle('bot:mcp', (id: string, server?: string | null) => botWatch.refreshMcp(String(id), typeof server === 'string' ? server : undefined));
+  handle('bot:mcpTool', (id: string, server: string, tool: string, on: boolean) => { botWatch.setTool(String(id), String(server), String(tool), on === true); });
   handle('bot:secret', (id: string, name: string, value: string | null) => { botWatch.setSecret(String(id), String(name), typeof value === 'string' ? value : null); });
   // The bot builder (T-0315): a builder task from the window, and a proposal card's dry run and files.
   handle('bot:build', (request: string, repo: string, botId?: string | null) => buildBot(String(request ?? ''), String(repo ?? ''), typeof botId === 'string' ? botId : null));

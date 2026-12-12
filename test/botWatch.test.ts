@@ -20,7 +20,7 @@ const err = (raw: unknown) => {
 test('botWatch: a manifest gets its defaults and keeps what it says', () => {
   assert.deepEqual(ok({ script: 'collect.js', every: 15 }), {
     script: 'collect.js', runtime: 'node', every: 15, timeoutSec: 60, maxOutputKb: 256, analyzeWhen: 'changed', ignore: [], secrets: [],
-    requires: [], env: {}, github: false, analyst: 'worker', model: '', maxAnalysesPerDay: 6, cooldownMin: 30,
+    requires: [], env: {}, mcp: null, mcpServers: {}, github: false, analyst: 'worker', model: '', maxAnalysesPerDay: 6, cooldownMin: 30,
   });
   const m = ok({ script: 'c.py', runtime: 'python', every: 5, timeoutSec: 600, analyzeWhen: 'flag', ignore: ['at', 'items.*.age'], secrets: ['API_TOKEN'], github: true, analyst: 'dispatcher', model: 'claude-sonnet-5-5', cooldownMin: 0 });
   assert.deepEqual([m.runtime, m.analyzeWhen, m.ignore, m.secrets, m.github, m.analyst, m.model, m.cooldownMin], ['python', 'flag', ['at', 'items.*.age'], ['API_TOKEN'], true, 'dispatcher', 'claude-sonnet-5-5', 0]);
@@ -64,6 +64,51 @@ test('botWatch: a manifest out of bounds is refused with the field first, not cl
   assert.match(err({ script: 'x.js', every: 15, env: { A: 1 } })!, /^env: A/);
   assert.match(err({ script: 'x.js', every: 15, env: { A: 'one\ntwo' } })!, /^env: A/);
   assert.match(err({ script: 'x.js', every: 15, secrets: ['TOKEN'], env: { TOKEN: 'x' } })!, /^env: TOKEN is a secret/);
+});
+
+const mcpBot = (raw: Record<string, unknown>) => ({
+  requires: ['npx'], secrets: ['SENTRY_TOKEN'], every: 15,
+  mcpServers: { sentry: { command: 'npx', args: ['-y', '@sentry/mcp'], env: { SENTRY_TOKEN: '${SENTRY_TOKEN}' }, tools: ['list_issues'] } },
+  mcp: { server: 'sentry', tool: 'list_issues', args: { project: 'web' } },
+  ...raw,
+});
+
+test('botWatch: a manifest may watch an MCP tool in place of a script, with its servers kept as written', () => {
+  const m = ok(mcpBot({}));
+  assert.equal(m.script, '');
+  assert.deepEqual(m.mcp, { server: 'sentry', tool: 'list_issues', args: { project: 'web' } });
+  assert.deepEqual(m.mcpServers.sentry, { tools: ['list_issues'], command: 'npx', args: ['-y', '@sentry/mcp'], env: { SENTRY_TOKEN: '${SENTRY_TOKEN}' } });
+  const web = ok({ script: 'c.js', every: 15, secrets: ['T'], mcpServers: { linear: { url: 'https://mcp.linear.app/mcp', headers: { Authorization: 'Bearer ${T}' }, tools: [] } } });
+  assert.deepEqual(web.mcpServers.linear, { tools: [], url: 'https://mcp.linear.app/mcp', headers: { Authorization: 'Bearer ${T}' } });
+  assert.equal(web.mcp, null);
+});
+
+test('botWatch: an MCP watch is refused with the field first when its source, server or tool is not one bot.json gives', () => {
+  assert.match(err(mcpBot({ script: 'c.js' }))!, /^script, mcp/);
+  assert.match(err(mcpBot({ mcp: { server: 'other', tool: 'list_issues' } }))!, /^mcp\.server/);
+  assert.match(err(mcpBot({ mcp: { server: 'sentry', tool: 'delete_issue' } }))!, /^mcp\.tool: list delete_issue/);
+  assert.match(err(mcpBot({ mcp: { server: 'sentry', tool: 'list_issues', args: [] } }))!, /^mcp\.args/);
+  assert.match(err(mcpBot({ mcp: 'list_issues' }))!, /^mcp:/);
+});
+
+test('botWatch: an MCP server is refused when its name, program, address or credentials are not as the rules say', () => {
+  const srv = (def: Record<string, unknown>) => err({ script: 'c.js', every: 15, requires: ['npx'], secrets: ['T'], mcpServers: { s: { tools: [], ...def } } });
+  assert.match(err({ script: 'c.js', every: 15, mcpServers: { oma: { url: 'https://a.b', tools: [] } } })!, /^mcpServers: oma/);
+  assert.match(err({ script: 'c.js', every: 15, mcpServers: { Big: { url: 'https://a.b', tools: [] } } })!, /^mcpServers: Big/);
+  assert.match(err({ script: 'c.js', every: 15, mcpServers: Object.fromEntries(['a', 'b', 'c', 'd', 'e', 'f'].map((n) => [n, { url: 'https://a.b', tools: [] }])) })!, /^mcpServers: an object of up to 5/);
+  assert.match(srv({ command: 'uvx' })!, /^mcpServers\.s\.command: list uvx in requires/);
+  assert.match(srv({ command: '/usr/bin/npx' })!, /^mcpServers\.s\.command: a program name/);
+  assert.match(srv({ command: 'npx', url: 'https://a.b' })!, /^mcpServers\.s: command or url/);
+  assert.match(srv({ command: 'npx', args: ['--token=${T}'] })!, /^mcpServers\.s\.args: a secret goes in env/);
+  assert.match(srv({ command: 'npx', env: { API_TOKEN: 'abc' } })!, /^mcpServers\.s\.env: API_TOKEN is a secret/);
+  assert.match(srv({ command: 'npx', env: { ORG: '${OTHER}' } })!, /^mcpServers\.s\.env: \$\{OTHER\} is not in secrets/);
+  assert.match(srv({ command: 'npx', env: { NODE_OPTIONS: '-r x' } })!, /^mcpServers\.s\.env: NODE_OPTIONS/);
+  assert.match(srv({ url: 'http://example.com/mcp' })!, /^mcpServers\.s\.url: an https address/);
+  assert.match(srv({ url: 'https://me:pw@example.com/mcp' })!, /^mcpServers\.s\.url/);
+  assert.match(srv({ url: 'https://a.b', headers: { Authorization: 'Bearer abc' } })!, /^mcpServers\.s\.headers: Authorization carries a credential/);
+  assert.match(srv({ url: 'https://a.b', env: { A: '1' } })!, /^mcpServers\.s: args and env only with command/);
+  assert.match(srv({ command: 'npx', tools: ['a', 'a'] })!, /^mcpServers\.s\.tools: each name once/);
+  assert.equal(srv({ url: 'http://localhost:3000/mcp' }), null);
 });
 
 test('botWatch: JSON output is compared without its ignored paths and with its keys sorted', () => {
@@ -199,6 +244,12 @@ test('botWatch: the analysis task is told the guide, the change, where the outpu
   assert.match(p, /\+ "down": true/);
   assert.match(p, /\/o\/new\.txt \(cut at the size limit\).*\/o\/base\.txt/);
   assert.match(p, /tell_dispatcher/);
+});
+
+test('botWatch: an analysis task is told the bot\'s MCP tools it may call, and nothing when it has none', () => {
+  const x = { bot: { name: 's', repo: '', job: 'j' }, guide: '', diff: '', outFile: '/o', baseFile: '/b', memory: '', why: 'changed' as const, truncated: false };
+  assert.match(analysisPrompt({ ...x, mcpTools: ['mcp__bot-sentry__list_issues'] }), /MCP tools you may call: mcp__bot-sentry__list_issues\./);
+  assert.doesNotMatch(analysisPrompt(x), /MCP tools/);
 });
 
 test('botWatch: due watches start longest overdue first, in the free slots only', () => {

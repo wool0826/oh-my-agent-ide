@@ -13,6 +13,8 @@ import { compactCommand } from '../../shared/compactInstructions';
 import { artifactEnv, CONNECTOR_CHECK_MS, connectorChanges, connectorSettings, toReconnect } from './connectors';
 import { t } from '../i18n';
 import { parseArtifactComment, userMessageText, writesComment, type ArtifactComment } from '../../shared/artifactComment';
+import { needsRestart } from '../../shared/botMcp';
+import { scrubSecrets } from '../../shared/botWatch';
 
 /** Compaction as the owner sees it: Claude Code's own (mid-turn) and the app's /compact alike. */
 export type CompactEvent =
@@ -62,7 +64,16 @@ export interface SessionConfig {
   connectors?: boolean;
   /** The account the session's current task is pinned to (T-0334), read when it takes work or hits a limit: it never moves off it. */
   pin?: () => string | null;
+  /**
+   * The MCP servers of the current task's bot (T-0344), read when the process starts and when the session takes work:
+   * a different `key` ends the process between turns, and the next message resumes the session with them. `secrets`:
+   * values its logs hide.
+   */
+  servers?: () => BotServers | null;
 }
+
+/** A bot's servers as a session starts them (main/botMcp.ts sessionServers). */
+export interface BotServers { config: Record<string, McpServerConfig>; key: string; secrets: string[] }
 
 export interface SessionEvents {
   onInit?(sessionId: string): void;
@@ -168,6 +179,9 @@ export class AgentSession {
   private compactFailure: string | null = null;
   /** Kept across restarts of the query (failover, a dead process): the resumed session continues its totals. */
   private meter: SpendMeter;
+  /** The key of the bot servers the running process started with ('' for none), and the values its logs hide. */
+  private serversKey = '';
+  private hidden: string[] = [];
 
   constructor(cfg: SessionConfig, ev: SessionEvents) {
     this.cfg = cfg;
@@ -211,6 +225,7 @@ export class AgentSession {
   ready(begun = true): boolean {
     this.followModel();
     const r = accountStep({ id: this.cfg.accountId, live: !!this.q, busy: this.busy, model: this.cfg.model, provider: 'claude', pin: this.cfg.pin?.() ?? null, begun });
+    if (r.step === 'keep') this.followServers();
     if (r.step !== 'move') return r.step === 'keep';
     const from = this.cfg.accountId;
     if (this.q) {
@@ -224,6 +239,18 @@ export class AgentSession {
     this.cfg.accountId = r.to;
     this.ev.onMove?.(from, r.to, r.why);
     return true;
+  }
+
+  /** Between turns, a process started with another bot's servers (or none) ends; the next message resumes it with the task's. */
+  private followServers() {
+    if (!this.cfg.servers) return;
+    const wanted = this.cfg.servers()?.key ?? '';
+    if (!needsRestart({ live: !!this.q, busy: this.busy, running: this.serversKey, wanted })) return;
+    log.info(`[${this.cfg.label}] bot MCP servers changed; restarting between turns`);
+    this.input?.close();
+    try { this.q?.close(); } catch { /* ignore */ }
+    this.q = null;
+    this.input = null;
   }
 
   /**
@@ -250,6 +277,9 @@ export class AgentSession {
     this.reconnectTried.clear();
     this.interrupted = false;
     this.limitHit = false;
+    const bot = this.cfg.servers?.() ?? null;
+    this.serversKey = bot?.key ?? '';
+    this.hidden = bot?.secrets ?? [];
     const options: Options = {
       model: this.cfg.model,
       cwd: this.cfg.cwd,
@@ -257,7 +287,9 @@ export class AgentSession {
       systemPrompt: { type: 'preset', preset: 'claude_code', append: this.cfg.systemAppend },
       permissionMode: this.cfg.permissionMode ?? 'auto',
       canUseTool: this.cfg.canUseTool,
-      mcpServers: this.cfg.mcpServers,
+      mcpServers: bot ? { ...this.cfg.mcpServers, ...bot.config } : this.cfg.mcpServers,
+      // A bot server's env and headers hold its secrets: sent on stdin, never on Claude Code's command line.
+      ...(bot ? { mcpServersDelivery: 'initialize' as const } : {}),
       disallowedTools: this.cfg.disallowedTools,
       allowedTools: this.cfg.allowedTools,
       settingSources: this.cfg.settingSources ?? [],
@@ -271,7 +303,7 @@ export class AgentSession {
       agents: this.cfg.agents,
       resume: this.sessionId ?? undefined,
       pathToClaudeCodeExecutable: claudeExecutable(),
-      stderr: (d) => log.warn(`[${this.cfg.label}]`, d.trim().slice(0, 500)),
+      stderr: (d) => log.warn(`[${this.cfg.label}]`, scrubSecrets(d.trim(), this.hidden).slice(0, 500)),
     };
     this.q = query({ prompt: this.input, options });
     this.ev.onAccount?.(this.cfg.accountId);

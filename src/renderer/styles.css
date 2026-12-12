@@ -2780,7 +2780,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .bt-bar .seg small { margin-left: var(--space-4); }
 .bt-panel { display: flex; flex-direction: column; gap: var(--space-12); min-width: 0; }
 .bt-bar, .bt-dh { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8) var(--space-12); min-width: 0; }
-.bt-bar .gap, .bt-dh .gap, .bt-li .gap { flex: 1; }
+.bt-bar .gap, .bt-dh .gap, .bt-li .gap, .bt-box h3 .gap { flex: 1; }
 .bt-kv { display: inline-flex; align-items: baseline; gap: var(--space-6); font-size: var(--fs-caption); white-space: nowrap; }
 .bt-kv > span { color: var(--text-tertiary); }
 .bt-kv > b { font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -2809,6 +2809,10 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .bt-detail, .bt-box { display: flex; flex-direction: column; gap: var(--space-8); min-width: 0; padding: var(--space-10); border-radius: var(--radius-xl); background: color-mix(in srgb, var(--surface-panel) 70%, transparent); box-shadow: var(--rim); }
 .bt-dh > b { font-size: var(--fs-caption); font-weight: 600; font-variant-numeric: tabular-nums; }
 .bt-box h3 { margin: 0; display: flex; align-items: baseline; gap: var(--space-6); padding: 0 var(--space-4); font-size: var(--fs-caption); font-weight: 600; }
+/* A box's own buttons in its heading (the MCP box's Refresh and Add, T-0344): centred, without making the heading taller. */
+.bt-box h3:has(.btn) { align-items: center; }
+.bt-box h3 .btn { margin: calc(-1 * var(--space-4)) 0; }
+.bt-li > .sym { flex: none; color: var(--text-secondary); }
 .bt-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-10); align-items: start; }
 .bt-col { display: flex; flex-direction: column; gap: var(--space-10); min-width: 0; }
 .bt-list { display: flex; flex-direction: column; }

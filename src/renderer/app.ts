@@ -28,7 +28,7 @@ import { closeShortcuts, openShortcuts, shortcutsOpen } from './ui/shortcuts';
 import { bindQueueDrag, moveTask, queueKeys, queueMenuHtml } from './ui/queue';
 import { bindBoard, boardKeys, pickBoardCol, renderBoard } from './ui/board';
 import { openCardFiles, pickCardFile, trialFromCard } from './ui/botCard';
-import { checkClis, closeRun, cancelSecret, editSecret, rerunTrigger, openFolder as openBotFolder, pickFile, pickRun, pickTab, retryRead, rollback, saveSecret, secretKey, setSecretFrom, setRunFilter, showFailedRun, setRunView, toggleCompare, trialBot } from './ui/botTabs';
+import { checkClis, closeRun, cancelSecret, editSecret, refreshMcp, rerunTrigger, setMcpTool, openFolder as openBotFolder, pickFile, pickRun, pickTab, retryRead, rollback, saveSecret, secretKey, setSecretFrom, setRunFilter, showFailedRun, setRunView, toggleCompare, trialBot } from './ui/botTabs';
 import { addBotTrigger, botDlgOpen, closeBotDialog, dropBotTrigger, newBotMenu, openBot, openBotDialog, openBuilderFor, pickBotModel, pickBotRepo, pickBotTemplate, removeBot, renderBots, runBot, saveBot, syncBotSel, trigMenu } from './ui/bots';
 import { copyRequest, leaveRerun, rerun, rerunInComposer, rerunMenuHtml, rerunnable } from './ui/rerun';
 import { closeShot, markBrokenShot, openShot, pickAxis, shotOpen, shotZoomKey, showShot, stepShot, wireShotZoom, zoomShot } from './ui/shotview';
@@ -677,6 +677,7 @@ export async function act(el: HTMLElement, e: Event) {
     case 'bot-err-out': if (id) showFailedRun(id, el.dataset.v); break;
     case 'bot-rerun': if (id) await rerunTrigger(id, el.dataset.v); break;
     case 'bot-cli-check': if (id) checkClis(id); break;
+    case 'bot-mcp-refresh': if (id) void refreshMcp(id, el.dataset.v); break;
     case 'bot-retry': if (id) retryRead(id, el.dataset.v); break;
     case 'bot-run-view': if (id) setRunView(id, el.dataset.v); break;
     case 'bot-run-close': if (id) closeRun(id); break;
@@ -1625,6 +1626,7 @@ export function init() {
       toast(t('set.jiraSaved'));
       return;
     }
+    if (el.dataset.change === 'bot-mcp-tool') { void setMcpTool(el.dataset.id ?? '', el.dataset.v, el.dataset.tool, (el as unknown as HTMLInputElement).checked); return; }
     if (el.dataset.change === 'auto-toggle') { void call('auto:toggle', el.dataset.id, (el as unknown as HTMLInputElement).checked); return; }
     if (el.dataset.change === 'repo-skill') { void setRepoSkill(el.dataset.id ?? '', el.dataset.v ?? '', (el as unknown as HTMLInputElement).checked); return; }
     if (el.dataset.change === 'acc-kind') { ui.accKind = el.value as typeof ui.accKind; syncAccRows(); }

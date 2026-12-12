@@ -6,6 +6,7 @@ import { loadSettings } from '../settings';
 import type { AskRule } from '../../shared/grants';
 import { readShell, shellOf, type ShellCmd } from '../../shared/shellWords';
 import { type AwayAct, type AwayMatch, awayLock } from '../../shared/awayMode';
+import { botToolGate, type AllowedTools } from '../../shared/botMcp';
 
 /** Branches a push should not reach without a PR. */
 const PROTECTED = /^(?:refs\/heads\/)?(main|master|develop|release\/[\w.-]+)$/;
@@ -241,6 +242,21 @@ export function awayAct(tool: string, input: any, cwd: string | null): AwayAct {
  * (awayMode.ts awayLock: a publish, a message out, a secret read) is asked about too, even where auto mode would let
  * it run, so it becomes a decision that waits for the user.
  */
+/**
+ * A bot server's tool that its Tools tab has off, or a server of no bot of the task (T-0344, shared/botMcp.ts):
+ * refused before the permission mode is applied, so no mode lets it through. `allowed`: the task's bot's, read per call.
+ */
+export function botToolHook(allowed: () => AllowedTools | null): HookCallbackMatcher {
+  return {
+    hooks: [async (input) => {
+      if (input.hook_event_name !== 'PreToolUse' || !input.tool_name.startsWith('mcp__bot-')) return {};
+      const gate = botToolGate(input.tool_name, allowed());
+      if (!gate) return {};
+      return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: gate.deny } };
+    }],
+  };
+}
+
 export function alwaysAskHook(away: () => { cwd: string | null } | null = () => null): HookCallbackMatcher {
   return {
     hooks: [async (input) => {

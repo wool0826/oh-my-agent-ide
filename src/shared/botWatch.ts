@@ -3,6 +3,7 @@
 // analysis guide says. Pure: main runs the script and keeps the files (main/botRunner.ts, main/botWatch.ts).
 
 import { dayKey } from './automations';
+import { MCP_RESERVED, MCP_SERVERS_MAX, MCP_SERVER_NAME, MCP_TOOLS_MAX, MCP_TOOL_NAME, SECRET_REF, type McpServerDef, type McpWatch } from './botMcp';
 import type { Bot, BotWatch } from './types';
 
 /* ---------- the manifest (bot.json) ---------- */
@@ -14,8 +15,12 @@ export type AnalyzeWhen = 'changed' | 'always' | 'flag';
 export type Analyst = 'worker' | 'dispatcher';
 
 export interface BotManifest {
-  /** The script's file name in the package folder. */
+  /** The script's file name in the package folder; '' when the watch's source is an MCP tool (`mcp`). */
   script: string;
+  /** The MCP tool the watch calls instead of a script (T-0344); null for a script. */
+  mcp: McpWatch | null;
+  /** The bot's MCP servers, by name: its sessions get them, and `mcp` calls one of them (T-0344). */
+  mcpServers: Record<string, McpServerDef>;
   runtime: BotRuntime;
   /** Minutes between runs. */
   every: number;
@@ -54,7 +59,7 @@ const NUMBERS = {
 /** What a field is when bot.json leaves it out (the Script tab dims these, T-0343); `script` and `every` have none. */
 export const MANIFEST_DEFAULTS: Readonly<Partial<BotManifest>> = {
   runtime: 'node', timeoutSec: NUMBERS.timeoutSec[2], maxOutputKb: NUMBERS.maxOutputKb[2], analyzeWhen: 'changed', ignore: [], secrets: [], requires: [], env: {},
-  github: false, analyst: 'worker', model: '', maxAnalysesPerDay: NUMBERS.maxAnalysesPerDay[2], cooldownMin: NUMBERS.cooldownMin[2],
+  mcp: null, mcpServers: {}, github: false, analyst: 'worker', model: '', maxAnalysesPerDay: NUMBERS.maxAnalysesPerDay[2], cooldownMin: NUMBERS.cooldownMin[2],
 };
 
 /** The shortest interval between runs, in minutes. */
@@ -86,10 +91,15 @@ export function checkManifest(raw: unknown): { manifest: BotManifest } | { error
   if (!isObj(raw)) return { error: 'bot.json: not a JSON object' };
   const runtime = (raw.runtime ?? 'node') as BotRuntime;
   if (!Object.hasOwn(RUNTIME_EXT, runtime)) return { error: 'runtime: one of node, python, pwsh, bash' };
-  const script = typeof raw.script === 'string' ? raw.script.trim() : '';
-  // No characters Windows keeps out of file names: "a:b.js" is a hidden stream of "a" there, outside the approval's hash.
-  if (!script || /[\\/:*?"<>|\0-\x1f]/.test(script) || script.startsWith('.') || script.length > 64) return { error: 'script: a file name in the bot folder, no path' };
-  if (!RUNTIME_EXT[runtime].some((e) => script.toLowerCase().endsWith(e))) return { error: `script: a ${runtime} script ends in ${RUNTIME_EXT[runtime].join(', ')}` };
+  // The watch's source: a script, or an MCP tool the app calls (T-0344).
+  const hasMcp = raw.mcp !== undefined && raw.mcp !== null;
+  if (hasMcp && raw.script !== undefined) return { error: 'script, mcp: one source for the watch, not both' };
+  const script = hasMcp ? '' : typeof raw.script === 'string' ? raw.script.trim() : '';
+  if (!hasMcp) {
+    // No characters Windows keeps out of file names: "a:b.js" is a hidden stream of "a" there, outside the approval's hash.
+    if (!script || /[\\/:*?"<>|\0-\x1f]/.test(script) || script.startsWith('.') || script.length > 64) return { error: 'script: a file name in the bot folder, no path' };
+    if (!RUNTIME_EXT[runtime].some((e) => script.toLowerCase().endsWith(e))) return { error: `script: a ${runtime} script ends in ${RUNTIME_EXT[runtime].join(', ')}` };
+  }
   const nums: Partial<Record<keyof typeof NUMBERS, number>> = {};
   for (const [k, [lo, hi, def]] of Object.entries(NUMBERS) as [keyof typeof NUMBERS, readonly [number, number, number | null]][]) {
     const v = raw[k] ?? def;
@@ -124,12 +134,98 @@ export function checkManifest(raw: unknown): { manifest: BotManifest } | { error
   const model = raw.model ?? '';
   if (typeof model !== 'string' || !/^[\w.:[\]-]{0,80}$/.test(model)) return { error: 'model: a model id or ""' };
   if (raw.github !== undefined && typeof raw.github !== 'boolean') return { error: 'github: true or false' };
+  const servers = checkServers(raw.mcpServers ?? {}, secrets as string[], requires as string[]);
+  if ('error' in servers) return servers;
+  const watch = hasMcp ? checkWatch(raw.mcp, servers.servers) : { watch: null };
+  if ('error' in watch) return watch;
   return {
     manifest: {
-      script, runtime, every: nums.every!, timeoutSec: nums.timeoutSec!, maxOutputKb: nums.maxOutputKb!, analyzeWhen: when, ignore: ignore as string[],
+      script, mcp: watch.watch, mcpServers: servers.servers, runtime, every: nums.every!, timeoutSec: nums.timeoutSec!, maxOutputKb: nums.maxOutputKb!, analyzeWhen: when, ignore: ignore as string[],
       secrets: secrets as string[], requires: requires as string[], env: env as Record<string, string>, github: raw.github === true, analyst, model, maxAnalysesPerDay: nums.maxAnalysesPerDay!, cooldownMin: nums.cooldownMin!,
     },
   };
+}
+
+const ONE_LINE = /[\0\r\n]/;
+/** A header that carries a credential: its value comes from a secret, never bot.json's text. */
+const AUTH_HEADER = /^(authorization|proxy-authorization|cookie)$|token|secret|api-?key|auth|password/i;
+const HEADER_NAME = /^[A-Za-z0-9-]{1,64}$/;
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+const ARGS_MAX = 20;
+const WATCH_ARGS_MAX = 4000;
+const refs = (v: string) => [...v.matchAll(SECRET_REF)].map((m) => m[1]);
+
+/**
+ * bot.json's `mcpServers` (T-0344). A command is a program listed in `requires` (the PATH check covers it); an address
+ * is https (http only on this PC). Credentials come from the bot's secrets as `${NAME}`: an env name or header that
+ * reads like one must use a secret, and args never carry one (other programs see a process's arguments).
+ */
+function checkServers(raw: unknown, secrets: readonly string[], requires: readonly string[]): { servers: Record<string, McpServerDef> } | { error: string } {
+  if (!isObj(raw) || Object.keys(raw).length > MCP_SERVERS_MAX) return { error: `mcpServers: an object of up to ${MCP_SERVERS_MAX} servers by name` };
+  const servers: Record<string, McpServerDef> = {};
+  for (const [name, s] of Object.entries(raw)) {
+    const at = `mcpServers.${name}`;
+    if (!MCP_SERVER_NAME.test(name) || MCP_RESERVED.has(name)) return { error: `mcpServers: ${name} is not a server name (a-z, 0-9 and "-"; not oma, board or ide)` };
+    if (!isObj(s)) return { error: `${at}: an object with command or url` };
+    const tools = s.tools ?? [];
+    if (!Array.isArray(tools) || tools.length > MCP_TOOLS_MAX || !tools.every((x) => typeof x === 'string' && MCP_TOOL_NAME.test(x))) return { error: `${at}.tools: up to ${MCP_TOOLS_MAX} names of the tools the bot uses` };
+    if (new Set(tools).size !== tools.length) return { error: `${at}.tools: each name once` };
+    if ((s.command === undefined) === (s.url === undefined)) return { error: `${at}: command or url, one of them` };
+    const unknownRef = (v: string) => refs(v).find((n) => !secrets.includes(n));
+    const def: McpServerDef = { tools: tools as string[] };
+    if (s.command !== undefined) {
+      if (s.headers !== undefined) return { error: `${at}.headers: only with url` };
+      if (typeof s.command !== 'string' || !CLI_NAME.test(s.command)) return { error: `${at}.command: a program name, no path ("npx", "uvx")` };
+      if (!requires.includes(s.command)) return { error: `${at}.command: list ${s.command} in requires` };
+      const args = s.args ?? [];
+      if (!Array.isArray(args) || args.length > ARGS_MAX || !args.every((a) => typeof a === 'string' && a.length <= 500 && !ONE_LINE.test(a))) return { error: `${at}.args: up to ${ARGS_MAX} one-line arguments` };
+      if (args.some((a) => refs(a as string).length)) return { error: `${at}.args: a secret goes in env, not in args` };
+      const env = s.env ?? {};
+      if (!isObj(env) || Object.keys(env).length > ENV_MAX) return { error: `${at}.env: an object of up to ${ENV_MAX} names and values` };
+      for (const [k, v] of Object.entries(env)) {
+        if (!ENV_NAME.test(k) || RESERVED.test(k) || ENV_RESERVED.test(k)) return { error: `${at}.env: ${k} is not an upper-case environment name the app lets a server get` };
+        if (typeof v !== 'string' || v.length > ENV_VALUE_MAX || ONE_LINE.test(v)) return { error: `${at}.env: ${k} needs a one-line text value of up to ${ENV_VALUE_MAX} characters` };
+        const bad = unknownRef(v);
+        if (bad) return { error: `${at}.env: \${${bad}} is not in secrets` };
+        if ((SECRET_LIKE.test(k) || secrets.includes(k)) && !refs(v).length) return { error: `${at}.env: ${k} is a secret; set it as "\${NAME}" of one in secrets` };
+      }
+      Object.assign(def, { command: s.command, args, env });
+    } else {
+      if (s.args !== undefined || s.env !== undefined) return { error: `${at}: args and env only with command` };
+      const url = s.url;
+      const urlErr = { error: `${at}.url: an https address (http only on localhost), no user or password in it` };
+      if (typeof url !== 'string' || url.length > 500 || ONE_LINE.test(url)) return urlErr;
+      const bad = unknownRef(url);
+      if (bad) return { error: `${at}.url: \${${bad}} is not in secrets` };
+      let u: URL;
+      try { u = new URL(url.replace(SECRET_REF, 'x')); } catch { return urlErr; }
+      if (!(u.protocol === 'https:' || (u.protocol === 'http:' && LOCAL_HOSTS.has(u.hostname))) || u.username || u.password) return urlErr;
+      const headers = s.headers ?? {};
+      if (!isObj(headers) || Object.keys(headers).length > ENV_MAX) return { error: `${at}.headers: an object of up to ${ENV_MAX} names and values` };
+      for (const [k, v] of Object.entries(headers)) {
+        if (!HEADER_NAME.test(k)) return { error: `${at}.headers: ${k} is not a header name` };
+        if (typeof v !== 'string' || v.length > 2000 || ONE_LINE.test(v)) return { error: `${at}.headers: ${k} needs a one-line text value` };
+        const badH = unknownRef(v);
+        if (badH) return { error: `${at}.headers: \${${badH}} is not in secrets` };
+        if (AUTH_HEADER.test(k) && !refs(v).length) return { error: `${at}.headers: ${k} carries a credential; set it from a secret, as "Bearer \${NAME}"` };
+      }
+      Object.assign(def, { url, headers });
+    }
+    servers[name] = def;
+  }
+  return { servers };
+}
+
+/** bot.json's `mcp` (T-0344): a tool of one of its servers that bot.json lists for it, and its arguments. */
+function checkWatch(raw: unknown, servers: Record<string, McpServerDef>): { watch: McpWatch } | { error: string } {
+  if (!isObj(raw)) return { error: 'mcp: an object with server, tool and args' };
+  const { server, tool } = raw;
+  const args = raw.args ?? {};
+  if (typeof server !== 'string' || !Object.hasOwn(servers, server)) return { error: 'mcp.server: the name of one of mcpServers' };
+  if (typeof tool !== 'string' || !MCP_TOOL_NAME.test(tool)) return { error: 'mcp.tool: a tool name' };
+  if (!servers[server].tools.includes(tool)) return { error: `mcp.tool: list ${tool} in mcpServers.${server}.tools` };
+  if (!isObj(args) || JSON.stringify(args).length > WATCH_ARGS_MAX) return { error: `mcp.args: an object of up to ${WATCH_ARGS_MAX} characters as JSON` };
+  return { watch: { server, tool, args } };
 }
 
 /* ---------- comparing outputs ---------- */
@@ -367,7 +463,7 @@ export function missingSecrets(names: readonly string[], kept: readonly string[]
 }
 
 /** Why a run did not give an output to compare. `io`: the bot's own files could not be read or written. */
-export type WatchError = 'changed' | 'manifest' | 'secret' | 'cli' | 'spawn' | 'exit' | 'timeout' | 'io';
+export type WatchError = 'changed' | 'manifest' | 'secret' | 'cli' | 'spawn' | 'exit' | 'timeout' | 'io' | 'mcp';
 
 /** One line of a bot's runs.jsonl. `analysis`: the task made for it, 'dispatcher', or null. */
 export interface WatchRun {
@@ -428,19 +524,22 @@ export interface AnalysisInput {
   memory: string;
   why: AnalyzeWhen;
   truncated: boolean;
+  /** The bot's MCP tools the analysis session may call (T-0344), as the session names them. */
+  mcpTools?: readonly string[];
 }
 
 /** The instructions of the Worker task that analyzes a change (in English, as the app's other instructions to the model). */
 export function analysisPrompt(x: AnalysisInput): string {
   const why = x.why === 'changed' ? 'Its output changed since the last analysis.' : x.why === 'flag' ? 'Its output asked to be looked at ("notify": true).' : 'It is analyzed after every run.';
   return [
-    `[Bot: ${x.bot.name}] The bot's watch script ran. ${why} Analyze it as the guide below says: the user wrote it to say how they want this data read.`,
+    `[Bot: ${x.bot.name}] The bot's watch ran. ${why} Analyze it as the guide below says: the user wrote it to say how they want this data read.`,
     `Repository: ${x.bot.repo || '(none)'}`,
     `Job:\n${x.bot.job.trim() || '(none)'}`,
     `Analysis guide (analyze.md):\n${x.guide.trim() || '(none: report what changed and whether it needs the user)'}`,
     `What changed since the last analysis ("-" a line only before, "+" a line only now):\n${x.diff.trim() || '(no line changed)'}`,
     `The whole output is in ${x.outFile}${x.truncated ? ' (cut at the size limit)' : ''}; the output the last analysis saw is in ${x.baseFile}. Read them when the lines above are not enough.`,
     `Memory (bots/${x.bot.name}.md):\n${x.memory.trim() || '(empty)'}`,
+    ...(x.mcpTools?.length ? [`The bot's MCP tools you may call: ${x.mcpTools.join(', ')}. The bot's other tools are switched off.`] : []),
     `Report what matters in a few lines. Change no code yourself: when something must be fixed, ask the Dispatcher with tell_dispatcher (kind "request") to hand it to a Worker for the bot "${x.bot.name}".`,
   ].join('\n\n');
 }
@@ -448,7 +547,7 @@ export function analysisPrompt(x: AnalysisInput): string {
 /** What the Dispatcher hears after the bot's note when the bot's analyst is the Dispatcher. */
 export function watchNote(x: Pick<AnalysisInput, 'guide' | 'diff' | 'outFile' | 'why'>): string {
   return [
-    `Its watch script found something to analyze (${x.why}). Analysis guide (analyze.md):\n${x.guide.trim() || '(none)'}`,
+    `Its watch found something to analyze (${x.why}). Analysis guide (analyze.md):\n${x.guide.trim() || '(none)'}`,
     `What changed:\n${x.diff.trim() || '(no line changed)'}`,
     `The whole output is in ${x.outFile}.`,
   ].join('\n');
