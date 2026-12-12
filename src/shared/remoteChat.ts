@@ -9,12 +9,15 @@ import { plainText } from './remoteNotice';
 import { card, esc, note, taskTag } from './tgMessage';
 import { navButton, pressData, type TgButton } from './remoteDecision';
 
-/** What the bot answers by itself, without a Dispatcher turn. `run` and `drop` settle messages held as stale. */
-export const REMOTE_COMMANDS = ['status', 'inbox', 'stop', 'lock', 'run', 'drop', 'start', 'help'] as const;
+/**
+ * What the bot answers by itself, without a Dispatcher turn. `run` and `drop` settle messages held as stale. `bot`
+ * runs one of the user's bots by its name (T-0347).
+ */
+export const REMOTE_COMMANDS = ['status', 'inbox', 'stop', 'lock', 'run', 'drop', 'start', 'help', 'bot'] as const;
 export type RemoteCommand = (typeof REMOTE_COMMANDS)[number];
 
 export type Inbound =
-  | { kind: 'command'; name: RemoteCommand }
+  | { kind: 'command'; name: RemoteCommand; /** What follows `/bot`: the bot's name; '' for none. */ arg?: string }
   | { kind: 'text'; text: string }
   | { kind: 'unsupported' };
 
@@ -29,7 +32,8 @@ export function forwardedBlock(text: string): string {
 }
 
 /**
- * What one message from the owner is. A command is `/name` at the start (`/name@bot` too); an unknown one is help.
+ * What one message from the owner is. A command is `/name` at the start (`/name@bot` too); an unknown one is help;
+ * `/bot` keeps the word after it, the bot's name.
  * A forwarded message is never a command. A message with no text (a voice note, a sticker) is not supported. Text,
  * "!" lines included, only ever goes to the Dispatcher as words: nothing from the phone runs in a shell.
  */
@@ -37,9 +41,10 @@ export function readInbound(m: Pick<TgMessage, 'text' | 'forward_origin'>): Inbo
   const text = (m.text ?? '').trim();
   if (!text) return { kind: 'unsupported' };
   if (m.forward_origin) return { kind: 'text', text: forwardedBlock(text) };
-  const c = text.match(/^\/([A-Za-z_]+)(?:@\w+)?(?:\s|$)/);
+  const c = text.match(/^\/([A-Za-z_]+)(?:@\w+)?(?:\s+([\s\S]*))?$/);
   if (c) {
     const name = c[1].toLowerCase();
+    if (name === 'bot') return { kind: 'command', name, arg: (c[2] ?? '').trim().split(/\s+/)[0] };
     return { kind: 'command', name: (REMOTE_COMMANDS as readonly string[]).includes(name) ? (name as RemoteCommand) : 'help' };
   }
   return { kind: 'text', text };

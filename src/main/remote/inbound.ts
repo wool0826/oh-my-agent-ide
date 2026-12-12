@@ -67,6 +67,11 @@ export interface InboundDeps {
   retry(task: string): Promise<string | null>;
   /** Switches an automation off: its title, or null when there is no such automation. */
   autoOff(id: string): string | null;
+  /**
+   * `/bot <name>` (T-0347): runs that bot when its Telegram switch is on; the reply, why it did not run, or with no name
+   * the bots that run from here.
+   */
+  runBot(name: string): string;
   /** A card with the phone's reply box under it; the words written there go to `ref` (a task, or `d:<id>`). */
   write(text: string, ref: string): void;
   /** The update ids already taken, kept with the state. */
@@ -217,7 +222,7 @@ export class Inbound {
     }
     if (!urgent && !(r.kind === 'text' && isStale(m.date, this.d.now())) && !this.allow(m.message_id)) return;
     if (r.kind === 'unsupported') return this.tell(say('tg.r.unsupported'), m.message_id);
-    if (r.kind === 'command') return this.command(r.name, m.message_id);
+    if (r.kind === 'command') return this.command(r.name, m.message_id, r.arg);
     const ref = this.d.refOf(m.reply_to_message?.message_id);
     // A reply in the user's own words to a decision still waiting answers it (a permission only on the computer).
     if (ref?.startsWith('d:') && !m.forward_origin && this.d.buttons()) {
@@ -323,13 +328,17 @@ export class Inbound {
     }
   }
 
-  private async command(name: RemoteCommand, msg?: number) {
+  private async command(name: RemoteCommand, msg?: number, arg = '') {
     const { say } = this.d;
     switch (name) {
       case 'status': return this.d.answer(this.d.statusText(), msg, this.d.statusButtons());
       case 'inbox': return this.d.answer(this.d.inboxText(), msg, this.d.inboxButtons());
       case 'start': return this.d.answer(this.d.connectedText(), msg, helloButtons(say));
       case 'help': return this.tell(say('tg.r.help'), msg);
+      case 'bot':
+        // A run starts Dispatcher turns and Workers: only while the phone's requests are on.
+        if (!this.d.requests()) return this.tell(say('tg.r.locked'), msg, '🔒');
+        return this.tell(this.d.runBot(arg), msg);
       case 'lock':
         if (this.d.requests() || this.d.buttons()) this.d.lock();
         return this.tell(say('tg.r.lockedNow'), msg, '🔒');

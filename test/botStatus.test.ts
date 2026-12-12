@@ -62,6 +62,9 @@ test('botRuns: the last run is the script\'s newest run, else the triggers\' new
   assert.deepEqual(lastRun(trig, undefined), { at: '2026-12-11T06:02:00.000Z', ok: false, result: 'failed', exit: null, chat: 'c-2026-12-11T06:02:00.000Z' });
   assert.equal(lastRun({ runs: [run('x')] }, undefined)!.result, 'done');
   assert.equal(lastRun({}, undefined), null);
+  // A question the user asked is not the bot's run (T-0347).
+  assert.equal(lastRun({ runs: [{ ...run('q'), auto: '', ask: true }, run('t', false)] }, undefined)!.at, 't');
+  assert.equal(lastRun({ runs: [{ ...run('q'), auto: '', ask: true }] }, undefined), null);
   // A script's runs come from its own file; before they are read there is none, whatever the triggers did.
   const script: Pick<Bot, 'watch' | 'runs'> = { watch: watch(), runs: [run('t')] };
   assert.equal(lastRun(script, undefined), null);

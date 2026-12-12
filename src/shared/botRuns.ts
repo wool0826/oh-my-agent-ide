@@ -111,18 +111,24 @@ export function shownTab(bot: Pick<Bot, 'watch'>, picked: string | null | undefi
   return botTabs(bot).includes(picked as BotTab) ? picked as BotTab : 'overview';
 }
 
-/** The Runs filter of a bot with triggers only (T-0343): its turns ended well or not. */
-export const TRIGGER_FILTERS = ['all', 'done', 'failed'] as const;
+/**
+ * The Runs filter of a bot with triggers only (T-0343): its triggers' turns ended well or not, and the user's questions
+ * asked from its home (T-0347), which are neither.
+ */
+export const TRIGGER_FILTERS = ['all', 'done', 'failed', 'ask'] as const;
 export type TriggerFilter = typeof TRIGGER_FILTERS[number];
 
-export function filterTriggerRuns<T extends Pick<BotRun, 'ok'>>(runs: readonly T[], f: TriggerFilter): T[] {
-  return f === 'all' ? [...runs] : runs.filter((r) => r.ok === (f === 'done'));
+export function filterTriggerRuns<T extends Pick<BotRun, 'ok' | 'ask'>>(runs: readonly T[], f: TriggerFilter): T[] {
+  if (f === 'all') return [...runs];
+  if (f === 'ask') return runs.filter((r) => r.ask);
+  return runs.filter((r) => !r.ask && r.ok === (f === 'done'));
 }
 
-/** How many trigger runs each filter shows. */
-export function triggerCounts(runs: readonly Pick<BotRun, 'ok'>[]): Record<TriggerFilter, number> {
-  const done = runs.filter((r) => r.ok).length;
-  return { all: runs.length, done, failed: runs.length - done };
+/** How many runs each filter shows. */
+export function triggerCounts(runs: readonly Pick<BotRun, 'ok' | 'ask'>[]): Record<TriggerFilter, number> {
+  const ask = runs.filter((r) => r.ask).length;
+  const done = runs.filter((r) => !r.ask && r.ok).length;
+  return { all: runs.length, done, failed: runs.length - ask - done, ask };
 }
 
 /** How long a trigger's turn took, in ms; 0 for times that cannot be read or run backwards. */
@@ -157,14 +163,14 @@ export interface LastRun { at: string; ok: boolean; result: RunResult | 'done' |
 
 /**
  * The bot's last run: its script's newest run (`runs`, newest first, once read) when it has a script, else its
- * triggers' newest turn. Null before any.
+ * triggers' newest turn; a question the user asked is not a run of the bot's (T-0347). Null before any.
  */
 export function lastRun(bot: Pick<Bot, 'watch' | 'runs'>, runs: readonly Pick<WatchRun, 'at' | 'error' | 'changed' | 'exit' | 'cli'>[] | undefined): LastRun | null {
   if (bot.watch) {
     const r = runs?.[0];
     return r ? { at: r.at, ok: !r.error, result: runResult(r), exit: r.exit, chat: null, ...(r.cli?.length ? { cli: r.cli } : {}) } : null;
   }
-  const x = bot.runs?.[0];
+  const x = bot.runs?.find((r) => !r.ask);
   return x ? { at: x.at, ok: x.ok, result: x.ok ? 'done' : 'failed', exit: null, chat: x.chat } : null;
 }
 

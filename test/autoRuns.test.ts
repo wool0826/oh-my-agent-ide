@@ -111,6 +111,16 @@ test('autoRuns: a waiting bot run whose bot was paused or removed is dropped, no
   assert.deepEqual(nextBotRun([w('paused')], () => true), { next: null, dropped: [w('paused')] });
 });
 
+test('autoRuns: the hold check hears whether a waiting run is a question the user asked the bot (T-0347)', () => {
+  const asked = { run: { ...run(1), bot: 'paused', ask: true } };
+  const fired = { run: { ...run(2), bot: 'paused' } };
+  const seen: [string, boolean][] = [];
+  const r = nextBotRun([fired, asked], (id, ask) => { seen.push([id, ask]); return !ask; });
+  assert.equal(r.next, asked);
+  assert.deepEqual(r.dropped, [fired]);
+  assert.deepEqual(seen, [['paused', false], ['paused', true]]);
+});
+
 test('autoRuns: a bot\'s run started alone leaves held runs for the turn after it', () => {
   const r = new AutoRuns();
   r.hold(run(1));

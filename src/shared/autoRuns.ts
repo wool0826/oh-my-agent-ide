@@ -8,7 +8,7 @@ import type { AccountWait } from './usage';
  * One automation firing: which automation, its chat message (`run`), and when it fired as the computer shows it.
  * `bot`: the bot the automation is a trigger of (shared/bots.ts), whose tasks the turn makes.
  */
-export interface AutoRun { id: string; title: string; run: string; at: string; bot?: string; /** When it fired (ISO), for the bot's runs (T-0339). */ iso?: string }
+export interface AutoRun { id: string; title: string; run: string; at: string; bot?: string; /** When it fired (ISO), for the bot's runs (T-0339). */ iso?: string; /** The user asked the bot from its home (T-0347): no automation, `id` ''. */ ask?: boolean }
 /** A run whose turn ended: what the Dispatcher said in it, and whether the turn ended well. */
 export interface RunDone extends AutoRun { ok: boolean; text: string }
 
@@ -34,12 +34,12 @@ export function afterTurn(st: Omit<TurnState, 'busy'>): 'held' | 'bot' | null {
 
 /**
  * The next bot run that may still run, and the ones before it that may not: their bot was paused or removed while
- * they waited (for a turn, or for a usage limit to reset).
+ * they waited (for a turn, or for a usage limit to reset). `held` hears whether the run is the user's question (T-0347).
  */
-export function nextBotRun<T extends { run: Pick<AutoRun, 'bot'> }>(waiting: readonly T[], held: (bot: string) => boolean): { next: T | null; dropped: T[] } {
+export function nextBotRun<T extends { run: Pick<AutoRun, 'bot' | 'ask'> }>(waiting: readonly T[], held: (bot: string, ask: boolean) => boolean): { next: T | null; dropped: T[] } {
   const dropped: T[] = [];
   for (const w of waiting) {
-    if (w.run.bot && held(w.run.bot)) { dropped.push(w); continue; }
+    if (w.run.bot && held(w.run.bot, !!w.run.ask)) { dropped.push(w); continue; }
     return { next: w, dropped };
   }
   return { next: null, dropped };

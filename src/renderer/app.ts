@@ -29,7 +29,7 @@ import { bindQueueDrag, moveTask, queueKeys, queueMenuHtml } from './ui/queue';
 import { bindBoard, boardKeys, pickBoardCol, renderBoard } from './ui/board';
 import { openCardFiles, pickCardFile, trialFromCard } from './ui/botCard';
 import { checkClis, closeRun, cancelSecret, editSecret, refreshMcp, rerunTrigger, setMcpTool, openFolder as openBotFolder, pickFile, pickRun, pickTab, retryRead, rollback, saveSecret, secretKey, setSecretFrom, setRunFilter, showFailedRun, setRunView, toggleCompare, trialBot } from './ui/botTabs';
-import { addBotTrigger, botDlgOpen, closeBotDialog, dropBotTrigger, newBotMenu, openBot, openBotDialog, openBuilderFor, pickBotModel, pickBotRepo, pickBotTemplate, removeBot, renderBots, runBot, saveBot, syncBotSel, trigMenu } from './ui/bots';
+import { addBotTrigger, askBot, askKey, botDlgOpen, botNameTyped, copyBotCli, closeBotDialog, dropBotTrigger, newBotMenu, openBot, openBotDialog, openBuilderFor, pickBotModel, pickBotRepo, pickBotTemplate, removeBot, renderBots, runBot, saveBot, syncBotSel, trigMenu } from './ui/bots';
 import { copyRequest, leaveRerun, rerun, rerunInComposer, rerunMenuHtml, rerunnable } from './ui/rerun';
 import { closeShot, markBrokenShot, openShot, pickAxis, shotOpen, shotZoomKey, showShot, stepShot, wireShotZoom, zoomShot } from './ui/shotview';
 import { cardKey, keyAnswer } from '../shared/decisionView';
@@ -654,6 +654,8 @@ export async function act(el: HTMLElement, e: Event) {
     case 'bot-new': newBotMenu(el); break;
     case 'bot-edit': if (id) openBotDialog(id); break;
     case 'bot-run': if (id) await runBot(id); break;
+    case 'bot-ask': if (id) await askBot(id); break;
+    case 'bot-cli-copy': copyBotCli(el); break;
     case 'bot-pause': if (id) await call('bot:pause', id, el.dataset.v === '1'); break;
     case 'bot-memory': if (id) go({ view: 'memory', memSel: id }); break;
     case 'bot-auto': if (id) openAutoEdit(id); break;
@@ -1648,6 +1650,8 @@ export function init() {
     if (el.id === 'set-vol') syncSlider(el);
     if (el.classList.contains('step-v')) syncStep(el, false);
     if (el.id === 'set-fsize') previewFont();
+    if (el.id === 'bh-ask') autosize(el as unknown as HTMLTextAreaElement);
+    if (el.id === 'bd-name') botNameTyped(el.value);
     if (el.id === 'set-font') { markFont(el); previewFont(); void openFontPicker(el, false); }
     if (el.id === 'set-q') { ui.setQ = el.value; filterPanes(); return; }
     if (el.id === 'files-q') { ui.filesQ = el.value; ui.pages.delete('files'); renderChatInspector(); return; }
@@ -1798,6 +1802,7 @@ export function init() {
     }
     if (popKeys(e)) return;
     if (secretKey(e)) return;
+    if (askKey(e)) return;
     // A tab list or a group of choices is one Tab stop: ←/→, Home and End move in it and choose (↑/↓ too among choices).
     const set = !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && el.matches?.('button[role="tab"], button[role="radio"]') ? el.closest<HTMLElement>('[role="tablist"], [role="radiogroup"]') : null;
     if (set) {

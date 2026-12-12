@@ -1,7 +1,7 @@
 // Bots (T-0317): the Bots view (the bot list and the selected bot's Bot Home), the sidebar's Bots section and the
 // dialog that makes a bot from a template or changes one. What goes in each section is shared/bots.ts botHome.
 
-import { BOT_TEMPLATES, TEMPLATE_IDS, TEMPLATE_TILES, trigNext, type NewBotWay, botAutos, botCounts, botHome, botRecent, foldSections, botMemoryFile, botState, freeBotName, templateTriggers, withRepo, defaultTrigger, type BotHome, type BotState, type BotTrigger, type RecentRow } from '../../shared/bots';
+import { BOT_TEMPLATES, cleanBotName, TEMPLATE_IDS, TEMPLATE_TILES, trigNext, type NewBotWay, botAutos, botCounts, botHome, botRecent, foldSections, botMemoryFile, botState, freeBotName, templateTriggers, withRepo, defaultTrigger, type BotHome, type BotState, type BotTrigger, type RecentRow } from '../../shared/bots';
 import { EVENT_CHOICES, SCHEDULE_CHOICES, isEventKind, type TriggerChoice } from '../../shared/automations';
 import { askLine } from '../../shared/workerState';
 import type { Bot, BotPermission, BotTemplateId, ModelList, Task } from '../../shared/types';
@@ -22,6 +22,8 @@ import { clockText, fullClockText } from '../../shared/clockText';
 import { budgetLabel, memoryBudget, overBudget } from '../../shared/memoryBudget';
 import { dayWord } from '../../shared/insPanes';
 import { addTipCards } from './tip';
+import { copyBtnHtml, copyText } from './copy';
+import { botRunCommand } from '../../shared/botCli';
 import { renderSidebar } from './sidebar';
 
 const STATE_KIND: Record<BotState, string> = { paused: 'idle', approval: 'ask', setup: 'wait', error: 'err', needs: 'ask', limit: 'wait', working: 'run', waiting: 'wait', idle: 'idle' };
@@ -331,7 +333,36 @@ function homeHtml(x: { bot: Bot; home: BotHome; state: BotState }) {
     ${sectionsHtml(secs)}${foot}`;
   // The other tabs keep its last run under the header (T-0339, every bot's since T-0343); the overview has it among the triggers.
   const above = (last || build) && shownTab(bot, ui.botTab) !== 'overview' ? `<div class="bh-trigs">${last}${build}</div>` : '';
-  return `<section class="bot-home" aria-labelledby="bh-name">${head}${above}${tabsHtml(bot, overview, redrawBots, nextRun(bot, home.planned))}</section>`;
+  return `<section class="bot-home" aria-labelledby="bh-name">${head}${above}${tabsHtml(bot, overview, redrawBots, nextRun(bot, home.planned))}${askHtml(bot)}</section>`;
+}
+
+/** Ask <bot> at the foot of its home (T-0347): the side question's composer; the words go as the bot's own turn. */
+function askHtml(bot: Bot) {
+  const label = t('bot.ask', { name: bot.name });
+  return `<div class="composer sq-c bh-ask" role="group" aria-label="${esc(label)}"><textarea class="field input" id="bh-ask" rows="1" data-id="${esc(bot.id)}" placeholder="${esc(label)}" aria-label="${esc(label)}" spellcheck="false"></textarea>
+    <button type="button" class="send" data-action="bot-ask" data-id="${esc(bot.id)}" aria-label="${esc(t('send'))}" data-tip="${esc(t('send'))}">${sym('s-up')}</button></div>`;
+}
+
+/** Sends what is typed under the bot's home; the answer comes in the Dispatcher's chat, which opens. Kept when it failed. */
+export async function askBot(id: string) {
+  const box = $('#bots-main').querySelector<HTMLTextAreaElement>('#bh-ask');
+  const text = box?.dataset.id === id ? box.value.trim() : '';
+  if (!box || !text || box.dataset.busy) return;
+  box.dataset.busy = '1';
+  const r = await tryCall('bot:ask', id, text);
+  delete box.dataset.busy;
+  if (!r.ok) { toast(r.error, true); return; }
+  box.value = '';
+  go({ view: 'chat' });
+}
+
+/** Enter in Ask <bot> sends; Shift+Enter is a new line. */
+export function askKey(e: KeyboardEvent): boolean {
+  const el = e.target as HTMLTextAreaElement;
+  if (el.id !== 'bh-ask' || e.key !== 'Enter' || e.shiftKey || e.isComposing || e.keyCode === 229) return false;
+  e.preventDefault();
+  void askBot(el.dataset.id!);
+  return true;
 }
 
 /** A bot opened before the state has it (one just made), picked once it comes (T-0321). */
@@ -501,6 +532,13 @@ function showDialog(focus: string) {
   root.hidden = false;
   renderBotDialog();
   root.querySelector<HTMLElement>(focus)?.focus();
+  // The first time, the command line comes in where it goes, so what is typed and the focus stay as they are.
+  if (!launch) void tryCall<NonNullable<typeof launch>>('bot:cli').then((r) => {
+    if (!r.ok) return;
+    launch = r.v;
+    const from = root.querySelector('.bd-from');
+    if (from && !from.querySelector('#bd-cli')) from.insertAdjacentHTML('afterbegin', cliHtml(typedName()));
+  });
 }
 
 export function closeBotDialog() {
@@ -546,7 +584,8 @@ export function renderBotDialog() {
   const trigs = `<span class="bd-l">${t('bot.triggers')}</span><div class="bd-trigs">${d.triggers.map(trigChip).join('')}${add}</div>`;
   const perm = `<span class="bd-l">${t('bot.permission')}</span><span class="bd-v">${segc('bd-perm', d.permission, [{ value: 'auto', label: t('bot.perm.auto') }, { value: 'plan', label: t('bot.perm.plan') }], t('bot.permission'))}</span>`;
   const model = `<span class="bd-l">${t('bot.model')}</span><span class="bd-v"><button type="button" class="dd-btn" data-action="bot-model" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(t('bot.model'))}">${sym('s-cpu')}<span>${esc(d.model ? modelLabel(d.model) : t('bot.model.default'))}</span>${sym('s-updown')}</button></span>`;
-  const tg = `<label class="bd-l" for="bd-tg">${t('bot.telegram')}</label><span class="bd-v"><input class="switch" id="bd-tg" type="checkbox"${d.telegram ? ' checked' : ''}></span>`;
+  // Run from (T-0347): the command line that runs it from a terminal, and the phone (`/bot <name>`, its results there too).
+  const tg = `<span class="bd-l">${t('bot.runFrom')}</span><span class="bd-v bd-from">${cliHtml(d.name)}<label class="bd-l" for="bd-tg">${t('bot.telegram')}</label><input class="switch" id="bd-tg" type="checkbox"${d.telegram ? ' checked' : ''}></span>`;
   const err = d.err ? `<div class="bd-err" role="alert">${sym('s-alert')}<span>${esc(d.err)}</span></div>` : '';
   const remove = isNew ? '' : `<button type="button" class="btn btn-danger${d.sure ? ' sure' : ''}" data-action="bot-remove">${t(d.sure ? 'bot.removeSure' : 'bot.remove')}</button>`;
   // Drawn again in place (a template, a trigger, an error): no opening again, the form where it was scrolled to.
@@ -561,6 +600,36 @@ export function renderBotDialog() {
   </div>`;
   syncSegs(root);
   if (top) root.querySelector('.bot-dlg .pp-bd')!.scrollTop = top;
+}
+
+/** How this app is started from a terminal (main/botCli.ts), read once. */
+let launch: { launch: string[]; platform: string } | null = null;
+
+/** The name as it is saved (shared/bots.ts cleanBotName): "My Bot" runs as my-bot. */
+const cliLine = (name: string) => (launch ? botRunCommand(launch.launch, cleanBotName(name), launch.platform) : '');
+
+/** The command line in Run from, its start cut off rather than the bot's name at its end; empty until it is read. */
+function cliHtml(name: string) {
+  const line = cliLine(name);
+  if (!line) return '';
+  return `<code class="bd-cli" id="bd-cli" data-tip="${esc(line)}"><bdi>${esc(line)}</bdi></code>${copyBtnHtml('bot-cli-copy', '', t('bot.copyCli'), 'btn btn-icon btn-sm btn-ghost')}`;
+}
+
+/** The name typed for a new bot goes into its command line at once. */
+export function botNameTyped(name: string) {
+  const code = $('#dlg').querySelector<HTMLElement>('#bd-cli');
+  if (!code) return;
+  const line = cliLine(name);
+  code.querySelector('bdi')!.textContent = line;
+  code.dataset.tip = line;
+}
+
+/** The bot's name as the dialog has it now: typed for a new bot, else its own. */
+const typedName = () => $('#dlg').querySelector<HTMLInputElement>('#bd-name')?.value ?? dlg?.name ?? '';
+
+/** Copies Run from's command line for the name in the dialog now. */
+export function copyBotCli(btn: HTMLElement) {
+  void copyText(btn, cliLine(typedName()), $('#dlg').querySelector<HTMLElement>('#bd-cli'));
 }
 
 const TPL_ICON: Record<Exclude<BotTemplateId, 'custom'>, string> = {

@@ -808,6 +808,8 @@ export interface BotRun {
   chat: string;
   /** The turn ended well (not stopped, not an error). */
   ok: boolean;
+  /** The user asked the bot from its home (T-0347): no trigger fired; `auto` is ''. */
+  ask?: true;
 }
 
 /** Bots whose run waits for a usage limit to reset or for an account to be switched on (T-0339), and until when. */

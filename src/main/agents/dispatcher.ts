@@ -173,8 +173,8 @@ function pinWaitNote(task: Task) {
 function tellRuns(done: RunDone[]) {
   // A bot keeps its triggers' runs (T-0339).
   for (const d of done) if (d.bot) bots.recordRun(d.bot, d);
-  // A bot's run goes to the phone only when the bot is set to (T-0317).
-  for (const d of done) if (botNotifies(d.bot, bots.list())) tellRemote({ type: 'auto', ...d });
+  // A bot's run goes to the phone only when the bot is set to (T-0317); a question asked at the computer stays there (T-0347).
+  for (const d of done) if (!d.ask && botNotifies(d.bot, bots.list())) tellRemote({ type: 'auto', ...d });
 }
 
 function heldNote(how: 'slot' | 'limit', w: Worker) {
@@ -1161,7 +1161,8 @@ class Dispatcher {
    * bot was paused or removed while it waited, for a turn or for a usage limit to reset, does not run. True when one started.
    */
   private startBotRun(): boolean {
-    const { next, dropped } = nextBotRun(this.botRuns, (id) => botHolds({ botId: id }, bots.list()));
+    // The user's question to a paused bot still goes; only a removed bot's is dropped (T-0347).
+    const { next, dropped } = nextBotRun(this.botRuns, (id, ask) => (ask ? !bots.get(id) : botHolds({ botId: id }, bots.list())));
     for (const x of dropped) log.info('bot run dropped: its bot is paused or gone', x.run.title);
     if (dropped.length) { this.botRuns = this.botRuns.slice(dropped.length); store.changed(); }
     if (!next || !botRunStarts(this.turnState())) return false;

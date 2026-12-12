@@ -261,12 +261,15 @@ export function taskBot(named: string | undefined | null, turnBots: readonly str
 
 /**
  * What the Dispatcher hears before an automation's message when the automation is a bot's: who it acts as, the job,
- * the repository, how its tasks run, and its memory file as it is now.
+ * the repository, how its tasks run, and its memory file as it is now. `ask`: the user's own question to the bot from
+ * its home (T-0347), answered as the bot rather than taken as a run of its job.
  */
-export function botNote(bot: Pick<Bot, 'name' | 'repo' | 'job' | 'permission'>, memory: string, url = ''): string {
+export function botNote(bot: Pick<Bot, 'name' | 'repo' | 'job' | 'permission'>, memory: string, url = '', ask = false): string {
   const mem = memory.trim();
   return [
-    `[Bot: ${bot.name}] For this message you act as the bot "${bot.name}" on the repository ${bot.repo}. Do its job below.`,
+    ask
+      ? `[Bot: ${bot.name}] The user asks the bot "${bot.name}" (repository ${bot.repo}) the message below. Answer as the bot, from its job and memory below; hand work to a Worker only when the message asks for it.`
+      : `[Bot: ${bot.name}] For this message you act as the bot "${bot.name}" on the repository ${bot.repo}. Do its job below.`,
     `You have no shell: work that needs gh, git or another command (reading a PR, an issue or a CI log, posting a review or a comment, adding labels) goes to a Worker with create_task, kind "other" when no code changes and "code" for a change. Give every task repo "${bot.repo}" and bot "${bot.name}"${url ? `, and tell the Worker to run gh with --repo ${url}` : ''}.${bot.permission === 'plan' ? ' Its tasks plan first: the Worker proposes a plan and the user approves it.' : ''}`,
     `Save what the bot should know next time with remember (scope "bot", bot "${bot.name}").`,
     `Job:\n${bot.job.trim() || '(none)'}`,

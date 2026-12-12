@@ -171,6 +171,15 @@ test('bots: every template hands what needs gh to a Worker; pr-review changes no
   assert.match(BOT_TEMPLATES.release.job, /to a Worker as one code task/);
 });
 
+test('bots: the note before a question asked from its home answers as the bot, with its job and memory (T-0347)', () => {
+  const n = botNote(bot(), '- main is flaky\n', '', true);
+  assert.match(n, /^\[Bot: ci-watch\] The user asks the bot "ci-watch"/);
+  assert.match(n, /hand work to a Worker only when the message asks for it/);
+  assert.doesNotMatch(n, /Do its job below/);
+  assert.match(n, /Job:\nWatch CI\./);
+  assert.match(n, /Memory \(bots\/ci-watch\.md\):\n- main is flaky$/);
+});
+
 test('bots: the note before a run says who, the job, how tasks run and the memory', () => {
   const n = botNote(bot({ permission: 'plan' }), '- main is flaky on Windows\n', 'https://github.com/me/demo');
   assert.match(n, /^\[Bot: ci-watch\]/);

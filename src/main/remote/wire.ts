@@ -17,6 +17,7 @@ import { remoteChoices, shownAnswer } from '../../shared/remoteDecision';
 import { rerunTask } from '../ipc/workers';
 import { openOnScreen } from '../notify';
 import { automations } from '../automations';
+import { bots } from '../bots';
 import { TG_FILE_MAX } from '../../shared/remoteFile';
 import { paths } from '../paths';
 import { dropRemoteFiles, saveRemoteFile } from './files';
@@ -69,6 +70,13 @@ export function wireRemote() {
       return outbox.tell(decisionNews(d, remoteChoices(t, d), task?.repo ?? null), { again: true });
     },
     open: (task) => openOnScreen(task),
+    runBot: (name) => {
+      if (!name) {
+        const names = bots.list().filter((b) => b.telegram && !b.paused).map((b) => b.name);
+        return names.length ? t('tg.r.bots', { names: names.join(', ') }) : t('tg.r.noBots');
+      }
+      try { return t('bot.ran', { name: bots.runNamed(name, true).name }); } catch (e) { return (e as Error).message; }
+    },
     autoOff: (id) => {
       const a = automations.list().find((x) => x.id === id);
       if (!a) return null;
