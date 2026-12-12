@@ -313,6 +313,34 @@ export function botState(bot: Pick<Bot, 'paused' | 'watch'>, home: Pick<BotHome,
   return 'idle';
 }
 
+/** How many ended tasks "Recent" lists (T-0342). */
+export const RECENT_MAX = 3;
+
+/** A row of "Recent": an ended task of the bot, when it ended, and how (its PR merged, done, or failed). */
+export interface RecentRow { task: Task; at: string; how: 'merged' | 'done' | 'failed' }
+
+/**
+ * The bot's tasks that ended, newest first (T-0342): done or merged, and failed ones the user did not stop. A cancelled
+ * or stopped task is not news. When: its merge, else its end, else its last change.
+ */
+export function botRecent(bot: Pick<Bot, 'id'>, tasks: readonly Task[], max = RECENT_MAX): RecentRow[] {
+  const rows: RecentRow[] = [];
+  for (const x of botTasks(bot, tasks)) {
+    if (x.status !== 'done' && !(x.status === 'failed' && !x.stopped)) continue;
+    const merged = x.prState === 'MERGED';
+    rows.push({ task: x, at: (merged && x.mergedAt) || x.finishedAt || x.updatedAt, how: merged ? 'merged' : x.status === 'done' ? 'done' : 'failed' });
+  }
+  return rows.sort((a, b) => b.at.localeCompare(a.at)).slice(0, max);
+}
+
+/**
+ * Bot Home's sections split in two (T-0342): the empty ones fold to their heading in one line, the others keep their
+ * rows below it. Each keeps its order.
+ */
+export function foldSections<T extends { n: number }>(secs: readonly T[]): { zero: T[]; full: T[] } {
+  return { zero: secs.filter((x) => x.n === 0), full: secs.filter((x) => x.n > 0) };
+}
+
 /** Trigger runs a bot keeps (T-0339). */
 export const BOT_RUNS_KEEP = 50;
 

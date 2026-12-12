@@ -197,6 +197,16 @@ function runDetail(bot: Bot, r: WatchRun, s: TabState): string {
   return `<section class="bt-detail" aria-label="${esc(fullClock(r.at))}">${head}${body}</section>`;
 }
 
+/** The error band's Output (T-0342): the Runs tab with that failed run open on its error output, shown by the filter. */
+export function showFailedRun(id: string, at: string | undefined) {
+  if (!at) return;
+  const s = of(id);
+  s.run = at;
+  s.view = 'stderr';
+  if (s.filter === 'changed') s.filter = 'all';
+  pickTab('runs');
+}
+
 /** A row picked opens its detail on the part that tells most: the diff of a change, the error of a failure, else the output. */
 export function pickRun(id: string, at: string | undefined) {
   if (!at) return;

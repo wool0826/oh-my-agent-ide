@@ -2672,10 +2672,18 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 }
 /* Bots (T-0317, ui/bots.ts): the bot list beside the selected bot's home. No right sidebar, as on the board; the left
    one keeps its Bots section. A row's dot is the bot's state in the state colours; a paused one is a hollow ring.
-   Bot Home is its header, the trigger chips, four sections in a grid of two and the footer. Narrower than 900 the
-   list wraps above the home and the sections go one under another. */
+   Bot Home is its header, the trigger chips, a failing script's error band, the empty sections as one line of headings,
+   the others in a grid of two (a last odd one across), and the footer. While the sidebar is open with its Bots section
+   unfolded (.bl-side), the view's own list goes and the home takes the width (T-0342). Narrower than 900 the list wraps
+   above the home and the sections go one under another. */
 #bots-main { padding: 0; }
 .bots { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(160px, 220px) minmax(0, 1fr); }
+.bots > .bl-sr { display: none; }
+@media (min-width: 901px) {
+  .win:not(.side-min) .bots.bl-side { grid-template-columns: minmax(0, 1fr); }
+  .win:not(.side-min) .bots.bl-side > .bot-list { display: none; }
+  .win:not(.side-min) .bots.bl-side > .bl-sr { display: block; }
+}
 .bot-list { display: flex; flex-direction: column; gap: var(--space-4); min-height: 0; overflow-y: auto; padding: var(--space-12) var(--space-8); box-shadow: inset -.5px 0 0 var(--border-subtle); }
 .bl-h { display: flex; align-items: center; gap: var(--space-6); padding: 0 var(--space-8) var(--space-6); }
 .bl-h b { font-size: var(--fs-headline); font-weight: 700; }
@@ -2732,6 +2740,15 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .bh-trig .sym, .bd-trig .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
 .bh-trig.off .achip { opacity: .55; }
 .bh-secs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-10); }
+.bh-secs > .bh-sec:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.bh-secs.bh-zero { display: flex; flex-wrap: wrap; }
+.bh-zero > .bh-sec { flex: 1 1 0; min-width: max-content; padding: var(--space-4) var(--space-8); }
+.bh-zero .bh-sec h3 { padding: var(--space-2) var(--space-4); }
+.bh-zero .bh-sec h3 > span:not(.ic) { overflow: visible; }
+.bt-box.bh-err { flex-direction: row; align-items: center; gap: var(--space-4); padding: var(--space-6) var(--space-6) var(--space-6) var(--space-10); box-shadow: inset 0 0 0 1px var(--danger-text); }
+.bh-err .bd-err { flex: 1; min-width: 0; }
+.bh-err .bd-err span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bh-rows .bh-failed { color: var(--danger-text); }
 .bh-sec { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; padding: var(--space-8); border-radius: var(--radius-xl); background: color-mix(in srgb, var(--surface-panel) 70%, transparent); box-shadow: var(--rim); }
 .bh-sec h3 { margin: 0; display: flex; align-items: center; gap: var(--space-6); padding: var(--space-2) var(--space-4) var(--space-4); font-size: var(--fs-caption); font-weight: 600; }
 .bh-sec h3 > span:not(.ic) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2804,7 +2821,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .bot-home .bt-code i { width: 3em; padding-right: var(--space-10); text-align: right; }
 @media (max-width: 900px) {
   .bots { display: flex; flex-direction: column; overflow-y: auto; }
-  .bot-list { flex: none; overflow: visible; padding-bottom: var(--space-4); box-shadow: inset 0 -.5px 0 var(--border-subtle); }
+  .bot-list { display: flex; flex: none; overflow: visible; padding-bottom: var(--space-4); box-shadow: inset 0 -.5px 0 var(--border-subtle); }
   .bl-rows { flex-direction: row; flex-wrap: wrap; }
   .bl-rows .bot-row { flex: 0 1 auto; max-width: 100%; }
   .bot-home { flex: none; overflow: visible; padding: var(--space-12); }

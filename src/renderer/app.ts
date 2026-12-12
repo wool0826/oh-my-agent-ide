@@ -28,7 +28,7 @@ import { closeShortcuts, openShortcuts, shortcutsOpen } from './ui/shortcuts';
 import { bindQueueDrag, moveTask, queueKeys, queueMenuHtml } from './ui/queue';
 import { bindBoard, boardKeys, pickBoardCol, renderBoard } from './ui/board';
 import { openCardFiles, pickCardFile, trialFromCard } from './ui/botCard';
-import { closeRun, cancelSecret, editSecret, openFolder as openBotFolder, pickFile, pickRun, pickTab, retryRead, rollback, saveSecret, secretKey, setSecretFrom, setRunFilter, setRunView, toggleCompare, trialBot } from './ui/botTabs';
+import { closeRun, cancelSecret, editSecret, openFolder as openBotFolder, pickFile, pickRun, pickTab, retryRead, rollback, saveSecret, secretKey, setSecretFrom, setRunFilter, showFailedRun, setRunView, toggleCompare, trialBot } from './ui/botTabs';
 import { addBotTrigger, botDlgOpen, closeBotDialog, dropBotTrigger, openBot, openBotDialog, openBuilderFor, pickBotModel, pickBotRepo, pickBotTemplate, removeBot, renderBots, runBot, saveBot, syncBotSel } from './ui/bots';
 import { copyRequest, leaveRerun, rerun, rerunInComposer, rerunMenuHtml, rerunnable } from './ui/rerun';
 import { closeShot, markBrokenShot, openShot, pickAxis, shotOpen, shotZoomKey, showShot, stepShot, wireShotZoom, zoomShot } from './ui/shotview';
@@ -640,7 +640,8 @@ export async function act(el: HTMLElement, e: Event) {
     // Bots (T-0317): the view, Bot Home's buttons and the new-bot dialog.
     case 'bot-open': if (id) openBot(id, el.dataset.v); break;
     case 'bots-view': go({ view: 'bots' }); break;
-    case 'bots-fold': ui.botsFold = !ui.botsFold; store('oma.botsFold', ui.botsFold); renderSidebar(); break;
+    // The Bots view shows its own list while the sidebar's section is folded (T-0342).
+    case 'bots-fold': ui.botsFold = !ui.botsFold; store('oma.botsFold', ui.botsFold); renderSidebar(); if (ui.view === 'bots') renderBots(); break;
     case 'bot-new': openBotDialog(null); break;
     case 'bot-edit': if (id) openBotDialog(id); break;
     case 'bot-run': if (id) await runBot(id); break;
@@ -663,6 +664,7 @@ export async function act(el: HTMLElement, e: Event) {
     case 'bot-tab': pickTab(el.dataset.v); break;
     case 'bot-runs-f': if (id) setRunFilter(id, el.dataset.v); break;
     case 'bot-run-pick': if (id) pickRun(id, el.dataset.v); break;
+    case 'bot-err-out': if (id) showFailedRun(id, el.dataset.v); break;
     case 'bot-retry': if (id) retryRead(id, el.dataset.v); break;
     case 'bot-run-view': if (id) setRunView(id, el.dataset.v); break;
     case 'bot-run-close': if (id) closeRun(id); break;

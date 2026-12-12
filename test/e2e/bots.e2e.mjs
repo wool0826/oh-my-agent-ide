@@ -51,7 +51,9 @@ flow('a bot made from a template has its home, its sidebar row, its automations 
   assert.equal(autos[1].trigger.repo, 'demo');
   // Its home: the header, two chips, four sections with the weekly run planned, the memory file in the footer.
   assert.equal(await app.evaluate("document.querySelectorAll('#bots-main .bh-trig').length"), 2);
-  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#bots-main .bh-sec')].map((x) => x.dataset.sec + ':' + x.querySelector('h3 small').textContent);"), ['needs:0', 'waiting:0', 'progress:0', 'planned:1']);
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#bots-main .bh-sec')].map((x) => x.dataset.sec + ':' + x.querySelector('h3 small').textContent);"), ['needs:0', 'waiting:0', 'progress:0', 'recent:0', 'planned:1']);
+  // The empty ones are their headings in one line (T-0342); Planned, the only one with rows, takes the width below.
+  assert.deepEqual(await app.evaluate("return [[...document.querySelectorAll('#bots-main .bh-zero > .bh-sec')].map((x) => x.dataset.sec), document.querySelectorAll('#bots-main .bh-zero .bh-rows, #bots-main .bh-zero .bh-none').length, new Set([...document.querySelectorAll('#bots-main .bh-zero h3')].map((h) => Math.round(h.getBoundingClientRect().top))).size];"), [['needs', 'waiting', 'progress', 'recent'], 0, 1]);
   assert.match(await app.evaluate("document.querySelector('#bots-main .bh-head small').textContent"), /^demo · .+ · Plan first$/);
   assert.equal(await app.evaluate("document.querySelector('#bots-main .bh-mem').textContent"), 'bots/release.md');
   await waitFor(() => fs.existsSync(path.join(app.home, 'memory', 'bots', 'release.md')), 'the memory file');
@@ -792,11 +794,12 @@ flow('the Bots screen keeps its place: a scrolled output stays put over a redraw
   assert.equal((await state(app)).bots[0].watch.version, 2);
 
   // A second bot made in the dialog is the one on screen.
-  await app.click('#bots-main [data-action="bot-new"]');
+  await app.click('#side-sec-bots [data-action="bot-new"]');
   await app.until("!!document.querySelector('#dlg .bot-dlg') && document.getElementById('bd-name').value === 'ci-watch'", 'the new-bot dialog');
   await app.click('#dlg [data-action="bot-save"]');
   await app.until("document.getElementById('dlg').hidden && document.querySelector('#bh-name')?.textContent === 'ci-watch'", 'the new bot on screen');
-  // A bot picked in the list is the one the sidebar rings.
+  // A bot picked in the list is the one the sidebar rings; the list shows beside the sidebar in a narrow window (T-0342).
+  await app.size(880, 900);
   await app.click(`#bots-main .bl-rows [data-action="bot-open"][data-id="${id}"]`);
   await app.until(`document.querySelector('#bh-name')?.textContent === 'long-out' && document.querySelector('#side-sec-bots .bot-row.sel')?.dataset.id === ${JSON.stringify(id)}`, 'the sidebar ringing the bot picked in the list');
 });
@@ -816,11 +819,92 @@ flow('in a narrow window the bot list wraps above the home and nothing scrolls s
     await app.evaluate("await window.ide.call('settings:save', { theme: 'light' }); return 1;");
     await app.until("document.documentElement.dataset.theme === 'light'", 'light');
     await app.shot(path.join(process.env.OMA_E2E_SHOTS, 'bots-light.png'), 1440, 900);
-    await app.click('#bots-main [data-action="bot-new"]');
+    await app.click('#side-sec-bots [data-action="bot-new"]');
     await app.until("!!document.querySelector('#dlg .bot-dlg')", 'dialog');
     await app.shot(path.join(process.env.OMA_E2E_SHOTS, 'bots-dlg-light.png'), 1440, 900);
     await app.shot(path.join(process.env.OMA_E2E_SHOTS, 'bots-dlg-narrow.png'), 880, 700);
   }
+});
+
+// A bot with four ended tasks and a weekly run, and six more bots (T-0342).
+const AGO = (h) => new Date(Date.now() - h * 3_600_000).toISOString();
+const botTask = (id, more) => ({ id, title: `${id} title`, prompt: `Do ${id}.`, kind: 'code', repo: 'demo', workerId: 'W-01', status: 'done', branch: null, prUrl: null, prState: null, summary: null, files: [], createdAt: AGO(60), updatedAt: AGO(50), finishedAt: AGO(50), reviewSyncedAt: null, seenCommentIds: [], afterTaskId: null, botId: 'b-release', ...more });
+const seededBot = (id, name) => ({ id, name, repo: 'demo', job: 'Do it.', permission: 'auto', telegram: false, paused: false, template: 'release', createdAt: AGO(100) });
+const RECENT_STATE = JSON.stringify({
+  version: 1, workers: [], counters: { task: 4, worker: 1 },
+  tasks: [
+    botTask('T-1', { prUrl: 'https://github.com/o/demo/pull/41', prState: 'MERGED', mergedAt: AGO(2), finishedAt: AGO(3) }),
+    botTask('T-2', { status: 'failed', finishedAt: AGO(5) }), botTask('T-3', { finishedAt: AGO(30) }), botTask('T-4', { finishedAt: AGO(48) }),
+  ],
+  bots: [seededBot('b-release', 'release'), ...['a', 'b', 'c', 'd', 'e', 'f'].map((x) => seededBot(`b-${x}`, `bot-${x}`))],
+  automations: [{ id: 'A-1', title: 'Weekly', prompt: 'Go.', trigger: { kind: 'weekly', time: '15:00', day: 5 }, enabled: true, lastRunAt: null, nextRunAt: null, createdAt: AGO(100), botId: 'b-release' }],
+});
+
+flow('Bot Home folds its empty sections into one line and lists its recent ended tasks, and the wide Bots view leaves its list to the sidebar (T-0342)', { repos: ['demo'], files: { 'data/state.json': RECENT_STATE } }, async (app) => {
+  await app.click('#views [data-v="bots"]');
+  await app.until("document.querySelector('#bh-name')?.textContent === 'release' && document.querySelectorAll('#bots-main .bh-sec[data-sec=\"recent\"] .row').length === 3", 'the home with Recent');
+  // Recent: the three newest ended tasks, by their merge or their end, with the PR or the task id; each opens its Worker.
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#bots-main .bh-sec[data-sec=\"recent\"] .row')].map((r) => [r.querySelector('b').textContent, r.querySelector('small').textContent.split(' · ').pop(), r.querySelector('use').getAttribute('href'), r.dataset.action, r.dataset.id]);"),
+    [['T-1 title', 'PR #41', '#e-merged', 'open-worker', 'W-01'], ['T-2 title', 'T-2', '#e-failed', 'open-worker', 'W-01'], ['T-3 title', 'T-3', '#e-check', 'open-worker', 'W-01']]);
+  assert.equal(await app.evaluate("document.querySelector('#bots-main .bh-sec[data-sec=\"recent\"] h3 small').textContent"), '3');
+  // The empty sections are one line of headings; Planned and Recent sit side by side below.
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#bots-main .bh-secs')].map((g) => [g.classList.contains('bh-zero'), [...g.children].map((x) => x.dataset.sec)]);"),
+    [[true, ['needs', 'waiting', 'progress']], [false, ['planned', 'recent']]]);
+  assert.equal(await app.evaluate("const [a, b] = [...document.querySelectorAll('#bots-main .bh-secs:not(.bh-zero) > .bh-sec')].map((x) => x.getBoundingClientRect()); return Math.abs(a.top - b.top) < 1 && a.right <= b.left;"), true);
+
+  // Wide with the sidebar open, the sidebar lists every bot (no "more" row in this view) and the view's own list goes.
+  // With or without its list, the view keeps one level-1 heading (the hidden one stands in for the list's).
+  const list = (on) => `(!!document.querySelector('#bots-main .bot-list') && getComputedStyle(document.querySelector('#bots-main .bot-list')).display !== 'none') === ${on} && [...document.querySelectorAll('#bots-main [aria-level="1"]')].filter((e) => e.getClientRects().length).length === 1`;
+  await app.until(`document.querySelectorAll('#side-sec-bots .bot-row').length === 7 && !document.querySelector('#side-sec-bots .bot-more') && ${list(false)}`, 'every bot in the sidebar, no list in the view');
+  assert.equal(await app.evaluate("return Math.abs(document.querySelector('#bots-main .bot-home').getBoundingClientRect().width - document.querySelector('#bots-main .bots').getBoundingClientRect().width) < 1;"), true);
+  // Elsewhere the section keeps its cap and its more row, which opens the view.
+  await app.click('#views [data-v="worker"]');
+  await app.until("document.querySelectorAll('#side-sec-bots .bot-row').length === 5 && !!document.querySelector('#side-sec-bots .bot-more')", 'five rows and the more row');
+  await app.click('#side-sec-bots .bot-more');
+  await app.until(`document.querySelectorAll('#side-sec-bots .bot-row').length === 7 && ${list(false)}`, 'the Bots view again');
+  // The section folded or the sidebar closed, the view's list is back.
+  await app.click('#side-sec-bots [data-action="bots-fold"]');
+  await app.until(`document.querySelectorAll('#bots-main .bl-rows .bot-row').length === 7 && ${list(true)}`, 'the list with the section folded');
+  await app.click('#side-sec-bots [data-action="bots-fold"]');
+  await app.until(list(false), 'no list with the section open');
+  await app.click('#side-toggle');
+  await app.until(`document.getElementById('win').classList.contains('side-min') && ${list(true)}`, 'the list with the sidebar closed');
+  await app.click('#side-toggle');
+  await app.until(`!document.getElementById('win').classList.contains('side-min') && ${list(false)}`, 'no list with the sidebar open');
+  // Narrow, the list wraps above the home as before.
+  await app.size(880, 900);
+  await app.until(list(true), 'the list in a narrow window');
+  assert.deepEqual(await app.evaluate("const l = document.querySelector('#bots-main .bot-list').getBoundingClientRect(); const h = document.querySelector('#bots-main .bot-home').getBoundingClientRect(); return [h.top >= l.bottom - 1, document.documentElement.scrollWidth <= innerWidth];"), [true, true]);
+});
+
+flow('a failing script\'s overview opens with an error band: why and what it said last, Run now, its output and Fix with builder (T-0342)', { repos: ['demo'] }, async (app) => {
+  const call = (ch, ...args) => app.evaluate(`return await window.ide.call(${[ch, ...args].map((x) => JSON.stringify(x)).join(', ')});`);
+  await call('bot:add', { name: 'value-watch', repo: 'demo', job: 'Watch the value.', permission: 'auto', telegram: false, triggers: [] });
+  const id = (await state(app)).bots[0].id;
+  const ran = (n, what) => app.until(`window.ide.call('bot:runs', ${JSON.stringify(id)}).then((r) => r.length === ${n})`, what);
+  await call('e2e:watchInstall', id, packIn(app, 'pkg1', { script: 'collect.js', every: 5, cooldownMin: 0 }, "console.error('fetching');\nconsole.error('HTTP 401 Unauthorized');\nprocess.exit(1);\n"));
+  await ran(1, 'the run right after approval');
+  for (let n = 2; n <= 3; n++) { await call('bot:run', id); await ran(n, `failed run ${n}`); }
+  await app.click('#views [data-v="bots"]');
+  const BAND = '#bh-tab-overview .bh-err';
+  await app.until(`document.querySelector('${BAND} .bd-err span')?.textContent === 'Exit 1 ×3 · HTTP 401 Unauthorized'`, 'the error band');
+  assert.deepEqual(await app.evaluate(`return [document.querySelector('${BAND}').getAttribute('role'), ...[...document.querySelectorAll('${BAND} button')].map((b) => [b.dataset.action, b.getAttribute('aria-label'), b.dataset.tip, b.textContent.trim()])];`),
+    ['alert', ['bot-run', 'Run now', 'Run now', ''], ['bot-err-out', 'Output', 'Output', ''], ['bot-fix', 'Fix with builder', 'Fix with builder', '']]);
+  // Over the sections, under the chips.
+  assert.equal(await app.evaluate(`const b = document.querySelector('${BAND}').getBoundingClientRect(); return b.bottom <= document.querySelector('#bh-tab-overview .bh-secs').getBoundingClientRect().top && b.top >= document.querySelector('#bh-tab-overview .bh-trigs').getBoundingClientRect().bottom;`), true);
+  // Output: the failed run in Runs, on its error output.
+  await app.click(`${BAND} [data-action="bot-err-out"]`);
+  await app.until("document.querySelector('#bh-tabs [aria-selected=\"true\"]')?.dataset.v === 'runs' && document.querySelectorAll('#bh-tab-runs .bt-row.sel').length === 1 && /HTTP 401 Unauthorized/.test(document.querySelector('#bh-tab-runs .bc-out')?.textContent ?? '')", 'the failed run open on its error output');
+  await app.click('#bh-tabs [data-v="overview"]');
+  // Run now runs it again; in a narrow window the band fits.
+  await app.click(`${BAND} [data-action="bot-run"]`);
+  await ran(4, 'run again from the band');
+  await app.size(880, 900);
+  await app.until(`document.querySelector('${BAND} .bd-err span')?.textContent === 'Exit 1 ×4 · HTTP 401 Unauthorized'`, 'four failures');
+  assert.deepEqual(await app.evaluate(`const b = document.querySelector('${BAND}').getBoundingClientRect(); const h = document.querySelector('#bots-main .bot-home').getBoundingClientRect(); return [b.right <= h.right + 1, document.documentElement.scrollWidth <= innerWidth];`), [true, true]);
+  // Fix with builder asks for the request for this bot's builder.
+  await app.click(`${BAND} [data-action="bot-fix"]`);
+  await app.until("!document.getElementById('dlg').hidden && !!document.querySelector('#dlg .bot-dlg')", 'the builder dialog');
 });
 
 flow('a bot tab whose read fails says so with a retry, and a redraw the user did not ask for keeps the focus and the scroll (T-0323)', { repos: ['demo'] }, async (app) => {
