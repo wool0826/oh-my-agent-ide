@@ -464,7 +464,7 @@ class BotWatches {
         exit: r.exit, timedOut: r.timedOut, ms: r.ms, bytes: r.bytes, truncated: r.truncated, spawnError: r.spawnError ? scrubSecrets(r.spawnError, Object.values(values)) : null,
         stdout: r.stdout.slice(0, TRIAL_SHOW), stderr: r.stderr, json: norm.json !== undefined && norm.json !== null,
         missing: m.secrets.filter((n) => !(n in values)),
-        cli: missingClis(m.requires, env),
+        cli: missingClis(m.requires, process.env),
         changed: base ? hash !== base : null,
         analyze: base ? shouldAnalyze(m.analyzeWhen, { base, hash, flag: flagged(norm.json) }) : null,
       };

@@ -1,10 +1,11 @@
 # T-0340: Bots manifest requires, env and model (option 1, PR B)
 
 1. **`bot.json` gets `requires` (program names) and `env` (plain name-value pairs); both are approved with the package.**
-   - `requires`: up to 10 names with no path (`gh`, `sentry-cli`), each once (case ignored, as Windows does).
+   - `requires`: up to 10 names with no path (`gh`, `sentry-cli`), each once.
    - `env`: up to 20 upper-case names, one-line text values up to 1,000 characters.
      - Its names follow the secrets' rule, so no `PATH`, `NODE_OPTIONS`, `OMA_…` or `GH_HOST`.
-     - A secret's name is refused, so a value cannot sit in `bot.json` in plain text.
+     - Also refused: names a shell or git runs (`BASH_ENV`, `GIT_…`) and TLS switches (`NODE_TLS_REJECT_UNAUTHORIZED`).
+     - A secret's name, or one that reads like a credential (`…_TOKEN`, `…_PASSWORD`, `…_API_KEY`), is refused: such a value must not sit in `bot.json` in plain text.
    - Why: the approval hash already covers `bot.json`, so nothing new is needed to keep them what the user approved.
    - Rejected: letting the script read the app's own environment for these. It is filtered on purpose (`scriptEnv`).
 2. **The card and the Script tab's Settings show `Requires`, `Env` and `Model` as rows of their own.**

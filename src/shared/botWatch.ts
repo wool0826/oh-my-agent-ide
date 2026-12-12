@@ -65,6 +65,10 @@ const ENV_NAME = /^[A-Z][A-Z0-9_]{0,63}$/;
 const CLI_NAME = /^[A-Za-z0-9][\w.+-]{0,63}$/;
 /** Names a secret cannot take: what the app sets itself, or what changes how a program starts. */
 const RESERVED = /^(OMA_\w*|PATH|PATHEXT|HOME|USERPROFILE|TEMP|TMP|TMPDIR|SYSTEMROOT|WINDIR|COMSPEC|ELECTRON_\w*|NODE_OPTIONS|NODE_PATH|PYTHON\w*|LD_\w*|DYLD_\w*|GH_HOST)$/;
+/** Plain env names refused as well: what a shell or git runs, what turns off TLS checks. */
+const ENV_RESERVED = /^(BASH_ENV|ENV|SHELLOPTS|PS4|GIT_\w*|NODE_TLS_REJECT_UNAUTHORIZED|NODE_EXTRA_CA_CERTS|SSL_CERT_\w*)$/;
+/** A plain env name that reads like a credential: it belongs in secrets, not in bot.json's text. */
+const SECRET_LIKE = /(^|_)(TOKEN|SECRET|PASSWORD|PASSWD|API_KEY|PRIVATE_KEY|ACCESS_KEY|AUTH)(_|$)/;
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -103,12 +107,12 @@ export function checkManifest(raw: unknown): { manifest: BotManifest } | { error
   if (!Array.isArray(requires) || requires.length > REQUIRES_MAX || !requires.every((s) => typeof s === 'string' && CLI_NAME.test(s))) {
     return { error: `requires: up to ${REQUIRES_MAX} program names, no path ("gh", "sentry-cli")` };
   }
-  if (new Set(requires.map((s: string) => s.toLowerCase())).size !== requires.length) return { error: 'requires: each name once' };
+  if (new Set(requires).size !== requires.length) return { error: 'requires: each name once' };
   const env = raw.env ?? {};
   if (!isObj(env) || Object.keys(env).length > ENV_MAX) return { error: `env: an object of up to ${ENV_MAX} names and values` };
   for (const [k, v] of Object.entries(env)) {
-    if (!ENV_NAME.test(k) || RESERVED.test(k)) return { error: `env: ${k} is not an upper-case environment name the app lets a script set` };
-    if (secrets.includes(k)) return { error: `env: ${k} is a secret; keep it in secrets only` };
+    if (!ENV_NAME.test(k) || RESERVED.test(k) || ENV_RESERVED.test(k)) return { error: `env: ${k} is not an upper-case environment name the app lets a script set` };
+    if (secrets.includes(k) || SECRET_LIKE.test(k)) return { error: `env: ${k} is a secret; keep it in secrets only` };
     if (typeof v !== 'string' || v.length > ENV_VALUE_MAX || /[\0\r\n]/.test(v)) return { error: `env: ${k} needs a one-line text value of up to ${ENV_VALUE_MAX} characters` };
   }
   const model = raw.model ?? '';

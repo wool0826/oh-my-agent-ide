@@ -49,7 +49,13 @@ test('botWatch: a manifest out of bounds is refused with the field first, not cl
   assert.match(err({ script: 'x.js', every: 15, github: 'yes' })!, /^github/);
   assert.match(err({ script: 'x.js', every: 15, model: 'a b' })!, /^model/);
   assert.match(err({ script: 'x.js', every: 15, requires: ['../bin/gh'] })!, /^requires/);
-  assert.match(err({ script: 'x.js', every: 15, requires: ['gh', 'GH'] })!, /^requires: each/);
+  assert.match(err({ script: 'x.js', every: 15, requires: ['gh', 'gh'] })!, /^requires: each/);
+  assert.match(err({ script: 'x.js', every: 15, env: { BASH_ENV: '/tmp/x' } })!, /^env: BASH_ENV/);
+  assert.match(err({ script: 'x.js', every: 15, env: { GIT_SSH_COMMAND: 'x' } })!, /^env: GIT_SSH_COMMAND/);
+  assert.match(err({ script: 'x.js', every: 15, env: { NODE_TLS_REJECT_UNAUTHORIZED: '0' } })!, /^env: NODE_TLS/);
+  assert.match(err({ script: 'x.js', every: 15, env: { GH_TOKEN: 'x' } })!, /^env: GH_TOKEN is a secret/);
+  assert.match(err({ script: 'x.js', every: 15, env: { SENTRY_AUTH_TOKEN: 'x' } })!, /is a secret/);
+  assert.match(err({ script: 'x.js', every: 15, env: { DB_PASSWORD: 'x' } })!, /is a secret/);
   assert.match(err({ script: 'x.js', every: 15, requires: 'gh' })!, /^requires/);
   assert.match(err({ script: 'x.js', every: 15, env: ['A=1'] })!, /^env/);
   assert.match(err({ script: 'x.js', every: 15, env: { PATH: '/tmp' } })!, /^env: PATH/);
@@ -214,6 +220,8 @@ test('botWatch: due watches start longest overdue first, in the free slots only'
 
 test('botWatch: a manifest keeps the programs it requires and its plain environment values', () => {
   const m = ok({ script: 'x.js', every: 15, requires: ['gh', 'sentry-cli'], env: { SENTRY_ORG: 'acme', SENTRY_URL: 'https://sentry.io' } });
+  // A name that only contains a credential word inside another word stays a plain value.
+  assert.deepEqual(ok({ script: 'x.js', every: 15, env: { AUTHOR: 'me', KEYS_DIR: 'k' } }).env, { AUTHOR: 'me', KEYS_DIR: 'k' });
   assert.deepEqual(m.requires, ['gh', 'sentry-cli']);
   assert.deepEqual(m.env, { SENTRY_ORG: 'acme', SENTRY_URL: 'https://sentry.io' });
 });
