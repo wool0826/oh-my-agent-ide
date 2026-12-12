@@ -11,6 +11,8 @@
    - Read programs: `ls`, `cat`, `grep`, `rg`, `find` without `-delete`/`-exec`, `sort` without `-o`, their PowerShell names, and the like.
    - git: read subcommands only. `branch`, `tag`, `remote`, `stash` and `config` pass only in their listing forms, and `--output` or `-O` is refused.
    - gh: `view`, `list`, `diff`, `checks` and `status`; `search`; `gh api` GET only, with no fields, input or graphql.
+   - Flags that write or run a program are refused even on a read program: `sort -o` (also in a cluster like `-uo`), `rg --pre`/`--hostname-bin`, `uniq IN OUT`, `file -C`, `date -s`.
+   - A line the parser marks opaque is refused: wrappers (`sudo`, `xargs`, `Start-Process`), text run as a command, and git's `-c`/`--exec-path`, which can make a read subcommand run a program.
    - Rejected: blocking only `git commit`/`push`. Any program can write files.
 3. **A report task has no branch, no PR and no plan step, and runs on Claude.**
    - It gets `readOnly: true`, `kind: 'other'` and `planFirst: false`, and its task message has a `Report only:` line instead of the output folder.
@@ -23,6 +25,8 @@
    - Follows G7 of the T-0338 change table. Up to 500 characters, newlines folded to spaces, an empty value clears it.
    - It runs in the platform shell, as a repository's setup command does: `powershell -NoProfile -NonInteractive -Command` on Windows, `$SHELL -lc` elsewhere. It uses the repository as cwd, a script's environment (no app sign-in) plus `GH_HOST`, a 60 s limit and a 16 KB output cap.
    - Exit 0 lets the run go on. Any other exit, a timeout or a start failure skips it. The next run time moves at once, so a tick cannot fire it twice while the check runs, and a skipped run does not count toward `maxPerDay`.
+   - One precheck per automation at a time: an event that comes while it runs is dropped. When it passes, the run goes on only if the automation is still on, not paused and under its day's limit.
+   - A bot whose repository is gone skips the run instead of running the command elsewhere.
    - Run now and Rerun skip the precheck: they are the user's own click.
    - The command and its output never go to the log.
    - Rejected: a precheck for script watches, which are already a model-free check. Also rejected: feeding the output into the turn, which is out of scope for this PR.
