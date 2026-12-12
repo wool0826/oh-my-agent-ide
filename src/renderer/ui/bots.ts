@@ -1,7 +1,7 @@
 // Bots (T-0317): the Bots view (the bot list and the selected bot's Bot Home), the sidebar's Bots section and the
 // dialog that makes a bot from a template or changes one. What goes in each section is shared/bots.ts botHome.
 
-import { BOT_TEMPLATES, TEMPLATE_IDS, botAutos, botCounts, botHome, botMemoryFile, botState, freeBotName, templateTriggers, withRepo, defaultTrigger, type BotHome, type BotState, type BotTrigger } from '../../shared/bots';
+import { BOT_TEMPLATES, TEMPLATE_IDS, botAutos, botCounts, botHome, botRecent, foldSections, botMemoryFile, botState, freeBotName, templateTriggers, withRepo, defaultTrigger, type BotHome, type BotState, type BotTrigger, type RecentRow } from '../../shared/bots';
 import { EVENT_CHOICES, SCHEDULE_CHOICES, isEventKind, type TriggerChoice } from '../../shared/automations';
 import { askLine } from '../../shared/workerState';
 import type { Bot, BotPermission, BotTemplateId, ModelList, Task } from '../../shared/types';
@@ -15,7 +15,7 @@ import { modelOpts, segc, syncSegs } from './settings';
 import { go } from './history';
 import { RUNS_SHOWN, forgetSure, keepTyping, knownMax, resultWord, sideRuns, tabsHtml } from './botTabs';
 import { lastRun, shownTab, stateMark } from '../../shared/botRuns';
-import { botsBadge, draftRows, failReason, landingTab, limitWait, minutesUntil, nextRun, runsToday, sideOrder, sideRows, worstState, type DraftRow } from '../../shared/botSide';
+import { botsBadge, draftRows, failLine, failReason, landingTab, limitWait, minutesUntil, nextRun, runsToday, sideCap, sideOrder, sideRows, worstState, type DraftRow } from '../../shared/botSide';
 import { builderAt } from '../../shared/botBuild';
 import { analysesToday, type WatchRun } from '../../shared/botWatch';
 import { clockText, fullClockText } from '../../shared/clockText';
@@ -138,7 +138,8 @@ export function botsSideHtml(draw: () => void) {
   if (!all.length) body = `${drafts}<div class="bot-empty"><span>${t('bot.empty')}</span><button type="button" class="btn btn-sm" data-action="bot-new">${sym('s-plus')}<span>${t('bot.new')}</span></button></div>`;
   else if (!fold) {
     const on = ui.view === 'bots';
-    const { shown, more } = sideRows(all);
+    // In the Bots view every bot is here: the view's own list goes while the sidebar is open (T-0342).
+    const { shown, more } = sideRows(all, sideCap(on));
     body = shown.map((x) => sideRow(x, on && x.bot.id === ui.botSel)).join('') + drafts
       + (more ? `<div tabindex="0" role="button" class="row bot-more" data-action="bots-view"><span class="t"><small>${t('bot.side.more', { n: more })}</small></span></div>` : '');
   }
@@ -246,8 +247,47 @@ function builderChip(bot: Bot) {
   return `<button type="button" class="bh-trig bh-build" ${act} data-tip="${esc(x.title)}"><span class="achip ev">${sym('s-sparkle')}<span>${esc(`v${b.version} · ${x.workerId ?? x.id}`)}</span></span></button>`;
 }
 
-function section(id: string, title: string, kind: string, rows: string[]) {
-  return `<section class="bh-sec" data-sec="${id}" aria-labelledby="bh-sec-${id}"><h3 id="bh-sec-${id}">${ic(kind)}<span>${esc(title)}</span><small>${rows.length}</small></h3>${rows.length ? `<div class="bh-rows">${rows.join('')}</div>` : `<div class="bh-none">${t('none')}</div>`}</section>`;
+interface Sec { id: string; title: string; kind: string; rows: string[]; n: number }
+const sec = (id: string, title: string, kind: string, rows: string[]): Sec => ({ id, title, kind, rows, n: rows.length });
+
+/** A section of Bot Home; an empty one is its heading alone (T-0342). */
+function section(x: Sec) {
+  return `<section class="bh-sec" data-sec="${x.id}" aria-labelledby="bh-sec-${x.id}"><h3 id="bh-sec-${x.id}">${ic(x.kind)}<span>${esc(x.title)}</span><small>${x.n}</small></h3>${x.n ? `<div class="bh-rows">${x.rows.join('')}</div>` : ''}</section>`;
+}
+
+/** The sections: the empty ones in one line of headings, then the others in the grid of two (T-0342). */
+function sectionsHtml(secs: Sec[]) {
+  const { zero, full } = foldSections(secs);
+  return (zero.length ? `<div class="bh-secs bh-zero">${zero.map(section).join('')}</div>` : '')
+    + (full.length ? `<div class="bh-secs">${full.map(section).join('')}</div>` : '');
+}
+
+const RECENT_ICON: Record<RecentRow['how'], string> = { merged: 'e-merged', done: 'e-check', failed: 'e-failed' };
+
+/** A row of Recent (T-0342): the ended task, when, and its PR or its id; it opens its Worker. */
+function recentRow(r: RecentRow) {
+  const x = r.task;
+  const open = x.workerId ? `data-action="open-worker" data-id="${esc(x.workerId)}"` : `data-action="open-queued" data-id="${esc(x.id)}"`;
+  const small = `${runWords(r.at)} · ${x.prUrl ? `PR #${prNum(x.prUrl)}` : x.id}`;
+  return `<div tabindex="0" role="button" class="row" ${open}>${sym(RECENT_ICON[r.how], `bh-clock bh-${r.how}`)}<span class="t"><b>${esc(x.title)}</b><small>${esc(small)}</small></span></div>`;
+}
+
+const smallBtn = (action: string, icon: string, label: string, attrs = '') =>
+  `<button type="button" class="btn btn-icon btn-sm btn-ghost" data-action="${action}" aria-label="${esc(label)}" data-tip="${esc(label)}"${attrs}>${sym(icon)}</button>`;
+
+/**
+ * The band over a failing script's overview (T-0342): "Exit 1 ×3 · 401 Unauthorized" (why and what it said last), then
+ * Run now, its output (the failed run in Runs) and Fix with builder.
+ */
+function errBand(bot: Bot) {
+  const runs = sideRuns(bot, sideDraw);
+  const last = runs?.[0]?.error ? runs[0] : null;
+  const line = failLine(last?.stderr);
+  const text = [failText(bot, runs) || t('bot.st.error'), line].filter(Boolean).join(' · ');
+  const id = ` data-id="${esc(bot.id)}"`;
+  const out = last ? smallBtn('bot-err-out', 's-doc', t('bot.runs.v.out'), `${id} data-v="${esc(last.at)}"`) : '';
+  return `<section class="bt-box bh-err" role="alert"><div class="bd-err">${sym('s-alert')}<span data-tip="${esc(text)}">${esc(text)}</span></div>`
+    + `${smallBtn('bot-run', 's-bolt', t('bot.runNow'), id)}${out}${smallBtn('bot-fix', 's-sparkle', t('bot.fix'), id)}</section>`;
 }
 
 function homeHtml(x: { bot: Bot; home: BotHome; state: BotState }) {
@@ -284,8 +324,12 @@ function homeHtml(x: { bot: Bot; home: BotHome; state: BotState }) {
   const mem = used ? `<span class="bt-kv bh-memn"><span>${esc(t('bot.memory'))}</span><b${overBudget(chars!, budget) ? ' class="bt-warn"' : ''}>${esc(used)}</b></span>` : '';
   const foot = `<footer class="bh-foot"><a tabindex="0" role="link" class="bh-mem" data-action="bot-memory" data-id="${esc(file)}" data-tip="${esc(t('bot.openMemory'))}">${sym('e-memory')}<span>${esc(file)}</span></a><span class="gap"></span>
     ${mem}<span class="bh-n">${esc([t('bot.done', { n: c.done }), t('bot.failed', { n: c.failed }), t('bot.tasks', { n: c.total })].join(' · '))}</span></footer>`;
-  const overview = `<div class="bh-trigs">${trigs}</div>
-    <div class="bh-secs">${section('needs', t('ins.decisions'), 'ask', needs)}${section('waiting', t('bot.sec.waiting'), 'wait', waiting)}${section('progress', t('bot.sec.progress'), 'run', progress)}${section('planned', t('bot.sec.planned'), 'idle', planned)}</div>${foot}`;
+  const recent = botRecent(bot, s.tasks).map(recentRow);
+  const band = x.state === 'error' && bot.watch ? errBand(bot) : '';
+  const secs = [sec('needs', t('ins.decisions'), 'ask', needs), sec('waiting', t('bot.sec.waiting'), 'wait', waiting), sec('progress', t('bot.sec.progress'), 'run', progress),
+    sec('planned', t('bot.sec.planned'), 'idle', planned), sec('recent', t('bot.sec.recent'), 'done', recent)];
+  const overview = `<div class="bh-trigs">${trigs}</div>${band}
+    ${sectionsHtml(secs)}${foot}`;
   // A script's other tabs keep its last run under the header (T-0339); the overview has it among the triggers.
   const above = bot.watch && (last || build) && shownTab(bot, ui.botTab) !== 'overview' ? `<div class="bh-trigs">${last}${build}</div>` : '';
   return `<section class="bot-home" aria-labelledby="bh-name">${head}${above}${tabsHtml(bot, overview, redrawBots)}</section>`;
@@ -326,7 +370,8 @@ export function renderBots() {
   syncBotSel();
   const sel = all.find((x) => x.bot.id === ui.botSel) ?? all[0];
   const plus = `<button type="button" class="btn btn-icon btn-sm btn-ghost" data-action="bot-new" aria-label="${esc(t('bot.new'))}" data-tip="${esc(t('bot.new'))}">${sym('s-plus')}</button>`;
-  const html = `<div class="bots"><nav class="bot-list" aria-labelledby="bl-h"><div class="bl-h"><b id="bl-h" role="heading" aria-level="1">${t('nav.bots')}</b><small>${all.length}</small><span class="gap"></span>${plus}</div>
+  // The sidebar lists every bot while its Bots section is open: the view's own list goes then, in a wide window (T-0342).
+  const html = `<div class="bots${ui.botsFold ? '' : ' bl-side'}"><nav class="bot-list" aria-labelledby="bl-h"><div class="bl-h"><b id="bl-h" role="heading" aria-level="1">${t('nav.bots')}</b><small>${all.length}</small><span class="gap"></span>${plus}</div>
     <div class="bl-rows">${all.map((x) => botRow(x, x.bot.id === sel.bot.id)).join('')}${draftRows(S!.decisions).map((x) => draftRow(x, false)).join('')}</div></nav>${homeHtml(sel)}</div>`;
   // Nothing changed: nothing is written, so a selection, a scroll and what is typed stay as they are.
   if (html === lastHtml && main.firstElementChild) return;

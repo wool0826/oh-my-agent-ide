@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { botsBadge, draftRows, failReason, landingTab, minutesUntil, nextRun, runsToday, sideOrder, sideRows, worstState } from '../src/shared/botSide';
+import { SIDE_ROWS, botsBadge, draftRows, failLine, failReason, landingTab, minutesUntil, nextRun, runsToday, sideCap, sideOrder, sideRows, worstState } from '../src/shared/botSide';
 import type { BotState } from '../src/shared/bots';
 import type { WatchRun } from '../src/shared/botWatch';
 
@@ -76,4 +76,18 @@ test('botSide: a draft row a new bot proposed and not answered yet; a change to 
     ({ id, status, source, bot: { botId, name: `n${id}`, repo: 'demo', version: botId ? 2 : 1 } as never });
   assert.deepEqual(draftRows([d('1', 'pending', null), d('2', 'answered', null), d('3', 'pending', 'b'), d('4', 'pending', null, 'permission'), { id: '5', status: 'pending', source: 'bot', bot: null }]),
     [{ id: '1', name: 'n1', repo: 'demo', version: 1 }]);
+});
+
+test("botSide: the error band takes the last line of a failing script's error output that has text, cut when long", () => {
+  assert.equal(failLine('Traceback\n  at x\nHTTP 401 Unauthorized\n\n  \r\n'), 'HTTP 401 Unauthorized');
+  assert.equal(failLine(''), '');
+  assert.equal(failLine(undefined), '');
+  assert.equal(failLine('x'.repeat(130), 10), `${'x'.repeat(9)}…`);
+  assert.equal(failLine('abc', 3), 'abc');
+});
+
+test('botSide: the sidebar lists every bot in the Bots view, else SIDE_ROWS', () => {
+  assert.equal(sideCap(true), Infinity);
+  assert.equal(sideCap(false), SIDE_ROWS);
+  assert.deepEqual(sideRows([1, 2, 3, 4, 5, 6, 7], sideCap(true)), { shown: [1, 2, 3, 4, 5, 6, 7], more: 0 });
 });

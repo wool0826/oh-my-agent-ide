@@ -85,6 +85,26 @@ export function failReason(runs: readonly Pick<WatchRun, 'error' | 'changed'>[] 
   return { result: runResult(last), times: Math.max(1, fails ?? 1) };
 }
 
+/** How long the error band's line from a failing script's error output may be (T-0342). */
+export const FAIL_LINE_MAX = 120;
+
+/**
+ * What a failing script said last (T-0342), for the error band over Bot Home: the last line of its error output that
+ * has text, cut at `max`; '' when it said nothing.
+ */
+export function failLine(stderr: string | undefined, max = FAIL_LINE_MAX): string {
+  const line = (stderr ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).pop() ?? '';
+  return line.length > max ? `${line.slice(0, max - 1)}…` : line;
+}
+
+/**
+ * How many bots the sidebar's Bots section lists (T-0342): every one while the Bots view is on screen, where its own
+ * list goes and the "N more" row would open the view already open; else SIDE_ROWS.
+ */
+export function sideCap(botsView: boolean): number {
+  return botsView ? Infinity : SIDE_ROWS;
+}
+
 /** A new bot a builder proposed (T-0341): its card's id, the name and repository, and the version to approve. */
 export interface DraftRow { id: string; name: string; repo: string; version: number }
 

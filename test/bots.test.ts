@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BOT_TEMPLATES, TEMPLATE_IDS, archivedBotMemoryFile, botAutoTitle, botCounts, botHolds, botHome, botMemoryFile, botNameError, botNote,
-  botNotifies, botState, botTaskModel, cleanBotModel, cleanBotName, defaultTrigger, findBot, freeBotName, runNowPlan, taskBot, templateTriggers,
+  botNotifies, botRecent, botState, botTaskModel, cleanBotModel, cleanBotName, defaultTrigger, findBot, foldSections, freeBotName, runNowPlan, taskBot, templateTriggers,
 } from '../src/shared/bots';
 import { normalizeTrigger } from '../src/shared/automations';
 import type { Automation, Bot, Decision, Task } from '../src/shared/types';
@@ -220,6 +220,30 @@ test('bots: the dot shows paused, then needs, working, waiting, idle', () => {
   assert.equal(botState(bot(), { needs: [], progress: [t], waiting: [t] }), 'working');
   assert.equal(botState(bot(), { needs: [], progress: [], waiting: [t] }), 'waiting');
   assert.equal(botState(bot(), { needs: [], progress: [], waiting: [] }), 'idle');
+});
+
+test("bots: Recent lists the bot's ended tasks newest first, merged ones by their merge, at most three", () => {
+  const tasks = [
+    task('T-1', { status: 'done', finishedAt: '2026-12-01T10:00:00Z' }),
+    task('T-2', { status: 'done', prState: 'MERGED', finishedAt: '2026-12-01T09:00:00Z', mergedAt: '2026-12-03T09:00:00Z' }),
+    task('T-3', { status: 'failed', finishedAt: '2026-12-02T09:00:00Z' }),
+    task('T-4', { status: 'failed', stopped: true, finishedAt: '2026-12-04T09:00:00Z' }),
+    task('T-5', { status: 'cancelled', finishedAt: '2026-12-04T09:00:00Z' }),
+    task('T-6', { status: 'running' }),
+    task('T-7', { status: 'done', botId: null, finishedAt: '2026-12-05T09:00:00Z' }),
+    task('T-8', { status: 'done', finishedAt: null, updatedAt: '2026-11-30T09:00:00Z' }),
+  ];
+  assert.deepEqual(botRecent(bot(), tasks).map((r) => [r.task.id, r.how, r.at]), [
+    ['T-2', 'merged', '2026-12-03T09:00:00Z'], ['T-3', 'failed', '2026-12-02T09:00:00Z'], ['T-1', 'done', '2026-12-01T10:00:00Z'],
+  ]);
+  assert.deepEqual(botRecent(bot(), tasks, 10).map((r) => r.task.id), ['T-2', 'T-3', 'T-1', 'T-8']);
+  assert.deepEqual(botRecent(bot(), []), []);
+});
+
+test('bots: empty sections fold apart from the others, each keeping its order', () => {
+  const secs = [{ id: 'a', n: 0 }, { id: 'b', n: 2 }, { id: 'c', n: 0 }, { id: 'd', n: 1 }];
+  assert.deepEqual(foldSections(secs), { zero: [secs[0], secs[2]], full: [secs[1], secs[3]] });
+  assert.deepEqual(foldSections([]), { zero: [], full: [] });
 });
 
 test('bots: the footer counts done, failed and all of the bot\'s tasks', () => {
