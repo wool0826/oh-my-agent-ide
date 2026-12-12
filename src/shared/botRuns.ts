@@ -95,15 +95,15 @@ export function prunedOut(files: string[], keep: number): string[] {
   return own.filter((f) => gone.has(run(f)));
 }
 
-export const BOT_TABS = ['overview', 'runs', 'script', 'tools'] as const;
+export const BOT_TABS = ['overview', 'runs', 'script', 'tools', 'memory'] as const;
 export type BotTab = typeof BOT_TABS[number];
 
 /**
- * The tabs a bot's home has: a bot with a script has all four; one with triggers only has its overview and its
- * triggers' runs (T-0343), as its script and tools are the script's.
+ * The tabs a bot's home has: a bot with a script has all of them; one with triggers only has its overview, its
+ * triggers' runs (T-0343) and its memory (T-0346), as its script and tools are the script's.
  */
 export function botTabs(bot: Pick<Bot, 'watch'>): BotTab[] {
-  return bot.watch ? [...BOT_TABS] : ['overview', 'runs'];
+  return bot.watch ? [...BOT_TABS] : ['overview', 'runs', 'memory'];
 }
 
 /** The tab shown: the one picked when the bot has it, else the overview. */
@@ -118,17 +118,22 @@ export function shownTab(bot: Pick<Bot, 'watch'>, picked: string | null | undefi
 export const TRIGGER_FILTERS = ['all', 'done', 'failed', 'ask'] as const;
 export type TriggerFilter = typeof TRIGGER_FILTERS[number];
 
-export function filterTriggerRuns<T extends Pick<BotRun, 'ok' | 'ask'>>(runs: readonly T[], f: TriggerFilter): T[] {
-  if (f === 'all') return [...runs];
-  if (f === 'ask') return runs.filter((r) => r.ask);
-  return runs.filter((r) => !r.ask && r.ok === (f === 'done'));
+/** A trigger run: its turn ended well or not, or its precheck skipped it (T-0345), which is neither. */
+export function triggerResult(r: Pick<BotRun, 'ok' | 'skipped'>): 'done' | 'failed' | 'skipped' {
+  return r.skipped ? 'skipped' : r.ok ? 'done' : 'failed';
 }
 
-/** How many runs each filter shows. */
-export function triggerCounts(runs: readonly Pick<BotRun, 'ok' | 'ask'>[]): Record<TriggerFilter, number> {
-  const ask = runs.filter((r) => r.ask).length;
-  const done = runs.filter((r) => !r.ask && r.ok).length;
-  return { all: runs.length, done, failed: runs.length - ask - done, ask };
+/** A question is under Ask only; a skipped run (T-0345) under All only. */
+export function filterTriggerRuns<T extends Pick<BotRun, 'ok' | 'skipped' | 'ask'>>(runs: readonly T[], f: TriggerFilter): T[] {
+  if (f === 'all') return [...runs];
+  if (f === 'ask') return runs.filter((r) => r.ask);
+  return runs.filter((r) => !r.ask && triggerResult(r) === f);
+}
+
+/** How many trigger runs each filter shows. */
+export function triggerCounts(runs: readonly Pick<BotRun, 'ok' | 'skipped' | 'ask'>[]): Record<TriggerFilter, number> {
+  const n = (f: TriggerFilter) => filterTriggerRuns(runs, f).length;
+  return { all: runs.length, done: n('done'), failed: n('failed'), ask: n('ask') };
 }
 
 /** How long a trigger's turn took, in ms; 0 for times that cannot be read or run backwards. */
@@ -159,7 +164,7 @@ export function stateMark(st: BotState): 'lock' | 'key' | 'alert' | null {
 }
 
 /** The bot's last run for its header (T-0339). `result`: the script's result, or 'done' / 'failed' for a trigger's turn. */
-export interface LastRun { at: string; ok: boolean; result: RunResult | 'done' | 'failed'; exit: number | null; chat: string | null; cli?: string[] }
+export interface LastRun { at: string; ok: boolean; result: RunResult | 'done' | 'failed' | 'skipped'; exit: number | null; chat: string | null; cli?: string[] }
 
 /**
  * The bot's last run: its script's newest run (`runs`, newest first, once read) when it has a script, else its
@@ -170,8 +175,10 @@ export function lastRun(bot: Pick<Bot, 'watch' | 'runs'>, runs: readonly Pick<Wa
     const r = runs?.[0];
     return r ? { at: r.at, ok: !r.error, result: runResult(r), exit: r.exit, chat: null, ...(r.cli?.length ? { cli: r.cli } : {}) } : null;
   }
+  // The bot's last run is its own work: a question the user asked (T-0347) is not it.
   const x = bot.runs?.find((r) => !r.ask);
-  return x ? { at: x.at, ok: x.ok, result: x.ok ? 'done' : 'failed', exit: null, chat: x.chat } : null;
+  // A skipped run is not a failure: its precheck said there was nothing to do.
+  return x ? { at: x.at, ok: x.ok || !!x.skipped, result: triggerResult(x), exit: x.skipped?.exit ?? null, chat: x.chat || null } : null;
 }
 
 export type RollbackError = 'current' | 'unknown' | 'changed';

@@ -18,6 +18,8 @@ class Automations {
   private send: (text: string, a: Automation) => string | void = () => undefined;
   /** An automation that must not fire now: a paused bot's (main/bots.ts sets it). */
   held: (a: Automation) => boolean = () => false;
+  /** A bot's precheck (T-0345, main/bots.ts): null when none applies, else whether the run goes on. */
+  precheck: (a: Automation) => Promise<boolean> | null = () => null;
 
   list(): Automation[] {
     return (store.data.automations ??= []);
@@ -120,7 +122,30 @@ class Automations {
     }
   }
 
+  /**
+   * `schedule` false: Run now or Rerun, the user's own click, which no precheck stops. A bot's precheck runs first
+   * otherwise: its next time moves at once, so a tick does not fire it again meanwhile, and only a run that goes on
+   * counts toward the day's limit.
+   */
   private fire(a: Automation, context = '', now = new Date(), schedule = true, prompt?: string) {
+    // An event that comes while this automation's precheck runs is dropped: one check, one run at most.
+    if (schedule && this.checking.has(a.id)) return;
+    const check = schedule ? this.precheck(a) : null;
+    if (!check) return this.go(a, context, now, schedule, prompt);
+    this.checking.add(a.id);
+    a.nextRunAt = nextRun(a.trigger, now)?.toISOString() ?? null;
+    store.changed();
+    void check.then((on) => {
+      // Paused, switched off, removed or at its limit while its precheck ran: it does not fire.
+      const at = new Date();
+      if (on && a.enabled && this.list().includes(a) && !this.held(a) && !atLimit(a, at)) this.go(a, context, at, false, prompt);
+    }, (e) => log.warn('precheck failed to run', (e as Error).message)).finally(() => this.checking.delete(a.id));
+  }
+
+  /** Automations whose precheck is running. */
+  private checking = new Set<string>();
+
+  private go(a: Automation, context: string, now: Date, schedule: boolean, prompt?: string) {
     a.lastRunAt = nowIso();
     a.runs = countRun(a, now);
     if (schedule) a.nextRunAt = nextRun(a.trigger, now)?.toISOString() ?? null;

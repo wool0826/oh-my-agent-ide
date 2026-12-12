@@ -358,10 +358,11 @@ class BotWatches {
   }
 
   /** Each server's tools the bot may use now (its switches, else the default), by server name; null without a verified version. */
-  allowedTools(id: string | null): AllowedTools | null {
+  allowedTools(id: string | null, readOnly = false): AllowedTools | null {
     const v = id ? this.verified(id) : null;
     if (!v) return null;
-    return new Map(Object.entries(v.manifest.mcpServers).map(([n, def]) => [n, new Set(serverTools(def, v.w.mcp?.[n]?.tools, v.w.mcpTools?.[n]).filter((x) => x.on).map((x) => x.name))]));
+    // A report-only task (T-0345) keeps only the tools their server marks read-only.
+    return new Map(Object.entries(v.manifest.mcpServers).map(([n, def]) => [n, new Set(serverTools(def, v.w.mcp?.[n]?.tools, v.w.mcpTools?.[n]).filter((x) => x.on && (!readOnly || x.read)).map((x) => x.name))]));
   }
 
   /** The files of the bot's version `v`, to compare with the one in use; null when it is not kept. */
@@ -799,7 +800,7 @@ class BotWatches {
         this.hooks.send(b, title, `${botNote(b, botMemory(b.name))}\n${watchNote(x)}`);
         return 'dispatcher';
       }
-      const allowed = this.allowedTools(b.id);
+      const allowed = this.allowedTools(b.id, b.permission === 'report');
       return await this.hooks.analyze(b, { title, prompt: analysisPrompt({ ...x, bot: b, memory: botMemory(b.name), mcpTools: allowed ? mcpToolNames(allowed) : [] }), model: m.model });
     } catch (e) {
       log.warn('bot watch could not hand on its finding', b.name, (e as Error).message);

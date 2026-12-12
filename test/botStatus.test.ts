@@ -127,3 +127,8 @@ test('memoryBudget: a bot file over its budget is marked, one at or under it is 
   assert.equal(overBudget(10_000, null), false);
   assert.equal(budgetLabel(1620, MEM_BUDGET.bot), '1,620/1,500');
 });
+
+test('botStatus: a bot\'s last run skipped by its precheck reads as skipped, not as a failure, with its exit', () => {
+  const at = '2026-12-12T06:00:00.000Z';
+  assert.deepEqual(lastRun({ runs: [{ at, end: at, auto: 'a', chat: '', ok: false, skipped: { exit: 1, tail: '' } }] }, undefined), { at, ok: true, result: 'skipped', exit: 1, chat: null });
+});

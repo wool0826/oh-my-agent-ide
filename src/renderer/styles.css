@@ -2787,6 +2787,8 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .bt-kv { display: inline-flex; align-items: baseline; gap: var(--space-6); font-size: var(--fs-caption); white-space: nowrap; }
 .bt-kv > span { color: var(--text-tertiary); }
 .bt-kv > b { font-weight: 600; font-variant-numeric: tabular-nums; }
+/* A switch with its label in a bar (the Memory tab's Nightly, T-0346). */
+.bt-kv.bt-sw { align-items: center; cursor: pointer; }
 .bt-tbl { display: grid; grid-template-columns: max-content minmax(max-content, 1fr) repeat(3, max-content) minmax(max-content, 1fr); padding: var(--space-4); overflow-x: auto; border-radius: var(--radius-xl); background: color-mix(in srgb, var(--surface-panel) 70%, transparent); box-shadow: var(--rim); font-size: var(--fs-caption); }
 .bt-tbl > [role="row"] { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; border-radius: var(--radius-md); }
 .bt-tbl > [role="row"] > span { min-width: 0; padding: var(--space-6) var(--space-10); white-space: nowrap; }

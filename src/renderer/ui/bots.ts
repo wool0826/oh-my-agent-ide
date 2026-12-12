@@ -1,7 +1,7 @@
 // Bots (T-0317): the Bots view (the bot list and the selected bot's Bot Home), the sidebar's Bots section and the
 // dialog that makes a bot from a template or changes one. What goes in each section is shared/bots.ts botHome.
 
-import { BOT_TEMPLATES, cleanBotName, TEMPLATE_IDS, TEMPLATE_TILES, trigNext, type NewBotWay, botAutos, botCounts, botHome, botRecent, foldSections, botMemoryFile, botState, freeBotName, templateTriggers, withRepo, defaultTrigger, type BotHome, type BotState, type BotTrigger, type RecentRow } from '../../shared/bots';
+import { BOT_PERMISSIONS, BOT_TEMPLATES, PRECHECK_MAX, cleanBotName, TEMPLATE_IDS, TEMPLATE_TILES, trigNext, type NewBotWay, botAutos, botCounts, botHome, botRecent, foldSections, botMemoryFile, botState, freeBotName, templateTriggers, withRepo, defaultTrigger, type BotHome, type BotState, type BotTrigger, type RecentRow } from '../../shared/bots';
 import { EVENT_CHOICES, SCHEDULE_CHOICES, isEventKind, type TriggerChoice } from '../../shared/automations';
 import { askLine } from '../../shared/workerState';
 import type { Bot, BotPermission, BotTemplateId, ModelList, Task } from '../../shared/types';
@@ -234,7 +234,7 @@ function waitWhy(x: Task) {
 function lastChip(bot: Bot) {
   const r = lastRun(bot, bot.watch ? sideRuns(bot, sideDraw) : undefined);
   if (!r) return '';
-  const word = r.result === 'done' || r.result === 'failed' ? t(`bot.last.${r.result}`) : resultWord(r.result, r);
+  const word = r.result === 'done' || r.result === 'failed' || r.result === 'skipped' ? t(`bot.last.${r.result}`) : resultWord(r.result, r);
   const when = dayWord(new Date(r.at), new Date()) === 'today' ? runWords(r.at, true) : runWords(r.at);
   return `<button type="button" class="bh-trig bh-last" data-action="bot-tab" data-v="runs" data-tip="${esc(fullClockText(r.at, { locale: locale() }))}"><span class="achip">${sym(r.ok ? 'e-check' : 'e-failed')}<span>${esc(t('bot.last', { t: when, r: word }))}</span></span></button>`;
 }
@@ -446,6 +446,8 @@ interface Dlg {
   permission: BotPermission;
   /** The model its tasks run on (T-0341); '' for the settings' Worker model. */
   model: string;
+  /** Its precheck command (T-0345); '' for none. */
+  precheck: string;
   telegram: boolean;
   triggers: (BotTrigger & { id?: string })[];
   sure: boolean;
@@ -508,7 +510,7 @@ export function openBotDialog(id: string | null, way: NewBotWay = 'template') {
   const b = id ? S!.bots.find((x) => x.id === id) : null;
   if (b) {
     dlg = {
-      id: b.id, template: b.template, builder: false, request: '', fix: null, name: b.name, repo: b.repo, job: b.job, permission: b.permission, model: b.model ?? '', telegram: b.telegram, sure: false, err: '', busy: false,
+      id: b.id, template: b.template, builder: false, request: '', fix: null, name: b.name, repo: b.repo, job: b.job, permission: b.permission, model: b.model ?? '', precheck: b.precheck ?? '', telegram: b.telegram, sure: false, err: '', busy: false,
       triggers: botAutos(b, S!.automations).map((a) => ({ id: a.id, trigger: a.trigger, prompt: a.prompt, maxPerDay: a.maxPerDay ?? null })),
     };
   } else {
@@ -516,7 +518,7 @@ export function openBotDialog(id: string | null, way: NewBotWay = 'template') {
     const tpl = way === 'template' ? BOT_TEMPLATES.ciWatch : null;
     dlg = {
       id: null, template: tpl ? 'ciWatch' : 'custom', builder: way === 'builder', request: '', fix: null, name: tpl ? freeBotName(tpl.name, S!.bots) : '', repo, job: tpl?.job ?? '',
-      permission: tpl?.permission ?? 'auto', model: '', telegram: true, triggers: tpl ? templateTriggers('ciWatch', repo) : [], sure: false, err: '', busy: false,
+      permission: tpl?.permission ?? 'auto', model: '', precheck: '', telegram: true, triggers: tpl ? templateTriggers('ciWatch', repo) : [], sure: false, err: '', busy: false,
     };
   }
   showDialog(b ? '#bd-job' : way === 'builder' ? '#bd-req' : '#bd-name');
@@ -527,7 +529,7 @@ export function openBuilderFor(id: string) {
   if (!$('#dlg').hidden) return;
   const b = S!.bots.find((x) => x.id === id);
   if (!b) return;
-  dlg = { id: null, template: b.template, builder: true, request: '', fix: b.id, name: b.name, repo: b.repo, job: b.job, permission: b.permission, model: b.model ?? '', telegram: b.telegram, triggers: [], sure: false, err: '', busy: false };
+  dlg = { id: null, template: b.template, builder: true, request: '', fix: b.id, name: b.name, repo: b.repo, job: b.job, permission: b.permission, model: b.model ?? '', precheck: b.precheck ?? '', telegram: b.telegram, triggers: [], sure: false, err: '', busy: false };
   showDialog('#bd-req');
 }
 
@@ -567,7 +569,8 @@ function readFields() {
   if (v('bd-name')) dlg.name = v('bd-name')!.value;
   if (v('bd-job')) dlg.job = v('bd-job')!.value;
   if (v('bd-req')) dlg.request = v('bd-req')!.value;
-  if (v('bd-perm')) dlg.permission = v('bd-perm')!.value === 'plan' ? 'plan' : 'auto';
+  if (v('bd-pre')) dlg.precheck = v('bd-pre')!.value;
+  if (v('bd-perm')) dlg.permission = BOT_PERMISSIONS.find((x) => x === v('bd-perm')!.value) ?? 'auto';
   if (v('bd-tg')) dlg.telegram = v('bd-tg')!.checked;
 }
 
@@ -590,7 +593,9 @@ export function renderBotDialog() {
   const request = `<label class="bd-l" for="bd-req">${t('bot.request')}</label><textarea class="inp" id="bd-req" rows="6">${esc(d.request)}</textarea>`;
   const add = `<button type="button" class="btn btn-icon btn-sm" data-action="bot-trig-add" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(t('bot.addTrigger'))}" data-tip="${esc(t('bot.addTrigger'))}">${sym('s-plus')}</button>`;
   const trigs = `<span class="bd-l">${t('bot.triggers')}</span><div class="bd-trigs">${d.triggers.map(trigChip).join('')}${add}</div>`;
-  const perm = `<span class="bd-l">${t('bot.permission')}</span><span class="bd-v">${segc('bd-perm', d.permission, [{ value: 'auto', label: t('bot.perm.auto') }, { value: 'plan', label: t('bot.perm.plan') }], t('bot.permission'))}</span>`;
+  // T-0345: a command run before each scheduled or event run; one that fails skips the run.
+  const pre = `<label class="bd-l" for="bd-pre">${t('bot.precheck')}</label><input class="inp mono" id="bd-pre" value="${esc(d.precheck)}" spellcheck="false" autocomplete="off" maxlength="${PRECHECK_MAX}">`;
+  const perm = `<span class="bd-l">${t('bot.permission')}</span><span class="bd-v">${segc('bd-perm', d.permission, BOT_PERMISSIONS.map((value) => ({ value, label: t(`bot.perm.${value}`) })), t('bot.permission'))}</span>`;
   const model = `<span class="bd-l">${t('bot.model')}</span><span class="bd-v"><button type="button" class="dd-btn" data-action="bot-model" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(t('bot.model'))}">${sym('s-cpu')}<span>${esc(d.model ? modelLabel(d.model) : t('bot.model.default'))}</span>${sym('s-updown')}</button></span>`;
   // Run from (T-0347): the command line that runs it from a terminal, and the phone (`/bot <name>`, its results there too).
   const tg = `<span class="bd-l">${t('bot.runFrom')}</span><span class="bd-v bd-from">${cliHtml(d.name)}<label class="bd-l" for="bd-tg">${t('bot.telegram')}</label><input class="switch" id="bd-tg" type="checkbox"${d.telegram ? ' checked' : ''}></span>`;
@@ -603,7 +608,7 @@ export function renderBotDialog() {
   root.innerHTML = `<div class="dlg-back" data-action="bot-dlg-close"></div>
   <div class="dlg bot-dlg" role="dialog" aria-modal="true" aria-labelledby="bdlg-t">
     ${dlgHead({ id: 'bdlg-t', title: d.fix ? `${d.name} · ${t('bot.fix')}` : isNew ? t('bot.new') : d.name, lead: tile(d.fix ? 's-sparkle' : 's-bot', 'acc'), close: 'bot-dlg-close' })}
-    <div class="pp-bd"><div class="bd-form">${tpls}${d.builder ? `${repo}${request}` : `${name}${repo}${job}${trigs}${perm}${model}${tg}`}</div>${err}</div>
+    <div class="pp-bd"><div class="bd-form">${tpls}${d.builder ? `${repo}${request}` : `${name}${repo}${job}${trigs}${pre}${perm}${model}${tg}`}</div>${err}</div>
     <footer class="pp-ft dlg-btns">${remove}<span class="gap"></span><button type="button" class="btn" data-action="bot-dlg-close">${t('cancel')}</button><button type="button" class="btn btn-primary" data-action="bot-save"${d.busy ? ' disabled' : ''}>${t(d.fix ? 'send' : isNew ? 'bot.create' : 'save')}</button></footer>
   </div>`;
   syncSegs(root);
@@ -733,7 +738,7 @@ export async function saveBot() {
   readFields();
   if (d.builder) return buildFromDialog(d);
   d.busy = true;
-  const input = { name: d.name, repo: d.repo, job: d.job, permission: d.permission, model: d.model || null, telegram: d.telegram, template: d.template, triggers: d.triggers };
+  const input = { name: d.name, repo: d.repo, job: d.job, permission: d.permission, model: d.model || null, precheck: d.precheck, telegram: d.telegram, template: d.template, triggers: d.triggers };
   const r = d.id ? await tryCall<Bot>('bot:update', d.id, input) : await tryCall<Bot>('bot:add', input);
   if (dlg !== d) return;
   d.busy = false;

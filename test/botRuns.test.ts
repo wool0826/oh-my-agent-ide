@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   botTabs, byteSize, filterRuns, filterTriggerRuns, isRunAt, numbered, outStamp, prunedOut, rollbackError, runAnalysis, runCounts, runKind, runResult, runSecs, shownTab, stateMark,
-  triggerCounts, turnMs, turnTasks, turnTime,
+  triggerCounts, triggerResult, turnMs, turnTasks, turnTime,
 } from '../src/shared/botRuns';
 import { analysesToday, type WatchRun } from '../src/shared/botWatch';
 import { tr, type Key } from '../src/shared/i18n';
@@ -74,9 +74,10 @@ test('botRuns: the out folder keeps the newest runs, each with its base, and las
   assert.deepEqual(prunedOut(files, 0), ['a.txt', 'a-base.txt', 'b.txt', 'c.txt', 'c-base.txt']);
 });
 
-test('botRuns: a bot with a script has four tabs, one with triggers only Overview and Runs; an unknown tab falls back to the overview', () => {
-  assert.deepEqual(botTabs({}), ['overview', 'runs']);
-  assert.deepEqual(botTabs({ watch }), ['overview', 'runs', 'script', 'tools']);
+test('botRuns: a bot with a script has every tab, one with triggers only Overview, Runs and Memory; an unknown tab falls back to the overview', () => {
+  assert.deepEqual(botTabs({}), ['overview', 'runs', 'memory']);
+  assert.deepEqual(botTabs({ watch }), ['overview', 'runs', 'script', 'tools', 'memory']);
+  assert.equal(shownTab({}, 'memory'), 'memory');
   assert.equal(shownTab({ watch }, 'runs'), 'runs');
   assert.equal(shownTab({}, 'runs'), 'runs');
   assert.equal(shownTab({}, 'tools'), 'overview');
@@ -150,4 +151,12 @@ test('botRuns: the tasks of a turn are the bot\'s tasks created while it ran, ol
   const tasks = [x('T-3', 'b', '2026-12-10T05:03:00.000Z'), x('T-1', 'b', '2026-12-10T05:01:00.000Z'), x('T-2', 'other', '2026-12-10T05:02:00.000Z'),
     x('T-0', 'b', '2026-12-10T04:59:59.000Z'), x('T-9', 'b', '2026-12-10T05:05:00.000Z')];
   assert.deepEqual(turnTasks(r, 'b', tasks).map((t) => t.id), ['T-1', 'T-3']);
+});
+
+test('botRuns: a run its precheck skipped is neither done nor failed, and shows under All only', () => {
+  const skipped = { ...turn('2026-12-10T06:00:00.000Z', '2026-12-10T06:00:00.000Z', false), chat: '', skipped: { exit: 1, tail: 'no failure' } };
+  const runs = [skipped, turn('2026-12-10T05:00:00.000Z', '2026-12-10T05:04:00.000Z'), turn('2026-12-10T04:00:00.000Z', '2026-12-10T04:01:00.000Z', false)];
+  assert.deepEqual(runs.map(triggerResult), ['skipped', 'done', 'failed']);
+  assert.deepEqual(triggerCounts(runs), { all: 3, done: 1, failed: 1, ask: 0 });
+  assert.deepEqual(filterTriggerRuns(runs, 'failed').map((r) => r.at.slice(11, 13)), ['04']);
 });

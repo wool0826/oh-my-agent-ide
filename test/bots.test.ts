@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BOT_TEMPLATES, NEW_BOT_WAYS, TEMPLATE_IDS, TEMPLATE_TILES, archivedBotMemoryFile, botAutoTitle, botCounts, botHolds, botHome, botRunFor, botRunHeld, botMemoryFile, botNameError, botNote,
-  botNotifies, botRecent, botState, botTaskModel, cleanBotModel, cleanBotName, defaultTrigger, findBot, foldSections, freeBotName, runNowPlan, taskBot, triggerRunPlan, templateTriggers, trigNext,
+  BOT_PERMISSIONS, PRECHECK_MAX, botNotifies, botRecent, botState, botTaskModel, cleanBotModel, cleanBotName, cleanPrecheck, precheckShell, precheckSkip, defaultTrigger, findBot, foldSections, freeBotName, runNowPlan, taskBot, triggerRunPlan, templateTriggers, trigNext,
 } from '../src/shared/bots';
 import { normalizeTrigger } from '../src/shared/automations';
 import type { Automation, Bot, Decision, Task } from '../src/shared/types';
@@ -324,4 +324,33 @@ test('bots: a trigger chip\'s menu says when a schedule switched on runs next, n
   assert.equal(trigNext({ enabled: false, nextRunAt: at }, { paused: false }), null);
   assert.equal(trigNext({ enabled: true, nextRunAt: at }, { paused: true }), null);
   assert.equal(trigNext({ enabled: true, nextRunAt: null }, { paused: false }), null);
+});
+
+test('bots: a precheck is one trimmed line up to its limit, and none when empty', () => {
+  assert.equal(cleanPrecheck('  gh run list --status failure\r\n --limit 1 '),'gh run list --status failure --limit 1');
+  assert.equal(cleanPrecheck('   '), null);
+  assert.equal(cleanPrecheck(undefined), null);
+  assert.equal(cleanPrecheck('x'.repeat(PRECHECK_MAX + 10))!.length, PRECHECK_MAX);
+});
+
+test('bots: a precheck runs in the platform shell', () => {
+  assert.deepEqual(precheckShell('exit 1', 'win32', undefined), { cmd: 'powershell.exe', args: ['-NoProfile', '-NonInteractive', '-Command', 'exit 1'] });
+  assert.deepEqual(precheckShell('exit 1', 'darwin', '/bin/zsh'), { cmd: '/bin/zsh', args: ['-lc', 'exit 1'] });
+  assert.deepEqual(precheckShell('exit 1', 'linux', undefined), { cmd: '/bin/sh', args: ['-lc', 'exit 1'] });
+});
+
+test('bots: a precheck that exits 0 lets the run go on; any other end skips it with its exit and last lines', () => {
+  const r = { exit: 0, timedOut: false, spawnError: null, stdout: 'ok', stderr: '' };
+  assert.equal(precheckSkip(r), null);
+  assert.deepEqual(precheckSkip({ ...r, exit: 1, stdout: 'a\n\nb\nc\n' }), { exit: 1, tail: 'b c' });
+  assert.deepEqual(precheckSkip({ ...r, exit: 2, stderr: 'boom' }), { exit: 2, tail: 'boom' });
+  assert.deepEqual(precheckSkip({ ...r, exit: null, timedOut: true }), { exit: null, tail: 'No end in 60 s.' });
+  assert.deepEqual(precheckSkip({ ...r, exit: null, spawnError: 'spawn sh ENOENT' }), { exit: null, tail: 'spawn sh ENOENT' });
+});
+
+test('bots: a report-only bot is a permission of its own, and the Dispatcher hears its tasks only read', () => {
+  assert.deepEqual(BOT_PERMISSIONS, ['auto', 'plan', 'report']);
+  const note = botNote({ name: 'ci', repo: 'web', job: 'Watch CI.', permission: 'report' }, '');
+  assert.match(note, /report only: its Workers read and report/);
+  assert.doesNotMatch(botNote({ name: 'ci', repo: 'web', job: 'Watch CI.', permission: 'auto' }, ''), /report only/);
 });
