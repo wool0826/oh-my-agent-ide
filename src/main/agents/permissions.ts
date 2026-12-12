@@ -7,6 +7,7 @@ import type { AskRule } from '../../shared/grants';
 import { readShell, shellOf, type ShellCmd } from '../../shared/shellWords';
 import { type AwayAct, type AwayMatch, awayLock } from '../../shared/awayMode';
 import { botToolGate, type AllowedTools } from '../../shared/botMcp';
+import { readOnlyGate } from '../../shared/readOnly';
 
 /** Branches a push should not reach without a PR. */
 const PROTECTED = /^(?:refs\/heads\/)?(main|master|develop|release\/[\w.-]+)$/;
@@ -251,6 +252,23 @@ export function botToolHook(allowed: () => AllowedTools | null): HookCallbackMat
     hooks: [async (input) => {
       if (input.hook_event_name !== 'PreToolUse' || !input.tool_name.startsWith('mcp__bot-')) return {};
       const gate = botToolGate(input.tool_name, allowed());
+      if (!gate) return {};
+      return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: gate.deny } };
+    }],
+  };
+}
+
+/**
+ * A report-only task's tools (T-0345, shared/readOnly.ts): anything but a read is refused before the permission mode is
+ * applied, so no mode, grant or Away rule lets a write through. `task`: the Worker's current one, read per call.
+ */
+export function readOnlyHook(task: () => { readOnly: boolean; botRead: AllowedTools | null }): HookCallbackMatcher {
+  return {
+    hooks: [async (input) => {
+      if (input.hook_event_name !== 'PreToolUse') return {};
+      const t = task();
+      if (!t.readOnly) return {};
+      const gate = readOnlyGate(input.tool_name, input.tool_input as Record<string, unknown>, t.botRead);
       if (!gate) return {};
       return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: gate.deny } };
     }],

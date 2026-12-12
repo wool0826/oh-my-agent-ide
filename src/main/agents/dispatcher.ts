@@ -241,7 +241,13 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
   // A bot with MCP servers (T-0344): its tasks run on Claude, the only agent its servers and their approvals are given to.
   const botMcp = a.role !== 'bot-builder' && a.bot_id ? botWatch.hasServers(a.bot_id) : false;
   if (botMcp && !named && providerOf(model, models) === 'chatgpt') model = claudeHelperModel();
+  // A bot set to Report only (T-0345): its task may only read, which only a Claude session's hooks enforce.
+  const readOnly = a.role !== 'bot-builder' && a.bot_id ? bots.get(a.bot_id)?.permission === 'report' : false;
+  if (readOnly && !named && providerOf(model, models) === 'chatgpt') model = claudeHelperModel();
   const runs = named?.model ?? model;
+  if (readOnly && providerOf(runs, models) === 'chatgpt') {
+    throw new Error(`${named!.id} runs ${modelLabel(runs)}, a Codex model, which cannot be held to reading only. The bot is report only: leave out worker_id or pick a Worker on a Claude model.`);
+  }
   if (planFirst && !plansFirst(runs, cachedModels().models)) {
     throw new Error(`${named ? `${named.id} runs` : 'The task would run on'} ${modelLabel(runs)}, a Codex model, which has no read-only plan step, so it cannot plan first. Pick a Claude model${named ? ' or another Worker' : ''}, or leave out plan_first.`);
   }
@@ -260,14 +266,17 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
     ? taskSkills({ picked: a.picked_skills, repoDefaults: cleanRepoSkills(store.repo(repoName ?? '')?.skills, own), dispatcher: a.skills }, skillKnown(listSkills()))
     : { skills: [], suggested: [] };
   const task: Task = {
-    id: store.nextTaskId(), title: a.title, prompt: a.role === 'bot-builder' ? withBuilderRules(a.prompt) : a.prompt, kind: a.kind,
+    // A report-only task makes no change, so it gets no branch and no PR.
+    id: store.nextTaskId(), title: a.title, prompt: a.role === 'bot-builder' ? withBuilderRules(a.prompt) : a.prompt, kind: readOnly ? 'other' : a.kind,
     repo: a.repo ? store.repo(a.repo)?.name ?? null : null,
     workerId: null, status: 'queued', branch: null, prUrl: null, prState: null, summary: null, files: [],
     createdAt: nowIso(), updatedAt: nowIso(), startedAt: null, finishedAt: null, reviewSyncedAt: null, seenCommentIds: [],
     afterTaskId: after, mergedAt: null,
     history: firstMarks('queued', nowIso()),
     effort: s.effortPerTask && a.effort ? a.effort : null,
-    planFirst,
+    // A report-only task has nothing to plan: it changes nothing.
+    planFirst: planFirst && !readOnly,
+    ...(readOnly ? { readOnly: true as const } : {}),
     ...(pin ? { account: pin.ok.id } : {}),
     ...(a.bot_id && bots.get(a.bot_id) ? { botId: a.bot_id } : {}),
     ...(a.role === 'bot-builder' ? { role: 'bot-builder' as const } : {}),

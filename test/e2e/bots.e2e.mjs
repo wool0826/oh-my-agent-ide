@@ -233,6 +233,74 @@ flow('a bot\'s trigger hands work to a Worker as the bot, its card is in Needs y
   await app.until("document.querySelector('#bh-tabs [data-v=\"runs\"] small')?.textContent === '2' && document.querySelectorAll('#bh-tab-runs .bt-turns .bt-row').length === 2", 'the rerun in the table');
 });
 
+flow('a Report only bot\'s task reads and reports: its Worker\'s writes are refused, its reads run, and it has no branch (T-0345)', { repos: ['demo'] }, async (app) => {
+  // The dialog keeps Report only and a precheck, and its settings open with both.
+  await app.evaluate("await window.ide.call('bot:add', { name: 'triage', repo: 'demo', job: 'Look.', permission: 'auto', telegram: false, triggers: [] }); return 1;");
+  await app.click('#views [data-v="bots"]');
+  await app.until("document.querySelector('#bh-name')?.textContent === 'triage'", 'the bot home');
+  await app.click('#bots-main [data-action="bot-edit"]');
+  await app.until("!!document.querySelector('#dlg #bd-pre') && [...document.querySelectorAll('#dlg [data-segc=\"bd-perm\"]')].map((b) => b.dataset.v).join() === 'auto,plan,report'", 'the settings with three permissions and a precheck');
+  await app.click('#dlg [data-segc="bd-perm"][data-v="report"]');
+  await app.evaluate(set('#bd-pre', '  gh pr list\n --state open  '));
+  await app.click('#dlg [data-action="bot-save"]');
+  await app.until("document.getElementById('dlg').hidden", 'the dialog closed');
+  let bot = (await state(app)).bots[0];
+  assert.deepEqual([bot.permission, bot.precheck], ['report', 'gh pr list --state open']);
+  await app.until("/· Report only$/.test(document.querySelector('#bots-main .bh-head small')?.textContent ?? '')", 'Report only on its home');
+  await app.click('#bots-main [data-action="bot-edit"]');
+  await app.until("document.getElementById('bd-pre')?.value === 'gh pr list --state open' && document.getElementById('bd-perm')?.value === 'report'", 'the settings with both');
+  await app.key('Escape', 'Escape', 27, 0);
+  await app.until("document.getElementById('dlg').hidden", 'the dialog closed');
+
+  // Its task: writes refused in git, files and an unknown tool; reads run.
+  const job = 'Report.\n@fake task demo Report the failures\n@@fake permission git commit -m x\n@@fake mcp Edit\n@@fake permission echo hi > note.txt\n@@fake permission git status\n@@fake result Two failures.';
+  await app.evaluate(`await window.ide.call('bot:update', ${JSON.stringify(bot.id)}, { name: 'triage', repo: 'demo', job: ${JSON.stringify(job)}, permission: 'report', telegram: false, precheck: '', triggers: [{ trigger: { kind: 'daily', time: '09:00', weekdays: false }, prompt: 'Report.', maxPerDay: null }] }); return 1;`);
+  bot = (await state(app)).bots[0];
+  assert.equal(bot.precheck ?? null, null);
+  await app.evaluate(`await window.ide.call('bot:run', ${JSON.stringify(bot.id)}); return 1;`);
+  // The writes are refused with no card; the read asks as any command does.
+  await app.until("window.ide.call('state').then((s) => s.decisions.some((d) => d.status === 'pending' && d.source === 'permission'))", 'the card for the read');
+  const cards = (await state(app)).decisions.filter((d) => d.source === 'permission');
+  assert.equal(cards.length, 1);
+  assert.match(JSON.stringify(cards[0]), /git status/);
+  await app.evaluate(`await window.ide.call('decision:answer', ${JSON.stringify(cards[0].id)}, 'allow'); return 1;`);
+  await app.until(`window.ide.call('state').then((s) => s.tasks.some((x) => x.botId === ${JSON.stringify(bot.id)} && x.status === 'done'))`, 'the report task done');
+  const s = await state(app);
+  const task = s.tasks.find((x) => x.botId === bot.id);
+  assert.deepEqual([task.readOnly, task.kind, task.planFirst, task.branch ?? null], [true, 'other', false, null]);
+  const log = await app.workerLog(task.workerId);
+  assert.match(log, /Not allowed: git commit -m x/);
+  assert.match(log, /Not allowed: Edit/);
+  assert.match(log, /Not allowed: echo hi > note\.txt/);
+  assert.match(log, /Ran: git status/);
+});
+
+flow('a bot\'s precheck that fails skips its scheduled run with a Skipped row and no turn; one that passes lets it run (T-0345)', { repos: ['demo'] }, async (app) => {
+  const job = 'Look.\n@fake task demo Look at CI\n@@fake result Done.';
+  const input = (precheck) => `{ name: 'ci-watch', repo: 'demo', job: ${JSON.stringify(job)}, permission: 'auto', telegram: false, precheck: ${JSON.stringify(precheck)}, triggers: [{ trigger: { kind: 'daily', time: '09:00', weekdays: false }, prompt: 'Look at CI.', maxPerDay: null }] }`;
+  await app.evaluate(`await window.ide.call('bot:add', ${input('exit 3')}); return 1;`);
+  const bot = (await state(app)).bots[0];
+  const turns = async () => (await state(app)).chat.filter((c) => c.kind === 'user').length;
+  const before = await turns();
+  await app.evaluate("await window.ide.call('e2e:clock', 86_400_000 + 60_000); return 1;");
+  await app.until("window.ide.call('state').then((s) => s.bots[0].runs?.[0]?.skipped?.exit === 3)", 'a skipped run with its exit');
+  assert.equal(await turns(), before);
+  assert.equal((await state(app)).tasks.length, 0);
+  // Its Runs: a Skipped row, counted with neither Done nor Failed.
+  await app.click('#views [data-v="bots"]');
+  await app.until("/· Skipped$/.test(document.querySelector('#bots-main .bh-trigs .bh-last')?.textContent ?? '')", 'the last run chip Skipped');
+  await app.click('#bots-main .bh-last');
+  await app.until("document.querySelector('#bh-tabs [aria-selected=\"true\"]')?.dataset.v === 'runs' && document.querySelectorAll('#bh-tab-runs .bt-turns .bt-row').length === 1", 'the Runs table');
+  await app.until("document.querySelector('#bh-tab-runs .bt-turns .bt-row > [role=cell]:nth-child(3)')?.textContent.trim() === 'Skipped · exit 3'", 'the Skipped row');
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#bh-tab-runs .bt-bar [data-action=\"bot-runs-f\"]')].map((b) => b.dataset.v + b.querySelector('small').textContent);"), ['all1', 'done0', 'failed0']);
+
+  // A precheck that passes lets the next scheduled run go on.
+  await app.evaluate(`await window.ide.call('bot:update', ${JSON.stringify(bot.id)}, ${input('exit 0')}); return 1;`);
+  await app.evaluate("await window.ide.call('e2e:clock', 2 * 86_400_000 + 60_000); return 1;");
+  await app.until(`window.ide.call('state').then((s) => s.tasks.some((x) => x.botId === ${JSON.stringify(bot.id)} && x.title === 'Look at CI'))`, 'the run after a passing precheck');
+  assert.equal((await state(app)).bots[0].runs.filter((r) => r.skipped).length, 1);
+});
+
 const account = { id: 'a', label: 'Team A', kind: 'token', plan: 'team', provider: 'claude', tokenEnc: '', planLabel: null, windowMins: null, usageSource: 'probe',
   limitedUntil: null, lastAssignedAt: null, lastError: null, usageBackoffUntil: null, usageUpdatedAt: null, fiveHour: null, sevenDay: null };
 

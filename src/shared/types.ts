@@ -181,6 +181,8 @@ export interface Task {
   /** The Worker plans in read-only mode first; the user approves the plan in the decision inbox. */
   planFirst?: boolean;
   planApproved?: boolean;
+  /** The task of a bot set to Report only (T-0345, shared/readOnly.ts): its Worker may only read; kept as it was made. */
+  readOnly?: true;
   /** The plan as the user approved it; unset before T-0307 and on tasks without a plan. */
   plan?: ApprovedPlan | null;
   /** Skills the Worker is told to use (shared/skills.ts): the user's picks, the repository's defaults, the Dispatcher's. */
@@ -766,8 +768,11 @@ export interface Automation {
   botId?: string;
 }
 
-/** How a bot's tasks run: the Workers' own modes. auto: as any task; plan: the Worker plans first and the user approves. */
-export type BotPermission = 'auto' | 'plan';
+/**
+ * How a bot's tasks run: the Workers' own modes. auto: as any task; plan: the Worker plans first and the user approves;
+ * report: the Worker only reads and reports (T-0345, Task.readOnly).
+ */
+export type BotPermission = 'auto' | 'plan' | 'report';
 
 /** The templates a new bot can start from (shared/bots.ts BOT_TEMPLATES); 'custom' starts empty. */
 export type BotTemplateId = 'ciWatch' | 'prReview' | 'release' | 'issueTriage' | 'deps' | 'security' | 'docs' | 'stalePrs' | 'digest' | 'custom';
@@ -787,6 +792,8 @@ export interface Bot {
   permission: BotPermission;
   /** The model its tasks run on (T-0341); unset or null: the Worker model of the settings. */
   model?: string | null;
+  /** A shell command run before each scheduled or event run (T-0345): a run whose precheck fails is skipped. */
+  precheck?: string | null;
   /** Its runs' results go to the phone (when Telegram is connected). */
   telegram: boolean;
   /** Paused: its triggers do not fire. */
@@ -811,6 +818,11 @@ export interface BotRun {
   chat: string;
   /** The turn ended well (not stopped, not an error). */
   ok: boolean;
+  /**
+   * Its precheck failed (T-0345), so no turn ran: its exit (null when it timed out or did not start) and its last
+   * lines. `ok` is false and `chat` empty.
+   */
+  skipped?: { exit: number | null; tail: string };
 }
 
 /** Bots whose run waits for a usage limit to reset or for an account to be switched on (T-0339), and until when. */

@@ -9,7 +9,7 @@ import { SETTING_BOXES, isDefaultSetting, manifestValue, runRows, runValue, sett
 import { serverKind, serverSecrets, serverTools, type McpServerDef, type McpStatus } from '../../shared/botMcp';
 import {
   RUN_FILTERS, TRIGGER_FILTERS, botTabs, byteSize, filterRuns, filterTriggerRuns, numbered, runAnalysis, runCounts, runKind, runResult, runSecs, shownTab,
-  triggerCounts, turnMs, turnTasks, turnTime,
+  triggerCounts, triggerResult, turnMs, turnTasks, turnTime,
   type BotTab, type RunFilter, type RunOutput, type RunResult, type ScriptError, type ScriptView, type TriggerFilter,
 } from '../../shared/botRuns';
 import { botAutos, botMemoryFile } from '../../shared/bots';
@@ -207,6 +207,15 @@ function taskLink(id: string): string {
   return `<a tabindex="0" role="link" class="bt-link" ${open} data-tip="${esc(task.title)}">${esc(task.id)}</a>`;
 }
 
+/** A trigger run's result: done, failed, or skipped by its precheck (T-0345) with its exit and last lines as the tip. */
+function resultCell(r: BotRun): string {
+  const res = triggerResult(r);
+  if (res !== 'skipped') return `<span role="cell" class="bt-res"><span class="bdot k-${res === 'done' ? 'done' : 'err'}" aria-hidden="true"></span>${esc(t(`bot.last.${res}`))}</span>`;
+  const exit = r.skipped?.exit;
+  const word = `${t('bot.last.skipped')}${exit !== null && exit !== undefined ? ` · ${t('bot.runs.exit', { n: exit })}` : ''}`;
+  return `<span role="cell" class="bt-res"${r.skipped?.tail ? ` data-tip="${esc(r.skipped.tail)}"` : ''}><span class="bdot off" aria-hidden="true"></span>${esc(word)}</span>`;
+}
+
 /**
  * A trigger bot's Runs (T-0343): its triggers' turns, newest first, with the trigger, how it ended, how long it took, the
  * tasks it made and a Rerun of that trigger; a filter, and when its triggers run next.
@@ -229,8 +238,8 @@ function turnsHtml(bot: Bot, next: string | null): string {
     const task = tasks.length ? `${taskLink(tasks[0].id)}${tasks.length > 1 ? `<small class="bt-dim"> +${tasks.length - 1}</small>` : ''}` : '<span class="bt-dim">—</span>';
     const again = a ? iconBtn('bot-rerun', 's-refresh', t('bot.runs.rerun'), ` data-id="${esc(bot.id)}" data-v="${esc(a.id)}"`) : '';
     return `<div role="row" class="bt-row">
-      <span role="cell"><a tabindex="0" role="link" class="bt-link" data-action="open-chat" data-id="${esc(r.chat)}" data-tip="${esc(fullClock(r.at))}">${esc(clock(r.at))}</a></span><span role="cell" class="bt-res">${trig}</span>
-      <span role="cell" class="bt-res"><span class="bdot k-${r.ok ? 'done' : 'err'}" aria-hidden="true"></span>${esc(t(r.ok ? 'bot.last.done' : 'bot.last.failed'))}</span>
+      <span role="cell">${r.chat ? `<a tabindex="0" role="link" class="bt-link" data-action="open-chat" data-id="${esc(r.chat)}" data-tip="${esc(fullClock(r.at))}">${esc(clock(r.at))}</a>` : `<span data-tip="${esc(fullClock(r.at))}">${esc(clock(r.at))}</span>`}</span><span role="cell" class="bt-res">${trig}</span>
+      ${resultCell(r)}
       <span role="cell" class="bt-num">${turnTime(turnMs(r))}</span><span role="cell">${task}</span><span role="cell">${again}</span></div>`;
   }).join('');
   return `${bar}<div class="bt-tbl bt-turns" role="table" aria-label="${esc(t('bot.tab.runs'))}"><div role="row" class="bt-th">${head}</div>${rows || `<div class="bh-none">${esc(t('none'))}</div>`}</div>`;
