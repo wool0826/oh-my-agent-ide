@@ -4,7 +4,8 @@
 // Rules are in shared/botRuns.ts; main/botWatch.ts keeps the runs and versions, main/bots.ts a trigger bot's turns.
 
 import { analysesToday, type WatchRun } from '../../shared/botWatch';
-import { SETTING_BOXES, isDefaultSetting, manifestValue, settingLabel, shownValue, type ProposalKey } from '../../shared/botBuild';
+import { SETTING_BOXES, isDefaultSetting, manifestValue, runRows, runValue, settingLabel, shownValue, type ProposalKey } from '../../shared/botBuild';
+import { serverKind, serverSecrets, serverTools, type McpServerDef, type McpStatus } from '../../shared/botMcp';
 import {
   RUN_FILTERS, TRIGGER_FILTERS, botTabs, byteSize, filterRuns, filterTriggerRuns, numbered, runAnalysis, runCounts, runKind, runResult, runSecs, shownTab,
   triggerCounts, turnMs, turnTasks, turnTime,
@@ -99,6 +100,10 @@ export function knownMax(b: Bot): number | null {
 const scriptLoaded = (b: Bot) => load(scriptOf, b.id, `${b.watch!.version}|${b.watch!.sha256}|${b.watch!.blocked}|${secretsRev}`, () => tryCall<ScriptView | ScriptError | null>('bot:script', b.id));
 const scriptFor = (b: Bot) => { const e = scriptLoaded(b); return e.error ? undefined : e.v; };
 let clisRev = 0;
+/** Bots whose MCP servers are being listed now (Refresh), and the versions listed once by themselves (T-0344). */
+const mcpBusy = new Set<string>();
+const mcpAsked = new Set<string>();
+const MCP_TONE: Record<McpStatus, string> = { connected: 'success', signin: 'warning', unreachable: 'danger' };
 const clisLoaded = (b: Bot) => load(clisOf, b.id, `${b.watch!.version}|${b.watch!.sha256}|${clisRev}`, () => tryCall<{ name: string; found: boolean }[]>('bot:clis', b.id));
 
 const clock = (at: string) => clockText(at, { locale: locale() });
@@ -284,14 +289,19 @@ function scriptHtml(bot: Bot): string {
     ? `<span class="pill" data-tone="warning">${sym('s-lock')}v${v.version} · ${esc(t('bot.st.approval'))}</span>`
     : `<span class="pill" data-tone="success">${sym('s-check')}v${v.version} · ${esc(t('bot.approved'))}</span>`;
   const trial = `<button type="button" class="btn btn-sm" data-action="bot-trial" data-id="${esc(bot.id)}"${s.trial === 'running' || w.blocked ? ' disabled' : ''}>${sym('s-play')}<span>${esc(t('bot.trial'))}</span></button>`;
-  const bar = `<div class="bt-bar">${pill}${v.at ? kv(t('bot.approvedAt'), clock(v.at), fullClock(v.at)) : ''}<span class="gap"></span>${trial}${fix}</div>`;
+  // The watch's source (T-0344): a new version changes it, so the other one is not a choice here.
+  const src = (k: 'script' | 'mcp') => { const on = !!v.manifest.mcp === (k === 'mcp'); return `<button type="button" role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}"${on ? '' : ' disabled'}>${esc(t(`bot.src.${k}`))}</button>`; };
+  const source = `<span class="seg seg-s" role="radiogroup" aria-label="${esc(t('bot.src'))}">${src('script')}${src('mcp')}</span>`;
+  const bar = `<div class="bt-bar">${source}${pill}${v.at ? kv(t('bot.approvedAt'), clock(v.at), fullClock(v.at)) : ''}<span class="gap"></span>${trial}${fix}</div>`;
 
   const vers = versHtml(bot, v, s, true);
   const left = `<div class="bt-col">${panel('vers', t('bot.versions'), String(v.versions.length), `<div class="bt-list">${vers}</div>`)}</div>`;
   // Run and Analysis (T-0343); a value bot.json left out is dimmed.
-  const box = (id: keyof typeof SETTING_BOXES, title: string) => panel(`set-${id}`, title, '', `<div class="kv bt-kvs">${SETTING_BOXES[id].map((k: ProposalKey) =>
-    `<span>${esc(settingLabel(t, k))}</span><span${isDefaultSetting(v.manifest, k) ? ' class="bt-dim"' : ''}>${esc(shownValue(t, k, manifestValue(v.manifest, k)))}</span>`).join('')}</div>`);
-  const settings = `<div class="bt-col">${box('run', t('bot.set.run'))}${box('analysis', t('bot.set.analysis'))}</div>`;
+  const row = (k: string, dim: boolean, value: string) => `<span>${esc(settingLabel(t, k))}</span><span${dim ? ' class="bt-dim"' : ''}>${esc(shownValue(t, k, value))}</span>`;
+  // An MCP watch's Run box names its server, tool and arguments in place of the script and runtime (T-0344).
+  const run = panel('set-run', t('bot.set.run'), '', `<div class="kv bt-kvs">${runRows(v.manifest).map((k) => row(k, isDefaultSetting(v.manifest, k), runValue(v.manifest, k))).join('')}</div>`);
+  const analysis = panel('set-analysis', t('bot.set.analysis'), '', `<div class="kv bt-kvs">${SETTING_BOXES.analysis.map((k: ProposalKey) => row(k, isDefaultSetting(v.manifest, k), manifestValue(v.manifest, k))).join('')}</div>`);
+  const settings = `<div class="bt-col">${run}${analysis}</div>`;
   return `${bar}${s.trial && (s.trial === 'running' || s.trialV === v.version) ? trialHtml(s.trial) : ''}<div class="bt-grid">${left}${settings}</div>${filesHtml(bot, v, s)}`;
 }
 
@@ -340,11 +350,50 @@ function toolsHtml(bot: Bot): string {
     return `<div class="bt-li"><code>${esc(x.name)}</code>${value}<span class="gap"></span>${edit}${clear}</div>`;
   }).join('');
   const sec = panel('secs', t('bot.k.secrets'), v.secrets.length ? `${setN} / ${v.secrets.length}` : '', v.secrets.length ? `<div class="bt-list">${secs}</div>` : none);
-  return `<div class="bt-grid"><div class="bt-col">${cli}${env}</div><div class="bt-col">${sec}</div></div>`;
+  const servers = Object.entries(m.mcpServers ?? {});
+  if (!servers.length) return `<div class="bt-grid"><div class="bt-col">${cli}${env}</div><div class="bt-col">${sec}</div></div>`;
+  return `<div class="bt-grid"><div class="bt-col">${cli}${env}${sec}</div><div class="bt-col">${mcpHtml(bot, servers, new Set(v.secrets.filter((x) => x.set).map((x) => x.name)))}</div></div>`;
 }
 
-function panel(id: string, title: string, count: string, body: string): string {
-  return `<section class="bt-box" aria-labelledby="bt-${id}"><h3 id="bt-${id}"><span>${esc(title)}</span>${count ? `<small>${esc(count)}</small>` : ''}</h3>${body}</section>`;
+/**
+ * The bot's MCP servers (T-0344): each one's status, and a box per listed server with a switch for each of its tools.
+ * A version whose servers were never listed is listed once by itself.
+ */
+function mcpHtml(bot: Bot, servers: [string, McpServerDef][], set: ReadonlySet<string>): string {
+  const w = bot.watch!;
+  const id = esc(bot.id);
+  const busy = mcpBusy.has(bot.id);
+  const key = `${bot.id}|${w.version}`;
+  if (!busy && !mcpAsked.has(key) && servers.some(([n]) => !w.mcp?.[n])) {
+    mcpAsked.add(key);
+    queueMicrotask(() => { void refreshMcp(bot.id); });
+  }
+  const rows = servers.map(([name, def]) => {
+    const seen = w.mcp?.[name];
+    const secrets = serverSecrets(def);
+    const missing = secrets.filter((n) => !set.has(n));
+    const status: McpStatus | undefined = missing.length ? 'signin' : seen?.status;
+    const sub = status === 'connected' ? t('bot.mcp.tools', { n: seen!.tools.length }) : t(`bot.mcp.${serverKind(def)}`);
+    const tip = !missing.length && seen?.error ? ` data-tip="${esc(seen.error)}"` : '';
+    const pill = busy || !status ? '<span class="bt-dim" aria-busy="true">…</span>' : `<span class="pill" data-tone="${MCP_TONE[status]}"${tip}>${esc(t(`bot.mcp.${status}`))}</span>`;
+    const act = busy || !status || status === 'connected' ? ''
+      : status === 'signin' && secrets.length ? iconBtn('bot-secret-go', 's-key', t('bot.mcp.signIn'), ` data-id="${id}" data-v="${esc(missing[0] ?? secrets[0])}"`)
+        : iconBtn('bot-mcp-refresh', 's-refresh', t('bot.mcp.refresh'), ` data-id="${id}" data-v="${esc(name)}"`);
+    return `<div class="bt-li">${sym('s-cpu')}<b>${esc(name)}</b><small>${esc(sub)}</small><span class="gap"></span>${pill}${act}</div>`;
+  }).join('');
+  const head = `${iconBtn('bot-mcp-refresh', 's-refresh', t('bot.mcp.refresh'), ` data-id="${id}"${busy ? ' disabled' : ''}`)}${iconBtn('bot-fix', 's-plus', t('bot.mcp.add'), ` data-id="${id}"`)}`;
+  const boxes = servers.map(([name, def]) => {
+    const tools = serverTools(def, w.mcp?.[name]?.tools, w.mcpTools?.[name]);
+    if (!tools.length) return '';
+    const list = tools.map((x) => `<div class="bt-li"><code>${esc(x.name)}</code><span class="pill"${x.read ? '' : ' data-tone="warning"'}>${esc(t(x.read ? 'bot.mcp.read' : 'bot.mcp.write'))}</span><span class="gap"></span>`
+      + `<input class="switch" type="checkbox" data-change="bot-mcp-tool" data-id="${id}" data-v="${esc(name)}" data-tool="${esc(x.name)}" aria-label="${esc(`${name} · ${x.name}`)}"${x.on ? ' checked' : ''}></div>`).join('');
+    return panel(`mcp-${name}`, t('bot.tools.of', { name }), `${tools.filter((x) => x.on).length} / ${tools.length}`, `<div class="bt-list">${list}</div>`);
+  }).join('');
+  return `${panel('mcp', t('bot.tools.mcp'), String(servers.length), `<div class="bt-list">${rows}</div>`, head)}${boxes}`;
+}
+
+function panel(id: string, title: string, count: string, body: string, tools = ''): string {
+  return `<section class="bt-box" aria-labelledby="bt-${id}"><h3 id="bt-${id}"><span>${esc(title)}</span>${count ? `<small>${esc(count)}</small>` : ''}${tools ? `<span class="gap"></span>${tools}` : ''}</h3>${body}</section>`;
 }
 
 /** The kept versions: the one in use, and a rollback (and, with the files in use readable, a compare) for each other. */
@@ -426,6 +475,24 @@ export function checkClis(id: string) {
   clisOf.delete(id);
   clisRev++;
   redraw();
+}
+
+/** Refresh (T-0344): the bot's MCP servers listed again, one or all; their statuses come back with the state. */
+export async function refreshMcp(id: string, server?: string) {
+  if (mcpBusy.has(id)) return;
+  mcpBusy.add(id);
+  redraw();
+  const r = await tryCall('bot:mcp', id, server ?? null);
+  mcpBusy.delete(id);
+  if (!r.ok) toast(r.error, true);
+  redraw();
+}
+
+/** A tool's switch in the Tools tab (T-0344). */
+export async function setMcpTool(id: string, server: string | undefined, tool: string | undefined, on: boolean) {
+  if (!server || !tool) return;
+  const r = await tryCall('bot:mcpTool', id, server, tool, on);
+  if (!r.ok) { toast(r.error, true); redraw(); }
 }
 
 /** A trigger's run once more, from a trigger bot's Runs (T-0343). */

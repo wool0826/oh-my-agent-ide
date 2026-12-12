@@ -10,13 +10,18 @@ import { t } from './i18n';
 import { findPwsh } from './shell';
 import { ghEnv } from './repos';
 import { botMemory } from './memory';
-import { missingClis, runScript, stopScripts } from './botRunner';
+import { missingClis, runScript, stopScripts, type ScriptRun } from './botRunner';
+import { callTool, listServer } from './botMcp';
 import { botNote } from '../shared/bots';
 import {
   AT_ONCE, EVERY_MIN, FAILS_ERROR, analysisGate, analysisPrompt, checkManifest, countAnalysis, dueWatches, flagged, lineDiff, nextWatchRun, normalizeOutput,
   missingSecrets, runtimeCommand, scriptEnv, scrubSecrets, shouldAnalyze, trimRuns, watchNote, type BotManifest, type WatchRun,
 } from '../shared/botWatch';
 import { diffCount, fileDiff } from '../shared/botBuild';
+import {
+  MCP_SERVER_NAME, MCP_TOOL_NAME, mcpToolNames, resolveServer, sameEndpoint, serverSecrets, serverTools, sessionName, toolAllowed,
+  type AllowedTools, type McpSeen, type ResolvedServer,
+} from '../shared/botMcp';
 import { isRunAt, outStamp, prunedOut, rollbackError, type RunOutput, type ScriptError, type ScriptView } from '../shared/botRuns';
 import { writeLines } from './stateFiles';
 import type { Bot, BotWatch } from '../shared/types';
@@ -60,11 +65,15 @@ function readPackage(dir: string): Package | { error: string } {
   try { raw = JSON.parse(json.toString('utf8').replace(/^\uFEFF/, '')); } catch (e) { return { error: `${MANIFEST}: ${(e as Error).message}` }; }
   const m = checkManifest(raw);
   if ('error' in m) return m;
-  let script: Buffer;
-  try { script = fs.readFileSync(path.join(dir, m.manifest.script)); } catch { return { error: `script: ${m.manifest.script} is missing` }; }
+  const files: [string, Buffer][] = [[MANIFEST, json]];
+  // A watch whose source is an MCP tool has no script: what it calls is in bot.json (T-0344).
+  if (!m.manifest.mcp) {
+    try { files.push([m.manifest.script, fs.readFileSync(path.join(dir, m.manifest.script))]); } catch { return { error: `script: ${m.manifest.script} is missing` }; }
+  }
   let guide = Buffer.alloc(0);
   try { guide = fs.readFileSync(path.join(dir, GUIDE)); } catch { /* the guide is optional */ }
-  return { files: [[MANIFEST, json], [m.manifest.script, script], [GUIDE, guide]], manifest: m.manifest, guide: guide.toString('utf8') };
+  files.push([GUIDE, guide]);
+  return { files, manifest: m.manifest, guide: guide.toString('utf8') };
 }
 
 /**
@@ -112,6 +121,8 @@ class BotWatches {
   /** Removed bots whose run was still going: their folder is set aside when it ends (forget). */
   private retired = new Map<string, string>();
   private hooks: WatchHooks | null = null;
+  /** Listing a bot's MCP servers now (refreshMcp): a second Refresh waits for the same one. */
+  private listing = new Map<string, Promise<void>>();
 
   root() { return path.join(paths().home, 'bots'); }
   private dir(name: string) { return path.join(this.root(), name); }
@@ -182,6 +193,7 @@ class BotWatches {
     if (!b) throw new Error(t('err.noItem'));
     const pkg = readPackage(dir);
     if ('error' in pkg) throw new Error(pkg.error);
+    const before = b.watch ? this.approved(id)?.manifest.mcpServers ?? {} : {};
     const versions = this.versions(b.name);
     const version = (versions.at(-1) ?? 0) + 1;
     const to = this.verDir(b.name, version);
@@ -199,10 +211,17 @@ class BotWatches {
     approved[String(version)] = { sha256, at };
     writeLines(path.join(this.dir(b.name), APPROVED), [JSON.stringify(approved, null, 2)]);
     b.watch = { ...b.watch, version, sha256, nextRunAt: at, baseHash: null, fails: 0, blocked: false, pending: false };
+    // A server that now starts another program or address is a new one: its switches and what it listed go (T-0344).
+    const same = (n: string) => !!before[n] && !!pkg.manifest.mcpServers[n] && sameEndpoint(before[n], pkg.manifest.mcpServers[n]);
+    const keep = <T>(o: Record<string, T> | undefined) => Object.fromEntries(Object.entries(o ?? {}).filter(([n]) => same(n)));
+    b.watch.mcp = keep(b.watch.mcp);
+    b.watch.mcpTools = keep(b.watch.mcpTools);
     this.syncMissing(b, pkg.manifest.secrets);
     store.changed();
     // After the caller is done with the bot (a new one gets its id on the card first).
     setImmediate(() => this.tick());
+    // Its servers' tools are listed now, so their switches show and its tasks can use them.
+    if (Object.keys(pkg.manifest.mcpServers).length) setImmediate(() => { void this.refreshMcp(id).catch((e) => log.warn('bot MCP servers not listed', b.name, (e as Error).message)); });
     return b.watch;
   }
 
@@ -248,6 +267,95 @@ class BotWatches {
     if ('error' in d) throw new Error(d.error);
     const missing = new Set(missingClis(d.manifest.requires, process.env));
     return d.manifest.requires.map((name) => ({ name, found: !missing.has(name) }));
+  }
+
+  /** The bot and its version in use while its files are still the ones approved; null otherwise (nothing of it may start). */
+  private verified(id: string): { b: Bot; w: BotWatch; manifest: BotManifest } | null {
+    const b = (store.data.bots ?? []).find((x) => x.id === id);
+    const w = b?.watch;
+    if (!b || !w || w.blocked) return null;
+    const dir = this.verDir(b.name, w.version);
+    const pkg = readPackage(dir);
+    if ('error' in pkg) return null;
+    try { if (folderDigest(dir) !== w.sha256) return null; } catch { return null; }
+    return { b, w, manifest: pkg.manifest };
+  }
+
+  /**
+   * Lists the MCP servers of the version in use again (T-0344, the Tools tab's Refresh, and after an install): each
+   * one's status and tools are kept in its watch. A server with a secret that has no value is not started: it needs
+   * sign-in. `only`: that server alone.
+   */
+  refreshMcp(id: string, only?: string): Promise<void> {
+    const key = `${id} ${only ?? ''}`;
+    const going = this.listing.get(key);
+    if (going) return going;
+    const p = this.listMcp(id, only).finally(() => this.listing.delete(key));
+    this.listing.set(key, p);
+    return p;
+  }
+
+  private async listMcp(id: string, only?: string) {
+    const b = (store.data.bots ?? []).find((x) => x.id === id);
+    if (!b?.watch) throw new Error(t('err.noItem'));
+    const v = this.verified(id);
+    if (!v) throw new Error(t('bot.err.changed', { v: b.watch.version }));
+    const m = v.manifest;
+    const values = this.storedValues(id, m.secrets);
+    const cwd = path.join(this.dir(b.name), 'state');
+    fs.mkdirSync(cwd, { recursive: true });
+    await Promise.all(Object.entries(m.mcpServers).filter(([n]) => !only || n === only).map(async ([name, def]) => {
+      const s = resolveServer(def, values);
+      const missing = serverSecrets(def).filter((n) => !(n in values));
+      const seen: McpSeen = s
+        ? await listServer(s, { cwd, timeoutMs: Math.min(m.timeoutSec, 60) * 1000, secrets: Object.values(values) })
+        : { status: 'signin', tools: [], at: new Date().toISOString(), error: `No value for ${missing.join(', ')}` };
+      this.keepSeen(v.w, name, seen);
+    }));
+  }
+
+  /** What a server answered, kept in the watch; a failed attempt keeps the tools last listed, so their switches stay in view. */
+  private keepSeen(w: BotWatch, server: string, seen: McpSeen) {
+    const prev = w.mcp?.[server];
+    w.mcp = { ...w.mcp, [server]: seen.status === 'connected' ? seen : { ...seen, tools: prev?.tools ?? [] } };
+    store.changed();
+  }
+
+  /** The user's switch for one tool of one of the bot's servers (its Tools tab): it wins over the default. */
+  setTool(id: string, server: string, tool: string, on: boolean) {
+    const w = (store.data.bots ?? []).find((x) => x.id === id)?.watch;
+    if (!w || !MCP_SERVER_NAME.test(server) || !MCP_TOOL_NAME.test(tool)) throw new Error(t('err.noItem'));
+    w.mcpTools = { ...w.mcpTools, [server]: { ...w.mcpTools?.[server], [tool]: !!on } };
+    store.changed();
+  }
+
+  /** Whether the bot's version in use declares MCP servers: its tasks then run on Claude (T-0344). */
+  hasServers(id: string): boolean {
+    return Object.keys(this.approved(id)?.manifest.mcpServers ?? {}).length > 0;
+  }
+
+  /**
+   * The servers a session doing the bot's work starts (T-0344), by session name, their secrets filled in: only from a
+   * version whose files are still the ones approved, and only those whose secrets all have a value. `secrets`: the
+   * values its logs hide. Null when there are none.
+   */
+  sessionServers(id: string | null): { servers: Record<string, ResolvedServer>; secrets: string[] } | null {
+    const v = id ? this.verified(id) : null;
+    if (!v) return null;
+    const values = this.storedValues(v.b.id, v.manifest.secrets);
+    const servers: Record<string, ResolvedServer> = {};
+    for (const [name, def] of Object.entries(v.manifest.mcpServers)) {
+      const s = resolveServer(def, values);
+      if (s) servers[sessionName(name)] = s;
+    }
+    return Object.keys(servers).length ? { servers, secrets: Object.values(values) } : null;
+  }
+
+  /** Each server's tools the bot may use now (its switches, else the default), by server name; null without a verified version. */
+  allowedTools(id: string | null): AllowedTools | null {
+    const v = id ? this.verified(id) : null;
+    if (!v) return null;
+    return new Map(Object.entries(v.manifest.mcpServers).map(([n, def]) => [n, new Set(serverTools(def, v.w.mcp?.[n]?.tools, v.w.mcpTools?.[n]).filter((x) => x.on).map((x) => x.name))]));
   }
 
   /** The files of the bot's version `v`, to compare with the one in use; null when it is not kept. */
@@ -331,6 +439,10 @@ class BotWatches {
     this.saveSecrets(all);
     const b = (store.data.bots ?? []).find((x) => x.id === id);
     if (b) this.syncMissing(b);
+    // The servers that use it are listed again with it: their status on the Tools tab follows (T-0344).
+    for (const [server, def] of Object.entries(this.approved(id)?.manifest.mcpServers ?? {})) {
+      if (serverSecrets(def).includes(name)) void this.refreshMcp(id, server).catch(() => undefined);
+    }
   }
 
   /**
@@ -467,9 +579,13 @@ class BotWatches {
       for (const [name, body] of pkg.files) if (name !== GUIDE || body.length) fs.writeFileSync(path.join(pkgDir, name), body);
       const prevFile = path.join(work, 'prev.txt');
       if (b) try { fs.copyFileSync(path.join(this.dir(b.name), 'out', 'last.txt'), prevFile); } catch { /* no run yet */ }
-      const cmd = runtimeCommand(m.runtime, path.join(pkgDir, m.script), { execPath: process.execPath, platform: process.platform, pwsh: process.platform === 'win32' ? findPwsh() : null });
-      const env = scriptEnv(process.env, { ...cmd.env, ...(m.github ? ghVars() : {}), ...m.env, ...values, OMA_STATE: stateDir, OMA_PREV: prevFile, OMA_BOT: b?.name ?? 'trial' });
-      const r = await runScript({ cmd: cmd.cmd, args: cmd.args, cwd: stateDir, env, timeoutMs: m.timeoutSec * 1000, maxBytes: m.maxOutputKb * 1024, secrets: Object.values(values) });
+      let r: ScriptRun & { mcp?: string | null };
+      if (m.mcp) r = await this.mcpRun(b?.watch, m, values, stateDir, false);
+      else {
+        const cmd = runtimeCommand(m.runtime, path.join(pkgDir, m.script), { execPath: process.execPath, platform: process.platform, pwsh: process.platform === 'win32' ? findPwsh() : null });
+        const env = scriptEnv(process.env, { ...cmd.env, ...(m.github ? ghVars() : {}), ...m.env, ...values, OMA_STATE: stateDir, OMA_PREV: prevFile, OMA_BOT: b?.name ?? 'trial' });
+        r = await runScript({ cmd: cmd.cmd, args: cmd.args, cwd: stateDir, env, timeoutMs: m.timeoutSec * 1000, maxBytes: m.maxOutputKb * 1024, secrets: Object.values(values) });
+      }
       const hide = (s: string) => scrubSecrets(s, Object.values(values));
       const norm = normalizeOutput(r.stdout, m.ignore);
       norm.text = hide(norm.text);
@@ -477,7 +593,7 @@ class BotWatches {
       const base = prev ? sha256(hide(normalizeOutput(prev, m.ignore).text)) : null;
       const hash = sha256(norm.text);
       return {
-        exit: r.exit, timedOut: r.timedOut, ms: r.ms, bytes: r.bytes, truncated: r.truncated, spawnError: r.spawnError ? scrubSecrets(r.spawnError, Object.values(values)) : null,
+        exit: r.exit, timedOut: r.timedOut, ms: r.ms, bytes: r.bytes, truncated: r.truncated, spawnError: r.spawnError || r.mcp ? scrubSecrets(r.spawnError || r.mcp || '', Object.values(values)) : null,
         stdout: r.stdout.slice(0, TRIAL_SHOW), stderr: r.stderr, json: norm.json !== undefined && norm.json !== null,
         missing: m.secrets.filter((n) => !(n in values)),
         cli: missingClis(m.requires, process.env),
@@ -590,11 +706,16 @@ class BotWatches {
     fs.mkdirSync(outDir, { recursive: true });
     const lastFile = path.join(outDir, 'last.txt');
     const baseFile = path.join(outDir, 'base.txt');
-    const cmd = runtimeCommand(m.runtime, path.join(this.verDir(b.name, w.version), m.script), { execPath: process.execPath, platform: process.platform, pwsh: process.platform === 'win32' ? findPwsh() : null });
-    const env = scriptEnv(process.env, { ...cmd.env, ...(m.github ? ghVars() : {}), ...m.env, ...values, OMA_STATE: stateDir, OMA_PREV: lastFile, OMA_BOT: b.name });
-    const r = await runScript({ cmd: cmd.cmd, args: cmd.args, cwd: stateDir, env, timeoutMs: m.timeoutSec * 1000, maxBytes: m.maxOutputKb * 1024, secrets });
+    let r: ScriptRun & { mcp?: string | null };
+    if (m.mcp) r = await this.mcpRun(w, m, values, stateDir, true);
+    else {
+      const cmd = runtimeCommand(m.runtime, path.join(this.verDir(b.name, w.version), m.script), { execPath: process.execPath, platform: process.platform, pwsh: process.platform === 'win32' ? findPwsh() : null });
+      const env = scriptEnv(process.env, { ...cmd.env, ...(m.github ? ghVars() : {}), ...m.env, ...values, OMA_STATE: stateDir, OMA_PREV: lastFile, OMA_BOT: b.name });
+      r = await runScript({ cmd: cmd.cmd, args: cmd.args, cwd: stateDir, env, timeoutMs: m.timeoutSec * 1000, maxBytes: m.maxOutputKb * 1024, secrets });
+    }
     const got = { exit: r.exit, timedOut: r.timedOut, bytes: r.bytes, truncated: r.truncated, stderr: r.stderr };
     if (gone()) return line({ ...got, error: 'changed' });
+    if (r.mcp) return this.failed(w, m, now, line({ ...got, error: 'mcp', stderr: scrub(r.mcp) }));
     if (r.spawnError) return this.failed(w, m, now, line({ ...got, error: 'spawn', stderr: scrub(r.spawnError) }));
     if (r.timedOut || r.exit !== 0) return this.failed(w, m, now, line({ ...got, error: r.timedOut ? 'timeout' : 'exit' }));
 
@@ -644,6 +765,25 @@ class BotWatches {
     return line({ ...got, exit: 0, hash, changed, analysis, diff, held });
   }
 
+  /**
+   * A watch's MCP call (T-0344) as a script's run: what the tool answered, or in `mcp` why it did not (the server, the
+   * tool, or its switch). `keep`: what the server listed on the way is kept in `w` for the Tools tab (a timer run).
+   */
+  private async mcpRun(w: BotWatch | undefined, m: BotManifest, values: Record<string, string>, cwd: string, keep: boolean): Promise<ScriptRun & { mcp: string | null }> {
+    const x = m.mcp!;
+    const def = m.mcpServers[x.server];
+    const s = resolveServer(def, values);
+    if (!s) return { exit: null, timedOut: false, ms: 0, stdout: '', bytes: 0, truncated: false, stderr: '', spawnError: null, mcp: `No value for ${serverSecrets(def).filter((n) => !(n in values)).join(', ')}` };
+    const switches = w?.mcpTools?.[x.server];
+    const r = await callTool(s, x.tool, x.args, {
+      cwd, timeoutMs: m.timeoutSec * 1000, maxBytes: m.maxOutputKb * 1024, secrets: Object.values(values),
+      allowed: (tools) => toolAllowed(def, tools, switches, x.tool),
+    });
+    if (w && keep) this.keepSeen(w, x.server, r.seen);
+    const why = r.timedOut ? null : r.off ? `${x.tool}: off (Tools)` : r.error;
+    return { exit: r.timedOut || why ? null : 0, timedOut: r.timedOut, ms: r.ms, stdout: r.stdout, bytes: r.bytes, truncated: r.truncated, stderr: r.stderr, spawnError: null, mcp: why };
+  }
+
   /** Gives the finding to an analysis task or the Dispatcher; null when it could not (it is tried again next run). */
   private async handOn(b: Bot, m: BotManifest, x: { guide: string; diff: string; outFile: string; baseFile: string; why: BotManifest['analyzeWhen']; truncated: boolean }): Promise<string | null> {
     if (!this.hooks) return null;
@@ -653,7 +793,8 @@ class BotWatches {
         this.hooks.send(b, title, `${botNote(b, botMemory(b.name))}\n${watchNote(x)}`);
         return 'dispatcher';
       }
-      return await this.hooks.analyze(b, { title, prompt: analysisPrompt({ ...x, bot: b, memory: botMemory(b.name) }), model: m.model });
+      const allowed = this.allowedTools(b.id);
+      return await this.hooks.analyze(b, { title, prompt: analysisPrompt({ ...x, bot: b, memory: botMemory(b.name), mcpTools: allowed ? mcpToolNames(allowed) : [] }), model: m.model });
     } catch (e) {
       log.warn('bot watch could not hand on its finding', b.name, (e as Error).message);
       return null;

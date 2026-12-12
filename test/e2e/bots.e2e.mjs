@@ -3,7 +3,9 @@
 // Each flow starts the built app on its own empty profile with fake agents and a stand-in for gh. Run with `npm run e2e`.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { flow, waitFor } from './harness.mjs';
 
 const MOD = process.platform === 'darwin' ? 4 : 2;
@@ -1066,4 +1068,131 @@ flow('a bot\'s script gets its env values, shows what it requires on its Tools t
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(app.home, 'bots', 'errors', 'out', 'last.txt'), 'utf8')), { org: 'acme' });
   await app.click('#bh-tabs [data-v="script"]');
   if (process.env.OMA_E2E_SHOTS) await app.shot(path.join(process.env.OMA_E2E_SHOTS, 'bot-script-env.png'), 1440, 900);
+});
+
+// A stand-in MCP server on the PATH (T-0344): `mcp-stub` runs test/e2e/mcp-stub.mjs on the Node running the tests.
+const MCP_BIN = path.join(os.tmpdir(), `oma-e2e-mcp-${process.pid}`);
+const PATH_KEY = Object.keys(process.env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH';
+const MCP_ENV = { [PATH_KEY]: `${MCP_BIN}${path.delimiter}${process.env[PATH_KEY] ?? ''}` };
+const mcpShim = () => {
+  fs.mkdirSync(MCP_BIN, { recursive: true });
+  const stub = path.join(path.dirname(fileURLToPath(import.meta.url)), 'mcp-stub.mjs');
+  if (process.platform === 'win32') fs.writeFileSync(path.join(MCP_BIN, 'mcp-stub.cmd'), `@"${process.execPath}" "${stub}" %*\r\n`);
+  else fs.writeFileSync(path.join(MCP_BIN, 'mcp-stub'), `#!/bin/sh\nexec "${process.execPath}" "${stub}" "$@"\n`, { mode: 0o755 });
+};
+const MCP_MANIFEST = {
+  mcp: { server: 'demo', tool: 'read_status', args: { project: 'web' } }, every: 5, cooldownMin: 0, requires: ['mcp-stub'], secrets: ['DEMO_TOKEN'],
+  mcpServers: {
+    demo: { command: 'mcp-stub', env: { DEMO_TOKEN: '${DEMO_TOKEN}', DEMO_OUT: 'value.txt' }, tools: ['read_status', 'write_note'] },
+    far: { url: 'http://127.0.0.1:9/mcp', tools: [] },
+  },
+};
+const mcpPack = (app, name, guide) => {
+  const dir = path.join(app.home, name);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'bot.json'), JSON.stringify(MCP_MANIFEST));
+  fs.writeFileSync(path.join(dir, 'analyze.md'), guide);
+  return dir;
+};
+
+flow('a bot\'s MCP servers and watch tool are rows of its proposal card, and an MCP watch has no script file (T-0344)', { repos: ['demo'], env: MCP_ENV }, async (app) => {
+  mcpShim();
+  const call = (ch, ...args) => app.evaluate(`return await window.ide.call(${[ch, ...args].map((x) => JSON.stringify(x)).join(', ')});`);
+  assert.match(await call('e2e:botPropose', mcpPack(app, 'draft', 'Say what changed.'), { name: 'issues', repo: 'demo', job: 'Watch the issues.' }), /^Proposed issues v1 /);
+  await app.until(`!!document.querySelector('${CARD}')`, 'the bot card');
+  await openCard(app);
+  const rows = await app.evaluate(`return [...document.querySelectorAll('${CARD} .bc-tbl tbody tr')].map((r) => [...r.children].map((x) => x.textContent));`);
+  const keys = rows.map((r) => r[0]);
+  assert.ok(!keys.includes('Script') && !keys.includes('Runtime'));
+  assert.deepEqual(rows.filter(([k]) => ['MCP watch', 'MCP', 'Requires'].includes(k)), [
+    ['MCP watch', 'demo · read_status · project=web'],
+    ['MCP', 'demo (mcp-stub) · DEMO_TOKEN=${DEMO_TOKEN} · DEMO_OUT=value.txt · read_status, write_note; far (http://127.0.0.1:9/mcp)'],
+    ['Requires', 'mcp-stub'],
+  ]);
+  const c = await lookCard(app);
+  assert.deepEqual(c.files.map((f) => f[0]), ['bot.json', 'analyze.md']);
+  // The program the server runs is on the PATH; its secret has no value yet.
+  assert.deepEqual(c.secrets, [['DEMO_TOKEN · No value', 'warning']]);
+  assert.ok(c.fits);
+  if (process.env.OMA_E2E_SHOTS) await app.shot(path.join(process.env.OMA_E2E_SHOTS, 'bot-card-mcp.png'), 1440, 900);
+});
+
+flow('a bot\'s MCP servers show their status and tool switches on its Tools tab, its watch calls a tool with no model, and its task gets only its tools that are on (T-0344)', { repos: ['demo'], env: MCP_ENV }, async (app) => {
+  mcpShim();
+  const call = (ch, ...args) => app.evaluate(`return await window.ide.call(${[ch, ...args].map((x) => JSON.stringify(x)).join(', ')});`);
+  const TOKEN = 'good-mcp-5678';
+  await call('bot:add', { name: 'issues', repo: 'demo', job: 'Watch the issues.', permission: 'auto', telegram: false, triggers: [] });
+  const id = (await state(app)).bots[0].id;
+  const home = path.join(app.home, 'bots', 'issues');
+  await call('bot:pause', id, true);
+  const guide = ['Say what the value became.', '@fake servers', '@fake mcp mcp__bot-demo__write_note', '@fake mcp mcp__bot-far__list', '@fake mcp mcp__bot-demo__read_status'].join('\n');
+  await call('e2e:watchInstall', id, mcpPack(app, 'pkg1', guide));
+  await app.click('#views [data-v="bots"]');
+  await app.until("!!document.querySelector('#side-sec-bots .bot-row .row-main')", 'its sidebar row');
+  await app.click('#side-sec-bots .bot-row .row-main');
+  await app.until("document.querySelector('#bh-name')?.textContent === 'issues'", 'its home');
+
+  // Its Script tab: the source is MCP, and the Run box names the server, the tool and its arguments.
+  await app.click('#bh-tabs [data-v="script"]');
+  await app.until("!!document.querySelector('#bh-tab-script #bt-set-run')", 'the Script tab');
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#bh-tab-script .bt-bar .seg [role=\"radio\"]')].map((x) => [x.textContent, x.getAttribute('aria-checked'), x.disabled]);"),
+    [['Script', 'false', true], ['MCP', 'true', false]]);
+  const run = await app.evaluate("const s = [...document.querySelectorAll('#bh-tab-script #bt-set-run + .bt-kvs > span')].map((x) => x.textContent); return s.filter((_, i) => i % 2 === 0).map((k, i) => [k, s[i * 2 + 1]]);");
+  assert.deepEqual(run.slice(0, 3), [['Source', 'MCP · demo'], ['Tool', 'read_status'], ['Args', 'project=web']]);
+
+  // Its Tools tab: demo needs its secret, far does not answer; no tools listed yet.
+  await app.click('#bh-tabs [data-v="tools"]');
+  const servers = "[...document.querySelectorAll('#bh-tab-tools #bt-mcp + .bt-list .bt-li')].map((li) => [li.querySelector('b').textContent, li.querySelector('small').textContent, li.querySelector('.pill')?.textContent ?? ''])";
+  await app.until(`JSON.stringify(${servers}) === ${JSON.stringify(JSON.stringify([['demo', 'command', 'Needs sign-in'], ['far', 'web', 'Can\'t reach']]))}`, 'demo needs sign-in and far cannot be reached');
+  assert.equal(await app.evaluate("return document.querySelector('#bh-tab-tools #bt-mcp small')?.textContent;"), '2');
+  assert.equal(await app.evaluate("return document.querySelector('#bh-tab-tools #bt-mcp-demo');"), null);
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#bh-tab-tools #bt-mcp + .bt-list .bt-li .btn')].map((b) => [b.dataset.action, b.dataset.v, b.getAttribute('aria-label')]);"),
+    [['bot-secret-go', 'DEMO_TOKEN', 'Sign in'], ['bot-mcp-refresh', 'far', 'Refresh']]);
+
+  // Sign in opens its secret; with a value the server is listed again: three tools, the one bot.json lists that only reads is on.
+  await app.click('#bh-tab-tools #bt-mcp + .bt-list [data-action="bot-secret-go"]');
+  await app.until("document.activeElement?.id === 'bs-val'", 'the secret field');
+  await app.evaluate(set('#bs-val', TOKEN));
+  await app.key('Enter', 'Enter', 13);
+  await app.until(`(${servers})[0]?.join() === 'demo,3 tools,Connected'`, 'demo connected with its tools');
+  const tools = "[...document.querySelectorAll('#bh-tab-tools #bt-mcp-demo + .bt-list .bt-li')].map((li) => [li.querySelector('code').textContent, li.querySelector('.pill').textContent, li.querySelector('input.switch').checked])";
+  assert.deepEqual(await app.evaluate(`return ${tools};`), [['read_status', 'Read', true], ['write_note', 'Write', false], ['search', 'Read', false]]);
+  assert.deepEqual(await app.evaluate("const h = document.querySelector('#bh-tab-tools #bt-mcp-demo'); return [h.querySelector('span').textContent, h.querySelector('small').textContent];"), ['demo · Tools', '1 / 3']);
+  if (process.env.OMA_E2E_SHOTS) await app.shot(path.join(process.env.OMA_E2E_SHOTS, 'bot-tools-mcp.png'), 1440, 900);
+
+  // The watch calls its tool with no model: the first run sets the base, a change hands on one task; the secret is hidden.
+  await call('bot:run', id);
+  await app.until(`window.ide.call('bot:runs', ${JSON.stringify(id)}).then((r) => r.length === 1)`, 'the first run');
+  let [r] = await call('bot:runs', id);
+  assert.deepEqual([r.error, r.changed], [null, false]);
+  const last = fs.readFileSync(path.join(home, 'out', 'last.txt'), 'utf8');
+  assert.match(last, /"project":"web"/);
+  assert.match(last, /"token":"\*\*\*"/);
+  fs.writeFileSync(path.join(home, 'state', 'value.txt'), '42');
+  await call('bot:run', id);
+  await app.until(`window.ide.call('bot:runs', ${JSON.stringify(id)}).then((r) => r.length === 2)`, 'the run that sees the change');
+  [r] = await call('bot:runs', id);
+  assert.equal(r.changed, true);
+  assert.ok(r.analysis);
+  await app.until(`window.ide.call('state').then((s) => s.tasks.some((x) => x.id === ${JSON.stringify(r.analysis)} && x.workerId))`, 'the analysis task on a Worker');
+  const task = (await state(app)).tasks.find((x) => x.id === r.analysis);
+  assert.match(task.prompt, /MCP tools you may call: mcp__bot-demo__read_status\./);
+
+  // Its session has the bot's servers; a tool switched off and a server with none on are refused without a card, the one on is asked.
+  await app.until(`window.ide.call('state').then((s) => s.decisions.some((d) => d.status === 'pending' && d.source === 'permission' && d.taskId === ${JSON.stringify(r.analysis)}))`, 'the card for read_status');
+  const log = await app.workerLog(task.workerId);
+  assert.match(log, /Servers: bot-demo, bot-far/);
+  assert.match(log, /Not allowed: mcp__bot-demo__write_note/);
+  assert.match(log, /Not allowed: mcp__bot-far__list/);
+  const d = (await state(app)).decisions.find((x) => x.status === 'pending' && x.taskId === r.analysis);
+  await call('decision:answer', d.id, 'allow');
+  await app.until(`window.ide.call('worker:log', ${JSON.stringify(task.workerId)}).then((l) => l.items.some((x) => x.text === 'Called: mcp__bot-demo__read_status'))`, 'read_status called');
+  assert.doesNotMatch(JSON.stringify(await state(app)), new RegExp(TOKEN));
+
+  // A switch is the user's: write_note turned on stays on.
+  await app.click('#bh-tabs [data-v="tools"]');
+  await app.until("!!document.querySelector('#bh-tab-tools input[data-tool=\"write_note\"]')", 'the write_note switch');
+  await app.click('#bh-tab-tools input[data-tool="write_note"]');
+  await app.until("document.querySelector('#bh-tab-tools #bt-mcp-demo small')?.textContent === '2 / 3'", 'two tools on');
+  assert.deepEqual((await state(app)).bots[0].watch.mcpTools, { demo: { write_note: true } });
 });

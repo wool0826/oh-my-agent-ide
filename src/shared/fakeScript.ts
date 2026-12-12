@@ -45,6 +45,10 @@ export type FakeStep =
   | { do: 'blocked'; why: string }
   /** A bot builder's tool (bot_dry_run, propose_bot) called with its JSON arguments; the turn says its answer. */
   | { do: 'bot'; tool: 'dry-run' | 'propose'; args: Record<string, unknown> }
+  /** Worker only: says the bot MCP servers its session has now (T-0344), by session name. */
+  | { do: 'servers' }
+  /** Calls a tool by its full name (mcp__<server>__<tool>) through the real permission path. */
+  | { do: 'mcp'; tool: string }
   /** The turn ends in an error. */
   | { do: 'fail'; message: string };
 
@@ -126,6 +130,8 @@ export function parseFakeScript(text: string): FakeStep[] {
       case 'body': if (arg) out.push({ do: 'body', text: arg }); break;
       case 'blocked': out.push({ do: 'blocked', why: arg || 'Blocked.' }); break;
       case 'fail': out.push({ do: 'fail', message: arg || 'Failed.' }); break;
+      case 'servers': out.push({ do: 'servers' }); break;
+      case 'mcp': if (head) out.push({ do: 'mcp', tool: head }); break;
       case 'bot': {
         // "@fake bot dry-run|propose {json}"
         if (head !== 'dry-run' && head !== 'propose') break;

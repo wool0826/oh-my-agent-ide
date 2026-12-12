@@ -73,6 +73,10 @@ test('fakeScript: pspermission asks for its command as PowerShell', () => {
   assert.deepEqual(parseFakeScript('@fake pspermission Remove-Item -Recurse .\\dist'), [{ do: 'permission', command: 'Remove-Item -Recurse .\\dist', tool: 'PowerShell' }]);
 });
 
+test('fakeScript: servers says the session\'s MCP servers and mcp calls one tool through the permission path', () => {
+  assert.deepEqual(parseFakeScript('@fake servers\n@fake mcp mcp__bot-demo__read_status'), [{ do: 'servers' }, { do: 'mcp', tool: 'mcp__bot-demo__read_status' }]);
+});
+
 test('fakeScript: a task message without its script keeps only its own words', () => {
   assert.equal(withoutFakeScript('Publish notes\n@fake result Published https://claude.ai/artifact/abc\n@fake link https://example.com'), 'Publish notes');
 });

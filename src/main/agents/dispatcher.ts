@@ -13,6 +13,7 @@ import { accounts } from '../accounts';
 import { store } from '../store';
 import { automations } from '../automations';
 import { bots } from '../bots';
+import { botWatch } from '../botWatch';
 import { botHolds, botNotifies, botTaskModel, findBot, taskBot, type TaskBot } from '../../shared/bots';
 import { lastBuilder, withBuilderRules } from '../../shared/botBuild';
 import { autoLimits, awayCardNote, awayNote } from '../../shared/awayMode';
@@ -234,6 +235,9 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
   const planFirst = !!a.plan_first || botPlans;
   // The bot's plan step is the user's setting, not this call's: its task runs on a Claude model rather than fail or skip it.
   if (botPlans && !a.plan_first && !named && !plansFirst(model, cachedModels().models)) model = claudeHelperModel();
+  // A bot with MCP servers (T-0344): its tasks run on Claude, the only agent its servers and their approvals are given to.
+  const botMcp = a.role !== 'bot-builder' && a.bot_id ? botWatch.hasServers(a.bot_id) : false;
+  if (botMcp && !named && providerOf(model, models) === 'chatgpt') model = claudeHelperModel();
   const runs = named?.model ?? model;
   if (planFirst && !plansFirst(runs, cachedModels().models)) {
     throw new Error(`${named ? `${named.id} runs` : 'The task would run on'} ${modelLabel(runs)}, a Codex model, which has no read-only plan step, so it cannot plan first. Pick a Claude model${named ? ' or another Worker' : ''}, or leave out plan_first.`);

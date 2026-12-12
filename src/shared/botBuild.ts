@@ -3,6 +3,7 @@
 
 import { botNameError, cleanBotName } from './bots';
 import { MANIFEST_DEFAULTS, type BotManifest } from './botWatch';
+import { argsLine } from './botMcp';
 import type { Say } from './askWhy';
 import { modelLabel } from './models';
 import type { Key } from './i18n';
@@ -17,7 +18,7 @@ export const BOT_FILE_MAX = 20_000;
 const DIFF_LINES_MAX = 600;
 
 /** The manifest fields the card lists, in its order. */
-export const PROPOSAL_KEYS = ['script', 'runtime', 'requires', 'env', 'every', 'timeoutSec', 'maxOutputKb', 'analyzeWhen', 'ignore', 'secrets', 'analyst', 'model', 'maxAnalysesPerDay', 'cooldownMin', 'github'] as const;
+export const PROPOSAL_KEYS = ['script', 'mcp', 'runtime', 'mcpServers', 'requires', 'env', 'every', 'timeoutSec', 'maxOutputKb', 'analyzeWhen', 'ignore', 'secrets', 'analyst', 'model', 'maxAnalysesPerDay', 'cooldownMin', 'github'] as const;
 export type ProposalKey = typeof PROPOSAL_KEYS[number];
 
 /**
@@ -28,10 +29,26 @@ export const SETTING_BOXES = {
   run: ['script', 'runtime', 'every', 'timeoutSec', 'maxOutputKb', 'github'],
   analysis: ['analyzeWhen', 'ignore', 'analyst', 'model', 'maxAnalysesPerDay', 'cooldownMin'],
 } as const satisfies Record<string, readonly ProposalKey[]>;
-export const TOOL_KEYS = ['requires', 'env', 'secrets'] as const satisfies readonly ProposalKey[];
+export const TOOL_KEYS = ['requires', 'env', 'secrets', 'mcpServers'] as const satisfies readonly ProposalKey[];
+
+/** The Run box of a watch whose source is an MCP tool (T-0344): its server, tool and arguments in place of script and runtime. */
+export const MCP_RUN_ROWS = ['source', 'tool', 'args', 'every', 'timeoutSec', 'maxOutputKb', 'github'] as const;
+export type RunRow = typeof SETTING_BOXES.run[number] | typeof MCP_RUN_ROWS[number];
+
+/** The Run box's rows for the manifest's source. */
+export const runRows = (m: Pick<BotManifest, 'mcp'>): readonly RunRow[] => (m.mcp ? MCP_RUN_ROWS : SETTING_BOXES.run);
+
+/** A Run box row's value before units: an MCP watch's source, tool and arguments, else the field's (manifestValue). */
+export function runValue(m: BotManifest, key: RunRow): string {
+  if (key === 'source') return m.mcp ? `MCP · ${m.mcp.server}` : 'Script';
+  if (key === 'tool') return m.mcp?.tool ?? '';
+  if (key === 'args') return m.mcp ? argsLine(m.mcp.args) : '';
+  return manifestValue(m, key);
+}
 
 /** The field is what bot.json gets when it leaves it out: the Script tab shows it dimmed (T-0343). */
-export function isDefaultSetting(m: BotManifest, key: ProposalKey): boolean {
+export function isDefaultSetting(m: BotManifest, key: ProposalKey | RunRow): boolean {
+  if (key === 'source' || key === 'tool' || key === 'args') return false;
   const d = MANIFEST_DEFAULTS[key];
   return d !== undefined && JSON.stringify(m[key]) === JSON.stringify(d);
 }
@@ -47,15 +64,33 @@ export function manifestValue(m: BotManifest, key: ProposalKey): string {
     case 'env': return Object.entries(m.env ?? {}).map(([k, v]) => `${k}=${v}`).join(', ');
     case 'model': return m.model;
     case 'github': return m.github ? 'on' : 'off';
+    // T-0344; manifests read before it have neither.
+    case 'mcp': return m.mcp ? [m.mcp.server, m.mcp.tool, argsLine(m.mcp.args)].filter(Boolean).join(' · ') : '';
+    // What runs (the command line or the address) and the tools it is meant for: each is a change to approve.
+    // Its env and header values too: which secret goes to which program or address.
+    case 'mcpServers': return Object.entries(m.mcpServers ?? {}).map(([n, d]) => [
+      `${n} (${d.url ?? [d.command, ...(d.args ?? [])].join(' ')})`,
+      ...Object.entries({ ...d.env, ...d.headers }).map(([k, v]) => `${k}=${v}`),
+      ...(d.tools.length ? [d.tools.join(', ')] : []),
+    ].join(' · ')).join('; ');
     default: return String(m[key]);
   }
 }
 
-/** The manifest side by side with the version it replaces (none for a new bot): each field once, a change marked. */
+/** A row the manifest has no use for (T-0344): an MCP watch's script and runtime, a script's MCP watch, no MCP servers. */
+const unusedRow = (m: BotManifest, key: ProposalKey) =>
+  (m.mcp ? key === 'script' || key === 'runtime' : key === 'mcp') || (key === 'mcpServers' && !Object.keys(m.mcpServers ?? {}).length);
+
+/**
+ * The manifest side by side with the version it replaces (none for a new bot): each field once, a change marked. A
+ * row neither side uses is left out.
+ */
 export function proposalRows(before: BotManifest | null, after: BotManifest): BotProposalRow[] {
-  return PROPOSAL_KEYS.map((key) => {
-    const a = manifestValue(after, key);
-    const b = before ? manifestValue(before, key) : null;
+  return PROPOSAL_KEYS.filter((key) => !(unusedRow(after, key) && (!before || unusedRow(before, key)))).map((key) => {
+    // A side that has no use for the row shows it empty: a script's runtime goes when its watch becomes MCP.
+    const value = (m: BotManifest) => (unusedRow(m, key) ? '' : manifestValue(m, key));
+    const a = value(after);
+    const b = before ? value(before) : null;
     return { key, before: b, after: a, changed: before !== null && a !== b };
   });
 }
@@ -158,6 +193,7 @@ export function proposeInput(
 export const BUILDER_RULES = [
   'You are the bot builder. Write a bot package in a new folder under your task folder: bot.json (the manifest), the script it names, and analyze.md (how to analyze a change, in the user\'s words).',
   'bot.json fields: script, runtime (node | python | pwsh | bash), every (minutes, at least 5), timeoutSec, maxOutputKb, analyzeWhen (changed | always | flag), ignore (JSON paths left out of the comparison), secrets (names only), requires (programs the script calls, such as gh or sentry-cli: a run fails when one is not on the PATH), env (plain values the script reads, such as {"SENTRY_ORG": "acme"}; never secrets), github (true when the script calls gh), analyst (worker | dispatcher), model, maxAnalysesPerDay, cooldownMin.',
+  'MCP: mcpServers names the servers the bot uses, by a-z name: {"command": "npx", "args": [...], "env": {...}} (list the command in requires) or {"url": "https://...", "headers": {...}}, each with "tools": the names of the tools the bot uses. A credential is "${NAME}" of one of secrets, as "Authorization": "Bearer ${SENTRY_TOKEN}". Tasks of the bot get these servers; the user switches each tool on or off. A watch can call a read-only tool on its timer instead of running a script: "mcp": {"server": "sentry", "tool": "list_issues", "args": {...}} in place of script and runtime.',
   'The script prints one JSON object with stable key order. Put values that change every run (times, request ids, counters) in ignore. Set "notify": true for analyzeWhen flag. Its working folder is $OMA_STATE; the previous output is the file $OMA_PREV.',
   'Read secrets only from environment variables by name; never write a value into a file or the output.',
   'Run bot_dry_run on the folder until it exits 0 with the output you expect, then call propose_bot. The user approves it on a card; you get the answer as a message. After a rejection, change the package and propose again.',

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BUILDER_RULES, builderAt, builderPrompt, builderTitle, diffCount, diffHunks, fileDiff, lastBuilder, proposalListener, proposalReply, proposalRows, proposeInput, shownValue,
-  withBuilderRules, PROPOSAL_KEYS, SETTING_BOXES, TOOL_KEYS, isDefaultSetting,
+  withBuilderRules, PROPOSAL_KEYS, SETTING_BOXES, TOOL_KEYS, isDefaultSetting, manifestValue, runRows, runValue, MCP_RUN_ROWS,
 } from '../src/shared/botBuild';
 import { checkManifest, type BotManifest } from '../src/shared/botWatch';
 import { awayVerdict } from '../src/shared/awayMode';
@@ -22,7 +22,8 @@ const say = (key: Key, vars?: Record<string, string | number>) => tr('en', key, 
 
 test('botBuild: a new bot lists every setting once with no change marked', () => {
   const rows = proposalRows(null, manifest({ secrets: ['API_TOKEN'] }));
-  assert.deepEqual(rows.map((r) => r.key), [...PROPOSAL_KEYS]);
+  // A script bot's card has no MCP rows: neither side of it uses them.
+  assert.deepEqual(rows.map((r) => r.key), PROPOSAL_KEYS.filter((k) => k !== 'mcp' && k !== 'mcpServers'));
   assert.ok(rows.every((r) => r.before === null && !r.changed));
   assert.equal(rows.find((r) => r.key === 'secrets')!.after, 'API_TOKEN');
 });
@@ -56,7 +57,7 @@ test('botBuild: the programs a package requires and its env values are rows to a
   const row = (k: string) => rows.find((r) => r.key === k)!;
   assert.deepEqual([row('requires').before, row('requires').after, row('requires').changed], ['gh', 'gh, sentry-cli', true]);
   assert.deepEqual([row('env').before, row('env').after, row('env').changed], ['SENTRY_ORG=acme', 'SENTRY_ORG=other', true]);
-  assert.deepEqual(PROPOSAL_KEYS.slice(1, 4), ['runtime', 'requires', 'env']);
+  assert.deepEqual(PROPOSAL_KEYS.slice(4, 6), ['requires', 'env']);
   assert.ok(BUILDER_RULES.some((r) => r.includes('requires') && r.includes('env')));
 });
 
@@ -162,7 +163,8 @@ test('botBuild: a builder at work on a bot is its newest open builder task, with
 });
 
 test('botBuild: the Run and Analysis boxes and the Tools tab show every manifest field once', () => {
-  const all = [...SETTING_BOXES.run, ...SETTING_BOXES.analysis, ...TOOL_KEYS];
+  // An MCP watch's `mcp` shows as its Run box's Source, Tool and Args rows.
+  const all = [...SETTING_BOXES.run, ...SETTING_BOXES.analysis, ...TOOL_KEYS, 'mcp'];
   assert.equal(new Set(all).size, all.length);
   assert.deepEqual([...all].sort(), [...PROPOSAL_KEYS].sort());
 });
@@ -177,4 +179,35 @@ test('botBuild: a field bot.json left out is a default, one it set otherwise is 
   const set = checkManifest({ script: 'a.js', every: 15, timeoutSec: 90, ignore: ['at'], analyzeWhen: 'always', env: { A: 'b' } });
   assert.ok('manifest' in set);
   for (const k of ['timeoutSec', 'ignore', 'analyzeWhen', 'env'] as const) assert.equal(isDefaultSetting(set.manifest, k), false, k);
+});
+
+const mcpManifest = (raw: Record<string, unknown> = {}): BotManifest => {
+  const r = checkManifest({
+    every: 15, requires: ['npx'], secrets: ['SENTRY_TOKEN'],
+    mcpServers: { sentry: { command: 'npx', args: ['-y', '@sentry/mcp'], env: { SENTRY_TOKEN: '${SENTRY_TOKEN}' }, tools: ['list_issues'] } },
+    mcp: { server: 'sentry', tool: 'list_issues', args: { project: 'web', query: 'is:unresolved' } },
+    ...raw,
+  });
+  if ('error' in r) throw new Error(r.error);
+  return r.manifest;
+};
+
+test('botBuild: an MCP watch\'s Run box shows its source, tool and arguments in place of script and runtime', () => {
+  const m = mcpManifest();
+  assert.deepEqual(runRows(m), MCP_RUN_ROWS);
+  assert.deepEqual(runRows(manifest({})), SETTING_BOXES.run);
+  assert.deepEqual(['source', 'tool', 'args'].map((k) => runValue(m, k as 'source')), ['MCP · sentry', 'list_issues', 'project=web, query=is:unresolved']);
+  assert.equal(runValue(m, 'every'), '15');
+  assert.equal(isDefaultSetting(m, 'source'), false);
+});
+
+test('botBuild: the card lists an MCP bot\'s servers with their values and leaves out the script rows it does not use', () => {
+  const rows = proposalRows(null, mcpManifest());
+  const keys = rows.map((r) => r.key);
+  assert.ok(keys.includes('mcp') && keys.includes('mcpServers'));
+  assert.ok(!keys.includes('script') && !keys.includes('runtime'));
+  assert.equal(manifestValue(mcpManifest(), 'mcpServers'), 'sentry (npx -y @sentry/mcp) · SENTRY_TOKEN=${SENTRY_TOKEN} · list_issues');
+  // A version that moves from a script to MCP shows both sides of each row it changes.
+  const moved = proposalRows(manifest({}), mcpManifest());
+  assert.deepEqual(['script', 'mcp', 'runtime'].map((k) => moved.find((r) => r.key === k)!.changed), [true, true, true]);
 });

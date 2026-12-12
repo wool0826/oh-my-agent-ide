@@ -8,7 +8,7 @@ import path from 'node:path';
 import type { CanUseTool } from '@anthropic-ai/claude-agent-sdk';
 import { FAKE_DEFAULT_REPORT, fakeReport, parseFakeScript, type FakeStep } from '../../shared/fakeScript';
 import type { BotTools, StepsFn } from './workerTools';
-import type { SessionEvents } from './session';
+import type { BotServers, SessionEvents } from './session';
 import { run } from '../util';
 import { shouldCompact } from '../../shared/context';
 import { providerOf } from '../../shared/models';
@@ -41,6 +41,8 @@ export interface FakeSessionConfig {
   carry?: () => string | null;
   /** Worker only: the bot builder's tools (main/botBuild.ts). */
   bot?: BotTools;
+  /** Worker only: the MCP servers of its task's bot (T-0344), as a real session would start with them now. */
+  servers?: () => BotServers | null;
 }
 
 const sleep = (ms: number, signal: AbortSignal) => new Promise<void>((resolve) => {
@@ -270,6 +272,17 @@ export class FakeSession {
         return null;
       }
       case 'fail': return s.message;
+      case 'servers': {
+        const names = Object.keys(this.cfg.servers?.()?.config ?? {}).sort();
+        this.ev.onText?.(`Servers: ${names.join(', ') || 'none'}`);
+        return null;
+      }
+      case 'mcp': {
+        this.ev.onTool?.(s.tool, s.tool);
+        const r = ask ? await ask(s.tool, {}, opts) : null;
+        this.ev.onText?.(!r || r.behavior === 'allow' ? `Called: ${s.tool}` : `Not allowed: ${s.tool}`);
+        return null;
+      }
       case 'bot': {
         const bot = this.cfg.bot;
         const r = !bot ? 'No such tool.' : s.tool === 'dry-run' ? await bot.dryRun(s.args) : bot.propose(s.args);

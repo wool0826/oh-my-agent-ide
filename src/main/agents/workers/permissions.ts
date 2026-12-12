@@ -21,6 +21,8 @@ import { setStatus } from '../../../shared/taskStatus';
 import { ALLOW, ALLOW_TASK, DENY, GRANT_USED, type Decision, type Task, type Worker, type WorkerStatus } from '../../../shared/types';
 import { type AwayAct, awayLock } from '../../../shared/awayMode';
 import { BOT_DRY_RUN_TOOL } from '../../../shared/botBuild';
+import { botToolGate, serverBot } from '../../../shared/botMcp';
+import { botWatch } from '../../botWatch';
 import { reviewPlan } from './plans';
 import { answerQuestions } from './questions';
 
@@ -144,6 +146,10 @@ export function permissionHandler(m: WorkerManager, w: Worker): CanUseTool {
     // The app's own tools (recall, tell_dispatcher) change nothing in the worktree; in plan mode too. bot_dry_run runs
     // code: it asks inside the tool (askTool), for Claude and Codex Workers alike.
     if (toolName.startsWith('mcp__oma__')) return { behavior: 'allow', updatedInput: input };
+    // A bot server's tool its Tools tab has off, or a server of no bot of the task (T-0344): refused without a card. An
+    // allowed one is asked as any other tool (botToolHook refuses the same before the permission mode is applied).
+    const gate = toolName.startsWith('mcp__bot-') ? botToolGate(toolName, botWatch.allowedTools(serverBot(m.currentTask(w)))) : null;
+    if (gate) return { behavior: 'deny', message: gate.deny };
     // Files the user attached may be read without asking.
     const rp = readPath(toolName, input);
     if (rp && isAttached(rp)) return { behavior: 'allow', updatedInput: input };
