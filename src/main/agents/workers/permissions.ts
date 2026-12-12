@@ -22,6 +22,7 @@ import { ALLOW, ALLOW_TASK, DENY, GRANT_USED, type Decision, type Task, type Wor
 import { type AwayAct, awayLock } from '../../../shared/awayMode';
 import { BOT_DRY_RUN_TOOL } from '../../../shared/botBuild';
 import { botToolGate, serverBot } from '../../../shared/botMcp';
+import { readOnlyGate } from '../../../shared/readOnly';
 import { botWatch } from '../../botWatch';
 import { reviewPlan } from './plans';
 import { answerQuestions } from './questions';
@@ -141,6 +142,10 @@ export function decided(m: WorkerManager, w: Worker, task: Task | null, prev: Wo
 
 export function permissionHandler(m: WorkerManager, w: Worker): CanUseTool {
   return async (toolName, input, opts) => {
+    // A report-only task (T-0345): anything but a read is refused without a card (readOnlyHook refuses the same first).
+    const rule = m.readOnlyOf(w);
+    const ro = rule.readOnly ? readOnlyGate(toolName, input, rule.botRead) : null;
+    if (ro) return { behavior: 'deny', message: ro.deny };
     if (toolName === 'AskUserQuestion') return answerQuestions(m, w, input, opts.signal);
     if (toolName === 'ExitPlanMode') return reviewPlan(m, w, input, opts.signal);
     // The app's own tools (recall, tell_dispatcher) change nothing in the worktree; in plan mode too. bot_dry_run runs

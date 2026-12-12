@@ -554,7 +554,7 @@ export function waitingCardHtml(x: Task, owner: string | null, ctx = queueCtx())
     const follow = followers.map((f) => `<button type="button" class="linkbtn" ${f.workerId ? `data-action="open-worker" data-id="${esc(f.workerId)}"` : `data-action="open-queued" data-id="${esc(f.id)}"`}>${esc(f.id)} ${esc(oneLine(f.title, 60))}</button>`).join('<br>');
     return `<div class="ins-h"><b role="heading" aria-level="2">${t('q.title')}</b><span class="pill" data-tone="warning">${x.status === 'blocked' ? t('st.afterMerge') : queuedLabel(x)}</span></div>
     <div class="group qcard">
-      <div class="mini"><b>${esc(x.id)} ${esc(x.title)}</b><span>${esc([x.repo ?? t('general'), x.planFirst && !x.planApproved ? t('plan.badge') : ''].filter(Boolean).join(' · '))} · <time datetime="${esc(since)}" data-tip="${esc(hhmm(since))}">${t('q.since', { t: Date.now() - Date.parse(since) < 60_000 ? t('time.now') : t('time.ago', { d: ago(since) }) })}</time></span></div>
+      <div class="mini"><b>${esc(x.id)} ${esc(x.title)}</b><span>${esc([x.repo ?? t('general'), x.planFirst && !x.planApproved ? t('plan.badge') : '', x.readOnly ? t('report.badge') : ''].filter(Boolean).join(' · '))} · <time datetime="${esc(since)}" data-tip="${esc(hhmm(since))}">${t('q.since', { t: Date.now() - Date.parse(since) < 60_000 ? t('time.now') : t('time.ago', { d: ago(since) }) })}</time></span></div>
       <dl class="plan-sum q-sum"><dt>${t('q.why')}</dt><dd>${esc(q.why)}</dd><dt>${t('q.starts')}</dt><dd${q.cancelled ? ' class="warn"' : ''}>${esc(q.starts)}</dd>${q.again ? `<dt></dt><dd>${esc(q.again)}</dd>` : ''}</dl>
       ${prompt ? `<div class="q-prompt${long && !open ? ' clip' : ''}" data-scroll="qp-${esc(x.id)}"><small>${t('q.prompt')}</small>${esc(prompt)}</div>` : ''}
       ${follow ? `<div class="q-follow"><small>${t('q.followers')}</small>${follow}</div>` : ''}
@@ -663,6 +663,7 @@ function insTasksHtml(w: Worker, tasks: Task[]) {
       esc(x.id),
       esc(ago(x.finishedAt ?? x.startedAt ?? x.createdAt)),
       x.planFirst && !x.planApproved ? t('plan.badge') : '',
+      x.readOnly ? t('report.badge') : '',
       ...taskPrs(x, S?.tasks ?? []).map((p) => `<a tabindex="0" role="link" data-action="open-url" data-href="${esc(p.url)}" data-tip="${esc(p.url)}">#${p.num}</a>`),
       ...reportLinks((x.links ?? []).join('\n'), [x.prUrl]).filter((l) => l.kind !== 'pr').map(reportLinkHtml),
     ].filter(Boolean).join(' · ');

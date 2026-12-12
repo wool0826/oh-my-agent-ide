@@ -209,6 +209,34 @@ export function cleanBotModel(v: unknown): string | null {
   return m && m.length <= 100 ? m : null;
 }
 
+/** The bot permissions in the order the Permission seg shows them (T-0345 adds Report only). */
+export const BOT_PERMISSIONS: readonly BotPermission[] = ['auto', 'plan', 'report'];
+
+/** A precheck's longest command (T-0345). */
+export const PRECHECK_MAX = 500;
+/** How long a precheck may run before its run is skipped. */
+export const PRECHECK_MS = 60_000;
+
+/** A precheck command from the window: one line, trimmed, null for none. */
+export function cleanPrecheck(v: unknown): string | null {
+  const c = typeof v === 'string' ? v.replace(/\s*[\r\n]+\s*/g, ' ').trim() : '';
+  return c ? c.slice(0, PRECHECK_MAX) : null;
+}
+
+/** How a precheck runs: in the platform's shell, as a repository's setup command does (main/repos.ts runSetup). */
+export function precheckShell(cmd: string, platform: string, shell: string | undefined): { cmd: string; args: string[] } {
+  return platform === 'win32'
+    ? { cmd: 'powershell.exe', args: ['-NoProfile', '-NonInteractive', '-Command', cmd] }
+    : { cmd: shell || '/bin/sh', args: ['-lc', cmd] };
+}
+
+/** A precheck that failed, as its skipped run keeps it: the exit (null: it timed out or did not start) and its last line. */
+export function precheckSkip(r: { exit: number | null; timedOut: boolean; spawnError: string | null; stdout: string; stderr: string }): NonNullable<BotRun['skipped']> | null {
+  if (r.exit === 0 && !r.timedOut && !r.spawnError) return null;
+  const why = r.spawnError ?? (r.timedOut ? `No end in ${PRECHECK_MS / 1000} s.` : (r.stderr.trim() || r.stdout.trim()));
+  return { exit: r.timedOut || r.spawnError ? null : r.exit, tail: why.split(/\r?\n/).filter((l) => l.trim()).slice(-2).join(' ').slice(0, 300) };
+}
+
 /** The bot's triggers. */
 export const botAutos = (bot: Pick<Bot, 'id'>, autos: readonly Automation[]) => autos.filter((a) => a.botId === bot.id);
 
@@ -259,6 +287,12 @@ export function taskBot(named: string | undefined | null, turnBots: readonly str
   return { error: `This turn answers several bots (${names.join(', ')}). Pass bot with the name of the one the task is for.` };
 }
 
+const PERMISSION_NOTE: Partial<Record<Bot['permission'], string>> = {
+  plan: ' Its tasks plan first: the Worker proposes a plan and the user approves it.',
+  // T-0345: the Worker's tools refuse every write, so a task that needs one fails; ask for a report instead.
+  report: ' It is report only: its Workers read and report, and cannot change files, commit, push, open PRs or post anything. Make every task kind "other" and ask for findings, not changes.',
+};
+
 /**
  * What the Dispatcher hears before an automation's message when the automation is a bot's: who it acts as, the job,
  * the repository, how its tasks run, and its memory file as it is now.
@@ -267,7 +301,7 @@ export function botNote(bot: Pick<Bot, 'name' | 'repo' | 'job' | 'permission'>, 
   const mem = memory.trim();
   return [
     `[Bot: ${bot.name}] For this message you act as the bot "${bot.name}" on the repository ${bot.repo}. Do its job below.`,
-    `You have no shell: work that needs gh, git or another command (reading a PR, an issue or a CI log, posting a review or a comment, adding labels) goes to a Worker with create_task, kind "other" when no code changes and "code" for a change. Give every task repo "${bot.repo}" and bot "${bot.name}"${url ? `, and tell the Worker to run gh with --repo ${url}` : ''}.${bot.permission === 'plan' ? ' Its tasks plan first: the Worker proposes a plan and the user approves it.' : ''}`,
+    `You have no shell: work that needs gh, git or another command (reading a PR, an issue or a CI log, posting a review or a comment, adding labels) goes to a Worker with create_task, kind "other" when no code changes and "code" for a change. Give every task repo "${bot.repo}" and bot "${bot.name}"${url ? `, and tell the Worker to run gh with --repo ${url}` : ''}.${PERMISSION_NOTE[bot.permission] ?? ''}`,
     `Save what the bot should know next time with remember (scope "bot", bot "${bot.name}").`,
     `Job:\n${bot.job.trim() || '(none)'}`,
     `Memory (${botMemoryFile(bot.name)}):\n${mem || '(empty)'}`,

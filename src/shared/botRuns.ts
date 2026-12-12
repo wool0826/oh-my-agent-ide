@@ -115,14 +115,18 @@ export function shownTab(bot: Pick<Bot, 'watch'>, picked: string | null | undefi
 export const TRIGGER_FILTERS = ['all', 'done', 'failed'] as const;
 export type TriggerFilter = typeof TRIGGER_FILTERS[number];
 
-export function filterTriggerRuns<T extends Pick<BotRun, 'ok'>>(runs: readonly T[], f: TriggerFilter): T[] {
-  return f === 'all' ? [...runs] : runs.filter((r) => r.ok === (f === 'done'));
+/** A trigger run: its turn ended well or not, or its precheck skipped it (T-0345), which is neither. */
+export function triggerResult(r: Pick<BotRun, 'ok' | 'skipped'>): 'done' | 'failed' | 'skipped' {
+  return r.skipped ? 'skipped' : r.ok ? 'done' : 'failed';
+}
+
+export function filterTriggerRuns<T extends Pick<BotRun, 'ok' | 'skipped'>>(runs: readonly T[], f: TriggerFilter): T[] {
+  return f === 'all' ? [...runs] : runs.filter((r) => triggerResult(r) === f);
 }
 
 /** How many trigger runs each filter shows. */
-export function triggerCounts(runs: readonly Pick<BotRun, 'ok'>[]): Record<TriggerFilter, number> {
-  const done = runs.filter((r) => r.ok).length;
-  return { all: runs.length, done, failed: runs.length - done };
+export function triggerCounts(runs: readonly Pick<BotRun, 'ok' | 'skipped'>[]): Record<TriggerFilter, number> {
+  return { all: runs.length, done: filterTriggerRuns(runs, 'done').length, failed: filterTriggerRuns(runs, 'failed').length };
 }
 
 /** How long a trigger's turn took, in ms; 0 for times that cannot be read or run backwards. */
@@ -153,7 +157,7 @@ export function stateMark(st: BotState): 'lock' | 'key' | 'alert' | null {
 }
 
 /** The bot's last run for its header (T-0339). `result`: the script's result, or 'done' / 'failed' for a trigger's turn. */
-export interface LastRun { at: string; ok: boolean; result: RunResult | 'done' | 'failed'; exit: number | null; chat: string | null; cli?: string[] }
+export interface LastRun { at: string; ok: boolean; result: RunResult | 'done' | 'failed' | 'skipped'; exit: number | null; chat: string | null; cli?: string[] }
 
 /**
  * The bot's last run: its script's newest run (`runs`, newest first, once read) when it has a script, else its
@@ -165,7 +169,8 @@ export function lastRun(bot: Pick<Bot, 'watch' | 'runs'>, runs: readonly Pick<Wa
     return r ? { at: r.at, ok: !r.error, result: runResult(r), exit: r.exit, chat: null, ...(r.cli?.length ? { cli: r.cli } : {}) } : null;
   }
   const x = bot.runs?.[0];
-  return x ? { at: x.at, ok: x.ok, result: x.ok ? 'done' : 'failed', exit: null, chat: x.chat } : null;
+  // A skipped run is not a failure: its precheck said there was nothing to do.
+  return x ? { at: x.at, ok: x.ok || !!x.skipped, result: triggerResult(x), exit: x.skipped?.exit ?? null, chat: x.chat || null } : null;
 }
 
 export type RollbackError = 'current' | 'unknown' | 'changed';

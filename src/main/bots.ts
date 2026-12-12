@@ -7,7 +7,10 @@ import { t } from './i18n';
 import { log } from './log';
 import { AT_ONCE } from '../shared/botWatch';
 import { nextRun, normalizeTrigger, clampPerDay } from '../shared/automations';
-import { TEMPLATE_IDS, botAutoTitle, botAutos, botHolds, botNameError, botNote, cleanBotModel, cleanBotName, runNowPlan, triggerRunPlan, withRepo, withRun, type BotTrigger } from '../shared/bots';
+import { PRECHECK_MS, TEMPLATE_IDS, botAutoTitle, botAutos, botHolds, botNameError, botNote, cleanBotModel, cleanBotName, cleanPrecheck, precheckShell, precheckSkip, runNowPlan, triggerRunPlan, withRepo, withRun, type BotTrigger } from '../shared/bots';
+import { scriptEnv } from '../shared/botWatch';
+import { runScript } from './botRunner';
+import { loadSettings } from './settings';
 import type { RunDone } from '../shared/autoRuns';
 import type { Automation, Bot, BotPermission, BotTemplateId } from '../shared/types';
 
@@ -19,6 +22,8 @@ export interface BotInput {
   permission: BotPermission;
   /** The model its tasks run on (T-0341); null or left out: the settings' Worker model. */
   model?: string | null;
+  /** Its precheck command (T-0345); null or empty: none; left out: unchanged. */
+  precheck?: string | null;
   telegram: boolean;
   template?: BotTemplateId;
   triggers: (BotTrigger & { id?: string })[];
@@ -41,6 +46,29 @@ class Bots {
   /** Hooks the bots into the automations: a paused or removed bot's do not fire. */
   start() {
     automations.held = (a) => botHolds(a, this.list());
+    automations.precheck = (a) => this.precheck(a);
+  }
+
+  /**
+   * A bot's precheck before a scheduled or event run (T-0345): its command in the platform shell, in the repository,
+   * with a script's environment (no app sign-in) plus the GitHub host. A failure keeps a skipped run and stops the
+   * fire. The command and its output never go to the log.
+   */
+  precheck(a: Automation): Promise<boolean> | null {
+    const b = a.botId ? this.get(a.botId) : undefined;
+    if (!b?.precheck) return null;
+    const host = loadSettings().githubHost.trim();
+    const sh = precheckShell(b.precheck, process.platform, process.env.SHELL);
+    const cwd = store.repo(b.repo)?.path ?? process.cwd();
+    return runScript({ ...sh, cwd, env: scriptEnv(process.env, host ? { GH_HOST: host } : {}), timeoutMs: PRECHECK_MS, maxBytes: 16_384, secrets: [] }).then((r) => {
+      const skipped = precheckSkip(r);
+      if (!skipped) return true;
+      const at = nowIso();
+      b.runs = withRun(b.runs, { at, end: at, auto: a.id, chat: '', ok: false, skipped });
+      log.info('bot precheck skipped a run', b.name, skipped.exit);
+      store.changed();
+      return false;
+    });
   }
 
   add(input: BotInput): Bot {
@@ -49,6 +77,7 @@ class Bots {
       id: uid(), name: v.name, repo: v.repo, job: input.job.trim(), permission: v.permission, telegram: input.telegram !== false,
       paused: false, template: TEMPLATE_IDS.includes(input.template as BotTemplateId) ? input.template! : 'custom', createdAt: nowIso(),
       ...(cleanBotModel(input.model) ? { model: cleanBotModel(input.model) } : {}),
+      ...(cleanPrecheck(input.precheck) ? { precheck: cleanPrecheck(input.precheck) } : {}),
     };
     this.list().push(b);
     for (const x of input.triggers ?? []) this.addTrigger(b, x);
@@ -68,6 +97,7 @@ class Bots {
     Object.assign(b, { repo: v.repo, job: input.job.trim(), permission: v.permission, telegram: input.telegram !== false });
     // A window from before the Model row sends none: the bot keeps its model.
     if (input.model !== undefined) b.model = cleanBotModel(input.model);
+    if (input.precheck !== undefined) b.precheck = cleanPrecheck(input.precheck);
     const keep = new Set((input.triggers ?? []).map((x) => x.id).filter(Boolean));
     // The events it keeps watch its repository, which may have changed.
     for (const a of botAutos(b, automations.list())) {
@@ -167,7 +197,7 @@ class Bots {
     if (err) throw new Error(t(`bot.err.${err}`, { n: 32 }));
     const repo = store.repo(String(input.repo ?? ''))?.name;
     if (!repo) throw new Error(t('bot.err.repo'));
-    const permission: BotPermission = input.permission === 'plan' ? 'plan' : 'auto';
+    const permission: BotPermission = input.permission === 'plan' || input.permission === 'report' ? input.permission : 'auto';
     return { name, repo, permission };
   }
 }

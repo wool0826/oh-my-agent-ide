@@ -4,7 +4,7 @@ import { connectorAllowedTools } from './connectors';
 import { CodexSession } from './codexSession';
 import { codexClient } from '../codex/client';
 import { providerOf } from '../../shared/models';
-import { alwaysAskHook, botToolHook } from './permissions';
+import { alwaysAskHook, botToolHook, readOnlyHook } from './permissions';
 import { REMIND_AFTER, stepsReminder, stepsReminderHook } from './stepsReminder';
 import { REVIEWER, reviewerAgent } from './selfReview';
 import { accounts } from '../accounts';
@@ -34,7 +34,7 @@ import { workerCodexTools, workerMemoryDir, workerTools, type BotTools, type Ste
 import { dryRun as botDryRun, propose as proposeBot } from '../botBuild';
 import { botWatch } from '../botWatch';
 import { botServers } from '../botMcp';
-import { serverBot } from '../../shared/botMcp';
+import { serverBot, type AllowedTools } from '../../shared/botMcp';
 import { suggestFromWorker } from './memorySuggest';
 import * as archive from './workers/archive';
 import * as carry from './workers/carry';
@@ -130,6 +130,15 @@ export class WorkerManager {
   /** Its open task (shared/currentTask.ts, the rule the window draws it with), or null. */
   currentTask(w: Worker): Task | null {
     return openTask(w, (id) => store.task(id));
+  }
+
+  /**
+   * The read-only rule of the task the Worker is on (T-0345), or of its latest when none is open: a turn between tasks
+   * (a question, a note) stays read-only after a report-only task.
+   */
+  readOnlyOf(w: Worker): { readOnly: boolean; botRead: AllowedTools | null } {
+    const task = currentTask(w, (id) => store.task(id));
+    return { readOnly: !!task?.readOnly, botRead: task?.readOnly ? botWatch.allowedTools(serverBot(task), true) : null };
   }
 
   /** The bot builder's tools (main/botBuild.ts), working only while the Worker's task is a builder's. */
@@ -253,7 +262,7 @@ export class WorkerManager {
       effort: loadSettings().workerEffort,
       permissionMode: needsPlan(this.currentTask(w)) ? 'plan' : 'auto',
       canUseTool: permissions.permissionHandler(this, w),
-      hooks: { PreToolUse: [botToolHook(() => botWatch.allowedTools(serverBot(this.currentTask(w)))), alwaysAskHook(() => (store.data.away?.on ? { cwd: w.cwd } : null))], PostToolUse: [stepsReminderHook((tool) => stepsReminder(this.stepless, this.currentTask(w), tool))], ...carry.carryHooks(this, w) },
+      hooks: { PreToolUse: [readOnlyHook(() => this.readOnlyOf(w)), botToolHook(() => botWatch.allowedTools(serverBot(this.currentTask(w)))), alwaysAskHook(() => (store.data.away?.on ? { cwd: w.cwd } : null))], PostToolUse: [stepsReminderHook((tool) => stepsReminder(this.stepless, this.currentTask(w), tool))], ...carry.carryHooks(this, w) },
       // Registered even with self-review off, so turning it on reaches sessions that are already open.
       // Its model is read when the session starts, like the Worker's own.
       agents: { [REVIEWER]: reviewerAgent(claudeHelperModel()) },
