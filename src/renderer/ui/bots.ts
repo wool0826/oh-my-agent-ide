@@ -255,7 +255,7 @@ function homeHtml(x: { bot: Bot; home: BotHome; state: BotState }) {
   const s = S!;
   const { bot, home } = x;
   const autos = botAutos(bot, s.automations);
-  const sub = [bot.repo, modelLabel(bot.model || s.settings.dispatcherModel), t(`bot.perm.${bot.permission}` as Key)].join(' · ');
+  const sub = [bot.repo, modelLabel(bot.model || s.settings.workerModel), t(`bot.perm.${bot.permission}` as Key)].join(' · ');
   const pause = bot.paused ? iconBtn('bot-pause', 's-play', t('bot.resume'), ` data-id="${esc(bot.id)}" data-v="0"`) : iconBtn('bot-pause', 'e-pause', t('bot.pause'), ` data-id="${esc(bot.id)}" data-v="1"`);
   const head = `<header class="bh-head"><span class="bh-ico">${sym('s-bot')}</span><span class="bh-t"><b id="bh-name" role="heading" aria-level="2">${esc(bot.name)}</b><small>${esc(sub)}</small></span>
     <span class="pill bh-st" data-st="${x.state}"${x.state === 'setup' ? ' data-tone="warning"' : ''}>${dot(x.state)}${esc(stateText(bot, x.state))}</span><span class="gap"></span>
@@ -541,7 +541,14 @@ export function pickBotModel(btn: HTMLElement) {
     }, 200);
   };
   // The list is read once a session; until then the menu offers the usual models.
-  if (!ui.models.models.length) void call<ModelList>('models:list', 'cached').then((r) => { if (r?.models.length && !ui.models.models.length) ui.models = r; });
+  if (!ui.models.models.length) {
+    void call<ModelList>('models:list', 'cached').then((r) => {
+      if (!r?.models.length || ui.models.models.length) return;
+      ui.models = r;
+      // A menu still open on the usual models shows the read list instead.
+      if (pop.owner === btn) { closePop(); open(); }
+    });
+  }
   open();
 }
 

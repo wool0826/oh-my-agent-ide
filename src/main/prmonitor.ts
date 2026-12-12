@@ -624,15 +624,18 @@ let autoTimer: NodeJS.Timeout | null = null;
 let autoRunning: Promise<void> | null = null;
 /** Asked for while a read was under way (an automation added): one more read follows it, so the new watch takes note now. */
 let autoAgain = false;
-/** The signed-in user's login on each host, read once: a PR comment of their own sets nothing off (T-0341). */
-const logins = new Map<string, string>();
+/** The signed-in user's login on each host: a PR comment of their own sets nothing off (T-0341). Read again after
+ * LOGIN_TTL, so a `gh auth switch` is picked up. */
+const logins = new Map<string, { login: string; at: number }>();
+const LOGIN_TTL = 15 * 60_000;
 
 async function loginOn(host: string): Promise<string> {
   const known = logins.get(host);
-  if (known !== undefined) return known;
+  if (known && Date.now() - known.at < LOGIN_TTL) return known.login;
   const r = await run('gh', ['api', 'user', '--jq', '.login', '--hostname', host], { env: { ...ghEnv(), GH_HOST: host }, timeoutMs: 30_000 });
   const login = r.code === 0 ? r.stdout.trim() : '';
-  if (login) logins.set(host, login);
+  if (login) logins.set(host, { login, at: Date.now() });
+  else logins.delete(host);
   return login;
 }
 

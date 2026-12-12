@@ -4,6 +4,8 @@
    - It reads `repos/<slug>/issues/comments` (newest 30), which holds comments on PRs and issues, and keeps the ones on a `/pull/N` URL.
    - Left out: the signed-in user's own comments, Bot accounts, and comments on the app's own PRs (their Workers already hear review comments).
    - When the login cannot be read (`gh api user`), the watch is skipped for that round instead of firing on the user's own comments, which could loop when the bot answers.
+   - The login is read again every 15 minutes, so a `gh auth switch` is picked up.
+   - A poll sees the newest 30 comments of the repository; on a very busy repository a comment can fall out between two polls. Accepted: the watch is a nudge, not an audit.
    - Rejected: inline review comments (`pulls/comments`). They come in bursts with a review and are what the Worker's own review handling reads.
 2. **Merge conflict fires once per PR head.**
    - It reads open PRs with `mergeable`, keeps `CONFLICTING`, and leaves out the app's own PRs (their Workers rebase them).
@@ -20,9 +22,9 @@
    - Daily digest: weekdays 09:00, Auto; its job says to change no code.
    - Why: the ones that change code plan first; the read-and-report ones run on their own.
 5. **A bot's model applies to its tasks, not to its builder.**
-   - `Bot.model` (null: the Worker model of the settings). `createTask` uses it for the bot's tasks; a `model_id` the Dispatcher passes still wins, and a model not in the list is ignored.
+   - `Bot.model` (null: the Worker model of the settings). `createTask` uses it for the bot's tasks; a `model_id` the Dispatcher passes, or a design task (`model: fable`), still wins, and a model not in the list is ignored.
    - A bot builder task keeps the usual model: it changes the bot, it is not the bot's work.
-   - The bot's home shows its model in the header line.
+   - The bot's home shows the model its tasks run on in the header line (the Worker model when it has none), instead of the Dispatcher model it showed before.
    - Rejected: a model for the Dispatcher's turn of the bot. The turn is the Dispatcher's own session.
 6. **An approved script runs once right away (follows T-0312).**
    - `botWatch.install` ticks right after, so the first run sets the base now instead of at the next 30 s tick. It waits like any due run for a free slot, a secret and an unpaused bot.

@@ -225,8 +225,8 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
   const s = loadSettings();
   const models = cachedModels().models;
   if (a.model_id && !knownModel(models, a.model_id)) throw new Error(`No model ${a.model_id}. Pass an id list_accounts lists: ${models.map((m) => m.id).join(', ')}.`);
-  // A bot's task runs on the bot's model when it has one (T-0341); a model the Dispatcher names still wins.
-  const botModel = a.bot_id ? botTaskModel(bots.get(a.bot_id), a.role, (id) => knownModel(models, id)) : null;
+  // A bot's task runs on the bot's model when it has one (T-0341); a model the Dispatcher names (or design) still wins.
+  const botModel = a.bot_id && a.model !== 'fable' ? botTaskModel(bots.get(a.bot_id), a.role, (id) => knownModel(models, id)) : null;
   let model = a.model_id ?? botModel ?? (a.model === 'fable' ? s.designModel : s.workerModel);
   // A bot that plans first (T-0317) has every task it makes plan first. A builder writes its draft before anything
   // runs, and its dry run and proposal ask the user anyway (T-0321).
