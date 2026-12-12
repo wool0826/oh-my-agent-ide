@@ -452,8 +452,10 @@ export function trigMenu(btn: HTMLElement, edit: (id: string) => void) {
     { value: 'edit', label: t('bot.trig.edit'), icon: 's-pencil' },
   ];
   openPop(btn, items, a.enabled ? 'on' : '', (v) => {
-    if (v === 'on') void call('auto:toggle', a.id, !a.enabled);
-    else if (v === 'run') void tryCall('auto:run', a.id).then((r) => toast(r.ok ? t('bot.ran', { name: bot.name }) : r.error, !r.ok));
+    const now = S!.automations.find((x) => x.id === a.id);
+    if (!now) return;
+    if (v === 'on') void call('auto:toggle', now.id, !now.enabled);
+    else if (v === 'run') void tryCall('bot:rerun', bot.id, now.id).then((r) => toast(r.ok ? t('bot.ran', { name: bot.name }) : r.error, !r.ok));
     else if (v === 'edit') edit(a.id);
   }, 180);
   pop.el?.insertAdjacentHTML('afterbegin', `${menuHead(t('bot.runs.next'), esc(next ? runWords(next) : '—'))}${MENU_SEP}`);

@@ -245,7 +245,7 @@ class BotWatches {
     const b = (store.data.bots ?? []).find((x) => x.id === id);
     if (!b?.watch) return [];
     const d = this.draft(this.verDir(b.name, b.watch.version));
-    if ('error' in d) return [];
+    if ('error' in d) throw new Error(d.error);
     const missing = new Set(missingClis(d.manifest.requires, process.env));
     return d.manifest.requires.map((name) => ({ name, found: !missing.has(name) }));
   }

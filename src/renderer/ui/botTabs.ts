@@ -321,7 +321,7 @@ function toolsHtml(bot: Bot): string {
     const f = found.get(name);
     const pill = f === undefined ? '<span class="bt-dim" aria-busy="true">…</span>'
       : f ? `<span class="pill" data-tone="success">${esc(t('bot.tools.found'))}</span>` : `<span class="pill" data-tone="warning">${esc(t('bot.tools.notFound'))}</span>`;
-    return `<div class="bt-li"><code>${esc(name)}</code><span class="gap"></span>${pill}${f === false ? check(name) : ''}</div>`;
+    return `<div class="bt-li"><code>${esc(name)}</code><span class="gap"></span>${pill}${f !== true && !e?.busy ? check(name) : ''}</div>`;
   }).join('');
   const nFound = req.filter((x) => found.get(x)).length;
   const cli = panel('cli', t('bot.tools.cli'), req.length ? `${e?.v ? nFound : '–'} / ${req.length}` : '', req.length ? `<div class="bt-list">${cliRows}</div>` : none);

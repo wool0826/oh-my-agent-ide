@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BOT_TEMPLATES, NEW_BOT_WAYS, TEMPLATE_IDS, TEMPLATE_TILES, archivedBotMemoryFile, botAutoTitle, botCounts, botHolds, botHome, botMemoryFile, botNameError, botNote,
-  botNotifies, botRecent, botState, botTaskModel, cleanBotModel, cleanBotName, defaultTrigger, findBot, foldSections, freeBotName, runNowPlan, taskBot, templateTriggers, trigNext,
+  botNotifies, botRecent, botState, botTaskModel, cleanBotModel, cleanBotName, defaultTrigger, findBot, foldSections, freeBotName, runNowPlan, taskBot, triggerRunPlan, templateTriggers, trigNext,
 } from '../src/shared/bots';
 import { normalizeTrigger } from '../src/shared/automations';
 import type { Automation, Bot, Decision, Task } from '../src/shared/types';
@@ -146,6 +146,14 @@ test('bots: "Run now" with only event triggers asks to go over what is open now,
   assert.equal(plan?.prompt, 'Go over the open PRs and recent CI runs on demo that need your job now.');
   assert.equal(runNowPlan(bot(), [auto('i', { trigger: { kind: 'issueLabel', label: 'bug', repo: 'demo' } })])?.prompt, 'Go over the open issues on demo that need your job now.');
   assert.equal(runNowPlan(bot(), [auto('x', { botId: 'other' })]), null);
+});
+
+test("bots: one trigger run now keeps a schedule's prompt, asks an event to go over what is open, and refuses another bot's", () => {
+  const autos = [auto('s', { prompt: 'Do your daily round.' }), auto('ci', { trigger: { kind: 'ciFailed', repo: 'demo' }, prompt: 'CI failed. Fix it.' }), auto('x', { botId: 'other' })];
+  assert.deepEqual(triggerRunPlan(bot(), autos, 's'), { auto: autos[0], prompt: 'Do your daily round.' });
+  assert.deepEqual(triggerRunPlan(bot(), autos, 'ci'), { auto: autos[1], prompt: 'Go over the recent CI runs on demo that need your job now.' });
+  assert.equal(triggerRunPlan(bot(), autos, 'x'), null);
+  assert.equal(triggerRunPlan(bot(), autos, 'gone'), null);
 });
 
 test('bots: a removed bot\'s memory file is kept under a dated name no bot can have', () => {

@@ -7,7 +7,7 @@ import { t } from './i18n';
 import { log } from './log';
 import { AT_ONCE } from '../shared/botWatch';
 import { nextRun, normalizeTrigger, clampPerDay } from '../shared/automations';
-import { TEMPLATE_IDS, botAutoTitle, botAutos, botHolds, botNameError, botNote, cleanBotModel, cleanBotName, runNowPlan, withRepo, withRun, type BotTrigger } from '../shared/bots';
+import { TEMPLATE_IDS, botAutoTitle, botAutos, botHolds, botNameError, botNote, cleanBotModel, cleanBotName, runNowPlan, triggerRunPlan, withRepo, withRun, type BotTrigger } from '../shared/bots';
 import type { RunDone } from '../shared/autoRuns';
 import type { Automation, Bot, BotPermission, BotTemplateId } from '../shared/types';
 
@@ -129,14 +129,14 @@ class Bots {
   }
 
   /**
-   * A trigger's run once more (T-0343, the Runs tab's Rerun): the automation that fired it, with its own prompt. One
-   * the bot does not have any more cannot run.
+   * One of its triggers run now (T-0343: the Runs tab's Rerun, the trigger chip's Run now), as shared/bots.ts
+   * triggerRunPlan says. One the bot does not have any more cannot run.
    */
   rerun(id: string, autoId: string) {
     const b = this.get(id);
-    const a = b ? botAutos(b, automations.list()).find((x) => x.id === autoId) : undefined;
-    if (!a) throw new Error(t('err.noItem'));
-    automations.runNow(a.id);
+    const plan = b ? triggerRunPlan(b, automations.list(), autoId) : null;
+    if (!plan) throw new Error(t('err.noItem'));
+    automations.runNow(plan.auto.id, plan.prompt);
   }
 
   /** A trigger's turn for the bot ended (T-0339): kept as its newest run. */

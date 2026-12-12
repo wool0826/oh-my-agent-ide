@@ -175,8 +175,23 @@ export function runNowPlan(bot: Pick<Bot, 'id' | 'repo'>, autos: readonly Automa
   const sched = mine.find((a) => !isEventKind(a.trigger.kind));
   if (sched) return { auto: sched, prompt: sched.prompt };
   if (!mine.length) return null;
-  const what = [...new Set(mine.map((a) => RUN_NOW_WHAT[a.trigger.kind]).filter(Boolean))];
-  return { auto: mine[0], prompt: `Go over the ${what.join(' and ') || 'open work'} on ${bot.repo} that need your job now.` };
+  return { auto: mine[0], prompt: sweepPrompt(mine, bot.repo) };
+}
+
+function sweepPrompt(autos: readonly Automation[], repo: string): string {
+  const what = [...new Set(autos.map((a) => RUN_NOW_WHAT[a.trigger.kind]).filter(Boolean))];
+  return `Go over the ${what.join(' and ') || 'open work'} on ${repo} that need your job now.`;
+}
+
+/**
+ * One trigger of the bot run now (T-0343: the Runs tab's Rerun and the trigger chip's Run now): a schedule with its
+ * prompt; an event, which has no event to hand over, as a run asked to go over what that event is about now. None when
+ * the bot does not have that trigger.
+ */
+export function triggerRunPlan(bot: Pick<Bot, 'id' | 'repo'>, autos: readonly Automation[], autoId: string): { auto: Automation; prompt: string } | null {
+  const a = botAutos(bot, autos).find((x) => x.id === autoId);
+  if (!a) return null;
+  return { auto: a, prompt: isEventKind(a.trigger.kind) ? sweepPrompt([a], bot.repo) : a.prompt };
 }
 
 /**
