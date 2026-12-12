@@ -42,6 +42,16 @@ export function workerState(w: Pick<Worker, 'status' | 'request' | 'stalledAt'>,
 }
 
 /**
+ * A Worker's status as the Dispatcher's list names it: `idle` between two turns of its running task reads `running`,
+ * as the window draws it, and `stalled` once flagged, so an idle-looking Worker is not taken for a free one (T-0348).
+ */
+export function statusWord(w: Pick<Worker, 'status' | 'request' | 'stalledAt'>, cur: Pick<Task, 'status' | 'stopped'> | null | undefined): Worker['status'] | 'stalled' {
+  if (w.status !== 'idle') return w.status;
+  const s = workerState(w, cur);
+  return s === 'run' ? 'running' : s === 'stalled' ? 'stalled' : 'idle';
+}
+
+/**
  * How far a plan is, in the one wording every screen uses: "2/3 · Review" while it runs, "Stopped at 2/3 · Review"
  * where it failed, and "All 3 steps done" at the end. The count is the step being worked on, not the steps done.
  */
