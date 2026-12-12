@@ -16,7 +16,7 @@ function setup(o: { level?: 'title' | 'summary'; requests?: boolean; buttons?: b
     sent: [] as { text: string; replyTo: string | null; files?: string[] }[], fetched: [] as string[], dropped: [] as string[], answers: [] as { text: string; replyTo?: number; buttons?: unknown }[], flushes: 0, locked: 0, stops: 0,
     decided: [] as [string, string][], acks: [] as [string, string | undefined][], cleared: [] as number[],
     opened: [] as (string | null)[], retried: [] as string[], shown: [] as string[], prompts: [] as [string, string][], redrawn: [] as [number, string, unknown][],
-    asks: [] as (number | undefined)[], autosOff: [] as string[],
+    asks: [] as (number | undefined)[], autosOff: [] as string[], bots: [] as string[],
   };
   let requests = o.requests ?? true;
   let buttons = o.buttons ?? true;
@@ -58,6 +58,7 @@ function setup(o: { level?: 'title' | 'summary'; requests?: boolean; buttons?: b
     retry: async (task) => { if (o.retry === undefined) throw new Error('cannot'); if (o.retry) log.retried.push(task); return o.retry; },
     write: (text, ref) => { log.prompts.push([text, ref]); },
     autoOff: (id) => { if (id !== 'auto-1') return null; log.autosOff.push(id); return 'Morning PRs'; },
+    runBot: (name) => { log.bots.push(name); return name ? `ran ${name}` : 'bots: release'; },
     connectedText: () => 'HELLO',
     seen: { has: (id) => seen.has(id), add: (id) => { seen.add(id); } },
     waiting: { load: () => kept.list, save: (l) => { kept.list = [...l]; } },
@@ -515,4 +516,24 @@ test('remoteInbound: a button the app did not send is only acknowledged', async 
   for (const d of ['o:../x', 'c:lock', 'r:', 'w:', 'x:1']) await inbound.handle(press(d));
   assert.deepEqual([log.opened, log.prompts, log.retried, log.answers], [[], [], [], []]);
   assert.equal(log.acks.length, 5);
+});
+
+test('remoteInbound: /bot <name> runs that bot and says so; with no name it lists them; off with requests off (T-0347)', async () => {
+  const { inbound, log } = setup();
+  await inbound.handle(msg('/bot release now'));
+  await inbound.handle(msg('/bot'));
+  assert.deepEqual(log.bots, ['release', '']);
+  assert.deepEqual(log.answers.map((a) => a.text), ['ran release', 'bots: release']);
+  assert.deepEqual(log.sent, []);
+  const off = setup({ requests: false });
+  await off.inbound.handle(msg('/bot release'));
+  assert.deepEqual(off.log.bots, []);
+  assert.match(off.log.answers[0].text, /tg\.r\.locked/);
+});
+
+test('remoteInbound: a /bot sent a while ago (the computer was off) does not run the bot late; it says to send it again', async () => {
+  const { inbound, log } = setup();
+  await inbound.handle(msg('/bot release', { date: Math.floor(NOW / 1000) - 20 * 60 }));
+  assert.deepEqual(log.bots, []);
+  assert.match(log.answers[0].text, /tg\.r\.botStale/);
 });

@@ -224,13 +224,89 @@ flow('a bot\'s trigger hands work to a Worker as the bot, its card is in Needs y
   assert.equal(trigTabs.length, 3);
   assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#bh-tab-runs .bt-turns .bt-row > [role=cell]')].slice(1, 3).map((x) => x.textContent.trim());"), ['Daily 09:00', 'Done']);
   assert.equal(await app.evaluate("return document.querySelector('#bh-tab-runs .bt-turns .bt-row > [role=cell]:nth-child(5) .bt-link')?.textContent;"), (await state(app)).tasks.find((x) => x.botId === bot.id).id);
-  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#bh-tab-runs .bt-bar [data-action=\"bot-runs-f\"]')].map((b) => b.dataset.v + b.querySelector('small').textContent);"), ['all1', 'done1', 'failed0']);
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#bh-tab-runs .bt-bar [data-action=\"bot-runs-f\"]')].map((b) => b.dataset.v + b.querySelector('small').textContent);"), ['all1', 'done1', 'failed0', 'ask0']);
   await app.click('#bh-tab-runs [data-action="bot-runs-f"][data-v="failed"]');
   await app.until("!document.querySelector('#bh-tab-runs .bt-turns .bt-row') && !!document.querySelector('#bh-tab-runs .bt-turns .bh-none')", 'no failed run');
   await app.click('#bh-tab-runs [data-action="bot-runs-f"][data-v="all"]');
   // Rerun fires its trigger again: a second run.
   await app.click('#bh-tab-runs [data-action="bot-rerun"]');
   await app.until("document.querySelector('#bh-tabs [data-v=\"runs\"] small')?.textContent === '2' && document.querySelectorAll('#bh-tab-runs .bt-turns .bt-row').length === 2", 'the rerun in the table');
+});
+
+flow('a question asked under a bot\'s home is a turn of its own: the chat opens on the answer, and its Runs keep it under Ask, not as its last run (T-0347)', { repos: ['demo'] }, async (app) => {
+  await app.evaluate(`await window.ide.call('bot:add', { name: 'release', repo: 'demo', job: 'Write the release notes.', permission: 'auto', telegram: true, triggers: [{ trigger: { kind: 'daily', time: '09:00', weekdays: false }, prompt: 'Draft the notes.', maxPerDay: null }] }); return 1;`);
+  const bot = (await state(app)).bots[0];
+  await app.click('#views [data-v="bots"]');
+  await app.until("!!document.querySelector('#bots-main .bot-home .bh-ask #bh-ask')", 'Ask release under the home');
+  assert.deepEqual(await app.evaluate("const a = document.querySelector('#bh-ask'); const b = document.querySelector('.bh-ask [data-action=\"bot-ask\"]'); return [a.getAttribute('aria-label'), a.placeholder, b.getAttribute('aria-label'), !!b.dataset.tip];"), ['Ask release', 'Ask release', 'Send', true]);
+  // What is typed, and the focus, stay through a redraw the user did not ask for: the bot paused from elsewhere.
+  await app.evaluate("document.querySelector('#bh-ask').focus(); return 1;");
+  await app.cdp('Input.insertText', { text: '@fake say The notes are in the draft PR.' });
+  await app.evaluate(`await window.ide.call('bot:pause', ${JSON.stringify(bot.id)}, true); return 1;`);
+  await app.until("!!document.querySelector('#bots-main [data-action=\"bot-pause\"][data-v=\"0\"]')", 'the home drawn again, paused');
+  await app.until("document.querySelector('#bh-ask').value === '@fake say The notes are in the draft PR.' && document.activeElement === document.querySelector('#bh-ask')", 'the words and the focus kept');
+  // Enter sends it, to a paused bot too, and the chat opens where its answer comes.
+  await app.key('Enter', 'Enter', 13);
+  await app.until("document.querySelector('#views [data-v=\"chat\"]').getAttribute('aria-selected') === 'true'", 'the chat opened');
+  await app.until("window.ide.call('state').then((s) => s.chat.some((c) => c.kind === 'dispatcher' && c.text === 'The notes are in the draft PR.'))", 'the answer');
+  await app.until("window.ide.call('state').then((s) => s.bots[0].runs?.length === 1)", 'kept among its runs');
+  const s = await state(app);
+  assert.deepEqual([s.bots[0].runs[0].ask, s.bots[0].runs[0].auto, s.bots[0].runs[0].ok], [true, '', true]);
+  // The chat shows the words as typed; the job and memory went only to the model.
+  assert.deepEqual(s.chat.filter((c) => c.kind === 'user').map((c) => c.text), ['@fake say The notes are in the draft PR.']);
+  // Its Runs: the question under Ask with no Rerun, not under Done; and it is not the bot's last run.
+  await app.click('#views [data-v="bots"]');
+  await app.until("!!document.querySelector('#bh-tabs [data-v=\"runs\"]') && document.querySelector('#bh-ask')?.value === ''", 'the home again, its box empty');
+  assert.equal(await app.evaluate("return document.querySelector('#bots-main .bh-last');"), null);
+  await app.click('#bh-tabs [data-v="runs"]');
+  await app.until("document.querySelectorAll('#bh-tab-runs .bt-turns .bt-row').length === 1", 'the question in Runs');
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#bh-tab-runs .bt-turns .bt-row > [role=cell]')].slice(1, 3).map((x) => x.textContent.trim());"), ['Ask', 'Answered']);
+  assert.equal(await app.evaluate("return document.querySelector('#bh-tab-runs [data-action=\"bot-rerun\"]');"), null);
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#bh-tab-runs .bt-bar [data-action=\"bot-runs-f\"]')].map((b) => b.dataset.v + b.querySelector('small').textContent);"), ['all1', 'done0', 'failed0', 'ask1']);
+  await app.click('#bh-tab-runs [data-action="bot-runs-f"][data-v="done"]');
+  await app.until("!document.querySelector('#bh-tab-runs .bt-turns .bt-row')", 'no run under Done');
+  // Ask <bot> stays at the foot of every tab, in view.
+  assert.equal(await app.evaluate("const h = document.querySelector('#bots-main .bot-home').getBoundingClientRect(); const a = document.querySelector('#bh-ask').closest('.bh-ask').getBoundingClientRect(); return a.bottom <= h.bottom + 1 && a.top >= h.top;"), true);
+});
+
+flow('a bot runs from the command line with --bot-run <name>, its line and Telegram in the dialog\'s Run from; a name it does not know is said in the chat (T-0347)', { repos: ['demo'] }, async (app) => {
+  await app.evaluate(`await window.ide.call('bot:add', { name: 'ci-watch', repo: 'demo', job: '@fake say Watching CI.', permission: 'auto', telegram: false, triggers: [{ trigger: { kind: 'daily', time: '09:00', weekdays: false }, prompt: 'Look at CI.', maxPerDay: null }] }); return 1;`);
+  await app.click('#views [data-v="bots"]');
+  await app.until("!!document.querySelector('#bots-main [data-action=\"bot-edit\"]')", 'the bot home');
+  await app.click('#bots-main [data-action="bot-edit"]');
+  await app.until("/ --bot-run ci-watch$/.test(document.querySelector('#bd-cli')?.textContent ?? '')", 'the command line in Run from');
+  const line = await app.evaluate("return document.querySelector('#bd-cli').textContent;");
+  assert.equal(line.startsWith('& '), process.platform === 'win32');
+  assert.deepEqual(await app.evaluate("const v = document.querySelector('#bd-cli').closest('.bd-v'); return [v.previousElementSibling.textContent, v.querySelector('[data-action=\"bot-cli-copy\"]').getAttribute('aria-label'), v.querySelector('label[for=\"bd-tg\"]').textContent, document.getElementById('bd-tg').checked];"), ['Run from', 'Copy command', 'Telegram', false]);
+  // Its copy button puts the line on the clipboard.
+  await app.evaluate("window.__copied = []; navigator.clipboard.writeText = async (t) => { window.__copied.push(t); }; return 1;");
+  await app.click('#dlg [data-action="bot-cli-copy"]');
+  await app.until('window.__copied.length === 1', 'the line copied');
+  assert.deepEqual(await app.evaluate('return window.__copied;'), [line]);
+  await app.click('#dlg [data-action="bot-dlg-close"]');
+  await app.until("document.getElementById('dlg').hidden", 'the dialog closed');
+  // A new bot's line follows the name typed.
+  await app.click('#bots-main [data-action="bot-new"]');
+  await app.until("!!document.querySelector('.menu.pop .menu-item[data-v=\"custom\"]')", 'the New bot menu');
+  await app.click('.menu.pop .menu-item[data-v="custom"]');
+  await app.until("/ --bot-run <name>$/.test(document.querySelector('#bd-cli')?.textContent ?? '')", 'a line with no name yet');
+  await app.evaluate(set('#bd-name', 'Nightly Notes'));
+  await app.until("/ --bot-run nightly-notes$/.test(document.querySelector('#bd-cli').textContent)", 'the typed name in the line, as it is saved');
+  await app.click('#dlg [data-action="bot-dlg-close"]');
+  await app.until("document.getElementById('dlg').hidden", 'the dialog closed');
+
+  // A second launch with --bot-run, as main/index.ts hands it on: the bot runs as on Run now.
+  assert.equal(await app.evaluate("return await window.ide.call('e2e:launch', ['oma', '--bot-run', 'ci-watch']);"), true);
+  await app.until("window.ide.call('state').then((s) => s.chat.some((c) => c.kind === 'dispatcher' && c.text === 'Watching CI.') && s.bots[0].runs?.length === 1)", 'the bot\'s run');
+  assert.equal((await state(app)).bots[0].runs[0].ask, undefined);
+  // One that names no bot is not a bot run; an unknown or paused bot does not run, and the chat says why.
+  assert.equal(await app.evaluate("return await window.ide.call('e2e:launch', ['oma', '--quick']);"), false);
+  await app.evaluate("await window.ide.call('e2e:launch', ['oma', '--bot-run=nope']); return 1;");
+  await app.until("window.ide.call('state').then((s) => s.chat.some((c) => c.kind === 'error' && c.text === 'No bot is named nope.'))", 'why it did not run');
+  const id = (await state(app)).bots[0].id;
+  await app.evaluate(`await window.ide.call('bot:pause', ${JSON.stringify(id)}, true); await window.ide.call('e2e:launch', ['oma', '--bot-run', 'ci-watch']); return 1;`);
+  await app.until("window.ide.call('state').then((s) => s.chat.some((c) => c.kind === 'error' && c.text === 'ci-watch is paused.'))", 'a paused bot does not run');
+  assert.equal((await state(app)).bots[0].runs.length, 1);
 });
 
 flow('a Report only bot\'s task reads and reports: its Worker\'s writes are refused, its reads run, and it has no branch (T-0345)', { repos: ['demo'] }, async (app) => {
@@ -292,7 +368,7 @@ flow('a bot\'s precheck that fails skips its scheduled run with a Skipped row an
   await app.click('#bots-main .bh-last');
   await app.until("document.querySelector('#bh-tabs [aria-selected=\"true\"]')?.dataset.v === 'runs' && document.querySelectorAll('#bh-tab-runs .bt-turns .bt-row').length === 1", 'the Runs table');
   await app.until("document.querySelector('#bh-tab-runs .bt-turns .bt-row > [role=cell]:nth-child(3)')?.textContent.trim() === 'Skipped · exit 3'", 'the Skipped row');
-  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#bh-tab-runs .bt-bar [data-action=\"bot-runs-f\"]')].map((b) => b.dataset.v + b.querySelector('small').textContent);"), ['all1', 'done0', 'failed0']);
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#bh-tab-runs .bt-bar [data-action=\"bot-runs-f\"]')].map((b) => b.dataset.v + b.querySelector('small').textContent);"), ['all1', 'done0', 'failed0', 'ask0']);
 
   // A precheck that passes lets the next scheduled run go on.
   await app.evaluate(`await window.ide.call('bot:update', ${JSON.stringify(bot.id)}, ${input('exit 0')}); return 1;`);

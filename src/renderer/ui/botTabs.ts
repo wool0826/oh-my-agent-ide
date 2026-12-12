@@ -210,7 +210,9 @@ function taskLink(id: string): string {
 /** A trigger run's result: done, failed, or skipped by its precheck (T-0345) with its exit and last lines as the tip. */
 function resultCell(r: BotRun): string {
   const res = triggerResult(r);
-  if (res !== 'skipped') return `<span role="cell" class="bt-res"><span class="bdot k-${res === 'done' ? 'done' : 'err'}" aria-hidden="true"></span>${esc(t(`bot.last.${res}`))}</span>`;
+  // A question the user asked (T-0347) that ended well was answered.
+  const said = r.ask && res === 'done' ? t('bot.last.answered') : t(`bot.last.${res}`);
+  if (res !== 'skipped') return `<span role="cell" class="bt-res"><span class="bdot k-${res === 'done' ? 'done' : 'err'}" aria-hidden="true"></span>${esc(said)}</span>`;
   const exit = r.skipped?.exit;
   const word = `${t('bot.last.skipped')}${exit !== null && exit !== undefined ? ` · ${t('bot.runs.exit', { n: exit })}` : ''}`;
   return `<span role="cell" class="bt-res"${r.skipped?.tail ? ` data-tip="${esc(r.skipped.tail)}"` : ''}><span class="bdot off" aria-hidden="true"></span>${esc(word)}</span>`;
@@ -232,8 +234,10 @@ function turnsHtml(bot: Bot, next: string | null): string {
   const autos = botAutos(bot, S!.automations);
   const head = ['at', 'trigger', 'result', 'ms', 'task'].map((c) => `<span role="columnheader">${esc(t(`bot.runs.${c}` as Key))}</span>`).join('') + '<span role="columnheader"></span>';
   const rows = filterTriggerRuns(runs, f0).map((r) => {
-    const a = autos.find((x) => x.id === r.auto);
-    const trig = a ? `${sym(TRIG_ICON[a.trigger.kind === 'daily' && a.trigger.weekdays ? 'weekdays' : a.trigger.kind as TriggerChoice])}<span>${esc(triggerLabel(a))}</span>` : '<span class="bt-dim">—</span>';
+    const a = r.ask ? undefined : autos.find((x) => x.id === r.auto);
+    // The user's question from the home (T-0347): no trigger to run again.
+    const trig = r.ask ? `${sym('e-bubble')}<span>${esc(t('bot.runs.ask'))}</span>`
+      : a ? `${sym(TRIG_ICON[a.trigger.kind === 'daily' && a.trigger.weekdays ? 'weekdays' : a.trigger.kind as TriggerChoice])}<span>${esc(triggerLabel(a))}</span>` : '<span class="bt-dim">—</span>';
     const tasks = turnTasks(r, bot.id, S!.tasks);
     const task = tasks.length ? `${taskLink(tasks[0].id)}${tasks.length > 1 ? `<small class="bt-dim"> +${tasks.length - 1}</small>` : ''}` : '<span class="bt-dim">—</span>';
     const again = a ? iconBtn('bot-rerun', 's-refresh', t('bot.runs.rerun'), ` data-id="${esc(bot.id)}" data-v="${esc(a.id)}"`) : '';
@@ -695,18 +699,38 @@ export async function saveSecret(id: string, name: string | undefined, clear = f
   redraw();
 }
 
+/** What is typed in Ask <bot> (T-0347), its caret, height and focus: put back into the same bot's box after a redraw. */
+function keepAsk(root: HTMLElement): () => void {
+  const box = root.querySelector<HTMLTextAreaElement>('#bh-ask');
+  const focused = !!box && document.activeElement === box;
+  if (!box || (!box.value && !focused)) return () => {};
+  const { value, selectionStart, selectionEnd } = box;
+  const { id } = box.dataset;
+  const height = box.style.height;
+  return () => {
+    const again = root.querySelector<HTMLTextAreaElement>('#bh-ask');
+    if (!again || again.dataset.id !== id) return;
+    again.value = value;
+    again.style.height = height;
+    if (focused) again.focus({ preventScroll: true });
+    again.setSelectionRange(selectionStart, selectionEnd);
+  };
+}
+
 /**
  * Before the view is drawn again: what is typed in a secret's field, and whether it had the focus; after, put back.
  * A state push while the user types must not lose the value.
  */
 export function keepTyping(root: HTMLElement): () => void {
+  const ask = keepAsk(root);
   const inp = root.querySelector<HTMLInputElement>('#bs-val');
-  if (!inp) return () => {};
+  if (!inp) return ask;
   const value = inp.value;
   const focused = document.activeElement === inp;
   const { id, v } = inp.dataset;
   return () => {
     const again = root.querySelector<HTMLInputElement>('#bs-val');
+    ask();
     // Only into the same bot's same secret (T-0321).
     if (!again || again.dataset.id !== id || again.dataset.v !== v) return;
     again.value = value;

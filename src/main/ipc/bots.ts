@@ -2,6 +2,7 @@ import { handle } from './handle';
 import { bots, type BotInput } from '../bots';
 import { pollAutomationEvents } from '../prmonitor';
 import { botWatch } from '../botWatch';
+import { botRunLaunch } from '../botCli';
 import { buildBot, proposalDir, trialProposal } from '../botBuild';
 import { botMemoryText } from '../memory';
 import { applyTidy, proposeTidy, setNightly } from '../memoryTidy';
@@ -13,6 +14,9 @@ export function registerBotIpc() {
   handle('bot:update', (id: string, input: BotInput) => { const b = bots.update(id, input); void pollAutomationEvents(); return b; });
   handle('bot:pause', (id: string, paused: boolean) => { bots.setPaused(id, paused === true); });
   handle('bot:run', (id: string) => { bots.runNow(id); });
+  // Ask <bot> under its home (T-0347): its chat message's id; and how the command line runs a bot.
+  handle('bot:ask', (id: string, text: string) => bots.ask(String(id), String(text ?? '')));
+  handle('bot:cli', () => botRunLaunch());
   // A trigger's run again, from the Runs tab of a bot with triggers only (T-0343).
   handle('bot:rerun', (id: string, autoId: string) => { bots.rerun(String(id), String(autoId)); });
   handle('bot:remove', (id: string) => { bots.remove(id); });

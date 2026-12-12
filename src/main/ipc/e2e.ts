@@ -14,6 +14,7 @@ import { accounts } from '../accounts';
 import { e2eWindow } from '../windowPlace';
 import { voice, type MicAccess } from '../voice';
 import { fakeVoice } from '../voice/fake';
+import { runFromLaunch } from '../botCli';
 
 /** With fake agents (the end-to-end tests), what would have been opened on the computer, kept instead. */
 export const e2eOpened: [string, string][] = [];
@@ -29,6 +30,8 @@ export function registerE2eIpc(awake: { readonly held: boolean }) {
   handle('pr:check', () => checkPrs({ full: true }));
   // The half-minute checks run as if `ms` had passed: a slot given up after a long wait, a daily automation's time.
   handle('e2e:autoPoll', () => pollAutomationEvents());
+  // A second launch's arguments, as main/index.ts's second-instance hands them on (T-0347).
+  handle('e2e:launch', (argv: string[]) => runFromLaunch(Array.isArray(argv) ? argv.map(String) : []));
   handle('e2e:clock', (ms: number) => { const now = Date.now() + Number(ms); workers.sweepWaiting(now); automations.tick(new Date(now)); botWatch.tick(new Date(now)); });
   // A bot's script package approved as its next version, as a builder's approved card will do (T-0312).
   handle('e2e:watchInstall', (id: string, dir: string) => botWatch.install(String(id), String(dir)));

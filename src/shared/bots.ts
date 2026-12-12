@@ -255,6 +255,26 @@ export function botHolds(a: Pick<Automation, 'botId'>, bots: readonly Pick<Bot, 
   return !b || b.paused;
 }
 
+/**
+ * Whether a waiting run of a bot is dropped when its turn would start (T-0347): a fired run while the bot is paused or
+ * gone (botHolds); a question the user asked only once the bot is gone, as pausing stops its triggers, not the user.
+ */
+export function botRunHeld(botId: string, ask: boolean, bots: readonly Pick<Bot, 'id' | 'paused'>[]): boolean {
+  return ask ? !bots.some((b) => b.id === botId) : botHolds({ botId }, bots);
+}
+
+/** Why a bot named from outside the window (the command line, or /bot on the phone) does not run; null when it does. */
+export type BotRunRefusal = { error: 'noBot' | 'phoneOff' | 'paused'; name: string };
+
+/** The bot `named` runs now, or why not (T-0347). `phone`: asked from Telegram, which needs the bot's switch on. */
+export function botRunFor<B extends Pick<Bot, 'id' | 'name' | 'paused' | 'telegram'>>(named: string, bots: readonly B[], phone: boolean): { bot: B } | BotRunRefusal {
+  const b = findBot(named, bots);
+  if (!b) return { error: 'noBot', name: named.trim() };
+  if (phone && !b.telegram) return { error: 'phoneOff', name: b.name };
+  if (b.paused) return { error: 'paused', name: b.name };
+  return { bot: b };
+}
+
 /** Whether a run's result goes to the phone: always for an automation of no bot; for a bot's, as the bot is set. */
 export function botNotifies(botId: string | undefined, bots: readonly Pick<Bot, 'id' | 'telegram'>[]): boolean {
   if (!botId) return true;
@@ -295,12 +315,15 @@ const PERMISSION_NOTE: Partial<Record<Bot['permission'], string>> = {
 
 /**
  * What the Dispatcher hears before an automation's message when the automation is a bot's: who it acts as, the job,
- * the repository, how its tasks run, and its memory file as it is now.
+ * the repository, how its tasks run, and its memory file as it is now. `ask`: the user's own question to the bot from
+ * its home (T-0347), answered as the bot rather than taken as a run of its job.
  */
-export function botNote(bot: Pick<Bot, 'name' | 'repo' | 'job' | 'permission'>, memory: string, url = ''): string {
+export function botNote(bot: Pick<Bot, 'name' | 'repo' | 'job' | 'permission'>, memory: string, url = '', ask = false): string {
   const mem = memory.trim();
   return [
-    `[Bot: ${bot.name}] For this message you act as the bot "${bot.name}" on the repository ${bot.repo}. Do its job below.`,
+    ask
+      ? `[Bot: ${bot.name}] The user asks the bot "${bot.name}" (repository ${bot.repo}) the message below. Answer as the bot, from its job and memory below; hand work to a Worker only when the message asks for it.`
+      : `[Bot: ${bot.name}] For this message you act as the bot "${bot.name}" on the repository ${bot.repo}. Do its job below.`,
     `You have no shell: work that needs gh, git or another command (reading a PR, an issue or a CI log, posting a review or a comment, adding labels) goes to a Worker with create_task, kind "other" when no code changes and "code" for a change. Give every task repo "${bot.repo}" and bot "${bot.name}"${url ? `, and tell the Worker to run gh with --repo ${url}` : ''}.${PERMISSION_NOTE[bot.permission] ?? ''}`,
     `Save what the bot should know next time with remember (scope "bot", bot "${bot.name}").`,
     `Job:\n${bot.job.trim() || '(none)'}`,

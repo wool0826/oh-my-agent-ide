@@ -121,8 +121,18 @@ test('botRuns: a trigger bot\'s Runs filter keeps the turns that ended well, or 
   assert.equal(filterTriggerRuns(runs, 'all').length, 3);
   assert.deepEqual(filterTriggerRuns(runs, 'done').map((r) => r.at.slice(11, 13)), ['05', '03']);
   assert.deepEqual(filterTriggerRuns(runs, 'failed').map((r) => r.at.slice(11, 13)), ['04']);
-  assert.deepEqual(triggerCounts(runs), { all: 3, done: 2, failed: 1 });
-  assert.deepEqual(triggerCounts([]), { all: 0, done: 0, failed: 0 });
+  assert.deepEqual(triggerCounts(runs), { all: 3, done: 2, failed: 1, ask: 0 });
+  assert.deepEqual(triggerCounts([]), { all: 0, done: 0, failed: 0, ask: 0 });
+});
+
+test('botRuns: questions the user asked are under Ask and All only, not under Done or Failed (T-0347)', () => {
+  const ask = (at: string, ok = true) => ({ ...turn(at, at, ok), auto: '', ask: true as const });
+  const runs = [ask('2026-12-10T06:00:00.000Z'), turn('2026-12-10T05:00:00.000Z', '2026-12-10T05:04:00.000Z'), ask('2026-12-10T04:30:00.000Z', false), turn('2026-12-10T04:00:00.000Z', '2026-12-10T04:01:00.000Z', false)];
+  assert.deepEqual(filterTriggerRuns(runs, 'ask').map((r) => r.at.slice(11, 16)), ['06:00', '04:30']);
+  assert.deepEqual(filterTriggerRuns(runs, 'done').map((r) => r.at.slice(11, 16)), ['05:00']);
+  assert.deepEqual(filterTriggerRuns(runs, 'failed').map((r) => r.at.slice(11, 16)), ['04:00']);
+  assert.equal(filterTriggerRuns(runs, 'all').length, 4);
+  assert.deepEqual(triggerCounts(runs), { all: 4, done: 1, failed: 1, ask: 2 });
 });
 
 test('botRuns: a turn lasts from when it fired to its end, never less than nothing, in s, m or h m', () => {
@@ -147,6 +157,6 @@ test('botRuns: a run its precheck skipped is neither done nor failed, and shows 
   const skipped = { ...turn('2026-12-10T06:00:00.000Z', '2026-12-10T06:00:00.000Z', false), chat: '', skipped: { exit: 1, tail: 'no failure' } };
   const runs = [skipped, turn('2026-12-10T05:00:00.000Z', '2026-12-10T05:04:00.000Z'), turn('2026-12-10T04:00:00.000Z', '2026-12-10T04:01:00.000Z', false)];
   assert.deepEqual(runs.map(triggerResult), ['skipped', 'done', 'failed']);
-  assert.deepEqual(triggerCounts(runs), { all: 3, done: 1, failed: 1 });
+  assert.deepEqual(triggerCounts(runs), { all: 3, done: 1, failed: 1, ask: 0 });
   assert.deepEqual(filterTriggerRuns(runs, 'failed').map((r) => r.at.slice(11, 13)), ['04']);
 });

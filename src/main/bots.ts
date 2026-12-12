@@ -7,7 +7,7 @@ import { t } from './i18n';
 import { log } from './log';
 import { AT_ONCE } from '../shared/botWatch';
 import { nextRun, normalizeTrigger, clampPerDay } from '../shared/automations';
-import { PRECHECK_MS, TEMPLATE_IDS, botAutoTitle, botAutos, botHolds, botNameError, botNote, cleanBotModel, cleanBotName, cleanPrecheck, precheckShell, precheckSkip, runNowPlan, triggerRunPlan, withRepo, withRun, type BotTrigger } from '../shared/bots';
+import { PRECHECK_MS, TEMPLATE_IDS, botAutoTitle, botRunFor, botAutos, botHolds, botNameError, botNote, cleanBotModel, cleanBotName, cleanPrecheck, precheckShell, precheckSkip, runNowPlan, triggerRunPlan, withRepo, withRun, type BotTrigger } from '../shared/bots';
 import { scriptEnv } from '../shared/botWatch';
 import { runScript } from './botRunner';
 import { loadSettings } from './settings';
@@ -43,10 +43,37 @@ class Bots {
     return this.list().find((b) => b.id === id);
   }
 
-  /** Hooks the bots into the automations: a paused or removed bot's do not fire. */
-  start() {
+  /** The user's question to a bot as its turn (T-0347): index.ts hands it to the Dispatcher; its chat message's id. */
+  private asker: ((b: Bot, text: string, note: string) => string) | null = null;
+
+  /** Hooks the bots into the automations: a paused or removed bot's do not fire. `ask` starts a question's turn. */
+  start(ask?: (b: Bot, text: string, note: string) => string) {
     automations.held = (a) => botHolds(a, this.list());
+    if (ask) this.asker = ask;
     automations.precheck = (a) => this.precheck(a);
+  }
+
+  /**
+   * Ask <bot> under its home (T-0347): the user's words go to the Dispatcher as a turn of the bot's own, told its job
+   * and memory first, so the tasks it makes are the bot's. Kept among its runs when the turn ends. The chat message's id.
+   */
+  ask(id: string, text: string): string {
+    const b = this.get(id);
+    const words = text.trim();
+    if (!b || !this.asker) throw new Error(t('err.noItem'));
+    if (!words) return '';
+    return this.asker(b, words, botNote(b, botMemory(b.name), store.repo(b.repo)?.url ?? '', true));
+  }
+
+  /**
+   * Run now by the bot's name (T-0347), from the command line (--bot-run) or `/bot` on the phone, which needs its
+   * Telegram switch on. A paused bot does not run. Throws why it did not.
+   */
+  runNamed(name: string, phone = false): Bot {
+    const r = botRunFor(name, this.list(), phone);
+    if ('error' in r) throw new Error(t(`bot.err.${r.error}`, { name: r.name }));
+    this.runNow(r.bot.id);
+    return r.bot;
   }
 
   /**
@@ -176,11 +203,11 @@ class Bots {
   }
 
   /** A trigger's turn for the bot ended (T-0339): kept as its newest run. */
-  recordRun(id: string, d: Pick<RunDone, 'id' | 'run' | 'ok' | 'iso'>) {
+  recordRun(id: string, d: Pick<RunDone, 'id' | 'run' | 'ok' | 'iso' | 'ask'>) {
     const b = this.get(id);
     if (!b) return;
     const end = nowIso();
-    b.runs = withRun(b.runs, { at: d.iso ?? end, end, auto: d.id, chat: d.run, ok: d.ok });
+    b.runs = withRun(b.runs, { at: d.iso ?? end, end, auto: d.ask ? '' : d.id, chat: d.run, ok: d.ok, ...(d.ask ? { ask: true as const } : {}) });
     store.changed();
   }
 

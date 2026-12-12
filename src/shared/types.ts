@@ -818,6 +818,8 @@ export interface BotRun {
   chat: string;
   /** The turn ended well (not stopped, not an error). */
   ok: boolean;
+  /** The user asked the bot from its home (T-0347): no trigger fired; `auto` is ''. */
+  ask?: true;
   /**
    * Its precheck failed (T-0345), so no turn ran: its exit (null when it timed out or did not start) and its last
    * lines. `ok` is false and `chat` empty.

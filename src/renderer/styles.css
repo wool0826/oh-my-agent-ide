@@ -2758,6 +2758,9 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .bh-rows .row .t b { font-size: var(--fs-caption); }
 .bh-clock { flex: none; width: var(--icon-md); height: var(--icon-md); color: var(--text-tertiary); }
 .bh-none { padding: var(--space-6) var(--space-4); color: var(--text-tertiary); font-size: var(--fs-caption2); }
+/* Ask <bot> (T-0347): the side question's composer, kept at the foot of the home as it scrolls. */
+.bot-home .composer.bh-ask { position: sticky; left: auto; right: auto; bottom: 0; flex: none; margin-top: auto; }
+.bot-home .composer.bh-ask .send { width: var(--control-md); height: var(--control-md); }
 .bh-foot { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8); padding-top: var(--space-10); box-shadow: inset 0 .5px 0 var(--border-subtle); font-size: var(--fs-caption2); color: var(--text-secondary); }
 .bh-mem { display: inline-flex; align-items: center; gap: var(--space-4); min-width: 0; color: var(--text-link); font-family: var(--font-mono); cursor: pointer; }
 .bh-mem .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
@@ -2847,6 +2850,11 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .bd-form > label.bd-l[for="bd-job"] { align-self: start; padding-top: var(--space-6); }
 .bd-v { display: flex; align-items: center; min-width: 0; }
 .bd-v .dd-btn { min-width: 0; height: var(--control-md); font-size: var(--fs-caption); }
+/* Run from (T-0347): the command line, cut at its start so the bot's name at its end shows, its copy button and Telegram. */
+.bd-from { gap: var(--space-8); }
+.bd-from > :not(.bd-cli) { flex: none; }
+.bd-from > label.bd-l { margin-left: var(--space-8); }
+.bd-cli { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; font-family: var(--font-mono); font-size: var(--fs-code); color: var(--text-secondary); }
 .bd-tpls { display: flex; flex-wrap: wrap; gap: var(--space-6); }
 .bd-tpl { display: inline-flex; align-items: center; gap: var(--space-6); height: var(--control-md); padding: 0 var(--space-10); border: 0; border-radius: var(--radius-md); background: var(--surface-raised); box-shadow: var(--rim); color: var(--text-secondary); font: inherit; font-size: var(--fs-caption); cursor: pointer; }
 .bd-tpl .sym { width: var(--icon-sm); height: var(--icon-sm); }

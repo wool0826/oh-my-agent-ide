@@ -10,6 +10,13 @@ const say: Say = (k, v) => (v ? `${k}(${Object.values(v).join(',')})` : k);
 test('remoteChat: a slash word at the start is a command, an unknown one is help', () => {
   assert.deepEqual(readInbound({ text: '/status' }), { kind: 'command', name: 'status' });
   assert.deepEqual(readInbound({ text: '/Inbox@my_bot now' }), { kind: 'command', name: 'inbox' });
+  // /bot keeps the bot's name, its first word (T-0347).
+  assert.deepEqual(readInbound({ text: '/bot release' }), { kind: 'command', name: 'bot', arg: 'release' });
+  assert.deepEqual(readInbound({ text: '/bot@my_bot  ci-watch  now' }), { kind: 'command', name: 'bot', arg: 'ci-watch' });
+  assert.deepEqual(readInbound({ text: '/bot' }), { kind: 'command', name: 'bot', arg: '' });
+  assert.deepEqual(readInbound({ text: '/bot@my_bot' }), { kind: 'command', name: 'bot', arg: '' });
+  assert.deepEqual(readInbound({ text: '/bot\nrelease' }), { kind: 'command', name: 'bot', arg: 'release' });
+  assert.deepEqual(readInbound({ text: '/bot123' }), { kind: 'text', text: '/bot123' });
   assert.deepEqual(readInbound({ text: '/merge everything' }), { kind: 'command', name: 'help' });
   assert.deepEqual(readInbound({ text: 'see /status' }), { kind: 'text', text: 'see /status' });
 });
