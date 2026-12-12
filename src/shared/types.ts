@@ -350,6 +350,8 @@ export interface BotProposal {
   files: BotProposalFile[];
   /** Secrets the manifest names, and whether each has a value yet. */
   secrets: { name: string; set: boolean }[];
+  /** Its required programs not on this computer's PATH when the card was made (T-0340; unset on older cards). */
+  cli?: string[];
   /** After the answer: the version installed, or why it could not be. */
   installed?: number | null;
   error?: string | null;

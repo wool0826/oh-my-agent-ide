@@ -1,7 +1,8 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import fs from 'node:fs';
 import { StringDecoder } from 'node:string_decoder';
 import { kill } from './runs';
-import { scrubPart, secretMargin } from '../shared/botWatch';
+import { cliCandidates, envValue, scrubPart, secretMargin } from '../shared/botWatch';
 
 /** How one run of a bot's script went (T-0312). `spawnError`: it could not start (the runtime is not installed). */
 export interface ScriptRun {
@@ -91,6 +92,21 @@ export function runScript(o: { cmd: string; args: string[]; cwd: string; env: Re
     child.on('error', (e) => finish(null, e.message));
     child.on('close', (code) => finish(code, null));
   });
+}
+
+/** Whether a file is there and, off Windows, may be run. */
+function runnable(file: string): boolean {
+  try {
+    if (!fs.statSync(file).isFile()) return false;
+    if (process.platform !== 'win32') fs.accessSync(file, fs.constants.X_OK);
+    return true;
+  } catch { return false; }
+}
+
+/** The programs of `names` not found on the PATH of `env` (the environment the script gets), in their order (T-0340). */
+export function missingClis(names: readonly string[], env: Readonly<Record<string, string | undefined>>): string[] {
+  const o = { path: envValue(env, 'PATH', process.platform), pathext: envValue(env, 'PATHEXT', process.platform), platform: process.platform };
+  return names.filter((n) => !cliCandidates(n, o).some(runnable));
 }
 
 /** The app is quitting: scripts still running are ended. */

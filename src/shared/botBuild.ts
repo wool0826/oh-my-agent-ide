@@ -4,6 +4,7 @@
 import { botNameError, cleanBotName } from './bots';
 import type { BotManifest } from './botWatch';
 import type { Say } from './askWhy';
+import { modelLabel } from './models';
 import type { Key } from './i18n';
 import type { Bot, BotProposalRow, Task } from './types';
 
@@ -16,7 +17,7 @@ export const BOT_FILE_MAX = 20_000;
 const DIFF_LINES_MAX = 600;
 
 /** The manifest fields the card lists, in its order. */
-export const PROPOSAL_KEYS = ['script', 'runtime', 'every', 'timeoutSec', 'maxOutputKb', 'analyzeWhen', 'ignore', 'secrets', 'analyst', 'maxAnalysesPerDay', 'cooldownMin', 'github'] as const;
+export const PROPOSAL_KEYS = ['script', 'runtime', 'requires', 'env', 'every', 'timeoutSec', 'maxOutputKb', 'analyzeWhen', 'ignore', 'secrets', 'analyst', 'model', 'maxAnalysesPerDay', 'cooldownMin', 'github'] as const;
 export type ProposalKey = typeof PROPOSAL_KEYS[number];
 
 /** A manifest field as the card shows it, before units and words: numbers as digits, lists joined. */
@@ -24,7 +25,11 @@ export function manifestValue(m: BotManifest, key: ProposalKey): string {
   switch (key) {
     case 'ignore': return m.ignore.join(', ');
     case 'secrets': return m.secrets.join(', ');
-    case 'analyst': return m.model ? `${m.analyst} · ${m.model}` : m.analyst;
+    // Older manifests read before T-0340 have neither.
+    case 'requires': return (m.requires ?? []).join(', ');
+    // Names with their values: a changed value is a change to approve (T-0340).
+    case 'env': return Object.entries(m.env ?? {}).map(([k, v]) => `${k}=${v}`).join(', ');
+    case 'model': return m.model;
     case 'github': return m.github ? 'on' : 'off';
     default: return String(m[key]);
   }
@@ -136,7 +141,7 @@ export function proposeInput(
 /** The builder's working rules, added to its task's prompt. */
 export const BUILDER_RULES = [
   'You are the bot builder. Write a bot package in a new folder under your task folder: bot.json (the manifest), the script it names, and analyze.md (how to analyze a change, in the user\'s words).',
-  'bot.json fields: script, runtime (node | python | pwsh | bash), every (minutes, at least 5), timeoutSec, maxOutputKb, analyzeWhen (changed | always | flag), ignore (JSON paths left out of the comparison), secrets (names only), github (true when the script calls gh), analyst (worker | dispatcher), model, maxAnalysesPerDay, cooldownMin.',
+  'bot.json fields: script, runtime (node | python | pwsh | bash), every (minutes, at least 5), timeoutSec, maxOutputKb, analyzeWhen (changed | always | flag), ignore (JSON paths left out of the comparison), secrets (names only), requires (programs the script calls, such as gh or sentry-cli: a run fails when one is not on the PATH), env (plain values the script reads, such as {"SENTRY_ORG": "acme"}; never secrets), github (true when the script calls gh), analyst (worker | dispatcher), model, maxAnalysesPerDay, cooldownMin.',
   'The script prints one JSON object with stable key order. Put values that change every run (times, request ids, counters) in ignore. Set "notify": true for analyzeWhen flag. Its working folder is $OMA_STATE; the previous output is the file $OMA_PREV.',
   'Read secrets only from environment variables by name; never write a value into a file or the output.',
   'Run bot_dry_run on the folder until it exits 0 with the output you expect, then call propose_bot. The user approves it on a card; you get the answer as a message. After a rejection, change the package and propose again.',
@@ -190,6 +195,7 @@ export const settingLabel = (say: Say, key: string) => say(`bot.k.${key}` as Key
 /** A setting's value as manifestValue gave it, in words and units; '—' for none. */
 export function shownValue(say: Say, key: string, raw: string | null): string {
   if (raw === null) return '—';
+  if (key === 'model') return raw ? modelLabel(raw) : say('bot.v.default');
   if (!raw) return '—';
   const n = Number(raw);
   switch (key) {

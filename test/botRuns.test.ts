@@ -31,6 +31,7 @@ test('botRuns: the result column names how a run failed; changed files read as o
   assert.equal(runResult(run({ error: 'changed' })), 'files');
   assert.equal(runResult(run({ error: 'manifest' })), 'files');
   assert.equal(runResult(run({ error: 'spawn' })), 'spawn');
+  assert.equal(runResult(run({ error: 'cli', cli: ['sentry-cli'] })), 'cli');
   // Each result has words in both languages.
   for (const k of ['changed', 'same', 'timeout', 'exit', 'spawn', 'secret', 'files', 'io']) {
     for (const lang of ['en', 'ko'] as const) assert.ok(tr(lang, `bot.runs.r.${k}` as Key, { code: 1 }));

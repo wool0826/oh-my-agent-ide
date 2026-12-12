@@ -26,6 +26,10 @@ export interface BotManifest {
   ignore: string[];
   /** Names of the secrets the script reads from its environment; their values are kept by the app. */
   secrets: string[];
+  /** Programs the script calls, looked up on the PATH before each run (T-0340): one not found fails the run as `cli`. */
+  requires: string[];
+  /** Plain environment values the script gets, approved with the package (no secrets: those are `secrets`). */
+  env: Record<string, string>;
   /** The script calls gh: it gets the app's GitHub host setting. */
   github: boolean;
   analyst: Analyst;
@@ -52,8 +56,19 @@ export const EVERY_MIN = NUMBERS.every[0];
 
 export const IGNORE_MAX = 20;
 export const SECRETS_MAX = 10;
+export const REQUIRES_MAX = 10;
+export const ENV_MAX = 20;
+const ENV_VALUE_MAX = 1000;
+/** An environment name the manifest may set: upper-case, as secrets. */
+const ENV_NAME = /^[A-Z][A-Z0-9_]{0,63}$/;
+/** A program's name, no path: `gh`, `sentry-cli`, `python3.12`. */
+const CLI_NAME = /^[A-Za-z0-9][\w.+-]{0,63}$/;
 /** Names a secret cannot take: what the app sets itself, or what changes how a program starts. */
 const RESERVED = /^(OMA_\w*|PATH|PATHEXT|HOME|USERPROFILE|TEMP|TMP|TMPDIR|SYSTEMROOT|WINDIR|COMSPEC|ELECTRON_\w*|NODE_OPTIONS|NODE_PATH|PYTHON\w*|LD_\w*|DYLD_\w*|GH_HOST)$/;
+/** Plain env names refused as well: what a shell or git runs, what turns off TLS checks. */
+const ENV_RESERVED = /^(BASH_ENV|ENV|SHELLOPTS|PS4|GIT_\w*|NODE_TLS_REJECT_UNAUTHORIZED|NODE_EXTRA_CA_CERTS|SSL_CERT_\w*)$/;
+/** A plain env name that reads like a credential: it belongs in secrets, not in bot.json's text. */
+const SECRET_LIKE = /(^|_)(TOKEN|SECRET|PASSWORD|PASSWD|API_KEY|PRIVATE_KEY|ACCESS_KEY|AUTH)(_|$)/;
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -84,17 +99,29 @@ export function checkManifest(raw: unknown): { manifest: BotManifest } | { error
     return { error: `ignore: up to ${IGNORE_MAX} paths like "a.b" or "items.*.age"` };
   }
   const secrets = raw.secrets ?? [];
-  if (!Array.isArray(secrets) || secrets.length > SECRETS_MAX || !secrets.every((s) => typeof s === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(s) && !RESERVED.test(s))) {
+  if (!Array.isArray(secrets) || secrets.length > SECRETS_MAX || !secrets.every((s) => typeof s === 'string' && ENV_NAME.test(s) && !RESERVED.test(s))) {
     return { error: `secrets: up to ${SECRETS_MAX} upper-case environment names, not PATH, HOME, OMA_… or other names the system uses` };
   }
   if (new Set(secrets).size !== secrets.length) return { error: 'secrets: each name once' };
+  const requires = raw.requires ?? [];
+  if (!Array.isArray(requires) || requires.length > REQUIRES_MAX || !requires.every((s) => typeof s === 'string' && CLI_NAME.test(s))) {
+    return { error: `requires: up to ${REQUIRES_MAX} program names, no path ("gh", "sentry-cli")` };
+  }
+  if (new Set(requires).size !== requires.length) return { error: 'requires: each name once' };
+  const env = raw.env ?? {};
+  if (!isObj(env) || Object.keys(env).length > ENV_MAX) return { error: `env: an object of up to ${ENV_MAX} names and values` };
+  for (const [k, v] of Object.entries(env)) {
+    if (!ENV_NAME.test(k) || RESERVED.test(k) || ENV_RESERVED.test(k)) return { error: `env: ${k} is not an upper-case environment name the app lets a script set` };
+    if (secrets.includes(k) || SECRET_LIKE.test(k)) return { error: `env: ${k} is a secret; keep it in secrets only` };
+    if (typeof v !== 'string' || v.length > ENV_VALUE_MAX || /[\0\r\n]/.test(v)) return { error: `env: ${k} needs a one-line text value of up to ${ENV_VALUE_MAX} characters` };
+  }
   const model = raw.model ?? '';
   if (typeof model !== 'string' || !/^[\w.:[\]-]{0,80}$/.test(model)) return { error: 'model: a model id or ""' };
   if (raw.github !== undefined && typeof raw.github !== 'boolean') return { error: 'github: true or false' };
   return {
     manifest: {
       script, runtime, every: nums.every!, timeoutSec: nums.timeoutSec!, maxOutputKb: nums.maxOutputKb!, analyzeWhen: when, ignore: ignore as string[],
-      secrets: secrets as string[], github: raw.github === true, analyst, model, maxAnalysesPerDay: nums.maxAnalysesPerDay!, cooldownMin: nums.cooldownMin!,
+      secrets: secrets as string[], requires: requires as string[], env: env as Record<string, string>, github: raw.github === true, analyst, model, maxAnalysesPerDay: nums.maxAnalysesPerDay!, cooldownMin: nums.cooldownMin!,
     },
   };
 }
@@ -258,7 +285,7 @@ const ENV_KEEP = new Set([
 
 /**
  * A script's environment: only the allowed names of the app's own (no API keys or tokens the app holds), then what
- * the run adds (its secrets, OMA_STATE, OMA_PREV, the runtime's switch). Names are matched without case, as Windows does.
+ * the run adds (the manifest's env values, its secrets, OMA_STATE, OMA_PREV, the runtime's switch). Names are matched without case, as Windows does.
  */
 export function scriptEnv(parent: Readonly<Record<string, string | undefined>>, add: Readonly<Record<string, string>>): Record<string, string> {
   const env: Record<string, string> = {};
@@ -277,6 +304,27 @@ export function runtimeCommand(runtime: BotRuntime, script: string, o: { execPat
     case 'pwsh': return { cmd: o.pwsh ?? (o.platform === 'win32' ? 'powershell.exe' : 'pwsh'), args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script], env: {} };
     case 'bash': return { cmd: 'bash', args: [script], env: {} };
   }
+}
+
+/**
+ * Where a required program could be, in the PATH's order (T-0340): each folder of `path` with the name, and on Windows
+ * with each PATHEXT ending too (a name that already has one is tried as it is first). Main keeps the first that exists.
+ */
+export function cliCandidates(name: string, o: { path: string; pathext: string; platform: string }): string[] {
+  const win = o.platform === 'win32';
+  const sep = win ? '\\' : '/';
+  const dirs = o.path.split(win ? ';' : ':').map((d) => d.trim().replace(/^"(.*)"$/, '$1')).filter(Boolean);
+  const exts = win ? (o.pathext || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean).map((e) => e.toLowerCase()) : [];
+  const own = win && exts.some((e) => name.toLowerCase().endsWith(e));
+  const names = win ? [...(own ? [name] : []), ...exts.map((e) => name + e)] : [name];
+  return dirs.flatMap((d) => names.map((n) => (d.endsWith(sep) ? d + n : d + sep + n)));
+}
+
+/** The value of `name` in an environment, matched without case on Windows ("Path"). */
+export function envValue(env: Readonly<Record<string, string | undefined>>, name: string, platform: string): string {
+  if (platform !== 'win32') return env[name] ?? '';
+  const k = Object.keys(env).find((x) => x.toUpperCase() === name.toUpperCase());
+  return (k && env[k]) || '';
 }
 
 /* ---------- failures and history ---------- */
@@ -313,7 +361,7 @@ export function missingSecrets(names: readonly string[], kept: readonly string[]
 }
 
 /** Why a run did not give an output to compare. `io`: the bot's own files could not be read or written. */
-export type WatchError = 'changed' | 'manifest' | 'secret' | 'spawn' | 'exit' | 'timeout' | 'io';
+export type WatchError = 'changed' | 'manifest' | 'secret' | 'cli' | 'spawn' | 'exit' | 'timeout' | 'io';
 
 /** One line of a bot's runs.jsonl. `analysis`: the task made for it, 'dispatcher', or null. */
 export interface WatchRun {
@@ -334,6 +382,8 @@ export interface WatchRun {
   diff?: { add: number; del: number };
   /** Why a finding was not analyzed yet: the cooldown or the day's limit. */
   held?: 'cooldown' | 'cap';
+  /** The required programs not found on the PATH, when `error` is `cli` (T-0340). */
+  cli?: string[];
 }
 
 export const RUNS_KEEP = 500;

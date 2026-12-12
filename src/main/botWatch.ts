@@ -10,7 +10,7 @@ import { t } from './i18n';
 import { findPwsh } from './shell';
 import { ghEnv } from './repos';
 import { botMemory } from './memory';
-import { runScript, stopScripts } from './botRunner';
+import { missingClis, runScript, stopScripts } from './botRunner';
 import { botNote } from '../shared/bots';
 import {
   AT_ONCE, EVERY_MIN, FAILS_ERROR, analysisGate, analysisPrompt, checkManifest, countAnalysis, dueWatches, flagged, lineDiff, nextWatchRun, normalizeOutput,
@@ -34,6 +34,8 @@ interface Package { files: [string, Buffer][]; manifest: BotManifest; guide: str
 export interface TrialRun {
   exit: number | null; timedOut: boolean; ms: number; bytes: number; truncated: boolean; spawnError: string | null;
   stdout: string; stderr: string; json: boolean; missing: string[]; changed: boolean | null; analyze: boolean | null;
+  /** Required programs not on the PATH (T-0340): the draft still runs, so its builder sees how the script fails. */
+  cli: string[];
 }
 
 /** Characters of a run's output the window gets. */
@@ -450,7 +452,7 @@ class BotWatches {
       const prevFile = path.join(work, 'prev.txt');
       if (b) try { fs.copyFileSync(path.join(this.dir(b.name), 'out', 'last.txt'), prevFile); } catch { /* no run yet */ }
       const cmd = runtimeCommand(m.runtime, path.join(pkgDir, m.script), { execPath: process.execPath, platform: process.platform, pwsh: process.platform === 'win32' ? findPwsh() : null });
-      const env = scriptEnv(process.env, { ...cmd.env, ...(m.github ? ghVars() : {}), ...values, OMA_STATE: stateDir, OMA_PREV: prevFile, OMA_BOT: b?.name ?? 'trial' });
+      const env = scriptEnv(process.env, { ...cmd.env, ...(m.github ? ghVars() : {}), ...m.env, ...values, OMA_STATE: stateDir, OMA_PREV: prevFile, OMA_BOT: b?.name ?? 'trial' });
       const r = await runScript({ cmd: cmd.cmd, args: cmd.args, cwd: stateDir, env, timeoutMs: m.timeoutSec * 1000, maxBytes: m.maxOutputKb * 1024, secrets: Object.values(values) });
       const hide = (s: string) => scrubSecrets(s, Object.values(values));
       const norm = normalizeOutput(r.stdout, m.ignore);
@@ -462,6 +464,7 @@ class BotWatches {
         exit: r.exit, timedOut: r.timedOut, ms: r.ms, bytes: r.bytes, truncated: r.truncated, spawnError: r.spawnError ? scrubSecrets(r.spawnError, Object.values(values)) : null,
         stdout: r.stdout.slice(0, TRIAL_SHOW), stderr: r.stderr, json: norm.json !== undefined && norm.json !== null,
         missing: m.secrets.filter((n) => !(n in values)),
+        cli: missingClis(m.requires, process.env),
         changed: base ? hash !== base : null,
         analyze: base ? shouldAnalyze(m.analyzeWhen, { base, hash, flag: flagged(norm.json) }) : null,
       };
@@ -545,6 +548,9 @@ class BotWatches {
     const sec = this.secretValues(b.id, m.secrets);
     this.syncMissing(b, m.secrets);
     if ('missing' in sec) return this.failed(w, m, now, line({ error: 'secret', stderr: `No value for the secret ${sec.missing}.` }));
+    // A program it calls is not installed: the run would only fail inside the script, less clearly (T-0340).
+    const cli = missingClis(m.requires, process.env);
+    if (cli.length) return this.failed(w, m, now, line({ error: 'cli', cli, stderr: `Not found on the PATH: ${cli.join(', ')}` }));
     try {
       return await this.collect(b, w, m, pkg.guide, sec.values, now, line);
     } catch (e) {
@@ -569,7 +575,7 @@ class BotWatches {
     const lastFile = path.join(outDir, 'last.txt');
     const baseFile = path.join(outDir, 'base.txt');
     const cmd = runtimeCommand(m.runtime, path.join(this.verDir(b.name, w.version), m.script), { execPath: process.execPath, platform: process.platform, pwsh: process.platform === 'win32' ? findPwsh() : null });
-    const env = scriptEnv(process.env, { ...cmd.env, ...(m.github ? ghVars() : {}), ...values, OMA_STATE: stateDir, OMA_PREV: lastFile, OMA_BOT: b.name });
+    const env = scriptEnv(process.env, { ...cmd.env, ...(m.github ? ghVars() : {}), ...m.env, ...values, OMA_STATE: stateDir, OMA_PREV: lastFile, OMA_BOT: b.name });
     const r = await runScript({ cmd: cmd.cmd, args: cmd.args, cwd: stateDir, env, timeoutMs: m.timeoutSec * 1000, maxBytes: m.maxOutputKb * 1024, secrets });
     const got = { exit: r.exit, timedOut: r.timedOut, bytes: r.bytes, truncated: r.truncated, stderr: r.stderr };
     if (gone()) return line({ ...got, error: 'changed' });

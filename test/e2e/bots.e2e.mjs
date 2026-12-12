@@ -294,7 +294,8 @@ const openCard = async (app) => {
 
 flow('a bot builder\'s proposal is a card with its settings, secrets and files that dry-runs them and installs a new bot on Approve', { repos: ['demo'] }, async (app) => {
   const call = (ch, ...args) => app.evaluate(`return await window.ide.call(${[ch, ...args].map((x) => JSON.stringify(x)).join(', ')});`);
-  const dir = packIn(app, 'draft', { script: 'collect.js', every: 15, secrets: ['API_TOKEN'] }, "console.log(JSON.stringify({ up: true }));\n");
+  const dir = packIn(app, 'draft', { script: 'collect.js', every: 15, secrets: ['API_TOKEN'], requires: ['oma-no-such-cli'], env: { DEMO_ORG: 'acme' } },
+    "console.log(JSON.stringify({ up: true, org: process.env.DEMO_ORG }));\n");
   assert.match(await call('e2e:botPropose', dir, { name: 'status', repo: 'demo', job: 'Watch the status page.' }), /^Proposed status v1 /);
   await app.until(`!!document.querySelector('${CARD}')`, 'the bot card');
   const d = (await state(app)).decisions.find((x) => x.source === 'bot');
@@ -303,8 +304,11 @@ flow('a bot builder\'s proposal is a card with its settings, secrets and files t
   const c = await lookCard(app);
   assert.equal(c.name, 'status');
   assert.deepEqual(c.pills, ['New · v1', 'Desktop only']);
-  assert.deepEqual([c.cols, c.rows, c.changed], [['Item', 'v1'], 12, []]);
-  assert.deepEqual(c.secrets, [['API_TOKEN · No value', 'warning']]);
+  assert.deepEqual([c.cols, c.rows, c.changed], [['Item', 'v1'], 15, []]);
+  // What it needs to run is approved with it: the programs it calls, its plain env values and its model (T-0340).
+  assert.deepEqual(await app.evaluate(`return [...document.querySelectorAll('${CARD} .bc-tbl tbody tr')].map((r) => [...r.children].map((x) => x.textContent)).filter(([k]) => ['Requires', 'Env', 'Model'].includes(k));`),
+    [['Requires', 'oma-no-such-cli'], ['Env', 'DEMO_ORG=acme'], ['Model', 'Default']]);
+  assert.deepEqual(c.secrets, [['API_TOKEN · No value', 'warning'], ['oma-no-such-cli · Not found', 'warning']]);
   assert.deepEqual(c.files.map((f) => f[0]), ['bot.json', 'collect.js', 'analyze.md']);
   assert.equal(c.files[0][1], 'true');
   assert.deepEqual([c.body, c.fits], [true, true]);
@@ -312,12 +316,12 @@ flow('a bot builder\'s proposal is a card with its settings, secrets and files t
   // The script's tab shows it whole as added lines.
   await app.click(`${CARD} .bc-files [data-v="collect.js"]`);
   await app.until(`document.querySelector('${CARD} .bc-files [data-v="collect.js"]').getAttribute('aria-checked') === 'true'`, 'the script picked');
-  assert.deepEqual((await lookCard(app)).diff, ['+console.log(JSON.stringify({ up: true }));']);
+  assert.deepEqual((await lookCard(app)).diff, ['+console.log(JSON.stringify({ up: true, org: process.env.DEMO_ORG }));']);
   // A dry run from the card: exit 0, and the missing secret named.
   await app.click(`${CARD} [data-action="bot-card-trial"]`);
   await app.until(`!!document.querySelector('${CARD} .bc-trial .pill[data-tone="success"]')`, 'the dry run passed');
-  assert.match(await app.evaluate(`document.querySelector('${CARD} .bc-out').textContent`), /"up":true/);
-  assert.ok(await app.evaluate(`[...document.querySelectorAll('${CARD} .bc-trial .pill[data-tone="warning"]')].some((x) => x.textContent === 'API_TOKEN')`));
+  assert.match(await app.evaluate(`document.querySelector('${CARD} .bc-out').textContent`), /"up":true,"org":"acme"/);
+  assert.deepEqual(await app.evaluate(`return [...document.querySelectorAll('${CARD} .bc-trial .pill[data-tone="warning"]')].map((x) => x.textContent);`), ['API_TOKEN', 'oma-no-such-cli · Not found']);
   // Its files open in the file manager, from the staged copy, not the builder's draft.
   await app.click(`${CARD} [data-action="bot-card-files"]`);
   await app.until(`window.ide.call('e2e:opened').then((o) => o.some(([k, p]) => k === 'open:path' && p === ${JSON.stringify(d.bot.dir)}))`, 'the staged copy opened');
@@ -805,4 +809,39 @@ flow('a bot tab whose read fails says so with a retry, and a redraw the user did
   const top = await app.evaluate("const b = document.querySelector('#bots-main .bots'); b.scrollTop = 200; return Math.round(b.scrollTop);");
   await run(4);
   assert.equal(await app.evaluate("return Math.round(document.querySelector('#bots-main .bots').scrollTop);"), top, 'the view keeps its scroll');
+});
+
+flow('a bot\'s script gets its env values, shows what it requires on its Script tab, and a run without a required program says CLI missing (T-0340)', { repos: ['demo'] }, async (app) => {
+  const call = (ch, ...args) => app.evaluate(`return await window.ide.call(${[ch, ...args].map((x) => JSON.stringify(x)).join(', ')});`);
+  await call('bot:add', { name: 'errors', repo: 'demo', job: 'Watch the errors.', permission: 'auto', telegram: false, triggers: [] });
+  const id = (await state(app)).bots[0].id;
+  await call('bot:pause', id, true);
+  const script = 'console.log(JSON.stringify({ org: process.env.DEMO_ORG ?? null }));\n';
+  await call('e2e:watchInstall', id, packIn(app, 'pkg1', { script: 'collect.js', every: 15, requires: ['oma-no-such-cli'], env: { DEMO_ORG: 'acme' }, model: 'claude-sonnet-5-5' }, script));
+  await app.click('#views [data-v="bots"]');
+  await app.until("!!document.querySelector('#side-sec-bots .bot-row .row-main')", 'its sidebar row');
+  await app.click('#side-sec-bots .bot-row .row-main');
+  await app.until("document.querySelector('#bh-name')?.textContent === 'errors'", 'its home');
+
+  // Its Script tab lists what it requires, its env and its model among the settings.
+  await app.click('#bh-tabs [data-v="script"]');
+  await app.until("const s = [...document.querySelectorAll('#bh-tab-script .bt-kvs > span')].map((x) => x.textContent); const v = (k) => s[s.indexOf(k) + 1]; return [v('Requires'), v('Env'), v('Model')].join(' | ') === 'oma-no-such-cli | DEMO_ORG=acme | Sonnet 5.5';", 'the Requires, Env and Model rows');
+
+  // A run without the program does not start the script: CLI missing, in the Runs table and on the last-run chip.
+  await call('bot:run', id);
+  await app.until(`window.ide.call('bot:runs', ${JSON.stringify(id)}).then((r) => r.length === 1)`, 'the run');
+  const [run] = await call('bot:runs', id);
+  assert.deepEqual([run.error, run.cli, run.exit], ['cli', ['oma-no-such-cli'], null]);
+  await app.click('#bh-tabs [data-v="runs"]');
+  await app.until("[...document.querySelectorAll('#bh-tab-runs .bt-row .bt-res')].some((x) => x.textContent === 'CLI missing · oma-no-such-cli')", 'CLI missing in the Runs table');
+  await app.until("/CLI missing · oma-no-such-cli$/.test(document.querySelector('#bots-main .bh-last')?.textContent ?? '')", 'CLI missing on the last-run chip');
+  if (process.env.OMA_E2E_SHOTS) await app.shot(path.join(process.env.OMA_E2E_SHOTS, 'bot-runs-cli.png'), 1440, 900);
+
+  // Without the requirement it runs, and the script reads its env value.
+  await call('e2e:watchInstall', id, packIn(app, 'pkg2', { script: 'collect.js', every: 15, env: { DEMO_ORG: 'acme' } }, script));
+  await call('bot:run', id);
+  await app.until(`window.ide.call('bot:runs', ${JSON.stringify(id)}).then((r) => r.length === 2 && !r[0].error)`, 'the second run done');
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(app.home, 'bots', 'errors', 'out', 'last.txt'), 'utf8')), { org: 'acme' });
+  await app.click('#bh-tabs [data-v="script"]');
+  if (process.env.OMA_E2E_SHOTS) await app.shot(path.join(process.env.OMA_E2E_SHOTS, 'bot-script-env.png'), 1440, 900);
 });

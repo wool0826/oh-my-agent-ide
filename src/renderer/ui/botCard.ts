@@ -6,7 +6,7 @@ import { diffCount, diffHunks, fileDiff, settingLabel, shownValue } from '../../
 import type { Decision } from '../../shared/types';
 
 /** What a dry run from the card or the Script tab gave (main/botWatch.ts TrialRun), or its error, or that it runs. */
-export type Trial ='running' | { error: string } | { exit: number | null; timedOut: boolean; ms: number; bytes: number; truncated: boolean; spawnError: string | null; stdout: string; stderr: string; missing: string[] };
+export type Trial ='running' | { error: string } | { exit: number | null; timedOut: boolean; ms: number; bytes: number; truncated: boolean; spawnError: string | null; stdout: string; stderr: string; missing: string[]; cli?: string[] };
 
 /** The file each card shows, by decision id. */
 const fileSel = new Map<string, string>();
@@ -29,6 +29,9 @@ export function diffHtml(before: string | null, after: string): string {
     : `<span class="bc-l${l.k === '+' ? ' add' : l.k === '-' ? ' del' : ''}"><i>${l.k === ' ' ? '' : l.k}</i>${esc(l.t) || ' '}</span>`)).join('');
 }
 
+/** "sentry-cli · Not found" (T-0340): a program the package requires that is not on the PATH. */
+const cliPill = (name: string) => `<span class="pill" data-tone="warning">${sym('s-term')}${esc(t('bot.cliMissing', { name }))}</span>`;
+
 export function trialHtml(r: Trial | undefined): string {
   if (!r) return '';
   if (r === 'running') return `<div class="bc-trial"><div class="bc-pills"><span class="pill" aria-busy="true">${sym('s-play')}${esc(t('bot.trial'))} …</span></div></div>`;
@@ -40,6 +43,7 @@ export function trialHtml(r: Trial | undefined): string {
     `<span class="pill">${(r.ms / 1000).toFixed(1)}s</span>`,
     `<span class="pill">${r.bytes < 1024 ? `${r.bytes} B` : `${(r.bytes / 1024).toFixed(1)} KB`}</span>`,
     ...r.missing.map((n) => `<span class="pill" data-tone="warning">${sym('s-key')}${esc(n)}</span>`),
+    ...(r.cli ?? []).map(cliPill),
   ].join('');
   const out = r.spawnError || r.stdout || r.stderr;
   return `<div class="bc-trial"><div class="bc-pills">${pills}</div>${out ? `<pre class="bc-out">${esc(r.spawnError ?? (r.stdout || r.stderr))}</pre>` : ''}</div>`;
@@ -61,9 +65,11 @@ export function botCardHtml(d: Decision, p: { cls: string; id: string; card: str
     return `<tr${r.changed ? ' class="chg"' : ''}><th scope="row">${esc(settingLabel(t, r.key))}</th>${cells}</tr>`;
   }).join('');
   const table = `<div class="bc-tbl"><table><thead><tr><th>${esc(t('bot.item'))}</th>${cols}</tr></thead><tbody>${rows}</tbody></table></div>`;
-  const secrets = b.secrets.length
-    ? `<div class="bc-pills">${b.secrets.map((s) => `<span class="pill"${s.set ? '' : ' data-tone="warning"'}>${sym('s-key')}${esc(s.name)}${s.set ? '' : ` · ${esc(t('bot.noValue'))}`}</span>`).join('')}</div>`
-    : '';
+  const pills = [
+    ...b.secrets.map((s) => `<span class="pill"${s.set ? '' : ' data-tone="warning"'}>${sym('s-key')}${esc(s.name)}${s.set ? '' : ` · ${esc(t('bot.noValue'))}`}</span>`),
+    ...(b.cli ?? []).map(cliPill),
+  ];
+  const secrets = pills.length ? `<div class="bc-pills">${pills.join('')}</div>` : '';
   const cur = shownFile(d);
   const seg = `<span class="seg bc-files" role="radiogroup" aria-label="${esc(t('bot.k.script'))}">${b.files.map((f) => {
     const n = diffCount(fileDiff(f.before, f.after));

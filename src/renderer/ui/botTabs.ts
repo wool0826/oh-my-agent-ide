@@ -6,7 +6,7 @@ import { analysesToday, type WatchRun } from '../../shared/botWatch';
 import { PROPOSAL_KEYS, manifestValue, settingLabel, shownValue } from '../../shared/botBuild';
 import {
   RUN_FILTERS, botTabs, byteSize, filterRuns, numbered, runAnalysis, runCounts, runKind, runResult, runSecs, shownTab,
-  type BotTab, type RunFilter, type RunOutput, type ScriptError, type ScriptView,
+  type BotTab, type RunFilter, type RunOutput, type RunResult, type ScriptError, type ScriptView,
 } from '../../shared/botRuns';
 import { clockText, fullClockText } from '../../shared/clockText';
 import type { Bot } from '../../shared/types';
@@ -125,10 +125,14 @@ export function tabsHtml(bot: Bot, overview: string, draw: () => void): string {
 
 const KIND_DOT = { changed: 'run', same: 'idle', fail: 'err' } as const;
 
-function resultText(r: WatchRun): string {
-  const k = runResult(r);
-  return k === 'exit' ? t('bot.runs.r.exit', { code: r.exit ?? '–' }) : t(`bot.runs.r.${k}` as Key);
+/** A run's result in words: "Exit 1", "CLI missing · sentry-cli" (T-0340), "Changed". */
+export function resultWord(k: RunResult, r: { exit?: number | null; cli?: readonly string[] }): string {
+  if (k === 'exit') return t('bot.runs.r.exit', { code: r.exit ?? '–' });
+  if (k === 'cli') return t('bot.runs.r.cli', { names: (r.cli ?? []).join(', ') || '–' });
+  return t(`bot.runs.r.${k}` as Key);
 }
+
+const resultText = (r: WatchRun) => resultWord(runResult(r), r);
 
 function analysisCell(r: WatchRun): string {
   const a = runAnalysis(r);
