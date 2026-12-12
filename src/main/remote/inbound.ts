@@ -222,6 +222,8 @@ export class Inbound {
     }
     if (!urgent && !(r.kind === 'text' && isStale(m.date, this.d.now())) && !this.allow(m.message_id)) return;
     if (r.kind === 'unsupported') return this.tell(say('tg.r.unsupported'), m.message_id);
+    // A /bot sent long ago (the computer was off) does not start a run late.
+    if (r.kind === 'command' && r.name === 'bot' && r.arg && isStale(m.date, this.d.now())) return this.tell(say('tg.r.botStale', { name: r.arg }), m.message_id);
     if (r.kind === 'command') return this.command(r.name, m.message_id, r.arg);
     const ref = this.d.refOf(m.reply_to_message?.message_id);
     // A reply in the user's own words to a decision still waiting answers it (a permission only on the computer).

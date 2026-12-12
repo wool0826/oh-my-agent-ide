@@ -344,15 +344,23 @@ function askHtml(bot: Bot) {
 }
 
 /** Sends what is typed under the bot's home; the answer comes in the Dispatcher's chat, which opens. Kept when it failed. */
+/** Bots whose question is on its way: a redraw meanwhile draws a new box, so the guard is not on the box. */
+const asking = new Set<string>();
+
 export async function askBot(id: string) {
-  const box = $('#bots-main').querySelector<HTMLTextAreaElement>('#bh-ask');
-  const text = box?.dataset.id === id ? box.value.trim() : '';
-  if (!box || !text || box.dataset.busy) return;
-  box.dataset.busy = '1';
+  const askBox = () => {
+    const b = $('#bots-main').querySelector<HTMLTextAreaElement>('#bh-ask');
+    return b?.dataset.id === id ? b : null;
+  };
+  const text = askBox()?.value.trim() ?? '';
+  if (!text || asking.has(id)) return;
+  asking.add(id);
   const r = await tryCall('bot:ask', id, text);
-  delete box.dataset.busy;
+  asking.delete(id);
   if (!r.ok) { toast(r.error, true); return; }
-  box.value = '';
+  // The box as it is now (a redraw may have drawn it again), and only when nothing was typed after the question.
+  const now = askBox();
+  if (now && now.value.trim() === text) now.value = '';
   go({ view: 'chat' });
 }
 

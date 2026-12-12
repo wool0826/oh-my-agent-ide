@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  BOT_TEMPLATES, NEW_BOT_WAYS, TEMPLATE_IDS, TEMPLATE_TILES, archivedBotMemoryFile, botAutoTitle, botCounts, botHolds, botHome, botMemoryFile, botNameError, botNote,
+  BOT_TEMPLATES, NEW_BOT_WAYS, TEMPLATE_IDS, TEMPLATE_TILES, archivedBotMemoryFile, botAutoTitle, botCounts, botHolds, botHome, botRunFor, botRunHeld, botMemoryFile, botNameError, botNote,
   botNotifies, botRecent, botState, botTaskModel, cleanBotModel, cleanBotName, defaultTrigger, findBot, foldSections, freeBotName, runNowPlan, taskBot, triggerRunPlan, templateTriggers, trigNext,
 } from '../src/shared/bots';
 import { normalizeTrigger } from '../src/shared/automations';
@@ -87,6 +87,22 @@ test('bots: a paused or removed bot holds its automations; one of no bot is neve
   assert.equal(botHolds({ botId: 'b1' }, [bot({ paused: true })]), true);
   assert.equal(botHolds({ botId: 'gone' }, [bot()]), true);
   assert.equal(botHolds({}, []), false);
+});
+
+test('bots: a waiting question to a paused bot still runs; a fired run of it, or anything of a removed bot, is dropped (T-0347)', () => {
+  assert.equal(botRunHeld('b1', true, [bot({ paused: true })]), false);
+  assert.equal(botRunHeld('b1', false, [bot({ paused: true })]), true);
+  assert.equal(botRunHeld('gone', true, [bot()]), true);
+  assert.equal(botRunHeld('b1', false, [bot()]), false);
+});
+
+test('bots: a bot named from the command line or the phone runs unless it is unknown, paused, or off for the phone (T-0347)', () => {
+  const b = bot({ telegram: false });
+  assert.deepEqual(botRunFor(' CI Watch ', [b], false), { bot: b });
+  assert.deepEqual(botRunFor('b1', [b], false), { bot: b });
+  assert.deepEqual(botRunFor(' nope ', [b], false), { error: 'noBot', name: 'nope' });
+  assert.deepEqual(botRunFor('ci-watch', [b], true), { error: 'phoneOff', name: 'ci-watch' });
+  assert.deepEqual(botRunFor('ci-watch', [bot({ paused: true })], false), { error: 'paused', name: 'ci-watch' });
 });
 
 test('bots: a run\'s result goes to the phone as the bot is set', () => {

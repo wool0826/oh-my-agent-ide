@@ -227,6 +227,26 @@ export function botHolds(a: Pick<Automation, 'botId'>, bots: readonly Pick<Bot, 
   return !b || b.paused;
 }
 
+/**
+ * Whether a waiting run of a bot is dropped when its turn would start (T-0347): a fired run while the bot is paused or
+ * gone (botHolds); a question the user asked only once the bot is gone, as pausing stops its triggers, not the user.
+ */
+export function botRunHeld(botId: string, ask: boolean, bots: readonly Pick<Bot, 'id' | 'paused'>[]): boolean {
+  return ask ? !bots.some((b) => b.id === botId) : botHolds({ botId }, bots);
+}
+
+/** Why a bot named from outside the window (the command line, or /bot on the phone) does not run; null when it does. */
+export type BotRunRefusal = { error: 'noBot' | 'phoneOff' | 'paused'; name: string };
+
+/** The bot `named` runs now, or why not (T-0347). `phone`: asked from Telegram, which needs the bot's switch on. */
+export function botRunFor<B extends Pick<Bot, 'id' | 'name' | 'paused' | 'telegram'>>(named: string, bots: readonly B[], phone: boolean): { bot: B } | BotRunRefusal {
+  const b = findBot(named, bots);
+  if (!b) return { error: 'noBot', name: named.trim() };
+  if (phone && !b.telegram) return { error: 'phoneOff', name: b.name };
+  if (b.paused) return { error: 'paused', name: b.name };
+  return { bot: b };
+}
+
 /** Whether a run's result goes to the phone: always for an automation of no bot; for a bot's, as the bot is set. */
 export function botNotifies(botId: string | undefined, bots: readonly Pick<Bot, 'id' | 'telegram'>[]): boolean {
   if (!botId) return true;

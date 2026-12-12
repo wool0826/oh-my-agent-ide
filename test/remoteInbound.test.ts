@@ -530,3 +530,10 @@ test('remoteInbound: /bot <name> runs that bot and says so; with no name it list
   assert.deepEqual(off.log.bots, []);
   assert.match(off.log.answers[0].text, /tg\.r\.locked/);
 });
+
+test('remoteInbound: a /bot sent a while ago (the computer was off) does not run the bot late; it says to send it again', async () => {
+  const { inbound, log } = setup();
+  await inbound.handle(msg('/bot release', { date: Math.floor(NOW / 1000) - 20 * 60 }));
+  assert.deepEqual(log.bots, []);
+  assert.match(log.answers[0].text, /tg\.r\.botStale/);
+});

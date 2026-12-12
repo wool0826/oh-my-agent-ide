@@ -28,5 +28,6 @@
 7. **The Telegram switch now covers `/bot <name>` as well as sending results.**
    - `/bot <name>` runs the bot when Telegram requests are on, the bot's switch is on, and the bot is not paused. Otherwise it says why.
    - `/bot` with no name lists the bots it can run.
+   - A `/bot` sent more than 10 minutes ago does not run, for example when the computer was off. The reply says to send it again. A run started late could act on a state that has changed since. Old text messages are held to confirm the same way.
    - The command takes the first word after `/bot`. Bot names use only `a-z`, `0-9` and `-`, so one word is always enough. Both the command and the CLI line use the saved form of the name (`cleanBotName`).
    - Rejected: a separate "runs from Telegram" switch. One switch per channel is enough. A bot that sends to the phone is the one the user follows there.

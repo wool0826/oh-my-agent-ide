@@ -19,7 +19,8 @@ export function botRunArg(argv: readonly string[]): string | null {
 
 /** One word of a command line, quoted only when it has to be: PowerShell's on Windows, a POSIX shell's elsewhere. */
 export function shellWord(w: string, win: boolean): string {
-  if (w && (win ? /^[\w@%+=:,./\\-]+$/ : /^[\w@%+=:,./-]+$/).test(w)) return w;
+  // PowerShell reads an unquoted `a,b` as an array and a leading `@` as splatting: such words are quoted there.
+  if (w && (win ? /^[\w%+=:./\\-]+$/ : /^[\w@%+=:,./-]+$/).test(w)) return w;
   return win ? `'${w.replace(/'/g, "''")}'` : `'${w.replace(/'/g, "'\\''")}'`;
 }
 

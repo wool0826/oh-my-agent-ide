@@ -7,7 +7,7 @@ import { t } from './i18n';
 import { log } from './log';
 import { AT_ONCE } from '../shared/botWatch';
 import { nextRun, normalizeTrigger, clampPerDay } from '../shared/automations';
-import { TEMPLATE_IDS, findBot, botAutoTitle, botAutos, botHolds, botNameError, botNote, cleanBotModel, cleanBotName, runNowPlan, triggerRunPlan, withRepo, withRun, type BotTrigger } from '../shared/bots';
+import { TEMPLATE_IDS, botAutoTitle, botRunFor, botAutos, botHolds, botNameError, botNote, cleanBotModel, cleanBotName, runNowPlan, triggerRunPlan, withRepo, withRun, type BotTrigger } from '../shared/bots';
 import type { RunDone } from '../shared/autoRuns';
 import type { Automation, Bot, BotPermission, BotTemplateId } from '../shared/types';
 
@@ -64,12 +64,10 @@ class Bots {
    * Telegram switch on. A paused bot does not run. Throws why it did not.
    */
   runNamed(name: string, phone = false): Bot {
-    const b = findBot(name, this.list());
-    if (!b) throw new Error(t('bot.err.noBot', { name: name.trim() }));
-    if (phone && !b.telegram) throw new Error(t('bot.err.phoneOff', { name: b.name }));
-    if (b.paused) throw new Error(t('bot.err.paused', { name: b.name }));
-    this.runNow(b.id);
-    return b;
+    const r = botRunFor(name, this.list(), phone);
+    if ('error' in r) throw new Error(t(`bot.err.${r.error}`, { name: r.name }));
+    this.runNow(r.bot.id);
+    return r.bot;
   }
 
   add(input: BotInput): Bot {

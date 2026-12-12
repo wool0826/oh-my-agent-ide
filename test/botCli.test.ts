@@ -15,6 +15,10 @@ test('botCli: a word is quoted only when it has to be, for PowerShell on Windows
   assert.equal(shellWord('C:\\Apps\\oma.exe', true), 'C:\\Apps\\oma.exe');
   assert.equal(shellWord('C:\\Program Files\\Oh My Agent IDE.exe', true), "'C:\\Program Files\\Oh My Agent IDE.exe'");
   assert.equal(shellWord("it's", true), "'it''s'");
+  // A comma is an array to PowerShell and a leading @ splats: quoted there, not in a POSIX shell.
+  assert.equal(shellWord('C:\\x,y\\oma.exe', true), "'C:\\x,y\\oma.exe'");
+  assert.equal(shellWord('@args', true), "'@args'");
+  assert.equal(shellWord('/x,y/oma', false), '/x,y/oma');
   assert.equal(shellWord('/Applications/Oh My Agent IDE.app/Contents/MacOS/Oh My Agent IDE', false), "'/Applications/Oh My Agent IDE.app/Contents/MacOS/Oh My Agent IDE'");
   assert.equal(shellWord("it's", false), "'it'\\''s'");
   assert.equal(shellWord('/usr/bin/oma', false), '/usr/bin/oma');

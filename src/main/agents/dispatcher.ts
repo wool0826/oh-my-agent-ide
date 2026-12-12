@@ -14,7 +14,7 @@ import { store } from '../store';
 import { automations } from '../automations';
 import { bots } from '../bots';
 import { botWatch } from '../botWatch';
-import { botHolds, botNotifies, botTaskModel, findBot, taskBot, type TaskBot } from '../../shared/bots';
+import { botNotifies, botRunHeld, botTaskModel, findBot, taskBot, type TaskBot } from '../../shared/bots';
 import { lastBuilder, withBuilderRules } from '../../shared/botBuild';
 import { autoLimits, awayCardNote, awayNote } from '../../shared/awayMode';
 import { pollAutomationEvents } from '../prmonitor';
@@ -1162,7 +1162,7 @@ class Dispatcher {
    */
   private startBotRun(): boolean {
     // The user's question to a paused bot still goes; only a removed bot's is dropped (T-0347).
-    const { next, dropped } = nextBotRun(this.botRuns, (id, ask) => (ask ? !bots.get(id) : botHolds({ botId: id }, bots.list())));
+    const { next, dropped } = nextBotRun(this.botRuns, (id, ask) => botRunHeld(id, ask, bots.list()));
     for (const x of dropped) log.info('bot run dropped: its bot is paused or gone', x.run.title);
     if (dropped.length) { this.botRuns = this.botRuns.slice(dropped.length); store.changed(); }
     if (!next || !botRunStarts(this.turnState())) return false;
