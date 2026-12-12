@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { store } from './store';
 import { botWatch } from './botWatch';
+import { missingClis } from './botRunner';
 import { bots } from './bots';
 import { createDecision, onDecisionSettled, withdraw } from './decisions';
 import { workers } from './agents/workers';
@@ -100,6 +101,7 @@ export function makeProposal(dir: string, a: { name?: unknown; repo?: unknown; j
       return { name: f.name, before: before === undefined ? null : cut(before), after: f.text };
     }),
     secrets: shown.manifest.secrets.map((name) => ({ name, set: kept.includes(name) })),
+    cli: missingClis(shown.manifest.requires, process.env),
   };
   createDecision({
     source: 'bot', workerId: by.workerId, taskId: by.taskId, title: t('bot.proposal', { name: input.name, v: version }), detail: input.job,

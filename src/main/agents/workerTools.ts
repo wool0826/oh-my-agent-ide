@@ -30,7 +30,7 @@ export interface BotTools {
   dryRun(a: { dir?: unknown; bot?: unknown }): Promise<string>;
   propose(a: { dir?: unknown; name?: unknown; repo?: unknown; job?: unknown; bot?: unknown }): string;
 }
-const BOT_DRY_RUN = 'Bot builder tasks only. Run a bot package folder (bot.json, its script, analyze.md) once, as its timer would, after the user allows it on a permission card: same runner, limits and environment, but no secret values (they are listed as missing; make the script handle that). Returns exit, timedOut, stdout, stderr, missing secrets, and (with bot, a bot\'s name) whether the output changed from that bot\'s last run and would be analyzed.';
+const BOT_DRY_RUN = 'Bot builder tasks only. Run a bot package folder (bot.json, its script, analyze.md) once, as its timer would, after the user allows it on a permission card: same runner, limits and environment, but no secret values (they are listed as missing; make the script handle that). Returns exit, timedOut, stdout, stderr, missing secrets, cli (required programs not on the PATH; an installed bot does not run without them), and (with bot, a bot\'s name) whether the output changed from that bot\'s last run and would be analyzed.';
 const PROPOSE_BOT = 'Bot builder tasks only. Propose a bot package folder for the user\'s approval: a new bot (name, repo, job) or the next version of a bot (bot: its name). Returns at once; the answer comes later as a "[Bot approval]" message.';
 const BOT_DIR = 'The package folder inside your working folder: relative to it, or absolute.';
 const BOT_NAME = 'An existing bot\'s name: compare with its last run (bot_dry_run), or propose its next version (propose_bot).';

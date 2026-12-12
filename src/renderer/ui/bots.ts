@@ -13,7 +13,7 @@ import { dlgHead, tile } from './popup';
 import { layerClose, layerOpen } from './layer';
 import { segc, syncSegs } from './settings';
 import { go } from './history';
-import { RUNS_SHOWN, forgetSure, keepTyping, knownMax, sideRuns, tabsHtml } from './botTabs';
+import { RUNS_SHOWN, forgetSure, keepTyping, knownMax, resultWord, sideRuns, tabsHtml } from './botTabs';
 import { lastRun, shownTab, stateMark } from '../../shared/botRuns';
 import { botsBadge, failReason, landingTab, limitWait, minutesUntil, nextRun, runsToday, sideOrder, sideRows, worstState } from '../../shared/botSide';
 import { analysesToday, type WatchRun } from '../../shared/botWatch';
@@ -73,7 +73,7 @@ const sideBtn = (action: string, icon: string, label: string, attrs = '') =>
 function failText(bot: Bot, runs: WatchRun[] | undefined) {
   const f = failReason(runs, bot.watch?.fails);
   if (!f) return '';
-  const word = f.result === 'exit' ? t('bot.runs.r.exit', { code: runs?.[0]?.exit ?? '–' }) : t(`bot.runs.r.${f.result}` as Key);
+  const word = resultWord(f.result, runs?.[0] ?? {});
   return `${word} ×${f.times}`;
 }
 
@@ -217,8 +217,7 @@ function waitWhy(x: Task) {
 function lastChip(bot: Bot) {
   const r = lastRun(bot, bot.watch ? sideRuns(bot, sideDraw) : undefined);
   if (!r) return '';
-  const word = r.result === 'exit' ? t('bot.runs.r.exit', { code: r.exit ?? '–' })
-    : r.result === 'done' || r.result === 'failed' ? t(`bot.last.${r.result}`) : t(`bot.runs.r.${r.result}` as Key);
+  const word = r.result === 'done' || r.result === 'failed' ? t(`bot.last.${r.result}`) : resultWord(r.result, r);
   const when = dayWord(new Date(r.at), new Date()) === 'today' ? runWords(r.at, true) : runWords(r.at);
   const act = bot.watch ? 'data-action="bot-tab" data-v="runs"' : `data-action="open-chat" data-id="${esc(r.chat ?? '')}"`;
   return `<button type="button" class="bh-trig bh-last" ${act} data-tip="${esc(fullClockText(r.at, { locale: locale() }))}"><span class="achip">${sym(r.ok ? 'e-check' : 'e-failed')}<span>${esc(t('bot.last', { t: when, r: word }))}</span></span></button>`;

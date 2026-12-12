@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  analysisGate, analysisPrompt, checkManifest, countAnalysis, dueWatches, flagged, lineDiff, nextWatchRun, normalizeOutput, runtimeCommand, scriptEnv,
+  analysisGate, analysisPrompt, checkManifest, cliCandidates, countAnalysis, envValue, dueWatches, flagged, lineDiff, nextWatchRun, normalizeOutput, runtimeCommand, scriptEnv,
   scrubPart, scrubSecrets, secretMargin, shouldAnalyze, trimRuns, watchTrouble, RUNS_KEEP, type BotManifest,
 } from '../src/shared/botWatch';
 import { botState } from '../src/shared/bots';
@@ -20,7 +20,7 @@ const err = (raw: unknown) => {
 test('botWatch: a manifest gets its defaults and keeps what it says', () => {
   assert.deepEqual(ok({ script: 'collect.js', every: 15 }), {
     script: 'collect.js', runtime: 'node', every: 15, timeoutSec: 60, maxOutputKb: 256, analyzeWhen: 'changed', ignore: [], secrets: [],
-    github: false, analyst: 'worker', model: '', maxAnalysesPerDay: 6, cooldownMin: 30,
+    requires: [], env: {}, github: false, analyst: 'worker', model: '', maxAnalysesPerDay: 6, cooldownMin: 30,
   });
   const m = ok({ script: 'c.py', runtime: 'python', every: 5, timeoutSec: 600, analyzeWhen: 'flag', ignore: ['at', 'items.*.age'], secrets: ['API_TOKEN'], github: true, analyst: 'dispatcher', model: 'claude-sonnet-5-5', cooldownMin: 0 });
   assert.deepEqual([m.runtime, m.analyzeWhen, m.ignore, m.secrets, m.github, m.analyst, m.model, m.cooldownMin], ['python', 'flag', ['at', 'items.*.age'], ['API_TOKEN'], true, 'dispatcher', 'claude-sonnet-5-5', 0]);
@@ -48,6 +48,16 @@ test('botWatch: a manifest out of bounds is refused with the field first, not cl
   assert.match(err({ script: 'x.js', every: 15, ignore: ['a..b'] })!, /^ignore/);
   assert.match(err({ script: 'x.js', every: 15, github: 'yes' })!, /^github/);
   assert.match(err({ script: 'x.js', every: 15, model: 'a b' })!, /^model/);
+  assert.match(err({ script: 'x.js', every: 15, requires: ['../bin/gh'] })!, /^requires/);
+  assert.match(err({ script: 'x.js', every: 15, requires: ['gh', 'GH'] })!, /^requires: each/);
+  assert.match(err({ script: 'x.js', every: 15, requires: 'gh' })!, /^requires/);
+  assert.match(err({ script: 'x.js', every: 15, env: ['A=1'] })!, /^env/);
+  assert.match(err({ script: 'x.js', every: 15, env: { PATH: '/tmp' } })!, /^env: PATH/);
+  assert.match(err({ script: 'x.js', every: 15, env: { NODE_OPTIONS: '--require x' } })!, /^env: NODE_OPTIONS/);
+  assert.match(err({ script: 'x.js', every: 15, env: { org: 'acme' } })!, /^env: org/);
+  assert.match(err({ script: 'x.js', every: 15, env: { A: 1 } })!, /^env: A/);
+  assert.match(err({ script: 'x.js', every: 15, env: { A: 'one\ntwo' } })!, /^env: A/);
+  assert.match(err({ script: 'x.js', every: 15, secrets: ['TOKEN'], env: { TOKEN: 'x' } })!, /^env: TOKEN is a secret/);
 });
 
 test('botWatch: JSON output is compared without its ignored paths and with its keys sorted', () => {
@@ -200,4 +210,25 @@ test('botWatch: due watches start longest overdue first, in the free slots only'
   assert.deepEqual(dueWatches(bots, now, new Set(), 2), ['b', 'c']);
   assert.deepEqual(dueWatches(bots, now, new Set(['b']), 2), ['c', 'a']);
   assert.deepEqual(dueWatches(bots, now, new Set(), 0), []);
+});
+
+test('botWatch: a manifest keeps the programs it requires and its plain environment values', () => {
+  const m = ok({ script: 'x.js', every: 15, requires: ['gh', 'sentry-cli'], env: { SENTRY_ORG: 'acme', SENTRY_URL: 'https://sentry.io' } });
+  assert.deepEqual(m.requires, ['gh', 'sentry-cli']);
+  assert.deepEqual(m.env, { SENTRY_ORG: 'acme', SENTRY_URL: 'https://sentry.io' });
+});
+
+test('botWatch: a required program is looked for in each PATH folder, with its Windows endings', () => {
+  assert.deepEqual(cliCandidates('gh', { path: '/usr/bin:/opt/bin/', pathext: '', platform: 'darwin' }), ['/usr/bin/gh', '/opt/bin/gh']);
+  assert.deepEqual(cliCandidates('gh', { path: 'C:\\bin;"C:\\Program Files\\gh";', pathext: '.EXE;.CMD', platform: 'win32' }),
+    ['C:\\bin\\gh.exe', 'C:\\bin\\gh.cmd', 'C:\\Program Files\\gh\\gh.exe', 'C:\\Program Files\\gh\\gh.cmd']);
+  // A name with its ending is tried as it is first.
+  assert.deepEqual(cliCandidates('gh.exe', { path: 'C:\\bin', pathext: '.EXE', platform: 'win32' }), ['C:\\bin\\gh.exe', 'C:\\bin\\gh.exe.exe']);
+  assert.deepEqual(cliCandidates('gh', { path: '', pathext: '', platform: 'linux' }), []);
+});
+
+test('botWatch: an environment value is found without case on Windows only', () => {
+  assert.equal(envValue({ Path: 'C:\\bin' }, 'PATH', 'win32'), 'C:\\bin');
+  assert.equal(envValue({ Path: '/bin' }, 'PATH', 'linux'), '');
+  assert.equal(envValue({ PATH: '/bin' }, 'PATH', 'linux'), '/bin');
 });
