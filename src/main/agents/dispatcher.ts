@@ -21,7 +21,7 @@ import { pollAutomationEvents } from '../prmonitor';
 import { PER_DAY_DEFAULT, isEventKind } from '../../shared/automations';
 import { autoSleep } from '../sleep';
 import { SLEEP_SECONDS } from '../../shared/autoSleep';
-import { busyWith } from '../../shared/currentTask';
+import { busyWith, currentTask } from '../../shared/currentTask';
 import { COMPARE_NOTE, compareModels } from '../../shared/compare';
 import { answerInChat, createDecision } from '../decisions';
 import { answeredNote, cardForReply, chatWords, openCardsNote } from '../../shared/chatAnswer';
@@ -60,6 +60,7 @@ import { log } from '../log';
 import { describePick, lateBind, newWorkLine, pickWorker, rerunWorker } from '../../shared/routing';
 import { accountListText, knownModel, pinAccount } from '../../shared/accountPin';
 import { stepView } from '../../shared/steps';
+import { statusWord } from '../../shared/workerState';
 import { isNoopReply } from '../../shared/noopReply';
 import { cleanRepoSkills, rememberPicks, repoSkillsLine, taskSkills, userPicks } from '../../shared/skills';
 import { listSkills, repoSkills, skillKnown } from '../skills';
@@ -107,7 +108,9 @@ function workerLine(id: string) {
   const idleDays = Math.floor((Date.now() - Date.parse(w.lastActiveAt)) / 86400_000);
   // The plan of an open task; a finished task's steps are history.
   const steps = last && ['running', 'waiting', 'queued'].includes(last.status) ? stepView(last) : null;
-  return `- ${w.id} [${w.status}] ${w.repo ?? 'general'}, ${modelLabel(w.model)}${w.accountId ? `, account ${accounts.labelOf(w.accountId)}` : ''}, context ${Math.round(w.contextTokens / 1000)}K` +
+  // Idle between two turns of its running task is still at work (T-0348).
+  const status = statusWord(w, currentTask(w, (x) => store.task(x)));
+  return `- ${w.id} [${status}] ${w.repo ?? 'general'}, ${modelLabel(w.model)}${w.accountId ? `, account ${accounts.labelOf(w.accountId)}` : ''}, context ${Math.round(w.contextTokens / 1000)}K` +
     `${idleDays ? `, last active ${idleDays} day(s) ago` : ''}${w.statusText ? `\n  Now: ${oneLine(w.statusText, 120)}` : ''}` +
     `\n  Tasks: ${tasks.map((x) => `${x.id} ${x.title} (${statusLine(x)}${x.prUrl ? ` ${x.prUrl}` : ''}${x.prState === 'MERGED' ? ' merged' : ''})`).join('; ') || 'none'}` +
     `${steps ? `\n  Steps: ${steps.done}/${steps.total} done${steps.allDone ? '' : `, now: ${steps.current}`}` : ''}` +

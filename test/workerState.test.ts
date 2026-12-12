@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { tr } from '../src/shared/i18n';
 import type { Say } from '../src/shared/askWhy';
-import { askLine, lastFailed, plainStatus, stateCounts, stepText, workerLine, workerState } from '../src/shared/workerState';
+import { askLine, lastFailed, plainStatus, stateCounts, statusWord, stepText, workerLine, workerState } from '../src/shared/workerState';
 import type { Task, TaskStep, Worker } from '../src/shared/types';
 
 const en: Say = (k, v) => tr('en', k, v);
@@ -41,6 +41,16 @@ test('each state of a Worker has its own name', () => {
   assert.equal(workerState(w('idle'), x('pr_open')), 'pr');
   assert.equal(workerState(w('idle'), x('cancelled')), 'idle');
   assert.equal(workerState(w('idle'), null), 'idle');
+});
+
+test('statusWord: idle on a running task reads running, a stalled one stalled, anything else as it is (T-0348)', () => {
+  assert.equal(statusWord(w('idle'), x('running')), 'running');
+  assert.equal(statusWord(w('idle', { stalledAt: '2026-12-12T03:50:00Z' }), x('running')), 'stalled');
+  assert.equal(statusWord(w('idle'), x('done')), 'idle');
+  assert.equal(statusWord(w('idle'), x('waiting')), 'idle');
+  assert.equal(statusWord(w('idle'), null), 'idle');
+  assert.equal(statusWord(w('waiting'), x('running')), 'waiting');
+  assert.equal(statusWord(w('error'), x('failed')), 'error');
 });
 
 test('plainStatus drops the report protocol and keeps what was said', () => {

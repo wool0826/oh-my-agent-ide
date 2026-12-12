@@ -612,14 +612,37 @@ test('a message mid-wait for subagents leaves the Worker running on its task, no
   assert.equal(w.statusText, 'Got the reports.');
 });
 
+test('the last subagent settles before the turn it starts says anything: the Worker stays running on its task (T-0348)', () => {
+  // As T-0344 went: two explorers in the background; after the last one reported, the turn it started thought for
+  // two minutes before its first message, and the Worker read idle all that time.
+  const w = addWorker({ sessionId: 'sid' });
+  const x = addTask(w, { planFirst: true });
+  const s = workers.ensureSession(w)! as AgentSession;
+  feed(s, agents(2), said('Waiting for the two explorers.'), turnEnd(''));
+  feed(s, agents(1), said('One is in; waiting for the other.'), turnEnd(''));
+  assert.equal(w.statusText, 'Waiting for 1 subagent to report');
+  feed(s, agents(0));
+  assert.equal(x.status, 'running');
+  assert.equal(w.status, 'running');
+  assert.equal(w.statusText, '');
+  // Not stalled meanwhile, and the turn that follows keeps it running.
+  workers.sweepStalled(Date.now() + 2 * 60_000);
+  assert.equal(sent.get(w.id), undefined);
+  assert.equal(w.stalledAt ?? null, null);
+  feed(s, said('Both reports are in; writing the plan.'));
+  assert.equal(w.status, 'running');
+  assert.equal(w.statusText, 'Both reports are in; writing the plan.');
+});
+
 test('an open task with nothing running it: the Worker is reminded once, then shown as stalled and the Dispatcher told', () => {
   const w = addWorker({ sessionId: 'sid' });
   const x = addTask(w);
   const s = workers.ensureSession(w)! as AgentSession;
   feed(s, agents(2), said('Waiting for the explorers.'), turnEnd(''));
-  // The subagents settle, but no turn of theirs starts (the case the watchdog is for).
+  // The subagents settle, but no turn of theirs starts (the case the watchdog is for). It shows as running while it
+  // waits for that turn (T-0348); the watchdog does not care.
   feed(s, agents(0));
-  assert.equal(w.status, 'idle');
+  assert.equal(w.status, 'running');
   workers.sweepStalled(Date.now() + 60_000);
   assert.equal(sent.get(w.id), undefined);
   workers.sweepStalled(Date.now() + 6 * 60_000);

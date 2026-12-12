@@ -443,7 +443,8 @@ export function sweepStalled(m: WorkerManager, now = Date.now()) {
       continue;
     }
     w.stalledAt = new Date(now).toISOString();
-    // Shown as running while it waited on background shells; stalled is shown on an idle Worker.
+    // Shown as running while it waited on background shells or the turn its last subagent starts; stalled is shown on
+    // an idle Worker.
     if (w.status === 'running') { w.status = 'idle'; w.statusText = ''; }
     store.log(w.id, 'event', t('log.stalled', { min }));
     store.event(t('log.stalled', { min }), { k: 'stalled', task: task.id, worker: w.id, title: task.title, n: min }, { ref: task.id });
