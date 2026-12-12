@@ -7,7 +7,9 @@
 2. **A trigger bot's Runs is a table of its triggers' runs, with a Rerun of each trigger.**
    - Columns: Time (opens the run's chat), Trigger, Result, Duration, Task, Rerun.
    - Task is the first task the bot made between the start and the end of that run, then `+n` for any more.
-   - Rerun fires that trigger now through the bot (`bot:rerun`). The trigger must still be the bot's.
+   - Rerun fires that trigger now through the bot (`bot:rerun`, `triggerRunPlan`). The trigger must still be the bot's.
+   - A schedule reruns with its prompt. An event (CI failed, PR opened, and so on) has no event to hand over again, so it runs as a sweep of what is open for that event, the way bot Run now does with only event triggers. The chip's Run now uses the same rule.
+   - Rejected: running the event's raw prompt with no event, which asks about an event that is not there.
    - Filter: All, Done, Failed. There is no Skipped filter, because a trigger that did not fire leaves no run.
    - Next is the earliest planned run, or Paused.
 3. **Script's settings are two boxes: Run and Analysis. What is about access moved to Tools.**
