@@ -280,8 +280,8 @@ export function renderSession(force = false, older = false) {
   const two = panesShown();
   $('#ws-tabs').hidden = false;
   $('#ws-tabs').innerHTML = tabs.map((v) => `<button type="button" role="tab" id="ws-tab-${v}" aria-controls="${v === 'chat' ? 'ws-thread' : v === 'changes' ? 'ws-diff' : 'ws-sum'}" aria-selected="${ui.wTab === v}" tabindex="${ui.wTab === v ? 0 : -1}" data-action="ws-tab" data-v="${v}">${wTabLabel(v, two)}</button>`).join('');
-  // Side by side, each composer says whose it is.
-  const ph = two ? t('pane.to', { id: w.id }) : '';
+  // The composer says whose it is, as the Dispatcher's and a bot's do (T-0352).
+  const ph = t('pane.to', { id: w.id });
   const input = $<HTMLTextAreaElement>('#ws-input');
   if (input.placeholder !== ph) input.placeholder = ph;
   $('#ws-thread').hidden = ui.wTab !== 'chat';

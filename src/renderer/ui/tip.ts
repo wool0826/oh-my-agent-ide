@@ -112,7 +112,7 @@ function place(at: HTMLElement) {
     el.dataset.side = c.side;
     return;
   }
-  const p = tipPlace(at.getBoundingClientRect(), el.offsetWidth, el.offsetHeight, window.innerWidth, window.innerHeight, !!at.closest('.toolbar'), TIP_GAP, TIP_EDGE);
+  const p = tipPlace(at.getBoundingClientRect(), el.offsetWidth, el.offsetHeight, window.innerWidth, window.innerHeight, !!at.closest('.toolbar, .pp-hd'), TIP_GAP, TIP_EDGE);
   el.style.left = `${p.left}px`;
   el.style.top = `${p.top}px`;
   el.dataset.side = p.below ? 'below' : 'above';
