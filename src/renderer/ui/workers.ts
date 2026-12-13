@@ -148,7 +148,7 @@ export function renderWorkerList() {
   // The heading counts states, not Workers: how many need the user comes first.
   const countsText = () => {
     const c = stateCounts(active.map(stateOf));
-    const parts = [c.ask ? t('wk.nAsk', { n: c.ask }) : '', c.run ? t('wk.nRun', { n: c.run }) : '', c.failed ? t('wk.nFailed', { n: c.failed }) : '', c.stalled ? t('wk.nStalled', { n: c.stalled }) : '', c.queued ? t('wk.nQueued', { n: c.queued }) : '', c.done ? t('wk.nDone', { n: c.done }) : ''].filter(Boolean);
+    const parts = [c.ask ? t('wk.nAsk', { n: c.ask }) : '', c.run ? t('wk.nRun', { n: c.run }) : '', c.asked ? t('wk.nAsked', { n: c.asked }) : '', c.failed ? t('wk.nFailed', { n: c.failed }) : '', c.stalled ? t('wk.nStalled', { n: c.stalled }) : '', c.queued ? t('wk.nQueued', { n: c.queued }) : '', c.done ? t('wk.nDone', { n: c.done }) : ''].filter(Boolean);
     return parts.length ? parts.join(' · ') : t('wk.counts', { a: active.length, b: arch.length });
   };
   if (!s.workers.length) {
@@ -280,8 +280,8 @@ export function renderSession(force = false, older = false) {
   const two = panesShown();
   $('#ws-tabs').hidden = false;
   $('#ws-tabs').innerHTML = tabs.map((v) => `<button type="button" role="tab" id="ws-tab-${v}" aria-controls="${v === 'chat' ? 'ws-thread' : v === 'changes' ? 'ws-diff' : 'ws-sum'}" aria-selected="${ui.wTab === v}" tabindex="${ui.wTab === v ? 0 : -1}" data-action="ws-tab" data-v="${v}">${wTabLabel(v, two)}</button>`).join('');
-  // Side by side, each composer says whose it is.
-  const ph = two ? t('pane.to', { id: w.id }) : '';
+  // The composer says whose it is, as the Dispatcher's and a bot's do (T-0352).
+  const ph = t('pane.to', { id: w.id });
   const input = $<HTMLTextAreaElement>('#ws-input');
   if (input.placeholder !== ph) input.placeholder = ph;
   $('#ws-thread').hidden = ui.wTab !== 'chat';

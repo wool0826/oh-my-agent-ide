@@ -410,7 +410,7 @@ export function settingsHtml() {
       ${row(t('set.archive'), 'set-arch', stepper('set-arch', st.archiveDays, 0, 90, t('set.archive'), 'set.unitDays'))}
       ${row(t('set.background'), 'set-bg', `<input class="switch" id="set-bg" type="checkbox" ${st.background ? 'checked' : ''}>`)}
       ${row(t('set.openAtLogin'), 'set-login', `<input class="switch" id="set-login" type="checkbox" ${st.openAtLogin ? 'checked' : ''}>`)}
-      ${row(`${t('set.keepAwake')}<span class="lbl-note">${t('set.keepAwakeNote')}</span>`, 'set-awake', `<input class="switch" id="set-awake" type="checkbox" ${st.keepAwake !== false ? 'checked' : ''}>`, 'note')}
+      ${row(`<span data-tip="${esc(t('set.keepAwakeNote'))}">${t('set.keepAwake')}</span>`, 'set-awake', `<input class="switch" id="set-awake" type="checkbox" ${st.keepAwake !== false ? 'checked' : ''}>`, 'note')}
       ${row(t('set.shellProfile'), 'set-shprof', `<input class="switch" id="set-shprof" type="checkbox" ${st.shellProfile !== false ? 'checked' : ''}>`)}
       ${row(t('set.shellRelay'), 'set-shrelay', segc('set-shrelay', st.shellRelay, RELAY_WHEN.map((x) => ({ value: x, label: t(`set.shellRelay.${x}`) })), t('set.shellRelay')))}
       ${row(t('set.quickKey'), 'set-qkey', `<input class="inp w" id="set-qkey" value="${esc(quickKeyLabel(st.quickKey, isMac))}" spellcheck="false" autocomplete="off">`)}

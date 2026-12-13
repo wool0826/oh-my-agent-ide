@@ -20,7 +20,10 @@ flow('the board shows each task in its column, the arrows move between cards and
   await app.until("!document.getElementById('board-main').hidden && document.querySelector('#views [data-v=\"board\"]').getAttribute('aria-selected') === 'true'", 'the board on Ctrl/Cmd+6');
   // The board has no right sidebar, and the left one is a rail while it is on.
   await app.until("document.querySelector('#win').classList.contains('side-min') && document.querySelector('#win').classList.contains('board-on')", 'the rail beside the board');
-  await app.until(`${count('ask')} === 1 && ${count('wait')} === 2 && ${count('run')} === 1 && ${count('done')} === 1`, 'one decision, two queued, one at work, one done');
+  await app.until(`${count('ask')} === 1 && ${count('wait')} === 2 && ${count('run')} === 0 && ${count('done')} === 1`, 'one decision, two queued, none at work, one done');
+  // A task is in one column (T-0352): the Worker whose decision waits is in "Waiting on me" only, and the tabs stay
+  // where the open sidebar had them though the board made it a rail.
+  assert.equal(await app.evaluate("return document.querySelector('#win').classList.contains('tabs-keep');"), true);
   // The waiting column is the queue in its order: the task queued first is on top.
   const titles = await app.evaluate("return [...document.querySelectorAll('#board-main .bcol[data-col=\"wait\"] .bmain b')].map((b) => b.textContent);");
   assert.deepEqual(titles, ['Fix the login', 'Bump electron']);

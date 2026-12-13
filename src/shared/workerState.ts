@@ -120,10 +120,10 @@ export function workerLine(say: Say, w: W, last: T | null | undefined, o: { ask?
 }
 
 /**
- * How many Workers are in each state the list's heading counts. Archived and idle ones are left out, and so are the
- * ones waiting for the Dispatcher: they hold their slot, so they are not queued, and their pill says what they wait for.
+ * How many Workers are in each state the list's heading counts. Archived and idle ones are left out. The ones waiting
+ * for the Dispatcher are counted on their own (T-0352): they hold their slot, so they are not queued.
  */
 export function stateCounts(states: WorkerState[]) {
   const n = (...of: WorkerState[]) => states.filter((s) => of.includes(s)).length;
-  return { ask: n('ask'), run: n('run'), failed: n('failed'), stalled: n('stalled'), queued: n('queued'), done: n('pr', 'done') };
+  return { ask: n('ask'), run: n('run'), asked: n('asked'), failed: n('failed'), stalled: n('stalled'), queued: n('queued'), done: n('pr', 'done') };
 }

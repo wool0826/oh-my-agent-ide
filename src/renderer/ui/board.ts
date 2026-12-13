@@ -1,7 +1,7 @@
 // The task board (14A): the fifth view. Five columns (shared/board.ts) from what waits on the user to what ended
 // today; a card opens what it shows. The waiting column is the queue in its one order, with the queue row's menu and
 // drag (11B, ui/queue.ts); a done card runs its task again (4B, ui/rerun.ts). A narrow window shows one column.
-import { BOARD_COLS, boardDone, boardShown, boardStep, boardWaiting, endedAt, inLine, type BoardCol } from '../../shared/board';
+import { BOARD_COLS, boardDone, boardShown, boardStep, boardWaiting, boardWorking, endedAt, inLine, type BoardCol } from '../../shared/board';
 import { canStop } from '../../shared/canStop';
 import { decisionKind, type DecisionKind } from '../../shared/decisionView';
 import { type Key } from '../../shared/i18n';
@@ -9,7 +9,7 @@ import { prsInReview } from '../../shared/prs';
 import { queueLine } from '../../shared/queueWhy';
 import { waitsForLimit } from '../../shared/slots';
 import { stepView } from '../../shared/steps';
-import { askLine } from '../../shared/workerState';
+import { askLine, workerState } from '../../shared/workerState';
 import type { Decision, Task, Worker } from '../../shared/types';
 import { CI_BADGE } from './chat';
 import { $, esc, ic, oneLine, prNum, S, sym, t, when, workerTask } from './core';
@@ -73,7 +73,9 @@ function runCard(w: Worker): Card {
   const v = stepView(x);
   const r = S!.runs.find((y) => y.workerId === w.id && y.running && y.port);
   const parts = [`<span>${esc(w.id)}</span>`];
-  if (w.status === 'waiting') parts.push(`<span class="warn">${esc(t('st.waitingMe'))}</span>`);
+  // What holds it, in words: a decision is blue as everywhere (its card is in Waiting on me), the Dispatcher's answer orange (T-0352).
+  if (w.status === 'waiting') parts.push(`<span class="ask">${esc(t('st.waitingMe'))}</span>`);
+  else if (workerState(w, x) === 'asked') parts.push(`<span class="warn">${esc(t('st.awaitDispatcher'))}</span>`);
   if (v) parts.push(`<span>${v.allDone ? v.total : v.at + 1}/${v.total}</span>`);
   if (r) parts.push(`<span class="bport" aria-label="${esc(`${t('kv.port')} ${r.port}`)}">${sym('s-box')}${r.port}</span>`);
   return card('run', w.id, `data-action="open-worker" data-id="${esc(w.id)}"`, x?.title ?? w.title, parts.join(DOT), { tip: v?.current ?? '' });
@@ -101,7 +103,7 @@ function columns(): Card[][] {
   return [
     s.decisions.filter((d) => d.status === 'pending').map(askCard),
     boardWaiting(s.tasks).map(waitCard),
-    s.workers.filter((w) => canStop(w, workerTask(w))).map(runCard),
+    boardWorking(s.workers.filter((w) => canStop(w, workerTask(w))), s.decisions).map(runCard),
     prs.map(prCard),
     boardDone(s.tasks, inPr).map(doneCard),
   ];

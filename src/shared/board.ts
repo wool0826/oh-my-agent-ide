@@ -19,6 +19,15 @@ export function boardWaiting<T extends Task>(tasks: T[]): T[] {
   return [...line, ...tasks.filter((x) => isQueued(x) && !inLine.has(x.id))];
 }
 
+/**
+ * The Working column leaves out a Worker whose decision waits for the user: its card is in "Waiting on me", so each
+ * task is in one column and the counts add up (T-0352).
+ */
+export function boardWorking<W extends { id: string }>(workers: W[], decisions: { status: string; workerId?: string | null }[]): W[] {
+  const asking = new Set(decisions.filter((d) => d.status === 'pending' && d.workerId).map((d) => d.workerId));
+  return workers.filter((w) => !asking.has(w.id));
+}
+
 /** Only the tasks in the waiting line can be dragged or moved: a held one has no place to change. */
 export function inLine(tasks: Task[], id: string): boolean {
   return queueOrder(tasks, 'slot').some((x) => x.id === id);

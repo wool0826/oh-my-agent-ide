@@ -703,6 +703,8 @@ export function applyPanels() {
   win.classList.toggle('ins-over', ui.drawer);
   // The board has no right sidebar of its own (14A): its column closes and its button is off.
   win.classList.toggle('board-on', ui.view === 'board');
+  // The board makes the sidebar a rail by itself; the view tabs stay where the open sidebar had them (T-0352).
+  win.classList.toggle('tabs-keep', ui.view === 'board' && !ui.rail && !stored('oma.sideMin'));
   // Nor have the bots (T-0317); the left sidebar stays, with their section.
   win.classList.toggle('bots-on', ui.view === 'bots');
   // The chat's right sidebar has its icon rail, open or not (T-0229); its panel's button sits at the rail's foot.

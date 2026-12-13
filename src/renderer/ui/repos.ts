@@ -65,7 +65,7 @@ export async function loadPreflight() {
 export function preflightRows() {
   if (preflight === undefined || preflight === 'loading') return `<div class="srow" role="status" aria-label="${t('pre.checking')}"><span class="skel pre"><i></i></span></div>`;
   const accounts = S?.accounts.map((a) => a.label) ?? [];
-  return statusRows('pre', t('pre.title'), preflight.map((c) => checkItem(c, t, accounts)));
+  return statusRows('pre', t('pre.checks'), preflight.map((c) => checkItem(c, t, accounts)));
 }
 
 onStatusRedraw('pre', () => drawPreflight());
