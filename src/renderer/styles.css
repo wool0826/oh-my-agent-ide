@@ -2673,6 +2673,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .bm :is(.bpin, .bport, .bk) { display: inline-flex; align-items: center; gap: var(--space-2); }
 .bm .bpin .sym { color: var(--accent-text); }
 .bm .warn { color: var(--warning-text); }
+.bm .ask { color: var(--accent-text); }
 .bm .bad { color: var(--danger-text); }
 .bm .ok { color: var(--success-text); }
 .bm .run { color: var(--accent-text); }

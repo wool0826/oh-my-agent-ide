@@ -101,8 +101,8 @@ test('a finished Worker shows its one-line result, and one with no news what it 
 });
 
 test('the heading counts states: done includes open PRs, and a Worker waiting for the Dispatcher is not queued', () => {
-  assert.deepEqual(stateCounts(['ask', 'ask', 'run', 'failed', 'queued', 'asked', 'pr', 'done', 'idle', 'stopped']), { ask: 2, run: 1, failed: 1, stalled: 0, queued: 1, done: 2 });
-  assert.deepEqual(stateCounts([]), { ask: 0, run: 0, failed: 0, stalled: 0, queued: 0, done: 0 });
+  assert.deepEqual(stateCounts(['ask', 'ask', 'run', 'failed', 'queued', 'asked', 'pr', 'done', 'idle', 'stopped']), { ask: 2, run: 1, asked: 1, failed: 1, stalled: 0, queued: 1, done: 2 });
+  assert.deepEqual(stateCounts([]), { ask: 0, run: 0, asked: 0, failed: 0, stalled: 0, queued: 0, done: 0 });
 });
 
 test('askLine: a command is named with the command, a plan with what it is for, a question as asked', () => {

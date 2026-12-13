@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BOARD_COLS, boardDone, boardShown, boardStep, boardWaiting, inLine } from '../src/shared/board';
+import { BOARD_COLS, boardDone, boardShown, boardStep, boardWaiting, boardWorking, inLine } from '../src/shared/board';
 import type { Task } from '../src/shared/types';
 
 function task(id: string, patch: Partial<Task> = {}): Task {
@@ -66,4 +66,10 @@ test('board: a narrow window shows the picked column, else the first with cards'
   assert.equal(boardShown([0, 0, 2, 1, 0], 'done'), 'done');
   assert.equal(boardShown([0, 0, 2, 1, 0], null), 'run');
   assert.equal(boardShown([0, 0, 0, 0, 0], null), BOARD_COLS[0]);
+});
+
+test('board: a Worker whose decision waits for the user is left out of Working', () => {
+  const workers = [{ id: 'W-01' }, { id: 'W-02' }, { id: 'W-03' }];
+  const decisions = [{ status: 'pending', workerId: 'W-02' }, { status: 'answered', workerId: 'W-03' }, { status: 'pending', workerId: null }];
+  assert.deepEqual(boardWorking(workers, decisions).map((w) => w.id), ['W-01', 'W-03']);
 });

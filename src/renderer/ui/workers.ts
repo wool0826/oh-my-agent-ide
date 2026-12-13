@@ -148,7 +148,7 @@ export function renderWorkerList() {
   // The heading counts states, not Workers: how many need the user comes first.
   const countsText = () => {
     const c = stateCounts(active.map(stateOf));
-    const parts = [c.ask ? t('wk.nAsk', { n: c.ask }) : '', c.run ? t('wk.nRun', { n: c.run }) : '', c.failed ? t('wk.nFailed', { n: c.failed }) : '', c.stalled ? t('wk.nStalled', { n: c.stalled }) : '', c.queued ? t('wk.nQueued', { n: c.queued }) : '', c.done ? t('wk.nDone', { n: c.done }) : ''].filter(Boolean);
+    const parts = [c.ask ? t('wk.nAsk', { n: c.ask }) : '', c.run ? t('wk.nRun', { n: c.run }) : '', c.asked ? t('wk.nAsked', { n: c.asked }) : '', c.failed ? t('wk.nFailed', { n: c.failed }) : '', c.stalled ? t('wk.nStalled', { n: c.stalled }) : '', c.queued ? t('wk.nQueued', { n: c.queued }) : '', c.done ? t('wk.nDone', { n: c.done }) : ''].filter(Boolean);
     return parts.length ? parts.join(' · ') : t('wk.counts', { a: active.length, b: arch.length });
   };
   if (!s.workers.length) {
