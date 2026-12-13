@@ -253,40 +253,57 @@ circle.lv-g { stroke: var(--meter-ok); } circle.lv-y { stroke: var(--meter-cauti
 .ua { flex: none; padding: var(--space-12); display: flex; flex-direction: column; gap: var(--space-10); transition: background var(--dur-fast) var(--ease-standard); }
 .ua + .ua { border-top: .5px solid var(--border-subtle); }
 .ua.on { background: var(--surface-hover); }
-/* An account past the warning threshold: its block stands out, the window's note is orange, and the forecast follows. */
-.ua.warn { background: var(--surface-hover); }
+/* An account past the warning threshold: the figure of its window has the mark, its note is orange, and the forecast
+   follows. A fill under a block is the pointer's alone (T-0352). */
+.uw b.hot { display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--space-4); color: var(--warning-text); }
+.uw b.hot .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
 .uw small.warn { color: var(--warning-text); }
 .uw .ufc { grid-area: 4 / 1 / auto / -1; justify-self: start; display: inline-flex; align-items: center; gap: var(--space-4); min-width: 0; max-width: 100%; font-size: var(--fs-caption2); color: var(--text-secondary); white-space: nowrap; }
 .uw .ufc > span { overflow: hidden; text-overflow: ellipsis; }
 .uw .ufc .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
 .uw .ufc.warn { color: var(--warning-text); font-weight: 600; }
-.uw .ufc.ok { grid-area: 3 / 2; justify-self: end; color: var(--text-tertiary); }
 .ua header { display: flex; align-items: center; gap: var(--space-8); }
 .ua header svg { flex: none; width: 20px; height: 20px; }
 .ua .who { flex: 1; min-width: 0; margin: 0; align-self: auto; display: flex; align-items: baseline; gap: var(--space-6); }
-.ua .who b { flex: none; max-width: 100%; font-size: var(--fs-body); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ua .who small { min-width: 0; font-size: var(--fs-caption2); color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ua header time { flex: none; font-size: var(--fs-caption2); color: var(--text-tertiary); white-space: nowrap; }
+.ua .who b { flex: 0 1 auto; min-width: 0; font-size: var(--fs-body); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ua .who small { flex: none; max-width: 60%; font-size: var(--fs-caption2); color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ua header time { flex: none; display: inline-flex; align-items: center; gap: var(--space-4); font-size: var(--fs-caption2); color: var(--text-tertiary); white-space: nowrap; }
+.ua header time .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
+.ua.bare { padding-block: var(--space-8); }
+.ua :is(.pill, small, .ufc, .who)[tabindex]:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); border-radius: var(--radius-xs); }
 .ua header .pill { flex: none; }
 /* The windows side by side: the name and the figure over the bar, the time to the reset and the forecast under it. */
 .uws { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-16); }
-.uw { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; row-gap: var(--space-4); }
+.uw { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; align-content: start; row-gap: var(--space-4); }
 .uw .wl { grid-area: 1 / 1; font-size: var(--fs-caption2); color: var(--text-tertiary); }
 .uw b { grid-area: 1 / 2; font-size: var(--fs-title); font-weight: 600; line-height: var(--lh-title); text-align: right; }
 .uw .meter { grid-area: 2 / 1 / auto / -1; }
 .uw small { grid-area: 3 / 1; font-size: var(--fs-caption2); color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ua p { margin: 0; font-size: var(--fs-caption2); color: var(--text-tertiary); line-height: var(--lh-ui); overflow-wrap: anywhere; }
-.ua p.err { color: var(--danger-text); }
-/* Old figures look old, never like zero: dimmed, with the time they are from. */
-.ua.old .uws { opacity: .5; }
+.ua p.err { display: flex; align-items: flex-start; gap: var(--space-4); color: var(--danger-text); }
+.ua p.err .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); margin-top: var(--space-2); }
+/* Old figures look old, never like zero: their bars dimmed and their numbers grey, with the time they are from. The
+   text keeps its contrast (T-0352). */
+.ua.old .meter { opacity: .5; }
+.ua.old .uw b { color: var(--text-secondary); }
 .ua.off { padding-block: var(--space-8); }
 .ua.off .who b, .ua.off .who small { color: var(--text-tertiary); }
 .ua.off .who b { color: var(--text-secondary); }
 .ua header time.old { color: var(--warning-text); }
 /* A window without a figure: a hatched track, not an empty bar that reads as 0%. */
 .meter.none { background: repeating-linear-gradient(135deg, var(--meter-track) 0 3px, transparent 3px 6px); }
-.ufoot { flex: none; padding: var(--space-8) var(--space-8) var(--space-8) var(--space-12); border-top: .5px solid var(--border-subtle); display: flex; align-items: center; gap: var(--space-6); }
-.uft { flex: 1; min-width: 0; font-size: var(--fs-caption2); color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The foot stays in view over a list longer than the window, with a shadow where the list goes under it (T-0352). */
+.ufoot { flex: none; position: sticky; bottom: 0; z-index: 1; padding: var(--space-8) var(--space-8) var(--space-8) var(--space-12); border-top: .5px solid var(--border-subtle); background: var(--surface-overlay-solid); border-radius: 0 0 var(--radius-lg) var(--radius-lg); display: flex; align-items: center; gap: var(--space-6); min-height: calc(var(--control-sm) + 2 * var(--space-8)); box-sizing: border-box; }
+.upop.over .ufoot { box-shadow: var(--shadow-up); }
+.ufoot.pick { justify-content: flex-end; }
+.uft { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-4); font-size: var(--fs-caption2); color: var(--text-tertiary); white-space: nowrap; overflow: hidden; }
+.uft > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.uft > :is(i, .at) { flex: none; font-style: normal; color: var(--text-tertiary); }
+.uft .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
+.uevery { flex: none; display: inline-flex; align-items: center; gap: var(--space-4); min-height: var(--control-sm); padding: 0 var(--space-6); border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-secondary); font: inherit; font-size: var(--fs-caption2); cursor: pointer; }
+.uevery:hover { background: var(--surface-hover); color: var(--text-primary); }
+.uevery:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.uevery .sym { width: var(--icon-sm); height: var(--icon-sm); }
 .uft.bad { color: var(--danger-text); }
 .ubtn { flex: none; width: var(--control-sm); height: var(--control-sm); padding: 0; border: 0; border-radius: calc(var(--radius-sm) - 2px); background: none; color: var(--text-secondary); display: grid; place-items: center; cursor: pointer; }
 .ubtn:hover:not(:disabled) { background: var(--surface-hover); color: var(--text-primary); }
@@ -296,7 +313,7 @@ circle.lv-g { stroke: var(--meter-ok); } circle.lv-y { stroke: var(--meter-cauti
 .ubtn svg { width: 14px; height: 14px; }
 .ubtn.spin svg { animation: spin var(--dur-spin) linear infinite; }
 .ufoot .seg { flex: none; flex-wrap: nowrap; }
-.ufoot .seg > button { min-height: 20px; padding: 0 var(--space-6); font-size: var(--fs-caption2); }
+.ufoot .seg > button { min-height: var(--control-sm); padding: 0 var(--space-6); font-size: var(--fs-caption2); }
 .upop.opening .meter > i { transform-origin: 0 50%; animation: bar-in var(--dur-glide) var(--ease-standard) backwards; }
 @keyframes bar-in { from { scale: 0 1; } }
 .tbtn { position: relative; flex: none; width: var(--control-lg); height: var(--control-lg); padding: 0; border: 0; border-radius: var(--radius-full); background: var(--surface-panel); -webkit-backdrop-filter: var(--blur-panel); backdrop-filter: var(--blur-panel); box-shadow: var(--rim), var(--shadow-2); color: var(--text-secondary); display: grid; place-items: center; cursor: pointer; }

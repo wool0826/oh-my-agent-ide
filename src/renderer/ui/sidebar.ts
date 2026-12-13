@@ -445,22 +445,30 @@ export function usageCard(a: AccountView) {
     // A window without a figure looks unknown (a hatched track), never like 0%.
     const none = w.utilization === null;
     const note = none ? (a.usageUpdatedAt ? t('usage.noFigure') : '') : left ? t('usage.resetsIn', { t: left }) : '';
-    const resetTip = left && w.resetsAt ? ` data-tip="${esc(fullClock(w.resetsAt))}"` : '';
-    return `<div class="uw"><span class="wl">${label}</span><span class="meter${none ? ' none' : ''}"${meterLevel(w.utilization)}><i style="width:${Math.min(100, w.utilization ?? 0)}%"></i></span><b>${pct(w.utilization)}</b><small${w === hot ? ' class="warn"' : ''}${resetTip}>${esc(note)}</small>${forecastHtml(fcs.find((f) => f.win === i), w === hot)}</div>`;
+    // The exact reset time is a tooltip the keyboard reaches too (T-0352).
+    const resetTip = left && w.resetsAt ? ` tabindex="0" data-tip="${esc(fullClock(w.resetsAt))}"` : '';
+    // The bar is a meter with its value; the window past the threshold has the mark on its figure, not a fill under the block.
+    const value = none ? ` aria-valuetext="${esc(t('usage.noFigure'))}"` : ` aria-valuenow="${Math.round(Math.min(100, w.utilization ?? 0))}"`;
+    const fig = w === hot ? `<b class="hot">${sym('s-alert')}${pct(w.utilization)}</b>` : `<b>${pct(w.utilization)}</b>`;
+    return `<div class="uw"><span class="wl">${label}</span><span class="meter${none ? ' none' : ''}" role="meter" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="100"${value}${meterLevel(w.utilization)}><i style="width:${Math.min(100, w.utilization ?? 0)}%"></i></span>${fig}<small${w === hot ? ' class="warn"' : ''}${resetTip}>${esc(note)}</small>${forecastHtml(fcs.find((f) => f.win === i), w === hot)}</div>`;
   }).join('');
   // A failed account keeps its last figures, dimmed, with the time they are from.
   const old = !!a.lastError && !!a.usageUpdatedAt;
   const fresh = a.usageUpdatedAt
     ? a.kind === 'login' && a.provider === 'claude' ? t('usage.fromSessions', { t: when(a.usageUpdatedAt) }) : t('usage.asOf', { t: when(a.usageUpdatedAt) })
     : '';
+  // A limited account says so as the toolbar's chip does ("Limit · Mon 9:20 PM"), the window in its tooltip. Only old
+  // figures show their time, with a mark; when fresh ones were read is the name's tooltip and the foot's line (T-0352).
   const state = a.limited
-    ? `<span class="pill" data-tone="danger">${esc(limitText(a))}</span>`
-    : old ? `<time class="old">${esc(t('usage.figuresAt', { t: clock(a.usageUpdatedAt!) }))}</time>`
-    : `<time>${esc(fresh)}</time>`;
-  const note = a.lastError ? `<p class="err">${esc(a.lastError)}</p>` : !a.usageUpdatedAt ? `<p>${t('usage.unknown')}</p>` : '';
+    ? `<span class="pill" data-tone="danger" tabindex="0" data-tip="${esc(limitText(a))}">${esc(a.limitedUntil ? t('usage.limitAt', { t: untilText(a.limitedUntil) }) : t('usage.limited'))}</span>`
+    : old ? `<time class="old">${sym('s-alert')}${esc(t('usage.asOf', { t: clock(a.usageUpdatedAt!) }))}</time>`
+    : !a.usageUpdatedAt && !a.lastError ? `<time>${t('usage.unknown')}</time>` : '';
+  const note = a.lastError ? `<p class="err">${sym('s-alert')}<span>${esc(a.lastError)}</span></p>` : '';
   const how = a.provider === 'claude' ? ` · ${t(a.kind === 'token' ? 'usage.token' : 'usage.login')}` : '';
-  const cls = `ua${a.id === usagePop.hover ? ' on' : ''}${a.limited ? ' limited' : ''}${old ? ' old' : ''}${hot ? ' warn' : ''}`;
-  return `<section class="${cls}" data-id="${esc(a.id)}"><header>${ringsSvg(a)}<span class="who"><b>${esc(a.label)}</b><small>${esc(planName(a) + how)}</small></span>${state}</header><div class="uws">${rows}</div>${note}</section>`;
+  // An account with no figures yet is its name and that, in one row.
+  const bare = !a.usageUpdatedAt && !a.lastError;
+  const cls = `ua${a.id === usagePop.hover ? ' on' : ''}${a.limited ? ' limited' : ''}${old ? ' old' : ''}${hot ? ' warn' : ''}${bare ? ' bare' : ''}`;
+  return `<section class="${cls}" data-id="${esc(a.id)}"><header>${ringsSvg(a)}<span class="who"${fresh ? ` data-tip="${esc(fresh)}"` : ''}><b>${esc(a.label)}</b><small>${esc(planName(a) + how)}</small></span>${state}</header>${bare ? '' : `<div class="uws">${rows}</div>`}${note}</section>`;
 }
 
 /** A window's forecast under its bar: the basis icon and "Runs out Wed 9:48 PM", or a tick when it lasts to its reset. */
@@ -469,9 +477,9 @@ function forecastHtml(f: ReturnType<typeof forecastLines>[number] | undefined, h
   const basis = t(f.basis === 'recent' ? 'usage.basis.recent' : 'usage.basis.window');
   if (f.at === null) {
     const tip = `${t('usage.safe')} · ${basis}`;
-    return `<span class="ufc ok" role="img" data-tip="${esc(tip)}" aria-label="${esc(tip)}">${sym('s-tick')}</span>`;
+    return `<span class="ufc ok" tabindex="0" data-tip="${esc(tip)}">${sym('s-tick')}<span>${esc(t('usage.safe'))}</span></span>`;
   }
-  return `<span class="ufc${hot ? ' warn' : ''}" data-basis="${f.basis}" data-tip="${esc(`${basis} · ${fullClock(f.at)}`)}">${sym(f.basis === 'recent' ? 's-pace' : 'e-clock')}<span>${esc(t('usage.runsOut', { t: clock(f.at) }))}</span></span>`;
+  return `<span class="ufc${hot ? ' warn' : ''}" tabindex="0" data-basis="${f.basis}" data-tip="${esc(`${basis} · ${fullClock(f.at)}`)}">${sym(f.basis === 'recent' ? 's-pace' : 'e-clock')}<span>${esc(t('usage.runsOut', { t: clock(f.at) }))}</span></span>`;
 }
 
 /** The foot's line: when the figures were read and when they are read next, or why not. */
@@ -498,9 +506,18 @@ function usageFootHtml() {
   // Off while the server asked to wait, and while a round runs (its arrow turns).
   const off = f.kind === 'paused' || f.kind === 'running';
   const btn = `<button type="button" class="ubtn${f.kind === 'running' ? ' spin' : ''}" data-action="usage-refresh" data-focus="usage-refresh" data-tip="${esc(t('usage.refresh'))}" aria-label="${esc(t('usage.refresh'))}"${off ? ' disabled' : ''}><svg aria-hidden="true"><use href="#s-refresh"/></svg></button>`;
-  const line = `<span class="uft${f.kind === 'failed' || (f.kind === 'ok' && f.failed) ? ' bad' : ''}" role="status">${esc(footText(f))}</span>`;
-  const chips = f.kind === 'sessions' ? '' : segc('usage-every', every, opts, t('usage.every'));
-  return `<footer class="ufoot">${line}${chips}${f.kind === 'sessions' ? '' : btn}</footer>`;
+  const bad = f.kind === 'failed' || (f.kind === 'ok' && !!f.failed);
+  // Accounts that failed come first with their mark, then when the round was (T-0352): the line is never cut before them.
+  const text = f.kind === 'ok' && f.failed
+    ? `<span>${esc(t('usage.foot.someFailed', { n: f.failed, total: f.total }))}</span>${f.at ? `<i aria-hidden="true">·</i><span class="at">${esc(clock(f.at))}</span>` : ''}`
+    : `<span>${esc(footText(f))}</span>`;
+  const line = `<span class="uft${bad ? ' bad' : ''}" role="status">${bad ? sym('s-alert') : ''}${text}</span>`;
+  if (f.kind === 'sessions') return `<footer class="ufoot">${line}</footer>`;
+  // How often is one chip with the interval; pressed, the foot is the choices in its place (no menu over a hover popup).
+  if (usagePop.every) return `<footer class="ufoot pick">${segc('usage-every', every, opts, t('usage.every'))}</footer>`;
+  const now = opts.find((o) => o.value === every)?.label ?? every;
+  const chip = `<button type="button" class="uevery" data-action="usage-every" data-focus="usage-every" aria-expanded="false" aria-label="${esc(`${t('usage.every')}: ${now}`)}" data-tip="${esc(t('usage.every'))}"><span>${esc(now)}</span>${sym('s-updown')}</button>`;
+  return `<footer class="ufoot">${line}${chip}${btn}</footer>`;
 }
 
 /** The popover: a block per account that is on, one line naming those switched off, and the foot. */
@@ -516,7 +533,21 @@ function usagePopHtml() {
  * The usage popover: every account's numbers while the pointer or the focus is on the rings or on the popover.
  * `keys`: the focus in it came with the keyboard, so it holds the popover open; a click's focus does not.
  */
-export const usagePop = { shown: false, hover: null as string | null, timer: 0, hideTimer: 0, html: '', quiet: false, keys: false, pinned: false };
+export const usagePop = { shown: false, hover: null as string | null, timer: 0, hideTimer: 0, html: '', quiet: false, keys: false, pinned: false, every: false };
+
+/** A list longer than the window scrolls under the foot, which then has its shadow. */
+const markOver = (el: HTMLElement) => el.classList.toggle('over', el.scrollHeight > el.clientHeight + 1);
+
+/** The foot's interval chip opens the choices in the foot, and a choice (or the chip's key again) puts the line back. */
+export function pickUsageEvery(open: boolean) {
+  if (usagePop.every === open || !usagePop.shown) return;
+  usagePop.every = open;
+  const el = $('#usage-pop');
+  const had = el.contains(document.activeElement);
+  usagePop.html = usagePopHtml();
+  el.innerHTML = usagePop.html;
+  if (had || open) el.querySelector<HTMLElement>(open ? '[data-segc][aria-checked="true"]' : '[data-focus="usage-every"]')?.focus({ preventScroll: true });
+}
 
 /** Opens the popover. Once it is open, moving between the rings only moves the mark (hoverUsage): nothing is drawn again. */
 export function showUsagePop() {
@@ -527,10 +558,12 @@ export function showUsagePop() {
   usagePop.html = usagePopHtml();
   el.innerHTML = usagePop.html;
   usagePop.shown = true;
+  document.getElementById('usage')?.setAttribute('aria-expanded', 'true');
   el.hidden = false;
   const at = dropPlace($('#usage').getBoundingClientRect(), el.offsetWidth, el.offsetHeight, innerWidth, innerHeight);
   el.style.left = `${at.left}px`;
   el.style.top = `${at.top}px`;
+  markOver(el);
   hovIn(el);
   // The bars fill once, as it opens; a refresh of its numbers afterwards redraws them in place.
   el.classList.add('opening');
@@ -544,7 +577,9 @@ export function hideUsagePop() {
   usagePop.hover = null;
   usagePop.keys = false;
   usagePop.pinned = false;
+  usagePop.every = false;
   $('#usage-warn').setAttribute('aria-expanded', 'false');
+  document.getElementById('usage')?.setAttribute('aria-expanded', 'false');
   const el = $('#usage-pop');
   clearTimeout(usagePop.timer);
   el.classList.remove('opening');
@@ -571,7 +606,7 @@ export function toggleUsagePin(keys: boolean) {
   usagePop.pinned = true;
   usagePop.keys = keys;
   $('#usage-warn').setAttribute('aria-expanded', 'true');
-  if (keys) $('#usage-pop').querySelector<HTMLElement>('.ubtn:not(:disabled), [data-segc][aria-checked="true"]')?.focus();
+  if (keys) $('#usage-pop').querySelector<HTMLElement>('.ubtn:not(:disabled), .uevery')?.focus();
 }
 
 /** New numbers while the popover is open: written in place, with no opening motion, and only if something changed. */
@@ -586,10 +621,11 @@ function refreshUsagePop() {
   const active = document.activeElement as HTMLElement | null;
   const key = active && el.contains(active) ? (active.dataset.focus ?? (active.dataset.segc ? `seg:${active.dataset.v}` : null)) : null;
   el.innerHTML = html;
+  markOver(el);
   if (key) {
     const next = key.startsWith('seg:') ? el.querySelector<HTMLElement>(`[data-segc][data-v="${CSS.escape(key.slice(4))}"]`) : el.querySelector<HTMLElement>(`[data-focus="${CSS.escape(key)}"]`);
     // A disabled refresh button can't hold the focus: the chips take it.
-    (next && !(next as HTMLButtonElement).disabled ? next : el.querySelector<HTMLElement>('[data-segc][aria-checked="true"]'))?.focus({ preventScroll: true });
+    (next && !(next as HTMLButtonElement).disabled ? next : el.querySelector<HTMLElement>('[data-segc][aria-checked="true"], .uevery'))?.focus({ preventScroll: true });
   }
 }
 
@@ -642,7 +678,8 @@ export function renderUsage() {
   el.className = 'usage nodrag';
   el.tabIndex = 0;
   // A picture of the numbers; the popover it describes has them as text (L14).
-  el.setAttribute('role', 'img');
+  // It opens the popover (a dialog) on hover, focus and its key, so it is a button, not a picture (T-0352).
+  el.setAttribute('role', 'button');
   el.setAttribute('aria-label', accs.map(usageTip).join('\n'));
   el.innerHTML = activeOf(accs).map(toolbarAccount).join('') + (off ? `<span class="ucount">+${off}</span>` : '');
   refreshUsagePop();
