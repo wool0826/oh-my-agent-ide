@@ -192,10 +192,10 @@ export function initTraySize() {
   }
 }
 
-/* The tray is a popup over the end of its thread (T-0330, replacing decisions 360 and 375): it is out of the
-   composer's flow, so the composer keeps its height, and the thread keeps no room for it and is never scrolled for it
-   as it comes, grows or goes. It is folded to read what it covers: only then the thread keeps room for its head
-   (--tray-room), and a thread at its end comes up so its last message is above the head. */
+/* The tray is a popup over the end of its thread (T-0330): it is out of the composer's flow, so the composer keeps its
+   height. The thread keeps room under its last message as high as the tray reaches (--tray-room, T-0353), so its end
+   can be read just above the tray. The room follows the tray as it comes, grows, folds and goes, and is 0 once it is
+   gone; a thread at its end stays at its end all the way, and a reader above it keeps their place. */
 
 /** How far the tray reaches above the composer: its box and the gap under it; nothing while it is closed. */
 function trayHeight(form: HTMLElement, tray: HTMLElement | null) {
@@ -206,33 +206,28 @@ function trayHeight(form: HTMLElement, tray: HTMLElement | null) {
 /**
  * Keeps the sizes on `form`'s column: --composer-h is the composer's height (the thread's room under its last
  * message), --tray-at how far the tray reaches above it (what a dock or a diff gives it, styles.css) and --tray-room
- * the room the thread keeps for a folded tray's head.
+ * the room the thread keeps for the tray (the same height, set after the thread's end was read).
  */
 export function floatTray(form: HTMLElement) {
   const host = form.parentElement!;
   const thread = host.querySelector<HTMLElement>('.thread');
   const tray = form.querySelector<HTMLElement>(':scope > .dtray');
   let composer = '';
-  let at = 0;
   let room = 0;
+  // Runs after layout and before paint on every frame the tray's rows or height move, so the room and the scroll change
+  // in the same frame as the tray: nothing jumps as it comes, grows, folds or goes.
   const sizes = new ResizeObserver(() => {
-    const was = at;
-    at = Math.round(trayHeight(form, tray));
-    host.style.setProperty('--tray-at', `${at}px`);
-    const r = at && tray!.classList.contains('fold') ? at : 0;
-    const h = `${Math.round(form.offsetHeight)}px`;
-    if (r === room && h === composer) return;
+    // Read before any size is set: a set size lays the thread out again with its new room.
     const follow = !!thread && following(threadView(thread));
-    // Folded from its full height (not opened folded, which moves nothing): a following thread shows its last message
-    // above the head. Opened again or gone, the room goes; the composer's own height keeps a following thread at its end.
-    // The fold is read from the height drop in one frame: folding drops `.sized` and has no height transition.
-    const fold = r > room && was > r;
-    const grew = h !== composer;
-    room = r;
+    const at = Math.round(trayHeight(form, tray));
+    const h = `${Math.round(form.offsetHeight)}px`;
+    host.style.setProperty('--tray-at', `${at}px`);
+    if (at === room && h === composer) return;
+    room = at;
     composer = h;
-    host.style.setProperty('--tray-room', `${r}px`);
+    host.style.setProperty('--tray-room', `${at}px`);
     host.style.setProperty('--composer-h', h);
-    if (thread && follow && (fold || grew)) scrollQuietly(thread, endTop(thread));
+    if (thread && follow) scrollQuietly(thread, endTop(thread));
   });
   sizes.observe(form);
   if (tray) sizes.observe(tray);
