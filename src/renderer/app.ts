@@ -63,7 +63,7 @@ import { besideKey, bindPanes, closePaneOf, keepPanes, openBesideOf, paneKey, pa
 import { bindDiffKeys, foldAll, goTo, setLayout, setSeen, showFocused, startFileComment, toggleFold, watchDiffWidth } from './ui/diffView';
 import { closePublish, copyExport, exportMenuHtml, exportPartChanged, openPublish, publishGo, publishOpen, saveExport } from './ui/exportMd';
 import { closeSkillPr, openSkillPr, skillGo, skillNameTyped, skillPicked, skillPrOpen } from './ui/skillPr';
-import { applyPanels, bindSideRail, boardRail, closeDrawer, jumpTo, pingDecisions, hideUsagePop, hideUsageSoon, hoverUsage, renderAccountsOff, renderSidebar, renderUsage, showUsagePop, togglePanel, toggleUsagePin, usagePop } from './ui/sidebar';
+import { applyPanels, bindSideRail, boardRail, pickUsageEvery, closeDrawer, jumpTo, pingDecisions, hideUsagePop, hideUsageSoon, hoverUsage, renderAccountsOff, renderSidebar, renderUsage, showUsagePop, togglePanel, toggleUsagePin, usagePop } from './ui/sidebar';
 import { initResize } from './ui/resize';
 import { floatTray, initTraySize } from './ui/tray';
 import { endTop } from '../shared/trayRoom';
@@ -967,6 +967,7 @@ export async function act(el: HTMLElement, e: Event) {
       (box ?? document).querySelector<HTMLButtonElement>(`[data-action="plan-toggle"][data-id="${CSS.escape(id)}"]`)?.focus();
       break;
     }
+    case 'usage-every': pickUsageEvery(true); break;
     case 'dec-open': markDecision(id); decisionCard(id)?.focus(); break;
     case 'dec-fold': {
       // In place, without a redraw: the card's details, its whole command, or its text field (then focused).
@@ -1638,7 +1639,7 @@ export function init() {
     if (el.dataset.change === 'repo-skill') { void setRepoSkill(el.dataset.id ?? '', el.dataset.v ?? '', (el as unknown as HTMLInputElement).checked); return; }
     if (el.dataset.change === 'acc-kind') { ui.accKind = el.value as typeof ui.accKind; syncAccRows(); }
     if (el.dataset.change === 'acc-assign') { void call('account:assign', el.dataset.id, el.value); return; }
-    if (el.id === 'usage-every') { void call('settings:save', { usageRefreshMins: Number(el.value) }); return; }
+    if (el.id === 'usage-every') { void call('settings:save', { usageRefreshMins: Number(el.value) }); pickUsageEvery(false); return; }
     if (el.id === 'set-gh') el.value = hostOnly(el.value);
     // A time that does not read as one gives way to the one in use, which is what stays saved.
     if ((el.id === 'set-qfrom' || el.id === 'set-qto') && S) { el.value = typedTime(el.value, el.id === 'set-qfrom' ? S.settings.quietFrom : S.settings.quietTo); markBad(el, false); markQuiet(); }
@@ -1718,7 +1719,7 @@ export function init() {
     if (usagePop.shown && !(at && (upop.contains(at) || usage.contains(at) || $('#usage-warn').contains(at)))) hideUsagePop();
   }, true);
   usage.addEventListener('keydown', (e) => {
-    if (e.key !== 'ArrowDown' && e.key !== 'Enter') return;
+    if (e.key !== 'ArrowDown' && e.key !== 'Enter' && e.key !== ' ') return;
     if (!usage.classList.contains('usage')) return;
     e.preventDefault();
     showUsagePop();

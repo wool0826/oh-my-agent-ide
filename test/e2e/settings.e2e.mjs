@@ -438,11 +438,19 @@ flow('do-not-disturb hours are set in Settings and kept as times', {}, async (ap
     // The popover, with the foot: the last round, one of three failed, the interval chosen.
     await app.evaluate("document.querySelector('#usage .uacct').dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); return 1;");
     await app.until("!document.querySelector('#usage-pop').hidden && !!document.querySelector('#usage-pop .ufoot')", 'the popover foot');
-    assert.match(await app.evaluate("document.querySelector('#usage-pop .uft').textContent"), /^Updated .* · 1 of 3 failed$/);
-    assert.equal(await app.evaluate("document.querySelector('#usage-pop [data-segc=\"usage-every\"][aria-checked=\"true\"]').dataset.v"), '15');
+    // Who failed comes first with its mark, then when; the line is not cut (T-0352).
+    assert.match(await app.evaluate("document.querySelector('#usage-pop .uft').textContent"), /^1 of 3 failed·.+$/);
+    assert.deepEqual(await app.evaluate("const l = document.querySelector('#usage-pop .uft'); return [!!l.querySelector('.sym'), [...l.children].every((c) => c.scrollWidth <= c.clientWidth)];"), [true, true]);
+    // The interval is one chip, 24px high; pressed, the foot is the choices.
+    assert.deepEqual(await app.evaluate("const b = document.querySelector('#usage-pop .uevery'); return [b.textContent.trim(), b.getAttribute('aria-label'), b.offsetHeight >= 24];"), ['15 min', 'Refresh usage every: 15 min', true]);
+    // The rings are a button that opens the dialog, and each bar is a meter with its value.
+    assert.deepEqual(await app.evaluate("const u = document.querySelector('#usage'); return [u.getAttribute('role'), u.getAttribute('aria-expanded'), u.getAttribute('aria-controls')];"), ['button', 'true', 'usage-pop']);
+    assert.equal(await app.evaluate("[...document.querySelectorAll('#usage-pop .uw .meter')].every((m) => m.getAttribute('role') === 'meter' && (m.hasAttribute('aria-valuenow') || m.hasAttribute('aria-valuetext')))"), true);
+    await app.click('#usage-pop .uevery');
+    await app.until("document.querySelector('#usage-pop [data-segc=\"usage-every\"][aria-checked=\"true\"]')?.dataset.v === '15'", 'the interval choices in the foot');
     // The failed account keeps its figures, dimmed, and the week it has no figure for says so.
     assert.deepEqual(await app.evaluate("const c = document.querySelector('#usage-pop .ua[data-id=\"c\"]'); return [c.classList.contains('old'), !!c.querySelector('time.old'), !!c.querySelector('.meter.none'), c.querySelector('.uw:last-of-type small').textContent];"),
-      [true, true, true, 'no figure yet']);
+      [true, true, true, 'No figure']);
     // Only by hand: saved, and no next round.
     await app.click('#usage-pop [data-segc="usage-every"][data-v="0"]');
     await app.until("const s = await window.ide.call('state'); return s.settings.usageRefreshMins === 0 && s.usageClock.nextAt === null;", 'only by hand');

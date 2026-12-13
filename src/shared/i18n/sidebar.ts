@@ -64,7 +64,7 @@ export const en = {
   'usage.limitedShort': 'Limited until {t}',
   'usage.limited': 'At its limit',
   'usage.limitWinUntil': '{w} limit · until {t}',
-  'usage.noFigure': 'no figure yet',
+  'usage.noFigure': 'No figure',
   'usage.fromSessions': 'From its sessions · {t}',
   'usage.figuresAt': '{t} figures',
   'usage.token': 'token',
