@@ -287,9 +287,10 @@ flow('the thread keeps room for the tray: its last message shows just above it, 
   const going = await seen();
   assert.deepEqual([...new Set(going.map((l) => l.box))], [before.box], 'the thread keeps its box as the tray goes');
   assert.ok(going.every((l) => l.toEnd <= 2), `at its end the whole way: ${going.map((l) => l.toEnd)}`);
-  // Down with the tray over several frames, never back up: no jump.
+  // Down with the tray, never back up by more than the few pixels the hand-out above it changes by as it takes the
+  // answer (a jump would be the tray's height).
   const lasts = going.map((l) => l.last);
-  assert.ok(lasts.every((v, i) => !i || v >= lasts[i - 1] - 1), `only down: ${lasts}`);
+  assert.ok(lasts.every((v, i) => !i || v >= lasts[i - 1] - 8), `only down: ${lasts}`);
   assert.ok(new Set(lasts).size >= 2, `moved with the tray: ${lasts}`);
 });
 
