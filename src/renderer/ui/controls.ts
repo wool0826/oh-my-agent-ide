@@ -80,7 +80,7 @@ export function openPop(owner: HTMLElement, items: Opt[], selected: string, onPi
     const it = (e.target as HTMLElement).closest<HTMLElement>('.menu-item');
     if (!it) return;
     onPick(it.dataset.v!);
-    closePop(owner.classList.contains('dd-btn'));
+    closePop(owner.matches('.dd-btn, .uevery'));
   });
   const on = el.querySelector<HTMLElement>('.menu-item[aria-selected="true"]') ?? el.querySelector<HTMLElement>('.menu-item');
   on?.scrollIntoView({ block: 'nearest' });

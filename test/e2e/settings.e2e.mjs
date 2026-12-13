@@ -446,14 +446,37 @@ flow('do-not-disturb hours are set in Settings and kept as times', {}, async (ap
     // The rings are a button that opens the dialog, and each bar is a meter with its value.
     assert.deepEqual(await app.evaluate("const u = document.querySelector('#usage'); return [u.getAttribute('role'), u.getAttribute('aria-expanded'), u.getAttribute('aria-controls')];"), ['button', 'true', 'usage-pop']);
     assert.equal(await app.evaluate("[...document.querySelectorAll('#usage-pop .uw .meter')].every((m) => m.getAttribute('role') === 'meter' && (m.hasAttribute('aria-valuenow') || m.hasAttribute('aria-valuetext')))"), true);
+    // Pressed, the chip drops the list of intervals with the one in use ticked and focused; the popover stays open (T-0359).
+    const list = "document.querySelector('.menu.pop[role=\"listbox\"]')";
     await app.click('#usage-pop .uevery');
-    await app.until("document.querySelector('#usage-pop [data-segc=\"usage-every\"][aria-checked=\"true\"]')?.dataset.v === '15'", 'the interval choices in the foot');
+    await app.until(`${list}?.querySelector('[aria-selected="true"]')?.dataset.v === '15'`, 'the interval list with 15 min ticked');
+    assert.deepEqual(await app.evaluate(`const l = ${list}, c = document.querySelector('#usage-pop .uevery'); return [c.getAttribute('aria-haspopup'), c.getAttribute('aria-expanded'), l.getAttribute('aria-label'), [...l.querySelectorAll('[role="option"]')].map((o) => o.textContent.trim()).join(), document.activeElement === l.querySelector('[aria-selected="true"]'), !document.querySelector('#usage-pop').hidden];`),
+      ['listbox', 'true', 'Refresh usage every', '5 min,15 min,30 min,By hand', true, true]);
+    // The whole list is in the window and needs no scroll of its own.
+    assert.deepEqual(await app.evaluate(`const l = ${list}, r = l.getBoundingClientRect(); return [r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, l.scrollHeight <= l.clientHeight + 1];`), [true, true]);
+    // Escape closes the list alone and the focus is back on the chip; the chip again closes it too.
+    await app.key('Escape', 'Escape', 27);
+    await app.until(`!${list} && document.activeElement === document.querySelector('#usage-pop .uevery')`, 'the list closed by Escape, the focus on the chip');
+    assert.deepEqual(await app.evaluate("const p = document.querySelector('#usage-pop'); return [!p.hidden && p.classList.contains('on'), p.querySelector('.uevery').getAttribute('aria-expanded')];"), [true, 'false']);
+    await app.click('#usage-pop .uevery');
+    await app.until(`!!${list}`, 'the list open again');
+    await app.click('#usage-pop .uevery');
+    await app.until(`!${list}`, 'the list closed by its chip');
     // The failed account keeps its figures, dimmed, and the week it has no figure for says so.
     assert.deepEqual(await app.evaluate("const c = document.querySelector('#usage-pop .ua[data-id=\"c\"]'); return [c.classList.contains('old'), !!c.querySelector('time.old'), !!c.querySelector('.meter.none'), c.querySelector('.uw:last-of-type small').textContent];"),
       [true, true, true, 'No figure']);
     // Only by hand: saved, and no next round.
-    await app.click('#usage-pop [data-segc="usage-every"][data-v="0"]');
+    // With the keys: an arrow on the chip opens the list, the arrows move in it and Enter takes the choice.
+    await app.key('ArrowDown', 'ArrowDown', 40);
+    await app.until(`document.activeElement === ${list}?.querySelector('[data-v="15"]')`, 'the list opened by an arrow key');
+    await app.key('ArrowDown', 'ArrowDown', 40);
+    await app.key('ArrowDown', 'ArrowDown', 40);
+    await app.until(`document.activeElement === ${list}?.querySelector('[data-v="0"]')`, 'the last interval focused');
+    await app.key('Enter', 'Enter', 13);
     await app.until("const s = await window.ide.call('state'); return s.settings.usageRefreshMins === 0 && s.usageClock.nextAt === null;", 'only by hand');
+    // The list is gone, the chip reads the choice (drawn again after the state came) and has the focus.
+    await app.until(`!${list} && document.querySelector('#usage-pop .uevery').textContent.trim() === 'By hand' && document.activeElement === document.querySelector('#usage-pop .uevery')`, 'the chip with the new interval and the focus');
+    assert.equal(await app.evaluate("const p = document.querySelector('#usage-pop'); return !p.hidden && p.classList.contains('on');"), true);
     // A refresh by hand runs a round.
     const before = await app.evaluate("return (await window.ide.call('state')).usageClock.checkedAt;");
     // eslint-disable-next-line no-restricted-syntax -- a round in the same millisecond as the last would leave checkedAt the same, so the wait below could not see it.
@@ -489,6 +512,13 @@ flow('do-not-disturb hours are set in Settings and kept as times', {}, async (ap
     await openAndRefresh();
     await app.key('Escape', 'Escape', 27);
     await app.until(`return ${shut};`, 'the popover closed by Escape');
+    // A press outside closes the list and the popover together.
+    await openAndRefresh();
+    await app.click('#usage-pop .uevery');
+    await app.until(`!!${list}`, 'the list open before the press outside');
+    await app.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', ...far, button: 'left', buttons: 1, clickCount: 1 });
+    await app.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', ...far, button: 'left', buttons: 0, clickCount: 1 });
+    assert.deepEqual(await app.evaluate(`return [!${list}, ${shut}];`), [true, true]);
     // The popover's buttons are reached with the keyboard from the rings, and Escape brings the focus back.
     await app.evaluate("document.querySelector('#usage').focus(); document.querySelector('#usage').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })); return 1;");
     assert.equal(await app.evaluate("document.activeElement?.closest('#usage-pop') ? 'in' : 'out'"), 'in');
