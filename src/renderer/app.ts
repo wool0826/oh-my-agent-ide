@@ -63,7 +63,7 @@ import { besideKey, bindPanes, closePaneOf, keepPanes, openBesideOf, paneKey, pa
 import { bindDiffKeys, foldAll, goTo, setLayout, setSeen, showFocused, startFileComment, toggleFold, watchDiffWidth } from './ui/diffView';
 import { closePublish, copyExport, exportMenuHtml, exportPartChanged, openPublish, publishGo, publishOpen, saveExport } from './ui/exportMd';
 import { closeSkillPr, openSkillPr, skillGo, skillNameTyped, skillPicked, skillPrOpen } from './ui/skillPr';
-import { applyPanels, bindSideRail, boardRail, pickUsageEvery, closeDrawer, jumpTo, pingDecisions, hideUsagePop, hideUsageSoon, hoverUsage, renderAccountsOff, renderSidebar, renderUsage, showUsagePop, togglePanel, toggleUsagePin, usagePop } from './ui/sidebar';
+import { applyPanels, bindSideRail, boardRail, pickUsageEvery, closeDrawer, jumpTo, pingDecisions, hideUsagePop, hideUsageSoon, hoverUsage, renderAccountsOff, renderSidebar, renderUsage, showUsagePop, togglePanel, toggleUsagePin, usageListOpen, usagePop } from './ui/sidebar';
 import { initResize } from './ui/resize';
 import { floatTray, initTraySize } from './ui/tray';
 import { endTop } from '../shared/trayRoom';
@@ -967,7 +967,7 @@ export async function act(el: HTMLElement, e: Event) {
       (box ?? document).querySelector<HTMLButtonElement>(`[data-action="plan-toggle"][data-id="${CSS.escape(id)}"]`)?.focus();
       break;
     }
-    case 'usage-every': pickUsageEvery(true); break;
+    case 'usage-every': pickUsageEvery(el, (mins) => void call('settings:save', { usageRefreshMins: mins })); break;
     case 'dec-open': markDecision(id); decisionCard(id)?.focus(); break;
     case 'dec-fold': {
       // In place, without a redraw: the card's details, its whole command, or its text field (then focused).
@@ -1599,7 +1599,7 @@ export function init() {
     if (tgt.id === 'set-font' && pop.owner !== tgt) { void openFontPicker(tgt as HTMLInputElement, false); return; }
     const step = tgt.closest<HTMLElement>('[data-step]');
     if (step) { stepValue(step.dataset.for!, Number(step.dataset.step)); return; }
-    if (pop.el && !pop.el.contains(tgt) && tgt !== pop.owner) closePop();
+    if (pop.el && !pop.el.contains(tgt) && !pop.owner?.contains(tgt)) closePop();
     if (ui.memoDel && !tgt.closest('.mact.del.sure')) askMemoDel(null);
     if (ui.mergeAsk && !tgt.closest('.prmerge.sure, .h-act.sure, [data-action="bundle-merge"]')) askMerge(null);
     const el = tgt.closest<HTMLElement>('[data-action]');
@@ -1639,7 +1639,6 @@ export function init() {
     if (el.dataset.change === 'repo-skill') { void setRepoSkill(el.dataset.id ?? '', el.dataset.v ?? '', (el as unknown as HTMLInputElement).checked); return; }
     if (el.dataset.change === 'acc-kind') { ui.accKind = el.value as typeof ui.accKind; syncAccRows(); }
     if (el.dataset.change === 'acc-assign') { void call('account:assign', el.dataset.id, el.value); return; }
-    if (el.id === 'usage-every') { void call('settings:save', { usageRefreshMins: Number(el.value) }); pickUsageEvery(false); return; }
     if (el.id === 'set-gh') el.value = hostOnly(el.value);
     // A time that does not read as one gives way to the one in use, which is what stays saved.
     if ((el.id === 'set-qfrom' || el.id === 'set-qto') && S) { el.value = typedTime(el.value, el.id === 'set-qfrom' ? S.settings.quietFrom : S.settings.quietTo); markBad(el, false); markQuiet(); }
@@ -1705,18 +1704,24 @@ export function init() {
   usage.addEventListener('blur', (e) => { if (!upop.contains(e.relatedTarget as Node | null)) hideUsagePop(); });
   upop.addEventListener('focusout', (e) => {
     const to = e.relatedTarget as Node | null;
-    if (to && (upop.contains(to) || to === usage)) return;
+    if (to && (upop.contains(to) || to === usage || (usageListOpen() && pop.el?.contains(to)))) return;
     // The focus left with a redraw of the popover (refreshUsagePop puts it back), or went elsewhere.
     if (!to) return;
     hideUsagePop();
   });
   // A click in the popover (its refresh button, say) leaves the focus there; the pointer still closes it as it leaves.
   upop.addEventListener('pointerdown', () => { usagePop.keys = false; });
-  upop.addEventListener('keydown', (e) => { if (usagePop.shown && e.key !== 'Escape') usagePop.keys = true; });
+  upop.addEventListener('keydown', (e) => {
+    if (usagePop.shown && e.key !== 'Escape') usagePop.keys = true;
+    // The arrows open the interval's list from its chip, as they do a list box. The key stops here: the window's
+    // handler would move in the list that has just opened.
+    const chip = (e.target as HTMLElement).closest<HTMLElement>('.uevery');
+    if (chip && !pop.el && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); e.stopPropagation(); chip.click(); }
+  });
   // A press anywhere else closes it, focused or not (a press on nothing focusable moves no focus to close it with).
   document.addEventListener('pointerdown', (e) => {
     const at = e.target as Node | null;
-    if (usagePop.shown && !(at && (upop.contains(at) || usage.contains(at) || $('#usage-warn').contains(at)))) hideUsagePop();
+    if (usagePop.shown && !(at && (upop.contains(at) || usage.contains(at) || $('#usage-warn').contains(at) || (usageListOpen() && pop.el?.contains(at))))) hideUsagePop();
   }, true);
   usage.addEventListener('keydown', (e) => {
     if (e.key !== 'ArrowDown' && e.key !== 'Enter' && e.key !== ' ') return;
@@ -1724,7 +1729,7 @@ export function init() {
     e.preventDefault();
     showUsagePop();
     usagePop.keys = true;
-    upop.querySelector<HTMLElement>('.ubtn:not(:disabled), [data-segc][aria-checked="true"]')?.focus();
+    upop.querySelector<HTMLElement>('.ubtn:not(:disabled), .uevery')?.focus();
   });
   window.addEventListener('resize', () => { closePop(); hideUsagePop(); });
   // A zoom changes the pixel ratio: the window's buttons over the strip are resized to match it (windowButtons).

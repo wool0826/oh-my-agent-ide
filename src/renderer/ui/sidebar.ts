@@ -28,7 +28,7 @@ import { addTipCards, hovIn, hovOut, setTip } from './tip';
 import { dropPlace, tipLeave } from '../../shared/tip';
 import { runCard } from '../../shared/runCard';
 import { runCardHtml } from './runCard';
-import { segc } from './settings';
+import { closePop, openPop, pop, whenPopClosed } from './controls';
 import { queueCtx } from './workers';
 import { shownStalled } from '../../shared/stall';
 import { badgeText } from '../../shared/waiting';
@@ -513,10 +513,9 @@ function usageFootHtml() {
     : `<span>${esc(footText(f))}</span>`;
   const line = `<span class="uft${bad ? ' bad' : ''}" role="status">${bad ? sym('s-alert') : ''}${text}</span>`;
   if (f.kind === 'sessions') return `<footer class="ufoot">${line}</footer>`;
-  // How often is one chip with the interval; pressed, the foot is the choices in its place (no menu over a hover popup).
-  if (usagePop.every) return `<footer class="ufoot pick">${segc('usage-every', every, opts, t('usage.every'))}</footer>`;
+  // How often is one chip with the interval; pressed, it drops the list of choices (pickUsageEvery).
   const now = opts.find((o) => o.value === every)?.label ?? every;
-  const chip = `<button type="button" class="uevery" data-action="usage-every" data-focus="usage-every" aria-expanded="false" aria-label="${esc(`${t('usage.every')}: ${now}`)}" data-tip="${esc(t('usage.every'))}"><span>${esc(now)}</span>${sym('s-updown')}</button>`;
+  const chip = `<button type="button" class="uevery" data-action="usage-every" data-focus="usage-every" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(`${t('usage.every')}: ${now}`)}" data-tip="${esc(t('usage.every'))}"><span>${esc(now)}</span>${sym('s-updown')}</button>`;
   return `<footer class="ufoot">${line}${chip}${btn}</footer>`;
 }
 
@@ -533,20 +532,30 @@ function usagePopHtml() {
  * The usage popover: every account's numbers while the pointer or the focus is on the rings or on the popover.
  * `keys`: the focus in it came with the keyboard, so it holds the popover open; a click's focus does not.
  */
-export const usagePop = { shown: false, hover: null as string | null, timer: 0, hideTimer: 0, html: '', quiet: false, keys: false, pinned: false, every: false };
+export const usagePop = { shown: false, hover: null as string | null, timer: 0, hideTimer: 0, html: '', later: false, quiet: false, keys: false, pinned: false };
 
 /** A list longer than the window scrolls under the foot, which then has its shadow. */
 const markOver = (el: HTMLElement) => el.classList.toggle('over', el.scrollHeight > el.clientHeight + 1);
 
-/** The foot's interval chip opens the choices in the foot, and a choice (or the chip's key again) puts the line back. */
-export function pickUsageEvery(open: boolean) {
-  if (usagePop.every === open || !usagePop.shown) return;
-  usagePop.every = open;
-  const el = $('#usage-pop');
-  const had = el.contains(document.activeElement);
-  usagePop.html = usagePopHtml();
-  el.innerHTML = usagePop.html;
-  if (had || open) el.querySelector<HTMLElement>(open ? '[data-segc][aria-checked="true"]' : '[data-focus="usage-every"]')?.focus({ preventScroll: true });
+/** The interval's list is open: it is drawn outside the popover, which stays open and is not drawn again under it. */
+export const usageListOpen = () => !!pop.owner && $('#usage-pop').contains(pop.owner);
+
+/**
+ * The foot's interval chip drops the list of intervals (T-0359), the one in use ticked; the chip again closes it.
+ * A choice is saved by `save` and the focus is back on the chip. Once the list is gone the popover closes as it
+ * would have, unless the pointer or the keyboard's focus is in it.
+ */
+export function pickUsageEvery(chip: HTMLElement, save: (mins: number) => void) {
+  if (pop.owner === chip) { closePop(true); return; }
+  if (!usagePop.shown) return;
+  const opts = USAGE_INTERVALS.map((n) => ({ value: String(n), label: n ? t('usage.mins', { n }) : t('usage.byHand') }));
+  const now = String(S!.settings.usageRefreshMins);
+  openPop(chip, opts, now, (v) => { if (v !== now) save(Number(v)); }, 0, true, (v) => {
+    if (v !== null || pop.el) return;
+    // The list hangs outside the popover, so the pointer is likely off it: the focus back on the chip holds it open.
+    if ($('#usage-pop').contains(document.activeElement)) usagePop.keys = true; else hideUsageSoon();
+  });
+  pop.el?.setAttribute('aria-label', t('usage.every'));
 }
 
 /** Opens the popover. Once it is open, moving between the rings only moves the mark (hoverUsage): nothing is drawn again. */
@@ -577,7 +586,7 @@ export function hideUsagePop() {
   usagePop.hover = null;
   usagePop.keys = false;
   usagePop.pinned = false;
-  usagePop.every = false;
+  if (usageListOpen()) closePop();
   $('#usage-warn').setAttribute('aria-expanded', 'false');
   document.getElementById('usage')?.setAttribute('aria-expanded', 'false');
   const el = $('#usage-pop');
@@ -590,7 +599,7 @@ export function hideUsagePop() {
 export function hideUsageSoon() {
   clearTimeout(usagePop.hideTimer);
   usagePop.hideTimer = window.setTimeout(() => {
-    if (usagePop.pinned || $('#usage-pop').matches(':hover') || (usagePop.keys && $('#usage-pop').contains(document.activeElement))) return;
+    if (usagePop.pinned || usageListOpen() || $('#usage-pop').matches(':hover') || (usagePop.keys && $('#usage-pop').contains(document.activeElement))) return;
     hideUsagePop();
   }, tipLeave(true));
 }
@@ -612,6 +621,8 @@ export function toggleUsagePin(keys: boolean) {
 /** New numbers while the popover is open: written in place, with no opening motion, and only if something changed. */
 function refreshUsagePop() {
   if (!usagePop.shown || !S?.accounts.length) return;
+  // The interval's list hangs from the chip: new numbers wait until it is closed.
+  if (usageListOpen()) { if (!usagePop.later) { usagePop.later = true; whenPopClosed(() => { usagePop.later = false; refreshUsagePop(); }); } return; }
   const html = usagePopHtml();
   if (html === usagePop.html) return;
   usagePop.html = html;
@@ -619,17 +630,17 @@ function refreshUsagePop() {
   el.classList.remove('opening');
   // A button that had the focus keeps it.
   const active = document.activeElement as HTMLElement | null;
-  const key = active && el.contains(active) ? (active.dataset.focus ?? (active.dataset.segc ? `seg:${active.dataset.v}` : null)) : null;
+  const key = active && el.contains(active) ? (active.dataset.focus ?? null) : null;
   // A focused time or forecast (a Tab stop for its tooltip) is found again by its place.
   const stops = '.ua [tabindex="0"]';
   const at = !key && active && el.contains(active) ? [...el.querySelectorAll(stops)].indexOf(active) : -1;
   el.innerHTML = html;
   markOver(el);
-  if (at >= 0) (el.querySelectorAll<HTMLElement>(stops)[at] ?? el.querySelector<HTMLElement>('.uevery, [data-segc][aria-checked="true"]'))?.focus({ preventScroll: true });
+  if (at >= 0) (el.querySelectorAll<HTMLElement>(stops)[at] ?? el.querySelector<HTMLElement>('.uevery'))?.focus({ preventScroll: true });
   if (key) {
-    const next = key.startsWith('seg:') ? el.querySelector<HTMLElement>(`[data-segc][data-v="${CSS.escape(key.slice(4))}"]`) : el.querySelector<HTMLElement>(`[data-focus="${CSS.escape(key)}"]`);
+    const next = el.querySelector<HTMLElement>(`[data-focus="${CSS.escape(key)}"]`);
     // A disabled refresh button can't hold the focus: the chips take it.
-    (next && !(next as HTMLButtonElement).disabled ? next : el.querySelector<HTMLElement>('[data-segc][aria-checked="true"], .uevery'))?.focus({ preventScroll: true });
+    (next && !(next as HTMLButtonElement).disabled ? next : el.querySelector<HTMLElement>('.uevery'))?.focus({ preventScroll: true });
   }
 }
 
