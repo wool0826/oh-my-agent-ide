@@ -335,7 +335,7 @@ circle.lv-g { stroke: var(--meter-ok); } circle.lv-y { stroke: var(--meter-cauti
 /* content */
 .content { grid-row: 2; grid-column: 2; min-height: 0; display: flex; flex-direction: column; position: relative; }
 /* The composer floats over the thread (its height is --composer-h), so the end of the thread clears it; its decision
-   tray is a popup over the thread, which keeps room only for its head while it is folded (T-0330, ui/tray.ts). */
+   tray is a popup over the thread, which keeps room as high as the tray reaches (T-0353, ui/tray.ts). */
 .thread { flex: 1; overflow-y: auto; padding: var(--space-12) var(--space-20) calc(var(--composer-h, 46px) + var(--tray-room, 0px) + 30px); display: flex; flex-direction: column; gap: var(--space-8); -webkit-mask-image: var(--thread-mask); mask-image: var(--thread-mask); }
 /* The thread fades out at the top, and below the floating composer's lower edge, so no card shows under it (I1). */
 .thread { --thread-mask: linear-gradient(to bottom, transparent 0, var(--mask-solid) 14px); }
