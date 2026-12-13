@@ -34,7 +34,6 @@ export const en = {
 
   // Bot Home
   'bot.pause': 'Pause',
-  'bot.resume': 'Resume',
   'bot.runNow': 'Run now',
   'bot.settings': 'Bot settings',
   'bot.noTriggers': 'No triggers',
@@ -293,7 +292,6 @@ export const ko: Record<keyof typeof en, string> = {
   'bot.side.tasks': '작업',
 
   'bot.pause': '일시 정지',
-  'bot.resume': '다시 시작',
   'bot.runNow': '지금 실행',
   'bot.settings': '봇 설정',
   'bot.noTriggers': '트리거 없음',
@@ -485,7 +483,7 @@ export const ko: Record<keyof typeof en, string> = {
   'bot.k.github': 'GitHub',
   'bot.v.min': '{n}분',
   'bot.v.sec': '{n}초',
-  'bot.v.perDay': '{n}회',
+  'bot.v.perDay': '{n}',
   'bot.v.changed': '변화 시',
   'bot.v.always': '매번',
   'bot.v.flag': 'notify 플래그',

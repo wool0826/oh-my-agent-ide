@@ -2715,7 +2715,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
    one row for the bots past the cap; with no bot, New bot. Its card and the rail button's card list the figures. */
 #side-sec-bots h4 .sec-n { margin-left: 0; }
 /* Pause is a toggle: pressed (the bot is paused) it is tinted (T-0352). */
-[data-action="bot-pause"][aria-pressed="true"] { color: var(--warning-text); background: var(--warning-soft); }
+:is(.row-act, .btn-icon)[data-action="bot-pause"][aria-pressed="true"], :is(.row-act, .btn-icon)[data-action="bot-pause"][aria-pressed="true"]:hover { color: var(--warning-text); background: var(--warning-soft); }
 .bot-hacts { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-2); }
 .bot-hacts .row-act { width: calc(var(--control-sm) - var(--space-4)); height: calc(var(--control-sm) - var(--space-4)); }
 .bot-hacts .disc { margin: 0; width: calc(var(--control-sm) - var(--space-4)); height: calc(var(--control-sm) - var(--space-4)); }
