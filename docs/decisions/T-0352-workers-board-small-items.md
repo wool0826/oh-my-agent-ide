@@ -9,7 +9,7 @@
    - `tabs-keep` on the window while the Board is on and the sidebar is a rail only because of it; a sidebar the user folded, or a narrow window, keeps the tabs at the rail as before.
 4. **In the sidebar a selected row's buttons take room only while the row is pointed at or focused** (report L8).
 5. **Text buttons are pressed in 24px of height** (report M9).
-   - `Clear` in the Queue heading is 24px high. Link buttons and a chat event's title get 4px of padding taken back by a negative margin, so no line moves.
+   - `Clear` in the Queue heading is 24px high. A link button's press area reaches 4px over and under its line (a pseudo-element), and a chat event's title gets 4px of padding taken back by a negative margin, so no line moves.
 6. **Sentences that explained a control are tooltips, and the empty terminal says `No commands run`** (report M10).
    - Settings > General: "Closing a laptop lid still puts it to sleep" is the tooltip of `Keep awake`.
    - `sug.hint`, `mem.promoteHint` and `plan.autoHint` were tooltips already; `mem.prefIntro` is not drawn anywhere.
