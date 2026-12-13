@@ -620,8 +620,12 @@ function refreshUsagePop() {
   // A button that had the focus keeps it.
   const active = document.activeElement as HTMLElement | null;
   const key = active && el.contains(active) ? (active.dataset.focus ?? (active.dataset.segc ? `seg:${active.dataset.v}` : null)) : null;
+  // A focused time or forecast (a Tab stop for its tooltip) is found again by its place.
+  const stops = '.ua [tabindex="0"]';
+  const at = !key && active && el.contains(active) ? [...el.querySelectorAll(stops)].indexOf(active) : -1;
   el.innerHTML = html;
   markOver(el);
+  if (at >= 0) (el.querySelectorAll<HTMLElement>(stops)[at] ?? el.querySelector<HTMLElement>('.uevery, [data-segc][aria-checked="true"]'))?.focus({ preventScroll: true });
   if (key) {
     const next = key.startsWith('seg:') ? el.querySelector<HTMLElement>(`[data-segc][data-v="${CSS.escape(key.slice(4))}"]`) : el.querySelector<HTMLElement>(`[data-focus="${CSS.escape(key)}"]`);
     // A disabled refresh button can't hold the focus: the chips take it.

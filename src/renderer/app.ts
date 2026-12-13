@@ -1719,7 +1719,7 @@ export function init() {
     if (usagePop.shown && !(at && (upop.contains(at) || usage.contains(at) || $('#usage-warn').contains(at)))) hideUsagePop();
   }, true);
   usage.addEventListener('keydown', (e) => {
-    if (e.key !== 'ArrowDown' && e.key !== 'Enter') return;
+    if (e.key !== 'ArrowDown' && e.key !== 'Enter' && e.key !== ' ') return;
     if (!usage.classList.contains('usage')) return;
     e.preventDefault();
     showUsagePop();
