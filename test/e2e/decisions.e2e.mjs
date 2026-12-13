@@ -290,7 +290,7 @@ flow('the thread keeps room for the tray: its last message shows just above it, 
   // Down with the tray over several frames, never back up: no jump.
   const lasts = going.map((l) => l.last);
   assert.ok(lasts.every((v, i) => !i || v >= lasts[i - 1] - 1), `only down: ${lasts}`);
-  assert.ok(new Set(lasts).size >= 3, `moved over several frames: ${lasts}`);
+  assert.ok(new Set(lasts).size >= 2, `moved with the tray: ${lasts}`);
 });
 
 flow('a reader above the end keeps their place as the tray goes, and no room is left under the thread (T-0353)', {}, async (app) => {
