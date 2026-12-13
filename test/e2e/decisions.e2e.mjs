@@ -96,6 +96,10 @@ flow('with no reason and no guess the card says so; a two-part description is th
 flow('while the guess runs the reason row holds only its pulsing mark, then the guess', {}, async (app) => {
   await app.say('@fake task - Wait for it\n@@fake permission echo slowguess\n@@fake result Done.');
   await app.until(`!!document.querySelector('${DEC}')`, 'the permission card');
+  // A guessed line is behind the card's details button (T-0352): shut, the row takes no room.
+  assert.equal(await app.evaluate(`getComputedStyle(document.querySelector('${DEC} .kv dd.wait')).display`), 'none');
+  await app.click(`${DEC} .src [data-fold="more"]`);
+  await app.until(`getComputedStyle(document.querySelector('${DEC} .kv dd.wait')).display !== 'none'`, 'the waiting reason row shown with the details');
   const wait = await app.evaluate(`const d = document.querySelector('${DEC} .kv dd.wait'); return d && { text: d.textContent, mark: d.querySelector('.guess-mark')?.getAttribute('aria-label'), pulse: d.querySelector('.guess-mark').getAnimations().length > 0 };`);
   assert.deepEqual(wait, { text: '', mark: 'Model guess', pulse: true });
   await app.until(`!!document.querySelector('${DEC} .kv dd.guess:not(.wait)')`, 'the guessed reason');
@@ -442,7 +446,8 @@ flow('decision cards take the keys: none is selected at first, Enter or ↓ sele
   cards = await look();
   assert.deepEqual(cards.map((c) => [c.sel, c.tab, c.kbd]), [[true, 0, true], [false, -1, false]]);
   // Selecting moves and reorders no button; the focus alone is a dashed outline, focus and selection a solid one.
-  assert.deepEqual(cards.map((c) => c.btns), before.map((c) => c.btns));
+  // The card that is not the open one is its head only (T-0352), so only the first card's buttons are compared.
+  assert.deepEqual(cards[0].btns, before[0].btns);
   assert.equal(before[0].outline, 'dashed');
   assert.equal(cards[0].outline, 'solid');
   assert.equal((await app.state()).decisions.filter((d) => d.status === 'pending').length, 2);
@@ -664,6 +669,25 @@ flow('with two cards waiting, the one not selected clamps its question to 3 line
   await fitted(false);
   c = await look();
   assert.ok(c.lines > 3 && !c.cut && c.chevron === c.more, JSON.stringify(c));
+});
+
+flow('in the tray only the open card is whole: the others are their head with what they ask, and their button opens them (T-0352)', {}, async (app) => {
+  await app.say('@fake task - Install one\n@@fake permission npm install a\n@@fake result ok\n@fake task - Pick one\n@@fake ask Which side? | Left | Right\n@@fake result ok');
+  const CARD = `${DEC}[data-dec]`;
+  await app.until(`document.querySelectorAll('${CARD}').length === 2`, 'two cards');
+  const look = () => app.evaluate(`const vis = (el) => !!el && el.getClientRects().length > 0; return [...document.querySelectorAll('${CARD}')].map((c) => ({ sel: c.classList.contains('sel'), btns: vis(c.querySelector('.btns')), body: vis(c.querySelector('.kv, .qrow')), sum: vis(c.querySelector('.src .ws')) ? c.querySelector('.src .who').innerText : '', open: vis(c.querySelector('.src .dopen')), h: Math.round(c.getBoundingClientRect().height) }));`);
+  let c = await look();
+  // None is selected yet: the first is whole, the second one line.
+  assert.deepEqual(c.map((x) => [x.sel, x.btns, x.body, x.open]), [[false, true, true, false], [false, false, false, true]]);
+  const folded = c.find((x) => x.open);
+  assert.match(folded.sum, /^W-\d+ · (Which side\?|(\$ )?npm install a)$/);
+  assert.ok(folded.h <= 48, `a folded card is one line, ${folded.h}px`);
+  const box = await app.evaluate(`const b = document.querySelector('#chat-tray .dtray-box'); return [b.clientHeight, innerHeight];`);
+  assert.ok(box[0] <= Math.min(360, box[1] * 0.4) + 1, `the tray's cards take at most 40% of the window, ${box}`);
+  await app.evaluate(`document.querySelectorAll('${CARD}')[1].querySelector('.src .dopen').click(); return 1;`);
+  await app.until(`document.querySelectorAll('${CARD}')[1].classList.contains('sel')`, 'the second card selected');
+  c = await look();
+  assert.deepEqual(c.map((x) => [x.sel, x.btns, x.open]), [[false, false, true], [true, true, false]]);
 });
 
 flow('a PowerShell delete without a description says what it does, is red, has no "Allow for this task", and shows its short command with no chevron', {}, async (app) => {

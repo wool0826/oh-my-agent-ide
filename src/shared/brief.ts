@@ -343,3 +343,10 @@ export function cardBrief(say: Say, d: Pick<Decision, 'source' | 'detail' | 'sum
   if (d.source === 'permission') return tidyBrief({ what: d.reason?.what ?? '', why: '', risk: '', tags: [{ kind: 'unknown' }] });
   return tidyBrief({ what: firstSentence(d.detail) || d.reason?.what || '', why: d.reason?.why ?? '', risk: '' });
 }
+
+/** A card's "what" line that only says its headline or its task's title again is left out (T-0352). */
+export function repeatsLine(line: string | undefined, ...others: (string | undefined)[]): boolean {
+  const norm = (v: string | undefined) => (v ?? '').toLowerCase().replace(/[\s.!?。]+/g, ' ').trim();
+  const a = norm(line);
+  return !!a && others.some((o) => norm(o) === a);
+}

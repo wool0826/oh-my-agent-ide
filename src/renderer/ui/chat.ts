@@ -37,7 +37,7 @@ import { branchLayout, canRoot, isReport, threadIndex } from '../../shared/threa
 import { parseReply, replyExcerpt } from '../../shared/reply';
 import { userBookmarkText } from '../../shared/bookmarks';
 import { decisionKeys, decisionKind, decisionLate, keepCard, slotClock, type DecisionKind } from '../../shared/decisionView';
-import { cardBrief } from '../../shared/brief';
+import { cardBrief, repeatsLine } from '../../shared/brief';
 import { planItems, planSteps } from '../../shared/plan';
 import { shellBlockHtml, shellKey } from './shell';
 import { fileChips, placeAttached, sentFiles, shotsOf } from './shotview';
@@ -838,7 +838,10 @@ export function tickDecisions(root: ParentNode = document) {
     if (el.hidden !== !clock) el.hidden = !clock;
     if (!clock) return;
     el.classList.toggle('gone', clock.state === 'released');
-    const text = clock.state === 'released' ? t('dec.slotGone') : t('dec.slotHold', { n: Math.max(1, Math.ceil(clock.left / 60_000)) });
+    const n = clock.state === 'released' ? 0 : Math.max(1, Math.ceil(clock.left / 60_000));
+    const text = clock.state === 'released' ? t('dec.slotGone') : t('dec.slotHold', { n });
+    const tip = clock.state === 'released' ? t('dec.slotGoneTip') : t('dec.slotHoldTip', { n });
+    if (el.dataset.tip !== tip) el.dataset.tip = tip;
     const span = el.querySelector('span');
     if (span && span.textContent !== text) span.textContent = text;
     const bar = el.querySelector<HTMLElement>('b');
@@ -879,7 +882,12 @@ export function decisionHtml(d: Decision, inWorker = false) {
   const card = inWorker ? '' : ` data-dec="${d.id}" data-nav="inbox:${esc(d.id)}" data-action="pick" data-tab="inbox" data-id="${d.id}" role="group" aria-label="${esc(label)}" tabindex="${sel ? 0 : -1}"${sel ? ' aria-current="true"' : ''}`;
   // While away the Dispatcher may be deciding it now (T-0316); an answer here still goes first.
   const judging = d.away?.judging ? `<span class="pill" data-tone="accent">${sym('s-coffee')}${t('awm.judging')}</span>` : '';
-  const head = `<div class="src">${kindChip(d)}<span class="who">${esc(src)}</span>${judging}${ageHtml(d)}</div>`;
+  // In the Dispatcher's tray a card that is not the selected one is its head only (T-0352): who asks and what, in one line.
+  const sum = d.source === 'permission' ? (d.code?.trim().split('\n')[0] || b.what) : d.title;
+  const whoHtml = inWorker ? esc(src) : `${esc(who)}${x?.title ? `<span class="wt"> · ${esc(x.title)}</span>` : ''}${sum ? `<span class="ws"> · ${esc(sum)}</span>` : ''}`;
+  const openBtn = inWorker ? '' : `<button type="button" class="btn btn-icon btn-sm btn-ghost dopen" data-action="dec-open" data-id="${d.id}" tabindex="-1" aria-label="${esc(t('dec.open'))}" data-tip="${esc(t('dec.open'))}">${sym('s-chev')}</button>`;
+  const headOf = (extra = '') => `<div class="src">${kindChip(d)}<span class="who">${whoHtml}</span>${judging}${ageHtml(d)}${extra}${openBtn}</div>`;
+  const head = headOf();
   const hold = d.taskId ? `<div class="dhold" data-task="${esc(d.taskId)}" hidden><i><b></b></i><span></span></div>` : '';
   const btn = (val: string, text: string, cls = '') => `<button class="btn${cls}" data-action="answer" data-id="${d.id}" data-val="${esc(val)}">${text}${kbd(val)}</button>`;
   const id = `${inWorker ? 'wdec' : 'dec'}-${d.id}`;
@@ -890,7 +898,7 @@ export function decisionHtml(d: Decision, inWorker = false) {
     const danger = tags.some((g) => g.kind === 'delete' || g.kind === 'rule');
     const scope = danger ? undefined : d.options.find((o) => o.label === ALLOW_TASK);
     const pills = tags.map((g) => { const [tone, icon] = TAG_LOOK[g.kind]; return `<span class="pill"${pillTone(tone)}>${sym(icon)}${esc(g.label ?? t(`risk.tag.${g.kind}` as Key))}</span>`; }).join('');
-    const row = (key: Key, v: string, cls = 'clamp') => v ? `<dt>${t(key)}</dt><dd class="${cls}">${v}</dd>` : '';
+    const row = (key: Key, v: string, cls = 'clamp') => v ? `<dt${cls.includes('guess') ? ' class="g"' : ''}>${t(key)}</dt><dd class="${cls}">${v}</dd>` : '';
     // A line the small model wrote is dim with its mark; while it writes, the reason row waits (decision 318).
     const mark = `<span class="guess-mark" role="img" aria-label="${esc(t('brief.guess'))}" data-tip="${esc(t('brief.guess'))}">${sym('s-sparkle')}</span>`;
     const guessed = (k: 'why' | 'out', v: string) => b.guessed?.includes(k) ? `${mark}${esc(v)}` : esc(v);
@@ -899,9 +907,12 @@ export function decisionHtml(d: Decision, inWorker = false) {
       : row('brief.reason', esc(t('brief.noReason')), 'none');
     const out = b.out ? row('brief.expect', guessed('out', b.out), `clamp${b.guessed?.includes('out') ? ' guess' : ''}`) : '';
     const open = foldOpen('cmd', d.id);
+    // The lines the small model wrote are behind the card's details button (T-0352).
+    const hasGuess = !!b.guessing || !!b.guessed?.length;
+    const opened = foldOpen('more', d.id);
     // The command shows its first lines; the chevron is there only when there is more (data-fit="clamp").
-    return `<div class="dec perm${sel ? ' sel' : ''}${full}" id="${id}"${card}>
-    ${head}
+    return `<div class="dec perm${sel ? ' sel' : ''}${full}${opened ? ' open' : ''}" id="${id}"${card}>
+    ${headOf(hasGuess ? foldBtn('more', d, t('dec.more')) : '')}
     <dl class="kv">${row('brief.action', esc(b.what), 'clamp w')}${why}${out}${row('brief.asked', esc(b.asked ?? d.reason?.why ?? ''))}${row('brief.stepRow', esc(b.step ?? ''))}${row('brief.risk', `<span class="risks">${pills}</span>`, 'risks-dd')}${row('brief.scope', scope?.description ? `<code>${esc(scope.description)}</code>` : esc(t('brief.everyTime')))}</dl>
     ${d.code ? `<div class="cmd${open ? ' open' : ''}" data-fit="clamp"><code><span class="clamp">${esc(d.code)}</span></code>${foldBtn('cmd', d, t('dec.cmdOpen'))}</div>` : ''}
     ${hold}
@@ -911,7 +922,7 @@ export function decisionHtml(d: Decision, inWorker = false) {
   const title = d.title;
   // Each field is whole; a card that is not open clamps it to a few lines (decision 312).
   const row = (key: Key, v: string | undefined, cls = '') => v ? `<dt>${t(key)}</dt><dd class="clamp${cls}">${esc(v)}</dd>` : '';
-  const rows = `${row('brief.what', b.what)}${row('brief.why', b.why)}${row('brief.risk', b.risk, ' risk')}${row('brief.out', b.out)}`;
+  const rows = `${row('brief.what', repeatsLine(b.what, title, x?.title) ? '' : b.what)}${row('brief.why', b.why)}${row('brief.risk', b.risk, ' risk')}${row('brief.out', b.out)}`;
   // Everything longer than a line: the reason's sentences, the detail, a plan's lines and the plan itself.
   const more = [
     d.reason ? `<div class="reason"><span>${esc(d.reason.what)}</span> ${esc(d.reason.why)}</div>` : '',
@@ -954,7 +965,7 @@ function decisionSlot(d: Decision) {
 
 /** The head of a decision tray: its height handle, what it is, how many, `end` (a pager, a composer switch) and its fold button. */
 export function trayHeadHtml(n: number, end = '') {
-  return `${trayGrabHtml()}<div class="dtray-h">${sym('s-bell')}<b role="heading" aria-level="2">${t('ins.decisions')}</b><span class="count">${n}</span><span class="gap"></span>${end}${trayFoldHtml()}</div>`;
+  return `${trayGrabHtml()}<div class="dtray-h"><span class="ic k-ask" aria-hidden="true"><svg><use href="#g-ask"/></svg></span><b role="heading" aria-level="2">${t('ins.decisions')}</b><span class="count">${n}</span><span class="gap"></span>${end}${trayFoldHtml()}</div>`;
 }
 
 /** What the Dispatcher's tray last drew, so a state change that leaves its cards alone does not draw them again. */

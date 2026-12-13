@@ -967,6 +967,7 @@ export async function act(el: HTMLElement, e: Event) {
       (box ?? document).querySelector<HTMLButtonElement>(`[data-action="plan-toggle"][data-id="${CSS.escape(id)}"]`)?.focus();
       break;
     }
+    case 'dec-open': markDecision(id); decisionCard(id)?.focus(); break;
     case 'dec-fold': {
       // In place, without a redraw: the card's details, its whole command, or its text field (then focused).
       const fold = el.dataset.fold ?? '';

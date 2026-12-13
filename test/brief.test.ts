@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { tr } from '../src/shared/i18n';
 import type { Say } from '../src/shared/askWhy';
-import { BRIEF_KEEP, briefLine, briefText, cardBrief, descParts, lastWords, needsGuess, tidyBrief, withGuess, dispatcherBrief, permissionBrief, riskyBrief, shellBrief } from '../src/shared/brief';
+import { BRIEF_KEEP, briefLine, briefText, cardBrief, descParts, repeatsLine, lastWords, needsGuess, tidyBrief, withGuess, dispatcherBrief, permissionBrief, riskyBrief, shellBrief } from '../src/shared/brief';
 import { alwaysAskRule } from '../src/main/agents/permissions';
 
 const en: Say = (k, v) => tr('en', k, v);
@@ -145,4 +145,11 @@ test('brief: a stored brief wins and is shown whole on the card', () => {
   const b = cardBrief(en, { source: 'dispatcher', detail: 'Long detail.', code: null, reason: { what: 'w', why: 'y' }, summary: null, brief: { what: 'q'.repeat(90), why: 'short', risk: '' } });
   assert.equal(b.what, 'q'.repeat(90));
   assert.equal(b.why, 'short');
+});
+
+test('brief: a what line that repeats the headline or the task title is left out', () => {
+  assert.equal(repeatsLine('Pick the release channel.', 'Which channel?', 'pick the  release channel'), true);
+  assert.equal(repeatsLine('Pick the release channel', 'Which channel?', undefined), false);
+  assert.equal(repeatsLine('', ''), false);
+  assert.equal(repeatsLine(undefined, 'x'), false);
 });
