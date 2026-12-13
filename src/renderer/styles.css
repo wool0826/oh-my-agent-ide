@@ -1025,6 +1025,9 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .dec .bc-btns { justify-content: flex-start; align-items: center; flex-wrap: wrap; }
 .dec .bc-btns .gap { flex: 1; }
 .dec.botp:not(.sel, .full):not(#sec-dec .pk:only-child .dec) > .bc-body { display: none; }
+/* In a tray the answer row of a card with one row of answers (a bot, a plan, a permission) stays at its foot while the rest scrolls under it (T-0352). */
+.dtray .dec > :is(.bc-btns, .pb-btns, .btns.perm) { position: sticky; bottom: calc(-1 * var(--space-8)); z-index: 2; margin: 0 calc(-1 * var(--space-10)) calc(-1 * var(--space-10)); padding: var(--space-8) var(--space-10); border-radius: 0 0 var(--radius-md) var(--radius-md); background: var(--surface-raised-solid); box-shadow: 0 -1px 0 var(--border-subtle); }
+.dtray .dec > :is(.bc-btns, .pb-btns, .btns.perm):not(:last-child) { margin-bottom: 0; border-radius: 0; }
 .btns { display: flex; gap: var(--space-6); justify-content: flex-end; flex-wrap: wrap; }
 .btns.col { flex-direction: column; align-items: stretch; }
 /* Answer buttons are one row or a stack, never a broken row: stacked at full width, the default (last in the row) first. */
@@ -2498,6 +2501,19 @@ mark.find.cur.arrive { animation: hit-pulse calc(var(--dur-slow) * 2) var(--ease
 .dec .src .who { flex: 1; min-width: 0; margin: 0; align-self: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
 /* In a narrow card the kind and the age leave the title a few letters: it takes a line of its own under them. */
 @container (max-width: 30em) { .dec .src .who { order: 1; flex-basis: 100%; } }
+/* In the Dispatcher's tray only the selected card is whole; the others are their head with what they ask (T-0352). */
+.dec .src :is(.ws, .dopen) { display: none; }
+.dec .src > .tog { flex: none; }
+:is(#sec-dec:has(.dec.sel) .dec:not(.sel), #sec-dec:not(:has(.dec.sel)) .pk:not(:first-child) .dec) > :not(.src) { display: none; }
+:is(#sec-dec:has(.dec.sel) .dec:not(.sel), #sec-dec:not(:has(.dec.sel)) .pk:not(:first-child) .dec) .src { flex-wrap: nowrap; cursor: pointer; }
+:is(#sec-dec:has(.dec.sel) .dec:not(.sel), #sec-dec:not(:has(.dec.sel)) .pk:not(:first-child) .dec) .src .who { order: 0; flex-basis: auto; color: var(--text-primary); user-select: none; }
+:is(#sec-dec:has(.dec.sel) .dec:not(.sel), #sec-dec:not(:has(.dec.sel)) .pk:not(:first-child) .dec) .src .wt { display: none; }
+:is(#sec-dec:has(.dec.sel) .dec:not(.sel), #sec-dec:not(:has(.dec.sel)) .pk:not(:first-child) .dec) .src .ws { display: inline; }
+:is(#sec-dec:has(.dec.sel) .dec:not(.sel), #sec-dec:not(:has(.dec.sel)) .pk:not(:first-child) .dec) .src > .dopen { display: inline-flex; flex: none; }
+:is(#sec-dec:has(.dec.sel) .dec:not(.sel), #sec-dec:not(:has(.dec.sel)) .pk:not(:first-child) .dec) .src > .tog { display: none; }
+/* The lines the small model guessed show with the card's details. */
+/* Stronger than the open card's unclamped rows (display: block). */
+.dec.perm:not(.open) .kv :is(dt.g, dd.guess) { display: none !important; }
 .dkind { flex: none; display: inline-flex; align-items: center; gap: var(--space-4); padding: 0 var(--space-8); border-radius: var(--radius-full); background: var(--neutral-soft); color: var(--text-primary); font-size: var(--fs-caption2); font-weight: 600; }
 .dec .src .dkind .sym { font-size: var(--icon-sm); color: var(--text-secondary); }
 .dage { flex: none; margin-left: auto; font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -2887,17 +2903,19 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .dtray { position: absolute; left: 0; right: 0; bottom: calc(100% + var(--space-8)); display: grid; grid-template-rows: 0fr; min-width: 0; border-radius: var(--radius-2xl); transition: grid-template-rows var(--dur-slow) var(--ease-standard), box-shadow var(--dur-slow) var(--ease-standard); }
 .dtray[hidden] { display: none; }
 .dtray.open { grid-template-rows: 1fr; box-shadow: var(--rim-strong), var(--shadow-3); }
+/* Nothing of the thread shows in the gaps around the open tray (T-0352). */
+.dtray.open::before { content: ''; position: absolute; z-index: -1; left: calc(-1 * var(--space-8)); right: calc(-1 * var(--space-8)); top: calc(-1 * var(--space-16)); bottom: calc(-1 * var(--space-8)); background: var(--bg-canvas); border-radius: var(--radius-2xl) var(--radius-2xl) 0 0; }
 /* clip, not hidden: a hidden box is a scroller, and a field typed into inside it keeps its caret at the start */
 .dtray-in { min-height: 0; overflow: clip; display: flex; flex-direction: column; border-radius: inherit; background: var(--surface-composer-solid); }
 .dtray .group { background: var(--surface-raised-solid); }
-.dtray-h { flex: none; display: flex; align-items: center; gap: var(--space-6); min-width: 0; padding: 0 var(--space-10) 0 var(--space-16); font-size: var(--fs-caption); color: var(--warning); }
-.dtray-h > .sym { flex: none; font-size: var(--icon-sm); }
+.dtray-h { flex: none; display: flex; align-items: center; gap: var(--space-6); min-width: 0; padding: 0 var(--space-10) 0 var(--space-16); font-size: var(--fs-caption); color: var(--text-primary); }
+.dtray-h > .ic { flex: none; }
 .dtray-h > b { font-weight: 600; white-space: nowrap; }
 .dtray-h > .gap { flex: 1; }
 .dtray-h .linkbtn { flex: none; font-size: var(--fs-caption); }
 .dtray-h .btn-icon { color: var(--text-secondary); }
 .dtray-at { flex: none; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.dtray-box { min-height: 0; max-height: min(46vh, 420px); overflow-y: auto; overscroll-behavior: contain; padding: var(--space-8); }
+.dtray-box { min-height: 0; max-height: min(40vh, 360px); overflow-y: auto; overscroll-behavior: contain; padding: var(--space-8); }
 .dtray-box .ins-list { flex: none; }
 /* Its height (T-0258, option A): the capsule on its top edge, the same as the dock's; a sized tray is that high and
    grows and folds with its rows, a folded one is its head. A sized card spreads over the height (ui/tray.ts). */

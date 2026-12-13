@@ -551,6 +551,8 @@ flow('a bot builder\'s proposal is a card with its settings, secrets and files t
   assert.equal(c.files[0][1], 'true');
   assert.deepEqual([c.body, c.fits], [true, true]);
   assert.ok(c.icons.length >= 2 && c.icons.every(([label, tip]) => label && label === tip));
+  // The card is longer than the tray, and its answer row stays in view at the tray's foot (T-0352).
+  await app.until(`return (() => { const box = document.querySelector('#chat-tray .dtray-box').getBoundingClientRect(), c = document.querySelector('${CARD}'), b = c.querySelector('.bc-btns').getBoundingClientRect(); return c.scrollHeight > box.height && b.top >= box.top && b.bottom <= box.bottom + 1; })()`, 'the answer row inside the tray under a card longer than it');
   // The script's tab shows it whole as added lines.
   await app.click(`${CARD} .bc-files [data-v="collect.js"]`);
   await app.until(`document.querySelector('${CARD} .bc-files [data-v="collect.js"]').getAttribute('aria-checked') === 'true'`, 'the script picked');
