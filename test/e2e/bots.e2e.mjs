@@ -60,11 +60,10 @@ flow('a bot made from a template has its home, its sidebar row, its automations 
   // The empty ones are their headings in one line (T-0342); Planned, the only one with rows, takes the width below.
   assert.deepEqual(await app.evaluate("return [[...document.querySelectorAll('#bots-main .bh-zero > .bh-sec')].map((x) => x.dataset.sec), document.querySelectorAll('#bots-main .bh-zero .bh-rows, #bots-main .bh-zero .bh-none').length, new Set([...document.querySelectorAll('#bots-main .bh-zero h3')].map((h) => Math.round(h.getBoundingClientRect().top))).size];"), [['needs', 'waiting', 'progress', 'recent'], 0, 1]);
   assert.match(await app.evaluate("document.querySelector('#bots-main .bh-head small').textContent"), /^demo · .+ · Plan first$/);
-  assert.equal(await app.evaluate("document.querySelector('#bots-main .bh-mem').textContent"), 'bots/release.md');
+  // The foot is the run counts alone; the memory file and its size are the Memory tab's (T-0352).
+  assert.deepEqual(await app.evaluate("return [document.querySelector('#bots-main .bh-foot').children.length, !!document.querySelector('#bots-main .bh-foot .bh-n'), !!document.querySelector('#bots-main .bh-mem, #bots-main .bh-memn')];"), [2, true, false]);
   await waitFor(() => fs.existsSync(path.join(app.home, 'memory', 'bots', 'release.md')), 'the memory file');
   assert.match(fs.readFileSync(path.join(app.home, 'memory', 'bots', 'release.md'), 'utf8'), /^# Bot release\n/);
-  // Beside it, its size against the bot memory budget (T-0339).
-  await app.until("/^Memory\\d+\\/1,500$/.test(document.querySelector('#bots-main .bh-memn')?.textContent ?? '')", 'the memory size in the footer');
   // The sidebar lists it with its dot, selected while its home is on screen.
   await app.until("document.querySelector('#side-sec-bots .bot-row.sel b')?.textContent === 'release'", 'the sidebar row, selected');
   // The Bots section is the sidebar's first (T-0317); folded, its heading keeps a dot a bot, and stays so.
@@ -90,7 +89,9 @@ flow('a bot made from a template has its home, its sidebar row, its automations 
   // The memory file link opens it in Memory.
   await app.click('#side-sec-bots .bot-row .row-main');
   await app.until("!document.getElementById('bots-main').hidden", 'back on the bot');
-  await app.click('#bots-main .bh-mem');
+  await app.click('#bots-main [data-action="bot-tab"][data-v="memory"]');
+  await app.until("!!document.querySelector('#bh-tab-memory [data-action=\"bot-memory\"]')", 'the Memory tab with its file');
+  await app.click('#bh-tab-memory [data-action="bot-memory"]');
   await app.until("document.querySelector('#views [data-v=\"memory\"]').getAttribute('aria-selected') === 'true'", 'the memory view');
 
   // Its settings change the job and drop a trigger; the name stays.
@@ -111,7 +112,7 @@ flow('a bot made from a template has its home, its sidebar row, its automations 
   await app.click('#dlg [data-action="bot-remove"]');
   await app.until("document.querySelector('#dlg [data-action=\"bot-remove\"]').textContent === 'Remove?'", 'asked once more');
   await app.click('#dlg [data-action="bot-remove"]');
-  await app.until("document.getElementById('dlg').hidden && !!document.querySelector('#bots-main .empty-view') && !!document.querySelector('#side-sec-bots .bot-empty [data-action=\"bot-new\"]') && !document.querySelector('#side-sec-bots .bot-row')", 'no bot left: the sidebar offers New bot');
+  await app.until("document.getElementById('dlg').hidden && !!document.querySelector('#bots-main .empty-view') && !!document.querySelector('#side-sec-bots h4 [data-action=\"bot-new\"]') && !document.querySelector('#side-sec-bots .bot-row, #side-sec-bots .bot-empty')", 'no bot left: the sidebar section is its heading with New bot');
   assert.equal((await state(app)).automations.length, 0);
   // Its memory file is kept under a dated name, so a new bot named release starts with an empty one.
   const memBots = path.join(app.home, 'memory', 'bots');
@@ -206,6 +207,11 @@ flow('a bot\'s trigger hands work to a Worker as the bot, its card is in Needs y
   await app.click('#side-sec-bots .bot-row .row-main');
   await app.click('#bots-main [data-action="bot-pause"][data-v="1"]');
   await app.until("!!document.querySelector('#bots-main [data-action=\"bot-pause\"][data-v=\"0\"]') && document.querySelector('#bots-main .bh-sec[data-sec=\"planned\"] h3 small').textContent === '0'", 'paused, nothing planned');
+  // Pause is one toggle, pressed while paused, with the pause icon either way; Run now alone is the play icon (T-0352).
+  const btn = (sel) => app.evaluate(`const b = document.querySelector('${sel}'); return [b.getAttribute('aria-label'), b.getAttribute('aria-pressed'), b.querySelector('use').getAttribute('href')];`);
+  assert.deepEqual(await btn('#bots-main [data-action="bot-pause"]'), ['Pause', 'true', '#e-pause']);
+  assert.deepEqual(await btn('#side-sec-bots [data-action="bot-pause"]'), ['Pause', 'true', '#e-pause']);
+  assert.deepEqual(await btn('#bots-main .bh-head [data-action="bot-run"]'), ['Run now', null, '#s-play']);
   const before = (await state(app)).automations[0];
   await app.evaluate("await window.ide.call('e2e:clock', 2 * 86_400_000); return 1;");
   await app.until(`window.ide.call('state').then((s) => s.automations[0].nextRunAt !== ${JSON.stringify(before.nextRunAt)})`, 'the missed run skipped');
@@ -660,6 +666,8 @@ flow('a new bot\'s proposal is a draft row until it is approved, an approved scr
   // The sidebar lists the draft with its repository and the version to approve.
   await app.until("const r = document.querySelector('#side-sec-bots .bot-draft'); return r?.querySelector('b')?.textContent === 'status' && r.querySelector('small')?.textContent === 'demo · v1 to approve';", 'the draft row in the sidebar');
   assert.equal(await app.evaluate("return document.querySelectorAll('#side-sec-bots .bot-draft .bmark[aria-label]').length;"), 1);
+  // With a draft and no bot the heading counts both and nothing says "No bots" (T-0352).
+  assert.deepEqual(await app.evaluate("const s = document.querySelector('#side-sec-bots'); return [s.querySelector('.sec-n').textContent, !!s.querySelector('.bot-empty'), !!s.querySelector('h4 [data-action=\"bot-new\"]')];"), ['0 · 1 draft', false, true]);
   // It goes to the card.
   await app.click('#side-sec-bots .bot-draft .row-main');
   await app.until(`document.querySelector('#views [data-v="chat"]').getAttribute('aria-selected') === 'true' && !!document.querySelector('${CARD}')`, 'the card in the chat');

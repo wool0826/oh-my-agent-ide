@@ -309,12 +309,13 @@ function scriptHtml(bot: Bot): string {
   if (s.sure !== null && s.sureOn !== listed) s.sure = null;
   const pill = w.blocked
     ? `<span class="pill" data-tone="warning">${sym('s-lock')}v${v.version} · ${esc(t('bot.st.approval'))}</span>`
-    : `<span class="pill" data-tone="success">${sym('s-check')}v${v.version} · ${esc(t('bot.approved'))}</span>`;
-  const trial = `<button type="button" class="btn btn-sm" data-action="bot-trial" data-id="${esc(bot.id)}"${s.trial === 'running' || w.blocked ? ' disabled' : ''}>${sym('s-play')}<span>${esc(t('bot.trial'))}</span></button>`;
+    // When it was approved is the chip's tooltip, not a second "Approved" beside it (T-0352).
+    : `<span class="pill" data-tone="success"${v.at ? ` tabindex="0" data-tip="${esc(`${t('bot.approvedAt')} ${fullClock(v.at)}`)}"` : ''}>${sym('s-check')}v${v.version} · ${esc(t('bot.approved'))}</span>`;
+  const trial = `<button type="button" class="btn btn-sm" data-action="bot-trial" data-id="${esc(bot.id)}"${s.trial === 'running' || w.blocked ? ' disabled' : ''}>${sym('s-term')}<span>${esc(t('bot.trial'))}</span></button>`;
   // The watch's source (T-0344): a new version changes it, so the other one is not a choice here.
   const src = (k: 'script' | 'mcp') => { const on = !!v.manifest.mcp === (k === 'mcp'); return `<button type="button" role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}"${on ? '' : ' disabled'}>${esc(t(`bot.src.${k}`))}</button>`; };
   const source = `<span class="seg seg-s" role="radiogroup" aria-label="${esc(t('bot.src'))}">${src('script')}${src('mcp')}</span>`;
-  const bar = `<div class="bt-bar">${source}${pill}${v.at ? kv(t('bot.approvedAt'), clock(v.at), fullClock(v.at)) : ''}<span class="gap"></span>${trial}${fix}</div>`;
+  const bar = `<div class="bt-bar">${source}${pill}<span class="gap"></span>${trial}${fix}</div>`;
 
   const vers = versHtml(bot, v, s, true);
   const left = `<div class="bt-col">${panel('vers', t('bot.versions'), String(v.versions.length), `<div class="bt-list">${vers}</div>`)}</div>`;
@@ -448,7 +449,7 @@ function filesHtml(bot: Bot, v: ScriptView, s: TabState): string {
   const vs = s.compare !== null
     ? `<span class="pill" data-tone="accent">v${s.compare} → v${v.version}</span>${iconBtn('bot-compare', 's-x', t('close'), ` data-id="${esc(bot.id)}" data-v="${s.compare}"`)}`
     : '';
-  const head = `<div class="bt-dh">${seg}<code class="bt-sha" data-tip="sha256 ${esc(v.sha256)}">${esc(v.sha256.slice(0, 12))}</code>${vs}<span class="gap"></span>${iconBtn('bot-folder', 's-folder', t('bot.openFiles'), ` data-id="${esc(bot.id)}" data-v="files"`)}</div>`;
+  const head = `<div class="bt-dh">${seg}<code class="bt-sha" data-tip="sha256 ${esc(v.sha256)}">sha256 ${esc(v.sha256.slice(0, 12))}</code>${vs}<span class="gap"></span>${iconBtn('bot-folder', 's-folder', t('bot.openFiles'), ` data-id="${esc(bot.id)}" data-v="files"`)}</div>`;
   let code: string;
   if (old === 'loading') code = '<div class="bh-none" aria-busy="true">…</div>';
   else if (old && 'failed' in old) code = failedHtml(old.failed, bot.id, 'ver');

@@ -79,7 +79,7 @@ export function botCardHtml(d: Decision, p: { cls: string; id: string; card: str
   }).join('')}</span>`;
   const f = b.files.find((x) => x.name === cur);
   const code = f ? `<pre class="bc-diff">${diffHtml(f.before, f.after)}</pre>` : '';
-  const tools = `${icon('bot-card-trial', 's-play', t('bot.trial'), d.id, trials.get(d.id) === 'running' ? ' disabled' : '')}${icon('bot-card-files', 's-folder', t('bot.openFiles'), d.id)}`;
+  const tools = `${icon('bot-card-trial', 's-term', t('bot.trial'), d.id, trials.get(d.id) === 'running' ? ' disabled' : '')}${icon('bot-card-files', 's-folder', t('bot.openFiles'), d.id)}`;
   return `<div class="dec botp${p.cls}" id="${p.id}"${p.card}>
     ${p.head}
     ${head}

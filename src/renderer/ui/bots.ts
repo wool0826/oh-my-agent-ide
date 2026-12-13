@@ -1,7 +1,7 @@
 // Bots (T-0317): the Bots view (the bot list and the selected bot's Bot Home), the sidebar's Bots section and the
 // dialog that makes a bot from a template or changes one. What goes in each section is shared/bots.ts botHome.
 
-import { BOT_PERMISSIONS, BOT_TEMPLATES, PRECHECK_MAX, cleanBotName, TEMPLATE_IDS, TEMPLATE_TILES, trigNext, type NewBotWay, botAutos, botCounts, botHome, botRecent, foldSections, botMemoryFile, botState, freeBotName, templateTriggers, withRepo, defaultTrigger, type BotHome, type BotState, type BotTrigger, type RecentRow } from '../../shared/bots';
+import { BOT_PERMISSIONS, BOT_TEMPLATES, PRECHECK_MAX, cleanBotName, TEMPLATE_IDS, TEMPLATE_TILES, trigNext, type NewBotWay, botAutos, botCounts, botHome, botRecent, foldSections, botState, freeBotName, templateTriggers, withRepo, defaultTrigger, type BotHome, type BotState, type BotTrigger, type RecentRow } from '../../shared/bots';
 import { EVENT_CHOICES, SCHEDULE_CHOICES, isEventKind, type TriggerChoice } from '../../shared/automations';
 import { askLine } from '../../shared/workerState';
 import type { Bot, BotPermission, BotTemplateId, ModelList, Task } from '../../shared/types';
@@ -12,14 +12,13 @@ import { closePop, openPop, placePop, pop, type Opt } from './controls';
 import { MENU_SEP, dlgHead, menuHead, tile } from './popup';
 import { layerClose, layerOpen } from './layer';
 import { modelOpts, segc, syncSegs } from './settings';
-import { go } from './history';
+import { go, revealBotsSide } from './history';
 import { RUNS_SHOWN, forgetSure, keepTyping, knownMax, resultWord, sideRuns, tabsHtml } from './botTabs';
 import { lastRun, shownTab, stateMark } from '../../shared/botRuns';
 import { botsBadge, draftRows, failLine, failReason, landingTab, limitWait, minutesUntil, nextRun, runsToday, sideCap, sideOrder, sideRows, worstState, type DraftRow } from '../../shared/botSide';
 import { builderAt } from '../../shared/botBuild';
 import { analysesToday, type WatchRun } from '../../shared/botWatch';
 import { clockText, fullClockText } from '../../shared/clockText';
-import { budgetLabel, memoryBudget, overBudget } from '../../shared/memoryBudget';
 import { dayWord } from '../../shared/insPanes';
 import { addTipCards } from './tip';
 import { copyBtnHtml, copyText } from './copy';
@@ -106,10 +105,15 @@ function sideRow(x: Home, sel: boolean) {
   const next = state === 'limit' ? null : nextRun(bot, x.home.planned);
   const when = next ? `<span class="bot-when">${sym('e-clock')}<span>${esc(whenText(next))}</span></span>` : '';
   const canRun = botAutos(bot, S!.automations).length > 0 || !!bot.watch;
-  const run = sideBtn('bot-run', 's-bolt', t('bot.runNow'), ` data-id="${id}"${canRun ? '' : ' disabled'}`);
-  const pause = bot.paused ? sideBtn('bot-pause', 's-play', t('bot.resume'), ` data-id="${id}" data-v="0"`) : sideBtn('bot-pause', 'e-pause', t('bot.pause'), ` data-id="${id}" data-v="1"`);
+  const run = sideBtn('bot-run', 's-play', t('bot.runNow'), ` data-id="${id}"${canRun ? '' : ' disabled'}`);
+  const pause = sideBtn('bot-pause', 'e-pause', t('bot.pause'), pauseAttrs(bot));
   return `<div class="row split bot-row${sel ? ' sel' : ''}" data-id="${id}" data-tip-card="bot:${id}"><button type="button" class="row-main" data-action="bot-open" data-id="${id}" data-v="${landingTab(state, bot)}"${sel ? ' aria-current="true"' : ''}>${sideDot(state)}<span class="t"><b>${esc(bot.name)}</b><small${tone}>${esc(small)}</small></span>${stateIcon(state)}${needsBadge(x.home.needs.length)}${when}</button><span class="row-acts">${run}${pause}</span></div>`;
 }
+
+/**
+ * Pause is one toggle with one icon (T-0352): pressed while the bot is paused. Run now alone has the play icon.
+ */
+const pauseAttrs = (bot: Bot) => ` data-id="${esc(bot.id)}" data-v="${bot.paused ? 0 : 1}" aria-pressed="${bot.paused}"`;
 
 /** A new bot a builder proposed (T-0341): its row opens the approval card. `side`: the sidebar's, else the Bots view list's. */
 function draftRow(x: DraftRow, side: boolean) {
@@ -129,15 +133,18 @@ function draftRow(x: DraftRow, side: boolean) {
 export function botsSideHtml(draw: () => void) {
   sideDraw = draw;
   const all = sideOrder(homes());
-  const plus = all.length ? sideBtn('bot-new', 's-plus', t('bot.new')) : '';
+  // New bot is always in the heading; with no bot the section is that one line (T-0352).
+  const plus = sideBtn('bot-new', 's-plus', t('bot.new'));
+  const draftList = draftRows(S!.decisions);
+  const count = draftList.length ? `${all.length} · ${t(draftList.length === 1 ? 'bot.side.draft1' : 'bot.side.drafts', { n: draftList.length })}` : String(all.length);
   const fold = all.length && ui.botsFold;
   const disc = all.length ? `<button type="button" class="disc" data-action="bots-fold" aria-expanded="${!fold}" aria-label="${t(fold ? 'bot.side.unfold' : 'bot.side.fold')}" data-tip="${t(fold ? 'bot.side.unfold' : 'bot.side.fold')}"><svg aria-hidden="true"><use href="#s-chev"/></svg></button>` : '';
   const dots = fold ? `<span class="bot-fdots" aria-hidden="true">${all.map((x) => sideDot(x.state)).join('')}</span>` : '';
-  const head = `<h4 aria-level="3">${t('nav.bots')}<span class="sec-n">${all.length}</span>${dots}<span class="bot-hacts">${plus}${disc}</span></h4>`;
+  const head = `<h4 aria-level="3">${t('nav.bots')}<span class="sec-n">${count}</span>${dots}<span class="bot-hacts">${plus}${disc}</span></h4>`;
   // Drafts of new bots (T-0341) under the bots, kept while the section is folded away with them.
-  const drafts = fold ? '' : draftRows(S!.decisions).map((x) => draftRow(x, true)).join('');
+  const drafts = fold ? '' : draftList.map((x) => draftRow(x, true)).join('');
   let body = '';
-  if (!all.length) body = `${drafts}<div class="bot-empty"><span>${t('bot.empty')}</span><button type="button" class="btn btn-sm" data-action="bot-new">${sym('s-plus')}<span>${t('bot.new')}</span></button></div>`;
+  if (!all.length) body = drafts;
   else if (!fold) {
     const on = ui.view === 'bots';
     // In the Bots view every bot is here: the view's own list goes while the sidebar is open (T-0342).
@@ -209,7 +216,7 @@ export function openBot(id: string, tab?: string) {
   wanted = S?.bots.some((b) => b.id === id) ? null : id;
   if (ui.view !== 'bots') go({ view: 'bots' });
   // The sidebar's row rings the bot picked in the list too (T-0321).
-  else { renderBots(); renderSidebar(); }
+  else { renderBots(); renderSidebar(); revealBotsSide(); }
 }
 
 const iconBtn = (action: string, icon: string, label: string, attrs = '') =>
@@ -288,7 +295,7 @@ function errBand(bot: Bot) {
   const id = ` data-id="${esc(bot.id)}"`;
   const out = last ? smallBtn('bot-err-out', 's-doc', t('bot.runs.v.out'), `${id} data-v="${esc(last.at)}"`) : '';
   return `<section class="bt-box bh-err" role="alert"><div class="bd-err">${sym('s-alert')}<span data-tip="${esc(text)}">${esc(text)}</span></div>`
-    + `${smallBtn('bot-run', 's-bolt', t('bot.runNow'), id)}${out}${smallBtn('bot-fix', 's-sparkle', t('bot.fix'), id)}</section>`;
+    + `${smallBtn('bot-run', 's-play', t('bot.runNow'), id)}${out}${smallBtn('bot-fix', 's-sparkle', t('bot.fix'), id)}</section>`;
 }
 
 function homeHtml(x: { bot: Bot; home: BotHome; state: BotState }) {
@@ -296,12 +303,14 @@ function homeHtml(x: { bot: Bot; home: BotHome; state: BotState }) {
   const { bot, home } = x;
   const autos = botAutos(bot, s.automations);
   const sub = [bot.repo, modelLabel(bot.model || s.settings.workerModel), t(`bot.perm.${bot.permission}` as Key)].join(' · ');
-  const pause = bot.paused ? iconBtn('bot-pause', 's-play', t('bot.resume'), ` data-id="${esc(bot.id)}" data-v="0"`) : iconBtn('bot-pause', 'e-pause', t('bot.pause'), ` data-id="${esc(bot.id)}" data-v="1"`);
-  const head = `<header class="bh-head"><span class="bh-ico">${sym('s-bot')}</span><span class="bh-t"><b id="bh-name" role="heading" aria-level="2">${esc(bot.name)}</b><small>${esc(sub)}</small></span>
-    <span class="pill bh-st" data-st="${x.state}"${x.state === 'setup' ? ' data-tone="warning"' : ''}>${dot(x.state)}${esc(stateText(bot, x.state))}</span><span class="gap"></span>
-    ${iconBtn('bot-run', 's-bolt', t('bot.runNow'), ` data-id="${esc(bot.id)}"${autos.length || bot.watch ? '' : ' disabled'}`)}${pause}${iconBtn('bot-edit', 's-gear', t('bot.settings'), ` data-id="${esc(bot.id)}"`)}</header>`;
+  const pause = iconBtn('bot-pause', 'e-pause', t('bot.pause'), pauseAttrs(bot));
   const last = lastChip(bot);
   const build = builderChip(bot);
+  // On the other tabs the last run is beside the state, so the tabs stay where they are (T-0352); the overview has it among the triggers.
+  const beside = shownTab(bot, ui.botTab) !== 'overview' ? `${last}${build}` : '';
+  const head = `<header class="bh-head"><span class="bh-ico">${sym('s-bot')}</span><span class="bh-t"><b id="bh-name" role="heading" aria-level="2">${esc(bot.name)}</b><small>${esc(sub)}</small></span>
+    <span class="pill bh-st" data-st="${x.state}"${x.state === 'setup' ? ' data-tone="warning"' : ''}>${dot(x.state)}${esc(stateText(bot, x.state))}</span>${beside}<span class="gap"></span>
+    ${iconBtn('bot-run', 's-play', t('bot.runNow'), ` data-id="${esc(bot.id)}"${autos.length || bot.watch ? '' : ' disabled'}`)}${pause}${iconBtn('bot-edit', 's-gear', t('bot.settings'), ` data-id="${esc(bot.id)}"`)}</header>`;
   const trigs = autos.length || last || build
     ? autos.map((a) => `<button type="button" class="bh-trig${a.enabled ? '' : ' off'}" data-action="bot-trig-menu" data-id="${esc(a.id)}" aria-haspopup="listbox" aria-expanded="false" data-tip="${esc(a.prompt)}">${autoChip(a)}</button>`).join('') + last + build
     : `<span class="bh-none">${t('bot.noTriggers')}</span>`;
@@ -317,23 +326,15 @@ function homeHtml(x: { bot: Bot; home: BotHome; state: BotState }) {
   const progress = home.progress.map((x2) => taskRow(x2, 'run', [x2.workerId, taskLabel(x2)].filter(Boolean).join(' · ')));
   const planned = home.planned.map((r) => `<div tabindex="0" role="button" class="row" data-action="bot-auto" data-id="${esc(r.auto.id)}">${sym(TRIG_ICON[r.auto.trigger.kind === 'daily' && r.auto.trigger.weekdays ? 'weekdays' : r.auto.trigger.kind as TriggerChoice], 'bh-clock')}<span class="t"><b>${esc(runWords(r.at))}</b><small>${esc(triggerLabel(r.auto))}</small></span></div>`);
   const c = botCounts(bot, s.tasks);
-  const file = botMemoryFile(bot.name);
-  // How much of its memory file its runs are told (T-0339): over the budget, the oldest entries are left out.
-  const chars = s.botMemory?.[bot.id];
-  const budget = memoryBudget(file);
-  const used = chars === undefined ? '' : budgetLabel(chars, budget);
-  const mem = used ? `<span class="bt-kv bh-memn"><span>${esc(t('bot.memory'))}</span><b${overBudget(chars!, budget) ? ' class="bt-warn"' : ''}>${esc(used)}</b></span>` : '';
-  const foot = `<footer class="bh-foot"><a tabindex="0" role="link" class="bh-mem" data-action="bot-memory" data-id="${esc(file)}" data-tip="${esc(t('bot.openMemory'))}">${sym('e-memory')}<span>${esc(file)}</span></a><span class="gap"></span>
-    ${mem}<span class="bh-n">${esc([t('bot.done', { n: c.done }), t('bot.failed', { n: c.failed }), t('bot.tasks', { n: c.total })].join(' · '))}</span></footer>`;
+  // The foot is the run counts alone (T-0352): the memory file and its size are the Memory tab's.
+  const foot = `<footer class="bh-foot"><span class="gap"></span><span class="bh-n">${esc([t('bot.done', { n: c.done }), t('bot.failed', { n: c.failed }), t('bot.tasks', { n: c.total })].join(' · '))}</span></footer>`;
   const recent = botRecent(bot, s.tasks).map(recentRow);
   const band = x.state === 'error' && bot.watch ? errBand(bot) : '';
   const secs = [sec('needs', t('ins.decisions'), 'ask', needs), sec('waiting', t('bot.sec.waiting'), 'wait', waiting), sec('progress', t('bot.sec.progress'), 'run', progress),
     sec('planned', t('bot.sec.planned'), 'idle', planned), sec('recent', t('bot.sec.recent'), 'done', recent)];
   const overview = `<div class="bh-trigs">${trigs}</div>${band}
     ${sectionsHtml(secs)}${foot}`;
-  // The other tabs keep its last run under the header (T-0339, every bot's since T-0343); the overview has it among the triggers.
-  const above = (last || build) && shownTab(bot, ui.botTab) !== 'overview' ? `<div class="bh-trigs">${last}${build}</div>` : '';
-  return `<section class="bot-home" aria-labelledby="bh-name">${head}${above}${tabsHtml(bot, overview, redrawBots, nextRun(bot, home.planned))}${askHtml(bot)}</section>`;
+  return `<section class="bot-home" aria-labelledby="bh-name">${head}${tabsHtml(bot, overview, redrawBots, nextRun(bot, home.planned))}${askHtml(bot)}</section>`;
 }
 
 /** Ask <bot> at the foot of its home (T-0347): the side question's composer; the words go as the bot's own turn. */
@@ -489,7 +490,7 @@ export function trigMenu(btn: HTMLElement, edit: (id: string) => void) {
   const next = trigNext(a, bot);
   const items: Opt[] = [
     { value: 'on', label: t('auto.on'), icon: 's-play' },
-    { value: 'run', label: t('bot.runNow'), icon: 's-bolt' },
+    { value: 'run', label: t('bot.runNow'), icon: 's-play' },
     { value: 'edit', label: t('bot.trig.edit'), icon: 's-pencil' },
   ];
   openPop(btn, items, a.enabled ? 'on' : '', (v) => {
@@ -594,7 +595,7 @@ export function renderBotDialog() {
   const add = `<button type="button" class="btn btn-icon btn-sm" data-action="bot-trig-add" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(t('bot.addTrigger'))}" data-tip="${esc(t('bot.addTrigger'))}">${sym('s-plus')}</button>`;
   const trigs = `<span class="bd-l">${t('bot.triggers')}</span><div class="bd-trigs">${d.triggers.map(trigChip).join('')}${add}</div>`;
   // T-0345: a command run before each scheduled or event run; one that fails skips the run.
-  const pre = `<label class="bd-l" for="bd-pre">${t('bot.precheck')}</label><input class="inp mono" id="bd-pre" value="${esc(d.precheck)}" spellcheck="false" autocomplete="off" maxlength="${PRECHECK_MAX}">`;
+  const pre = `<label class="bd-l" for="bd-pre">${t('bot.precheck')}</label><input class="inp mono" id="bd-pre" value="${esc(d.precheck)}" placeholder="${esc(PRECHECK_EXAMPLE)}" spellcheck="false" autocomplete="off" maxlength="${PRECHECK_MAX}">`;
   const perm = `<span class="bd-l">${t('bot.permission')}</span><span class="bd-v">${segc('bd-perm', d.permission, BOT_PERMISSIONS.map((value) => ({ value, label: t(`bot.perm.${value}`) })), t('bot.permission'))}</span>`;
   const model = `<span class="bd-l">${t('bot.model')}</span><span class="bd-v"><button type="button" class="dd-btn" data-action="bot-model" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(t('bot.model'))}">${sym('s-cpu')}<span>${esc(d.model ? modelLabel(d.model) : t('bot.model.default'))}</span>${sym('s-updown')}</button></span>`;
   // Run from (T-0347): the command line that runs it from a terminal, and the phone (`/bot <name>`, its results there too).
@@ -614,6 +615,9 @@ export function renderBotDialog() {
   syncSegs(root);
   if (top) root.querySelector('.bot-dlg .pp-bd')!.scrollTop = top;
 }
+
+/** What a precheck looks like, as the empty field's example (T-0352). */
+const PRECHECK_EXAMPLE = 'gh run list --status failure --limit 1 --json databaseId';
 
 /** How this app is started from a terminal (main/botCli.ts), read once. */
 let launch: { launch: string[]; platform: string } | null = null;

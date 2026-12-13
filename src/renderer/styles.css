@@ -2714,6 +2714,8 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
    dot centred where the other rows have their glyph, its next run where Run now and Pause come up when pointed at;
    one row for the bots past the cap; with no bot, New bot. Its card and the rail button's card list the figures. */
 #side-sec-bots h4 .sec-n { margin-left: 0; }
+/* Pause is a toggle: pressed (the bot is paused) it is tinted (T-0352). */
+[data-action="bot-pause"][aria-pressed="true"] { color: var(--warning-text); background: var(--warning-soft); }
 .bot-hacts { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-2); }
 .bot-hacts .row-act { width: calc(var(--control-sm) - var(--space-4)); height: calc(var(--control-sm) - var(--space-4)); }
 .bot-hacts .disc { margin: 0; width: calc(var(--control-sm) - var(--space-4)); height: calc(var(--control-sm) - var(--space-4)); }
@@ -2727,8 +2729,6 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .bot-row:is(:hover, :focus-within, .sel) .bot-when { display: none; }
 .bot-more { min-height: var(--control-sm); color: var(--text-secondary); }
 .bot-more .t small { font-size: var(--fs-caption); }
-.bot-empty { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-6); padding: var(--space-2) var(--space-8) var(--space-4); color: var(--text-tertiary); font-size: var(--fs-caption); }
-.bot-empty .btn .sym { width: var(--icon-sm); height: var(--icon-sm); }
 .side-rail .rail-btn[data-v="bots"] .ic svg { animation: none; }
 .bsc-h { display: flex; align-items: center; gap: var(--space-6); font-size: var(--fs-body); font-weight: var(--fw-semibold); }
 .bsc-h .pill, .bsc-h .sec-n { margin-left: auto; }
@@ -2778,9 +2778,6 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .bot-home .composer.bh-ask { position: sticky; left: auto; right: auto; bottom: 0; flex: none; margin-top: auto; }
 .bot-home .composer.bh-ask .send { width: var(--control-md); height: var(--control-md); }
 .bh-foot { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8); padding-top: var(--space-10); box-shadow: inset 0 .5px 0 var(--border-subtle); font-size: var(--fs-caption2); color: var(--text-secondary); }
-.bh-mem { display: inline-flex; align-items: center; gap: var(--space-4); min-width: 0; color: var(--text-link); font-family: var(--font-mono); cursor: pointer; }
-.bh-mem .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
-.bh-mem span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bh-n { font-variant-numeric: tabular-nums; }
 .bmark { flex: none; display: inline-flex; }
 .bmark .sym { width: var(--icon-sm); height: var(--icon-sm); }
@@ -2834,7 +2831,9 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .bt-box h3:has(.btn) { align-items: center; }
 .bt-box h3 .btn { margin: calc(-1 * var(--space-4)) 0; }
 .bt-li > .sym { flex: none; color: var(--text-secondary); }
-.bt-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-10); align-items: start; }
+.bt-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-10); align-items: stretch; }
+/* The versions box is as tall as the settings beside it (T-0352). */
+.bt-grid > .bt-col:first-child > .bt-box:only-child { flex: 1; }
 .bt-col { display: flex; flex-direction: column; gap: var(--space-10); min-width: 0; }
 .bt-list { display: flex; flex-direction: column; }
 .bt-li { display: flex; align-items: center; gap: var(--space-8); min-width: 0; min-height: var(--control-md); padding: 0 var(--space-4); font-size: var(--fs-caption); }
@@ -2863,14 +2862,14 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .bot-dlg .pp-bd { overflow-y: auto; }
 .bd-form { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: var(--space-10) var(--space-12); }
 .bd-l { font-size: var(--fs-caption); color: var(--text-secondary); }
-.bd-form > label.bd-l[for="bd-job"] { align-self: start; padding-top: var(--space-6); }
+.bd-form > :is(label.bd-l[for="bd-job"], #bd-tpl-l) { align-self: start; padding-top: var(--space-6); }
 .bd-v { display: flex; align-items: center; min-width: 0; }
 .bd-v .dd-btn { min-width: 0; height: var(--control-md); font-size: var(--fs-caption); }
 /* Run from (T-0347): the command line, cut at its start so the bot's name at its end shows, its copy button and Telegram. */
 .bd-from { gap: var(--space-8); }
 .bd-from > :not(.bd-cli) { flex: none; }
 .bd-from > label.bd-l { margin-left: var(--space-8); }
-.bd-cli { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; font-family: var(--font-mono); font-size: var(--fs-code); color: var(--text-secondary); }
+.bd-cli { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; text-align: left; font-family: var(--font-mono); font-size: var(--fs-code); color: var(--text-secondary); }
 .bd-tpls { display: flex; flex-wrap: wrap; gap: var(--space-6); }
 .bd-tpl { display: inline-flex; align-items: center; gap: var(--space-6); height: var(--control-md); padding: 0 var(--space-10); border: 0; border-radius: var(--radius-md); background: var(--surface-raised); box-shadow: var(--rim); color: var(--text-secondary); font: inherit; font-size: var(--fs-caption); cursor: pointer; }
 .bd-tpl .sym { width: var(--icon-sm); height: var(--icon-sm); }
