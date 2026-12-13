@@ -31,6 +31,19 @@ export function go(next: Partial<Screen>) {
   show(to, from);
 }
 
+/**
+ * In the Bots view the sidebar's Bots section is the list of bots, so it is scrolled to: the section's head, then the
+ * selected bot's row if that is still out of sight (T-0352).
+ */
+export function revealBotsSide() {
+  requestAnimationFrame(() => {
+    const sec = document.querySelector<HTMLElement>('#side-sec-bots');
+    if (!sec || !sec.getClientRects().length) return;
+    sec.scrollIntoView({ block: 'nearest' });
+    sec.querySelector<HTMLElement>('.bot-row.sel')?.scrollIntoView({ block: 'nearest' });
+  });
+}
+
 /** Puts a screen on the window, loading what it needs that `from` did not show. */
 export function show(to: Screen, from: Screen) {
   const conv = (s: Screen) => (s.view === 'worker' && s.wOpen ? s.wSel : null);
@@ -53,6 +66,7 @@ export function show(to: Screen, from: Screen) {
     if (to.memSel) void readMemFile(to.memSel);
   }
   setView(to.view);
+  if (to.view === 'bots' && from.view !== 'bots') revealBotsSide();
   // The composer fits the draft that came back, measured now that it is on screen.
   if (opened && (to.wSel !== from.wSel || !conv(from))) autosize($<HTMLTextAreaElement>('#ws-input'));
 }
