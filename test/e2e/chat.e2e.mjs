@@ -529,3 +529,63 @@ flow('"@" after a space lists repositories and files, and the picked ones go as 
   assert.equal(await app.evaluate("[...document.querySelectorAll('#chat-thread .bub.me')].some((b) => b.textContent.includes('[Mentioned]'))"), false);
   assert.equal(await app.evaluate("document.querySelector('#chat-preset').hidden"), true);
 });
+
+flow('a reported .diff opens in its result card file by file, and a diff block in a reply is drawn as diff lines', {}, async (app) => {
+  // A lockfile first (too big to draw until asked), then ten small files: the card draws eight and a "+N" row.
+  const lock = ['diff --git a/package-lock.json b/package-lock.json', '--- a/package-lock.json', '+++ b/package-lock.json', '@@ -1,3 +1,3 @@', ' {', '-  "v": 1', '+  "v": 2', ' }'];
+  const small = Array.from({ length: 10 }, (_, i) => [`diff --git a/src/f${i}.ts b/src/f${i}.ts`, `--- a/src/f${i}.ts`, `+++ b/src/f${i}.ts`, `@@ -1,2 +1,3 @@`, ' const a = 1;', `-const b = ${i};`, `+const b = ${i + 1};`, '+const c = 3;']).flat();
+  const file = path.join(app.home, 'out', 'deps.diff');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, [...lock, ...small].join('\n') + '\n');
+  await app.say(['@fake task - Upgrade deps', '@@fake result Upgraded; patch attached.', `@@fake file ${file}`].join('\n'));
+  const card = '#chat-thread .attach[data-task]';
+  await app.until(`document.querySelector('${card} .dsum .n')?.textContent === '+21 −11'`, 'the patch counts after its chip');
+  const fold = `${card} .dsum [data-action="cdiff"]`;
+  assert.equal(await app.evaluate(`document.querySelector('${fold}').getAttribute('aria-label')`), 'Show diff');
+  assert.equal(await app.evaluate(`document.querySelector('${card} .cdiff').innerHTML`), '');
+  await app.click(fold);
+  await app.until(`document.querySelectorAll('${card} .cdiff .df').length === 9`, 'eight files and the "+N" row');
+  const st = await app.evaluate(`const c = document.querySelector('${card}');
+    const b = c.querySelector('.dsum [data-action="cdiff"]');
+    return { exp: b.getAttribute('aria-expanded'), focus: document.activeElement === b, open: c.querySelectorAll('.cdiff .df.open').length,
+      big: c.querySelector('.cdiff .df.open .df-big')?.textContent, more: c.querySelector('.cdiff .dmore span').textContent,
+      comment: !!c.querySelector('.cdiff [data-action="diff-comment"], .cdiff .df-seen, .cdiff .dr.can') };`);
+  assert.deepEqual(st, { exp: 'true', focus: true, open: 1, big: st.big, more: '+3 files', comment: false });
+  assert.match(st.big, /not shown/);
+  // The lockfile is drawn on Expand; the second file opens by its fold.
+  await app.click(`${card} .cdiff [data-action="cdiff-big"]`);
+  await app.until(`!!document.querySelector('${card} .cdiff .df.open .df-b.u .dr.add')`, 'the lockfile lines');
+  await app.click(`${card} .cdiff [data-action="cdiff-file"][data-i="1"]`);
+  await app.until(`document.querySelectorAll('${card} .cdiff .df.open').length === 2`, 'the second file open');
+  assert.equal(await app.evaluate(`document.activeElement?.matches('${card} .cdiff [data-action="cdiff-file"][data-i="1"]')`), true);
+  assert.equal(await app.evaluate(`getComputedStyle(document.querySelector('${card} .cdiff .df-b.u')).maxHeight`), '320px');
+  await app.click(`${card} .cdiff [data-action="cdiff-all"]`);
+  await app.until(`document.querySelectorAll('${card} .cdiff .df').length === 11 && !document.querySelector('${card} .cdiff .dmore')`, 'every file');
+  // A narrow window: the open card does not scroll sideways.
+  await app.size(900, 800);
+  const wide = (sel) => `document.querySelector('${sel}').scrollWidth > document.querySelector('${sel}').clientWidth + 1`;
+  await app.until(`!(${wide(card)}) && !(${wide('#chat-thread')}) && window.innerWidth === 900`, 'no sideways scroll at 900');
+  await app.click(fold);
+  await app.until(`document.querySelector('${card} .cdiff').innerHTML === '' && document.querySelector('${fold}').getAttribute('aria-expanded') === 'false'`, 'the patch closed');
+
+  // A diff block in a reply: counts on its bar, its lines coloured and numbered; a long one starts folded.
+  // The fake Dispatcher's say line reads a written "\n" as a line break.
+  const reply = (text) => app.say(`@fake say ${text.replace(/\n/g, '\\n')}`);
+  const hunk = ['@@ -1,2 +1,2 @@', ' a', '-b', '+c'];
+  await reply(`Patch:\n\`\`\`diff\n--- a/x.ts\n+++ b/x.ts\n${hunk.join('\n')}\n\`\`\``);
+  const code = "[...document.querySelectorAll('#chat-thread .bub.ai .code.dcode')]";
+  await app.until(`${code}.length === 1`, 'the diff block');
+  const one = await app.evaluate(`const c = ${code}[0];
+    return { n: c.querySelector('.code-h .n').textContent, shut: c.matches('.shut'), fold: !!c.querySelector('[data-action="code-fold"]'),
+      rows: [...c.querySelectorAll('.df-b .dr')].map((r) => [r.className, r.querySelector('.ln:nth-child(2)')?.textContent ?? '']), pre: c.querySelector('pre[hidden]').textContent };`);
+  assert.deepEqual(one.rows, [['dr h', ''], ['dr h', ''], ['dr', '1'], ['dr del', ''], ['dr add', '2']]);
+  assert.deepEqual([one.n, one.shut, one.fold], ['+1 −1', false, false]);
+  assert.equal(one.pre, `--- a/x.ts\n+++ b/x.ts\n${hunk.join('\n')}`);
+  const long = ['@@ -1,45 +1,45 @@', ...Array.from({ length: 45 }, (_, i) => `-old ${i}\n+new ${i}`)];
+  await reply(`Long:\n\`\`\`diff\n${long.join('\n')}\n\`\`\``);
+  await app.until(`${code}.length === 2`, 'the long diff block');
+  const last = `${code}[1]`;
+  assert.deepEqual(await app.evaluate(`[${last}.matches('.shut'), getComputedStyle(${last}.querySelector('.df-b')).display, ${last}.querySelector('.code-h .n').textContent]`), [true, 'none', '+45 −45']);
+  await app.evaluate(`${last}.querySelector('[data-action="code-fold"]').click()`);
+  await app.until(`!${last}.matches('.shut') && ${last}.querySelector('[data-action="code-fold"]').getAttribute('aria-expanded') === 'true'`, 'the long block open');
+});

@@ -9,6 +9,7 @@ import type { Decision } from '../../shared/types';
 import { $, base, esc, nameHtml, sentChip, sym, t } from './core';
 import { layerClose, layerOpen } from './layer';
 import { strip } from './strip';
+import { diffStacksHtml, diffSumHtml } from './chatDiff';
 
 const ROLE_KEY: Record<ShotRole, Key> = { before: 'shot.before', after: 'shot.after' };
 const AXIS_KEY: Record<ShotAxis | 'role', Key> = { role: 'shot.version', width: 'shot.width', theme: 'shot.theme' };
@@ -78,10 +79,18 @@ export function placeAttached(files: string[], key: string) {
   };
 }
 
-/** Files that are not screenshots, as one-line chips that open them. */
-export function fileChips(files: string[]) {
+/**
+ * Files that are not screenshots, as one-line chips that open them. With `key` (a result card), a patch's chip is
+ * followed by its counts and a button that opens it in the card, under the chips (ui/chatDiff.ts).
+ */
+export function fileChips(files: string[], key?: string) {
   if (!files.length) return '';
-  return `<span class="rfiles">${files.map((f) => `<a class="fchip" tabindex="0" role="link" data-action="open-file" data-path="${esc(f)}" data-tip="${esc(f)}">${sym('s-doc')}<span class="fn nm">${nameHtml(base(f))}</span></a>`).join('')}</span>`;
+  const chip = (f: string) => `<a class="fchip" tabindex="0" role="link" data-action="open-file" data-path="${esc(f)}" data-tip="${esc(f)}">${sym('s-doc')}<span class="fn nm">${nameHtml(base(f))}</span></a>`;
+  const one = (f: string) => {
+    const sum = key === undefined ? '' : diffSumHtml(key, f);
+    return sum ? `<span class="fdiff">${chip(f)}${sum}</span>` : chip(f);
+  };
+  return `<span class="rfiles">${files.map(one).join('')}</span>${key === undefined ? '' : diffStacksHtml(key, files)}`;
 }
 
 function setHtml(key: string, i: number, set: ShotSet) {

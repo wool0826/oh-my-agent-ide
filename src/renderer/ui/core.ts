@@ -18,6 +18,8 @@ import { modelLabel as labelFor } from '../../shared/models';
 import { linkify } from '../../shared/linkify';
 import { mdHtml } from '../../shared/markdown';
 import { copyBtnHtml } from './copy';
+import { diffCodeBody, diffCodeHead } from './chatDiff';
+import { isDiffLang } from '../../shared/diffText';
 import { type DiffNote } from '../../shared/diffComment';
 import { type Issue } from '../../shared/issues';
 import { type PermFilter } from '../../shared/retro';
@@ -391,13 +393,24 @@ export function setSendErr(box: 'chat' | 'ws', msg: string) {
 
 /** Agent markdown: code blocks, headings, lists, tables, bold, italics, links, line breaks (shared/markdown.ts). */
 export function md(src: string) {
-  return mdHtml(src, codeHead);
+  return mdHtml(src, codeHead, codeBody, codeClass);
 }
 
-/** The bar over a code block in a message: its language and a copy button (app.ts, code-copy), keyed by its code. */
+/**
+ * The bar over a code block in a message: its language and a copy button (app.ts, code-copy), keyed by its code. A
+ * patch's bar has its counts and, when it is long, a fold button (ui/chatDiff.ts).
+ */
 function codeHead(lang: string, code: string) {
-  return `<div class="code-h"><span>${esc(lang)}</span>${copyBtnHtml('code-copy', `code:${textKey(code)}`, t('shell.copy'), 'code-copy')}</div>`;
+  const d = isDiffLang(lang) ? diffCodeHead(code, textKey(code)) : null;
+  return `<div class="code-h"><span>${d ? d.label : esc(lang)}</span>${d?.fold ?? ''}${copyBtnHtml('code-copy', `code:${textKey(code)}`, t('shell.copy'), 'code-copy')}</div>`;
 }
+
+/** A patch's lines in place of its plain code (T-0367). */
+const codeBody = (lang: string, code: string) => (isDiffLang(lang) ? diffCodeBody(code) : null);
+const codeClass = (lang: string, code: string) => {
+  const d = isDiffLang(lang) ? diffCodeHead(code, textKey(code)) : null;
+  return d ? `dcode${d.open ? '' : ' shut'}` : '';
+};
 
 /** A short key for a text (FNV-1a), the same each time it is drawn. */
 function textKey(s: string) {

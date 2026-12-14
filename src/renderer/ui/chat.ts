@@ -133,7 +133,7 @@ export function resultParts(x: Task | null, own: readonly string[] | null | unde
   const prs = x ? taskPrs(x, S?.tasks ?? [], own) : [];
   const rest2 = x ? urls.filter((l) => l.kind !== 'pr') : urls;
   const rows = rest2.map((l) => { const at = linkSource(l); return `<span class="lrow">${reportLinkHtml(l)}${at ? `<small>${esc(at)}</small>` : ''}</span>`; }).join('');
-  return { files: shots + fileChips(rest), nFiles: x?.files.length ?? 0, prs: prs.length ? `<div class="prs">${prs.map(prChip).join('')}</div>` : '', nPrs: prs.length, links: rows, nLinks: rest2.length, spend: spendHtml(x?.spend, true) };
+  return { files: shots + fileChips(rest, key), nFiles: x?.files.length ?? 0, prs: prs.length ? `<div class="prs">${prs.map(prChip).join('')}</div>` : '', nPrs: prs.length, links: rows, nLinks: rest2.length, spend: spendHtml(x?.spend, true) };
 }
 
 /** A result's foot: its buttons (and the room a bookmark button will take), then its cost at the far end. */

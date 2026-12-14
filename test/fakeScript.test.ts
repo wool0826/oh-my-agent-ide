@@ -4,12 +4,12 @@ import { fakeReport, parseFakeScript, withoutFakeScript } from '../src/shared/fa
 
 test('steps are read in order from the @fake lines of a message', () => {
   const steps = parseFakeScript([
-    'Task: fix the tax', '@fake say Looking at the cart', '  @fake permission npm install left-pad',
+    'Task: fix the tax', '@fake say Looking at\\nthe cart', '  @fake permission npm install left-pad',
     '@fake ask Split the PR? | Split | Keep as one', '@fake write notes/a.md hello\\nworld', '@fake commit Fix tax',
     '@fake wait 20', '@fake pr https://github.com/o/r/pull/7', '@fake result Rounded once.', 'not a step',
   ].join('\n'));
   assert.deepEqual(steps, [
-    { do: 'say', text: 'Looking at the cart' },
+    { do: 'say', text: 'Looking at\nthe cart' },
     { do: 'permission', command: 'npm install left-pad' },
     { do: 'ask', question: 'Split the PR?', options: ['Split', 'Keep as one'] },
     { do: 'write', file: 'notes/a.md', content: 'hello\nworld' },
