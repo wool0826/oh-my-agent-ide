@@ -1769,12 +1769,12 @@ test('T-0364: the PR comments a Worker posts or reads with gh are kept on its ta
   const a = addTask(w, { title: 'A', ...OWN, branch: 'a' });
   const s = workers.ensureSession(w)!;
   s.send('Working on A.');
-  s.ev.onPrComments!({ read: false, write: true }, 'https://github.com/o/r/pull/1#issuecomment-55\n');
+  s.ev.onPrComments!({ read: false, write: true, prs: [] }, 'https://github.com/o/r/pull/1#issuecomment-55\n', '2026-12-14T10:00:00Z');
   assert.deepEqual(a.ownCommentRefs, ['issuecomment-55']);
-  assert.equal(a.commentsReadAt, undefined);
-  s.ev.onPrComments!({ read: true, write: false }, '[{"html_url":"https://github.com/o/r/pull/1#discussion_r9"}]');
+  assert.equal(a.commentReads, undefined);
+  s.ev.onPrComments!({ read: true, write: false, prs: ['1'] }, '[{"html_url":"https://github.com/o/r/pull/1#discussion_r9"}]', '2026-12-14T10:01:00Z');
   assert.deepEqual(a.ownCommentRefs, ['issuecomment-55']);
-  assert.ok(a.commentsReadAt);
+  assert.deepEqual(a.commentReads, { 1: '2026-12-14T10:01:00Z' });
 });
 
 test('held PR feedback is dropped when its PR was merged meanwhile', () => {

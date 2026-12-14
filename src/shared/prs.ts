@@ -71,7 +71,7 @@ export function prsToWatch<T extends PrTask>(tasks: T[]): PrWatch<T>[] {
   return out;
 }
 
-type Seen = Pick<Task, 'seenCommentIds' | 'seenCiRuns' | 'ciFixAttempts' | 'ownCommentRefs' | 'commentsReadAt'>;
+type Seen = Pick<Task, 'seenCommentIds' | 'seenCiRuns' | 'ciFixAttempts' | 'ownCommentRefs' | 'commentReads'>;
 
 /**
  * Before the first task handles new comments or failed CI, give it what every task on the PR already handled,

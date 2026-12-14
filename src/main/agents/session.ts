@@ -106,8 +106,8 @@ export interface SessionEvents {
    * the comment comes in, `end` when the turn ends, with whether a reply was posted in it.
    */
   onArtifactComment?(e: { phase: 'start' | 'end'; comment: ArtifactComment; replied: boolean }): void;
-  /** A shell call that read or posted PR comments with gh went through; `output` is what it printed (shared/prComments.ts). */
-  onPrComments?(use: GhCommentUse, output: string): void;
+  /** A shell call that read or posted PR comments with gh went through; `output` is what it printed, `at` when it was made (shared/prComments.ts). */
+  onPrComments?(use: GhCommentUse, output: string, at: string): void;
 }
 
 function userMsg(text: string): SDKUserMessage {
@@ -164,7 +164,7 @@ export class AgentSession {
   private commentCalls = new Set<string>();
   private commentReplied = false;
   /** Shell calls in flight that read or post PR comments with gh, until their result comes (onPrComments). */
-  private ghCalls = new Map<string, GhCommentUse>();
+  private ghCalls = new Map<string, { use: GhCommentUse; at: string }>();
   /** interrupt() was called during this turn: its error is the Stop, and input queued after it is dropped with it. */
   private interrupted = false;
   /** Sent after interrupt(), before the stopped turn ended: kept when the queue is dropped. */
@@ -511,7 +511,7 @@ export class AgentSession {
             const gh = b?.type === 'tool_result' ? this.ghCalls.get(b.tool_use_id) : undefined;
             if (gh) {
               this.ghCalls.delete(b.tool_use_id);
-              if (!b.is_error) this.ev.onPrComments?.(gh, toolResultText(b.content));
+              if (!b.is_error) this.ev.onPrComments?.(gh.use, toolResultText(b.content), gh.at);
             }
           }
         }
@@ -557,7 +557,7 @@ export class AgentSession {
           } else if (b.type === 'tool_use') {
             if (this.comment && writesComment(b.name, b.input)) this.commentCalls.add(b.id);
             const gh = ghCommentUse(b.name, b.input);
-            if (gh) this.ghCalls.set(b.id, gh);
+            if (gh) this.ghCalls.set(b.id, { use: gh, at: new Date().toISOString() });
             this.ev.onTool?.(b.name, summarizeTool(b.name, b.input));
           }
         }

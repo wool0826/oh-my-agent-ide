@@ -131,7 +131,8 @@ async function sendComments(task: Task) {
   if (!task.workerId || !store.worker(task.workerId)) return false;
   const comments = await fetchComments(task);
   if (!comments) return false;
-  const { fresh, quiet } = sortComments(comments, task);
+  const num = parsePr(task.prUrl!)?.num;
+  const { fresh, quiet } = sortComments(comments, task, num != null ? String(num) : null);
   if (quiet.length) {
     task.seenCommentIds.push(...quiet.map((c) => c.id));
     log.info(`${task.id}: ${quiet.length} PR comment(s) its Worker wrote or had read, not sent`);

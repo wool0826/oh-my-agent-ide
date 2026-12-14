@@ -319,7 +319,7 @@ export class WorkerManager {
       },
       onTool: (_name, summary) => { w.statusText = summary; store.changed(); },
       onArtifactComment: (e) => store.log(w.id, 'event', artifactCommentLine(t, e)),
-      onPrComments: (use, output) => messages.notePrComments(this, w, use, output),
+      onPrComments: (use, output, at) => messages.notePrComments(this, w, use, output, at),
       onContext: (n) => { w.contextTokens = n; },
       onSpend: (turn, session) => {
         w.sessionSpend = session;

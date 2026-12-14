@@ -236,10 +236,10 @@ export function sendReview(m: WorkerManager, task: Task, body: string, kind: Fee
  * The Worker read or posted PR comments with gh in a turn on its task: what it posted, and what was written before it
  * read them, is never handed back to it as a review comment (shared/prComments.ts, T-0364).
  */
-export function notePrComments(m: WorkerManager, w: Worker, use: GhCommentUse, output: string) {
+export function notePrComments(m: WorkerManager, w: Worker, use: GhCommentUse, output: string, at: string) {
   const task = m.currentTask(w);
   if (!task) return;
-  noteCommentUse(task, use, output, nowIso());
+  noteCommentUse(task, use, output, at);
   store.changed();
 }
 
