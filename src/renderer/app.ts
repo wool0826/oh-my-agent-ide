@@ -61,6 +61,7 @@ import { recheckFiles } from './ui/files';
 import { bindMarks, loadMarks, openMark, removeMark, toggleMark } from './ui/marks';
 import { besideKey, bindPanes, closePaneOf, keepPanes, openBesideOf, paneKey, panesShown, renderPair, toggleBesideKey } from './ui/split';
 import { bindDiffKeys, foldAll, goTo, setLayout, setSeen, showFocused, startFileComment, toggleFold, watchDiffWidth } from './ui/diffView';
+import { diffAction, foldCode } from './ui/chatDiff';
 import { closePublish, copyExport, exportMenuHtml, exportPartChanged, openPublish, publishGo, publishOpen, saveExport } from './ui/exportMd';
 import { closeSkillPr, openSkillPr, skillGo, skillNameTyped, skillPicked, skillPrOpen } from './ui/skillPr';
 import { applyPanels, bindSideRail, boardRail, pickUsageEvery, closeDrawer, jumpTo, pingDecisions, hideUsagePop, hideUsageSoon, hoverUsage, renderAccountsOff, renderSidebar, renderUsage, showUsagePop, togglePanel, toggleUsagePin, usageListOpen, usagePop } from './ui/sidebar';
@@ -458,6 +459,9 @@ export async function act(el: HTMLElement, e: Event) {
       if (r) void copyText(el, `$ ${r.cmd}\n${r.out}`);
       break;
     }
+    // A reported patch opened in its result card, and a long diff block folded (ui/chatDiff.ts, T-0367).
+    case 'cdiff': case 'cdiff-file': case 'cdiff-big': case 'cdiff-all': diffAction(a, el); break;
+    case 'code-fold': foldCode(el); break;
     case 'code-copy': {
       const pre = el.closest('.code')?.querySelector('pre');
       if (pre) void copyText(el, pre.textContent ?? '', pre);
