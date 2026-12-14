@@ -252,12 +252,14 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
     throw new Error(`${named ? `${named.id} runs` : 'The task would run on'} ${modelLabel(runs)}, a Codex model, which has no read-only plan step, so it cannot plan first. Pick a Claude model${named ? ' or another Worker' : ''}, or leave out plan_first.`);
   }
   // The account the Dispatcher named (T-0334): checked before the task is made, so a typo leaves nothing behind.
-  const pin = a.account ? pinAccount(accounts.list(), a.account, providerOf(runs, models)) : null;
+  const pin = a.account ? pinAccount(accounts.list(), a.account, providerOf(runs, models), runs) : null;
   if (pin && 'error' in pin) {
     const names = accounts.list().map((x) => `${x.label} (${x.provider ?? 'claude'})`).join(', ') || 'none';
     throw new Error(pin.error === 'unknown'
       ? `No account named "${a.account}". Accounts: ${names}.`
-      : `${pin.account.label} is a ${pin.account.provider ?? 'claude'} account and cannot run ${modelLabel(runs)}. Pick a model of that provider with model_id (list_accounts), or another account.`);
+      : pin.error === 'model'
+        ? `${pin.account.label} is an Ollama server without ${runs}. Its models: ${(pin.account.ollama?.models ?? []).map((m) => m.id).join(', ') || 'none'} (list_accounts).`
+        : `${pin.account.label} is a ${pin.account.provider ?? 'claude'} account and cannot run ${modelLabel(runs)}. Pick a model of that provider with model_id (list_accounts), or another account.`);
   }
   // The user's picks, the repository's defaults, then what the Dispatcher added; names no skill folder has are left out.
   const repoName = a.repo ? store.repo(a.repo)?.name ?? null : null;
@@ -365,7 +367,7 @@ export function boardTools(d: Dispatcher) {
         const list = ws.length ? ws.map((w) => workerLine(w.id)).join('\n') : 'No Workers.';
         return ok(`${list}${unassignedLines()}${accountsOffLines(accounts.views())}`);
       }),
-      tool('list_accounts', 'List the accounts (label, provider, on or off, usage limit, usage, the Workers on each) and the model ids, for create_task\'s account and model_id.', {}, async () => {
+      tool('list_accounts', 'List the accounts (label, provider, on or off, usage limit, usage, the Workers on each; for an Ollama server its models instead of usage) and the model ids, for create_task\'s account and model_id.', {}, async () => {
         const s = loadSettings();
         return ok(accountListText({
           accounts: accounts.views(), workers: store.data.workers, models: cachedModels().models,
@@ -380,7 +382,7 @@ export function boardTools(d: Dispatcher) {
         worker_id: z.string().optional(),
         new_worker: z.boolean().optional().describe('Always start a new Worker, even if an idle one knows the code. Only when the user asks for a fresh Worker.'),
         model: z.enum(['opus', 'fable']).optional().describe('Default opus. fable only for deep design work'),
-        model_id: z.string().optional().describe('An exact model id from list_accounts (e.g. claude-opus-5-5), when the user names a model or version ("opus 5.5"). Wins over model.'),
+        model_id: z.string().optional().describe('An exact model id from list_accounts (e.g. claude-opus-5-5, or an Ollama model such as qwen3-coder:30b), when the user names a model or version ("opus 5.5", "qwen on Ollama"). Wins over model.'),
         account: z.string().optional().describe('Only when the user names an account: its label from list_accounts (case does not matter). The task then runs only on that account: an idle Worker is reused only if its session is on it, else a new Worker starts there; while that account is off or at its limit the task waits in the queue for it and never moves to another account. An unknown account or one whose provider cannot run the model fails the call.'),
         after_task_id: z.string().optional().describe('Start only after this task\'s PR is merged (e.g. a follow-up that needs the merged change)'),
         bundle: z.string().optional().describe('When one request needs changes in several repositories, create one task per repository and give them all the same short bundle name (e.g. "rename billing API"). The user then sees them together and merges their PRs in the order you created them, so create the task whose PR must merge first (the library, the API) before the ones that depend on it. Tell each Worker in its prompt what the other repositories\' tasks change. Omit for a task on its own.'),

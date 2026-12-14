@@ -91,3 +91,7 @@ test('preflight: a tool that runs but fails shows the start of its error and the
   assert.equal(r.short, 'Not logged in');
   assert.deepEqual(r.fields.map((f) => f.label), ['Run', 'Error']);
 });
+
+test('an Ollama model does not ask for the Codex check (T-0365)', () => {
+  assert.equal(preflightPlan({ githubHost: '', models: ['qwen3-coder:30b'], providers: ['claude', 'ollama'], fake: false }).codex, false);
+});

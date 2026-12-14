@@ -5,14 +5,14 @@
 
 import { CONTEXT_WINDOW, WORKER_TASK_COMPACT, kTokens } from './context';
 import { memTerms } from './memorySuggest';
-import { providerOf } from './models';
+import { providerOf, runsClaudeCode } from './models';
 import type { Task, Worker } from './types';
 
 /**
  * Whether the app compacts a Worker on this model before it starts a new task (queue.startTask, compactFirst from
  * WORKER_TASK_COMPACT): a Claude Code session is; a Codex thread is not, it compacts by itself as the context fills.
  */
-export const compactsBeforeTask = (model: string) => providerOf(model) === 'claude';
+export const compactsBeforeTask = (model: string) => runsClaudeCode(providerOf(model));
 
 /**
  * A Worker that cannot be compacted before a new task (Codex) is not given new work by itself from this context: it

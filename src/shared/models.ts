@@ -18,19 +18,26 @@ export function modelLabel(id: string, models?: readonly ModelInfo[]): string {
   return id;
 }
 
-/** Whose agent runs a model: Claude Code for Claude models, Codex (a ChatGPT account) for everything else. */
+/**
+ * Whose agent runs a model: the provider the model list names; else Claude for `claude…` ids, an Ollama server for
+ * Ollama's `name:tag` ids (`qwen3-coder:30b`), Codex (a ChatGPT account) for everything else.
+ */
 export function providerOf(model: string, models?: readonly ModelInfo[]): Provider {
   const known = models?.find((x) => x.id === model)?.provider;
   if (known) return known;
-  return /^claude/i.test(model) ? 'claude' : 'chatgpt';
+  if (/^claude/i.test(model)) return 'claude';
+  return /^[\w./-]+:[\w.-]+$/.test(model) ? 'ollama' : 'chatgpt';
 }
 
+/** The provider's agent is Claude Code (a Claude account, or Claude Code on an Ollama server), not Codex. */
+export const runsClaudeCode = (p: Provider) => p !== 'chatgpt';
+
 /**
- * A model whose Worker can plan first: Claude Code has a read-only plan mode and ExitPlanMode to present the plan.
+ * A model whose Worker can plan first: Claude Code (on Claude or on Ollama) has a read-only plan mode and ExitPlanMode to present the plan.
  * Codex has neither, so a plan-first task there would change files at once and then wait for a plan forever.
  */
 export function plansFirst(model: string, models?: readonly ModelInfo[]): boolean {
-  return providerOf(model, models) === 'claude';
+  return runsClaudeCode(providerOf(model, models));
 }
 
 /** Newest first, by the API's creation date. */

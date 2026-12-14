@@ -69,3 +69,24 @@ test('accountPin: a model id must be on the model list once it is read', () => {
   assert.equal(knownModel(models, 'claude-opus-9'), false);
   assert.equal(knownModel([], 'anything'), true);
 });
+
+test('accountPin: an Ollama server takes a pinned task only for a model it holds (T-0365)', () => {
+  const servers = [{ id: 'o1', label: 'GPU box', provider: 'ollama' as const, ollama: { models: [{ id: 'qwen3-coder:30b', ctx: 262144 }] } }];
+  assert.equal('ok' in pinAccount(servers, 'gpu BOX', 'ollama', 'qwen3-coder:30b'), true);
+  assert.deepEqual(pinAccount(servers, 'GPU box', 'ollama', 'gpt-oss:20b'), { error: 'model', account: servers[0] });
+  assert.deepEqual(pinAccount(servers, 'GPU box', 'claude', 'claude-opus-5-5'), { error: 'provider', account: servers[0] });
+});
+
+test('accountPin: the account list shows an Ollama server with its models and last failure instead of usage (T-0365)', () => {
+  const w = { utilization: null, resetsAt: null };
+  const text = accountListText({
+    accounts: [{ id: 'o1', label: 'GPU box', provider: 'ollama', fiveHour: w, sevenDay: w, limitedUntil: null, paused: false, pausedUntil: null, lastError: 'No answer', ollama: { url: 'http://gpu:11434', models: [{ id: 'qwen3-coder:30b', ctx: 262144 }], version: '0.40.0', checkedAt: null } }],
+    workers: [],
+    models: [{ id: 'qwen3-coder:30b', name: 'qwen3-coder:30b', created: '', provider: 'ollama', ctx: 262144 }],
+    defaults: { worker: 'claude-opus-5-5', design: 'claude-fable-5-2' },
+    time: (ms) => new Date(ms).toISOString().slice(11, 16),
+    now,
+  });
+  assert.match(text, /- GPU box \(ollama\): on; last check failed: No answer; models: qwen3-coder:30b; Workers: none/);
+  assert.match(text, /- qwen3-coder:30b: qwen3-coder:30b \(ollama, context 262k\)/);
+});

@@ -366,6 +366,8 @@ export function winLabel(mins: number | null | undefined, fallback: string) {
 
 /** The account's usage windows with their labels: two for a Claude account, one or two for a ChatGPT plan. */
 export function usageWindows(a: AccountView): { label: string; v: number | null }[] {
+  // An Ollama server has no usage windows (T-0365).
+  if (a.provider === 'ollama') return [];
   if (a.provider !== 'chatgpt') return [{ label: '5h', v: a.fiveHour.utilization }, { label: '7d', v: a.sevenDay.utilization }];
   const [short, long] = a.windowMins ?? [null, null];
   return [...(short ? [{ label: winLabel(short, '5h'), v: a.fiveHour.utilization }] : []), { label: winLabel(long, '7d'), v: a.sevenDay.utilization }];
@@ -388,6 +390,7 @@ export function ringsSvg(a: AccountView) {
 
 /** "Claude Team", "ChatGPT Free": whose account it is and its plan. */
 export function planName(a: AccountView) {
+  if (a.provider === 'ollama') return 'Ollama';
   const plan = a.provider === 'chatgpt' ? a.planLabel ?? '' : a.plan;
   return `${a.provider === 'chatgpt' ? 'ChatGPT' : 'Claude'}${plan ? ` ${plan[0].toUpperCase()}${plan.slice(1)}` : ''}`;
 }
@@ -431,7 +434,7 @@ const clock = (at: string | number) => clockText(at, { locale: locale() });
 
 /** One account in the usage popover: its rings and name, a bar per window with the time to its reset, and how fresh the numbers are. */
 export function usageCard(a: AccountView) {
-  const wins = [
+  const wins = a.provider === 'ollama' ? [] : [
     ...(a.provider !== 'chatgpt' || a.windowMins?.[0] ? [{ i: 0, label: a.provider === 'chatgpt' ? winLabel(a.windowMins?.[0], '5h') : '5h', w: a.fiveHour }] : []),
     { i: 1, label: a.provider === 'chatgpt' ? winLabel(a.windowMins?.[1], '7d') : '7d', w: a.sevenDay },
   ];
