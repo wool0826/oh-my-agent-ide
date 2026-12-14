@@ -942,6 +942,9 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .dec .kv .guess-mark svg { width: var(--icon-sm); height: var(--icon-sm); }
 .dec .kv dd.wait .guess-mark { animation: pulse var(--dur-attention) var(--ease-in-out) infinite; }
 .dec .kv dd > code { display: inline; padding: 0 var(--space-4); word-break: break-all; }
+/* A question's refs (T-0366): chips in its Refs row, the rest behind "+N"; a folded card has their count in its head. */
+.dec .kv dd.drefs .rfiles { margin-top: 0; gap: var(--space-4); }
+.dec .src > .drefs-n { display: none; flex: none; }
 .dec .risks { display: flex; flex-wrap: wrap; gap: var(--space-4); white-space: normal; }
 .dec .cmd { display: flex; align-items: flex-start; gap: var(--space-4); }
 .dec .cmd > code { flex: 1; min-width: 0; padding: var(--space-4) var(--space-8); white-space: pre-wrap; word-break: break-all; }
@@ -1075,6 +1078,10 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .dec .d, .aa .why { overflow-wrap: anywhere; }
 .dec .btns .btn, .aa .btns .btn { white-space: normal; overflow-wrap: anywhere; word-break: keep-all; min-width: 0; max-width: 100%; line-height: var(--lh-ui); text-align: center; }
 .dec .btns.col .btn { text-align: left; padding: var(--space-6) var(--space-10); border-radius: var(--radius-md); }
+/* An option with its own refs has its view button beside it (T-0366); an option without keeps the button's room. */
+.dec .btns.col > .orow { display: flex; gap: var(--space-4); align-items: stretch; min-width: 0; }
+.dec .btns.col > .orow > .btn:first-child { flex: 1; min-width: 0; }
+.dec .btns.col > .orow > .oview { flex: none; width: var(--control-lg); height: auto; padding: 0; justify-content: center; color: var(--text-secondary); }
 .inp { font: inherit; font-size: var(--fs-caption); min-height: var(--control-md); padding: var(--space-4) var(--space-10); border-radius: var(--radius-md); border: 0; background: var(--surface-sunken); color: var(--text-primary); box-shadow: var(--well); width: 100%; user-select: text; }
 .inp:focus { outline: var(--focus-outline); outline-offset: 0; }
 .inp::placeholder, .ssearch input::placeholder, .searchbar input::placeholder { color: var(--text-tertiary); }
@@ -1731,8 +1738,8 @@ kbd.kc > b { box-sizing: border-box; min-width: 1.6em; padding: 0 var(--space-4)
 .mchip .sym { color: var(--text-secondary); }
 .fchip.mchip.on { box-shadow: 0 0 0 2px var(--accent); }
 .chip-sep { flex: none; width: 1px; align-self: stretch; margin: var(--space-4) var(--space-2); background: var(--border-default); }
-.fchip.more { border: 0; font: inherit; font-size: var(--fs-caption); color: var(--text-secondary); cursor: pointer; }
-.fchip.more:hover { color: var(--text-primary); }
+.fchip:is(.more, .refs-more) { border: 0; font: inherit; font-size: var(--fs-caption); color: var(--text-secondary); cursor: pointer; }
+.fchip:is(.more, .refs-more):hover { color: var(--text-primary); }
 /* A sent message's chips, in a row over its bubble. */
 .sent-chips { align-self: flex-end; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-4); max-width: 78%; margin-bottom: calc(var(--space-4) - var(--space-8)); }
 .br-r:has(> .sent-chips) { flex-wrap: wrap; }
@@ -1969,6 +1976,8 @@ b.minus { color: var(--diff-del-text); font-weight: 600; }
 .shot-strip button:hover { opacity: 1; }
 .shot-strip button[aria-pressed="true"] { opacity: 1; box-shadow: 0 0 0 2px var(--accent); }
 .shot-strip button:focus-visible { outline: var(--focus-outline); outline-offset: 1px; }
+/* A decision's option pictures (T-0366): the button that answers with the one shown. */
+.shot-foot { display: flex; justify-content: flex-end; flex: none; }
 .shot-strip img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top left; border-radius: var(--radius-xs); background: var(--surface-track); }
 /* What a result carries, the same on its card, its inbox row and the summary: files as chips, its PR as a chip. */
 .rfiles { display: flex; flex-wrap: wrap; gap: var(--space-6); margin-top: var(--space-6); }
@@ -2532,6 +2541,7 @@ mark.find.cur.arrive { animation: hit-pulse calc(var(--dur-slow) * 2) var(--ease
 :is(#sec-dec:has(.dec.sel) .dec:not(.sel), #sec-dec:not(:has(.dec.sel)) .pk:not(:first-child) .dec) .src .wt { display: none; }
 :is(#sec-dec:has(.dec.sel) .dec:not(.sel), #sec-dec:not(:has(.dec.sel)) .pk:not(:first-child) .dec) .src .ws { display: inline; }
 :is(#sec-dec:has(.dec.sel) .dec:not(.sel), #sec-dec:not(:has(.dec.sel)) .pk:not(:first-child) .dec) .src > .dopen { display: inline-flex; flex: none; }
+:is(#sec-dec:has(.dec.sel) .dec:not(.sel), #sec-dec:not(:has(.dec.sel)) .pk:not(:first-child) .dec) .src > .drefs-n { display: inline-flex; }
 :is(#sec-dec:has(.dec.sel) .dec:not(.sel), #sec-dec:not(:has(.dec.sel)) .pk:not(:first-child) .dec) .src > .tog { display: none; }
 /* The lines the small model guessed show with the card's details. */
 /* Stronger than the open card's unclamped rows (display: block). */

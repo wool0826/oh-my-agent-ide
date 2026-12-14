@@ -85,3 +85,9 @@ test('an ask line marks needs_user with "!" and the recommended option with "*"'
   assert.deepEqual(parseFakeScript('@fake ask !Force push? | Yes | *No'), [{ do: 'ask', question: 'Force push?', options: ['Yes', 'No'], recommended: 'No', needsUser: true }]);
   assert.deepEqual(parseFakeScript('@fake ask Pick | A | B'), [{ do: 'ask', question: 'Pick', options: ['A', 'B'] }]);
 });
+
+test('an ask option\'s text after " ## " is its description, the recommended mark kept on its label', () => {
+  assert.deepEqual(parseFakeScript('@fake ask Which? | *A ## https://x.dev/a | B'), [
+    { do: 'ask', question: 'Which?', options: ['A', 'B'], recommended: 'A', descriptions: ['https://x.dev/a', ''] },
+  ]);
+});
