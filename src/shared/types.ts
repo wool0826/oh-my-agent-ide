@@ -19,12 +19,17 @@ export type Lang = 'en' | 'ko';
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 export const EFFORTS: Effort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
 
+import type { OllamaServer } from './ollama';
+
 export type UsageWindow = { utilization: number | null; resetsAt: string | null };
 
 export type AccountPlan = 'team' | 'enterprise';
 
-/** Whose agents an account or a model belongs to: Claude Code, or Codex signed in with a ChatGPT account. */
-export type Provider = 'claude' | 'chatgpt';
+/**
+ * Whose agents an account or a model belongs to: Claude Code, Codex signed in with a ChatGPT account, or Claude Code
+ * on an Ollama server's models (T-0365).
+ */
+export type Provider = 'claude' | 'chatgpt' | 'ollama';
 
 /** At most this many accounts can be registered. */
 export const MAX_ACCOUNTS = 4;
@@ -61,6 +66,8 @@ export interface AccountView {
   paused: boolean;
   /** While off for an hour: when it comes back on. */
   pausedUntil: string | null;
+  /** Ollama: the server and the models it offered at the last check (T-0365). */
+  ollama?: OllamaServer | null;
 }
 
 export interface Repo {
@@ -730,7 +737,7 @@ export interface SettingsView {
 export interface ClaudeInfo { home: string; rules: string[]; memoryHome: string }
 
 /** A model the account can use, from the API's model list. */
-export interface ModelInfo { id: string; name: string; created: string; provider?: Provider }
+export interface ModelInfo { id: string; name: string; created: string; provider?: Provider; /** Ollama: the most context the model supports. */ ctx?: number | null }
 /** The model list and when it was last read; error is the last failed refresh, if any. */
 export interface ModelList { models: ModelInfo[]; fetchedAt: string | null; error: string | null }
 

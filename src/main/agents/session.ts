@@ -1,7 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- SDK message fields the SDK types leave out (usage, is_error, terminal_reason, queued_turn_count) and untyped tool input. */
 import { query, type CanUseTool, type McpServerConfig, type Options, type PermissionMode, type Query, type SDKMessage, type SDKStatusMessage, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { BOT_DRY_RUN_TOOL } from '../../shared/botBuild';
-import { accounts } from '../accounts';
+import { accounts, ollamaFaultText } from '../accounts';
+import { cachedModels } from '../models';
+import { providerOf } from '../../shared/models';
+import { compactWindow, ctxOf, turnFault } from '../../shared/ollama';
 import { accountStep, type MoveWhy } from './accountMove';
 import { familyInLimitText } from '../../shared/modelLimit';
 import { claudeExecutable, pluginPath } from '../runtime';
@@ -224,7 +227,7 @@ export class AgentSession {
    */
   ready(begun = true): boolean {
     this.followModel();
-    const r = accountStep({ id: this.cfg.accountId, live: !!this.q, busy: this.busy, model: this.cfg.model, provider: 'claude', pin: this.cfg.pin?.() ?? null, begun });
+    const r = accountStep({ id: this.cfg.accountId, live: !!this.q, busy: this.busy, model: this.cfg.model, provider: this.provider, pin: this.cfg.pin?.() ?? null, begun });
     if (r.step === 'keep') this.followServers();
     if (r.step !== 'move') return r.step === 'keep';
     const from = this.cfg.accountId;
@@ -239,6 +242,16 @@ export class AgentSession {
     this.cfg.accountId = r.to;
     this.ev.onMove?.(from, r.to, r.why);
     return true;
+  }
+
+  /** Whose accounts can carry the session: Claude's, or an Ollama server's for an Ollama model (T-0365). */
+  private get provider() {
+    return providerOf(this.cfg.model, cachedModels().models);
+  }
+
+  /** The session runs on an Ollama server, not on Anthropic's API. */
+  private get onOllama() {
+    return accounts.get(this.cfg.accountId)?.provider === 'ollama';
   }
 
   /** Between turns, a process started with another bot's servers (or none) ends; the next message resumes it with the task's. */
@@ -283,7 +296,8 @@ export class AgentSession {
     const options: Options = {
       model: this.cfg.model,
       cwd: this.cfg.cwd,
-      env: artifactEnv({ ...accounts.env(this.cfg.accountId), ...this.cfg.env }, this.cfg.connectors),
+      // claude.ai connectors and artifacts need a claude.ai sign-in: none on an Ollama server.
+      env: artifactEnv({ ...accounts.env(this.cfg.accountId, this.cfg.model), ...this.cfg.env }, this.cfg.connectors && !this.onOllama),
       systemPrompt: { type: 'preset', preset: 'claude_code', append: this.cfg.systemAppend },
       permissionMode: this.cfg.permissionMode ?? 'auto',
       canUseTool: this.cfg.canUseTool,
@@ -299,7 +313,7 @@ export class AgentSession {
       additionalDirectories: this.cfg.additionalDirectories,
       hooks: this.cfg.hooks,
       tools: this.cfg.tools,
-      settings: sessionSettings(this.cfg.settings, this.cfg.connectors, this.cfg.contextWindow),
+      settings: sessionSettings(this.cfg.settings, this.cfg.connectors, this.onOllama ? compactWindow(this.cfg.contextWindow ?? CONTEXT_WINDOW, ctxOf(accounts.get(this.cfg.accountId)?.ollama, this.cfg.model)) : this.cfg.contextWindow),
       agents: this.cfg.agents,
       resume: this.sessionId ?? undefined,
       pathToClaudeCodeExecutable: claudeExecutable(),
@@ -553,7 +567,13 @@ export class AgentSession {
       }
       case 'result': {
         const isError = m.subtype !== 'success' || (m as any).is_error;
-        const text = m.subtype === 'success' ? (m.result ?? '') : (m.errors ?? []).join('\n');
+        let text = m.subtype === 'success' ? (m.result ?? '') : (m.errors ?? []).join('\n');
+        // On an Ollama server, an error about the server says which and why; an overloaded one is held like a limit.
+        const fault = isError && this.onOllama ? turnFault(text, (m as any).api_error_status) : null;
+        if (fault) {
+          accounts.ollamaFailed(this.cfg.accountId, fault);
+          if (fault !== 'busy' && fault !== 'limit') text = `${ollamaFaultText(fault, accounts.get(this.cfg.accountId)?.ollama?.url ?? '')}\n${text}`;
+        }
         const finalText = this.turnText.length ? this.turnText[this.turnText.length - 1] : text;
         // A report is never a compaction's: the agent's own turn was taken for one because the /compact went in while
         // Claude Code was already on that turn (T-0134). The compaction's own result is still to come.
@@ -580,8 +600,8 @@ export class AgentSession {
         this.interrupted = false;
         this.limitHit = false;
         this.relocating = false;
-        if (isError && !stopped && (limitHit || (m as any).api_error_status === 429 || LIMIT_RE.test(text))) {
-          this.markLimit(text);
+        if (isError && !stopped && (limitHit || fault === 'busy' || fault === 'limit' || (m as any).api_error_status === 429 || LIMIT_RE.test(text))) {
+          if (!fault) this.markLimit(text);
           void this.failover();
           return;
         }
@@ -640,7 +660,10 @@ export class AgentSession {
 
   /** total_cost_usd and modelUsage are running totals for the session; report only what this turn added. */
   private countSpend(m: Extract<SDKMessage, { type: 'result' }>) {
-    const turn = this.meter.take(spendOf(m));
+    // Claude Code prices an unknown model as a Claude one; an Ollama server charges nothing per token here.
+    const spend = spendOf(m);
+    if (this.onOllama) spend.costUsd = 0;
+    const turn = this.meter.take(spend);
     if (!turn || !this.sessionId || !this.meter.total) return;
     this.ev.onSpend?.(turn, { sessionId: this.sessionId, total: this.meter.total });
   }
@@ -708,10 +731,10 @@ export class AgentSession {
       const old = this.cfg.accountId;
       const pinned = !!this.cfg.pin?.();
       // Another account with room for this model; else, when only the model's own limit holds it, another model.
-      let next = pinned ? null : accounts.pick(old, 'claude', this.cfg.model);
+      let next = pinned ? null : accounts.pick(old, this.provider, this.cfg.model);
       if (!next && !pinned) {
         this.followModel();
-        if (this.cfg.model !== this.wanted) next = accounts.pick(undefined, 'claude', this.cfg.model);
+        if (this.cfg.model !== this.wanted) next = accounts.pick(undefined, this.provider, this.cfg.model);
       }
       this.input?.close();
       try { this.q?.close(); } catch { /* ignore */ }

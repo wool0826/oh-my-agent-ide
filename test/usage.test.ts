@@ -112,3 +112,11 @@ test('usage: an account switched back on ends the wait', () => {
   assert.equal(accountWait(list, undefined, now), null);
   assert.equal(chooseAccount(list, now)?.id, 'a');
 });
+
+test('usage: an Ollama server is picked only for a model it holds (T-0365)', () => {
+  const box = acc('o1', null, null, { provider: 'ollama', ollama: { models: [{ id: 'qwen3-coder:30b', ctx: null }] } });
+  const other = acc('o2', null, null, { provider: 'ollama', ollama: { models: [{ id: 'gpt-oss:20b', ctx: null }] } });
+  assert.equal(chooseAccount([box, other], now, null, 'ollama', 'gpt-oss:20b')?.id, 'o2');
+  assert.equal(chooseAccount([box], now, null, 'ollama', 'gpt-oss:20b'), null);
+  assert.equal(chooseAccount([box, acc('c1', 0, 0)], now, null, 'claude', 'claude-opus-5-5')?.id, 'c1');
+});

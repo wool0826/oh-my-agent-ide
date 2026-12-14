@@ -85,6 +85,17 @@ export function registerSettingsIpc(ctx: IpcContext) {
   });
   handle('account:add', (label: string, kind: 'token' | 'login', token: string, plan?: AccountPlan) => accounts.add(label, kind, token, plan));
   handle('account:addChatgpt', async (label: string) => { const id = await accounts.addChatgpt(label); void listModels(0).then(ctx.pushState); return id; });
+  // Ollama servers (T-0365): checked before they are added; a test by address (the add form) or by account (its menu).
+  handle('account:addOllama', async (label: string, url: string, key: string) => {
+    const id = await accounts.addOllama(String(label ?? ''), String(url ?? ''), String(key ?? ''));
+    void listModels(0).then(ctx.pushState);
+    return id;
+  });
+  handle('account:testOllama', async (target: { id?: unknown; url?: unknown; key?: unknown }) => {
+    const r = typeof target?.id === 'string' ? await accounts.testOllama({ id: target.id }) : await accounts.testOllama({ url: String(target?.url ?? ''), key: String(target?.key ?? '') });
+    void listModels(60_000).then(ctx.pushState);
+    return r;
+  });
   handle('account:remove', (id: string) => accounts.remove(id));
   handle('account:rename', (id: string, label: string) => accounts.rename(id, label));
   handle('account:plan', (id: string, plan: AccountPlan) => accounts.setPlan(id, plan));

@@ -217,7 +217,7 @@ export const ui = {
   setQ: '',
   version: '',
   claude: null as ClaudeInfo | null,
-  accKind: 'token' as 'token' | 'login' | 'chatgpt',
+  accKind: 'token' as 'token' | 'login' | 'chatgpt' | 'ollama',
   /** Open status groups and rows in Settings: a group's id, or `group:row` (ui/status.ts). */
   statusOpen: new Set<string>(),
   wTab: 'chat' as 'chat' | 'changes' | 'summary',

@@ -27,6 +27,10 @@ let inflight: Promise<ModelList> | null = null;
 let sessionSource: () => Promise<{ id: string; name: string }[] | null> = async () => null;
 export function setSessionModelSource(fn: typeof sessionSource) { sessionSource = fn; }
 
+/** Reads the Ollama servers' models again (accounts.refreshOllama); set by accounts.ts, which imports this file. */
+let refreshOllama: (maxAgeMs: number) => Promise<void> = async () => {};
+export function setOllamaRefresh(fn: typeof refreshOllama) { refreshOllama = fn; }
+
 /** Claude's models as last read, without the ChatGPT ones. */
 function claudeCache(): ModelList {
   cache ??= readJson<ModelList>(file(), { models: [], fetchedAt: null, error: null });
@@ -57,11 +61,24 @@ async function refreshCodexModels(maxAgeMs: number) {
   }
 }
 
-/** Every model a registered account can run: Claude's, then the ChatGPT account's while one is registered. */
+/** The models the Ollama servers offered at their last check, once each (T-0365). */
+function ollamaModels(): ModelInfo[] {
+  const out = new Map<string, ModelInfo>();
+  for (const a of loadSettings().accounts) {
+    if (a.provider !== 'ollama') continue;
+    for (const m of a.ollama?.models ?? []) {
+      const had = out.get(m.id);
+      if (!had || (m.ctx ?? 0) > (had.ctx ?? 0)) out.set(m.id, { id: m.id, name: m.id, created: '', provider: 'ollama', ctx: m.ctx });
+    }
+  }
+  return [...out.values()];
+}
+
+/** Every model a registered account can run: Claude's, then the ChatGPT account's while one is registered, then the Ollama servers'. */
 function merged(c: ModelList): ModelList {
-  const extra = hasChatgpt() ? codexModels().models : [];
+  const extra = [...(hasChatgpt() ? codexModels().models : []), ...ollamaModels()];
   if (!extra.length) return c;
-  // With no Claude account, the Claude list's "no token" is not an error worth showing: the ChatGPT models are there.
+  // With no Claude account, the Claude list's "no token" is not an error worth showing: the other models are there.
   return { models: [...c.models, ...extra], fetchedAt: c.fetchedAt ?? codexModels().fetchedAt, error: c.models.length ? c.error : null };
 }
 
@@ -112,7 +129,7 @@ async function fetchModels(token: string): Promise<ModelInfo[]> {
 /** The model list, read again when the saved one is older than maxAgeMs. On failure the last list stays. */
 export async function listModels(maxAgeMs: number): Promise<ModelList> {
   if (fakeMode()) return cachedModels();
-  const [claude] = await Promise.all([listClaudeModels(maxAgeMs), refreshCodexModels(maxAgeMs)]);
+  const [claude] = await Promise.all([listClaudeModels(maxAgeMs), refreshCodexModels(maxAgeMs), refreshOllama(maxAgeMs)]);
   return merged(claude);
 }
 

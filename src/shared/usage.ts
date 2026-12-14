@@ -1,6 +1,7 @@
 import type { Provider, UsageWindow } from './types';
 import { isPaused, pauseEnd, type Pausable } from './accountPause';
 import { modelBlocked, type ModelLimits } from './modelLimit';
+import { serves, type OllamaServer } from './ollama';
 
 /**
  * A usage window whose reset time has passed no longer says anything: the real value is unknown and low.
@@ -22,6 +23,13 @@ export interface RoutableAccount extends Pausable {
   provider?: Provider;
   /** Model families held by their own weekly limit on this account, until when (shared/modelLimit.ts). */
   modelLimits?: ModelLimits | null;
+  /** An Ollama account's server: it can only run the models it holds (T-0365). */
+  ollama?: Pick<OllamaServer, 'models'> | null;
+}
+
+/** The account can run `model`: an Ollama server only the models it holds; other accounts any model of their provider. */
+export function runsModel(a: Pick<RoutableAccount, 'provider' | 'ollama'>, model?: string | null) {
+  return a.provider !== 'ollama' || !model || serves(a.ollama, model);
 }
 
 /** The fuller of the live 5h and 7d windows, in percent (0 when unknown). */
@@ -42,7 +50,7 @@ export function isExhausted(a: Pick<RoutableAccount, 'limitedUntil'>, now = Date
 export function chooseAccount<T extends RoutableAccount>(list: readonly T[], now = Date.now(), exclude?: string | null, provider?: Provider, model?: string | null): T | null {
   // A session runs on one provider's agent, so only that provider's accounts can carry it.
   // An account switched off in Settings takes nothing new (shared/accountPause.ts).
-  const pool = list.filter((a) => a.id !== exclude && !isExhausted(a, now) && !isPaused(a, now) && (!provider || (a.provider ?? 'claude') === provider) && !modelBlocked(a.modelLimits, model, now));
+  const pool = list.filter((a) => a.id !== exclude && !isExhausted(a, now) && !isPaused(a, now) && (!provider || (a.provider ?? 'claude') === provider) && !modelBlocked(a.modelLimits, model, now) && runsModel(a, model));
   if (!pool.length) return null;
   return [...pool].sort((x, y) => {
     const d = usageScore(x, now) - usageScore(y, now);
@@ -89,7 +97,7 @@ export function accountWait(list: readonly (Pick<RoutableAccount, 'id' | 'limite
   return { kind: isPaused(a, now) && pauseEnd(a, now) === first ? 'pause' : 'limit', at: first, id: a.id };
 }
 
-const PROVIDERS: Provider[] = ['claude', 'chatgpt'];
+const PROVIDERS: Provider[] = ['claude', 'chatgpt', 'ollama'];
 const ofProvider = (list: readonly RoutableAccount[], p: Provider) => list.filter((a) => (a.provider ?? 'claude') === p);
 
 /**

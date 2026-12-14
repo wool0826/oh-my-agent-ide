@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { modelLabel, plansFirst, sortModels } from '../src/shared/models';
+import { modelLabel, plansFirst, providerOf, runsClaudeCode, sortModels } from '../src/shared/models';
 
 test('models: the API display name wins, without "Claude"', () => {
   assert.equal(modelLabel('claude-opus-5-5', [{ id: 'claude-opus-5-5', name: 'Claude Opus 5.5', created: '' }]), 'Opus 5.5');
@@ -28,4 +28,15 @@ test('models: only a Claude model can plan first; Codex has no read-only plan st
   assert.equal(plansFirst('claude-opus-5-5'), true);
   assert.equal(plansFirst('gpt-5.5'), false);
   assert.equal(plansFirst('custom', [{ id: 'custom', name: 'Custom', provider: 'claude' } as never]), true);
+});
+
+test('models: an Ollama name:tag id runs on an Ollama server and can plan first; other ids stay Codex (T-0365)', () => {
+  assert.equal(providerOf('qwen3-coder:30b'), 'ollama');
+  assert.equal(providerOf('library/llama3.1:latest'), 'ollama');
+  assert.equal(providerOf('gpt-5.5'), 'chatgpt');
+  assert.equal(providerOf('claude-opus-5-5'), 'claude');
+  assert.equal(providerOf('gpt-oss', [{ id: 'gpt-oss', name: 'gpt-oss', created: '', provider: 'ollama' }]), 'ollama');
+  assert.equal(plansFirst('qwen3-coder:30b'), true);
+  assert.equal(runsClaudeCode('ollama'), true);
+  assert.equal(runsClaudeCode('chatgpt'), false);
 });

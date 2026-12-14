@@ -1,6 +1,7 @@
 // A side question (T-0053 item 3): a plain Claude Code session beside the Dispatcher, with its own context. It reads
 // and answers; it creates nothing, and nothing in it reaches the Dispatcher unless the user sends it over.
 import type { ModelInfo } from './types';
+import { providerOf } from './models';
 import type { Reply } from './reply';
 
 export interface SideItem { role: 'me' | 'ai' | 'error'; text: string }
@@ -33,7 +34,7 @@ export function sideReply(answer: string): Reply {
 
 /** The model a side question starts with: the newest Sonnet the accounts have, else the newest Claude model. */
 export function sideModel(models: readonly ModelInfo[], fallback = 'claude-sonnet-5-5'): string {
-  const claude = models.filter((m) => (m.provider ?? (/^claude/i.test(m.id) ? 'claude' : 'chatgpt')) === 'claude');
+  const claude = models.filter((m) => providerOf(m.id, models) === 'claude');
   const newest = (list: readonly ModelInfo[]) => [...list].sort((a, b) => b.created.localeCompare(a.created))[0]?.id;
   return newest(claude.filter((m) => /sonnet/i.test(m.id))) ?? newest(claude) ?? fallback;
 }

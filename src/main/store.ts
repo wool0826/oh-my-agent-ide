@@ -26,12 +26,12 @@ import { trimAutoAnswers } from '../shared/memorySuggest';
 import type { AwayRun, Memo, Automation, Bot, MergeQueueEntry, ShellScript } from '../shared/types';
 import type { ChatEv } from '../shared/chatEvents';
 import { replaceNote } from '../shared/directTurn';
-import type { AutoAnswer, ChatItem, ChatKind, Decision, LogPage, MemorySuggestion, Repo, ShellRelayLog, Task, TaskStatus, Worker, WorkerLogItem } from '../shared/types';
+import type { AutoAnswer, ChatItem, ChatKind, Decision, LogPage, MemorySuggestion, Provider, Repo, ShellRelayLog, Task, TaskStatus, Worker, WorkerLogItem } from '../shared/types';
 
 export interface DispatcherState {
   sessionId: string | null; date: string | null; contextTokens: number; accountId: string | null;
   /** Whose agent `sessionId` belongs to. Unset in older state files: Claude. */
-  provider?: 'claude' | 'chatgpt';
+  provider?: Provider;
   /** The Dispatcher's own spend (its sessions, the answer-on-your-behalf check and the memory-suggestion check) by month, YYYY-MM. */
   spend?: Record<string, Spend>;
   sessionSpend?: SessionSpend | null;

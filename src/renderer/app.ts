@@ -53,6 +53,7 @@ import { voiceAction, voiceTermKey } from './ui/voiceSettings';
 import { bindThemeEdit } from './ui/themeEdit';
 import { applyFont, applyTheme, closeSettings, closeSettingsAsk, drawUpdate, filterPanes, glideAll, glideSoon, hostOnly, loadModels, markQuiet, openModelPicker, openSettings, openThemeList, openWorkspacePicker, pickSeg, previewFont, readSettingsForm, saveSettingsNow, saveSoon, showPane, syncAccRows, syncSlider, syncSoundRows, themeModeChanged } from './ui/settings';
 import { drawTelegram, telegramAction, telegramChange } from './ui/telegram';
+import { ollamaAction } from './ui/ollama';
 import { renderSleep, setSleep } from './ui/sleep';
 import { awaySeen, closeAwayPop, popOpen as awayPopOpen, renderAway, setAwayHours, setAwayOn, setAwayRule, toggleAwayPop } from './ui/away';
 import type { AwayChoice } from '../shared/awayMode';
@@ -434,6 +435,7 @@ export async function act(el: HTMLElement, e: Event) {
   const id = el.dataset.id ?? '';
   if (a.startsWith('tg-') && await telegramAction(a, el, () => openSettings())) return;
   if (a.startsWith('voice-') && voiceAction(a, el)) return;
+  if (a.startsWith('acc-ollama-') && await ollamaAction(a, el, () => openSettings())) return;
   switch (a) {
     case 'view': go({ view: el.dataset.v as View }); break;
     case 'worker-filter': go({ view: 'worker', wOpen: false, wFilter: (el.dataset.v || null) as WorkerFilter | null }); break;
