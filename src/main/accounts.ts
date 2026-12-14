@@ -6,7 +6,7 @@ import { log } from './log';
 import { nowIso, uid } from './util';
 import { t } from './i18n';
 import { pinWait, type PinWait } from '../shared/accountPin';
-import { accountWait, chooseAccount, clampUsageMins, isExhausted, limitEnd, liveWindow, nextFreeAtFor, type AccountWait, type UsageClock } from '../shared/usage';
+import { accountWait, chooseAccount, clampUsageMins, isExhausted, limitEnd, liveWindow, nextFreeAtFor, runsModel, type AccountWait, type UsageClock } from '../shared/usage';
 import { allPaused, isPaused, nextPauseEnd, pauseEnd, pauseFields, type AssignMode } from '../shared/accountPause';
 import { readUnifiedHeaders } from '../shared/usageHeaders';
 import { fallbackModel, isAccountWeek, limitFamily, modelBlocked, modelOnlyRejection, pruneModelLimits } from '../shared/modelLimit';
@@ -123,9 +123,12 @@ class Accounts extends EventEmitter {
   async addOllama(label: string, url: string, key: string) {
     const s = loadSettings();
     if (s.accounts.length >= MAX_ACCOUNTS) throw new Error(t('acc.err.max', { n: MAX_ACCOUNTS }));
+    const norm = normalizeOllamaUrl(url);
+    if (norm && s.accounts.some((a) => a.provider === 'ollama' && a.ollama?.url === norm)) throw new Error(t('acc.err.ollamaDup'));
     const server = await this.checkOllama(url, key);
+    const n = s.accounts.filter((a) => a.provider === 'ollama').length;
     const acc: StoredAccount = {
-      id: uid(), label: label.trim() || `Ollama${s.accounts.some((a) => a.provider === 'ollama') ? ` ${s.accounts.length + 1}` : ''}`,
+      id: uid(), label: label.trim() || `Ollama${n ? ` ${n + 1}` : ''}`,
       kind: 'login', plan: 'team', provider: 'ollama', tokenEnc: key.trim() ? encryptToken(key.trim()) : '', ollama: server,
       fiveHour: { utilization: null, resetsAt: null }, sevenDay: { utilization: null, resetsAt: null },
       usageUpdatedAt: null, usageSource: null, limitedUntil: null, lastAssignedAt: null, lastError: null, usageBackoffUntil: null,
@@ -165,7 +168,10 @@ class Accounts extends EventEmitter {
 
   /** What the last check of an Ollama account found: the server's models, or why it failed (kept as the account's error). */
   private applyOllama(a: StoredAccount, r: { server: NonNullable<StoredAccount['ollama']> } | { fault: OllamaFault }) {
+    const before = JSON.stringify([a.ollama?.models, a.ollama?.version, a.lastError]);
     if ('server' in r) { a.ollama = r.server; a.lastError = null; } else a.lastError = ollamaFaultText(r.fault, a.ollama?.url ?? '');
+    // Every check stamps the time; the file is written and the window told only when something else changed.
+    if (JSON.stringify([a.ollama?.models, a.ollama?.version, a.lastError]) === before) return;
     saveSettings();
     this.emit('changed');
   }
@@ -183,10 +189,10 @@ class Accounts extends EventEmitter {
    * A turn on an Ollama server failed for a reason about the server: keep it as the account's error, and hold the
    * account for a while when the server said to wait (429) or was overloaded (502, 503), so work goes elsewhere or waits.
    */
-  ollamaFailed(id: string | null, fault: OllamaFault, retryAfterSec?: number | null) {
+  ollamaFailed(id: string | null, fault: OllamaFault) {
     const a = this.get(id);
     if (!a || a.provider !== 'ollama') return;
-    if (fault === 'limit' || fault === 'busy') this.markLimited(a.id, Date.now() + holdMs(fault, retryAfterSec));
+    if (fault === 'limit' || fault === 'busy') this.markLimited(a.id, Date.now() + holdMs(fault));
     this.applyOllama(a, { fault });
   }
 
@@ -345,7 +351,7 @@ class Accounts extends EventEmitter {
   /** The account exists, no limit is holding it (nor `model`'s own), and it is not switched off. */
   isFree(id: string | null, model?: string | null) {
     const a = this.get(id);
-    return !!a && !this.isLimited(a) && !isPaused(a) && !modelBlocked(a.modelLimits, model);
+    return !!a && !this.isLimited(a) && !isPaused(a) && !modelBlocked(a.modelLimits, model) && runsModel(a, model);
   }
 
   /**
@@ -606,7 +612,8 @@ class Accounts extends EventEmitter {
     this.emit('changed');
     this.round = (async () => {
       try {
-        await Promise.all([this.refresh(), this.refreshCodex(), fakeMode() ? null : this.refreshOllama()]);
+        // Ollama servers at most every 10 minutes: their model lists rarely change, and a failed turn reads them anyway.
+        await Promise.all([this.refresh(), this.refreshCodex(), fakeMode() ? null : this.refreshOllama(10 * 60_000)]);
       } finally {
         this.clock.checkedAt = nowIso();
         this.clock.running = false;

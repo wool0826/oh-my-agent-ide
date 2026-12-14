@@ -79,10 +79,11 @@ test('ollama: a turn error is about the server only when it says so', () => {
   assert.equal(turnFault('API Error: 404 model "qwen3:8b" not found'), 'model');
   assert.equal(turnFault('anything', 503), 'busy');
   assert.equal(turnFault('Tool failed: npm test exited 1'), null);
+  assert.equal(turnFault('tests failed: 403 lines changed, see /api/401'), null);
+  assert.equal(turnFault('API Error: 402 credits'), 'credits');
 });
 
-test('ollama: a 429 holds the account for Retry-After, else 30 minutes; an overloaded server for 2', () => {
-  assert.equal(holdMs('limit', 90), 90_000);
+test('ollama: a 429 holds the account for 30 minutes, an overloaded server for 2', () => {
   assert.equal(holdMs('limit'), 30 * 60_000);
   assert.equal(holdMs('busy'), 2 * 60_000);
 });

@@ -120,15 +120,18 @@ export function ollamaFault(status: number, text = ''): OllamaFault {
 export function turnFault(text: string, status?: number | null): OllamaFault | null {
   if (status) return ollamaFault(status);
   if (/connection error|ECONNREFUSED|ENOTFOUND|unable to connect|fetch failed/i.test(text)) return 'unreachable';
-  if (/\b40[13]\b|authentication_error|permission_error|invalid (api )?key|unauthori[sz]ed/i.test(text)) return 'key';
-  if (/\b402\b/.test(text)) return 'credits';
+  // Only the API's own status line: a 401 in a test count or a path is not about the server.
+  if (/API Error:?\s*40[13]\b|authentication_error|permission_error/i.test(text)) return 'key';
+  if (/API Error:?\s*402\b/i.test(text)) return 'credits';
   if (/model ['"]?[^'"\s]+['"]? not found|not_found_error/i.test(text)) return 'model';
   return null;
 }
 
-/** How long a 429 or an overloaded server holds the account (ms): the server's `Retry-After`, else 30 or 2 minutes. */
-export function holdMs(fault: 'limit' | 'busy', retryAfterSec?: number | null): number {
-  if (retryAfterSec && retryAfterSec > 0) return Math.min(retryAfterSec, 24 * 3600) * 1000;
+/**
+ * How long a 429 or an overloaded server holds the account (ms): 30 or 2 minutes. Claude Code does not pass the
+ * server's Retry-After on to the app.
+ */
+export function holdMs(fault: 'limit' | 'busy'): number {
   return fault === 'limit' ? 30 * 60_000 : 2 * 60_000;
 }
 

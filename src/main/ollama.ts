@@ -40,9 +40,13 @@ export async function probeOllama(url: string, key: string): Promise<OllamaProbe
   try {
     const ver = await call(url, key, '/api/version');
     const ids = parseTags(await call(url, key, '/api/tags')).slice(0, MAX_MODELS);
-    const shown = await Promise.all(ids.map(async (id) => {
-      try { return { id, ...parseShow(await call(url, key, '/api/show', { model: id })) }; } catch { return { id, tools: true, ctx: null }; }
-    }));
+    // A few at a time: a small server answers /api/show by reading each model's file.
+    const shown: { id: string; tools: boolean; ctx: number | null }[] = [];
+    for (let i = 0; i < ids.length; i += 6) {
+      shown.push(...await Promise.all(ids.slice(i, i + 6).map(async (id) => {
+        try { return { id, ...parseShow(await call(url, key, '/api/show', { model: id })) }; } catch { return { id, tools: true, ctx: null }; }
+      })));
+    }
     const models: OllamaModel[] = shown.filter((m) => m.tools).map((m) => ({ id: m.id, ctx: m.ctx }));
     const ctxNow = await call(url, key, '/api/ps').then(parsePsCtx, () => null);
     return { ok: true, server: { url, models, version: typeof ver?.version === 'string' ? ver.version : null, checkedAt: new Date().toISOString() }, ctxNow };

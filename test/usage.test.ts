@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accountWait, chooseAccount, freeAt, isExhausted, limitEnd, liveWindow, nextFreeAt, type RoutableAccount } from '../src/shared/usage';
+import { accountWait, chooseAccount, freeAt, isExhausted, limitEnd, liveWindow, nextFreeAt, runsModel, type RoutableAccount } from '../src/shared/usage';
 
 const now = Date.parse('2026-11-21T09:00:00Z');
 
@@ -119,4 +119,13 @@ test('usage: an Ollama server is picked only for a model it holds (T-0365)', () 
   assert.equal(chooseAccount([box, other], now, null, 'ollama', 'gpt-oss:20b')?.id, 'o2');
   assert.equal(chooseAccount([box], now, null, 'ollama', 'gpt-oss:20b'), null);
   assert.equal(chooseAccount([box, acc('c1', 0, 0)], now, null, 'claude', 'claude-opus-5-5')?.id, 'c1');
+});
+
+test('usage: a session stays on an Ollama server only while it holds the model, so a model it lacks moves it (T-0365)', () => {
+  const box = { provider: 'ollama' as const, ollama: { models: [{ id: 'qwen3-coder:30b', ctx: null }] } };
+  assert.equal(runsModel(box, 'qwen3-coder:30b'), true);
+  assert.equal(runsModel(box, 'gpt-oss:20b'), false);
+  assert.equal(runsModel({ provider: 'ollama' }, 'qwen3-coder:30b'), false);
+  assert.equal(runsModel({ provider: 'claude' }, 'claude-opus-5-5'), true);
+  assert.equal(runsModel(box, null), true);
 });

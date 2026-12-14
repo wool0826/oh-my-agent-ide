@@ -569,7 +569,9 @@ export class AgentSession {
         const isError = m.subtype !== 'success' || (m as any).is_error;
         let text = m.subtype === 'success' ? (m.result ?? '') : (m.errors ?? []).join('\n');
         // On an Ollama server, an error about the server says which and why; an overloaded one is held like a limit.
-        const fault = isError && this.onOllama ? turnFault(text, (m as any).api_error_status) : null;
+        // Not for a turn that was stopped or moved: its error is the stop's, not the server's.
+        const cutOff = this.interrupted || this.relocating || ABORTED.has((m as any).terminal_reason);
+        const fault = isError && !cutOff && this.onOllama ? turnFault(text, (m as any).api_error_status) : null;
         if (fault) {
           accounts.ollamaFailed(this.cfg.accountId, fault);
           if (fault !== 'busy' && fault !== 'limit') text = `${ollamaFaultText(fault, accounts.get(this.cfg.accountId)?.ollama?.url ?? '')}\n${text}`;
