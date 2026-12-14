@@ -50,7 +50,8 @@ export const refKey = (r: DecisionRef) => (r.url ? `u:${linkKey(r.url)}` : `p:${
 /**
  * A decision's refs: the ones its asker gave (`given`), then each option's from its description, then the
  * question's from `texts` (the question, its context, what the asker said just before). An option a given ref names
- * that the decision does not have makes it the question's. Once each, the first one kept, at most MAX_REFS.
+ * that the decision does not have makes it the question's. Once each for each option (two options may show one
+ * mock-up), and the question's only when no option has it; the first one kept, at most MAX_REFS.
  */
 export function decisionRefs(a: { given?: readonly DecisionRef[] | null; options: readonly DecisionOption[]; texts: readonly (string | null | undefined)[] }): DecisionRef[] {
   const labels = new Set(a.options.map((o) => o.label));
@@ -65,7 +66,9 @@ export function decisionRefs(a: { given?: readonly DecisionRef[] | null; options
   for (const r of all) {
     if (!r.url && !r.path) continue;
     const key = refKey(r);
-    if (seen.has(key)) continue;
+    const own = `${r.option ?? ''}\n${key}`;
+    if (seen.has(own) || (!r.option && seen.has(key))) continue;
+    seen.add(own);
     seen.add(key);
     const { option, ...rest } = r;
     out.push(option ? { ...rest, option } : rest);

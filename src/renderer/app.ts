@@ -930,12 +930,16 @@ export async function act(el: HTMLElement, e: Event) {
       break;
     }
     case 'answer': {
-      // The viewer's button answers with the option it shows, and the viewer closes (T-0366).
-      if (el.closest('#dlg')) closeShot();
-      if (el.closest('[data-dec]')) ui.decAnswered = { id, at: Date.now() };
-      el.closest('.dec')?.querySelectorAll('button').forEach((b) => ((b as HTMLButtonElement).disabled = true));
+      // The viewer's button answers for its card (T-0366): the card's buttons go off as if pressed there, and the
+      // viewer closes once the answer is taken.
+      const inDlg = !!el.closest('#dlg');
+      const cards = inDlg ? [...document.querySelectorAll<HTMLElement>(`#dec-${CSS.escape(id)}, #wdec-${CSS.escape(id)}`), el] : [el.closest<HTMLElement>('.dec')];
+      if (el.closest('[data-dec]') || (inDlg && document.querySelector(`[data-dec="${CSS.escape(id)}"]`))) ui.decAnswered = { id, at: Date.now() };
+      for (const c of cards) (c?.matches('button') ? [c] : [...c?.querySelectorAll('button') ?? []]).forEach((b) => ((b as HTMLButtonElement).disabled = true));
       const r = await tryCall('decision:answer', id, el.dataset.val);
+      if (r.ok && inDlg) closeShot();
       if (!r.ok) {
+        (el as HTMLButtonElement).disabled = false;
         toast(r.error, true);
         // The card is drawn again with its buttons on: its html is what the trays last drew, so they forget it (T-0323).
         if (ui.decAnswered?.id === id) ui.decAnswered = null;

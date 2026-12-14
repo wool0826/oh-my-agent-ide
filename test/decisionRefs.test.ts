@@ -31,6 +31,11 @@ test('decisionRefs: an option description\'s refs are that option\'s, and win ov
   assert.deepEqual(refs, [{ url: ART, option: 'A' }, { path: 'C:\\w\\b.png', option: 'B' }, { path: 'C:\\w\\notes.md' }]);
 });
 
+test('decisionRefs: two options may share one mock-up, and the question then does not list it again', () => {
+  const refs = decisionRefs({ options: [{ label: 'A', description: ART }, { label: 'B', description: `${ART} too` }], texts: [ART] });
+  assert.deepEqual(refs, [{ url: ART, option: 'A' }, { url: ART, option: 'B' }]);
+});
+
 test('decisionRefs: given refs come first; one for an option the decision lacks is the question\'s', () => {
   const given = [toRef(ART, 'Mock-ups', 'Z'), toRef('C:\\w\\a.png', null, 'A')].filter((r): r is DecisionRef => !!r);
   const refs = decisionRefs({ given, options: [{ label: 'A' }, { label: 'B' }], texts: [`${ART}#top`] });

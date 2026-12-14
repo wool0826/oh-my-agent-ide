@@ -177,12 +177,14 @@ export function openShot(el: HTMLElement) {
 export function openOptionShots(d: Decision, option: string) {
   const root = $('#dlg');
   if (!root.hidden && !shotOpen()) return;
-  items = optionPictures(d.refs, d.options).map((p) => {
+  const list: Item[] = optionPictures(d.refs, d.options).map((p) => {
     const shot = shotOf(p.path);
     return { shot, set: { screen: shot.screen, shots: [shot], roles: [], axes: {} }, opt: { dec: d.id, option: p.option, url: p.url } };
   });
-  at = items.findIndex((x) => x.opt?.option === option);
-  if (at < 0) return;
+  const i = list.findIndex((x) => x.opt?.option === option);
+  if (i < 0) return;
+  items = list;
+  at = i;
   if (!shotOpen()) layerOpen('shot');
   root.dataset.key = 'shot';
   root.classList.add('opening');
