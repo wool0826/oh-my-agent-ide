@@ -727,4 +727,14 @@ flow('the Changes tab marks files as seen, folds them, steps through them by key
     assert.deepEqual([s.tasks[0].workerId, s.workers[0].accountId], [wid, 'b']);
     await app.until(moved(wid), 'the move in the Worker log');
   });
+
+  // T-0365: an Ollama server is an account of its own provider; a task on one of its models runs there, never on Claude.
+  const ollama = (id, label, models) => acc(id, label, null, { kind: 'login', provider: 'ollama', usageSource: null, usageUpdatedAt: null, ollama: { url: 'http://127.0.0.1:9', models: models.map((m) => ({ id: m, ctx: 131072 })), version: '0.40.21', checkedAt: at(-1) } });
+  flow('a task on an Ollama model runs on the Ollama server that holds it, and the model is on the model list', { settings: { workerModel: 'qwen3-coder:30b', accounts: [acc('a', 'TEAM-A', 10), ollama('o', 'GPU box', ['gpt-oss:20b']), ollama('p', 'Big box', ['qwen3-coder:30b'])] } }, async (app) => {
+    const list = await app.evaluate("return (await window.ide.call('models:list', 'cached')).models.filter((m) => m.provider === 'ollama').map((m) => m.id).sort();");
+    assert.deepEqual(list, ['gpt-oss:20b', 'qwen3-coder:30b']);
+    await app.say('@fake task - Local job');
+    const s = await app.until(done, 'the task done');
+    assert.deepEqual([s.workers[0].model, s.workers[0].accountId], ['qwen3-coder:30b', 'p']);
+  });
 }

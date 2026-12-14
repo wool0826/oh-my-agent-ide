@@ -1334,6 +1334,7 @@ body.swipe-drag, body.swipe-drag * { user-select: none; -webkit-user-select: non
 .srow .sval { min-width: 0; max-width: 320px; font-size: var(--fs-caption); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .srow .sval.muted { color: var(--text-tertiary); }
 .srow .sval.bad { color: var(--warning-text); }
+.srow .sval.err { color: var(--danger-text); white-space: normal; }
 /* Settings › Voice: the model with its state or download, and the words as chips (the work's own ones greyed). */
 .srow .vmodel { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-8); flex: 0 1 280px; min-width: 0; }
 .vmodel > .vbar { flex: 1 1 60px; }
@@ -1375,6 +1376,7 @@ body.swipe-drag, body.swipe-drag * { user-select: none; -webkit-user-select: non
 .plan-badge { flex: none; font-size: var(--fs-caption2); font-weight: 600; padding: 1px var(--space-8); border-radius: var(--radius-full); background: var(--accent-soft); color: var(--accent-text); }
 .plan-badge.chatgpt { background: var(--success-soft); color: var(--success-text); text-transform: capitalize; }
 .plan-badge.enterprise { background: var(--review-soft); color: var(--review-text); }
+.plan-badge.ollama { background: var(--neutral-soft); color: var(--text-secondary); }
 .acc-kind { font-size: var(--fs-caption); color: var(--text-secondary); }
 .acc-main .warn { font-size: var(--fs-caption); color: var(--warning-text); overflow-wrap: anywhere; }
 .acc-state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); margin-top: var(--space-2); }
@@ -1393,6 +1395,7 @@ body.swipe-drag, body.swipe-drag * { user-select: none; -webkit-user-select: non
 .acc-edit .inp { width: 180px; height: var(--control-md); }
 .acc-meters { flex: 1 1 220px; display: grid; grid-template-columns: 22px minmax(0, 1fr) 36px; align-items: center; column-gap: var(--space-8); row-gap: var(--space-6); font-size: var(--fs-caption2); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .acc-meters .meter { height: 5px; }
+.acc-meters .acc-ollama-n { grid-column: 1 / -1; }
 .mv { text-align: right; }
 .mv.hot { color: var(--danger-text); font-weight: 600; }
 .acc-ctl { flex: none; display: flex; align-items: center; gap: var(--space-12); margin-left: auto; }

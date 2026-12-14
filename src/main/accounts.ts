@@ -6,17 +6,19 @@ import { log } from './log';
 import { nowIso, uid } from './util';
 import { t } from './i18n';
 import { pinWait, type PinWait } from '../shared/accountPin';
-import { accountWait, chooseAccount, clampUsageMins, isExhausted, limitEnd, liveWindow, nextFreeAtFor, type AccountWait, type UsageClock } from '../shared/usage';
+import { accountWait, chooseAccount, clampUsageMins, isExhausted, limitEnd, liveWindow, nextFreeAtFor, runsModel, type AccountWait, type UsageClock } from '../shared/usage';
 import { allPaused, isPaused, nextPauseEnd, pauseEnd, pauseFields, type AssignMode } from '../shared/accountPause';
 import { readUnifiedHeaders } from '../shared/usageHeaders';
 import { fallbackModel, isAccountWeek, limitFamily, modelBlocked, modelOnlyRejection, pruneModelLimits } from '../shared/modelLimit';
 import { providerOf } from '../shared/models';
-import { cachedModels } from './models';
+import { cachedModels, setOllamaRefresh } from './models';
 import { leaveEarly, nearLimit } from '../shared/usageForecast';
 import { addSample } from '../shared/usagePace';
 import { MAX_ACCOUNTS, type AccountPlan, type AccountView, type Provider, type UsageWindow } from '../shared/types';
 import { codexClient } from './codex/client';
 import { limitWindows, type CodexRateLimits } from '../shared/codexEvents';
+import { probeOllama } from './ollama';
+import { holdMs, normalizeOllamaUrl, ollamaEnv, type OllamaFault } from '../shared/ollama';
 
 const USAGE_URL = 'https://api.anthropic.com/api/oauth/usage';
 const MESSAGES_URL = 'https://api.anthropic.com/v1/messages';
@@ -59,6 +61,7 @@ class Accounts extends EventEmitter {
       usageUpdatedAt: a.usageUpdatedAt, usageSource: a.usageSource, pace: a.pace ?? null, usageBackoffUntil: a.usageBackoffUntil ?? null,
       limited: this.isLimited(a), limitedUntil: this.isLimited(a) ? a.limitedUntil : null, lastError: a.lastError,
       paused: isPaused(a), pausedUntil: pauseEnd(a) !== null ? a.pausedUntil : null,
+      ...(a.provider === 'ollama' ? { ollama: a.ollama ?? null } : {}),
     }));
   }
 
@@ -111,6 +114,86 @@ class Accounts extends EventEmitter {
     this.emit('changed');
     void this.refreshCodex();
     return acc.id;
+  }
+
+  /**
+   * Register an Ollama server (T-0365) after checking it: it must answer and offer a model that can call tools. The
+   * API key (ollama.com, or a server behind one) is optional and kept encrypted. Several servers can be registered.
+   */
+  async addOllama(label: string, url: string, key: string) {
+    const s = loadSettings();
+    if (s.accounts.length >= MAX_ACCOUNTS) throw new Error(t('acc.err.max', { n: MAX_ACCOUNTS }));
+    const norm = normalizeOllamaUrl(url);
+    if (norm && s.accounts.some((a) => a.provider === 'ollama' && a.ollama?.url === norm)) throw new Error(t('acc.err.ollamaDup'));
+    const server = await this.checkOllama(url, key);
+    const n = s.accounts.filter((a) => a.provider === 'ollama').length;
+    const acc: StoredAccount = {
+      id: uid(), label: label.trim() || `Ollama${n ? ` ${n + 1}` : ''}`,
+      kind: 'login', plan: 'team', provider: 'ollama', tokenEnc: key.trim() ? encryptToken(key.trim()) : '', ollama: server,
+      fiveHour: { utilization: null, resetsAt: null }, sevenDay: { utilization: null, resetsAt: null },
+      usageUpdatedAt: null, usageSource: null, limitedUntil: null, lastAssignedAt: null, lastError: null, usageBackoffUntil: null,
+      paused: false, pausedUntil: null,
+    };
+    s.accounts.push(acc);
+    saveSettings();
+    this.emit('changed');
+    return acc.id;
+  }
+
+  /**
+   * Check an Ollama server by address (the add form) or by account (`id`, with its saved key): its version, model count
+   * and the context of a model loaded now. A failure throws the reason; an account keeps it as its error.
+   */
+  async testOllama(target: { id: string } | { url: string; key: string }) {
+    const a = 'id' in target ? this.get(target.id) : null;
+    if ('id' in target && (!a || a.provider !== 'ollama' || !a.ollama)) throw new Error(t('acc.err.ollamaGone'));
+    const url = a ? a.ollama!.url : (target as { url: string }).url;
+    const key = a ? (a.tokenEnc ? decryptToken(a.tokenEnc) : '') : (target as { key: string }).key;
+    const norm = normalizeOllamaUrl(url);
+    if (!norm) throw new Error(t('acc.err.ollamaUrl'));
+    const r = await probeOllama(norm, key.trim());
+    if (a) this.applyOllama(a, r.ok ? { server: r.server } : { fault: r.fault });
+    if (!r.ok) throw new Error(ollamaFaultText(r.fault, norm));
+    return { url: norm, version: r.server.version, models: r.server.models.length, ctxNow: r.ctxNow };
+  }
+
+  private async checkOllama(url: string, key: string) {
+    const norm = normalizeOllamaUrl(url);
+    if (!norm) throw new Error(t('acc.err.ollamaUrl'));
+    const r = await probeOllama(norm, key.trim());
+    if (!r.ok) throw new Error(ollamaFaultText(r.fault, norm));
+    if (!r.server.models.length) throw new Error(t('acc.err.ollamaNoModel'));
+    return r.server;
+  }
+
+  /** What the last check of an Ollama account found: the server's models, or why it failed (kept as the account's error). */
+  private applyOllama(a: StoredAccount, r: { server: NonNullable<StoredAccount['ollama']> } | { fault: OllamaFault }) {
+    const before = JSON.stringify([a.ollama?.models, a.ollama?.version, a.lastError]);
+    if ('server' in r) { a.ollama = r.server; a.lastError = null; } else a.lastError = ollamaFaultText(r.fault, a.ollama?.url ?? '');
+    // Every check stamps the time; the file is written and the window told only when something else changed.
+    if (JSON.stringify([a.ollama?.models, a.ollama?.version, a.lastError]) === before) return;
+    saveSettings();
+    this.emit('changed');
+  }
+
+  /** Read every Ollama server's models again when the last check is older than `maxAgeMs`. */
+  async refreshOllama(maxAgeMs = 0) {
+    const due = this.list().filter((a) => a.provider === 'ollama' && a.ollama && (!a.ollama.checkedAt || Date.now() - Date.parse(a.ollama.checkedAt) >= maxAgeMs));
+    await Promise.all(due.map(async (a) => {
+      const r = await probeOllama(a.ollama!.url, a.tokenEnc ? decryptToken(a.tokenEnc) : '');
+      this.applyOllama(a, r.ok ? { server: r.server } : { fault: r.fault });
+    }));
+  }
+
+  /**
+   * A turn on an Ollama server failed for a reason about the server: keep it as the account's error, and hold the
+   * account for a while when the server said to wait (429) or was overloaded (502, 503), so work goes elsewhere or waits.
+   */
+  ollamaFailed(id: string | null, fault: OllamaFault) {
+    const a = this.get(id);
+    if (!a || a.provider !== 'ollama') return;
+    if (fault === 'limit' || fault === 'busy') this.markLimited(a.id, Date.now() + holdMs(fault));
+    this.applyOllama(a, { fault });
   }
 
   /** The ChatGPT account, if one is registered. */
@@ -238,8 +321,11 @@ class Accounts extends EventEmitter {
     this.emit('changed');
   }
 
-  /** Environment for a Claude Code process. Login accounts use the existing login as is. */
-  env(id: string | null): NodeJS.ProcessEnv {
+  /**
+   * Environment for a Claude Code process. Login accounts use the existing login as is; an Ollama account points
+   * Claude Code at its server for `model` (shared/ollama.ts).
+   */
+  env(id: string | null, model?: string): NodeJS.ProcessEnv {
     // Launched from a Claude Code terminal, that session's variables leak in. Strip them so child sessions don't think they are nested.
     const env: NodeJS.ProcessEnv = {};
     for (const [k, v] of Object.entries(process.env)) {
@@ -249,6 +335,10 @@ class Accounts extends EventEmitter {
     }
     env.CLAUDE_AGENT_SDK_CLIENT_APP = 'oh-my-agent-ide/0.6.2';
     const a = this.get(id);
+    if (a?.provider === 'ollama' && a.ollama) {
+      const m = model ?? a.ollama.models[0]?.id ?? '';
+      return { ...env, ...ollamaEnv(a.ollama.url, a.tokenEnc ? decryptToken(a.tokenEnc) : '', m) };
+    }
     if (a?.kind === 'token') env.CLAUDE_CODE_OAUTH_TOKEN = decryptToken(a.tokenEnc);
     return env;
   }
@@ -261,7 +351,7 @@ class Accounts extends EventEmitter {
   /** The account exists, no limit is holding it (nor `model`'s own), and it is not switched off. */
   isFree(id: string | null, model?: string | null) {
     const a = this.get(id);
-    return !!a && !this.isLimited(a) && !isPaused(a) && !modelBlocked(a.modelLimits, model);
+    return !!a && !this.isLimited(a) && !isPaused(a) && !modelBlocked(a.modelLimits, model) && runsModel(a, model);
   }
 
   /**
@@ -522,7 +612,8 @@ class Accounts extends EventEmitter {
     this.emit('changed');
     this.round = (async () => {
       try {
-        await Promise.all([this.refresh(), this.refreshCodex()]);
+        // Ollama servers at most every 10 minutes: their model lists rarely change, and a failed turn reads them anyway.
+        await Promise.all([this.refresh(), this.refreshCodex(), fakeMode() ? null : this.refreshOllama(10 * 60_000)]);
       } finally {
         this.clock.checkedAt = nowIso();
         this.clock.running = false;
@@ -554,4 +645,10 @@ class Accounts extends EventEmitter {
   }
 }
 
+/** Why an Ollama server failed, for the user. */
+export function ollamaFaultText(fault: OllamaFault, url: string) {
+  return t(`acc.err.ollama.${fault}`, { url });
+}
+
 export const accounts = new Accounts();
+setOllamaRefresh((maxAgeMs) => accounts.refreshOllama(maxAgeMs));

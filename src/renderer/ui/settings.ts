@@ -32,6 +32,7 @@ import { badge, editorsFound, loadEditors, terminalName } from './openWith';
 import { cleanVoiceBy, cleanVoiceLang, cleanVoiceMode } from '../../shared/voice';
 import { RELAY_WHEN, cleanRelayWhen } from '../../shared/shellRelay';
 import { loadVoicePane, voicePane } from './voiceSettings';
+import { ollamaAddButton, ollamaAddRows, ollamaKind, ollamaMeta, syncOllamaRows } from './ollama';
 
 /** Apply the UI font and text size as CSS variables. Also used for the live preview in Settings. */
 export { applyTheme } from './themes';
@@ -275,16 +276,17 @@ export function initials(label: string) {
 
 export function accountCard(a: AccountView, i: number) {
   const gpt = a.provider === 'chatgpt';
-  const kind = gpt ? t('acc.kindChatgpt') : a.kind === 'login' ? t('acc.kindLogin') : t('acc.kindToken');
-  const plan = gpt ? (a.planLabel || 'ChatGPT') : a.plan === 'enterprise' ? 'Enterprise' : 'Team';
+  const oll = a.provider === 'ollama';
+  const kind = oll ? ollamaKind(a) : gpt ? t('acc.kindChatgpt') : a.kind === 'login' ? t('acc.kindLogin') : t('acc.kindToken');
+  const plan = oll ? 'Ollama' : gpt ? (a.planLabel || 'ChatGPT') : a.plan === 'enterprise' ? 'Enterprise' : 'Team';
   const renaming = ui.accRename === a.id;
   const name = renaming
     ? `<span class="acc-edit"><input class="inp" id="acc-rename" value="${esc(a.label)}" aria-label="${t('acc.name')}" data-id="${a.id}"><button class="btn btn-lg btn-primary" data-action="acc-rename-save" data-id="${a.id}">${t('save')}</button><button class="btn btn-lg" data-action="acc-rename-cancel">${t('cancel')}</button></span>`
-    : `<span class="acc-name"><b>${esc(a.label)}</b><span class="plan-badge ${gpt ? 'chatgpt' : a.plan}">${esc(plan)}</span></span>`;
+    : `<span class="acc-name"><b>${esc(a.label)}</b><span class="plan-badge ${oll ? 'ollama' : gpt ? 'chatgpt' : a.plan}">${esc(plan)}</span></span>`;
   const menu = ui.accMenu === a.id ? `<div class="menu" role="menu" aria-label="${t('acc.options')}">
       ${mrow({ label: t('acc.rename'), icon: 's-pencil', action: 'acc-rename', attrs: ` data-id="${a.id}"` })}
-      ${mrow({ label: t('acc.refresh'), icon: 's-refresh', action: 'acc-refresh' })}
-      ${gpt ? '' : `${MENU_SEP}<span class="menu-h">${t('acc.plan')}</span>
+      ${oll ? mrow({ label: t('acc.ollamaTest'), icon: 's-bolt', action: 'acc-ollama-check', attrs: ` data-id="${a.id}"` }) : mrow({ label: t('acc.refresh'), icon: 's-refresh', action: 'acc-refresh' })}
+      ${gpt || oll ? '' : `${MENU_SEP}<span class="menu-h">${t('acc.plan')}</span>
       ${PLAN_OPTS.map((o) => mrow({ label: o.label, badge: '<span class="mi"></span>', role: 'menuitemradio', checked: a.plan === o.value, action: 'acc-plan', attrs: ` data-id="${a.id}" data-v="${o.value}"` })).join('')}`}
       ${MENU_SEP}
       ${mrow({ label: t('acc.removeMenu'), icon: 's-trash', action: 'acc-remove', attrs: ` data-id="${a.id}"`, danger: true })}
@@ -297,7 +299,7 @@ export function accountCard(a: AccountView, i: number) {
   return `<div class="acc-card${renaming ? ' editing' : ''}${off ? ' off' : ''}${lim ? ' lim' : ''}">
     <span class="avatar" style="background:${AVATAR[i % AVATAR.length]}">${esc(initials(a.label))}</span>
     <span class="acc-main">${name}<span class="acc-kind">${kind}</span>${accountState(a)}</span>
-    <span class="acc-meters">${usageWindows(a).map((w) => meter(w.label, w.v)).join('')}</span>
+    <span class="acc-meters">${oll ? ollamaMeta(a) : usageWindows(a).map((w) => meter(w.label, w.v)).join('')}</span>
     <span class="acc-ctl">${assign}<span class="acc-more"><button class="btn btn-icon btn-lg" data-action="acc-menu" data-id="${a.id}" aria-haspopup="menu" aria-expanded="${ui.accMenu === a.id}" aria-label="${t('acc.options')}" data-tip="${t('acc.options')}">${sym('s-more')}</button>${menu}</span></span>
   </div>`;
 }
@@ -312,7 +314,8 @@ function accountState(a: AccountView) {
     pill = `<span class="pill" data-tone="danger">${esc(a.limitedUntil ? t('acc.limitUntil', { t: untilText(a.limitedUntil) }) : t('usage.limited'))}</span>`;
   } else if (a.lastError) {
     const code = /\b[45]\d\d\b/.exec(a.lastError)?.[0];
-    pill = `<span class="pill" data-tone="warning" tabindex="0" data-tip="${esc(a.lastError)}" data-tip-kind="warn" aria-label="${esc(`${t('acc.usageErr')}: ${a.lastError}`)}">${esc(code ? `${t('acc.usageErr')} · ${code}` : t('acc.usageErr'))}</span>`;
+    const what = t(a.provider === 'ollama' ? 'acc.ollamaErr' : 'acc.usageErr');
+    pill = `<span class="pill" data-tone="warning" tabindex="0" data-tip="${esc(a.lastError)}" data-tip-kind="warn" aria-label="${esc(`${what}: ${a.lastError}`)}">${esc(code ? `${what} · ${code}` : what)}</span>`;
   }
   return pill ? `<span class="acc-state">${pill}</span>` : '';
 }
@@ -324,7 +327,7 @@ export function removeDialog() {
   return `<div class="dlg-back" data-action="acc-remove-cancel"></div>
   <div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="dlg-t">
     ${dlgHead({ id: 'dlg-t', title: t('acc.removeTitle', { name: a.label }), lead: `<span class="avatar" style="background:${AVATAR[i % AVATAR.length]}">${esc(initials(a.label))}</span>` })}
-    <div class="pp-bd"><p>${a.provider === 'chatgpt' ? t('acc.removeChatgpt') : a.kind === 'login' ? t('acc.removeLogin') : t('acc.removeToken')}</p></div>
+    <div class="pp-bd"><p>${a.provider === 'ollama' ? t('acc.removeOllama') : a.provider === 'chatgpt' ? t('acc.removeChatgpt') : a.kind === 'login' ? t('acc.removeLogin') : t('acc.removeToken')}</p></div>
     <footer class="pp-ft dlg-btns"><button class="btn" data-action="acc-remove-cancel">${t('cancel')}</button><button class="btn btn-danger-fill" data-action="acc-remove-ok" data-id="${a.id}">${t('remove')}</button></footer>
   </div>`;
 }
@@ -374,10 +377,10 @@ export function settingsHtml() {
   const s = S!;
   const st = s.settings;
   const full = s.accounts.length >= MAX_ACCOUNTS;
-  const hasLogin = s.accounts.some((a) => a.kind === 'login' && a.provider !== 'chatgpt');
+  const hasLogin = s.accounts.some((a) => a.kind === 'login' && a.provider === 'claude');
   const hasChatgpt = s.accounts.some((a) => a.provider === 'chatgpt');
   // Ways to add an account that are still open: one login of this PC's Claude Code, one of its Codex.
-  const methods: Opt[] = [{ value: 'token', label: t('acc.methodToken') }, ...(hasLogin ? [] : [{ value: 'login', label: t('acc.methodLogin') }]), ...(hasChatgpt ? [] : [{ value: 'chatgpt', label: t('acc.methodChatgpt') }])];
+  const methods: Opt[] = [{ value: 'token', label: t('acc.methodToken') }, ...(hasLogin ? [] : [{ value: 'login', label: t('acc.methodLogin') }]), ...(hasChatgpt ? [] : [{ value: 'chatgpt', label: t('acc.methodChatgpt') }]), { value: 'ollama', label: t('acc.methodOllama') }];
   if (!methods.some((m) => m.value === ui.accKind)) ui.accKind = 'token';
   const pane = (id: Pane, body: string) => `<section class="pane" data-pane="${id}"${ui.pane === id ? '' : ' hidden'}><h2>${t(PANES.find((p) => p.id === id)!.key)}</h2>${body}</section>`;
   const row = (label: string, forId: string, control: string, cls = '') => `<div class="srow${cls ? ` ${cls}` : ''}"><label class="lbl" for="${forId}">${label}</label>${control}</div>`;
@@ -401,7 +404,8 @@ export function settingsHtml() {
       ${row(t('acc.name'), 'acc-label', `<input class="inp w" id="acc-label" placeholder="${t('acc.namePh')}">`)}
       ${row(t('acc.plan'), 'acc-plan', segc('acc-plan', 'team', PLAN_OPTS, t('acc.plan')), 'acc-plan-row')}
       ${row(t('acc.token'), 'acc-token', `<input class="inp w" id="acc-token" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false">`, 'acc-token-row')}
-      <div class="srow end"><button class="btn btn-lg btn-primary" data-action="acc-add" id="acc-add-btn">${t('acc.addToken')}</button><button class="btn btn-lg btn-primary" data-action="acc-add-login" id="acc-login-btn">${t('acc.addLogin')}</button><button class="btn btn-lg btn-primary" data-action="acc-add-chatgpt" id="acc-chatgpt-btn">${t('acc.addChatgpt')}</button></div>`, t('acc.add'))}`;
+      ${ollamaAddRows(row)}
+      <div class="srow end"><button class="btn btn-lg btn-primary" data-action="acc-add" id="acc-add-btn">${t('acc.addToken')}</button><button class="btn btn-lg btn-primary" data-action="acc-add-login" id="acc-login-btn">${t('acc.addLogin')}</button><button class="btn btn-lg btn-primary" data-action="acc-add-chatgpt" id="acc-chatgpt-btn">${t('acc.addChatgpt')}</button>${ollamaAddButton()}</div>`, t('acc.add'))}`;
 
   const general = `${grp(`<div id="pre-rows">${preflightRows()}</div>`, `${t('pre.title')}<button class="btn btn-icon btn-sm clear-x always" data-action="preflight-run" data-tip="${t('diff.refresh')}" aria-label="${t('diff.refresh')}"><svg><use href="#s-refresh"/></svg></button>`)}${grp(`
       ${row(t('set.language'), 'set-lang', segc('set-lang', st.language, [{ value: 'en', label: 'English' }, { value: 'ko', label: '한국어' }], t('set.language')))}
@@ -592,8 +596,9 @@ export function syncSlider(el: HTMLInputElement) {
 export function syncAccRows() {
   const kind = ($('#acc-kind') as HTMLInputElement | null)?.value ?? 'token';
   document.querySelectorAll<HTMLElement>('.acc-token-row').forEach((el) => { el.hidden = kind !== 'token'; });
-  // A ChatGPT account's plan comes from Codex.
-  document.querySelectorAll<HTMLElement>('.acc-plan-row').forEach((el) => { el.hidden = kind === 'chatgpt'; });
+  // A ChatGPT account's plan comes from Codex; an Ollama server has none.
+  document.querySelectorAll<HTMLElement>('.acc-plan-row').forEach((el) => { el.hidden = kind === 'chatgpt' || kind === 'ollama'; });
+  syncOllamaRows(kind);
   const show = (id: string, on: boolean) => { const el = document.getElementById(id); if (el) el.hidden = !on; };
   show('acc-add-btn', kind === 'token');
   show('acc-login-btn', kind === 'login');

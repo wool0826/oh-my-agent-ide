@@ -1,5 +1,6 @@
 // What the app needs on this computer before a task can succeed, checked at launch and shown in Settings (decision 131).
 import type { Key } from './i18n';
+import { providerOf } from './models';
 import { brief, type StatusField, type StatusItem } from './statusSummary';
 
 export type CheckId = 'git' | 'gh' | 'ghAuth' | 'account' | 'codex' | 'home';
@@ -30,7 +31,7 @@ export interface PreflightPlan {
 export function preflightPlan(s: { githubHost: string; models: readonly string[]; providers: readonly string[]; fake: boolean }): PreflightPlan {
   const company = s.githubHost.trim().toLowerCase();
   const hosts = ['github.com', ...(company && company !== 'github.com' ? [company] : [])];
-  const codex = !s.fake && (s.providers.includes('chatgpt') || s.models.some((m) => !!m && !/^claude/i.test(m)));
+  const codex = !s.fake && (s.providers.includes('chatgpt') || s.models.some((m) => !!m && providerOf(m) === 'chatgpt'));
   return { hosts, codex, account: !s.fake };
 }
 

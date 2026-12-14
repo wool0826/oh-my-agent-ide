@@ -2,6 +2,7 @@
 // Each attempt stops at a commit on its own branch; only the picked one is pushed and gets a PR.
 
 import type { Provider, Task } from './types';
+import { providerOf } from './models';
 
 /** Added to each attempt's instructions. */
 export const COMPARE_NOTE = [
@@ -22,7 +23,7 @@ export function compareModels(
   workerModel: string, designModel: string,
   models: readonly { id: string; provider: Provider }[], providers: readonly Provider[],
 ): [string, string] | null {
-  const own = models.find((m) => m.id === workerModel)?.provider ?? (/^claude/i.test(workerModel) ? 'claude' : 'chatgpt');
+  const own = models.find((m) => m.id === workerModel)?.provider ?? providerOf(workerModel);
   const usable = models.filter((m) => providers.includes(m.provider) && m.id !== workerModel);
   const other = usable.find((m) => m.provider !== own)?.id
     ?? (designModel && designModel !== workerModel ? designModel : undefined)

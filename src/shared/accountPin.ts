@@ -5,13 +5,16 @@ import type { AccountView, ModelInfo, Provider } from './types';
 import { isPaused, pauseEnd, type Pausable } from './accountPause';
 import { modelBlocked, ofFamily, type ModelLimits } from './modelLimit';
 import { modelLabel } from './models';
-import { isExhausted } from './usage';
+import { isExhausted, runsModel } from './usage';
+import type { OllamaServer } from './ollama';
 
 export interface NamedAccount {
   id: string;
   label: string;
   /** Unset on accounts saved before ChatGPT accounts existed: Claude. */
   provider?: Provider;
+  /** An Ollama account's server (T-0365): it runs only the models it holds. */
+  ollama?: Pick<OllamaServer, 'models'> | null;
 }
 
 const norm = (s: string) => s.trim().toLowerCase();
@@ -25,12 +28,13 @@ export function matchAccount<T extends NamedAccount>(list: readonly T[], name: s
 
 /**
  * Whether a task on `provider`'s model can be pinned to `name`: the account (ok), no account by that name
- * (`unknown`), or one whose agent cannot run that model (`provider`).
+ * (`unknown`), one whose agent cannot run that model (`provider`), or an Ollama server without `model` (`model`).
  */
-export function pinAccount<T extends NamedAccount>(list: readonly T[], name: string, provider: Provider): { ok: T } | { error: 'unknown' } | { error: 'provider'; account: T } {
+export function pinAccount<T extends NamedAccount>(list: readonly T[], name: string, provider: Provider, model?: string | null): { ok: T } | { error: 'unknown' } | { error: 'provider' | 'model'; account: T } {
   const a = matchAccount(list, name);
   if (!a) return { error: 'unknown' };
   if ((a.provider ?? 'claude') !== provider) return { error: 'provider', account: a };
+  if (!runsModel(a, model)) return { error: 'model', account: a };
   return { ok: a };
 }
 
@@ -64,7 +68,7 @@ export function knownModel(models: readonly ModelInfo[], id: string) {
   return !models.length || models.some((m) => m.id === id);
 }
 
-type ListedAccount =Pick<AccountView, 'id' | 'label' | 'provider' | 'fiveHour' | 'sevenDay' | 'limitedUntil' | 'paused' | 'pausedUntil'>;
+type ListedAccount = Pick<AccountView, 'id' | 'label' | 'provider' | 'fiveHour' | 'sevenDay' | 'limitedUntil' | 'paused' | 'pausedUntil'> & Partial<Pick<AccountView, 'ollama' | 'lastError'>>;
 
 /**
  * What the Dispatcher's list_accounts shows (T-0334): each account with its provider, whether it can take work now
@@ -90,9 +94,15 @@ export function accountListText(o: {
   };
   const lines = o.accounts.map((a) => {
     const ws = o.workers.filter((w) => w.status !== 'archived' && w.accountId === a.id).map((w) => `${w.id} (${w.status})`);
+    // An Ollama server has no usage windows: what it holds and whether its last check failed instead (T-0365).
+    if (a.provider === 'ollama') {
+      const held = (a.ollama?.models ?? []).map((m) => m.id).join(', ') || 'none';
+      return `- ${a.label} (ollama): ${state(a)}${a.lastError ? `; last check failed: ${a.lastError}` : ''}; models: ${held}; Workers: ${ws.join(', ') || 'none'}`;
+    }
     return `- ${a.label} (${a.provider}): ${state(a)}; usage 5h ${pct(a.fiveHour.utilization)}, 7d ${pct(a.sevenDay.utilization)}; Workers: ${ws.join(', ') || 'none'}`;
   });
-  const models = o.models.map((m) => `- ${m.id}: ${modelLabel(m.id, o.models)} (${m.provider ?? 'claude'})`);
+  const ctx = (m: ModelInfo) => (m.ctx ? `, context ${Math.round(m.ctx / 1000)}k` : '');
+  const models = o.models.map((m) => `- ${m.id}: ${modelLabel(m.id, o.models)} (${m.provider ?? 'claude'}${ctx(m)})`);
   return [
     `Accounts (create_task's account takes the label; case does not matter):`,
     lines.join('\n') || '- none registered',

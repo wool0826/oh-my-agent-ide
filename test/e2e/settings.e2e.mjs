@@ -3,7 +3,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { after } from 'node:test';
 import { flow } from './harness.mjs';
+import { startOllamaStub } from './ollama-stub.mjs';
 
 // Hours that hold the moment the flow runs (and pass midnight when they must), and hours that do not.
 const hhmm = (h) => `${String((h + 24) % 24).padStart(2, '0')}:00`;
@@ -721,5 +723,50 @@ flow('sleep when done is armed from the toolbar, counts down once no work is lef
     // A real scroll of the pane takes its button away, and the menu closes.
     await app.evaluate("document.querySelector('.spanes').scrollTop = 0; return 1;");
     await app.until(`!(${shown})`, 'the menu closed by the scroll');
+  });
+}
+
+// T-0365: an Ollama server is added from Settings › Accounts after a connection test; one that does not answer is not.
+{
+  const stub = await startOllamaStub({ key: 'k-1', loadedCtx: 4096 });
+  after(() => stub.close());
+  const fill = (id, v) => `const el = document.getElementById('${id}'); el.value = ${JSON.stringify(v)}; el.dispatchEvent(new Event('input', { bubbles: true })); return 1;`;
+  const res = "const el = document.getElementById('acc-ollama-res'); return el && el.textContent !== '…' && el.textContent;";
+
+  flow('an Ollama server is tested and added in Settings, its tool models join the model list, and its card shows them', {}, async (app) => {
+    await app.click('[data-action="open-settings"]');
+    await app.click('[data-action="pane"][data-id="accounts"]');
+    await app.click('button[data-segc="acc-kind"][data-v="ollama"]');
+    await app.until("const el = document.getElementById('acc-ollama-url'); return !!el && !el.closest('.srow').hidden && !document.getElementById('acc-ollama-btn').hidden && document.getElementById('acc-add-btn').hidden;", 'the Ollama rows');
+    await app.evaluate(fill('acc-ollama-url', stub.url));
+    await app.evaluate(fill('acc-ollama-key', 'wrong'));
+    await app.click('[data-action="acc-ollama-test"]');
+    assert.match(await app.until(res, 'the failed test'), /refused the API key/);
+    assert.equal(await app.evaluate("return document.getElementById('acc-ollama-res').classList.contains('err');"), true);
+    await app.evaluate(fill('acc-ollama-key', 'k-1'));
+    await app.click('[data-action="acc-ollama-test"]');
+    await app.until("return document.getElementById('acc-ollama-res').textContent === 'v0.40.21 · 1 model'", 'the passed test');
+    // A model loaded with a small context is a warning: Claude Code needs 64k.
+    assert.match(await app.evaluate("return document.getElementById('acc-ollama-warn')?.textContent ?? '';"), /Context 4096 · 64k or more needed/);
+    await app.evaluate(fill('acc-label', 'GPU box'));
+    await app.click('[data-action="acc-ollama-add"]');
+    await app.until("return [...document.querySelectorAll('.acc-card')].some((c) => c.innerText.includes('GPU box') && c.querySelector('.plan-badge.ollama') && c.innerText.includes('1 model'));", 'the Ollama card');
+    const s = await app.state();
+    const a = s.accounts.find((x) => x.label === 'GPU box');
+    assert.deepEqual([a.provider, a.ollama.url, a.ollama.models.map((m) => m.id)], ['ollama', stub.url, ['qwen3-coder:30b']]);
+    // The key stays in the main process.
+    assert.equal(JSON.stringify(s).includes('k-1'), false);
+    const models = await app.evaluate("return (await window.ide.call('models:list', 'cached')).models.filter((m) => m.provider === 'ollama').map((m) => m.id + ' ' + m.ctx);");
+    assert.deepEqual(models, ['qwen3-coder:30b 262144']);
+  });
+
+  flow('an Ollama server that does not answer is not added, and the form says why', {}, async (app) => {
+    await app.click('[data-action="open-settings"]');
+    await app.click('[data-action="pane"][data-id="accounts"]');
+    await app.click('button[data-segc="acc-kind"][data-v="ollama"]');
+    await app.evaluate(fill('acc-ollama-url', 'http://127.0.0.1:9'));
+    await app.click('[data-action="acc-ollama-add"]');
+    await app.until("return [...document.querySelectorAll('.toast')].some((x) => x.textContent.includes('No answer from http://127.0.0.1:9'));", 'the error toast');
+    assert.equal((await app.state()).accounts.length, 0);
   });
 }
