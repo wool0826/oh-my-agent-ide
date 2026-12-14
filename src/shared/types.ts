@@ -155,6 +155,9 @@ export interface Task {
   finishedAt: string | null;
   reviewSyncedAt: string | null;
   seenCommentIds: string[];
+  /** Anchors of the PR comments its Worker posted, and when it last read them with gh: never handed back to it (shared/prComments.ts). */
+  ownCommentRefs?: string[];
+  commentsReadAt?: string | null;
   /** Start this task only after that task's PR is merged. */
   afterTaskId?: string | null;
   /** Why a queued task waits: every Worker slot is taken (slot) or a usage limit holds every account (limit, or unset). */

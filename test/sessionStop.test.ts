@@ -173,3 +173,23 @@ test('without Stop, input queued behind a turn still follows it', () => {
   assert.equal(starts.length, 1);
   assert.equal(s.busy, true);
 });
+
+test('T-0364: a session tells its owner what a gh call that posted or read PR comments printed, once it went through', () => {
+  const seen: { use: { read: boolean; write: boolean }; output: string }[] = [];
+  const s = new AgentSession({ label: 'S', model: 'claude-opus-5-5', cwd: tmp, systemAppend: '', accountId: 'a1', resume: null }, {
+    onPrComments: (use, output) => seen.push({ use, output }),
+  });
+  s.start();
+  const call = (id: string, command: string) => ({
+    type: 'assistant', parent_tool_use_id: null,
+    message: { model: 'claude-opus-5-5', content: [{ type: 'tool_use', id, name: 'Bash', input: { command } }], usage: { input_tokens: 10, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, output_tokens: 5 } },
+  });
+  const done = (id: string, content: unknown, isError = false) => ({ type: 'user', parent_tool_use_id: null, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content, is_error: isError }] } });
+  feed(s, call('t1', 'gh pr comment 1 -b "Renamed"'));
+  feed(s, call('t2', 'npm test'));
+  feed(s, call('t3', 'gh api repos/o/r/pulls/1/comments'));
+  feed(s, done('t2', 'ok'));
+  feed(s, done('t1', 'https://github.com/o/r/pull/1#issuecomment-55'));
+  feed(s, done('t3', [{ type: 'text', text: 'rate limited' }], true));
+  assert.deepEqual(seen, [{ use: { read: false, write: true }, output: 'https://github.com/o/r/pull/1#issuecomment-55' }]);
+});

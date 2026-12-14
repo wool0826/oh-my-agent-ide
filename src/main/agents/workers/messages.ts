@@ -24,6 +24,7 @@ import { skillsWhere } from '../../skills';
 import { restoreWorker } from './archive';
 import { hasSlot, hold, startTask, waitForSlot } from './queue';
 import { checkpoint } from './results';
+import { WORKER_MARK, noteCommentUse, type GhCommentUse } from '../../../shared/prComments';
 
 /** A question from the Dispatcher, or a "!" result passed on: a note, not a follow-up, so it reopens no task. */
 const isNote = (msg: string) => msg.startsWith(QUESTION_TAG) || msg.startsWith(SHELL_RESULT_TAG);
@@ -186,8 +187,8 @@ export function post(m: WorkerManager, w: Worker, msg: string): 'sent' | 'slot' 
   return 'sent';
 }
 
-/** New review comments on a PR, its failed CI checks, or a conflict with its base. */
-export function sendReview(m: WorkerManager, task: Task, body: string, kind: FeedbackKind = 'review') {
+/** New review comments on a PR (`n` of them), its failed CI checks, or a conflict with its base. */
+export function sendReview(m: WorkerManager, task: Task, body: string, kind: FeedbackKind = 'review', n = 0) {
   const w = task.workerId ? store.worker(task.workerId) : null;
   if (!w) return;
   // The Worker is on another task: the turn that handled this would settle that one. It waits until that is settled.
@@ -195,18 +196,19 @@ export function sendReview(m: WorkerManager, task: Task, body: string, kind: Fee
   if (other && other.id !== task.id) {
     const list = m.feedback.get(w.id) ?? [];
     if (list.some((f) => f.taskId === task.id && f.kind === kind && f.body === body)) return;
-    m.feedback.set(w.id, [...list, { taskId: task.id, body, kind }]);
+    m.feedback.set(w.id, [...list, { taskId: task.id, body, kind, n }]);
     store.log(w.id, 'event', t('log.feedbackHeld', { id: task.id, other: other.id }));
     return store.changed();
   }
   if (w.status === 'archived') {
     void restoreWorker(m, w).then((err) => {
-      if (err === null) m.sendReview(task, body, kind);
+      if (err === null) m.sendReview(task, body, kind, n);
       else store.pushUpdate(`${w.id} could not get its worktree back, so the ${kind === 'ci' ? 'CI failure' : kind === 'conflict' ? 'merge conflict' : 'review comments'} on ${task.id} "${task.title}" (${task.prUrl}) did not reach it.`, true);
     });
     return;
   }
-  (kind === 'ci' ? m.ciFixing : m.reviewing).add(task.id);
+  if (kind === 'ci') m.ciFixing.add(task.id);
+  else m.reviewing.set(task.id, (m.reviewing.get(task.id) ?? 0) + (kind === 'review' ? n : 0));
   // The app's own feedback: what the turn makes of it is the Dispatcher's to hear.
   m.direct.delete(w.id);
   store.log(w.id, 'event', t(kind === 'ci' ? 'log.ciFix' : kind === 'conflict' ? 'log.conflictFix' : 'log.review'));
@@ -217,7 +219,7 @@ export function sendReview(m: WorkerManager, task: Task, body: string, kind: Fee
     ? `[Merge conflict] ${task.prUrl} conflicts with its base branch and cannot be merged. Resolve it on the same branch (${task.branch}) and report what you resolved.\n${steps}\n\n${body}`
     : kind === 'ci'
     ? `[CI failure] Checks failed on ${task.prUrl}. Fix them on the same branch (${task.branch}), push, and report what you changed. If a failure does not come from this branch (a flaky test, CI setup, a missing secret), do not change unrelated code; say so in the report.\n${steps}\n\n${body}`
-    : `[Review comments] New comments on ${task.prUrl}. Address them on the same branch (${task.branch}), push, and report what you changed. If you leave a comment unaddressed, say why in the report.\n${steps}\n\n${body}`;
+    : `[Review comments] New comments on ${task.prUrl}. Address them on the same branch (${task.branch}), push, and report what you changed. If you leave a comment unaddressed, say why in the report. A reply you post on the PR ends with the line \`${WORKER_MARK}\`.\n${steps}\n\n${body}`;
   if (!hasSlot(m, w)) return waitForSlot(m, w, task, msg);
   task.status = 'running';
   task.updatedAt = nowIso();
@@ -228,6 +230,17 @@ export function sendReview(m: WorkerManager, task: Task, body: string, kind: Fee
     return hold(m, w, msg);
   }
   deliver(m, w, s, [msg], task);
+}
+
+/**
+ * The Worker read or posted PR comments with gh in a turn on its task: what it posted, and what was written before it
+ * read them, is never handed back to it as a review comment (shared/prComments.ts, T-0364).
+ */
+export function notePrComments(m: WorkerManager, w: Worker, use: GhCommentUse, output: string) {
+  const task = m.currentTask(w);
+  if (!task) return;
+  noteCommentUse(task, use, output, nowIso());
+  store.changed();
 }
 
 /**
@@ -246,7 +259,7 @@ export function sendFeedback(m: WorkerManager) {
     const task = store.task(first);
     // Merged, closed or cancelled meanwhile: nothing is left to fix.
     if (task?.status !== 'pr_open') continue;
-    for (const f of list) if (f.taskId === first) m.sendReview(task, f.body, f.kind);
+    for (const f of list) if (f.taskId === first) m.sendReview(task, f.body, f.kind, f.n);
   }
 }
 
