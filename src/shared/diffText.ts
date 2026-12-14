@@ -74,6 +74,8 @@ export function parseDiffText(text: string): DiffFile[] {
       if (a === '/dev/null') f.status = 'A'; else f.old = cleanPath(a);
       if (b === '/dev/null') { f.status = 'D'; f.path = f.old; } else f.path = cleanPath(b);
       i++;
+      // Lines under the pair are the file's even without a hunk header (a block written by hand).
+      open = true;
       continue;
     }
     if (l.startsWith('@@')) {

@@ -74,6 +74,17 @@ test('diffText: a hunk written by hand with wrong or no counts keeps all its lin
   assert.ok(hasLineNumbers(a.patch));
 });
 
+test('diffText: lines under a ---/+++ pair with no hunk header are the file\'s, without line numbers', () => {
+  const [f] = parseDiffText('--- a/x.ts\n+++ b/x.ts\n-old\n+new\n same\n');
+  assert.deepEqual([f.path, f.added, f.removed, f.patch], ['x.ts', 1, 1, '-old\n+new\n same']);
+  assert.ok(!hasLineNumbers(f.patch));
+});
+
+test('diffText: a change of mode only is a file with no lines', () => {
+  const files = parseDiffText('diff --git a/run.sh b/run.sh\nold mode 100644\nnew mode 100755\ndiff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-x\n+y\n');
+  assert.deepEqual(files.map((f) => [f.path, f.added, f.removed, f.patch.length > 0]), [['run.sh', 0, 0, false], ['a.ts', 1, 1, true]]);
+});
+
 test('diffText: patch lines with no header are one file; a mail before git headers is not', () => {
   assert.deepEqual(parseDiffText('-old\n+new\n').map((f) => [f.path, f.added, f.removed]), [['', 1, 1]]);
   const mail = 'Subject: [PATCH] Fix\n\n- one\n- two\n---\n x.ts | 2 +-\n\ndiff --git a/x.ts b/x.ts\n--- a/x.ts\n+++ b/x.ts\n@@ -1 +1 @@\n-a\n+b\n-- \n2.43.0\n';

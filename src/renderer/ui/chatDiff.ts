@@ -21,13 +21,23 @@ const cardId = (key: string, path: string) => `${key}\n${path}`;
 const fileId = (key: string, path: string, file: number) => `${key}\n${path}\n${file}`;
 const at = (key: string, path: string) => `data-key="${esc(key)}" data-path="${esc(path)}"`;
 
-function load(path: string) {
-  if (reads.has(path)) return;
-  reads.set(path, 'loading');
-  void call<DiffRead>('files:diff', path).catch((): DiffRead => ({ state: 'none' })).then((v) => {
+/**
+ * Reads a patch from main and draws its cards again. `again`: read it anew although it was read (a card opening it,
+ * as a Worker may have written it since). A read that failed is not kept, so the next draw asks again.
+ */
+function load(path: string, again = false) {
+  if (reads.has(path) && !again) return;
+  if (!reads.has(path)) reads.set(path, 'loading');
+  void call<DiffRead>('files:diff', path).then((v) => {
     reads.set(path, v ?? { state: 'none' });
     redraw(path);
-  });
+  }, () => { if (reads.get(path) === 'loading') reads.delete(path); });
+}
+
+/** A file's lines that only read; numbered only when its hunks give numbers. */
+function rowsHtml(f: DiffFile) {
+  const lines = numberedLines(f.patch);
+  return readRows(hasLineNumbers(f.patch) ? lines : lines.map((l) => ({ ...l, old: null, new: null })), f.path || 'x.diff');
 }
 
 const filesOf = (path: string): DiffFile[] | null => {
@@ -61,7 +71,7 @@ function fileHtml(key: string, path: string, f: DiffFile, i: number) {
   if (open) {
     if (!f.patch) body = binaryHtml();
     else if (bigFile(f) && !bigs.has(id)) body = bigHtml(f.bytes ?? f.patch.length, `data-action="cdiff-big" ${at(key, path)} data-i="${i}"`);
-    else body = `<div class="df-b u">${readRows(numberedLines(f.patch), f.path)}</div>`;
+    else body = `<div class="df-b u">${rowsHtml(f)}</div>`;
   }
   return `<section class="df${open ? ' open' : ''}"><div class="df-h">${foldHtml(f, open, attrs)}${counts(f)}</div>${body}</section>`;
 }
@@ -81,11 +91,20 @@ export function diffStacksHtml(key: string, paths: string[]) {
   return paths.filter(isDiffPath).map((p) => `<div class="cdiff" ${at(key, p)}>${stackInner(key, p)}</div>`).join('');
 }
 
-/** Draws a patch's companions and files again in every card that shows it (or in one card). */
-function redraw(path: string, key?: string) {
+/**
+ * Draws a patch's companions and files again in every card that shows it (or in one card). A control of theirs that
+ * had the focus (or `keep`, the one just pressed) hands it to the same control drawn anew; a control that is gone (a
+ * drawn big file's Expand, a shown "+N" row) leaves it.
+ */
+function redraw(path: string, key?: string, keep?: HTMLElement) {
+  const was = keep ?? (document.activeElement instanceof HTMLElement && document.activeElement.closest('.dsum, .cdiff') ? document.activeElement : null);
   const sel = (cls: string) => `.${cls}[data-path="${CSS.escape(path)}"]${key === undefined ? '' : `[data-key="${CSS.escape(key)}"]`}`;
   for (const el of document.querySelectorAll<HTMLElement>(sel('dsum'))) el.innerHTML = sumInner(el.dataset.key ?? '', path);
   for (const el of document.querySelectorAll<HTMLElement>(sel('cdiff'))) el.innerHTML = stackInner(el.dataset.key ?? '', path);
+  const d = was?.dataset;
+  if (!d?.action || was!.isConnected || d.path !== path) return;
+  const i = d.i === undefined ? '' : `[data-i="${CSS.escape(d.i)}"]`;
+  document.querySelector<HTMLElement>(`[data-action="${CSS.escape(d.action)}"][data-key="${CSS.escape(d.key ?? '')}"][data-path="${CSS.escape(path)}"]${i}`)?.focus();
 }
 
 /** The card's controls: open or close the patch, fold a file, draw a big file, show every file. */
@@ -93,16 +112,15 @@ export function diffAction(a: string, el: HTMLElement) {
   const key = el.dataset.key ?? '', path = el.dataset.path ?? '';
   const card = cardId(key, path);
   const i = Number(el.dataset.i);
-  if (a === 'cdiff') { if (shown.has(card)) shown.delete(card); else shown.add(card); }
+  if (a === 'cdiff') {
+    if (shown.has(card)) shown.delete(card);
+    else { shown.add(card); load(path, true); }
+  }
   else if (a === 'cdiff-file') folds.set(fileId(key, path, i), !(folds.get(fileId(key, path, i)) ?? i === 0));
   else if (a === 'cdiff-big') bigs.add(fileId(key, path, i));
   else if (a === 'cdiff-all') every.add(card);
   else return;
-  const focus = a === 'cdiff-all' ? null : `[data-action="${a}"]${a === 'cdiff' ? '' : `[data-i="${i}"]`}`;
-  const box = el.closest('.rsec, .attach') ?? document;
-  redraw(path, key);
-  // The pressed button was drawn again: the focus goes to the new one (a drawn big file has none, nor a shown "+N").
-  if (focus) box.querySelector<HTMLElement>(`${focus}[data-key="${CSS.escape(key)}"][data-path="${CSS.escape(path)}"]`)?.focus();
+  redraw(path, key, el);
 }
 
 /* ---------- a ```diff block in a message ---------- */
@@ -128,9 +146,7 @@ export function diffCodeBody(code: string): string | null {
   if (!files.length) return null;
   const rows = files.map((f) => {
     const head = f.path ? `<div class="dr h"><span class="ln"></span><span class="ln"></span><span class="dc">${esc(f.path)}</span></div>` : '';
-    const lines = numberedLines(f.patch);
-    const plain = hasLineNumbers(f.patch) ? lines : lines.map((l) => ({ ...l, old: null, new: null }));
-    return head + (f.patch ? readRows(plain, f.path || 'x.diff') : '');
+    return head + (f.patch ? rowsHtml(f) : '');
   }).join('');
   return `<div class="df-b u">${rows}</div><pre hidden>${esc(code)}</pre>`;
 }

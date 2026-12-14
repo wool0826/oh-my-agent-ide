@@ -205,7 +205,14 @@ export async function diffFile(p: unknown, known: (p: string) => boolean): Promi
     const st = await fs.promises.lstat(p);
     if (!st.isFile()) return { state: 'none' };
     if (st.size > DIFF_LIMITS.bytes) return { state: 'big', size: st.size };
-    return { state: 'ok', files: parseDiffText(await fs.promises.readFile(p, 'utf8')), size: st.size };
+    // Read no further than the limit: the file may have grown since its size was read.
+    const fh = await fs.promises.open(p, 'r');
+    try {
+      const buf = Buffer.allocUnsafe(DIFF_LIMITS.bytes + 1);
+      const { bytesRead } = await fh.read(buf, 0, buf.length, 0);
+      if (bytesRead > DIFF_LIMITS.bytes) return { state: 'big', size: bytesRead };
+      return { state: 'ok', files: parseDiffText(buf.subarray(0, bytesRead).toString('utf8')), size: bytesRead };
+    } finally { await fh.close(); }
   } catch {
     return { state: 'none' };
   }
