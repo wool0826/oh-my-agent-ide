@@ -31,7 +31,7 @@ import { openCardFiles, pickCardFile, trialFromCard } from './ui/botCard';
 import { applyTidy, rejectTidy, setNightly as setMemNightly, tidyMemory, checkClis, closeRun, cancelSecret, editSecret, refreshMcp, rerunTrigger, setMcpTool, openFolder as openBotFolder, pickFile, pickRun, pickTab, retryRead, rollback, saveSecret, secretKey, setSecretFrom, setRunFilter, showFailedRun, setRunView, toggleCompare, trialBot } from './ui/botTabs';
 import { addBotTrigger, askBot, askKey, botDlgOpen, botNameTyped, copyBotCli, closeBotDialog, dropBotTrigger, newBotMenu, openBot, openBotDialog, openBuilderFor, pickBotModel, pickBotRepo, pickBotTemplate, removeBot, renderBots, runBot, saveBot, syncBotSel, trigMenu } from './ui/bots';
 import { copyRequest, leaveRerun, rerun, rerunInComposer, rerunMenuHtml, rerunnable } from './ui/rerun';
-import { closeShot, markBrokenShot, openShot, pickAxis, shotOpen, shotZoomKey, showShot, stepShot, wireShotZoom, zoomShot } from './ui/shotview';
+import { closeShot, markBrokenShot, openOptionShots, openShot, pickAxis, shotOpen, shotZoomKey, showShot, stepShot, wireShotZoom, zoomShot } from './ui/shotview';
 import { cardKey, keyAnswer } from '../shared/decisionView';
 import { closePop, markFont, openFontPicker, pop, popKeys, stepValue, syncStep, whenPopClosed } from './ui/controls';
 import { MENU_SEP, menuHead, mrow, watchPop } from './ui/popup';
@@ -930,6 +930,8 @@ export async function act(el: HTMLElement, e: Event) {
       break;
     }
     case 'answer': {
+      // The viewer's button answers with the option it shows, and the viewer closes (T-0366).
+      if (el.closest('#dlg')) closeShot();
       if (el.closest('[data-dec]')) ui.decAnswered = { id, at: Date.now() };
       el.closest('.dec')?.querySelectorAll('button').forEach((b) => ((b as HTMLButtonElement).disabled = true));
       const r = await tryCall('decision:answer', id, el.dataset.val);
@@ -992,6 +994,13 @@ export async function act(el: HTMLElement, e: Event) {
         const more = card?.querySelector<HTMLElement>(':scope > .more'); if (more) more.hidden = !open;
       }
       if (fold === 'cmd') card?.querySelector(':scope > .cmd')?.classList.toggle('open', open);
+      // The question's other refs (T-0366): they take the "+N" chip's place, the focus on the first of them.
+      if (fold === 'refs') {
+        const hid = [...el.parentElement?.querySelectorAll<HTMLElement>('.fchip[hidden]') ?? []];
+        hid.forEach((c) => { c.hidden = false; });
+        el.remove();
+        hid[0]?.focus();
+      }
       if (fold === 'reply') {
         const reply = card?.querySelector<HTMLElement>(':scope > .reply');
         if (reply) { reply.hidden = !open; if (open) reply.querySelector('textarea')?.focus(); }
@@ -1109,6 +1118,7 @@ export async function act(el: HTMLElement, e: Event) {
     case 'confirm-dismiss': ui.confirmAsk = null; renderConfirmDialog(); break;
     case 'keys-close': closeShortcuts(); break;
     case 'shot-open': openShot(el); break;
+    case 'dec-view': { const d = S?.decisions.find((x) => x.id === id); if (d) openOptionShots(d, el.dataset.val ?? ''); break; }
     case 'hs-step': stepStrip(el); break;
     case 'shot-pick': showShot(Number(el.dataset.i)); break;
     case 'shot-axis': pickAxis(el); break;

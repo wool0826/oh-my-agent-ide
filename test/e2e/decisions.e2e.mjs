@@ -337,6 +337,64 @@ flow('a question is answered with one of its options', {}, async (app) => {
   assert.match(remembered(app), /Split the PR in two\? → Split/, 'a real question and its answer are remembered');
 });
 
+flow('a question links what to read: its Refs chips fold past three, an option with a picture opens it in the viewer that answers, a folded card counts them (T-0366)', {}, async (app) => {
+  // Two pictures and two notes where a Worker would leave them; the words before the question name the notes and two pages.
+  const dir = path.join(app.home, 'refs');
+  fs.mkdirSync(dir);
+  const png = Buffer.from((await app.capture()).result.data, 'base64');
+  const [a, b, notes, report] = ['inbox-a.png', 'inbox-b.png', 'notes.md', 'report.md'].map((n) => path.join(dir, n));
+  for (const f of [a, b]) fs.writeFileSync(f, png);
+  for (const f of [notes, report]) fs.writeFileSync(f, 'notes');
+  const ART = 'https://claude.ai/artifact/aaaa1111';
+  await app.say(['@fake task - Pick a mock-up', `@@fake say Mock-ups ready: https://example.com/brief, ${notes}, ${report} and [the deck](https://claude.ai/artifact/deck22).`,
+    `@@fake ask Which inbox mock-up? | A ## Refs row ${a} ${ART} | B ## Viewer ${b} | C ## Thumbnails`, '@@fake result Went with the answer.'].join('\n'));
+  await app.until(`!!document.querySelector('${answer('C')}')`, 'the question card');
+  const d = (await app.state()).decisions.find((x) => x.title === 'Which inbox mock-up?');
+  assert.deepEqual(d.refs, [
+    { url: ART, option: 'A' }, { path: a, option: 'A' }, { path: b, option: 'B' },
+    { url: 'https://example.com/brief' }, { url: 'https://claude.ai/artifact/deck22', name: 'the deck' }, { path: notes }, { path: report },
+  ]);
+  const CARD = `${DEC}[data-dec="${d.id}"]`;
+  // Four refs of the question: three chips and "+1"; it opens the fourth in place, the focus on it.
+  const chips = () => app.evaluate(`return [...document.querySelectorAll('${CARD} .kv dd.drefs .fchip')].map((c) => (c.hidden ? '-' : '') + c.textContent.trim());`);
+  assert.deepEqual(await chips(), ['example.com', 'the deck', 'notes.md', '-report.md', '+1']);
+  assert.equal(await app.evaluate(`return document.querySelector('${CARD} .kv dt:last-of-type').textContent;`), 'Refs');
+  await app.click(`${CARD} .drefs .fchip.refs-more`);
+  await app.until(`document.activeElement?.textContent.trim() === 'report.md'`, 'the fourth chip shown and focused');
+  assert.deepEqual(await chips(), ['example.com', 'the deck', 'notes.md', 'report.md']);
+  // A and B have pictures, so their view button opens the viewer; C keeps the button's room empty.
+  const views = await app.evaluate(`return [...document.querySelectorAll('${CARD} .btns.col > .orow')].map((r) => [r.firstElementChild.dataset.val, r.lastElementChild.dataset.action ?? 'none', r.lastElementChild.getAttribute('aria-label') ?? ''].join(' '));`);
+  assert.deepEqual(views, ['A dec-view View A', 'B dec-view View B', 'C none ']);
+  // An option button reads its links by their short names.
+  assert.equal(await app.evaluate(`return document.querySelector('${answer('A')} .opt-d').textContent;`), 'Refs row inbox-a.png Artifact');
+  await app.click(`${CARD} .oview[data-val="A"]`);
+  const DLG = '#dlg:not([hidden]) .shot-view';
+  await app.until(`document.querySelector('${DLG} h2')?.textContent === 'A'`, 'the viewer on A');
+  const look = () => app.evaluate(`const v = document.querySelector('${DLG}'); return [v.querySelector('h2').textContent, v.querySelectorAll('.shot-strip button').length, v.querySelector('[data-action="open-url"]')?.dataset.href ?? '', v.querySelector('.shot-foot [data-action="answer"]').textContent].join(' | ');`);
+  assert.equal(await look(), `A | 2 | ${ART} | Choose A`);
+  assert.equal(await app.evaluate(`return document.activeElement?.dataset.val ?? '';`), 'A', 'the Choose button has the focus');
+  await app.key('ArrowRight', 'ArrowRight', 39);
+  await app.until(`document.querySelector('${DLG} h2')?.textContent === 'B'`, 'the viewer on B');
+  assert.equal(await look(), 'B | 2 |  | Choose B');
+  // A second card comes, so this one folds to its head with the count of its refs.
+  await app.say('Ship it?\n@fake ask Ship it? | Yes ## https://example.com/release | No');
+  await app.until(`!!document.querySelector('${answer('Yes')}')`, 'the Dispatcher card');
+  const ship = (await app.state()).decisions.find((x) => x.title === 'Ship it?');
+  assert.deepEqual(ship.refs, [{ url: 'https://example.com/release', option: 'Yes' }]);
+  assert.equal(await app.evaluate(`return document.querySelector('${DEC}[data-dec="${ship.id}"] .oview')?.dataset.href ?? '';`), 'https://example.com/release', 'a page-only option opens its page');
+  await app.click(`${DLG} .shot-foot [data-action="answer"]`);
+  await app.until("!!document.querySelector('#dlg[hidden]')", 'the viewer closed');
+  await app.until("!!document.querySelector('#chat-ins .res')", 'the result card');
+  assert.match(await app.workerLog(d.workerId), /Answer: B/);
+  // The Dispatcher's card is alone now; with a second one selected it folds to its head and shows its count.
+  await app.say('Again\n@fake ask Merge it? | Now | Later');
+  await app.until(`!!document.querySelector('${answer('Later')}')`, 'the second Dispatcher card');
+  const merge = (await app.state()).decisions.find((x) => x.title === 'Merge it?');
+  await app.click(`${DEC}[data-dec="${merge.id}"] .q`);
+  await app.until(`document.querySelector('${DEC}[data-dec="${merge.id}"]').classList.contains('sel')`, 'the second card selected');
+  await app.until(`[...document.querySelectorAll('${DEC} .drefs-n')].some((n) => n.checkVisibility() && n.textContent === '1')`, "the folded card's refs count");
+});
+
 flow('the recommended option comes first, filled with its star and key 1; a card without one fills none (T-0308)', {}, async (app) => {
   await app.say('@fake task - Pick a split\n@@fake ask Split the PR in two? | Split | Keep as one (Recommended) | Ask later\n@@fake ask Which side? | Left | Right\n@@fake result Went with the answers.');
   const CARD = `${DEC}[data-dec]`;

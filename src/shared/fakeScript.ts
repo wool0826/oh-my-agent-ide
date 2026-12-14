@@ -14,9 +14,10 @@ export type FakeStep =
   /** Asks the user a question with options through the real question path. */
   /**
    * A question. For the Dispatcher it is a request_decision card: "!" before the question is needs_user, and "*" before
-   * an option makes it the recommended one.
+   * an option makes it the recommended one. Text after " ## " in an option is its description; for the Dispatcher, a
+   * ref of that option (T-0366).
    */
-  | { do: 'ask'; question: string; options: string[]; recommended?: string; needsUser?: boolean }
+  | { do: 'ask'; question: string; options: string[]; recommended?: string; needsUser?: boolean; descriptions?: string[] }
   /** Submits a plan for approval. */
   | { do: 'plan'; plan: string }
   /** Writes a file in the working folder. */
@@ -86,10 +87,15 @@ export function parseFakeScript(text: string): FakeStep[] {
       case 'ask': {
         const [head, ...raw] = arg.split('|').map((s) => s.trim()).filter(Boolean);
         const question = head?.replace(/^!\s*/, '');
-        const options = raw.map((o) => o.replace(/^\*\s*/, ''));
+        const parts = raw.map((o) => o.replace(/^\*\s*/, '').split(' ## '));
+        const options = parts.map(([label]) => label.trim());
+        const descriptions = parts.map(([, d]) => (d ?? '').trim());
         const rec = raw.find((o) => o.startsWith('*'));
         if (question && options.length >= 2) {
-          out.push({ do: 'ask', question, options, ...(rec ? { recommended: rec.replace(/^\*\s*/, '') } : {}), ...(head.startsWith('!') ? { needsUser: true } : {}) });
+          out.push({
+            do: 'ask', question, options, ...(rec ? { recommended: options[raw.indexOf(rec)] } : {}), ...(head.startsWith('!') ? { needsUser: true } : {}),
+            ...(descriptions.some(Boolean) ? { descriptions } : {}),
+          });
         }
         break;
       }
