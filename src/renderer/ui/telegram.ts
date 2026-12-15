@@ -1,4 +1,4 @@
-// Settings > Notifications > Telegram (decision 245): the switch, the bot token, the pairing code, the paired
+// Settings > Integrations > Telegram (decision 245): the switch, the bot token, the pairing code, the paired
 // account and what it is sent (decision 246). The token goes to the main process once and is cleared from the field; the page never holds it.
 import type { Key } from '../../shared/i18n';
 import { codeLeft, showPairCode, type TelegramView } from '../../shared/remote';

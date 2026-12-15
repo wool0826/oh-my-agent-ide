@@ -217,7 +217,7 @@ flow('README: Settings (accounts, voice, Telegram)', base({ settings: { voiceOn:
   await app.until("!!document.getElementById('set-q')?.offsetParent", 'the settings');
   await app.evaluate('document.activeElement?.blur(); return 1;');
   await save(app, 'settings-accounts');
-  for (const [id, name] of [['voice', 'settings-voice'], ['alerts', 'settings-telegram']]) {
+  for (const [id, name] of [['voice', 'settings-voice'], ['integrations', 'settings-telegram']]) {
     await app.click(`.snav-i[data-id="${id}"]`);
     await app.until(`document.querySelector('.snav-i[data-id="${id}"]').getAttribute('aria-current') === 'page' || document.querySelector('.snav-i[data-id="${id}"]').classList.contains('on')`, `the ${id} pane`);
     if (id === 'alerts') await app.evaluate("[...document.querySelectorAll('.set-body h3, .set-body .sgh, .set-body h2')].find((h) => /Telegram/.test(h.textContent))?.scrollIntoView({ block: 'start' }); return 1;");

@@ -1,38 +1,43 @@
-// Settings > Accounts: Ollama servers (T-0365). Everything Ollama adds to the pane lives here (the add form's rows and
-// button, what a card shows, the actions), so it moves as one piece when the Settings window is redesigned.
+// Settings › Ollama: the servers registered as accounts (T-0365), in a pane of their own since T-0368. Everything
+// Ollama adds to Settings lives here: the pane, the add form's rows and button, what a card shows, the actions.
 import type { AccountView } from '../../shared/types';
-import { OLLAMA_DEFAULT_URL, OLLAMA_MIN_CTX } from '../../shared/ollama';
+import { OLLAMA_DEFAULT_URL, OLLAMA_MIN_CTX, serverModels } from '../../shared/ollama';
+import { kTokens } from '../../shared/context';
 import { $, call, esc, sym, t, toast, tryCall, ui } from './core';
 import { loadModels } from './settings';
 
 type Row = (label: string, forId: string, control: string, cls?: string) => string;
+type Grp = (rows: string, cap?: string, attrs?: string) => string;
 
-/** The last test of the add form: what the server said, or why it failed. Cleared when the form is drawn for another kind. */
+/** The last test of the add form: what the server said, or why it failed. Cleared when the server is added. */
 let tested: { ok: boolean; text: string; warn?: string } | null = null;
 
 const iconBtn = (action: string, glyph: string, label: string, attrs = '') =>
   `<button class="btn btn-icon btn-lg" data-action="${action}" data-tip="${esc(label)}" aria-label="${esc(label)}"${attrs}>${sym(glyph)}</button>`;
 
+/**
+ * The Ollama pane: the registered servers as account cards, the models they offer with each one's context, and the
+ * form that adds a server. Which model an agent uses is picked in Settings › Models, where these models are listed too.
+ */
+export function ollamaPane(row: Row, grp: Grp, o: { banner: string; cards: string; count: string; servers: AccountView[]; full: boolean }): string {
+  const models = serverModels(o.servers);
+  const line = (m: (typeof models)[number]) => `<div class="srow oll-model"><span class="lbl">${esc(m.id)}</span><span class="sval muted">${esc([m.server, m.ctx ? kTokens(m.ctx) : ''].filter(Boolean).join(' · '))}</span></div>`;
+  return `${o.banner}${grp(o.cards || `<div class="srow"><span class="lbl muted">${t('acc.ollamaNone')}</span></div>`, `${t('acc.ollamaServers')} <small>${esc(o.count)}</small>`)}
+    ${models.length ? grp(models.map(line).join(''), `${t('set.models')} <small>${models.length}</small>`, ' id="oll-models"') : ''}
+    ${o.full ? '' : grp(`
+      ${row(t('acc.name'), 'acc-ollama-label', `<input class="inp w" id="acc-ollama-label" placeholder="Ollama" autocomplete="off">`)}
+      ${ollamaAddRows(row)}
+      <div class="srow end"><button class="btn btn-lg btn-primary" data-action="acc-ollama-add" id="acc-ollama-btn">${t('acc.addOllama')}</button></div>`, t('acc.ollamaAdd'))}`;
+}
+
 /** The add form's rows for an Ollama server: its address, an optional API key, and a connection test with its result. */
-export function ollamaAddRows(row: Row): string {
+function ollamaAddRows(row: Row): string {
   const res = tested
     ? `<span class="sval${tested.ok ? '' : ' err'}" id="acc-ollama-res" role="status">${esc(tested.text)}</span>${tested.warn ? `<span class="pill" data-tone="warning" id="acc-ollama-warn">${esc(tested.warn)}</span>` : ''}`
     : `<span class="sval" id="acc-ollama-res" role="status"></span>`;
-  return `${row(t('acc.ollamaUrl'), 'acc-ollama-url', `<input class="inp w" id="acc-ollama-url" placeholder="${OLLAMA_DEFAULT_URL}" autocomplete="off" spellcheck="false">`, 'acc-ollama-row')}
-      ${row(t('acc.ollamaKey'), 'acc-ollama-key', `<input class="inp w" id="acc-ollama-key" type="password" autocomplete="off" spellcheck="false">`, 'acc-ollama-row')}
-      ${row(t('acc.ollamaTest'), 'acc-ollama-res', `${res}${iconBtn('acc-ollama-test', 's-bolt', t('acc.ollamaTest'))}`, 'acc-ollama-row')}`;
-}
-
-/** The add form's button for an Ollama server, shown with the Ollama sign-in kind. */
-export function ollamaAddButton(): string {
-  return `<button class="btn btn-lg btn-primary" data-action="acc-ollama-add" id="acc-ollama-btn">${t('acc.addOllama')}</button>`;
-}
-
-/** Show the Ollama rows and button only for the Ollama kind. */
-export function syncOllamaRows(kind: string) {
-  document.querySelectorAll<HTMLElement>('.acc-ollama-row').forEach((el) => { el.hidden = kind !== 'ollama'; });
-  const btn = document.getElementById('acc-ollama-btn');
-  if (btn) btn.hidden = kind !== 'ollama';
+  return `${row(t('acc.ollamaUrl'), 'acc-ollama-url', `<input class="inp w" id="acc-ollama-url" placeholder="${OLLAMA_DEFAULT_URL}" autocomplete="off" spellcheck="false">`)}
+      ${row(t('acc.ollamaKey'), 'acc-ollama-key', `<input class="inp w" id="acc-ollama-key" type="password" autocomplete="off" spellcheck="false">`)}
+      ${row(t('acc.ollamaTest'), 'acc-ollama-res', `${res}${iconBtn('acc-ollama-test', 's-bolt', t('acc.ollamaTest'))}`)}`;
 }
 
 /** What an Ollama account's card says under its name: the server's address. */
@@ -56,7 +61,7 @@ function resultOf(r: TestResult): NonNullable<typeof tested> {
   return { ok: true, text, ...(r.ctxNow && r.ctxNow < OLLAMA_MIN_CTX ? { warn: t('acc.ollamaCtx', { n: r.ctxNow }) } : {}) };
 }
 
-/** The Ollama actions of the Accounts pane; false for any other action. */
+/** The Ollama actions of Settings; false for any other action. */
 export async function ollamaAction(action: string, el: HTMLElement, redraw: () => void): Promise<boolean> {
   switch (action) {
     case 'acc-ollama-test': {
@@ -76,11 +81,12 @@ export async function ollamaAction(action: string, el: HTMLElement, redraw: () =
       return true;
     }
     case 'acc-ollama-add': {
-      const label = ($('#acc-label') as HTMLInputElement | null)?.value ?? '';
+      const label = ($('#acc-ollama-label') as HTMLInputElement | null)?.value ?? '';
       const id = await call<string>('account:addOllama', label, formUrl(), formKey());
       if (!id) return true;
       tested = null;
-      ui.accKind = 'token';
+      // The form is drawn again with what was typed kept (openSettings): a server that is in is not offered twice.
+      for (const id of ['acc-ollama-label', 'acc-ollama-url', 'acc-ollama-key']) { const f = document.getElementById(id) as HTMLInputElement | null; if (f) f.value = ''; }
       toast(t('toast.ollamaAdded'));
       redraw();
       void loadModels('now');

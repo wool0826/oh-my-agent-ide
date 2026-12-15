@@ -1306,6 +1306,10 @@ body.swipe-drag, body.swipe-drag * { user-select: none; -webkit-user-select: non
 .snav-i.on { background: var(--surface-selected); box-shadow: var(--rim); color: var(--text-primary); font-weight: 600; }
 .snav-i.on svg { color: var(--accent); }
 .snav-i:focus-visible { outline: var(--focus-outline); outline-offset: 0; }
+.snav-g { display: flex; flex-direction: column; flex: none; }
+/* The thirteen panes and their headings fit the smallest window (640 high) without a scroll. */
+.snav-g + .snav-g { margin-top: var(--space-8); }
+.snav-h { margin: 0 var(--space-8) var(--space-4); font-size: var(--fs-caption2); font-weight: 600; color: var(--text-tertiary); }
 .snav-i .dot { position: absolute; right: var(--space-8); width: 7px; height: 7px; border-radius: 50%; background: var(--danger); }
 .snav .ver { margin: auto var(--space-8) 0; padding-top: var(--space-12); font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 .spanes { flex: 1; min-width: 0; overflow-y: auto; scrollbar-gutter: stable both-edges; padding: var(--space-32) var(--space-32) var(--space-48); }
@@ -1396,6 +1400,9 @@ body.swipe-drag, body.swipe-drag * { user-select: none; -webkit-user-select: non
 .acc-meters { flex: 1 1 220px; display: grid; grid-template-columns: 22px minmax(0, 1fr) 36px; align-items: center; column-gap: var(--space-8); row-gap: var(--space-6); font-size: var(--fs-caption2); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .acc-meters .meter { height: 5px; }
 .acc-meters .acc-ollama-n { grid-column: 1 / -1; }
+/* A model's name can be long (a registry path and a tag): it wraps inside its row and never pushes the context out. */
+.oll-model > .lbl { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-family: var(--font-mono); font-size: var(--fs-caption); user-select: text; }
+.oll-model > .sval { flex: none; }
 .mv { text-align: right; }
 .mv.hot { color: var(--danger-text); font-weight: 600; }
 .acc-ctl { flex: none; display: flex; align-items: center; gap: var(--space-12); margin-left: auto; }

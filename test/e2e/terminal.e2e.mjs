@@ -433,9 +433,9 @@ flow('Settings says when a ! result goes on by itself: failed runs only skips a 
   assert.deepEqual(await app.evaluate(`return ${shellRuns}[1].relay;`), { worker: 'W-01', state: 'later' });
   assert.equal((await app.evaluate(`return ${relayLogs};`)).length, 1);
 
-  // Settings → General: the segmented control, failed runs only by default; Off is saved.
+  // Settings → Folders & tools: the segmented control, failed runs only by default; Off is saved.
   await app.click('[data-action="open-settings"]');
-  await app.click('[data-action="pane"][data-id="general"]');
+  await app.click('[data-action="pane"][data-id="workspace"]');
   await app.until("!!document.querySelector('button[data-segc=\"set-shrelay\"][aria-checked=\"true\"]')", 'the setting shown');
   assert.equal(await app.evaluate("return document.querySelector('button[data-segc=\"set-shrelay\"][aria-checked=\"true\"]').dataset.v;"), 'failed');
   await app.click('button[data-segc="set-shrelay"][data-v="off"]');

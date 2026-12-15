@@ -1,6 +1,5 @@
 // The command palette (Ctrl/Cmd+K).
 import type { ChatItem } from '../../shared/types';
-import { type Key } from '../../shared/i18n';
 import { matchItems, stepIndex, type PaletteItem } from '../../shared/palette';
 import { SEARCH_MIN, type TextHit } from '../../shared/textSearch';
 import { PAGE } from '../../shared/paging';
@@ -10,11 +9,12 @@ import { toggleBesideKey } from './split';
 import { chatAll, freshAutoForm, renderChat, renderChatInspector } from './chat';
 import { closePop } from './controls';
 import { startFind } from './find';
-import { $, call, esc, holdTop, ic, INS_TABS, isMac, modelLabel, oneLine, Pane, prNum, S, sym, t, taskLabel, toast, ui, when, worker, workerTask } from './core';
+import { $, call, esc, holdTop, ic, INS_TABS, isMac, modelLabel, oneLine, prNum, S, sym, t, taskLabel, toast, ui, when, worker, workerTask } from './core';
 import { caps } from './popup';
 import { go } from './history';
 import { layerClose, layerOpen } from './layer';
 import { closeSettings, openSettings } from './settings';
+import { PANES } from '../../shared/settingsPanes';
 import { openShortcuts } from './shortcuts';
 import { copyExport, openPublish, saveExport } from './exportMd';
 import { rerun, rerunnable } from './rerun';
@@ -79,8 +79,7 @@ export function paletteItems(): Cmd[] {
       icon: sym(x.prUrl ? 's-pr' : 's-check'), searchOnly: true, run: () => go({ view: 'worker', wSel: x.workerId, wOpen: true, wTab: 'summary' }) });
   }
   for (const r of s.repos) out.push({ id: `repo:${r.name}`, group: t('nav.repo'), title: r.name, hint: r.description || undefined, icon: sym('s-box'), run: () => go({ view: 'repo', repoSel: r.name }) });
-  const panes: [Pane, Key][] = [['accounts', 'set.accounts'], ['general', 'set.general'], ['display', 'set.display'], ['alerts', 'set.alerts'], ['memory', 'set.memory'], ['models', 'set.models']];
-  panes.forEach(([pane, key], i) => out.push({ id: `set:${pane}`, group: t('set.title'), title: t(key), hint: t('set.title'), keys: i ? undefined : `${mod},`, icon: sym('s-gear'), run: () => openSettings(pane) }));
+  PANES.forEach((p, i) => out.push({ id: `set:${p.id}`, group: t('set.title'), title: t(p.key), hint: t('set.title'), keys: i ? undefined : `${mod},`, icon: sym(p.glyph), run: () => openSettings(p.id) }));
   // A merge on GitHub shows within seconds anyway; this is for when it should show now.
   if (s.tasks.some((x) => x.prUrl && x.prState !== 'MERGED' && x.prState !== 'CLOSED'))
     out.push({ id: 'pr-refresh', group: t('side.prs'), title: t('pr.refresh'), icon: sym('s-pr'), run: () => void call('pr:refresh').then((ok) => { if (ok) toast(t('pr.refreshed')); }) });

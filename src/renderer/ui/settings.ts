@@ -32,7 +32,8 @@ import { badge, editorsFound, loadEditors, terminalName } from './openWith';
 import { cleanVoiceBy, cleanVoiceLang, cleanVoiceMode } from '../../shared/voice';
 import { RELAY_WHEN, cleanRelayWhen } from '../../shared/shellRelay';
 import { loadVoicePane, voicePane } from './voiceSettings';
-import { ollamaAddButton, ollamaAddRows, ollamaKind, ollamaMeta, syncOllamaRows } from './ollama';
+import { ollamaKind, ollamaMeta, ollamaPane } from './ollama';
+import { PANES, cleanPane, groupsShown, navGroups } from '../../shared/settingsPanes';
 
 /** Apply the UI font and text size as CSS variables. Also used for the live preview in Settings. */
 export { applyTheme } from './themes';
@@ -52,16 +53,6 @@ export function applyFont(family: string, size: number) {
 export function previewFont() {
   applyFont($<HTMLInputElement>('#set-font').value, Number($<HTMLInputElement>('#set-fsize').value));
 }
-
-export const PANES: { id: Pane; key: Key; glyph: string }[] = [
-  { id: 'accounts', key: 'set.accounts', glyph: 's-person' },
-  { id: 'general', key: 'set.general', glyph: 's-gear' },
-  { id: 'display', key: 'set.display', glyph: 's-textsize' },
-  { id: 'alerts', key: 'set.alerts', glyph: 's-bell' },
-  { id: 'voice', key: 'set.voice', glyph: 's-mic' },
-  { id: 'memory', key: 'set.memory', glyph: 's-sparkle' },
-  { id: 'models', key: 'set.models', glyph: 's-cpu' },
-];
 
 export const PLAN_OPTS: Opt[] = [{ value: 'team', label: 'Team' }, { value: 'enterprise', label: 'Enterprise' }];
 
@@ -380,81 +371,40 @@ export function settingsHtml() {
   const hasLogin = s.accounts.some((a) => a.kind === 'login' && a.provider === 'claude');
   const hasChatgpt = s.accounts.some((a) => a.provider === 'chatgpt');
   // Ways to add an account that are still open: one login of this PC's Claude Code, one of its Codex.
-  const methods: Opt[] = [{ value: 'token', label: t('acc.methodToken') }, ...(hasLogin ? [] : [{ value: 'login', label: t('acc.methodLogin') }]), ...(hasChatgpt ? [] : [{ value: 'chatgpt', label: t('acc.methodChatgpt') }]), { value: 'ollama', label: t('acc.methodOllama') }];
+  const methods: Opt[] = [{ value: 'token', label: t('acc.methodToken') }, ...(hasLogin ? [] : [{ value: 'login', label: t('acc.methodLogin') }]), ...(hasChatgpt ? [] : [{ value: 'chatgpt', label: t('acc.methodChatgpt') }])];
   if (!methods.some((m) => m.value === ui.accKind)) ui.accKind = 'token';
   const pane = (id: Pane, body: string) => `<section class="pane" data-pane="${id}"${ui.pane === id ? '' : ' hidden'}><h2>${t(PANES.find((p) => p.id === id)!.key)}</h2>${body}</section>`;
   const row = (label: string, forId: string, control: string, cls = '') => `<div class="srow${cls ? ` ${cls}` : ''}"><label class="lbl" for="${forId}">${label}</label>${control}</div>`;
   const grp = (rows: string, cap = '', attrs = '') => `<div class="sgrp-wrap"${attrs}>${cap ? `<h3 class="scap">${cap}</h3>` : ''}<div class="sgrp">${rows}</div></div>`;
+  const sw = (id: string, on: boolean) => `<input class="switch" id="${id}" type="checkbox" ${on ? 'checked' : ''}>`;
+
+  /* ---------- AI: accounts, Ollama servers, models ---------- */
 
   // Every account switched off: the one warning on the pane, with the way out.
   const none = allPaused(s.accounts)
     ? `<div class="acc-banner" role="alert">${sym('s-alert')}<span>${esc(t('acc.noneOnWait', { n: s.tasks.filter((x) => x.status === 'queued').length }))}</span><button class="btn btn-sm" data-action="acc-resume-all">${t('acc.allOn')}</button></div>`
     : '';
-  const count = s.accounts.length ? t('acc.onCount', { n: activeOf(s.accounts).length, total: s.accounts.length }) : `${s.accounts.length} / ${MAX_ACCOUNTS}`;
-  const sw = (id: string, on: boolean) => `<input class="switch" id="${id}" type="checkbox" ${on ? 'checked' : ''}>`;
+  // Ollama servers are accounts too (T-0365) and count towards the same limit; they have a pane of their own.
+  const signedIn = s.accounts.filter((a) => a.provider !== 'ollama');
+  const servers = s.accounts.filter((a) => a.provider === 'ollama');
+  // A card keeps its colour and its place in the whole list, as in the sidebar.
+  const cards = (list: AccountView[]) => list.map((a) => accountCard(a, s.accounts.indexOf(a))).join('');
+  const count = (list: AccountView[]) => (list.length ? t('acc.onCount', { n: activeOf(list).length, total: list.length }) : `${s.accounts.length} / ${MAX_ACCOUNTS}`);
   // The usage warning (T-0180, spec 8B): the chip's threshold, its forecast, its OS notification, and moving work off an account past it.
   const warn = grp(`
       ${row(t('acc.warnAt'), 'set-uwarn', segc('set-uwarn', String(st.usageWarnAt), WARN_LEVELS.map((n) => ({ value: String(n), label: `${n}%` })), t('acc.warnAt')))}
       ${row(t('acc.forecast'), 'set-ufc', sw('set-ufc', st.usageForecast))}
       ${row(t('acc.usageNoti'), 'set-unoti', sw('set-unoti', st.usageNotify))}
       ${row(t('acc.usageSwitch'), 'set-uswitch', sw('set-uswitch', st.usageSwitch))}`, t('acc.usageWarn'));
-  const accounts = `${none}${grp(s.accounts.map(accountCard).join('') || `<div class="srow"><span class="lbl muted">${t('acc.none')}</span></div>`, `${t('acc.registered')} <small>${esc(count)}</small>`)}${warn}
+  const accounts = `${none}${grp(cards(signedIn) || `<div class="srow"><span class="lbl muted">${t('acc.none')}</span></div>`, `${t('acc.registered')} <small>${esc(count(signedIn))}</small>`)}${warn}
     ${full ? '' : grp(`
       ${methods.length < 2 ? '' : row(t('acc.method'), 'acc-kind', segc('acc-kind', ui.accKind, methods, t('acc.method'), 'data-change="acc-kind"'))}
       ${row(t('acc.name'), 'acc-label', `<input class="inp w" id="acc-label" placeholder="${t('acc.namePh')}">`)}
       ${row(t('acc.plan'), 'acc-plan', segc('acc-plan', 'team', PLAN_OPTS, t('acc.plan')), 'acc-plan-row')}
       ${row(t('acc.token'), 'acc-token', `<input class="inp w" id="acc-token" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false">`, 'acc-token-row')}
-      ${ollamaAddRows(row)}
-      <div class="srow end"><button class="btn btn-lg btn-primary" data-action="acc-add" id="acc-add-btn">${t('acc.addToken')}</button><button class="btn btn-lg btn-primary" data-action="acc-add-login" id="acc-login-btn">${t('acc.addLogin')}</button><button class="btn btn-lg btn-primary" data-action="acc-add-chatgpt" id="acc-chatgpt-btn">${t('acc.addChatgpt')}</button>${ollamaAddButton()}</div>`, t('acc.add'))}`;
+      <div class="srow end"><button class="btn btn-lg btn-primary" data-action="acc-add" id="acc-add-btn">${t('acc.addToken')}</button><button class="btn btn-lg btn-primary" data-action="acc-add-login" id="acc-login-btn">${t('acc.addLogin')}</button><button class="btn btn-lg btn-primary" data-action="acc-add-chatgpt" id="acc-chatgpt-btn">${t('acc.addChatgpt')}</button></div>`, t('acc.add'))}`;
 
-  const general = `${grp(`<div id="pre-rows">${preflightRows()}</div>`, `${t('pre.title')}<button class="btn btn-icon btn-sm clear-x always" data-action="preflight-run" data-tip="${t('diff.refresh')}" aria-label="${t('diff.refresh')}"><svg><use href="#s-refresh"/></svg></button>`)}${grp(`
-      ${row(t('set.language'), 'set-lang', segc('set-lang', st.language, [{ value: 'en', label: 'English' }, { value: 'ko', label: '한국어' }], t('set.language')))}
-      ${row(t('set.home'), 'set-home-v', `<input type="hidden" id="set-home" value="${esc(st.home)}"><span class="sval path" id="set-home-v" tabindex="0" aria-label="${esc(`${t('set.home')}: ${st.home}`)}" data-tip="${esc(st.home)}">${esc(midPath(st.home))}</span><button class="btn btn-lg" data-action="pick-home">${t('choose')}</button>`)}
-      ${row(t('set.ghHost'), 'set-gh', `<input class="inp w" id="set-gh" value="${esc(st.githubHost)}" placeholder="github.com">`)}
-      ${row(t('set.archive'), 'set-arch', stepper('set-arch', st.archiveDays, 0, 90, t('set.archive'), 'set.unitDays'))}
-      ${row(t('set.background'), 'set-bg', `<input class="switch" id="set-bg" type="checkbox" ${st.background ? 'checked' : ''}>`)}
-      ${row(t('set.openAtLogin'), 'set-login', `<input class="switch" id="set-login" type="checkbox" ${st.openAtLogin ? 'checked' : ''}>`)}
-      ${row(`<span data-tip="${esc(t('set.keepAwakeNote'))}">${t('set.keepAwake')}</span>`, 'set-awake', `<input class="switch" id="set-awake" type="checkbox" ${st.keepAwake !== false ? 'checked' : ''}>`, 'note')}
-      ${row(t('set.shellProfile'), 'set-shprof', `<input class="switch" id="set-shprof" type="checkbox" ${st.shellProfile !== false ? 'checked' : ''}>`)}
-      ${row(t('set.shellRelay'), 'set-shrelay', segc('set-shrelay', st.shellRelay, RELAY_WHEN.map((x) => ({ value: x, label: t(`set.shellRelay.${x}`) })), t('set.shellRelay')))}
-      ${row(t('set.quickKey'), 'set-qkey', `<input class="inp w" id="set-qkey" value="${esc(quickKeyLabel(st.quickKey, isMac))}" spellcheck="false" autocomplete="off">`)}
-      ${row(t('set.diag'), 'set-diag', `<button class="btn btn-lg" id="set-diag" data-action="diag-export">${t('set.diagExport')}</button>`)}`)}${grp(workspaceRows(row), t('set.workspace'))}${grp(`
-      ${row(t('upd.version'), 'set-ver-v', `<span class="sval" id="set-ver-v" tabindex="0">${ui.version ? `v${esc(ui.version)}` : ''}</span>`)}
-      ${row(t('set.updateCheck'), 'set-upd', `<input class="switch" id="set-upd" type="checkbox" ${st.updateCheck ? 'checked' : ''}>`)}
-      <div id="upd-rows">${updateRows()}</div>`, t('upd.group'))}${grp(
-      `${row(t('set.jiraUrl'), 'set-jurl', `<input class="inp w" id="set-jurl" value="${esc(st.jiraUrl)}" placeholder="https://company.atlassian.net" spellcheck="false" autocomplete="off">`)}
-      ${row(t('set.jiraEmail'), 'set-jmail', `<input class="inp w" id="set-jmail" value="${esc(st.jiraEmail)}" placeholder="${t('set.jiraEmailPh')}" spellcheck="false" autocomplete="off">`)}
-      ${row(t('set.jiraToken'), 'set-jtok', `<input class="inp w" id="set-jtok" type="password" placeholder="${st.jiraTokenSet ? t('set.jiraTokenSet') : ''}" autocomplete="off" spellcheck="false">${st.jiraTokenSet ? `<button class="btn btn-lg" data-action="jira-token-clear">${t('set.jiraTokenClear')}</button>` : ''}`)}`, 'Jira')}${grp(
-      ASK_RULES.map((r) => row(cap1(t(r)), `ask-${r}`, `<input class="switch ask-rule" id="ask-${r}" data-rule="${r}" type="checkbox" ${st.askOff.includes(r) ? '' : 'checked'}>`)).join(''), t('set.alwaysAsk'))}`;
-
-  const display = `<div class="te-rest"${te.open ? ' hidden' : ''}>${grp(`
-      ${themeRows(row, st)}
-      ${row(t('set.font'), 'set-font', `<span class="combo"><input class="inp" id="set-font" value="${esc(st.fontFamily)}" placeholder="${t('set.fontSystem')}" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false"><button type="button" class="combo-btn" data-combo="set-font" tabindex="-1" aria-label="${t('set.font')}">${sym('s-updown')}</button></span>`)}
-      ${row(t('set.fontSize'), 'set-fsize', `<button class="btn btn-lg" data-action="font-reset">${t('set.fontReset')}</button>${stepper('set-fsize', st.fontSize, FONT_SIZE_MIN, FONT_SIZE_MAX, t('set.fontSize'))}`)}`)}
-    <div class="fprev" aria-hidden="true"><span class="me">${t('set.preview1')}</span><span class="ai">${t('set.preview2')}</span></div>${customGroup(grp)}</div>${themeEditor()}`;
-
-  const alerts = `${grp(`
-      ${row(t('set.osNoti'), 'set-noti', `<input class="switch" id="set-noti" type="checkbox" ${st.notifications ? 'checked' : ''}>`)}
-      ${row(t('set.notiResults'), 'set-nres', `<input class="switch" id="set-nres" type="checkbox" ${st.notifyDone ? 'checked' : ''}>`)}
-      ${row(t('set.quiet'), 'set-qfrom', `<input class="inp time" id="set-qfrom" value="${esc(st.quietFrom)}" placeholder="--:--" inputmode="numeric" aria-label="${t('set.quietFrom')}"><span class="dash" aria-hidden="true">–</span><input class="inp time" id="set-qto" value="${esc(st.quietTo)}" placeholder="--:--" inputmode="numeric" aria-label="${t('set.quietTo')}">`)}
-      ${row(t('set.sound'), 'set-sound', `<button class="btn btn-icon" data-action="sound-test" data-tip="${t('set.soundTest')}" aria-label="${t('set.soundTest')}">${sym('s-play')}</button>${segc('set-sound', st.sound, DECISION_SOUNDS.map((x) => ({ value: x, label: t(`sound.${x}` as Key) })), t('set.sound'), 'data-change="sound-kind"')}`, 'wrap')}
-      ${row(t('set.soundFile'), 'set-sfile', `<input class="inp w" id="set-sfile" value="${esc(st.customSound)}" placeholder="mp3, wav, ogg, m4a"><button class="btn btn-lg" data-action="pick-sound">${t('choose')}</button>`, 'custom-row')}
-      ${row(t('set.doneSound'), 'set-dsound', `<button class="btn btn-icon" data-action="sound-test" data-v="done" data-tip="${t('set.soundTest')}" aria-label="${t('set.soundTest')}">${sym('s-play')}</button>${segc('set-dsound', st.doneSound, DONE_SOUNDS.map((x) => ({ value: x, label: t(`sound.${x}` as Key) })), t('set.doneSound'))}`, 'wrap dsound-row')}
-      ${row(t('set.volume'), 'set-vol', slider('set-vol', st.soundVolume, t('set.volume')), 'vol')}`)}${telegramGroup()}`;
-
-  const ci = ui.claude;
-  const rulesText = !ci ? '…' : ci.rules.length ? ci.rules.join(', ') : t('set.claudeNoRules');
-  const memory = `${grp(`
-      ${row(t('set.memFolder'), 'set-memdir', `<span class="sval" id="set-memdir" data-tip="${esc(st.home)}">${esc(shortPath(`${st.home}/memory`))}</span><button class="btn btn-lg" data-action="reveal-memory">${t('set.open')}</button>`)}
-      ${row(t('set.memRemote'), 'set-mem', `<input class="inp w" id="set-mem" value="${esc(st.memoryRemote)}" placeholder="https://github.com/me/agent-memory.git">`)}
-      <div id="set-msync" hidden></div>
-      ${row(t('set.memSuggest'), 'set-msug', `<input class="switch" id="set-msug" type="checkbox" ${st.memorySuggest ? 'checked' : ''}>`)}`, t('set.ideMemory'))}
-    ${grp(`
-      ${row(t('set.claudeRules'), 'set-crules', `<span class="sval${ci && !ci.rules.length ? ' muted' : ''}" data-tip="${esc(ci ? ci.home : '')}">${esc(rulesText)}</span><input class="switch" id="set-crules" type="checkbox" ${st.claudeRules ? 'checked' : ''}>`)}
-      ${row(t('set.claudeMemory'), 'set-cmem', `<input class="switch" id="set-cmem" type="checkbox" ${st.claudeMemory ? 'checked' : ''}>`)}
-      ${row(t('set.claudeConnectors'), 'set-cconn', `<input class="switch" id="set-cconn" type="checkbox" ${st.claudeConnectors ? 'checked' : ''}>`)}
-      ${row(t('set.artifactAutoReply'), 'set-creply', `<input class="switch" id="set-creply" type="checkbox" ${st.artifactAutoReply ? 'checked' : ''}>`)}
-      ${row(t('set.claudeFolder'), 'set-cdir', `<span class="sval" id="set-cdir" data-tip="${esc(ci ? ci.home : '')}">${esc(ci ? shortPath(ci.home, 2) : '…')}</span><button class="btn btn-lg" data-action="reveal-claude">${t('set.open')}</button>`)}`, 'Claude Code')}`;
+  const ollama = ollamaPane(row, grp, { banner: servers.length ? none : '', cards: cards(servers), count: count(servers), servers, full });
 
   const models = `${grp(`
       ${row(t('set.modelList'), 'set-mlist', `<span class="sval${ui.models.error ? ' bad' : ''}" id="set-mlist">${modelsStatusHtml()}</span><button class="btn btn-lg" data-action="models-refresh">${t('diff.refresh')}</button>`)}`)}
@@ -465,10 +415,85 @@ export function settingsHtml() {
       ${row(t('set.model'), 'set-wm', modelPicker('set-wm', st.workerModel, 'Worker'))}
       ${row(t('set.design'), 'set-fm', modelPicker('set-fm', st.designModel, t('set.design')))}
       ${row(t('set.defaultEffort'), 'set-we', segc('set-we', st.workerEffort, effortOpts(), t('set.effort')), 'wrap')}
-      ${row(t('set.effortPerTask'), 'set-ept', `<input class="switch" id="set-ept" type="checkbox" ${st.effortPerTask ? 'checked' : ''}>`)}
-      ${row(t('set.selfReview'), 'set-srev', `<input class="switch" id="set-srev" type="checkbox" ${st.selfReview ? 'checked' : ''}>`)}
+      ${row(t('set.effortPerTask'), 'set-ept', sw('set-ept', st.effortPerTask))}`, t('set.workers'))}`;
+
+  /* ---------- Work: how Workers run, what they ask before, where they work ---------- */
+
+  const workers = `${grp(`
       ${row(t('set.maxWorkers'), 'set-maxw', stepper('set-maxw', st.maxWorkers, MAX_WORKERS_MIN, MAX_WORKERS_MAX, t('set.maxWorkers')))}
-      ${row(t('set.waitSlot'), 'set-wslot', stepper('set-wslot', st.waitSlotMinutes, 0, WAIT_SLOT_MAX, t('set.waitSlot'), 'set.unitMin'))}`, t('set.workers'))}`;
+      ${row(t('set.waitSlot'), 'set-wslot', stepper('set-wslot', st.waitSlotMinutes, 0, WAIT_SLOT_MAX, t('set.waitSlot'), 'set.unitMin'))}
+      ${row(`<span data-tip="${esc(t('set.keepAwakeNote'))}">${t('set.keepAwake')}</span>`, 'set-awake', sw('set-awake', st.keepAwake !== false), 'note')}`, t('set.capRun'))}${grp(`
+      ${row(t('set.selfReview'), 'set-srev', sw('set-srev', st.selfReview))}`, t('set.capReview'))}`;
+
+  const permissions = grp(
+    ASK_RULES.map((r) => row(cap1(t(r)), `ask-${r}`, `<input class="switch ask-rule" id="ask-${r}" data-rule="${r}" type="checkbox" ${st.askOff.includes(r) ? '' : 'checked'}>`)).join(''), t('set.alwaysAsk'));
+
+  const workspace = `${grp(`
+      ${row(t('set.home'), 'set-home-v', `<input type="hidden" id="set-home" value="${esc(st.home)}"><span class="sval path" id="set-home-v" tabindex="0" aria-label="${esc(`${t('set.home')}: ${st.home}`)}" data-tip="${esc(st.home)}">${esc(midPath(st.home))}</span><button class="btn btn-lg" data-action="pick-home">${t('choose')}</button>`)}
+      ${row(t('set.archive'), 'set-arch', stepper('set-arch', st.archiveDays, 0, 90, t('set.archive'), 'set.unitDays'))}`, t('set.capFolders'))}${grp(workspaceRows(row), t('set.capOpen'))}${grp(`
+      ${row(t('set.shellProfile'), 'set-shprof', sw('set-shprof', st.shellProfile !== false))}
+      ${row(t('set.shellRelay'), 'set-shrelay', segc('set-shrelay', st.shellRelay, RELAY_WHEN.map((x) => ({ value: x, label: t(`set.shellRelay.${x}`) })), t('set.shellRelay')))}`, t('set.capShell'))}`;
+
+  /* ---------- App: the window itself ---------- */
+
+  const general = grp(`
+      ${row(t('set.language'), 'set-lang', segc('set-lang', st.language, [{ value: 'en', label: 'English' }, { value: 'ko', label: '한국어' }], t('set.language')))}
+      ${row(t('set.background'), 'set-bg', sw('set-bg', st.background))}
+      ${row(t('set.openAtLogin'), 'set-login', sw('set-login', st.openAtLogin))}
+      ${row(t('set.quickKey'), 'set-qkey', `<input class="inp w" id="set-qkey" value="${esc(quickKeyLabel(st.quickKey, isMac))}" spellcheck="false" autocomplete="off">`)}`);
+
+  const display = `<div class="te-rest"${te.open ? ' hidden' : ''}>${grp(`
+      ${themeRows(row, st)}
+      ${row(t('set.font'), 'set-font', `<span class="combo"><input class="inp" id="set-font" value="${esc(st.fontFamily)}" placeholder="${t('set.fontSystem')}" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false"><button type="button" class="combo-btn" data-combo="set-font" tabindex="-1" aria-label="${t('set.font')}">${sym('s-updown')}</button></span>`)}
+      ${row(t('set.fontSize'), 'set-fsize', `<button class="btn btn-lg" data-action="font-reset">${t('set.fontReset')}</button>${stepper('set-fsize', st.fontSize, FONT_SIZE_MIN, FONT_SIZE_MAX, t('set.fontSize'))}`)}`)}
+    <div class="fprev" aria-hidden="true"><span class="me">${t('set.preview1')}</span><span class="ai">${t('set.preview2')}</span></div>${customGroup(grp)}</div>${themeEditor()}`;
+
+  const alerts = `${grp(`
+      ${row(t('set.osNoti'), 'set-noti', sw('set-noti', st.notifications))}
+      ${row(t('set.notiResults'), 'set-nres', sw('set-nres', st.notifyDone))}
+      ${row(t('set.quiet'), 'set-qfrom', `<input class="inp time" id="set-qfrom" value="${esc(st.quietFrom)}" placeholder="--:--" inputmode="numeric" aria-label="${t('set.quietFrom')}"><span class="dash" aria-hidden="true">–</span><input class="inp time" id="set-qto" value="${esc(st.quietTo)}" placeholder="--:--" inputmode="numeric" aria-label="${t('set.quietTo')}">`)}`)}${grp(`
+      ${row(t('set.sound'), 'set-sound', `<button class="btn btn-icon" data-action="sound-test" data-tip="${t('set.soundTest')}" aria-label="${t('set.soundTest')}">${sym('s-play')}</button>${segc('set-sound', st.sound, DECISION_SOUNDS.map((x) => ({ value: x, label: t(`sound.${x}` as Key) })), t('set.sound'), 'data-change="sound-kind"')}`, 'wrap')}
+      ${row(t('set.soundFile'), 'set-sfile', `<input class="inp w" id="set-sfile" value="${esc(st.customSound)}" placeholder="mp3, wav, ogg, m4a"><button class="btn btn-lg" data-action="pick-sound">${t('choose')}</button>`, 'custom-row')}
+      ${row(t('set.doneSound'), 'set-dsound', `<button class="btn btn-icon" data-action="sound-test" data-v="done" data-tip="${t('set.soundTest')}" aria-label="${t('set.soundTest')}">${sym('s-play')}</button>${segc('set-dsound', st.doneSound, DONE_SOUNDS.map((x) => ({ value: x, label: t(`sound.${x}` as Key) })), t('set.doneSound'))}`, 'wrap dsound-row')}
+      ${row(t('set.volume'), 'set-vol', slider('set-vol', st.soundVolume, t('set.volume')), 'vol')}`, t('set.capSounds'))}`;
+
+  /* ---------- Connections: what the app remembers and what it talks to ---------- */
+
+  const ci = ui.claude;
+  const rulesText = !ci ? '…' : ci.rules.length ? ci.rules.join(', ') : t('set.claudeNoRules');
+  const memory = `${grp(`
+      ${row(t('set.memFolder'), 'set-memdir', `<span class="sval" id="set-memdir" data-tip="${esc(st.home)}">${esc(shortPath(`${st.home}/memory`))}</span><button class="btn btn-lg" data-action="reveal-memory">${t('set.open')}</button>`)}
+      ${row(t('set.memRemote'), 'set-mem', `<input class="inp w" id="set-mem" value="${esc(st.memoryRemote)}" placeholder="https://github.com/me/agent-memory.git">`)}
+      <div id="set-msync" hidden></div>
+      ${row(t('set.memSuggest'), 'set-msug', sw('set-msug', st.memorySuggest))}`, t('set.ideMemory'))}
+    ${grp(`
+      ${row(t('set.claudeRules'), 'set-crules', `<span class="sval${ci && !ci.rules.length ? ' muted' : ''}" data-tip="${esc(ci ? ci.home : '')}">${esc(rulesText)}</span>${sw('set-crules', st.claudeRules)}`)}
+      ${row(t('set.claudeMemory'), 'set-cmem', sw('set-cmem', st.claudeMemory))}
+      ${row(t('set.claudeFolder'), 'set-cdir', `<span class="sval" id="set-cdir" data-tip="${esc(ci ? ci.home : '')}">${esc(ci ? shortPath(ci.home, 2) : '…')}</span><button class="btn btn-lg" data-action="reveal-claude">${t('set.open')}</button>`)}`, 'Claude Code')}`;
+
+  const integrations = `${grp(`
+      ${row(t('set.ghHost'), 'set-gh', `<input class="inp w" id="set-gh" value="${esc(st.githubHost)}" placeholder="github.com">`)}`, 'GitHub')}${grp(`
+      ${row(t('set.jiraUrl'), 'set-jurl', `<input class="inp w" id="set-jurl" value="${esc(st.jiraUrl)}" placeholder="https://company.atlassian.net" spellcheck="false" autocomplete="off">`)}
+      ${row(t('set.jiraEmail'), 'set-jmail', `<input class="inp w" id="set-jmail" value="${esc(st.jiraEmail)}" placeholder="${t('set.jiraEmailPh')}" spellcheck="false" autocomplete="off">`)}
+      ${row(t('set.jiraToken'), 'set-jtok', `<input class="inp w" id="set-jtok" type="password" placeholder="${st.jiraTokenSet ? t('set.jiraTokenSet') : ''}" autocomplete="off" spellcheck="false">${st.jiraTokenSet ? `<button class="btn btn-lg" data-action="jira-token-clear">${t('set.jiraTokenClear')}</button>` : ''}`)}`, 'Jira')}${telegramGroup()}${grp(`
+      ${row(t('set.claudeConnectors'), 'set-cconn', sw('set-cconn', st.claudeConnectors))}
+      ${row(t('set.artifactAutoReply'), 'set-creply', sw('set-creply', st.artifactAutoReply))}`, 'claude.ai')}`;
+
+  /* ---------- About: the app's own state ---------- */
+
+  const about = `${grp(`<div id="pre-rows">${preflightRows()}</div>`, `${t('pre.title')}<button class="btn btn-icon btn-sm clear-x always" data-action="preflight-run" data-tip="${t('diff.refresh')}" aria-label="${t('diff.refresh')}"><svg><use href="#s-refresh"/></svg></button>`)}${grp(`
+      ${row(t('upd.version'), 'set-ver-v', `<span class="sval" id="set-ver-v" tabindex="0">${ui.version ? `v${esc(ui.version)}` : ''}</span>`)}
+      ${row(t('set.updateCheck'), 'set-upd', sw('set-upd', st.updateCheck))}
+      <div id="upd-rows">${updateRows()}</div>`, t('upd.group'))}${grp(`
+      ${row(t('set.diag'), 'set-diag', `<button class="btn btn-lg" id="set-diag" data-action="diag-export">${t('set.diagExport')}</button>`)}`)}`;
+
+  const body: Record<Pane, string> = {
+    accounts, ollama, models, workers, permissions, workspace, general, display, alerts,
+    voice: voicePane(row, grp, segc), memory, integrations, about,
+  };
+  // A mark on the pane that holds what is wrong: no account yet, or a tool the app needs is missing.
+  const dot = (id: Pane) => ((id === 'accounts' && s.setupNeeded) || (id === 'about' && s.preflightFailed) ? '<i class="dot"></i>' : '');
+  const nav = navGroups().map((g) => `<div class="snav-g" role="group" data-g="${g.id}"${g.key ? ` aria-labelledby="snav-h-${g.id}"` : ''}>${g.key ? `<span class="snav-h" id="snav-h-${g.id}">${t(g.key)}</span>` : ''}${g.panes.map((p) => `<button class="snav-i${ui.pane === p.id ? ' on' : ''}" data-action="pane" data-id="${p.id}"${ui.pane === p.id ? ' aria-current="page"' : ''}>${sym(p.glyph)}<span>${t(p.key)}</span>${dot(p.id)}</button>`).join('')}</div>`).join('');
 
   return `<header class="stopbar drag">
       <button class="btn btn-lg sback" data-action="close-settings">${sym('s-back')}${t('set.back')}${caps('Esc')}</button>
@@ -477,11 +502,11 @@ export function settingsHtml() {
     <div class="sbody">
       <nav class="snav" aria-label="${t('set.title')}">
         <label class="ssearch">${sym('s-search')}<input id="set-q" type="search" placeholder="${t('set.search')}" aria-label="${t('set.search')}" value="${esc(ui.setQ)}"></label>
-        ${PANES.map((p) => `<button class="snav-i${ui.pane === p.id ? ' on' : ''}" data-action="pane" data-id="${p.id}"${ui.pane === p.id ? ' aria-current="page"' : ''}>${sym(p.glyph)}<span>${t(p.key)}</span>${p.id === 'accounts' && s.setupNeeded ? '<i class="dot"></i>' : ''}</button>`).join('')}
+        ${nav}
         <p class="snav-none" id="set-none" role="status" hidden>${t('search.none')}</p>
         <span class="ver"><span id="ver-n">${ui.version ? `v${esc(ui.version)}` : ''}</span><span id="ver-upd">${updateLink('upd')}</span></span>
       </nav>
-      <main class="spanes"><div class="sinner">${pane('accounts', accounts)}${pane('general', general)}${pane('display', display)}${pane('alerts', alerts)}${pane('voice', voicePane(row, grp, segc))}${pane('memory', memory)}${pane('models', models)}</div></main>
+      <main class="spanes"><div class="sinner">${PANES.map((p) => pane(p.id, body[p.id])).join('')}</div></main>
     </div>
     ${ui.accRename ? '<div class="click-catch" data-action="acc-dismiss"></div>' : ''}
     ${removeDialog()}
@@ -513,9 +538,9 @@ export let sheetTimer: number | undefined;
 export function openSettings(pane?: Pane) {
   // A state update while a name is being typed with an IME waits for the syllable (core.ts, holdWhileComposing).
   if (!pane && ui.settingsShown && holdWhileComposing($('#sheet'), () => { if (ui.settingsShown) openSettings(); }, 'input, textarea')) return;
-  if (pane) ui.pane = pane;
+  if (pane) ui.pane = cleanPane(pane);
   // Each time the window opens (button, shortcut or first run), not on every re-render.
-  if (!ui.settingsShown) { void loadClaudeInfo(); void loadPreflight(); void refreshEditors(); if (ui.pane === 'models') void loadModels('fresh'); if (ui.pane === 'voice') void loadVoicePane(); }
+  if (!ui.settingsShown) { void loadClaudeInfo(); void loadPreflight(); void refreshEditors(); loadPane(ui.pane); }
   closePop();
   const root = $('#sheet');
   const keep = new Map<string, string | boolean>();
@@ -596,9 +621,8 @@ export function syncSlider(el: HTMLInputElement) {
 export function syncAccRows() {
   const kind = ($('#acc-kind') as HTMLInputElement | null)?.value ?? 'token';
   document.querySelectorAll<HTMLElement>('.acc-token-row').forEach((el) => { el.hidden = kind !== 'token'; });
-  // A ChatGPT account's plan comes from Codex; an Ollama server has none.
-  document.querySelectorAll<HTMLElement>('.acc-plan-row').forEach((el) => { el.hidden = kind === 'chatgpt' || kind === 'ollama'; });
-  syncOllamaRows(kind);
+  // A ChatGPT account's plan comes from Codex.
+  document.querySelectorAll<HTMLElement>('.acc-plan-row').forEach((el) => { el.hidden = kind === 'chatgpt'; });
   const show = (id: string, on: boolean) => { const el = document.getElementById(id); if (el) el.hidden = !on; };
   show('acc-add-btn', kind === 'token');
   show('acc-login-btn', kind === 'login');
@@ -741,6 +765,9 @@ export function filterPanes() {
     if (hit) hits.push(id);
   });
   if (q && hits.length && !hits.includes(ui.pane)) showPane(hits[0]);
+  // A heading stays only over a pane that is still listed.
+  const groups = groupsShown(hits) as string[];
+  document.querySelectorAll<HTMLElement>('.snav-g').forEach((g) => { g.hidden = !groups.includes(g.dataset.g ?? ''); });
   // Nothing matches: the list says so, and no pane stays on screen as if it were the answer.
   const none = !!q && !hits.length;
   const msg = document.getElementById('set-none');
@@ -759,7 +786,12 @@ export function showPane(id: Pane) {
   });
   const sp = document.querySelector('.spanes');
   if (sp instanceof HTMLElement) scrollQuietly(sp, 0);
-  if (id === 'models') void loadModels('fresh');
+  loadPane(id);
+}
+
+/** What a pane reads when it comes on screen: the model list (the Ollama servers are read with it), the speech model. */
+function loadPane(id: Pane) {
+  if (id === 'models' || id === 'ollama') void loadModels('fresh');
   if (id === 'voice') void loadVoicePane();
 }
 
