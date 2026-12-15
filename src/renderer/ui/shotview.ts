@@ -2,11 +2,14 @@
 // the report's other shots a click or an arrow key away. A screen shows one before/after pair; its other parts
 // (wide/narrow, dark/light) are switches above it, on the card and in the opened view alike (decision 232).
 import type { Key } from '../../shared/i18n';
-import { firstPick, isImagePath, isLocalPath, pickShot, setView, shotSets, shotTags, shotUrl, SHOT_AXES, type Shot, type ShotAxis, type ShotPick, type ShotRole, type ShotSet } from '../../shared/shots';
+import { firstPick, isImagePath, isLocalPath, pickShot, setView, shotOf, shotSets, shotTags, shotUrl, SHOT_AXES, type Shot, type ShotAxis, type ShotPick, type ShotRole, type ShotSet } from '../../shared/shots';
 import { fitView, isFit, panBy, stepZoom, toggleZoom, wheelZoom, zoomLabel, ZOOM_MAX, type Size, type ZoomView } from '../../shared/zoom';
+import { optionPictures } from '../../shared/decisionRefs';
+import type { Decision } from '../../shared/types';
 import { $, base, esc, nameHtml, sentChip, sym, t } from './core';
 import { layerClose, layerOpen } from './layer';
 import { strip } from './strip';
+import { diffStacksHtml, diffSumHtml } from './chatDiff';
 
 const ROLE_KEY: Record<ShotRole, Key> = { before: 'shot.before', after: 'shot.after' };
 const AXIS_KEY: Record<ShotAxis | 'role', Key> = { role: 'shot.version', width: 'shot.width', theme: 'shot.theme' };
@@ -76,10 +79,18 @@ export function placeAttached(files: string[], key: string) {
   };
 }
 
-/** Files that are not screenshots, as one-line chips that open them. */
-export function fileChips(files: string[]) {
+/**
+ * Files that are not screenshots, as one-line chips that open them. With `key` (a result card), a patch's chip is
+ * followed by its counts and a button that opens it in the card, under the chips (ui/chatDiff.ts).
+ */
+export function fileChips(files: string[], key?: string) {
   if (!files.length) return '';
-  return `<span class="rfiles">${files.map((f) => `<a class="fchip" tabindex="0" role="link" data-action="open-file" data-path="${esc(f)}" data-tip="${esc(f)}">${sym('s-doc')}<span class="fn nm">${nameHtml(base(f))}</span></a>`).join('')}</span>`;
+  const chip = (f: string) => `<a class="fchip" tabindex="0" role="link" data-action="open-file" data-path="${esc(f)}" data-tip="${esc(f)}">${sym('s-doc')}<span class="fn nm">${nameHtml(base(f))}</span></a>`;
+  const one = (f: string) => {
+    const sum = key === undefined ? '' : diffSumHtml(key, f);
+    return sum ? `<span class="fdiff">${chip(f)}${sum}</span>` : chip(f);
+  };
+  return `<span class="rfiles">${files.map(one).join('')}</span>${key === undefined ? '' : diffStacksHtml(key, files)}`;
 }
 
 function setHtml(key: string, i: number, set: ShotSet) {
@@ -140,7 +151,9 @@ export function pickAxis(el: HTMLElement) {
   document.querySelector<HTMLElement>(`.shots[data-key="${CSS.escape(key)}"] > .shot-set[data-i="${i}"] [data-action="shot-axis"][data-axis="${axis}"][data-v="${CSS.escape(el.dataset.v ?? '')}"]`)?.focus();
 }
 
-type Item = { shot: Shot; set: ShotSet };
+/** A decision option's picture (T-0366): the decision, the option it shows, and that option's page if it has one. */
+type Opt = { dec: string; option: string; url: string | null };
+type Item = { shot: Shot; set: ShotSet; opt?: Opt };
 
 let items: Item[] = [];
 let at = 0;
@@ -164,6 +177,29 @@ export function openShot(el: HTMLElement) {
   root.hidden = false;
   renderShot();
   root.querySelector<HTMLButtonElement>('[data-action="shot-close"].ubtn')?.focus();
+}
+
+/**
+ * A decision's option pictures (T-0366), opened at `option`'s first: every option's come along, and its foot answers
+ * with the option shown.
+ */
+export function openOptionShots(d: Decision, option: string) {
+  const root = $('#dlg');
+  if (!root.hidden && !shotOpen()) return;
+  const list: Item[] = optionPictures(d.refs, d.options).map((p) => {
+    const shot = shotOf(p.path);
+    return { shot, set: { screen: shot.screen, shots: [shot], roles: [], axes: {} }, opt: { dec: d.id, option: p.option, url: p.url } };
+  });
+  const i = list.findIndex((x) => x.opt?.option === option);
+  if (i < 0) return;
+  items = list;
+  at = i;
+  if (!shotOpen()) layerOpen('shot');
+  root.dataset.key = 'shot';
+  root.classList.add('opening');
+  root.hidden = false;
+  renderShot();
+  root.querySelector<HTMLButtonElement>('[data-action="answer"]')?.focus();
 }
 
 export function stepShot(d: number) {
@@ -199,27 +235,29 @@ function dlgAxis(axis: string, v: string) {
 }
 
 function renderShot() {
-  const { shot: x, set } = items[at];
+  const { shot: x, set, opt } = items[at];
   const seg = (axis: ShotAxis | 'role', vals: string[], on: string | null) => `<span class="seg" role="group" aria-label="${esc(t(AXIS_KEY[axis]))}">${vals.map((val) => `<button type="button" data-action="shot-axis" data-axis="${axis}" data-v="${val}" aria-pressed="${on === val}">${t(VALUE_KEY[val])}</button>`).join('')}</span>`;
   const segs = [set.roles.length > 1 ? seg('role', set.roles, x.role) : '', ...AXES.map((a) => (set.axes[a] ? seg(a, set.axes[a]!, x[a]) : ''))].join('');
   const strip = items.length > 1
-    ? `<div class="shot-strip">${items.map((s, i) => `<button type="button" data-action="shot-pick" data-i="${i}" aria-pressed="${i === at}" aria-label="${esc(label(s.shot))}" data-tip="${esc(label(s.shot))}"><img src="${esc(shotUrl(s.shot.path))}" alt="" loading="lazy" draggable="false"></button>`).join('')}</div>`
+    ? `<div class="shot-strip">${items.map((s, i) => `<button type="button" data-action="shot-pick" data-i="${i}" aria-pressed="${i === at}" aria-label="${esc(s.opt?.option ?? label(s.shot))}" data-tip="${esc(s.opt?.option ?? label(s.shot))}"><img src="${esc(shotUrl(s.shot.path))}" alt="" loading="lazy" draggable="false"></button>`).join('')}</div>`
     : '';
   $('#dlg').innerHTML = `<div class="dlg-back" data-action="shot-close"></div>
   <div class="dlg shot-view" role="dialog" aria-modal="true" aria-labelledby="shot-t">
-    <header class="pp-hd shot-bar"><h2 id="shot-t" class="mono">${esc(label(x))}</h2>${items.length > 1 ? `<small>${at + 1} / ${items.length}</small>` : ''}<span class="gap"></span>
+    <header class="pp-hd shot-bar"><h2 id="shot-t"${opt ? '' : ' class="mono"'}>${esc(opt ? opt.option : label(x))}</h2>${items.length > 1 ? `<small>${at + 1} / ${items.length}</small>` : ''}<span class="gap"></span>
       <span class="shot-zoom" role="group" aria-label="${esc(t('shot.zoom'))}">
         <button type="button" class="ubtn" data-action="shot-zoom" data-d="-1" data-tip="${esc(t('shot.zoomOut'))}" aria-label="${esc(t('shot.zoomOut'))}"><svg aria-hidden="true"><use href="#s-minus"/></svg></button>
         <output class="shot-pct"></output>
         <button type="button" class="ubtn" data-action="shot-zoom" data-d="1" data-tip="${esc(t('shot.zoomIn'))}" aria-label="${esc(t('shot.zoomIn'))}"><svg aria-hidden="true"><use href="#s-plus"/></svg></button>
         <button type="button" class="ubtn" data-action="shot-zoom" data-d="0" data-tip="${esc(t('shot.zoomFit'))}" aria-label="${esc(t('shot.zoomFit'))}"><svg aria-hidden="true"><use href="#s-fit"/></svg></button>
       </span>
+      ${opt?.url ? `<button type="button" class="ubtn" data-action="open-url" data-href="${esc(opt.url)}" data-tip="${esc(opt.url)}" aria-label="${esc(t('dec.openPage'))}"><svg aria-hidden="true"><use href="#s-globe"/></svg></button>` : ''}
       <button type="button" class="ubtn" data-action="open-file" data-path="${esc(x.path)}" data-tip="${esc(x.path)}" aria-label="${esc(t('shot.openFile'))}"><svg aria-hidden="true"><use href="#s-open"/></svg></button>
       <button type="button" class="ubtn" data-action="shot-close" data-tip="${esc(t('close'))}" aria-label="${esc(t('close'))}"><svg aria-hidden="true"><use href="#s-x"/></svg></button>
     </header>
     ${segs ? `<div class="shot-segs">${segs}</div>` : ''}
     <div class="shot-img"><img src="${esc(shotUrl(x.path))}" alt="${esc(base(x.path))}" draggable="false"></div>
     ${strip}
+    ${opt ? `<div class="shot-foot"><button type="button" class="btn btn-primary" data-action="answer" data-id="${esc(opt.dec)}" data-val="${esc(opt.option)}">${esc(t('dec.choose', { option: opt.option }))}</button></div>` : ''}
   </div>`;
   // Every image opens fitted (T-0201).
   view = null;

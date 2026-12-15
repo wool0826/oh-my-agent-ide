@@ -4,12 +4,13 @@ import { fakeReport, parseFakeScript, withoutFakeScript } from '../src/shared/fa
 
 test('steps are read in order from the @fake lines of a message', () => {
   const steps = parseFakeScript([
-    'Task: fix the tax', '@fake say Looking at the cart', '  @fake permission npm install left-pad',
+    'Task: fix the tax', '@fake say Read C:\\notes\\a.md', '@fake lines Looking at\\nthe cart','  @fake permission npm install left-pad',
     '@fake ask Split the PR? | Split | Keep as one', '@fake write notes/a.md hello\\nworld', '@fake commit Fix tax',
     '@fake wait 20', '@fake pr https://github.com/o/r/pull/7', '@fake result Rounded once.', 'not a step',
   ].join('\n'));
   assert.deepEqual(steps, [
-    { do: 'say', text: 'Looking at the cart' },
+    { do: 'say', text: 'Read C:\\notes\\a.md' },
+    { do: 'say', text: 'Looking at\nthe cart' },
     { do: 'permission', command: 'npm install left-pad' },
     { do: 'ask', question: 'Split the PR?', options: ['Split', 'Keep as one'] },
     { do: 'write', file: 'notes/a.md', content: 'hello\nworld' },
@@ -84,4 +85,10 @@ test('fakeScript: a task message without its script keeps only its own words', (
 test('an ask line marks needs_user with "!" and the recommended option with "*"', () => {
   assert.deepEqual(parseFakeScript('@fake ask !Force push? | Yes | *No'), [{ do: 'ask', question: 'Force push?', options: ['Yes', 'No'], recommended: 'No', needsUser: true }]);
   assert.deepEqual(parseFakeScript('@fake ask Pick | A | B'), [{ do: 'ask', question: 'Pick', options: ['A', 'B'] }]);
+});
+
+test('an ask option\'s text after " ## " is its description, the recommended mark kept on its label', () => {
+  assert.deepEqual(parseFakeScript('@fake ask Which? | *A ## https://x.dev/a | B'), [
+    { do: 'ask', question: 'Which?', options: ['A', 'B'], recommended: 'A', descriptions: ['https://x.dev/a', ''] },
+  ]);
 });

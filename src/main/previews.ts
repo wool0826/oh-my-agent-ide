@@ -7,6 +7,7 @@ import { log } from './log';
 import { paths } from './paths';
 import { PREVIEW, cacheKey, csvRows, imageSize, previewHow, pruneList, textLines, thumbName, thumbUrl, thumbable, tooBig, tooManyPixels, type Preview } from '../shared/filePreview';
 import { isLocalPath, shotUrl } from '../shared/shots';
+import { DIFF_LIMITS, isDiffPath, parseDiffText, type DiffRead } from '../shared/diffText';
 
 /**
  * The Files tab's previews (T-0300, shared/filePreview.ts says which file gets what). Asked for one file at a time,
@@ -191,6 +192,29 @@ export async function filePreview(p: unknown, known: (p: string) => boolean): Pr
   } catch (e) {
     log.warn(`previews: ${path.basename(p)}: ${(e as Error).message}`);
     return { state: 'na', size };
+  }
+}
+
+/**
+ * A reported `.diff` or `.patch` file as its files, for a result card that opens it in place (T-0367). The same
+ * checks as a preview: a path some task reported, a file and not a link; one too big is not read.
+ */
+export async function diffFile(p: unknown, known: (p: string) => boolean): Promise<DiffRead> {
+  if (typeof p !== 'string' || !path.isAbsolute(p) || !isLocalPath(p) || !isDiffPath(p) || !known(p)) return { state: 'none' };
+  try {
+    const st = await fs.promises.lstat(p);
+    if (!st.isFile()) return { state: 'none' };
+    if (st.size > DIFF_LIMITS.bytes) return { state: 'big', size: st.size };
+    // Read no further than the limit: the file may have grown since its size was read.
+    const fh = await fs.promises.open(p, 'r');
+    try {
+      const buf = Buffer.allocUnsafe(DIFF_LIMITS.bytes + 1);
+      const { bytesRead } = await fh.read(buf, 0, buf.length, 0);
+      if (bytesRead > DIFF_LIMITS.bytes) return { state: 'big', size: bytesRead };
+      return { state: 'ok', files: parseDiffText(buf.subarray(0, bytesRead).toString('utf8')), size: bytesRead };
+    } finally { await fh.close(); }
+  } catch {
+    return { state: 'none' };
   }
 }
 

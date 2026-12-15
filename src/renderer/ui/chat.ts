@@ -1,7 +1,7 @@
 // The chat with the Dispatcher and its right sidebar: decisions, comparisons, bundles, results, memos, automations, and attachments.
 import { refreshFind } from './find';
 import type { Automation, AutoTrigger, Memo } from '../../shared/types';
-import type { AutoAnswer, ChatItem, Decision, MemorySuggestion, PlanDoc, PlanSize, RiskTag, Task } from '../../shared/types';
+import type { AutoAnswer, ChatItem, Decision, DecisionRef, MemorySuggestion, PlanDoc, PlanSize, RiskTag, Task } from '../../shared/types';
 import { ALLOW, ALLOW_TASK, DENY } from '../../shared/types';
 import { stepView } from '../../shared/steps';
 import { taskMinutes } from '../../shared/workerSummary';
@@ -38,6 +38,7 @@ import { parseReply, replyExcerpt } from '../../shared/reply';
 import { userBookmarkText } from '../../shared/bookmarks';
 import { decisionKeys, decisionKind, decisionLate, keepCard, slotClock, type DecisionKind } from '../../shared/decisionView';
 import { cardBrief, repeatsLine } from '../../shared/brief';
+import { optionView, questionRefs, refKind, refLabel, shortRefs } from '../../shared/decisionRefs';
 import { planItems, planSteps } from '../../shared/plan';
 import { shellBlockHtml, shellKey } from './shell';
 import { fileChips, placeAttached, sentFiles, shotsOf } from './shotview';
@@ -132,7 +133,7 @@ export function resultParts(x: Task | null, own: readonly string[] | null | unde
   const prs = x ? taskPrs(x, S?.tasks ?? [], own) : [];
   const rest2 = x ? urls.filter((l) => l.kind !== 'pr') : urls;
   const rows = rest2.map((l) => { const at = linkSource(l); return `<span class="lrow">${reportLinkHtml(l)}${at ? `<small>${esc(at)}</small>` : ''}</span>`; }).join('');
-  return { files: shots + fileChips(rest), nFiles: x?.files.length ?? 0, prs: prs.length ? `<div class="prs">${prs.map(prChip).join('')}</div>` : '', nPrs: prs.length, links: rows, nLinks: rest2.length, spend: spendHtml(x?.spend, true) };
+  return { files: shots + fileChips(rest, key), nFiles: x?.files.length ?? 0, prs: prs.length ? `<div class="prs">${prs.map(prChip).join('')}</div>` : '', nPrs: prs.length, links: rows, nLinks: rest2.length, spend: spendHtml(x?.spend, true) };
 }
 
 /** A result's foot: its buttons (and the room a bookmark button will take), then its cost at the far end. */
@@ -861,6 +862,24 @@ const foldBtn = (fold: string, d: Decision, label: string) => {
   return `<button type="button" class="btn btn-icon btn-sm${fold === 'reply' ? '' : ' btn-ghost'} tog" data-action="dec-fold" data-fold="${fold}" data-id="${d.id}" aria-expanded="${open}" aria-label="${esc(label)}" data-tip="${esc(label)}">${sym(fold === 'reply' ? 's-reply' : 's-chev')}</button>`;
 };
 
+/** A ref of a decision as a chip (T-0366): a page opens in the browser, a file in its app. */
+function refChip(r: DecisionRef, hidden: boolean) {
+  const kind = refKind(r);
+  const icon = kind === 'file' ? 's-doc' : kind === 'image' ? 's-image' : 's-globe';
+  const target = r.url ? `data-action="open-url" data-href="${esc(r.url)}"` : `data-action="open-file" data-path="${esc(r.path ?? '')}"`;
+  return `<a class="fchip" tabindex="0" role="link" ${target} data-tip="${esc(r.url ?? r.path ?? '')}"${hidden ? ' hidden' : ''}>${sym(icon)}<span class="fn nm">${nameHtml(refLabel(r, t('link.artifact')))}</span></a>`;
+}
+
+/** An option's view button (T-0366): its picture in the viewer, else its page, else its file. Null without a ref. */
+function optionViewBtn(d: Decision, label: string) {
+  const v = optionView(d.refs, label);
+  if (!v) return null;
+  const tip = esc(t('dec.view', { option: label }));
+  const [act, icon] = 'image' in v ? [`data-action="dec-view" data-id="${d.id}" data-val="${esc(label)}"`, 's-image']
+    : 'url' in v ? [`data-action="open-url" data-href="${esc(v.url)}"`, 's-globe'] : [`data-action="open-file" data-path="${esc(v.path)}"`, 's-doc'];
+  return `<button type="button" class="btn btn-icon oview" ${act} aria-label="${tip}" data-tip="${tip}">${sym(icon)}</button>`;
+}
+
 /**
  * inWorker: in its Worker's panel, where the Worker's composer is the text field (decision 93).
  * A permission reads action, reason, risk badges and scope above its folded command; any other decision reads what,
@@ -886,7 +905,10 @@ export function decisionHtml(d: Decision, inWorker = false) {
   const sum = d.source === 'permission' ? (d.code?.trim().split('\n')[0] || b.what) : d.title;
   const whoHtml = inWorker ? esc(src) : `${esc(who)}${x?.title ? `<span class="wt"> · ${esc(x.title)}</span>` : ''}${sum ? `<span class="ws"> · ${esc(sum)}</span>` : ''}`;
   const openBtn = inWorker ? '' : `<button type="button" class="btn btn-icon btn-sm btn-ghost dopen" data-action="dec-open" data-id="${d.id}" tabindex="-1" aria-label="${esc(t('dec.open'))}" data-tip="${esc(t('dec.open'))}">${sym('s-chev')}</button>`;
-  const headOf = (extra = '') => `<div class="src">${kindChip(d)}<span class="who">${whoHtml}</span>${judging}${ageHtml(d)}${extra}${openBtn}</div>`;
+  // A folded card says how many refs it has (T-0366); the open one lists them.
+  const nRefs = d.refs?.length ?? 0;
+  const refsN = nRefs && !inWorker ? `<span class="shot-n drefs-n" role="img" aria-label="${esc(t('dec.refsN', { n: nRefs }))}" data-tip="${esc(t('dec.refsN', { n: nRefs }))}">${sym('s-doc')}${nRefs}</span>` : '';
+  const headOf = (extra = '') => `<div class="src">${kindChip(d)}<span class="who">${whoHtml}</span>${judging}${refsN}${ageHtml(d)}${extra}${openBtn}</div>`;
   const head = headOf();
   const hold = d.taskId ? `<div class="dhold" data-task="${esc(d.taskId)}" hidden><i><b></b></i><span></span></div>` : '';
   const btn = (val: string, text: string, cls = '') => `<button class="btn${cls}" data-action="answer" data-id="${d.id}" data-val="${esc(val)}">${text}${kbd(val)}</button>`;
@@ -922,18 +944,28 @@ export function decisionHtml(d: Decision, inWorker = false) {
   const title = d.title;
   // Each field is whole; a card that is not open clamps it to a few lines (decision 312).
   const row = (key: Key, v: string | undefined, cls = '') => v ? `<dt>${t(key)}</dt><dd class="clamp${cls}">${esc(v)}</dd>` : '';
-  const rows = `${row('brief.what', repeatsLine(b.what, title, x?.title) ? '' : b.what)}${row('brief.why', b.why)}${row('brief.risk', b.risk, ' risk')}${row('brief.out', b.out)}`;
+  // The question's refs (T-0366): a few chips, the rest behind "+N", opened in place.
+  const refs = questionRefs(d.refs, foldOpen('refs', d.id));
+  const more = refs.more ? `<button type="button" class="fchip refs-more" data-action="dec-fold" data-fold="refs" data-id="${d.id}" aria-expanded="false" aria-label="${esc(t('dec.refsMore', { n: refs.more }))}" data-tip="${esc(t('dec.refsMore', { n: refs.more }))}">+${refs.more}</button>` : '';
+  const refsRow = refs.all.length ? `<dt>${t('dec.refs')}</dt><dd class="drefs"><span class="rfiles">${refs.all.map((r, i) => refChip(r, i >= refs.shown)).join('')}${more}</span></dd>` : '';
+  const rows = `${row('brief.what', repeatsLine(b.what, title, x?.title) ? '' : b.what)}${row('brief.why', b.why)}${row('brief.risk', b.risk, ' risk')}${row('brief.out', b.out)}${refsRow}`;
   // Everything longer than a line: the reason's sentences, the detail, a plan's lines and the plan itself.
-  const more = [
+  const long = [
     d.reason ? `<div class="reason"><span>${esc(d.reason.what)}</span> ${esc(d.reason.why)}</div>` : '',
     d.detail ? `<div class="d">${esc(d.detail)}</div>` : '',
     d.code ? `<code>${esc(d.code)}</code>` : '',
   ].join('');
-  const col = d.options.some((o) => o.description);
+  // An option with its own refs has a view button beside it (T-0366); the options then stand one to a row.
+  const views = d.options.map((o) => optionViewBtn(d, o.label));
+  const viewed = views.some(Boolean);
+  const col = viewed || d.options.some((o) => o.description);
   // The recommended option is first (shared/recommend.ts) and the one filled button, with its star; with none, no
   // option is filled, so a fill always means a recommendation.
   const rec = `<span class="rec-mark" role="img" aria-label="${esc(t('dec.recommended'))}" data-tip="${esc(t('dec.recommended'))}">${sym('g-star')}</span>`;
-  const buttons = d.options.map((o) => `<button class="btn${o.recommended ? ' btn-primary rec' : ''}" data-action="answer" data-id="${d.id}" data-val="${esc(o.label)}">${col ? kbd(o.label) : ''}${o.recommended ? rec : ''}${esc(o.label)}${col ? '' : kbd(o.label)}${o.description ? `<div class="opt-d">${esc(o.description)}</div>` : ''}</button>`).join('');
+  const buttons = d.options.map((o, i) => {
+    const b = `<button class="btn${o.recommended ? ' btn-primary rec' : ''}" data-action="answer" data-id="${d.id}" data-val="${esc(o.label)}">${col ? kbd(o.label) : ''}${o.recommended ? rec : ''}${esc(o.label)}${col ? '' : kbd(o.label)}${o.description ? `<div class="opt-d">${esc(shortRefs(o.description, t('link.artifact')))}</div>` : ''}</button>`;
+    return viewed ? `<div class="orow">${b}${views[i] ?? '<span class="oview" aria-hidden="true"></span>'}</div>` : b;
+  }).join('');
   // The free-text answer (another answer, or what to change in a plan) opens from its button; in the Worker's panel it is the composer.
   const hint = decisionHint(d);
   // It grows with its text in place (field-sizing, so a redraw keeps the height) and sends on Enter or its button.
@@ -947,11 +979,11 @@ export function decisionHtml(d: Decision, inWorker = false) {
   }
   // The chevron opens the long text and every clamped line; with no long text it is there only when a line is clamped.
   const opened = foldOpen('more', d.id);
-  return `<div class="dec brief${sel ? ' sel' : ''}${full}${opened ? ' open' : ''}${more ? ' has-more' : ''}" id="${id}"${card} data-fit="clamp">
+  return `<div class="dec brief${sel ? ' sel' : ''}${full}${opened ? ' open' : ''}${long ? ' has-more' : ''}" id="${id}"${card} data-fit="clamp">
     ${head}
     <div class="qrow"><div class="q clamp">${esc(title)}</div>${foldBtn('more', d, t('dec.more'))}</div>
     ${rows ? `<dl class="kv">${rows}</dl>` : ''}
-    ${more ? `<div class="more"${opened ? '' : ' hidden'}>${more}</div>` : ''}
+    ${long ? `<div class="more"${opened ? '' : ' hidden'}>${long}</div>` : ''}
     ${hold}
     <div class="btns stack${col ? ' col' : ''}">${buttons}${inWorker ? '' : foldBtn('reply', d, hint)}</div>
     ${custom}

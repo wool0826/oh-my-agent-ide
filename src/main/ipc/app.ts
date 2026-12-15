@@ -14,7 +14,7 @@ import { autoSleep } from '../sleep';
 import { editorsFound, openWith, type OpenWhat } from '../openWith';
 import { setBadge } from '../notify';
 import { store } from '../store';
-import { filePreview } from '../previews';
+import { diffFile, filePreview } from '../previews';
 
 /** Opening links and files on the computer, pasted images, the version, restarting into an update, and sleep when done. */
 export function registerAppIpc() {
@@ -49,7 +49,10 @@ export function registerAppIpc() {
     return ps.filter((_, i) => gone[i]);
   });
   // A Files tab tile's preview (T-0300), for a tile on screen: only of a file some task reported.
-  handle('files:preview', (p: unknown) => filePreview(p, (f) => store.loaded && store.data.tasks.some((x) => (x.files ?? []).some((y) => y.trim() === f))));
+  const reported = (f: string) => store.loaded && store.data.tasks.some((x) => (x.files ?? []).some((y) => y.trim() === f));
+  handle('files:preview', (p: unknown) => filePreview(p, reported));
+  // A reported .diff opened in its result card (T-0367): only a file some task reported, as a preview.
+  handle('files:diff', (p: unknown) => diffFile(p, reported));
   handle('app:version', () => app.getVersion());
   // The waiting decisions on the taskbar button or the Dock, with the overlay image the window drew for Windows.
   handle('app:badge', (n: number, png: string) => setBadge(n, String(png ?? '')));
