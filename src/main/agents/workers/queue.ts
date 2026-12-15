@@ -340,7 +340,7 @@ export function pause(m: WorkerManager, w: Worker, task: Task | null) {
   store.changed();
 }
 
-/** Its Worker already holds a slot, or one is free (Settings > Models > Workers at once). Tasks given a Worker right now hold one. */
+/** Its Worker already holds a slot, or one is free (Settings > Workers > Workers at once). Tasks given a Worker right now hold one. */
 export function hasSlot(m: WorkerManager, w: Worker) {
   return canStart(store.data.tasks, w.id, loadSettings().maxWorkers - m.binding.size);
 }

@@ -1,7 +1,7 @@
 // The phone channel (Telegram): its Settings group, its errors and the messages the bot sends. Merged in ../i18n.ts.
 
 export const en = {
-  // Settings > Notifications > Telegram
+  // Settings > Integrations > Telegram
   'tg.status.off': 'Off',
   'tg.status.token': 'Token needed',
   'tg.status.pairing': 'Waiting to pair',
@@ -49,7 +49,7 @@ export const en = {
   'tg.err.auth': 'Telegram refused this token.',
   'tg.err.reach': 'Could not reach Telegram ({msg}).',
   'tg.err.notReady': 'Telegram is not connected.',
-  'tg.err.revoked': 'The Telegram bot token no longer works. Enter a new one in Settings > Notifications.',
+  'tg.err.revoked': 'The Telegram bot token no longer works. Enter a new one in Settings > Integrations.',
   // What the bot sends
   'tg.msg.connected': 'Oh My Agent IDE is connected. Notifications come to this chat.',
   'tg.msg.test': 'Test message from Oh My Agent IDE.',
@@ -82,7 +82,7 @@ export const en = {
   'tg.r.tooBig': 'Files over 20 MB are not received.',
   'tg.r.blocked': 'Programs and shortcuts are not received.',
   'tg.r.fileFailed': 'Could not download that file. Send it again.',
-  'tg.r.locked': 'Requests from Telegram are off. Turn them on in Settings > Notifications on the computer.',
+  'tg.r.locked': 'Requests from Telegram are off. Turn them on in Settings > Integrations on the computer.',
   'tg.r.lockedNow': 'Locked: requests and answers from Telegram are off until you turn them on again on the computer.',
   'tg.r.answersOff': 'Answering decisions from Telegram is off.',
   'tg.r.handled': 'Already handled.',
@@ -176,7 +176,7 @@ export const ko: Record<keyof typeof en, string> = {
   'tg.err.auth': 'Telegram이 이 토큰을 거부했습니다.',
   'tg.err.reach': 'Telegram에 연결하지 못했습니다 ({msg}).',
   'tg.err.notReady': 'Telegram이 연결되어 있지 않습니다.',
-  'tg.err.revoked': 'Telegram 봇 토큰이 더 이상 동작하지 않습니다. 설정 > 알림에서 새 토큰을 넣으세요.',
+  'tg.err.revoked': 'Telegram 봇 토큰이 더 이상 동작하지 않습니다. 설정 > 연동에서 새 토큰을 넣으세요.',
   'tg.msg.connected': 'Oh My Agent IDE에 연결되었습니다. 알림이 이 대화로 옵니다.',
   'tg.msg.test': 'Oh My Agent IDE 테스트 메시지입니다.',
   'tg.n.error': '오류',
@@ -206,7 +206,7 @@ export const ko: Record<keyof typeof en, string> = {
   'tg.r.tooBig': '20 MB가 넘는 파일은 받지 않습니다.',
   'tg.r.blocked': '프로그램과 바로 가기는 받지 않습니다.',
   'tg.r.fileFailed': '파일을 내려받지 못했습니다. 다시 보내세요.',
-  'tg.r.locked': 'Telegram 요청 받기가 꺼져 있습니다. 컴퓨터의 설정 > 알림에서 켜세요.',
+  'tg.r.locked': 'Telegram 요청 받기가 꺼져 있습니다. 컴퓨터의 설정 > 연동에서 켜세요.',
   'tg.r.lockedNow': '잠금: 컴퓨터에서 다시 켤 때까지 Telegram 요청과 답을 받지 않습니다.',
   'tg.r.answersOff': 'Telegram에서 결정에 답하기가 꺼져 있습니다.',
   'tg.r.handled': '이미 처리됨',

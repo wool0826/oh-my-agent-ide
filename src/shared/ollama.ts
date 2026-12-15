@@ -156,3 +156,15 @@ export function serves(server: Pick<OllamaServer, 'models'> | null | undefined, 
 export function ctxOf(server: Pick<OllamaServer, 'models'> | null | undefined, model: string): number | null {
   return server?.models.find((m) => m.id === model || m.id === `${model}:latest`)?.ctx ?? null;
 }
+
+/** A model line of Settings › Ollama: the model, its context when known, and its server's name when there are several servers. */
+export interface ServerModel { id: string; ctx: number | null; server: string | null }
+
+/**
+ * The models of the registered servers, in the servers' order and each server's own. The same model on two servers is
+ * two lines, since each server has its own copy and context; the server is named only when there is more than one.
+ */
+export function serverModels(accounts: readonly { label: string; ollama?: OllamaServer | null }[]): ServerModel[] {
+  const servers = accounts.filter((a) => !!a.ollama);
+  return servers.flatMap((a) => a.ollama!.models.map((m) => ({ id: m.id, ctx: m.ctx, server: servers.length > 1 ? a.label : null })));
+}

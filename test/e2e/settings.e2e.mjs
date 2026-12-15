@@ -68,7 +68,9 @@ flow('Settings shows what is missing on this computer and the command that fixes
   // The launch check puts a dot on the gear without Settings being opened.
   await app.until("document.querySelector('.side-foot [data-action=\"open-settings\"]').classList.contains('has-issue')", 'the dot on the gear');
   await app.click('[data-action="open-settings"]');
-  await app.click('[data-action="pane"][data-id="general"]');
+  // The pane that holds the status carries the mark too.
+  await app.until("!!document.querySelector('.snav-i[data-id=\"about\"] .dot')", 'the dot on About');
+  await app.click('[data-action="pane"][data-id="about"]');
   await app.until("!!document.querySelector('#pre-rows .ssum')", 'the status summary');
   // Closed: one line, with what needs something by name and how many are fine. Fake agents need no account.
   const pills = "[...document.querySelectorAll('#pre-rows .ssum .pill')].map((p) => [p.textContent, p.dataset.tone])";
@@ -117,7 +119,7 @@ flow('the diagnostics report describes the app and holds no secrets', {
   assert.doesNotMatch(text, /company\.com|atlassian|me@|c2VjcmV0|secret-token/);
   // The button is where it is said to be.
   await app.click('[data-action="open-settings"]');
-  await app.click('[data-action="pane"][data-id="general"]');
+  await app.click('[data-action="pane"][data-id="about"]');
   assert.equal(await app.evaluate("document.querySelector('[data-action=\"diag-export\"]')?.textContent"), 'Save report…');
 });
 
@@ -302,7 +304,7 @@ flow('the keyboard over Settings: Tab closes an open list, Escape closes one lay
   assert.equal(await app.evaluate("return document.documentElement.dataset.palette || '';"), '');
 
   // The Telegram warning over Settings: Escape closes it and gives the switch the focus; a second one closes Settings.
-  await app.click('[data-action="pane"][data-id="alerts"]');
+  await app.click('[data-action="pane"][data-id="integrations"]');
   await app.until("!!document.getElementById('tg-on')", 'the Telegram switch');
   await app.click('#tg-on');
   await app.until("!!document.querySelector('[data-action=\"tg-warn-yes\"]')", 'the warning');
@@ -370,7 +372,7 @@ flow('Settings in a small window zoomed in keeps every row inside its card and d
   await app.click('[data-action="open-settings"]');
   // 760×640 at 150% zoom is this much page.
   await app.size(507, 427);
-  for (const id of ['accounts', 'general', 'display', 'alerts', 'memory', 'models']) {
+  for (const id of ['accounts', 'ollama', 'models', 'workers', 'permissions', 'workspace', 'general', 'display', 'alerts', 'memory', 'integrations', 'about']) {
     await app.click(`[data-action="pane"][data-id="${id}"]`);
     await app.until(`document.querySelector('[data-action="pane"][data-id="${id}"]').classList.contains('on') && !!document.querySelector('.spanes .srow')`, `the ${id} pane`);
     // Every row and account card is inside the pane's column, and what a row holds is inside the row.
@@ -645,7 +647,7 @@ flow('the repository list has columns, the sidebar sums up before a pick, and Se
   assert.deepEqual(xs.slice(1), [xs[0], xs[0]], `columns at ${JSON.stringify(xs)}`);
   // Settings: every check is fine, so the status is one line; the home folder shows both of its ends.
   await app.click('[data-action="open-settings"]');
-  await app.click('[data-action="pane"][data-id="general"]');
+  await app.click('[data-action="pane"][data-id="about"]');
   await app.until("!!document.querySelector('#pre-rows .ssum')", 'the status on one line');
   assert.match(await app.evaluate("[...document.querySelectorAll('#pre-rows .ssum .pill')].map((p) => p.textContent).join()"), /^All \d OK$/);
   const home = await app.evaluate("[document.querySelector('#set-home').value, document.querySelector('#set-home-v').textContent]");
@@ -660,7 +662,7 @@ flow('the stay-awake switch is in Settings and holds the computer awake only whi
   await app.until("!!document.querySelector('#chat-tray .dec')", 'the decision waiting');
   await app.until("return await window.ide.call('e2e:awake');", 'the computer held awake');
   await app.click('[data-action="open-settings"]');
-  await app.click('[data-action="pane"][data-id="general"]');
+  await app.click('[data-action="pane"][data-id="workers"]');
   assert.equal(await app.evaluate("const el = document.getElementById('set-awake'); return el.checked + '|' + el.closest('.srow').querySelector('.lbl [data-tip]')?.dataset.tip;"), 'true|Closing a laptop lid still puts it to sleep.');
   await app.click('#set-awake');
   await app.until("return (await window.ide.call('state')).settings.keepAwake === false;", 'the switch saved off');
@@ -726,7 +728,88 @@ flow('sleep when done is armed from the toolbar, counts down once no work is lef
   });
 }
 
-// T-0365: an Ollama server is added from Settings › Accounts after a connection test; one that does not answer is not.
+// T-0368: thirteen flat panes under sidebar headings; a setting keeps its id and its saved key, only its pane changed.
+flow('Settings lists thirteen panes under four headings, every setting sits in one pane, and a search keeps the headings that still have a pane', {}, async (app) => {
+  await app.click('[data-action="open-settings"]');
+  await app.until("!!document.getElementById('set-q')?.offsetParent", 'the settings');
+  const nav = "[...document.querySelectorAll('#sheet .snav-g')].filter((g) => !g.hidden).map((g) => [g.querySelector('.snav-h')?.textContent ?? '', [...g.querySelectorAll('.snav-i')].filter((b) => !b.hidden).map((b) => b.textContent)])";
+  assert.deepEqual(await app.evaluate(nav), [
+    ['AI', ['Accounts', 'Ollama', 'Models']],
+    ['Work', ['Workers', 'Permissions', 'Folders & tools']],
+    ['App', ['General', 'Display', 'Notifications', 'Voice']],
+    ['Connections', ['Memory', 'Integrations']],
+    ['', ['About']],
+  ]);
+  // A group is named for a screen reader by its heading.
+  assert.deepEqual(await app.evaluate("[...document.querySelectorAll('#sheet .snav-g')].map((g) => g.getAttribute('role') + ':' + (document.getElementById(g.getAttribute('aria-labelledby') ?? '')?.textContent ?? ''))"),
+    ['group:AI', 'group:Work', 'group:App', 'group:Connections', 'group:']);
+  // Where each setting is now.
+  const paneOf = (ids) => app.evaluate(`${JSON.stringify(ids)}.map((id) => document.getElementById(id)?.closest('.pane')?.dataset.pane ?? 'none')`);
+  const where = {
+    accounts: ['acc-label', 'set-uwarn', 'set-unoti'],
+    ollama: ['acc-ollama-label', 'acc-ollama-url', 'acc-ollama-key'],
+    models: ['set-mlist', 'set-dm', 'set-de', 'set-wm', 'set-fm', 'set-we', 'set-ept'],
+    workers: ['set-maxw', 'set-wslot', 'set-awake', 'set-srev'],
+    permissions: ['ask-ask.forcePush', 'ask-ask.unread'],
+    workspace: ['set-home', 'set-arch', 'set-editor', 'set-term', 'set-shprof', 'set-shrelay'],
+    general: ['set-lang', 'set-bg', 'set-login', 'set-qkey'],
+    display: ['set-theme', 'set-font', 'set-fsize'],
+    alerts: ['set-noti', 'set-nres', 'set-qfrom', 'set-sound', 'set-dsound', 'set-vol'],
+    voice: ['set-von'],
+    memory: ['set-mem', 'set-msug', 'set-crules', 'set-cmem', 'set-cdir'],
+    integrations: ['set-gh', 'set-jurl', 'set-jmail', 'set-jtok', 'tg-on', 'set-cconn', 'set-creply'],
+    about: ['pre-rows', 'set-ver-v', 'set-upd', 'set-diag'],
+  };
+  for (const [pane, ids] of Object.entries(where)) assert.deepEqual(await paneOf(ids), ids.map(() => pane), pane);
+  assert.deepEqual(await app.evaluate("[document.querySelectorAll('.ask-rule').length, document.querySelectorAll('.pane[data-pane=\"permissions\"] .ask-rule').length]"), [13, 13]);
+  // No control is drawn twice: the form reads each by its id.
+  assert.deepEqual(await app.evaluate("const ids = [...document.querySelectorAll('#sheet [id]')].map((e) => e.id); return ids.filter((x, i) => ids.indexOf(x) !== i);"), []);
+  // Each pane shows its own title, and only that pane.
+  for (const [id, title] of [['workers', 'Workers'], ['permissions', 'Permissions'], ['workspace', 'Folders & tools'], ['integrations', 'Integrations'], ['about', 'About'], ['ollama', 'Ollama']]) {
+    await app.click(`[data-action="pane"][data-id="${id}"]`);
+    assert.deepEqual(await app.evaluate("[...document.querySelectorAll('.pane')].filter((p) => !p.hidden).map((p) => p.querySelector('h2').textContent)"), [title]);
+  }
+  assert.deepEqual(await app.evaluate("[...document.querySelectorAll('.pane[data-pane=\"integrations\"] .scap')].map((c) => c.textContent.trim())"), ['GitHub', 'Jira', 'Telegram', 'claude.ai']);
+  assert.deepEqual(await app.evaluate("[...document.querySelectorAll('.pane[data-pane=\"workspace\"] .scap')].map((c) => c.textContent.trim())"), ['Folders', 'Open with', 'Shell']);
+  // A moved switch saves under the key it always had.
+  await app.click('[data-action="pane"][data-id="workers"]');
+  const before = (await app.state()).settings.selfReview;
+  await app.click('#set-srev');
+  await app.until(`return (await window.ide.call('state')).settings.selfReview !== ${before};`, 'the self-review switch saved');
+  // A search lists the panes with a match, opens the first, and keeps only their headings.
+  const search = (v) => app.evaluate(`const i = document.getElementById('set-q'); i.value = ${JSON.stringify(v)}; i.dispatchEvent(new Event('input', { bubbles: true })); return 1;`);
+  await search('jira');
+  assert.deepEqual(await app.evaluate(nav), [['Connections', ['Integrations']]]);
+  assert.equal(await app.evaluate("document.querySelector('.snav-i.on').dataset.id"), 'integrations');
+  await search('diagnostics');
+  assert.deepEqual(await app.evaluate(nav), [['', ['About']]]);
+  await search('');
+  assert.equal(await app.evaluate("[...document.querySelectorAll('#sheet .snav-i')].filter((b) => !b.hidden).length"), 13);
+  assert.equal(await app.evaluate("[...document.querySelectorAll('#sheet .snav-g')].filter((g) => !g.hidden).length"), 5);
+  // The palette goes to every pane by its name.
+  await app.click('[data-action="close-settings"]');
+  await app.until("!document.getElementById('set-q')?.offsetParent", 'the settings closed');
+  await app.click('#cmdk-btn');
+  await app.evaluate("const q = document.querySelector('#cmdk-q'); q.value = 'Permissions'; q.dispatchEvent(new Event('input', { bubbles: true })); return 1;");
+  await app.key('Enter', 'Enter', 13);
+  await app.until("!!document.getElementById('set-q')?.offsetParent && document.querySelector('.snav-i.on')?.dataset.id === 'permissions'", 'the Permissions pane from the palette');
+});
+
+flow('Settings shows its thirteen panes and headings whole at the smallest window, without a scroll in the list', {}, async (app) => {
+  await app.click('[data-action="open-settings"]');
+  // The smallest size the window can have (WINDOW_MIN).
+  await app.size(760, 640);
+  await app.until("!!document.getElementById('set-q')?.offsetParent && window.innerWidth === 760", 'the settings at 760 wide');
+  const r = await app.evaluate(`const n = document.querySelector('.snav'), box = n.getBoundingClientRect();
+    const out = [...n.querySelectorAll('.snav-i, .snav-h')].filter((e) => { const b = e.getBoundingClientRect(); return b.right > box.right + 1 || b.left < box.left - 1 || e.scrollWidth > e.clientWidth + 1; }).map((e) => e.textContent);
+    return { sideways: n.scrollWidth - n.clientWidth, down: Math.max(0, n.scrollHeight - n.clientHeight), out, page: document.documentElement.scrollWidth - document.documentElement.clientWidth };`);
+  // At the smallest window the whole list shows without a scroll.
+  assert.deepEqual(r, { sideways: 0, down: 0, out: [], page: 0 });
+  await app.click('[data-action="pane"][data-id="about"]');
+  await app.until("document.querySelector('.snav-i.on')?.dataset.id === 'about' && !document.querySelector('.pane[data-pane=\"about\"]').hidden", 'the About pane');
+});
+
+// T-0365: an Ollama server is added from Settings › Ollama after a connection test; one that does not answer is not.
 {
   const stub = await startOllamaStub({ key: 'k-1', loadedCtx: 4096 });
   after(() => stub.close());
@@ -735,9 +818,9 @@ flow('sleep when done is armed from the toolbar, counts down once no work is lef
 
   flow('an Ollama server is tested and added in Settings, its tool models join the model list, and its card shows them', {}, async (app) => {
     await app.click('[data-action="open-settings"]');
-    await app.click('[data-action="pane"][data-id="accounts"]');
-    await app.click('button[data-segc="acc-kind"][data-v="ollama"]');
-    await app.until("const el = document.getElementById('acc-ollama-url'); return !!el && !el.closest('.srow').hidden && !document.getElementById('acc-ollama-btn').hidden && document.getElementById('acc-add-btn').hidden;", 'the Ollama rows');
+    await app.click('[data-action="pane"][data-id="ollama"]');
+    // The pane has its own form: no sign-in kind to pick, and the Accounts pane's form does not offer Ollama.
+    await app.until("const el = document.getElementById('acc-ollama-url'); return !!el?.offsetParent && !!document.getElementById('acc-ollama-btn').offsetParent && !document.querySelector('button[data-segc=\"acc-kind\"][data-v=\"ollama\"]');", 'the Ollama form');
     await app.evaluate(fill('acc-ollama-url', stub.url));
     await app.evaluate(fill('acc-ollama-key', 'wrong'));
     await app.click('[data-action="acc-ollama-test"]');
@@ -748,9 +831,14 @@ flow('sleep when done is armed from the toolbar, counts down once no work is lef
     await app.until("return document.getElementById('acc-ollama-res').textContent === 'v0.40.21 · 1 model'", 'the passed test');
     // A model loaded with a small context is a warning: Claude Code needs 64k.
     assert.match(await app.evaluate("return document.getElementById('acc-ollama-warn')?.textContent ?? '';"), /Context 4096 · 64k or more needed/);
-    await app.evaluate(fill('acc-label', 'GPU box'));
+    await app.evaluate(fill('acc-ollama-label', 'GPU box'));
     await app.click('[data-action="acc-ollama-add"]');
     await app.until("return [...document.querySelectorAll('.acc-card')].some((c) => c.innerText.includes('GPU box') && c.querySelector('.plan-badge.ollama') && c.innerText.includes('1 model'));", 'the Ollama card');
+    // The server's card and its models are in the Ollama pane; the Accounts pane lists sign-ins only, and both count towards one limit.
+    assert.deepEqual(await app.evaluate("return ['ollama', 'accounts'].map((p) => document.querySelectorAll('.pane[data-pane=\"' + p + '\"] .acc-card').length + ' ' + document.querySelector('.pane[data-pane=\"' + p + '\"] .scap small').textContent);"), ['1 On 1 / 1', '0 1 / 4']);
+    assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#oll-models .srow')].map((r) => r.querySelector('.lbl').textContent + ' ' + r.querySelector('.sval').textContent);"), ['qwen3-coder:30b 262K']);
+    // The form is empty again for the next server.
+    assert.deepEqual(await app.evaluate("return ['acc-ollama-label', 'acc-ollama-url', 'acc-ollama-key'].map((id) => document.getElementById(id).value);"), ['', '', '']);
     const s = await app.state();
     const a = s.accounts.find((x) => x.label === 'GPU box');
     assert.deepEqual([a.provider, a.ollama.url, a.ollama.models.map((m) => m.id)], ['ollama', stub.url, ['qwen3-coder:30b']]);
@@ -762,8 +850,7 @@ flow('sleep when done is armed from the toolbar, counts down once no work is lef
 
   flow('an Ollama server that does not answer is not added, and the form says why', {}, async (app) => {
     await app.click('[data-action="open-settings"]');
-    await app.click('[data-action="pane"][data-id="accounts"]');
-    await app.click('button[data-segc="acc-kind"][data-v="ollama"]');
+    await app.click('[data-action="pane"][data-id="ollama"]');
     await app.evaluate(fill('acc-ollama-url', 'http://127.0.0.1:9'));
     await app.click('[data-action="acc-ollama-add"]');
     await app.until("return [...document.querySelectorAll('.toast')].some((x) => x.textContent.includes('No answer from http://127.0.0.1:9'));", 'the error toast');

@@ -133,7 +133,9 @@ export function store(key: string, on: boolean) {
 /** The right sidebar's items, in the rail's order (shared/insRail.ts). */
 export { INS_TABS, type InsTab };
 
-export type Pane = 'accounts' | 'general' | 'display' | 'alerts' | 'voice' | 'memory' | 'models';
+import type { Pane } from '../../shared/settingsPanes';
+
+export type { Pane };
 
 export const ui = {
   // The screen fields (Screen in shared/history: view, wSel, wOpen, wTab, repoSel, memSel, wFilter, pair):
@@ -219,7 +221,7 @@ export const ui = {
   setQ: '',
   version: '',
   claude: null as ClaudeInfo | null,
-  accKind: 'token' as 'token' | 'login' | 'chatgpt' | 'ollama',
+  accKind: 'token' as 'token' | 'login' | 'chatgpt',
   /** Open status groups and rows in Settings: a group's id, or `group:row` (ui/status.ts). */
   statusOpen: new Set<string>(),
   wTab: 'chat' as 'chat' | 'changes' | 'summary',

@@ -10,7 +10,7 @@ const fakeReady = { settings: { updateCheck: true, maxWorkers: 1 }, env: { OMA_F
 flow('a downloaded update shows in Settings and its restart waits while Workers or queued tasks are working', fakeReady, async (app) => {
   await app.until("document.querySelector('.side-foot [data-action=\"open-settings\"]').classList.contains('has-update')", 'the dot on the gear');
   await app.click('[data-action="open-settings"]');
-  await app.click('.snav-i[data-id="general"]');
+  await app.click('.snav-i[data-id="about"]');
   await app.until("document.getElementById('upd-st')?.innerText === '9.9.9 ready'", 'the ready row');
   await app.until("/^v\\d+\\.\\d+\\.\\d+$/.test(document.getElementById('set-ver-v').innerText)", 'the running version');
   assert.equal(await app.evaluate("document.getElementById('set-upd').checked"), true);

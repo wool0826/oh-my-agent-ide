@@ -23,7 +23,7 @@ function filesHolding(dir, secret) {
 
 flow('Telegram is turned on after a warning, paired by code and confirmed, tested, and shows a revoked token', { env: { OMA_TELEGRAM_API: tg.url } }, async (app) => {
   await app.click('[data-action="open-settings"]');
-  await app.click('[data-action="pane"][data-id="alerts"]');
+  await app.click('[data-action="pane"][data-id="integrations"]');
   await app.until("return !!document.getElementById('tg-on')", 'the Telegram switch');
   // The switch waits for the warning; cancelling leaves it off.
   await app.click('#tg-on');
@@ -58,7 +58,7 @@ flow('Telegram is turned on after a warning, paired by code and confirmed, teste
 
   // Narrow window: the group fits without a sideways scroll.
   await app.size(900);
-  assert.equal(await app.evaluate("const p = document.querySelector('.pane[data-pane=\"alerts\"]'); return p.scrollWidth <= p.clientWidth;"), true);
+  assert.equal(await app.evaluate("const p = document.querySelector('.pane[data-pane=\"integrations\"]'); return p.scrollWidth <= p.clientWidth;"), true);
 
   // The token is kept encrypted, and in no file of the profile in plain.
   const saved = JSON.parse(fs.readFileSync(path.join(app.dir, 'data', 'settings.json'), 'utf8'));
