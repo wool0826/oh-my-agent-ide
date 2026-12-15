@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { store } from './store';
 import { nowIso, uid } from './util';
 import type { Decision } from '../shared/types';
@@ -40,6 +41,11 @@ export function releaseDecision(d: Decision) { if (d.status === 'pending') onNew
 
 export function createDecision(d: Omit<Decision, 'id' | 'status' | 'answer' | 'createdAt' | 'answeredAt'>, act: AwayAct | null = null): Decision {
   const dec: Decision = { ...d, id: uid(), status: 'pending', answer: null, createdAt: nowIso(), answeredAt: null };
+  // A file ref is kept only when the file is there: "/src/main/index.ts" in a sentence is a repository path (T-0366).
+  if (dec.refs) {
+    dec.refs = dec.refs.filter((r) => !r.path || fs.existsSync(r.path));
+    if (!dec.refs.length) delete dec.refs;
+  }
   store.data.decisions.push(dec);
   store.changed();
   if (!gate(dec, act)) onNew(dec);

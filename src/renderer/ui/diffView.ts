@@ -30,7 +30,7 @@ export function layoutNow(root = $('#ws-diff')) {
 const tick = `<svg class="xck-t" aria-hidden="true"><use href="#s-tick"/></svg>`;
 const box = (wid: string, f: DiffFile, label?: string) =>
   `<span class="xck-w"><input type="checkbox" class="xck" data-change="diff-seen" data-id="${esc(keyOf(wid, f.path))}"${isSeen(wid, f) ? ' checked' : ''}${label ? '' : ` aria-label="${esc(`${t('diff.seen')} ${f.path}`)}"`}>${tick}</span>`;
-const counts = (f: DiffFile) => `<span class="n"><b class="plus">+${f.added}</b> <b class="minus">−${f.removed}</b></span>`;
+export const counts = (f: Pick<DiffFile, 'added' | 'removed'>) => `<span class="n"><b class="plus">+${f.added}</b> <b class="minus">−${f.removed}</b></span>`;
 
 /** The list at the top: a seen box, the path (which goes to the file) and its counts. */
 export function fileListHtml(w: Worker, files: DiffFile[]) {
@@ -52,31 +52,52 @@ function code(toks: [Tok, string][] | undefined) {
   return (toks ?? []).map(([k, s]) => (k ? `<span class="hl-${k}">${esc(s)}</span>` : esc(s))).join('') || ' ';
 }
 
-/** One line: its numbers, then the code; a line of code takes a click (or Enter) to comment on it. */
-function cell(wid: string, path: string, l: DiffLine | null, hl: [Tok, string][][], nums: 'both' | 'old' | 'new') {
+/**
+ * One line: its numbers, then the code. With `act` (the Changes tab) a line of code takes a click (or Enter) to
+ * comment on it; without (a patch in the chat) it only reads.
+ */
+function cell(l: DiffLine | null, hl: [Tok, string][][], nums: 'both' | 'old' | 'new', act?: (l: DiffLine) => string) {
   if (!l) return '<div class="dr nil" aria-hidden="true"><span class="ln"></span><span class="dc"></span></div>';
   const no = (n: number | null) => `<span class="ln">${n ?? ''}</span>`;
   const ln = nums === 'both' ? no(l.old) + no(l.new) : no(nums === 'old' ? l.old : l.new);
   if (l.kind === 'h') return `<div class="dr h">${ln}<span class="dc">${code(hl[l.i])}</span></div>`;
   const c = l.kind === 'ctx' ? '' : ` ${l.kind}`;
-  return `<div class="dr${c} can" role="button" tabindex="0" data-action="diff-note" data-id="${esc(keyOf(wid, path))}" data-i="${l.i}" data-tip="${t('diff.note')}">${ln}<span class="dc">${code(hl[l.i])}</span></div>`;
+  if (!act) return `<div class="dr${c}">${ln}<span class="dc">${code(hl[l.i])}</span></div>`;
+  return `<div class="dr${c} can" role="button" tabindex="0" ${act(l)}>${ln}<span class="dc">${code(hl[l.i])}</span></div>`;
+}
+
+/** A patch's lines in one column that only read, coloured for `path`'s language: a patch in the chat (T-0367). */
+export function readRows(lines: DiffLine[], path: string) {
+  const hl = highlightDiff(lines, langOf(path));
+  return lines.map((l) => cell(l, hl, 'both')).join('');
+}
+
+/** A file that is drawn only when asked: its size and the button that draws it. */
+export const bigHtml = (bytes: number, attrs: string) =>
+  `<div class="df-b"><div class="df-big">${sym('s-doc')}<span>${esc(t('diff.big', { size: sizeText(bytes) }))}</span><button type="button" class="btn" ${attrs}>${t('diff.expand')}</button></div></div>`;
+
+export const binaryHtml = () => `<div class="df-b"><div class="df-big">${sym('s-doc')}<span>${t('diff.binary')}</span></div></div>`;
+
+/** A file card's fold: its chevron, status and path. */
+export function foldHtml(f: DiffFile, open: boolean, attrs: string) {
+  const st = f.status === '?' ? 'A' : f.status;
+  return `<button type="button" class="df-t" ${attrs} aria-expanded="${open}"><svg class="chev" aria-hidden="true"><use href="#s-chev"/></svg><span class="st st-${st}">${st}</span><span class="p">${esc(f.path)}</span>${f.status === '?' ? `<small>${t('diff.untracked')}</small>` : ''}</button>`;
 }
 
 function bodyHtml(wid: string, f: DiffFile, split: boolean) {
   const key = keyOf(wid, f.path);
-  if (!f.patch) return `<div class="df-b"><div class="df-big">${sym('s-doc')}<span>${t('diff.binary')}</span></div></div>`;
-  if (bigFile(f) && !ui.diffBig.has(key)) {
-    return `<div class="df-b"><div class="df-big">${sym('s-doc')}<span>${esc(t('diff.big', { size: sizeText(f.bytes ?? f.patch.length) }))}</span><button type="button" class="btn" data-action="diff-big" data-id="${esc(key)}">${t('diff.expand')}</button></div></div>`;
-  }
+  if (!f.patch) return binaryHtml();
+  if (bigFile(f) && !ui.diffBig.has(key)) return bigHtml(f.bytes ?? f.patch.length, `data-action="diff-big" data-id="${esc(key)}"`);
   const lines = numberedLines(f.patch);
   const hl = highlightDiff(lines, langOf(f.path));
+  const act = (l: DiffLine) => `data-action="diff-note" data-id="${esc(key)}" data-i="${l.i}" data-tip="${t('diff.note')}"`;
   if (!split) {
-    return `<div class="df-b u" data-scroll="diff-${esc(key)}">${lines.map((l) => cell(wid, f.path, l, hl, 'both') + notesHtml(wid, f.path, l.i)).join('')}</div>`;
+    return `<div class="df-b u" data-scroll="diff-${esc(key)}">${lines.map((l) => cell(l, hl, 'both', act) + notesHtml(wid, f.path, l.i)).join('')}</div>`;
   }
-    return `<div class="df-b s" data-scroll="diff-${esc(key)}">${splitRows(lines).map((r) => {
-    if ('h' in r) return `<div class="sr">${cell(wid, f.path, r.h, hl, 'old')}${cell(wid, f.path, r.h, hl, 'new')}</div>`;
+  return `<div class="df-b s" data-scroll="diff-${esc(key)}">${splitRows(lines).map((r) => {
+    if ('h' in r) return `<div class="sr">${cell(r.h, hl, 'old', act)}${cell(r.h, hl, 'new', act)}</div>`;
     const notes = [r.left, r.right].filter((l, k, a): l is DiffLine => !!l && a.indexOf(l) === k).map((l) => notesHtml(wid, f.path, l.i)).join('');
-    return `<div class="sr">${cell(wid, f.path, r.left, hl, 'old')}${cell(wid, f.path, r.right, hl, 'new')}</div>${notes}`;
+    return `<div class="sr">${cell(r.left, hl, 'old', act)}${cell(r.right, hl, 'new', act)}</div>${notes}`;
   }).join('')}</div>`;
 }
 
@@ -84,10 +105,9 @@ function bodyHtml(wid: string, f: DiffFile, split: boolean) {
 export function fileCardHtml(w: Worker, f: DiffFile, split: boolean) {
   const key = keyOf(w.id, f.path);
   const open = isOpen(w.id, f);
-  const st = f.status === '?' ? 'A' : f.status;
   const focus = ui.diffFocus?.wid === w.id && ui.diffFocus.path === f.path;
   return `<section class="df${open ? ' open' : ''}${focus ? ' focus' : ''}" data-key="${esc(key)}">
-    <div class="df-h"><button type="button" class="df-t" data-action="diff-file" data-id="${esc(key)}" aria-expanded="${open}"><svg class="chev" aria-hidden="true"><use href="#s-chev"/></svg><span class="st st-${st}">${st}</span><span class="p">${esc(f.path)}</span>${f.status === '?' ? `<small>${t('diff.untracked')}</small>` : ''}</button>${counts(f)}<button type="button" class="btn btn-icon btn-sm" data-action="diff-comment" data-id="${esc(key)}" aria-label="${t('diff.comment')}" data-tip="${t('diff.comment')}"${f.patch ? '' : ' disabled'}>${sym('s-chat')}</button><label class="df-seen">${box(w.id, f, 'label')}<span>${t('diff.seen')}</span></label></div>
+    <div class="df-h">${foldHtml(f, open, `data-action="diff-file" data-id="${esc(key)}"`)}${counts(f)}<button type="button" class="btn btn-icon btn-sm" data-action="diff-comment" data-id="${esc(key)}" aria-label="${t('diff.comment')}" data-tip="${t('diff.comment')}"${f.patch ? '' : ' disabled'}>${sym('s-chat')}</button><label class="df-seen">${box(w.id, f, 'label')}<span>${t('diff.seen')}</span></label></div>
     ${open ? bodyHtml(w.id, f, split) : ''}
   </section>`;
 }

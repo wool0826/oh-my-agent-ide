@@ -11,6 +11,7 @@ import { setStatus } from '../../../shared/taskStatus';
 import type { Task, Worker } from '../../../shared/types';
 import { awayAnswerText } from '../../../shared/awayMode';
 import { askedLabel, rankOptions } from '../../../shared/recommend';
+import { decisionRefs } from '../../../shared/decisionRefs';
 import { trimAutoAnswers } from '../../../shared/memorySuggest';
 import { post } from './messages';
 import { awaitDecision, decided } from './permissions';
@@ -35,13 +36,17 @@ export async function answerQuestions(m: WorkerManager, w: Worker, input: Record
     try {
       // While away the Dispatcher answers it (main/away.ts), and its line in the conversation is already written.
       if (signal.aborted) throw new Error('aborted');
+      // An option marked "(Recommended)" goes first, marked by its field instead (shared/recommend.ts).
+      const options = rankOptions((q.options ?? []).map((o: any) => ({ label: String(o.label), description: o.description ? String(o.description) : undefined })));
+      // The pages and files its options and the words just before it name (T-0366).
+      const refs = decisionRefs({ options, texts: [q.question, m.said.get(w.id)] });
       const dec = createDecision({
         source: 'question', workerId: w.id, taskId: task?.id ?? null,
         title: q.question, detail: task ? task.title : w.title, code: null,
-        // An option marked "(Recommended)" goes first, marked by its field instead (shared/recommend.ts).
-        options: rankOptions((q.options ?? []).map((o: any) => ({ label: String(o.label), description: o.description ? String(o.description) : undefined }))),
+        options,
         questionKey: q.question,
         reason: questionReason(t, { who: w.id, task, advisor: verdict?.basis }),
+        ...(refs.length ? { refs } : {}),
       });
       const ans = await waitFor(dec.id, signal);
       // The Dispatcher's answer while the user is away is told to the Worker as the Dispatcher's, not the user's.

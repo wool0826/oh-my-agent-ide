@@ -165,9 +165,10 @@ function blockLines(lines: string[]): string {
 /**
  * Agent markdown as HTML. Everything is escaped first; only the tags made here are in the result. `codeHead`, when
  * given, draws a bar above each code block from its fence's language (empty without one) and its code; the two are
- * wrapped together.
+ * wrapped together. `codeBody` may draw a block's code in place of its `pre` (a patch as diff lines, T-0367), and
+ * `codeClass` adds classes to the block; both return nothing to leave a block as it is.
  */
-export function mdHtml(src: string, codeHead?: (lang: string, code: string) => string) {
+export function mdHtml(src: string, codeHead?: (lang: string, code: string) => string, codeBody?: (lang: string, code: string) => string | null, codeClass?: (lang: string, code: string) => string) {
   const text = String(src ?? '');
   const fences = text.match(/```[\w-]*\n?/g) ?? [];
   const parts = text.split(/```[\w-]*\n?/);
@@ -175,7 +176,10 @@ export function mdHtml(src: string, codeHead?: (lang: string, code: string) => s
     if (i % 2 === 0) return blocks(p);
     const code = p.replace(/\n$/, '');
     const pre = `<pre>${escHtml(code)}</pre>`;
-    return codeHead ? `<div class="code">${codeHead(fences[i - 1].slice(3).trim(), code)}${pre}</div>` : pre;
+    if (!codeHead) return pre;
+    const lang = fences[i - 1].slice(3).trim();
+    const cls = codeClass?.(lang, code) ?? '';
+    return `<div class="code${cls ? ` ${cls}` : ''}">${codeHead(lang, code)}${codeBody?.(lang, code) ?? pre}</div>`;
   }).join('');
 }
 

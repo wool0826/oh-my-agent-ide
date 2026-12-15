@@ -34,7 +34,7 @@ export interface FakeSessionConfig {
   /** Dispatcher only: creates a task the way its create_task tool does, and says what happened. */
   createTask?: (a: { title: string; prompt: string; kind: 'code' | 'other'; repo?: string; bundle?: string; skills?: string[]; account?: string }) => Promise<string>;
   /** Dispatcher only: an "ask" step posts a decision card the way its request_decision tool does. */
-  decide?: (a: { question: string; options: string[]; recommended?: string; needs_user?: boolean }) => void;
+  decide?: (a: { question: string; options: string[]; recommended?: string; needs_user?: boolean; refs?: { link: string; option: string }[] }) => void;
   /** Worker only: its set_steps and step_done tools. */
   steps?: StepsFn;
   /** Worker only: the task's record, given back after a compaction (the real session's SessionStart hook). */
@@ -236,9 +236,13 @@ export class FakeSession {
         return null;
       }
       case 'ask': {
-        if (this.cfg.decide) { this.cfg.decide({ question: s.question, options: s.options, recommended: s.recommended, needs_user: !!s.needsUser }); return null; }
+        if (this.cfg.decide) {
+          const refs = s.options.flatMap((option, i) => (s.descriptions?.[i] ? [{ link: s.descriptions[i], option }] : []));
+          this.cfg.decide({ question: s.question, options: s.options, recommended: s.recommended, needs_user: !!s.needsUser, ...(refs.length ? { refs } : {}) });
+          return null;
+        }
         if (!ask) return null;
-        const input = { questions: [{ question: s.question, header: 'Fake', multiSelect: false, options: s.options.map((label) => ({ label, description: '' })) }] };
+        const input = { questions: [{ question: s.question, header: 'Fake', multiSelect: false, options: s.options.map((label, i) => ({ label, description: s.descriptions?.[i] ?? '' })) }] };
         const r = await ask('AskUserQuestion', input, opts);
         const answers = r?.behavior === 'allow' ? (r.updatedInput as { answers?: Record<string, string> } | undefined)?.answers : null;
         this.ev.onText?.(`Answer: ${answers ? Object.values(answers).join(', ') : r?.behavior === 'deny' ? r.message : ''}`);

@@ -302,6 +302,12 @@ export interface PrChecks {
 /** recommended: the option the asker recommends (shared/recommend.ts); it comes first. Unset on older decisions. */
 export interface DecisionOption { label: string; description?: string; recommended?: boolean }
 
+/**
+ * Something to read before deciding (T-0366, shared/decisionRefs.ts): a page by its URL or a file by its absolute
+ * path, with the name its asker gave it, for one option (its label) or, without `option`, for the whole question.
+ */
+export interface DecisionRef { url?: string; path?: string; name?: string; option?: string }
+
 export interface Decision {
   id: string;
   source: 'permission' | 'question' | 'dispatcher' | 'plan' | 'bot';
@@ -343,6 +349,8 @@ export interface Decision {
   away?: AwayMark | null;
   /** bot: the package a bot builder proposes (T-0315). Approved only on the desktop. */
   bot?: BotProposal | null;
+  /** question, dispatcher: what to read before deciding (T-0366). Unset on older decisions and when there is none. */
+  refs?: DecisionRef[] | null;
 }
 
 /** A bot package proposed for approval (T-0315, shared/botBuild.ts): what it would make or change, side by side. */
