@@ -342,8 +342,7 @@ flow('a question links what to read: its Refs chips fold past three, an option w
   const dir = path.join(app.home, 'refs');
   fs.mkdirSync(dir);
   const png = Buffer.from((await app.capture()).result.data, 'base64');
-  const [a, b, notes, report] = ['inbox-a.png', 'inbox-b.png', 'plan.md', 'report.md'].map((n) => path.join(dir, n));
-  // No file name after a folder starts with n: the fake say step reads a written \n as a line break (T-0367).
+  const [a, b, notes, report] = ['inbox-a.png', 'inbox-b.png', 'notes.md', 'report.md'].map((n) => path.join(dir, n));
   for (const f of [a, b]) fs.writeFileSync(f, png);
   for (const f of [notes, report]) fs.writeFileSync(f, 'notes');
   const ART = 'https://claude.ai/artifact/aaaa1111';
@@ -358,11 +357,11 @@ flow('a question links what to read: its Refs chips fold past three, an option w
   const CARD = `${DEC}[data-dec="${d.id}"]`;
   // Four refs of the question: three chips and "+1"; it opens the fourth in place, the focus on it.
   const chips = () => app.evaluate(`return [...document.querySelectorAll('${CARD} .kv dd.drefs .fchip')].map((c) => (c.hidden ? '-' : '') + c.textContent.trim());`);
-  assert.deepEqual(await chips(), ['example.com', 'the deck', 'plan.md', '-report.md', '+1']);
+  assert.deepEqual(await chips(), ['example.com', 'the deck', 'notes.md', '-report.md', '+1']);
   assert.equal(await app.evaluate(`return document.querySelector('${CARD} .kv dt:last-of-type').textContent;`), 'Refs');
   await app.click(`${CARD} .drefs .fchip.refs-more`);
   await app.until(`document.activeElement?.textContent.trim() === 'report.md'`, 'the fourth chip shown and focused');
-  assert.deepEqual(await chips(), ['example.com', 'the deck', 'plan.md', 'report.md']);
+  assert.deepEqual(await chips(), ['example.com', 'the deck', 'notes.md', 'report.md']);
   // A and B have pictures, so their view button opens the viewer; C keeps the button's room empty.
   const views = await app.evaluate(`return [...document.querySelectorAll('${CARD} .btns.col > .orow')].map((r) => [r.firstElementChild.dataset.val, r.lastElementChild.dataset.action ?? 'none', r.lastElementChild.getAttribute('aria-label') ?? ''].join(' '));`);
   assert.deepEqual(views, ['A dec-view View A', 'B dec-view View B', 'C none ']);
