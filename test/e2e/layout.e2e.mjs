@@ -355,4 +355,10 @@ flow('a repository, a memory file, the add form or a waiting task picked in a li
   await app.until(folded, 'folded in Memory');
   await app.click('#mem-list [data-action="mem-select"]');
   await app.until(`!(${folded}) && !!document.querySelector('#mem-ins').offsetParent`, 'the right sidebar open on the memory file');
+  // In a narrow window the right sidebar is a closed drawer: a pick opens it over the list.
+  await app.size(900, 800);
+  await app.until("document.querySelector('#win').classList.contains('ins-over') && " + folded, 'the closed drawer');
+  await app.click('#mem-list [data-action="mem-select"]');
+  // A drawer is fixed, so it has no offsetParent: it shows when it is visible and has a width.
+  await app.until(`!(${folded}) && getComputedStyle(document.querySelector('#mem-ins')).visibility === 'visible' && document.querySelector('#mem-ins').getBoundingClientRect().width > 0`, 'the drawer open on the memory file');
 });
