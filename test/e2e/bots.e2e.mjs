@@ -1194,6 +1194,8 @@ flow('a bot\'s script gets its env values, shows what it requires on its Tools t
   await app.until("!!document.querySelector('#side-sec-bots .bot-row .row-main')", 'its sidebar row');
   await app.click('#side-sec-bots .bot-row .row-main');
   await app.until("document.querySelector('#bh-name')?.textContent === 'errors'", 'its home');
+  // The tabs come with the installed script, in a state update that may reach the page after the home (T-0370).
+  await app.until("!!document.querySelector('#bh-tabs [data-v=\"script\"]')", 'its Script tab');
 
   // Its Script tab has its settings in two boxes, Run and Analysis, the model in Analysis and values left out dimmed (T-0343).
   await app.click('#bh-tabs [data-v="script"]');

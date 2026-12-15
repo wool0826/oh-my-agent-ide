@@ -569,8 +569,8 @@ flow('a reported .diff opens in its result card file by file, and a diff block i
   await app.until(`document.querySelector('${card} .cdiff').innerHTML === '' && document.querySelector('${fold}').getAttribute('aria-expanded') === 'false'`, 'the patch closed');
 
   // A diff block in a reply: counts on its bar, its lines coloured and numbered; a long one starts folded.
-  // The fake Dispatcher's say line reads a written "\n" as a line break.
-  const reply = (text) => app.say(`@fake say ${text.replace(/\n/g, '\\n')}`);
+  // The fake Dispatcher's lines step reads a written "\n" as a line break.
+  const reply = (text) => app.say(`@fake lines ${text.replace(/\n/g, '\\n')}`);
   const hunk = ['@@ -1,2 +1,2 @@', ' a', '-b', '+c'];
   await reply(`Patch:\n\`\`\`diff\n--- a/x.ts\n+++ b/x.ts\n${hunk.join('\n')}\n\`\`\``);
   const code = "[...document.querySelectorAll('#chat-thread .bub.ai .code.dcode')]";
