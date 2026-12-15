@@ -86,7 +86,7 @@ export async function ollamaAction(action: string, el: HTMLElement, redraw: () =
       if (!id) return true;
       tested = null;
       // The form is drawn again with what was typed kept (openSettings): a server that is in is not offered twice.
-      for (const id of ['acc-ollama-label', 'acc-ollama-url', 'acc-ollama-key']) { const f = document.getElementById(id) as HTMLInputElement | null; if (f) f.value = ''; }
+      for (const field of ['acc-ollama-label', 'acc-ollama-url', 'acc-ollama-key']) { const f = document.getElementById(field) as HTMLInputElement | null; if (f) f.value = ''; }
       toast(t('toast.ollamaAdded'));
       redraw();
       void loadModels('now');
