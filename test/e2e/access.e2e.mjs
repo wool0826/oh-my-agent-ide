@@ -44,7 +44,7 @@ flow('every control on the main screens has a name, and the keyboard keeps its p
   await app.click('button[data-v="memory"]');
   await look('memory');
   await app.click('[data-action="open-settings"]');
-  for (const pane of ['accounts', 'general', 'display', 'alerts', 'memory', 'models']) { await app.click(`[data-action="pane"][data-id="${pane}"]`); await look(`settings: ${pane}`); }
+  for (const pane of ['accounts', 'ollama', 'models', 'workers', 'permissions', 'workspace', 'general', 'display', 'alerts', 'memory', 'integrations', 'about']) { await app.click(`[data-action="pane"][data-id="${pane}"]`); await look(`settings: ${pane}`); }
   await app.click('[data-action="close-settings"]');
   await app.click('#cmdk-btn');
   await look('palette');

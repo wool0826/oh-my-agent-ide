@@ -216,7 +216,7 @@ flow('row 9.5: a missing sign-in puts a dot on the gear, and refreshing after si
   const dot = "document.querySelector('.side-foot [data-action=\"open-settings\"]').classList.contains('has-issue')";
   await app.until(dot, 'the dot on the gear');
   await app.click('[data-action="open-settings"]');
-  await app.click('[data-action="pane"][data-id="general"]');
+  await app.click('[data-action="pane"][data-id="about"]');
   await app.until("(document.querySelector('#pre-rows .ssum .pill[data-tone=\"danger\"]')?.textContent ?? '') === 'GitHub sign-in'", 'the sign-in named on the status line');
   await app.ghEdit((db) => { db.signedOut = []; });
   await app.click('[data-action="preflight-run"]');

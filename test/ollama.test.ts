@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanOllama, compactWindow, ctxOf, holdMs, normalizeOllamaUrl, ollamaEnv, ollamaFault, parsePsCtx, parseShow, parseTags, serves, turnFault } from '../src/shared/ollama';
+import { cleanOllama, compactWindow, ctxOf, holdMs, normalizeOllamaUrl, ollamaEnv, ollamaFault, parsePsCtx, parseShow, parseTags, serverModels, serves, turnFault } from '../src/shared/ollama';
 
 test('ollama: an address gets a scheme and Ollama\'s port when they are missing', () => {
   assert.equal(normalizeOllamaUrl(''), 'http://localhost:11434');
@@ -102,4 +102,13 @@ test('ollama: a server read back from the settings file keeps what is valid and 
     { url: 'http://h:11434', models: [{ id: 'a:1', ctx: 4096 }, { id: 'b:2', ctx: null }], version: null, checkedAt: null });
   assert.equal(cleanOllama({ models: [] }), null);
   assert.equal(cleanOllama(undefined), null);
+});
+
+test('ollama: Settings lists the models of each server in order, and names the server only when there are several', () => {
+  const srv = (models: [string, number | null][]) => ({ url: 'http://h:11434', version: null, checkedAt: null, models: models.map(([id, ctx]) => ({ id, ctx })) });
+  const one = [{ label: 'Team A' }, { label: 'GPU box', ollama: srv([['qwen3-coder:30b', 262144], ['llama3.1:latest', null]]) }];
+  assert.deepEqual(serverModels(one), [{ id: 'qwen3-coder:30b', ctx: 262144, server: null }, { id: 'llama3.1:latest', ctx: null, server: null }]);
+  const two = [...one, { label: 'Cloud', ollama: srv([['qwen3-coder:30b', 131072]]) }];
+  assert.deepEqual(serverModels(two).map((m) => `${m.server} ${m.id} ${m.ctx}`), ['GPU box qwen3-coder:30b 262144', 'GPU box llama3.1:latest null', 'Cloud qwen3-coder:30b 131072']);
+  assert.deepEqual(serverModels([{ label: 'Team A' }, { label: 'x', ollama: null }]), []);
 });

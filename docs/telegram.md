@@ -5,7 +5,7 @@ Back to the [README](../README.md).
 Optional, off by default: talk to the Dispatcher and answer decisions from your phone through a Telegram bot of your own. The app only calls out to `api.telegram.org` (long polling); it opens no port and needs no server.
 
 1. In Telegram, open **@BotFather**, send `/newbot` and pick a name. It gives you a token (`123456:ABC…`). Then send `/setjoingroups`, pick the bot and choose **Disable**, so nobody can add it to a group.
-2. In the app, Settings → Notifications → Telegram: turn on **Use** (Telegram chats are not end-to-end encrypted; the warning says so), and paste the token. It is kept encrypted by the operating system (Windows DPAPI, macOS Keychain) and never shown again.
+2. In the app, Settings → Integrations → Telegram: turn on **Use** (Telegram chats are not end-to-end encrypted; the warning says so), and paste the token. It is kept encrypted by the operating system (Windows DPAPI, macOS Keychain) and never shown again.
 3. Open the bot link the app shows (or send the bot `/start <code>`) from your own Telegram account, and confirm the name that appears in Settings. Only that account is answered; everything from anyone else is ignored.
 
 What goes where:

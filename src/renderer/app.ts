@@ -707,8 +707,8 @@ export async function act(el: HTMLElement, e: Event) {
     case 'open-beside': closeCtxMenu(); openBesideOf(id); break;
     case 'pane-close': closePaneOf(el.dataset.v === 'pair' ? 'pair' : 'sel'); break;
     // A Worker's folder in the editor, a terminal or the file manager (item 3A).
-    case 'open-editor': closeCtxMenu(); void openFolder(id, 'editor', () => openSettings('general')); break;
-    case 'open-with': void openFolder(id, el.dataset.v ?? 'editor', () => openSettings('general')); break;
+    case 'open-editor': closeCtxMenu(); void openFolder(id, 'editor', () => openSettings('workspace')); break;
+    case 'open-with': void openFolder(id, el.dataset.v ?? 'editor', () => openSettings('workspace')); break;
     case 'open-copy': {
       const text = copyValue(id, el.dataset.v ?? 'path');
       if (text) await navigator.clipboard.writeText(text).then(() => toast(t('sel.copied')), () => toast(t('copy.failed'), true));
@@ -1942,7 +1942,7 @@ export function init() {
       e.preventDefault();
       const row = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-ctx="worker"]')?.dataset.id;
       const id = row ?? (ui.view === 'worker' && ui.wOpen ? ui.wSel : null);
-      if (!covered && id) void openFolder(id, 'editor', () => openSettings('general'));
+      if (!covered && id) void openFolder(id, 'editor', () => openSettings('workspace'));
       return;
     }
     // Ctrl/Cmd+\: the sidebar Worker row with the focus beside the Worker on screen; elsewhere, a second pane on or off (item 15A).

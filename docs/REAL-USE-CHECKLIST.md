@@ -19,7 +19,7 @@ A row is `e2e` when what it checks is the app's own path. When the expectation i
 
 ## Before you start
 
-- **Build**: the build under test installed with `npm run dist:win`, and the previous release (v0.6.2 installer) at hand for 8.1. Write the version from Settings → General in every row you fill.
+- **Build**: the build under test installed with `npm run dist:win`, and the previous release (v0.6.2 installer) at hand for 8.1. Write the version from Settings → About in every row you fill.
 - **Test repository on github.com**: a repository of your own that may receive throwaway PRs and merges, registered in the app, with
   - a CI workflow that runs on pull requests and can be made to fail on purpose (for example a test that reads a file the Worker can break),
   - no required review, or a second account to approve with,
@@ -112,7 +112,7 @@ The original 45 rows, the 6 Telegram rows and the side terminal's row (9.11) wit
 | 2.4 | Comment on a PR line in GitHub. | The Worker applies the comment and reports. | real | C3 |
 | 2.5 | Have two PRs ready at once. | "Merge 2" on the sidebar's heading puts both in the merge queue. The second takes the new base into its branch, waits for its checks and is merged; the queue shows at the top of the Worker list meanwhile. | e2e | `prs`: ""Merge N" merges every ready PR from the sidebar"; `mergeQueue`: "two PRs merge in order, the second on the base the first one left" |
 | 2.6 | Ask for a change that spans two repositories. | The Dispatcher makes one task per repository with the same bundle. The inbox shows them in order, and "Merge 2 in order" merges them in that order. | real | C5 (merge order: "a bundle across repositories is merged in the order its tasks were made") |
-| 2.7 | On the company GitHub host (Settings → General). | 1.1 and 2.1 work there too. | real | C6 |
+| 2.7 | On the company GitHub host (Settings → Integrations). | 1.1 and 2.1 work there too. | real | C6 |
 
 ### 3. Working while you are away
 
@@ -147,7 +147,7 @@ The original 45 rows, the 6 Telegram rows and the side terminal's row (9.11) wit
 
 | # | Do | Expect | Tag | Where |
 |---|---|---|---|---|
-| 6.1 | Enter the site address, your email (Jira Cloud only) and an API token in Settings → General. | The Repositories view lists your open issues. Note here whether the site is Cloud or Data Center. | real | A2 |
+| 6.1 | Enter the site address, your email (Jira Cloud only) and an API token in Settings → Integrations. | The Repositories view lists your open issues. Note here whether the site is Cloud or Data Center. | real | A2 |
 | 6.2 | Enter a wrong token. | "Jira refused the sign-in." | real | A3 |
 | 6.3 | Press "Assign" on an issue. | The Dispatcher gets the key, summary and description, and the PR title carries the key. | real | B6 |
 
@@ -175,8 +175,8 @@ The original 45 rows, the 6 Telegram rows and the side terminal's row (9.11) wit
 | 9.2 | Set do-not-disturb hours that include now, and have a Worker ask for a permission. | No sound and no notification; the decision is in the inbox, the tray counts it, the taskbar flashes. | win | D2 |
 | 9.3 | Have a Worker ask three things within a few seconds. | One sound and one notification, three cards. | win | D3 |
 | 9.4 | Turn off "Notify when a task ends" and let a task finish with the window in the background. | No notification for it; a decision still notifies. | win | D4 |
-| 9.5 | Remove a sign-in (`gh auth logout` on a test host) and start the app. | A red dot on the gear; Settings → General → Status lists the sign-in first with its command. Signing in and pressing refresh clears it. | e2e | `settings`: "Settings shows what is missing on this computer and the command that fixes it"; the refresh: `realuse`: "row 9.5: a missing sign-in puts a dot on the gear, and refreshing after signing in clears it" |
-| 9.6 | Settings → General → Diagnostics → "Save report…", after a day of use. Read the file. | No token, no company host name, no email, no OS user name. Note here anything in it you would not want to pass on. | win | F3 (empty profile: "the diagnostics report describes the app and holds no secrets") |
+| 9.5 | Remove a sign-in (`gh auth logout` on a test host) and start the app. | A red dot on the gear; Settings → About → Status lists the sign-in first with its command. Signing in and pressing refresh clears it. | e2e | `settings`: "Settings shows what is missing on this computer and the command that fixes it"; the refresh: `realuse`: "row 9.5: a missing sign-in puts a dot on the gear, and refreshing after signing in clears it" |
+| 9.6 | Settings → About → Diagnostics → "Save report…", after a day of use. Read the file. | No token, no company host name, no email, no OS user name. Note here anything in it you would not want to pass on. | win | F3 (empty profile: "the diagnostics report describes the app and holds no secrets") |
 | 9.7 | Drop two files on the quick message box and send. | The box shows "2 files"; the message in the chat carries both paths. | e2e | `realuse`: "row 9.7: two files dropped on the quick message box go to the chat with the message" |
 | 9.8 | Restart the app while a task with an "Allow for this task" is still running. | The allowance is still listed under the task and still applies. | e2e | `realuse`: "row 9.8: an "Allow for this task" outlives a restart of the app, listed under the task and still applied" |
 | 9.9 | Search the palette for something said weeks ago in the chat. | The chat opens at that message, marked for a moment. | e2e | `search`: "the palette finds something said and shows the chat from that message" |
@@ -187,7 +187,7 @@ The original 45 rows, the 6 Telegram rows and the side terminal's row (9.11) wit
 
 | # | Do | Expect | Tag | Where |
 |---|---|---|---|---|
-| 10.1 | Make a bot with @BotFather, paste its token in Settings → Notifications → Telegram, pair from the phone and press "Send test message". | "Connected" with your account's name; the test message arrives. The diagnostics report and the app log carry no token. | real | I1 |
+| 10.1 | Make a bot with @BotFather, paste its token in Settings → Integrations → Telegram, pair from the phone and press "Send test message". | "Connected" with your account's name; the test message arrives. The diagnostics report and the app log carry no token. | real | I1 |
 | 10.2 | From the phone, ask the Dispatcher for a small task; reply to its result; send `/status`, `/inbox`, `/lock`. Have someone else write to the bot. | The request is in the chat marked as from Telegram; the answer and the result come back; the reply goes into that thread. `/lock` turns requests off until turned on in Settings. The stranger gets nothing. | real | I2 |
 | 10.3 | With the window closed, let a Worker ask a question with options, send a plan and ask a permission. | The question and the plan come with buttons; a press answers them and the message shows the answer. The permission has no buttons and no command. A decision answered in the app loses its buttons on the phone. | real | I3 |
 | 10.4 | Send a photo with a caption, an album of three photos, a PDF and an `.exe`. | One Dispatcher message for the photo and one for the album with its three files, saved under the app's data folder; the PDF too. The `.exe` is refused with a reply. | real | I4 |
@@ -204,10 +204,10 @@ For every hands-on row: what to do, what to look at, and what counts as pass. "T
 1. With v0.6.2 installed and used (at least one finished task, one conversation, a changed setting such as the font size), quit it from the tray.
 2. Run the new installer. Start the app.
 - Look at: the Settings value you changed, the finished task in the sidebar, the chat history, the registered repositories and accounts.
-- Pass: all of them are as before, Settings → General shows the new version, and no "state file set aside" message appears.
+- Pass: all of them are as before, Settings → About shows the new version, and no "state file set aside" message appears.
 
 **6.1 Jira sign-in** (real)
-1. Settings → General → Jira: enter the site address, your email (Cloud only) and the API token.
+1. Settings → Integrations → Jira: enter the site address, your email (Cloud only) and the API token.
 2. Open the Repositories view.
 - Look at: the issue list.
 - Pass: your open issues are listed with key and summary. Write Cloud or Data Center in the note.
@@ -297,7 +297,7 @@ For every hands-on row: what to do, what to look at, and what counts as pass. "T
 - Pass: two tasks with the same bundle, listed in order in the inbox; they merge in that order.
 
 **2.7 The company host** (real)
-1. Settings → General: set the company GitHub host, make sure `gh auth status --hostname <host>` is signed in.
+1. Settings → Integrations: set the company GitHub host, make sure `gh auth status --hostname <host>` is signed in.
 2. Repeat 1.1 and 2.1 in the company repository.
 - Pass: as 1.1 and 2.1. Skip and note if no throwaway PR is allowed there.
 
@@ -362,7 +362,7 @@ For every hands-on row: what to do, what to look at, and what counts as pass. "T
 - Pass: new work goes to the other account, a line in the log says so, and no running Worker is interrupted.
 
 **9.6 Diagnostics report after a day** (win)
-1. Settings → General → Diagnostics → "Save report…". Open the file in an editor.
+1. Settings → About → Diagnostics → "Save report…". Open the file in an editor.
 2. Search it for: your email, your Windows user name, the company host name, `ghp_`, `gho_`, `sk-`, `token`.
 - Pass: none of those found. Note anything else you would not pass on.
 
@@ -385,8 +385,8 @@ For every hands-on row: what to do, what to look at, and what counts as pass. "T
 
 **10.1 A real bot** (real)
 1. In Telegram, @BotFather: `/newbot`, then `/setjoingroups` → the bot → Disable.
-2. Settings → Notifications → Telegram: turn on Use, paste the token, open the bot link from the phone, press Connect on your account's name, press "Send test message".
-3. Settings → General → Diagnostics → "Save report…"; search it and the log folder for the part of the token after the colon.
+2. Settings → Integrations → Telegram: turn on Use, paste the token, open the bot link from the phone, press Connect on your account's name, press "Send test message".
+3. Settings → About → Diagnostics → "Save report…"; search it and the log folder for the part of the token after the colon.
 - Pass: "Connected", the test message on the phone, the token in neither.
 
 **10.2 Chat both ways** (real)

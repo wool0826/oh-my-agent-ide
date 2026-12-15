@@ -531,8 +531,8 @@ flow('a Worker folder opens in the editor, the terminal and the file manager, an
 
   // Settings: the missing preset shows its command, marked; picking another preset over it is not a custom command.
   await app.click('.side-foot [data-action="open-settings"]');
-  await app.until("!!document.querySelector('.snav-i[data-id=\"general\"]')", 'Settings');
-  await app.click('.snav-i[data-id="general"]');
+  await app.until("!!document.querySelector('.snav-i[data-id=\"workspace\"]')", 'Settings');
+  await app.click('.snav-i[data-id="workspace"]');
   await app.until("document.getElementById('set-ecmd')?.classList.contains('bad') && /cursor/.test(document.querySelector('.srow .ewarn').textContent)", 'the missing command marked');
   await app.click('[data-dd="set-editor"]');
   await app.until(`!!document.querySelector('.menu.pop [data-v="vscode"]')`, 'the editor list');
