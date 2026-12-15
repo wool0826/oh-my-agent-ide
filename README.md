@@ -32,7 +32,7 @@ All features: [docs/features.md](docs/features.md).
 
 ## Install
 
-Download the installer from [Releases](https://github.com/wool0826/oh-my-agent-ide/releases/latest) (0.9.1 is the latest): `OhMyAgentIDE-Setup-<version>.exe` for Windows, `OhMyAgentIDE-<version>-arm64.dmg` for macOS. The installers are unsigned:
+Download the installer from [Releases](https://github.com/wool0826/oh-my-agent-ide/releases/latest) (1.0.0 is the latest): `OhMyAgentIDE-Setup-<version>.exe` for Windows, `OhMyAgentIDE-<version>-arm64.dmg` for macOS. The installers are unsigned:
 
 - Windows: SmartScreen → "More info → Run anyway".
 - macOS: System Settings → Privacy & Security → Open Anyway, or `xattr -dr com.apple.quarantine "/Applications/Oh My Agent IDE.app"`.
