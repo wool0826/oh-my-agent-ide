@@ -1,6 +1,9 @@
 {
-  "tag": "",
+  "tag": "v1.9.6",
   "repo": "wool0826/oh-my-agent-ide",
-  "release": "",
-  "sha256": {}
+  "release": "v1.0.0",
+  "sha256": {
+    "win32-x64": "95d81515b47697faf5ded995d51cc9cc40b87c118333c3bf5f31a03981d6eb57",
+    "darwin-arm64": "63f7a15a55be083ca1355a8c3609a4174b15884749cee3ce2b6d03a559a48818"
+  }
 }
