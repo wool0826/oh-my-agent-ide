@@ -738,3 +738,21 @@ flow('the Changes tab marks files as seen, folds them, steps through them by key
     assert.deepEqual([s.workers[0].model, s.workers[0].accountId], ['qwen3-coder:30b', 'p']);
   });
 }
+
+flow('the Worker tab pressed again in a Worker\'s conversation goes back to the Worker list (T-0369)', {}, async (app) => {
+  await app.say('@fake task - Write the notes\n@@fake result Wrote the notes.');
+  await app.until("window.ide.call('state').then((s) => s.workers.length === 1)", 'a Worker');
+  const talk = "document.querySelector('#ws-input')?.offsetParent != null";
+  await app.click('#views button[data-v="worker"]');
+  await app.until("!!document.querySelector('#wk-list .wrow [data-action=\"select-worker\"]')", 'the Worker list');
+  await app.click('#wk-list .wrow [data-action="select-worker"]');
+  await app.until(talk, "the Worker's conversation");
+  await app.click('#views button[data-v="worker"]');
+  await app.until(`!(${talk}) && !!document.querySelector('#wk-list .wrow')?.offsetParent`, 'the Worker list again');
+  // From another view the tab shows the Worker view as it was left.
+  await app.click('#wk-list .wrow [data-action="select-worker"]');
+  await app.until(talk, 'the conversation again');
+  await app.click('#views button[data-v="chat"]');
+  await app.click('#views button[data-v="worker"]');
+  await app.until(talk, 'the conversation kept after the Chat tab');
+});

@@ -4,6 +4,7 @@ import { panelsFor, type Panel, type Part, type StateMsg } from '../shared/state
 import { hasSpend } from '../shared/spend';
 import { parseBasePort } from '../shared/runEnv';
 import { insTabOf } from '../shared/insRail';
+import { showsInRightSidebar, viewTabTarget } from '../shared/viewTabs';
 import { reviewMessage } from '../shared/diffComment';
 import { MERGE_SENT_MS, readyToQueue } from '../shared/mergeQueue';
 import { issueMessage } from '../shared/issues';
@@ -434,6 +435,8 @@ export function goWaiting(dir: 1 | -1) {
 export async function act(el: HTMLElement, e: Event) {
   const a = el.dataset.action!;
   const id = el.dataset.id ?? '';
+  // A row whose item shows in the right sidebar opens it when folded (T-0369).
+  if (showsInRightSidebar(a) && ui.insMin) togglePanel('ins');
   if (a.startsWith('tg-') && await telegramAction(a, el, () => openSettings())) return;
   if (a.startsWith('voice-') && voiceAction(a, el)) return;
   if (a.startsWith('acc-ollama-') && await ollamaAction(a, el, () => openSettings())) return;
@@ -1683,7 +1686,7 @@ export function init() {
     if (el.id === 'marks-q') { ui.marksQ = el.value; ui.pages.delete('marks'); renderChatInspector(); return; }
     if (el.closest('#sheet') && el.id !== 'set-home') saveSoon(el.matches('.step-v, .slider') ? 300 : 600);
   });
-  document.querySelectorAll<HTMLButtonElement>('#views button').forEach((b) => b.addEventListener('click', () => go({ view: b.dataset.v as View })));
+  document.querySelectorAll<HTMLButtonElement>('#views button').forEach((b) => b.addEventListener('click', () => go(viewTabTarget(ui, b.dataset.v as View))));
   // A press outside the right sidebar's drawer closes it, as a menu would; layers over it (dialogs, menus) keep it.
   document.addEventListener('pointerdown', (e) => {
     const at = e.target as Element | null;

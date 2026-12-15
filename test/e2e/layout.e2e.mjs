@@ -333,3 +333,26 @@ flow('step rows grow with the text, link rows take a click 24px high, and a narr
   [down, who, line] = JSON.parse(await app.evaluate(src));
   assert.ok(down > 10 && who > line * 0.9, `the title has its own line (${down}, ${who} of ${line})`);
 });
+
+flow('a repository, a memory file, the add form or a waiting task picked in a list opens a folded right sidebar, and an open one stays (T-0369)', { repos: ['demo'] }, async (app) => {
+  const folded = "document.querySelector('#win').classList.contains('ins-min')";
+  await app.click('#views button[data-v="repo"]');
+  await app.until("!!document.querySelector('#repo-main [data-action=\"repo-select\"]')", 'the repository list');
+  await app.click('#ins-toggle');
+  await app.until(folded, 'the right sidebar folded');
+  await app.click('#repo-main [data-action="repo-select"]');
+  await app.until(`!(${folded}) && !!document.querySelector('#repo-ins').offsetParent`, 'the right sidebar open on the repository');
+  await app.click('#repo-main [data-action="repo-select"]');
+  assert.equal(await app.evaluate(folded), false, 'a second pick keeps it open');
+  await app.click('#ins-toggle');
+  await app.until(folded, 'folded again');
+  await app.click('#repo-main [data-action="repo-add-open"]');
+  await app.until(`!(${folded}) && document.activeElement?.id === 'repo-add-url'`, 'open on the add form, its field focused');
+
+  await app.click('#views button[data-v="memory"]');
+  await app.until("!!document.querySelector('#mem-list [data-action=\"mem-select\"]')", 'the memory files');
+  await app.click('#ins-toggle');
+  await app.until(folded, 'folded in Memory');
+  await app.click('#mem-list [data-action="mem-select"]');
+  await app.until(`!(${folded}) && !!document.querySelector('#mem-ins').offsetParent`, 'the right sidebar open on the memory file');
+});
