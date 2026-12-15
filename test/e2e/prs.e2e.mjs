@@ -38,7 +38,8 @@ flow('every PR of a task is a chip with where it stands, open first, the open on
   const chips = (root) => `[...document.querySelectorAll('${root} .prs .prchip')].map((a) => a.dataset.href.split('/').pop() + ' ' + (a.querySelector('.pill')?.textContent ?? '')).join('|')`;
   await app.until(`${chips('#chat-thread .attach .rsec-prs')} === '1 Open|2 Merged|3 Closed'`, 'the three PRs, open first, each with its state');
   assert.equal(await app.evaluate("document.querySelector('#chat-thread .attach .rsec-prs .zl').textContent"), 'PRs 3');
-  assert.equal(await app.evaluate("!!document.querySelector('#chat-thread .attach .rsec-prs .pru .prchip[data-href$=\"/1\"] + .prst .prmerge')"), true, 'Merge beside the open one');
+  // Drawn once the PR's readiness is read, which can come a redraw after the chips.
+  await app.until("!!document.querySelector('#chat-thread .attach .rsec-prs .pru .prchip[data-href$=\"/1\"] + .prst .prmerge')", 'Merge beside the open one');
   assert.equal(await app.evaluate("document.querySelectorAll('#chat-thread .attach .rsec-prs .prmerge').length"), 1, 'none on the PRs no task opened');
   assert.equal(await app.evaluate("document.querySelector('#chat-thread .attach .rsec-links .zl').textContent"), 'Links 1');
   // The Worker's Tasks list names them on the task's line, in the same order (T-0287); the chips are in its Summary.

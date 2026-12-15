@@ -11,6 +11,7 @@ import { automations } from './automations';
 import { ask, waitFor } from './decisions';
 import { MAX_CI_FIXES, ciFixBody, failedLogTail, parseChecks, planCiFix, readiness, runsOf, type Check, type RollupItem } from './prchecks';
 import { ownsPr } from '../shared/prOwner';
+import { commentRef, sortComments, type PrComment } from '../shared/prComments';
 import { adoptSeen, isBot, keepAfterSettle, parsePages, prBusy, prsToWatch, type PrWatch } from '../shared/prs';
 import { branchTip, workSince } from './gitwork';
 import { MERGE_QUEUE, enqueue, headEntry, inPhase, leave, leftKey, leftNote, merged, newlyLeft, nextStep, prune, removeEntry, tickAfter, updateRefused, updating } from '../shared/mergeQueue';
@@ -38,27 +39,25 @@ const parsePr = parsePrUrl;
 /** Tasks whose PR is theirs: a PR of another repository, or one a task without a branch cited, is never read (T-0150). */
 const ownPrTasks = () => store.data.tasks.filter((x) => ownsPr(x, x.repo ? store.repo(x.repo) : null));
 
-interface Comment { id: string; author: string; body: string; where: string }
-
-async function fetchComments(task: Task): Promise<Comment[] | null> {
+async function fetchComments(task: Task): Promise<PrComment[] | null> {
   const p = parsePr(task.prUrl!);
   if (!p) return null;
   const env = { ...ghEnv(), GH_HOST: p.host };
-  const out: Comment[] = [];
+  const out: PrComment[] = [];
   const view = await run('gh', ['pr', 'view', task.prUrl!, '--json', 'comments,reviews'], { env, timeoutMs: 60_000 });
   if (view.code !== 0) return null;
   const j = JSON.parse(view.stdout);
-  for (const c of j.comments ?? []) if (!isBot(c.author?.login ?? '')) out.push({ id: `c:${c.id}`, author: c.author?.login ?? '?', body: c.body ?? '', where: 'conversation' });
-  for (const r of j.reviews ?? []) if (r.body?.trim() && !isBot(r.author?.login ?? '')) out.push({ id: `r:${r.id}`, author: r.author?.login ?? '?', body: r.body, where: `review (${r.state})` });
+  for (const c of j.comments ?? []) if (!isBot(c.author?.login ?? '')) out.push({ id: `c:${c.id}`, author: c.author?.login ?? '?', body: c.body ?? '', where: 'conversation', at: c.createdAt ?? null, ref: commentRef(c.url) });
+  for (const r of j.reviews ?? []) if (r.body?.trim() && !isBot(r.author?.login ?? '')) out.push({ id: `r:${r.id}`, author: r.author?.login ?? '?', body: r.body, where: `review (${r.state})`, at: r.submittedAt ?? null, ref: null });
   const inline = await run('gh', ['api', `repos/${p.owner}/${p.repo}/pulls/${p.num}/comments`, '--paginate'], { env, timeoutMs: 60_000 });
   if (inline.code !== 0) return out;
   // With more than one page, gh prints one array per page. A page that does not parse: try again next round.
-  const pages = parsePages<{ id: number; user?: { login?: string; type?: string }; body?: string; path?: string; line?: number | null; original_line?: number | null }>(inline.stdout);
+  const pages = parsePages<{ id: number; user?: { login?: string; type?: string }; body?: string; path?: string; line?: number | null; original_line?: number | null; created_at?: string; html_url?: string }>(inline.stdout);
   if (!pages) {
     log.warn('pr comments unreadable', task.prUrl, inline.stdout.slice(0, 200));
     return null;
   }
-  for (const c of pages) if (!isBot(c.user?.login ?? '', c.user?.type)) out.push({ id: `i:${c.id}`, author: c.user?.login ?? '?', body: c.body ?? '', where: `${c.path}:${c.line ?? c.original_line ?? ''}` });
+  for (const c of pages) if (!isBot(c.user?.login ?? '', c.user?.type)) out.push({ id: `i:${c.id}`, author: c.user?.login ?? '?', body: c.body ?? '', where: `${c.path}:${c.line ?? c.original_line ?? ''}`, at: c.created_at ?? null, ref: commentRef(c.html_url) });
   return out;
 }
 
@@ -122,19 +121,28 @@ function settleInTurn(watch: PrWatch<Task>, state: 'MERGED' | 'CLOSED', headRef:
   return p;
 }
 
-/** Hand new review comments to the Worker. True when some were sent. */
+/**
+ * Hand new review comments to the Worker. True when some were sent.
+ * The Worker's own comments, and those it had read itself, are marked seen and never sent (shared/prComments.ts).
+ * The round is the Worker's: the chat gets one line when it ends, not when it starts (T-0364).
+ */
 async function sendComments(task: Task) {
   // With no Worker to hand them to, they are not marked seen: they go to a Worker that takes the PR later.
   if (!task.workerId || !store.worker(task.workerId)) return false;
   const comments = await fetchComments(task);
   if (!comments) return false;
-  const fresh = comments.filter((c) => !task.seenCommentIds.includes(c.id));
+  const num = parsePr(task.prUrl!)?.num;
+  const { fresh, quiet } = sortComments(comments, task, num != null ? String(num) : null);
+  if (quiet.length) {
+    task.seenCommentIds.push(...quiet.map((c) => c.id));
+    log.info(`${task.id}: ${quiet.length} PR comment(s) its Worker wrote or had read, not sent`);
+    store.changed();
+  }
   if (!fresh.length) return false;
   task.seenCommentIds.push(...fresh.map((c) => c.id));
   task.reviewSyncedAt = nowIso();
   const body = fresh.map((c) => `- @${c.author} (${c.where}): ${c.body.trim()}`).join('\n');
-  store.event(t('ev.reviewing', { id: task.workerId ?? '', title: task.title, n: fresh.length }), { k: 'review', ...evAbout(task), n: fresh.length });
-  workers.sendReview(task, body);
+  workers.sendReview(task, body, 'review', fresh.length);
   return true;
 }
 

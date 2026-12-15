@@ -59,8 +59,11 @@ export class WorkerManager {
   sessions = new Map<string, WorkerSession>();
   /** What each Worker said last in its current turn: a permission card's purpose line comes from it (askWhy.ts). */
   said = new Map<string, string>();
-  /** Review fixes, CI fixes and follow-ups on finished tasks get different result-card wording. */
-  reviewing = new Set<string>();
+  /**
+   * Review fixes, CI fixes and follow-ups on finished tasks get different result-card wording. A review round keeps
+   * the number of comments it was sent (0 for a merge conflict): its end is one line in the chat (T-0364).
+   */
+  reviewing = new Map<string, number>();
   /** Workers whose files were put back to a checkpoint since their last message. */
   restored = new Set<string>();
   /** The latest read of each Worker's changed files (recordChanged): an older read finishing later is dropped. */
@@ -98,7 +101,7 @@ export class WorkerManager {
   /** Messages that came while a usage limit held every account, per Worker; sent when the first limit resets. */
   held = new Map<string, string[]>();
   /** PR feedback for a finished task that came while its Worker was on another one, per Worker, oldest first. */
-  feedback = new Map<string, { taskId: string; body: string; kind: FeedbackKind }[]>();
+  feedback = new Map<string, { taskId: string; body: string; kind: FeedbackKind; n?: number }[]>();
   /** Tasks that waited unassigned and are being given a Worker now (its worktree is made): each holds a slot meanwhile. */
   binding = new Set<string>();
 
@@ -316,6 +319,7 @@ export class WorkerManager {
       },
       onTool: (_name, summary) => { w.statusText = summary; store.changed(); },
       onArtifactComment: (e) => store.log(w.id, 'event', artifactCommentLine(t, e)),
+      onPrComments: (use, output, at) => messages.notePrComments(this, w, use, output, at),
       onContext: (n) => { w.contextTokens = n; },
       onSpend: (turn, session) => {
         w.sessionSpend = session;
@@ -471,7 +475,7 @@ export class WorkerManager {
   resumeAfterRestart() { return queue.resumeAfterRestart(this); }
   effortFor(task: Task | null) { return queue.effortFor(this, task); }
   send(workerId: string, from: 'user' | 'dispatcher', text: string, forward = false) { return messages.send(this, workerId, from, text, forward); }
-  sendReview(task: Task, body: string, kind?: FeedbackKind) { return messages.sendReview(this, task, body, kind); }
+  sendReview(task: Task, body: string, kind?: FeedbackKind, n?: number) { return messages.sendReview(this, task, body, kind, n); }
   relayShell(workerId: string, text: string, shell: ShellRelayLog) { return messages.relayShell(this, workerId, text, shell); }
   cancelTask(id: string, by: 'user' | 'dispatcher') { return cancel.cancelTask(this, id, by); }
   clearQueue(by: 'user' | 'dispatcher') { return cancel.clearQueue(this, by); }

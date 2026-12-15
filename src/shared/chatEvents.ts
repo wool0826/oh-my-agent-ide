@@ -139,8 +139,11 @@ export interface EvItem { id: string; ts: string; kind: string; sub?: string; ev
  */
 export const isEventLine = (c: EvItem): boolean => (c.kind === 'event' && c.sub !== 'handout') || c.kind === 'error' || isDirectResult(c);
 
-/** The result of a turn the user started with a Worker: a row in the chat, a result in the inbox. */
-export const isDirectResult = (c: { kind: string; ev?: { k: string } }): boolean => c.kind === 'result' && c.ev?.k === 'direct';
+/**
+ * A result that is a row in the chat and a result in the inbox: a turn the user started with a Worker, or a review
+ * round the app handed to one (T-0364). The Dispatcher does not answer it.
+ */
+export const isDirectResult = (c: { kind: string; ev?: { k: string } }): boolean => c.kind === 'result' && (c.ev?.k === 'direct' || c.ev?.k === 'review');
 
 /** It needs the user: an error, or a kind that waits for them (a usage limit, a failure, a missing plan). */
 export const needsUser = (c: EvItem): boolean => c.kind === 'error' || !!(c.ev && EV_KINDS[c.ev.k].attention);

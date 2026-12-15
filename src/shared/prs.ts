@@ -4,6 +4,7 @@
 // Shared by the main process (PR monitor) and the renderer (sidebar, repositories).
 
 import type { Task } from './types';
+import { adoptCommentMemo } from './prComments';
 
 type PrTask = Pick<Task, 'prUrl' | 'prState' | 'status'>;
 
@@ -70,12 +71,16 @@ export function prsToWatch<T extends PrTask>(tasks: T[]): PrWatch<T>[] {
   return out;
 }
 
+type Seen = Pick<Task, 'seenCommentIds' | 'seenCiRuns' | 'ciFixAttempts' | 'ownCommentRefs' | 'commentReads'>;
+
 /**
  * Before the first task handles new comments or failed CI, give it what every task on the PR already handled,
  * so a follow-up that recorded the PR later never gets old comments or runs again.
  */
-export function adoptSeen(owner: Pick<Task, 'seenCommentIds' | 'seenCiRuns' | 'ciFixAttempts'>, all: Pick<Task, 'seenCommentIds' | 'seenCiRuns' | 'ciFixAttempts'>[]) {
+export function adoptSeen(owner: Seen, all: Seen[]) {
   owner.seenCommentIds = [...new Set([...owner.seenCommentIds, ...all.flatMap((t) => t.seenCommentIds ?? [])])];
+  // The Worker's own comments and its last read of them, by whichever task's turn it was (T-0364).
+  adoptCommentMemo(owner, all);
   const runs = [...new Set([...(owner.seenCiRuns ?? []), ...all.flatMap((t) => t.seenCiRuns ?? [])])];
   if (runs.length) owner.seenCiRuns = runs.slice(-200);
   // Only while the owner has no count of its own: "Keep fixing" sets it to 0, and that must not be undone.

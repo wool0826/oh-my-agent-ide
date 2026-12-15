@@ -11,6 +11,7 @@ import { connectorPrompt } from './connectors';
 import { SHELL_DESC_RULE } from './workerText';
 import { resultLinkList } from '../../shared/linkify';
 import { prCandidates } from '../../shared/prOwner';
+import { WORKER_MARK } from '../../shared/prComments';
 
 /**
  * The user's preferences and the repository's note, newest kept, read when the session starts and fixed for it,
@@ -36,6 +37,7 @@ export function workerPrompt(w: Worker, codex = false) {
       `- Write the PR title and body in the language the repository's recent PRs use; if there is no clear convention, use ${langName()}. The body lists what changed and which tests you ran.`,
       '- Do not comment on or merge PRs.',
       '- On "[Review comments]" or "[CI failure]", fix them on the same branch and push.',
+      `- Any comment or reply you do post on GitHub ends with the line \`${WORKER_MARK}\`, so the app never hands it back to you as a review comment.`,
     ];
   return [
     `You are Worker ${w.id} in Oh My Agent IDE. The Dispatcher assigns your tasks; the user only sees results and the decisions that truly need them. Write all progress messages and reports in ${langName()}.`,

@@ -894,7 +894,7 @@ test('review comments wait for a slot, then go out to the same Worker', () => {
   assert.equal(pr.status, 'running');
   assert.equal(sent.get(b.id)!.length, 1);
   assert.match(sent.get(b.id)![0], /^\[Review comments\] New comments on .*rename this/s);
-  assert.ok(sent.get(b.id)![0].includes(`report what you changed. If you leave a comment unaddressed, say why in the report.\n${STEPS_TASK_LINE}\n\n`));
+  assert.ok(sent.get(b.id)![0].includes(`report what you changed. If you leave a comment unaddressed, say why in the report. A reply you post on the PR ends with the line \`<!-- oma-worker -->\`.\n${STEPS_TASK_LINE}\n\n`));
   // Its report settles the task again.
   report(b, 'RESULT: Renamed');
   assert.equal(pr.status, 'pr_open');
@@ -1727,6 +1727,56 @@ test('PR feedback for a finished task waits while its Worker is on another task,
   assert.equal(slotsUsed(store.data.tasks), 0);
 });
 
+test('T-0364: a review round the app hands to a Worker ends as one chat line, and the Dispatcher gets a line that wakes nothing', () => {
+  const pr = 'https://github.com/o/r/pull/3';
+  const w = addWorker({ sessionId: 'sid' });
+  const a = addTask(w, { title: 'A', ...OWN, status: 'pr_open', prUrl: pr, prState: 'OPEN', branch: 'a', finishedAt: now });
+  const s = workers.ensureSession(w)!;
+  const round = (summary: string) => {
+    workers.sendReview(a, '- @rev (a.ts:1): rename x', 'review', 2);
+    assert.match(sent.get(w.id)!.at(-1)!, /^\[Review comments\].*ends with the line `<!-- oma-worker -->`/s);
+    s.busy = false;
+    s.ev.onTurnEnd!({ text: `RESULT: ${summary}\nPR: ${pr}`, isError: false, internal: false });
+    s.ev.onStatus!('idle', '');
+  };
+  round('renamed x');
+  round('renamed y');
+  const results = store.data.chat.filter((c) => c.kind === 'result');
+  assert.equal(results.length, 2);
+  assert.deepEqual(results.map((c) => [c.ev?.k, c.ev?.n]), [['review', 2], ['review', 2]]);
+  assert.equal(wakes, 0);
+  // One line per task, the latest round's.
+  const lines = store.data.pendingUpdates.filter((u) => u.startsWith(`Review comments on ${a.id} were handled by its Worker:`));
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /renamed y/);
+  assert.equal(a.status, 'pr_open');
+});
+
+test('T-0364: a merge conflict round still wakes the Dispatcher with its result', () => {
+  const pr = 'https://github.com/o/r/pull/4';
+  const w = addWorker({ sessionId: 'sid' });
+  const a = addTask(w, { title: 'A', ...OWN, status: 'pr_open', prUrl: pr, prState: 'OPEN', branch: 'a', finishedAt: now });
+  const s = workers.ensureSession(w)!;
+  workers.sendReview(a, 'conflicts', 'conflict');
+  s.busy = false;
+  s.ev.onTurnEnd!({ text: `RESULT: resolved\nPR: ${pr}`, isError: false, internal: false });
+  assert.equal(store.data.chat.filter((c) => c.kind === 'result').at(-1)!.ev, undefined);
+  assert.equal(wakes, 1);
+});
+
+test('T-0364: the PR comments a Worker posts or reads with gh are kept on its task', () => {
+  const w = addWorker({ sessionId: 'sid' });
+  const a = addTask(w, { title: 'A', ...OWN, branch: 'a' });
+  const s = workers.ensureSession(w)!;
+  s.send('Working on A.');
+  s.ev.onPrComments!({ read: false, write: true, prs: [] }, 'https://github.com/o/r/pull/1#issuecomment-55\n', '2026-12-14T10:00:00Z');
+  assert.deepEqual(a.ownCommentRefs, ['issuecomment-55']);
+  assert.equal(a.commentReads, undefined);
+  s.ev.onPrComments!({ read: true, write: false, prs: ['1'] }, '[{"html_url":"https://github.com/o/r/pull/1#discussion_r9"}]', '2026-12-14T10:01:00Z');
+  assert.deepEqual(a.ownCommentRefs, ['issuecomment-55']);
+  assert.deepEqual(a.commentReads, { 1: '2026-12-14T10:01:00Z' });
+});
+
 test('held PR feedback is dropped when its PR was merged meanwhile', () => {
   const w = addWorker({ sessionId: 'sid' });
   const a = addTask(w, { title: 'A', status: 'pr_open', prUrl: 'https://github.com/o/r/pull/2', prState: 'OPEN', branch: 'a', finishedAt: now });
@@ -2243,7 +2293,8 @@ test('T-0322 W-10: a failed task is no longer taken for a review or CI fix turn'
   const { fail } = await import('../src/main/agents/workers/results');
   const w = addWorker({ sessionId: 'sid' });
   const x = addTask(w);
-  for (const s of [workers.reviewing, workers.ciFixing, workers.followups, workers.resultReminded, workers.branchChecked]) s.add(x.id);
+  workers.reviewing.set(x.id, 1);
+  for (const s of [workers.ciFixing, workers.followups, workers.resultReminded, workers.branchChecked]) s.add(x.id);
   fail(workers, w, x, 'boom');
   for (const s of [workers.reviewing, workers.ciFixing, workers.followups, workers.resultReminded, workers.branchChecked]) assert.equal(s.has(x.id), false);
 });

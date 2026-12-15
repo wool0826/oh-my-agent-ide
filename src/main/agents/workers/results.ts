@@ -18,6 +18,7 @@ import type { WorkerManager } from '../workers';
 import { evAbout } from '../../../shared/chatEvents';
 import { checkpointLabel } from '../../../shared/checkpoints';
 import { directNote, directPrefix } from '../../../shared/directTurn';
+import { reviewNote, reviewPrefix } from '../../../shared/prComments';
 import { withoutFakeScript } from '../../../shared/fakeScript';
 import { mergeLinks } from '../../../shared/linkify';
 import { isLocalRepo } from '../../../shared/localRepo';
@@ -95,6 +96,8 @@ export function finalize(m: WorkerManager, w: Worker, task: Task, text: string, 
   const summary = local ? `${parsed.summary} ${t('res.localBranch', { branch: task.branch!, base: repo!.defaultBranch })}` : parsed.summary;
   const { files } = parsed;
   task.updatedAt = nowIso();
+  // Review comments handed to it: the number sent this round (0 for a merge conflict).
+  const reviewed = m.reviewing.get(task.id) ?? 0;
   const wasReview = m.reviewing.delete(task.id);
   const wasCi = m.ciFixing.delete(task.id);
   const wasFollowup = m.followups.delete(task.id);
@@ -126,6 +129,11 @@ export function finalize(m: WorkerManager, w: Worker, task: Task, text: string, 
   if (direct) {
     card.ev = { k: 'direct', ...evAbout(task) };
     store.replaceUpdate(directPrefix(w.id), directNote(w.id, news));
+  } else if (reviewed) {
+    // A review round the app started is the Worker's to finish (T-0364): the chat gets this one line, and the
+    // Dispatcher a line per task that wakes nothing. A failure or a request from the Worker still wakes it.
+    card.ev = { k: 'review', ...evAbout(task), n: reviewed };
+    store.replaceUpdate(reviewPrefix(task.id), reviewNote(task.id, `${w.id} ${news}`));
   } else store.pushUpdate(`${w.id} ${news}`, true, task.id);
   if (firstFinish) remember('task', `${task.id} ${task.title} (${w.id}${w.repo ? `, ${w.repo}` : ''}) ${summary}${task.prUrl ? ` ${task.prUrl}` : ''}${task.links?.length ? ` ${task.links.join(' ')}` : ''}${hasSpend(task.spend) ? ` · ${t('spend.memo', spendVars(task.spend))}` : ''}`);
   const n = doneNotice(t, { who: w.id, title: task.title, summary, ok: true, label, code: task.kind === 'code', prUrl: task.prUrl });
