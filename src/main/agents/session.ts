@@ -129,6 +129,8 @@ const ABORTED = new Set(['aborted_streaming', 'aborted_tools']);
 
 /** A Worker's report line (workerPrompt.ts parseResult): what no compaction writes. */
 const REPORT_RE = /^\s*(?:RESULT|BLOCKED):/im;
+/** The model Claude Code names on the messages it writes itself (a failed /compact's text, a limit notice). */
+const SYNTHETIC = '<synthetic>';
 
 /** The session's flag settings plus the app's context window, so Claude Code compacts by itself before reaching it. */
 /** A settings file path (a string) is passed as is: neither the context window nor the connector switch is added. */
@@ -159,6 +161,11 @@ export class AgentSession {
   private input: PushQueue<SDKUserMessage> | null = null;
   private pendingInternal = 0;
   private internalTurn = false;
+  /**
+   * The model itself answered in this turn. A /compact's turn never has its words (a failed one has only Claude Code's
+   * own `<synthetic>` text), so such a turn is not the compaction's, even while one waits (T-0392).
+   */
+  private modelSpoke = false;
   private turnText: string[] = [];
   /** This turn's assistant said a usage limit rejected it (the SDK's own error, not its text). */
   private limitHit = false;
@@ -393,6 +400,14 @@ export class AgentSession {
     this.ev.onCompact?.({ phase: 'start', tokens: this.contextTokens });
   }
 
+  /**
+   * Claude Code said something only a compaction says (its boundary or result, its own text): while a /compact waits,
+   * this turn is that compaction's, whatever came before it in the turn.
+   */
+  private compactSignal() {
+    if (this.pendingInternal > 0) this.internalTurn = true;
+  }
+
   /** A usage limit also holds the account, so the turn's result can retry the compaction on another one. */
   private failCompact(error: string) {
     this.compacting = null;
@@ -492,6 +507,7 @@ export class AgentSession {
         } else if (m.subtype === 'compact_boundary') {
           const meta = m.compact_metadata;
           const from = meta?.pre_tokens || this.compacting?.from || this.contextTokens;
+          this.compactSignal();
           this.compacting = null;
           this.floorPending = true;
           this.contextTokens = meta?.post_tokens ?? Math.round(this.contextTokens / 4);
@@ -502,8 +518,10 @@ export class AgentSession {
           const st = m as SDKStatusMessage;
           if (st.status === 'compacting' && !this.compacting) this.beginCompact();
           else if (st.compact_result === 'failed') this.failCompact(st.compact_error || 'compaction failed');
+          if (st.compact_result) this.compactSignal();
         } else if (m.subtype === 'local_command_output' && this.compacting && this.pendingInternal > 0) {
           // The app's /compact may answer here; its text says why it failed.
+          this.compactSignal();
           this.turnText.push(m.content);
         } else if (m.subtype === 'background_tasks_changed') {
           const n = liveAgents(m.tasks);
@@ -547,9 +565,8 @@ export class AgentSession {
           this.busy = true;
           this.ev.onStatus?.('busy', '');
         }
-        if (!this.internalTurn && this.turnText.length === 0 && this.pendingInternal > 0) {
-          this.internalTurn = true;
-        }
+        if (m.message.model !== SYNTHETIC) this.modelSpoke = true;
+        else if (m.error !== 'rate_limit') this.compactSignal();
         if (m.error === 'rate_limit') {
           this.markLimit((m.message.content as any[]).map((b) => (b?.type === 'text' ? b.text : '')).join('\n'));
           this.limitHit = true;
@@ -591,9 +608,14 @@ export class AgentSession {
         const finalText = this.turnText.length ? this.turnText[this.turnText.length - 1] : text;
         // A report is never a compaction's: the agent's own turn was taken for one because the /compact went in while
         // Claude Code was already on that turn (T-0134). The compaction's own result is still to come.
-        const internal = (this.internalTurn || this.pendingInternal > 0) && !REPORT_RE.test(finalText || text);
+        // Nor is a turn the model spoke in: one Claude Code started by itself first, such as the notice of a shell the
+        // last session left that a resumed session hears before the /compact it was sent (T-0386 F1).
+        const internal = (this.internalTurn || (this.pendingInternal > 0 && !this.modelSpoke)) && !REPORT_RE.test(finalText || text);
         if (internal) this.pendingInternal = Math.max(0, this.pendingInternal - 1);
+        // The /compact sent is still to come after a turn that was not its own.
+        const compactWaits = !internal && this.pendingInternal > 0;
         this.internalTurn = false;
+        this.modelSpoke = false;
         this.turnText = [];
         this.ghCalls.clear();
         this.countSpend(m);
@@ -625,14 +647,25 @@ export class AgentSession {
           void this.failover(false, 'off');
           return;
         }
-        let queued = ((m as any).queued_turn_count ?? 0) > 0;
+        let queued = ((m as any).queued_turn_count ?? 0) > 0 || compactWaits;
         // Stop means stop: what was sent after the stopped turn would start the next one, so it goes with it.
         const resend = this.afterStop;
         this.afterStop = [];
-        if (queued && userStop) { this.dropQueued(); queued = false; }
+        let compactDropped = false;
+        if (queued && userStop) {
+          this.dropQueued();
+          queued = false;
+          // The /compact went with it: it never ran.
+          if (compactWaits) {
+            this.pendingInternal = 0;
+            this.failCompact('Stopped');
+            this.compactFailure = null;
+            compactDropped = true;
+          }
+        }
         // The compaction compactFirst asked for is over: what waited for it goes out now. A Stop stopped only the
         // compaction; the task it waited for has not started yet.
-        if (internal && this.heldForCompact) {
+        if ((internal || compactDropped) && this.heldForCompact) {
           const held = this.takeHeld();
           if (held.length && this.q) {
             held.forEach((x) => this.input!.push(userMsg(x)));
