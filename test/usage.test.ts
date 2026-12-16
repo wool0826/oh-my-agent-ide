@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accountWait, chooseAccount, freeAt, isExhausted, limitEnd, liveWindow, nextFreeAt, runsModel, type RoutableAccount } from '../src/shared/usage';
+import { accountWait, chooseAccount, freeAt, hasRoom, isExhausted, LIMIT_GRACE_MS, limitEnd, limitEndsByReading, liveWindow, nextFreeAt, runsModel, type RoutableAccount } from '../src/shared/usage';
 
 const now = Date.parse('2026-11-21T09:00:00Z');
 
@@ -69,8 +69,32 @@ test('routing: with nothing to go on, 30 minutes', () => {
   assert.equal(limitEnd(acc('a', 60, null), now), now + 30 * 60_000);
 });
 
+test('usage: a fresh reading below full has room, so a limit mark can end (T-0382)', () => {
+  assert.equal(hasRoom(acc('a', 0, 0), now), true);
+  assert.equal(hasRoom(acc('a', 94, null), now), true);
+});
+
+test('usage: a full window, or no window read, has no room', () => {
+  assert.equal(hasRoom(acc('a', 10, 95), now), false);
+  assert.equal(hasRoom(acc('a', null, null), now), false);
+  assert.equal(hasRoom({ fiveHour: { utilization: 0, resetsAt: iso(now - 1000) }, sevenDay: { utilization: null, resetsAt: null } }, now), false);
+});
+
 const OFF = { paused: true, pausedUntil: null };
 const HOUR = (ms: number) => ({ paused: true, pausedUntil: iso(now + ms) });
+
+test('usage: a reading with room ends a mark set before the app started, or one set well before the reading', () => {
+  const a = acc('a', 0, 0, { limitedUntil: iso(now + 86400_000) });
+  assert.equal(limitEndsByReading(a, null, now, now), true);
+  assert.equal(limitEndsByReading(a, now - LIMIT_GRACE_MS, now, now), true);
+});
+
+test('usage: a reading soon after the rejection, a full one, or no mark ends nothing', () => {
+  const a = acc('a', 0, 0, { limitedUntil: iso(now + 86400_000) });
+  assert.equal(limitEndsByReading(a, now - 1000, now, now), false);
+  assert.equal(limitEndsByReading(acc('a', 0, 100, { limitedUntil: iso(now + 86400_000) }), null, now, now), false);
+  assert.equal(limitEndsByReading(acc('a', 0, 0), null, now, now), false);
+});
 
 test('usage: an account switched off gets no new work', () => {
   assert.equal(chooseAccount([acc('a', 10, 10, OFF), acc('b', 70, 70)], now)?.id, 'b');

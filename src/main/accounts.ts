@@ -6,7 +6,7 @@ import { log } from './log';
 import { nowIso, uid } from './util';
 import { t } from './i18n';
 import { pinWait, type PinWait } from '../shared/accountPin';
-import { accountWait, chooseAccount, clampUsageMins, isExhausted, limitEnd, liveWindow, nextFreeAtFor, runsModel, type AccountWait, type UsageClock } from '../shared/usage';
+import { accountWait, chooseAccount, clampUsageMins, isExhausted, limitEnd, limitEndsByReading, liveWindow, nextFreeAtFor, runsModel, type AccountWait, type UsageClock } from '../shared/usage';
 import { allPaused, isPaused, nextPauseEnd, pauseEnd, pauseFields, type AssignMode } from '../shared/accountPause';
 import { readUnifiedHeaders } from '../shared/usageHeaders';
 import { fallbackModel, isAccountWeek, limitFamily, modelBlocked, modelOnlyRejection, pruneModelLimits } from '../shared/modelLimit';
@@ -26,7 +26,7 @@ const MESSAGES_URL = 'https://api.anthropic.com/v1/messages';
 const PROBE_MODEL = 'claude-haiku-5-5';
 
 /** What one read of a token account came to. */
-type Read = { ok: true } | { ok: false; status: number; retryAfter?: string | null; probe?: boolean };
+type Read = { ok: true; rejected?: boolean } | { ok: false; status: number; retryAfter?: string | null; probe?: boolean };
 
 /**
  * A new reading came in: note when, and keep it as a sample for the recent pace (shared/usagePace.ts, T-0207). Samples
@@ -43,6 +43,8 @@ class Accounts extends EventEmitter {
   clock: UsageClock = { checkedAt: null, nextAt: null, running: false };
   private timer: NodeJS.Timeout | null = null;
   private round: Promise<void> | null = null;
+  /** When each account's limit mark was set in this run of the app (ms); a reading must come well after it (T-0382). */
+  private markedAt = new Map<string, number>();
   /** Turns an account paused for an hour back on when the hour ends. */
   private pauseTimer: NodeJS.Timeout | null = null;
 
@@ -205,7 +207,7 @@ class Accounts extends EventEmitter {
    * What Codex reports about the ChatGPT account's usage. A plan has one or two windows: the shorter one goes
    * where a Claude account has its 5-hour window, the longer (or only) one where it has the 7-day window.
    */
-  applyCodex(rl: CodexRateLimits | null) {
+  applyCodex(rl: CodexRateLimits | null, readAt = Date.now()) {
     const a = this.chatgpt();
     if (!a || !rl) return;
     const wins = limitWindows(rl);
@@ -222,8 +224,10 @@ class Accounts extends EventEmitter {
       const full = wins.filter((w) => w.utilization >= 95 && w.resetsAt).map((w) => Date.parse(w.resetsAt!));
       this.markLimited(a.id, full.length ? Math.max(...full) : undefined);
     }
+    const freed = !rl.rateLimitReachedType && this.clearIfRoom(a, readAt);
     saveSettings();
     this.emit('changed');
+    if (freed) this.emit('resumed');
   }
 
   /** Read the ChatGPT account's usage from Codex. Starts the Codex process if it is not running. */
@@ -232,8 +236,9 @@ class Accounts extends EventEmitter {
     const a = this.chatgpt();
     if (!a) return;
     try {
+      const readAt = Date.now();
       const r = await codexClient().request<{ rateLimits: CodexRateLimits | null }>('account/rateLimits/read', undefined, 30_000);
-      this.applyCodex(r?.rateLimits ?? null);
+      this.applyCodex(r?.rateLimits ?? null, readAt);
     } catch (e) {
       a.lastError = t('acc.err.usage', { msg: (e as Error).message });
       log.warn('codex usage', (e as Error).message);
@@ -465,9 +470,23 @@ class Accounts extends EventEmitter {
     // A report without its own reset time never shortens one that had it (the rejection event comes first).
     if (!resetsAtMs && a.limitedUntil) end = Math.max(end, Date.parse(a.limitedUntil));
     a.limitedUntil = new Date(end).toISOString();
+    this.markedAt.set(a.id, Date.now());
     log.info('usage limit', a.label, 'until', a.limitedUntil);
     saveSettings();
     this.emit('changed');
+  }
+
+  /**
+   * Usage was just read (T-0382), the reading begun at `readAt`. When it shows room well after the mark was set
+   * (shared/usage.ts limitEndsByReading), the limit mark ends now: the real usage decides, not the mark, so a reset
+   * ticket frees the account at once. True when it ended; the caller then emits 'resumed' so the waiting work goes on.
+   */
+  private clearIfRoom(a: StoredAccount, readAt = Date.now()) {
+    if (!limitEndsByReading(a, this.markedAt.get(a.id) ?? null, readAt)) return false;
+    a.limitedUntil = null;
+    this.markedAt.delete(a.id);
+    log.info('usage limit cleared by a fresh reading', a.label);
+    return true;
   }
 
   /** Apply a rate_limit_event from the SDK. */
@@ -504,8 +523,10 @@ class Accounts extends EventEmitter {
     if (s) a.sevenDay = s;
     stampUsage(a);
     if (a.kind !== 'token' || (a.usageSource !== 'endpoint' && a.usageSource !== 'probe')) a.usageSource = 'events';
+    const freed = this.clearIfRoom(a);
     saveSettings();
     this.emit('changed');
+    if (freed) this.emit('resumed');
   }
 
   /**
@@ -514,17 +535,23 @@ class Accounts extends EventEmitter {
    */
   async refresh(id?: string) {
     if (fakeMode()) return;
+    let freed = false;
     for (const a of this.list()) {
       if (id && a.id !== id) continue;
       if (a.kind !== 'token' || a.provider !== 'claude') continue;
       if (a.usageBackoffUntil && Date.parse(a.usageBackoffUntil) > Date.now()) continue;
+      const readAt = Date.now();
       try {
         let r = a.usageProbe ? await this.probe(a) : await this.readEndpoint(a);
         if (!r.ok && !a.usageProbe && (r.status === 401 || r.status === 403)) {
           r = await this.probe(a);
           if (r.ok) a.usageProbe = true;
         }
-        if (r.ok) { a.lastError = null; continue; }
+        if (r.ok) {
+          a.lastError = null;
+          if (!r.rejected && this.clearIfRoom(a, readAt)) freed = true;
+          continue;
+        }
         // A probe that failed sends the next round to the endpoint again: the token may have been given its scope.
         if (r.probe && r.status !== 429) a.usageProbe = false;
         if (r.status === 429) {
@@ -550,6 +577,7 @@ class Accounts extends EventEmitter {
     }
     saveSettings();
     this.emit('changed');
+    if (freed) this.emit('resumed');
   }
 
   private async readEndpoint(a: StoredAccount): Promise<Read> {
@@ -599,7 +627,7 @@ class Accounts extends EventEmitter {
     stampUsage(a);
     a.usageSource = 'probe';
     if (u.rejected) this.markLimited(a.id, u.rejectedUntil ?? undefined);
-    return { ok: true };
+    return { ok: true, rejected: !!u.rejected };
   }
 
   /**
