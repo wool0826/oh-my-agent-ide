@@ -1,0 +1,97 @@
+// End-to-end flows: the resource monitor (T-0390), the top bar's chip, its popover and the Monitor view, the seventh
+// view. Fake agents read fixed values (shared/resources.ts fakeSample); `e2e:resNext` takes the next one. One flow reads
+// this computer for real. Each flow starts the built app on its own empty profile. Run with `npm run e2e`.
+import assert from 'node:assert/strict';
+import { flow } from './harness.mjs';
+
+const MOD = process.platform === 'darwin' ? 4 : 2;
+const TWO = [
+  'Two tasks.',
+  '@fake say Started.',
+  '@fake task web-app Fix the settings search', '@@fake steps Find | Fix', '@@fake step 1', '@@fake silent',
+  '@fake task web-app Bump the date library', '@@fake steps Update | Test', '@@fake step 1', '@@fake silent',
+].join('\n');
+
+flow('the chip and its popover show the readings and take new ones in place', { repos: ['web-app'], settings: { maxWorkers: 2 } }, async (app) => {
+  await app.say(TWO);
+  await app.until("window.ide.call('state').then((s) => s.tasks.filter((x) => x.status === 'running').length === 2)", 'two tasks running');
+  await app.until("!document.getElementById('res-btn').hidden && /^\\d+%$/.test(document.querySelector('#res-btn b').textContent)", 'the chip with its CPU figure');
+  assert.match(await app.evaluate("return document.getElementById('res-btn').getAttribute('aria-label');"), /^Resources: CPU \d+%, memory \d+%$/);
+  assert.notEqual(await app.evaluate("return document.querySelector('#res-btn .spk .l').getAttribute('d');"), '', 'the chip draws its trend');
+
+  await app.click('#res-btn');
+  await app.until("document.getElementById('res-pop').classList.contains('on') && document.querySelectorAll('#res-pop .rr').length === 4", 'the popover with a row a group');
+  assert.equal(await app.evaluate("return document.getElementById('res-btn').getAttribute('aria-expanded');"), 'true');
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#res-pop .rr .rn b')].map((b) => b.textContent);"), ['IDE', 'Dispatcher', 'W-01', 'W-02']);
+  // A Worker's row opens it; the others are not buttons.
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#res-pop .rr')].map((r) => r.tagName + ':' + (r.dataset.action ?? ''));"), ['DIV:', 'DIV:', 'BUTTON:open-worker', 'BUTTON:open-worker']);
+  assert.match(await app.evaluate("return document.querySelector('#res-pop .ufoot .uft').textContent;"), /^Disk C: · 182 GB free$/);
+
+  // The next reading writes its values into the same elements: nothing is drawn again.
+  await app.evaluate("window.__row = document.querySelector('#res-pop .rr[data-id=\"W-01\"]'); window.__chip = document.querySelector('#res-btn b'); window.__d = document.querySelector('#res-btn .spk .l').getAttribute('d'); return 1;");
+  await app.evaluate("await window.ide.call('e2e:resNext'); return 1;");
+  await app.until("document.querySelector('#res-btn .spk .l').getAttribute('d') !== window.__d", 'the next reading drawn');
+  assert.equal(await app.evaluate("return window.__row === document.querySelector('#res-pop .rr[data-id=\"W-01\"]') && window.__row.isConnected && window.__chip === document.querySelector('#res-btn b');"), true);
+
+  // Escape closes it; the chip opens it again, and its button leads to the Monitor view.
+  await app.key('Escape', 'Escape', 27);
+  await app.until("!document.getElementById('res-pop').classList.contains('on')", 'the popover closed on Escape');
+  await app.click('#res-btn');
+  await app.until("document.getElementById('res-pop').classList.contains('on')", 'the popover again');
+  assert.equal(await app.evaluate("const b = document.querySelector('#res-pop [data-action=\"res-monitor\"]'); return b.getAttribute('aria-label') + '|' + b.dataset.tip;"), 'Monitor|Monitor');
+  await app.click('#res-pop [data-action="res-monitor"]');
+  await app.until("!document.getElementById('mon-main').hidden && document.querySelector('#views [data-v=\"monitor\"]').getAttribute('aria-selected') === 'true'", 'the Monitor view');
+  await app.until("document.getElementById('res-pop').hidden", 'the popover gone');
+  assert.equal(await app.evaluate("return document.getElementById('win').classList.contains('mon-on') && document.getElementById('ins-toggle').disabled;"), true, 'no right sidebar on the Monitor');
+});
+
+flow('the Monitor view shows the figures, the chart and the groups, opens a group and keeps up in place', { repos: ['web-app'], settings: { maxWorkers: 2 } }, async (app) => {
+  await app.say(TWO);
+  await app.until("window.ide.call('state').then((s) => s.tasks.filter((x) => x.status === 'running').length === 2)", 'two tasks running');
+  await app.key('Digit7', '7', 55, MOD);
+  await app.until("!document.getElementById('mon-main').hidden && document.querySelectorAll('#mon-main tbody.mgrp').length === 4", 'the Monitor on Ctrl/Cmd+7 with a row a group');
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#mon-main .mstat .rch-h > span')].map((s) => s.textContent);"), ['CPU', 'Memory', 'Disk C:', 'Processes']);
+  assert.equal(await app.evaluate("return document.querySelector('#mon-main [data-r=\"app-workers\"]').textContent;"), '2 Workers');
+  assert.equal(await app.evaluate("return document.querySelectorAll('#mon-main .stk .ly').length;"), 4, 'a band a group');
+  assert.equal(await app.evaluate("return [...document.querySelectorAll('#mon-main .stk .ly')].every((p) => /^M.+Z$/.test(p.getAttribute('d')));"), true);
+
+  // A group opens to its processes; the next reading keeps the row and its button (and the focus on it).
+  await app.click('#mon-main [data-action="res-expand"][data-id="W-01"]');
+  await app.until("document.querySelectorAll('#mon-main tbody[data-id=\"W-01\"] tr.mk').length === 2", 'the processes of W-01');
+  await app.evaluate("document.querySelector('#mon-main [data-action=\"res-expand\"][data-id=\"W-01\"]').focus(); return 1;");
+  assert.equal(await app.evaluate("return document.querySelector('#mon-main [data-action=\"res-expand\"][data-id=\"W-01\"]').getAttribute('aria-expanded');"), 'true');
+  await app.evaluate("window.__btn = document.activeElement; window.__cpu = document.querySelector('#mon-main [data-r=\"g-W-01-cpu\"]').textContent; window.__d = document.querySelector('#mon-main [data-r=\"mon-cpu-s\"] .l').getAttribute('d'); return 1;");
+  assert.equal(await app.evaluate("return window.__btn.dataset.action + ':' + window.__btn.dataset.id;"), 'res-expand:W-01');
+  await app.evaluate("await window.ide.call('e2e:resNext'); return 1;");
+  await app.until("document.querySelector('#mon-main [data-r=\"mon-cpu-s\"] .l').getAttribute('d') !== window.__d", 'the next reading drawn');
+  assert.equal(await app.evaluate("return document.activeElement === window.__btn && window.__btn.isConnected && document.querySelectorAll('#mon-main tbody[data-id=\"W-01\"] tr.mk').length === 2;"), true);
+
+  // Range and metric: the memory chart's axis is in GB and the computer's line is gone.
+  await app.click('#mon-main [data-action="res-range"][data-v="1h"]');
+  await app.until("document.querySelector('#mon-main [data-action=\"res-range\"][data-v=\"1h\"]').getAttribute('aria-checked') === 'true'", 'the hour picked');
+  await app.click('#mon-main [data-action="res-metric"][data-v="mem"]');
+  await app.until("/GB$/.test(document.querySelector('#mon-main [data-r=\"ax-top\"]').textContent)", 'the memory axis');
+  assert.equal(await app.evaluate("return document.querySelector('#mon-main [data-r=\"stk-tl\"]').getAttribute('d');"), '');
+  assert.equal(await app.evaluate("return document.querySelectorAll('#mon-main tbody[data-id=\"W-01\"] tr.mk').length;"), 2, 'an opened group stays open');
+
+  // Narrow: nothing goes past the window or the view.
+  await app.size(900, 800);
+  await app.until("document.getElementById('win').clientWidth === 900", 'the narrow window');
+  assert.deepEqual(await app.evaluate("const m = document.querySelector('#mon-main .mon'), t = document.querySelector('#mon-main .mtbl'); return [document.documentElement.scrollWidth > innerWidth, m.scrollWidth > m.clientWidth, t.scrollWidth > t.clientWidth, [...document.querySelectorAll('.toolbar > *')].some((e) => !e.hidden && e.getBoundingClientRect().right > innerWidth + 1)];"), [false, false, false, false]);
+
+  // A Worker's open button goes to that Worker.
+  await app.click('#mon-main [data-action="open-worker"][data-id="W-02"]');
+  await app.until("!document.querySelector('.view[data-view=\"worker\"]').hidden", 'the Worker view');
+});
+
+flow('a real reading counts this computer and the IDE\'s own processes', {}, async (app) => {
+  const p = await app.evaluate("return await window.ide.call('e2e:resReal');");
+  assert.ok(p.sample.cpu >= 0 && p.sample.cpu <= 100, `CPU ${p.sample.cpu}`);
+  assert.ok(p.sample.memTotal > 0 && p.sample.mem > 0 && p.sample.mem <= p.sample.memTotal, 'memory in use');
+  assert.equal(p.sample.groups[0]?.id, 'IDE');
+  assert.ok(p.sample.groups[0].n >= 2, `the IDE's processes: ${p.sample.groups[0].n}`);
+  assert.ok(p.sample.groups[0].mem > 0);
+  assert.ok(p.procs.IDE.some((x) => x.name === 'Main'), 'Electron names its main process');
+  assert.ok(p.disk && p.disk.total > 0 && p.disk.free > 0, 'the drive');
+  assert.ok(p.cores >= 1);
+});

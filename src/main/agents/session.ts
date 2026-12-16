@@ -19,6 +19,7 @@ import { parseArtifactComment, userMessageText, writesComment, type ArtifactComm
 import { ghCommentUse, toolResultText, type GhCommentUse } from '../../shared/prComments';
 import { needsRestart } from '../../shared/botMcp';
 import { scrubSecrets } from '../../shared/botWatch';
+import { spawnTracked } from './spawnTracked';
 
 /** Compaction as the owner sees it: Claude Code's own (mid-turn) and the app's /compact alike. */
 export type CompactEvent =
@@ -338,7 +339,8 @@ export class AgentSession {
       agents: this.cfg.agents,
       resume: this.sessionId ?? undefined,
       pathToClaudeCodeExecutable: claudeExecutable(),
-      stderr: (d) => log.warn(`[${this.cfg.label}]`, scrubSecrets(d.trim(), this.hidden).slice(0, 500)),
+      // Started here so the resource monitor knows whose process it is (T-0390); its error output goes to the log.
+      spawnClaudeCodeProcess: spawnTracked(this.cfg.label, (d) => { if (d.trim()) log.warn(`[${this.cfg.label}]`, scrubSecrets(d.trim(), this.hidden).slice(0, 500)); }),
     };
   }
 

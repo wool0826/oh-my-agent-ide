@@ -1,0 +1,22 @@
+// Starting a session's Claude Code ourselves (T-0390): the same way the Agent SDK does (its pipes, cwd, env, abort
+// signal, no console window), and the process is told to the resource monitor under the session's label until it
+// exits, so the monitor counts its tree as that Worker's (or the Dispatcher's).
+import { spawn } from 'node:child_process';
+import type { SpawnedProcess, SpawnOptions } from '@anthropic-ai/claude-agent-sdk';
+import { resources } from '../resources';
+
+/** `stderr`: Claude Code's error output, as the SDK's own `stderr` option would get it. */
+export function spawnTracked(owner: string, stderr: (text: string) => void, track = resources) {
+  return (o: SpawnOptions): SpawnedProcess => {
+    const child = spawn(o.command, o.args, { cwd: o.cwd, env: o.env as NodeJS.ProcessEnv, signal: o.signal, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    child.stderr.setEncoding('utf8');
+    child.stderr.on('data', (d: string) => stderr(d));
+    child.stderr.on('error', () => { /* the process is gone */ });
+    const pid = child.pid;
+    track.track(pid, owner);
+    child.once('exit', () => track.untrack(pid));
+    // A failed start is reported to the SDK through its own listener; this one only lets the record go.
+    child.once('error', () => track.untrack(pid));
+    return child;
+  };
+}

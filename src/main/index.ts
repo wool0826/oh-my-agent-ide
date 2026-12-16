@@ -24,6 +24,7 @@ import { startBotBuild } from './botBuild';
 import { startNightlyTidy } from './memoryTidy';
 import { startPrMonitor, checkPrsSoon, prWatchChanged, resumeCiQuestion } from './prmonitor';
 import { notifyDecision, notifyInfo, notifyUsage, setWindow } from './notify';
+import { resources } from './resources';
 import { notifyActions } from '../shared/notifyActions';
 import { withdrawnAtStart } from '../shared/inbox';
 import { t, whenText } from './i18n';
@@ -184,6 +185,7 @@ function createWindow() {
     },
   });
   setWindow(win);
+  resources.start(win);
   keepWindowPlace(win, place);
   // A recording's engine session goes with the page that made it.
   win.webContents.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) voice.cancelAll(); });
@@ -406,6 +408,7 @@ else {
     workers.closeAll();
     dispatcher.close();
     awake.release();
+    resources.stop();
     // Each written on its own: a state file held open must not keep the settings from being saved.
     try { store.flush(); } catch (e) { log.error('state not written at quit', (e as Error).message); }
     try { saveSettings(); } catch (e) { log.error('settings not written at quit', (e as Error).message); }

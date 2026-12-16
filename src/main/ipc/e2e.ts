@@ -17,6 +17,7 @@ import { e2eWindow } from '../windowPlace';
 import { voice, type MicAccess } from '../voice';
 import { fakeVoice } from '../voice/fake';
 import { runFromLaunch } from '../botCli';
+import { resources } from '../resources';
 
 /** With fake agents (the end-to-end tests), what would have been opened on the computer, kept instead. */
 export const e2eOpened: [string, string][] = [];
@@ -26,6 +27,9 @@ export const e2ePublish: { why: 'login' | 'failed' | null; delay: number } = { w
 /** Hooks for the end-to-end tests (test/e2e), which have no button for them; the window does not call them. */
 export function registerE2eIpc(awake: { readonly held: boolean }) {
   handle('diag:text', () => diagnostics());
+  // The resource monitor (T-0390): the next fake reading, and one real reading of this computer.
+  handle('e2e:resNext', () => resources.fakeFill(true));
+  handle('e2e:resReal', () => resources.read());
   handle('e2e:window', (op: Parameters<typeof e2eWindow>[0]) => e2eWindow(op ?? {}));
   // The next `times` calls of a channel fail, so a flow sees what the window does with an error (T-0323).
   handle('e2e:failNext', (channel: string, times = 1) => { failNext.set(String(channel), Math.max(1, Number(times) || 1)); });

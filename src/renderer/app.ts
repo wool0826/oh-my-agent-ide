@@ -87,12 +87,14 @@ import { bindSide, closeSide, minimiseSide, openSide, pickSideFolder, pickSideMo
 import { listRootOf, navItem, navItems, noteNav, rove, waitingStop } from './ui/panes';
 import { addDiffNote, archiveWorker, askRepoRemove, confirmCancel, confirmOk, forgetWsTray, olderLog, openCheckpoints, renderCancelDialog, renderComposerDecision, renderConfirmDialog, renderDiff, renderSession, renderWorkerInspector, renderWorkerList } from './ui/workers';
 import { canStop } from '../shared/canStop';
+import { hideResPop, initResources, pickResMetric, pickResRange, redrawResources, renderMonitor, resPopOpen, syncResWant, toggleResGroup, toggleResPop } from './ui/resources';
 
 /** Closes the top layer, as Escape does: a popover or menu, the palette, a dialog, the Settings sheet, the find bar. */
 function closeLayer(): boolean {
   if (cmdk.open) { closePalette(); return true; }
   if (pop.el) { closePop(true); return true; }
   if (awayPopOpen()) { closeAwayPop(true); return true; }
+  if (resPopOpen()) { hideResPop(true); return true; }
   const box = (['chat', 'ws'] as const).find((b) => cpopOpen(b));
   if (box) { closeCpop(box); return true; }
   if (shortcutsOpen()) { closeShortcuts(); return true; }
@@ -194,6 +196,7 @@ export function setView(v: View) {
   document.querySelectorAll<HTMLButtonElement>('#views button').forEach((b) => { b.setAttribute('aria-selected', String(b.dataset.v === v)); b.tabIndex = b.dataset.v === v ? 0 : -1; });
   document.querySelectorAll<HTMLElement>('.view').forEach((el) => revealView(el, el.dataset.view === v));
   if (v === 'memory') void loadMemory();
+  syncResWant();
   renderAll(true);
   // The focus left in the view just hidden (or on nothing) goes to the board's start card; one on the view tabs stays.
   // Again a frame later: the hidden view's control can still hold it at the first try.
@@ -247,6 +250,7 @@ export function renderAll(force = false, parts: ReadonlySet<Part> | null = null)
   if (ui.view === 'repo' && draw('repos')) renderRepos();
   if (ui.view === 'memory' && force) renderMemory();
   if (ui.view === 'board' && (draw('frame') || draw('workers'))) renderBoard();
+  if (langChanged) redrawResources(); else if (ui.view === 'monitor' && (force || draw('workers'))) renderMonitor();
   if (focused && focusKey && !focused.isConnected && document.activeElement === document.body) focusRoot?.querySelector<HTMLElement>(focusKey)?.focus({ preventScroll: true });
   keepMenuOwner();
 }
@@ -640,6 +644,12 @@ export async function act(el: HTMLElement, e: Event) {
     case 'dec-step': goWaiting(el.dataset.v === '-1' ? -1 : 1); break;
     // The usage warning chip (T-0180): the popover, held open; from the keyboard the focus goes into it.
     case 'usage-warn': toggleUsagePin(e instanceof MouseEvent && e.detail === 0); break;
+    // The resource monitor (T-0390): the chip's popover, its way into the Monitor view, and the view's controls.
+    case 'res-pop': toggleResPop(e instanceof MouseEvent && e.detail === 0); break;
+    case 'res-monitor': hideResPop(); go({ view: 'monitor' }); break;
+    case 'res-range': pickResRange(el.dataset.v); break;
+    case 'res-metric': pickResMetric(el.dataset.v); break;
+    case 'res-expand': toggleResGroup(id); break;
     case 'goto-decision': {
       // In the view of the Worker that asks, its own panel shows the card.
       const here = ui.view === 'worker' && ui.wOpen && !!document.getElementById(`wdec-${id}`);
@@ -1983,8 +1993,8 @@ export function init() {
     }
     // F6 and Shift+F6: the other pane.
     if (e.key === 'F6' && !mod && !e.altKey && !covered && paneKey()) { e.preventDefault(); return; }
-    if (mod && /^[1-6]$/.test(e.key) && covered) e.preventDefault();
-    else if (mod && /^[1-6]$/.test(e.key)) { e.preventDefault(); go({ view: (['chat', 'worker', 'bots', 'repo', 'memory', 'board'] as const)[Number(e.key) - 1] }); }
+    if (mod && /^[1-7]$/.test(e.key) && covered) e.preventDefault();
+    else if (mod && /^[1-7]$/.test(e.key)) { e.preventDefault(); go({ view: (['chat', 'worker', 'bots', 'repo', 'memory', 'board', 'monitor'] as const)[Number(e.key) - 1] }); }
     const dir = navKey(e);
     if (dir) { e.preventDefault(); navStep(dir, 'key'); }
   });
@@ -2189,6 +2199,7 @@ export function init() {
   });
   ide.onOpenResult(gotoResult);
   ide.onUsageOpen(() => { if (!usagePop.pinned) toggleUsagePin(false); });
+  initResources();
   // A task ended: its own sound, not the decision's, so the two are told apart by ear.
   ide.onDoneAlert(() => { if (S) void playSound(S.settings.doneSound, S.settings.soundVolume); });
   ide.onDecisionAlert((loud) => {

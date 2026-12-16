@@ -64,7 +64,7 @@ The spec, tokens and component gallery are in `docs/design-system/` (start with 
 - **i18n.** Every user-visible string is a key in one area file under `src/shared/i18n/`, added to both its `en` and
   its `ko`, next to the keys of the same group (not at the end of the file). Pick the area where the string shows:
   `sidebar`, `chat` (with decisions, permission prompts and chat events), `inspector`, `workers`, `repos` (the
-  repository view and its panels: summary, plans, checkpoints, merge queue, preflight, run), `memory`, `settings`;
+  repository view and its panels: summary, plans, checkpoints, merge queue, preflight, run), `memory`, `settings`, `monitor` (the resource chip, its popover and the Monitor view);
   words and messages used on several screens go in `common`. A key lives in one area only (`npm test` catches a
   duplicate, `tsc` does not). Call it with `tr(...)` from `src/shared/i18n.ts`.
 - **IPC.** A channel the window calls goes into its area file under `src/main/ipc/` (chat, decisions, workers, repos,

@@ -24,6 +24,8 @@ contextBridge.exposeInMainWorld('ide', {
   onDoneAlert: (fn: () => void) => ipcRenderer.on('done-alert', () => fn()),
   onOpenResult: (fn: (taskId: string) => void) => ipcRenderer.on('open-result', (_e, id) => fn(String(id))),
   /** A usage warning's OS notification was clicked: the usage popover opens. */
+  /** A resource reading (main/resources.ts). */
+  onResSample: (fn: (p: unknown) => void) => ipcRenderer.on('res-sample', (_e, p) => fn(p)),
   onUsageOpen: (fn: () => void) => ipcRenderer.on('usage-open', () => fn()),
   /** Back or Forward from an app command (mouse side buttons, Back keys). */
   onNav: (fn: (dir: 'back' | 'forward') => void) => ipcRenderer.on('nav', (_e, dir) => fn(dir)),

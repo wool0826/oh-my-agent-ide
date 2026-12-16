@@ -145,6 +145,11 @@ for (const theme of ['dark', 'light']) {
     await app.key('Digit6', '6', 54, process.platform === 'darwin' ? 4 : 2);
     await app.until("!document.getElementById('board-main').hidden && document.querySelectorAll('#board-main .bcard').length >= 2", 'the board');
     await shot('board');
+
+    // The Monitor (T-0390): fixed fake readings, the figures, the chart and a row a group.
+    await app.key('Digit7', '7', 55, process.platform === 'darwin' ? 4 : 2);
+    await app.until("!document.getElementById('mon-main').hidden && !!document.querySelector('#mon-main .mtbl tbody.mgrp')", 'the Monitor');
+    await shot('monitor');
     await app.click('button[data-v="chat"]');
     await app.until("!document.querySelector('#win').classList.contains('side-min')", 'the chat with the left sidebar open again');
 

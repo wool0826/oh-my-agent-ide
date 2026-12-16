@@ -776,6 +776,8 @@ export function applyPanels() {
   win.classList.toggle('tabs-keep', ui.view === 'board' && !ui.rail && !stored('oma.sideMin'));
   // Nor have the bots (T-0317); the left sidebar stays, with their section.
   win.classList.toggle('bots-on', ui.view === 'bots');
+  // Nor has the Monitor (T-0390).
+  win.classList.toggle('mon-on', ui.view === 'monitor');
   // The chat's right sidebar has its icon rail, open or not (T-0229); its panel's button sits at the rail's foot.
   win.classList.toggle('rail-on', ui.view === 'chat');
   applyWidths();
@@ -800,7 +802,7 @@ export function applyPanels() {
     right.setAttribute('aria-label', rightTip);
     right.setAttribute('aria-expanded', String(!ui.insMin));
   }
-  ($('#ins-toggle') as HTMLButtonElement).disabled = ui.view === 'board' || ui.view === 'bots';
+  ($('#ins-toggle') as HTMLButtonElement).disabled = ui.view === 'board' || ui.view === 'bots' || ui.view === 'monitor';
   viewTips();
   const next = $('#next-btn');
   next.hidden = !n;
