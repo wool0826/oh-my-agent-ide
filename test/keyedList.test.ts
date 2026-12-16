@@ -19,6 +19,12 @@ test('keyedList: a one-shot motion class is no change, so the element stays and 
   assert.deepEqual([...keptKeys(new Map([['a', restingHtml(just)]]), [{ key: 'a', html: rest }])], ['a']);
 });
 
+test('keyedList: a step that changed its state is a change, with no motion class on either side', () => {
+  const before = '<span class="s cur"><em>Build</em></span>';
+  const after = '<span class="s done"><em>Build</em></span>';
+  assert.deepEqual([...keptKeys(new Map([['a', restingHtml(before)]]), [{ key: 'a', html: after }])], []);
+});
+
 test('keyedList: the words just and adv in text are kept', () => {
   const html = '<span class="s cur"><em>Fix just adv</em></span>';
   assert.equal(restingHtml(html), html);

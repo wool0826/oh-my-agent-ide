@@ -151,8 +151,11 @@ export function renderBoard() {
     patchCards(col.querySelector<HTMLElement>('.bcards')!, cols[i], empty);
   });
   ring(el);
-  // A card drawn anew while it had the focus gives it to the card that took its place.
-  if (focused && !focused.isConnected && focusedKey) el.querySelector<HTMLElement>(`.bcard[data-key="${CSS.escape(focusedKey)}"] .bmain`)?.focus({ preventScroll: true });
+  // A focused card moved in its column lost the focus: it gets it back. One drawn anew gives it to the card that took its place.
+  if (focused && document.activeElement !== focused) {
+    if (focused.isConnected) focused.focus({ preventScroll: true });
+    else if (focusedKey) el.querySelector<HTMLElement>(`.bcard[data-key="${CSS.escape(focusedKey)}"] .bmain`)?.focus({ preventScroll: true });
+  }
   // A card dragged while the board is drawn again keeps its look.
   afterQueueDrawn();
 }
