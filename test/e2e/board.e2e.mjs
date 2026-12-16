@@ -82,3 +82,17 @@ flow('a narrow window shows one column under its tabs, and the arrows on the tab
   await app.until(`${shown} === 'ask' && document.activeElement?.dataset.v === 'ask'`, 'the first column on Home');
   assert.equal(await app.evaluate('return document.documentElement.scrollWidth <= window.innerWidth;'), true);
 });
+
+flow('a running card shows its steps as the sidebar does, and an update elsewhere keeps the cards that did not change', { settings: { maxWorkers: 1 } }, async (app) => {
+  await app.say('@fake task - Port the parser\n@@fake steps Read the code | Change it | Report\n@@fake step 1\n@@fake wait 20000\n@@fake result Ported.');
+  await app.until("window.ide.call('state').then((s) => s.tasks.some((x) => x.title === 'Port the parser' && x.steps?.filter((st) => st.doneAt).length === 1))", 'the task at its second step');
+  await app.click('#views [data-v="board"]');
+  const run = '#board-main .bcol[data-col="run"] .bcard';
+  await app.until(`!!document.querySelector('${run} .stp.run .s.cur') && document.querySelector('${run} .stp .s.cur em').textContent === 'Change it'`, 'the run card draws the Stepper on its current step');
+  // The card and its column are marked; a task queued behind it changes another column only.
+  await app.evaluate(`document.querySelector('${run}').dataset.mark = '1'; document.querySelector('#board-main .bcol[data-col="wait"] .bcards').dataset.mark = '1'; return 1;`);
+  await app.say('@fake task - Bump electron\n@@fake result Bumped.');
+  await app.until(`${count('wait')} === 1`, 'the queued card');
+  assert.equal(await app.evaluate(`return document.querySelector('${run}')?.dataset.mark ?? '';`), '1', 'the run card kept its element');
+  assert.equal(await app.evaluate(`return document.querySelector('#board-main .bcol[data-col="wait"] .bcards')?.dataset.mark ?? '';`), '1', 'the column kept its element');
+});

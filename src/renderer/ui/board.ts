@@ -3,18 +3,21 @@
 // drag (11B, ui/queue.ts); a done card runs its task again (4B, ui/rerun.ts). A narrow window shows one column.
 import { BOARD_COLS, boardDone, boardShown, boardStep, boardWaiting, boardWorking, endedAt, inLine, type BoardCol } from '../../shared/board';
 import { canStop } from '../../shared/canStop';
+import { keptKeys, restingHtml } from '../../shared/keyedList';
 import { decisionKind, type DecisionKind } from '../../shared/decisionView';
 import { type Key } from '../../shared/i18n';
 import { prsInReview } from '../../shared/prs';
 import { queueLine } from '../../shared/queueWhy';
 import { waitsForLimit } from '../../shared/slots';
 import { stepView } from '../../shared/steps';
+import { shownStalled } from '../../shared/stall';
 import { askLine, workerState } from '../../shared/workerState';
 import type { Decision, Task, Worker } from '../../shared/types';
 import { CI_BADGE } from './chat';
 import { $, esc, ic, oneLine, prNum, S, sym, t, when, workerTask } from './core';
 import { afterQueueDrawn } from './queue';
 import { rerunActs } from './rerun';
+import { stepperHtml, stepState, stepsTip } from './sidebar';
 import { queueCtx } from './workers';
 
 const HEAD: Record<BoardCol, [string, Key, Key]> = {
@@ -32,16 +35,22 @@ const DOT = '<i aria-hidden="true">·</i>';
 
 /** The card the arrow keys start from and the ring is on, by its key ("col:id"); kept while the board is redrawn. */
 let current: string | null = null;
+/** The markup each card was drawn from, without its one-shot motions: a redraw keeps a card whose markup is the same. */
+const drawnHtml = new WeakMap<Element, string>();
+/** The steps the board drew last, by task: its own record, so the sidebar's draw does not take its "just done" (sidebar.ts). */
+const seenSteps = new Map<string, string>();
+/** The columns' frame (tabs, headings) as last drawn: drawn again only when it changes, as with the language. */
+let frameHtml = '';
 /** The column a narrow window shows, as picked on its tabs. */
 let picked: BoardCol | null = null;
 
-/** One card: its main button opens it; its own buttons (a menu, run again) sit beside it, not inside it. */
-function card(col: BoardCol, id: string, open: string, title: string, meta: string, o: { acts?: string; ctx?: string; cls?: string; tip?: string } = {}): Card {
+/** One card: its main button opens it; its own buttons (a menu, run again) sit beside it, not inside it. The ring and
+ * the Tab stop are set after the draw (ring()), so choosing a card does not draw it again. */
+function card(col: BoardCol, id: string, open: string, title: string, meta: string, o: { acts?: string; ctx?: string; cls?: string; tip?: string; more?: string } = {}): Card {
   const key = `${col}:${id}`;
-  const sel = current === key;
   return {
     id: key,
-    html: `<div class="bcard${sel ? ' sel' : ''}${o.cls ?? ''}" data-key="${esc(key)}"${o.ctx ?? ''}><button type="button" class="bmain" ${open} tabindex="-1"${o.tip ? ` data-tip="${esc(o.tip)}"` : ''}><b>${esc(title)}</b><span class="bm">${meta}</span></button>${o.acts ? `<span class="bacts">${o.acts}</span>` : ''}</div>`,
+    html: `<div class="bcard${o.cls ?? ''}" data-key="${esc(key)}"${o.ctx ?? ''}><button type="button" class="bmain" ${open} tabindex="-1"${o.tip ? ` data-tip="${esc(o.tip)}"` : ''}><b>${esc(title)}</b><span class="bm">${meta}</span>${o.more ?? ''}</button>${o.acts ? `<span class="bacts">${o.acts}</span>` : ''}</div>`,
   };
 }
 
@@ -76,9 +85,13 @@ function runCard(w: Worker): Card {
   // What holds it, in words: a decision is blue as everywhere (its card is in Waiting on me), the Dispatcher's answer orange (T-0352).
   if (w.status === 'waiting') parts.push(`<span class="ask">${esc(t('st.waitingMe'))}</span>`);
   else if (workerState(w, x) === 'asked') parts.push(`<span class="warn">${esc(t('st.awaitDispatcher'))}</span>`);
+  else if (shownStalled(w)) parts.push(`<span class="warn">${esc(t('st.stalled'))}</span>`);
   if (v) parts.push(`<span>${v.allDone ? v.total : v.at + 1}/${v.total}</span>`);
   if (r) parts.push(`<span class="bport" aria-label="${esc(`${t('kv.port')} ${r.port}`)}">${sym('s-box')}${r.port}</span>`);
-  return card('run', w.id, `data-action="open-worker" data-id="${esc(w.id)}"`, x?.title ?? w.title, parts.join(DOT), { tip: v?.current ?? '' });
+  // The steps as the sidebar's row draws them (T-0381): a window on the plan, coloured by the state.
+  const state = x ? stepState(w, x) : null;
+  const more = state ? `<span class="bsteps">${stepperHtml(x!, state, seenSteps)}</span>` : '';
+  return card('run', w.id, `data-action="open-worker" data-id="${esc(w.id)}"`, x?.title ?? w.title, parts.join(DOT), { tip: state ? stepsTip(x!) : '', more });
 }
 
 function prCard(x: Task): Card {
@@ -109,6 +122,11 @@ function columns(): Card[][] {
   ];
 }
 
+/**
+ * Draws the board from the state. The frame (tabs, columns) stays and every column is drawn again by key (T-0381):
+ * a card whose markup did not change keeps its element, so its hover, open menu, focus, scroll and running motions go
+ * on. Drawing it all from scratch on every state update was what made the board flicker.
+ */
 export function renderBoard() {
   const el = document.getElementById('board-main');
   if (!el || !S) return;
@@ -116,25 +134,78 @@ export function renderBoard() {
   const counts = cols.map((c) => c.length);
   const keys = cols.flat().map((c) => c.id);
   if (current && !keys.includes(current)) current = null;
-  const focusedKey = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('#board-main .bcard')?.dataset.key ?? null;
-  const scrolls = new Map([...el.querySelectorAll<HTMLElement>('.bcol')].map((c) => [c.dataset.col, c.querySelector<HTMLElement>('.bcards')?.scrollTop ?? 0]));
+  const focused = document.activeElement instanceof HTMLElement && el.contains(document.activeElement) ? document.activeElement : null;
+  const focusedKey = focused?.closest<HTMLElement>('.bcard')?.dataset.key ?? null;
   const shown = boardShown(counts, picked);
-  const tabs = BOARD_COLS.map((c, i) => `<button type="button" role="tab" aria-selected="${c === shown}" data-action="board-col" data-v="${c}" tabindex="${c === shown ? 0 : -1}">${esc(t(HEAD[c][2]))} ${counts[i]}</button>`).join('');
-  const body = BOARD_COLS.map((c, i) => {
-    const [glyph, title] = HEAD[c];
+  const frame = frameMarkup();
+  if (frame !== frameHtml || !el.querySelector('#board')) { el.innerHTML = frame; frameHtml = frame; }
+  BOARD_COLS.forEach((c, i) => {
+    const tab = el.querySelector<HTMLElement>(`.board-tabs [data-v="${c}"]`)!;
+    setText(tab, `${t(HEAD[c][2])} ${counts[i]}`);
+    tab.setAttribute('aria-selected', String(c === shown));
+    tab.tabIndex = c === shown ? 0 : -1;
+    const col = el.querySelector<HTMLElement>(`.bcol[data-col="${c}"]`)!;
+    col.classList.toggle('on', c === shown);
+    setText(col.querySelector<HTMLElement>('.bcol-h small')!, String(counts[i]));
     const empty = !counts[i] && c === 'done' ? `<div class="bempty">${esc(t('board.noneDone'))}</div>` : '';
-    return `<section class="bcol${c === shown ? ' on' : ''}" data-col="${c}" aria-label="${esc(t(title))}"><div class="bcol-h">${ic(glyph)}<b role="heading" aria-level="2">${esc(t(title))}</b><small>${counts[i]}</small></div><div class="bcards${c === 'wait' ? ' q-board' : ''} scroll">${cols[i].map((x) => x.html).join('')}${empty}</div></section>`;
-  }).join('');
-  el.innerHTML = `<span class="seg seg-fill board-tabs" role="tablist" aria-label="${esc(t('nav.board'))}">${tabs}</span><div class="board" id="board">${body}</div>`;
-  // Each column keeps its scroll.
-  for (const c of el.querySelectorAll<HTMLElement>('.bcol')) { const top = scrolls.get(c.dataset.col); if (top) c.querySelector<HTMLElement>('.bcards')!.scrollTop = top; }
-  // One Tab stop: the current card, else the first one shown.
-  const start = (current && el.querySelector<HTMLElement>(`.bcard[data-key="${CSS.escape(current)}"] .bmain`))
-    || el.querySelector<HTMLElement>(`.bcol.on .bmain`) || el.querySelector<HTMLElement>('.bmain');
-  if (start) start.tabIndex = 0;
-  if (focusedKey) el.querySelector<HTMLElement>(`.bcard[data-key="${CSS.escape(focusedKey)}"] .bmain`)?.focus({ preventScroll: true });
+    patchCards(col.querySelector<HTMLElement>('.bcards')!, cols[i], empty);
+  });
+  ring(el);
+  // A focused card moved in its column lost the focus: it gets it back. One drawn anew gives it to the card that took its place.
+  if (focused && document.activeElement !== focused) {
+    if (focused.isConnected) focused.focus({ preventScroll: true });
+    else if (focusedKey) el.querySelector<HTMLElement>(`.bcard[data-key="${CSS.escape(focusedKey)}"] .bmain`)?.focus({ preventScroll: true });
+  }
   // A card dragged while the board is drawn again keeps its look.
   afterQueueDrawn();
+}
+
+/** The tabs and the empty columns, without the counts and the cards: those are set into it. */
+function frameMarkup() {
+  const tabs = BOARD_COLS.map((c) => `<button type="button" role="tab" aria-selected="false" data-action="board-col" data-v="${c}" tabindex="-1"></button>`).join('');
+  const body = BOARD_COLS.map((c) => {
+    const [glyph, title] = HEAD[c];
+    return `<section class="bcol" data-col="${c}" aria-label="${esc(t(title))}"><div class="bcol-h">${ic(glyph)}<b role="heading" aria-level="2">${esc(t(title))}</b><small></small></div><div class="bcards${c === 'wait' ? ' q-board' : ''} scroll"></div></section>`;
+  }).join('');
+  return `<span class="seg seg-fill board-tabs" role="tablist" aria-label="${esc(t('nav.board'))}">${tabs}</span><div class="board" id="board">${body}</div>`;
+}
+
+function setText(el: HTMLElement, text: string) {
+  if (el.textContent !== text) el.textContent = text;
+}
+
+function fromHtml(html: string): HTMLElement {
+  const tpl = document.createElement('template');
+  tpl.innerHTML = html;
+  return tpl.content.firstElementChild as HTMLElement;
+}
+
+/** A column's cards by key (shared/keyedList.ts): the same markup keeps its element, a moved card is moved, not redrawn. */
+function patchCards(box: HTMLElement, items: Card[], empty: string) {
+  const old = new Map<string, HTMLElement>();
+  for (const c of box.querySelectorAll<HTMLElement>(':scope > .bcard')) old.set(c.dataset.key ?? '', c);
+  const keep = keptKeys(new Map([...old].map(([k, c]) => [k, drawnHtml.get(c) ?? ''])), items.map((x) => ({ key: x.id, html: x.html })));
+  const want = items.map((x) => {
+    if (keep.has(x.id)) return old.get(x.id)!;
+    const n = fromHtml(x.html);
+    drawnHtml.set(n, restingHtml(x.html));
+    return n;
+  });
+  if (empty) {
+    const e = box.querySelector<HTMLElement>(':scope > .bempty');
+    want.push(e && e.outerHTML === empty ? e : fromHtml(empty));
+  }
+  const wanted = new Set<Element>(want);
+  for (const c of [...box.children]) if (!wanted.has(c) && c.matches('.bcard, .bempty')) c.remove();
+  want.forEach((n, i) => { if (box.children[i] !== n) box.insertBefore(n, box.children[i] ?? null); });
+}
+
+/** The ring on the current card, and one Tab stop: the current card, else the first one shown. */
+function ring(el: HTMLElement) {
+  for (const c of el.querySelectorAll<HTMLElement>('.bcard')) c.classList.toggle('sel', c.dataset.key === current);
+  const start = (current && el.querySelector<HTMLElement>(`.bcard[data-key="${CSS.escape(current)}"] .bmain`))
+    || el.querySelector<HTMLElement>('.bcol.on .bmain') || el.querySelector<HTMLElement>('.bmain');
+  for (const b of el.querySelectorAll<HTMLElement>('.bmain')) b.tabIndex = b === start ? 0 : -1;
 }
 
 /** A narrow window's column tab. */
