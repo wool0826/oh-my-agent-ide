@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accountWait, chooseAccount, freeAt, hasRoom, isExhausted, limitEnd, liveWindow, nextFreeAt, runsModel, type RoutableAccount } from '../src/shared/usage';
+import { accountWait, chooseAccount, freeAt, hasRoom, isExhausted, LIMIT_GRACE_MS, limitEnd, limitEndsByReading, liveWindow, nextFreeAt, runsModel, type RoutableAccount } from '../src/shared/usage';
 
 const now = Date.parse('2026-11-21T09:00:00Z');
 
@@ -82,6 +82,19 @@ test('usage: a full window, or no window read, has no room', () => {
 
 const OFF = { paused: true, pausedUntil: null };
 const HOUR = (ms: number) => ({ paused: true, pausedUntil: iso(now + ms) });
+
+test('usage: a reading with room ends a mark set before the app started, or one set well before the reading', () => {
+  const a = acc('a', 0, 0, { limitedUntil: iso(now + 86400_000) });
+  assert.equal(limitEndsByReading(a, null, now, now), true);
+  assert.equal(limitEndsByReading(a, now - LIMIT_GRACE_MS, now, now), true);
+});
+
+test('usage: a reading soon after the rejection, a full one, or no mark ends nothing', () => {
+  const a = acc('a', 0, 0, { limitedUntil: iso(now + 86400_000) });
+  assert.equal(limitEndsByReading(a, now - 1000, now, now), false);
+  assert.equal(limitEndsByReading(acc('a', 0, 100, { limitedUntil: iso(now + 86400_000) }), null, now, now), false);
+  assert.equal(limitEndsByReading(acc('a', 0, 0), null, now, now), false);
+});
 
 test('usage: an account switched off gets no new work', () => {
   assert.equal(chooseAccount([acc('a', 10, 10, OFF), acc('b', 70, 70)], now)?.id, 'b');

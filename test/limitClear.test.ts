@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -18,6 +18,12 @@ fs.writeFileSync(path.join(tmp, 'settings.json'), JSON.stringify({
     fiveHour: { utilization: 100, resetsAt: later }, sevenDay: { utilization: 100, resetsAt: week },
   })),
 }));
+
+const realFetch = globalThis.fetch;
+after(() => {
+  globalThis.fetch = realFetch;
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
 
 let reading = { five_hour: { utilization: 0, resets_at: later }, seven_day: { utilization: 0, resets_at: week } };
 globalThis.fetch = (async () => new Response(JSON.stringify(reading), { status: 200, headers: { 'content-type': 'application/json' } })) as typeof fetch;
@@ -55,6 +61,12 @@ test('limit clear: a failed reading keeps the mark', async () => {
   accounts.markLimited('a1', Date.parse(week));
   globalThis.fetch = (async () => new Response('', { status: 500 })) as typeof fetch;
   await accounts.refresh('a1');
+  assert.equal(view('a1').limited, true);
+  assert.equal(resumed, 2);
+});
+
+test('limit clear: a reading right after a rejection does not undo it, its figures may be older', () => {
+  accounts.applyUsage('a1', { five_hour: { utilization: 1, resets_at: later }, seven_day: { utilization: 1, resets_at: week } });
   assert.equal(view('a1').limited, true);
   assert.equal(resumed, 2);
 });

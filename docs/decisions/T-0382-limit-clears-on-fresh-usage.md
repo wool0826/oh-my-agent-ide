@@ -14,7 +14,10 @@
      Dispatcher's held turn and bot runs. Tasks pinned to that account go through the same queue.
    - Before, the only wake-ups were the mark's own end and the two-minute retry, and neither saw a mark that was
      no longer true.
-3. **A reading that began before a new rejection does not end that rejection.**
-   - The refresh notes the mark when the read starts and clears only if it is unchanged, so a session's rejection
-     that arrives during the request stays.
-4. **`e2e:limit` takes an optional account id** so a flow can hold one account while another is free.
+3. **A reading that began within five minutes of a rejection does not end it.**
+   - A session that reports a rejection can report its usage figures in the same breath, and they may lag behind
+     the rejection. Clearing on them would free the account only for it to be rejected again.
+   - The app notes when it set each mark (in memory). A mark from before the app started can end by the first
+     reading.
+   - Rejected: comparing the mark's value before and after the read. A new rejection with the same reset time looks
+     unchanged, and the live paths (a session's figures, Codex's notifications) have no "before".

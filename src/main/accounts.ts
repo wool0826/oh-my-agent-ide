@@ -6,7 +6,7 @@ import { log } from './log';
 import { nowIso, uid } from './util';
 import { t } from './i18n';
 import { pinWait, type PinWait } from '../shared/accountPin';
-import { accountWait, chooseAccount, clampUsageMins, hasRoom, isExhausted, limitEnd, liveWindow, nextFreeAtFor, runsModel, type AccountWait, type UsageClock } from '../shared/usage';
+import { accountWait, chooseAccount, clampUsageMins, isExhausted, limitEnd, limitEndsByReading, liveWindow, nextFreeAtFor, runsModel, type AccountWait, type UsageClock } from '../shared/usage';
 import { allPaused, isPaused, nextPauseEnd, pauseEnd, pauseFields, type AssignMode } from '../shared/accountPause';
 import { readUnifiedHeaders } from '../shared/usageHeaders';
 import { fallbackModel, isAccountWeek, limitFamily, modelBlocked, modelOnlyRejection, pruneModelLimits } from '../shared/modelLimit';
@@ -43,6 +43,8 @@ class Accounts extends EventEmitter {
   clock: UsageClock = { checkedAt: null, nextAt: null, running: false };
   private timer: NodeJS.Timeout | null = null;
   private round: Promise<void> | null = null;
+  /** When each account's limit mark was set in this run of the app (ms); a reading must come well after it (T-0382). */
+  private markedAt = new Map<string, number>();
   /** Turns an account paused for an hour back on when the hour ends. */
   private pauseTimer: NodeJS.Timeout | null = null;
 
@@ -205,10 +207,9 @@ class Accounts extends EventEmitter {
    * What Codex reports about the ChatGPT account's usage. A plan has one or two windows: the shorter one goes
    * where a Claude account has its 5-hour window, the longer (or only) one where it has the 7-day window.
    */
-  applyCodex(rl: CodexRateLimits | null, mark?: string | null) {
+  applyCodex(rl: CodexRateLimits | null, readAt = Date.now()) {
     const a = this.chatgpt();
     if (!a || !rl) return;
-    const before = mark === undefined ? a.limitedUntil : mark;
     const wins = limitWindows(rl);
     const long = wins.length ? wins[wins.length - 1] : null;
     const short = wins.length > 1 ? wins[0] : null;
@@ -223,7 +224,7 @@ class Accounts extends EventEmitter {
       const full = wins.filter((w) => w.utilization >= 95 && w.resetsAt).map((w) => Date.parse(w.resetsAt!));
       this.markLimited(a.id, full.length ? Math.max(...full) : undefined);
     }
-    const freed = !rl.rateLimitReachedType && this.clearIfRoom(a, before);
+    const freed = !rl.rateLimitReachedType && this.clearIfRoom(a, readAt);
     saveSettings();
     this.emit('changed');
     if (freed) this.emit('resumed');
@@ -235,9 +236,9 @@ class Accounts extends EventEmitter {
     const a = this.chatgpt();
     if (!a) return;
     try {
-      const mark = a.limitedUntil;
+      const readAt = Date.now();
       const r = await codexClient().request<{ rateLimits: CodexRateLimits | null }>('account/rateLimits/read', undefined, 30_000);
-      this.applyCodex(r?.rateLimits ?? null, mark);
+      this.applyCodex(r?.rateLimits ?? null, readAt);
     } catch (e) {
       a.lastError = t('acc.err.usage', { msg: (e as Error).message });
       log.warn('codex usage', (e as Error).message);
@@ -469,20 +470,21 @@ class Accounts extends EventEmitter {
     // A report without its own reset time never shortens one that had it (the rejection event comes first).
     if (!resetsAtMs && a.limitedUntil) end = Math.max(end, Date.parse(a.limitedUntil));
     a.limitedUntil = new Date(end).toISOString();
+    this.markedAt.set(a.id, Date.now());
     log.info('usage limit', a.label, 'until', a.limitedUntil);
     saveSettings();
     this.emit('changed');
   }
 
   /**
-   * Usage was just read (T-0382). When it shows room (shared/usage.ts hasRoom), a limit mark ends now: the real
-   * usage decides, not the mark, so a reset ticket or a window the server reset frees the account at once. `mark`
-   * is the mark when the read began; one a rejection set while the read was under way stays. True when it ended;
-   * the caller then emits 'resumed' so the work that waited is tried again.
+   * Usage was just read (T-0382), the reading begun at `readAt`. When it shows room well after the mark was set
+   * (shared/usage.ts limitEndsByReading), the limit mark ends now: the real usage decides, not the mark, so a reset
+   * ticket frees the account at once. True when it ended; the caller then emits 'resumed' so the waiting work goes on.
    */
-  private clearIfRoom(a: StoredAccount, mark: string | null = a.limitedUntil) {
-    if (!isExhausted(a) || a.limitedUntil !== mark || !hasRoom(a)) return false;
+  private clearIfRoom(a: StoredAccount, readAt = Date.now()) {
+    if (!limitEndsByReading(a, this.markedAt.get(a.id) ?? null, readAt)) return false;
     a.limitedUntil = null;
+    this.markedAt.delete(a.id);
     log.info('usage limit cleared by a fresh reading', a.label);
     return true;
   }
@@ -538,7 +540,7 @@ class Accounts extends EventEmitter {
       if (id && a.id !== id) continue;
       if (a.kind !== 'token' || a.provider !== 'claude') continue;
       if (a.usageBackoffUntil && Date.parse(a.usageBackoffUntil) > Date.now()) continue;
-      const mark = a.limitedUntil;
+      const readAt = Date.now();
       try {
         let r = a.usageProbe ? await this.probe(a) : await this.readEndpoint(a);
         if (!r.ok && !a.usageProbe && (r.status === 401 || r.status === 403)) {
@@ -547,7 +549,7 @@ class Accounts extends EventEmitter {
         }
         if (r.ok) {
           a.lastError = null;
-          if (!r.rejected && this.clearIfRoom(a, mark)) freed = true;
+          if (!r.rejected && this.clearIfRoom(a, readAt)) freed = true;
           continue;
         }
         // A probe that failed sends the next round to the endpoint again: the token may have been given its scope.

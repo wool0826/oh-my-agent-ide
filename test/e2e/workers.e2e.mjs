@@ -728,11 +728,11 @@ flow('the Changes tab marks files as seen, folds them, steps through them by key
     await app.until(moved(wid), 'the move in the Worker log');
   });
 
-  // T-0382: a usage reading with room ends a limit mark at once (a reset ticket), not when the mark runs out.
-  const week = Date.now() + 6 * 86_400_000;
+  // T-0382: a usage reading with room ends a limit mark at once (a reset ticket), not when the mark runs out. The
+  // mark is saved before the app starts, as one from an earlier run: a reading right after a rejection keeps it.
+  const week = { limitedUntil: at(6 * 1440) };
   const usage = (id, pct) => `await window.ide.call('e2e:usage', '${id}', ${pct}, '${at(120)}'); return 1;`;
-  flow('every account at its limit: a refreshed usage reading with room ends the limit, and the held message and its task go on (T-0382)', { settings: { accounts: [acc('a', 'TEAM-A', 10)] } }, async (app) => {
-    await app.evaluate(`await window.ide.call('e2e:limit', ${week}); return 1;`);
+  flow('every account at its limit: a refreshed usage reading with room ends the limit, and the held message and its task go on (T-0382)', { settings: { accounts: [acc('a', 'TEAM-A', 10, week)] } }, async (app) => {
     await app.say('@fake task - Held job');
     await app.until("window.ide.call('state').then((s) => s.accounts[0].limited && !s.tasks.length)", 'the message held by the limit');
     await app.evaluate(usage('a', 0));
@@ -740,8 +740,7 @@ flow('the Changes tab marks files as seen, folds them, steps through them by key
     assert.equal(s.accounts[0].limited, false);
   });
 
-  flow('a task pinned to an account at its limit waits for it, and starts there when a refreshed reading shows room (T-0382)', { settings: { accounts: [acc('a', 'TEAM-A', 10), acc('b', 'TEAM-B', 40)] } }, async (app) => {
-    await app.evaluate(`await window.ide.call('e2e:limit', ${week}, 'b'); return 1;`);
+  flow('a task pinned to an account at its limit waits for it, and starts there when a refreshed reading shows room (T-0382)', { settings: { accounts: [acc('a', 'TEAM-A', 10), acc('b', 'TEAM-B', 40, week)] } }, async (app) => {
     await app.say('@fake task - account=team-b Pinned job');
     await app.until("document.querySelector('#side').innerText.includes('TEAM-B limit resets')", 'the queue row waiting for TEAM-B');
     assert.deepEqual(((s) => [s.tasks[0].status, s.tasks[0].workerId])(await app.state()), ['queued', null]);

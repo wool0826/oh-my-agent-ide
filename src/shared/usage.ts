@@ -124,6 +124,18 @@ export function hasRoom(a: Pick<RoutableAccount, 'fiveHour' | 'sevenDay'>, now =
   return read.length > 0 && read.every((u) => u < FULL_PCT);
 }
 
+/** A reading this soon after a rejection is not trusted to end it: its figures may predate the rejection. */
+export const LIMIT_GRACE_MS = 5 * 60_000;
+
+/**
+ * A limit mark ends early by a reading of usage (T-0382): the mark still holds, the reading began at least
+ * LIMIT_GRACE_MS after the mark was set (`markedAt`; null when it was set before the app started), and it shows room.
+ * The grace keeps a rejection the account just reported from being undone by figures that lag behind it.
+ */
+export function limitEndsByReading(a: Pick<RoutableAccount, 'fiveHour' | 'sevenDay' | 'limitedUntil'>, markedAt: number | null, readAt: number, now = Date.now()) {
+  return isExhausted(a, now) && (markedAt === null || readAt - markedAt >= LIMIT_GRACE_MS) && hasRoom(a, now);
+}
+
 /**
  * When a limit rejection ends. The rejection's own reset time if it has one; otherwise the latest reset among
  * windows that are (nearly) full, since a full 7-day window outlasts the 5-hour one; otherwise 30 minutes.
