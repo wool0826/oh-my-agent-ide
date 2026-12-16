@@ -111,6 +111,19 @@ export function nextFreeAtFor(list: readonly RoutableAccount[], provider?: Provi
   return times.length ? Math.min(...times) : null;
 }
 
+/** At or above this a window counts as (nearly) full; below it the window has room. */
+const FULL_PCT = 95;
+
+/**
+ * A fresh reading of the account's usage shows room (T-0382): at least one live window was read and none of them is
+ * (nearly) full. A limit mark then ends early, so the real usage, not the stored mark, decides (a reset ticket, a
+ * window the server reset).
+ */
+export function hasRoom(a: Pick<RoutableAccount, 'fiveHour' | 'sevenDay'>, now = Date.now()) {
+  const read = [a.fiveHour, a.sevenDay].map((w) => liveWindow(w, now).utilization).filter((u): u is number => typeof u === 'number');
+  return read.length > 0 && read.every((u) => u < FULL_PCT);
+}
+
 /**
  * When a limit rejection ends. The rejection's own reset time if it has one; otherwise the latest reset among
  * windows that are (nearly) full, since a full 7-day window outlasts the 5-hour one; otherwise 30 minutes.
@@ -119,7 +132,7 @@ export function limitEnd(a: RoutableAccount, now = Date.now(), resetsAtMs?: numb
   if (resetsAtMs && resetsAtMs > now) return resetsAtMs;
   const full = [a.fiveHour, a.sevenDay]
     .map((w) => liveWindow(w, now))
-    .filter((w) => (w.utilization ?? 0) >= 95 && w.resetsAt)
+    .filter((w) => (w.utilization ?? 0) >= FULL_PCT && w.resetsAt)
     .map((w) => Date.parse(w.resetsAt!))
     .filter((ms) => ms > now);
   return full.length ? Math.max(...full) : now + 30 * 60_000;

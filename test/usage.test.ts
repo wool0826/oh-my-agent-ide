@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accountWait, chooseAccount, freeAt, isExhausted, limitEnd, liveWindow, nextFreeAt, runsModel, type RoutableAccount } from '../src/shared/usage';
+import { accountWait, chooseAccount, freeAt, hasRoom, isExhausted, limitEnd, liveWindow, nextFreeAt, runsModel, type RoutableAccount } from '../src/shared/usage';
 
 const now = Date.parse('2026-11-21T09:00:00Z');
 
@@ -67,6 +67,17 @@ test('routing: without one, at the latest reset among full windows', () => {
 
 test('routing: with nothing to go on, 30 minutes', () => {
   assert.equal(limitEnd(acc('a', 60, null), now), now + 30 * 60_000);
+});
+
+test('usage: a fresh reading below full has room, so a limit mark can end (T-0382)', () => {
+  assert.equal(hasRoom(acc('a', 0, 0), now), true);
+  assert.equal(hasRoom(acc('a', 94, null), now), true);
+});
+
+test('usage: a full window, or no window read, has no room', () => {
+  assert.equal(hasRoom(acc('a', 10, 95), now), false);
+  assert.equal(hasRoom(acc('a', null, null), now), false);
+  assert.equal(hasRoom({ fiveHour: { utilization: 0, resetsAt: iso(now - 1000) }, sevenDay: { utilization: null, resetsAt: null } }, now), false);
 });
 
 const OFF = { paused: true, pausedUntil: null };
