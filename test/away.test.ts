@@ -17,6 +17,12 @@ test('a short absence, or one in which nothing happened, has no digest', () => {
   assert.equal(awayDigest({ tasks, decisions: [] }, null, now), null);
 });
 
+test('away: the Away return digest lists the tasks of a run however short it was (T-0387 F1)', () => {
+  const tasks = [task('T-1', 'done', 58), task('T-2', 'done', 55, { mergedAt: at(59) })];
+  const d = awayDigest({ tasks, decisions: [] }, at(57), now, 0)!;
+  assert.deepEqual([d.finished.map((x) => x.id), d.merged.map((x) => x.id)], [['T-1'], ['T-2']]);
+});
+
 test('the digest sorts what ended since the user last looked', () => {
   const tasks = [
     task('T-1', 'done', 10), task('T-2', 'pr_open', 20), task('T-3', 'failed', 30), task('T-4', 'failed', 40, { stopped: true }),

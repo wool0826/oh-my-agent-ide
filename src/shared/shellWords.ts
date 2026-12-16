@@ -369,11 +369,13 @@ function resolve(raw: Raw, shell: Shell, depth: number, out: Found): void {
     reread(raw.from.words.slice(1).join(' '), as);
   };
   let words = ps ? raw.words.filter((w) => w !== '--%') : raw.words.slice();
+  // `env` with no command after it (`env`, `env -0`, `env A=1`) prints the environment: it is the command then.
+  let bareEnv: ShellCmd | null = null;
   for (let turn = 0; turn < 16; turn++) {
     // Leading words that are not the command: NAME=value, `$x = `, `if`, `then`, `!`, and PowerShell's `.` and `&`.
     for (;;) {
       const w = words[0];
-      if (w === undefined) return;
+      if (w === undefined) { if (bareEnv) out.cmds.push(bareEnv); return; }
       const assign = ps ? /^(?:\[[\w.[\]]+\])?\$[\w:{}.]+[-+*/%]?=(.*)$/s.exec(w) : null;
       if (/^[A-Za-z_]\w*\+?=/.test(w) || KEYWORDS.has(w) || (ps && (w === '.' || w === '&'))) words.shift();
       else if (ps && /^(?:\[[\w.[\]]+\])?\$[\w:{}.]+$/.test(w) && /^[-+*/%]?=$/.test(words[1] ?? '')) words.splice(0, 2);
@@ -385,6 +387,7 @@ function resolve(raw: Raw, shell: Shell, depth: number, out: Found): void {
     const args = words.slice(1);
     if (Object.hasOwn(PREFIX, prog) || Object.hasOwn(OPAQUE_PREFIX, prog)) {
       if (Object.hasOwn(OPAQUE_PREFIX, prog)) out.opaque = true;
+      bareEnv = prog === 'env' ? { prog, name, args } : null;
       words = afterOptions(words, Object.hasOwn(PREFIX, prog) ? PREFIX[prog] : OPAQUE_PREFIX[prog]);
       // `timeout 30 npm test`: the first word left is how long.
       if (prog === 'timeout') words.shift();

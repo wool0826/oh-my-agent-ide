@@ -417,6 +417,8 @@ export interface AwayRun {
   handled: AwayEntry[];
   /** Decisions that came in and wait for the user. */
   held: string[];
+  /** When the user last wrote or answered at the desk during the run: they may be back without turning it off. */
+  here?: string | null;
 }
 
 /** Away mode for the window: the run now, the last one not yet marked seen, and whether a usage limit pauses it. */

@@ -95,6 +95,27 @@ test('awaySafety: secrets in the environment and in files are locked', () => {
   assert.equal(awayLock('Bash', { command: 'echo $HOME' }, WT), null);
 });
 
+test('awaySafety: env alone, with options or with only assignments prints the environment', () => {
+  for (const c of ['env', 'env -0', 'env A=1', 'ls && env', '(env)', 'bash -c "env"', 'sudo env']) assert.equal(awayLock('Bash', { command: c }, WT), 'secret', c);
+  assert.equal(awayLock('Bash', { command: 'env NODE_ENV=test npm ls' }, WT), null);
+});
+
+test('awaySafety: a search pattern or a here-document body is not a secret the line reads (T-0387 F2)', () => {
+  // Decision 494db45e: `(set|` inside a quoted grep pattern read as `set` printing the environment.
+  const grep = String.raw`grep -rnE "Settings|설정" src/shared/i18n/*.ts | grep -vE "^src/shared/i18n/settings.ts:[0-9]+:  '(set|acc)\.(title)'" | grep -E "Settings (>|›|,|under)|in Settings|설정 (>|›)|설정에서|설정의" | cut -c1-230`;
+  assert.equal(awayLock('Bash', { command: grep }, WT), null);
+  // Decision 1f47f070: an i18n key `acc.err.ollama.key` in a here-document read as a key file.
+  const doc = `PYTHONPATH="$TEMP/w31" python - <<'EOF'\nF='src/shared/i18n/settings.ts'\nsub(F, "  'acc.err.ollama.key': '{url} refused the API key.',\\n")\nEOF`;
+  assert.equal(awayLock('Bash', { command: doc }, WT), null);
+  for (const c of ['grep -rn ".env" src', 'rg -e "id_rsa" -e secrets.json src', 'git grep -n "credentials.json"', 'cat > notes.md <<EOF\ncopy .env.example to .env\nEOF']) {
+    assert.equal(awayLock('Bash', { command: c }, WT), null, c);
+  }
+  // The files a search reads, and a here-document fed to a shell, still count.
+  for (const c of ['grep TOKEN .env', 'rg -e x -- .env', 'grep "$GITHUB_TOKEN" log.txt', 'bash <<EOF\ncat .env\nEOF', 'cat .env <<EOF\nx\nEOF', 'node app.js < .env', 'cat server.key']) {
+    assert.equal(awayLock('Bash', { command: c }, WT), 'secret', c);
+  }
+});
+
 test('awaySafety: writes to files that run something later wait, and reading them does not', () => {
   assert.equal(guardedPath(WT, `${WT}/.git/hooks/pre-push`), true);
   assert.equal(guardedPath(WT, '.vscode/tasks.json'), true);

@@ -84,7 +84,7 @@ export interface AwayAct {
 
 const FILE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Read', 'Glob', 'Grep', 'LS']);
 const WRITE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
-const SECRET = /(?:^|[\s"'=:/\\])(?:\.env(?:\.[\w-]+)?|\.envrc|\.dev\.vars|\.ssh|id_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?|\.npmrc|\.yarnrc(?:\.yml)?|\.netrc|_netrc|\.pypirc|\.pgpass|\.my\.cnf|\.vault-token|\.aws|\.azure|\.docker[\\/]config\.json|\.kube[\\/]config|\.git-credentials|[\w.-]*credentials?[\w.-]*\.json|credentials?(?:\.\w+)?|secrets?(?:\.\w+)?|[\w.-]*\.tfstate(?:\.backup)?|[\w.-]*\.tfvars(?:\.json)?|[\w.-]+\.(?:pem|p12|pfx|key|keystore|jks))(?=$|[\s"'/\\;:,)])/i;
+const SECRET = /(?:^|[\s"'=:/\\])(?:\.env(?:\.[\w-]+)?|\.envrc|\.dev\.vars|\.ssh|id_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?|\.npmrc|\.yarnrc(?:\.yml)?|\.netrc|_netrc|\.pypirc|\.pgpass|\.my\.cnf|\.vault-token|\.aws|\.azure|\.docker[\\/]config\.json|\.kube[\\/]config|\.git-credentials|[\w.-]*credentials?[\w.-]*\.json|credentials?(?:\.\w+)?|secrets?(?:\.\w+)?|[\w.-]*\.tfstate(?:\.backup)?|[\w.-]*\.tfvars(?:\.json)?|[\w.-]+\.(?:pem|p12|pfx|keystore|jks)|[\w-]+\.key)(?=$|[\s"'/\\;:,)])/i;
 /** A shell variable whose name says it holds a secret: `$GITHUB_TOKEN`, `${NPM_AUTH}`, `$env:API_KEY`. */
 const SECRET_VAR = /\$(?:env:|\{)?[A-Za-z_]*(?:TOKEN|SECRET|PASSW(?:OR)?D|API_?KEY|ACCESS_?KEY|PRIVATE|CREDENTIAL|AUTH|COOKIE)[A-Za-z0-9_]*\}?/i;
 /** PowerShell environment variables that name a place or the machine, not a secret. */
@@ -244,7 +244,8 @@ function ghApi(c: ShellCmd): { method: string; path: string } | null {
 
 /** The command prints the environment, or reads it through PowerShell's env: drive or variable list. */
 function readsEnv(c: ShellCmd): boolean {
-  if (['env', 'set', 'export', 'declare', 'typeset', 'get-variable', 'gv'].includes(c.prog) && c.args.every((a) => /^-[a-z]+$/i.test(a))) return true;
+  if (c.prog === 'env' && c.args.every((a) => /^-[a-z0-9]+$/i.test(a) || /^[A-Za-z_]\w*=/.test(a))) return true;
+  if (['set', 'export', 'declare', 'typeset', 'get-variable', 'gv'].includes(c.prog) && c.args.every((a) => /^-[a-z]+$/i.test(a))) return true;
   return ['get-childitem', 'gci', 'ls', 'dir', 'get-item', 'gi', 'get-content', 'gc', 'cat', 'type', 'get-itemproperty'].includes(c.prog) && c.args.some((a) => /^env:/i.test(a));
 }
 
@@ -314,7 +315,55 @@ function cmdLock(c: ShellCmd, cwd: string | null): AwayLock | null {
   return null;
 }
 
-/** `env`, `set` or `export -p` alone prints every variable; the reader leaves a bare `env` out of the commands. */
+const SEARCHERS = new Set(['grep', 'egrep', 'fgrep', 'rg', 'ag', 'ack']);
+/** A search program's options that take the next word as their value. */
+const SEARCH_VALUED = /^-(?:[ABCmdDfgtTjM]|-(?:after-context|before-context|context|max-count|file|glob|iglob|type|type-not|threads|max-columns|include|exclude|exclude-dir|directories|devices|binary-files|label))$/;
+
+/** What a search looks for: `grep -rn "PAT" src` → PAT; `rg -e A -e B` → A, B. Its files are not in it. */
+export function searchPatterns(c: ShellCmd): string[] {
+  let args = c.args;
+  if (c.prog === 'git') {
+    if (args[0] !== 'grep') return [];
+    args = args.slice(1);
+  } else if (!SEARCHERS.has(c.prog)) return [];
+  const out: string[] = [];
+  for (let k = 0; k < args.length; k++) {
+    const a = args[k];
+    if (a === '-e' || a === '--regexp') { out.push(args[++k] ?? ''); continue; }
+    if (a.startsWith('--regexp=')) { out.push(a.slice(9)); continue; }
+    if (a === '--') { if (!out.length && k + 1 < args.length) out.push(args[k + 1]); break; }
+    if (a.startsWith('-')) { if (SEARCH_VALUED.test(a)) k++; continue; }
+    if (!out.length) out.push(a);
+    break;
+  }
+  return out.filter(Boolean);
+}
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** The line without the search patterns as written in it: quoted, or as a word of their own. */
+function withoutPatterns(text: string, patterns: string[]): string {
+  for (const p of patterns) text = text.replace(new RegExp(`(["'])${escapeRe(p)}\\1|(?<=^|\\s)${escapeRe(p)}(?=\\s|$)`, 'g'), ' ');
+  return text;
+}
+
+/** The line without the bodies of its here-documents (`<<'EOF'` … `EOF`); one fed to a shell is read as commands by the reader. */
+export function withoutDocs(text: string): string {
+  const out: string[] = [];
+  const open: { delim: string; tabs: boolean }[] = [];
+  for (const line of text.split('\n')) {
+    const d = open[0];
+    if (d) {
+      if ((d.tabs ? line.replace(/^\t+/, '') : line).replace(/\r$/, '') === d.delim) { open.shift(); out.push(line); }
+      continue;
+    }
+    out.push(line);
+    for (const m of line.matchAll(/(?<!<)<<(-?)[ \t]*(['"]?)([^\s;&|()<>'"]+)\2/g)) open.push({ delim: m[3].replace(/\\/g, ''), tabs: m[1] === '-' });
+  }
+  return out.join('\n');
+}
+
+/** `env`, `set` or `export -p` alone prints every variable: read from the text only when the reader could not read the line. */
 const PRINTS_ENV = /(?:^|[;&|(\n]\s*)(?:env|printenv|set|export(?:\s+-p)?|declare\s+-[px]+)\s*(?:$|[;&|)\n])/m;
 
 /** The locked kind of action a tool call is, or null. These always wait for the user while away. */
@@ -328,7 +377,12 @@ export function awayLock(tool: string, input: unknown, cwd: string | null): Away
       const lock = cmdLock(c, cwd);
       if (lock) return lock;
     }
-    return PRINTS_ENV.test(text) || secretText(text) ? 'secret' : null;
+    if (line.unread) return PRINTS_ENV.test(text) || secretText(text) ? 'secret' : null;
+    // What a search looks for and the text fed to a program are not files or variables the line reads.
+    const patterns = line.cmds.flatMap(searchPatterns);
+    if (patterns.some((p) => SECRET_VAR.test(p))) return 'secret';
+    if (line.cmds.some((c) => secretText([c.name, ...c.args.filter((a) => !patterns.includes(a))].join(' ')))) return 'secret';
+    return secretText(withoutPatterns(withoutDocs(text), patterns)) ? 'secret' : null;
   }
   if (FILE_TOOLS.has(tool)) {
     const p = String(v.file_path ?? v.notebook_path ?? v.path ?? '');
@@ -598,10 +652,13 @@ function hhmmOf(iso: string | null): string | null {
  * The line that goes with every turn of the Dispatcher's while the user is away (T-0335), or '' when they are not.
  * The system prompt says what to do when it is there.
  */
-export function awayNote(run: Pick<AwayRun, 'until'> | null | undefined, limited = false): string {
+export function awayNote(run: Pick<AwayRun, 'until'> | null | undefined, limited = false, here = false): string {
   if (!run) return '';
   const until = hhmmOf(run.until);
-  return `[Away] The user is away${until ? ` until ${until}` : ' until they turn Away off'}${limited ? '; every account is at its usage limit, so nothing is settled for them now' : ''}. Decide ordinary choices yourself; use request_decision only with needs_user for what only the user may decide.`;
+  const paused = limited ? '; no account can run now, so nothing is settled for them now' : '';
+  // The user wrote this turn at the desk (T-0387 F5): they are back, though Away is still on.
+  if (here) return `[Away] Away is still on${until ? ` until ${until}` : ''}, but the user is at the desk now and wrote this themselves${paused}. Talk to them as usual and ask them directly what you need; turns that do not start from them stay under Away.`;
+  return `[Away] The user is away${until ? ` until ${until}` : ' until they turn Away off'}${paused}. Decide ordinary choices yourself and post each with request_decision, needs_user false and recommended, so the user sees it; needs_user true only for what only the user may decide.`;
 }
 
 /** What became of a card the Dispatcher just posted, as its request_decision tool says it. */

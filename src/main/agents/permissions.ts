@@ -234,14 +234,16 @@ export function alwaysAskMatches(tool: string, input: any, off: readonly string[
 
 /** The call as Away mode reads it: the first always-ask rule it matches, and every rule with the commands it is about. */
 export function awayAct(tool: string, input: any, cwd: string | null): AwayAct {
-  const off = loadSettings().askOff;
+  // While away a PR merge always goes by the merge rule (the task's own PR, CI green), even with its switch off (T-0387 F3).
+  const off = loadSettings().askOff.filter((r) => r !== 'ask.merge');
   return { tool, input, cwd, rule: alwaysAskRule(tool, input, off), matches: alwaysAskMatches(tool, input, off) };
 }
 
 /**
  * The always-ask hook. `away` gives the Worker's folder while the user is away: then a locked kind of action
  * (awayMode.ts awayLock: a publish, a message out, a secret read) is asked about too, even where auto mode would let
- * it run, so it becomes a decision that waits for the user.
+ * it run, so it becomes a decision that waits for the user. So is a PR merge with its rule switched off: auto mode
+ * may refuse it, and the Worker would stop with BLOCKED (T-0387 F3); asked, it goes by the merge rule.
  */
 /**
  * A bot server's tool that its Tools tab has off, or a server of no bot of the task (T-0344, shared/botMcp.ts):
@@ -284,6 +286,7 @@ export function alwaysAskHook(away: () => { cwd: string | null } | null = () => 
         const a = away();
         const lock = a ? awayLock(input.tool_name, input.tool_input, a.cwd) : null;
         if (lock) why = t(`awm.l.${lock}` as Key);
+        else if (a && alwaysAskMatches(input.tool_name, input.tool_input).some((m) => m.rule === 'ask.merge')) why = t('ask.merge');
       }
       if (!why) return {};
       return {

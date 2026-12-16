@@ -6,6 +6,7 @@ import { loadSettings } from '../settings';
 import { store } from '../store';
 import { bookmarks, removeMark, toggleMark } from '../bookmarks';
 import { dispatcher } from '../agents/dispatcher';
+import { away } from '../away';
 import { closeQuick } from '../quick';
 import { t } from '../i18n';
 import { PAGE } from '../../shared/paging';
@@ -26,6 +27,7 @@ export function registerChatIpc(ctx: IpcContext) {
     // A skill chip names a skill some folder has now (main/skills.ts); the folders are read only when there are chips.
     const skills = (preset as { skills?: unknown } | null)?.skills;
     const known = Array.isArray(skills) && skills.length ? skillKnown(listSkills()) : () => false;
+    away.userHere();
     return dispatcher.send(text, files ?? [], typeof replyTo === 'string' ? replyTo : null, 'desktop', cleanPreset(preset, known));
   });
   handle('chat:stop', () => dispatcher.stop());

@@ -31,7 +31,7 @@ export function userAnswer(id: string, ans: string, via?: 'telegram', inChat = f
 
 /** Decisions, the Dispatcher's answers the user corrects, and memory suggestions. */
 export function registerDecisionIpc() {
-  handle('decision:answer', (id: string, ans: string) => userAnswer(id, ans));
+  handle('decision:answer', (id: string, ans: string) => { away.userHere(); return userAnswer(id, ans); });
   onChatAnswer((id, ans) => userAnswer(id, ans, undefined, true));
   handle('auto:correct', (id: string, newAnswer: string, scope: 'once' | 'preference') => {
     const a = store.data.autoAnswers.find((x) => x.id === id);
