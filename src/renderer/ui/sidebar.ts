@@ -116,7 +116,6 @@ export function renderSidebar() {
     const x = workerTask(w);
     const what = x?.title ?? w.title;
     const stalled = shownStalled(w);
-    const waits = w.status === 'waiting' || awaitsDispatcher(x) || stalled;
     // The steps its Worker planned for the open task, when it gave some: how far it is, under the title. A Worker
     // stopped by an error keeps them, so the row says at which step.
     const failed = lastFailed(w, x);
@@ -133,7 +132,7 @@ export function renderSidebar() {
     if (card) cards.set(card, runCardHtml(runCard(x!, w, why)));
     const hint = card ? ` data-tip-card="${esc(card)}"` : tip ? ` data-tip="${esc(tip)}"` : '';
     // The row's own button and its Stop/Open are side by side, not one inside the other (L14).
-    return `<div class="row split${selCls(w.id)}" data-ctx="worker" data-id="${w.id}"${hint}><button type="button" class="row-main" data-action="open-worker" data-id="${w.id}">${workerIcon(w)}<span class="t"><b>${esc(what)}</b><small>${esc(small)}</small>${skillTags(x)}${v ? stepperHtml(x!, failed ? 'err' : waits ? 'wait' : v.allDone ? 'all' : 'run') : ''}</span></button>${workerActs(w)}</div>`;
+    return `<div class="row split${selCls(w.id)}" data-ctx="worker" data-id="${w.id}"${hint}><button type="button" class="row-main" data-action="open-worker" data-id="${w.id}">${workerIcon(w)}<span class="t"><b>${esc(what)}</b><small>${esc(small)}</small>${skillTags(x)}${v ? stepperHtml(x!, stepState(w, x)!) : ''}</span></button>${workerActs(w)}</div>`;
   };
   // Running Workers get one area per repository; the heading carries the repository's name and how many run in it.
   const runRows = groupByRepo(running, (w) => w.repo).map((g) =>
@@ -312,18 +311,31 @@ const OPEN = new Set(['running', 'waiting', 'queued']);
 /** The steps the sidebar drew last time, by task, so a step done since then plays once (shared/steps.ts, stepper). */
 const seen = new Map<string, string>();
 
+/** The Stepper's colour: running, waiting (for the user or the Dispatcher), all done, or stopped by an error. */
+export type StepState = 'run' | 'wait' | 'all' | 'err';
+
+/** The Stepper's colour for a Worker's task, or null when it has no steps to show: a sidebar row and a board card (T-0381). */
+export function stepState(w: Worker, x: Task | null | undefined): StepState | null {
+  const failed = lastFailed(w, x);
+  const v = x && (OPEN.has(x.status) || failed) ? stepView(x) : null;
+  if (!v) return null;
+  const waits = w.status === 'waiting' || awaitsDispatcher(x) || shownStalled(w);
+  return failed ? 'err' : waits ? 'wait' : v.allDone ? 'all' : 'run';
+}
+
 const TICK = '<svg viewBox="0 0 10 10"><path d="M1.8 5.3l2.1 2.1 4.2-4.6"/></svg>';
 const CROSS = '<svg viewBox="0 0 10 10"><path d="M2.4 2.4l5.2 5.2M7.6 2.4l-5.2 5.2"/></svg>';
 
 /**
  * The Stepper under a Worker's row: the whole plan when it is short, else a window on the current step with the hidden
  * steps counted above and below, rolling up a line when a step is done. Colour is the state: running, waiting (for the user or the Dispatcher), all done, or stopped by an error.
- * The row's small line and tooltip carry the same in words, so it is hidden from screen readers.
+ * The row's small line and tooltip carry the same in words, so it is hidden from screen readers. `drawn` is the record
+ * of the steps last drawn there: the board keeps its own, so each list plays a step done once.
  */
-function stepperHtml(x: Task, state: 'run' | 'wait' | 'all' | 'err') {
+export function stepperHtml(x: Task, state: StepState, drawn: Map<string, string> = seen) {
   const steps = x.steps ?? [];
-  const v = stepper(steps, seen.get(x.id) ?? null);
-  seen.set(x.id, doneMask(steps));
+  const v = stepper(steps, drawn.get(x.id) ?? null);
+  drawn.set(x.id, doneMask(steps));
   const lines = v.lines.map((l) => {
     const glyph = l.seg === 'done' ? TICK : l.seg === 'cur' && state === 'err' ? CROSS : '';
     return `<span class="s ${l.seg}${l.just ? ' just' : ''}"><i>${glyph}</i><em>${esc(l.title)}</em></span>`;
@@ -341,7 +353,7 @@ function stepperHtml(x: Task, state: 'run' | 'wait' | 'all' | 'err') {
 }
 
 /** The row's tooltip: every step, done ones ticked, the current one marked. */
-function stepsTip(x: Task) {
+export function stepsTip(x: Task) {
   const v = stepView(x)!;
   const head = v.allDone ? t('side.stepsDone', { total: v.total }) : t('side.stepAria', { n: v.at + 1, total: v.total, title: v.current });
   return `${head}\n${(x.steps ?? []).map((s, i) => `${s.doneAt ? '✓' : i === v.at ? '▸' : '·'} ${i + 1}. ${s.title}`).join('\n')}`;
