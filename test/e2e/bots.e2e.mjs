@@ -14,7 +14,7 @@ const set = (sel, value) => `const el = document.querySelector(${JSON.stringify(
 
 flow('a bot made from a template has its home, its sidebar row, its automations and its memory file', { repos: ['demo'] }, async (app) => {
   // The tab sits between Worker and Repositories, and Ctrl/Cmd+3 opens it.
-  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#views [role=\"tab\"]')].map((b) => b.dataset.v);"), ['chat', 'worker', 'bots', 'repo', 'memory', 'board']);
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#views [role=\"tab\"]')].map((b) => b.dataset.v);"), ['chat', 'worker', 'bots', 'repo', 'memory', 'board', 'monitor']);
   await app.key('Digit3', '3', 51, MOD);
   await app.until("!document.getElementById('bots-main').hidden && !!document.querySelector('#bots-main .empty-view [data-action=\"bot-new\"]')", 'the empty Bots view on Ctrl/Cmd+3');
   // No right sidebar beside the bots.

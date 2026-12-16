@@ -34,6 +34,7 @@ class WinTable {
     if (!ps?.stdin) return Promise.resolve(null);
     return new Promise((resolve) => {
       const timer = setTimeout(() => { this.wait = null; this.stop(); resolve(null); }, TABLE_MS);
+      timer.unref?.();
       this.wait = (text) => { clearTimeout(timer); this.wait = null; resolve(text); };
       this.buf = '';
       try { ps.stdin!.write(`${WIN_QUERY}\n`); } catch { this.wait(null); }
@@ -50,7 +51,8 @@ class WinTable {
         if (end >= 0 && this.wait) this.wait(this.buf.slice(0, end));
       });
       ps.stdin!.on('error', () => { /* gone: the next read starts another */ });
-      const gone = () => { if (this.ps === ps) this.ps = null; this.wait?.(null); };
+      // Only the running one's end fails the read on its way: one stopped before may exit while the next is asked.
+      const gone = () => { if (this.ps !== ps) return; this.ps = null; this.wait?.(null); };
       ps.on('error', (e) => { log.warn('[resources] powershell', e.message); gone(); });
       ps.on('exit', gone);
       this.ps = ps;
@@ -64,6 +66,7 @@ class WinTable {
   stop() {
     const ps = this.ps;
     this.ps = null;
+    this.wait?.(null);
     try { ps?.stdin?.end(); ps?.kill(); } catch { /* already gone */ }
   }
 }
@@ -115,10 +118,17 @@ class Resources {
     if (pid) this.roots.delete(pid);
   }
 
+  private fakeHooked = false;
+
+  /** The window to read for and send to; a window made again (macOS re-activation) takes the old one's place. */
   start(win: BrowserWindow) {
     this.win = win;
     this.stopped = false;
-    if (fakeMode()) { this.fakeFill(); store.on('changed', () => this.fakeFill()); return; }
+    if (fakeMode()) {
+      if (!this.fakeHooked) { this.fakeHooked = true; store.on('changed', () => this.fakeFill()); }
+      this.fakeFill();
+      return;
+    }
     this.schedule(0);
   }
 
@@ -182,7 +192,8 @@ class Resources {
     const names = appNames();
     const by = groupProcs(rows, process.pid, this.roots);
     const { groups, procs } = groupsOf(by, rows.length ? this.prevProcs : null, dt, cores, (r) => names.get(r.pid) ?? r.name);
-    if (rows.length) this.prevProcs = new Map(rows.map((r) => [r.pid, r.cpuMs]));
+    // A failed table leaves nothing to compare: the next reading starts again, as the first one does.
+    this.prevProcs = rows.length ? new Map(rows.map((r) => [r.pid, r.cpuMs])) : null;
     this.prevAt = at;
     await this.readDisk(at);
     const sample: ResSample = { at, cpu, mem, memTotal, groups };

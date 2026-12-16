@@ -13,6 +13,8 @@ import {
 
 const R = {
   ring: [] as ResSample[],
+  /** The last reading's values, worked out once for every place (values()). */
+  vals: null as Vals | null,
   last: null as ResPush | null,
   /** The Monitor view's range and metric, and the groups whose processes its table shows. */
   range: '5m' as ResRange,
@@ -54,8 +56,12 @@ function groupMax(range: ResRange): number {
   return Math.max(10, Math.ceil(most / 10) * 10);
 }
 
-/** Every value of the last reading, by key. */
+/** Every value of the last reading, by key: worked out once a reading (or a range, metric or language change). */
 function values(): Vals {
+  return (R.vals ??= computeValues());
+}
+
+function computeValues(): Vals {
   const p = R.last;
   if (!p) return {};
   const s = p.sample;
@@ -302,12 +308,14 @@ export function renderMonitor(force = false) {
 export function pickResRange(v: string | undefined) {
   if (v !== '5m' && v !== '1h') return;
   R.range = v;
+  R.vals = null;
   renderMonitor();
 }
 
 export function pickResMetric(v: string | undefined) {
   if (v !== 'cpu' && v !== 'mem') return;
   R.metric = v;
+  R.vals = null;
   renderMonitor();
 }
 
@@ -330,6 +338,7 @@ export function syncResWant() {
 function take(p: ResPush) {
   if (p.ring) R.ring = p.ring.slice(); else pushRing(R.ring, p.sample);
   R.last = p;
+  R.vals = null;
   // A group gone from the readings is no longer opened.
   for (const id of R.open) if (!p.sample.groups.some((g) => g.id === id)) R.open.delete(id);
   drawChip();
@@ -346,6 +355,7 @@ export function initResources() {
     const after = R.ring.filter((s) => s.at > h.ring[h.ring.length - 1]?.at);
     R.ring = [...h.ring, ...after];
     R.last ??= h.last;
+    R.vals = null;
     drawChip();
     if (R.pop) drawPop();
     renderMonitor();
@@ -355,6 +365,7 @@ export function initResources() {
 
 /** The language changed: every place is drawn again in it. */
 export function redrawResources() {
+  R.vals = null;
   R.popKey = '';
   R.monKey = '';
   const chip = document.getElementById('res-btn');

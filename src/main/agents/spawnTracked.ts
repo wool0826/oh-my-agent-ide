@@ -14,9 +14,12 @@ export function spawnTracked(owner: string, stderr: (text: string) => void, trac
     child.stderr.on('error', () => { /* the process is gone */ });
     const pid = child.pid;
     track.track(pid, owner);
-    child.once('exit', () => track.untrack(pid));
-    // A failed start is reported to the SDK through its own listener; this one only lets the record go.
-    child.once('error', () => track.untrack(pid));
+    // Let go once, whichever comes first: the exit, or an error (a failed start, an abort) reported to the SDK
+    // through its own listener.
+    let gone = false;
+    const release = () => { if (!gone) { gone = true; track.untrack(pid); } };
+    child.once('exit', release);
+    child.once('error', release);
     return child;
   };
 }

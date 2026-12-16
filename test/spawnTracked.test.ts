@@ -22,3 +22,16 @@ test('spawnTracked: the process is told under its owner until it exits, and its 
   assert.deepEqual(told, ['+W-07:pid', '-pid']);
   assert.equal(err, 'oops');
 });
+
+test('spawnTracked: the SDK abort signal ends the process and lets its record go', async () => {
+  const told: string[] = [];
+  const track = { track: (_pid: number | undefined, owner: string) => told.push(`+${owner}`), untrack: () => told.push('-') };
+  const ac = new AbortController();
+  const child = spawnTracked('Dispatcher', () => {}, track as never)({ command: process.execPath, args: ['-e', 'setInterval(() => {}, 1000)'], cwd: tmp, env: { ...process.env }, signal: ac.signal });
+  // The SDK listens for the abort's error itself; this test stands in for it.
+  (child as unknown as NodeJS.EventEmitter).on('error', () => {});
+  const ended = new Promise<void>((resolve) => (child as unknown as NodeJS.EventEmitter).once('exit', () => resolve()));
+  ac.abort();
+  await ended;
+  assert.deepEqual(told, ['+Dispatcher', '-']);
+});

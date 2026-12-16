@@ -13,6 +13,10 @@
    - Rejected: two separate implementations for the popover and the view; putting readings in the app state.
 2. **CPU % is of the whole computer (every core is 100%), as Task Manager shows it.** A group's CPU is its processes'
    CPU time growth over the time passed on every core.
+   - A process not in the last table started since, and all its CPU time counts once. After a failed table read the
+     next reading starts again (0%), so no growth is spread wrong over a longer gap.
+   - A group's memory sums its processes' working sets (resident sizes); pages they share count more than once. On
+     Linux the computer's memory in use counts the page cache (Linux is not a target platform).
 3. **Groups: the IDE and everything it starts that is no one else's, the Dispatcher, Codex, and each Worker.**
    - Claude Code sessions are started through the SDK's `spawnClaudeCodeProcess` (`agents/spawnTracked.ts`, the same
      spawn options as the SDK's own), so the monitor knows each session's process by its label. Its error output still
