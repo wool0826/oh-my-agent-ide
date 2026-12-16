@@ -540,6 +540,8 @@ export interface MemorySuggestion {
   createdAt: string;
   /** A lesson from a task that got stuck (shared/lessons.ts), counted against the daily cap. */
   lesson?: boolean;
+  /** The saved entry most like it (shared/memoryEdit.ts nearEntry), which Replace takes the place of (T-0393). */
+  near?: string;
 }
 
 export type ChatKind ='user' | 'dispatcher' | 'event' | 'result' | 'auto' | 'decision' | 'error' | 'shell';
@@ -1017,6 +1019,10 @@ export interface MemorySync {
 export interface MemoryFile { path: string; title: string; kind: 'preference' | 'repo' | 'decision' | 'task' | 'other'; size: number;
   /** Characters, against `budget`: what a digest takes of the file at most (shared/memoryBudget.ts); null when no digest holds it. */
   chars: number; budget: number | null; updatedAt: string }
-export interface MemoryHit { path: string; line: number; text: string; score: number }
+export interface MemoryHit {
+  path: string; line: number; text: string; score: number;
+  /** Its entry was withdrawn by a later line of the file (shared/memoryEdit.ts withdrawnLines); ranked last. */
+  withdrawn?: boolean;
+}
 /** A page of memory search hits, best first, out of `total`. */
 export interface MemoryHits { hits: MemoryHit[]; total: number }

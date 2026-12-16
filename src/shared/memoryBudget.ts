@@ -22,6 +22,11 @@ export function memoryBudget(rel: string): number | null {
   return null;
 }
 
+/** preferences.md and repos/<repo>.md: the files in the Dispatcher's digest, which the Memory view's Tidy works on (T-0393). */
+export function inDigest(rel: string): boolean {
+  return rel === 'preferences.md' || /^repos\/[^/]+\.md$/.test(rel);
+}
+
 const isEntry = (l: string) => /^(?:[-*]|\d+\.) /.test(l);
 
 /** A file's leading headings, then its blocks: an entry with its indented lines, or any other line. */
@@ -131,16 +136,23 @@ export function recencyBonus(date: string | null, now: Date): number {
   return 0.5 ** (days / HALF_LIFE_DAYS);
 }
 
-export interface ScoredLine { path: string; text: string; score: number }
+export interface ScoredLine {
+  path: string;
+  text: string;
+  score: number;
+  /** A line of an entry a later withdrawal in its file names (memoryEdit.ts withdrawnLines). */
+  withdrawn?: boolean;
+}
 
 /**
- * Best first by word score plus recency. With `taskMax`, lines from tasks/ past the first `taskMax` come after every
- * other file's lines, so a month of task summaries does not fill an agent's top results.
+ * Best first by word score plus recency; lines of withdrawn entries after all the others (T-0393). With `taskMax`,
+ * lines from tasks/ past the first `taskMax` come after every other file's lines, so a month of task summaries does
+ * not fill an agent's top results.
  */
 export function rankHits<T extends ScoredLine>(hits: T[], now: Date, taskMax?: number): T[] {
   const sorted = hits
     .map((h, i) => ({ h, i, w: h.score + recencyBonus(lineDate(h.path, h.text), now) }))
-    .sort((a, b) => b.w - a.w || a.i - b.i)
+    .sort((a, b) => Number(!!a.h.withdrawn) - Number(!!b.h.withdrawn) || b.w - a.w || a.i - b.i)
     .map((x) => x.h);
   if (taskMax === undefined) return sorted;
   const head: T[] = [];

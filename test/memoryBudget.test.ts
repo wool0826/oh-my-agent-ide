@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  MEM_BUDGET, WORKER_DIGEST, botDigest, budgetLabel, dispatcherDigest, fitNewest, fitParts, hasEntries, lineDate, memoryBudget, rankHits,
+  MEM_BUDGET, WORKER_DIGEST, botDigest, budgetLabel, dispatcherDigest, fitNewest, fitParts, hasEntries, inDigest, lineDate, memoryBudget, rankHits,
   recencyBonus, workerDigest,
 } from '../src/shared/memoryBudget';
 
@@ -162,4 +162,20 @@ test('memoryBudget: a bot\'s run is told its newest entries within the budget', 
   assert.doesNotMatch(d, /entry 0 /);
   const small = '- flaky: test/a.test.ts _(2026-12-01)_';
   assert.equal(botDigest(small), small);
+});
+
+test('memoryBudget: lines of a withdrawn entry come after every other line, whatever their score', () => {
+  const now = new Date('2026-12-16T00:00:00Z');
+  const hits = [
+    { path: 'preferences.md', text: '- Keep changes minimal _(2026-12-15)_', score: 9, withdrawn: true },
+    { path: 'tasks/2026-12.md', text: '- T-1 done', score: 1 },
+    { path: 'preferences.md', text: '- REVOKED: keep changes minimal _(2026-12-16)_', score: 5 },
+  ];
+  assert.deepEqual(rankHits(hits, now).map((h) => h.text[2]), ['R', 'T', 'K']);
+});
+
+test('memoryBudget: the files in the Dispatcher digest are the preferences and repository notes only', () => {
+  assert.equal(inDigest('preferences.md'), true);
+  assert.equal(inDigest('repos/oh-my-agent-ide.md'), true);
+  for (const rel of ['bots/x.md', 'decisions/2026-12.md', 'tasks/2026-12.md', 'repos/a/b.md', 'notes.md']) assert.equal(inDigest(rel), false, rel);
 });

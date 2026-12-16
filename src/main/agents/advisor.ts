@@ -11,6 +11,7 @@ import { paths } from '../paths';
 import { log } from '../log';
 import { langName } from '../i18n';
 import { hasSpend, spendOf } from '../../shared/spend';
+import { RISKY_ACTIONS } from '../../shared/awayMode';
 
 export interface AdvisorVerdict { canAnswer: boolean; answer: string; basis: string }
 
@@ -43,7 +44,7 @@ export async function adviseOnQuestion(input: { workerId: string; taskTitle: str
     rules ? `\nThe user's own rules for Claude:\n${rules}` : '',
     '',
     'Set canAnswer=true only if memory or the user\'s rules clearly support an answer (a preference, rule or past decision on the same topic).',
-    'If it needs guessing, or concerns cost, security, deleting data, or making something public, set canAnswer=false.',
+    `If it needs guessing, or it is risky or hard to undo (${RISKY_ACTIONS}), set canAnswer=false, whatever memory says: a past answer on such a question is no basis.`,
     `If there are options, answer with an option's exact wording. basis is one sentence, in ${langName()}, quoting the memory it relies on.`,
     `When canAnswer is false, basis is one short sentence, in ${langName()}, on why the user must decide (memory has nothing on it, or what it risks). The user sees it on the question card.`,
   ].filter(Boolean).join('\n');

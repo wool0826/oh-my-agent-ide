@@ -2,9 +2,9 @@
 import type { MemoryFile, MemoryHits } from '../../shared/types';
 import { type Key } from '../../shared/i18n';
 import { PAGE } from '../../shared/paging';
-import { budgetLabel } from '../../shared/memoryBudget';
+import { budgetLabel, inDigest } from '../../shared/memoryBudget';
 import { repoLessons } from '../../shared/skillPr';
-import { $, ago, call, esc, hhmm, ic, moreBtn, pillTone, S, scrollQuietly, sym, t, ui } from './core';
+import { $, ago, call, esc, hhmm, ic, moreBtn, pillTone, S, scrollQuietly, sym, t, toast, tryCall, ui } from './core';
 
 /** What the last sync with the remote did: "Synced, 2m, 3 in · 1 out", or the failure and the commits that wait. */
 export function memSyncDetail() {
@@ -79,17 +79,65 @@ export function renderMemory() {
     ins.innerHTML = `<div class="allclear"><svg class="big" aria-hidden="true"><use href="#s-sparkle"/></svg><b>${t('mem.pickTitle')}</b></div>`;
     return;
   }
-  const acts = `${ui.memSel.startsWith('repos/') ? promoteBtns(ui.memSel.slice(6, -3)) : ''}<button class="btn btn-primary" data-action="mem-save">${t('save')}</button>`;
+  const tidy = ui.memTidy?.path === ui.memSel ? ui.memTidy : null;
+  const acts = `${tidyBtns(ui.memSel, tidy)}${ui.memSel.startsWith('repos/') ? promoteBtns(ui.memSel.slice(6, -3)) : ''}<button class="btn btn-primary" data-action="mem-save">${t('save')}</button>`;
+  // Read-only until the file came, and while a tidy is being written for it.
+  const editable = ui.memLoaded && !tidy?.busy;
   // The editor of the open file stays as it is (its text, caret and scroll); only its buttons follow the text.
   const edit = ins.querySelector<HTMLTextAreaElement>('#mem-edit');
   const act = ins.querySelector<HTMLElement>('.ins-act');
-  if (edit && act && edit.dataset.id === ui.memSel && edit.value === ui.memText && edit.readOnly === !ui.memLoaded) {
+  if (edit && act && edit.dataset.id === ui.memSel && edit.value === ui.memText && edit.readOnly === !editable) {
     if (act.innerHTML !== acts) act.innerHTML = acts;
     return;
   }
   ins.innerHTML = `<div class="ins-h"><b role="heading" aria-level="2">${esc(ui.memSel)}</b></div>
-    <textarea class="inp memedit" id="mem-edit" data-id="${esc(ui.memSel)}" aria-label="${esc(ui.memSel)}" spellcheck="false"${ui.memLoaded ? '' : ' readonly'}>${esc(ui.memText)}</textarea>
+    <textarea class="inp memedit" id="mem-edit" data-id="${esc(ui.memSel)}" aria-label="${esc(ui.memSel)}" spellcheck="false"${editable ? '' : ' readonly'}>${esc(ui.memText)}</textarea>
     <div class="ins-act">${acts}</div>`;
+}
+
+/**
+ * Tidy, on the files in the Dispatcher's digest (T-0393): the model's shorter file goes into the editor, to Save or to
+ * undo. Not while the editor holds edits of the user's own.
+ */
+function tidyBtns(rel: string, tidy: typeof ui.memTidy) {
+  if (!inDigest(rel)) return '';
+  const undo = tidy?.before !== undefined
+    ? `<button class="btn btn-icon" data-action="mem-untidy" aria-label="${t('mem.untidy')}" data-tip="${t('mem.untidy')}">${sym('s-undo')}</button>`
+    : '';
+  const off = tidy?.busy ? ' aria-busy="true" disabled' : !ui.memLoaded || (ui.memDirty && !tidy) ? ' disabled' : '';
+  return `${undo}<button class="btn btn-icon" data-action="mem-tidy" aria-label="${t('mem.tidy')}" data-tip="${t('mem.tidy')}"${off}>${sym('s-sparkle')}</button>`;
+}
+
+/** Tidy the open file: its shorter text in the editor, not saved until Save. */
+export async function tidyMemFile() {
+  const rel = ui.memSel;
+  if (!rel || !inDigest(rel) || ui.memTidy?.busy || (ui.memDirty && ui.memTidy?.path !== rel)) return;
+  // A second Tidy works on the file again, and its undo still goes back to the text before the first.
+  const before = ui.memTidy?.path === rel && ui.memTidy.before !== undefined ? ui.memTidy.before : ui.memText;
+  ui.memTidy = { path: rel, busy: true };
+  renderMemory();
+  const r = await tryCall<{ before: string; text: string }>('memory:tidy', rel);
+  if (ui.memSel !== rel || ui.memTidy?.path !== rel) return;
+  if (!r.ok) {
+    ui.memTidy = before !== ui.memText ? { path: rel, before } : null;
+    renderMemory();
+    toast(r.error, true);
+    return;
+  }
+  ui.memTidy = { path: rel, before };
+  ui.memText = r.v.text.replace(/\r\n?/g, '\n');
+  ui.memDirty = true;
+  renderMemory();
+}
+
+/** Undo a tidy not saved yet: the editor gets back the text it had before it. */
+export function undoTidy() {
+  const x = ui.memTidy;
+  if (!x || x.before === undefined || x.path !== ui.memSel) return;
+  ui.memText = x.before;
+  ui.memDirty = false;
+  ui.memTidy = null;
+  renderMemory();
 }
 
 /** A repository's notes: the CLAUDE.md PR, and the skill PR when they hold saved lessons (ui/skillPr.ts). */

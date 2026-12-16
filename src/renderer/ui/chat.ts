@@ -2,6 +2,7 @@
 import { refreshFind } from './find';
 import type { Automation, AutoTrigger, Memo } from '../../shared/types';
 import type { AutoAnswer, ChatItem, Decision, DecisionRef, MemorySuggestion, PlanDoc, PlanSize, RiskTag, Task } from '../../shared/types';
+import { entryShown } from '../../shared/memoryEdit';
 import { ALLOW, ALLOW_TASK, DENY } from '../../shared/types';
 import { stepView } from '../../shared/steps';
 import { taskMinutes } from '../../shared/workerSummary';
@@ -1153,7 +1154,7 @@ function rowXHtml(kind: 'result' | 'auto', id: string) {
   return `<button type="button" class="btn btn-icon btn-sm btn-ghost row-x" data-action="clear-one" data-kind="${kind}" data-id="${esc(id)}" data-tip="${label}" data-tip-key="Delete" aria-label="${label}"><svg aria-hidden="true"><use href="#s-x"/></svg></button>`;
 }
 
-/** A "Remember this?" card: save as is, edit then save, or dismiss. */
+/** A "Remember this?" card: save as is, edit then save, or dismiss; with a saved entry like it, Replace puts it in that one's place. */
 export function sugHtml(sg: MemorySuggestion) {
   const editing = ui.sugEdit === sg.id;
   const where = sg.scope === 'repo' && sg.repo ? t('sug.repo', { name: sg.repo }) : t('sug.pref');
@@ -1161,13 +1162,14 @@ export function sugHtml(sg: MemorySuggestion) {
   const body = editing
     ? `<textarea class="inp grow" rows="1" data-keep="sug-${sg.id}" data-enter="sug-save" data-id="${sg.id}" placeholder="${t('sug.placeholder')}" aria-label="${t('sug.placeholder')}">${esc(sg.text)}</textarea>`
     : `<div class="q">${esc(sg.text)}</div>`;
-  const save = `<button class="btn btn-primary" data-action="sug-save" data-id="${sg.id}">${t('save')}</button>`;
+  const save = `${sg.near ? `<button class="btn" data-action="sug-replace" data-id="${sg.id}">${t('sug.replace')}</button>` : ''}<button class="btn btn-primary" data-action="sug-save" data-id="${sg.id}">${t('save')}</button>`;
   const btns = editing
     ? `<button class="btn" data-action="sug-cancel">${t('cancel')}</button>${save}`
     : `<button class="btn" data-action="sug-dismiss" data-id="${sg.id}">${t('sug.dismiss')}</button><button class="btn" data-action="sug-edit" data-id="${sg.id}">${t('sug.edit')}</button>${save}`;
   return `<div class="dec sug" id="sug-${sg.id}">
     <div class="src">${sym('s-sparkle', 'c-purple')}<span>${esc(src)}</span></div>
     ${body}
+    ${sg.near ? `<div class="d sug-near"><b>${t('sug.near')}</b><span>${esc(entryShown(sg.near))}</span></div>` : ''}
     ${sg.reason ? `<div class="d">${esc(sg.reason)}</div>` : ''}
     <div class="btns">${btns}</div>
   </div>`;
@@ -1178,13 +1180,14 @@ export function visibleAutos() {
   return S!.autoAnswers.filter((a) => !a.cleared).reverse();
 }
 
-export async function saveSug(id: string) {
+/** Save (or, `replace`, save in place of the saved entry the card shows), as edited when it is being edited. */
+export async function saveSug(id: string, replace = false) {
   const inp = document.querySelector<HTMLInputElement>(`[data-keep="sug-${id}"]`);
   const v = inp?.value.trim();
   if (inp && !v) { inp.focus(); return; }
   document.getElementById(`sug-${id}`)?.querySelectorAll('button').forEach((b) => ((b as HTMLButtonElement).disabled = true));
   ui.sugEdit = null;
-  await call('suggest:save', id, v);
+  await call('suggest:save', id, v, replace);
 }
 
 /* ---------- while you were away (decision 122) ---------- */

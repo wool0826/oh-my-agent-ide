@@ -1,0 +1,97 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  entryBody, entryShown, fileEntries, findEntry, forgotReply, memoryUpdatedNote, MEMORY_NOTES_MAX, nearEntry, removeEntry,
+  replaceEntry, sameEntry, savedReply, withdrawal, withdrawnLines,
+} from '../src/shared/memoryEdit';
+
+const FILE = [
+  '# Preferences and principles',
+  '',
+  'Preferences the user has stated.',
+  '- Write reports in Korean. _(2026-11-20)_',
+  '- Workers keep each change minimal and touch only the files the task names. _(2026-11-24)_',
+  '- Merge a PR only after every CI check is green. _(2026-11-25, source: decision:ab12)_',
+  '- UI mock-ups must be built on the actual UI,',
+  '  reusing its markup and CSS. _(2026-12-11)_',
+  '',
+].join('\n');
+
+test('memoryEdit: entries are the bullet lines with their indented lines, title and intro left out', () => {
+  const es = fileEntries(FILE);
+  assert.equal(es.length, 4);
+  assert.deepEqual([es[3].start, es[3].end], [6, 8]);
+  assert.match(es[3].text, /reusing its markup/);
+});
+
+test('memoryEdit: a quote is read without bullet, date, source or the file:line recall puts in front', () => {
+  assert.equal(entryBody('- Write reports in Korean. _(2026-11-20, source: T-1)_'), 'write reports in korean.');
+  assert.equal(entryBody('[ide] preferences.md:4 - Write reports in Korean. _(2026-11-20)_'), 'write reports in korean.');
+  assert.equal(entryShown('- UI mock-ups on the real UI,\n  reusing its CSS. _(2026-12-11)_'), 'UI mock-ups on the real UI, reusing its CSS.');
+});
+
+test('memoryEdit: the entry a quote names is found word for word, or by most of its words', () => {
+  const exact = findEntry(FILE, 'Merge a PR only after every CI check is green.');
+  assert.ok(typeof exact !== 'string' && exact.start === 5);
+  const words = findEntry(FILE, 'workers keep changes minimal, touching only files the task names');
+  assert.ok(typeof words !== 'string' && words.start === 4);
+});
+
+test('memoryEdit: a quote that fits no entry, is too short, or fits several finds none', () => {
+  assert.equal(findEntry(FILE, 'Deploy on Fridays'), 'none');
+  assert.equal(findEntry(FILE, 'PR'), 'none');
+  assert.equal(findEntry('- Run the e2e tests on Windows. _(2026-12-01)_\n- Run the e2e tests on macOS. _(2026-12-01)_\n', 'Run the e2e tests'), 'many');
+});
+
+test('memoryEdit: forget takes the whole entry out, indented lines too, and keeps the rest as it was', () => {
+  const r = removeEntry(FILE, 'UI mock-ups must be built on the actual UI');
+  assert.ok('text' in r);
+  assert.doesNotMatch(r.text, /mock-ups|reusing/);
+  assert.match(r.text, /Merge a PR only after every CI check is green/);
+  assert.match(r.removed, /^- UI mock-ups/);
+});
+
+test('memoryEdit: replaces puts the new entry where the old one was, and keeps CRLF line ends', () => {
+  const crlf = FILE.replace(/\n/g, '\r\n');
+  const r = replaceEntry(crlf, 'Workers keep each change minimal', '- Workers may refactor nearby code when it helps. _(2026-12-16)_');
+  assert.ok('text' in r);
+  const lines = r.text.split('\r\n');
+  assert.equal(lines[4], '- Workers may refactor nearby code when it helps. _(2026-12-16)_');
+  assert.ok(!r.text.replace(/\r\n/g, '').includes('\n'));
+  assert.match(r.replaced, /minimal/);
+});
+
+test('memoryEdit: a save that says what an entry says is a repeat; a related one is only near', () => {
+  assert.match(sameEntry(FILE, 'Write the reports in Korean') ?? '', /Korean/);
+  assert.equal(sameEntry(FILE, 'Write commit messages in English'), null);
+  assert.match(nearEntry(FILE, 'Merge a PR once its CI checks are green and the review is done') ?? '', /Merge a PR/);
+  // A repeat is not "near": the card would then offer to replace an entry with itself.
+  assert.equal(nearEntry(FILE, 'Write reports in Korean.'), null);
+});
+
+test('memoryEdit: an older entry a later withdrawal names is marked, the withdrawal itself is not', () => {
+  const text = `${FILE}- REVOKED: Workers keep each change minimal no longer applies. _(2026-12-02)_\n`;
+  assert.equal(withdrawal('- REVOKED: the rule is withdrawn'), true);
+  assert.equal(withdrawal('- 최소 변경 규칙은 철회한다'), true);
+  assert.equal(withdrawal('- Write reports in Korean.'), false);
+  const gone = withdrawnLines(text);
+  assert.deepEqual([...gone], [5]);
+});
+
+test('memoryEdit: the tool replies say what happened and fail when nothing changed', () => {
+  assert.deepEqual(savedReply({ file: 'preferences.md' }), { ok: true, text: 'Saved to preferences.md.' });
+  assert.equal(savedReply({ file: 'preferences.md', kept: '- a' }).ok, true);
+  assert.match(savedReply({ file: 'preferences.md', kept: '- a' }).text, /nothing was added/);
+  assert.equal(savedReply({ file: 'preferences.md', miss: 'many' }).ok, false);
+  assert.equal(forgotReply({ file: 'repos/x.md', miss: 'none' }).ok, false);
+  assert.match(forgotReply({ file: 'repos/x.md', removed: '- a' }).text, /Taken out of repos\/x\.md/);
+});
+
+test('memoryEdit: the [Memory updated] note lists the newest saves, none when there are none', () => {
+  assert.equal(memoryUpdatedNote([]), '');
+  assert.equal(memoryUpdatedNote(['repos/x.md: Use pnpm']), '[Memory updated]\n- repos/x.md: Use pnpm');
+  const many = Array.from({ length: MEMORY_NOTES_MAX + 3 }, (_, i) => `n${i}`);
+  const note = memoryUpdatedNote(many);
+  assert.equal(note.split('\n').length, MEMORY_NOTES_MAX + 1);
+  assert.match(note, new RegExp(`n${MEMORY_NOTES_MAX + 2}$`));
+});

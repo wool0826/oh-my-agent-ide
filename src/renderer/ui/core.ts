@@ -167,6 +167,8 @@ export const ui = {
   memDirty: false,
   /** The open file's text has come; the editor is read-only until then, so nothing typed is lost to the read. */
   memLoaded: false,
+  /** Tidy on the open file (T-0393): being written, or its text in the editor with what the editor held before it. */
+  memTidy: null as { path: string; busy?: boolean; before?: string } | null,
   aaSel: null as string | null,
   /** The selected decision card in the inbox (it takes the keys), and the pending ids it was chosen among. */
   decSel: null as string | null,

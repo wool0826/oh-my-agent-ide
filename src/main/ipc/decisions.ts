@@ -51,6 +51,11 @@ export function registerDecisionIpc() {
     if ((AWAY_RULES as readonly string[]).includes(rule) && AWAY_CHOICES.includes(choice)) away.setRule(rule, choice);
   });
   handle('away:seen', () => away.seen());
-  handle('suggest:save', (id: string, text?: string) => { const file = saveSuggestion(id, text); dispatcher.refreshContext(); return file; });
+  // The Dispatcher hears of it with its next message, not by a fresh session that sends the whole conversation again (T-0393).
+  handle('suggest:save', (id: string, text?: string, replace?: boolean) => {
+    const r = saveSuggestion(id, text, replace === true);
+    if (r.saved) dispatcher.memorySaved(`${r.file}: ${r.saved}`);
+    return r.file;
+  });
   handle('suggest:dismiss', (id: string) => dismissSuggestion(id));
 }
