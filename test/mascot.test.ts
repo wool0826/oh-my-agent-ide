@@ -158,3 +158,37 @@ test('mascot: Calm halves the frame rate and Still stops it', () => {
   assert.equal(playFps({ fps: 12 }, 'still'), 0);
 });
 
+
+test('mascot: a strip read as more than 32 frames is refused', () => {
+  const m = ok({ ...base(), frame: { w: 32, h: 32 }, anchor: { x: 16, y: 29 }, sheet: undefined, states: { idle: { file: 'idle.png' } } });
+  const got = checkPackFiles(m, [{ name: 'LICENSE.txt', bytes: 1 }, { name: 'idle.png', bytes: 1, png: { w: 32 * 40, h: 32, alpha: true } }]);
+  assert.equal(got[0]!.code, 'stripSize');
+});
+
+test('mascot: an @2x sheet must be exactly double and carry alpha', () => {
+  const m = ok({ ...base(), sheet2x: 'sheet@2x.png' });
+  const two = (w: number, h: number, alpha = true) => files([1024, 640], [{ name: 'sheet@2x.png', bytes: 1, png: { w, h, alpha } }]);
+  assert.deepEqual(checkPackFiles(m, two(2048, 1280)), []);
+  assert.deepEqual(checkPackFiles(m, two(2048, 1300)).map((i) => i.code), ['sheet2x']);
+  assert.deepEqual(checkPackFiles(m, two(2048, 1280, false)).map((i) => i.code), ['noAlpha']);
+});
+
+test('mascot: a palette PNG with a tRNS chunk has alpha', () => {
+  const b = new Uint8Array(53);
+  b.set(png(8, 8, 3).subarray(0, 33));
+  b.set([0, 0, 0, 0, 116, 82, 78, 83, 0, 0, 0, 0], 33);
+  b.set([0, 0, 0, 0, 73, 69, 78, 68], 45);
+  assert.equal(pngInfo(b)!.alpha, true);
+  assert.equal(pngInfo(png(8, 8, 3))!.alpha, false);
+});
+
+test('mascot: a merge alone cheers', () => {
+  const prev = { tasks: [task('T-2', 'done', { prState: 'OPEN' })] };
+  assert.deepEqual(mascotEvents(prev, { tasks: [task('T-2', 'done', { prState: 'MERGED' })] }), ['cheer']);
+});
+
+test('mascot: a lost session worries until the mascot is clicked', () => {
+  const s = { accounts: [], workers: [worker('W-01', 'error', [])], tasks: [], decisions: [], away: { on: null }, sleep: { armed: false, until: null } } as unknown as MoodSource;
+  assert.equal(moodFacts(s, 1000, 1000, 0).failing, true);
+  assert.equal(moodFacts(s, 1000, 1000, 500).failing, false);
+});

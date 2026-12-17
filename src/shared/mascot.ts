@@ -225,11 +225,12 @@ export function checkPackFiles(m: MascotManifest, files: PackFile[]): MascotIssu
         const W = Math.max(cols * w, f.png.w - (f.png.w % w)), H = Math.max(rows * h, f.png.h - (f.png.h % h));
         if (f.png.w % w || f.png.h % h || f.png.w < cols * w || f.png.h < rows * h) issues.push({ code: 'sheetSize', file: m.sheet, vars: { got: `${f.png.w}×${f.png.h}`, want: `${W}×${H}`, rows: H / h, size: h } });
         if (!f.png.alpha) issues.push({ code: 'noAlpha', file: m.sheet });
-        if (m.sheet2x) {
-          const g = need(m.sheet2x);
-          if (g && (!g.png || g.png.w !== f.png.w * 2 || g.png.h !== f.png.h * 2)) issues.push({ code: 'sheet2x', file: m.sheet2x, vars: { got: g.png ? `${g.png.w}×${g.png.h}` : '?', want: `${f.png.w * 2}×${f.png.h * 2}` } });
-        }
       }
+    }
+    if (m.sheet2x) {
+      const g = need(m.sheet2x);
+      if (g && f?.png && (!g.png || g.png.w !== f.png.w * 2 || g.png.h !== f.png.h * 2)) issues.push({ code: 'sheet2x', file: m.sheet2x, vars: { got: g.png ? `${g.png.w}×${g.png.h}` : '?', want: `${f.png.w * 2}×${f.png.h * 2}` } });
+      else if (g?.png && !g.png.alpha) issues.push({ code: 'noAlpha', file: m.sheet2x });
     }
   }
   for (const a of anims) {
@@ -239,7 +240,7 @@ export function checkPackFiles(m: MascotManifest, files: PackFile[]): MascotIssu
         if (!f.png) issues.push({ code: 'notPng', file: a.file });
         else {
           const n = a.frames ?? f.png.w / w;
-          if (f.png.h !== h || f.png.w % w || n * w > f.png.w || n < 1) issues.push({ code: 'stripSize', file: a.file, vars: { got: `${f.png.w}×${f.png.h}`, want: `${(a.frames ?? Math.max(1, Math.round(f.png.w / w))) * w}×${h}` } });
+          if (f.png.h !== h || f.png.w % w || n * w > f.png.w || n < 1 || n > 32) issues.push({ code: 'stripSize', file: a.file, vars: { got: `${f.png.w}×${f.png.h}`, want: `${(a.frames ?? Math.max(1, Math.round(f.png.w / w))) * w}×${h}` } });
           else a.frames = n;
           if (!f.png.alpha) issues.push({ code: 'noAlpha', file: a.file });
         }
@@ -319,7 +320,7 @@ export function moodFacts(s: MoodSource, now: number, lastInput: number, seenAt:
     if (!lastFailed(w, currentTask(w, find))) return false;
     const x = currentTask(w, find);
     const at = Date.parse(x?.finishedAt ?? x?.updatedAt ?? '') || 0;
-    return w.status === 'error' ? at === 0 || at > seenAt : at > since;
+    return w.status === 'error' ? (at === 0 ? seenAt === 0 : at > seenAt) : at > since;
   });
   const on = s.accounts.filter((a) => !a.paused);
   return {

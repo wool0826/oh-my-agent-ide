@@ -88,7 +88,6 @@ Rules for all states:
   sheet.png               1024×1152, all states (or per-state files below)
   sheet@2x.png            optional, 2048×2304
   idle.png  walk.png …    per-state strip instead of a sheet row: 128·frames × 128, frames left to right
-  idle@2x.png …           optional @2x strips
   alert.webp              an animated WebP / APNG / GIF for one state also works
   cheer.json              a Lottie animation for one state also works (no expressions)
   sounds/cheer.ogg        optional; sounds are off by default in the app
@@ -212,12 +211,12 @@ The app checks these items on import and names the item when one fails (A = auto
 1. **A:** `mascot.json` is valid JSON and matches `mascot.schema.json` (`schema` 1, `id` pattern, `license` present).
 2. **A:** Every file the manifest names exists inside the pack. Paths are relative, with no `..` and no absolute paths. The pack is at most 20 MB and holds at most 200 files.
 3. **A:** `states.idle` exists. Without `walk`, the mascot does not move.
-4. **A:** The sheet is a whole number of cells: `frame.w × 8` wide (at least `frame.w × frames` of its longest row) and `frame.h × rows` high. A strip is `frame.w × frames` wide (or 8 cells wide). An @2x file is exactly double.
-5. **A:** The images are PNG-32 with an alpha channel. Each image is at most 4096 px per side, and the sheet's corners are transparent.
+4. **A:** The sheet is a whole number of cells: `frame.w × 8` wide (at least `frame.w × frames` of its longest row) and `frame.h × rows` high. A strip is one cell high and `frame.w × frames` wide (at most 32 frames). An @2x file is exactly double.
+5. **A:** The images are PNG-32 with an alpha channel. Each image is at most 4096 px per side.
 6. **A:** No frame of a used row is fully empty. Cells after `frames` in a row are fully transparent (a warning).
-7. **A:** In each frame, the lowest non-transparent row is within 2 px of `anchor.y`, except in `cheer`, `alert` and `poke` jump frames. A warning is given, not an error.
+7. **A:** In each state, the lowest painted row of its frames is within 2 px of `anchor.y` (jump frames may float). A warning is given, not an error.
 8. **A:** Nothing touches the cell edge: the outer 2 px of every cell are transparent (a warning).
-9. **A:** `fps` is 1–30, `frames` is 1–32, `then` names a state that exists, and `speed` is used only on `walk`.
+9. **A:** `fps` is 1–30, `frames` is 1–32, `then` names a looping state (a missing one falls back to `idle`), and `speed` is used only on `walk`.
 10. **A:** Animated WebP, APNG and GIF decode, with a total length of 10 s or less. Lottie JSON has no expressions (`x` fields) and no external assets.
 11. **A:** Sounds are ogg, mp3 or wav, each 2 s or less and 200 KB or less. The app does not play them yet.
 12. **M:** The character is the same size, colour and outline in every state.
