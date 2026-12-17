@@ -251,8 +251,8 @@ export class WorkerManager {
       env: WORKER_ENV,
       connectors: loadSettings().claudeConnectors,
       allowedTools: connectorAllowedTools(loadSettings().claudeConnectors, loadSettings().artifactAutoReply),
-      // Never between turns: a Worker is compacted before its next task (startTask, WORKER_TASK_COMPACT), not in the
-      // middle of one. Claude Code compacts by itself only near the larger Worker window, when the task would not fit.
+      // Never between turns: a Worker is compacted before its next task (startTask, WORKER_TASK_COMPACT). In the middle
+      // of one only Claude Code compacts it, by itself past WORKER_COMPACT_AT (the Worker window less its reserve).
       compactAt: () => Infinity,
       contextWindow: WORKER_CONTEXT_WINDOW,
       compactInstructions: WORKER_COMPACT,

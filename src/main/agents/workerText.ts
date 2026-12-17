@@ -22,15 +22,15 @@ export const stallMsg = (taskId: string, min: number, shells = false) => `[Dispa
 export const UNUSED_TOOLS = ['Workflow', 'ScheduleWakeup', 'ReportFindings', 'ListAgents'];
 /**
  * Environment for a Worker's Claude Code process (its subagents inherit it).
- * - A 5-minute prompt cache. A Worker steps every few seconds, so the cache stays warm while it works, and writing
- *   to it costs 1.25x input instead of the 2x of the 1-hour cache Claude Code uses on subscriptions. In 1,617 measured
- *   Worker steps only 4 came 5 to 60 minutes after the one before. The Dispatcher waits minutes between turns and
- *   keeps the 1-hour cache.
+ * - A 1-hour prompt cache for the main conversation, on every kind of account (T-0392, reverses decision 90's 5-minute
+ *   one). Writing to it costs 2x input instead of 1.25x, but a Worker now waits 5 to 60 minutes for CI, e2e runs and
+ *   subagents in 2.7% of its steps, and each such pause wrote its whole context (176K at the median) again. Replayed
+ *   over 2,777 Worker steps (T-0386 data) the 1-hour cache costs about 9% less. Subagents keep Claude Code's default.
  * - No bundled skills (debug, verify, code-review, claude-api and others). Their listing is about 2,300 tokens sent
  *   with every request, and no Worker used one. The app's own skills and the repository's stay.
  */
 
-export const WORKER_ENV = { FORCE_PROMPT_CACHING_5M: '1', CLAUDE_CODE_DISABLE_BUNDLED_SKILLS: '1' };
+export const WORKER_ENV = { CLAUDE_CODE_PROMPT_CACHE_TTL: '1h', CLAUDE_CODE_DISABLE_BUNDLED_SKILLS: '1' };
 
 /** Command output a Worker gets inline; Claude Code saves the rest to a file it can read in parts (its default is 30,000). */
 export const SHELL_OUTPUT_CHARS = 12_000;
