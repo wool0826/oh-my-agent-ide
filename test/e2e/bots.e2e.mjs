@@ -1453,6 +1453,8 @@ const dotsState = () => JSON.stringify({
 });
 
 flow('the folded Bots dots: colour by time to the next run, a pulse only while a bot works, name and time left on hover, kept up by the clock (T-0408)', { repos: ['demo'], files: { get 'data/state.json'() { return dotsState(); } } }, async (app) => {
+  // Motion on, whatever the computer's setting (a CI runner asks for reduced motion); the reduced case comes below.
+  await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   await app.until("document.querySelector('#side-sec-bots .sec-n')?.textContent === '6'", 'six bots');
   await app.click('#side-sec-bots [data-action="bots-fold"]');
   const stages = "[...document.querySelectorAll('#side-sec-bots .bot-fdots .bot-fdot')].map((b) => b.dataset.id.slice(2) + ':' + b.dataset.stage).join()";

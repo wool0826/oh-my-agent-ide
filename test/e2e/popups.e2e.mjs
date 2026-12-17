@@ -165,8 +165,10 @@ flow('the chat\'s "/" list and the context meter\'s menu keep the list rules and
   await app.size(1280, 800);
   await app.say(['@fake task - Pick one', '@@fake ask Which side? | Left | Right', '@@fake result Picked.'].join('\n'));
   await app.until("!!document.querySelector('.dtray.open .dec')", 'the tray', 30_000);
-  // Opened once the tray has grown: the menu is placed from where the tray is then.
+  // Opened once the tray has grown and its height is known to the column (tray.ts floatTray, a resize observer that
+  // waits for a frame; with no motion a hidden window may draw none for a while): the menu is placed from there.
   await look(app, []);
+  await app.until("const f = document.querySelector('#chat-form'); return parseFloat(f.parentElement.style.getPropertyValue('--tray-at')) === Math.round(f.getBoundingClientRect().top - document.querySelector('#chat-tray').getBoundingClientRect().top);", "the tray's height on the column");
   await app.click('#chat-ctx');
   await app.until("!document.querySelector('#ctxmenu').hidden", 'the context menu over the tray');
   const o = await look(app, ['#ctxmenu', '#chat-tray']);

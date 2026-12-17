@@ -61,9 +61,10 @@ const within = (p, ms, what) => {
 
 /**
  * What the helpers wait on, kept by the page: the last element it got a mouseover for (the event the tooltip listens
- * to) and when, when it got its last pointer move, and how many resize events it got. Put in again after a reload.
+ * to) and when, when it got its last pointer move, and how many resize events it got and the size at the last one. Put
+ * in again after a reload.
  */
-const PROBE = "if (!window.__e2e) { window.__e2e = { over: null, overAt: 0, movedAt: 0, resized: 0 }; addEventListener('mouseover', (e) => { __e2e.over = e.target; __e2e.overAt = performance.now(); }, true); addEventListener('pointermove', () => { __e2e.movedAt = performance.now(); }, true); addEventListener('resize', () => { __e2e.resized++; }); } return 1;";
+const PROBE = "if (!window.__e2e) { window.__e2e = { over: null, overAt: 0, movedAt: 0, resized: 0 }; addEventListener('mouseover', (e) => { __e2e.over = e.target; __e2e.overAt = performance.now(); }, true); addEventListener('pointermove', () => { __e2e.movedAt = performance.now(); }, true); addEventListener('resize', () => { __e2e.resized++; __e2e.resizedTo = innerWidth + 'x' + innerHeight; }); } return 1;";
 
 /** Where a failed flow leaves its picture, page and logs (uploaded by CI): OMA_E2E_OUT, or test-results/e2e. */
 export const failuresDir = process.env.OMA_E2E_OUT || path.join(root, 'test-results', 'e2e');
@@ -315,6 +316,7 @@ export async function launch({ settings = {}, repos = [], gh = {}, files = {}, e
   // as that size, or the right sidebar would start as a closed drawer (I1). A wide screen keeps the real width.
   // Its height stays the window's own, so the pointer still reaches the bottom of the page. Here too, a failure
   // stops the app before it is reported.
+  let buttonsW = null;
   try {
     await widen();
   } catch (e) {
@@ -323,21 +325,48 @@ export async function launch({ settings = {}, repos = [], gh = {}, files = {}, e
     throw Object.assign(e, { dir, home });
   }
 
-  async function widen() {
+  // After a restart (`resize: false`) the window keeps the place it opened at, which a flow checks: only the page is widened.
+  async function widen({ resize = true } = {}) {
+    // The window buttons' width beside the title bar area, with the page as the window lays it out (none on the left on a Mac).
+    buttonsW = await evaluate('const o = navigator.windowControlsOverlay; return o?.visible ? Math.round(innerWidth - o.getTitlebarAreaRect().right) : null;');
     await evaluate(PROBE);
     if (await evaluate('window.innerWidth') < 1100) {
       const before = await evaluate('__e2e.resized');
-      await send('Emulation.setDeviceMetricsOverride', { width: 1320, height: await evaluate('window.innerHeight'), deviceScaleFactor: 1, mobile: false });
+      const height = await evaluate('window.innerHeight');
+      if (resize) await pageSize(1320, height);
+      else await send('Emulation.setDeviceMetricsOverride', { width: 1320, height, deviceScaleFactor: 1, mobile: false });
       // A window off screen may lay the page out and send its resize event only with an input after the change, and
       // that event closes a tooltip and cancels one about to show: moves over an empty corner of the window until the
       // page is at that width and has had the event, so it cannot land in the middle of the flow.
-      const ready = `document.querySelector('#win').clientWidth === 1320 && !document.querySelector('#win').classList.contains('ins-over') && __e2e.resized > ${before}`;
+      const ready = `document.querySelector('#win').clientWidth === 1320 && !document.querySelector('#win').classList.contains('ins-over') && __e2e.resized > ${before} && __e2e.resizedTo?.startsWith('1320x')`;
       for (let i = 0; !(await evaluate(ready)); i++) {
         if (i === 400) throw new Error(`The page never reached the default width with its resize event: ${await evaluate("document.querySelector('#win').clientWidth + ' wide, ' + document.querySelector('#win').className + ', resize events: ' + __e2e.resized")}`);
         await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 3, y: 3 + (i % 2) });
         await sleep(50);
       }
     }
+  }
+
+  /**
+   * Makes the page that size: the window too, not only the emulated page. On a screen smaller than that (a CI runner's
+   * 1024×768), the window would stay smaller, and what follows the real window, the title bar area beside the window
+   * buttons (styles.css --strip-end), would take the difference off the top bar's strip. That area does not follow a
+   * window resized while the page is emulated, so the emulation is off until it has (the window buttons' width
+   * beside it, measured at launch, is back).
+   */
+  async function pageSize(width, height) {
+    await send('Emulation.clearDeviceMetricsOverride', {});
+    await windowSize(width, height);
+    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  }
+
+  /** Resizes the window (as far as the screen lets it) and waits for its page and its title bar area to follow. */
+  async function windowSize(width, height) {
+    const w = await evaluate(`return (await window.ide.call('e2e:window', { size: { width: ${width}, height: ${height} } }))?.content.width;`);
+    if (w == null || buttonsW == null) return;
+    // Not followed in time: left as it is, said in the log, as the strip may then be shorter than the page asks.
+    await until(`const r = navigator.windowControlsOverlay.getTitlebarAreaRect(); return innerWidth === ${w} && Math.round(innerWidth - r.right) === ${buttonsW};`, 'the title bar area with the window', 5000)
+      .catch(async (e) => console.warn(`The title bar area did not follow the window at ${w}px (buttons ${buttonsW}px): ${await evaluate('const r = navigator.windowControlsOverlay.getTitlebarAreaRect(); return innerWidth + "px wide, area " + r.x + "+" + r.width;').catch(() => e.message)}`));
   }
 
   /** The params of the next DevTools event by that name (Page.fileChooserOpened, for one). Ask before what sends it. */
@@ -469,13 +498,14 @@ export async function launch({ settings = {}, repos = [], gh = {}, files = {}, e
     /** Sets the page's size, as resizing the window does. */
     async size(width, height = 900) {
       await evaluate(PROBE);
-      const before = await evaluate("return { n: __e2e.resized, same: innerWidth === " + width + " && innerHeight === " + height + " };");
-      await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      const { same, n } = await evaluate(`return { same: innerWidth === ${width} && innerHeight === ${height}, n: __e2e.resized };`);
+      if (!same) await pageSize(width, height);
       await until(`window.innerWidth === ${width} && window.innerHeight === ${height}`, `the page at ${width}×${height}`);
-      // The layout follows the resize event, which comes with the page's next frame. A window off screen may draw
-      // that frame only at its next input (which brings the event); the wait for it is then given up without a
-      // failure, as no input is made here (it would move the pointer under the test).
-      if (!before.same) await until(`__e2e.resized > ${before.n}`, 'the resize event', 3000).catch(() => {});
+      // The layout follows the resize event, which comes with the page's next frame: the one at this size, as the
+      // window passes through others on its way. A window off screen may draw that frame only at its next input (which
+      // brings the event); the wait for it is then given up without a failure, as no input is made here (it would move
+      // the pointer under the test).
+      if (!same) await until(`__e2e.resized > ${n} && __e2e.resizedTo === '${width}x${height}'`, 'the resize event', 3000).catch(() => {});
     },
     workerLog: (wid) => evaluate(`return (await window.ide.call('worker:log', ${JSON.stringify(wid)})).items.map((x) => x.text).join('\\n');`),
     gh: () => JSON.parse(fs.readFileSync(ghFile, 'utf8')),
@@ -485,7 +515,7 @@ export async function launch({ settings = {}, repos = [], gh = {}, files = {}, e
     ghEdit,
     /** Saves a picture of the window, for looking at a screen while writing a test. */
     async shot(file, width = 1440, height = 900) {
-      await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      await pageSize(width, height);
       await until(`window.innerWidth === ${width} && window.innerHeight === ${height}`, `the page at ${width}×${height}`);
       const m = await send('Page.captureScreenshot', { format: 'png' });
       fs.writeFileSync(file, Buffer.from(m.result.data, 'base64'));
@@ -563,7 +593,7 @@ export async function launch({ settings = {}, repos = [], gh = {}, files = {}, e
       child = startApp();
       try {
         await app.reconnect(undefined, 40_000);
-        await widen();
+        await widen({ resize: false });
       } catch (e) {
         // As at launch: a new app that never came up is not left running.
         child.kill('SIGKILL');
