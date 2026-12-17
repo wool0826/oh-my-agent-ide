@@ -144,7 +144,6 @@ export const en = {
   'bot.src': 'Source',
   'bot.src.script': 'Script',
   'bot.src.mcp': 'MCP',
-  'bot.trig.edit': 'Edit',
 
   // The Memory tab (T-0346): the file against its budget, a tidy proposed (Reject, Apply), the nightly switch
   'bot.mem.used': 'Used',
@@ -403,7 +402,6 @@ export const ko: Record<keyof typeof en, string> = {
   'bot.src': '소스',
   'bot.src.script': '스크립트',
   'bot.src.mcp': 'MCP',
-  'bot.trig.edit': '편집',
 
   // The Memory tab (T-0346): the file against its budget, a tidy proposed (Reject, Apply), the nightly switch
   'bot.mem.used': '사용',

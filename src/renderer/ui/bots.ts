@@ -511,9 +511,9 @@ export function newBotMenu(btn: HTMLElement) {
 }
 
 /**
- * A trigger chip's menu (T-0343): when it runs next, On, Run now, and Edit, which opens it in Automations (`edit`).
+ * A trigger chip's menu (T-0343): when it runs next, On and Run now. Its settings are not changed here (T-0421).
  */
-export function trigMenu(btn: HTMLElement, edit: (id: string) => void) {
+export function trigMenu(btn: HTMLElement) {
   if (pop.owner === btn) { closePop(); return; }
   const a = S!.automations.find((x) => x.id === btn.dataset.id);
   const bot = a && S!.bots.find((b) => b.id === a.botId);
@@ -522,14 +522,12 @@ export function trigMenu(btn: HTMLElement, edit: (id: string) => void) {
   const items: Opt[] = [
     { value: 'on', label: t('auto.on'), icon: 's-play' },
     { value: 'run', label: t('bot.runNow'), icon: 's-play' },
-    { value: 'edit', label: t('bot.trig.edit'), icon: 's-pencil' },
   ];
   openPop(btn, items, a.enabled ? 'on' : '', (v) => {
     const now = S!.automations.find((x) => x.id === a.id);
     if (!now) return;
     if (v === 'on') void call('auto:toggle', now.id, !now.enabled);
     else if (v === 'run') void tryCall('bot:rerun', bot.id, now.id).then((r) => toast(r.ok ? t('bot.ran', { name: bot.name }) : r.error, !r.ok));
-    else if (v === 'edit') edit(a.id);
   }, 180);
   pop.el?.insertAdjacentHTML('afterbegin', `${menuHead(t('bot.runs.next'), esc(next ? runWords(next) : '—'))}${MENU_SEP}`);
   if (pop.el) placePop(pop.el, btn, 180);

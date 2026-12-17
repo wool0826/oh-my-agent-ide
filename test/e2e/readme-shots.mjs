@@ -186,7 +186,7 @@ flow('README: a result card with before/after shots and the zoomed viewer', base
   await save(app, 'screenshot-viewer');
 });
 
-flow('README: memory, automations and the usage popover', base(), async (app) => {
+flow('README: memory and the usage popover', base(), async (app) => {
   await still(app);
   await app.click('#views button[data-v="memory"]');
   await app.until("!!document.querySelector('#mem-list [data-id=\"repos/web-app.md\"]')", 'the memory list');
@@ -195,16 +195,6 @@ flow('README: memory, automations and the usage popover', base(), async (app) =>
   await save(app, 'memory');
   await app.click('button[data-v="chat"]');
 
-  await app.evaluate("await window.ide.call('auto:add', 'Check the nightly build\\nand say what broke', { kind: 'daily', time: '09:00', weekdays: true }); return 1;");
-  await app.click('#ins-rail [data-action="ins-tab"][data-v="auto"]');
-  await app.until("!!document.querySelector('#chat-ins .pk[data-pick]')", 'the automation');
-  await app.click('#chat-ins [data-action="pick"][data-tab="auto"][data-id="new"]');
-  await app.until("!!document.getElementById('auto-prompt')", 'the form for a new automation');
-  await app.evaluate("document.getElementById('auto-prompt').value = 'Fix the failing check and push to the same branch'; return 1;");
-  await app.click('#chat-ins [data-action="auto-trig"]');
-  await app.until("!!document.querySelector('.menu-item[data-v=\"ciFailed\"]')", 'the trigger menu');
-  await save(app, 'automations');
-  await app.key('Escape', 'Escape', 27);
 
   await app.hover('#usage .uacct');
   await app.until("!document.querySelector('#usage-pop').hidden && document.querySelector('#usage-pop').classList.contains('on')", 'the usage popover');

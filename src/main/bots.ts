@@ -121,7 +121,7 @@ class Bots {
 
   /**
    * Its job, repository, permission, model, phone setting and triggers. The name stays: it names the memory file. A trigger
-   * not sent any more is removed; a new one is added; one kept keeps its own settings (changed in Automations).
+   * not sent any more is removed; a new one is added; one kept keeps its own settings.
    */
   update(id: string, input: BotInput): Bot {
     const b = this.get(id);

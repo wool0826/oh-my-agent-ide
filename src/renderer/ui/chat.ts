@@ -1,6 +1,6 @@
-// The chat with the Dispatcher and its right sidebar: decisions, comparisons, bundles, results, memos, automations, and attachments.
+// The chat with the Dispatcher and its right sidebar: decisions, comparisons, bundles, results, memos and attachments.
 import { refreshFind } from './find';
-import type { Automation, AutoTrigger, Memo } from '../../shared/types';
+import type { Automation, Memo } from '../../shared/types';
 import type { AutoAnswer, ChatItem, Decision, DecisionRef, MemorySuggestion, PlanDoc, PlanSize, RiskTag, Task } from '../../shared/types';
 import { entryShown } from '../../shared/memoryEdit';
 import { ALLOW, ALLOW_TASK, DENY } from '../../shared/types';
@@ -19,8 +19,7 @@ import { linkSource, resultZones, type ResultZone } from '../../shared/resultCar
 import { mdInline } from '../../shared/markdown';
 import { busyPrs, mergeWait, type MergeWait } from '../../shared/prMerge';
 import { mergeGoing, queuedPrs } from '../../shared/mergeQueue';
-import { EVENT_CHOICES, PER_DAY_DEFAULT, SCHEDULE_CHOICES, atLimit, choiceOf, clampPerDay, isEventKind, normalizeTrigger, runsToday, takesBranch, type TriggerChoice } from '../../shared/automations';
-import { closePop, openPop, pop, type Opt } from './controls';
+import { choiceOf, isEventKind, takesBranch, type TriggerChoice } from '../../shared/automations';
 import { canPick, openComparisons } from '../../shared/compare';
 import { awayDigest, awayRows, type AwayDigest } from '../../shared/away';
 import { awayBackHtml } from './away';
@@ -45,7 +44,7 @@ import { shellBlockHtml, shellKey } from './shell';
 import { fileChips, placeAttached, sentFiles, shotsOf } from './shotview';
 import { strip, syncStrip } from './strip';
 import { planPaste } from '../../shared/paste';
-import { $, ddTrigger, iconButton, spinner, switchHtml, ago, announce, base, call, esc, hhmm, ic, ide, inline, k, keepInputs, lang, locale, markLoading, md, modelLabel, nameHtml, NEW_FROM, markReplyTarget, olderBtn, oneLine, paged, pillTone, prNum, replyable, ring, S, sentMentions, setThread, threadView, stoppedTask, sym, t, task, taskLabel, taskStatus, toast, tryCall, ui, unmarkLoading, userText, watchTop, when, worker, workerTask } from './core';
+import { $, iconButton, spinner, ago, announce, base, call, esc, hhmm, ic, ide, inline, k, keepInputs, lang, locale, markLoading, md, modelLabel, nameHtml, NEW_FROM, markReplyTarget, olderBtn, oneLine, paged, pillTone, prNum, replyable, ring, S, sentMentions, setThread, threadView, stoppedTask, sym, t, task, taskLabel, taskStatus, toast, tryCall, ui, unmarkLoading, userText, watchTop, when, worker, workerTask } from './core';
 import { jumpAfterDraw, jumpHasFocus } from './jump';
 import { setTip } from './tip';
 import { segc, syncSegs } from './settings';
@@ -1262,7 +1261,6 @@ export function renderChatInspector() {
     // The selected card is placed inside the draw, so the typed text and the focus go back to where it ends up.
     const draw = (list: string) => { root.innerHTML = colsHtml(list, ` role="tabpanel" id="ins-panel" aria-labelledby="ins-tab-${ui.insTab}"`); rove(root); };
     if (ui.insTab === 'memo') return draw(memosHtml());
-    if (ui.insTab === 'auto') return draw(autosHtml());
     if (ui.insTab === 'script') return draw(scriptsHtml());
     if (ui.insTab === 'files') return draw(filesHtml(renderChatInspector));
     if (ui.insTab === 'mark') return draw(marksHtml(renderChatInspector));
@@ -1372,7 +1370,7 @@ export function bundlesHtml() {
   }).join('');
 }
 
-/** The icon of each trigger, in the menu, on the form's button and on a card's chip. */
+/** The icon of each trigger, in the bot dialog's menu and on a trigger chip. */
 export const TRIG_ICON: Record<TriggerChoice, string> = {
   daily: 'e-clock', weekdays: 'e-clock', weekly: 'e-clock', every: 'e-clock',
   merged: 's-merge', ciFailed: 'e-ci', prOpened: 's-pr', reviewRequested: 'e-bubble', issueLabel: 's-box',
@@ -1380,7 +1378,7 @@ export const TRIG_ICON: Record<TriggerChoice, string> = {
 };
 
 /** A weekday's short name in the window's language; 0 is Sunday. */
-export function dayName(day: number) {
+function dayName(day: number) {
   return new Date(2026, 10, 22 + day).toLocaleDateString(locale(), { weekday: 'short' });
 }
 
@@ -1411,221 +1409,8 @@ export function autoChip(a: Automation) {
   return `<span class="achip${isEventKind(a.trigger.kind) ? ' ev' : ''}">${sym(TRIG_ICON[choiceOf(a.trigger)])}<span>${esc(triggerLabel(a))}</span></span>`;
 }
 
-/** A card's line after the chip: off; the next run of a schedule; the last run of an event, and today's count of its limit. */
-function autoWhen(a: Automation, now: Date) {
-  if (!a.enabled) return t('auto.off');
-  if (!isEventKind(a.trigger.kind)) return a.nextRunAt ? t('auto.next', { t: runWords(a.nextRunAt) }) : '';
-  if (!a.lastRunAt) return '';
-  const last = t('auto.last', { t: runWords(a.lastRunAt, dayWord(new Date(a.lastRunAt), now) !== 'today') });
-  const n = runsToday(a, now);
-  return a.maxPerDay && n ? `${last} · ${n}/${a.maxPerDay}` : last;
-}
-
-/** Today's limit reached: what sets it off waits for tomorrow. */
-function autoLimitHtml(a: Automation, now: Date) {
-  return a.enabled && atLimit(a, now) ? `<div class="alimit">${sym('s-alert')}<span>${esc(t('auto.limitHit', { n: runsToday(a, now), m: a.maxPerDay ?? 0 }))}</span></div>` : '';
-}
-
-const autoBtn = (action: string, id: string, icon: string, label: string) => `<button class="mact" data-action="${action}" data-id="${id}" data-tip="${esc(label)}" aria-label="${esc(label)}"><svg aria-hidden="true"><use href="#${icon}"/></svg></button>`;
-
-/** One automation as a slot. Selected, its card shows the whole prompt, when it runs, when it ran (a way to that message in the chat) and Delete. */
-function autoSlot(a: Automation) {
-  const sel = ui.autoSel === a.id;
-  const now = new Date();
-  const off = a.enabled ? '' : ' off';
-  const sw = switchHtml(a.enabled, ` data-change="auto-toggle" data-id="${a.id}" aria-label="${esc(`${t('auto.on')}: ${a.title}`)}"`);
-  const run = autoBtn('auto-run', a.id, 's-play', t('auto.runNow'));
-  const pen = autoBtn('auto-edit', a.id, 's-pencil', t('memo.edit'));
-  const edit = ui.autoEdit?.id === a.id;
-  // Being changed, its card is the form, filled in; it stays open with what was typed when another one is picked.
-  if (edit) return slotHtml(a.id, sel, `<div class="memo auto open${off}">${autoFormHtml(a)}</div>`);
-  const when = autoWhen(a, now);
-  const meta = `<span class="meta">${autoChip(a)}${when ? `<span class="awhen">${esc(when)}</span>` : ''}</span>${autoLimitHtml(a, now)}`;
-  if (!sel) {
-    const card = `<div class="memo auto${off}" role="group" aria-label="${esc(a.title)}" data-action="pick" data-tab="auto" data-id="${a.id}" data-focus="card-auto-${a.id}" data-nav="auto:${a.id}" tabindex="-1"><div class="ahead"><p>${esc(a.title)}</p><span class="acts"><span class="ahov">${run}${pen}</span>${sw}</span></div>${meta}</div>`;
-    return slotHtml(a.id, false, card);
-  }
-  const sure = ui.memoDel === a.id;
-  const last = !a.lastRunAt ? esc(t('auto.never'))
-    : a.lastRunChatId ? `<a tabindex="0" role="link" data-action="open-chat" data-id="${esc(a.lastRunChatId)}">${esc(runWords(a.lastRunAt))}</a>` : esc(runWords(a.lastRunAt));
-  const tr = a.trigger;
-  const repo = isEventKind(tr.kind) ? `<dt>${t('auto.repo')}</dt><dd>${esc((tr as { repo?: string }).repo || t('auto.anyRepo'))}</dd>` : '';
-  const limit = a.maxPerDay ? `<dt>${t('auto.limit')}</dt><dd>${esc(`${runsToday(a, now)}/${a.maxPerDay} ${t('auto.perDay')}`)}</dd>` : '';
-  const next = isEventKind(tr.kind) ? '' : `<dt>${t('auto.nextRun')}</dt><dd>${esc(a.enabled && a.nextRunAt ? runWords(a.nextRunAt) : t('auto.off'))}</dd>`;
-  const facts = `<dl class="facts"><dt>${t('auto.when')}</dt><dd>${esc(triggerLabel(a))}</dd>${repo}${limit}${next}<dt>${t('auto.lastRun')}</dt><dd>${last}</dd></dl>`;
-  const del = `<button class="mact del${sure ? ' sure' : ''}" data-action="auto-remove" data-id="${a.id}" data-tip="${t('memo.remove')}" aria-label="${t(sure ? 'memo.removeSure' : 'memo.remove')}"><svg aria-hidden="true"><use href="#s-trash"/></svg><span class="lbl">${t('memo.removeSure')}</span></button>`;
-  const card = `<div class="memo auto open${off}" role="group" aria-label="${esc(a.title)}" data-nav="auto:${a.id}" tabindex="-1"><div class="ahead"><p>${esc(a.title)}</p><span class="acts">${sw}</span></div><p class="aprompt">${esc(a.prompt)}</p>${facts}${autoLimitHtml(a, now)}<span class="meta"><span class="gap"></span><span class="acts">${run}${pen}${del}</span></span></div>`;
-  return slotHtml(a.id, true, card);
-}
-
-/** The repositories an event can be watched in (on GitHub). */
-const autoRepos = () => S!.repos.filter((r) => !r.local).map((r) => r.name);
-const repoBranch = (name: string) => S!.repos.find((r) => r.name === name)?.defaultBranch ?? 'main';
-
-/** What the form being filled in has picked from its menus: the add form's, or the one changing an automation. */
-export function autoFormState(e: string) {
-  return e ? ui.autoEdit : ui.autoNew;
-}
-
-/** A new form's picks: a daily one, in the first repository on GitHub. */
-export function freshAutoForm(): { kind: TriggerChoice; repo: string; day: number } {
-  return { kind: 'daily', repo: autoRepos()[0] ?? '', day: 1 };
-}
-
-const ddBtn = (action: string, e: string, icon: string, text: string, label: string, cls = '') => ddTrigger(`${sym(icon)}<span>${esc(text)}</span>`, label, { cls: `auto-dd${cls}`, attrs: ` data-action="${action}" data-form="${e}"`, tip: true });
-
-/**
- * The automation form: without `a` it adds one, with it it changes that one (filled in). "When" is the trigger menu,
- * then what that trigger needs: a time (and a weekday), the hours, or the repository with its branch or label. Every
- * field is always there and the trigger shows its own (data-kind), so a pick is made in place (pickAutoField).
- */
-function autoFormHtml(a?: Automation) {
-  const e = a ? '-e' : '';
-  const f = a ? ui.autoEdit! : ui.autoNew!;
-  // One form adds and one changes, so their fields have their own ids and kept values.
-  const id = (name: string) => `auto-${name}${e}`;
-  const keep = (name: string) => (a ? `auto-${name}-e-${a.id}` : `auto-${name}`);
-  const tr = a?.trigger;
-  const time = tr && (tr.kind === 'daily' || tr.kind === 'weekly') ? tr.time : '09:00';
-  const hours = tr?.kind === 'every' ? tr.hours : 6;
-  const ev = tr && isEventKind(tr.kind) ? (tr as { branch?: string; label?: string }) : null;
-  const branch = ev ? ev.branch ?? '' : repoBranch(f.repo);
-  const max = a ? a.maxPerDay ?? '' : PER_DAY_DEFAULT;
-  const inp = (name: string, value: string | number, label: string, cls: string, numeric = false) => `<input class="inp ${cls}" id="${id(name)}" data-keep="${keep(name)}" value="${esc(String(value))}"${numeric ? ' inputmode="numeric"' : ''} aria-label="${esc(label)}" data-tip="${esc(label)}">`;
-  const btns = a
-    ? `<button class="btn" data-action="auto-edit-cancel">${t('cancel')}</button><button class="btn btn-primary" data-action="auto-save" data-id="${a.id}">${t('save')}</button>`
-    : `<button class="btn" data-action="auto-cancel">${t('cancel')}</button><button class="btn btn-primary" data-action="auto-add">${t('auto.add')}</button>`;
-  return `<div class="auto-add" data-kind="${f.kind}"><textarea class="inp" id="${id('prompt')}" data-keep="${keep('prompt')}" placeholder="${t('auto.prompt')}" aria-label="${t('auto.prompt')}">${a ? esc(a.prompt) : ''}</textarea>
-    <div class="auto-f"><span class="auto-l">${t('auto.when')}</span><div class="auto-when">${ddBtn('auto-trig', e, TRIG_ICON[f.kind], t(`auto.c.${f.kind}`), t('auto.trigger'))}${ddBtn('auto-repo', e, 'e-repo', f.repo || t('auto.anyRepo'), t('auto.repo'), ' auto-ev')}${ddBtn('auto-day', e, 'e-clock', dayName(f.day), t('auto.day'), ' auto-wkly')}${inp('time', time, t('auto.time'), 'auto-time auto-sch', true)}<span class="auto-every">${inp('hours', hours, t('auto.hours'), 'auto-hours', true)}<span class="auto-u">${t('auto.hoursUnit')}</span></span>${inp('branch', branch, t('auto.branch'), 'auto-branch')}${inp('label', ev?.label ?? '', t('auto.label'), 'auto-label')}</div></div>
-    <div class="auto-f"><span class="auto-l">${t('auto.limit')}</span><div class="auto-when">${inp('max', max, t('auto.limit'), 'auto-max', true)}<span class="auto-u">${t('auto.perDay')}</span></div></div>
-    <div class="auto-btns">${btns}</div></div>`;
-}
-
-/**
- * Opens one of the form's menus (trigger, repository, weekday) on its button and makes the pick in place: the form
- * shows the trigger's own fields, the button its new words, and a branch still at the old repository's default
- * follows the new one.
- */
-export function pickAutoField(btn: HTMLElement) {
-  if (pop.owner === btn) { closePop(); return; }
-  const e = btn.dataset.form ?? '';
-  const f = autoFormState(e);
-  const form = btn.closest<HTMLElement>('.auto-add');
-  if (!f || !form) return;
-  const set = (icon: string | null, text: string) => {
-    if (icon) btn.querySelector('svg:first-child use')?.setAttribute('href', `#${icon}`);
-    btn.querySelector('span')!.textContent = text;
-  };
-  const branch = form.querySelector<HTMLInputElement>('.auto-branch');
-  const action = btn.dataset.action;
-  if (action === 'auto-trig') {
-    const opts: Opt[] = [...SCHEDULE_CHOICES, ...EVENT_CHOICES].map((v) => ({ value: v, label: t(`auto.c.${v}`), icon: TRIG_ICON[v], group: isEventKind(v) ? t('auto.event') : t('auto.schedule') }));
-    openPop(btn, opts, f.kind, (v) => {
-      f.kind = v as TriggerChoice;
-      form.dataset.kind = v;
-      set(TRIG_ICON[f.kind], t(`auto.c.${f.kind}`));
-      if (branch && !branch.value.trim() && takesBranch(v)) branch.value = repoBranch(f.repo);
-    }, 200);
-  } else if (action === 'auto-repo') {
-    const opts: Opt[] = [{ value: '', label: t('auto.anyRepo') }, ...autoRepos().map((r) => ({ value: r, label: r }))];
-    openPop(btn, opts, f.repo, (v) => {
-      if (branch && branch.value.trim() === repoBranch(f.repo)) branch.value = repoBranch(v);
-      f.repo = v;
-      set(null, v || t('auto.anyRepo'));
-    }, 200);
-  } else {
-    const opts: Opt[] = [1, 2, 3, 4, 5, 6, 0].map((d) => ({ value: String(d), label: dayName(d) }));
-    openPop(btn, opts, String(f.day), (v) => { f.day = Number(v); set(null, dayName(f.day)); }, 120);
-  }
-}
-
-/** The Automations tab: its heading with "New automation", the form when that is picked, then the ones set up. */
-export function autosHtml() {
-  const list = S!.automations;
-  ui.autoNew ??= freshAutoForm();
-  if (ui.autoEdit && !list.some((a) => a.id === ui.autoEdit!.id)) ui.autoEdit = null;
-  // With none set up the form is open; once there are some, the + in the heading opens it. Right after one is added
-  // the list may not have it yet, so the form stays until it does.
-  if (list.length) ui.autoSel = keepPick(['new', ...list.map((a) => a.id)], ui.autoSel, null);
-  const isNew = ui.autoSel === 'new' || !list.length;
-  const plus = `<button type="button" class="btn btn-icon btn-sm btn-ghost" data-action="pick" data-tab="auto" data-id="new" data-tip="${t('auto.new')}" aria-label="${t('auto.new')}"><svg aria-hidden="true"><use href="#s-plus"/></svg></button>`;
-  const head = `<div class="ins-h"><b role="heading" aria-level="2">${t('ins.tabAuto')}</b>${list.length ? `<small>${list.length}</small>` : ''}<span class="gap"></span>${plus}</div>`;
-  const add = isNew ? slotHtml('new', true, `<div class="memo auto open">${autoFormHtml()}${formErrHtml('auto')}</div>`, '', ' new') : '';
-  const body = list.length ? `<div class="group">${list.map(autoSlot).join('')}</div>` : `<div class="allclear"><svg class="big" aria-hidden="true"><use href="#s-refresh"/></svg><b>${t('auto.empty')}</b></div>`;
-  return `<div class="sect">${head}${add}${body}</div>`;
-}
-
-/** What a form says, or null after pointing at the field that is empty or wrong. `e` is '-e' for the form that changes one. */
-function readAutoForm(e: '' | '-e'): { prompt: string; trigger: AutoTrigger; maxPerDay: number | null } | null {
-  const f = autoFormState(e);
-  const inp = $<HTMLTextAreaElement>(`#auto-prompt${e}`);
-  const prompt = inp?.value.trim();
-  if (!f) return null;
-  if (!prompt) { inp?.focus(); return null; }
-  const val = (name: string) => $<HTMLInputElement>(`#auto-${name}${e}`)?.value ?? '';
-  const k = f.kind;
-  const raw: AutoTrigger = k === 'daily' || k === 'weekdays' ? { kind: 'daily', time: val('time'), weekdays: k === 'weekdays' }
-    : k === 'weekly' ? { kind: 'weekly', time: val('time'), day: f.day }
-    : k === 'every' ? { kind: 'every', hours: Number(val('hours')) }
-    : { kind: k, repo: f.repo || undefined, branch: takesBranch(k) ? val('branch') : undefined, label: k === 'issueLabel' ? val('label') : undefined };
-  const n = normalizeTrigger(raw);
-  if ('error' in n) {
-    toast(t(`auto.${n.error}`), true);
-    $<HTMLInputElement>(`#auto-${n.error === 'badHours' ? 'hours' : n.error === 'badLabel' ? 'label' : 'time'}${e}`)?.focus();
-    return null;
-  }
-  return { prompt, trigger: n, maxPerDay: clampPerDay(val('max')) };
-}
-
-export async function addAuto() {
-  const f = readAutoForm('');
-  if (!f) return;
-  // The text stays until it is saved; a failure is shown under it (L8).
-  const r = await tryCall('auto:add', f.prompt, f.trigger, f.maxPerDay);
-  ui.formErr.auto = r.ok ? '' : r.error;
-  if (r.ok) {
-    const now = $<HTMLTextAreaElement>('#auto-prompt');
-    if (now) now.value = '';
-    ui.autoNew = freshAutoForm();
-    ui.autoSel = null;
-  }
-  renderChatInspector();
-}
-
-/** Cancel on the add form: what was typed goes, and the form closes (it stays open while there are none). */
-export function cancelAddAuto() {
-  const p = $<HTMLTextAreaElement>('#auto-prompt');
-  if (p) p.value = '';
-  ui.autoNew = freshAutoForm();
-  ui.formErr.auto = '';
-  ui.autoSel = null;
-  renderChatInspector();
-}
-
-/** Opens an automation's card as the form, filled in with what it is now. */
-export function editAuto(id: string) {
-  const a = S!.automations.find((x) => x.id === id);
-  if (!a) return;
-  const tr = a.trigger;
-  ui.autoEdit = { id, kind: choiceOf(tr), repo: isEventKind(tr.kind) ? (tr as { repo?: string }).repo ?? '' : autoRepos()[0] ?? '', day: tr.kind === 'weekly' ? tr.day : 1 };
-  ui.autoSel = id;
-  ui.memoDel = null;
-}
-
-/** Saves the form of the automation being changed. What was typed stays when it is not saved; why is a toast. */
-export async function saveAuto() {
-  const e = ui.autoEdit;
-  if (!e) return;
-  const f = readAutoForm('-e');
-  if (!f) return;
-  const r = await tryCall('auto:update', e.id, f.prompt, f.trigger, f.maxPerDay);
-  if (!r.ok) { toast(r.error, true); return; }
-  if (ui.autoEdit?.id === e.id) ui.autoEdit = null;
-  renderChatInspector();
-}
-
 /** Why the last add failed, under its field, until it is added or dismissed. */
-export function formErrHtml(key: 'memo' | 'auto') {
+export function formErrHtml(key: 'memo') {
   const msg = ui.formErr[key];
   return msg ? `<div class="ferr" role="alert">${sym('s-alert', 'c-error')}<span>${esc(t('err.notSent', { msg }))}</span><button type="button" class="btn btn-icon btn-sm clear-x always" data-action="form-err-x" data-id="${key}" data-tip="${t('err.dismiss')}" aria-label="${t('err.dismiss')}"><svg><use href="#s-x"/></svg></button></div>` : '';
 }
