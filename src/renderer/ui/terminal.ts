@@ -156,7 +156,7 @@ function headHtml(r: TermRun) {
  * the log announces only what is new.
  */
 function patchRuns(th: HTMLElement, runs: TermRun[]) {
-  if (!runs.length) { th.innerHTML = `<p class="tm-empty" data-tip="${esc(t('term.emptyTip'))}">${t('term.empty')}</p>`; return; }
+  if (!runs.length) { th.innerHTML = `<p class="tm-empty">${t('term.empty')}</p>`; return; }
   th.querySelector('.tm-empty')?.remove();
   const nodes = new Map([...th.querySelectorAll<HTMLElement>('.tm-run')].map((n) => [n.dataset.id!, n]));
   const ids = new Set(runs.map((r) => r.id));

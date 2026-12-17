@@ -422,7 +422,7 @@ export function settingsHtml() {
   const workers = `${grp(`
       ${row(t('set.maxWorkers'), 'set-maxw', stepper('set-maxw', st.maxWorkers, MAX_WORKERS_MIN, MAX_WORKERS_MAX, t('set.maxWorkers')))}
       ${row(t('set.waitSlot'), 'set-wslot', stepper('set-wslot', st.waitSlotMinutes, 0, WAIT_SLOT_MAX, t('set.waitSlot'), 'set.unitMin'))}
-      ${row(`<span data-tip="${esc(t('set.keepAwakeNote'))}">${t('set.keepAwake')}</span>`, 'set-awake', sw('set-awake', st.keepAwake !== false), 'note')}`, t('set.capRun'))}${grp(`
+      ${row(t('set.keepAwake'), 'set-awake', sw('set-awake', st.keepAwake !== false), 'note')}`, t('set.capRun'))}${grp(`
       ${row(t('set.selfReview'), 'set-srev', sw('set-srev', st.selfReview))}`, t('set.capReview'))}`;
 
   const permissions = grp(
