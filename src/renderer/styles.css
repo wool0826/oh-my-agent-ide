@@ -762,9 +762,11 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .sh-run.ws-relay { position: relative; overflow: visible; align-self: flex-start; max-width: 88%; padding-bottom: var(--space-8); }
 .ws-relay > header .bub-via { flex: none; margin: 0; color: var(--text-tertiary); }
 .ws-relay:hover > .mcorner, .ws-relay:focus-within > .mcorner { opacity: 1; }
-.sh-spin { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid currentColor; border-right-color: transparent; animation: spin var(--dur-spin) linear infinite; }
+/* The one spinner (C13, core.ts spinner()): the sprite's arc. */
+.spinner { flex: none; width: var(--icon-xs); height: var(--icon-xs); animation: spin var(--dur-spin) linear infinite; }
+.pill .spinner { width: var(--icon-2xs); height: var(--icon-2xs); }
 .sh-caret { display: inline-block; width: 6px; height: 11px; margin-left: var(--space-2); vertical-align: -1px; background: var(--text-secondary); animation: pulse var(--dur-attention) steps(2) infinite; }
-@media (prefers-reduced-motion: reduce) { .sh-dlv.wait i, .sh-spin, .sh-caret { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .sh-dlv.wait i, .sh-caret { animation: none; } }
 
 /* inspector */
 .inspector { grid-row: 2; grid-column: 3; margin: 0 var(--panel-inset) var(--panel-inset) var(--panel-inset); min-height: 0; overflow-y: auto; padding: var(--space-12); display: flex; flex-direction: column; gap: var(--space-10); }
@@ -2172,7 +2174,7 @@ main.view.entering > :not(.composer):not(.wk-session), .wk-session.entering > :n
 .prmerge.sure { background: var(--success-solid); color: var(--text-on-solid); }
 /* Confirmed and on its way: where the merge is, with a spinner, in the accent's soft colour (not dimmed like a wait). */
 .prmerge.going { display: inline-flex; align-items: center; gap: var(--space-4); background: var(--accent-soft); color: var(--accent-text); cursor: default; }
-.prmerge.going .sq-spin { width: .8em; height: .8em; }
+.prmerge.going .spinner { width: .8em; height: .8em; }
 .prmerge:disabled, .prmerge.wait { opacity: .45; cursor: default; }
 .prmerge:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 
@@ -3219,7 +3221,6 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .sq-pick:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 .sq-pick .dd-ic { width: var(--icon-xs); height: var(--icon-xs); }
 .sq-busy { display: flex; align-items: center; gap: var(--space-6); font-size: var(--fs-caption2); color: var(--text-secondary); }
-.sq-spin { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid currentColor; border-right-color: transparent; animation: spin var(--dur-spin) linear infinite; }
 .sq-err { display: flex; gap: var(--space-6); align-items: flex-start; font-size: var(--fs-caption); color: var(--danger-text); }
 .sq-err .sym { flex: none; margin-top: var(--space-2); }
 .sq-a { display: flex; flex-wrap: wrap; gap: var(--space-6); }
@@ -3295,7 +3296,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .cerr > .vbar, .vmodel > .vbar { flex: 1 1 0%; min-width: 0; height: 4px; border-radius: var(--radius-full); background: var(--neutral-soft); overflow: hidden; }
 .cerr > .vbar > b, .vmodel > .vbar > b { display: block; height: 100%; width: 100%; scale: var(--p, 0%) 100%; transform-origin: 0 50%; border-radius: inherit; background: var(--accent); transition: scale var(--dur-base) var(--ease-out); }
 .cerr > span.vdl { flex: none; font-variant-numeric: tabular-nums; color: var(--text-secondary); white-space: nowrap; }
-@media (prefers-reduced-motion: reduce) { #dock, .dock > .swap { animation: none; } #dock.closing { transition: none; } .sq-spin { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #dock, .dock > .swap { animation: none; } #dock.closing { transition: none; } }
 /* The terminal in use: a grey edge round the dock, no accent line (T-0169). */
 .dock:has(.tm:focus-within) { box-shadow: var(--rim-strong), 0 0 0 1px var(--border-strong), var(--shadow-2); }
 @media (forced-colors: active) { .dock { border: 1px solid CanvasText; } .dock:has(.tm:focus-within) { border-color: Highlight; } .dock-tab[aria-selected="true"] { outline: 2px solid Highlight; } .sqb.on { outline: 2px solid Highlight; } }

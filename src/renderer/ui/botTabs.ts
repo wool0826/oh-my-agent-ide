@@ -19,7 +19,7 @@ import type { TriggerChoice } from '../../shared/automations';
 import { clockText, fullClockText } from '../../shared/clockText';
 import type { Bot, BotRun } from '../../shared/types';
 import type { Key } from '../../shared/i18n';
-import { $, esc, locale, S, sym, t, toast, tryCall, ui } from './core';
+import { $, esc, locale, S, skel, sym, t, toast, tryCall, ui } from './core';
 import { diffHtml, trialHtml, type Trial } from './botCard';
 import { TRIG_ICON, triggerLabel } from './chat';
 
@@ -171,7 +171,7 @@ function analysisCell(r: WatchRun): string {
 function runsHtml(bot: Bot, runs: WatchRun[] | undefined): string {
   const failed = runsOf.get(bot.id)?.error;
   if (failed) return failedHtml(failed, bot.id, 'runs');
-  if (!runs) return '<div class="bh-none" aria-busy="true">…</div>';
+  if (!runs) return `<div class="bh-none" aria-busy="true">${skel(2, 'mini')}</div>`;
   const s = of(bot.id);
   const w = bot.watch!;
   const n = runCounts(runs);
@@ -262,7 +262,7 @@ function runDetail(bot: Bot, r: WatchRun, s: TabState): string {
     ${iconBtn('bot-folder', 's-folder', t('bot.runs.openOut'), ` data-id="${esc(bot.id)}" data-v="out"`)}${iconBtn('bot-run-close', 's-x', t('close'), ` data-id="${esc(bot.id)}"`)}</div>`;
   let body: string;
   if (s.view === 'stderr') body = r.stderr ? `<pre class="bc-out">${esc(r.stderr)}</pre>` : `<div class="bh-none">${esc(t('none'))}</div>`;
-  else if (o === 'loading') body = '<div class="bh-none" aria-busy="true">…</div>';
+  else if (o === 'loading') body = `<div class="bh-none" aria-busy="true">${skel(2, 'mini')}</div>`;
   else if ('failed' in o) body = failedHtml(o.failed, bot.id, 'out');
   // A failed run kept no output; only a run's output older than the ones kept is gone.
   else if (o.out === null) body = `<div class="bh-none">${esc(t(r.error ? 'none' : 'bot.runs.gone'))}</div>`;
@@ -332,7 +332,7 @@ function scriptHtml(bot: Bot): string {
 function scriptWait(bot: Bot, v: ScriptView | ScriptError | null | undefined): string | null {
   const failed = scriptOf.get(bot.id)?.error;
   if (failed) return failedHtml(failed, bot.id, 'script');
-  if (v === undefined) return '<div class="bh-none" aria-busy="true">…</div>';
+  if (v === undefined) return `<div class="bh-none" aria-busy="true">${skel(2, 'mini')}</div>`;
   if (v === null) return `<div class="bh-none">${esc(t('none'))}</div>`;
   if ('error' in v) return `<div class="bd-err" role="alert">${sym('s-alert')}<span>${esc(v.error)}</span></div>`;
   return null;
@@ -451,7 +451,7 @@ function filesHtml(bot: Bot, v: ScriptView, s: TabState): string {
     : '';
   const head = `<div class="bt-dh">${seg}<code class="bt-sha" data-tip="sha256 ${esc(v.sha256)}">sha256 ${esc(v.sha256.slice(0, 12))}</code>${vs}<span class="gap"></span>${iconBtn('bot-folder', 's-folder', t('bot.openFiles'), ` data-id="${esc(bot.id)}" data-v="files"`)}</div>`;
   let code: string;
-  if (old === 'loading') code = '<div class="bh-none" aria-busy="true">…</div>';
+  if (old === 'loading') code = `<div class="bh-none" aria-busy="true">${skel(2, 'mini')}</div>`;
   else if (old && 'failed' in old) code = failedHtml(old.failed, bot.id, 'ver');
   else if (old !== undefined) code = `<pre class="bc-diff">${diffHtml(old?.find((f) => f.name === cur.name)?.text ?? null, cur.text)}</pre>`;
   else code = `<pre class="bc-diff bt-code">${numbered(cur.text).map((l) => `<span><i>${l.n}</i>${esc(l.t) || ' '}</span>`).join('')}</pre>`;
@@ -476,7 +476,7 @@ function memoryHtml(bot: Bot): string {
   const err = x.error ? `<div class="bd-err" role="alert">${sym('s-alert')}<span>${esc(x.error)}</span></div>` : '';
   const e = load(memOf, bot.id, `${chars}|${at ?? ''}`, () => tryCall<string>('bot:memory', bot.id));
   const code = e.error ? failedHtml(e.error, bot.id, 'mem')
-    : e.v === undefined ? '<div class="bh-none" aria-busy="true">…</div>'
+    : e.v === undefined ? `<div class="bh-none" aria-busy="true">${skel(2, 'mini')}</div>`
       : e.v.trim() ? `<pre class="bc-diff bt-code">${numbered(e.v.replace(/\r\n/g, '\n').replace(/\n$/, '')).map((l) => `<span><i>${l.n}</i>${esc(l.t) || ' '}</span>`).join('')}</pre>`
         : `<div class="bh-none">${esc(t('none'))}</div>`;
   const box = `<section class="bt-box bt-filebox" aria-label="${esc(file)}"><div class="bt-dh"><b>${esc(file)}</b><span class="gap"></span>${iconBtn('bot-memory', 's-arrow', t('bot.openMemory'), ` data-id="${esc(file)}"`)}</div>${code}</section>`;

@@ -459,7 +459,7 @@ function drawRow() {
     m.hidden = busy;
   }
   const ok = row.querySelector<HTMLButtonElement>('.vok');
-  if (ok && ok.disabled !== busy) { ok.disabled = busy; ok.classList.toggle('spin', busy); ok.innerHTML = sym(busy ? 's-refresh' : 's-tick'); }
+  if (ok && ok.disabled !== busy) { ok.disabled = busy; ok.classList.toggle('spin', busy); ok.innerHTML = sym(busy ? 's-spin' : 's-tick'); }
   for (const b of row.querySelectorAll<HTMLElement>('.vx, .vok')) b.hidden = held;
 }
 

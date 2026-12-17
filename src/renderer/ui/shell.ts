@@ -4,7 +4,7 @@ import { outParts, SHELL_FOLDED, shellClock, shellRisky, shellTook, tailLines } 
 import { relayChoices, RELAY_DISPATCHER, RELAY_NONE, worktreePlace, type RelayWorker } from '../../shared/shellRelay';
 import { openTask } from '../../shared/currentTask';
 import type { ChatItem, ShellRun } from '../../shared/types';
-import { $, call, esc, S, sym, t, task, tryCall, ui, workerTask } from './core';
+import { $, call, esc, S, spinner, sym, t, task, tryCall, ui, workerTask } from './core';
 import { openPop, pop, type Opt } from './controls';
 import { copyBtnHtml } from './copy';
 
@@ -174,7 +174,7 @@ export function shellBlockHtml(c: ChatItem) {
   const at = [r.cwd, r.branch].filter(Boolean).join(' · ');
   // A saved script can be several lines: its name, then its first line here, all of it in the tooltip.
   const lines = r.cmd.split('\n');
-  const pill = r.running ? `<span class="pill" data-tone="accent"><i class="sh-spin" aria-hidden="true"></i>${t('shell.running')}</span>`
+  const pill = r.running ? `<span class="pill" data-tone="accent">${spinner()}${t('shell.running')}</span>`
     : r.stopped ? `<span class="pill">${t('shell.stopped')}</span>`
     : `<span class="pill" data-tone="${r.code === 0 ? 'success' : 'danger'}">${t('shell.exit', { n: r.code ?? '?' })}</span>`;
   const time = r.running ? `<time data-start="${esc(r.startedAt)}">${shellClock(Date.now() - Date.parse(r.startedAt))}</time>` : `<time>${shellTook(r.ms)}</time>`;

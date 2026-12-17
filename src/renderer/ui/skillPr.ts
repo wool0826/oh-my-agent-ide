@@ -2,7 +2,7 @@
 // Worker opens the PR that adds .claude/skills/<name>/SKILL.md (main: memory:skill; text: shared/skillPr.ts).
 import { defaultSkillName, repoLessons, skillName, skillPath, type Lesson } from '../../shared/skillPr';
 import { layerClose, layerOpen } from './layer';
-import { $, call, esc, t, toast, tryCall } from './core';
+import { $, call, esc, spinner, t, toast, tryCall } from './core';
 import { dlgHead, tile } from './popup';
 
 interface SkillPr { repo: string; lessons: Lesson[]; picked: Set<number>; name: string; busy: boolean }
@@ -45,7 +45,7 @@ const ready = (s: SkillPr) => !s.busy && !!skillName(s.name) && s.picked.size > 
 
 function footHtml(s: SkillPr) {
   return `<code class="skp">${esc(skillPath(skillName(s.name) || '…'))}</code>
-    <footer class="pp-ft dlg-btns pub-btns"><button type="button" class="btn" data-action="skill-close">${t('cancel')}</button><button type="button" class="btn btn-primary${s.busy ? ' busy' : ''}" data-action="skill-go"${ready(s) ? '' : ' disabled'}${s.busy ? ' aria-busy="true"' : ''}>${s.busy ? '<span class="sq-spin" aria-hidden="true"></span>' : ''}<span>${t('mem.skillGo')}</span></button></footer>`;
+    <footer class="pp-ft dlg-btns pub-btns"><button type="button" class="btn" data-action="skill-close">${t('cancel')}</button><button type="button" class="btn btn-primary${s.busy ? ' busy' : ''}" data-action="skill-go"${ready(s) ? '' : ' disabled'}${s.busy ? ' aria-busy="true"' : ''}>${s.busy ? spinner() : ''}<span>${t('mem.skillGo')}</span></button></footer>`;
 }
 
 function renderSkillPr() {

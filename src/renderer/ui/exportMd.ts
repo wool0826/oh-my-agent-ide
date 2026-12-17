@@ -2,7 +2,7 @@
 // the publish dialog with its parts, what was hidden and a preview. The text is written by shared/exportMd.ts; main
 // gathers the data, saves the file and publishes (main/exportMd.ts).
 import { EXPORT_DEFAULT, EXPORT_PARTS, exportCounts, exportFileName, exportMarkdown, previewLines, type ExportPart, type ExportSource, type ExportWords } from '../../shared/exportMd';
-import { $, call, esc, isMac, locale, sym, t, toast } from './core';
+import { $, call, esc, isMac, locale, spinner, sym, t, toast } from './core';
 import { dlgHead, mrow, tile } from './popup';
 import { layerClose, layerOpen } from './layer';
 
@@ -117,7 +117,7 @@ function footHtml(p: Publish) {
   const fail = p.state === 'failed' ? `<div class="pub-err" role="alert">${sym('s-alert')}<span>${esc(t('export.failed', { why: p.why ?? '' }))}</span></div>` : '';
   const go = p.state === 'failed'
     ? `<button type="button" class="btn btn-primary" data-action="export-go">${sym('s-refresh')}<span>${t('export.retry')}</span></button>`
-    : `<button type="button" class="btn btn-primary${p.state === 'busy' ? ' busy' : ''}" data-action="export-go"${p.state === 'busy' ? ' aria-busy="true" disabled' : ''}>${p.state === 'busy' ? '<span class="sq-spin" aria-hidden="true"></span>' : ''}<span>${t('export.go')}</span></button>`;
+    : `<button type="button" class="btn btn-primary${p.state === 'busy' ? ' busy' : ''}" data-action="export-go"${p.state === 'busy' ? ' aria-busy="true" disabled' : ''}>${p.state === 'busy' ? spinner() : ''}<span>${t('export.go')}</span></button>`;
   return `${fail}<footer class="pp-ft dlg-btns pub-btns"><button type="button" class="btn" data-action="export-close">${t('cancel')}</button>${go}</footer>`;
 }
 

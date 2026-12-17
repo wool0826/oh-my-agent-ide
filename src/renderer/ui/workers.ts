@@ -30,7 +30,7 @@ import { linkUrl, linkify, reportLinks, shortUrls } from '../../shared/linkify';
 import { openPop } from './controls';
 import { layerClose, layerOpen } from './layer';
 import { sentFiles, shotsOf } from './shotview';
-import { $, acctLabel, agoHtml, patchInto, revealView, scrollQuietly, base, call, errText, esc, finishedToday, hhmm, holdTop, ic, ide, inline, k, keepInputs, keepScroll, lang, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, threadView, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask } from './core';
+import { $, spinner, acctLabel, agoHtml, patchInto, revealView, scrollQuietly, base, call, errText, esc, finishedToday, hhmm, holdTop, ic, ide, inline, k, keepInputs, keepScroll, lang, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, threadView, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask } from './core';
 import { closeTab } from './xterm';
 import { go } from './history';
 import { dlgHead, tile } from './popup';
@@ -448,7 +448,7 @@ export function addDiffNote() {
 export function renderDiff(w: Worker, root = $('#ws-diff')) {
   const v = ui.diffs.get(w.id);
   if (v === undefined) { void loadDiff(w.id); }
-  if (v === undefined || v === 'loading') { root.innerHTML = `<div class="diff-state" role="status"><span class="sq-spin" aria-hidden="true"></span><span>${t('diff.loading')}</span></div>`; return; }
+  if (v === undefined || v === 'loading') { root.innerHTML = `<div class="diff-state" role="status">${spinner()}<span>${t('diff.loading')}</span></div>`; return; }
   if (v === null) { root.innerHTML = `<div class="empty-view"><span>${t('diff.noRepo')}</span></div>`; return; }
   if (v.error === 'missing') { root.innerHTML = `<div class="empty-view"><span>${t('diff.missing')}</span></div>`; return; }
   // Any other failure says so, with a way to ask again (L17); what went wrong is on the line's tooltip.

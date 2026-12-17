@@ -526,7 +526,7 @@ function usageFootHtml() {
   const opts = USAGE_INTERVALS.map((n) => ({ value: String(n), label: n ? t('usage.mins', { n }) : t('usage.byHand') }));
   // Off while the server asked to wait, and while a round runs (its arrow turns).
   const off = f.kind === 'paused' || f.kind === 'running';
-  const btn = `<button type="button" class="ubtn${f.kind === 'running' ? ' spin' : ''}" data-action="usage-refresh" data-focus="usage-refresh" data-tip="${esc(t('usage.refresh'))}" aria-label="${esc(t('usage.refresh'))}"${off ? ' disabled' : ''}><svg aria-hidden="true"><use href="#s-refresh"/></svg></button>`;
+  const btn = `<button type="button" class="ubtn${f.kind === 'running' ? ' spin' : ''}" data-action="usage-refresh" data-focus="usage-refresh" data-tip="${esc(t('usage.refresh'))}" aria-label="${esc(t('usage.refresh'))}"${off ? ' disabled' : ''}><svg aria-hidden="true"><use href="#${f.kind === 'running' ? 's-spin' : 's-refresh'}"/></svg></button>`;
   const bad = f.kind === 'failed' || (f.kind === 'ok' && !!f.failed);
   // Accounts that failed come first with their mark, then when the round was (T-0352): the line is never cut before them.
   const text = f.kind === 'ok' && f.failed

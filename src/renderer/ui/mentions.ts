@@ -64,7 +64,7 @@ function mentionList(box: Box, at: { start: number; query: string }, retry: () =
     hints: [[['↑', '↓'], 'cpop.move'], [['↵', 'Tab'], 'cpop.insert'], [['Esc'], 'close']],
     nav: 'list',
     tab: true,
-    status: st === 'indexing' ? { icon: 's-refresh', busy: true, text: t('mention.indexing', { n: (index?.count ?? 0).toLocaleString() }) }
+    status: st === 'indexing' ? { icon: 's-spin', busy: true, text: t('mention.indexing', { n: (index?.count ?? 0).toLocaleString() }) }
       : st === 'error' ? { icon: 's-alert', text: t('mention.indexErr'), retry } : undefined,
     pick: (row) => { const m = picks.get(row.id); if (m) pickMention(box, at, m); },
   };

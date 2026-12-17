@@ -483,6 +483,9 @@ export function ic(kind: string, glyph = kind) {
   return `<span class="ic k-${kind}" aria-hidden="true"><svg><use href="#g-${glyph}"/></svg></span>`;
 }
 
+/** The one spinner (C13): the sprite's arc, turning; it stops with reduced motion (--dur-spin is 0). */
+export const spinner = () => '<svg class="sym spinner" aria-hidden="true"><use href="#s-spin"/></svg>';
+
 /** Placeholder rows shown while a list is being read: grey bars where the rows will be. */
 export function skel(n: number, kind: 'mini' | 'file') {
   const row = kind === 'mini' ? '<div class="mini skel" aria-hidden="true"><i></i><i></i></div>' : '<div class="skel file" aria-hidden="true"><i></i></div>';
