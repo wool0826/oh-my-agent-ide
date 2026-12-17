@@ -30,3 +30,19 @@ Built from the plan the user approved in T-0432 (six PRs). These are the choices
 7. **`oma-mascot://<id>/<file>` serves only files a checked manifest names.**
    - Not the licence, not stray files, not a pack whose checks failed. The id `placeholder` is reserved for the
      built-in pack, which ships under `assets/mascot/placeholder/` and is copied to `dist/mascot/` by `build.mjs`.
+8. **The mascot hides while Settings is open.**
+   - Settings covers the sidebar where it lives; a change made there shows when Settings closes. Rejected: a live
+     preview inside Settings, which would need a second player.
+9. **No Sound row.**
+   - The plan left sounds and Rive out of this work; a switch for something that plays nothing would mislead. The
+     manifest keeps its `sounds` field so packs made now stay valid.
+10. **Clicking an alerting mascot scrolls to the decisions and never folds the sidebar.**
+    - It calls the rail's `jumpTo('dec')` with folding off: the rail button of the section already marked folds the
+      panel, which would hide the mascot the user just clicked.
+11. **The mood comes from the app state only; a one-shot's `then` does not override it.**
+    - After cheer, poke or yawn the mascot goes back to what the app state says (idle, work, alert, ...). A `then` that
+      held another state would disagree with the sidebar until the next update.
+12. **The first full state and every update touching tasks, workers, decisions, away, accounts, sleep or settings
+    refresh the mascot.**
+    - Other updates (chat lines, usage readings) cannot change its mood, so they cost nothing. A 60 s tick puts it to
+      sleep when nothing happens.

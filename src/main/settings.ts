@@ -26,6 +26,7 @@ import { WARN_DEFAULT, clampWarnAt } from '../shared/usageForecast';
 import { cleanPause } from '../shared/accountPause';
 import { cleanPace, type PaceSamples } from '../shared/usagePace';
 import { EDITOR_DEFAULT, cleanEditor, cleanEditorCmd, cleanTerminal, terminalsFor } from '../shared/openWith';
+import { BUILTIN_PACK, cleanMascotSettings } from '../shared/mascot';
 
 export interface StoredAccount {
   id: string;
@@ -126,6 +127,10 @@ export const DEFAULTS: SettingsView = {
   themeLight: 'light',
   themeDark: 'dark',
   customThemes: [],
+  mascot: false,
+  mascotPack: BUILTIN_PACK,
+  mascotSize: 'm',
+  mascotMotion: 'full',
   claudeRules: true,
   claudeMemory: true,
   claudeConnectors: true,
@@ -207,6 +212,7 @@ function fix(s: SettingsView) {
   s.awayRules = cleanAwayRules(s.awayRules);
   s.awayHours = cleanAwayHours(s.awayHours);
   s.customThemes = cleanCustomThemes(s.customThemes);
+  Object.assign(s, cleanMascotSettings(s));
   s.theme = cleanTheme(s.theme, s.customThemes.map((c) => c.id));
   s.themeLight = cleanSlot(s.themeLight, s.customThemes, 'light');
   s.themeDark = cleanSlot(s.themeDark, s.customThemes, 'dark');

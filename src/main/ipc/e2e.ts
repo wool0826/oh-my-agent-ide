@@ -25,10 +25,13 @@ import type { MemInput } from '../../shared/sysMem';
 export const e2eOpened: [string, string][] = [];
 /** With fake agents, how the next artifact publish ends (shared/exportMd.ts) and how long it takes. */
 export const e2ePublish: { why: 'login' | 'failed' | null; delay: number } = { why: null, delay: 0 };
+/** With fake agents, what the next mascot pack dialog picks instead of showing (T-0435). */
+export const e2eMascot: { pick: string | null } = { pick: null };
 
 /** Hooks for the end-to-end tests (test/e2e), which have no button for them; the window does not call them. */
 export function registerE2eIpc(awake: { readonly held: boolean }) {
   handle('diag:text', () => diagnostics());
+  handle('e2e:mascotPick', (file: string) => { e2eMascot.pick = String(file); });
   // The resource monitor (T-0390): the next fake reading, and one real reading of this computer.
   handle('e2e:resNext', () => resources.fakeFill(true));
   handle('e2e:resReal', () => resources.read());

@@ -1,0 +1,129 @@
+// End-to-end flows: the mascot (T-0435): its home under the sidebar, its mood from the app state, Settings and packs.
+// Each flow starts the built app on its own empty profile with fake agents. Run with `npm run e2e`.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { flow } from './harness.mjs';
+
+const MSC = '#msc-layer .msc';
+const shown = `[document.querySelector('${MSC}')].every((m) => !!m && !m.hidden && !m.classList.contains('out') && !m.inert)`;
+
+/** A pending question from the Dispatcher, so the mascot has something to alert about. */
+const ASKING = JSON.stringify({
+  version: 2, counters: { worker: 0, task: 0 }, tasks: [], chat: [], sealed: { chat: 0, tasks: 0 },
+  decisions: [{
+    id: 'D-1', source: 'dispatcher', workerId: null, taskId: null, title: 'Pick a name', detail: '', code: null,
+    options: [{ label: 'A' }, { label: 'B' }], questionKey: 'Pick a name', status: 'pending', answer: null,
+    createdAt: new Date().toISOString(), answeredAt: null,
+  }],
+});
+
+/** A copy of the built-in pack under another id, with `edit` applied to the folder. */
+function packDir(id, edit = () => {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-msc-'));
+  fs.cpSync(path.resolve('assets/mascot/placeholder'), dir, { recursive: true });
+  const m = JSON.parse(fs.readFileSync(path.join(dir, 'mascot.json'), 'utf8'));
+  fs.writeFileSync(path.join(dir, 'mascot.json'), JSON.stringify({ ...m, id, name: id }));
+  edit(dir);
+  return path.join(dir, 'mascot.json');
+}
+
+flow('the mascot is off at first; on, it stands under the sidebar\'s last section, clickable and covering nothing', {}, async (app) => {
+  assert.equal(await app.evaluate("document.querySelector('#msc-layer').children.length"), 0);
+  await app.evaluate("await window.ide.call('settings:save', { mascot: true }); return 1;");
+  await app.until(shown, 'the mascot shown');
+  const r = await app.evaluate(`const m = document.querySelector('${MSC}').getBoundingClientRect(), p = document.querySelector('.side-panel').getBoundingClientRect(), last = document.getElementById('side').lastElementChild?.getBoundingClientRect();
+    const hit = document.elementFromPoint(m.left + m.width / 2, m.top + m.height / 2);
+    return { inPanel: m.left >= p.left && m.right <= p.right && m.bottom <= p.bottom, belowLast: !last || m.top >= last.bottom, hit: !!hit?.closest('.msc'), h: Math.round(m.height) };`);
+  assert.deepEqual(r, { inPanel: true, belowLast: true, hit: true, h: 64 });
+  // The layer itself takes no clicks: the composer's send button is still what is under its centre.
+  assert.equal(await app.evaluate("const b = document.querySelector('#chat-form button[type=submit], #chat-form .send') ?? document.querySelector('#chat-input'); const r = b.getBoundingClientRect(); return !document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('#msc-layer');"), true);
+  // Nothing went into the sidebar.
+  assert.equal(await app.evaluate("document.querySelectorAll('#side .msc, .side-panel .msc').length"), 0);
+  // The sidebar growing with no state update (a section unfolded): no room left, so it leaves; back when it shrinks.
+  await app.evaluate("const x = document.createElement('section'); x.id = 'e2e-tall'; x.style.height = '2000px'; document.getElementById('side').append(x); return 1;");
+  await app.until(`!${shown}`, 'the mascot out with no room under the sections');
+  await app.evaluate("document.getElementById('e2e-tall').remove(); return 1;");
+  await app.until(shown, 'the mascot back');
+  // Size L, and off again.
+  await app.evaluate("await window.ide.call('settings:save', { mascotSize: 'l' }); return 1;");
+  await app.until(`document.querySelector('${MSC}')?.getBoundingClientRect().height === 96`, 'the mascot at 96 px');
+  await app.evaluate("await window.ide.call('settings:save', { mascot: false }); return 1;");
+  await app.until("document.querySelector('#msc-layer').children.length === 0", 'the mascot gone');
+});
+
+flow('the mascot leaves with the folded sidebar and comes back with it; Settings hide it too', { settings: { mascot: true } }, async (app) => {
+  await app.until(shown, 'the mascot shown');
+  await app.click('[data-action="side-toggle"]');
+  await app.until(`!${shown}`, 'the mascot out with the sidebar folded');
+  await app.click('[data-action="side-toggle"]');
+  await app.until(shown, 'the mascot back with the sidebar');
+  await app.click('.side-foot [data-action="open-settings"]');
+  await app.until(`!!document.getElementById('set-lang') && !${shown}`, 'the mascot out under Settings');
+});
+
+flow('a pending decision makes the mascot alert with its count; a click opens the decisions', { settings: { mascot: true }, files: { 'data/state.json': ASKING } }, async (app) => {
+  await app.until(shown, 'the mascot shown');
+  await app.until(`[document.querySelector('${MSC} .n')].every((n) => !!n && !n.hidden && n.textContent === '1')`, 'the badge with 1');
+  assert.match(await app.evaluate(`document.querySelector('${MSC}').getAttribute('aria-label')`), /1/);
+  // Scrolled away first: the click brings the decisions to the panel's top and does not fold the sidebar.
+  await app.evaluate("const s = document.getElementById('side'); s.scrollTop = s.scrollHeight; return 1;");
+  await app.evaluate(`document.querySelector('${MSC}').click(); return 1;`);
+  await app.until("const s = document.getElementById('side'), d = s.querySelector('[data-sec=\"dec\"]'); return !document.querySelector('.win').classList.contains('side-min') && Math.abs(s.scrollTop - Math.min(d.offsetTop, s.scrollHeight - s.clientHeight)) <= 1;", 'the decisions at the top, the sidebar open');
+  // Again: still open (the rail's button would fold it).
+  await app.evaluate(`document.querySelector('${MSC}').click(); return 1;`);
+  assert.equal(await app.evaluate("document.querySelector('.win').classList.contains('side-min')"), false);
+});
+
+flow('the mascot plays its frames, and none with reduced motion or at Still', { settings: { mascot: true } }, async (app) => {
+  await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  const anims = "document.getAnimations().filter((a) => a.effect?.target?.closest?.('#msc-layer')).length";
+  await app.until(shown, 'the mascot shown');
+  await app.until(`(${anims}) > 0`, 'the idle frames playing');
+  await app.evaluate("await window.ide.call('settings:save', { mascotMotion: 'still' }); return 1;");
+  await app.until(`(${anims}) === 0`, 'no animation at Still');
+  await app.evaluate("await window.ide.call('settings:save', { mascotMotion: 'full' }); return 1;");
+  await app.until(`(${anims}) > 0`, 'the frames again at Full');
+  await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await app.evaluate("await window.ide.call('settings:save', { mascotSize: 's' }); return 1;");
+  await app.until(`(${anims}) === 0 && document.querySelector('${MSC}')?.getBoundingClientRect().height === 48`, 'no animation with reduced motion');
+});
+
+flow('Settings import a pack, say why one is refused, switch to it and remove it', {}, async (app) => {
+  await app.evaluate("await window.ide.call('settings:save', { mascot: true }); return 1;");
+  await app.click('.side-foot [data-action="open-settings"]');
+  await app.until("!!document.getElementById('set-lang')", 'Settings open');
+  await app.evaluate("const b = document.createElement('button'); b.dataset.action = 'open-settings'; b.dataset.v = 'display'; document.body.append(b); b.click(); b.remove(); return 1;");
+  await app.until("!document.querySelector('.pane[data-pane=\"display\"]')?.hidden", 'the Display pane');
+  await app.until("!!document.querySelector('#msc-group [data-action=\"msc-import\"]')", 'the Packs list');
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#msc-group .tc-row')].map((r) => [r.dataset.id, r.classList.contains('on')]);"), [['placeholder', true]]);
+
+  const bad = packDir('nolicence', (dir) => fs.rmSync(path.join(dir, 'LICENSE.txt')));
+  await app.evaluate(`await window.ide.call('e2e:mascotPick', ${JSON.stringify(bad)}); document.querySelector('#msc-group [data-action="msc-import"]').click(); return 1;`);
+  await app.until("document.querySelector('#msc-group .msc-err')?.textContent.includes('LICENSE.txt missing')", 'the refusal said');
+
+  const good = packDir('moss');
+  await app.evaluate(`await window.ide.call('e2e:mascotPick', ${JSON.stringify(good)}); document.querySelector('#msc-group [data-action="msc-import"]').click(); return 1;`);
+  await app.until("document.querySelector('#msc-group .tc-row.on')?.dataset.id === 'moss' && !document.querySelector('#msc-group .msc-err')", 'the new pack picked');
+  assert.equal((await app.state()).settings.mascotPack, 'moss');
+
+  // The same id again asks before replacing it.
+  await app.evaluate(`await window.ide.call('e2e:mascotPick', ${JSON.stringify(good)}); document.querySelector('#msc-group [data-action="msc-import"]').click(); return 1;`);
+  await app.until("!!document.querySelector('#msc-exists [data-action=\"msc-replace\"]')", 'the replace question');
+  await app.click('#msc-exists [data-action="msc-replace"]');
+  await app.until("!document.querySelector('#msc-exists') && document.querySelector('#msc-group .tc-row.on')?.dataset.id === 'moss'", 'replaced');
+
+  await app.click('#msc-group .tc-row[data-id="moss"] [data-action="msc-del"]');
+  await app.until("!!document.querySelector('#msc-group [data-action=\"msc-del-yes\"]')", 'the remove confirmation');
+  await app.click('#msc-group [data-action="msc-del-yes"]');
+  await app.until("!document.querySelector('#msc-group .tc-row[data-id=\"moss\"]') && document.querySelector('#msc-group .tc-row.on')?.dataset.id === 'placeholder'", 'back on the built-in pack');
+  assert.equal((await app.state()).settings.mascotPack, 'placeholder');
+});
+
+flow('at 900 px the mascot keeps to the sidebar or leaves, and nothing scrolls sideways', { settings: { mascot: true } }, async (app) => {
+  await app.until(shown, 'the mascot shown');
+  await app.size(900, 700);
+  await app.until(`const m = document.querySelector('${MSC}'); if (!m) return false; if (m.classList.contains('out')) return true; const r = m.getBoundingClientRect(), p = document.querySelector('.side-panel').getBoundingClientRect(); return r.right <= p.right && r.left >= p.left;`, 'the mascot in the sidebar or out');
+  assert.equal(await app.evaluate('document.documentElement.scrollWidth <= innerWidth && document.querySelector("#win").scrollWidth <= document.querySelector("#win").clientWidth'), true);
+});

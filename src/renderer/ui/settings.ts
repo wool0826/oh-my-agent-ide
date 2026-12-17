@@ -9,6 +9,8 @@ import { normalizeQuickKey, quickKeyLabel } from '../../shared/quickKey';
 import { cleanSlot, cleanTheme } from '../../shared/theme';
 import { applyTheme, openThemePicker, pickThemeMode, themeRows } from './themes';
 import { customGroup, te, themeEditor } from './themeEdit';
+import { mascotGroups, readMascotForm } from './mascotSettings';
+import { syncMascot } from './mascot';
 import { typedTime } from '../../shared/notifyRules';
 import { focusSelector } from '../../shared/focusKey';
 import { midPath } from '../../shared/pathText';
@@ -470,7 +472,7 @@ export function settingsHtml() {
       ${themeRows(row, st)}
       ${row(t('set.font'), 'set-font', `<span class="combo"><input class="inp" id="set-font" value="${esc(st.fontFamily)}" placeholder="${t('set.fontSystem')}" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false"><button type="button" class="combo-btn" data-combo="set-font" tabindex="-1" aria-label="${t('set.font')}">${sym('s-updown')}</button></span>`)}
       ${row(t('set.fontSize'), 'set-fsize', `${iconBtn('font-reset', 's-undo', t('set.fontReset'))}${stepper('set-fsize', st.fontSize, FONT_SIZE_MIN, FONT_SIZE_MAX, t('set.fontSize'))}`)}`)}
-    <div class="fprev" aria-hidden="true"><span class="me">${t('set.preview1')}</span><span class="ai">${t('set.preview2')}</span></div>${customGroup(grp)}</div>${themeEditor()}`;
+    <div class="fprev" aria-hidden="true"><span class="me">${t('set.preview1')}</span><span class="ai">${t('set.preview2')}</span></div>${customGroup(grp)}${mascotGroups(row, grp, sw, segc, st)}</div>${themeEditor()}`;
 
   const alerts = `${grp(`
       ${row(t('set.osNoti'), 'set-noti', sw('set-noti', st.notifications))}
@@ -570,6 +572,7 @@ export function openSettings(pane?: Pane) {
   const keep = new Map<string, string | boolean>();
   if (ui.settingsShown) root.querySelectorAll<HTMLInputElement>('.spanes input').forEach((el) => { if (el.id && el.id !== 'acc-rename') keep.set(el.id, el.type === 'checkbox' ? el.checked : el.value); });
   layerOpen('settings');
+  syncMascot();
   const had = root.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
   const focusId = had?.id ?? '';
   // A choice in a segmented control has no id: its group and value find it again. A theme editor's control (a theme's
@@ -860,6 +863,7 @@ export function closeSettings() {
   document.body.classList.remove('modal');
   layerClose('settings');
   if (S) applyFont(S.settings.fontFamily, S.settings.fontSize);
+  syncMascot();
 }
 
 /** The company GitHub host keeps only the host name: no scheme, path or capitals. */
@@ -923,5 +927,6 @@ export function readSettingsForm() {
     artifactAutoReply: ($('#set-creply') as HTMLInputElement).checked,
     ...formEditor(),
     terminal: (($('#set-term') as HTMLInputElement | null)?.value ?? S!.settings.terminal) as SettingsView['terminal'],
+    ...readMascotForm(),
   };
 }

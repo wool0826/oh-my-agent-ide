@@ -1488,6 +1488,17 @@ body.swipe-drag, body.swipe-drag * { user-select: none; -webkit-user-select: non
 .mv.hot { color: var(--danger-text); font-weight: 600; }
 .acc-ctl { flex: none; display: flex; align-items: center; gap: var(--space-12); margin-left: auto; }
 .acc-more { position: relative; flex: none; }
+/* Mascot (T-0435, ui/mascot.ts). A layer that takes no clicks; only the mascot does. It moves by `translate` and its
+   frames by the image's `translate`, so neither lays out nor paints. */
+#msc-layer { position: fixed; inset: 0; z-index: var(--z-mascot); pointer-events: none; overflow: hidden; contain: layout style; }
+.msc { position: absolute; left: 0; top: 0; padding: 0; border: 0; background: none; pointer-events: auto; cursor: pointer; transition: opacity var(--dur-base) var(--ease-standard); }
+.msc.out { opacity: 0; pointer-events: none; }
+.msc.dim .msc-view { opacity: .6; }
+.msc-view { display: block; width: 100%; height: 100%; overflow: hidden; }
+.msc-view img { display: block; max-width: none; user-select: none; -webkit-user-drag: none; }
+.msc.px img { image-rendering: pixelated; }
+.msc .n { position: absolute; top: 0; right: 0; min-width: var(--space-8); height: var(--space-16); padding: 0 var(--space-4); border-radius: var(--radius-full); background: var(--state-ask); color: var(--text-on-ask); font-size: var(--fs-badge); line-height: var(--space-16); font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+
 /* Popups (design system, "Popups"). Two surface levels, declared once each; a component's own rule adds only its size
    and layout. Level 1: what opens beside its owner (menus, pickers, the find bar, toasts). Level 2: what takes the
    window (dialogs, the palette) over the scrim. Neither blurs what is behind it. */
