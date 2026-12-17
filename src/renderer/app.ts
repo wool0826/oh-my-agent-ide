@@ -208,6 +208,8 @@ export function setView(v: View) {
   if (v === 'memory') void loadMemory();
   syncResWant();
   renderAll(true);
+  // Over the chat or not: the mascot's band is only there.
+  syncMascot();
   // The focus left in the view just hidden (or on nothing) goes to the board's start card; one on the view tabs stays.
   // Again a frame later: the hidden view's control can still hold it at the first try.
   if (enter) {

@@ -46,3 +46,22 @@ Built from the plan the user approved in T-0432 (six PRs). These are the choices
     refresh the mascot.**
     - Other updates (chat lines, usage readings) cannot change its mood, so they cost nothing. A 60 s tick puts it to
       sleep when nothing happens.
+13. **Roaming is off by default; on, the mascot visits the band above the composer every 3–8 minutes for 30–60 seconds.**
+    - Chosen: a `mascotRoam` setting (Settings › Display, between Pack and Size); the visit times come from `roamVisit`.
+    - Why: the plan keeps the chat for reading; an opt-in visit is enough to make it feel alive.
+    - Rejected: living on the band all the time.
+14. **The band exists only on the Chat view; with no home (sidebar folded, short window) and roaming on, it stands there.**
+    - Chosen: home first, band on a visit or when there is no home; off when neither fits.
+    - Rejected: following the user to other views.
+15. **Between home and band it fades out and in; it never walks across the window.**
+    - Why: a walk over the thread would cross the text being read.
+16. **It keeps out of the way on the band.**
+    - Typing in the composer: see-through and click-through for 2 s.
+    - The pointer within 32 px of it with something clickable under it: the same for 0.8 s.
+    - The thread scrolling: out, placed again 600 ms after the scrolling stops.
+    - Its floor is 4 px above the composer (or the decision tray), and it keeps to the widest gap the messages and the
+      jump button leave. In the empty chat, the empty state's own items count, not its full-height box.
+17. **A click with nothing pending opens a status bubble: the sidebar's four counts, then Hide and Mascot settings.**
+    - Chosen: the shared popover (`openPop`); a count row jumps to its section without folding the sidebar
+      (follows decision 10); Hide saves `mascot: false`.
+    - Rejected: a custom speech-bubble element (another popup to keep accessible).

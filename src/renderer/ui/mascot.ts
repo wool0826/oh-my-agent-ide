@@ -3,10 +3,13 @@
 // with WAAPI `steps()` on `translate` (compositor only), and takes its mood from the app state (shared/mascot.ts).
 import type { AppState } from '../../shared/types';
 import { BUILTIN_PACK, MASCOT_SIZES, fallback, isNight, mascotEvents, mascotMood, mascotUrl, moodFacts, playFps, playsOnce, walks, type MascotAnim, type MascotManifest, type MascotMotion, type MascotState, type PackView } from '../../shared/mascot';
-import { clampX, homeFloor, walkMs, wander, type Floor } from '../../shared/mascotPath';
-import { S, call, t, ui } from './core';
+import { clampX, homeFloor, roamFloor, roamVisit, walkMs, wander, wantsBand, type Floor } from '../../shared/mascotPath';
+import type { SideSec } from '../../shared/sideRail';
+import { S, call, esc, t, ui } from './core';
+import { closePop, openPop, pop, type Opt } from './controls';
+import { openSettings } from './settings';
 import { still } from './motion';
-import { jumpTo } from './sidebar';
+import { jumpTo, sideCounts } from './sidebar';
 
 /** How often the mood is looked at again with no state update (to fall asleep when nothing happens). */
 const TICK = 60_000;
@@ -47,6 +50,13 @@ const m = {
   asked: 0,
   /** A place() waiting for the next frame. */
   placeF: 0,
+  /** Where it stands: its home in the sidebar or the band above the composer. */
+  at: null as 'home' | 'band' | null,
+  /** On one of its visits to the chat (roaming on), and the timer of the next start or end. */
+  visiting: false,
+  visitT: 0,
+  shyT: 0,
+  scrollT: 0,
 };
 
 /* ---------- Packs ---------- */
@@ -121,6 +131,7 @@ function build(p: PackView & { manifest: MascotManifest }) {
   el.addEventListener('click', poked);
   m.built = key;
   m.shown = '';
+  m.at = null;
   m.x = Number.NaN;
   return true;
 }
@@ -134,11 +145,15 @@ function remove() {
   m.el = m.view = m.img = m.badge = null;
   m.built = m.shown = '';
   m.floor = null;
+  m.at = null;
   m.x = Number.NaN;
 }
 
 /** Timers and animations off: hidden window, hidden mascot or a new element. */
 function stopMotion() {
+  clearTimeout(m.visitT);
+  m.visitT = 0;
+  m.visiting = false;
   clearTimeout(m.wanderT);
   clearTimeout(m.onceT);
   m.wanderT = 0;
@@ -147,6 +162,9 @@ function stopMotion() {
   m.frames = null;
   m.once = m.next = null;
   m.shown = '';
+  clearTimeout(m.shyT);
+  clearTimeout(m.scrollT);
+  m.el?.classList.remove('shy');
 }
 
 /** Stops a walk where it is now. */
@@ -242,14 +260,31 @@ function onceDone() {
 /** The floor under the sidebar's last section, read again on a resize, a state update or the sidebar changing. */
 function place() {
   const p = pack();
-  if (!p || !m.el || m.folding) return;
+  const el = m.el;
+  if (!p || !el || m.folding) return;
   const win = document.querySelector('.win');
   const panel = document.querySelector<HTMLElement>('.side-panel');
   const side = document.getElementById('side');
   const g = geometry(p.manifest);
+  const size = Math.max(g.w, g.h);
   const r = panel?.getBoundingClientRect();
   const last = side?.lastElementChild?.getBoundingClientRect();
-  const f = r && r.width > 0 && !win?.classList.contains('side-min') ? homeFloor(r, last ? last.bottom : r.top, Math.max(g.w, g.h)) : null;
+  const home = r && r.width > 0 && !win?.classList.contains('side-min') ? homeFloor(r, last ? last.bottom : r.top, size) : null;
+  // The chat on a visit, or when there is no home (the sidebar folded, a short window) and roaming is on.
+  const band = wantsBand(!!S?.settings.mascotRoam, m.visiting, !!home) ? bandFloor(size, g.h - g.ay) : null;
+  const f = band ?? home;
+  const where = band ? 'band' : home ? 'home' : null;
+  // From one place to the other it does not walk across the window: out, then in at the new place.
+  if (m.at && where && m.at !== where && !el.classList.contains('out')) {
+    halt();
+    fade(true);
+    m.folding = true;
+    clearTimeout(m.hideT);
+    m.hideT = window.setTimeout(() => { m.folding = false; m.at = null; soon(); }, FADE);
+    return;
+  }
+  m.at = where;
+  el.classList.toggle('on-band', where === 'band');
   const same = f && m.floor && f.y === m.floor.y && f.left === m.floor.left && f.right === m.floor.right;
   if (same) {
     fade(false);
@@ -262,9 +297,63 @@ function place() {
   if (walked) play();
   if (!f) { fade(true); return; }
   m.x = Number.isFinite(m.x) ? clampX(f, m.x) : (f.left + f.right) / 2;
-  m.el.style.translate = at(m.x);
+  el.style.translate = at(m.x);
   fade(false);
   schedule();
+}
+
+/**
+ * The floor above the composer (its top, so the decision tray's when it is open), in the widest gap the thread's
+ * messages and the jump button leave in the band; null when there is none or the chat is not shown.
+ */
+function bandFloor(size: number, below: number): Floor | null {
+  const thread = document.getElementById('chat-thread');
+  const form = document.getElementById('chat-form');
+  if (ui.view !== 'chat' || !thread || !form) return null;
+  const t = thread.getBoundingClientRect();
+  const f = form.getBoundingClientRect();
+  if (!t.width || !f.width) return null;
+  const top = f.top - 4 - size;
+  const blocks: DOMRect[] = [];
+  // From the newest message up, until one ends above the band.
+  for (let c = thread.lastElementChild; c; c = c.previousElementSibling) {
+    if (c.classList.contains('jump')) {
+      const b = c.querySelector('.jump-btn');
+      if (b && !(c as HTMLElement).hidden) blocks.push(b.getBoundingClientRect());
+      continue;
+    }
+    // The empty chat's box fills the thread; what it shows (icon, title, starts) is what must stay clear.
+    if (c.classList.contains('empty-view')) {
+      for (const x of c.children) blocks.push(x.getBoundingClientRect());
+      continue;
+    }
+    const cr = c.getBoundingClientRect();
+    if (cr.bottom < top) break;
+    blocks.push(cr);
+  }
+  return roamFloor({ left: t.left, right: t.right }, f.top, blocks, size, below);
+}
+
+/** See-through and click-through for a while (typing below it, the pointer coming at something under it). */
+function shy(ms: number) {
+  const el = m.el;
+  if (!el || m.at !== 'band') return;
+  el.classList.add('shy');
+  clearTimeout(m.shyT);
+  m.shyT = window.setTimeout(() => el.classList.remove('shy'), ms);
+}
+
+/** The next visit to the chat (roaming on): in 3–8 minutes, for 30–60 seconds. */
+function planVisit() {
+  clearTimeout(m.visitT);
+  m.visitT = 0;
+  if (!S?.settings.mascotRoam || document.hidden) { m.visiting = false; return; }
+  const v = roamVisit(Math.random);
+  m.visitT = window.setTimeout(() => {
+    m.visiting = true;
+    soon();
+    m.visitT = window.setTimeout(() => { m.visiting = false; soon(); planVisit(); }, v.forMs);
+  }, v.inMs);
 }
 
 /** Out (opacity 0, no clicks) or back in. */
@@ -273,6 +362,10 @@ function fade(out: boolean) {
   if (!el) return;
   el.classList.toggle('out', out);
   el.inert = out;
+  if (!out) return;
+  // Gone: no see-through left on for its return, and no bubble left pointing at nothing.
+  el.classList.remove('shy');
+  if (pop.owner === el) closePop();
 }
 
 function schedule() {
@@ -287,6 +380,8 @@ function stroll(to: number) {
   const p = pack();
   const el = m.el;
   if (!p || !el || !m.floor) return;
+  // The bubble stays put while it is open.
+  if (pop.owner === el) { schedule(); return; }
   const free = m.mood === 'idle' && !m.once && !m.walking;
   if (free && isNight(new Date()) && Math.random() < 0.3) playOnce('yawn');
   else if (free && walks(motion()) && document.hasFocus() && playable(p.manifest, 'walk') && Math.abs(to - m.x) >= 1) {
@@ -338,6 +433,28 @@ function poked() {
   m.seenAt = Date.now();
   playOnce('poke');
   moodNow();
+  bubble();
+}
+
+/** The status bubble: the sidebar's counts, each a jump to its section, then Hide and the Settings. */
+function bubble() {
+  const el = m.el;
+  if (!el) return;
+  if (pop.owner === el) { closePop(); return; }
+  const n = (sec: SideSec) => esc(String(sideCounts[sec] ?? 0));
+  const items: Opt[] = [
+    { value: 'dec', label: t('side.decisions'), html: n('dec') },
+    { value: 'run', label: t('side.running'), html: n('run') },
+    { value: 'queue', label: t('side.queue'), html: n('queue') },
+    { value: 'done', label: t('side.doneToday'), html: n('done') },
+    { value: 'hide', label: t('mascot.hide'), icon: 's-x', sep: true },
+    { value: 'settings', label: t('mascot.settings'), icon: 's-gear' },
+  ];
+  openPop(el, items, '', (v) => {
+    if (v === 'hide') void call('settings:save', { mascot: false });
+    else if (v === 'settings') openSettings('display');
+    else jumpTo(v as SideSec, false);
+  }, 200);
 }
 
 /** Whether it shows at all: on, Settings closed, the window seen. */
@@ -355,6 +472,7 @@ export function syncMascot(next?: AppState) {
   const p = pack();
   if (!p || !build(p)) return;
   if (!wanted()) { stopMotion(); fade(true); return; }
+  if (!S.settings.mascotRoam) { clearTimeout(m.visitT); m.visitT = 0; m.visiting = false; } else if (!m.visitT && !m.visiting) planVisit();
   moodNow();
   play();
   place();
@@ -377,6 +495,31 @@ export function bindMascot() {
     if (document.hidden) { stopMotion(); clearInterval(m.tickT); m.tickT = 0; } else { start(); syncMascot(); }
   });
   addEventListener('resize', soon);
+  // For the e2e flows (test/e2e/mascot.e2e.mjs): a visit starts and ends now instead of minutes away.
+  addEventListener('oma-mascot-visit', (e) => { m.visiting = !!(e as CustomEvent<boolean>).detail; soon(); });
+  // On the band: see-through while the user types below it or the pointer comes at something clickable under it;
+  // out while the thread scrolls, placed again when it stops (the gaps moved).
+  addEventListener('keydown', (e) => { if ((e.target as Element | null)?.closest?.('#chat-form')) shy(2000); }, { capture: true, passive: true });
+  addEventListener('pointermove', (e) => {
+    if (m.at !== 'band' || !m.el || m.el.classList.contains('out')) return;
+    const b = m.el.getBoundingClientRect();
+    const dx = Math.max(b.left - e.clientX, 0, e.clientX - b.right), dy = Math.max(b.top - e.clientY, 0, e.clientY - b.bottom);
+    if (Math.hypot(dx, dy) > 32) return;
+    const under = document.elementsFromPoint(e.clientX, e.clientY).find((x) => !x.closest('#msc-layer'));
+    if (under?.closest('a, button, input, textarea, select, [data-action], [role="button"], [tabindex]:not([tabindex="-1"])')) shy(800);
+  }, { passive: true });
+  const thread = document.getElementById('chat-thread');
+  if (thread) {
+    thread.addEventListener('scroll', () => {
+      if (m.at !== 'band' || !m.el) return;
+      fade(true);
+      clearTimeout(m.scrollT);
+      m.scrollT = window.setTimeout(() => { m.floor = null; soon(); }, 600);
+    }, { passive: true });
+    // A message added or the tray opening changes the gaps without a state update the mascot listens to.
+    new MutationObserver(() => { if (m.at === 'band') soon(); }).observe(thread, { childList: true });
+  }
+
   const win = document.querySelector('.win');
   if (win) {
     // The sidebar folding: out at once, placed again when the panel's transition ends (it never moves with it).
@@ -397,6 +540,8 @@ export function bindMascot() {
   const sizes = new ResizeObserver(soon);
   const panel = document.querySelector('.side-panel');
   if (panel) sizes.observe(panel);
+  const form = document.getElementById('chat-form');
+  if (form) sizes.observe(form);
   const side = document.getElementById('side');
   if (side) {
     const watch = () => { for (const c of side.children) sizes.observe(c); };
