@@ -22,7 +22,7 @@ npm run e2e         # builds, then drives the real window with fake agents (no a
 ```
 
 Run the one unit test you changed first:
-`npx esbuild test/<name>.test.ts --bundle --platform=node --format=esm --outfile=dist/test/<name>.test.mjs && node --test dist/test/<name>.test.mjs`
+`npx esbuild test/<name>.test.ts --bundle --platform=node --format=esm --outfile=dist/test/<name>.test.mjs && node --test --import ./test/setup.mjs dist/test/<name>.test.mjs`
 (add `--alias:electron=./test/stubs/electron.ts` when the code imports `electron`).
 
 ## Design

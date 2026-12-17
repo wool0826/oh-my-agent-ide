@@ -1,12 +1,17 @@
+import os from 'node:os';
 import path from 'node:path';
 import { loadSettings } from './settings';
 import { ensureDir } from './util';
+import { HOME_DIR, testHomeError } from '../shared/testHome';
 
 let runningHome: string | null = null;
 
 /** Layout under the IDE home. The home is read once per launch, so a new one in settings waits for a restart. */
 export function paths() {
   const home = (runningHome ??= loadSettings().home);
+  // Under the test runner the real home is off limits (T-0415): fail the test loudly rather than write into it.
+  const err = testHomeError(path.resolve(home), path.join(os.homedir(), HOME_DIR), !!process.env.NODE_TEST_CONTEXT, process.platform !== 'linux');
+  if (err) { runningHome = null; process.exitCode = 1; console.error(err); throw new Error(err); }
   return {
     home,
     repos: path.join(home, 'repos'),
