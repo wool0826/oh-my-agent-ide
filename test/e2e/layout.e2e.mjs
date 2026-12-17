@@ -551,3 +551,15 @@ flow('every sidebar section keeps 10px under its heading and 20px before the nex
   for (const x of m.head) assert.equal(x.split(' ')[1], '10', 'heading text to first card: ' + x);
   for (const x of m.between) assert.equal(x, 20, 'section to next heading');
 });
+
+flow('a sidebar heading\'s buttons stay whole at the top of the scroll area, and the resource chip\'s figures sit in its middle (T-0436)', {}, async (app) => {
+  await app.until("document.querySelector('#side h4 [data-action=\"bot-new\"]') && !document.getElementById('res-btn').hidden && document.querySelector('#res-btn b')?.textContent", 'New bot and the chip');
+  const m = await app.evaluate(`const box = (q) => document.querySelector(q).getBoundingClientRect();
+    const scroll = box('.side-scroll'), panel = box('.side-panel'), head = box('#side .side-sec h4');
+    const cut = [...document.querySelectorAll('#side .side-sec h4 button')].filter((b) => b.getClientRects().length && b.getBoundingClientRect().top < scroll.top).map((b) => b.dataset.action);
+    const chip = box('#res-btn'), rin = box('#res-btn .rin');
+    return { cut, head: Math.round(head.top - panel.top), above: rin.top - chip.top, below: chip.bottom - rin.bottom };`);
+  assert.deepEqual(m.cut, [], 'heading buttons above the scroll area\'s edge');
+  assert.equal(m.head, 10, 'the first heading where it was');
+  assert.ok(Math.abs(m.above - m.below) <= 0.5, `the chip's figures in its middle: ${m.above} above, ${m.below} below`);
+});
