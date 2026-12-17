@@ -4,7 +4,7 @@ import { type Key } from '../../shared/i18n';
 import { PAGE } from '../../shared/paging';
 import { budgetLabel, inDigest } from '../../shared/memoryBudget';
 import { repoLessons } from '../../shared/skillPr';
-import { $, ago, call, esc, hhmm, ic, moreBtn, pillTone, S, scrollQuietly, sym, t, toast, tryCall, ui } from './core';
+import { $, ago, call, esc, hhmm, ic, moreBtn, patchInto, pillTone, S, scrollQuietly, sym, t, toast, tryCall, ui } from './core';
 
 /** What the last sync with the remote did: "Synced, 2m, 3 in · 1 out", or the failure and the commits that wait. */
 export function memSyncDetail() {
@@ -22,15 +22,15 @@ export function renderMemSync() {
   if (pill) {
     const tn = m.state === 'ok' ? 'success' : m.state === 'error' ? 'warning' : m.state === 'syncing' ? 'accent' : '';
     const label = !m.remote ? t('mem.sync.off') : m.state === 'off' ? '' : t(`mem.sync.${m.state}` as Key);
-    pill.innerHTML = label ? `<span class="pill"${pillTone(tn)}${m.error ? ` data-tip="${esc(m.error)}" data-tip-kind="warn"` : ''}>${esc(detail ? `${label} · ${detail}` : label)}</span>` : '';
+    patchInto(pill, label ? `<span class="pill"${pillTone(tn)}${m.error ? ` data-tip="${esc(m.error)}" data-tip-kind="warn"` : ''}>${esc(detail ? `${label} · ${detail}` : label)}</span>` : '');
   }
   const row = document.getElementById('set-msync');
   if (!row) return;
   row.hidden = !m.remote || m.state === 'off';
-  if (row.hidden) { row.innerHTML = ''; return; }
+  if (row.hidden) { patchInto(row, ''); return; }
   const glyph = m.state === 'ok' ? sym('s-check', 'c-green') : m.state === 'error' ? sym('s-alert', 'c-orange') : ic('run');
   const busy = m.state === 'syncing';
-  row.innerHTML = `<div class="srow"><span class="msync${m.state === 'error' ? ' bad' : ''}">${glyph}<b>${t(`mem.sync.${m.state}` as Key)}</b><span>${esc(detail)}</span></span><button class="btn" data-action="mem-sync"${busy ? ' disabled' : ''}>${t(m.state === 'error' ? 'mem.sync.retry' : 'mem.sync.now')}</button></div>${m.error ? `<div class="msync-err">${esc(m.error)}</div>` : ''}`;
+  patchInto(row, `<div class="srow"><span class="msync${m.state === 'error' ? ' bad' : ''}">${glyph}<b>${t(`mem.sync.${m.state}` as Key)}</b><span>${esc(detail)}</span></span><button class="btn" data-action="mem-sync"${busy ? ' disabled' : ''}>${t(m.state === 'error' ? 'mem.sync.retry' : 'mem.sync.now')}</button></div>${m.error ? `<div class="msync-err">${esc(m.error)}</div>` : ''}`);
 }
 
 export async function loadMemory() {

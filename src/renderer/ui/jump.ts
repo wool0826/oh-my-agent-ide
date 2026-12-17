@@ -19,6 +19,8 @@ function boxOf(th: HTMLElement) {
   if (box) return box;
   box = document.createElement('div');
   box.className = 'jump';
+  // Kept at the thread's end by this module, not by the thread's draw (ui/patch.ts).
+  box.dataset.own = '';
   box.hidden = true;
   box.innerHTML = '<button type="button" class="jump-btn"><svg class="sym" aria-hidden="true"><use href="#s-up"/></svg><b class="count" aria-hidden="true"></b></button>';
   box.querySelector('button')!.addEventListener('click', () => {

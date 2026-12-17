@@ -3,7 +3,6 @@
 // drag (11B, ui/queue.ts); a done card runs its task again (4B, ui/rerun.ts). A narrow window shows one column.
 import { BOARD_COLS, boardDone, boardShown, boardStep, boardWaiting, boardWorking, endedAt, inLine, type BoardCol } from '../../shared/board';
 import { canStop } from '../../shared/canStop';
-import { keptKeys, restingHtml } from '../../shared/keyedList';
 import { decisionKind, type DecisionKind } from '../../shared/decisionView';
 import { type Key } from '../../shared/i18n';
 import { prsInReview } from '../../shared/prs';
@@ -14,7 +13,8 @@ import { shownStalled } from '../../shared/stall';
 import { askLine, workerState } from '../../shared/workerState';
 import type { Decision, Task, Worker } from '../../shared/types';
 import { CI_BADGE } from './chat';
-import { $, esc, ic, oneLine, prNum, S, sym, t, when, workerTask } from './core';
+import { $, agoHtml, esc, ic, oneLine, prNum, S, sym, t, workerTask } from './core';
+import { noteDrawn, patchElement, placeNodes } from './patch';
 import { afterQueueDrawn } from './queue';
 import { rerunActs } from './rerun';
 import { stepperHtml, stepState, stepsTip } from './sidebar';
@@ -35,8 +35,6 @@ const DOT = '<i aria-hidden="true">·</i>';
 
 /** The card the arrow keys start from and the ring is on, by its key ("col:id"); kept while the board is redrawn. */
 let current: string | null = null;
-/** The markup each card was drawn from, without its one-shot motions: a redraw keeps a card whose markup is the same. */
-const drawnHtml = new WeakMap<Element, string>();
 /** The steps the board drew last, by task: its own record, so the sidebar's draw does not take its "just done" (sidebar.ts). */
 const seenSteps = new Map<string, string>();
 /** The columns' frame (tabs, headings) as last drawn: drawn again only when it changes, as with the language. */
@@ -103,7 +101,7 @@ function prCard(x: Task): Card {
 function doneCard(x: Task): Card {
   const failed = x.status === 'failed';
   const end = endedAt(x);
-  const time = end ? `<span>${esc(when(end))}</span>` : '';
+  const time = end ? agoHtml(end, 'when') : '';
   const meta = failed ? `<span class="bad">${esc(t('task.failed'))}</span>${time ? `${DOT}${time}` : ''}` : time;
   return card('done', x.id, openTask(x), x.title, meta, { acts: rerunActs(x), ctx: ` data-ctx="result" data-task="${esc(x.id)}"` });
 }
@@ -180,15 +178,19 @@ function fromHtml(html: string): HTMLElement {
   return tpl.content.firstElementChild as HTMLElement;
 }
 
-/** A column's cards by key (shared/keyedList.ts): the same markup keeps its element, a moved card is moved, not redrawn. */
+/**
+ * A column's cards by key (ui/patch.ts): a card keeps its element, and only what changed in it is patched (its steps,
+ * its queue line), so its hover, tooltip and halo go on (F27 of T-0384). Moves are as few as can be: a moved card's
+ * motions start over (F28).
+ */
 function patchCards(box: HTMLElement, items: Card[], empty: string) {
   const old = new Map<string, HTMLElement>();
   for (const c of box.querySelectorAll<HTMLElement>(':scope > .bcard')) old.set(c.dataset.key ?? '', c);
-  const keep = keptKeys(new Map([...old].map(([k, c]) => [k, drawnHtml.get(c) ?? ''])), items.map((x) => ({ key: x.id, html: x.html })));
-  const want = items.map((x) => {
-    if (keep.has(x.id)) return old.get(x.id)!;
+  const want: Element[] = items.map((x) => {
+    const was = old.get(x.id);
+    if (was && patchElement(was, x.html)) return was;
     const n = fromHtml(x.html);
-    drawnHtml.set(n, restingHtml(x.html));
+    noteDrawn([n]);
     return n;
   });
   if (empty) {
@@ -197,7 +199,7 @@ function patchCards(box: HTMLElement, items: Card[], empty: string) {
   }
   const wanted = new Set<Element>(want);
   for (const c of [...box.children]) if (!wanted.has(c) && c.matches('.bcard, .bempty')) c.remove();
-  want.forEach((n, i) => { if (box.children[i] !== n) box.insertBefore(n, box.children[i] ?? null); });
+  placeNodes(box, want, null);
 }
 
 /** The ring on the current card, and one Tab stop: the current card, else the first one shown. */

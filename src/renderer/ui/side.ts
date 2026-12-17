@@ -4,7 +4,7 @@ import { CONTEXT_WINDOW } from '../../shared/context';
 import { lastAnswer, sideModel, sideReply, SIDE_EMPTY, type SideView } from '../../shared/side';
 import { openPop, pop } from './controls';
 import type { ModelList } from '../../shared/types';
-import { $, call, esc, isMac, k, lang, md, modelLabel, renderReply, ring, S, sym, t, toast, tryCall, ui } from './core';
+import { $, call, esc, isMac, k, lang, md, modelLabel, renderReply, ring, S, setThread, sym, t, toast, tryCall, ui } from './core';
 import { setTip } from './tip';
 import { dock, dockShows, onDock, setDock } from './dock';
 
@@ -16,6 +16,8 @@ export const sq = {
   model: null as string | null,
   repo: null as string | null,
   key: '',
+  /** The context meter as last drawn. */
+  meter: '',
 };
 
 const model = () => sq.view.model ?? sq.model ?? sideModel(ui.models.models);
@@ -161,14 +163,15 @@ export function renderSide() {
   const meta = `<div class="sq-m">Claude Code · ${pick('sq-model', modelLabel(model()), t('sq.modelAria', { model: modelLabel(model()) }))} · ${pick('sq-folder', where, t('sq.folderAria', { where }))}</div>`;
   const items = v.items.map((x) => (x.role === 'me' ? `<div class="bub me">${esc(x.text)}</div>`
     : x.role === 'ai' ? `<div class="bub wk md">${md(x.text)}</div>`
-      : `<div class="sq-err" role="alert">${sym('s-alert', 'c-red')}<span>${esc(x.text)}</span></div>`)).join('');
-  const busy = v.busy ? `<div class="sq-busy" role="status"><span class="sq-spin" aria-hidden="true"></span>${esc(v.status || t('sq.thinking'))}</div>` : '';
+      : `<div class="sq-err" role="alert">${sym('s-alert', 'c-red')}<span>${esc(x.text)}</span></div>`));
+  const busy = v.busy ? `<div class="sq-busy" role="status" data-key="busy"><span class="sq-spin" aria-hidden="true"></span>${esc(v.status || t('sq.thinking'))}</div>` : '';
   const acts = !v.busy && lastAnswer(v.items) ? `<div class="sq-a"><button type="button" class="btn btn-sm" data-action="sq-to-dispatcher">${t('sq.toDispatcher')}</button><button type="button" class="btn btn-sm" data-action="sq-memo">${t('sq.toMemo')}</button></div>` : '';
   const thread = $('#sq-thread');
   const atEnd = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 24;
-  thread.innerHTML = `${meta}${items}${busy}${acts}`;
-  if (atEnd || v.busy) thread.scrollTop = thread.scrollHeight;
+  // By piece, and following the end only when the reader is there: one reading up while the answer streams stays put (F14).
+  setThread(thread, [meta, ...items, busy, acts], atEnd, false);
   const ctx = v.contextTokens;
-  $('#sq-ctx').innerHTML = `${ring(ctx / CONTEXT_WINDOW).replace('class="ring"', '')}${k(ctx)} / ${k(CONTEXT_WINDOW)}`;
+  const meter = `${ring(ctx / CONTEXT_WINDOW).replace('class="ring"', '')}${k(ctx)} / ${k(CONTEXT_WINDOW)}`;
+  if (meter !== sq.meter) { $('#sq-ctx').innerHTML = meter; sq.meter = meter; }
   $('#sq-ctx').setAttribute('aria-label', t('sq.ctxAria', { n: k(ctx) }));
 }
