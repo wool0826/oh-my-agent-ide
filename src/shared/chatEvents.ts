@@ -7,7 +7,7 @@
 export type EvKind =
   // a task
   | 'started' | 'startFailed' | 'depClosed' | 'depEnded' | 'cancelled' | 'dropped' | 'followers' | 'queueCleared' | 'kept'
-  | 'failed' | 'planMissing' | 'picked' | 'stalled' | 'direct'
+  | 'failed' | 'planMissing' | 'picked' | 'stalled' | 'direct' | 'uiOverlap'
   // its PR
   | 'merged' | 'closed' | 'review' | 'ci' | 'conflict' | 'queueLeft'
   // messages
@@ -64,6 +64,7 @@ export const EV_KINDS: Record<EvKind, KindInfo> = {
   picked: { icon: 'check', tone: 'success' },
   stalled: { icon: 'clock', tone: 'warning' },
   direct: { icon: 'check', tone: 'success' },
+  uiOverlap: { icon: 'alert', tone: 'warning' },
   merged: { icon: 'merged', tone: 'review' },
   closed: { icon: 'closed', tone: '' },
   review: { icon: 'bubble', tone: 'review' },

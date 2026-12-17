@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { run } from './util';
+import { cssGroups, diffHunks, touchedGroups } from '../shared/uiOverlap';
 
 /** What a task branch holds, read from local refs only (a Worker's push updates origin/<branch> here too). */
 export interface BranchWork {
@@ -54,9 +55,9 @@ export async function inspectBranch(repoPath: string, worktree: string | null, d
 /**
  * The branch checked out in a worktree and the files it changes against where it left the default branch: committed,
  * uncommitted and untracked (not ignored), a rename as both its paths. `branch` is '' on a detached HEAD, and
- * `hintExists` says whether the branch `hint` exists locally. Null without a common base.
+ * `hintExists` says whether the branch `hint` exists locally, `base` is the common base. Null without one.
  */
-export async function changedFiles(worktree: string, defaultBranch: string, local = false, hint: string | null = null): Promise<{ branch: string; hintExists: boolean; files: string[] } | null> {
+export async function changedFiles(worktree: string, defaultBranch: string, local = false, hint: string | null = null): Promise<{ branch: string; hintExists: boolean; base: string; files: string[] } | null> {
   if (!fs.existsSync(path.join(worktree, '.git'))) return null;
   const branch = (await run('git', ['branch', '--show-current'], { cwd: worktree })).stdout.trim();
   const hintExists = !!hint && await hasRef(worktree, `refs/heads/${hint}`);
@@ -66,7 +67,32 @@ export async function changedFiles(worktree: string, defaultBranch: string, loca
   if (diff.code !== 0) return null;
   const untracked = await run('git', ['ls-files', '--others', '--exclude-standard', '-z'], { cwd: worktree });
   const files = new Set([...diff.stdout.split('\0'), ...untracked.stdout.split('\0')].filter(Boolean));
-  return { branch, hintExists, files: [...files].sort().slice(0, 1000) };
+  return { branch, hintExists, base: mb.stdout.trim(), files: [...files].sort().slice(0, 1000) };
+}
+
+/**
+ * The component groups (shared/uiOverlap.ts) each stylesheet changes in a worktree against `base`, uncommitted work
+ * included: the groups its changed lines fall in, on the base's side and on its own. A new file changes all of its own.
+ */
+export async function cssChanges(worktree: string, base: string, files: string[]): Promise<Record<string, string[]>> {
+  if (!files.length) return {};
+  const diff = await run('git', ['-c', 'core.quotePath=false', 'diff', '-U0', '--no-renames', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', base, '--', ...files], { cwd: worktree });
+  if (diff.code !== 0) return {};
+  const hunks = diffHunks(diff.stdout);
+  const out: Record<string, string[]> = {};
+  for (const f of files) {
+    const own = fs.existsSync(path.join(worktree, f)) ? fs.readFileSync(path.join(worktree, f), 'utf8') : null;
+    const h = hunks.get(f);
+    if (!h) {
+      // Untracked: not in the diff, all of it is new.
+      if (own !== null) out[f] = [...new Set(cssGroups(own).map((g) => g.name))].sort();
+      continue;
+    }
+    const before = h.old.length ? await run('git', ['show', `${base}:${f}`], { cwd: worktree }) : null;
+    const groups = new Set([...touchedGroups(own, h.new), ...touchedGroups(before?.code === 0 ? before.stdout : null, h.old)]);
+    if (groups.size) out[f] = [...groups].sort();
+  }
+  return out;
 }
 
 /** No uncommitted changes in the worktree (ignored files don't count), so removing it loses nothing. */

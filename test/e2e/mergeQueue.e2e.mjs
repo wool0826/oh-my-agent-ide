@@ -3,6 +3,7 @@
 // In the stand-in a merge leaves the repository's other open PRs behind their base, and `update-branch` gives a PR a
 // new head with the fields of its `afterUpdate` (see gh-stub.mjs).
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { flow, waitFor } from './harness.mjs';
@@ -183,4 +184,55 @@ flow('a PR failing only where main fails can merge; a new failure holds it; main
   await app.click('#wk-list .mq-pol [data-action="mq-unwaive"]');
   await app.until("!document.querySelector('#wk-list .mq')", 'the queue line gone with the waiver');
   assert.deepEqual((await app.evaluate("return (await window.ide.call('state')).mergePolicy")), []);
+});
+
+/**
+ * A branch in the test repository made beside the app: main plus `files`, and the repository's own screen check, a
+ * stand-in for `npm run e2e:visual` that fails with a picture of the board screen (as a real run leaves it).
+ */
+function visualBranch(app, name, files) {
+  const repo = path.join(app.dir, 'repos', 'demo');
+  const wt = path.join(app.dir, `wt-${name}`);
+  const git = (cwd, ...args) => execFileSync('git', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+  git(repo, 'worktree', 'add', '-q', '-b', name, wt, 'main');
+  const all = {
+    'package.json': JSON.stringify({ name: 'demo', scripts: { 'e2e:visual': 'node visual.js' } }),
+    'visual.js': "const fs = require('fs'); fs.mkdirSync('test-results/visual', { recursive: true }); fs.writeFileSync('test-results/visual/board-dark-actual.png', 'x'); process.exit(1);\n",
+    ...files,
+  };
+  for (const [f, text] of Object.entries(all)) { fs.mkdirSync(path.dirname(path.join(wt, f)), { recursive: true }); fs.writeFileSync(path.join(wt, f), text); }
+  git(wt, 'add', '-A');
+  git(wt, '-c', 'user.name=E2E', '-c', 'user.email=e2e@example.invalid', 'commit', '-q', '-m', name);
+  const sha = git(wt, 'rev-parse', 'HEAD').toString().trim();
+  git(repo, 'worktree', 'remove', '--force', wt);
+  return sha;
+}
+
+flow('a PR is compared on its base before it merges, and stops when a screen it does not change looks different', {
+  repos: ['demo'],
+  gh: {
+    prs: {
+      // Changes a stylesheet only, yet the board looks different: it stops.
+      [pr(1)]: open({ head: 'vis-1', files: ['src/app.css'] }),
+      // Changes the board's picture itself: the board differing is what it means.
+      [pr(2)]: open({ head: 'vis-2', files: ['src/app.css', 'test/e2e/visual/board-dark.png'] }),
+      // Nothing that moves the look: not compared.
+      [pr(3)]: open({ files: ['src/main/x.ts'] }),
+    },
+  },
+}, async (app) => {
+  // The queue checks the very commit GitHub names as the PR's head.
+  await app.ghPr(pr(1), { headOid: visualBranch(app, 'vis-1', { 'src/app.css': 'a { }\n' }) });
+  await app.ghPr(pr(2), { headOid: visualBranch(app, 'vis-2', { 'src/app.css': 'b { }\n', 'test/e2e/visual/board-dark.png': 'x' }) });
+  await queueAll(app, 3);
+  await app.until(mergedCount(2), 'the second and third PRs merged');
+  const q = (await app.evaluate("return (await window.ide.call('state')).mergeQueue")).find((e) => e.prUrl === pr(1));
+  assert.equal(q.left?.why, 'visual');
+  assert.equal(q.left?.detail, 'board');
+  assert.equal(app.gh().prs[pr(1)].state, 'OPEN');
+  assert.deepEqual(asked(app).filter((x) => x.startsWith('merge')), ['merge 2', 'merge 3']);
+  await app.until(`${ROWS}.some((r) => /#1 Change 1 demo · Left: other screens changed/.test(r))`, 'the reason on its row');
+  // Each check ran in a worktree of its own, removed after it.
+  const left = execFileSync('git', ['worktree', 'list'], { cwd: path.join(app.dir, 'repos', 'demo') }).toString();
+  assert.doesNotMatch(left, /oma-visual/);
 });
