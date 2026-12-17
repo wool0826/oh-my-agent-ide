@@ -451,16 +451,16 @@ flow('small controls take a click 24px across, chips and badges hold large text,
   await app.size(1280, 800);
   const ctl = (k, ax, html) => `<div data-k="${k}" data-ax="${ax}" style="position: relative; width: 72px; height: 48px; display: grid; place-items: center">${html}</div>`;
   await app.evaluate(FIXTURE([
-    ctl('H1 terminal tab close', 'xy', '<button class="tm-close" data-m></button>'),
+    ctl('H1 terminal tab close', 'xy', '<button class="btn btn-icon btn-mark btn-ghost tm-close" data-m></button>'),
     ctl('H2 shell pick', 'xy', '<button class="tm-ib tm-pick" data-m></button>'),
-    ctl('H3 terminal header button', 'xy', '<button class="tm-ib" data-m></button>'),
+    ctl('H3 terminal header button', 'xy', '<button class="btn btn-icon btn-ghost tm-ib" data-m></button>'),
     ctl('H4 dock hide', 'xy', '<button class="dock-ib" data-m></button>'),
-    ctl('H5 trigger chip x', 'xy', '<button class="achip-x" data-m></button>'),
+    ctl('H5 trigger chip x', 'xy', '<button class="btn btn-icon btn-mark btn-ghost achip-x" data-m></button>'),
     ctl('H6 shell ask', 'y', '<button class="sh-ask" data-m>Ask</button>'),
-    ctl('H7 side model', 'y', '<button class="sq-pick" data-m>Opus</button>'),
+    ctl('H7 side model', 'y', '<button class="dd-btn dd-sm sq-pick" data-m>Opus</button>'),
     ctl('H8 bookmark', 'xy', '<div style="position: relative; width: 40px; height: 24px"><button class="mcorner" data-m></button></div>'),
-    ctl('H9 bots header', 'xy', '<span class="bot-hacts"><button class="row-act" data-m></button></span>'),
-    ctl('H9 bots fold', 'xy', '<span class="bot-hacts"><button class="disc" data-m></button></span>'),
+    ctl('H9 bots header', 'xy', '<span class="bot-hacts"><button class="btn btn-icon btn-ghost row-act" data-m></button></span>'),
+    ctl('H9 bots fold', 'xy', '<span class="bot-hacts"><button class="btn btn-icon btn-ghost disc" data-m></button></span>'),
     ctl('H10 swatch', 'xy', '<button class="te-sw" data-m></button>'),
     ctl('H12 colour bar', 'y', '<div class="cp-bar" style="width: 60px" data-m></div>'),
     ctl('H13 retry', 'y', '<button class="cpop-retry" data-m>Retry</button>'),
@@ -537,6 +537,22 @@ flow('no icon in a button grows past 24px on any view or right sidebar tab (T-04
     seen[v] = await app.evaluate(big);
   }
   assert.deepEqual(Object.fromEntries(Object.entries(seen).filter(([, l]) => l.length)), {});
+});
+
+// Two control sizes by place (T-0433, shared/controlSize): 28 in a row, card or popup, 32 in a pane head, Settings or
+// a dialog foot, and a 20 mark inside a field or chip; a dropdown trigger in a row is 28 like its neighbours.
+flow('controls come in two sizes by place: 28 in a row or popup, 32 in a head or foot, 20 for a mark (T-0433)', {}, async (app) => {
+  const one = (id, html) => `<div><button type="button" id="${id}" ${html}</button></div>`;
+  await app.evaluate(FIXTURE([
+    one('c-row', 'class="btn btn-icon btn-ghost"><svg><use href="#s-x"/></svg>'),
+    one('c-head', 'class="btn btn-icon btn-lg"><svg><use href="#s-x"/></svg>'),
+    one('c-mark', 'class="btn btn-icon btn-mark btn-ghost"><svg><use href="#s-x"/></svg>'),
+    one('c-sm', 'class="btn btn-sm">Go'),
+    one('c-lg', 'class="btn btn-lg">Go'),
+    one('c-dd', 'class="dd-btn dd-sm"><span>Opus</span><svg><use href="#s-updown"/></svg>'),
+  ].join('')));
+  const size = await app.evaluate(`const o = {}; for (const b of document.querySelectorAll('#fx button')) { const r = b.getBoundingClientRect(); o[b.id] = b.id === 'c-sm' || b.id === 'c-lg' || b.id === 'c-dd' ? Math.round(r.height) : Math.round(r.width) + 'x' + Math.round(r.height); } return o;`);
+  assert.deepEqual(size, { 'c-row': '28x28', 'c-head': '32x32', 'c-mark': '20x20', 'c-sm': 28, 'c-lg': 32, 'c-dd': 28 });
 });
 
 flow('every sidebar section keeps 10px under its heading and 20px before the next one (T-0419)', { repos: ['demo'] }, async (app) => {
