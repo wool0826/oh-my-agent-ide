@@ -248,7 +248,7 @@ function tableBody(g: ResGroup, slot: string): string {
   const open = R.open.has(g.id);
   const exp = `<button type="button" class="btn btn-icon btn-sm btn-ghost mexp${open ? ' on' : ''}" data-action="res-expand" data-id="${id}" aria-expanded="${open}" aria-label="${esc(t('res.expand', { name: groupName(g) }))}" data-tip="${esc(t('res.procs'))}">${sym('s-chev')}</button>`;
   const act = g.kind === 'worker'
-    ? `<button type="button" class="row-act open" data-action="open-worker" data-id="${id}" aria-label="${esc(t('res.openWorker', { id: g.id }))}" data-tip="${esc(t('res.openWorker', { id: g.id }))}">${sym('s-open')}</button>`
+    ? `<button type="button" class="row-act open" data-action="open-worker" data-id="${id}" aria-label="${esc(t('res.openWorker', { id: g.id }))}" data-tip="${esc(t('res.openWorker', { id: g.id }))}">${sym('s-arrow')}</button>`
     : '';
   return `<tbody class="mgrp" data-id="${id}"><tr class="mg"><td>${exp}</td><td><span class="mn">${glyph(g)}<span class="rn"><b>${esc(groupName(g))}</b><small data-r="g-${id}-sub"></small></span></span></td><td class="num" data-r="g-${id}-cpu"></td><td class="num" data-r="g-${id}-mem"></td><td class="num" data-r="g-${id}-n"></td><td class="mtrend">${sparkSvg(`g-${id}-s`, slot)}</td><td class="macts">${act}</td></tr></tbody>`;
 }

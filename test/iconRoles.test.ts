@@ -7,7 +7,9 @@ import { ICON_ALIAS, VIEW_ICON } from '../src/shared/iconRoles';
 test('icon roles: the toolbar tabs draw the icon of their view', () => {
   const html = fs.readFileSync('src/renderer/index.html', 'utf8');
   const tabs = [...html.matchAll(/<button role="tab" data-v="([a-z]+)"[^>]*><svg class="sym vic" aria-hidden="true"><use href="#([a-z0-9-]+)"/g)];
-  assert.deepEqual(Object.fromEntries(tabs.map((m) => [m[1], m[2]])), VIEW_ICON);
+  // Monitor has no tab: it opens from the top bar's chip.
+  assert.deepEqual(tabs.map((m) => m[1]), ['chat', 'worker', 'bots', 'repo', 'memory', 'board']);
+  for (const m of tabs) assert.equal(m[2], VIEW_ICON[m[1] as keyof typeof VIEW_ICON], m[1]);
 });
 
 test('icon roles: every view icon and every alias target is a shape of its own', () => {
