@@ -9,6 +9,7 @@ import { nowIso, oneLine } from '../../util';
 import type { CodexApproval, CodexDecision } from '../codexSession';
 import { connectorToolLabel } from '../connectors';
 import { ALWAYS_ASK_PREFIX, alwaysAskRule, awayAct } from '../permissions';
+import { effectivePermit, permitPasses } from '../../../shared/ollamaPermit';
 import { summarizeTool } from '../session';
 import type { WorkerManager } from '../workers';
 import { permissionPurpose, permissionReason } from '../../../shared/askWhy';
@@ -159,8 +160,23 @@ export function permissionHandler(m: WorkerManager, w: Worker): CanUseTool {
     // Files the user attached may be read without asking.
     const rp = readPath(toolName, input);
     if (rp && isAttached(rp)) return { behavior: 'allow', updatedInput: input };
+    if (ollamaPasses(m, w, toolName, input)) return { behavior: 'allow', updatedInput: input };
     return askTool(m, w, toolName, input, opts);
   };
+}
+
+/**
+ * On an Ollama account, outside plan mode: the call goes ahead without a card under the task's permission choice, else
+ * its account's (T-0403, shared/ollamaPermit.ts). An always-ask rule and a kind of action locked while away still ask.
+ */
+export function ollamaPasses(m: WorkerManager, w: Worker, toolName: string, input: Record<string, unknown>): boolean {
+  const acc = accounts.get(w.accountId);
+  if (acc?.provider !== 'ollama' || lockedAway(w, toolName, input)) return false;
+  // AgentSession and FakeSession keep their mode in cfg (unset is auto); with no session to read it from, it asks.
+  const s = m.sessions.get(w.id) as { cfg?: { permissionMode?: string } } | undefined;
+  if (!s?.cfg || (s.cfg.permissionMode ?? 'auto') !== 'auto') return false;
+  const permit = effectivePermit(m.currentTask(w)?.ollamaPermit, acc.ollamaPermit);
+  return permitPasses(permit, toolName, input, !!alwaysAskRule(toolName, input, loadSettings().askOff));
 }
 
 /**

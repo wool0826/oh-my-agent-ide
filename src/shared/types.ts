@@ -20,6 +20,7 @@ export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 export const EFFORTS: Effort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
 
 import type { OllamaServer } from './ollama';
+import type { OllamaPermit } from './ollamaPermit';
 
 export type UsageWindow = { utilization: number | null; resetsAt: string | null };
 
@@ -68,6 +69,8 @@ export interface AccountView {
   pausedUntil: string | null;
   /** Ollama: the server and the models it offered at the last check (T-0365). */
   ollama?: OllamaServer | null;
+  /** Ollama: what its sessions run without a permission card (T-0403). */
+  ollamaPermit?: OllamaPermit;
 }
 
 export interface Repo {
@@ -198,6 +201,8 @@ export interface Task {
   planApproved?: boolean;
   /** The task of a bot set to Report only (T-0345, shared/readOnly.ts): its Worker may only read; kept as it was made. */
   readOnly?: true;
+  /** On an Ollama account: what its Worker runs without a permission card, in place of the account's setting (T-0403). */
+  ollamaPermit?: OllamaPermit;
   /** The plan as the user approved it; unset before T-0307 and on tasks without a plan. */
   plan?: ApprovedPlan | null;
   /** Skills the Worker is told to use (shared/skills.ts): the user's picks, the repository's defaults, the Dispatcher's. */

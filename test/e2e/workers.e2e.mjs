@@ -788,6 +788,40 @@ flow('the Changes tab marks files as seen, folds them, steps through them by key
     const s = await app.until(done, 'the task done');
     assert.deepEqual([s.workers[0].model, s.workers[0].accountId], ['qwen3-coder:30b', 'p']);
   });
+
+  // T-0403: on an Ollama server, the account's permission setting, or the task's own, lets calls through without a card.
+  const log = async (app, id) => JSON.stringify(await app.evaluate(`return await window.ide.call('worker:log', '${id}');`));
+  flow('an Ollama server set to safe commands runs tests without a card and still asks for anything else (T-0403)', { settings: { workerModel: 'qwen3-coder:30b', accounts: [ollama('p', 'Big box', ['qwen3-coder:30b'])].map((a) => ({ ...a, ollamaPermit: 'safe' })) } }, async (app) => {
+    await app.say('@fake task - Local job\n@@fake permission npm test\n@@fake permission rm -rf dist\n@@fake result Done.');
+    await app.until(`(document.querySelector('${DEC}')?.innerText ?? '').includes('rm -rf dist')`, 'the card for rm -rf only');
+    assert.equal(await app.evaluate(`return document.querySelectorAll('${DEC}').length;`), 1);
+    await app.click(answer('allow'));
+    const s = await app.until(done, 'the task done');
+    assert.equal(s.tasks[0].ollamaPermit, undefined);
+    const text = await log(app, s.workers[0].id);
+    assert.match(text, /Ran: npm test/);
+    assert.match(text, /Ran: rm -rf dist/);
+  });
+
+  flow('a task given permission all on an Ollama server asks nothing, and the same on Claude still asks (T-0403)', { settings: { workerModel: 'qwen3-coder:30b', accounts: [ollama('p', 'Big box', ['qwen3-coder:30b']), acc('a', 'TEAM-A', 10)] } }, async (app) => {
+    await app.say('@fake task - permission=all Local job\n@@fake permission rm -rf dist\n@@fake result Done.');
+    let s = await app.until(done, 'the Ollama task done without a card');
+    assert.deepEqual([s.tasks[0].ollamaPermit, s.workers[0].accountId], ['all', 'p']);
+    assert.match(await log(app, s.workers[0].id), /Ran: rm -rf dist/);
+    // The task's choice shows on its row in the Worker's inspector.
+    await app.click('#views button[data-v="worker"]');
+    await app.until("!!document.querySelector('#wk-list .wrow [data-action=\"select-worker\"]') || !!document.querySelector('#wk-ins .tli')", 'the Worker list or its inspector');
+    if (!(await app.evaluate("return !!document.querySelector('#wk-ins .tli');"))) await app.click('#wk-list .wrow [data-action="select-worker"]');
+    await app.until("[...document.querySelectorAll('#wk-ins .tli small')].some((x) => x.textContent.includes('Allow all'))", 'Allow all on the task row');
+    await app.click('#views button[data-v="chat"]');
+    // A Claude account ignores it: the card comes as before.
+    await app.evaluate("await window.ide.call('settings:save', { workerModel: 'claude-opus-5-5' }); return 1;");
+    await app.say('@fake task - permission=all Cloud job\n@@fake permission rm -rf dist\n@@fake result Done.');
+    await app.until(`(document.querySelector('${DEC}')?.innerText ?? '').includes('rm -rf dist')`, 'the card on the Claude account');
+    await app.click(answer('allow'));
+    s = await app.until("return (await window.ide.call('state')).tasks.every((x) => x.status === 'done') && (await window.ide.call('state'));", 'both tasks done');
+    assert.equal(s.workers.find((w) => w.id === s.tasks[1].workerId).accountId, 'a');
+  });
 }
 
 flow('the Worker tab pressed again in a Worker\'s conversation goes back to the Worker list (T-0369)', {}, async (app) => {

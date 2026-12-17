@@ -856,4 +856,29 @@ flow('Settings shows its thirteen panes and headings whole at the smallest windo
     await app.until("return [...document.querySelectorAll('.toast')].some((x) => x.textContent.includes('No answer from http://127.0.0.1:9'));", 'the error toast');
     assert.equal((await app.state()).accounts.length, 0);
   });
+
+  // T-0403: what an Ollama server's sessions run without a permission card is picked in its card's menu, and kept.
+  const server = { id: 'o', label: 'GPU box', kind: 'login', plan: 'team', provider: 'ollama', tokenEnc: '', paused: false, pausedUntil: null, ollama: { url: 'http://127.0.0.1:9', models: [{ id: 'qwen3-coder:30b', ctx: 131072 }], version: '0.40.21', checkedAt: new Date(Date.now() + 3_600_000).toISOString() } };
+  const card = "document.querySelector('.pane[data-pane=\"ollama\"] .acc-card')";
+  const pick = async (app, v) => {
+    await app.click(`.pane[data-pane="ollama"] .acc-card [data-action="acc-menu"]`);
+    await app.until("!!document.querySelector('.acc-card .menu [data-action=\"acc-permit\"]')", 'the permission choice in the menu');
+    await app.click(`.acc-card .menu [data-action="acc-permit"][data-v="${v}"]`);
+    await app.until(`window.ide.call('state').then((s) => s.accounts[0].ollamaPermit === '${v}')`, `the setting ${v}`);
+  };
+  flow('an Ollama server permission setting is picked in its card menu, shows on the card and is kept after a restart', { settings: { accounts: [server] } }, async (app) => {
+    assert.equal((await app.state()).accounts[0].ollamaPermit, 'ask');
+    await app.click('[data-action="open-settings"]');
+    await app.click('[data-action="pane"][data-id="ollama"]');
+    await app.until(`!!${card}?.offsetParent && !${card}.querySelector('.acc-permit')`, 'the card with the default (no pill)');
+    await pick(app, 'safe');
+    await app.until(`${card}?.querySelector('.acc-permit')?.textContent === 'Safe commands'`, 'the Safe commands pill');
+    await pick(app, 'all');
+    await app.until(`${card}?.querySelector('.acc-permit[data-tone="warning"]')?.textContent === 'Allow all'`, 'the Allow all warning pill');
+    // The menu shows the choice, and Allow all as a dangerous one.
+    await app.click(`.pane[data-pane="ollama"] .acc-card [data-action="acc-menu"]`);
+    assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('.acc-card .menu [data-action=\"acc-permit\"]')].map((r) => r.dataset.v + (r.getAttribute('aria-checked') === 'true' ? '*' : '') + (r.classList.contains('is-danger') ? '!' : ''));"), ['ask', 'safe', 'all*!']);
+    await app.restart();
+    assert.equal((await app.state()).accounts[0].ollamaPermit, 'all');
+  });
 }

@@ -87,6 +87,6 @@ test('accountPin: the account list shows an Ollama server with its models and la
     time: (ms) => new Date(ms).toISOString().slice(11, 16),
     now,
   });
-  assert.match(text, /- GPU box \(ollama\): on; last check failed: No answer; models: qwen3-coder:30b; Workers: none/);
+  assert.match(text, /- GPU box \(ollama\): on; last check failed: No answer; models: qwen3-coder:30b; permission: ask; Workers: none/);
   assert.match(text, /- qwen3-coder:30b: qwen3-coder:30b \(ollama, context 262k\)/);
 });

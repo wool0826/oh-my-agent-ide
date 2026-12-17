@@ -1247,6 +1247,7 @@ export async function act(el: HTMLElement, e: Event) {
     case 'acc-refresh': ui.accMenu = null; openSettings(); await call('usage:refresh'); break;
     case 'usage-refresh': await call('usage:refresh'); break;
     case 'acc-plan': ui.accMenu = null; openSettings(); await call('account:plan', id, el.dataset.v); break;
+    case 'acc-permit': ui.accMenu = null; openSettings(); await call('account:permit', id, el.dataset.v); break;
     case 'acc-resume-all': await call('account:resumeAll'); break;
     case 'acc-remove': ui.accMenu = null; ui.accRemove = id; openSettings(); break;
     case 'acc-remove-cancel': ui.accRemove = null; openSettings(); break;

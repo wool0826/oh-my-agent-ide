@@ -19,6 +19,7 @@ import { codexClient } from './codex/client';
 import { limitWindows, type CodexRateLimits } from '../shared/codexEvents';
 import { probeOllama } from './ollama';
 import { holdMs, normalizeOllamaUrl, ollamaEnv, type OllamaFault } from '../shared/ollama';
+import { cleanPermit, DEFAULT_PERMIT } from '../shared/ollamaPermit';
 
 const USAGE_URL = 'https://api.anthropic.com/api/oauth/usage';
 const MESSAGES_URL = 'https://api.anthropic.com/v1/messages';
@@ -63,7 +64,7 @@ class Accounts extends EventEmitter {
       usageUpdatedAt: a.usageUpdatedAt, usageSource: a.usageSource, pace: a.pace ?? null, usageBackoffUntil: a.usageBackoffUntil ?? null,
       limited: this.isLimited(a), limitedUntil: this.isLimited(a) ? a.limitedUntil : null, lastError: a.lastError,
       paused: isPaused(a), pausedUntil: pauseEnd(a) !== null ? a.pausedUntil : null,
-      ...(a.provider === 'ollama' ? { ollama: a.ollama ?? null } : {}),
+      ...(a.provider === 'ollama' ? { ollama: a.ollama ?? null, ollamaPermit: a.ollamaPermit ?? DEFAULT_PERMIT } : {}),
     }));
   }
 
@@ -316,6 +317,17 @@ class Accounts extends EventEmitter {
       this.armPause();
     }, Math.min(2 ** 31 - 1, Math.max(1_000, at - Date.now() + 1_000)));
     this.pauseTimer.unref();
+  }
+
+  /** What an Ollama account's sessions run without a card (T-0403); live sessions read it at their next call. */
+  setPermit(id: string, permit: unknown) {
+    const a = this.get(id);
+    const p = cleanPermit(permit);
+    if (!a || a.provider !== 'ollama' || !p) return;
+    a.ollamaPermit = p;
+    log.info('ollama permission', a.label, p);
+    saveSettings();
+    this.emit('changed');
   }
 
   setPlan(id: string, plan: AccountPlan) {

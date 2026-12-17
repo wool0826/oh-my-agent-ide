@@ -7,6 +7,7 @@ import { settingsFrom, stateText } from '../shared/backup';
 import type { AccountPlan, Provider, SettingsView, UsageWindow } from '../shared/types';
 import type { ModelLimits } from '../shared/modelLimit';
 import { cleanOllama, type OllamaServer } from '../shared/ollama';
+import { cleanPermit, type OllamaPermit } from '../shared/ollamaPermit';
 import { cleanAskOff } from '../shared/grants';
 import { AWAY_HOURS_DEFAULT, cleanAwayHours, cleanAwayRules } from '../shared/awayMode';
 import { cleanSlot, cleanTheme } from '../shared/theme';
@@ -57,6 +58,8 @@ export interface StoredAccount {
   pausedUntil: string | null;
   /** Ollama: the server's address and the models it offered at the last check (T-0365). Its API key is in tokenEnc. */
   ollama?: OllamaServer | null;
+  /** Ollama: what its sessions run without a permission card (T-0403, shared/ollamaPermit.ts); unset is `ask`. */
+  ollamaPermit?: OllamaPermit;
 }
 
 export interface Settings extends SettingsView {
@@ -222,6 +225,7 @@ function fix(s: SettingsView) {
 }
 
 function fixAccount(a: Partial<StoredAccount>): StoredAccount {
+  const permit = a.provider === 'ollama' ? cleanPermit(a.ollamaPermit) : null;
   return {
     id: a.id ?? uid(),
     label: a.label ?? 'Account',
@@ -244,6 +248,7 @@ function fixAccount(a: Partial<StoredAccount>): StoredAccount {
     // Saved before the switch existed, or an hour that has passed: on.
     ...cleanPause(a),
     ...(a.provider === 'ollama' ? { ollama: cleanOllama(a.ollama) } : {}),
+    ...(permit ? { ollamaPermit: permit } : {}),
   };
 }
 

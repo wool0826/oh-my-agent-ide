@@ -33,7 +33,7 @@ import { badge, editorsFound, loadEditors, terminalName } from './openWith';
 import { cleanVoiceBy, cleanVoiceLang, cleanVoiceMode } from '../../shared/voice';
 import { RELAY_WHEN, cleanRelayWhen } from '../../shared/shellRelay';
 import { loadVoicePane, voicePane } from './voiceSettings';
-import { ollamaKind, ollamaMeta, ollamaPane } from './ollama';
+import { ollamaKind, ollamaMeta, ollamaPane, ollamaPermitRows } from './ollama';
 import { PANES, cleanPane, groupsShown, navGroups } from '../../shared/settingsPanes';
 
 /** Apply the UI font and text size as CSS variables. Also used for the live preview in Settings. */
@@ -278,6 +278,7 @@ export function accountCard(a: AccountView, i: number) {
   const menu = ui.accMenu === a.id ? `<div class="menu" role="menu" aria-label="${t('acc.options')}">
       ${mrow({ label: t('acc.rename'), icon: 's-pencil', action: 'acc-rename', attrs: ` data-id="${a.id}"` })}
       ${oll ? mrow({ label: t('acc.ollamaTest'), icon: 's-bolt', action: 'acc-ollama-check', attrs: ` data-id="${a.id}"` }) : mrow({ label: t('acc.refresh'), icon: 's-refresh', action: 'acc-refresh' })}
+      ${oll ? `${MENU_SEP}${ollamaPermitRows(a)}` : ''}
       ${gpt || oll ? '' : `${MENU_SEP}<span class="menu-h">${t('acc.plan')}</span>
       ${PLAN_OPTS.map((o) => mrow({ label: o.label, badge: '<span class="mi"></span>', role: 'menuitemradio', checked: a.plan === o.value, action: 'acc-plan', attrs: ` data-id="${a.id}" data-v="${o.value}"` })).join('')}`}
       ${MENU_SEP}
