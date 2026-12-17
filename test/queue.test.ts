@@ -229,7 +229,7 @@ test('rerun: only a task that ended can run again', () => {
 });
 
 test('rerun: again keeps the request and its settings, without its Worker, PR or place', () => {
-  const x = task('T-9', { status: 'failed', prompt: 'Fix the window size', effort: 'high', planFirst: true, prUrl: 'https://github.com/o/r/pull/3', queueRank: 4, afterTaskId: 'T-2', bundle: 'b' });
+  const x = task('T-9', { status: 'failed', prompt: 'Fix the window size', effort: 'high', planFirst: true, prUrl: 'https://github.com/o/r/pull/3', queueRank: 4, afterTaskId: 'T-2' });
   assert.deepEqual(rerunInput(x, 'again', 'claude-opus-5-5'), {
     title: 'title T-9', prompt: 'Fix the window size', kind: 'code', repo: 'demo', model_id: 'claude-opus-5-5', effort: 'high', plan_first: true, rerun_of: 'T-9',
   });

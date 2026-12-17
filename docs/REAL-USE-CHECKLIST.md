@@ -1,6 +1,6 @@
 # Real-use checklist
 
-What the automated tests cannot reach, to be run by hand on the installed app with real accounts. The end-to-end tests (`npm run e2e`, decision 128) cover the app's own flows with fake agents: permissions and allowances, questions, plans, failures, slots, merging (one PR, all ready, a bundle in order), an automation fired by a merge, the palette and its search, "While you were away", issues, backups, the launch checks, the diagnostics report, the appearance setting, do-not-disturb hours and the quick message box's typing aids. Since task F2, `test/e2e/realuse.e2e.mjs` also runs the rest of the `e2e` rows: a slot given to the queue, a daily automation, review comments, checkpoints, the run command, refreshing the launch checks, files dropped on the quick message box and an allowance across a restart. Everything else here needs a real model, a real GitHub or Jira, the operating system, or a person.
+What the automated tests cannot reach, to be run by hand on the installed app with real accounts. The end-to-end tests (`npm run e2e`, decision 128) cover the app's own flows with fake agents: permissions and allowances, questions, plans, failures, slots, merging (one PR, all ready), an automation fired by a merge, the palette and its search, "While you were away", issues, backups, the launch checks, the diagnostics report, the appearance setting, do-not-disturb hours and the quick message box's typing aids. Since task F2, `test/e2e/realuse.e2e.mjs` also runs the rest of the `e2e` rows: a slot given to the queue, a daily automation, review comments, checkpoints, the run command, refreshing the launch checks, files dropped on the quick message box and an allowance across a restart. Everything else here needs a real model, a real GitHub or Jira, the operating system, or a person.
 
 Nothing in this file has been run yet. A result is written only by the person who ran that row, on that system, with the version they ran. A row that fails becomes an issue or a message to the Dispatcher.
 
@@ -24,13 +24,12 @@ A row is `e2e` when what it checks is the app's own path. When the expectation i
   - a CI workflow that runs on pull requests and can be made to fail on purpose (for example a test that reads a file the Worker can break),
   - no required review, or a second account to approve with,
   - squash merge allowed.
-  A second small repository for 2.6 (two repositories, one bundle).
-- **Company GitHub host** (2.7 only): a repository there that may receive a throwaway PR. Skip 2.7 if none is allowed.
+- **Company GitHub host** (2.6 only): a repository there that may receive a throwaway PR. Skip 2.6 if none is allowed.
 - **Accounts**:
   - two Claude accounts registered in the app (7.2 needs both; one is enough for everything else),
   - one ChatGPT account for 7.3 (skip the row if there is none),
   - a Jira site with one open issue assigned to you and an API token (Cloud or Data Center) for 6.x,
-  - `gh` signed in to github.com (and to the company host for 2.7),
+  - `gh` signed in to github.com (and to the company host for 2.6),
   - a Telegram account on a phone, for 10.x (a new bot is made in 10.1).
 - **Windows**: notifications on for the app, sound on, Narrator available (Win+Ctrl+Enter).
 - **Usage** (estimate, not measured): the half-day pass runs about 12 small Worker tasks (each a one-file change or a note) plus their Dispatcher turns and a few CI fix and review rounds. Expect roughly a third to a half of one account's five-hour window. 7.2 deliberately runs an account past 80% and is left to a normal working day.
@@ -55,13 +54,12 @@ The hands-on rows in run order. About four and a half hours of hands-on time; th
 | B6 | 6.3 | real | 15 min | | | | |
 | B7 | 4.3 | real | 5 min | | | | |
 | B8 | 5.4 | real | 20 min | | | | |
-| **C. Pull requests on GitHub** (≈90 min) | | | | | | | |
+| **C. Pull requests on GitHub** (≈70 min) | | | | | | | |
 | C1 | 2.1 | real | 10 min | | | | |
 | C2 | 2.3 | real | 20 min | | | | |
 | C3 | 2.4 | real | 15 min | | | | |
 | C4 | 2.2 | real | 15 min | | | | |
-| C5 | 2.6 | real | 20 min | | | | |
-| C6 | 2.7 | real | 15 min | | | | |
+| C5 | 2.6 | real | 15 min | | | | |
 | **D. Eyes and ears on Windows** (≈65 min) | | | | | | | |
 | D1 | 3.7 | win | 5 min | | | | |
 | D2 | 9.2 | win | 10 min | | | | |
@@ -111,8 +109,7 @@ The original 45 rows, the 6 Telegram rows and the side terminal's row (9.11) wit
 | 2.3 | Make CI fail on a PR. | The Worker gets the end of the failed log and pushes a fix, up to three times. | real | C2 |
 | 2.4 | Comment on a PR line in GitHub. | The Worker applies the comment and reports. | real | C3 |
 | 2.5 | Have two PRs ready at once. | "Merge 2" on the sidebar's heading puts both in the merge queue. The second takes the new base into its branch, waits for its checks and is merged; the queue shows at the top of the Worker list meanwhile. | e2e | `prs`: ""Merge N" merges every ready PR from the sidebar"; `mergeQueue`: "two PRs merge in order, the second on the base the first one left" |
-| 2.6 | Ask for a change that spans two repositories. | The Dispatcher makes one task per repository with the same bundle. The inbox shows them in order, and "Merge 2 in order" merges them in that order. | real | C5 (merge order: "a bundle across repositories is merged in the order its tasks were made") |
-| 2.7 | On the company GitHub host (Settings → Integrations). | 1.1 and 2.1 work there too. | real | C6 |
+| 2.6 | On the company GitHub host (Settings → Integrations). | 1.1 and 2.1 work there too. | real | C5 |
 
 ### 3. Working while you are away
 
@@ -290,13 +287,7 @@ For every hands-on row: what to do, what to look at, and what counts as pass. "T
 - Look at: the PR's mergeable state, the Worker's conversation, the PR's commits.
 - Pass: the Worker is told about the conflict, adds a merge commit of `main` into its branch with the conflict resolved, and pushes. No rebase, no force-push (the history keeps its old commits).
 
-**2.6 A bundle over two repositories** (real)
-1. Ask: "In both test repositories, add a VERSION file containing 0.0.1; the second one's README should mention it."
-2. When both PRs are ready, press "Merge 2 in order".
-- Look at: the inbox, the tasks' bundle label, merge times on GitHub.
-- Pass: two tasks with the same bundle, listed in order in the inbox; they merge in that order.
-
-**2.7 The company host** (real)
+**2.6 The company host** (real)
 1. Settings → Integrations: set the company GitHub host, make sure `gh auth status --hostname <host>` is signed in.
 2. Repeat 1.1 and 2.1 in the company repository.
 - Pass: as 1.1 and 2.1. Skip and note if no throwaway PR is allowed there.

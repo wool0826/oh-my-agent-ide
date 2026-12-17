@@ -108,7 +108,7 @@ function mergeQueueHtml() {
     const left = r.state === 'left';
     const state = r.state === 'left' ? t('mq.left', { why: r.why ? t(leftKey(r.why)) : '' }) : t(phaseKey(r.state));
     const name = `#${r.num} ${r.title}`;
-    const line = [r.repo ?? t('general'), state, r.group ?? ''].filter(Boolean).join(' · ');
+    const line = [r.repo ?? t('general'), state].join(' · ');
     const mark = left ? ic('err') : `<span class="q-pos" aria-hidden="true">${r.pos}</span>`;
     const act = (action: string, label: string, glyph: string) =>
       `<button class="btn btn-icon btn-sm clear-x always" data-action="${action}" data-id="${esc(r.taskId)}" data-tip="${esc(label)}" aria-label="${esc(`${label}: ${name}`)}"><svg><use href="#${glyph}"/></svg></button>`;

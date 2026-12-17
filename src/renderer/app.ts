@@ -9,7 +9,6 @@ import { reviewMessage } from '../shared/diffComment';
 import { MERGE_SENT_MS, readyToQueue } from '../shared/mergeQueue';
 import { issueMessage } from '../shared/issues';
 import { jiraMessage } from '../shared/jira';
-import { bundleMergeOrder, openBundles } from '../shared/bundle';
 import { normalizeQuickKey } from '../shared/quickKey';
 import { closeAction, closeKeyEffect, type CloseWhere } from '../shared/closeKey';
 import { ptyLabel } from '../shared/pty';
@@ -874,15 +873,6 @@ export async function act(el: HTMLElement, e: Event) {
       await sendMerge([id]);
       break;
     }
-    case 'bundle-merge': {
-      const b = openBundles(S!.tasks).find((x) => x.name === id);
-      if (!b || !b.ready) break;
-      const key = `b:${b.name}`;
-      if (ui.mergeAsk !== key) { askMerge(key); break; }
-      // In the order the tasks were made; once one leaves the queue, the later ones leave with it.
-      await sendMerge(bundleMergeOrder(b).map((x) => x.id));
-      break;
-    }
     case 'pr-merge-all': {
       if (ui.mergeAsk !== '*') { askMerge('*'); break; }
       // One after another, each on the base the one before it left (shared/mergeQueue.ts).
@@ -1664,7 +1654,7 @@ export function init() {
     if (step) { stepValue(step.dataset.for!, Number(step.dataset.step)); return; }
     if (pop.el && !pop.el.contains(tgt) && !pop.owner?.contains(tgt)) closePop();
     // A press anywhere but on the asking button takes a two-step ask back (C2).
-    if (!tgt.closest('.sure, [data-action="bundle-merge"]')) endSure();
+    if (!tgt.closest('.sure')) endSure();
     const el = tgt.closest<HTMLElement>('[data-action]');
     if (el) void act(el, e);
     if (!(e.target as HTMLElement).closest(`#ctxmenu, ${CTX_OWNERS}`) || el?.hasAttribute('data-close')) { $('#ctxmenu').hidden = true; menuGone(); }

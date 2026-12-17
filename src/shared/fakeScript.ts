@@ -36,7 +36,7 @@ export type FakeStep =
   /** Worker only: marks step n done (step_done). */
   | { do: 'step'; n: number }
   /** Dispatcher only: creates a task. `prompt` is the Worker's own script. */
-  | { do: 'task'; repo: string | null; title: string; prompt: string; bundle: string | null; skills?: string[]; account?: string; hold?: boolean; permission?: string; scope?: { target: string; change: string; keep: string } }
+  | { do: 'task'; repo: string | null; title: string; prompt: string; skills?: string[]; account?: string; hold?: boolean; permission?: string; scope?: { target: string; change: string; keep: string } }
   /** Lines of the turn's last message: what a real Worker reports with. */
   | { do: 'result'; text: string }
   | { do: 'pr'; url: string }
@@ -116,7 +116,7 @@ export function parseFakeScript(text: string): FakeStep[] {
       }
       case 'step': if (Number(arg) >= 1) out.push({ do: 'step', n: Math.floor(Number(arg)) }); break;
       case 'task': {
-        // "@fake task <repo or -> [bundle=<name>] [skills=<a,b>] [account=<name>] [hold=1] [permission=<ask|safe|all>] [scope=<target|change|keep>] <title>" ("_" for spaces in values)
+        // "@fake task <repo or -> [skills=<a,b>] [account=<name>] [hold=1] [permission=<ask|safe|all>] [scope=<target|change|keep>] <title>" ("_" for spaces in values)
         if (!head || !tail) break;
         let rest = tail;
         const opt = (k: string) => {
@@ -125,13 +125,12 @@ export function parseFakeScript(text: string): FakeStep[] {
           rest = m[2];
           return m[1];
         };
-        const bundle = opt('bundle');
         const skills = opt('skills');
         const account = opt('account');
         const hold = opt('hold');
         const permission = opt('permission');
         const sc = opt('scope')?.replace(/_/g, ' ').split('|');
-        task = { do: 'task', repo: head === '-' ? null : head, title: rest.trim(), prompt: '', bundle: bundle ? bundle.replace(/_/g, ' ') : null, ...(skills ? { skills: skills.split(',').filter(Boolean) } : {}), ...(account ? { account } : {}), ...(hold ? { hold: true } : {}), ...(permission ? { permission } : {}), ...(sc ? { scope: { target: sc[0] ?? '', change: sc[1] ?? '', keep: sc[2] ?? '' } } : {}) };
+        task = { do: 'task', repo: head === '-' ? null : head, title: rest.trim(), prompt: '', ...(skills ? { skills: skills.split(',').filter(Boolean) } : {}), ...(account ? { account } : {}), ...(hold ? { hold: true } : {}), ...(permission ? { permission } : {}), ...(sc ? { scope: { target: sc[0] ?? '', change: sc[1] ?? '', keep: sc[2] ?? '' } } : {}) };
         out.push(task);
         break;
       }

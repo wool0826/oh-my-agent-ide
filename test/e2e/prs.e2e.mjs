@@ -102,21 +102,6 @@ flow('Merge in a thread scrolled up asks in place, and once confirmed never read
   assert.ok(!labels.slice(1).includes('Merge'), `after the question the button never says Merge again: ${labels.join(' → ')}`);
 });
 
-flow('a bundle across repositories is merged in the order its tasks were made', { repos: ['api', 'web'] }, async (app) => {
-  const pr = (repo) => `https://github.com/o/${repo}/pull/1`;
-  const one = (repo, title) => `@fake task ${repo} bundle=rename_field ${title}\n@@fake write README.md # ${repo}\\nRenamed.\n@@fake commit Rename\n@@fake pr ${pr(repo)}\n@@fake result Renamed.`;
-  await app.say(`${one('api', 'Rename in the API')}\n${one('web', 'Rename in the web app')}`);
-  await app.until("return (await window.ide.call('state')).tasks.filter((x) => x.status === 'pr_open').length === 2;", 'both PRs open');
-  await app.evaluate("await window.ide.call('pr:check'); return 1;");
-  await app.until("!!document.querySelector('[data-action=\"bundle-merge\"]')", '"Merge 2 in order"');
-  assert.match(await app.evaluate("document.querySelector('[data-action=\"bundle-merge\"]').closest('.sect').innerText"), /Across repositories[\s\S]*rename field[\s\S]*api[\s\S]*web/);
-  await app.click('[data-action="bundle-merge"]');
-  await app.click('[data-action="bundle-merge"]');
-  await app.until("return (await window.ide.call('state')).tasks.every((x) => x.prState === 'MERGED');", 'both PRs merged');
-  const merges = app.gh().calls.filter((c) => c.startsWith('pr merge')).map((c) => c.replace(/ --match-head-commit \w+$/, ''));
-  assert.deepEqual(merges, [`pr merge ${pr('api')} --squash`, `pr merge ${pr('web')} --squash`]);
-});
-
 flow('"Merge N" merges every ready PR from the sidebar', { repos: ['demo'] }, async (app) => {
   const one = (n) => `@fake task demo Change ${n}\n@@fake write file${n}.txt ${n}\n@@fake commit Change ${n}\n@@fake pr https://github.com/o/demo/pull/${n}\n@@fake result Changed ${n}.`;
   await app.say(`${one(1)}\n${one(2)}`);

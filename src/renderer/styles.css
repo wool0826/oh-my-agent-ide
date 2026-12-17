@@ -2516,17 +2516,6 @@ a[data-action]:focus-visible { outline: var(--focus-outline); outline-offset: 1p
 .jira-msg { padding: var(--space-8) var(--space-12); font-size: var(--fs-caption); color: var(--text-secondary); }
 .jira-msg.err { color: var(--danger-text); }
 
-/* ---------- a request across repositories ---------- */
-.mini.bnd { gap: var(--space-2); }
-.mini.bnd b { display: flex; align-items: center; gap: var(--space-6); }
-.bnd-n { flex: none; min-width: 16px; height: 16px; padding: 0 var(--space-4); border-radius: var(--radius-full); background: var(--neutral-soft); color: var(--text-secondary); font-size: var(--fs-badge); font-weight: 600; line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; }
-.mini .bnd-f { display: flex; align-items: center; gap: var(--space-8); min-height: var(--control-sm); }
-.mini .bnd-f .gap { flex: 1; }
-.mini .bnd-f a { color: var(--text-link); cursor: pointer; }
-.mini .bnd-f a:hover { text-decoration: underline; }
-.mini .bnd-f .pill { font-style: normal; flex: none; }
-.mini.bnd-act { align-items: flex-end; }
-
 /* ---------- what was allowed for a task ---------- */
 .mini .grants { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-6); margin-top: var(--space-4); }
 .mini .grants em { font-style: normal; font-size: var(--fs-caption2); color: var(--text-tertiary); }
