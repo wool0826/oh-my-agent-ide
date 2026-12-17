@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { capsHtml, dlgHeadHtml, menuHeadHtml, menuRowHtml, popCloses, toastLife, toastSpot, TOAST_ACTION_MS, TOAST_MS } from '../src/shared/popup';
+import { capsHtml, dlgHeadHtml, menuHeadHtml, menuRowHtml, popCloses, SURE_MS, toastLife, toastSpot, TOAST_ACTION_MS, TOAST_MS } from '../src/shared/popup';
 
 test('popup: a shortcut is drawn as one cap per key', () => {
   assert.equal(capsHtml('Ctrl+Shift+E'), '<kbd class="kc"><b>Ctrl</b><b>Shift</b><b>E</b></kbd>');
@@ -55,6 +55,8 @@ test('popup: an error toast stays, one with an action lasts longer than a plain 
   assert.equal(toastLife(true, false), 0);
   assert.equal(toastLife(true, true), 0);
   assert.equal(toastLife(false, false), TOAST_MS);
+  // A two-step button waits as long as an Undo toast, on every screen (C2).
+  assert.equal(SURE_MS, TOAST_ACTION_MS);
   assert.equal(toastLife(false, true), TOAST_ACTION_MS);
   assert.ok(TOAST_ACTION_MS > TOAST_MS);
 });

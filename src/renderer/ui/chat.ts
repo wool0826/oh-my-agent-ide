@@ -50,6 +50,7 @@ import { jumpAfterDraw, jumpHasFocus } from './jump';
 import { setTip } from './tip';
 import { segc, syncSegs } from './settings';
 import { fold } from './motion';
+import { armSure, settleSure } from './sure';
 import { taskTone } from '../../shared/taskTone';
 import { tookText } from './workers';
 import { colsHtml, markPick, navItems, rove, slotHtml } from './panes';
@@ -1642,6 +1643,8 @@ export function memosHtml() {
 
 /** Which memo's Delete is asking "Delete it?" (null: none). Changed in place, so the button can animate. */
 export function askMemoDel(id: string | null) {
+  // The shared two-step ask (ui/sure.ts): it lapses, and Escape or a press elsewhere takes it back.
+  if (id) armSure(() => { if (ui.memoDel === id) askMemoDel(null); }); else settleSure();
   ui.memoDel = id;
   document.querySelectorAll<HTMLElement>('.mact.del').forEach((b) => {
     const on = b.dataset.id === id;
@@ -1653,6 +1656,7 @@ export function askMemoDel(id: string | null) {
 /** Delete a memo: its row closes up first, then it goes. */
 export async function removeMemo(id: string) {
   ui.memoDel = null;
+  settleSure();
   const row = document.querySelector<HTMLElement>(`.memo[data-memo="${CSS.escape(id)}"]`);
   if (row) await fold(row);
   try {

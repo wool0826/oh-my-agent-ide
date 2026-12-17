@@ -76,6 +76,8 @@ export function popCloses(e: PopEvent): boolean {
 
 export const TOAST_MS = 3000;
 export const TOAST_ACTION_MS = 6000;
+/** How long a two-step button waits for its second press (C2): as long as an Undo toast offers its undo. */
+export const SURE_MS = TOAST_ACTION_MS;
 
 /** How long a toast stays: an error until it is closed (0), one with an action longer than a plain one. */
 export function toastLife(err: boolean, action: boolean): number {

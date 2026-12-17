@@ -19,6 +19,7 @@ import type { TriggerChoice } from '../../shared/automations';
 import { clockText, fullClockText } from '../../shared/clockText';
 import type { Bot, BotRun } from '../../shared/types';
 import type { Key } from '../../shared/i18n';
+import { armSure, settleSure } from './sure';
 import { $, esc, locale, S, skel, sym, t, toast, tryCall, ui, switchHtml } from './core';
 import { diffHtml, trialHtml, type Trial } from './botCard';
 import { TRIG_ICON, triggerLabel } from './chat';
@@ -27,7 +28,6 @@ import { TRIG_ICON, triggerLabel } from './chat';
 export const RUNS_SHOWN = 100;
 
 /** How long a rollback asked once waits for its second press. */
-const SURE_MS = 6000;
 
 type RunView = 'diff' | 'out' | 'stderr';
 
@@ -36,7 +36,7 @@ interface TabState {
   /** A script's filter, or a trigger bot's (T-0343). */
   filter: RunFilter | TriggerFilter; run: string | null; view: RunView; file: string | null; compare: number | null; secret: string | null;
   /** The version a rollback was asked for once, and the versions list it was asked on: another list forgets it (T-0321). */
-  sure: number | null; sureOn?: string; sureTimer?: ReturnType<typeof setTimeout>;
+  sure: number | null; sureOn?: string;
   /** The last dry run, of the version it ran (T-0321). */
   trial?: Trial; trialV?: number;
 }
@@ -544,7 +544,8 @@ export function pickTab(v: string | undefined) {
 
 /** A rollback asked once is forgotten on another tab or bot (T-0321). */
 export function forgetSure() {
-  for (const s of state.values()) { s.sure = null; clearTimeout(s.sureTimer); }
+  for (const s of state.values()) s.sure = null;
+  settleSure();
 }
 
 export function setRunFilter(id: string, f: string | undefined) {
@@ -636,16 +637,14 @@ export async function rollback(id: string, v: string | undefined) {
   if (s.sure !== n) {
     s.sure = n;
     s.sureOn = scriptOf.get(id)?.v?.versions.map((x) => x.v).join(',');
-    // Asked once, for a few seconds: a press long after is a first press again.
-    // An earlier ask's timer would end this one early.
-    clearTimeout(s.sureTimer);
-    s.sureTimer = setTimeout(() => { if (s.sure === n) { s.sure = null; redraw(); } }, SURE_MS);
+    // The shared two-step ask (ui/sure.ts): it lapses, and Escape or a press elsewhere takes it back.
+    armSure(() => { if (s.sure === n) { s.sure = null; redraw(); } });
     redraw();
     $('#bots-main').querySelector<HTMLElement>(`[data-action="bot-rollback"][data-v="${n}"]`)?.focus();
     return;
   }
   s.sure = null;
-  clearTimeout(s.sureTimer);
+  settleSure();
   s.compare = null;
   const b = S!.bots.find((x) => x.id === id);
   const r = await tryCall('bot:rollback', id, n);

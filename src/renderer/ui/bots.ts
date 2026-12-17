@@ -7,6 +7,7 @@ import { askLine } from '../../shared/workerState';
 import type { Bot, BotPermission, BotTemplateId, ModelList, Task } from '../../shared/types';
 import type { Key } from '../../shared/i18n';
 import { $, agoHtml, call, patchInto, esc, ic, keepFocus, locale, modelLabel, prNum, S, sym, t, taskLabel, toast, tryCall, ui, agoText, switchHtml } from './core';
+import { armSure, settleSure } from './sure';
 import { autoChip, runWords, triggerLabel, TRIG_ICON } from './chat';
 import { closePop, openPop, placePop, pop, type Opt } from './controls';
 import { MENU_SEP, dlgHead, menuHead, tile } from './popup';
@@ -787,7 +788,15 @@ async function buildFromDialog(d: Dlg) {
 export async function removeBot() {
   const d = dlg;
   if (!d?.id) return;
-  if (!d.sure) { readFields(); d.sure = true; renderBotDialog(); $('#dlg').querySelector<HTMLElement>('[data-action="bot-remove"]')?.focus(); return; }
+  if (!d.sure) {
+    readFields();
+    d.sure = true;
+    armSure(() => { if (dlg === d && d.sure) { d.sure = false; renderBotDialog(); } });
+    renderBotDialog();
+    $('#dlg').querySelector<HTMLElement>('[data-action="bot-remove"]')?.focus();
+    return;
+  }
+  settleSure();
   const r = await tryCall('bot:remove', d.id);
   if (!r.ok) { d.err = r.error; d.sure = false; renderBotDialog(); return; }
   closeBotDialog();
