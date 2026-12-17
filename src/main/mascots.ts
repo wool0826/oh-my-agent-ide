@@ -232,7 +232,13 @@ export function serveMascots() {
     if (!file) return new Response(null, { status: 404 });
     try {
       const ext = path.extname(file).slice(1).toLowerCase();
-      return new Response(new Uint8Array(await fs.promises.readFile(file)), { headers: { 'content-type': MIME[ext] ?? 'application/octet-stream', 'cache-control': 'no-store' } });
+      // The window reads animated images with fetch (renderer/ui/mascotAnim.ts): it is another origin than the page,
+      // a file: page, whose Origin is "null". Pages of any other origin get no read access.
+      const origin = req.headers.get('origin');
+      const cors: Record<string, string> = origin === 'null' || origin?.startsWith('file:') ? { 'access-control-allow-origin': origin, vary: 'Origin' } : { vary: 'Origin' };
+      return new Response(new Uint8Array(await fs.promises.readFile(file)), {
+        headers: { 'content-type': MIME[ext] ?? 'application/octet-stream', 'cache-control': 'no-store', ...cors },
+      });
     } catch { return new Response(null, { status: 404 }); }
   });
 }

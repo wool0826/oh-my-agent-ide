@@ -182,3 +182,55 @@ flow('a visit takes it from its home to the chat and back; it leaves while the t
   await app.evaluate("dispatchEvent(new CustomEvent('oma-mascot-visit', { detail: false })); return 1;");
   await app.until(at('home'), 'the mascot home again');
 });
+
+/** A 1×1 GIF of `delays` frames (1/100 s each), black and white in turn, looping. */
+function gif(delays) {
+  const b = [...Buffer.from('GIF89a'), 1, 0, 1, 0, 0x80, 0, 0, 0, 0, 0, 255, 255, 255];
+  b.push(0x21, 0xff, 11, ...Buffer.from('NETSCAPE2.0'), 3, 1, 0, 0, 0);
+  delays.forEach((d, i) => {
+    b.push(0x21, 0xf9, 4, 0, d & 255, d >> 8, 0, 0);
+    b.push(0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0);
+    // LZW, minimum code size 2: clear, the colour index, end.
+    b.push(2, 2, i % 2 ? 0x4c : 0x44, 1, 0);
+  });
+  b.push(0x3b);
+  return Buffer.from(b);
+}
+
+/** The built-in pack with its idle state as `idle.gif` holding `bytes`. */
+const gifPack = (id, bytes) => packDir(id, (dir) => {
+  fs.writeFileSync(path.join(dir, 'idle.gif'), bytes);
+  const f = path.join(dir, 'mascot.json');
+  const m = JSON.parse(fs.readFileSync(f, 'utf8'));
+  fs.writeFileSync(f, JSON.stringify({ ...m, states: { ...m.states, idle: { file: 'idle.gif', loop: true } } }));
+});
+
+flow('an animated GIF state plays from its decoded frames; one too long or broken is refused', { settings: { mascot: true } }, async (app) => {
+  await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  await app.click('.side-foot [data-action="open-settings"]');
+  await app.until("!!document.getElementById('set-lang')", 'Settings open');
+  await app.evaluate("const b = document.createElement('button'); b.dataset.action = 'open-settings'; b.dataset.v = 'display'; document.body.append(b); b.click(); b.remove(); return 1;");
+  await app.until("!!document.querySelector('#msc-group [data-action=\"msc-import\"]')", 'the Packs list');
+  const imp = async (file) => app.evaluate(`await window.ide.call('e2e:mascotPick', ${JSON.stringify(file)}); document.querySelector('#msc-group [data-action="msc-import"]').click(); return 1;`);
+
+  await imp(gifPack('long', gif([600, 600])));
+  await app.until("document.querySelector('#msc-group .msc-err')?.textContent.includes('longer than 10 s')", 'the long GIF refused');
+  assert.equal(await app.evaluate("!!document.querySelector('#msc-group .tc-row[data-id=\"long\"]')"), false);
+
+  await imp(gifPack('broken', Buffer.from('GIF89a not really')));
+  await app.until("document.querySelector('#msc-group .msc-err')?.textContent.includes('cannot be decoded')", 'the broken GIF refused');
+
+  await imp(gifPack('blink', gif([10, 10, 10, 10])));
+  await app.until("document.querySelector('#msc-group .tc-row.on')?.dataset.id === 'blink' && !document.querySelector('#msc-group .msc-err')", 'the GIF pack picked');
+  await app.click('[data-action="close-settings"]');
+  // Four frames side by side in one strip, stepped like a sheet row.
+  const playing = `const i = document.querySelector('${MSC} img'); return !!i && i.src.startsWith('blob:') && i.naturalWidth === 4 * 128 && document.getAnimations().some((a) => a.effect?.target === i);`;
+  await app.until(playing, 'the GIF strip playing');
+
+  // A window loaded again decodes the chosen pack's GIF on its own and plays it once it is ready.
+  await app.evaluate('window.__beforeReload = 1');
+  void app.cdp('Page.reload').catch(() => {});
+  await app.reconnect("!window.__beforeReload && !!document.querySelector('#ins-tab-inbox')");
+  await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  await app.until(playing, 'the GIF strip playing after a reload');
+});

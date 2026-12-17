@@ -403,4 +403,46 @@ export function playFps(a: Pick<MascotAnim, 'fps'>, motion: MascotMotion): numbe
 
 /** Whether a one-shot plays at this motion level (only at Full) and whether the mascot walks. */
 export const playsOnce = (motion: MascotMotion) => motion === 'full';
+
+/* ---------- Animated images (WebP, APNG, GIF) ---------- */
+
+/** A state file the window decodes into a strip of frames; a plain PNG is a strip already. */
+export const isAnimatedFile = (file: string) => /\.(webp|gif|apng)$/i.test(file);
+
+/** The longest an animated image may run, and the most frames its strip keeps (as many as a PNG strip may have). */
+export const ANIM_MAX_MS = 10_000;
+export const ANIM_MAX_FRAMES = 32;
+
+/** The largest side of an animated image's frame (drawn down to the pack's frame), so one file cannot eat the memory. */
+export const ANIM_MAX_SIDE = 1024;
+
+/**
+ * What stops an animated image before its frames are decoded: a frame too large, or more frames than 10 s can hold
+ * (a frame counts at least 11 ms, see stripTiming).
+ */
+export function animPrecheck(frames: number, w: number, h: number): { code: 'imgSize' | 'long'; vars?: Record<string, string | number> } | null {
+  if (w > ANIM_MAX_SIDE || h > ANIM_MAX_SIDE) return { code: 'imgSize', vars: { got: `${w}×${h}`, max: ANIM_MAX_SIDE } };
+  if (frames * 11 > ANIM_MAX_MS) return { code: 'long' };
+  return null;
+}
+
+/** The animated files of a pack, each once. */
+export const animatedFiles = (m: MascotManifest) => [...new Set(Object.values(m.states).flatMap((a) => (a?.file && isAnimatedFile(a.file) ? [a.file] : [])))];
+
+/** Which of `n` decoded frames go into the strip: all of them, or `max` spread evenly over the run. */
+export function stripFrames(n: number, max = ANIM_MAX_FRAMES): number[] {
+  if (n <= max) return Array.from({ length: n }, (_, i) => i);
+  return Array.from({ length: max }, (_, i) => Math.floor((i * n) / max));
+}
+
+/**
+ * The strip's even frame rate from the file's frame durations (ms); a duration of 10 ms or less counts as 100 ms, as
+ * browsers play it. The issue stops an import: no frames, or a run longer than 10 s.
+ */
+export function stripTiming(durationsMs: number[], kept: number): { fps: number; issue: 'decode' | 'long' | null } {
+  if (!durationsMs.length || kept < 1) return { fps: 0, issue: 'decode' };
+  const total = durationsMs.reduce((s, d) => s + (d > 10 ? d : 100), 0);
+  if (total > ANIM_MAX_MS) return { fps: 0, issue: 'long' };
+  return { fps: Math.min(60, Math.max(0.1, Math.round((kept / (total / 1000)) * 100) / 100)), issue: null };
+}
 export const walks = (motion: MascotMotion) => motion === 'full';

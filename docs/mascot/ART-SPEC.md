@@ -131,6 +131,8 @@ How states point at their art:
 - **Sheet row:** `{ "row": n, "frames": k }` reads row n of `sheet`.
 - **Strip PNG:** `{ "file": "walk.png", "frames": 8 }`.
 - **Animated image:** `{ "file": "alert.webp" }`. The frames and timing come from the file. `fps` is ignored.
+  The app keeps at most 32 frames, spread evenly over the run, and plays them at an even rate. Draw each frame at
+  the pack's frame size.
 - **Lottie:** `{ "lottie": "cheer.json" }`.
 
 A pack may mix these sources.

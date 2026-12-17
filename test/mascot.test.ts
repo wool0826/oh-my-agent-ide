@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { checkManifest, cleanMascotSettings, checkPackFiles, mascotUrl, parseMascotUrl, fallback, mascotEvents, mascotMood, moodFacts, playFps, pngInfo, safePackPath, type MoodFacts, type MoodSource } from '../src/shared/mascot';
+import { ANIM_MAX_SIDE, animPrecheck, animatedFiles, checkManifest, cleanMascotSettings, isAnimatedFile, stripFrames, stripTiming, checkPackFiles, mascotUrl, parseMascotUrl, fallback, mascotEvents, mascotMood, moodFacts, playFps, pngInfo, safePackPath, type MoodFacts, type MoodSource } from '../src/shared/mascot';
 import type { Task, Worker } from '../src/shared/types';
 
 const base = () => ({
@@ -210,4 +210,38 @@ test('mascot: stored settings keep only values they can take', () => {
   assert.deepEqual(cleanMascotSettings({}), { mascot: false, mascotPack: 'placeholder', mascotRoam: false, mascotSize: 'm', mascotMotion: 'full' });
   assert.deepEqual(cleanMascotSettings({ mascot: true, mascotPack: 'moss', mascotRoam: true, mascotSize: 'l', mascotMotion: 'still' }), { mascot: true, mascotPack: 'moss', mascotRoam: true, mascotSize: 'l', mascotMotion: 'still' });
   assert.deepEqual(cleanMascotSettings({ mascot: 'yes', mascotPack: '../x', mascotRoam: 1, mascotSize: 'xl', mascotMotion: 3 }), { mascot: false, mascotPack: 'placeholder', mascotRoam: false, mascotSize: 'm', mascotMotion: 'full' });
+});
+
+test('mascot: WebP, APNG and GIF state files are decoded; a PNG is a strip', () => {
+  assert.equal(isAnimatedFile('alert.webp'), true);
+  assert.equal(isAnimatedFile('a/b.GIF'), true);
+  assert.equal(isAnimatedFile('x.apng'), true);
+  assert.equal(isAnimatedFile('walk.png'), false);
+  const m = ok({ ...base(), states: { ...base().states, alert: { file: 'alert.webp' }, work: { file: 'alert.webp' }, poke: { file: 'poke.png', frames: 4 } } });
+  assert.deepEqual(animatedFiles(m), ['alert.webp']);
+});
+
+test('mascot: a long animation keeps 32 frames spread over its run', () => {
+  assert.deepEqual(stripFrames(3), [0, 1, 2]);
+  const kept = stripFrames(96);
+  assert.equal(kept.length, 32);
+  assert.deepEqual(kept.slice(0, 3), [0, 3, 6]);
+  assert.equal(kept[31], 93);
+});
+
+test('mascot: the strip runs as long as the file, and more than 10 s or no frames stops the import', () => {
+  assert.deepEqual(stripTiming([100, 100, 100, 100], 4), { fps: 10, issue: null });
+  // 0 ms frames play at 100 ms, as browsers do.
+  assert.deepEqual(stripTiming([0, 0], 2), { fps: 10, issue: null });
+  // 96 frames of 50 ms kept as 32: the same 4.8 s.
+  assert.deepEqual(stripTiming(Array(96).fill(50), 32), { fps: 6.67, issue: null });
+  assert.deepEqual(stripTiming([6000, 6000], 2), { fps: 0, issue: 'long' });
+  assert.deepEqual(stripTiming([], 0), { fps: 0, issue: 'decode' });
+});
+
+test('mascot: animPrecheck stops a too large frame or too many frames before decoding', () => {
+  assert.equal(animPrecheck(10, 256, 256), null);
+  assert.deepEqual(animPrecheck(10, 2000, 256), { code: 'imgSize', vars: { got: '2000×256', max: ANIM_MAX_SIDE } });
+  assert.equal(animPrecheck(909, 64, 64), null);
+  assert.deepEqual(animPrecheck(910, 64, 64), { code: 'long' });
 });
