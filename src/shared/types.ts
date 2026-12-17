@@ -243,6 +243,8 @@ export interface Task {
   uiOverlaps?: UiOverlap[] | null;
   /** What the Dispatcher pinned it to (T-0423, shared/requestScope.ts): the Worker reads it first. */
   scope?: { target: string; change: string; keep: string } | null;
+  /** The feature or area it belongs to, as the Dispatcher labelled it (T-0444): the Today view groups by it (shared/today.ts). Unset before then. */
+  topic?: string | null;
   /** The task this one runs again (4B, shared/queue.ts rerunInput); waiting unassigned, it prefers that task's Worker. Not set for a duplicate on a new Worker. */
   rerunOf?: string | null;
   /** The finished code task this one follows up (T-0426, shared/followUp.ts): opened by the Worker's first new commit after it. */

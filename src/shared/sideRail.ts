@@ -4,7 +4,7 @@
 
 export type SideSec = 'bots' | 'dec' | 'run' | 'pr' | 'queue' | 'err' | 'done' | 'arch';
 
-/** The rail's buttons, top to bottom, in groups split by a line: the bots, what waits for the user, the work, the history. */
+/** The rail's buttons, top to bottom, in groups split by a line: the bots, what waits for the user, the work, then Today and the archive. */
 export const SIDE_RAIL: SideSec[][] = [['bots'], ['dec'], ['run', 'pr', 'queue', 'err'], ['done', 'arch']];
 
 /**
@@ -27,12 +27,15 @@ export function railBadge(sec: SideSec, n: number): 'ask' | 'err' | 'plain' | nu
 
 /**
  * Whether the panel shows a section (T-0388, changes 334): only with something in it, heading and all. Bots always,
- * for New bot in their heading. A heading control of its own (`ctl`, the PRs' merge button) keeps one too. The rail's
- * button of a section not shown stays in its place, dimmed, and goes nowhere.
+ * for New bot in their heading, and Today (T-0444), the row that opens its view. A heading control of its own (`ctl`,
+ * the PRs' merge button) keeps one too. The rail's button of a section not shown stays in its place, dimmed, and goes nowhere.
  */
 export function secShown(sec: SideSec, n: number, ctl = false): boolean {
-  return sec === 'bots' || n > 0 || ctl;
+  return sec === 'bots' || sec === 'done' || n > 0 || ctl;
 }
+
+/** The rail's buttons that open a view rather than scroll to a section: Today opens its digest (T-0444). */
+export const railOpensView = (sec: SideSec) => sec === 'done';
 
 /** How far below the panel's top edge a section's heading still counts as reached, in px. */
 export const REACH = 24;

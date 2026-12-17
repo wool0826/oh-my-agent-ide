@@ -1,0 +1,172 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  NOTE_MAX, applyNotes, cleanNote, cleanNotes, cleanTopic, dayDigest, dayKey, dayStep, digestDays, fallbackNote, noteFor,
+  noteParts, notePrompt, staleTopics, topicOf, topicSig,
+} from '../src/shared/today';
+import type { Task } from '../src/shared/types';
+
+// Local times, so the day a test means does not depend on the machine's zone.
+const at = (d: number, h: number) => new Date(2026, 11, d, h).toISOString();
+const NOW = new Date(2026, 11, 18, 9);
+const TODAY = '2026-12-18';
+const PR = 'https://github.com/o/r/pull/';
+
+function task(id: string, patch: Partial<Task> = {}): Task {
+  return {
+    id, title: `title ${id}`, prompt: '', kind: 'code', repo: 'demo', workerId: 'W-01', status: 'done',
+    branch: null, prUrl: null, prState: null, summary: null, files: [],
+    createdAt: at(18, 1), updatedAt: at(18, 2), finishedAt: at(18, 2), reviewSyncedAt: null, seenCommentIds: [], afterTaskId: null,
+    ...patch,
+  };
+}
+
+test('today: a label is one trimmed line of at most 40 characters; nothing is null', () => {
+  assert.equal(cleanTopic('  CI \n removal '), 'CI removal');
+  assert.equal(cleanTopic('x'.repeat(60))!.length, 40);
+  assert.equal(cleanTopic('   '), null);
+  assert.equal(cleanTopic(3), null);
+});
+
+test('today: a task with no label takes the one of the task it follows, runs again or waited for', () => {
+  const tasks = [task('T-1', { topic: 'Mascot' }), task('T-2', { parentId: 'T-1' }), task('T-3', { rerunOf: 'T-2' }), task('T-4', { afterTaskId: 'T-3' }), task('T-5')];
+  const byId = (id: string) => tasks.find((x) => x.id === id);
+  assert.deepEqual(tasks.map((x) => topicOf(x, byId)), ['Mascot', 'Mascot', 'Mascot', 'Mascot', null]);
+});
+
+test('today: a loop of links ends with no label', () => {
+  const tasks = [task('T-1', { parentId: 'T-2' }), task('T-2', { parentId: 'T-1' })];
+  assert.equal(topicOf(tasks[0], (id) => tasks.find((x) => x.id === id)), null);
+});
+
+test('today: the day groups its tasks by label, case and spaces aside; a task with none is a topic of its own', () => {
+  const d = dayDigest([
+    task('T-1', { topic: 'CI removal', finishedAt: at(18, 2) }),
+    task('T-2', { topic: 'ci  Removal', finishedAt: at(18, 5) }),
+    task('T-3', { finishedAt: at(18, 3) }),
+  ], TODAY, NOW);
+  assert.deepEqual(d.topics.map((t) => [t.name, t.tasks.map((x) => x.id), t.labelled]), [['ci Removal', ['T-2', 'T-1'], true], ['title T-3', ['T-3'], false]]);
+});
+
+test('today: a topic in progress comes first; the others newest first', () => {
+  const d = dayDigest([
+    task('T-1', { topic: 'A', finishedAt: at(18, 8) }),
+    task('T-2', { topic: 'B', finishedAt: at(18, 3) }),
+    task('T-3', { topic: 'C', status: 'running', finishedAt: null }),
+  ], TODAY, NOW);
+  assert.deepEqual(d.topics.map((t) => t.name), ['C', 'A', 'B']);
+  assert.deepEqual(d.running.map((x) => x.id), ['T-3']);
+});
+
+test('today: other days, stopped, cancelled and queued tasks are left out; a merge that day counts', () => {
+  const d = dayDigest([
+    task('T-1', { finishedAt: at(17, 22) }),
+    task('T-2', { status: 'failed', stopped: true }),
+    task('T-3', { status: 'cancelled' }),
+    task('T-4', { status: 'queued', finishedAt: null }),
+    task('T-5', { finishedAt: at(17, 20), prUrl: `${PR}5`, prState: 'MERGED', mergedAt: at(18, 1) }),
+    task('T-6', { status: 'failed', finishedAt: null, updatedAt: at(18, 4) }),
+  ], TODAY, NOW);
+  assert.deepEqual(d.topics.flatMap((t) => t.tasks.map((x) => x.id)).sort(), ['T-5', 'T-6']);
+  assert.equal(d.merged, 1);
+  assert.equal(d.done, 0);
+});
+
+test('today: a past day has no tasks in progress', () => {
+  const d = dayDigest([task('T-1', { status: 'running', finishedAt: null }), task('T-2', { finishedAt: at(17, 3) })], '2026-12-17', NOW);
+  assert.deepEqual(d.running, []);
+  assert.deepEqual(d.topics.map((t) => t.tasks[0].id), ['T-2']);
+});
+
+test('today: the counts are tasks finished and PRs merged that day, each PR once', () => {
+  const d = dayDigest([
+    task('T-1', { prUrl: `${PR}1`, prState: 'MERGED', mergedAt: at(18, 3) }),
+    task('T-2', { prUrl: `${PR}1`, prState: 'MERGED', mergedAt: at(18, 4), parentId: 'T-1' }),
+    task('T-3', { status: 'pr_open', prUrl: `${PR}3`, prState: 'OPEN' }),
+  ], TODAY, NOW);
+  assert.equal(d.done, 3);
+  assert.equal(d.merged, 1);
+  assert.deepEqual(d.topics.find((t) => t.tasks.some((x) => x.id === 'T-1'))?.prs, [`${PR}1`]);
+});
+
+test('today: the picker offers today and each earlier day with work, newest first', () => {
+  const days = digestDays([task('T-1', { finishedAt: at(16, 3) }), task('T-2', { finishedAt: at(16, 5) }), task('T-3', { finishedAt: new Date(2026, 9, 1).toISOString() })], NOW);
+  assert.deepEqual(days, [TODAY, '2026-12-16']);
+});
+
+test('today: day keys are local and step across a month', () => {
+  assert.equal(dayKey(NOW), TODAY);
+  assert.equal(dayStep('2026-12-01', -1), '2026-11-30');
+  assert.equal(dayStep('2026-12-31', 1), '2027-01-01');
+});
+
+test('today: a topic is stale when its tasks changed since its summary; steps of a task in progress change nothing', () => {
+  const run = task('T-2', { topic: 'A', status: 'running', finishedAt: null, steps: [{ title: 'a', doneAt: null }] });
+  const d = dayDigest([task('T-1', { topic: 'A', summary: 'Did it.' }), run], TODAY, NOW);
+  const t = d.topics[0];
+  const notes = { [t.key]: { sig: topicSig(t), text: 'x', at: at(18, 3) } };
+  assert.deepEqual(staleTopics(d, notes), []);
+  run.steps = [{ title: 'a', doneAt: at(18, 4) }, { title: 'b', doneAt: null }];
+  assert.deepEqual(staleTopics(dayDigest([d.topics[0].tasks[1], run], TODAY, NOW), notes), []);
+  const changed = dayDigest([task('T-1', { topic: 'A', summary: 'Did it again.' }), run], TODAY, NOW);
+  assert.deepEqual(staleTopics(changed, notes).map((x) => x.key), [t.key]);
+  assert.equal(noteFor(changed.topics[0], notes), null);
+});
+
+test('today: a topic with no result yet is not sent; force sends every one with a result', () => {
+  const d = dayDigest([task('T-1', { topic: 'A', summary: 'Done.' }), task('T-2', { topic: 'B', status: 'running', finishedAt: null })], TODAY, NOW);
+  const a = d.topics.find((t) => t.name === 'A')!;
+  const notes = { [a.key]: { sig: topicSig(a), text: 'x', at: '' } };
+  assert.deepEqual(staleTopics(d, notes).map((t) => t.name), []);
+  assert.deepEqual(staleTopics(d, notes, true).map((t) => t.name), ['A']);
+});
+
+test('today: with no summary, each task\'s first result sentence stands in, oldest first, with its id and PR', () => {
+  const d = dayDigest([
+    task('T-1', { topic: 'A', summary: 'Removed the workflows. Then more.', prUrl: `${PR}462`, finishedAt: at(18, 2) }),
+    task('T-2', { topic: 'A', status: 'running', finishedAt: null, title: 'Repair e2e flows' }),
+  ], TODAY, NOW);
+  assert.equal(fallbackNote(d.topics[0]), 'Removed the workflows. T-1 #462 Repair e2e flows. T-2');
+});
+
+test('today: only the topic\'s own ids and PR numbers become links', () => {
+  const d = dayDigest([task('T-0441', { topic: 'A', prUrl: `${PR}462` })], TODAY, NOW);
+  assert.deepEqual(noteParts('Gone #462 and #9 by T-0441, not T-0001.', d.topics[0]), [
+    { text: 'Gone ' }, { pr: `${PR}462`, text: '#462' }, { text: ' and #9 by ' }, { task: 'T-0441', text: 'T-0441' }, { text: ', not T-0001.' },
+  ]);
+});
+
+test('today: the prompt names each topic by key with its tasks\' results cut short', () => {
+  const d = dayDigest([task('T-1', { topic: 'A', summary: 'x'.repeat(500), prUrl: `${PR}7`, prState: 'MERGED' })], TODAY, NOW);
+  const data = JSON.parse(notePrompt(d.topics).split('\n\n')[1]);
+  assert.equal(data[0].key, d.topics[0].key);
+  assert.equal(data[0].tasks[0].result.length, 300);
+  assert.deepEqual([data[0].tasks[0].pr, data[0].tasks[0].merged, data[0].tasks[0].state], ['#7', true, 'done']);
+});
+
+test('today: an answer fills only the topics asked for, with their signature, and keeps the others', () => {
+  const d = dayDigest([task('T-1', { topic: 'A', summary: 'a' }), task('T-2', { topic: 'B', summary: 'b' })], TODAY, NOW);
+  const [a, b] = d.topics;
+  const old = { other: { sig: 's', text: 'kept', at: '' } };
+  const out = applyNotes(old, [a], { topics: [{ key: a.key, text: '**Did** A.' }, { key: b.key, text: 'not asked' }] }, 'now');
+  assert.deepEqual(out, { other: old.other, [a.key]: { sig: topicSig(a), text: 'Did A.', at: 'now' } });
+  assert.deepEqual(applyNotes(old, [a], 'garbage', 'now'), old);
+});
+
+test('today: a long summary is cut at a sentence end', () => {
+  const s = cleanNote(`${'Word '.repeat(50).trim()}. ${'More '.repeat(80)}`)!;
+  assert.ok(s.length <= NOTE_MAX);
+  assert.ok(s.endsWith('.'));
+  assert.equal(cleanNote(''), null);
+});
+
+test('today: saved notes are read tolerantly and old days are dropped', () => {
+  const notes = cleanNotes({
+    [TODAY]: { a: { sig: 's', text: 't', at: 'x', extra: 1 }, b: { sig: 1 }, c: null },
+    '2026-01-01': { a: { sig: 's', text: 't', at: 'x' } },
+    junk: { a: { sig: 's', text: 't', at: 'x' } },
+    '2026-12-17': 'no',
+  }, NOW);
+  assert.deepEqual(notes, { [TODAY]: { a: { sig: 's', text: 't', at: 'x' } } });
+  assert.deepEqual(cleanNotes(undefined, NOW), {});
+});

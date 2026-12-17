@@ -390,9 +390,9 @@ flow('the + at the left of the composer picks files with the system dialog and a
   await app.say('@fake task - Check the build\n@@fake result Done.');
   await app.until("(document.querySelectorAll('#chat-ins .res').length >= 1)", 'the task done');
   const wid = (await app.state()).workers[0].id;
-  await app.click('#side [data-action="done-toggle"]');
-  await app.until(`!!document.querySelector('#side [data-action="open-worker"][data-id="${wid}"]')`, 'the Worker in the sidebar');
-  await app.click(`#side [data-action="open-worker"][data-id="${wid}"]`);
+  await app.click('#side [data-action="open-today"]');
+  await app.until(`!!document.querySelector('#today-main [data-action="open-worker"][data-id="${wid}"]')`, 'the task in the Today view');
+  await app.click(`#today-main [data-action="open-worker"][data-id="${wid}"]`);
   await app.until("!!document.querySelector('#ws-form').offsetParent", 'the Worker conversation');
   chooser = app.nextEvent('Page.fileChooserOpened', "the file dialog from the Worker's +");
   // Space activates it too (a script's click has no user gesture, and the dialog would not open).
@@ -449,9 +449,9 @@ flow('Up in an empty composer lists the prompts sent from it, narrows as typed a
   await app.say('@fake task - Check the build\n@@fake result Done.');
   await app.until("(document.querySelectorAll('#chat-ins .res').length >= 1)", 'the task done');
   const wid = (await app.state()).workers[0].id;
-  await app.click('#side [data-action="done-toggle"]');
-  await app.until(`!!document.querySelector('#side [data-action="open-worker"][data-id="${wid}"]')`, 'the Worker in the sidebar');
-  await app.click(`#side [data-action="open-worker"][data-id="${wid}"]`);
+  await app.click('#side [data-action="open-today"]');
+  await app.until(`!!document.querySelector('#today-main [data-action="open-worker"][data-id="${wid}"]')`, 'the task in the Today view');
+  await app.click(`#today-main [data-action="open-worker"][data-id="${wid}"]`);
   await app.until("!!document.querySelector('#ws-form').offsetParent", 'the Worker conversation');
   await set('ws', '');
   await app.key('ArrowUp', 'ArrowUp', 38);

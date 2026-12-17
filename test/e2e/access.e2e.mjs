@@ -61,7 +61,7 @@ flow('every control on the main screens has a name, and the keyboard keeps its p
   assert.equal(await app.evaluate("document.activeElement?.dataset?.action + ':' + document.activeElement?.dataset?.id?.length"), 'answer:' + (await app.evaluate("document.querySelector('#chat-tray [data-action=\"answer\"]').dataset.id.length")));
 });
 
-flow('the tooltip shows a control\'s name and shortcut on hover and on keyboard focus, and cut text in full', {}, async (app) => {
+flow('the tooltip shows a control\'s name and shortcut on hover and on keyboard focus, and cut text in full', { repos: ['demo'] }, async (app) => {
   await app.evaluate("window.__tip = () => { const el = document.querySelector('#tip'); if (el.hidden || !el.classList.contains('on')) return null; const r = el.getBoundingClientRect(); return { text: el.querySelector('span').textContent, key: el.querySelector('kbd')?.dataset.key ?? '', top: r.top, bottom: r.bottom, left: r.left, right: r.right }; }; return 1;");
   // What takes a tooltip away (or stops one about to show), kept for the message of a wait that fails.
   await app.evaluate("window.__tipEv = []; const at = () => Math.round(performance.now()); addEventListener('resize', () => __tipEv.push('resize ' + at())); addEventListener('blur', () => __tipEv.push('blur ' + at())); for (const t of ['keydown', 'pointerdown', 'scroll', 'mouseover']) addEventListener(t, (e) => __tipEv.push(t + ' ' + (e.target?.id || e.target?.tagName || '') + ' ' + at()), true); return 1;");
@@ -103,11 +103,9 @@ flow('the tooltip shows a control\'s name and shortcut on hover and on keyboard 
   assert.ok(below.top > (await box('#cmdk-btn')).bottom, 'below a toolbar control');
   await app.evaluate("document.querySelector('#chat-input').focus(); return 1;");
   await app.until('!window.__tip()', 'the tooltip gone on blur', 20_000, TIP);
-  // Cut text: a long title in the sidebar shows in full; a short one has nothing to add.
+  // Cut text: a long title in the sidebar shows in full; a short one has nothing to add. PR rows carry no tooltip of their own.
   const long = 'A task with a title that is far too long to fit in one line of the sidebar row';
-  await app.say(`@fake task - ${long}\n@@fake result Done.\n@fake task - Short\n@@fake result Done.`);
-  await app.until("!!document.querySelector('#side [data-action=\"done-toggle\"]') && document.querySelectorAll('#chat-ins .res').length >= 2", 'both tasks done');
-  await app.click('#side [data-action="done-toggle"]');
+  await app.say(`@fake task demo ${long}\n@@fake pr https://github.com/o/demo/pull/1\n@@fake result Done.\n@fake task demo Short\n@@fake pr https://github.com/o/demo/pull/2\n@@fake result Done.`);
   await app.until("[...document.querySelectorAll('#side .row .t b')].filter((x) => x.textContent.includes('far too long') || x.textContent.trim() === 'Short').length >= 2", 'two rows in the sidebar');
   await app.evaluate("const all = [...document.querySelectorAll('#side .row .t b')]; all.find((x) => x.textContent.includes('far too long')).id = 'e2e-long'; all.find((x) => x.textContent.trim() === 'Short').id = 'e2e-short'; return 1;");
   await app.hover('#e2e-long');

@@ -2,10 +2,10 @@
 // Pure, so the renderer and the tests share it.
 import { restorePair, type Pair } from './split';
 
-export const VIEWS = ['chat', 'worker', 'bots', 'repo', 'memory', 'board', 'monitor'] as const;
+export const VIEWS = ['chat', 'worker', 'bots', 'repo', 'memory', 'board', 'monitor', 'today'] as const;
 export type View = typeof VIEWS[number];
-/** The Worker list shows only Workers that finished a task today, or only archived ones. */
-export type WorkerFilter = 'today' | 'archived';
+/** The Worker list shows only archived Workers. Its filter of today's (History, gone in T-0444) restores as none. */
+export type WorkerFilter = 'archived';
 
 /** What the window shows: the view tab and what is open in it. */
 export interface Screen {
@@ -52,7 +52,7 @@ export function restoreScreen(v: unknown, there: { worker: (id: string) => boole
     wTab: TABS.includes(o.wTab as Screen['wTab']) ? (o.wTab as Screen['wTab']) : 'chat',
     repoSel: repoSel && there.repo(repoSel) ? repoSel : null,
     memSel: str(o.memSel),
-    wFilter: o.wFilter === 'today' || o.wFilter === 'archived' ? o.wFilter : null,
+    wFilter: o.wFilter === 'archived' ? o.wFilter : null,
     pair: null,
   };
   if (!s.wSel) s.wOpen = false;

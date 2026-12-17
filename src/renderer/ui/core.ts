@@ -266,7 +266,6 @@ export const ui = {
   drawer: false,
   rail: false,
   /** "Done today" in the sidebar shows its latest tasks (kept across launches). */
-  doneOpen: stored('oma.doneOpen'),
   /** The sidebar's Bots section is folded to its heading and a dot a bot (T-0317, kept across launches). */
   botsFold: stored('oma.botsFold'),
   /** The chat view's right sidebar shows the inbox or the memos; the memo being edited, and the one asked about before deleting. */

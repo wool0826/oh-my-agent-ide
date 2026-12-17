@@ -2626,8 +2626,8 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 /* The board (14A, ui/board.ts): the fifth view, five columns of cards below the strip. It has no right sidebar, so
    that column closes; the left one is a rail. A card is its open button with its own buttons over its corner on hover
    or focus; the selected one has the ring. Narrower than 900 one column shows at a time, picked on the tabs above. */
-#win:is(.board-on, .bots-on, .mon-on) { grid-template-columns: var(--side-col) minmax(0, 1fr) 0 0; }
-#win:is(.board-on, .bots-on, .mon-on) #rz-ins { display: none; }
+#win:is(.board-on, .bots-on, .mon-on, .today-on) { grid-template-columns: var(--side-col) minmax(0, 1fr) 0 0; }
+#win:is(.board-on, .bots-on, .mon-on, .today-on) #rz-ins { display: none; }
 #win.tabs-keep .toolbar > #views { margin-left: max(0px, calc(var(--rail-w) + var(--sidebar-w) + var(--space-12) - var(--strip-start))); }
 #board-main { gap: var(--space-8); padding: 0 var(--space-12) var(--space-12); }
 .board { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-10); }
@@ -2738,6 +2738,31 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .mexp.on .sym { rotate: 90deg; }
 .mtbl td.macts { width: 1px; }
 @media (max-width: 1000px) { .mtbl .mtrend { display: none; } }
+/* Today (T-0444, ui/today.ts, option B of T-0443): the day's digest in one reading column. The head picks the day; the
+   tasks in progress come first as the sidebar's running rows, then a section a topic with its summary, whose task ids
+   and PR numbers are small links; the counts and Summarize again close it. No right sidebar, as on the Monitor. */
+#today-main { padding: 0 var(--space-12) var(--space-12); }
+#today-main .vhead { padding-inline: var(--space-8); flex-wrap: wrap; row-gap: var(--space-8); }
+.tdy-day { display: inline-flex; align-items: center; gap: var(--space-4); }
+.tdy-prev .sym { rotate: 180deg; }
+.tdy-dd { min-width: 0; }
+.tdy-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.tdy-doc { max-width: var(--settings-max); margin: 0 auto; padding: var(--space-4) var(--space-16) var(--space-32); display: flex; flex-direction: column; gap: var(--space-20); }
+.tdy-runs .row { border-radius: var(--radius-sm); align-items: flex-start; }
+.tdy-runs .row .t b { font-size: var(--fs-caption); }
+.tdy-sec + .tdy-sec { padding-top: var(--space-20); border-top: 1px solid var(--border-subtle); }
+.tdy-sec h3 { margin: 0 0 var(--space-6); display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-4) var(--space-8); font-size: var(--fs-headline); font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
+.tdy-sec h3 small { font-size: var(--fs-caption); font-weight: var(--fw-regular); color: var(--text-tertiary); }
+.tdy-sec h3 .ic { align-self: center; width: var(--icon-md); height: var(--icon-md); }
+.tdy-sec h3 .ic svg { width: var(--icon-sm); height: var(--icon-sm); }
+.tdy-sec p { margin: 0; color: var(--text-secondary); line-height: var(--lh-body); user-select: text; overflow-wrap: anywhere; }
+.tdy-ref { font-size: var(--fs-caption); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+.tdy-foot { display: flex; align-items: center; gap: var(--space-8); padding-top: var(--space-12); border-top: 1px solid var(--border-subtle); color: var(--text-tertiary); }
+.tdy-foot small { font-size: var(--fs-caption); }
+.tdy-foot .gap { flex: 1; }
+.tdy-at { font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
+.tdy-busy { display: inline-flex; align-items: center; justify-content: center; width: var(--control-md); height: var(--control-md); }
+.tdy-busy .sym { width: var(--icon-sm); height: var(--icon-sm); }
 /* Bots (T-0317, ui/bots.ts): the bot list beside the selected bot's home. No right sidebar, as on the board; the left
    one keeps its Bots section. A row's dot is the bot's state in the state colours; a paused one is a hollow ring.
    Bot Home is its header, the trigger chips, a failing script's error band, the empty sections as one line of headings,

@@ -28,6 +28,7 @@ import { chatAll, addFiles, addMemo, pasteFiles, askMemoDel, Box, checkAway, mar
 import { closeShortcuts, openShortcuts, shortcutsOpen } from './ui/shortcuts';
 import { bindQueueDrag, moveTask, queueKeys, queueMenuHtml, startHeld } from './ui/queue';
 import { bindBoard, boardKeys, pickBoardCol, renderBoard } from './ui/board';
+import { renderToday, todayPick, todayRefresh, todayStep } from './ui/today';
 import { openCardFiles, pickCardFile, trialFromCard } from './ui/botCard';
 import { applyTidy, rejectTidy, setNightly as setMemNightly, tidyMemory, checkClis, closeRun, cancelSecret, editSecret, refreshMcp, rerunTrigger, setMcpTool, openFolder as openBotFolder, pickFile, pickRun, pickTab, retryRead, rollback, saveSecret, secretKey, setSecretFrom, setRunFilter, showFailedRun, setRunView, toggleCompare, trialBot } from './ui/botTabs';
 import { addBotTrigger, askBot, askKey, botDlgOpen, botNameTyped, copyBotCli, closeBotDialog, dropBotTrigger, newBotMenu, openBot, openBotDialog, openBuilderFor, pickBotModel, pickBotRepo, pickBotTemplate, removeBot, renderBots, runBot, saveBot, syncBotSel, trigMenu } from './ui/bots';
@@ -261,6 +262,7 @@ export function renderAll(force = false, parts: ReadonlySet<Part> | null = null)
   if (ui.view === 'repo' && draw('repos')) renderRepos();
   if (ui.view === 'memory' && force) renderMemory();
   if (ui.view === 'board' && (draw('frame') || draw('workers'))) renderBoard();
+  if (ui.view === 'today' && (draw('frame') || draw('workers'))) renderToday();
   if (langChanged) redrawResources(); else if (force || draw('workers')) resStateChanged();
   if (focused && focusKey && !focused.isConnected && document.activeElement === document.body) focusRoot?.querySelector<HTMLElement>(focusKey)?.focus({ preventScroll: true });
   keepMenuOwner();
@@ -598,7 +600,10 @@ export async function act(el: HTMLElement, e: Event) {
       break;
     }
     case 'memo-remove': if (ui.memoDel === id) await removeMemo(id!); else askMemoDel(id ?? null); break;
-    case 'done-toggle': ui.doneOpen = !ui.doneOpen; store('oma.doneOpen', ui.doneOpen); renderSidebar(); break;
+    case 'open-today': go({ view: 'today' }); break;
+    case 'today-day': todayStep(el.dataset.v === 'next' ? 1 : -1); break;
+    case 'today-pick': todayPick(el); break;
+    case 'today-refresh': todayRefresh(); break;
     case 'ins-toggle': togglePanel('ins'); break;
     case 'sleep-toggle': await setSleep(!S?.sleep?.armed); break;
     // Away mode (T-0316): the strip's toggle opens its popover; the length and each rule's setting are set there.

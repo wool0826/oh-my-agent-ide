@@ -1,4 +1,4 @@
-// The left sidebar: what waits for the user, what runs, PRs in review, the queue and the history.
+// The left sidebar: what waits for the user, what runs, PRs in review, the queue, then Today and the archive.
 import { sureCls } from '../../shared/controlSize';
 import type { AppState, Task, Worker, AccountView } from '../../shared/types';
 import { drawnMismatch } from '../../shared/currentTask';
@@ -18,7 +18,7 @@ import { activeOf, allPaused } from '../../shared/accountPause';
 import { accountWarning, forecastLines, stripWarning, winName } from '../../shared/usageForecast';
 import { clockText, fullClockText } from '../../shared/clockText';
 import { queuedPrs, readyToQueue } from '../../shared/mergeQueue';
-import { DONE_SHOWN, groupByRepo, recentlyFinished } from '../../shared/sidebar';
+import { groupByRepo } from '../../shared/sidebar';
 import { type WorkerFilter } from '../../shared/history';
 import { applyWidths } from './resize';
 import { narrowLayout } from '../../shared/panelWidth';
@@ -39,7 +39,7 @@ import { badgeText } from '../../shared/waiting';
 import { afterQueueDrawn, startHeldButton } from './queue';
 import { skillTags } from './skills';
 import { botsRail, botsSideHtml } from './bots';
-import { SIDE_GLYPH, SIDE_RAIL, railBadge, sectionAt, secShown, type SideSec } from '../../shared/sideRail';
+import { SIDE_GLYPH, SIDE_RAIL, railBadge, railOpensView, sectionAt, secShown, type SideSec } from '../../shared/sideRail';
 
 export function workerIcon(w: Worker) {
   const x = workerTask(w);
@@ -95,8 +95,7 @@ export function renderSidebar() {
   // One row per PR, even when a follow-up task recorded the same PR.
   const prs = prsInReview(s.tasks);
   const queued = s.tasks.filter(isQueued);
-  const doneTasks = s.tasks.filter(finishedToday);
-  const doneToday = doneTasks.length;
+  const doneToday = s.tasks.filter(finishedToday).length;
   const archived = s.workers.filter((w) => w.status === 'archived').length;
   const selW = ui.view === 'worker' && ui.wOpen ? ui.wSel : null;
   let selUsed = false;
@@ -187,12 +186,13 @@ export function renderSidebar() {
   const nHeld = queued.filter(isHeld).length;
   const startAll = nHeld > 1 ? `<button type="button" class="btn btn-icon btn-ghost h-act h-icon" data-action="queue-start" data-id="*" data-tip="${esc(t('side.qStartAll'))}" aria-label="${esc(`${t('side.qStartAll')} (${nHeld})`)}">${sym('s-play')}</button>` : '';
   const qTitle = `${t('side.queue')}${slots}${startAll}${queued.length ? `<button type="button" class="btn btn-sm btn-ghost h-act" data-action="queue-clear" data-tip="${t('side.clearQueueTip')}">${t('side.clearQueue')}</button>` : ''}`;
-  // A filter's row is selected while the Worker list it filters is on screen. Each row only with something in it, and
-  // the History heading only over one of them (T-0388).
+  // A filter's row is selected while the Worker list it filters is on screen; Today's while its view is (T-0444).
   const filterCls = (f: WorkerFilter) => ui.view === 'worker' && !ui.wOpen && ui.wFilter === f ? ' sel' : '';
-  const doneRow = doneToday ? `<div class="row split${filterCls('today')}" id="side-sec-done" data-sec="done"><button type="button" class="row-main" data-action="worker-filter" data-v="today">${ic('done')}<span class="t"><b>${t('side.doneToday')}</b></span><span class="badge">${doneToday}</span></button><button class="btn btn-icon btn-ghost disc" data-action="done-toggle" aria-expanded="${ui.doneOpen}" data-tip="${t(ui.doneOpen ? 'side.doneHide' : 'side.doneShow')}" aria-label="${t(ui.doneOpen ? 'side.doneHide' : 'side.doneShow')}"><svg aria-hidden="true"><use href="#s-chev"/></svg></button></div>${ui.doneOpen ? doneList(doneTasks) : ''}` : '';
+  const onToday = ui.view === 'today';
+  // Today (T-0444, in place of History) opens the day's digest in the main area, always there; its count is the tasks done today.
+  const todayRow = `<div tabindex="0" role="button" class="row${onToday ? ' sel' : ''}" id="side-sec-done" data-sec="done" data-action="open-today"${onToday ? ' aria-current="page"' : ''}>${ic('done')}<span class="t"><b>${t('today.title')}</b></span>${doneToday ? `<span class="badge">${doneToday}</span>` : ''}</div>`;
   const archRow = archived ? `<div tabindex="0" role="button" class="row${filterCls('archived')}" id="side-sec-arch" data-sec="arch" data-action="worker-filter" data-v="archived">${ic('arch')}<span class="t"><b>${t('side.archived')}</b></span><span class="badge">${archived}</span></div>` : '';
-  const misc = doneRow || archRow ? `<section class="side-sec" id="side-sec-history"><h4 aria-level="3">${t('side.history')}</h4>${doneRow}${archRow}</section>` : '';
+  const misc = `<section class="side-sec" id="side-sec-today">${todayRow}${archRow}</section>`;
   // The rail: a button a section, always all of them, one with nothing to jump to dimmed; Running carries the card of its first task, as its rows do.
   const first = running.find((w) => workerTask(w));
   const firstTask = first ? workerTask(first) : null;
@@ -214,7 +214,7 @@ export function renderSidebar() {
   renderRail(counts, firstTask ? 'rail:run' : '');
 }
 
-const SEC_LABEL: Record<SideSec, Key> = { bots: 'nav.bots', dec: 'side.decisions', run: 'side.running', pr: 'side.prs', queue: 'side.queue', err: 'side.errors', done: 'side.doneToday', arch: 'side.archived' };
+const SEC_LABEL: Record<SideSec, Key> = { bots: 'nav.bots', dec: 'side.decisions', run: 'side.running', pr: 'side.prs', queue: 'side.queue', err: 'side.errors', done: 'today.title', arch: 'side.archived' };
 
 /** The section the rail marks: the one at the panel's top, or the one last jumped to. */
 let curSec: SideSec = SIDE_RAIL[0][0];
@@ -241,7 +241,8 @@ function renderRail(counts: Record<SideSec, number>, runCardKey: string) {
     const tip = sec === 'run' && n && runCardKey ? `data-tip-card="${runCardKey}"` : sec === 'bots' && n ? 'data-tip-card="rail:bots"' : `data-tip="${esc(label)}"`;
     const count = badge ? `<span class="n${badge === 'plain' ? '' : ` ${badge}`}" aria-hidden="true">${shown}</span>` : '';
     const glyph = sec === 'bots' ? `<span class="ic k-${bots.kind}" aria-hidden="true">${sym('s-bot')}</span>` : ic(SIDE_GLYPH[sec]);
-    return `<button type="button" class="rail-btn${cls}" data-action="side-jump" data-v="${sec}" ${tip} aria-label="${esc(label)}" aria-controls="side"${off}${sec === curSec && !ui.sideMin ? ' aria-current="location"' : ''}>${glyph}${count}</button>`;
+    // Today's button opens its view (T-0444); the others scroll to their section.
+    return `<button type="button" class="rail-btn${cls}" data-action="${railOpensView(sec) ? 'open-today' : 'side-jump'}" data-v="${sec}" ${tip} aria-label="${esc(label)}" aria-controls="side"${off}${sec === curSec && !ui.sideMin ? ' aria-current="location"' : ''}>${glyph}${count}</button>`;
   };
   const was = document.activeElement instanceof HTMLElement && box.contains(document.activeElement) ? document.activeElement.dataset.v : null;
   box.innerHTML = SIDE_RAIL.map((g) => g.map(item).join('')).join('<span class="rail-sep" aria-hidden="true"></span>');
@@ -317,24 +318,6 @@ export function pingDecisions() {
     document.querySelector('#side-tabs [data-v="dec"]')?.classList.remove('blink');
   }, d);
 }
-
-/** What a finished task did, in one line: its PR and state, then the summary its Worker reported. */
-export function doneLine(x: Task) {
-  const pr = x.prUrl ? `#${prNum(x.prUrl)} ${x.prState === 'MERGED' ? t('pr.merged') : x.prState === 'CLOSED' ? t('pr.closed') : t('st.inReview')}` : t('side.noPr');
-  return x.summary ? `${pr} · ${oneLine(x.summary, 140)}` : pr;
-}
-
-/** Under "Done today": the DONE_SHOWN tasks finished last. A row opens its Worker; the heading row still lists them all. */
-export function doneList(done: Task[]) {
-  const rows = recentlyFinished(done).map((x) => {
-    const line = doneLine(x);
-    const at = new Date(x.finishedAt!).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', hour12: false });
-    return `<div tabindex="0" role="button" class="row" data-action="open-worker" data-id="${esc(x.workerId ?? '')}"><span class="t"><b>${esc(x.title)}</b><small>${esc(line)}</small></span><time>${at}</time></div>`;
-  }).join('');
-  const more = done.length > DONE_SHOWN ? `<button type="button" class="btn btn-sm btn-ghost done-all" data-action="worker-filter" data-v="today">${t('side.doneAll', { n: done.length })}</button>` : '';
-  return `<div class="sub">${rows}${more}</div>`;
-}
-
 
 const OPEN = new Set(['running', 'waiting', 'queued']);
 
@@ -816,6 +799,8 @@ export function applyPanels() {
   win.classList.toggle('bots-on', ui.view === 'bots');
   // Nor has the Monitor (T-0390).
   win.classList.toggle('mon-on', ui.view === 'monitor');
+  // Nor has Today (T-0444).
+  win.classList.toggle('today-on', ui.view === 'today');
   // The chat's right sidebar has its icon rail, open or not (T-0229); its panel's button sits at the rail's foot.
   win.classList.toggle('rail-on', ui.view === 'chat');
   applyWidths();
@@ -846,7 +831,7 @@ export function applyPanels() {
     right.setAttribute('aria-label', rightTip);
     right.setAttribute('aria-expanded', String(!ui.insMin));
   }
-  ($('#ins-toggle') as HTMLButtonElement).disabled = ui.view === 'board' || ui.view === 'bots' || ui.view === 'monitor';
+  ($('#ins-toggle') as HTMLButtonElement).disabled = ui.view === 'board' || ui.view === 'bots' || ui.view === 'monitor' || ui.view === 'today';
   viewTips();
   const next = $('#next-btn');
   next.hidden = !n;

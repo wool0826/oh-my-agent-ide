@@ -29,7 +29,7 @@ import { linkUrl, linkify, reportLinks, shortUrls } from '../../shared/linkify';
 import { openPop } from './controls';
 import { layerClose, layerOpen } from './layer';
 import { sentFiles, shotsOf } from './shotview';
-import { $, spinner, acctLabel, agoHtml, patchInto, revealView, scrollQuietly, base, call, errText, esc, finishedToday, hhmm, holdTop, ic, ide, inline, k, keepInputs, keepScroll, lang, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, threadView, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask } from './core';
+import { $, spinner, acctLabel, agoHtml, patchInto, revealView, scrollQuietly, base, call, errText, esc, hhmm, holdTop, ic, ide, inline, k, keepInputs, keepScroll, lang, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, threadView, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask } from './core';
 import { closeTab } from './xterm';
 import { go } from './history';
 import { dlgHead, tile } from './popup';
@@ -78,14 +78,9 @@ export function pipsHtml(v: StepView, look: '' | 'err' | 'still' = '') {
   return `<span class="pips${look ? ` ${look}` : ''}" aria-hidden="true">${Array.from({ length: v.total }, (_, i) => `<i${pip(i)}></i>`).join('')}</span>`;
 }
 
-/** The Workers a list filter keeps: ones with a task finished today, or archived ones. */
+/** The Workers a list filter keeps: the archived ones. */
 export function filterWorkers(ws: Worker[], f: WorkerFilter | null) {
-  if (f === 'archived') return ws.filter((w) => w.status === 'archived');
-  if (f === 'today') {
-    const ids = new Set(S!.tasks.filter(finishedToday).map((x) => x.workerId));
-    return ws.filter((w) => ids.has(w.id));
-  }
-  return ws;
+  return f === 'archived' ? ws.filter((w) => w.status === 'archived') : ws;
 }
 
 /**
@@ -171,11 +166,11 @@ export function renderWorkerList() {
   keepScroll(root, () => {
     if (f) {
       // The filter as a chip, with "All" to go back to every Worker.
-      const label = t(f === 'today' ? 'side.doneToday' : 'side.archived');
-      const head = `<div class="vhead"><b role="heading" aria-level="1">Worker</b><span class="wf"><span class="wf-chip">${ic(f === 'today' ? 'done' : 'arch')}${label}<small>${shown.length}</small></span><button type="button" class="linkbtn wf-all" data-action="worker-filter" data-v="">${t('wk.filterAll')}</button></span></div>`;
+      const label = t('side.archived');
+      const head = `<div class="vhead"><b role="heading" aria-level="1">Worker</b><span class="wf"><span class="wf-chip">${ic('arch')}${label}<small>${shown.length}</small></span><button type="button" class="linkbtn wf-all" data-action="worker-filter" data-v="">${t('wk.filterAll')}</button></span></div>`;
       root.innerHTML = shown.length
         ? `${head}${lst}${active.map(li).join('')}${arch.length && active.length ? `<div class="lst-h">${t('st.archived')}</div>` : ''}${archLis}</div>`
-        : `${head}<div class="empty-view">${sym(f === 'today' ? 's-check' : 's-arch')}<b>${t(f === 'today' ? 'wk.noneToday' : 'wk.noneArchived')}</b></div>`;
+        : `${head}<div class="empty-view">${sym('s-arch')}<b>${t('wk.noneArchived')}</b></div>`;
       return;
     }
     root.innerHTML = `<div class="vhead"><b role="heading" aria-level="1">Worker</b><small>${esc(countsText())}</small></div>

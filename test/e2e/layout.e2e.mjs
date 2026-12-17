@@ -98,10 +98,11 @@ flow('the left rail lists every section in its state colour, jumps to one, follo
   assert.match(by.run.glyph, /k-run/);
   assert.ok(!by.run.zero && by.err.zero && by.pr.zero && by.bots.zero, JSON.stringify(rail));
   assert.equal(by.run.tip, 'rail:run', 'Running shows the card of its first task');
-  // An empty section is not drawn, heading and all; its button stays, dimmed and inert. The bots keep their line, for New bot.
-  assert.deepEqual(rail.filter((b) => b.off).map((b) => b.v), ['pr', 'err', 'done', 'arch']);
-  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#side [data-sec]')].map((x) => x.dataset.sec);"), ['bots', 'dec', 'run', 'queue']);
-  assert.deepEqual(await app.evaluate("return [document.querySelectorAll('#side .sec-n').length, !!document.querySelector('#side-sec-bots h4 [data-action=\"bot-new\"]'), document.querySelectorAll('#side .side-sec').length];"), [0, true, 4]);
+  // An empty section is not drawn, heading and all; its button stays, dimmed and inert. The bots keep their line, for
+  // New bot, and Today its row, which opens its view (T-0444).
+  assert.deepEqual(rail.filter((b) => b.off).map((b) => b.v), ['pr', 'err', 'arch']);
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#side [data-sec]')].map((x) => x.dataset.sec);"), ['bots', 'dec', 'run', 'queue', 'done']);
+  assert.deepEqual(await app.evaluate("return [document.querySelectorAll('#side .sec-n').length, !!document.querySelector('#side-sec-bots h4 [data-action=\"bot-new\"]'), document.querySelectorAll('#side .side-sec').length];"), [0, true, 5]);
   // The bots are on top (T-0317), here with none.
   assert.equal(await app.evaluate(`${AT} return on;`), 'bots');
 
@@ -134,14 +135,14 @@ flow('the left rail lists every section in its state colour, jumps to one, follo
   await app.until(`${AT} return !document.querySelector('#win').classList.contains('side-min') && on === 'run';`, 'another button: the panel stays open, on the running Workers');
 
   // Sections come and go one by one: the others keep their elements. The decision answered, its section goes and the
-  // mark moves on; the tasks done, Running and the queue go and History comes, with Done today only.
+  // mark moves on; the tasks done, Running and the queue go and Today counts them.
   await app.click('#side-tabs [data-v="dec"]');
   await app.until(`${AT} return on === 'dec';`, 'the mark on the decisions');
   await app.evaluate("window.e2eBots = document.querySelector('#side-sec-bots'); return 1;");
   await app.until("!!document.querySelector('#chat-tray .dec [data-action=\"answer\"][data-val=\"allow\"]')?.offsetParent", 'the Allow button in the tray');
   await app.click('#chat-tray .dec [data-action="answer"][data-val="allow"]');
   await app.until(`${AT} return !document.querySelector('#side [data-sec="dec"]') && on !== null && on !== 'dec' && document.querySelector('#side-tabs [data-v="dec"]').getAttribute('aria-disabled') === 'true';`, 'the decisions gone, the mark moved on');
-  await app.until("return [...document.querySelectorAll('#side [data-sec]')].map((x) => x.dataset.sec).join() === 'bots,done' && document.querySelector('#side-sec-done .badge')?.textContent === '4';", 'only the bots and History with four done today');
+  await app.until("return [...document.querySelectorAll('#side [data-sec]')].map((x) => x.dataset.sec).join() === 'bots,done' && document.querySelector('#side-sec-done .badge')?.textContent === '4';", 'only the bots and Today with four done today');
   assert.equal(await app.evaluate("return document.querySelector('#side-sec-bots') === window.e2eBots;"), true, 'the bots section is the same element');
   assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#side-tabs .rail-btn[aria-disabled]')].map((b) => b.dataset.v);"), ['dec', 'run', 'pr', 'queue', 'err', 'arch']);
 });
@@ -556,10 +557,10 @@ flow('controls come in two sizes by place: 28 in a row or popup, 32 in a head or
 });
 
 flow('every sidebar section keeps 10px under its heading and 20px before the next one (T-0419)', { repos: ['demo'] }, async (app) => {
-  await app.say('@fake task - Write the release notes\n@@fake result Wrote the release notes.');
-  await app.until("window.ide.call('state').then((s) => s.tasks.some((x) => x.status === 'done'))", 'the task done');
+  await app.say('@fake task - hold=1 Write the release notes');
+  await app.until("window.ide.call('state').then((s) => s.tasks.some((x) => x.held))", 'the task held');
   await app.say('@fake task - Keep going\n@@fake steps Find | Fix\n@@fake step 1\n@@fake silent');
-  await app.until("[...document.querySelectorAll('#side .side-sec')].filter((s) => s.getClientRects().length && s.querySelector('h4 + *')).length >= 2", 'Running and History with rows');
+  await app.until("[...document.querySelectorAll('#side .side-sec')].filter((s) => s.getClientRects().length && s.querySelector('h4 + *')).length >= 2", 'Running and Queue with rows');
   const m = await app.evaluate(`const secs = [...document.querySelectorAll('#side .side-sec')].filter((s) => s.getClientRects().length);
     const head = secs.filter((s) => s.querySelector('h4 + *')).map((s) => { const h = s.querySelector('h4'); return s.dataset.sec + ' ' + Math.round(h.nextElementSibling.getBoundingClientRect().top - h.getBoundingClientRect().top - h.getBoundingClientRect().height + parseFloat(getComputedStyle(h).paddingBottom)); });
     const between = secs.slice(1).map((s, i) => Math.round(s.getBoundingClientRect().top - secs[i].getBoundingClientRect().bottom));

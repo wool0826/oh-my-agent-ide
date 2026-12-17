@@ -12,6 +12,7 @@ export const VIEW_ICON: Record<View, string> = {
   memory: 's-brain',
   board: 's-board',
   monitor: 's-pulse',
+  today: 's-tick',
 };
 
 /**

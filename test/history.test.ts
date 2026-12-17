@@ -92,7 +92,7 @@ test('history: nothing left after dropping stale entries leaves the screen as it
 
 test('history: screens differ by any field, filter included', () => {
   assert.equal(sameScreen(list, scr({ view: 'worker' })), true);
-  assert.equal(sameScreen(list, scr({ view: 'worker', wFilter: 'today' })), false);
+  assert.equal(sameScreen(list, scr({ view: 'worker', wFilter: 'archived' })), false);
   assert.equal(sameScreen(conv('W-01'), { ...conv('W-01'), wTab: 'changes' }), false);
 });
 
@@ -129,6 +129,12 @@ test('history: a gone Worker or repository is deselected in the last screen', ()
   const there = { worker: () => false, repo: () => false };
   assert.deepEqual(restoreScreen({ ...conv('W-09'), wTab: 'changes', wFilter: 'archived' }, there), scr({ view: 'worker', wTab: 'changes', wFilter: 'archived' }));
   assert.deepEqual(restoreScreen(scr({ view: 'repo', repoSel: 'old' }), there), scr({ view: 'repo' }));
+});
+
+test('history: the Today view comes back; the filter of the History list gone in T-0444 comes back as none', () => {
+  const there = { worker: () => true, repo: () => true };
+  assert.deepEqual(restoreScreen(scr({ view: 'today' }), there), scr({ view: 'today' }));
+  assert.deepEqual(restoreScreen({ ...scr({ view: 'worker' }), wFilter: 'today' }, there), scr({ view: 'worker' }));
 });
 
 test('history: a kept screen that is not one is ignored', () => {
