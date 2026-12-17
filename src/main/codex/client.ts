@@ -4,6 +4,8 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { JsonRpc } from './rpc';
 import { log } from '../log';
+import { resources } from '../resources';
+import { CODEX } from '../../shared/resources';
 
 /**
  * The app's connection to Codex: one `codex app-server` process (the user's own Codex CLI, signed in with their
@@ -75,6 +77,8 @@ export class CodexClient extends EventEmitter implements CodexLink {
     // On Windows the CLI is a .cmd shim, which only a shell can start. The arguments are fixed, never user text.
     const child = spawn(toolCommand(command), ['app-server'], { stdio: ['pipe', 'pipe', 'pipe'], shell: process.platform === 'win32', windowsHide: true });
     this.child = child;
+    // The shared server's tree is one group in the resource monitor (T-0390): its threads are not told apart.
+    resources.track(child.pid, CODEX);
     const rpc = new JsonRpc((line) => { try { child.stdin?.write(line); } catch { /* exiting */ } }, {
       onNotify: (method, params) => this.onNotify(method, params),
       onRequest: (method, params) => this.onRequest(method, params),
@@ -97,6 +101,7 @@ export class CodexClient extends EventEmitter implements CodexLink {
       this.emit('exit', why);
     };
     child.on('error', (e) => gone(`Codex could not be started (${e.message}). Is the Codex CLI installed?`));
+    child.once('exit', () => resources.untrack(child.pid));
     child.on('exit', (code) => gone(`Codex exited (${code ?? 'killed'})`));
     await rpc.request('initialize', {
       clientInfo: { name: 'oh-my-agent-ide', title: 'Oh My Agent IDE', version: this.opts.version ?? '0.0.0' },

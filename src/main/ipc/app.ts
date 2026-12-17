@@ -15,9 +15,13 @@ import { editorsFound, openWith, type OpenWhat } from '../openWith';
 import { setBadge } from '../notify';
 import { store } from '../store';
 import { diffFile, filePreview } from '../previews';
+import { resources } from '../resources';
 
 /** Opening links and files on the computer, pasted images, the version, restarting into an update, and sleep when done. */
 export function registerAppIpc() {
+  // The resource monitor (T-0390): the readings kept so far, and whether the window shows them in full now.
+  handle('res:history', () => resources.history());
+  handle('res:want', (full: boolean) => resources.want(full === true));
   handle('open:external', (url: string) => {
     if (fakeMode()) { e2eOpened.push(['open:external', url]); return; }
     if (/^https?:\/\//.test(url)) return shell.openExternal(url);

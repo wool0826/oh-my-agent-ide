@@ -235,6 +235,45 @@ body { --strip-start: var(--space-12); --strip-end: var(--space-12); --strip-shi
 .uchip:hover { filter: brightness(1.08); }
 .uchip:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 @media (max-width: 1100px) { .uchip { width: var(--control-lg); padding: 0; } .uchip .ut { display: none; } }
+/* The resource chip (T-0390, ui/resources.ts): the computer's CPU over the last 5 minutes and now, before the usage
+   rings; a press opens its popover (.rpop). At 90% CPU or memory it takes the warning chip's tone. It gives way first
+   when the strip is short (flex-shrink far above the view tabs'), so the tabs keep their names or their icons in
+   sight (T-0396); its width never follows its content, and narrower than that it is not shown (.cut). */
+.reschip { flex: 0 1000 calc(var(--space-10) + var(--icon-md) * 2 + var(--space-6) + 4.5ch + var(--space-12)); min-width: 0; overflow: hidden; box-sizing: border-box; height: var(--control-lg); display: inline-flex; align-items: center; justify-content: flex-end; padding: 0; border: 0; border-radius: var(--radius-full); background: var(--surface-panel); -webkit-backdrop-filter: var(--blur-panel); backdrop-filter: var(--blur-panel); box-shadow: var(--rim), var(--shadow-2); color: var(--text-primary); font: inherit; font-size: var(--fs-caption); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+.reschip[hidden] { display: none; }
+/* Too narrow to show whole (ui/resources.ts fitChip): not shown at all, and its room stays with the tabs. */
+.reschip.cut { visibility: hidden; }
+.reschip:hover { filter: brightness(1.08); }
+.reschip:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.reschip .rin { flex: none; display: inline-flex; align-items: center; gap: var(--space-6); padding: 0 var(--space-12) 0 var(--space-10); }
+.reschip .rspk { flex: none; width: calc(var(--icon-md) * 2); height: var(--icon-sm); display: block; }
+.reschip b { flex: none; min-width: 3ch; font-weight: 600; text-align: right; }
+.reschip[data-tone="warning"] { background: linear-gradient(var(--warning-soft), var(--warning-soft)), var(--surface-panel); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warning) 45%, transparent), var(--shadow-2); color: var(--warning-text); }
+.reschip[data-tone="warning"] .spk .l { stroke: var(--warning); }
+.reschip[data-tone="warning"] .spk .a { fill: var(--warning); }
+/* A sparkline: a line over a faint area, filling its box. CPU in the accent, memory in the review colour. */
+.spk { display: block; width: 100%; height: 100%; overflow: visible; }
+.spk .l { fill: none; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.spk .a { fill: var(--accent); opacity: .14; }
+.spk.mem .l { stroke: var(--review); }
+.spk.mem .a { fill: var(--review); }
+/* The resource popover: the usage popover's blocks (.ua, .uw, .ufoot), the computer's two figures with their trend,
+   then a row a group of the app's processes; a Worker's row opens it. */
+.uw.rw .rbox { grid-area: 2 / 1 / auto / -1; height: calc(var(--control-sm) + var(--space-4)); display: block; }
+.rlist { display: flex; flex-direction: column; margin: 0 calc(-1 * var(--space-8)); }
+.rr { appearance: none; border: 0; background: none; font: inherit; color: inherit; text-align: left; display: grid; grid-template-columns: auto minmax(0, 1fr) calc(var(--control-lg) * 1.5) 3.5em 4.5em; align-items: center; column-gap: var(--space-8); padding: var(--space-6) var(--space-8); border-radius: var(--radius-md); font-variant-numeric: tabular-nums; }
+button.rr { cursor: pointer; }
+button.rr:hover { background: var(--surface-hover); }
+button.rr:focus-visible { outline: var(--focus-outline); outline-offset: calc(-1 * var(--focus-offset)); }
+.rr-ic { color: var(--text-secondary); }
+:is(.rr, .mn) > .ic { flex: none; width: var(--icon-md); height: var(--icon-md); display: grid; place-items: center; }
+.rr-ic .sym { width: var(--icon-sm); height: var(--icon-sm); }
+.rr .rn, .mtbl .rn { min-width: 0; display: flex; flex-direction: column; }
+.rr .rn b { font-size: var(--fs-caption); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rr .rn small, .mtbl .rn small { font-size: var(--fs-caption2); color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rr .rs { height: calc(var(--control-sm) * .75); display: block; }
+.rr .rc { font-size: var(--fs-caption); font-weight: 600; text-align: right; }
+.rr .rm { font-size: var(--fs-caption2); color: var(--text-secondary); text-align: right; white-space: nowrap; }
 /* A read that failed: the rings fade and carry an orange dot. */
 .uacct.failed .ur svg { opacity: .45; }
 .uacct.failed .ur::after { content: ''; position: absolute; top: -1px; right: -1px; width: 7px; height: 7px; border-radius: 50%; background: var(--state-wait); box-shadow: 0 0 0 1.5px var(--surface-panel); }
@@ -2725,8 +2764,8 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 /* The board (14A, ui/board.ts): the fifth view, five columns of cards below the strip. It has no right sidebar, so
    that column closes; the left one is a rail. A card is its open button with its own buttons over its corner on hover
    or focus; the selected one has the ring. Narrower than 900 one column shows at a time, picked on the tabs above. */
-#win:is(.board-on, .bots-on) { grid-template-columns: var(--side-col) minmax(0, 1fr) 0 0; }
-#win:is(.board-on, .bots-on) #rz-ins { display: none; }
+#win:is(.board-on, .bots-on, .mon-on) { grid-template-columns: var(--side-col) minmax(0, 1fr) 0 0; }
+#win:is(.board-on, .bots-on, .mon-on) #rz-ins { display: none; }
 #win.tabs-keep .toolbar > #views { margin-left: max(0px, calc(var(--rail-w) + var(--sidebar-w) + var(--space-12) - var(--strip-start))); }
 #board-main { gap: var(--space-8); padding: 0 var(--space-12) var(--space-12); }
 .board { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-10); }
@@ -2776,6 +2815,57 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
   .bcol { flex: 1; padding: 0; border-radius: 0; background: none; box-shadow: none; }
   .bcol:not(.on), .bcol-h { display: none; }
 }
+/* The Monitor (T-0390, ui/resources.ts): the seventh view. The computer's figures as cards, the app's groups stacked
+   on a chart (CPU under the computer's own line, or memory), and a table of the groups whose processes open under
+   them. No right sidebar, as on the board. Group colours: the IDE, the Dispatcher, then three by turns. */
+#mon-main { padding: 0 var(--space-12) var(--space-12); }
+#mon-main .vhead { padding-inline: var(--space-8); }
+.mon { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-8); --c0: var(--text-tertiary); --c1: var(--avatar-3); --c2: var(--avatar-1); --c3: var(--avatar-2); --c4: var(--avatar-4); }
+.mon-wait { padding: var(--space-24); text-align: center; font-size: var(--fs-caption); color: var(--text-tertiary); }
+.mcard { padding: var(--space-12); border-radius: var(--radius-xl); background: color-mix(in srgb, var(--surface-panel) 70%, transparent); box-shadow: var(--rim); min-width: 0; }
+.mon-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-8); }
+.mstat { display: flex; flex-direction: column; gap: var(--space-8); }
+.mstat .spk { height: var(--control-lg); }
+.mstat .meter { margin: var(--space-12) 0; }
+.rch-h { display: flex; align-items: baseline; gap: var(--space-6); min-width: 0; font-variant-numeric: tabular-nums; }
+.rch-h span { flex: none; font-size: var(--fs-caption2); color: var(--text-tertiary); }
+.rch-h b { flex: none; font-size: var(--fs-title); font-weight: 600; line-height: var(--lh-title); }
+.rch-h small { margin-left: auto; min-width: 0; font-size: var(--fs-caption2); color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mch-h { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8) var(--space-12); margin-bottom: var(--space-10); }
+.mlg { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-10); font-size: var(--fs-caption2); color: var(--text-secondary); }
+.lg { display: inline-flex; align-items: center; gap: var(--space-4); }
+.lg i { width: 10px; height: 10px; border-radius: var(--radius-xs); }
+.lg i.tl { height: 0; border-top: 1.5px dashed var(--text-secondary); border-radius: 0; }
+.mplot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-6); }
+.mplot .ax { display: flex; flex-direction: column; justify-content: space-between; font-size: var(--fs-caption2); color: var(--text-tertiary); text-align: right; font-variant-numeric: tabular-nums; }
+.mplot .ax i { font-style: normal; line-height: 1; }
+.stk { display: block; width: 100%; height: 150px; }
+.stk .g { stroke: var(--border-subtle); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.stk .ly { opacity: .8; }
+.stk .tl { fill: none; stroke: var(--text-secondary); stroke-width: 1.5; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.lg i.c0 { background: var(--c0); } .stk .ly.c0 { fill: var(--c0); } .spk.c0 .l { stroke: var(--c0); } .spk.c0 .a { fill: var(--c0); }
+.lg i.c1 { background: var(--c1); } .stk .ly.c1 { fill: var(--c1); } .spk.c1 .l { stroke: var(--c1); } .spk.c1 .a { fill: var(--c1); }
+.lg i.c2 { background: var(--c2); } .stk .ly.c2 { fill: var(--c2); } .spk.c2 .l { stroke: var(--c2); } .spk.c2 .a { fill: var(--c2); }
+.lg i.c3 { background: var(--c3); } .stk .ly.c3 { fill: var(--c3); } .spk.c3 .l { stroke: var(--c3); } .spk.c3 .a { fill: var(--c3); }
+.lg i.c4 { background: var(--c4); } .stk .ly.c4 { fill: var(--c4); } .spk.c4 .l { stroke: var(--c4); } .spk.c4 .a { fill: var(--c4); }
+.mtbl { padding: var(--space-4) var(--space-8); overflow-x: auto; }
+.mtbl table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.mtbl th { text-align: left; font-size: var(--fs-caption2); font-weight: 500; color: var(--text-tertiary); padding: var(--space-6) var(--space-8); border-bottom: .5px solid var(--border-subtle); white-space: nowrap; }
+.mtbl td { padding: var(--space-6) var(--space-8); font-size: var(--fs-caption); vertical-align: middle; white-space: nowrap; }
+.mtbl tbody + tbody tr.mg td { border-top: .5px solid var(--border-subtle); }
+.mtbl .num { text-align: right; }
+.mtbl td:first-child, .mtbl th:first-child { width: 1px; padding-right: 0; }
+.mtbl td:nth-child(2) { max-width: 0; width: 100%; }
+.mtbl .mn { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
+.mtbl .rn b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mtbl .mtrend { width: 120px; }
+.mtbl td.mtrend .spk { width: 120px; height: var(--control-sm); }
+.mtbl tr.mk td { color: var(--text-secondary); font-size: var(--fs-caption2); padding-top: var(--space-2); padding-bottom: var(--space-2); }
+.mtbl tr.mk .kn { padding-left: calc(var(--icon-md) + var(--space-8)); }
+.mexp .sym { transition: rotate var(--dur-fast) var(--ease-standard); }
+.mexp.on .sym { rotate: 90deg; }
+.mtbl td.macts { width: 1px; }
+@media (max-width: 1000px) { .mtbl .mtrend { display: none; } }
 /* Bots (T-0317, ui/bots.ts): the bot list beside the selected bot's home. No right sidebar, as on the board; the left
    one keeps its Bots section. A row's dot is the bot's state in the state colours; a paused one is a hollow ring.
    Bot Home is its header, the trigger chips, a failing script's error band, the empty sections as one line of headings,
