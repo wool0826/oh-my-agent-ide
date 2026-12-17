@@ -841,3 +841,41 @@ flow('the Worker tab pressed again in a Worker\'s conversation goes back to the 
   await app.click('#views button[data-v="worker"]');
   await app.until(talk, 'the conversation kept after the Chat tab');
 });
+
+// Every Worker on an open task (running, or waiting for the user or the Dispatcher) has its row under Running, and no
+// other Worker does (T-0416): compared with the app's own state, so it holds whatever the Workers are doing.
+const runMatches = (n, more = 'true') => `const s = await window.ide.call('state');
+  const open = (w) => { const x = [...w.taskIds].reverse().map((id) => s.tasks.find((t) => t.id === id)).find((t) => t && ['running', 'waiting', 'queued'].includes(t.status)); return x && x.status !== 'queued'; };
+  const want = s.workers.filter((w) => w.status !== 'archived' && w.status !== 'error' && (open(w) || ['running', 'starting', 'waiting'].includes(w.status))).map((w) => w.id).sort();
+  const rows = [...document.querySelectorAll('#side-sec-run [data-ctx="worker"]')].map((r) => r.dataset.id).sort();
+  window.__runSeen = [want, rows];
+  return want.length ${n ? `=== ${n}` : '> 0'} && JSON.stringify(want) === JSON.stringify(rows) && ${more};`;
+
+flow('every Worker at work is listed under Running, waiting for the user or the Dispatcher too, folded, narrow and after a restart (T-0416)', {}, async (app) => {
+  await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await app.size(1280, 800);
+  await app.say(['@fake task - Hold for a permission', '@@fake permission npm install x', '@@fake result Installed.',
+    '@fake task - Need a token', '@@fake blocked Need a token',
+    '@fake task - Long run', '@@fake compact', '@@fake wait 15000', '@@fake result Ran.'].join('\n'));
+  const three = runMatches(3);
+  await app.until(runMatches(3, "s.workers.some((w) => w.status === 'waiting') && s.workers.some((w) => w.request)"), 'three Workers under Running: one asking the user, one the Dispatcher, one at work', 30_000);
+  // Folded and back, and at 900px (folded by I1) once opened: the same rows.
+  await app.click('#side-toggle');
+  await app.until("document.querySelector('#win').classList.contains('side-min')", 'the panel folded');
+  await app.click('#side-toggle');
+  await app.until(three, 'the three rows after unfolding');
+  await app.size(900, 700);
+  await app.until("document.querySelector('#win').classList.contains('side-min')", 'the panel folded at 900px');
+  await app.click('#side-toggle');
+  await app.until(`const sd = document.querySelector('#side'); if (sd.scrollWidth > sd.clientWidth) return false; ${three}`, 'the three rows at 900px, no sideways scroll');
+  await app.size(1280, 800);
+  // The permission granted, that Worker finishes: its row goes, live.
+  await app.click(answer('allow'));
+  await app.until(runMatches(2), 'two rows once the permission was answered and its task done', 30_000);
+  // After a restart: the Worker waiting for the Dispatcher is still listed, and every resumed one too.
+  await waitFor(() => { try { return JSON.parse(fs.readFileSync(path.join(app.home, 'data', 'state.json'), 'utf8')).workers.some((w) => w.request); } catch { return false; } }, 'the request was never saved');
+  await app.restart();
+  await app.until(runMatches(0), 'the rows under Running after a restart', 30_000);
+  // When the long run ends, only the Worker waiting for the Dispatcher stays.
+  await app.until(runMatches(1), 'one row left: the Worker waiting for the Dispatcher', 40_000);
+});
