@@ -1,5 +1,6 @@
 // The right sidebar's Scripts tab (shared/scripts.ts): shell commands the user saved, each with its folder, run only
 // with its Run button. A run is a "!" run (main/shell.ts): its block is in the chat and its end goes to the Dispatcher.
+import { sureCls } from '../../shared/controlSize';
 import { keepPick } from '../../shared/insPanes';
 import { SCRIPT_CMD_MAX, SCRIPT_NAME_MAX, sortScripts } from '../../shared/scripts';
 import type { ShellScript } from '../../shared/types';
@@ -53,7 +54,7 @@ function scriptSlot(s: ShellScript) {
   }
   const sure = ui.memoDel === s.id;
   const act = (action: string, icon: string, label: string) => `<button class="mact" data-action="${action}" data-id="${esc(s.id)}" data-tip="${label}" aria-label="${label}"><svg aria-hidden="true"><use href="#${icon}"/></svg></button>`;
-  const del = `<button class="mact del${sure ? ' sure' : ''}" data-action="script-remove" data-id="${esc(s.id)}" data-tip="${t('memo.remove')}" aria-label="${t(sure ? 'memo.removeSure' : 'memo.remove')}"><svg aria-hidden="true"><use href="#s-trash"/></svg><span class="lbl">${t('memo.removeSure')}</span></button>`;
+  const del = `<button class="mact del ${sureCls(sure)}" data-action="script-remove" data-id="${esc(s.id)}" data-tip="${t('memo.remove')}" aria-label="${t(sure ? 'memo.removeSure' : 'memo.remove')}"><svg aria-hidden="true"><use href="#s-trash"/></svg><span class="lbl">${t('memo.removeSure')}</span></button>`;
   const facts = `<dl class="facts"><dt>${t('script.where')}</dt><dd>${esc(where)}</dd><dt>${t('auto.lastRun')}</dt><dd>${s.lastRunAt ? esc(when(s.lastRunAt)) : esc(t('auto.never'))}</dd></dl>`;
   const card = `<div class="memo script open" role="group" aria-label="${esc(s.name)}" data-nav="script:${esc(s.id)}" tabindex="-1"><p>${esc(s.name)}</p>${cmdHtml(s.cmd, true)}${facts}<span class="meta">${runBtn(s)}<span class="gap"></span><span class="acts">${copyBtn(s)}${act('script-edit', 's-pencil', t('memo.edit'))}${del}</span></span></div>`;
   return slotHtml(s.id, true, card);

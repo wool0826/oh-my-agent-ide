@@ -140,7 +140,7 @@ export function tabsHtml(bot: Bot, overview: string, draw: () => void, next: str
     overview: '', runs: bot.watch ? (runs ? String(runs.length) : '') : String(bot.runs?.length ?? 0), script: bot.watch ? `v${bot.watch.version}` : '', tools: '',
     memory: chars === undefined ? '' : usedPct(chars, memoryBudget(botMemoryFile(bot.name))) ?? '',
   };
-  const bar = `<div class="bt-tabs" id="bh-tabs" role="tablist" aria-label="${esc(bot.name)}">${tabs.map((v) =>
+  const bar = `<div class="seg seg-lg bt-tabs" id="bh-tabs" role="tablist" aria-label="${esc(bot.name)}">${tabs.map((v) =>
     `<button type="button" role="tab" id="bh-tabb-${v}" data-action="bot-tab" data-v="${v}" aria-selected="${v === cur}" aria-controls="bh-tab-${v}" tabindex="${v === cur ? 0 : -1}">${names[v]}${small[v] ? `<small>${esc(small[v])}</small>` : ''}</button>`).join('')}</div>`;
   const body = cur === 'runs' ? (bot.watch ? runsHtml(bot, runs) : turnsHtml(bot, next)) : cur === 'script' ? scriptHtml(bot) : cur === 'tools' ? toolsHtml(bot) : cur === 'memory' ? memoryHtml(bot) : overview;
   return `${bar}<div class="bt-panel" role="tabpanel" id="bh-tab-${cur}" aria-labelledby="bh-tabb-${cur}">${body}</div>`;

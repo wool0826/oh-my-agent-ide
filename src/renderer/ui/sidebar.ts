@@ -1,4 +1,5 @@
 // The left sidebar: what waits for the user, what runs, PRs in review, the queue and the history.
+import { sureCls } from '../../shared/controlSize';
 import type { AppState, Task, Worker, AccountView } from '../../shared/types';
 import { drawnMismatch } from '../../shared/currentTask';
 import { isHeld, isQueued } from '../../shared/queue';
@@ -173,8 +174,8 @@ export function renderSidebar() {
   const inQueue = queuedPrs(s.mergeQueue).size;
   const allSure = ui.mergeAsk === '*';
   const prAct = ready.length > 1
-    ? `<button type="button" class="h-act go${allSure ? ' sure' : ''}" data-action="pr-merge-all">${t(allSure ? 'pr.mergeAllSure' : 'pr.mergeAll', { n: ready.length })}</button>`
-    : inQueue ? `<button type="button" class="h-act" data-action="worker-filter" data-v="">${t('pr.queueOpen', { n: inQueue })}</button>` : '';
+    ? `<button type="button" class="btn btn-sm btn-ghost h-act go ${sureCls(allSure, 'go')}" data-action="pr-merge-all">${t(allSure ? 'pr.mergeAllSure' : 'pr.mergeAll', { n: ready.length })}</button>`
+    : inQueue ? `<button type="button" class="btn btn-sm btn-ghost h-act" data-action="worker-filter" data-v="">${t('pr.queueOpen', { n: inQueue })}</button>` : '';
   const prTitle = `${t('side.prs')}${prAct}`;
   // How many slots are taken, once in the heading: a dot per slot and the count.
   const used = Math.min(slotsUsed(s.tasks), s.settings.maxWorkers);
@@ -184,8 +185,8 @@ export function renderSidebar() {
   const slots = `${dots}<span class="q-slots-t">${slotsText}</span>`;
   // Two or more held tasks: one button starts them all.
   const nHeld = queued.filter(isHeld).length;
-  const startAll = nHeld > 1 ? `<button type="button" class="h-act h-icon" data-action="queue-start" data-id="*" data-tip="${esc(t('side.qStartAll'))}" aria-label="${esc(`${t('side.qStartAll')} (${nHeld})`)}">${sym('s-play')}</button>` : '';
-  const qTitle = `${t('side.queue')}${slots}${startAll}${queued.length ? `<button type="button" class="h-act" data-action="queue-clear" data-tip="${t('side.clearQueueTip')}">${t('side.clearQueue')}</button>` : ''}`;
+  const startAll = nHeld > 1 ? `<button type="button" class="btn btn-icon btn-ghost h-act h-icon" data-action="queue-start" data-id="*" data-tip="${esc(t('side.qStartAll'))}" aria-label="${esc(`${t('side.qStartAll')} (${nHeld})`)}">${sym('s-play')}</button>` : '';
+  const qTitle = `${t('side.queue')}${slots}${startAll}${queued.length ? `<button type="button" class="btn btn-sm btn-ghost h-act" data-action="queue-clear" data-tip="${t('side.clearQueueTip')}">${t('side.clearQueue')}</button>` : ''}`;
   // A filter's row is selected while the Worker list it filters is on screen. Each row only with something in it, and
   // the History heading only over one of them (T-0388).
   const filterCls = (f: WorkerFilter) => ui.view === 'worker' && !ui.wOpen && ui.wFilter === f ? ' sel' : '';
@@ -330,7 +331,7 @@ export function doneList(done: Task[]) {
     const at = new Date(x.finishedAt!).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', hour12: false });
     return `<div tabindex="0" role="button" class="row" data-action="open-worker" data-id="${esc(x.workerId ?? '')}"><span class="t"><b>${esc(x.title)}</b><small>${esc(line)}</small></span><time>${at}</time></div>`;
   }).join('');
-  const more = done.length > DONE_SHOWN ? `<button type="button" class="linkbtn" data-action="worker-filter" data-v="today">${t('side.doneAll', { n: done.length })}</button>` : '';
+  const more = done.length > DONE_SHOWN ? `<button type="button" class="btn btn-sm btn-ghost done-all" data-action="worker-filter" data-v="today">${t('side.doneAll', { n: done.length })}</button>` : '';
   return `<div class="sub">${rows}${more}</div>`;
 }
 
@@ -699,7 +700,7 @@ export function renderAccountsOff() {
   const el = document.getElementById('chat-off');
   if (!el || !S) return;
   const html = allPaused(S.accounts)
-    ? `${sym('s-alert')}<span>${esc(t('acc.noneOnWait', { n: S.tasks.filter((x) => x.status === 'queued').length }))}</span><button type="button" class="cbtn" data-action="open-settings" data-v="accounts">${sym('s-person')}<span>${esc(t('acc.accountsBtn'))}</span></button>`
+    ? `${sym('s-alert')}<span>${esc(t('acc.noneOnWait', { n: S.tasks.filter((x) => x.status === 'queued').length }))}</span><button type="button" class="btn btn-sm btn-ghost cbtn" data-action="open-settings" data-v="accounts">${sym('s-person')}<span>${esc(t('acc.accountsBtn'))}</span></button>`
     : '';
   if (el.innerHTML === html && el.hidden === !html) return;
   el.innerHTML = html;

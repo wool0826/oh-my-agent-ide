@@ -282,7 +282,7 @@ flow('a result runs again at the back of the queue, Undo takes it out, and edit 
   assert.equal(again.status, 'queued');
   assert.equal(again.prompt, first.prompt);
   await app.until(`(document.querySelector('#toasts')?.innerText ?? '').includes('${again.id} added to the queue')`, 'the queued toast');
-  await app.click('#toasts .toast .linkbtn');
+  await app.click('#toasts .toast .toast-act');
   await app.until(`return (await window.ide.call('state')).tasks.find((x) => x.id === '${again.id}')?.status === 'cancelled';`, 'the rerun cancelled');
   await app.until(`(document.querySelector('#toasts')?.innerText ?? '').includes('${again.id} cancelled')`, 'the undone toast');
   // Duplicate: the chip names a new Worker; its ✕ takes the untouched request out with it.

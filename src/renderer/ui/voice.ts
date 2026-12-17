@@ -391,7 +391,7 @@ function showErr(box: Box, code: VoiceError | null) {
   if (!code) { err.innerHTML = ''; return; }
   if (code === 'model') { drawModel(box); return; }
   const icon = code === 'engine' ? sym('s-cpu') : sym('s-alert', code === 'nospeech' ? '' : 'c-error');
-  const act = code === 'denied' ? `<button type="button" class="cbtn" data-v="privacy">${sym('s-external')}${esc(t('voice.privacy'))}</button>` : '';
+  const act = code === 'denied' ? `<button type="button" class="btn btn-sm btn-ghost cbtn" data-v="privacy">${sym('s-external')}${esc(t('voice.privacy'))}</button>` : '';
   err.innerHTML = `${icon}<span>${esc(t(`voice.err.${code}`))}</span>${act}${xBtn('x', t('err.dismiss'))}`;
 }
 
@@ -413,8 +413,8 @@ function drawModel(box: Box) {
   }
   const msg = m.failed ? t('voice.err.download') : t('voice.err.model');
   const act = m.failed
-    ? `<button type="button" class="cbtn" data-v="dl">${sym('s-refresh')}${esc(t('retry'))}</button>`
-    : `<button type="button" class="cbtn" data-v="dl" data-tip="${esc(t('voice.dl'))}" aria-label="${esc(`${t('voice.dl')} · ${sizeText(m.bytes)}`)}">${sym('s-down')}${esc(sizeText(m.bytes))}</button>`;
+    ? `<button type="button" class="btn btn-sm btn-ghost cbtn" data-v="dl">${sym('s-refresh')}${esc(t('retry'))}</button>`
+    : `<button type="button" class="btn btn-sm btn-ghost cbtn" data-v="dl" data-tip="${esc(t('voice.dl'))}" aria-label="${esc(`${t('voice.dl')} · ${sizeText(m.bytes)}`)}">${sym('s-down')}${esc(sizeText(m.bytes))}</button>`;
   err.innerHTML = `${m.failed ? sym('s-alert', 'c-error') : sym('s-cpu')}<span>${esc(msg)}</span>${act}${xBtn('x', t('err.dismiss'))}`;
 }
 

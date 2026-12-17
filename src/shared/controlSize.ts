@@ -21,3 +21,12 @@ export function iconBtnCls(place: CtlPlace = 'row', ghost?: boolean): string {
 export function ddCls(place: CtlPlace = 'set'): string {
   return place === 'row' || place === 'pop' ? 'dd-sm' : '';
 }
+
+/** What a press-twice ask does when pressed again: a merge goes ahead, anything else removes. */
+export type SureKind = 'del' | 'go';
+
+/** The classes of a button armed by its first press (UI audit C2): one look everywhere, the same size as before,
+ *  filled red to remove or green to merge. Unarmed it adds nothing. */
+export function sureCls(on: boolean, kind: SureKind = 'del'): string {
+  return !on ? '' : kind === 'go' ? 'sure sure-go' : 'sure';
+}

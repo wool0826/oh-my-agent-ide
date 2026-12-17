@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CTL_SIZE, ddCls, iconBtnCls } from '../src/shared/controlSize';
+import { CTL_SIZE, ddCls, iconBtnCls, sureCls } from '../src/shared/controlSize';
 
 test('controlSize: there are two control sizes and a mark, by place', () => {
   assert.deepEqual(CTL_SIZE, { row: 'md', pop: 'md', head: 'lg', set: 'lg', field: 'mark' });
@@ -31,4 +31,15 @@ test('controlSize: a dropdown trigger is compact in a row or popup and full in S
   assert.equal(ddCls('pop'), 'dd-sm');
   assert.equal(ddCls(), '');
   assert.equal(ddCls('set'), '');
+});
+
+test('controlSize: an armed press-twice button is filled red to remove and green to merge', () => {
+  assert.equal(sureCls(true), 'sure');
+  assert.equal(sureCls(true, 'del'), 'sure');
+  assert.equal(sureCls(true, 'go'), 'sure sure-go');
+});
+
+test('controlSize: an unarmed press-twice button adds no class', () => {
+  assert.equal(sureCls(false), '');
+  assert.equal(sureCls(false, 'go'), '');
 });
