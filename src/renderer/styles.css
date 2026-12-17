@@ -119,7 +119,6 @@ button { font: inherit; }
 .row .t small { font-size: var(--fs-caption2); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row.sel { box-shadow: inset 0 0 0 2px var(--accent); }
 .row .badge { font-size: var(--fs-caption2); font-weight: 600; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.row.zero .t b { color: var(--text-secondary); font-weight: 400; } .row.zero .ic { --c: var(--state-idle); }
 /* The rail's foot (T-0235): the button that folds the panel in the bottom corner, the gear right above it, and above
    that a moon while do not disturb is on (sidebar.ts, renderDnd). The corner button is on the line of the right
    rail's (#rail-toggle), open or folded: the rail does not move. */
@@ -127,8 +126,11 @@ button { font: inherit; }
 .side-foot .btn svg { width: var(--icon-lg); height: var(--icon-lg); }
 .side-foot > #dnd-mark { order: -1; }
 /* A section's button: its rows' state glyph in their colour, the count on its corner (orange for decisions, red for
-   errors), dimmed with nothing in it. The section at the panel's top has the ring while the panel is open. */
+   errors), dimmed with nothing in it. The section at the panel's top has the ring while the panel is open. A section
+   the panel does not show (T-0388) leaves its button inert: no hover, no pointer. */
 .side-rail .rail-btn.zero > .ic { --c: var(--state-idle); opacity: .7; }
+.side-rail .rail-btn[aria-disabled="true"] { cursor: default; }
+.side-rail .rail-btn[aria-disabled="true"]:hover { background: none; color: var(--text-secondary); }
 .side-rail .rail-btn.zero .k-run svg { animation: none; }
 .win:not(.side-min) .side-rail .rail-btn[aria-current] { box-shadow: 0 0 0 2px var(--accent); }
 .side-rail .rail-btn .n { min-width: calc(16px - 2 * var(--space-4)); height: 16px; padding: 0 var(--space-4); border-radius: var(--radius-full); background: linear-gradient(var(--neutral-soft), var(--neutral-soft)) var(--surface-panel-solid); color: var(--text-secondary); font-size: var(--fs-badge); line-height: 16px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }

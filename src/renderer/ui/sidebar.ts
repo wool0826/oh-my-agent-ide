@@ -37,7 +37,7 @@ import { badgeText } from '../../shared/waiting';
 import { afterQueueDrawn, startHeldButton } from './queue';
 import { skillTags } from './skills';
 import { botsRail, botsSideHtml } from './bots';
-import { OWN_HEAD, SIDE_GLYPH, SIDE_RAIL, railBadge, sectionAt, type SideSec } from '../../shared/sideRail';
+import { SIDE_GLYPH, SIDE_RAIL, railBadge, sectionAt, secShown, type SideSec } from '../../shared/sideRail';
 
 export function workerIcon(w: Worker) {
   const x = workerTask(w);
@@ -103,9 +103,9 @@ export function renderSidebar() {
     return '';
   };
 
-  // Every section keeps its place, empty or not, so the rail has somewhere to jump to (T-0248); an empty one says 0.
-  const sec = (id: SideSec, title: string, rows: string, cls = '') =>
-    `<section class="side-sec ${cls}" id="side-sec-${id}" data-sec="${id}"><h4 aria-level="3">${title}${rows || OWN_HEAD.has(id) ? '' : '<span class="sec-n">0</span>'}</h4>${rows}</section>`;
+  // A section with nothing in it is not drawn, heading and all (T-0388); its rail button stays, dimmed.
+  const sec = (id: SideSec, title: string, rows: string, cls = '', ctl = false) => secShown(id, rows ? 1 : 0, ctl)
+    ? `<section class="side-sec ${cls}" id="side-sec-${id}" data-sec="${id}"><h4 aria-level="3">${title}</h4>${rows}</section>` : '';
   const decRows = pending.map((d) => {
     // The title names the command or the question itself (two lines at most); the second line says who and what
     // kind, beside the age. Why it is asked is on the card and in the tooltip: here it was cut after a few letters.
@@ -185,27 +185,30 @@ export function renderSidebar() {
   const nHeld = queued.filter(isHeld).length;
   const startAll = nHeld > 1 ? `<button type="button" class="h-act h-icon" data-action="queue-start" data-id="*" data-tip="${esc(t('side.qStartAll'))}" aria-label="${esc(`${t('side.qStartAll')} (${nHeld})`)}">${sym('s-play')}</button>` : '';
   const qTitle = `${t('side.queue')}${slots}${startAll}${queued.length ? `<button type="button" class="h-act" data-action="queue-clear" data-tip="${t('side.clearQueueTip')}">${t('side.clearQueue')}</button>` : ''}`;
-  // A filter's row is selected while the Worker list it filters is on screen.
-  const filterCls = (f: WorkerFilter, n: number) => `${n ? '' : ' zero'}${ui.view === 'worker' && !ui.wOpen && ui.wFilter === f ? ' sel' : ''}`;
-  const misc = `<section class="side-sec"><h4 aria-level="3">${t('side.history')}</h4>
-    <div class="row split${filterCls('today', doneToday)}" id="side-sec-done" data-sec="done"><button type="button" class="row-main" data-action="worker-filter" data-v="today">${ic('done')}<span class="t"><b>${t('side.doneToday')}</b></span><span class="badge">${doneToday}</span></button>${doneToday ? `<button class="disc" data-action="done-toggle" aria-expanded="${ui.doneOpen}" data-tip="${t(ui.doneOpen ? 'side.doneHide' : 'side.doneShow')}" aria-label="${t(ui.doneOpen ? 'side.doneHide' : 'side.doneShow')}"><svg aria-hidden="true"><use href="#s-chev"/></svg></button>` : ''}</div>${doneToday && ui.doneOpen ? doneList(doneTasks) : ''}
-    <div tabindex="0" role="button" class="row${filterCls('archived', archived)}" id="side-sec-arch" data-sec="arch" data-action="worker-filter" data-v="archived">${ic('arch')}<span class="t"><b>${t('side.archived')}</b></span><span class="badge">${archived}</span></div>
-  </section>`;
-  // The rail: a button a section, always all of them; Running carries the card of its first task, as its rows do.
+  // A filter's row is selected while the Worker list it filters is on screen. Each row only with something in it, and
+  // the History heading only over one of them (T-0388).
+  const filterCls = (f: WorkerFilter) => ui.view === 'worker' && !ui.wOpen && ui.wFilter === f ? ' sel' : '';
+  const doneRow = doneToday ? `<div class="row split${filterCls('today')}" id="side-sec-done" data-sec="done"><button type="button" class="row-main" data-action="worker-filter" data-v="today">${ic('done')}<span class="t"><b>${t('side.doneToday')}</b></span><span class="badge">${doneToday}</span></button><button class="disc" data-action="done-toggle" aria-expanded="${ui.doneOpen}" data-tip="${t(ui.doneOpen ? 'side.doneHide' : 'side.doneShow')}" aria-label="${t(ui.doneOpen ? 'side.doneHide' : 'side.doneShow')}"><svg aria-hidden="true"><use href="#s-chev"/></svg></button></div>${ui.doneOpen ? doneList(doneTasks) : ''}` : '';
+  const archRow = archived ? `<div tabindex="0" role="button" class="row${filterCls('archived')}" id="side-sec-arch" data-sec="arch" data-action="worker-filter" data-v="archived">${ic('arch')}<span class="t"><b>${t('side.archived')}</b></span><span class="badge">${archived}</span></div>` : '';
+  const misc = doneRow || archRow ? `<section class="side-sec" id="side-sec-history"><h4 aria-level="3">${t('side.history')}</h4>${doneRow}${archRow}</section>` : '';
+  // The rail: a button a section, always all of them, one with nothing to jump to dimmed; Running carries the card of its first task, as its rows do.
   const first = running.find((w) => workerTask(w));
   const firstTask = first ? workerTask(first) : null;
   if (first && firstTask) cards.set('rail:run', runCardHtml(runCard(firstTask, first, lastFailed(first, firstTask) ? plainStatus(first.statusText || firstTask.summary) : '')));
   const counts: Record<SideSec, number> = { bots: (s.bots ?? []).length, dec: pending.length, run: running.length, pr: prs.length, queue: queued.length, err: failed.length, done: doneToday, arch: archived };
-  renderRail(counts, firstTask ? 'rail:run' : '');
   // Forget the plans of tasks that are gone.
   for (const id of seen.keys()) if (!s.tasks.some((x) => x.id === id)) seen.delete(id);
   const blink = Date.now() < blinkUntil ? ' blink' : '';
   // The bots on top (T-0317): what they do runs on its own, so it is looked at first. Drawn on its own too (a bot's
   // runs arriving, the minute's tick), so the focused row keeps the focus (T-0323).
   const side = $('#side');
-  keepFocus(side, () => { side.innerHTML = botsSideHtml(renderSidebar) + sec('dec', t('side.decisions'), decRows, `sec-dec${blink}`) + sec('run', t('side.running'), runRows) + sec('pr', prTitle, prRows) + sec('queue', qTitle, qRows) + sec('err', t('side.errors'), errRows) + misc; });
+  keepFocus(side, () => { side.innerHTML = botsSideHtml(renderSidebar) + sec('dec', t('side.decisions'), decRows, `sec-dec${blink}`) + sec('run', t('side.running'), runRows) + sec('pr', prTitle, prRows, '', !!prAct) + sec('queue', qTitle, qRows) + sec('err', t('side.errors'), errRows) + misc; });
   tickDecisions($('#side'));
   afterQueueDrawn();
+  // The marked section went away (its last row left): the mark moves to the one now at the panel's top, before the
+  // rail is drawn with it.
+  if (!side.querySelector(`[data-sec="${curSec}"]`)) followScroll();
+  renderRail(counts, firstTask ? 'rail:run' : '');
 }
 
 const SEC_LABEL: Record<SideSec, Key> = { bots: 'nav.bots', dec: 'side.decisions', run: 'side.running', pr: 'side.prs', queue: 'side.queue', err: 'side.errors', done: 'side.doneToday', arch: 'side.archived' };
@@ -217,7 +220,7 @@ let followLock = 0;
 /** Until then, a new decision rings its button and blinks its heading, through every redraw. */
 let blinkUntil = 0;
 
-/** The rail (T-0248): one button a section in its state colour, its count on the corner, the running glyph turning. */
+/** The rail (T-0248): one button a section in its state colour, its count on the corner, the running glyph turning. Drawn after the panel, whose sections it goes to. */
 function renderRail(counts: Record<SideSec, number>, runCardKey: string) {
   const box = $('#side-tabs');
   const blink = Date.now() < blinkUntil;
@@ -230,10 +233,12 @@ function renderRail(counts: Record<SideSec, number>, runCardKey: string) {
     // The Bots badge counts the bots that need the user, not the button's own number: it is read out too (T-0321).
     const label = `${t(SEC_LABEL[sec])} ${n}${sec === 'bots' && shown ? `, ${t('bot.st.needs')} ${shown}` : ''}`;
     const cls = `${n ? '' : ' zero'}${sec === 'dec' && blink && n ? ' blink' : ''}`;
+    // A section the panel does not show (T-0388) has nowhere to go: the button stays in its place, named, and inert.
+    const off = $('#side').querySelector(`[data-sec="${sec}"]`) ? '' : ' aria-disabled="true"';
     const tip = sec === 'run' && n && runCardKey ? `data-tip-card="${runCardKey}"` : sec === 'bots' && n ? 'data-tip-card="rail:bots"' : `data-tip="${esc(label)}"`;
     const count = badge ? `<span class="n${badge === 'plain' ? '' : ` ${badge}`}" aria-hidden="true">${shown}</span>` : '';
     const glyph = sec === 'bots' ? `<span class="ic k-${bots.kind}" aria-hidden="true">${sym('s-bot')}</span>` : ic(SIDE_GLYPH[sec]);
-    return `<button type="button" class="rail-btn${cls}" data-action="side-jump" data-v="${sec}" ${tip} aria-label="${esc(label)}" aria-controls="side"${sec === curSec && !ui.sideMin ? ' aria-current="location"' : ''}>${glyph}${count}</button>`;
+    return `<button type="button" class="rail-btn${cls}" data-action="side-jump" data-v="${sec}" ${tip} aria-label="${esc(label)}" aria-controls="side"${off}${sec === curSec && !ui.sideMin ? ' aria-current="location"' : ''}>${glyph}${count}</button>`;
   };
   const was = document.activeElement instanceof HTMLElement && box.contains(document.activeElement) ? document.activeElement.dataset.v : null;
   box.innerHTML = SIDE_RAIL.map((g) => g.map(item).join('')).join('<span class="rail-sep" aria-hidden="true"></span>');
@@ -252,19 +257,29 @@ function markRail() {
  * section marked on an open panel puts the panel away again (T-0256).
  */
 export function jumpTo(sec: SideSec) {
+  const box = $('#side');
+  // A section not shown, so a dimmed button (T-0388): nothing to open or scroll to.
+  const el = box.querySelector<HTMLElement>(`[data-sec="${sec}"]`);
+  if (!el) return;
   if (!ui.sideMin && sec === curSec) { togglePanel('side'); markRail(); return; }
   if (ui.sideMin) togglePanel('side');
   curSec = sec;
   markRail();
-  const box = $('#side');
-  const el = box.querySelector<HTMLElement>(`[data-sec="${sec}"]`);
-  if (!el) return;
   // Until the smooth scroll ends ('scrollend' below lets go sooner).
   followLock = Date.now() + (still() ? 100 : 3 * ms('--dur-slow'));
   box.scrollTo({ top: el.offsetTop, behavior: scrollMotion() });
 }
 
-/** While the panel scrolls, the rail marks the section at its top (shared/sideRail.ts, sectionAt). */
+/** Marks the section at the panel's top (shared/sideRail.ts, sectionAt). */
+function followScroll() {
+  const box = $('#side');
+  const tops = [...box.querySelectorAll<HTMLElement>('[data-sec]')].map((el) => ({ sec: el.dataset.sec as SideSec, top: el.offsetTop }));
+  const scrolls = box.scrollHeight > box.clientHeight + 2;
+  const sec = sectionAt(tops, box.scrollTop, scrolls && box.scrollTop + box.clientHeight >= box.scrollHeight - 2);
+  if (sec !== curSec) { curSec = sec; markRail(); }
+}
+
+/** While the panel scrolls, the rail marks the section at its top. */
 export function bindSideRail() {
   const box = $('#side');
   let ticking = false;
@@ -273,10 +288,7 @@ export function bindSideRail() {
     ticking = true;
     requestAnimationFrame(() => {
       ticking = false;
-      const tops = [...box.querySelectorAll<HTMLElement>('[data-sec]')].map((el) => ({ sec: el.dataset.sec as SideSec, top: el.offsetTop }));
-      const scrolls = box.scrollHeight > box.clientHeight + 2;
-      const sec = sectionAt(tops, box.scrollTop, scrolls && box.scrollTop + box.clientHeight >= box.scrollHeight - 2);
-      if (sec !== curSec) { curSec = sec; markRail(); }
+      followScroll();
     });
   }, { passive: true });
   // The jump has arrived: from here on the user's own scrolling moves the mark.

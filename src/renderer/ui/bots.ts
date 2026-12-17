@@ -133,14 +133,14 @@ function draftRow(x: DraftRow, side: boolean) {
 export function botsSideHtml(draw: () => void) {
   sideDraw = draw;
   const all = sideOrder(homes());
-  // New bot is always in the heading; with no bot the section is that one line (T-0352).
+  // New bot is always in the heading; with no bot the section is that one line (T-0352), with no count (T-0388).
   const plus = sideBtn('bot-new', 's-plus', t('bot.new'));
   const draftList = draftRows(S!.decisions);
   const count = draftList.length ? `${all.length} · ${t(draftList.length === 1 ? 'bot.side.draft1' : 'bot.side.drafts', { n: draftList.length })}` : String(all.length);
   const fold = all.length && ui.botsFold;
   const disc = all.length ? `<button type="button" class="disc" data-action="bots-fold" aria-expanded="${!fold}" aria-label="${t(fold ? 'bot.side.unfold' : 'bot.side.fold')}" data-tip="${t(fold ? 'bot.side.unfold' : 'bot.side.fold')}"><svg aria-hidden="true"><use href="#s-chev"/></svg></button>` : '';
   const dots = fold ? `<span class="bot-fdots" aria-hidden="true">${all.map((x) => sideDot(x.state)).join('')}</span>` : '';
-  const head = `<h4 aria-level="3">${t('nav.bots')}<span class="sec-n">${count}</span>${dots}<span class="bot-hacts">${plus}${disc}</span></h4>`;
+  const head = `<h4 aria-level="3">${t('nav.bots')}${all.length || draftList.length ? `<span class="sec-n">${count}</span>` : ''}${dots}<span class="bot-hacts">${plus}${disc}</span></h4>`;
   // Drafts of new bots (T-0341) under the bots, kept while the section is folded away with them.
   const drafts = fold ? '' : draftList.map((x) => draftRow(x, true)).join('');
   let body = '';

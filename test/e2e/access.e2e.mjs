@@ -336,7 +336,8 @@ flow('a tooltip beside the window\'s edge keeps its label on one line, whole wor
 // T-0398 C8: the left sidebar's rows are one Tab stop, as the right sidebar's are; the arrows move the focus among them.
 flow('the left sidebar\'s rows are one Tab stop and the arrows, Home and End move among them', {}, async (app) => {
   const ROWS = "[...document.querySelectorAll('#side :is(.row, .li, .hit)[role=\"button\"]')].filter((x) => x.offsetParent)";
-  await app.say('@fake task - Ask something\n@@fake permission npm install x');
+  // Two decisions: an empty section has no rows to count (T-0388).
+  await app.say(['@fake task - Ask something', '@@fake permission npm install x', '@fake task - Ask more', '@@fake permission npm install y'].join('\n'));
   await app.until(`${ROWS}.length >= 2`, 'two rows in the sidebar');
   await app.until(`${ROWS}.filter((x) => x.tabIndex === 0).length === 1`, 'one Tab stop among them');
   await app.evaluate(`${ROWS}.find((x) => x.tabIndex === 0).focus(); return 1;`);

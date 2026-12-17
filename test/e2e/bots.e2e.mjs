@@ -112,7 +112,7 @@ flow('a bot made from a template has its home, its sidebar row, its automations 
   await app.click('#dlg [data-action="bot-remove"]');
   await app.until("document.querySelector('#dlg [data-action=\"bot-remove\"]').textContent === 'Remove?'", 'asked once more');
   await app.click('#dlg [data-action="bot-remove"]');
-  await app.until("document.getElementById('dlg').hidden && !!document.querySelector('#bots-main .empty-view') && !!document.querySelector('#side-sec-bots h4 [data-action=\"bot-new\"]') && !document.querySelector('#side-sec-bots .bot-row, #side-sec-bots .bot-empty')", 'no bot left: the sidebar section is its heading with New bot');
+  await app.until("document.getElementById('dlg').hidden && !!document.querySelector('#bots-main .empty-view') && !!document.querySelector('#side-sec-bots h4 [data-action=\"bot-new\"]') && !document.querySelector('#side-sec-bots .bot-row, #side-sec-bots .bot-empty, #side-sec-bots .sec-n')", 'no bot left: the sidebar section is its heading with New bot');
   assert.equal((await state(app)).automations.length, 0);
   // Its memory file is kept under a dated name, so a new bot named release starts with an empty one.
   const memBots = path.join(app.home, 'memory', 'bots');

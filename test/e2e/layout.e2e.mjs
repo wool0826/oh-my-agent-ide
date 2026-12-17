@@ -85,12 +85,12 @@ flow('the left sidebar folds to its rail and opens again around its icons, which
 const AT = `const box = document.querySelector('#side'), on = document.querySelector('#side-tabs [aria-current]')?.dataset.v ?? null;
   const at = (sec) => document.querySelector('#side [data-sec="' + sec + '"]').getBoundingClientRect().top - box.getBoundingClientRect().top;`;
 
-flow('the left rail lists every section in its state colour, jumps to one, follows the scroll and opens the panel (T-0248)', {}, async (app) => {
+flow('the left rail lists every section in its state colour, jumps to one, follows the scroll and opens the panel (T-0248); the panel shows only sections with something in them (T-0388)', { settings: { maxWorkers: 1 } }, async (app) => {
   await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await app.size(1300, 460);
-  await app.say('@fake task - Update the changelog\n@@fake permission npm install left-pad');
-  await app.until("document.querySelector('#side-tabs [data-v=\"dec\"] .n.ask')?.textContent === '1'", 'the decision counted in orange on the rail');
-  const rail = JSON.parse(await app.evaluate(`return JSON.stringify([...document.querySelectorAll('#side-tabs .rail-btn')].map((b) => ({ v: b.dataset.v, zero: b.classList.contains('zero'), glyph: b.querySelector('.ic').className, label: b.getAttribute('aria-label'), tip: b.dataset.tip ?? b.dataset.tipCard })));`));
+  await app.say('@fake task - Update the changelog\n@@fake permission npm install left-pad\n@fake task - Second\n@fake task - Third\n@fake task - Fourth');
+  await app.until("document.querySelector('#side-tabs [data-v=\"dec\"] .n.ask')?.textContent === '1' && document.querySelectorAll('#side .q-row').length === 3", 'the decision counted in orange on the rail, three tasks in the queue');
+  const rail = JSON.parse(await app.evaluate(`return JSON.stringify([...document.querySelectorAll('#side-tabs .rail-btn')].map((b) => ({ v: b.dataset.v, zero: b.classList.contains('zero'), off: b.getAttribute('aria-disabled') === 'true', glyph: b.querySelector('.ic').className, label: b.getAttribute('aria-label'), tip: b.dataset.tip ?? b.dataset.tipCard })));`));
   assert.deepEqual(rail.map((b) => b.v), ['bots', 'dec', 'run', 'pr', 'queue', 'err', 'done', 'arch']);
   assert.equal(rail.filter((b) => !b.label || !b.tip).length, 0, 'every button is named and has a tooltip');
   const by = Object.fromEntries(rail.map((b) => [b.v, b]));
@@ -98,20 +98,30 @@ flow('the left rail lists every section in its state colour, jumps to one, follo
   assert.match(by.run.glyph, /k-run/);
   assert.ok(!by.run.zero && by.err.zero && by.pr.zero && by.bots.zero, JSON.stringify(rail));
   assert.equal(by.run.tip, 'rail:run', 'Running shows the card of its first task');
+  // An empty section is not drawn, heading and all; its button stays, dimmed and inert. The bots keep their line, for New bot.
+  assert.deepEqual(rail.filter((b) => b.off).map((b) => b.v), ['pr', 'err', 'done', 'arch']);
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#side [data-sec]')].map((x) => x.dataset.sec);"), ['bots', 'dec', 'run', 'queue']);
+  assert.deepEqual(await app.evaluate("return [document.querySelectorAll('#side .sec-n').length, !!document.querySelector('#side-sec-bots h4 [data-action=\"bot-new\"]'), document.querySelectorAll('#side .side-sec').length];"), [0, true, 4]);
   // The bots are on top (T-0317), here with none.
   assert.equal(await app.evaluate(`${AT} return on;`), 'bots');
 
   // A button scrolls the panel to its section; scrolled back up, the mark follows.
   assert.ok(await app.evaluate("const b = document.querySelector('#side'); return b.scrollHeight > b.clientHeight;"), 'the panel scrolls at this height');
-  await app.click('#side-tabs [data-v="err"]');
-  await app.until(`${AT} return on === 'err' && (Math.abs(at('err')) < 2 || box.scrollTop + box.clientHeight >= box.scrollHeight - 2);`, 'the panel at its errors');
+  await app.click('#side-tabs [data-v="queue"]');
+  await app.until(`${AT} return on === 'queue' && (Math.abs(at('queue')) < 2 || box.scrollTop + box.clientHeight >= box.scrollHeight - 2);`, 'the panel at its queue');
   await app.until(`${AT} if (on !== 'bots') box.scrollTop = box.scrollTop ? 0 : 1; return on === 'bots';`, 'the mark back on the bots at the top');
+  // A dimmed button goes nowhere: the panel stays where it is.
+  const top = await app.evaluate("return document.querySelector('#side').scrollTop;");
+  await app.click('#side-tabs [data-v="err"]');
+  assert.deepEqual(await app.evaluate(`${AT} return [on, box.scrollTop, document.querySelector('#win').classList.contains('side-min')];`), ['bots', top, false]);
 
   // Folded, the rail stays; a button opens the panel on its section.
   await app.click('#side-toggle');
   await app.until("document.querySelector('#win').classList.contains('side-min')", 'the panel put away');
   assert.equal(await app.evaluate("return getComputedStyle(document.querySelector('.side-panel')).visibility;"), 'hidden');
   assert.equal(await app.evaluate(`${AT} return on;`), null, 'no section marked while the panel is away');
+  await app.click('#side-tabs [data-v="arch"]');
+  assert.ok(await app.evaluate("return document.querySelector('#win').classList.contains('side-min');"), 'a dimmed button leaves the panel away');
   await app.click('#side-tabs [data-v="queue"]');
   await app.until(`${AT} return !document.querySelector('#win').classList.contains('side-min') && on === 'queue' && (box.scrollTop > 0 || box.scrollHeight <= box.clientHeight + 2);`, 'the panel open, scrolled to the queue');
   // The marked section's button again puts the panel away; another one opens it on its own section (T-0256).
@@ -120,8 +130,20 @@ flow('the left rail lists every section in its state colour, jumps to one, follo
   await app.until("document.querySelector('#win').classList.contains('side-min')", 'the panel put away by its marked button');
   await app.click('#side-tabs [data-v="dec"]');
   await app.until(`${AT} return !document.querySelector('#win').classList.contains('side-min') && on === 'dec';`, 'the panel open on the decisions');
-  await app.click('#side-tabs [data-v="err"]');
-  await app.until(`${AT} return !document.querySelector('#win').classList.contains('side-min') && on === 'err';`, 'another button: the panel stays open, on the errors');
+  await app.click('#side-tabs [data-v="run"]');
+  await app.until(`${AT} return !document.querySelector('#win').classList.contains('side-min') && on === 'run';`, 'another button: the panel stays open, on the running Workers');
+
+  // Sections come and go one by one: the others keep their elements. The decision answered, its section goes and the
+  // mark moves on; the tasks done, Running and the queue go and History comes, with Done today only.
+  await app.click('#side-tabs [data-v="dec"]');
+  await app.until(`${AT} return on === 'dec';`, 'the mark on the decisions');
+  await app.evaluate("window.e2eBots = document.querySelector('#side-sec-bots'); return 1;");
+  await app.until("!!document.querySelector('#chat-tray .dec [data-action=\"answer\"][data-val=\"allow\"]')?.offsetParent", 'the Allow button in the tray');
+  await app.click('#chat-tray .dec [data-action="answer"][data-val="allow"]');
+  await app.until(`${AT} return !document.querySelector('#side [data-sec="dec"]') && on !== null && on !== 'dec' && document.querySelector('#side-tabs [data-v="dec"]').getAttribute('aria-disabled') === 'true';`, 'the decisions gone, the mark moved on');
+  await app.until("return [...document.querySelectorAll('#side [data-sec]')].map((x) => x.dataset.sec).join() === 'bots,done' && document.querySelector('#side-sec-done .badge')?.textContent === '4';", 'only the bots and History with four done today');
+  assert.equal(await app.evaluate("return document.querySelector('#side-sec-bots') === window.e2eBots;"), true, 'the bots section is the same element');
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#side-tabs .rail-btn[aria-disabled]')].map((b) => b.dataset.v);"), ['dec', 'run', 'pr', 'queue', 'err', 'arch']);
 });
 
 flow('the sidebar is one column at any width: the selected memo opens in place, and a draft keeps its text and caret', {}, async (app) => {
