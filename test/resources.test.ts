@@ -120,6 +120,12 @@ test('resources: the chip warns at 90% CPU or memory', () => {
   assert.equal(resHigh({ at: 0, cpu: 0, mem: 90, memTotal: 100, groups: [] }), true);
 });
 
+test('resources: on macOS the chip warns on memory pressure, not on the share in use', () => {
+  assert.equal(resHigh({ at: 0, cpu: 0, mem: 95, memTotal: 100, memPressure: 'ok', groups: [] }), false);
+  assert.equal(resHigh({ at: 0, cpu: 0, mem: 50, memTotal: 100, memPressure: 'warn', groups: [] }), true);
+  assert.equal(resHigh({ at: 0, cpu: 0, mem: 50, memTotal: 100, memPressure: 'critical', groups: [] }), true);
+});
+
 test('resources: the app total adds the groups, and memory axes round up to a whole GB', () => {
   const s: ResSample = { at: 0, cpu: 0, mem: 0, memTotal: 0, groups: [{ id: IDE, kind: 'ide', cpu: 2, mem: 1.2 * 1024 ** 3, n: 3 }, { id: 'W-01', kind: 'worker', cpu: 5, mem: 0.5 * 1024 ** 3, n: 2 }] };
   assert.deepEqual(appTotal(s), { cpu: 7, mem: 1.7 * 1024 ** 3, n: 5 });
