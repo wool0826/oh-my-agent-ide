@@ -28,6 +28,30 @@ flow('a code task opens a PR, which is merged from the app', { repos: ['demo'] }
   assert.ok(app.gh().calls.some((c) => c.startsWith(`pr merge ${url} --squash`)));
 });
 
+flow('new commits after a merged PR open a follow-up task linked to it; a question opens none (T-0426)', { repos: ['demo'] }, async (app) => {
+  const url = 'https://github.com/o/demo/pull/1';
+  const next = 'https://github.com/o/demo/pull/2';
+  const state = "(await window.ide.call('state'))";
+  await app.say(`@fake task demo Chip memory\n@@fake write README.md # Demo\\nA line.\n@@fake commit Add a line\n@@fake pr ${url}\n@@fake result Added the line.`);
+  await app.until(`return ${state}.tasks.some((x) => x.status === 'pr_open');`, 'the task with its PR open');
+  await app.ghPr(url, { state: 'MERGED' });
+  await app.evaluate("await window.ide.call('pr:check'); return 1;");
+  await app.until(`return ${state}.tasks[0]?.prState === 'MERGED';`, 'the PR merged');
+  // A question makes no commit: no task is opened or reopened for it.
+  await app.evaluate("await window.ide.call('worker:send', 'W-01', 'Which file changed?\\n@fake say README.md', []); return 1;");
+  await app.until("window.ide.call('worker:log', 'W-01').then((l) => l.items.some((x) => x.from === 'worker' && x.text === 'README.md'))", 'the answer');
+  await app.until(`const s = ${state}; return s.workers[0].status === 'idle' && s.tasks.length === 1 && s.tasks[0].prState === 'MERGED';`, 'one task, still merged');
+  // New work with a commit: a follow-up of its own, with its own PR and result card; the merged task keeps its PR.
+  await app.evaluate(`await window.ide.call('worker:send', 'W-01', ${JSON.stringify(`Show memory on the chip too\n@fake write README.md # Demo\\nA line.\\nMemory.\n@fake commit Show memory\n@fake pr ${next}\n@fake result Added memory.`)}, []); return 1;`);
+  const s = await app.until(`const s = ${state}; return s.tasks.find((x) => x.id === 'T-0002')?.status === 'pr_open' && s;`, 'the follow-up with its PR open');
+  const [parent, f] = s.tasks;
+  assert.deepEqual([f.title, f.parentId, f.workerId, f.prUrl, f.kind, f.repo], ['Show memory on the chip too', 'T-0001', 'W-01', next, 'code', 'demo']);
+  assert.deepEqual([parent.prUrl, parent.prState, parent.summary], [url, 'MERGED', 'Added the line.']);
+  assert.deepEqual(s.workers[0].taskIds, ['T-0001', 'T-0002']);
+  assert.ok(s.chat.some((c) => c.sub === 'handout' && c.ref === 'T-0002' && c.text === 'W-01 opened T-0002 "Show memory on the chip too", a follow-up to T-0001'), 'the follow-up line in the chat');
+  assert.ok(s.chat.some((c) => c.kind === 'result' && c.ref === 'T-0002'), 'its own result card');
+});
+
 flow('every PR of a task is a chip with where it stands, open first, the open one with its Merge button (T-0266)', { repos: ['demo'] }, async (app) => {
   const pr = (n) => `https://github.com/o/demo/pull/${n}`;
   await app.ghPr(pr(2), { state: 'MERGED' });

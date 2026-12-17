@@ -70,6 +70,8 @@ export class WorkerManager {
   changedSeq = new Map<string, number>();
   ciFixing = new Set<string>();
   followups = new Set<string>();
+  /** The last instructions to a Worker whose code task is over: what its follow-up task is made of if they bring commits (T-0426). */
+  followUpAsk = new Map<string, { parentId: string; title: string | null; text: string }>();
   /** Plan-first tasks whose Worker was reminded to present its plan, until it presents one. */
   planNudged = new Set<string>();
   /** Tool calls per task made without progress steps, for the one-time reminder (see stepsReminder). */
@@ -317,7 +319,11 @@ export class WorkerManager {
         w.statusText = oneLine(text, 140);
         this.touch(w);
       },
-      onTool: (_name, summary) => { w.statusText = summary; store.changed(); },
+      onTool: (name, summary) => {
+        w.statusText = summary;
+        messages.commitSeen(this, w, name, summary);
+        store.changed();
+      },
       onArtifactComment: (e) => store.log(w.id, 'event', artifactCommentLine(t, e)),
       onPrComments: (use, output, at) => messages.notePrComments(this, w, use, output, at),
       onContext: (n) => { w.contextTokens = n; },
@@ -475,7 +481,7 @@ export class WorkerManager {
   retryQueued() { return queue.retryQueued(this); }
   resumeAfterRestart() { return queue.resumeAfterRestart(this); }
   effortFor(task: Task | null) { return queue.effortFor(this, task); }
-  send(workerId: string, from: 'user' | 'dispatcher', text: string, forward = false) { return messages.send(this, workerId, from, text, forward); }
+  send(workerId: string, from: 'user' | 'dispatcher', text: string, forward = false, title: string | null = null) { return messages.send(this, workerId, from, text, forward, title); }
   sendReview(task: Task, body: string, kind?: FeedbackKind, n?: number) { return messages.sendReview(this, task, body, kind, n); }
   relayShell(workerId: string, text: string, shell: ShellRelayLog) { return messages.relayShell(this, workerId, text, shell); }
   cancelTask(id: string, by: 'user' | 'dispatcher') { return cancel.cancelTask(this, id, by); }

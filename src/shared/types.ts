@@ -243,6 +243,8 @@ export interface Task {
   scope?: { target: string; change: string; keep: string } | null;
   /** The task this one runs again (4B, shared/queue.ts rerunInput); waiting unassigned, it prefers that task's Worker. Not set for a duplicate on a new Worker. */
   rerunOf?: string | null;
+  /** The finished code task this one follows up (T-0426, shared/followUp.ts): opened by the Worker's first new commit after it. */
+  parentId?: string | null;
   /** It was judged for a lesson card once (shared/lessons.ts); never again. */
   lessonChecked?: boolean;
   /** The bot whose run created it (shared/bots.ts); its Bot Home lists it. */
