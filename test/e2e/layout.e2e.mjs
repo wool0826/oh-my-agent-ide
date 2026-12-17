@@ -22,12 +22,12 @@ flow('the rail stays put while the panel beside it scrolls, and a redraw keeps t
 });
 
 // In the page: presses the left sidebar's button, then holds the motions it starts (the panel's slide and fade, and the
-// column's change held until the panel is out, T-0398 A3) and steps them from start to end, the window's frames aside:
-// at each step the sidebar's width, where its panel is and where the icons are, the button and the gear at its foot and
+// column's change, T-0402) and steps them from start to end, the window's frames aside: at each step the sidebar's
+// width, the main column's width, where its panel is and where the icons are, the button and the gear at its foot and
 // a rail button (T-0248: the rail stays, open or folded). No motion: only the end.
 const FOLD = `const left = (q) => document.querySelector(q)?.getBoundingClientRect().left ?? null;
   const frames = [];
-  const take = () => frames.push({ w: document.querySelector('.sidebar').getBoundingClientRect().width, panel: left('.side-panel'), toggle: left('#side-toggle'), gear: left('.side-foot [data-action="open-settings"]'), glyph: left('#side-tabs [data-v="done"]') });
+  const take = () => frames.push({ w: document.querySelector('.sidebar').getBoundingClientRect().width, main: document.querySelector('.content').getBoundingClientRect().width, panel: left('.side-panel'), toggle: left('#side-toggle'), gear: left('.side-foot [data-action="open-settings"]'), glyph: left('#side-tabs [data-v="done"]') });
   document.querySelector('#side-toggle').click();
   const moves = document.getAnimations().filter((a) => ['grid-template-columns', 'translate'].includes(a.transitionProperty));
   for (const a of moves) a.pause();
@@ -48,10 +48,18 @@ flow('the left sidebar folds to its rail and opens again around its icons, which
     assert.ok(Math.max(...xs) - Math.min(...xs) < 0.5, `${what} moves: ${xs.join(', ')}`);
     return xs[0];
   };
-  // The panel slides; the column changes in one step, never frame by frame (A3).
+  // The panel slides, and its column and the main column move with it frame by frame, with no jump at the end (T-0402).
   const moving = (frames, what) => {
     assert.ok(new Set(frames.map((f) => Math.round(f.panel))).size >= 3, `${what}: the panel does not slide (${frames.map((f) => f.panel).join(', ')})`);
-    assert.ok(new Set(frames.map((f) => Math.round(f.w))).size <= 2, `${what}: the column moves frame by frame (${frames.map((f) => f.w).join(', ')})`);
+    const mains = frames.map((f) => f.main), first = mains[0], last = mains.at(-1), mid = mains[5];
+    assert.ok(Math.abs(first - last) > 50, `${what}: the main column keeps its width (${mains.join(', ')})`);
+    assert.ok(Math.min(Math.abs(mid - first), Math.abs(mid - last)) > 5, `${what}: the main column is not between its widths halfway (${mains.join(', ')})`);
+    for (const k of ['w', 'main']) {
+      const xs = frames.map((f) => f[k]), sign = Math.sign(xs.at(-1) - xs[0]);
+      assert.ok(xs.every((x, i) => !i || sign * (x - xs[i - 1]) >= -0.5), `${what}: ${k} goes back and forth (${xs.join(', ')})`);
+      assert.ok(new Set(xs.map((x) => Math.round(x))).size >= 5, `${what}: ${k} moves in steps, not frame by frame (${xs.join(', ')})`);
+      assert.ok(Math.abs(xs.at(-1) - xs.at(-2)) < 0.5 && Math.abs(xs.at(-1) - xs.at(-3)) < Math.abs(xs.at(-1) - xs[0]) / 3, `${what}: ${k} jumps at the end (${xs.join(', ')})`);
+    }
   };
 
   const fold = await app.evaluate(FOLD);
@@ -70,6 +78,7 @@ flow('the left sidebar folds to its rail and opens again around its icons, which
   await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   const now = (await app.evaluate(FOLD)).at(-1);
   assert.deepEqual([now.toggle, now.gear, now.glyph], [toggle, gear, glyph]);
+  assert.ok(Math.abs(now.main - fold.at(-1).main) < 0.5, `without motion the main column takes its width at once (${now.main}, ${fold.at(-1).main})`);
 });
 
 // The rail's section the panel is at, and how far the section's heading is below the panel's top.
