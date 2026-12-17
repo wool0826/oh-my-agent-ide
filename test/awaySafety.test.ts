@@ -107,11 +107,13 @@ test('awaySafety: a search pattern or a here-document body is not a secret the l
   // Decision 1f47f070: an i18n key `acc.err.ollama.key` in a here-document read as a key file.
   const doc = `PYTHONPATH="$TEMP/w31" python - <<'EOF'\nF='src/shared/i18n/settings.ts'\nsub(F, "  'acc.err.ollama.key': '{url} refused the API key.',\\n")\nEOF`;
   assert.equal(awayLock('Bash', { command: doc }, WT), null);
-  for (const c of ['grep -rn ".env" src', 'rg -e "id_rsa" -e secrets.json src', 'git grep -n "credentials.json"', 'cat > notes.md <<EOF\ncopy .env.example to .env\nEOF']) {
+  for (const c of ['grep -rn ".env" src', 'rg -e "id_rsa" -e secrets.json src', 'git grep -n "credentials.json"', "cat > notes.md <<'EOF'\ncopy .env.example to .env\nEOF", 'rg -n -A 3 .env src', 'grep -rn -e .env -- src']) {
     assert.equal(awayLock('Bash', { command: c }, WT), null, c);
   }
   // The files a search reads, and a here-document fed to a shell, still count.
-  for (const c of ['grep TOKEN .env', 'rg -e x -- .env', 'grep "$GITHUB_TOKEN" log.txt', 'bash <<EOF\ncat .env\nEOF', 'cat .env <<EOF\nx\nEOF', 'node app.js < .env', 'cat server.key']) {
+  for (const c of ['grep TOKEN .env', 'rg -e x -- .env', 'grep "$GITHUB_TOKEN" log.txt', 'bash <<EOF\ncat .env\nEOF', 'cat .env <<EOF\nx\nEOF', 'node app.js < .env', 'cat server.key',
+    // Found in the self-review: a dotted key file, a file named like the pattern, an unquoted here-document the shell expands.
+    'cat server.prod.key', 'grep .env .env', 'grep -rn secrets secrets', 'grep .env < .env', 'cat <<EOF\n$GITHUB_TOKEN\nEOF', 'cat <<EOF\n$(cat .env)\nEOF']) {
     assert.equal(awayLock('Bash', { command: c }, WT), 'secret', c);
   }
 });

@@ -84,7 +84,7 @@ export interface AwayAct {
 
 const FILE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Read', 'Glob', 'Grep', 'LS']);
 const WRITE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
-const SECRET = /(?:^|[\s"'=:/\\])(?:\.env(?:\.[\w-]+)?|\.envrc|\.dev\.vars|\.ssh|id_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?|\.npmrc|\.yarnrc(?:\.yml)?|\.netrc|_netrc|\.pypirc|\.pgpass|\.my\.cnf|\.vault-token|\.aws|\.azure|\.docker[\\/]config\.json|\.kube[\\/]config|\.git-credentials|[\w.-]*credentials?[\w.-]*\.json|credentials?(?:\.\w+)?|secrets?(?:\.\w+)?|[\w.-]*\.tfstate(?:\.backup)?|[\w.-]*\.tfvars(?:\.json)?|[\w.-]+\.(?:pem|p12|pfx|keystore|jks)|[\w-]+\.key)(?=$|[\s"'/\\;:,)])/i;
+const SECRET = /(?:^|[\s"'=:/\\])(?:\.env(?:\.[\w-]+)?|\.envrc|\.dev\.vars|\.ssh|id_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?|\.npmrc|\.yarnrc(?:\.yml)?|\.netrc|_netrc|\.pypirc|\.pgpass|\.my\.cnf|\.vault-token|\.aws|\.azure|\.docker[\\/]config\.json|\.kube[\\/]config|\.git-credentials|[\w.-]*credentials?[\w.-]*\.json|credentials?(?:\.\w+)?|secrets?(?:\.\w+)?|[\w.-]*\.tfstate(?:\.backup)?|[\w.-]*\.tfvars(?:\.json)?|[\w.-]+\.(?:pem|p12|pfx|key|keystore|jks))(?=$|[\s"'/\\;:,)])/i;
 /** A shell variable whose name says it holds a secret: `$GITHUB_TOKEN`, `${NPM_AUTH}`, `$env:API_KEY`. */
 const SECRET_VAR = /\$(?:env:|\{)?[A-Za-z_]*(?:TOKEN|SECRET|PASSW(?:OR)?D|API_?KEY|ACCESS_?KEY|PRIVATE|CREDENTIAL|AUTH|COOKIE)[A-Za-z0-9_]*\}?/i;
 /** PowerShell environment variables that name a place or the machine, not a secret. */
@@ -319,46 +319,50 @@ const SEARCHERS = new Set(['grep', 'egrep', 'fgrep', 'rg', 'ag', 'ack']);
 /** A search program's options that take the next word as their value. */
 const SEARCH_VALUED = /^-(?:[ABCmdDfgtTjM]|-(?:after-context|before-context|context|max-count|file|glob|iglob|type|type-not|threads|max-columns|include|exclude|exclude-dir|directories|devices|binary-files|label))$/;
 
-/** What a search looks for: `grep -rn "PAT" src` → PAT; `rg -e A -e B` → A, B. Its files are not in it. */
-export function searchPatterns(c: ShellCmd): string[] {
-  let args = c.args;
-  if (c.prog === 'git') {
-    if (args[0] !== 'grep') return [];
-    args = args.slice(1);
-  } else if (!SEARCHERS.has(c.prog)) return [];
-  const out: string[] = [];
-  for (let k = 0; k < args.length; k++) {
+/**
+ * Where a search's patterns are among its arguments: `grep -rn "PAT" src` → [1]; `rg -e A -e B f` → [1, 3]. Its files
+ * are not among them, even one written the same as a pattern (`grep .env .env`).
+ */
+export function searchPatterns(c: ShellCmd): number[] {
+  const git = c.prog === 'git';
+  if (git ? c.args[0] !== 'grep' : !SEARCHERS.has(c.prog)) return [];
+  const args = c.args;
+  const out: number[] = [];
+  let k = git ? 1 : 0;
+  for (; k < args.length; k++) {
     const a = args[k];
-    if (a === '-e' || a === '--regexp') { out.push(args[++k] ?? ''); continue; }
-    if (a.startsWith('--regexp=')) { out.push(a.slice(9)); continue; }
-    if (a === '--') { if (!out.length && k + 1 < args.length) out.push(args[k + 1]); break; }
+    if (a === '-e' || a === '--regexp') { if (++k < args.length) out.push(k); continue; }
+    if (a === '--') { if (!out.length && k + 1 < args.length) out.push(k + 1); break; }
     if (a.startsWith('-')) { if (SEARCH_VALUED.test(a)) k++; continue; }
-    if (!out.length) out.push(a);
+    if (!out.length) out.push(k);
     break;
   }
-  return out.filter(Boolean);
+  return out.filter((i) => args[i]);
 }
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** The line without the search patterns as written in it: quoted, or as a word of their own. */
+/** The line without the search patterns as written in it, quoted or as a word of their own: the first of each only, as a file of the same name comes after it. */
 function withoutPatterns(text: string, patterns: string[]): string {
-  for (const p of patterns) text = text.replace(new RegExp(`(["'])${escapeRe(p)}\\1|(?<=^|\\s)${escapeRe(p)}(?=\\s|$)`, 'g'), ' ');
+  for (const p of patterns) text = text.replace(new RegExp(`(["'])${escapeRe(p)}\\1|(?<=^|\\s)${escapeRe(p)}(?=\\s|$)`), ' ');
   return text;
 }
 
-/** The line without the bodies of its here-documents (`<<'EOF'` … `EOF`); one fed to a shell is read as commands by the reader. */
+/**
+ * The line without the bodies of its quoted here-documents (`<<'EOF'` … `EOF`), which are text as written. An unquoted
+ * one is kept: the shell expands `$TOKEN` and `$(cat .env)` in it. One fed to a shell is read as commands by the reader.
+ */
 export function withoutDocs(text: string): string {
   const out: string[] = [];
-  const open: { delim: string; tabs: boolean }[] = [];
+  const open: { delim: string; tabs: boolean; keep: boolean }[] = [];
   for (const line of text.split('\n')) {
     const d = open[0];
     if (d) {
-      if ((d.tabs ? line.replace(/^\t+/, '') : line).replace(/\r$/, '') === d.delim) { open.shift(); out.push(line); }
+      if ((d.tabs ? line.replace(/^\t+/, '') : line).replace(/\r$/, '') === d.delim) { open.shift(); out.push(line); } else if (d.keep) out.push(line);
       continue;
     }
     out.push(line);
-    for (const m of line.matchAll(/(?<!<)<<(-?)[ \t]*(['"]?)([^\s;&|()<>'"]+)\2/g)) open.push({ delim: m[3].replace(/\\/g, ''), tabs: m[1] === '-' });
+    for (const m of line.matchAll(/(?<!<)<<(-?)[ \t]*(['"]?)([^\s;&|()<>'"]+)\2/g)) open.push({ delim: m[3].replace(/\\/g, ''), tabs: m[1] === '-', keep: !m[2] && !m[3].includes('\\') });
   }
   return out.join('\n');
 }
@@ -379,9 +383,10 @@ export function awayLock(tool: string, input: unknown, cwd: string | null): Away
     }
     if (line.unread) return PRINTS_ENV.test(text) || secretText(text) ? 'secret' : null;
     // What a search looks for and the text fed to a program are not files or variables the line reads.
-    const patterns = line.cmds.flatMap(searchPatterns);
+    const searched = line.cmds.map((c) => ({ c, at: searchPatterns(c) }));
+    const patterns = searched.flatMap(({ c, at }) => at.map((i) => c.args[i]));
     if (patterns.some((p) => SECRET_VAR.test(p))) return 'secret';
-    if (line.cmds.some((c) => secretText([c.name, ...c.args.filter((a) => !patterns.includes(a))].join(' ')))) return 'secret';
+    if (searched.some(({ c, at }) => secretText([c.name, ...c.args.filter((_, i) => !at.includes(i))].join(' ')))) return 'secret';
     return secretText(withoutPatterns(withoutDocs(text), patterns)) ? 'secret' : null;
   }
   if (FILE_TOOLS.has(tool)) {

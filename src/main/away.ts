@@ -81,6 +81,8 @@ function end() {
   kept().on = null;
   kept().last = endRun(judging.reduce((r, d) => withHeld(r, d.id), run), nowIso());
   wasPaused = false;
+  if (liftTimer) clearTimeout(liftTimer);
+  liftTimer = null;
   arm();
   told(false);
   for (const d of judging) { d.away = null; releaseDecision(d); }
