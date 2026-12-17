@@ -11,6 +11,8 @@ export const VISUAL_SCRIPT = 'e2e:visual';
 export const VISUAL_OUT = 'test-results/visual';
 /** Longest run of the check before it is given up (and the PR goes on). */
 export const VISUAL_MAX_MS = 20 * 60_000;
+/** `gh pr view --json files` lists at most this many files: a PR with more is not read for its intent. */
+export const VISUAL_MAX_FILES = 100;
 
 /**
  * Whether a PR's changes can move the look: a stylesheet, a visual baseline, an HTML page, or a file of the window's
@@ -47,12 +49,14 @@ export interface VisualVerdict {
 /**
  * What a run of the check says. It failed with no screen named: it broke before comparing (a build, a launch), which
  * says nothing of the look, so it does not stop the merge (an error). Screens only the PR changed differ: its own
- * look, as meant.
+ * look, as meant. `onBase` is what the base alone left, when it was run too: screens that differ there are left out.
  */
-export function visualVerdict(code: number | null, actual: readonly string[], intent: readonly string[]): VisualVerdict {
+export function visualVerdict(code: number | null, actual: readonly string[], intent: readonly string[], onBase: readonly string[] = []): VisualVerdict {
   const screens = diffScreens(actual);
   if (code === 0) return { state: 'pass', screens: [], outside: [] };
   if (!screens.length) return { state: 'error', screens, outside: [] };
-  const outside = screens.filter((s) => !intent.includes(s));
+  // A screen that differs on the base alone too (this machine's fonts, a baseline main left behind) is not this PR's.
+  const base = diffScreens(onBase);
+  const outside = screens.filter((s) => !intent.includes(s) && !base.includes(s));
   return { state: outside.length ? 'diff' : 'pass', screens, outside };
 }

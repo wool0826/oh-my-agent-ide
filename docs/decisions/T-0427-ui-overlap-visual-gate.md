@@ -35,6 +35,13 @@
    - Follows T-0424 (merge gate): the queue holds only on what this PR newly breaks.
    - A run that compared nothing (fails to start, times out, no merge) does not block; the Dispatcher is told it merged
      on its checks alone.
-   - Results are kept in memory by PR head; after a restart a head is checked again.
+   - When screens outside the intent differ, the base alone is run once more and screens that differ there too are
+     left out (this machine's fonts, a baseline main left behind), so a PR stops only on what it newly changes.
+   - The check runs the exact head the queue read (`headRefOid`); a head it cannot get is an error, never another
+     commit. A PR listing 100 files or more (the `gh pr view` limit) is not read for its intent: an error.
+   - Results are kept in memory by PR head; after a restart a head is checked again, and a PR that left on `visual`
+     is compared again when put back.
+   - The repository's `node_modules` is linked into the check's worktree; the link is taken out and checked gone
+     before the worktree is removed, and leftovers of a run the app closed during are swept at the next run.
    - Rejected: running in CI (macOS/Linux runners would not match the Windows baselines); rebasing the PR branch itself
      (would push to the Worker's branch).

@@ -25,6 +25,11 @@ test('visualGate: only a screen outside the PR\'s intent stops it', () => {
   assert.deepEqual(visualVerdict(1, ['chat-dark-actual.png'], ['chat']), { state: 'pass', screens: ['chat'], outside: [] });
 });
 
+test('visualGate: a screen that differs on the base alone too is not the PR\'s', () => {
+  assert.deepEqual(visualVerdict(1, ['board-dark-actual.png', 'menu-dark-actual.png'], [], ['board-light-actual.png']), { state: 'diff', screens: ['board', 'menu'], outside: ['menu'] });
+  assert.deepEqual(visualVerdict(1, ['board-dark-actual.png'], [], ['board-dark-actual.png']), { state: 'pass', screens: ['board'], outside: [] });
+});
+
 test('visualGate: a check that failed before comparing says nothing of the look and does not stop the PR', () => {
   assert.deepEqual(visualVerdict(1, [], ['chat']), { state: 'error', screens: [], outside: [] });
   assert.deepEqual(visualVerdict(null, [], []), { state: 'error', screens: [], outside: [] });

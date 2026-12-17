@@ -76,7 +76,7 @@ export async function changedFiles(worktree: string, defaultBranch: string, loca
  */
 export async function cssChanges(worktree: string, base: string, files: string[]): Promise<Record<string, string[]>> {
   if (!files.length) return {};
-  const diff = await run('git', ['-c', 'core.quotePath=false', 'diff', '-U0', '--no-renames', '--no-color', '--no-ext-diff', base, '--', ...files], { cwd: worktree });
+  const diff = await run('git', ['-c', 'core.quotePath=false', 'diff', '-U0', '--no-renames', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', base, '--', ...files], { cwd: worktree });
   if (diff.code !== 0) return {};
   const hunks = diffHunks(diff.stdout);
   const out: Record<string, string[]> = {};

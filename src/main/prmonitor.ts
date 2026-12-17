@@ -23,7 +23,7 @@ import { extraPrs, extrasToAsk, keepPrStates, nextMisses, type PrSt } from '../s
 import { eventWatches, freshEvents, needsLogin, parseEvents, watchArgs, watchKey } from '../shared/automations';
 import { ghRepoRef } from '../shared/issues';
 import { applyWaivers, checkMainRed, withMainCompare } from './ciGate';
-import { startVisual, visualError, visualFacts, visualOutside } from './visualCheck';
+import { startVisual, visualError, visualFacts, visualForget, visualOutside } from './visualCheck';
 import type { Decision, MergeQueueEntry, MergeQueueLeft, Task } from '../shared/types';
 
 /**
@@ -425,7 +425,7 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
     }
     case 'visual': {
       putEntry(inPhase(cur, 'visual', nowIso()));
-      startVisual(repo!, { url, head, base, num: Number(p.num), branches: [j.headRefName ?? '', task.branch ?? ''], files }, () => void runMergeQueue());
+      startVisual(repo!, { url, head, base, num: Number(p.num), files }, () => void runMergeQueue());
       return MERGE_QUEUE.tick;
     }
     case 'merge': {
@@ -442,6 +442,8 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
     }
     case 'leave': {
       leaveQueue(task, step.why, step.why === 'visual' ? visualOutside(url, head).join(', ') : '');
+      // Put back, it is compared again (on the base it has then).
+      if (step.why === 'visual') visualForget(url, head);
       if (step.why === 'conflict') conflict();
       // The PR is read in full at once: the task shows what stopped it, and failed checks go to the Worker by the
       // usual way, with their logs.

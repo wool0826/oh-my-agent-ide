@@ -203,7 +203,9 @@ function visualBranch(app, name, files) {
   for (const [f, text] of Object.entries(all)) { fs.mkdirSync(path.dirname(path.join(wt, f)), { recursive: true }); fs.writeFileSync(path.join(wt, f), text); }
   git(wt, 'add', '-A');
   git(wt, '-c', 'user.name=E2E', '-c', 'user.email=e2e@example.invalid', 'commit', '-q', '-m', name);
+  const sha = git(wt, 'rev-parse', 'HEAD').toString().trim();
   git(repo, 'worktree', 'remove', '--force', wt);
+  return sha;
 }
 
 flow('a PR is compared on its base before it merges, and stops when a screen it does not change looks different', {
@@ -219,8 +221,9 @@ flow('a PR is compared on its base before it merges, and stops when a screen it 
     },
   },
 }, async (app) => {
-  visualBranch(app, 'vis-1', { 'src/app.css': 'a { }\n' });
-  visualBranch(app, 'vis-2', { 'src/app.css': 'b { }\n', 'test/e2e/visual/board-dark.png': 'x' });
+  // The queue checks the very commit GitHub names as the PR's head.
+  await app.ghPr(pr(1), { headOid: visualBranch(app, 'vis-1', { 'src/app.css': 'a { }\n' }) });
+  await app.ghPr(pr(2), { headOid: visualBranch(app, 'vis-2', { 'src/app.css': 'b { }\n', 'test/e2e/visual/board-dark.png': 'x' }) });
   await queueAll(app, 3);
   await app.until(mergedCount(2), 'the second and third PRs merged');
   const q = (await app.evaluate("return (await window.ide.call('state')).mergeQueue")).find((e) => e.prUrl === pr(1));
