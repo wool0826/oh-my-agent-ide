@@ -3,6 +3,7 @@
 import { fromHsva, isHex, toHsva, type Hsva } from '../../shared/contrast';
 import { esc, markBad, sym, t } from './core';
 import { watchPop } from './popup';
+import { MENU_EDGE, POP_GAP } from '../../shared/menu';
 
 interface Picker {
   el: HTMLElement;
@@ -121,8 +122,8 @@ export function openColorPick(anchor: HTMLElement, token: string, value: string,
   paint(false);
 
   const r = anchor.getBoundingClientRect();
-  const below = innerHeight - r.bottom - 8 >= el.offsetHeight;
-  el.style.top = `${below ? r.bottom + 6 : Math.max(8, r.top - el.offsetHeight - 6)}px`;
+  const below = innerHeight - r.bottom - POP_GAP - MENU_EDGE >= el.offsetHeight;
+  el.style.top = `${below ? r.bottom + POP_GAP : Math.max(8, r.top - el.offsetHeight - POP_GAP)}px`;
   el.style.left = `${clamp(r.left, 8, innerWidth - el.offsetWidth - 8)}px`;
 
   el.addEventListener('pointerdown', (e) => {

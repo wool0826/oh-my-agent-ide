@@ -296,12 +296,12 @@ button.rr:focus-visible { outline: var(--focus-outline); outline-offset: calc(-1
 circle.lv-g { stroke: var(--meter-ok); } circle.lv-y { stroke: var(--meter-caution); } circle.lv-o { stroke: var(--meter-warn); } circle.lv-r { stroke: var(--meter-critical); }
 /* The usage popover: one block per account, in the rings' order. It takes the pointer (its foot has a refresh
    button and the interval) and scrolls when the window is shorter than its accounts. */
-.upop { position: fixed; z-index: var(--z-popover); left: 0; top: 0; box-sizing: border-box; width: 340px; max-width: calc(100vw - 16px); padding: 0; border-radius: var(--radius-lg); background: var(--surface-overlay-solid); box-shadow: 0 0 0 .5px var(--border-default), var(--shadow-4); display: flex; flex-direction: column; max-height: calc(100vh - var(--toolbar-h) - var(--space-8)); overflow-y: auto; overscroll-behavior: contain; font-variant-numeric: tabular-nums; opacity: 0; translate: 0 -2px; transition: opacity var(--dur-fast) var(--ease-standard), translate var(--dur-fast) var(--ease-standard); }
+.upop { position: fixed; z-index: var(--z-popover); left: 0; top: 0; box-sizing: border-box; width: 360px; max-width: calc(100vw - 16px); padding: 0; border-radius: var(--radius-lg); background: var(--surface-overlay-solid); box-shadow: 0 0 0 .5px var(--border-default), var(--shadow-4); display: flex; flex-direction: column; max-height: calc(100vh - var(--toolbar-h) - var(--space-8)); overflow-y: auto; overscroll-behavior: contain; font-variant-numeric: tabular-nums; opacity: 0; translate: 0 -2px; transition: opacity var(--dur-fast) var(--ease-standard), translate var(--dur-fast) var(--ease-standard); }
 /* `.on` is the shared motion of every hover popup (hovIn / hovOut in ui/tip.ts). */
 .upop.on { opacity: 1; translate: 0 0; }
 .upop:not(.on) { pointer-events: none; }
 @media (forced-colors: active) { .upop { border: 1px solid CanvasText; } }
-.ua { flex: none; padding: var(--space-12); display: flex; flex-direction: column; gap: var(--space-10); transition: background var(--dur-fast) var(--ease-standard); }
+.ua { flex: none; padding: var(--space-16) var(--pop-inset); display: flex; flex-direction: column; gap: var(--space-12); transition: background var(--dur-fast) var(--ease-standard); }
 .ua + .ua { border-top: .5px solid var(--border-subtle); }
 .ua.on { background: var(--surface-hover); }
 /* An account past the warning threshold: the figure of its window has the mark, its note is orange, and the forecast
@@ -343,7 +343,7 @@ circle.lv-g { stroke: var(--meter-ok); } circle.lv-y { stroke: var(--meter-cauti
 /* A window without a figure: a hatched track, not an empty bar that reads as 0%. */
 .meter.none { background: repeating-linear-gradient(135deg, var(--meter-track) 0 3px, transparent 3px 6px); }
 /* The foot stays in view over a list longer than the window, with a shadow where the list goes under it (T-0352). */
-.ufoot { flex: none; position: sticky; bottom: 0; z-index: 1; padding: var(--space-8) var(--space-8) var(--space-8) var(--space-12); border-top: .5px solid var(--border-subtle); background: var(--surface-overlay-solid); border-radius: 0 0 var(--radius-lg) var(--radius-lg); display: flex; align-items: center; gap: var(--space-6); min-height: calc(var(--control-sm) + 2 * var(--space-8)); box-sizing: border-box; }
+.ufoot { flex: none; position: sticky; bottom: 0; z-index: 1; padding: var(--space-8) var(--space-12) var(--space-8) var(--pop-inset); border-top: .5px solid var(--border-subtle); background: var(--surface-overlay-solid); border-radius: 0 0 var(--radius-lg) var(--radius-lg); display: flex; align-items: center; gap: var(--space-6); min-height: calc(var(--control-sm) + 2 * var(--space-8)); box-sizing: border-box; }
 .upop.over .ufoot { box-shadow: var(--shadow-up); }
 .uft { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-4); font-size: var(--fs-caption2); color: var(--text-tertiary); white-space: nowrap; overflow: hidden; }
 .uft > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -692,12 +692,12 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 
 /* The list over a composer (ui/cpop.ts): prompt history, the "/" list, mentions, skills. The text field keeps the focus; the
    row chosen is a filled row, as in the palette. Opaque, since it sits inside the composer's own blur. */
-.cpop { position: absolute; left: var(--space-8); bottom: calc(100% + var(--tray-at, 0px) + var(--space-6)); z-index: var(--z-composer); width: min(380px, calc(100% - var(--space-16))); max-height: min(360px, 50vh); display: flex; flex-direction: column; padding: var(--space-4); box-sizing: border-box; --pop-from: 2px; animation: pop-in var(--dur-fast) var(--ease-out); cursor: default; }
+.cpop { position: absolute; left: var(--space-8); bottom: calc(100% + var(--tray-at, 0px) + var(--pop-gap)); z-index: var(--z-composer); width: min(380px, calc(100% - var(--space-16))); max-height: min(360px, 50vh); display: flex; flex-direction: column; box-sizing: border-box; --pop-from: 2px; animation: pop-in var(--dur-fast) var(--ease-out); cursor: default; }
 .cpop-l { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; }
-.cpop-h { flex: none; display: flex; align-items: center; gap: var(--space-6); padding: var(--space-6) var(--space-8) var(--space-2); font-size: var(--fs-caption2); color: var(--text-tertiary); }
+.cpop-h { flex: none; display: flex; align-items: center; gap: var(--space-6); font-size: var(--fs-caption2); color: var(--text-tertiary); }
 .cpop-h .gap { flex: 1; }
 .cpop-h small { font-variant-numeric: tabular-nums; }
-.cpop-it { flex: none; display: flex; align-items: center; gap: var(--space-8); min-height: var(--control-md); padding: 0 var(--space-8); border-radius: calc(var(--radius-sm) - 2px); color: var(--text-primary); font-size: var(--fs-caption); white-space: nowrap; }
+.cpop-it { flex: none; display: flex; align-items: center; gap: var(--space-8); border-radius: calc(var(--radius-sm) - 2px); color: var(--text-primary); font-size: var(--fs-caption); white-space: nowrap; }
 .cpop-it > .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); color: var(--text-tertiary); }
 .cpop-it > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .cpop-it .hl { font-weight: var(--fw-semibold); color: var(--accent-text); }
@@ -705,8 +705,8 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .cpop-it small.mono { font-family: var(--font-mono); }
 .cpop-it:hover:not(.on) { background: var(--surface-hover); }
 .cpop-it.on { box-shadow: inset 0 0 0 2px var(--focus-ring); }
-.cpop-none { padding: var(--space-12) var(--space-8); text-align: center; font-size: var(--fs-caption); color: var(--text-tertiary); }
-.cpop-foot { flex: none; display: flex; align-items: center; gap: var(--space-10); padding: var(--space-8) var(--space-8) var(--space-4); margin-top: var(--space-4); border-top: .5px solid var(--border-subtle); font-size: var(--fs-caption2); color: var(--text-tertiary); }
+.cpop-none { padding: var(--space-12) var(--pop-row-x); text-align: center; font-size: var(--fs-caption); color: var(--text-tertiary); }
+.cpop-foot { flex: none; display: flex; align-items: center; gap: var(--space-10); padding: var(--space-8) var(--pop-row-x) var(--space-4); margin-top: var(--space-4); border-top: .5px solid var(--border-subtle); font-size: var(--fs-caption2); color: var(--text-tertiary); }
 .cpop-foot kbd { box-sizing: border-box; min-width: 1.6em; background: var(--surface-selected); color: var(--text-secondary); line-height: 1.6; text-align: center; }
 .cpop-foot span { display: inline-flex; align-items: center; gap: var(--space-4); }
 /* A group after the first starts under a hairline in the "/" and skills lists, and a little lower in the "@" list. */
@@ -720,7 +720,7 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 /* A long folder gives way before the name does. */
 .cpop[data-kind="mentions"] .cpop-it > span { flex: none; max-width: 70%; }
 /* The line under the rows: files still being read (a turning icon), or not read (warning, with a retry). */
-.cpop-st { flex: none; display: flex; align-items: center; gap: var(--space-8); min-height: var(--control-sm); margin-top: var(--space-4); padding: 0 var(--space-6) 0 var(--space-8); border-radius: calc(var(--radius-sm) - 2px); font-size: var(--fs-caption); color: var(--text-tertiary); }
+.cpop-st { flex: none; display: flex; align-items: center; gap: var(--space-8); min-height: var(--control-sm); margin-top: var(--space-4); padding: 0 var(--space-6) 0 var(--pop-row-x); border-radius: calc(var(--radius-sm) - 2px); font-size: var(--fs-caption); color: var(--text-tertiary); }
 .cpop-st > .sym { flex: none; width: 14px; height: 14px; }
 .cpop-st > .sym.busy { animation: spin var(--dur-spin) linear infinite; }
 .cpop-st.err { min-height: var(--control-md); background: var(--danger-soft); color: var(--text-primary); font-weight: 600; }
@@ -1114,7 +1114,7 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .dec .bc-btns .gap { flex: 1; }
 .dec.botp:not(.sel, .full):not(#sec-dec .pk:only-child .dec) > .bc-body { display: none; }
 /* In a tray the answer row of a card with one row of answers (a bot, a plan, a permission) stays at its foot while the rest scrolls under it (T-0352). */
-.dtray .dec > :is(.bc-btns, .pb-btns, .btns.perm) { position: sticky; bottom: calc(-1 * var(--space-8)); z-index: 2; margin: 0 calc(-1 * var(--space-10)) calc(-1 * var(--space-10)); padding: var(--space-8) var(--space-10); border-radius: 0 0 var(--radius-md) var(--radius-md); background: var(--surface-raised-solid); box-shadow: 0 -1px 0 var(--border-subtle); }
+.dtray .dec > :is(.bc-btns, .pb-btns, .btns.perm) { position: sticky; bottom: calc(-1 * var(--space-12)); z-index: 2; margin: 0 calc(-1 * var(--space-10)) calc(-1 * var(--space-10)); padding: var(--space-8) var(--space-10); border-radius: 0 0 var(--radius-md) var(--radius-md); background: var(--surface-raised-solid); box-shadow: 0 -1px 0 var(--border-subtle); }
 .dtray .dec > :is(.bc-btns, .pb-btns, .btns.perm):not(:last-child) { margin-bottom: 0; border-radius: 0; }
 .btns { display: flex; gap: var(--space-6); justify-content: flex-end; flex-wrap: wrap; }
 .btns.col { flex-direction: column; align-items: stretch; }
@@ -1491,9 +1491,14 @@ body.swipe-drag, body.swipe-drag * { user-select: none; -webkit-user-select: non
 .jump-btn { background: var(--surface-overlay-solid); box-shadow: 0 0 0 .5px var(--border-default), var(--shadow-4); }
 .dlg, .cmdk { border-radius: var(--radius-xl); background: var(--surface-overlay-solid); box-shadow: 0 0 0 .5px var(--border-default), var(--shadow-5); }
 @media (forced-colors: active) { .menu, .cpop, .cpick, .findbar, .toast, .ckpt-ask, .jump-btn, .dlg, .cmdk { border: 1px solid CanvasText; } }
+/* The room inside them, from the --pop-* tokens (T-0417): a list popup's rows sit --pop-pad in from its edge, --pop-row-h
+   high with their text --pop-row-x in; a panel popup's header, body and foot keep --pop-inset at their sides. */
+.menu, .cpop, .cmdk-list { padding: var(--pop-pad); }
+.menu-item, .cpop-it, .cmdk-it { min-height: var(--pop-row-h); padding: 0 var(--pop-row-x); }
+.menu-h, .cpop-h, .cmdk-g { padding: var(--space-8) var(--pop-row-x) var(--space-4); }
 /* A popup's parts: the header (tile, title, quiet figure, then tools and the close button at the far end), the body
    under it, and the footer behind a hairline (keys or a figure first, buttons last, the main one at the far end). */
-.pp-hd { flex: none; display: flex; align-items: center; gap: var(--space-8); min-height: var(--row-min); box-sizing: border-box; padding: var(--space-6) var(--space-12) var(--space-6) var(--space-16); text-align: left; }
+.pp-hd { flex: none; display: flex; align-items: center; gap: var(--space-8); min-height: var(--row-min); box-sizing: border-box; padding: var(--space-8) var(--space-16) var(--space-8) var(--pop-inset); text-align: left; }
 .pp-hd h2 { margin: 0; min-width: 0; font-size: var(--fs-headline); font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
 .pp-hd h2.mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: var(--fs-caption); }
 .pp-hd .avatar { width: var(--control-md); height: var(--control-md); font-size: var(--fs-caption2); }
@@ -1503,10 +1508,10 @@ body.swipe-drag, body.swipe-drag * { user-select: none; -webkit-user-select: non
 .pp-ico svg { width: var(--icon-md); height: var(--icon-md); }
 .pp-ico.dan { background: var(--danger-soft); color: var(--danger-text); }
 .pp-ico.acc { background: var(--accent-soft); color: var(--accent-text); }
-.pp-bd { display: flex; flex-direction: column; gap: var(--space-10); min-height: 0; padding: 0 var(--space-16) var(--space-16); text-align: left; }
+.pp-bd { display: flex; flex-direction: column; gap: var(--space-12); min-height: 0; padding: 0 var(--pop-inset) var(--pop-inset); text-align: left; }
 /* In a dialog the body scrolls and the head and foot stay, in a short window too (T-0396, audit L9). */
 .dlg > .pp-bd { overflow-y: auto; }
-.pp-ft { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: var(--space-8); padding: var(--space-12) var(--space-12) var(--space-12) var(--space-16); box-shadow: inset 0 .5px 0 var(--border-subtle); }
+.pp-ft { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: var(--space-8); padding: var(--space-12) var(--space-16) var(--space-12) var(--pop-inset); box-shadow: inset 0 .5px 0 var(--border-subtle); }
 .pp-ft > small, .pp-ft > .pp-keys { margin-right: auto; font-size: var(--fs-caption2); color: var(--text-tertiary); }
 .pp-ft .btn { min-width: 72px; }
 .pp-keys { display: flex; align-items: center; gap: var(--space-6); }
@@ -1515,12 +1520,11 @@ kbd.kc { flex: none; display: inline-flex; gap: var(--space-2); padding: 0; back
 kbd.kc > b { box-sizing: border-box; min-width: 1.6em; padding: 0 var(--space-4); border-radius: var(--radius-xs); background: var(--surface-selected); color: var(--text-secondary); font-size: var(--fs-caption2); font-weight: var(--fw-semibold); line-height: 1.6; text-align: center; white-space: nowrap; }
 /* Menus: one component (design system 2.9).
    a popover list (.pop) and the context menu (.ctxmenu) at a place set in code. */
-.menu { display: flex; flex-direction: column; min-width: 188px; max-width: min(360px, calc(100vw - 16px)); box-sizing: border-box; padding: var(--space-4); animation: pop-in var(--dur-fast) var(--ease-out); }
+.menu { display: flex; flex-direction: column; min-width: var(--pop-min-w); max-width: min(360px, calc(100vw - 16px)); box-sizing: border-box; animation: pop-in var(--dur-fast) var(--ease-out); }
 /* Away mode's popover (T-0316): the switch in its header, the length, the policy, each rule's choice and the locked kinds. */
 .away-pop { position: fixed; z-index: var(--z-popover); box-sizing: border-box; width: min(400px, calc(100vw - 16px)); max-height: calc(100vh - var(--toolbar-h) - var(--space-16)); overflow-y: auto; overscroll-behavior: contain; padding: 0; }
 .away-pop[hidden] { display: none; }
-.away-pop .pp-hd { padding-right: var(--space-12); }
-.away-pop .ap-bd { display: flex; flex-direction: column; gap: var(--space-8); padding: 0 var(--space-16) var(--space-12); }
+.away-pop .ap-bd { display: flex; flex-direction: column; gap: var(--space-10); padding: 0 var(--pop-inset) var(--space-16); }
 .away-pop section { display: flex; flex-direction: column; gap: var(--space-2); }
 .away-pop h3 { margin: var(--space-4) 0 var(--space-2); font-size: var(--fs-caption2); font-weight: var(--fw-semibold); color: var(--text-tertiary); text-transform: uppercase; letter-spacing: .04em; }
 .away-pop .ap-r { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); min-height: var(--control-md); font-size: var(--fs-caption); color: var(--text-primary); }
@@ -1528,7 +1532,7 @@ kbd.kc > b { box-sizing: border-box; min-width: 1.6em; padding: 0 var(--space-4)
 .away-pop .ap-r .seg { flex: none; flex-wrap: nowrap; }
 .away-pop .ap-locks { display: flex; flex-wrap: wrap; gap: var(--space-4); }
 .away-pop .ap-locks .pill .sym, .away-pop .ap-r .pill .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
-.menu-item { flex: none; display: flex; align-items: center; gap: var(--space-8); width: 100%; min-height: var(--control-md); padding: 0 var(--space-8); border: 0; border-radius: calc(var(--radius-sm) - 2px); background: none; color: var(--text-primary); font-size: var(--fs-caption); text-align: left; white-space: nowrap; cursor: default; }
+.menu-item { flex: none; display: flex; align-items: center; gap: var(--space-8); width: 100%; border: 0; border-radius: calc(var(--radius-sm) - 2px); background: none; color: var(--text-primary); font-size: var(--fs-caption); text-align: left; white-space: nowrap; cursor: default; }
 .menu-item .tick { flex: none; width: var(--icon-sm); height: var(--icon-sm); color: var(--accent-text); visibility: hidden; }
 .menu-item:is([aria-checked="true"], [aria-selected="true"]) .tick { visibility: visible; }
 .menu-item > span:last-of-type { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -1541,15 +1545,15 @@ kbd.kc > b { box-sizing: border-box; min-width: 1.6em; padding: 0 var(--space-4)
 .menu:has(.menu-item:hover:not(:disabled)) .menu-item:focus-visible:not(:hover) { box-shadow: none; }
 .menu-item.is-danger { color: var(--danger-text); }
 .menu-item:disabled { color: var(--text-disabled); }
-.menu-sep { flex: none; height: .5px; margin: var(--space-4) 0; background: var(--border-subtle); }
-.menu-h { padding: var(--space-6) var(--space-8) var(--space-2); font-size: var(--fs-caption2); color: var(--text-tertiary); }
+.menu-sep { flex: none; height: .5px; margin: var(--space-6) 0; background: var(--border-subtle); }
+.menu-h { font-size: var(--fs-caption2); color: var(--text-tertiary); }
 /* The block above a menu's rows: a quiet label over its value. */
-.menu-hd { display: flex; flex-direction: column; gap: var(--space-2); max-width: 300px; padding: var(--space-6) var(--space-8) var(--space-4); font-size: var(--fs-caption); color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.menu-hd { display: flex; flex-direction: column; gap: var(--space-2); max-width: 300px; padding: var(--space-8) var(--pop-row-x) var(--space-6); font-size: var(--fs-caption); color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .menu-hd > small { font-size: var(--fs-caption2); color: var(--text-tertiary); }
 /* The icon column leads; a row with no icon of its own keeps the column with an empty .mi. */
 .menu-item .mi { flex: none; width: var(--icon-sm); height: var(--icon-sm); color: var(--text-tertiary); }
 .menu-item.is-danger .mi { color: inherit; }
-.acc-more .menu { position: absolute; right: 0; top: 36px; z-index: var(--z-ctxmenu); min-width: 200px; }
+.acc-more .menu { position: absolute; right: 0; top: calc(var(--control-md) + var(--pop-gap)); z-index: var(--z-ctxmenu); }
 .click-catch { position: fixed; inset: 0; z-index: var(--z-menu-catch); }
 .acc-card:has(.menu), .acc-card.editing { position: relative; z-index: var(--z-menu); }
 
@@ -1565,7 +1569,7 @@ kbd.kc > b { box-sizing: border-box; min-width: 1.6em; padding: 0 var(--space-4)
 /* publish dialog (item 12A): parts with counts, what was hidden, a preview, and the publish states */
 #dlg .dlg.pub { width: 520px; }
 .dlg.pub .pp-bd { gap: var(--space-8); }
-.dlg > .pub-url, .dlg > .pub-err, .skfoot > .skp { margin: 0 var(--space-16) var(--space-12); }
+.dlg > .pub-url, .dlg > .pub-err, .skfoot > .skp { margin: 0 var(--pop-inset) var(--space-12); }
 .skfoot { flex: none; display: flex; flex-direction: column; }
 .xrows { display: flex; flex-direction: column; }
 .xrow { display: flex; align-items: center; gap: var(--space-10); padding: var(--space-8) 0; font-size: var(--fs-body); cursor: pointer; }
@@ -1727,8 +1731,8 @@ label.xck-w::after { content: ""; position: absolute; inset: calc(var(--space-2)
 .tmini .m-rail b.on { background: var(--accent); opacity: 1; }
 
 /* Colour picker (ui/colorPick.ts): its gradients are set from the script */
-.cpick { position: fixed; z-index: var(--z-popover); width: 232px; padding: 0 var(--space-12) var(--space-12); display: flex; flex-direction: column; gap: var(--space-10); animation: pop-in var(--dur-fast) var(--ease-out); }
-.cp-hd { display: flex; align-items: center; height: 40px; margin: 0 calc(var(--space-4) - var(--space-12)) calc(0px - var(--space-10)) 0; font-size: var(--fs-caption); }
+.cpick { position: fixed; z-index: var(--z-popover); width: 248px; padding: 0 var(--space-16) var(--space-16); display: flex; flex-direction: column; gap: var(--space-10); animation: pop-in var(--dur-fast) var(--ease-out); }
+.cp-hd { display: flex; align-items: center; height: 40px; margin: 0 calc(var(--space-4) - var(--space-16)) calc(0px - var(--space-10)) 0; font-size: var(--fs-caption); }
 .cp-hd b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-weight: var(--fw-semibold); }
 .cp-hd .gap { flex: 1; }
 .cp-a { flex: none; min-width: 4ch; text-align: right; font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
@@ -1833,11 +1837,11 @@ label.xck-w::after { content: ""; position: absolute; inset: calc(var(--space-2)
 .menu-item:disabled > .ebadge { opacity: .5; }
 .menu-item .mtag { font-family: var(--font); }
 /* Above a menu whose items can't be used now (the Worker's folder is gone): why, once. */
-.menu-warn { display: flex; align-items: center; gap: var(--space-8); margin-bottom: var(--space-4); padding: var(--space-6) var(--space-8); border-radius: calc(var(--radius-sm) - 2px); background: var(--warning-soft); color: var(--warning-text); font-size: var(--fs-caption); font-weight: 600; overflow-wrap: break-word; }
+.menu-warn { display: flex; align-items: center; gap: var(--space-8); margin-bottom: var(--space-4); padding: var(--space-6) var(--pop-row-x); border-radius: calc(var(--radius-sm) - 2px); background: var(--warning-soft); color: var(--warning-text); font-size: var(--fs-caption); font-weight: 600; overflow-wrap: break-word; }
 .menu-warn svg { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
 /* Toasts (T1): up to three, newest at the bottom, each with its own timer. An error stays until it is dismissed. */
 .toasts { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: var(--z-toast); display: flex; flex-direction: column; align-items: center; gap: var(--space-6); max-width: 70vw; pointer-events: none; }
-.toast { pointer-events: auto; position: relative; overflow: hidden; box-sizing: border-box; display: inline-flex; align-items: center; gap: var(--space-8); max-width: 100%; min-height: 36px; padding: var(--space-4) var(--space-6) var(--space-4) var(--space-12); color: var(--text-primary); font-size: var(--fs-caption); }
+.toast { pointer-events: auto; position: relative; overflow: hidden; box-sizing: border-box; display: inline-flex; align-items: center; gap: var(--space-8); max-width: 100%; min-height: 36px; padding: var(--space-6) var(--space-8) var(--space-6) var(--space-16); color: var(--text-primary); font-size: var(--fs-caption); }
 .toast:not(:has(button)) { padding-right: var(--space-12); }
 /* The time a toast has left, along its bottom edge. */
 .toast > .life { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--accent); transform-origin: 0 50%; animation: toast-life linear forwards; }
@@ -2440,7 +2444,7 @@ main.view.entering > :not(.composer):not(.wk-session), .wk-session.entering > :n
 .toolbar > #next-btn:not([hidden]) + #cmdk-btn { margin-left: 0; }
 .toolbar > #cmdk-btn ~ :is(.usage, .usage-empty, .usage-off) { margin-left: 0; }
 .cmdk { position: fixed; z-index: var(--z-dialog); left: 0; right: 0; top: 16vh; margin-inline: auto; width: 560px; max-width: calc(100% - 32px); max-height: min(440px, 68vh); display: flex; flex-direction: column; overflow: hidden; }
-.cmdk-in { flex: none; display: flex; align-items: center; gap: var(--space-10); min-height: var(--row-min); padding: 0 var(--space-16); border-bottom: .5px solid var(--border-subtle); color: var(--text-secondary); }
+.cmdk-in { flex: none; display: flex; align-items: center; gap: var(--space-10); min-height: var(--row-min); padding: 0 var(--pop-inset); border-bottom: .5px solid var(--border-subtle); color: var(--text-secondary); }
 .cmdk-in .sym { width: var(--icon-md); height: var(--icon-md); flex: none; }
 .cmdk-in input { flex: 1; min-width: 0; border: 0; background: none; outline: none; color: var(--text-primary); font: inherit; font-size: var(--fs-headline); user-select: text; }
 .cmdk-in input::placeholder { color: var(--text-tertiary); }
@@ -2449,9 +2453,9 @@ main.view.entering > :not(.composer):not(.wk-session), .wk-session.entering > :n
 .cmdk-in kbd { flex: none; }
 /* On the field's surface the secondary colour is under 4.5:1 at this size (T-0352). */
 .cmdk-in kbd.kc > b { color: var(--text-primary); }
-.cmdk-list { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-4); }
-.cmdk-g { padding: var(--space-6) var(--space-8) var(--space-2); font-size: var(--fs-caption2); color: var(--text-tertiary); }
-.cmdk-it { display: flex; align-items: center; gap: var(--space-8); min-height: var(--control-md); padding: 0 var(--space-8); border-radius: calc(var(--radius-sm) - 2px); cursor: default; white-space: nowrap; }
+.cmdk-list { flex: 1; min-height: 0; overflow-y: auto; }
+.cmdk-g { font-size: var(--fs-caption2); color: var(--text-tertiary); }
+.cmdk-it { display: flex; align-items: center; gap: var(--space-8); border-radius: calc(var(--radius-sm) - 2px); cursor: default; white-space: nowrap; }
 .cmdk-it:hover { background: var(--surface-hover); }
 .cmdk-it > .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); color: var(--text-tertiary); }
 .cmdk-it b { font-size: var(--fs-caption); font-weight: 500; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
@@ -3132,7 +3136,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .dtray-h .linkbtn { flex: none; font-size: var(--fs-caption); }
 .dtray-h .btn-icon { color: var(--text-secondary); }
 .dtray-at { flex: none; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.dtray-box { min-height: 0; max-height: min(40vh, 360px); overflow-y: auto; overscroll-behavior: contain; padding: var(--space-8); }
+.dtray-box { min-height: 0; max-height: min(40vh, 360px); overflow-y: auto; overscroll-behavior: contain; padding: var(--space-12); }
 .dtray-box .ins-list { flex: none; }
 /* Its height (T-0258, option A): the capsule on its top edge, the same as the dock's; a sized tray is that high and
    grows and folds with its rows, a folded one is its head. A sized card spreads over the height (ui/tray.ts). */
@@ -3392,7 +3396,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
    every hover popup (hovIn / hovOut in ui/tip.ts). Its width is its content's (max-content), up to the cap, whatever
    room is left beside where it stands: a label never wraps because of its place. Past the cap it wraps between
    words, and inside one only when the word alone is wider (a path, an address). */
-.tip { position: fixed; z-index: var(--z-tooltip); left: 0; top: 0; display: flex; align-items: center; gap: var(--space-8); box-sizing: border-box; min-height: var(--control-sm); width: max-content; max-width: min(280px, calc(100vw - 16px)); padding: var(--space-4) var(--space-8); border-radius: calc(var(--radius-sm) - 2px); background: var(--tip-bg); box-shadow: var(--tip-rim), var(--shadow-2); font-size: var(--fs-caption); font-weight: var(--fw-medium); line-height: var(--lh-ui); font-variant-numeric: tabular-nums; color: var(--tip-text); user-select: none; -webkit-app-region: no-drag; opacity: 0; translate: 0 2px; transition: opacity var(--dur-fast) var(--ease-standard), translate var(--dur-fast) var(--ease-standard); }
+.tip { position: fixed; z-index: var(--z-tooltip); left: 0; top: 0; display: flex; align-items: center; gap: var(--space-8); box-sizing: border-box; min-height: var(--control-sm); width: max-content; max-width: min(280px, calc(100vw - 16px)); padding: var(--space-6) var(--space-10); border-radius: calc(var(--radius-sm) - 2px); background: var(--tip-bg); box-shadow: var(--tip-rim), var(--shadow-2); font-size: var(--fs-caption); font-weight: var(--fw-medium); line-height: var(--lh-ui); font-variant-numeric: tabular-nums; color: var(--tip-text); user-select: none; -webkit-app-region: no-drag; opacity: 0; translate: 0 2px; transition: opacity var(--dur-fast) var(--ease-standard), translate var(--dur-fast) var(--ease-standard); }
 .tip[data-side="below"] { translate: 0 -2px; }
 .tip.on { opacity: 1; translate: 0 0; }
 /* Going away, it lets the pointer through: a resize handle moved by its keys can be under it. */

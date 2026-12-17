@@ -26,6 +26,7 @@ import { ageHtml, tickDecisions } from './chat';
 import { quietUntil } from '../../shared/notifyRules';
 import { $, agoHtml, awaitsDispatcher, patchInto, esc, finishedToday, hhmm, ic, isMac, keepFocus, locale, lv, meterLevel, oneLine, pct, prNum, S, store, stored, sym, t, task, tryCall, ui, when, workerTask, errLine, iconButton } from './core';
 import { addTipCards, hovIn, hovOut, setTip } from './tip';
+import { POP_GAP } from '../../shared/menu';
 import { dropPlace, tipLeave } from '../../shared/tip';
 import { runCard } from '../../shared/runCard';
 import { runCardHtml } from './runCard';
@@ -602,7 +603,7 @@ export function showUsagePop() {
   usagePop.shown = true;
   document.getElementById('usage')?.setAttribute('aria-expanded', 'true');
   el.hidden = false;
-  const at = dropPlace($('#usage').getBoundingClientRect(), el.offsetWidth, el.offsetHeight, innerWidth, innerHeight);
+  const at = dropPlace($('#usage').getBoundingClientRect(), el.offsetWidth, el.offsetHeight, innerWidth, innerHeight, POP_GAP);
   el.style.left = `${at.left}px`;
   el.style.top = `${at.top}px`;
   markOver(el);

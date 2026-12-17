@@ -8,6 +8,7 @@ import { awayDigest, awayRows } from '../../shared/away';
 import { $, call, esc, hhmm, isMac, prNum, S, sym, t, taskStatus, toast, switchHtml } from './core';
 import { setTip } from './tip';
 import { watchPop } from './popup';
+import { POP_GAP } from '../../shared/menu';
 import { tookText } from './workers';
 
 export const AWAY_KEY = isMac ? '⇧⌘A' : 'Ctrl+Shift+A';
@@ -82,7 +83,7 @@ function drawPop() {
 function place() {
   const el = $('#away-pop');
   const r = $('#away-btn').getBoundingClientRect();
-  el.style.top = `${r.bottom + 6}px`;
+  el.style.top = `${r.bottom + POP_GAP}px`;
   el.style.right = `${Math.max(8, innerWidth - r.right)}px`;
 }
 
