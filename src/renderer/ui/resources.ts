@@ -168,10 +168,7 @@ function drawChip() {
   const chip = document.getElementById('res-btn');
   const p = R.last;
   if (!chip || !p) return;
-  if (!chip.firstElementChild) {
-    chip.innerHTML = `<span class="rin"><span class="rk">${esc(t('res.cpu'))}</span><b data-r="pc-cpu"></b><span class="rk">${esc(t('res.memShort'))}</span><b data-r="chip-mem"></b></span>`;
-    sizeChip();
-  }
+  if (!chip.firstElementChild) chip.innerHTML = `<span class="rin"><span class="rk">${esc(t('res.cpu'))}</span><b data-r="pc-cpu"></b><span class="rk">${esc(t('res.memShort'))}</span><b data-r="chip-mem"></b></span>`;
   const v = values();
   fill(chip, v);
   const label = t('res.chip', { cpu: v['pc-cpu'] as string, mem: v['pc-mem'] as string });
@@ -181,7 +178,8 @@ function drawChip() {
   const tone = resHigh(p.sample) ? 'warning' : '';
   if ((chip.dataset.tone ?? '') !== tone) { if (tone) chip.dataset.tone = tone; else delete chip.dataset.tone; }
   chip.hidden = false;
-  fitChip();
+  // Measured once it is laid out (a hidden chip measures 0).
+  if (!chip.style.flexBasis) sizeChip(); else fitChip();
   return v;
 }
 
