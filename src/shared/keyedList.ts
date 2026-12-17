@@ -22,3 +22,87 @@ export function keptKeys(drawn: ReadonlyMap<string, string>, next: readonly Keye
   for (const n of next) if (drawn.get(n.key) === restingHtml(n.html)) keep.add(n.key);
   return keep;
 }
+
+/* ---------- patching drawn markup into the elements already shown (T-0395) ---------- */
+
+/** What tells two sibling nodes apart: the tag (#text, #comment for those) and the key the markup gives it, if any. */
+export interface NodeSig { tag: string; key: string | null }
+
+/**
+ * For each wanted node, the index of the shown node it is drawn into, or -1 for a new one. A keyed node takes the
+ * shown node with the same tag and key; the others take the shown nodes of their tag without a key, in order.
+ * A key given twice on one side is a key only for its first node; the others match by tag.
+ */
+export function matchChildren(shown: readonly NodeSig[], want: readonly NodeSig[]): number[] {
+  const firstKeys = (list: readonly NodeSig[]) => {
+    const seen = new Set<string>();
+    return list.map((s) => {
+      if (s.key === null) return null;
+      const k = `${s.tag}\u0000${s.key}`;
+      if (seen.has(k)) return null;
+      seen.add(k);
+      return k;
+    });
+  };
+  const keyed = new Map<string, number>();
+  const free = new Map<string, number[]>();
+  firstKeys(shown).forEach((k, i) => {
+    if (k !== null) { keyed.set(k, i); return; }
+    const q = free.get(shown[i].tag);
+    if (q) q.push(i); else free.set(shown[i].tag, [i]);
+  });
+  return firstKeys(want).map((k, i) => (k !== null ? keyed.get(k) ?? -1 : free.get(want[i].tag)?.shift() ?? -1));
+}
+
+/**
+ * Positions in `at` (a shown index per wanted node, -1 for a new one) that can stay where they are: the longest run
+ * already in order. Every other node is moved, and a move restarts its motions, so as few as can be are.
+ */
+export function stayingIndexes(at: readonly number[]): Set<number> {
+  const tails: number[] = [];
+  const prev: number[] = new Array(at.length).fill(-1);
+  at.forEach((v, i) => {
+    if (v < 0) return;
+    let lo = 0, hi = tails.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (at[tails[m]] < v) lo = m + 1; else hi = m; }
+    if (lo > 0) prev[i] = tails[lo - 1];
+    tails[lo] = i;
+  });
+  const stay = new Set<number>();
+  for (let i = tails.length ? tails[tails.length - 1] : -1; i >= 0; i = prev[i]) stay.add(i);
+  return stay;
+}
+
+/** Classes the app puts on drawn elements by itself (the tabs' sliding pill, a showing scrollbar, a view's entrance). */
+export const LIVE_CLASSES: ReadonlySet<string> = new Set(['glide-on', 'glide-ready', 'glide-move', 'sb-on', 'sb-off', 'swap', 'entering']);
+/** Attributes the app or the user puts on drawn elements by themselves (the pill's place, a tooltip, an opened details). */
+export const LIVE_ATTRS: ReadonlySet<string> = new Set(['data-glide', 'style', 'aria-describedby', 'open']);
+
+/** What to change on a shown element so it shows the new markup. */
+export interface AttrChange { set: [string, string][]; remove: string[]; add: string[]; drop: string[] }
+
+/**
+ * The changes that make a shown element show its new markup. `base` is the markup it was last drawn from (null when it
+ * was not drawn by a patch). After the user did something (`acted`), or without a base, everything goes back to the
+ * markup, as a whole new draw did, except what the app or the user put on it by itself (LIVE_*). Otherwise what the
+ * markup did not change stays as it is now, so a handler's mark lasts until the markup says otherwise.
+ * Attributes go in `set`/`remove`, class names in `add`/`drop`.
+ */
+export function attrChanges(base: Readonly<Record<string, string>> | null, next: Readonly<Record<string, string>>, live: Readonly<Record<string, string>>, acted: boolean): AttrChange {
+  const whole = acted || !base;
+  const out: AttrChange = { set: [], remove: [], add: [], drop: [] };
+  for (const name of new Set([...Object.keys(next), ...Object.keys(live)])) {
+    if (name === 'class') continue;
+    const n = next[name], l = live[name], b = base?.[name];
+    if (n !== undefined) { if (l !== n && (whole || b !== n)) out.set.push([name, n]); }
+    else if (l !== undefined && (b !== undefined || (whole && !LIVE_ATTRS.has(name)))) out.remove.push(name);
+  }
+  const words = (s: string | undefined) => new Set((s ?? '').split(/\s+/).filter(Boolean));
+  const n = words(next.class), l = words(live.class), b = words(base?.class);
+  for (const c of n) if (!l.has(c) && (whole || !b.has(c))) out.add.push(c);
+  for (const c of l) if (!n.has(c) && (b.has(c) || (whole && !LIVE_CLASSES.has(c)))) out.drop.push(c);
+  return out;
+}
+
+/** One-shot motion classes (see restingHtml): taking one off waits for its motion to end. */
+export const isOneShot = (c: string) => ONE_SHOT.has(c);

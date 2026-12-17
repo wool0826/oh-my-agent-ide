@@ -24,7 +24,7 @@ import { narrowLayout } from '../../shared/panelWidth';
 import { tabIcons } from '../../shared/viewTabs';
 import { ageHtml, tickDecisions } from './chat';
 import { quietUntil } from '../../shared/notifyRules';
-import { $, ago, awaitsDispatcher, esc, finishedToday, hhmm, ic, isMac, keepFocus, locale, lv, meterLevel, oneLine, pct, prNum, S, store, stored, sym, t, task, tryCall, ui, when, workerTask } from './core';
+import { $, agoHtml, awaitsDispatcher, patchInto, esc, finishedToday, hhmm, ic, isMac, keepFocus, locale, lv, meterLevel, oneLine, pct, prNum, S, store, stored, sym, t, task, tryCall, ui, when, workerTask } from './core';
 import { addTipCards, hovIn, hovOut, setTip } from './tip';
 import { dropPlace, tipLeave } from '../../shared/tip';
 import { runCard } from '../../shared/runCard';
@@ -123,9 +123,9 @@ export function renderSidebar() {
     const v = x && (OPEN.has(x.status) || failed) ? stepView(x) : null;
     // "W-id · repository · state" as on every screen; under a repository's heading the repository is left out.
     const where = grouped ? w.id : `${w.id} · ${w.repo ?? t('general')}`;
-    const state = w.status === 'waiting' ? t('st.waitingMe') : awaitsDispatcher(x) ? t('st.awaitDispatcher') : stalled ? t('st.stalled')
-      : v ? stepText(t, v, failed) : ago(x?.updatedAt ?? w.lastActiveAt);
-    const small = `${where} · ${state}`;
+    const state = w.status === 'waiting' ? esc(t('st.waitingMe')) : awaitsDispatcher(x) ? esc(t('st.awaitDispatcher')) : stalled ? esc(t('st.stalled'))
+      : v ? esc(stepText(t, v, failed)) : agoHtml(x?.updatedAt ?? w.lastActiveAt);
+    const small = `${esc(where)} · ${state}`;
     const why = failed ? plainStatus(w.status === 'error' ? w.statusText || x?.summary : x?.summary) : '';
     const tip = [why, v ? stepsTip(x!) : ''].filter(Boolean).join('\n\n');
     // A running row's tooltip is a card (shared/runCard.ts): the whole title, every step, what it does now, branch and PR.
@@ -133,7 +133,7 @@ export function renderSidebar() {
     if (card) cards.set(card, runCardHtml(runCard(x!, w, why)));
     const hint = card ? ` data-tip-card="${esc(card)}"` : tip ? ` data-tip="${esc(tip)}"` : '';
     // The row's own button and its Stop/Open are side by side, not one inside the other (L14).
-    return `<div class="row split${selCls(w.id)}" data-ctx="worker" data-id="${w.id}"${hint}><button type="button" class="row-main" data-action="open-worker" data-id="${w.id}">${workerIcon(w)}<span class="t"><b>${esc(what)}</b><small>${esc(small)}</small>${skillTags(x)}${v ? stepperHtml(x!, stepState(w, x)!) : ''}</span></button>${workerActs(w)}</div>`;
+    return `<div class="row split${selCls(w.id)}" data-ctx="worker" data-id="${w.id}"${hint}><button type="button" class="row-main" data-action="open-worker" data-id="${w.id}">${workerIcon(w)}<span class="t"><b>${esc(what)}</b><small>${small}</small>${skillTags(x)}${v ? stepperHtml(x!, stepState(w, x)!) : ''}</span></button>${workerActs(w)}</div>`;
   };
   // Running Workers get one area per repository; the heading carries the repository's name and how many run in it.
   const runRows = groupByRepo(running, (w) => w.repo).map((g) =>
@@ -650,7 +650,8 @@ function refreshUsagePop() {
   // A focused time or forecast (a Tab stop for its tooltip) is found again by its place.
   const stops = '.ua [tabindex="0"]';
   const at = !key && active && el.contains(active) ? [...el.querySelectorAll(stops)].indexOf(active) : -1;
-  el.innerHTML = html;
+  // Patched: the rows keep their elements, so a time's or a forecast's tooltip and the hover stay (F23 of T-0384).
+  patchInto(el, html);
   markOver(el);
   if (at >= 0) (el.querySelectorAll<HTMLElement>(stops)[at] ?? el.querySelector<HTMLElement>('.uevery'))?.focus({ preventScroll: true });
   if (key) {

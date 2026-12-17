@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { keptKeys, restingHtml } from '../src/shared/keyedList';
+import { attrChanges, keptKeys, matchChildren, restingHtml, stayingIndexes } from '../src/shared/keyedList';
 
 test('keyedList: an item with the same key and markup keeps its element', () => {
   const drawn = new Map([['a', '<b>A</b>'], ['b', '<b>B</b>']]);
@@ -28,4 +28,43 @@ test('keyedList: a step that changed its state is a change, with no motion class
 test('keyedList: the words just and adv in text are kept', () => {
   const html = '<span class="s cur"><em>Fix just adv</em></span>';
   assert.equal(restingHtml(html), html);
+});
+
+test('keyedList: children match by key first, then by tag in order', () => {
+  const shown = [{ tag: 'div', key: 'a' }, { tag: '#text', key: null }, { tag: 'div', key: 'b' }, { tag: 'span', key: null }];
+  const want = [{ tag: 'div', key: 'b' }, { tag: 'span', key: null }, { tag: 'div', key: 'c' }, { tag: '#text', key: null }, { tag: 'span', key: null }];
+  assert.deepEqual(matchChildren(shown, want), [2, 3, -1, 1, -1]);
+});
+
+test('keyedList: a key given twice is a key only for its first element', () => {
+  const shown = [{ tag: 'i', key: 'x' }, { tag: 'i', key: 'x' }];
+  assert.deepEqual(matchChildren(shown, [{ tag: 'i', key: 'x' }, { tag: 'i', key: 'x' }]), [0, 1]);
+});
+
+test('keyedList: the longest run in order stays, the rest moves', () => {
+  assert.deepEqual([...stayingIndexes([3, 0, 1, -1, 2])].sort(), [1, 2, 4]);
+  assert.deepEqual([...stayingIndexes([0, 1, 2])].sort(), [0, 1, 2]);
+  assert.deepEqual([...stayingIndexes([-1, -1])], []);
+});
+
+test('keyedList: a handler mark lasts while the markup does not change that attribute', () => {
+  const base = { class: 'row', 'data-id': 'T-1' };
+  const live = { class: 'row open', 'data-id': 'T-1', disabled: '' };
+  assert.deepEqual(attrChanges(base, { class: 'row', 'data-id': 'T-1' }, live, false), { set: [], remove: [], add: [], drop: [] });
+});
+
+test('keyedList: after the user acted the markup wins, except what the app keeps on elements', () => {
+  const base = { class: 'seg' };
+  const live = { class: 'seg glide-on busy', disabled: '', 'data-glide': '1,2,3,4', style: '--gx: 1px' };
+  assert.deepEqual(attrChanges(base, { class: 'seg' }, live, true), { set: [], remove: ['disabled'], add: [], drop: ['busy'] });
+});
+
+test('keyedList: what the markup changed is changed, with or without the user', () => {
+  const base = { class: 'stp run', title: 'a' };
+  const next = { class: 'stp done just', title: 'b', 'aria-current': 'step' };
+  assert.deepEqual(attrChanges(base, next, base, false), { set: [['title', 'b'], ['aria-current', 'step']], remove: [], add: ['done', 'just'], drop: ['run'] });
+});
+
+test('keyedList: an element not drawn by a patch takes the markup whole', () => {
+  assert.deepEqual(attrChanges(null, { class: 'a' }, { class: 'a old', hidden: '' }, false), { set: [], remove: ['hidden'], add: [], drop: ['old'] });
 });

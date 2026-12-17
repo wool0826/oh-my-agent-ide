@@ -3,7 +3,7 @@
 // (shared/terminal.ts, main/terminal.ts): Enter runs, ↑ / ↓ go through what was run. Esc puts the dock away.
 import { pushHistory, TERM_EMPTY, type TermRun, type TermView } from '../../shared/terminal';
 import { shellClock, shellTook } from '../../shared/shell';
-import { $, esc, isMac, S, sym, t, toast, tryCall, ui } from './core';
+import { $, esc, isMac, patchInto, S, sym, t, toast, tryCall, ui } from './core';
 import { openPop, pop } from './controls';
 import { setTip } from './tip';
 import { dock, dockShows, onDock, setDock } from './dock';
@@ -179,7 +179,15 @@ function patchRuns(th: HTMLElement, runs: TermRun[]) {
     const html = out ? outHtml(r.id, out, r.err) : '';
     let pre = n.querySelector<HTMLElement>('.tm-out');
     if (html && !pre) { pre = document.createElement('pre'); pre.className = 'tm-out'; n.append(pre); }
-    if (pre && pre.dataset.html !== html) { if (html) { pre.innerHTML = html; pre.dataset.html = html; } else pre.remove(); }
+    if (pre && pre.dataset.html !== html) {
+      if (!html) { pre.remove(); continue; }
+      // Output grows at its end while it runs: only the new end is added, so a selection in it and its sideways scroll
+      // stay (F17 of T-0384). Anything else (a stretch folded) is patched.
+      const prev = pre.dataset.html ?? '';
+      if (prev && html.startsWith(prev)) pre.insertAdjacentHTML('beforeend', html.slice(prev.length));
+      else patchInto(pre, html);
+      pre.dataset.html = html;
+    }
   }
 }
 

@@ -17,6 +17,7 @@ import { cleanTime, typedTime } from '../shared/notifyRules';
 import { rovingIndex } from '../shared/roving';
 import { focusAfter, gridStep, listStep } from '../shared/insPanes';
 import { threadKeys } from './ui/thread';
+import { cardsKey, sheetKey } from '../shared/settingsKey';
 import { focusSelector } from '../shared/focusKey';
 import { PAGE, pagesFor, slideOlder } from '../shared/paging';
 import { FONT_SIZE_DEFAULT } from '../shared/font';
@@ -39,7 +40,7 @@ import { MENU_SEP, menuHead, mrow, watchPop } from './ui/popup';
 import { leaveShell, pickShellFolder, pickShellTo, shellInput, shellKeys, shellRepo, shellWorktree, toggleShellAsk } from './ui/shell';
 import { initVoice, syncVoice, voiceCancel, voiceSubmit } from './ui/voice';
 import { closeCpop, cpopKeys, cpopOpen, historyKeys, historyTyped, rememberSent } from './ui/cpop';
-import { $, ACTS, announce, fileTarget, isMac, applyStaticText, call, esc, hhmm, ide, lang, markBad, onScroll, Pane, playSound, readState, actedSinceWholeDraw, renderReply, replyText, S, scrollQuietly, setS, setSendErr, shownOf, store, swapIn, t, task, toast, tryCall, ui, worker, workerTask, skipSameHtml, userActed } from './ui/core';
+import { $, ACTS, announce, fileTarget, isMac, applyStaticText, call, esc, hhmm, ide, lang, markBad, onScroll, Pane, playSound, readState, actedSinceWholeDraw, renderReply, revealView, tickAges, replyText, S, scrollQuietly, setS, setSendErr, shownOf, store, swapIn, t, task, toast, tryCall, ui, worker, workerTask, skipSameHtml, userActed } from './ui/core';
 import { midPath } from '../shared/pathText';
 import type { Mention } from '../shared/types';
 import type { SideSec } from '../shared/sideRail';
@@ -52,7 +53,7 @@ import { addRepo, jira, loadJira, loadPreflight, refreshRepoSkills, renderRepos,
 import { copyStatus, toggleStatus } from './ui/status';
 import { voiceAction, voiceTermKey } from './ui/voiceSettings';
 import { bindThemeEdit } from './ui/themeEdit';
-import { applyFont, applyTheme, closeSettings, closeSettingsAsk, drawUpdate, filterPanes, glideAll, glideSoon, hostOnly, loadModels, markQuiet, openModelPicker, openSettings, openThemeList, openWorkspacePicker, pickSeg, previewFont, readSettingsForm, saveSettingsNow, saveSoon, showPane, syncAccRows, syncSlider, syncSoundRows, themeModeChanged } from './ui/settings';
+import { applyFont, applyTheme, closeSettings, closeSettingsAsk, drawUpdate, filterPanes, glideAll, glideSoon, hostOnly, loadModels, markQuiet, openModelPicker, openSettings, openThemeList, openWorkspacePicker, patchAccCards, pickSeg, previewFont, readSettingsForm, saveSettingsNow, saveSoon, showPane, syncAccRows, syncSlider, syncSoundRows, themeModeChanged } from './ui/settings';
 import { drawTelegram, telegramAction, telegramChange } from './ui/telegram';
 import { ollamaAction } from './ui/ollama';
 import { renderSleep, setSleep } from './ui/sleep';
@@ -191,7 +192,7 @@ export function setView(v: View) {
   if ((v === 'board') !== onBoard) { onBoard = v === 'board'; boardRail(); }
   // One Tab stop (K1): the chosen view's tab; ←/→, Home and End choose another (the tablist keys below).
   document.querySelectorAll<HTMLButtonElement>('#views button').forEach((b) => { b.setAttribute('aria-selected', String(b.dataset.v === v)); b.tabIndex = b.dataset.v === v ? 0 : -1; });
-  document.querySelectorAll<HTMLElement>('.view').forEach((el) => { el.hidden = el.dataset.view !== v; });
+  document.querySelectorAll<HTMLElement>('.view').forEach((el) => revealView(el, el.dataset.view === v));
   if (v === 'memory') void loadMemory();
   renderAll(true);
   // The focus left in the view just hidden (or on nothing) goes to the board's start card; one on the view tabs stays.
@@ -247,6 +248,7 @@ export function renderAll(force = false, parts: ReadonlySet<Part> | null = null)
   if (ui.view === 'memory' && force) renderMemory();
   if (ui.view === 'board' && (draw('frame') || draw('workers'))) renderBoard();
   if (focused && focusKey && !focused.isConnected && document.activeElement === document.body) focusRoot?.querySelector<HTMLElement>(focusKey)?.focus({ preventScroll: true });
+  keepMenuOwner();
 }
 
 /** Puts back a cleared list: the one given (its toast's Undo), else the last one cleared (Ctrl/Cmd+Z). */
@@ -1269,6 +1271,8 @@ export async function act(el: HTMLElement, e: Event) {
  * number or worked out from the menu's measured size, and stays inside the window.
  */
 let ctxReturn: HTMLElement | null = null;
+/** How to find that control again when a draw made it anew (F18 of T-0384). */
+let ctxReturnKey = '';
 /** What the menu was opened on (a scroll that moves it closes the menu), and the way to stop watching for that. */
 let ctxAnchor: Element | null = null;
 let ctxWatch: (() => void) | null = null;
@@ -1278,6 +1282,7 @@ type MenuAt = number | ((size: number) => number);
 function openCtxMenu(x: MenuAt, y: MenuAt, back = document.activeElement as HTMLElement | null, anchor: Element | null = back) {
   const menu = $('#ctxmenu');
   ctxReturn = back;
+  ctxReturnKey = back ? focusSelector(back.tagName, back.dataset) ?? '' : '';
   ctxAnchor = anchor;
   ctxWatch?.();
   // Some paths hide the menu themselves: then there is nothing left to close, only the watch to end.
@@ -1343,8 +1348,26 @@ export function closeCtxMenu(refocus = false) {
   menuGone();
   if (menu.hidden) return;
   menu.hidden = true;
-  if (refocus && ctxReturn?.isConnected) ctxReturn.focus();
+  const own = menuOwner();
+  if (own?.getAttribute('aria-expanded') === 'true') own.setAttribute('aria-expanded', 'false');
+  if (refocus) own?.focus();
   ctxReturn = null;
+}
+
+/** The control the open menu belongs to: the one it was opened from, or the one a draw put in its place. */
+function menuOwner(): HTMLElement | null {
+  if (ctxReturn?.isConnected) return ctxReturn;
+  return ctxReturnKey ? document.querySelector<HTMLElement>(ctxReturnKey) : null;
+}
+
+/** After a draw: an open menu's control still reads as open, and the menu still follows it. */
+function keepMenuOwner() {
+  if ($('#ctxmenu').hidden || !ctxReturn) return;
+  const own = menuOwner();
+  if (!own) return;
+  if (ctxAnchor === ctxReturn && own !== ctxReturn) ctxAnchor = own;
+  ctxReturn = own;
+  if (own.hasAttribute('aria-expanded') && own.getAttribute('aria-expanded') !== 'true') own.setAttribute('aria-expanded', 'true');
 }
 
 /** What is written for each Worker that is not on screen: the Worker composer is one field for all of them. */
@@ -2106,6 +2129,7 @@ export function init() {
   });
 
   // The main process sends the parts of the state that changed; the panels that read them are drawn again.
+  let accCards = '';
   const gotState = (msg: StateMsg) => {
     const got = readState(msg, gotState);
     if (!got) return;
@@ -2125,13 +2149,18 @@ export function init() {
     if (ui.settingsShown && has('update', 'settings')) drawUpdate();
     if (ui.settingsShown && has('telegram')) drawTelegram();
     if (!has('accounts', 'setupNeeded', 'settings')) return;
-    // The settings sheet only depends on accounts; re-render it only when they change.
-    const accKey = JSON.stringify(s.accounts) + s.setupNeeded;
+    // The settings sheet only depends on accounts; re-render it only when they change. A usage reading changes only
+    // the accounts' cards: they are patched, and the sheet stays as it is (shared/settingsKey.ts).
+    const accKey = sheetKey(s.accounts, s.setupNeeded);
     const accChanged = accKey !== ui.accKey;
     ui.accKey = accKey;
+    const cards = cardsKey(s.accounts);
+    const cardsChanged = cards !== accCards;
+    accCards = cards;
     if (firstSetup && !ui.settingsShown) openSettings('accounts');
     // An account update redraws Settings, but not under a list open on another pane (it would close it).
     else if (ui.settingsShown && accChanged && !langChanged) whenPopClosed(() => { if (ui.settingsShown) openSettings(); });
+    else if (ui.settingsShown && cardsChanged && !langChanged && !patchAccCards()) whenPopClosed(() => { if (ui.settingsShown) openSettings(); });
   };
   ide.onState(gotState);
   bindSide();
@@ -2173,12 +2202,21 @@ export function init() {
     void badge.offsetWidth;
     badge.classList.add('pulse');
   });
-  window.addEventListener('focus', () => { checkAway(); renderAll(); });
+  // The state is drawn as it arrives, focused or not: coming back only moves the clocks on (F19 of T-0384).
+  window.addEventListener('focus', () => { checkAway(); tickAges(); tickDecisions(); });
   // Looking away starts the clock; while the window has the focus it is kept current.
   window.addEventListener('blur', markSeen);
   setInterval(() => { if (document.hasFocus()) markSeen(); }, 60_000);
   setInterval(() => { if (S?.dispatcher.busy) tickDispatcher(); }, 1000);
-  setInterval(() => { if (S) { renderSidebar(); if (ui.view === 'worker') renderWorkerList(); } }, 60_000);
+  // Relative times move on as text; the lists are patched for what time changes in them (stalled, done today).
+  setInterval(() => {
+    if (!S || document.hidden) return;
+    tickAges();
+    renderSidebar();
+    if (ui.view === 'worker') renderWorkerList();
+    // A new day moves the done cards out of the board's Done column.
+    if (ui.view === 'board') renderBoard();
+  }, 60_000);
   // The age and slot clock of decisions: their text only, so nothing is drawn again.
   setInterval(() => tickDecisions(), 15_000);
 

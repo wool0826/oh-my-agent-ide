@@ -9,7 +9,7 @@ import { $, call, esc, isMac, lang, modelLabel, S, setThread, t, toast, ui, work
 import { jumpAfterDraw } from './jump';
 import { go, screen, show } from './history';
 import { openSplitHtml } from './openWith';
-import { logHtml, renderDiff, renderSession, renderSummary, wTabLabel, wTabsOf } from './workers';
+import { logPieces, renderDiff, renderSession, renderSummary, wTabLabel, wTabsOf } from './workers';
 
 /** "Open beside" as the menus and the key list show it. */
 export const besideKey = () => (isMac ? '⌘ \\' : 'Ctrl \\');
@@ -172,7 +172,7 @@ export function renderPair(force = false) {
     const key = `${lang()}:${at}:${ui.logFrom.get(w.id) ?? 0}:${log?.length ?? -1}:${w.status}:${w.statusText}`;
     if (log && (force || key !== drawn.log)) {
       const follow = drawn.body !== at || body.scrollHeight - body.scrollTop - body.clientHeight < 80;
-      setThread(body, logHtml(w, log), follow, false);
+      setThread(body, logPieces(w, log), follow, false);
       const n = (ui.logFrom.get(w.id) ?? 0) + log.length;
       jumpAfterDraw(body, w.id, pairSeen?.id === w.id ? n - pairSeen.n : 0, follow);
       pairSeen = { id: w.id, n };

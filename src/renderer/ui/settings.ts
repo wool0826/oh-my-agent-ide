@@ -22,6 +22,7 @@ import { stripAll } from './strip';
 import { FONT_SIZE_MAX, FONT_SIZE_MIN, clampFontSize, fontStack, normalizeFontFamily } from '../../shared/font';
 import { closePop, installedFonts, markFont, openPop, Opt, pop, stepNum, whenPopClosed } from './controls';
 import { $, applyStaticText, call, cap1, esc, holdWhileComposing, ide, isMac, meterLevel, markBad, modelLabel, Pane, pct, S, scrollQuietly, setCustomCache, shortPath, swapIn, sym, t, toast, ui, when } from './core';
+import { patchElement } from './patch';
 import { renderMemSync } from './memory';
 import { loadPreflight, preflightRows } from './repos';
 import { ms, offText, untilText, usageWindows } from './sidebar';
@@ -287,12 +288,24 @@ export function accountCard(a: AccountView, i: number) {
   const assign = segc(`acc-assign-${a.id}`, assignMode(a), [
     { value: 'on', label: t('acc.on') }, { value: 'hour', label: t('acc.hour') }, { value: 'off', label: t('acc.off') },
   ], t('acc.assignOf', { name: a.label }), `data-change="acc-assign" data-id="${esc(a.id)}"`, 'seg-s').replace('role="radiogroup"', `role="radiogroup" data-tip="${esc(t('acc.assign'))}"`);
-  return `<div class="acc-card${renaming ? ' editing' : ''}${off ? ' off' : ''}${lim ? ' lim' : ''}">
+  return `<div class="acc-card${renaming ? ' editing' : ''}${off ? ' off' : ''}${lim ? ' lim' : ''}" data-key="${esc(a.id)}">
     <span class="avatar" style="background:${AVATAR[i % AVATAR.length]}">${esc(initials(a.label))}</span>
     <span class="acc-main">${name}<span class="acc-kind">${kind}</span>${accountState(a)}</span>
     <span class="acc-meters">${oll ? ollamaMeta(a) : usageWindows(a).map((w) => meter(w.label, w.v)).join('')}</span>
     <span class="acc-ctl">${assign}<span class="acc-more"><button class="btn btn-icon btn-lg" data-action="acc-menu" data-id="${a.id}" aria-haspopup="menu" aria-expanded="${ui.accMenu === a.id}" aria-label="${t('acc.options')}" data-tip="${t('acc.options')}">${sym('s-more')}</button>${menu}</span></span>
   </div>`;
+}
+
+/**
+ * A usage reading on an open sheet: each account's card is patched (its meters, its state), and nothing else in the
+ * sheet is drawn again, so what is typed, scrolled or hovered there stays (F12 of T-0384). False when a card is missing.
+ */
+export function patchAccCards(): boolean {
+  const root = $('#sheet');
+  return S!.accounts.every((a, i) => {
+    const card = root.querySelector<HTMLElement>(`.acc-card[data-key="${CSS.escape(a.id)}"]`);
+    return !card || patchElement(card, accountCard(a, i));
+  });
 }
 
 /** The card's state: off (with what still runs on it), at its limit, or a failed read (its message on hover). */

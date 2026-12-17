@@ -1,6 +1,6 @@
 // The card the tooltip shows over a running task in the left sidebar (shared/runCard.ts says what is in it).
 import type { RunCard } from '../../shared/runCard';
-import { ago, esc, sym } from './core';
+import { agoHtml, esc, sym } from './core';
 
 export function runCardHtml(c: RunCard) {
   const shown = Math.min(c.at + 1, c.total);
@@ -14,6 +14,6 @@ export function runCardHtml(c: RunCard) {
     c.branch ? `<span class="rc-chip">${sym('s-branch')}<span>${esc(c.branch)}</span></span>` : '',
     c.pr ? `<span class="rc-chip pr">${sym('s-pr')}<span>${esc(c.pr)}</span></span>` : '',
   ].join('');
-  return `<div class="rc-h${err}"><i class="rc-dot"></i><b>${esc(c.task)}</b><span>${esc(c.worker)}</span><time>${esc(ago(c.since))}</time></div>`
+  return `<div class="rc-h${err}"><i class="rc-dot"></i><b>${esc(c.task)}</b><span>${esc(c.worker)}</span>${agoHtml(c.since, 'ago', 'time')}</div>`
     + `<div class="rc-t">${esc(c.title)}</div>${pips}${steps}${c.total && open ? '' : now}${chips ? `<div class="rc-f">${chips}</div>` : ''}`;
 }

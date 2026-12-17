@@ -2073,12 +2073,12 @@ b.minus { color: var(--diff-del-text); font-weight: 600; }
 
 /* ---------- motion ---------- */
 /* Durations are tokens, so all of it is instant while motion is reduced (tokens.css). State arrives often and most
-   content is drawn again each time, so nothing here plays on a plain re-render: an entrance plays when its element
-   goes from hidden to shown, or while a class the app sets for that moment is on (.swap, .opening, .new-from). */
+   content is drawn again each time, so nothing here plays on a plain re-render: an entrance plays only while a class
+   the app sets for that moment is on (.entering, .swap, .opening, .new-from). */
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes rise-in { from { opacity: 0; translate: 0 6px; } }
-/* A view just switched to. Not the composers: a fading parent would switch their glass off until it ends. */
-main.view:not([hidden]) > :not(.composer):not(.wk-session), .wk-session:not([hidden]) > :not(.composer), aside.view:not([hidden]) { animation: fade-in var(--dur-base) var(--ease-out); }
+/* A view just switched to (ui/core.ts revealView). Not the composers: a fading parent would switch their glass off until it ends. */
+main.view.entering > :not(.composer):not(.wk-session), .wk-session.entering > :not(.composer), aside.view.entering { animation: fade-in var(--dur-base) var(--ease-out); }
 /* A tab or a pane just picked, and Settings as it opens and closes */
 .inspector.swap > *, .pane.swap { animation: rise-in var(--dur-base) var(--ease-out); }
 .settings-win.swap { animation: sheet-in var(--dur-base) var(--ease-out); }

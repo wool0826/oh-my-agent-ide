@@ -17,6 +17,7 @@ import { tr, type Key } from '../../shared/i18n';
 import { modelLabel as labelFor } from '../../shared/models';
 import { linkify } from '../../shared/linkify';
 import { mdHtml } from '../../shared/markdown';
+import { drawnChildren, nodesOf, ownedAnchor, patchHtml, patchNodes, placeNodes } from './patch';
 import { copyBtnHtml } from './copy';
 import { diffCodeBody, diffCodeHead } from './chatDiff';
 import { isDiffLang } from '../../shared/diffText';
@@ -528,6 +529,30 @@ export function agoText(iso: string) {
   return d === t('time.now') ? d : t('time.ago', { d });
 }
 
+/**
+ * How a time that reads differently as time goes by is shown: "5m", "5m ago" (agoText), a queued task's "Queued 5m
+ * ago", or a list's time today and date before (when).
+ */
+export type AgoForm = 'ago' | 'text' | 'since' | 'when';
+const agoIn = (form: AgoForm, iso: string) => (form === 'ago' ? ago(iso) : form === 'text' ? agoText(iso) : form === 'when' ? when(iso)
+  : t('q.since', { t: Date.now() - Date.parse(iso) < 60_000 ? t('time.now') : t('time.ago', { d: ago(iso) }) }));
+
+/**
+ * A relative time in markup, marked so tickAges keeps its text current without drawing anything again (F3 of T-0384).
+ * `tag`/`attrs`: the element it is, when the place already has its own (a `time` with a tooltip).
+ */
+export function agoHtml(iso: string, form: AgoForm = 'ago', tag = 'span', attrs = '') {
+  return `<${tag} data-ago="${form}" data-at="${esc(iso)}"${attrs}>${esc(agoIn(form, iso))}</${tag}>`;
+}
+
+/** Writes every shown relative time again: its text only, so no element is replaced. */
+export function tickAges(root: ParentNode = document) {
+  root.querySelectorAll<HTMLElement>('[data-ago][data-at]').forEach((el) => {
+    const text = agoIn(el.dataset.ago as AgoForm, el.dataset.at!);
+    if (el.textContent !== text) el.textContent = text;
+  });
+}
+
 export function k(n: number) { return `${Math.round(n / 1000)}K`; }
 
 export function ring(frac: number) {
@@ -767,11 +792,12 @@ export function keepInputs(root: HTMLElement, render: () => void) {
     render();
     root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-keep]').forEach((el) => {
       const v = vals.get(el.dataset.keep!);
-      if (v !== undefined && el.type !== 'radio') el.value = v;
+      // A field the draw kept still has its value: writing it again would drop its undo history.
+      if (v !== undefined && el.type !== 'radio' && el.value !== v) el.value = v;
     });
     if (focusKey) {
       const el = root.querySelector<HTMLInputElement>(`[data-keep="${CSS.escape(focusKey)}"]`);
-      if (el) { el.focus(); if (sel && el.setSelectionRange) try { el.setSelectionRange(sel[0], sel[1]); } catch { /* not selectable */ } }
+      if (el && el !== document.activeElement) { el.focus(); if (sel && el.setSelectionRange) try { el.setSelectionRange(sel[0], sel[1]); } catch { /* not selectable */ } }
     }
     if (rowKey && !root.contains(document.activeElement)) root.querySelector<HTMLElement>(`[data-focus="${CSS.escape(rowKey)}"]`)?.focus({ preventScroll: true });
   });
@@ -800,30 +826,39 @@ export function actedSinceWholeDraw() {
 }
 
 /**
- * Makes a panel skip a write of the HTML it already shows. Every state update draws every panel of the screen
- * again by setting its innerHTML; most of the time a panel's HTML is the same as before, and writing it anyway
- * threw away the focus, text selections, scroll positions and running animations inside it.
+ * Makes a panel skip a write of the HTML it already shows, and patch the elements it shows for any other
+ * (ui/patch.ts, T-0395). Every state update draws every panel of the screen again by setting its innerHTML;
+ * replacing it threw away the hover, focus, text selections, tooltips, scroll positions and running animations
+ * inside it.
  *
  * The panel's own `innerHTML` setter is replaced, so the code that draws it stays as it is. A write is skipped
- * only when the HTML is identical and the user has done nothing since the last write: after a click or a key,
- * the next draw always goes through, since handlers change the page by hand (a disabled button, a class) and
- * count on the draw to put it right.
+ * only when the HTML is identical and the user has done nothing since the last write. After a click or a key the
+ * next write still keeps the elements, but puts back on them what handlers changed by hand (a disabled button, a
+ * class), as a whole draw did.
  */
 export function skipSameHtml(el: HTMLElement) {
   const native = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
   if (!native?.get || !native.set) return;
-  let last: string | null = null;
-  let turn = -1;
   Object.defineProperty(el, 'innerHTML', {
     configurable: true,
     get() { return native.get!.call(el) as string; },
-    set(html: string) {
-      if (html === last && turn === drawTurn) return;
-      last = html;
-      turn = drawTurn;
-      native.set!.call(el, html);
-    },
+    set(html: string) { patchInto(el, html); },
   });
+}
+
+/** What each patched element was last given, and the draw turn it was given in. */
+const lastPatch = new WeakMap<Element, { html: string; turn: number }>();
+
+/**
+ * Writes markup into an element as skipSameHtml does: nothing when it is what the element was last given and the user
+ * did nothing since, else a patch of its elements (ui/patch.ts). For a part drawn now and then, or one made anew with
+ * the panel around it, where a replaced setter would not last.
+ */
+export function patchInto(el: Element, html: string) {
+  const was = lastPatch.get(el);
+  if (was && was.html === html && was.turn === drawTurn) return;
+  lastPatch.set(el, { html, turn: drawTurn });
+  patchHtml(el, html, !was || was.turn !== drawTurn);
 }
 
 /* ---------- scrolling ---------- */
@@ -975,48 +1010,61 @@ export function holdTop(th: HTMLElement) {
 /** Marks where a thread's new items begin; they rise in after it. */
 export const NEW_FROM = '<i class="new-from" hidden></i>';
 
-/** What a thread drawn from pieces shows: each piece's HTML and the nodes made from it (setThread). */
-const drawn = new WeakMap<HTMLElement, { pieces: { html: string; nodes: ChildNode[] }[]; touched: boolean }>();
+/** One piece of a thread as drawn: its HTML, the nodes made from it, and whether the user did something in it since. */
+interface Piece { html: string; nodes: ChildNode[]; touched: boolean }
+/** What a thread drawn from pieces shows (setThread). */
+const drawn = new WeakMap<HTMLElement, Piece[]>();
 /** Threads that already tell `touch` what the user does in them. */
 const listening = new WeakSet<HTMLElement>();
 
 /** What the user does that handlers answer by changing the page by hand (init in app.ts, and threads here). */
 export const ACTS = ['click', 'keydown', 'input', 'change', 'drop', 'contextmenu'] as const;
 
-/** The thread's nodes may no longer be what its pieces made (a handler, a loading line): draw them all again next time. */
-function touch(th: Element) {
-  const d = drawn.get(th as HTMLElement);
-  if (d) d.touched = true;
+/**
+ * The nodes of a thread's piece may no longer be what its HTML made (a handler, a loading line): that piece is patched
+ * back to its HTML next time. Without `at`, every piece is.
+ */
+function touch(th: Element, at?: Node) {
+  for (const p of drawn.get(th as HTMLElement) ?? []) if (!at || p.nodes.some((n) => n.contains(at))) p.touched = true;
 }
 
-function nodesOf(html: string): ChildNode[] {
-  const tpl = document.createElement('template');
-  tpl.innerHTML = html;
-  return [...tpl.content.childNodes];
+/**
+ * Only what a handler may answer by changing the page (F6 of T-0384): not a click that ends a text selection, nor a key
+ * that copies, selects or moves.
+ */
+function changesPiece(e: Event, th: HTMLElement) {
+  if (e.type === 'click') { const s = getSelection(); return !s || s.isCollapsed || !th.contains(s.anchorNode); }
+  if (!(e instanceof KeyboardEvent)) return true;
+  return !(e.ctrlKey || e.metaKey || e.altKey) && !/^(Arrow|Page|Home|End|Shift|Control|Alt|Meta|Tab|Escape)/.test(e.key);
 }
 
 /**
  * Puts a thread's pieces in place (each a whole element or a few: a message, a time line, a branch with its
- * replies). A piece with the same HTML as last time keeps its elements, so a new message adds only its own and the
- * browser lays out only what changed. After the user did something inside the thread, or anything else changed its
- * elements, all of them are made again, as a draw from one string would.
+ * replies). A piece with the same HTML as last time keeps its nodes untouched, so a new message adds only its own and
+ * the browser lays out only what changed. The rest is patched into the nodes left over (ui/patch.ts): a message that
+ * grew, a status line that changed and a piece the user did something in keep their elements, and only what differs
+ * changes, so a text selection, a loaded image and a running spinner stay.
  */
 function placePieces(th: HTMLElement, pieces: string[]) {
-  const was = drawn.get(th);
-  if (!listening.has(th)) { listening.add(th); for (const type of ACTS) th.addEventListener(type, () => touch(th), true); }
-  const old = new Map<string, ChildNode[][]>();
-  if (was && !was.touched && was.pieces.every((p) => p.nodes.every((n) => n.parentNode === th))) {
-    for (const p of was.pieces) old.set(p.html, [...(old.get(p.html) ?? []), p.nodes]);
+  if (!listening.has(th)) {
+    listening.add(th);
+    for (const type of ACTS) th.addEventListener(type, (e) => { if (changesPiece(e, th)) touch(th, e.target as Node); }, true);
   }
-  const next = pieces.map((html) => ({ html, nodes: old.get(html)?.shift() ?? nodesOf(html) }));
-  if (!old.size) th.replaceChildren(...next.flatMap((p) => p.nodes));
-  else {
-    const keep = new Set(next.flatMap((p) => p.nodes));
-    for (const n of [...th.childNodes]) if (!keep.has(n)) n.remove();
-    let at: ChildNode | null = th.firstChild;
-    for (const p of next) for (const n of p.nodes) { if (n === at) at = at.nextSibling; else th.insertBefore(n, at); }
-  }
-  drawn.set(th, { pieces: next, touched: false });
+  const was = drawn.get(th) ?? [];
+  const same = new Map<string, Piece[]>();
+  if (was.every((p) => p.nodes.every((n) => n.parentNode === th))) for (const p of was) if (!p.touched) same.set(p.html, [...(same.get(p.html) ?? []), p]);
+  const next: Piece[] = pieces.map((html) => ({ html, nodes: same.get(html)?.shift()?.nodes ?? [], touched: false }));
+  const kept = new Set(next.flatMap((p) => p.nodes));
+  const fresh = next.filter((p) => !p.nodes.length);
+  const want = fresh.map((p) => nodesOf(p.html));
+  const got = patchNodes(drawnChildren(th).filter((n) => !kept.has(n)), want.flat(), true);
+  let i = 0;
+  fresh.forEach((p, k) => { p.nodes = got.slice(i, (i += want[k].length)); });
+  const all = next.flatMap((p) => p.nodes);
+  const keep = new Set(all);
+  for (const n of drawnChildren(th)) if (!keep.has(n)) n.remove();
+  placeNodes(th, all, ownedAnchor(th));
+  drawn.set(th, next);
 }
 
 /** A thread's scroll box (shared/trayRoom.ts). */
@@ -1032,7 +1080,7 @@ export function setThread(th: HTMLElement, html: string | string[], follow: bool
   const fromEnd = th.scrollHeight - th.scrollTop;
   // The message that has the keyboard is a new element after this: the focus goes to the one in its place.
   const refocus = keepThreadFocus(th);
-  if (typeof html === 'string') { drawn.delete(th); th.innerHTML = html; } else placePieces(th, html);
+  if (typeof html === 'string') { drawn.delete(th); patchHtml(th, html, true); } else placePieces(th, html);
   if (older) scrollQuietly(th, th.scrollHeight - fromEnd);
   else if (follow) scrollQuietly(th, endTop(th));
   refocus?.(older);
@@ -1054,6 +1102,21 @@ export function swapIn(el: HTMLElement) {
   void el.offsetWidth;
   el.classList.add('swap');
   swapTimers.set(el, window.setTimeout(() => el.classList.remove('swap'), ms('--dur-slow')));
+}
+
+const enterTimers = new WeakMap<HTMLElement, number>();
+/**
+ * Shows or hides a view. One that comes into sight plays its entrance while .entering is on it (styles.css), and only
+ * then: a draw that adds an element to a view already shown does not play it again (A1 of T-0384).
+ */
+export function revealView(el: HTMLElement, on: boolean) {
+  const was = el.hidden;
+  if (was === !on) return;
+  el.hidden = !on;
+  if (!on || !was) return;
+  clearTimeout(enterTimers.get(el));
+  el.classList.add('entering');
+  enterTimers.set(el, window.setTimeout(() => el.classList.remove('entering'), ms('--dur-base') + 50));
 }
 
 /** Says "Loading…" on a thread's .pg-top while its page is on the way. */
