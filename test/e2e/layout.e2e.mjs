@@ -362,3 +362,112 @@ flow('a repository, a memory file, the add form or a waiting task picked in a li
   // A drawer is fixed, so it has no offsetParent: it shows when it is visible and has a width.
   await app.until(`!(${folded}) && getComputedStyle(document.querySelector('#mem-ins')).visibility === 'visible' && document.querySelector('#mem-ins').getBoundingClientRect().width > 0`, 'the drawer open on the memory file');
 });
+
+// UI audit T-0384, items L1-L12 and H1-H20 (T-0396). Sample controls are put on the page with the app's own classes,
+// over everything, so each is measured as the stylesheet draws it: in the real screens some only show in a dock, a
+// dialog or a theme editor.
+const FIXTURE = (html) => `document.getElementById('fx')?.remove();
+  const d = document.createElement('div');
+  d.id = 'fx';
+  d.style.cssText = 'position: fixed; left: 0; top: 0; z-index: 2147483647; display: grid; grid-template-columns: repeat(8, 96px); grid-auto-rows: 72px; place-items: center; background: var(--bg-canvas)';
+  d.innerHTML = ${JSON.stringify(html)};
+  document.body.append(d);
+  return 1;`;
+
+flow('the view tabs turn into icons whenever their names do not fit the strip, and a narrow pane puts its tabs on a line of their own (T-0396)', {}, async (app) => {
+  // Every tab inside the row and on one line, as icons with tooltips or with their names.
+  await app.evaluate(`window.__tabs = () => {
+    const v = document.querySelector('#views'), r = v.getBoundingClientRect(), bs = [...v.querySelectorAll(':scope > button')];
+    const top = bs[0].getBoundingClientRect().top;
+    const out = bs.filter((b) => { const x = b.getBoundingClientRect(); return x.right > r.right + 0.5 || Math.abs(x.top - top) > 0.5; }).map((b) => b.dataset.v);
+    return { icons: v.classList.contains('icons'), out, tips: bs.every((b) => !!b.dataset.tip) };
+  }; return 1;`);
+  for (const w of [960, 1000, 1050, 1280]) {
+    await app.size(w, 800);
+    await app.until('!__tabs().out.length', `every view tab in sight at ${w}px`);
+    const got = JSON.parse(await app.evaluate('return JSON.stringify(__tabs());'));
+    if (got.icons) assert.ok(got.tips, `icons at ${w}px say their names on hover`);
+  }
+  // With the sidebar folded the strip has room: the names come back (how wide they are depends on the machine's fonts,
+  // so a fixed width with the sidebar open is not a sure fit).
+  await app.click('#side-toggle');
+  await app.until('!__tabs().out.length && !__tabs().icons', 'the names back with the sidebar folded');
+  await app.click('#side-toggle');
+  // Away on in a narrow window: the cup and its count, no word.
+  await app.size(1050, 800);
+  const away = JSON.parse(await app.evaluate(`const b = document.querySelector('#away-btn'); b.classList.add('on'); const n = b.querySelector('.n'); n.hidden = false; n.textContent = '3';
+    const lg = parseFloat(getComputedStyle(b).getPropertyValue('--control-lg'));
+    const out = { square: Math.abs(b.getBoundingClientRect().width - lg) < 0.5, label: getComputedStyle(b.querySelector('.al')).display, n: getComputedStyle(n).position };
+    b.classList.remove('on'); n.hidden = true; return JSON.stringify(out);`));
+  assert.deepEqual(away, { square: true, label: 'none', n: 'absolute' });
+  // Two Worker panes at the narrowest window that shows two: ⋯ and close stay inside the header.
+  await app.evaluate(FIXTURE(`<div class="content panes" style="grid-column: 1 / -1; width: 520px; height: 64px"><div class="wk-session"><div class="shead">
+    <span class="st"><b>W-01 A task with a long title</b><small>repo · agent/t-0001</small></span><div class="seg seg-lg ws-tabs" role="tablist"><button>Chat</button><button>Changes</button><button>Summary</button></div>
+    <div class="osplit"><button class="osplit-main"><span class="ebadge">VS</span><span class="osplit-l">Open</span></button><button class="osplit-more">v</button></div>
+    <button class="btn btn-icon btn-lg" id="fx-more">⋯</button><button class="btn btn-icon pclose" id="fx-close">x</button></div></div><div class="wk-session"></div></div>`));
+  const head = JSON.parse(await app.evaluate(`const h = document.querySelector('#fx .shead').getBoundingClientRect(), box = (q) => document.querySelector(q).getBoundingClientRect();
+    return JSON.stringify({ more: box('#fx-more').right <= h.right + 0.5, close: box('#fx-close').right <= h.right + 0.5, tabsBelow: box('#fx .ws-tabs').top > box('#fx-close').bottom - 0.5 });`));
+  assert.deepEqual(head, { more: true, close: true, tabsBelow: true });
+});
+
+flow('small controls take a click 24px across, chips and badges hold large text, and menus and dialogs fit the window (T-0396)', { settings: { fontSize: 20 } }, async (app) => {
+  await app.size(1280, 800);
+  const ctl = (k, ax, html) => `<div data-k="${k}" data-ax="${ax}" style="position: relative; width: 72px; height: 48px; display: grid; place-items: center">${html}</div>`;
+  await app.evaluate(FIXTURE([
+    ctl('H1 terminal tab close', 'xy', '<button class="tm-close" data-m></button>'),
+    ctl('H2 shell pick', 'xy', '<button class="tm-ib tm-pick" data-m></button>'),
+    ctl('H3 terminal header button', 'xy', '<button class="tm-ib" data-m></button>'),
+    ctl('H4 dock hide', 'xy', '<button class="dock-ib" data-m></button>'),
+    ctl('H5 trigger chip x', 'xy', '<button class="achip-x" data-m></button>'),
+    ctl('H6 shell ask', 'y', '<button class="sh-ask" data-m>Ask</button>'),
+    ctl('H7 side model', 'y', '<button class="sq-pick" data-m>Opus</button>'),
+    ctl('H8 bookmark', 'xy', '<div style="position: relative; width: 40px; height: 24px"><button class="mcorner" data-m></button></div>'),
+    ctl('H9 bots header', 'xy', '<span class="bot-hacts"><button class="row-act" data-m></button></span>'),
+    ctl('H9 bots fold', 'xy', '<span class="bot-hacts"><button class="disc" data-m></button></span>'),
+    ctl('H10 swatch', 'xy', '<button class="te-sw" data-m></button>'),
+    ctl('H12 colour bar', 'y', '<div class="cp-bar" style="width: 60px" data-m></div>'),
+    ctl('H13 retry', 'y', '<button class="cpop-retry" data-m>Retry</button>'),
+    ctl('H14 risk badge', 'y', '<div class="dec" style="padding: 0; background: none; box-shadow: none"><button class="pill pb-badge" data-m>Risk</button></div>'),
+    ctl('H15 seen box', 'xy', '<label class="xck-w"><input type="checkbox" class="xck" data-m></label>'),
+    ctl('H16 thumbnail', 'y', '<span class="fchip"><button class="fthumb" data-m></button></span>'),
+    ctl('H17 more lines', 'y', '<button class="o-more" data-m>+3 lines</button>'),
+    ctl('H17 fold', 'y', '<div style="display: flex"><button class="sh-fold" data-m>Fold</button></div>'),
+    ctl('H18 bot trigger', 'y', '<button class="bh-trig" data-m><span class="achip">Daily</span></button>'),
+    ctl('H19 sidebar handle', 'x12', '<div class="rz" style="height: 40px" data-m></div>'),
+    ctl('H19 dock handle', 'y12', '<div style="position: relative; width: 72px; height: 24px"><div class="edge-rz h" data-m></div></div>'),
+    ctl('H19 tray handle', 'y12', '<div style="width: 60px"><div class="dtray-grab" data-m></div></div>'),
+  ].join('')));
+  // The click lands on the control 11px (5.5px for a 12px handle) either side of its middle.
+  const missed = await app.evaluate(`const out = [];
+    for (const c of document.querySelectorAll('#fx [data-k]')) {
+      const el = c.querySelector('[data-m]'), r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const d = c.dataset.ax.endsWith('12') ? 5.5 : 11;
+      const at = (x, y) => { const t = document.elementFromPoint(x, y); return !!t && (t === el || el.contains(t) || t === el.closest('label')); };
+      const ok = (c.dataset.ax.includes('x') ? at(cx - d, cy) && at(cx + d, cy) : true) && (c.dataset.ax.includes('y') ? at(cx, cy - d) && at(cx, cy + d) : true);
+      if (!ok) out.push(c.dataset.k + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
+    }
+    return out.join(', ');`);
+  assert.equal(missed, '', 'controls with a click area under 24px');
+  // At 20px text: chips grow with their text and the counts stay inside their 16px badges (L4, L5).
+  await app.evaluate(FIXTURE(['<button class="dock-tab">Terminal</button>', '<button class="tm-tab"><span>pwsh</span></button>', '<button class="tm-tb">Clear</button>',
+    '<span class="fchip">notes.md</span>', '<span class="achip">Daily</span>', '<span class="prchip">#12</span>', '<span class="rep-l"><a>PR</a></span>',
+    '<button class="cpop-retry">Retry</button>', '<button class="script-run">Run</button>',
+    '<button class="tbtn" style="position: relative"><span class="n">12</span></button>', '<span class="bnd-n">12</span>', '<span class="df-h"><span class="st">M</span></span>',
+    '<span class="awaybtn"><span class="n">12</span></span>', '<span class="side-rail"><span class="rail-btn"><span class="n">12</span></span></span>'].join('')));
+  const spill = await app.evaluate(`const out = [];
+    for (const el of document.querySelectorAll('#fx > *')) {
+      // A box at least as tall as its text's glyphs (1.2 times the font size), whatever line height it sets.
+      const t = el.querySelector('.n, .st') ?? el, glyph = parseFloat(getComputedStyle(t).fontSize);
+      if (t.getBoundingClientRect().height + 0.5 < glyph * 1.2) out.push(t.className + ' ' + Math.round(t.getBoundingClientRect().height) + ' < ' + Math.round(glyph * 1.2));
+    }
+    return out.join(', ');`);
+  assert.equal(spill, '', 'text taller than its box');
+  // A menu with a long warning stays inside a narrow window; a dialog's body scrolls (L9, L10).
+  await app.size(900, 800);
+  await app.evaluate(FIXTURE(`<div class="menu" id="fx-menu" style="position: fixed; left: 8px; top: 8px"><div class="menu-warn">${'A warning that goes on for a long time '.repeat(6)}</div></div>
+    <div class="dlg" id="fx-dlg" style="height: 200px"><div class="pp-hd">Title</div><div class="pp-bd"><div style="height: 600px"></div></div></div>`));
+  const fit = JSON.parse(await app.evaluate(`const m = document.querySelector('#fx-menu').getBoundingClientRect(), b = document.querySelector('#fx-dlg .pp-bd');
+    return JSON.stringify({ menu: m.right <= innerWidth && m.width <= 360.5, body: getComputedStyle(b).overflowY });`));
+  assert.deepEqual(fit, { menu: true, body: 'auto' });
+  await app.evaluate("document.getElementById('fx').remove(); return 1;");
+});

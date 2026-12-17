@@ -69,6 +69,7 @@ button { font: inherit; }
 .win:not(.side-anim) .side-scroll > * { animation: none; }
 /* Resize handles on the inner edge of each sidebar (ui/resize.ts): a grabber appears on hover, turns blue while dragged. */
 .rz { position: relative; z-index: var(--z-resize); width: 8px; cursor: col-resize; touch-action: none; outline: none; }
+.rz::before { content: ''; position: absolute; inset: 0 calc(var(--space-2) * -1); }
 .rz::after { content: ''; position: absolute; top: 50%; left: 50%; width: 4px; height: 36px; translate: -50% -50%; border-radius: var(--radius-full); background: transparent; transition: background var(--dur-fast) var(--ease-standard), height var(--dur-fast) var(--ease-out); }
 .rz:hover::after { background: var(--border-strong); }
 .rz.active::after, .rz:focus-visible::after { background: var(--accent); height: 56px; }
@@ -126,7 +127,7 @@ button { font: inherit; }
 .side-rail .rail-btn.zero > .ic { --c: var(--state-idle); opacity: .7; }
 .side-rail .rail-btn.zero .k-run svg { animation: none; }
 .win:not(.side-min) .side-rail .rail-btn[aria-current] { box-shadow: 0 0 0 2px var(--accent); }
-.side-rail .rail-btn .n { min-width: calc(16px - 2 * var(--space-4)); height: 16px; padding: 0 var(--space-4); border-radius: var(--radius-full); background: linear-gradient(var(--neutral-soft), var(--neutral-soft)) var(--surface-panel-solid); color: var(--text-secondary); font-size: var(--fs-caption2); line-height: 16px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+.side-rail .rail-btn .n { min-width: calc(16px - 2 * var(--space-4)); height: 16px; padding: 0 var(--space-4); border-radius: var(--radius-full); background: linear-gradient(var(--neutral-soft), var(--neutral-soft)) var(--surface-panel-solid); color: var(--text-secondary); font-size: var(--fs-badge); line-height: 16px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
 .side-rail .rail-btn .n.ask { background: var(--state-ask); color: var(--text-on-ask); }
 .side-rail .rail-btn .n.err { background: var(--state-error); color: var(--text-on-accent); }
 /* A new decision: its button rings three times, as its heading blinks. */
@@ -236,7 +237,7 @@ body { --strip-start: var(--space-12); --strip-end: var(--space-12); --strip-shi
 @media (max-width: 1100px) { .uchip { width: var(--control-lg); padding: 0; } .uchip .ut { display: none; } }
 /* A read that failed: the rings fade and carry an orange dot. */
 .uacct.failed .ur svg { opacity: .45; }
-.uacct.failed .ur::after { content: ''; position: absolute; top: -1px; right: -1px; width: 7px; height: 7px; border-radius: 50%; background: var(--warning); box-shadow: 0 0 0 1.5px var(--surface-panel); }
+.uacct.failed .ur::after { content: ''; position: absolute; top: -1px; right: -1px; width: 7px; height: 7px; border-radius: 50%; background: var(--state-wait); box-shadow: 0 0 0 1.5px var(--surface-panel); }
 .uacct svg { width: 22px; height: 22px; }
 .uacct svg, .ua header svg { transform: rotate(-90deg); }
 .uacct circle, .ua header circle { fill: none; stroke-width: 3; stroke-linecap: round; background: none; }
@@ -324,7 +325,7 @@ circle.lv-g { stroke: var(--meter-ok); } circle.lv-y { stroke: var(--meter-cauti
 .tbtn.wide[hidden] { display: none; }
 .tbtn.wide .ic { width: var(--icon-md); height: var(--icon-md); }
 .tbtn.wide .n { position: static; }
-.tbtn .n { position: absolute; right: -4px; top: -4px; min-width: 16px; height: 16px; padding: 0 var(--space-4); border-radius: var(--radius-full); background: var(--state-ask); color: var(--text-on-ask); font-size: var(--fs-caption2); line-height: 16px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+.tbtn .n { position: absolute; right: -4px; top: -4px; min-width: 16px; height: 16px; padding: 0 var(--space-4); border-radius: var(--radius-full); background: var(--state-ask); color: var(--text-on-ask); font-size: var(--fs-badge); line-height: 16px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
 /* Away mode (T-0316): the cup and its word; on, an indigo pill with the count of what it settled. */
 .awaybtn { position: relative; flex: none; box-sizing: border-box; height: var(--control-lg); display: inline-flex; align-items: center; gap: var(--space-6); padding: 0 var(--space-12); border: 0; border-radius: var(--radius-full); background: var(--surface-panel); -webkit-backdrop-filter: var(--blur-panel); backdrop-filter: var(--blur-panel); box-shadow: var(--rim), var(--shadow-2); color: var(--text-secondary); font: inherit; font-size: var(--fs-caption); font-weight: 500; white-space: nowrap; cursor: pointer; }
 .awaybtn:hover { color: var(--text-primary); }
@@ -332,9 +333,14 @@ circle.lv-g { stroke: var(--meter-ok); } circle.lv-y { stroke: var(--meter-cauti
 .awaybtn svg { flex: none; width: var(--icon-md); height: var(--icon-md); }
 .awaybtn.on { background: linear-gradient(var(--away-soft), var(--away-soft)), var(--surface-panel); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--away) 45%, transparent), var(--shadow-2); color: var(--away-text); font-weight: 600; }
 .awaybtn.on.paused { opacity: .7; }
-.awaybtn .n { min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 var(--space-4); border-radius: var(--radius-full); background: var(--away); color: var(--text-on-accent); font-size: var(--fs-caption2); line-height: 16px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+.awaybtn .n { min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 var(--space-4); border-radius: var(--radius-full); background: var(--away); color: var(--text-on-accent); font-size: var(--fs-badge); line-height: 16px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
 .awaybtn .n[hidden] { display: none; }
-@media (max-width: 1100px) { .awaybtn:not(.on) { width: var(--control-lg); padding: 0; justify-content: center; } .awaybtn:not(.on) .al { display: none; } }
+/* A narrow window keeps the cup alone, on or off; the count rides on its corner as on the other strip buttons (T-0396). */
+@media (max-width: 1100px) {
+  .awaybtn { width: var(--control-lg); padding: 0; justify-content: center; }
+  .awaybtn .al { display: none; }
+  .awaybtn .n { position: absolute; right: -4px; top: -4px; }
+}
 .meter { height: 6px; border-radius: var(--radius-full); background: var(--meter-track); overflow: hidden; }
 .meter > i { display: block; height: 100%; border-radius: inherit; background: var(--meter-ok); }
 .meter[data-level="caution"] > i { background: var(--meter-caution); } .meter[data-level="warn"] > i { background: var(--meter-warn); } .meter[data-level="critical"] > i { background: var(--meter-critical); }
@@ -401,6 +407,7 @@ circle.lv-g { stroke: var(--meter-ok); } circle.lv-y { stroke: var(--meter-cauti
 .bub.me > .mcorner[aria-pressed="true"] { background: var(--surface-overlay-solid); color: var(--accent); }
 .mcorner:hover { outline: 2px solid var(--accent); outline-offset: 1px; }
 .mcorner:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.mcorner::after { content: ""; position: absolute; inset: calc(var(--space-2) * -1); border-radius: inherit; }
 /* Reply branches (A-1 of T-0086; shared/thread.ts): replies sit one step in under what they answer, on a trunk that
    comes down from it with one elbow per reply; the user's own reply sits on its branch's end, as the Dispatcher's does.
    Every piece is one opaque colour (--reply-line) and no two pieces share a pixel, so stacked replies never show doubled
@@ -622,7 +629,7 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .sh-bang { flex: none; align-self: center; width: 20px; height: 20px; display: grid; place-items: center; border-radius: var(--radius-sm); font-family: var(--font-mono); font-size: var(--fs-caption); font-weight: 700; }
 .composer > .sh-bang { margin: 0 calc(-1 * var(--space-4)) 0 calc(-1 * var(--space-6)); background: var(--neutral-soft); color: var(--text-secondary); }
 /* Shell mode (G3 of the T-0079 audit): a --warning ring on the composer as it is; the send button stays neutral. */
-.composer.shell, .composer.shell:focus-within { box-shadow: var(--rim-strong), 0 0 0 2px var(--warning), var(--shadow-3); }
+.composer.shell, .composer.shell:focus-within { box-shadow: var(--rim-strong), 0 0 0 2px var(--state-wait), var(--shadow-3); }
 .composer.shell .send { background: var(--surface-selected); box-shadow: var(--rim); color: var(--text-primary); }
 .composer.shell .send .sym { font-size: var(--icon-sm); }
 .composer.shell .field.input { caret-color: var(--warning); }
@@ -669,7 +676,7 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .cpop-st > .sym.busy { animation: spin var(--dur-spin) linear infinite; }
 .cpop-st.err { min-height: var(--control-md); background: var(--warning-soft); color: var(--warning-text); font-weight: 600; }
 .cpop-st > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cpop-retry { flex: none; height: calc(var(--control-sm) - 4px); padding: 0 var(--space-10); border: 0; border-radius: var(--radius-full); background: var(--surface-thumb); box-shadow: var(--rim-strong); color: var(--text-primary); font: inherit; font-weight: 500; cursor: pointer; }
+.cpop-retry { flex: none; min-height: var(--control-sm); padding: 0 var(--space-10); border: 0; border-radius: var(--radius-full); background: var(--surface-thumb); box-shadow: var(--rim-strong); color: var(--text-primary); font: inherit; font-weight: 500; cursor: pointer; }
 @media (forced-colors: active) { .cpop-it.on { outline: 2px solid Highlight; } }
 
 /* A shell run in the thread. Its "!" is grey: in the thread red means one thing, an exit code that is not 0. */
@@ -792,9 +799,9 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .linkbtn:focus-visible { outline: var(--focus-outline); outline-offset: 1px; border-radius: var(--radius-xs); }
 /* A link that stands in a row or a meta line is one text line high. It keeps its look, and what takes the click
    is 24px high and at least as wide. Links inside the sentences of a message keep the line's height. */
-:is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .tli a[role="link"], .sh-cwd, .sh-to,
+:is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .tli a[role="link"], .sh-cwd, .sh-to, .sh-ask, .sq-pick, .o-more, .sh-fold,
   a[data-action="reveal"], a[data-action="open-settings"], a[data-action="open-chat"], a[data-action^="shell-"]) { position: relative; }
-:is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .tli a[role="link"], .sh-cwd, .sh-to,
+:is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .tli a[role="link"], .sh-cwd, .sh-to, .sh-ask, .sq-pick, .o-more, .sh-fold,
   a[data-action="reveal"], a[data-action="open-settings"], a[data-action="open-chat"], a[data-action^="shell-"])::after { content: ''; position: absolute; left: 50%; top: 50%; width: 100%; min-width: 24px; height: 24px; translate: -50% -50%; }
 
 /* The chat's icon rail (T-0229, ui/rail.ts): one button an item, its groups between hairlines, the panel's button at
@@ -810,7 +817,7 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .rail-btn:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 .rail-btn > svg { width: var(--icon-md); height: var(--icon-md); }
 .win:not(.ins-min) .rail-btn[aria-selected="true"] { color: var(--accent-text); box-shadow: 0 0 0 2px var(--accent); }
-.rail-btn .count { min-width: calc(16px - 2 * var(--space-4)); padding: 0 var(--space-4); line-height: 16px; }
+.rail-btn .count { min-width: calc(16px - 2 * var(--space-4)); padding: 0 var(--space-4); line-height: 16px; font-size: var(--fs-badge); }
 /* A rail button's count (both rails, T-0311): up and right of the corner, cut out of the ring by a border in the
    panel's colour and drawn over it, so the ring passes under the number. The tabs' top padding holds it unclipped. */
 .rail-btn :is(.count, .n) { position: absolute; z-index: var(--z-raised); top: calc(-1 * var(--space-8)); right: calc(-1 * var(--space-6)); border: var(--space-2) solid var(--surface-panel-solid); box-sizing: content-box; }
@@ -956,9 +963,10 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .dec .pb-h code, .dec.plan .pb-body code, .dec .pb-risks code { display: inline; padding: 0 var(--space-4); word-break: break-all; }
 .dec .pb-meta { display: flex; flex-wrap: wrap; gap: var(--space-4); }
 .dec .pb-meta .pb-id { font-family: var(--font-mono); font-weight: 500; }
-.dec .pb-badge { border: 0; cursor: pointer; font-family: inherit; }
+.dec .pb-badge { position: relative; border: 0; cursor: pointer; font-family: inherit; }
 .dec .pb-badge:hover { filter: brightness(1.1); }
 .dec .pb-badge:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.dec .pb-badge::after { content: ""; position: absolute; inset: -3px 0; }
 .dec .pb-risks { margin: 0; padding: var(--space-6) var(--space-10) var(--space-6) var(--space-24); border-radius: var(--radius-md); background: var(--warning-soft); color: var(--warning-text); font-size: var(--fs-caption); line-height: var(--lh-ui); overflow-wrap: anywhere; word-break: keep-all; user-select: text; }
 .dec .pb-risks[hidden] { display: none; }
 .dec .pb-risks li { margin: var(--space-2) 0; }
@@ -1078,6 +1086,9 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .dec .d, .aa .why { overflow-wrap: anywhere; }
 .dec .btns .btn, .aa .btns .btn { white-space: normal; overflow-wrap: anywhere; word-break: keep-all; min-width: 0; max-width: 100%; line-height: var(--lh-ui); text-align: center; }
 .dec .btns.col .btn { text-align: left; padding: var(--space-6) var(--space-10); border-radius: var(--radius-md); }
+/* A card's other answers sit on the track's fill: a white button on a white card had no edge in light (T-0396, audit L12). */
+.dec .btns .btn:not(.btn-primary, .btn-ghost, .btn-danger-fill) { background: var(--surface-track); }
+.dec .btns .btn:not(.btn-primary, .btn-ghost, .btn-danger-fill):hover:not(:disabled) { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-track); }
 /* An option with its own refs has its view button beside it (T-0366); an option without keeps the button's room. */
 .dec .btns.col > .orow { display: flex; gap: var(--space-4); align-items: stretch; min-width: 0; }
 .dec .btns.col > .orow > .btn:first-child { flex: 1; min-width: 0; }
@@ -1374,7 +1385,7 @@ body.swipe-drag, body.swipe-drag * { user-select: none; -webkit-user-select: non
   .srow > .lbl { flex: 1 1 auto; min-width: 0; }
   .srow > :where(:not(.lbl)) { max-width: 100%; }
 }
-.inp.bad { box-shadow: var(--well), 0 0 0 1px var(--warning); }
+.inp.bad { box-shadow: var(--well), 0 0 0 1px var(--state-wait); }
 
 /* account cards */
 .acc-card { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); padding: var(--space-12) var(--space-16); }
@@ -1433,6 +1444,8 @@ body.swipe-drag, body.swipe-drag * { user-select: none; -webkit-user-select: non
 .pp-ico.dan { background: var(--danger-soft); color: var(--danger-text); }
 .pp-ico.acc { background: var(--accent-soft); color: var(--accent-text); }
 .pp-bd { display: flex; flex-direction: column; gap: var(--space-10); min-height: 0; padding: 0 var(--space-16) var(--space-16); text-align: left; }
+/* In a dialog the body scrolls and the head and foot stay, in a short window too (T-0396, audit L9). */
+.dlg > .pp-bd { overflow-y: auto; }
 .pp-ft { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: var(--space-8); padding: var(--space-12) var(--space-12) var(--space-12) var(--space-16); box-shadow: inset 0 .5px 0 var(--border-subtle); }
 .pp-ft > small, .pp-ft > .pp-keys { margin-right: auto; font-size: var(--fs-caption2); color: var(--text-tertiary); }
 .pp-ft .btn { min-width: 72px; }
@@ -1442,7 +1455,7 @@ kbd.kc { flex: none; display: inline-flex; gap: var(--space-2); padding: 0; back
 kbd.kc > b { box-sizing: border-box; min-width: 1.6em; padding: 0 var(--space-4); border-radius: var(--radius-xs); background: var(--surface-selected); color: var(--text-secondary); font-size: var(--fs-caption2); font-weight: var(--fw-semibold); line-height: 1.6; text-align: center; white-space: nowrap; }
 /* Menus: one component (design system 2.9).
    a popover list (.pop) and the context menu (.ctxmenu) at a place set in code. */
-.menu { display: flex; flex-direction: column; min-width: 188px; padding: var(--space-4); animation: pop-in var(--dur-fast) var(--ease-out); }
+.menu { display: flex; flex-direction: column; min-width: 188px; max-width: min(360px, calc(100vw - 16px)); box-sizing: border-box; padding: var(--space-4); animation: pop-in var(--dur-fast) var(--ease-out); }
 /* Away mode's popover (T-0316): the switch in its header, the length, the policy, each rule's choice and the locked kinds. */
 .away-pop { position: fixed; z-index: var(--z-popover); box-sizing: border-box; width: min(400px, calc(100vw - 16px)); max-height: calc(100vh - var(--toolbar-h) - var(--space-16)); overflow-y: auto; overscroll-behavior: contain; padding: 0; }
 .away-pop[hidden] { display: none; }
@@ -1500,6 +1513,8 @@ kbd.kc > b { box-sizing: border-box; min-width: 1.6em; padding: 0 var(--space-4)
 .xrow-l { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .xrow small { flex: none; font-size: var(--fs-caption); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .xck-w { position: relative; display: inline-flex; flex: none; }
+label.xck-w { cursor: pointer; }
+label.xck-w::after { content: ""; position: absolute; inset: calc(var(--space-2) * -1); }
 .xck { appearance: none; margin: 0; width: var(--space-20); height: var(--space-20); border-radius: var(--radius-xs); background: var(--surface-sunken); box-shadow: inset 0 0 0 1px var(--border-strong); cursor: inherit; transition: background var(--dur-base); }
 .xck:checked { background: var(--accent-fill); box-shadow: var(--rim-on-accent); }
 .xck:disabled { opacity: 0.5; }
@@ -1607,9 +1622,10 @@ kbd.kc > b { box-sizing: border-box; min-width: 1.6em; padding: 0 var(--space-4)
 .te-gl { display: flex; align-items: center; gap: var(--space-6); min-width: 0; }
 .te-gn { font-weight: 600; font-size: var(--fs-caption); }
 .te-strip { display: flex; flex-wrap: wrap; gap: var(--space-4); min-width: 0; }
-.te-sw { width: 18px; height: 18px; padding: 0; border: 0; border-radius: var(--radius-xs); box-shadow: inset 0 0 0 1px var(--border-default); cursor: pointer; }
+.te-sw { position: relative; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--radius-xs); box-shadow: inset 0 0 0 1px var(--border-default); cursor: pointer; }
 .te-sw:hover { transform: scale(1.15); }
 .te-sw:focus-visible { outline: var(--focus-outline); outline-offset: 1px; }
+.te-sw::after { content: ""; position: absolute; inset: -1px; }
 .te-sw.ed { box-shadow: inset 0 0 0 1px var(--border-default), 0 0 0 1.5px var(--text-secondary); }
 .te-sw.w { box-shadow: inset 0 0 0 1px var(--border-default), 0 0 0 1.5px var(--warning); }
 .te-hex { display: inline-flex; align-items: center; gap: var(--space-6); padding: var(--space-2) var(--space-6) var(--space-2) var(--space-4); border-radius: var(--radius-full); background: var(--surface-sunken); box-shadow: inset 0 0 0 .5px var(--border-default); flex: none; }
@@ -1618,7 +1634,6 @@ kbd.kc > b { box-sizing: border-box; min-width: 1.6em; padding: 0 var(--space-4)
 .te-hex input:focus { outline: none; }
 .te-hex:focus-within { box-shadow: inset 0 0 0 1.5px var(--focus-ring); }
 .te-hex.bad { box-shadow: inset 0 0 0 1.5px var(--danger); }
-.seg.xs > button { min-height: 20px; padding: 0 var(--space-8); font-size: var(--fs-caption2); }
 .te-ftr { display: flex; align-items: center; gap: var(--space-8); padding-bottom: var(--space-24); }
 
 /* A theme drawn small with its own tokens (data-theme and the palette inline) */
@@ -1660,6 +1675,7 @@ kbd.kc > b { box-sizing: border-box; min-width: 1.6em; padding: 0 var(--space-4)
 .cp-a { flex: none; min-width: 4ch; text-align: right; font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 .cp-sv { position: relative; height: 140px; border-radius: var(--radius-md); cursor: crosshair; touch-action: none; }
 .cp-bar { position: relative; height: 12px; border-radius: var(--radius-full); cursor: pointer; touch-action: none; box-shadow: inset 0 0 0 .5px var(--border-default); }
+.cp-bar::before { content: ""; position: absolute; inset: calc(var(--space-6) * -1) 0; }
 .cp-sv:focus-visible, .cp-bar:focus-visible { outline: var(--focus-outline); outline-offset: 2px; }
 .cp-knob { position: absolute; top: 50%; width: 14px; height: 14px; border-radius: var(--radius-full); transform: translate(-50%, -50%); box-shadow: 0 0 0 2px var(--ref-gray-0), var(--shadow-2); pointer-events: none; }
 .cp-row { display: flex; align-items: center; gap: var(--space-8); }
@@ -1704,7 +1720,7 @@ kbd.kc > b { box-sizing: border-box; min-width: 1.6em; padding: 0 var(--space-4)
 .fchips { flex-basis: 100%; min-width: 0; padding: var(--space-4) 0 0; }
 /* One line at one height: the name is cut in its middle (shared/middleName) and, past the chip's width, at its end.
    Nothing is inherited from the bubble around it (pre-wrap, wrapping anywhere). */
-.fchip { display: inline-flex; align-items: center; gap: var(--space-4); max-width: 240px; height: var(--control-sm); box-sizing: border-box; padding: var(--space-2) var(--space-10); border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--rim); color: var(--text-primary); font-size: var(--fs-caption); white-space: nowrap; overflow-wrap: normal; }
+.fchip { display: inline-flex; align-items: center; gap: var(--space-4); max-width: 240px; min-height: var(--control-sm); box-sizing: border-box; padding: var(--space-2) var(--space-10); border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--rim); color: var(--text-primary); font-size: var(--fs-caption); white-space: nowrap; overflow-wrap: normal; }
 /* Only a chip that ends in its remove button sits closer to its right edge; a name never does. */
 .fchip:has(> button) { padding-right: var(--space-4); }
 .fchip > .fn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1737,7 +1753,7 @@ kbd.kc > b { box-sizing: border-box; min-width: 1.6em; padding: 0 var(--space-4)
 .bub .hs-track { gap: var(--space-4); }
 .bub.me .fchip { background: var(--surface-on-accent); color: var(--text-on-accent); padding: var(--space-2) var(--space-8); text-decoration: none; }
 /* An attached image: its preview in place of the file icon, opening the same view as a report's shots. */
-.fchip button.fthumb { width: var(--control-sm); height: var(--icon-lg); border-radius: var(--radius-xs); background: var(--surface-track); overflow: hidden; cursor: zoom-in; }
+.fchip button.fthumb { width: var(--control-sm); height: var(--icon-lg); border-radius: var(--radius-xs); background: var(--surface-track); cursor: zoom-in; }
 .skchip .sym { color: var(--accent-text); }
 /* "@" chips (decision 7C): after the preset's, past a hairline; the one Backspace chose has a ring, never a fill. */
 .mchip > .fn { font-weight: var(--fw-semibold); }
@@ -1750,15 +1766,16 @@ kbd.kc > b { box-sizing: border-box; min-width: 1.6em; padding: 0 var(--space-4)
 .sent-chips { align-self: flex-end; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-4); max-width: 78%; margin-bottom: calc(var(--space-4) - var(--space-8)); }
 .br-r:has(> .sent-chips) { flex-wrap: wrap; }
 .br-r > .sent-chips { flex-basis: 100%; max-width: none; justify-content: flex-start; margin-bottom: var(--space-4); }
-.fchip button.fthumb img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top left; }
-.fchip button.fthumb::after { inset: 0; }
+/* The picture is rounded, not the button clipped: the button's click reaches 3px past it (T-0396, audit H16). */
+.fchip button.fthumb img { display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; object-position: top left; }
+.fchip button.fthumb::after { inset: -3px 0; }
 
 /* The context menu has no ticked items, so its labels start nearer the edge. */
 .ctxmenu { position: fixed; z-index: var(--z-ctxmenu); transform-origin: 0 0; }
 .menu-item:disabled > .ebadge { opacity: .5; }
 .menu-item .mtag { font-family: var(--font); }
 /* Above a menu whose items can't be used now (the Worker's folder is gone): why, once. */
-.menu-warn { display: flex; align-items: center; gap: var(--space-8); margin-bottom: var(--space-4); padding: var(--space-6) var(--space-8); border-radius: calc(var(--radius-sm) - 2px); background: var(--warning-soft); color: var(--warning-text); font-size: var(--fs-caption); font-weight: 600; white-space: nowrap; }
+.menu-warn { display: flex; align-items: center; gap: var(--space-8); margin-bottom: var(--space-4); padding: var(--space-6) var(--space-8); border-radius: calc(var(--radius-sm) - 2px); background: var(--warning-soft); color: var(--warning-text); font-size: var(--fs-caption); font-weight: 600; overflow-wrap: break-word; }
 .menu-warn svg { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
 /* Toasts (T1): up to three, newest at the bottom, each with its own timer. An error stays until it is dismissed. */
 .toasts { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: var(--z-toast); display: flex; flex-direction: column; align-items: center; gap: var(--space-6); max-width: 70vw; pointer-events: none; }
@@ -1771,7 +1788,7 @@ kbd.kc > b { box-sizing: border-box; min-width: 1.6em; padding: 0 var(--space-4)
 :root[data-motion="reduced"] .toast > .life { display: none; }
 .toast > span { min-width: 0; overflow-wrap: anywhere; }
 .toast > .ic { --c: var(--state-done); flex: none; width: var(--icon-md); height: var(--icon-md); }
-.toast > .ic.k-err { --c: var(--warning); }
+.toast > .ic.k-err { --c: var(--state-wait); }
 .toast.err { color: var(--danger-text); }
 .toast .linkbtn { flex: none; height: var(--control-sm); padding: 0 var(--space-8); border-radius: calc(var(--radius-sm) - 2px); color: var(--accent-text); font-weight: var(--fw-semibold); }
 .toast .linkbtn:hover { background: var(--surface-hover); text-decoration: none; }
@@ -1811,7 +1828,7 @@ kbd { font: inherit; font-size: var(--fs-caption2); font-weight: 600; padding: 0
 @media (max-width: 1000px) { .osplit-l { display: none; } .osplit > .osplit-main { padding-right: var(--space-6); } }
 /* An editor's two-letter badge: the menu, the split button, Settings. */
 .ebadge { flex: none; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: var(--radius-xs); background: var(--editor-vscode); color: var(--text-on-solid); font-size: var(--fs-micro); font-weight: 700; letter-spacing: -.02em; line-height: 1; }
-.ebadge.e-cursor { background: var(--editor-cursor); box-shadow: var(--rim-strong); }
+.ebadge.e-cursor { background: var(--editor-cursor); color: var(--editor-cursor-ink); box-shadow: var(--rim-strong); }
 .ebadge.e-idea { background: var(--editor-idea); }
 .ebadge.e-custom { background: var(--surface-thumb); color: var(--text-primary); box-shadow: var(--rim); }
 .shead .ws-tabs[hidden] { display: none; }
@@ -1833,6 +1850,13 @@ kbd { font: inherit; font-size: var(--fs-caption2); font-weight: 600; padding: 0
 .content.panes .ws-tabs > button { padding: 0 var(--space-8); font-size: var(--fs-caption2); }
 .content.panes .osplit-l { display: none; }
 .content.panes .osplit > .osplit-main { padding-right: var(--space-6); }
+/* A pane too narrow for its whole header (about 330px, at the 1100px window that still shows two) puts its tabs on a
+   second line, so ⋯ and close stay in sight (T-0396, audit L2). */
+.content.panes .shead { container-type: inline-size; flex-wrap: wrap; row-gap: var(--space-4); }
+@container (max-width: 330px) {
+  .content.panes .shead > .ws-tabs { order: 7; }
+  .content.panes .shead::after { content: ''; order: 6; flex-basis: 100%; }
+}
 .content.panes :is(.thread, .diffv) { padding-left: var(--space-12); padding-right: var(--space-12); }
 .content.panes .composer { left: var(--space-8); right: var(--space-8); bottom: var(--space-8); }
 .wk-pair .composer { cursor: text; }
@@ -1870,7 +1894,7 @@ b.minus { color: var(--diff-del-text); font-weight: 600; }
 .df-t:focus-visible { outline: var(--focus-outline); outline-offset: -2px; }
 .df-h .chev { flex: none; width: 8px; height: 10px; color: var(--text-tertiary); transition: transform var(--dur-fast); }
 .df.open .df-h .chev { transform: rotate(90deg); }
-.df-h .st { flex: none; width: 16px; height: 16px; border-radius: var(--radius-xs); display: grid; place-items: center; font-size: var(--fs-caption2); font-weight: 600; color: var(--text-secondary); background: var(--neutral-soft); }
+.df-h .st { flex: none; width: 16px; height: 16px; border-radius: var(--radius-xs); display: grid; place-items: center; font-size: var(--fs-badge); font-weight: 600; color: var(--text-secondary); background: var(--neutral-soft); }
 .df-h .st-A { background: var(--success-soft); color: var(--success-text); }
 .df-h .st-D { background: var(--danger-soft); color: var(--danger-text); }
 .df-h .st-M { background: var(--warning-soft); color: var(--warning-text); }
@@ -1933,7 +1957,7 @@ b.minus { color: var(--diff-del-text); font-weight: 600; }
 .rep-h:last-child { padding-bottom: 0; margin-bottom: 0; border-bottom: 0; }
 .rep-h b { font-weight: 600; }
 .rep-l { display: flex; flex-wrap: wrap; gap: var(--space-6); }
-.rep-l a { display: inline-flex; align-items: center; gap: var(--space-4); height: var(--control-sm); padding: 0 var(--space-10); border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--rim); color: var(--text-link); font-size: var(--fs-caption); cursor: pointer; text-decoration: none; max-width: 100%; }
+.rep-l a { display: inline-flex; align-items: center; gap: var(--space-4); min-height: var(--control-sm); padding: 0 var(--space-10); border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--rim); color: var(--text-link); font-size: var(--fs-caption); cursor: pointer; text-decoration: none; max-width: 100%; }
 .rep-l a:hover { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-raised); }
 .rep-l a .sym { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
 /* A report's screenshots (decision 232): a screen's before next to its after, its other parts (wide/narrow,
@@ -1999,7 +2023,7 @@ b.minus { color: var(--diff-del-text); font-weight: 600; }
 .cdiff .df-b { max-height: 320px; }
 .cdiff .dmore .df-big { min-height: var(--control-h, 34px); }
 #chat-ins .rfiles .fchip { max-width: 100%; }
-.prchip, .res .body .prchip { display: inline-flex; align-items: center; gap: var(--space-6); height: var(--control-sm); padding: 0 var(--space-4) 0 var(--space-8); margin-right: var(--space-4); border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--rim); color: var(--text-primary); font-size: var(--fs-caption); font-weight: 500; text-decoration: none; cursor: pointer; white-space: nowrap; }
+.prchip, .res .body .prchip { display: inline-flex; align-items: center; gap: var(--space-6); min-height: var(--control-sm); padding: 0 var(--space-4) 0 var(--space-8); margin-right: var(--space-4); border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--rim); color: var(--text-primary); font-size: var(--fs-caption); font-weight: 500; text-decoration: none; cursor: pointer; white-space: nowrap; }
 .prchip:hover { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-raised); }
 .prchip .sym { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
 /* Every PR of a task (item 2A of T-0261): chips that wrap, open first; an open one with its CI and Merge beside it. */
@@ -2184,7 +2208,7 @@ main.view:not([hidden]) > :not(.composer):not(.wk-session), .wk-session:not([hid
 .memo.auto:is(:hover, :focus-within) .ahov { opacity: 1; }
 .memo.auto p.aprompt { font-weight: 400; white-space: pre-wrap; overflow: visible; color: var(--text-secondary); font-size: var(--fs-caption); }
 /* What sets it off: a pill, tinted for a GitHub event, plain for a schedule. */
-.achip { display: inline-flex; align-items: center; gap: var(--space-4); min-width: 0; max-width: 100%; height: calc(var(--control-sm) - var(--space-2)); padding: 0 var(--space-8) 0 var(--space-6); border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--rim); color: var(--text-secondary); font-size: var(--fs-caption2); font-weight: 500; white-space: nowrap; }
+.achip { display: inline-flex; align-items: center; gap: var(--space-4); min-width: 0; max-width: 100%; min-height: calc(var(--control-sm) - var(--space-2)); padding: 0 var(--space-8) 0 var(--space-6); border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--rim); color: var(--text-secondary); font-size: var(--fs-caption2); font-weight: 500; white-space: nowrap; }
 .achip > span { overflow: hidden; text-overflow: ellipsis; }
 .memo .meta .achip .sym { flex: none; width: 11px; height: 11px; font-size: inherit; color: currentColor; }
 .achip.ev { background: var(--accent-soft); box-shadow: none; color: var(--accent-text); }
@@ -2208,7 +2232,7 @@ main.view:not([hidden]) > :not(.composer):not(.wk-session), .wk-session:not([hid
 .memo.script .meta { min-height: var(--control-md); }
 .memo.script .acts { opacity: 1; align-items: center; }
 .script-where { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.script-run { display: inline-flex; align-items: center; gap: var(--space-4); height: var(--control-sm); padding: 0 var(--space-10) 0 var(--space-8); }
+.script-run { display: inline-flex; align-items: center; gap: var(--space-4); min-height: var(--control-sm); padding: 0 var(--space-10) 0 var(--space-8); }
 .memo .meta .script-run .sym { font-size: var(--fs-caption2); color: currentColor; }
 .script-run:disabled { opacity: .45; cursor: default; }
 .memo.script .facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-4) var(--space-12); margin: var(--space-4) 0 0; font-size: var(--fs-caption); line-height: var(--lh-ui); }
@@ -2455,7 +2479,7 @@ a[data-action]:focus-visible { outline: var(--focus-outline); outline-offset: 1p
 /* ---------- a request across repositories ---------- */
 .mini.bnd { gap: var(--space-2); }
 .mini.bnd b { display: flex; align-items: center; gap: var(--space-6); }
-.bnd-n { flex: none; min-width: 16px; height: 16px; padding: 0 var(--space-4); border-radius: var(--radius-full); background: var(--neutral-soft); color: var(--text-secondary); font-size: var(--fs-caption2); font-weight: 600; line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; }
+.bnd-n { flex: none; min-width: 16px; height: 16px; padding: 0 var(--space-4); border-radius: var(--radius-full); background: var(--neutral-soft); color: var(--text-secondary); font-size: var(--fs-badge); font-weight: 600; line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; }
 .mini .bnd-f { display: flex; align-items: center; gap: var(--space-8); min-height: var(--control-sm); }
 .mini .bnd-f .gap { flex: 1; }
 .mini .bnd-f a { color: var(--text-link); cursor: pointer; }
@@ -2519,7 +2543,7 @@ a[data-action]:focus-visible { outline: var(--focus-outline); outline-offset: 1p
 /* Every match is washed; the current one is ringed and pulses three times when it is reached (find.ts). On the
    user's blue bubbles the wash and the ring are white, so they show on the accent. */
 mark.find { background: var(--warning-soft); color: inherit; border-radius: var(--radius-xs); padding: 0 1px; }
-mark.find.cur { box-shadow: 0 0 0 2px var(--warning); }
+mark.find.cur { box-shadow: 0 0 0 2px var(--state-wait); }
 .bub.me mark.find { background: var(--surface-on-accent); }
 .bub.me mark.find.cur { box-shadow: 0 0 0 2px var(--text-on-accent); }
 mark.find.cur.arrive { animation: hit-pulse calc(var(--dur-slow) * 2) var(--ease-in-out) 3; }
@@ -2536,7 +2560,7 @@ mark.find.cur.arrive { animation: hit-pulse calc(var(--dur-slow) * 2) var(--ease
 .findbar .cnt { flex: none; margin: 0 var(--space-6); color: var(--text-tertiary); font-size: var(--fs-caption2); font-variant-numeric: tabular-nums; text-align: center; white-space: nowrap; }
 .findbar .flip svg { transform: rotate(180deg); }
 .find-ticks { position: absolute; right: var(--space-2); width: var(--space-4); pointer-events: none; z-index: var(--z-raised); }
-.find-ticks i { position: absolute; left: 0; width: var(--space-4); height: 3px; border-radius: var(--radius-xs); background: var(--warning); opacity: .55; }
+.find-ticks i { position: absolute; left: 0; width: var(--space-4); height: 3px; border-radius: var(--radius-xs); background: var(--state-wait); opacity: .55; }
 .find-ticks i.on { opacity: 1; height: 5px; }
 
 /* ---------- do-not-disturb hours ---------- */
@@ -2736,6 +2760,12 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .bsteps > :first-child { margin-top: 0; }
 .bacts { position: absolute; top: var(--space-4); right: var(--space-4); display: none; gap: var(--space-2); border-radius: var(--radius-md); background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-card); }
 .bcard:is(:hover, :focus-within) .bacts, .bacts:has([aria-expanded="true"]) { display: flex; }
+/* While its buttons show, the title's first lines give way to them instead of running under them (T-0396, audit L8). */
+.bcard:has(.bacts > :nth-child(1)) { --bacts-n: 1; }
+.bcard:has(.bacts > :nth-child(2)) { --bacts-n: 2; }
+.bcard:has(.bacts > :nth-child(3)) { --bacts-n: 3; }
+.bcard:has(.bacts > :nth-child(4)) { --bacts-n: 4; }
+.bcard:is(:hover, :focus-within, :has(.bacts [aria-expanded="true"])) .bmain > b::before { content: ''; float: right; width: calc(var(--bacts-n, 0) * (var(--control-sm) + var(--space-2))); height: var(--control-sm); }
 .bempty { padding: var(--space-12) var(--space-4); text-align: center; color: var(--text-tertiary); font-size: var(--fs-caption2); }
 .board-tabs { display: none; }
 @media (max-width: 900px) {
@@ -2774,9 +2804,8 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 #side-sec-bots h4 .sec-n { margin-left: 0; }
 /* Pause is a toggle: pressed (the bot is paused) it is tinted (T-0352). */
 :is(.row-act, .btn-icon)[data-action="bot-pause"][aria-pressed="true"], :is(.row-act, .btn-icon)[data-action="bot-pause"][aria-pressed="true"]:hover { color: var(--warning-text); background: var(--warning-soft); }
-.bot-hacts { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-2); }
-.bot-hacts .row-act { width: calc(var(--control-sm) - var(--space-4)); height: calc(var(--control-sm) - var(--space-4)); }
-.bot-hacts .disc { margin: 0; width: calc(var(--control-sm) - var(--space-4)); height: calc(var(--control-sm) - var(--space-4)); }
+.bot-hacts { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-2); margin-block: calc(var(--space-2) * -1); }
+.bot-hacts .disc { margin: 0; }
 .bot-fdots { display: inline-flex; align-items: center; gap: var(--space-4); min-width: 0; overflow: hidden; }
 .bot-fdots .bdot { width: var(--space-6); height: var(--space-6); }
 .bot-fdots .ic, .bot-fdots .ic svg, .bsc-list .ic, .bsc-list .ic svg { width: var(--space-8); height: var(--space-8); }
@@ -2809,7 +2838,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .bh-t small { font-size: var(--fs-caption); color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bh-st { gap: var(--space-6); }
 .bh-trigs { display: flex; flex-wrap: wrap; gap: var(--space-6); }
-.bh-trig { display: inline-flex; min-width: 0; max-width: 100%; padding: 0; border: 0; border-radius: var(--radius-full); background: none; font: inherit; cursor: pointer; }
+.bh-trig { display: inline-flex; align-items: center; min-width: 0; min-height: var(--control-sm); max-width: 100%; padding: 0; border: 0; border-radius: var(--radius-full); background: none; font: inherit; cursor: pointer; }
 .bh-trig:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 .bh-trig .sym, .bd-trig .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
 .bh-trig.off .achip { opacity: .55; }
@@ -2937,16 +2966,21 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .bot-dlg textarea.inp { min-height: calc(4 * var(--control-sm)); resize: vertical; }
 .bd-trigs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6); }
 .bd-trig { padding-right: var(--space-2); }
-.achip-x { display: grid; place-items: center; width: var(--icon-md); height: var(--icon-md); padding: 0; border: 0; border-radius: var(--radius-full); background: none; color: inherit; cursor: pointer; }
+.achip-x { position: relative; display: grid; place-items: center; width: var(--icon-md); height: var(--icon-md); padding: 0; border: 0; border-radius: var(--radius-full); background: none; color: inherit; cursor: pointer; }
 .achip-x:hover { background: var(--surface-hover); }
 .achip-x:focus-visible { outline: var(--focus-outline); outline-offset: 0; }
 .achip-x .sym { width: var(--icon-sm); height: var(--icon-sm); }
+.achip-x::after { content: ""; position: absolute; inset: calc(var(--space-4) * -1); }
 .bd-err { display: flex; align-items: center; gap: var(--space-6); color: var(--danger-text); font-size: var(--fs-caption); }
 .bd-err .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
 .bot-dlg .pp-ft .gap { flex: 1; }
 .bot-dlg .btn-danger.sure { background: var(--danger-solid); color: var(--text-on-solid); }
 /* The view tabs are words, and icons in a window narrower than 900 (their names in the tooltip, sidebar.ts viewTips). */
 #views .vic { display: none; width: var(--icon-md); height: var(--icon-md); }
+/* Icons when the names do not fit the strip (T-0396, shared/viewTabs), or in a narrow window before that is measured. */
+#views.icons .vl { display: none; }
+#views.icons .vic { display: block; }
+#views.icons > button { display: inline-grid; place-items: center; padding: 0 var(--space-8); }
 @media (max-width: 900px) {
   #views .vl { display: none; }
   #views .vic { display: block; }
@@ -2977,6 +3011,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 /* Its height (T-0258, option A): the capsule on its top edge, the same as the dock's; a sized tray is that high and
    grows and folds with its rows, a folded one is its head. A sized card spreads over the height (ui/tray.ts). */
 .dtray-grab { flex: none; position: relative; height: var(--space-8); cursor: ns-resize; touch-action: none; outline: none; }
+.dtray-grab::before { content: ''; position: absolute; inset: calc(var(--space-2) * -1) 0; }
 .dtray-grab::after { content: ''; position: absolute; top: 2px; left: 50%; width: 36px; height: 4px; translate: -50% 0; border-radius: var(--radius-full); background: transparent; transition: background var(--dur-fast) var(--ease-standard), width var(--dur-fast) var(--ease-out); }
 .dtray:hover .dtray-grab::after { background: var(--border-default); }
 .dtray .dtray-grab:hover::after { background: var(--border-strong); }
@@ -3040,7 +3075,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 /* A short header (a zoomed window beside the right sidebar's rail) cuts the tabs' words before the tools. */
 .dock-tabs { flex: 0 1 auto; min-width: 0; display: flex; gap: var(--space-2); }
 .dock-tab > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.dock-tab { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: var(--space-6); height: var(--control-sm); padding: 0 var(--space-10); border: 0; border-radius: var(--radius-full); background: none; color: var(--text-secondary); font: inherit; font-size: var(--fs-caption); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.dock-tab { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: var(--space-6); min-height: var(--control-sm); padding: 0 var(--space-10); border: 0; border-radius: var(--radius-full); background: none; color: var(--text-secondary); font: inherit; font-size: var(--fs-caption); font-weight: 600; white-space: nowrap; cursor: pointer; }
 .dock-tab .sym { flex: none; font-size: var(--icon-sm); }
 .dock-tab:hover { background: var(--surface-hover); color: var(--text-primary); }
 .dock-tab[aria-selected="true"] { background: var(--surface-selected); color: var(--text-primary); box-shadow: var(--rim); }
@@ -3057,6 +3092,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
    dock, stronger on the edge, accent and longer while dragged or focused; inset so the focus ring is not cut. */
 .edge-rz { position: absolute; z-index: var(--z-resize); touch-action: none; outline: none; }
 .edge-rz.h { top: 0; left: 14px; right: 14px; height: 8px; cursor: ns-resize; }
+.edge-rz.h::before { content: ''; position: absolute; inset: calc(var(--space-2) * -1) 0; }
 .edge-rz.h::after { content: ''; position: absolute; top: 4px; left: 50%; width: 36px; height: 4px; translate: -50% 0; border-radius: var(--radius-full); background: transparent; transition: background var(--dur-fast) var(--ease-standard), width var(--dur-fast) var(--ease-out); }
 .dock:hover .edge-rz::after { background: var(--border-default); }
 .edge-rz:hover::after { background: var(--border-strong); }
@@ -3067,9 +3103,9 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .sq-wall .sym { flex: none; font-size: var(--icon-sm); }
 /* A short header (a narrow or zoomed window) cuts the chip's words, so Close stays whole beside the hide button. */
 .sq-wall > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.dock-ib { flex: none; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: var(--surface-selected); color: var(--text-secondary); display: grid; place-items: center; cursor: pointer; }
+.dock-ib { flex: none; width: var(--control-sm); height: var(--control-sm); padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-secondary); display: grid; place-items: center; cursor: pointer; }
 .dock-ib svg { width: 9px; height: 9px; }
-.dock-ib:hover { background: var(--text-secondary); color: var(--bg-canvas); }
+.dock-ib:hover { background: var(--surface-hover); color: var(--text-primary); }
 .dock-ib:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 .sq-t { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-12) var(--space-12) var(--space-6); -webkit-mask-image: linear-gradient(to bottom, transparent 0, var(--mask-solid) 10px); mask-image: linear-gradient(to bottom, transparent 0, var(--mask-solid) 10px); }
 .sq-t .bub { max-width: 92%; font-size: var(--fs-caption); }
@@ -3103,7 +3139,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .sqb.mic.rec { background: var(--danger-fill); box-shadow: var(--danger-rim); color: var(--text-on-solid); }
 .sqb.mic.hold { background: var(--danger-fill); box-shadow: var(--danger-rim), 0 0 0 4px var(--danger-soft); color: var(--text-on-solid); scale: .92; }
 .sqb.mic.off { color: var(--text-tertiary); }
-.sqb.mic.off::after { content: ""; position: absolute; right: 5px; top: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--warning); box-shadow: 0 0 0 2px var(--surface-composer-solid); }
+.sqb.mic.off::after { content: ""; position: absolute; right: 5px; top: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--state-wait); box-shadow: 0 0 0 2px var(--surface-composer-solid); }
 .composer.vrec, .composer.vrec:focus-within { box-shadow: var(--rim-strong), 0 0 0 2px var(--danger), var(--shadow-3); }
 .composer.vrec > textarea.field.input { color: transparent; caret-color: transparent; }
 .composer.vrec > textarea.field.input::selection { background: transparent; }
@@ -3162,7 +3198,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 
 /* Side terminal (ui/terminal.ts): a tab of the dock. Its lines are mono on the code surface; nothing in it is a chat
    message. */
-.tm-tb { flex: none; height: 20px; padding: 0 var(--space-8); border: 0; border-radius: var(--radius-full); background: none; color: var(--text-secondary); font: inherit; font-size: var(--fs-caption2); font-weight: 600; cursor: pointer; }
+.tm-tb { flex: none; min-height: var(--control-sm); padding: 0 var(--space-8); border: 0; border-radius: var(--radius-full); background: none; color: var(--text-secondary); font: inherit; font-size: var(--fs-caption2); font-weight: 600; cursor: pointer; }
 .tm-tb:hover { background: var(--surface-hover); color: var(--text-primary); }
 .tm-tb:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 /* The real terminal (ui/xterm.ts): a chip per shell in the header, as the dock's own tabs but smaller and in mono;
@@ -3172,20 +3208,22 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .tm-chip:hover { background: var(--surface-hover); color: var(--text-primary); }
 .tm-chip:has(> .tm-tab[aria-selected="true"]) { background: var(--surface-selected); color: var(--text-primary); box-shadow: var(--rim); }
 .tm-chip.ended { color: var(--text-tertiary); }
-.tm-tab { flex: 1 1 auto; min-width: 0; height: 20px; display: inline-flex; align-items: center; padding: 0 var(--space-2) 0 var(--space-8); border: 0; border-radius: var(--radius-full); background: none; color: inherit; font: inherit; font-family: var(--font-mono); font-size: var(--fs-caption2); font-weight: 600; cursor: pointer; }
+.tm-tab { flex: 1 1 auto; min-width: 0; min-height: var(--control-sm); display: inline-flex; align-items: center; padding: 0 var(--space-2) 0 var(--space-8); border: 0; border-radius: var(--radius-full); background: none; color: inherit; font: inherit; font-family: var(--font-mono); font-size: var(--fs-caption2); font-weight: 600; cursor: pointer; }
 .tm-tab span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tm-tab:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
-.tm-close { flex: none; width: 16px; height: 16px; margin-right: var(--space-2); padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-tertiary); display: grid; place-items: center; cursor: pointer; }
+.tm-close { flex: none; position: relative; width: 16px; height: 16px; margin-right: var(--space-2); padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-tertiary); display: grid; place-items: center; cursor: pointer; }
 .tm-close .sym { width: 8px; height: 8px; }
 .tm-close.tm-re .sym { width: 11px; height: 11px; }
 .tm-close:hover { background: var(--surface-hover); color: var(--text-primary); }
 .tm-close:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
-.tm-ib { flex: none; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-secondary); display: grid; place-items: center; cursor: pointer; }
+.tm-close::after { content: ""; position: absolute; inset: calc(var(--space-4) * -1); }
+.tm-ib { flex: none; position: relative; width: var(--control-sm); height: var(--control-sm); padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-secondary); display: grid; place-items: center; cursor: pointer; }
 .tm-ib .sym { font-size: var(--icon-sm); }
 .tm-ib:hover { background: var(--surface-hover); color: var(--text-primary); }
 .tm-ib:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
-.tm-pick { width: 14px; margin-left: calc(var(--space-2) * -1); }
+.tm-pick { width: var(--space-16); margin-left: calc(var(--space-4) * -1); }
 .tm-pick .sym { width: 6px; height: 9px; transform: rotate(90deg); }
+.tm-pick::after { content: ""; position: absolute; inset: 0 calc(var(--space-4) * -1); }
 .tm-off { flex: none; display: grid; place-items: center; color: var(--warning-text); font-size: var(--icon-sm); border-radius: 50%; }
 .tm-off:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 .tm-x { flex: 1 1 auto; min-height: 0; position: relative; background: var(--term-bg); font-size: var(--fs-code); }

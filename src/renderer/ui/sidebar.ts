@@ -21,6 +21,7 @@ import { DONE_SHOWN, groupByRepo, recentlyFinished } from '../../shared/sidebar'
 import { type WorkerFilter } from '../../shared/history';
 import { applyWidths } from './resize';
 import { narrowLayout } from '../../shared/panelWidth';
+import { tabIcons } from '../../shared/viewTabs';
 import { ageHtml, tickDecisions } from './chat';
 import { quietUntil } from '../../shared/notifyRules';
 import { $, ago, awaitsDispatcher, esc, finishedToday, hhmm, ic, isMac, keepFocus, locale, lv, meterLevel, oneLine, pct, prNum, S, store, stored, sym, t, task, tryCall, ui, when, workerTask } from './core';
@@ -808,12 +809,37 @@ export function applyPanels() {
   syncBadge(n);
 }
 
-/** In a narrow window the view tabs are icons (styles.css): each says its name and key on hover. */
+let fitQueued = false;
+let fitWatched = false;
+/**
+ * The view tabs are icons (`#views.icons`, styles.css) in a narrow window or when their names do not fit the strip
+ * (shared/viewTabs); then each says its name and key on hover. Measured with the names shown, in one frame, so the
+ * names never paint while they do not fit. Checked again whenever the strip or anything on it changes size.
+ */
 export function viewTips() {
-  const icons = window.matchMedia('(max-width: 900px)').matches;
-  document.querySelectorAll<HTMLElement>('#views button').forEach((b, i) => {
-    if (icons) setTip(b, b.getAttribute('aria-label') ?? '', isMac ? `⌘${i + 1}` : `Ctrl+${i + 1}`);
-    else setTip(b, '');
+  const views = document.getElementById('views');
+  if (!views) return;
+  if (!fitWatched && typeof ResizeObserver !== 'undefined') {
+    fitWatched = true;
+    const ro = new ResizeObserver(() => viewTips());
+    const bar = views.parentElement!;
+    ro.observe(bar);
+    for (const el of bar.children) ro.observe(el);
+    views.addEventListener('transitionend', (e) => { if (e.target === views) viewTips(); });
+  }
+  if (fitQueued) return;
+  fitQueued = true;
+  requestAnimationFrame(() => {
+    fitQueued = false;
+    views.classList.remove('icons');
+    const tabs = [...views.querySelectorAll<HTMLElement>(':scope > button')];
+    const boxes = tabs.map((b) => { const r = b.getBoundingClientRect(); return { top: r.top, right: r.right }; });
+    const icons = tabIcons(window.matchMedia('(max-width: 900px)').matches, views.getBoundingClientRect().right, boxes);
+    views.classList.toggle('icons', icons);
+    tabs.forEach((b, i) => {
+      if (icons) setTip(b, b.getAttribute('aria-label') ?? '', isMac ? `⌘${i + 1}` : `Ctrl+${i + 1}`);
+      else setTip(b, '');
+    });
   });
 }
 

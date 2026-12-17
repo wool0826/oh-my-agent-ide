@@ -79,6 +79,7 @@
   --px: calc(var(--ui-font-size) / 13);
   --fs-micro: calc(9 * var(--px));
   --fs-caption2: calc(11 * var(--px));
+  --fs-badge: min(var(--fs-caption2), 12px);
   --fs-caption: calc(12 * var(--px));
   --fs-body: var(--ui-font-size);
   --fs-headline: calc(15 * var(--px));
@@ -216,7 +217,6 @@
   --avatar-3: var(--ref-purple-600);
   --avatar-4: var(--ref-orange-600);
   --editor-vscode: var(--ref-blue-600);
-  --editor-cursor: var(--ref-gray-900);
   --editor-idea: var(--ref-orange-600);
   --border-subtle: rgba(255, 255, 255, .09);
   --border-default: rgba(255, 255, 255, .14);
@@ -257,6 +257,8 @@
   --state-run: var(--ref-blue-400);
   --state-review: var(--ref-purple-400);
   --state-wait: var(--ref-orange-400);
+  --editor-cursor: var(--ref-gray-100);
+  --editor-cursor-ink: var(--ref-gray-900);
   --state-done: var(--ref-green-400);
   --state-idle: var(--ref-gray-400);
   --state-error: var(--ref-red-400);
@@ -385,7 +387,6 @@
   --avatar-3: var(--ref-purple-600);
   --avatar-4: var(--ref-orange-600);
   --editor-vscode: var(--ref-blue-600);
-  --editor-cursor: var(--ref-gray-900);
   --editor-idea: var(--ref-orange-600);
   --border-subtle: rgba(0, 0, 0, .08);
   --border-default: rgba(0, 0, 0, .12);
@@ -426,6 +427,8 @@
   --state-run: var(--ref-blue-600);
   --state-review: var(--ref-purple-600);
   --state-wait: var(--ref-orange-600);
+  --editor-cursor: var(--ref-gray-900);
+  --editor-cursor-ink: var(--ref-gray-0);
   --state-done: var(--ref-green-600);
   --state-idle: var(--ref-gray-500);
   --state-error: var(--ref-red-600);
@@ -553,7 +556,6 @@
     --avatar-3: var(--ref-purple-600);
     --avatar-4: var(--ref-orange-600);
     --editor-vscode: var(--ref-blue-600);
-    --editor-cursor: var(--ref-gray-900);
     --editor-idea: var(--ref-orange-600);
     --border-subtle: rgba(0, 0, 0, .08);
     --border-default: rgba(0, 0, 0, .12);
@@ -594,6 +596,8 @@
     --state-run: var(--ref-blue-600);
     --state-review: var(--ref-purple-600);
     --state-wait: var(--ref-orange-600);
+    --editor-cursor: var(--ref-gray-900);
+    --editor-cursor-ink: var(--ref-gray-0);
     --state-done: var(--ref-green-600);
     --state-idle: var(--ref-gray-500);
     --state-error: var(--ref-red-600);

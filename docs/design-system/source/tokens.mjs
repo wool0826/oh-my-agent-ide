@@ -40,6 +40,7 @@ export const scale = {
   fs: {
     micro: 'calc(9 * var(--px))', // the two letters of an editor's badge (open in editor)
     caption2: 'calc(11 * var(--px))', // badges, pills, timestamps, meter labels, section headers
+    badge: 'min(var(--fs-caption2), 12px)', // the count in a 16px badge: caption2, held where it still fits at a large text size
     caption: 'calc(12 * var(--px))', // secondary lines, buttons, chips, inputs in panels
     body: 'var(--ui-font-size)', // default UI and message text
     headline: 'calc(15 * var(--px))', // empty states, dialog titles, settings title bar
@@ -90,7 +91,7 @@ const common = {
   // Account avatars: white initials on a fill that holds 4.5:1 in both themes.
   'avatar-1': 'var(--accent-solid)', 'avatar-2': 'var(--success-solid)', 'avatar-3': '{ref.purple.600}', 'avatar-4': '{ref.orange.600}',
   // Editor badges (open in editor): two letters on a fill, not the product's logo.
-  'editor-vscode': '{ref.blue.600}', 'editor-cursor': '{ref.gray.900}', 'editor-idea': '{ref.orange.600}',
+  'editor-vscode': '{ref.blue.600}', 'editor-idea': '{ref.orange.600}',
 };
 
 export const themes = {
@@ -155,6 +156,8 @@ export const themes = {
     // agent states and kinds (glyph colors; 3:1 against panels). state-ask is the fork glyph's line and a fill with
     // text-on-ask on it (pill, badge): "needs you" is told from running (a blue arc) and from an error (red) by its shape.
     'state-ask': '{ref.blue.400}', 'text-on-ask': '{ref.gray.950}', 'state-run': '{ref.blue.400}', 'state-review': '{ref.purple.400}', 'state-wait': '{ref.orange.400}',
+    // Cursor's editor badge: light on a dark panel, so it does not sink into it (T-0396).
+    'editor-cursor': '{ref.gray.100}', 'editor-cursor-ink': '{ref.gray.900}',
     'state-done': '{ref.green.400}', 'state-idle': '{ref.gray.400}', 'state-error': '{ref.red.400}',
     'kind-repo': '{ref.indigo.300}', 'kind-pref': '{ref.pink.400}', 'kind-doc': '{ref.teal.400}',
     // usage meter
@@ -225,6 +228,8 @@ export const themes = {
     away: '{ref.indigo.500}', 'away-text': '{ref.indigo.700}', 'away-soft': 'rgba(88, 86, 214, .14)',
     'neutral-soft': 'rgba(0, 0, 0, .06)',
     'state-ask': '{ref.blue.600}', 'text-on-ask': '{ref.gray.0}', 'state-run': '{ref.blue.600}', 'state-review': '{ref.purple.600}', 'state-wait': '{ref.orange.600}',
+    // Cursor's editor badge: dark on a light panel, light on a dark one, so it never sinks into the panel (T-0396).
+    'editor-cursor': '{ref.gray.900}', 'editor-cursor-ink': '{ref.gray.0}',
     'state-done': '{ref.green.600}', 'state-idle': '{ref.gray.500}', 'state-error': '{ref.red.600}',
     'kind-repo': '{ref.indigo.500}', 'kind-pref': '{ref.pink.700}', 'kind-doc': '{ref.teal.700}',
     'meter-track': 'rgba(0, 0, 0, .1)',
@@ -307,6 +312,7 @@ export const pairs = [
   ...text('text-on-ask', [['needs-you fill (pill, badge, glyph disc)', ['state-ask']]]),
   ...text('text-on-solid', [['danger solid (badge)', ['danger-solid']], ['danger fill (top)', ['danger-fill-top']], ['success solid', ['success-solid']]]),
   ...text('text-on-solid', [['avatar 3', ['avatar-3']], ['avatar 4', ['avatar-4']]], 'Avatars 1 and 2 are accent-solid and success-solid, checked above.'),
+  ...text('editor-cursor-ink', [["Cursor's editor badge", ['editor-cursor']]]),
   ...text('danger-text', [...CARDS, ['button in panel', BTN_IN_PANEL], ['menu', OVERLAY], ...softOn('danger-soft')]),
   ...text('warning-text', [...CARDS, ...softOn('warning-soft')]),
   ...text('success-text', [...CARDS, ...softOn('success-soft')]),

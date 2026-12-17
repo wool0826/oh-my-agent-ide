@@ -1,7 +1,7 @@
 // The handles on the inner edges of both sidebars: drag, double-click or arrow keys change the panel's width,
 // kept in this window's storage. The rules (limits, fitting to the window) are in shared/panelWidth.
 import { clampWidth, fitWidths, keyWidth, maxWidth, PANELS, parseWidth, type Layout, type Panel, type Widths } from '../../shared/panelWidth';
-import { $, t } from './core';
+import { $, placeToasts, t } from './core';
 import { glideAll } from './settings';
 import { applyNarrow, viewTips } from './sidebar';
 
@@ -102,7 +102,7 @@ export function initResize() {
       save(p);
     });
   }
-  window.addEventListener('resize', () => { still(); if (!applyNarrow()) applyWidths(); viewTips(); });
+  window.addEventListener('resize', () => { still(); if (!applyNarrow()) applyWidths(); viewTips(); if ($('#toasts').childElementCount) placeToasts(); });
   applyNarrow();
   applyWidths();
 }

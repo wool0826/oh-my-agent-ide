@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- IPC answers are typed by the caller (call<T>), any by default. */
 import { nameParts } from '../../shared/middleName';
 import { NOTES } from '../../shared/sounds';
-import { toastLife } from '../../shared/popup';
+import { toastLife, toastSpot } from '../../shared/popup';
 import type { AppState, ChatItem, ClaudeInfo, DiffView, MemoryFile, MemoryHit, Mention, MentionKind, ModelList, MessagePreset, Task, Worker, WorkerLogItem, SoundName, Lang } from '../../shared/types';
 import { splitMentions } from '../../shared/mentions';
 import { currentTask } from '../../shared/currentTask';
@@ -639,6 +639,7 @@ export function toast(text: string, err = false, action?: ToastAction, glyph?: s
     el.append(x);
   }
   box.append(el);
+  placeToasts();
   // Past the limit the oldest go first, errors last: an error stays until it is dismissed.
   const live = [...box.children].filter((c) => !c.classList.contains('out'));
   const byAge = [...live.filter((c) => c.getAttribute('role') !== 'alert'), ...live.filter((c) => c.getAttribute('role') === 'alert')];
@@ -651,6 +652,24 @@ export function toast(text: string, err = false, action?: ToastAction, glyph?: s
   bar.style.animationDuration = `${life}ms`;
   el.append(bar);
   window.setTimeout(() => dropToast(el), life);
+}
+
+/** Stands the toasts above the composer in sight and the decisions tray over it (shared/popup toastSpot). */
+export function placeToasts() {
+  const box = document.getElementById('toasts');
+  if (!box) return;
+  const span = (el: HTMLElement | null | undefined) => {
+    if (!el?.offsetHeight) return null;
+    const r = el.getBoundingClientRect();
+    return { top: r.top, left: r.left, right: r.right };
+  };
+  const form = [...document.querySelectorAll<HTMLElement>('#chat-form, #ws-form')].find((f) => f.offsetParent);
+  const tray = form?.querySelector<HTMLElement>(':scope > .dtray');
+  const gap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--space-12')) || 12;
+  const spot = toastSpot({ w: window.innerWidth, h: window.innerHeight }, span(form), tray && !tray.hidden ? span(tray) : null, gap, window.innerWidth * 0.7);
+  box.style.bottom = spot ? `${spot.bottom}px` : '';
+  box.style.left = spot ? `${spot.left}px` : '';
+  box.style.maxWidth = spot ? `${spot.width}px` : '';
 }
 
 /** Reads a new agent message out to screen readers (#live), instead of making a whole thread a live region. */

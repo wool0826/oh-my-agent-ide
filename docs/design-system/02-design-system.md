@@ -187,6 +187,7 @@ Stack unchanged (system fonts, Hangul fallbacks included). Mono gains Menlo and 
 | `--fs-body` | 13 | `--lh-ui` 1.4 (rows) / `--lh-body` 1.5 (messages, cards) | 400; 500 row titles; 600 labels | Default text, bubbles, settings labels |
 | `--fs-caption` | 12 | 1.4 / 1.5 | 400–500 | Secondary lines, buttons, chips, fields in panels, event lines |
 | `--fs-caption2` | 11 | 1.4 | 400; 600 for headers, badges | Pills, badges, timestamps, meter labels, section headers |
+| `--fs-badge` | ≤12 | 16px box | 600 | The count in a 16px badge (rail, strip, diff file state): caption2, held at 12 so a large text size never spills out |
 | `--fs-code` | 12 | `--lh-code` 1.5 | 400 | Code blocks, diffs, mono fields |
 | `--fs-glyph` | 20 | 1 | 400 | The glyph of an attachment tile (`.attach .tile`); a drawing size that follows the text size, not a text style |
 

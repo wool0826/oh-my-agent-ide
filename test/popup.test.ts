@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { capsHtml, dlgHeadHtml, menuHeadHtml, menuRowHtml, popCloses, toastLife, TOAST_ACTION_MS, TOAST_MS } from '../src/shared/popup';
+import { capsHtml, dlgHeadHtml, menuHeadHtml, menuRowHtml, popCloses, toastLife, toastSpot, TOAST_ACTION_MS, TOAST_MS } from '../src/shared/popup';
 
 test('popup: a shortcut is drawn as one cap per key', () => {
   assert.equal(capsHtml('Ctrl+Shift+E'), '<kbd class="kc"><b>Ctrl</b><b>Shift</b><b>E</b></kbd>');
@@ -55,4 +55,20 @@ test('popup: an error toast stays, one with an action lasts longer than a plain 
   assert.equal(toastLife(false, false), TOAST_MS);
   assert.equal(toastLife(false, true), TOAST_ACTION_MS);
   assert.ok(TOAST_ACTION_MS > TOAST_MS);
+});
+
+test('popup: toasts stand a gap above the composer, centred on its column', () => {
+  assert.deepEqual(toastSpot({ w: 1200, h: 800 }, { top: 700, left: 300, right: 900 }, null, 12, 840), { bottom: 112, left: 600, width: 840 });
+});
+
+test('popup: toasts stand above an open decisions tray, not over its buttons', () => {
+  assert.deepEqual(toastSpot({ w: 1200, h: 800 }, { top: 700, left: 300, right: 900 }, { top: 420, left: 300, right: 900 }, 12, 840), { bottom: 392, left: 600, width: 840 });
+});
+
+test('popup: without a composer in sight the toasts keep the place the stylesheet gives them', () => {
+  assert.equal(toastSpot({ w: 1200, h: 800 }, null, null, 12, 840), null);
+});
+
+test('popup: toasts over a composer near the edge of the window are only as wide as keeps them inside it', () => {
+  assert.equal(toastSpot({ w: 1200, h: 800 }, { top: 700, left: 800, right: 1180 }, null, 12, 840)?.width, 396);
 });
