@@ -771,6 +771,7 @@ function toolbarAccount(a: AccountView) {
  * button only (and on the taskbar); the right sidebar's button is its icon alone (T-0180).
  */
 let viewsAt = '';
+let viewOf = '';
 
 export function applyPanels() {
   const win = $('#win');
@@ -780,6 +781,10 @@ export function applyPanels() {
   const moved = !!views && !!viewsAt && at !== viewsAt && !win.classList.contains('rz-still');
   const from = moved ? views.getBoundingClientRect().left : 0;
   viewsAt = at;
+  // A view change sets its columns at once (T-0404); only a sidebar's own toggle moves them with the panel (T-0402).
+  const swap = !!viewOf && viewOf !== ui.view;
+  viewOf = ui.view;
+  if (swap) win.classList.add('view-swap');
   win.classList.toggle('side-min', ui.sideMin);
   win.classList.toggle('ins-min', ui.insMin);
   win.classList.toggle('ins-over', ui.drawer);
@@ -794,6 +799,11 @@ export function applyPanels() {
   // The chat's right sidebar has its icon rail, open or not (T-0229); its panel's button sits at the rail's foot.
   win.classList.toggle('rail-on', ui.view === 'chat');
   applyWidths();
+  if (swap) {
+    // Read the new columns while transitions are off, so none starts when the class goes.
+    void getComputedStyle(win).gridTemplateColumns;
+    win.classList.remove('view-swap');
+  }
   if (moved) slideFrom(views, from - views.getBoundingClientRect().left);
   const left = $('#side-toggle');
   const leftTip = t(ui.sideMin ? 'side.expand' : 'side.collapse');

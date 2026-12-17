@@ -90,6 +90,8 @@ flow('a card and a sidebar Worker row keep their size while the pointer comes an
   }
 
   await app.click('#views [data-v="board"]');
+  // The view change sets the window's columns in one step, so the cards are not measured mid-stretch (T-0404).
+  assert.equal(await app.evaluate("return document.getAnimations().filter((a) => a.transitionProperty === 'grid-template-columns').length;"), 0, 'the columns change at once with the view');
   await app.until(`${count('done')} === 1`, 'the done card');
   const card = '#board-main .bcol[data-col="done"] .bcard';
   await app.evaluate('document.activeElement?.blur(); return 1;');
