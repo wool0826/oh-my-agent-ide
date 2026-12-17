@@ -1,7 +1,7 @@
 # Builds the Windows installer and the macOS dmg and attaches them to a draft GitHub release. See docs/RELEASING.md.
 #  - A pushed v* tag (v0.7.0) makes the draft. The tag must match "version" in package.json.
-#  - Run by hand (Actions → Release → Run workflow), or a pull request that changes this file, is a dry run: the
-#    installers become workflow artifacts and no release is made.
+#  - Run by hand (Actions → Release → Run workflow), it is a dry run: the installers become workflow artifacts and no
+#    release is made. It never runs on pull requests: the repository has no CI on GitHub (T-0438).
 # Each installer is signed only when its secrets exist; without them it is built unsigned.
 name: Release
 
@@ -9,8 +9,6 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
-  pull_request:
-    paths: ['.github/workflows/release.yml']
 
 permissions:
   contents: read

@@ -57,6 +57,8 @@ test('mergePolicy: the Worker hears whether it may merge with failing checks', (
   assert.match(workerPolicyLine([task], 'T-0001'), /waived for this task's PR until it is merged/);
   const none = workerPolicyLine([], 'T-0001');
   assert.match(none, /CI is not waived/);
+  assert.match(none, /no checks has nothing to wait for/);
+  assert.match(workerPolicyLine([today], 'T-0002'), /no checks has nothing to wait for/);
   assert.match(none, /do not merge yourself/);
 });
 

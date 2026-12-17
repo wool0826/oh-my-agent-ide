@@ -25,7 +25,7 @@ Re-running the workflow for the same tag replaces the files on the draft and kee
 
 ### Dry run
 
-Actions → Release → Run workflow builds both installers and keeps them as workflow artifacts (`installer-win`, `installer-mac`, 14 days) without making a release. A pull request that changes `release.yml` does the same. Both use the signing secrets when they exist, so a dry run is also how to try new secrets before a tag.
+Actions → Release → Run workflow builds both installers and keeps them as workflow artifacts (`installer-win`, `installer-mac`, 14 days) without making a release. It uses the signing secrets when they exist, so a dry run is also how to try new secrets before a tag.
 
 ### Local fallback
 

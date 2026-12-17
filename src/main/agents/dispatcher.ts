@@ -538,7 +538,7 @@ export function boardTools(d: Dispatcher) {
         if (a.waive) waiveCi(a.scope, x?.id, 'dispatcher'); else unwaiveCi(a.scope, x?.id);
         void runMergeQueue();
         d.acted();
-        return ok(dispatcherPolicyNote(policies(), store.data.tasks) ?? 'CI counts for every PR: a PR merges only when its failed checks also fail on the default branch.');
+        return ok(dispatcherPolicyNote(policies(), store.data.tasks) ?? 'CI counts for every PR: a PR merges only when its failed checks also fail on the default branch. A PR with no checks has nothing to wait for.');
       }),
       tool('request_decision', 'Put something the user must decide into the decision inbox. The answer arrives later as a "[Decision answer]" message.', {
         question: z.string().describe(`The question as a short title in ${langName()}, at most ${BRIEF_MAX} characters.`),
