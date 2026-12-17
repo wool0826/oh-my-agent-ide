@@ -111,7 +111,7 @@ const DOT_TICK_MS = 15_000;
 // The folded dots follow the clock by themselves (T-0408): their stage and tip are patched in place, nothing else is drawn.
 window.setInterval(() => {
   const box = document.querySelector<HTMLElement>('#side-sec-bots .bot-fdots');
-  if (!box || !S) return;
+  if (!box || !S || document.hidden) return;
   patchInto(box, sideOrder(homes()).map(foldDot).join(''));
   for (const b of box.querySelectorAll<HTMLElement>('.bot-fdot')) retip(b);
 }, DOT_TICK_MS);

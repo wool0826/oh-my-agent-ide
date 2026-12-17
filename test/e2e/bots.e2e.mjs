@@ -1440,7 +1440,8 @@ flow('a bot\'s Memory tab shows its file against the budget, Tidy proposes a sho
 // Folded dots (T-0408): a bot a stage, by its next run or its state, and one Worker running a bot's task for a while.
 const IN = (min) => new Date(Date.now() + min * 60_000).toISOString();
 const dotAuto = (id, botId, min) => ({ id, title: id, prompt: 'Go.', trigger: { kind: 'daily', time: '15:00' }, enabled: true, lastRunAt: null, nextRunAt: IN(min), createdAt: AGO(100), botId });
-const DOTS_STATE = JSON.stringify({
+// Made at launch (a getter), not at load: the flows before this one take minutes.
+const dotsState = () => JSON.stringify({
   version: 1, counters: { task: 1, worker: 1 },
   workers: [{ id: 'W-01', title: 'T-1 title', model: 'opus', accountId: null, sessionId: null, cwd: os.tmpdir(), repo: 'demo', status: 'running', statusText: '', contextTokens: 0, taskIds: ['T-1'], createdAt: AGO(1), lastActiveAt: AGO(1), knowledge: '' }],
   tasks: [botTask('T-1', { botId: 'b-busy', status: 'running', finishedAt: null, prompt: '@fake wait 30000\n@fake result Done.' })],
@@ -1449,7 +1450,7 @@ const DOTS_STATE = JSON.stringify({
   automations: [dotAuto('A-1', 'b-near', 3), dotAuto('A-2', 'b-soon', 30), dotAuto('A-3', 'b-far', 300), dotAuto('A-4', 'b-off', 2)],
 });
 
-flow('the folded Bots dots: colour by time to the next run, a pulse only while a bot works, name and time left on hover, kept up by the clock (T-0408)', { repos: ['demo'], files: { 'data/state.json': DOTS_STATE } }, async (app) => {
+flow('the folded Bots dots: colour by time to the next run, a pulse only while a bot works, name and time left on hover, kept up by the clock (T-0408)', { repos: ['demo'], files: { get 'data/state.json'() { return dotsState(); } } }, async (app) => {
   await app.until("document.querySelector('#side-sec-bots .sec-n')?.textContent === '6'", 'six bots');
   await app.click('#side-sec-bots [data-action="bots-fold"]');
   const stages = "[...document.querySelectorAll('#side-sec-bots .bot-fdots .bot-fdot')].map((b) => b.dataset.id.slice(2) + ':' + b.dataset.stage).join()";
