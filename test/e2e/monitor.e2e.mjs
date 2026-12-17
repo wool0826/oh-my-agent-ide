@@ -135,17 +135,19 @@ flow('a Worker\'s ring in the popover and the Monitor spins only while it works'
 // neighbour, and its two pairs (a label and its value) apart from each other.
 const RHYTHM = `return (() => {
   const box = (s) => document.querySelector(s).getBoundingClientRect();
-  const chip = box('#res-btn'), away = box('#away-btn'), find = box('#cmdk-btn'), next = document.getElementById('res-btn').nextElementSibling.getBoundingClientRect();
+  const chip = box('#res-btn'), away = box('#away-btn'), find = box('#cmdk-btn'), next = box('#usage');
   const [cpuK, cpuV, memK, memV] = [...document.querySelectorAll('#res-btn .rin > *')].map((e) => e.getBoundingClientRect());
   const pad = (s) => parseFloat(getComputedStyle(document.querySelector(s)).paddingLeft);
   const gap = parseFloat(getComputedStyle(document.querySelector('.toolbar')).columnGap);
+  const inner = parseFloat(getComputedStyle(document.querySelector('#res-btn .rin')).columnGap), apart = inner + parseFloat(getComputedStyle(document.querySelector('#res-btn .rin > b + .rk')).marginLeft);
   const r = (n) => Math.round(n * 2) / 2;
   return {
     height: [r(chip.height), r(away.height)], top: [r(chip.top), r(away.top)],
     gaps: [r(chip.left - find.right), r(next.left - chip.right), gap],
     padding: [pad('#res-btn .rin'), pad('#away-btn')],
     insets: r(cpuK.left - chip.left) === r(chip.right - memV.right),
-    pairs: [r(cpuV.left - cpuK.right), r(memK.left - cpuV.right)],
+    warn: document.getElementById('usage-warn').hidden,
+    pairs: [r(cpuV.left - cpuK.right), r(memK.left - cpuV.right), inner, apart],
   };
 })()`;
 for (const [name, settings] of [['with accounts', { accounts: [acct('a', 'Team A'), acct('b', 'Team B')] }], ['with no account', {}]]) {
@@ -163,7 +165,8 @@ for (const [name, settings] of [['with accounts', { accounts: [acct('a', 'Team A
       assert.deepEqual(m.gaps, [m.gaps[2], m.gaps[2], m.gaps[2]], `${w}px: the strip's gap to Find and to the next control`);
       assert.equal(m.padding[0], m.padding[1], `${w}px: the Away button's padding`);
       assert.ok(m.insets, `${w}px: the same room on both ends`);
-      assert.ok(m.pairs[1] >= m.pairs[0] * 2, `${w}px: the CPU and MEM pairs stand apart (${m.pairs})`);
+      assert.ok(m.warn, 'no usage warning chip between Find and the chip');
+      assert.deepEqual(m.pairs, [4, 8, 4, 8], `${w}px: 4px from a label to its value, the pairs 8px apart`);
     }
   });
 }

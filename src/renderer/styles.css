@@ -256,7 +256,7 @@ body { --strip-start: var(--space-12); --strip-end: var(--space-12); --strip-shi
 .reschip .rin { flex: none; display: inline-flex; align-items: baseline; gap: var(--space-4); padding: 0 var(--space-12); }
 .reschip .rin > b + .rk { margin-left: var(--space-4); }
 .reschip .rk { flex: none; color: var(--text-secondary); font-size: var(--fs-micro); font-weight: 600; }
-.reschip b { flex: none; min-width: 4ch; font-weight: 600; }
+.reschip b { flex: none; font-weight: 600; }
 .reschip[data-tone="warning"] { background: linear-gradient(var(--warning-soft), var(--warning-soft)), var(--surface-panel); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warning) 45%, transparent), var(--shadow-2); color: var(--warning-text); }
 .reschip[data-tone="warning"] .rk { color: inherit; }
 /* A sparkline: a line over a faint area, filling its box. CPU in the accent, memory in the review colour. */
