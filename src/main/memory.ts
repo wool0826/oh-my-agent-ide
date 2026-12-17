@@ -154,7 +154,8 @@ export function saveEntry(scope: MemScope, text: string, repo?: string | null, o
     commitSoon(`${scope} replaced: ${text.slice(0, 60)}`);
     return { file, replaced: r.replaced };
   }
-  const kept = RULES.includes(scope) ? sameEntry(before, text) : null;
+  // A bot's file holds records of its runs too: only the same text is a repeat there.
+  const kept = RULES.includes(scope) ? sameEntry(before, text, scope === 'bot') : null;
   if (kept) return { file, kept };
   fs.appendFileSync(f, `${before.length && !before.endsWith('\n') ? '\n' : ''}${entry}\n`, 'utf8');
   commitSoon(`${scope}: ${text.slice(0, 60)}`);

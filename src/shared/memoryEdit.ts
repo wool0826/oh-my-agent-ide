@@ -98,13 +98,16 @@ export function replaceEntry(text: string, quote: string, entry: string): { text
   return { text: splice(text, e, entry.replace(/\r?\n$/, '').split('\n')), replaced: e.text };
 }
 
-/** A saved entry that already says what `candidate` says (SAME_WORDS both ways), or null. */
-export function sameEntry(text: string, candidate: string): string | null {
+/**
+ * A saved entry that already says what `candidate` says (SAME_WORDS both ways), or null. `exact`: only the same text
+ * counts, for records that differ in a number or a date the word check leaves out (a bot's "released 0.7.0").
+ */
+export function sameEntry(text: string, candidate: string, exact = false): string | null {
   const c = entryBody(candidate);
   if (!c) return null;
   return fileEntries(text).find((e) => {
     const b = entryBody(e.text);
-    return b === c || both(c, b) >= SAME_WORDS;
+    return b === c || (!exact && both(c, b) >= SAME_WORDS);
   })?.text ?? null;
 }
 

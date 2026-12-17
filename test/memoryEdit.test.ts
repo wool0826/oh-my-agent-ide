@@ -64,6 +64,11 @@ test('memoryEdit: replaces puts the new entry where the old one was, and keeps C
 test('memoryEdit: a save that says what an entry says is a repeat; a related one is only near', () => {
   assert.match(sameEntry(FILE, 'Write the reports in Korean') ?? '', /Korean/);
   assert.equal(sameEntry(FILE, 'Write commit messages in English'), null);
+  // A bot's records differ in numbers the word check leaves out: only the same text repeats there.
+  const runs = '- Released 0.7.0 on 2026-12-01. _(2026-12-01)_\n';
+  assert.notEqual(sameEntry(runs, 'Released 0.8.0 on 2026-12-08.'), null);
+  assert.equal(sameEntry(runs, 'Released 0.8.0 on 2026-12-08.', true), null);
+  assert.notEqual(sameEntry(runs, 'Released 0.7.0 on 2026-12-01.', true), null);
   assert.match(nearEntry(FILE, 'Merge a PR once its CI checks are green and the review is done') ?? '', /Merge a PR/);
   // A repeat is not "near": the card would then offer to replace an entry with itself.
   assert.equal(nearEntry(FILE, 'Write reports in Korean.'), null);
