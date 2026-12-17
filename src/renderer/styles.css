@@ -150,10 +150,10 @@ button { font: inherit; }
 .disc { flex: none; width: var(--control-sm); height: var(--control-sm); margin: -3px calc(-1 * var(--space-4)) -3px 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-tertiary); display: grid; place-items: center; cursor: pointer; }
 .disc:hover { background: var(--surface-pressed); color: var(--text-primary); }
 .disc:focus-visible { outline: var(--focus-outline); outline-offset: 0; }
-/* Chevrons (I13): one height (--icon-chev), the width from the shape, turned with `rotate`; .chev-v points down, up when open. */
-.chev-v { width: auto; height: var(--icon-chev); rotate: 90deg; transition: rotate var(--dur-fast) var(--ease-standard); }
+/* Chevrons (I13): one square size (--icon-chev; a `<use>` svg has no shape ratio of its own), turned with `rotate`; .chev-v points down, up when open. */
+.chev-v { width: var(--icon-chev); height: var(--icon-chev); rotate: 90deg; transition: rotate var(--dur-fast) var(--ease-standard); }
 .chev-v.up { rotate: -90deg; }
-.disc svg { width: auto; height: var(--icon-chev); transition: rotate var(--dur-fast) var(--ease-standard); }
+.disc svg { width: var(--icon-chev); height: var(--icon-chev); transition: rotate var(--dur-fast) var(--ease-standard); }
 .disc[aria-expanded="true"] svg { rotate: 90deg; }
 .sub { margin: var(--space-2) 0 var(--space-4) 17px; padding-left: var(--space-8); border-left: 1px solid var(--border-subtle); display: flex; flex-direction: column; }
 .sub .row { padding: var(--space-4) var(--space-8); align-items: flex-start; }
@@ -531,7 +531,7 @@ button.ctx .pill { margin-left: var(--space-2); }
 .event.self:hover { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-card); }
 .event.self:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 .event.self > span { flex: 1; min-width: 0; }
-.event.self .chev { width: auto; height: var(--icon-chev); flex: none; align-self: center; color: var(--text-tertiary); }
+.event.self .chev { width: var(--icon-chev); height: var(--icon-chev); flex: none; align-self: center; color: var(--text-tertiary); }
 .event.err { color: var(--danger-text); }
 .event.mine b { color: var(--text-primary); }
 .attach { align-self: flex-start; width: min(560px, 78%); background: var(--surface-card); -webkit-backdrop-filter: var(--blur-panel); backdrop-filter: var(--blur-panel); box-shadow: var(--rim); border-radius: var(--radius-xl); display: flex; flex-direction: column; }
@@ -573,7 +573,7 @@ button.ctx .pill { margin-left: var(--space-2); }
 .hand-h b { flex: none; color: var(--text-primary); font-weight: 600; }
 .hand-h .sym { flex: none; font-size: var(--fs-body); }
 .hand-h > span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hand-h .chev { flex: none; width: auto; height: var(--icon-chev); color: var(--text-tertiary); transition: rotate var(--dur-fast) var(--ease-standard); }
+.hand-h .chev { flex: none; width: var(--icon-chev); height: var(--icon-chev); color: var(--text-tertiary); transition: rotate var(--dur-fast) var(--ease-standard); }
 .hand.open .hand-h .chev { rotate: 90deg; }
 .hand-rows { display: flex; flex-direction: column; }
 .hrow { display: flex; align-items: center; gap: var(--space-8); width: 100%; padding: var(--space-4) var(--space-8); border: 0; border-radius: var(--radius-md); background: none; font: inherit; color: inherit; text-align: left; min-width: 0; }
@@ -602,7 +602,7 @@ button.hrow:focus-visible { outline: var(--focus-outline); outline-offset: -2px;
 .evs-at { flex: none; font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 .evs-n { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-10); overflow: hidden; }
 .evn { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--fs-caption2); font-weight: 600; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.evs-h .chev { flex: none; width: auto; height: var(--icon-chev); color: var(--text-tertiary); transition: rotate var(--dur-fast) var(--ease-standard); }
+.evs-h .chev { flex: none; width: var(--icon-chev); height: var(--icon-chev); color: var(--text-tertiary); transition: rotate var(--dur-fast) var(--ease-standard); }
 .evs.open .evs-h .chev { rotate: 90deg; }
 .evs-rows { display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-4); }
 .evrow { display: flex; align-items: center; gap: var(--space-8); min-width: 0; min-height: calc(var(--space-24) + var(--space-6)); padding: var(--space-2) var(--space-8); border-radius: var(--radius-md); font-size: var(--fs-caption); color: var(--text-secondary); }
@@ -1052,7 +1052,7 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .dec .pb-st .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .dec .pb-rows > li.on .pb-st .t { white-space: normal; overflow-wrap: anywhere; word-break: keep-all; font-weight: 600; }
 .dec .pb-st .r { display: flex; gap: var(--space-8); color: var(--text-tertiary); font-size: var(--fs-caption2); white-space: nowrap; }
-.dec .pb-st .chev { width: auto; height: var(--icon-chev); color: var(--text-tertiary); transition: rotate var(--dur-fast) var(--ease-out); }
+.dec .pb-st .chev { width: var(--icon-chev); height: var(--icon-chev); color: var(--text-tertiary); transition: rotate var(--dur-fast) var(--ease-out); }
 .dec .pb-st[aria-expanded="true"] .chev { rotate: 90deg; }
 .dec .pb-det { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-4) var(--space-10); padding: 0 var(--space-10) var(--space-8) calc(var(--icon-lg) + var(--space-8) + var(--space-10)); font-size: var(--fs-caption); line-height: var(--lh-ui); }
 .dec .pb-det[hidden] { display: none; }
@@ -1871,7 +1871,7 @@ kbd { font: inherit; font-size: var(--fs-caption2); font-weight: 600; padding: 0
 .osplit > button { display: inline-flex; align-items: center; gap: var(--space-6); height: 100%; border: 0; background: none; color: var(--text-primary); font: inherit; font-size: var(--fs-caption); font-weight: 500; cursor: pointer; }
 .osplit > .osplit-main { padding: 0 var(--space-10) 0 var(--space-6); border-radius: var(--radius-full) 0 0 var(--radius-full); }
 .osplit > .osplit-more { padding: 0 var(--space-8) 0 var(--space-6); border-left: 1px solid var(--border-subtle); border-radius: 0 var(--radius-full) var(--radius-full) 0; color: var(--text-secondary); }
-.osplit-more svg { width: auto; height: var(--icon-chev); rotate: 90deg; }
+.osplit-more svg { width: var(--icon-chev); height: var(--icon-chev); rotate: 90deg; }
 .osplit > button:hover, .osplit-more[aria-expanded="true"] { background: var(--surface-hover); }
 .osplit > button:focus-visible { outline: var(--focus-outline); outline-offset: 0; }
 @media (max-width: 1000px) { .osplit-l { display: none; } .osplit > .osplit-main { padding-right: var(--space-6); } }
@@ -1941,7 +1941,7 @@ b.minus { color: var(--diff-del-text); font-weight: 600; }
 .df-h { display: flex; align-items: center; gap: var(--space-8); min-height: var(--control-h, 34px); padding: 0 var(--space-8) 0 var(--space-12); font-size: var(--fs-caption); }
 .df-t { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: var(--space-8); padding: 0; border: 0; background: none; color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; }
 .df-t:focus-visible { outline: var(--focus-outline); outline-offset: -2px; }
-.df-h .chev { flex: none; width: auto; height: var(--icon-chev); color: var(--text-tertiary); transition: rotate var(--dur-fast) var(--ease-standard); }
+.df-h .chev { flex: none; width: var(--icon-chev); height: var(--icon-chev); color: var(--text-tertiary); transition: rotate var(--dur-fast) var(--ease-standard); }
 .df.open .df-h .chev { rotate: 90deg; }
 .df-h .st { flex: none; width: 16px; height: 16px; border-radius: var(--radius-xs); display: grid; place-items: center; font-size: var(--fs-badge); font-weight: 600; color: var(--text-secondary); background: var(--neutral-soft); }
 .df-h .st-A { background: var(--success-soft); color: var(--success-text); }
@@ -1991,7 +1991,7 @@ b.minus { color: var(--diff-del-text); font-weight: 600; }
 .inp.mono { font-family: var(--font-mono); font-size: var(--fs-code); }
 .shead .st b { font-size: var(--fs-body); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .shead .st small { font-size: var(--fs-caption2); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-[data-action="close-session"] svg { width: auto; height: var(--icon-chev); }
+[data-action="close-session"] svg { width: var(--icon-chev); height: var(--icon-chev); }
 
 /* worker list filter */
 .wf { display: flex; align-items: center; gap: var(--space-8); }
@@ -2365,7 +2365,7 @@ main.view.entering > :not(.composer):not(.wk-session), .wk-session.entering > :n
 /* The disclosure uses the app's chevron, not the browser's triangle. */
 .sum-ask summary { display: flex; align-items: center; gap: var(--space-6); width: max-content; min-height: var(--control-sm); list-style: none; font-size: var(--fs-caption); color: var(--text-secondary); cursor: pointer; border-radius: var(--radius-xs); }
 .sum-ask summary::-webkit-details-marker { display: none; }
-.sum-ask summary svg { width: auto; height: var(--icon-chev); flex: none; transition: rotate var(--dur-fast) var(--ease-standard); }
+.sum-ask summary svg { width: var(--icon-chev); height: var(--icon-chev); flex: none; transition: rotate var(--dur-fast) var(--ease-standard); }
 .sum-ask[open] summary svg { rotate: 90deg; }
 .sum-ask summary:hover { color: var(--text-primary); }
 .sum-ask summary:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
@@ -3188,7 +3188,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .dock-tools .gap { flex: 1; }
 .dock-tools .sh-cwd { flex: 0 1 auto; }
 #tm-cwd-slot { display: contents; }
-#dock-hide svg { rotate: 90deg; width: auto; height: var(--icon-chev); }
+#dock-hide svg { rotate: 90deg; width: var(--icon-chev); height: var(--icon-chev); }
 .dock > .sq, .dock > .tm { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .dock > :is(.sq, .tm)[hidden] { display: none; }
 /* Resizing: the capsule on the dock's top edge, the same as the sidebars' .rz. Hidden until the pointer is over the
