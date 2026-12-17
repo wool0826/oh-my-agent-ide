@@ -101,7 +101,8 @@ flow('while the guess runs the reason row holds only its pulsing mark, then the 
   assert.equal(await app.evaluate(`getComputedStyle(document.querySelector('${DEC} .kv dd.wait')).display`), 'none');
   await app.click(`${DEC} .src [data-fold="more"]`);
   await app.until(`getComputedStyle(document.querySelector('${DEC} .kv dd.wait')).display !== 'none'`, 'the waiting reason row shown with the details');
-  const wait = await app.evaluate(`const d = document.querySelector('${DEC} .kv dd.wait'); return d && { text: d.textContent, mark: d.querySelector('.guess-mark')?.getAttribute('aria-label'), pulse: d.querySelector('.guess-mark').getAnimations().length > 0 };`);
+  // The pulse is the rule on the mark, not a running animation: under reduced motion (a CI runner) it lasts 0s.
+  const wait = await app.evaluate(`const d = document.querySelector('${DEC} .kv dd.wait'); return d && { text: d.textContent, mark: d.querySelector('.guess-mark')?.getAttribute('aria-label'), pulse: getComputedStyle(d.querySelector('.guess-mark')).animationName === 'pulse' };`);
   assert.deepEqual(wait, { text: '', mark: 'Model guess', pulse: true });
   await app.until(`!!document.querySelector('${DEC} .kv dd.guess:not(.wait)')`, 'the guessed reason');
   await app.click(answer('allow'));
