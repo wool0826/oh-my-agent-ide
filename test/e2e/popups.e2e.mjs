@@ -161,6 +161,17 @@ flow('the chat\'s "/" list and the context meter\'s menu keep the list rules and
     await app.key('Escape', 'Escape', 27);
     await app.until("document.querySelector('#ctxmenu').hidden", 'the context menu closed');
   }
+  // With a decision tray up over the composer, the menu opens over the tray, not on it.
+  await app.size(1280, 800);
+  await app.say(['@fake task - Pick one', '@@fake ask Which side? | Left | Right', '@@fake result Picked.'].join('\n'));
+  await app.until("!!document.querySelector('.dtray.open .dec')", 'the tray', 30_000);
+  // Opened once the tray has grown: the menu is placed from where the tray is then.
+  await look(app, []);
+  await app.click('#chat-ctx');
+  await app.until("!document.querySelector('#ctxmenu').hidden", 'the context menu over the tray');
+  const o = await look(app, ['#ctxmenu', '#chat-tray']);
+  assert.equal(Math.round(o['#chat-tray'].top - o['#ctxmenu'].bottom), 8, 'the context menu 8px over the tray');
+  inside(o, '#ctxmenu', 'the context menu over the tray');
 });
 
 flow('the tooltip and the decision tray have room around their text (T-0417)', { repos: ['web-app'] }, async (app) => {
