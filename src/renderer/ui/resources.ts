@@ -4,6 +4,8 @@
 // flickers. A place's markup is drawn anew only when what it lists changes (the groups, a group opened).
 import { $, S, esc, ic, ide, patchInto, sym, t, ui, worker, workerTask } from './core';
 import { hovIn, hovOut } from './tip';
+import { workerIcon } from './sidebar';
+import { workerState } from '../../shared/workerState';
 import { ubtn, watchPop } from './popup';
 import { dropPlace } from '../../shared/tip';
 import {
@@ -47,7 +49,17 @@ function groupSub(g: ResGroup): string {
   const w = worker(g.id);
   return (w && (workerTask(w)?.title ?? w.title)) || t('res.nProcs', { n: g.n });
 }
-const glyph = (g: Pick<ResGroup, 'kind'>) => (g.kind === 'worker' ? ic('run') : `<span class="ic rr-ic" aria-hidden="true">${sym(g.kind === 'dispatcher' ? 's-chat' : g.kind === 'codex' ? 's-cpu' : 's-pulse')}</span>`);
+/** A Worker's state as the sidebar draws it (shared/workerState.ts): the spinning ring only while it works (T-0405). */
+const groupState = (g: Pick<ResGroup, 'id' | 'kind'>) => {
+  if (g.kind !== 'worker') return '';
+  const w = worker(g.id);
+  return w ? workerState(w, workerTask(w)) : 'idle';
+};
+const glyph = (g: Pick<ResGroup, 'id' | 'kind'>) => {
+  if (g.kind !== 'worker') return `<span class="ic rr-ic" aria-hidden="true">${sym(g.kind === 'dispatcher' ? 's-chat' : g.kind === 'codex' ? 's-cpu' : 's-pulse')}</span>`;
+  const w = worker(g.id);
+  return w ? workerIcon(w) : ic('idle');
+};
 
 /** The groups' trend lines share one scale (a tenth at least), so a busy Worker stands out from the quiet ones. */
 function groupMax(range: ResRange): number {
@@ -147,7 +159,8 @@ function groupRow(g: ResGroup): string {
     : `<div class="rr">${inner}</div>`;
 }
 
-const groupsKey = (s: ResSample | undefined) => (s ? s.groups.map((g) => `${g.id}:${g.kind}`).join() : '');
+/** What a place lists: the groups, and each Worker's state, so its glyph follows a Worker that starts or stops. */
+const groupsKey = (s: ResSample | undefined) => (s ? s.groups.map((g) => `${g.id}:${g.kind}:${groupState(g)}`).join() : '');
 
 // ---------- the chip ----------
 

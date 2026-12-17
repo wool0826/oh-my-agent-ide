@@ -221,9 +221,13 @@ class Resources {
 
   private fakeKey = '';
 
-  /** The groups a fake reading has: the IDE, the Dispatcher and each Worker with a task running. */
+  /**
+   * The groups a fake reading has: the IDE, the Dispatcher and each Worker (not archived) that has started a task. Its
+   * session stays open after the task, as for real, so it keeps its group.
+   */
   private fakeIds(): string[] {
-    const ws = new Set(store.data.tasks.filter((x) => x.status === 'running' && x.workerId).map((x) => x.workerId!));
+    const live = new Set(store.data.workers.filter((w) => w.status !== 'archived').map((w) => w.id));
+    const ws = new Set(store.data.tasks.filter((x) => x.workerId && live.has(x.workerId) && x.status !== 'queued' && x.status !== 'blocked').map((x) => x.workerId!));
     return [IDE, DISPATCHER, ...[...ws].sort()];
   }
 

@@ -97,6 +97,31 @@ flow('the Monitor view shows the figures, the chart and the groups, opens a grou
   await app.until("!document.querySelector('.view[data-view=\"worker\"]').hidden", 'the Worker view');
 });
 
+// T-0405: a Worker's ring spins only while it works; its group stays listed after its task, with a still glyph.
+const SPIN = (where, id) => `return [...document.querySelectorAll('${where} [data-id="${id}"] .ic')].map((i) => [i.className, i.querySelector('svg').getAnimations().length > 0]);`;
+flow('a Worker\'s ring in the popover and the Monitor spins only while it works', { repos: ['web-app'], settings: { maxWorkers: 2 } }, async (app) => {
+  await app.say('One task.\n@fake task web-app Write the notes\n@@fake result Wrote the notes.');
+  await app.until("window.ide.call('state').then((s) => s.tasks.length === 1 && s.tasks[0].status === 'done' && s.workers.every((w) => w.status !== 'running'))", 'the task done, no Worker running');
+  await app.click('#res-btn');
+  await app.until("document.querySelector('#res-pop .rr[data-id=\"W-01\"]')", 'the idle Worker\'s row');
+  assert.deepEqual(await app.evaluate(SPIN('#res-pop', 'W-01')), [['ic k-idle', false]], 'popover: no running ring with no Worker running');
+  await app.click('#res-pop [data-action="res-monitor"]');
+  await app.until("!document.getElementById('mon-main').hidden && document.querySelector('#mon-main tbody[data-id=\"W-01\"]')", 'the Monitor with the idle Worker');
+  assert.deepEqual(await app.evaluate(SPIN('#mon-main', 'W-01')), [['ic k-idle', false]], 'Monitor: no running ring with no Worker running');
+  assert.equal(await app.evaluate("return document.querySelectorAll('#mon-main .k-run, #res-btn .k-run').length;"), 0);
+
+  // One Worker works: its ring spins, the idle one's stays still.
+  await app.say('@fake task web-app Bump the date library\n@@fake steps Update | Test\n@@fake step 1\n@@fake silent');
+  await app.until("window.ide.call('state').then((s) => s.tasks.some((x) => x.status === 'running'))", 'a task running');
+  const busy = await app.evaluate("return window.ide.call('state').then((s) => s.tasks.find((x) => x.status === 'running').workerId);");
+  await app.until(`document.querySelector('#mon-main tbody[data-id="${busy}"] .k-run')`, 'the working Worker\'s ring');
+  assert.deepEqual(await app.evaluate(SPIN('#mon-main', busy)), [['ic k-run', true]], 'Monitor: the working Worker\'s ring spins');
+  if (busy !== 'W-01') assert.deepEqual(await app.evaluate(SPIN('#mon-main', 'W-01')), [['ic k-idle', false]]);
+  await app.click('#res-btn');
+  await app.until(`document.querySelector('#res-pop .rr[data-id="${busy}"] .k-run')`, 'the popover with the working Worker');
+  assert.deepEqual(await app.evaluate(SPIN('#res-pop', busy)), [['ic k-run', true]], 'popover: the working Worker\'s ring spins');
+});
+
 flow('a real reading counts this computer and the IDE\'s own processes', {}, async (app) => {
   const p = await app.evaluate("return await window.ide.call('e2e:resReal');");
   assert.ok(p.sample.cpu >= 0 && p.sample.cpu <= 100, `CPU ${p.sample.cpu}`);
