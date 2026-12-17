@@ -60,7 +60,7 @@ export const scale = {
     // toolbar-h is the top strip across the window: as tall as the window's own buttons over it (STRIP_H in src/shared/theme.ts).
     'sidebar-w': '236px', 'inspector-w': '344px', 'toolbar-h': '56px', 'panel-inset': '8px', 'settings-nav-w': '240px', 'settings-max': '680px',
   },
-  dur: { instant: '80ms', fast: '120ms', base: '180ms', slow: '300ms', glide: '460ms', spin: '1000ms', attention: '1100ms' },
+  dur: { instant: '80ms', fast: '120ms', base: '180ms', slow: '300ms', glide: '460ms', spin: '1000ms', attention: '1100ms', hold: '1500ms' },
   ease: {
     standard: 'cubic-bezier(.2, 0, 0, 1)',
     out: 'cubic-bezier(0, 0, .2, 1)',

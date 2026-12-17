@@ -5,10 +5,10 @@
 import { TRAY_MIN, trayDrag, trayGap, trayKey, trayMax, traySizeOf, trayPhase, type TrayPhase, type TraySize } from '../../shared/decisionTray';
 import { endTop, following } from '../../shared/trayRoom';
 import { $, esc, placeToasts, scrollQuietly, sym, t, threadView } from './core';
+import { still } from './motion';
 
 const phases = new WeakMap<HTMLElement, TrayPhase>();
 const timers = new WeakMap<HTMLElement, number>();
-const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Folding ends here: the tray is emptied and leaves the layout. */
 function close(el: HTMLElement) {

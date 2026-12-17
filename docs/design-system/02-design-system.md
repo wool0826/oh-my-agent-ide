@@ -31,7 +31,7 @@ component    in components.css, built only from the two layers above
 
 - **Themes**: `<html data-theme="dark | light | system">`. Dark is the default (`:root`). `system` follows `prefers-color-scheme`. A theme attribute on any subtree re-themes that subtree (derived values such as `--accent-fill` are declared inside each theme block).
 - **Reduce transparency**: `prefers-reduced-transparency: reduce` or `data-transparency="reduced"` swaps every glass role for its `*-solid` partner and turns blur, wash and sheen off.
-- **Reduce motion**: `prefers-reduced-motion: reduce` or `data-motion="reduced"` sets all durations to 0; components also stop looping animations (spin, pulse, typing dots).
+- **Reduce motion**: `prefers-reduced-motion: reduce` sets every motion duration to 0, `--dur-spin` and `--dur-attention` included, so spins, pulses and typing dots stop with no rule of their own. `--dur-hold` (how long a "copied" mark stays) is a wait, not a motion, and stays. Every transition and animation takes a `--dur-*` and an `--ease-*` token (`linear` for a spin or shimmer); `test/motion.test.ts` fails on a literal or a missing easing.
 - **Text size**: `--ui-font-size` (default 13px) drives `--px`; every type token is `calc(N * var(--px))`, as today.
 - **The app's copy**: `src/renderer/tokens.css` is `tokens/tokens.css` under a header comment, with nothing added (a unit test compares them). Every token the app uses is in `source/tokens.mjs`, including the names only the app needs (`--pr-*`, `--avatar-*`, `--on-accent-*`). To change a token: edit `source/tokens.mjs`, run `node source/build.mjs`, copy the file again.
 

@@ -4,6 +4,7 @@
 // only gives a little and comes back.
 
 import { WHEEL_IDLE, WHEEL_SETTLE, swipeClears, swipeIntent, swipeResist, wheelRelease, wheelShown, wheelStart, wheelStep, type WheelRelease, type WheelSwipe } from '../../shared/swipe';
+import { ease, ms, still } from './motion';
 
 /** Rows the swipe handles: results and auto-answers are cleared; decisions and away rows only resist. */
 const ROW = '.ins-list :is([data-nav^="res:"], [data-nav^="aa:"], [data-nav^="inbox:"], [data-nav^="away:"])';
@@ -11,7 +12,6 @@ const CLEARS = /^(res|aa):/;
 /** A press on a control inside the row is the control's, never a swipe. */
 const OWN = 'button, a, input, textarea, select, label, [contenteditable], .fix';
 
-const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** Rows a drag or a touchpad swipe holds: the other one leaves them alone. */
 const held = new WeakSet<HTMLElement>();
 
@@ -127,7 +127,9 @@ function swipe(row: HTMLElement, clear: (nav: string) => Promise<unknown>): Swip
     const x = clears ? dx : swipeResist(dx);
     row.style.transform = x ? `translateX(${x}px)` : '';
     if (!under) return;
-    under.style.width = `${Math.min(Math.abs(dx), w)}px`;
+    // The red side is as wide as the row and shows as much as the row moved off it: a clip, not a width (A4).
+    const hide = `calc(100% - ${Math.min(Math.abs(dx), w)}px)`;
+    under.style.clipPath = dx < 0 ? `inset(0 0 0 ${hide})` : `inset(0 ${hide} 0 0)`;
     under.classList.toggle('right', dx < 0);
     under.classList.toggle('armed', swipeClears(dx, 0, w));
   };
@@ -162,21 +164,21 @@ function swipe(row: HTMLElement, clear: (nav: string) => Promise<unknown>): Swip
    * window) or the user wants less motion.
    */
   const glide = (dur: string, set: () => void, then: () => void) => {
-    const from = [row, under].map((el) => { if (!el) return null; const cs = getComputedStyle(el); return { el, t: el.style.transform, w: cs.width, h: cs.height, pt: cs.paddingTop, pb: cs.paddingBottom }; });
+    const from = [row, under].map((el) => { if (!el) return null; const cs = getComputedStyle(el); return { el, t: el.style.transform, c: cs.clipPath, h: cs.height, pt: cs.paddingTop, pb: cs.paddingBottom }; });
     set();
     // A window no one sees draws no frames and slows its timers: the animation would hold the row for nothing.
-    if (still() || document.hidden) return then();
-    const ms = parseFloat(getComputedStyle(row).getPropertyValue(dur)) || 180;
-    const ease = getComputedStyle(row).getPropertyValue('--ease-out').trim() || 'ease-out';
+    const d = ms(dur);
+    if (!d || still() || document.hidden) return then();
+    const easing = ease('--ease-out');
     const runs = from.flatMap((f) => {
       if (!f) return [];
       const to = getComputedStyle(f.el);
-      return [f.el.animate([{ transform: f.t || 'none', width: f.w, height: f.h, paddingTop: f.pt, paddingBottom: f.pb }, { transform: f.el.style.transform || 'none', width: to.width, height: to.height, paddingTop: to.paddingTop, paddingBottom: to.paddingBottom }], { duration: ms, easing: ease })];
+      return [f.el.animate([{ transform: f.t || 'none', clipPath: f.c, height: f.h, paddingTop: f.pt, paddingBottom: f.pb }, { transform: f.el.style.transform || 'none', clipPath: to.clipPath, height: to.height, paddingTop: to.paddingTop, paddingBottom: to.paddingBottom }], { duration: d, easing })];
     });
     let done = false;
     const go = () => { if (done) return; done = true; runs.forEach((a) => a.cancel()); then(); };
     void Promise.all(runs.map((a) => a.finished)).then(go, go);
-    setTimeout(go, ms + 100);
+    setTimeout(go, d + 100);
   };
 
   const finish = () => {

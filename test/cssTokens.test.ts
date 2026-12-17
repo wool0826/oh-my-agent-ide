@@ -114,3 +114,11 @@ test('css tokens: the check catches literals', () => {
   ]);
   assert.deepEqual(found, ['color', 'margin', 'border-radius', 'font-size', 'background']);
 });
+
+// X7 (T-0384): --text-disabled is below 4.5:1 on purpose, so it may colour the text of a disabled control only.
+test('css tokens: the disabled text colour is only for disabled controls', () => {
+  const misused = files.flatMap(declarations)
+    .filter((d) => d.property === 'color' && d.value.includes('--text-disabled') && !/:disabled|\[disabled\]|\[aria-disabled/.test(d.selector))
+    .map((d) => `${d.file}:${d.line} ${d.selector}`);
+  assert.deepEqual(misused, []);
+});

@@ -387,7 +387,15 @@ export function settingsHtml() {
   const methods: Opt[] = [{ value: 'token', label: t('acc.methodToken') }, ...(hasLogin ? [] : [{ value: 'login', label: t('acc.methodLogin') }]), ...(hasChatgpt ? [] : [{ value: 'chatgpt', label: t('acc.methodChatgpt') }])];
   if (!methods.some((m) => m.value === ui.accKind)) ui.accKind = 'token';
   const pane = (id: Pane, body: string) => `<section class="pane" data-pane="${id}"${ui.pane === id ? '' : ' hidden'}><h2>${t(PANES.find((p) => p.id === id)!.key)}</h2>${body}</section>`;
-  const row = (label: string, forId: string, control: string, cls = '') => `<div class="srow${cls ? ` ${cls}` : ''}"><label class="lbl" for="${forId}">${label}</label>${control}</div>`;
+  // A value that is no form control (a path, a status) cannot take a <label>: its label names the row as a group (X5).
+  // `id=` as its own attribute, not the end of data-id; the id itself matched literally.
+  const idAttr = (forId: string) => `(?<![\\w-])id="${forId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`;
+  const labelable = (forId: string, control: string) => new RegExp(`<(?:input|textarea|select|button)\\b[^>]*${idAttr(forId)}`).test(control);
+  // A custom control with a role (a radio group, a list box) takes the label as its own name as well.
+  const named = (forId: string, control: string) => control.replace(new RegExp(`(<[a-z]+\\b(?=[^>]*${idAttr(forId)})(?=[^>]*(?<![\\w-])role=")(?![^>]*\\baria-label))`), `$1 aria-labelledby="${forId}-l"`);
+  const row = (label: string, forId: string, control: string, cls = '') => !labelable(forId, control)
+    ? `<div class="srow${cls ? ` ${cls}` : ''}" role="group" aria-labelledby="${forId}-l"><span class="lbl" id="${forId}-l">${label}</span>${named(forId, control)}</div>`
+    : `<div class="srow${cls ? ` ${cls}` : ''}"><label class="lbl" for="${forId}">${label}</label>${control}</div>`;
   // A row's own action as an icon (T-0397); its label is the tooltip and the name.
   const iconBtn = (action: string, glyph: string, label: string) =>
     `<button type="button" class="btn btn-icon btn-lg" data-action="${action}" aria-label="${esc(label)}" data-tip="${esc(label)}">${sym(glyph)}</button>`;

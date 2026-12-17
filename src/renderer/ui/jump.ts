@@ -6,13 +6,11 @@
 import { afterDraw, afterScroll, badge, type Unread } from '../../shared/jump';
 import { following } from '../../shared/trayRoom';
 import { t, threadView } from './core';
-import { ms } from './sidebar';
+import { scrollMotion } from './motion';
 
 const unread = new WeakMap<HTMLElement, Unread>();
 const boxes = new WeakMap<HTMLElement, HTMLElement>();
 
-/** Reduced motion, from the system or Settings (durations are 0 then): no smooth scroll. */
-const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches || !ms('--dur-base');
 
 function boxOf(th: HTMLElement) {
   let box = boxes.get(th);
@@ -24,7 +22,7 @@ function boxOf(th: HTMLElement) {
   box.hidden = true;
   box.innerHTML = '<button type="button" class="jump-btn"><svg class="sym" aria-hidden="true"><use href="#s-up"/></svg><b class="count" aria-hidden="true"></b></button>';
   box.querySelector('button')!.addEventListener('click', () => {
-    th.scrollTo({ top: th.scrollHeight, behavior: still() ? 'auto' : 'smooth' });
+    th.scrollTo({ top: th.scrollHeight, behavior: scrollMotion() });
     set(th, { ...(unread.get(th) ?? { who: '', n: 0 }), n: 0 });
   });
   th.addEventListener('scroll', () => { const u = unread.get(th); if (u) set(th, afterScroll(u, following(threadView(th)))); }, { passive: true });
