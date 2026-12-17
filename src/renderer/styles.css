@@ -2800,12 +2800,13 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .bsteps > :first-child { margin-top: 0; }
 .bacts { position: absolute; top: var(--space-4); right: var(--space-4); display: none; gap: var(--space-2); border-radius: var(--radius-md); background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-card); }
 .bcard:is(:hover, :focus-within) .bacts, .bacts:has([aria-expanded="true"]) { display: flex; }
-/* While its buttons show, the title's first lines give way to them instead of running under them (T-0396, audit L8). */
+/* The title's first lines keep room for the buttons, shown or not, so they never run under them (T-0396, audit L8)
+   and the card keeps its height when the pointer comes and goes (T-0401). */
 .bcard:has(.bacts > :nth-child(1)) { --bacts-n: 1; }
 .bcard:has(.bacts > :nth-child(2)) { --bacts-n: 2; }
 .bcard:has(.bacts > :nth-child(3)) { --bacts-n: 3; }
 .bcard:has(.bacts > :nth-child(4)) { --bacts-n: 4; }
-.bcard:is(:hover, :focus-within, :has(.bacts [aria-expanded="true"])) .bmain > b::before { content: ''; float: right; width: calc(var(--bacts-n, 0) * (var(--control-sm) + var(--space-2))); height: var(--control-sm); }
+.bcard:has(.bacts > *) .bmain > b::before { content: ''; float: right; width: calc(var(--bacts-n, 0) * (var(--control-sm) + var(--space-2))); height: calc(var(--space-4) + var(--control-sm) - var(--space-8)); }
 .bempty { padding: var(--space-12) var(--space-4); text-align: center; color: var(--text-tertiary); font-size: var(--fs-caption2); }
 .board-tabs { display: none; }
 @media (max-width: 900px) {

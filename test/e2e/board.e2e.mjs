@@ -67,6 +67,45 @@ flow('a done card runs its task again at the back of the queue', { settings: { m
   await app.until("document.querySelector('#views [data-v=\"chat\"]').getAttribute('aria-selected') === 'true' && !document.querySelector('#chat-reply').hidden", 'the chat with the rerun chip');
 });
 
+flow('a card and a sidebar Worker row keep their size while the pointer comes and goes (T-0401)', { settings: { maxWorkers: 1 } }, async (app) => {
+  await app.say('@fake task - Write the release notes\n@@fake result Wrote the release notes.');
+  await app.until("window.ide.call('state').then((s) => s.tasks.some((x) => x.status === 'done'))", 'the task done');
+  // The permission holds the only slot, so the next one waits in the queue: a Worker row and a queue row.
+  await app.say('@fake task - Install the deps\n@@fake permission npm install\n@@fake result Installed.\n@fake task - Fix the login\n@@fake result Fixed.');
+  await app.until("window.ide.call('state').then((s) => s.tasks.some((x) => x.status === 'queued'))", 'a task queued');
+
+  // The sidebar's rows with buttons (a Worker's Stop and Open, a queued task's menu) show them on hover in their own height.
+  const rows = "#side .row:has(> .row-acts > *)";
+  await app.until(`document.querySelectorAll(${JSON.stringify(rows)}).length >= 2`, 'sidebar rows with buttons');
+  await app.evaluate('document.activeElement?.blur(); return 1;');
+  const n = await app.evaluate(`return document.querySelectorAll(${JSON.stringify(rows)}).length;`);
+  for (let i = 0; i < n; i++) {
+    const row = `document.querySelectorAll(${JSON.stringify(rows)})[${i}]`;
+    await app.hover('#views');
+    const out = await app.evaluate(`return ${row}.getBoundingClientRect().height;`);
+    const p = await app.evaluate(`const r = ${row}.getBoundingClientRect(); return { x: r.left + r.width / 3, y: r.top + r.height / 2 };`);
+    await app.hover(p);
+    assert.equal(await app.evaluate(`return getComputedStyle(${row}.querySelector('.row-acts')).display;`), 'flex', `row ${i}: its buttons show on hover`);
+    assert.equal(await app.evaluate(`return ${row}.getBoundingClientRect().height;`), out, `row ${i}: the sidebar row keeps its height on hover`);
+  }
+
+  await app.click('#views [data-v="board"]');
+  await app.until(`${count('done')} === 1`, 'the done card');
+  const card = '#board-main .bcol[data-col="done"] .bcard';
+  await app.evaluate('document.activeElement?.blur(); return 1;');
+  // Titles of every length: one whose line just fits would wrap if the buttons took their room only on hover.
+  const sizes = `const c = document.querySelector('${card}'); const b = c.querySelector('.bmain > b'); const out = [];
+    for (let n = 8; n <= 120; n += 2) { b.textContent = 'Write the release notes for the next version of the app'.repeat(3).slice(0, n); const r = c.getBoundingClientRect(); out.push(r.width + 'x' + r.height); }
+    return out;`;
+  await app.hover('#board-main .bcol[data-col="ask"] .bcol-h');
+  const out = await app.evaluate(sizes);
+  await app.hover(card);
+  assert.equal(await app.evaluate(`return getComputedStyle(document.querySelector('${card} .bacts')).display;`), 'flex', 'the card buttons show on hover');
+  assert.deepEqual(await app.evaluate(sizes), out, 'each title length keeps the card size on hover');
+  await app.hover('#board-main .bcol[data-col="ask"] .bcol-h');
+  assert.deepEqual(await app.evaluate(sizes), out, 'and after the pointer leaves');
+});
+
 flow('a narrow window shows one column under its tabs, and the arrows on the tabs choose another', { settings: { maxWorkers: 1 } }, async (app) => {
   await app.say('@fake task - Write the release notes\n@@fake result Wrote the release notes.');
   await app.until("window.ide.call('state').then((s) => s.tasks.some((x) => x.status === 'done'))", 'the first task done');
