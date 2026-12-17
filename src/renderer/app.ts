@@ -2086,7 +2086,7 @@ export function init() {
     const again = ui.reply.chat?.rerun;
     if (again) return rerun(again.of, again.mode, withMentions(text, mentions), files);
     // The open screen is one of the likely targets of a short request (T-0423).
-    const r = await tryCall('chat:send', withMentions(replyText('chat', text), mentions), files, ui.reply.chat?.task ?? null, chatPreset(), { view: ui.view, worker: ui.wSel, repo: ui.repoSel });
+    const r = await tryCall('chat:send', withMentions(replyText('chat', text), mentions), files, ui.reply.chat?.task ?? null, chatPreset(), { view: ui.view, worker: ui.wOpen ? ui.wSel : null, repo: ui.repoSel });
     // The chips went with it.
     if (r.ok) setPreset(null);
     return r.ok ? null : r.error;

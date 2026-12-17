@@ -2,6 +2,7 @@
 // shipped, not every screen; "worker 사이드바에 안 보여" meant running Workers missing, not a new section. The Dispatcher
 // hears the likely targets under such a message, pins one on create_task's scope, and the chat shows it in one line.
 
+import { VIEWS } from './history';
 import { splitMentions } from './mentions';
 import { parseReply } from './reply';
 import type { Task } from './types';
@@ -26,13 +27,12 @@ const IMAGE = /\.(png|jpe?g|gif|webp|bmp)$/i;
 // Words that point at something instead of naming it, in English and Korean.
 const POINTING = /\b(this|these|after|again|same|the new( one)?|just now)\b|이거|이것|이건|이게|저거|저것|그거|그것|그게|여기|거기|저기|방금|아까|새로|새 거|이후|후에|위에|아래에/i;
 
-const VIEWS = new Set(['chat', 'worker', 'bots', 'repo', 'memory', 'board', 'monitor']);
 
 /** A screen sent from the window: a known view and short ids only. */
 export function cleanScreen(raw: unknown): OpenScreen | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
-  if (typeof r.view !== 'string' || !VIEWS.has(r.view)) return null;
+  if (typeof r.view !== 'string' || !(VIEWS as readonly string[]).includes(r.view)) return null;
   const id = (v: unknown) => (typeof v === 'string' && v.length <= 100 ? v : null);
   return { view: r.view, worker: id(r.worker), repo: id(r.repo) };
 }
@@ -59,6 +59,8 @@ export function needsScope(text: string, files: readonly string[]): boolean {
 
 const open = (s: Task['status']) => s === 'running' || s === 'waiting' || s === 'queued' || s === 'blocked';
 const finished = (s: Task['status']) => s === 'done' || s === 'pr_open';
+// A task that just failed is a likely target of "again" or "still broken", but it is no result.
+const recentKind = (s: Task['status']) => open(s) || finished(s) || s === 'failed';
 
 function taskLabel(x: ScopeTask): string {
   const who = [x.workerId, x.repo].filter(Boolean).join(', ');
@@ -71,12 +73,16 @@ function screenLabel(s: OpenScreen): string {
   return `the ${s.view} view`;
 }
 
-/** The likely targets, most likely first: attached pictures, the last result, other recent tasks, the open screen. */
-export function scopeCandidates(a: { files: readonly string[]; tasks: readonly ScopeTask[]; screen: OpenScreen | null; now: number }): string[] {
+/**
+ * The likely targets, most likely first: the task the message replies to, attached pictures, the last result, other
+ * recent tasks, the open screen.
+ */
+export function scopeCandidates(a: { files: readonly string[]; tasks: readonly ScopeTask[]; screen: OpenScreen | null; now: number; reply?: ScopeTask | null }): string[] {
   const out: string[] = [];
+  if (a.reply) out.push(`replied to: ${taskLabel(a.reply)}`);
   for (const f of a.files) if (IMAGE.test(f)) out.push(`attached picture: ${f}`);
   const at = (x: ScopeTask) => Date.parse(x.finishedAt ?? x.updatedAt) || 0;
-  const recent = a.tasks.filter((x) => (open(x.status) || finished(x.status)) && a.now - at(x) <= RECENT_MS).sort((x, y) => at(y) - at(x));
+  const recent = a.tasks.filter((x) => x !== a.reply && x.id !== a.reply?.id && recentKind(x.status) && a.now - at(x) <= RECENT_MS).sort((x, y) => at(y) - at(x));
   const last = recent.find((x) => finished(x.status) && x.finishedAt);
   if (last) out.push(`last result: ${taskLabel(last)}`);
   for (const x of recent.filter((x) => x !== last).slice(0, MAX_TASKS)) out.push(`recent task: ${taskLabel(x)}`);
@@ -85,7 +91,7 @@ export function scopeCandidates(a: { files: readonly string[]; tasks: readonly S
 }
 
 /** The note the Dispatcher hears under the message; empty when the message needs none or nothing is likely. */
-export function scopeNote(a: { text: string; files: readonly string[]; tasks: readonly ScopeTask[]; screen: OpenScreen | null; now: number }): string {
+export function scopeNote(a: { text: string; files: readonly string[]; tasks: readonly ScopeTask[]; screen: OpenScreen | null; now: number; reply?: ScopeTask | null }): string {
   if (!needsScope(a.text, a.files)) return '';
   const list = scopeCandidates(a);
   return list.length ? `[Request target] Likely targets, most likely first:\n${list.map((x) => `- ${x}`).join('\n')}` : '';
@@ -105,5 +111,5 @@ export function scopeLine(s: TaskScope, label: { target: string; change: string;
 
 /** The scope at the top of the Worker's task prompt. */
 export function scopePrompt(s: TaskScope): string {
-  return `Scope: ${s.target}.${s.change ? ` Change: ${s.change}.` : ''}${s.keep ? ` Leave as it is: ${s.keep}.` : ''} Add or remove screen elements only where the request asks for it.\n\n`;
+  return `Scope: ${s.target}.${s.change ? ` Change: ${s.change}.` : ''}${s.keep ? ` Leave as it is: ${s.keep}.` : ''} Add or remove screen elements only where the request asks for it.`;
 }

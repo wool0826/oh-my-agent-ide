@@ -447,6 +447,16 @@ test('dispatcher: under "[Away]" it decides ordinary choices itself and keeps re
   }
 });
 
+test('dispatcher: a short request gets its target pinned with scope, a card only for two equal targets, no unasked screen elements', () => {
+  for (const p of [systemPrompt(), systemPrompt(true)]) {
+    assert.match(p, /"\[Request target\]" under a short or pointing message/);
+    assert.match(p, /pin it with create_task's scope \(target, what changes, what stays\); go ahead without asking/);
+    assert.match(p, /Only when two or more targets are about equally likely, ask with request_decision/);
+    assert.match(p, /adds or removes screen elements only where the request asks for it/);
+    assert.match(p, /Workers may still make closely related improvements and report them/);
+  }
+});
+
 test('dispatcher: a new screen or a change to its structure goes through a mock-up and the user\'s pick first', () => {
   for (const p of [systemPrompt(), systemPrompt(true)]) {
     assert.match(p, /first create a mock-up task: kind other/);

@@ -23,13 +23,21 @@ test('requestScope: a picture always needs it, a mention never does', () => {
 });
 
 test('requestScope: candidates are the picture, the last result, recent tasks, then the open screen', () => {
-  const tasks = [task('T-1', 'done', 30), task('T-2', 'pr_open', 1, 'Resource chip'), task('T-3', 'running', 0.5), task('T-4', 'failed', 0.2)];
+  const tasks = [task('T-1', 'done', 30), task('T-2', 'pr_open', 1, 'Resource chip'), task('T-3', 'running', 0.5), task('T-4', 'cancelled', 0.2)];
   const list = scopeCandidates({ files: ['C:\\p\\shot.png', 'C:\\p\\notes.txt'], tasks, screen: { view: 'worker', worker: 'W-02' }, now });
   assert.deepEqual(list, [
     'attached picture: C:\\p\\shot.png',
     'last result: T-2 "Resource chip" (pr_open, W-22, oh-my-agent-ide)',
     'recent task: T-3 "T-3" (running, W-22, oh-my-agent-ide)',
     'open screen: the W-02 conversation',
+  ]);
+});
+
+test('requestScope: the task a message replies to comes first, and a task that just failed is a recent one', () => {
+  const tasks = [task('T-1', 'done', 1), task('T-2', 'failed', 0.5), task('T-3', 'cancelled', 0.2)];
+  assert.deepEqual(scopeCandidates({ files: [], tasks, screen: null, now, reply: tasks[0] }), [
+    'replied to: T-1 "T-1" (done, W-22, oh-my-agent-ide)',
+    'recent task: T-2 "T-2" (failed, W-22, oh-my-agent-ide)',
   ]);
 });
 
@@ -50,5 +58,5 @@ test('requestScope: a scope needs a target and reads as one line and a prompt li
   const s = cleanScope({ target: 'Resource chip', change: ' its padding ', keep: 'other screens' })!;
   assert.equal(scopeLine(s, { target: 'Target', change: 'Change', keep: 'Keep' }), 'Target Resource chip · Change its padding · Keep other screens');
   assert.equal(scopeLine({ target: 'A', change: '', keep: '' }, { target: 'Target', change: 'Change', keep: 'Keep' }), 'Target A');
-  assert.match(scopePrompt(s), /^Scope: Resource chip\. Change: its padding\. Leave as it is: other screens\. Add or remove screen elements only where the request asks for it\.\n\n$/);
+  assert.match(scopePrompt(s), /^Scope: Resource chip\. Change: its padding\. Leave as it is: other screens\. Add or remove screen elements only where the request asks for it\.$/);
 });
