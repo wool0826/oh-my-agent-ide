@@ -21,7 +21,8 @@
 
 5. **The Dispatcher releases held tasks with `start_task` only on the user's word.**
    - In a turn the user did not start (Worker news, away or not), `start_task` is refused unless `user_said` quotes the
-     user's earlier instruction (for example "start it once T-0012 merges"). A turn started by a message or a card
+     user's earlier instruction (for example "start it once T-0012 merges"); the main process checks that those words
+     appear in one of the user's chat messages (case and spacing aside), so the model cannot make them up. A turn started by a message or a card
      answer, from the desk or the phone, may release. The prompt tells it to use `hold` when the user says to queue work
      for later and never to release held tasks by itself.
    - Rejected: refusing every release while Away is on, which would also refuse the user's own message from the phone.

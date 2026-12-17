@@ -495,7 +495,7 @@ export function boardTools(d: Dispatcher) {
         user_said: z.string().optional().describe('Only in a turn the user did not start: the user\'s earlier words telling you to start it (e.g. "start T-0012 once T-0011 merges")'),
       }, async (a) => {
         if (!a.task_id && !a.all) return fail('Name a held task in task_id, or pass all: true.');
-        const no = startHeldRefusal(d.autoTurn(), a.user_said, !!store.data.away?.on);
+        const no = startHeldRefusal(d.autoTurn(), a.user_said, !!store.data.away?.on, store.data.chat.filter((c) => c.kind === 'user').map((c) => c.text));
         if (no) return fail(no);
         const go = workers.startHeld(a.all ? 'all' : [a.task_id!], 'dispatcher');
         if (!go.length) {

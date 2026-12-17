@@ -810,6 +810,8 @@ test('in a turn the user did not start, start_task needs the user\'s words; with
     assert.equal(no.error, true);
     assert.match(no.text, /^Not started: held tasks start only on the user's word/);
     assert.equal(x.held, true);
+    assert.equal((await callTool('start_task', { all: true, user_said: 'start it after lunch' })).error, true);
+    store.chat('user', 'Queue it and start it after lunch.');
     const yes = await callTool('start_task', { all: true, user_said: 'start it after lunch' });
     assert.equal(yes.error, false);
     assert.equal(x.held, false);

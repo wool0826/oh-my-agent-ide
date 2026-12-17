@@ -291,9 +291,12 @@ test('queue: start picks the named held tasks or all of them, never one that is 
   assert.deepEqual(heldToStart(tasks, ['T-9']), []);
 });
 
-test('queue: the Dispatcher releases held tasks in a turn of its own only on quoted user words (T-0400)', () => {
+test('queue: the Dispatcher releases held tasks in a turn of its own only on words the user really wrote (T-0400)', () => {
   assert.equal(startHeldRefusal(false, undefined, true), null);
-  assert.equal(startHeldRefusal(true, 'start T-1 once T-0 merges', true), null);
+  const user = ['Queue T-1 for later.', 'Start  T-1 once T-0 merges, thanks'];
+  assert.equal(startHeldRefusal(true, 'start t-1 once T-0 merges', true, user), null);
+  assert.match(startHeldRefusal(true, 'start everything now', true, user) ?? '', /user_said is not in any message of the user/);
+  assert.match(startHeldRefusal(true, 'T-1', true, user) ?? '', /^Not started/);
   assert.match(startHeldRefusal(true, undefined, false) ?? '', /^Not started: held tasks start only on the user's word/);
   assert.match(startHeldRefusal(true, '  ', true) ?? '', /\(they are away\)/);
 });

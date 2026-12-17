@@ -54,12 +54,18 @@ export function heldToStart<T extends Pick<Task, 'id' | 'status'> & Partial<Pick
 /**
  * Why the Dispatcher may not release held tasks now, or null when it may. A turn it started by itself (Worker news,
  * with the user away or not) releases them only on words the user said earlier, quoted in user_said; a turn the user
- * started (a message, a card answer) may.
+ * started (a message, a card answer) may. The quote must be found, word for word (case and spacing aside), in one of
+ * `userTexts`, the user's own messages; a paraphrase or made-up words do not count.
  */
-export function startHeldRefusal(auto: boolean, userSaid: string | undefined, away: boolean): string | null {
-  if (!auto || userSaid?.trim()) return null;
-  return `Not started: held tasks start only on the user's word, and this turn was not started by the user${away ? ' (they are away)' : ''}. If the user already told you to start them (for example "start it once T-0012 merges"), call start_task again with their words in user_said; otherwise leave them held and tell the user they are waiting for their go.`;
+export function startHeldRefusal(auto: boolean, userSaid: string | undefined, away: boolean, userTexts: string[] = []): string | null {
+  if (!auto) return null;
+  const said = squash(userSaid ?? '');
+  if (said.length >= 4 && userTexts.some((x) => squash(x).includes(said))) return null;
+  const why = said ? 'user_said is not in any message of the user; quote their words exactly' : `this turn was not started by the user${away ? ' (they are away)' : ''}`;
+  return `Not started: held tasks start only on the user's word, and ${why}. If the user already told you to start them (for example "start it once T-0012 merges"), call start_task again with their exact words in user_said; otherwise leave them held and tell the user they are waiting for their go.`;
 }
+
+const squash = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
 
 // The queue's one order (11B): the sidebar's queue and the board's waiting column both show it, and the slots are
 // filled in it. Pinned tasks come first; within each group a task the user moved goes by its rank, any other by the
