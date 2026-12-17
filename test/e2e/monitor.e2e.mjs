@@ -40,9 +40,19 @@ flow('the chip and its popover show the readings and take new ones in place', { 
   await app.until("document.getElementById('res-pop').classList.contains('on')", 'the popover again');
   assert.equal(await app.evaluate("const b = document.querySelector('#res-pop [data-action=\"res-monitor\"]'); return b.getAttribute('aria-label') + '|' + b.dataset.tip;"), 'Monitor|Monitor');
   await app.click('#res-pop [data-action="res-monitor"]');
-  await app.until("!document.getElementById('mon-main').hidden && document.querySelector('#views [data-v=\"monitor\"]').getAttribute('aria-selected') === 'true'", 'the Monitor view');
+  await app.until("!document.getElementById('mon-main').hidden", 'the Monitor view');
+  // It has no tab: the first tab keeps the views' Tab stop.
+  assert.equal(await app.evaluate("return [...document.querySelectorAll('#views [role=\"tab\"]')].map((b) => b.tabIndex + (b.getAttribute('aria-selected') === 'true' ? '*' : '')).join();"), '0,-1,-1,-1,-1,-1');
   await app.until("document.getElementById('res-pop').hidden", 'the popover gone');
   assert.equal(await app.evaluate("return document.getElementById('win').classList.contains('mon-on') && document.getElementById('ins-toggle').disabled;"), true, 'no right sidebar on the Monitor');
+
+  // A narrow strip: every tab stays in sight (the chip steps aside if even the icons would not fit), and at full width
+  // the chip is there.
+  await app.click('#views [data-v="chat"]');
+  await app.size(960, 800);
+  await app.until("return (() => { const v = document.querySelector('#views'); const bs = v.querySelectorAll(':scope > button'); return v.classList.contains('icons') && bs[bs.length - 1].getBoundingClientRect().right <= v.getBoundingClientRect().right + 0.5; })()", 'every tab in sight at 960px');
+  await app.size(1440, 800);
+  await app.until("!document.getElementById('res-btn').classList.contains('squeezed') && getComputedStyle(document.getElementById('res-btn')).display !== 'none'", 'the chip at 1440px');
 });
 
 flow('the Monitor view shows the figures, the chart and the groups, opens a group and keeps up in place', { repos: ['web-app'], settings: { maxWorkers: 2 } }, async (app) => {
@@ -52,6 +62,7 @@ flow('the Monitor view shows the figures, the chart and the groups, opens a grou
   await app.until("!document.getElementById('mon-main').hidden && document.querySelectorAll('#mon-main tbody.mgrp').length === 4", 'the Monitor on Ctrl/Cmd+7 with a row a group');
   assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#mon-main .mstat .rch-h > span')].map((s) => s.textContent);"), ['CPU', 'Memory', 'Disk C:', 'Processes']);
   assert.equal(await app.evaluate("return document.querySelector('#mon-main [data-r=\"app-workers\"]').textContent;"), '2 Workers');
+  await app.until("document.querySelector('#mon-main [data-r=\"g-W-02-sub\"]').textContent === 'Bump the date library'", 'a Worker row with its task');
   assert.equal(await app.evaluate("return document.querySelectorAll('#mon-main .stk .ly').length;"), 4, 'a band a group');
   assert.equal(await app.evaluate("return [...document.querySelectorAll('#mon-main .stk .ly')].every((p) => /^M.+Z$/.test(p.getAttribute('d')));"), true);
 

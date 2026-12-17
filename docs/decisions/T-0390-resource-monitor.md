@@ -29,15 +29,16 @@
 4. **Readings every 5 s while the popover or the Monitor shows them, every 15 s while only the chip does, none while
    the window is hidden or minimised.** An hour is kept (`KEEP_MS`).
 5. **The chip takes the warning tone at 90% CPU or memory of the computer.**
-6. **The Monitor is the seventh view (Ctrl/Cmd+7) with no right sidebar, as the board; the left sidebar stays.**
+6. **The Monitor is a view without a tab: the chip's popover button, the command palette and Ctrl/Cmd+7 open it.**
+   - No right sidebar, as on the board; the left sidebar stays.
    - Cards: CPU, memory, drive, processes. A stacked chart of the groups (CPU with the computer's line over it, on an
      axis of 10/25/50/100%; or memory, in whole GB), 5 min or 1 hour. A table of the groups; a group opens to its
-     processes by name; a Worker's row opens it.
-   - The popover's Monitor button leads there. A Worker's row in the popover opens that Worker.
+     processes by name; a Worker's row opens it. A Worker's row in the popover opens that Worker too.
+   - Why no tab: with the chip, a seventh tab did not fit even as icons at 960 px (T-0396's fitting test); the chip
+     is the Monitor's way in, always on the strip.
    - Rejected: a Stop button in the table (stopping a Worker stays where it is today); the mock-up's interval chip in
      the popover foot (the interval follows what is shown).
-7. **The seventh tab relies on T-0396's fitting: the view tabs show icons when their names do not fit the strip.**
-   - Seven tabs and the chip do not fit in words at 1280 px when the Next button or other chips show.
-   - Rejected: a fitting rule of this task's own (`data-fit="clip"`); T-0396 landed first with the same behaviour.
+7. **The chip steps aside only when even the view tabs' icons would not fit beside it (follows T-0396).**
+   - `viewTips` measures the tabs with names, then with icons; still too wide, the chip takes `.squeezed`.
 8. **Fake agents read fixed values (`fakeSample`), the same on every run, so the screens' pictures hold still.**
    `e2e:resNext` takes the next one; `e2e:resReal` takes one real reading of the computer.

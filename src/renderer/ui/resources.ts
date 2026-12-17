@@ -58,7 +58,10 @@ function groupMax(range: ResRange): number {
 
 /** Every value of the last reading, by key: worked out once a reading (or a range, metric or language change). */
 function values(): Vals {
-  return (R.vals ??= computeValues());
+  const v = (R.vals ??= computeValues());
+  // A group's second line follows the app's state (a Worker's task), not the readings: never kept.
+  for (const g of R.last?.sample.groups ?? []) v[`g-${g.id}-sub`] = groupSub(g);
+  return v;
 }
 
 function computeValues(): Vals {
@@ -96,7 +99,6 @@ function computeValues(): Vals {
     v[`g-${g.id}-cpu`] = pctText(g.cpu);
     v[`g-${g.id}-mem`] = bytesText(g.mem);
     v[`g-${g.id}-n`] = String(g.n);
-    v[`g-${g.id}-sub`] = groupSub(g);
     v[`g-${g.id}-s`] = spark(R.ring, '5m', 'cpu', gmax, SW, SH, g.id);
   }
   // The stacked chart: the groups' bands, and for CPU the whole computer's line over them.
@@ -364,6 +366,12 @@ export function initResources() {
 }
 
 /** The language changed: every place is drawn again in it. */
+/** The app's state changed (a Worker's task): the open places write their labels again. */
+export function resStateChanged() {
+  if (R.pop) drawPop();
+  renderMonitor();
+}
+
 export function redrawResources() {
   R.vals = null;
   R.popKey = '';

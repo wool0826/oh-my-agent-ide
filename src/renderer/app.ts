@@ -87,7 +87,7 @@ import { bindSide, closeSide, minimiseSide, openSide, pickSideFolder, pickSideMo
 import { listRootOf, navItem, navItems, noteNav, rove, waitingStop } from './ui/panes';
 import { addDiffNote, archiveWorker, askRepoRemove, confirmCancel, confirmOk, forgetWsTray, olderLog, openCheckpoints, renderCancelDialog, renderComposerDecision, renderConfirmDialog, renderDiff, renderSession, renderWorkerInspector, renderWorkerList } from './ui/workers';
 import { canStop } from '../shared/canStop';
-import { hideResPop, initResources, pickResMetric, pickResRange, redrawResources, renderMonitor, resPopOpen, syncResWant, toggleResGroup, toggleResPop } from './ui/resources';
+import { hideResPop, initResources, pickResMetric, pickResRange, redrawResources, resPopOpen, resStateChanged, syncResWant, toggleResGroup, toggleResPop } from './ui/resources';
 
 /** Closes the top layer, as Escape does: a popover or menu, the palette, a dialog, the Settings sheet, the find bar. */
 function closeLayer(): boolean {
@@ -193,7 +193,9 @@ export function setView(v: View) {
   const enter = v === 'board' && !onBoard;
   if ((v === 'board') !== onBoard) { onBoard = v === 'board'; boardRail(); }
   // One Tab stop (K1): the chosen view's tab; ←/→, Home and End choose another (the tablist keys below).
-  document.querySelectorAll<HTMLButtonElement>('#views button').forEach((b) => { b.setAttribute('aria-selected', String(b.dataset.v === v)); b.tabIndex = b.dataset.v === v ? 0 : -1; });
+  // The Monitor has no tab (T-0390): the first tab keeps the Tab stop then.
+  const tabbed = !!document.querySelector(`#views button[data-v="${v}"]`);
+  document.querySelectorAll<HTMLButtonElement>('#views button').forEach((b, i) => { b.setAttribute('aria-selected', String(b.dataset.v === v)); b.tabIndex = b.dataset.v === v || (!tabbed && i === 0) ? 0 : -1; });
   document.querySelectorAll<HTMLElement>('.view').forEach((el) => revealView(el, el.dataset.view === v));
   if (v === 'memory') void loadMemory();
   syncResWant();
@@ -250,7 +252,7 @@ export function renderAll(force = false, parts: ReadonlySet<Part> | null = null)
   if (ui.view === 'repo' && draw('repos')) renderRepos();
   if (ui.view === 'memory' && force) renderMemory();
   if (ui.view === 'board' && (draw('frame') || draw('workers'))) renderBoard();
-  if (langChanged) redrawResources(); else if (ui.view === 'monitor' && (force || draw('workers'))) renderMonitor();
+  if (langChanged) redrawResources(); else if (force || draw('workers')) resStateChanged();
   if (focused && focusKey && !focused.isConnected && document.activeElement === document.body) focusRoot?.querySelector<HTMLElement>(focusKey)?.focus({ preventScroll: true });
   keepMenuOwner();
 }

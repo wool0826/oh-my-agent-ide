@@ -238,7 +238,7 @@ body { --strip-start: var(--space-12); --strip-end: var(--space-12); --strip-shi
 /* The resource chip (T-0390, ui/resources.ts): the computer's CPU over the last 5 minutes and now, before the usage
    rings; a press opens its popover (.rpop). At 90% CPU or memory it takes the warning chip's tone. */
 .reschip { flex: none; box-sizing: border-box; height: var(--control-lg); display: inline-flex; align-items: center; gap: var(--space-6); padding: 0 var(--space-12) 0 var(--space-10); border: 0; border-radius: var(--radius-full); background: var(--surface-panel); -webkit-backdrop-filter: var(--blur-panel); backdrop-filter: var(--blur-panel); box-shadow: var(--rim), var(--shadow-2); color: var(--text-primary); font: inherit; font-size: var(--fs-caption); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
-.reschip[hidden] { display: none; }
+.reschip:is([hidden], .squeezed) { display: none; }
 .reschip:hover { filter: brightness(1.08); }
 .reschip:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 .reschip .rspk { flex: none; width: calc(var(--icon-md) * 2); height: var(--icon-sm); display: block; }
