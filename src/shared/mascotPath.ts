@@ -1,0 +1,77 @@
+// Where the mascot may stand and walk (T-0435, plan T-0432 §4): its home under the sidebar's last section, the free
+// gaps of the band above the composer, and when and where it wanders. The window measures rects and passes them in;
+// randomness comes in as `rng` so tests can fix it.
+
+export interface Span { left: number; right: number }
+/** A strip it walks on: `y` is the floor (where the feet stand), x within left–right is where its centre may be. */
+export interface Floor extends Span { y: number }
+
+const PAD = 8;
+const width = (s: Span) => s.right - s.left;
+
+/**
+ * Home in the sidebar: from 16 px under the last section to 24 px above the panel's bottom, 8 px in from its sides;
+ * null when that is lower than the mascot plus 16 px.
+ */
+export function homeFloor(panel: { left: number; right: number; bottom: number }, lastBottom: number, size: number): Floor | null {
+  const top = lastBottom + 16, y = panel.bottom - 24;
+  if (y - top < size + 16) return null;
+  return centres({ left: panel.left + PAD, right: panel.right - PAD }, size, y);
+}
+
+/** The span its centre may take so the whole box stays in `s`; null when the box does not fit. */
+function centres(s: Span, size: number, y: number): Floor | null {
+  const l = s.left + size / 2, r = s.right - size / 2;
+  return r < l ? null : { left: l, right: r, y };
+}
+
+/**
+ * The gaps of `band` not taken by `blocks` (each widened by 8 px a side), at least the mascot plus 16 px wide,
+ * left to right.
+ */
+export function freeSpans(band: Span, blocks: Span[], size: number): Span[] {
+  const cut = blocks.map((b) => ({ left: b.left - PAD, right: b.right + PAD })).filter((b) => b.right > band.left && b.left < band.right).sort((a, b) => a.left - b.left);
+  const out: Span[] = [];
+  let x = band.left;
+  for (const b of cut) {
+    if (b.left > x) out.push({ left: x, right: b.left });
+    x = Math.max(x, b.right);
+  }
+  if (x < band.right) out.push({ left: x, right: band.right });
+  return out.filter((s) => width(s) >= size + 16);
+}
+
+/**
+ * The roam floor over the chat: the band is the chat's width less 8 px a side, the mascot's height above `floorY` (the
+ * composer's top, or the decision tray's). It walks only in the widest free gap; null when there is none.
+ */
+export function roamFloor(chat: Span, floorY: number, blocks: { left: number; right: number; top: number; bottom: number }[], size: number): Floor | null {
+  const band = { left: chat.left + PAD, right: chat.right - PAD };
+  const top = floorY - size;
+  const hit = blocks.filter((b) => b.bottom > top && b.top < floorY);
+  const spans = freeSpans(band, hit, size);
+  if (!spans.length) return null;
+  const best = spans.reduce((a, b) => (width(b) > width(a) ? b : a));
+  return centres(best, size, floorY);
+}
+
+/** `x` kept on the floor. */
+export const clampX = (f: Span, x: number) => Math.min(f.right, Math.max(f.left, x));
+
+/** The next stroll: a pause of 6–20 s, then a walk to a random point at least a third of the floor away when it can. */
+export function wander(rng: () => number, f: Span, x: number): { pauseMs: number; to: number } {
+  const pauseMs = 6000 + Math.floor(rng() * 14000);
+  const w = width(f);
+  if (w <= 0) return { pauseMs, to: f.left };
+  let to = f.left + rng() * w;
+  if (Math.abs(to - x) < w / 3) to = x - f.left > w / 2 ? f.left + rng() * (w / 3) : f.right - rng() * (w / 3);
+  return { pauseMs, to: clampX(f, to) };
+}
+
+/** When the next visit to the chat starts (3–8 min from now) and how long it lasts (30–60 s), in ms. */
+export function roamVisit(rng: () => number): { inMs: number; forMs: number } {
+  return { inMs: 180_000 + Math.floor(rng() * 300_000), forMs: 30_000 + Math.floor(rng() * 30_000) };
+}
+
+/** Milliseconds a walk of `dx` px takes at `speed` (1x frame px per second) drawn at `scale`. */
+export const walkMs = (dx: number, speed: number, scale: number) => Math.round((Math.abs(dx) / Math.max(1, speed * scale)) * 1000);

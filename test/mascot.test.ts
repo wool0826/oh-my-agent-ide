@@ -1,0 +1,160 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { checkManifest, checkPackFiles, fallback, mascotEvents, mascotMood, moodFacts, playFps, pngInfo, safePackPath, type MoodFacts, type MoodSource } from '../src/shared/mascot';
+import type { Task, Worker } from '../src/shared/types';
+
+const base = () => ({
+  schema: 1, id: 'pebble', name: 'Pebble', license: 'CC0-1.0', frame: { w: 128, h: 128 }, anchor: { x: 64, y: 116 },
+  sheet: 'sheet.png', states: { idle: { row: 0, frames: 8, fps: 8 }, walk: { row: 1, frames: 8, fps: 12 }, cheer: { row: 4, frames: 8, fps: 12, loop: false } },
+});
+const ok = (raw: unknown) => { const r = checkManifest(raw); assert.ok(r.manifest, JSON.stringify(r.issues)); return r.manifest!; };
+const codes = (raw: unknown) => checkManifest(raw).issues.map((i) => `${i.code}:${i.vars?.field ?? ''}`);
+
+test('mascot: a valid manifest gets its defaults', () => {
+  const m = ok(base());
+  assert.equal(m.facing, 'right');
+  assert.equal(m.pixelArt, false);
+  assert.equal(m.states.idle!.loop, true);
+  assert.equal(m.states.cheer!.loop, false);
+  assert.equal(m.states.cheer!.then, 'idle');
+  assert.equal(m.states.walk!.speed, 28);
+  assert.equal(m.author, '');
+});
+
+test('mascot: the shipped example passes', () => {
+  for (const f of ['docs/mascot/mascot.example.json']) ok(JSON.parse(fs.readFileSync(f, 'utf8')));
+});
+
+test('mascot: missing fields are named', () => {
+  const r = base() as Record<string, unknown>;
+  delete r.license; delete r.anchor;
+  assert.deepEqual(codes(r), ['field:license', 'field:anchor']);
+  assert.deepEqual(codes({ ...base(), states: { walk: { row: 1, frames: 8 } } }), ['field:states.idle']);
+  assert.deepEqual(codes('nope'), ['json:']);
+});
+
+test('mascot: paths may not leave the pack', () => {
+  for (const p of ['../x.png', '/x.png', 'C:/x.png', 'a\\b.png', 'a/../b.png', '']) assert.equal(safePackPath(p), false, p);
+  assert.equal(safePackPath('strips/idle.png'), true);
+  assert.deepEqual(codes({ ...base(), sheet: '../sheet.png' }).slice(0, 1), ['path:sheet']);
+  assert.deepEqual(codes({ ...base(), states: { idle: { file: '../idle.png' } } }), ['path:states.idle.file']);
+});
+
+test('mascot: out-of-range values and bad state shapes are refused', () => {
+  assert.deepEqual(codes({ ...base(), states: { idle: { row: 0, frames: 8, fps: 60 } } }), ['value:states.idle.fps']);
+  assert.deepEqual(codes({ ...base(), states: { idle: { row: 0, file: 'a.png', frames: 2 } } }), ['value:states.idle.row+file']);
+  assert.deepEqual(codes({ ...base(), states: { idle: { row: 0 } } }), ['field:states.idle.frames']);
+  assert.deepEqual(codes({ ...base(), states: { idle: { file: 'a.png' }, dance: { file: 'b.png' } } }), ['value:states.dance']);
+  assert.deepEqual(codes({ ...base(), states: { idle: { file: 'a.png', then: 'cheer' } } }), ['value:states.idle.then']);
+  assert.deepEqual(codes({ ...base(), id: 'Has Space' }), ['value:id']);
+  assert.deepEqual(codes({ ...base(), anchor: { x: 200, y: 116 } }), ['value:anchor']);
+  assert.deepEqual(codes({ ...base(), sheet: undefined, states: { idle: { row: 0, frames: 2 } } }), ['value:states.idle.row']);
+});
+
+test('mascot: an unknown top-level field is only a warning', () => {
+  const r = checkManifest({ ...base(), colour: 'blue' });
+  assert.ok(r.manifest);
+  assert.deepEqual(r.issues, [{ code: 'value', file: 'mascot.json', vars: { field: 'colour' }, warn: true }]);
+});
+
+const png = (w: number, h: number, ct = 6) => {
+  const b = new Uint8Array(41);
+  b.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]);
+  new DataView(b.buffer).setUint32(16, w);
+  new DataView(b.buffer).setUint32(20, h);
+  b[24] = 8; b[25] = ct;
+  b.set([0, 0, 0, 0, 73, 69, 78, 68], 33);
+  return b;
+};
+
+test('mascot: the PNG header gives size and alpha', () => {
+  assert.deepEqual(pngInfo(png(1024, 1152)), { w: 1024, h: 1152, alpha: true });
+  assert.deepEqual(pngInfo(png(10, 10, 2)), { w: 10, h: 10, alpha: false });
+  assert.equal(pngInfo(new Uint8Array(40)), null);
+});
+
+const files = (sheet: [number, number], extra: { name: string; bytes: number; png?: { w: number; h: number; alpha: boolean } }[] = []) =>
+  [{ name: 'LICENSE.txt', bytes: 10 }, { name: 'sheet.png', bytes: 1000, png: { w: sheet[0], h: sheet[1], alpha: true } }, ...extra];
+
+test('mascot: a sheet off the frame grid says what it should be', () => {
+  const m = ok(base());
+  assert.deepEqual(checkPackFiles(m, files([1024, 1152])), []);
+  assert.deepEqual(checkPackFiles(m, files([1024, 1100])), [{ code: 'sheetSize', file: 'sheet.png', vars: { got: '1024×1100', want: '1024×1024', rows: 8, size: 128 } }]);
+  assert.equal(checkPackFiles(m, files([512, 640]))[0]!.code, 'sheetSize');
+  assert.equal(checkPackFiles(m, files([1024, 8192]))[0]!.code, 'imgSize');
+});
+
+test('mascot: missing files, licence and limits', () => {
+  const m = ok({ ...base(), sheet2x: 'sheet@2x.png', states: { ...base().states, work: { file: 'work.png' } } });
+  const got = checkPackFiles(m, [{ name: 'sheet.png', bytes: 21 * 1048576, png: { w: 1024, h: 640, alpha: false } }]).map((i) => `${i.code}:${i.file ?? ''}`);
+  assert.deepEqual(got, ['tooBig:', 'license:LICENSE.txt', 'noAlpha:sheet.png', 'missing:sheet@2x.png', 'missing:work.png']);
+});
+
+test('mascot: a strip reads its frame count from its width', () => {
+  const m = ok({ ...base(), sheet: undefined, states: { idle: { file: 'idle.png' } } });
+  assert.deepEqual(checkPackFiles(m, [{ name: 'LICENSE.txt', bytes: 1 }, { name: 'idle.png', bytes: 1, png: { w: 768, h: 128, alpha: true } }]), []);
+  assert.equal(m.states.idle!.frames, 6);
+  const bad = checkPackFiles(m, [{ name: 'LICENSE.txt', bytes: 1 }, { name: 'idle.png', bytes: 1, png: { w: 700, h: 128, alpha: true } }]);
+  assert.equal(bad[0]!.code, 'stripSize');
+});
+
+test('mascot: a missing state falls back along its chain', () => {
+  const has = (list: string[]) => (s: string) => list.includes(s);
+  assert.deepEqual(fallback('alert', has(['idle'])), { state: 'idle', dim: false });
+  assert.deepEqual(fallback('sleep', has(['idle'])), { state: 'idle', dim: true });
+  assert.deepEqual(fallback('cheer', has(['idle', 'poke'])), { state: 'poke', dim: false });
+  assert.deepEqual(fallback('poke', has(['idle', 'cheer'])), { state: 'cheer', dim: false });
+  assert.deepEqual(fallback('walk', has(['idle', 'walk'])), { state: 'walk', dim: false });
+});
+
+const facts = (f: Partial<MoodFacts>): MoodFacts => ({ away: false, limited: false, sleepArmed: false, idleMs: 0, night: false, running: 0, pending: 0, failing: false, ...f });
+
+test('mascot: mood priority is sleep, alert, worried, work, idle', () => {
+  assert.equal(mascotMood(facts({ away: true, pending: 2, running: 1 })), 'sleep');
+  assert.equal(mascotMood(facts({ pending: 1, failing: true, running: 1 })), 'alert');
+  assert.equal(mascotMood(facts({ failing: true, running: 1 })), 'worried');
+  assert.equal(mascotMood(facts({ running: 1 })), 'work');
+  assert.equal(mascotMood(facts({})), 'idle');
+});
+
+test('mascot: it dozes after 15 idle minutes, 5 at night, never while a Worker runs', () => {
+  assert.equal(mascotMood(facts({ idleMs: 14 * 60_000 })), 'idle');
+  assert.equal(mascotMood(facts({ idleMs: 15 * 60_000 })), 'sleep');
+  assert.equal(mascotMood(facts({ idleMs: 5 * 60_000, night: true })), 'sleep');
+  assert.equal(mascotMood(facts({ idleMs: 60 * 60_000, running: 1 })), 'work');
+});
+
+const task = (id: string, status: Task['status'], extra: Partial<Task> = {}) => ({ id, status, prState: null, finishedAt: null, updatedAt: '2026-12-17T10:00:00Z', ...extra }) as Task;
+const worker = (id: string, status: Worker['status'], taskIds: string[]) => ({ id, status, taskIds }) as unknown as Worker;
+
+test('mascot: facts come from the app state', () => {
+  const now = Date.parse('2026-12-17T10:05:00Z');
+  const s = {
+    accounts: [{ paused: false, limitedUntil: '2026-12-17T11:00:00Z' }, { paused: true, limitedUntil: null }],
+    workers: [worker('W-01', 'running', ['T-1']), worker('W-02', 'idle', ['T-2']), worker('W-03', 'archived', [])],
+    tasks: [task('T-1', 'running'), task('T-2', 'failed', { finishedAt: '2026-12-17T10:01:00Z' })],
+    decisions: [{ status: 'pending' }, { status: 'answered' }],
+    away: { on: null }, sleep: { armed: false, until: null },
+  } as unknown as MoodSource;
+  const f = moodFacts(s, now, now - 1000, 0);
+  assert.deepEqual({ ...f, night: false }, { away: false, limited: true, sleepArmed: false, idleMs: 1000, night: false, running: 1, pending: 1, failing: true });
+  assert.equal(moodFacts(s, now, now, Date.parse('2026-12-17T10:02:00Z')).failing, false, 'seen after it failed');
+  assert.equal(moodFacts(s, now + 11 * 60_000, now, 0).failing, false, 'older than 10 minutes');
+});
+
+test('mascot: done or merged cheers once, a new failure worries', () => {
+  const prev = { tasks: [task('T-1', 'running'), task('T-2', 'pr_open', { prState: 'OPEN' }), task('T-3', 'running')] };
+  const next = { tasks: [task('T-1', 'done'), task('T-2', 'pr_open', { prState: 'MERGED' }), task('T-3', 'failed')] };
+  assert.deepEqual(mascotEvents(prev, next), ['cheer', 'worried']);
+  assert.deepEqual(mascotEvents(null, next), []);
+  assert.deepEqual(mascotEvents(next, next), []);
+  assert.deepEqual(mascotEvents({ tasks: [task('T-3', 'running')] }, { tasks: [task('T-3', 'failed', { stopped: true } as Partial<Task>)] }), []);
+});
+
+test('mascot: Calm halves the frame rate and Still stops it', () => {
+  assert.equal(playFps({ fps: 12 }, 'full'), 12);
+  assert.equal(playFps({ fps: 12 }, 'calm'), 6);
+  assert.equal(playFps({ fps: 12 }, 'still'), 0);
+});
+
