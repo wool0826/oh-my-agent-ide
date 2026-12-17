@@ -11,13 +11,13 @@ const DEC = '#chat-tray .dec';
 const answer = (val) => `${DEC} [data-action="answer"][data-val="${val}"]`;
 
 flow('a Worker is compacted before its next task, not when its task finishes', {}, async (app) => {
-  await app.say('@fake task - Write the release notes\n@@fake tokens 90000\n@@fake result Wrote the release notes.');
+  await app.say('@fake task - Write the release notes\n@@fake tokens 120000\n@@fake result Wrote the release notes.');
   await app.until("!!document.querySelector('#chat-thread .attach[data-task] [data-action=\"reply\"]')", 'the first result');
   let s = await app.state();
   const first = task(s, 'Write the release notes');
   assert.equal(first.status, 'done');
   // Finished with a large context: left as it is, so a follow-up still has all of it.
-  assert.equal(s.workers.find((w) => w.id === first.workerId).contextTokens, 90000);
+  assert.equal(s.workers.find((w) => w.id === first.workerId).contextTokens, 120000);
   assert.doesNotMatch(await app.workerLog(first.workerId), /Compact/);
   // The next task on the same Worker: compacted first, then the task message goes out.
   await app.say('@fake task - Polish the release notes\n@@fake result Polished the release notes.');
@@ -29,9 +29,9 @@ flow('a Worker is compacted before its next task, not when its task finishes', {
   const log = await app.workerLog(first.workerId);
   const at = (re) => log.search(re);
   // The conversation shows the task as given, then the compaction, then the work on it.
-  assert.ok(at(/Compacting the conversation \(90K\)/) > at(/\[Task T-0002\]/), log);
-  assert.ok(at(/Compacted the conversation \(90K → 23K\)/) < at(/RESULT: Polished/), log);
-  assert.equal(s.workers.find((w) => w.id === first.workerId).contextTokens, 22500);
+  assert.ok(at(/Compacting the conversation \(120K\)/) > at(/\[Task T-0002\]/), log);
+  assert.ok(at(/Compacted the conversation \(120K → 30K\)/) < at(/RESULT: Polished/), log);
+  assert.equal(s.workers.find((w) => w.id === first.workerId).contextTokens, 30000);
   assert.ok(!s.workers.find((w) => w.id === first.workerId).compactingSince, 'no compaction left under way');
 });
 
