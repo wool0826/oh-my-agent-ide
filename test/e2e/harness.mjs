@@ -70,6 +70,13 @@ export const failuresDir = process.env.OMA_E2E_OUT || path.join(root, 'test-resu
 const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80) || 'flow';
 
 /** The logs of a launch: the app's own log and what Electron printed. */
+/** The runner's env without its test-process marker, so the app's real-home guard (src/main/paths.ts) stays off. */
+function appEnv() {
+  const e = { ...process.env };
+  delete e.NODE_TEST_CONTEXT;
+  return e;
+}
+
 function copyLogs(dir, home, out) {
   for (const [from, to] of [[path.join(home, 'data', 'app.log'), 'app.log'], [path.join(dir, 'app.log'), 'electron.log']]) {
     try { fs.copyFileSync(from, path.join(out, to)); } catch { /* not written */ }
@@ -172,7 +179,7 @@ export async function launch({ settings = {}, repos = [], gh = {}, files = {}, e
     const log = fs.openSync(path.join(dir, 'app.log'), 'a');
     return spawn(cmd.file, [...cmd.args, ...more, '--hidden', ...args], {
       cwd: root, stdio: ['ignore', log, log],
-      env: { ...process.env, OMA_FAKE_AGENT: '1', OMA_DATA_DIR: data, OMA_GH_STUB: path.join(here, 'gh-stub.mjs'), OMA_E2E_GH: ghFile, ELECTRON_ENABLE_LOGGING: '1', ...env, NODE_OPTIONS: nodeOptions(env.NODE_OPTIONS) },
+      env: { ...appEnv(), OMA_FAKE_AGENT: '1', OMA_DATA_DIR: data, OMA_GH_STUB: path.join(here, 'gh-stub.mjs'), OMA_E2E_GH: ghFile, ELECTRON_ENABLE_LOGGING: '1', ...env, NODE_OPTIONS: nodeOptions(env.NODE_OPTIONS) },
     });
   };
   let child = startApp();
@@ -505,7 +512,7 @@ export async function launch({ settings = {}, repos = [], gh = {}, files = {}, e
      * takes over. Returns the box's own page to evaluate in, wait on and take a picture of.
      */
     async openQuick() {
-      const env = { ...process.env, OMA_FAKE_AGENT: '1', OMA_DATA_DIR: data, OMA_GH_STUB: path.join(here, 'gh-stub.mjs'), OMA_E2E_GH: ghFile, NODE_OPTIONS: nodeOptions() };
+      const env = { ...appEnv(), OMA_FAKE_AGENT: '1', OMA_DATA_DIR: data, OMA_GH_STUB: path.join(here, 'gh-stub.mjs'), OMA_E2E_GH: ghFile, NODE_OPTIONS: nodeOptions() };
       const second = spawn(electron, ['.', '--quick'], { cwd: root, stdio: 'ignore', env });
       await new Promise((r) => { second.once('exit', r); setTimeout(() => { second.kill('SIGKILL'); r(); }, 15_000); });
       const end = Date.now() + 15_000;

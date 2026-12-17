@@ -9,6 +9,7 @@ import type { ModelLimits } from '../shared/modelLimit';
 import { cleanOllama, type OllamaServer } from '../shared/ollama';
 import { cleanPermit, type OllamaPermit } from '../shared/ollamaPermit';
 import { cleanAskOff } from '../shared/grants';
+import { HOME_DIR } from '../shared/testHome';
 import { AWAY_HOURS_DEFAULT, cleanAwayHours, cleanAwayRules } from '../shared/awayMode';
 import { cleanSlot, cleanTheme } from '../shared/theme';
 import { cleanCustomThemes } from '../shared/customThemes';
@@ -77,7 +78,8 @@ const file = () => path.join(dataDir(), 'settings.json');
 
 export const DEFAULTS: SettingsView = {
   language: 'en',
-  home: path.join(os.homedir(), 'oh-my-agent-ide'),
+  // OMA_HOME stands in for the default home; the unit test runner points it at a temp folder (T-0415).
+  home: process.env.OMA_HOME ? path.resolve(process.env.OMA_HOME) : path.join(os.homedir(), HOME_DIR),
   githubHost: '',
   notifications: true,
   notifyDone: true,
