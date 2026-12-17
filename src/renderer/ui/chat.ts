@@ -45,7 +45,7 @@ import { shellBlockHtml, shellKey } from './shell';
 import { fileChips, placeAttached, sentFiles, shotsOf } from './shotview';
 import { strip, syncStrip } from './strip';
 import { planPaste } from '../../shared/paste';
-import { $, spinner, ago, announce, base, call, esc, hhmm, ic, ide, inline, k, keepInputs, lang, locale, markLoading, md, modelLabel, nameHtml, NEW_FROM, markReplyTarget, olderBtn, oneLine, paged, pillTone, prNum, replyable, ring, S, sentMentions, setThread, threadView, stoppedTask, sym, t, task, taskLabel, taskStatus, toast, tryCall, ui, unmarkLoading, userText, watchTop, when, worker, workerTask } from './core';
+import { $, spinner, switchHtml, ago, announce, base, call, esc, hhmm, ic, ide, inline, k, keepInputs, lang, locale, markLoading, md, modelLabel, nameHtml, NEW_FROM, markReplyTarget, olderBtn, oneLine, paged, pillTone, prNum, replyable, ring, S, sentMentions, setThread, threadView, stoppedTask, sym, t, task, taskLabel, taskStatus, toast, tryCall, ui, unmarkLoading, userText, watchTop, when, worker, workerTask } from './core';
 import { jumpAfterDraw, jumpHasFocus } from './jump';
 import { setTip } from './tip';
 import { segc, syncSegs } from './settings';
@@ -1432,7 +1432,7 @@ function autoSlot(a: Automation) {
   const sel = ui.autoSel === a.id;
   const now = new Date();
   const off = a.enabled ? '' : ' off';
-  const sw = `<input class="switch" type="checkbox" data-change="auto-toggle" data-id="${a.id}"${a.enabled ? ' checked' : ''} aria-label="${esc(`${t('auto.on')}: ${a.title}`)}">`;
+  const sw = switchHtml(a.enabled, ` data-change="auto-toggle" data-id="${a.id}" aria-label="${esc(`${t('auto.on')}: ${a.title}`)}"`);
   const run = autoBtn('auto-run', a.id, 's-play', t('auto.runNow'));
   const pen = autoBtn('auto-edit', a.id, 's-pencil', t('memo.edit'));
   const edit = ui.autoEdit?.id === a.id;

@@ -21,7 +21,7 @@ import { fitAll } from './fit';
 import { stripAll } from './strip';
 import { FONT_SIZE_MAX, FONT_SIZE_MIN, clampFontSize, fontStack, normalizeFontFamily } from '../../shared/font';
 import { closePop, installedFonts, markFont, menuKeys, openPop, Opt, pop, stepNum, whenPopClosed } from './controls';
-import { $, applyStaticText, call, cap1, esc, holdWhileComposing, ide, isMac, meterLevel, markBad, modelLabel, Pane, pct, S, scrollQuietly, setCustomCache, shortPath, swapIn, sym, t, toast, ui, when } from './core';
+import { $, applyStaticText, call, cap1, esc, holdWhileComposing, ide, isMac, meterLevel, markBad, modelLabel, Pane, pct, S, scrollQuietly, setCustomCache, shortPath, swapIn, sym, t, toast, ui, when, switchHtml } from './core';
 import { patchElement } from './patch';
 import { renderMemSync } from './memory';
 import { loadPreflight, preflightRows } from './repos';
@@ -400,7 +400,7 @@ export function settingsHtml() {
   const iconBtn = (action: string, glyph: string, label: string) =>
     `<button type="button" class="btn btn-icon btn-lg" data-action="${action}" aria-label="${esc(label)}" data-tip="${esc(label)}">${sym(glyph)}</button>`;
   const grp = (rows: string, cap = '', attrs = '') => `<div class="sgrp-wrap"${attrs}>${cap ? `<h3 class="scap">${cap}</h3>` : ''}<div class="sgrp">${rows}</div></div>`;
-  const sw = (id: string, on: boolean) => `<input class="switch" id="${id}" type="checkbox" ${on ? 'checked' : ''}>`;
+  const sw = (id: string, on: boolean) => switchHtml(on, ` id="${id}"`);
 
   /* ---------- AI: accounts, Ollama servers, models ---------- */
 

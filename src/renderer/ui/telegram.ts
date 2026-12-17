@@ -3,7 +3,7 @@
 import type { Key } from '../../shared/i18n';
 import { codeLeft, showPairCode, type TelegramView } from '../../shared/remote';
 import { REMOTE_EVENTS, type RemoteEvent } from '../../shared/remoteNotice';
-import { call, esc, S, sym, t, toast, tryCall } from './core';
+import { call, esc, S, sym, t, toast, tryCall, switchHtml } from './core';
 import { dlgHead, tile } from './popup';
 import { segc } from './settings';
 
@@ -20,7 +20,7 @@ const iconBtn = (action: string, glyph: string, label: string) =>
 
 function rows(v: TelegramView): string {
   const row = (label: string, control: string, forId = '') => `<div class="srow">${forId ? `<label class="lbl" for="${forId}">${label}</label>` : `<span class="lbl">${label}</span>`}${control}</div>`;
-  const out = [row(t('tg.on'), `<input class="switch" id="tg-on" type="checkbox" ${v.enabled ? 'checked' : ''}>`, 'tg-on')];
+  const out = [row(t('tg.on'), switchHtml(v.enabled, ' id="tg-on"'), 'tg-on')];
   if (!v.enabled) return out.join('');
   out.push(row(t('tg.token'), `<input class="inp w" id="tg-tok" type="password" placeholder="${v.tokenSet ? esc(`${t('tg.tokenSet')}${v.bot ? ` · @${v.bot}` : ''}`) : '123456:ABC…'}" autocomplete="off" spellcheck="false">${v.tokenSet ? iconBtn('tg-clear', 's-trash', t('tg.tokenClear')) : ''}`, 'tg-tok'));
   if (v.owner) {
@@ -39,9 +39,9 @@ function rows(v: TelegramView): string {
 
 /** What goes to the phone once paired: a switch per kind of news, and how much of it. */
 function news(v: TelegramView): string {
-  const sw = (e: RemoteEvent) => `<div class="srow"><label class="lbl" for="tg-ev-${e}">${t(`tg.ev.${e}` as Key)}</label><input class="switch" id="tg-ev-${e}" type="checkbox" ${v.prefs.events[e] ? 'checked' : ''}></div>`;
+  const sw = (e: RemoteEvent) => `<div class="srow"><label class="lbl" for="tg-ev-${e}">${t(`tg.ev.${e}` as Key)}</label>${switchHtml(!!v.prefs.events[e], ` id="tg-ev-${e}"`)}</div>`;
   const level = segc('tg-level', v.prefs.level, [{ value: 'title', label: t('tg.level.title') }, { value: 'summary', label: t('tg.level.summary') }], t('tg.level'));
-  const sw2 = (id: string, key: 'tg.requests' | 'tg.buttons' | 'tg.files', on: boolean) => `<div class="srow"><label class="lbl" for="${id}">${t(key)}</label><input class="switch" id="${id}" type="checkbox" ${on ? 'checked' : ''}></div>`;
+  const sw2 = (id: string, key: 'tg.requests' | 'tg.buttons' | 'tg.files', on: boolean) => `<div class="srow"><label class="lbl" for="${id}">${t(key)}</label>${switchHtml(on, ` id="${id}"`)}</div>`;
   const req = sw2('tg-req', 'tg.requests', v.prefs.requests) + sw2('tg-btn', 'tg.buttons', v.prefs.buttons) + sw2('tg-files', 'tg.files', v.prefs.files);
   return `${req}${REMOTE_EVENTS.map(sw).join('')}<div class="srow"><span class="lbl">${t('tg.level')}</span>${level}</div>`;
 }

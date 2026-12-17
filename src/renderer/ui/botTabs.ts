@@ -19,7 +19,7 @@ import type { TriggerChoice } from '../../shared/automations';
 import { clockText, fullClockText } from '../../shared/clockText';
 import type { Bot, BotRun } from '../../shared/types';
 import type { Key } from '../../shared/i18n';
-import { $, esc, locale, S, skel, sym, t, toast, tryCall, ui } from './core';
+import { $, esc, locale, S, skel, sym, t, toast, tryCall, ui, switchHtml } from './core';
 import { diffHtml, trialHtml, type Trial } from './botCard';
 import { TRIG_ICON, triggerLabel } from './chat';
 
@@ -409,7 +409,7 @@ function mcpHtml(bot: Bot, servers: [string, McpServerDef][], set: ReadonlySet<s
     const tools = serverTools(def, w.mcp?.[name]?.tools, w.mcpTools?.[name]);
     if (!tools.length) return '';
     const list = tools.map((x) => `<div class="bt-li"><code>${esc(x.name)}</code><span class="pill"${x.read ? '' : ' data-tone="warning"'}>${esc(t(x.read ? 'bot.mcp.read' : 'bot.mcp.write'))}</span><span class="gap"></span>`
-      + `<input class="switch" type="checkbox" data-change="bot-mcp-tool" data-id="${id}" data-v="${esc(name)}" data-tool="${esc(x.name)}" aria-label="${esc(`${name} · ${x.name}`)}"${x.on ? ' checked' : ''}></div>`).join('');
+      + `${switchHtml(x.on, ` data-change="bot-mcp-tool" data-id="${id}" data-v="${esc(name)}" data-tool="${esc(x.name)}" aria-label="${esc(`${name} · ${x.name}`)}"`)}</div>`).join('');
     return panel(`mcp-${name}`, t('bot.tools.of', { name }), `${tools.filter((x) => x.on).length} / ${tools.length}`, `<div class="bt-list">${list}</div>`);
   }).join('');
   return `${panel('mcp', t('bot.tools.mcp'), String(servers.length), `<div class="bt-list">${rows}</div>`, head)}${boxes}`;
@@ -470,7 +470,7 @@ function memoryHtml(bot: Bot): string {
   const x = tidies.get(bot.id) ?? {};
   const used = `<span class="bt-kv"><span>${esc(t('bot.mem.used'))}</span><b${overBudget(chars, budget) ? ' class="bt-warn"' : ''}>${esc(budgetLabel(chars, budget) ?? String(chars))}</b></span>`;
   const tidied = `<span class="bt-kv"${at ? ` data-tip="${esc(fullClock(at))}"` : ''}><span>${esc(t('bot.mem.tidied'))}</span><b>${esc(at ? clock(at) : '—')}</b></span>`;
-  const nightly = `<label class="bt-kv bt-sw"><span>${esc(t('bot.mem.nightly'))}</span><input class="switch" type="checkbox" data-change="bot-mem-nightly" data-id="${id}" aria-label="${esc(t('bot.mem.nightly'))}"${bot.memory?.nightly ? ' checked' : ''}></label>`;
+  const nightly = `<label class="bt-kv bt-sw"><span>${esc(t('bot.mem.nightly'))}</span>${switchHtml(!!bot.memory?.nightly, ` data-change="bot-mem-nightly" data-id="${id}" aria-label="${esc(t('bot.mem.nightly'))}"`)}</label>`;
   const tidy = `<button type="button" class="btn btn-sm" data-action="bot-mem-tidy" data-id="${id}"${x.busy ? ' aria-busy="true" disabled' : !chars ? ' disabled' : ''}>${sym('s-sparkle')}<span>${esc(t('bot.mem.tidy'))}</span></button>`;
   const bar = `<div class="bt-bar">${used}${tidied}<span class="gap"></span>${nightly}${tidy}</div>`;
   const err = x.error ? `<div class="bd-err" role="alert">${sym('s-alert')}<span>${esc(x.error)}</span></div>` : '';

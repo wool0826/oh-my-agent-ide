@@ -483,6 +483,16 @@ export function ic(kind: string, glyph = kind) {
   return `<span class="ic k-${kind}" aria-hidden="true"><svg><use href="#g-${glyph}"/></svg></span>`;
 }
 
+/** A switch (C20): the one markup of an on/off. `attrs`: its id, data-change, aria-label and the like. */
+export const switchHtml = (on: boolean, attrs = '') => `<input class="switch" type="checkbox"${attrs}${on ? ' checked' : ''}>`;
+
+/** A checkbox with the app's tick (C20). `attrs`: its data-change, value, aria-label, disabled and the like. */
+/** A box named by its own aria-label (no row label around it) is a label itself, so its 24px hit area ticks it (T-0396 H15). */
+export const checkHtml = (on: boolean, attrs = '') => {
+  const tag = /(?<![\w-])aria-label=/.test(attrs) ? 'label' : 'span';
+  return `<${tag} class="xck-w"><input type="checkbox" class="xck"${attrs}${on ? ' checked' : ''}><svg class="xck-t" aria-hidden="true"><use href="#s-tick"/></svg></${tag}>`;
+};
+
 /** The one spinner (C13): the sprite's arc, turning; it stops with reduced motion (--dur-spin is 0). */
 export const spinner = () => '<svg class="sym spinner" aria-hidden="true"><use href="#s-spin"/></svg>';
 

@@ -2,7 +2,7 @@
 // the publish dialog with its parts, what was hidden and a preview. The text is written by shared/exportMd.ts; main
 // gathers the data, saves the file and publishes (main/exportMd.ts).
 import { EXPORT_DEFAULT, EXPORT_PARTS, exportCounts, exportFileName, exportMarkdown, previewLines, type ExportPart, type ExportSource, type ExportWords } from '../../shared/exportMd';
-import { $, call, esc, isMac, locale, spinner, sym, t, toast } from './core';
+import { $, call, esc, isMac, locale, spinner, sym, t, toast, checkHtml } from './core';
 import { dlgHead, mrow, tile } from './popup';
 import { layerClose, layerOpen } from './layer';
 
@@ -88,7 +88,6 @@ export function closePublish() {
   layerClose('publish');
 }
 
-const tick = `<svg class="xck-t" aria-hidden="true"><use href="#s-tick"/></svg>`;
 
 function partsHtml(p: Publish) {
   const n = exportCounts(p.src);
@@ -97,7 +96,7 @@ function partsHtml(p: Publish) {
     const label = t(k === 'chat' ? 'export.chat' : k === 'report' ? 'export.report' : k === 'diff' ? 'export.diff' : 'export.shots');
     const count = k === 'diff' ? t('export.files', { n: n.diff }) : String(n[k]);
     const none = !n[k];
-    return `<label class="xrow${none ? ' none' : ''}"><span class="xck-w"><input type="checkbox" class="xck" data-change="export-part" value="${k}"${p.parts.includes(k) && !none ? ' checked' : ''}${off || none ? ' disabled' : ''}>${tick}</span><span class="xrow-l">${esc(label)}</span><small>${esc(count)}</small></label>`;
+    return `<label class="xrow${none ? ' none' : ''}">${checkHtml(p.parts.includes(k) && !none, ` data-change="export-part" value="${k}"${off || none ? ' disabled' : ''}`)}<span class="xrow-l">${esc(label)}</span><small>${esc(count)}</small></label>`;
   }).join('');
 }
 
