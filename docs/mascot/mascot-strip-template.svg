@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="128" viewBox="0 0 1024 128">
+  <title>Mascot strip template 1024x128, one state, up to 8 frames</title>
+  <!-- Layer "art": paint here, transparent background. Layer "guides": hide or delete before export. -->
+  <g id="art"></g>
+  <g id="guides">
+    <rect x="0.5" y="0.5" width="127" height="127" fill="none" stroke="#7a7a85" stroke-width="1"/>
+    <rect x="8.5" y="8.5" width="111" height="107" fill="none" stroke="#3d8bff" stroke-width="1" stroke-dasharray="4 3"/>
+    <line x1="64.5" y1="8" x2="64.5" y2="116" stroke="#3d8bff" stroke-width="1" stroke-dasharray="2 4" opacity=".7"/>
+    <line x1="2" y1="116.5" x2="126" y2="116.5" stroke="#ff4d6a" stroke-width="1"/>
+    <circle cx="64.5" cy="116.5" r="2.5" fill="#ff4d6a"/>
+    <text x="122" y="125" font-family="Segoe UI, Arial, sans-serif" font-size="9" fill="#9a9aa5" text-anchor="end">1</text>
+    <rect x="128.5" y="0.5" width="127" height="127" fill="none" stroke="#7a7a85" stroke-width="1"/>
+    <rect x="136.5" y="8.5" width="111" height="107" fill="none" stroke="#3d8bff" stroke-width="1" stroke-dasharray="4 3"/>
+    <line x1="192.5" y1="8" x2="192.5" y2="116" stroke="#3d8bff" stroke-width="1" stroke-dasharray="2 4" opacity=".7"/>
+    <line x1="130" y1="116.5" x2="254" y2="116.5" stroke="#ff4d6a" stroke-width="1"/>
+    <circle cx="192.5" cy="116.5" r="2.5" fill="#ff4d6a"/>
+    <text x="250" y="125" font-family="Segoe UI, Arial, sans-serif" font-size="9" fill="#9a9aa5" text-anchor="end">2</text>
+    <rect x="256.5" y="0.5" width="127" height="127" fill="none" stroke="#7a7a85" stroke-width="1"/>
+    <rect x="264.5" y="8.5" width="111" height="107" fill="none" stroke="#3d8bff" stroke-width="1" stroke-dasharray="4 3"/>
+    <line x1="320.5" y1="8" x2="320.5" y2="116" stroke="#3d8bff" stroke-width="1" stroke-dasharray="2 4" opacity=".7"/>
+    <line x1="258" y1="116.5" x2="382" y2="116.5" stroke="#ff4d6a" stroke-width="1"/>
+    <circle cx="320.5" cy="116.5" r="2.5" fill="#ff4d6a"/>
+    <text x="378" y="125" font-family="Segoe UI, Arial, sans-serif" font-size="9" fill="#9a9aa5" text-anchor="end">3</text>
+    <rect x="384.5" y="0.5" width="127" height="127" fill="none" stroke="#7a7a85" stroke-width="1"/>
+    <rect x="392.5" y="8.5" width="111" height="107" fill="none" stroke="#3d8bff" stroke-width="1" stroke-dasharray="4 3"/>
+    <line x1="448.5" y1="8" x2="448.5" y2="116" stroke="#3d8bff" stroke-width="1" stroke-dasharray="2 4" opacity=".7"/>
+    <line x1="386" y1="116.5" x2="510" y2="116.5" stroke="#ff4d6a" stroke-width="1"/>
+    <circle cx="448.5" cy="116.5" r="2.5" fill="#ff4d6a"/>
+    <text x="506" y="125" font-family="Segoe UI, Arial, sans-serif" font-size="9" fill="#9a9aa5" text-anchor="end">4</text>
+    <rect x="512.5" y="0.5" width="127" height="127" fill="none" stroke="#7a7a85" stroke-width="1"/>
+    <rect x="520.5" y="8.5" width="111" height="107" fill="none" stroke="#3d8bff" stroke-width="1" stroke-dasharray="4 3"/>
+    <line x1="576.5" y1="8" x2="576.5" y2="116" stroke="#3d8bff" stroke-width="1" stroke-dasharray="2 4" opacity=".7"/>
+    <line x1="514" y1="116.5" x2="638" y2="116.5" stroke="#ff4d6a" stroke-width="1"/>
+    <circle cx="576.5" cy="116.5" r="2.5" fill="#ff4d6a"/>
+    <text x="634" y="125" font-family="Segoe UI, Arial, sans-serif" font-size="9" fill="#9a9aa5" text-anchor="end">5</text>
+    <rect x="640.5" y="0.5" width="127" height="127" fill="none" stroke="#7a7a85" stroke-width="1"/>
+    <rect x="648.5" y="8.5" width="111" height="107" fill="none" stroke="#3d8bff" stroke-width="1" stroke-dasharray="4 3"/>
+    <line x1="704.5" y1="8" x2="704.5" y2="116" stroke="#3d8bff" stroke-width="1" stroke-dasharray="2 4" opacity=".7"/>
+    <line x1="642" y1="116.5" x2="766" y2="116.5" stroke="#ff4d6a" stroke-width="1"/>
+    <circle cx="704.5" cy="116.5" r="2.5" fill="#ff4d6a"/>
+    <text x="762" y="125" font-family="Segoe UI, Arial, sans-serif" font-size="9" fill="#9a9aa5" text-anchor="end">6</text>
+    <rect x="768.5" y="0.5" width="127" height="127" fill="none" stroke="#7a7a85" stroke-width="1"/>
+    <rect x="776.5" y="8.5" width="111" height="107" fill="none" stroke="#3d8bff" stroke-width="1" stroke-dasharray="4 3"/>
+    <line x1="832.5" y1="8" x2="832.5" y2="116" stroke="#3d8bff" stroke-width="1" stroke-dasharray="2 4" opacity=".7"/>
+    <line x1="770" y1="116.5" x2="894" y2="116.5" stroke="#ff4d6a" stroke-width="1"/>
+    <circle cx="832.5" cy="116.5" r="2.5" fill="#ff4d6a"/>
+    <text x="890" y="125" font-family="Segoe UI, Arial, sans-serif" font-size="9" fill="#9a9aa5" text-anchor="end">7</text>
+    <rect x="896.5" y="0.5" width="127" height="127" fill="none" stroke="#7a7a85" stroke-width="1"/>
+    <rect x="904.5" y="8.5" width="111" height="107" fill="none" stroke="#3d8bff" stroke-width="1" stroke-dasharray="4 3"/>
+    <line x1="960.5" y1="8" x2="960.5" y2="116" stroke="#3d8bff" stroke-width="1" stroke-dasharray="2 4" opacity=".7"/>
+    <line x1="898" y1="116.5" x2="1022" y2="116.5" stroke="#ff4d6a" stroke-width="1"/>
+    <circle cx="960.5" cy="116.5" r="2.5" fill="#ff4d6a"/>
+    <text x="1018" y="125" font-family="Segoe UI, Arial, sans-serif" font-size="9" fill="#9a9aa5" text-anchor="end">8</text>
+  </g>
+</svg>

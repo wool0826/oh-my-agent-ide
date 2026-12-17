@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "oh-my-agent-ide/mascot.schema.json",
+  "title": "Oh My Agent IDE mascot pack (mascot.json)",
+  "type": "object",
+  "required": ["schema", "id", "name", "license", "frame", "anchor", "states"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema": { "const": 1 },
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,39}$" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "author": { "type": "string", "maxLength": 80 },
+    "license": { "type": "string", "minLength": 1, "maxLength": 80, "description": "SPDX id (CC0-1.0, CC-BY-4.0, MIT, ...) or 'custom: see LICENSE.txt'" },
+    "source": { "type": "string", "maxLength": 300 },
+    "frame": {
+      "type": "object", "required": ["w", "h"], "additionalProperties": false,
+      "properties": { "w": { "type": "integer", "minimum": 16, "maximum": 512 }, "h": { "type": "integer", "minimum": 16, "maximum": 512 } }
+    },
+    "anchor": {
+      "type": "object", "required": ["x", "y"], "additionalProperties": false,
+      "description": "The point between the feet on the ground line, in 1x frame pixels.",
+      "properties": { "x": { "type": "number", "minimum": 0 }, "y": { "type": "number", "minimum": 0 } }
+    },
+    "facing": { "enum": ["right", "left"], "default": "right" },
+    "pixelArt": { "type": "boolean", "default": false },
+    "sheet": { "type": "string", "pattern": "^(?![./])(?!.*/\\.)[^\\\\:]+\\.png$" },
+    "sheet2x": { "type": "string", "pattern": "^(?![./])(?!.*/\\.)[^\\\\:]+\\.png$" },
+    "states": {
+      "type": "object",
+      "required": ["idle"],
+      "propertyNames": { "enum": ["idle", "walk", "work", "alert", "cheer", "worried", "sleep", "poke", "yawn"] },
+      "additionalProperties": { "$ref": "#/$defs/state" }
+    },
+    "sounds": {
+      "type": "object",
+      "propertyNames": { "enum": ["alert", "cheer", "worried", "poke"] },
+      "additionalProperties": { "type": "string", "pattern": "^(?![./])(?!.*/\\.)[^\\\\:]+\\.(ogg|mp3|wav)$" }
+    }
+  },
+  "$defs": {
+    "state": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "row": { "type": "integer", "minimum": 0, "maximum": 63, "description": "Row in `sheet` (needs `sheet`)." },
+        "file": { "type": "string", "pattern": "^(?![./])(?!.*/\\.)[^\\\\:]+\\.(png|webp|gif|apng)$", "description": "A strip PNG (frames in one row) or an animated WebP/APNG/GIF." },
+        "lottie": { "type": "string", "pattern": "^(?![./])(?!.*/\\.)[^\\\\:]+\\.json$" },
+        "frames": { "type": "integer", "minimum": 1, "maximum": 32 },
+        "fps": { "type": "number", "minimum": 1, "maximum": 30 },
+        "loop": { "type": "boolean", "description": "Default: true, false for cheer, poke and yawn." },
+        "then": { "enum": ["idle", "walk", "work", "alert", "cheer", "worried", "sleep"], "description": "State after a one-shot ends." },
+        "speed": { "type": "number", "minimum": 4, "maximum": 120, "description": "walk only: ground speed in 1x frame px per second." }
+      },
+      "oneOf": [
+        { "required": ["row", "frames"] },
+        { "required": ["file"] },
+        { "required": ["lottie"] }
+      ]
+    }
+  }
+}
