@@ -50,8 +50,10 @@ flow('the chip and its popover show the readings and take new ones in place', { 
   await app.click('#views [data-v="chat"]');
   await app.size(960, 800);
   await app.until("return (() => { const v = document.querySelector('#views'); const bs = v.querySelectorAll(':scope > button'); return v.classList.contains('icons') && bs[bs.length - 1].getBoundingClientRect().right <= v.getBoundingClientRect().right + 0.5; })()", 'every tab in sight at 960px');
+  // With room again (wide, the left sidebar folded) it shows whole; the tabs' names come before it (T-0396).
   await app.size(1440, 800);
-  // With room again it shows whole.
+  await app.click('#side-toggle');
+  await app.until("document.querySelector('#win').classList.contains('side-min')", 'the left sidebar folded');
   await app.until("return (() => { const b = document.getElementById('res-btn'); return !b.classList.contains('cut') && b.clientWidth + 0.5 >= b.querySelector('.rin').scrollWidth; })()", 'the whole chip at 1440px');
 });
 
