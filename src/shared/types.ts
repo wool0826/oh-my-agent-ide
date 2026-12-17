@@ -239,6 +239,10 @@ export interface Task {
   changedFiles?: string[] | null;
   /** Tasks in progress that already changed files its prompt names, found when it was created (shared/overlap.ts). */
   overlaps?: TaskOverlap[] | null;
+  /** The parts of the look its branch changes (T-0427, shared/uiOverlap.ts): stylesheet groups and visual screens, read with changedFiles. */
+  uiParts?: string[] | null;
+  /** Tasks in progress it shares those parts with, as its Worker and the Dispatcher were told (each part once). */
+  uiOverlaps?: UiOverlap[] | null;
   /** What the Dispatcher pinned it to (T-0423, shared/requestScope.ts): the Worker reads it first. */
   scope?: { target: string; change: string; keep: string } | null;
   /** The task this one runs again (4B, shared/queue.ts rerunInput); waiting unassigned, it prefers that task's Worker. Not set for a duplicate on a new Worker. */
@@ -259,11 +263,17 @@ export interface TaskOverlap {
   files: string[];
 }
 
+/** A task in progress whose branch changes the same parts of the look (shared/uiOverlap.ts uiParts). */
+export interface UiOverlap {
+  taskId: string;
+  parts: string[];
+}
+
 /** Where a PR is in the merge queue (shared/mergeQueue.ts): in line, taking the base, waiting for its checks, being merged. */
-export type MergeQueuePhase = 'waiting' | 'updating' | 'checks' | 'merging';
+export type MergeQueuePhase = 'waiting' | 'updating' | 'checks' | 'visual' | 'merging';
 
 /** Why a PR left the merge queue without being merged. */
-export type MergeQueueLeft = 'ciFailed' | 'conflict' | 'changes' | 'review' | 'worker' | 'timeout' | 'baseMoved' | 'updateFailed' | 'mergeFailed' | 'bundle';
+export type MergeQueueLeft = 'ciFailed' | 'conflict' | 'changes' | 'review' | 'worker' | 'timeout' | 'baseMoved' | 'updateFailed' | 'mergeFailed' | 'bundle' | 'visual';
 
 /** One PR in the merge queue, or one that left it and still says why. */
 export interface MergeQueueEntry {

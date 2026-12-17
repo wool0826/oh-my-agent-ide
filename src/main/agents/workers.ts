@@ -45,6 +45,7 @@ import * as plans from './workers/plans';
 import * as queue from './workers/queue';
 import * as questions from './workers/questions';
 import * as results from './workers/results';
+import * as uiOverlap from './workers/uiOverlap';
 
 // The Workers: their state, their sessions and the methods the rest of the app calls. What happens on each kind of
 // event is in the area files under workers/ (permissions, questions, plans, results, queue, messages, cancel,
@@ -477,6 +478,7 @@ export class WorkerManager {
   slotFree() { return queue.slotFree(this); }
   accountFree(model: string, account?: string | null) { return queue.accountFree(model, account); }
   onPrSettled(doneTask: Task, merged: boolean) { return queue.onPrSettled(this, doneTask, merged); }
+  uiMerged(task: Task) { return uiOverlap.uiMerged(this, task); }
   sweepWaiting(now?: number) { return queue.sweepWaiting(this, now); }
   sweepStalled(now?: number) { return queue.sweepStalled(this, now); }
   fillSlots() { return queue.fillSlots(this); }

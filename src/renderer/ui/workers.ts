@@ -4,6 +4,7 @@ import { type Key } from '../../shared/i18n';
 import { hasSpend, spendVars } from '../../shared/spend';
 import { cancelSet, followersOf, holdsWorktree, isHeld, isQueued, statusAfterCancel, type CancelReport } from '../../shared/queue';
 import { overlapLine } from '../../shared/overlap';
+import { uiOverlapLine } from '../../shared/uiOverlap';
 import { queueLine, queueWhy, type QueueCtx } from '../../shared/queueWhy';
 import { leftKey, phaseKey, queueRows, type QueueRow } from '../../shared/mergeQueue';
 import { policyChip } from '../../shared/mergePolicy';
@@ -593,6 +594,12 @@ export function waitingCardHtml(x: Task, owner: string | null, ctx = queueCtx())
     </div>`;
 }
 
+/** Tasks in progress that change the same stylesheet groups or screens as this one (T-0427). */
+function uiOverlapRow(task: Task) {
+  const o = uiOverlapLine(task, S!.tasks);
+  return o.line ? `<span>${t('kv.uiOverlap')}</span><span class="warn" data-tip="${esc(o.tip)}">${esc(o.line)}</span>` : '';
+}
+
 /** The port this Worker's run gets (or got, when its own was taken), with a button to open it while the run is up (13A). */
 function portRow(w: Worker) {
   const repo = w.repo ? S!.repos.find((r) => r.name === w.repo) : null;
@@ -741,6 +748,7 @@ export function renderWorkerInspector() {
       ${cur?.branch ? `<span>${t('kv.branch')}</span><span>${esc(cur.branch)}</span>` : ''}
       ${cur?.status === 'blocked' ? `<span>${t('kv.startsAfter')}</span><span>${esc(cur.afterTaskId ?? '')} ${t('pr.merged')}</span>` : ''}
       ${cur && overlapLine(cur) ? `<span>${t('kv.overlap')}</span><span class="warn" data-tip="${esc(cur.overlaps!.map((o) => `${o.taskId}: ${o.files.join(', ')}`).join('\n'))}">${esc(overlapLine(cur))}</span>` : ''}
+      ${cur ? uiOverlapRow(cur) : ''}
       <span>${t('kv.folder')}</span><span><a tabindex="0" role="link" data-action="reveal" data-path="${esc(w.cwd)}" data-tip="${esc(w.cwd)}">${esc(base(w.cwd))}</a></span>
       ${portRow(w)}
       <span>${t('kv.model')}</span><span>${modelLabel(w.model)} · ${t(`effort.${(S!.settings.effortPerTask && cur?.effort) || S!.settings.workerEffort}` as Key)}</span>

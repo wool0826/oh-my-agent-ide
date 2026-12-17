@@ -161,6 +161,19 @@ test('mergeQueue: a PR with CI waived is merged with failing or running checks',
   assert.deepEqual(nextStep(entry(), facts({ checks: { ...ok, ci: 'pending', waived: 'today' } }), at(0)), { do: 'merge' });
 });
 
+test('mergeQueue: a PR that moves the look has its screens compared last, and only a diff outside its intent stops it', () => {
+  const v = (state: 'todo' | 'running' | 'pass' | 'diff' | 'error') => facts({ visual: { state } });
+  assert.deepEqual(nextStep(entry(), v('todo'), at(0)), { do: 'visual' });
+  assert.deepEqual(nextStep(entry({ phase: 'visual' }), v('running'), at(1000)), { do: 'wait', phase: 'visual' });
+  assert.deepEqual(nextStep(entry({ phase: 'visual' }), v('diff'), at(1000)), { do: 'leave', why: 'visual' });
+  assert.deepEqual(nextStep(entry({ phase: 'visual' }), v('pass'), at(1000)), { do: 'merge' });
+  // The check could not compare: it says nothing of the look, so it does not hold the merge.
+  assert.deepEqual(nextStep(entry({ phase: 'visual' }), v('error'), at(1000)), { do: 'merge' });
+  // Not before the branch is on its base and its checks passed.
+  assert.deepEqual(nextStep(entry(), facts({ behind: 1, visual: { state: 'todo' } }), at(0)), { do: 'update' });
+  assert.deepEqual(nextStep(entry({ phase: 'checks' }), facts({ checks: { ...ok, ci: 'pending' }, visual: { state: 'todo' } }), at(0)), { do: 'wait', phase: 'checks' });
+});
+
 test('mergeQueue: running checks are waited for, up to the limit', () => {
   const e = entry({ phase: 'checks' });
   const pending = facts({ checks: { ...ok, ci: 'pending' } });

@@ -37,7 +37,7 @@ try {
     const p = pr(args[2]);
     const fields = args[args.indexOf('--json') + 1] ?? '';
     if (fields.includes('comments')) out({ comments: [], reviews: [] });
-    else out({ state: p.state, headRefName: p.head ?? 'feature', headRefOid: head(args[2], p), baseRefName: 'main', baseRefOid: 'b'.repeat(40), mergeable: p.mergeable, reviewDecision: p.reviewDecision, statusCheckRollup: p.checks });
+    else out({ state: p.state, headRefName: p.head ?? 'feature', headRefOid: head(args[2], p), baseRefName: 'main', baseRefOid: 'b'.repeat(40), mergeable: p.mergeable, reviewDecision: p.reviewDecision, statusCheckRollup: p.checks, files: (p.files ?? []).map((f) => ({ path: f })) });
   } else if (args[0] === 'pr' && args[1] === 'merge') {
     const p = pr(args[2]);
     const at = args.indexOf('--match-head-commit');

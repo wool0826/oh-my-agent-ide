@@ -34,3 +34,36 @@ flow('a task naming a file that work in progress changes is created with a warni
   const line = await app.evaluate("[...document.querySelectorAll('#wk-ins .kv > span')].find((x) => x.innerText === 'Overlaps').nextElementSibling.innerText");
   assert.equal(line, `${first.id} styles.css`);
 });
+
+flow('two tasks changing the same stylesheet group are told apart from other files, and the later one is asked to rebase when the first merges', { repos: ['demo'] }, async (app) => {
+  const pr1 = 'https://github.com/o/demo/pull/1';
+  await app.ghPr(pr1, { state: 'OPEN', mergeable: 'MERGEABLE', checks: [] });
+  await app.say(`@fake task demo Restyle the toolbar\n@@fake write src/app.css /* toolbar */\\nbutton { color: red; }\\n/* list */\\nli { }\n@@fake commit Restyle\n@@fake pr ${pr1}\n@@fake result Restyled.`);
+  await app.until("window.ide.call('state').then((s) => (s.tasks[0]?.uiParts ?? []).length === 2)", 'the first branch\'s stylesheet groups recorded');
+  const first = (await app.state()).tasks[0];
+  assert.deepEqual(first.uiParts, ['css:src/app.css#list', 'css:src/app.css#toolbar']);
+
+  // The second changes the same group and a screen; it waits on a question, still in progress.
+  await app.say('@fake task demo Tint the toolbar\n@@fake write src/app.css /* toolbar */\\nbutton { color: blue; }\n@@fake write test/e2e/visual/chat-dark.png x\n@@fake commit Tint\n@@fake blocked Which blue?');
+  await app.until("window.ide.call('state').then((s) => s.tasks.length === 2 && (s.tasks[1].uiOverlaps ?? []).length === 1)", 'the overlap found when the second turn ended');
+  const s = await app.state();
+  const second = s.tasks[1];
+  assert.deepEqual(second.uiParts, ['css:src/app.css#toolbar', 'screen:chat']);
+  assert.deepEqual(second.uiOverlaps, [{ taskId: first.id, parts: ['css:src/app.css#toolbar'] }]);
+  assert.deepEqual(s.tasks[0].uiOverlaps, [{ taskId: second.id, parts: ['css:src/app.css#toolbar'] }]);
+  // In the chat once; the Dispatcher hears the order it suggests (its update may already be taken by a turn).
+  const lines = (st) => st.chat.map((c) => c.text).filter((x) => / change the same UI: | rebase on /.test(x));
+  assert.deepEqual(lines(s), [`${second.id} and ${first.id} change the same UI: app.css "toolbar"`]);
+
+  // The Workers view names it on the second task.
+  await app.click('button[data-v="worker"]');
+  await app.until(`!!document.querySelector('#wk-list [data-action="select-worker"][data-id="${second.workerId}"]')`, 'the Worker in the list');
+  await app.click(`#wk-list [data-action="select-worker"][data-id="${second.workerId}"]`);
+  const row = "[...document.querySelectorAll('#wk-ins .kv > span')].find((x) => x.innerText === 'UI overlap')?.nextElementSibling.innerText";
+  await app.until(`${row} === '${first.id} app.css "toolbar"'`, 'the UI overlap line');
+
+  // The first PR merges: the Dispatcher is asked to have the second rebase on it.
+  await app.ghPr(pr1, { state: 'MERGED' });
+  await app.until(`window.ide.call('pr:check').then(() => window.ide.call('state')).then((s) => s.chat.some((c) => c.text === '${second.id}: rebase on ${first.id} (app.css "toolbar")'))`, 'the rebase line in the chat');
+  assert.equal(lines(await app.state()).length, 2);
+});

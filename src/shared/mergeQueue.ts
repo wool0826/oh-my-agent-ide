@@ -139,6 +139,11 @@ export interface QueueFacts {
   names: readonly string[];
   /** A Worker is at work on the PR, so its head is about to change. */
   busy: boolean;
+  /**
+   * The screen check of this head (T-0427, shared/visualGate.ts): to start, running, or what it found. Absent when
+   * the PR is not checked (nothing in it moves the look, or the repository has no check).
+   */
+  visual?: { state: 'todo' | 'running' | 'pass' | 'diff' | 'error' } | null;
 }
 
 export type QueueStep =
@@ -149,6 +154,8 @@ export type QueueStep =
   | { do: 'wait'; phase: MergeQueuePhase }
   /** Take the base into the branch. */
   | { do: 'update' }
+  /** Compare the screens of the head on its base before the merge (T-0427). */
+  | { do: 'visual' }
   | { do: 'merge' }
   | { do: 'leave'; why: MergeQueueLeft };
 
@@ -184,6 +191,11 @@ export function nextStep(entry: MergeQueueEntry, f: QueueFacts, now: number): Qu
     const missing = (entry.expectNames ?? []).some((n) => !f.names.includes(n));
     if (missing && spent('checks') <= MERGE_QUEUE.checksAppear) return { do: 'wait', phase: 'checks' };
   }
+  // Last, on the head that would merge: only a screen the PR does not mean to change stops it (T-0427).
+  const v = f.visual?.state;
+  if (v === 'todo') return { do: 'visual' };
+  if (v === 'running') return { do: 'wait', phase: 'visual' };
+  if (v === 'diff') return { do: 'leave', why: 'visual' };
   return { do: 'merge' };
 }
 
@@ -263,10 +275,11 @@ export function queueRows(queue: readonly MergeQueueEntry[], tasks: readonly Row
   return [...rows.filter((r) => r.pos !== null), ...rows.filter((r) => r.pos === null)];
 }
 
-const PHASE_KEY: Record<MergeQueuePhase, Key> = { waiting: 'mq.waiting', updating: 'mq.updating', checks: 'mq.checks', merging: 'mq.merging' };
+const PHASE_KEY: Record<MergeQueuePhase, Key> = { waiting: 'mq.waiting', updating: 'mq.updating', checks: 'mq.checks', visual: 'mq.visual', merging: 'mq.merging' };
 const LEFT_KEY: Record<MergeQueueLeft, Key> = {
   ciFailed: 'mq.left.ciFailed', conflict: 'mq.left.conflict', changes: 'mq.left.changes', review: 'mq.left.review', worker: 'mq.left.worker',
   timeout: 'mq.left.timeout', baseMoved: 'mq.left.baseMoved', updateFailed: 'mq.left.updateFailed', mergeFailed: 'mq.left.mergeFailed', bundle: 'mq.left.bundle',
+  visual: 'mq.left.visual',
 };
 
 /** The text (its key) for where a PR is in the queue, and for why one left. */
@@ -284,6 +297,7 @@ const LEFT_NOTE: Record<MergeQueueLeft, string> = {
   updateFailed: 'the base could not be taken into its branch',
   mergeFailed: 'GitHub refused the merge',
   bundle: 'an earlier PR of its bundle left the queue',
+  visual: 'on the new base, screens it does not change look different (local visual check)',
 };
 
 /** What the Dispatcher hears when a PR leaves the queue. */

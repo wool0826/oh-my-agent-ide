@@ -23,6 +23,7 @@ import { extraPrs, extrasToAsk, keepPrStates, nextMisses, type PrSt } from '../s
 import { eventWatches, freshEvents, needsLogin, parseEvents, watchArgs, watchKey } from '../shared/automations';
 import { ghRepoRef } from '../shared/issues';
 import { applyWaivers, checkMainRed, withMainCompare } from './ciGate';
+import { startVisual, visualError, visualFacts, visualOutside } from './visualCheck';
 import type { Decision, MergeQueueEntry, MergeQueueLeft, Task } from '../shared/types';
 
 /**
@@ -93,6 +94,8 @@ export async function settle(watch: PrWatch<Task>, state: 'MERGED' | 'CLOSED', h
   // cleanup below, which fetches and pushes: the board and the waiting tasks should not wait for the network.
   // A follow-up started here in the same worktree puts that worktree's cleanup off (see inUse below).
   for (const task of settling) workers.onPrSettled(task, merged);
+  // Tasks changing the same UI rebase on it now (T-0427).
+  if (merged) for (const task of settling) workers.uiMerged(task);
   store.changed();
   // The PR's branch, plus a follow-up's own branch if it made one before pushing to the PR's.
   const cleaned = new Set<string>();
@@ -360,11 +363,11 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
   if (!task || !p) { moveQueue(removeEntry(queue(), entry.taskId, nowIso())); return null; }
   const url = task.prUrl!;
   const env = { ...ghEnv(), GH_HOST: p.host };
-  const view = await run('gh', ['pr', 'view', url, '--json', 'state,headRefName,headRefOid,baseRefName,baseRefOid,mergeable,reviewDecision,statusCheckRollup'], { env, timeoutMs: 60_000 });
+  const view = await run('gh', ['pr', 'view', url, '--json', 'state,headRefName,headRefOid,baseRefName,baseRefOid,mergeable,reviewDecision,statusCheckRollup,files'], { env, timeoutMs: 60_000 });
   if (view.code !== 0) { log.warn('merge queue: pr view failed', url, view.stderr.trim().slice(0, 200)); return MERGE_QUEUE.tick; }
   const j = JSON.parse(view.stdout) as {
-    state: 'OPEN' | 'MERGED' | 'CLOSED'; headRefOid?: string; baseRefName?: string; baseRefOid?: string;
-    mergeable?: string; reviewDecision?: string; statusCheckRollup?: RollupItem[];
+    state: 'OPEN' | 'MERGED' | 'CLOSED'; headRefName?: string; headRefOid?: string; baseRefName?: string; baseRefOid?: string;
+    mergeable?: string; reviewDecision?: string; statusCheckRollup?: RollupItem[]; files?: { path: string }[];
   };
   const parsed = parseChecks(j.statusCheckRollup);
   const head = j.headRefOid ?? '';
@@ -384,7 +387,11 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
   const cur = queue().find((e) => e.taskId === entry.taskId && !e.left);
   if (!cur) return null;
   const busy = busyPrs(store.data.tasks).has(url.toLowerCase());
-  const step = nextStep(cur, { state: j.state, headSha: head, behind, mergeable: j.mergeable ?? 'UNKNOWN', checks, names, busy }, Date.now());
+  // Its screens on the base, before it merges (T-0427).
+  const files = (j.files ?? []).map((f) => f.path);
+  const repo = task.repo ? store.repo(task.repo) ?? null : null;
+  const visual = j.state === 'OPEN' ? visualFacts(repo, url, head, files) : null;
+  const step = nextStep(cur, { state: j.state, headSha: head, behind, mergeable: j.mergeable ?? 'UNKNOWN', checks, names, busy, visual }, Date.now());
   // The task the PR watch hands a conflict to, so the same conflict is not sent a second time by it.
   const conflict = () => {
     const first = prsToWatch(ownPrTasks()).find((w) => w.url.toLowerCase() === url.toLowerCase())?.tasks[0] ?? task;
@@ -416,7 +423,14 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
       void checkPrs({ full: true });
       return null;
     }
+    case 'visual': {
+      putEntry(inPhase(cur, 'visual', nowIso()));
+      startVisual(repo!, { url, head, base, num: Number(p.num), branches: [j.headRefName ?? '', task.branch ?? ''], files }, () => void runMergeQueue());
+      return MERGE_QUEUE.tick;
+    }
     case 'merge': {
+      const notRun = visualError(url, head);
+      if (notRun) store.pushUpdate(`${task.id} "${task.title}": the screen check could not compare its screens (${notRun}); merged on its checks alone.`);
       putEntry(inPhase(cur, 'merging', nowIso()));
       const err = await mergeNow(url, env, p, head, () => queue().some((e) => e.taskId === task.id && !e.left));
       if (err === false) return null;
@@ -427,7 +441,7 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
       return null;
     }
     case 'leave': {
-      leaveQueue(task, step.why);
+      leaveQueue(task, step.why, step.why === 'visual' ? visualOutside(url, head).join(', ') : '');
       if (step.why === 'conflict') conflict();
       // The PR is read in full at once: the task shows what stopped it, and failed checks go to the Worker by the
       // usual way, with their logs.

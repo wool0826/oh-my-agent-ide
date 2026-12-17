@@ -1,6 +1,6 @@
 import { listCheckpoints, restoreCheckpoint, saveCheckpoint } from '../../checkpoints';
 import { worktreeDiff } from '../../gitdiff';
-import { changedFiles } from '../../gitwork';
+import { changedFiles, cssChanges } from '../../gitwork';
 import { t } from '../../i18n';
 import { log } from '../../log';
 import { remember } from '../../memory';
@@ -28,6 +28,8 @@ import { setStatus } from '../../../shared/taskStatus';
 import { openWork, turnOutcome } from '../../../shared/turnOutcome';
 import type { Task, Worker } from '../../../shared/types';
 import { awaitPlan } from './plans';
+import { checkUiOverlap } from './uiOverlap';
+import { isCss, uiParts } from '../../../shared/uiOverlap';
 import { awaitDispatcher, unanswered } from './questions';
 import { followUp } from './queue';
 
@@ -196,9 +198,16 @@ export async function recordChanged(m: WorkerManager, w: Worker) {
   if (!r || m.changedSeq.get(w.id) !== seq) return;
   const task = r.branch ? w.taskIds.map((id) => store.task(id)).find((x) => x?.kind === 'code' && x.branch === r.branch)
     : cur?.kind === 'code' && !r.hintExists ? cur : null;
-  if (!task || task.status === 'cancelled' || !store.task(task.id) || task.changedFiles?.join('\0') === r.files.join('\0')) return;
+  if (!task || task.status === 'cancelled' || !store.task(task.id)) return;
+  // The parts of the look it changes (T-0427): a stylesheet by its groups, which move with no file added or dropped.
+  const groups = await cssChanges(w.cwd, r.base, r.files.filter(isCss)).catch(() => ({}));
+  if (m.changedSeq.get(w.id) !== seq) return;
+  const parts = uiParts(r.files, groups);
+  if (task.changedFiles?.join('\0') === r.files.join('\0') && (task.uiParts ?? []).join('\0') === parts.join('\0')) return;
   task.changedFiles = r.files;
+  task.uiParts = parts.length ? parts : null;
   store.changed();
+  checkUiOverlap(m, task);
 }
 
 /**
