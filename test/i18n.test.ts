@@ -16,7 +16,7 @@ test('a count picks the singular or the plural word in English, and Korean has o
 test('the verb follows the count too, and values keep their place beside it', () => {
   assert.equal(tr('en', 'wk.nAsk', { n: 1 }), '1 needs your decision');
   assert.equal(tr('en', 'wk.nAsk', { n: 4 }), '4 need your decision');
-  assert.equal(tr('en', 'why.ciWhat', { num: 7, task: 'T-1', n: 1, names: 'Fix {n} things' }), 'CI on PR #7 for T-1 still fails after 1 automatic fix: Fix {n} things.');
+  assert.equal(tr('en', 'why.ciWhat', { num: 7, task: 'T-1', n: 1, names: 'Fix {n} things' }), 'CI failing · PR #7 · T-1 · 1 fix tried: Fix {n} things');
 });
 
 test('a value that was not given leaves its place as written', () => {

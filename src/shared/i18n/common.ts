@@ -36,7 +36,7 @@ export const en = {
   'dec.answerIt': 'Answer it',
   'ev.dispatcherStopped': 'Dispatcher stopped by user',
   'diff.failed': 'The changes could not be read: {msg}',
-  'q.slotFreeWhy': 'It waited for a Worker slot; one is free now ({n}/{max} in use).',
+  'q.slotFreeWhy': 'Slot freed · {n}/{max} in use',
 
   // paging: long lists and threads load a page at a time
   'page.more': 'Show {n} more',
@@ -62,7 +62,8 @@ export const en = {
   'board.doneShort': 'Done',
   'board.noneDone': 'Nothing done today',
   'cmdk.tip': 'Search and go',
-  'cmdk.ph': 'Go to a Worker, a task, a setting, or something said',
+  'cmdk.ph': 'Search',
+  'cmdk.title': 'Command palette',
   'cmdk.move': 'Move',
   'cmdk.run': 'Run',
   'search.none': 'Nothing found',
@@ -244,7 +245,7 @@ export const ko: Record<keyof typeof en, string> = {
   'dec.answerIt': '답하기',
   'ev.dispatcherStopped': '사용자가 Dispatcher를 멈췄어요',
   'diff.failed': '변경 사항을 읽지 못했어요: {msg}',
-  'q.slotFreeWhy': 'Worker 자리를 기다렸는데, 지금 자리가 났어요 ({n}/{max} 사용 중).',
+  'q.slotFreeWhy': '자리 남 · {n}/{max} 사용 중',
 
   'page.more': '{n}개 더 보기',
   'page.older': '이전 대화 보기',
@@ -268,7 +269,8 @@ export const ko: Record<keyof typeof en, string> = {
   'board.doneShort': '완료',
   'board.noneDone': '오늘 완료 없음',
   'cmdk.tip': '찾아서 이동',
-  'cmdk.ph': 'Worker, 작업, 설정, 대화 내용 찾기',
+  'cmdk.ph': '검색',
+  'cmdk.title': '명령 팔레트',
   'cmdk.move': '이동',
   'cmdk.run': '실행',
   'search.none': '찾는 내용이 없어요',

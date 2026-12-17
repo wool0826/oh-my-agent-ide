@@ -54,7 +54,7 @@ export function toolAction(say: Say, tool: string, input: any): string {
   return say('why.act.tool', { tool });
 }
 
-/** Risk sentence for each always-ask rule (src/main/agents/permissions.ts), by the rule's label key. */
+/** Risk phrase for each always-ask rule (src/main/agents/permissions.ts), by the rule's label key. */
 const RISK: Partial<Record<Key, Key>> = {
   'ask.forcePush': 'risk.forcePush',
   'ask.pushMain': 'risk.pushMain',
@@ -71,10 +71,16 @@ const RISK: Partial<Record<Key, Key>> = {
   'ask.unread': 'risk.unread',
 };
 
+/** What an always-ask rule risks, for its badge's tooltip (T-0397); '' for a rule with no risk phrase. */
+export function ruleRisk(say: Say, rule: Key): string {
+  const risk = RISK[rule];
+  return risk ? say(risk) : '';
+}
+
 /**
- * A Worker's tool call that needs approval. In order of what explains it best: an always-ask rule (with its risk),
- * a path outside the Worker's folders, Claude Code's own reason, or auto mode being unsure.
- * Claude Code's subtitle on what approving grants (`impact`) follows, except after a rule, which names its own risk.
+ * A Worker's tool call that needs approval. In order of what explains it best: an always-ask rule (its risk is on the
+ * rule's badge, ruleRisk), a path outside the Worker's folders, Claude Code's own reason, or auto mode being unsure.
+ * Claude Code's subtitle on what approving grants (`impact`) follows, except after a rule.
  */
 export function permissionReason(say: Say, a: {
   who: string; task: TaskRef | null; tool: string; input: unknown;
@@ -82,14 +88,13 @@ export function permissionReason(say: Say, a: {
 }): DecisionReason {
   const action = toolAction(say, a.tool, a.input);
   const what = a.task ? say('why.permWhat', { who: a.who, action, task: taskRef(a.task) }) : say('why.permWhatNoTask', { who: a.who, action });
-  const risk = a.rule ? RISK[a.rule] : undefined;
-  if (a.rule) return { what, why: say('why.rule', { rule: say(a.rule), risk: risk ? say(risk) : '' }).trim() };
+  if (a.rule) return { what, why: say('why.rule', { rule: say(a.rule) }) };
   let why: string;
   if (a.blockedPath) why = say('why.blocked', { path: shortPath(a.blockedPath) });
   else if (a.decisionReason?.trim()) why = say('why.cc', { reason: clip(a.decisionReason, 160) });
   else why = say('why.unsure');
   const impact = a.impact?.trim() ? clip(a.impact, 160) : '';
-  return { what, why: impact ? `${why} ${impact}` : why };
+  return { what, why: impact ? `${why} · ${impact}` : why };
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
@@ -151,9 +156,9 @@ export function ciReason(say: Say, a: { who: string; task: TaskRef; prNum: strin
   };
 }
 
-/** Both sentences, for a notification or a tooltip. */
+/** Both phrases, for a notification or a tooltip. */
 export function reasonText(r: DecisionReason): string {
-  return `${r.what} ${r.why}`;
+  return `${r.what} · ${r.why}`;
 }
 
 /**

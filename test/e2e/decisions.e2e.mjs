@@ -57,18 +57,19 @@ flow('an always-ask rule offers no "Allow for this task", and a denial reaches t
   assert.equal(await app.evaluate(`!!document.querySelector('${answer('allow-task')}')`), false);
   assert.match(await app.evaluate(`document.querySelector('${DEC}').innerText`), /force push/i);
   // Rows in order: what it does, why (the Worker's own words), why it was asked, the plan step, the risk with the
-  // always-ask rule first, and the scope asked each time; nothing in a tooltip. Allowing once is the red button.
+  // always-ask rule first (its risk in the rule badge's tooltip, T-0397), and the scope asked each time. Allowing once is
+  // the red button.
   const look = await app.evaluate(`const c = document.querySelector('${DEC}'); return {
     rows: [...c.querySelectorAll('.kv dt')].map((x) => [x.textContent, x.nextElementSibling.textContent]),
-    tips: c.querySelectorAll('.kv [data-tip]:not(.guess-mark)').length, guess: c.querySelectorAll('.guess-mark').length,
+    tips: [...c.querySelectorAll('.kv [data-tip]:not(.guess-mark)')].map((x) => x.dataset.tip), guess: c.querySelectorAll('.guess-mark').length,
     allow: c.querySelector('[data-val="allow"]').className,
   };`);
   assert.deepEqual(look.rows.map(([k]) => k), ['Action', 'Reason', 'Asked because', 'Step', 'Risk', 'Scope']);
   assert.deepEqual(Object.fromEntries(look.rows.filter(([k]) => k !== 'Asked because')), {
     Action: 'Push to the remote', Reason: 'Pushing the rebased branch so the PR shows the fix', Step: '2/2 · Push the branch', Risk: 'force pushNetwork', Scope: 'Ask each time',
   });
-  assert.match(look.rows[2][1], /always asks/);
-  assert.deepEqual([look.tips, look.guess, look.allow], [0, 0, 'btn btn-danger']);
+  assert.equal(look.rows[2][1], 'Always asks · force push');
+  assert.deepEqual([look.tips, look.guess, look.allow], [['Remote branch rewritten · others’ commits may be lost'], 0, 'btn btn-danger']);
   // The Worker's conversation has the same card in the tray over its composer (T-0254), and Deny there answers.
   const wid = (await app.state()).workers[0].id;
   await app.click(`#side [data-action="open-worker"][data-id="${wid}"]`);

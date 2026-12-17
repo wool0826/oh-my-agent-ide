@@ -144,7 +144,7 @@ flow('starting a new conversation asks first, and the context menu opens only wi
   await app.click('#ctxmenu [data-action="ctx-clear"]');
   await app.until("!!document.querySelector('#dlg .dlg')", 'the question');
   assert.equal(await app.evaluate("document.querySelector('#ctxmenu').hidden"), true);
-  assert.match(await app.evaluate("document.querySelector('#dlg .dlg').innerText"), /forgets this conversation[\s\S]*running tasks go on/);
+  assert.match(await app.evaluate("document.querySelector('#dlg .dlg').innerText"), /Messages stay · tasks keep running/);
   assert.equal(await app.evaluate("document.querySelector('#dlg .btn-danger-fill').dataset.action"), 'confirm-ok');
   await app.click('#dlg .dlg-btns [data-action="confirm-dismiss"]');
   await app.until("document.querySelector('#dlg').hidden", 'the question closed');
@@ -193,7 +193,7 @@ flow('without an account the empty chat lists the steps to get started, and the 
   // git and gh are fine here; the account is the step to take, with the primary button; the repository comes after.
   assert.deepEqual(steps, ['done: Check git and gh OK', 'cur: 2 Add a Claude account Add an account', ': 3 Add a repository Add repository']);
   assert.equal(await app.evaluate("document.querySelector('.setup-step.cur .btn').classList.contains('btn-primary')"), true);
-  assert.deepEqual(await app.evaluate("const i = document.querySelector('#chat-input'); return [i.disabled, i.placeholder];"), [true, 'Add an account to hand work to the Dispatcher']);
+  assert.deepEqual(await app.evaluate("const i = document.querySelector('#chat-input'); return [i.disabled, i.placeholder];"), [true, 'No account']);
   // The account step opens Settings on Accounts.
   await app.click('.setup-step.cur [data-action="open-settings"]');
   await app.until("document.querySelector('.snav-i.on')?.dataset.id === 'accounts'", 'the Accounts pane');

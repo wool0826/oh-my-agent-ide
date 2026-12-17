@@ -110,8 +110,7 @@ export function renderRepos() {
   keepInputs(ins, () => {
     const all = s.tasks.filter((x) => x.repo === r.name).reverse();
     const ts = paged(`repo-tasks:${r.name}`, all, PAGE.repoTasks);
-    ins.innerHTML = `<div class="ins-h"><b role="heading" aria-level="2">${esc(r.name)}</b>${r.local ? `<span class="pill">${t('repo.local')}</span>` : ''}</div>
-      ${r.local ? `<div class="repo-local-note">${t('repo.localNote')}</div>` : ''}
+    ins.innerHTML = `<div class="ins-h"><b role="heading" aria-level="2">${esc(r.name)}</b>${r.local ? `<span class="pill" data-tip="${esc(t('repo.localNote'))}">${t('repo.local')}</span>` : ''}</div>
       <div class="group kv"><span>${t('kv.path')}</span><span><a tabindex="0" role="link" data-action="reveal" data-path="${esc(r.path)}" data-tip="${esc(r.path)}">${esc(shortPath(r.path))}</a></span><span>${t('kv.url')}</span><span data-tip="${esc(r.url)}">${esc(shortPath(r.url))}</span><span>${t('kv.defaultBranch')}</span><span>${esc(r.defaultBranch)}</span></div>
       <div class="ins-h"><b role="heading" aria-level="2">${t('repo.desc')}</b></div>
       <textarea class="inp" data-keep="repo-desc-${esc(r.name)}" data-scroll="repo-desc-${esc(r.name)}" id="repo-desc" aria-label="${t('repo.desc')}">${esc(r.description)}</textarea>
@@ -212,7 +211,7 @@ export function issuesHtml(r: Repo) {
   const head = (n: string) => `<div class="ins-h"><b role="heading" aria-level="2">${t('issue.title')}</b>${n ? `<small>${n}</small>` : ''}<span class="gap"></span>${refresh}</div>`;
   if (v === undefined || v === 'loading') return `${head('')}<div class="group" role="status" aria-label="${t('issue.loading')}">${skel(3, 'mini')}</div>`;
   // The error itself, not only in a tooltip, with a way to ask again (L17).
-  if (!Array.isArray(v)) return `${head('')}<div class="group"><div class="mini" role="alert"><b>${t('issue.err')}</b>${v.error !== t('issue.err') ? `<span class="err">${esc(v.error)}</span>` : ''}<span><button type="button" class="linkbtn" data-action="issues-refresh" data-id="${esc(r.name)}">${t('retry')}</button></span></div></div>`;
+  if (!Array.isArray(v)) return `${head('')}<div class="group"><div class="mini" role="alert"><b>${t('issue.err')}</b>${v.error !== t('issue.err') ? `<span class="err">${esc(v.error)}</span>` : ''}<button type="button" class="btn btn-icon btn-sm" data-action="issues-refresh" data-id="${esc(r.name)}" aria-label="${esc(t('retry'))}" data-tip="${esc(t('retry'))}">${sym('s-refresh')}</button></div></div>`;
   if (!v.length) return `${head('0')}<div class="group"><div class="mini"><span>${t('issue.none')}</span></div></div>`;
   const list = paged(`issues:${r.name}`, v, 6);
   return `${head(String(v.length))}<div class="group">${list.items.map((i) => `<div class="mini issue"><b><a tabindex="0" role="link" data-action="open-url" data-href="${esc(i.url)}">#${i.number}</a> ${esc(i.title)}</b>

@@ -375,6 +375,9 @@ export function settingsHtml() {
   if (!methods.some((m) => m.value === ui.accKind)) ui.accKind = 'token';
   const pane = (id: Pane, body: string) => `<section class="pane" data-pane="${id}"${ui.pane === id ? '' : ' hidden'}><h2>${t(PANES.find((p) => p.id === id)!.key)}</h2>${body}</section>`;
   const row = (label: string, forId: string, control: string, cls = '') => `<div class="srow${cls ? ` ${cls}` : ''}"><label class="lbl" for="${forId}">${label}</label>${control}</div>`;
+  // A row's own action as an icon (T-0397); its label is the tooltip and the name.
+  const iconBtn = (action: string, glyph: string, label: string) =>
+    `<button type="button" class="btn btn-icon btn-lg" data-action="${action}" aria-label="${esc(label)}" data-tip="${esc(label)}">${sym(glyph)}</button>`;
   const grp = (rows: string, cap = '', attrs = '') => `<div class="sgrp-wrap"${attrs}>${cap ? `<h3 class="scap">${cap}</h3>` : ''}<div class="sgrp">${rows}</div></div>`;
   const sw = (id: string, on: boolean) => `<input class="switch" id="${id}" type="checkbox" ${on ? 'checked' : ''}>`;
 
@@ -407,7 +410,7 @@ export function settingsHtml() {
   const ollama = ollamaPane(row, grp, { banner: servers.length ? none : '', cards: cards(servers), count: count(servers), servers, full });
 
   const models = `${grp(`
-      ${row(t('set.modelList'), 'set-mlist', `<span class="sval${ui.models.error ? ' bad' : ''}" id="set-mlist">${modelsStatusHtml()}</span><button class="btn btn-lg" data-action="models-refresh">${t('diff.refresh')}</button>`)}`)}
+      ${row(t('set.modelList'), 'set-mlist', `<span class="sval${ui.models.error ? ' bad' : ''}" id="set-mlist">${modelsStatusHtml()}</span>${iconBtn('models-refresh', 's-refresh', t('diff.refresh'))}`)}`)}
     ${grp(`
       ${row(t('set.model'), 'set-dm', modelPicker('set-dm', st.dispatcherModel, 'Dispatcher'))}
       ${row(t('set.effort'), 'set-de', segc('set-de', st.dispatcherEffort, effortOpts(), t('set.effort')), 'wrap')}`, 'Dispatcher')}
@@ -422,14 +425,14 @@ export function settingsHtml() {
   const workers = `${grp(`
       ${row(t('set.maxWorkers'), 'set-maxw', stepper('set-maxw', st.maxWorkers, MAX_WORKERS_MIN, MAX_WORKERS_MAX, t('set.maxWorkers')))}
       ${row(t('set.waitSlot'), 'set-wslot', stepper('set-wslot', st.waitSlotMinutes, 0, WAIT_SLOT_MAX, t('set.waitSlot'), 'set.unitMin'))}
-      ${row(`<span data-tip="${esc(t('set.keepAwakeNote'))}">${t('set.keepAwake')}</span>`, 'set-awake', sw('set-awake', st.keepAwake !== false), 'note')}`, t('set.capRun'))}${grp(`
+      ${row(t('set.keepAwake'), 'set-awake', sw('set-awake', st.keepAwake !== false), 'note')}`, t('set.capRun'))}${grp(`
       ${row(t('set.selfReview'), 'set-srev', sw('set-srev', st.selfReview))}`, t('set.capReview'))}`;
 
   const permissions = grp(
     ASK_RULES.map((r) => row(cap1(t(r)), `ask-${r}`, `<input class="switch ask-rule" id="ask-${r}" data-rule="${r}" type="checkbox" ${st.askOff.includes(r) ? '' : 'checked'}>`)).join(''), t('set.alwaysAsk'));
 
   const workspace = `${grp(`
-      ${row(t('set.home'), 'set-home-v', `<input type="hidden" id="set-home" value="${esc(st.home)}"><span class="sval path" id="set-home-v" tabindex="0" aria-label="${esc(`${t('set.home')}: ${st.home}`)}" data-tip="${esc(st.home)}">${esc(midPath(st.home))}</span><button class="btn btn-lg" data-action="pick-home">${t('choose')}</button>`)}
+      ${row(t('set.home'), 'set-home-v', `<input type="hidden" id="set-home" value="${esc(st.home)}"><span class="sval path" id="set-home-v" tabindex="0" aria-label="${esc(`${t('set.home')}: ${st.home}`)}" data-tip="${esc(st.home)}">${esc(midPath(st.home))}</span>${iconBtn('pick-home', 's-pencil', t('choose'))}`)}
       ${row(t('set.archive'), 'set-arch', stepper('set-arch', st.archiveDays, 0, 90, t('set.archive'), 'set.unitDays'))}`, t('set.capFolders'))}${grp(workspaceRows(row), t('set.capOpen'))}${grp(`
       ${row(t('set.shellProfile'), 'set-shprof', sw('set-shprof', st.shellProfile !== false))}
       ${row(t('set.shellRelay'), 'set-shrelay', segc('set-shrelay', st.shellRelay, RELAY_WHEN.map((x) => ({ value: x, label: t(`set.shellRelay.${x}`) })), t('set.shellRelay')))}`, t('set.capShell'))}`;
@@ -445,7 +448,7 @@ export function settingsHtml() {
   const display = `<div class="te-rest"${te.open ? ' hidden' : ''}>${grp(`
       ${themeRows(row, st)}
       ${row(t('set.font'), 'set-font', `<span class="combo"><input class="inp" id="set-font" value="${esc(st.fontFamily)}" placeholder="${t('set.fontSystem')}" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false"><button type="button" class="combo-btn" data-combo="set-font" tabindex="-1" aria-label="${t('set.font')}">${sym('s-updown')}</button></span>`)}
-      ${row(t('set.fontSize'), 'set-fsize', `<button class="btn btn-lg" data-action="font-reset">${t('set.fontReset')}</button>${stepper('set-fsize', st.fontSize, FONT_SIZE_MIN, FONT_SIZE_MAX, t('set.fontSize'))}`)}`)}
+      ${row(t('set.fontSize'), 'set-fsize', `${iconBtn('font-reset', 's-undo', t('set.fontReset'))}${stepper('set-fsize', st.fontSize, FONT_SIZE_MIN, FONT_SIZE_MAX, t('set.fontSize'))}`)}`)}
     <div class="fprev" aria-hidden="true"><span class="me">${t('set.preview1')}</span><span class="ai">${t('set.preview2')}</span></div>${customGroup(grp)}</div>${themeEditor()}`;
 
   const alerts = `${grp(`
@@ -453,7 +456,7 @@ export function settingsHtml() {
       ${row(t('set.notiResults'), 'set-nres', sw('set-nres', st.notifyDone))}
       ${row(t('set.quiet'), 'set-qfrom', `<input class="inp time" id="set-qfrom" value="${esc(st.quietFrom)}" placeholder="--:--" inputmode="numeric" aria-label="${t('set.quietFrom')}"><span class="dash" aria-hidden="true">–</span><input class="inp time" id="set-qto" value="${esc(st.quietTo)}" placeholder="--:--" inputmode="numeric" aria-label="${t('set.quietTo')}">`)}`)}${grp(`
       ${row(t('set.sound'), 'set-sound', `<button class="btn btn-icon" data-action="sound-test" data-tip="${t('set.soundTest')}" aria-label="${t('set.soundTest')}">${sym('s-play')}</button>${segc('set-sound', st.sound, DECISION_SOUNDS.map((x) => ({ value: x, label: t(`sound.${x}` as Key) })), t('set.sound'), 'data-change="sound-kind"')}`, 'wrap')}
-      ${row(t('set.soundFile'), 'set-sfile', `<input class="inp w" id="set-sfile" value="${esc(st.customSound)}" placeholder="mp3, wav, ogg, m4a"><button class="btn btn-lg" data-action="pick-sound">${t('choose')}</button>`, 'custom-row')}
+      ${row(t('set.soundFile'), 'set-sfile', `<input class="inp w" id="set-sfile" value="${esc(st.customSound)}" placeholder="mp3, wav, ogg, m4a">${iconBtn('pick-sound', 's-pencil', t('choose'))}`, 'custom-row')}
       ${row(t('set.doneSound'), 'set-dsound', `<button class="btn btn-icon" data-action="sound-test" data-v="done" data-tip="${t('set.soundTest')}" aria-label="${t('set.soundTest')}">${sym('s-play')}</button>${segc('set-dsound', st.doneSound, DONE_SOUNDS.map((x) => ({ value: x, label: t(`sound.${x}` as Key) })), t('set.doneSound'))}`, 'wrap dsound-row')}
       ${row(t('set.volume'), 'set-vol', slider('set-vol', st.soundVolume, t('set.volume')), 'vol')}`, t('set.capSounds'))}`;
 
@@ -462,20 +465,20 @@ export function settingsHtml() {
   const ci = ui.claude;
   const rulesText = !ci ? '…' : ci.rules.length ? ci.rules.join(', ') : t('set.claudeNoRules');
   const memory = `${grp(`
-      ${row(t('set.memFolder'), 'set-memdir', `<span class="sval" id="set-memdir" data-tip="${esc(st.home)}">${esc(shortPath(`${st.home}/memory`))}</span><button class="btn btn-lg" data-action="reveal-memory">${t('set.open')}</button>`)}
+      ${row(t('set.memFolder'), 'set-memdir', `<span class="sval" id="set-memdir" data-tip="${esc(st.home)}">${esc(shortPath(`${st.home}/memory`))}</span>${iconBtn('reveal-memory', 's-folder', t('set.open'))}`)}
       ${row(t('set.memRemote'), 'set-mem', `<input class="inp w" id="set-mem" value="${esc(st.memoryRemote)}" placeholder="https://github.com/me/agent-memory.git">`)}
       <div id="set-msync" hidden></div>
       ${row(t('set.memSuggest'), 'set-msug', sw('set-msug', st.memorySuggest))}`, t('set.ideMemory'))}
     ${grp(`
       ${row(t('set.claudeRules'), 'set-crules', `<span class="sval${ci && !ci.rules.length ? ' muted' : ''}" data-tip="${esc(ci ? ci.home : '')}">${esc(rulesText)}</span>${sw('set-crules', st.claudeRules)}`)}
       ${row(t('set.claudeMemory'), 'set-cmem', sw('set-cmem', st.claudeMemory))}
-      ${row(t('set.claudeFolder'), 'set-cdir', `<span class="sval" id="set-cdir" data-tip="${esc(ci ? ci.home : '')}">${esc(ci ? shortPath(ci.home, 2) : '…')}</span><button class="btn btn-lg" data-action="reveal-claude">${t('set.open')}</button>`)}`, 'Claude Code')}`;
+      ${row(t('set.claudeFolder'), 'set-cdir', `<span class="sval" id="set-cdir" data-tip="${esc(ci ? ci.home : '')}">${esc(ci ? shortPath(ci.home, 2) : '…')}</span>${iconBtn('reveal-claude', 's-folder', t('set.open'))}`)}`, 'Claude Code')}`;
 
   const integrations = `${grp(`
       ${row(t('set.ghHost'), 'set-gh', `<input class="inp w" id="set-gh" value="${esc(st.githubHost)}" placeholder="github.com">`)}`, 'GitHub')}${grp(`
       ${row(t('set.jiraUrl'), 'set-jurl', `<input class="inp w" id="set-jurl" value="${esc(st.jiraUrl)}" placeholder="https://company.atlassian.net" spellcheck="false" autocomplete="off">`)}
       ${row(t('set.jiraEmail'), 'set-jmail', `<input class="inp w" id="set-jmail" value="${esc(st.jiraEmail)}" placeholder="${t('set.jiraEmailPh')}" spellcheck="false" autocomplete="off">`)}
-      ${row(t('set.jiraToken'), 'set-jtok', `<input class="inp w" id="set-jtok" type="password" placeholder="${st.jiraTokenSet ? t('set.jiraTokenSet') : ''}" autocomplete="off" spellcheck="false">${st.jiraTokenSet ? `<button class="btn btn-lg" data-action="jira-token-clear">${t('set.jiraTokenClear')}</button>` : ''}`)}`, 'Jira')}${telegramGroup()}${grp(`
+      ${row(t('set.jiraToken'), 'set-jtok', `<input class="inp w" id="set-jtok" type="password" placeholder="${st.jiraTokenSet ? t('set.jiraTokenSet') : ''}" autocomplete="off" spellcheck="false">${st.jiraTokenSet ? iconBtn('jira-token-clear', 's-x', t('set.jiraTokenClear')) : ''}`)}`, 'Jira')}${telegramGroup()}${grp(`
       ${row(t('set.claudeConnectors'), 'set-cconn', sw('set-cconn', st.claudeConnectors))}
       ${row(t('set.artifactAutoReply'), 'set-creply', sw('set-creply', st.artifactAutoReply))}`, 'claude.ai')}`;
 

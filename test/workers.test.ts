@@ -1628,7 +1628,7 @@ test('a PowerShell command is asked about like a Bash one: a rule asks every tim
   const push = run('git -C . push --force origin feature', 'p1');
   await tick();
   assert.deepEqual([open()[0].title, open()[0].code, open()[0].options.map((o) => o.label)], ['Run this command?', '$ git -C . push --force origin feature', [ALLOW, DENY]]);
-  assert.match(open()[0].reason!.what, /wants to run `git -C \. push --force origin feature`/);
+  assert.match(open()[0].reason!.what, /run `git -C \. push --force origin feature`/);
   assert.match(open()[0].reason!.why, /force push/);
   answer(open()[0].id, DENY);
   assert.equal((await push)?.behavior, 'deny');
