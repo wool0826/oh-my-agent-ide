@@ -59,7 +59,7 @@ function popHtml(): string {
   ], ` data-rule="${r}"`)}</div>`).join('');
   const locks = AWAY_LOCKS.map((l) => `<span class="pill">${sym('s-lock')}${t(`awm.l.${l}` as Key)}</span>`).join('');
   return `<header class="pp-hd"><span class="pp-ico acc">${sym('s-coffee')}</span><h2 id="away-pop-t">${t('awm.mode')}</h2>${meta}<span class="gap"></span>${switchHtml(on, ` id="away-on" data-change="away-on" aria-labelledby="away-pop-t"`)}</header>
-  <div class="ap-bd">
+  <div class="pp-bd">
     ${on && v?.paused ? `<div class="ap-r"><span class="pill" data-tone="warning">${sym('s-alert')}${t('awm.paused')}</span></div>` : ''}
     <div class="ap-r"><span>${t('awm.ends')}</span>${hours}</div>
     <section><h3>${t('awm.policy')}</h3>

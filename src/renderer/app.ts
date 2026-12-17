@@ -633,9 +633,9 @@ export async function act(el: HTMLElement, e: Event) {
       // With no context there is nothing to compact or to start again: only what was spent is left to show.
       const items = S!.dispatcher.contextTokens ? mrow({ label: t('ctx.compact'), icon: 's-box', action: 'ctx-compact' }) + mrow({ label: `${t('ctx.clear')}…`, icon: 's-plus', action: 'ctx-clear' }) : '';
       menu.innerHTML = `${spent}${spent && items ? MENU_SEP : ''}${items}`;
-      // Above the meter, its right edge on the meter's.
-      const r = el.getBoundingClientRect();
-      openCtxMenu((w) => r.right - w, (h) => r.top - h - 6, el);
+      // Above the composer the meter sits in (as the "/" list), its right edge on the meter's.
+      const r = el.getBoundingClientRect(), top = el.closest('.composer')?.getBoundingClientRect().top ?? r.top;
+      openCtxMenu((w) => r.right - w, (h) => top - h - POP_GAP, el);
       break;
     }
     case 'ctx-compact': closeCtxMenu(); await call('dispatcher:compact'); break;
