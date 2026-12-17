@@ -365,7 +365,7 @@ function toolsHtml(bot: Bot): string {
   const secs = v.secrets.map((x) => {
     if (s.secret === x.name) {
       return `<div class="bt-li bt-edit"><code>${esc(x.name)}</code><input class="inp" id="bs-val" type="password" autocomplete="off" spellcheck="false" aria-label="${esc(x.name)}" data-id="${esc(bot.id)}" data-v="${esc(x.name)}">
-        ${iconBtn('bot-secret-save', 's-check', t('save'), ` data-id="${esc(bot.id)}" data-v="${esc(x.name)}"`)}${iconBtn('bot-secret-cancel', 's-x', t('cancel'), ` data-id="${esc(bot.id)}"`)}</div>`;
+        ${iconBtn('bot-secret-save', 's-tick', t('save'), ` data-id="${esc(bot.id)}" data-v="${esc(x.name)}"`)}${iconBtn('bot-secret-cancel', 's-x', t('cancel'), ` data-id="${esc(bot.id)}"`)}</div>`;
     }
     const value = x.set ? '<span class="bt-dots" aria-hidden="true">••••</span>' : `<span class="bt-warn">${esc(t('bot.noValue'))}</span>`;
     const edit = iconBtn('bot-secret-edit', x.set ? 's-pencil' : 's-plus', t(x.set ? 'bot.secret.change' : 'bot.secret.set', { name: x.name }), ` data-id="${esc(bot.id)}" data-v="${esc(x.name)}"`);
@@ -479,7 +479,7 @@ function memoryHtml(bot: Bot): string {
     : e.v === undefined ? '<div class="bh-none" aria-busy="true">…</div>'
       : e.v.trim() ? `<pre class="bc-diff bt-code">${numbered(e.v.replace(/\r\n/g, '\n').replace(/\n$/, '')).map((l) => `<span><i>${l.n}</i>${esc(l.t) || ' '}</span>`).join('')}</pre>`
         : `<div class="bh-none">${esc(t('none'))}</div>`;
-  const box = `<section class="bt-box bt-filebox" aria-label="${esc(file)}"><div class="bt-dh"><b>${esc(file)}</b><span class="gap"></span>${iconBtn('bot-memory', 's-open', t('bot.openMemory'), ` data-id="${esc(file)}"`)}</div>${code}</section>`;
+  const box = `<section class="bt-box bt-filebox" aria-label="${esc(file)}"><div class="bt-dh"><b>${esc(file)}</b><span class="gap"></span>${iconBtn('bot-memory', 's-arrow', t('bot.openMemory'), ` data-id="${esc(file)}"`)}</div>${code}</section>`;
   if (x.text === undefined || x.before === undefined) return `${bar}${err}${box}`;
   const n = (s: string) => s.replace(/\r\n/g, '\n').length.toLocaleString('en-US');
   const prop = `<section class="bt-box bt-filebox" aria-label="${esc(t('bot.mem.tidy'))}"><div class="bt-dh"><b>${esc(t('bot.mem.tidy'))}</b><small class="bt-dim">${n(x.before)} → ${n(x.text)}</small><span class="gap"></span>

@@ -150,7 +150,7 @@ export function renderSidebar() {
     // A pinned task carries the pin instead of its place (11B); a row the pointer or the focus is on shows its grip.
     const pinned = !!x.queuePinned;
     const mark = pinned ? sym('s-pin', 'q-pin') : line.pos === null ? ic('wait') : `<span class="q-pos" aria-hidden="true">${line.pos}</span>`;
-    const grip = `<span class="q-grip" aria-hidden="true">${sym('s-updown')}</span>`;
+    const grip = `<span class="q-grip" aria-hidden="true">${sym('s-grip')}</span>`;
     const cls = line.pos === null ? ' held' : line.pos === 1 ? ' next' : '';
     const text = [x.repo ?? t('general'), pinned ? t('side.qPinned') : '', line.text].filter(Boolean).join(' · ');
     // A held task (T-0400) carries its start button beside the menu.
@@ -333,8 +333,8 @@ export function stepState(w: Worker, x: Task | null | undefined): StepState | nu
   return failed ? 'err' : waits ? 'wait' : v.allDone ? 'all' : 'run';
 }
 
-const TICK = '<svg viewBox="0 0 10 10"><path d="M1.8 5.3l2.1 2.1 4.2-4.6"/></svg>';
-const CROSS = '<svg viewBox="0 0 10 10"><path d="M2.4 2.4l5.2 5.2M7.6 2.4l-5.2 5.2"/></svg>';
+const TICK = '<svg aria-hidden="true"><use href="#s-tick-xs"/></svg>';
+const CROSS = '<svg aria-hidden="true"><use href="#s-x-xs"/></svg>';
 
 /**
  * The Stepper under a Worker's row: the whole plan when it is short, else a window on the current step with the hidden
@@ -377,7 +377,7 @@ export function workerActs(w: Worker) {
   // While its Stop is on its way, the button waits instead of sending it twice.
   const busy = ui.stopping.has(w.id);
   const stop = canStop(w, x) ? btn('worker-stop', 's-stop16', t('wk.stopWho', { id: w.id }), 'stop', busy ? ' disabled aria-busy="true"' : '') : '';
-  return `<span class="row-acts${busy ? ' on' : ''}">${stop}${btn('open-worker', 's-open', t('wk.openWho', { id: w.id }), 'open')}</span>`;
+  return `<span class="row-acts${busy ? ' on' : ''}">${stop}${btn('open-worker', 's-arrow', t('wk.openWho', { id: w.id }), 'open')}</span>`;
 }
 
 /** "5h", "7d", "30d": how long a usage window is. */
@@ -498,7 +498,7 @@ function forecastHtml(f: ReturnType<typeof forecastLines>[number] | undefined, h
   const basis = t(f.basis === 'recent' ? 'usage.basis.recent' : 'usage.basis.window');
   if (f.at === null) {
     const tip = `${t('usage.safe')} · ${basis}`;
-    return `<span class="ufc ok" tabindex="0" data-tip="${esc(tip)}">${sym('s-tick')}<span>${esc(t('usage.safe'))}</span></span>`;
+    return `<span class="ufc ok" tabindex="0" data-tip="${esc(tip)}">${sym('s-check')}<span>${esc(t('usage.safe'))}</span></span>`;
   }
   return `<span class="ufc${hot ? ' warn' : ''}" tabindex="0" data-basis="${f.basis}" data-tip="${esc(`${basis} · ${fullClock(f.at)}`)}">${sym(f.basis === 'recent' ? 's-pace' : 'e-clock')}<span>${esc(t('usage.runsOut', { t: clock(f.at) }))}</span></span>`;
 }

@@ -621,7 +621,7 @@ export function setupHtml() {
     { label: t('setup.repo'), done: s.repos.length > 0, btn: `<button type="button" class="btn" data-action="setup-repo">${t('repo.add')}</button>` },
   ];
   const cur = steps.findIndex((x) => !x.done);
-  const check = '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.8 5.3l2.1 2.1 4.2-4.6"/></svg>';
+  const check = '<svg aria-hidden="true"><use href="#s-tick-xs"/></svg>';
   return `<div class="empty-view setup"><b role="heading" aria-level="2">${t('setup.title')}</b><ol class="setup-steps">${steps.map((x, i) => `<li class="setup-step${x.done ? ' done' : ''}${i === cur ? ' cur' : ''}"><span class="num">${x.done ? check : i + 1}</span><span class="lbl">${x.label}</span>${x.done ? `<span class="ok">${t('pre.ok')}</span>` : i === cur ? x.btn.replace('class="btn"', 'class="btn btn-primary"') : x.btn}</li>`).join('')}</ol></div>`;
 }
 
@@ -862,7 +862,7 @@ export function tickDecisions(root: ParentNode = document) {
 
 /** The risk badge of each class: its tone and icon; the label is its i18n key, or the always-ask rule's own name. */
 const TAG_LOOK: Record<RiskTag, [string, string]> = {
-  rule: ['danger', 's-alert'], delete: ['danger', 's-alert'], network: ['accent', 's-open'], write: ['warning', 's-edit'], read: ['success', 's-doc'], unknown: ['', 's-alert'],
+  rule: ['danger', 's-alert'], delete: ['danger', 's-alert'], network: ['accent', 's-globe'], write: ['warning', 's-edit'], read: ['success', 's-doc'], unknown: ['', 's-alert'],
 };
 
 /** A fold of a decision card (decision 226): its details, its whole command, or its free-text field. */
@@ -1320,7 +1320,7 @@ export function memoHtml(m: Memo, sel = true) {
   const act = (action: string, icon: string, label: string, cls = '') => `<button class="mact${cls}" data-action="${action}" data-id="${m.id}" data-tip="${label}" aria-label="${label}"><svg aria-hidden="true"><use href="#${icon}"/></svg></button>`;
   // One button for both steps, so asking is a change of its width and colour, not a new element.
   const sure = ui.memoDel === m.id;
-  const del = `<button class="mact del${sure ? ' sure' : ''}" data-action="memo-remove" data-id="${m.id}" data-tip="${t('memo.remove')}" aria-label="${t(sure ? 'memo.removeSure' : 'memo.remove')}"><svg aria-hidden="true"><use href="#s-x"/></svg><span class="lbl">${t('memo.removeSure')}</span></button>`;
+  const del = `<button class="mact del${sure ? ' sure' : ''}" data-action="memo-remove" data-id="${m.id}" data-tip="${t('memo.remove')}" aria-label="${t(sure ? 'memo.removeSure' : 'memo.remove')}"><svg aria-hidden="true"><use href="#s-trash"/></svg><span class="lbl">${t('memo.removeSure')}</span></button>`;
   return `<div class="memo" data-memo="${m.id}" data-nav="memo:${m.id}" tabindex="-1"><p>${linkify(esc(m.text))}</p><span class="meta">${m.shared ? sym('s-pin') : ''}<time datetime="${esc(m.updatedAt)}" data-tip="${esc(hhmm(m.updatedAt))}">${when(m.updatedAt)}</time>
     <span class="acts">${act('memo-share', 's-pin', t(m.shared ? 'memo.unshare' : 'memo.share'), m.shared ? ' on' : '')}${act('memo-edit', 's-pencil', t('memo.edit'))}${del}</span></span></div>`;
 }
@@ -1451,7 +1451,7 @@ function autoSlot(a: Automation) {
   const limit = a.maxPerDay ? `<dt>${t('auto.limit')}</dt><dd>${esc(`${runsToday(a, now)}/${a.maxPerDay} ${t('auto.perDay')}`)}</dd>` : '';
   const next = isEventKind(tr.kind) ? '' : `<dt>${t('auto.nextRun')}</dt><dd>${esc(a.enabled && a.nextRunAt ? runWords(a.nextRunAt) : t('auto.off'))}</dd>`;
   const facts = `<dl class="facts"><dt>${t('auto.when')}</dt><dd>${esc(triggerLabel(a))}</dd>${repo}${limit}${next}<dt>${t('auto.lastRun')}</dt><dd>${last}</dd></dl>`;
-  const del = `<button class="mact del${sure ? ' sure' : ''}" data-action="auto-remove" data-id="${a.id}" data-tip="${t('memo.remove')}" aria-label="${t(sure ? 'memo.removeSure' : 'memo.remove')}"><svg aria-hidden="true"><use href="#s-x"/></svg><span class="lbl">${t('memo.removeSure')}</span></button>`;
+  const del = `<button class="mact del${sure ? ' sure' : ''}" data-action="auto-remove" data-id="${a.id}" data-tip="${t('memo.remove')}" aria-label="${t(sure ? 'memo.removeSure' : 'memo.remove')}"><svg aria-hidden="true"><use href="#s-trash"/></svg><span class="lbl">${t('memo.removeSure')}</span></button>`;
   const card = `<div class="memo auto open${off}" role="group" aria-label="${esc(a.title)}" data-nav="auto:${a.id}" tabindex="-1"><div class="ahead"><p>${esc(a.title)}</p><span class="acts">${sw}</span></div><p class="aprompt">${esc(a.prompt)}</p>${facts}${autoLimitHtml(a, now)}<span class="meta"><span class="gap"></span><span class="acts">${run}${pen}${del}</span></span></div>`;
   return slotHtml(a.id, true, card);
 }

@@ -2,6 +2,7 @@
 import type { MemoryFile, MemoryHits } from '../../shared/types';
 import { type Key } from '../../shared/i18n';
 import { PAGE } from '../../shared/paging';
+import { VIEW_ICON } from '../../shared/iconRoles';
 import { budgetLabel, inDigest } from '../../shared/memoryBudget';
 import { repoLessons } from '../../shared/skillPr';
 import { $, ago, call, esc, hhmm, ic, moreBtn, patchInto, pillTone, S, scrollQuietly, sym, t, toast, tryCall, ui } from './core';
@@ -72,11 +73,11 @@ export function renderMemory() {
       : `<div class="empty-view"><span>${t('search.none')}</span></div>`;
   } else {
     list.innerHTML = ui.memFiles.map((f) => `<div tabindex="0" role="button" class="li${ui.memSel === f.path ? ' sel' : ''}" data-action="mem-select" data-id="${esc(f.path)}">${memIcon(f.kind)}<span class="m"><b>${esc(f.title)}</b><span>${esc(f.path)}</span></span><span class="r">${budgetCell(f)}${hhmm(f.updatedAt)}</span></div>`).join('')
-      || `<div class="empty-view">${sym('s-sparkle')}<b>${t('mem.emptyTitle')}</b></div>`;
+      || `<div class="empty-view">${sym(VIEW_ICON.memory)}<b>${t('mem.emptyTitle')}</b></div>`;
   }
   const ins = $('#mem-ins');
   if (!ui.memSel) {
-    ins.innerHTML = `<div class="allclear"><svg class="big" aria-hidden="true"><use href="#s-sparkle"/></svg><b>${t('mem.pickTitle')}</b></div>`;
+    ins.innerHTML = `<div class="allclear"><svg class="big" aria-hidden="true"><use href="#${VIEW_ICON.memory}"/></svg><b>${t('mem.pickTitle')}</b></div>`;
     return;
   }
   const tidy = ui.memTidy?.path === ui.memSel ? ui.memTidy : null;

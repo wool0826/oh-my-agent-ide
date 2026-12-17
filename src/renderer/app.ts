@@ -1331,7 +1331,7 @@ function openFileMenu(row: HTMLElement, x: MenuAt, y: MenuAt) {
   const p = esc(row.dataset.path ?? ''), gone = row.classList.contains('gone');
   const item = (action: string, icon: string, label: string, attrs = '') => mrow({ label, icon, action, attrs, close: true });
   menu.dataset.for = 'file';
-  menu.innerHTML = (gone ? '' : item('open-file', 's-open', t('files.open'), ` data-path="${p}"`) + item('reveal', 's-folder', revealLabel(), ` data-path="${p}"`))
+  menu.innerHTML = (gone ? '' : item('open-file', 's-external', t('files.open'), ` data-path="${p}"`) + item('reveal', 's-folder', revealLabel(), ` data-path="${p}"`))
     + item('copy-url', 's-copy', t('open.copyPath'), ` data-href="${p}"`)
     + item('file-result', 's-chat', t('files.toResult'), ` data-id="${esc(row.dataset.task ?? '')}" data-worker="${esc(row.dataset.worker ?? '')}"`);
   openCtxMenu(x, y, undefined, row);
@@ -2036,7 +2036,7 @@ export function init() {
       e.preventDefault();
       const r = link.getBoundingClientRect(), href = esc(link.dataset.href ?? '');
       menu.dataset.for = 'link';
-      menu.innerHTML = mrow({ label: t('export.openUrl'), icon: 's-open', action: 'open-url', attrs: ` data-href="${href}"`, close: true }) + mrow({ label: t('export.copyUrl'), icon: 's-copy', action: 'copy-url', attrs: ` data-href="${href}"`, close: true });
+      menu.innerHTML = mrow({ label: t('export.openUrl'), icon: 's-external', action: 'open-url', attrs: ` data-href="${href}"`, close: true }) + mrow({ label: t('export.copyUrl'), icon: 's-copy', action: 'copy-url', attrs: ` data-href="${href}"`, close: true });
       openCtxMenu(e.clientX || r.left + 16, e.clientY || r.bottom, undefined, link);
       return;
     }
@@ -2064,7 +2064,7 @@ export function init() {
       menu.dataset.for = 'worker';
       const wid = ` data-id="${esc(id)}"`;
       menu.innerHTML = (w ? rowOpenItems(w) : '')
-        + mrow({ label: t('open.worker'), icon: 's-open', action: 'open-worker', attrs: wid, close: true })
+        + mrow({ label: t('open.worker'), icon: 's-arrow', action: 'open-worker', attrs: wid, close: true })
         + mrow({ label: t('pane.beside'), icon: 's-side-r', action: 'open-beside', attrs: wid, key: besideKey(), close: true })
         + (w && canStop(w, cur) ? MENU_SEP + mrow({ label: t('wk.stop'), icon: 's-stop16', action: 'worker-stop', attrs: wid, danger: true, close: true }) : '');
       openCtxMenu(x, y, undefined, el);

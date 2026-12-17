@@ -44,7 +44,7 @@ export function voicePane(row: Row, grp: Grp, segc: Seg): string {
       ${row(t('set.voiceKey'), 'set-vkey', `<span class="sval" id="set-vkey" tabindex="0">${esc(keyOf(by))}</span>`)}
       ${only('whisper', row(t('set.voiceMode'), 'set-vmode', segc('set-vmode', st.voiceMode, modes, t('set.voiceMode')), 'wrap'))}
       ${only('whisper', row(t('set.voiceLang'), 'set-vlang', segc('set-vlang', st.voiceLang, langs, t('set.voiceLang')), 'wrap'))}
-      ${only('os', row(t('set.voiceLang'), 'set-voslang', `<span class="vmodel"><span class="sval" id="set-voslang" tabindex="0">${esc(t('set.voiceLangOs'))}</span><button class="btn btn-icon" data-action="voice-os-settings" aria-label="${esc(sys)}" data-tip="${esc(sys)}">${sym('s-open')}</button></span>`))}`)}${grp(`
+      ${only('os', row(t('set.voiceLang'), 'set-voslang', `<span class="vmodel"><span class="sval" id="set-voslang" tabindex="0">${esc(t('set.voiceLangOs'))}</span><button class="btn btn-icon" data-action="voice-os-settings" aria-label="${esc(sys)}" data-tip="${esc(sys)}">${sym('s-external')}</button></span>`))}`)}${grp(`
       ${row(t('set.voiceModel'), 'set-vmodel', `<span class="vmodel" id="set-vmodel">${modelHtml()}</span>`)}
       ${row(t('set.voiceBin'), 'set-vbin', `<span class="vmodel" id="set-vbin">${engineHtml()}</span>`)}
       ${row(t('set.voiceFix'), 'set-vfix', sw('set-vfix', st.voiceCorrect))}`, t('set.voiceEngine'), of('whisper'))}${grp(`
@@ -71,7 +71,7 @@ function modelHtml(): string {
   const m = model;
   const name = `<span class="sval">${esc(`${voiceModel(null).id.replace(/-q\d_\d$/, '')} · ${sizeText(voiceModel(null).bytes)}`)}</span>`;
   if (!m) return name;
-  if (m.ready) return `${name}<span class="vok-tag">${sym('s-tick')}${esc(t('set.voiceReady'))}</span>`;
+  if (m.ready) return `${name}<span class="vok-tag">${sym('s-check')}${esc(t('set.voiceReady'))}</span>`;
   if (m.done !== null) {
     const pct = m.bytes > 0 ? Math.min(100, Math.floor((m.done / m.bytes) * 100)) : 0;
     return `<i class="vbar" role="progressbar" aria-label="${esc(t('voice.dl'))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" style="--p: ${pct}%"><b></b></i><span class="sval">${esc(downloadText(m.done, m.bytes))}</span><button class="btn btn-icon" data-action="voice-dlx" aria-label="${esc(t('voice.dlCancel'))}" data-tip="${esc(t('voice.dlCancel'))}">${sym('s-x')}</button>`;
@@ -84,7 +84,7 @@ function modelHtml(): string {
 function engineHtml(): string {
   const e = engine;
   if (!e) return '';
-  if (e.ok) return `<span class="sval">${esc(e.version || 'whisper.cpp')}</span><span class="vok-tag">${sym('s-tick')}${esc(t('set.voiceReady'))}</span>`;
+  if (e.ok) return `<span class="sval">${esc(e.version || 'whisper.cpp')}</span><span class="vok-tag">${sym('s-check')}${esc(t('set.voiceReady'))}</span>`;
   const again = t('set.voiceCheck');
   return `<span class="sval bad">${esc(faultText(e, t))}</span><button class="btn btn-icon" data-action="voice-check" aria-label="${esc(again)}" data-tip="${esc(again)}"${checking ? ' disabled' : ''}>${sym('s-refresh')}</button>`;
 }

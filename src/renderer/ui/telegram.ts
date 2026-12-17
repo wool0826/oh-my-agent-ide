@@ -22,7 +22,7 @@ function rows(v: TelegramView): string {
   const row = (label: string, control: string, forId = '') => `<div class="srow">${forId ? `<label class="lbl" for="${forId}">${label}</label>` : `<span class="lbl">${label}</span>`}${control}</div>`;
   const out = [row(t('tg.on'), `<input class="switch" id="tg-on" type="checkbox" ${v.enabled ? 'checked' : ''}>`, 'tg-on')];
   if (!v.enabled) return out.join('');
-  out.push(row(t('tg.token'), `<input class="inp w" id="tg-tok" type="password" placeholder="${v.tokenSet ? esc(`${t('tg.tokenSet')}${v.bot ? ` · @${v.bot}` : ''}`) : '123456:ABC…'}" autocomplete="off" spellcheck="false">${v.tokenSet ? iconBtn('tg-clear', 's-x', t('tg.tokenClear')) : ''}`, 'tg-tok'));
+  out.push(row(t('tg.token'), `<input class="inp w" id="tg-tok" type="password" placeholder="${v.tokenSet ? esc(`${t('tg.tokenSet')}${v.bot ? ` · @${v.bot}` : ''}`) : '123456:ABC…'}" autocomplete="off" spellcheck="false">${v.tokenSet ? iconBtn('tg-clear', 's-trash', t('tg.tokenClear')) : ''}`, 'tg-tok'));
   if (v.owner) {
     out.push(row(t('tg.owner'), `<span class="sval" id="tg-owner">${esc(`${v.owner.name} · ${v.owner.id}`)}</span><button class="btn btn-lg" data-action="tg-disconnect">${t('tg.disconnect')}</button>`));
     out.push(row(t('tg.test'), iconBtn('tg-test', 's-up', t('tg.testSend'))));
@@ -30,7 +30,7 @@ function rows(v: TelegramView): string {
     out.push(row(t('tg.candidate'), `<span class="sval" id="tg-cand">${esc(`${v.candidate.name} · ${v.candidate.id}`)}</span>${iconBtn('tg-reject', 's-x', t('tg.reject'))}<button class="btn btn-lg btn-primary" data-action="tg-confirm">${t('tg.confirm')}</button>`));
   } else if (v.tokenSet && (v.status === 'pairing' || v.status === 'retrying')) {
     const code = v.code
-      ? `<code class="tg-code" id="tg-code">${esc(showPairCode(v.code))}</code><span class="sval muted" id="tg-left" data-ends="${v.codeEnds ?? 0}">${codeLeft(v.codeEnds ?? 0, Date.now())}</span>${iconBtn('tg-copy', 's-doc', t('tg.codeCopy'))}${v.link ? `<button class="btn btn-icon btn-lg" data-action="open-url" data-href="${esc(v.link)}" data-tip="${t('tg.codeOpen')}" aria-label="${t('tg.codeOpen')}">${sym('s-open')}</button>` : ''}`
+      ? `<code class="tg-code" id="tg-code">${esc(showPairCode(v.code))}</code><span class="sval muted" id="tg-left" data-ends="${v.codeEnds ?? 0}">${codeLeft(v.codeEnds ?? 0, Date.now())}</span>${iconBtn('tg-copy', 's-doc', t('tg.codeCopy'))}${v.link ? `<button class="btn btn-icon btn-lg" data-action="open-url" data-href="${esc(v.link)}" data-tip="${t('tg.codeOpen')}" aria-label="${t('tg.codeOpen')}">${sym('s-external')}</button>` : ''}`
       : `<span class="sval muted" id="tg-code">${t('tg.codeNone')}</span>`;
     out.push(row(t('tg.code'), `${code}${iconBtn('tg-code', 's-refresh', t('tg.codeNew'))}`));
   }
