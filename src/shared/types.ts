@@ -307,6 +307,26 @@ export interface PrChecks {
   conflicts: boolean;
   /** GitHub's review decision; null when the branch needs no review. */
   review: 'approved' | 'changes' | 'required' | null;
+  /** Failing: some other check is still running (failing wins over pending in `ci`). */
+  running?: boolean;
+  /** Failed checks that fail on main the same way (shared/ciBaseline.ts, T-0424): they do not hold the merge. */
+  onMain?: string[];
+  /** Failed checks not compared with main yet: their run is still going. */
+  reading?: string[];
+  /** The merge policy lets this PR merge whatever its CI says (shared/mergePolicy.ts): for its task, or for today. */
+  waived?: 'task' | 'today';
+}
+
+/** A CI waiver of the merge policy (shared/mergePolicy.ts, T-0424). */
+export interface MergePolicy {
+  /** task: the PR of one task (also one opened later); today: every PR until the end of the day. */
+  scope: 'task' | 'today';
+  taskId?: string;
+  /** When it ends (ISO): today's at the end of the day; a task's when its PR is merged or closed, or after TASK_WAIVER_DAYS. */
+  until: string;
+  /** Who set it: the user's button, or the Dispatcher on the user's word. */
+  by: 'user' | 'dispatcher';
+  at: string;
 }
 
 /** recommended: the option the asker recommends (shared/recommend.ts); it comes first. Unset on older decisions. */
@@ -937,6 +957,8 @@ export interface AppState {
   openTasks?: Record<string, string>;
   /** The merge queue, in order, with the PRs that left it (shared/mergeQueue.ts). */
   mergeQueue: MergeQueueEntry[];
+  /** The merge policy's CI waivers in force (shared/mergePolicy.ts). */
+  mergePolicy: MergePolicy[];
   decisions: Decision[];
   autoAnswers: AutoAnswer[];
   /** Pending only. */

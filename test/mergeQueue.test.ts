@@ -145,6 +145,22 @@ test('mergeQueue: checks that fail after the base was taken put the PR out', () 
   assert.deepEqual(nextStep(e, facts({ headSha: 'bbb', checks: { ...ok, ci: 'failing', failed: ['test'] } }), at(1000)), { do: 'leave', why: 'ciFailed' });
 });
 
+test('mergeQueue: a PR failing only where main fails too is merged; a new failure puts it out', () => {
+  const failing = { ...ok, ci: 'failing' as const, failed: ['CI / e2e (windows-latest, 2/4)'] };
+  assert.deepEqual(nextStep(entry(), facts({ checks: { ...failing, onMain: failing.failed } }), at(0)), { do: 'merge' });
+  assert.deepEqual(nextStep(entry(), facts({ checks: { ...failing, onMain: [] } }), at(0)), { do: 'leave', why: 'ciFailed' });
+});
+
+test('mergeQueue: a failure not compared with main yet is waited for', () => {
+  const checks: PrChecks = { ...ok, ci: 'failing', failed: ['CI / e2e'], onMain: [], reading: ['CI / e2e'] };
+  assert.deepEqual(nextStep(entry({ phase: 'checks' }), facts({ checks }), at(1000)), { do: 'wait', phase: 'checks' });
+});
+
+test('mergeQueue: a PR with CI waived is merged with failing or running checks', () => {
+  assert.deepEqual(nextStep(entry(), facts({ checks: { ...ok, ci: 'failing', failed: ['test'], waived: 'task' } }), at(0)), { do: 'merge' });
+  assert.deepEqual(nextStep(entry(), facts({ checks: { ...ok, ci: 'pending', waived: 'today' } }), at(0)), { do: 'merge' });
+});
+
 test('mergeQueue: running checks are waited for, up to the limit', () => {
   const e = entry({ phase: 'checks' });
   const pending = facts({ checks: { ...ok, ci: 'pending' } });

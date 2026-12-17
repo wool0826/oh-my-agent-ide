@@ -55,7 +55,7 @@ test('prchecks: readiness sums up CI, conflicts and review', () => {
   assert.equal(readiness(parseChecks([job('build', 'SUCCESS', 1)])).ci, 'passing');
   assert.equal(readiness(parseChecks([job('build', 'SUCCESS', 1), job('e2e', '', 2, { status: 'QUEUED' })])).ci, 'pending');
   const r = readiness(parseChecks([job('test', 'FAILURE', 1), job('e2e', '', 2, { status: 'QUEUED' })]), 'CONFLICTING', 'CHANGES_REQUESTED');
-  assert.deepEqual(r, { ci: 'failing', failed: ['CI / test'], conflicts: true, review: 'changes' });
+  assert.deepEqual(r, { ci: 'failing', failed: ['CI / test'], conflicts: true, review: 'changes', running: true });
   assert.equal(readiness([], 'UNKNOWN', 'APPROVED').review, 'approved');
   assert.equal(readiness([], 'UNKNOWN', 'REVIEW_REQUIRED').review, 'required');
   assert.equal(readiness([], 'UNKNOWN', 'APPROVED').conflicts, false);

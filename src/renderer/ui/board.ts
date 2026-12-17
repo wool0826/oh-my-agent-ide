@@ -12,7 +12,7 @@ import { stepView } from '../../shared/steps';
 import { shownStalled } from '../../shared/stall';
 import { askLine, workerState } from '../../shared/workerState';
 import type { Decision, Task, Worker } from '../../shared/types';
-import { CI_BADGE } from './chat';
+import { ciPill } from './chat';
 import { $, agoHtml, esc, ic, oneLine, prNum, S, sym, t, workerTask } from './core';
 import { noteDrawn, patchElement, placeNodes } from './patch';
 import { afterQueueDrawn, startHeldButton } from './queue';
@@ -96,7 +96,7 @@ function runCard(w: Worker): Card {
 }
 
 function prCard(x: Task): Card {
-  const ci = x.prChecks ? CI_BADGE[x.prChecks.ci] : null;
+  const ci = x.prChecks ? ciPill(x.prChecks) : null;
   const meta = `<span>#${esc(prNum(x.prUrl))}</span>${ci ? `${DOT}<span class="${ci[0]}">${esc(t(ci[1]))}</span>` : ''}`;
   return card('pr', x.id, openTask(x), x.title, meta, { tip: x.repo ?? '' });
 }

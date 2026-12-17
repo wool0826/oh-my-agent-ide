@@ -136,6 +136,8 @@ export const en = {
   'pr.ciPassing': 'CI passed',
   'pr.ciFailing': 'CI failed',
   'pr.ciPending': 'CI running',
+  'pr.ciOnMain': 'Failing on main too',
+  'pr.ciWaived': 'CI waived',
   'pr.conflicts': 'Conflicts',
   'pr.approved': 'Approved',
   'pr.changes': 'Changes requested',
@@ -159,6 +161,13 @@ export const en = {
   'ci.retryDesc': 'The Worker tries up to {n} more times',
   'ci.leave': "I'll look at it",
   'ci.leaveDesc': 'No more automatic fixes for this failure',
+  'ci.repair.q': 'Main CI on {repo} is red. Create a repair task?',
+  'ci.repair.create': 'Create repair task',
+  'ci.repair.skip': 'Skip',
+  'ci.repair.cause': 'Cause',
+  'ci.repair.runs': 'Red runs',
+  'ci.repair.what': 'One task to fix main from {cause}',
+  'ci.repair.why': 'Main CI red {n} {n|run|runs} in a row',
 };
 
 export const ko: Record<keyof typeof en, string> = {
@@ -295,6 +304,8 @@ export const ko: Record<keyof typeof en, string> = {
   'pr.ciPassing': 'CI 통과',
   'pr.ciFailing': 'CI 실패',
   'pr.ciPending': 'CI 진행 중',
+  'pr.ciOnMain': 'main도 실패',
+  'pr.ciWaived': 'CI 무시',
   'pr.conflicts': '충돌',
   'pr.approved': '승인됨',
   'pr.changes': '수정 요청',
@@ -318,4 +329,11 @@ export const ko: Record<keyof typeof en, string> = {
   'ci.retryDesc': 'Worker가 최대 {n}번 더 시도해요',
   'ci.leave': '직접 볼게요',
   'ci.leaveDesc': '이번 실패는 더 자동으로 고치지 않아요',
+  'ci.repair.q': '{repo}의 main CI가 실패 중이에요. 복구 작업을 만들까요?',
+  'ci.repair.create': '복구 작업 만들기',
+  'ci.repair.skip': '건너뛰기',
+  'ci.repair.cause': '원인',
+  'ci.repair.runs': '연속 실패',
+  'ci.repair.what': '{cause}부터 main을 고치는 작업 1개',
+  'ci.repair.why': 'main CI {n}회 연속 실패',
 };

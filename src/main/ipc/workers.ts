@@ -6,13 +6,14 @@ import { store } from '../store';
 import { workers } from '../agents/workers';
 import { runs } from '../runs';
 import { attachmentBlock, registerAttachments } from '../attachments';
-import { checkPrsNow, queueMerge, unqueueMerge } from '../prmonitor';
+import { checkPrsNow, queueMerge, unqueueMerge, runMergeQueue } from '../prmonitor';
 import { t } from '../i18n';
 import { PICK_MESSAGE, canPick } from '../../shared/compare';
 import { answerTarget } from '../../shared/inbox';
 import { PAGE } from '../../shared/paging';
 import { canRerun, parseQueueMove, parseRerunMode, rerunInput } from '../../shared/queue';
 import { assignedEvent, createTask } from '../agents/dispatcher';
+import { unwaiveCi } from '../ciGate';
 
 /**
  * Runs an ended task again as a new task (`again`: its Worker or any; `copy`: a new one), with `text` in place of its
@@ -75,6 +76,8 @@ export function registerWorkerIpc(ctx: IpcContext) {
   handle('worker:restore', (id: string, ref: string) => workers.restore(id, ref));
   handle('mq:add', (taskIds: string[]) => queueMerge(Array.isArray(taskIds) ? taskIds.map(String) : []));
   handle('mq:remove', (taskId: string) => unqueueMerge(String(taskId)));
+  // The user counts CI again: today's waiver, or one task's (T-0424).
+  handle('mq:unwaive', (scope: string, taskId?: string) => { unwaiveCi(scope === 'task' ? 'task' : 'today', taskId ? String(taskId) : undefined); void runMergeQueue(); });
   handle('pr:refresh', () => checkPrsNow());
   handle('task:revoke', (taskId: string, key: string) => workers.revokeGrant(taskId, key));
   // The user picked one of two attempts: it is told to open its PR, and the comparison is closed for both.

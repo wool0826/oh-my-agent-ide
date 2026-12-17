@@ -65,7 +65,8 @@ export function readiness(checks: Check[], mergeable?: string, reviewDecision?: 
   const failed = live.filter((c) => c.bucket === 'fail');
   const ci = !live.length ? 'none' : failed.length ? 'failing' : live.some((c) => c.bucket === 'pending') ? 'pending' : 'passing';
   const review = reviewDecision === 'APPROVED' ? 'approved' : reviewDecision === 'CHANGES_REQUESTED' ? 'changes' : reviewDecision === 'REVIEW_REQUIRED' ? 'required' : null;
-  return { ci, failed: failed.map((c) => c.name), conflicts: mergeable === 'CONFLICTING', review };
+  const running = ci === 'failing' && live.some((c) => c.bucket === 'pending');
+  return { ci, failed: failed.map((c) => c.name), conflicts: mergeable === 'CONFLICTING', review, ...(running ? { running } : {}) };
 }
 
 /** What marks a failure as handled: the Actions run ID, or the external check on this commit. */

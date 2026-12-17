@@ -1248,6 +1248,10 @@ body.swipe-drag, body.swipe-drag * { user-select: none; -webkit-user-select: non
 .mq { flex: none; margin-bottom: var(--space-8); padding-bottom: var(--space-8); border-bottom: 1px solid var(--border-subtle); }
 .mq .lst-h { padding-top: var(--space-4); }
 .mq-row .btn-icon + .btn-icon { margin-left: var(--space-2); }
+/* A CI waiver of the merge policy on the queue's heading (T-0424). */
+.mq .lst-h { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-6); }
+.mq-pol { padding-right: var(--space-2); }
+.mq-pol .btn-icon { width: var(--icon-md); height: var(--icon-md); min-height: 0; padding: 0; }
 /* The repository list as columns (B2): name, default branch, path, then the pills; the narrow list drops path, then branch.
    The columns are .repo-rows' and the header and each row take them as a subgrid, so they line up whatever a row's
    pills measure. */

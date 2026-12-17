@@ -886,6 +886,7 @@ export async function act(el: HTMLElement, e: Event) {
     }
     case 'mq-remove': if (id) await call('mq:remove', id); break;
     case 'mq-again': if (id) await call('mq:add', [id]); break;
+    case 'mq-unwaive': await call('mq:unwaive', el.dataset.v ?? 'today', id || undefined); break;
     case 'diff-note': {
       // Selecting text in the diff is not a click on its line.
       if (String(getSelection() ?? '')) break;

@@ -24,9 +24,29 @@ export function conflictBody(base: string): string {
   ].join('\n');
 }
 
-/** Can the PR be merged now: no failed or running checks, no conflicts, and no review still asked for. */
+/**
+ * What CI says for the merge (T-0424): a failed check that fails on main the same way does not count, one not
+ * compared yet waits, and the merge policy can waive CI for the PR. Failing only for a new failure.
+ */
+export function gateCi(c: PrChecks): PrChecks['ci'] {
+  if (c.ci === 'passing' || c.ci === 'none') return c.ci;
+  if (c.waived) return 'passing';
+  if (c.ci === 'pending') return 'pending';
+  // Failing with no failed check named: nothing to compare, so it holds.
+  if (!c.failed.length) return 'failing';
+  const fresh = c.failed.filter((n) => !(c.onMain ?? []).includes(n));
+  if (!fresh.length) return c.running ? 'pending' : 'passing';
+  return fresh.every((n) => (c.reading ?? []).includes(n)) ? 'pending' : 'failing';
+}
+
+/** Failed checks that hold the merge: not failing on main too. */
+export const newFailures = (c: PrChecks) => c.failed.filter((n) => !(c.onMain ?? []).includes(n));
+
+/** Can the PR be merged now: no new failed or running checks, no conflicts, and no review still asked for. */
 export function canMerge(c: PrChecks | null | undefined): boolean {
-  return !!c && (c.ci === 'passing' || c.ci === 'none') && !c.conflicts && c.review !== 'changes' && c.review !== 'required';
+  if (!c) return false;
+  const ci = gateCi(c);
+  return (ci === 'passing' || ci === 'none') && !c.conflicts && c.review !== 'changes' && c.review !== 'required';
 }
 
 /** What an open PR waits for before it can be merged; each names when the Merge button opens. */
@@ -40,8 +60,9 @@ export type MergeWait = 'queued' | 'worker' | 'ci' | 'ciFailed' | 'conflicts' | 
 export function mergeWait(c: PrChecks, busy = false, queued = false): MergeWait | null {
   if (queued) return 'queued';
   if (busy) return 'worker';
-  if (c.ci === 'pending') return 'ci';
-  if (c.ci === 'failing') return 'ciFailed';
+  const ci = gateCi(c);
+  if (ci === 'pending') return 'ci';
+  if (ci === 'failing') return 'ciFailed';
   if (c.conflicts) return 'conflicts';
   if (c.review === 'changes') return 'changes';
   if (c.review === 'required') return 'review';

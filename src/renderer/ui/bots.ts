@@ -5,6 +5,7 @@ import { BOT_PERMISSIONS, BOT_TEMPLATES, PRECHECK_MAX, cleanBotName, TEMPLATE_ID
 import { EVENT_CHOICES, SCHEDULE_CHOICES, isEventKind, type TriggerChoice } from '../../shared/automations';
 import { askLine } from '../../shared/workerState';
 import type { Bot, BotPermission, BotTemplateId, ModelList, Task } from '../../shared/types';
+import { gateCi } from '../../shared/prMerge';
 import type { Key } from '../../shared/i18n';
 import { $, agoHtml, call, patchInto, esc, ic, keepFocus, locale, modelLabel, prNum, S, sym, t, taskLabel, toast, tryCall, ui, switchHtml, errLine, iconButton, ddTrigger } from './core';
 import { armSure, settleSure } from './sure';
@@ -263,7 +264,8 @@ function taskRow(x: Task, kind: string, small: string) {
 function waitWhy(x: Task) {
   if (x.status === 'queued') return t('bot.wait.slot');
   if (x.status === 'blocked') return t('bot.wait.merge');
-  const ci = x.prChecks?.ci;
+  // As the merge sees it: a failure main has too, or CI waived, does not hold it (T-0424).
+  const ci = x.prChecks ? gateCi(x.prChecks) : undefined;
   const what = t(ci === 'failing' ? 'bot.wait.ciFail' : ci === 'pending' ? 'bot.wait.ciRun' : 'bot.wait.review');
   return x.prUrl ? `PR #${prNum(x.prUrl)} · ${what}` : what;
 }

@@ -15,6 +15,7 @@ import { failedCount } from '../shared/preflight';
 import { month } from './util';
 import { CHAT_SNAPSHOT } from '../shared/paging';
 import { openTaskIds } from '../shared/currentTask';
+import { livePolicies } from '../shared/mergePolicy';
 import { autoSleep } from './sleep';
 import { away } from './away';
 import { telegram } from './remote/telegramLink';
@@ -39,6 +40,7 @@ export function snapshot(): AppState {
     tasks: d.tasks,
     openTasks: openTaskIds(d.workers, (id) => byId.get(id)),
     mergeQueue: d.mergeQueue ?? [],
+    mergePolicy: livePolicies(d.mergePolicy, Date.now(), d.tasks),
     decisions: d.decisions,
     autoAnswers: d.autoAnswers,
     memorySuggestions: loadSettings().memorySuggest ? d.memorySuggestions.filter((x) => x.status === 'pending') : [],

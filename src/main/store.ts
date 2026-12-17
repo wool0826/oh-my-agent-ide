@@ -23,7 +23,7 @@ import { callers, moveLine, statusMoves } from '../shared/taskStatus';
 import { log } from './log';
 import { clearForeignPrs } from '../shared/prOwner';
 import { trimAutoAnswers } from '../shared/memorySuggest';
-import type { AwayRun, Memo, Automation, Bot, MergeQueueEntry, ShellScript } from '../shared/types';
+import type { AwayRun, Memo, Automation, Bot, MergeQueueEntry, MergePolicy, ShellScript } from '../shared/types';
 import type { ChatEv } from '../shared/chatEvents';
 import { replaceNote } from '../shared/directTurn';
 import type { AutoAnswer, ChatItem, ChatKind, Decision, LogPage, MemorySuggestion, Provider, Repo, ShellRelayLog, Task, TaskStatus, Worker, WorkerLogItem } from '../shared/types';
@@ -69,6 +69,10 @@ export interface Data {
   attachments?: string[];
   /** The merge queue (shared/mergeQueue.ts). Unset in state files saved before it existed. */
   mergeQueue?: MergeQueueEntry[];
+  /** The merge policy's CI waivers in force (shared/mergePolicy.ts, T-0424). Unset before it existed. */
+  mergePolicy?: MergePolicy[];
+  /** Main's red spells already offered for repair, by repository (main/ciGate.ts): the cause commit and its card. */
+  mainRed?: Record<string, { sha: string; known?: boolean; card: string; at: string }>;
   /** The phone channel: Telegram update ids already taken (remote/inbound.ts), saved with the chat lines they made. */
   remote?: { telegramSeen?: number[]; telegramHeld?: { text: string; replyTo: string | null; files?: string[] }[] };
   /** Prompts sent from each composer, newest first, by shared/quickInput.ts historyKey(). Unset before they existed. */

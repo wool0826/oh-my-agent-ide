@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { busyPrs, canMerge, conflictBody, mergeMethod, mergeWait, planConflictFix, readyToMerge } from '../src/shared/prMerge';
+import { busyPrs, canMerge, conflictBody, gateCi, mergeMethod, mergeWait, planConflictFix, readyToMerge } from '../src/shared/prMerge';
 import type { PrChecks } from '../src/shared/types';
 
 const ok: PrChecks = { ci: 'passing', failed: [], conflicts: false, review: null };
@@ -84,4 +84,32 @@ test('busyPrs: the PRs a queued, running, waiting or blocked task works on', () 
     { prUrl: null, status: 'running' },
   ]);
   assert.deepEqual([...busy], ['https://github.com/o/r/pull/1', 'https://github.com/o/r/pull/2']);
+});
+
+test('gateCi: a failure main has too does not hold the merge, a new one does (T-0424)', () => {
+  const red: PrChecks = { ...ok, ci: 'failing', failed: ['CI / e2e (windows-latest, 2/4)', 'CI / check (windows-latest)'] };
+  assert.equal(gateCi(red), 'failing');
+  assert.equal(gateCi({ ...red, onMain: ['CI / e2e (windows-latest, 2/4)'] }), 'failing');
+  const onMain = { ...red, onMain: [...red.failed] };
+  assert.equal(gateCi(onMain), 'passing');
+  assert.equal(canMerge(onMain), true);
+  assert.equal(mergeWait(onMain), null);
+  // Others still run: it waits for them.
+  assert.equal(gateCi({ ...onMain, running: true }), 'pending');
+  assert.equal(mergeWait({ ...onMain, running: true }), 'ci');
+});
+
+test('gateCi: a failure not compared with main yet waits; one with a new failure beside it fails', () => {
+  const red: PrChecks = { ...ok, ci: 'failing', failed: ['CI / a', 'CI / b'] };
+  assert.equal(gateCi({ ...red, reading: ['CI / a', 'CI / b'] }), 'pending');
+  assert.equal(gateCi({ ...red, reading: ['CI / a'] }), 'failing');
+  assert.equal(gateCi({ ...red, reading: ['CI / a'], onMain: ['CI / b'] }), 'pending');
+});
+
+test('gateCi: a waiver of the merge policy lets failing or pending CI through, never a conflict or a review', () => {
+  const red: PrChecks = { ...ok, ci: 'failing', failed: ['CI / a'], waived: 'today' };
+  assert.equal(canMerge(red), true);
+  assert.equal(canMerge({ ...red, ci: 'pending', failed: [] }), true);
+  assert.equal(canMerge({ ...red, conflicts: true }), false);
+  assert.equal(canMerge({ ...red, review: 'changes' }), false);
 });

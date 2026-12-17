@@ -1,6 +1,6 @@
 // The chat with the Dispatcher and its right sidebar: decisions, comparisons, bundles, results, memos and attachments.
 import { refreshFind } from './find';
-import type { Automation, Memo } from '../../shared/types';
+import type { Automation, Memo, PrChecks } from '../../shared/types';
 import type { AutoAnswer, ChatItem, Decision, DecisionRef, MemorySuggestion, PlanDoc, PlanSize, RiskTag, Task } from '../../shared/types';
 import { entryShown } from '../../shared/memoryEdit';
 import { ALLOW, ALLOW_TASK, DENY } from '../../shared/types';
@@ -17,7 +17,7 @@ import { cardLinks, linkify, type ReportLink } from '../../shared/linkify';
 import { taskPrs, type PrSt, type TaskPr } from '../../shared/taskPrs';
 import { linkSource, resultZones, type ResultZone } from '../../shared/resultCard';
 import { mdInline } from '../../shared/markdown';
-import { busyPrs, mergeWait, type MergeWait } from '../../shared/prMerge';
+import { busyPrs, gateCi, mergeWait, newFailures, type MergeWait } from '../../shared/prMerge';
 import { mergeGoing, queuedPrs } from '../../shared/mergeQueue';
 import { choiceOf, isEventKind, takesBranch, type TriggerChoice } from '../../shared/automations';
 import { canPick, openComparisons } from '../../shared/compare';
@@ -64,6 +64,14 @@ export const CI_BADGE: Record<string, [string, Key]> = { passing: ['ok', 'pr.ciP
 
 export const REVIEW_BADGE: Record<string, [string, Key]> = { approved: ['ok', 'pr.approved'], changes: ['warn', 'pr.changes'], required: ['', 'pr.reviewNeeded'] };
 
+/** The one CI word for a PR where there is room for one (the board's card): waived, failing on main only, or the gate's state (T-0424). */
+export function ciPill(c: PrChecks): [string, Key] | null {
+  if (c.waived && c.ci !== 'passing' && c.ci !== 'none') return ['warn', 'pr.ciWaived'];
+  const gate = gateCi(c);
+  if (gate === 'passing' && (c.onMain ?? []).length) return ['warn', 'pr.ciOnMain'];
+  return CI_BADGE[gate] ?? null;
+}
+
 /** The tip of a Merge button that cannot be pressed yet: when it opens. */
 const MERGE_WAIT: Record<MergeWait, Key> = { queued: 'pr.waitQueued', worker: 'pr.waitWorker', ci: 'pr.waitCi', ciFailed: 'pr.waitCiFailed', conflicts: 'pr.waitConflicts', changes: 'pr.waitChanges', review: 'pr.waitReview' };
 
@@ -72,8 +80,16 @@ export function prBadges(x: Task) {
   const c = x.prChecks;
   if (!c || x.prState !== 'OPEN') return '';
   const b: string[] = [];
-  const ci = CI_BADGE[c.ci];
-  if (ci) b.push(`<i class="${ci[0]}"${c.failed.length ? ` data-tip="${esc(c.failed.join(', '))}" data-tip-kind="warn"` : ''}>${t(ci[1])}</i>`);
+  // CI as the merge sees it (T-0424): waived by the merge policy, or with the failures main has too apart.
+  const failTip = (names: string[]) => (names.length ? ` data-tip="${esc(names.join(', '))}" data-tip-kind="warn"` : '');
+  const onMain = c.onMain ?? [];
+  const gate = gateCi(c);
+  if (c.waived && c.ci !== 'passing' && c.ci !== 'none') b.push(`<i class="warn"${failTip(c.failed)}>${t('pr.ciWaived')}</i>`);
+  else {
+    const ci = CI_BADGE[gate];
+    if (ci && !(gate === 'passing' && onMain.length)) b.push(`<i class="${ci[0]}"${failTip(gate === 'failing' ? newFailures(c) : [])}>${t(ci[1])}</i>`);
+    if (onMain.length) b.push(`<i class="warn"${failTip(onMain)}>${t('pr.ciOnMain')}</i>`);
+  }
   if (c.conflicts) b.push(`<i class="bad">${t('pr.conflicts')}</i>`);
   const rv = c.review ? REVIEW_BADGE[c.review] : null;
   if (rv) b.push(`<i class="${rv[0]}">${t(rv[1])}</i>`);
