@@ -223,7 +223,16 @@ test('awayMode: every Dispatcher turn while away carries the note, and none when
   assert.match(awayNote({ until: null }), /^\[Away\] The user is away until they turn Away off\. .*needs_user/);
   const until = new Date(2026, 11, 11, 14, 5).toISOString();
   assert.match(awayNote({ until }), /until 14:05\./);
-  assert.match(awayNote({ until: null }, true), /usage limit/);
+  assert.match(awayNote({ until: null }, true), /no account can run now/);
+  // Choices go on cards so the return summary shows them (T-0387 F1).
+  assert.match(awayNote({ until: null }), /post each with request_decision, needs_user false and recommended/);
+});
+
+test('awayMode: a turn the user wrote at the desk while Away is on says they are here (T-0387 F5)', () => {
+  const until = new Date(2026, 11, 11, 14, 5).toISOString();
+  assert.equal(awayNote({ until }, false, true), '[Away] Away is still on until 14:05, but the user is at the desk now and wrote this themselves. Talk to them as usual and ask them directly what you need; turns that do not start from them stay under Away.');
+  assert.doesNotMatch(awayNote({ until: null }, false, true), /The user is away/);
+  assert.equal(awayNote(null, false, true), '');
 });
 
 test('awayMode: request_decision says what became of the card', () => {

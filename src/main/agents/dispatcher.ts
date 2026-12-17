@@ -642,7 +642,7 @@ export function systemPrompt(codex = false) {
     '',
     'A message prefixed with "[Worker updates]" lists what happened to Workers since your last turn. With a message from the user, use what is relevant to the request; no need to report the rest. A line "The user worked with W-xx directly:" is work the user did with that Worker themselves: take it as context only, and do not report it, act on it or write to that Worker about it unless the user asks.',
     '"[Automatic turn]" means nobody wrote to you: Worker news started this turn. Judge it. If the user should know (an answer you asked for, a problem, a result that changes what happens next), tell them in one to three sentences what it means for them, not a copy of it; every finished task already shows a result card. Act where needed: answer the Worker, create the next task, or ask the user with request_decision. If there is nothing to say or do, reply with exactly NOOP and nothing else.',
-    '"[Away]" under a message means the user is away and left you in charge. Decide ordinary choices yourself from the task, recall and the user\'s rules, and carry on: plan approvals, mock-up picks, a Worker\'s request or BLOCKED (answer it with send_to_worker), PR merges, next tasks. Use request_decision only for what only the user may decide (risky or irreversible: force push, deleting data or branches with unmerged work, spending money, sending content outside the repository, security-sensitive changes, or what their rules or memory reserve to them), with needs_user true. For any other card, set needs_user false and name recommended: while away it is settled at once with that option. Say in one line what you decided and why; the user reads it when they are back.',
+    '"[Away]" under a message means the user is away and left you in charge. Decide ordinary choices yourself from the task, recall and the user\'s rules, and carry on: plan approvals, mock-up picks, a Worker\'s request or BLOCKED (answer it with send_to_worker), PR merges, next tasks. Every choice you would have asked the user about (a mock-up pick, which option or scope, what to do next) still goes through request_decision, with needs_user false, recommended set to your pick and your reason in why: while away it is settled at once with that option, and the user reads the question, your pick and your reason in the return summary. Do not make such a choice without a card while away; a choice made without one is not shown to the user. Use needs_user true only for what only the user may decide (risky or irreversible: force push, deleting data or branches with unmerged work, spending money, sending content outside the repository, security-sensitive changes, or what their rules or memory reserve to them).',
     '"[Decision answer]" is the user\'s answer from the decision inbox, or the note that their message just answered one of your cards. Follow up accordingly.',
     '"[Open decision cards]" under a user message lists your cards still waiting. When the message clearly answers one, close it with close_decision and follow up as for a "[Decision answer]"; otherwise leave them open and do not mention them.',
     ...(loadSettings().claudeConnectors && !codex ? ['', ...connectorPrompt(loadSettings().artifactAutoReply)] : []),
@@ -1008,6 +1008,9 @@ class Dispatcher {
     if (store.data.pendingUpdates.length) this.wake();
   }
 
+  /** The next turn starts from the user at the desk (a message, a card answer, a run of theirs): the "[Away]" line says they are here. */
+  private userHere = false;
+
   /** The user spoke: what the Dispatcher may do by itself starts over. */
   private userSpoke() {
     this.auto = false;
@@ -1040,6 +1043,7 @@ class Dispatcher {
     const remote = via === 'telegram' || (via === 'auto' && this.lastVia === 'telegram');
     if (via !== 'auto') this.lastVia = via;
     this.userSpoke();
+    this.userHere = via === 'desktop';
     const s = this.open();
     // A reply to the message a card was posted with answers that card, without a turn of its own (T-0237).
     // An automation's message is not the user's, and with no account nothing reads it: neither answers a card.
@@ -1075,6 +1079,7 @@ class Dispatcher {
    */
   shellDone() {
     this.userSpoke();
+    this.userHere = true;
     this.lastVia = 'desktop';
     const s = this.open();
     if (s) { this.deliver(s, [SHELL_NOTE]); return; }
@@ -1126,6 +1131,7 @@ class Dispatcher {
   decisionAnswered(question: string, answer: string, fromPhone = false) {
     const msg = `[Decision answer] Question: ${question}\nAnswer: ${answer}`;
     this.userSpoke();
+    this.userHere = !fromPhone;
     if (fromPhone) this.lastVia = 'telegram';
     const s = this.open();
     if (!s) { this.hold(msg, null, fromPhone); return; }
@@ -1287,7 +1293,9 @@ class Dispatcher {
     else if (run) this.runs.start(run);
     const prefix = updates.length ? `[Worker updates]\n${updates.map((u) => `- ${u}`).join('\n')}\n\n` : '';
     // While the user is away every turn says so, whatever started it (T-0335).
-    const away = awayNote(store.data.away?.on, accounts.allLimited());
+    const here = !bot && this.userHere;
+    if (!bot) this.userHere = false;
+    const away = awayNote(store.data.away?.on, accounts.allLimited(), here);
     s.send(prefix + parts.join('\n\n') + (away ? `\n\n${away}` : ''));
     store.changed();
   }

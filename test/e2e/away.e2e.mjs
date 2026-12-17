@@ -79,6 +79,9 @@ flow('Away settles a plan, a worktree permission and a question; a force push wa
   await app.click(`${DEC} [data-action="answer"][data-val="deny"]`);
   await app.until("window.ide.call('state').then((s) => s.tasks.some((t) => t.status === 'done'))", 'the task done');
   await app.until("document.querySelector('#sec-awm .awm-gh b')?.textContent === 'Waiting · 0'", 'nothing waits');
+  // The tasks of the run are in the digest too, so a choice made without a card shows in what came of it (T-0387 F1).
+  await app.until("[...document.querySelectorAll('#sec-awm .awm-gh b')].some((b) => b.textContent === 'Tasks · 1')", 'the finished task in the digest');
+  assert.equal(await app.evaluate("document.querySelector('#sec-awm .away-row b').textContent"), 'Tidy the notes');
   await app.click('#sec-awm [data-action="away-seen"]');
   await app.until("!document.querySelector('#sec-awm')", 'the digest gone');
   assert.equal((await app.state()).away.last, null);
@@ -103,8 +106,8 @@ flow('Away lets the Dispatcher settle its own cards with the option it recommend
   // New cards: settled at once with the recommended option; one marked needs_user and one about a force push wait.
   await app.say(['Carry on.', '@fake ask Which mock-up? | A | *B', '@fake ask !Rename the product? | Yes | *No', '@fake ask Force push the rewrite? | *Yes | No', '@fake echo [Away]'].join('\n'));
   await app.until("window.ide.call('state').then((s) => s.decisions.some((d) => d.title === 'Force push the rewrite?'))", 'the cards posted');
-  // Every turn while away tells the Dispatcher so.
-  await app.until("[...document.querySelectorAll('#chat-thread .bub.ai')].some((b) => b.innerText.includes('[Away] The user is away'))", 'the Away note in what the Dispatcher received');
+  // Every turn while away tells the Dispatcher so; one the user wrote at the desk says they are here (T-0387 F5).
+  await app.until("[...document.querySelectorAll('#chat-thread .bub.ai')].some((b) => b.innerText.includes('[Away] Away is still on, but the user is at the desk now'))", 'the Away note in what the Dispatcher received');
   s = await app.state();
   assert.deepEqual([card(s, 'Which mock-up?').status, card(s, 'Which mock-up?').answer, card(s, 'Which mock-up?').away?.by], ['answered', 'B', 'dispatcher']);
   const held = ['Rename the product?', 'Force push the rewrite?'].map((q) => card(s, q));
@@ -133,6 +136,31 @@ flow('Away lets the Dispatcher settle its own cards with the option it recommend
   s = await app.state();
   assert.equal(card(s, 'Pick a colour').status, 'pending');
   assert.equal(card(s, 'Pick a colour').away ?? null, null);
+});
+
+const account = { id: 'a', label: 'Team A', kind: 'token', plan: 'team', provider: 'claude', tokenEnc: '', planLabel: null, windowMins: null, usageSource: 'probe', limitedUntil: null, lastAssignedAt: null, lastError: null, usageBackoffUntil: null, usageUpdatedAt: null, fiveHour: null, sevenDay: null };
+flow('Away takes a card held by a usage limit once it lifts, and offers to turn off when the user writes at the desk (T-0387)', { settings: { accounts: [account] } }, async (app) => {
+  const card = (s, title) => s.decisions.find((d) => d.title === title);
+  await app.say('@fake ask Pick a name | *Alpha | Beta');
+  await app.until("window.ide.call('state').then((s) => s.decisions.some((d) => d.title === 'Pick a name'))", 'the card posted');
+  await app.evaluate(`await window.ide.call('e2e:limit', ${Date.now() + 5000}); return 1;`);
+  await awayKey(app);
+  await app.until("window.ide.call('state').then((s) => !!s.away?.on)", 'Away on');
+  let s = await app.state();
+  assert.equal(s.away.paused, true);
+  assert.deepEqual([card(s, 'Pick a name').status, s.away.on.held.includes(card(s, 'Pick a name').id)], ['pending', true]);
+  // F4: the limit lifts and the card is settled with its recommended option, without anything else coming in.
+  await app.until("window.ide.call('state').then((s) => s.decisions.find((d) => d.title === 'Pick a name')?.status === 'answered')", 'the held card settled once the limit lifted');
+  s = await app.state();
+  assert.deepEqual([card(s, 'Pick a name').answer, s.away.paused], ['Alpha', false]);
+  assert.deepEqual(s.away.on.handled.map((e) => [e.title, e.answer]), [['Pick a name', 'Alpha']]);
+  // F5: the user writes at the desk: a toast offers to turn Away off, once.
+  await app.say('Hello.');
+  await app.until("[...document.querySelectorAll('#toasts .toast')].some((t) => t.innerText.includes('Away is on'))", 'the Away toast');
+  assert.ok((await app.state()).away.on.here);
+  await app.evaluate("[...document.querySelectorAll('#toasts .toast')].find((t) => t.innerText.includes('Away is on')).querySelector('.linkbtn').click(); return 1;");
+  await app.until("window.ide.call('state').then((s) => !s.away?.on)", 'Away off from the toast');
+  await app.until("!!document.querySelector('#sec-awm')", 'the return digest');
 });
 
 flow('Away keeps its length and rule choices, holds over a restart, and ends when its time is up', {}, async (app) => {
@@ -167,7 +195,7 @@ flow('Away keeps its length and rule choices, holds over a restart, and ends whe
   await app.evaluate("await window.ide.call('e2e:awayExpire'); return 1;");
   await app.until("!!document.querySelector('#sec-awm')", 'the return digest');
   assert.equal(await app.evaluate("document.querySelector('#away-btn').classList.contains('on')"), false);
-  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#sec-awm .awm-gh b')].map((x) => x.textContent);"), ['Waiting · 0', 'Handled · 1']);
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#sec-awm .awm-gh b')].map((x) => x.textContent);"), ['Waiting · 0', 'Handled · 1', 'Tasks · 1']);
 });
 
 flow('Ctrl+Shift+A held down switches Away once, and turned off behind Settings leaves the screen as it is (T-0323)', {}, async (app) => {

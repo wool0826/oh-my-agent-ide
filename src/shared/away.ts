@@ -22,10 +22,10 @@ export interface AwayDigest {
 const after = (iso: string | null | undefined, since: number) => !!iso && Date.parse(iso) > since;
 const newest = (a: Task, b: Task) => (b.finishedAt ?? b.updatedAt).localeCompare(a.finishedAt ?? a.updatedAt);
 
-/** The digest for an absence, or null when it was short or nothing happened in it. */
-export function awayDigest(s: { tasks: readonly Task[]; decisions: readonly Pick<Decision, 'status' | 'createdAt'>[] }, sinceIso: string | null, now: number): AwayDigest | null {
+/** The digest for an absence, or null when it was shorter than `minMs` or nothing happened in it. */
+export function awayDigest(s: { tasks: readonly Task[]; decisions: readonly Pick<Decision, 'status' | 'createdAt'>[] }, sinceIso: string | null, now: number, minMs = AWAY_MIN_MS): AwayDigest | null {
   const since = sinceIso ? Date.parse(sinceIso) : NaN;
-  if (!Number.isFinite(since) || now - since < AWAY_MIN_MS) return null;
+  if (!Number.isFinite(since) || now - since < minMs) return null;
   const ended = s.tasks.filter((x) => after(x.finishedAt, since));
   const finished = ended.filter((x) => x.status === 'done' || x.status === 'pr_open').sort(newest);
   const failed = ended.filter((x) => x.status === 'failed' && !x.stopped).sort(newest);
