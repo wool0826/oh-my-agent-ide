@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanOllama, compactWindow, ctxOf, holdMs, normalizeOllamaUrl, ollamaEnv, ollamaFault, parsePsCtx, parseShow, parseTags, serverModels, serves, turnFault } from '../src/shared/ollama';
+import { cleanOllama, compactWindow, ctxOf, holdMs, normalizeOllamaUrl, ollamaEnv, ollamaFault, parsePsCtx, parseShow, parseTags, serverModels, serves, sessionMode, sessionModeAnswer, turnFault, withoutAutoMode } from '../src/shared/ollama';
 
 test('ollama: an address gets a scheme and Ollama\'s port when they are missing', () => {
   assert.equal(normalizeOllamaUrl(''), 'http://localhost:11434');
@@ -111,4 +111,26 @@ test('ollama: Settings lists the models of each server in order, and names the s
   const two = [...one, { label: 'Cloud', ollama: srv([['qwen3-coder:30b', 131072]]) }];
   assert.deepEqual(serverModels(two).map((m) => `${m.server} ${m.id} ${m.ctx}`), ['GPU box qwen3-coder:30b 262144', 'GPU box llama3.1:latest null', 'Cloud qwen3-coder:30b 131072']);
   assert.deepEqual(serverModels([{ label: 'Team A' }, { label: 'x', ollama: null }]), []);
+});
+
+test('ollama: auto mode runs as acceptEdits on an Ollama server, and every other mode as it is (T-0399)', () => {
+  assert.equal(sessionMode('auto', true), 'acceptEdits');
+  assert.equal(sessionMode('plan', true), 'plan');
+  assert.equal(sessionMode('default', true), 'default');
+  assert.equal(sessionMode('auto', false), 'auto');
+  assert.equal(sessionMode('plan', false), 'plan');
+});
+
+test('ollama: a plan approval that switches to auto switches to acceptEdits on an Ollama server', () => {
+  const approve = { behavior: 'allow', updatedInput: {}, updatedPermissions: [{ type: 'setMode', mode: 'auto', destination: 'session' }, { type: 'addRules', rules: [], behavior: 'allow', destination: 'session' }] };
+  assert.deepEqual(sessionModeAnswer(approve, true).updatedPermissions, [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }, approve.updatedPermissions[1]]);
+  assert.equal(sessionModeAnswer(approve, false), approve);
+  const plain = { behavior: 'deny', message: 'no' };
+  assert.equal(sessionModeAnswer(plain, true), plain);
+});
+
+test('ollama: auto mode is switched off in the settings of an Ollama session only', () => {
+  assert.deepEqual(withoutAutoMode({ autoCompactWindow: 100_000 }, true), { autoCompactWindow: 100_000, disableAutoMode: 'disable' });
+  assert.deepEqual(withoutAutoMode({ autoCompactWindow: 100_000 }, false), { autoCompactWindow: 100_000 });
+  assert.equal(withoutAutoMode('/x.json', true), '/x.json');
 });

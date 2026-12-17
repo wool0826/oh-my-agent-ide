@@ -4,7 +4,7 @@ import { BOT_DRY_RUN_TOOL } from '../../shared/botBuild';
 import { accounts, ollamaFaultText } from '../accounts';
 import { cachedModels } from '../models';
 import { providerOf } from '../../shared/models';
-import { compactWindow, ctxOf, turnFault } from '../../shared/ollama';
+import { compactWindow, ctxOf, sessionMode, sessionModeAnswer, turnFault, withoutAutoMode } from '../../shared/ollama';
 import { accountStep, type MoveWhy } from './accountMove';
 import { familyInLimitText } from '../../shared/modelLimit';
 import { claudeExecutable, pluginPath } from '../runtime';
@@ -306,14 +306,22 @@ export class AgentSession {
     const bot = this.cfg.servers?.() ?? null;
     this.serversKey = bot?.key ?? '';
     this.hidden = bot?.secrets ?? [];
-    const options: Options = {
+    this.q = query({ prompt: this.input, options: this.options(bot) });
+    this.ev.onAccount?.(this.cfg.accountId);
+    void this.consume(this.q);
+  }
+
+  /** What Claude Code is started with for this session on its current account; `bot` is the task's bot servers. */
+  options(bot: BotServers | null = null): Options {
+    return {
       model: this.cfg.model,
       cwd: this.cfg.cwd,
       // claude.ai connectors and artifacts need a claude.ai sign-in: none on an Ollama server.
       env: artifactEnv({ ...accounts.env(this.cfg.accountId, this.cfg.model), ...this.cfg.env }, this.cfg.connectors && !this.onOllama),
       systemPrompt: { type: 'preset', preset: 'claude_code', append: this.cfg.systemAppend },
-      permissionMode: this.cfg.permissionMode ?? 'auto',
-      canUseTool: this.cfg.canUseTool,
+      // Auto mode's safety check is Anthropic's: on an Ollama server auto mode is off and `auto` runs as `acceptEdits`.
+      permissionMode: sessionMode(this.cfg.permissionMode ?? 'auto', this.onOllama),
+      canUseTool: this.cfg.canUseTool && (async (name, input, opts) => sessionModeAnswer(await this.cfg.canUseTool!(name, input, opts), this.onOllama)),
       mcpServers: bot ? { ...this.cfg.mcpServers, ...bot.config } : this.cfg.mcpServers,
       // A bot server's env and headers hold its secrets: sent on stdin, never on Claude Code's command line.
       ...(bot ? { mcpServersDelivery: 'initialize' as const } : {}),
@@ -326,15 +334,12 @@ export class AgentSession {
       additionalDirectories: this.cfg.additionalDirectories,
       hooks: this.cfg.hooks,
       tools: this.cfg.tools,
-      settings: sessionSettings(this.cfg.settings, this.cfg.connectors, this.onOllama ? compactWindow(this.cfg.contextWindow ?? CONTEXT_WINDOW, ctxOf(accounts.get(this.cfg.accountId)?.ollama, this.cfg.model)) : this.cfg.contextWindow),
+      settings: withoutAutoMode(sessionSettings(this.cfg.settings, this.cfg.connectors, this.onOllama ? compactWindow(this.cfg.contextWindow ?? CONTEXT_WINDOW, ctxOf(accounts.get(this.cfg.accountId)?.ollama, this.cfg.model)) : this.cfg.contextWindow), this.onOllama),
       agents: this.cfg.agents,
       resume: this.sessionId ?? undefined,
       pathToClaudeCodeExecutable: claudeExecutable(),
       stderr: (d) => log.warn(`[${this.cfg.label}]`, scrubSecrets(d.trim(), this.hidden).slice(0, 500)),
     };
-    this.q = query({ prompt: this.input, options });
-    this.ev.onAccount?.(this.cfg.accountId);
-    void this.consume(this.q);
   }
 
   send(text: string) {
@@ -434,7 +439,7 @@ export class AgentSession {
   async setMode(mode: PermissionMode) {
     if ((this.cfg.permissionMode ?? 'auto') === mode) return;
     this.cfg.permissionMode = mode;
-    if (this.q) await this.q.setPermissionMode(mode).catch((e) => log.warn(`[${this.cfg.label}] mode`, (e as Error).message));
+    if (this.q) await this.q.setPermissionMode(sessionMode(mode, this.onOllama)).catch((e) => log.warn(`[${this.cfg.label}] mode`, (e as Error).message));
   }
 
   async interrupt() {
