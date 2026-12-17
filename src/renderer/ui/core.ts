@@ -313,7 +313,7 @@ export const ui = {
   decShown: null as { wid: string; id: string } | null,
   /** Workers whose Stop was sent and has not come back yet: their Stop button waits. */
   stopping: new Set<string>(),
-  /** Why the last send from a composer, a new memo or a new automation failed; shown until it is dismissed or sent again (L8). */
+  /** Why the last send from a composer, or a new memo failed; shown until it is dismissed or sent again (L8). */
   sendErr: { chat: '', ws: '' } as Record<'chat' | 'ws', string>,
   formErr: { memo: '', script: '' } as Record<'memo' | 'script', string>,
 };

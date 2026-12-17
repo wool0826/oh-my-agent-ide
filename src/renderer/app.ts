@@ -395,7 +395,7 @@ function listKeys(e: KeyboardEvent, el: HTMLElement): boolean {
 }
 
 /** Clears one result or auto-answer, with Undo; the focus on it goes to the next item (the one before it at the end). */
-/** A bot's trigger to change (Bot Home's planned rows and chip menu): its bot's settings, where its triggers are. */
+/** A planned run on Bot Home: its bot's settings, where its triggers are added and removed (T-0421). */
 function openAutoEdit(id: string) {
   const botId = S!.automations.find((a) => a.id === id)?.botId;
   if (botId) openBotDialog(botId);
@@ -676,7 +676,7 @@ export async function act(el: HTMLElement, e: Event) {
     case 'bot-pause': if (id) await call('bot:pause', id, el.dataset.v === '1'); break;
     case 'bot-memory': if (id) go({ view: 'memory', memSel: id }); break;
     case 'bot-auto': if (id) openAutoEdit(id); break;
-    case 'bot-trig-menu': trigMenu(el, openAutoEdit); break;
+    case 'bot-trig-menu': trigMenu(el); break;
     case 'bot-dlg-close': closeBotDialog(); break;
     case 'bot-tpl': pickBotTemplate(el.dataset.v); break;
     case 'bot-repo': pickBotRepo(el); break;

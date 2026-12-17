@@ -1,4 +1,4 @@
-// The chat with the Dispatcher and its right sidebar: decisions, comparisons, bundles, results, memos, automations, and attachments.
+// The chat with the Dispatcher and its right sidebar: decisions, comparisons, bundles, results, memos and attachments.
 import { refreshFind } from './find';
 import type { Automation, Memo } from '../../shared/types';
 import type { AutoAnswer, ChatItem, Decision, DecisionRef, MemorySuggestion, PlanDoc, PlanSize, RiskTag, Task } from '../../shared/types';
@@ -1370,7 +1370,7 @@ export function bundlesHtml() {
   }).join('');
 }
 
-/** The icon of each trigger, in the menu, on the form's button and on a card's chip. */
+/** The icon of each trigger, in the bot dialog's menu and on a trigger chip. */
 export const TRIG_ICON: Record<TriggerChoice, string> = {
   daily: 'e-clock', weekdays: 'e-clock', weekly: 'e-clock', every: 'e-clock',
   merged: 's-merge', ciFailed: 'e-ci', prOpened: 's-pr', reviewRequested: 'e-bubble', issueLabel: 's-box',
@@ -1378,7 +1378,7 @@ export const TRIG_ICON: Record<TriggerChoice, string> = {
 };
 
 /** A weekday's short name in the window's language; 0 is Sunday. */
-export function dayName(day: number) {
+function dayName(day: number) {
   return new Date(2026, 10, 22 + day).toLocaleDateString(locale(), { weekday: 'short' });
 }
 
