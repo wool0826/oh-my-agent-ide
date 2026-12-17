@@ -705,8 +705,8 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .cpop-it small.mono { font-family: var(--font-mono); }
 .cpop-it:hover:not(.on) { background: var(--surface-hover); }
 .cpop-it.on { box-shadow: inset 0 0 0 2px var(--focus-ring); }
-.cpop-none { padding: var(--space-12) var(--space-8); text-align: center; font-size: var(--fs-caption); color: var(--text-tertiary); }
-.cpop-foot { flex: none; display: flex; align-items: center; gap: var(--space-10); padding: var(--space-8) var(--space-8) var(--space-4); margin-top: var(--space-4); border-top: .5px solid var(--border-subtle); font-size: var(--fs-caption2); color: var(--text-tertiary); }
+.cpop-none { padding: var(--space-12) var(--pop-row-x); text-align: center; font-size: var(--fs-caption); color: var(--text-tertiary); }
+.cpop-foot { flex: none; display: flex; align-items: center; gap: var(--space-10); padding: var(--space-8) var(--pop-row-x) var(--space-4); margin-top: var(--space-4); border-top: .5px solid var(--border-subtle); font-size: var(--fs-caption2); color: var(--text-tertiary); }
 .cpop-foot kbd { box-sizing: border-box; min-width: 1.6em; background: var(--surface-selected); color: var(--text-secondary); line-height: 1.6; text-align: center; }
 .cpop-foot span { display: inline-flex; align-items: center; gap: var(--space-4); }
 /* A group after the first starts under a hairline in the "/" and skills lists, and a little lower in the "@" list. */
@@ -720,7 +720,7 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 /* A long folder gives way before the name does. */
 .cpop[data-kind="mentions"] .cpop-it > span { flex: none; max-width: 70%; }
 /* The line under the rows: files still being read (a turning icon), or not read (warning, with a retry). */
-.cpop-st { flex: none; display: flex; align-items: center; gap: var(--space-8); min-height: var(--control-sm); margin-top: var(--space-4); padding: 0 var(--space-6) 0 var(--space-8); border-radius: calc(var(--radius-sm) - 2px); font-size: var(--fs-caption); color: var(--text-tertiary); }
+.cpop-st { flex: none; display: flex; align-items: center; gap: var(--space-8); min-height: var(--control-sm); margin-top: var(--space-4); padding: 0 var(--space-6) 0 var(--pop-row-x); border-radius: calc(var(--radius-sm) - 2px); font-size: var(--fs-caption); color: var(--text-tertiary); }
 .cpop-st > .sym { flex: none; width: 14px; height: 14px; }
 .cpop-st > .sym.busy { animation: spin var(--dur-spin) linear infinite; }
 .cpop-st.err { min-height: var(--control-md); background: var(--danger-soft); color: var(--text-primary); font-weight: 600; }
@@ -1569,7 +1569,7 @@ kbd.kc > b { box-sizing: border-box; min-width: 1.6em; padding: 0 var(--space-4)
 /* publish dialog (item 12A): parts with counts, what was hidden, a preview, and the publish states */
 #dlg .dlg.pub { width: 520px; }
 .dlg.pub .pp-bd { gap: var(--space-8); }
-.dlg > .pub-url, .dlg > .pub-err, .skfoot > .skp { margin: 0 var(--space-16) var(--space-12); }
+.dlg > .pub-url, .dlg > .pub-err, .skfoot > .skp { margin: 0 var(--pop-inset) var(--space-12); }
 .skfoot { flex: none; display: flex; flex-direction: column; }
 .xrows { display: flex; flex-direction: column; }
 .xrow { display: flex; align-items: center; gap: var(--space-10); padding: var(--space-8) 0; font-size: var(--fs-body); cursor: pointer; }
@@ -1732,7 +1732,7 @@ label.xck-w::after { content: ""; position: absolute; inset: calc(var(--space-2)
 
 /* Colour picker (ui/colorPick.ts): its gradients are set from the script */
 .cpick { position: fixed; z-index: var(--z-popover); width: 248px; padding: 0 var(--space-16) var(--space-16); display: flex; flex-direction: column; gap: var(--space-10); animation: pop-in var(--dur-fast) var(--ease-out); }
-.cp-hd { display: flex; align-items: center; height: 40px; margin: 0 calc(var(--space-4) - var(--space-12)) calc(0px - var(--space-10)) 0; font-size: var(--fs-caption); }
+.cp-hd { display: flex; align-items: center; height: 40px; margin: 0 calc(var(--space-4) - var(--space-16)) calc(0px - var(--space-10)) 0; font-size: var(--fs-caption); }
 .cp-hd b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-weight: var(--fw-semibold); }
 .cp-hd .gap { flex: 1; }
 .cp-a { flex: none; min-width: 4ch; text-align: right; font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
