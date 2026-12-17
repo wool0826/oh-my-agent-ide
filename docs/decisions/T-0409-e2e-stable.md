@@ -4,7 +4,7 @@
    - About 68 flows a shard instead of 91. A macOS shard had run 73 of its 88 flows in 7.2 minutes (2 of them the
      hang below) when the limit stopped it; slow runners, the build and the launch leave too little room with three.
    - Rejected: a longer step limit alone (a hang would still use all of it, and the run takes longer).
-2. **An input to the page (`Input.*`) waits at most 5 s for its answer; a flow has its own 100 s limit.**
+2. **A pointer move or wheel waits at most 5 s for its answer (with a warning); a flow has its own 100 s limit.**
    - Cause of the usage widget flow running to the test's 120 s on macOS: the window is hidden, a pointer move is
      answered only with a frame, and the runner drew none, so `hover` waited for the answer with no limit and no message.
    - The wait goes on without the answer: `hover`, `drag` and the flows judge by what the page shows, and send again.

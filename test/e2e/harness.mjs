@@ -214,8 +214,12 @@ export async function launch({ settings = {}, repos = [], gh = {}, files = {}, e
     // A move or a wheel is answered once the page has taken it, which it does with a frame, and a hidden window draws
     // none for a while (a macOS runner's never did: a hover waited for its answer until the flow's time ran out). The
     // input is with the browser by then, so the wait goes on without the answer; what the page shows decides.
-    if (!method.startsWith('Input.')) return answer;
-    return Promise.race([answer, sleep(INPUT_ANSWER_MS).then(() => ({ late: true }))]);
+    // (A key, a press or a release is answered without a frame: those still wait.)
+    if (!(method === 'Input.dispatchMouseEvent' && (params.type === 'mouseMoved' || params.type === 'mouseWheel'))) return answer;
+    let late;
+    return Promise.race([answer, new Promise((r) => {
+      late = setTimeout(() => { asked.delete(i); console.warn(`e2e: no answer to ${params.type} in ${INPUT_ANSWER_MS} ms; going on`); r({ late: true }); }, INPUT_ANSWER_MS);
+    })]).finally(() => clearTimeout(late));
   };
 
   /** Evaluates an expression (or the body of an async function when it has `await` or `return`) in the page. */

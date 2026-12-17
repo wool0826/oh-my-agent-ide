@@ -125,6 +125,8 @@ flow('the decision tray grows up from the composer when a card comes and folds b
   // It grew from nothing, above the field; the composer under it keeps its height (T-0330).
   const grown = await app.evaluate(`const t = document.querySelector('${T}'); const f = document.querySelector('#chat-input'); return { tr: window.__tr.slice(), tray: Math.round(t.getBoundingClientRect().height), above: t.getBoundingClientRect().bottom <= f.getBoundingClientRect().top + 1, inert: t.inert, form: document.querySelector('#chat-form').offsetHeight, head: t.querySelector('.dtray-h').innerText };`);
   assert.equal(grown.tr[0].split(' ')[0], 'start', grown.tr.join());
+  // One growth: any transition that ended before the last one ended at nothing.
+  assert.ok(grown.tr.slice(0, -1).every((x) => !x.startsWith('end') || Number(x.split(' ')[1]) <= 1), `one growth: ${grown.tr.join()}`);
   assert.ok(Number(grown.tr[0].split(' ')[1]) < grown.tray / 2, `from small: ${grown.tr.join()} of ${grown.tray}`);
   assert.deepEqual([grown.above, grown.inert, grown.form, grown.tray > 40], [true, false, composer, true]);
   assert.match(grown.head.replace(/\s+/g, ' '), /Needs your decision 1/);
