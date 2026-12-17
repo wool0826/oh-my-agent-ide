@@ -1,6 +1,7 @@
 // The resource monitor (T-0390): what the computer and the app's own processes use, read by main/resources.ts and drawn
 // by the top bar's chip, its popover and the Monitor view (renderer/ui/resources.ts). Pure: the readings come in as
 // text and numbers, the window gets samples, paths and labels.
+import type { MemPressure } from './sysMem';
 
 /** One process of the OS table. `cpuMs`: CPU time used since it started, user and kernel. `mem`: resident bytes. */
 export interface ProcRow { pid: number; ppid: number; cpuMs: number; mem: number; name: string }
@@ -14,8 +15,11 @@ export interface ResProc { name: string; n: number; cpu: number; mem: number }
 /** One group at one moment. `cpu`: % of the whole computer (every core is 100). `mem`: bytes. `n`: processes. */
 export interface ResGroup { id: string; kind: GroupKind; cpu: number; mem: number; n: number }
 
-/** One reading: the computer's CPU % and memory in use, and the app's groups. */
-export interface ResSample { at: number; cpu: number; mem: number; memTotal: number; groups: ResGroup[] }
+/**
+ * One reading: the computer's CPU % and memory in use, and the app's groups. `memCache`: the file cache, not in `mem`
+ * (macOS, Linux); `memPressure`: macOS's memory pressure (shared/sysMem.ts).
+ */
+export interface ResSample { at: number; cpu: number; mem: number; memTotal: number; memCache?: number; memPressure?: MemPressure; groups: ResGroup[] }
 
 /** The drive the app keeps its data and worktrees on. `root`: as shown ("C:", "/"). */
 export interface ResDisk { root: string; free: number; total: number }
@@ -288,8 +292,12 @@ export function appTotal(s: ResSample): { cpu: number; mem: number; n: number } 
   return s.groups.reduce((a, g) => ({ cpu: a.cpu + g.cpu, mem: a.mem + g.mem, n: a.n + g.n }), { cpu: 0, mem: 0, n: 0 });
 }
 
-/** The computer is near its limit: CPU or memory at 90% or more. The chip takes the warning tone. */
-export const resHigh = (s: ResSample) => s.cpu >= 90 || (s.memTotal > 0 && s.mem / s.memTotal >= 0.9);
+/**
+ * The computer is near its limit: CPU at 90% or more, or memory under pressure (macOS: its pressure level; elsewhere
+ * 90% in use). The chip takes the warning tone.
+ */
+export const resHigh = (s: ResSample) => s.cpu >= 90
+  || (s.memPressure ? s.memPressure !== 'ok' : s.memTotal > 0 && s.mem / s.memTotal >= 0.9);
 
 /** The used share of a drive, 0..100. */
 export const diskUsedPct = (d: ResDisk) => (d.total > 0 ? Math.round((1 - d.free / d.total) * 100) : 0);
@@ -334,6 +342,6 @@ export function fakeSample(i: number, ids: readonly string[]): { sample: ResSamp
     return { id, kind, cpu, mem, n: list.reduce((a, p) => a + p.n, 0) };
   });
   const app = groups.reduce((a, g) => a + g.cpu, 0);
-  const sample: ResSample = { at: FAKE_T0 + i * EVERY_FULL_MS, cpu: Math.min(100, app + wave(i, 9, 9, 4)), mem: Math.round(wave(i, 5, 20.6, 0.4) * 1024) * MB, memTotal: FAKE_MEM, groups };
+  const sample: ResSample = { at: FAKE_T0 + i * EVERY_FULL_MS, cpu: Math.min(100, app + wave(i, 9, 9, 4)), mem: Math.round(wave(i, 5, 20.6, 0.4) * 1024) * MB, memTotal: FAKE_MEM, memCache: Math.round(wave(i, 6, 6.2, 0.2) * 1024) * MB, memPressure: 'ok', groups };
   return { sample, procs };
 }

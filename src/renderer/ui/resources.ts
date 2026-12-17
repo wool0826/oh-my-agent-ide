@@ -40,7 +40,7 @@ const SH = 24;
 const CW = 600;
 const CH = 150;
 
-type Val = string | { line: string; area: string } | { d: string } | { pct: number };
+type Val = string | { line: string; area: string } | { d: string } | { pct: number } | { text: string; level: string };
 type Vals = Record<string, Val>;
 
 const groupName = (g: Pick<ResGroup, 'id' | 'kind'>) => (g.kind === 'ide' ? t('res.ide') : g.id);
@@ -100,6 +100,8 @@ function computeValues(): Vals {
     'mon-cpu-s': spark(R.ring, R.range, 'cpu', 100, SW, SH),
     'mon-mem-s': spark(R.ring, R.range, 'mem', s.memTotal, SW, SH),
   };
+  if (s.memCache !== undefined) v['mem-cache'] = bytesText(s.memCache);
+  if (s.memPressure) v['mem-pr'] = { text: t(`res.p.${s.memPressure}`), level: s.memPressure };
   if (p.disk) {
     v['disk-free'] = `${t('res.disk', { root: p.disk.root })} · ${t('res.free', { v: bytesText(p.disk.free) })}`;
     v['disk-v'] = bytesText(p.disk.free);
@@ -131,6 +133,11 @@ function fill(root: ParentNode, v: Vals) {
     if (typeof x === 'string') { if (el.textContent !== x) el.textContent = x; continue; }
     if ('line' in x) { setD(el.querySelector('.l'), x.line); setD(el.querySelector('.a'), x.area); continue; }
     if ('d' in x) { setD(el, x.d); continue; }
+    if ('level' in x) {
+      if (el.textContent !== x.text) el.textContent = x.text;
+      if (el.dataset.level !== x.level) el.dataset.level = x.level;
+      continue;
+    }
     const bar = el.firstElementChild as HTMLElement | null;
     const w = `${x.pct}%`;
     if (bar && bar.style.width !== w) bar.style.width = w;
@@ -273,6 +280,15 @@ export const resPopOpen = () => R.pop;
 
 // ---------- the Monitor view ----------
 
+/** The memory card's last line: the file cache (not in the memory in use) and macOS's pressure, where the system gives them. */
+function memFoot(s: ResSample): string {
+  const kv = [
+    s.memCache !== undefined ? `<span>${esc(t('res.cached'))}</span><b data-r="mem-cache"></b>` : '',
+    s.memPressure ? `<span>${esc(t('res.pressure'))}</span><b class="mpr" data-r="mem-pr"></b>` : '',
+  ].join('');
+  return kv ? `<div class="mkv">${kv}</div>` : '';
+}
+
 const statCard = (label: string, value: string, sub: string, viz: string) =>
   `<div class="mcard mstat"><div class="rch-h"><span>${esc(label)}</span><b data-r="${value}"></b><small data-r="${sub}"></small></div>${viz}</div>`;
 
@@ -296,7 +312,7 @@ function monHtml(s: ResSample): string {
   <div class="mon scroll">
     <div class="mon-stats">
       ${statCard(t('res.cpu'), 'pc-cpu', 'app-cpu', sparkSvg('mon-cpu-s'))}
-      ${statCard(t('res.mem'), 'pc-mem', 'pc-mem-sub', sparkSvg('mon-mem-s', 'mem'))}
+      ${statCard(t('res.mem'), 'pc-mem', 'pc-mem-sub', sparkSvg('mon-mem-s', 'mem') + memFoot(s))}
       ${R.last?.disk ? statCard(t('res.disk', { root: R.last.disk.root }), 'disk-v', 'disk-sub', meter('disk-m', t('res.disk', { root: R.last.disk.root }))) : ''}
       ${statCard(t('res.procs'), 'app-n-v', 'app-workers', '')}
     </div>
@@ -331,7 +347,7 @@ export function renderMonitor(force = false) {
     R.monKey = '';
     return;
   }
-  const key = `${groupsKey(s)}|${R.range}|${R.metric}|${[...R.open].join()}|${!!R.last?.disk}|${S?.settings.language}`;
+  const key = `${groupsKey(s)}|${R.range}|${R.metric}|${[...R.open].join()}|${!!R.last?.disk}|${s.memCache !== undefined}|${!!s.memPressure}|${S?.settings.language}`;
   // Patched (ui/patch.ts, T-0395): what stays keeps its element, its focus and the list's scroll.
   if (force || key !== R.monKey) { patchInto(root, monHtml(s)); R.monKey = key; }
   fill(root, values());

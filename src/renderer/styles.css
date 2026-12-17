@@ -2842,6 +2842,12 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .rch-h span { flex: none; font-size: var(--fs-caption2); color: var(--text-tertiary); }
 .rch-h b { flex: none; font-size: var(--fs-title); font-weight: 600; line-height: var(--lh-title); }
 .rch-h small { margin-left: auto; min-width: 0; font-size: var(--fs-caption2); color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The memory card's last line: the file cache and macOS's memory pressure, a dot in the meter's colours. */
+.mkv { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-4); font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.mkv b { font-weight: 600; color: var(--text-secondary); }
+.mkv b + span { margin-left: var(--space-8); }
+.mpr::before { content: ''; display: inline-block; width: var(--space-6); height: var(--space-6); margin-right: var(--space-4); border-radius: var(--radius-full); background: var(--meter-ok); vertical-align: middle; }
+.mpr[data-level="warn"]::before { background: var(--meter-caution); } .mpr[data-level="critical"]::before { background: var(--meter-critical); }
 .mch-h { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8) var(--space-12); margin-bottom: var(--space-10); }
 .mlg { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-10); font-size: var(--fs-caption2); color: var(--text-secondary); }
 .lg { display: inline-flex; align-items: center; gap: var(--space-4); }

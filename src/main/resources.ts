@@ -1,6 +1,6 @@
 // The resource monitor's readings (T-0390): the computer's CPU and memory, the drive, and the CPU, memory and process
 // count of the IDE, the Dispatcher, Codex and each Worker. One reading a tick: the OS process table once, the cores'
-// times, the free memory; sent to the window on its own channel (`res-sample`), never in the app's state, so nothing
+// times, the memory in use (shared/sysMem.ts); sent to the window on its own channel (`res-sample`), never in the app's state, so nothing
 // else is drawn again. Rules and numbers are in shared/resources.ts.
 import os from 'node:os';
 import fs from 'node:fs';
@@ -15,6 +15,7 @@ import {
   cpuTimes, diskRoot, fakeSample, groupProcs, groupsOf, machineCpu, parsePsProcs, parseWinProcs, pushRing,
   type CpuTimes, type ProcRow, type ResDisk, type ResHistory, type ResPush, type ResSample,
 } from '../shared/resources';
+import { sysMem, type SysMem } from '../shared/sysMem';
 
 /** How long one process table may take before that reading goes without it. */
 const TABLE_MS = 10_000;
@@ -76,6 +77,28 @@ function psTable(): Promise<string | null> {
   return new Promise((resolve) => {
     execFile('ps', PS_ARGS, { timeout: TABLE_MS, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (err, out) => resolve(err ? null : out));
   });
+}
+
+/** A command's output, or null when it fails or takes more than 5 s. */
+function run(cmd: string, args: string[]): Promise<string | null> {
+  return new Promise((resolve) => {
+    execFile(cmd, args, { timeout: 5_000, windowsHide: true }, (err, out) => resolve(err ? null : out));
+  });
+}
+
+/**
+ * The computer's memory in use, as the system's own monitor counts it (shared/sysMem.ts): macOS from vm_stat and the
+ * pressure sysctl, Linux from /proc/meminfo, Windows from Electron's total and available.
+ */
+async function readSysMem(): Promise<SysMem> {
+  const sys = process.getSystemMemoryInfo();
+  const platform = process.platform;
+  const [vmStat, pressure, meminfo] = await Promise.all([
+    platform === 'darwin' ? run('/usr/bin/vm_stat', []) : null,
+    platform === 'darwin' ? run('/usr/sbin/sysctl', ['-n', 'kern.memorystatus_vm_pressure_level']) : null,
+    platform === 'linux' ? fs.promises.readFile('/proc/meminfo', 'utf8').catch(() => null) : null,
+  ]);
+  return sysMem({ platform, totalKb: sys.total, freeKb: sys.free, vmStat, pressure, meminfo });
 }
 
 /** Names for the IDE's own processes: what Electron calls each (its main process, a page, the GPU, a utility's name). */
@@ -183,10 +206,7 @@ class Resources {
     const times = cpuTimes(os.cpus());
     const cpu = machineCpu(this.prevCpu, times);
     this.prevCpu = times;
-    const sys = process.getSystemMemoryInfo();
-    const memTotal = sys.total * 1024;
-    const mem = Math.max(0, memTotal - sys.free * 1024);
-    const text = this.table ? await this.table.read() : await psTable();
+    const [m, text] = await Promise.all([readSysMem(), this.table ? this.table.read() : psTable()]);
     const rows: ProcRow[] = text === null ? [] : this.table ? parseWinProcs(text) : parsePsProcs(text);
     const dt = this.prevAt ? at - this.prevAt : 0;
     const names = appNames();
@@ -196,7 +216,10 @@ class Resources {
     this.prevProcs = rows.length ? new Map(rows.map((r) => [r.pid, r.cpuMs])) : null;
     this.prevAt = at;
     await this.readDisk(at);
-    const sample: ResSample = { at, cpu, mem, memTotal, groups };
+    const sample: ResSample = {
+      at, cpu, mem: m.used, memTotal: m.total, groups,
+      ...(m.cached !== undefined ? { memCache: m.cached } : {}), ...(m.pressure ? { memPressure: m.pressure } : {}),
+    };
     return this.send({ sample, procs, disk: this.disk, cores });
   }
 
