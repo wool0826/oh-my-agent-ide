@@ -1146,7 +1146,7 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .dec .btns.col > .orow > .oview { flex: none; width: var(--control-lg); height: auto; padding: 0; justify-content: center; color: var(--text-secondary); }
 .inp { font: inherit; font-size: var(--fs-caption); min-height: var(--control-md); padding: var(--space-4) var(--space-10); border-radius: var(--radius-md); border: 0; background: var(--surface-sunken); color: var(--text-primary); box-shadow: var(--well); width: 100%; user-select: text; }
 .inp:focus { outline: var(--focus-outline); outline-offset: 0; }
-.inp::placeholder, .ssearch input::placeholder, .searchbar input::placeholder { color: var(--text-tertiary); }
+.inp::placeholder, .search input::placeholder { color: var(--text-tertiary); }
 textarea.inp { resize: none; field-sizing: content; min-height: 60px; max-height: 40vh; line-height: var(--lh-body); }
 /* A card's answer field: one line that grows with its text in place, then scrolls; its send button sits on its last line. */
 textarea.inp.grow { min-height: var(--control-md); overflow-y: auto; overflow-wrap: anywhere; }
@@ -1333,8 +1333,7 @@ body.swipe-drag, body.swipe-drag * { user-select: none; -webkit-user-select: non
 .setup-step.done .lbl { color: var(--text-secondary); }
 .setup-step .ok { flex: none; padding-right: var(--space-8); color: var(--text-tertiary); }
 .empty-view .setup-step .btn { margin-top: 0; flex: none; }
-.searchbar { margin: 0 var(--space-20) var(--space-10); display: flex; align-items: center; gap: var(--space-6); background: var(--surface-sunken); box-shadow: var(--well); border-radius: var(--radius-full); padding: var(--space-6) var(--space-12); color: var(--text-secondary); flex: none; }
-.searchbar input { flex: 1; border: 0; background: none; color: var(--text-primary); font: inherit; outline: none; user-select: text; }
+.searchbar { margin: 0 var(--space-20) var(--space-10); }
 .hit { padding: var(--space-8) var(--space-12); border-radius: var(--radius-lg); display: flex; flex-direction: column; gap: var(--space-2); cursor: default; }
 .hit:hover { background: var(--surface-hover); }
 .hit small { color: var(--text-secondary); font-size: var(--fs-caption2); }
@@ -1362,10 +1361,12 @@ body.swipe-drag, body.swipe-drag * { user-select: none; -webkit-user-select: non
 .stopbar .sback svg { width: var(--icon-md); height: var(--icon-md); }
 .sbody { flex: 1; min-height: 0; display: flex; }
 .snav { flex: none; width: var(--settings-nav-w); margin: 0 0 var(--panel-inset) var(--panel-inset); padding: var(--space-12) var(--space-10); display: flex; flex-direction: column; overflow-y: auto; }
-.ssearch { display: flex; align-items: center; gap: var(--space-6); height: var(--control-lg); padding: 0 var(--space-12); margin-bottom: var(--space-12); border-radius: var(--radius-full); background: var(--surface-sunken); box-shadow: var(--well); color: var(--text-tertiary); flex: none; }
-.ssearch svg { width: 14px; height: 14px; }
-.ssearch input { flex: 1; min-width: 0; border: 0; background: none; color: var(--text-primary); font: inherit; font-size: var(--fs-body); outline: none; user-select: text; }
-.ssearch:focus-within { outline: var(--focus-outline); outline-offset: 0; }
+/* A search field: one capsule wherever it is (UI audit C15); .searchbar and .ssearch only place it. */
+.search { display: flex; align-items: center; gap: var(--space-6); height: var(--control-lg); padding: 0 var(--space-12); border-radius: var(--radius-full); background: var(--surface-sunken); box-shadow: var(--well); color: var(--text-tertiary); flex: none; }
+.search > svg { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
+.search input { flex: 1; min-width: 0; border: 0; background: none; color: var(--text-primary); font: inherit; font-size: var(--fs-body); outline: none; user-select: text; }
+.search:focus-within { outline: var(--focus-outline); outline-offset: 0; }
+.ssearch { margin-bottom: var(--space-12); }
 .snav-i { display: flex; align-items: center; gap: var(--space-8); height: var(--control-md); padding: 0 var(--space-8); border-radius: calc(var(--radius-sm) - 2px); border: 0; background: none; color: var(--text-secondary); font-size: var(--fs-caption); text-align: left; cursor: pointer; position: relative; flex: none; }
 .snav-i svg { width: var(--icon-md); height: var(--icon-md); color: var(--text-tertiary); }
 .snav-i:hover { background: var(--surface-hover); color: var(--text-primary); }
@@ -2715,7 +2716,6 @@ mark.find.cur.arrive { animation: hit-pulse calc(var(--dur-slow) * 2) var(--ease
 /* Hangul words are not split; long paths and URLs still break where overflow-wrap says. */
 :lang(ko) { word-break: keep-all; }
 /* The memory search shows the keyboard's place, as the settings search does. */
-.searchbar:focus-within { outline: var(--focus-outline); outline-offset: 0; }
 .combo-btn:focus-visible, .fchip button:focus-visible { outline: var(--focus-outline); outline-offset: 1px; }
 /* Small round buttons keep their look and get a place to hit of 24px or more. */
 .fchip button, .rchip button { position: relative; }

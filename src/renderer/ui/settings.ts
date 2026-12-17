@@ -525,7 +525,7 @@ export function settingsHtml() {
     </header>
     <div class="sbody">
       <nav class="snav" aria-label="${t('set.title')}">
-        <label class="ssearch">${sym('s-search')}<input id="set-q" type="search" placeholder="${t('set.search')}" aria-label="${t('set.search')}" value="${esc(ui.setQ)}"></label>
+        <label class="search ssearch">${sym('s-search')}<input id="set-q" type="search" placeholder="${t('set.search')}" aria-label="${t('set.search')}" value="${esc(ui.setQ)}"></label>
         ${nav}
         <p class="snav-none" id="set-none" role="status" hidden>${t('search.none')}</p>
         <span class="ver"><span id="ver-n">${ui.version ? `v${esc(ui.version)}` : ''}</span><span id="ver-upd">${updateLink('upd')}</span></span>
