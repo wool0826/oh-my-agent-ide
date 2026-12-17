@@ -120,7 +120,7 @@
   --control-md: 28px;
   --control-lg: 32px;
   --row-min: 44px;
-  --pop-pad: var(--space-6);
+  --pop-pad: var(--space-8);
   --pop-row-h: var(--control-lg);
   --pop-row-x: var(--space-10);
   --pop-inset: var(--space-20);

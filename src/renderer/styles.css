@@ -1524,13 +1524,12 @@ kbd.kc > b { box-sizing: border-box; min-width: 1.6em; padding: 0 var(--space-4)
 /* Away mode's popover (T-0316): the switch in its header, the length, the policy, each rule's choice and the locked kinds. */
 .away-pop { position: fixed; z-index: var(--z-popover); box-sizing: border-box; width: min(400px, calc(100vw - 16px)); max-height: calc(100vh - var(--toolbar-h) - var(--space-16)); overflow-y: auto; overscroll-behavior: contain; padding: 0; }
 .away-pop[hidden] { display: none; }
-.away-pop .ap-bd { display: flex; flex-direction: column; gap: var(--space-10); padding: 0 var(--pop-inset) var(--space-16); }
 .away-pop section { display: flex; flex-direction: column; gap: var(--space-2); }
-.away-pop h3 { margin: var(--space-4) 0 var(--space-2); font-size: var(--fs-caption2); font-weight: var(--fw-semibold); color: var(--text-tertiary); text-transform: uppercase; letter-spacing: .04em; }
-.away-pop .ap-r { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); min-height: var(--control-md); font-size: var(--fs-caption); color: var(--text-primary); }
+.away-pop h3 { margin: var(--space-4) 0; font-size: var(--fs-caption2); font-weight: var(--fw-semibold); color: var(--text-tertiary); text-transform: uppercase; letter-spacing: .04em; }
+.away-pop .ap-r { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); min-height: var(--pop-row-h); font-size: var(--fs-caption); color: var(--text-primary); }
 .away-pop .ap-r > span:first-child { min-width: 0; }
 .away-pop .ap-r .seg { flex: none; flex-wrap: nowrap; }
-.away-pop .ap-locks { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.away-pop .ap-locks { display: flex; flex-wrap: wrap; gap: var(--space-6); }
 .away-pop .ap-locks .pill .sym, .away-pop .ap-r .pill .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
 .menu-item { flex: none; display: flex; align-items: center; gap: var(--space-8); width: 100%; border: 0; border-radius: calc(var(--radius-sm) - 2px); background: none; color: var(--text-primary); font-size: var(--fs-caption); text-align: left; white-space: nowrap; cursor: default; }
 .menu-item .tick { flex: none; width: var(--icon-sm); height: var(--icon-sm); color: var(--accent-text); visibility: hidden; }

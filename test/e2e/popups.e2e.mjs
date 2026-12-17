@@ -35,7 +35,7 @@ flow('menus and lists keep their rows off the edge, 32px high, at least 200px wi
     await app.key('KeyK', 'k', 75, MOD);
     await app.until("document.activeElement?.id === 'cmdk-q' && !!document.querySelector('.cmdk-it')", 'the palette');
     let o = await look(app, ['.cmdk', '.cmdk-in', '.cmdk-list', '.cmdk-it', '.cmdk-g']);
-    assert.equal(o['.cmdk-list'].pad, '6px', `the palette's list at ${w}`);
+    assert.equal(o['.cmdk-list'].pad, '8px', `the palette's list at ${w}`);
     assert.equal(o['.cmdk-it'].pad, '0px 10px', `a palette row at ${w}`);
     assert.ok(o['.cmdk-it'].h >= 32, `a palette row at least 32px high at ${w} (${o['.cmdk-it'].h})`);
     assert.equal(o['.cmdk-g'].pad, '8px 10px 4px', `a palette group's name at ${w}`);
@@ -52,7 +52,7 @@ flow('menus and lists keep their rows off the edge, 32px high, at least 200px wi
     await app.click('[data-dd="set-theme-dd"]');
     await app.until("!!document.querySelector('.menu.pop .menu-item')", 'the theme list');
     o = await look(app, ['.menu.pop', '.menu.pop .menu-item', '[data-dd="set-theme-dd"]']);
-    assert.equal(o['.menu.pop'].pad, '6px', `the list's edge at ${w}`);
+    assert.equal(o['.menu.pop'].pad, '8px', `the list's edge at ${w}`);
     assert.equal(o['.menu.pop .menu-item'].pad, '0px 10px', `a list row at ${w}`);
     assert.ok(o['.menu.pop .menu-item'].h >= 32, `a list row at least 32px high at ${w}`);
     assert.ok(o['.menu.pop'].w >= 200, `the list at least 200px wide at ${w} (${o['.menu.pop'].w})`);
@@ -83,9 +83,11 @@ flow('popovers and dialogs keep 20px at their sides and fit the window (T-0417)'
     // Away's popover, 8px under its button.
     await app.click('#away-btn');
     await app.until("!document.getElementById('away-pop').hidden", "Away's popover");
-    let o = await look(app, ['#away-pop', '#away-pop .pp-hd', '#away-pop .ap-bd', '#away-btn']);
+    let o = await look(app, ['#away-pop', '#away-pop .pp-hd', '#away-pop .pp-bd', '#away-pop .ap-r', '#away-btn']);
     assert.equal(o['#away-pop .pp-hd'].pad, '8px 16px 8px 20px', `Away's header at ${w}`);
-    assert.equal(o['#away-pop .ap-bd'].pad, '0px 20px 16px', `Away's body at ${w}`);
+    assert.equal(o['#away-pop .pp-bd'].pad, '0px 20px 20px', `Away's body at ${w}`);
+    assert.ok(o['#away-pop .ap-r'].h >= 32, `an Away row at least 32px high at ${w} (${o['#away-pop .ap-r'].h})`);
+    assert.equal(await app.evaluate("return getComputedStyle(document.querySelector('#away-pop .pp-bd')).rowGap"), '12px', `Away's sections 12px apart at ${w}`);
     assert.equal(Math.round(o['#away-pop'].top - o['#away-btn'].bottom), 8, `Away's popover 8px under its button at ${w}`);
     inside(o, '#away-pop', `Away's popover at ${w}`);
     await app.key('Escape', 'Escape', 27);
@@ -125,6 +127,51 @@ flow('popovers and dialogs keep 20px at their sides and fit the window (T-0417)'
     await app.key('Escape', 'Escape', 27);
     await app.until("!document.querySelector('#sheet .snav-i')", 'Settings closed');
   }
+});
+
+flow('the chat\'s "/" list and the context meter\'s menu keep the list rules and their 8px gap (T-0420)', { repos: ['web-app'] }, async (app) => {
+  await app.say('Remember the pineapple rule\n@fake tokens 60000\n@fake say Noted.');
+  await app.until("!document.querySelector('#chat-ctx').disabled", 'the meter with a context');
+  for (const [w, h] of [[1280, 800], [1440, 900], [900, 700]]) {
+    await app.size(w, h);
+    // The "/" list over the composer.
+    await app.evaluate("const i = document.querySelector('#chat-input'); i.focus(); i.value = '/'; i.setSelectionRange(1, 1); i.dispatchEvent(new Event('input', { bubbles: true })); return 1;");
+    await app.until("document.querySelectorAll('#cpop-chat .cpop-it').length >= 2", 'the commands');
+    let o = await look(app, ['#cpop-chat', '#cpop-chat .cpop-it', '#cpop-chat .cpop-h', '#chat-form']);
+    assert.equal(o['#cpop-chat'].pad, '8px', `the "/" list's edge at ${w}`);
+    assert.equal(o['#cpop-chat .cpop-it'].pad, '0px 10px', `a "/" row at ${w}`);
+    assert.ok(o['#cpop-chat .cpop-it'].h >= 32, `a "/" row at least 32px high at ${w}`);
+    assert.equal(o['#cpop-chat .cpop-h'].pad, '8px 10px 4px', `the "/" list's group name at ${w}`);
+    assert.ok(o['#cpop-chat'].w >= 200, `the "/" list at least 200px wide at ${w}`);
+    assert.equal(Math.round(o['#chat-form'].top - o['#cpop-chat'].bottom), 8, `the "/" list 8px over the composer at ${w}`);
+    inside(o, '#cpop-chat', `the "/" list at ${w}`);
+    await app.evaluate("const i = document.querySelector('#chat-input'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); return 1;");
+    await app.until("!document.querySelector('#cpop-chat .cpop-it')", 'the "/" list closed');
+
+    // The context meter's menu (Compact, Start new conversation), 8px over the composer the meter is in.
+    await app.click('#chat-ctx');
+    await app.until("!document.querySelector('#ctxmenu').hidden", 'the context menu');
+    o = await look(app, ['#ctxmenu', '#ctxmenu .menu-item', '#chat-form']);
+    assert.equal(o['#ctxmenu'].pad, '8px', `the context menu's edge at ${w}`);
+    assert.equal(o['#ctxmenu .menu-item'].pad, '0px 10px', `a context menu row at ${w}`);
+    assert.ok(o['#ctxmenu .menu-item'].h >= 32, `a context menu row at least 32px high at ${w}`);
+    assert.ok(o['#ctxmenu'].w >= 200, `the context menu at least 200px wide at ${w}`);
+    assert.equal(Math.round(o['#chat-form'].top - o['#ctxmenu'].bottom), 8, `the context menu 8px over the composer at ${w}`);
+    inside(o, '#ctxmenu', `the context menu at ${w}`);
+    await app.key('Escape', 'Escape', 27);
+    await app.until("document.querySelector('#ctxmenu').hidden", 'the context menu closed');
+  }
+  // With a decision tray up over the composer, the menu opens over the tray, not on it.
+  await app.size(1280, 800);
+  await app.say(['@fake task - Pick one', '@@fake ask Which side? | Left | Right', '@@fake result Picked.'].join('\n'));
+  await app.until("!!document.querySelector('.dtray.open .dec')", 'the tray', 30_000);
+  // Opened once the tray has grown: the menu is placed from where the tray is then.
+  await look(app, []);
+  await app.click('#chat-ctx');
+  await app.until("!document.querySelector('#ctxmenu').hidden", 'the context menu over the tray');
+  const o = await look(app, ['#ctxmenu', '#chat-tray']);
+  assert.equal(Math.round(o['#chat-tray'].top - o['#ctxmenu'].bottom), 8, 'the context menu 8px over the tray');
+  inside(o, '#ctxmenu', 'the context menu over the tray');
 });
 
 flow('the tooltip and the decision tray have room around their text (T-0417)', { repos: ['web-app'] }, async (app) => {
