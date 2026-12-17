@@ -508,3 +508,46 @@ flow('small controls take a click 24px across, chips and badges hold large text,
   assert.deepEqual(fit, { menu: true, body: 'auto' });
   await app.evaluate("document.getElementById('fx').remove(); return 1;");
 });
+
+// An svg of only a `<use>` with no size rule is 300×150, and grew the script form's folder button (T-0418): on each
+// view and each tab of the right sidebar, no icon in a button is larger than 24px.
+flow('no icon in a button grows past 24px on any view or right sidebar tab (T-0418)', { repos: ['demo'] }, async (app) => {
+  await app.say('@fake task - Write the release notes\n@@fake result Wrote the release notes.');
+  await app.until("window.ide.call('state').then((s) => s.tasks.some((x) => x.status === 'done'))", 'the task done');
+  const big = `return [...document.querySelectorAll('button svg, [role="button"] svg')].filter((s) => s.getClientRects().length)
+    .map((s) => ({ s, r: s.getBoundingClientRect() })).filter(({ r }) => r.width > 24 || r.height > 24)
+    .map(({ s, r }) => (s.closest('button, [role="button"]').className || s.closest('button, [role="button"]').id) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));`;
+  const seen = {};
+  for (const v of ['inbox', 'memo', 'mark', 'files', 'script', 'auto']) {
+    if (await app.evaluate(`return document.querySelector('#ins-tab-${v}').getAttribute('aria-selected') !== 'true' || document.querySelector('#win').classList.contains('ins-min');`))
+      await app.click(`#ins-tab-${v}`);
+    await app.until(`document.querySelector('#ins-tab-${v}').getAttribute('aria-selected') === 'true' && !document.querySelector('#win').classList.contains('ins-min')`, `the ${v} tab`);
+    seen[v] = await app.evaluate(big);
+    if (v !== 'script') continue;
+    // The new script's folder button is a compact control on the line of its Save button.
+    await app.until("!!document.querySelector('#chat-ins .script-f .sh-cwd')", 'the script form');
+    const f = await app.evaluate(`const r = (q) => document.querySelector('#chat-ins .script-f ' + q).getBoundingClientRect();
+      const c = r('.sh-cwd'), s = r('[data-action="script-save"]'); return { h: c.height <= s.height, mid: Math.abs((c.top + c.bottom) - (s.top + s.bottom)) <= 2 };`);
+    assert.deepEqual(f, { h: true, mid: true }, 'the folder button no taller than Save, on its line');
+  }
+  for (const v of ['worker', 'repo', 'memory', 'board', 'bots', 'monitor']) {
+    if (!(await app.evaluate(`return !!document.querySelector('#views [data-v="${v}"]');`))) continue;
+    await app.click(`#views [data-v="${v}"]`);
+    await app.until(`document.querySelector('#views [data-v="${v}"]').getAttribute('aria-selected') === 'true'`, `the ${v} view`);
+    seen[v] = await app.evaluate(big);
+  }
+  assert.deepEqual(Object.fromEntries(Object.entries(seen).filter(([, l]) => l.length)), {});
+});
+
+flow('every sidebar section keeps 10px under its heading and 20px before the next one (T-0419)', { repos: ['demo'] }, async (app) => {
+  await app.say('@fake task - Write the release notes\n@@fake result Wrote the release notes.');
+  await app.until("window.ide.call('state').then((s) => s.tasks.some((x) => x.status === 'done'))", 'the task done');
+  await app.say('@fake task - Keep going\n@@fake steps Find | Fix\n@@fake step 1\n@@fake silent');
+  await app.until("[...document.querySelectorAll('#side .side-sec')].filter((s) => s.getClientRects().length && s.querySelector('h4 + *')).length >= 2", 'Running and History with rows');
+  const m = await app.evaluate(`const secs = [...document.querySelectorAll('#side .side-sec')].filter((s) => s.getClientRects().length);
+    const head = secs.filter((s) => s.querySelector('h4 + *')).map((s) => { const h = s.querySelector('h4'); return s.dataset.sec + ' ' + Math.round(h.nextElementSibling.getBoundingClientRect().top - h.getBoundingClientRect().top - h.getBoundingClientRect().height + parseFloat(getComputedStyle(h).paddingBottom)); });
+    const between = secs.slice(1).map((s, i) => Math.round(s.getBoundingClientRect().top - secs[i].getBoundingClientRect().bottom));
+    return { head, between };`);
+  for (const x of m.head) assert.equal(x.split(' ')[1], '10', 'heading text to first card: ' + x);
+  for (const x of m.between) assert.equal(x, 20, 'section to next heading');
+});

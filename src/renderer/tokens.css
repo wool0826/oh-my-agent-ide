@@ -134,6 +134,8 @@
   --icon-lg: 18px;
   --icon-hero: 44px;
   --sidebar-w: 236px;
+  --side-head-gap: var(--space-10);
+  --side-sec-gap: var(--space-20);
   --inspector-w: 344px;
   --toolbar-h: 56px;
   --panel-inset: 8px;
