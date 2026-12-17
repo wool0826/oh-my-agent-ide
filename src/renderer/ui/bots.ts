@@ -788,12 +788,12 @@ export async function removeBot() {
   if (!d.sure) {
     readFields();
     d.sure = true;
-    armSure(() => { if (dlg === d && d.sure) { d.sure = false; renderBotDialog(); } });
+    armSure('bot-remove', () => dlg === d && !!d.sure, () => { d.sure = false; renderBotDialog(); });
     renderBotDialog();
     $('#dlg').querySelector<HTMLElement>('[data-action="bot-remove"]')?.focus();
     return;
   }
-  settleSure();
+  settleSure('bot-remove');
   const r = await tryCall('bot:remove', d.id);
   if (!r.ok) { d.err = r.error; d.sure = false; renderBotDialog(); return; }
   closeBotDialog();

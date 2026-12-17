@@ -517,7 +517,7 @@ export type IconBtnLook = { size?: 'sm' | 'md' | 'lg'; ghost?: boolean; cls?: st
 /** Every icon-only button (UI audit C9): its name is its label and its tooltip. `action` may be '' when `attrs` routes it. */
 export function iconButton(action: string, icon: string, label: string, o: IconBtnLook = {}) {
   const cls = o.cls ?? `btn btn-icon${o.size && o.size !== 'md' ? ` btn-${o.size}` : ''}${o.ghost ? ' btn-ghost' : ''}`;
-  return `<button type="button" class="${cls}"${action ? ` data-action="${esc(action)}"` : ''} aria-label="${esc(label)}" data-tip="${esc(label)}"${o.attrs ?? ''}>${sym(icon)}</button>`;
+  return `<button type="button"${cls ? ` class="${cls}"` : ''}${action ? ` data-action="${esc(action)}"` : ''} aria-label="${esc(label)}" data-tip="${esc(label)}"${o.attrs ?? ''}>${sym(icon)}</button>`;
 }
 
 /** A dropdown's trigger (UI audit C11): `face` (HTML) shows the value, the ↕ mark says it opens a list. `attrs` route
@@ -526,7 +526,7 @@ export const ddTrigger = (face: string, label: string, o: { attrs?: string; cls?
   `<button type="button" class="dd-btn${o.cls ? ` ${o.cls}` : ''}"${o.attrs ?? ''} aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(label)}"${o.tip ? ` data-tip="${esc(label)}"` : ''}>${face}${sym('s-updown')}</button>`;
 
 /** A close or remove ✕ (UI audit C10): one markup for all of them. `cls` keeps its place's look. */
-export const closeBtn = (action: string, label: string, attrs = '', cls = 'chip-x') => iconButton(action, 's-x', label, { cls, attrs });
+export const closeBtn = (action: string, label: string, attrs = '', cls = '') => iconButton(action, 's-x', label, { cls, attrs });
 
 /** An error in a line of its own (UI audit C1): the alert mark, the text in the danger tone, announced. `html` is
  *  escaped by the caller; `tail` is what follows the text (a retry); `alert` false inside a box that is the alert. */
@@ -697,7 +697,9 @@ function dropToast(el: Element) {
 export function toast(text: string, err = false, action?: ToastAction, glyph?: string, sticky?: StickyToast) {
   const box = $('#toasts');
   const kept = sticky ? document.getElementById(sticky.id) : null;
-  if (kept) {
+  // One closed a moment ago is still fading out: it gives up its id to a new one.
+  if (kept?.classList.contains('out')) kept.removeAttribute('id');
+  else if (kept) {
     kept.querySelector(':scope > span:not(.ic)')!.textContent = text;
     if (sticky?.until !== undefined && kept.dataset.until !== String(sticky.until)) stickyLife(kept, sticky.until);
     return;

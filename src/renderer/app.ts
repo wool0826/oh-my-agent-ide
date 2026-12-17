@@ -306,7 +306,7 @@ export function gotoResult(taskId: string) {
  */
 function askMerge(key: string | null) {
   // The shared two-step ask (ui/sure.ts): it lapses, and Escape or a press elsewhere takes it back.
-  if (key) armSure(() => { if (ui.mergeAsk === key) askMerge(null); }); else settleSure();
+  if (key) armSure('merge', () => ui.mergeAsk === key, () => askMerge(null)); else settleSure('merge');
   ui.mergeAsk = key;
   renderAll();
 }

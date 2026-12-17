@@ -210,7 +210,7 @@ body { --strip-start: var(--space-12); --strip-end: var(--space-12); --strip-shi
 .seg-fill > button { padding: 0 var(--space-6); }
 /* The toolbar's tab pill is glass, and its tabs keep one weight: they share a row, and a wider chosen tab would move the rest. */
 .seg-glass { flex-wrap: nowrap; background: var(--surface-panel); -webkit-backdrop-filter: var(--blur-panel); backdrop-filter: var(--blur-panel); box-shadow: var(--rim), var(--shadow-2); }
-.seg-glass > button:is([aria-pressed="true"], [aria-selected="true"]) { font-weight: 500; }
+.seg-glass > button:is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]) { font-weight: 500; }
 
 /* Liquid Glass selection: one glass pill per segmented control slides to the chosen segment and
    stretches as it travels. app.ts sets --gx/--gy/--gw/--gh to the chosen button's box. */

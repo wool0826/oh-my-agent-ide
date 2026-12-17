@@ -6,27 +6,32 @@
  */
 import { SURE_MS } from '../../shared/popup';
 
+type Ask = { owner: string; live: () => boolean; clear: () => void };
 let lapse: ReturnType<typeof setTimeout> | undefined;
-let undo: (() => void) | null = null;
+let ask: Ask | null = null;
 
-/** Starts an ask: `clear` puts its button back (and draws it). A pending ask elsewhere is taken back first. */
-export function armSure(clear: () => void) {
+/** Starts an ask of `owner`: `live` says it still shows (code elsewhere may have put it back), `clear` puts its
+ *  button back and draws it. A pending ask elsewhere is taken back first. */
+export function armSure(owner: string, live: () => boolean, clear: () => void) {
   endSure();
-  undo = clear;
+  ask = { owner, live, clear };
   lapse = setTimeout(endSure, SURE_MS);
 }
 
-/** Takes the pending ask back, if there is one. True when there was. */
+/** Takes the pending ask back. True only when one still showed, so a stale one never eats an Escape. */
 export function endSure(): boolean {
   clearTimeout(lapse);
-  const u = undo;
-  undo = null;
-  u?.();
-  return !!u;
+  const a = ask;
+  ask = null;
+  if (!a?.live()) return false;
+  a.clear();
+  return true;
 }
 
-/** The ask was answered (its second press) or its owner put it back itself: nothing to take back. */
-export function settleSure() {
+/** `owner`'s ask was answered (its second press) or put back by its owner: nothing to take back. Another owner's
+ *  pending ask is left alone. */
+export function settleSure(owner: string) {
+  if (ask?.owner !== owner) return;
   clearTimeout(lapse);
-  undo = null;
+  ask = null;
 }
