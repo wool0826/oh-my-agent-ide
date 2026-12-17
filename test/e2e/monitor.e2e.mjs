@@ -167,6 +167,8 @@ flow('the Monitor view shows the figures, the chart and the groups, opens a grou
 // T-0405: a Worker's ring spins only while it works; its group stays listed after its task, with a still glyph (idle or done, as its state goes).
 const SPIN = (where, id) => `return [...document.querySelectorAll('${where} [data-id="${id}"] .ic')].map((i) => [i.classList.contains('k-run'), i.querySelector('svg').getAnimations().length > 0]);`;
 flow('a Worker\'s ring in the popover and the Monitor spins only while it works', { repos: ['web-app'], settings: { maxWorkers: 2 } }, async (app) => {
+  // Motion on, whatever the computer's setting (a CI runner asks for reduced motion): the spin is what is checked.
+  await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   await app.say('One task.\n@fake task web-app Write the notes\n@@fake result Wrote the notes.');
   await app.until("window.ide.call('state').then((s) => s.tasks.length === 1 && s.tasks[0].status === 'done' && s.workers.every((w) => w.status !== 'running'))", 'the task done, no Worker running');
   await app.click('#res-btn');

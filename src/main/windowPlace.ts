@@ -7,16 +7,20 @@ import { boundsToKeep, parseWindowState, placeWindow, type Rect, type WindowStat
 let kept: BrowserWindow | null = null;
 
 /**
- * For the end-to-end tests, whose window starts hidden: shows it without the focus, moves it or maximizes it, and
- * says where it is and how it is shown.
+ * For the end-to-end tests, whose window starts hidden: shows it without the focus, moves it, sizes its page or
+ * maximizes it, and says where it is and how it is shown. `size` makes the page that size even on a smaller screen, so
+ * what follows the real window (the title bar area beside the window buttons) matches an emulated page of that size.
  */
-export function e2eWindow(op: { show?: boolean; bounds?: Rect; maximize?: boolean }) {
+export function e2eWindow(op: { show?: boolean; bounds?: Rect; size?: { width: number; height: number }; maximize?: boolean }) {
   const w = kept;
   if (!w || w.isDestroyed()) return null;
   if (op.show && !w.isVisible()) w.showInactive();
   if (op.bounds) w.setBounds(op.bounds);
+  // setBounds, not setContentSize: Windows keeps the title bar area where it was after the latter.
+  if (op.size) w.setBounds({ ...w.getBounds(), width: Math.round(op.size.width), height: Math.round(op.size.height) });
   if (op.maximize) w.maximize();
-  return { shown: w.isVisible(), bounds: w.getNormalBounds(), maximized: w.isMaximized() };
+  const [width, height] = w.getContentSize();
+  return { shown: w.isVisible(), bounds: w.getNormalBounds(), content: { width, height }, maximized: w.isMaximized() };
 }
 
 /** Where the window opens: the saved place fitted to the screens there are now. */
