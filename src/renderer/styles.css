@@ -3345,8 +3345,6 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .tm-c .tm-ps { line-height: 20px; }
 .tm-input { flex: 1; min-width: 0; height: 20px; max-height: 120px; padding: 0; border: 0; background: none; color: var(--text-primary); font-family: var(--font-mono); font-size: var(--fs-code); line-height: 20px; resize: none; outline: none; }
 .tm-input::placeholder { color: var(--text-tertiary); }
-/* The input draws no outline of its own: its row shows the focus (X1). */
-.tm-c:focus-within { box-shadow: inset 0 .5px 0 var(--border-subtle), inset 0 0 0 2px var(--focus-ring); }
 @media (forced-colors: active) { .tm-input { outline: 1px solid CanvasText; } }
 
 /* The app's one tooltip (ui/tip.ts), in place of the native title: an ink chip, dark in both themes and opaque, above

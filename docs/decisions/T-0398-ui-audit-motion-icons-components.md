@@ -31,7 +31,8 @@
    - The two-step delete changes width in one step and only fades and recolours; the voice download bar scales;
      a sized decision tray takes its height in one step (held while it closes) and only its rows move, bottom-anchored.
 7. **Accessibility fixes follow the report's proposals (X1–X7).**
-   - Terminal input and palette search show focus on their row; picked memo cards are `role="button"`, automation and
+   - X1 needed no change: the terminal input's focus already shows as the dock's edge (T-0169), and a ring on its row
+     as well is what that decision removed. The palette search shows focus on its row's bottom line; picked memo cards are `role="button"`, automation and
      script cards `role="group"` with their title and `aria-expanded`; the shell card's "Again" and the text "Reply"
      are buttons; settings rows whose value is a path or status are labelled groups instead of `<label for>` a span;
      the quick window's send button is named in the app's language (no native `title`: the app bans it, and the quick
