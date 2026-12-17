@@ -42,6 +42,10 @@ export function builtApp(dir = root) {
 const nodeOptions = (more = process.env.NODE_OPTIONS ?? '') => `--require "${path.join(here, 'no-dialogs.cjs').replaceAll('\\', '/')}" ${more}`.trim();
 // Only for the pause between two looks at a condition, or between the moves of a gesture: never as the wait itself.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** How long an input (Input.*) waits for the page's answer before the flow goes on without it. */
+const INPUT_ANSWER_MS = 5000;
+/** A flow's own limit, under the test's 120 s, so a flow that hangs still keeps what the window showed. */
+const FLOW_MS = 100_000;
 /** Waits in this process until `check()` is true (a file on disk, a stand-in's calls), or throws after `ms`. */
 export async function waitFor(check, what, ms = 20_000) {
   for (const end = Date.now() + ms; !(await check());) {
@@ -91,12 +95,16 @@ export function flow(name, opts, fn) {
       }
       throw e;
     }
+    let late;
     try {
-      await fn(app);
+      await Promise.race([fn(app), new Promise((_, reject) => {
+        late = setTimeout(() => reject(new Error(`The flow ran for ${FLOW_MS / 1000} s. Still waiting for: ${app.waitingFor().join(' | ') || 'no DevTools call'}`)), FLOW_MS);
+      })]);
     } catch (e) {
       await app.keep(path.join(failuresDir, slug(name)), e).then((out) => console.error(`e2e: what "${name}" showed is in ${out}`), (x) => console.error(`e2e: could not keep what "${name}" showed: ${x.message}`));
       throw e;
     } finally {
+      clearTimeout(late);
       await app.stop();
     }
   });
@@ -198,7 +206,21 @@ export async function launch({ settings = {}, repos = [], gh = {}, files = {}, e
     if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); } else if (m.method) for (const l of [...listeners]) l(m);
   };
   ws.addEventListener('message', onMessage);
-  const send = (method, params = {}) => new Promise((r) => { const i = ++id; waiting.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+  // What each call still waiting asks, for the message when a flow runs out of time.
+  const asked = new Map();
+  const send = (method, params = {}) => {
+    const i = ++id;
+    const answer = new Promise((r) => { waiting.set(i, (m) => { asked.delete(i); r(m); }); asked.set(i, method === 'Runtime.evaluate' ? `evaluate ${String(params.expression).slice(0, 160)}` : method); ws.send(JSON.stringify({ id: i, method, params })); });
+    // A move or a wheel is answered once the page has taken it, which it does with a frame, and a hidden window draws
+    // none for a while (a macOS runner's never did: a hover waited for its answer until the flow's time ran out). The
+    // input is with the browser by then, so the wait goes on without the answer; what the page shows decides.
+    // (A key, a press or a release is answered without a frame: those still wait.)
+    if (!(method === 'Input.dispatchMouseEvent' && (params.type === 'mouseMoved' || params.type === 'mouseWheel'))) return answer;
+    let late;
+    return Promise.race([answer, new Promise((r) => {
+      late = setTimeout(() => { asked.delete(i); console.warn(`e2e: no answer to ${params.type} in ${INPUT_ANSWER_MS} ms; going on`); r({ late: true }); }, INPUT_ANSWER_MS);
+    })]).finally(() => clearTimeout(late));
+  };
 
   /** Evaluates an expression (or the body of an async function when it has `await` or `return`) in the page. */
   async function evaluate(js) {
@@ -337,6 +359,8 @@ export async function launch({ settings = {}, repos = [], gh = {}, files = {}, e
 
   const app = {
     dir, home, evaluate, until,
+    /** The DevTools calls not answered yet (the message of a flow out of time). */
+    waitingFor: () => [...asked.values()],
     /** Says something to the Dispatcher, as typing in the chat does. */
     say: (text) => evaluate(`await window.ide.call('chat:send', ${JSON.stringify(text)}, []); return 1;`),
     click: (selector) => evaluate(`const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw new Error('No element: ' + ${JSON.stringify(selector)}); el.click(); return 1;`),

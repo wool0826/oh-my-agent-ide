@@ -75,14 +75,14 @@ jobs:
   # The app itself, with fake agents and a stand-in for gh: no account, no network. test/e2e/shard.mjs deals the
   # test/e2e/*.e2e.mjs files out to the shards by their number of flows, so a new file joins one without a change here.
   e2e:
-    name: e2e (${{ matrix.os }}, ${{ matrix.shard }}/3)
+    name: e2e (${{ matrix.os }}, ${{ matrix.shard }}/4)
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, macos-latest]
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -92,7 +92,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - name: End-to-end flows
-        run: node test/e2e/shard.mjs ${{ matrix.shard }}/3
+        run: node test/e2e/shard.mjs ${{ matrix.shard }}/4
         timeout-minutes: 8
       # A failed flow leaves a picture of the window, its page and the app's logs (test/e2e/harness.mjs).
       - name: Keep what failed end-to-end flows showed

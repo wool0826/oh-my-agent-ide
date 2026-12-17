@@ -119,10 +119,14 @@ flow('the decision tray grows up from the composer when a card comes and folds b
   await app.evaluate(`window.__tr = []; const t = document.querySelector('${T}'); for (const ty of ['transitionstart', 'transitionend']) t.addEventListener(ty, (e) => { if (e.target === t && e.propertyName === 'grid-template-rows') window.__tr.push(ty.slice(10) + ' ' + Math.round(t.getBoundingClientRect().height)); }); return 1;`);
   await app.say('@fake task - Pick one\n@@fake ask Which side? | Left | Right\n@@fake result Picked.');
   await app.until(`!!document.querySelector('${T}.open .dec')`, 'the tray open with the card');
-  await app.until("window.__tr.some((x) => x.startsWith('end'))", 'the tray grown', 20_000, 'window.__tr.join()');
+  // Grown: its last transition ended at its full height. (One may first end at nothing when the card is drawn a
+  // frame after the tray opened, as on a macOS runner: `start 0,end 0,start …`; the user sees the one growth.)
+  await app.until(`const t = document.querySelector('${T}'), last = window.__tr.at(-1); return !!last && last.startsWith('end') && Number(last.split(' ')[1]) > 40 && Math.abs(Number(last.split(' ')[1]) - Math.round(t.getBoundingClientRect().height)) <= 1;`, 'the tray grown', 20_000, 'window.__tr.join()');
   // It grew from nothing, above the field; the composer under it keeps its height (T-0330).
   const grown = await app.evaluate(`const t = document.querySelector('${T}'); const f = document.querySelector('#chat-input'); return { tr: window.__tr.slice(), tray: Math.round(t.getBoundingClientRect().height), above: t.getBoundingClientRect().bottom <= f.getBoundingClientRect().top + 1, inert: t.inert, form: document.querySelector('#chat-form').offsetHeight, head: t.querySelector('.dtray-h').innerText };`);
-  assert.deepEqual(grown.tr.map((x) => x.split(' ')[0]), ['start', 'end'], grown.tr.join());
+  assert.equal(grown.tr[0].split(' ')[0], 'start', grown.tr.join());
+  // One growth: any transition that ended before the last one ended at nothing.
+  assert.ok(grown.tr.slice(0, -1).every((x) => !x.startsWith('end') || Number(x.split(' ')[1]) <= 1), `one growth: ${grown.tr.join()}`);
   assert.ok(Number(grown.tr[0].split(' ')[1]) < grown.tray / 2, `from small: ${grown.tr.join()} of ${grown.tray}`);
   assert.deepEqual([grown.above, grown.inert, grown.form, grown.tray > 40], [true, false, composer, true]);
   assert.match(grown.head.replace(/\s+/g, ' '), /Needs your decision 1/);
