@@ -1,5 +1,5 @@
 // The left sidebar's table of contents (T-0248, option B of T-0246): a rail with one button a section, always the same
-// eight in four groups, beside a panel that lists every section. Bots are on top of both (T-0317). A button jumps to its section; while the panel
+// eight in four groups, beside a panel that lists every section with something in it (T-0388). Bots are on top of both (T-0317). A button jumps to its section; while the panel
 // scrolls, the section at its top is the one the rail marks.
 
 export type SideSec = 'bots' | 'dec' | 'run' | 'pr' | 'queue' | 'err' | 'done' | 'arch';
@@ -25,8 +25,14 @@ export function railBadge(sec: SideSec, n: number): 'ask' | 'err' | 'plain' | nu
   return sec === 'dec' ? 'ask' : sec === 'err' ? 'err' : 'plain';
 }
 
-/** Sections with no row show a 0 in their heading so the rail has a place to jump to; these headings carry their own. */
-export const OWN_HEAD: ReadonlySet<SideSec> = new Set(['bots', 'pr', 'queue', 'done', 'arch']);
+/**
+ * Whether the panel shows a section (T-0388, changes 334): only with something in it, heading and all. Bots always,
+ * for New bot in their heading. A heading control of its own (`ctl`, the PRs' merge button) keeps one too. The rail's
+ * button of a section not shown stays in its place, dimmed, and goes nowhere.
+ */
+export function secShown(sec: SideSec, n: number, ctl = false): boolean {
+  return sec === 'bots' || n > 0 || ctl;
+}
 
 /** How far below the panel's top edge a section's heading still counts as reached, in px. */
 export const REACH = 24;

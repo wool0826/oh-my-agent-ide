@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { OWN_HEAD, REACH, SIDE_GLYPH, SIDE_RAIL, railBadge, sectionAt } from '../src/shared/sideRail';
+import { REACH, SIDE_GLYPH, SIDE_RAIL, railBadge, sectionAt, secShown } from '../src/shared/sideRail';
 
 test('side rail: eight sections in four groups, bots first, then decisions, and the history last', () => {
   assert.deepEqual(SIDE_RAIL, [['bots'], ['dec'], ['run', 'pr', 'queue', 'err'], ['done', 'arch']]);
@@ -25,9 +25,10 @@ test('side rail: the count is orange for decisions, red for errors, grey otherwi
   for (const sec of SIDE_RAIL.flat()) assert.equal(railBadge(sec, 0), null, sec);
 });
 
-test('side rail: headings with their own controls or rows carry no 0', () => {
-  assert.ok(OWN_HEAD.has('bots') && OWN_HEAD.has('pr') && OWN_HEAD.has('queue') && OWN_HEAD.has('done') && OWN_HEAD.has('arch'));
-  assert.ok(!OWN_HEAD.has('dec') && !OWN_HEAD.has('run') && !OWN_HEAD.has('err'));
+test('side rail: an empty section is not shown, except the bots and a heading with a control of its own', () => {
+  for (const sec of SIDE_RAIL.flat()) assert.equal(secShown(sec, 1), true, sec);
+  for (const sec of SIDE_RAIL.flat()) assert.equal(secShown(sec, 0), sec === 'bots', sec);
+  assert.equal(secShown('pr', 0, true), true);
 });
 
 test('side rail: the marked section is the last one whose top reached the panel top', () => {
