@@ -1753,7 +1753,7 @@ label.xck-w::after { content: ""; position: absolute; inset: calc(var(--space-2)
 .bub .hs-track { gap: var(--space-4); }
 .bub.me .fchip { background: var(--surface-on-accent); color: var(--text-on-accent); padding: var(--space-2) var(--space-8); text-decoration: none; }
 /* An attached image: its preview in place of the file icon, opening the same view as a report's shots. */
-.fchip button.fthumb { width: var(--control-sm); height: var(--icon-lg); border-radius: var(--radius-xs); background: var(--surface-track); overflow: hidden; cursor: zoom-in; }
+.fchip button.fthumb { width: var(--control-sm); height: var(--icon-lg); border-radius: var(--radius-xs); background: var(--surface-track); cursor: zoom-in; }
 .skchip .sym { color: var(--accent-text); }
 /* "@" chips (decision 7C): after the preset's, past a hairline; the one Backspace chose has a ring, never a fill. */
 .mchip > .fn { font-weight: var(--fw-semibold); }
@@ -1766,7 +1766,8 @@ label.xck-w::after { content: ""; position: absolute; inset: calc(var(--space-2)
 .sent-chips { align-self: flex-end; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-4); max-width: 78%; margin-bottom: calc(var(--space-4) - var(--space-8)); }
 .br-r:has(> .sent-chips) { flex-wrap: wrap; }
 .br-r > .sent-chips { flex-basis: 100%; max-width: none; justify-content: flex-start; margin-bottom: var(--space-4); }
-.fchip button.fthumb img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top left; }
+/* The picture is rounded, not the button clipped: the button's click reaches 3px past it (T-0396, audit H16). */
+.fchip button.fthumb img { display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; object-position: top left; }
 .fchip button.fthumb::after { inset: -3px 0; }
 
 /* The context menu has no ticked items, so its labels start nearer the edge. */
