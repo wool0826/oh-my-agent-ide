@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { REACH, SIDE_GLYPH, SIDE_RAIL, railBadge, sectionAt, secShown } from '../src/shared/sideRail';
+import { IDLE_SHOWN, REACH, SIDE_GLYPH, SIDE_RAIL, idleWorkers, railBadge, sectionAt, secShown } from '../src/shared/sideRail';
 
 test('side rail: eight sections in four groups, bots first, then decisions, and the history last', () => {
   assert.deepEqual(SIDE_RAIL, [['bots'], ['dec'], ['run', 'pr', 'queue', 'err'], ['done', 'arch']]);
@@ -43,4 +43,15 @@ test('side rail: scrolled to the end, the last section is marked even when it ne
   const tops = [{ sec: 'dec' as const, top: 0 }, { sec: 'err' as const, top: 300 }, { sec: 'arch' as const, top: 560 }];
   assert.equal(sectionAt(tops, 320, true), 'arch');
   assert.equal(sectionAt([], 0, false), 'bots');
+});
+
+test('side rail: idle Workers on no other row are listed, the one active last first', () => {
+  const w = (id: string, status: string, at: string) => ({ id, status, lastActiveAt: at });
+  const ws = [w('W-1', 'idle', '2026-12-17T08:00:00Z'), w('W-2', 'running', '2026-12-17T09:00:00Z'), w('W-3', 'idle', '2026-12-17T10:00:00Z'),
+    w('W-4', 'archived', '2026-12-17T11:00:00Z'), w('W-5', 'error', '2026-12-17T12:00:00Z'), w('W-6', 'idle', '2026-12-17T13:00:00Z')];
+  assert.deepEqual(idleWorkers(ws, new Set()).map((x) => x.id), ['W-6', 'W-3', 'W-1']);
+  // One with a PR in review, a queued task or a running task is listed there instead.
+  assert.deepEqual(idleWorkers(ws, new Set(['W-6'])).map((x) => x.id), ['W-3', 'W-1']);
+  assert.deepEqual(idleWorkers([], new Set()), []);
+  assert.equal(IDLE_SHOWN, 5);
 });
