@@ -37,7 +37,7 @@ import { badgeText } from '../../shared/waiting';
 import { afterQueueDrawn, startHeldButton } from './queue';
 import { skillTags } from './skills';
 import { botsRail, botsSideHtml } from './bots';
-import { SIDE_GLYPH, SIDE_RAIL, railBadge, sectionAt, secShown, type SideSec } from '../../shared/sideRail';
+import { IDLE_SHOWN, SIDE_GLYPH, SIDE_RAIL, idleShown, idleWorkers, railBadge, sectionAt, secShown, type SideSec } from '../../shared/sideRail';
 
 export function workerIcon(w: Worker) {
   const x = workerTask(w);
@@ -140,6 +140,12 @@ export function renderSidebar() {
   const runRows = groupByRepo(running, (w) => w.repo).map((g) =>
     `<div class="rg"><div class="rg-h">${ic('repo', 'box')}<b>${esc(g.repo ?? t('general'))}</b><span class="n">${g.items.length}</span></div>${g.items.map((w) => workerRow(w, true)).join('')}</div>`).join('');
   const errRows = failed.map((w) => workerRow(w)).join('');
+  // Idle Workers on no other row, the one active last first (T-0413); past the first few, a row opens the Worker list.
+  const listed = new Set<string>([...running, ...failed].map((w) => w.id));
+  for (const x of [...prs, ...queued]) if (x.workerId) listed.add(x.workerId);
+  const idle = idleWorkers(s.workers, listed);
+  const idleMore = idle.length > IDLE_SHOWN ? `<button type="button" class="linkbtn" data-action="worker-filter" data-v="">${t('side.idleAll', { n: idle.length })}</button>` : '';
+  const idleSec = idle.length ? `<section class="side-sec" id="side-sec-idle"><h4 aria-level="3">${t('side.idle')}</h4>${idleShown(idle, selW).map((w) => workerRow(w)).join('')}${idleMore}</section>` : '';
   const prRows = prs.map((x) => `<div tabindex="0" role="button" class="row${selCls(x.workerId)}" data-action="open-worker" data-id="${x.workerId ?? ''}">${ic('pr')}<span class="t"><b>${esc(x.title)}</b><small>${esc(`${x.repo ?? ''} #${prNum(x.prUrl)} · ${t('st.inReview')}`)}</small></span></div>`).join('');
   // The queue as a line: the tasks waiting for a slot in the order they start, each with its place; then the ones
   // something else holds (a merge, a usage limit). The second line says what starts each (shared/queueWhy.ts).
@@ -202,7 +208,7 @@ export function renderSidebar() {
   // The bots on top (T-0317): what they do runs on its own, so it is looked at first. Drawn on its own too (a bot's
   // runs arriving, the minute's tick), so the focused row keeps the focus (T-0323).
   const side = $('#side');
-  keepFocus(side, () => { side.innerHTML = botsSideHtml(renderSidebar) + sec('dec', t('side.decisions'), decRows, `sec-dec${blink}`) + sec('run', t('side.running'), runRows) + sec('pr', prTitle, prRows, '', !!prAct) + sec('queue', qTitle, qRows) + sec('err', t('side.errors'), errRows) + misc; });
+  keepFocus(side, () => { side.innerHTML = botsSideHtml(renderSidebar) + sec('dec', t('side.decisions'), decRows, `sec-dec${blink}`) + sec('run', t('side.running'), runRows) + idleSec + sec('pr', prTitle, prRows, '', !!prAct) + sec('queue', qTitle, qRows) + sec('err', t('side.errors'), errRows) + misc; });
   tickDecisions($('#side'));
   afterQueueDrawn();
   // The marked section went away (its last row left): the mark moves to the one now at the panel's top, before the
