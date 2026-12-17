@@ -12,6 +12,14 @@ export type MemPressure = 'ok' | 'warn' | 'critical';
 /** Bytes in use and in all, and where the system says so, the file cache (not in `used`) and the pressure. */
 export interface SysMem { total: number; used: number; cached?: number; pressure?: MemPressure }
 
+/** A reading's memory fields (ResSample's `mem`, `memTotal`, `memCache`, `memPressure`): the last two only when known. */
+export function memFields(m: SysMem): { mem: number; memTotal: number; memCache?: number; memPressure?: MemPressure } {
+  return {
+    mem: m.used, memTotal: m.total,
+    ...(m.cached !== undefined ? { memCache: m.cached } : {}), ...(m.pressure ? { memPressure: m.pressure } : {}),
+  };
+}
+
 /** What the system gave: Electron's figures (KB), and the text of `vm_stat`, the pressure sysctl or /proc/meminfo. */
 export interface MemInput {
   platform: string;

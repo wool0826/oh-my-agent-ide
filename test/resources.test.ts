@@ -108,7 +108,9 @@ test('resources: values read as people expect', () => {
   assert.equal(bytesText(612 * 1024 ** 2), '612 MB');
   assert.equal(bytesText(2.15 * 1024 ** 3), '2.1 GB');
   assert.equal(bytesText(182 * 1024 ** 3), '182 GB');
-  assert.deepEqual([612 * 1024 ** 2, 999.6 * 1024 ** 2, 3.44 * 1024 ** 3, 9.96 * 1024 ** 3, 128 * 1024 ** 3].map(bytesShort), ['612M', '1.0G', '3.4G', '10G', '128G']);
+  assert.deepEqual([612 * 1024 ** 2, 999.6 * 1024 ** 2, 3.44 * 1024 ** 3, 9.96 * 1024 ** 3, 128 * 1024 ** 3].map(bytesShort), ['612M', '1.0G', '3.4G', '10.0G', '128G']);
+  assert.deepEqual([20.4 * 1024 ** 3, 99.94 * 1024 ** 3, 99.96 * 1024 ** 3].map(bytesShort), ['20.4G', '99.9G', '100G']);
+  assert.deepEqual([999 * 1024 ** 3, 1536 * 1024 ** 3].map(bytesShort), ['999G', '1.5T']);
   assert.equal(diskRoot('C:\\Users\\me\\oh-my-agent-ide'), 'C:');
   assert.equal(diskRoot('/Users/me'), '/');
   assert.equal(diskUsedPct({ root: 'C:', free: 25, total: 100 }), 75);

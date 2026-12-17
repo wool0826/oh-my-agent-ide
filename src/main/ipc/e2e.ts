@@ -18,6 +18,7 @@ import { voice, type MicAccess } from '../voice';
 import { fakeVoice } from '../voice/fake';
 import { runFromLaunch } from '../botCli';
 import { resources } from '../resources';
+import type { MemInput } from '../../shared/sysMem';
 
 /** With fake agents (the end-to-end tests), what would have been opened on the computer, kept instead. */
 export const e2eOpened: [string, string][] = [];
@@ -30,6 +31,7 @@ export function registerE2eIpc(awake: { readonly held: boolean }) {
   // The resource monitor (T-0390): the next fake reading, and one real reading of this computer.
   handle('e2e:resNext', () => resources.fakeFill(true));
   handle('e2e:resReal', () => resources.read());
+  handle('e2e:resMem', (input: MemInput) => resources.fakeMem(input));
   handle('e2e:window', (op: Parameters<typeof e2eWindow>[0]) => e2eWindow(op ?? {}));
   // The next `times` calls of a channel fail, so a flow sees what the window does with an error (T-0323).
   handle('e2e:failNext', (channel: string, times = 1) => { failNext.set(String(channel), Math.max(1, Number(times) || 1)); });

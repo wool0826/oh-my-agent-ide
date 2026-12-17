@@ -2,6 +2,8 @@
 // view. Fake agents read fixed values (shared/resources.ts fakeSample); `e2e:resNext` takes the next one. One flow reads
 // this computer for real. Each flow starts the built app on its own empty profile. Run with `npm run e2e`.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { flow } from './harness.mjs';
 
 const MOD = process.platform === 'darwin' ? 4 : 2;
@@ -18,7 +20,7 @@ flow('the chip and its popover show the readings and take new ones in place', { 
   await app.say(TWO);
   await app.until("window.ide.call('state').then((s) => s.tasks.filter((x) => x.status === 'running').length === 2)", 'two tasks running');
   await app.until("!document.getElementById('res-btn').hidden && /^\\d+%$/.test(document.querySelector('#res-btn b').textContent)", 'the chip with its CPU figure');
-  assert.match(await app.evaluate("return document.getElementById('res-btn').getAttribute('aria-label');"), /^Resources: CPU \d+%, memory \d+%$/);
+  assert.match(await app.evaluate("return document.getElementById('res-btn').getAttribute('aria-label');"), /^Resources: CPU \d+%, memory \d+(\.\d)? [MG]B \/ 32\.0 GB \(\d+%\)$/);
   // CPU and memory side by side (T-0407): a short label and a value each.
   assert.match(await app.evaluate("return [...document.querySelectorAll('#res-btn .rin > *')].map((e) => e.className + ':' + e.textContent).join(' ');"), /^rk:CPU :\d+% rk:MEM :\d+(\.\d)?[MG]$/);
 
@@ -64,6 +66,46 @@ flow('the chip and its popover show the readings and take new ones in place', { 
   // At 1280 too, with the tabs' names in sight.
   await app.size(1280, 800);
   await app.until(`return !document.querySelector('#views').classList.contains('icons') && ${WHOLE}`, 'the tab names and the whole chip at 1280px');
+});
+
+// A Mac's reading (T-0412): vm_stat's counts for a 16 GB Mac (test/fixtures/mem, the unit test's too) go through main's
+// memory rules into the fake reading. Activity Monitor for them: Memory Used 10.5 GB, Cached Files 5.0 GB.
+const VM_STAT = fs.readFileSync(path.join('test', 'fixtures', 'mem', 'vm_stat-mac16.txt'), 'utf8');
+const KB_GB = 1024 ** 2;
+const macMem = (extra = {}) => `return window.ide.call('e2e:resMem', ${JSON.stringify({ platform: 'darwin', totalKb: 16 * KB_GB, freeKb: 0.5 * KB_GB, vmStat: VM_STAT, pressure: '1', ...extra })}).then((p) => !!p);`;
+const CHIP = "[...document.querySelectorAll('#res-btn .rin > *')].map((e) => e.className + ':' + e.textContent).join(' ')";
+
+flow('on a Mac the chip shows CPU and Memory Used, and the Monitor the cache and the pressure', {}, async (app) => {
+  await app.size(1440, 900);
+  await app.until("!document.getElementById('res-btn').hidden && /^\\d+%$/.test(document.querySelector('#res-btn b').textContent)", 'the chip with its CPU figure');
+  assert.equal(await app.evaluate(macMem()), true);
+  await app.until(`/^rk:CPU :\\d+% rk:MEM :10\\.5G$/.test(${CHIP})`, "the chip's CPU and the Mac's Memory Used (10.5 GB), not with its cache (15.5 GB)");
+  assert.equal(await app.evaluate("const c = document.getElementById('res-btn'); return [c.classList.contains('cut'), getComputedStyle(c).visibility, c.clientWidth + 0.5 >= c.querySelector('.rin').scrollWidth].join();"), 'false,visible,true', 'the whole chip in sight');
+  assert.match(await app.evaluate("return document.getElementById('res-btn').getAttribute('aria-label');"), /^Resources: CPU \d+%, memory 10\.5 GB \/ 16\.0 GB \(66%\)$/);
+  assert.equal(await app.evaluate("return document.getElementById('res-btn').dataset.tone ?? '';"), '');
+
+  // The popover: the memory in use and the total; the cache is not there.
+  await app.click('#res-btn');
+  await app.until("document.getElementById('res-pop').classList.contains('on')", 'the popover');
+  assert.deepEqual(await app.evaluate("return ['pc-mem', 'pc-mem-sub', 'pc-sub'].map((k) => document.querySelector(`#res-pop [data-r=\"${k}\"]`).textContent);"), ['66%', '10.5 GB / 16.0 GB', '16 cores · 16.0 GB']);
+  assert.equal(await app.evaluate("return document.querySelector('#res-pop .mkv');"), null);
+
+  // The Monitor's memory card: the same figures, then Cached files and the pressure.
+  await app.click('#res-pop [data-action="res-monitor"]');
+  await app.until("!document.getElementById('mon-main').hidden && !!document.querySelector('#mon-main .mpr')", 'the Monitor view with the pressure');
+  assert.deepEqual(await app.evaluate("return ['pc-mem', 'pc-mem-sub', 'mem-cache', 'mem-pr'].map((k) => document.querySelector(`#mon-main [data-r=\"${k}\"]`).textContent);"), ['66%', '10.5 GB / 16.0 GB', '5.0 GB', 'Normal']);
+
+  // Critical pressure: the chip takes the warning tone at 66% in use, and keeps both figures.
+  assert.equal(await app.evaluate(macMem({ pressure: '4' })), true);
+  await app.until("document.getElementById('res-btn').dataset.tone === 'warning'", 'the warning tone on critical pressure');
+  assert.match(await app.evaluate(`return ${CHIP};`), /^rk:CPU :\d+% rk:MEM :10\.5G$/);
+  assert.match(await app.evaluate("return document.getElementById('res-btn').dataset.tip;"), /^Resources: CPU \d+%, memory 10\.5 GB \/ 16\.0 GB \(66%\)$/);
+  assert.deepEqual(await app.evaluate("const p = document.querySelector('#mon-main .mpr'); return [p.textContent, p.dataset.level];"), ['Critical', 'critical']);
+
+  // No vm_stat (it failed): Electron's total − free, so the chip still has its memory figure; the cache line goes.
+  assert.equal(await app.evaluate(macMem({ vmStat: null, pressure: null })), true);
+  await app.until(`/^rk:CPU :\\d+% rk:MEM :15\\.5G$/.test(${CHIP})`, "the chip's memory figure without vm_stat");
+  await app.until("!document.querySelector('#mon-main .mkv')", 'no cache or pressure line without them');
 });
 
 flow('the Monitor view shows the figures, the chart and the groups, opens a group and keeps up in place', { repos: ['web-app'], settings: { maxWorkers: 2 } }, async (app) => {
