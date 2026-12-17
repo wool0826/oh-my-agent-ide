@@ -893,7 +893,6 @@ function syncBadge(n: number) {
 }
 
 export let sideAnim: number | undefined;
-const panelOut: Record<'side' | 'ins', number | undefined> = { side: undefined, ins: undefined };
 
 /** The left sidebar as a view wants it: a rail on the board (14A), else as the window's width and the user put it. */
 export function boardRail() {
@@ -915,14 +914,7 @@ export function togglePanel(which: 'side' | 'ins', keep = true) {
     ui.insMin = !ui.insMin;
     if (keep && !ui.drawer) store('oma.insMin', ui.insMin);
   }
-  // A closing panel fades and slides out first; its column closes once, after it (A3). An opening one gets its
-  // column at once and slides in.
-  // Each side keeps its own hold, so toggling the other one meanwhile does not cut it short.
-  const closing = which === 'side' ? ui.sideMin : ui.insMin;
-  const cls = `panel-out-${which}`;
-  clearTimeout(panelOut[which]);
-  win.classList.toggle(cls, closing);
-  if (closing) panelOut[which] = window.setTimeout(() => win.classList.remove(cls), ms('--dur-slow') + ms('--dur-fast'));
+  // The panel and its column move together, so the main column follows frame by frame (T-0402).
   applyPanels();
   if (S) renderSidebar();
 }
