@@ -69,3 +69,11 @@ test('session mode: switching a live session to auto switches an Ollama one to a
   await c.setMode('auto');
   assert.deepEqual(cm, ['auto']);
 });
+
+test('session mode: the mode follows the account the session runs on now, as after a move', () => {
+  const s = session('c1', 'claude-opus-5-5');
+  assert.equal(s.options().permissionMode, 'auto');
+  s.cfg.accountId = 'o1';
+  assert.equal(s.options().permissionMode, 'acceptEdits');
+  assert.equal((s.options().settings as Record<string, unknown>).disableAutoMode, 'disable');
+});
