@@ -31,10 +31,11 @@ export function effectivePermit(task: unknown, account: unknown): OllamaPermit {
 const USER_TOOLS = new Set(['AskUserQuestion', 'ExitPlanMode', 'EnterPlanMode']);
 
 /**
- * Tools that only read on this machine. WebFetch is left out: what it fetches can carry the session's data out in its
- * address, so it still asks under `safe`.
+ * Tools that change nothing. Read, Glob and Grep are not here: inside the session's folders Claude Code runs them
+ * without asking, so what reaches the app is a read outside them (`~/.ssh`), which still asks under `safe`. WebFetch
+ * still asks too: what it fetches can carry the session's data out in its address.
  */
-const SAFE_TOOLS = new Set(['Read', 'Glob', 'Grep', 'LS', 'NotebookRead', 'WebSearch', 'TodoWrite', 'ToolSearch', 'BashOutput', 'TaskOutput']);
+const SAFE_TOOLS = new Set(['WebSearch', 'TodoWrite', 'ToolSearch', 'BashOutput', 'TaskOutput']);
 
 /** Scripts of a package manager that check or build a project. */
 const CHECK_SCRIPT = /^(test|tests|lint|typecheck|type-check|check|build|e2e)([:_-][\w:.-]*)?$/i;
@@ -43,7 +44,7 @@ const NPX_CHECKS = new Set(['tsc', 'eslint', 'vitest', 'jest', 'mocha', 'prettie
 /** Subcommands per program that run tests, lint or a build. */
 const CHECK_SUBS: Record<string, Set<string>> = {
   go: new Set(['test', 'vet', 'build']),
-  cargo: new Set(['test', 'check', 'build', 'clippy', 'fmt']),
+  cargo: new Set(['test', 'check', 'build', 'clippy']),
   dotnet: new Set(['test', 'build']),
   mvn: new Set(['test', 'verify', 'compile']),
   gradle: new Set(['test', 'check', 'build']),
@@ -53,9 +54,19 @@ const CHECK_SUBS: Record<string, Set<string>> = {
   bun: new Set(['test']),
 };
 
-/** One command runs a project's tests, lint or build (and nothing it downloads first). */
+/**
+ * Flags of those tools that rewrite sources, write a file where they are told, or run another program or plugin:
+ * `eslint --fix`, `prettier --write`, `go build -o`, `go test -exec`, `pytest -p`, `jest --config`, `tsc --outDir`.
+ */
+const WRITE_OR_RUN_FLAG = /^(--fix(-[\w-]+)?|--write|-w|-o|--output|--out-?file|--out-?dir|--declaration-?dir|-exec|-toolexec|--junit-?xml|--basetemp|-p|--require|-r|--config|-c|--plugin|--loader|--import)(=|$)/i;
+
+/**
+ * One command runs a project's tests, lint or build, with none of the flags above, and nothing it downloads first.
+ * What a test or build script of the project itself runs is the project's code: `safe` trusts the repository.
+ */
 export function runsChecks(c: ShellCmd): boolean {
   const [first = '', second = ''] = c.args;
+  if (c.args.some((a) => WRITE_OR_RUN_FLAG.test(a))) return false;
   if (['npm', 'pnpm', 'yarn', 'bun'].includes(c.prog)) {
     if (first === 'test' || first === 't') return true;
     if (first === 'run' || first === 'run-script') return CHECK_SCRIPT.test(second);

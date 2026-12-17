@@ -225,6 +225,7 @@ function fix(s: SettingsView) {
 }
 
 function fixAccount(a: Partial<StoredAccount>): StoredAccount {
+  const permit = a.provider === 'ollama' ? cleanPermit(a.ollamaPermit) : null;
   return {
     id: a.id ?? uid(),
     label: a.label ?? 'Account',
@@ -247,7 +248,7 @@ function fixAccount(a: Partial<StoredAccount>): StoredAccount {
     // Saved before the switch existed, or an hour that has passed: on.
     ...cleanPause(a),
     ...(a.provider === 'ollama' ? { ollama: cleanOllama(a.ollama) } : {}),
-    ...(a.provider === 'ollama' && cleanPermit(a.ollamaPermit) ? { ollamaPermit: cleanPermit(a.ollamaPermit)! } : {}),
+    ...(permit ? { ollamaPermit: permit } : {}),
   };
 }
 

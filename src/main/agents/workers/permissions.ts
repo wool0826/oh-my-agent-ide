@@ -167,13 +167,14 @@ export function permissionHandler(m: WorkerManager, w: Worker): CanUseTool {
 
 /**
  * On an Ollama account, outside plan mode: the call goes ahead without a card under the task's permission choice, else
- * its account's (T-0403, shared/ollamaPermit.ts). An always-ask rule still asks.
+ * its account's (T-0403, shared/ollamaPermit.ts). An always-ask rule and a kind of action locked while away still ask.
  */
 export function ollamaPasses(m: WorkerManager, w: Worker, toolName: string, input: Record<string, unknown>): boolean {
   const acc = accounts.get(w.accountId);
-  if (acc?.provider !== 'ollama') return false;
-  const mode = (m.sessions.get(w.id) as { cfg?: { permissionMode?: string } } | undefined)?.cfg?.permissionMode ?? 'auto';
-  if (mode !== 'auto') return false;
+  if (acc?.provider !== 'ollama' || lockedAway(w, toolName, input)) return false;
+  // AgentSession and FakeSession keep their mode in cfg (unset is auto); with no session to read it from, it asks.
+  const s = m.sessions.get(w.id) as { cfg?: { permissionMode?: string } } | undefined;
+  if (!s?.cfg || (s.cfg.permissionMode ?? 'auto') !== 'auto') return false;
   const permit = effectivePermit(m.currentTask(w)?.ollamaPermit, acc.ollamaPermit);
   return permitPasses(permit, toolName, input, !!alwaysAskRule(toolName, input, loadSettings().askOff));
 }

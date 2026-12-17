@@ -25,7 +25,6 @@ test('ollamaPermit: safe lets reads and read-only shell lines through', () => {
     assert.equal(permitPasses('safe', 'Bash', bash(cmd)), true, cmd);
   }
   assert.equal(permitPasses('safe', 'PowerShell', bash('Get-ChildItem src | Select-Object -First 5')), true);
-  assert.equal(permitPasses('safe', 'Read', { file_path: '/etc/hosts' }), true);
   assert.equal(permitPasses('safe', 'WebSearch', { query: 'x' }), true);
 });
 
@@ -39,6 +38,11 @@ test('ollamaPermit: safe still asks for writes, other programs, downloads and li
   for (const cmd of ['rm -rf dist', 'git push origin main', 'git commit -m x', 'npm install', 'npm run deploy', 'npx -y cowsay hi', 'npx create-app x', 'git status > out.txt', 'curl https://x.y', 'npm test; rm -rf .', 'bash -c "$X"']) {
     assert.equal(permitPasses('safe', 'Bash', bash(cmd)), false, cmd);
   }
+  for (const cmd of ['npx eslint --fix src', 'npx prettier --write .', 'cargo fmt', 'go build -o /usr/local/bin/x', 'go test -exec ./run.sh', 'pytest -p evil', 'npx jest --config=../x.js', 'tsc --outDir /tmp/x', 'eslint --fix-dry-run src']) {
+    assert.equal(permitPasses('safe', 'Bash', bash(cmd)), false, cmd);
+  }
+  // A read outside the session's folders reaches the app only because Claude Code asks about it: it still asks.
+  assert.equal(permitPasses('safe', 'Read', { file_path: '/home/u/.ssh/id_rsa' }), false);
   assert.equal(permitPasses('safe', 'WebFetch', { url: 'https://x.y/?q=secret' }), false);
   assert.equal(permitPasses('safe', 'Write', { file_path: '/home/u/.bashrc' }), false);
   assert.equal(permitPasses('safe', 'mcp__bot-x__send', {}), false);

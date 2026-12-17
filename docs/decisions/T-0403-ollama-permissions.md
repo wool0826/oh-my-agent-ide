@@ -9,7 +9,13 @@
      `yarn|pnpm <same>`, `npx tsc|eslint|vitest|jest|mocha|prettier|biome` (not with `-y`/`--package`), `node --test`,
      `pytest`, `python -m pytest|unittest`, `go test|vet|build`, `cargo test|check|build|clippy|fmt`,
      `dotnet test|build`, `mvn test|verify|compile`, `gradle(w) test|check|build`, `make test|check|lint`,
-     `deno test|check|lint`. WebFetch still asks under Safe: its address can carry data out.
+     `deno test|check|lint`; none with a flag that rewrites sources, writes where it is told or loads another program
+     (`--fix`, `--write`, `-o`, `-exec`, `--outDir`, `--junitxml`, `-p`, `--config`, `--require`, ...). A project's own
+     test or build script is the project's code: Safe trusts the repository. Shell reads (`cat`, `rg`) are not limited
+     to the worktree, as for report-only tasks.
+   - Under Safe, Read/Glob/Grep outside the session's folders and WebFetch still ask: Claude Code already runs reads
+     inside them without asking, and a fetched address can carry data out. Allow all also covers writes outside the
+     worktree and to protected paths (`.git`, `.claude`).
    - Stored on the account as `ollamaPermit`, beside `ollama` (not inside it: a model refresh replaces `ollama`), and
      kept by `fixAccount`. Claude and ChatGPT accounts never carry it.
    - Rejected: Claude Code's `bypassPermissions` for Allow all (it needs `allowDangerouslySkipPermissions` and would
@@ -17,7 +23,8 @@
      differ: a local box and a shared one).
 2. **The rule sits in the Worker's permission handler, after the gates and before the card.**
    - So a report-only task and a bot's tool switches still refuse first, questions and plan reviews still go to the
-     user, and an always-ask rule (Settings › Permissions) still raises a card in every setting.
+     user, and an always-ask rule (Settings › Permissions) or a kind of action locked while Away still raises a card
+     in every setting. With no session to read the mode from, it asks.
    - Only outside plan mode: a plan-first task still plans read-only.
 3. **`create_task` takes `permission` (ask | safe | all), kept on the task as `ollamaPermit`; it wins over the account's.**
    - Ignored on Claude and ChatGPT accounts. `list_accounts` shows each server's setting. The Worker inspector's task
