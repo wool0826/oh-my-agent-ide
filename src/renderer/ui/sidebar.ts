@@ -172,8 +172,8 @@ export function renderSidebar() {
   const inQueue = queuedPrs(s.mergeQueue).size;
   const allSure = ui.mergeAsk === '*';
   const prAct = ready.length > 1
-    ? `<button class="h-act go${allSure ? ' sure' : ''}" data-action="pr-merge-all">${t(allSure ? 'pr.mergeAllSure' : 'pr.mergeAll', { n: ready.length })}</button>`
-    : inQueue ? `<button class="h-act" data-action="worker-filter" data-v="">${t('pr.queueOpen', { n: inQueue })}</button>` : '';
+    ? `<button type="button" class="h-act go${allSure ? ' sure' : ''}" data-action="pr-merge-all">${t(allSure ? 'pr.mergeAllSure' : 'pr.mergeAll', { n: ready.length })}</button>`
+    : inQueue ? `<button type="button" class="h-act" data-action="worker-filter" data-v="">${t('pr.queueOpen', { n: inQueue })}</button>` : '';
   const prTitle = `${t('side.prs')}${prAct}`;
   // How many slots are taken, once in the heading: a dot per slot and the count.
   const used = Math.min(slotsUsed(s.tasks), s.settings.maxWorkers);
@@ -183,8 +183,8 @@ export function renderSidebar() {
   const slots = `${dots}<span class="q-slots-t">${slotsText}</span>`;
   // Two or more held tasks: one button starts them all.
   const nHeld = queued.filter(isHeld).length;
-  const startAll = nHeld > 1 ? `<button class="h-act h-icon" data-action="queue-start" data-id="*" data-tip="${esc(t('side.qStartAll'))}" aria-label="${esc(`${t('side.qStartAll')} (${nHeld})`)}">${sym('s-play')}</button>` : '';
-  const qTitle = `${t('side.queue')}${slots}${startAll}${queued.length ? `<button class="h-act" data-action="queue-clear" data-tip="${t('side.clearQueueTip')}">${t('side.clearQueue')}</button>` : ''}`;
+  const startAll = nHeld > 1 ? `<button type="button" class="h-act h-icon" data-action="queue-start" data-id="*" data-tip="${esc(t('side.qStartAll'))}" aria-label="${esc(`${t('side.qStartAll')} (${nHeld})`)}">${sym('s-play')}</button>` : '';
+  const qTitle = `${t('side.queue')}${slots}${startAll}${queued.length ? `<button type="button" class="h-act" data-action="queue-clear" data-tip="${t('side.clearQueueTip')}">${t('side.clearQueue')}</button>` : ''}`;
   // A filter's row is selected while the Worker list it filters is on screen.
   const filterCls = (f: WorkerFilter, n: number) => `${n ? '' : ' zero'}${ui.view === 'worker' && !ui.wOpen && ui.wFilter === f ? ' sel' : ''}`;
   const misc = `<section class="side-sec"><h4 aria-level="3">${t('side.history')}</h4>
@@ -311,7 +311,7 @@ export function doneList(done: Task[]) {
     const at = new Date(x.finishedAt!).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', hour12: false });
     return `<div tabindex="0" role="button" class="row" data-action="open-worker" data-id="${esc(x.workerId ?? '')}"><span class="t"><b>${esc(x.title)}</b><small>${esc(line)}</small></span><time>${at}</time></div>`;
   }).join('');
-  const more = done.length > DONE_SHOWN ? `<button class="linkbtn" data-action="worker-filter" data-v="today">${t('side.doneAll', { n: done.length })}</button>` : '';
+  const more = done.length > DONE_SHOWN ? `<button type="button" class="linkbtn" data-action="worker-filter" data-v="today">${t('side.doneAll', { n: done.length })}</button>` : '';
   return `<div class="sub">${rows}${more}</div>`;
 }
 
