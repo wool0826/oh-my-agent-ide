@@ -40,6 +40,9 @@ test('followUp: a shell command that commits is told from one that does not', ()
   assert.equal(isCommit('Bash', '$ git log --oneline -3'), false);
   assert.equal(isCommit('Bash', '$ echo "git committee"'), false);
   assert.equal(isCommit('Read', 'git commit'), false);
+  assert.equal(isCommit('PowerShell', '$ git -C "C:\\My Repo" commit -m x'), true);
+  assert.equal(isCommit('Bash', '$ git push -u origin agent/t-0430'), true);
+  assert.equal(isCommit('Bash', '$ git commit-tree abc'), false);
 });
 
 test('followUp: the title is the one given, else the first line of the instructions', () => {
@@ -56,6 +59,7 @@ test('followUp: the follow-up runs on the parent Worker, linked to it, with no P
   assert.equal(f.status, 'running');
   assert.equal(f.workerId, 'W-22');
   assert.equal(f.prUrl, null);
+  assert.equal(f.branch, null, 'not the merged branch of its parent');
   assert.equal(f.model, 'opus');
   assert.deepEqual(f.history, [{ status: 'running', at: ago(0) }]);
 });

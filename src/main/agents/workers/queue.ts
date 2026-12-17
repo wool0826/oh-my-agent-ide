@@ -55,6 +55,8 @@ export async function assign(m: WorkerManager, task: Task, workerId: string | nu
  */
 function take(m: WorkerManager, w: Worker, task: Task, late: boolean) {
   task.workerId = w.id;
+  // A new task is no follow-up of the last one's: instructions that waited for a commit are dropped (T-0426).
+  m.followUpAsk.delete(w.id);
   if (task.kind === 'code') task.branch = `agent/${task.id.toLowerCase()}`;
   w.taskIds.push(task.id);
   task.updatedAt = nowIso();

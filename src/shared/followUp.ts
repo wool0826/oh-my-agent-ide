@@ -31,7 +31,8 @@ export function lastWay(last: Last | null | undefined, now = Date.now()): LastWa
 /** A shell command that makes a commit, from a tool's summary (`$ git add -A && git commit -m "…"`). */
 export function isCommit(tool: string, summary: string): boolean {
   if (tool !== 'Bash' && tool !== 'PowerShell') return false;
-  return /(^|[\s;&|(])git(\s+-[cC]\s+\S+)*\s+commit\b/.test(summary.replace(/^\$\s*/, ''));
+  // The summary is cut short: a long command's commit may only show in the push after it.
+  return /(^|[\s;&|(])git(\s+-[cC]\s+("[^"]*"|'[^']*'|\S+))*\s+(commit|push)(?![\w-])/.test(summary.replace(/^\$\s*/, ''));
 }
 
 /** At most this many characters of the instructions make the follow-up's title. */
@@ -50,7 +51,7 @@ export function followUpTitle(given: string | null | undefined, text: string | n
 export function followUpTask(parent: Task, x: { id: string; title: string; prompt: string; now: string }): Task {
   return {
     id: x.id, title: x.title, prompt: x.prompt, kind: 'code', repo: parent.repo,
-    workerId: parent.workerId, status: 'running', branch: parent.branch, prUrl: null, prState: null, summary: null, files: [],
+    workerId: parent.workerId, status: 'running', branch: null, prUrl: null, prState: null, summary: null, files: [],
     createdAt: x.now, updatedAt: x.now, startedAt: x.now, finishedAt: null, reviewSyncedAt: null, seenCommentIds: [],
     afterTaskId: null, mergedAt: null, history: firstMarks('running', x.now), parentId: parent.id,
     ...(parent.model ? { model: parent.model } : {}),

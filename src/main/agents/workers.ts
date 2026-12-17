@@ -72,6 +72,8 @@ export class WorkerManager {
   followups = new Set<string>();
   /** The last instructions to a Worker whose code task is over: what its follow-up task is made of if they bring commits (T-0426). */
   followUpAsk = new Map<string, { parentId: string; title: string | null; text: string }>();
+  /** Follow-up tasks whose branch is read again at each tool call, as the commit that opened them may have switched it. */
+  followUpBranch = new Set<string>();
   /** Plan-first tasks whose Worker was reminded to present its plan, until it presents one. */
   planNudged = new Set<string>();
   /** Tool calls per task made without progress steps, for the one-time reminder (see stepsReminder). */
@@ -321,7 +323,7 @@ export class WorkerManager {
       },
       onTool: (name, summary) => {
         w.statusText = summary;
-        messages.commitSeen(this, w, name, summary);
+        messages.toolSeen(this, w, name, summary);
         store.changed();
       },
       onArtifactComment: (e) => store.log(w.id, 'event', artifactCommentLine(t, e)),

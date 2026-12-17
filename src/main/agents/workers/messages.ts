@@ -137,12 +137,12 @@ export async function send(m: WorkerManager, workerId: string, from: 'user' | 'd
   // A Dispatcher follow-up that reopens the last task asks for progress steps as a task message does. A user's
   // message goes as written (decision 230).
   const reopens = from === 'dispatcher' && !text.startsWith(QUESTION_TAG) ? reopenable(m, w) : null;
-  // Its last code task is over: commits this brings open a follow-up task (commitSeen, T-0426). The Dispatcher's
-  // instructions say so, for the steps, the RESULT lines and the branch.
+  // Its last code task is over: commits this brings open a follow-up task (commitSeen, T-0426). The app's note says
+  // so, for the steps, the RESULT lines and the branch; also under the user's own words, which it does not change.
   const over = !text.startsWith(QUESTION_TAG) ? overTask(m, w) : null;
   if (over) m.followUpAsk.set(w.id, { parentId: over.id, title, text });
   const base = over?.repo ? store.repo(over.repo)?.defaultBranch ?? 'main' : 'main';
-  const tail = reopens ? `\n\n${followUpStepsLine(reopens)}` : over && from === 'dispatcher' ? `\n\n${followUpLine(over, base)}` : '';
+  const tail = reopens ? `\n\n${followUpStepsLine(reopens)}` : over ? `\n\n${followUpLine(over, base)}` : '';
   const how = post(m, w, `${from === 'user' ? '[User message]' : '[Dispatcher]'} ${text}${tail}`);
   // With no task to report on, what the turn says goes back to the Dispatcher as an update.
   if (from === 'dispatcher' && how === 'sent' && !m.currentTask(w)) m.replyOwed.add(w.id);
@@ -324,20 +324,26 @@ export function overTask(m: WorkerManager, w: Worker): Task | null {
   return last && isOver(last) ? last : null;
 }
 
+/** A Worker's tool call: a commit may open a follow-up (commitSeen), and an open follow-up's branch is read again. */
+export function toolSeen(m: WorkerManager, w: Worker, tool: string, summary: string) {
+  const cur = m.currentTask(w);
+  if (!cur) return commitSeen(m, w, tool, summary);
+  if (m.followUpBranch.has(cur.id)) readBranch(w, cur);
+}
+
 /**
- * A Worker with no open task makes a commit after its last code task was over (T-0426): that is new work, so it gets
- * a follow-up task of its own, linked to the old one, running from now with its own row, steps, PR and result card.
- * It is made of the last instructions the Worker got about that task. Its branch is read from git: the commit goes
- * on the branch checked out.
+ * A Worker with no open task makes a commit after instructions about its last code task, which was over (T-0426):
+ * that is new work, so it gets a follow-up task of its own, linked to the old one, running from now with its own
+ * row, steps, PR and result card. A commit with no such instructions (a question's turn) opens nothing. The turn is
+ * already running, so the task takes it over without waiting for a slot, as a message to an idle Worker runs.
  */
 export function commitSeen(m: WorkerManager, w: Worker, tool: string, summary: string) {
   if (!isCommit(tool, summary)) return;
   const parent = overTask(m, w);
-  if (!parent) return;
   const ask = m.followUpAsk.get(w.id);
-  const mine = ask?.parentId === parent.id ? ask : null;
+  if (!parent || ask?.parentId !== parent.id) return;
   m.followUpAsk.delete(w.id);
-  const task = followUpTask(parent, { id: store.nextTaskId(), title: followUpTitle(mine?.title, mine?.text, parent.title), prompt: mine?.text ?? summary, now: nowIso() });
+  const task = followUpTask(parent, { id: store.nextTaskId(), title: followUpTitle(ask.title, ask.text, parent.title), prompt: ask.text, now: nowIso() });
   task.workerId = w.id;
   store.data.tasks.push(task);
   w.taskIds.push(task.id);
@@ -349,6 +355,13 @@ export function commitSeen(m: WorkerManager, w: Worker, tool: string, summary: s
   store.log(w.id, 'event', t('log.followUpOpened', { task: task.id, parent: parent.id }), task.id);
   store.pushUpdate(`${w.id} made new commits after ${parent.id} "${parent.title}" was over, so ${task.id} "${task.title}" was opened as its follow-up; its result comes as that task's.`);
   store.changed();
+  // Read now and at each later tool call: the call that commits may switch the branch first (`git switch -c x && git commit`).
+  m.followUpBranch.add(task.id);
+  readBranch(w, task);
+}
+
+/** The branch checked out in the Worker's worktree becomes the task's. */
+function readBranch(w: Worker, task: Task) {
   void run('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: w.cwd }).then((r) => {
     const b = r.code === 0 ? r.stdout.trim() : '';
     if (b && b !== 'HEAD' && b !== task.branch) { task.branch = b; store.changed(); }
