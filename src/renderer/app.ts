@@ -25,7 +25,7 @@ import { DISPATCHER_DRAFT, Drafts, parseDraft } from '../shared/drafts';
 import { readReply } from '../shared/reply';
 import { restoreScreen, type Screen, type View, type WorkerFilter } from '../shared/history';
 import { menuPlace, POP_GAP } from '../shared/menu';
-import { addAuto, chatAll, cancelAddAuto, pickAutoField, addFiles, addMemo, editAuto, saveAuto, pasteFiles, askMemoDel, Box, checkAway, markSeen, olderChat, removeMemo, bindBranches, renderChat, renderChatInspector, renderChatTray, rootEl, renderChips, renderDispatcherStatus, tickDispatcher, saveSug, setAway, spendHtml, updateSendButton, visibleAutos, markDecision, decisionCard, tickDecisions, forgetChatTray } from './ui/chat';
+import { chatAll, addFiles, addMemo, pasteFiles, askMemoDel, Box, checkAway, markSeen, olderChat, removeMemo, bindBranches, renderChat, renderChatInspector, renderChatTray, rootEl, renderChips, renderDispatcherStatus, tickDispatcher, saveSug, setAway, spendHtml, updateSendButton, visibleAutos, markDecision, decisionCard, tickDecisions, forgetChatTray } from './ui/chat';
 import { closeShortcuts, openShortcuts, shortcutsOpen } from './ui/shortcuts';
 import { bindQueueDrag, moveTask, queueKeys, queueMenuHtml, startHeld } from './ui/queue';
 import { bindBoard, boardKeys, pickBoardCol, renderBoard } from './ui/board';
@@ -326,8 +326,8 @@ async function sendMerge(ids: string[]) {
 }
 
 /**
- * Selects an item of the right sidebar's Inbox, Memos, Automations or Scripts: a click on its card, or on the row of
- * "New automation" / "New script". A switch, a link or a button inside a card does its own thing.
+ * Selects an item of the right sidebar's Inbox, Memos or Scripts: a click on its card, or on the row of "New script".
+ * A switch, a link or a button inside a card does its own thing.
  */
 async function pick(el: HTMLElement, e: Event) {
   const tgt = e.target as HTMLElement;
@@ -342,10 +342,7 @@ async function pick(el: HTMLElement, e: Event) {
   } else if (el.dataset.tab === 'script') {
     if (ui.scriptSel === id) return;
     ui.scriptSel = id;
-  } else {
-    if (ui.autoSel === id) return;
-    ui.autoSel = id;
-  }
+  } else return;
   ui.memoDel = null;
   renderChatInspector();
   const slot = document.querySelector<HTMLElement>(`#chat-ins .pk[data-pick="${CSS.escape(id)}"]`);
@@ -398,13 +395,10 @@ function listKeys(e: KeyboardEvent, el: HTMLElement): boolean {
 }
 
 /** Clears one result or auto-answer, with Undo; the focus on it goes to the next item (the one before it at the end). */
-/** An automation opened in the chat's Automations tab: a bot's trigger to change (Bot Home's planned rows and chip menu). */
+/** A planned run on Bot Home: its bot's settings, where its triggers are added and removed (T-0421). */
 function openAutoEdit(id: string) {
-  ui.insTab = 'auto';
-  ui.autoSel = id;
-  go({ view: 'chat' });
-  if (ui.insMin) togglePanel('ins');
-  renderChatInspector();
+  const botId = S!.automations.find((a) => a.id === id)?.botId;
+  if (botId) openBotDialog(botId);
 }
 
 async function clearOne(kind: 'result' | 'auto', id: string) {
@@ -552,7 +546,7 @@ export async function act(el: HTMLElement, e: Event) {
     case 'mention-x': dropMentionChip(el.dataset.box as Box, Number(el.dataset.i)); break;
     case 'mention-more': openMentionChips(el.dataset.box as Box); break;
     case 'send-err-x': { const box = el.dataset.box === 'ws' ? 'ws' : 'chat'; setSendErr(box, ''); $(box === 'chat' ? '#chat-input' : '#ws-input').focus(); break; }
-    case 'form-err-x': if (id === 'memo' || id === 'auto' || id === 'script') { ui.formErr[id] = ''; renderChatInspector(); } break;
+    case 'form-err-x': if (id === 'memo' || id === 'script') { ui.formErr[id] = ''; renderChatInspector(); } break;
     // The Worker composer: send a normal message past the open decision, or answer it after all (M7).
     case 'ws-fwd': setFwd(!ui.wFwd); $('#ws-input').focus(); break;
     case 'dec-as-message': if (id) { ui.decAsMessage.add(id); renderComposerDecision(); $('#ws-input').focus(); } break;
@@ -560,13 +554,6 @@ export async function act(el: HTMLElement, e: Event) {
     case 'memo-add': await addMemo(); break;
     case 'pick': await pick(el, e); break;
     case 'open-chat': if (id && (await jumpToChat(id)) === false) toast(t('auto.runGone')); break;
-    case 'auto-add': await addAuto(); break;
-    case 'auto-cancel': cancelAddAuto(); break;
-    case 'auto-trig': case 'auto-repo': case 'auto-day': pickAutoField(el); break;
-    case 'auto-run': if (id) await call('auto:run', id); break;
-    case 'auto-edit': if (id) { editAuto(id); renderChatInspector(); $<HTMLTextAreaElement>('#auto-prompt-e')?.focus(); } break;
-    case 'auto-edit-cancel': ui.autoEdit = null; renderChatInspector(); break;
-    case 'auto-save': await saveAuto(); break;
     // Saved scripts (ui/scripts.ts). Run is the only way one starts.
     case 'script-save': await saveScript(id ?? 'new'); renderChatInspector(); break;
     case 'script-run': if (id) await runScript(id, el as HTMLButtonElement); break;
@@ -593,7 +580,6 @@ export async function act(el: HTMLElement, e: Event) {
     case 'script-remove': if (ui.memoDel === id) { askMemoDel(null); await call('script:remove', id); } else askMemoDel(id ?? null); break;
     case 'cmp-changes': if (id) go({ view: 'worker', wSel: id, wOpen: true, wTab: 'changes' }); break;
     case 'cmp-pick': (el as HTMLButtonElement).disabled = true; await call('compare:pick', id); break;
-    case 'auto-remove': if (ui.memoDel === id) { askMemoDel(null); await call('auto:remove', id); } else askMemoDel(id ?? null); break;
     case 'memo-share': { const m = S!.memos.find((x) => x.id === id); if (m) await call('memo:update', id, { shared: !m.shared }); break; }
     case 'memo-edit': ui.memoEdit = id; ui.memoSel = id; ui.memoDel = null; renderChatInspector(); document.querySelector<HTMLTextAreaElement>(`[data-keep="memo-${id}"]`)?.focus(); break;
     case 'memo-edit-cancel': ui.memoEdit = null; renderChatInspector(); break;
@@ -690,7 +676,7 @@ export async function act(el: HTMLElement, e: Event) {
     case 'bot-pause': if (id) await call('bot:pause', id, el.dataset.v === '1'); break;
     case 'bot-memory': if (id) go({ view: 'memory', memSel: id }); break;
     case 'bot-auto': if (id) openAutoEdit(id); break;
-    case 'bot-trig-menu': trigMenu(el, openAutoEdit); break;
+    case 'bot-trig-menu': trigMenu(el); break;
     case 'bot-dlg-close': closeBotDialog(); break;
     case 'bot-tpl': pickBotTemplate(el.dataset.v); break;
     case 'bot-repo': pickBotRepo(el); break;
@@ -1707,7 +1693,6 @@ export function init() {
     }
     if (el.dataset.change === 'bot-mem-nightly') { void setMemNightly(el.dataset.id ?? '', (el as unknown as HTMLInputElement).checked); return; }
     if (el.dataset.change === 'bot-mcp-tool') { void setMcpTool(el.dataset.id ?? '', el.dataset.v, el.dataset.tool, (el as unknown as HTMLInputElement).checked); return; }
-    if (el.dataset.change === 'auto-toggle') { void call('auto:toggle', el.dataset.id, (el as unknown as HTMLInputElement).checked); return; }
     if (el.dataset.change === 'repo-skill') { void setRepoSkill(el.dataset.id ?? '', el.dataset.v ?? '', (el as unknown as HTMLInputElement).checked); return; }
     if (el.dataset.change === 'acc-kind') { ui.accKind = el.value as typeof ui.accKind; syncAccRows(); }
     if (el.dataset.change === 'acc-assign') { void call('account:assign', el.dataset.id, el.value); return; }

@@ -30,7 +30,7 @@ flow('every control on the main screens has a name, and the keyboard keeps its p
     if (native.length) titled[screen] = native;
   };
   await look('chat');
-  for (const tab of ['memo', 'auto']) { await app.click(`[data-action="ins-tab"][data-v="${tab}"]`); await look(`chat inspector: ${tab}`); }
+  for (const tab of ['memo', 'script']) { await app.click(`[data-action="ins-tab"][data-v="${tab}"]`); await look(`chat inspector: ${tab}`); }
   await app.click('[data-action="ins-tab"][data-v="inbox"]');
   await app.click('button[data-v="worker"]');
   await look('worker list');

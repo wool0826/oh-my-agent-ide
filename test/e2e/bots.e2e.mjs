@@ -78,7 +78,7 @@ flow('a bot made from a template has its home, its sidebar row, its automations 
 
   // A chip opens its menu (T-0343): the next run, On, Run now and Edit; Edit opens the automation in the chat's Automations.
   await app.click('#bots-main .bh-trig');
-  await app.until("[...document.querySelectorAll('.menu.pop .menu-item[data-v]')].map((b) => b.dataset.v).join() === 'on,run,edit' && /^Next/.test(document.querySelector('.menu.pop .menu-hd')?.textContent ?? '')", 'the chip menu');
+  await app.until("[...document.querySelectorAll('.menu.pop .menu-item[data-v]')].map((b) => b.dataset.v).join() === 'on,run' && /^Next/.test(document.querySelector('.menu.pop .menu-hd')?.textContent ?? '')", 'the chip menu');
   assert.equal(await app.evaluate("return document.querySelector('.menu.pop .menu-item[data-v=\"on\"]').getAttribute('aria-selected');"), 'true');
   // On turns it off; off, it has no next run.
   await app.click('.menu.pop .menu-item[data-v="on"]');
@@ -86,8 +86,8 @@ flow('a bot made from a template has its home, its sidebar row, its automations 
   await app.until("!document.querySelector('.menu.pop') && document.querySelector('#bots-main .bh-trig')?.classList.contains('off')", 'the menu closed, the chip off');
   await app.click('#bots-main .bh-trig');
   await app.until("document.querySelector('.menu.pop .menu-item[data-v=\"on\"]')?.getAttribute('aria-selected') === 'false' && /—$/.test(document.querySelector('.menu.pop .menu-hd')?.textContent ?? '')", 'the chip menu, off');
-  await app.click('.menu.pop .menu-item[data-v="edit"]');
-  await app.until("document.querySelector('#views [data-v=\"chat\"]').getAttribute('aria-selected') === 'true' && !!document.querySelector('#chat-ins .memo.auto.open')", 'the automation open in Automations');
+  await app.key('Escape', 'Escape', 27, 0);
+  await app.until("!document.querySelector('.menu.pop')", 'the chip menu closed');
   // The memory file link opens it in Memory.
   await app.click('#side-sec-bots .bot-row .row-main');
   await app.until("!document.getElementById('bots-main').hidden", 'back on the bot');

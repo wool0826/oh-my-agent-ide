@@ -7,7 +7,7 @@ import { type View } from '../../shared/history';
 import { VIEW_ICON } from '../../shared/iconRoles';
 import { act, goWaiting, openWorker } from '../app';
 import { toggleBesideKey } from './split';
-import { chatAll, freshAutoForm, renderChat, renderChatInspector } from './chat';
+import { chatAll, renderChat, renderChatInspector } from './chat';
 import { closePop } from './controls';
 import { startFind } from './find';
 import { $, call, esc, holdTop, ic, INS_TABS, isMac, modelLabel, oneLine, prNum, S, sym, t, taskLabel, toast, ui, when, worker, workerTask } from './core';
@@ -43,9 +43,6 @@ export function paletteItems(): Cmd[] {
   }
   out.push({ id: 'next', group: t('cmdk.cmds'), title: t('next.tip'), keys: `${mod}I`, icon: sym('s-reply'), run: () => goWaiting(1) });
   out.push({ id: 'prev', group: t('cmdk.cmds'), title: t('next.prev'), keys: isMac ? '⇧⌘I' : 'Ctrl+Shift+I', icon: sym('s-reply'), run: () => goWaiting(-1) });
-  // "New automation": the Automations tab with a fresh form, the cursor in its prompt.
-  out.push({ id: 'auto:new', group: t('cmdk.cmds'), title: t('auto.new'), icon: sym('s-refresh'),
-    run: () => { ui.insTab = 'auto'; ui.autoSel = 'new'; ui.autoNew = freshAutoForm(); if (ui.insMin) togglePanel('ins'); go({ view: 'chat' }); renderChatInspector(); requestAnimationFrame(() => $<HTMLTextAreaElement>('#auto-prompt')?.focus()); } });
   // The open Worker's work, exported (item 12A): the same three as its header ⋯ menu.
   const open = ui.view === 'worker' && ui.wOpen ? worker(ui.wSel) : null;
   if (open) {
