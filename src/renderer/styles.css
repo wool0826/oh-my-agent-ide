@@ -82,6 +82,8 @@ button { font: inherit; }
 .win.side-min #rz-side, .win.ins-min #rz-ins { display: none; }
 /* While dragged or while the window resizes, the columns follow at once. */
 .win.rz-still, .win.rz-still .inspector { transition: none; }
+/* A view change swaps the columns in one step (T-0404): the new view is laid out once, not stretched frame by frame. */
+.win.view-swap, .win.view-swap .inspector { transition: none; }
 .win.rz-drag, .win.rz-drag * { cursor: col-resize !important; user-select: none; }
 .win.rz-drag iframe, .win.rz-drag webview { pointer-events: none; }
 /* A narrow window (I1, ui/sidebar.ts applyNarrow): the right sidebar takes no column and opens as a drawer over the
