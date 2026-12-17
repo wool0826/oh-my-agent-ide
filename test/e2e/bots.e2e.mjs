@@ -1436,3 +1436,47 @@ flow('a bot\'s Memory tab shows its file against the budget, Tidy proposes a sho
   await app.size(880, 700);
   await app.until("const m = document.getElementById('bots-main'); return document.documentElement.scrollWidth <= innerWidth && m.scrollWidth <= m.clientWidth;", 'the Memory tab fits a narrow window');
 });
+
+// Folded dots (T-0408): a bot a stage, by its next run or its state, and one Worker running a bot's task for a while.
+const IN = (min) => new Date(Date.now() + min * 60_000).toISOString();
+const dotAuto = (id, botId, min) => ({ id, title: id, prompt: 'Go.', trigger: { kind: 'daily', time: '15:00' }, enabled: true, lastRunAt: null, nextRunAt: IN(min), createdAt: AGO(100), botId });
+const DOTS_STATE = JSON.stringify({
+  version: 1, counters: { task: 1, worker: 1 },
+  workers: [{ id: 'W-01', title: 'T-1 title', model: 'opus', accountId: null, sessionId: null, cwd: os.tmpdir(), repo: 'demo', status: 'running', statusText: '', contextTokens: 0, taskIds: ['T-1'], createdAt: AGO(1), lastActiveAt: AGO(1), knowledge: '' }],
+  tasks: [botTask('T-1', { botId: 'b-busy', status: 'running', finishedAt: null, prompt: '@fake wait 30000\n@fake result Done.' })],
+  bots: [seededBot('b-near', 'near'), seededBot('b-soon', 'soon'), seededBot('b-far', 'far'), { ...seededBot('b-off', 'paused'), paused: true }, seededBot('b-busy', 'busy'),
+    { ...seededBot('b-broken', 'broken'), watch: { version: 1, sha256: 'x', nextRunAt: null, fails: 3 } }],
+  automations: [dotAuto('A-1', 'b-near', 3), dotAuto('A-2', 'b-soon', 30), dotAuto('A-3', 'b-far', 300), dotAuto('A-4', 'b-off', 2)],
+});
+
+flow('the folded Bots dots: colour by time to the next run, a pulse only while a bot works, name and time left on hover, kept up by the clock (T-0408)', { repos: ['demo'], files: { 'data/state.json': DOTS_STATE } }, async (app) => {
+  await app.until("document.querySelector('#side-sec-bots .sec-n')?.textContent === '6'", 'six bots');
+  await app.click('#side-sec-bots [data-action="bots-fold"]');
+  const stages = "[...document.querySelectorAll('#side-sec-bots .bot-fdots .bot-fdot')].map((b) => b.dataset.id.slice(2) + ':' + b.dataset.stage).join()";
+  await app.until(`${stages} === 'broken:err,busy:run,near:now,soon:soon,far:far,off:off'`, 'a dot a bot, each in its stage');
+  // Grey far, a blue tint soon, blue now and working; red failing; a grey ring paused. The colours differ and come from tokens.
+  const colours = await app.evaluate("const c = (id) => getComputedStyle(document.querySelector(`#side-sec-bots .bot-fdot[data-id=\"${id}\"] .bdot`)); return ['b-far', 'b-soon', 'b-near', 'b-broken'].map((id) => c(id).backgroundColor).concat([c('b-off').backgroundColor, c('b-busy').animationName, c('b-near').animationName]);");
+  assert.equal(new Set(colours.slice(0, 4)).size, 4, `four colours: ${colours}`);
+  assert.deepEqual(colours.slice(4), ['rgba(0, 0, 0, 0)', 'pulse', 'none']);
+  // Each dot is a button that names its bot and its time left; the tip says the same, and the heading keeps its size.
+  assert.deepEqual(await app.evaluate("return ['b-near', 'b-far', 'b-off', 'b-busy', 'b-broken'].map((id) => document.querySelector(`#side-sec-bots .bot-fdot[data-id=\"${id}\"]`).getAttribute('aria-label').replace(/[0-9]+/g, 'N'));"),
+    ['near · Nm', 'far · Nh Nm', 'paused · Paused', 'busy · Working', 'broken · Script failing']);
+  const box = "const r = document.getElementById('side-sec-bots').getBoundingClientRect(); const d = document.querySelector('#side-sec-bots .bot-fdots').getBoundingClientRect(); return [r.width, r.height, d.left, d.width].map((v) => Math.round(v * 10)).join();";
+  const before = await app.evaluate(box);
+  await app.hover('#side-sec-bots .bot-fdot[data-id="b-soon"]');
+  await app.until("const el = document.querySelector('#tip'); return !el.hidden && el.classList.contains('on') && /^soon · (29|30)m$/.test(el.textContent);", 'the tip with the name and the time left');
+  assert.equal(await app.evaluate(box), before, 'the section keeps its size under the pointer');
+  // Reduced motion: the working dot stays still, its halo kept.
+  await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  assert.deepEqual(await app.evaluate("const s = getComputedStyle(document.querySelector('#side-sec-bots .bot-fdot[data-id=\"b-busy\"] .bdot')); return [s.animationName, s.boxShadow !== 'none'];"), ['none', true]);
+  await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  // Its task done, the bot no longer works: no pulse.
+  await app.until("document.querySelector('#side-sec-bots .bot-fdot[data-id=\"b-busy\"]')?.dataset.stage === 'far' && getComputedStyle(document.querySelector('#side-sec-bots .bot-fdot[data-id=\"b-busy\"] .bdot')).animationName === 'none'", 'the pulse gone with the run', 40_000);
+  // 27 minutes later by the window's clock, soon is due within minutes: the clock patches the dots, the heading stays the same element.
+  await app.evaluate("window.__fd = [document.querySelector('#side-sec-bots h4'), document.querySelector('#side-sec-bots .bot-fdot[data-id=\"b-far\"]')]; const real = Date.now; Date.now = () => real() + 27 * 60_000; return 1;");
+  await app.until("const b = document.querySelector('#side-sec-bots .bot-fdot[data-id=\"b-soon\"]'); return b.dataset.stage === 'now' && /^soon · [23]m$/.test(b.getAttribute('aria-label')) && document.querySelector('#side-sec-bots .bot-fdot[data-id=\"b-near\"]').getAttribute('aria-label') === 'near · Now';", 'soon turned now by the clock', 20_000);
+  assert.deepEqual(await app.evaluate("return [window.__fd[0] === document.querySelector('#side-sec-bots h4'), window.__fd[1] === document.querySelector('#side-sec-bots .bot-fdot[data-id=\"b-far\"]')];"), [true, true]);
+  // A dot opens its bot.
+  await app.click('#side-sec-bots .bot-fdot[data-id="b-far"]');
+  await app.until("document.querySelector('#bh-name')?.textContent === 'far'", 'the bot home of far');
+});

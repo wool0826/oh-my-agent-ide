@@ -2908,9 +2908,22 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 :is(.row-act, .btn-icon)[data-action="bot-pause"][aria-pressed="true"], :is(.row-act, .btn-icon)[data-action="bot-pause"][aria-pressed="true"]:hover { color: var(--warning-text); background: var(--warning-soft); }
 .bot-hacts { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-2); margin-block: calc(var(--space-2) * -1); }
 .bot-hacts .disc { margin: 0; }
-.bot-fdots { display: inline-flex; align-items: center; gap: var(--space-4); min-width: 0; overflow: hidden; }
+.bot-fdots { display: inline-flex; align-items: center; min-width: 0; overflow: hidden; }
 .bot-fdots .bdot { width: var(--space-6); height: var(--space-6); }
-.bot-fdots .ic, .bot-fdots .ic svg, .bsc-list .ic, .bsc-list .ic svg { width: var(--space-8); height: var(--space-8); }
+/* A folded bot's dot (T-0408): a fixed box that opens the bot. Grey with its next run far or none, a blue tint within
+   the hour, blue within minutes; red failing, orange waiting for the user (a ring while a limit holds it), a grey ring
+   paused. Working, blue with a halo that pulses; with reduced motion the halo stays still. Pointed at, only the fill
+   under it changes, never its size. */
+.bot-fdot { --c: var(--state-idle); flex: none; display: grid; place-items: center; width: var(--space-12); height: var(--space-12); padding: 0; border: 0; border-radius: var(--radius-full); background: none; cursor: pointer; }
+.bot-fdot:hover { background: var(--surface-pressed); }
+.bot-fdot:focus-visible { outline: var(--focus-outline); outline-offset: calc(var(--space-2) * -1); }
+.bot-fdot[data-stage="soon"] { --c: color-mix(in srgb, var(--state-run) 55%, var(--state-idle)); }
+.bot-fdot:is([data-stage="now"], [data-stage="run"]) { --c: var(--state-run); }
+.bot-fdot[data-stage="err"] { --c: var(--state-error); }
+.bot-fdot:is([data-stage="user"], [data-stage="held"]) { --c: var(--state-wait); }
+.bot-fdot[data-stage="run"] .bdot { box-shadow: 0 0 0 var(--space-2) color-mix(in srgb, var(--state-run) 30%, transparent); animation: pulse var(--dur-attention) var(--ease-in-out) infinite; }
+@media (prefers-reduced-motion: reduce) { .bot-fdot[data-stage="run"] .bdot { animation: none; } }
+.bsc-list .ic, .bsc-list .ic svg { width: var(--space-8); height: var(--space-8); }
 #side-sec-bots .bot-row .bdot { margin: 0 calc((var(--icon-lg) - var(--space-8)) / 2); }
 #side-sec-bots .bot-row .t small.err { color: var(--danger-text); }
 .bot-when { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
