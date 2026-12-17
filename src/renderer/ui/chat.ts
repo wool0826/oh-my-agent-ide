@@ -629,11 +629,14 @@ export function setupHtml() {
  * The Dispatcher's context in the composer: the ring alone under half the window, the numbers from there, and in
  * orange with a "Compact" chip from where it is compacted. Its label always has the numbers.
  */
+let ctxHtml = '';
 function renderCtxMeter() {
   const ctx = S!.dispatcher.contextTokens;
   const btn = $<HTMLButtonElement>('#chat-ctx');
   const hot = ctx >= COMPACT_AT, quiet = ctx < CONTEXT_WINDOW / 2;
-  btn.innerHTML = `${ring(ctx / CONTEXT_WINDOW).replace('class="ring"', '')}${quiet ? '' : `${k(ctx)} / ${k(CONTEXT_WINDOW)}`}${hot ? `<span class="pill" data-tone="warning">${t('chat.compactChip')}</span>` : ''}`;
+  const html = `${ring(ctx / CONTEXT_WINDOW).replace('class="ring"', '')}${quiet ? '' : `${k(ctx)} / ${k(CONTEXT_WINDOW)}`}${hot ? `<span class="pill" data-tone="warning">${t('chat.compactChip')}</span>` : ''}`;
+  // Only a change: the meter is drawn with every chat draw, and writing it again closed its tooltip (F25).
+  if (html !== ctxHtml) { btn.innerHTML = html; ctxHtml = html; }
   btn.classList.toggle('hot', hot);
   const label = t('chat.ctxLabel', { a: k(ctx), b: k(CONTEXT_WINDOW) });
   btn.setAttribute('aria-label', label);
@@ -670,9 +673,15 @@ export function renderDispatcherStatus() {
   if (key === dstatKey) return;
   dstatKey = key;
   el.hidden = !busy;
-  if (!busy) { el.innerHTML = ''; return; }
+  if (!busy) return;
+  // The line is made once per language; a new status changes only its text, so the dot keeps its beat and Stop its tooltip (F22).
+  if (el.dataset.lang !== lang() || !el.querySelector('.what')) {
+    el.innerHTML = `<span class="pulse-dot" aria-hidden="true"></span><b>Dispatcher</b><span class="what"></span><time></time><button type="button" class="linkbtn" data-action="chat-stop" aria-label="${esc(t('chat.stop'))}">${t('chat.stopShort')}</button>`;
+    el.dataset.lang = lang();
+  }
   const what = d.statusText ? oneLine(d.statusText, 120) : t('chat.working');
-  el.innerHTML = `<span class="pulse-dot" aria-hidden="true"></span><b>Dispatcher</b><span class="what">${esc(what)}</span><time></time><button type="button" class="linkbtn" data-action="chat-stop" aria-label="${esc(t('chat.stop'))}">${t('chat.stopShort')}</button>`;
+  const w = el.querySelector('.what')!;
+  if (w.textContent !== what) w.textContent = what;
   tickDispatcher();
 }
 

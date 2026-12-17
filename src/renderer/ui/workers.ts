@@ -30,7 +30,7 @@ import { linkUrl, linkify, reportLinks, shortUrls } from '../../shared/linkify';
 import { openPop } from './controls';
 import { layerClose, layerOpen } from './layer';
 import { sentFiles, shotsOf } from './shotview';
-import { $, acctLabel, ago, agoText, base, call, errText, esc, finishedToday, hhmm, holdTop, ic, ide, inline, k, keepInputs, keepScroll, lang, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, threadView, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask } from './core';
+import { $, acctLabel, agoHtml, patchInto, revealView, scrollQuietly, base, call, errText, esc, finishedToday, hhmm, holdTop, ic, ide, inline, k, keepInputs, keepScroll, lang, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, threadView, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask } from './core';
 import { closeTab } from './xterm';
 import { go } from './history';
 import { dlgHead, tile } from './popup';
@@ -51,19 +51,19 @@ import { following } from '../../shared/trayRoom';
  */
 export function statusPill(w: Worker) {
   const x = workerTask(w);
-  const pill = (tn: string, label: string, age = '') => `<span class="pstat"><span class="pill"${pillTone(tn)}>${esc(label)}</span>${age ? `<span class="age">${esc(age)}</span>` : ''}</span>`;
+  const pill = (tn: string, label: string, age = '') => `<span class="pstat"><span class="pill"${pillTone(tn)}>${esc(label)}</span>${age ? `<span class="age">${age}</span>` : ''}</span>`;
   switch (workerState(w, x)) {
-    case 'run': return pill('accent', t(w.status === 'starting' ? 'st.starting' : 'st.running'), x ? ago(x.updatedAt) : '');
-    case 'ask': return pill('ask', t('st.waitingMe'), x ? ago(x.waitingSince ?? x.updatedAt) : '');
-    case 'stalled': return pill('warning', t('st.stalled'), ago(w.lastActiveAt));
-    case 'failed': return pill('danger', t('st.failed'), agoText(x?.updatedAt ?? w.lastActiveAt));
-    case 'asked': return pill('warning', t('st.awaitDispatcher'), w.request ? ago(w.request.at) : '');
+    case 'run': return pill('accent', t(w.status === 'starting' ? 'st.starting' : 'st.running'), x ? agoHtml(x.updatedAt) : '');
+    case 'ask': return pill('ask', t('st.waitingMe'), x ? agoHtml(x.waitingSince ?? x.updatedAt) : '');
+    case 'stalled': return pill('warning', t('st.stalled'), agoHtml(w.lastActiveAt));
+    case 'failed': return pill('danger', t('st.failed'), agoHtml(x?.updatedAt ?? w.lastActiveAt, 'text'));
+    case 'asked': return pill('warning', t('st.awaitDispatcher'), w.request ? agoHtml(w.request.at) : '');
     case 'queued': return pill('warning', t(x?.status === 'blocked' ? 'st.afterMerge' : 'st.queued'));
-    case 'pr': return pill('pr-open', t('st.prOpen'), x?.finishedAt ? agoText(x.finishedAt) : '');
-    case 'done': return pill('', t('task.done'), agoText(x?.finishedAt ?? w.lastActiveAt));
-    case 'stopped': return pill('', t('task.stopped'), agoText(x?.updatedAt ?? w.lastActiveAt));
+    case 'pr': return pill('pr-open', t('st.prOpen'), x?.finishedAt ? agoHtml(x.finishedAt, 'text') : '');
+    case 'done': return pill('', t('task.done'), agoHtml(x?.finishedAt ?? w.lastActiveAt, 'text'));
+    case 'stopped': return pill('', t('task.stopped'), agoHtml(x?.updatedAt ?? w.lastActiveAt, 'text'));
     case 'archived': return pill('', t('st.archived'));
-    default: return pill('', t('st.idle'), agoText(w.lastActiveAt));
+    default: return pill('', t('st.idle'), agoHtml(w.lastActiveAt, 'text'));
   }
 }
 
@@ -141,7 +141,7 @@ export function renderWorkerList() {
       ? `<span class="ctxm${w.contextTokens >= WORKER_COMPACT_AT * 0.8 ? ' warn' : ''}" data-tip="${esc(`${t('kv.context')} ${k(w.contextTokens)} / ${k(WORKER_COMPACT_AT)}`)}">${ring(w.contextTokens / WORKER_COMPACT_AT)}${k(w.contextTokens)}</span>` : '';
     // The row's own button and Continue are side by side, not one inside the other (L14).
     const more = st === 'failed' ? `<button type="button" class="btn" data-action="worker-continue" data-id="${esc(w.id)}" aria-label="${esc(t('wk.continueWho', { id: w.id }))}">${t('wk.continue')}</button>` : '';
-    return `<div class="li wrow${ui.wSel === w.id ? ' sel' : ''}${st === 'archived' ? ' dim' : ''}"><div tabindex="0" role="button" class="li-main" data-action="select-worker" data-id="${w.id}">${workerIcon(w)}
+    return `<div class="li wrow${ui.wSel === w.id ? ' sel' : ''}${st === 'archived' ? ' dim' : ''}" data-key="${esc(w.id)}"><div tabindex="0" role="button" class="li-main" data-action="select-worker" data-id="${w.id}">${workerIcon(w)}
       <span class="m"><b>${esc(w.id)} ${esc(x?.title ?? w.title)}</b><span class="l2${st === 'failed' ? ' err' : ''}">${line.steps ? pipsHtml(line.steps, st === 'failed' ? 'err' : st === 'run' ? '' : 'still') : ''}<span class="tx">${esc(oneLine(shortUrls(text, t('link.artifact')), 200))}</span></span></span>
       <span class="r">${ctx}${statusPill(w)}</span></div>${more}</div>`;
   };
@@ -231,28 +231,32 @@ export function logItemHtml(it: WorkerLogItem, wid: string, prev: WorkerLogItem 
 
 /**
  * A Worker's conversation as loaded: a time stamp after a pause, "new from here" at `seen`, and what it is doing now
- * while it runs. The pane beside the selected one draws its Worker's with it too (ui/panes.ts).
+ * while it runs. The pane beside the selected one draws its Worker's with it too (ui/panes.ts). One piece per message,
+ * so a draw patches only what changed (core.ts setThread, F4 of T-0384): a new tool call changes only the status line,
+ * and the messages above keep their elements.
  */
-export function logHtml(w: Worker, log: WorkerLogItem[], seen = -1, start = -1) {
-  if (!log.length) return `<div class="empty-view"><span>${t('ws.empty')}</span></div>${typingHtml(w)}`;
-  let html = '';
+export function logPieces(w: Worker, log: WorkerLogItem[], seen = -1, start = -1): string[] {
+  if (!log.length) return [`<div class="empty-view"><span>${t('ws.empty')}</span></div>`, typingHtml(w)];
+  const out: string[] = [];
   let last = 0;
   let prev: WorkerLogItem | null = null;
   log.forEach((it, i) => {
-    if (seen > 0 && i === seen) html += NEW_FROM;
+    if (seen > 0 && i === seen) out.push(NEW_FROM);
     // A line that did not parse (main/logFile.ts readLogPage) only keeps the numbering.
     if (!it.ts && !it.text) return;
     const ts = Date.parse(it.ts);
     const gap = ts - last > 30 * 60_000;
-    if (gap) html += `<span class="stamp">${hhmm(it.ts)}</span>`;
+    if (gap) out.push(`<span class="stamp">${hhmm(it.ts)}</span>`);
     last = ts;
-    html += logItemHtml(it, w.id, gap ? null : prev, start >= 0 ? start + i : -1);
+    out.push(logItemHtml(it, w.id, gap ? null : prev, start >= 0 ? start + i : -1));
     prev = it;
   });
-  return html + typingHtml(w);
+  out.push(typingHtml(w));
+  return out;
 }
 
-const typingHtml = (w: Worker) => (w.status === 'running' || w.status === 'starting' ? `<div class="typing"><span class="dots"><i></i><i></i><i></i></span>${esc(oneLine(w.statusText, 90))}</div>` : '');
+/** What a running Worker is doing: one element by key, so a new status changes its text and its dots keep their beat. */
+const typingHtml = (w: Worker) => (w.status === 'running' || w.status === 'starting' ? `<div class="typing" data-key="typing"><span class="dots"><i></i><i></i><i></i></span>${esc(oneLine(w.statusText, 90))}</div>` : '');
 
 /** The Worker's tabs: Chat, Changes (with a repository) and Summary. Two panes side by side say "Changes" short (15A). */
 export function wTabsOf(w: Worker) {
@@ -262,12 +266,27 @@ export function wTabLabel(v: 'chat' | 'changes' | 'summary', short: boolean) {
   return t(v === 'chat' ? 'ws.tabChat' : v === 'changes' ? (short ? 'ws.tabChangesShort' : 'ws.tabChanges') : 'ws.tabSummary');
 }
 
+/** Where the Worker list was scrolled when a session covered it: a hidden element forgets its offsets. */
+let listAt: { top: number; inner: Map<string, number> } | null = null;
+/** Hides the list under an open session and shows it again where it was (F15 of T-0384). */
+function showList(on: boolean) {
+  const el = $('#wk-list');
+  if (el.hidden === !on) return;
+  const inner = () => el.querySelectorAll<HTMLElement>('[data-scroll]');
+  if (!on) listAt = { top: el.scrollTop, inner: new Map([...inner()].map((x) => [x.dataset.scroll!, x.scrollTop])) };
+  el.hidden = !on;
+  if (!on || !listAt) return;
+  scrollQuietly(el, listAt.top);
+  for (const x of inner()) { const v = listAt.inner.get(x.dataset.scroll!); if (v !== undefined) scrollQuietly(x, v); }
+  listAt = null;
+}
+
 /** `older`: a page of the conversation went in above, so the reader's place is kept from the end. */
 export function renderSession(force = false, older = false) {
   const w = worker(ui.wSel);
   renderReply('ws');
-  $('#wk-list').hidden = ui.wOpen && !!w;
-  $('#wk-session').hidden = !(ui.wOpen && w);
+  showList(!(ui.wOpen && w));
+  revealView($('#wk-session'), !!(ui.wOpen && w));
   if (!ui.wOpen || !w) return;
   const x = workerTask(w);
   $('#ws-title').textContent = `${w.id} ${x?.title ?? w.title}`;
@@ -279,7 +298,7 @@ export function renderSession(force = false, older = false) {
   if (!w.repo && ui.wTab === 'changes') ui.wTab = 'chat';
   const two = panesShown();
   $('#ws-tabs').hidden = false;
-  $('#ws-tabs').innerHTML = tabs.map((v) => `<button type="button" role="tab" id="ws-tab-${v}" aria-controls="${v === 'chat' ? 'ws-thread' : v === 'changes' ? 'ws-diff' : 'ws-sum'}" aria-selected="${ui.wTab === v}" tabindex="${ui.wTab === v ? 0 : -1}" data-action="ws-tab" data-v="${v}">${wTabLabel(v, two)}</button>`).join('');
+  patchInto($('#ws-tabs'), tabs.map((v) => `<button type="button" role="tab" id="ws-tab-${v}" aria-controls="${v === 'chat' ? 'ws-thread' : v === 'changes' ? 'ws-diff' : 'ws-sum'}" aria-selected="${ui.wTab === v}" tabindex="${ui.wTab === v ? 0 : -1}" data-action="ws-tab" data-v="${v}">${wTabLabel(v, two)}</button>`).join(''));
   // The composer says whose it is, as the Dispatcher's and a bot's do (T-0352).
   const ph = t('pane.to', { id: w.id });
   const input = $<HTMLTextAreaElement>('#ws-input');
@@ -301,7 +320,7 @@ export function renderSession(force = false, older = false) {
   if (!force && !older && key === ui.lastLogKey) return;
   ui.lastLogKey = key;
   const seen = !older && ui.logSeen?.wid === w.id ? ui.logSeen.n - start : -1;
-  const html = (start > 0 && log.length ? olderBtn('log', loading) : '') + logHtml(w, log, seen, start);
+  const html = [start > 0 && log.length ? olderBtn('log', loading) : '', ...logPieces(w, log, seen, start)];
   ui.logSeen = { wid: w.id, n: start + log.length };
   const jf = jumpHasFocus(th);
   setThread(th, html, nearBottom || force, older);
@@ -373,7 +392,8 @@ export function renderSummary(w: Worker, root = $('#ws-sum')) {
     const open = new Set([...root.querySelectorAll<HTMLDetailsElement>('details[open]')].map(foldKey));
     const at = document.activeElement as HTMLElement | null;
     const focus = at && root.contains(at) && at.matches('.tli') ? at.dataset.id : undefined;
-    root.innerHTML = `${scope}<div class="sum-facts">${facts}</div><div class="sum-md"><div class="group sum-list">${list}</div>${detail}</div>`;
+    // Patched, so a report's selection, its screenshots and an open tooltip stay over a draw (F8 of T-0384).
+    patchInto(root, `${scope}<div class="sum-facts">${facts}</div><div class="sum-md"><div class="group sum-list">${list}</div>${detail}</div>`);
     root.querySelectorAll<HTMLDetailsElement>('details').forEach((d) => { if (open.has(foldKey(d))) d.open = true; });
     // A row picked with the keyboard keeps the focus over the redraw.
     if (focus) root.querySelector<HTMLElement>(`.tli[data-id="${CSS.escape(focus)}"]`)?.focus();
@@ -554,7 +574,7 @@ export function waitingCardHtml(x: Task, owner: string | null, ctx = queueCtx())
     const follow = followers.map((f) => `<button type="button" class="linkbtn" ${f.workerId ? `data-action="open-worker" data-id="${esc(f.workerId)}"` : `data-action="open-queued" data-id="${esc(f.id)}"`}>${esc(f.id)} ${esc(oneLine(f.title, 60))}</button>`).join('<br>');
     return `<div class="ins-h"><b role="heading" aria-level="2">${t('q.title')}</b><span class="pill" data-tone="warning">${x.status === 'blocked' ? t('st.afterMerge') : queuedLabel(x)}</span></div>
     <div class="group qcard">
-      <div class="mini"><b>${esc(x.id)} ${esc(x.title)}</b><span>${esc([x.repo ?? t('general'), x.planFirst && !x.planApproved ? t('plan.badge') : '', x.readOnly ? t('report.badge') : ''].filter(Boolean).join(' · '))} · <time datetime="${esc(since)}" data-tip="${esc(hhmm(since))}">${t('q.since', { t: Date.now() - Date.parse(since) < 60_000 ? t('time.now') : t('time.ago', { d: ago(since) }) })}</time></span></div>
+      <div class="mini"><b>${esc(x.id)} ${esc(x.title)}</b><span>${esc([x.repo ?? t('general'), x.planFirst && !x.planApproved ? t('plan.badge') : '', x.readOnly ? t('report.badge') : ''].filter(Boolean).join(' · '))} · ${agoHtml(since, 'since', 'time', ` datetime="${esc(since)}" data-tip="${esc(hhmm(since))}"`)}</span></div>
       <dl class="plan-sum q-sum"><dt>${t('q.why')}</dt><dd>${esc(q.why)}</dd><dt>${t('q.starts')}</dt><dd${q.cancelled ? ' class="warn"' : ''}>${esc(q.starts)}</dd>${q.again ? `<dt></dt><dd>${esc(q.again)}</dd>` : ''}</dl>
       ${prompt ? `<div class="q-prompt${long && !open ? ' clip' : ''}" data-scroll="qp-${esc(x.id)}"><small>${t('q.prompt')}</small>${esc(prompt)}</div>` : ''}
       ${follow ? `<div class="q-follow"><small>${t('q.followers')}</small>${follow}</div>` : ''}
@@ -661,7 +681,7 @@ function insTasksHtml(w: Worker, tasks: Task[]) {
   return groupTasks(tasks).map((g) => `<div class="lst-h"><span>${t(TASK_GROUP_KEY[g.group])}</span><span>${g.tasks.length}</span></div>${g.tasks.map((x) => {
     const bits = [
       esc(x.id),
-      esc(ago(x.finishedAt ?? x.startedAt ?? x.createdAt)),
+      agoHtml(x.finishedAt ?? x.startedAt ?? x.createdAt),
       x.planFirst && !x.planApproved ? t('plan.badge') : '',
       x.readOnly ? t('report.badge') : '',
       ...taskPrs(x, S?.tasks ?? []).map((p) => `<a tabindex="0" role="link" data-action="open-url" data-href="${esc(p.url)}" data-tip="${esc(p.url)}">#${p.num}</a>`),

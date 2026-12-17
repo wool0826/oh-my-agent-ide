@@ -6,7 +6,7 @@ import { EVENT_CHOICES, SCHEDULE_CHOICES, isEventKind, type TriggerChoice } from
 import { askLine } from '../../shared/workerState';
 import type { Bot, BotPermission, BotTemplateId, ModelList, Task } from '../../shared/types';
 import type { Key } from '../../shared/i18n';
-import { $, agoText, call, esc, ic, keepFocus, locale, modelLabel, prNum, S, sym, t, taskLabel, toast, tryCall, ui } from './core';
+import { $, agoHtml, call, patchInto, esc, ic, keepFocus, locale, modelLabel, prNum, S, sym, t, taskLabel, toast, tryCall, ui } from './core';
 import { autoChip, runWords, triggerLabel, TRIG_ICON } from './chat';
 import { closePop, openPop, placePop, pop, type Opt } from './controls';
 import { MENU_SEP, dlgHead, menuHead, tile } from './popup';
@@ -170,8 +170,9 @@ function botCard(id: string) {
   const { bot, home, state } = x;
   const w = bot.watch;
   const runs = sideRuns(bot, sideDraw);
-  const rows: [string, string, string?][] = [];
-  if (w) rows.push([t('bot.side.last'), w.lastRunAt ? agoText(w.lastRunAt) : '—']);
+  // The last run's age is markup (agoHtml), kept current by tickAges; the rest is text.
+  const rows: [string, string, string?, boolean?][] = [];
+  if (w) rows.push([t('bot.side.last'), w.lastRunAt ? agoHtml(w.lastRunAt, 'text') : '—', '', true]);
   const next = nextRun(bot, home.planned);
   rows.push([t('bot.side.next'), next ? clockText(next, { locale: locale() }) : '—']);
   if (w && runs) {
@@ -189,7 +190,7 @@ function botCard(id: string) {
   const c = botCounts(bot, S!.tasks);
   if (c.total) rows.push([t('bot.side.tasks'), [t('bot.done', { n: c.done }), t('bot.failed', { n: c.failed })].join(' · ')]);
   return `<div class="bsc-h">${sideDot(state)}<b>${esc(bot.name)}</b><span class="pill">${esc(stateText(bot, state))}</span></div>`
-    + `<dl class="bsc-dl">${rows.map(([k, v, cls]) => `<dt>${esc(k)}</dt><dd${cls ? ` class="${cls}"` : ''}>${esc(v)}</dd>`).join('')}</dl>`;
+    + `<dl class="bsc-dl">${rows.map(([k, v, cls, html]) => `<dt>${esc(k)}</dt><dd${cls ? ` class="${cls}"` : ''}>${html ? v : esc(v)}</dd>`).join('')}</dl>`;
 }
 
 /** The rail button's card: every bot, trouble first, with its state, or when it runs next while it is quiet. */
@@ -422,7 +423,8 @@ export function renderBots() {
   lastOn = on;
   // The focused control keeps its focus through the rewrite (T-0323).
   keepFocus(main, () => {
-    main.innerHTML = lastHtml = html;
+    // Patched: the rows keep their elements, so the view's entrance does not play again and hover, tooltips and menus stay (F10).
+    patchInto(main, (lastHtml = html));
     SCROLLERS.forEach((q, i) => main.querySelectorAll<HTMLElement>(q).forEach((el, j) => {
       const at = i < INNER || same ? scrolled[i][j] : undefined;
       if (at) { el.scrollTop = at[0]; el.scrollLeft = at[1]; }
