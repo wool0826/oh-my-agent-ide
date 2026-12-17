@@ -384,10 +384,15 @@ flow('the view tabs turn into icons whenever their names do not fit the strip, a
   }; return 1;`);
   for (const w of [960, 1000, 1050, 1280]) {
     await app.size(w, 800);
-    await app.until(`!__tabs().out.length && (${w} < 1280 || !__tabs().icons)`, `every view tab in sight at ${w}px, with its name where it fits`);
+    await app.until('!__tabs().out.length', `every view tab in sight at ${w}px`);
     const got = JSON.parse(await app.evaluate('return JSON.stringify(__tabs());'));
     if (got.icons) assert.ok(got.tips, `icons at ${w}px say their names on hover`);
   }
+  // With the sidebar folded the strip has room: the names come back (how wide they are depends on the machine's fonts,
+  // so a fixed width with the sidebar open is not a sure fit).
+  await app.click('#side-toggle');
+  await app.until('!__tabs().out.length && !__tabs().icons', 'the names back with the sidebar folded');
+  await app.click('#side-toggle');
   // Away on in a narrow window: the cup and its count, no word.
   await app.size(1050, 800);
   const away = JSON.parse(await app.evaluate(`const b = document.querySelector('#away-btn'); b.classList.add('on'); const n = b.querySelector('.n'); n.hidden = false; n.textContent = '3';
