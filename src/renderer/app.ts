@@ -69,6 +69,7 @@ import { diffAction, foldCode } from './ui/chatDiff';
 import { closePublish, copyExport, exportMenuHtml, exportPartChanged, openPublish, publishGo, publishOpen, saveExport } from './ui/exportMd';
 import { closeSkillPr, openSkillPr, skillGo, skillNameTyped, skillPicked, skillPrOpen } from './ui/skillPr';
 import { scrollMotion } from './ui/motion';
+import { bindRove, roveKey } from './ui/rove';
 import { applyPanels, bindSideRail, boardRail, pickUsageEvery, closeDrawer, jumpTo, pingDecisions, hideUsagePop, hideUsageSoon, hoverUsage, renderAccountsOff, renderSidebar, renderUsage, showUsagePop, togglePanel, toggleUsagePin, usageListOpen, usagePop } from './ui/sidebar';
 import { initResize } from './ui/resize';
 import { floatTray, initTraySize } from './ui/tray';
@@ -1899,6 +1900,7 @@ export function init() {
     if (threadKeys(e)) return;
     // The right sidebar's list: ↑/↓, Home and End move between its items at any width and select one that can be.
     if (listKeys(e, el)) return;
+    if (roveKey(e)) return;
     // A result row: Shift+F10 opens its menu when it can run again, Enter opens its Worker (4B).
     const res = el.matches?.('#chat-ins .res[data-ctx="result"]') ? rerunnable(el.dataset.task) : null;
     if (res && e.shiftKey && e.key === 'F10' && !e.altKey && !e.ctrlKey && !e.metaKey) {
@@ -2016,6 +2018,7 @@ export function init() {
   });
   bindQueueDrag();
   bindSideRail();
+  bindRove();
   // The board (14A): arrows between cards; on a waiting card the queue's keys and Shift+F10, on a done card its menu.
   bindBoard();
   $('#board-main').addEventListener('keydown', (e) => {
