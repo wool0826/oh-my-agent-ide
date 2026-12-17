@@ -191,6 +191,12 @@ for (const theme of ['dark', 'light']) {
     await app.hover({ x: 3, y: 3 });
     await shot('bots-script');
 
+    // The Bots section folded (T-0408): a dot a bot, coloured by its next run (the weekly one is days off) or its pause.
+    await app.click('#side-sec-bots [data-action="bots-fold"]');
+    await app.until("document.querySelectorAll('#side-sec-bots .bot-fdot').length === 2", 'the folded dots');
+    await app.hover({ x: 3, y: 3 });
+    await shot('bots-fold', '#side-sec-bots');
+
     assert.deepEqual(misses, [], `Screens that look different; their pictures are in ${OUT_DIR}`);
   });
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SIDE_ROWS, botsBadge, draftRows, failLine, failReason, landingTab, minutesUntil, nextRun, runsToday, sideCap, sideOrder, sideRows, worstState } from '../src/shared/botSide';
+import { DOT_NOW_MIN, DOT_SOON_MIN, SIDE_ROWS, botsBadge, dotStage, draftRows, failLine, failReason, landingTab, minutesUntil, nextRun, runsToday, sideCap, sideOrder, sideRows, timeLeft, worstState } from '../src/shared/botSide';
 import type { BotState } from '../src/shared/bots';
 import type { WatchRun } from '../src/shared/botWatch';
 
@@ -91,4 +91,34 @@ test('botSide: the sidebar lists every bot in the Bots view, else SIDE_ROWS', ()
   assert.equal(sideCap(true), Infinity);
   assert.equal(sideCap(false), SIDE_ROWS);
   assert.deepEqual(sideRows([1, 2, 3, 4, 5, 6, 7], sideCap(true)), { shown: [1, 2, 3, 4, 5, 6, 7], more: 0 });
+});
+
+test('botSide: a folded dot says how near the next run is: now within 5 minutes (or overdue), soon within the hour, else far', () => {
+  const now = Date.parse('2026-12-10T05:00:00.000Z');
+  const at = (min: number) => new Date(now + min * 60_000).toISOString();
+  assert.deepEqual([DOT_NOW_MIN, DOT_SOON_MIN], [5, 60]);
+  assert.deepEqual([-3, 0, 5, 5.01, 60, 61, 600].map((m) => dotStage('idle', at(m), now)), ['now', 'now', 'now', 'soon', 'soon', 'far', 'far']);
+  assert.equal(dotStage('waiting', at(30), now), 'soon');
+  assert.equal(dotStage('idle', null, now), 'far');
+  assert.equal(dotStage('idle', 'not a time', now), 'far');
+});
+
+test('botSide: a folded dot shows its state over the time: working, failing, waiting for the user, held by a limit, paused', () => {
+  const now = Date.parse('2026-12-10T05:00:00.000Z');
+  const soon = '2026-12-10T05:02:00.000Z';
+  const st: BotState[] = ['working', 'error', 'approval', 'setup', 'needs', 'limit', 'paused'];
+  assert.deepEqual(st.map((s) => dotStage(s, soon, now)), ['run', 'err', 'user', 'user', 'user', 'held', 'off']);
+});
+
+test('botSide: the time left to a run is Now once due, minutes, hours and minutes, then days and hours', () => {
+  const now = Date.parse('2026-12-10T05:00:00.000Z');
+  const at = (min: number) => new Date(now + min * 60_000).toISOString();
+  assert.deepEqual(timeLeft(at(-1), now), { k: 'now' });
+  assert.deepEqual(timeLeft(at(0), now), { k: 'now' });
+  assert.deepEqual(timeLeft(at(6.5), now), { k: 'm', m: 7 });
+  assert.deepEqual(timeLeft(at(59), now), { k: 'm', m: 59 });
+  assert.deepEqual(timeLeft(at(60), now), { k: 'h', h: 1, m: 0 });
+  assert.deepEqual(timeLeft(at(185), now), { k: 'h', h: 3, m: 5 });
+  assert.deepEqual(timeLeft(at(24 * 60 + 150), now), { k: 'd', d: 1, h: 2 });
+  assert.equal(timeLeft('bad', now), null);
 });

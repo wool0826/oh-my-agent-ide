@@ -67,6 +67,44 @@ export function minutesUntil(at: string, now: number): number | null {
   return Number.isFinite(m) && m < 60 ? Math.max(0, m) : null;
 }
 
+/** Within these minutes of its next run a folded bot's dot is "soon", then "now" (T-0408). */
+export const DOT_SOON_MIN = 60;
+export const DOT_NOW_MIN = 5;
+
+/**
+ * What a folded bot's dot shows (T-0408): `run` while the bot works (it pulses), `err` while its script keeps failing,
+ * `user` while it waits for the user (a decision, a changed script, a secret), `held` while a limit holds its run,
+ * `off` while paused; else how near its next run is: `now`, `soon` or `far` (also with no run planned).
+ */
+export type DotStage = 'run' | 'err' | 'user' | 'held' | 'off' | 'now' | 'soon' | 'far';
+
+export function dotStage(state: BotState, next: string | null, now: number): DotStage {
+  switch (state) {
+    case 'paused': return 'off';
+    case 'working': return 'run';
+    case 'error': return 'err';
+    case 'approval': case 'setup': case 'needs': return 'user';
+    case 'limit': return 'held';
+  }
+  const ms = next ? Date.parse(next) - now : NaN;
+  if (!Number.isFinite(ms)) return 'far';
+  return ms <= DOT_NOW_MIN * 60_000 ? 'now' : ms <= DOT_SOON_MIN * 60_000 ? 'soon' : 'far';
+}
+
+/** The time left until a run, for its tip: "Now" once due, minutes within the hour, hours and minutes within a day, else days and hours. */
+export type TimeLeft = { k: 'now' } | { k: 'm'; m: number } | { k: 'h'; h: number; m: number } | { k: 'd'; d: number; h: number };
+
+export function timeLeft(at: string, now: number): TimeLeft | null {
+  const ms = Date.parse(at) - now;
+  if (!Number.isFinite(ms)) return null;
+  const min = Math.ceil(ms / 60_000);
+  if (min <= 0) return { k: 'now' };
+  if (min < 60) return { k: 'm', m: min };
+  if (min < 24 * 60) return { k: 'h', h: Math.floor(min / 60), m: min % 60 };
+  const h = Math.floor(min / 60);
+  return { k: 'd', d: Math.floor(h / 24), h: h % 24 };
+}
+
 /** The bot's run waits for a usage limit to reset or an account to be switched on (T-0339): until when, or null when it does not wait. */
 export function limitWait(botId: string, wait: BotWait | null | undefined): { until: string | null; off: boolean } | null {
   return wait?.bots.includes(botId) ? { until: wait.until, off: wait.off } : null;

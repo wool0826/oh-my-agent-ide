@@ -16,12 +16,12 @@ import { modelOpts, segc, syncSegs } from './settings';
 import { go, revealBotsSide } from './history';
 import { RUNS_SHOWN, forgetSure, keepTyping, knownMax, resultWord, sideRuns, tabsHtml } from './botTabs';
 import { lastRun, shownTab, stateMark } from '../../shared/botRuns';
-import { botsBadge, draftRows, failLine, failReason, landingTab, limitWait, minutesUntil, nextRun, runsToday, sideCap, sideOrder, sideRows, worstState, type DraftRow } from '../../shared/botSide';
+import { botsBadge, dotStage, draftRows, failLine, failReason, landingTab, limitWait, minutesUntil, nextRun, runsToday, sideCap, sideOrder, sideRows, timeLeft, worstState, type DraftRow } from '../../shared/botSide';
 import { builderAt } from '../../shared/botBuild';
 import { analysesToday, type WatchRun } from '../../shared/botWatch';
 import { clockText, fullClockText } from '../../shared/clockText';
 import { dayWord } from '../../shared/insPanes';
-import { addTipCards } from './tip';
+import { addTipCards, retip } from './tip';
 import { copyBtnHtml, copyText } from './copy';
 import { botRunCommand } from '../../shared/botCli';
 import { renderSidebar } from './sidebar';
@@ -85,6 +85,37 @@ function whenText(at: string) {
   return m === null ? clockText(at, { locale: locale() }) : m === 0 ? t('bot.side.now') : t('bot.side.inMin', { n: m });
 }
 
+/** The time left in words: "Now", "7m", "3h 5m", "1d 2h". */
+function leftText(at: string) {
+  const l = timeLeft(at, Date.now());
+  if (!l) return '';
+  return l.k === 'now' ? t('bot.side.now') : l.k === 'm' ? t('bot.side.inMin', { n: l.m }) : l.k === 'h' ? t('bot.side.inHm', { h: l.h, m: l.m }) : t('bot.side.inDh', { d: l.d, h: l.h });
+}
+
+/**
+ * A bot's dot in the folded section's heading (T-0408): it opens the bot like its row. Its colour is its stage
+ * (shared/botSide.ts dotStage), and its tip its name with the time left, or with its state while that is what counts.
+ */
+function foldDot(x: Home) {
+  const { bot, state } = x;
+  const next = state === 'limit' ? null : nextRun(bot, x.home.planned);
+  const stage = dotStage(state, next, Date.now());
+  const time = stage === 'now' || stage === 'soon' || stage === 'far' ? (next ? leftText(next) : '') : stateText(bot, state);
+  const tip = esc(time ? `${bot.name} · ${time}` : bot.name);
+  return `<button type="button" class="bot-fdot" data-stage="${stage}" data-action="bot-open" data-id="${esc(bot.id)}" data-v="${landingTab(state, bot)}" aria-label="${tip}" data-tip="${tip}"><span class="bdot${stage === 'off' || stage === 'held' ? ' off' : ''}"></span></button>`;
+}
+
+/** How often the folded dots follow the clock. */
+const DOT_TICK_MS = 15_000;
+
+// The folded dots follow the clock by themselves (T-0408): their stage and tip are patched in place, nothing else is drawn.
+window.setInterval(() => {
+  const box = document.querySelector<HTMLElement>('#side-sec-bots .bot-fdots');
+  if (!box || !S || document.hidden) return;
+  patchInto(box, sideOrder(homes()).map(foldDot).join(''));
+  for (const b of box.querySelectorAll<HTMLElement>('.bot-fdot')) retip(b);
+}, DOT_TICK_MS);
+
 /** Where the sidebar redraws itself when a script's runs arrive. */
 let sideDraw: () => void = () => {};
 
@@ -139,7 +170,7 @@ export function botsSideHtml(draw: () => void) {
   const count = draftList.length ? `${all.length} · ${t(draftList.length === 1 ? 'bot.side.draft1' : 'bot.side.drafts', { n: draftList.length })}` : String(all.length);
   const fold = all.length && ui.botsFold;
   const disc = all.length ? `<button type="button" class="disc" data-action="bots-fold" aria-expanded="${!fold}" aria-label="${t(fold ? 'bot.side.unfold' : 'bot.side.fold')}" data-tip="${t(fold ? 'bot.side.unfold' : 'bot.side.fold')}"><svg aria-hidden="true"><use href="#s-chev"/></svg></button>` : '';
-  const dots = fold ? `<span class="bot-fdots" aria-hidden="true">${all.map((x) => sideDot(x.state)).join('')}</span>` : '';
+  const dots = fold ? `<span class="bot-fdots">${all.map(foldDot).join('')}</span>` : '';
   const head = `<h4 aria-level="3">${t('nav.bots')}${all.length || draftList.length ? `<span class="sec-n">${count}</span>` : ''}${dots}<span class="bot-hacts">${plus}${disc}</span></h4>`;
   // Drafts of new bots (T-0341) under the bots, kept while the section is folded away with them.
   const drafts = fold ? '' : draftList.map((x) => draftRow(x, true)).join('');
