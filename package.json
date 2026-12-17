@@ -44,6 +44,7 @@
     "electron": "^45.4.1",
     "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
+    "lottie-web": "^5.13.0",
     "typescript": "^7.0.2"
   },
   "productName": "Oh My Agent IDE",

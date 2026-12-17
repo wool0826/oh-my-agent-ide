@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { nativeImage, protocol } from 'electron';
 import { unzipSync } from 'fflate';
 import {
-  BUILTIN_PACK, MASCOT_SCHEME, PACK_LIMITS, checkFrames, checkManifest, checkPackFiles, manifestFiles, parseMascotUrl, pngInfo, safePackPath,
+  BUILTIN_PACK, MASCOT_SCHEME, PACK_LIMITS, checkFrames, checkLottie, checkManifest, checkPackFiles, manifestFiles, parseMascotUrl, pngInfo, safePackPath,
   type ImportResult, type MascotIssue, type MascotManifest, type PackFile, type PackView,
 } from '../shared/mascot';
 import { dataDir } from './settings';
@@ -78,6 +78,10 @@ export function checkPackDir(dir: string, decode: Decode = decodePng): { manifes
     } else if (a.file && /\.png$/i.test(a.file)) {
       const p = px(a.file);
       if (p) issues.push(...checkFrames(p.px, p.w, 0, m, a.frames ?? 1, a.file, state));
+    } else if (a.lottie) {
+      let raw: unknown = null;
+      try { raw = JSON.parse(fs.readFileSync(path.join(dir, a.lottie), 'utf8')); } catch { /* checkLottie names it */ }
+      issues.push(...checkLottie(raw, a.lottie).issues);
     }
   }
   return { manifest: issues.some((i) => !i.warn) ? null : m, issues };

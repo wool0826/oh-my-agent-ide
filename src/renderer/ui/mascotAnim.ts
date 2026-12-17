@@ -1,11 +1,13 @@
-// Animated WebP, APNG and GIF states (T-0435, plan T-0432 §1.2): Chromium's ImageDecoder reads the file's frames and
-// they are drawn side by side into one strip, so the same player plays them (steps over a strip, a held last frame, a
-// one-shot, nothing at Still). The rules (which frames, what rate, what stops an import) are in shared/mascot.ts.
-import { animPrecheck, animatedFiles, stripFrames, stripTiming, mascotUrl, type MascotIssue, type MascotManifest } from '../../shared/mascot';
+// Animated WebP, APNG and GIF states, and Lottie states (T-0435, plan T-0432 §1.2): Chromium's ImageDecoder reads an
+// image's frames, Lottie's light canvas player draws a Lottie file's, and they are drawn side by side into one strip,
+// so the same player plays them (steps over a strip, a held last frame, a one-shot, nothing at Still) and a Lottie
+// animation costs nothing once cut. The rules (which frames, what rate, what stops an import) are in shared/mascot.ts.
+import { animPrecheck, animatedFiles, checkLottie, stripFrames, stripTiming, mascotUrl, type MascotIssue, type MascotManifest } from '../../shared/mascot';
 
 /** A decoded strip: an object URL of a PNG `frames` × the pack's frame, played at `fps`. */
 export interface Strip { url: string; frames: number; fps: number }
-type Result = Strip | { issue: 'decode' | 'long' | 'imgSize'; vars?: Record<string, string | number> };
+/** `retry`: the light player did not load, so the file is tried again next time instead of being taken as broken. */
+type Result = Strip | { issue: 'decode' | 'long' | 'imgSize'; vars?: Record<string, string | number>; retry?: true };
 
 /** The parts of ImageDecoder used here (WebCodecs; not in every TypeScript DOM library). */
 interface Frame { duration: number | null; displayWidth: number; displayHeight: number; close(): void }
@@ -24,7 +26,60 @@ const got = new Map<string, Result>();
 /** What to run when a strip still being decoded is ready. */
 const waiting = new Map<string, Set<() => void>>();
 
+/** The parts of lottie-web's light player used here. */
+interface Lottie {
+  loadAnimation(o: { renderer: 'canvas'; loop: boolean; autoplay: boolean; animationData: unknown; rendererSettings: { context: CanvasRenderingContext2D; clearCanvas: boolean; preserveAspectRatio: string } }): {
+    isLoaded: boolean; goToAndStop(frame: number, isFrame: boolean): void; addEventListener(name: 'DOMLoaded', f: () => void): void; destroy(): void;
+  };
+}
+
+let lottieLib: Promise<Lottie> | null = null;
+
+/** The light player (dist/renderer/lottie.js, copied by build.mjs), loaded the first time a pack needs it. */
+function loadLottie(): Promise<Lottie> {
+  lottieLib ??= new Promise<Lottie>((ok, no) => {
+    const s = document.createElement('script');
+    s.src = 'lottie.js';
+    s.onload = () => { const l = (window as unknown as { lottie?: Lottie }).lottie; if (l) ok(l); else no(new Error('lottie')); };
+    s.onerror = () => { s.remove(); no(new Error('lottie')); };
+    document.head.append(s);
+  }).catch((e: unknown) => { lottieLib = null; throw e; });
+  return lottieLib;
+}
+
+/** A Lottie file's kept frames, each drawn at the pack's frame size, side by side. */
+async function cutLottie(src: string, w: number, h: number): Promise<Result> {
+  const res = await fetch(src);
+  if (!res.ok) return { issue: 'decode' };
+  const data: unknown = await res.json();
+  const c = checkLottie(data, '');
+  if (c.issues.length) return { issue: c.issues[0].code === 'long' ? 'long' : 'decode' };
+  let lottie: Lottie;
+  try { lottie = await loadLottie(); } catch { return { issue: 'decode', retry: true }; }
+  const one = document.createElement('canvas');
+  one.width = w;
+  one.height = h;
+  const ctx = one.getContext('2d');
+  const keep = stripFrames(c.frames);
+  const strip = new OffscreenCanvas(keep.length * w, h);
+  const out = strip.getContext('2d');
+  if (!ctx || !out) return { issue: 'decode' };
+  const anim = lottie.loadAnimation({ renderer: 'canvas', loop: false, autoplay: false, animationData: data, rendererSettings: { context: ctx, clearCanvas: true, preserveAspectRatio: 'xMidYMid meet' } });
+  try {
+    // Embedded images load on their own; until they have, the player draws nothing.
+    const ready = anim.isLoaded || await new Promise<boolean>((ok) => { anim.addEventListener('DOMLoaded', () => ok(true)); setTimeout(() => ok(anim.isLoaded), 5000); });
+    if (!ready) return { issue: 'decode' };
+    keep.forEach((f, k) => { anim.goToAndStop(f, true); out.drawImage(one, k * w, 0); });
+  } finally {
+    anim.destroy();
+  }
+  const time = stripTiming(Array<number>(keep.length).fill((c.frames * 1000) / c.fr / keep.length), keep.length);
+  if (time.issue) return { issue: time.issue };
+  return { url: URL.createObjectURL(await strip.convertToBlob({ type: 'image/png' })), frames: keep.length, fps: time.fps };
+}
+
 async function decode(src: string, w: number, h: number): Promise<Result> {
+  if (/\.json(?:\?|$)/i.test(new URL(src).pathname)) { try { return await cutLottie(src, w, h); } catch { return { issue: 'decode' }; } }
   const Ctor = (globalThis as unknown as { ImageDecoder?: DecoderCtor }).ImageDecoder;
   const type = TYPES[/\.(\w+)(?:\?|$)/.exec(new URL(src).pathname)?.[1]?.toLowerCase() ?? ''];
   if (!Ctor || !type) return { issue: 'decode' };
@@ -78,6 +133,7 @@ export function stripOf(p: { id: string; rev: number; manifest: MascotManifest }
     asked.set(src, run);
     void run.then((x) => {
       if (asked.get(src) !== run) { if ('url' in x) URL.revokeObjectURL(x.url); return; }
+      if ('retry' in x) { asked.delete(src); waiting.delete(src); return; }
       got.set(src, x);
       const w = waiting.get(src);
       waiting.delete(src);

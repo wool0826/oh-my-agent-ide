@@ -6,6 +6,10 @@ fs.mkdirSync('dist/renderer', { recursive: true });
 for (const f of ['index.html', 'tokens.css', 'styles.css', 'quick.html']) fs.copyFileSync(`src/renderer/${f}`, `dist/renderer/${f}`);
 // xterm.js's own sheet, as it ships: kept out of src/renderer, where every sheet is checked for tokens (cssTokens.test).
 fs.copyFileSync('node_modules/@xterm/xterm/css/xterm.css', 'dist/renderer/xterm.css');
+// Lottie's light canvas player (no expressions, no eval), as it ships: the mascot loads it the first time a pack's
+// state is a Lottie file (renderer/ui/mascotAnim.ts). On load it plays any element with the class `lottie` or
+// `bodymovin` by itself: the app uses neither.
+fs.copyFileSync('node_modules/lottie-web/build/player/lottie_light_canvas.min.js', 'dist/renderer/lottie.js');
 // The built-in mascot pack (T-0435), read by main/mascots.ts next to dist/main.mjs.
 fs.cpSync('assets/mascot', 'dist/mascot', { recursive: true });
 

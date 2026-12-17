@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { flow } from './harness.mjs';
+import { encode } from './png.mjs';
 
 const MSC = '#msc-layer .msc';
 const shown = `[document.querySelector('${MSC}')].every((m) => !!m && !m.hidden && !m.classList.contains('out') && !m.inert)`;
@@ -233,4 +234,59 @@ flow('an animated GIF state plays from its decoded frames; one too long or broke
   await app.reconnect("!window.__beforeReload && !!document.querySelector('#ins-tab-inbox')");
   await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   await app.until(playing, 'the GIF strip playing after a reload');
+});
+
+/** An opaque 16 px square as a PNG data: URL, for an image embedded in a Lottie file. */
+const dot = `data:image/png;base64,${encode({ w: 16, h: 16, px: Buffer.alloc(16 * 16 * 4, 255) }).toString('base64')}`;
+const still = { o: { a: 0, k: 100 }, r: { a: 0, k: 0 }, a: { a: 0, k: [0, 0, 0] }, s: { a: 0, k: [100, 100, 100] } };
+
+/**
+ * A Lottie file of `frames` frames at 10 fps from frame `ip`: an orange square sliding from left to right, and an
+ * embedded image in the top left corner.
+ */
+const lottieJson = (frames, extra = {}, ip = 0) => ({
+  v: '5.7.0', fr: 10, ip, op: ip + frames, w: 128, h: 128,
+  assets: [{ id: 'dot', w: 16, h: 16, e: 1, u: '', p: dot }],
+  layers: [{ ty: 2, ind: 2, refId: 'dot', ip, op: ip + frames, st: 0, ks: { ...still, p: { a: 0, k: [0, 0, 0] } } }, {
+    ty: 4, ind: 1, ip, op: ip + frames, st: 0,
+    ks: {
+      ...still,
+      p: { a: 1, k: [{ t: ip, s: [32, 64, 0], i: { x: [0.5], y: [0.5] }, o: { x: [0.5], y: [0.5] } }, { t: ip + frames - 1, s: [96, 64, 0] }], ...extra },
+    },
+    shapes: [{ ty: 'gr', it: [
+      { ty: 'rc', p: { a: 0, k: [0, 0] }, s: { a: 0, k: [40, 40] }, r: { a: 0, k: 0 } },
+      { ty: 'fl', c: { a: 0, k: [1, 0.5, 0, 1] }, o: { a: 0, k: 100 } },
+      { ty: 'tr', p: { a: 0, k: [0, 0] }, a: { a: 0, k: [0, 0] }, s: { a: 0, k: [100, 100] }, r: { a: 0, k: 0 }, o: { a: 0, k: 100 } },
+    ] }],
+  }],
+});
+
+/** The built-in pack with its idle state as the Lottie file `idle.json`. */
+const lottiePack = (id, json) => packDir(id, (dir) => {
+  fs.writeFileSync(path.join(dir, 'idle.json'), JSON.stringify(json));
+  const f = path.join(dir, 'mascot.json');
+  const m = JSON.parse(fs.readFileSync(f, 'utf8'));
+  fs.writeFileSync(f, JSON.stringify({ ...m, states: { ...m.states, idle: { lottie: 'idle.json', loop: true } } }));
+});
+
+flow('a Lottie state with an embedded image plays from frames cut once by the light player; one with expressions is refused', { settings: { mascot: true } }, async (app) => {
+  await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  await app.click('.side-foot [data-action="open-settings"]');
+  await app.until("!!document.getElementById('set-lang')", 'Settings open');
+  await app.evaluate("const b = document.createElement('button'); b.dataset.action = 'open-settings'; b.dataset.v = 'display'; document.body.append(b); b.click(); b.remove(); return 1;");
+  await app.until("!!document.querySelector('#msc-group [data-action=\"msc-import\"]')", 'the Packs list');
+  const imp = async (file) => app.evaluate(`await window.ide.call('e2e:mascotPick', ${JSON.stringify(file)}); document.querySelector('#msc-group [data-action="msc-import"]').click(); return 1;`);
+
+  await imp(lottiePack('expr', lottieJson(8, { x: 'var $bm_rt = time;' })));
+  await app.until("document.querySelector('#msc-group .msc-err')?.textContent.includes('uses expressions')", 'the Lottie with expressions refused');
+  assert.equal(await app.evaluate("!!document.querySelector('#msc-group .tc-row[data-id=\"expr\"]')"), false);
+  assert.equal(await app.evaluate("!!document.querySelector('script[src=\"lottie.js\"]')"), false, 'the player is not loaded before a Lottie plays');
+
+  await imp(lottiePack('slide', lottieJson(8, {}, 5)));
+  await app.until("document.querySelector('#msc-group .tc-row.on')?.dataset.id === 'slide' && !document.querySelector('#msc-group .msc-err')", 'the Lottie pack picked');
+  await app.click('[data-action="close-settings"]');
+  await app.until(`const i = document.querySelector('${MSC} img'); return !!i && i.src.startsWith('blob:') && i.naturalWidth === 8 * 128 && document.getAnimations().some((a) => a.effect?.target === i);`, 'the Lottie strip playing');
+  // From frame `ip` on: the square on the left in the first frame, on the right in the last; the image in both.
+  const alpha = await app.evaluate(`const i = document.querySelector('${MSC} img'); const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; const x = c.getContext('2d'); x.drawImage(i, 0, 0); const a = (px, py) => x.getImageData(px, py, 1, 1).data[3]; return [a(32, 64), a(96, 64), a(8, 8), a(7 * 128 + 96, 64), a(7 * 128 + 32, 64), a(7 * 128 + 8, 8)];`);
+  assert.deepEqual(alpha, [255, 0, 255, 255, 0, 255]);
 });
