@@ -9,7 +9,7 @@ import { workerState } from '../../shared/workerState';
 import { ubtn, watchPop } from './popup';
 import { dropPlace } from '../../shared/tip';
 import {
-  appTotal, bytesText, cpuAxisMax, diskUsedPct, groupSlot, inRange, memAxisMax, pctText, pushRing, resHigh, spark,
+  appTotal, bytesShort, bytesText, cpuAxisMax, diskUsedPct, groupSlot, inRange, memAxisMax, pctText, pushRing, resHigh, spark,
   stackPaths, type Metric, type ResGroup, type ResHistory, type ResPush, type ResRange, type ResSample,
 } from '../../shared/resources';
 
@@ -94,7 +94,7 @@ function computeValues(): Vals {
     'app-n-v': String(app.n),
     'app-tot': `${pctText(app.cpu)} · ${bytesText(app.mem)}`,
     'app-workers': t('res.nWorkers', { n: workers }),
-    'chip-s': spark(R.ring, '5m', 'cpu', 100, SW, SH),
+    'chip-mem': bytesShort(s.mem),
     'pc-cpu-s': spark(R.ring, '5m', 'cpu', 100, SW, SH),
     'pc-mem-s': spark(R.ring, '5m', 'mem', s.memTotal, SW, SH),
     'mon-cpu-s': spark(R.ring, R.range, 'cpu', 100, SW, SH),
@@ -168,7 +168,7 @@ function drawChip() {
   const chip = document.getElementById('res-btn');
   const p = R.last;
   if (!chip || !p) return;
-  if (!chip.firstElementChild) chip.innerHTML = `<span class="rin"><span class="rspk">${sparkSvg('chip-s')}</span><b data-r="pc-cpu"></b></span>`;
+  if (!chip.firstElementChild) chip.innerHTML = `<span class="rin"><span class="rk">${esc(t('res.cpu'))}</span><b data-r="pc-cpu"></b><span class="rk">${esc(t('res.memShort'))}</span><b data-r="chip-mem"></b></span>`;
   const v = values();
   fill(chip, v);
   const label = t('res.chip', { cpu: v['pc-cpu'] as string, mem: v['pc-mem'] as string });
@@ -178,8 +178,28 @@ function drawChip() {
   const tone = resHigh(p.sample) ? 'warning' : '';
   if ((chip.dataset.tone ?? '') !== tone) { if (tone) chip.dataset.tone = tone; else delete chip.dataset.tone; }
   chip.hidden = false;
-  fitChip();
+  // Measured once it is laid out (a hidden chip measures 0).
+  if (!chip.style.flexBasis) sizeChip(); else fitChip();
   return v;
+}
+
+/** The widest the chip's values get (pctText, bytesShort): its width, so it never follows what it shows. */
+const WIDEST: Vals = { 'pc-cpu': '100%', 'chip-mem': '999M' };
+
+/**
+ * Sets the chip's width to what it needs with its widest values, measured in the font in use (T-0407): a width in
+ * `ch` guessed in styles.css fell short where a font's `%` is wider, and the chip was never shown (CI on Windows).
+ */
+function sizeChip() {
+  const chip = document.getElementById('res-btn');
+  const inner = chip?.querySelector<HTMLElement>('.rin');
+  if (!chip || !inner) return;
+  const was = [...inner.querySelectorAll<HTMLElement>('[data-r]')].map((el) => [el, el.textContent] as const);
+  fill(chip, WIDEST);
+  const w = Math.ceil(inner.scrollWidth);
+  for (const [el, text] of was) el.textContent = text;
+  if (w > 0 && chip.style.flexBasis !== `${w}px`) chip.style.flexBasis = `${w}px`;
+  fitChip();
 }
 
 /** The chip is not shown when the strip gives it less room than it needs whole (styles.css .reschip). */
@@ -364,6 +384,9 @@ export function initResources() {
   // Its width follows the strip, not what it shows: its room is checked whenever that changes.
   const chip = document.getElementById('res-btn');
   if (chip && typeof ResizeObserver !== 'undefined') new ResizeObserver(() => fitChip()).observe(chip);
+  // A font that loads later changes how wide the values are.
+  void document.fonts?.ready.then(() => sizeChip());
+  document.fonts?.addEventListener?.('loadingdone', () => sizeChip());
   ide.onResSample((p) => take(p as ResPush));
   void ide.call<ResHistory>('res:history').then((h) => {
     if (!h?.last) return;
