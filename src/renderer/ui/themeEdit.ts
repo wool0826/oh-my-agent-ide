@@ -8,7 +8,7 @@ import { KEY_NAMES, KEY_TOKEN, PARTS, cleanFlat, keysFrom, type Flat, type KeyNa
 import { BUILTIN_THEMES, GROUPS, GROUP_KEY, THEME_TOKENS, contrastIssues, findTheme, paletteVars, resolveTheme, tokenGroup, tokenValue, type Group, type Origin, type Resolved, type ThemeDef, type ThemeType } from '../../shared/themes';
 import { THEME_FILE_MAX, exportVsTheme, parseVsTheme, type ParseError } from '../../shared/vsTheme';
 import { closeColorPick, openColorPick } from './colorPick';
-import { call, esc, S, sym, t, toast, ui } from './core';
+import { call, esc, iconButton, S, sym, t, toast, ui } from './core';
 import { openSettings, segc, syncSlider } from './settings';
 import { activeId, applyTheme, customs, swatch, themeName, themeOf } from './themes';
 
@@ -41,7 +41,7 @@ const GROUP_NAME: Record<Group, Key> = { surface: 'theme.gSurface', text: 'theme
 const TOKENS_OF = Object.fromEntries(GROUPS.map((g) => [g, THEME_TOKENS.filter((x) => tokenGroup(x) === g)])) as Record<Group, string[]>;
 
 const iconBtn = (act: string, icon: string, label: string, attrs = '', cls = '') =>
-  `<button type="button" class="btn btn-icon btn-sm${cls}" data-te="${act}" ${attrs} aria-label="${esc(label)}" data-tip="${esc(label)}">${sym(icon)}</button>`;
+  iconButton('', icon, label, { cls: `btn btn-icon btn-sm${cls}`, attrs: ` data-te="${act}"${attrs ? ` ${attrs}` : ''}` });
 
 /** A CSS colour as #rrggbb(aa); a value that is not a colour as it is. */
 const hexOf = (v: string) => { const c = parseColor(v); return c ? toHex(c) : v; };

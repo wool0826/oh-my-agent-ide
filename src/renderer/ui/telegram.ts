@@ -3,7 +3,7 @@
 import type { Key } from '../../shared/i18n';
 import { codeLeft, showPairCode, type TelegramView } from '../../shared/remote';
 import { REMOTE_EVENTS, type RemoteEvent } from '../../shared/remoteNotice';
-import { call, esc, S, sym, t, toast, tryCall, switchHtml } from './core';
+import { call, esc, iconButton, S, sym, t, toast, tryCall, switchHtml } from './core';
 import { dlgHead, tile } from './popup';
 import { segc } from './settings';
 
@@ -15,8 +15,7 @@ let tick = 0;
 
 const view = (): TelegramView | undefined => S?.telegram;
 
-const iconBtn = (action: string, glyph: string, label: string) =>
-  `<button class="btn btn-icon btn-lg" data-action="${action}" data-tip="${esc(label)}" aria-label="${esc(label)}">${sym(glyph)}</button>`;
+const iconBtn = (action: string, glyph: string, label: string) => iconButton(action, glyph, label, { size: 'lg' });
 
 function rows(v: TelegramView): string {
   const row = (label: string, control: string, forId = '') => `<div class="srow">${forId ? `<label class="lbl" for="${forId}">${label}</label>` : `<span class="lbl">${label}</span>`}${control}</div>`;

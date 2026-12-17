@@ -5,7 +5,7 @@
 import { VOICE_MAX_MS, insertSpoken, levelBar, osDictation, releaseAction, voiceBy, voiceClock, voiceKeyLabel, type VoiceError, type VoicePartial } from '../../shared/voice';
 import { CORRECT_MS, offsetMarks, revertAll, revertMark, shiftMarks, type VoiceFix, type VoiceMark } from '../../shared/voiceCorrect';
 import { downloadText, sizeText, type VoiceModelView } from '../../shared/voiceModel';
-import { $, esc, fileTarget, ide, isMac, S, sym, t, tryCall, ui } from './core';
+import { $, esc, fileTarget, iconButton, ide, isMac, S, sym, t, tryCall, ui } from './core';
 import { tipLeave, tipPlace } from '../../shared/tip';
 import { hovIn } from './tip';
 import { autosize } from '../app';
@@ -584,7 +584,7 @@ function undoOne(box: Box, i: number) {
 }
 
 const sqbBtn = (v: string, label: string, icon: string, key: string) =>
-  `<button type="button" class="sqb" data-v="${v}" aria-label="${esc(label)}" data-tip="${esc(label)}"${key ? ` data-tip-key="${esc(key)}"` : ''}>${sym(icon)}</button>`;
+  iconButton('', icon, label, { cls: 'sqb', attrs: ` data-v="${v}"${key ? ` data-tip-key="${esc(key)}"` : ''}` });
 
 // A zero-width space ends the mirror, so a last empty line keeps its height.
 const ZW = String.fromCharCode(0x200b);

@@ -3,7 +3,7 @@
 import type { AccountView } from '../../shared/types';
 import { OLLAMA_DEFAULT_URL, OLLAMA_MIN_CTX, serverModels } from '../../shared/ollama';
 import { kTokens } from '../../shared/context';
-import { $, call, esc, sym, t, toast, tryCall, ui } from './core';
+import { $, call, esc, iconButton, t, toast, tryCall, ui } from './core';
 import { loadModels } from './settings';
 
 type Row = (label: string, forId: string, control: string, cls?: string) => string;
@@ -12,8 +12,7 @@ type Grp = (rows: string, cap?: string, attrs?: string) => string;
 /** The last test of the add form: what the server said, or why it failed. Cleared when the server is added. */
 let tested: { ok: boolean; text: string; warn?: string } | null = null;
 
-const iconBtn = (action: string, glyph: string, label: string, attrs = '') =>
-  `<button class="btn btn-icon btn-lg" data-action="${action}" data-tip="${esc(label)}" aria-label="${esc(label)}"${attrs}>${sym(glyph)}</button>`;
+const iconBtn = (action: string, glyph: string, label: string, attrs = '') => iconButton(action, glyph, label, { size: 'lg', attrs });
 
 /**
  * The Ollama pane: the registered servers as account cards, the models they offer with each one's context, and the
