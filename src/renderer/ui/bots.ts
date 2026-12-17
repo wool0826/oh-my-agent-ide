@@ -295,7 +295,7 @@ function errBand(bot: Bot) {
   const text = [failText(bot, runs) || t('bot.st.error'), line].filter(Boolean).join(' · ');
   const id = ` data-id="${esc(bot.id)}"`;
   const out = last ? smallBtn('bot-err-out', 's-doc', t('bot.runs.v.out'), `${id} data-v="${esc(last.at)}"`) : '';
-  return `<section class="bt-box bh-err" role="alert"><div class="bd-err">${sym('s-alert')}<span data-tip="${esc(text)}">${esc(text)}</span></div>`
+  return `<section class="bt-box bh-err" role="alert"><div class="bd-err">${sym('s-alert')}<span>${esc(text)}</span></div>`
     + `${smallBtn('bot-run', 's-play', t('bot.runNow'), id)}${out}${smallBtn('bot-fix', 's-sparkle', t('bot.fix'), id)}</section>`;
 }
 

@@ -41,12 +41,12 @@ function ranAgain(r: { id: string; worker: string | null; status: Task['status']
     toast(t('rerun.started', { id: r.id, worker: r.worker ?? '' }), false, undefined, 'run');
     return;
   }
-  toast(t('rerun.queued', { id: r.id }), false, { label: t('toast.undo'), run: () => void undoRerun(r.id) }, 's-refresh');
+  toast(t('rerun.queued', { id: r.id }), false, { label: t('toast.undo'), run: () => void undoRerun(r.id) }, 'wait');
 }
 
 async function undoRerun(id: string) {
   const r = await tryCall('task:cancel', id);
-  if (r.ok) toast(t('rerun.undone', { id }), false, undefined, 's-tick');
+  if (r.ok) toast(t('rerun.undone', { id }), false, undefined, 'done');
   else toast(t('rerun.failed', { msg: r.error }), true);
 }
 

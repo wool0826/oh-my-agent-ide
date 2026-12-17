@@ -68,7 +68,7 @@ export function openBesideOf(id: string) {
   if (!worker(id)) return;
   const cur = ui.view === 'worker' && ui.wOpen ? panesNow() : { wSel: ui.wSel, wTab: ui.wTab, pair: null };
   const next = openBeside(worker(cur.wSel) ? cur : { ...cur, wSel: null }, id, isArchived);
-  if (next.pair && !panesFit(innerWidth)) { toast(t('pane.narrow'), false, undefined, 'err'); return; }
+  if (next.pair && !panesFit(innerWidth)) { toast(t('pane.narrow')); return; }
   apply(next, true);
 }
 
@@ -78,7 +78,7 @@ export function openBesideOf(id: string) {
  */
 export function toggleBesideKey() {
   if (!S || ui.view !== 'worker' || !ui.wOpen || !worker(ui.wSel)) return;
-  if (!panesFit(innerWidth)) { toast(t('pane.narrow'), false, undefined, 'err'); return; }
+  if (!panesFit(innerWidth)) { toast(t('pane.narrow')); return; }
   const order = S.workers.slice().sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt)).map((w) => ({ id: w.id, archived: w.status === 'archived' }));
   const next = toggleBeside(panesNow(), order);
   if (next) apply(next, true);

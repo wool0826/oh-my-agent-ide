@@ -43,6 +43,7 @@ import { lineHash, userBookmarkText } from '../../shared/bookmarks';
 import { panesShown, renderPair } from './split';
 import { setTray } from './tray';
 import { following } from '../../shared/trayRoom';
+import { taskTone, workerTone } from '../../shared/taskTone';
 
 
 /**
@@ -52,18 +53,20 @@ import { following } from '../../shared/trayRoom';
 export function statusPill(w: Worker) {
   const x = workerTask(w);
   const pill = (tn: string, label: string, age = '') => `<span class="pstat"><span class="pill"${pillTone(tn)}>${esc(label)}</span>${age ? `<span class="age">${age}</span>` : ''}</span>`;
-  switch (workerState(w, x)) {
-    case 'run': return pill('accent', t(w.status === 'starting' ? 'st.starting' : 'st.running'), x ? agoHtml(x.updatedAt) : '');
-    case 'ask': return pill('ask', t('st.waitingMe'), x ? agoHtml(x.waitingSince ?? x.updatedAt) : '');
-    case 'stalled': return pill('warning', t('st.stalled'), agoHtml(w.lastActiveAt));
-    case 'failed': return pill('danger', t('st.failed'), agoHtml(x?.updatedAt ?? w.lastActiveAt, 'text'));
-    case 'asked': return pill('warning', t('st.awaitDispatcher'), w.request ? agoHtml(w.request.at) : '');
-    case 'queued': return pill('warning', t(x?.status === 'blocked' ? 'st.afterMerge' : 'st.queued'));
-    case 'pr': return pill('pr-open', t('st.prOpen'), x?.finishedAt ? agoHtml(x.finishedAt, 'text') : '');
-    case 'done': return pill('', t('task.done'), agoHtml(x?.finishedAt ?? w.lastActiveAt, 'text'));
-    case 'stopped': return pill('', t('task.stopped'), agoHtml(x?.updatedAt ?? w.lastActiveAt, 'text'));
-    case 'archived': return pill('', t('st.archived'));
-    default: return pill('', t('st.idle'), agoHtml(w.lastActiveAt, 'text'));
+  const st = workerState(w, x);
+  const tn = workerTone(st);
+  switch (st) {
+    case 'run': return pill(tn, t(w.status === 'starting' ? 'st.starting' : 'st.running'), x ? agoHtml(x.updatedAt) : '');
+    case 'ask': return pill(tn, t('st.waitingMe'), x ? agoHtml(x.waitingSince ?? x.updatedAt) : '');
+    case 'stalled': return pill(tn, t('st.stalled'), agoHtml(w.lastActiveAt));
+    case 'failed': return pill(tn, t('st.failed'), agoHtml(x?.updatedAt ?? w.lastActiveAt, 'text'));
+    case 'asked': return pill(tn, t('st.awaitDispatcher'), w.request ? agoHtml(w.request.at) : '');
+    case 'queued': return pill(tn, t(x?.status === 'blocked' ? 'st.afterMerge' : 'st.queued'));
+    case 'pr': return pill(tn, t('st.prOpen'), x?.finishedAt ? agoHtml(x.finishedAt, 'text') : '');
+    case 'done': return pill(tn, t('task.done'), agoHtml(x?.finishedAt ?? w.lastActiveAt, 'text'));
+    case 'stopped': return pill(tn, t('task.stopped'), agoHtml(x?.updatedAt ?? w.lastActiveAt, 'text'));
+    case 'archived': return pill(tn, t('st.archived'));
+    default: return pill(tn, t('st.idle'), agoHtml(w.lastActiveAt, 'text'));
   }
 }
 
@@ -368,7 +371,7 @@ export function renderSummary(w: Worker, root = $('#ws-sum')) {
   const parts = resultParts(x, null, `sum:${x.id}`);
   const sp = hasSpend(x.spend) ? spendVars(x.spend) : null;
   const spend = sp ? `<span class="spend" data-tip="${esc([t('spend.cost', sp), t('spend.tokens', sp), t('spend.tip', sp)].join('\n'))}">${esc(sp.cost)}</span>` : '';
-  const tn = x.status === 'failed' && !x.stopped ? 'danger' : x.status === 'running' ? 'accent' : x.status === 'pr_open' ? 'pr-open' : x.status === 'done' ? 'success' : '';
+  const tn = taskTone(x);
   const none = '<small>–</small>';
   const row = (label: string, value: string, cls = '') => `<dt>${label}</dt><dd${cls ? ` class="${cls}"` : ''}>${value}</dd>`;
   const time = `${taskTimeHtml(x)}${meta ? `<small class="sum-meta">${esc(meta)}</small>` : ''}`;

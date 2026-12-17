@@ -1,6 +1,7 @@
 // Controls built by hand: the popover list and the font picker.
 /* eslint-disable @typescript-eslint/no-explicit-any -- queryLocalFonts is not in the DOM types yet. */
 import { FONT_SUGGESTIONS, normalizeFontFamily } from '../../shared/font';
+import { listStep } from '../../shared/listStep';
 import { esc, markBad, t } from './core';
 import { setTip } from './tip';
 import { MENU_SEP, mrow, watchPop } from './popup';
@@ -123,6 +124,17 @@ export function markFont(input: HTMLInputElement) {
   setTip(input, bad ? t('set.fontMissing') : '');
 }
 
+/** Arrow keys, Home and End over a menu's rows (shared/listStep.ts): the same in every menu and popover list (C4). */
+export function menuKeys(e: KeyboardEvent, root: HTMLElement) {
+  const items = [...root.querySelectorAll<HTMLElement>('.menu-item:not(:disabled)')];
+  const n = listStep(items.indexOf(document.activeElement as HTMLElement), e.key, items.length);
+  if (n === null) return false;
+  e.preventDefault();
+  items[n]!.focus();
+  items[n]!.scrollIntoView({ block: 'nearest' });
+  return true;
+}
+
 /** Arrow keys, Enter and Escape inside an open popover. Returns true when handled. */
 export function popKeys(e: KeyboardEvent) {
   if (!pop.el) return false;
@@ -130,13 +142,7 @@ export function popKeys(e: KeyboardEvent) {
   const i = items.indexOf(document.activeElement as HTMLElement);
   if (e.key === 'Escape') { e.preventDefault(); closePop(true); return true; }
   if (e.key === 'Tab') { closePop(); return false; }
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-    e.preventDefault();
-    const n = i < 0 ? (e.key === 'ArrowDown' ? 0 : items.length - 1) : Math.max(0, Math.min(items.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)));
-    items[n]?.focus();
-    items[n]?.scrollIntoView({ block: 'nearest' });
-    return true;
-  }
+  if (menuKeys(e, pop.el)) return true;
   if ((e.key === 'Enter' || e.key === ' ') && i >= 0) { e.preventDefault(); items[i].click(); return true; }
   return false;
 }

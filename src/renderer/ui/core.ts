@@ -623,9 +623,31 @@ export const stoppedTask = (x: Task | null | undefined) => x?.status === 'failed
 export const taskLabel = (x: Task) => (x.status === 'queued' ? queuedLabel(x) : awaitsDispatcher(x) ? t('st.awaitDispatcher') : stoppedTask(x) ? t('task.stopped') : taskStatus(x.status));
 
 export interface ToastAction { label: string; run: () => void }
+/**
+ * A toast that stays (C17): `id` names it, so a later call with the same id updates its text and its bar instead of
+ * adding another; its bar runs out at `until` (a time; it does not go when the bar ends); `close` is its ✕ and what it does.
+ */
+export interface StickyToast { id: string; until?: number; close: ToastAction }
 
 /** At most this many toasts at once; a newer one pushes the oldest out. */
 const TOAST_MAX = 3;
+
+/** A sticky toast's bar, run out at `until` from now; a new time starts a new bar. */
+function stickyLife(el: HTMLElement, until: number) {
+  el.dataset.until = String(until);
+  const life = until - Date.now();
+  el.querySelector(':scope > .life')?.remove();
+  const bar = document.createElement('i');
+  bar.className = 'life';
+  bar.style.animationDuration = `${Math.max(0, life)}ms`;
+  el.append(bar);
+}
+
+/** Takes away the toast named `id` (a sticky one), if it shows. */
+export function dropToastId(id: string) {
+  const el = document.getElementById(id);
+  if (el) dropToast(el);
+}
 
 function dropToast(el: Element) {
   if (!el.isConnected || el.classList.contains('out')) return;
@@ -635,19 +657,27 @@ function dropToast(el: Element) {
 
 /**
  * A short message over the composer. They stack, newest at the bottom, each on its own timer; `action` adds a button
- * (Undo). An error is announced at once and stays until it is dismissed. `glyph`: an icon before the text (ic kind).
+ * (Undo). An error is announced at once and stays until it is dismissed. `glyph`: an ic kind before the text (done,
+ * run, wait, err…), the same marks the rows use; an error toast takes `err`. `sticky`: one that stays until closed.
  */
-export function toast(text: string, err = false, action?: ToastAction, glyph?: string) {
+export function toast(text: string, err = false, action?: ToastAction, glyph?: string, sticky?: StickyToast) {
   const box = $('#toasts');
+  const kept = sticky ? document.getElementById(sticky.id) : null;
+  if (kept) {
+    kept.querySelector(':scope > span:not(.ic)')!.textContent = text;
+    if (sticky?.until !== undefined && kept.dataset.until !== String(sticky.until)) stickyLife(kept, sticky.until);
+    return;
+  }
   // The same message again moves to the bottom instead of showing twice.
   for (const old of box.children) if (old.querySelector(':scope > span:not(.ic)')?.textContent === text) old.remove();
   const el = document.createElement('div');
   el.className = `toast${err ? ' err' : ''}`;
   if (err) el.setAttribute('role', 'alert');
+  else if (sticky) el.setAttribute('role', 'status');
+  if (sticky) { el.id = sticky.id; el.dataset.sticky = ''; }
   const msg = document.createElement('span');
   msg.textContent = text;
-  // An ic kind, or a plain symbol (s-…).
-  if (glyph) el.insertAdjacentHTML('afterbegin', glyph.startsWith('s-') ? sym(glyph, 'ic') : ic(glyph));
+  if (glyph) el.insertAdjacentHTML('afterbegin', ic(glyph));
   el.append(msg);
   if (action) {
     const b = document.createElement('button');
@@ -657,22 +687,25 @@ export function toast(text: string, err = false, action?: ToastAction, glyph?: s
     b.addEventListener('click', () => { dropToast(el); action.run(); });
     el.append(b);
   }
-  if (err) {
+  if (err || sticky) {
+    const label = sticky?.close.label ?? t('toast.dismiss');
     const x = document.createElement('button');
     x.type = 'button';
     x.className = 'ubtn toast-x';
-    x.setAttribute('aria-label', t('toast.dismiss'));
-    x.dataset.tip = t('toast.dismiss');
+    x.setAttribute('aria-label', label);
+    x.dataset.tip = label;
     x.innerHTML = '<svg aria-hidden="true"><use href="#s-x"/></svg>';
-    x.addEventListener('click', () => dropToast(el));
+    x.addEventListener('click', () => { dropToast(el); sticky?.close.run(); });
     el.append(x);
   }
   box.append(el);
   placeToasts();
-  // Past the limit the oldest go first, errors last: an error stays until it is dismissed.
+  // Past the limit the oldest go first, the ones that stay (errors, sticky ones) last: they stay until dismissed.
+  const stays = (c: Element) => c.getAttribute('role') === 'alert' || c.hasAttribute('data-sticky');
   const live = [...box.children].filter((c) => !c.classList.contains('out'));
-  const byAge = [...live.filter((c) => c.getAttribute('role') !== 'alert'), ...live.filter((c) => c.getAttribute('role') === 'alert')];
+  const byAge = [...live.filter((c) => !stays(c)), ...live.filter(stays)];
   for (const old of byAge.slice(0, Math.max(0, live.length - TOAST_MAX))) dropToast(old);
+  if (sticky) { if (sticky.until !== undefined) stickyLife(el, sticky.until); return; }
   const life = toastLife(err, !!action);
   if (!life) return;
   // The bar along the bottom runs out as the toast's time does.

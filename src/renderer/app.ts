@@ -35,7 +35,8 @@ import { addBotTrigger, askBot, askKey, botDlgOpen, botNameTyped, copyBotCli, cl
 import { copyRequest, leaveRerun, rerun, rerunInComposer, rerunMenuHtml, rerunnable } from './ui/rerun';
 import { closeShot, markBrokenShot, openOptionShots, openShot, pickAxis, shotOpen, shotZoomKey, showShot, stepShot, wireShotZoom, zoomShot } from './ui/shotview';
 import { cardKey, keyAnswer } from '../shared/decisionView';
-import { closePop, markFont, openFontPicker, pop, popKeys, stepValue, syncStep, whenPopClosed } from './ui/controls';
+import { colorPickOpen, escColorPick } from './ui/colorPick';
+import { closePop, markFont, menuKeys, openFontPicker, pop, popKeys, stepValue, syncStep, whenPopClosed } from './ui/controls';
 import { MENU_SEP, menuHead, mrow, watchPop } from './ui/popup';
 import { leaveShell, pickShellFolder, pickShellTo, shellInput, shellKeys, shellRepo, shellWorktree, toggleShellAsk } from './ui/shell';
 import { initVoice, syncVoice, voiceCancel, voiceSubmit } from './ui/voice';
@@ -93,6 +94,7 @@ import { hideResPop, initResources, pickResMetric, pickResRange, redrawResources
 /** Closes the top layer, as Escape does: a popover or menu, the palette, a dialog, the Settings sheet, the find bar. */
 function closeLayer(): boolean {
   if (cmdk.open) { closePalette(); return true; }
+  if (colorPickOpen()) { escColorPick(); return true; }
   if (pop.el) { closePop(true); return true; }
   if (awayPopOpen()) { closeAwayPop(true); return true; }
   if (resPopOpen()) { hideResPop(true); return true; }
@@ -609,7 +611,6 @@ export async function act(el: HTMLElement, e: Event) {
     case 'away-hours': await setAwayHours(Number(el.dataset.v)); break;
     case 'away-rule': await setAwayRule(el.dataset.rule ?? '', el.dataset.v as AwayChoice); break;
     case 'away-seen': await awaySeen(); break;
-    case 'sleep-cancel': await setSleep(false); break;
     case 'away-dismiss': setAway(null); renderChatInspector(); break;
     case 'cmdk-open': openPalette(); break;
     case 'cmdk-close': closePalette(); break;
@@ -2076,9 +2077,7 @@ export function init() {
   });
   // The menu keeps the keyboard: arrows move between its items, Tab closes it (L14).
   $('#ctxmenu').addEventListener('keydown', (e) => {
-    const items = [...$('#ctxmenu').querySelectorAll<HTMLElement>('.menu-item')];
-    const at = items.indexOf(document.activeElement as HTMLElement);
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus(); }
+    if (menuKeys(e, $('#ctxmenu'))) e.stopPropagation();
     else if (e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); closeCtxMenu(true); }
   });
 

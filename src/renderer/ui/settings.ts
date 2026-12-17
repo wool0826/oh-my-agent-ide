@@ -20,7 +20,7 @@ import { MAX_WORKERS_MAX, MAX_WORKERS_MIN, WAIT_SLOT_MAX, clampMaxWorkers, clamp
 import { fitAll } from './fit';
 import { stripAll } from './strip';
 import { FONT_SIZE_MAX, FONT_SIZE_MIN, clampFontSize, fontStack, normalizeFontFamily } from '../../shared/font';
-import { closePop, installedFonts, markFont, openPop, Opt, pop, stepNum, whenPopClosed } from './controls';
+import { closePop, installedFonts, markFont, menuKeys, openPop, Opt, pop, stepNum, whenPopClosed } from './controls';
 import { $, applyStaticText, call, cap1, esc, holdWhileComposing, ide, isMac, meterLevel, markBad, modelLabel, Pane, pct, S, scrollQuietly, setCustomCache, shortPath, swapIn, sym, t, toast, ui, when } from './core';
 import { patchElement } from './patch';
 import { renderMemSync } from './memory';
@@ -628,6 +628,11 @@ function watchAccMenu(root: HTMLElement) {
       if (!ui.settingsShown || !ui.accMenu) return;
       ui.accMenu = null;
       openSettings();
+    });
+    // The keys of every menu (C4): arrows, Home and End move; Tab leaves and closes it.
+    menu.addEventListener('keydown', (e) => {
+      if (menuKeys(e, menu)) { e.stopPropagation(); return; }
+      if (e.key === 'Tab') { ui.accMenu = null; openSettings(); }
     });
     if (accMenuWas !== ui.accMenu) menu.querySelector<HTMLElement>('.menu-item')?.focus();
   } else if (accMenuWas && !ui.accRename && !ui.accRemove) {
