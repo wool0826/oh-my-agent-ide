@@ -53,6 +53,7 @@ export async function archive(m: WorkerManager, workerId: string): Promise<{ kep
   const held = (m.held.get(w.id)?.length ?? 0) + (m.shellNotes.get(w.id)?.length ?? 0);
   m.held.delete(w.id);
   m.shellNotes.delete(w.id);
+  m.followUpAsk.delete(w.id);
   if (held) store.log(w.id, 'event', t('log.archiveDroppedHeld', { n: held }));
   store.changed();
   return { kept };

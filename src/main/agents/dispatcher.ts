@@ -447,15 +447,16 @@ export function boardTools(d: Dispatcher) {
           return fail(`Could not create the task: ${(e as Error).message}`);
         }
       }),
-      tool('send_to_worker', 'Send further instructions to a running or idle Worker. It is also how you answer what a Worker asked you for. To get an answer from a Worker, use ask_worker instead.', {
+      tool('send_to_worker', 'Send further instructions to a running or idle Worker. It is also how you answer what a Worker asked you for. To get an answer from a Worker, use ask_worker instead. Instructions to a Worker whose last code task is over (PR merged or closed, or done with no PR) do not reopen it: if they bring new commits, the app opens a follow-up task linked to it, titled `title`. A PR still open is fixed in place.', {
         worker_id: z.string(),
         message: z.string(),
+        title: z.string().optional().describe('Short title for the follow-up task new commits would open; default: the first line of message'),
       }, async (a) => {
         try {
           const w = store.worker(a.worker_id);
           const no = w && d.mayWrite(w.id);
           if (no) return fail(no);
-          const how = await workers.send(a.worker_id, 'dispatcher', a.message);
+          const how = await workers.send(a.worker_id, 'dispatcher', a.message, false, a.title ?? null);
           d.wrote(a.worker_id);
           return ok(how === 'sent' ? 'Sent.' : heldNote(how, w!));
         } catch (e) {

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { t } from '../../i18n';
 import { loadSettings } from '../../settings';
@@ -19,7 +20,9 @@ import { isLocalRepo, localTaskLines } from '../../../shared/localRepo';
 import { SHELL_RESULT_TAG } from '../../../shared/shellRelay';
 import { waitsForSlot } from '../../../shared/slots';
 import { reopenNote, reopenSteps, stepView } from '../../../shared/steps';
-import { answerResumes, canReopen, setStatus } from '../../../shared/taskStatus';
+import { answerResumes, setStatus } from '../../../shared/taskStatus';
+import { followUpLine, followUpTask, followUpTitle, isCommit, isOver, lastWay } from '../../../shared/followUp';
+import { run } from '../../util';
 import type { ShellRelayLog, Task, Worker } from '../../../shared/types';
 import { skillsTaskLine } from '../../../shared/skills';
 import { skillsWhere } from '../../skills';
@@ -111,7 +114,7 @@ export function deliver(m: WorkerManager, w: Worker, s: WorkerSession, msgs: str
  * Instructions for a Worker. Says where the message is now: sent, or held for a slot or a usage limit. The user's
  * message reaches the Worker only, unless `forward`: then the Dispatcher hears it and the turn's end (T-0219).
  */
-export async function send(m: WorkerManager, workerId: string, from: 'user' | 'dispatcher', text: string, forward = false) {
+export async function send(m: WorkerManager, workerId: string, from: 'user' | 'dispatcher', text: string, forward = false, title: string | null = null) {
   const w = store.worker(workerId);
   if (!w) throw new Error(t('err.noWorker', { id: workerId }));
   if (w.status === 'archived') await m.unarchive(w);
@@ -135,7 +138,13 @@ export async function send(m: WorkerManager, workerId: string, from: 'user' | 'd
   // A Dispatcher follow-up that reopens the last task asks for progress steps as a task message does. A user's
   // message goes as written (decision 230).
   const reopens = from === 'dispatcher' && !text.startsWith(QUESTION_TAG) ? reopenable(m, w) : null;
-  const how = post(m, w, `${from === 'user' ? '[User message]' : '[Dispatcher]'} ${text}${reopens ? `\n\n${followUpStepsLine(reopens)}` : ''}`);
+  // Its last code task is over: commits this brings open a follow-up task (commitSeen, T-0426). The app's note says
+  // so, for the steps, the RESULT lines and the branch; also under the user's own words, which it does not change.
+  const over = !text.startsWith(QUESTION_TAG) ? overTask(m, w) : null;
+  if (over) m.followUpAsk.set(w.id, { parentId: over.id, title, text });
+  const base = over?.repo ? store.repo(over.repo)?.defaultBranch ?? 'main' : 'main';
+  const tail = reopens ? `\n\n${followUpStepsLine(reopens)}` : over ? `\n\n${followUpLine(over, base)}` : '';
+  const how = post(m, w, `${from === 'user' ? '[User message]' : '[Dispatcher]'} ${text}${tail}`);
   // With no task to report on, what the turn says goes back to the Dispatcher as an update.
   if (from === 'dispatcher' && how === 'sent' && !m.currentTask(w)) m.replyOwed.add(w.id);
   return how;
@@ -302,9 +311,72 @@ export function reopenLast(m: WorkerManager, w: Worker): Task | null {
   return last;
 }
 
-/** The Worker's last task, when a follow-up would reopen it (reopenLast). */
+/** The Worker's last task, when a follow-up would reopen it (reopenLast). A code task that is over is not (followUp.ts). */
 export function reopenable(m: WorkerManager, w: Worker): Task | null {
   if (m.currentTask(w)) return null;
   const last = lastTask(w, (id) => store.task(id));
-  return last && canReopen(last) ? last : null;
+  return last && lastWay(last) === 'reopen' ? last : null;
+}
+
+/** The Worker's last task, when it has no open one and that code task is over: new commits make a follow-up of it. */
+export function overTask(m: WorkerManager, w: Worker): Task | null {
+  if (m.currentTask(w)) return null;
+  const last = lastTask(w, (id) => store.task(id));
+  return last && isOver(last) ? last : null;
+}
+
+/** A Worker's tool call: a commit may open a follow-up (commitSeen), and an open follow-up's branch is read again. */
+export function toolSeen(m: WorkerManager, w: Worker, tool: string, summary: string) {
+  const cur = m.currentTask(w);
+  if (!cur) return commitSeen(m, w, tool, summary);
+  if (m.followUpBranch.has(cur.id)) readBranch(w, cur);
+}
+
+/**
+ * A Worker with no open task makes a commit after instructions about its last code task, which was over (T-0426):
+ * that is new work, so it gets a follow-up task of its own, linked to the old one, running from now with its own
+ * row, steps, PR and result card. A commit with no such instructions (a question's turn) opens nothing. The turn is
+ * already running, so the task takes it over without waiting for a slot, as a message to an idle Worker runs.
+ */
+export function commitSeen(m: WorkerManager, w: Worker, tool: string, summary: string) {
+  if (!isCommit(tool, summary)) return;
+  const parent = overTask(m, w);
+  const ask = m.followUpAsk.get(w.id);
+  if (!parent || ask?.parentId !== parent.id) return;
+  m.followUpAsk.delete(w.id);
+  const task = followUpTask(parent, { id: store.nextTaskId(), title: followUpTitle(ask.title, ask.text, parent.title), prompt: ask.text, now: nowIso() });
+  task.workerId = w.id;
+  store.data.tasks.push(task);
+  w.taskIds.push(task.id);
+  w.title = task.title;
+  // What the turn says now is this task's report, not a reply to pass on.
+  m.replyOwed.delete(w.id);
+  log.info(`follow-up ${task.id} of ${parent.id} (${w.id}): opened by a commit`);
+  store.handout(t('ev.followUpOpened', { id: w.id, task: task.id, title: task.title, parent: parent.id }), task.id);
+  store.log(w.id, 'event', t('log.followUpOpened', { task: task.id, parent: parent.id }), task.id);
+  store.pushUpdate(`${w.id} made new commits after ${parent.id} "${parent.title}" was over, so ${task.id} "${task.title}" was opened as its follow-up; its result comes as that task's.`);
+  store.changed();
+  // Read now and at each later tool call: the call that commits may switch the branch first (`git switch -c x && git commit`).
+  m.followUpBranch.add(task.id);
+  // Detached (a fake Worker, mid-rebase): the name a task's branch gets (queue.ts take), never the parent's merged one.
+  task.branch = branchNow(w.cwd) ?? `agent/${task.id.toLowerCase()}`;
+  readBranch(w, task);
+}
+
+/** The branch checked out now, read at once: a report in the same turn needs it to own its PR (pickTaskPr). A few ms. */
+function branchNow(cwd: string): string | null {
+  try {
+    const b = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd, encoding: 'utf8', timeout: 5000, windowsHide: true }).trim();
+    return b && b !== 'HEAD' ? b : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The branch checked out in the Worker's worktree becomes the task's. */
+function readBranch(w: Worker, task: Task) {
+  void run('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: w.cwd }).then((r) => {
+    const b = r.code === 0 ? r.stdout.trim() : '';
+    if (b && b !== 'HEAD' && b !== task.branch) { task.branch = b; store.changed(); }
+  }, () => undefined);
 }

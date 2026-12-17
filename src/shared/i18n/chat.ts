@@ -415,6 +415,7 @@ export const en = {
   // chat events
   'ev.workerCreated': 'Created {id}: {repo}, {model}',
   'ev.assigned': 'Gave "{title}" to {id}',
+  'ev.followUpOpened': '{id} opened {task} "{title}", a follow-up to {parent}',
   'scope.target': 'Target',
   'scope.change': 'Change',
   'scope.keep': 'Keep',
@@ -1002,6 +1003,7 @@ export const ko: Record<keyof typeof en, string> = {
 
   'ev.workerCreated': '{id}을 만들었어요. {repo}, {model}',
   'ev.assigned': '{id}에게 "{title}"을 맡겼어요',
+  'ev.followUpOpened': '{id}가 {parent}의 후속 작업 {task} "{title}"을 열었어요',
   'scope.target': '대상',
   'scope.change': '변경',
   'scope.keep': '유지',
