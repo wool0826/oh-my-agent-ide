@@ -27,7 +27,7 @@ import { restoreScreen, type Screen, type View, type WorkerFilter } from '../sha
 import { menuPlace } from '../shared/menu';
 import { addAuto, chatAll, cancelAddAuto, pickAutoField, addFiles, addMemo, editAuto, saveAuto, pasteFiles, askMemoDel, Box, checkAway, markSeen, olderChat, removeMemo, bindBranches, renderChat, renderChatInspector, renderChatTray, rootEl, renderChips, renderDispatcherStatus, tickDispatcher, saveSug, setAway, spendHtml, updateSendButton, visibleAutos, markDecision, decisionCard, tickDecisions, forgetChatTray } from './ui/chat';
 import { closeShortcuts, openShortcuts, shortcutsOpen } from './ui/shortcuts';
-import { bindQueueDrag, moveTask, queueKeys, queueMenuHtml } from './ui/queue';
+import { bindQueueDrag, moveTask, queueKeys, queueMenuHtml, startHeld } from './ui/queue';
 import { bindBoard, boardKeys, pickBoardCol, renderBoard } from './ui/board';
 import { openCardFiles, pickCardFile, trialFromCard } from './ui/botCard';
 import { applyTidy, rejectTidy, setNightly as setMemNightly, tidyMemory, checkClis, closeRun, cancelSecret, editSecret, refreshMcp, rerunTrigger, setMcpTool, openFolder as openBotFolder, pickFile, pickRun, pickTab, retryRead, rollback, saveSecret, secretKey, setSecretFrom, setRunFilter, showFailedRun, setRunView, toggleCompare, trialBot } from './ui/botTabs';
@@ -1140,6 +1140,7 @@ export async function act(el: HTMLElement, e: Event) {
     case 'board-col': pickBoardCol(el.dataset.v); break;
     case 'res-copy-request': copyRequest(id); break;
     case 'queue-move': { const v = el.dataset.v; if (v === 'next' || v === 'top' || v === 'pin') void moveTask(id, v); break; }
+    case 'queue-start': void startHeld(id); break;
     case 'queue-clear': ui.cancelAsk = { ids: [], all: true }; renderCancelDialog(); break;
     case 'cancel-dismiss': ui.cancelAsk = null; renderCancelDialog(); break;
     case 'cancel-ok': await confirmCancel(); break;

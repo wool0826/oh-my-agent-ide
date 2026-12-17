@@ -43,7 +43,7 @@ import { artifactCommentLine } from '../../shared/artifactComment';
 import { hasSpend } from '../../shared/spend';
 import { threadTarget, turnReplyTo } from '../../shared/thread';
 import { sharedMemoDigest } from '../../shared/memos';
-import { describeCancel, isQueued } from '../../shared/queue';
+import { describeCancel, isQueued, startHeldRefusal } from '../../shared/queue';
 import { firstMarks } from '../../shared/retro';
 import { slotsUsed, waitsForSlot } from '../../shared/slots';
 import { bundleName } from '../../shared/bundle';
@@ -155,7 +155,7 @@ function unassignedLines() {
   const xs = store.data.tasks.filter((x) => isQueued(x) && !x.workerId);
   if (!xs.length) return '';
   const off = accounts.allPaused();
-  const why = (x: Task) => x.status === 'blocked' ? `starts after ${x.afterTaskId}` : waitsForSlot(x) ? 'waits for a free Worker slot' : x.account ? `waits for its account ${accounts.labelOf(x.account)}` : off ? 'waits for an account to be switched on' : 'waits for a usage limit to reset';
+  const why = (x: Task) => x.held ? `held until the user starts it (start_task)${x.status === 'blocked' ? `, and after ${x.afterTaskId}` : ''}` : x.status === 'blocked' ? `starts after ${x.afterTaskId}` : waitsForSlot(x) ? 'waits for a free Worker slot' : x.account ? `waits for its account ${accounts.labelOf(x.account)}` : off ? 'waits for an account to be switched on' : 'waits for a usage limit to reset';
   return `\n\nWaiting for a Worker (one is picked when each can start; cancel_task works on them):\n${xs.map((x) => `- ${x.id} ${x.title}${x.repo ? ` (${x.repo})` : ''}: ${why(x)}`).join('\n')}`;
 }
 
@@ -192,6 +192,7 @@ function heldNote(how: 'slot' | 'limit', w: Worker) {
  */
 export function assignedEvent(task: Task, w: Worker | null, continuing: boolean) {
   if (!w) {
+    if (task.held) return task.status === 'blocked' ? t('ev.queuedHeldAfter', { title: task.title, dep: task.afterTaskId ?? '' }) : t('ev.queuedHeld', { title: task.title });
     if (task.status === 'blocked') return t('ev.queuedAfter', { title: task.title, dep: task.afterTaskId ?? '' });
     if (waitsForSlot(task)) return t('ev.queuedSlot', { title: task.title, n: slotsUsed(store.data.tasks), max: loadSettings().maxWorkers });
     return t('ev.queuedLimit', { title: task.title });
@@ -202,8 +203,10 @@ export function assignedEvent(task: Task, w: Worker | null, continuing: boolean)
 }
 
 /** Create a task and hand it to a Worker. Used by the Dispatcher tool and by UI buttons. */
-export async function createTask(a: { title: string; prompt: string; kind: 'code' | 'other'; bundle?: string; repo?: string; worker_id?: string; new_worker?: boolean; model?: 'opus' | 'fable'; model_id?: string; account?: string; compare?: Task['compare']; after_task_id?: string; effort?: Effort; plan_first?: boolean; rerun_of?: string; skills?: string[]; picked_skills?: string[]; bot_id?: string | null; role?: 'bot-builder' | null }) {
+export async function createTask(a: { title: string; prompt: string; kind: 'code' | 'other'; bundle?: string; repo?: string; worker_id?: string; new_worker?: boolean; model?: 'opus' | 'fable'; model_id?: string; account?: string; compare?: Task['compare']; after_task_id?: string; effort?: Effort; plan_first?: boolean; rerun_of?: string; skills?: string[]; picked_skills?: string[]; bot_id?: string | null; role?: 'bot-builder' | null; hold?: boolean }) {
   if (a.kind === 'code' && !a.repo) throw new Error('Code tasks need a repo. Check list_repos.');
+  // A held task takes no Worker until the user starts it (T-0400): one is picked then, as for any task that waited.
+  if (a.hold && (a.worker_id || a.new_worker)) throw new Error('hold cannot be combined with worker_id or new_worker: a held task gets its Worker when the user starts it. Leave them out (use after_task_id to follow a Worker\'s task).');
   if (a.repo && !store.repo(a.repo)) throw new Error(`Repository is not registered: ${a.repo}`);
   let after: string | null = null;
   if (a.after_task_id) {
@@ -276,6 +279,7 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
     workerId: null, status: 'queued', branch: null, prUrl: null, prState: null, summary: null, files: [],
     createdAt: nowIso(), updatedAt: nowIso(), startedAt: null, finishedAt: null, reviewSyncedAt: null, seenCommentIds: [],
     afterTaskId: after, mergedAt: null,
+    ...(a.hold ? { held: true } : {}),
     history: firstMarks('queued', nowIso()),
     effort: s.effortPerTask && a.effort ? a.effort : null,
     // A report-only task has nothing to plan: it changes nothing.
@@ -297,7 +301,7 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
   store.changed();
   // Not pinned and not able to start yet: it waits without a Worker, so none is held idle for it (T-0146).
   const pinned = !!a.worker_id || !!a.new_worker;
-  const how = lateBind({ pinned, after: !!after, slotFree: workers.slotFree(), accountFree: workers.accountFree(model, task.account) });
+  const how = lateBind({ pinned, after: !!after, slotFree: workers.slotFree(), accountFree: workers.accountFree(model, task.account), held: !!a.hold });
   if (how !== 'now') {
     task.model = model;
     workers.enqueue(task, how);
@@ -387,6 +391,7 @@ export function boardTools(d: Dispatcher) {
         model_id: z.string().optional().describe('An exact model id from list_accounts (e.g. claude-opus-5-5, or an Ollama model such as qwen3-coder:30b), when the user names a model or version ("opus 5.5", "qwen on Ollama"). Wins over model.'),
         account: z.string().optional().describe('Only when the user names an account: its label from list_accounts (case does not matter). The task then runs only on that account: an idle Worker is reused only if its session is on it, else a new Worker starts there; while that account is off or at its limit the task waits in the queue for it and never moves to another account. An unknown account or one whose provider cannot run the model fails the call.'),
         after_task_id: z.string().optional().describe('Start only after this task\'s PR is merged (e.g. a follow-up that needs the merged change)'),
+        hold: z.boolean().optional().describe('Queue it held: it takes no Worker or slot and nothing starts it until the user starts it from the queue or tells you to (start_task). Only when the user says to queue it for later, on their go ("queue it, I\'ll say when", "don\'t start yet"). With after_task_id it starts once both happened: released and that PR merged. Not with worker_id or new_worker.'),
         bundle: z.string().optional().describe('When one request needs changes in several repositories, create one task per repository and give them all the same short bundle name (e.g. "rename billing API"). The user then sees them together and merges their PRs in the order you created them, so create the task whose PR must merge first (the library, the API) before the ones that depend on it. Tell each Worker in its prompt what the other repositories\' tasks change. Omit for a task on its own.'),
         effort: z.enum(EFFORTS as [Effort, ...Effort[]]).optional().describe('Reasoning effort for this task. Omit for the default. medium for mechanical work (resolving conflicts, renames, small or CI fixes), low for trivial edits or lookups, xhigh or max for hard debugging, tricky concurrency, or design.'),
         plan_first: z.boolean().optional().describe('The Worker investigates read-only and proposes a plan; the user approves it in the decision inbox before any change, and the same Worker then carries it out. Use when the user asks to see a plan first, or the change is large, risky, or ambiguous. Write the prompt for the whole job, not "plan only".'),
@@ -403,7 +408,9 @@ export function boardTools(d: Dispatcher) {
           const { task, worker: w, reused } = await createTask({ ...args, picked_skills: userPicks(args.picked_skills, a.skills, d.userSkills), bot_id: owner.bot });
           d.acted();
           store.handout(assignedEvent(task, w, !!a.worker_id || !!reused), task.id);
-          const wait = waitsForSlot(task)
+          const wait = task.held
+            ? ` It is held: nothing starts it until the user starts it from the queue or tells you to (start_task)${task.status === 'blocked' ? `, and ${task.afterTaskId}'s PR is merged` : ''}.`
+            : waitsForSlot(task)
             ? ` All ${loadSettings().maxWorkers} Worker slots are in use; it waits in the queue and starts by itself when one frees up.`
             : task.status === 'queued' && task.account ? pinWaitNote(task)
             : task.status === 'queued' ? (accounts.wait(providerOf(task.model ?? loadSettings().workerModel, cachedModels().models))?.kind === 'off' || accounts.allPaused()
@@ -481,6 +488,22 @@ export function boardTools(d: Dispatcher) {
       tool('clear_queue', 'Cancel every queued or blocked task, as cancel_task does for each. Use it when the user asks to clear, reset or empty the queue. Running work is not affected.', {}, async () => {
         const rs = await workers.clearQueue('dispatcher');
         return ok(rs.length ? rs.map(describeCancel).join('\n') : 'The queue was already empty.');
+      }),
+      tool('start_task', 'Release held tasks (created with hold) when the user says to start them: each then waits for a free Worker slot as usual, or, with after_task_id still unmerged, for that merge. Only on the user\'s word: in a turn the user did not start (Worker news, with the user away or not) it is refused unless user_said quotes what the user told you earlier.', {
+        task_id: z.string().optional().describe('The held task to start'),
+        all: z.boolean().optional().describe('Start every held task, when the user says to start them all'),
+        user_said: z.string().optional().describe('Only in a turn the user did not start: the user\'s earlier words telling you to start it (e.g. "start T-0012 once T-0011 merges")'),
+      }, async (a) => {
+        if (!a.task_id && !a.all) return fail('Name a held task in task_id, or pass all: true.');
+        const no = startHeldRefusal(d.autoTurn(), a.user_said, !!store.data.away?.on, store.data.chat.filter((c) => c.kind === 'user').map((c) => c.text));
+        if (no) return fail(no);
+        const go = workers.startHeld(a.all ? 'all' : [a.task_id!], 'dispatcher');
+        if (!go.length) {
+          const x = a.task_id ? store.task(a.task_id) : null;
+          return fail(a.all ? 'No task is held.' : !x ? `No such task: ${a.task_id}` : `${x.id} is not held (${x.status}${isQueued(x) ? ', it starts by itself' : ''}).`);
+        }
+        d.acted();
+        return ok(go.map((x) => `${x.id} "${x.title}" ${x.status === 'blocked' ? `released; it still waits for ${x.afterTaskId}'s PR to merge` : x.status === 'running' ? `started on ${x.workerId}` : 'released; it starts as soon as a Worker slot and an account are free, and you are told on which Worker'}.`).join('\n'));
       }),
       tool('request_decision', 'Put something the user must decide into the decision inbox. The answer arrives later as a "[Decision answer]" message.', {
         question: z.string().describe(`The question as a short title in ${langName()}, at most ${BRIEF_MAX} characters.`),
@@ -643,10 +666,10 @@ export function systemPrompt(codex = false) {
     '5. Put anything the user must decide into the decision inbox with request_decision: a short question, and what, why, risk and outcome as one-line phrases the card shows as they are; the long background goes in context. When you recommend an option, name it in recommended (the card puts it first and marks it), not in its label. Put the mock-ups, reports or documents to look at in refs, with option when each option has its own. Ask back in chat only when you cannot understand the request.',
     '6. Save lasting preferences, principles and repository traits the user states with remember. Do not save what holds only for today, for one task, or until something happens (an instruction for this session, a mode switched on for now): follow it without saving it. When the user withdraws or changes a saved rule, or a saved instruction has ended, take it out with forget or replace it with remember\'s replaces; never save a note that a rule was withdrawn. Use recall when you need a basis for a judgment, and search_history to find what was said or done in past conversations (dated excerpts, not current facts).',
     `7. ${loadSettings().effortPerTask ? `Effort on create_task: omit it for ordinary work (the default is ${loadSettings().workerEffort}). Set medium for mechanical work (resolving conflicts, renames, small fixes, CI fixes, routine follow-ups) and low for trivial edits or lookups; set xhigh or max only for design, hard debugging or tricky concurrency.` : 'Do not set effort on create_task; the user fixed it in settings. When the user asks for an effort, say it follows that setting.'}`,
-    '8. When work depends on a change that is still in an open PR, create it with after_task_id so it starts automatically after the merge. Use plan_first when the user wants to review the approach first (for example plan first or show me the plan) or a code change is large, risky or open to several designs; small, clear changes do not need it.',
+    '8. When work depends on a change that is still in an open PR, create it with after_task_id so it starts automatically after the merge. When the user says to queue work for later and start it on their go ("queue it, I will tell you when", "do not start yet"), create it with hold: it waits in the queue held and only start_task (on the word of the user) or the start button of the user releases it; never release held tasks by yourself, also not while the user is away, unless the user told you to. Use plan_first when the user wants to review the approach first (for example plan first or show me the plan) or a code change is large, risky or open to several designs; small, clear changes do not need it.',
     '9. If the message ends with "[Attached files]", pass those absolute paths to the Worker in the task prompt. You may Read them to decide routing. A "[Mentioned]" list names the repositories, files, PRs, tasks or Workers the user pointed at: use them to route and pass them on in the task prompt.',
     '10. Keep replies short: one or two sentences on what you gave to whom. Avoid lists and headings.',
-    '11. To cancel work that has not started or is paused (queued or blocked), use cancel_task; when the user asks to clear or reset the queue, use clear_queue. If a branch was kept because it holds work, tell the user where it is. Running work is stopped with stop_worker instead.',
+    '11. To cancel work that has not started or is paused (queued or blocked), use cancel_task; when the user asks to clear or reset the queue, use clear_queue. Held tasks are cancelled the same way. If a branch was kept because it holds work, tell the user where it is. Running work is stopped with stop_worker instead.',
     '12. Only a set number of Workers run at once (Settings). A task queued for a free Worker slot starts by itself, the longest waiting first, when a running one finishes; do not cancel or re-create it for that. The user can switch an account off in Settings (list_workers lists them): nothing new starts on it, and work running on it moves to another account that is on and goes on there (with none on, it waits until one is switched on). A task pinned to an account (account on create_task) never moves: it waits for that account. With every account off, tasks wait in the queue until the user switches one on; do not promise capacity or a start time for accounts that are off.',
     '13. To learn something from a Worker, look with read_worker first (its status and what it said last). If the answer is not there, ask with ask_worker: the Worker answers from its own context without stopping its work, and no task is opened for it. The answer does not come in the same turn, so say in one line that you asked and end your turn. Do not ask again while a question is unanswered, and do not create a task just to get an answer.',
     '14. A Worker may ask you for something or report that it is blocked; you see it in "[Worker updates]". A task that stopped for you stays open and keeps its Worker slot until that Worker hears from you, so always finish with send_to_worker: the answer, or what you did about it (the task you created with create_task, what the user decided). If only the user can decide, ask with request_decision first and write to the Worker when the answer comes; do not write to it just to say it should wait.',
@@ -985,6 +1008,11 @@ class Dispatcher {
     this.auto = true;
     this.autoActed = false;
     this.deliver(s, [AUTO_NOTE]);
+  }
+
+  /** The turn in progress started by itself (Worker news), not from the user: held tasks start then only on quoted user words (T-0400). */
+  autoTurn(): boolean {
+    return this.auto;
   }
 
   /**

@@ -463,7 +463,8 @@ export class WorkerManager {
   restore(workerId: string, ref: string) { return results.restore(this, workerId, ref); }
   diff(workerId: string) { return results.diff(this, workerId); }
   assign(task: Task, workerId: string | null, model: string): Promise<Worker> { return queue.assign(this, task, workerId, model); }
-  enqueue(task: Task, how: 'blocked' | 'slot' | 'limit') { return queue.enqueue(this, task, how); }
+  enqueue(task: Task, how: 'blocked' | 'slot' | 'limit' | 'held') { return queue.enqueue(this, task, how); }
+  startHeld(ids: string[] | 'all', by: 'user' | 'dispatcher') { return queue.startHeld(this, ids, by); }
   unassigned(task: Task, msg: string) { return queue.unassigned(this, task, msg); }
   slotFree() { return queue.slotFree(this); }
   accountFree(model: string, account?: string | null) { return queue.accountFree(model, account); }

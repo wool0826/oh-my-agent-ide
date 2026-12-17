@@ -14,7 +14,7 @@ import { WORKER_TASK_COMPACT } from '../../../shared/context';
 import { providerOf } from '../../../shared/models';
 import { isLocalRepo } from '../../../shared/localRepo';
 import { branchPrOwned } from '../../../shared/prOwner';
-import { afterDependency, branchPrDue, cancelWhy, describeCancel, isQueued, moveQueued, pickBranchPr, stillToTake, type QueueMove } from '../../../shared/queue';
+import { afterDependency, branchPrDue, cancelWhy, describeCancel, heldToStart, isQueued, moveQueued, pickBranchPr, stillToTake, type QueueMove } from '../../../shared/queue';
 import { describePick, rerunWorker, startWorker } from '../../../shared/routing';
 import { busyElsewhere, canStart, queueOrder, slotsUsed, waitStep, waitsForLimit, waitsForSlot } from '../../../shared/slots';
 import { isStalled } from '../../../shared/stall';
@@ -80,9 +80,9 @@ function take(m: WorkerManager, w: Worker, task: Task, late: boolean) {
  * A new task that cannot start yet waits without a Worker (shared/routing.ts lateBind): for its dependency (blocked),
  * a free slot or a free account. startLate gives it one when it can start.
  */
-export function enqueue(m: WorkerManager, task: Task, how: 'blocked' | 'slot' | 'limit') {
+export function enqueue(m: WorkerManager, task: Task, how: 'blocked' | 'slot' | 'limit' | 'held') {
   task.status = how === 'blocked' ? 'blocked' : 'queued';
-  task.queueReason = how === 'blocked' ? null : how;
+  task.queueReason = how === 'blocked' || how === 'held' ? null : how;
   task.updatedAt = nowIso();
   store.changed();
   // It may have ended meanwhile.
@@ -95,7 +95,8 @@ export function enqueue(m: WorkerManager, task: Task, how: 'blocked' | 'slot' | 
  * a free slot or account it waits on, still unassigned.
  */
 export function startLate(m: WorkerManager, task: Task, dep: Task | null = null) {
-  if (task.workerId || m.binding.has(task.id)) return;
+  // Held (T-0400): only the user's go starts it (startHeld).
+  if (task.workerId || m.binding.has(task.id) || task.held) return;
   // A chained task that then waited for a slot or a limit still prefers the Worker of its dependency.
   dep ??= task.afterTaskId ? store.task(task.afterTaskId) ?? null : null;
   const model = task.model ?? loadSettings().workerModel;
@@ -235,6 +236,14 @@ export function settleBlocked(m: WorkerManager, dep: Task, how: 'start' | 'cance
   if (how === 'cancel') return cancelBlocked(m, dep, waiting);
   const merged = dep.prState === 'MERGED';
   for (const task of waiting) {
+    // Held as well (T-0400): the merge is one of its two conditions; it waits on, held, for the user's go.
+    if (task.held) {
+      task.status = 'queued';
+      task.queueReason = null;
+      task.updatedAt = nowIso();
+      store.pushUpdate(`${task.id} "${task.title}" waited for ${dep.id}, which ${merged ? 'was merged' : 'finished without a PR'}; it stays held until the user starts it.`);
+      continue;
+    }
     if (!task.workerId) {
       if (!merged && !slotFree(m)) store.pushUpdate(`${task.id} "${task.title}" waited for ${dep.id}, which finished without a PR; it now waits for a free Worker slot.`);
       startLate(m, task, dep);
@@ -498,6 +507,26 @@ export function moveInQueue(id: string, move: QueueMove): boolean {
   }
   store.changed();
   return true;
+}
+
+/**
+ * The user's go for held tasks (T-0400), the named ones or all: each joins the line for a slot at the back, as a task
+ * queued now, or, with after_task_id still unmerged, waits for that merge as any blocked task. Returns the released ones.
+ */
+export function startHeld(m: WorkerManager, ids: string[] | 'all', by: 'user' | 'dispatcher'): Task[] {
+  const go = heldToStart(store.data.tasks, ids);
+  if (!go.length) return go;
+  for (const task of go) {
+    task.held = false;
+    task.updatedAt = nowIso();
+    if (task.status === 'queued') task.queueReason = 'slot';
+  }
+  store.changed();
+  if (by === 'user') store.pushUpdate(`The user started held task(s): ${go.map((x) => `${x.id} "${x.title}"${x.status === 'blocked' ? ` (still waits for ${x.afterTaskId})` : ''}`).join('; ')}.`);
+  // Blocked ones whose dependency already ended start or are cancelled now; the rest take free slots in queue order.
+  settleAllBlocked(m);
+  m.fillSlots();
+  return go;
 }
 
 /**
