@@ -538,3 +538,16 @@ flow('no icon in a button grows past 24px on any view or right sidebar tab (T-04
   }
   assert.deepEqual(Object.fromEntries(Object.entries(seen).filter(([, l]) => l.length)), {});
 });
+
+flow('every sidebar section keeps 10px under its heading and 20px before the next one (T-0419)', { repos: ['demo'] }, async (app) => {
+  await app.say('@fake task - Write the release notes\n@@fake result Wrote the release notes.');
+  await app.until("window.ide.call('state').then((s) => s.tasks.some((x) => x.status === 'done'))", 'the task done');
+  await app.say('@fake task - Keep going\n@@fake steps Find | Fix\n@@fake step 1\n@@fake silent');
+  await app.until("[...document.querySelectorAll('#side .side-sec')].filter((s) => s.getClientRects().length && s.querySelector('h4 + *')).length >= 2", 'Running and History with rows');
+  const m = await app.evaluate(`const secs = [...document.querySelectorAll('#side .side-sec')].filter((s) => s.getClientRects().length);
+    const head = secs.filter((s) => s.querySelector('h4 + *')).map((s) => { const h = s.querySelector('h4'); return s.dataset.sec + ' ' + Math.round(h.nextElementSibling.getBoundingClientRect().top - h.getBoundingClientRect().top - h.getBoundingClientRect().height + parseFloat(getComputedStyle(h).paddingBottom)); });
+    const between = secs.slice(1).map((s, i) => Math.round(s.getBoundingClientRect().top - secs[i].getBoundingClientRect().bottom));
+    return { head, between };`);
+  for (const x of m.head) assert.equal(x.split(' ')[1], '10', 'heading text to first card: ' + x);
+  for (const x of m.between) assert.equal(x, 20, 'section to next heading');
+});
