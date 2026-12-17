@@ -17,11 +17,6 @@ export function iconBtnCls(place: CtlPlace = 'row', ghost?: boolean): string {
   return ['btn btn-icon', size === 'lg' ? 'btn-lg' : size === 'mark' ? 'btn-mark' : '', quiet ? 'btn-ghost' : ''].filter(Boolean).join(' ');
 }
 
-/** The classes of a text button at `place`: a row's is the compact one, Settings' and a dialog foot's (set) the large one. */
-export function textBtnCls(place: CtlPlace = 'row'): string {
-  return place === 'row' ? 'btn btn-sm' : CTL_SIZE[place] === 'lg' ? 'btn btn-lg' : 'btn';
-}
-
 /** The class a dropdown trigger adds at `place`: the compact one in a row or popup, none in Settings' own lines. */
 export function ddCls(place: CtlPlace = 'set'): string {
   return place === 'row' || place === 'pop' ? 'dd-sm' : '';
