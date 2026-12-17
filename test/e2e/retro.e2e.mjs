@@ -51,7 +51,7 @@ flow('the Summary tab looks back: time and permissions per task, and the week ac
   assert.equal(await app.evaluate(`document.querySelector('${CARD} .sum-perms summary').innerText.trim()`), 'Permissions · 2');
   assert.deepEqual(await app.evaluate(`[...document.querySelectorAll('${CARD} .perm-list .prow .pill')].map((p) => p.textContent.trim())`), ['By task rule', 'Allowed for task']);
   assert.ok(await app.evaluate(`[...document.querySelectorAll('${SUM} .sum-fact small')].some((x) => x.innerText === 'Permissions')`));
-  assert.equal(await app.evaluate(`document.querySelector('#sum-scope [aria-pressed="true"]').innerText`), first.workerId);
+  assert.equal(await app.evaluate(`document.querySelector('#sum-scope [aria-checked="true"]').innerText`), first.workerId);
 
   // The week: every Worker's tasks with their time lines, and the decisions with a filter.
   await app.click('#sum-scope [data-v="week"]');

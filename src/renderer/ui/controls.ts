@@ -1,7 +1,7 @@
 // Controls built by hand: the popover list and the font picker.
 /* eslint-disable @typescript-eslint/no-explicit-any -- queryLocalFonts is not in the DOM types yet. */
 import { FONT_SUGGESTIONS, normalizeFontFamily } from '../../shared/font';
-import { listStep } from '../../shared/listStep';
+import { rovingIndex } from '../../shared/roving';
 import { esc, markBad, t } from './core';
 import { setTip } from './tip';
 import { MENU_SEP, mrow, watchPop } from './popup';
@@ -124,10 +124,10 @@ export function markFont(input: HTMLInputElement) {
   setTip(input, bad ? t('set.fontMissing') : '');
 }
 
-/** Arrow keys, Home and End over a menu's rows (shared/listStep.ts): the same in every menu and popover list (C4). */
+/** Arrow keys, Home and End over a menu's rows (shared/roving.ts: round at the ends): the same in every menu and popover list (C4, C5). */
 export function menuKeys(e: KeyboardEvent, root: HTMLElement) {
   const items = [...root.querySelectorAll<HTMLElement>('.menu-item:not(:disabled)')];
-  const n = listStep(items.indexOf(document.activeElement as HTMLElement), e.key, items.length);
+  const n = rovingIndex(items.indexOf(document.activeElement as HTMLElement), e.key, items.length, true);
   if (n === null) return false;
   e.preventDefault();
   items[n]!.focus();

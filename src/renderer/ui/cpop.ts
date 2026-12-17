@@ -2,7 +2,7 @@
 // keys, and the row chosen is marked with aria-activedescendant. Up on an empty composer opens the prompt history.
 import { filterSent, historyKey, historyRows, historyStep, matchParts, opensHistory, sentAge, type MatchPart, type SentPrompt } from '../../shared/quickInput';
 import type { Key } from '../../shared/i18n';
-import { listStep } from '../../shared/listStep';
+import { rovingIndex } from '../../shared/roving';
 import { $, call, esc, sym, t, ui } from './core';
 import type { Box } from './chat';
 
@@ -160,7 +160,7 @@ export function cpopKeys(e: KeyboardEvent, box: Box): boolean {
       const next = historyStep(n, o.at, e.key === 'ArrowUp' ? 'up' : 'down');
       if (next < 0) { closeCpop(box); return true; }
       o.at = next;
-    } else o.at = listStep(o.at, e.key, n, false) ?? o.at;
+    } else o.at = rovingIndex(o.at, e.key, n, true) ?? o.at;
     draw(box);
     return true;
   }

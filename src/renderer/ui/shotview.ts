@@ -96,7 +96,7 @@ export function fileChips(files: string[], key?: string) {
 function setHtml(key: string, i: number, set: ShotSet) {
   const pick = pickOf(key, set);
   const v = setView(set, pick);
-  const sw = AXES.filter((a) => set.axes[a]).map((a) => `<span class="seg" role="group" aria-label="${esc(t(AXIS_KEY[a]))}">${set.axes[a]!.map((val) => `<button type="button" data-action="shot-axis" data-key="${esc(key)}" data-i="${i}" data-axis="${a}" data-v="${val}" aria-pressed="${pick[a] === val}">${t(VALUE_KEY[val])}</button>`).join('')}</span>`);
+  const sw = AXES.filter((a) => set.axes[a]).map((a) => `<span class="seg" role="radiogroup" aria-label="${esc(t(AXIS_KEY[a]))}">${set.axes[a]!.map((val) => `<button type="button" data-action="shot-axis" data-key="${esc(key)}" data-i="${i}" data-axis="${a}" data-v="${val}" role="radio" aria-checked="${pick[a] === val}" tabindex="${pick[a] === val ? 0 : -1}">${t(VALUE_KEY[val])}</button>`).join('')}</span>`);
   // The count is of the shots behind the switches; the others are all in sight.
   const n = set.shots.length - v.extras.length;
   const count = v.hidden ? `<span class="gap"></span><span class="shot-n" data-tip="${esc(t('shot.count', { n }))}">${sym('s-image')}${n}</span>` : '';
@@ -236,7 +236,7 @@ function dlgAxis(axis: string, v: string) {
 
 function renderShot() {
   const { shot: x, set, opt } = items[at];
-  const seg = (axis: ShotAxis | 'role', vals: string[], on: string | null) => `<span class="seg" role="group" aria-label="${esc(t(AXIS_KEY[axis]))}">${vals.map((val) => `<button type="button" data-action="shot-axis" data-axis="${axis}" data-v="${val}" aria-pressed="${on === val}">${t(VALUE_KEY[val])}</button>`).join('')}</span>`;
+  const seg = (axis: ShotAxis | 'role', vals: string[], on: string | null) => `<span class="seg" role="radiogroup" aria-label="${esc(t(AXIS_KEY[axis]))}">${vals.map((val) => `<button type="button" data-action="shot-axis" data-axis="${axis}" data-v="${val}" role="radio" aria-checked="${on === val}" tabindex="${on === val ? 0 : -1}">${t(VALUE_KEY[val])}</button>`).join('')}</span>`;
   const segs = [set.roles.length > 1 ? seg('role', set.roles, x.role) : '', ...AXES.map((a) => (set.axes[a] ? seg(a, set.axes[a]!, x[a]) : ''))].join('');
   const strip = items.length > 1
     ? `<div class="shot-strip">${items.map((s, i) => `<button type="button" data-action="shot-pick" data-i="${i}" aria-pressed="${i === at}" aria-label="${esc(s.opt?.option ?? label(s.shot))}" data-tip="${esc(s.opt?.option ?? label(s.shot))}"><img src="${esc(shotUrl(s.shot.path))}" alt="" loading="lazy" draggable="false"></button>`).join('')}</div>`
