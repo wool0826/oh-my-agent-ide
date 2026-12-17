@@ -4,7 +4,7 @@
 // prefers-reduced-motion.
 import { TRAY_MIN, trayDrag, trayGap, trayKey, trayMax, traySizeOf, trayPhase, type TrayPhase, type TraySize } from '../../shared/decisionTray';
 import { endTop, following } from '../../shared/trayRoom';
-import { esc, scrollQuietly, sym, t, threadView } from './core';
+import { $, esc, placeToasts, scrollQuietly, sym, t, threadView } from './core';
 
 const phases = new WeakMap<HTMLElement, TrayPhase>();
 const timers = new WeakMap<HTMLElement, number>();
@@ -222,6 +222,7 @@ export function floatTray(form: HTMLElement) {
     const at = Math.round(trayHeight(form, tray));
     const h = `${Math.round(form.offsetHeight)}px`;
     host.style.setProperty('--tray-at', `${at}px`);
+    if ($('#toasts').childElementCount) placeToasts();
     if (at === room && h === composer) return;
     room = at;
     composer = h;

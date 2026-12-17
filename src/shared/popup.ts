@@ -81,3 +81,16 @@ export const TOAST_ACTION_MS = 6000;
 export function toastLife(err: boolean, action: boolean): number {
   return err ? 0 : action ? TOAST_ACTION_MS : TOAST_MS;
 }
+
+/** A box on the screen: its top edge and its left and right sides. */
+export type Span = { top: number; left: number; right: number };
+
+/**
+ * Where the toasts stand (T-0396, audit L7): `gap` above the composer in sight, or above the decisions tray over it
+ * when that is open, centred on the composer's column; null without a composer in sight (the stylesheet's place).
+ */
+export function toastSpot(winH: number, composer: Span | null, tray: Span | null, gap: number): { bottom: number; left: number } | null {
+  if (!composer) return null;
+  const top = Math.min(composer.top, tray?.top ?? Infinity);
+  return { bottom: Math.round(winH - top + gap), left: Math.round((composer.left + composer.right) / 2) };
+}
