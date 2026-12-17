@@ -9,7 +9,7 @@
      window gets the kept ring (`res:history`) once and each new reading after it.
    - The chip, the popover and the Monitor view share `ui/resources.ts`: each value is marked `data-r="<key>"` and a
      reading only writes those values. Markup is redrawn only when the list of groups, the range, the metric or an
-     opened group changes.
+     opened group changes, and then through `patchInto` (T-0395), so what stays keeps its element and focus.
    - Rejected: two separate implementations for the popover and the view; putting readings in the app state.
 2. **CPU % is of the whole computer (every core is 100%), as Task Manager shows it.** A group's CPU is its processes'
    CPU time growth over the time passed on every core.

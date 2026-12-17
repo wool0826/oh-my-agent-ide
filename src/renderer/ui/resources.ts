@@ -2,7 +2,7 @@
 // readings (main/resources.ts sends each on `res-sample`) and one set of parts: every place that shows a value marks
 // it with `data-r="<key>"`, and each reading only writes those values (`fill`), so nothing is drawn again and nothing
 // flickers. A place's markup is drawn anew only when what it lists changes (the groups, a group opened).
-import { $, S, esc, ic, ide, sym, t, ui, worker, workerTask } from './core';
+import { $, S, esc, ic, ide, patchInto, sym, t, ui, worker, workerTask } from './core';
 import { hovIn, hovOut } from './tip';
 import { ubtn, watchPop } from './popup';
 import { dropPlace } from '../../shared/tip';
@@ -195,15 +195,10 @@ function popHtml(s: ResSample): string {
 function drawPop() {
   const el = $('#res-pop');
   const s = R.last?.sample;
-  if (!s) { el.innerHTML = `<section class="ua bare"><p>${esc(t('res.wait'))}</p></section>`; R.popKey = ''; return; }
+  if (!s) { patchInto(el, `<section class="ua bare"><p>${esc(t('res.wait'))}</p></section>`); R.popKey = ''; return; }
   const key = `${groupsKey(s)}|${S?.settings.language}`;
-  if (key !== R.popKey) {
-    // A row that had the focus has it again in the new list.
-    const had = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('#res-pop [data-id], #res-pop [data-action]');
-    el.innerHTML = popHtml(s);
-    R.popKey = key;
-    if (had) el.querySelector<HTMLElement>(had.dataset.id ? `[data-id="${CSS.escape(had.dataset.id)}"]` : `[data-action="${had.dataset.action}"]`)?.focus({ preventScroll: true });
-  }
+  // Patched (ui/patch.ts, T-0395): rows that stay keep their elements, their focus and their hover.
+  if (key !== R.popKey) { patchInto(el, popHtml(s)); R.popKey = key; }
   fill(el, values());
 }
 
@@ -285,9 +280,9 @@ function fillKids(root: HTMLElement) {
   for (const body of root.querySelectorAll<HTMLElement>('tbody.mgrp')) {
     const id = body.dataset.id ?? '';
     const rows = R.open.has(id) ? (procs[id] ?? []).map((p) => `<tr class="mk"><td></td><td><span class="kn">${esc(p.n > 1 ? `${p.name} × ${p.n}` : p.name)}</span></td><td class="num">${esc(pctText(p.cpu))}</td><td class="num">${esc(bytesText(p.mem))}</td><td class="num">${p.n}</td><td></td><td></td></tr>`).join('') : '';
-    const key = rows;
-    if (body.dataset.kids === key) continue;
-    body.dataset.kids = key;
+    const n = R.open.has(id) ? (procs[id] ?? []).length : 0;
+    if (body.dataset.kids === rows && body.querySelectorAll('tr.mk').length === n) continue;
+    body.dataset.kids = rows;
     body.querySelectorAll('tr.mk').forEach((r) => r.remove());
     if (rows) body.insertAdjacentHTML('beforeend', rows);
   }
@@ -299,21 +294,13 @@ export function renderMonitor(force = false) {
   const root = $('#mon-main');
   const s = R.last?.sample;
   if (!s) {
-    if (!root.querySelector('.mon-wait')) root.innerHTML = `<div class="vhead"><b role="heading" aria-level="1">${esc(t('nav.monitor'))}</b></div><div class="mon-wait empty" role="status">${esc(t('res.wait'))}</div>`;
+    if (!root.querySelector('.mon-wait')) patchInto(root, `<div class="vhead"><b role="heading" aria-level="1">${esc(t('nav.monitor'))}</b></div><div class="mon-wait empty" role="status">${esc(t('res.wait'))}</div>`);
     R.monKey = '';
     return;
   }
   const key = `${groupsKey(s)}|${R.range}|${R.metric}|${[...R.open].join()}|${!!R.last?.disk}|${S?.settings.language}`;
-  if (force || key !== R.monKey) {
-    const had = document.activeElement instanceof HTMLElement && root.contains(document.activeElement) ? document.activeElement : null;
-    const sel = had?.dataset.action ? `[data-action="${had.dataset.action}"]${had.dataset.id ? `[data-id="${CSS.escape(had.dataset.id)}"]` : ''}${had.dataset.v ? `[data-v="${had.dataset.v}"]` : ''}` : '';
-    const scroll = root.querySelector('.mon')?.scrollTop ?? 0;
-    root.innerHTML = monHtml(s);
-    R.monKey = key;
-    const box = root.querySelector('.mon');
-    if (box) box.scrollTop = scroll;
-    if (sel) root.querySelector<HTMLElement>(sel)?.focus({ preventScroll: true });
-  }
+  // Patched (ui/patch.ts, T-0395): what stays keeps its element, its focus and the list's scroll.
+  if (force || key !== R.monKey) { patchInto(root, monHtml(s)); R.monKey = key; }
   fill(root, values());
   fillKids(root);
 }
