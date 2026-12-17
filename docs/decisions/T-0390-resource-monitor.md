@@ -38,7 +38,10 @@
      is the Monitor's way in, always on the strip.
    - Rejected: a Stop button in the table (stopping a Worker stays where it is today); the mock-up's interval chip in
      the popover foot (the interval follows what is shown).
-7. **The chip steps aside only when even the view tabs' icons would not fit beside it (follows T-0396).**
-   - `viewTips` measures the tabs with names, then with icons; still too wide, the chip takes `.squeezed`.
+7. **The chip gives way first when the strip is short (follows T-0396).**
+   - CSS only: `flex-shrink` far above the view tabs', `min-width: 0`, the content aligned right and clipped, so the
+     trend is cut from the left while the figure stays, and the tabs keep their names (or icons) in sight.
+   - Rejected: measuring in `viewTips` and hiding the chip (`.squeezed`): on CI's Windows runners it stayed hidden
+     after the window grew again, and it hid the whole chip where a narrower one fits.
 8. **Fake agents read fixed values (`fakeSample`), the same on every run, so the screens' pictures hold still.**
    `e2e:resNext` takes the next one; `e2e:resReal` takes one real reading of the computer.

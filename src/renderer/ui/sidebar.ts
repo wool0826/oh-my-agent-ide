@@ -834,15 +834,11 @@ export function viewTips() {
   fitQueued = true;
   requestAnimationFrame(() => {
     fitQueued = false;
-    // The resource chip (T-0390) steps aside only when even the icons do not fit beside it.
-    const chip = document.getElementById('res-btn');
-    chip?.classList.remove('squeezed');
     views.classList.remove('icons');
     const tabs = [...views.querySelectorAll<HTMLElement>(':scope > button')];
-    const measure = () => tabs.map((b) => { const r = b.getBoundingClientRect(); return { top: r.top, right: r.right }; });
-    const icons = tabIcons(window.matchMedia('(max-width: 900px)').matches, views.getBoundingClientRect().right, measure());
+    const boxes = tabs.map((b) => { const r = b.getBoundingClientRect(); return { top: r.top, right: r.right }; });
+    const icons = tabIcons(window.matchMedia('(max-width: 900px)').matches, views.getBoundingClientRect().right, boxes);
     views.classList.toggle('icons', icons);
-    if (icons && chip && !chip.hidden) chip.classList.toggle('squeezed', tabIcons(false, views.getBoundingClientRect().right, measure()));
     tabs.forEach((b, i) => {
       if (icons) setTip(b, b.getAttribute('aria-label') ?? '', isMac ? `⌘${i + 1}` : `Ctrl+${i + 1}`);
       else setTip(b, '');

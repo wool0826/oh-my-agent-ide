@@ -46,13 +46,13 @@ flow('the chip and its popover show the readings and take new ones in place', { 
   await app.until("document.getElementById('res-pop').hidden", 'the popover gone');
   assert.equal(await app.evaluate("return document.getElementById('win').classList.contains('mon-on') && document.getElementById('ins-toggle').disabled;"), true, 'no right sidebar on the Monitor');
 
-  // A narrow strip: every tab stays in sight (the chip steps aside if even the icons would not fit), and at full width
-  // the chip is there.
+  // A narrow strip: every tab stays in sight (the chip gives way first).
   await app.click('#views [data-v="chat"]');
   await app.size(960, 800);
   await app.until("return (() => { const v = document.querySelector('#views'); const bs = v.querySelectorAll(':scope > button'); return v.classList.contains('icons') && bs[bs.length - 1].getBoundingClientRect().right <= v.getBoundingClientRect().right + 0.5; })()", 'every tab in sight at 960px');
   await app.size(1440, 800);
-  await app.until("!document.getElementById('res-btn').classList.contains('squeezed') && getComputedStyle(document.getElementById('res-btn')).display !== 'none'", 'the chip at 1440px');
+  // With room again it shows whole.
+  await app.until("return (() => { const b = document.getElementById('res-btn'); return !b.classList.contains('cut') && b.clientWidth + 0.5 >= b.querySelector('.rin').scrollWidth; })()", 'the whole chip at 1440px');
 });
 
 flow('the Monitor view shows the figures, the chart and the groups, opens a group and keeps up in place', { repos: ['web-app'], settings: { maxWorkers: 2 } }, async (app) => {

@@ -155,7 +155,7 @@ function drawChip() {
   const chip = document.getElementById('res-btn');
   const p = R.last;
   if (!chip || !p) return;
-  if (!chip.firstElementChild) chip.innerHTML = `<span class="rspk">${sparkSvg('chip-s')}</span><b data-r="pc-cpu"></b>`;
+  if (!chip.firstElementChild) chip.innerHTML = `<span class="rin"><span class="rspk">${sparkSvg('chip-s')}</span><b data-r="pc-cpu"></b></span>`;
   const v = values();
   fill(chip, v);
   const label = t('res.chip', { cpu: v['pc-cpu'] as string, mem: v['pc-mem'] as string });
@@ -165,7 +165,18 @@ function drawChip() {
   const tone = resHigh(p.sample) ? 'warning' : '';
   if ((chip.dataset.tone ?? '') !== tone) { if (tone) chip.dataset.tone = tone; else delete chip.dataset.tone; }
   chip.hidden = false;
+  fitChip();
   return v;
+}
+
+/** The chip is not shown when the strip gives it less room than it needs whole (styles.css .reschip). */
+function fitChip() {
+  const chip = document.getElementById('res-btn');
+  const inner = chip?.querySelector<HTMLElement>('.rin');
+  if (!chip || !inner) return;
+  const cut = chip.clientWidth + 0.5 < inner.scrollWidth;
+  if (chip.classList.contains('cut') !== cut) chip.classList.toggle('cut', cut);
+  if (cut && R.pop) hideResPop();
 }
 
 // ---------- the popover ----------
@@ -350,6 +361,9 @@ function take(p: ResPush) {
 
 /** Starts listening, then takes what main kept so far. */
 export function initResources() {
+  // Its width follows the strip, not what it shows: its room is checked whenever that changes.
+  const chip = document.getElementById('res-btn');
+  if (chip && typeof ResizeObserver !== 'undefined') new ResizeObserver(() => fitChip()).observe(chip);
   ide.onResSample((p) => take(p as ResPush));
   void ide.call<ResHistory>('res:history').then((h) => {
     if (!h?.last) return;
