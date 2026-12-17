@@ -73,7 +73,7 @@ export function scriptsHtml() {
 
 function formErrHtml() {
   const msg = ui.formErr.script;
-  return msg ? `<div class="ferr" role="alert"><span>${esc(t('err.notSent', { msg }))}</span><button type="button" class="btn btn-icon btn-sm clear-x always" data-action="form-err-x" data-id="script" data-tip="${t('err.dismiss')}" aria-label="${t('err.dismiss')}"><svg><use href="#s-x"/></svg></button></div>` : '';
+  return msg ? `<div class="ferr" role="alert">${sym('s-alert', 'c-error')}<span>${esc(t('err.notSent', { msg }))}</span><button type="button" class="btn btn-icon btn-sm clear-x always" data-action="form-err-x" data-id="script" data-tip="${t('err.dismiss')}" aria-label="${t('err.dismiss')}"><svg><use href="#s-x"/></svg></button></div>` : '';
 }
 
 const field = <T extends HTMLElement>(name: string, key: string) => document.querySelector<T>(`#chat-ins [data-keep="script-${name}-${CSS.escape(key)}"]`);

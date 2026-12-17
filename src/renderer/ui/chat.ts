@@ -45,7 +45,7 @@ import { shellBlockHtml, shellKey } from './shell';
 import { fileChips, placeAttached, sentFiles, shotsOf } from './shotview';
 import { strip, syncStrip } from './strip';
 import { planPaste } from '../../shared/paste';
-import { $, spinner, switchHtml, ago, announce, base, call, esc, hhmm, ic, ide, inline, k, keepInputs, lang, locale, markLoading, md, modelLabel, nameHtml, NEW_FROM, markReplyTarget, olderBtn, oneLine, paged, pillTone, prNum, replyable, ring, S, sentMentions, setThread, threadView, stoppedTask, sym, t, task, taskLabel, taskStatus, toast, tryCall, ui, unmarkLoading, userText, watchTop, when, worker, workerTask } from './core';
+import { $, iconButton, spinner, switchHtml, ago, announce, base, call, esc, hhmm, ic, ide, inline, k, keepInputs, lang, locale, markLoading, md, modelLabel, nameHtml, NEW_FROM, markReplyTarget, olderBtn, oneLine, paged, pillTone, prNum, replyable, ring, S, sentMentions, setThread, threadView, stoppedTask, sym, t, task, taskLabel, taskStatus, toast, tryCall, ui, unmarkLoading, userText, watchTop, when, worker, workerTask } from './core';
 import { jumpAfterDraw, jumpHasFocus } from './jump';
 import { setTip } from './tip';
 import { segc, syncSegs } from './settings';
@@ -231,7 +231,7 @@ function replyLink(x: Task, text: string, card: string, icon = false) {
 }
 
 /** An icon-only button in a result's action row, named by its label for screen readers and on hover. */
-const iconBtn = (icon: string, label: string, data: string) => `<button type="button" class="btn btn-icon btn-sm btn-ghost" ${data} aria-label="${esc(label)}" data-tip="${esc(label)}">${sym(icon)}</button>`;
+const iconBtn = (icon: string, label: string, data: string) => iconButton('', icon, label, { size: 'sm', ghost: true, attrs: ` ${data}` });
 
 /** The hand-out runs of the thread drawn last, by their first line (shared/handouts.ts). */
 let runs = new Map<string, ChatItem[]>();
@@ -1627,7 +1627,7 @@ export async function saveAuto() {
 /** Why the last add failed, under its field, until it is added or dismissed. */
 export function formErrHtml(key: 'memo' | 'auto') {
   const msg = ui.formErr[key];
-  return msg ? `<div class="ferr" role="alert"><span>${esc(t('err.notSent', { msg }))}</span><button type="button" class="btn btn-icon btn-sm clear-x always" data-action="form-err-x" data-id="${key}" data-tip="${t('err.dismiss')}" aria-label="${t('err.dismiss')}"><svg><use href="#s-x"/></svg></button></div>` : '';
+  return msg ? `<div class="ferr" role="alert">${sym('s-alert', 'c-error')}<span>${esc(t('err.notSent', { msg }))}</span><button type="button" class="btn btn-icon btn-sm clear-x always" data-action="form-err-x" data-id="${key}" data-tip="${t('err.dismiss')}" aria-label="${t('err.dismiss')}"><svg><use href="#s-x"/></svg></button></div>` : '';
 }
 
 /** The Memos tab: a field to add one, then the memos shared with agents and the user's own; one of them is selected. */

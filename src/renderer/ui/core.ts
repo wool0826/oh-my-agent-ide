@@ -512,6 +512,19 @@ export function sym(id: string, cls = '') {
   return `<svg class="sym ${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
 }
 
+/** How an icon-only button looks: a `.btn` size and ghost, or a component's own class (`cls`, e.g. `ubtn`, `row-act`). */
+export type IconBtnLook = { size?: 'sm' | 'md' | 'lg'; ghost?: boolean; cls?: string; attrs?: string };
+/** Every icon-only button (UI audit C9): its name is its label and its tooltip. `action` may be '' when `attrs` routes it. */
+export function iconButton(action: string, icon: string, label: string, o: IconBtnLook = {}) {
+  const cls = o.cls ?? `btn btn-icon${o.size && o.size !== 'md' ? ` btn-${o.size}` : ''}${o.ghost ? ' btn-ghost' : ''}`;
+  return `<button type="button" class="${cls}"${action ? ` data-action="${esc(action)}"` : ''} aria-label="${esc(label)}" data-tip="${esc(label)}"${o.attrs ?? ''}>${sym(icon)}</button>`;
+}
+
+/** An error in a line of its own (UI audit C1): the alert mark, the text in the danger tone, announced. `html` is
+ *  escaped by the caller; `tail` is what follows the text (a retry). */
+export const errLine = (html: string, cls = '', tail = '') =>
+  `<div class="err-line${cls && ` ${cls}`}" role="alert">${sym('s-alert')}<span>${html}</span>${tail}</div>`;
+
 export const locale = () => (lang() === 'ko' ? 'ko-KR' : 'en-US');
 
 /** Short time for lists: the time today, the date before that. */

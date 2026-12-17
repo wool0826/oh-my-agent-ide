@@ -20,7 +20,7 @@ import { clockText, fullClockText } from '../../shared/clockText';
 import type { Bot, BotRun } from '../../shared/types';
 import type { Key } from '../../shared/i18n';
 import { armSure, settleSure } from './sure';
-import { $, esc, locale, S, skel, sym, t, toast, tryCall, ui, switchHtml } from './core';
+import { $, errLine, iconButton, esc, locale, S, skel, sym, t, toast, tryCall, ui, switchHtml } from './core';
 import { diffHtml, trialHtml, type Trial } from './botCard';
 import { TRIG_ICON, triggerLabel } from './chat';
 
@@ -115,14 +115,13 @@ const clisLoaded = (b: Bot) => load(clisOf, b.id, `${b.watch!.version}|${b.watch
 
 const clock = (at: string) => clockText(at, { locale: locale() });
 const fullClock = (at: string) => fullClockText(at, { locale: locale() });
-const iconBtn = (action: string, icon: string, label: string, attrs = '') =>
-  `<button type="button" class="btn btn-icon btn-sm btn-ghost" data-action="${action}" aria-label="${esc(label)}" data-tip="${esc(label)}"${attrs}>${sym(icon)}</button>`;
+const iconBtn = (action: string, icon: string, label: string, attrs = '') => iconButton(action, icon, label, { size: 'sm', ghost: true, attrs });
 const radios = (label: string, items: { action: string; id: string; v: string; on: boolean; html: string }[], cls = '') =>
   `<span class="seg seg-s${cls && ` ${cls}`}" role="radiogroup" aria-label="${esc(label)}">${items.map((x) =>
     `<button type="button" role="radio" data-action="${x.action}" data-id="${esc(x.id)}" data-v="${esc(x.v)}" aria-checked="${x.on}" tabindex="${x.on ? 0 : -1}">${x.html}</button>`).join('')}</span>`;
 /** A read that failed: its error and a retry, in place of what it would show (T-0323). */
 const failedHtml = (error: string, id: string, what: 'runs' | 'script' | 'out' | 'ver' | 'clis' | 'mem') =>
-  `<div class="bd-err" role="alert">${sym('s-alert')}<span>${esc(error)}</span>${iconBtn('bot-retry', 's-refresh', t('retry'), ` data-id="${esc(id)}" data-v="${what}"`)}</div>`;
+  errLine(esc(error), 'bd-err', iconBtn('bot-retry', 's-refresh', t('retry'), ` data-id="${esc(id)}" data-v="${what}"`));
 const kv = (k: string, v: string, tip = '') => `<span class="bt-kv"${tip ? ` data-tip="${esc(tip)}"` : ''}><span>${esc(k)}</span><b>${esc(v)}</b></span>`;
 
 /**
@@ -301,7 +300,7 @@ function scriptHtml(bot: Bot): string {
   if (v === undefined || v === null || scriptOf.get(bot.id)?.error) return scriptWait(bot, v)!;
   if ('error' in v) {
     // The files in use cannot be read: the kept versions stay, to roll back to one (T-0321).
-    const err = `<div class="bt-bar"><div class="bd-err" role="alert">${sym('s-alert')}<span>${esc(v.error)}</span></div><span class="gap"></span>${fix}</div>`;
+    const err = `<div class="bt-bar">${errLine(esc(v.error), 'bd-err')}<span class="gap"></span>${fix}</div>`;
     return v.versions.length ? `${err}<div class="bt-grid"><div class="bt-col">${panel('vers', t('bot.versions'), String(v.versions.length), `<div class="bt-list">${versHtml(bot, v, s, false)}</div>`)}</div></div>` : err;
   }
   const w = bot.watch!;
@@ -334,7 +333,7 @@ function scriptWait(bot: Bot, v: ScriptView | ScriptError | null | undefined): s
   if (failed) return failedHtml(failed, bot.id, 'script');
   if (v === undefined) return `<div class="bh-none" aria-busy="true">${skel(2, 'mini')}</div>`;
   if (v === null) return `<div class="bh-none">${esc(t('none'))}</div>`;
-  if ('error' in v) return `<div class="bd-err" role="alert">${sym('s-alert')}<span>${esc(v.error)}</span></div>`;
+  if ('error' in v) return `${errLine(esc(v.error), 'bd-err')}`;
   return null;
 }
 
@@ -473,7 +472,7 @@ function memoryHtml(bot: Bot): string {
   const nightly = `<label class="bt-kv bt-sw"><span>${esc(t('bot.mem.nightly'))}</span>${switchHtml(!!bot.memory?.nightly, ` data-change="bot-mem-nightly" data-id="${id}" aria-label="${esc(t('bot.mem.nightly'))}"`)}</label>`;
   const tidy = `<button type="button" class="btn btn-sm" data-action="bot-mem-tidy" data-id="${id}"${x.busy ? ' aria-busy="true" disabled' : !chars ? ' disabled' : ''}>${sym('s-sparkle')}<span>${esc(t('bot.mem.tidy'))}</span></button>`;
   const bar = `<div class="bt-bar">${used}${tidied}<span class="gap"></span>${nightly}${tidy}</div>`;
-  const err = x.error ? `<div class="bd-err" role="alert">${sym('s-alert')}<span>${esc(x.error)}</span></div>` : '';
+  const err = x.error ? `${errLine(esc(x.error), 'bd-err')}` : '';
   const e = load(memOf, bot.id, `${chars}|${at ?? ''}`, () => tryCall<string>('bot:memory', bot.id));
   const code = e.error ? failedHtml(e.error, bot.id, 'mem')
     : e.v === undefined ? `<div class="bh-none" aria-busy="true">${skel(2, 'mini')}</div>`

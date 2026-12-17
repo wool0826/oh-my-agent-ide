@@ -24,7 +24,7 @@ import { narrowLayout } from '../../shared/panelWidth';
 import { tabIcons } from '../../shared/viewTabs';
 import { ageHtml, tickDecisions } from './chat';
 import { quietUntil } from '../../shared/notifyRules';
-import { $, agoHtml, awaitsDispatcher, patchInto, esc, finishedToday, hhmm, ic, isMac, keepFocus, locale, lv, meterLevel, oneLine, pct, prNum, S, store, stored, sym, t, task, tryCall, ui, when, workerTask } from './core';
+import { $, agoHtml, awaitsDispatcher, patchInto, esc, finishedToday, hhmm, ic, isMac, keepFocus, locale, lv, meterLevel, oneLine, pct, prNum, S, store, stored, sym, t, task, tryCall, ui, when, workerTask, ago, errLine, iconButton } from './core';
 import { addTipCards, hovIn, hovOut, setTip } from './tip';
 import { dropPlace, tipLeave } from '../../shared/tip';
 import { runCard } from '../../shared/runCard';
@@ -372,7 +372,7 @@ export function stepsTip(x: Task) {
 /** Stop and Open on a sidebar Worker row, shown on hover, focus and on the selected row (its context menu has them too). */
 export function workerActs(w: Worker) {
   const btn = (action: string, icon: string, label: string, cls: string, extra = '') =>
-    `<button type="button" class="row-act ${cls}" data-action="${action}" data-id="${esc(w.id)}" data-tip="${esc(label)}" aria-label="${esc(label)}"${extra}><svg aria-hidden="true"><use href="#${icon}"/></svg></button>`;
+    iconButton(action, icon, label, { cls: `row-act ${cls}`, attrs: ` data-id="${esc(w.id)}"${extra}` });
   const x = workerTask(w);
   // While its Stop is on its way, the button waits instead of sending it twice.
   const busy = ui.stopping.has(w.id);
@@ -484,7 +484,7 @@ export function usageCard(a: AccountView) {
     ? `<span class="pill" data-tone="danger" tabindex="0" data-tip="${esc(limitText(a))}">${esc(a.limitedUntil ? t('usage.limitAt', { t: untilText(a.limitedUntil) }) : t('usage.limited'))}</span>`
     : old ? `<time class="old">${sym('s-alert')}${esc(t('usage.asOf', { t: clock(a.usageUpdatedAt!) }))}</time>`
     : !a.usageUpdatedAt && !a.lastError ? `<time>${t('usage.unknown')}</time>` : '';
-  const note = a.lastError ? `<p class="err">${sym('s-alert')}<span>${esc(a.lastError)}</span></p>` : '';
+  const note = a.lastError ? errLine(esc(a.lastError)) : '';
   const how = a.provider === 'claude' ? ` · ${t(a.kind === 'token' ? 'usage.token' : 'usage.login')}` : '';
   // An account with no figures yet is its name and that, in one row.
   const bare = !a.usageUpdatedAt && !a.lastError;

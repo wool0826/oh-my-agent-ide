@@ -2,7 +2,7 @@
 // the publish dialog with its parts, what was hidden and a preview. The text is written by shared/exportMd.ts; main
 // gathers the data, saves the file and publishes (main/exportMd.ts).
 import { EXPORT_DEFAULT, EXPORT_PARTS, exportCounts, exportFileName, exportMarkdown, previewLines, type ExportPart, type ExportSource, type ExportWords } from '../../shared/exportMd';
-import { $, call, esc, isMac, locale, spinner, sym, t, toast, checkHtml } from './core';
+import { $, call, errLine, esc, isMac, locale, spinner, sym, t, toast, checkHtml } from './core';
 import { dlgHead, mrow, tile } from './popup';
 import { layerClose, layerOpen } from './layer';
 
@@ -113,7 +113,7 @@ function footHtml(p: Publish) {
     return `<div class="pub-url"><span class="pub-link">${esc(p.url)}</span><button type="button" class="btn btn-icon" data-action="export-copy-url" data-v="${esc(p.url)}" aria-label="${esc(t('export.copyUrl'))}" data-tip="${esc(t('export.copyUrl'))}">${sym('s-copy')}</button><button type="button" class="btn btn-icon" data-action="export-open-url" data-v="${esc(p.url)}" aria-label="${esc(t('export.openUrl'))}" data-tip="${esc(t('export.openUrl'))}">${sym('s-external')}</button></div>
     <footer class="pp-ft dlg-btns pub-btns"><button type="button" class="btn btn-primary" data-action="export-close">${t('close')}</button></footer>`;
   }
-  const fail = p.state === 'failed' ? `<div class="pub-err" role="alert">${sym('s-alert')}<span>${esc(t('export.failed', { why: p.why ?? '' }))}</span></div>` : '';
+  const fail = p.state === 'failed' ? `${errLine(esc(t('export.failed', { why: p.why ?? '' })), 'pub-err')}` : '';
   const go = p.state === 'failed'
     ? `<button type="button" class="btn btn-primary" data-action="export-go">${sym('s-refresh')}<span>${t('export.retry')}</span></button>`
     : `<button type="button" class="btn btn-primary${p.state === 'busy' ? ' busy' : ''}" data-action="export-go"${p.state === 'busy' ? ' aria-busy="true" disabled' : ''}>${p.state === 'busy' ? spinner() : ''}<span>${t('export.go')}</span></button>`;
