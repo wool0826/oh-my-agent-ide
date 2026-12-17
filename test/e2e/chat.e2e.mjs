@@ -595,7 +595,7 @@ flow('a short request hears its likely targets, and the scope the Dispatcher pin
   await app.say('@fake task demo scope=the_top_bar|a_memory_figure_in_the_resource_chip Show memory in the resource chip\n@@fake result Done.');
   await app.until("window.ide.call('state').then((s) => s.tasks.some((x) => x.id === 'T-0001' && x.status === 'done'))", 'the chip task done');
   // 12-17 "margin, padding 엉망", typed in the chat: the chip just shipped comes first, then the open screen.
-  await app.evaluate(`const i = document.querySelector('#chat-input'); i.value = ${JSON.stringify('margin, padding 엉망\n@fake echo last result:\n@fake echo open screen:\n@fake task demo scope=the_resource_chip|its_margin_and_padding|other_screens Fix the chip spacing\n@@fake result Done.')}; i.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#chat-form').requestSubmit(); return 1;`);
+  await app.evaluate(`const i = document.querySelector('#chat-input'); i.value = ${JSON.stringify('margin, padding 엉망\n@fake echo last result:\n@fake echo open screen:\n@fake task demo scope=the_resource_chip|its_margin_and_padding|other_screens Fix the chip spacing\n@@fake echo Scope:\n@@fake result Done.')}; i.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#chat-form').requestSubmit(); return 1;`);
   await app.until(said('- last result: T-0001 "Show memory in the resource chip" (done, W-01, demo)'), 'the last result as a target');
   await app.until(said('- open screen: the chat view'), 'the open screen as a target');
   await app.until(said('Target the resource chip · Change its margin and padding · Keep other screens'), 'the scope line');
@@ -604,8 +604,9 @@ flow('a short request hears its likely targets, and the scope the Dispatcher pin
   assert.ok(line >= 0 && s.chat.slice(line + 1).some((c) => c.ref === 'T-0002'), 'the scope line comes before the handout');
   // Kept apart from the prompt, which the queue and a rerun show; the Worker reads it at the top of its task message.
   const t2 = s.tasks.find((x) => x.id === 'T-0002');
-  assert.deepEqual([t2.scope, t2.prompt], [{ target: 'the resource chip', change: 'its margin and padding', keep: 'other screens' }, 'Fix the chip spacing']);
-  await app.until("window.ide.call('worker:log', 'W-01').then((l) => l.some((x) => x.text.includes('Scope: the resource chip. Change: its margin and padding. Leave as it is: other screens.')))", 'the scope in the task message');
+  assert.deepEqual(t2.scope, { target: 'the resource chip', change: 'its margin and padding', keep: 'other screens' });
+  assert.doesNotMatch(t2.prompt, /^Scope:|Leave as it is/m);
+  await app.until("window.ide.call('worker:log', 'W-01').then((l) => l.items.some((x) => x.text.includes('Scope: the resource chip. Change: its margin and padding. Leave as it is: other screens.')))", 'the scope in the task message');
   // The first task made W-01: its scope line came before the "Created" line too.
   const first = s.chat.findIndex((c) => c.text === 'Target the top bar · Change a memory figure in the resource chip');
   assert.ok(first >= 0 && first < s.chat.findIndex((c) => c.text.startsWith('Created W-01')), 'the scope line before the new Worker');
