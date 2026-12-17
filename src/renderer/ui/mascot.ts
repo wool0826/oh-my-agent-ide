@@ -2,13 +2,14 @@
 // section. It reads rects only (nothing goes into the sidebar's DOM, so no row changes size), plays its pack's sheet
 // with WAAPI `steps()` on `translate` (compositor only), and takes its mood from the app state (shared/mascot.ts).
 import type { AppState } from '../../shared/types';
-import { BUILTIN_PACK, MASCOT_SIZES, fallback, isNight, mascotEvents, mascotMood, mascotUrl, moodFacts, playFps, playsOnce, walks, type MascotAnim, type MascotManifest, type MascotMotion, type MascotState, type PackView } from '../../shared/mascot';
+import { BUILTIN_PACK, MASCOT_SIZES, animatedFiles, fallback, isAnimatedFile, isNight, mascotEvents, mascotMood, mascotUrl, moodFacts, playFps, playsOnce, walks, type MascotAnim, type MascotManifest, type MascotMotion, type MascotState, type PackView } from '../../shared/mascot';
 import { clampX, homeFloor, roamFloor, roamVisit, walkMs, wander, wantsBand, type Floor } from '../../shared/mascotPath';
 import type { SideSec } from '../../shared/sideRail';
 import { S, call, esc, t, ui } from './core';
 import { closePop, openPop, pop, type Opt } from './controls';
 import { openSettings } from './settings';
 import { still } from './motion';
+import { dropStrips, stripOf } from './mascotAnim';
 import { jumpTo, sideCounts } from './sidebar';
 
 /** How often the mood is looked at again with no state update (to fall asleep when nothing happens). */
@@ -76,6 +77,7 @@ export function loadMascotPacks(fresh = false): Promise<void> {
     if (n !== m.asked) return;
     m.loading = null;
     if (!got) return;
+    dropStrips(got);
     m.packs = got;
     m.built = '';
     syncMascot();
@@ -97,8 +99,19 @@ function playable(man: MascotManifest, st: MascotState) {
   const a = man.states[st];
   if (!a) return false;
   if (a.row !== undefined) return !!man.sheet;
+  if (a.file && isAnimatedFile(a.file)) return !!animated(a.file);
   return !!a.file && /\.png$/i.test(a.file);
 }
+
+/** An animated file's strip; until it is decoded the state falls back, and it plays as soon as it is ready. */
+function animated(file: string) {
+  const p = pack();
+  if (!p) return null;
+  return stripOf(p, file, replay(p));
+}
+
+/** Plays again once a strip is ready: its state's key holds the strip's URL, so only a state now playable changes. */
+const replay = (p: PackView) => () => { if (pack() === p && m.el) play(); };
 
 /** Display px per frame px, the box and its feet. */
 function geometry(man: MascotManifest) {
@@ -129,6 +142,8 @@ function build(p: PackView & { manifest: MascotManifest }) {
   el.style.height = `${g.h}px`;
   el.classList.toggle('px', p.manifest.pixelArt);
   el.addEventListener('click', poked);
+  // Every animated state is decoded ahead, so a one-shot does not miss its first turn.
+  for (const f of animatedFiles(p.manifest)) stripOf(p, f, replay(p));
   m.built = key;
   m.shown = '';
   m.at = null;
@@ -205,7 +220,8 @@ function play() {
   const g = geometry(man);
   const dense = a.row !== undefined && !!man.sheet2x && devicePixelRatio * g.k > 1;
   const file = a.row !== undefined ? (dense ? man.sheet2x! : man.sheet!) : a.file!;
-  const src = mascotUrl(p.id, file, p.rev);
+  const strip = a.file && isAnimatedFile(a.file) ? animated(a.file) : null;
+  const src = strip ? strip.url : mascotUrl(p.id, file, p.rev);
   const mo = motion();
   const key = `${state}|${src}|${mo}`;
   if (key === m.shown) return;
@@ -217,7 +233,7 @@ function play() {
     img.onload = () => { img.style.width = `${img.naturalWidth * scale}px`; };
     img.src = src;
   }
-  animate(img, a, g, mo);
+  animate(img, strip ? { ...a, frames: strip.frames, fps: strip.fps } : a, g, mo);
 }
 
 /**
@@ -494,6 +510,8 @@ export function bindMascot() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { stopMotion(); clearInterval(m.tickT); m.tickT = 0; } else { start(); syncMascot(); }
   });
+  // The system's reduced motion turned on or off: the state plays again at the new motion level.
+  matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => syncMascot());
   addEventListener('resize', soon);
   // For the e2e flows (test/e2e/mascot.e2e.mjs): a visit starts and ends now instead of minutes away.
   addEventListener('oma-mascot-visit', (e) => { m.visiting = !!(e as CustomEvent<boolean>).detail; soon(); });

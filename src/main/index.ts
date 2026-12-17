@@ -357,7 +357,7 @@ async function boot() {
 installCrashHandlers();
 protocol.registerSchemesAsPrivileged([
   { scheme: SHOT_SCHEME, privileges: { standard: true, secure: true } },
-  { scheme: MASCOT_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
+  { scheme: MASCOT_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
 ]);
 const single = app.requestSingleInstanceLock();
 if (!single) app.quit();

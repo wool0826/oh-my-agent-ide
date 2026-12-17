@@ -6,6 +6,7 @@ import type { SettingsView } from '../../shared/types';
 import { S, call, ddTrigger, errLine, esc, iconButton, sym, t, ui } from './core';
 import { closePop, openPop, pop } from './controls';
 import { loadMascotPacks, mascotPacks } from './mascot';
+import { checkAnimated } from './mascotAnim';
 import { openSettings, saveSettingsNow } from './settings';
 
 /** What the Packs list shows besides the packs: the last import's errors, a pack waiting to be replaced, a removal. */
@@ -84,6 +85,17 @@ async function runImport(src: string | null | undefined, replace: boolean) {
   ms.exists = null;
   if (r.ok) {
     await loadMascotPacks(true);
+    // Main cannot decode WebP, APNG or GIF; the window checks them before the pack is kept.
+    const p = mascotPacks()?.find((x) => x.id === r.id);
+    const bad = p?.manifest ? await checkAnimated({ ...p, manifest: p.manifest }) : [];
+    if (bad.length) {
+      await call('mascot:remove', r.id);
+      await loadMascotPacks(true);
+      ms.err = bad.map(issueText);
+      if (ui.settingsShown) openSettings();
+      document.querySelector<HTMLElement>('#msc-group [data-action="msc-import"]')?.focus();
+      return;
+    }
     await choose(r.id);
     return;
   }

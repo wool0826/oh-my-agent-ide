@@ -65,3 +65,20 @@ Built from the plan the user approved in T-0432 (six PRs). These are the choices
     - Chosen: the shared popover (`openPop`); a count row jumps to its section without folding the sidebar
       (follows decision 10); Hide saves `mascot: false`.
     - Rejected: a custom speech-bubble element (another popup to keep accessible).
+18. **Animated WebP, APNG and GIF states are decoded once into a strip and played by the sheet player.**
+    - Chosen: Chromium's `ImageDecoder` reads the frames. They are drawn side by side into one PNG strip (an object URL) at the pack's frame size, and played with `steps(n)` at the file's average rate.
+    - Why: one player means pause, a held last frame, one-shots, Still and reduced motion all work the same, and a frame costs no paint.
+    - Rejected: showing the `<img>` as is, because it cannot be paused, held or played once.
+    - Uneven frame delays become even.
+19. **A strip keeps at most 32 frames, spread evenly over the run; a run longer than 10 s or a file that will not decode stops the import.**
+    - The 32-frame limit matches the PNG strip limit and keeps the strip under 4096 px wide at 128 px frames.
+    - The rules are in `shared/mascot.ts` (`stripFrames`, `stripTiming`).
+    - A frame larger than 1024 px a side, or more frames than 10 s can hold, stops the import before the frames are
+      decoded (`animPrecheck`), so one file cannot use a lot of memory or time.
+20. **The window checks animated files right after main imports the pack, and removes the pack when one fails.**
+    - Why: main has no decoder for these formats; the window does.
+    - Replacing a pack with one that fails this check leaves neither, and the built-in pack shows.
+21. **The mascot scheme allows CORS reads from the app's own page only, and the CSP allows `connect-src oma-mascot:` and `img-src blob:`.**
+    - `fetch` is the only way to hand the bytes to `ImageDecoder`. The scheme still serves only files that a checked manifest names.
+    - The page is a `file:` page (Origin `null`); that origin is echoed back. `*` was rejected: any other page could read the packs.
+    - Strips are decoded once per pack revision; reading the pack list again keeps the strips of packs that did not change.
