@@ -658,7 +658,7 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 /* "in <folder>" is one run of text, so no flex gap opens between the folder and the words around it. */
 .sh-cwd-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .sh-cwd b { color: var(--text-primary); font-weight: 600; }
-:is(.sh-cwd, .sh-to) .dd-ic { flex: none; width: auto; height: var(--icon-xs); color: var(--text-tertiary); }
+:is(.sh-cwd, .sh-to) .dd-ic { flex: none; width: var(--icon-xs); height: var(--icon-xs); color: var(--text-tertiary); }
 :is(.sh-cwd, .sh-to):hover { background: var(--surface-hover); }
 :is(.sh-cwd, .sh-to):focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 .sh-ask { flex: none; display: inline-flex; align-items: center; gap: var(--space-4); padding: 1px var(--space-8); border: 0; border-radius: var(--radius-full); background: transparent; box-shadow: var(--rim); font: inherit; font-size: var(--fs-caption2); color: var(--text-tertiary); cursor: pointer; white-space: nowrap; }
@@ -3216,7 +3216,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .sq-pick { display: inline-flex; align-items: center; gap: var(--space-2); padding: 1px var(--space-6); border: 0; border-radius: var(--radius-full); background: none; color: var(--text-secondary); font: inherit; cursor: pointer; }
 .sq-pick:hover, .sq-pick[aria-expanded="true"] { background: var(--surface-hover); color: var(--text-primary); }
 .sq-pick:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
-.sq-pick .dd-ic { width: auto; height: var(--icon-xs); }
+.sq-pick .dd-ic { width: var(--icon-xs); height: var(--icon-xs); }
 .sq-busy { display: flex; align-items: center; gap: var(--space-6); font-size: var(--fs-caption2); color: var(--text-secondary); }
 .sq-spin { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid currentColor; border-right-color: transparent; animation: spin var(--dur-spin) linear infinite; }
 .sq-err { display: flex; gap: var(--space-6); align-items: flex-start; font-size: var(--fs-caption); color: var(--danger-text); }
