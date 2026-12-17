@@ -2764,6 +2764,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .bcard:has(.bacts > :nth-child(1)) { --bacts-n: 1; }
 .bcard:has(.bacts > :nth-child(2)) { --bacts-n: 2; }
 .bcard:has(.bacts > :nth-child(3)) { --bacts-n: 3; }
+.bcard:has(.bacts > :nth-child(4)) { --bacts-n: 4; }
 .bcard:is(:hover, :focus-within, :has(.bacts [aria-expanded="true"])) .bmain > b::before { content: ''; float: right; width: calc(var(--bacts-n, 0) * (var(--control-sm) + var(--space-2))); height: var(--control-sm); }
 .bempty { padding: var(--space-12) var(--space-4); text-align: center; color: var(--text-tertiary); font-size: var(--fs-caption2); }
 .board-tabs { display: none; }

@@ -87,10 +87,12 @@ export type Span = { top: number; left: number; right: number };
 
 /**
  * Where the toasts stand (T-0396, audit L7): `gap` above the composer in sight, or above the decisions tray over it
- * when that is open, centred on the composer's column; null without a composer in sight (the stylesheet's place).
+ * when that is open, centred on the composer's column, and at most as wide as keeps them `gap` inside the window
+ * (`width`: the stylesheet's own limit); null without a composer in sight (the stylesheet's place).
  */
-export function toastSpot(winH: number, composer: Span | null, tray: Span | null, gap: number): { bottom: number; left: number } | null {
+export function toastSpot(win: { w: number; h: number }, composer: Span | null, tray: Span | null, gap: number, width: number): { bottom: number; left: number; width: number } | null {
   if (!composer) return null;
   const top = Math.min(composer.top, tray?.top ?? Infinity);
-  return { bottom: Math.round(winH - top + gap), left: Math.round((composer.left + composer.right) / 2) };
+  const left = Math.round((composer.left + composer.right) / 2);
+  return { bottom: Math.round(win.h - top + gap), left, width: Math.max(0, Math.min(width, 2 * (left - gap), 2 * (win.w - left - gap))) };
 }

@@ -666,9 +666,10 @@ export function placeToasts() {
   const form = [...document.querySelectorAll<HTMLElement>('#chat-form, #ws-form')].find((f) => f.offsetParent);
   const tray = form?.querySelector<HTMLElement>(':scope > .dtray');
   const gap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--space-12')) || 12;
-  const spot = toastSpot(window.innerHeight, span(form), tray && !tray.hidden ? span(tray) : null, gap);
+  const spot = toastSpot({ w: window.innerWidth, h: window.innerHeight }, span(form), tray && !tray.hidden ? span(tray) : null, gap, window.innerWidth * 0.7);
   box.style.bottom = spot ? `${spot.bottom}px` : '';
   box.style.left = spot ? `${spot.left}px` : '';
+  box.style.maxWidth = spot ? `${spot.width}px` : '';
 }
 
 /** Reads a new agent message out to screen readers (#live), instead of making a whole thread a live region. */

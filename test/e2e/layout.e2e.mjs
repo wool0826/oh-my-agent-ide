@@ -451,9 +451,9 @@ flow('small controls take a click 24px across, chips and badges hold large text,
     '<span class="awaybtn"><span class="n">12</span></span>', '<span class="side-rail"><span class="rail-btn"><span class="n">12</span></span></span>'].join('')));
   const spill = await app.evaluate(`const out = [];
     for (const el of document.querySelectorAll('#fx > *')) {
-      const t = el.querySelector('.n, .st') ?? el, line = parseFloat(getComputedStyle(t).lineHeight) || parseFloat(getComputedStyle(t).fontSize) * 1.2;
-      const glyph = parseFloat(getComputedStyle(t).fontSize);
-      if (t.getBoundingClientRect().height + 0.5 < Math.min(line, glyph * 1.2)) out.push(t.className + ' ' + Math.round(t.getBoundingClientRect().height) + ' < ' + Math.round(glyph * 1.2));
+      // A box at least as tall as its text's glyphs (1.2 times the font size), whatever line height it sets.
+      const t = el.querySelector('.n, .st') ?? el, glyph = parseFloat(getComputedStyle(t).fontSize);
+      if (t.getBoundingClientRect().height + 0.5 < glyph * 1.2) out.push(t.className + ' ' + Math.round(t.getBoundingClientRect().height) + ' < ' + Math.round(glyph * 1.2));
     }
     return out.join(', ');`);
   assert.equal(spill, '', 'text taller than its box');
