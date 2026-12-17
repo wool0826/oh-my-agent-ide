@@ -17,7 +17,8 @@ flow('the chip and its popover show the readings and take new ones in place', { 
   await app.until("window.ide.call('state').then((s) => s.tasks.filter((x) => x.status === 'running').length === 2)", 'two tasks running');
   await app.until("!document.getElementById('res-btn').hidden && /^\\d+%$/.test(document.querySelector('#res-btn b').textContent)", 'the chip with its CPU figure');
   assert.match(await app.evaluate("return document.getElementById('res-btn').getAttribute('aria-label');"), /^Resources: CPU \d+%, memory \d+%$/);
-  assert.notEqual(await app.evaluate("return document.querySelector('#res-btn .spk .l').getAttribute('d');"), '', 'the chip draws its trend');
+  // CPU and memory side by side (T-0407): a short label and a value each.
+  assert.match(await app.evaluate("return [...document.querySelectorAll('#res-btn .rin > *')].map((e) => e.className + ':' + e.textContent).join(' ');"), /^rk:CPU :\d+% rk:MEM :\d+(\.\d)?[MG]$/);
 
   await app.click('#res-btn');
   await app.until("document.getElementById('res-pop').classList.contains('on') && document.querySelectorAll('#res-pop .rr').length === 4", 'the popover with a row a group');
@@ -28,9 +29,9 @@ flow('the chip and its popover show the readings and take new ones in place', { 
   assert.match(await app.evaluate("return document.querySelector('#res-pop .ufoot .uft').textContent;"), /^Disk C: · 182 GB free$/);
 
   // The next reading writes its values into the same elements: nothing is drawn again.
-  await app.evaluate("window.__row = document.querySelector('#res-pop .rr[data-id=\"W-01\"]'); window.__chip = document.querySelector('#res-btn b'); window.__d = document.querySelector('#res-btn .spk .l').getAttribute('d'); return 1;");
+  await app.evaluate("window.__row = document.querySelector('#res-pop .rr[data-id=\"W-01\"]'); window.__chip = document.querySelector('#res-btn b'); window.__d = document.querySelector('#res-pop [data-r=\"pc-cpu-s\"] .l').getAttribute('d'); return 1;");
   await app.evaluate("await window.ide.call('e2e:resNext'); return 1;");
-  await app.until("document.querySelector('#res-btn .spk .l').getAttribute('d') !== window.__d", 'the next reading drawn');
+  await app.until("document.querySelector('#res-pop [data-r=\"pc-cpu-s\"] .l').getAttribute('d') !== window.__d", 'the next reading drawn');
   assert.equal(await app.evaluate("return window.__row === document.querySelector('#res-pop .rr[data-id=\"W-01\"]') && window.__row.isConnected && window.__chip === document.querySelector('#res-btn b');"), true);
 
   // Escape closes it; the chip opens it again, and its button leads to the Monitor view.
@@ -54,7 +55,11 @@ flow('the chip and its popover show the readings and take new ones in place', { 
   await app.size(1440, 800);
   await app.click('#side-toggle');
   await app.until("document.querySelector('#win').classList.contains('side-min')", 'the left sidebar folded');
-  await app.until("return (() => { const b = document.getElementById('res-btn'); return !b.classList.contains('cut') && b.clientWidth + 0.5 >= b.querySelector('.rin').scrollWidth; })()", 'the whole chip at 1440px');
+  const WHOLE = "(() => { const b = document.getElementById('res-btn'); return !b.classList.contains('cut') && b.clientWidth + 0.5 >= b.querySelector('.rin').scrollWidth; })()";
+  await app.until(`return ${WHOLE}`, 'the whole chip at 1440px');
+  // At 1280 too, with the tabs' names in sight.
+  await app.size(1280, 800);
+  await app.until(`return !document.querySelector('#views').classList.contains('icons') && ${WHOLE}`, 'the tab names and the whole chip at 1280px');
 });
 
 flow('the Monitor view shows the figures, the chart and the groups, opens a group and keeps up in place', { repos: ['web-app'], settings: { maxWorkers: 2 } }, async (app) => {

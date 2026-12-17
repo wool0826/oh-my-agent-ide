@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CODEX, DISPATCHER, IDE, appTotal, cpuAxisMax, areaPath, bytesText, cpuTimes, diskRoot, diskUsedPct, fakeSample, groupOrder, groupProcs,
+  CODEX, DISPATCHER, IDE, appTotal, cpuAxisMax, areaPath, bytesShort, bytesText, cpuTimes, diskRoot, diskUsedPct, fakeSample, groupOrder, groupProcs,
   groupSlot, groupsOf, inRange, linePath, machineCpu, memAxisMax, parsePsProcs, parseWinProcs, pctText, psTimeMs, pushRing,
   resHigh, spark, stackPaths, type ProcRow, type ResSample,
 } from '../src/shared/resources';
@@ -108,6 +108,7 @@ test('resources: values read as people expect', () => {
   assert.equal(bytesText(612 * 1024 ** 2), '612 MB');
   assert.equal(bytesText(2.15 * 1024 ** 3), '2.1 GB');
   assert.equal(bytesText(182 * 1024 ** 3), '182 GB');
+  assert.deepEqual([612 * 1024 ** 2, 999.6 * 1024 ** 2, 3.44 * 1024 ** 3, 9.96 * 1024 ** 3, 128 * 1024 ** 3].map(bytesShort), ['612M', '1.0G', '3.4G', '10G', '128G']);
   assert.equal(diskRoot('C:\\Users\\me\\oh-my-agent-ide'), 'C:');
   assert.equal(diskRoot('/Users/me'), '/');
   assert.equal(diskUsedPct({ root: 'C:', free: 25, total: 100 }), 75);

@@ -275,6 +275,14 @@ export function bytesText(b: number): string {
   return `${gb < 100 ? gb.toFixed(1) : Math.round(gb)} GB`;
 }
 
+/** The chip's short form, at most 4 characters: "612M", "3.4G", "15G" (binary units, as bytesText). */
+export function bytesShort(b: number): string {
+  const mb = b / 1024 ** 2;
+  if (mb < 999.5) return `${Math.round(mb)}M`;
+  const gb = b / 1024 ** 3;
+  return gb < 9.95 ? `${gb.toFixed(1)}G` : `${Math.round(gb)}G`;
+}
+
 /** The app's groups added up. */
 export function appTotal(s: ResSample): { cpu: number; mem: number; n: number } {
   return s.groups.reduce((a, g) => ({ cpu: a.cpu + g.cpu, mem: a.mem + g.mem, n: a.n + g.n }), { cpu: 0, mem: 0, n: 0 });
