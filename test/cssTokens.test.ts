@@ -116,9 +116,11 @@ test('css tokens: the check catches literals', () => {
 });
 
 // X7 (T-0384): --text-disabled is below 4.5:1 on purpose, so it may colour the text of a disabled control only.
+// The one icon in it: a step done before its plan failed, greyed as a mark, not as text.
+const DISABLED_ICONS = new Set(['.stp.err .s.done i svg']);
 test('css tokens: the disabled text colour is only for disabled controls', () => {
   const misused = files.flatMap(declarations)
-    .filter((d) => d.property === 'color' && d.value.includes('--text-disabled') && !/:disabled|\[disabled\]|\[aria-disabled|svg$/.test(d.selector))
+    .filter((d) => d.property === 'color' && d.value.includes('--text-disabled') && !/:disabled|\[disabled\]|\[aria-disabled/.test(d.selector) && !DISABLED_ICONS.has(d.selector))
     .map((d) => `${d.file}:${d.line} ${d.selector}`);
   assert.deepEqual(misused, []);
 });

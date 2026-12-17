@@ -151,8 +151,8 @@ button { font: inherit; }
 .disc:hover { background: var(--surface-pressed); color: var(--text-primary); }
 .disc:focus-visible { outline: var(--focus-outline); outline-offset: 0; }
 /* Chevrons (I13): one square size (--icon-chev; a `<use>` svg has no shape ratio of its own), turned with `rotate`; .chev-v points down, up when open. */
-.chev-v { width: var(--icon-chev); height: var(--icon-chev); rotate: 90deg; transition: rotate var(--dur-fast) var(--ease-standard); }
-.chev-v.up { rotate: -90deg; }
+svg.chev-v { width: var(--icon-chev); height: var(--icon-chev); rotate: 90deg; transition: rotate var(--dur-fast) var(--ease-standard); }
+svg.chev-v.up { rotate: -90deg; }
 .disc svg { width: var(--icon-chev); height: var(--icon-chev); transition: rotate var(--dur-fast) var(--ease-standard); }
 .disc[aria-expanded="true"] svg { rotate: 90deg; }
 .sub { margin: var(--space-2) 0 var(--space-4) 17px; padding-left: var(--space-8); border-left: 1px solid var(--border-subtle); display: flex; flex-direction: column; }
