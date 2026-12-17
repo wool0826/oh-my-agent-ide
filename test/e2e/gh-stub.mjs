@@ -58,6 +58,10 @@ try {
     out(args.includes('--search') ? db.reviewPrs ?? [] : db.prList ?? []);
   } else if (args[0] === 'run' && args[1] === 'list') {
     out(db.runs ?? []);
+  } else if (args[0] === 'run' && args[1] === 'view') {
+    // A run's jobs (`runJobs`) and its failed log (`runLogs`), by run id: what the CI gate reads (T-0424).
+    if (args.includes('--log-failed')) process.stdout.write(db.runLogs?.[args[2]] ?? '');
+    else out({ jobs: db.runJobs?.[args[2]] ?? [] });
   } else if (args[0] === '--version') {
     out('gh version 0.0.0 (stand-in)');
   } else if (args[0] === 'auth' && args[1] === 'status') {

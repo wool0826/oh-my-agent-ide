@@ -130,3 +130,57 @@ flow('a queue that was at work when the app quit goes on at the next start', {
   assert.deepEqual(asked(app), ['merge 1', 'update 2', 'merge 2']);
   assert.deepEqual((await app.state()).mergeQueue, []);
 });
+
+// CI against main's own (T-0424): main's CI fails the "dots" flow in its last two runs.
+const RUNS = (id) => `https://github.com/o/demo/actions/runs/${id}/job/1`;
+const job = (name) => ({ name, conclusion: 'failure', steps: [{ name: 'End-to-end flows', conclusion: 'failure' }] });
+const flowLog = (name, ...flows) => flows.map((f) => `${name}\tEnd-to-end flows\t2026-12-17T03:12:44.1234567Z ✖ ${f} (12.5ms)`).join('\n');
+const mainRun = (id, conclusion, title) => ({ databaseId: id, headSha: `${id}`.repeat(40).slice(0, 40), status: 'completed', conclusion, workflowName: 'CI', displayTitle: title });
+const failed = (id, shard) => [{ __typename: 'CheckRun', name: `e2e (windows-latest, ${shard}/4)`, workflowName: 'CI', status: 'COMPLETED', conclusion: 'FAILURE', detailsUrl: RUNS(id), startedAt: '2026-12-17T03:00:00Z' }];
+const BADGES = "[...document.querySelectorAll('#chat-ins .prst i')].map((i) => i.textContent)";
+
+flow('a PR failing only where main fails can merge; a new failure holds it; main red is offered for repair once', {
+  repos: ['demo'],
+  gh: {
+    prs: { [pr(1)]: open({ checks: failed(21, 3) }) },
+    runs: [mainRun(11, 'failure', 'Break the dots'), mainRun(10, 'failure', 'Change the bots'), mainRun(9, 'success', 'Green')],
+    runJobs: { 11: [job('e2e (windows-latest, 2/4)')], 10: [job('e2e (windows-latest, 2/4)')], 21: [job('e2e (windows-latest, 3/4)')], 22: [job('e2e (windows-latest, 3/4)')] },
+    runLogs: {
+      11: flowLog('e2e (windows-latest, 2/4)', 'the dots flow'),
+      10: flowLog('e2e (windows-latest, 2/4)', 'the dots flow'),
+      // On another shard than main's: the same flow still counts as main's.
+      21: flowLog('e2e (windows-latest, 3/4)', 'the dots flow'),
+      22: flowLog('e2e (windows-latest, 3/4)', 'the dots flow', 'a new flow'),
+    },
+  },
+}, async (app) => {
+  await app.say(one(1));
+  await app.until("return (await window.ide.call('state')).tasks.some((x) => x.status === 'pr_open');", 'the PR open');
+  await app.until(`await window.ide.call('pr:check'); return ${BADGES}.includes('Failing on main too');`, 'the badge for a failure main has too');
+  assert.deepEqual(await app.evaluate(BADGES), ['Failing on main too', 'Approved']);
+  assert.equal(await app.evaluate("!!document.querySelector('#chat-ins .prmerge:not(.wait)')"), true, 'the Merge button open');
+  // Main is red since run 10: one card offers one repair task, recommended, naming the cause and the failing flow.
+  const cards = "return (await window.ide.call('state')).decisions.filter((d) => d.title === 'Main CI on demo is red. Create a repair task?')";
+  const card = (await app.until(`${cards}.length === 1 && ${cards.slice(7)}[0]`, 'the repair card'));
+  assert.equal(card.options[0].label, 'Create repair task');
+  assert.equal(card.options[0].recommended, true);
+  assert.match(card.detail, /Cause: 10101010 "Change the bots"/);
+  assert.match(card.detail, /CI \/ e2e \(windows-latest\): the dots flow/);
+  assert.ok((await app.evaluate("return await window.ide.call('e2e:updates')")).some((u) => u.startsWith("CI on demo's main is red for 2 run(s)")));
+  // The next round offers no second card in the same red spell.
+  await app.evaluate("await window.ide.call('pr:check'); return 1;");
+  assert.equal((await app.evaluate(cards)).length, 1);
+  // A new head fails a flow main does not: CI failed, named, and the Merge button waits.
+  await app.ghPr(pr(1), { checks: failed(22, 3) });
+  await app.until(`await window.ide.call('pr:check'); return ${BADGES}.includes('CI failed');`, 'the new failure');
+  assert.equal(await app.evaluate("document.querySelector('#chat-ins .prmerge.wait')?.dataset.tip"), 'Waiting: failed checks');
+  // CI waived for today: the PR can merge, the badge says so, and the queue line shows the waiver until it is taken off.
+  await app.evaluate("await window.ide.call('e2e:waive', 'today'); return 1;");
+  await app.until(`${BADGES}.includes('CI waived')`, 'the waived badge');
+  await app.until("!!document.querySelector('#chat-ins .prmerge:not(.wait)')", 'the Merge button open again');
+  await app.click('#views button[data-v="worker"]');
+  await app.until("/^CI waived · today until 23:59$/.test(document.querySelector('#wk-list .mq .mq-pol')?.innerText.trim() ?? '')", 'the waiver on the queue line');
+  await app.click('#wk-list .mq-pol [data-action="mq-unwaive"]');
+  await app.until("!document.querySelector('#wk-list .mq')", 'the queue line gone with the waiver');
+  assert.deepEqual((await app.evaluate("return (await window.ide.call('state')).mergePolicy")), []);
+});

@@ -22,6 +22,7 @@ import { PR_POLL, eachLimited, isFullRound, isRateLimited, nextPollDelay, parseP
 import { extraPrs, extrasToAsk, keepPrStates, nextMisses, type PrSt } from '../shared/taskPrs';
 import { eventWatches, freshEvents, needsLogin, parseEvents, watchArgs, watchKey } from '../shared/automations';
 import { ghRepoRef } from '../shared/issues';
+import { applyWaivers, checkMainRed, withMainCompare } from './ciGate';
 import type { Decision, MergeQueueEntry, MergeQueueLeft, Task } from '../shared/types';
 
 /**
@@ -232,7 +233,8 @@ async function checkOne(watch: PrWatch<Task>) {
   };
   if (j.state !== 'OPEN') return settleInTurn(watch, j.state, j.headRefName);
   const checks = parseChecks(j.statusCheckRollup);
-  const ready = readiness(checks, j.mergeable, j.reviewDecision);
+  // Failed checks main fails the same way, and the merge policy's waiver (T-0424).
+  const ready = await withMainCompare(env, p, j.baseRefName || 'main', checks, readiness(checks, j.mergeable, j.reviewDecision), task.id);
   for (const x of watch.tasks) {
     if (JSON.stringify(ready) === JSON.stringify(x.prChecks ?? null)) continue;
     x.prChecks = ready;
@@ -247,7 +249,9 @@ async function checkOne(watch: PrWatch<Task>) {
   if (await sendComments(task)) return;
   // A conflict comes before CI: checks on a branch that cannot merge say little, and the merge starts them again.
   if (sendConflict(task, ready.conflicts, j.headRefOid ?? '', j.baseRefOid ?? '', j.baseRefName ?? '')) return;
-  await fixCi(task, env, checks, j.headRefOid ?? '');
+  // A failure main has too is not the Worker's to fix: the repair task of main's red spell is (ciGate.checkMainRed).
+  const mine = checks.filter((c) => !(ready.onMain ?? []).includes(c.name));
+  await fixCi(task, env, mine, j.headRefOid ?? '');
 }
 
 /** Hand a conflict with the base to the Worker, once per pair of head and base commits. True when it was sent. */
@@ -361,10 +365,11 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
     mergeable?: string; reviewDecision?: string; statusCheckRollup?: RollupItem[];
   };
   const parsed = parseChecks(j.statusCheckRollup);
-  const checks = readiness(parsed, j.mergeable, j.reviewDecision);
-  const names = parsed.map((c) => c.name);
   const head = j.headRefOid ?? '';
   const base = j.baseRefName || 'main';
+  // Only new failures stop it; ones main has too, and CI the merge policy waives, do not (T-0424).
+  const checks = await withMainCompare(env, p, base, parsed, readiness(parsed, j.mergeable, j.reviewDecision), task.id);
+  const names = parsed.map((c) => c.name);
   // How far the branch is behind its base: what the merge before this one changed.
   let behind: number | null = null;
   if (j.state === 'OPEN' && head) {
@@ -552,6 +557,8 @@ export async function checkPrs(opts: { full?: boolean } = {}): Promise<void> {
   roundFailed = false;
   try {
     await cleanUpLeft();
+    // A waiver that ended, or one set since, is on the PR checks before anything reads them.
+    applyWaivers();
     // While a Worker is fixing review comments the task is "running"; still notice a merge.
     const watches = prsToWatch(ownPrTasks());
     const full = isFullRound(Date.now(), lastFull, fullAsked);
@@ -576,6 +583,7 @@ export async function checkPrs(opts: { full?: boolean } = {}): Promise<void> {
     await eachLimited(rest, PR_POLL.parallel, async (watch) => {
       try { await checkOne(watch); } catch (e) { log.warn('pr check', watch.url, (e as Error).message); }
     });
+    if (full) await checkMainsRed(watches);
   } catch (e) {
     // Not thrown on: callers fire and forget, and the round still counts as failed for the backoff.
     roundFailed = true;
@@ -589,6 +597,22 @@ export async function checkPrs(opts: { full?: boolean } = {}): Promise<void> {
       // The queue reads its PR after every round too: a merge or a push the round saw may be its next step.
       void runMergeQueue();
     }
+  }
+}
+
+/**
+ * Main's CI of each repository with an open PR the app watches: red, it is offered for repair once per red spell
+ * (ciGate.ts). One read of main's runs per repository, at most every few minutes.
+ */
+async function checkMainsRed(watches: PrWatch<Task>[]) {
+  const seen = new Set<string>();
+  for (const w of watches) {
+    const task = w.tasks[0];
+    const repo = task.repo ? store.repo(task.repo) : null;
+    const p = parsePr(w.url);
+    if (!repo || !p || seen.has(repo.name)) continue;
+    seen.add(repo.name);
+    try { await checkMainRed({ ...ghEnv(), GH_HOST: p.host }, p, repo.defaultBranch || 'main', repo.name); } catch (e) { log.warn('main ci', repo.name, (e as Error).message); }
   }
 }
 

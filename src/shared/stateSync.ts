@@ -198,6 +198,7 @@ export const PART_PANELS: Record<Part, readonly Panel[]> = {
   tasks: ['frame', 'chat', 'chatIns', 'workers', 'repos', 'cancel', 'bots'],
   openTasks: ['frame'],
   mergeQueue: ['frame', 'chat', 'chatIns', 'workers'],
+  mergePolicy: ['chat', 'workers'],
   decisions: ['frame', 'chat', 'chatIns', 'workers', 'bots'],
   autoAnswers: ['chat', 'chatIns', 'workers'],
   memorySuggestions: ['chatIns'],

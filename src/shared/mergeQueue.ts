@@ -3,7 +3,7 @@
 
 import type { Key } from './i18n';
 import type { MergeQueueEntry, MergeQueueLeft, MergeQueuePhase, PrChecks, Task } from './types';
-import { busyPrs, canMerge, readyToMerge } from './prMerge';
+import { busyPrs, canMerge, gateCi, readyToMerge } from './prMerge';
 
 export const MERGE_QUEUE = {
   /** How often the PR at the front is read while it waits. */
@@ -170,10 +170,12 @@ export function nextStep(entry: MergeQueueEntry, f: QueueFacts, now: number): Qu
   }
   if (f.checks.review === 'changes') return { do: 'leave', why: 'changes' };
   if (f.checks.review === 'required') return { do: 'leave', why: 'review' };
-  if (f.checks.ci === 'failing') return { do: 'leave', why: 'ciFailed' };
+  // A failure main has too does not stop it (T-0424): gateCi.
+  const ci = gateCi(f.checks);
+  if (ci === 'failing') return { do: 'leave', why: 'ciFailed' };
   if (f.mergeable !== 'MERGEABLE' || f.behind === null) return waitChecks(MERGE_QUEUE.checksMax);
   if (f.behind > 0) return (entry.updates ?? 0) >= MERGE_QUEUE.maxUpdates ? { do: 'leave', why: 'baseMoved' } : { do: 'update' };
-  if (f.checks.ci === 'pending') return waitChecks(MERGE_QUEUE.checksMax);
+  if (ci === 'pending') return waitChecks(MERGE_QUEUE.checksMax);
   if (entry.expectChecks && entry.updatedFrom) {
     // Right after the base was taken, the new head has no checks yet: "none" there means "not started", not "nothing to pass".
     if (f.checks.ci === 'none') return waitChecks(MERGE_QUEUE.checksAppear);

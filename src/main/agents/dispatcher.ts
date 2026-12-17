@@ -67,6 +67,9 @@ import { statusWord } from '../../shared/workerState';
 import { isNoopReply } from '../../shared/noopReply';
 import { cleanRepoSkills, rememberPicks, repoSkillsLine, taskSkills, userPicks } from '../../shared/skills';
 import { listSkills, repoSkills, skillKnown } from '../skills';
+import { policies, waiveCi, unwaiveCi } from '../ciGate';
+import { runMergeQueue } from '../prmonitor';
+import { dispatcherPolicyNote } from '../../shared/mergePolicy';
 
 const ok = (text: string) => ({ content: [{ type: 'text' as const, text }] });
 const fail = (text: string) => ({ content: [{ type: 'text' as const, text }], isError: true });
@@ -509,6 +512,23 @@ export function boardTools(d: Dispatcher) {
         }
         d.acted();
         return ok(go.map((x) => `${x.id} "${x.title}" ${x.status === 'blocked' ? `released; it still waits for ${x.afterTaskId}'s PR to merge` : x.status === 'running' ? `started on ${x.workerId}` : 'released; it starts as soon as a Worker slot and an account are free, and you are told on which Worker'}.`).join('\n'));
+      }),
+      tool('set_merge_policy', 'Waive CI for merges, or count it again, as the app\'s merge policy: for one task\'s PR (until it is merged) or for every PR until the end of today. Without a waiver a PR merges only when every failed check also fails on the default branch the same way; new failures hold it. Use it when the user says to ignore or stop ignoring failing CI, instead of writing CI rules into task prompts: Workers read the policy in their task messages, and you see it under each turn as "[Merge policy]". Only on the user\'s word: in a turn the user did not start it is refused unless user_said quotes them.', {
+        waive: z.boolean().describe('true: CI does not hold the merge; false: it counts again'),
+        scope: z.enum(['task', 'today']).describe('task: one task\'s PR; today: every PR until the end of today'),
+        task_id: z.string().optional().describe('With scope task: the task whose PR it is'),
+        user_said: z.string().optional().describe('Only in a turn the user did not start: the user\'s earlier words about CI'),
+      }, async (a) => {
+        if (a.scope === 'task' && !a.task_id) return fail('Name the task in task_id, or use scope today.');
+        const x = a.task_id ? store.task(a.task_id) : null;
+        if (a.scope === 'task' && !x) return fail(`No such task: ${a.task_id}`);
+        if (startHeldRefusal(d.autoTurn(), a.user_said, !!store.data.away?.on, store.data.chat.filter((c) => c.kind === 'user').map((c) => c.text))) {
+          return fail('Not set: the merge policy changes only on the user\'s word, and this turn was not started by the user. If they said so earlier, call set_merge_policy again with their exact words in user_said; otherwise leave the policy as it is.');
+        }
+        if (a.waive) waiveCi(a.scope, x?.id, 'dispatcher'); else unwaiveCi(a.scope, x?.id);
+        void runMergeQueue();
+        d.acted();
+        return ok(dispatcherPolicyNote(policies(), store.data.tasks) ?? 'CI counts for every PR: a PR merges only when its failed checks also fail on the default branch.');
       }),
       tool('request_decision', 'Put something the user must decide into the decision inbox. The answer arrives later as a "[Decision answer]" message.', {
         question: z.string().describe(`The question as a short title in ${langName()}, at most ${BRIEF_MAX} characters.`),
@@ -1352,7 +1372,9 @@ class Dispatcher {
     const here = !bot && this.userHere;
     if (!bot) this.userHere = false;
     const away = awayNote(store.data.away?.on, accounts.allLimited(), here);
-    s.send(prefix + parts.join('\n\n') + (away ? `\n\n${away}` : ''));
+    // A CI waiver in force is said under every turn, as state, not as a rule in chat (T-0424).
+    const policy = dispatcherPolicyNote(policies(), store.data.tasks);
+    s.send(prefix + parts.join('\n\n') + (away ? `\n\n${away}` : '') + (policy ? `\n\n${policy}` : ''));
     store.changed();
   }
 

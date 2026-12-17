@@ -18,6 +18,7 @@ import { voice, type MicAccess } from '../voice';
 import { fakeVoice } from '../voice/fake';
 import { runFromLaunch } from '../botCli';
 import { resources } from '../resources';
+import { waiveCi } from '../ciGate';
 import type { MemInput } from '../../shared/sysMem';
 
 /** With fake agents (the end-to-end tests), what would have been opened on the computer, kept instead. */
@@ -36,6 +37,8 @@ export function registerE2eIpc(awake: { readonly held: boolean }) {
   // The next `times` calls of a channel fail, so a flow sees what the window does with an error (T-0323).
   handle('e2e:failNext', (channel: string, times = 1) => { failNext.set(String(channel), Math.max(1, Number(times) || 1)); });
   handle('pr:check', () => checkPrs({ full: true }));
+  // The merge policy's CI waiver, as the Dispatcher's set_merge_policy sets it (T-0424).
+  handle('e2e:waive', (scope: string, taskId?: string) => waiveCi(scope === 'task' ? 'task' : 'today', taskId ? String(taskId) : undefined, 'dispatcher'));
   // The half-minute checks run as if `ms` had passed: a slot given up after a long wait, a daily automation's time.
   handle('e2e:autoPoll', () => pollAutomationEvents());
   // A second launch's arguments, as main/index.ts's second-instance hands them on (T-0347).
