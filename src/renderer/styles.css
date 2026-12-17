@@ -163,8 +163,6 @@ svg.chev-v.up { rotate: -90deg; }
 .sub .row .t b { font-size: var(--fs-caption); }
 .sub .row time { flex: none; margin-top: 1px; font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 .sub .linkbtn { align-self: flex-start; margin: var(--space-2) 0 0 var(--space-8); font-size: var(--fs-caption2); }
-/* The idle Workers' show-all link (T-0413), under their rows as the Done list's is under its own. */
-#side-sec-idle > .linkbtn { display: block; margin: var(--space-2) 0 var(--space-4) var(--space-8); font-size: var(--fs-caption2); }
 
 /* Status glyphs: colored line icons; running is a spinning ring */
 .ic { --c: var(--state-idle); width: var(--icon-lg); height: var(--icon-lg); flex: none; display: grid; place-items: center; color: var(--c); }

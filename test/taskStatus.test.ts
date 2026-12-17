@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { callers, canReopen, moveLine, REOPEN_MS, setStatus, statusMoves } from '../src/shared/taskStatus';
+import { answerResumes, callers, canReopen, moveLine, REOPEN_MS, setStatus, statusMoves } from '../src/shared/taskStatus';
 import type { TaskStatus } from '../src/shared/types';
 import type { Task } from '../src/shared/types';
 
@@ -86,4 +86,13 @@ test('taskStatus: callers names the functions below one on a stack, nearest firs
   ].join('\n');
   assert.equal(callers(stack, 'logMoves'), 'fail < WorkerManager.onResult < retryQueued');
   assert.equal(callers('Error', 'logMoves'), 'unknown');
+});
+
+test('taskStatus: an answer resumes a task waiting on the Dispatcher even mid-turn, one waiting on the user only between turns', () => {
+  assert.equal(answerResumes(task({ status: 'waiting', waitingOn: 'dispatcher' }), true), true);
+  assert.equal(answerResumes(task({ status: 'waiting', waitingOn: 'dispatcher' }), false), true);
+  assert.equal(answerResumes(task({ status: 'waiting', waitingOn: null }), false), true);
+  assert.equal(answerResumes(task({ status: 'waiting', waitingOn: null }), true), false);
+  assert.equal(answerResumes(task({ status: 'running' }), false), false);
+  assert.equal(answerResumes(null, false), false);
 });

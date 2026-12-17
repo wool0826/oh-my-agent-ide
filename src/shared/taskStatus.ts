@@ -22,6 +22,16 @@ export function setStatus(task: Task, status: TaskStatus, on: Task['waitingOn'] 
 }
 
 /**
+ * Whether the answer to a Worker's request puts its waiting task back to running. Waiting on the Dispatcher, always:
+ * a turn that runs meanwhile (one a background shell or subagent started) may end without a result, and the task must
+ * not stay waiting with nothing left to wait for, off the sidebar's Running (T-0416). Waiting on a decision of the
+ * user's, only between turns; the decision puts it back itself.
+ */
+export function answerResumes(task: Pick<Task, 'status' | 'waitingOn'> | null | undefined, busy: boolean): boolean {
+  return task?.status === 'waiting' && (task.waitingOn === 'dispatcher' || !busy);
+}
+
+/**
  * A Worker's last task that a follow-up would reopen: done, in review or failed less than 3 days ago, with its PR
  * neither merged nor closed. A failed task never got finishedAt; it failed when it was last updated.
  */
