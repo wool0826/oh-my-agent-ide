@@ -616,8 +616,6 @@ export function base(p: string) { return p.split(/[\\/]/).filter(Boolean).pop() 
 export const task = (id: string | null | undefined) => (id ? S?.tasks.find((x) => x.id === id) ?? null : null);
 /** The task a Worker is shown with: its open task, otherwise its latest (shared/currentTask.ts, as main picks it). */
 export const workerTask = (w: Pick<Worker, 'taskIds'>) => currentTask(w, task);
-/** Every task the window knows of, open and finished. */
-export const allTasks = (): readonly Task[] => S?.tasks ?? [];
 
 export const worker = (id: string | null | undefined) => (id ? S?.workers.find((w) => w.id === id) ?? null : null);
 

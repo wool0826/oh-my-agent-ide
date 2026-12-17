@@ -15,7 +15,7 @@ Every row carries one of these:
 | `mac` | Needs a real Mac. Never run there so far. | 1 |
 | `real` | Needs a real model, a real account, real GitHub, Jira, ChatGPT or a Telegram bot. | 23 |
 
-A row is `e2e` when what it checks is the app's own path. When the expectation is about what a model does with real data (does the Worker merge the base, apply a review comment, does the Dispatcher split a bundle), it is `real`, even if part of it could be scripted.
+A row is `e2e` when what it checks is the app's own path. When the expectation is about what a model does with real data (does the Worker merge the base, apply a review comment), it is `real`, even if part of it could be scripted.
 
 ## Before you start
 
