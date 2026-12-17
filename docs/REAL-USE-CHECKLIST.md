@@ -162,7 +162,7 @@ The original 45 rows, the 6 Telegram rows and the side terminal's row (9.11) wit
 |---|---|---|---|---|
 | 8.1 | Install the new build over the old one. | Settings, tasks and conversations are kept. | win | A1 |
 | 8.2 | Publish a release (docs/RELEASING.md: push the tag, publish the draft), then start an older build. | Within a minute the gear has a dot, and Settings shows "Get <version>" linking to the release. | real | G1 |
-| 8.3 | On a Mac: `npm run dist:mac`, install, and repeat 1.1, 3.1, 3.2, 3.4, 3.7 (⌘⇧Space) and 9.11 (zsh, ⌘C/⌘V, ⌘F). | The same results. CI builds the app on macOS; it has never been used there. | mac | H1 |
+| 8.3 | On a Mac: `npm run dist:mac`, install, and repeat 1.1, 3.1, 3.2, 3.4, 3.7 (⌘⇧Space) and 9.11 (zsh, ⌘C/⌘V, ⌘F). | The same results. The release workflow builds the app on macOS; it has never been used there. | mac | H1 |
 
 ### 9. What only eyes and ears can check
 

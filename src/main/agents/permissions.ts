@@ -234,7 +234,7 @@ export function alwaysAskMatches(tool: string, input: any, off: readonly string[
 
 /** The call as Away mode reads it: the first always-ask rule it matches, and every rule with the commands it is about. */
 export function awayAct(tool: string, input: any, cwd: string | null): AwayAct {
-  // While away a PR merge always goes by the merge rule (the task's own PR, CI green), even with its switch off (T-0387 F3).
+  // While away a PR merge always goes by the merge rule (the task's own PR, CI green or no checks), even with its switch off (T-0387 F3).
   const off = loadSettings().askOff.filter((r) => r !== 'ask.merge');
   return { tool, input, cwd, rule: alwaysAskRule(tool, input, off), matches: alwaysAskMatches(tool, input, off) };
 }

@@ -13,7 +13,7 @@ npm run e2e
 npm start
 ```
 
-Use Node.js 24, as CI does.
+Use Node.js 24.
 
 `npm test` runs the unit tests of the rules in `src/shared`. `npm run e2e` starts the built app on an empty profile with fake agents and a stand-in for `gh`, and drives its window through whole flows (`test/e2e/*.e2e.mjs`, one file per area); it uses no account and no network. `npm run e2e:visual` (Windows) compares the main screens in both themes with the pictures in `test/e2e/visual/`; `npm run e2e:visual:update` writes them again after a change meant to change the look. `npm run readme:shots` draws the pictures in `docs/images/` again.
 
