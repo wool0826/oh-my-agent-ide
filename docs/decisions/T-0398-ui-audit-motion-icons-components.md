@@ -38,3 +38,18 @@
      the quick window's send button is named in the app's language (no native `title`: the app bans it, and the quick
      window has no tooltip layer).
    - X7: a unit test keeps `--text-disabled` as the text colour of disabled controls only.
+8. **One shape means one thing: `shared/iconRoles.ts` names the view icons and the aliases (I1–I11, I14–I21).**
+   - `VIEW_ICON` is the icon of each view wherever it shows (toolbar, palette, empty states); Memory is a brain and
+     the board a kanban square, so neither shares a shape with another meaning. Sleep is a power mark, not a moon.
+   - An old id that meant the same as another (`s-pencil`, `e-check`, `g-done`, `g-err`, …) is an alias in
+     `ICON_ALIAS`, drawn from its target, so a shape is never drawn twice; `test/iconRoles.test.ts` keeps it so.
+   - Delete is always the bin, cancelling a task always `e-cancel`, a ✕ only closes. Going somewhere in the app is
+     the arrow; leaving the app (a file, a URL, claude.ai) is `s-external`.
+   - The new shapes (board, brain, power, external, repeat, grip) come from Lucide 0.460, the set the sprite is
+     drawn in. Rejected: new shapes of our own (a second style).
+9. **Icon sizes are tokens: `--icon-2xs`, `--icon-xs`, `--icon-chev` next to the existing ones (I13).**
+   - A ✕ is `--icon-2xs` in a chip, `--icon-xs` in a row and `--icon-sm` in a dialog head. A chevron is a
+     `--icon-chev` square, turned with `rotate`; a `<use>` svg has no shape ratio of its own, so `width: auto` would
+     stretch it to 300px.
+   - The step and plan marks take their colour from `--c` instead of stroke overrides.
+   - I12 kept the ✓ and ▸ glyphs inside the sidebar's step tooltip: a tooltip is plain text and has no icons.

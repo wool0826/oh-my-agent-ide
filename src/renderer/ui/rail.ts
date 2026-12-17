@@ -5,7 +5,7 @@ import type { Key } from '../../shared/i18n';
 import { RAIL_GROUPS } from '../../shared/insRail';
 import { $, type InsTab, S, sym, t, ui } from './core';
 
-export const RAIL_ICON: Record<InsTab, string> = { inbox: 's-bell', memo: 's-pencil', mark: 's-mark', files: 's-doc', script: 's-term', auto: 's-refresh' };
+export const RAIL_ICON: Record<InsTab, string> = { inbox: 's-bell', memo: 's-pencil', mark: 's-mark', files: 's-doc', script: 's-term', auto: 's-repeat' };
 export const RAIL_LABEL: Record<InsTab, Key> = { inbox: 'ins.tabInbox', memo: 'ins.tabMemo', mark: 'ins.tabMarks', files: 'ins.tabFiles', script: 'ins.tabScript', auto: 'ins.tabAuto' };
 
 export function renderRail() {

@@ -4,6 +4,7 @@ import { matchItems, stepIndex, type PaletteItem } from '../../shared/palette';
 import { SEARCH_MIN, type TextHit } from '../../shared/textSearch';
 import { PAGE } from '../../shared/paging';
 import { type View } from '../../shared/history';
+import { VIEW_ICON } from '../../shared/iconRoles';
 import { act, goWaiting, openWorker } from '../app';
 import { toggleBesideKey } from './split';
 import { chatAll, freshAutoForm, renderChat, renderChatInspector } from './chat';
@@ -51,14 +52,14 @@ export function paletteItems(): Cmd[] {
     const g = t('export.menu');
     out.push({ id: 'export:copy', group: g, title: t('export.copy'), hint: open.id, icon: sym('s-copy'), run: () => void copyExport(open.id) });
     out.push({ id: 'export:save', group: g, title: t('export.save'), hint: open.id, icon: sym('s-doc'), run: () => void saveExport(open.id) });
-    out.push({ id: 'export:publish', group: g, title: t('export.publish'), hint: open.id, keys: isMac ? '⇧⌘E' : 'Ctrl+Shift+E', icon: sym('s-open'), run: () => void openPublish(open.id) });
+    out.push({ id: 'export:publish', group: g, title: t('export.publish'), hint: open.id, keys: isMac ? '⇧⌘E' : 'Ctrl+Shift+E', icon: sym('s-external'), run: () => void openPublish(open.id) });
   }
   // Run again (4B): the open Worker's task, else the newest result in the inbox, once it has ended.
   const again = rerunnable(open ? workerTask(open)?.id : s.results.at(-1)?.ref);
   if (again) out.push({ id: `rerun:${again.id}`, group: t('cmdk.cmds'), title: t('res.rerunCmd'), hint: again.id, icon: sym('s-refresh'), run: () => void rerun(again.id, 'again') });
   // A second Worker beside the open one, or the second pane closed (item 15A): what Ctrl/Cmd+\ does there.
   if (open && s.workers.length > 1) out.push({ id: 'beside', group: 'Worker', title: t(ui.pair ? 'pane.close' : 'pane.beside'), keys: `${mod}\\`, icon: sym('s-side-r'), run: () => toggleBesideKey() });
-  const views: [View, string, string][] = [['chat', t('nav.chat'), 's-chat'], ['worker', 'Worker', 's-cpu'], ['bots', t('nav.bots'), 's-bot'], ['repo', t('nav.repo'), 's-box'], ['memory', t('nav.memory'), 's-doc'], ['board', t('nav.board'), 's-side-q'], ['monitor', t('nav.monitor'), 's-pulse']];
+  const views: [View, string, string][] = [['chat', t('nav.chat'), VIEW_ICON.chat], ['worker', 'Worker', VIEW_ICON.worker], ['bots', t('nav.bots'), VIEW_ICON.bots], ['repo', t('nav.repo'), VIEW_ICON.repo], ['memory', t('nav.memory'), VIEW_ICON.memory], ['board', t('nav.board'), VIEW_ICON.board], ['monitor', t('nav.monitor'), VIEW_ICON.monitor]];
   views.forEach(([v, title, icon], i) => out.push({ id: `view:${v}`, group: t('cmdk.go'), title, keys: `${mod}${i + 1}`, icon: sym(icon), run: () => go({ view: v }) }));
   for (const v of INS_TABS) {
     out.push({ id: `tab:${v}`, group: t('cmdk.go'), title: t(RAIL_LABEL[v]), hint: t('nav.chat'), icon: sym(RAIL_ICON[v]),
@@ -78,7 +79,7 @@ export function paletteItems(): Cmd[] {
     out.push({ id: `task:${x.id}`, group: t('cmdk.tasks'), title: `${x.id} ${x.title}`, hint: [x.workerId, taskLabel(x), pr, x.summary ? oneLine(x.summary, 90) : ''].filter(Boolean).join(' · '),
       icon: sym(x.prUrl ? 's-pr' : 's-check'), searchOnly: true, run: () => go({ view: 'worker', wSel: x.workerId, wOpen: true, wTab: 'summary' }) });
   }
-  for (const r of s.repos) out.push({ id: `repo:${r.name}`, group: t('nav.repo'), title: r.name, hint: r.description || undefined, icon: sym('s-box'), run: () => go({ view: 'repo', repoSel: r.name }) });
+  for (const r of s.repos) out.push({ id: `repo:${r.name}`, group: t('nav.repo'), title: r.name, hint: r.description || undefined, icon: sym(VIEW_ICON.repo), run: () => go({ view: 'repo', repoSel: r.name }) });
   PANES.forEach((p, i) => out.push({ id: `set:${p.id}`, group: t('set.title'), title: t(p.key), hint: t('set.title'), keys: i ? undefined : `${mod},`, icon: sym(p.glyph), run: () => openSettings(p.id) }));
   // A merge on GitHub shows within seconds anyway; this is for when it should show now.
   if (s.tasks.some((x) => x.prUrl && x.prState !== 'MERGED' && x.prState !== 'CLOSED'))

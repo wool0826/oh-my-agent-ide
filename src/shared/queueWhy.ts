@@ -3,7 +3,7 @@
 // show the short form (queueLine). Built only from the app state.
 
 import { taskRef, type Say } from './askWhy';
-import { afterDependency, hasOpenPr, isQueued } from './queue';
+import { afterDependency, hasOpenPr, isHeld, isQueued } from './queue';
 import { canStart, queueOrder, slotsUsed, waitsForSlot } from './slots';
 import type { AccountView, Task } from './types';
 import { freeAt } from './usage';
@@ -46,6 +46,13 @@ export function queueWhy(say: Say, task: Task, ctx: QueueCtx): QueueWhy | null {
   const again = task.finishedAt
     ? hasOpenPr(task) ? say('q.againPr', { n: prNo(task.prUrl) }) : say('q.again')
     : null;
+
+  // Held for the user's go (T-0400); one whose dependency can no longer come shows that instead, as cancelled.
+  if (isHeld(task)) {
+    const depId = task.status === 'blocked' ? task.afterTaskId ?? '' : '';
+    const next = depId ? afterDependency(ctx.tasks.find((x) => x.id === depId)) : 'start';
+    if (next !== 'cancel') return { why: say('q.heldWhy'), starts: next === 'wait' ? say('q.heldAfter', { id: depId }) : say('q.heldStarts'), cancelled: false, again };
+  }
 
   if (task.status === 'blocked') {
     const depId = task.afterTaskId ?? '';
@@ -137,6 +144,13 @@ export function queueLine(say: Say, task: Task, ctx: QueueCtx): QueueLine | null
   if (!isQueued(task)) return null;
   const now = ctx.now ?? Date.now();
   const soon = (pos: number | null): QueueLine => ({ pos, text: say('ql.soon'), cancelled: false });
+
+  if (isHeld(task)) {
+    const depId = task.status === 'blocked' ? task.afterTaskId ?? '' : '';
+    const next = depId ? afterDependency(ctx.tasks.find((x) => x.id === depId)) : 'start';
+    if (next === 'wait') return { pos: null, text: say('ql.heldAfter', { id: depId }), cancelled: false };
+    if (next === 'start') return { pos: null, text: say('ql.held'), cancelled: false };
+  }
 
   if (task.status === 'blocked') {
     const depId = task.afterTaskId ?? '';

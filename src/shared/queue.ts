@@ -22,7 +22,7 @@ export function stillToTake(t: Pick<Task, 'status' | 'workerId'>): boolean {
  * Keep the time each task entered the queue (L13). Called on every state change: a task seen queued for the first
  * time takes its updatedAt, which every queueing sets; one that left the queue loses it. Says whether anything changed.
  */
-export function stampQueued(tasks: (Pick<Task, 'status' | 'updatedAt' | 'queuedSince'> & Partial<Pick<Task, 'queueRank' | 'queuePinned'>>)[]): boolean {
+export function stampQueued(tasks: (Pick<Task, 'status' | 'updatedAt' | 'queuedSince'> & Partial<Pick<Task, 'queueRank' | 'queuePinned' | 'held'>>)[]): boolean {
   let changed = false;
   for (const t of tasks) {
     const q = isQueued(t);
@@ -30,9 +30,42 @@ export function stampQueued(tasks: (Pick<Task, 'status' | 'updatedAt' | 'queuedS
     else if (!q && t.queuedSince) { t.queuedSince = null; changed = true; }
     // A place or pin the user gave is for this wait only: queued again, the task joins at the back.
     if (!q && (t.queueRank != null || t.queuePinned)) { t.queueRank = null; t.queuePinned = false; changed = true; }
+    // So is a hold (T-0400): a task queued again later (review fixes) is not held by an old one.
+    if (!q && t.held) { t.held = false; changed = true; }
   }
   return changed;
 }
+
+// Held tasks (T-0400): the third way a task waits, besides a merge (blocked) and a slot or a limit (queued). Nothing
+// starts one until the user does, from its queue row or by telling the Dispatcher (start_task). Held with after_task_id,
+// it starts only once both happened, in either order: a merge while it is held leaves it queued and held; a release
+// while the merge is still to come leaves it blocked, as any task with after_task_id.
+
+/** Waiting in the queue for the user's go. */
+export function isHeld(t: Pick<Task, 'status'> & Partial<Pick<Task, 'held'>>): boolean {
+  return !!t.held && isQueued(t);
+}
+
+/** The held tasks to release: the ones named, or every held task when `ids` is 'all'. An id that is not held is left out. */
+export function heldToStart<T extends Pick<Task, 'id' | 'status'> & Partial<Pick<Task, 'held'>>>(tasks: T[], ids: string[] | 'all'): T[] {
+  return tasks.filter((t) => isHeld(t) && (ids === 'all' || ids.includes(t.id)));
+}
+
+/**
+ * Why the Dispatcher may not release held tasks now, or null when it may. A turn it started by itself (Worker news,
+ * with the user away or not) releases them only on words the user said earlier, quoted in user_said; a turn the user
+ * started (a message, a card answer) may. The quote must be found, word for word (case and spacing aside), in one of
+ * `userTexts`, the user's own messages; a paraphrase or made-up words do not count.
+ */
+export function startHeldRefusal(auto: boolean, userSaid: string | undefined, away: boolean, userTexts: string[] = []): string | null {
+  if (!auto) return null;
+  const said = squash(userSaid ?? '');
+  if (said.length >= 4 && userTexts.some((x) => squash(x).includes(said))) return null;
+  const why = said ? 'user_said is not in any message of the user; quote their words exactly' : `this turn was not started by the user${away ? ' (they are away)' : ''}`;
+  return `Not started: held tasks start only on the user's word, and ${why}. If the user already told you to start them (for example "start it once T-0012 merges"), call start_task again with their exact words in user_said; otherwise leave them held and tell the user they are waiting for their go.`;
+}
+
+const squash = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
 
 // The queue's one order (11B): the sidebar's queue and the board's waiting column both show it, and the slots are
 // filled in it. Pinned tasks come first; within each group a task the user moved goes by its rank, any other by the

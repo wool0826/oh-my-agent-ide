@@ -251,7 +251,7 @@ function renderShot() {
         <button type="button" class="ubtn" data-action="shot-zoom" data-d="0" data-tip="${esc(t('shot.zoomFit'))}" aria-label="${esc(t('shot.zoomFit'))}"><svg aria-hidden="true"><use href="#s-fit"/></svg></button>
       </span>
       ${opt?.url ? `<button type="button" class="ubtn" data-action="open-url" data-href="${esc(opt.url)}" data-tip="${esc(opt.url)}" aria-label="${esc(t('dec.openPage'))}"><svg aria-hidden="true"><use href="#s-globe"/></svg></button>` : ''}
-      <button type="button" class="ubtn" data-action="open-file" data-path="${esc(x.path)}" data-tip="${esc(x.path)}" aria-label="${esc(t('shot.openFile'))}"><svg aria-hidden="true"><use href="#s-open"/></svg></button>
+      <button type="button" class="ubtn" data-action="open-file" data-path="${esc(x.path)}" data-tip="${esc(x.path)}" aria-label="${esc(t('shot.openFile'))}"><svg aria-hidden="true"><use href="#s-external"/></svg></button>
       <button type="button" class="ubtn" data-action="shot-close" data-tip="${esc(t('close'))}" aria-label="${esc(t('close'))}"><svg aria-hidden="true"><use href="#s-x"/></svg></button>
     </header>
     ${segs ? `<div class="shot-segs">${segs}</div>` : ''}

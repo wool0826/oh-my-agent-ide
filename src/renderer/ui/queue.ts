@@ -1,10 +1,10 @@
 // Moving tasks in the sidebar's queue (11B): the row menu, Alt+arrows and P on a focused row, and dragging a row.
 // The board's waiting column (14A) is the same line: its cards take the same keys and drag.
 // What a move does is shared/queue.ts moveQueued; main applies it (queue:move) and the queue redraws from the state.
-import { dropBefore, moveQueued, type QueueMove } from '../../shared/queue';
+import { dropBefore, isHeld, moveQueued, type QueueMove } from '../../shared/queue';
 import { queueOrder } from '../../shared/slots';
 import type { Task } from '../../shared/types';
-import { $, esc, isMac, S, t, task, tryCall, toast } from './core';
+import { $, esc, isMac, S, sym, t, task, tryCall, toast } from './core';
 import { MENU_SEP, mrow } from './popup';
 
 /** The tasks waiting for a slot, in queue order: the line the rows can be moved in. */
@@ -30,6 +30,18 @@ export async function moveTask(id: string, move: QueueMove) {
   if (!r.ok || !r.v) refocus = null;
 }
 
+/** The user's go for a held task, or every held one ('*') (T-0400). */
+export async function startHeld(id: string) {
+  const r = await tryCall<number>('queue:start', id);
+  if (!r.ok) toast(r.error, true);
+}
+
+/** The held task's start button, icon only, for a queue row (`cls`: the row's button classes). */
+export function startHeldButton(x: Task, cls: string) {
+  const label = t('side.qStart');
+  return `<button type="button" class="${cls}" data-action="queue-start" data-id="${esc(x.id)}" data-tip="${esc(label)}" aria-label="${esc(`${label}: ${x.title}`)}">${sym('s-play')}</button>`;
+}
+
 /** After the sidebar is drawn: the row that had the focus before its move gets it back. */
 export function afterQueueDrawn() {
   if (dragging) markDrag();
@@ -45,10 +57,14 @@ export function queueMenuHtml(id: string) {
   const x = task(id);
   const item = (move: 'next' | 'top' | 'pin', icon: string, label: string, key = '') =>
     mrow({ label, icon, action: 'queue-move', attrs: ` data-id="${esc(id)}" data-v="${move}"`, key, disabled: !canMove(id, move), close: true });
-  return item('next', 's-play', t('side.qNext'))
+  // A held task (T-0400) starts on the user's go: that comes first, in place of Start next.
+  const first = x && isHeld(x)
+    ? mrow({ label: t('side.qStart'), icon: 's-play', action: 'queue-start', attrs: ` data-id="${esc(id)}"`, close: true })
+    : item('next', 's-play', t('side.qNext'));
+  return first
     + item('top', 's-up', t('side.qTop'), isMac ? '⇧⌥↑' : keys('Alt', 'Shift', '↑'))
     + item('pin', 's-pin', t(x?.queuePinned ? 'side.qUnpin' : 'side.qPin'), 'P')
-    + MENU_SEP + mrow({ label: t('cancel.task'), icon: 's-x', action: 'task-cancel', attrs: ` data-id="${esc(id)}"`, danger: true, close: true });
+    + MENU_SEP + mrow({ label: t('cancel.task'), icon: 'e-cancel', action: 'task-cancel', attrs: ` data-id="${esc(id)}"`, danger: true, close: true });
 }
 
 /** Alt+Up/Down, Alt+Shift+Up and P on a focused queue row. Says whether the key was taken. */

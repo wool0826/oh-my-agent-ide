@@ -107,8 +107,10 @@ for (const theme of ['dark', 'light']) {
     // A finished task with its result, and one waiting on a decision: something on every screen.
     await app.say(['Hello', '@fake task - Write the release notes', '@@fake result Wrote the release notes for 0.7.0.'].join('\n'));
     await app.until("window.ide.call('state').then((s) => s.tasks.some((t) => t.status === 'done'))", 'the first task done');
-    await app.say(['@fake task - Update the changelog', '@@fake permission npm install left-pad'].join('\n'));
+    // A task held for the user's go (T-0400): its row in the queue and its card on the board.
+    await app.say(['@fake task - Update the changelog', '@@fake permission npm install left-pad', '@fake task - hold=1 Tidy the README', '@@fake result Tidied.'].join('\n'));
     await app.until("!!document.querySelector('#chat-tray .dec .kv dd.guess:not(.wait)')", 'the decision waiting, with its guessed reason');
+    await app.until("!!document.querySelector('#side .q-row [data-action=\"queue-start\"]')", 'the held task in the queue');
     await freeze(app);
     // The pointer rests on an empty corner, wherever the runner's own cursor is: a chat line under it shows its ring
     // and buttons (a CI run had one on the line the tray's growth moved there).

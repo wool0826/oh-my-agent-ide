@@ -391,7 +391,7 @@ function showErr(box: Box, code: VoiceError | null) {
   if (!code) { err.innerHTML = ''; return; }
   if (code === 'model') { drawModel(box); return; }
   const icon = code === 'engine' ? sym('s-cpu') : sym('s-alert', code === 'nospeech' ? '' : 'c-red');
-  const act = code === 'denied' ? `<button type="button" class="cbtn" data-v="privacy">${sym('s-open')}${esc(t('voice.privacy'))}</button>` : '';
+  const act = code === 'denied' ? `<button type="button" class="cbtn" data-v="privacy">${sym('s-external')}${esc(t('voice.privacy'))}</button>` : '';
   err.innerHTML = `${icon}<span>${esc(t(`voice.err.${code}`))}</span>${act}${xBtn('x', t('err.dismiss'))}`;
 }
 

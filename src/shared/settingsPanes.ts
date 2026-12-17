@@ -24,7 +24,7 @@ export const PANES = [
   { id: 'display', group: 'app', key: 'set.display', glyph: 's-textsize' },
   { id: 'alerts', group: 'app', key: 'set.alerts', glyph: 's-bell' },
   { id: 'voice', group: 'app', key: 'set.voice', glyph: 's-mic' },
-  { id: 'memory', group: 'links', key: 'set.memory', glyph: 's-sparkle' },
+  { id: 'memory', group: 'links', key: 'set.memory', glyph: 's-brain' },
   { id: 'integrations', group: 'links', key: 'set.integrations', glyph: 's-globe' },
   { id: 'about', group: 'info', key: 'set.about', glyph: 's-doc' },
 ] as const satisfies readonly { id: string; group: PaneGroup; key: Key; glyph: string }[];

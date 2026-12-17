@@ -25,7 +25,7 @@ const icon = (action: string, ic: string, label: string, id: string, extra = '')
 
 export function diffHtml(before: string | null, after: string): string {
   return diffHunks(fileDiff(before, after)).map((l) => ('gap' in l
-    ? `<span class="bc-gap">⋯ ${l.gap}</span>`
+    ? `<span class="bc-gap">${sym('s-more')}${l.gap}</span>`
     : `<span class="bc-l${l.k === '+' ? ' add' : l.k === '-' ? ' del' : ''}"><i>${l.k === ' ' ? '' : l.k}</i>${esc(l.t) || ' '}</span>`)).join('');
 }
 
