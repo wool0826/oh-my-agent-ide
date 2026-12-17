@@ -178,10 +178,10 @@ function drawChip() {
   if (!chip.firstElementChild) chip.innerHTML = `<span class="rin"><span class="rk">${esc(t('res.cpu'))}</span><b data-r="pc-cpu"></b><span class="rk">${esc(t('res.memShort'))}</span><b data-r="chip-mem"></b></span>`;
   const v = values();
   fill(chip, v);
-  const label = t('res.chip', { cpu: v['pc-cpu'] as string, mem: v['pc-mem'] as string });
+  // The memory in use with its total and share: in the label and the tooltip, as the chip has no room for them.
+  const label = t('res.chip', { cpu: v['pc-cpu'] as string, mem: v['pc-mem-sub'] as string, pct: v['pc-mem'] as string });
   if (chip.getAttribute('aria-label') !== label) chip.setAttribute('aria-label', label);
-  const tip = t('res.title');
-  if (chip.dataset.tip !== tip) chip.dataset.tip = tip;
+  if (chip.dataset.tip !== label) chip.dataset.tip = label;
   const tone = resHigh(p.sample) ? 'warning' : '';
   if ((chip.dataset.tone ?? '') !== tone) { if (tone) chip.dataset.tone = tone; else delete chip.dataset.tone; }
   chip.hidden = false;
@@ -191,7 +191,7 @@ function drawChip() {
 }
 
 /** The widest the chip's values get (pctText, bytesShort): its width, so it never follows what it shows. */
-const WIDEST: Vals = { 'pc-cpu': '100%', 'chip-mem': '999M' };
+const WIDEST: Vals[] = [{ 'pc-cpu': '100%', 'chip-mem': '999M' }, { 'pc-cpu': '100%', 'chip-mem': '99.9G' }];
 
 /**
  * Sets the chip's width to what it needs with its widest values, measured in the font in use (T-0407): a width in
@@ -202,8 +202,7 @@ function sizeChip() {
   const inner = chip?.querySelector<HTMLElement>('.rin');
   if (!chip || !inner) return;
   const was = [...inner.querySelectorAll<HTMLElement>('[data-r]')].map((el) => [el, el.textContent] as const);
-  fill(chip, WIDEST);
-  const w = Math.ceil(inner.scrollWidth);
+  const w = Math.max(...WIDEST.map((x) => { fill(chip, x); return Math.ceil(inner.scrollWidth); }));
   for (const [el, text] of was) el.textContent = text;
   if (w > 0 && chip.style.flexBasis !== `${w}px`) chip.style.flexBasis = `${w}px`;
   fitChip();

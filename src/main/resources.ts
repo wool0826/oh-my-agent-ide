@@ -15,7 +15,7 @@ import {
   cpuTimes, diskRoot, fakeSample, groupProcs, groupsOf, machineCpu, parsePsProcs, parseWinProcs, pushRing,
   type CpuTimes, type ProcRow, type ResDisk, type ResHistory, type ResPush, type ResSample,
 } from '../shared/resources';
-import { sysMem, type SysMem } from '../shared/sysMem';
+import { memFields, sysMem, type MemInput, type SysMem } from '../shared/sysMem';
 
 /** How long one process table may take before that reading goes without it. */
 const TABLE_MS = 10_000;
@@ -220,10 +220,7 @@ class Resources {
     this.prevProcs = rows.length ? new Map(rows.map((r) => [r.pid, r.cpuMs])) : null;
     this.prevAt = at;
     await this.readDisk(at);
-    const sample: ResSample = {
-      at, cpu, mem: m.used, memTotal: m.total, groups,
-      ...(m.cached !== undefined ? { memCache: m.cached } : {}), ...(m.pressure ? { memPressure: m.pressure } : {}),
-    };
+    const sample: ResSample = { at, cpu, ...memFields(m), groups };
     return this.send({ sample, procs, disk: this.disk, cores });
   }
 
@@ -274,6 +271,19 @@ class Resources {
       pushRing(this.ring, sample);
       push = { sample, procs, disk: FAKE_DISK, cores: FAKE_CORES, ring: this.ring };
     }
+    this.last = push;
+    if (this.win && !this.win.isDestroyed()) this.win.webContents.send('res-sample', push);
+    return push;
+  }
+
+  /** Tests: the last fake reading again with the memory a system's text gives (a macOS vm_stat sample on any system). */
+  fakeMem(input: MemInput) {
+    const last = this.fakeFill();
+    if (!last) return null;
+    const { at, cpu, groups } = last.sample;
+    const sample: ResSample = { at, cpu, groups, ...memFields(sysMem(input)) };
+    this.ring[this.ring.length - 1] = sample;
+    const push: ResPush = { ...last, sample, ring: this.ring };
     this.last = push;
     if (this.win && !this.win.isDestroyed()) this.win.webContents.send('res-sample', push);
     return push;

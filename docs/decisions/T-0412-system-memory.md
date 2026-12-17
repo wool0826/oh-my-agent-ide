@@ -19,3 +19,13 @@
    - On macOS the chip's warning tone follows the pressure instead of 90% in use, as Activity Monitor tells a full
      memory by its pressure. Elsewhere it stays 90%.
    - Rejected: a fifth stat card (too narrow for its values at 1280px with four), the popover (no room in its row).
+4. **The chip's memory is the Monitor's figure to one decimal under 100 GB (`20.4G`, was `20G`); used, total and share
+   are in its tooltip and label (follows T-0407).**
+   - Nothing of the memory left the chip in #438: it was `CPU 35%  MEM 20G` before and after. The user read `20G`
+     against the card's `20.4 GB` as information missing.
+   - `99.9G` measures as wide as `999M` (133px), so the decimal costs no width; the chip is sized from both.
+   - Rejected on the chip: used/total (`20/32G`, 142px) or a percent beside it (150px). With no account at 1440px the
+     chip has 134px, so it would be hidden there (T-0411).
+   - Tooltip and label: `Resources: CPU 35%, memory 20.4 GB / 32.0 GB (64%)`.
+   - A flow sends the macOS `vm_stat` sample through main's rules to the chip, the popover and the Monitor
+     (`e2e:resMem`), including a failed `vm_stat`: the chip keeps both figures.

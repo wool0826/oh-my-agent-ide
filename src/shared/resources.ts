@@ -279,12 +279,15 @@ export function bytesText(b: number): string {
   return `${gb < 100 ? gb.toFixed(1) : Math.round(gb)} GB`;
 }
 
-/** The chip's short form, at most 4 characters: "612M", "3.4G", "15G" (binary units, as bytesText). */
+/**
+ * The chip's short form, as bytesText's figure without the space and the B: "612M", "3.4G", "20.4G", "128G" (T-0412:
+ * was "20G" from 10 GB, against the Monitor's "20.4 GB"; "99.9G" measures as wide as "999M").
+ */
 export function bytesShort(b: number): string {
   const mb = b / 1024 ** 2;
   if (mb < 999.5) return `${Math.round(mb)}M`;
   const gb = b / 1024 ** 3;
-  return gb < 9.95 ? `${gb.toFixed(1)}G` : `${Math.round(gb)}G`;
+  return gb < 99.95 ? `${gb.toFixed(1)}G` : `${Math.round(gb)}G`;
 }
 
 /** The app's groups added up. */

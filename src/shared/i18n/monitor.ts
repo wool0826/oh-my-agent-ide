@@ -2,7 +2,7 @@
 
 export const en = {
   'res.title': 'Resources',
-  'res.chip': 'Resources: CPU {cpu}, memory {mem}',
+  'res.chip': 'Resources: CPU {cpu}, memory {mem} ({pct})',
   'res.pc': 'This PC',
   'res.cores': '{n} {n|core|cores}',
   'res.cpu': 'CPU',
@@ -36,7 +36,7 @@ export const en = {
 
 export const ko: Record<keyof typeof en, string> = {
   'res.title': '리소스',
-  'res.chip': '리소스: CPU {cpu}, 메모리 {mem}',
+  'res.chip': '리소스: CPU {cpu}, 메모리 {mem} ({pct})',
   'res.pc': '이 PC',
   'res.cores': '코어 {n}개',
   'res.cpu': 'CPU',
