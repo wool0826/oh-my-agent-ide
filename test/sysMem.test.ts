@@ -2,37 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import { linuxMem, macMem, macPressure, parseVmStat, sysMem } from '../src/shared/sysMem';
+import path from 'node:path';
+import { linuxMem, macMem, macPressure, memFields, parseVmStat, sysMem } from '../src/shared/sysMem';
 
 const GB = 1024 ** 3;
 const KB = 1024;
 
-// A 16 GB Apple silicon Mac (16 KB pages, 1,048,576 of them) in vm_stat's own format. Activity Monitor for these
+// A 16 GB Apple silicon Mac (16 KB pages, 1,048,576 of them) in vm_stat's own format (also the chip's e2e flow). Activity Monitor for these
 // counts: App Memory 6.2 GB, Wired 2.1 GB, Compressed 2.2 GB, Memory Used 10.5 GB, Cached Files 5.0 GB.
-const VM_STAT = `Mach Virtual Memory Statistics: (page size of 16384 bytes)
-Pages free:                               32768.
-Pages active:                            380000.
-Pages inactive:                          345000.
-Pages speculative:                         9003.
-Pages throttled:                              0.
-Pages wired down:                        137626.
-Pages purgeable:                           3072.
-"Translation faults":                 812345678.
-Pages copy-on-write:                   23456789.
-Pages zero filled:                    345678901.
-Pages reactivated:                      4567890.
-Pages purged:                           1234567.
-File-backed pages:                       324608.
-Anonymous pages:                         409395.
-Pages stored in compressor:              512345.
-Pages occupied by compressor:            144179.
-Decompressions:                        12345678.
-Compressions:                          23456789.
-Pageins:                                3456789.
-Pageouts:                                 45678.
-Swapins:                                      0.
-Swapouts:                                     0.
-`;
+const VM_STAT = fs.readFileSync(path.join('test', 'fixtures', 'mem', 'vm_stat-mac16.txt'), 'utf8');
 
 const MEMINFO = `MemTotal:       16314448 kB
 MemFree:          812340 kB
@@ -67,6 +45,12 @@ test('sysMem: macOS no longer counts Cached Files as used', () => {
   // Electron's free on macOS is the free pages only: total − free was 15.5 of 16 GB here.
   const m = sysMem({ platform: 'darwin', totalKb: 16 * GB / KB, freeKb: 0.5 * GB / KB, vmStat: VM_STAT, pressure: '1\n' });
   assert.deepEqual(m, { total: 16 * GB, used: 10.5 * GB, cached: 5 * GB, pressure: 'ok' });
+});
+
+test('sysMem: a reading takes the memory in use and its total, and the cache and pressure only when known', () => {
+  const m = sysMem({ platform: 'darwin', totalKb: 16 * GB / KB, freeKb: 0.5 * GB / KB, vmStat: VM_STAT, pressure: '2' });
+  assert.deepEqual(memFields(m), { mem: 10.5 * GB, memTotal: 16 * GB, memCache: 5 * GB, memPressure: 'warn' });
+  assert.deepEqual(memFields({ total: 8, used: 3 }), { mem: 3, memTotal: 8 });
 });
 
 test('sysMem: macOS pressure level 1, 2 and 4 are normal, warning and critical', () => {
