@@ -1,7 +1,7 @@
 # T-0398: UI audit T-0384 sections 5–7 and accessibility (motion, icons, components)
 
 1. **A sidebar column changes in one step: a closing panel fades and slides out first, then its column closes (A3).**
-   - `.win` no longer transitions `grid-template-columns`. Closing adds `.panel-out`, which holds the old columns for
+   - `.win` no longer transitions `grid-template-columns`. Closing adds `.panel-out-side` or `.panel-out-ins` (one hold a side), which holds the old columns for
      `--dur-slow` (a 0s transition with a token delay) while the panel fades and slides by `--space-16`; opening gives
      the column at once and the panel slides in. The thread, xterm and board reflow once instead of on every frame.
    - Rejected: animating the panels with the grid kept (the cause of the jank), and a JS-staged grid change (more
@@ -33,7 +33,7 @@
 7. **Accessibility fixes follow the report's proposals (X1–X7).**
    - X1 needed no change: the terminal input's focus already shows as the dock's edge (T-0169), and a ring on its row
      as well is what that decision removed. The palette search shows focus on its row's bottom line; picked memo cards are `role="button"`, automation and
-     script cards `role="group"` with their title and `aria-expanded`; the shell card's "Again" and the text "Reply"
+     script cards `role="group"` named by their title (no `aria-expanded`: ARIA 1.2 does not allow it on a group); the shell card's "Again" and the text "Reply"
      are buttons; settings rows whose value is a path or status are labelled groups instead of `<label for>` a span;
      the quick window's send button is named in the app's language (no native `title`: the app bans it, and the quick
      window has no tooltip layer).

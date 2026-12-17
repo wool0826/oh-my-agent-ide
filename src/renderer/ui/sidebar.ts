@@ -281,7 +281,8 @@ export function bindSideRail() {
 /** A new decision: its heading blinks and its rail button rings, three times. */
 export function pingDecisions() {
   // Three pulses of the attention token, then the marks go.
-  const d = 3 * ms('--dur-attention') + ms('--dur-base');
+  // With motion reduced the marks hold still for a moment instead.
+  const d = Math.max(3 * ms('--dur-attention') + ms('--dur-base'), ms('--dur-hold'));
   blinkUntil = Date.now() + d;
   document.querySelector('#side .sec-dec')?.classList.add('blink');
   document.querySelector('#side-tabs [data-v="dec"]:not(.zero)')?.classList.add('blink');
@@ -887,7 +888,7 @@ function syncBadge(n: number) {
 }
 
 export let sideAnim: number | undefined;
-let panelOut: number | undefined;
+const panelOut: Record<'side' | 'ins', number | undefined> = { side: undefined, ins: undefined };
 
 /** The left sidebar as a view wants it: a rail on the board (14A), else as the window's width and the user put it. */
 export function boardRail() {
@@ -911,10 +912,12 @@ export function togglePanel(which: 'side' | 'ins', keep = true) {
   }
   // A closing panel fades and slides out first; its column closes once, after it (A3). An opening one gets its
   // column at once and slides in.
+  // Each side keeps its own hold, so toggling the other one meanwhile does not cut it short.
   const closing = which === 'side' ? ui.sideMin : ui.insMin;
-  clearTimeout(panelOut);
-  win.classList.toggle('panel-out', closing);
-  if (closing) panelOut = window.setTimeout(() => win.classList.remove('panel-out'), ms('--dur-slow') + ms('--dur-fast'));
+  const cls = `panel-out-${which}`;
+  clearTimeout(panelOut[which]);
+  win.classList.toggle(cls, closing);
+  if (closing) panelOut[which] = window.setTimeout(() => win.classList.remove(cls), ms('--dur-slow') + ms('--dur-fast'));
   applyPanels();
   if (S) renderSidebar();
 }

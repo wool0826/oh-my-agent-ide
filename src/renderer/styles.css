@@ -55,7 +55,7 @@ button { font: inherit; }
 .win { --rail-w: calc(var(--control-lg) + 2 * var(--space-6) + var(--panel-inset)); --side-col: calc(var(--rail-w) + var(--sidebar-w)); transition: grid-template-columns 0s; }
 /* The columns change in one step, never frame by frame (A3): a closing panel fades and slides out first and its column
    closes after it (ui/sidebar.ts togglePanel); an opening one gets its column at once and slides in. */
-.win.panel-out { transition: grid-template-columns 0s var(--dur-slow); }
+.win:is(.panel-out-side, .panel-out-ins) { transition: grid-template-columns 0s var(--dur-slow); }
 .win.side-min { --side-col: var(--rail-w); }
 .win.ins-min { grid-template-columns: var(--side-col) minmax(0, 1fr) 0 var(--ins-rail); }
 /* The chat's right sidebar has an icon rail at the window's right edge (T-0229, ui/rail.ts), open or put away: its

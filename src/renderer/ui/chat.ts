@@ -1440,7 +1440,7 @@ function autoSlot(a: Automation) {
   const when = autoWhen(a, now);
   const meta = `<span class="meta">${autoChip(a)}${when ? `<span class="awhen">${esc(when)}</span>` : ''}</span>${autoLimitHtml(a, now)}`;
   if (!sel) {
-    const card = `<div class="memo auto${off}" role="group" aria-expanded="false" aria-label="${esc(a.title)}" data-action="pick" data-tab="auto" data-id="${a.id}" data-focus="card-auto-${a.id}" data-nav="auto:${a.id}" tabindex="-1"><div class="ahead"><p>${esc(a.title)}</p><span class="acts"><span class="ahov">${run}${pen}</span>${sw}</span></div>${meta}</div>`;
+    const card = `<div class="memo auto${off}" role="group" aria-label="${esc(a.title)}" data-action="pick" data-tab="auto" data-id="${a.id}" data-focus="card-auto-${a.id}" data-nav="auto:${a.id}" tabindex="-1"><div class="ahead"><p>${esc(a.title)}</p><span class="acts"><span class="ahov">${run}${pen}</span>${sw}</span></div>${meta}</div>`;
     return slotHtml(a.id, false, card);
   }
   const sure = ui.memoDel === a.id;
@@ -1452,7 +1452,7 @@ function autoSlot(a: Automation) {
   const next = isEventKind(tr.kind) ? '' : `<dt>${t('auto.nextRun')}</dt><dd>${esc(a.enabled && a.nextRunAt ? runWords(a.nextRunAt) : t('auto.off'))}</dd>`;
   const facts = `<dl class="facts"><dt>${t('auto.when')}</dt><dd>${esc(triggerLabel(a))}</dd>${repo}${limit}${next}<dt>${t('auto.lastRun')}</dt><dd>${last}</dd></dl>`;
   const del = `<button class="mact del${sure ? ' sure' : ''}" data-action="auto-remove" data-id="${a.id}" data-tip="${t('memo.remove')}" aria-label="${t(sure ? 'memo.removeSure' : 'memo.remove')}"><svg aria-hidden="true"><use href="#s-x"/></svg><span class="lbl">${t('memo.removeSure')}</span></button>`;
-  const card = `<div class="memo auto open${off}" role="group" aria-expanded="true" aria-label="${esc(a.title)}" data-nav="auto:${a.id}" tabindex="-1"><div class="ahead"><p>${esc(a.title)}</p><span class="acts">${sw}</span></div><p class="aprompt">${esc(a.prompt)}</p>${facts}${autoLimitHtml(a, now)}<span class="meta"><span class="gap"></span><span class="acts">${run}${pen}${del}</span></span></div>`;
+  const card = `<div class="memo auto open${off}" role="group" aria-label="${esc(a.title)}" data-nav="auto:${a.id}" tabindex="-1"><div class="ahead"><p>${esc(a.title)}</p><span class="acts">${sw}</span></div><p class="aprompt">${esc(a.prompt)}</p>${facts}${autoLimitHtml(a, now)}<span class="meta"><span class="gap"></span><span class="acts">${run}${pen}${del}</span></span></div>`;
   return slotHtml(a.id, true, card);
 }
 
@@ -1654,7 +1654,13 @@ export async function removeMemo(id: string) {
   ui.memoDel = null;
   const row = document.querySelector<HTMLElement>(`.memo[data-memo="${CSS.escape(id)}"]`);
   if (row) await fold(row);
-  await call('memo:remove', id);
+  try {
+    await call('memo:remove', id);
+  } catch (e) {
+    // The remove failed: the row opens up again.
+    if (row?.isConnected) { row.getAnimations().forEach((a) => a.cancel()); row.style.overflow = ''; }
+    throw e;
+  }
 }
 
 export async function addMemo() {
