@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { ANIM_MAX_SIDE, animPrecheck, animatedFiles, checkManifest, cleanMascotSettings, isAnimatedFile, stripFrames, stripTiming, checkPackFiles, mascotUrl, parseMascotUrl, fallback, mascotEvents, mascotMood, moodFacts, playFps, pngInfo, safePackPath, type MoodFacts, type MoodSource } from '../src/shared/mascot';
+import { LOTTIE_MAX_FR, ANIM_MAX_SIDE, animPrecheck, animatedFiles, checkLottie, checkManifest, cleanMascotSettings, isAnimatedFile, stripFrames, stripTiming, checkPackFiles, mascotUrl, parseMascotUrl, fallback, mascotEvents, mascotMood, moodFacts, playFps, pngInfo, safePackPath, type MoodFacts, type MoodSource } from '../src/shared/mascot';
 import type { Task, Worker } from '../src/shared/types';
 
 const base = () => ({
@@ -244,4 +244,39 @@ test('mascot: animPrecheck stops a too large frame or too many frames before dec
   assert.deepEqual(animPrecheck(10, 2000, 256), { code: 'imgSize', vars: { got: '2000×256', max: ANIM_MAX_SIDE } });
   assert.equal(animPrecheck(909, 64, 64), null);
   assert.deepEqual(animPrecheck(910, 64, 64), { code: 'long' });
+});
+
+const lottie = (extra: Record<string, unknown> = {}) => ({ v: '5.7.0', w: 128, h: 128, fr: 30, ip: 0, op: 60, layers: [{ ty: 4, ks: { o: { a: 0, k: 100 } } }], assets: [], ...extra });
+
+test('mascot: a Lottie file gives its frames and rate', () => {
+  assert.deepEqual(checkLottie(lottie(), 'cheer.json'), { frames: 60, fr: 30, issues: [] });
+  // An image inlined as a data: URL is fine.
+  assert.deepEqual(checkLottie(lottie({ assets: [{ id: 'i', e: 1, p: 'data:image/png;base64,AA==' }] }), 'c.json').issues, []);
+});
+
+test('mascot: Lottie frames are whole frames from ip, at a sane rate and depth', () => {
+  const code = (raw: unknown) => checkLottie(raw, 'c.json').issues.map((i) => i.code);
+  assert.equal(checkLottie(lottie({ ip: 5, op: 12.6 }), 'c.json').frames, 7);
+  assert.deepEqual(code(lottie({ ip: 0, op: 0.4 })), ['decode']);
+  assert.deepEqual(code(lottie({ w: 0 })), ['decode']);
+  assert.deepEqual(code(lottie({ fr: LOTTIE_MAX_FR + 1, op: 100 })), ['decode']);
+  assert.deepEqual(code(lottie({ fr: 1e8, op: 1e9 })), ['decode']);
+  let deep: unknown = { k: 1 };
+  for (let n = 0; n < 70; n++) deep = { k: [deep] };
+  assert.deepEqual(code(lottie({ layers: [deep] })), ['decode']);
+});
+
+test('mascot: Lottie with expressions, outside files, no range or over 10 s is refused', () => {
+  const code = (raw: unknown) => checkLottie(raw, 'c.json').issues.map((i) => i.code);
+  assert.deepEqual(code(lottie({ layers: [{ ty: 4, ks: { o: { a: 0, k: 100, x: 'var $bm_rt = time;' } } }] })), ['lottieExpr']);
+  assert.deepEqual(code(lottie({ assets: [{ id: 'i', u: 'images/', p: 'img_0.png' }] })), ['lottieAsset']);
+  assert.deepEqual(code(lottie({ fonts: { list: [{ fName: 'A', fPath: 'https://example.com/a.css' }] } })), ['lottieAsset']);
+  assert.deepEqual(code(lottie({ op: 0 })), ['decode']);
+  assert.deepEqual(code('nope'), ['decode']);
+  assert.deepEqual(code(lottie({ op: 330 })), ['long']);
+});
+
+test('mascot: Lottie files are cut into strips too', () => {
+  const m = ok({ ...base(), states: { ...base().states, cheer: { lottie: 'cheer.json', loop: false } } });
+  assert.deepEqual(animatedFiles(m), ['cheer.json']);
 });

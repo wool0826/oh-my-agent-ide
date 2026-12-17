@@ -82,3 +82,16 @@ Built from the plan the user approved in T-0432 (six PRs). These are the choices
     - `fetch` is the only way to hand the bytes to `ImageDecoder`. The scheme still serves only files that a checked manifest names.
     - The page is a `file:` page (Origin `null`); that origin is echoed back. `*` was rejected: any other page could read the packs.
     - Strips are decoded once per pack revision; reading the pack list again keeps the strips of packs that did not change.
+22. **A Lottie state is cut once into a strip by lottie-web's light canvas player, then played like an animated image.**
+    - Same 32 frames and 10 s limits, same player. A Lottie costs nothing per frame once cut, which keeps the idle CPU budget.
+    - Playing Lottie live in the overlay was rejected: it redraws vectors every frame.
+    - The frames are cut only after the player says it is loaded (embedded images load on their own), within 5 s.
+      A player script that fails to load is tried again next time; the file is not taken as broken.
+23. **The light canvas build (`lottie_light_canvas.min.js`, lottie-web 5.13.0, MIT) is copied to `dist/renderer/lottie.js` and loaded with a script tag the first time a pack needs it.**
+    - It is the only build without `eval` and expressions, so the CSP stays `script-src 'self'`.
+    - It is not bundled into `app.js`, so a window without a Lottie pack never loads it. Its notice is in `THIRD_PARTY_NOTICES.md`.
+24. **Main refuses a Lottie file with expressions (`x` strings) or outside files (assets not embedded as `data:`, fonts with a path) at import (`checkLottie` in shared).**
+    - The JSON check needs no decoder, so it runs with the other pack checks and gives its own message.
+    - The window checks again before it cuts the file, in case a pack was copied in by hand.
+    - Frames are counted as lottie-web counts them (whole frames from `ip`, at least one), the rate is at most 120 fps
+      and the JSON at most 64 levels deep, so a tiny file cannot ask for millions of frames.

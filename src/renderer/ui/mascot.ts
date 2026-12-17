@@ -99,11 +99,12 @@ function playable(man: MascotManifest, st: MascotState) {
   const a = man.states[st];
   if (!a) return false;
   if (a.row !== undefined) return !!man.sheet;
+  if (a.lottie) return !!animated(a.lottie);
   if (a.file && isAnimatedFile(a.file)) return !!animated(a.file);
   return !!a.file && /\.png$/i.test(a.file);
 }
 
-/** An animated file's strip; until it is decoded the state falls back, and it plays as soon as it is ready. */
+/** An animated image's or Lottie file's strip; until it is cut the state falls back, and it plays as soon as it is ready. */
 function animated(file: string) {
   const p = pack();
   if (!p) return null;
@@ -220,7 +221,7 @@ function play() {
   const g = geometry(man);
   const dense = a.row !== undefined && !!man.sheet2x && devicePixelRatio * g.k > 1;
   const file = a.row !== undefined ? (dense ? man.sheet2x! : man.sheet!) : a.file!;
-  const strip = a.file && isAnimatedFile(a.file) ? animated(a.file) : null;
+  const strip = a.lottie ? animated(a.lottie) : a.file && isAnimatedFile(a.file) ? animated(a.file) : null;
   const src = strip ? strip.url : mascotUrl(p.id, file, p.rev);
   const mo = motion();
   const key = `${state}|${src}|${mo}`;

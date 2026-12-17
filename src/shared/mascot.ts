@@ -57,7 +57,7 @@ export interface MascotManifest {
 /** What a pack check found; `warn` ones do not stop an import. The window words each code (settings i18n `mascot.e.*`). */
 export type IssueCode =
   | 'json' | 'field' | 'value' | 'path' | 'missing' | 'sheetSize' | 'sheet2x' | 'stripSize' | 'noAlpha' | 'notPng'
-  | 'tooBig' | 'tooMany' | 'imgSize' | 'license' | 'packs' | 'reserved' | 'io' | 'blank' | 'unused' | 'edge' | 'baseline' | 'decode' | 'long' | 'lottie' | 'zip';
+  | 'tooBig' | 'tooMany' | 'imgSize' | 'license' | 'packs' | 'reserved' | 'io' | 'blank' | 'unused' | 'edge' | 'baseline' | 'decode' | 'long' | 'lottieExpr' | 'lottieAsset' | 'zip';
 export interface MascotIssue { code: IssueCode; file?: string; vars?: Record<string, string | number>; warn?: boolean }
 
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -426,8 +426,8 @@ export function animPrecheck(frames: number, w: number, h: number): { code: 'img
   return null;
 }
 
-/** The animated files of a pack, each once. */
-export const animatedFiles = (m: MascotManifest) => [...new Set(Object.values(m.states).flatMap((a) => (a?.file && isAnimatedFile(a.file) ? [a.file] : [])))];
+/** The files of a pack the window cuts into strips (animated images and Lottie), each once. */
+export const animatedFiles = (m: MascotManifest) => [...new Set(Object.values(m.states).flatMap((a) => (a?.lottie ? [a.lottie] : a?.file && isAnimatedFile(a.file) ? [a.file] : [])))];
 
 /** Which of `n` decoded frames go into the strip: all of them, or `max` spread evenly over the run. */
 export function stripFrames(n: number, max = ANIM_MAX_FRAMES): number[] {
@@ -444,5 +444,48 @@ export function stripTiming(durationsMs: number[], kept: number): { fps: number;
   const total = durationsMs.reduce((s, d) => s + (d > 10 ? d : 100), 0);
   if (total > ANIM_MAX_MS) return { fps: 0, issue: 'long' };
   return { fps: Math.min(60, Math.max(0.1, Math.round((kept / (total / 1000)) * 100) / 100)), issue: null };
+}
+
+/* ---------- Lottie ---------- */
+
+/** The highest Lottie frame rate taken, so a 10 s file has at most 1200 frames to step over. */
+export const LOTTIE_MAX_FR = 120;
+
+/**
+ * A Lottie state file's checks, on its parsed JSON: the light player runs no expressions and loads nothing from
+ * outside the file, so neither may be in it; it must say its size, frame rate and range, and run 10 s or less.
+ * Returns the frame count and rate the strip is cut from.
+ */
+export function checkLottie(raw: unknown, file: string): { frames: number; fr: number; issues: MascotIssue[] } {
+  const no = (code: IssueCode) => ({ frames: 0, fr: 0, issues: [{ code, file }] });
+  if (!isObj(raw)) return no('decode');
+  const { w, h, fr, ip, op } = raw as Record<string, unknown>;
+  if (![w, h, fr, ip, op].every((x) => typeof x === 'number' && Number.isFinite(x))) return no('decode');
+  // As lottie-web counts them: whole frames from `ip`.
+  const frames = Math.floor((op as number) - (ip as number));
+  if ((w as number) <= 0 || (h as number) <= 0 || (fr as number) <= 0 || (fr as number) > LOTTIE_MAX_FR || frames < 1) return no('decode');
+  let expr = false, deep = false;
+  const seen = (v: unknown, depth: number): void => {
+    if (expr || deep) return;
+    if (depth > 64) { deep = true; return; }
+    if (Array.isArray(v)) { for (const x of v) seen(x, depth + 1); return; }
+    if (!isObj(v)) return;
+    // An animated property's expression is a string under `x` (easing's `x` is an array, a split position's an object).
+    if (typeof v.x === 'string') { expr = true; return; }
+    for (const x of Object.values(v)) seen(x, depth + 1);
+  };
+  seen(raw, 0);
+  if (expr) return no('lottieExpr');
+  if (deep) return no('decode');
+  let outside = false;
+  const assets = Array.isArray(raw.assets) ? raw.assets : [];
+  // An image asset is inline only as a data: URL marked embedded (`e: 1`).
+  for (const a of assets) if (isObj(a) && typeof a.p === 'string' && !(a.e === 1 && a.p.startsWith('data:'))) outside = true;
+  // A font loaded from a path or URL.
+  const fonts = isObj(raw.fonts) && Array.isArray(raw.fonts.list) ? raw.fonts.list : [];
+  for (const f of fonts) if (isObj(f) && typeof f.fPath === 'string' && f.fPath) outside = true;
+  if (outside) return no('lottieAsset');
+  if (frames / (fr as number) > ANIM_MAX_MS / 1000) return no('long');
+  return { frames, fr: fr as number, issues: [] };
 }
 export const walks = (motion: MascotMotion) => motion === 'full';

@@ -133,7 +133,9 @@ How states point at their art:
 - **Animated image:** `{ "file": "alert.webp" }`. The frames and timing come from the file. `fps` is ignored.
   The app keeps at most 32 frames, spread evenly over the run, and plays them at an even rate. Draw each frame at
   the pack's frame size.
-- **Lottie:** `{ "lottie": "cheer.json" }`.
+- **Lottie:** `{ "lottie": "cheer.json" }`. The file states `w`, `h`, `fr`, `ip` and `op`, and runs 10 s or less.
+  No expressions and no files outside the JSON (embed images as `data:` URLs). The app draws at most 32 frames at the
+  pack's frame size and plays them like an animated image.
 
 A pack may mix these sources.
 
