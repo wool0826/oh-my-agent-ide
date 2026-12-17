@@ -1,6 +1,6 @@
 // The chat with the Dispatcher and its right sidebar: decisions, comparisons, bundles, results, memos, automations, and attachments.
 import { refreshFind } from './find';
-import type { Automation, AutoTrigger, Memo } from '../../shared/types';
+import type { Automation, AutoTrigger, Memo, PrChecks } from '../../shared/types';
 import type { AutoAnswer, ChatItem, Decision, DecisionRef, MemorySuggestion, PlanDoc, PlanSize, RiskTag, Task } from '../../shared/types';
 import { entryShown } from '../../shared/memoryEdit';
 import { ALLOW, ALLOW_TASK, DENY } from '../../shared/types';
@@ -64,6 +64,14 @@ import { botCardHtml } from './botCard';
 export const CI_BADGE: Record<string, [string, Key]> = { passing: ['ok', 'pr.ciPassing'], failing: ['bad', 'pr.ciFailing'], pending: ['run', 'pr.ciPending'] };
 
 export const REVIEW_BADGE: Record<string, [string, Key]> = { approved: ['ok', 'pr.approved'], changes: ['warn', 'pr.changes'], required: ['', 'pr.reviewNeeded'] };
+
+/** The one CI word for a PR where there is room for one (the board's card): waived, failing on main only, or the gate's state (T-0424). */
+export function ciPill(c: PrChecks): [string, Key] | null {
+  if (c.waived && c.ci !== 'passing' && c.ci !== 'none') return ['warn', 'pr.ciWaived'];
+  const gate = gateCi(c);
+  if (gate === 'passing' && (c.onMain ?? []).length) return ['warn', 'pr.ciOnMain'];
+  return CI_BADGE[gate] ?? null;
+}
 
 /** The tip of a Merge button that cannot be pressed yet: when it opens. */
 const MERGE_WAIT: Record<MergeWait, Key> = { queued: 'pr.waitQueued', worker: 'pr.waitWorker', ci: 'pr.waitCi', ciFailed: 'pr.waitCiFailed', conflicts: 'pr.waitConflicts', changes: 'pr.waitChanges', review: 'pr.waitReview' };

@@ -14,14 +14,18 @@
    - Failures main has too are not sent to the Worker to fix: the repair task is.
 3. **GitHub is read at a bounded pace (`main/ciGate.ts`).**
    - Main's run list: once per repository every 3 minutes, and only while a PR is failing or on a full PR round.
-   - Each finished run's jobs and failed log once (kept by run id, 200 at most): they never change.
+   - Each finished run's jobs and failed log once (kept by run and attempt, or by the PR check's job, 200 at most):
+     "Re-run failed jobs" keeps the run id. A log GitHub does not give yet is read again on the next round.
    - A green PR costs no call. The merge queue keeps its 15 s tick.
 4. **Main red: one repair task offered per red spell, by a Dispatcher card (recommended: create).**
    - Red: a workflow's newest finished run failed. The cause is the first failing run after the last pass (`≤` when
      no pass was in the 20 runs read). The card lists the failing flows; the Dispatcher is told what to create on
      "Create repair task".
-   - No duplicates: the repository's spell is kept in the saved state until a passing run ends it; only then can a
-     new card come. Rejected: keying on the cause commit, which moves while the 20-run window slides.
+   - No duplicates (`repairOffer`): the repository's spell is kept in the saved state with its first commit and
+     whether that was its real start. A new card comes after a passing run ends it, or when another known start shows
+     main was green in between unseen. A start out of the 20 runs read moves as the list slides, so it stays the same
+     spell. Rejected: keying on the cause commit alone.
+   - The card lists what the newest red run fails, not main's two-run baseline, which is empty when main just broke.
    - A Dispatcher card (not a Worker question), so Away settles it with the recommended option (T-0335).
    - Checked on full PR rounds for repositories with an open PR the app watches. Rejected: the automations'
      `ciFailed` watch, whose panel is being removed (T-0421), and which starts a turn per failed run.
@@ -32,7 +36,8 @@
    - Workers read it in a `Merge policy:` line of each code task message, which overrides CI wording in the prompt;
      the Dispatcher sees `[Merge policy]` under each turn while a waiver is on. No prompt rule was added (enhancement 1
      edits the prompt in parallel); the tool's description carries the rule.
-   - A waiver never lets a conflict or a requested change through.
+   - A waiver never lets a conflict or a requested change through. A waived PR's failures are not sent to its
+     Worker to fix.
    - Rejected: enforcing the policy on a Worker's own `gh pr merge` in the permission check; left for a follow-up.
 6. **Badges: `Failing on main too` (warning) beside or instead of `CI failed`, and `CI waived`; each lists the checks
    in its tip.**

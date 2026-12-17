@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkKey, compareToMain, failedTests, failingList, mainBaseline, redStreak, runFailures, type RunFacts } from '../src/shared/ciBaseline';
+import { checkKey, compareToMain, failedTests, failingList, mainBaseline, redStreak, repairOffer, runFailures, type RunFacts } from '../src/shared/ciBaseline';
 
 // `gh run view --log-failed` as it prints: job, step and a timestamped line, tab-separated.
 const line = (job: string, text: string) => `${job}\tEnd-to-end flows\t2026-12-17T03:12:44.1234567Z ${text}`;
@@ -99,8 +99,20 @@ test('ciBaseline: main is red from the first failing run after the last pass', (
 
 test('ciBaseline: the failing list names each test with its check, and is cut at a limit', () => {
   const base = mainBaseline([run('2', 'failure', RED), run('1', 'failure', RED)])!;
-  const all = failingList(base);
+  const all = failingList(base.failing);
   assert.ok(all.includes('CI / e2e (windows-latest): the folded Bots dots: colour by time (T-0408)'));
   assert.ok(all.includes('CI / e2e (macos-latest) (cancelled)'));
-  assert.deepEqual(failingList(base, 1).slice(1), [`… ${all.length - 1} more`]);
+  assert.deepEqual(failingList(base.failing, 1).slice(1), [`… ${all.length - 1} more`]);
+});
+
+test('ciBaseline: a red spell is offered for repair once, and a later one again', () => {
+  const red = (sha: string, known = true) => ({ sha, title: '', runs: 2, known });
+  assert.equal(repairOffer(null, red('a')), 'offer');
+  assert.equal(repairOffer({ sha: 'a', known: true }, red('a')), 'same');
+  // Its start out of the runs read: the first commit read moves, the spell is the same.
+  assert.equal(repairOffer({ sha: 'a', known: false }, red('b', false)), 'same');
+  assert.equal(repairOffer({ sha: 'a', known: false }, red('b')), 'same');
+  assert.equal(repairOffer({ sha: 'a', known: true }, red('b', false)), 'same');
+  // Another known start: main was green between them, unseen.
+  assert.equal(repairOffer({ sha: 'a', known: true }, red('b')), 'offer');
 });

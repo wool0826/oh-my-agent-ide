@@ -72,7 +72,7 @@ export interface Data {
   /** The merge policy's CI waivers in force (shared/mergePolicy.ts, T-0424). Unset before it existed. */
   mergePolicy?: MergePolicy[];
   /** Main's red spells already offered for repair, by repository (main/ciGate.ts): the cause commit and its card. */
-  mainRed?: Record<string, { sha: string; card: string; at: string }>;
+  mainRed?: Record<string, { sha: string; known?: boolean; card: string; at: string }>;
   /** The phone channel: Telegram update ids already taken (remote/inbound.ts), saved with the chat lines they made. */
   remote?: { telegramSeen?: number[]; telegramHeld?: { text: string; replyTo: string | null; files?: string[] }[] };
   /** Prompts sent from each composer, newest first, by shared/quickInput.ts historyKey(). Unset before they existed. */

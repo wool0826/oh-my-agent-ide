@@ -3,7 +3,7 @@ import { run, nowIso } from './util';
 import { log } from './log';
 import { t } from './i18n';
 import { createDecision } from './decisions';
-import { checkKey, compareToMain, failingList, mainBaseline, redStreak, runFailures, type Failures, type JobFacts, type MainBaseline, type RunFacts } from '../shared/ciBaseline';
+import { checkKey, compareToMain, failingList, mainBaseline, redStreak, repairOffer, runFailures, type Failures, type JobFacts, type MainBaseline, type RunFacts } from '../shared/ciBaseline';
 import { TASK_WAIVER_DAYS, clearPolicy, endOfDay, livePolicies, setPolicy, waivers, withWaiver, type MergePolicy } from '../shared/mergePolicy';
 import { dispatcherBrief } from '../shared/brief';
 import { dispatcherReason } from '../shared/askWhy';
@@ -27,11 +27,14 @@ const RUNS_KEPT = 200;
 export interface GhRepo { host: string; owner: string; repo: string }
 const slug = (r: GhRepo) => `${r.host}/${r.owner}/${r.repo}`;
 
-/** What failed in each finished run, by run id: a finished run's never changes, so it is read once. */
+/**
+ * What failed in each finished run, read once. Keyed by the run and its attempt (main's runs) or the failed job
+ * (a PR's check): "Re-run failed jobs" keeps the run id, but gives a new attempt and new jobs.
+ */
 const failuresOf = new Map<string, Failures>();
 
-async function runFailuresOnce(env: NodeJS.ProcessEnv, r: GhRepo, id: string, workflow: string): Promise<Failures | null> {
-  const known = failuresOf.get(id);
+async function runFailuresOnce(env: NodeJS.ProcessEnv, r: GhRepo, id: string, workflow: string, key: string): Promise<Failures | null> {
+  const known = failuresOf.get(key);
   if (known) return known;
   const view = await run('gh', ['run', 'view', id, '-R', slug(r), '--json', 'jobs'], { env, timeoutMs: 60_000 });
   if (view.code !== 0) { log.warn('ci gate: run view failed', id, view.stderr.trim().slice(0, 200)); return null; }
@@ -39,9 +42,10 @@ async function runFailuresOnce(env: NodeJS.ProcessEnv, r: GhRepo, id: string, wo
   try { jobs = (JSON.parse(view.stdout) as { jobs?: JobFacts[] }).jobs ?? []; } catch { return null; }
   const failing = jobs.some((j) => j.conclusion && !['success', 'skipped', 'neutral'].includes(j.conclusion.toLowerCase()));
   const logOut = failing ? await run('gh', ['run', 'view', id, '-R', slug(r), '--log-failed'], { env, timeoutMs: 120_000 }) : null;
-  if (logOut && logOut.code !== 0) log.warn('ci gate: failed log not read', id, logOut.stderr.trim().slice(0, 200));
-  const f = runFailures({ workflow, jobs, log: logOut?.code === 0 ? logOut.stdout : null });
-  failuresOf.set(id, f);
+  // Not readable yet (a run that just ended often has no log for a moment): read again next time, not kept.
+  if (logOut && logOut.code !== 0) { log.warn('ci gate: failed log not read', id, logOut.stderr.trim().slice(0, 200)); return null; }
+  const f = runFailures({ workflow, jobs, log: logOut?.stdout ?? null });
+  failuresOf.set(key, f);
   if (failuresOf.size > RUNS_KEPT) failuresOf.delete(failuresOf.keys().next().value!);
   return f;
 }
@@ -58,13 +62,13 @@ export function mainCi(env: NodeJS.ProcessEnv, r: GhRepo, branch: string): Promi
   const going = reading.get(key);
   if (going) return going;
   const p = (async (): Promise<MainRead | null> => {
-    const list = await run('gh', ['run', 'list', '-R', slug(r), '-b', branch, '-e', 'push', '-L', String(RUNS_READ), '--json', 'databaseId,headSha,status,conclusion,workflowName,displayTitle'], { env, timeoutMs: 60_000 });
+    const list = await run('gh', ['run', 'list', '-R', slug(r), '-b', branch, '-e', 'push', '-L', String(RUNS_READ), '--json', 'databaseId,attempt,headSha,status,conclusion,workflowName,displayTitle'], { env, timeoutMs: 60_000 });
     if (list.code !== 0) { log.warn('ci gate: run list failed', slug(r), list.stderr.trim().slice(0, 200)); return null; }
-    type Row = { databaseId: number; headSha: string; status: string; conclusion: string; workflowName: string; displayTitle?: string };
+    type Row = { databaseId: number; attempt?: number; headSha: string; status: string; conclusion: string; workflowName: string; displayTitle?: string };
     let rows: Row[];
     try { rows = JSON.parse(list.stdout) as Row[]; } catch { return null; }
-    const runs: RunFacts[] = rows.filter((x) => x.status === 'completed').map((x) => ({
-      id: String(x.databaseId), sha: x.headSha, workflow: x.workflowName, conclusion: x.conclusion, title: x.displayTitle ?? '',
+    const runs: (RunFacts & { attempt: number })[] = rows.filter((x) => x.status === 'completed').map((x) => ({
+      id: String(x.databaseId), attempt: x.attempt ?? 1, sha: x.headSha, workflow: x.workflowName, conclusion: x.conclusion, title: x.displayTitle ?? '',
     }));
     // The two newest telling runs of each workflow are what the baseline compares; only failed ones need reading.
     const seen = new Map<string, number>();
@@ -73,7 +77,7 @@ export function mainCi(env: NodeJS.ProcessEnv, r: GhRepo, branch: string): Promi
       const n = seen.get(x.workflow) ?? 0;
       if (n >= 2) continue;
       seen.set(x.workflow, n + 1);
-      if (x.conclusion === 'failure') x.failures = (await runFailuresOnce(env, r, x.id, x.workflow)) ?? {};
+      if (x.conclusion === 'failure') x.failures = (await runFailuresOnce(env, r, x.id, x.workflow, `${x.id}#${x.attempt}`)) ?? {};
     }
     const read = { at: Date.now(), base: mainBaseline(runs), runs };
     mainReads.set(key, read);
@@ -98,7 +102,8 @@ export async function withMainCompare(env: NodeJS.ProcessEnv, r: GhRepo, branch:
       if (!c.run) { pr[c.name] = []; continue; }
       if (busyRuns.has(c.run.id)) { pr[c.name] = null; continue; }
       const workflow = c.name.split(' / ')[0];
-      const f = await runFailuresOnce(env, r, c.run.id, workflow);
+      const job = /\/job\/(\d+)/.exec(c.url)?.[1] ?? c.name;
+      const f = await runFailuresOnce(env, r, c.run.id, workflow, `${c.run.id}:${job}`);
       pr[c.name] = f ? f[checkKey(c.name)] ?? [] : [];
     }
     const cmp = compareToMain(pr, main?.base ?? null);
@@ -123,8 +128,14 @@ export async function checkMainRed(env: NodeJS.ProcessEnv, r: GhRepo, branch: st
     if (seen[repoName]) { delete seen[repoName]; store.changed(); }
     return;
   }
-  if (seen[repoName]) return;
-  const failing = main.base ? failingList(main.base) : [];
+  if (repairOffer(seen[repoName], red) === 'same') {
+    // The spell's start came into the runs read: keep it, so a later spell is told apart.
+    if (red.known && !seen[repoName].known) { seen[repoName] = { ...seen[repoName], sha: red.sha, known: true }; store.changed(); }
+    return;
+  }
+  // What the newest red run fails: just broken, main's baseline (two runs) has none of it yet.
+  const newest = main.runs.find((x) => x.conclusion === 'failure' && x.sha && x.failures);
+  const failing = failingList(newest?.failures ?? {});
   const short = red.sha.slice(0, 8);
   const cause = `${short}${red.title ? ` "${red.title}"` : ''}`;
   const create = t('ci.repair.create');
@@ -137,7 +148,7 @@ export async function checkMainRed(env: NodeJS.ProcessEnv, r: GhRepo, branch: st
     reason: dispatcherReason(t, t('ci.repair.why', { n: red.runs })),
     brief: dispatcherBrief({ what: t('ci.repair.what', { cause }), why: t('ci.repair.why', { n: red.runs }), risk: '', outcome: '' }),
   });
-  seen[repoName] = { sha: red.sha, card: card.id, at: nowIso() };
+  seen[repoName] = { sha: red.sha, known: red.known, card: card.id, at: nowIso() };
   store.changed();
   store.pushUpdate(`CI on ${repoName}'s ${branch} is red for ${red.runs} run(s) in a row since ${red.known ? '' : 'at least '}${cause}. Failing on ${branch}: ${failing.join('; ') || 'not readable (no test names in the logs)'}. The card "${title}" asks the user whether to create one repair task. If the answer is "${create}", create one code task on ${repoName} to make those checks pass on ${branch} again (start from the cause commit; effort medium), and no other task for the same failures.`);
 }

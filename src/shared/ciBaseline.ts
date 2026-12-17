@@ -136,8 +136,23 @@ export function redStreak(runs: readonly RunFacts[], workflow?: string): RedStre
   return { sha: first.sha, title: first.title ?? '', runs: streak.length, known: pass >= 0 };
 }
 
-/** The failing tests and checks of main's baseline, one line each, at most `max`. */
-export function failingList(base: MainBaseline, max = 12): string[] {
-  const lines = Object.entries(base.failing).flatMap(([k, sig]) => sig.map((s) => (s.startsWith('test:') ? `${k}: ${s.slice(5)}` : `${k} (${s})`)));
+/** What a repository's red spell was offered as: its first commit, and whether that was the real start. */
+export interface RepairSeen { sha: string; known?: boolean }
+
+/**
+ * Whether main's red streak is a new red spell to offer a repair task for, given the one offered before (kept over
+ * restarts). The same spell: the same first commit, or one whose start was not in the runs read (`known` false) on
+ * either side, since its first commit moves as the list of runs slides. A spell from before that the green between
+ * them was not seen in (no PR was watched then) has another known first commit, so it is offered again.
+ */
+export function repairOffer(prev: RepairSeen | null | undefined, red: RedStreak): 'offer' | 'same' {
+  if (!prev) return 'offer';
+  if (prev.sha === red.sha || !red.known || !prev.known) return 'same';
+  return 'offer';
+}
+
+/** The failing tests and checks, one line each, at most `max`. */
+export function failingList(failing: Failures, max = 12): string[] {
+  const lines = Object.entries(failing).flatMap(([k, sig]) => sig.map((s) => (s.startsWith('test:') ? `${k}: ${s.slice(5)}` : `${k} (${s})`)));
   return lines.length > max ? [...lines.slice(0, max), `… ${lines.length - max} more`] : lines;
 }

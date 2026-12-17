@@ -249,6 +249,8 @@ async function checkOne(watch: PrWatch<Task>) {
   if (await sendComments(task)) return;
   // A conflict comes before CI: checks on a branch that cannot merge say little, and the merge starts them again.
   if (sendConflict(task, ready.conflicts, j.headRefOid ?? '', j.baseRefOid ?? '', j.baseRefName ?? '')) return;
+  // CI waived by the user: its failures are not sent to fix.
+  if (ready.waived) return;
   // A failure main has too is not the Worker's to fix: the repair task of main's red spell is (ciGate.checkMainRed).
   const mine = checks.filter((c) => !(ready.onMain ?? []).includes(c.name));
   await fixCi(task, env, mine, j.headRefOid ?? '');
