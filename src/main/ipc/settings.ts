@@ -98,6 +98,7 @@ export function registerSettingsIpc(ctx: IpcContext) {
   });
   handle('account:remove', (id: string) => accounts.remove(id));
   handle('account:rename', (id: string, label: string) => accounts.rename(id, label));
+  handle('account:permit', (id: string, permit: string) => accounts.setPermit(id, permit));
   handle('account:plan', (id: string, plan: AccountPlan) => accounts.setPlan(id, plan));
   // A value that is not a choice of the switch changes nothing (it must not switch an account back on).
   handle('account:assign', (id: string, mode: string) => { if (ASSIGN_MODES.includes(mode as AssignMode)) accounts.setAssign(id, mode as AssignMode); });

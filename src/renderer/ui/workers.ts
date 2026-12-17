@@ -1,5 +1,5 @@
 // The Worker view: the list, a conversation with its Changes and Summary tabs, the inspector, and cancelling queued tasks.
-import type { DiffView, LogPage, Task, Worker, WorkerLogItem } from '../../shared/types';
+import type { AccountView, DiffView, LogPage, Task, Worker, WorkerLogItem } from '../../shared/types';
 import { type Key } from '../../shared/i18n';
 import { hasSpend, spendVars } from '../../shared/spend';
 import { cancelSet, followersOf, holdsWorktree, isHeld, isQueued, statusAfterCancel, type CancelReport } from '../../shared/queue';
@@ -681,6 +681,7 @@ export function planCardHtml(x: Task | null | undefined, failed = false) {
  */
 function insTasksHtml(w: Worker, tasks: Task[]) {
   if (!tasks.length) return `<div class="mini"><span>${t('none')}</span></div>`;
+  const acc = S?.accounts.find((a) => a.id === w.accountId);
   const picked = ui.wOpen && ui.wTab === 'summary' && ui.sumScope === 'worker' ? pickedTask(tasks, ui.sumTask.get(w.id))?.id : null;
   return groupTasks(tasks).map((g) => `<div class="lst-h"><span>${t(TASK_GROUP_KEY[g.group])}</span><span>${g.tasks.length}</span></div>${g.tasks.map((x) => {
     const bits = [
@@ -688,12 +689,23 @@ function insTasksHtml(w: Worker, tasks: Task[]) {
       agoHtml(x.finishedAt ?? x.startedAt ?? x.createdAt),
       x.planFirst && !x.planApproved ? t('plan.badge') : '',
       x.readOnly ? t('report.badge') : '',
+      permitBadge(x, acc),
       ...taskPrs(x, S?.tasks ?? []).map((p) => `<a tabindex="0" role="link" data-action="open-url" data-href="${esc(p.url)}" data-tip="${esc(p.url)}">#${p.num}</a>`),
       ...reportLinks((x.links ?? []).join('\n'), [x.prUrl]).filter((l) => l.kind !== 'pr').map(reportLinkHtml),
     ].filter(Boolean).join(' · ');
     const cancel = isQueued(x) ? `<button type="button" class="btn btn-icon btn-sm" data-action="task-cancel" data-id="${esc(x.id)}" aria-label="${esc(t('cancel.task'))}" data-tip="${esc(t('cancel.task'))}">${sym('e-cancel')}</button>` : '';
     return `<div class="tli${x.id === picked ? ' sel' : ''}" role="button" tabindex="0" data-action="ins-task" data-id="${esc(x.id)}"${x.id === picked ? ' aria-current="true"' : ''}>${taskIcon(x)}<b>${esc(x.title)}</b>${cancel}<small>${bits}</small></div>${grantsHtml(x) ? `<div class="mini">${grantsHtml(x)}</div>` : ''}`;
   }).join('')}`).join('');
+}
+
+/**
+ * On an Ollama account, what the task runs without a permission card when it is not the default (T-0403): its own
+ * choice, else, while it is open, its account's.
+ */
+function permitBadge(x: Task, acc: AccountView | undefined): string {
+  if (acc?.provider !== 'ollama') return '';
+  const p = x.ollamaPermit ?? (x.finishedAt ? null : acc.ollamaPermit);
+  return p && p !== 'ask' ? esc(t(`acc.permit.${p}`)) : '';
 }
 
 export function renderWorkerInspector() {

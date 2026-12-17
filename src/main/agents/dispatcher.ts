@@ -1,5 +1,6 @@
 import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
+import { cleanPermit, OLLAMA_PERMITS, type OllamaPermit } from '../../shared/ollamaPermit';
 import { AgentSession, type SessionEvents } from './session';
 import { ARTIFACT_TOOLS, connectorAllowedTools, connectorPrompt } from './connectors';
 import { CodexSession } from './codexSession';
@@ -203,7 +204,7 @@ export function assignedEvent(task: Task, w: Worker | null, continuing: boolean)
 }
 
 /** Create a task and hand it to a Worker. Used by the Dispatcher tool and by UI buttons. */
-export async function createTask(a: { title: string; prompt: string; kind: 'code' | 'other'; bundle?: string; repo?: string; worker_id?: string; new_worker?: boolean; model?: 'opus' | 'fable'; model_id?: string; account?: string; compare?: Task['compare']; after_task_id?: string; effort?: Effort; plan_first?: boolean; rerun_of?: string; skills?: string[]; picked_skills?: string[]; bot_id?: string | null; role?: 'bot-builder' | null; hold?: boolean }) {
+export async function createTask(a: { title: string; prompt: string; kind: 'code' | 'other'; bundle?: string; repo?: string; worker_id?: string; new_worker?: boolean; model?: 'opus' | 'fable'; model_id?: string; account?: string; compare?: Task['compare']; after_task_id?: string; effort?: Effort; plan_first?: boolean; rerun_of?: string; skills?: string[]; picked_skills?: string[]; bot_id?: string | null; role?: 'bot-builder' | null; hold?: boolean; permission?: string }) {
   if (a.kind === 'code' && !a.repo) throw new Error('Code tasks need a repo. Check list_repos.');
   // A held task takes no Worker until the user starts it (T-0400): one is picked then, as for any task that waited.
   if (a.hold && (a.worker_id || a.new_worker)) throw new Error('hold cannot be combined with worker_id or new_worker: a held task gets its Worker when the user starts it. Leave them out (use after_task_id to follow a Worker\'s task).');
@@ -285,6 +286,8 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
     // A report-only task has nothing to plan: it changes nothing.
     planFirst: planFirst && !readOnly,
     ...(readOnly ? { readOnly: true as const } : {}),
+    // Used only on an Ollama account (workers/permissions.ts ollamaPasses); a Claude or ChatGPT session ignores it.
+    ...(cleanPermit(a.permission) ? { ollamaPermit: cleanPermit(a.permission)! } : {}),
     ...(pin ? { account: pin.ok.id } : {}),
     ...(a.bot_id && bots.get(a.bot_id) ? { botId: a.bot_id } : {}),
     ...(a.role === 'bot-builder' ? { role: 'bot-builder' as const } : {}),
@@ -373,7 +376,7 @@ export function boardTools(d: Dispatcher) {
         const list = ws.length ? ws.map((w) => workerLine(w.id)).join('\n') : 'No Workers.';
         return ok(`${list}${unassignedLines()}${accountsOffLines(accounts.views())}`);
       }),
-      tool('list_accounts', 'List the accounts (label, provider, on or off, usage limit, usage, the Workers on each; for an Ollama server its models instead of usage) and the model ids, for create_task\'s account and model_id.', {}, async () => {
+      tool('list_accounts', 'List the accounts (label, provider, on or off, usage limit, usage, the Workers on each; for an Ollama server its models and its permission setting instead of usage) and the model ids, for create_task\'s account, model_id and permission.', {}, async () => {
         const s = loadSettings();
         return ok(accountListText({
           accounts: accounts.views(), workers: store.data.workers, models: cachedModels().models,
@@ -390,6 +393,7 @@ export function boardTools(d: Dispatcher) {
         model: z.enum(['opus', 'fable']).optional().describe('Default opus. fable only for deep design work'),
         model_id: z.string().optional().describe('An exact model id from list_accounts (e.g. claude-opus-5-5, or an Ollama model such as qwen3-coder:30b), when the user names a model or version ("opus 5.5", "qwen on Ollama"). Wins over model.'),
         account: z.string().optional().describe('Only when the user names an account: its label from list_accounts (case does not matter). The task then runs only on that account: an idle Worker is reused only if its session is on it, else a new Worker starts there; while that account is off or at its limit the task waits in the queue for it and never moves to another account. An unknown account or one whose provider cannot run the model fails the call.'),
+        permission: z.enum(OLLAMA_PERMITS as [OllamaPermit, ...OllamaPermit[]]).optional().describe('Only for a task on an Ollama model or account, when the user asks for it: what its Worker runs without a permission card. ask: every shell or other call Claude Code asks about raises a card. safe: reads, and shell lines that only read or run the project tests, lint or build, go ahead; the rest asks. all: everything goes ahead without asking (no safety net; only when the user says so). Omitted: the setting of the account (list_accounts). Ignored on Claude and ChatGPT accounts.'),
         after_task_id: z.string().optional().describe('Start only after this task\'s PR is merged (e.g. a follow-up that needs the merged change)'),
         hold: z.boolean().optional().describe('Queue it held: it takes no Worker or slot and nothing starts it until the user starts it from the queue or tells you to (start_task). Only when the user says to queue it for later, on their go ("queue it, I\'ll say when", "don\'t start yet"). With after_task_id it starts once both happened: released and that PR merged. Not with worker_id or new_worker.'),
         bundle: z.string().optional().describe('When one request needs changes in several repositories, create one task per repository and give them all the same short bundle name (e.g. "rename billing API"). The user then sees them together and merges their PRs in the order you created them, so create the task whose PR must merge first (the library, the API) before the ones that depend on it. Tell each Worker in its prompt what the other repositories\' tasks change. Omit for a task on its own.'),
@@ -418,8 +422,9 @@ export function boardTools(d: Dispatcher) {
               : ' Every account is held by a usage limit or switched off; it starts when the first one can take it.')
             : task.status === 'blocked' ? ` It starts when ${task.afterTaskId}'s PR is merged.` : '';
           const on = task.account ? ` It runs only on ${accounts.labelOf(task.account)}.` : '';
+          const perm = task.ollamaPermit ? ` On an Ollama account it runs with permission ${task.ollamaPermit}.` : '';
           const dropped = a.effort && !task.effort ? ` Effort ${a.effort} was not applied: the user fixed effort in Settings (${loadSettings().workerEffort}).` : '';
-          const notes = `${on}${wait}${dropped}${overlapNote(task, task.overlaps ?? [], store.data.tasks)}`;
+          const notes = `${on}${perm}${wait}${dropped}${overlapNote(task, task.overlaps ?? [], store.data.tasks)}`;
           if (!w) return ok(`${task.id} is queued with no Worker yet: one is picked when it can start${task.afterTaskId ? ` (the Worker of ${task.afterTaskId} if it is free then)` : ''}, and you are told which.${notes}`);
           const how = reused ? ` Reused ${w.id}: ${reused}.` : a.worker_id ? '' : ` ${w.id} is a new Worker: no idle Worker${task.repo ? ` on ${task.repo}` : ''}${task.account ? ` and on ${accounts.labelOf(task.account)}` : ''} fit (busy, compacting, or none yet).`;
           return ok(`${task.id} assigned to ${w.id}.${how}${notes}`);

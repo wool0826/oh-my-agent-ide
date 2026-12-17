@@ -3,6 +3,8 @@
 import type { AccountView } from '../../shared/types';
 import { OLLAMA_DEFAULT_URL, OLLAMA_MIN_CTX, serverModels } from '../../shared/ollama';
 import { kTokens } from '../../shared/context';
+import { DEFAULT_PERMIT, OLLAMA_PERMITS } from '../../shared/ollamaPermit';
+import { mrow } from './popup';
 import { $, call, esc, iconButton, t, toast, tryCall, ui } from './core';
 import { loadModels } from './settings';
 
@@ -44,10 +46,26 @@ export function ollamaKind(a: AccountView): string {
   return esc(a.ollama?.url.replace(/^https?:\/\//, '') ?? t('acc.kindOllama'));
 }
 
-/** In place of usage meters: how many models the server offered at its last check. */
+/**
+ * In place of usage meters: how many models the server offered at its last check, and its permission setting when it
+ * is not the default (T-0403); Allow all as a warning.
+ */
 export function ollamaMeta(a: AccountView): string {
   const n = a.ollama?.models.length ?? 0;
-  return `<span class="sval muted acc-ollama-n">${esc(t('acc.ollamaModels', { n }))}</span>`;
+  const p = a.ollamaPermit ?? DEFAULT_PERMIT;
+  const pill = p === 'all'
+    ? `<span class="pill acc-permit" data-tone="warning" tabindex="0" data-tip="${esc(t('acc.permitAllWarn'))}" data-tip-kind="warn" aria-label="${esc(`${t('acc.permit.all')}: ${t('acc.permitAllWarn')}`)}">${esc(t('acc.permit.all'))}</span>`
+    : p === 'safe' ? `<span class="pill acc-permit" data-tip="${esc(t('acc.permit'))}">${esc(t('acc.permit.safe'))}</span>` : '';
+  return `<span class="sval muted acc-ollama-n">${esc(t('acc.ollamaModels', { n }))}</span>${pill}`;
+}
+
+/** The card menu's permission choice: what the server's sessions run without a card (shared/ollamaPermit.ts). */
+export function ollamaPermitRows(a: AccountView): string {
+  const cur = a.ollamaPermit ?? DEFAULT_PERMIT;
+  return `<span class="menu-h">${t('acc.permit')}</span>${OLLAMA_PERMITS.map((p) => mrow({
+    label: t(`acc.permit.${p}`), badge: '<span class="mi"></span>', role: 'menuitemradio', checked: cur === p, action: 'acc-permit',
+    attrs: ` data-id="${esc(a.id)}" data-v="${p}"`, danger: p === 'all',
+  })).join('')}`;
 }
 
 const formUrl = () => ($('#acc-ollama-url') as HTMLInputElement | null)?.value.trim() || OLLAMA_DEFAULT_URL;

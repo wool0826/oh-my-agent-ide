@@ -68,7 +68,7 @@ export function knownModel(models: readonly ModelInfo[], id: string) {
   return !models.length || models.some((m) => m.id === id);
 }
 
-type ListedAccount = Pick<AccountView, 'id' | 'label' | 'provider' | 'fiveHour' | 'sevenDay' | 'limitedUntil' | 'paused' | 'pausedUntil'> & Partial<Pick<AccountView, 'ollama' | 'lastError'>>;
+type ListedAccount = Pick<AccountView, 'id' | 'label' | 'provider' | 'fiveHour' | 'sevenDay' | 'limitedUntil' | 'paused' | 'pausedUntil'> & Partial<Pick<AccountView, 'ollama' | 'ollamaPermit' | 'lastError'>>;
 
 /**
  * What the Dispatcher's list_accounts shows (T-0334): each account with its provider, whether it can take work now
@@ -97,7 +97,7 @@ export function accountListText(o: {
     // An Ollama server has no usage windows: what it holds and whether its last check failed instead (T-0365).
     if (a.provider === 'ollama') {
       const held = (a.ollama?.models ?? []).map((m) => m.id).join(', ') || 'none';
-      return `- ${a.label} (ollama): ${state(a)}${a.lastError ? `; last check failed: ${a.lastError}` : ''}; models: ${held}; Workers: ${ws.join(', ') || 'none'}`;
+      return `- ${a.label} (ollama): ${state(a)}${a.lastError ? `; last check failed: ${a.lastError}` : ''}; models: ${held}; permission: ${a.ollamaPermit ?? 'ask'}; Workers: ${ws.join(', ') || 'none'}`;
     }
     return `- ${a.label} (${a.provider}): ${state(a)}; usage 5h ${pct(a.fiveHour.utilization)}, 7d ${pct(a.sevenDay.utilization)}; Workers: ${ws.join(', ') || 'none'}`;
   });
