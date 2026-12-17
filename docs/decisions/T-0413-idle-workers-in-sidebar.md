@@ -6,4 +6,5 @@
    - Same row as Stopped with an error (`workerRow`: icon, title, "W-id · repository · time"), so it opens, stops and selects as the others do, with no new component. Drawn with the panel, so the panel patch keeps the rows' elements as Workers start, finish or change state (T-0395).
    - Like every section, it is not drawn when empty (follows T-0388).
    - No rail button: the rail keeps its eight fixed buttons (follows T-0248, 334). Rejected: a ninth button, which would shift the history group.
+   - Order: the Worker's last activity (`lastActiveAt`), ties by id. A Worker selected in the Worker list further down than five gets its row after them, so its ring stays (selection is a ring).
    - Rejected: listing every idle Worker, which grows the panel with many old Workers (the user had 12). Rejected: folding them into Running, whose count and rail glyph mean work under way.

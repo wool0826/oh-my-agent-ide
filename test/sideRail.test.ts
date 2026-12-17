@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { IDLE_SHOWN, REACH, SIDE_GLYPH, SIDE_RAIL, idleWorkers, railBadge, sectionAt, secShown } from '../src/shared/sideRail';
+import { IDLE_SHOWN, REACH, SIDE_GLYPH, SIDE_RAIL, idleShown, idleWorkers, railBadge, sectionAt, secShown } from '../src/shared/sideRail';
 
 test('side rail: eight sections in four groups, bots first, then decisions, and the history last', () => {
   assert.deepEqual(SIDE_RAIL, [['bots'], ['dec'], ['run', 'pr', 'queue', 'err'], ['done', 'arch']]);
@@ -54,4 +54,17 @@ test('side rail: idle Workers on no other row are listed, the one active last fi
   assert.deepEqual(idleWorkers(ws, new Set(['W-6'])).map((x) => x.id), ['W-3', 'W-1']);
   assert.deepEqual(idleWorkers([], new Set()), []);
   assert.equal(IDLE_SHOWN, 5);
+});
+
+test('side rail: idle Workers active at the same time keep their id order', () => {
+  const at = '2026-12-17T08:00:00Z';
+  assert.deepEqual(idleWorkers([{ id: 'W-2', status: 'idle', lastActiveAt: at }, { id: 'W-1', status: 'idle', lastActiveAt: at }], new Set()).map((x) => x.id), ['W-1', 'W-2']);
+});
+
+test('side rail: the first idle Workers are drawn, and a selected one further down after them', () => {
+  const idle = ['W-1', 'W-2', 'W-3', 'W-4', 'W-5', 'W-6', 'W-7'].map((id) => ({ id }));
+  assert.deepEqual(idleShown(idle, null).map((x) => x.id), ['W-1', 'W-2', 'W-3', 'W-4', 'W-5']);
+  assert.deepEqual(idleShown(idle, 'W-2').map((x) => x.id), ['W-1', 'W-2', 'W-3', 'W-4', 'W-5']);
+  assert.deepEqual(idleShown(idle, 'W-7').map((x) => x.id), ['W-1', 'W-2', 'W-3', 'W-4', 'W-5', 'W-7']);
+  assert.deepEqual(idleShown(idle, 'W-9').map((x) => x.id), ['W-1', 'W-2', 'W-3', 'W-4', 'W-5']);
 });

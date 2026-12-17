@@ -37,7 +37,7 @@ import { badgeText } from '../../shared/waiting';
 import { afterQueueDrawn, startHeldButton } from './queue';
 import { skillTags } from './skills';
 import { botsRail, botsSideHtml } from './bots';
-import { IDLE_SHOWN, SIDE_GLYPH, SIDE_RAIL, idleWorkers, railBadge, sectionAt, secShown, type SideSec } from '../../shared/sideRail';
+import { IDLE_SHOWN, SIDE_GLYPH, SIDE_RAIL, idleShown, idleWorkers, railBadge, sectionAt, secShown, type SideSec } from '../../shared/sideRail';
 
 export function workerIcon(w: Worker) {
   const x = workerTask(w);
@@ -145,7 +145,7 @@ export function renderSidebar() {
   for (const x of [...prs, ...queued]) if (x.workerId) listed.add(x.workerId);
   const idle = idleWorkers(s.workers, listed);
   const idleMore = idle.length > IDLE_SHOWN ? `<button type="button" class="linkbtn" data-action="worker-filter" data-v="">${t('side.idleAll', { n: idle.length })}</button>` : '';
-  const idleSec = idle.length ? `<section class="side-sec" id="side-sec-idle"><h4 aria-level="3">${t('side.idle')}</h4>${idle.slice(0, IDLE_SHOWN).map((w) => workerRow(w)).join('')}${idleMore}</section>` : '';
+  const idleSec = idle.length ? `<section class="side-sec" id="side-sec-idle"><h4 aria-level="3">${t('side.idle')}</h4>${idleShown(idle, selW).map((w) => workerRow(w)).join('')}${idleMore}</section>` : '';
   const prRows = prs.map((x) => `<div tabindex="0" role="button" class="row${selCls(x.workerId)}" data-action="open-worker" data-id="${x.workerId ?? ''}">${ic('pr')}<span class="t"><b>${esc(x.title)}</b><small>${esc(`${x.repo ?? ''} #${prNum(x.prUrl)} · ${t('st.inReview')}`)}</small></span></div>`).join('');
   // The queue as a line: the tasks waiting for a slot in the order they start, each with its place; then the ones
   // something else holds (a merge, a usage limit). The second line says what starts each (shared/queueWhy.ts).
