@@ -722,9 +722,17 @@ flow('sleep when done is armed from the toolbar, counts down once no work is lef
     await app.evaluate('await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return 1;');
     assert.equal(await app.evaluate(shown), true, 'the menu stays open in a scrolled pane');
     assert.equal(await app.evaluate("document.querySelector('.spanes').scrollTop"), scrolled);
-    // A real scroll of the pane takes its button away, and the menu closes.
-    await app.evaluate("document.querySelector('.spanes').scrollTop = 0; return 1;");
-    await app.until(`!(${shown})`, 'the menu closed by the scroll');
+    // A real scroll of the pane takes its button away, and the menu closes. It is a wheel, as a user's: the page sends
+    // its scroll event with a frame, and a window off screen draws one only for an input (a macOS runner drew none
+    // after a scrollTop set in script). The wheel is turned again until the pane moved, and once more if no frame came.
+    const wheel = () => app.evaluate("const r = document.querySelector('.spanes').getBoundingClientRect(); return { x: Math.round(r.left + 40), y: Math.round(r.top + r.height / 2) };")
+      .then((p) => app.cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', ...p, deltaX: 0, deltaY: -2000 }));
+    for (let i = 0; ; i++) {
+      await wheel();
+      const done = await app.until(`!(${shown})`, 'the menu closed by the scroll', 3000).then(() => true, (e) => { if (i === 4) throw e; return false; });
+      if (done) break;
+    }
+    assert.equal(await app.evaluate("document.querySelector('.spanes').scrollTop"), 0, 'the pane scrolled to its top');
   });
 }
 

@@ -11,6 +11,8 @@ import { flow, waitFor } from './harness.mjs';
 const MOD = process.platform === 'darwin' ? 4 : 2;
 const state = (app) => app.evaluate("return await window.ide.call('state');");
 const set = (sel, value) => `const el = document.querySelector(${JSON.stringify(sel)}); el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event('input', { bubbles: true })); return 1;`;
+// A bot's tab is clicked once its home has drawn it: a home drawn again after a new version or run can lack it for a moment.
+const tab = async (app, v) => { const sel = `#bh-tabs [data-v="${v}"]`; await app.until(`!!document.querySelector(${JSON.stringify(sel)})`, `the bot's ${v} tab`); await app.click(sel); };
 
 flow('a bot made from a template has its home, its sidebar row, its automations and its memory file', { repos: ['demo'] }, async (app) => {
   // The tab sits between Worker and Repositories, and Ctrl/Cmd+3 opens it.
@@ -264,7 +266,7 @@ flow('a question asked under a bot\'s home is a turn of its own: the chat opens 
   await app.click('#views [data-v="bots"]');
   await app.until("!!document.querySelector('#bh-tabs [data-v=\"runs\"]') && document.querySelector('#bh-ask')?.value === ''", 'the home again, its box empty');
   assert.equal(await app.evaluate("return document.querySelector('#bots-main .bh-last');"), null);
-  await app.click('#bh-tabs [data-v="runs"]');
+  await tab(app, 'runs');
   await app.until("document.querySelectorAll('#bh-tab-runs .bt-turns .bt-row').length === 1", 'the question in Runs');
   assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#bh-tab-runs .bt-turns .bt-row > [role=cell]')].slice(1, 3).map((x) => x.textContent.trim());"), ['Ask', 'Answered']);
   assert.equal(await app.evaluate("return document.querySelector('#bh-tab-runs [data-action=\"bot-rerun\"]');"), null);
@@ -733,7 +735,7 @@ flow('a bot\'s Script tab dry run refuses files changed after approval, and its 
   await app.until(`window.ide.call('state').then((s) => s.bots[0].watch.blocked === true)`, 'the bot blocked');
   await app.click('#views [data-v="bots"]');
   await app.until("!!document.querySelector('#bh-tabs [data-v=\"script\"]')", 'the bot\'s tabs');
-  await app.click('#bh-tabs [data-v="script"]');
+  await tab(app, 'script');
   await app.until("document.querySelector('#bots-main [data-action=\"bot-trial\"]')?.disabled === true", 'the Dry run button off');
 });
 
@@ -857,7 +859,7 @@ flow('a bot with a script has Overview, Runs and Script tabs: its runs and a cha
   await app.click('#side-sec-bots .bot-row .row-main');
   await app.until("document.querySelector('#bh-tabs [aria-selected=\"true\"]')?.dataset.v === 'runs'", 'Runs, from the failing row');
   // The bot already on screen keeps the tab the user picked.
-  await app.click('#bh-tabs [data-v="overview"]');
+  await tab(app, 'overview');
   await app.click('#side-sec-bots .bot-row .row-main');
   await app.until("document.querySelector('#bh-tabs [aria-selected=\"true\"]')?.dataset.v === 'overview'", 'Overview kept on a second click of the row');
   await call('bot:pause', id, true);
@@ -875,7 +877,7 @@ flow('a bot with a script has Overview, Runs and Script tabs: its runs and a cha
   // Its last run is the script's (T-0339).
   await app.until("/^Last .+ · Changed$/.test(document.querySelector('#bots-main .bh-last')?.textContent ?? '')", 'the last run chip');
   await app.until("!document.querySelector('#side-sec-bots .bmark')", 'no mark once it runs again');
-  await app.click('#bh-tabs [data-v="runs"]');
+  await tab(app, 'runs');
   await app.until("document.querySelectorAll('#bh-tab-runs .bt-row').length === 5", 'five runs');
   assert.equal(await app.evaluate("return document.querySelector('#bh-tabs [data-v=\"runs\"] small').textContent;"), '5');
   await app.click('#bh-tab-runs [data-action="bot-runs-f"][data-v="failed"]');
@@ -896,7 +898,7 @@ flow('a bot with a script has Overview, Runs and Script tabs: its runs and a cha
 
   // A new version; the earlier one compares and, asked twice, comes back as v3.
   await call('e2e:watchInstall', id, packIn(app, 'pkg2', { script: 'collect.js', every: 10, cooldownMin: 0, secrets: ['DEMO_TOKEN'], ignore: ['at'] }, `${script}// v2\n`));
-  await app.click('#bh-tabs [data-v="script"]');
+  await tab(app, 'script');
   await app.until("document.querySelectorAll('#bt-vers + .bt-list .bt-li').length === 2 && !!document.querySelector('#bh-tab-script .bt-li.cur .pill')", 'two versions, v2 in use');
   await app.click('#bh-tab-script [data-action="bot-compare"][data-v="1"]');
   await app.until("[...document.querySelectorAll('#bh-tab-script .bt-filebox .bc-diff .add')].some((l) => l.textContent.includes('// v2'))", 'v1 against v2');
@@ -922,7 +924,7 @@ flow('a bot with a script has Overview, Runs and Script tabs: its runs and a cha
   const shots = process.env.OMA_E2E_SHOTS;
   if (shots) {
     await app.shot(path.join(shots, 'bot-script-dark.png'), 1440, 900);
-    await app.click('#bh-tabs [data-v="runs"]');
+    await tab(app, 'runs');
     await app.click('#bh-tab-runs [data-action="bot-runs-f"][data-v="all"]');
     await app.until("document.querySelectorAll('#bh-tab-runs .bt-row').length === 5", 'all runs');
     await app.shot(path.join(shots, 'bot-runs-dark.png'), 1440, 900);
@@ -974,7 +976,7 @@ flow('the Bots screen keeps its place: a scrolled output stays put over a redraw
   await app.until(`window.ide.call('bot:runs', ${JSON.stringify(id)}).then((r) => r.length === 1)`, 'the run');
 
   // The output scrolled down stays where it was when the screen is drawn again (T-0321).
-  await app.click('#bh-tabs [data-v="runs"]');
+  await tab(app, 'runs');
   await app.until("document.querySelectorAll('#bh-tab-runs .bt-row').length === 1", 'the run in Runs');
   await app.click('#bh-tab-runs .bt-row');
   await app.click('#bh-tab-runs [data-action="bot-run-view"][data-v="out"]');
@@ -986,12 +988,12 @@ flow('the Bots screen keeps its place: a scrolled output stays put over a redraw
   await call('bot:pause', id, true);
 
   // A rollback asked once and left for another tab asks again when its tab comes back.
-  await app.click('#bh-tabs [data-v="script"]');
+  await tab(app, 'script');
   await app.until("document.querySelectorAll('#bt-vers + .bt-list .bt-li').length === 2", 'two versions');
   await app.click('#bh-tab-script [data-action="bot-rollback"][data-v="1"]');
   await app.until("!!document.querySelector('#bh-tab-script [data-action=\"bot-rollback\"][data-v=\"1\"].sure')", 'rollback asks again');
-  await app.click('#bh-tabs [data-v="runs"]');
-  await app.click('#bh-tabs [data-v="script"]');
+  await tab(app, 'runs');
+  await tab(app, 'script');
   await app.until("!!document.querySelector('#bh-tab-script [data-action=\"bot-rollback\"][data-v=\"1\"]:not(.sure)')", 'rollback asks from the start');
   assert.equal((await state(app)).bots[0].watch.version, 2);
 
@@ -1099,7 +1101,7 @@ flow('a failing script\'s overview opens with an error band: why and what it sai
   // Output: the failed run in Runs, on its error output.
   await app.click(`${BAND} [data-action="bot-err-out"]`);
   await app.until("document.querySelector('#bh-tabs [aria-selected=\"true\"]')?.dataset.v === 'runs' && document.querySelectorAll('#bh-tab-runs .bt-row.sel').length === 1 && /HTTP 401 Unauthorized/.test(document.querySelector('#bh-tab-runs .bc-out')?.textContent ?? '')", 'the failed run open on its error output');
-  await app.click('#bh-tabs [data-v="overview"]');
+  await tab(app, 'overview');
   // Run now runs it again; in a narrow window the band fits.
   await app.click(`${BAND} [data-action="bot-run"]`);
   await ran(4, 'run again from the band');
@@ -1130,7 +1132,7 @@ flow('a bot tab whose read fails says so with a retry, and a redraw the user did
   await failNext('bot:script');
   await app.click('#views [data-v="bots"]');
   await app.until("!!document.querySelector('#bh-tabs [data-v=\"script\"]')", 'the bot\'s tabs');
-  await app.click('#bh-tabs [data-v="script"]');
+  await tab(app, 'script');
   await app.until(`${err('script')}?.innerText.includes('bot:script failed')`, 'the Script tab\'s error');
   const retry = await app.evaluate(`const b = ${err('script')}.querySelector('[data-action="bot-retry"]'); return [b.getAttribute('aria-label'), b.dataset.tip];`);
   assert.deepEqual(retry, ['Try again', 'Try again']);
@@ -1146,7 +1148,7 @@ flow('a bot tab whose read fails says so with a retry, and a redraw the user did
   assert.equal(await app.evaluate("return document.activeElement?.matches('#side-sec-bots .bot-row .row-main') ?? false;"), true, 'the sidebar row keeps the focus');
 
   // The runs cannot be read after a new run: an error, not "no runs" or the old list; the retry lists all three.
-  await app.click('#bh-tabs [data-v="runs"]');
+  await tab(app, 'runs');
   await app.until("document.querySelectorAll('#bh-tab-runs .bt-row').length === 2", 'two runs');
   await failNext('bot:runs');
   await call('bot:run', id);
@@ -1165,7 +1167,7 @@ flow('a bot tab whose read fails says so with a retry, and a redraw the user did
 
   // An earlier version that cannot be read: an error, not every line drawn as added; the retry shows the real diff.
   await call('e2e:watchInstall', id, packIn(app, 'pkg2', { script: 'collect.js', every: 5, cooldownMin: 0, ignore: [] }, `${script}// v2\n`));
-  await app.click('#bh-tabs [data-v="script"]');
+  await tab(app, 'script');
   await app.until("!!document.querySelector('#bh-tab-script [data-action=\"bot-compare\"][data-v=\"1\"]')", 'v2 in use');
   await failNext('bot:version');
   await app.click('#bh-tab-script [data-action="bot-compare"][data-v="1"]');
@@ -1198,13 +1200,13 @@ flow('a bot\'s script gets its env values, shows what it requires on its Tools t
   await app.until("!!document.querySelector('#bh-tabs [data-v=\"script\"]')", 'its Script tab');
 
   // Its Script tab has its settings in two boxes, Run and Analysis, the model in Analysis and values left out dimmed (T-0343).
-  await app.click('#bh-tabs [data-v="script"]');
+  await tab(app, 'script');
   await app.until("const s = [...document.querySelectorAll('#bh-tab-script #bt-set-analysis + .bt-kvs > span')].map((x) => x.textContent); return s[s.indexOf('Model') + 1] === 'Sonnet 5.5';", 'the Model row in Analysis');
   assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#bh-tab-script .bt-box h3 > span')].map((x) => x.textContent);"), ['Versions', 'Run', 'Analysis']);
   assert.equal(await app.evaluate("return [...document.querySelectorAll('#bh-tab-script .bt-kvs > span')].some((x) => ['Requires', 'Env', 'Secrets'].includes(x.textContent));"), false);
   assert.equal(await app.evaluate("const s = [...document.querySelectorAll('#bh-tab-script #bt-set-run + .bt-kvs > span')]; const i = s.findIndex((x) => x.textContent === 'Time limit'); return s[i + 1].classList.contains('bt-dim');"), true);
   // Its Tools tab lists the program it requires, not found on the PATH, and its env value; Check again reads the PATH again.
-  await app.click('#bh-tabs [data-v="tools"]');
+  await tab(app, 'tools');
   await app.until("document.querySelector('#bh-tab-tools #bt-cli small')?.textContent === '0 / 1' && document.querySelector('#bh-tab-tools #bt-cli + .bt-list .pill')?.textContent === 'Not found'", 'the CLI not found');
   assert.equal(await app.evaluate("return [...document.querySelectorAll('#bh-tab-tools #bt-env + .bt-list .bt-li')].map((x) => x.textContent).join();"), 'DEMO_ORGacme');
   assert.equal(await app.evaluate("return document.querySelector('#bh-tab-tools #bt-secs + .bh-none')?.textContent;"), 'None yet');
@@ -1216,7 +1218,7 @@ flow('a bot\'s script gets its env values, shows what it requires on its Tools t
   await app.until(`window.ide.call('bot:runs', ${JSON.stringify(id)}).then((r) => r.length === 1)`, 'the run');
   const [run] = await call('bot:runs', id);
   assert.deepEqual([run.error, run.cli, run.exit], ['cli', ['oma-no-such-cli'], null]);
-  await app.click('#bh-tabs [data-v="runs"]');
+  await tab(app, 'runs');
   await app.until("[...document.querySelectorAll('#bh-tab-runs .bt-row .bt-res')].some((x) => x.textContent === 'CLI missing · oma-no-such-cli')", 'CLI missing in the Runs table');
   await app.until("/CLI missing · oma-no-such-cli$/.test(document.querySelector('#bots-main .bh-last')?.textContent ?? '')", 'CLI missing on the last-run chip');
   if (process.env.OMA_E2E_SHOTS) await app.shot(path.join(process.env.OMA_E2E_SHOTS, 'bot-runs-cli.png'), 1440, 900);
@@ -1226,7 +1228,7 @@ flow('a bot\'s script gets its env values, shows what it requires on its Tools t
   await call('bot:run', id);
   await app.until(`window.ide.call('bot:runs', ${JSON.stringify(id)}).then((r) => r.length === 2 && !r[0].error)`, 'the second run done');
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(app.home, 'bots', 'errors', 'out', 'last.txt'), 'utf8')), { org: 'acme' });
-  await app.click('#bh-tabs [data-v="script"]');
+  await tab(app, 'script');
   if (process.env.OMA_E2E_SHOTS) await app.shot(path.join(process.env.OMA_E2E_SHOTS, 'bot-script-env.png'), 1440, 900);
 });
 
@@ -1293,7 +1295,7 @@ flow('a bot\'s MCP servers show their status and tool switches on its Tools tab,
   await app.until("document.querySelector('#bh-name')?.textContent === 'issues'", 'its home');
 
   // Its Script tab: the source is MCP, and the Run box names the server, the tool and its arguments.
-  await app.click('#bh-tabs [data-v="script"]');
+  await tab(app, 'script');
   await app.until("!!document.querySelector('#bh-tab-script #bt-set-run')", 'the Script tab');
   assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#bh-tab-script .bt-bar .seg [role=\"radio\"]')].map((x) => [x.textContent, x.getAttribute('aria-checked'), x.disabled]);"),
     [['Script', 'false', true], ['MCP', 'true', false]]);
@@ -1301,7 +1303,7 @@ flow('a bot\'s MCP servers show their status and tool switches on its Tools tab,
   assert.deepEqual(run.slice(0, 3), [['Source', 'MCP · demo'], ['Tool', 'read_status'], ['Args', 'project=web']]);
 
   // Its Tools tab: demo needs its secret, far does not answer; no tools listed yet.
-  await app.click('#bh-tabs [data-v="tools"]');
+  await tab(app, 'tools');
   const servers = "[...document.querySelectorAll('#bh-tab-tools #bt-mcp + .bt-list .bt-li')].map((li) => [li.querySelector('b').textContent, li.querySelector('small').textContent, li.querySelector('.pill')?.textContent ?? ''])";
   await app.until(`JSON.stringify(${servers}) === ${JSON.stringify(JSON.stringify([['demo', 'command', 'Needs sign-in'], ['far', 'web', 'Can\'t reach']]))}`, 'demo needs sign-in and far cannot be reached');
   assert.equal(await app.evaluate("return document.querySelector('#bh-tab-tools #bt-mcp small')?.textContent;"), '2');
@@ -1350,7 +1352,7 @@ flow('a bot\'s MCP servers show their status and tool switches on its Tools tab,
   assert.doesNotMatch(JSON.stringify(await state(app)), new RegExp(TOKEN));
 
   // A switch is the user's: write_note turned on stays on.
-  await app.click('#bh-tabs [data-v="tools"]');
+  await tab(app, 'tools');
   await app.until("!!document.querySelector('#bh-tab-tools input[data-tool=\"write_note\"]')", 'the write_note switch');
   await app.click('#bh-tab-tools input[data-tool="write_note"]');
   await app.until("document.querySelector('#bh-tab-tools #bt-mcp-demo small')?.textContent === '2 / 3'", 'two tools on');
@@ -1375,7 +1377,7 @@ flow('a bot\'s Memory tab shows its file against the budget, Tidy proposes a sho
   // The tab says how much of the budget the file takes; Used is over it, never tidied, Nightly off.
   const pct = Math.round((long.length / 1500) * 100);
   await app.until(`document.querySelector('#bh-tabs [data-v="memory"] small')?.textContent === '${pct}%'`, 'the share on the Memory tab');
-  await app.click('#bh-tabs [data-v="memory"]');
+  await tab(app, 'memory');
   await app.until("document.querySelectorAll('#bh-tab-memory pre.bt-code > span').length === 42", 'the file, line by line');
   const kvs = "return [...document.querySelectorAll('#bh-tab-memory .bt-bar .bt-kv')].map((x) => x.textContent + (x.querySelector('.bt-warn') ? '!' : ''));";
   assert.deepEqual(await app.evaluate(kvs), [`Used${long.length.toLocaleString('en-US')}/1,500!`, 'Tidied—', 'Nightly']);
