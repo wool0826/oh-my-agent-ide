@@ -23,24 +23,24 @@ test('steps are read in order from the @fake lines of a message', () => {
 });
 
 test('a task step carries its Worker script from the @@fake lines under it', () => {
-  const steps = parseFakeScript('@fake task demo bundle=rename_api Rename in the API\n@@fake permission git push\n@@fake result Renamed.\n@fake task - Write the notes\n@fake say Two tasks made');
+  const steps = parseFakeScript('@fake task demo Rename in the API\n@@fake permission git push\n@@fake result Renamed.\n@fake task - Write the notes\n@fake say Two tasks made');
   assert.deepEqual(steps, [
-    { do: 'task', repo: 'demo', title: 'Rename in the API', bundle: 'rename api', prompt: '@fake permission git push\n@fake result Renamed.' },
-    { do: 'task', repo: null, title: 'Write the notes', bundle: null, prompt: '' },
+    { do: 'task', repo: 'demo', title: 'Rename in the API', prompt: '@fake permission git push\n@fake result Renamed.' },
+    { do: 'task', repo: null, title: 'Write the notes', prompt: '' },
     { do: 'say', text: 'Two tasks made' },
   ]);
 });
 
-test('a task step may name skills after its bundle', () => {
-  assert.deepEqual(parseFakeScript('@fake task demo bundle=x skills=a,b Do it\n@fake task - skills=c Write'), [
-    { do: 'task', repo: 'demo', title: 'Do it', bundle: 'x', prompt: '', skills: ['a', 'b'] },
-    { do: 'task', repo: null, title: 'Write', bundle: null, prompt: '', skills: ['c'] },
+test('a task step may name skills', () => {
+  assert.deepEqual(parseFakeScript('@fake task demo skills=a,b Do it\n@fake task - skills=c Write'), [
+    { do: 'task', repo: 'demo', title: 'Do it', prompt: '', skills: ['a', 'b'] },
+    { do: 'task', repo: null, title: 'Write', prompt: '', skills: ['c'] },
   ]);
 });
 
 test('a task step may name the account it runs on, last of its options', () => {
   assert.deepEqual(parseFakeScript('@fake task - skills=a account=TEAM-A Write'), [
-    { do: 'task', repo: null, title: 'Write', bundle: null, prompt: '', skills: ['a'], account: 'TEAM-A' },
+    { do: 'task', repo: null, title: 'Write', prompt: '', skills: ['a'], account: 'TEAM-A' },
   ]);
 });
 

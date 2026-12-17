@@ -553,8 +553,8 @@ button.ctx .pill { margin-left: var(--space-2); }
 .rmeta { font-size: var(--fs-caption2); font-weight: 400; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 .res .body .rmeta { font-size: var(--fs-caption2); color: var(--text-tertiary); }
 .res .body .linkbtn { font-size: var(--fs-caption2); }
-/* A result in zones (decision 319): head, body, files, links, foot, split by hairlines, the same on the chat card, a
-   failed task's card and the Worker's summary. The foot is a sunken band: buttons at the start, the cost at the end. */
+/* A result in zones (decision 319): head, body, files, links, foot, split by hairlines, the same on the chat card and a
+   failed task's card. The foot is a sunken band: buttons at the start, the cost at the end. */
 .rsec { display: flex; flex-direction: column; gap: var(--space-6); min-width: 0; padding: var(--space-10) var(--space-16); }
 .rsec + .rsec { border-top: .5px solid var(--border-subtle); }
 .attach .rsec-head { flex-direction: row; align-items: center; gap: var(--space-8); }
@@ -2308,100 +2308,15 @@ main.view.entering > :not(.composer):not(.wk-session), .wk-session.entering > :n
 .ckpt-ask .pp-ft { padding: var(--space-8) var(--space-8) var(--space-8) var(--space-12); }
 .ckpt-ask b { flex: none; font-size: var(--fs-caption); font-weight: var(--fw-semibold); }
 
-/* ---------- a Worker's Summary tab ---------- */
-/* Four in a row when there is room, two by two in a narrow middle column (L18). */
-.sum-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-8); }
-.sum-stat { padding: var(--space-10) var(--space-12); border-radius: var(--radius-lg); background: var(--surface-card); box-shadow: var(--rim); display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
-.sum-stat small { font-size: var(--fs-caption2); color: var(--text-secondary); }
-.sum-stat b { font-size: var(--fs-body); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* The totals on one line (T-0287): a label and its value each, wrapping when the column is narrow. */
-.sum-facts { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-20); padding: 0 var(--space-2); }
-.sum-fact { display: flex; align-items: baseline; gap: var(--space-6); min-width: 0; white-space: nowrap; }
-.sum-fact small { font-size: var(--fs-caption2); color: var(--text-secondary); }
-.sum-fact b { min-width: 0; font-size: var(--fs-body); font-weight: 600; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
-/* The tasks beside the picked one's detail; in a narrow middle column the detail goes under the list. */
-.sum-md { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: var(--space-10); align-items: start; }
-@container (max-width: 640px) { .sum-md { grid-template-columns: minmax(0, 1fr); } }
-:is(.sum-list, .ins-tasks) .lst-h { display: flex; justify-content: space-between; padding: var(--space-8) var(--space-10) var(--space-4); font-variant-numeric: tabular-nums; }
-/* A task as a row, here and in the inspector's Tasks list: its state icon, its title, one line under it. Selected is a ring, never a fill. */
+/* ---------- the inspector's Tasks list ---------- */
+.ins-tasks .lst-h { display: flex; justify-content: space-between; padding: var(--space-8) var(--space-10) var(--space-4); font-variant-numeric: tabular-nums; }
+/* A task as a row: its state icon, its title, one line under it. */
 .tli { display: grid; grid-template-columns: var(--icon-lg) minmax(0, 1fr) auto; gap: 1px var(--space-8); align-items: center; width: calc(100% - var(--space-8)); margin: 0 var(--space-4) var(--space-4); padding: var(--space-6); border: 0; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; text-align: left; cursor: default; }
-.tli:hover { background: var(--surface-hover); }
-.tli.sel { box-shadow: inset 0 0 0 2px var(--accent); }
-.tli:focus-visible { outline: var(--focus-outline); outline-offset: -2px; }
 .tli > b { grid-column: 2; font-size: var(--fs-body); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tli > .btn { grid-column: 3; grid-row: 1; }
 .tli > small { grid-column: 2 / -1; font-size: var(--fs-caption2); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .tli a[role="link"] { color: var(--text-link); cursor: pointer; }
 .tst { flex: none; display: grid; place-items: center; }
-.sum-task { min-width: 0; padding: var(--space-12); border-radius: var(--radius-xl); background: var(--surface-card); box-shadow: var(--rim); display: flex; flex-direction: column; gap: var(--space-10); }
-.sum-task header { display: flex; align-items: center; gap: var(--space-8); }
-.sum-task header b { flex: 1; min-width: 0; font-size: var(--fs-headline); font-weight: 600; overflow-wrap: anywhere; }
-.sum-task header small { flex: none; font-size: var(--fs-caption2); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.sum-task header .pill { flex: none; }
-/* The detail as a table, a label and its value a row, like the inspector's. */
-.sum-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); margin: 0; border-radius: var(--radius-md); box-shadow: var(--rim); }
-.sum-kv > * { margin: 0; min-width: 0; padding: var(--space-8) var(--space-10); }
-.sum-kv > :nth-child(n+3) { border-top: .5px solid var(--border-subtle); }
-.sum-kv dt { min-width: 72px; font-size: var(--fs-caption); color: var(--text-secondary); }
-.sum-kv dd { display: flex; flex-direction: column; gap: var(--space-6); }
-.sum-kv dd.sum-report { display: block; }
-.sum-kv dd > small { font-size: var(--fs-caption2); color: var(--text-tertiary); }
-.sum-kv :is(.rfiles, .shots) { margin-top: 0; }
-.sum-kv .shots { max-width: 320px; }
-.sum-kv .sum-ask summary { width: auto; max-width: 100%; }
-.sum-kv .sum-ask summary span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sum-kv .sum-ask[open] > summary span { display: none; }
-.sum-meta { font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
-/* The disclosure uses the app's chevron, not the browser's triangle. */
-.sum-ask summary { display: flex; align-items: center; gap: var(--space-6); width: max-content; min-height: var(--control-sm); list-style: none; font-size: var(--fs-caption); color: var(--text-secondary); cursor: pointer; border-radius: var(--radius-xs); }
-.sum-ask summary::-webkit-details-marker { display: none; }
-.sum-ask summary svg { width: var(--icon-chev); height: var(--icon-chev); flex: none; transition: rotate var(--dur-fast) var(--ease-standard); }
-.sum-ask[open] summary svg { rotate: 90deg; }
-.sum-ask summary:hover { color: var(--text-primary); }
-.sum-ask summary:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
-.sum-prompt { margin-top: var(--space-2); padding: var(--space-8) var(--space-10); border-radius: var(--radius-md); background: var(--surface-sunken); font-size: var(--fs-caption); line-height: var(--lh-body); color: var(--text-secondary); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; max-height: 240px; overflow: auto; }
-.sum-report { font-size: var(--fs-body); line-height: var(--lh-body); user-select: text; overflow-wrap: anywhere; }
-.sum-report p + p { margin-top: var(--space-6); }
-.sum-report ul, .sum-report ol { margin: var(--space-4) 0; padding-left: var(--space-20); }
-.sum-task .spend { font-variant-numeric: tabular-nums; }
-/* The look back (T-0108 option A): the Worker / week switch, each task's time line, permission decisions, the week's lists. */
-#ws-sum, #wp-sum { container-type: inline-size; }
-.seg-h { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
-.tline { display: flex; gap: 1px; height: 6px; border-radius: var(--radius-full); overflow: hidden; background: var(--surface-track); min-width: 0; }
-.tline > i { display: block; min-width: 2px; }
-.tline .q, .tline-k .q { background: var(--state-idle); }
-.tline .r, .tline-k .r { background: var(--state-run); }
-.tline .y, .tline-k .y { background: var(--state-wait); }
-.tline .p, .tline-k .p { background: var(--state-review); }
-.tline-k { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-12); font-size: var(--fs-caption2); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.tline-k span { display: inline-flex; align-items: center; gap: var(--space-4); white-space: nowrap; }
-.tline-k i { width: 6px; height: 6px; border-radius: var(--radius-full); }
-.sec-h { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); margin-top: var(--space-6); min-width: 0; }
-.sec-h h5 { margin: 0; flex: 1; min-width: 0; font-size: var(--fs-caption); font-weight: 600; color: var(--text-secondary); }
-.trow { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) 64px; gap: var(--space-12); align-items: center; padding: var(--space-8) var(--space-12); box-shadow: inset 0 .5px 0 var(--border-subtle); }
-.trow:first-child { box-shadow: none; }
-.trow .m { min-width: 0; display: flex; flex-direction: column; }
-.trow .m b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.trow small { font-size: var(--fs-caption2); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.trow .bar { min-width: 0; }
-.trow .tot { text-align: right; font-size: var(--fs-caption); font-variant-numeric: tabular-nums; color: var(--text-secondary); white-space: nowrap; }
-.prow { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; gap: var(--space-4) var(--space-12); align-items: center; padding: var(--space-8) var(--space-12); box-shadow: inset 0 .5px 0 var(--border-subtle); }
-.prow:first-child { box-shadow: none; }
-.prow .when { font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.prow .what { min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
-.prow code { padding: 0; border-radius: 0; background: none; font-family: var(--font-mono); font-size: var(--fs-code); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-primary); user-select: text; }
-.prow small { font-size: var(--fs-caption2); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.prow .ans { display: flex; align-items: center; gap: var(--space-6); justify-self: end; }
-.prow .ans small { font-variant-numeric: tabular-nums; }
-.perm-list { display: flex; flex-direction: column; margin-top: var(--space-4); border-radius: var(--radius-md); background: var(--surface-sunken); }
-.perm-list .prow { grid-template-columns: 56px minmax(0, 1fr) auto; padding: var(--space-6) var(--space-10); }
-/* Narrow middle column: a task row stacks its bar under its name, a decision its answer under the action. */
-@container (max-width: 520px) {
-  .trow { grid-template-columns: minmax(0, 1fr) auto; }
-  .trow .bar { grid-column: 1 / -1; grid-row: 2; }
-  .prow, .perm-list .prow { grid-template-columns: 56px minmax(0, 1fr); }
-  .prow .ans { grid-column: 2; justify-self: start; }
-}
 
 /* ---------- two attempts at one task, in the inbox ---------- */
 .cmp + .cmp { border-top: .5px solid var(--border-default); }
@@ -2515,17 +2430,6 @@ a[data-action]:focus-visible { outline: var(--focus-outline); outline-offset: 1p
 .li.jira .r { gap: var(--space-8); }
 .jira-msg { padding: var(--space-8) var(--space-12); font-size: var(--fs-caption); color: var(--text-secondary); }
 .jira-msg.err { color: var(--danger-text); }
-
-/* ---------- a request across repositories ---------- */
-.mini.bnd { gap: var(--space-2); }
-.mini.bnd b { display: flex; align-items: center; gap: var(--space-6); }
-.bnd-n { flex: none; min-width: 16px; height: 16px; padding: 0 var(--space-4); border-radius: var(--radius-full); background: var(--neutral-soft); color: var(--text-secondary); font-size: var(--fs-badge); font-weight: 600; line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; }
-.mini .bnd-f { display: flex; align-items: center; gap: var(--space-8); min-height: var(--control-sm); }
-.mini .bnd-f .gap { flex: 1; }
-.mini .bnd-f a { color: var(--text-link); cursor: pointer; }
-.mini .bnd-f a:hover { text-decoration: underline; }
-.mini .bnd-f .pill { font-style: normal; flex: none; }
-.mini.bnd-act { align-items: flex-end; }
 
 /* ---------- what was allowed for a task ---------- */
 .mini .grants { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-6); margin-top: var(--space-4); }
@@ -2714,11 +2618,11 @@ mark.find.cur.arrive { animation: hit-pulse calc(var(--dur-slow) * 2) var(--ease
 .li.sel .pill:is([data-tone="success"], [data-tone="pr-open"]), .li:hover .pill:is([data-tone="success"], [data-tone="pr-open"]) { background: linear-gradient(var(--success-soft), var(--success-soft)), var(--surface-card-solid); }
 
 /* Markdown lists and tables in agent text (shared/markdown.ts). */
-:is(.bub, .sum-report, .plan-md) li :is(ul, ol) { margin: var(--space-2) 0; padding-left: var(--space-20); }
-:is(.bub, .sum-report, .plan-md) li ul { list-style-type: circle; }
-:is(.bub, .sum-report, .plan-md) li li ul { list-style-type: square; }
-:is(.bub, .sum-report, .plan-md) blockquote { margin: var(--space-4) 0; padding-left: var(--space-8); border-left: 2px solid var(--border-default); color: var(--text-secondary); }
-:is(.bub, .sum-report, .plan-md) hr { border: 0; height: 1px; background: var(--border-subtle); margin: var(--space-6) 0; }
+:is(.bub, .plan-md) li :is(ul, ol) { margin: var(--space-2) 0; padding-left: var(--space-20); }
+:is(.bub, .plan-md) li ul { list-style-type: circle; }
+:is(.bub, .plan-md) li li ul { list-style-type: square; }
+:is(.bub, .plan-md) blockquote { margin: var(--space-4) 0; padding-left: var(--space-8); border-left: 2px solid var(--border-default); color: var(--text-secondary); }
+:is(.bub, .plan-md) hr { border: 0; height: 1px; background: var(--border-subtle); margin: var(--space-6) 0; }
 .md-table { max-width: 100%; overflow-x: auto; margin: var(--space-4) 0 var(--space-6); }
 .md-table table { border-collapse: collapse; font-size: var(--fs-caption); line-height: var(--lh-body); }
 .md-table th, .md-table td { padding: var(--space-2) var(--space-8); border-bottom: 1px solid var(--border-subtle); text-align: left; vertical-align: top; }

@@ -1,11 +1,11 @@
-// The chat with the Dispatcher and its right sidebar: decisions, comparisons, bundles, results, memos and attachments.
+// The chat with the Dispatcher and its right sidebar: decisions, comparisons, results, memos and attachments.
 import { refreshFind } from './find';
 import type { Automation, Memo, PrChecks } from '../../shared/types';
 import type { AutoAnswer, ChatItem, Decision, DecisionRef, MemorySuggestion, PlanDoc, PlanSize, RiskTag, Task } from '../../shared/types';
 import { entryShown } from '../../shared/memoryEdit';
 import { ALLOW, ALLOW_TASK, DENY } from '../../shared/types';
 import { stepView } from '../../shared/steps';
-import { taskMinutes } from '../../shared/workerSummary';
+import { taskMinutes } from '../../shared/taskList';
 import { askLine, lastFailed, plainStatus, stepText } from '../../shared/workerState';
 import { dayWord, keepPick } from '../../shared/insPanes';
 import { skillTags } from './skills';
@@ -23,7 +23,6 @@ import { choiceOf, isEventKind, takesBranch, type TriggerChoice } from '../../sh
 import { canPick, openComparisons } from '../../shared/compare';
 import { awayDigest, awayRows, type AwayDigest } from '../../shared/away';
 import { awayBackHtml } from './away';
-import { bundleMergeOrder, openBundles } from '../../shared/bundle';
 import { memoSections } from '../../shared/memos';
 import { scriptsHtml } from './scripts';
 import { filesHtml } from './files';
@@ -139,12 +138,12 @@ export function prChip(p: TaskPr<Task>) {
 }
 
 /**
- * What a result carries, drawn the same on its chat card, its inbox row and the Worker's summary (decision 232): its
- * files (screenshots as before/after pairs with switches, the others as chips), its links (its PR, then the URLs its
- * report named, one to a line) and its cost. `own` is the links a card's own report named (T-0263); without it (the
- * Worker's summary, an older card) the task's, added up over its turns. `key` names the place, so its switches are its own.
+ * What a result carries, drawn the same on its chat card and its inbox row (decision 232): its files (screenshots as
+ * before/after pairs with switches, the others as chips), its links (its PR, then the URLs its report named, one to a
+ * line) and its cost. `own` is the links a card's own report named (T-0263); without it (an older card) the task's,
+ * added up over its turns. `key` names the place, so its switches are its own.
  */
-export function resultParts(x: Task | null, own: readonly string[] | null | undefined, key: string) {
+function resultParts(x: Task | null, own: readonly string[] | null | undefined, key: string) {
   const { html: shots, rest } = shotsOf(x?.files ?? [], key);
   const urls = cardLinks(own, x?.links, x?.prUrl);
   // Every PR of the task is a chip in its own zone, the links zone keeps the rest (item 2A of T-0261).
@@ -1287,7 +1286,6 @@ export function renderChatInspector() {
     // Away mode's return digest says what happened while away; the look-back card waits until it is marked seen.
     let html = awayBackHtml() || awayHtml();
     html += comparisonsHtml();
-    html += bundlesHtml();
     if (s.memorySuggestions.length) html += `<div class="sect"><div class="ins-h"><b>${t('ins.remember')}</b></div><div class="group">${s.memorySuggestions.map(sugHtml).join('')}</div></div>`;
     if (results.items.length) {
       html += `<div class="sect"><div class="ins-h"><b role="heading" aria-level="2">${t('ins.results')}</b><span class="gap"></span>${clearAllHtml('result')}</div><div class="group">${results.items.map((c) => {
@@ -1358,32 +1356,6 @@ export function comparisonsHtml() {
   }).join('')}</div>`).join('');
   const title = (g: (typeof groups)[number]) => esc(g.tasks[0].title.replace(/ \([^()]*\)$/, ''));
   return `<div class="sect"><div class="ins-h"><b role="heading" aria-level="2">${t('cmp.title')}</b><small>${groups.length === 1 ? title(groups[0]) : groups.length}</small></div><div class="group">${cards}</div></div>`;
-}
-
-/**
- * A request that spans repositories, in the inbox: its tasks in merge order, each with its repository, where it
- * stands and its PR, and one button that merges the PRs in that order once every one is ready.
- */
-
-export function bundlesHtml() {
-  const bundles = openBundles(S!.tasks);
-  if (!bundles.length) return '';
-  return bundles.map((b) => {
-    const key = `b:${b.name}`;
-    const sure = ui.mergeAsk === key;
-    const order = bundleMergeOrder(b);
-    const n = order.length;
-    // Its PRs are in the merge queue already: the button says so until they are merged or one leaves.
-    const queued = n > 0 && order.every((x) => queuedPrs(S!.mergeQueue).has(x.prUrl!.toLowerCase()));
-    const rows = b.tasks.map((x, i) => {
-      const tn = x.status === 'failed' && !x.stopped ? 'danger' : x.status === 'running' ? 'accent' : x.prState === 'MERGED' ? 'review' : x.status === 'pr_open' ? 'pr-open' : x.status === 'done' ? 'success' : '';
-      const label = x.prState === 'MERGED' ? t('pr.merged') : taskLabel(x);
-      return `<div class="mini bnd"><b><span class="bnd-n">${i + 1}</span>${esc(x.repo ?? t('general'))}</b><span>${esc(x.title)}</span>
-        <span class="bnd-f">${x.workerId ? `<button type="button" class="linkbtn" data-action="open-worker" data-id="${esc(x.workerId)}">${esc(x.workerId)}</button>` : ''}${x.prUrl ? `<a tabindex="0" role="link" data-action="open-url" data-href="${esc(x.prUrl)}">PR #${prNum(x.prUrl)}</a>` : ''}<span class="gap"></span><i class="pill"${pillTone(tn)}>${label}</i></span></div>`;
-    }).join('');
-    const btn = b.ready ? `<div class="mini bnd-act"><button class="btn btn-primary" data-action="bundle-merge" data-id="${esc(b.name)}"${queued ? ' disabled' : ''}>${t(queued ? 'pr.waitQueued' : sure ? 'bundle.mergeSure' : 'bundle.merge', { n })}</button></div>` : '';
-    return `<div class="sect"><div class="ins-h"><b role="heading" aria-level="2">${t('bundle.title')}</b><small>${esc(b.name)}</small></div><div class="group">${rows}${btn}</div></div>`;
-  }).join('');
 }
 
 /** The icon of each trigger, in the bot dialog's menu and on a trigger chip. */

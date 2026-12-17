@@ -229,8 +229,6 @@ export interface Task {
   permissions?: PermissionMark[];
   /** Kinds of action the user allowed for the length of this task (shared/grants.ts). */
   grants?: { key: string; label: string }[];
-  /** The request this task is one part of, when it spans several repositories (shared/bundle.ts). */
-  bundle?: string | null;
   /** One of two attempts at the same task (shared/compare.ts): its group, and the attempt the user picked once they did. */
   compare?: { group: string; picked?: string | null };
   /** It failed because the user pressed Stop, not because of an error. Shown as stopped, not in red. */
@@ -273,14 +271,12 @@ export interface UiOverlap {
 export type MergeQueuePhase = 'waiting' | 'updating' | 'checks' | 'visual' | 'merging';
 
 /** Why a PR left the merge queue without being merged. */
-export type MergeQueueLeft = 'ciFailed' | 'conflict' | 'changes' | 'review' | 'worker' | 'timeout' | 'baseMoved' | 'updateFailed' | 'mergeFailed' | 'bundle' | 'visual';
+export type MergeQueueLeft = 'ciFailed' | 'conflict' | 'changes' | 'review' | 'worker' | 'timeout' | 'baseMoved' | 'updateFailed' | 'mergeFailed' | 'visual';
 
 /** One PR in the merge queue, or one that left it and still says why. */
 export interface MergeQueueEntry {
   taskId: string;
   prUrl: string;
-  /** Its bundle (shared/bundle.ts): the PRs of one bundle merge in the order their tasks were made, and stop together. */
-  group?: string | null;
   phase: MergeQueuePhase;
   /** When the phase began, which its time limits count from. */
   since: string;

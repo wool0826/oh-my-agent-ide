@@ -9,7 +9,6 @@ import { reviewMessage } from '../shared/diffComment';
 import { MERGE_SENT_MS, readyToQueue } from '../shared/mergeQueue';
 import { issueMessage } from '../shared/issues';
 import { jiraMessage } from '../shared/jira';
-import { bundleMergeOrder, openBundles } from '../shared/bundle';
 import { normalizeQuickKey } from '../shared/quickKey';
 import { closeAction, closeKeyEffect, type CloseWhere } from '../shared/closeKey';
 import { ptyLabel } from '../shared/pty';
@@ -816,19 +815,6 @@ export async function act(el: HTMLElement, e: Event) {
     case 'select-worker': openWorker(id); break;
     case 'close-session': go({ wOpen: false }); break;
     case 'ws-tab': go({ wTab: el.dataset.v as Screen['wTab'] }); break;
-    case 'sum-scope': ui.sumScope = el.dataset.v === 'week' ? 'week' : 'worker'; renderSession(); renderWorkerInspector(); break;
-    // A task picked in a Summary's list shows its detail there (T-0287); one picked in the inspector's Tasks list opens the Summary on it.
-    case 'sum-task': ui.sumTask.set(el.dataset.wid ?? '', id); renderSession(); renderPair(true); renderWorkerInspector(); break;
-    case 'ins-task':
-      if (!ui.wSel) break;
-      ui.sumTask.set(ui.wSel, id);
-      ui.sumScope = 'worker';
-      if (ui.wTab === 'summary' && ui.wOpen) renderSession(); else go({ wOpen: true, wTab: 'summary' });
-      renderPair(true);
-      renderWorkerInspector();
-      document.querySelector<HTMLElement>(`#wk-ins .tli[data-id="${CSS.escape(id)}"]`)?.focus();
-      break;
-    case 'perm-filter': ui.permFilter = el.dataset.v === 'allowed' || el.dataset.v === 'denied' ? el.dataset.v : 'all'; renderSession(); break;
     case 'diff-refresh': ui.diffs.delete(id); renderSession(true); break;
     case 'issues-refresh': if (id) { ui.issues.delete(id); renderRepos(); } break;
     case 'repo-skills-refresh': if (id) refreshRepoSkills(id); break;
@@ -872,15 +858,6 @@ export async function act(el: HTMLElement, e: Event) {
       if (ui.mergeAsk !== id) { askMerge(id); break; }
       // Into the merge queue: with nothing ahead of it and the base in its branch, it is merged at once.
       await sendMerge([id]);
-      break;
-    }
-    case 'bundle-merge': {
-      const b = openBundles(S!.tasks).find((x) => x.name === id);
-      if (!b || !b.ready) break;
-      const key = `b:${b.name}`;
-      if (ui.mergeAsk !== key) { askMerge(key); break; }
-      // In the order the tasks were made; once one leaves the queue, the later ones leave with it.
-      await sendMerge(bundleMergeOrder(b).map((x) => x.id));
       break;
     }
     case 'pr-merge-all': {
@@ -1664,7 +1641,7 @@ export function init() {
     if (step) { stepValue(step.dataset.for!, Number(step.dataset.step)); return; }
     if (pop.el && !pop.el.contains(tgt) && !pop.owner?.contains(tgt)) closePop();
     // A press anywhere but on the asking button takes a two-step ask back (C2).
-    if (!tgt.closest('.sure, [data-action="bundle-merge"]')) endSure();
+    if (!tgt.closest('.sure')) endSure();
     const el = tgt.closest<HTMLElement>('[data-action]');
     if (el) void act(el, e);
     if (!(e.target as HTMLElement).closest(`#ctxmenu, ${CTX_OWNERS}`) || el?.hasAttribute('data-close')) { $('#ctxmenu').hidden = true; menuGone(); }

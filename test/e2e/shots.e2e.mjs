@@ -190,18 +190,10 @@ flow('a result card shows one before/after pair of its screenshots, with switche
   await app.key('Escape', 'Escape', 27);
   await app.until("document.querySelector('#dlg').hidden", 'the shot closed');
 
-  // The inbox row and the Worker's summary draw the same parts.
+  // The inbox row draws the pair and the other parts.
   await app.until("document.querySelectorAll('#chat-ins .res .shot').length === 2", 'the pair on the inbox row');
   assert.deepEqual(await app.evaluate(shown('#chat-ins .res')), ['before-inbox-wide-light.png', 'after-inbox-wide-light.png']);
   assert.deepEqual(await app.evaluate("[...document.querySelectorAll('#chat-ins .res')].map((r) => [r.querySelectorAll('.rfiles .fchip').length, !!r.querySelector('.rsec-prs .prchip'), r.querySelectorAll('.shot-row .seg').length])"), [[2, true, 2]]);
-  await app.click('button[data-v="worker"]');
-  await app.until(`!!document.querySelector('#wk-list [data-action="select-worker"]')`, 'the Worker in the list');
-  await app.click('#wk-list [data-action="select-worker"]');
-  await app.until("!!document.querySelector('#ws-tab-summary')", 'the Summary tab');
-  await app.click('#ws-tab-summary');
-  await app.until("document.querySelectorAll('#ws-sum .sum-task .shot').length === 2", 'the pair on the summary');
-  assert.deepEqual(await app.evaluate(shown('#ws-sum .sum-task')), ['before-inbox-wide-light.png', 'after-inbox-wide-light.png']);
-  assert.deepEqual(await app.evaluate("const c = document.querySelector('#ws-sum .sum-task'); return [c.querySelectorAll('.rfiles .fchip').length, !!c.querySelector('.rsec-prs .prchip'), c.querySelectorAll('.shot-row .seg').length];"), [2, true, 2]);
 });
 
 flow('a result card puts every shot in two equal columns: pairs side by side, the others on rows of their own (T-0187)', {}, async (app) => {

@@ -24,7 +24,7 @@ export const MERGE_QUEUE = {
   maxFails: 3,
 };
 
-type QueueTask = Pick<Task, 'id' | 'prUrl' | 'prState' | 'createdAt'> & { bundle?: string | null };
+type QueueTask = Pick<Task, 'id' | 'prUrl' | 'prState'>;
 
 const key = (url: string) => url.toLowerCase();
 const active = (e: MergeQueueEntry) => !e.left;
@@ -62,7 +62,6 @@ export function readyToQueue<T extends Parameters<typeof readyToMerge>[0][number
 
 /**
  * Add tasks' open PRs at the back, in the order given, each PR once. One that left the queue comes back at the back.
- * The PRs of one bundle keep the order their tasks were made in, whatever order they were added in.
  */
 export function enqueue(queue: readonly MergeQueueEntry[], tasks: readonly QueueTask[], ids: readonly string[], now: string): MergeQueueEntry[] {
   let out = queue.slice();
@@ -72,39 +71,21 @@ export function enqueue(queue: readonly MergeQueueEntry[], tasks: readonly Queue
     const k = key(task.prUrl);
     if (out.some((e) => active(e) && key(e.prUrl) === k)) continue;
     out = out.filter((e) => key(e.prUrl) !== k);
-    out.push({ taskId: task.id, prUrl: task.prUrl, group: task.bundle ?? null, phase: 'waiting', since: now });
-  }
-  // Each bundle's entries take the places they hold, first made first.
-  const made = (e: MergeQueueEntry) => tasks.find((x) => x.id === e.taskId)?.createdAt ?? '';
-  for (const group of new Set(out.filter((e) => active(e) && e.group).map((e) => e.group!))) {
-    const at = out.flatMap((e, i) => (active(e) && e.group === group ? [i] : []));
-    const sorted = at.map((i) => out[i]).sort((a, b) => made(a).localeCompare(made(b)));
-    at.forEach((i, n) => { out[i] = sorted[n]; });
+    out.push({ taskId: task.id, prUrl: task.prUrl, phase: 'waiting', since: now });
   }
   return out;
 }
 
-/** The later PRs of a bundle leave with the one that left: they may depend on it (decision 126). */
-function stopBundle(queue: MergeQueueEntry[], from: number, group: string | null | undefined, now: string): MergeQueueEntry[] {
-  if (!group) return queue;
-  return queue.map((e, i) => (i > from && active(e) && e.group === group ? { ...e, left: { why: 'bundle' as const, at: now } } : e));
-}
-
-/** The PR leaves the queue and keeps saying why; the rest go on, except the later PRs of its bundle. */
+/** The PR leaves the queue and keeps saying why; the rest go on. */
 export function leave(queue: readonly MergeQueueEntry[], taskId: string, why: MergeQueueLeft, now: string, detail?: string): MergeQueueEntry[] {
   const i = queue.findIndex((e) => e.taskId === taskId && active(e));
   if (i < 0) return queue.slice();
-  const out = queue.map((e, n) => (n === i ? { ...e, left: { why, at: now, ...(detail ? { detail } : {}) } } : e));
-  return stopBundle(out, i, queue[i].group, now);
+  return queue.map((e, n) => (n === i ? { ...e, left: { why, at: now, ...(detail ? { detail } : {}) } } : e));
 }
 
-/** The user takes a PR out (or clears the line of one that left). Taking one out stops the later PRs of its bundle. */
-export function removeEntry(queue: readonly MergeQueueEntry[], taskId: string, now: string): MergeQueueEntry[] {
-  const i = queue.findIndex((e) => e.taskId === taskId);
-  if (i < 0) return queue.slice();
-  const out = active(queue[i]) ? stopBundle(queue.slice(), i, queue[i].group, now) : queue.slice();
-  out.splice(i, 1);
-  return out;
+/** The user takes a PR out, or clears the line of one that left. */
+export function removeEntry(queue: readonly MergeQueueEntry[], taskId: string): MergeQueueEntry[] {
+  return queue.filter((e) => e.taskId !== taskId);
 }
 
 /** The PR was merged: its entry goes, and nothing else changes. */
@@ -113,17 +94,21 @@ export function merged(queue: readonly MergeQueueEntry[], taskId: string): Merge
 }
 
 /**
- * Drop what no longer belongs: a merged PR's entry, and one whose PR was closed or whose task is gone, which stops
- * the later PRs of its bundle as taking it out would. The same array comes back when nothing changed.
+ * Drop what no longer belongs: a merged PR's entry, and one whose PR was closed or whose task is gone. The same
+ * array comes back when nothing changed.
  */
-export function prune(queue: readonly MergeQueueEntry[], tasks: readonly QueueTask[], now: string): readonly MergeQueueEntry[] {
-  let out: readonly MergeQueueEntry[] = queue;
-  for (const e of queue) {
-    const state = tasks.find((x) => x.id === e.taskId)?.prState ?? null;
-    if (state === 'OPEN') continue;
-    out = state === 'MERGED' ? merged(out, e.taskId) : removeEntry(out, e.taskId, now);
-  }
-  return out;
+export function prune(queue: readonly MergeQueueEntry[], tasks: readonly QueueTask[]): readonly MergeQueueEntry[] {
+  const out = queue.filter((e) => tasks.find((x) => x.id === e.taskId)?.prState === 'OPEN');
+  return out.length === queue.length ? queue : out;
+}
+
+/**
+ * The saved queue without the lines of PRs that left for a reason this version no longer has (an earlier PR of its
+ * bundle left, before T-0437 removed bundles). The same array comes back when nothing is dropped.
+ */
+export function knownQueue(queue: readonly MergeQueueEntry[]): readonly MergeQueueEntry[] {
+  const out = queue.filter((e) => !e.left || Object.hasOwn(LEFT_KEY, e.left.why));
+  return out.length === queue.length ? queue : out;
 }
 
 /** What GitHub says about the PR at the front, read fresh for every step. */
@@ -149,7 +134,7 @@ export interface QueueFacts {
 export type QueueStep =
   /** Merged already: the entry goes and the next PR has its turn. */
   | { do: 'done' }
-  /** Closed without merging: the entry goes, with the later PRs of its bundle. */
+  /** Closed without merging: the entry goes. */
   | { do: 'gone' }
   | { do: 'wait'; phase: MergeQueuePhase }
   /** Take the base into the branch. */
@@ -247,7 +232,6 @@ export interface QueueRow {
   title: string;
   repo: string | null;
   workerId: string | null;
-  group: string | null;
   /** Its place in line, from 1; null once it left. */
   pos: number | null;
   state: MergeQueuePhase | 'left';
@@ -268,7 +252,7 @@ export function queueRows(queue: readonly MergeQueueEntry[], tasks: readonly Row
     const left = e.left ?? null;
     rows.push({
       taskId: e.taskId, prUrl: e.prUrl, num: e.prUrl.match(/\/pull\/(\d+)/)?.[1] ?? '', title: task.title, repo: task.repo ?? null, workerId: task.workerId ?? null,
-      group: e.group ?? null, pos: left ? null : ++pos, state: left ? 'left' : e.phase, why: left?.why ?? null, detail: left?.detail ?? null,
+      pos: left ? null : ++pos, state: left ? 'left' : e.phase, why: left?.why ?? null, detail: left?.detail ?? null,
       again: !!left && task.prState === 'OPEN' && canMerge(task.prChecks) && !busy.has(key(e.prUrl)),
     });
   }
@@ -278,7 +262,7 @@ export function queueRows(queue: readonly MergeQueueEntry[], tasks: readonly Row
 const PHASE_KEY: Record<MergeQueuePhase, Key> = { waiting: 'mq.waiting', updating: 'mq.updating', checks: 'mq.checks', visual: 'mq.visual', merging: 'mq.merging' };
 const LEFT_KEY: Record<MergeQueueLeft, Key> = {
   ciFailed: 'mq.left.ciFailed', conflict: 'mq.left.conflict', changes: 'mq.left.changes', review: 'mq.left.review', worker: 'mq.left.worker',
-  timeout: 'mq.left.timeout', baseMoved: 'mq.left.baseMoved', updateFailed: 'mq.left.updateFailed', mergeFailed: 'mq.left.mergeFailed', bundle: 'mq.left.bundle',
+  timeout: 'mq.left.timeout', baseMoved: 'mq.left.baseMoved', updateFailed: 'mq.left.updateFailed', mergeFailed: 'mq.left.mergeFailed',
   visual: 'mq.left.visual',
 };
 
@@ -296,7 +280,6 @@ const LEFT_NOTE: Record<MergeQueueLeft, string> = {
   baseMoved: 'its base kept moving while it waited',
   updateFailed: 'the base could not be taken into its branch',
   mergeFailed: 'GitHub refused the merge',
-  bundle: 'an earlier PR of its bundle left the queue',
   visual: 'on the new base, screens it does not change look different (local visual check)',
 };
 

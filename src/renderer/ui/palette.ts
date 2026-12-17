@@ -74,7 +74,7 @@ export function paletteItems(): Cmd[] {
     if (!x.workerId || !worker(x.workerId)) continue;
     const pr = x.prUrl ? `PR #${prNum(x.prUrl)}` : '';
     out.push({ id: `task:${x.id}`, group: t('cmdk.tasks'), title: `${x.id} ${x.title}`, hint: [x.workerId, taskLabel(x), pr, x.summary ? oneLine(x.summary, 90) : ''].filter(Boolean).join(' · '),
-      icon: sym(x.prUrl ? 's-pr' : 's-check'), searchOnly: true, run: () => go({ view: 'worker', wSel: x.workerId, wOpen: true, wTab: 'summary' }) });
+      icon: sym(x.prUrl ? 's-pr' : 's-check'), searchOnly: true, run: () => go({ view: 'worker', wSel: x.workerId, wOpen: true, wTab: 'chat' }) });
   }
   for (const r of s.repos) out.push({ id: `repo:${r.name}`, group: t('nav.repo'), title: r.name, hint: r.description || undefined, icon: sym(VIEW_ICON.repo), run: () => go({ view: 'repo', repoSel: r.name }) });
   PANES.forEach((p, i) => out.push({ id: `set:${p.id}`, group: t('set.title'), title: t(p.key), hint: t('set.title'), keys: i ? undefined : `${mod},`, icon: sym(p.glyph), run: () => openSettings(p.id) }));

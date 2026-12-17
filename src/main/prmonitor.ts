@@ -305,7 +305,7 @@ function putEntry(next: MergeQueueEntry) {
 }
 
 /**
- * "Merge", "Merge N" and a bundle's "Merge in order": the tasks' PRs join the merge queue, which merges them one
+ * "Merge" and "Merge N": the tasks' PRs join the merge queue, which merges them one
  * at a time. Only PRs that can be merged as the window last saw them; each is read again when its turn comes.
  */
 export function queueMerge(taskIds: string[]) {
@@ -325,8 +325,7 @@ export function queueMerge(taskIds: string[]) {
 }
 
 /**
- * The queue's next state when PRs may have left in it: the chat and the Dispatcher hear of each one that did,
- * the later PRs of a bundle included (its first PR failed, was closed on GitHub, or lost its task).
+ * The queue's next state when PRs may have left in it: the chat and the Dispatcher hear of each one that did.
  */
 function moveQueue(after: readonly MergeQueueEntry[]) {
   const before = queue();
@@ -341,11 +340,11 @@ function moveQueue(after: readonly MergeQueueEntry[]) {
 
 /** The user takes a PR out of the queue, or clears the line of one that left. The PR itself is not touched. */
 export function unqueueMerge(taskId: string) {
-  setQueue(removeEntry(queue(), taskId, nowIso()));
+  setQueue(removeEntry(queue(), taskId));
   void runMergeQueue();
 }
 
-/** A PR leaves the queue: the user and the Dispatcher hear of it and of each later PR of its bundle that left with it. */
+/** A PR leaves the queue: the user and the Dispatcher hear of it. */
 function leaveQueue(task: Task, why: MergeQueueLeft, detail = '') {
   const before = queue();
   const after = leave(before, task.id, why, nowIso(), detail);
@@ -360,7 +359,7 @@ function leaveQueue(task: Task, why: MergeQueueLeft, detail = '') {
 async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
   const task = store.task(entry.taskId);
   const p = task?.prUrl ? parsePr(task.prUrl) : null;
-  if (!task || !p) { moveQueue(removeEntry(queue(), entry.taskId, nowIso())); return null; }
+  if (!task || !p) { moveQueue(removeEntry(queue(), entry.taskId)); return null; }
   const url = task.prUrl!;
   const env = { ...ghEnv(), GH_HOST: p.host };
   const view = await run('gh', ['pr', 'view', url, '--json', 'state,headRefName,headRefOid,baseRefName,baseRefOid,mergeable,reviewDecision,statusCheckRollup,files'], { env, timeoutMs: 60_000 });
@@ -399,7 +398,7 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
   };
   switch (step.do) {
     case 'done': setQueue(merged(queue(), task.id)); void checkPrs(); return null;
-    case 'gone': moveQueue(removeEntry(queue(), task.id, nowIso())); void checkPrs(); return null;
+    case 'gone': moveQueue(removeEntry(queue(), task.id)); void checkPrs(); return null;
     case 'wait': {
       const next = inPhase(cur, step.phase, nowIso());
       putEntry(next);
@@ -469,7 +468,7 @@ export async function runMergeQueue(): Promise<void> {
   let wait: number = MERGE_QUEUE.tick;
   try {
     for (;;) {
-      moveQueue(prune(queue(), store.data.tasks, nowIso()));
+      moveQueue(prune(queue(), store.data.tasks));
       const head = headEntry(queue());
       const ms = head ? await stepQueue(head) : MERGE_QUEUE.tick;
       if (ms !== null) { wait = ms; break; }

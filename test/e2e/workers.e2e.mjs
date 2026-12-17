@@ -388,8 +388,8 @@ flow('two Workers side by side: Ctrl+\\ opens one beside, F6 and a click switch,
   assert.equal(await app.evaluate("document.querySelector('#ws-input').value"), 'Kept for the right one');
   assert.equal(await leftOf(), true, `${a} stays on the right`);
   // A click in the other pane selects it, with the tab it was clicked on.
-  await app.click('#wk-pair [data-action="pane-tab"][data-v="summary"]');
-  await app.until(`${selected(a)} && ${beside(b)} && !document.querySelector('#ws-sum').hidden`, `${a} selected on its summary`);
+  await app.click('#wk-pair [data-action="pane-tab"][data-v="changes"]');
+  await app.until(`${selected(a)} && ${beside(b)} && !document.querySelector('#ws-diff').hidden`, `${a} selected on its changes`);
   await app.click('#wp-thread');
   await app.until(`${selected(b)} && ${beside(a)}`, `${b} selected again by a click`);
   // Below the width two panes need, one shows; wide again, both are back.

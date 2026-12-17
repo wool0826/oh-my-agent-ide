@@ -23,6 +23,7 @@ import { callers, moveLine, statusMoves } from '../shared/taskStatus';
 import { log } from './log';
 import { clearForeignPrs } from '../shared/prOwner';
 import { trimAutoAnswers } from '../shared/memorySuggest';
+import { knownQueue } from '../shared/mergeQueue';
 import type { AwayRun, Memo, Automation, Bot, MergeQueueEntry, MergePolicy, ShellScript } from '../shared/types';
 import type { ChatEv } from '../shared/chatEvents';
 import { replaceNote } from '../shared/directTurn';
@@ -191,6 +192,7 @@ class Store extends EventEmitter {
     if (had) raw = this.upgrade(raw, text!, chain);
     this.data = coverCounters({ ...empty(), ...raw }, workerLogIds()) as unknown as Data;
     if (Array.isArray(this.data.autoAnswers)) this.data.autoAnswers = trimAutoAnswers(this.data.autoAnswers);
+    if (Array.isArray(this.data.mergeQueue)) this.data.mergeQueue = [...knownQueue(this.data.mergeQueue)];
     this.loaded = true;
     // A PR a report only cited was once recorded as the task's (T-0150): it is dropped, and the task is done again.
     const cleared = Array.isArray(this.data.tasks) ? clearForeignPrs(this.data.tasks, Array.isArray(this.data.repos) ? this.data.repos : []) : [];

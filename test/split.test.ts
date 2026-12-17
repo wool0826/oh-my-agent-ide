@@ -14,7 +14,7 @@ test('split: two panes only in a window as wide as the right sidebar needs to st
 
 test('split: open beside puts the Worker on the right of a single pane and selects it', () => {
   assert.deepEqual(openBeside(one, 'W-02'), two);
-  assert.deepEqual(openBeside({ wSel: null, wTab: 'summary', pair: null }, 'W-02'), { wSel: 'W-02', wTab: 'chat', pair: null });
+  assert.deepEqual(openBeside({ wSel: null, wTab: 'changes', pair: null }, 'W-02'), { wSel: 'W-02', wTab: 'chat', pair: null });
   assert.equal(openBeside(one, 'W-01'), one);
 });
 
@@ -32,7 +32,7 @@ test('split: F6 selects the other pane and each Worker keeps its side and tab', 
 test('split: a Worker opened the usual way goes into the selected pane, never into both', () => {
   assert.deepEqual(onePerPane(two, { ...two, wSel: 'W-03' }), { ...two, wSel: 'W-03' });
   assert.deepEqual(onePerPane(two, { ...two, wSel: 'W-01' }), swapPanes(two));
-  assert.deepEqual(onePerPane(two, { ...two, wSel: 'W-01', wTab: 'summary' }), { ...swapPanes(two), wTab: 'summary' });
+  assert.deepEqual(onePerPane(two, { ...two, wSel: 'W-01', wTab: 'changes' }), { ...swapPanes(two), wTab: 'changes' });
   assert.deepEqual(onePerPane({ ...two, wSel: null }, { ...two, wSel: 'W-01' }), { ...two, wSel: 'W-01', pair: null });
 });
 
@@ -82,8 +82,11 @@ test('split: the pair comes back at the next start unless a Worker is gone or ar
 
 test('split: the last screen keeps its pair only with the conversation open', () => {
   const there = { worker: () => true, repo: () => true, archived: (id: string) => id === 'W-03' };
-  const saved = { view: 'worker', wSel: 'W-02', wOpen: true, wTab: 'chat', pair: { id: 'W-01', tab: 'summary', left: true } };
-  assert.deepEqual(restoreScreen(saved, there)?.pair, { id: 'W-01', tab: 'summary', left: true });
+  const saved = { view: 'worker', wSel: 'W-02', wOpen: true, wTab: 'chat', pair: { id: 'W-01', tab: 'changes', left: true } };
+  assert.deepEqual(restoreScreen(saved, there)?.pair, { id: 'W-01', tab: 'changes', left: true });
+  // A Summary tab saved before T-0437 removed it opens on the chat, in either pane.
+  const old = restoreScreen({ ...saved, wTab: 'summary', pair: { ...saved.pair, tab: 'summary' } }, there);
+  assert.deepEqual([old?.wTab, old?.pair?.tab], ['chat', 'chat']);
   assert.equal(restoreScreen({ ...saved, wOpen: false }, there)?.pair, null);
   assert.equal(restoreScreen({ ...saved, wSel: 'W-03' }, there)?.pair, null);
 });

@@ -100,7 +100,6 @@ export const en = {
   'wk.openWho': 'Open {id}',
   'ws.tabChat': 'Conversation',
   'ws.tabChanges': 'Changes',
-  'ws.tabSummary': 'Summary',
   'ws.tabChangesShort': 'Changes',
 
   // Why a queued task waits (shared/queueWhy.ts) and its card in the Worker view.
@@ -317,7 +316,6 @@ export const ko: Record<keyof typeof en, string> = {
   'wk.openWho': '{id} 열기',
   'ws.tabChat': '대화',
   'ws.tabChanges': '변경 사항',
-  'ws.tabSummary': '요약',
   'ws.tabChangesShort': '변경',
 
   'q.title': '대기 중',

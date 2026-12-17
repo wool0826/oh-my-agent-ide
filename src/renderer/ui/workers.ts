@@ -1,7 +1,6 @@
-// The Worker view: the list, a conversation with its Changes and Summary tabs, the inspector, and cancelling queued tasks.
+// The Worker view: the list, a conversation with its Changes tab, the inspector, and cancelling queued tasks.
 import type { AccountView, DiffView, LogPage, Task, Worker, WorkerLogItem } from '../../shared/types';
 import { type Key } from '../../shared/i18n';
-import { hasSpend, spendVars } from '../../shared/spend';
 import { cancelSet, followersOf, holdsWorktree, isHeld, isQueued, statusAfterCancel, type CancelReport } from '../../shared/queue';
 import { overlapLine } from '../../shared/overlap';
 import { uiOverlapLine } from '../../shared/uiOverlap';
@@ -15,10 +14,8 @@ import { lastLines } from '../../shared/runOutput';
 import { shellTook } from '../../shared/shell';
 import { workerPort } from '../../shared/runEnv';
 import type { Checkpoint } from '../../shared/checkpoints';
-import { taskMinutes, workerTotals } from '../../shared/workerSummary';
-import { groupTasks, pickedTask, taskGlyph, type TaskGroup } from '../../shared/taskList';
+import { groupTasks, taskGlyph, type TaskGroup } from '../../shared/taskList';
 import { taskPrs } from '../../shared/taskPrs';
-import { scopeHtml, taskPermsHtml, taskTimeHtml, weekHtml, workerRetroStats } from './retro';
 import { openSplitHtml } from './openWith';
 import { composerAnswers, workerDecisions } from '../../shared/inbox';
 import { canStop } from '../../shared/canStop';
@@ -27,7 +24,7 @@ import { stepView, type StepView } from '../../shared/steps';
 import { askLine, plainStatus, stateCounts, workerLine, workerState, type WorkerState } from '../../shared/workerState';
 import { PAGE, threadStart } from '../../shared/paging';
 import { type WorkerFilter } from '../../shared/history';
-import { decisionHint, decisionHtml, trayHeadHtml, reportLinkHtml, resultParts, tickDecisions, updateSendButton } from './chat';
+import { decisionHint, decisionHtml, trayHeadHtml, reportLinkHtml, tickDecisions, updateSendButton } from './chat';
 import { linkUrl, linkify, reportLinks, shortUrls } from '../../shared/linkify';
 import { openPop } from './controls';
 import { layerClose, layerOpen } from './layer';
@@ -45,7 +42,7 @@ import { lineHash, userBookmarkText } from '../../shared/bookmarks';
 import { panesShown, renderPair } from './split';
 import { setTray } from './tray';
 import { following } from '../../shared/trayRoom';
-import { taskTone, workerTone } from '../../shared/taskTone';
+import { workerTone } from '../../shared/taskTone';
 
 
 /**
@@ -108,7 +105,7 @@ function mergeQueueHtml() {
     const left = r.state === 'left';
     const state = r.state === 'left' ? t('mq.left', { why: r.why ? t(leftKey(r.why)) : '' }) : t(phaseKey(r.state));
     const name = `#${r.num} ${r.title}`;
-    const line = [r.repo ?? t('general'), state, r.group ?? ''].filter(Boolean).join(' · ');
+    const line = [r.repo ?? t('general'), state].join(' · ');
     const mark = left ? ic('err') : `<span class="q-pos" aria-hidden="true">${r.pos}</span>`;
     const act = (action: string, label: string, glyph: string) =>
       `<button class="btn btn-icon btn-sm clear-x always" data-action="${action}" data-id="${esc(r.taskId)}" data-tip="${esc(label)}" aria-label="${esc(`${label}: ${name}`)}"><svg><use href="#${glyph}"/></svg></button>`;
@@ -269,12 +266,12 @@ export function logPieces(w: Worker, log: WorkerLogItem[], seen = -1, start = -1
 /** What a running Worker is doing: one element by key, so a new status changes its text and its dots keep their beat. */
 const typingHtml = (w: Worker) => (w.status === 'running' || w.status === 'starting' ? `<div class="typing" data-key="typing"><span class="dots"><i></i><i></i><i></i></span>${esc(oneLine(w.statusText, 90))}</div>` : '');
 
-/** The Worker's tabs: Chat, Changes (with a repository) and Summary. Two panes side by side say "Changes" short (15A). */
+/** The Worker's tabs: Chat, and Changes with a repository. Two panes side by side say "Changes" short (15A). */
 export function wTabsOf(w: Worker) {
-  return w.repo ? (['chat', 'changes', 'summary'] as const) : (['chat', 'summary'] as const);
+  return w.repo ? (['chat', 'changes'] as const) : (['chat'] as const);
 }
-export function wTabLabel(v: 'chat' | 'changes' | 'summary', short: boolean) {
-  return t(v === 'chat' ? 'ws.tabChat' : v === 'changes' ? (short ? 'ws.tabChangesShort' : 'ws.tabChanges') : 'ws.tabSummary');
+export function wTabLabel(v: 'chat' | 'changes', short: boolean) {
+  return t(v === 'chat' ? 'ws.tabChat' : short ? 'ws.tabChangesShort' : 'ws.tabChanges');
 }
 
 /** Where the Worker list was scrolled when a session covered it: a hidden element forgets its offsets. */
@@ -309,16 +306,14 @@ export function renderSession(force = false, older = false) {
   if (!w.repo && ui.wTab === 'changes') ui.wTab = 'chat';
   const two = panesShown();
   $('#ws-tabs').hidden = false;
-  patchInto($('#ws-tabs'), tabs.map((v) => `<button type="button" role="tab" id="ws-tab-${v}" aria-controls="${v === 'chat' ? 'ws-thread' : v === 'changes' ? 'ws-diff' : 'ws-sum'}" aria-selected="${ui.wTab === v}" tabindex="${ui.wTab === v ? 0 : -1}" data-action="ws-tab" data-v="${v}">${wTabLabel(v, two)}</button>`).join(''));
+  patchInto($('#ws-tabs'), tabs.map((v) => `<button type="button" role="tab" id="ws-tab-${v}" aria-controls="${v === 'chat' ? 'ws-thread' : 'ws-diff'}" aria-selected="${ui.wTab === v}" tabindex="${ui.wTab === v ? 0 : -1}" data-action="ws-tab" data-v="${v}">${wTabLabel(v, two)}</button>`).join(''));
   // The composer says whose it is, as the Dispatcher's and a bot's do (T-0352).
   const ph = t('pane.to', { id: w.id });
   const input = $<HTMLTextAreaElement>('#ws-input');
   if (input.placeholder !== ph) input.placeholder = ph;
   $('#ws-thread').hidden = ui.wTab !== 'chat';
   $('#ws-diff').hidden = ui.wTab !== 'changes';
-  $('#ws-sum').hidden = ui.wTab !== 'summary';
   if (ui.wTab === 'changes') { if (force || !ui.diffs.has(w.id)) renderDiff(w); return; }
-  if (ui.wTab === 'summary') { renderSummary(w); return; }
   const log = ui.logs.get(w.id) ?? [];
   const th = $('#ws-thread');
   const nearBottom = following(threadView(th));
@@ -346,69 +341,6 @@ export function tookText(mins: number) {
   if (mins < 60) return t('time.min', { n: Math.max(1, mins) });
   const h = Math.floor(mins / 60), m = mins % 60;
   return m ? `${t('time.hour', { n: h })} ${t('time.min', { n: m })}` : t('time.hour', { n: h });
-}
-
-/**
- * The Summary tab: what the Worker has done without reading its conversation. Totals first (tasks, PRs, files,
- * spend, time, permissions), then each task, newest first: where its time went, what was asked, where it stands, its
- * report in full, its PR and files, its permission decisions. A switch above turns it to the last seven days (ui/retro.ts).
- */
-export function renderSummary(w: Worker, root = $('#ws-sum')) {
-  const scope = scopeHtml(w.id);
-  if (ui.sumScope === 'week') { keepScroll(root, () => { root.innerHTML = `${scope}${weekHtml()}`; }); return; }
-  const tasks = w.taskIds.map((id) => task(id)).filter((x): x is Task => !!x);
-  if (!tasks.length) { root.innerHTML = `${scope}<div class="empty-view"><b>${t('sum.none')}</b></div>`; return; }
-  const tot = workerTotals(tasks);
-  // The totals on one line, a label and its value each (T-0287); the cost alone, what it is an estimate of on hover.
-  const fact = (label: string, parts: string[], tip = '') => `<div class="sum-fact"${tip ? ` data-tip="${esc(tip)}"` : ''}><small>${label}</small><b>${parts.filter(Boolean).join(' · ') || '–'}</b></div>`;
-  const facts = [
-    fact(t('sum.tasks'), [tot.done ? t('sum.done', { n: tot.done }) : '', tot.open ? t('sum.open', { n: tot.open }) : '', tot.failed ? t('sum.failed', { n: tot.failed }) : '']),
-    fact(t('sum.prs'), [tot.prsOpen ? t('sum.prOpen', { n: tot.prsOpen }) : '', tot.prsMerged ? t('sum.prMerged', { n: tot.prsMerged }) : '']),
-    fact(t('sum.files'), [tot.files ? String(tot.files) : '']),
-    fact(t('sum.spend'), [hasSpend(tot.spend) ? spendVars(tot.spend).cost : ''], hasSpend(tot.spend) ? t('spend.cost', spendVars(tot.spend)) : ''),
-  ].join('') + workerRetroStats(tasks, (label, value) => fact(label, [esc(value)]));
-  // The tasks under their groups on one side, the picked one's detail on the other.
-  const x = pickedTask(tasks, ui.sumTask.get(w.id))!;
-  const list = groupTasks(tasks).map((g) => `<div class="lst-h"><span>${t(TASK_GROUP_KEY[g.group])}</span><span>${g.tasks.length}</span></div>${g.tasks.map((y) => {
-    const at = y.finishedAt ?? y.startedAt ?? y.createdAt;
-    return `<button type="button" class="tli${y.id === x.id ? ' sel' : ''}" data-action="sum-task" data-wid="${esc(w.id)}" data-id="${esc(y.id)}"${y.id === x.id ? ' aria-current="true"' : ''}>${taskIcon(y)}<b>${esc(y.title)}</b><small>${esc(`${y.id} · ${hhmm(at)}`)}</small></button>`;
-  }).join('')}`).join('');
-  const mins = taskMinutes(x);
-  const sv = stepView(x);
-  const meta = [x.finishedAt ? hhmm(x.finishedAt) : x.startedAt ? hhmm(x.startedAt) : '', mins !== null ? t('sum.took', { t: tookText(mins) }) : '', sv ? t('sum.steps', { done: sv.done, total: sv.total }) : ''].filter(Boolean).join(' · ');
-  const parts = resultParts(x, null, `sum:${x.id}`);
-  const sp = hasSpend(x.spend) ? spendVars(x.spend) : null;
-  const spend = sp ? `<span class="spend" data-tip="${esc([t('spend.cost', sp), t('spend.tokens', sp), t('spend.tip', sp)].join('\n'))}">${esc(sp.cost)}</span>` : '';
-  const tn = taskTone(x);
-  const none = '<small>–</small>';
-  const row = (label: string, value: string, cls = '') => `<dt>${label}</dt><dd${cls ? ` class="${cls}"` : ''}>${value}</dd>`;
-  const time = `${taskTimeHtml(x)}${meta ? `<small class="sum-meta">${esc(meta)}</small>` : ''}`;
-  const perms = taskPermsHtml(x);
-  // A label and its value a row, as the inspector's table reads: what came of it first, what was asked last.
-  const detail = `<article class="sum-task" data-task="${esc(x.id)}">
-    <header>${taskIcon(x)}<b>${esc(x.title)}</b><small>${esc(x.id)}</small><span class="pill"${pillTone(tn)}>${taskLabel(x)}</span></header>
-    <dl class="sum-kv">
-      ${row(t('sum.result'), x.summary ? md(x.summary) : none, 'sum-report')}
-      ${row(t('sum.prs'), parts.prs || none, 'rsec-prs')}
-      ${row(t('sum.files'), parts.files || none, 'rsec-files')}
-      ${parts.links ? row(t('sum.links'), parts.links, 'rsec-links') : ''}
-      ${row(t('sum.time'), time || none)}
-      ${row(t('sum.spend'), spend || none)}
-      ${row(t('sum.asked'), `<details class="sum-ask"><summary><svg aria-hidden="true"><use href="#s-chev"/></svg><span>${esc(oneLine(x.prompt, 120))}</span></summary><div class="sum-prompt">${esc(x.prompt.trim())}</div></details>`)}
-      ${perms ? row(t('sum.perms'), perms) : ''}
-    </dl></article>`;
-  // Folds stay open over a re-render: each by its task and its place on the card.
-  const foldKey = (d: HTMLDetailsElement) => { const a = d.closest('article'); return `${a?.dataset.task}:${a ? [...a.querySelectorAll('details')].indexOf(d) : -1}`; };
-  keepScroll(root, () => {
-    const open = new Set([...root.querySelectorAll<HTMLDetailsElement>('details[open]')].map(foldKey));
-    const at = document.activeElement as HTMLElement | null;
-    const focus = at && root.contains(at) && at.matches('.tli') ? at.dataset.id : undefined;
-    // Patched, so a report's selection, its screenshots and an open tooltip stay over a draw (F8 of T-0384).
-    patchInto(root, `${scope}<div class="sum-facts">${facts}</div><div class="sum-md"><div class="group sum-list">${list}</div>${detail}</div>`);
-    root.querySelectorAll<HTMLDetailsElement>('details').forEach((d) => { if (open.has(foldKey(d))) d.open = true; });
-    // A row picked with the keyboard keeps the focus over the redraw.
-    if (focus) root.querySelector<HTMLElement>(`.tli[data-id="${CSS.escape(focus)}"]`)?.focus();
-  });
 }
 
 const TASK_GROUP_KEY: Record<TaskGroup, Key> = { open: 'sum.gOpen', stopped: 'sum.gStopped', done: 'sum.gDone' };
@@ -690,13 +622,12 @@ export function planCardHtml(x: Task | null | undefined, failed = false) {
 }
 
 /**
- * The inspector's Tasks list (T-0287): the Worker's tasks under the Summary's groups, a row each with its state icon,
- * title and one line (id, age, its PRs and links). A row opens the task in the Summary; its ring shows while that is up.
+ * The inspector's Tasks list (T-0287): the Worker's tasks under their groups, a row each with its state icon, title
+ * and one line (id, age, its PRs and links).
  */
 function insTasksHtml(w: Worker, tasks: Task[]) {
   if (!tasks.length) return `<div class="mini"><span>${t('none')}</span></div>`;
   const acc = S?.accounts.find((a) => a.id === w.accountId);
-  const picked = ui.wOpen && ui.wTab === 'summary' && ui.sumScope === 'worker' ? pickedTask(tasks, ui.sumTask.get(w.id))?.id : null;
   return groupTasks(tasks).map((g) => `<div class="lst-h"><span>${t(TASK_GROUP_KEY[g.group])}</span><span>${g.tasks.length}</span></div>${g.tasks.map((x) => {
     const bits = [
       esc(x.id),
@@ -708,7 +639,7 @@ function insTasksHtml(w: Worker, tasks: Task[]) {
       ...reportLinks((x.links ?? []).join('\n'), [x.prUrl]).filter((l) => l.kind !== 'pr').map(reportLinkHtml),
     ].filter(Boolean).join(' · ');
     const cancel = isQueued(x) ? `<button type="button" class="btn btn-icon btn-sm" data-action="task-cancel" data-id="${esc(x.id)}" aria-label="${esc(t('cancel.task'))}" data-tip="${esc(t('cancel.task'))}">${sym('e-cancel')}</button>` : '';
-    return `<div class="tli${x.id === picked ? ' sel' : ''}" role="button" tabindex="0" data-action="ins-task" data-id="${esc(x.id)}"${x.id === picked ? ' aria-current="true"' : ''}>${taskIcon(x)}<b>${esc(x.title)}</b>${cancel}<small>${bits}</small></div>${grantsHtml(x) ? `<div class="mini">${grantsHtml(x)}</div>` : ''}`;
+    return `<div class="tli" data-id="${esc(x.id)}">${taskIcon(x)}<b>${esc(x.title)}</b>${cancel}<small>${bits}</small></div>${grantsHtml(x) ? `<div class="mini">${grantsHtml(x)}</div>` : ''}`;
   }).join('')}`).join('');
 }
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MERGE_QUEUE, MERGE_SENT_MS, enqueue, headEntry, inPhase, leave, leftKey, leftNote, merged, mergeGoing, newlyLeft, nextStep, phaseKey, prune, queueRows, queuedPrs, readyToQueue, removeEntry, tickAfter, updateRefused, updating, type QueueFacts } from '../src/shared/mergeQueue';
+import { MERGE_QUEUE, MERGE_SENT_MS, enqueue, headEntry, inPhase, knownQueue, leave, leftKey, leftNote, merged, mergeGoing, newlyLeft, nextStep, phaseKey, prune, queueRows, queuedPrs, readyToQueue, removeEntry, tickAfter, updateRefused, updating, type QueueFacts } from '../src/shared/mergeQueue';
 import { tr } from '../src/shared/i18n';
 import type { MergeQueueEntry, PrChecks, Task } from '../src/shared/types';
 
@@ -10,7 +10,7 @@ const ok: PrChecks = { ci: 'passing', failed: [], conflicts: false, review: null
 const pr = (n: number, repo = 'demo') => `https://github.com/o/${repo}/pull/${n}`;
 const task = (n: number, more: Record<string, unknown> = {}) => ({
   id: `T-${n}`, title: `Change ${n}`, repo: 'demo', workerId: `W-${n}`, prUrl: pr(n) as string | null, prState: 'OPEN' as Task['prState'], status: 'pr_open' as Task['status'],
-  createdAt: `2026-11-26T09:0${n}:00.000Z`, bundle: null as string | null, prChecks: ok as PrChecks | null, ...more,
+  createdAt: `2026-11-26T09:0${n}:00.000Z`, prChecks: ok as PrChecks | null, ...more,
 });
 const tasks = [task(1), task(2), task(3)];
 const entry = (more: Partial<MergeQueueEntry> = {}): MergeQueueEntry => ({ taskId: 'T-1', prUrl: pr(1), phase: 'waiting', since: NOW, ...more });
@@ -20,7 +20,7 @@ const ids = (q: readonly MergeQueueEntry[]) => q.map((e) => `${e.taskId}${e.left
 test('mergeQueue: PRs join at the back in the order given, each PR once', () => {
   const q = enqueue([], tasks, ['T-2', 'T-1', 'T-2'], NOW);
   assert.deepEqual(ids(q), ['T-2', 'T-1']);
-  assert.deepEqual(q[0], { taskId: 'T-2', prUrl: pr(2), group: null, phase: 'waiting', since: NOW });
+  assert.deepEqual(q[0], { taskId: 'T-2', prUrl: pr(2), phase: 'waiting', since: NOW });
   assert.deepEqual(ids(enqueue(q, tasks, ['T-1', 'T-3'], NOW)), ['T-2', 'T-1', 'T-3']);
 });
 
@@ -40,12 +40,6 @@ test('mergeQueue: a PR that left comes back at the back when added again', () =>
   const again = enqueue(q, tasks, ['T-1'], NOW);
   assert.deepEqual(ids(again), ['T-2', 'T-1']);
   assert.equal(again[1].left, undefined);
-});
-
-test('mergeQueue: the PRs of a bundle keep the order their tasks were made in', () => {
-  const list = [task(1, { bundle: 'rename' }), task(2), task(3, { bundle: 'rename' })];
-  // Added last-made first, around a PR of no bundle: the bundle's two swap places, the other keeps its own.
-  assert.deepEqual(ids(enqueue([], list, ['T-3', 'T-2', 'T-1'], NOW)), ['T-1', 'T-2', 'T-3']);
 });
 
 test('mergeQueue: a confirmed Merge says its phase in the queue, or in line until the queue shows it', () => {
@@ -70,34 +64,32 @@ test('mergeQueue: a PR that leaves keeps its reason, and the rest stay in line',
   assert.deepEqual(q[1].left, { why: 'mergeFailed', at: NOW, detail: 'not allowed' });
 });
 
-test('mergeQueue: when a bundle\'s PR leaves, its later PRs leave with it and earlier ones stay', () => {
-  const list = [task(1, { bundle: 'b' }), task(2, { bundle: 'b' }), task(3), task(4, { bundle: 'b' })];
-  const q = enqueue([], list, ['T-1', 'T-2', 'T-3', 'T-4'], NOW);
-  assert.deepEqual(ids(leave(q, 'T-2', 'ciFailed', NOW)), ['T-1', 'T-2:ciFailed', 'T-3', 'T-4:bundle']);
-});
-
-test('mergeQueue: taking a PR out removes it, and stops the later PRs of its bundle', () => {
-  const list = [task(1, { bundle: 'b' }), task(2, { bundle: 'b' }), task(3)];
-  const q = enqueue([], list, ['T-1', 'T-2', 'T-3'], NOW);
-  assert.deepEqual(ids(removeEntry(q, 'T-1', NOW)), ['T-2:bundle', 'T-3']);
-  assert.deepEqual(ids(removeEntry(q, 'T-3', NOW)), ['T-1', 'T-2']);
+test('mergeQueue: taking a PR out removes it and leaves the rest in line', () => {
+  const q = enqueue([], tasks, ['T-1', 'T-2', 'T-3'], NOW);
+  assert.deepEqual(ids(removeEntry(q, 'T-1')), ['T-2', 'T-3']);
+  assert.deepEqual(ids(removeEntry(q, 'T-3')), ['T-1', 'T-2']);
 });
 
 test('mergeQueue: clearing the line of a PR that left changes nothing else', () => {
-  const list = [task(1, { bundle: 'b' }), task(2, { bundle: 'b' })];
-  const q = leave(enqueue([], list, ['T-1'], NOW), 'T-1', 'ciFailed', NOW);
-  const later = enqueue(q, list, ['T-2'], NOW);
-  assert.deepEqual(ids(removeEntry(later, 'T-1', NOW)), ['T-2']);
+  const q = leave(enqueue([], tasks, ['T-1'], NOW), 'T-1', 'ciFailed', NOW);
+  const later = enqueue(q, tasks, ['T-2'], NOW);
+  assert.deepEqual(ids(removeEntry(later, 'T-1')), ['T-2']);
 });
 
-test('mergeQueue: a merged PR\'s entry goes; a closed one goes and stops its bundle', () => {
-  const list = [task(1, { bundle: 'b' }), task(2, { bundle: 'b' }), task(3)];
-  const q = enqueue([], list, ['T-1', 'T-2', 'T-3'], NOW);
-  assert.equal(prune(q, list, NOW), q);
+test('mergeQueue: a merged PR\'s entry goes, and so does a closed one', () => {
+  const q = enqueue([], tasks, ['T-1', 'T-2', 'T-3'], NOW);
+  assert.equal(prune(q, tasks), q);
   assert.deepEqual(ids(merged(q, 'T-1')), ['T-2', 'T-3']);
-  assert.deepEqual(ids(prune(q, [task(1, { prState: 'MERGED' }), list[1], list[2]], NOW)), ['T-2', 'T-3']);
-  assert.deepEqual(ids(prune(q, [task(1, { prState: 'CLOSED' }), list[1], list[2]], NOW)), ['T-2:bundle', 'T-3']);
-  assert.deepEqual(ids(prune(q, [list[0], list[2]], NOW)), ['T-1', 'T-3']);
+  assert.deepEqual(ids(prune(q, [task(1, { prState: 'MERGED' }), tasks[1], tasks[2]])), ['T-2', 'T-3']);
+  assert.deepEqual(ids(prune(q, [task(1, { prState: 'CLOSED' }), tasks[1], tasks[2]])), ['T-2', 'T-3']);
+  assert.deepEqual(ids(prune(q, [tasks[0], tasks[2]])), ['T-1', 'T-3']);
+});
+
+test('mergeQueue: a saved entry that left for a reason this version no longer has is dropped on load', () => {
+  const q = [entry(), entry({ taskId: 'T-2', prUrl: pr(2), left: { why: 'bundle', at: NOW } as unknown as MergeQueueEntry['left'] }), entry({ taskId: 'T-3', prUrl: pr(3), left: { why: 'ciFailed', at: NOW } })];
+  assert.deepEqual(ids(knownQueue(q)), ['T-1', 'T-3:ciFailed']);
+  const kept = [entry()];
+  assert.equal(knownQueue(kept), kept);
 });
 
 test('mergeQueue: a PR on its base with passing checks is merged', () => {
@@ -212,11 +204,11 @@ test('mergeQueue: after a restart the step comes from what GitHub says now, what
 });
 
 test('mergeQueue: the rows are the PRs in line, numbered, then the ones that left', () => {
-  const list = [task(1), task(2, { prChecks: { ...ok, ci: 'failing' } }), task(3, { bundle: 'b' })];
+  const list = [task(1), task(2, { prChecks: { ...ok, ci: 'failing' } }), task(3)];
   const q = leave(inPhaseAt(enqueue([], list, ['T-2', 'T-1', 'T-3'], NOW), 'T-1', 'checks'), 'T-2', 'ciFailed', NOW, 'test');
   const rows = queueRows(q, list);
   assert.deepEqual(rows.map((r) => [r.taskId, r.pos, r.state, r.why, r.again]), [['T-1', 1, 'checks', null, false], ['T-3', 2, 'waiting', null, false], ['T-2', null, 'left', 'ciFailed', false]]);
-  assert.deepEqual([rows[0].num, rows[0].title, rows[0].repo, rows[0].workerId, rows[1].group, rows[2].detail], ['1', 'Change 1', 'demo', 'W-1', 'b', 'test']);
+  assert.deepEqual([rows[0].num, rows[0].title, rows[0].repo, rows[0].workerId, rows[2].detail], ['1', 'Change 1', 'demo', 'W-1', 'test']);
 });
 
 test('mergeQueue: a PR that left can be put back once it can be merged again', () => {
@@ -267,12 +259,11 @@ test('mergeQueue: a refused update is tried again, and the PR leaves after three
 });
 
 test('mergeQueue: the entries that left between two states are the ones to tell about', () => {
-  const list = [task(1, { bundle: 'g' }), task(2, { bundle: 'g' }), task(3)];
-  const q = enqueue([], list, ['T-1', 'T-2', 'T-3'], NOW);
-  // Taken out (its PR was closed): the later PR of its bundle left with it, and only that one is news.
-  assert.deepEqual(newlyLeft(q, removeEntry(q, 'T-1', NOW)).map((e) => `${e.taskId}:${e.left!.why}`), ['T-2:bundle']);
+  const q = enqueue([], tasks, ['T-1', 'T-2', 'T-3'], NOW);
+  // Taken out by the user: no entry left on its own, so nothing is news.
+  assert.deepEqual(newlyLeft(q, removeEntry(q, 'T-1')), []);
   const left = leave(q, 'T-3', 'ciFailed', NOW);
-  assert.deepEqual(newlyLeft(left, leave(left, 'T-1', 'conflict', NOW)).map((e) => e.taskId), ['T-1', 'T-2']);
+  assert.deepEqual(newlyLeft(left, leave(left, 'T-1', 'conflict', NOW)).map((e) => e.taskId), ['T-1']);
   assert.deepEqual(newlyLeft(q, q), []);
 });
 
@@ -280,12 +271,11 @@ test('mergeQueue: every phase and every reason has its text in both languages', 
   assert.equal(tr('en', phaseKey('checks')), 'Waiting for checks');
   assert.equal(tr('ko', phaseKey('updating')), '브랜치 갱신 중');
   assert.equal(tr('en', 'mq.left', { why: tr('en', leftKey('ciFailed')) }), 'Left: checks failed');
-  assert.equal(tr('ko', 'mq.left', { why: tr('ko', leftKey('bundle')) }), '빠짐: 묶음의 앞 PR이 빠짐');
+  assert.equal(tr('ko', 'mq.left', { why: tr('ko', leftKey('mergeFailed')) }), '빠짐: 머지가 거절됨');
 });
 
 test('mergeQueue: the Dispatcher is told which PR left and why', () => {
   assert.equal(leftNote(tasks[1], 'ciFailed', 'test'), `T-2 "Change 2" left the merge queue without being merged: its checks failed (test). ${pr(2)}`);
-  assert.match(leftNote(tasks[0], 'bundle'), /an earlier PR of its bundle left the queue\. https/);
 });
 
 function inPhaseAt(q: MergeQueueEntry[], taskId: string, phase: MergeQueueEntry['phase']) {

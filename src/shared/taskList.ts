@@ -1,4 +1,4 @@
-// A Worker's tasks as a list (T-0287): the group each one is under, its glyph, and the one whose detail is shown.
+// A Worker's tasks as a list (T-0287): the group each one is under, its glyph, and how long one took.
 
 import type { Task } from './types';
 
@@ -34,7 +34,13 @@ export function groupTasks<T extends Pick<Task, 'status'>>(tasks: readonly T[]):
   return TASK_GROUPS.map((group) => ({ group, tasks: newest.filter((x) => taskGroup(x) === group) })).filter((g) => g.tasks.length);
 }
 
-/** The task whose detail is shown: the one picked while the Worker still has it, else the first one listed. */
-export function pickedTask<T extends Pick<Task, 'id' | 'status'>>(tasks: readonly T[], picked: string | null | undefined): T | null {
-  return tasks.find((x) => x.id === picked) ?? groupTasks(tasks)[0]?.tasks[0] ?? null;
+/**
+ * How long a task took, in minutes: from when it reached the Worker to when it finished (or to `now` while it
+ * runs). Null when it never started.
+ */
+export function taskMinutes(x: Pick<Task, 'startedAt' | 'finishedAt' | 'status'>, now = Date.now()): number | null {
+  if (!x.startedAt) return null;
+  const end = x.finishedAt ? Date.parse(x.finishedAt) : x.status === 'running' || x.status === 'waiting' ? now : NaN;
+  const mins = Math.round((end - Date.parse(x.startedAt)) / 60_000);
+  return Number.isFinite(mins) && mins >= 0 ? mins : null;
 }
