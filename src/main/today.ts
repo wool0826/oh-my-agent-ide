@@ -34,7 +34,8 @@ export function dayNotes(day: string): DayNotes {
 export function summarizeDay(day: string, force = false): Promise<DayNotes> {
   day = String(day);
   const was = running.get(day);
-  if (was) return was;
+  // Summarize again during a pass that was not forced: once it ends, a forced one follows.
+  if (was) return force ? was.then(() => summarizeDay(day, true)) : was;
   const p = pass(day, force).finally(() => running.delete(day));
   running.set(day, p);
   return p;

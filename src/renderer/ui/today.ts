@@ -2,7 +2,7 @@
 // the tasks in progress first, then one section a topic with its summary, whose task ids and PR numbers are links;
 // the day's counts and the refresh at the foot. What a topic is and when its summary is stale is in shared/today.ts;
 // main/today.ts writes the summaries.
-import { dayDate, dayDigest, dayKey, digestDays, fallbackNote, noteFor, noteParts, staleTopics, topicSig, worthNote, type DayNotes, type Digest, type Topic } from '../../shared/today';
+import { dayDate, dayDigest, dayKey, dayStep, digestDays, fallbackNote, noteFor, noteParts, staleTopics, stepDay, topicSig, worthNote, type DayNotes, type Digest, type Topic } from '../../shared/today';
 import { stepView } from '../../shared/steps';
 import { stepText } from '../../shared/workerState';
 import type { Task } from '../../shared/types';
@@ -38,14 +38,22 @@ export function renderToday() {
   const body = d.topics.length
     ? `${runningHtml(d)}${d.topics.map((x) => sectionHtml(x, kept, d)).join('')}${footHtml(d, kept)}`
     : `<div class="empty-view">${sym('s-tick')}<b>${esc(t('today.none'))}</b></div>`;
+  midnight(now);
   patchInto(el, `${headHtml(day, days)}<div class="tdy-scroll scroll"><article class="tdy-doc" data-day="${day}">${body}</article></div>`);
   want(day, d);
 }
 
+/** Following today, the view turns to the new day at midnight, with or without a change of state. */
+let turn = 0;
+function midnight(now: Date) {
+  clearTimeout(turn);
+  if (shownDay) return;
+  turn = window.setTimeout(renderToday, dayDate(dayStep(dayKey(now), 1)).getTime() - now.getTime() + 1000);
+}
+
 function headHtml(day: string, days: string[]) {
-  const i = days.indexOf(day);
-  const prev = iconButton('today-day', 's-chev', t('today.prev'), { place: 'head', cls: 'tdy-prev', attrs: ` data-v="prev"${i === days.length - 1 ? ' disabled' : ''}` });
-  const next = iconButton('today-day', 's-chev', t('today.next'), { place: 'head', attrs: ` data-v="next"${i <= 0 ? ' disabled' : ''}` });
+  const prev = iconButton('today-day', 's-chev', t('today.prev'), { place: 'head', cls: 'tdy-prev', attrs: ` data-v="prev"${stepDay(days, day, -1) ? '' : ' disabled'}` });
+  const next = iconButton('today-day', 's-chev', t('today.next'), { place: 'head', attrs: ` data-v="next"${stepDay(days, day, 1) ? '' : ' disabled'}` });
   const pick = ddTrigger(`<span>${esc(dayLabel(day))}</span>`, t('today.day'), { attrs: ' data-action="today-pick"', place: 'head', cls: 'tdy-dd' });
   return `<div class="vhead tdy-head"><b role="heading" aria-level="1">${esc(t('today.title'))}</b><span class="vhead-r"><span class="tdy-day">${prev}${pick}${next}</span></span></div>`;
 }
@@ -84,9 +92,10 @@ function footHtml(d: Digest, kept: DayNotes | undefined) {
   const counts = [t('today.done', { n: d.done }), today && d.running.length ? t('today.running', { n: d.running.length }) : '', t('today.merged', { n: d.merged })].filter(Boolean).join(' · ');
   const at = d.topics.map((x) => noteFor(x, kept)?.at ?? '').sort().pop();
   const can = d.topics.some(worthNote);
+  // While another day's pass runs, the button waits for it.
   const btn = busy === d.day
     ? `<span class="tdy-busy" role="status" aria-label="${esc(t('today.summarizing'))}" data-tip="${esc(t('today.summarizing'))}">${spinner()}</span>`
-    : can ? iconButton('today-refresh', 's-refresh', t('today.refresh'), { place: 'row', ghost: true }) : '';
+    : can ? iconButton('today-refresh', 's-refresh', t('today.refresh'), { place: 'row', ghost: true, attrs: busy ? ' disabled' : '' }) : '';
   return `<div class="tdy-foot"><small>${esc(counts)}</small><span class="gap"></span>${at ? `<time class="tdy-at">${esc(when(at))}</time>` : ''}${btn}</div>`;
 }
 
@@ -122,9 +131,7 @@ function summarize(day: string, key: string, force: boolean) {
 export function todayStep(by: number) {
   if (!S) return;
   const now = new Date();
-  const days = digestDays(S.tasks, now);
-  const i = days.indexOf(shownDay ?? dayKey(now));
-  const next = days[i - by];
+  const next = stepDay(digestDays(S.tasks, now), shownDay ?? dayKey(now), by > 0 ? 1 : -1);
   if (!next) return;
   shownDay = next === dayKey(now) ? null : next;
   renderToday();

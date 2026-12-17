@@ -464,7 +464,7 @@ function bubble() {
     { value: 'dec', label: t('side.decisions'), html: n('dec') },
     { value: 'run', label: t('side.running'), html: n('run') },
     { value: 'queue', label: t('side.queue'), html: n('queue') },
-    { value: 'done', label: t('side.doneToday'), html: n('done') },
+    { value: 'done', label: t('today.title'), html: n('done') },
     { value: 'hide', label: t('mascot.hide'), icon: 's-x', sep: true },
     { value: 'settings', label: t('mascot.settings'), icon: 's-gear' },
   ];

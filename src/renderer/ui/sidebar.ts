@@ -2,6 +2,7 @@
 import { sureCls } from '../../shared/controlSize';
 import type { AppState, Task, Worker, AccountView } from '../../shared/types';
 import { drawnMismatch } from '../../shared/currentTask';
+import { dayDigest, dayKey } from '../../shared/today';
 import { isHeld, isQueued } from '../../shared/queue';
 import { canStop } from '../../shared/canStop';
 import { doneMask, stepper, stepView } from '../../shared/steps';
@@ -25,7 +26,7 @@ import { narrowLayout } from '../../shared/panelWidth';
 import { tabIcons } from '../../shared/viewTabs';
 import { ageHtml, tickDecisions } from './chat';
 import { quietUntil } from '../../shared/notifyRules';
-import { ddTrigger, $, agoHtml, awaitsDispatcher, patchInto, esc, finishedToday, hhmm, ic, isMac, keepFocus, locale, lv, meterLevel, oneLine, pct, prNum, S, store, stored, sym, t, task, tryCall, ui, when, workerTask, errLine, iconButton } from './core';
+import { ddTrigger, $, agoHtml, awaitsDispatcher, patchInto, esc, hhmm, ic, isMac, keepFocus, locale, lv, meterLevel, oneLine, pct, prNum, S, store, stored, sym, t, task, tryCall, ui, when, workerTask, errLine, iconButton } from './core';
 import { addTipCards, hovIn, hovOut, setTip } from './tip';
 import { POP_GAP } from '../../shared/menu';
 import { dropPlace, tipLeave } from '../../shared/tip';
@@ -95,7 +96,8 @@ export function renderSidebar() {
   // One row per PR, even when a follow-up task recorded the same PR.
   const prs = prsInReview(s.tasks);
   const queued = s.tasks.filter(isQueued);
-  const doneToday = s.tasks.filter(finishedToday).length;
+  // The Today row counts as the view's foot does.
+  const doneToday = dayDigest(s.tasks, dayKey(new Date()), new Date()).done;
   const archived = s.workers.filter((w) => w.status === 'archived').length;
   const selW = ui.view === 'worker' && ui.wOpen ? ui.wSel : null;
   let selUsed = false;

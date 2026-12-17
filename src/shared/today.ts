@@ -83,9 +83,12 @@ function ofDay(x: Task, day: string, today: boolean): boolean {
   if (x.status === 'cancelled' || x.stopped) return false;
   if (dayOfIso(x.mergedAt) === day) return true;
   if (x.status === 'done' || x.status === 'pr_open') return dayOfIso(x.finishedAt) === day;
-  if (x.status === 'failed') return dayOfIso(x.finishedAt ?? x.updatedAt) === day;
+  if (x.status === 'failed') return dayOfIso(failedAt(x)) === day;
   return false;
 }
+
+/** A failed task's day: its end, or its last change when it has none. */
+const failedAt = (x: Task) => x.finishedAt ?? x.updatedAt;
 
 export interface Topic {
   key: string;
@@ -150,9 +153,17 @@ export function digestDays(tasks: readonly Task[], now: Date): string[] {
   const oldest = dayStep(today, -DAYS_SHOWN);
   const days = new Set<string>([today]);
   for (const x of tasks) {
-    for (const d of [dayOfIso(x.finishedAt), dayOfIso(x.mergedAt)]) if (d && d >= oldest && d <= today && ofDay(x, d, d === today)) days.add(d);
+    for (const d of [dayOfIso(x.status === 'failed' ? failedAt(x) : x.finishedAt), dayOfIso(x.mergedAt)]) if (d && d >= oldest && d <= today && ofDay(x, d, d === today)) days.add(d);
   }
   return [...days].sort().reverse();
+}
+
+/**
+ * The day with work after (`by` 1) or before (-1) `day` among `days` (newest first), or null at the ends. A day not in
+ * the list (cut by its age, or its work cancelled since) steps to its nearest neighbour that way.
+ */
+export function stepDay(days: readonly string[], day: string, by: 1 | -1): string | null {
+  return (by > 0 ? [...days].reverse().find((d) => d > day) : days.find((d) => d < day)) ?? null;
 }
 
 // The summaries.
@@ -271,7 +282,8 @@ export const NOTE_SCHEMA = {
 /** A summary as kept: one line, no Markdown marks, cut at a sentence end before NOTE_MAX; null for nothing. */
 export function cleanNote(v: unknown): string | null {
   if (typeof v !== 'string') return null;
-  let s = v.replace(/[*_`]+/g, '').replace(/\s+/g, ' ').trim();
+  // Markdown bold and code marks go; single _ and * stay, so code names (max_turns, __init__) keep their spelling.
+  let s = v.replace(/`+|\*\*/g, '').replace(/\s+/g, ' ').trim();
   if (s.length > NOTE_MAX) {
     const cut = s.slice(0, NOTE_MAX);
     const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('。'));

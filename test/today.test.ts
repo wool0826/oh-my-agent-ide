@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   NOTE_MAX, applyNotes, cleanNote, cleanNotes, cleanTopic, dayDigest, dayKey, dayStep, digestDays, fallbackNote, noteFor,
-  noteParts, notePrompt, staleTopics, topicOf, topicSig,
+  noteParts, notePrompt, staleTopics, stepDay, topicOf, topicSig,
 } from '../src/shared/today';
 import type { Task } from '../src/shared/types';
 
@@ -94,6 +94,21 @@ test('today: the picker offers today and each earlier day with work, newest firs
   assert.deepEqual(days, [TODAY, '2026-12-16']);
 });
 
+test('today: a day that failed with no end time is offered by the picker', () => {
+  const days = digestDays([task('T-1', { status: 'failed', finishedAt: null, updatedAt: at(16, 3) })], NOW);
+  assert.deepEqual(days, [TODAY, '2026-12-16']);
+});
+
+test('today: ‹ and › step to the next day with work, also from a day no longer listed', () => {
+  const days = [TODAY, '2026-12-16', '2026-12-10'];
+  assert.equal(stepDay(days, '2026-12-16', -1), '2026-12-10');
+  assert.equal(stepDay(days, '2026-12-16', 1), TODAY);
+  assert.equal(stepDay(days, TODAY, 1), null);
+  assert.equal(stepDay(days, '2026-12-10', -1), null);
+  assert.equal(stepDay(days, '2026-12-12', -1), '2026-12-10');
+  assert.equal(stepDay(days, '2026-12-12', 1), '2026-12-16');
+});
+
 test('today: day keys are local and step across a month', () => {
   assert.equal(dayKey(NOW), TODAY);
   assert.equal(dayStep('2026-12-01', -1), '2026-11-30');
@@ -158,6 +173,7 @@ test('today: a long summary is cut at a sentence end', () => {
   assert.ok(s.length <= NOTE_MAX);
   assert.ok(s.endsWith('.'));
   assert.equal(cleanNote(''), null);
+  assert.equal(cleanNote('**Set** `max_turns` and __init__ in *one* go.'), 'Set max_turns and __init__ in *one* go.');
 });
 
 test('today: saved notes are read tolerantly and old days are dropped', () => {
