@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { t } from '../../i18n';
 import { loadSettings } from '../../settings';
@@ -357,7 +358,19 @@ export function commitSeen(m: WorkerManager, w: Worker, tool: string, summary: s
   store.changed();
   // Read now and at each later tool call: the call that commits may switch the branch first (`git switch -c x && git commit`).
   m.followUpBranch.add(task.id);
+  // Detached (a fake Worker, mid-rebase): the name a task's branch gets (queue.ts take), never the parent's merged one.
+  task.branch = branchNow(w.cwd) ?? `agent/${task.id.toLowerCase()}`;
   readBranch(w, task);
+}
+
+/** The branch checked out now, read at once: a report in the same turn needs it to own its PR (pickTaskPr). A few ms. */
+function branchNow(cwd: string): string | null {
+  try {
+    const b = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd, encoding: 'utf8', timeout: 5000, windowsHide: true }).trim();
+    return b && b !== 'HEAD' ? b : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The branch checked out in the Worker's worktree becomes the task's. */

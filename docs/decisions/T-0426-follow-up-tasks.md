@@ -12,4 +12,4 @@
 3. **The follow-up is named by `send_to_worker`'s new optional `title`, else by the first line of the instructions.**
    - The Dispatcher's instructions get one added line: the task is finished, commits open a follow-up, merged work goes on a new branch from the default branch.
    - The line is the app's note under the message, so it goes under the user's own messages too (their words stay as written, decision 230): without it a merged task's follow-up would commit on the merged branch.
-   - The branch is read from git when the task opens and again at each later tool call, since the call that commits may switch it first. Until then it has none, never the parent's merged branch.
+   - The branch is read from git when the task opens (at once, so a report in the same turn owns its PR) and again at each later tool call, since the call that commits may switch it first. On a detached HEAD it is `agent/t-xxxx` of the new task, never the parent's merged branch.
