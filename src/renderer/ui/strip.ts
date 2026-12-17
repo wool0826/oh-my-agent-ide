@@ -7,8 +7,8 @@
 
 import { arrowItem, stepLeft, stripEdges, wheelLeft, type Track } from '../../shared/hstrip';
 import { esc, sym, t } from './core';
+import { scrollMotion } from './motion';
 
-const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const box = (el: HTMLElement): Track => ({ left: el.scrollLeft, view: el.clientWidth, full: el.scrollWidth });
 
 /**
@@ -50,7 +50,7 @@ export function stripAll() {
 export function stepStrip(btn: HTMLElement) {
   const track = btn.parentElement?.querySelector<HTMLElement>(':scope > .hs-track');
   if (!track) return;
-  track.scrollTo({ left: stepLeft(box(track), Number(btn.dataset.dir) < 0 ? -1 : 1), behavior: still() ? 'auto' : 'smooth' });
+  track.scrollTo({ left: stepLeft(box(track), Number(btn.dataset.dir) < 0 ? -1 : 1), behavior: scrollMotion() });
 }
 
 /** The control of an item the focus lands on: a set's thumbnail before its switches, else its first control. */

@@ -3,6 +3,7 @@
 // shared/statusSummary.ts; any group can draw its own items with statusRows and register how to draw them again.
 import { ordered, tally, type StatusField, type StatusItem, type StatusTone } from '../../shared/statusSummary';
 import { esc, ide, sym, t, toast, ui } from './core';
+import { ms } from './motion';
 
 const PILL: Record<StatusTone, string> = { ok: 'success', warn: 'warning', bad: 'danger' };
 const ICON: Record<StatusTone, string> = { ok: 's-check', warn: 's-alert', bad: 's-alert' };
@@ -55,7 +56,7 @@ export function copyStatus(el: HTMLElement) {
   void ide.call('clipboard:write', el.dataset.v ?? '').then(() => {
     toast(t('sel.copied'));
     el.classList.add('ok');
-    setTimeout(() => el.classList.remove('ok'), 1500);
+    setTimeout(() => el.classList.remove('ok'), ms('--dur-hold'));
   }, () => toast(t('pre.copyFailed'), true));
 }
 

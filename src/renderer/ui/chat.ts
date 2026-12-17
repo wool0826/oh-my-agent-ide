@@ -49,7 +49,7 @@ import { $, ago, announce, base, call, esc, hhmm, ic, ide, inline, k, keepInputs
 import { jumpAfterDraw, jumpHasFocus } from './jump';
 import { setTip } from './tip';
 import { segc, syncSegs } from './settings';
-import { ms } from './sidebar';
+import { fold } from './motion';
 import { tookText } from './workers';
 import { colsHtml, markPick, navItems, rove, slotHtml } from './panes';
 import { setTray, trayFoldHtml, trayGrabHtml } from './tray';
@@ -225,7 +225,7 @@ const cardMark = (x: Task, text: string, c: ChatItem) => markBtnHtml({ box: 'cha
  */
 function replyLink(x: Task, text: string, card: string, icon = false) {
   const data = `data-action="reply" data-box="chat" data-who="${esc(x.workerId ?? x.id)}" data-quote="${esc(replyExcerpt(`${x.title}: ${text}`))}" data-task="${esc(card)}" data-src="card:${esc(x.id)}"`;
-  return icon ? iconBtn('s-reply', t('chat.reply'), data) : `<a tabindex="0" role="link" ${data}>${t('chat.reply')}</a>`;
+  return icon ? iconBtn('s-reply', t('chat.reply'), data) : `<button type="button" class="linkbtn" ${data}>${t('chat.reply')}</button>`;
 }
 
 /** An icon-only button in a result's action row, named by its label for screen readers and on hover. */
@@ -1315,7 +1315,7 @@ export function memoHtml(m: Memo, sel = true) {
       <div class="btns"><button class="btn" data-action="memo-edit-cancel">${t('cancel')}</button><button class="btn btn-primary" data-action="memo-save" data-id="${m.id}">${t('save')}</button></div></div>`;
   }
   if (!sel) {
-    return `<div class="memo" data-memo="${m.id}" data-action="pick" data-tab="memo" data-id="${m.id}" data-focus="card-memo-${m.id}" data-nav="memo:${m.id}" tabindex="-1"><p>${linkify(esc(m.text))}</p><span class="meta">${m.shared ? sym('s-pin') : ''}<time datetime="${esc(m.updatedAt)}" data-tip="${esc(hhmm(m.updatedAt))}">${when(m.updatedAt)}</time></span></div>`;
+    return `<div class="memo" role="button" data-memo="${m.id}" data-action="pick" data-tab="memo" data-id="${m.id}" data-focus="card-memo-${m.id}" data-nav="memo:${m.id}" tabindex="-1"><p>${linkify(esc(m.text))}</p><span class="meta">${m.shared ? sym('s-pin') : ''}<time datetime="${esc(m.updatedAt)}" data-tip="${esc(hhmm(m.updatedAt))}">${when(m.updatedAt)}</time></span></div>`;
   }
   const act = (action: string, icon: string, label: string, cls = '') => `<button class="mact${cls}" data-action="${action}" data-id="${m.id}" data-tip="${label}" aria-label="${label}"><svg aria-hidden="true"><use href="#${icon}"/></svg></button>`;
   // One button for both steps, so asking is a change of its width and colour, not a new element.
@@ -1440,7 +1440,7 @@ function autoSlot(a: Automation) {
   const when = autoWhen(a, now);
   const meta = `<span class="meta">${autoChip(a)}${when ? `<span class="awhen">${esc(when)}</span>` : ''}</span>${autoLimitHtml(a, now)}`;
   if (!sel) {
-    const card = `<div class="memo auto${off}" data-action="pick" data-tab="auto" data-id="${a.id}" data-focus="card-auto-${a.id}" data-nav="auto:${a.id}" tabindex="-1"><div class="ahead"><p>${esc(a.title)}</p><span class="acts"><span class="ahov">${run}${pen}</span>${sw}</span></div>${meta}</div>`;
+    const card = `<div class="memo auto${off}" role="group" aria-expanded="false" aria-label="${esc(a.title)}" data-action="pick" data-tab="auto" data-id="${a.id}" data-focus="card-auto-${a.id}" data-nav="auto:${a.id}" tabindex="-1"><div class="ahead"><p>${esc(a.title)}</p><span class="acts"><span class="ahov">${run}${pen}</span>${sw}</span></div>${meta}</div>`;
     return slotHtml(a.id, false, card);
   }
   const sure = ui.memoDel === a.id;
@@ -1452,7 +1452,7 @@ function autoSlot(a: Automation) {
   const next = isEventKind(tr.kind) ? '' : `<dt>${t('auto.nextRun')}</dt><dd>${esc(a.enabled && a.nextRunAt ? runWords(a.nextRunAt) : t('auto.off'))}</dd>`;
   const facts = `<dl class="facts"><dt>${t('auto.when')}</dt><dd>${esc(triggerLabel(a))}</dd>${repo}${limit}${next}<dt>${t('auto.lastRun')}</dt><dd>${last}</dd></dl>`;
   const del = `<button class="mact del${sure ? ' sure' : ''}" data-action="auto-remove" data-id="${a.id}" data-tip="${t('memo.remove')}" aria-label="${t(sure ? 'memo.removeSure' : 'memo.remove')}"><svg aria-hidden="true"><use href="#s-x"/></svg><span class="lbl">${t('memo.removeSure')}</span></button>`;
-  const card = `<div class="memo auto open${off}" data-nav="auto:${a.id}" tabindex="-1"><div class="ahead"><p>${esc(a.title)}</p><span class="acts">${sw}</span></div><p class="aprompt">${esc(a.prompt)}</p>${facts}${autoLimitHtml(a, now)}<span class="meta"><span class="gap"></span><span class="acts">${run}${pen}${del}</span></span></div>`;
+  const card = `<div class="memo auto open${off}" role="group" aria-expanded="true" aria-label="${esc(a.title)}" data-nav="auto:${a.id}" tabindex="-1"><div class="ahead"><p>${esc(a.title)}</p><span class="acts">${sw}</span></div><p class="aprompt">${esc(a.prompt)}</p>${facts}${autoLimitHtml(a, now)}<span class="meta"><span class="gap"></span><span class="acts">${run}${pen}${del}</span></span></div>`;
   return slotHtml(a.id, true, card);
 }
 
@@ -1653,14 +1653,7 @@ export function askMemoDel(id: string | null) {
 export async function removeMemo(id: string) {
   ui.memoDel = null;
   const row = document.querySelector<HTMLElement>(`.memo[data-memo="${CSS.escape(id)}"]`);
-  const d = ms('--dur-base');
-  if (row && d) {
-    row.style.overflow = 'hidden';
-    const h = `${row.offsetHeight}px`;
-    row.animate([{ height: h, opacity: 1 }, { height: '0px', opacity: 0, paddingTop: '0px', paddingBottom: '0px' }], { duration: d, easing: 'cubic-bezier(.2, 0, 0, 1)', fill: 'forwards' });
-    // A timer, not the animation's `finished`: that never settles while the window is hidden.
-    await new Promise((r) => setTimeout(r, d));
-  }
+  if (row) await fold(row);
   await call('memo:remove', id);
 }
 

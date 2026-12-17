@@ -30,6 +30,7 @@ import { dropPlace, tipLeave } from '../../shared/tip';
 import { runCard } from '../../shared/runCard';
 import { runCardHtml } from './runCard';
 import { closePop, openPop, pop, whenPopClosed } from './controls';
+import { ms, scrollMotion, slideFrom, still } from './motion';
 import { queueCtx } from './workers';
 import { shownStalled } from '../../shared/stall';
 import { badgeText } from '../../shared/waiting';
@@ -253,9 +254,9 @@ export function jumpTo(sec: SideSec) {
   const box = $('#side');
   const el = box.querySelector<HTMLElement>(`[data-sec="${sec}"]`);
   if (!el) return;
-  const reduced = document.documentElement.dataset.motion === 'reduced' || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  followLock = Date.now() + (reduced ? 100 : 800);
-  box.scrollTo({ top: el.offsetTop, behavior: reduced ? 'auto' : 'smooth' });
+  // Until the smooth scroll ends ('scrollend' below lets go sooner).
+  followLock = Date.now() + (still() ? 100 : 3 * ms('--dur-slow'));
+  box.scrollTo({ top: el.offsetTop, behavior: scrollMotion() });
 }
 
 /** While the panel scrolls, the rail marks the section at its top (shared/sideRail.ts, sectionAt). */
@@ -279,14 +280,16 @@ export function bindSideRail() {
 
 /** A new decision: its heading blinks and its rail button rings, three times. */
 export function pingDecisions() {
-  blinkUntil = Date.now() + 3500;
+  // Three pulses of the attention token, then the marks go.
+  const d = 3 * ms('--dur-attention') + ms('--dur-base');
+  blinkUntil = Date.now() + d;
   document.querySelector('#side .sec-dec')?.classList.add('blink');
   document.querySelector('#side-tabs [data-v="dec"]:not(.zero)')?.classList.add('blink');
   setTimeout(() => {
     if (Date.now() < blinkUntil) return;
     document.querySelector('#side .sec-dec')?.classList.remove('blink');
     document.querySelector('#side-tabs [data-v="dec"]')?.classList.remove('blink');
-  }, 3500);
+  }, d);
 }
 
 /** What a finished task did, in one line: its PR and state, then the summary its Worker reported. */
@@ -386,11 +389,7 @@ export function usageWindows(a: AccountView): { label: string; v: number | null 
   return [...(short ? [{ label: winLabel(short, '5h'), v: a.fiveHour.utilization }] : []), { label: winLabel(long, '7d'), v: a.sevenDay.utilization }];
 }
 
-/** A token duration in ms, as it is now: 0 while motion is reduced. */
-export function ms(token: string) {
-  const v = getComputedStyle(document.documentElement).getPropertyValue(token).trim();
-  return v.endsWith('ms') ? parseFloat(v) : v.endsWith('s') ? parseFloat(v) * 1000 : 0;
-}
+export { ms } from './motion';
 
 /** An account's two rings on the 24×24 grid: 5h outside, 7d inside, so the popover's rows (5h, then 7d) read from the outside in. */
 export function ringsSvg(a: AccountView) {
@@ -592,7 +591,7 @@ export function showUsagePop() {
   hovIn(el);
   // The bars fill once, as it opens; a refresh of its numbers afterwards redraws them in place.
   el.classList.add('opening');
-  usagePop.timer = window.setTimeout(() => el.classList.remove('opening'), ms('--dur-glide'));
+  usagePop.timer = window.setTimeout(() => el.classList.remove('opening'), ms('--dur-slow'));
 }
 
 export function hideUsagePop() {
@@ -765,8 +764,16 @@ function toolbarAccount(a: AccountView) {
  * Put the sidebars away or back, and say so on their buttons. The waiting decisions are counted on the strip's Next
  * button only (and on the taskbar); the right sidebar's button is its icon alone (T-0180).
  */
+let viewsAt = '';
+
 export function applyPanels() {
   const win = $('#win');
+  // The view tabs follow the left sidebar's edge: they move there in one step and slide on the compositor (A11).
+  const views = document.getElementById('views');
+  const at = `${ui.sideMin}|${ui.view === 'board' && !ui.rail && !stored('oma.sideMin')}`;
+  const moved = !!views && !!viewsAt && at !== viewsAt && !win.classList.contains('rz-still');
+  const from = moved ? views.getBoundingClientRect().left : 0;
+  viewsAt = at;
   win.classList.toggle('side-min', ui.sideMin);
   win.classList.toggle('ins-min', ui.insMin);
   win.classList.toggle('ins-over', ui.drawer);
@@ -781,6 +788,7 @@ export function applyPanels() {
   // The chat's right sidebar has its icon rail, open or not (T-0229); its panel's button sits at the rail's foot.
   win.classList.toggle('rail-on', ui.view === 'chat');
   applyWidths();
+  if (moved) slideFrom(views, from - views.getBoundingClientRect().left);
   const left = $('#side-toggle');
   const leftTip = t(ui.sideMin ? 'side.expand' : 'side.collapse');
   setTip(left, leftTip, isMac ? '⌘B' : 'Ctrl+B');
@@ -879,6 +887,7 @@ function syncBadge(n: number) {
 }
 
 export let sideAnim: number | undefined;
+let panelOut: number | undefined;
 
 /** The left sidebar as a view wants it: a rail on the board (14A), else as the window's width and the user put it. */
 export function boardRail() {
@@ -887,19 +896,25 @@ export function boardRail() {
 
 /** `keep`: the choice is remembered for the next start; a drawer closing by itself is not. */
 export function togglePanel(which: 'side' | 'ins', keep = true) {
+  const win = $('#win');
   if (which === 'side') {
     ui.sideMin = !ui.sideMin;
     // On the board the rail is its own: the choice kept is the one made elsewhere.
     if (!ui.rail && ui.view !== 'board') store('oma.sideMin', ui.sideMin);
     // The sidebar's new content fades in only for this change: every later state update rebuilds it and must not fade.
-    const win = $('#win');
     win.classList.add('side-anim');
     clearTimeout(sideAnim);
-    sideAnim = window.setTimeout(() => win.classList.remove('side-anim'), 400);
+    sideAnim = window.setTimeout(() => win.classList.remove('side-anim'), ms('--dur-slow') + ms('--dur-fast'));
   } else {
     ui.insMin = !ui.insMin;
     if (keep && !ui.drawer) store('oma.insMin', ui.insMin);
   }
+  // A closing panel fades and slides out first; its column closes once, after it (A3). An opening one gets its
+  // column at once and slides in.
+  const closing = which === 'side' ? ui.sideMin : ui.insMin;
+  clearTimeout(panelOut);
+  win.classList.toggle('panel-out', closing);
+  if (closing) panelOut = window.setTimeout(() => win.classList.remove('panel-out'), ms('--dur-slow') + ms('--dur-fast'));
   applyPanels();
   if (S) renderSidebar();
 }

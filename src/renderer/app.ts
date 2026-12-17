@@ -67,6 +67,7 @@ import { bindDiffKeys, foldAll, goTo, setLayout, setSeen, showFocused, startFile
 import { diffAction, foldCode } from './ui/chatDiff';
 import { closePublish, copyExport, exportMenuHtml, exportPartChanged, openPublish, publishGo, publishOpen, saveExport } from './ui/exportMd';
 import { closeSkillPr, openSkillPr, skillGo, skillNameTyped, skillPicked, skillPrOpen } from './ui/skillPr';
+import { scrollMotion } from './ui/motion';
 import { applyPanels, bindSideRail, boardRail, pickUsageEvery, closeDrawer, jumpTo, pingDecisions, hideUsagePop, hideUsageSoon, hoverUsage, renderAccountsOff, renderSidebar, renderUsage, showUsagePop, togglePanel, toggleUsagePin, usageListOpen, usagePop } from './ui/sidebar';
 import { initResize } from './ui/resize';
 import { floatTray, initTraySize } from './ui/tray';
@@ -275,7 +276,7 @@ export function openWorker(id: string) {
 
 /** Bring a card into view and flash it once. */
 function flashCard(card: HTMLElement | null) {
-  card?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  card?.scrollIntoView({ block: 'nearest', behavior: scrollMotion() });
   card?.classList.remove('flash'); void card?.offsetWidth; card?.classList.add('flash');
 }
 
@@ -1081,7 +1082,7 @@ export async function act(el: HTMLElement, e: Event) {
       const at = visibleAutos().findIndex((x) => x.id === id);
       if (at >= 0) ui.pages.set('autos', pagesFor(at, shownOf('autos', PAGE.autos), PAGE.autos));
       renderChatInspector();
-      document.getElementById(`aa-${id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      document.getElementById(`aa-${id}`)?.scrollIntoView({ block: 'nearest', behavior: scrollMotion() });
       break;
     }
     case 'aa-edit': ui.aaEdit = id; ui.aaSel = id; renderChatInspector(); (document.querySelector(`[data-keep="aa-${id}"]`) as HTMLTextAreaElement | null)?.focus(); break;
