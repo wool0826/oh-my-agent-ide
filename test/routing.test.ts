@@ -206,3 +206,10 @@ test('routing: a rerun whose Worker is busy, on another model, archived or in an
   }
   assert.equal(rerunWorker([worker('W-01')], tasks, nt(), MODEL, null, NOW)?.worker.id, 'W-01');
 });
+
+test('routing: a held task waits unassigned; with after_task_id it waits for the merge as well (T-0400)', () => {
+  const free = { pinned: false, after: false, slotFree: true, accountFree: true };
+  assert.equal(lateBind({ ...free, held: true }), 'held');
+  assert.equal(lateBind({ ...free, held: true, after: true }), 'blocked');
+  assert.equal(lateBind({ ...free, held: false }), 'now');
+});

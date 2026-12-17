@@ -81,3 +81,12 @@ test('slots: a Worker is busy elsewhere while another of its tasks runs or waits
   assert.equal(busyElsewhere([task('T-1', { workerId: 'W-2' }), x], 'W-1', 'T-2'), false);
   assert.equal(busyElsewhere([task('T-2')], 'W-1', 'T-2'), false);
 });
+
+test('slots: a held task waits for neither a slot nor a limit, and is out of both lines (T-0400)', () => {
+  const held = task('H', { status: 'queued', queueReason: 'slot', held: true });
+  const old = task('O', { status: 'queued', queueReason: null, held: true });
+  assert.equal(waitsForSlot(held), false);
+  assert.equal(waitsForLimit(old), false);
+  assert.deepEqual(queueOrder([held, old, task('Q', { status: 'queued', queueReason: 'slot' })], 'slot').map((x) => x.id), ['Q']);
+  assert.deepEqual(queueOrder([held, old], 'limit'), []);
+});

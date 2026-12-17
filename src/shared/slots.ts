@@ -68,21 +68,21 @@ export function busyElsewhere(tasks: Pick<Task, 'status' | 'workerId' | 'id'>[],
   return tasks.some((t) => t.workerId === workerId && t.id !== taskId && (t.status === 'running' || t.status === 'waiting'));
 }
 
-/** Queued because every slot was taken, not because of a usage limit. */
-export function waitsForSlot(t: Pick<Task, 'status' | 'queueReason'>): boolean {
-  return t.status === 'queued' && t.queueReason === 'slot';
+/** Queued because every slot was taken, not because of a usage limit. A held task (T-0400) waits for the user only. */
+export function waitsForSlot(t: Pick<Task, 'status' | 'queueReason'> & Partial<Pick<Task, 'held'>>): boolean {
+  return t.status === 'queued' && t.queueReason === 'slot' && !t.held;
 }
 
 /** Queued until a usage limit resets. Tasks queued before slots existed have no reason and waited for a limit. */
-export function waitsForLimit(t: Pick<Task, 'status' | 'queueReason'>): boolean {
-  return t.status === 'queued' && t.queueReason !== 'slot';
+export function waitsForLimit(t: Pick<Task, 'status' | 'queueReason'> & Partial<Pick<Task, 'held'>>): boolean {
+  return t.status === 'queued' && t.queueReason !== 'slot' && !t.held;
 }
 
 /**
  * Queued tasks of one kind in the queue's order (shared/queue.ts byQueue): pinned first, then as the user put them,
  * then the longest waiting first.
  */
-export function queueOrder<T extends Pick<Task, 'id' | 'status' | 'queueReason' | 'updatedAt'> & Partial<Pick<Task, 'queuedSince' | 'queueRank' | 'queuePinned'>>>(tasks: T[], reason: 'slot' | 'limit'): T[] {
+export function queueOrder<T extends Pick<Task, 'id' | 'status' | 'queueReason' | 'updatedAt'> & Partial<Pick<Task, 'queuedSince' | 'queueRank' | 'queuePinned' | 'held'>>>(tasks: T[], reason: 'slot' | 'limit'): T[] {
   const pick = reason === 'slot' ? waitsForSlot : waitsForLimit;
   return tasks.filter(pick).sort(byQueue);
 }

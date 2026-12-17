@@ -223,3 +223,24 @@ test('queueLine: a task held by a merge or a usage limit has no place in line', 
 test('ordinal: English places in line', () => {
   assert.deepEqual([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 101, 111].map(ordinal), ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '23rd', '101st', '111th']);
 });
+
+test('queueWhy: a held task says manual start, with the merge it also waits for (T-0400)', () => {
+  const held = T('H', { status: 'queued', queueReason: null, held: true, workerId: null });
+  const after = T('A', { status: 'blocked', afterTaskId: 'D', held: true, workerId: null });
+  const dep = T('D', { status: 'pr_open', prUrl: 'https://github.com/o/r/pull/7', prState: 'OPEN' });
+  const tasks = [held, after, dep];
+  assert.deepEqual(queueLine(en, held, ctx(tasks)), { pos: null, text: 'manual start', cancelled: false });
+  assert.deepEqual(queueLine(en, after, ctx(tasks)), { pos: null, text: 'manual start · after D', cancelled: false });
+  assert.equal(queueLine(ko, held, ctx(tasks))!.text, '수동 시작');
+  const q = queueWhy(en, held, ctx(tasks))!;
+  assert.equal(q.why, 'Held · manual start');
+  assert.equal(q.starts, 'Start · or ask the Dispatcher');
+  assert.equal(queueWhy(en, after, ctx(tasks))!.starts, 'Start · and D merged');
+});
+
+test('queueWhy: a held task whose dependency can never come shows it as cancelled (T-0400)', () => {
+  const after = T('A', { status: 'blocked', afterTaskId: 'D', held: true, workerId: null });
+  const dep = T('D', { status: 'failed' });
+  assert.equal(queueLine(en, after, ctx([after, dep]))!.cancelled, true);
+  assert.equal(queueWhy(en, after, ctx([after, dep]))!.cancelled, true);
+});

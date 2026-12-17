@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { afterDependency, canRerun, parseRerunMode, rerunInput, branchPrDue, byQueue, dropBefore, parseQueueMove, cancelSet, cancelWhy, describeCancel, followersOf, hasOpenPr, isQueued, moveQueued, pickBranchPr, stampQueued, statusAfterCancel, stillToTake, type QueueMove } from '../src/shared/queue';
+import { afterDependency, canRerun, parseRerunMode, rerunInput, branchPrDue, byQueue, dropBefore, parseQueueMove, cancelSet, cancelWhy, describeCancel, followersOf, hasOpenPr, heldToStart, isHeld, isQueued, moveQueued, pickBranchPr, stampQueued, startHeldRefusal, statusAfterCancel, stillToTake, type QueueMove } from '../src/shared/queue';
 import { COMPARE_NOTE } from '../src/shared/compare';
 import type { Task } from '../src/shared/types';
 
@@ -273,4 +273,36 @@ test('queue: a task whose Worker was being set up still goes to it only while it
   assert.equal(stillToTake({ status: 'blocked', workerId: null }), true);
   assert.equal(stillToTake({ status: 'cancelled', workerId: null }), false);
   assert.equal(stillToTake({ status: 'queued', workerId: 'W-02' }), false);
+});
+
+test('queue: a held task is queued or blocked with held set; it is cancelled like any queued task (T-0400)', () => {
+  assert.equal(isHeld(task('T-1', { held: true })), true);
+  assert.equal(isHeld(task('T-1', { held: true, status: 'blocked' })), true);
+  assert.equal(isHeld(task('T-1', { held: true, status: 'running' })), false);
+  assert.equal(isHeld(task('T-1')), false);
+  const tasks = [task('T-1', { held: true }), task('T-2', { held: true, status: 'blocked', afterTaskId: 'T-9' }), task('T-3')];
+  assert.deepEqual(cancelSet(tasks, ['T-1']).picked.map((x) => x.id), ['T-1']);
+});
+
+test('queue: start picks the named held tasks or all of them, never one that is not held (T-0400)', () => {
+  const tasks = [task('T-1', { held: true }), task('T-2', { held: true, status: 'blocked' }), task('T-3'), task('T-4', { held: true, status: 'done' })];
+  assert.deepEqual(heldToStart(tasks, ['T-2', 'T-3', 'T-4']).map((x) => x.id), ['T-2']);
+  assert.deepEqual(heldToStart(tasks, 'all').map((x) => x.id), ['T-1', 'T-2']);
+  assert.deepEqual(heldToStart(tasks, ['T-9']), []);
+});
+
+test('queue: the Dispatcher releases held tasks in a turn of its own only on quoted user words (T-0400)', () => {
+  assert.equal(startHeldRefusal(false, undefined, true), null);
+  assert.equal(startHeldRefusal(true, 'start T-1 once T-0 merges', true), null);
+  assert.match(startHeldRefusal(true, undefined, false) ?? '', /^Not started: held tasks start only on the user's word/);
+  assert.match(startHeldRefusal(true, '  ', true) ?? '', /\(they are away\)/);
+});
+
+test('queue: a hold is for this wait only: a task leaving the queue loses it (T-0400)', () => {
+  const t = task('T-1', { status: 'pr_open', held: true, queuedSince: '2026-11-20T00:00:00Z' });
+  assert.equal(stampQueued([t]), true);
+  assert.equal(t.held, false);
+  const q = task('T-2', { held: true, updatedAt: '2026-11-20T00:00:00Z' });
+  stampQueued([q]);
+  assert.equal(q.held, true);
 });

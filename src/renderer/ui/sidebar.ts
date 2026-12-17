@@ -1,7 +1,7 @@
 // The left sidebar: what waits for the user, what runs, PRs in review, the queue and the history.
 import type { AppState, Task, Worker, AccountView } from '../../shared/types';
 import { drawnMismatch } from '../../shared/currentTask';
-import { isQueued } from '../../shared/queue';
+import { isHeld, isQueued } from '../../shared/queue';
 import { canStop } from '../../shared/canStop';
 import { doneMask, stepper, stepView } from '../../shared/steps';
 import { queueLine, queueWhy, queueWhyText } from '../../shared/queueWhy';
@@ -34,7 +34,7 @@ import { ms, scrollMotion, slideFrom, still } from './motion';
 import { queueCtx } from './workers';
 import { shownStalled } from '../../shared/stall';
 import { badgeText } from '../../shared/waiting';
-import { afterQueueDrawn } from './queue';
+import { afterQueueDrawn, startHeldButton } from './queue';
 import { skillTags } from './skills';
 import { botsRail, botsSideHtml } from './bots';
 import { OWN_HEAD, SIDE_GLYPH, SIDE_RAIL, railBadge, sectionAt, type SideSec } from '../../shared/sideRail';
@@ -153,7 +153,9 @@ export function renderSidebar() {
     const grip = `<span class="q-grip" aria-hidden="true">${sym('s-updown')}</span>`;
     const cls = line.pos === null ? ' held' : line.pos === 1 ? ' next' : '';
     const text = [x.repo ?? t('general'), pinned ? t('side.qPinned') : '', line.text].filter(Boolean).join(' · ');
-    const more = `<span class="row-acts"><button type="button" class="row-act" data-action="queue-menu" data-id="${esc(x.id)}" data-tip="${t('side.qMenu')}" aria-label="${esc(`${t('side.qMenu')}: ${x.title}`)}" aria-haspopup="menu">${sym('s-more')}</button></span>`;
+    // A held task (T-0400) carries its start button beside the menu.
+    const go = isHeld(x) ? startHeldButton(x, 'row-act') : '';
+    const more = `<span class="row-acts">${go}<button type="button" class="row-act" data-action="queue-menu" data-id="${esc(x.id)}" data-tip="${t('side.qMenu')}" aria-label="${esc(`${t('side.qMenu')}: ${x.title}`)}" aria-haspopup="menu">${sym('s-more')}</button></span>`;
     const tip = [x.workerId, why ? queueWhyText(why) : ''].filter(Boolean).join(' · ');
     // A task with no Worker yet (T-0146) opens its own waiting card.
     const open = x.workerId ? `data-action="open-worker" data-id="${esc(x.workerId)}"` : `data-action="open-queued" data-id="${esc(x.id)}"`;
@@ -179,7 +181,10 @@ export function renderSidebar() {
   // A dot per slot while they fit beside the heading; the words say the same, so the dots are decoration.
   const dots = s.settings.maxWorkers <= 6 ? `<span class="q-slots" aria-hidden="true">${'<i class="on"></i>'.repeat(used)}${'<i></i>'.repeat(s.settings.maxWorkers - used)}</span>` : '';
   const slots = `${dots}<span class="q-slots-t">${slotsText}</span>`;
-  const qTitle = `${t('side.queue')}${slots}${queued.length ? `<button class="h-act" data-action="queue-clear" data-tip="${t('side.clearQueueTip')}">${t('side.clearQueue')}</button>` : ''}`;
+  // Two or more held tasks: one button starts them all.
+  const nHeld = queued.filter(isHeld).length;
+  const startAll = nHeld > 1 ? `<button class="h-act h-icon" data-action="queue-start" data-id="*" data-tip="${esc(t('side.qStartAll'))}" aria-label="${esc(`${t('side.qStartAll')} (${nHeld})`)}">${sym('s-play')}</button>` : '';
+  const qTitle = `${t('side.queue')}${slots}${startAll}${queued.length ? `<button class="h-act" data-action="queue-clear" data-tip="${t('side.clearQueueTip')}">${t('side.clearQueue')}</button>` : ''}`;
   // A filter's row is selected while the Worker list it filters is on screen.
   const filterCls = (f: WorkerFilter, n: number) => `${n ? '' : ' zero'}${ui.view === 'worker' && !ui.wOpen && ui.wFilter === f ? ' sel' : ''}`;
   const misc = `<section class="side-sec"><h4 aria-level="3">${t('side.history')}</h4>

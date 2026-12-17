@@ -2,7 +2,7 @@
 import type { DiffView, LogPage, Task, Worker, WorkerLogItem } from '../../shared/types';
 import { type Key } from '../../shared/i18n';
 import { hasSpend, spendVars } from '../../shared/spend';
-import { cancelSet, followersOf, holdsWorktree, isQueued, statusAfterCancel, type CancelReport } from '../../shared/queue';
+import { cancelSet, followersOf, holdsWorktree, isHeld, isQueued, statusAfterCancel, type CancelReport } from '../../shared/queue';
 import { overlapLine } from '../../shared/overlap';
 import { queueLine, queueWhy, type QueueCtx } from '../../shared/queueWhy';
 import { leftKey, phaseKey, queueRows, type QueueRow } from '../../shared/mergeQueue';
@@ -569,10 +569,11 @@ export function waitingCardHtml(x: Task, owner: string | null, ctx = queueCtx())
     const links = [
       long ? `<button data-action="queue-prompt" data-id="${esc(x.id)}" aria-expanded="${open}">${t(open ? 'plan.hide' : 'plan.details')}<span aria-hidden="true">${open ? '▴' : '▾'}</span></button>` : '',
       dep?.workerId && dep.workerId !== owner ? `<button data-action="open-worker" data-id="${esc(dep.workerId)}">${t('q.openDep', { id: dep.id })}<span aria-hidden="true">→</span></button>` : '',
+      isHeld(x) ? `<button data-action="queue-start" data-id="${esc(x.id)}">${sym('s-play')}${t('side.qStart')}</button>` : '',
       `<button class="danger" data-action="task-cancel" data-id="${esc(x.id)}">${t('cancel.task')}</button>`,
     ].join('');
     const follow = followers.map((f) => `<button type="button" class="linkbtn" ${f.workerId ? `data-action="open-worker" data-id="${esc(f.workerId)}"` : `data-action="open-queued" data-id="${esc(f.id)}"`}>${esc(f.id)} ${esc(oneLine(f.title, 60))}</button>`).join('<br>');
-    return `<div class="ins-h"><b role="heading" aria-level="2">${t('q.title')}</b><span class="pill" data-tone="warning">${x.status === 'blocked' ? t('st.afterMerge') : queuedLabel(x)}</span></div>
+    return `<div class="ins-h"><b role="heading" aria-level="2">${t('q.title')}</b><span class="pill" data-tone="warning">${x.status === 'blocked' && !x.held ? t('st.afterMerge') : queuedLabel(x)}</span></div>
     <div class="group qcard">
       <div class="mini"><b>${esc(x.id)} ${esc(x.title)}</b><span>${esc([x.repo ?? t('general'), x.planFirst && !x.planApproved ? t('plan.badge') : '', x.readOnly ? t('report.badge') : ''].filter(Boolean).join(' · '))} · ${agoHtml(since, 'since', 'time', ` datetime="${esc(since)}" data-tip="${esc(hhmm(since))}"`)}</span></div>
       <dl class="plan-sum q-sum"><dt>${t('q.why')}</dt><dd>${esc(q.why)}</dd><dt>${t('q.starts')}</dt><dd${q.cancelled ? ' class="warn"' : ''}>${esc(q.starts)}</dd>${q.again ? `<dt></dt><dd>${esc(q.again)}</dd>` : ''}</dl>

@@ -235,6 +235,34 @@ flow('the queue moves with Alt+arrows, P, the row menu and a drag, and the free 
   assert.equal(done.tasks.some((x) => x.queueRank != null || x.queuePinned), false);
 });
 
+flow('held tasks wait for the user: a row button, the row menu and Start all held start them (T-0400)', {}, async (app) => {
+  await app.say(['A', 'B', 'C', 'D'].map((x) => `@fake task - hold=1 Held ${x}\n@@fake result ${x}.`).join('\n'));
+  let s = await app.until("return (await window.ide.call('state')).tasks.length === 4 && (await window.ide.call('state'));", 'four tasks');
+  assert.deepEqual(s.tasks.map((x) => [x.status, x.held, x.workerId]), s.tasks.map(() => ['queued', true, null]));
+  assert.equal(s.workers.length, 0);
+  const id = (title) => task(s, title).id;
+  const row = (title) => `#side .q-row[data-id="${id(title)}"]`;
+  // Each row says how it starts and carries its start button; the heading starts them all.
+  await app.until(`(document.querySelector('${row('Held A')}')?.innerText ?? '').includes('manual start')`, 'a held row');
+  assert.equal(await app.evaluate(`document.querySelectorAll('#side .q-row [data-action="queue-start"]').length`), 4);
+  assert.equal(await app.evaluate(`document.querySelector('${row('Held A')} [data-action="queue-start"]').getAttribute('aria-label')`), 'Start: Held A');
+  assert.ok(await app.evaluate(`!!document.querySelector('#side h4 [data-action="queue-start"][data-id="*"]')`));
+  // The row menu starts one.
+  await app.click(`${row('Held C')} [data-action="queue-menu"]`);
+  await app.until("!document.querySelector('#ctxmenu').hidden && !!document.querySelector('#ctxmenu [data-action=\"queue-start\"]')", 'the queue menu with Start');
+  await app.click('#ctxmenu [data-action="queue-start"]');
+  await app.until(`window.ide.call('state').then((s) => s.tasks.find((x) => x.id === '${id('Held C')}').status === 'done')`, 'C started and done');
+  // Its row button starts another.
+  await app.click(`${row('Held A')} [data-action="queue-start"]`);
+  await app.until(`window.ide.call('state').then((s) => s.tasks.find((x) => x.id === '${id('Held A')}').status === 'done')`, 'A started and done');
+  s = await app.state();
+  assert.deepEqual([task(s, 'Held B').held, task(s, 'Held D').held], [true, true]);
+  // Start all held starts the rest.
+  await app.click('#side h4 [data-action="queue-start"][data-id="*"]');
+  await app.until("window.ide.call('state').then((s) => s.tasks.every((x) => x.status === 'done' && !x.held))", 'every task done');
+  await app.until(`!document.querySelector('#side [data-action="queue-start"]')`, 'no start button left');
+});
+
 flow('a result runs again at the back of the queue, Undo takes it out, and edit or duplicate puts it in the composer', { settings: { maxWorkers: 1 } }, async (app) => {
   await app.say('@fake task - First\n@@fake result One.');
   await app.until("!!document.querySelector('#chat-ins .res[data-ctx=\"result\"]')", 'the result of First');

@@ -773,3 +773,69 @@ test('compare_task gives both attempts the bot of the turn, as create_task does 
     bots.remove(bot.id);
   }
 });
+
+test('create_task with hold: the task waits held, with no Worker and no slot, until start_task (T-0400)', async () => {
+  loadSettings().maxWorkers = 3;
+  const r = await callTool('create_task', { title: 'Later', prompt: 'Do it.', kind: 'other', hold: true });
+  assert.equal(r.error, false);
+  assert.match(r.text, /It is held: nothing starts it until the user starts it/);
+  const x = store.data.tasks.at(-1)!;
+  assert.deepEqual([x.status, x.held, x.workerId, store.data.workers.length], ['queued', true, null, 0]);
+  assert.match(events().at(-1) ?? '', /on hold; it starts when you start it/);
+  // Nothing the scheduler runs starts it.
+  workers.fillSlots();
+  workers.retryQueued();
+  assert.deepEqual([x.status, x.workerId], ['queued', null]);
+  const go = await callTool('start_task', { task_id: x.id });
+  assert.equal(go.error, false);
+  assert.equal(x.held, false);
+  await settled();
+  assert.equal(x.status, 'running');
+  assert.ok(x.workerId);
+});
+
+test('create_task refuses hold with worker_id or new_worker; start_task refuses a task that is not held (T-0400)', async () => {
+  await assert.rejects(createTask({ title: 'Held', prompt: 'Do it.', kind: 'other', hold: true, new_worker: true }), /hold cannot be combined with worker_id or new_worker/);
+  assert.equal(store.data.tasks.length, 0);
+  assert.deepEqual(await callTool('start_task', {}), { text: 'Name a held task in task_id, or pass all: true.', error: true });
+  assert.deepEqual(await callTool('start_task', { all: true }), { text: 'No task is held.', error: true });
+  assert.deepEqual(await callTool('start_task', { task_id: 'T-404' }), { text: 'No such task: T-404', error: true });
+});
+
+test('in a turn the user did not start, start_task needs the user\'s words; with them it releases (T-0400)', async () => {
+  const { task: x } = await createTask({ title: 'Later', prompt: 'Do it.', kind: 'other', hold: true });
+  (dispatcher as unknown as { auto: boolean }).auto = true;
+  try {
+    const no = await callTool('start_task', { task_id: x.id });
+    assert.equal(no.error, true);
+    assert.match(no.text, /^Not started: held tasks start only on the user's word/);
+    assert.equal(x.held, true);
+    const yes = await callTool('start_task', { all: true, user_said: 'start it after lunch' });
+    assert.equal(yes.error, false);
+    assert.equal(x.held, false);
+  } finally {
+    (dispatcher as unknown as { auto: boolean }).auto = false;
+  }
+});
+
+test('held with after_task_id: the merge leaves it held; the release then starts it, and the other order works too (T-0400)', async () => {
+  loadSettings().maxWorkers = 3;
+  const at = new Date().toISOString();
+  const dep = (id: string): Task => ({ id, title: id, prompt: '', kind: 'other', repo: null, workerId: null, status: 'pr_open', branch: null, prUrl: `https://github.com/o/r/pull/${id.slice(2)}`, prState: 'OPEN', summary: null, files: [], createdAt: at, updatedAt: at, finishedAt: at, reviewSyncedAt: null, seenCommentIds: [] });
+  store.data.tasks.push(dep('T-91'), dep('T-92'));
+  const { task: a } = await createTask({ title: 'Merge first', prompt: 'Do it.', kind: 'other', hold: true, after_task_id: 'T-91' });
+  const { task: b } = await createTask({ title: 'Release first', prompt: 'Do it.', kind: 'other', hold: true, after_task_id: 'T-92' });
+  assert.deepEqual([a.status, a.held, b.status, b.held], ['blocked', true, 'blocked', true]);
+  // Merge first: still held, now queued.
+  store.task('T-91')!.prState = 'MERGED';
+  workers.onPrSettled(store.task('T-91')!, true);
+  assert.deepEqual([a.status, a.held, a.workerId], ['queued', true, null]);
+  // Release first: still blocked until the merge.
+  workers.startHeld([b.id], 'user');
+  assert.deepEqual([b.status, b.held], ['blocked', false]);
+  workers.startHeld([a.id], 'user');
+  store.task('T-92')!.prState = 'MERGED';
+  workers.onPrSettled(store.task('T-92')!, true);
+  await settled();
+  assert.deepEqual([a.status, b.status], ['running', 'running']);
+});

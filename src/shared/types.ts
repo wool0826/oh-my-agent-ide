@@ -175,6 +175,11 @@ export interface Task {
   queueRank?: number | null;
   /** Pinned by the user: it starts before every task not pinned (shared/queue.ts). Cleared when it leaves the queue. */
   queuePinned?: boolean;
+  /**
+   * Held for the user's go (T-0400): it waits in the queue, takes no slot and nothing starts it until the user (or the
+   * Dispatcher on their word) releases it. With afterTaskId it also waits for that merge. Cleared when it leaves the queue.
+   */
+  held?: boolean;
   /** The steps its Worker planned and which are done (shared/steps.ts). Unset or null: the Worker gave none. */
   steps?: TaskStep[] | null;
   /** When the task began waiting for an answer, and whether it has since given its slot back (shared/slots.ts). */
