@@ -6,7 +6,7 @@ import { EVENT_CHOICES, SCHEDULE_CHOICES, isEventKind, type TriggerChoice } from
 import { askLine } from '../../shared/workerState';
 import type { Bot, BotPermission, BotTemplateId, ModelList, Task } from '../../shared/types';
 import type { Key } from '../../shared/i18n';
-import { $, agoHtml, call, patchInto, esc, ic, keepFocus, locale, modelLabel, prNum, S, sym, t, taskLabel, toast, tryCall, ui, agoText, switchHtml, errLine, iconButton, ddTrigger } from './core';
+import { $, agoHtml, call, patchInto, esc, ic, keepFocus, locale, modelLabel, prNum, S, sym, t, taskLabel, toast, tryCall, ui, switchHtml, errLine, iconButton, ddTrigger } from './core';
 import { armSure, settleSure } from './sure';
 import { autoChip, runWords, triggerLabel, TRIG_ICON } from './chat';
 import { closePop, openPop, placePop, pop, type Opt } from './controls';
