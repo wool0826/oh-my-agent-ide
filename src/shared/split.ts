@@ -2,7 +2,7 @@
 // the tests share it. The selected pane is the Worker on screen (Screen.wSel and wTab); `pair` is the other one.
 import { DRAWER_BELOW } from './panelWidth';
 
-export type WTab = 'chat' | 'changes' | 'summary';
+export type WTab = 'chat' | 'changes';
 
 /** The pane that is not selected: its Worker, its tab, and whether it sits on the left. */
 export interface Pair { id: string; tab: WTab; left: boolean }
@@ -18,7 +18,8 @@ export function panesFit(winW: number) {
   return winW >= PANES_MIN;
 }
 
-const TABS: readonly WTab[] = ['chat', 'changes', 'summary'];
+/** A tab saved by an older version (its Summary, removed in T-0437) opens on the chat. */
+const TABS: readonly WTab[] = ['chat', 'changes'];
 
 /** The other pane becomes the selected one, each Worker staying on its side (F6, a click in it). */
 export function swapPanes(p: Panes): Panes {

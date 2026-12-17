@@ -66,12 +66,10 @@ flow('every PR of a task is a chip with where it stands, open first, the open on
   await app.until("!!document.querySelector('#chat-thread .attach .rsec-prs .pru .prchip[data-href$=\"/1\"] + .prst .prmerge')", 'Merge beside the open one');
   assert.equal(await app.evaluate("document.querySelectorAll('#chat-thread .attach .rsec-prs .prmerge').length"), 1, 'none on the PRs no task opened');
   assert.equal(await app.evaluate("document.querySelector('#chat-thread .attach .rsec-links .zl').textContent"), 'Links 1');
-  // The Worker's Tasks list names them on the task's line, in the same order (T-0287); the chips are in its Summary.
+  // The Worker's Tasks list names them on the task's line, in the same order (T-0287).
   const wid = (await app.state()).tasks[0].workerId;
   await app.click(`#side [data-action="open-worker"][data-id="${wid}"]`);
   await app.until(`[...document.querySelectorAll('#wk-ins .ins-tasks .tli small a[data-href*="/pull/"]')].map((a) => a.textContent).join('|') === '#1|#2|#3'`, 'the three PRs on the task line of the Tasks list');
-  await app.click('#wk-ins .ins-tasks .tli');
-  await app.until(`${chips('#ws-sum .sum-task .rsec-prs')} === '1 Open|2 Merged|3 Closed'`, 'the same chips in the Summary the row opens');
 });
 
 flow('Merge in a thread scrolled up asks in place, and once confirmed never reads "Merge" again', { repos: ['demo'] }, async (app) => {

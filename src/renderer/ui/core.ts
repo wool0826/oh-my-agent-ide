@@ -22,7 +22,6 @@ import { diffCodeBody, diffCodeHead } from './chatDiff';
 import { isDiffLang } from '../../shared/diffText';
 import { type DiffNote } from '../../shared/diffComment';
 import { type Issue } from '../../shared/issues';
-import { type PermFilter } from '../../shared/retro';
 import { parseReply, replyExcerpt, withReply, type Reply } from '../../shared/reply';
 import { SIDE_WHO } from '../../shared/side';
 import { slotsUsed, waitsForSlot } from '../../shared/slots';
@@ -228,12 +227,7 @@ export const ui = {
   accKind: 'token' as 'token' | 'login' | 'chatgpt',
   /** Open status groups and rows in Settings: a group's id, or `group:row` (ui/status.ts). */
   statusOpen: new Set<string>(),
-  wTab: 'chat' as 'chat' | 'changes' | 'summary',
-  /** The Summary tab shows the open Worker's tasks or the last seven days of every Worker's, and which permission decisions. */
-  sumScope: 'worker' as 'worker' | 'week',
-  /** The task whose detail a Worker's Summary shows, by Worker; the first one listed until one is picked (shared/taskList.ts). */
-  sumTask: new Map<string, string>(),
-  permFilter: 'all' as PermFilter,
+  wTab: 'chat' as 'chat' | 'changes',
   diffs: new Map<string, DiffView | 'loading' | null>(),
   /** Files folded or opened by hand ("wid:path" → open); the rest are open until marked seen (item 10A). */
   diffFold: new Map<string, boolean>(),

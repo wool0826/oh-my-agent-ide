@@ -1,5 +1,5 @@
 // How a Worker's result is laid out (T-0221, option A of item 2 in T-0215): one card in five zones, the same order
-// on the chat card, the inbox row, the Worker's summary and a failed task's card.
+// on the chat card, the inbox row and a failed task's card.
 import type { ReportLink } from './linkify';
 
 /** The zones top to bottom: what and how it went, the report, its files, its PRs, its other links, its buttons and cost. */

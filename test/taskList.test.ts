@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { groupTasks, pickedTask, taskGlyph, taskGroup } from '../src/shared/taskList';
+import { groupTasks, taskGlyph, taskGroup, taskMinutes } from '../src/shared/taskList';
 import type { TaskStatus } from '../src/shared/types';
 
 const mk = (id: string, status: TaskStatus) => ({ id, status });
@@ -25,11 +25,10 @@ test('taskList: groups come open, stopped, done, newest first, without empty one
   assert.deepEqual(groupTasks([]), []);
 });
 
-test('taskList: the picked task is shown while the Worker has it, else the first one listed', () => {
-  const tasks = [mk('T-1', 'done'), mk('T-2', 'running'), mk('T-3', 'done')];
-  assert.equal(pickedTask(tasks, 'T-1')?.id, 'T-1');
-  assert.equal(pickedTask(tasks, 'T-9')?.id, 'T-2');
-  assert.equal(pickedTask(tasks, null)?.id, 'T-2');
-  assert.equal(pickedTask([mk('T-1', 'done'), mk('T-3', 'done')], undefined)?.id, 'T-3');
-  assert.equal(pickedTask([], 'T-1'), null);
+test('taskList: a task took from its start to its finish, or to now while it runs', () => {
+  const now = Date.parse('2026-11-22T01:00:00Z');
+  assert.equal(taskMinutes({ startedAt: '2026-11-22T00:00:00Z', finishedAt: '2026-11-22T00:12:20Z', status: 'done' }, now), 12);
+  assert.equal(taskMinutes({ startedAt: '2026-11-22T00:30:00Z', finishedAt: null, status: 'running' }, now), 30);
+  assert.equal(taskMinutes({ startedAt: null, finishedAt: null, status: 'queued' }, now), null);
+  assert.equal(taskMinutes({ startedAt: '2026-11-22T00:30:00Z', finishedAt: null, status: 'cancelled' }, now), null);
 });

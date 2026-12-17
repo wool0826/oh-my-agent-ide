@@ -13,7 +13,7 @@ export interface Screen {
   /** Selected Worker (inspector), and whether its conversation is open. */
   wSel: string | null;
   wOpen: boolean;
-  wTab: 'chat' | 'changes' | 'summary';
+  wTab: 'chat' | 'changes';
   repoSel: string | null;
   memSel: string | null;
   wFilter: WorkerFilter | null;
@@ -30,7 +30,8 @@ export function sameScreen(a: Screen, b: Screen) {
     && a.pair?.id === b.pair?.id && a.pair?.tab === b.pair?.tab && a.pair?.left === b.pair?.left;
 }
 
-const TABS: readonly Screen['wTab'][] = ['chat', 'changes', 'summary'];
+/** A tab saved by an older version (the Worker's Summary, removed in T-0437) opens on the chat. */
+const TABS: readonly Screen['wTab'][] = ['chat', 'changes'];
 const str = (v: unknown) => (typeof v === 'string' && v ? v : null);
 
 /**

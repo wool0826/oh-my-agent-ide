@@ -9,7 +9,7 @@ import { $, call, esc, isMac, lang, modelLabel, S, setThread, t, toast, ui, work
 import { jumpAfterDraw } from './jump';
 import { go, screen, show } from './history';
 import { openSplitHtml } from './openWith';
-import { logPieces, renderDiff, renderSession, renderSummary, wTabLabel, wTabsOf } from './workers';
+import { logPieces, renderDiff, renderSession, wTabLabel, wTabsOf } from './workers';
 
 /** "Open beside" as the menus and the key list show it. */
 export const besideKey = () => (isMac ? '⌘ \\' : 'Ctrl \\');
@@ -36,8 +36,8 @@ function apply(p: Panes, navigate: boolean) {
   show({ ...from, ...next }, from);
 }
 
-/** The pane's body for a tab: its conversation, its changes or its summary. */
-const bodyOf = (pane: 'ws' | 'wp', tab: WTab) => $(`#${pane}-${tab === 'chat' ? 'thread' : tab === 'changes' ? 'diff' : 'sum'}`);
+/** The pane's body for a tab: its conversation or its changes. */
+const bodyOf = (pane: 'ws' | 'wp', tab: WTab) => $(`#${pane}-${tab === 'chat' ? 'thread' : 'diff'}`);
 /** Where a body is scrolled: a conversation from its end, the others from the top. */
 function placeOf(el: HTMLElement, tab: WTab) {
   return tab === 'chat' ? el.scrollHeight - el.scrollTop : el.scrollTop;
@@ -131,11 +131,9 @@ const loadOf = (x: unknown) => {
   return String(loads.get(x));
 };
 
-/** What the other pane's Changes or Summary is drawn from: when it changes, the pane is drawn again. */
-function dataKey(w: Worker, tab: WTab) {
-  if (tab === 'changes') return `${lang()}:${ui.diffLayout}:${loadOf(ui.diffs.get(w.id))}:${ui.diffNotes.get(w.id)?.length ?? 0}`;
-  const tasks = ui.sumScope === 'week' ? S?.tasks ?? [] : w.taskIds.map((id) => S?.tasks.find((x) => x.id === id));
-  return `${lang()}:${ui.sumScope}:${w.status}:${tasks.length}:${tasks.map((x) => x?.updatedAt ?? '').join(',')}`;
+/** What the other pane's Changes are drawn from: when it changes, the pane is drawn again. */
+function dataKey(w: Worker) {
+  return `${lang()}:${ui.diffLayout}:${loadOf(ui.diffs.get(w.id))}:${ui.diffNotes.get(w.id)?.length ?? 0}`;
 }
 
 function headHtml(w: Worker, tab: WTab) {
@@ -163,7 +161,7 @@ export function renderPair(force = false) {
   const tab = ui.pair.tab;
   const head = headHtml(w, tab);
   if (head !== drawn.head) { $('#wp-head').innerHTML = head; drawn.head = head; }
-  for (const v of ['chat', 'changes', 'summary'] as const) bodyOf('wp', v).hidden = v !== tab;
+  for (const v of ['chat', 'changes'] as const) bodyOf('wp', v).hidden = v !== tab;
   const body = bodyOf('wp', tab);
   const at = `${w.id}:${tab}`;
   if (tab === 'chat') {
@@ -180,9 +178,9 @@ export function renderPair(force = false) {
       drawn.log = key;
     }
   } else {
-    const data = dataKey(w, tab);
+    const data = dataKey(w);
     if (force || drawn.body !== at || drawn.data !== data) {
-      if (tab === 'changes') renderDiff(w, body); else renderSummary(w, body);
+      renderDiff(w, body);
       noTabStops(body);
       drawn.data = data;
     }

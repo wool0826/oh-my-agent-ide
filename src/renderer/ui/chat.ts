@@ -5,7 +5,7 @@ import type { AutoAnswer, ChatItem, Decision, DecisionRef, MemorySuggestion, Pla
 import { entryShown } from '../../shared/memoryEdit';
 import { ALLOW, ALLOW_TASK, DENY } from '../../shared/types';
 import { stepView } from '../../shared/steps';
-import { taskMinutes } from '../../shared/workerSummary';
+import { taskMinutes } from '../../shared/taskList';
 import { askLine, lastFailed, plainStatus, stepText } from '../../shared/workerState';
 import { dayWord, keepPick } from '../../shared/insPanes';
 import { skillTags } from './skills';
@@ -138,12 +138,12 @@ export function prChip(p: TaskPr<Task>) {
 }
 
 /**
- * What a result carries, drawn the same on its chat card, its inbox row and the Worker's summary (decision 232): its
- * files (screenshots as before/after pairs with switches, the others as chips), its links (its PR, then the URLs its
- * report named, one to a line) and its cost. `own` is the links a card's own report named (T-0263); without it (the
- * Worker's summary, an older card) the task's, added up over its turns. `key` names the place, so its switches are its own.
+ * What a result carries, drawn the same on its chat card and its inbox row (decision 232): its files (screenshots as
+ * before/after pairs with switches, the others as chips), its links (its PR, then the URLs its report named, one to a
+ * line) and its cost. `own` is the links a card's own report named (T-0263); without it (an older card) the task's,
+ * added up over its turns. `key` names the place, so its switches are its own.
  */
-export function resultParts(x: Task | null, own: readonly string[] | null | undefined, key: string) {
+function resultParts(x: Task | null, own: readonly string[] | null | undefined, key: string) {
   const { html: shots, rest } = shotsOf(x?.files ?? [], key);
   const urls = cardLinks(own, x?.links, x?.prUrl);
   // Every PR of the task is a chip in its own zone, the links zone keeps the rest (item 2A of T-0261).
