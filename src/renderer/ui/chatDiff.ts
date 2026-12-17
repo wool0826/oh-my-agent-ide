@@ -82,7 +82,7 @@ function stackInner(key: string, path: string) {
   const all = every.has(cardId(key, path));
   const list = all ? files : files.slice(0, DIFF_LIMITS.cardFiles);
   const more = files.length - list.length;
-  const moreRow = more ? `<div class="df dmore"><div class="df-big">${sym('s-doc')}<span>${esc(t('cdiff.more', { n: more }))}</span><button type="button" class="btn" data-action="cdiff-all" ${at(key, path)}>${t('diff.expand')}</button></div></div>` : '';
+  const moreRow = more ? `<div class="df dmore"><div class="df-big">${sym('s-doc')}<span>${esc(t('cdiff.more', { n: more }))}</span><button type="button" class="btn btn-icon" data-action="cdiff-all" ${at(key, path)} aria-label="${esc(t('diff.expand'))}" data-tip="${esc(t('diff.expand'))}">${sym('s-chev')}</button></div></div>` : '';
   return `<div class="dfs">${list.map((f, i) => fileHtml(key, path, f, i)).join('')}${moreRow}</div>`;
 }
 

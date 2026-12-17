@@ -74,7 +74,7 @@ export function readRows(lines: DiffLine[], path: string) {
 
 /** A file that is drawn only when asked: its size and the button that draws it. */
 export const bigHtml = (bytes: number, attrs: string) =>
-  `<div class="df-b"><div class="df-big">${sym('s-doc')}<span>${esc(t('diff.big', { size: sizeText(bytes) }))}</span><button type="button" class="btn" ${attrs}>${t('diff.expand')}</button></div></div>`;
+  `<div class="df-b"><div class="df-big">${sym('s-doc')}<span>${esc(t('diff.big', { size: sizeText(bytes) }))}</span><button type="button" class="btn btn-icon" ${attrs} aria-label="${esc(t('diff.expand'))}" data-tip="${esc(t('diff.expand'))}">${sym('s-chev')}</button></div></div>`;
 
 export const binaryHtml = () => `<div class="df-b"><div class="df-big">${sym('s-doc')}<span>${t('diff.binary')}</span></div></div>`;
 

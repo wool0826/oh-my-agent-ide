@@ -147,7 +147,7 @@ function headHtml(r: TermRun) {
     : r.stopped ? `<span class="pill">${t('shell.stopped')}</span>`
     : `<span class="pill" data-tone="${r.code === 0 ? 'success' : 'danger'}">${t('shell.exit', { n: r.code ?? '?' })}</span>`;
   const time = r.running ? `<time data-start="${esc(r.startedAt)}">${shellClock(Date.now() - Date.parse(r.startedAt))}</time>` : `<time>${shellTook(r.ms)}</time>`;
-  const stop = r.running ? `<button type="button" class="btn btn-sm tm-stop" data-action="tm-stop" data-id="${esc(r.id)}" aria-label="${esc(t('shell.stopAria', { cmd: r.cmd }))}">${t('shell.stop')}</button>` : '';
+  const stop = r.running ? `<button type="button" class="btn btn-icon btn-sm tm-stop" data-action="tm-stop" data-id="${esc(r.id)}" aria-label="${esc(t('shell.stopAria', { cmd: r.cmd }))}" data-tip="${esc(t('shell.stop'))}">${sym('s-stop16')}</button>` : '';
   return `<span class="tm-ps" aria-hidden="true">$</span><code>${esc(r.cmd)}</code><span class="tm-in">${esc(where)}</span>${pill}${time}${stop}`;
 }
 
