@@ -204,11 +204,11 @@ flow('a state update that changes nothing in a panel leaves the panel as it is',
   // eslint-disable-next-line no-restricted-syntax -- checks that nothing is drawn again: a while for a draw that must not come.
   await app.evaluate("await window.ide.call('preflight:run'); await new Promise((r) => setTimeout(r, 500)); return 1;");
   assert.deepEqual(await app.evaluate(kept), [true, true]);
-  // Something new for both: they are drawn again.
+  // Something new for both: it is patched in, and the elements around it stay (T-0395).
   await app.say('@fake task - One more\n@@fake result Done too.');
   await app.until("document.querySelectorAll('#chat-ins .res').length === 2", 'the second result card');
-  assert.deepEqual(await app.evaluate(kept), [false, false]);
-  // After the user does something, the next draw is a real one even with the same HTML.
+  assert.deepEqual(await app.evaluate(kept), [true, true]);
+  // After the user does something, the next draw puts back what was changed by hand, even with the same HTML.
   await app.evaluate(mark);
   // eslint-disable-next-line no-restricted-syntax -- checks that a draw is not skipped: a while for any draw to land, as there is no event for "none came".
   await app.evaluate("document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', bubbles: true })); await window.ide.call('preflight:run'); await new Promise((r) => setTimeout(r, 500)); return 1;");
@@ -235,8 +235,9 @@ flow('a Korean syllable being composed in a sidebar field is not split when the 
   await app.cdp('Input.imeSetComposition', { text: '한', selectionStart: 1, selectionEnd: 1 });
   await app.cdp('Input.insertText', { text: '한' });
   assert.equal(await app.evaluate("document.getElementById('memo-new').value"), '한');
-  // The draw that waited for the syllable happens once it is done, and the text stays.
-  await app.until("document.getElementById('memo-new') !== window.__field", 'the held draw');
+  // The draw that waited for the syllable happens once it is done: it patches the panel, so the field is the same
+  // element (its undo history with it) and the text stays (T-0395).
+  await app.until("document.getElementById('memo-new') === window.__field && window.__field.isConnected", 'the held draw');
   assert.equal(await app.evaluate("document.getElementById('memo-new').value"), '한');
   assert.equal(await app.evaluate("document.activeElement?.id"), 'memo-new');
 });

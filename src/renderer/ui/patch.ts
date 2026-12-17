@@ -17,9 +17,9 @@ const attrsOf = (el: Element) => {
   return r;
 };
 
-/** The key a drawn element gives itself among its siblings: data-key, its id, or the item and action it is for. */
+/** The key a drawn element gives itself among its siblings: data-key, a thread message's data-msg, its id, or the item and action it is for. */
 function keyOf(el: Element): string | null {
-  const k = el.getAttribute('data-key') ?? el.id;
+  const k = el.getAttribute('data-key') ?? el.getAttribute('data-msg') ?? el.id;
   if (k) return k;
   const id = el.getAttribute('data-id');
   return id === null ? null : `${id}|${el.getAttribute('data-action') ?? ''}`;
@@ -115,7 +115,8 @@ function patchNode(live: ChildNode, want: ChildNode, acted: boolean) {
   if (ch.add.length) live.classList.add(...ch.add);
   for (const c of ch.drop) dropClass(live, c);
   // A one-shot motion asked for again plays again.
-  for (const c of want.classList) if (isOneShot(c) && !(base?.class ?? '').split(' ').includes(c) && !ch.add.includes(c)) replay(live, c);
+  // Only over a known last draw: an element never drawn by a patch already shows its motion's start.
+  if (base) for (const c of want.classList) if (isOneShot(c) && !(base.class ?? '').split(' ').includes(c) && !ch.add.includes(c)) replay(live, c);
   formState(live, ch.set, ch.remove);
   drawnHtml.set(live, html);
   drawnAttrs.set(live, next);
@@ -139,11 +140,12 @@ function formState(el: Element, set: [string, string][], removed: string[]) {
 
 /** Takes a class off; a one-shot motion's class waits for its motion to end, so the motion plays out. */
 function dropClass(el: Element, c: string) {
-  if (isOneShot(c) && el.getAnimations({ subtree: true }).some((a) => a.playState === 'running')) {
-    el.addEventListener('animationend', () => { if (drawnAttrs.get(el)?.class?.split(' ').includes(c) !== true) el.classList.remove(c); }, { once: true });
-    return;
-  }
-  el.classList.remove(c);
+  const running = isOneShot(c) ? el.getAnimations({ subtree: true }).filter((a) => a.playState === 'running') : [];
+  if (!running.length) { el.classList.remove(c); return; }
+  // When every motion it started is over, ended or cancelled (an element hidden on the way), unless a draw asked for it again.
+  void Promise.allSettled(running.map((a) => a.finished)).then(() => {
+    if (drawnAttrs.get(el)?.class?.split(' ').includes(c) !== true) el.classList.remove(c);
+  });
 }
 
 function replay(el: Element, c: string) {

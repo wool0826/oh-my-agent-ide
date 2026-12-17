@@ -30,7 +30,7 @@ import { linkUrl, linkify, reportLinks, shortUrls } from '../../shared/linkify';
 import { openPop } from './controls';
 import { layerClose, layerOpen } from './layer';
 import { sentFiles, shotsOf } from './shotview';
-import { $, acctLabel, agoHtml, patchInto, revealView, base, call, errText, esc, finishedToday, hhmm, holdTop, ic, ide, inline, k, keepInputs, keepScroll, lang, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, threadView, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask } from './core';
+import { $, acctLabel, agoHtml, patchInto, revealView, scrollQuietly, base, call, errText, esc, finishedToday, hhmm, holdTop, ic, ide, inline, k, keepInputs, keepScroll, lang, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, threadView, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask } from './core';
 import { closeTab } from './xterm';
 import { go } from './history';
 import { dlgHead, tile } from './popup';
@@ -109,8 +109,6 @@ function mergeQueueHtml() {
 export function renderWorkerList() {
   const s = S!;
   const root = $('#wk-list');
-  // Under an open session the list is hidden: it is drawn when it shows again, so its scroll offset is not lost (F15).
-  if (ui.wOpen && worker(ui.wSel)) return;
   const f = ui.wFilter;
   const shown = filterWorkers(s.workers, f);
   const active = shown.filter((w) => w.status !== 'archived');
@@ -268,11 +266,26 @@ export function wTabLabel(v: 'chat' | 'changes' | 'summary', short: boolean) {
   return t(v === 'chat' ? 'ws.tabChat' : v === 'changes' ? (short ? 'ws.tabChangesShort' : 'ws.tabChanges') : 'ws.tabSummary');
 }
 
+/** Where the Worker list was scrolled when a session covered it: a hidden element forgets its offsets. */
+let listAt: { top: number; inner: Map<string, number> } | null = null;
+/** Hides the list under an open session and shows it again where it was (F15 of T-0384). */
+function showList(on: boolean) {
+  const el = $('#wk-list');
+  if (el.hidden === !on) return;
+  const inner = () => el.querySelectorAll<HTMLElement>('[data-scroll]');
+  if (!on) listAt = { top: el.scrollTop, inner: new Map([...inner()].map((x) => [x.dataset.scroll!, x.scrollTop])) };
+  el.hidden = !on;
+  if (!on || !listAt) return;
+  scrollQuietly(el, listAt.top);
+  for (const x of inner()) { const v = listAt.inner.get(x.dataset.scroll!); if (v !== undefined) scrollQuietly(x, v); }
+  listAt = null;
+}
+
 /** `older`: a page of the conversation went in above, so the reader's place is kept from the end. */
 export function renderSession(force = false, older = false) {
   const w = worker(ui.wSel);
   renderReply('ws');
-  $('#wk-list').hidden = ui.wOpen && !!w;
+  showList(!(ui.wOpen && w));
   revealView($('#wk-session'), !!(ui.wOpen && w));
   if (!ui.wOpen || !w) return;
   const x = workerTask(w);

@@ -1025,7 +1025,10 @@ export const ACTS = ['click', 'keydown', 'input', 'change', 'drop', 'contextmenu
  * back to its HTML next time. Without `at`, every piece is.
  */
 function touch(th: Element, at?: Node) {
-  for (const p of drawn.get(th as HTMLElement) ?? []) if (!at || p.nodes.some((n) => n.contains(at))) p.touched = true;
+  const pieces = drawn.get(th as HTMLElement) ?? [];
+  const hit = at ? pieces.filter((p) => p.nodes.some((n) => n.contains(at))) : [];
+  // Outside every piece (the jump button, the thread itself): any of them may have been changed.
+  for (const p of hit.length ? hit : pieces) p.touched = true;
 }
 
 /**
