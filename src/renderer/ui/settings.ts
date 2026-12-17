@@ -21,7 +21,7 @@ import { fitAll } from './fit';
 import { stripAll } from './strip';
 import { FONT_SIZE_MAX, FONT_SIZE_MIN, clampFontSize, fontStack, normalizeFontFamily } from '../../shared/font';
 import { closePop, installedFonts, markFont, menuKeys, openPop, Opt, pop, stepNum, whenPopClosed } from './controls';
-import { $, applyStaticText, call, cap1, esc, holdWhileComposing, ide, isMac, meterLevel, markBad, modelLabel, Pane, pct, S, scrollQuietly, setCustomCache, shortPath, swapIn, sym, t, toast, ui, when, switchHtml, ddTrigger } from './core';
+import { $, applyStaticText, call, cap1, esc, holdWhileComposing, ide, isMac, meterLevel, markBad, modelLabel, Pane, pct, S, scrollQuietly, setCustomCache, shortPath, swapIn, sym, t, toast, ui, when, switchHtml, ddTrigger, iconButton } from './core';
 import { patchElement } from './patch';
 import { renderMemSync } from './memory';
 import { loadPreflight, preflightRows } from './repos';
@@ -397,8 +397,7 @@ export function settingsHtml() {
     ? `<div class="srow${cls ? ` ${cls}` : ''}" role="group" aria-labelledby="${forId}-l"><span class="lbl" id="${forId}-l">${label}</span>${named(forId, control)}</div>`
     : `<div class="srow${cls ? ` ${cls}` : ''}"><label class="lbl" for="${forId}">${label}</label>${control}</div>`;
   // A row's own action as an icon (T-0397); its label is the tooltip and the name.
-  const iconBtn = (action: string, glyph: string, label: string) =>
-    `<button type="button" class="btn btn-icon btn-lg" data-action="${action}" aria-label="${esc(label)}" data-tip="${esc(label)}">${sym(glyph)}</button>`;
+  const iconBtn = (action: string, glyph: string, label: string) => iconButton(action, glyph, label, { size: 'lg' });
   const grp = (rows: string, cap = '', attrs = '') => `<div class="sgrp-wrap"${attrs}>${cap ? `<h3 class="scap">${cap}</h3>` : ''}<div class="sgrp">${rows}</div></div>`;
   const sw = (id: string, on: boolean) => switchHtml(on, ` id="${id}"`);
 
