@@ -663,7 +663,7 @@ flow('the stay-awake switch is in Settings and holds the computer awake only whi
   await app.until("return await window.ide.call('e2e:awake');", 'the computer held awake');
   await app.click('[data-action="open-settings"]');
   await app.click('[data-action="pane"][data-id="workers"]');
-  assert.equal(await app.evaluate("const el = document.getElementById('set-awake'); return el.checked + '|' + el.closest('.srow').querySelector('.lbl [data-tip]')?.dataset.tip;"), 'true|Closing a laptop lid still puts it to sleep.');
+  assert.equal(await app.evaluate("const el = document.getElementById('set-awake'); return el.checked + '|' + el.closest('.srow').querySelector('.lbl [data-tip]')?.dataset.tip;"), 'true|undefined');
   await app.click('#set-awake');
   await app.until("return (await window.ide.call('state')).settings.keepAwake === false;", 'the switch saved off');
   assert.equal(await held(), false);

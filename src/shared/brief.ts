@@ -46,7 +46,15 @@ export function tidyBrief(b: DecisionBrief): DecisionBrief {
     const v = briefText(b[k]);
     if (v) out[k] = v;
   }
-  if (b.tags?.length) out.tags = b.tags.map((x) => (x.label ? { kind: x.kind, label: briefLine(x.label, 32) } : { kind: x.kind }));
+  if (b.tags?.length) {
+    out.tags = b.tags.map((x) => {
+      const tag: NonNullable<DecisionBrief['tags']>[number] = { kind: x.kind };
+      if (x.label) tag.label = briefLine(x.label, 32);
+      // An always-ask rule's risk, shown as its badge's tooltip (T-0397).
+      if (x.tip) tag.tip = briefText(x.tip);
+      return tag;
+    });
+  }
   const guessed = b.guessed?.filter((k) => out[k]);
   if (guessed?.length) out.guessed = guessed;
   if (b.guessing && !out.why) out.guessing = true;
