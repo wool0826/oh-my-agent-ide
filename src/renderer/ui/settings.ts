@@ -727,7 +727,7 @@ function workspaceRows(row: Row) {
   const cmd = st.editor === 'custom' ? st.editorCmd : presetTemplate(st.editor);
   const warn = missing ? `<span class="ewarn" role="alert">${sym('s-alert')}${esc(t('set.editorMissing', { prog: editorProgram(st.editor, st.editorCmd) }))}</span>` : '';
   return `${row(t('set.editor'), 'set-editor', ddPick('set-editor', st.editor, t('set.editor'), 'editor', editorFace(st.editor, st.editorCmd)))}
-    ${showCmd ? row(t('set.editorCmd'), 'set-ecmd', `${warn}<input class="inp w mono${missing ? ' bad' : ''}" id="set-ecmd" value="${esc(cmd)}" placeholder="code -n {path}" spellcheck="false" autocomplete="off"${missing ? ' aria-invalid="true"' : ''}>`, 'ecmd') : ''}
+    ${showCmd ? row(t('set.editorCmd'), 'set-ecmd', `${warn}<input class="inp w mono${missing ? ' is-warning' : ''}" id="set-ecmd" value="${esc(cmd)}" placeholder="code -n {path}" spellcheck="false" autocomplete="off"${missing ? ' aria-invalid="true"' : ''}>`, 'ecmd') : ''}
     ${row(t('set.terminal'), 'set-term', ddPick('set-term', st.terminal, t('set.terminal'), 'terminal', `<span>${esc(terminalName(st.terminal))}</span>`))}`;
 }
 
