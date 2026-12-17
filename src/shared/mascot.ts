@@ -57,7 +57,7 @@ export interface MascotManifest {
 /** What a pack check found; `warn` ones do not stop an import. The window words each code (settings i18n `mascot.e.*`). */
 export type IssueCode =
   | 'json' | 'field' | 'value' | 'path' | 'missing' | 'sheetSize' | 'sheet2x' | 'stripSize' | 'noAlpha' | 'notPng'
-  | 'tooBig' | 'tooMany' | 'imgSize' | 'license' | 'packs' | 'reserved' | 'blank' | 'unused' | 'edge' | 'baseline' | 'decode' | 'long' | 'lottie' | 'zip';
+  | 'tooBig' | 'tooMany' | 'imgSize' | 'license' | 'packs' | 'reserved' | 'io' | 'blank' | 'unused' | 'edge' | 'baseline' | 'decode' | 'long' | 'lottie' | 'zip';
 export interface MascotIssue { code: IssueCode; file?: string; vars?: Record<string, string | number>; warn?: boolean }
 
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;

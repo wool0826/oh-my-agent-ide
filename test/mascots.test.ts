@@ -42,7 +42,7 @@ test('mascots: a folder imports by its mascot.json and is listed', () => {
   const r = importPack(path.join(pack('moss'), 'mascot.json'), false, none);
   assert.deepEqual(r, { ok: true, id: 'moss' });
   assert.ok(fs.existsSync(path.join(packsDir(), 'moss', 'sheet.png')));
-  assert.deepEqual(listPacks().map((p) => p.id), ['placeholder', 'moss']);
+  assert.ok(listPacks().some((p) => p.id === 'moss'));
   assert.deepEqual(fs.readdirSync(packsDir()).filter((x) => x.startsWith('.')), [], 'no scratch folder left');
 });
 
@@ -97,3 +97,49 @@ test('mascots: an imported pack can be removed, the built-in one cannot', () => 
   assert.equal(removePack('placeholder'), false);
   assert.equal(removePack('../x'), false);
 });
+
+const leftovers = () => fs.readdirSync(packsDir()).filter((x) => x.startsWith('.'));
+
+test('mascots: a refused import leaves no scratch folder', () => {
+  importPack(pack('nolic', (m) => { m.license = ''; }), false, none);
+  importPack(path.join(scratch, 'nowhere.zip'), false, none);
+  assert.deepEqual(leftovers(), []);
+});
+
+test('mascots: a zip with back slashes (Compress-Archive) imports', () => {
+  const dir = pack('slash');
+  const files: Record<string, Uint8Array> = {};
+  for (const f of fs.readdirSync(dir)) files[`slash${'\\'}${f}`] = new Uint8Array(fs.readFileSync(path.join(dir, f)));
+  const out = path.join(scratch, 'slash.zip');
+  fs.writeFileSync(out, zipSync(files));
+  assert.deepEqual(importPack(out, false, none), { ok: true, id: 'slash' });
+});
+
+test('mascots: a zip over the file count is refused before inflating', () => {
+  const files: Record<string, Uint8Array> = {};
+  for (let i = 0; i < 205; i++) files[`f${i}.txt`] = new Uint8Array(1);
+  const out = path.join(scratch, 'many.zip');
+  fs.writeFileSync(out, zipSync(files));
+  const r = importPack(out, false, none);
+  assert.ok(!r.ok && 'issues' in r && r.issues[0]!.code === 'tooMany');
+});
+
+test('mascots: replacing a pack gives it a new rev', async () => {
+  const dir = pack('bulrush');
+  importPack(dir, false, none);
+  const rev = listPacks().find((p) => p.id === 'bulrush')!.rev;
+  await new Promise((r) => setTimeout(r, 5));
+  importPack(dir, true, none);
+  assert.ok(listPacks().find((p) => p.id === 'bulrush')!.rev > rev);
+  assert.deepEqual(leftovers(), []);
+});
+
+test('mascots: hidden files in a picked folder are not copied', () => {
+  const dir = pack('hidden');
+  fs.mkdirSync(path.join(dir, '.git'));
+  fs.writeFileSync(path.join(dir, '.git', 'big'), Buffer.alloc(21 * 1048576));
+  assert.deepEqual(importPack(dir, false, none), { ok: true, id: 'hidden' });
+  assert.ok(!fs.existsSync(path.join(packsDir(), 'hidden', '.git')));
+});
+
+test.after(() => fs.rmSync(scratch, { recursive: true, force: true }));

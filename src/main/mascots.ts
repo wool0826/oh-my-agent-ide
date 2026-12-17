@@ -12,6 +12,7 @@ import {
   type ImportResult, type MascotIssue, type MascotManifest, type PackFile, type PackView,
 } from '../shared/mascot';
 import { dataDir } from './settings';
+import { log } from './log';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 /** The placeholder pack build.mjs copies next to dist/main.mjs; OMA_MASCOT_BUILTIN points elsewhere in unit tests. */
@@ -29,7 +30,8 @@ const decodePng: Decode = (buf) => {
 
 const MIME: Record<string, string> = { png: 'image/png', webp: 'image/webp', gif: 'image/gif', apng: 'image/apng', json: 'application/json' };
 
-/** The files under `dir` (relative, forward slashes) with their sizes; stops early past the limits. */
+/** The files under `dir` (relative, forward slashes) with their sizes; stops early past the limits. Hidden entries
+ *  (.git, .DS_Store, our own .rev) and links are left out. */
 function walk(dir: string): { name: string; bytes: number }[] {
   const out: { name: string; bytes: number }[] = [];
   let total = 0;
@@ -37,6 +39,7 @@ function walk(dir: string): { name: string; bytes: number }[] {
     if (depth > 3) return;
     for (const e of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
       if (out.length > PACK_LIMITS.files || total > PACK_LIMITS.bytes) return;
+      if (e.name.startsWith('.')) continue;
       const r = rel ? `${rel}/${e.name}` : e.name;
       if (e.isDirectory()) go(r, depth + 1);
       else if (e.isFile()) { const bytes = fs.statSync(path.join(dir, r)).size; total += bytes; out.push({ name: r, bytes }); }
@@ -84,22 +87,30 @@ export function checkPackDir(dir: string, decode: Decode = decodePng): { manifes
 
 let cache: PackView[] | null = null;
 
+/** When the pack was put in place (written by importPack; a copy keeps its files' old times), else its manifest's time. */
+function revOf(dir: string) {
+  try { return Number(fs.readFileSync(path.join(dir, REV), 'utf8')) || 0; } catch { /* not imported by this version */ }
+  try { return Math.round(fs.statSync(path.join(dir, 'mascot.json')).mtimeMs); } catch { return 0; }
+}
+const REV = '.rev';
+
 function view(id: string, dir: string, builtin: boolean): PackView {
-  const r = checkPackDir(dir);
-  let rev = 0;
-  try { rev = Math.round(fs.statSync(path.join(dir, 'mascot.json')).mtimeMs); } catch { /* no manifest: the issue says so */ }
-  return { id, name: r.manifest?.name ?? id, builtin, rev, manifest: r.manifest, issues: r.issues };
+  try {
+    const r = checkPackDir(dir);
+    return { id, name: r.manifest?.name ?? id, builtin, rev: revOf(dir), manifest: r.manifest, issues: r.issues };
+  } catch (e) {
+    log.error('mascot pack not readable', id, (e as Error).message);
+    return { id, name: id, builtin, rev: 0, manifest: null, issues: [{ code: 'io' }] };
+  }
 }
 
 /** The built-in pack first, then the user's by name; checked once and kept until an import or a removal. */
 export function listPacks(): PackView[] {
   if (cache) return cache;
   const mine: PackView[] = [];
-  try {
-    for (const e of fs.readdirSync(packsDir(), { withFileTypes: true })) {
-      if (e.isDirectory() && !e.name.startsWith('.') && e.name !== BUILTIN_PACK) mine.push(view(e.name, path.join(packsDir(), e.name), false));
-    }
-  } catch { /* no folder yet */ }
+  let dirs: fs.Dirent[] = [];
+  try { dirs = fs.readdirSync(packsDir(), { withFileTypes: true }); } catch { /* no folder yet */ }
+  for (const e of dirs) if (e.isDirectory() && !e.name.startsWith('.') && e.name !== BUILTIN_PACK) mine.push(view(e.name, path.join(packsDir(), e.name), false));
   mine.sort((a, b) => a.name.localeCompare(b.name));
   cache = [view(BUILTIN_PACK, builtinDir(), true), ...mine];
   return cache;
@@ -118,8 +129,10 @@ function unzipTo(zip: string, to: string): MascotIssue[] {
   try {
     files = unzipSync(new Uint8Array(fs.readFileSync(zip)), {
       filter: (f) => {
-        if (f.name.endsWith('/')) return false;
-        if (!safePackPath(f.name)) { bad.push({ code: 'zip', file: f.name }); return false; }
+        // Windows PowerShell's Compress-Archive writes back slashes.
+        const name = f.name.replace(/\\/g, '/');
+        if (name.endsWith('/') || name.split('/').some((x) => x.startsWith('.') && x !== '.' && x !== '..')) return false;
+        if (!safePackPath(name)) { bad.push({ code: 'zip', file: name }); return false; }
         total += f.originalSize; count++;
         return total <= PACK_LIMITS.bytes && count <= PACK_LIMITS.files;
       },
@@ -129,6 +142,7 @@ function unzipTo(zip: string, to: string): MascotIssue[] {
   if (total > PACK_LIMITS.bytes) return [{ code: 'tooBig', vars: { mb: Math.round(total / 1048576), max: PACK_LIMITS.bytes / 1048576 } }];
   if (count > PACK_LIMITS.files) return [{ code: 'tooMany', vars: { n: count, max: PACK_LIMITS.files } }];
   // A zip of the folder itself: its one top folder is the pack.
+  files = Object.fromEntries(Object.entries(files).map(([n, d]) => [n.replace(/\\/g, '/'), d]));
   const names = Object.keys(files);
   const top = names[0]?.split('/')[0];
   const strip = !names.includes('mascot.json') && top && names.every((n) => n.startsWith(`${top}/`)) ? `${top}/` : '';
@@ -146,9 +160,10 @@ function unzipTo(zip: string, to: string): MascotIssue[] {
  */
 export function importPack(src: string, replace = false, decode: Decode = decodePng): ImportResult {
   const root = packsDir();
-  fs.mkdirSync(root, { recursive: true });
-  const tmp = fs.mkdtempSync(path.join(root, '.import-'));
+  let tmp = '';
   try {
+    fs.mkdirSync(root, { recursive: true });
+    tmp = fs.mkdtempSync(path.join(root, '.import-'));
     const st = fs.statSync(src);
     const from = st.isFile() && path.basename(src).toLowerCase() === 'mascot.json' ? path.dirname(src) : src;
     if (st.isFile() && /\.zip$/i.test(src)) {
@@ -173,23 +188,33 @@ export function importPack(src: string, replace = false, decode: Decode = decode
     if (there && !replace) return { ok: false, exists: id };
     const count = listPacks().filter((p) => !p.builtin).length;
     if (!there && count >= PACK_LIMITS.packs) return { ok: false, issues: [{ code: 'packs', vars: { max: PACK_LIMITS.packs } }] };
-    if (there) fs.rmSync(to, { recursive: true, force: true });
-    fs.renameSync(tmp, to);
+    fs.writeFileSync(path.join(tmp, REV), String(Date.now()));
+    // The old pack moves aside first and is removed only once the new one is in place; put back if that fails.
+    const old = there ? path.join(root, `.old-${id}-${Date.now()}`) : '';
+    if (old) fs.renameSync(to, old);
+    try { fs.renameSync(tmp, to); } catch (e) { if (old) fs.renameSync(old, to); throw e; }
+    if (old) fs.rmSync(old, { recursive: true, force: true });
     cache = null;
+    listPacks();
     return { ok: true, id };
-  } catch {
-    return { ok: false, issues: [{ code: 'missing', file: path.basename(src) }] };
+  } catch (e) {
+    log.error('mascot import failed', (e as Error).message);
+    return { ok: false, issues: [{ code: 'io', file: path.basename(src) }] };
   } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
+    if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
   }
 }
 
 /** Removes a pack the user imported; the built-in one stays. */
 export function removePack(id: string): boolean {
   if (id === BUILTIN_PACK || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(id)) return false;
-  fs.rmSync(path.join(packsDir(), id), { recursive: true, force: true });
-  cache = null;
-  return true;
+  try {
+    fs.rmSync(path.join(packsDir(), id), { recursive: true, force: true });
+    return true;
+  } catch (e) {
+    log.error('mascot pack not removed', id, (e as Error).message);
+    return false;
+  } finally { cache = null; }
 }
 
 /** The file on disk behind a mascot URL: only a file the pack's checked manifest names. */
