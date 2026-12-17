@@ -283,10 +283,9 @@ The tab pill keeps its exact current motion and script. With reduce motion every
 
 ## 2.8 Icons
 
-- Line icons, `currentColor`, round caps and joins. UI symbols on a 20×20 grid at stroke 1.6; small controls (chevrons, ×, tick, ±) on 16 or 8×12 grids; status glyphs on 16×16 with the stroke from CSS (1.6).
-- Normalize stroke widths 1.5/1.7/1.8/1.9 to 1.6. Keep 2.2 for the send arrow and 2.4 for gear spokes (they render at 13–16px).
-- Fix the duplicate `s-back`: `s-back` (16×16) for the Settings back button, `s-chev-l` (8×12) for the Worker session back button.
-- Sizes: 13 in buttons, 16 glyph art in an 18 box, 17 settings nav, 18 sidebar footer, 44 empty states.
+- Pack A (`src/shared/icons.ts`): line icons on a 24×24 grid, stroke 1.5 in `currentColor`, round caps and joins, no fills. A narrow icon (chevrons, up/down) or a 9–10px glyph (`s-tick-xs`, `s-x-xs`) is a `box` cut of the 24 grid, so its line keeps its weight. No inline SVG copies of a symbol.
+- One meaning an icon, one icon a meaning (`src/shared/iconRoles.ts`): a view has one icon on the toolbar, in the palette and on its empty state (`VIEW_ICON`); `s-trash` deletes for good, `s-x` closes, dismisses or declines, `e-cancel` calls off work; `s-arrow` goes somewhere in the app, `s-external` opens a page or file outside it; `s-refresh` runs or reads again, `s-repeat` is a schedule; `s-tick` is a button that accepts, `s-check` a done status; `s-updown` opens a list box, `s-grip` drags; `s-power` is sleep after the work, `s-moon` do-not-disturb and the dark theme; `s-undo` restores a checkpoint. Old ids that draw the same shape are aliases (`ICON_ALIAS`), never a second copy.
+- Sizes (tokens): `--icon-2xs` 8 for a chip's ×, `--icon-xs` 10 for a row's × and list-box marks, `--icon-chev` 11 high for every chevron (width from the shape, turned with `rotate`), `--icon-sm` 13 in buttons and a dialog's ×, `--icon-md` 16 toolbar and settings nav, `--icon-lg` 18 sidebar footer, `--icon-hero` 44 empty states.
 
 ## 2.9 Components
 
@@ -374,7 +373,7 @@ All states below are shown in `design-system.html` (forced with `.is-hover` / `.
 ### Settings
 - Window: the same 44 strip as the main window (title 15/600, centered over the panes, not the window; Back at the strip's start, after the traffic lights on macOS), nav panel 240 (glass), pane max 680 centered with a stable scrollbar gutter, pane title 24/700, group caption 12/600.
 - Status group: one row with every check's name and a success pill while all pass; the rows (failed first, with the fixing command) only when one fails. Folder paths are shortened in the middle (`C:\Users\…\oma\home`), full path in the tooltip.
-- Nav item 32, radius 10, icon 17; hover `--surface-hover`; current `--surface-selected` + rim + 600 + `--accent` icon; setup-needed dot `--danger`.
+- Nav item 32, radius 10, icon 16 (`--icon-md`); hover `--surface-hover`; current `--surface-selected` + rim + 600 + `--accent` icon; setup-needed dot `--danger`.
 - Group `.sgroup` radius 14 (same as inspector groups), rows min 44, padding 8/16, 0.5px separators.
 
 ### Popups — levels and parts

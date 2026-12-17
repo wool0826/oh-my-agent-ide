@@ -64,7 +64,7 @@ export function queueMenuHtml(id: string) {
   return first
     + item('top', 's-up', t('side.qTop'), isMac ? '⇧⌥↑' : keys('Alt', 'Shift', '↑'))
     + item('pin', 's-pin', t(x?.queuePinned ? 'side.qUnpin' : 'side.qPin'), 'P')
-    + MENU_SEP + mrow({ label: t('cancel.task'), icon: 's-x', action: 'task-cancel', attrs: ` data-id="${esc(id)}"`, danger: true, close: true });
+    + MENU_SEP + mrow({ label: t('cancel.task'), icon: 'e-cancel', action: 'task-cancel', attrs: ` data-id="${esc(id)}"`, danger: true, close: true });
 }
 
 /** Alt+Up/Down, Alt+Shift+Up and P on a focused queue row. Says whether the key was taken. */

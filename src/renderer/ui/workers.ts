@@ -455,7 +455,7 @@ export function renderDiff(w: Worker, root = $('#ws-diff')) {
   const anyOpen = v.files.some((f) => isOpen(w.id, f));
   const seg = (val: 'unified' | 'split', label: string) => `<button type="button" data-action="diff-layout" data-v="${val}" aria-pressed="${layout === val}"${val === 'split' && !canSplit ? ' disabled' : ''}>${label}</button>`;
   const files = v.files.length;
-  const head = `<div class="diff-h"><span class="br">${esc(v.branch || 'HEAD')} <small>→ ${esc(v.base)}</small></span>${nNotes ? `<button class="btn btn-primary" data-action="diff-notes-send">${t('diff.noteSend', { n: nNotes })}</button>` : ''}${files ? `<span class="seen-n">${esc(t('diff.seenOf', { n: seenCount(v.files, seenSet(w.id)), m: files }))}</span><span class="seg" role="group" aria-label="${t('diff.layout')}">${seg('unified', t('diff.unified'))}${seg('split', t('diff.split'))}</span><button type="button" class="btn btn-icon" data-action="diff-fold-all" aria-label="${t(anyOpen ? 'diff.foldAll' : 'diff.unfoldAll')}" data-tip="${t(anyOpen ? 'diff.foldAll' : 'diff.unfoldAll')}">${sym('s-updown')}</button>` : ''}<button type="button" class="btn btn-icon" data-action="ckpt-menu" data-id="${w.id}" aria-haspopup="listbox" aria-label="${t('ckpt.title')}" data-tip="${t('ckpt.title')}">${sym('s-back')}</button><button type="button" class="btn btn-icon" data-action="diff-refresh" data-id="${w.id}" aria-label="${t('diff.refresh')}" data-tip="${t('diff.refresh')}">${sym('s-refresh')}</button></div>`;
+  const head = `<div class="diff-h"><span class="br">${esc(v.branch || 'HEAD')} <small>→ ${esc(v.base)}</small></span>${nNotes ? `<button class="btn btn-primary" data-action="diff-notes-send">${t('diff.noteSend', { n: nNotes })}</button>` : ''}${files ? `<span class="seen-n">${esc(t('diff.seenOf', { n: seenCount(v.files, seenSet(w.id)), m: files }))}</span><span class="seg" role="group" aria-label="${t('diff.layout')}">${seg('unified', t('diff.unified'))}${seg('split', t('diff.split'))}</span><button type="button" class="btn btn-icon" data-action="diff-fold-all" aria-label="${t(anyOpen ? 'diff.foldAll' : 'diff.unfoldAll')}" data-tip="${t(anyOpen ? 'diff.foldAll' : 'diff.unfoldAll')}">${sym('s-updown')}</button>` : ''}<button type="button" class="btn btn-icon" data-action="ckpt-menu" data-id="${w.id}" aria-haspopup="listbox" aria-label="${t('ckpt.title')}" data-tip="${t('ckpt.title')}">${sym('s-undo')}</button><button type="button" class="btn btn-icon" data-action="diff-refresh" data-id="${w.id}" aria-label="${t('diff.refresh')}" data-tip="${t('diff.refresh')}">${sym('s-refresh')}</button></div>`;
   if (!files) { root.innerHTML = `${head}${ckptAskHtml(w)}<div class="empty-view"><span>${t('diff.none')}</span></div>`; return; }
   const cards = v.files.map((f) => fileCardHtml(w, f, layout === 'split')).join('');
   keepInputs(root, () => { root.innerHTML = `${head}${ckptAskHtml(w)}${v.truncated ? `<div class="diff-note">${t('diff.truncated')}</div>` : ''}${fileListHtml(w, v.files)}<div class="dfs">${cards}</div>`; });
@@ -567,8 +567,8 @@ export function waitingCardHtml(x: Task, owner: string | null, ctx = queueCtx())
     const long = prompt.length > 240 || prompt.split('\n').length > 4;
     const open = ui.qOpen.has(x.id);
     const links = [
-      long ? `<button data-action="queue-prompt" data-id="${esc(x.id)}" aria-expanded="${open}">${t(open ? 'plan.hide' : 'plan.details')}<span aria-hidden="true">${open ? '▴' : '▾'}</span></button>` : '',
-      dep?.workerId && dep.workerId !== owner ? `<button data-action="open-worker" data-id="${esc(dep.workerId)}">${t('q.openDep', { id: dep.id })}<span aria-hidden="true">→</span></button>` : '',
+      long ? `<button data-action="queue-prompt" data-id="${esc(x.id)}" aria-expanded="${open}">${t(open ? 'plan.hide' : 'plan.details')}<svg class="sym chev-v${open ? ' up' : ''}" aria-hidden="true"><use href="#s-chev"/></svg></button>` : '',
+      dep?.workerId && dep.workerId !== owner ? `<button data-action="open-worker" data-id="${esc(dep.workerId)}">${t('q.openDep', { id: dep.id })}${sym('s-arrow')}</button>` : '',
       isHeld(x) ? `<button data-action="queue-start" data-id="${esc(x.id)}">${sym('s-play')}${t('side.qStart')}</button>` : '',
       `<button class="danger" data-action="task-cancel" data-id="${esc(x.id)}">${t('cancel.task')}</button>`,
     ].join('');
@@ -590,7 +590,7 @@ function portRow(w: Worker) {
   const r = S!.runs.find((x) => x.workerId === w.id);
   const port = r?.port ?? workerPort(repo, w.id);
   if (!port) return '';
-  const open = r?.running && r.port ? `<button class="btn btn-icon btn-sm" data-action="open-url" data-href="http://localhost:${port}/" aria-label="${t('run.openPort')}" data-tip="${t('run.openPort')}">${sym('s-open')}</button>` : '';
+  const open = r?.running && r.port ? `<button class="btn btn-icon btn-sm" data-action="open-url" data-href="http://localhost:${port}/" aria-label="${t('run.openPort')}" data-tip="${t('run.openPort')}">${sym('s-external')}</button>` : '';
   return `<span>${t('kv.port')}</span><span class="kv-port"><b class="mono">${port}</b>${open}</span>`;
 }
 
@@ -663,7 +663,7 @@ export function planCardHtml(x: Task | null | undefined, failed = false) {
   const v = stepView(x);
   if (!x || !v) return '';
   const mark = { done: t('plan.stepDone'), cur: t('plan.stepNow'), err: t('plan.stepStopped'), todo: '' };
-  const glyph = { done: '<svg viewBox="0 0 10 10"><path d="M1.8 5.3l2.1 2.1 4.2-4.6"/></svg>', err: '<svg viewBox="0 0 10 10"><path d="M2.4 2.4l5.2 5.2M7.6 2.4l-5.2 5.2"/></svg>', cur: '', todo: '' };
+  const glyph = { done: '<svg aria-hidden="true"><use href="#s-tick-xs"/></svg>', err: '<svg aria-hidden="true"><use href="#s-x-xs"/></svg>', cur: '', todo: '' };
   const rows = (x.steps ?? []).map((s, i) => {
     const st = s.doneAt ? 'done' : i !== v.at ? 'todo' : failed ? 'err' : 'cur';
     return `<li class="${st}"><i aria-hidden="true">${glyph[st]}</i><span>${esc(s.title)}</span>${mark[st] ? `<span class="sr-only">${mark[st]}</span>` : ''}</li>`;
@@ -688,7 +688,7 @@ function insTasksHtml(w: Worker, tasks: Task[]) {
       ...taskPrs(x, S?.tasks ?? []).map((p) => `<a tabindex="0" role="link" data-action="open-url" data-href="${esc(p.url)}" data-tip="${esc(p.url)}">#${p.num}</a>`),
       ...reportLinks((x.links ?? []).join('\n'), [x.prUrl]).filter((l) => l.kind !== 'pr').map(reportLinkHtml),
     ].filter(Boolean).join(' · ');
-    const cancel = isQueued(x) ? `<button type="button" class="btn btn-icon btn-sm" data-action="task-cancel" data-id="${esc(x.id)}" aria-label="${esc(t('cancel.task'))}" data-tip="${esc(t('cancel.task'))}">${sym('s-x')}</button>` : '';
+    const cancel = isQueued(x) ? `<button type="button" class="btn btn-icon btn-sm" data-action="task-cancel" data-id="${esc(x.id)}" aria-label="${esc(t('cancel.task'))}" data-tip="${esc(t('cancel.task'))}">${sym('e-cancel')}</button>` : '';
     return `<div class="tli${x.id === picked ? ' sel' : ''}" role="button" tabindex="0" data-action="ins-task" data-id="${esc(x.id)}"${x.id === picked ? ' aria-current="true"' : ''}>${taskIcon(x)}<b>${esc(x.title)}</b>${cancel}<small>${bits}</small></div>${grantsHtml(x) ? `<div class="mini">${grantsHtml(x)}</div>` : ''}`;
   }).join('')}`).join('');
 }
@@ -860,7 +860,7 @@ export function renderCancelDialog() {
   root.dataset.key = key;
   root.innerHTML = `<div class="dlg-back" data-action="cancel-dismiss"></div>
   <div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="cdlg-t">
-    ${dlgHead({ id: 'cdlg-t', title, lead: tile('s-x', 'dan'), meta: ask.all ? String(set.picked.length) : '' })}<div class="pp-bd">${body}</div>
+    ${dlgHead({ id: 'cdlg-t', title, lead: tile('e-cancel', 'dan'), meta: ask.all ? String(set.picked.length) : '' })}<div class="pp-bd">${body}</div>
     <footer class="pp-ft dlg-btns"><button class="btn" data-action="cancel-dismiss">${t('cancel.keep')}</button><button class="btn btn-danger-fill" data-action="cancel-ok">${esc(ok)}</button></footer>
   </div>`;
   root.classList.toggle('opening', root.hidden === true);

@@ -29,7 +29,7 @@ const item = (action: string, wid: string, icon: string, label: string, key = ''
 export function exportMenuHtml(wid: string) {
   return item('export-copy', wid, 's-copy', t('export.copy'))
     + item('export-save', wid, 's-doc', t('export.save'))
-    + item('export-publish', wid, 's-open', t('export.publish'), publishKeys().join(' '));
+    + item('export-publish', wid, 's-external', t('export.publish'), publishKeys().join(' '));
 }
 
 const source = (wid: string) => call<ExportSource | null>('worker:export', wid);
@@ -111,7 +111,7 @@ function liveHtml(p: Publish) {
 
 function footHtml(p: Publish) {
   if (p.state === 'done' && p.url) {
-    return `<div class="pub-url"><span class="pub-link">${esc(p.url)}</span><button type="button" class="btn btn-icon" data-action="export-copy-url" data-v="${esc(p.url)}" aria-label="${esc(t('export.copyUrl'))}" data-tip="${esc(t('export.copyUrl'))}">${sym('s-copy')}</button><button type="button" class="btn btn-icon" data-action="export-open-url" data-v="${esc(p.url)}" aria-label="${esc(t('export.openUrl'))}" data-tip="${esc(t('export.openUrl'))}">${sym('s-open')}</button></div>
+    return `<div class="pub-url"><span class="pub-link">${esc(p.url)}</span><button type="button" class="btn btn-icon" data-action="export-copy-url" data-v="${esc(p.url)}" aria-label="${esc(t('export.copyUrl'))}" data-tip="${esc(t('export.copyUrl'))}">${sym('s-copy')}</button><button type="button" class="btn btn-icon" data-action="export-open-url" data-v="${esc(p.url)}" aria-label="${esc(t('export.openUrl'))}" data-tip="${esc(t('export.openUrl'))}">${sym('s-external')}</button></div>
     <footer class="pp-ft dlg-btns pub-btns"><button type="button" class="btn btn-primary" data-action="export-close">${t('close')}</button></footer>`;
   }
   const fail = p.state === 'failed' ? `<div class="pub-err" role="alert">${sym('s-alert')}<span>${esc(t('export.failed', { why: p.why ?? '' }))}</span></div>` : '';

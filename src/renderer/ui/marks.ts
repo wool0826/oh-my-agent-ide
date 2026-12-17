@@ -97,7 +97,7 @@ function rowMeta(b: Bookmark) {
 
 function rowHtml(b: Bookmark) {
   const off = gone(b);
-  const del = `<button type="button" class="btn btn-icon btn-sm btn-ghost f-act" data-action="mark-del" data-id="${esc(b.id)}" data-tip="${t('chat.unmark')}" aria-label="${t('chat.unmark')}">${sym('s-x')}</button>`;
+  const del = `<button type="button" class="btn btn-icon btn-sm btn-ghost f-act" data-action="mark-del" data-id="${esc(b.id)}" data-tip="${t('chat.unmark')}" aria-label="${t('chat.unmark')}">${sym('s-trash')}</button>`;
   return `<div class="li frow mrow${off ? ' gone' : ''}" role="button" tabindex="-1"${off ? ' aria-disabled="true"' : ' data-action="mark-open"'} data-id="${esc(b.id)}" data-nav="mark:${esc(b.id)}" data-focus="mark-${esc(b.id)}">${sym(WHO_ICON[b.who], 'ti')}<span class="m"><b>${esc(b.excerpt)}</b><span>${esc(rowMeta(b))}</span></span><span class="r">${off ? `<i class="pill">${t('marks.gone')}</i>` : ''}${del}</span></div>`;
 }
 

@@ -159,7 +159,7 @@ export function renderSide() {
   const fixed = started();
   const pick = (action: string, label: string, aria: string) => (fixed
     ? `<span>${esc(label)}</span>`
-    : `<button type="button" class="sq-pick" data-action="${action}" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(aria)}">${esc(label)}<svg class="chev" aria-hidden="true"><use href="#s-chev"/></svg></button>`);
+    : `<button type="button" class="sq-pick" data-action="${action}" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(aria)}">${esc(label)}<svg class="dd-ic" aria-hidden="true"><use href="#s-updown"/></svg></button>`);
   const meta = `<div class="sq-m">Claude Code · ${pick('sq-model', modelLabel(model()), t('sq.modelAria', { model: modelLabel(model()) }))} · ${pick('sq-folder', where, t('sq.folderAria', { where }))}</div>`;
   const items = v.items.map((x) => (x.role === 'me' ? `<div class="bub me">${esc(x.text)}</div>`
     : x.role === 'ai' ? `<div class="bub wk md">${md(x.text)}</div>`
