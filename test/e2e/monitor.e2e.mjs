@@ -11,8 +11,10 @@ const TWO = [
   '@fake task web-app Fix the settings search', '@@fake steps Find | Fix', '@@fake step 1', '@@fake silent',
   '@fake task web-app Bump the date library', '@@fake steps Update | Test', '@@fake step 1', '@@fake silent',
 ].join('\n');
+const acct = (id, label) => ({ id, label, kind: 'token', plan: 'team', provider: 'claude', tokenEnc: '', planLabel: null, windowMins: null, usageSource: 'probe', limitedUntil: null, lastAssignedAt: null, lastError: null, usageBackoffUntil: null, usageUpdatedAt: null, fiveHour: null, sevenDay: null });
 
-flow('the chip and its popover show the readings and take new ones in place', { repos: ['web-app'], settings: { maxWorkers: 2 } }, async (app) => {
+// With an account, as in use: the 'Add an account' link is wider than one account's rings, and the chip gives way to it.
+flow('the chip and its popover show the readings and take new ones in place', { repos: ['web-app'], settings: { maxWorkers: 2, accounts: [acct('a', 'Team A')] } }, async (app) => {
   await app.say(TWO);
   await app.until("window.ide.call('state').then((s) => s.tasks.filter((x) => x.status === 'running').length === 2)", 'two tasks running');
   await app.until("!document.getElementById('res-btn').hidden && /^\\d+%$/.test(document.querySelector('#res-btn b').textContent)", 'the chip with its CPU figure');
@@ -128,6 +130,43 @@ flow('a Worker\'s ring in the popover and the Monitor spins only while it works'
   await app.until(`document.querySelector('#res-pop .rr[data-id="${busy}"] .k-run')`, 'the popover with the working Worker');
   assert.deepEqual(await app.evaluate(SPIN('#res-pop', busy)), [[true, true]], 'popover: the working Worker\'s ring spins');
 });
+
+// T-0411: the chip keeps the top bar's rhythm: the Away button's height, line and padding, the strip's gap to each
+// neighbour, and its two pairs (a label and its value) apart from each other.
+const RHYTHM = `return (() => {
+  const box = (s) => document.querySelector(s).getBoundingClientRect();
+  const chip = box('#res-btn'), away = box('#away-btn'), find = box('#cmdk-btn'), next = document.getElementById('res-btn').nextElementSibling.getBoundingClientRect();
+  const [cpuK, cpuV, memK, memV] = [...document.querySelectorAll('#res-btn .rin > *')].map((e) => e.getBoundingClientRect());
+  const pad = (s) => parseFloat(getComputedStyle(document.querySelector(s)).paddingLeft);
+  const gap = parseFloat(getComputedStyle(document.querySelector('.toolbar')).columnGap);
+  const r = (n) => Math.round(n * 2) / 2;
+  return {
+    height: [r(chip.height), r(away.height)], top: [r(chip.top), r(away.top)],
+    gaps: [r(chip.left - find.right), r(next.left - chip.right), gap],
+    padding: [pad('#res-btn .rin'), pad('#away-btn')],
+    insets: r(cpuK.left - chip.left) === r(chip.right - memV.right),
+    pairs: [r(cpuV.left - cpuK.right), r(memK.left - cpuV.right)],
+  };
+})()`;
+for (const [name, settings] of [['with accounts', { accounts: [acct('a', 'Team A'), acct('b', 'Team B')] }], ['with no account', {}]]) {
+  flow(`the resource chip keeps the top bar's height, padding and gaps ${name} (T-0411)`, { repos: ['web-app'], settings: { maxWorkers: 2, ...settings } }, async (app) => {
+    await app.say(TWO);
+    await app.until("!document.getElementById('res-btn').hidden && /^\\d+%$/.test(document.querySelector('#res-btn b').textContent)", 'the chip with its CPU figure');
+    await app.click('#side-toggle');
+    await app.until("document.querySelector('#win').classList.contains('side-min')", 'the left sidebar folded');
+    for (const w of [1440, 1280]) {
+      await app.size(w, 800);
+      await app.until("!document.getElementById('res-btn').classList.contains('cut')", `the whole chip at ${w}px`);
+      const m = await app.evaluate(RHYTHM);
+      assert.equal(m.height[0], m.height[1], `${w}px: the chip as tall as the Away button`);
+      assert.equal(m.top[0], m.top[1], `${w}px: the chip on the Away button's line`);
+      assert.deepEqual(m.gaps, [m.gaps[2], m.gaps[2], m.gaps[2]], `${w}px: the strip's gap to Find and to the next control`);
+      assert.equal(m.padding[0], m.padding[1], `${w}px: the Away button's padding`);
+      assert.ok(m.insets, `${w}px: the same room on both ends`);
+      assert.ok(m.pairs[1] >= m.pairs[0] * 2, `${w}px: the CPU and MEM pairs stand apart (${m.pairs})`);
+    }
+  });
+}
 
 flow('a real reading counts this computer and the IDE\'s own processes', {}, async (app) => {
   const p = await app.evaluate("return await window.ide.call('e2e:resReal');");
