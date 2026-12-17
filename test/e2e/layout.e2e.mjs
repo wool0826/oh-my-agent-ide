@@ -288,7 +288,7 @@ flow('the right sidebar\'s rail: every item one press away, in groups, with the 
       named: [...r.querySelectorAll('[role="tab"]')].every((b) => b.getAttribute('aria-label')?.startsWith(b.dataset.tip) && !b.innerText.replace(/[0-9]/g, '').trim()),
       menus: r.querySelectorAll('[aria-haspopup], .seg').length, badge: document.querySelector('#ins-tab-inbox .count')?.textContent,
       foot: r.lastElementChild.id, stripToggle: !!document.querySelector('#ins-toggle').getClientRects().length });`));
-  assert.deepEqual(rail, { items: ['inbox', '|', 'memo', 'mark', 'files', '|', 'script', 'auto'], named: true, menus: 0, badge: '1', foot: 'rail-toggle', stripToggle: false });
+  assert.deepEqual(rail, { items: ['inbox', '|', 'memo', 'mark', 'files', '|', 'script'], named: true, menus: 0, badge: '1', foot: 'rail-toggle', stripToggle: false });
   // At the window's right edge, past the panel; the chosen item has the ring.
   await app.until("!document.querySelector('#win').getAnimations({ subtree: true }).some((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity)", 'the columns settled');
   const edges = "const r = document.querySelector('#ins-rail').getBoundingClientRect(), p = document.querySelector('#chat-ins').getBoundingClientRect(); return JSON.stringify({ edge: Math.round(innerWidth - r.right), gap: Math.round(r.left - p.right), ring: getComputedStyle(document.querySelector('#ins-rail [aria-selected=\"true\"]')).boxShadow !== 'none' });";
@@ -518,7 +518,7 @@ flow('no icon in a button grows past 24px on any view or right sidebar tab (T-04
     .map((s) => ({ s, r: s.getBoundingClientRect() })).filter(({ r }) => r.width > 24 || r.height > 24)
     .map(({ s, r }) => (s.closest('button, [role="button"]').className || s.closest('button, [role="button"]').id) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));`;
   const seen = {};
-  for (const v of ['inbox', 'memo', 'mark', 'files', 'script', 'auto']) {
+  for (const v of ['inbox', 'memo', 'mark', 'files', 'script']) {
     if (await app.evaluate(`return document.querySelector('#ins-tab-${v}').getAttribute('aria-selected') !== 'true' || document.querySelector('#win').classList.contains('ins-min');`))
       await app.click(`#ins-tab-${v}`);
     await app.until(`document.querySelector('#ins-tab-${v}').getAttribute('aria-selected') === 'true' && !document.querySelector('#win').classList.contains('ins-min')`, `the ${v} tab`);

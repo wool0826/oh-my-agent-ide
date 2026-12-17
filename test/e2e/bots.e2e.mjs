@@ -87,7 +87,10 @@ flow('a bot made from a template has its home, its sidebar row, its automations 
   await app.click('#bots-main .bh-trig');
   await app.until("document.querySelector('.menu.pop .menu-item[data-v=\"on\"]')?.getAttribute('aria-selected') === 'false' && /—$/.test(document.querySelector('.menu.pop .menu-hd')?.textContent ?? '')", 'the chip menu, off');
   await app.click('.menu.pop .menu-item[data-v="edit"]');
-  await app.until("document.querySelector('#views [data-v=\"chat\"]').getAttribute('aria-selected') === 'true' && !!document.querySelector('#chat-ins .memo.auto.open')", 'the automation open in Automations');
+  // Edit opens the bot's settings, where its triggers are (T-0421: no Automations tab).
+  await app.until("!document.getElementById('dlg').hidden && document.querySelectorAll('#dlg .bd-trig').length > 0", "the bot's settings with its triggers");
+  await app.key('Escape', 'Escape', 27, 0);
+  await app.until("document.getElementById('dlg').hidden", 'the dialog closed');
   // The memory file link opens it in Memory.
   await app.click('#side-sec-bots .bot-row .row-main');
   await app.until("!document.getElementById('bots-main').hidden", 'back on the bot');

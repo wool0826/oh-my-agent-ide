@@ -7,7 +7,6 @@ import type { AppState, ChatItem, ClaudeInfo, DiffView, MemoryFile, MemoryHit, M
 import { splitMentions } from '../../shared/mentions';
 import { currentTask } from '../../shared/currentTask';
 import type { SideView } from '../../shared/side';
-import type { TriggerChoice } from '../../shared/automations';
 import type { Bookmark } from '../../shared/bookmarks';
 import type { DiffLayout } from '../../shared/diffView';
 import type { Pair } from '../../shared/split';
@@ -285,14 +284,8 @@ export const ui = {
   marks: [] as Bookmark[],
   marksQ: '',
   markHit: null as { box: 'chat' | 'ws'; src: string } | null,
-  /** The Automations tab's add form: which trigger is picked, and weekdays only. */
-  /** The add form's picks from its menus (ui/chat.ts, pickAutoField). */
-  autoNew: null as { kind: TriggerChoice; repo: string; day: number } | null,
-  /** The selected memo, and automation ('new': the add form), in the right sidebar (ui/panes.ts). */
+  /** The selected memo in the right sidebar (ui/panes.ts). */
   memoSel: null as string | null,
-  autoSel: null as string | null,
-  /** The automation being changed, with what its form's switches say; the text and the time keep themselves (data-keep). */
-  autoEdit: null as { id: string; kind: TriggerChoice; repo: string; day: number } | null,
   /** The selected saved script ('new': the add form), and the one being edited (ui/scripts.ts). */
   scriptSel: null as string | null,
   scriptEdit: null as string | null,
@@ -322,7 +315,7 @@ export const ui = {
   stopping: new Set<string>(),
   /** Why the last send from a composer, a new memo or a new automation failed; shown until it is dismissed or sent again (L8). */
   sendErr: { chat: '', ws: '' } as Record<'chat' | 'ws', string>,
-  formErr: { memo: '', auto: '', script: '' } as Record<'memo' | 'auto' | 'script', string>,
+  formErr: { memo: '', script: '' } as Record<'memo' | 'script', string>,
 };
 
 /* ---------- helpers ---------- */

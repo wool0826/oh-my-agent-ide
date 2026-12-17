@@ -132,7 +132,7 @@ The original 45 rows, the 6 Telegram rows and the side terminal's row (9.11) wit
 |---|---|---|---|---|
 | 4.1 | Add a daily automation a minute or two ahead. | At that time the Dispatcher gets its text and acts on it. | e2e | `realuse`: "row 4.1: a daily automation added a minute or two ahead runs at its time" |
 | 4.2 | Add an automation for merges, then merge a PR. | It fires once for that merge. | e2e | `prs`: "a merged PR fires the automation set for merges" |
-| 4.3 | Ask in the chat for an automation ("every weekday at 9, check for outdated dependencies"). | It appears in the Automations tab. | real | B7 |
+| 4.3 | Ask in the chat for an automation ("every weekday at 9, check for outdated dependencies"). | The Dispatcher lists it (list_automations). | real | B7 |
 
 ### 5. Looking at and undoing a Worker's work
 
@@ -258,8 +258,8 @@ For every hands-on row: what to do, what to look at, and what counts as pass. "T
 
 **4.3 Automation from the chat** (real)
 1. Ask: "Every weekday at 9, check the test repository for outdated dependencies."
-- Look at: Automations tab.
-- Pass: a new automation with Monday–Friday 09:00 and that text. Delete it afterwards.
+- Look at: ask "list my automations".
+- Pass: a new automation with Monday–Friday 09:00 and that text. Ask to remove it afterwards.
 
 **5.4 Compare two models** (real)
 1. Ask: "Try this with two models and let me pick: in the test repository, write a one-paragraph summary of README.md to notes/summary.md."
@@ -324,7 +324,7 @@ For every hands-on row: what to do, what to look at, and what counts as pass. "T
 - Pass: no notification for the finish; the permission does notify. Turn the setting back on.
 
 **9.1 Light and System appearance** (win)
-1. Settings → Display → Appearance: Light. Visit Chat, Workers (a Worker's conversation and Changes tab), Inbox, Repositories, Automations, Settings (every section), the palette, the quick message box.
+1. Settings → Display → Appearance: Light. Visit Chat, Workers (a Worker's conversation and Changes tab), Inbox, Repositories, Bots, Settings (every section), the palette, the quick message box.
 2. Appearance: System. Switch Windows between dark and light (Settings → Personalization → Colors).
 - Look at: text and icons on every background, the window frame and its caption buttons, popovers and tooltips.
 - Pass: everything readable, nothing dark on light or light on dark, the frame matches; with System the app follows the Windows switch at once. Note any screen that does not.

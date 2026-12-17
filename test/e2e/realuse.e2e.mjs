@@ -76,10 +76,7 @@ flow('row 3.5: a decision unanswered for longer than the setting gives its slot 
 flow('row 4.1: a daily automation added a minute or two ahead runs at its time', {}, async (app) => {
   const at = new Date(Date.now() + 5 * 60_000);
   const hhmm = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
-  await app.click('#ins-rail [data-action="ins-tab"][data-v="auto"]');
-  await app.until("!!document.getElementById('auto-prompt')", 'the form for a new automation');
-  await app.evaluate(`document.getElementById('auto-prompt').value = 'Morning check\\n@fake say The morning check ran.'; document.getElementById('auto-time').value = ${JSON.stringify(hhmm)}; return 1;`);
-  await app.click('[data-action="auto-add"]');
+  await app.evaluate(`await window.ide.call('auto:add', 'Morning check\\n@fake say The morning check ran.', { kind: 'daily', time: ${JSON.stringify(hhmm)}, weekdays: false }); return 1;`);
   const added = await app.until("return (await window.ide.call('state')).automations[0];", 'the automation in the list');
   assert.deepEqual(added.trigger, { kind: 'daily', time: hhmm, weekdays: false });
   // Before its time nothing runs.
