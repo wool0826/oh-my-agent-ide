@@ -123,6 +123,7 @@ test("Claude Code's own compaction in the middle of a turn shows as started and 
 test('a /compact a usage limit stops is retried on another account; nothing is in error or paused', async () => {
   const { s, events, statuses, limited } = open('a1');
   feed(s, assistant(120_000));
+  feed(s, result());
   s.compact();
   feed(s, compactError(LIMIT_TEXT));
   feed(s, result());
@@ -160,6 +161,7 @@ test('with every other account at its limit, a failed compaction leaves the sess
 test('a compaction that fails for another reason is reported, without failover or an error status', () => {
   const { s, events, statuses } = open('a1');
   feed(s, assistant(50_000));
+  feed(s, result());
   s.compact();
   feed(s, compactError('Error: No messages to compact'));
   feed(s, result());
@@ -439,6 +441,36 @@ test("T-0392: a /compact that fails still fails after the model's own turn; one 
   assert.equal(s2.compactingForTask, false);
   assert.deepEqual(sent(), ['[Task T-2] Next']);
   s2.close();
+});
+
+test("T-0392: Claude Code's own compaction in the model's turn, or a limit there, leaves the waiting /compact to come", async () => {
+  const events: CompactEvent[] = [];
+  const s = new AgentSession({ label: 'S', model: 'claude-opus-5-5', cwd: tmp, systemAppend: '', accountId: 'a1', resume: 'sid' }, {
+    onCompact: (e) => events.push(e),
+  });
+  assert.equal(s.compactFirst(WORKER_TASK_COMPACT, WORKER_TASK_COMPACT + 30_000), true);
+  s.send('[Task T-2] Next');
+  // The model's turn passes the window: Claude Code compacts it by itself, then the turn ends.
+  feed(s, assistant(WORKER_TASK_COMPACT + 31_000, NOTICE));
+  feed(s, boundary(WORKER_TASK_COMPACT + 31_000, 20_000, 'auto'));
+  feed(s, status({ compact_result: 'success' }));
+  feed(s, assistant(21_000, 'Nothing to do.'));
+  feed(s, result({ result: 'Nothing to do.' }));
+  assert.equal(s.compactingForTask, true);
+  assert.deepEqual(sent(), [compactCommand(undefined)]);
+
+  // The next model turn is cut off by a limit: the /compact queued behind it goes to the other account first.
+  feed(s, assistant(22_000, 'Still nothing.'));
+  feed(s, { type: 'assistant', parent_tool_use_id: null, error: 'rate_limit', message: { model: '<synthetic>', content: [{ type: 'text', text: "You've hit your 5-hour limit" }] } });
+  feed(s, result({ is_error: true, result: "You've hit your 5-hour limit" }));
+  await tick();
+  assert.equal(starts.length, 2);
+  assert.deepEqual(sent(), [compactCommand(undefined)]);
+  feed(s, boundary(22_000, 15_000));
+  feed(s, result());
+  assert.deepEqual(sent(), [compactCommand(undefined), '[Task T-2] Next']);
+  assert.ok(!events.some((e) => e.phase === 'failed'));
+  s.close();
 });
 
 test("T-0392: after a resumed Worker's notice turn, the compaction before its new task gives back no record of it", async () => {

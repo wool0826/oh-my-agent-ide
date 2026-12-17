@@ -131,6 +131,7 @@ const ABORTED = new Set(['aborted_streaming', 'aborted_tools']);
 const REPORT_RE = /^\s*(?:RESULT|BLOCKED):/im;
 /** The model Claude Code names on the messages it writes itself (a failed /compact's text, a limit notice). */
 const SYNTHETIC = '<synthetic>';
+const assistantText = (content: unknown) => (content as any[]).map((b) => (b?.type === 'text' ? b.text : '')).join(' ');
 
 /** The session's flag settings plus the app's context window, so Claude Code compacts by itself before reaching it. */
 /** A settings file path (a string) is passed as is: neither the context window nor the connector switch is added. */
@@ -401,11 +402,13 @@ export class AgentSession {
   }
 
   /**
-   * Claude Code said something only a compaction says (its boundary or result, its own text): while a /compact waits,
-   * this turn is that compaction's, whatever came before it in the turn.
+   * Claude Code said something only a compaction says: while a /compact waits, this turn is that compaction's. The
+   * boundary of a manual compaction (only the app sends /compact) says so in any turn; how a compaction ended, and
+   * Claude Code's own text about one, only in a turn the model has not spoken in, since its own compaction in the
+   * middle of the model's turn says the same.
    */
-  private compactSignal() {
-    if (this.pendingInternal > 0) this.internalTurn = true;
+  private compactSignal(manual = false) {
+    if (this.pendingInternal > 0 && (manual || !this.modelSpoke)) this.internalTurn = true;
   }
 
   /** A usage limit also holds the account, so the turn's result can retry the compaction on another one. */
@@ -507,7 +510,7 @@ export class AgentSession {
         } else if (m.subtype === 'compact_boundary') {
           const meta = m.compact_metadata;
           const from = meta?.pre_tokens || this.compacting?.from || this.contextTokens;
-          this.compactSignal();
+          if (meta?.trigger === 'manual') this.compactSignal(true);
           this.compacting = null;
           this.floorPending = true;
           this.contextTokens = meta?.post_tokens ?? Math.round(this.contextTokens / 4);
@@ -566,7 +569,7 @@ export class AgentSession {
           this.ev.onStatus?.('busy', '');
         }
         if (m.message.model !== SYNTHETIC) this.modelSpoke = true;
-        else if (m.error !== 'rate_limit') this.compactSignal();
+        else if (m.error !== 'rate_limit' && this.compacting && /compact/i.test(assistantText(m.message.content))) this.compactSignal();
         if (m.error === 'rate_limit') {
           this.markLimit((m.message.content as any[]).map((b) => (b?.type === 'text' ? b.text : '')).join('\n'));
           this.limitHit = true;
@@ -787,6 +790,13 @@ export class AgentSession {
       this.input?.close();
       try { this.q?.close(); } catch { /* ignore */ }
       this.q = null;
+      // A /compact still queued behind the turn the limit cut off (T-0392) went with the process: it is asked again.
+      const lost = this.pendingInternal > 0;
+      this.pendingInternal = 0;
+      if (lost && !compact) {
+        this.compacting = null;
+        compact = true;
+      }
       if (!next) {
         // Every account is held by a limit or off, or the pinned one is: the owner picks this up again when it can.
         this.busy = false;

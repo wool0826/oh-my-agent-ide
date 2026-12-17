@@ -17,8 +17,9 @@
 
 4. **A turn the model speaks in is never the app's `/compact`** (T-0386 F1).
    - A resumed session first answers the notice of a shell the last session left. That turn ended while a `/compact` waited, so it was taken for the compaction: logged as failed, and the held task message went out. The real compaction followed and gave the new task's empty record back with "go on, do not start over".
-   - Now a turn is the compaction's when Claude Code says something only a compaction says (its boundary, its result status, its `<synthetic>` text, a local command's output) or the model said nothing. Otherwise the `/compact` is still to come: the turn counts as queued, so the Worker stays busy and no task is settled.
-   - A Stop in that turn drops the queued `/compact`: it is reported as failed and the held task message goes out, as a Stop during the compaction itself does.
+   - Now a turn is the compaction's when Claude Code says something only the app's compaction says: a `manual` boundary in any turn; a compaction result status, its `<synthetic>` text about compacting, or a local command's output only in a turn the model has not spoken in (Claude Code's own compaction in the middle of the model's turn says the same). A turn where the model said nothing at all is still the compaction's, so a `/compact` that ends with nothing recognisable cannot hold the task message forever.
+   - Otherwise the `/compact` is still to come: the turn counts as queued, so the Worker stays busy and no task is settled.
+   - A Stop in that turn drops the queued `/compact`: it is reported as failed and the held task message goes out, as a Stop during the compaction itself does. A usage limit in that turn moves the session, and the `/compact` is asked again on the new account before the task message.
    - Rejected: telling the notice apart by its text. Claude Code may start other turns by itself (a background agent ending), and its wording changes.
 
 5. **Low findings of T-0386 are left as they are.**
