@@ -239,6 +239,8 @@ export interface Task {
   changedFiles?: string[] | null;
   /** Tasks in progress that already changed files its prompt names, found when it was created (shared/overlap.ts). */
   overlaps?: TaskOverlap[] | null;
+  /** What the Dispatcher pinned it to (T-0423, shared/requestScope.ts): the Worker reads it first. */
+  scope?: { target: string; change: string; keep: string } | null;
   /** The task this one runs again (4B, shared/queue.ts rerunInput); waiting unassigned, it prefers that task's Worker. Not set for a duplicate on a new Worker. */
   rerunOf?: string | null;
   /** It was judged for a lesson card once (shared/lessons.ts); never again. */

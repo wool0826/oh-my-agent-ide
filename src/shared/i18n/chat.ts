@@ -415,6 +415,9 @@ export const en = {
   // chat events
   'ev.workerCreated': 'Created {id}: {repo}, {model}',
   'ev.assigned': 'Gave "{title}" to {id}',
+  'scope.target': 'Target',
+  'scope.change': 'Change',
+  'scope.keep': 'Keep',
   'ev.assignedCont': 'Gave "{title}" to {id} (continuing)',
   'ev.assignedAfter': 'Gave "{title}" to {id}; it starts after {dep} is merged',
   'ev.assignedSlot': 'Gave "{title}" to {id}; it starts when a Worker slot frees up ({n}/{max} in use)',
@@ -999,6 +1002,9 @@ export const ko: Record<keyof typeof en, string> = {
 
   'ev.workerCreated': '{id}을 만들었어요. {repo}, {model}',
   'ev.assigned': '{id}에게 "{title}"을 맡겼어요',
+  'scope.target': '대상',
+  'scope.change': '변경',
+  'scope.keep': '유지',
   'ev.assignedCont': '{id}에게 "{title}"을 맡겼어요 (이어서)',
   'ev.assignedAfter': '{id}에게 "{title}"을 맡겼어요. {dep} 머지 후 시작해요',
   'ev.assignedSlot': '{id}에게 "{title}"을 맡겼어요. Worker 자리가 나면 시작해요 ({n}/{max} 사용 중)',

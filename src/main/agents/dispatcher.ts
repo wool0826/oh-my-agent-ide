@@ -9,6 +9,7 @@ import { codexClient } from '../codex/client';
 import { cachedModels } from '../models';
 import { plansFirst, providerOf } from '../../shared/models';
 import { applyPreset, comparePicks, presetNote } from '../../shared/preset';
+import { cleanScope, scopeLine, scopeNote, type OpenScreen, type TaskScope } from '../../shared/requestScope';
 import { workers, modelLabel } from './workers';
 import { accounts } from '../accounts';
 import { store } from '../store';
@@ -50,6 +51,7 @@ import { slotsUsed, waitsForSlot } from '../../shared/slots';
 import { bundleName } from '../../shared/bundle';
 import { findOverlaps, overlapNote, promptPaths } from '../../shared/overlap';
 import { FakeSession } from './fakeSession';
+import { withoutFakeScript } from '../../shared/fakeScript';
 import { fakeMode } from '../fake';
 import { kTokens } from '../../shared/context';
 import { DISPATCHER_COMPACT } from '../../shared/compactInstructions';
@@ -207,7 +209,7 @@ export function assignedEvent(task: Task, w: Worker | null, continuing: boolean)
 }
 
 /** Create a task and hand it to a Worker. Used by the Dispatcher tool and by UI buttons. */
-export async function createTask(a: { title: string; prompt: string; kind: 'code' | 'other'; bundle?: string; repo?: string; worker_id?: string; new_worker?: boolean; model?: 'opus' | 'fable'; model_id?: string; account?: string; compare?: Task['compare']; after_task_id?: string; effort?: Effort; plan_first?: boolean; rerun_of?: string; skills?: string[]; picked_skills?: string[]; bot_id?: string | null; role?: 'bot-builder' | null; hold?: boolean; permission?: string }) {
+export async function createTask(a: { title: string; prompt: string; kind: 'code' | 'other'; bundle?: string; repo?: string; worker_id?: string; new_worker?: boolean; model?: 'opus' | 'fable'; model_id?: string; account?: string; compare?: Task['compare']; after_task_id?: string; effort?: Effort; plan_first?: boolean; rerun_of?: string; skills?: string[]; picked_skills?: string[]; bot_id?: string | null; role?: 'bot-builder' | null; hold?: boolean; permission?: string; scope?: Partial<TaskScope> }, created?: (task: Task) => void) {
   if (a.kind === 'code' && !a.repo) throw new Error('Code tasks need a repo. Check list_repos.');
   // A held task takes no Worker until the user starts it (T-0400): one is picked then, as for any task that waited.
   if (a.hold && (a.worker_id || a.new_worker)) throw new Error('hold cannot be combined with worker_id or new_worker: a held task gets its Worker when the user starts it. Leave them out (use after_task_id to follow a Worker\'s task).');
@@ -276,6 +278,7 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
   const sk = a.skills?.length || a.picked_skills?.length || own.length
     ? taskSkills({ picked: a.picked_skills, repoDefaults: cleanRepoSkills(store.repo(repoName ?? '')?.skills, own), dispatcher: a.skills }, skillKnown(listSkills()))
     : { skills: [], suggested: [] };
+  const scope = cleanScope(a.scope);
   const task: Task = {
     // A report-only task makes no change, so it gets no branch and no PR.
     id: store.nextTaskId(), title: a.title, prompt: a.role === 'bot-builder' ? withBuilderRules(a.prompt) : a.prompt, kind: readOnly ? 'other' : a.kind,
@@ -295,6 +298,8 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
     ...(a.bot_id && bots.get(a.bot_id) ? { botId: a.bot_id } : {}),
     ...(a.role === 'bot-builder' ? { role: 'bot-builder' as const } : {}),
     ...(a.compare ? { compare: a.compare } : {}),
+    // Kept apart from the prompt, which the queue, a rerun and routing show and read as the user's request (T-0423).
+    ...(scope ? { scope } : {}),
     ...(bundleName(a.bundle) ? { bundle: bundleName(a.bundle) } : {}),
     ...(a.rerun_of && !a.new_worker ? { rerunOf: a.rerun_of } : {}),
     ...(sk.skills.length ? { skills: sk.skills } : {}),
@@ -305,6 +310,8 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
   if (overlaps.length) task.overlaps = overlaps;
   store.data.tasks.push(task);
   store.changed();
+  // Before a Worker is made or picked, so its line comes first in the chat.
+  created?.(task);
   // Not pinned and not able to start yet: it waits without a Worker, so none is held idle for it (T-0146).
   const pinned = !!a.worker_id || !!a.new_worker;
   const how = lateBind({ pinned, after: !!after, slotFree: workers.slotFree(), accountFree: workers.accountFree(model, task.account), held: !!a.hold });
@@ -389,6 +396,11 @@ export function boardTools(d: Dispatcher) {
       tool('create_task', 'Create a task and hand it to a Worker. Without worker_id it goes to the idle Worker that best knows the code (same repository, related past tasks, then the smaller context, same model), and a new Worker is created only when none fits; the result says which. With worker_id that Worker continues with its context; a Worker that still has an open task (running, waiting for an answer, or queued) takes a new task only with after_task_id on that task (or on one already chained after it), otherwise the call fails. A task that cannot start yet (after_task_id, no free Worker slot, a usage limit) waits with no Worker unless worker_id is given; its Worker is picked when it starts (with after_task_id, the Worker of that task first if it is idle and fits), and you are told which. With after_task_id the task waits until that task\'s PR is merged, then starts automatically; if that task finishes without a PR it starts then, and if it fails or its PR is closed unmerged the waiting task is cancelled and you are told.', {
         title: z.string().describe('Short task name'),
         prompt: z.string().describe('Instructions for the Worker: background, desired result, definition of done. Include any attached file paths.'),
+        scope: z.object({
+          target: z.string().describe('What the request is about, as specific as you can: the screen element, feature or task (e.g. "the resource chip in the top bar")'),
+          change: z.string().optional().describe('What changes'),
+          keep: z.string().optional().describe('What stays as it is (e.g. "other screens; no element added or removed")'),
+        }).optional().describe('Pin it for every task made from a user request: the chat shows it as one line before the handout and the Worker reads it first. Go ahead without asking.'),
         kind: z.enum(['code', 'other']).describe('code: change a repository and open a PR. other: research, documents, reports, UI mock-ups. A code task that adds a screen or changes a screen\'s structure comes only after a mock-up task (other) and the user\'s pick in the decision inbox, with the chosen option\'s link in its prompt; small fixes (wording, spacing, colours, a bug) go straight to code.'),
         repo: z.string().optional().describe('Repository name for code tasks'),
         worker_id: z.string().optional(),
@@ -412,7 +424,7 @@ export function boardTools(d: Dispatcher) {
           // The skill chips the user sent the message with (shared/preset.ts) go to the task with the Dispatcher's;
           // a skill the user picked earlier counts as theirs when the Dispatcher passes it on in a later turn.
           const args = applyPreset(a, d.preset);
-          const { task, worker: w, reused } = await createTask({ ...args, picked_skills: userPicks(args.picked_skills, a.skills, d.userSkills), bot_id: owner.bot });
+          const { task, worker: w, reused } = await createTask({ ...args, picked_skills: userPicks(args.picked_skills, a.skills, d.userSkills), bot_id: owner.bot }, (x) => d.sayScope(x.scope ?? null));
           d.acted();
           store.handout(assignedEvent(task, w, !!a.worker_id || !!reused), task.id);
           const wait = task.held
@@ -701,6 +713,7 @@ export function systemPrompt(codex = false) {
     '15. A screen\'s structure is settled on a mock-up before any code. When a request adds a screen, view, panel or dialog, or changes how a screen is laid out (what it shows where, how its parts are grouped, how one moves through it), first create a mock-up task: kind other, no code, two or three options in the app\'s real look, published as an artifact with its link on a LINK: line (an HTML file on a FILE: line when it cannot be published). When it is done, put the choice in the decision inbox with request_decision, one option per mock-up. Only after the answer create the code task, with the chosen option\'s link and name in its prompt. Skip the mock-up for small fixes, which go straight to a code task: wording, spacing, colours or alignment within the existing layout, a bug, or a change the user already showed exactly (their own mock-up, a screenshot, a precise description) or asked to build without one.',
     '16. Skills: "[Skills the user picked: /name, ...]" after a message names the skills the user wants the Worker to use. Pass every one of them in create_task\'s skills for each task of that message, also when you create the task in a later turn. You may add a skill that list_repos lists for the task\'s repository when it clearly fits the work; do not add skills just in case. The app tells the Worker to use them.',
     '17. Bots: a message that starts with "[Bot: name]" is a bot\'s run, in a turn of its own; do the bot\'s job as its note says. You have no shell, so work that needs gh, git or another command (reading a PR, an issue or a CI log, posting a review or a comment, adding labels) goes to a Worker with create_task: kind other on the bot\'s repository when no code changes, kind code for a change. Every task of that turn is the bot\'s.',
+    '18. Target and scope. "[Request target]" under a short or pointing message ("this", "after", "the new one", a picture) lists what it most likely means: an attached picture, the last result, recent tasks, the open screen. Pick the target from them, most likely first, and pin it with create_task\'s scope (target, what changes, what stays); go ahead without asking. Only when two or more targets are about equally likely, ask with request_decision, your pick in recommended. A task adds or removes screen elements only where the request asks for it: a report that something is missing or wrong fixes that thing. Workers may still make closely related improvements and report them.',
     '',
     'A message prefixed with "[Worker updates]" lists what happened to Workers since your last turn. With a message from the user, use what is relevant to the request; no need to report the rest. A line "The user worked with W-xx directly:" is work the user did with that Worker themselves: take it as context only, and do not report it, act on it or write to that Worker about it unless the user asks.',
     '"[Automatic turn]" means nobody wrote to you: Worker news started this turn. Judge it. If the user should know (an answer you asked for, a problem, a result that changes what happens next), tell them in one to three sentences what it means for them, not a copy of it; every finished task already shows a result card. Act where needed: answer the Worker, create the next task, or ask the user with request_decision. If there is nothing to say or do, reply with exactly NOOP and nothing else.',
@@ -932,7 +945,7 @@ class Dispatcher {
           const args = applyPreset(a, this.preset);
           const owner = this.taskBot(undefined);
           if ('error' in owner) throw new Error(owner.error);
-          const { task, worker: w, reused } = await createTask({ ...args, picked_skills: userPicks(args.picked_skills, a.skills, this.userSkills), bot_id: owner.bot });
+          const { task, worker: w, reused } = await createTask({ ...args, picked_skills: userPicks(args.picked_skills, a.skills, this.userSkills), bot_id: owner.bot }, (x) => this.sayScope(x.scope ?? null));
           this.acted();
           store.handout(assignedEvent(task, w, !!reused), task.id);
           return `${task.id} ${w ? `assigned to ${w.id}` : 'queued with no Worker yet'}.${overlapNote(task, task.overlaps ?? [], store.data.tasks)}`;
@@ -1066,6 +1079,17 @@ class Dispatcher {
     if (this.auto) this.autoActed = true;
   }
 
+  /** create_task's scope, as one line of the Dispatcher's in the chat before the handout (T-0423). */
+  sayScope(scope: TaskScope | null) {
+    if (!scope) return;
+    const text = scopeLine(scope, { target: t('scope.target'), change: t('scope.change'), keep: t('scope.keep') });
+    const item = store.chat('dispatcher', text, undefined, this.replyTo);
+    this.linkTurn(item.id, null);
+    // As the Dispatcher's own words go: into an automation's result, and to the phone.
+    this.runs.text(text);
+    if (this.remoteTurn && !this.runs.active) tellRemote({ type: 'reply', id: item.id, text });
+  }
+
   /** The bot a task made now belongs to (shared/bots.ts taskBot): none outside a bot's turn, else that bot. */
   taskBot(named: string | undefined): TaskBot {
     return taskBot(named, this.runs.bots(), bots.list());
@@ -1101,7 +1125,7 @@ class Dispatcher {
    * `auto`: the automation it is from, whose result then goes to the phone.
    * `note`: what the model hears before the message and the chat does not show (a bot's job and memory, T-0317).
    */
-  send(text: string, files: string[] = [], replyTo: string | null = null, via: 'desktop' | 'telegram' | 'auto' = 'desktop', preset: MessagePreset | null = null, auto: Omit<AutoRun, 'run'> | null = null, note = ''): string {
+  send(text: string, files: string[] = [], replyTo: string | null = null, via: 'desktop' | 'telegram' | 'auto' = 'desktop', preset: MessagePreset | null = null, auto: Omit<AutoRun, 'run'> | null = null, note = '', screen: OpenScreen | null = null): string {
     const attached = registerAttachments(files);
     const full = text + attachmentBlock(attached);
     // Behind a bot's turn the chips wait with the message, so the bot's tasks do not take them.
@@ -1128,9 +1152,11 @@ class Dispatcher {
     const asked = card ? store.data.decisions.find((x) => x.id === card) : null;
     if (asked) answerInChat(asked.id, words);
     const cards = user ? openCardsNote(store.data.decisions) : '';
+    // A short or pointing request comes with what it most likely means (T-0423); a reply to a card is about that card.
+    const target = user && !asked ? scopeNote({ text: fakeMode() ? withoutFakeScript(text) : text, files: attached, tasks: store.data.tasks, screen, now: Date.now(), reply: replyTo ? store.task(replyTo) ?? null : null }) : '';
     // The model hears where the words came from; the chat shows them as they were sent.
     const said = (note ? `${note}\n\n` : '') + (via === 'telegram' ? `[From Telegram]\n${full}` : full) + (preset ? `\n\n${presetNote(preset)}` : '')
-      + (asked ? `\n\n${answeredNote(asked)}` : '') + (cards ? `\n\n${cards}` : '');
+      + (asked ? `\n\n${answeredNote(asked)}` : '') + (cards ? `\n\n${cards}` : '') + (target ? `\n\n${target}` : '');
     if (auto?.bot) {
       if (!s && !accounts.list().length) { store.event(t('err.noAccount'), { k: 'noAccount' }, { kind: 'error' }); return item.id; }
       this.queueBotRun(said, remote, { ...auto, run: item.id });

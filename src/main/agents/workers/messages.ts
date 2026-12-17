@@ -27,6 +27,7 @@ import { restoreWorker } from './archive';
 import { hasSlot, hold, startTask, waitForSlot } from './queue';
 import { checkpoint } from './results';
 import { WORKER_MARK, noteCommentUse, type GhCommentUse } from '../../../shared/prComments';
+import { scopePrompt } from '../../../shared/requestScope';
 
 /** A question from the Dispatcher, or a "!" result passed on: a note, not a follow-up, so it reopens no task. */
 const isNote = (msg: string) => msg.startsWith(QUESTION_TAG) || msg.startsWith(SHELL_RESULT_TAG);
@@ -58,6 +59,8 @@ export function taskMessage(m: WorkerManager, w: Worker, task: Task) {
   }
   // The skills the user picked, the repository's defaults and the Dispatcher's (shared/skills.ts).
   if (task.skills?.length) head.push(skillsTaskLine(skillsWhere(task.skills, task.repo)));
+  // What the Dispatcher pinned the task to (T-0423): read before the details.
+  if (task.scope) head.push(scopePrompt(task.scope));
   head.push(STEPS_TASK_LINE);
   return `${head.join('\n')}\n\n${task.prompt}`;
 }
