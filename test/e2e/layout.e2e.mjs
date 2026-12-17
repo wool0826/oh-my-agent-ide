@@ -21,16 +21,17 @@ flow('the rail stays put while the panel beside it scrolls, and a redraw keeps t
   assert.ok((await look()).top > 0);
 });
 
-// In the page: presses the left sidebar's button, then holds the change of the sidebar's width (a CSS transition) and
-// steps it from start to end, the window's frames aside: at each step where the sidebar's edge and the icons are, the
-// button and the gear at its foot and a rail button (T-0248: the rail stays, open or folded). No transition: only the end.
+// In the page: presses the left sidebar's button, then holds the motions it starts (the panel's slide and fade, and the
+// column's change held until the panel is out, T-0398 A3) and steps them from start to end, the window's frames aside:
+// at each step the sidebar's width, where its panel is and where the icons are, the button and the gear at its foot and
+// a rail button (T-0248: the rail stays, open or folded). No motion: only the end.
 const FOLD = `const left = (q) => document.querySelector(q)?.getBoundingClientRect().left ?? null;
-  const win = document.querySelector('#win'), frames = [];
-  const take = () => frames.push({ w: document.querySelector('.sidebar').getBoundingClientRect().width, toggle: left('#side-toggle'), gear: left('.side-foot [data-action="open-settings"]'), glyph: left('#side-tabs [data-v="done"]') });
+  const frames = [];
+  const take = () => frames.push({ w: document.querySelector('.sidebar').getBoundingClientRect().width, panel: left('.side-panel'), toggle: left('#side-toggle'), gear: left('.side-foot [data-action="open-settings"]'), glyph: left('#side-tabs [data-v="done"]') });
   document.querySelector('#side-toggle').click();
-  const moves = win.getAnimations().filter((a) => a.transitionProperty === 'grid-template-columns');
+  const moves = document.getAnimations().filter((a) => ['grid-template-columns', 'translate'].includes(a.transitionProperty));
   for (const a of moves) a.pause();
-  for (let i = 0; moves.length && i <= 10; i++) { for (const a of moves) a.currentTime = a.effect.getComputedTiming().duration * i / 10; take(); }
+  for (let i = 0; moves.length && i <= 10; i++) { for (const a of moves) a.currentTime = a.effect.getComputedTiming().endTime * i / 10; take(); }
   for (const a of moves) a.finish();
   take();
   return frames;`;
@@ -47,7 +48,11 @@ flow('the left sidebar folds to its rail and opens again around its icons, which
     assert.ok(Math.max(...xs) - Math.min(...xs) < 0.5, `${what} moves: ${xs.join(', ')}`);
     return xs[0];
   };
-  const moving = (frames, what) => assert.ok(new Set(frames.map((f) => Math.round(f.w))).size >= 3, `${what}: the sidebar's width does not move (${frames.map((f) => f.w).join(', ')})`);
+  // The panel slides; the column changes in one step, never frame by frame (A3).
+  const moving = (frames, what) => {
+    assert.ok(new Set(frames.map((f) => Math.round(f.panel))).size >= 3, `${what}: the panel does not slide (${frames.map((f) => f.panel).join(', ')})`);
+    assert.ok(new Set(frames.map((f) => Math.round(f.w))).size <= 2, `${what}: the column moves frame by frame (${frames.map((f) => f.w).join(', ')})`);
+  };
 
   const fold = await app.evaluate(FOLD);
   moving(fold, 'folding');
