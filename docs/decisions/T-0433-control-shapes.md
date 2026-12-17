@@ -8,7 +8,7 @@
    - Kept as links: Show more inside a result, Reply, the footer links of a shell run, the follower list and the Dispatcher's Stop in its status line, because they sit in running text.
    - The class names stay as hooks; a larger button in a heading or a badge line takes the old height through negative block margins (follows T-0401).
 3. **A press-twice button looks the same everywhere once armed: same size, filled red to remove, green to merge (UI audit C2).**
-   - `sureCls(on, kind)` in `src/shared/controlSize.ts` gives `sure` or `sure sure-go`; one CSS rule fills them. It replaces `.mact.sure`, `.prmerge.sure`, `.h-act.go.sure` and `.bot-dlg .btn-danger.sure`, and the rollback and bundle merge asks now show it too.
+   - `sureCls(on, kind)` in `src/shared/controlSize.ts` gives `sure` or `sure sure-go`; one CSS rule fills them. It replaces `.mact.sure`, `.prmerge.sure`, `.h-act.go.sure` and `.bot-dlg .btn-danger.sure`, and the rollback ask now shows it too.
    - The ask itself stays the one from T-0398 (`armSure` in `ui/sure.ts`: lapses after `SURE_MS`, Escape or a press elsewhere takes it back); what cannot be undone keeps its dialog (`confirmAsk`).
 4. **Every popup that opens beside its owner is on the level-1 surface rule, and a panel popup's head is `.pp-hd` (follows T-0417).**
    - The usage popover (`.upop`) joined the level-1 rule instead of its own copy of it.
