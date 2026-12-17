@@ -102,7 +102,7 @@ function groupRow(d: Draft, r: Resolved, issues: ReturnType<typeof contrastIssue
   const mine = issues.filter((i) => toks.includes(i.token));
   const warned = new Set(mine.map((i) => i.token));
   const hasOwn = !d.keys && Object.keys(d.colors).length + Object.keys(d.syntax ?? {}).length > 0;
-  const src = hasOwn ? segc(`te-off-${g}`, d.off.includes(g) ? 'base' : 'file', [{ value: 'file', label: t('theme.oFile') }, { value: 'base', label: t('theme.oBase') }], t('theme.source', { group: t(GROUP_NAME[g]) }), `data-te-off="${g}"`, 'xs') : '';
+  const src = hasOwn ? segc(`te-off-${g}`, d.off.includes(g) ? 'base' : 'file', [{ value: 'file', label: t('theme.oFile') }, { value: 'base', label: t('theme.oBase') }], t('theme.source', { group: t(GROUP_NAME[g]) }), `data-te-off="${g}"`, 'seg-s') : '';
   const strip = toks.map((x) => {
     const o = r.origin[x] ?? 'base';
     const tip = `--${x} · ${t(ORIGIN_KEY[o])}${r.key[x] ? ` · ${r.key[x]}` : ''}`;

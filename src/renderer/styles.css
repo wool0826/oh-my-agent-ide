@@ -69,6 +69,7 @@ button { font: inherit; }
 .win:not(.side-anim) .side-scroll > * { animation: none; }
 /* Resize handles on the inner edge of each sidebar (ui/resize.ts): a grabber appears on hover, turns blue while dragged. */
 .rz { position: relative; z-index: var(--z-resize); width: 8px; cursor: col-resize; touch-action: none; outline: none; }
+.rz::before { content: ''; position: absolute; inset: 0 calc(var(--space-2) * -1); }
 .rz::after { content: ''; position: absolute; top: 50%; left: 50%; width: 4px; height: 36px; translate: -50% -50%; border-radius: var(--radius-full); background: transparent; transition: background var(--dur-fast) var(--ease-standard), height var(--dur-fast) var(--ease-out); }
 .rz:hover::after { background: var(--border-strong); }
 .rz.active::after, .rz:focus-visible::after { background: var(--accent); height: 56px; }
@@ -406,6 +407,7 @@ circle.lv-g { stroke: var(--meter-ok); } circle.lv-y { stroke: var(--meter-cauti
 .bub.me > .mcorner[aria-pressed="true"] { background: var(--surface-overlay-solid); color: var(--accent); }
 .mcorner:hover { outline: 2px solid var(--accent); outline-offset: 1px; }
 .mcorner:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.mcorner::after { content: ""; position: absolute; inset: calc(var(--space-2) * -1); border-radius: inherit; }
 /* Reply branches (A-1 of T-0086; shared/thread.ts): replies sit one step in under what they answer, on a trunk that
    comes down from it with one elbow per reply; the user's own reply sits on its branch's end, as the Dispatcher's does.
    Every piece is one opaque colour (--reply-line) and no two pieces share a pixel, so stacked replies never show doubled
@@ -797,9 +799,9 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .linkbtn:focus-visible { outline: var(--focus-outline); outline-offset: 1px; border-radius: var(--radius-xs); }
 /* A link that stands in a row or a meta line is one text line high. It keeps its look, and what takes the click
    is 24px high and at least as wide. Links inside the sentences of a message keep the line's height. */
-:is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .tli a[role="link"], .sh-cwd, .sh-to,
+:is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .tli a[role="link"], .sh-cwd, .sh-to, .sh-ask, .sq-pick, .o-more, .sh-fold,
   a[data-action="reveal"], a[data-action="open-settings"], a[data-action="open-chat"], a[data-action^="shell-"]) { position: relative; }
-:is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .tli a[role="link"], .sh-cwd, .sh-to,
+:is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .tli a[role="link"], .sh-cwd, .sh-to, .sh-ask, .sq-pick, .o-more, .sh-fold,
   a[data-action="reveal"], a[data-action="open-settings"], a[data-action="open-chat"], a[data-action^="shell-"])::after { content: ''; position: absolute; left: 50%; top: 50%; width: 100%; min-width: 24px; height: 24px; translate: -50% -50%; }
 
 /* The chat's icon rail (T-0229, ui/rail.ts): one button an item, its groups between hairlines, the panel's button at
@@ -961,9 +963,10 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .dec .pb-h code, .dec.plan .pb-body code, .dec .pb-risks code { display: inline; padding: 0 var(--space-4); word-break: break-all; }
 .dec .pb-meta { display: flex; flex-wrap: wrap; gap: var(--space-4); }
 .dec .pb-meta .pb-id { font-family: var(--font-mono); font-weight: 500; }
-.dec .pb-badge { border: 0; cursor: pointer; font-family: inherit; }
+.dec .pb-badge { position: relative; border: 0; cursor: pointer; font-family: inherit; }
 .dec .pb-badge:hover { filter: brightness(1.1); }
 .dec .pb-badge:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.dec .pb-badge::after { content: ""; position: absolute; inset: -3px 0; }
 .dec .pb-risks { margin: 0; padding: var(--space-6) var(--space-10) var(--space-6) var(--space-24); border-radius: var(--radius-md); background: var(--warning-soft); color: var(--warning-text); font-size: var(--fs-caption); line-height: var(--lh-ui); overflow-wrap: anywhere; word-break: keep-all; user-select: text; }
 .dec .pb-risks[hidden] { display: none; }
 .dec .pb-risks li { margin: var(--space-2) 0; }
@@ -1510,6 +1513,8 @@ kbd.kc > b { box-sizing: border-box; min-width: 1.6em; padding: 0 var(--space-4)
 .xrow-l { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .xrow small { flex: none; font-size: var(--fs-caption); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .xck-w { position: relative; display: inline-flex; flex: none; }
+label.xck-w { cursor: pointer; }
+label.xck-w::after { content: ""; position: absolute; inset: calc(var(--space-2) * -1); }
 .xck { appearance: none; margin: 0; width: var(--space-20); height: var(--space-20); border-radius: var(--radius-xs); background: var(--surface-sunken); box-shadow: inset 0 0 0 1px var(--border-strong); cursor: inherit; transition: background var(--dur-base); }
 .xck:checked { background: var(--accent-fill); box-shadow: var(--rim-on-accent); }
 .xck:disabled { opacity: 0.5; }
@@ -1617,9 +1622,10 @@ kbd.kc > b { box-sizing: border-box; min-width: 1.6em; padding: 0 var(--space-4)
 .te-gl { display: flex; align-items: center; gap: var(--space-6); min-width: 0; }
 .te-gn { font-weight: 600; font-size: var(--fs-caption); }
 .te-strip { display: flex; flex-wrap: wrap; gap: var(--space-4); min-width: 0; }
-.te-sw { width: 18px; height: 18px; padding: 0; border: 0; border-radius: var(--radius-xs); box-shadow: inset 0 0 0 1px var(--border-default); cursor: pointer; }
+.te-sw { position: relative; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--radius-xs); box-shadow: inset 0 0 0 1px var(--border-default); cursor: pointer; }
 .te-sw:hover { transform: scale(1.15); }
 .te-sw:focus-visible { outline: var(--focus-outline); outline-offset: 1px; }
+.te-sw::after { content: ""; position: absolute; inset: -1px; }
 .te-sw.ed { box-shadow: inset 0 0 0 1px var(--border-default), 0 0 0 1.5px var(--text-secondary); }
 .te-sw.w { box-shadow: inset 0 0 0 1px var(--border-default), 0 0 0 1.5px var(--warning); }
 .te-hex { display: inline-flex; align-items: center; gap: var(--space-6); padding: var(--space-2) var(--space-6) var(--space-2) var(--space-4); border-radius: var(--radius-full); background: var(--surface-sunken); box-shadow: inset 0 0 0 .5px var(--border-default); flex: none; }
@@ -1628,7 +1634,6 @@ kbd.kc > b { box-sizing: border-box; min-width: 1.6em; padding: 0 var(--space-4)
 .te-hex input:focus { outline: none; }
 .te-hex:focus-within { box-shadow: inset 0 0 0 1.5px var(--focus-ring); }
 .te-hex.bad { box-shadow: inset 0 0 0 1.5px var(--danger); }
-.seg.xs > button { min-height: 20px; padding: 0 var(--space-8); font-size: var(--fs-caption2); }
 .te-ftr { display: flex; align-items: center; gap: var(--space-8); padding-bottom: var(--space-24); }
 
 /* A theme drawn small with its own tokens (data-theme and the palette inline) */
@@ -1670,6 +1675,7 @@ kbd.kc > b { box-sizing: border-box; min-width: 1.6em; padding: 0 var(--space-4)
 .cp-a { flex: none; min-width: 4ch; text-align: right; font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 .cp-sv { position: relative; height: 140px; border-radius: var(--radius-md); cursor: crosshair; touch-action: none; }
 .cp-bar { position: relative; height: 12px; border-radius: var(--radius-full); cursor: pointer; touch-action: none; box-shadow: inset 0 0 0 .5px var(--border-default); }
+.cp-bar::before { content: ""; position: absolute; inset: calc(var(--space-6) * -1) 0; }
 .cp-sv:focus-visible, .cp-bar:focus-visible { outline: var(--focus-outline); outline-offset: 2px; }
 .cp-knob { position: absolute; top: 50%; width: 14px; height: 14px; border-radius: var(--radius-full); transform: translate(-50%, -50%); box-shadow: 0 0 0 2px var(--ref-gray-0), var(--shadow-2); pointer-events: none; }
 .cp-row { display: flex; align-items: center; gap: var(--space-8); }
@@ -1761,7 +1767,7 @@ kbd.kc > b { box-sizing: border-box; min-width: 1.6em; padding: 0 var(--space-4)
 .br-r:has(> .sent-chips) { flex-wrap: wrap; }
 .br-r > .sent-chips { flex-basis: 100%; max-width: none; justify-content: flex-start; margin-bottom: var(--space-4); }
 .fchip button.fthumb img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top left; }
-.fchip button.fthumb::after { inset: 0; }
+.fchip button.fthumb::after { inset: -3px 0; }
 
 /* The context menu has no ticked items, so its labels start nearer the edge. */
 .ctxmenu { position: fixed; z-index: var(--z-ctxmenu); transform-origin: 0 0; }
@@ -2796,9 +2802,8 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 #side-sec-bots h4 .sec-n { margin-left: 0; }
 /* Pause is a toggle: pressed (the bot is paused) it is tinted (T-0352). */
 :is(.row-act, .btn-icon)[data-action="bot-pause"][aria-pressed="true"], :is(.row-act, .btn-icon)[data-action="bot-pause"][aria-pressed="true"]:hover { color: var(--warning-text); background: var(--warning-soft); }
-.bot-hacts { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-2); }
-.bot-hacts .row-act { width: calc(var(--control-sm) - var(--space-4)); height: calc(var(--control-sm) - var(--space-4)); }
-.bot-hacts .disc { margin: 0; width: calc(var(--control-sm) - var(--space-4)); height: calc(var(--control-sm) - var(--space-4)); }
+.bot-hacts { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-2); margin-block: calc(var(--space-2) * -1); }
+.bot-hacts .disc { margin: 0; }
 .bot-fdots { display: inline-flex; align-items: center; gap: var(--space-4); min-width: 0; overflow: hidden; }
 .bot-fdots .bdot { width: var(--space-6); height: var(--space-6); }
 .bot-fdots .ic, .bot-fdots .ic svg, .bsc-list .ic, .bsc-list .ic svg { width: var(--space-8); height: var(--space-8); }
@@ -2831,7 +2836,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .bh-t small { font-size: var(--fs-caption); color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bh-st { gap: var(--space-6); }
 .bh-trigs { display: flex; flex-wrap: wrap; gap: var(--space-6); }
-.bh-trig { display: inline-flex; min-width: 0; max-width: 100%; padding: 0; border: 0; border-radius: var(--radius-full); background: none; font: inherit; cursor: pointer; }
+.bh-trig { display: inline-flex; align-items: center; min-width: 0; min-height: var(--control-sm); max-width: 100%; padding: 0; border: 0; border-radius: var(--radius-full); background: none; font: inherit; cursor: pointer; }
 .bh-trig:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 .bh-trig .sym, .bd-trig .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
 .bh-trig.off .achip { opacity: .55; }
@@ -2959,10 +2964,11 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .bot-dlg textarea.inp { min-height: calc(4 * var(--control-sm)); resize: vertical; }
 .bd-trigs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6); }
 .bd-trig { padding-right: var(--space-2); }
-.achip-x { display: grid; place-items: center; width: var(--icon-md); height: var(--icon-md); padding: 0; border: 0; border-radius: var(--radius-full); background: none; color: inherit; cursor: pointer; }
+.achip-x { position: relative; display: grid; place-items: center; width: var(--icon-md); height: var(--icon-md); padding: 0; border: 0; border-radius: var(--radius-full); background: none; color: inherit; cursor: pointer; }
 .achip-x:hover { background: var(--surface-hover); }
 .achip-x:focus-visible { outline: var(--focus-outline); outline-offset: 0; }
 .achip-x .sym { width: var(--icon-sm); height: var(--icon-sm); }
+.achip-x::after { content: ""; position: absolute; inset: calc(var(--space-4) * -1); }
 .bd-err { display: flex; align-items: center; gap: var(--space-6); color: var(--danger-text); font-size: var(--fs-caption); }
 .bd-err .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
 .bot-dlg .pp-ft .gap { flex: 1; }
@@ -3003,6 +3009,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 /* Its height (T-0258, option A): the capsule on its top edge, the same as the dock's; a sized tray is that high and
    grows and folds with its rows, a folded one is its head. A sized card spreads over the height (ui/tray.ts). */
 .dtray-grab { flex: none; position: relative; height: var(--space-8); cursor: ns-resize; touch-action: none; outline: none; }
+.dtray-grab::before { content: ''; position: absolute; inset: calc(var(--space-2) * -1) 0; }
 .dtray-grab::after { content: ''; position: absolute; top: 2px; left: 50%; width: 36px; height: 4px; translate: -50% 0; border-radius: var(--radius-full); background: transparent; transition: background var(--dur-fast) var(--ease-standard), width var(--dur-fast) var(--ease-out); }
 .dtray:hover .dtray-grab::after { background: var(--border-default); }
 .dtray .dtray-grab:hover::after { background: var(--border-strong); }
@@ -3083,6 +3090,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
    dock, stronger on the edge, accent and longer while dragged or focused; inset so the focus ring is not cut. */
 .edge-rz { position: absolute; z-index: var(--z-resize); touch-action: none; outline: none; }
 .edge-rz.h { top: 0; left: 14px; right: 14px; height: 8px; cursor: ns-resize; }
+.edge-rz.h::before { content: ''; position: absolute; inset: calc(var(--space-2) * -1) 0; }
 .edge-rz.h::after { content: ''; position: absolute; top: 4px; left: 50%; width: 36px; height: 4px; translate: -50% 0; border-radius: var(--radius-full); background: transparent; transition: background var(--dur-fast) var(--ease-standard), width var(--dur-fast) var(--ease-out); }
 .dock:hover .edge-rz::after { background: var(--border-default); }
 .edge-rz:hover::after { background: var(--border-strong); }

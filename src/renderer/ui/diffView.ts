@@ -28,8 +28,9 @@ export function layoutNow(root = $('#ws-diff')) {
 }
 
 const tick = `<svg class="xck-t" aria-hidden="true"><use href="#s-tick"/></svg>`;
+// Without a label of its own the box is a label, so its 24px hit area (styles.css) ticks it too (T-0396, audit H15).
 const box = (wid: string, f: DiffFile, label?: string) =>
-  `<span class="xck-w"><input type="checkbox" class="xck" data-change="diff-seen" data-id="${esc(keyOf(wid, f.path))}"${isSeen(wid, f) ? ' checked' : ''}${label ? '' : ` aria-label="${esc(`${t('diff.seen')} ${f.path}`)}"`}>${tick}</span>`;
+  `<${label ? 'span' : 'label'} class="xck-w"><input type="checkbox" class="xck" data-change="diff-seen" data-id="${esc(keyOf(wid, f.path))}"${isSeen(wid, f) ? ' checked' : ''}${label ? '' : ` aria-label="${esc(`${t('diff.seen')} ${f.path}`)}"`}>${tick}</${label ? 'span' : 'label'}>`;
 export const counts = (f: Pick<DiffFile, 'added' | 'removed'>) => `<span class="n"><b class="plus">+${f.added}</b> <b class="minus">−${f.removed}</b></span>`;
 
 /** The list at the top: a seen box, the path (which goes to the file) and its counts. */
