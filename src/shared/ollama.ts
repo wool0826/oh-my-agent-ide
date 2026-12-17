@@ -91,6 +91,39 @@ export function ollamaEnv(url: string, key: string, model: string): Record<strin
 }
 
 /**
+ * The permission mode Claude Code runs a session in (T-0399). Auto mode's safety check runs on Anthropic's server, so
+ * on an Ollama server it never gives a verdict and Claude Code refuses every call that needs it ("Auto mode is
+ * unavailable"), without asking the app. There, `auto` runs as `acceptEdits`: what auto mode lets through without its
+ * check (reads, file edits in the session's folders) still goes through, and every other call asks through the app's
+ * permission handler (canUseTool). Other modes and Claude accounts are unchanged.
+ */
+export function sessionMode<M extends string>(mode: M, ollama: boolean): M | 'acceptEdits' {
+  return ollama && mode === 'auto' ? 'acceptEdits' : mode;
+}
+
+/**
+ * A permission answer as Claude Code gets it on that account: a switch to `auto` it carries (a plan's approval)
+ * becomes the mode `sessionMode` runs instead.
+ */
+export function sessionModeAnswer<R>(r: R, ollama: boolean): R {
+  const ups = (r as { updatedPermissions?: unknown[] } | null)?.updatedPermissions;
+  if (!ollama || !Array.isArray(ups)) return r;
+  const mapped = ups.map((u) => {
+    const p = u as { type?: unknown; mode?: unknown };
+    return p?.type === 'setMode' && p.mode === 'auto' ? { ...p, mode: 'acceptEdits' } : u;
+  });
+  return { ...r, updatedPermissions: mapped };
+}
+
+/**
+ * A session's Claude Code settings on that account: auto mode switched off, since plan mode uses its check too
+ * (`useAutoModeDuringPlan`) and so would any switch to it. A settings file's path is passed as it is.
+ */
+export function withoutAutoMode<S>(settings: S, ollama: boolean): S {
+  return ollama && settings && typeof settings === 'object' ? { ...settings, disableAutoMode: 'disable' } : settings;
+}
+
+/**
  * The window Claude Code compacts in for a model on an Ollama server: the app's window, or the model's own context
  * when smaller. Claude Code takes an unknown model for a Claude one with a large window and would never compact in
  * time. Not below OLLAMA_MIN_CTX, under which its 33K reserve would leave no room to work.

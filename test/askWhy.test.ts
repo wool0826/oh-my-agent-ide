@@ -57,6 +57,12 @@ test('askWhy: otherwise Claude Code reason, or auto mode being unsure', () => {
   assert.equal(unsure.why, 'Auto mode unsure');
 });
 
+test('askWhy: on an Ollama server the reason is that auto mode is off, not unsure (T-0399)', () => {
+  assert.equal(permissionReason(en, { who: 'W-01', task, tool: 'Bash', input: { command: 'make' }, noAuto: true }).why, 'No auto mode on Ollama');
+  const cc = permissionReason(en, { who: 'W-01', task, tool: 'Bash', input: { command: 'make' }, decisionReason: 'Writes outside the project', noAuto: true });
+  assert.equal(cc.why, 'Claude Code: Writes outside the project');
+});
+
 test('askWhy: what approving grants follows the reason, but not a rule', () => {
   const impact = 'Claude will have read and write access to files in ~/Downloads';
   const r = permissionReason(en, { who: 'W-01', task, tool: 'Edit', input: { file_path: '~/Downloads/a.txt' }, blockedPath: '~/Downloads/a.txt', impact });

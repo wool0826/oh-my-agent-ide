@@ -79,12 +79,13 @@ export function ruleRisk(say: Say, rule: Key): string {
 
 /**
  * A Worker's tool call that needs approval. In order of what explains it best: an always-ask rule (its risk is on the
- * rule's badge, ruleRisk), a path outside the Worker's folders, Claude Code's own reason, or auto mode being unsure.
+ * rule's badge, ruleRisk), a path outside the Worker's folders, Claude Code's own reason, or auto mode being unsure, or
+ * off on an Ollama server (`noAuto`, T-0399), where every call that is not a read or an edit is asked.
  * Claude Code's subtitle on what approving grants (`impact`) follows, except after a rule.
  */
 export function permissionReason(say: Say, a: {
   who: string; task: TaskRef | null; tool: string; input: unknown;
-  rule?: Key | null; blockedPath?: string | null; decisionReason?: string | null; impact?: string | null;
+  rule?: Key | null; blockedPath?: string | null; decisionReason?: string | null; impact?: string | null; noAuto?: boolean;
 }): DecisionReason {
   const action = toolAction(say, a.tool, a.input);
   const what = a.task ? say('why.permWhat', { who: a.who, action, task: taskRef(a.task) }) : say('why.permWhatNoTask', { who: a.who, action });
@@ -92,7 +93,7 @@ export function permissionReason(say: Say, a: {
   let why: string;
   if (a.blockedPath) why = say('why.blocked', { path: shortPath(a.blockedPath) });
   else if (a.decisionReason?.trim()) why = say('why.cc', { reason: clip(a.decisionReason, 160) });
-  else why = say('why.unsure');
+  else why = say(a.noAuto ? 'why.noAuto' : 'why.unsure');
   const impact = a.impact?.trim() ? clip(a.impact, 160) : '';
   return { what, why: impact ? `${why} · ${impact}` : why };
 }

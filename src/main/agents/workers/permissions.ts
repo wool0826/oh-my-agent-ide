@@ -1,4 +1,5 @@
 import type { CanUseTool } from '@anthropic-ai/claude-agent-sdk';
+import { accounts } from '../../accounts';
 import { isAttached, readPath } from '../../attachments';
 import { createDecision, waitFor } from '../../decisions';
 import { t } from '../../i18n';
@@ -182,7 +183,9 @@ export async function askTool(m: WorkerManager, w: Worker, toolName: string, inp
     // The always-ask hook's reason is ours (the rule says it better); any other is Claude Code's own.
     const cc = opts.decisionReason?.startsWith(ALWAYS_ASK_PREFIX) ? null : opts.decisionReason;
     const rule = alwaysAskRule(toolName, input, loadSettings().askOff);
-    const reason = permissionReason(t, { who: w.id, task, tool: toolName, input, rule, blockedPath: opts.blockedPath, decisionReason: cc, impact: opts.description });
+    // On an Ollama server auto mode is off (shared/ollama.ts sessionMode): the card says so, not that it was unsure.
+    const noAuto = accounts.get(w.accountId)?.provider === 'ollama';
+    const reason = permissionReason(t, { who: w.id, task, tool: toolName, input, rule, blockedPath: opts.blockedPath, decisionReason: cc, impact: opts.description, noAuto });
     const { ans, dec } = await askPermission(m, w, {
       source: 'permission', workerId: w.id, taskId: task?.id ?? null,
       title: shellOf(toolName) ? t('perm.bash') : t('perm.tool', { tool: connectorToolLabel(toolName) ?? toolName.replace(/^mcp__\w+__/, '') }),
