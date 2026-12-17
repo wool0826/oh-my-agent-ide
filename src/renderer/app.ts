@@ -56,7 +56,7 @@ import { applyFont, applyTheme, closeSettings, closeSettingsAsk, drawUpdate, fil
 import { drawTelegram, telegramAction, telegramChange } from './ui/telegram';
 import { ollamaAction } from './ui/ollama';
 import { renderSleep, setSleep } from './ui/sleep';
-import { awaySeen, closeAwayPop, popOpen as awayPopOpen, renderAway, setAwayHours, setAwayOn, setAwayRule, toggleAwayPop } from './ui/away';
+import { awayHereToast, awaySeen, closeAwayPop, popOpen as awayPopOpen, renderAway, setAwayHours, setAwayOn, setAwayRule, toggleAwayPop } from './ui/away';
 import type { AwayChoice } from '../shared/awayMode';
 import { copyValue, folderThere, loadEditors, openFolder, openMenuHtml, revealLabel, rowOpenItems } from './ui/openWith';
 import { recheckFiles } from './ui/files';
@@ -2119,6 +2119,7 @@ export function init() {
     setS(s);
     // At launch: what happened since the app was last looked at, a quit included.
     if (first) checkAway();
+    awayHereToast(() => void switchAway(false));
     renderAll(false, parts);
     if (has('tasks', 'workers', 'repos')) mentionsChanged();
     if (ui.settingsShown && has('update', 'settings')) drawUpdate();

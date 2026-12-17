@@ -32,10 +32,40 @@ function arm() {
   timer.unref?.();
 }
 
-/** Ends the run when its time is up. */
+/** No account can start anything now (each at its limit, paused or off): Away settles nothing. */
+const paused = () => accounts.allLimited();
+/** Whether Away was found paused: when that ends, what it held meanwhile is looked at again. */
+let wasPaused = false;
+let liftTimer: NodeJS.Timeout | null = null;
+
+/** Ends the run when its time is up; when a pause for usage limits is over, takes what came in during it (T-0387 F4). */
 function check() {
-  if (awayExpired(kept().on, Date.now())) end();
+  if (awayExpired(kept().on, Date.now())) { end(); return; }
+  const now = !!kept().on && paused();
+  if (wasPaused && !now) retake();
+  wasPaused = now;
+  if (now) armLift();
 }
+
+/** A check just after the first account is free again, so what waited is not left for the half-minute check. */
+function armLift() {
+  if (liftTimer) return;
+  const w = accounts.wait();
+  if (!w || w.kind === 'off') return;
+  liftTimer = setTimeout(() => { liftTimer = null; check(); }, Math.min(2 ** 31 - 1, Math.max(0, w.at - Date.now()) + 1000));
+  liftTimer.unref?.();
+}
+
+/** The plans, Worker questions and Dispatcher cards held for the user in this run, taken again as if they came in now. */
+function retake() {
+  const run = kept().on;
+  if (!run) return;
+  for (const d of [...store.data.decisions]) {
+    if (d.status === 'pending' && !d.away?.judging && run.held.includes(d.id) && retakable(d)) take(d, null, true);
+  }
+}
+
+const retakable = (d: Decision) => d.source === 'plan' || d.source === 'question' || d.source === 'dispatcher';
 
 function setRun(run: AwayRun) {
   kept().on = run;
@@ -46,14 +76,16 @@ function setRun(run: AwayRun) {
 function end() {
   const run = kept().on;
   if (!run) return;
+  // Decisions still being judged go to the user now, and the digest lists them as waiting.
+  const judging = store.data.decisions.filter((d) => d.status === 'pending' && d.away?.judging);
   kept().on = null;
-  kept().last = endRun(run, nowIso());
+  kept().last = endRun(judging.reduce((r, d) => withHeld(r, d.id), run), nowIso());
+  wasPaused = false;
+  if (liftTimer) clearTimeout(liftTimer);
+  liftTimer = null;
   arm();
   told(false);
-  // Decisions still being judged go to the user now.
-  for (const d of store.data.decisions) {
-    if (d.status === 'pending' && d.away?.judging) { d.away = null; releaseDecision(d); }
-  }
+  for (const d of judging) { d.away = null; releaseDecision(d); }
   log.info('away: off', kept().last?.endedAt);
   store.changed();
 }
@@ -140,15 +172,23 @@ function escapes(act: AwayAct): boolean {
   return false;
 }
 
+/** Why the Dispatcher recommended the option it is settled with: its own reason on the card, or "Recommended option". */
+function cardWhy(d: Decision): string {
+  const why = d.reason?.why?.trim();
+  return why && why !== t('why.dispatcherDefault') ? why : t('awm.v.recommended');
+}
+
 /** A decision as it comes in: true when Away takes it (answered now, or judged and answered later). */
 function take(d: Decision, act: AwayAct | null, late: boolean): boolean {
   if (!kept().on) return false;
   if (awayExpired(kept().on, Date.now())) { end(); return false; }
   const task = d.taskId ? store.task(d.taskId) : null;
   const real = act ? { ...act, escapes: escapes(act) } : null;
-  const v = awayVerdict(d, { limited: accounts.allLimited(), rules: loadSettings().awayRules, act: real, pr: task?.prChecks ?? null, prUrl: task?.prUrl ?? null,
+  const limited = paused();
+  if (limited) { wasPaused = true; armLift(); }
+  const v = awayVerdict(d, { limited, rules: loadSettings().awayRules, act: real, pr: task?.prChecks ?? null, prUrl: task?.prUrl ?? null,
     botPlan: !!task?.botId && store.data.bots?.find((b) => b.id === task.botId)?.permission === 'plan' });
-  if (v.kind === 'auto') { settle(d, v.answer, v.by ?? 'rule', v.reason === 'recommended' ? t('awm.v.recommended') : null, late); return true; }
+  if (v.kind === 'auto') { settle(d, v.answer, v.by ?? 'rule', v.reason === 'recommended' ? cardWhy(d) : null, late); return true; }
   if (v.kind === 'judge') {
     // A judge from before Away was turned off and on is still out for it: no second one; it waits for the user.
     const token = flights.start(d.id);
@@ -163,13 +203,20 @@ export const away = {
   init() {
     gateDecisions((d, act) => take(d, act, false));
     check();
+    // A judge that was out when the app closed never answers: the decision is judged again, or waits for the user (T-0387 F8).
+    for (const d of [...store.data.decisions]) {
+      if (d.status !== 'pending' || !d.away?.judging) continue;
+      d.away = null;
+      if (!kept().on || !retakable(d) || !take(d, null, true)) hold(d);
+    }
+    store.changed();
     arm();
     setInterval(check, 30_000).unref();
   },
 
   view(): AwayView {
     const a = store.data.away;
-    return { on: a?.on ?? null, last: a?.last ?? null, paused: !!a?.on && accounts.allLimited() };
+    return { on: a?.on ?? null, last: a?.last ?? null, paused: !!a?.on && paused() };
   },
 
   /**
@@ -185,11 +232,19 @@ export const away = {
     arm();
     log.info('away: on', kept().on?.until ?? 'until off');
     told(true);
+    wasPaused = paused();
+    if (wasPaused) armLift();
     for (const d of [...store.data.decisions]) {
       if (d.status !== 'pending') continue;
-      if (d.source === 'plan' || d.source === 'question' || d.source === 'dispatcher') take(d, null, true);
+      if (retakable(d)) take(d, null, true);
       else hold(d);
     }
+  },
+
+  /** The user wrote or answered at the desk while Away is on: the window offers to turn it off (T-0387 F5). */
+  userHere() {
+    const run = kept().on;
+    if (run) setRun({ ...run, here: nowIso() });
   },
 
   /** How long a run lasts; a run going now is given the new length from when it began. */

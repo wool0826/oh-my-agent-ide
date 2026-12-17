@@ -437,9 +437,9 @@ class Accounts extends EventEmitter {
     return !!a && isPaused(a);
   }
 
+  /** No account can start anything now: each is at its limit, paused or switched off (none at all is not this). */
   allLimited() {
-    const l = this.list();
-    return l.length > 0 && l.every((a) => this.isLimited(a));
+    return accountWait(this.list()) !== null;
   }
 
   /** Why nothing of this provider can start now (a limit, an hour's pause, every account off); null when one is free. */

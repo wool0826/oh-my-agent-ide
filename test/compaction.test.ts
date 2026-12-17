@@ -10,7 +10,7 @@ import { dispatcher } from '../src/main/agents/dispatcher';
 import { accounts } from '../src/main/accounts';
 import { store } from '../src/main/store';
 import { loadSettings } from '../src/main/settings';
-import { COMPACT_AT, COMPACT_MIN_GROWTH, CONTEXT_WINDOW, WORKER_CONTEXT_WINDOW, WORKER_TASK_COMPACT, shouldCompact } from '../src/shared/context';
+import { CLAUDE_COMPACT_RESERVE, COMPACT_AT, COMPACT_MIN_GROWTH, CONTEXT_WINDOW, WORKER_COMPACT_AT, WORKER_CONTEXT_WINDOW, WORKER_TASK_COMPACT, shouldCompact } from '../src/shared/context';
 import { carryFile, readCarry } from '../src/main/agents/workers/carry';
 import type { Task, Worker } from '../src/shared/types';
 import { DISPATCHER_COMPACT, WORKER_COMPACT, compactCommand } from '../src/shared/compactInstructions';
@@ -123,6 +123,7 @@ test("Claude Code's own compaction in the middle of a turn shows as started and 
 test('a /compact a usage limit stops is retried on another account; nothing is in error or paused', async () => {
   const { s, events, statuses, limited } = open('a1');
   feed(s, assistant(120_000));
+  feed(s, result());
   s.compact();
   feed(s, compactError(LIMIT_TEXT));
   feed(s, result());
@@ -160,6 +161,7 @@ test('with every other account at its limit, a failed compaction leaves the sess
 test('a compaction that fails for another reason is reported, without failover or an error status', () => {
   const { s, events, statuses } = open('a1');
   feed(s, assistant(50_000));
+  feed(s, result());
   s.compact();
   feed(s, compactError('Error: No messages to compact'));
   feed(s, result());
@@ -248,11 +250,13 @@ async function hook(s: AgentSession, event: 'PreCompact' | 'SessionStart', input
   return m.hooks[0]({ hook_event_name: event, session_id: 'sid', transcript_path: '', cwd: tmp, ...input } as never, undefined, { signal: new AbortController().signal }) as Promise<Record<string, any>>;
 }
 
-test('T-0337: a Worker is never compacted between turns of its task; Claude Code compacts it only past the Worker window', () => {
+test('T-0392: a Worker is never compacted between turns of its task; Claude Code compacts it in one past 250K', () => {
   workers.closeAll();
   const { w, x } = worker();
   const s = workers.ensureSession(w) as AgentSession;
-  assert.equal(WORKER_CONTEXT_WINDOW, 500_000);
+  assert.equal(WORKER_COMPACT_AT, 250_000);
+  assert.equal(WORKER_CONTEXT_WINDOW - CLAUDE_COMPACT_RESERVE, WORKER_COMPACT_AT);
+  assert.equal(WORKER_TASK_COMPACT, 100_000);
   assert.equal(s.cfg.contextWindow, WORKER_CONTEXT_WINDOW);
   assert.deepEqual(sessionSettings(undefined, undefined, s.cfg.contextWindow), { autoCompactWindow: WORKER_CONTEXT_WINDOW });
   s.send('Task');
@@ -375,6 +379,122 @@ test('a Stop during the compaction before a task stops only the compaction: the 
   s.close();
 });
 
+/** The notice a resumed session hears first: a shell the last session left did not finish (T-0386 F1). */
+const NOTICE = 'The background command did not finish before the last session ended; nothing to do.';
+
+test('T-0392: a turn the model answers while a /compact waits is not the compaction; the compaction after it is', () => {
+  const events: CompactEvent[] = [];
+  const turns: { internal: boolean; queued?: boolean }[] = [];
+  const s = new AgentSession({ label: 'S', model: 'claude-opus-5-5', cwd: tmp, systemAppend: '', accountId: 'a1', resume: 'sid' }, {
+    onCompact: (e) => events.push(e),
+    onTurnEnd: (r) => turns.push({ internal: r.internal, queued: r.queued }),
+  });
+  assert.equal(s.compactFirst(WORKER_TASK_COMPACT, WORKER_TASK_COMPACT + 30_000), true);
+  s.send('[Task T-2] Next');
+  // Claude Code first answers the notice the last session left, in a turn of its own.
+  feed(s, assistant(WORKER_TASK_COMPACT + 31_000, NOTICE));
+  feed(s, result({ result: NOTICE }));
+  assert.deepEqual(events.map((e) => e.phase), ['start']);
+  assert.equal(s.compactingForTask, true);
+  assert.equal(s.busy, true);
+  assert.deepEqual(turns, [{ internal: false, queued: true }]);
+  assert.deepEqual(sent(), [compactCommand(undefined)]);
+  // Then the /compact runs and works: the task goes out after it.
+  feed(s, status({ status: 'compacting' }));
+  feed(s, boundary(WORKER_TASK_COMPACT + 31_000, 12_000));
+  feed(s, status({ compact_result: 'success' }));
+  feed(s, result());
+  assert.deepEqual(events.map((e) => e.phase), ['start', 'done']);
+  assert.equal(s.compactingForTask, false);
+  assert.deepEqual(sent(), [compactCommand(undefined), '[Task T-2] Next']);
+  s.close();
+});
+
+test("T-0392: a /compact that fails still fails after the model's own turn; one a Stop drops lets the task out", async () => {
+  const events: CompactEvent[] = [];
+  const s = new AgentSession({ label: 'S', model: 'claude-opus-5-5', cwd: tmp, systemAppend: '', accountId: 'a1', resume: 'sid' }, {
+    onCompact: (e) => events.push(e),
+  });
+  assert.equal(s.compactFirst(WORKER_TASK_COMPACT, WORKER_TASK_COMPACT + 30_000), true);
+  s.send('[Task T-2] Next');
+  feed(s, assistant(WORKER_TASK_COMPACT + 31_000, NOTICE));
+  feed(s, result({ result: NOTICE }));
+  feed(s, compactError('Error during compaction: Error: No messages to compact'));
+  feed(s, result());
+  assert.deepEqual(events.map((e) => e.phase), ['start', 'failed']);
+  assert.deepEqual(sent(), [compactCommand(undefined), '[Task T-2] Next']);
+  s.close();
+
+  // A Stop during the notice drops the /compact queued behind it: the task it held still goes out.
+  starts = [];
+  events.length = 0;
+  const s2 = new AgentSession({ label: 'S', model: 'claude-opus-5-5', cwd: tmp, systemAppend: '', accountId: 'a1', resume: 'sid' }, {
+    onCompact: (e) => events.push(e),
+  });
+  assert.equal(s2.compactFirst(WORKER_TASK_COMPACT, WORKER_TASK_COMPACT + 30_000), true);
+  s2.send('[Task T-2] Next');
+  feed(s2, assistant(WORKER_TASK_COMPACT + 31_000, NOTICE));
+  await s2.interrupt();
+  feed(s2, result({ subtype: 'error_during_execution', is_error: true, errors: ['Interrupted'] }));
+  await tick();
+  assert.deepEqual(events.map((e) => e.phase), ['start', 'failed']);
+  assert.equal(s2.compactingForTask, false);
+  assert.deepEqual(sent(), ['[Task T-2] Next']);
+  s2.close();
+});
+
+test("T-0392: Claude Code's own compaction in the model's turn, or a limit there, leaves the waiting /compact to come", async () => {
+  const events: CompactEvent[] = [];
+  const s = new AgentSession({ label: 'S', model: 'claude-opus-5-5', cwd: tmp, systemAppend: '', accountId: 'a1', resume: 'sid' }, {
+    onCompact: (e) => events.push(e),
+  });
+  assert.equal(s.compactFirst(WORKER_TASK_COMPACT, WORKER_TASK_COMPACT + 30_000), true);
+  s.send('[Task T-2] Next');
+  // The model's turn passes the window: Claude Code compacts it by itself, then the turn ends.
+  feed(s, assistant(WORKER_TASK_COMPACT + 31_000, NOTICE));
+  feed(s, boundary(WORKER_TASK_COMPACT + 31_000, 20_000, 'auto'));
+  feed(s, status({ compact_result: 'success' }));
+  feed(s, assistant(21_000, 'Nothing to do.'));
+  feed(s, result({ result: 'Nothing to do.' }));
+  assert.equal(s.compactingForTask, true);
+  assert.deepEqual(sent(), [compactCommand(undefined)]);
+
+  // The next model turn is cut off by a limit: the /compact queued behind it goes to the other account first.
+  feed(s, assistant(22_000, 'Still nothing.'));
+  feed(s, { type: 'assistant', parent_tool_use_id: null, error: 'rate_limit', message: { model: '<synthetic>', content: [{ type: 'text', text: "You've hit your 5-hour limit" }] } });
+  feed(s, result({ is_error: true, result: "You've hit your 5-hour limit" }));
+  await tick();
+  assert.equal(starts.length, 2);
+  assert.deepEqual(sent(), [compactCommand(undefined)]);
+  feed(s, boundary(22_000, 15_000));
+  feed(s, result());
+  assert.deepEqual(sent(), [compactCommand(undefined), '[Task T-2] Next']);
+  assert.ok(!events.some((e) => e.phase === 'failed'));
+  s.close();
+});
+
+test("T-0392: after a resumed Worker's notice turn, the compaction before its new task gives back no record of it", async () => {
+  workers.closeAll();
+  const { w, x } = worker();
+  x.status = 'done';
+  const s = workers.ensureSession(w) as AgentSession;
+  s.contextTokens = WORKER_TASK_COMPACT + 30_000;
+  const next: Task = { ...x, id: 'T-2', title: 'Next', status: 'running', startedAt: undefined, steps: null };
+  store.data.tasks.push(next);
+  w.taskIds.push(next.id);
+  const events = async () => (await store.readLog(w.id)).items.filter((i) => i.from === 'event').map((i) => i.text);
+  const before = (await events()).length;
+  startTask(workers, w, s, next);
+  feed(s, assistant(WORKER_TASK_COMPACT + 31_000, NOTICE));
+  feed(s, result({ result: NOTICE }));
+  assert.equal(s.compactingForTask, true);
+  assert.equal(next.status, 'running');
+  assert.deepEqual(await hook(s, 'SessionStart', { source: 'compact' }), {});
+  const log = (await events()).slice(before);
+  assert.ok(!log.some((l) => /Could not compact|given back/.test(l)), log.join(' | '));
+  workers.closeAll();
+});
+
 test('a task message that waited for a compaction a limit stopped goes on another account, or back to the owner', () => {
   const held: string[][] = [];
   const s = new AgentSession({ label: 'S', model: 'claude-opus-5-5', cwd: tmp, systemAppend: '', accountId: 'a1', resume: 'sid' }, {
@@ -405,10 +525,10 @@ test('a task message that waited for a compaction a limit stopped goes on anothe
   s.close();
 });
 
-test('a Worker runs with a 5-minute prompt cache and without the bundled skills; the Dispatcher keeps its own', () => {
+test('T-0392: a Worker runs with a 1-hour prompt cache and without the bundled skills; the Dispatcher keeps its own', () => {
   workers.closeAll();
   const { w } = worker();
-  assert.deepEqual((workers.ensureSession(w) as AgentSession).cfg.env, { FORCE_PROMPT_CACHING_5M: '1', CLAUDE_CODE_DISABLE_BUNDLED_SKILLS: '1' });
+  assert.deepEqual((workers.ensureSession(w) as AgentSession).cfg.env, { CLAUDE_CODE_PROMPT_CACHE_TTL: '1h', CLAUDE_CODE_DISABLE_BUNDLED_SKILLS: '1' });
   assert.equal((dispatcher as unknown as { open(): AgentSession }).open().cfg.env, undefined);
   workers.closeAll();
 });

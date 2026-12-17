@@ -4,7 +4,8 @@ import { AWAY_HOURS, AWAY_LOCKS, AWAY_RULES, awayChoice, awayReturn, type AwayCh
 import { answerLabel } from '../../shared/grants';
 import type { Key } from '../../shared/i18n';
 import type { AwayEntry } from '../../shared/types';
-import { $, call, esc, hhmm, isMac, S, sym, t } from './core';
+import { awayDigest, awayRows } from '../../shared/away';
+import { $, call, esc, hhmm, isMac, prNum, S, sym, t, taskStatus, toast } from './core';
 import { setTip } from './tip';
 import { watchPop } from './popup';
 import { tookText } from './workers';
@@ -111,6 +112,20 @@ export function toggleAwayPop() {
   if (popOpen()) closeAwayPop(); else openAwayPop();
 }
 
+/** The run whose "Away is on" toast was shown: once a run, when the user first writes or answers at the desk (T-0387 F5). */
+let hereToasted: string | null | undefined;
+
+/** Called with each new state: the user is at the desk while Away is on, so a toast offers to turn it off. */
+export function awayHereToast(turnOff: () => void) {
+  const run = S?.away?.on ?? null;
+  const first = hereToasted === undefined;
+  if (!run?.here || hereToasted === run.since) { if (first) hereToasted = null; return; }
+  hereToasted = run.since;
+  // At launch the user has not written yet: nothing to offer.
+  if (first) return;
+  toast(t('awm.stillOn'), false, { label: t('awm.turnOff'), run: turnOff }, 's-coffee');
+}
+
 export async function setAwayOn(on: boolean) {
   await call('away:set', on);
 }
@@ -135,7 +150,19 @@ function rowHtml(e: AwayEntry): string {
   return `<div class="mini awm-row" data-nav="awm:${esc(e.id)}"><span class="awm-t">${by}<b class="clamp">${esc(what)}</b>${open}</span><span class="awm-m"><span>${esc([e.workerId, hhmm(e.at)].filter(Boolean).join(' · '))}</span><span>→ ${esc(e.source === 'permission' ? answerLabel(t, e.answer) : e.source === 'plan' ? t('awm.v.approve') : e.answer)}</span></span>${e.by === 'dispatcher' && e.reason ? `<span class="awm-why">${esc(e.reason)}</span>` : ''}</div>`;
 }
 
-/** The return digest: how long, what still waits (opened in the decision tray), and what was settled. */
+/** The tasks that ended or were merged since the run began, Dispatcher choices made without a card among them (T-0387 F1). */
+function tasksHtml(since: string): string {
+  // However short the run: the digest is there anyway.
+  const d = S ? awayDigest(S, since, Date.now(), 0) : null;
+  if (!d) return '';
+  const rows = awayRows(d, 8);
+  const n = new Set([...d.failed, ...d.merged, ...d.finished].map((x) => x.id)).size;
+  if (!n) return '';
+  const pill = { failed: ['danger', taskStatus('failed')], merged: ['review', t('pr.merged')], finished: ['success', taskStatus('done')] } as const;
+  return `<div class="awm-gh">${sym('s-pr')}<b>${t('awm.tasks', { n })}</b></div>${rows.map(({ task: x, kind }) => `<div tabindex="-1" role="button" class="mini away-row" data-action="open-worker" data-id="${esc(x.workerId ?? '')}" data-nav="awmt:${esc(x.id)}"><b>${esc(x.title)}</b><span class="away-m"><span>${esc([x.id, x.workerId].filter(Boolean).join(' · '))}${x.prUrl ? ` · PR #${prNum(x.prUrl)}` : ''}</span><i class="pill" data-tone="${pill[kind][0]}">${pill[kind][1]}</i></span></div>`).join('')}`;
+}
+
+/** The return digest: how long, what still waits (opened in the decision tray), what was settled, and what the tasks came to. */
 export function awayBackHtml(): string {
   const run = S?.away?.last;
   if (!run || !S) return '';
@@ -143,5 +170,5 @@ export function awayBackHtml(): string {
   const first = d.waiting[0];
   const waiting = `<div class="awm-gh">${sym('s-bell')}<b>${t('awm.waiting', { n: d.waiting.length })}</b><span class="gap"></span>${first ? `<button type="button" class="btn btn-sm" data-action="goto-decision" data-id="${esc(first)}">${t('awm.openTray')}</button>` : ''}</div>`;
   const handled = `<div class="awm-gh">${sym('s-check')}<b>${t('awm.handled', { n: d.handled.length })}</b></div>${d.handled.map(rowHtml).join('')}`;
-  return `<div class="sect" id="sec-awm"><div class="ins-h"><b role="heading" aria-level="2">${t('awm.back')}</b><small>· ${esc(tookText(d.minutes))}</small><span class="gap"></span><button type="button" class="btn btn-sm" data-action="away-seen">${t('awm.seen')}</button></div><div class="group">${waiting}${handled}</div></div>`;
+  return `<div class="sect" id="sec-awm"><div class="ins-h"><b role="heading" aria-level="2">${t('awm.back')}</b><small>· ${esc(tookText(d.minutes))}</small><span class="gap"></span><button type="button" class="btn btn-sm" data-action="away-seen">${t('awm.seen')}</button></div><div class="group">${waiting}${handled}${tasksHtml(run.since)}</div></div>`;
 }

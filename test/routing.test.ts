@@ -76,17 +76,17 @@ test('routing: busy, open-work, compacting, archived and other-model Workers are
 
 test('routing: the New work line says when an idle Worker is compacted before the task it takes', () => {
   assert.equal(newWorkLine(worker('W-01', { contextTokens: WORKER_TASK_COMPACT - 1 }), []), 'can take it');
-  assert.equal(newWorkLine(worker('W-01', { contextTokens: 90_000 }), []), 'can take it (context 90K is compacted before it starts)');
+  assert.equal(newWorkLine(worker('W-01', { contextTokens: 120_000 }), []), 'can take it (context 120K is compacted before it starts)');
   assert.equal(newWorkLine(worker('W-01', { contextTokens: 200_000 }), []), 'can take it (context 200K is compacted before it starts)');
   assert.equal(newWorkLine(worker('W-01', { status: 'running', contextTokens: 90_000 }), []), 'busy');
 });
 
 // T-0154: a Worker is compacted before a new task starts, so its context size alone never keeps it from the task.
-const SIZES = [10_000, 60_000, 150_000, 200_000];
+const SIZES = [10_000, 100_000, 150_000, 200_000];
 const relatedWork = (id: string) => task(`T-${id}`, { workerId: id, title: 'PR monitor shows merged PR state', summary: 'prmonitor merged twice' });
 const otherWork = (id: string) => task(`T-${id}`, { workerId: id, title: 'Scrollbar fades while scrolling' });
 
-test('routing: context 10K/60K/150K/200K, related or not, idle or compacting (T-0154)', () => {
+test('routing: context 10K/100K/150K/200K, related or not, idle or compacting (T-0154)', () => {
   for (const contextTokens of SIZES) {
     for (const [what, work] of [['related', relatedWork], ['unrelated', otherWork]] as const) {
       const idle = worker('W-01', { contextTokens });
@@ -110,7 +110,7 @@ test('routing: related context wins at any size; unrelated context costs more as
     assert.equal(pickWorker([related, worker('W-02', { contextTokens: 10_000 })], tasks, nt(), MODEL, NOW)?.worker.id, 'W-01', `${contextTokens / 1000}K vs 10K`);
   }
   const costs = SIZES.map((contextTokens) => contextCost(worker('W-01', { contextTokens })));
-  assert.deepEqual(costs, [0.2, 1.6, 2.5, 3]);
+  assert.deepEqual(costs, [0.2, 2, 2.5, 3]);
   const unrelated = SIZES.map((contextTokens, i) => worker(`W-0${i + 1}`, { contextTokens }));
   const ranked = rankWorkers(unrelated, unrelated.map((w) => otherWork(w.id)), nt(), MODEL, NOW);
   assert.deepEqual(ranked.map((c) => c.worker.contextTokens), SIZES);

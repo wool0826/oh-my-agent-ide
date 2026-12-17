@@ -85,7 +85,7 @@ test('brief: a permission keeps its plan step on its own row, why it was asked, 
   const input = { command: 'git push --force origin feature' };
   const b = permissionBrief(ko, { tool: 'Bash', input, rule: alwaysAskRule('Bash', input, []), steps, asked: 'Always asked.' });
   assert.deepEqual([b.what, b.why, b.step, b.asked], ['원격에 푸시', '', '2/2 · Push the branch', 'Always asked']);
-  assert.deepEqual(b.tags, [{ kind: 'rule', label: tr('ko', 'ask.forcePush') }, { kind: 'network' }]);
+  assert.deepEqual(b.tags, [{ kind: 'rule', label: tr('ko', 'ask.forcePush'), tip: tr('ko', 'risk.forcePush') }, { kind: 'network' }]);
   assert.equal(riskyBrief(b), true);
   assert.equal(needsGuess(b), true);
 });
@@ -152,4 +152,11 @@ test('brief: a what line that repeats the headline or the task title is left out
   assert.equal(repeatsLine('Pick the release channel', 'Which channel?', undefined), false);
   assert.equal(repeatsLine('', ''), false);
   assert.equal(repeatsLine(undefined, 'x'), false);
+});
+
+test('brief: an always-ask rule badge carries the rule risk as its tooltip (T-0397)', () => {
+  const b = permissionBrief(en, { tool: 'Bash', input: { command: 'git push --force origin x' }, rule: 'ask.forcePush' });
+  assert.deepEqual(b.tags![0], { kind: 'rule', label: 'force push', tip: 'Remote branch rewritten · others’ commits may be lost' });
+  assert.equal(tidyBrief(b).tags![0].tip, b.tags![0].tip);
+  assert.equal(permissionBrief(en, { tool: 'Bash', input: { command: 'npm test' } }).tags!.some((x) => x.tip), false);
 });

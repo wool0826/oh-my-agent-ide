@@ -1,4 +1,4 @@
-// Why a queued or blocked task waits, and what starts it, in one short sentence each.
+// Why a queued or blocked task waits, and what starts it, in one short phrase each.
 // The Worker view's "Waiting" card and the sidebar queue row's tooltip show it; the row itself and the Worker list
 // show the short form (queueLine). Built only from the app state.
 
@@ -111,9 +111,9 @@ function backOn(a: QueueCtx['accounts'][number], at: number, now: number) {
   return isPaused(a, now) && pauseEnd(a, now) === at;
 }
 
-/** Both sentences on one line, for a tooltip. */
+/** Both phrases on one line, for a tooltip. */
 export function queueWhyText(q: QueueWhy): string {
-  return [q.why, q.starts, q.again].filter(Boolean).join(' ');
+  return [q.why, q.starts, q.again].filter(Boolean).join(' · ');
 }
 
 export interface QueueLine {

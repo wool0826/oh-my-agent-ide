@@ -31,8 +31,8 @@ const COMPACT_COST = 1;
 
 /**
  * How much a Worker's context counts against it. Carried into the task as it is, it costs 1 per 50K. Compacted first
- * (from 60K), the task starts from a summary of 23K to 49K whatever the size, so it costs the compaction plus a little
- * for its length (1.6 at 60K, 2.5 at 150K, 3 at 200K). Unrelated context is worse only because it earns no "related" points.
+ * (from 100K), the task starts from a summary of about 43K to 68K whatever the size, so it costs the compaction plus a
+ * little for its length (2 at 100K, 2.5 at 150K, 3 at 200K). Unrelated context is worse only because it earns no "related" points.
  */
 export function contextCost(w: Pick<Worker, 'model' | 'contextTokens'>) {
   if (compactsBeforeTask(w.model) && w.contextTokens >= WORKER_TASK_COMPACT) return COMPACT_COST + w.contextTokens / 100_000;

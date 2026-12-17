@@ -417,6 +417,8 @@ export interface AwayRun {
   handled: AwayEntry[];
   /** Decisions that came in and wait for the user. */
   held: string[];
+  /** When the user last wrote or answered at the desk during the run: they may be back without turning it off. */
+  here?: string | null;
 }
 
 /** Away mode for the window: the run now, the last one not yet marked seen, and whether a usage limit pauses it. */
@@ -453,7 +455,7 @@ export interface DecisionBrief {
   /** The small model is still writing the why. */
   guessing?: boolean;
   /** permission: risk badges in order, strongest first. */
-  tags?: { kind: RiskTag; label?: string }[];
+  tags?: { kind: RiskTag; label?: string; tip?: string }[];
 }
 
 /** Three one-sentence lines at the top of a plan-first plan (src/shared/plan.ts). */

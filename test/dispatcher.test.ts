@@ -440,8 +440,10 @@ test('dispatcher: under "[Away]" it decides ordinary choices itself and keeps re
   for (const p of [systemPrompt(), systemPrompt(true)]) {
     assert.match(p, /"\[Away\]" under a message means the user is away/);
     assert.match(p, /answer it with send_to_worker/);
-    assert.match(p, /with needs_user true/);
-    assert.match(p, /set needs_user false and name recommended/);
+    assert.match(p, /Use needs_user true only for what only the user may decide/);
+    // A choice made without a card leaves nothing in the return summary (T-0387 F1).
+    assert.match(p, /still goes through request_decision, with needs_user false, recommended set to your pick and your reason in why/);
+    assert.match(p, /Do not make such a choice without a card while away/);
   }
 });
 

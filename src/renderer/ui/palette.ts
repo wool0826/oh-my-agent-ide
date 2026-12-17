@@ -107,7 +107,7 @@ export function openPalette(q = '') {
   cmdk.all = paletteItems();
   const root = $('#cmdk');
   root.innerHTML = `<div class="dlg-back" data-action="cmdk-close"></div>
-    <div class="cmdk" role="dialog" aria-modal="true" aria-label="${t('cmdk.ph')}">
+    <div class="cmdk" role="dialog" aria-modal="true" aria-label="${t('cmdk.title')}">
       <label class="cmdk-in">${sym('s-search')}<input id="cmdk-q" type="text" role="combobox" aria-expanded="true" aria-controls="cmdk-list" aria-autocomplete="list" placeholder="${t('cmdk.ph')}" spellcheck="false" autocomplete="off">${caps('Esc')}</label>
       <div class="cmdk-list" id="cmdk-list" role="listbox"></div>
       <footer class="pp-ft"><span class="pp-keys">${caps('↑')}${caps('↓')}<span>${t('cmdk.move')}</span>${caps('↵')}<span>${t('cmdk.run')}</span></span></footer>

@@ -20,7 +20,7 @@ import { scopeHtml, taskPermsHtml, taskTimeHtml, weekHtml, workerRetroStats } fr
 import { openSplitHtml } from './openWith';
 import { composerAnswers, workerDecisions } from '../../shared/inbox';
 import { canStop } from '../../shared/canStop';
-import { WORKER_CONTEXT_WINDOW } from '../../shared/context';
+import { WORKER_COMPACT_AT } from '../../shared/context';
 import { stepView, type StepView } from '../../shared/steps';
 import { askLine, plainStatus, stateCounts, workerLine, workerState, type WorkerState } from '../../shared/workerState';
 import { PAGE, threadStart } from '../../shared/paging';
@@ -137,8 +137,8 @@ export function renderWorkerList() {
     const said = extra.length ? `${line.text} · ${extra.join(' ')}` : line.text;
     const text = said === about ? `${w.id} · ${about}` : [w.id, w.repo ?? t('general'), said].filter(Boolean).join(' · ');
     // The context is shown once it matters: from half the Worker window, and in orange as it nears a compaction mid-task.
-    const ctx = st !== 'archived' && w.contextTokens >= WORKER_CONTEXT_WINDOW / 2
-      ? `<span class="ctxm${w.contextTokens >= WORKER_CONTEXT_WINDOW * 0.8 ? ' warn' : ''}" data-tip="${esc(`${t('kv.context')} ${k(w.contextTokens)} / ${k(WORKER_CONTEXT_WINDOW)}`)}">${ring(w.contextTokens / WORKER_CONTEXT_WINDOW)}${k(w.contextTokens)}</span>` : '';
+    const ctx = st !== 'archived' && w.contextTokens >= WORKER_COMPACT_AT / 2
+      ? `<span class="ctxm${w.contextTokens >= WORKER_COMPACT_AT * 0.8 ? ' warn' : ''}" data-tip="${esc(`${t('kv.context')} ${k(w.contextTokens)} / ${k(WORKER_COMPACT_AT)}`)}">${ring(w.contextTokens / WORKER_COMPACT_AT)}${k(w.contextTokens)}</span>` : '';
     // The row's own button and Continue are side by side, not one inside the other (L14).
     const more = st === 'failed' ? `<button type="button" class="btn" data-action="worker-continue" data-id="${esc(w.id)}" aria-label="${esc(t('wk.continueWho', { id: w.id }))}">${t('wk.continue')}</button>` : '';
     return `<div class="li wrow${ui.wSel === w.id ? ' sel' : ''}${st === 'archived' ? ' dim' : ''}"><div tabindex="0" role="button" class="li-main" data-action="select-worker" data-id="${w.id}">${workerIcon(w)}
@@ -429,7 +429,7 @@ export function renderDiff(w: Worker, root = $('#ws-diff')) {
   if (v === null) { root.innerHTML = `<div class="empty-view"><span>${t('diff.noRepo')}</span></div>`; return; }
   if (v.error === 'missing') { root.innerHTML = `<div class="empty-view"><span>${t('diff.missing')}</span></div>`; return; }
   // Any other failure says so, with a way to ask again (L17); what went wrong is on the line's tooltip.
-  if (v.error) { root.innerHTML = `<div class="diff-err" role="alert" data-tip="${esc(v.error)}" data-tip-kind="warn">${sym('s-alert')}<span>${t('diff.readFailed')}</span><button type="button" class="btn" data-action="diff-refresh" data-id="${w.id}">${t('retry')}</button></div>`; return; }
+  if (v.error) { root.innerHTML = `<div class="diff-err" role="alert" data-tip="${esc(v.error)}" data-tip-kind="warn">${sym('s-alert')}<span>${t('diff.readFailed')}</span><button type="button" class="btn btn-icon" data-action="diff-refresh" data-id="${w.id}" aria-label="${esc(t('retry'))}" data-tip="${esc(t('retry'))}">${sym('s-refresh')}</button></div>`; return; }
   const nNotes = ui.diffNotes.get(w.id)?.length ?? 0;
   const { layout, canSplit } = layoutNow(root);
   const anyOpen = v.files.some((f) => isOpen(w.id, f));
@@ -580,8 +580,8 @@ export function runHtml(w: Worker) {
   const r = S!.runs.find((x) => x.workerId === w.id);
   const state = !r ? '' : r.running ? `<span class="pill" data-tone="accent">${t('run.running')}</span>` : r.stopped ? `<span class="pill">${t('run.stopped')}</span>` : `<span class="pill"${pillTone(r.code ? 'danger' : '')}>${t('run.exited', { code: r.code ?? '' })}</span>`;
   const btns = r?.running
-    ? `<button class="btn" data-action="run-stop" data-id="${w.id}">${t('run.stop')}</button>`
-    : `${r ? `<button class="btn" data-action="run-clear" data-id="${w.id}">${t('run.clear')}</button>` : ''}<button class="btn" data-action="run-start" data-id="${w.id}">${t(r ? 'run.again' : 'run.start')}</button>`;
+    ? `<button class="btn btn-icon" data-action="run-stop" data-id="${w.id}" aria-label="${esc(t('run.stop'))}" data-tip="${esc(t('run.stop'))}">${sym('s-stop16')}</button>`
+    : `${r ? `<button class="btn btn-icon" data-action="run-clear" data-id="${w.id}" aria-label="${esc(t('run.clear'))}" data-tip="${esc(t('run.clear'))}">${sym('s-trash')}</button>` : ''}<button class="btn" data-action="run-start" data-id="${w.id}">${t(r ? 'run.again' : 'run.start')}</button>`;
   const url = r?.url && r.running ? `<a class="run-url" tabindex="0" role="link" data-action="open-url" data-href="${esc(r.url)}">${esc(r.url)}</a>` : '';
   const out = r?.tail.trim() ? `<pre class="run-out" data-scroll="run-${w.id}">${esc(lastLines(r.tail, 14))}</pre>` : '';
   const port = r?.port ? `<span class="pill run-port" aria-label="${t('kv.port')} ${r.port}">${sym('s-box')}${r.port}</span>` : '';
@@ -702,7 +702,7 @@ export function renderWorkerInspector() {
       ${portRow(w)}
       <span>${t('kv.model')}</span><span>${modelLabel(w.model)} · ${t(`effort.${(S!.settings.effortPerTask && cur?.effort) || S!.settings.workerEffort}` as Key)}</span>
       <span>${t('kv.account')}</span><span>${esc(acctLabel(w.accountId))}</span>
-      <span>${t('kv.context')}</span><span>${k(w.contextTokens)} / ${k(WORKER_CONTEXT_WINDOW)}</span>
+      <span>${t('kv.context')}</span><span>${k(w.contextTokens)} / ${k(WORKER_COMPACT_AT)}</span>
       ${failText ? `<span>${t('kv.error')}</span><span class="err">${esc(oneLine(failText, 200))}</span>` : ''}
       ${!failText && w.statusText && (w.status === 'running' || w.status === 'waiting' || w.status === 'error') ? `<span>${t('kv.now')}</span><span>${esc(oneLine(plainStatus(w.statusText), 140))}</span>` : ''}
       ${w.request && w.status !== 'archived' ? `<span>${t('kv.request')}</span><span data-tip="${esc(w.request.text)}">${esc(oneLine(w.request.text, 140))}</span>` : ''}
@@ -711,7 +711,7 @@ export function renderWorkerInspector() {
     <div class="ins-h"><b role="heading" aria-level="2">${t('wk.tasks')}</b><small>${tasks.length}</small></div>
     <div class="group ins-tasks">${insTasksHtml(w, tasks)}</div>
     <div class="ins-act">
-      ${canStop(w, cur) ? `<button class="btn" data-action="worker-stop" data-id="${w.id}">${t('wk.stop')}</button>` : ''}
+      ${canStop(w, cur) ? `<button class="btn btn-icon" data-action="worker-stop" data-id="${w.id}" aria-label="${esc(t('wk.stop'))}" data-tip="${esc(t('wk.stop'))}">${sym('s-stop16')}</button>` : ''}
       ${failed ? `<button class="btn" data-action="worker-continue" data-id="${w.id}">${t('wk.continue')}</button>` : ''}
       ${w.status === 'archived' ? `<button class="btn" data-action="worker-unarchive" data-id="${w.id}">${t('wk.restore')}</button>` : workerBusy(w, tasks) ? '' : `<button class="btn" data-action="worker-archive" data-id="${w.id}">${t('wk.archive')}</button>`}
       <button class="btn btn-primary" data-action="worker-msg" data-id="${w.id}">${t('wk.message')}</button>
