@@ -5,6 +5,7 @@ import { rovingIndex } from '../../shared/roving';
 import { esc, markBad, t } from './core';
 import { setTip } from './tip';
 import { MENU_SEP, mrow, watchPop } from './popup';
+import { POP_GAP } from '../../shared/menu';
 import { previewFont } from './settings';
 
 /** One entry of a popover list. `icon` goes before its words (the tick then goes after them); `group` starts a headed
@@ -39,16 +40,17 @@ export function closePop(focusOwner = false) {
 
 export function placePop(el: HTMLElement, anchor: HTMLElement, minWidth: number) {
   const r = anchor.getBoundingClientRect();
-  el.style.minWidth = `${Math.max(minWidth, r.width)}px`;
+  // Never under the menus' own least width (--pop-min-w), however short the owner or its rows.
+  el.style.minWidth = `max(var(--pop-min-w), ${Math.max(minWidth, r.width)}px)`;
   const below = innerHeight - r.bottom - 12;
   const want = Math.min(el.scrollHeight, 360);
   if (below < want && r.top > below) {
     const h = Math.min(want, r.top - 12);
     el.style.maxHeight = `${h}px`;
-    el.style.top = `${r.top - h - 6}px`;
+    el.style.top = `${r.top - h - POP_GAP}px`;
   } else {
     el.style.maxHeight = `${Math.min(360, below)}px`;
-    el.style.top = `${r.bottom + 6}px`;
+    el.style.top = `${r.bottom + POP_GAP}px`;
   }
   el.style.left = `${Math.max(8, Math.min(r.left, innerWidth - el.offsetWidth - 8))}px`;
 }

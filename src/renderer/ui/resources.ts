@@ -7,6 +7,7 @@ import { hovIn, hovOut } from './tip';
 import { workerIcon } from './sidebar';
 import { workerState } from '../../shared/workerState';
 import { ubtn, watchPop } from './popup';
+import { POP_GAP } from '../../shared/menu';
 import { dropPlace } from '../../shared/tip';
 import {
   appTotal, bytesShort, bytesText, cpuAxisMax, diskUsedPct, groupSlot, inRange, memAxisMax, pctText, pushRing, resHigh, spark,
@@ -251,7 +252,7 @@ export function toggleResPop(keys = false) {
   R.popKey = '';
   drawPop();
   el.hidden = false;
-  const at = dropPlace(chip.getBoundingClientRect(), el.offsetWidth, el.offsetHeight, innerWidth, innerHeight);
+  const at = dropPlace(chip.getBoundingClientRect(), el.offsetWidth, el.offsetHeight, innerWidth, innerHeight, POP_GAP);
   el.style.left = `${at.left}px`;
   el.style.top = `${at.top}px`;
   hovIn(el);

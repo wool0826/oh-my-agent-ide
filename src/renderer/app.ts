@@ -24,7 +24,7 @@ import { FONT_SIZE_DEFAULT } from '../shared/font';
 import { DISPATCHER_DRAFT, Drafts, parseDraft } from '../shared/drafts';
 import { readReply } from '../shared/reply';
 import { restoreScreen, type Screen, type View, type WorkerFilter } from '../shared/history';
-import { menuPlace } from '../shared/menu';
+import { menuPlace, POP_GAP } from '../shared/menu';
 import { addAuto, chatAll, cancelAddAuto, pickAutoField, addFiles, addMemo, editAuto, saveAuto, pasteFiles, askMemoDel, Box, checkAway, markSeen, olderChat, removeMemo, bindBranches, renderChat, renderChatInspector, renderChatTray, rootEl, renderChips, renderDispatcherStatus, tickDispatcher, saveSug, setAway, spendHtml, updateSendButton, visibleAutos, markDecision, decisionCard, tickDecisions, forgetChatTray } from './ui/chat';
 import { closeShortcuts, openShortcuts, shortcutsOpen } from './ui/shortcuts';
 import { bindQueueDrag, moveTask, queueKeys, queueMenuHtml, startHeld } from './ui/queue';
@@ -518,7 +518,7 @@ export async function act(el: HTMLElement, e: Event) {
       menu.innerHTML = pty.shells.map((s) => mrow({ label: s.name, icon: 's-term', action: 'pty-new', attrs: ` data-id="${esc(s.id)}"`, close: true })).join('');
       // Below the button, its left edge on the button's.
       const r = el.getBoundingClientRect();
-      openCtxMenu(r.left, r.bottom + 4, el);
+      openCtxMenu(r.left, r.bottom + POP_GAP, el);
       break;
     }
     case 'pty-tab': selectTab(id); break;
@@ -750,7 +750,7 @@ export async function act(el: HTMLElement, e: Event) {
       el.setAttribute('aria-expanded', 'true');
       // Below the split button, its left edge on the button's.
       const r = (el.closest('.osplit') ?? el).getBoundingClientRect();
-      openCtxMenu(r.left, r.bottom + 4, el);
+      openCtxMenu(r.left, r.bottom + POP_GAP, el);
       break;
     }
     // Exporting a Worker's work (item 12A): the header ⋯ menu and the publish dialog.
@@ -762,7 +762,7 @@ export async function act(el: HTMLElement, e: Event) {
       menu.innerHTML = exportMenuHtml(id);
       el.setAttribute('aria-expanded', 'true');
       const r = el.getBoundingClientRect();
-      openCtxMenu(r.left, r.bottom + 4, el);
+      openCtxMenu(r.left, r.bottom + POP_GAP, el);
       break;
     }
     case 'export-copy': void copyExport(id); break;
@@ -1127,7 +1127,7 @@ export async function act(el: HTMLElement, e: Event) {
       if (!menu.hidden && menu.dataset.for === `queue:${id}`) { closeCtxMenu(true); break; }
       // Shown only on hover or focus: a button that is not drawn puts the menu at its row.
       const r = (el.offsetParent ? el : el.closest<HTMLElement>('.q-row, .bcard') ?? el).getBoundingClientRect();
-      openQueueMenu(id, (w) => r.right - w, r.bottom + 4, el);
+      openQueueMenu(id, (w) => r.right - w, r.bottom + POP_GAP, el);
       break;
     }
     // A result's run actions (4B): its ⋯ opens the menu below the button, its right edge on the button's.
@@ -1135,7 +1135,7 @@ export async function act(el: HTMLElement, e: Event) {
       const menu = $('#ctxmenu');
       if (!menu.hidden && menu.dataset.for === `result:${id}`) { closeCtxMenu(true); break; }
       const r = el.getBoundingClientRect();
-      openResultMenu(id, (w) => r.right - w, r.bottom + 4, el);
+      openResultMenu(id, (w) => r.right - w, r.bottom + POP_GAP, el);
       el.setAttribute('aria-expanded', 'true');
       break;
     }

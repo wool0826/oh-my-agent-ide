@@ -120,6 +120,12 @@
   --control-md: 28px;
   --control-lg: 32px;
   --row-min: 44px;
+  --pop-pad: var(--space-6);
+  --pop-row-h: var(--control-lg);
+  --pop-row-x: var(--space-10);
+  --pop-inset: var(--space-20);
+  --pop-gap: var(--space-8);
+  --pop-min-w: 200px;
   --icon-2xs: 8px;
   --icon-xs: 10px;
   --icon-chev: 11px;
