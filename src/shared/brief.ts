@@ -4,7 +4,7 @@
 // description still says what it does. Pure: main builds them when it asks, the renderer only shows them.
 /* eslint-disable @typescript-eslint/no-explicit-any -- tool input is whatever the model sent, read field by field. */
 
-import { firstSentence, toolAction, type Say } from './askWhy';
+import { firstSentence, ruleRisk, toolAction, type Say } from './askWhy';
 import type { Key } from './i18n';
 import { readShell, shellOf, type ShellCmd } from './shellWords';
 import type { Decision, DecisionBrief, RiskTag } from './types';
@@ -301,7 +301,7 @@ export function permissionBrief(say: Say, a: {
   const step = at >= 0 && steps[at].title.trim() ? say('brief.step', { n: at + 1, total: steps.length, step: steps[at].title.trim() }) : '';
   const parts = descParts((a.input as any)?.description);
   const why = parts?.why || briefText(a.reason) || lastWords(a.said);
-  const tags: DecisionBrief['tags'] = sortTags(a.rule ? ['rule', ...sh.tags] : sh.tags).map((kind) => (kind === 'rule' && a.rule ? { kind, label: say(a.rule) } : { kind }));
+  const tags: DecisionBrief['tags'] = sortTags(a.rule ? ['rule', ...sh.tags] : sh.tags).map((kind) => (kind === 'rule' && a.rule ? { kind, label: say(a.rule), tip: ruleRisk(say, a.rule) || undefined } : { kind }));
   // An action named only by its description's second part is not said again as the result.
   const out = parts?.out && parts.out !== sh.what ? parts.out : '';
   return tidyBrief({ what: sh.what, why, risk: '', out, asked: a.asked ?? '', step, tags });

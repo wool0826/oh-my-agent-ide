@@ -110,8 +110,7 @@ export function renderRepos() {
   keepInputs(ins, () => {
     const all = s.tasks.filter((x) => x.repo === r.name).reverse();
     const ts = paged(`repo-tasks:${r.name}`, all, PAGE.repoTasks);
-    ins.innerHTML = `<div class="ins-h"><b role="heading" aria-level="2">${esc(r.name)}</b>${r.local ? `<span class="pill">${t('repo.local')}</span>` : ''}</div>
-      ${r.local ? `<div class="repo-local-note">${t('repo.localNote')}</div>` : ''}
+    ins.innerHTML = `<div class="ins-h"><b role="heading" aria-level="2">${esc(r.name)}</b>${r.local ? `<span class="pill" data-tip="${esc(t('repo.localNote'))}">${t('repo.local')}</span>` : ''}</div>
       <div class="group kv"><span>${t('kv.path')}</span><span><a tabindex="0" role="link" data-action="reveal" data-path="${esc(r.path)}" data-tip="${esc(r.path)}">${esc(shortPath(r.path))}</a></span><span>${t('kv.url')}</span><span data-tip="${esc(r.url)}">${esc(shortPath(r.url))}</span><span>${t('kv.defaultBranch')}</span><span>${esc(r.defaultBranch)}</span></div>
       <div class="ins-h"><b role="heading" aria-level="2">${t('repo.desc')}</b></div>
       <textarea class="inp" data-keep="repo-desc-${esc(r.name)}" data-scroll="repo-desc-${esc(r.name)}" id="repo-desc" aria-label="${t('repo.desc')}">${esc(r.description)}</textarea>

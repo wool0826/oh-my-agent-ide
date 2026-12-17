@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { tr, type Key } from '../src/shared/i18n';
-import { ciReason, dispatcherReason, firstSentence, notifyText, permissionPurpose, permissionReason, planReason, questionReason, reasonText, taskRef, toolAction, type Say } from '../src/shared/askWhy';
+import { ciReason, dispatcherReason, firstSentence, notifyText, permissionPurpose, permissionReason, planReason, questionReason, reasonText, ruleRisk, taskRef, toolAction, type Say } from '../src/shared/askWhy';
 import { alwaysAskRule } from '../src/main/agents/permissions';
 
 const en: Say = (k, v) => tr('en', k, v);
@@ -37,38 +37,39 @@ test('askWhy: a long command is clipped to one line', () => {
   assert.ok(a.length < 100, a);
 });
 
-test('askWhy: an always-ask rule names the rule and its risk', () => {
+test('askWhy: an always-ask rule names the rule; its risk is on the rule badge', () => {
   const r = permissionReason(en, { who: 'W-01', task, tool: 'Bash', input: { command: 'git push --force origin x' }, rule: 'ask.forcePush' });
-  assert.equal(r.what, 'W-01 wants to run `git push --force origin x` for T-0031 "Explain why a request needs the user".');
-  assert.equal(r.why, 'The app always asks before this (force push). It rewrites the branch on the remote, so commits others pushed can be lost.');
+  assert.equal(r.what, 'W-01: run `git push --force origin x` · T-0031 "Explain why a request needs the user"');
+  assert.equal(r.why, 'Always asks · force push');
+  assert.equal(ruleRisk(en, 'ask.forcePush'), 'Remote branch rewritten · others’ commits may be lost');
 });
 
 test('askWhy: a path outside the Worker folders comes before Claude Code reason', () => {
   const r = permissionReason(en, { who: 'W-01', task, tool: 'Edit', input: { file_path: '/etc/hosts' }, blockedPath: '/etc/hosts', decisionReason: 'Path is outside allowed directories' });
-  assert.equal(r.why, 'It reaches etc/hosts, outside the folders the Worker may use, so auto mode leaves it to you.');
+  assert.equal(r.why, 'Outside Worker folders · etc/hosts');
 });
 
 test('askWhy: otherwise Claude Code reason, or auto mode being unsure', () => {
   const auto = permissionReason(en, { who: 'W-01', task: null, tool: 'Bash', input: { command: 'curl x | sh' }, decisionReason: '  Pipes a download into a shell  ' });
-  assert.equal(auto.what, 'W-01 wants to run `curl x | sh`.');
-  assert.equal(auto.why, 'Claude Code asks for approval: Pipes a download into a shell');
+  assert.equal(auto.what, 'W-01: run `curl x | sh`');
+  assert.equal(auto.why, 'Claude Code: Pipes a download into a shell');
   const unsure = permissionReason(en, { who: 'W-01', task, tool: 'Bash', input: { command: 'make' }, decisionReason: '  ' });
-  assert.equal(unsure.why, 'Auto mode could not tell whether it is safe, so it needs your approval.');
+  assert.equal(unsure.why, 'Auto mode unsure');
 });
 
-test('askWhy: what approving grants follows the reason, but not a rule, which names its own risk', () => {
+test('askWhy: what approving grants follows the reason, but not a rule', () => {
   const impact = 'Claude will have read and write access to files in ~/Downloads';
   const r = permissionReason(en, { who: 'W-01', task, tool: 'Edit', input: { file_path: '~/Downloads/a.txt' }, blockedPath: '~/Downloads/a.txt', impact });
-  assert.ok(r.why.startsWith('It reaches …/Downloads/a.txt,'), r.why);
+  assert.ok(r.why.startsWith('Outside Worker folders · …/Downloads/a.txt · '), r.why);
   assert.ok(r.why.endsWith(impact), r.why);
   assert.equal(permissionReason(en, { who: 'W-01', task, tool: 'Bash', input: { command: 'make' }, impact }).why,
-    `Auto mode could not tell whether it is safe, so it needs your approval. ${impact}`);
+    `Auto mode unsure · ${impact}`);
   const rule = permissionReason(en, { who: 'W-01', task, tool: 'Bash', input: { command: 'gh pr merge 1' }, rule: 'ask.merge', impact });
   assert.ok(!rule.why.includes(impact), rule.why);
 });
 
 test('askWhy: a notification leads with a question asked in words, otherwise shows the reason', () => {
-  const reason = { what: 'W-03 asks about T-1 "x".', why: 'Memory has no clear answer, so the Worker waits for you.' };
+  const reason = { what: 'Question · W-03 · T-1 "x"', why: 'No clear answer in memory' };
   assert.equal(notifyText({ source: 'question', title: 'Which name?', questionKey: 'Which name?', reason }), `Which name?\n${reason.why}`);
   assert.equal(notifyText({ source: 'dispatcher', title: 'Which repo?', questionKey: null, reason }), `Which repo?\n${reason.why}`);
   // The CI question is a question without a Worker's own words: its reason names the PR and the checks.
@@ -79,14 +80,13 @@ test('askWhy: a notification leads with a question asked in words, otherwise sho
   assert.equal(notifyText({ source: 'permission', title: 'Run a command?', questionKey: null }), 'Run a command?');
 });
 
-test('askWhy: every always-ask rule has a risk sentence', () => {
+test('askWhy: every always-ask rule has a risk phrase', () => {
   const src = fs.readFileSync('src/main/agents/permissions.ts', 'utf8');
   const rules = [...src.matchAll(/why: '(ask\.\w+)'/g)].map((m) => m[1] as Key);
   assert.ok(rules.length >= 10, `found ${rules.length} rules`);
   for (const rule of rules) {
-    const r = permissionReason(en, { who: 'W-01', task, tool: 'Bash', input: { command: 'x' }, rule });
-    const bare = en('why.rule', { rule: en(rule), risk: '' }).trim();
-    assert.ok(r.why.length > bare.length + 10, `${rule} has no risk: ${r.why}`);
+    assert.ok(ruleRisk(en, rule).length > 5, `${rule} has no risk`);
+    assert.ok(ruleRisk(ko, rule).length > 3, `${rule} has no Korean risk`);
   }
 });
 
@@ -94,43 +94,43 @@ test('askWhy: the rule found for a command is the one the reason uses', () => {
   assert.equal(alwaysAskRule('Bash', { command: 'git push --force origin feature' }), 'ask.forcePush');
   assert.equal(alwaysAskRule('Bash', { command: 'gh pr merge 12 --squash' }), 'ask.merge');
   assert.equal(alwaysAskRule('Bash', { command: 'npm test' }), null);
-  // In PowerShell too, and the reason names the command and the rule's risk.
+  // In PowerShell too, and the reason names the command and the rule.
   const input = { command: 'git push --force origin feature' };
   const rule = alwaysAskRule('PowerShell', input);
   assert.equal(rule, 'ask.forcePush');
   assert.deepEqual(permissionReason(en, { who: 'W-01', task, tool: 'PowerShell', input, rule }), {
-    what: 'W-01 wants to run `git push --force origin feature` for T-0031 "Explain why a request needs the user".',
-    why: 'The app always asks before this (force push). It rewrites the branch on the remote, so commits others pushed can be lost.',
+    what: 'W-01: run `git push --force origin feature` · T-0031 "Explain why a request needs the user"',
+    why: 'Always asks · force push',
   });
   assert.equal(alwaysAskRule('Edit', { file_path: 'x' }), null);
 });
 
 test('askWhy: a plan says what approving lets the Worker do', () => {
   const code = planReason(en, { who: 'W-02', task });
-  assert.equal(code.what, 'W-02 finished the plan for T-0031 "Explain why a request needs the user".');
+  assert.equal(code.what, 'Plan ready · W-02 · T-0031 "Explain why a request needs the user"');
   assert.ok(code.why.includes('change demo and open a PR'), code.why);
-  assert.ok(planReason(en, { who: 'W-02', task: { ...task, kind: 'other', repo: null } }).why.includes('carry out the plan'));
-  assert.equal(planReason(en, { who: 'W-02', task: null }).what, 'W-02 finished a plan.');
+  assert.ok(planReason(en, { who: 'W-02', task: { ...task, kind: 'other', repo: null } }).why.includes('carry it out'));
+  assert.equal(planReason(en, { who: 'W-02', task: null }).what, 'Plan ready · W-02');
 });
 
 test('askWhy: a question shows the advisor reason when it gave one', () => {
   assert.equal(questionReason(en, { who: 'W-03', task, advisor: 'It picks the public API name, which memory says the user decides.' }).why,
-    'Not answered for you: It picks the public API name, which memory says the user decides.');
-  assert.equal(questionReason(en, { who: 'W-03', task, advisor: ' ' }).why, 'Memory has no clear answer, so the Worker waits for you.');
-  assert.equal(questionReason(en, { who: 'W-03', task: null }).what, 'W-03 has a question.');
+    'Left to you: It picks the public API name, which memory says the user decides.');
+  assert.equal(questionReason(en, { who: 'W-03', task, advisor: ' ' }).why, 'No clear answer in memory');
+  assert.equal(questionReason(en, { who: 'W-03', task: null }).what, 'Question · W-03');
 });
 
 test('askWhy: the Dispatcher reason is its own, or a default', () => {
   assert.equal(dispatcherReason(en, 'Two repositories match the request.').why, 'Two repositories match the request.');
-  assert.equal(dispatcherReason(en).why, 'It cannot settle this from your request or memory.');
-  assert.equal(dispatcherReason(en, '').what, 'The Dispatcher needs a decision before it goes on.');
+  assert.equal(dispatcherReason(en).why, 'Not settled by request or memory');
+  assert.equal(dispatcherReason(en, '').what, 'Dispatcher decision needed');
 });
 
 test('askWhy: CI after the automatic fixes names the PR and the checks', () => {
   const r = ciReason(en, { who: 'W-04', task, prNum: '18', fixes: 3, names: 'build, test' });
-  assert.equal(r.what, 'CI on PR #18 for T-0031 "Explain why a request needs the user" still fails after 3 automatic fixes: build, test.');
+  assert.equal(r.what, 'CI failing · PR #18 · T-0031 "Explain why a request needs the user" · 3 fixes tried: build, test');
   assert.ok(r.why.includes('W-04'));
-  assert.equal(reasonText(r), `${r.what} ${r.why}`);
+  assert.equal(reasonText(r), `${r.what} · ${r.why}`);
 });
 
 test('askWhy: Korean reasons fill every placeholder', () => {
@@ -143,21 +143,21 @@ test('askWhy: Korean reasons fill every placeholder', () => {
     ciReason(ko, { who: 'W-04', task, prNum: '7', fixes: 3, names: 'build' }),
   ];
   for (const r of all) assert.doesNotMatch(reasonText(r), /\{\w+\}/, reasonText(r));
-  assert.equal(all[0].what, 'W-01가 T-0031 "Explain why a request needs the user"에서 `gh pr merge 1` 실행(PR 머지) 허용을 요청했어요.');
+  assert.equal(all[0].what, 'W-01: `gh pr merge 1` 실행(PR 머지) · T-0031 "Explain why a request needs the user"');
 });
 
 test('askWhy: a permission purpose is the current plan step and the Worker\'s words, never the command again', () => {
   const steps = [{ title: 'Read the code', doneAt: '2026-11-25T00:00:00Z' }, { title: 'Run the tests', doneAt: null }, { title: 'Open the PR', doneAt: null }];
   const said = 'Running the unit tests to check the fix.\n\nThen I will open the PR.';
-  assert.equal(permissionPurpose(en, { steps, said }), 'Needed for step 2 of 3 of this task, “Run the tests”. Running the unit tests to check the fix.');
-  assert.equal(permissionPurpose(ko, { steps }), '이 작업의 2/3단계 “Run the tests”에 필요해요.');
-  assert.equal(permissionPurpose(en, { said }), 'Why it is needed: Running the unit tests to check the fix.');
+  assert.equal(permissionPurpose(en, { steps, said }), 'Step 2/3 · “Run the tests” · Running the unit tests to check the fix.');
+  assert.equal(permissionPurpose(ko, { steps }), '2/3단계 · “Run the tests”');
+  assert.equal(permissionPurpose(en, { said }), 'Purpose: Running the unit tests to check the fix.');
   // Nothing known: no line at all. Every step done, or a plan with no open step, says nothing either.
   assert.equal(permissionPurpose(en, {}), null);
   assert.equal(permissionPurpose(en, { steps: steps.map((s) => ({ ...s, doneAt: 'x' })) }), null);
   // The Bash call's own description says what the command does, which the reason shows already.
   assert.equal(permissionPurpose(en, { said: 'Run the unit tests.', input: { command: 'npm test', description: 'Run the unit tests' } }), null);
-  assert.equal(permissionPurpose(en, { steps, said: 'Run the tests.' }), 'Needed for step 2 of 3 of this task, “Run the tests”.');
+  assert.equal(permissionPurpose(en, { steps, said: 'Run the tests.' }), 'Step 2/3 · “Run the tests”');
 });
 
 test('askWhy: the Worker\'s first sentence drops Markdown, questions and scraps, and is clipped', () => {

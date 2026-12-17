@@ -36,7 +36,7 @@ export const en = {
   'dec.answerIt': 'Answer it',
   'ev.dispatcherStopped': 'Dispatcher stopped by user',
   'diff.failed': 'The changes could not be read: {msg}',
-  'q.slotFreeWhy': 'It waited for a Worker slot; one is free now ({n}/{max} in use).',
+  'q.slotFreeWhy': 'Slot freed · {n}/{max} in use',
 
   // paging: long lists and threads load a page at a time
   'page.more': 'Show {n} more',
@@ -244,7 +244,7 @@ export const ko: Record<keyof typeof en, string> = {
   'dec.answerIt': '답하기',
   'ev.dispatcherStopped': '사용자가 Dispatcher를 멈췄어요',
   'diff.failed': '변경 사항을 읽지 못했어요: {msg}',
-  'q.slotFreeWhy': 'Worker 자리를 기다렸는데, 지금 자리가 났어요 ({n}/{max} 사용 중).',
+  'q.slotFreeWhy': '자리 남 · {n}/{max} 사용 중',
 
   'page.more': '{n}개 더 보기',
   'page.older': '이전 대화 보기',

@@ -919,7 +919,7 @@ export function decisionHtml(d: Decision, inWorker = false) {
     const tags = b.tags?.length ? b.tags : [{ kind: 'unknown' as RiskTag }];
     const danger = tags.some((g) => g.kind === 'delete' || g.kind === 'rule');
     const scope = danger ? undefined : d.options.find((o) => o.label === ALLOW_TASK);
-    const pills = tags.map((g) => { const [tone, icon] = TAG_LOOK[g.kind]; return `<span class="pill"${pillTone(tone)}>${sym(icon)}${esc(g.label ?? t(`risk.tag.${g.kind}` as Key))}</span>`; }).join('');
+    const pills = tags.map((g) => { const [tone, icon] = TAG_LOOK[g.kind]; return `<span class="pill"${pillTone(tone)}${g.tip ? ` tabindex="0" data-tip="${esc(g.tip)}"` : ''}>${sym(icon)}${esc(g.label ?? t(`risk.tag.${g.kind}` as Key))}</span>`; }).join('');
     const row = (key: Key, v: string, cls = 'clamp') => v ? `<dt${cls.includes('guess') ? ' class="g"' : ''}>${t(key)}</dt><dd class="${cls}">${v}</dd>` : '';
     // A line the small model wrote is dim with its mark; while it writes, the reason row waits (decision 318).
     const mark = `<span class="guess-mark" role="img" aria-label="${esc(t('brief.guess'))}" data-tip="${esc(t('brief.guess'))}">${sym('s-sparkle')}</span>`;

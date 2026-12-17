@@ -453,7 +453,7 @@ export interface DecisionBrief {
   /** The small model is still writing the why. */
   guessing?: boolean;
   /** permission: risk badges in order, strongest first. */
-  tags?: { kind: RiskTag; label?: string }[];
+  tags?: { kind: RiskTag; label?: string; tip?: string }[];
 }
 
 /** Three one-sentence lines at the top of a plan-first plan (src/shared/plan.ts). */
