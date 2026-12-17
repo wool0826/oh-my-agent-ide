@@ -842,62 +842,40 @@ flow('the Worker tab pressed again in a Worker\'s conversation goes back to the 
   await app.until(talk, 'the conversation kept after the Chat tab');
 });
 
-// Idle Workers in the left sidebar (T-0413): seven idle, one stopped by an error, one archived; built at launch.
-const IDLE_AT = (min) => new Date(Date.now() - min * 60_000).toISOString();
-const idleState = () => {
-  const w = (n, status, more = {}) => ({ id: `W-0${n}`, title: `Job ${n}`, model: 'opus', accountId: null, sessionId: null, cwd: os.tmpdir(), repo: null, status, statusText: '', contextTokens: 0, taskIds: [`T-${n}`], createdAt: IDLE_AT(300), lastActiveAt: IDLE_AT(n * 10), knowledge: '', ...more });
-  const x = (n, status = 'done') => ({ id: `T-${n}`, title: `Job ${n}`, prompt: `Do job ${n}.`, kind: 'other', repo: null, workerId: `W-0${n}`, status, branch: null, prUrl: null, prState: null, summary: `Job ${n} ${status}.`, files: [], createdAt: IDLE_AT(200), updatedAt: IDLE_AT(n * 10), startedAt: IDLE_AT(190), finishedAt: IDLE_AT(n * 10), steps: null });
-  const ns = [1, 2, 3, 4, 5, 6, 7];
-  return JSON.stringify({
-    version: 1,
-    workers: [...ns.map((n) => w(n, 'idle')), w(8, 'archived'), w(9, 'idle')],
-    tasks: [...ns.map((n) => x(n)), x(8), x(9, 'failed')],
-    counters: { task: 9, worker: 9 },
-  });
-};
-const IDLE_ROWS = "[...document.querySelectorAll('#side-sec-idle [data-ctx=\"worker\"]')].map((r) => r.dataset.id)";
+// Every Worker on an open task (running, or waiting for the user or the Dispatcher) has its row under Running, and no
+// other Worker does (T-0416): compared with the app's own state, so it holds whatever the Workers are doing.
+const runMatches = (n, more = 'true') => `const s = await window.ide.call('state');
+  const open = (w) => { const x = [...w.taskIds].reverse().map((id) => s.tasks.find((t) => t.id === id)).find((t) => t && ['running', 'waiting', 'queued'].includes(t.status)); return x && x.status !== 'queued'; };
+  const want = s.workers.filter((w) => w.status !== 'archived' && w.status !== 'error' && (open(w) || ['running', 'starting', 'waiting'].includes(w.status))).map((w) => w.id).sort();
+  const rows = [...document.querySelectorAll('#side-sec-run [data-ctx="worker"]')].map((r) => r.dataset.id).sort();
+  window.__runSeen = [want, rows];
+  return want.length ${n ? `=== ${n}` : '> 0'} && JSON.stringify(want) === JSON.stringify(rows) && ${more};`;
 
-flow('the left sidebar lists idle Workers under Running, newest first, and moves them live as they start and finish (T-0413)', { files: { get 'data/state.json'() { return idleState(); } } }, async (app) => {
+flow('every Worker at work is listed under Running, waiting for the user or the Dispatcher too, folded, narrow and after a restart (T-0416)', {}, async (app) => {
   await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await app.size(1280, 800);
-  await app.until(`${IDLE_ROWS}.length === 5`, 'five idle Workers listed');
-  // The one active last first; the failed one under its error only, the archived one nowhere; a link for all seven.
-  assert.deepEqual(await app.evaluate(IDLE_ROWS), ['W-01', 'W-02', 'W-03', 'W-04', 'W-05']);
-  assert.deepEqual(await app.evaluate("[...document.querySelectorAll('#side [data-ctx=\"worker\"]')].filter((r) => r.dataset.id === 'W-09').map((r) => r.closest('section').id)"), ['side-sec-err']);
-  assert.equal(await app.evaluate("!!document.querySelector('#side [data-ctx=\"worker\"][data-id=\"W-08\"]')"), false);
-  assert.deepEqual(await app.evaluate("const a = document.querySelector('#side-sec-idle > .linkbtn'); return [a.textContent, a.dataset.action, a.dataset.v];"), ['Show all 7', 'worker-filter', '']);
-  assert.equal(await app.evaluate("document.querySelector('#side-sec-idle h4').textContent"), 'Workers');
-  // The same row as the error section's, the same height; a hover changes no size.
-  const sizes = "const r = document.querySelector('#side-sec-idle .row'), e = document.querySelector('#side-sec-err .row'), s = document.querySelector('#side-sec-idle'); return [r.className, r.getBoundingClientRect().height, e.getBoundingClientRect().height, s.getBoundingClientRect().height];";
-  const [cls, h, hErr, secH] = await app.evaluate(sizes);
-  assert.equal(cls, 'row split');
-  assert.equal(h, hErr);
-  await app.hover('#side-sec-idle .row[data-id="W-02"] .row-main');
-  assert.deepEqual((await app.evaluate(sizes)).slice(1), [h, hErr, secH], 'hover keeps the sizes');
-
-  // Narrow, the panel folds to its rail (I1); opened, the rows are there and nothing is wider than the panel.
+  await app.say(['@fake task - Hold for a permission', '@@fake permission npm install x', '@@fake result Installed.',
+    '@fake task - Need a token', '@@fake blocked Need a token',
+    '@fake task - Long run', '@@fake compact', '@@fake wait 15000', '@@fake result Ran.'].join('\n'));
+  const three = runMatches(3);
+  await app.until(runMatches(3, "s.workers.some((w) => w.status === 'waiting') && s.workers.some((w) => w.request)"), 'three Workers under Running: one asking the user, one the Dispatcher, one at work', 30_000);
+  // Folded and back, and at 900px (folded by I1) once opened: the same rows.
+  await app.click('#side-toggle');
+  await app.until("document.querySelector('#win').classList.contains('side-min')", 'the panel folded');
+  await app.click('#side-toggle');
+  await app.until(three, 'the three rows after unfolding');
   await app.size(900, 700);
   await app.until("document.querySelector('#win').classList.contains('side-min')", 'the panel folded at 900px');
   await app.click('#side-toggle');
-  await app.until("const s = document.querySelector('#side'); return !document.querySelector('#win').classList.contains('side-min') && s.scrollWidth <= s.clientWidth && document.querySelectorAll('#side-sec-idle .row').length === 5 && document.querySelector('#side-sec-idle .row').getBoundingClientRect().width > 100;", 'five rows, no sideways scroll at 900px');
-  // Wide again, put away and back.
+  await app.until(`const sd = document.querySelector('#side'); if (sd.scrollWidth > sd.clientWidth) return false; ${three}`, 'the three rows at 900px, no sideways scroll');
   await app.size(1280, 800);
-  await app.click('#side-toggle');
-  await app.until("document.querySelector('#win').classList.contains('side-min')", 'the panel put away');
-  await app.click('#side-toggle');
-  await app.until("!document.querySelector('#win').classList.contains('side-min') && document.querySelectorAll('#side-sec-idle .row').length === 5", 'the panel back with its five rows');
-
-  // A task starts: its Worker leaves the idle rows for Running, and comes back on top when it ends. The section is
-  // patched, not drawn anew.
-  await app.evaluate("window.__idleSec = document.querySelector('#side-sec-idle'); return true;");
-  await app.say('@fake task - Fresh job\n@@fake wait 6000\n@@fake result Done.');
-  await app.until("!!document.querySelector('#side-sec-run [data-ctx=\"worker\"]')", 'a Worker under Running');
-  const busy = await app.evaluate("document.querySelector('#side-sec-run [data-ctx=\"worker\"]').dataset.id");
-  assert.ok(!(await app.evaluate(IDLE_ROWS)).includes(busy), `${busy} is not also idle`);
-  await app.until(`!document.querySelector('#side-sec-run') && ${IDLE_ROWS}[0] === '${busy}'`, 'the Worker back on top of the idle rows', 30_000);
-  assert.equal(await app.evaluate("window.__idleSec === document.querySelector('#side-sec-idle')"), true, 'the same section element');
-
-  // The link opens the Worker list with every Worker.
-  await app.click('#side-sec-idle > .linkbtn');
-  await app.until("!!document.querySelector('#wk-list [data-action=\"select-worker\"][data-id=\"W-07\"]')", 'the Worker list with the seventh idle Worker');
+  // The permission granted, that Worker finishes: its row goes, live.
+  await app.click(answer('allow'));
+  await app.until(runMatches(2), 'two rows once the permission was answered and its task done', 30_000);
+  // After a restart: the Worker waiting for the Dispatcher is still listed, and every resumed one too.
+  await waitFor(() => { try { return JSON.parse(fs.readFileSync(path.join(app.home, 'data', 'state.json'), 'utf8')).workers.some((w) => w.request); } catch { return false; } }, 'the request was never saved');
+  await app.restart();
+  await app.until(runMatches(0), 'the rows under Running after a restart', 30_000);
+  // When the long run ends, only the Worker waiting for the Dispatcher stays.
+  await app.until(runMatches(1), 'one row left: the Worker waiting for the Dispatcher', 40_000);
 });

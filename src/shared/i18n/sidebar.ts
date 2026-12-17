@@ -4,8 +4,6 @@ export const en = {
   // sidebar
   'side.decisions': 'Needs your decision',
   'side.running': 'Running',
-  'side.idle': 'Workers',
-  'side.idleAll': 'Show all {n}',
   'side.prs': 'PRs in review',
   'side.queue': 'Queue',
   'side.queueHeld': 'On hold',
@@ -126,8 +124,6 @@ export const en = {
 export const ko: Record<keyof typeof en, string> = {
   'side.decisions': '결정 필요',
   'side.running': '실행 중',
-  'side.idle': 'Worker',
-  'side.idleAll': '{n}개 모두 보기',
   'side.prs': 'PR 리뷰 대기',
   'side.queue': '대기열',
   'side.queueHeld': '보류',

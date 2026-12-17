@@ -17,7 +17,7 @@ import { isLocalRepo, localTaskLines } from '../../../shared/localRepo';
 import { SHELL_RESULT_TAG } from '../../../shared/shellRelay';
 import { waitsForSlot } from '../../../shared/slots';
 import { reopenNote, reopenSteps, stepView } from '../../../shared/steps';
-import { canReopen, setStatus } from '../../../shared/taskStatus';
+import { answerResumes, canReopen, setStatus } from '../../../shared/taskStatus';
 import type { ShellRelayLog, Task, Worker } from '../../../shared/types';
 import { skillsTaskLine } from '../../../shared/skills';
 import { skillsWhere } from '../../skills';
@@ -119,7 +119,7 @@ export async function send(m: WorkerManager, workerId: string, from: 'user' | 'd
     w.request = null;
     // What it asks with no task open is counted per Worker, from one answer to the next.
     m.requestWakes.delete(w.id);
-    if (cur?.status === 'waiting' && !m.sessions.get(w.id)?.busy) {
+    if (cur && answerResumes(cur, !!m.sessions.get(w.id)?.busy)) {
       setStatus(cur, 'running');
       cur.updatedAt = nowIso();
       w.statusText = '';
