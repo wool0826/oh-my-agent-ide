@@ -395,7 +395,7 @@ export function setSendErr(box: 'chat' | 'ws', msg: string) {
   const el = document.getElementById(box === 'chat' ? 'chat-err' : 'ws-err');
   if (!el) return;
   el.hidden = !msg;
-  el.innerHTML = msg ? `${sym('s-alert', 'c-red')}<span>${esc(t('err.notSent', { msg }))}</span><button type="button" data-action="send-err-x" data-box="${box}" data-tip="${t('err.dismiss')}" aria-label="${t('err.dismiss')}"><svg aria-hidden="true"><use href="#s-x"/></svg></button>` : '';
+  el.innerHTML = msg ? `${sym('s-alert', 'c-error')}<span>${esc(t('err.notSent', { msg }))}</span><button type="button" data-action="send-err-x" data-box="${box}" data-tip="${t('err.dismiss')}" aria-label="${t('err.dismiss')}"><svg aria-hidden="true"><use href="#s-x"/></svg></button>` : '';
 }
 
 /** Agent markdown: code blocks, headings, lists, tables, bold, italics, links, line breaks (shared/markdown.ts). */

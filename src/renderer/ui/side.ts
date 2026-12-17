@@ -163,7 +163,7 @@ export function renderSide() {
   const meta = `<div class="sq-m">Claude Code · ${pick('sq-model', modelLabel(model()), t('sq.modelAria', { model: modelLabel(model()) }))} · ${pick('sq-folder', where, t('sq.folderAria', { where }))}</div>`;
   const items = v.items.map((x) => (x.role === 'me' ? `<div class="bub me">${esc(x.text)}</div>`
     : x.role === 'ai' ? `<div class="bub wk md">${md(x.text)}</div>`
-      : `<div class="sq-err" role="alert">${sym('s-alert', 'c-red')}<span>${esc(x.text)}</span></div>`));
+      : `<div class="sq-err" role="alert">${sym('s-alert', 'c-error')}<span>${esc(x.text)}</span></div>`));
   const busy = v.busy ? `<div class="sq-busy" role="status" data-key="busy">${spinner()}${esc(v.status || t('sq.thinking'))}</div>` : '';
   const acts = !v.busy && lastAnswer(v.items) ? `<div class="sq-a"><button type="button" class="btn btn-sm" data-action="sq-to-dispatcher">${t('sq.toDispatcher')}</button><button type="button" class="btn btn-sm" data-action="sq-memo">${t('sq.toMemo')}</button></div>` : '';
   const thread = $('#sq-thread');

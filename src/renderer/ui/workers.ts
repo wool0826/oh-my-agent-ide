@@ -227,8 +227,8 @@ export function logItemHtml(it: WorkerLogItem, wid: string, prev: WorkerLogItem 
     case 'dispatcher': return `${prev?.from === 'dispatcher' ? '' : '<span class="who">Dispatcher</span>'}${replyable(`<div class="bub ai"${id}>${md(it.text)}${logMark(it, wid)}</div>`, 'ws', 'Dispatcher', it.text, undefined, `log:${it.ts}`)}`;
     case 'worker': return `${prev?.from === 'worker' ? '' : `<span class="who">${esc(wid)}</span>`}${replyable(`<div class="bub wk"${id}>${workerReport(it.text, `rep:${wid}:${it.ts}`)}${logMark(it, wid)}</div>`, 'ws', wid, it.text, undefined, `log:${it.ts}`)}`;
     case 'user': return `${sentMentions(it.text)}<div class="bub me"${id} data-src="${esc(`log:${it.ts}`)}">${userText(it.text, (f) => sentFiles(f, `me:${wid}:${it.ts}`))}${it.fwd ? `<span class="bub-via" role="img" aria-label="${esc(t('wk.forwarded'))}" data-tip="${esc(t('wk.forwarded'))}">${sym('s-fwd')}</span>` : ''}${logMark(it, wid)}</div>`;
-    case 'auto': return `<span class="event self"${id}>${sym('s-check', 'c-green')}<span>${esc(it.text)}</span></span>`;
-    default: return `<span class="event"${id}>${sym('s-cpu', 'c-blue')}<span>${linkify(esc(it.text))}</span></span>`;
+    case 'auto': return `<span class="event self"${id}>${sym('s-check', 'c-done')}<span>${esc(it.text)}</span></span>`;
+    default: return `<span class="event"${id}>${sym('s-cpu', 'c-run')}<span>${linkify(esc(it.text))}</span></span>`;
   }
 }
 

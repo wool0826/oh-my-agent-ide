@@ -38,7 +38,7 @@ button { font: inherit; }
    drag (or maximize) the window. Each layer cancels them where it lies; a .drag inside one adds its own back. */
 #dlg, #cmdk, .settings-win, .dlg-back, .dlg, .cmdk, .pop, .ctxmenu, .upop, .click-catch { -webkit-app-region: no-drag; }
 [hidden] { display: none !important; }
-.c-red { color: var(--state-error); } .c-blue { color: var(--state-run); } .c-green { color: var(--state-done); } .c-orange { color: var(--state-wait); } .c-gray { color: var(--state-idle); } .c-purple { color: var(--state-review); } .c-indigo { color: var(--kind-repo); } .c-pink { color: var(--kind-pref); } .c-teal { color: var(--kind-doc); }
+.c-error { color: var(--state-error); } .c-run { color: var(--state-run); } .c-done { color: var(--state-done); } .c-wait { color: var(--state-wait); } .c-idle { color: var(--state-idle); } .c-review { color: var(--state-review); } .c-repo { color: var(--kind-repo); } .c-pref { color: var(--kind-pref); } .c-doc { color: var(--kind-doc); }
 /* PR state, as on GitHub: open green, merged purple, closed gray (the --pr-* tokens at the end of tokens.css) */
 .c-pr-open { color: var(--pr-open); } .c-pr-merged { color: var(--pr-merged); } .c-pr-closed { color: var(--pr-closed); }
 .selectable { user-select: text; }
@@ -3137,7 +3137,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 
 /* Above a composer's text: why the last send failed (L8). */
 .cerr { flex: 1 1 100%; box-sizing: border-box; display: flex; align-items: center; gap: var(--space-8); min-height: var(--control-lg); margin: var(--space-2) 0 0 calc(var(--space-6) - var(--space-16)); padding: var(--space-4) var(--space-4) var(--space-4) var(--space-10); border-radius: var(--radius-md); background: var(--surface-sunken); box-shadow: 0 0 0 .5px var(--border-default); font-size: var(--fs-caption); min-width: 0; animation: rise-in var(--dur-base) var(--ease-out); }
-.cerr:has(> .c-red) { background: var(--danger-soft); }
+.cerr:has(> .c-error) { background: var(--danger-soft); }
 .cerr[hidden] { display: none; }
 .cerr > .sym { flex: none; font-size: var(--icon-sm); }
 .cerr > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }

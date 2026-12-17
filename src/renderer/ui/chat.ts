@@ -188,10 +188,10 @@ function resultSummary(c: ChatItem) {
 }
 
 export function resultGlyph(x: Task | null, err = false) {
-  if (err) return sym('s-alert', 'c-red');
-  if (stoppedTask(x)) return sym('s-stop', 'c-gray');
+  if (err) return sym('s-alert', 'c-error');
+  if (stoppedTask(x)) return sym('s-stop', 'c-idle');
   if (x?.prState === 'MERGED') return sym('s-merge', 'c-pr-merged');
-  return x?.prUrl ? sym('s-pr', x.prState === 'CLOSED' ? 'c-pr-closed' : 'c-pr-open') : x?.files.length ? sym('s-doc', 'c-teal') : sym('s-check', 'c-green');
+  return x?.prUrl ? sym('s-pr', x.prState === 'CLOSED' ? 'c-pr-closed' : 'c-pr-open') : x?.files.length ? sym('s-doc', 'c-doc') : sym('s-check', 'c-done');
 }
 
 /**
@@ -211,7 +211,7 @@ function failureHtml(c: ChatItem) {
   const go = still && last && lastFailed(w, x) ? iconBtn('s-play', t('wk.continueWho', { id: w.id }), `data-action="worker-continue" data-id="${esc(w.id)}"`) : '';
   const conv = iconBtn('s-chat', t('chat.viewWorker', { id: w.id }), `data-action="open-worker" data-id="${esc(w.id)}"`);
   return `<div class="attach fail" data-task="${esc(x.id)}" data-src="card:${esc(x.id)}">${zonesHtml({
-    head: `<span class="tile">${sym('s-alert', 'c-red')}</span><b>${esc(x.title)}</b><span class="pill" data-tone="danger">${t('st.failed')}</span>`,
+    head: `<span class="tile">${sym('s-alert', 'c-error')}</span><b>${esc(x.title)}</b><span class="pill" data-tone="danger">${t('st.failed')}</span>`,
     body: `<span class="sm">${esc([w.id, w.repo ?? t('general'), at, why].filter(Boolean).join(' · '))}</span>`,
     foot: resultFoot(go + conv + replyLink(x, why, c.id, true) + cardMark(x, why, c)),
   })}</div>`;
@@ -259,7 +259,7 @@ function handoutKey() {
 function handoutHtml(c: ChatItem) {
   const run = runs.get(c.id) ?? [c];
   const rows = handoutRows(run);
-  if (!rows.length) return run.map((e) => `<span class="event">${sym('s-cpu', 'c-blue')}<span>${linkify(esc(e.text))}</span></span>`).join('');
+  if (!rows.length) return run.map((e) => `<span class="event">${sym('s-cpu', 'c-run')}<span>${linkify(esc(e.text))}</span></span>`).join('');
   const states = rows.map((r) => r.st);
   // Folding is kept by the run's first task, which stays the same when older pages load and the run starts earlier.
   const key = runTasks(run)[0] ?? c.id;
@@ -278,7 +278,7 @@ function handoutHtml(c: ChatItem) {
     const body = `${ic(...HAND_ICON[st])}<span class="t"><b>${esc(x.title)}</b><small>${esc(sub)}</small>${skillTags(x)}</span><span class="pill"${pillTone(cls)}>${t(label)}</span>`;
     return w ? `<button type="button" class="hrow" data-action="open-worker" data-id="${esc(w.id)}">${body}</button>` : `<div class="hrow">${body}</div>`;
   };
-  const head = `<button type="button" class="hand-h" data-action="hand-fold" data-id="${esc(key)}" aria-expanded="${open}">${sym('s-cpu', 'c-blue')}<b>${t(rows.length === 1 ? 'ho.titleOne' : 'ho.title', { n: rows.length })}</b><span>${esc(sum)}</span><svg class="chev" aria-hidden="true"><use href="#s-chev"/></svg></button>`;
+  const head = `<button type="button" class="hand-h" data-action="hand-fold" data-id="${esc(key)}" aria-expanded="${open}">${sym('s-cpu', 'c-run')}<b>${t(rows.length === 1 ? 'ho.titleOne' : 'ho.title', { n: rows.length })}</b><span>${esc(sum)}</span><svg class="chev" aria-hidden="true"><use href="#s-chev"/></svg></button>`;
   return `<div class="hand${open ? ' open' : ''}" role="group" aria-label="${esc(t(rows.length === 1 ? 'ho.titleOne' : 'ho.title', { n: rows.length }))}">${head}${open ? `<div class="hand-rows">${rows.map(row).join('')}</div>` : ''}</div>`;
 }
 
@@ -300,12 +300,12 @@ function evRowHtml(c: ChatItem, then = false) {
   const n = evTimes.get(c.id) ?? 1;
   const times = n > 1 ? ` <b class="times">×${n}</b>` : '';
   const e = c.ev;
-  const pre = then ? `<span class="evi" role="img" aria-label="${esc(t('evs.then'))}">${sym('e-then', 'c-gray')}</span>` : '';
+  const pre = then ? `<span class="evi" role="img" aria-label="${esc(t('evs.then'))}">${sym('e-then', 'c-idle')}</span>` : '';
   const time = `<time datetime="${esc(c.ts)}" data-tip="${esc(hhmm(c.ts))}">${clock(c.ts)}</time>`;
   if (!e) {
     // An error about a Worker's task saved before rows: its card, as it was.
     if (c.kind === 'error' && failureHtml(c)) return `<div class="evrow wide" role="listitem">${failureHtml(c)}</div>`;
-    const icon = c.kind === 'error' ? sym('s-alert', 'c-red') : sym('s-cpu', 'c-blue');
+    const icon = c.kind === 'error' ? sym('s-alert', 'c-error') : sym('s-cpu', 'c-run');
     return `<div class="evrow${c.kind === 'error' ? ' err' : ''}" role="listitem">${pre}<span class="evi">${icon}</span><span class="evt" data-tip="${esc(c.text)}">${linkify(esc(c.text))}${times}</span>${time}</div>`;
   }
   const info = EV_KINDS[e.k];
@@ -348,7 +348,7 @@ function evBlockHtml(b: EvBlock<ChatItem>) {
     return `<span class="evn" data-tip="${esc(what)}">${evIcon(n.icon, n.tone, what)}${n.n}</span>`;
   }).join('');
   const fresh = !open && b.rows.some((r) => [r.c, ...r.then].some((x) => evFresh.has(x.id)));
-  const head = `<button type="button" class="evs-h${fresh ? ' fresh' : ''}" data-action="evs-fold" data-id="${esc(b.id)}" aria-expanded="${open}" aria-label="${esc(`${label} ${span}`)}">${sym('e-stack', 'c-gray')}<b>${esc(label)}</b><span class="evs-at">${span}</span><span class="evs-n">${counts}</span><svg class="chev" aria-hidden="true"><use href="#s-chev"/></svg></button>`;
+  const head = `<button type="button" class="evs-h${fresh ? ' fresh' : ''}" data-action="evs-fold" data-id="${esc(b.id)}" aria-expanded="${open}" aria-label="${esc(`${label} ${span}`)}">${sym('e-stack', 'c-idle')}<b>${esc(label)}</b><span class="evs-at">${span}</span><span class="evs-n">${counts}</span><svg class="chev" aria-hidden="true"><use href="#s-chev"/></svg></button>`;
   const body = open ? `<div class="evs-rows" role="list" aria-label="${esc(t('evs.list'))}">${rows}</div>` : '';
   const pinned = b.pinned.length ? `<div class="evs pin" role="list" aria-label="${esc(t('evs.pinned'))}">${b.pinned.map((c) => evRowHtml(c)).join('')}</div>` : '';
   return `<div class="evblk"><div class="evs fold${open ? ' open' : ''}" role="group" aria-label="${esc(label)}">${head}${body}</div>${pinned}</div>`;
@@ -369,12 +369,12 @@ export function chatItemHtml(c: ChatItem) {
   switch (c.kind) {
     case 'user': return userBub(c, c.text);
     case 'dispatcher': return replyable(`<div class="bub ai">${md(c.text)}${markBtnHtml({ box: 'chat', chatId: c.id, who: 'dispatcher', ts: c.ts, text: c.text }, 'corner')}</div>`, 'chat', 'Dispatcher', c.text, c.id, c.id);
-    case 'event': return isHandout(c) ? handoutHtml(c) : `<span class="event">${sym('s-cpu', 'c-blue')}<span>${linkify(esc(c.text))}</span></span>`;
-    case 'decision': return `<span class="event mine">${sym('s-check', 'c-green')}<span><b>${t('chat.decided')}</b> ${esc(c.text)}</span></span>`;
-    case 'error': return failureHtml(c) ?? `<span class="event err">${sym('s-alert', 'c-red')}<span>${esc(c.text)}</span></span>`;
+    case 'event': return isHandout(c) ? handoutHtml(c) : `<span class="event">${sym('s-cpu', 'c-run')}<span>${linkify(esc(c.text))}</span></span>`;
+    case 'decision': return `<span class="event mine">${sym('s-check', 'c-done')}<span><b>${t('chat.decided')}</b> ${esc(c.text)}</span></span>`;
+    case 'error': return failureHtml(c) ?? `<span class="event err">${sym('s-alert', 'c-error')}<span>${esc(c.text)}</span></span>`;
     case 'auto': {
       const a = S!.autoAnswers.find((x) => x.id === c.ref);
-      return `<button class="event self" data-action="aa-select" data-id="${c.ref ?? ''}" data-tip="${t('chat.showRight')}">${sym('s-check', 'c-green')}<span><b>${a?.corrected ? t('chat.autoCorrected') : t('chat.auto')}</b> ${esc(c.text)}</span><svg class="chev" aria-hidden="true"><use href="#s-chev"/></svg></button>`;
+      return `<button class="event self" data-action="aa-select" data-id="${c.ref ?? ''}" data-tip="${t('chat.showRight')}">${sym('s-check', 'c-done')}<span><b>${a?.corrected ? t('chat.autoCorrected') : t('chat.auto')}</b> ${esc(c.text)}</span><svg class="chev" aria-hidden="true"><use href="#s-chev"/></svg></button>`;
     }
     case 'shell': return shellBlockHtml(c);
     case 'result': {
@@ -1146,7 +1146,7 @@ export function aaHtml(a: AutoAnswer) {
       <div class="btns"><button class="btn" data-action="aa-cancel">${t('cancel')}</button><button class="btn btn-primary" data-action="aa-send" data-id="${a.id}">${t('aa.send')}</button></div>
     </div>` : '';
   return `<div class="aa${sel}${editing ? ' editing' : ''}${corrected}" id="aa-${a.id}" data-ctx="aa" data-id="${a.id}" data-nav="aa:${esc(a.id)}" tabindex="-1">
-    <div class="src">${sym('s-check', 'c-green')}<span>${esc(a.workerId)}, ${hhmm(a.createdAt)}</span></div>
+    <div class="src">${sym('s-check', 'c-done')}<span>${esc(a.workerId)}, ${hhmm(a.createdAt)}</span></div>
     <div class="q">${q}</div>
     <div class="why">${esc(a.basis)}</div>
     ${a.corrected ? `<div class="fixed">${a.corrected.scope === 'preference' ? t('aa.fixedPref') : t('aa.fixedOnce')}</div>` : ''}
@@ -1177,7 +1177,7 @@ export function sugHtml(sg: MemorySuggestion) {
     ? `<button class="btn" data-action="sug-cancel">${t('cancel')}</button>${save}`
     : `<button class="btn" data-action="sug-dismiss" data-id="${sg.id}">${t('sug.dismiss')}</button><button class="btn" data-action="sug-edit" data-id="${sg.id}">${t('sug.edit')}</button>${save}`;
   return `<div class="dec sug" id="sug-${sg.id}">
-    <div class="src">${sym('s-sparkle', 'c-purple')}<span>${esc(src)}</span></div>
+    <div class="src">${sym('s-sparkle', 'c-review')}<span>${esc(src)}</span></div>
     ${body}
     ${sg.near ? `<div class="d sug-near"><b>${t('sug.near')}</b><span>${esc(entryShown(sg.near))}</span></div>` : ''}
     ${sg.reason ? `<div class="d">${esc(sg.reason)}</div>` : ''}

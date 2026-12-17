@@ -390,7 +390,7 @@ function showErr(box: Box, code: VoiceError | null) {
   mic?.classList.toggle('off', code === 'denied' || code === 'engine' || code === 'model' || code === 'nodevice');
   if (!code) { err.innerHTML = ''; return; }
   if (code === 'model') { drawModel(box); return; }
-  const icon = code === 'engine' ? sym('s-cpu') : sym('s-alert', code === 'nospeech' ? '' : 'c-red');
+  const icon = code === 'engine' ? sym('s-cpu') : sym('s-alert', code === 'nospeech' ? '' : 'c-error');
   const act = code === 'denied' ? `<button type="button" class="cbtn" data-v="privacy">${sym('s-external')}${esc(t('voice.privacy'))}</button>` : '';
   err.innerHTML = `${icon}<span>${esc(t(`voice.err.${code}`))}</span>${act}${xBtn('x', t('err.dismiss'))}`;
 }
@@ -415,7 +415,7 @@ function drawModel(box: Box) {
   const act = m.failed
     ? `<button type="button" class="cbtn" data-v="dl">${sym('s-refresh')}${esc(t('retry'))}</button>`
     : `<button type="button" class="cbtn" data-v="dl" data-tip="${esc(t('voice.dl'))}" aria-label="${esc(`${t('voice.dl')} · ${sizeText(m.bytes)}`)}">${sym('s-down')}${esc(sizeText(m.bytes))}</button>`;
-  err.innerHTML = `${m.failed ? sym('s-alert', 'c-red') : sym('s-cpu')}<span>${esc(msg)}</span>${act}${xBtn('x', t('err.dismiss'))}`;
+  err.innerHTML = `${m.failed ? sym('s-alert', 'c-error') : sym('s-cpu')}<span>${esc(msg)}</span>${act}${xBtn('x', t('err.dismiss'))}`;
 }
 
 function drawAll() {

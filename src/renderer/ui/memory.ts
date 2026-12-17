@@ -29,7 +29,7 @@ export function renderMemSync() {
   if (!row) return;
   row.hidden = !m.remote || m.state === 'off';
   if (row.hidden) { patchInto(row, ''); return; }
-  const glyph = m.state === 'ok' ? sym('s-check', 'c-green') : m.state === 'error' ? sym('s-alert', 'c-orange') : ic('run');
+  const glyph = m.state === 'ok' ? sym('s-check', 'c-done') : m.state === 'error' ? sym('s-alert', 'c-wait') : ic('run');
   const busy = m.state === 'syncing';
   patchInto(row, `<div class="srow"><span class="msync${m.state === 'error' ? ' bad' : ''}">${glyph}<b>${t(`mem.sync.${m.state}` as Key)}</b><span>${esc(detail)}</span></span><button class="btn" data-action="mem-sync"${busy ? ' disabled' : ''}>${t(m.state === 'error' ? 'mem.sync.retry' : 'mem.sync.now')}</button></div>${m.error ? `<div class="msync-err">${esc(m.error)}</div>` : ''}`);
 }
