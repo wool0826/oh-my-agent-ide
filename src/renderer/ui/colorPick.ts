@@ -1,8 +1,8 @@
 // A small colour picker (T-0244): saturation and brightness, hue and opacity, a hex field and a reset, in a popover
 // under the swatch that opened it. Its gradients are worked out here, so styles.css keeps to tokens.
 import { fromHsva, isHex, toHsva, type Hsva } from '../../shared/contrast';
-import { esc, markBad, sym, t } from './core';
-import { watchPop } from './popup';
+import { esc, iconButton, markBad, t } from './core';
+import { dlgHead, watchPop } from './popup';
 import { MENU_EDGE, POP_GAP } from '../../shared/menu';
 
 interface Picker {
@@ -113,7 +113,7 @@ export function openColorPick(anchor: HTMLElement, token: string, value: string,
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-label', t('theme.pickColor', { token: `--${token}` }));
   const slider = (area: string, label: string, max: number) => `<div class="cp-bar" role="slider" tabindex="0" data-cp="${area}" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="${max}"><i class="cp-knob"></i></div>`;
-  el.innerHTML = `<header class="cp-hd"><b>--${esc(token)}</b><span class="gap"></span><button type="button" class="btn btn-icon btn-ghost ubtn" data-cp="reset" aria-label="${esc(t('theme.resetColor'))}" data-tip="${esc(t('theme.resetColor'))}">${sym('s-undo')}</button></header>
+  el.innerHTML = `${dlgHead({ id: 'cp-title', title: `--${token}`, mono: true, cls: 'cp-hd', tools: iconButton('', 's-undo', t('theme.resetColor'), { place: 'pop', cls: 'ubtn', attrs: ' data-cp="reset"' }) })}
     <div class="cp-sv" role="slider" tabindex="0" data-cp="sv" aria-label="${esc(t('theme.sv'))}"><i class="cp-knob"></i></div>
     ${slider('h', t('theme.hue'), 360)}${slider('a', t('theme.alpha'), 100)}
     <div class="cp-row"><i class="cp-cur"></i><input class="inp mono cp-hex" spellcheck="false" autocomplete="off" aria-label="${esc(t('theme.hex'))}"><output class="cp-a"></output></div>`;

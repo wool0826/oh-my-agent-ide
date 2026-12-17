@@ -708,7 +708,7 @@ export function toast(text: string, err = false, action?: ToastAction, glyph?: s
   if (action) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'linkbtn';
+    b.className = 'btn btn-sm btn-ghost toast-act';
     b.textContent = action.label;
     b.addEventListener('click', () => { dropToast(el); action.run(); });
     el.append(b);

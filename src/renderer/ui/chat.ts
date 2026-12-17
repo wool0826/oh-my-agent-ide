@@ -1,5 +1,6 @@
 // The chat with the Dispatcher and its right sidebar: decisions, comparisons, results, memos and attachments.
 import { refreshFind } from './find';
+import { sureCls } from '../../shared/controlSize';
 import type { Automation, Memo, PrChecks } from '../../shared/types';
 import type { AutoAnswer, ChatItem, Decision, DecisionRef, MemorySuggestion, PlanDoc, PlanSize, RiskTag, Task } from '../../shared/types';
 import { entryShown } from '../../shared/memoryEdit';
@@ -100,15 +101,15 @@ export function prBadges(x: Task) {
   const wait = going ? null : mergeWait(c, !!x.prUrl && busyPrs(S?.tasks ?? []).has(x.prUrl.toLowerCase()), !!x.prUrl && queuedPrs(S?.mergeQueue ?? []).has(x.prUrl.toLowerCase()));
   if (going) {
     if (ui.mergeAsk === x.id) ui.mergeAsk = null;
-    b.push(`<button type="button" class="prmerge going" aria-disabled="true" data-tip="${esc(t('pr.waitQueued'))}">${spinner()}${t(`mq.${going}` as Key)}</button>`);
+    b.push(`<button type="button" class="btn btn-sm btn-ghost prmerge going" aria-disabled="true" data-tip="${esc(t('pr.waitQueued'))}">${spinner()}${t(`mq.${going}` as Key)}</button>`);
   } else if (wait) {
     // A "Merge it?" asked before the PR went back to waiting is not carried over to when it opens again.
     if (ui.mergeAsk === x.id) ui.mergeAsk = null;
-    b.push(`<button type="button" class="prmerge wait" aria-disabled="true" data-tip="${esc(t(MERGE_WAIT[wait]))}">${t('pr.merge')}</button>`);
+    b.push(`<button type="button" class="btn btn-sm btn-ghost prmerge wait" aria-disabled="true" data-tip="${esc(t(MERGE_WAIT[wait]))}">${t('pr.merge')}</button>`);
   } else {
     // Ready to merge: a button, asked once before it merges.
     const sure = ui.mergeAsk === x.id;
-    b.push(`<button type="button" class="prmerge${sure ? ' sure' : ''}" data-action="pr-merge" data-id="${esc(x.id)}">${t(sure ? 'pr.mergeSure' : 'pr.merge')}</button>`);
+    b.push(`<button type="button" class="btn btn-sm btn-ghost prmerge ${sureCls(sure, 'go')}" data-action="pr-merge" data-id="${esc(x.id)}">${t(sure ? 'pr.mergeSure' : 'pr.merge')}</button>`);
   }
   return b.length ? `<span class="prst">${b.join('')}</span>` : '';
 }
@@ -1300,10 +1301,10 @@ export function renderChatInspector() {
     if (autos.items.length) html += `<div class="sect"><div class="ins-h"><b role="heading" aria-level="2">${t('ins.auto')}</b><span class="gap"></span>${clearAllHtml('auto')}</div><div class="group">${autos.items.map(aaHtml).join('')}${autos.more}</div></div>`;
     const waiting = s.decisions.filter((d) => d.status === 'pending').length;
     // Only decisions wait: they are in the tray over the composer (T-0254); the button goes to the first.
-    if (!html && waiting) html = `<div class="allclear"><svg class="big" aria-hidden="true"><use href="#s-bell"/></svg><b>${t('ins.decisions')}</b><button type="button" class="goto" data-action="next-waiting">${sym('s-bell')}${waiting}</button></div>`;
+    if (!html && waiting) html = `<div class="allclear"><svg class="big" aria-hidden="true"><use href="#s-bell"/></svg><b>${t('ins.decisions')}</b><button type="button" class="btn btn-sm btn-ghost goto" data-action="next-waiting">${sym('s-bell')}${waiting}</button></div>`;
     if (!html) {
       const busy = s.workers.filter((w) => w.status === 'running' || w.status === 'waiting').length;
-      html = `<div class="allclear"><svg class="big" aria-hidden="true"><use href="#s-check"/></svg><b>${t('ins.clearTitle')}</b>${busy ? `<button type="button" class="goto" data-action="view" data-v="worker">${ic('run')}${t('ins.busy', { n: busy })}</button>` : ''}</div>`;
+      html = `<div class="allclear"><svg class="big" aria-hidden="true"><use href="#s-check"/></svg><b>${t('ins.clearTitle')}</b>${busy ? `<button type="button" class="btn btn-sm btn-ghost goto" data-action="view" data-v="worker">${ic('run')}${t('ins.busy', { n: busy })}</button>` : ''}</div>`;
     }
     draw(html);
   });
@@ -1334,7 +1335,7 @@ export function memoHtml(m: Memo, sel = true) {
   const act = (action: string, icon: string, label: string, cls = '') => `<button class="mact${cls}" data-action="${action}" data-id="${m.id}" data-tip="${label}" aria-label="${label}"><svg aria-hidden="true"><use href="#${icon}"/></svg></button>`;
   // One button for both steps, so asking is a change of its width and colour, not a new element.
   const sure = ui.memoDel === m.id;
-  const del = `<button class="mact del${sure ? ' sure' : ''}" data-action="memo-remove" data-id="${m.id}" data-tip="${t('memo.remove')}" aria-label="${t(sure ? 'memo.removeSure' : 'memo.remove')}"><svg aria-hidden="true"><use href="#s-trash"/></svg><span class="lbl">${t('memo.removeSure')}</span></button>`;
+  const del = `<button class="mact del ${sureCls(sure)}" data-action="memo-remove" data-id="${m.id}" data-tip="${t('memo.remove')}" aria-label="${t(sure ? 'memo.removeSure' : 'memo.remove')}"><svg aria-hidden="true"><use href="#s-trash"/></svg><span class="lbl">${t('memo.removeSure')}</span></button>`;
   return `<div class="memo" data-memo="${m.id}" data-nav="memo:${m.id}" tabindex="-1"><p>${linkify(esc(m.text))}</p><span class="meta">${m.shared ? sym('s-pin') : ''}<time datetime="${esc(m.updatedAt)}" data-tip="${esc(hhmm(m.updatedAt))}">${when(m.updatedAt)}</time>
     <span class="acts">${act('memo-share', 's-pin', t(m.shared ? 'memo.unshare' : 'memo.share'), m.shared ? ' on' : '')}${act('memo-edit', 's-pencil', t('memo.edit'))}${del}</span></span></div>`;
 }
@@ -1352,7 +1353,7 @@ export function comparisonsHtml() {
     const tn = taskTone(x);
     return `<div class="cmp-side"><div class="cmp-h"><b>${esc(x.workerId ?? '')}</b><small>${esc(w ? modelLabel(w.model) : '')}</small><span class="pill"${pillTone(tn)}>${taskLabel(x)}</span></div>
       ${x.summary ? `<p>${inline(oneLine(x.summary, 220))}</p>` : ''}${spendHtml(x.spend, true)}
-      <div class="cmp-f">${x.workerId ? `<button type="button" class="linkbtn" data-action="cmp-changes" data-id="${esc(x.workerId)}">${t('cmp.changes')}</button>` : ''}<span class="gap"></span><button class="btn btn-primary" data-action="cmp-pick" data-id="${esc(x.id)}"${canPick(x) ? '' : ' disabled'}>${t('cmp.pick')}</button></div></div>`;
+      <div class="cmp-f">${x.workerId ? `<button type="button" class="btn btn-sm btn-ghost" data-action="cmp-changes" data-id="${esc(x.workerId)}">${t('cmp.changes')}</button>` : ''}<span class="gap"></span><button class="btn btn-primary" data-action="cmp-pick" data-id="${esc(x.id)}"${canPick(x) ? '' : ' disabled'}>${t('cmp.pick')}</button></div></div>`;
   }).join('')}</div>`).join('');
   const title = (g: (typeof groups)[number]) => esc(g.tasks[0].title.replace(/ \([^()]*\)$/, ''));
   return `<div class="sect"><div class="ins-h"><b role="heading" aria-level="2">${t('cmp.title')}</b><small>${groups.length === 1 ? title(groups[0]) : groups.length}</small></div><div class="group">${cards}</div></div>`;

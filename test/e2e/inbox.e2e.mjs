@@ -127,7 +127,7 @@ Page: ${await app.evaluate("return document.visibilityState + ', ' + document.qu
   await app.release(at);
   await settled(2);
   assert.match(await app.evaluate("document.querySelector('.toast')?.innerText ?? ''"), /Cleared 1 result/);
-  await app.click('.toast .linkbtn');
+  await app.click('.toast .toast-act');
   await settled(3);
   // To the left works the same; the red side is on the right then.
   await steady();
@@ -176,6 +176,6 @@ flow('a two-finger touchpad swipe over a Notifications row clears it like the dr
   assert.ok(await app.evaluate("document.querySelector('#chat-ins .swipe-under')?.classList.contains('armed')"));
   await rest(1);
   assert.match(await app.evaluate("document.querySelector('.toast')?.innerText ?? ''"), /Cleared 1 result/);
-  await app.click('.toast .linkbtn');
+  await app.click('.toast .toast-act');
   await rest(2);
 });

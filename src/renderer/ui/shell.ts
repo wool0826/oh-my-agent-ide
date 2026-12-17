@@ -83,7 +83,7 @@ export function outHtml(id: string, text: string, err: readonly number[] | undef
     const open = ui.errOpen.has(key);
     const rest = p.lines.length - 1;
     const shown = open ? p.lines : p.lines.slice(0, 1);
-    const more = rest ? `<button type="button" class="o-more" data-action="out-err" data-k="${esc(key)}" aria-expanded="${open}">${open ? t('shell.errLess') : t('shell.errMore', { n: rest })}</button>` : '';
+    const more = rest ? `<button type="button" class="btn btn-sm btn-ghost o-more" data-action="out-err" data-k="${esc(key)}" aria-expanded="${open}">${open ? t('shell.errLess') : t('shell.errMore', { n: rest })}</button>` : '';
     return `<span class="o-seg o-err">${esc(shown.join('\n'))}${tail}</span>${more}`;
   }).join('');
 }

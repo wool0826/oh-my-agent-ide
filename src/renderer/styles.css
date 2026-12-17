@@ -166,7 +166,7 @@ svg.chev-v.up { rotate: -90deg; }
 .sub .row { padding: var(--space-4) var(--space-8); align-items: flex-start; }
 .sub .row .t b { font-size: var(--fs-caption); }
 .sub .row time { flex: none; margin-top: 1px; font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
-.sub .linkbtn { align-self: flex-start; margin: var(--space-2) 0 0 var(--space-8); font-size: var(--fs-caption2); }
+.sub .done-all { align-self: flex-start; margin: calc(var(--space-2) - var(--space-6)) 0 calc(-1 * var(--space-6)) var(--space-4); }
 
 /* Status glyphs: colored line icons; running is a spinning ring */
 .ic { --c: var(--state-idle); width: var(--icon-lg); height: var(--icon-lg); flex: none; display: grid; place-items: center; color: var(--c); }
@@ -299,11 +299,10 @@ button.rr:focus-visible { outline: var(--focus-outline); outline-offset: calc(-1
 circle.lv-g { stroke: var(--meter-ok); } circle.lv-y { stroke: var(--meter-caution); } circle.lv-o { stroke: var(--meter-warn); } circle.lv-r { stroke: var(--meter-critical); }
 /* The usage popover: one block per account, in the rings' order. It takes the pointer (its foot has a refresh
    button and the interval) and scrolls when the window is shorter than its accounts. */
-.upop { position: fixed; z-index: var(--z-popover); left: 0; top: 0; box-sizing: border-box; width: 360px; max-width: calc(100vw - 16px); padding: 0; border-radius: var(--radius-lg); background: var(--surface-overlay-solid); box-shadow: 0 0 0 .5px var(--border-default), var(--shadow-4); display: flex; flex-direction: column; max-height: calc(100vh - var(--toolbar-h) - var(--space-8)); overflow-y: auto; overscroll-behavior: contain; font-variant-numeric: tabular-nums; opacity: 0; translate: 0 -2px; transition: opacity var(--dur-fast) var(--ease-standard), translate var(--dur-fast) var(--ease-standard); }
+.upop { position: fixed; z-index: var(--z-popover); left: 0; top: 0; box-sizing: border-box; width: 360px; max-width: calc(100vw - 16px); padding: 0; display: flex; flex-direction: column; max-height: calc(100vh - var(--toolbar-h) - var(--space-8)); overflow-y: auto; overscroll-behavior: contain; font-variant-numeric: tabular-nums; opacity: 0; translate: 0 -2px; transition: opacity var(--dur-fast) var(--ease-standard), translate var(--dur-fast) var(--ease-standard); }
 /* `.on` is the shared motion of every hover popup (hovIn / hovOut in ui/tip.ts). */
 .upop.on { opacity: 1; translate: 0 0; }
 .upop:not(.on) { pointer-events: none; }
-@media (forced-colors: active) { .upop { border: 1px solid CanvasText; } }
 .ua { flex: none; padding: var(--space-16) var(--pop-inset); display: flex; flex-direction: column; gap: var(--space-12); transition: background var(--dur-fast) var(--ease-standard); }
 .ua + .ua { border-top: .5px solid var(--border-subtle); }
 .ua.on { background: var(--surface-hover); }
@@ -729,9 +728,7 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
    "+N lines". The same in a "!" run and in the terminal. */
 .o-seg { display: block; min-height: 1lh; }
 .o-err { color: var(--danger-text); }
-.o-more { display: block; margin: var(--space-2) 0; padding: 0 var(--space-4); border: 0; border-radius: var(--radius-sm); background: none; font: inherit; font-family: var(--font-ui); font-size: var(--fs-caption2); color: var(--text-link); cursor: pointer; }
-.o-more:hover { text-decoration: underline; }
-.o-more:focus-visible { outline: var(--focus-outline); outline-offset: 0; }
+.btn.o-more { font-family: var(--font-ui); }
 .sh-fold { align-self: flex-start; margin: 0 var(--space-6) var(--space-4); padding: var(--space-2) var(--space-10); border: 0; border-radius: var(--radius-md); background: none; font: inherit; font-size: var(--fs-caption2); color: var(--text-link); cursor: pointer; }
 .sh-fold:hover { text-decoration: underline; }
 .sh-fold:focus-visible { outline: var(--focus-outline); outline-offset: -1px; }
@@ -821,14 +818,9 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 @keyframes halo { 0%, 100% { box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--c) 28%, transparent); } 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 6%, transparent); } }
 @media (prefers-reduced-motion: reduce) { .stp-in.adv, .stp .s.just i, .stp.run .s.cur i::after { animation: none; } }
 /* "Clear" on the sidebar's Queue heading, and "Cancel task" in a Worker's task list */
-.side-sec h4 .h-act { margin-left: auto; display: inline-flex; align-items: center; min-height: var(--control-sm); margin-block: calc(-1 * var(--space-4)); padding: 0 var(--space-6); border: 0; border-radius: var(--radius-xs); background: none; color: var(--text-secondary); font: inherit; cursor: pointer; }
-.side-sec h4 .h-act:hover { color: var(--danger-text); }
-.side-sec h4 .h-act:focus-visible { outline: var(--focus-outline); outline-offset: 1px; }
+.side-sec h4 .h-act { margin-left: auto; margin-block: calc((var(--control-sm) - var(--ctl-row)) / 2 - var(--space-4)); }
 /* Start all held (T-0400): an icon beside Clear. */
 .side-sec h4 .h-act + .h-act { margin-left: 0; }
-.side-sec h4 .h-act.h-icon { padding: 0 var(--space-4); }
-.side-sec h4 .h-act.h-icon svg { width: var(--icon-sm); height: var(--icon-sm); }
-.side-sec h4 .h-act.h-icon:hover { color: var(--accent-text); }
 /* A text button is pressed in 24px of height though its line is lower: the area over and under it is its own, and nothing moves (T-0352). */
 .linkbtn::after { content: ''; position: absolute; left: 0; right: 0; top: calc(-1 * var(--space-4)); bottom: calc(-1 * var(--space-4)); }
 .linkbtn { position: relative; padding: 0; border: 0; background: none; font: inherit; color: var(--text-link); cursor: pointer; }
@@ -837,9 +829,9 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .linkbtn:focus-visible { outline: var(--focus-outline); outline-offset: 1px; border-radius: var(--radius-xs); }
 /* A link that stands in a row or a meta line is one text line high. It keeps its look, and what takes the click
    is 24px high and at least as wide. Links inside the sentences of a message keep the line's height. */
-:is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .tli a[role="link"], .sh-ask, .o-more, .sh-fold,
+:is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .tli a[role="link"], .sh-ask, .sh-fold,
   a[data-action="reveal"], a[data-action="open-settings"], a[data-action="open-chat"], a[data-action^="shell-"]) { position: relative; }
-:is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .tli a[role="link"], .sh-ask, .o-more, .sh-fold,
+:is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .tli a[role="link"], .sh-ask, .sh-fold,
   a[data-action="reveal"], a[data-action="open-settings"], a[data-action="open-chat"], a[data-action^="shell-"])::after { content: ''; position: absolute; left: 50%; top: 50%; width: 100%; min-width: 24px; height: 24px; translate: -50% -50%; }
 
 /* The chat's icon rail (T-0229, ui/rail.ts): one button an item, its groups between hairlines, the panel's button at
@@ -873,7 +865,7 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .mact { height: var(--ctl-row); min-width: var(--ctl-row); padding: 0; border: 0; border-radius: var(--radius-full); background: var(--surface-selected); box-shadow: var(--rim); color: var(--text-primary); display: grid; place-items: center; cursor: pointer; font: inherit; font-size: var(--fs-caption2); font-weight: 600; transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard), scale var(--dur-instant) var(--ease-out); }
 .mact svg { width: var(--icon-sm); height: var(--icon-sm); }
 .mact:hover, .mact.on { background: var(--accent-solid); color: var(--text-on-accent); }
-.mact.sure { padding: 0 var(--space-8); background: var(--danger-solid); color: var(--text-on-solid); }
+.mact.sure { padding: 0 var(--space-8); }
 /* Delete is one button: asked once, its X gives way to "Delete it?" and it widens and turns red. */
 /* Its width changes in one step and only colour and fade move (A12), so the row's other buttons are not pushed frame by frame. */
 .mact.del { display: flex; align-items: center; justify-content: center; overflow: hidden; white-space: nowrap; transition: background var(--dur-base) var(--ease-standard), color var(--dur-base) var(--ease-standard), scale var(--dur-instant) var(--ease-out); }
@@ -1127,6 +1119,10 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .btn-danger-fill:hover:not(:disabled) { background: var(--danger-fill); filter: brightness(.94); }
 .btn-ghost { background: transparent; box-shadow: none; color: var(--text-secondary); }
 .btn-ghost:hover:not(:disabled) { background: var(--surface-hover); color: var(--text-primary); }
+/* Armed by its first press (ui/sure.ts, shared/controlSize sureCls, UI audit C2): the same size, filled red to remove
+   or green to merge, until a second press, Escape, a press elsewhere or the lapse. */
+.btn.sure, .mact.sure, :is(.btn, .mact).sure:hover:not(:disabled) { background: var(--danger-solid); box-shadow: none; color: var(--text-on-solid); text-decoration: none; }
+.btn.sure.sure-go, .btn.sure.sure-go:hover:not(:disabled) { background: var(--success-solid); }
 /* Cards in narrow panels (decisions, "Remember this?", auto-answers): long text wraps inside the card, never past its edge. */
 .dec, .aa, .dec > *, .aa > *, .aa .fix > * { min-width: 0; max-width: 100%; }
 .dec .d, .aa .why { overflow-wrap: anywhere; }
@@ -1205,8 +1201,7 @@ body.swipe-drag, body.swipe-drag * { user-select: none; -webkit-user-select: non
 :is(.allclear svg.big, .empty-view > svg) { width: var(--icon-hero); height: var(--icon-hero); color: var(--text-tertiary); margin-bottom: var(--space-8); }
 :is(.allclear, .empty-view) > b { font-size: var(--fs-headline); font-weight: 600; color: var(--text-primary); }
 :is(.allclear, .empty-view) > span { font-size: var(--fs-caption); line-height: var(--lh-body); max-width: 26em; }
-.allclear .goto { margin-top: var(--space-12); font-size: var(--fs-caption); color: var(--text-link); background: var(--surface-raised); box-shadow: var(--rim); border: 0; padding: var(--space-4) var(--space-12); border-radius: var(--radius-full); cursor: pointer; display: flex; align-items: center; gap: var(--space-6); }
-.allclear .goto:hover { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-raised); }
+.allclear .goto { margin-top: var(--space-12); }
 .allclear .goto .ic { --c: var(--accent); width: 14px; height: 14px; }
 
 /* list views */
@@ -1489,10 +1484,10 @@ body.swipe-drag, body.swipe-drag * { user-select: none; -webkit-user-select: non
 /* Popups (design system, "Popups"). Two surface levels, declared once each; a component's own rule adds only its size
    and layout. Level 1: what opens beside its owner (menus, pickers, the find bar, toasts). Level 2: what takes the
    window (dialogs, the palette) over the scrim. Neither blurs what is behind it. */
-.menu, .cpop, .cpick, .findbar, .toast, .ckpt-ask { border-radius: var(--radius-lg); background: var(--surface-overlay-solid); box-shadow: 0 0 0 .5px var(--border-default), var(--shadow-4); }
+.menu, .cpop, .cpick, .upop, .findbar, .toast, .ckpt-ask { border-radius: var(--radius-lg); background: var(--surface-overlay-solid); box-shadow: 0 0 0 .5px var(--border-default), var(--shadow-4); }
 .jump-btn { background: var(--surface-overlay-solid); box-shadow: 0 0 0 .5px var(--border-default), var(--shadow-4); }
 .dlg, .cmdk { border-radius: var(--radius-xl); background: var(--surface-overlay-solid); box-shadow: 0 0 0 .5px var(--border-default), var(--shadow-5); }
-@media (forced-colors: active) { .menu, .cpop, .cpick, .findbar, .toast, .ckpt-ask, .jump-btn, .dlg, .cmdk { border: 1px solid CanvasText; } }
+@media (forced-colors: active) { .menu, .cpop, .cpick, .upop, .findbar, .toast, .ckpt-ask, .jump-btn, .dlg, .cmdk { border: 1px solid CanvasText; } }
 /* The room inside them, from the --pop-* tokens (T-0417): a list popup's rows sit --pop-pad in from its edge, --pop-row-h
    high with their text --pop-row-x in; a panel popup's header, body and foot keep --pop-inset at their sides. */
 .menu, .cpop, .cmdk-list { padding: var(--pop-pad); }
@@ -1740,10 +1735,8 @@ label.xck-w::after { content: ""; position: absolute; inset: calc(var(--space-2)
 .tmini .m-rail b.on { background: var(--accent); opacity: 1; }
 
 /* Colour picker (ui/colorPick.ts): its gradients are set from the script */
-.cpick { position: fixed; z-index: var(--z-popover); width: 248px; padding: 0 var(--space-16) var(--space-16); display: flex; flex-direction: column; gap: var(--space-10); animation: pop-in var(--dur-fast) var(--ease-out); }
-.cp-hd { display: flex; align-items: center; height: 40px; margin: 0 calc(var(--space-4) - var(--space-16)) calc(0px - var(--space-10)) 0; font-size: var(--fs-caption); }
-.cp-hd b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-weight: var(--fw-semibold); }
-.cp-hd .gap { flex: 1; }
+.cpick { position: fixed; z-index: var(--z-popover); width: 248px; padding: 0 var(--pop-inset) var(--pop-inset); display: flex; flex-direction: column; gap: var(--space-10); animation: pop-in var(--dur-fast) var(--ease-out); }
+.cpick > .pp-hd { margin: 0 calc(-1 * var(--pop-inset)) calc(-1 * var(--space-10)); }
 .cp-a { flex: none; min-width: 4ch; text-align: right; font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 .cp-sv { position: relative; height: 140px; border-radius: var(--radius-md); cursor: crosshair; touch-action: none; }
 .cp-bar { position: relative; height: 12px; border-radius: var(--radius-full); cursor: pointer; touch-action: none; box-shadow: inset 0 0 0 .5px var(--border-default); }
@@ -1860,8 +1853,7 @@ label.xck-w::after { content: ""; position: absolute; inset: calc(var(--space-2)
 .toast > .ic { --c: var(--state-done); flex: none; width: var(--icon-md); height: var(--icon-md); }
 .toast > .ic.k-err { --c: var(--state-wait); }
 .toast.err { color: var(--danger-text); }
-.toast .linkbtn { flex: none; height: var(--control-sm); padding: 0 var(--space-8); border-radius: calc(var(--radius-sm) - 2px); color: var(--accent-text); font-weight: var(--fw-semibold); }
-.toast .linkbtn:hover { background: var(--surface-hover); text-decoration: none; }
+.toast .toast-act { flex: none; color: var(--accent-text); font-weight: var(--fw-semibold); }
 /* The "sleep when done" countdown: stays while it runs, with its moon and the cancel ✕. */
 #sleep-toast { font-variant-numeric: tabular-nums; }
 kbd { font: inherit; font-size: var(--fs-caption2); font-weight: 600; padding: 0 var(--space-4); border-radius: var(--radius-xs); background: var(--surface-code-inline); }
@@ -2173,7 +2165,6 @@ main.view.entering > :not(.composer):not(.wk-session), .wk-session.entering > :n
 /* ---------- keyboard and pointer reach ---------- */
 /* Rows that act on a click take the focus too (tabindex in the markup); Enter and Space press them (app.ts). */
 .row:focus-visible, .li:focus-visible { outline: var(--focus-outline); outline-offset: -2px; }
-.allclear .goto:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 
 /* ---------- review comments on a diff ---------- */
 /* A line takes a click to comment on it. Comments sit under their line, in the UI font, and are sent together. */
@@ -2184,18 +2175,14 @@ main.view.entering > :not(.composer):not(.wk-session), .wk-session.entering > :n
 .dnote.edit textarea.inp { min-height: 60px; }
 
 /* ---------- merge from the app ---------- */
-/* Among a ready PR's badges: a small filled button; asked once, it says "Merge it?". */
-.prmerge { font: inherit; font-size: var(--fs-caption2); font-weight: 600; line-height: var(--lh-body); padding: 0 var(--space-8); border: 0; border-radius: var(--radius-full); position: relative; background: var(--accent-solid); color: var(--text-on-accent); cursor: pointer; white-space: nowrap; transition: background var(--dur-fast) var(--ease-standard), scale var(--dur-instant) var(--ease-out); }
-/* It is as tall as the pills beside it; the place to hit is 24px. */
-.prmerge::after { content: ""; position: absolute; inset: -4px 0; }
-.prmerge:hover:not(:disabled, .wait) { filter: brightness(.94); }
-.prmerge:active:not(:disabled, .wait) { scale: .95; }
-.prmerge.sure { background: var(--success-solid); color: var(--text-on-solid); }
+/* Among a ready PR's badges: a ghost text button in the badges' line; asked once, it says "Merge it?" in green. */
+.btn.prmerge { margin-block: calc((var(--fs-caption2) * 1.5 - var(--ctl-row)) / 2); font-weight: 600; }
+.btn.prmerge:not(.sure) { color: var(--accent-text); }
 /* Confirmed and on its way: where the merge is, with a spinner, in the accent's soft colour (not dimmed like a wait). */
-.prmerge.going { display: inline-flex; align-items: center; gap: var(--space-4); background: var(--accent-soft); color: var(--accent-text); cursor: default; }
+.btn.prmerge.going, .btn.prmerge.going:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent-text); cursor: default; }
+.btn.prmerge.wait:hover:not(:disabled) { background: transparent; }
 .prmerge.going .spinner { width: .8em; height: .8em; }
 .prmerge:disabled, .prmerge.wait { opacity: .45; cursor: default; }
-.prmerge:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 
 /* ---------- run command in a Worker's worktree ---------- */
 .group.run { padding: var(--space-10) var(--space-12); display: flex; flex-direction: column; gap: var(--space-8); }
@@ -2316,7 +2303,6 @@ main.view.entering > :not(.composer):not(.wk-session), .wk-session.entering > :n
 .cmp-f { display: flex; align-items: center; gap: var(--space-8); font-size: var(--fs-caption); }
 .cmp-f .gap { flex: 1; }
 .cmp-side > .spend { font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
-.cmp-f .linkbtn { white-space: nowrap; }
 .cmp-f .btn { flex: none; }
 
 /* ---------- command palette ---------- */
@@ -2399,10 +2385,7 @@ a[data-action]:focus-visible { outline: var(--focus-outline); outline-offset: 1p
 .mini.away-counts .pill { font-style: normal; }
 
 /* ---------- merge every ready PR ---------- */
-.side-sec h4 .h-act.go { color: var(--text-link); font-weight: 600; border-radius: var(--radius-full); padding: 0 var(--space-6); transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard); }
-.side-sec h4 .h-act.go:hover, .side-sec h4 .h-act.go:focus-visible { color: var(--accent-text); text-decoration: underline; }
-.side-sec h4 .h-act.go.sure { background: var(--success-solid); color: var(--text-on-solid); text-decoration: none; }
-.side-sec h4 .h-act.go:disabled { opacity: .45; cursor: default; text-decoration: none; }
+.side-sec h4 .h-act.go:not(.sure) { color: var(--accent-text); font-weight: 600; }
 
 /* ---------- Jira issues under the repository list ---------- */
 .jira-h { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-24) var(--space-12) var(--space-8); }
@@ -2863,15 +2846,11 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .bmark .sym { width: var(--icon-sm); height: var(--icon-sm); }
 .bmark.warn { color: var(--warning-text); }
 .bmark.bad { color: var(--danger-text); }
-/* Bot Home's tabs (T-0315, ui/botTabs.ts), for a bot with a script: an underlined tab bar under the header, then the
+/* Bot Home's tabs (T-0315, ui/botTabs.ts), for a bot with a script: segmented tabs like a Worker's (T-0433), then the
    picked panel. Runs: the filter and the day's figures, the runs in a table (the picked one ringed) and its detail.
    Script: approval and actions, versions and secrets beside the settings, then the files. */
-.bt-tabs { display: flex; gap: var(--space-16); box-shadow: inset 0 -.5px 0 var(--border-subtle); }
-.bt-tabs > button { position: relative; display: inline-flex; align-items: center; gap: var(--space-6); padding: var(--space-6) 0 var(--space-8); border: 0; background: none; color: var(--text-secondary); font: inherit; font-size: var(--fs-body); font-weight: 500; cursor: pointer; }
-.bt-tabs > button:hover { color: var(--text-primary); }
-.bt-tabs > button[aria-selected="true"] { color: var(--text-primary); font-weight: 600; }
-.bt-tabs > button[aria-selected="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: var(--radius-full); background: var(--accent); }
-.bt-tabs > button:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.bt-tabs { align-self: flex-start; max-width: 100%; }
+.bt-tabs > button { display: inline-flex; align-items: center; gap: var(--space-6); }
 .bt-tabs small, .bt-bar .seg small, .bt-box h3 small { color: var(--text-tertiary); font-size: var(--fs-caption2); font-weight: 500; font-variant-numeric: tabular-nums; }
 .bt-bar .seg small { margin-left: var(--space-4); }
 .bt-panel { display: flex; flex-direction: column; gap: var(--space-12); min-width: 0; }
@@ -2961,7 +2940,6 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .btn.achip-x { color: inherit; }
 .bd-err { align-items: center; }
 .bot-dlg .pp-ft .gap { flex: 1; }
-.bot-dlg .btn-danger.sure { background: var(--danger-solid); color: var(--text-on-solid); }
 /* The view tabs are words, and icons in a window narrower than 900 (their names in the tooltip, sidebar.ts viewTips). */
 #views .vic { display: none; width: var(--icon-md); height: var(--icon-md); }
 /* Icons when the names do not fit the strip (T-0396, shared/viewTabs), or in a narrow window before that is measured. */
@@ -3040,8 +3018,6 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .cerr button:not(.btn) svg { width: var(--icon-sm); height: var(--icon-sm); }
 /* Every account switched off: a warning line, and a button to Accounts. */
 .cerr.warn { background: var(--warning-soft); color: var(--warning-text); font-weight: 600; box-shadow: none; }
-.cerr button.cbtn { width: auto; height: var(--control-sm); padding: 0 var(--space-8); gap: var(--space-4); display: inline-flex; align-items: center; border-radius: var(--radius-full); background: var(--surface-raised); color: var(--text-primary); font-size: var(--fs-caption2); font-weight: 600; }
-.cerr button.cbtn svg { width: var(--icon-sm); height: var(--icon-sm); }
 .ferr { display: flex; align-items: flex-start; gap: var(--space-8); margin: var(--space-6) 0; padding: var(--space-6) var(--space-8); border-radius: var(--radius-md); background: var(--danger-soft); color: var(--text-primary); font-size: var(--fs-caption); }
 .ferr > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .ferr > .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); margin-top: var(--space-2); }

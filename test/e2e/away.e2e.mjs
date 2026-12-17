@@ -158,7 +158,7 @@ flow('Away takes a card held by a usage limit once it lifts, and offers to turn 
   await app.say('Hello.');
   await app.until("[...document.querySelectorAll('#toasts .toast')].some((t) => t.innerText.includes('Away is on'))", 'the Away toast');
   assert.ok((await app.state()).away.on.here);
-  await app.evaluate("[...document.querySelectorAll('#toasts .toast')].find((t) => t.innerText.includes('Away is on')).querySelector('.linkbtn').click(); return 1;");
+  await app.evaluate("[...document.querySelectorAll('#toasts .toast')].find((t) => t.innerText.includes('Away is on')).querySelector('.toast-act').click(); return 1;");
   await app.until("window.ide.call('state').then((s) => !s.away?.on)", 'Away off from the toast');
   await app.until("!!document.querySelector('#sec-awm')", 'the return digest');
 });
