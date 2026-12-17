@@ -5,7 +5,7 @@
 import { VOICE_MAX_MS, insertSpoken, levelBar, osDictation, releaseAction, voiceBy, voiceClock, voiceKeyLabel, type VoiceError, type VoicePartial } from '../../shared/voice';
 import { CORRECT_MS, offsetMarks, revertAll, revertMark, shiftMarks, type VoiceFix, type VoiceMark } from '../../shared/voiceCorrect';
 import { downloadText, sizeText, type VoiceModelView } from '../../shared/voiceModel';
-import { $, esc, fileTarget, ide, isMac, S, sym, t, tryCall, ui } from './core';
+import { $, closeBtn, esc, fileTarget, iconButton, ide, isMac, S, sym, t, tryCall, ui } from './core';
 import { tipLeave, tipPlace } from '../../shared/tip';
 import { hovIn } from './tip';
 import { autosize } from '../app';
@@ -390,12 +390,12 @@ function showErr(box: Box, code: VoiceError | null) {
   mic?.classList.toggle('off', code === 'denied' || code === 'engine' || code === 'model' || code === 'nodevice');
   if (!code) { err.innerHTML = ''; return; }
   if (code === 'model') { drawModel(box); return; }
-  const icon = code === 'engine' ? sym('s-cpu') : sym('s-alert', code === 'nospeech' ? '' : 'c-red');
+  const icon = code === 'engine' ? sym('s-cpu') : sym('s-alert', code === 'nospeech' ? '' : 'c-error');
   const act = code === 'denied' ? `<button type="button" class="cbtn" data-v="privacy">${sym('s-external')}${esc(t('voice.privacy'))}</button>` : '';
   err.innerHTML = `${icon}<span>${esc(t(`voice.err.${code}`))}</span>${act}${xBtn('x', t('err.dismiss'))}`;
 }
 
-const xBtn = (v: string, label: string) => `<button type="button" data-v="${v}" data-tip="${esc(label)}" aria-label="${esc(label)}"><svg aria-hidden="true"><use href="#s-x"/></svg></button>`;
+const xBtn = (v: string, label: string) => closeBtn('', label, ` data-v="${v}"`);
 
 /** The no-model row: the model's size to download it, then its progress (cancellable), or a retry when it failed. */
 function drawModel(box: Box) {
@@ -415,7 +415,7 @@ function drawModel(box: Box) {
   const act = m.failed
     ? `<button type="button" class="cbtn" data-v="dl">${sym('s-refresh')}${esc(t('retry'))}</button>`
     : `<button type="button" class="cbtn" data-v="dl" data-tip="${esc(t('voice.dl'))}" aria-label="${esc(`${t('voice.dl')} · ${sizeText(m.bytes)}`)}">${sym('s-down')}${esc(sizeText(m.bytes))}</button>`;
-  err.innerHTML = `${m.failed ? sym('s-alert', 'c-red') : sym('s-cpu')}<span>${esc(msg)}</span>${act}${xBtn('x', t('err.dismiss'))}`;
+  err.innerHTML = `${m.failed ? sym('s-alert', 'c-error') : sym('s-cpu')}<span>${esc(msg)}</span>${act}${xBtn('x', t('err.dismiss'))}`;
 }
 
 function drawAll() {
@@ -459,7 +459,7 @@ function drawRow() {
     m.hidden = busy;
   }
   const ok = row.querySelector<HTMLButtonElement>('.vok');
-  if (ok && ok.disabled !== busy) { ok.disabled = busy; ok.classList.toggle('spin', busy); ok.innerHTML = sym(busy ? 's-refresh' : 's-tick'); }
+  if (ok && ok.disabled !== busy) { ok.disabled = busy; ok.classList.toggle('spin', busy); ok.innerHTML = sym(busy ? 's-spin' : 's-tick'); }
   for (const b of row.querySelectorAll<HTMLElement>('.vx, .vok')) b.hidden = held;
 }
 
@@ -584,7 +584,7 @@ function undoOne(box: Box, i: number) {
 }
 
 const sqbBtn = (v: string, label: string, icon: string, key: string) =>
-  `<button type="button" class="sqb" data-v="${v}" aria-label="${esc(label)}" data-tip="${esc(label)}"${key ? ` data-tip-key="${esc(key)}"` : ''}>${sym(icon)}</button>`;
+  iconButton('', icon, label, { cls: 'sqb', attrs: ` data-v="${v}"${key ? ` data-tip-key="${esc(key)}"` : ''}` });
 
 // A zero-width space ends the mirror, so a last empty line keeps its height.
 const ZW = String.fromCharCode(0x200b);

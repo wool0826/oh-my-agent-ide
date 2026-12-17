@@ -1,7 +1,8 @@
 // A small colour picker (T-0244): saturation and brightness, hue and opacity, a hex field and a reset, in a popover
 // under the swatch that opened it. Its gradients are worked out here, so styles.css keeps to tokens.
 import { fromHsva, isHex, toHsva, type Hsva } from '../../shared/contrast';
-import { esc, sym, t } from './core';
+import { esc, markBad, sym, t } from './core';
+import { watchPop } from './popup';
 
 interface Picker {
   el: HTMLElement;
@@ -13,6 +14,7 @@ interface Picker {
 
 let cur: Picker | null = null;
 let frame = 0;
+let unwatch: (() => void) | null = null;
 
 const clamp = (n: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, n));
 const CHECKS = 'repeating-conic-gradient(#8a8a8a 0 25%, #f2f2f2 0 50%) 0 0 / 8px 8px';
@@ -25,24 +27,21 @@ export function closeColorPick() {
   cur.el.remove();
   cur = null;
   cancelAnimationFrame(frame);
-  window.removeEventListener('resize', closeColorPick);
-  document.removeEventListener('pointerdown', outside, true);
-  window.removeEventListener('keydown', onKey, true);
+  unwatch?.();
+  unwatch = null;
 }
 
-function outside(e: Event) {
-  if (cur && !cur.el.contains(e.target as Node)) closeColorPick();
+/** The swatch that opened the picker: a colour picked draws the swatches again, so it may be a new element. */
+function swatch(a: HTMLElement) {
+  return a.isConnected ? a : document.querySelector<HTMLElement>(`[data-te="${CSS.escape(a.dataset.te ?? '')}"][data-tok="${CSS.escape(a.dataset.tok ?? '')}"]`);
 }
 
-function onKey(e: KeyboardEvent) {
-  if (e.key !== 'Escape' || !cur) return;
-  e.stopPropagation();
-  e.preventDefault();
+/** Escape, through the app's layer chain (app.ts closeLayer, C14): closes it and gives the focus back to its swatch. */
+export function escColorPick() {
+  if (!cur) return;
   const a = cur.anchor;
   closeColorPick();
-  // A colour picked drew the swatch again: the focus goes to the one that took its place.
-  const again = () => document.querySelector<HTMLElement>(`[data-te="${CSS.escape(a.dataset.te ?? '')}"][data-tok="${CSS.escape(a.dataset.tok ?? '')}"]`);
-  (a.isConnected ? a : again())?.focus();
+  swatch(a)?.focus();
 }
 
 /** Draws the knobs, gradients and field for the colour now. */
@@ -67,7 +66,7 @@ function paint(sendHex = true) {
   el.querySelector<HTMLElement>('.cp-cur')!.style.background = `linear-gradient(${hex}, ${hex}), ${CHECKS}`;
   const field = el.querySelector<HTMLInputElement>('.cp-hex')!;
   if (document.activeElement !== field) field.value = hex;
-  field.classList.remove('bad');
+  markBad(field, false);
   if (!sendHex) return;
   // Pointer moves come faster than the editor redraws: one change a frame.
   cancelAnimationFrame(frame);
@@ -147,7 +146,8 @@ export function openColorPick(anchor: HTMLElement, token: string, value: string,
   const typed = () => {
     const v = field.value.trim();
     const hex = v.startsWith('#') ? v : `#${v}`;
-    if (!isHex(hex)) { field.classList.add('bad'); return; }
+    markBad(field, !isHex(hex));
+    if (!isHex(hex)) return;
     cur!.c = toHsva(hex);
     paint();
   };
@@ -159,10 +159,8 @@ export function openColorPick(anchor: HTMLElement, token: string, value: string,
     cur.c = toHsva(cur.reset());
     paint(false);
   });
-  document.addEventListener('pointerdown', outside, true);
-  // A scroll that moves the swatch, or a resize, closes it too (the popups' shared rule).
-  // A resize leaves it at a place its swatch has left. Not a scroll: the editor redraws on a pick and puts its scroll back.
-  window.addEventListener('resize', closeColorPick);
-  window.addEventListener('keydown', onKey, true);
+  // The popups' shared rule (watchPop, C14): a click outside, a resize or a scroll that moves its swatch closes it.
+  const a = cur!.anchor;
+  unwatch = watchPop(el, () => swatch(a), closeColorPick);
   el.querySelector<HTMLElement>('.cp-sv')!.focus();
 }

@@ -50,11 +50,11 @@ export function menuHeadHtml(label: string, value: string): string {
  * A dialog's header: what leads (an icon tile or an avatar, ready markup), the title, a quiet figure beside it, then
  * at the far end the tools and the close button (ready markup). A dialog that asks (alertdialog) has no close button.
  */
-export interface DlgHead { id: string; title: string; lead?: string; meta?: string; tools?: string; close?: string; mono?: boolean }
+export interface DlgHead { id: string; title: string; lead?: string; meta?: string; tools?: string; close?: string; mono?: boolean; cls?: string }
 
 export function dlgHeadHtml(o: DlgHead): string {
   const end = o.tools || o.close ? `<span class="gap"></span>${o.tools ?? ''}${o.close ?? ''}` : '';
-  return `<header class="pp-hd">${o.lead ?? ''}<h2 id="${esc(o.id)}"${o.mono ? ' class="mono"' : ''}>${esc(o.title)}</h2>${o.meta ? `<small>${esc(o.meta)}</small>` : ''}${end}</header>`;
+  return `<header class="pp-hd${o.cls ? ` ${esc(o.cls)}` : ''}">${o.lead ?? ''}<h2 id="${esc(o.id)}"${o.mono ? ' class="mono"' : ''}>${esc(o.title)}</h2>${o.meta ? `<small>${esc(o.meta)}</small>` : ''}${end}</header>`;
 }
 
 /** An event that may close a popup that is not modal (a menu, a list, a picker). */
@@ -76,6 +76,8 @@ export function popCloses(e: PopEvent): boolean {
 
 export const TOAST_MS = 3000;
 export const TOAST_ACTION_MS = 6000;
+/** How long a two-step button waits for its second press (C2): as long as an Undo toast offers its undo. */
+export const SURE_MS = TOAST_ACTION_MS;
 
 /** How long a toast stays: an error until it is closed (0), one with an action longer than a plain one. */
 export function toastLife(err: boolean, action: boolean): number {

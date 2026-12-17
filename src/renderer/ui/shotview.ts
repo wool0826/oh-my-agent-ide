@@ -8,6 +8,7 @@ import { optionPictures } from '../../shared/decisionRefs';
 import type { Decision } from '../../shared/types';
 import { $, base, esc, nameHtml, sentChip, sym, t } from './core';
 import { layerClose, layerOpen } from './layer';
+import { dlgHead, ubtn } from './popup';
 import { strip } from './strip';
 import { diffStacksHtml, diffSumHtml } from './chatDiff';
 
@@ -96,7 +97,7 @@ export function fileChips(files: string[], key?: string) {
 function setHtml(key: string, i: number, set: ShotSet) {
   const pick = pickOf(key, set);
   const v = setView(set, pick);
-  const sw = AXES.filter((a) => set.axes[a]).map((a) => `<span class="seg" role="group" aria-label="${esc(t(AXIS_KEY[a]))}">${set.axes[a]!.map((val) => `<button type="button" data-action="shot-axis" data-key="${esc(key)}" data-i="${i}" data-axis="${a}" data-v="${val}" aria-pressed="${pick[a] === val}">${t(VALUE_KEY[val])}</button>`).join('')}</span>`);
+  const sw = AXES.filter((a) => set.axes[a]).map((a) => `<span class="seg" role="radiogroup" aria-label="${esc(t(AXIS_KEY[a]))}">${set.axes[a]!.map((val) => `<button type="button" data-action="shot-axis" data-key="${esc(key)}" data-i="${i}" data-axis="${a}" data-v="${val}" role="radio" aria-checked="${pick[a] === val}" tabindex="${pick[a] === val ? 0 : -1}">${t(VALUE_KEY[val])}</button>`).join('')}</span>`);
   // The count is of the shots behind the switches; the others are all in sight.
   const n = set.shots.length - v.extras.length;
   const count = v.hidden ? `<span class="gap"></span><span class="shot-n" data-tip="${esc(t('shot.count', { n }))}">${sym('s-image')}${n}</span>` : '';
@@ -236,24 +237,19 @@ function dlgAxis(axis: string, v: string) {
 
 function renderShot() {
   const { shot: x, set, opt } = items[at];
-  const seg = (axis: ShotAxis | 'role', vals: string[], on: string | null) => `<span class="seg" role="group" aria-label="${esc(t(AXIS_KEY[axis]))}">${vals.map((val) => `<button type="button" data-action="shot-axis" data-axis="${axis}" data-v="${val}" aria-pressed="${on === val}">${t(VALUE_KEY[val])}</button>`).join('')}</span>`;
+  const seg = (axis: ShotAxis | 'role', vals: string[], on: string | null) => `<span class="seg" role="radiogroup" aria-label="${esc(t(AXIS_KEY[axis]))}">${vals.map((val) => `<button type="button" data-action="shot-axis" data-axis="${axis}" data-v="${val}" role="radio" aria-checked="${on === val}" tabindex="${on === val ? 0 : -1}">${t(VALUE_KEY[val])}</button>`).join('')}</span>`;
   const segs = [set.roles.length > 1 ? seg('role', set.roles, x.role) : '', ...AXES.map((a) => (set.axes[a] ? seg(a, set.axes[a]!, x[a]) : ''))].join('');
   const strip = items.length > 1
     ? `<div class="shot-strip">${items.map((s, i) => `<button type="button" data-action="shot-pick" data-i="${i}" aria-pressed="${i === at}" aria-label="${esc(s.opt?.option ?? label(s.shot))}" data-tip="${esc(s.opt?.option ?? label(s.shot))}"><img src="${esc(shotUrl(s.shot.path))}" alt="" loading="lazy" draggable="false"></button>`).join('')}</div>`
     : '';
   $('#dlg').innerHTML = `<div class="dlg-back" data-action="shot-close"></div>
   <div class="dlg shot-view" role="dialog" aria-modal="true" aria-labelledby="shot-t">
-    <header class="pp-hd shot-bar"><h2 id="shot-t"${opt ? '' : ' class="mono"'}>${esc(opt ? opt.option : label(x))}</h2>${items.length > 1 ? `<small>${at + 1} / ${items.length}</small>` : ''}<span class="gap"></span>
-      <span class="shot-zoom" role="group" aria-label="${esc(t('shot.zoom'))}">
-        <button type="button" class="ubtn" data-action="shot-zoom" data-d="-1" data-tip="${esc(t('shot.zoomOut'))}" aria-label="${esc(t('shot.zoomOut'))}"><svg aria-hidden="true"><use href="#s-minus"/></svg></button>
-        <output class="shot-pct"></output>
-        <button type="button" class="ubtn" data-action="shot-zoom" data-d="1" data-tip="${esc(t('shot.zoomIn'))}" aria-label="${esc(t('shot.zoomIn'))}"><svg aria-hidden="true"><use href="#s-plus"/></svg></button>
-        <button type="button" class="ubtn" data-action="shot-zoom" data-d="0" data-tip="${esc(t('shot.zoomFit'))}" aria-label="${esc(t('shot.zoomFit'))}"><svg aria-hidden="true"><use href="#s-fit"/></svg></button>
-      </span>
-      ${opt?.url ? `<button type="button" class="ubtn" data-action="open-url" data-href="${esc(opt.url)}" data-tip="${esc(opt.url)}" aria-label="${esc(t('dec.openPage'))}"><svg aria-hidden="true"><use href="#s-globe"/></svg></button>` : ''}
-      <button type="button" class="ubtn" data-action="open-file" data-path="${esc(x.path)}" data-tip="${esc(x.path)}" aria-label="${esc(t('shot.openFile'))}"><svg aria-hidden="true"><use href="#s-external"/></svg></button>
-      <button type="button" class="ubtn" data-action="shot-close" data-tip="${esc(t('close'))}" aria-label="${esc(t('close'))}"><svg aria-hidden="true"><use href="#s-x"/></svg></button>
-    </header>
+    ${dlgHead({
+      id: 'shot-t', cls: 'shot-bar', title: opt ? opt.option : label(x), mono: !opt, meta: items.length > 1 ? `${at + 1} / ${items.length}` : '', close: 'shot-close',
+      tools: `<span class="shot-zoom" role="group" aria-label="${esc(t('shot.zoom'))}">${ubtn('shot-zoom', 's-minus', t('shot.zoomOut'), ' data-d="-1"')}<output class="shot-pct"></output>${ubtn('shot-zoom', 's-plus', t('shot.zoomIn'), ' data-d="1"')}${ubtn('shot-zoom', 's-fit', t('shot.zoomFit'), ' data-d="0"')}</span>`
+        + (opt?.url ? ubtn('open-url', 's-globe', t('dec.openPage'), ` data-href="${esc(opt.url)}" data-tip="${esc(opt.url)}"`) : '')
+        + ubtn('open-file', 's-external', t('shot.openFile'), ` data-path="${esc(x.path)}" data-tip="${esc(x.path)}"`),
+    })}
     ${segs ? `<div class="shot-segs">${segs}</div>` : ''}
     <div class="shot-img"><img src="${esc(shotUrl(x.path))}" alt="${esc(base(x.path))}" draggable="false"></div>
     ${strip}

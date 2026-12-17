@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { capsHtml, dlgHeadHtml, menuHeadHtml, menuRowHtml, popCloses, toastLife, toastSpot, TOAST_ACTION_MS, TOAST_MS } from '../src/shared/popup';
+import { capsHtml, dlgHeadHtml, menuHeadHtml, menuRowHtml, popCloses, SURE_MS, toastLife, toastSpot, TOAST_ACTION_MS, TOAST_MS } from '../src/shared/popup';
 
 test('popup: a shortcut is drawn as one cap per key', () => {
   assert.equal(capsHtml('Ctrl+Shift+E'), '<kbd class="kc"><b>Ctrl</b><b>Shift</b><b>E</b></kbd>');
@@ -32,6 +32,8 @@ test('popup: a menu header is a quiet label over its value', () => {
 
 test('popup: a dialog header names its title and keeps the tools and the close button at the far end', () => {
   assert.equal(dlgHeadHtml({ id: 't', title: 'Remove "A"?', lead: '<i></i>' }), '<header class="pp-hd"><i></i><h2 id="t">Remove &quot;A&quot;?</h2></header>');
+  // A dialog with a header of its own look (the shot viewer, C19) adds a class and keeps the parts.
+  assert.equal(dlgHeadHtml({ id: 't', title: 'a.png', cls: 'shot-bar' }), '<header class="pp-hd shot-bar"><h2 id="t">a.png</h2></header>');
   assert.equal(dlgHeadHtml({ id: 't', title: 'shot.png', meta: '2 / 3', tools: '<a></a>', close: '<b></b>', mono: true }),
     '<header class="pp-hd"><h2 id="t" class="mono">shot.png</h2><small>2 / 3</small><span class="gap"></span><a></a><b></b></header>');
 });
@@ -53,6 +55,8 @@ test('popup: an error toast stays, one with an action lasts longer than a plain 
   assert.equal(toastLife(true, false), 0);
   assert.equal(toastLife(true, true), 0);
   assert.equal(toastLife(false, false), TOAST_MS);
+  // A two-step button waits as long as an Undo toast, on every screen (C2).
+  assert.equal(SURE_MS, TOAST_ACTION_MS);
   assert.equal(toastLife(false, true), TOAST_ACTION_MS);
   assert.ok(TOAST_ACTION_MS > TOAST_MS);
 });

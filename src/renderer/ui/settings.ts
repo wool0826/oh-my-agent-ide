@@ -20,8 +20,8 @@ import { MAX_WORKERS_MAX, MAX_WORKERS_MIN, WAIT_SLOT_MAX, clampMaxWorkers, clamp
 import { fitAll } from './fit';
 import { stripAll } from './strip';
 import { FONT_SIZE_MAX, FONT_SIZE_MIN, clampFontSize, fontStack, normalizeFontFamily } from '../../shared/font';
-import { closePop, installedFonts, markFont, openPop, Opt, pop, stepNum, whenPopClosed } from './controls';
-import { $, applyStaticText, call, cap1, esc, holdWhileComposing, ide, isMac, meterLevel, markBad, modelLabel, Pane, pct, S, scrollQuietly, setCustomCache, shortPath, swapIn, sym, t, toast, ui, when } from './core';
+import { closePop, installedFonts, markFont, menuKeys, openPop, Opt, pop, stepNum, whenPopClosed } from './controls';
+import { $, applyStaticText, call, cap1, esc, holdWhileComposing, ide, isMac, meterLevel, markBad, modelLabel, Pane, pct, S, scrollQuietly, setCustomCache, shortPath, swapIn, sym, t, toast, ui, when, switchHtml, ddTrigger, iconButton } from './core';
 import { patchElement } from './patch';
 import { renderMemSync } from './memory';
 import { loadPreflight, preflightRows } from './repos';
@@ -75,7 +75,7 @@ export function modelOpts(cur: string, claudeOnly = false): Opt[] {
 
 /** A button that opens a model list, backed by a hidden input like segc. */
 export function modelPicker(id: string, value: string, label: string) {
-  return `<span class="dd"><input type="hidden" id="${id}" value="${esc(value)}"><button type="button" class="dd-btn" data-dd="${id}" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(label)}"><span>${esc(modelLabel(value))}</span>${sym('s-updown')}</button></span>`;
+  return `<span class="dd"><input type="hidden" id="${id}" value="${esc(value)}">${ddTrigger(`<span>${esc(modelLabel(value))}</span>`, label, { attrs: ` data-dd="${id}"` })}</span>`;
 }
 
 export function openModelPicker(btn: HTMLElement) {
@@ -397,10 +397,9 @@ export function settingsHtml() {
     ? `<div class="srow${cls ? ` ${cls}` : ''}" role="group" aria-labelledby="${forId}-l"><span class="lbl" id="${forId}-l">${label}</span>${named(forId, control)}</div>`
     : `<div class="srow${cls ? ` ${cls}` : ''}"><label class="lbl" for="${forId}">${label}</label>${control}</div>`;
   // A row's own action as an icon (T-0397); its label is the tooltip and the name.
-  const iconBtn = (action: string, glyph: string, label: string) =>
-    `<button type="button" class="btn btn-icon btn-lg" data-action="${action}" aria-label="${esc(label)}" data-tip="${esc(label)}">${sym(glyph)}</button>`;
+  const iconBtn = (action: string, glyph: string, label: string) => iconButton(action, glyph, label, { size: 'lg' });
   const grp = (rows: string, cap = '', attrs = '') => `<div class="sgrp-wrap"${attrs}>${cap ? `<h3 class="scap">${cap}</h3>` : ''}<div class="sgrp">${rows}</div></div>`;
-  const sw = (id: string, on: boolean) => `<input class="switch" id="${id}" type="checkbox" ${on ? 'checked' : ''}>`;
+  const sw = (id: string, on: boolean) => switchHtml(on, ` id="${id}"`);
 
   /* ---------- AI: accounts, Ollama servers, models ---------- */
 
@@ -525,7 +524,7 @@ export function settingsHtml() {
     </header>
     <div class="sbody">
       <nav class="snav" aria-label="${t('set.title')}">
-        <label class="ssearch">${sym('s-search')}<input id="set-q" type="search" placeholder="${t('set.search')}" aria-label="${t('set.search')}" value="${esc(ui.setQ)}"></label>
+        <label class="search ssearch">${sym('s-search')}<input id="set-q" type="search" placeholder="${t('set.search')}" aria-label="${t('set.search')}" value="${esc(ui.setQ)}"></label>
         ${nav}
         <p class="snav-none" id="set-none" role="status" hidden>${t('search.none')}</p>
         <span class="ver"><span id="ver-n">${ui.version ? `v${esc(ui.version)}` : ''}</span><span id="ver-upd">${updateLink('upd')}</span></span>
@@ -629,6 +628,11 @@ function watchAccMenu(root: HTMLElement) {
       ui.accMenu = null;
       openSettings();
     });
+    // The keys of every menu (C4): arrows, Home and End move; Tab leaves and closes it.
+    menu.addEventListener('keydown', (e) => {
+      if (menuKeys(e, menu)) { e.stopPropagation(); return; }
+      if (e.key === 'Tab') { ui.accMenu = null; openSettings(); }
+    });
     if (accMenuWas !== ui.accMenu) menu.querySelector<HTMLElement>('.menu-item')?.focus();
   } else if (accMenuWas && !ui.accRename && !ui.accRemove) {
     root.querySelector<HTMLElement>(`[data-action="acc-menu"][data-id="${CSS.escape(accMenuWas)}"]`)?.focus();
@@ -706,7 +710,7 @@ export async function saveSettingsNow() {
 type Row = (label: string, forId: string, control: string, cls?: string) => string;
 
 function ddPick(id: string, value: string, label: string, kind: 'editor' | 'terminal', face: string) {
-  return `<span class="dd"><input type="hidden" id="${id}" value="${esc(value)}"><button type="button" class="dd-btn" data-dd="${id}" data-pick="${kind}" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(label)}">${face}${sym('s-updown')}</button></span>`;
+  return `<span class="dd"><input type="hidden" id="${id}" value="${esc(value)}">${ddTrigger(face, label, { attrs: ` data-dd="${id}" data-pick="${kind}"` })}</span>`;
 }
 
 function editorFace(id: EditorId, cmd: string) {
@@ -723,7 +727,7 @@ function workspaceRows(row: Row) {
   const cmd = st.editor === 'custom' ? st.editorCmd : presetTemplate(st.editor);
   const warn = missing ? `<span class="ewarn" role="alert">${sym('s-alert')}${esc(t('set.editorMissing', { prog: editorProgram(st.editor, st.editorCmd) }))}</span>` : '';
   return `${row(t('set.editor'), 'set-editor', ddPick('set-editor', st.editor, t('set.editor'), 'editor', editorFace(st.editor, st.editorCmd)))}
-    ${showCmd ? row(t('set.editorCmd'), 'set-ecmd', `${warn}<input class="inp w mono${missing ? ' bad' : ''}" id="set-ecmd" value="${esc(cmd)}" placeholder="code -n {path}" spellcheck="false" autocomplete="off"${missing ? ' aria-invalid="true"' : ''}>`, 'ecmd') : ''}
+    ${showCmd ? row(t('set.editorCmd'), 'set-ecmd', `${warn}<input class="inp w mono${missing ? ' is-warning' : ''}" id="set-ecmd" value="${esc(cmd)}" placeholder="code -n {path}" spellcheck="false" autocomplete="off"${missing ? ' aria-invalid="true"' : ''}>`, 'ecmd') : ''}
     ${row(t('set.terminal'), 'set-term', ddPick('set-term', st.terminal, t('set.terminal'), 'terminal', `<span>${esc(terminalName(st.terminal))}</span>`))}`;
 }
 

@@ -5,7 +5,7 @@ import { canRerun, rerunInput, type RerunMode } from '../../shared/queue';
 import type { Task } from '../../shared/types';
 import { leaveShell } from './shell';
 import { closeDrawer } from './sidebar';
-import { $, esc, modelLabel, renderReply, S, sym, t, task, toast, tryCall, ui, worker } from './core';
+import { $, esc, iconButton, modelLabel, renderReply, S, t, task, toast, tryCall, ui, worker } from './core';
 import { MENU_SEP, mrow } from './popup';
 
 /** A task that can run again, or null. */
@@ -17,7 +17,7 @@ export function rerunnable(id: string | null | undefined): Task | null {
 /** The two buttons a result row shows over its time on hover or focus: run again now, and its menu. */
 export function rerunActs(x: Task | null): string {
   if (!x || !canRerun(x)) return '';
-  const btn = (action: string, icon: string, label: string, extra = '') => `<button type="button" class="btn btn-icon btn-sm btn-ghost" data-action="${action}" data-id="${esc(x.id)}" data-tip="${esc(label)}" aria-label="${esc(label)}"${extra}>${sym(icon)}</button>`;
+  const btn = (action: string, icon: string, label: string, extra = '') => iconButton(action, icon, label, { size: 'sm', ghost: true, attrs: ` data-id="${esc(x.id)}"${extra}` });
   return btn('res-rerun', 's-refresh', t('res.rerun')) + btn('res-menu', 's-more', t('res.menu'), ' aria-haspopup="menu" aria-expanded="false"');
 }
 
@@ -41,12 +41,12 @@ function ranAgain(r: { id: string; worker: string | null; status: Task['status']
     toast(t('rerun.started', { id: r.id, worker: r.worker ?? '' }), false, undefined, 'run');
     return;
   }
-  toast(t('rerun.queued', { id: r.id }), false, { label: t('toast.undo'), run: () => void undoRerun(r.id) }, 's-refresh');
+  toast(t('rerun.queued', { id: r.id }), false, { label: t('toast.undo'), run: () => void undoRerun(r.id) }, 'wait');
 }
 
 async function undoRerun(id: string) {
   const r = await tryCall('task:cancel', id);
-  if (r.ok) toast(t('rerun.undone', { id }), false, undefined, 's-tick');
+  if (r.ok) toast(t('rerun.undone', { id }), false, undefined, 'done');
   else toast(t('rerun.failed', { msg: r.error }), true);
 }
 

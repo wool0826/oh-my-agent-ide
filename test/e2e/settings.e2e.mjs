@@ -681,7 +681,7 @@ flow('sleep when done is armed from the toolbar, counts down once no work is lef
   await app.click('#sleep-btn');
   await app.until("!!document.getElementById('sleep-toast')", 'the countdown shown');
   assert.equal(await pressed(), 'true');
-  assert.match(await app.evaluate("document.querySelector('#sleep-toast > span').textContent"), /^Sleep in [01]:\d\d$/);
+  assert.match(await app.evaluate("document.querySelector('#sleep-toast > span:not(.ic)').textContent"), /^Sleep in [01]:\d\d$/);
   assert.equal(await app.evaluate("document.querySelector('#sleep-toast .toast-x').getAttribute('aria-label')"), 'Cancel sleep');
   await app.click('#sleep-toast .toast-x');
   await app.until("!document.getElementById('sleep-toast') && document.getElementById('sleep-btn').getAttribute('aria-pressed') === 'false'", 'the countdown cancelled and the toggle off');

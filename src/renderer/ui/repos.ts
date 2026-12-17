@@ -8,7 +8,7 @@ import { jiraBase, type JiraIssue } from '../../shared/jira';
 import { checkItem, type Check } from '../../shared/preflight';
 import { PAGE } from '../../shared/paging';
 import { PORT_MAX, PORT_MIN, PORT_STEPS, parseBasePort, portStep, runEnv, workerPort } from '../../shared/runEnv';
-import { $, call, esc, ic, ide, keepInputs, keepScroll, markBad, paged, prNum, S, shortPath, skel, sym, t, taskLabel, toast, tryCall, ui, when } from './core';
+import { $, call, errLine, esc, ic, ide, keepInputs, keepScroll, markBad, paged, prNum, S, shortPath, skel, sym, t, taskLabel, toast, tryCall, ui, when, switchHtml } from './core';
 import { go } from './history';
 import { segc, syncSegs } from './settings';
 import { onStatusRedraw, redrawKeepingFocus, statusRows } from './status';
@@ -137,7 +137,7 @@ function portsHtml(r: Repo) {
   const steps = PORT_STEPS.map((n) => ({ value: String(n), label: `+${n}` }));
   return `<div class="group run-set">
       <label class="rs-l" for="repo-port">${t('repo.basePort')}</label><input class="inp mono rs-port" id="repo-port" ${keep('port')} inputmode="numeric" maxlength="5" spellcheck="false" value="${r.basePort ?? ''}" aria-describedby="repo-port-err">
-      <span class="rs-err" id="repo-port-err" role="alert" hidden>${sym('s-alert')}<span>${t('repo.portRange', { min: PORT_MIN, max: PORT_MAX })}</span></span>
+      <span class="err-line rs-err" id="repo-port-err" role="alert" hidden>${sym('s-alert')}<span>${t('repo.portRange', { min: PORT_MIN, max: PORT_MAX })}</span></span>
       <span class="rs-l">${t('repo.portStep')}</span>${segc('repo-step', String(portStep(r)), steps, t('repo.portStep'), keep('step'))}
     </div>`;
 }
@@ -191,7 +191,7 @@ function skillsHtml(r: Repo) {
   const head = `<div class="ins-h"><b role="heading" aria-level="2">${t('repo.skills')}</b>${Array.isArray(v) && v.length ? `<small>${on.filter((n) => v.some((s) => s.name === n)).length}/${v.length}</small>` : ''}<span class="gap"></span>${refresh}</div>`;
   if (v === undefined || v === 'loading') return `${head}<div class="group" role="status">${skel(2, 'mini')}</div>`;
   if (!v.length) return `${head}<div class="group"><div class="mini"><span>${t('repo.skillsNone')}</span></div></div>`;
-  return `${head}<div class="group">${v.map((s) => `<label class="mini sk-row"${s.description ? ` data-tip="${esc(s.description)}"` : ''}><span class="sk-n">${sym('s-bolt')}<b>/${esc(s.name)}</b></span><input class="switch" type="checkbox" data-change="repo-skill" data-id="${esc(r.name)}" data-v="${esc(s.name)}" aria-label="/${esc(s.name)}"${on.includes(s.name) ? ' checked' : ''}></label>`).join('')}</div>`;
+  return `${head}<div class="group">${v.map((s) => `<label class="mini sk-row"${s.description ? ` data-tip="${esc(s.description)}"` : ''}><span class="sk-n">${sym('s-bolt')}<b>/${esc(s.name)}</b></span>${switchHtml(on.includes(s.name), ` data-change="repo-skill" data-id="${esc(r.name)}" data-v="${esc(s.name)}" aria-label="/${esc(s.name)}"`)}</label>`).join('')}</div>`;
 }
 
 /** A switch of the repository's skills: the ones on now are saved at once. */
@@ -240,7 +240,7 @@ export function repoAddHtml() {
     <label class="fld-l" for="repo-add-desc">${t('repo.descOpt')}</label>
     <textarea class="inp" id="repo-add-desc" data-keep="repo-add-desc"${off}></textarea>
     ${progress ? `<div class="repo-add-progress" role="status">${esc(progress)}</div>` : ''}
-    ${!ui.repoAdding && ui.repoAddError ? `<div class="repo-add-error" role="alert">${esc(ui.repoAddError)}</div>` : ''}
+    ${!ui.repoAdding && ui.repoAddError ? errLine(esc(ui.repoAddError), 'repo-add-error') : ''}
     <div class="ins-act"><button class="btn" data-action="repo-add-cancel">${t('cancel')}</button><button class="btn btn-primary" data-action="repo-add"${off}>${t(ui.repoAdding ? 'repo.adding' : 'repo.addGo')}</button></div>`;
 }
 

@@ -4,7 +4,7 @@
 import { filterCommands, replaceSlash, slashAt, type BuiltinCommand } from '../../shared/slash';
 import { presetEmpty } from '../../shared/preset';
 import type { MessagePreset } from '../../shared/types';
-import { $, call, esc, t, ui } from './core';
+import { $, call, closeBtn, esc, t, ui } from './core';
 import { closeCpop, cpopOpen, showCpop, type CpopList, type CpopRow } from './cpop';
 import type { Box } from './chat';
 import { renderConfirmDialog } from './workers';
@@ -90,8 +90,8 @@ chipsBefore(presetChipsHtml);
 /** The preset's chips over the chat composer's text, with their ×; the "@" ones follow (ui/mentions.ts). */
 function presetChipsHtml(): string {
   return (ui.presetChat?.skills ?? []).map((name) => {
-    const x = esc(t('preset.remove', { name: `/${name}` }));
-    return skillChipHtml(name, false, `<button type="button" data-action="preset-x" data-k="skill" data-v="${esc(name)}" aria-label="${x}" data-tip="${x}"><svg aria-hidden="true"><use href="#s-x"/></svg></button>`);
+    const x = t('preset.remove', { name: `/${name}` });
+    return skillChipHtml(name, false, closeBtn('preset-x', x, ` data-k="skill" data-v="${esc(name)}"`));
   }).join('');
 }
 

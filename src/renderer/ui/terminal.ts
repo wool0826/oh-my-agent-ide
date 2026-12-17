@@ -3,7 +3,7 @@
 // (shared/terminal.ts, main/terminal.ts): Enter runs, ↑ / ↓ go through what was run. Esc puts the dock away.
 import { pushHistory, TERM_EMPTY, type TermRun, type TermView } from '../../shared/terminal';
 import { shellClock, shellTook } from '../../shared/shell';
-import { $, esc, isMac, patchInto, S, sym, t, toast, tryCall, ui } from './core';
+import { $, spinner, esc, isMac, patchInto, S, sym, t, toast, tryCall, ui } from './core';
 import { openPop, pop } from './controls';
 import { setTip } from './tip';
 import { dock, dockShows, onDock, setDock } from './dock';
@@ -143,7 +143,7 @@ export function bindTerm() {
 
 function headHtml(r: TermRun) {
   const where = r.repo || t('shell.home');
-  const pill = r.running ? `<span class="pill" data-tone="accent"><i class="sh-spin" aria-hidden="true"></i>${t('shell.running')}</span>`
+  const pill = r.running ? `<span class="pill" data-tone="accent">${spinner()}${t('shell.running')}</span>`
     : r.stopped ? `<span class="pill">${t('shell.stopped')}</span>`
     : `<span class="pill" data-tone="${r.code === 0 ? 'success' : 'danger'}">${t('shell.exit', { n: r.code ?? '?' })}</span>`;
   const time = r.running ? `<time data-start="${esc(r.startedAt)}">${shellClock(Date.now() - Date.parse(r.startedAt))}</time>` : `<time>${shellTook(r.ms)}</time>`;

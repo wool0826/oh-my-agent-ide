@@ -2,7 +2,7 @@
 // Worker opens the PR that adds .claude/skills/<name>/SKILL.md (main: memory:skill; text: shared/skillPr.ts).
 import { defaultSkillName, repoLessons, skillName, skillPath, type Lesson } from '../../shared/skillPr';
 import { layerClose, layerOpen } from './layer';
-import { $, call, esc, t, toast, tryCall } from './core';
+import { $, call, esc, spinner, t, toast, tryCall, checkHtml } from './core';
 import { dlgHead, tile } from './popup';
 
 interface SkillPr { repo: string; lessons: Lesson[]; picked: Set<number>; name: string; busy: boolean }
@@ -40,18 +40,17 @@ export function closeSkillPr() {
   layerClose('skill');
 }
 
-const tick = `<svg class="xck-t" aria-hidden="true"><use href="#s-tick"/></svg>`;
 const ready = (s: SkillPr) => !s.busy && !!skillName(s.name) && s.picked.size > 0;
 
 function footHtml(s: SkillPr) {
   return `<code class="skp">${esc(skillPath(skillName(s.name) || '…'))}</code>
-    <footer class="pp-ft dlg-btns pub-btns"><button type="button" class="btn" data-action="skill-close">${t('cancel')}</button><button type="button" class="btn btn-primary${s.busy ? ' busy' : ''}" data-action="skill-go"${ready(s) ? '' : ' disabled'}${s.busy ? ' aria-busy="true"' : ''}>${s.busy ? '<span class="sq-spin" aria-hidden="true"></span>' : ''}<span>${t('mem.skillGo')}</span></button></footer>`;
+    <footer class="pp-ft dlg-btns pub-btns"><button type="button" class="btn" data-action="skill-close">${t('cancel')}</button><button type="button" class="btn btn-primary${s.busy ? ' busy' : ''}" data-action="skill-go"${ready(s) ? '' : ' disabled'}${s.busy ? ' aria-busy="true"' : ''}>${s.busy ? spinner() : ''}<span>${t('mem.skillGo')}</span></button></footer>`;
 }
 
 function renderSkillPr() {
   const s = sk;
   if (!s || !skillPrOpen()) return;
-  const rows = s.lessons.map((l) => `<label class="xrow"><span class="xck-w"><input type="checkbox" class="xck" data-change="skill-pick" value="${l.line}"${s.picked.has(l.line) ? ' checked' : ''}${s.busy ? ' disabled' : ''}>${tick}</span><span class="xrow-l" data-tip="${esc(l.text)}">${esc(l.text)}</span><small>${esc(l.date)}</small></label>`).join('');
+  const rows = s.lessons.map((l) => `<label class="xrow">${checkHtml(s.picked.has(l.line), ` data-change="skill-pick" value="${l.line}"${s.busy ? ' disabled' : ''}`)}<span class="xrow-l" data-tip="${esc(l.text)}">${esc(l.text)}</span><small>${esc(l.date)}</small></label>`).join('');
   $('#dlg').innerHTML = `<div class="dlg-back" data-action="skill-close"></div>
   <div class="dlg pub skill" role="dialog" aria-modal="true" aria-labelledby="skill-t">
     ${dlgHead({ id: 'skill-t', title: t('mem.skill'), lead: tile('s-pr', 'acc'), close: 'skill-close' })}

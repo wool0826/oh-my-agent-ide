@@ -66,8 +66,8 @@ export function workerRetroStats(tasks: readonly Task[], stat: (label: string, v
 
 /** The switch between the open Worker and the week, above everything else in the tab. */
 export function scopeHtml(wid: string) {
-  const b = (v: 'worker' | 'week', label: string) => `<button type="button" data-action="sum-scope" data-v="${v}" aria-pressed="${ui.sumScope === v}">${esc(label)}</button>`;
-  return `<div class="seg-h"><span class="seg" role="group" aria-label="${t('sum.scope')}" id="sum-scope">${b('worker', wid)}${b('week', t('sum.week'))}</span></div>`;
+  const b = (v: 'worker' | 'week', label: string) => `<button type="button" data-action="sum-scope" data-v="${v}" role="radio" aria-checked="${ui.sumScope === v}" tabindex="${ui.sumScope === v ? 0 : -1}">${esc(label)}</button>`;
+  return `<div class="seg-h"><span class="seg" role="radiogroup" aria-label="${t('sum.scope')}" id="sum-scope">${b('worker', wid)}${b('week', t('sum.week'))}</span></div>`;
 }
 
 const FILTERS: [PermFilter, Key][] = [['all', 'sum.fAll'], ['allowed', 'sum.fAllowed'], ['denied', 'sum.fDenied']];
@@ -94,7 +94,7 @@ export function weekHtml() {
     return `<div class="trow" data-task="${esc(x.id)}"><span class="m"><b>${esc(x.id)} ${esc(x.title)}</b><small>${esc(meta)}</small></span><span class="bar">${tm ? bar(tm, (totalMinutes(tm) / longest) * 100) : ''}</span><span class="tot">${tm ? esc(dur(totalMinutes(tm))) : '–'}</span></div>`;
   }).join('');
   const shownPerms = filterPerms(perms, ui.permFilter);
-  const seg = `<span class="seg" role="group" aria-label="${t('sum.perms')}" id="perm-filter">${FILTERS.map(([v, key]) => `<button type="button" data-action="perm-filter" data-v="${v}" aria-pressed="${ui.permFilter === v}">${t(key)}</button>`).join('')}</span>`;
+  const seg = `<span class="seg" role="radiogroup" aria-label="${t('sum.perms')}" id="perm-filter">${FILTERS.map(([v, key]) => `<button type="button" data-action="perm-filter" data-v="${v}" role="radio" aria-checked="${ui.permFilter === v}" tabindex="${ui.permFilter === v ? 0 : -1}">${t(key)}</button>`).join('')}</span>`;
   return `<div class="sum-stats">${tiles}</div>
     <div class="sec-h"><h5>${t('sum.weekTasks', { n: tasks.length })}</h5></div>
     <div class="group" id="week-tasks">${rows || `<div class="trow"><span class="m"><small>${t('none')}</small></span></div>`}</div>

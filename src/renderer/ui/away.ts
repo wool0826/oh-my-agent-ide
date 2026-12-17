@@ -5,7 +5,7 @@ import { answerLabel } from '../../shared/grants';
 import type { Key } from '../../shared/i18n';
 import type { AwayEntry } from '../../shared/types';
 import { awayDigest, awayRows } from '../../shared/away';
-import { $, call, esc, hhmm, isMac, prNum, S, sym, t, taskStatus, toast } from './core';
+import { $, call, esc, hhmm, isMac, prNum, S, sym, t, taskStatus, toast, switchHtml } from './core';
 import { setTip } from './tip';
 import { watchPop } from './popup';
 import { tookText } from './workers';
@@ -57,7 +57,7 @@ function popHtml(): string {
     { v: 'wait', text: t('awm.c.wait') }, { v: 'judge', text: t('awm.c.judge'), tip: t('awm.c.judgeTip') }, { v: 'allow', text: t('awm.c.allow') },
   ], ` data-rule="${r}"`)}</div>`).join('');
   const locks = AWAY_LOCKS.map((l) => `<span class="pill">${sym('s-lock')}${t(`awm.l.${l}` as Key)}</span>`).join('');
-  return `<header class="pp-hd"><span class="pp-ico acc">${sym('s-coffee')}</span><h2 id="away-pop-t">${t('awm.mode')}</h2>${meta}<span class="gap"></span><input class="switch" type="checkbox" id="away-on" data-change="away-on" aria-labelledby="away-pop-t"${on ? ' checked' : ''}></header>
+  return `<header class="pp-hd"><span class="pp-ico acc">${sym('s-coffee')}</span><h2 id="away-pop-t">${t('awm.mode')}</h2>${meta}<span class="gap"></span>${switchHtml(on, ` id="away-on" data-change="away-on" aria-labelledby="away-pop-t"`)}</header>
   <div class="ap-bd">
     ${on && v?.paused ? `<div class="ap-r"><span class="pill" data-tone="warning">${sym('s-alert')}${t('awm.paused')}</span></div>` : ''}
     <div class="ap-r"><span>${t('awm.ends')}</span>${hours}</div>

@@ -98,7 +98,7 @@ export const EV_KINDS: Record<EvKind, KindInfo> = {
 };
 
 /** The colour of an icon by its tone, as a `c-*` class of the stylesheet. */
-export const TONE_COLOR: Record<EvTone, string> = { accent: 'c-blue', review: 'c-purple', warning: 'c-orange', success: 'c-green', danger: 'c-red', '': 'c-gray' };
+export const TONE_COLOR: Record<EvTone, string> = { accent: 'c-run', review: 'c-review', warning: 'c-wait', success: 'c-done', danger: 'c-error', '': 'c-idle' };
 
 /** The badge of a row: an i18n key (`evb.*`) and its values. */
 export function evBadge(e: ChatEv): { key: string; vars: Record<string, string | number> } {

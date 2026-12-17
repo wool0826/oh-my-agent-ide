@@ -35,7 +35,8 @@ import { addBotTrigger, askBot, askKey, botDlgOpen, botNameTyped, copyBotCli, cl
 import { copyRequest, leaveRerun, rerun, rerunInComposer, rerunMenuHtml, rerunnable } from './ui/rerun';
 import { closeShot, markBrokenShot, openOptionShots, openShot, pickAxis, shotOpen, shotZoomKey, showShot, stepShot, wireShotZoom, zoomShot } from './ui/shotview';
 import { cardKey, keyAnswer } from '../shared/decisionView';
-import { closePop, markFont, openFontPicker, pop, popKeys, stepValue, syncStep, whenPopClosed } from './ui/controls';
+import { colorPickOpen, escColorPick } from './ui/colorPick';
+import { closePop, markFont, menuKeys, openFontPicker, pop, popKeys, stepValue, syncStep, whenPopClosed } from './ui/controls';
 import { MENU_SEP, menuHead, mrow, watchPop } from './ui/popup';
 import { leaveShell, pickShellFolder, pickShellTo, shellInput, shellKeys, shellRepo, shellWorktree, toggleShellAsk } from './ui/shell';
 import { initVoice, syncVoice, voiceCancel, voiceSubmit } from './ui/voice';
@@ -68,6 +69,8 @@ import { diffAction, foldCode } from './ui/chatDiff';
 import { closePublish, copyExport, exportMenuHtml, exportPartChanged, openPublish, publishGo, publishOpen, saveExport } from './ui/exportMd';
 import { closeSkillPr, openSkillPr, skillGo, skillNameTyped, skillPicked, skillPrOpen } from './ui/skillPr';
 import { scrollMotion } from './ui/motion';
+import { armSure, endSure, settleSure } from './ui/sure';
+import { bindRove, roveKey } from './ui/rove';
 import { applyPanels, bindSideRail, boardRail, pickUsageEvery, closeDrawer, jumpTo, pingDecisions, hideUsagePop, hideUsageSoon, hoverUsage, renderAccountsOff, renderSidebar, renderUsage, showUsagePop, togglePanel, toggleUsagePin, usageListOpen, usagePop } from './ui/sidebar';
 import { initResize } from './ui/resize';
 import { floatTray, initTraySize } from './ui/tray';
@@ -90,9 +93,11 @@ import { addDiffNote, archiveWorker, askRepoRemove, confirmCancel, confirmOk, fo
 import { canStop } from '../shared/canStop';
 import { hideResPop, initResources, pickResMetric, pickResRange, redrawResources, resPopOpen, resStateChanged, syncResWant, toggleResGroup, toggleResPop } from './ui/resources';
 
-/** Closes the top layer, as Escape does: a popover or menu, the palette, a dialog, the Settings sheet, the find bar. */
-function closeLayer(): boolean {
+/** Closes the top layer, as Escape does: a popover or menu, the palette, a dialog, the Settings sheet, the find bar.
+ *  `byClose` is Ctrl/Cmd+W: the colour picker is part of what it closes, not a layer of its own (T-0323). */
+function closeLayer(byClose = false): boolean {
   if (cmdk.open) { closePalette(); return true; }
+  if (!byClose && colorPickOpen()) { escColorPick(); return true; }
   if (pop.el) { closePop(true); return true; }
   if (awayPopOpen()) { closeAwayPop(true); return true; }
   if (resPopOpen()) { hideResPop(true); return true; }
@@ -147,7 +152,7 @@ export function closeFocused() {
     tabLive: !!tab?.live,
   });
   switch (a.do) {
-    case 'layer': closeLayer(); return;
+    case 'layer': closeLayer(true); return;
     case 'side': minimiseSide(); return;
     case 'terminal': hideTerm(); return;
     case 'tab':
@@ -300,6 +305,8 @@ export function gotoResult(taskId: string) {
  * stays where it is and the button stays under the pointer for the second click.
  */
 function askMerge(key: string | null) {
+  // The shared two-step ask (ui/sure.ts): it lapses, and Escape or a press elsewhere takes it back.
+  if (key) armSure('merge', () => ui.mergeAsk === key, () => askMerge(null)); else settleSure('merge');
   ui.mergeAsk = key;
   renderAll();
 }
@@ -583,10 +590,10 @@ export async function act(el: HTMLElement, e: Event) {
     }
     case 'script-edit': if (id) { editScript(id); renderChatInspector(); document.querySelector<HTMLInputElement>(`#chat-ins [data-keep="script-name-${CSS.escape(id)}"]`)?.focus(); } break;
     case 'script-edit-cancel': cancelScriptEdit(); renderChatInspector(); break;
-    case 'script-remove': if (ui.memoDel === id) { ui.memoDel = null; await call('script:remove', id); } else askMemoDel(id ?? null); break;
+    case 'script-remove': if (ui.memoDel === id) { askMemoDel(null); await call('script:remove', id); } else askMemoDel(id ?? null); break;
     case 'cmp-changes': if (id) go({ view: 'worker', wSel: id, wOpen: true, wTab: 'changes' }); break;
     case 'cmp-pick': (el as HTMLButtonElement).disabled = true; await call('compare:pick', id); break;
-    case 'auto-remove': if (ui.memoDel === id) { ui.memoDel = null; await call('auto:remove', id); } else askMemoDel(id ?? null); break;
+    case 'auto-remove': if (ui.memoDel === id) { askMemoDel(null); await call('auto:remove', id); } else askMemoDel(id ?? null); break;
     case 'memo-share': { const m = S!.memos.find((x) => x.id === id); if (m) await call('memo:update', id, { shared: !m.shared }); break; }
     case 'memo-edit': ui.memoEdit = id; ui.memoSel = id; ui.memoDel = null; renderChatInspector(); document.querySelector<HTMLTextAreaElement>(`[data-keep="memo-${id}"]`)?.focus(); break;
     case 'memo-edit-cancel': ui.memoEdit = null; renderChatInspector(); break;
@@ -609,7 +616,6 @@ export async function act(el: HTMLElement, e: Event) {
     case 'away-hours': await setAwayHours(Number(el.dataset.v)); break;
     case 'away-rule': await setAwayRule(el.dataset.rule ?? '', el.dataset.v as AwayChoice); break;
     case 'away-seen': await awaySeen(); break;
-    case 'sleep-cancel': await setSleep(false); break;
     case 'away-dismiss': setAway(null); renderChatInspector(); break;
     case 'cmdk-open': openPalette(); break;
     case 'cmdk-close': closePalette(); break;
@@ -1663,8 +1669,8 @@ export function init() {
     const step = tgt.closest<HTMLElement>('[data-step]');
     if (step) { stepValue(step.dataset.for!, Number(step.dataset.step)); return; }
     if (pop.el && !pop.el.contains(tgt) && !pop.owner?.contains(tgt)) closePop();
-    if (ui.memoDel && !tgt.closest('.mact.del.sure')) askMemoDel(null);
-    if (ui.mergeAsk && !tgt.closest('.prmerge.sure, .h-act.sure, [data-action="bundle-merge"]')) askMerge(null);
+    // A press anywhere but on the asking button takes a two-step ask back (C2).
+    if (!tgt.closest('.sure, [data-action="bundle-merge"]')) endSure();
     const el = tgt.closest<HTMLElement>('[data-action]');
     if (el) void act(el, e);
     if (!(e.target as HTMLElement).closest(`#ctxmenu, ${CTX_OWNERS}`) || el?.hasAttribute('data-close')) { $('#ctxmenu').hidden = true; menuGone(); }
@@ -1898,6 +1904,7 @@ export function init() {
     if (threadKeys(e)) return;
     // The right sidebar's list: ↑/↓, Home and End move between its items at any width and select one that can be.
     if (listKeys(e, el)) return;
+    if (roveKey(e)) return;
     // A result row: Shift+F10 opens its menu when it can run again, Enter opens its Worker (4B).
     const res = el.matches?.('#chat-ins .res[data-ctx="result"]') ? rerunnable(el.dataset.task) : null;
     if (res && e.shiftKey && e.key === 'F10' && !e.altKey && !e.ctrlKey && !e.metaKey) {
@@ -1961,9 +1968,10 @@ export function init() {
     }
     // Escape closes one layer at a time, the top one first (L14).
     if (e.key === 'Escape') {
+      // On the asking button, Escape takes the ask back before it closes the layer the button is in (C2).
+      if ((e.target as HTMLElement).closest?.('.sure') && endSure()) return;
       if (closeLayer()) return;
-      if (ui.memoDel) { askMemoDel(null); return; }
-      if (ui.mergeAsk) { askMerge(null); return; }
+      if (endSure()) return;
       if (ui.diffDraft) { ui.diffDraft = null; const w = worker(ui.wSel); if (w) renderDiff(w); return; }
       if (ui.aaEdit) { ui.aaEdit = null; renderChatInspector(); return; }
       if (ui.sugEdit) { ui.sugEdit = null; renderChatInspector(); return; }
@@ -2015,6 +2023,7 @@ export function init() {
   });
   bindQueueDrag();
   bindSideRail();
+  bindRove();
   // The board (14A): arrows between cards; on a waiting card the queue's keys and Shift+F10, on a done card its menu.
   bindBoard();
   $('#board-main').addEventListener('keydown', (e) => {
@@ -2076,9 +2085,7 @@ export function init() {
   });
   // The menu keeps the keyboard: arrows move between its items, Tab closes it (L14).
   $('#ctxmenu').addEventListener('keydown', (e) => {
-    const items = [...$('#ctxmenu').querySelectorAll<HTMLElement>('.menu-item')];
-    const at = items.indexOf(document.activeElement as HTMLElement);
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus(); }
+    if (menuKeys(e, $('#ctxmenu'))) e.stopPropagation();
     else if (e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); closeCtxMenu(true); }
   });
 

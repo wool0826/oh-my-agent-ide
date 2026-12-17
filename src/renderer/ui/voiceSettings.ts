@@ -5,7 +5,7 @@ import { cleanVoiceBy, osDictation, voiceBy, voiceKeyLabel, type VoiceBy } from 
 import { faultText, type EngineView } from '../../shared/voiceEngine';
 import { downloadText, sizeText, voiceModel, type VoiceModelView } from '../../shared/voiceModel';
 import { cleanTerms, type VoiceTermsView } from '../../shared/voiceTerms';
-import { call, esc, ide, isMac, S, sym, t, tryCall, ui } from './core';
+import { call, esc, ide, isMac, S, sym, t, tryCall, ui, switchHtml } from './core';
 import { onVoiceModel } from './voice';
 
 type Row = (label: string, forId: string, control: string, cls?: string) => string;
@@ -18,7 +18,7 @@ let engine: EngineView | null = null;
 let checking = false;
 let hooked = false;
 
-const sw = (id: string, on: boolean) => `<input class="switch" id="${id}" type="checkbox" ${on ? 'checked' : ''}>`;
+const sw = (id: string, on: boolean) => switchHtml(on, ` id="${id}"`);
 // Asked when drawn, not when the module loads (core's `ide` is not there yet then).
 const os = () => osDictation(ide.platform);
 /** The key that starts listening: the app's with Whisper, the system's with its dictation. */

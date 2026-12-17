@@ -103,7 +103,7 @@ function rowHtml(b: Bookmark) {
 
 export function marksHtml(redraw: () => void) {
   const list = filterBookmarks(ui.marks, ui.marksQ);
-  const head = `<div class="files-h"><label class="ssearch fsearch">${sym('s-search')}<input id="marks-q" type="search" data-keep="marks-q" placeholder="${t('set.search')}" aria-label="${t('marks.search')}" value="${esc(ui.marksQ)}"></label></div>`;
+  const head = `<div class="files-h"><label class="search ssearch fsearch">${sym('s-search')}<input id="marks-q" type="search" data-keep="marks-q" placeholder="${t('set.search')}" aria-label="${t('marks.search')}" value="${esc(ui.marksQ)}"></label></div>`;
   if (!ui.marks.length) return `${head}<div class="allclear"><svg class="big" aria-hidden="true"><use href="#s-mark"/></svg><b>${t('marks.empty')}</b></div>`;
   if (!list.length) return `${head}<div class="allclear"><b>${t('search.none')}</b></div>`;
   const shown = paged('marks', list, PAGE_MARKS);

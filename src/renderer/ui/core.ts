@@ -365,7 +365,7 @@ export function renderReply(box: 'chat' | 'ws') {
   const el = $(box === 'chat' ? '#chat-reply' : '#ws-reply');
   el.hidden = !r;
   const x = r ? t(r.rerun ? (r.rerun.mode === 'copy' ? 'rerun.cancelCopy' : 'rerun.cancel') : 'reply.cancel') : '';
-  el.innerHTML = r ? `${r.icon ? sym(r.icon) : ''}<b>${esc(whoLabel(r.who))}</b><span>${esc(r.quote)}</span><button type="button" data-action="reply-cancel" data-box="${box}" data-tip="${x}" aria-label="${x}"><svg aria-hidden="true"><use href="#s-x"/></svg></button>` : '';
+  el.innerHTML = r ? `${r.icon ? sym(r.icon) : ''}<b>${esc(whoLabel(r.who))}</b><span>${esc(r.quote)}</span>${closeBtn('reply-cancel', x, ` data-box="${box}"`)}` : '';
   el.classList.toggle('has-icon', !!r?.icon);
   markReplyTarget(box);
 }
@@ -395,7 +395,7 @@ export function setSendErr(box: 'chat' | 'ws', msg: string) {
   const el = document.getElementById(box === 'chat' ? 'chat-err' : 'ws-err');
   if (!el) return;
   el.hidden = !msg;
-  el.innerHTML = msg ? `${sym('s-alert', 'c-red')}<span>${esc(t('err.notSent', { msg }))}</span><button type="button" data-action="send-err-x" data-box="${box}" data-tip="${t('err.dismiss')}" aria-label="${t('err.dismiss')}"><svg aria-hidden="true"><use href="#s-x"/></svg></button>` : '';
+  el.innerHTML = msg ? `${sym('s-alert', 'c-error')}<span>${esc(t('err.notSent', { msg }))}</span>${closeBtn('send-err-x', t('err.dismiss'), ` data-box="${box}"`)}` : '';
 }
 
 /** Agent markdown: code blocks, headings, lists, tables, bold, italics, links, line breaks (shared/markdown.ts). */
@@ -483,6 +483,19 @@ export function ic(kind: string, glyph = kind) {
   return `<span class="ic k-${kind}" aria-hidden="true"><svg><use href="#g-${glyph}"/></svg></span>`;
 }
 
+/** A switch (C20): the one markup of an on/off. `attrs`: its id, data-change, aria-label and the like. */
+export const switchHtml = (on: boolean, attrs = '') => `<input class="switch" type="checkbox"${attrs}${on ? ' checked' : ''}>`;
+
+/** A checkbox with the app's tick (C20). `attrs`: its data-change, value, aria-label, disabled and the like. */
+/** A box named by its own aria-label (no row label around it) is a label itself, so its 24px hit area ticks it (T-0396 H15). */
+export const checkHtml = (on: boolean, attrs = '') => {
+  const tag = /(?<![\w-])aria-label=/.test(attrs) ? 'label' : 'span';
+  return `<${tag} class="xck-w"><input type="checkbox" class="xck"${attrs}${on ? ' checked' : ''}><svg class="xck-t" aria-hidden="true"><use href="#s-tick"/></svg></${tag}>`;
+};
+
+/** The one spinner (C13): the sprite's arc, turning; it stops with reduced motion (--dur-spin is 0). */
+export const spinner = () => '<svg class="sym spinner" aria-hidden="true"><use href="#s-spin"/></svg>';
+
 /** Placeholder rows shown while a list is being read: grey bars where the rows will be. */
 export function skel(n: number, kind: 'mini' | 'file') {
   const row = kind === 'mini' ? '<div class="mini skel" aria-hidden="true"><i></i><i></i></div>' : '<div class="skel file" aria-hidden="true"><i></i></div>';
@@ -498,6 +511,27 @@ export const pillTone = (v: string) => (v ? ` data-tone="${v}"` : '');
 export function sym(id: string, cls = '') {
   return `<svg class="sym ${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
 }
+
+/** How an icon-only button looks: a `.btn` size and ghost, or a component's own class (`cls`, e.g. `ubtn`, `row-act`). */
+export type IconBtnLook = { size?: 'sm' | 'md' | 'lg'; ghost?: boolean; cls?: string; attrs?: string };
+/** Every icon-only button (UI audit C9): its name is its label and its tooltip. `action` may be '' when `attrs` routes it. */
+export function iconButton(action: string, icon: string, label: string, o: IconBtnLook = {}) {
+  const cls = o.cls ?? `btn btn-icon${o.size && o.size !== 'md' ? ` btn-${o.size}` : ''}${o.ghost ? ' btn-ghost' : ''}`;
+  return `<button type="button"${cls ? ` class="${cls}"` : ''}${action ? ` data-action="${esc(action)}"` : ''} aria-label="${esc(label)}" data-tip="${esc(label)}"${o.attrs ?? ''}>${sym(icon)}</button>`;
+}
+
+/** A dropdown's trigger (UI audit C11): `face` (HTML) shows the value, the ↕ mark says it opens a list. `attrs` route
+ *  it (data-dd, data-action); `tip` shows its name on hover where the face alone does not say what it sets. */
+export const ddTrigger = (face: string, label: string, o: { attrs?: string; cls?: string; tip?: boolean } = {}) =>
+  `<button type="button" class="dd-btn${o.cls ? ` ${o.cls}` : ''}"${o.attrs ?? ''} aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(label)}"${o.tip ? ` data-tip="${esc(label)}"` : ''}>${face}${sym('s-updown')}</button>`;
+
+/** A close or remove ✕ (UI audit C10): one markup for all of them. `cls` keeps its place's look. */
+export const closeBtn = (action: string, label: string, attrs = '', cls = '') => iconButton(action, 's-x', label, { cls, attrs });
+
+/** An error in a line of its own (UI audit C1): the alert mark, the text in the danger tone, announced. `html` is
+ *  escaped by the caller; `tail` is what follows the text (a retry); `alert` false inside a box that is the alert. */
+export const errLine = (html: string, cls = '', tail = '', alert = true) =>
+  `<div class="err-line${cls && ` ${cls}`}"${alert ? ' role="alert"' : ''}>${sym('s-alert')}<span>${html}</span>${tail}</div>`;
 
 export const locale = () => (lang() === 'ko' ? 'ko-KR' : 'en-US');
 
@@ -623,9 +657,31 @@ export const stoppedTask = (x: Task | null | undefined) => x?.status === 'failed
 export const taskLabel = (x: Task) => (x.status === 'queued' ? queuedLabel(x) : awaitsDispatcher(x) ? t('st.awaitDispatcher') : stoppedTask(x) ? t('task.stopped') : taskStatus(x.status));
 
 export interface ToastAction { label: string; run: () => void }
+/**
+ * A toast that stays (C17): `id` names it, so a later call with the same id updates its text and its bar instead of
+ * adding another; its bar runs out at `until` (a time; it does not go when the bar ends); `close` is its ✕ and what it does.
+ */
+export interface StickyToast { id: string; until?: number; close: ToastAction }
 
 /** At most this many toasts at once; a newer one pushes the oldest out. */
 const TOAST_MAX = 3;
+
+/** A sticky toast's bar, run out at `until` from now; a new time starts a new bar. */
+function stickyLife(el: HTMLElement, until: number) {
+  el.dataset.until = String(until);
+  const life = until - Date.now();
+  el.querySelector(':scope > .life')?.remove();
+  const bar = document.createElement('i');
+  bar.className = 'life';
+  bar.style.animationDuration = `${Math.max(0, life)}ms`;
+  el.append(bar);
+}
+
+/** Takes away the toast named `id` (a sticky one), if it shows. */
+export function dropToastId(id: string) {
+  const el = document.getElementById(id);
+  if (el) dropToast(el);
+}
 
 function dropToast(el: Element) {
   if (!el.isConnected || el.classList.contains('out')) return;
@@ -635,19 +691,29 @@ function dropToast(el: Element) {
 
 /**
  * A short message over the composer. They stack, newest at the bottom, each on its own timer; `action` adds a button
- * (Undo). An error is announced at once and stays until it is dismissed. `glyph`: an icon before the text (ic kind).
+ * (Undo). An error is announced at once and stays until it is dismissed. `glyph`: an ic kind before the text (done,
+ * run, wait, err…), the same marks the rows use; an error toast takes `err`. `sticky`: one that stays until closed.
  */
-export function toast(text: string, err = false, action?: ToastAction, glyph?: string) {
+export function toast(text: string, err = false, action?: ToastAction, glyph?: string, sticky?: StickyToast) {
   const box = $('#toasts');
+  const kept = sticky ? document.getElementById(sticky.id) : null;
+  // One closed a moment ago is still fading out: it gives up its id to a new one.
+  if (kept?.classList.contains('out')) kept.removeAttribute('id');
+  else if (kept) {
+    kept.querySelector(':scope > span:not(.ic)')!.textContent = text;
+    if (sticky?.until !== undefined && kept.dataset.until !== String(sticky.until)) stickyLife(kept, sticky.until);
+    return;
+  }
   // The same message again moves to the bottom instead of showing twice.
   for (const old of box.children) if (old.querySelector(':scope > span:not(.ic)')?.textContent === text) old.remove();
   const el = document.createElement('div');
   el.className = `toast${err ? ' err' : ''}`;
   if (err) el.setAttribute('role', 'alert');
+  else if (sticky) el.setAttribute('role', 'status');
+  if (sticky) { el.id = sticky.id; el.dataset.sticky = ''; }
   const msg = document.createElement('span');
   msg.textContent = text;
-  // An ic kind, or a plain symbol (s-…).
-  if (glyph) el.insertAdjacentHTML('afterbegin', glyph.startsWith('s-') ? sym(glyph, 'ic') : ic(glyph));
+  if (glyph) el.insertAdjacentHTML('afterbegin', ic(glyph));
   el.append(msg);
   if (action) {
     const b = document.createElement('button');
@@ -657,22 +723,25 @@ export function toast(text: string, err = false, action?: ToastAction, glyph?: s
     b.addEventListener('click', () => { dropToast(el); action.run(); });
     el.append(b);
   }
-  if (err) {
+  if (err || sticky) {
+    const label = sticky?.close.label ?? t('toast.dismiss');
     const x = document.createElement('button');
     x.type = 'button';
     x.className = 'ubtn toast-x';
-    x.setAttribute('aria-label', t('toast.dismiss'));
-    x.dataset.tip = t('toast.dismiss');
+    x.setAttribute('aria-label', label);
+    x.dataset.tip = label;
     x.innerHTML = '<svg aria-hidden="true"><use href="#s-x"/></svg>';
-    x.addEventListener('click', () => dropToast(el));
+    x.addEventListener('click', () => { dropToast(el); sticky?.close.run(); });
     el.append(x);
   }
   box.append(el);
   placeToasts();
-  // Past the limit the oldest go first, errors last: an error stays until it is dismissed.
+  // Past the limit the oldest go first, the ones that stay (errors, sticky ones) last: they stay until dismissed.
+  const stays = (c: Element) => c.getAttribute('role') === 'alert' || c.hasAttribute('data-sticky');
   const live = [...box.children].filter((c) => !c.classList.contains('out'));
-  const byAge = [...live.filter((c) => c.getAttribute('role') !== 'alert'), ...live.filter((c) => c.getAttribute('role') === 'alert')];
+  const byAge = [...live.filter((c) => !stays(c)), ...live.filter(stays)];
   for (const old of byAge.slice(0, Math.max(0, live.length - TOAST_MAX))) dropToast(old);
+  if (sticky) { if (sticky.until !== undefined) stickyLife(el, sticky.until); return; }
   const life = toastLife(err, !!action);
   if (!life) return;
   // The bar along the bottom runs out as the toast's time does.

@@ -6,7 +6,8 @@ import { EVENT_CHOICES, SCHEDULE_CHOICES, isEventKind, type TriggerChoice } from
 import { askLine } from '../../shared/workerState';
 import type { Bot, BotPermission, BotTemplateId, ModelList, Task } from '../../shared/types';
 import type { Key } from '../../shared/i18n';
-import { $, agoHtml, call, patchInto, esc, ic, keepFocus, locale, modelLabel, prNum, S, sym, t, taskLabel, toast, tryCall, ui } from './core';
+import { $, agoHtml, call, patchInto, esc, ic, keepFocus, locale, modelLabel, prNum, S, sym, t, taskLabel, toast, tryCall, ui, switchHtml, errLine, iconButton, ddTrigger } from './core';
+import { armSure, settleSure } from './sure';
 import { autoChip, runWords, triggerLabel, TRIG_ICON } from './chat';
 import { closePop, openPop, placePop, pop, type Opt } from './controls';
 import { MENU_SEP, dlgHead, menuHead, tile } from './popup';
@@ -68,8 +69,7 @@ type Home = { bot: Bot; home: BotHome; state: BotState };
 
 /** The dots of Needs you and Working share a colour: a working bot shows the turning glyph of running rows instead. */
 const sideDot = (st: BotState) => (st === 'working' ? ic('run') : dot(st));
-const sideBtn = (action: string, icon: string, label: string, attrs = '') =>
-  `<button type="button" class="row-act" data-action="${action}" aria-label="${esc(label)}" data-tip="${esc(label)}"${attrs}>${sym(icon)}</button>`;
+const sideBtn = (action: string, icon: string, label: string, attrs = '') => iconButton(action, icon, label, { cls: 'row-act', attrs });
 
 /** "Timed out ×3": the newest run's error and the runs failed in a row. */
 function failText(bot: Bot, runs: WatchRun[] | undefined) {
@@ -220,8 +220,7 @@ export function openBot(id: string, tab?: string) {
   else { renderBots(); renderSidebar(); revealBotsSide(); }
 }
 
-const iconBtn = (action: string, icon: string, label: string, attrs = '') =>
-  `<button type="button" class="btn btn-icon" data-action="${action}" aria-label="${esc(label)}" data-tip="${esc(label)}"${attrs}>${sym(icon)}</button>`;
+const iconBtn = (action: string, icon: string, label: string, attrs = '') => iconButton(action, icon, label, { attrs });
 
 /** A task's row in a section of Bot Home: opens its Worker, or its waiting card when it has none yet. */
 function taskRow(x: Task, kind: string, small: string) {
@@ -281,8 +280,7 @@ function recentRow(r: RecentRow) {
   return `<div tabindex="0" role="button" class="row" ${open}>${sym(RECENT_ICON[r.how], `bh-clock bh-${r.how}`)}<span class="t"><b>${esc(x.title)}</b><small>${esc(small)}</small></span></div>`;
 }
 
-const smallBtn = (action: string, icon: string, label: string, attrs = '') =>
-  `<button type="button" class="btn btn-icon btn-sm btn-ghost" data-action="${action}" aria-label="${esc(label)}" data-tip="${esc(label)}"${attrs}>${sym(icon)}</button>`;
+const smallBtn = (action: string, icon: string, label: string, attrs = '') => iconButton(action, icon, label, { size: 'sm', ghost: true, attrs });
 
 /**
  * The band over a failing script's overview (T-0342): "Exit 1 ×3 · 401 Unauthorized" (why and what it said last), then
@@ -295,7 +293,7 @@ function errBand(bot: Bot) {
   const text = [failText(bot, runs) || t('bot.st.error'), line].filter(Boolean).join(' · ');
   const id = ` data-id="${esc(bot.id)}"`;
   const out = last ? smallBtn('bot-err-out', 's-doc', t('bot.runs.v.out'), `${id} data-v="${esc(last.at)}"`) : '';
-  return `<section class="bt-box bh-err" role="alert"><div class="bd-err">${sym('s-alert')}<span data-tip="${esc(text)}">${esc(text)}</span></div>`
+  return `<section class="bt-box bh-err" role="alert">${errLine(esc(text), 'bd-err', '', false)}`
     + `${smallBtn('bot-run', 's-play', t('bot.runNow'), id)}${out}${smallBtn('bot-fix', 's-sparkle', t('bot.fix'), id)}</section>`;
 }
 
@@ -591,7 +589,7 @@ export function renderBotDialog() {
   const tpls = isNew && !d.fix && !d.builder && d.template !== 'custom' ? `<span class="bd-l" id="bd-tpl-l">${t('bot.template')}</span><div class="bd-tpls" role="radiogroup" aria-labelledby="bd-tpl-l">${TEMPLATE_TILES.map((id) =>
     `<button type="button" role="radio" class="bd-tpl" data-action="bot-tpl" data-v="${id}" aria-checked="${d.template === id}">${sym(TPL_ICON[id])}<span>${t(`bot.tpl.${id}` as Key)}</span></button>`).join('')}</div>` : '';
   const name = isNew ? `<label class="bd-l" for="bd-name">${t('bot.name')}</label><input class="inp" id="bd-name" value="${esc(d.name)}" spellcheck="false" autocomplete="off" maxlength="40">` : '';
-  const repo = d.fix ? `<span class="bd-l">${t('bot.repo')}</span><span class="bd-v">${esc(d.repo)}</span>` : `<span class="bd-l">${t('bot.repo')}</span><span class="bd-v"><button type="button" class="dd-btn" data-action="bot-repo" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(t('bot.repo'))}">${sym('e-repo')}<span>${esc(d.repo || '–')}</span>${sym('s-updown')}</button></span>`;
+  const repo = d.fix ? `<span class="bd-l">${t('bot.repo')}</span><span class="bd-v">${esc(d.repo)}</span>` : `<span class="bd-l">${t('bot.repo')}</span><span class="bd-v">${ddTrigger(`${sym('e-repo')}<span>${esc(d.repo || '–')}</span>`, t('bot.repo'), { attrs: ' data-action="bot-repo"' })}</span>`;
   const job = `<label class="bd-l" for="bd-job">${t('bot.job')}</label><textarea class="inp" id="bd-job" rows="4">${esc(d.job)}</textarea>`;
   const request = `<label class="bd-l" for="bd-req">${t('bot.request')}</label><textarea class="inp" id="bd-req" rows="6">${esc(d.request)}</textarea>`;
   const add = `<button type="button" class="btn btn-icon btn-sm" data-action="bot-trig-add" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(t('bot.addTrigger'))}" data-tip="${esc(t('bot.addTrigger'))}">${sym('s-plus')}</button>`;
@@ -599,10 +597,10 @@ export function renderBotDialog() {
   // T-0345: a command run before each scheduled or event run; one that fails skips the run.
   const pre = `<label class="bd-l" for="bd-pre">${t('bot.precheck')}</label><input class="inp mono" id="bd-pre" value="${esc(d.precheck)}" placeholder="${esc(PRECHECK_EXAMPLE)}" spellcheck="false" autocomplete="off" maxlength="${PRECHECK_MAX}">`;
   const perm = `<span class="bd-l">${t('bot.permission')}</span><span class="bd-v">${segc('bd-perm', d.permission, BOT_PERMISSIONS.map((value) => ({ value, label: t(`bot.perm.${value}`) })), t('bot.permission'))}</span>`;
-  const model = `<span class="bd-l">${t('bot.model')}</span><span class="bd-v"><button type="button" class="dd-btn" data-action="bot-model" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(t('bot.model'))}">${sym('s-cpu')}<span>${esc(d.model ? modelLabel(d.model) : t('bot.model.default'))}</span>${sym('s-updown')}</button></span>`;
+  const model = `<span class="bd-l">${t('bot.model')}</span><span class="bd-v">${ddTrigger(`${sym('s-cpu')}<span>${esc(d.model ? modelLabel(d.model) : t('bot.model.default'))}</span>`, t('bot.model'), { attrs: ' data-action="bot-model"' })}</span>`;
   // Run from (T-0347): the command line that runs it from a terminal, and the phone (`/bot <name>`, its results there too).
-  const tg = `<span class="bd-l">${t('bot.runFrom')}</span><span class="bd-v bd-from">${cliHtml(d.name)}<label class="bd-l" for="bd-tg">${t('bot.telegram')}</label><input class="switch" id="bd-tg" type="checkbox"${d.telegram ? ' checked' : ''}></span>`;
-  const err = d.err ? `<div class="bd-err" role="alert">${sym('s-alert')}<span>${esc(d.err)}</span></div>` : '';
+  const tg = `<span class="bd-l">${t('bot.runFrom')}</span><span class="bd-v bd-from">${cliHtml(d.name)}<label class="bd-l" for="bd-tg">${t('bot.telegram')}</label>${switchHtml(!!d.telegram, ' id="bd-tg"')}</span>`;
+  const err = d.err ? `${errLine(esc(d.err), 'bd-err')}` : '';
   const remove = isNew ? '' : `<button type="button" class="btn btn-danger${d.sure ? ' sure' : ''}" data-action="bot-remove">${t(d.sure ? 'bot.removeSure' : 'bot.remove')}</button>`;
   // Drawn again in place (a template, a trigger, an error): no opening again, the form where it was scrolled to.
   const drawn = root.querySelector('.bot-dlg .pp-bd');
@@ -787,7 +785,15 @@ async function buildFromDialog(d: Dlg) {
 export async function removeBot() {
   const d = dlg;
   if (!d?.id) return;
-  if (!d.sure) { readFields(); d.sure = true; renderBotDialog(); $('#dlg').querySelector<HTMLElement>('[data-action="bot-remove"]')?.focus(); return; }
+  if (!d.sure) {
+    readFields();
+    d.sure = true;
+    armSure('bot-remove', () => dlg === d && !!d.sure, () => { d.sure = false; renderBotDialog(); });
+    renderBotDialog();
+    $('#dlg').querySelector<HTMLElement>('[data-action="bot-remove"]')?.focus();
+    return;
+  }
+  settleSure('bot-remove');
   const r = await tryCall('bot:remove', d.id);
   if (!r.ok) { d.err = r.error; d.sure = false; renderBotDialog(); return; }
   closeBotDialog();

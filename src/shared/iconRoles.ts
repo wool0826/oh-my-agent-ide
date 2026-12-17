@@ -35,4 +35,5 @@ export const ICON_ALIAS: Record<string, string> = {
   'e-alert': 's-alert',
   'e-refresh': 's-refresh',
   'e-memory': 's-brain',
+  'g-sleep': 's-power',
 };

@@ -1,7 +1,7 @@
 // The bot builder's approval card (T-0315, mock-up 1): what the package sets side by side with the version it
 // replaces, each file's diff, its secrets, a dry run, and Approve or Reject. Rules are in shared/botBuild.ts.
 
-import { esc, sym, t, tryCall } from './core';
+import { esc, iconButton, sym, t, tryCall } from './core';
 import { diffCount, diffHunks, fileDiff, settingLabel, shownValue } from '../../shared/botBuild';
 import type { Decision } from '../../shared/types';
 
@@ -21,7 +21,7 @@ function shownFile(d: Decision): string {
 }
 
 const icon = (action: string, ic: string, label: string, id: string, extra = '') =>
-  `<button type="button" class="btn btn-icon btn-ghost" data-action="${action}" data-id="${esc(id)}" aria-label="${esc(label)}" data-tip="${esc(label)}"${extra}>${sym(ic)}</button>`;
+  iconButton(action, ic, label, { ghost: true, attrs: ` data-id="${esc(id)}"${extra}` });
 
 export function diffHtml(before: string | null, after: string): string {
   return diffHunks(fileDiff(before, after)).map((l) => ('gap' in l

@@ -30,7 +30,7 @@ import { linkUrl, linkify, reportLinks, shortUrls } from '../../shared/linkify';
 import { openPop } from './controls';
 import { layerClose, layerOpen } from './layer';
 import { sentFiles, shotsOf } from './shotview';
-import { $, acctLabel, agoHtml, patchInto, revealView, scrollQuietly, base, call, errText, esc, finishedToday, hhmm, holdTop, ic, ide, inline, k, keepInputs, keepScroll, lang, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, threadView, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask } from './core';
+import { $, spinner, acctLabel, agoHtml, patchInto, revealView, scrollQuietly, base, call, errText, esc, finishedToday, hhmm, holdTop, ic, ide, inline, k, keepInputs, keepScroll, lang, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, threadView, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask } from './core';
 import { closeTab } from './xterm';
 import { go } from './history';
 import { dlgHead, tile } from './popup';
@@ -43,6 +43,7 @@ import { lineHash, userBookmarkText } from '../../shared/bookmarks';
 import { panesShown, renderPair } from './split';
 import { setTray } from './tray';
 import { following } from '../../shared/trayRoom';
+import { taskTone, workerTone } from '../../shared/taskTone';
 
 
 /**
@@ -52,18 +53,20 @@ import { following } from '../../shared/trayRoom';
 export function statusPill(w: Worker) {
   const x = workerTask(w);
   const pill = (tn: string, label: string, age = '') => `<span class="pstat"><span class="pill"${pillTone(tn)}>${esc(label)}</span>${age ? `<span class="age">${age}</span>` : ''}</span>`;
-  switch (workerState(w, x)) {
-    case 'run': return pill('accent', t(w.status === 'starting' ? 'st.starting' : 'st.running'), x ? agoHtml(x.updatedAt) : '');
-    case 'ask': return pill('ask', t('st.waitingMe'), x ? agoHtml(x.waitingSince ?? x.updatedAt) : '');
-    case 'stalled': return pill('warning', t('st.stalled'), agoHtml(w.lastActiveAt));
-    case 'failed': return pill('danger', t('st.failed'), agoHtml(x?.updatedAt ?? w.lastActiveAt, 'text'));
-    case 'asked': return pill('warning', t('st.awaitDispatcher'), w.request ? agoHtml(w.request.at) : '');
-    case 'queued': return pill('warning', t(x?.status === 'blocked' ? 'st.afterMerge' : 'st.queued'));
-    case 'pr': return pill('pr-open', t('st.prOpen'), x?.finishedAt ? agoHtml(x.finishedAt, 'text') : '');
-    case 'done': return pill('', t('task.done'), agoHtml(x?.finishedAt ?? w.lastActiveAt, 'text'));
-    case 'stopped': return pill('', t('task.stopped'), agoHtml(x?.updatedAt ?? w.lastActiveAt, 'text'));
-    case 'archived': return pill('', t('st.archived'));
-    default: return pill('', t('st.idle'), agoHtml(w.lastActiveAt, 'text'));
+  const st = workerState(w, x);
+  const tn = workerTone(st);
+  switch (st) {
+    case 'run': return pill(tn, t(w.status === 'starting' ? 'st.starting' : 'st.running'), x ? agoHtml(x.updatedAt) : '');
+    case 'ask': return pill(tn, t('st.waitingMe'), x ? agoHtml(x.waitingSince ?? x.updatedAt) : '');
+    case 'stalled': return pill(tn, t('st.stalled'), agoHtml(w.lastActiveAt));
+    case 'failed': return pill(tn, t('st.failed'), agoHtml(x?.updatedAt ?? w.lastActiveAt, 'text'));
+    case 'asked': return pill(tn, t('st.awaitDispatcher'), w.request ? agoHtml(w.request.at) : '');
+    case 'queued': return pill(tn, t(x?.status === 'blocked' ? 'st.afterMerge' : 'st.queued'));
+    case 'pr': return pill(tn, t('st.prOpen'), x?.finishedAt ? agoHtml(x.finishedAt, 'text') : '');
+    case 'done': return pill(tn, t('task.done'), agoHtml(x?.finishedAt ?? w.lastActiveAt, 'text'));
+    case 'stopped': return pill(tn, t('task.stopped'), agoHtml(x?.updatedAt ?? w.lastActiveAt, 'text'));
+    case 'archived': return pill(tn, t('st.archived'));
+    default: return pill(tn, t('st.idle'), agoHtml(w.lastActiveAt, 'text'));
   }
 }
 
@@ -224,8 +227,8 @@ export function logItemHtml(it: WorkerLogItem, wid: string, prev: WorkerLogItem 
     case 'dispatcher': return `${prev?.from === 'dispatcher' ? '' : '<span class="who">Dispatcher</span>'}${replyable(`<div class="bub ai"${id}>${md(it.text)}${logMark(it, wid)}</div>`, 'ws', 'Dispatcher', it.text, undefined, `log:${it.ts}`)}`;
     case 'worker': return `${prev?.from === 'worker' ? '' : `<span class="who">${esc(wid)}</span>`}${replyable(`<div class="bub wk"${id}>${workerReport(it.text, `rep:${wid}:${it.ts}`)}${logMark(it, wid)}</div>`, 'ws', wid, it.text, undefined, `log:${it.ts}`)}`;
     case 'user': return `${sentMentions(it.text)}<div class="bub me"${id} data-src="${esc(`log:${it.ts}`)}">${userText(it.text, (f) => sentFiles(f, `me:${wid}:${it.ts}`))}${it.fwd ? `<span class="bub-via" role="img" aria-label="${esc(t('wk.forwarded'))}" data-tip="${esc(t('wk.forwarded'))}">${sym('s-fwd')}</span>` : ''}${logMark(it, wid)}</div>`;
-    case 'auto': return `<span class="event self"${id}>${sym('s-check', 'c-green')}<span>${esc(it.text)}</span></span>`;
-    default: return `<span class="event"${id}>${sym('s-cpu', 'c-blue')}<span>${linkify(esc(it.text))}</span></span>`;
+    case 'auto': return `<span class="event self"${id}>${sym('s-check', 'c-done')}<span>${esc(it.text)}</span></span>`;
+    default: return `<span class="event"${id}>${sym('s-cpu', 'c-run')}<span>${linkify(esc(it.text))}</span></span>`;
   }
 }
 
@@ -368,7 +371,7 @@ export function renderSummary(w: Worker, root = $('#ws-sum')) {
   const parts = resultParts(x, null, `sum:${x.id}`);
   const sp = hasSpend(x.spend) ? spendVars(x.spend) : null;
   const spend = sp ? `<span class="spend" data-tip="${esc([t('spend.cost', sp), t('spend.tokens', sp), t('spend.tip', sp)].join('\n'))}">${esc(sp.cost)}</span>` : '';
-  const tn = x.status === 'failed' && !x.stopped ? 'danger' : x.status === 'running' ? 'accent' : x.status === 'pr_open' ? 'pr-open' : x.status === 'done' ? 'success' : '';
+  const tn = taskTone(x);
   const none = '<small>–</small>';
   const row = (label: string, value: string, cls = '') => `<dt>${label}</dt><dd${cls ? ` class="${cls}"` : ''}>${value}</dd>`;
   const time = `${taskTimeHtml(x)}${meta ? `<small class="sum-meta">${esc(meta)}</small>` : ''}`;
@@ -445,7 +448,7 @@ export function addDiffNote() {
 export function renderDiff(w: Worker, root = $('#ws-diff')) {
   const v = ui.diffs.get(w.id);
   if (v === undefined) { void loadDiff(w.id); }
-  if (v === undefined || v === 'loading') { root.innerHTML = `<div class="diff-state" role="status"><span class="sq-spin" aria-hidden="true"></span><span>${t('diff.loading')}</span></div>`; return; }
+  if (v === undefined || v === 'loading') { root.innerHTML = `<div class="diff-state" role="status">${spinner()}<span>${t('diff.loading')}</span></div>`; return; }
   if (v === null) { root.innerHTML = `<div class="empty-view"><span>${t('diff.noRepo')}</span></div>`; return; }
   if (v.error === 'missing') { root.innerHTML = `<div class="empty-view"><span>${t('diff.missing')}</span></div>`; return; }
   // Any other failure says so, with a way to ask again (L17); what went wrong is on the line's tooltip.
@@ -453,9 +456,9 @@ export function renderDiff(w: Worker, root = $('#ws-diff')) {
   const nNotes = ui.diffNotes.get(w.id)?.length ?? 0;
   const { layout, canSplit } = layoutNow(root);
   const anyOpen = v.files.some((f) => isOpen(w.id, f));
-  const seg = (val: 'unified' | 'split', label: string) => `<button type="button" data-action="diff-layout" data-v="${val}" aria-pressed="${layout === val}"${val === 'split' && !canSplit ? ' disabled' : ''}>${label}</button>`;
+  const seg = (val: 'unified' | 'split', label: string) => `<button type="button" data-action="diff-layout" data-v="${val}" role="radio" aria-checked="${layout === val}" tabindex="${layout === val ? 0 : -1}"${val === 'split' && !canSplit ? ' disabled' : ''}>${label}</button>`;
   const files = v.files.length;
-  const head = `<div class="diff-h"><span class="br">${esc(v.branch || 'HEAD')} <small>→ ${esc(v.base)}</small></span>${nNotes ? `<button class="btn btn-primary" data-action="diff-notes-send">${t('diff.noteSend', { n: nNotes })}</button>` : ''}${files ? `<span class="seen-n">${esc(t('diff.seenOf', { n: seenCount(v.files, seenSet(w.id)), m: files }))}</span><span class="seg" role="group" aria-label="${t('diff.layout')}">${seg('unified', t('diff.unified'))}${seg('split', t('diff.split'))}</span><button type="button" class="btn btn-icon" data-action="diff-fold-all" aria-label="${t(anyOpen ? 'diff.foldAll' : 'diff.unfoldAll')}" data-tip="${t(anyOpen ? 'diff.foldAll' : 'diff.unfoldAll')}">${sym('s-updown')}</button>` : ''}<button type="button" class="btn btn-icon" data-action="ckpt-menu" data-id="${w.id}" aria-haspopup="listbox" aria-label="${t('ckpt.title')}" data-tip="${t('ckpt.title')}">${sym('s-undo')}</button><button type="button" class="btn btn-icon" data-action="diff-refresh" data-id="${w.id}" aria-label="${t('diff.refresh')}" data-tip="${t('diff.refresh')}">${sym('s-refresh')}</button></div>`;
+  const head = `<div class="diff-h"><span class="br">${esc(v.branch || 'HEAD')} <small>→ ${esc(v.base)}</small></span>${nNotes ? `<button class="btn btn-primary" data-action="diff-notes-send">${t('diff.noteSend', { n: nNotes })}</button>` : ''}${files ? `<span class="seen-n">${esc(t('diff.seenOf', { n: seenCount(v.files, seenSet(w.id)), m: files }))}</span><span class="seg" role="radiogroup" aria-label="${t('diff.layout')}">${seg('unified', t('diff.unified'))}${seg('split', t('diff.split'))}</span><button type="button" class="btn btn-icon" data-action="diff-fold-all" aria-label="${t(anyOpen ? 'diff.foldAll' : 'diff.unfoldAll')}" data-tip="${t(anyOpen ? 'diff.foldAll' : 'diff.unfoldAll')}">${sym('s-updown')}</button>` : ''}<button type="button" class="btn btn-icon" data-action="ckpt-menu" data-id="${w.id}" aria-haspopup="listbox" aria-label="${t('ckpt.title')}" data-tip="${t('ckpt.title')}">${sym('s-undo')}</button><button type="button" class="btn btn-icon" data-action="diff-refresh" data-id="${w.id}" aria-label="${t('diff.refresh')}" data-tip="${t('diff.refresh')}">${sym('s-refresh')}</button></div>`;
   if (!files) { root.innerHTML = `${head}${ckptAskHtml(w)}<div class="empty-view"><span>${t('diff.none')}</span></div>`; return; }
   const cards = v.files.map((f) => fileCardHtml(w, f, layout === 'split')).join('');
   keepInputs(root, () => { root.innerHTML = `${head}${ckptAskHtml(w)}${v.truncated ? `<div class="diff-note">${t('diff.truncated')}</div>` : ''}${fileListHtml(w, v.files)}<div class="dfs">${cards}</div>`; });

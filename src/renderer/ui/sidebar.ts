@@ -24,7 +24,7 @@ import { narrowLayout } from '../../shared/panelWidth';
 import { tabIcons } from '../../shared/viewTabs';
 import { ageHtml, tickDecisions } from './chat';
 import { quietUntil } from '../../shared/notifyRules';
-import { $, agoHtml, awaitsDispatcher, patchInto, esc, finishedToday, hhmm, ic, isMac, keepFocus, locale, lv, meterLevel, oneLine, pct, prNum, S, store, stored, sym, t, task, tryCall, ui, when, workerTask } from './core';
+import { $, agoHtml, awaitsDispatcher, patchInto, esc, finishedToday, hhmm, ic, isMac, keepFocus, locale, lv, meterLevel, oneLine, pct, prNum, S, store, stored, sym, t, task, tryCall, ui, when, workerTask, errLine, iconButton } from './core';
 import { addTipCards, hovIn, hovOut, setTip } from './tip';
 import { dropPlace, tipLeave } from '../../shared/tip';
 import { runCard } from '../../shared/runCard';
@@ -172,8 +172,8 @@ export function renderSidebar() {
   const inQueue = queuedPrs(s.mergeQueue).size;
   const allSure = ui.mergeAsk === '*';
   const prAct = ready.length > 1
-    ? `<button class="h-act go${allSure ? ' sure' : ''}" data-action="pr-merge-all">${t(allSure ? 'pr.mergeAllSure' : 'pr.mergeAll', { n: ready.length })}</button>`
-    : inQueue ? `<button class="h-act" data-action="worker-filter" data-v="">${t('pr.queueOpen', { n: inQueue })}</button>` : '';
+    ? `<button type="button" class="h-act go${allSure ? ' sure' : ''}" data-action="pr-merge-all">${t(allSure ? 'pr.mergeAllSure' : 'pr.mergeAll', { n: ready.length })}</button>`
+    : inQueue ? `<button type="button" class="h-act" data-action="worker-filter" data-v="">${t('pr.queueOpen', { n: inQueue })}</button>` : '';
   const prTitle = `${t('side.prs')}${prAct}`;
   // How many slots are taken, once in the heading: a dot per slot and the count.
   const used = Math.min(slotsUsed(s.tasks), s.settings.maxWorkers);
@@ -183,8 +183,8 @@ export function renderSidebar() {
   const slots = `${dots}<span class="q-slots-t">${slotsText}</span>`;
   // Two or more held tasks: one button starts them all.
   const nHeld = queued.filter(isHeld).length;
-  const startAll = nHeld > 1 ? `<button class="h-act h-icon" data-action="queue-start" data-id="*" data-tip="${esc(t('side.qStartAll'))}" aria-label="${esc(`${t('side.qStartAll')} (${nHeld})`)}">${sym('s-play')}</button>` : '';
-  const qTitle = `${t('side.queue')}${slots}${startAll}${queued.length ? `<button class="h-act" data-action="queue-clear" data-tip="${t('side.clearQueueTip')}">${t('side.clearQueue')}</button>` : ''}`;
+  const startAll = nHeld > 1 ? `<button type="button" class="h-act h-icon" data-action="queue-start" data-id="*" data-tip="${esc(t('side.qStartAll'))}" aria-label="${esc(`${t('side.qStartAll')} (${nHeld})`)}">${sym('s-play')}</button>` : '';
+  const qTitle = `${t('side.queue')}${slots}${startAll}${queued.length ? `<button type="button" class="h-act" data-action="queue-clear" data-tip="${t('side.clearQueueTip')}">${t('side.clearQueue')}</button>` : ''}`;
   // A filter's row is selected while the Worker list it filters is on screen.
   const filterCls = (f: WorkerFilter, n: number) => `${n ? '' : ' zero'}${ui.view === 'worker' && !ui.wOpen && ui.wFilter === f ? ' sel' : ''}`;
   const misc = `<section class="side-sec"><h4 aria-level="3">${t('side.history')}</h4>
@@ -311,7 +311,7 @@ export function doneList(done: Task[]) {
     const at = new Date(x.finishedAt!).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', hour12: false });
     return `<div tabindex="0" role="button" class="row" data-action="open-worker" data-id="${esc(x.workerId ?? '')}"><span class="t"><b>${esc(x.title)}</b><small>${esc(line)}</small></span><time>${at}</time></div>`;
   }).join('');
-  const more = done.length > DONE_SHOWN ? `<button class="linkbtn" data-action="worker-filter" data-v="today">${t('side.doneAll', { n: done.length })}</button>` : '';
+  const more = done.length > DONE_SHOWN ? `<button type="button" class="linkbtn" data-action="worker-filter" data-v="today">${t('side.doneAll', { n: done.length })}</button>` : '';
   return `<div class="sub">${rows}${more}</div>`;
 }
 
@@ -372,7 +372,7 @@ export function stepsTip(x: Task) {
 /** Stop and Open on a sidebar Worker row, shown on hover, focus and on the selected row (its context menu has them too). */
 export function workerActs(w: Worker) {
   const btn = (action: string, icon: string, label: string, cls: string, extra = '') =>
-    `<button type="button" class="row-act ${cls}" data-action="${action}" data-id="${esc(w.id)}" data-tip="${esc(label)}" aria-label="${esc(label)}"${extra}><svg aria-hidden="true"><use href="#${icon}"/></svg></button>`;
+    iconButton(action, icon, label, { cls: `row-act ${cls}`, attrs: ` data-id="${esc(w.id)}"${extra}` });
   const x = workerTask(w);
   // While its Stop is on its way, the button waits instead of sending it twice.
   const busy = ui.stopping.has(w.id);
@@ -484,7 +484,7 @@ export function usageCard(a: AccountView) {
     ? `<span class="pill" data-tone="danger" tabindex="0" data-tip="${esc(limitText(a))}">${esc(a.limitedUntil ? t('usage.limitAt', { t: untilText(a.limitedUntil) }) : t('usage.limited'))}</span>`
     : old ? `<time class="old">${sym('s-alert')}${esc(t('usage.asOf', { t: clock(a.usageUpdatedAt!) }))}</time>`
     : !a.usageUpdatedAt && !a.lastError ? `<time>${t('usage.unknown')}</time>` : '';
-  const note = a.lastError ? `<p class="err">${sym('s-alert')}<span>${esc(a.lastError)}</span></p>` : '';
+  const note = a.lastError ? errLine(esc(a.lastError)) : '';
   const how = a.provider === 'claude' ? ` · ${t(a.kind === 'token' ? 'usage.token' : 'usage.login')}` : '';
   // An account with no figures yet is its name and that, in one row.
   const bare = !a.usageUpdatedAt && !a.lastError;
@@ -526,7 +526,7 @@ function usageFootHtml() {
   const opts = USAGE_INTERVALS.map((n) => ({ value: String(n), label: n ? t('usage.mins', { n }) : t('usage.byHand') }));
   // Off while the server asked to wait, and while a round runs (its arrow turns).
   const off = f.kind === 'paused' || f.kind === 'running';
-  const btn = `<button type="button" class="ubtn${f.kind === 'running' ? ' spin' : ''}" data-action="usage-refresh" data-focus="usage-refresh" data-tip="${esc(t('usage.refresh'))}" aria-label="${esc(t('usage.refresh'))}"${off ? ' disabled' : ''}><svg aria-hidden="true"><use href="#s-refresh"/></svg></button>`;
+  const btn = `<button type="button" class="ubtn${f.kind === 'running' ? ' spin' : ''}" data-action="usage-refresh" data-focus="usage-refresh" data-tip="${esc(t('usage.refresh'))}" aria-label="${esc(t('usage.refresh'))}"${off ? ' disabled' : ''}><svg aria-hidden="true"><use href="#${f.kind === 'running' ? 's-spin' : 's-refresh'}"/></svg></button>`;
   const bad = f.kind === 'failed' || (f.kind === 'ok' && !!f.failed);
   // Accounts that failed come first with their mark, then when the round was (T-0352): the line is never cut before them.
   const text = f.kind === 'ok' && f.failed

@@ -332,3 +332,20 @@ flow('a tooltip beside the window\'s edge keeps its label on one line, whole wor
     await app.evaluate("document.querySelector('#ins-tab-mark').dataset.tip = 'Bookmarks'; return 1;");
   }
 });
+
+// T-0398 C8: the left sidebar's rows are one Tab stop, as the right sidebar's are; the arrows move the focus among them.
+flow('the left sidebar\'s rows are one Tab stop and the arrows, Home and End move among them', {}, async (app) => {
+  const ROWS = "[...document.querySelectorAll('#side :is(.row, .li, .hit)[role=\"button\"]')].filter((x) => x.offsetParent)";
+  await app.say('@fake task - Ask something\n@@fake permission npm install x');
+  await app.until(`${ROWS}.length >= 2`, 'two rows in the sidebar');
+  await app.until(`${ROWS}.filter((x) => x.tabIndex === 0).length === 1`, 'one Tab stop among them');
+  await app.evaluate(`${ROWS}.find((x) => x.tabIndex === 0).focus(); return 1;`);
+  const at = () => app.evaluate(`const r = ${ROWS}; return [r.indexOf(document.activeElement), r.length, r.filter((x) => x.tabIndex === 0).length];`);
+  const [first, n] = await at();
+  await app.key('ArrowDown', 'ArrowDown', 40);
+  assert.deepEqual(await at(), [Math.min(first + 1, n - 1), n, 1]);
+  await app.key('End', 'End', 35);
+  assert.deepEqual(await at(), [n - 1, n, 1]);
+  await app.key('Home', 'Home', 36);
+  assert.deepEqual(await at(), [0, n, 1]);
+});

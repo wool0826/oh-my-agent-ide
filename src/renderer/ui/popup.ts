@@ -1,7 +1,7 @@
 // The popups' shared parts in the window: menu rows, key caps, dialog headers, and the one way a popup that is not
 // modal closes (a press outside, a scroll that moves its owner, a resize). The rules are in shared/popup.ts.
 import { capsHtml, dlgHeadHtml, menuHeadHtml, menuRowHtml, popCloses, type DlgHead, type MenuRow } from '../../shared/popup';
-import { esc, sym, t } from './core';
+import { iconButton, sym, t } from './core';
 
 export const caps = capsHtml;
 export const menuHead = menuHeadHtml;
@@ -17,8 +17,7 @@ export function mrow(o: Omit<MenuRow, 'icon' | 'tick'> & { icon?: string; badge?
 export const tile = (icon: string, tone: '' | 'dan' | 'acc' = '') => `<span class="pp-ico${tone ? ` ${tone}` : ''}">${sym(icon)}</span>`;
 
 /** An icon-only button of a popup: its name is both its label and its tooltip. */
-export const ubtn = (action: string, icon: string, label: string, attrs = '') =>
-  `<button type="button" class="ubtn" data-action="${esc(action)}"${attrs} aria-label="${esc(label)}" data-tip="${esc(label)}">${sym(icon)}</button>`;
+export const ubtn = (action: string, icon: string, label: string, attrs = '') => iconButton(action, icon, label, { cls: 'ubtn', attrs });
 
 /** A dialog's header. `close` names the action of its ✕; a dialog that asks has none. */
 export function dlgHead(o: Omit<DlgHead, 'close'> & { close?: string }): string {

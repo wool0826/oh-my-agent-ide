@@ -100,9 +100,9 @@ flow('an edit not saved yet stays through a search, a hit of the same file and t
   await app.click('#mem-list .hit[data-id="repos/app.md"]');
   await app.until("document.getElementById('mem-edit').value.includes('written by a Worker')", 'the file read again');
 
-  // A hit is a Tab stop, and Enter opens its file.
-  const hit = await app.evaluate("const h = document.querySelector('#mem-list .hit[data-id=\"repos/web.md\"]'); return { tab: h.tabIndex, role: h.getAttribute('role') };");
-  assert.deepEqual(hit, { tab: 0, role: 'button' });
+  // The hits are one Tab stop (the arrows move among them, UI audit C8), each a button, and Enter opens its file.
+  const hit = await app.evaluate("const hs = [...document.querySelectorAll('#mem-list .hit')]; return { stops: hs.filter((h) => h.tabIndex === 0).length, role: hs.find((h) => h.dataset.id === 'repos/web.md').getAttribute('role') };");
+  assert.deepEqual(hit, { stops: 1, role: 'button' });
   await app.evaluate("document.querySelector('#mem-list .hit[data-id=\"repos/web.md\"]').focus(); return 1;");
   await app.key('Enter', 'Enter', 13);
   await app.until("document.getElementById('mem-edit')?.value.includes('original web line')", 'the other file opened with Enter');

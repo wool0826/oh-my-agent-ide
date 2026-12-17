@@ -4,7 +4,7 @@ import { type Key } from '../../shared/i18n';
 import { BUILTIN_IDS, BUILTIN_THEMES, findTheme, lookOf, paletteCss, pickThemeId, resolveTheme, themeSwatch, type Look, type Resolved, type ThemeDef } from '../../shared/themes';
 import { setPalette } from '../palette';
 import { closePop, openPop, pop, type Opt } from './controls';
-import { esc, S, sym, t } from './core';
+import { ddTrigger, esc, S, sym, t } from './core';
 import { segc } from './settings';
 import { openThemeEditor } from './themeEdit';
 
@@ -69,7 +69,7 @@ function themeOpts(slot: Look | null): Opt[] {
 }
 
 function themeDd(id: string, value: string, label: string, slot: Look | null) {
-  return `<span class="dd"><input type="hidden" id="${id}" value="${esc(value)}"><button type="button" class="dd-btn tdd" data-dd="${id}" data-pick="theme" data-slot="${slot ?? ''}" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(label)}">${themeFace(value)}${sym('s-updown')}</button></span>`;
+  return `<span class="dd"><input type="hidden" id="${id}" value="${esc(value)}">${ddTrigger(themeFace(value), label, { cls: 'tdd', attrs: ` data-dd="${id}" data-pick="theme" data-slot="${slot ?? ''}"` })}</span>`;
 }
 
 type Row = (label: string, forId: string, control: string, cls?: string) => string;

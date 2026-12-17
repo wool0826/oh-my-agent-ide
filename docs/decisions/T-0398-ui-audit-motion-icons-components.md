@@ -53,3 +53,29 @@
      stretch it to 300px.
    - The step and plan marks take their colour from `--c` instead of stroke overrides.
    - I12 kept the ✓ and ▸ glyphs inside the sidebar's step tooltip: a tooltip is plain text and has no icons.
+10. **A task's colour comes from one rule, `shared/taskTone.ts` (C3).**
+    - Running is accent, waiting ask, failed danger (not when stopped), queued and blocked warning, an open PR its own
+      tone, done success, on the status pill, the summary and the compare view alike.
+11. **Menus, popovers and lists share one keyboard rule (C4, C5, C8, C14).**
+    - Menus wrap with the arrows and take Home and End (`menuKeys` on `rovingIndex`); a list in a panel stops at its
+      ends (`listStep`). The rows of the left sidebar, Bots and Memory are one Tab stop with the arrows among them
+      (`ui/rove.ts`) instead of a Tab stop each.
+    - The colour picker closes like any popover (`watchPop`) and is a step of the Escape chain; Ctrl/Cmd+W still
+      closes Settings with it (T-0323).
+12. **Two-step buttons lapse and take Escape the same way (C2).**
+    - `ui/sure.ts` holds the one pending ask: it lapses after `SURE_MS` (the toast action's time), and Escape or a
+      press elsewhere takes it back. A dialog stays for what cannot be undone and has more to say.
+    - The look of the four "sure" variants is left as is; merging it is a redesign (see the report).
+13. **One markup helper per control, in `ui/core.ts` (C1, C9, C10, C11, C13, C17, C19, C20).**
+    - `errLine` (alert mark, danger text, announced), `iconButton` (label = tooltip, a `.btn` size or a component's
+      class), `closeBtn`, `ddTrigger`, `spinner`, `switchHtml`/`checkHtml`; `dlgHead` takes a class for the shot
+      viewer; the sleep countdown is a sticky toast. An error is never in the warning tone.
+    - Each helper keeps the place's current class where the looks still differ, so this PR changes no layout; the
+      size and shape merges (icon button sizes, close buttons, dropdown triggers) are left for a mock-up.
+14. **Fields, segments, empty states and colour classes say what they mean (C6, C12, C15, C16, C18, C22).**
+    - A one-of choice is a `radiogroup` of `radio`s everywhere (no `aria-pressed` groups); an invalid field is
+      `aria-invalid` in danger, a warning `.is-warning`; search fields are one `.search` capsule.
+    - Big empty states are one rule; small "none" lines are tertiary caption. `.c-*` colour classes are named by
+      meaning (`c-error`, `c-run`, …), not hue. A bot's error band wraps its text instead of hiding it in a tooltip.
+    - C7 (the Bot tabs' underline) and C21 (link-like text buttons) already behave like the others; their look is a
+      redesign and waits for a mock-up.
