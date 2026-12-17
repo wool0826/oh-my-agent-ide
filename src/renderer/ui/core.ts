@@ -365,7 +365,7 @@ export function renderReply(box: 'chat' | 'ws') {
   const el = $(box === 'chat' ? '#chat-reply' : '#ws-reply');
   el.hidden = !r;
   const x = r ? t(r.rerun ? (r.rerun.mode === 'copy' ? 'rerun.cancelCopy' : 'rerun.cancel') : 'reply.cancel') : '';
-  el.innerHTML = r ? `${r.icon ? sym(r.icon) : ''}<b>${esc(whoLabel(r.who))}</b><span>${esc(r.quote)}</span><button type="button" data-action="reply-cancel" data-box="${box}" data-tip="${x}" aria-label="${x}"><svg aria-hidden="true"><use href="#s-x"/></svg></button>` : '';
+  el.innerHTML = r ? `${r.icon ? sym(r.icon) : ''}<b>${esc(whoLabel(r.who))}</b><span>${esc(r.quote)}</span>${closeBtn('reply-cancel', x, ` data-box="${box}"`)}` : '';
   el.classList.toggle('has-icon', !!r?.icon);
   markReplyTarget(box);
 }
@@ -395,7 +395,7 @@ export function setSendErr(box: 'chat' | 'ws', msg: string) {
   const el = document.getElementById(box === 'chat' ? 'chat-err' : 'ws-err');
   if (!el) return;
   el.hidden = !msg;
-  el.innerHTML = msg ? `${sym('s-alert', 'c-error')}<span>${esc(t('err.notSent', { msg }))}</span><button type="button" data-action="send-err-x" data-box="${box}" data-tip="${t('err.dismiss')}" aria-label="${t('err.dismiss')}"><svg aria-hidden="true"><use href="#s-x"/></svg></button>` : '';
+  el.innerHTML = msg ? `${sym('s-alert', 'c-error')}<span>${esc(t('err.notSent', { msg }))}</span>${closeBtn('send-err-x', t('err.dismiss'), ` data-box="${box}"`)}` : '';
 }
 
 /** Agent markdown: code blocks, headings, lists, tables, bold, italics, links, line breaks (shared/markdown.ts). */
@@ -519,6 +519,9 @@ export function iconButton(action: string, icon: string, label: string, o: IconB
   const cls = o.cls ?? `btn btn-icon${o.size && o.size !== 'md' ? ` btn-${o.size}` : ''}${o.ghost ? ' btn-ghost' : ''}`;
   return `<button type="button" class="${cls}"${action ? ` data-action="${esc(action)}"` : ''} aria-label="${esc(label)}" data-tip="${esc(label)}"${o.attrs ?? ''}>${sym(icon)}</button>`;
 }
+
+/** A close or remove ✕ (UI audit C10): one markup for all of them. `cls` keeps its place's look. */
+export const closeBtn = (action: string, label: string, attrs = '', cls = 'chip-x') => iconButton(action, 's-x', label, { cls, attrs });
 
 /** An error in a line of its own (UI audit C1): the alert mark, the text in the danger tone, announced. `html` is
  *  escaped by the caller; `tail` is what follows the text (a retry). */

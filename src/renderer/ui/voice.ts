@@ -5,7 +5,7 @@
 import { VOICE_MAX_MS, insertSpoken, levelBar, osDictation, releaseAction, voiceBy, voiceClock, voiceKeyLabel, type VoiceError, type VoicePartial } from '../../shared/voice';
 import { CORRECT_MS, offsetMarks, revertAll, revertMark, shiftMarks, type VoiceFix, type VoiceMark } from '../../shared/voiceCorrect';
 import { downloadText, sizeText, type VoiceModelView } from '../../shared/voiceModel';
-import { $, esc, fileTarget, iconButton, ide, isMac, S, sym, t, tryCall, ui } from './core';
+import { $, closeBtn, esc, fileTarget, iconButton, ide, isMac, S, sym, t, tryCall, ui } from './core';
 import { tipLeave, tipPlace } from '../../shared/tip';
 import { hovIn } from './tip';
 import { autosize } from '../app';
@@ -395,7 +395,7 @@ function showErr(box: Box, code: VoiceError | null) {
   err.innerHTML = `${icon}<span>${esc(t(`voice.err.${code}`))}</span>${act}${xBtn('x', t('err.dismiss'))}`;
 }
 
-const xBtn = (v: string, label: string) => `<button type="button" data-v="${v}" data-tip="${esc(label)}" aria-label="${esc(label)}"><svg aria-hidden="true"><use href="#s-x"/></svg></button>`;
+const xBtn = (v: string, label: string) => closeBtn('', label, ` data-v="${v}"`);
 
 /** The no-model row: the model's size to download it, then its progress (cancellable), or a retry when it failed. */
 function drawModel(box: Box) {

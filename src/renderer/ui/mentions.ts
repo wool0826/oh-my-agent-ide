@@ -4,7 +4,7 @@
 import { addMention, chipFold, dropMention, mentionAt, mentionBlock, mentionRows, MENTION_KINDS, type MentionRow } from '../../shared/mentions';
 import { matchParts } from '../../shared/quickInput';
 import type { Mention, MentionKind, Task } from '../../shared/types';
-import { $, call, esc, MENTION_ICON, mentionChip, S, t, ui } from './core';
+import { $, call, closeBtn, esc, MENTION_ICON, mentionChip, S, t, ui } from './core';
 import { closeCpop, cpopOpen, showCpop, type CpopList, type CpopRow } from './cpop';
 import type { Box } from './chat';
 import type { Key } from '../../shared/i18n';
@@ -127,9 +127,9 @@ function mentionChipsHtml(box: Box): string {
   if (!list.length) return '';
   const { shown, more } = chipFold(list, ui.mentionOpen[box]);
   const chips = shown.map((m, i) => {
-    const x = esc(t('preset.remove', { name: m.label }));
+    const x = t('preset.remove', { name: m.label });
     const tip = m.kind === 'file' ? `${m.repo ? `${m.repo}: ` : ''}${m.id}` : m.title ? `${m.label} ${m.title}` : '';
-    return `<span class="fchip mchip${ui.mentionSel[box] === i ? ' on' : ''}"${tip ? ` data-tip="${esc(tip)}"` : ''}>${mentionChip(m, `<button type="button" data-action="mention-x" data-box="${box}" data-i="${i}" aria-label="${x}" data-tip="${x}"><svg aria-hidden="true"><use href="#s-x"/></svg></button>`)}</span>`;
+    return `<span class="fchip mchip${ui.mentionSel[box] === i ? ' on' : ''}"${tip ? ` data-tip="${esc(tip)}"` : ''}>${mentionChip(m, closeBtn('mention-x', x, ` data-box="${box}" data-i="${i}"`))}</span>`;
   }).join('');
   const rest = list.slice(shown.length).map((m) => m.label).join(', ');
   return chips + (more ? `<button type="button" class="fchip more" data-action="mention-more" data-box="${box}" aria-label="${esc(rest)}" data-tip="${esc(rest)}">+${more}</button>` : '');
