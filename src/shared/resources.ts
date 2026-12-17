@@ -287,7 +287,9 @@ export function bytesShort(b: number): string {
   const mb = b / 1024 ** 2;
   if (mb < 999.5) return `${Math.round(mb)}M`;
   const gb = b / 1024 ** 3;
-  return gb < 99.95 ? `${gb.toFixed(1)}G` : `${Math.round(gb)}G`;
+  if (gb < 99.95) return `${gb.toFixed(1)}G`;
+  // A terabyte or more: "1.5T", no wider than the "99.9G" the chip is sized for.
+  return gb < 999.5 ? `${Math.round(gb)}G` : `${(gb / 1024).toFixed(1)}T`;
 }
 
 /** The app's groups added up. */
