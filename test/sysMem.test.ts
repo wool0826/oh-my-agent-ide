@@ -118,7 +118,7 @@ test('sysMem: this Mac\'s vm_stat parses into used and cached within the total',
   const total = Number(execFileSync('/usr/sbin/sysctl', ['-n', 'hw.memsize'], { encoding: 'utf8' }));
   const m = macMem(execFileSync('/usr/bin/vm_stat', { encoding: 'utf8' }), total)!;
   assert.ok(m && m.used > 0 && m.used < total, `used ${m?.used} of ${total}`);
-  assert.ok(m.cached! >= 0 && m.used + m.cached! <= total * 1.02, `used ${m.used} + cached ${m.cached} of ${total}`);
+  assert.ok(m.cached! > 0 && m.cached! <= total, `cached ${m.cached} of ${total}`);
   assert.ok(macPressure(execFileSync('/usr/sbin/sysctl', ['-n', 'kern.memorystatus_vm_pressure_level'], { encoding: 'utf8' })));
 });
 

@@ -90,6 +90,7 @@ function run(cmd: string, args: string[]): Promise<string | null> {
  * The computer's memory in use, as the system's own monitor counts it (shared/sysMem.ts): macOS from vm_stat and the
  * pressure sysctl, Linux from /proc/meminfo, Windows from Electron's total and available.
  */
+let memFellBack = false;
 async function readSysMem(): Promise<SysMem> {
   const sys = process.getSystemMemoryInfo();
   const platform = process.platform;
@@ -98,7 +99,10 @@ async function readSysMem(): Promise<SysMem> {
     platform === 'darwin' ? run('/usr/sbin/sysctl', ['-n', 'kern.memorystatus_vm_pressure_level']) : null,
     platform === 'linux' ? fs.promises.readFile('/proc/meminfo', 'utf8').catch(() => null) : null,
   ]);
-  return sysMem({ platform, totalKb: sys.total, freeKb: sys.free, vmStat, pressure, meminfo });
+  const m = sysMem({ platform, totalKb: sys.total, freeKb: sys.free, vmStat, pressure, meminfo });
+  // Without vm_stat's counts the reading is Electron's total − free again, the file cache counted as used: said once.
+  if (platform === 'darwin' && m.cached === undefined && !memFellBack) { memFellBack = true; log.warn('[resources] vm_stat unreadable: memory in use includes the file cache'); }
+  return m;
 }
 
 /** Names for the IDE's own processes: what Electron calls each (its main process, a page, the GPU, a utility's name). */
