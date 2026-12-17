@@ -1,0 +1,2 @@
+Placeholder mascot pack, part of Oh My Agent IDE.
+Licence: MIT. Use, copy and change it freely.

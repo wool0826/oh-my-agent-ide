@@ -57,10 +57,33 @@ export interface MascotManifest {
 /** What a pack check found; `warn` ones do not stop an import. The window words each code (settings i18n `mascot.e.*`). */
 export type IssueCode =
   | 'json' | 'field' | 'value' | 'path' | 'missing' | 'sheetSize' | 'sheet2x' | 'stripSize' | 'noAlpha' | 'notPng'
-  | 'tooBig' | 'tooMany' | 'imgSize' | 'license' | 'blank' | 'unused' | 'edge' | 'baseline' | 'decode' | 'long' | 'lottie' | 'zip';
+  | 'tooBig' | 'tooMany' | 'imgSize' | 'license' | 'packs' | 'reserved' | 'io' | 'blank' | 'unused' | 'edge' | 'baseline' | 'decode' | 'long' | 'lottie' | 'zip';
 export interface MascotIssue { code: IssueCode; file?: string; vars?: Record<string, string | number>; warn?: boolean }
 
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+/** Pack files reach the window as oma-mascot://<id>/<file>?v=<rev>; main serves only files a checked manifest names. */
+export const MASCOT_SCHEME = 'oma-mascot';
+export const mascotUrl = (id: string, file: string, rev: number) => `${MASCOT_SCHEME}://${id}/${file.split('/').map(encodeURIComponent).join('/')}?v=${rev}`;
+/** The pack id and file of a mascot URL, or null when it is not one or the file would leave the pack. */
+export function parseMascotUrl(url: string): { id: string; file: string } | null {
+  let u: URL;
+  try { u = new URL(url); } catch { return null; }
+  if (u.protocol !== `${MASCOT_SCHEME}:` || !ID.test(u.hostname)) return null;
+  let file: string;
+  try { file = u.pathname.replace(/^\//, '').split('/').map(decodeURIComponent).join('/'); } catch { return null; }
+  return safePackPath(file) ? { id: u.hostname, file } : null;
+}
+/** Every file a manifest names: the only ones served. */
+export function manifestFiles(m: MascotManifest): string[] {
+  const out = [m.sheet, m.sheet2x, ...Object.values(m.states).flatMap((a) => [a.file, a.lottie])];
+  return [...new Set(out.filter((x): x is string => !!x))];
+}
+
+/** What Settings lists of a pack: its manifest when it can play, else why not. `rev` changes when it is replaced. */
+export interface PackView { id: string; name: string; builtin: boolean; rev: number; manifest: MascotManifest | null; issues: MascotIssue[] }
+/** An import's outcome: the pack's id, an id already taken (ask before replacing), or why it was refused. */
+export type ImportResult = { ok: true; id: string } | { ok: false; exists: string } | { ok: false; issues: MascotIssue[] };
 const IMG = /\.(png|webp|gif|apng)$/i;
 
 /** A file name inside a pack: relative, forward slashes, no `..`, no drive or scheme. */

@@ -56,6 +56,8 @@ import { nextZoomLevel, zoomKey } from '../shared/zoomKeys';
 import { closeKeyEffect } from '../shared/closeKey';
 import { SHOT_SCHEME } from '../shared/shots';
 import { serveShots } from './shots';
+import { serveMascots } from './mascots';
+import { MASCOT_SCHEME } from '../shared/mascot';
 import { keepWindowPlace, windowPlace } from './windowPlace';
 import { WINDOW_MIN } from '../shared/windowState';
 import { StateSender } from '../shared/stateSync';
@@ -353,7 +355,10 @@ async function boot() {
 }
 
 installCrashHandlers();
-protocol.registerSchemesAsPrivileged([{ scheme: SHOT_SCHEME, privileges: { standard: true, secure: true } }]);
+protocol.registerSchemesAsPrivileged([
+  { scheme: SHOT_SCHEME, privileges: { standard: true, secure: true } },
+  { scheme: MASCOT_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
+]);
 const single = app.requestSingleInstanceLock();
 if (!single) app.quit();
 else if (process.argv.includes(V1_ARG)) backToV1();
@@ -370,6 +375,7 @@ else {
   void app.whenReady().then(async () => {
     registerIpc({ here, win: () => win, snapshot, sender, pushState, applyTheme, syncTray, syncLoginItem, syncAwake });
     serveShots();
+    serveMascots();
     beginRun();
     try {
       await boot();
