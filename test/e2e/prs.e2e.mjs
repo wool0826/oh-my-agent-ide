@@ -13,7 +13,7 @@ flow('a code task opens a PR, which is merged from the app', { repos: ['demo'] }
   await app.ghPr(url, { reviewDecision: 'REVIEW_REQUIRED' });
   await app.evaluate("await window.ide.call('pr:check'); return 1;");
   await app.until("!!document.querySelector('#chat-ins .prmerge.wait')", 'the Merge button, not ready yet');
-  assert.deepEqual(await app.evaluate("const b = document.querySelector('#chat-ins .prmerge.wait'); return [b.getAttribute('aria-disabled'), b.dataset.tip, getComputedStyle(b).opacity];"), ['true', 'Merge opens once the PR is approved', '0.45']);
+  assert.deepEqual(await app.evaluate("const b = document.querySelector('#chat-ins .prmerge.wait'); return [b.getAttribute('aria-disabled'), b.dataset.tip, getComputedStyle(b).opacity];"), ['true', 'Waiting: approval', '0.45']);
   await app.click('#chat-ins .prmerge.wait');
   assert.equal(await app.evaluate("!!document.querySelector('#chat-ins .prmerge.sure')"), false);
   // Approved: the same button opens.
