@@ -29,6 +29,9 @@ p { margin: 0; }
 code { font-family: var(--font-mono); font-size: max(.9em, var(--fs-caption2)); background: var(--surface-code-inline); padding: 1px var(--space-4); border-radius: var(--radius-xs); }
 pre { font-family: var(--font-mono); font-size: var(--fs-code); line-height: var(--lh-code); background: var(--surface-code); padding: var(--space-8) var(--space-10); border-radius: var(--radius-sm); overflow-x: auto; white-space: pre-wrap; word-break: break-word; margin: var(--space-4) 0; user-select: text; }
 svg.sym { width: 1em; height: 1em; flex: none; }
+/* A sprite icon with no size rule of its own is text-sized, not the 300×150 an svg of only a `<use>` gets (T-0418).
+   No specificity, so any rule that sizes it wins. */
+:where(svg:not([width], [height], [viewBox]):has(> use)) { width: 1em; height: 1em; }
 a { color: var(--text-link); text-decoration: none; cursor: pointer; }
 a:hover { text-decoration: underline; }
 button { font: inherit; }

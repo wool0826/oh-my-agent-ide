@@ -25,7 +25,7 @@ function formHtml(key: string, s?: ShellScript) {
   return `<div class="script-form" data-form="${esc(key)}">
     <input class="inp" data-keep="script-name-${esc(key)}" data-enter="script-save" data-id="${esc(key)}" maxlength="${SCRIPT_NAME_MAX}" placeholder="${t('script.name')}" aria-label="${t('script.name')}"${s ? ` value="${esc(s.name)}"` : ''}>
     <textarea class="inp mono" data-keep="script-cmd-${esc(key)}" data-enter="script-save" data-id="${esc(key)}" maxlength="${SCRIPT_CMD_MAX}" spellcheck="false" placeholder="${t('script.cmd')}" aria-label="${t('script.cmd')}">${s ? esc(s.cmd) : ''}</textarea>
-    <div class="script-f"><button type="button" class="sh-cwd" data-action="script-cwd" data-id="${esc(key)}" data-v="${esc(repo)}" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(t('shell.folderAria', { where }))}">${sym('s-term')}${t('shell.in', { where: `<b>${esc(where)}</b>` })}<svg class="chev" aria-hidden="true"><use href="#s-chev"/></svg></button><span class="gap"></span>${btns}</div></div>`;
+    <div class="script-f"><button type="button" class="sh-cwd" data-action="script-cwd" data-id="${esc(key)}" data-v="${esc(repo)}" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(t('shell.folderAria', { where }))}">${sym('s-term')}${t('shell.in', { where: `<b>${esc(where)}</b>` })}<svg class="dd-ic" aria-hidden="true"><use href="#s-updown"/></svg></button><span class="gap"></span>${btns}</div></div>`;
 }
 
 /** The command as the card shows it: all of it when selected, else its first line and how many follow. */

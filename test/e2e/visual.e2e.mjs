@@ -143,6 +143,13 @@ for (const theme of ['dark', 'light']) {
     await app.until("document.querySelectorAll('#chat-tray .dec, #chat-ins .res').length >= 2", 'the Inbox with a decision and a result');
     await shot('inbox', '#chat-ins');
 
+    // The saved scripts with the new-script form: its folder button and Save on one line (T-0418).
+    await app.click('#ins-tab-script');
+    await app.until("!!document.querySelector('#chat-ins .script-f .sh-cwd')", 'the script form');
+    await shot('scripts', '#chat-ins');
+    await app.click('#ins-tab-inbox');
+    await app.until("!!document.querySelector('#chat-ins .res')", 'the Inbox again');
+
     // The board (14A): the tasks in their columns, the left sidebar as a rail and no right one.
     await app.key('Digit6', '6', 54, process.platform === 'darwin' ? 4 : 2);
     await app.until("!document.getElementById('board-main').hidden && document.querySelectorAll('#board-main .bcard').length >= 2", 'the board');
