@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { checkManifest, checkPackFiles, fallback, mascotEvents, mascotMood, moodFacts, playFps, pngInfo, safePackPath, type MoodFacts, type MoodSource } from '../src/shared/mascot';
+import { checkManifest, checkPackFiles, mascotUrl, parseMascotUrl, fallback, mascotEvents, mascotMood, moodFacts, playFps, pngInfo, safePackPath, type MoodFacts, type MoodSource } from '../src/shared/mascot';
 import type { Task, Worker } from '../src/shared/types';
 
 const base = () => ({
@@ -191,4 +191,17 @@ test('mascot: a lost session worries until the mascot is clicked', () => {
   const s = { accounts: [], workers: [worker('W-01', 'error', [])], tasks: [], decisions: [], away: { on: null }, sleep: { armed: false, until: null } } as unknown as MoodSource;
   assert.equal(moodFacts(s, 1000, 1000, 0).failing, true);
   assert.equal(moodFacts(s, 1000, 1000, 500).failing, false);
+});
+
+test('mascot: the built-in pack manifest passes', () => {
+  ok(JSON.parse(fs.readFileSync('assets/mascot/placeholder/mascot.json', 'utf8')));
+});
+
+test('mascot: pack URLs round-trip and never leave the pack', () => {
+  assert.equal(mascotUrl('moss', 'strips/idle 1.png', 5), 'oma-mascot://moss/strips/idle%201.png?v=5');
+  assert.deepEqual(parseMascotUrl('oma-mascot://moss/strips/idle%201.png?v=5'), { id: 'moss', file: 'strips/idle 1.png' });
+  assert.equal(parseMascotUrl('oma-mascot://moss/a%2F..%2F..%2Fx.png'), null);
+  assert.deepEqual(parseMascotUrl('oma-mascot://moss/%2E%2E/x.png'), { id: 'moss', file: 'x.png' }, 'the URL parser keeps dot segments inside');
+  assert.equal(parseMascotUrl('oma-shot://moss/a.png'), null);
+  assert.equal(parseMascotUrl('oma-mascot://Bad_Id/a.png'), null);
 });

@@ -6,6 +6,8 @@ fs.mkdirSync('dist/renderer', { recursive: true });
 for (const f of ['index.html', 'tokens.css', 'styles.css', 'quick.html']) fs.copyFileSync(`src/renderer/${f}`, `dist/renderer/${f}`);
 // xterm.js's own sheet, as it ships: kept out of src/renderer, where every sheet is checked for tokens (cssTokens.test).
 fs.copyFileSync('node_modules/@xterm/xterm/css/xterm.css', 'dist/renderer/xterm.css');
+// The built-in mascot pack (T-0435), read by main/mascots.ts next to dist/main.mjs.
+fs.cpSync('assets/mascot', 'dist/mascot', { recursive: true });
 
 const common = { bundle: true, sourcemap: true, logLevel: 'info' };
 const configs = [

@@ -20,6 +20,7 @@ import { fakeMode } from '../fake';
 import { e2eOpened } from './e2e';
 import type { AccountPlan, ClaudeInfo, SettingsView } from '../../shared/types';
 import { THEME_FILE_MAX } from '../../shared/vsTheme';
+import { importPack, listPacks, removePack } from '../mascots';
 
 /** Settings, accounts, models, the checks of this computer and the diagnostics report. */
 export function registerSettingsIpc(ctx: IpcContext) {
@@ -72,6 +73,14 @@ export function registerSettingsIpc(ctx: IpcContext) {
     return r.canceled ? null : r.filePaths[0];
   });
   handle('sound:data', (file: string) => soundData(file));
+  // Mascot packs (T-0435): a zip, or a folder picked by its mascot.json (one dialog cannot take both a file and a folder).
+  handle('mascot:list', () => listPacks());
+  handle('mascot:pick', async () => {
+    const r = await dialog.showOpenDialog(ctx.win()!, { properties: ['openFile'], filters: [{ name: 'Mascot pack', extensions: ['zip', 'json'] }] });
+    return r.canceled ? null : r.filePaths[0];
+  });
+  handle('mascot:import', (src: string, replace?: boolean) => importPack(String(src), !!replace));
+  handle('mascot:remove', (id: string) => removePack(String(id)));
   // A custom theme as a VS Code theme file (shared/vsTheme.ts writes the text). The path, or null when cancelled.
   handle('theme:export', async (name: string, text: string) => {
     if (typeof text !== 'string' || text.length > THEME_FILE_MAX) return null;

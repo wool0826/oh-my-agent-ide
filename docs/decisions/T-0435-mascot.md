@@ -19,3 +19,14 @@ Built from the plan the user approved in T-0432 (six PRs). These are the choices
 4. **The art template lives in `docs/mascot/`.**
    - `ART-SPEC.md` (in English, for image AIs), the JSON Schema, a filled example and the grid templates (SVG and PNG).
      A unit test checks that the example passes the same rules the app uses.
+5. **Import picks a zip or a folder's `mascot.json` in one file dialog.**
+   - On Windows and Linux one dialog cannot take both a file and a folder, so picking the manifest stands for its
+     folder. Rejected: two import buttons.
+   - Zips are read with `fflate` (MIT, no dependencies): entry paths are checked and the sizes summed before anything is
+     inflated. A zip of the folder itself (one top folder) works too.
+6. **Packs are checked once and the result kept until an import or a removal.**
+   - The pixel checks read the whole sheet; doing them on each `mascot:list` would cost a decode per pack each time
+     Settings opens. A replaced pack gets a new `rev`, which the window puts in its URLs.
+7. **`oma-mascot://<id>/<file>` serves only files a checked manifest names.**
+   - Not the licence, not stray files, not a pack whose checks failed. The id `placeholder` is reserved for the
+     built-in pack, which ships under `assets/mascot/placeholder/` and is copied to `dist/mascot/` by `build.mjs`.

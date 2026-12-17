@@ -21,4 +21,7 @@ export class Notification {
 
 export const nativeImage = {
   createFromDataURL: () => ({ isEmpty: () => true }),
+  createFromBuffer: () => ({ isEmpty: () => true, getSize: () => ({ width: 0, height: 0 }), toBitmap: () => Buffer.alloc(0) }),
 };
+
+export const protocol = { handle() {}, registerSchemesAsPrivileged() {} };
