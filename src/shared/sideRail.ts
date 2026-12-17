@@ -25,25 +25,6 @@ export function railBadge(sec: SideSec, n: number): 'ask' | 'err' | 'plain' | nu
   return sec === 'dec' ? 'ask' : sec === 'err' ? 'err' : 'plain';
 }
 
-/** How many idle Workers the panel lists before its show-all row (T-0413). */
-export const IDLE_SHOWN = 5;
-
-/**
- * The idle Workers the panel lists under Running (T-0413): idle, not archived, and on no other row of the panel
- * (`listed`: a PR, a queued task, a stop by an error), the one active last first.
- */
-export function idleWorkers<W extends { id: string; status: string; lastActiveAt: string }>(ws: readonly W[], listed: ReadonlySet<string>): W[] {
-  const at = (w: W) => Date.parse(w.lastActiveAt) || 0;
-  return ws.filter((w) => w.status === 'idle' && !listed.has(w.id)).sort((a, b) => at(b) - at(a) || a.id.localeCompare(b.id));
-}
-
-/** The idle rows drawn: the first IDLE_SHOWN, and the selected Worker after them when it is further down, so its ring stays. */
-export function idleShown<W extends { id: string }>(idle: readonly W[], sel: string | null): W[] {
-  const top = idle.slice(0, IDLE_SHOWN);
-  const picked = sel && !top.some((w) => w.id === sel) ? idle.find((w) => w.id === sel) : undefined;
-  return picked ? [...top, picked] : top;
-}
-
 /**
  * Whether the panel shows a section (T-0388, changes 334): only with something in it, heading and all. Bots always,
  * for New bot in their heading. A heading control of its own (`ctl`, the PRs' merge button) keeps one too. The rail's
