@@ -93,10 +93,11 @@ import { addDiffNote, archiveWorker, askRepoRemove, confirmCancel, confirmOk, fo
 import { canStop } from '../shared/canStop';
 import { hideResPop, initResources, pickResMetric, pickResRange, redrawResources, resPopOpen, resStateChanged, syncResWant, toggleResGroup, toggleResPop } from './ui/resources';
 
-/** Closes the top layer, as Escape does: a popover or menu, the palette, a dialog, the Settings sheet, the find bar. */
-function closeLayer(): boolean {
+/** Closes the top layer, as Escape does: a popover or menu, the palette, a dialog, the Settings sheet, the find bar.
+ *  `byClose` is Ctrl/Cmd+W: the colour picker is part of what it closes, not a layer of its own (T-0323). */
+function closeLayer(byClose = false): boolean {
   if (cmdk.open) { closePalette(); return true; }
-  if (colorPickOpen()) { escColorPick(); return true; }
+  if (!byClose && colorPickOpen()) { escColorPick(); return true; }
   if (pop.el) { closePop(true); return true; }
   if (awayPopOpen()) { closeAwayPop(true); return true; }
   if (resPopOpen()) { hideResPop(true); return true; }
@@ -151,7 +152,7 @@ export function closeFocused() {
     tabLive: !!tab?.live,
   });
   switch (a.do) {
-    case 'layer': closeLayer(); return;
+    case 'layer': closeLayer(true); return;
     case 'side': minimiseSide(); return;
     case 'terminal': hideTerm(); return;
     case 'tab':

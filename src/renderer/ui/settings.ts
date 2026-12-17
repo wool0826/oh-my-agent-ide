@@ -21,7 +21,7 @@ import { fitAll } from './fit';
 import { stripAll } from './strip';
 import { FONT_SIZE_MAX, FONT_SIZE_MIN, clampFontSize, fontStack, normalizeFontFamily } from '../../shared/font';
 import { closePop, installedFonts, markFont, menuKeys, openPop, Opt, pop, stepNum, whenPopClosed } from './controls';
-import { $, applyStaticText, call, cap1, esc, holdWhileComposing, ide, isMac, meterLevel, markBad, modelLabel, Pane, pct, S, scrollQuietly, setCustomCache, shortPath, swapIn, sym, t, toast, ui, when, switchHtml } from './core';
+import { $, applyStaticText, call, cap1, esc, holdWhileComposing, ide, isMac, meterLevel, markBad, modelLabel, Pane, pct, S, scrollQuietly, setCustomCache, shortPath, swapIn, sym, t, toast, ui, when, switchHtml, ddTrigger } from './core';
 import { patchElement } from './patch';
 import { renderMemSync } from './memory';
 import { loadPreflight, preflightRows } from './repos';
@@ -75,7 +75,7 @@ export function modelOpts(cur: string, claudeOnly = false): Opt[] {
 
 /** A button that opens a model list, backed by a hidden input like segc. */
 export function modelPicker(id: string, value: string, label: string) {
-  return `<span class="dd"><input type="hidden" id="${id}" value="${esc(value)}"><button type="button" class="dd-btn" data-dd="${id}" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(label)}"><span>${esc(modelLabel(value))}</span>${sym('s-updown')}</button></span>`;
+  return `<span class="dd"><input type="hidden" id="${id}" value="${esc(value)}">${ddTrigger(`<span>${esc(modelLabel(value))}</span>`, label, { attrs: ` data-dd="${id}"` })}</span>`;
 }
 
 export function openModelPicker(btn: HTMLElement) {
@@ -711,7 +711,7 @@ export async function saveSettingsNow() {
 type Row = (label: string, forId: string, control: string, cls?: string) => string;
 
 function ddPick(id: string, value: string, label: string, kind: 'editor' | 'terminal', face: string) {
-  return `<span class="dd"><input type="hidden" id="${id}" value="${esc(value)}"><button type="button" class="dd-btn" data-dd="${id}" data-pick="${kind}" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(label)}">${face}${sym('s-updown')}</button></span>`;
+  return `<span class="dd"><input type="hidden" id="${id}" value="${esc(value)}">${ddTrigger(face, label, { attrs: ` data-dd="${id}" data-pick="${kind}"` })}</span>`;
 }
 
 function editorFace(id: EditorId, cmd: string) {

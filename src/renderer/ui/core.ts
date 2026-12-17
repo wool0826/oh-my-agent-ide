@@ -520,13 +520,18 @@ export function iconButton(action: string, icon: string, label: string, o: IconB
   return `<button type="button" class="${cls}"${action ? ` data-action="${esc(action)}"` : ''} aria-label="${esc(label)}" data-tip="${esc(label)}"${o.attrs ?? ''}>${sym(icon)}</button>`;
 }
 
+/** A dropdown's trigger (UI audit C11): `face` (HTML) shows the value, the ↕ mark says it opens a list. `attrs` route
+ *  it (data-dd, data-action); `tip` shows its name on hover where the face alone does not say what it sets. */
+export const ddTrigger = (face: string, label: string, o: { attrs?: string; cls?: string; tip?: boolean } = {}) =>
+  `<button type="button" class="dd-btn${o.cls ? ` ${o.cls}` : ''}"${o.attrs ?? ''} aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(label)}"${o.tip ? ` data-tip="${esc(label)}"` : ''}>${face}${sym('s-updown')}</button>`;
+
 /** A close or remove ✕ (UI audit C10): one markup for all of them. `cls` keeps its place's look. */
 export const closeBtn = (action: string, label: string, attrs = '', cls = 'chip-x') => iconButton(action, 's-x', label, { cls, attrs });
 
 /** An error in a line of its own (UI audit C1): the alert mark, the text in the danger tone, announced. `html` is
- *  escaped by the caller; `tail` is what follows the text (a retry). */
-export const errLine = (html: string, cls = '', tail = '') =>
-  `<div class="err-line${cls && ` ${cls}`}" role="alert">${sym('s-alert')}<span>${html}</span>${tail}</div>`;
+ *  escaped by the caller; `tail` is what follows the text (a retry); `alert` false inside a box that is the alert. */
+export const errLine = (html: string, cls = '', tail = '', alert = true) =>
+  `<div class="err-line${cls && ` ${cls}`}"${alert ? ' role="alert"' : ''}>${sym('s-alert')}<span>${html}</span>${tail}</div>`;
 
 export const locale = () => (lang() === 'ko' ? 'ko-KR' : 'en-US');
 

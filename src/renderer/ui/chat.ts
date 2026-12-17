@@ -45,7 +45,7 @@ import { shellBlockHtml, shellKey } from './shell';
 import { fileChips, placeAttached, sentFiles, shotsOf } from './shotview';
 import { strip, syncStrip } from './strip';
 import { planPaste } from '../../shared/paste';
-import { $, iconButton, spinner, switchHtml, ago, announce, base, call, esc, hhmm, ic, ide, inline, k, keepInputs, lang, locale, markLoading, md, modelLabel, nameHtml, NEW_FROM, markReplyTarget, olderBtn, oneLine, paged, pillTone, prNum, replyable, ring, S, sentMentions, setThread, threadView, stoppedTask, sym, t, task, taskLabel, taskStatus, toast, tryCall, ui, unmarkLoading, userText, watchTop, when, worker, workerTask } from './core';
+import { $, ddTrigger, iconButton, spinner, switchHtml, ago, announce, base, call, esc, hhmm, ic, ide, inline, k, keepInputs, lang, locale, markLoading, md, modelLabel, nameHtml, NEW_FROM, markReplyTarget, olderBtn, oneLine, paged, pillTone, prNum, replyable, ring, S, sentMentions, setThread, threadView, stoppedTask, sym, t, task, taskLabel, taskStatus, toast, tryCall, ui, unmarkLoading, userText, watchTop, when, worker, workerTask } from './core';
 import { jumpAfterDraw, jumpHasFocus } from './jump';
 import { setTip } from './tip';
 import { segc, syncSegs } from './settings';
@@ -1472,7 +1472,7 @@ export function freshAutoForm(): { kind: TriggerChoice; repo: string; day: numbe
   return { kind: 'daily', repo: autoRepos()[0] ?? '', day: 1 };
 }
 
-const ddBtn = (action: string, e: string, icon: string, text: string, label: string, cls = '') => `<button type="button" class="dd-btn auto-dd${cls}" data-action="${action}" data-form="${e}" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(label)}" data-tip="${esc(label)}">${sym(icon)}<span>${esc(text)}</span>${sym('s-updown')}</button>`;
+const ddBtn = (action: string, e: string, icon: string, text: string, label: string, cls = '') => ddTrigger(`${sym(icon)}<span>${esc(text)}</span>`, label, { cls: `auto-dd${cls}`, attrs: ` data-action="${action}" data-form="${e}"`, tip: true });
 
 /**
  * The automation form: without `a` it adds one, with it it changes that one (filled in). "When" is the trigger menu,
