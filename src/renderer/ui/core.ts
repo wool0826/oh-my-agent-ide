@@ -34,6 +34,7 @@ import { keepThreadFocus } from './thread';
 import { countsAsAct, receive, type Held, type Part, type StateMsg } from '../../shared/stateSync';
 import { INS_TABS, type InsTab } from '../../shared/insRail';
 import { focusSelectors } from '../../shared/focusKey';
+import { ddCls, iconBtnCls, type CtlPlace } from '../../shared/controlSize';
 
 declare global {
   interface Window {
@@ -352,7 +353,7 @@ export function renderReply(box: 'chat' | 'ws') {
   const el = $(box === 'chat' ? '#chat-reply' : '#ws-reply');
   el.hidden = !r;
   const x = r ? t(r.rerun ? (r.rerun.mode === 'copy' ? 'rerun.cancelCopy' : 'rerun.cancel') : 'reply.cancel') : '';
-  el.innerHTML = r ? `${r.icon ? sym(r.icon) : ''}<b>${esc(whoLabel(r.who))}</b><span>${esc(r.quote)}</span>${closeBtn('reply-cancel', x, ` data-box="${box}"`)}` : '';
+  el.innerHTML = r ? `${r.icon ? sym(r.icon) : ''}<b>${esc(whoLabel(r.who))}</b><span>${esc(r.quote)}</span>${closeBtn('reply-cancel', x, { place: 'field', attrs: ` data-box="${box}"` })}` : '';
   el.classList.toggle('has-icon', !!r?.icon);
   markReplyTarget(box);
 }
@@ -382,7 +383,7 @@ export function setSendErr(box: 'chat' | 'ws', msg: string) {
   const el = document.getElementById(box === 'chat' ? 'chat-err' : 'ws-err');
   if (!el) return;
   el.hidden = !msg;
-  el.innerHTML = msg ? `${sym('s-alert', 'c-error')}<span>${esc(t('err.notSent', { msg }))}</span>${closeBtn('send-err-x', t('err.dismiss'), ` data-box="${box}"`)}` : '';
+  el.innerHTML = msg ? `${sym('s-alert', 'c-error')}<span>${esc(t('err.notSent', { msg }))}</span>${closeBtn('send-err-x', t('err.dismiss'), { attrs: ` data-box="${box}"` })}` : '';
 }
 
 /** Agent markdown: code blocks, headings, lists, tables, bold, italics, links, line breaks (shared/markdown.ts). */
@@ -499,21 +500,25 @@ export function sym(id: string, cls = '') {
   return `<svg class="sym ${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
 }
 
-/** How an icon-only button looks: a `.btn` size and ghost, or a component's own class (`cls`, e.g. `ubtn`, `row-act`). */
-export type IconBtnLook = { size?: 'sm' | 'md' | 'lg'; ghost?: boolean; cls?: string; attrs?: string };
+/** How an icon-only button looks: its place sets its size (shared/controlSize.ts, T-0433), `ghost` overrides the place's
+ *  look, and `cls` adds a component's hook class (e.g. `row-act`, `ubtn`) that carries no shape of its own. */
+export type IconBtnLook = { place?: CtlPlace; ghost?: boolean; cls?: string; attrs?: string; own?: boolean };
 /** Every icon-only button (UI audit C9): its name is its label and its tooltip. `action` may be '' when `attrs` routes it. */
 export function iconButton(action: string, icon: string, label: string, o: IconBtnLook = {}) {
-  const cls = o.cls ?? `btn btn-icon${o.size && o.size !== 'md' ? ` btn-${o.size}` : ''}${o.ghost ? ' btn-ghost' : ''}`;
+  // `own`: a control with a look of its own outside the button families (the composer's voice buttons).
+  const cls = o.own ? o.cls ?? '' : `${iconBtnCls(o.place, o.ghost)}${o.cls ? ` ${o.cls}` : ''}`;
   return `<button type="button"${cls ? ` class="${cls}"` : ''}${action ? ` data-action="${esc(action)}"` : ''} aria-label="${esc(label)}" data-tip="${esc(label)}"${o.attrs ?? ''}>${sym(icon)}</button>`;
 }
 
 /** A dropdown's trigger (UI audit C11): `face` (HTML) shows the value, the ↕ mark says it opens a list. `attrs` route
  *  it (data-dd, data-action); `tip` shows its name on hover where the face alone does not say what it sets. */
-export const ddTrigger = (face: string, label: string, o: { attrs?: string; cls?: string; tip?: boolean } = {}) =>
-  `<button type="button" class="dd-btn${o.cls ? ` ${o.cls}` : ''}"${o.attrs ?? ''} aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(label)}"${o.tip ? ` data-tip="${esc(label)}"` : ''}>${face}${sym('s-updown')}</button>`;
+export const ddTrigger = (face: string, label: string, o: { attrs?: string; cls?: string; tip?: boolean; place?: CtlPlace } = {}) =>
+  `<button type="button" class="${['dd-btn', ddCls(o.place), o.cls ?? ''].filter(Boolean).join(' ')}"${o.attrs ?? ''} aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(label)}"${o.tip ? ` data-tip="${esc(label)}"` : ''}>${face}${sym('s-updown')}</button>`;
 
-/** A close or remove ✕ (UI audit C10): one markup for all of them. `cls` keeps its place's look. */
-export const closeBtn = (action: string, label: string, attrs = '', cls = '') => iconButton(action, 's-x', label, { cls, attrs });
+/** A close or remove ✕ (UI audit C10): one markup for all of them, sized by its place (a pane's head 32, a popup or
+ *  row 28, inside a field or chip a 20 mark). `cls` adds a hook class. */
+export const closeBtn = (action: string, label: string, o: { place?: CtlPlace; attrs?: string; cls?: string } = {}) =>
+  iconButton(action, 's-x', label, { place: o.place, cls: `x-btn${o.cls ? ` ${o.cls}` : ''}`, attrs: o.attrs });
 
 /** An error in a line of its own (UI audit C1): the alert mark, the text in the danger tone, announced. `html` is
  *  escaped by the caller; `tail` is what follows the text (a retry); `alert` false inside a box that is the alert. */
@@ -712,7 +717,7 @@ export function toast(text: string, err = false, action?: ToastAction, glyph?: s
     const label = sticky?.close.label ?? t('toast.dismiss');
     const x = document.createElement('button');
     x.type = 'button';
-    x.className = 'ubtn toast-x';
+    x.className = 'btn btn-icon btn-ghost ubtn toast-x';
     x.setAttribute('aria-label', label);
     x.dataset.tip = label;
     x.innerHTML = '<svg aria-hidden="true"><use href="#s-x"/></svg>';

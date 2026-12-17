@@ -15,7 +15,7 @@ let tick = 0;
 
 const view = (): TelegramView | undefined => S?.telegram;
 
-const iconBtn = (action: string, glyph: string, label: string) => iconButton(action, glyph, label, { size: 'lg' });
+const iconBtn = (action: string, glyph: string, label: string) => iconButton(action, glyph, label, { place: 'set' });
 
 function rows(v: TelegramView): string {
   const row = (label: string, control: string, forId = '') => `<div class="srow">${forId ? `<label class="lbl" for="${forId}">${label}</label>` : `<span class="lbl">${label}</span>`}${control}</div>`;

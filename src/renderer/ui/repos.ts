@@ -47,7 +47,7 @@ export function jiraHtml() {
 /** What the user allowed for the length of a task still in progress, each with a button that takes it back. */
 export function grantsHtml(x: Task) {
   if (!x.grants?.length || !(x.status === 'running' || x.status === 'waiting' || x.status === 'queued' || x.status === 'blocked')) return '';
-  return `<span class="grants"><em>${t('grant.title')}</em>${x.grants.map((g) => `<i class="pill">${esc(g.label)}<button type="button" class="grant-x" data-action="grant-revoke" data-id="${esc(x.id)}" data-key="${esc(g.key)}" data-tip="${t('grant.revoke')}" aria-label="${esc(`${t('grant.revoke')}: ${g.label}`)}"><svg aria-hidden="true"><use href="#s-x"/></svg></button></i>`).join('')}</span>`;
+  return `<span class="grants"><em>${t('grant.title')}</em>${x.grants.map((g) => `<i class="pill">${esc(g.label)}<button type="button" class="btn btn-icon btn-mark btn-ghost grant-x" data-action="grant-revoke" data-id="${esc(x.id)}" data-key="${esc(g.key)}" data-tip="${t('grant.revoke')}" aria-label="${esc(`${t('grant.revoke')}: ${g.label}`)}"><svg aria-hidden="true"><use href="#s-x"/></svg></button></i>`).join('')}</span>`;
 }
 
 /* ---------- what the app needs on this computer (decision 131) ---------- */

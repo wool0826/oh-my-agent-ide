@@ -98,7 +98,7 @@ function mergeQueueHtml() {
   const chips = (S!.mergePolicy ?? []).map((p) => {
     const c = policyChip(p, S!.tasks);
     const text = `${t('mq.policy')} · ${c.scope === 'today' ? t('mq.policyToday', { time: c.label }) : c.label}`;
-    return `<span class="pill mq-pol" data-tone="warning">${esc(text)}<button class="btn btn-icon btn-sm clear-x always" data-action="mq-unwaive" data-v="${c.scope}" data-id="${esc(c.taskId)}" data-tip="${esc(t('mq.policyClear'))}" aria-label="${esc(`${t('mq.policyClear')}: ${text}`)}"><svg><use href="#s-x"/></svg></button></span>`;
+    return `<span class="pill mq-pol" data-tone="warning">${esc(text)}<button class="btn btn-icon btn-mark btn-ghost clear-x always" data-action="mq-unwaive" data-v="${c.scope}" data-id="${esc(c.taskId)}" data-tip="${esc(t('mq.policyClear'))}" aria-label="${esc(`${t('mq.policyClear')}: ${text}`)}"><svg><use href="#s-x"/></svg></button></span>`;
   }).join('');
   if (!rows.length && !chips) return '';
   const row = (r: QueueRow) => {

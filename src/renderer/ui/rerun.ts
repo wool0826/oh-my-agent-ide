@@ -17,7 +17,7 @@ export function rerunnable(id: string | null | undefined): Task | null {
 /** The two buttons a result row shows over its time on hover or focus: run again now, and its menu. */
 export function rerunActs(x: Task | null): string {
   if (!x || !canRerun(x)) return '';
-  const btn = (action: string, icon: string, label: string, extra = '') => iconButton(action, icon, label, { size: 'sm', ghost: true, attrs: ` data-id="${esc(x.id)}"${extra}` });
+  const btn = (action: string, icon: string, label: string, extra = '') => iconButton(action, icon, label, { attrs: ` data-id="${esc(x.id)}"${extra}` });
   return btn('res-rerun', 's-refresh', t('res.rerun')) + btn('res-menu', 's-more', t('res.menu'), ' aria-haspopup="menu" aria-expanded="false"');
 }
 

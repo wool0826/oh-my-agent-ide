@@ -395,7 +395,7 @@ function showErr(box: Box, code: VoiceError | null) {
   err.innerHTML = `${icon}<span>${esc(t(`voice.err.${code}`))}</span>${act}${xBtn('x', t('err.dismiss'))}`;
 }
 
-const xBtn = (v: string, label: string) => closeBtn('', label, ` data-v="${v}"`);
+const xBtn = (v: string, label: string) => closeBtn('', label, { attrs: ` data-v="${v}"` });
 
 /** The no-model row: the model's size to download it, then its progress (cancellable), or a retry when it failed. */
 function drawModel(box: Box) {
@@ -584,7 +584,7 @@ function undoOne(box: Box, i: number) {
 }
 
 const sqbBtn = (v: string, label: string, icon: string, key: string) =>
-  iconButton('', icon, label, { cls: 'sqb', attrs: ` data-v="${v}"${key ? ` data-tip-key="${esc(key)}"` : ''}` });
+  iconButton('', icon, label, { own: true, cls: 'sqb', attrs: ` data-v="${v}"${key ? ` data-tip-key="${esc(key)}"` : ''}` });
 
 // A zero-width space ends the mirror, so a last empty line keeps its height.
 const ZW = String.fromCharCode(0x200b);

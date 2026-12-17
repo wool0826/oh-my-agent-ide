@@ -41,7 +41,7 @@ const GROUP_NAME: Record<Group, Key> = { surface: 'theme.gSurface', text: 'theme
 const TOKENS_OF = Object.fromEntries(GROUPS.map((g) => [g, THEME_TOKENS.filter((x) => tokenGroup(x) === g)])) as Record<Group, string[]>;
 
 const iconBtn = (act: string, icon: string, label: string, attrs = '', cls = '') =>
-  iconButton('', icon, label, { cls: `btn btn-icon btn-sm${cls}`, attrs: ` data-te="${act}"${attrs ? ` ${attrs}` : ''}` });
+  iconButton('', icon, label, { ghost: false, cls: cls.trim(), attrs: ` data-te="${act}"${attrs ? ` ${attrs}` : ''}` });
 
 /** A CSS colour as #rrggbb(aa); a value that is not a colour as it is. */
 const hexOf = (v: string) => { const c = parseColor(v); return c ? toHex(c) : v; };

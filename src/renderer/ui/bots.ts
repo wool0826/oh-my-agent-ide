@@ -170,7 +170,7 @@ export function botsSideHtml(draw: () => void) {
   const draftList = draftRows(S!.decisions);
   const count = draftList.length ? `${all.length} · ${t(draftList.length === 1 ? 'bot.side.draft1' : 'bot.side.drafts', { n: draftList.length })}` : String(all.length);
   const fold = all.length && ui.botsFold;
-  const disc = all.length ? `<button type="button" class="disc" data-action="bots-fold" aria-expanded="${!fold}" aria-label="${t(fold ? 'bot.side.unfold' : 'bot.side.fold')}" data-tip="${t(fold ? 'bot.side.unfold' : 'bot.side.fold')}"><svg aria-hidden="true"><use href="#s-chev"/></svg></button>` : '';
+  const disc = all.length ? `<button type="button" class="btn btn-icon btn-ghost disc" data-action="bots-fold" aria-expanded="${!fold}" aria-label="${t(fold ? 'bot.side.unfold' : 'bot.side.fold')}" data-tip="${t(fold ? 'bot.side.unfold' : 'bot.side.fold')}"><svg aria-hidden="true"><use href="#s-chev"/></svg></button>` : '';
   const dots = fold ? `<span class="bot-fdots">${all.map(foldDot).join('')}</span>` : '';
   const head = `<h4 aria-level="3">${t('nav.bots')}${all.length || draftList.length ? `<span class="sec-n">${count}</span>` : ''}${dots}<span class="bot-hacts">${plus}${disc}</span></h4>`;
   // Drafts of new bots (T-0341) under the bots, kept while the section is folded away with them.
@@ -252,7 +252,7 @@ export function openBot(id: string, tab?: string) {
   else { renderBots(); renderSidebar(); revealBotsSide(); }
 }
 
-const iconBtn = (action: string, icon: string, label: string, attrs = '') => iconButton(action, icon, label, { attrs });
+const iconBtn = (action: string, icon: string, label: string, attrs = '') => iconButton(action, icon, label, { place: 'head', attrs });
 
 /** A task's row in a section of Bot Home: opens its Worker, or its waiting card when it has none yet. */
 function taskRow(x: Task, kind: string, small: string) {
@@ -313,7 +313,7 @@ function recentRow(r: RecentRow) {
   return `<div tabindex="0" role="button" class="row" ${open}>${sym(RECENT_ICON[r.how], `bh-clock bh-${r.how}`)}<span class="t"><b>${esc(x.title)}</b><small>${esc(small)}</small></span></div>`;
 }
 
-const smallBtn = (action: string, icon: string, label: string, attrs = '') => iconButton(action, icon, label, { size: 'sm', ghost: true, attrs });
+const smallBtn = (action: string, icon: string, label: string, attrs = '') => iconButton(action, icon, label, { attrs });
 
 /**
  * The band over a failing script's overview (T-0342): "Exit 1 ×3 · 401 Unauthorized" (why and what it said last), then
@@ -608,7 +608,7 @@ function readFields() {
 
 function trigChip(x: BotTrigger, i: number) {
   const label = triggerLabel(x);
-  return `<span class="achip bd-trig${isEventKind(x.trigger.kind) ? ' ev' : ''}">${sym(TRIG_ICON[x.trigger.kind === 'daily' && x.trigger.weekdays ? 'weekdays' : x.trigger.kind as TriggerChoice])}<span>${esc(label)}</span><button type="button" class="achip-x" data-action="bot-trig-x" data-v="${i}" aria-label="${esc(`${t('bot.removeTrigger')}: ${label}`)}" data-tip="${esc(t('bot.removeTrigger'))}">${sym('s-x')}</button></span>`;
+  return `<span class="achip bd-trig${isEventKind(x.trigger.kind) ? ' ev' : ''}">${sym(TRIG_ICON[x.trigger.kind === 'daily' && x.trigger.weekdays ? 'weekdays' : x.trigger.kind as TriggerChoice])}<span>${esc(label)}</span><button type="button" class="btn btn-icon btn-mark btn-ghost achip-x" data-action="bot-trig-x" data-v="${i}" aria-label="${esc(`${t('bot.removeTrigger')}: ${label}`)}" data-tip="${esc(t('bot.removeTrigger'))}">${sym('s-x')}</button></span>`;
 }
 
 export function renderBotDialog() {
@@ -620,7 +620,7 @@ export function renderBotDialog() {
   const tpls = isNew && !d.fix && !d.builder && d.template !== 'custom' ? `<span class="bd-l" id="bd-tpl-l">${t('bot.template')}</span><div class="bd-tpls" role="radiogroup" aria-labelledby="bd-tpl-l">${TEMPLATE_TILES.map((id) =>
     `<button type="button" role="radio" class="bd-tpl" data-action="bot-tpl" data-v="${id}" aria-checked="${d.template === id}">${sym(TPL_ICON[id])}<span>${t(`bot.tpl.${id}` as Key)}</span></button>`).join('')}</div>` : '';
   const name = isNew ? `<label class="bd-l" for="bd-name">${t('bot.name')}</label><input class="inp" id="bd-name" value="${esc(d.name)}" spellcheck="false" autocomplete="off" maxlength="40">` : '';
-  const repo = d.fix ? `<span class="bd-l">${t('bot.repo')}</span><span class="bd-v">${esc(d.repo)}</span>` : `<span class="bd-l">${t('bot.repo')}</span><span class="bd-v">${ddTrigger(`${sym('e-repo')}<span>${esc(d.repo || '–')}</span>`, t('bot.repo'), { attrs: ' data-action="bot-repo"' })}</span>`;
+  const repo = d.fix ? `<span class="bd-l">${t('bot.repo')}</span><span class="bd-v">${esc(d.repo)}</span>` : `<span class="bd-l">${t('bot.repo')}</span><span class="bd-v">${ddTrigger(`${sym('e-repo')}<span>${esc(d.repo || '–')}</span>`, t('bot.repo'), { place: 'row', attrs: ' data-action="bot-repo"' })}</span>`;
   const job = `<label class="bd-l" for="bd-job">${t('bot.job')}</label><textarea class="inp" id="bd-job" rows="4">${esc(d.job)}</textarea>`;
   const request = `<label class="bd-l" for="bd-req">${t('bot.request')}</label><textarea class="inp" id="bd-req" rows="6">${esc(d.request)}</textarea>`;
   const add = `<button type="button" class="btn btn-icon btn-sm" data-action="bot-trig-add" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(t('bot.addTrigger'))}" data-tip="${esc(t('bot.addTrigger'))}">${sym('s-plus')}</button>`;
@@ -628,7 +628,7 @@ export function renderBotDialog() {
   // T-0345: a command run before each scheduled or event run; one that fails skips the run.
   const pre = `<label class="bd-l" for="bd-pre">${t('bot.precheck')}</label><input class="inp mono" id="bd-pre" value="${esc(d.precheck)}" placeholder="${esc(PRECHECK_EXAMPLE)}" spellcheck="false" autocomplete="off" maxlength="${PRECHECK_MAX}">`;
   const perm = `<span class="bd-l">${t('bot.permission')}</span><span class="bd-v">${segc('bd-perm', d.permission, BOT_PERMISSIONS.map((value) => ({ value, label: t(`bot.perm.${value}`) })), t('bot.permission'))}</span>`;
-  const model = `<span class="bd-l">${t('bot.model')}</span><span class="bd-v">${ddTrigger(`${sym('s-cpu')}<span>${esc(d.model ? modelLabel(d.model) : t('bot.model.default'))}</span>`, t('bot.model'), { attrs: ' data-action="bot-model"' })}</span>`;
+  const model = `<span class="bd-l">${t('bot.model')}</span><span class="bd-v">${ddTrigger(`${sym('s-cpu')}<span>${esc(d.model ? modelLabel(d.model) : t('bot.model.default'))}</span>`, t('bot.model'), { place: 'row', attrs: ' data-action="bot-model"' })}</span>`;
   // Run from (T-0347): the command line that runs it from a terminal, and the phone (`/bot <name>`, its results there too).
   const tg = `<span class="bd-l">${t('bot.runFrom')}</span><span class="bd-v bd-from">${cliHtml(d.name)}<label class="bd-l" for="bd-tg">${t('bot.telegram')}</label>${switchHtml(!!d.telegram, ' id="bd-tg"')}</span>`;
   const err = d.err ? `${errLine(esc(d.err), 'bd-err')}` : '';

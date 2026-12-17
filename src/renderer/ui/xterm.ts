@@ -368,9 +368,9 @@ function chipHtml(tab: PtyTab) {
   const tip = how ? `${label} · ${how}` : label;
   const close = t('term.closeTab', { name: label });
   const again = t('term.restart', { name: label });
-  const restart = tab.live ? '' : `<button type="button" class="tm-close tm-re" data-action="pty-restart" data-id="${esc(tab.id)}" tabindex="-1" aria-label="${esc(again)}" data-tip="${esc(again)}">${sym('s-refresh')}</button>`;
+  const restart = tab.live ? '' : `<button type="button" class="btn btn-icon btn-mark btn-ghost tm-close tm-re" data-action="pty-restart" data-id="${esc(tab.id)}" tabindex="-1" aria-label="${esc(again)}" data-tip="${esc(again)}">${sym('s-refresh')}</button>`;
   return `<span class="tm-chip${tab.live ? '' : ' ended'}"><button type="button" role="tab" class="tm-tab" data-action="pty-tab" data-id="${esc(tab.id)}" aria-selected="${on}" aria-controls="tm-x" tabindex="${on ? 0 : -1}" data-tip="${esc(tip)}"><span>${esc(label)}</span></button>`
-    + restart + `<button type="button" class="tm-close" data-action="pty-close" data-id="${esc(tab.id)}" tabindex="-1" aria-label="${esc(close)}" data-tip="${esc(close)}">${sym('s-x')}</button></span>`;
+    + restart + `<button type="button" class="btn btn-icon btn-mark btn-ghost tm-close" data-action="pty-close" data-id="${esc(tab.id)}" tabindex="-1" aria-label="${esc(close)}" data-tip="${esc(close)}">${sym('s-x')}</button></span>`;
 }
 
 /** The theme, the mono font and the text size, again on every view when one of them changed. */

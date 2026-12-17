@@ -14,7 +14,7 @@ type Grp = (rows: string, cap?: string, attrs?: string) => string;
 /** The last test of the add form: what the server said, or why it failed. Cleared when the server is added. */
 let tested: { ok: boolean; text: string; warn?: string } | null = null;
 
-const iconBtn = (action: string, glyph: string, label: string, attrs = '') => iconButton(action, glyph, label, { size: 'lg', attrs });
+const iconBtn = (action: string, glyph: string, label: string, attrs = '') => iconButton(action, glyph, label, { place: 'set', attrs });
 
 /**
  * The Ollama pane: the registered servers as account cards, the models they offer with each one's context, and the

@@ -115,7 +115,7 @@ const clisLoaded = (b: Bot) => load(clisOf, b.id, `${b.watch!.version}|${b.watch
 
 const clock = (at: string) => clockText(at, { locale: locale() });
 const fullClock = (at: string) => fullClockText(at, { locale: locale() });
-const iconBtn = (action: string, icon: string, label: string, attrs = '') => iconButton(action, icon, label, { size: 'sm', ghost: true, attrs });
+const iconBtn = (action: string, icon: string, label: string, attrs = '') => iconButton(action, icon, label, { attrs });
 const radios = (label: string, items: { action: string; id: string; v: string; on: boolean; html: string }[], cls = '') =>
   `<span class="seg seg-s${cls && ` ${cls}`}" role="radiogroup" aria-label="${esc(label)}">${items.map((x) =>
     `<button type="button" role="radio" data-action="${x.action}" data-id="${esc(x.id)}" data-v="${esc(x.v)}" aria-checked="${x.on}" tabindex="${x.on ? 0 : -1}">${x.html}</button>`).join('')}</span>`;

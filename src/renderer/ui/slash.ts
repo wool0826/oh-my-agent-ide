@@ -91,7 +91,7 @@ chipsBefore(presetChipsHtml);
 function presetChipsHtml(): string {
   return (ui.presetChat?.skills ?? []).map((name) => {
     const x = t('preset.remove', { name: `/${name}` });
-    return skillChipHtml(name, false, closeBtn('preset-x', x, ` data-k="skill" data-v="${esc(name)}"`));
+    return skillChipHtml(name, false, closeBtn('preset-x', x, { place: 'field', attrs: ` data-k="skill" data-v="${esc(name)}"` }));
   }).join('');
 }
 
