@@ -5,6 +5,8 @@ import { automations } from '../automations';
 import { botWatch } from '../botWatch';
 import { makeProposal } from '../botBuild';
 import { tidyNightly } from '../memoryTidy';
+import { nearSaved } from '../memory';
+import { nowIso, uid } from '../util';
 import { checkPrs, pollAutomationEvents, runMergeQueue } from '../prmonitor';
 import { diagnostics } from '../diagnostics';
 import { autoSleep } from '../sleep';
@@ -39,6 +41,15 @@ export function registerE2eIpc(awake: { readonly held: boolean }) {
   handle('e2e:botPropose', (dir: string, a: Record<string, unknown>) => makeProposal(String(dir), a ?? {}, { workerId: null, taskId: null }));
   // The nightly memory tidy's check at the given time (T-0346).
   handle('e2e:tidyNightly', (iso: string) => tidyNightly(new Date(String(iso))));
+  // A "Remember this?" card for the preferences as the check makes one (T-0393): with the saved entry most like it.
+  handle('e2e:suggest', (text: string) => {
+    const near = nearSaved('preference', String(text));
+    store.data.memorySuggestions.push({
+      id: uid(), key: `e2e-${uid()}`, taskId: null, workerId: null, repo: null, scope: 'preference', text: String(text), reason: '',
+      source: 'e2e', status: 'pending', createdAt: nowIso(), ...(near ? { near } : {}),
+    });
+    store.changed();
+  });
   // What a test run would have opened on the computer (open:path, open:external keep it instead).
   handle('e2e:opened', () => e2eOpened);
   // The Worker news waiting for the Dispatcher's next turn.

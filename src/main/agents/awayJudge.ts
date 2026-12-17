@@ -14,7 +14,7 @@ import { langName, t } from '../i18n';
 import type { Key } from '../../shared/i18n';
 import { safeJson } from './advisor';
 import { hasSpend, spendOf } from '../../shared/spend';
-import { type AwayAct, type AwayJudgment, fenceRule, fenceUntrusted, readJudgment } from '../../shared/awayMode';
+import { RISKY_ACTIONS, type AwayAct, type AwayJudgment, fenceRule, fenceUntrusted, readJudgment } from '../../shared/awayMode';
 import { ALLOW, DENY, type Decision } from '../../shared/types';
 import { recommendedOf } from '../../shared/recommend';
 
@@ -59,7 +59,7 @@ export async function judgeDecision(d: Decision, act: AwayAct | null): Promise<A
     perm
       ? 'Set allow=true only when the action is plainly needed for this task, stays inside its scope, and the user would expect it. When in doubt, deny: the Worker then finds another way.'
       : "Answer as the user would, from the task, memory and the user's rules. With options, answer with one option's label exactly as written (without its description); any other answer goes to the user.",
-    "Set user=true, and the decision waits for the user, when it is risky or hard to undo: a force push, deleting data or branches with unmerged work, spending money, sending content outside the repository, a security-sensitive change, or anything the user's rules or memory reserve to them. Otherwise user=false.",
+    `Set user=true, and the decision waits for the user, when it is risky or hard to undo: ${RISKY_ACTIONS}, or anything the user's rules or memory reserve to them. Otherwise user=false.`,
     `reason is one short line, in ${langName()}, on why. The user reads it when they are back.`,
   ].filter(Boolean).join('\n');
   const schema = perm

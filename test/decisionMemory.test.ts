@@ -110,3 +110,16 @@ test('decisionMemory: a decision saved on another day is already saved', () => {
   assert.equal(alreadySaved(file, 'Dispatcher: Push the tag? → push'), false);
   assert.equal(alreadySaved(file, 'Decisions 2026-11'), false, 'a heading is not an entry');
 });
+
+test('decisionMemory: a pick among mock-ups or reports to read is not kept, nor an answer that only puts off or cancels', () => {
+  const ref = [{ label: 'A', url: 'https://claude.ai/artifact/x' }] as unknown as Decision['refs'];
+  assert.equal(worthRemembering({ ...d('dispatcher', 'Which mock-up for the inbox?', 'Option B'), refs: ref }), false);
+  assert.equal(worthRemembering({ ...d('question', 'Which layout?', 'Two panes'), refs: [] }), true);
+  for (const ans of ['Cancel', '취소', '대기', 'later', 'Wait']) assert.equal(worthRemembering(d('dispatcher', 'Remove the branch from main by force reset?', ans)), false, ans);
+});
+
+test('decisionMemory: an older line whose answer only put off or cancelled is cleaned up', () => {
+  assert.equal(noiseLine('- Dispatcher: 결정창 테스트 → 취소 _(2026-12-03)_'), true);
+  assert.equal(noiseLine('- Dispatcher: Release now? → 대기 _(2026-12-05)_'), true);
+  assert.equal(noiseLine('- Dispatcher: Which CI provider? → GitHub Actions _(2026-12-05)_'), false);
+});

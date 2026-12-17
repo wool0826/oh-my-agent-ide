@@ -20,17 +20,28 @@ const GENERIC_QUESTION = /^(continue|proceed|go ahead|ok(ay)?|confirm|are you su
 
 const isGenericAnswer = (a: string) => GENERIC_ANSWERS.has(norm(a));
 
+/** Answers that settle nothing to reuse, whatever was asked: put off, cancelled or skipped (T-0393). */
+const NO_CHOICE = new Set([
+  ...inAll('cancel'), 'cancel', 'cancelled', 'canceled', 'wait', 'later', 'not now', 'skip',
+  '취소', '대기', '나중에', '건너뛰기', '다음에',
+].map(norm));
+
+const settlesNothing = (a: string) => NO_CHOICE.has(norm(a));
+
 /**
  * Whether an answered decision goes into memory. Decided by where it came from, not by its words: a permission or the
  * CI question never does, nor a plan approved as it was. A plan sent back with a change, a Worker's question and the
  * Dispatcher's request_decision do, unless the question or the answer is empty, or a bare yes or no to a question that
  * names nothing.
  */
-export function worthRemembering(d: Pick<Decision, 'source' | 'kind' | 'title' | 'answer'>): boolean {
+export function worthRemembering(d: Pick<Decision, 'source' | 'kind' | 'title' | 'answer' | 'refs'>): boolean {
   const title = d.title.trim();
   const ans = (d.answer ?? '').trim();
   if (d.source === 'permission' || d.source === 'bot' || d.kind === 'ci') return false;
   if (!title || !ans) return false;
+  // A pick among mock-ups or reports to look at fits that task only; its result is in the task's summary (T-0393).
+  if (d.refs?.length) return false;
+  if (settlesNothing(ans)) return false;
   if (d.source === 'plan' && (ans === ALLOW || ans === DENY)) return false;
   return !(isGenericAnswer(ans) && GENERIC_QUESTION.test(title));
 }
@@ -57,6 +68,7 @@ export function noiseLine(line: string): boolean {
   const ans = m[3].trim();
   if (PERMISSION_TITLES.some((re) => re.test(title))) return true;
   if (PLAN_TITLES.has(norm(title)) && isGenericAnswer(ans)) return true;
+  if (settlesNothing(ans)) return true;
   return isGenericAnswer(ans) && GENERIC_QUESTION.test(title);
 }
 

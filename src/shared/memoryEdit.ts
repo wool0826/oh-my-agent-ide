@@ -1,0 +1,180 @@
+// Changing one entry of a memory file (T-0393): the Dispatcher's forget and remember's replaces, the check that a
+// save does not repeat an entry, and the entry a "Remember this?" card would replace. An entry is a "- " line with its
+// indented lines, as main/memory.ts remember appends it: `- <text> _(<date>[, source: …])_`.
+import { overlap } from './memorySuggest';
+
+export interface Entry {
+  /** Its first line and the line after its last, in the file's lines (split on \n). */
+  start: number;
+  end: number;
+  /** As the file holds it, without line-end \r. */
+  text: string;
+}
+
+const BULLET = /^(?:[-*]|\d+\.) /;
+/** The date and source the app puts after an entry. */
+const STAMP = /\s*_\(\d{4}-\d{2}-\d{2}[^)]*\)_\s*$/;
+/** "preferences.md:13 " or "[ide] repos/x.md:4 " in front of a line recall gave. */
+const WHERE = /^(?:\[\w+\]\s+)?[\w./-]+\.md:\d+\s+/;
+/** Shorter than this, a quote matches too much. */
+const MIN_QUOTE = 8;
+/** A quote matches an entry by words when each has at least this share of the other's words. */
+export const MATCH_WORDS = 0.6;
+/** A new entry repeats a saved one when each has at least this share of the other's words. */
+export const SAME_WORDS = 0.8;
+/** The saved entry a card shows as the one it would replace: at least this share one way or the other, but not a repeat. */
+export const NEAR_WORDS = 0.5;
+
+/** The file's entries in order. */
+export function fileEntries(text: string): Entry[] {
+  const lines = text.split('\n').map((l) => l.replace(/\r$/, ''));
+  const out: Entry[] = [];
+  let cur: Entry | null = null;
+  lines.forEach((l, i) => {
+    if (BULLET.test(l)) {
+      cur = { start: i, end: i + 1, text: l };
+      out.push(cur);
+    } else if (cur && /^\s+\S/.test(l) && cur.end === i) {
+      cur.end = i + 1;
+      cur.text += `\n${l}`;
+    } else cur = null;
+  });
+  return out;
+}
+
+/** What an entry or a quote of it says: no bullet, date, source or "file:line", in lower case with single spaces. */
+export function entryBody(s: string): string {
+  return s.split('\n').map((l) => l.replace(STAMP, '')).join(' ')
+    .trim().replace(WHERE, '').replace(BULLET, '').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+/** An entry as a card shows it: its text without the bullet, date and source, on one line, case kept. */
+export function entryShown(entry: string): string {
+  return entry.split('\n').map((l) => l.replace(STAMP, '')).join(' ').trim().replace(BULLET, '').replace(/\s+/g, ' ').trim();
+}
+
+/** Words both ways: the smaller share of either text's words found in the other. */
+const both = (a: string, b: string) => Math.min(overlap(a, b), overlap(b, a));
+
+export type Miss = 'none' | 'many';
+
+/**
+ * The entry a quote names: the one that holds it (or that it holds) word for word, else the one that shares most
+ * words with it both ways (at least MATCH_WORDS). 'many' when two entries fit about as well, 'none' when none does.
+ */
+export function findEntry(text: string, quote: string): Entry | Miss {
+  const q = entryBody(quote);
+  if (q.length < MIN_QUOTE) return 'none';
+  const all = fileEntries(text).map((e) => ({ e, b: entryBody(e.text) }));
+  const exact = all.filter(({ b }) => b === q || b.includes(q) || (b.length >= MIN_QUOTE && q.includes(b)));
+  if (exact.length === 1) return exact[0].e;
+  const pool = exact.length ? exact : all;
+  const scored = pool.map((x) => ({ ...x, s: both(q, x.b) })).filter((x) => x.s >= MATCH_WORDS).sort((a, b) => b.s - a.s);
+  if (!scored.length) return exact.length ? 'many' : 'none';
+  if (scored.length > 1 && scored[0].s - scored[1].s < 0.1) return 'many';
+  return scored[0].e;
+}
+
+const lineEnd = (text: string) => (text.includes('\r\n') ? '\r\n' : '\n');
+
+function splice(text: string, e: Entry, put: string[]): string {
+  const eol = lineEnd(text);
+  const lines = text.split('\n').map((l) => l.replace(/\r$/, ''));
+  lines.splice(e.start, e.end - e.start, ...put);
+  return lines.join('\n').replace(/\n/g, eol);
+}
+
+/** The file without the entry the quote names, and that entry; or why none was taken out. */
+export function removeEntry(text: string, quote: string): { text: string; removed: string } | { miss: Miss } {
+  const e = findEntry(text, quote);
+  if (typeof e === 'string') return { miss: e };
+  return { text: splice(text, e, []), removed: e.text };
+}
+
+/** The file with `entry` (a whole "- …" entry, maybe of several lines) in place of the one the quote names. */
+export function replaceEntry(text: string, quote: string, entry: string): { text: string; replaced: string } | { miss: Miss } {
+  const e = findEntry(text, quote);
+  if (typeof e === 'string') return { miss: e };
+  return { text: splice(text, e, entry.replace(/\r?\n$/, '').split('\n')), replaced: e.text };
+}
+
+/**
+ * A saved entry that already says what `candidate` says (SAME_WORDS both ways), or null. `exact`: only the same text
+ * counts, for records that differ in a number or a date the word check leaves out (a bot's "released 0.7.0").
+ */
+export function sameEntry(text: string, candidate: string, exact = false): string | null {
+  const c = entryBody(candidate);
+  if (!c) return null;
+  return fileEntries(text).find((e) => {
+    const b = entryBody(e.text);
+    return b === c || (!exact && both(c, b) >= SAME_WORDS);
+  })?.text ?? null;
+}
+
+/**
+ * The saved entry most like `candidate` that is not a repeat of it, or null: NEAR_WORDS of one text's words in the
+ * other, either way, so a short rule inside a longer one counts.
+ */
+export function nearEntry(text: string, candidate: string): string | null {
+  const c = entryBody(candidate);
+  if (!c) return null;
+  let best: { text: string; s: number } | null = null;
+  for (const e of fileEntries(text)) {
+    const b = entryBody(e.text);
+    if (both(c, b) >= SAME_WORDS) continue;
+    const s = Math.max(overlap(c, b), overlap(b, c));
+    if (s >= NEAR_WORDS && (!best || s > best.s)) best = { text: e.text, s };
+  }
+  return best?.text ?? null;
+}
+
+/** An entry that says a rule was withdrawn or no longer holds (saved before forget existed). */
+export function withdrawal(entry: string): boolean {
+  return /\b(?:revoked|withdrawn|rescinded|superseded|no longer (?:applies|valid|needed|in effect))\b|철회|폐기|더 이상 (?:적용|유효)/i.test(entry);
+}
+
+/** Words an older entry shares with a later withdrawal for the withdrawal to name it. */
+export const WITHDRAWN_WORDS = 0.5;
+
+/**
+ * The lines (1-based) of the entries a later withdrawal in the same file names: recall ranks them after every other
+ * line (memoryBudget.ts rankHits), so a withdrawn rule does not come back as current ahead of its withdrawal.
+ */
+export function withdrawnLines(text: string): Set<number> {
+  const all = fileEntries(text);
+  const out = new Set<number>();
+  all.forEach((w, i) => {
+    if (!withdrawal(w.text)) return;
+    const wb = entryBody(w.text);
+    for (const e of all.slice(0, i)) {
+      if (withdrawal(e.text)) continue;
+      const b = entryBody(e.text);
+      if (Math.max(overlap(b, wb), overlap(wb, b)) >= WITHDRAWN_WORDS) for (let n = e.start; n < e.end; n++) out.add(n + 1);
+    }
+  });
+  return out;
+}
+
+/** What the Dispatcher's remember tool answers for a save (main/memory.ts saveEntry); ok false when nothing was saved. */
+export function savedReply(r: { file: string; kept?: string; replaced?: string; miss?: Miss }): { ok: boolean; text: string } {
+  if (r.miss === 'many') return { ok: false, text: `Nothing saved: the replaces quote fits several entries in ${r.file}. Quote the one entry more fully.` };
+  if (r.miss === 'none') return { ok: false, text: `Nothing saved: no entry in ${r.file} matches the replaces quote. Quote it as the memory digest or recall shows it.` };
+  if (r.kept) return { ok: true, text: `Already saved in ${r.file}, so nothing was added: ${r.kept}. To change it, call remember again with replaces.` };
+  return { ok: true, text: r.replaced ? `Saved to ${r.file} in place of: ${r.replaced}` : `Saved to ${r.file}.` };
+}
+
+/** What the Dispatcher's forget tool answers. */
+export function forgotReply(r: { file: string; removed?: string; miss?: Miss }): { ok: boolean; text: string } {
+  if (r.miss === 'many') return { ok: false, text: `Nothing taken out: the quote fits several entries in ${r.file}. Quote the one entry more fully.` };
+  if (r.miss === 'none' || r.removed === undefined) return { ok: false, text: `Nothing taken out: no entry in ${r.file} matches. Quote it as the memory digest or recall shows it.` };
+  return { ok: true, text: `Taken out of ${r.file}: ${r.removed}` };
+}
+
+/** Memory lines saved since the Dispatcher's session began, sent with its next message instead of a new session (T-0393). */
+export const MEMORY_NOTES_MAX = 20;
+
+export function memoryUpdatedNote(lines: string[]): string {
+  if (!lines.length) return '';
+  const shown = lines.slice(-MEMORY_NOTES_MAX);
+  return `[Memory updated]\n${shown.map((l) => `- ${l}`).join('\n')}`;
+}

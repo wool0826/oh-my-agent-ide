@@ -12,6 +12,12 @@ import { ALLOW, type AwayEntry, type AwayRun, type Decision, type PrChecks } fro
 
 /** What an always-ask rule does while the user is away. */
 export type AwayChoice = 'wait' | 'judge' | 'allow';
+/**
+ * What the advisor and the away judge never decide for the user, in the words both prompts use (T-0393): the advisor's
+ * list once lacked the force push, and memory held a past "force push" answer it could have followed.
+ */
+export const RISKY_ACTIONS = 'a force push, deleting data or branches with unmerged work, spending money, sending content outside the repository, making something public, a security-sensitive change';
+
 export const AWAY_CHOICES: readonly AwayChoice[] = ['wait', 'judge', 'allow'];
 export const AWAY_CHOICE_DEFAULT: AwayChoice = 'wait';
 

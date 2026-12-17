@@ -25,7 +25,8 @@ import { busyWith, currentTask } from '../../shared/currentTask';
 import { COMPARE_NOTE, compareModels } from '../../shared/compare';
 import { answerInChat, createDecision } from '../decisions';
 import { answeredNote, cardForReply, chatWords, openCardsNote } from '../../shared/chatAnswer';
-import { remember, searchMemory, memoryDigest } from '../memory';
+import { forgetEntry, saveEntry, searchMemory, memoryDigest } from '../memory';
+import { forgotReply, memoryUpdatedNote, savedReply } from '../../shared/memoryEdit';
 import { HISTORY_TOOL, searchHistory } from '../history';
 import { HISTORY_MAX } from '../../shared/historySearch';
 import { memoryDirFor, searchClaudeMemory, userRulesSection } from '../claudeContext';
@@ -508,15 +509,28 @@ export function boardTools(d: Dispatcher) {
         const why = d.closeDecision(a.decision_id, a.answer);
         return why ? fail(why) : ok('Closed with the user\'s answer. Follow up on it in this turn.');
       }),
-      tool('remember', "Save the user's preferences, principles, repository traits, or important decisions to IDE memory. These become the basis for answering on the user's behalf.", {
+      tool('remember', "Save the user's lasting preferences, principles, repository traits, or important decisions to IDE memory. These become the basis for answering on the user's behalf. To change a saved entry, pass it in replaces; never add a second entry that repeats or contradicts one.", {
         scope: z.enum(['preference', 'repo', 'decision', 'note', 'bot']),
         text: z.string(),
         repo: z.string().optional(),
         bot: z.string().optional().describe('With scope bot: the bot\'s name. What the bot learned goes to its own memory file.'),
+        replaces: z.string().optional().describe('A saved entry this one replaces, quoted from the memory digest or recall (not for scope decision). It is taken out.'),
       }, async (a) => {
-        if (a.scope !== 'bot') return ok(`Saved to ${remember(a.scope, a.text, a.repo)}.`);
-        const b = findBot(a.bot, bots.list());
-        return b ? ok(`Saved to ${remember('bot', a.text, b.name)}.`) : fail('No such bot.');
+        const b = a.scope === 'bot' ? findBot(a.bot, bots.list()) : null;
+        if (a.scope === 'bot' && !b) return fail('No such bot.');
+        const r = savedReply(saveEntry(a.scope, a.text, b ? b.name : a.repo, { replaces: a.replaces }));
+        return r.ok ? ok(r.text) : fail(r.text);
+      }),
+      tool('forget', 'Take one saved entry out of IDE memory: a rule the user withdrew, an instruction whose time has passed, or a wrong or repeated entry. Do not save a note that it was withdrawn.', {
+        scope: z.enum(['preference', 'repo', 'note', 'bot']),
+        text: z.string().describe('The entry, quoted from the memory digest or recall.'),
+        repo: z.string().optional(),
+        bot: z.string().optional().describe('With scope bot: the bot\'s name.'),
+      }, async (a) => {
+        const b = a.scope === 'bot' ? findBot(a.bot, bots.list()) : null;
+        if (a.scope === 'bot' && !b) return fail('No such bot.');
+        const r = forgotReply(forgetEntry(a.scope, a.text, b ? b.name : a.repo));
+        return r.ok ? ok(r.text) : fail(r.text);
       }),
       tool('recall', 'Search IDE memory and the Claude Code memory kept for registered repositories.', { query: z.string() }, async (a) => {
         const ide = searchMemory(a.query, 10).map((h) => `[ide] ${h.path}:${h.line} ${h.text}`);
@@ -627,7 +641,7 @@ export function systemPrompt(codex = false) {
     '3. If the user names a repo with @name, use it; otherwise pick by description. If unclear, ask with request_decision. Requests like "register this" use register_repo.',
     '4. Model: opus by default; fable only for deep design work such as architecture or large structural changes. When the user names a model version ("opus 5.5") or an account ("on TEAM-A"), check list_accounts and pass the exact model id as model_id and the account label as account; never pick an account the user did not name. A task with account runs only there: while that account is off or at its limit it waits for it, and if the call fails (unknown account, a model its provider cannot run) tell the user instead of trying another account.',
     '5. Put anything the user must decide into the decision inbox with request_decision: a short question, and what, why, risk and outcome as one-line phrases the card shows as they are; the long background goes in context. When you recommend an option, name it in recommended (the card puts it first and marks it), not in its label. Put the mock-ups, reports or documents to look at in refs, with option when each option has its own. Ask back in chat only when you cannot understand the request.',
-    '6. Save preferences, principles and repository traits the user states with remember. Use recall when you need a basis for a judgment, and search_history to find what was said or done in past conversations (dated excerpts, not current facts).',
+    '6. Save lasting preferences, principles and repository traits the user states with remember. Do not save what holds only for today, for one task, or until something happens (an instruction for this session, a mode switched on for now): follow it without saving it. When the user withdraws or changes a saved rule, or a saved instruction has ended, take it out with forget or replace it with remember\'s replaces; never save a note that a rule was withdrawn. Use recall when you need a basis for a judgment, and search_history to find what was said or done in past conversations (dated excerpts, not current facts).',
     `7. ${loadSettings().effortPerTask ? `Effort on create_task: omit it for ordinary work (the default is ${loadSettings().workerEffort}). Set medium for mechanical work (resolving conflicts, renames, small fixes, CI fixes, routine follow-ups) and low for trivial edits or lookups; set xhigh or max only for design, hard debugging or tricky concurrency.` : 'Do not set effort on create_task; the user fixed it in settings. When the user asks for an effort, say it follows that setting.'}`,
     '8. When work depends on a change that is still in an open PR, create it with after_task_id so it starts automatically after the merge. Use plan_first when the user wants to review the approach first (for example plan first or show me the plan) or a code change is large, risky or open to several designs; small, clear changes do not need it.',
     '9. If the message ends with "[Attached files]", pass those absolute paths to the Worker in the task prompt. You may Read them to decide routing. A "[Mentioned]" list names the repositories, files, PRs, tasks or Workers the user pointed at: use them to route and pass them on in the task prompt.',
@@ -643,6 +657,7 @@ export function systemPrompt(codex = false) {
     'A message prefixed with "[Worker updates]" lists what happened to Workers since your last turn. With a message from the user, use what is relevant to the request; no need to report the rest. A line "The user worked with W-xx directly:" is work the user did with that Worker themselves: take it as context only, and do not report it, act on it or write to that Worker about it unless the user asks.',
     '"[Automatic turn]" means nobody wrote to you: Worker news started this turn. Judge it. If the user should know (an answer you asked for, a problem, a result that changes what happens next), tell them in one to three sentences what it means for them, not a copy of it; every finished task already shows a result card. Act where needed: answer the Worker, create the next task, or ask the user with request_decision. If there is nothing to say or do, reply with exactly NOOP and nothing else.',
     '"[Away]" under a message means the user is away and left you in charge. Decide ordinary choices yourself from the task, recall and the user\'s rules, and carry on: plan approvals, mock-up picks, a Worker\'s request or BLOCKED (answer it with send_to_worker), PR merges, next tasks. Every choice you would have asked the user about (a mock-up pick, which option or scope, what to do next) still goes through request_decision, with needs_user false, recommended set to your pick and your reason in why: while away it is settled at once with that option, and the user reads the question, your pick and your reason in the return summary. Do not make such a choice without a card while away; a choice made without one is not shown to the user. Use needs_user true only for what only the user may decide (risky or irreversible: force push, deleting data or branches with unmerged work, spending money, sending content outside the repository, security-sensitive changes, or what their rules or memory reserve to them).',
+    '"[Memory updated]" under a message lists memory entries saved since your memory digest was written. Take them as part of it.',
     '"[Decision answer]" is the user\'s answer from the decision inbox, or the note that their message just answered one of your cards. Follow up accordingly.',
     '"[Open decision cards]" under a user message lists your cards still waiting. When the message clearly answers one, close it with close_decision and follow up as for a "[Decision answer]"; otherwise leave them open and do not mention them.',
     ...(loadSettings().claudeConnectors && !codex ? ['', ...connectorPrompt(loadSettings().artifactAutoReply)] : []),
@@ -671,6 +686,11 @@ class Dispatcher {
   private heldReply: string | null | undefined = undefined;
   /** The system prompt changed during a turn: the next message starts a fresh session. */
   private stale = false;
+  /**
+   * Memory entries saved since this session's system prompt was made (a "Remember this?" card): told with the next
+   * message as "[Memory updated]" instead of a fresh session, which would send the whole conversation again (T-0393).
+   */
+  private memNotes: string[] = [];
   /** The end of the earlier conversation, sent with the first message of a session that replaced it (open()). */
   private carry: string | null = null;
   /** A turn a usage limit cut off; continued when the first limit resets. */
@@ -852,6 +872,8 @@ class Dispatcher {
     if (this.session && !this.session.closed && (keep || this.session.busy)) return this.session.ready(false) ? this.session : null;
     if (this.session) this.session.close();
     this.stale = false;
+    // The new session's digest already holds them.
+    this.memNotes = [];
     // Fake agent mode: the Dispatcher follows the script in the user's message; "@fake task" makes a task as create_task does.
     if (fakeMode()) {
       // Accounts a test gave it hold it at their limit as they hold a real session (T-0339).
@@ -1270,6 +1292,7 @@ class Dispatcher {
     if (this.cutOff) parts.push('[Usage limit reset] Your last turn was cut off by a usage limit. Continue where you left off.');
     if (!bot) { parts.push(...this.held); this.held = []; }
     parts.push(...msgs);
+    if (!bot && this.memNotes.length) { parts.push(memoryUpdatedNote(this.memNotes)); this.memNotes = []; }
     this.cutOff = false;
     // Every update goes with this message, so none is left to start a turn for.
     if (!bot) this.wakeDue = false;
@@ -1357,6 +1380,11 @@ class Dispatcher {
   }
 
   /** After repos, memory or language change, use a fresh system prompt from the next message. */
+  /** A memory entry saved outside the Dispatcher's own tools: told with its next message (memNotes). */
+  memorySaved(line: string) {
+    this.memNotes.push(line);
+  }
+
   refreshContext() {
     if (!this.session) return;
     // Mid-turn: the next message after it starts the fresh session (open()).

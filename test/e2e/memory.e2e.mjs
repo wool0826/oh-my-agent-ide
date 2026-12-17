@@ -107,3 +107,68 @@ flow('an edit not saved yet stays through a search, a hit of the same file and t
   await app.key('Enter', 'Enter', 13);
   await app.until("document.getElementById('mem-edit')?.value.includes('original web line')", 'the other file opened with Enter');
 });
+
+flow('Tidy on the preferences puts a shorter file in the editor, to undo or to save (T-0393)', {
+  files: {
+    'memory/preferences.md': ['# Preferences and principles', '', ...Array.from({ length: 40 }, (_, i) => `- Rule number ${i} about how the user likes their work done, kept for the tidy. _(2026-12-01)_`), ''].join('\n'),
+    'memory/decisions/2026-12.md': '# Decisions 2026-12\n\n- Dispatcher: Which CI? → GitHub Actions _(2026-12-01)_\n',
+  },
+}, async (app) => {
+  const file = path.join(app.home, 'memory', 'preferences.md');
+  const original = fs.readFileSync(file, 'utf8');
+  await app.click('#views button[data-v="memory"]');
+  await app.until("!!document.querySelector('#mem-list [data-id=\"decisions/2026-12.md\"]')", 'the decisions file in the list');
+  // Only the files in the Dispatcher's digest have Tidy.
+  await app.click('#mem-list [data-id="decisions/2026-12.md"]');
+  await app.until("document.getElementById('mem-edit')?.value.includes('GitHub Actions')", 'the decisions file in the editor');
+  assert.equal(await app.evaluate("!!document.querySelector('[data-action=\"mem-tidy\"]')"), false);
+
+  await app.click('#mem-list [data-id="preferences.md"]');
+  await app.until("document.getElementById('mem-edit')?.value.includes('Rule number 39') && !document.querySelector('[data-action=\"mem-tidy\"]').disabled", 'the preferences in the editor, Tidy on');
+  const btn = await app.evaluate("const b = document.querySelector('[data-action=\"mem-tidy\"]'); return { label: b.getAttribute('aria-label'), tip: b.dataset.tip, text: b.textContent.trim() };");
+  assert.deepEqual(btn, { label: 'Tidy', tip: 'Tidy', text: '' });
+
+  // The shorter file goes into the editor, not to disk; Undo puts the text back.
+  await app.click('[data-action="mem-tidy"]');
+  await app.until("!!document.querySelector('[data-action=\"mem-untidy\"]')", 'the tidy in the editor');
+  const tidied = await app.evaluate("return document.getElementById('mem-edit').value;");
+  assert.ok(tidied.length < original.length && tidied.startsWith('# Preferences and principles') && tidied.includes('Rule number 39') && !tidied.includes('Rule number 0 '), 'the newest entries, shorter');
+  assert.equal(fs.readFileSync(file, 'utf8'), original);
+  await app.click('[data-action="mem-untidy"]');
+  await app.until("document.getElementById('mem-edit').value.includes('Rule number 0 ') && !document.querySelector('[data-action=\"mem-untidy\"]')", 'the text before the tidy');
+
+  // Tidy again, then Save: the file holds what the editor showed.
+  await app.click('[data-action="mem-tidy"]');
+  await app.until("!!document.querySelector('[data-action=\"mem-untidy\"]')", 'the tidy again');
+  await app.click('#mem-ins [data-action="mem-save"]');
+  await waitFor(() => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n') === tidied, 'the tidied file saved');
+  await app.until("!document.querySelector('[data-action=\"mem-untidy\"]')", 'no undo after the save');
+});
+
+flow('a "Remember this?" card shows the saved entry like it, and Replace puts the new one in its place (T-0393)', {
+  files: {
+    'memory/preferences.md': '# Preferences and principles\n\n- Write reports in Korean. _(2026-11-20)_\n- Merge a PR only after every CI check is green. _(2026-11-25)_\n',
+  },
+}, async (app) => {
+  const file = path.join(app.home, 'memory', 'preferences.md');
+  await app.evaluate("await window.ide.call('e2e:suggest', 'Merge a PR once its CI checks are green and the review is done.'); return 1;");
+  await app.until("!!document.querySelector('.dec.sug .sug-near')", 'the card with the saved entry');
+  const card = await app.evaluate("const c = document.querySelector('.dec.sug'); return { near: c.querySelector('.sug-near span').textContent, btns: [...c.querySelectorAll('.btns button')].map((b) => b.dataset.action) };");
+  assert.deepEqual(card, { near: 'Merge a PR only after every CI check is green.', btns: ['sug-dismiss', 'sug-edit', 'sug-replace', 'sug-save'] });
+
+  await app.click('.dec.sug [data-action="sug-replace"]');
+  await waitFor(() => fs.readFileSync(file, 'utf8').includes('the review is done'), 'the new entry saved');
+  const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/).filter((l) => l.startsWith('- '));
+  assert.equal(lines.length, 2);
+  assert.match(lines[1], /^- Merge a PR once its CI checks are green and the review is done\. _\(\d{4}-\d{2}-\d{2}, source: e2e\)_$/);
+  assert.ok(!fs.readFileSync(file, 'utf8').includes('only after every CI check'), 'the old entry taken out');
+
+  // A card that repeats a saved entry adds nothing, and one with nothing like it shows no saved entry.
+  await app.evaluate("await window.ide.call('e2e:suggest', 'Write the reports in Korean'); return 1;");
+  const second = "[...document.querySelectorAll('.dec.sug')].find((c) => c.querySelector('.q')?.textContent === 'Write the reports in Korean')";
+  await app.until(`!!${second}`, 'the second card');
+  assert.deepEqual(await app.evaluate(`const c = ${second}; return { cards: document.querySelectorAll('.dec.sug').length, near: !!c.querySelector('.sug-near') };`), { cards: 1, near: false });
+  await app.evaluate(`${second}.querySelector('[data-action="sug-save"]').click(); return 1;`);
+  await app.until(`!${second}`, 'the card answered');
+  assert.equal(fs.readFileSync(file, 'utf8').split(/\r?\n/).filter((l) => l.startsWith('- ')).length, 2);
+});

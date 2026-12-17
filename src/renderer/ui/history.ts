@@ -63,6 +63,7 @@ export function show(to: Screen, from: Screen) {
     ui.memText = '';
     ui.memDirty = false;
     ui.memLoaded = false;
+    ui.memTidy = null;
     if (to.memSel) void readMemFile(to.memSel);
   }
   setView(to.view);

@@ -4,7 +4,7 @@ import { query } from '@anthropic-ai/claude-agent-sdk';
 import { safeJson } from './advisor';
 import { accounts } from '../accounts';
 import { loadSettings, claudeHelperModel } from '../settings';
-import { memoryDigest, remember, searchMemory } from '../memory';
+import { memoryDigest, nearSaved, saveEntry, searchMemory } from '../memory';
 import { memoryDirFor, searchClaudeMemory } from '../claudeContext';
 import { store } from '../store';
 import { claudeExecutable } from '../runtime';
@@ -130,9 +130,10 @@ async function consider(src: Source) {
     const lesson = src.kind === 'lesson';
     // A lesson is a trait of the repository only, and the daily cap may have filled while the check ran.
     if (lesson && (picked.scope !== 'repo' || lessonsToday(store.data.memorySuggestions) >= LESSONS_PER_DAY)) return;
+    const near = nearSaved(picked.scope, picked.text, picked.scope === 'repo' ? repo : null);
     store.data.memorySuggestions = trimSuggestions([...store.data.memorySuggestions, {
       id: uid(), key: src.key, taskId: src.taskId, workerId: src.workerId, repo: picked.scope === 'repo' ? repo : null,
-      ...picked, source: sourceTag(src), status: 'pending', createdAt: nowIso(), ...(lesson ? { lesson: true } : {}),
+      ...picked, source: sourceTag(src), status: 'pending', createdAt: nowIso(), ...(lesson ? { lesson: true } : {}), ...(near ? { near } : {}),
     }]);
     store.changed();
   } catch (e) {
@@ -223,16 +224,21 @@ async function judge(src: Source, repo: string | null): Promise<Picked | null> {
   return null;
 }
 
-/** Save a card's fact (as edited, if text is given) with its source. Returns the memory file it went to. */
-export function saveSuggestion(id: string, text?: string) {
+/**
+ * Save a card's fact (as edited, if text is given) with its source; with `replace`, in place of the saved entry the
+ * card shows (`near`, T-0393), or added when that entry is gone meanwhile. Gives the memory file and what was saved
+ * (null when the file already said it).
+ */
+export function saveSuggestion(id: string, text?: string, replace = false): { file: string; saved: string | null } {
   const sg = store.data.memorySuggestions.find((x) => x.id === id && x.status === 'pending');
   if (!sg) throw new Error(t('err.noItem'));
   sg.text = oneLine(text?.trim() || sg.text, 400);
   sg.status = 'saved';
-  const file = remember(sg.scope, sg.text, sg.repo, sg.source);
+  let r = saveEntry(sg.scope, sg.text, sg.repo, { source: sg.source, replaces: replace && sg.near ? sg.near : undefined });
+  if (r.miss) r = saveEntry(sg.scope, sg.text, sg.repo, { source: sg.source });
   store.event(t('ev.remembered', { text: oneLine(sg.text, 120) }), { k: 'memory', title: oneLine(sg.text, 120) });
   store.changed();
-  return file;
+  return { file: r.file, saved: r.kept ? null : sg.text };
 }
 
 export function dismissSuggestion(id: string) {

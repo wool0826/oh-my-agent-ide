@@ -5,6 +5,8 @@ import { dispatcher, createTask, assignedEvent } from '../agents/dispatcher';
 import { t } from '../i18n';
 import { nowIso, uid } from '../util';
 import { cleanMemo } from '../../shared/memos';
+import { inDigest } from '../../shared/memoryBudget';
+import { proposeFileTidy } from '../memoryTidy';
 import { PAGE } from '../../shared/paging';
 import { pickLessons, repoLessons, skillMd, skillName, skillPrPrompt } from '../../shared/skillPr';
 
@@ -12,7 +14,10 @@ import { pickLessons, repoLessons, skillMd, skillName, skillPrPrompt } from '../
 export function registerMemoryIpc() {
   handle('memory:list', () => listMemory());
   handle('memory:read', (p: string) => readMemory(p));
-  handle('memory:write', (p: string, c: string) => { writeMemory(p, c); dispatcher.refreshContext(); });
+  // Only the files in the Dispatcher's digest change its system prompt (T-0393).
+  handle('memory:write', (p: string, c: string) => { writeMemory(p, c); if (inDigest(p)) dispatcher.refreshContext(); });
+  // Tidy on the Memory view (T-0393): a shorter preferences or repository note file, put in the editor to save or undo.
+  handle('memory:tidy', (p: string) => proposeFileTidy(p));
   // Memos. A change to what is shared reaches the Dispatcher with its next message.
   handle('memo:add', (text: string) => {
     const clean = cleanMemo(text);

@@ -45,7 +45,7 @@ import type { Mention } from '../shared/types';
 import type { SideSec } from '../shared/sideRail';
 import { drawComposerChips, dropMentionChip, mentionKeys, mentionsChanged, mentionsSent, mentionTyped, openMentionChips, withMentions } from './ui/mentions';
 import { go, navKey, navStep, readMemFile, screen, show } from './ui/history';
-import { loadMemory, renderMemory, renderMemSync, searchMem } from './ui/memory';
+import { loadMemory, renderMemory, renderMemSync, searchMem, tidyMemFile, undoTidy } from './ui/memory';
 import { closeFind, findOpen, stepFind } from './ui/find';
 import { closePalette, cmdk, findSeed, jumpToChat, openPalette, paletteKeys, renderPalette, runPalette } from './ui/palette';
 import { addRepo, jira, loadJira, loadPreflight, refreshRepoSkills, renderRepos, setJira, setRepoSkill, syncPorts } from './ui/repos';
@@ -1075,6 +1075,7 @@ export async function act(el: HTMLElement, e: Event) {
     case 'sug-edit': ui.sugEdit = id; renderChatInspector(); document.querySelector<HTMLTextAreaElement>(`[data-keep="sug-${id}"]`)?.focus(); break;
     case 'sug-cancel': ui.sugEdit = null; renderChatInspector(); break;
     case 'sug-save': await saveSug(id); break;
+    case 'sug-replace': await saveSug(id, true); break;
     case 'sug-dismiss': await call('suggest:dismiss', id); break;
     case 'aa-send': {
       const inp = document.querySelector<HTMLTextAreaElement>(`[data-keep="aa-${id}"]`);
@@ -1170,12 +1171,14 @@ export async function act(el: HTMLElement, e: Event) {
     // Edits not saved yet are kept: the file is not read over them.
     case 'mem-select': if (ui.memSel !== id) go({ memSel: id }); else if (!ui.memDirty) void readMemFile(id); break;
     case 'mem-sync': await call('memory:sync'); break;
+    case 'mem-tidy': await tidyMemFile(); break;
+    case 'mem-untidy': undoTidy(); break;
     case 'mem-save': {
       if (!ui.memSel) return;
       const saved = ui.memText = $<HTMLTextAreaElement>('#mem-edit').value;
       await call('memory:write', ui.memSel, saved);
       // What was typed while it was being written stays an edit.
-      if (ui.memText === saved) ui.memDirty = false;
+      if (ui.memText === saved) { ui.memDirty = false; ui.memTidy = null; }
       toast(t('toast.memSaved'));
       void loadMemory();
       break;

@@ -11,6 +11,7 @@ import { alreadySaved, cleanDecisionFile } from '../shared/decisionMemory';
 import { TASK_HITS_MAX, botDigest, dispatcherDigest, memoryBudget, rankHits, workerDigest } from '../shared/memoryBudget';
 import { archivedBotMemoryFile, botMemoryFile } from '../shared/bots';
 import { memoryPathOk } from '../shared/memoryPath';
+import { nearEntry, removeEntry, replaceEntry, sameEntry, withdrawnLines, type Miss } from '../shared/memoryEdit';
 import type { MemoryFile, MemoryHit, MemoryHits, MemorySync } from '../shared/types';
 
 /**
@@ -102,7 +103,16 @@ function fileFor(scope: string, repo?: string | null) {
  * source: where the fact came from (task, Worker, decision ids), kept after the date. For scope 'bot', `repo` is the
  * bot's name and the fact goes to its own file (shared/bots.ts botMemoryFile).
  */
-export function remember(scope: 'preference' | 'repo' | 'decision' | 'task' | 'note' | 'bot', text: string, repo?: string | null, source?: string) {
+export function remember(scope: MemScope, text: string, repo?: string | null, source?: string) {
+  return saveEntry(scope, text, repo, { source }).file;
+}
+
+export type MemScope = 'preference' | 'repo' | 'decision' | 'task' | 'note' | 'bot';
+/** Scopes whose entries stand as rules: a save that repeats one is not added, and one can be replaced or taken out. */
+const RULES: MemScope[] = ['preference', 'repo', 'bot', 'note'];
+const relOf = (f: string) => path.relative(root(), f).replace(/\\/g, '/');
+
+function fileOf(scope: MemScope, repo?: string | null) {
   const f = fileFor(scope, repo);
   ensureDir(path.dirname(f));
   if (!fs.existsSync(f)) {
@@ -113,12 +123,60 @@ export function remember(scope: 'preference' | 'repo' | 'decision' | 'task' | 'n
       : t('mem.notesTitle');
     fs.writeFileSync(f, `# ${title}\n\n`, 'utf8');
   }
+  return f;
+}
+
+export interface Saved {
+  file: string;
+  /** Nothing was added: this saved entry already says it. */
+  kept?: string;
+  /** The saved entry the new one took the place of. */
+  replaced?: string;
+  /** `replaces` named no entry, or several: nothing was saved. */
+  miss?: Miss;
+}
+
+/**
+ * Save an entry (T-0393). An entry of a rule scope that repeats a saved one is not added (`kept`); with `replaces`
+ * (a quote of a saved entry), the new entry takes that one's place, and nothing is saved when the quote names none.
+ */
+export function saveEntry(scope: MemScope, text: string, repo?: string | null, opts: { source?: string; replaces?: string } = {}): Saved {
+  const f = fileOf(scope, repo);
+  const file = relOf(f);
+  const before = fs.readFileSync(f, 'utf8');
   // A decision already saved, on any day, is not saved again.
-  if (scope === 'decision' && alreadySaved(fs.readFileSync(f, 'utf8'), text)) return path.relative(root(), f).replace(/\\/g, '/');
-  const body = text.trim().replace(/\n/g, '\n  ');
-  fs.appendFileSync(f, `- ${body} _(${today()}${source ? `, source: ${source}` : ''})_\n`, 'utf8');
+  if (scope === 'decision' && alreadySaved(before, text)) return { file };
+  const entry = `- ${text.trim().replace(/\n/g, '\n  ')} _(${today()}${opts.source ? `, source: ${opts.source}` : ''})_`;
+  if (RULES.includes(scope) && opts.replaces?.trim()) {
+    const r = replaceEntry(before, opts.replaces, entry);
+    if ('miss' in r) return { file, miss: r.miss };
+    fs.writeFileSync(f, r.text, 'utf8');
+    commitSoon(`${scope} replaced: ${text.slice(0, 60)}`);
+    return { file, replaced: r.replaced };
+  }
+  // A bot's file holds records of its runs too: only the same text is a repeat there.
+  const kept = RULES.includes(scope) ? sameEntry(before, text, scope === 'bot') : null;
+  if (kept) return { file, kept };
+  fs.appendFileSync(f, `${before.length && !before.endsWith('\n') ? '\n' : ''}${entry}\n`, 'utf8');
   commitSoon(`${scope}: ${text.slice(0, 60)}`);
-  return path.relative(root(), f).replace(/\\/g, '/');
+  return { file };
+}
+
+/** Take the entry a quote names out of a rule scope's file (T-0393): a withdrawn rule, an ended instruction, a repeat. */
+export function forgetEntry(scope: MemScope, quote: string, repo?: string | null): { file: string; removed: string } | { file: string; miss: Miss } {
+  const f = fileFor(scope, repo);
+  const file = relOf(f);
+  if (!RULES.includes(scope) || !fs.existsSync(f)) return { file, miss: 'none' };
+  const r = removeEntry(fs.readFileSync(f, 'utf8'), quote);
+  if ('miss' in r) return { file, miss: r.miss };
+  fs.writeFileSync(f, r.text, 'utf8');
+  commitSoon(`${scope} forgotten: ${r.removed.replace(/^- /, '').slice(0, 60)}`);
+  return { file, removed: r.removed };
+}
+
+/** The saved entry a "Remember this?" card would replace: the most alike in its file that is not a repeat (T-0393). */
+export function nearSaved(scope: 'preference' | 'repo', text: string, repo?: string | null): string | null {
+  return nearEntry(readOr(fileFor(scope, repo)), text);
 }
 
 /**
@@ -280,11 +338,16 @@ function scoredHits(query: string): MemoryHit[] {
   const hits: MemoryHit[] = [];
   for (const p of walk(root())) {
     const rel = path.relative(root(), p).replace(/\\/g, '/');
-    fs.readFileSync(p, 'utf8').split('\n').forEach((line, i) => {
+    const text = fs.readFileSync(p, 'utf8');
+    // Task summaries and decisions are records, not rules: only notes and preferences hold withdrawals.
+    const gone = /^(?:tasks|decisions)\//.test(rel) ? null : withdrawnLines(text);
+    text.split('\n').forEach((line, i) => {
       const l = line.toLowerCase();
       let score = 0;
       for (const x of ts) if (l.includes(x)) score += x.length >= 4 ? 2 : 1;
-      if (score > 0 && line.trim().length > 2) hits.push({ path: rel, line: i + 1, text: line.trim(), score: score + (rel === 'preferences.md' ? 1 : 0) });
+      if (score > 0 && line.trim().length > 2) {
+        hits.push({ path: rel, line: i + 1, text: line.trim(), score: score + (rel === 'preferences.md' ? 1 : 0), ...(gone?.has(i + 1) ? { withdrawn: true } : {}) });
+      }
     });
   }
   return hits;
