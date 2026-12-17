@@ -90,8 +90,7 @@ flow('the mascot plays its frames, and none with reduced motion or at Still', { 
   await app.until(`(${anims}) === 0 && document.querySelector('${MSC}')?.getBoundingClientRect().height === 48`, 'no animation with reduced motion');
 });
 
-flow('Settings import a pack, say why one is refused, switch to it and remove it', {}, async (app) => {
-  await app.evaluate("await window.ide.call('settings:save', { mascot: true }); return 1;");
+flow('Settings import a pack, say why one is refused, switch to it and remove it', { settings: { mascot: true } }, async (app) => {
   await app.click('.side-foot [data-action="open-settings"]');
   await app.until("!!document.getElementById('set-lang')", 'Settings open');
   await app.evaluate("const b = document.createElement('button'); b.dataset.action = 'open-settings'; b.dataset.v = 'display'; document.body.append(b); b.click(); b.remove(); return 1;");
@@ -126,4 +125,60 @@ flow('at 900 px the mascot keeps to the sidebar or leaves, and nothing scrolls s
   await app.size(900, 700);
   await app.until(`const m = document.querySelector('${MSC}'); if (!m) return false; if (m.classList.contains('out')) return true; const r = m.getBoundingClientRect(), p = document.querySelector('.side-panel').getBoundingClientRect(); return r.right <= p.right && r.left >= p.left;`, 'the mascot in the sidebar or out');
   assert.equal(await app.evaluate('document.documentElement.scrollWidth <= innerWidth && document.querySelector("#win").scrollWidth <= document.querySelector("#win").clientWidth'), true);
+});
+
+flow('with roaming on and the sidebar folded it stands above the composer, covering no message, and the bubble hides it', { settings: { mascot: true, mascotRoam: true } }, async (app) => {
+  await app.until(shown, 'the mascot shown');
+  await app.click('[data-action="side-toggle"]');
+  await app.until(`${shown} && document.querySelector('${MSC}').classList.contains('on-band')`, 'the mascot on the chat band');
+  const r = await app.evaluate(`const m = document.querySelector('${MSC}').getBoundingClientRect(), f = document.getElementById('chat-form').getBoundingClientRect(), t = document.getElementById('chat-thread').getBoundingClientRect();
+    const over = [...document.getElementById('chat-thread').children].filter((c) => !c.classList.contains('jump')).flatMap((c) => c.classList.contains('empty-view') ? [...c.children] : [c]).some((c) => { const b = c.getBoundingClientRect(); return b.width && b.height && b.left < m.right && b.right > m.left && b.top < m.bottom && b.bottom > m.top; });
+    const i = document.getElementById('chat-input').getBoundingClientRect();
+    return { above: m.bottom <= f.top + 1, inChat: m.left >= t.left && m.right <= t.right, over, input: !!document.elementFromPoint(i.left + i.width / 2, i.top + i.height / 2)?.closest('#msc-layer') };`);
+  assert.deepEqual(r, { above: true, inChat: true, over: false, input: false });
+  // Typing below it: see-through and click-through.
+  await app.evaluate("document.getElementById('chat-input').focus(); document.getElementById('chat-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true })); return 1;");
+  await app.until(`document.querySelector('${MSC}').classList.contains('shy') && getComputedStyle(document.querySelector('${MSC}')).pointerEvents === 'none'`, 'the mascot shy while typing');
+  await app.until(`!document.querySelector('${MSC}').classList.contains('shy')`, 'the mascot back after typing');
+  // Another view: it has no band there, and no home with the sidebar folded.
+  await app.click('#views button[data-v="memory"]');
+  await app.until(`!${shown}`, 'the mascot out away from the chat');
+  await app.click('#views button[data-v="chat"]');
+  await app.until(shown, 'the mascot back over the chat');
+  // A click: the status bubble with the sidebar's counts; Hide turns it off.
+  await app.evaluate(`document.querySelector('${MSC}').click(); return 1;`);
+  await app.until("document.querySelectorAll('.menu.pop [role=option]').length === 6", 'the status bubble');
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('.menu.pop [role=option]')].map((o) => o.dataset.v);"), ['dec', 'run', 'queue', 'done', 'hide', 'settings']);
+  await app.click('.menu.pop [data-v="hide"]');
+  await app.until("document.querySelector('#msc-layer').children.length === 0", 'the mascot hidden');
+  assert.equal((await app.state()).settings.mascot, false);
+});
+
+flow('Settings turn roaming on and off', { settings: { mascot: true } }, async (app) => {
+  await app.click('.side-foot [data-action="open-settings"]');
+  await app.until("!!document.getElementById('set-lang')", 'Settings open');
+  await app.evaluate("const b = document.createElement('button'); b.dataset.action = 'open-settings'; b.dataset.v = 'display'; document.body.append(b); b.click(); b.remove(); return 1;");
+  await app.until("!!document.getElementById('set-mroam')", 'the roam switch');
+  assert.equal(await app.evaluate("document.getElementById('set-mroam').checked"), false);
+  await app.evaluate("document.getElementById('set-mroam').click(); return 1;");
+  await app.until("const s = document.getElementById('set-mroam'); return s.checked;", 'the switch on');
+  await app.until("return (await window.ide.call('state')).settings.mascotRoam === true;", 'roaming saved');
+});
+
+flow('a visit takes it from its home to the chat and back; it leaves while the thread scrolls and goes see-through when the pointer reaches past it', { settings: { mascot: true, mascotRoam: true } }, async (app) => {
+  const at = (where) => `${shown} && document.querySelector('${MSC}').classList.contains('on-band') === ${where === 'band'}`;
+  await app.until(at('home'), 'the mascot at home');
+  await app.evaluate("dispatchEvent(new CustomEvent('oma-mascot-visit', { detail: true })); return 1;");
+  await app.until(at('band'), 'the mascot on the chat band');
+  // The thread scrolling: out, and back once it stops.
+  await app.evaluate("const t = document.getElementById('chat-thread'); const x = document.createElement('div'); x.id = 'e2e-long'; x.style.cssText = 'height:3000px;width:4px;flex:none'; t.prepend(x); t.scrollTop = 0; t.dispatchEvent(new Event('scroll')); return 1;");
+  await app.until(`!${shown}`, 'the mascot out while the thread scrolls');
+  await app.until(shown, 'the mascot back after the scrolling');
+  // The pointer near it over something clickable under it.
+  await app.evaluate(`const m = document.querySelector('${MSC}').getBoundingClientRect(); const b = document.createElement('button'); b.id = 'e2e-under'; b.style.cssText = 'position:fixed;left:' + m.left + 'px;top:' + m.top + 'px;width:' + m.width + 'px;height:' + m.height + 'px'; document.body.append(b);
+    dispatchEvent(new PointerEvent('pointermove', { clientX: m.left + 2, clientY: m.top + 2 })); return 1;`);
+  await app.until(`document.querySelector('${MSC}').classList.contains('shy')`, 'the mascot see-through over a button');
+  await app.evaluate("document.getElementById('e2e-under').remove(); return 1;");
+  await app.evaluate("dispatchEvent(new CustomEvent('oma-mascot-visit', { detail: false })); return 1;");
+  await app.until(at('home'), 'the mascot home again');
 });

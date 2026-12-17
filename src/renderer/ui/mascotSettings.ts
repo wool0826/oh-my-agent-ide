@@ -29,6 +29,7 @@ export function mascotGroups(row: Row, grp: Grp, sw: (id: string, on: boolean) =
   const main = grp(`
       ${row(t('mascot.on'), 'set-msc', sw('set-msc', st.mascot))}
       ${row(t('mascot.pack'), 'set-mpack', `<span class="dd"><input type="hidden" id="set-mpack" value="${esc(st.mascotPack)}">${ddTrigger(face, t('mascot.pack'), { attrs: ' data-dd="set-mpack" data-pick="mascot"' })}</span>`)}
+      ${row(t('mascot.roam'), 'set-mroam', sw('set-mroam', st.mascotRoam))}
       ${row(t('mascot.size'), 'set-msize', seg('set-msize', st.mascotSize, (Object.keys(MASCOT_SIZES) as (keyof typeof MASCOT_SIZES)[]).map((x) => ({ value: x, label: x.toUpperCase() })), t('mascot.size')))}
       ${row(t('mascot.motion'), 'set-mmotion', seg('set-mmotion', st.mascotMotion, (['full', 'calm', 'still'] as const).map((x) => ({ value: x, label: t(`mascot.motion.${x}`) })), t('mascot.motion')))}`);
   const rows = (packs ?? []).map((p) => {
@@ -53,6 +54,7 @@ export function readMascotForm() {
   return cleanMascotSettings({
     mascot: (document.getElementById('set-msc') as HTMLInputElement | null)?.checked ?? S?.settings.mascot,
     mascotPack: v('set-mpack') ?? S?.settings.mascotPack,
+    mascotRoam: (document.getElementById('set-mroam') as HTMLInputElement | null)?.checked ?? S?.settings.mascotRoam,
     mascotSize: v('set-msize') ?? S?.settings.mascotSize,
     mascotMotion: v('set-mmotion') ?? S?.settings.mascotMotion,
   });

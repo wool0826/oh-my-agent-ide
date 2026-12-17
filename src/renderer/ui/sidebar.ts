@@ -197,6 +197,7 @@ export function renderSidebar() {
   const firstTask = first ? workerTask(first) : null;
   if (first && firstTask) cards.set('rail:run', runCardHtml(runCard(firstTask, first, lastFailed(first, firstTask) ? plainStatus(first.statusText || firstTask.summary) : '')));
   const counts: Record<SideSec, number> = { bots: (s.bots ?? []).length, dec: pending.length, run: running.length, pr: prs.length, queue: queued.length, err: failed.length, done: doneToday, arch: archived };
+  Object.assign(sideCounts, counts);
   // Forget the plans of tasks that are gone.
   for (const id of seen.keys()) if (!s.tasks.some((x) => x.id === id)) seen.delete(id);
   const blink = Date.now() < blinkUntil ? ' blink' : '';
@@ -253,10 +254,14 @@ function markRail() {
   }
 }
 
+/** The rail's counts as last drawn (the mascot's status bubble shows the same numbers). */
+export const sideCounts: Partial<Record<SideSec, number>> = {};
+
 /**
  * A rail button: opens the panel when it is put away, and scrolls it to the button's section. The button of the
  * section marked on an open panel puts the panel away again (T-0256).
  */
+
 export function jumpTo(sec: SideSec, fold = true) {
   const box = $('#side');
   // A section not shown, so a dimmed button (T-0388): nothing to open or scroll to.

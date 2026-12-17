@@ -129,6 +129,7 @@ export const DEFAULTS: SettingsView = {
   customThemes: [],
   mascot: false,
   mascotPack: BUILTIN_PACK,
+  mascotRoam: false,
   mascotSize: 'm',
   mascotMotion: 'full',
   claudeRules: true,

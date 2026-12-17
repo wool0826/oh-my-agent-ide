@@ -207,7 +207,7 @@ test('mascot: pack URLs round-trip and never leave the pack', () => {
 });
 
 test('mascot: stored settings keep only values they can take', () => {
-  assert.deepEqual(cleanMascotSettings({}), { mascot: false, mascotPack: 'placeholder', mascotSize: 'm', mascotMotion: 'full' });
-  assert.deepEqual(cleanMascotSettings({ mascot: true, mascotPack: 'moss', mascotSize: 'l', mascotMotion: 'still' }), { mascot: true, mascotPack: 'moss', mascotSize: 'l', mascotMotion: 'still' });
-  assert.deepEqual(cleanMascotSettings({ mascot: 'yes', mascotPack: '../x', mascotSize: 'xl', mascotMotion: 3 }), { mascot: false, mascotPack: 'placeholder', mascotSize: 'm', mascotMotion: 'full' });
+  assert.deepEqual(cleanMascotSettings({}), { mascot: false, mascotPack: 'placeholder', mascotRoam: false, mascotSize: 'm', mascotMotion: 'full' });
+  assert.deepEqual(cleanMascotSettings({ mascot: true, mascotPack: 'moss', mascotRoam: true, mascotSize: 'l', mascotMotion: 'still' }), { mascot: true, mascotPack: 'moss', mascotRoam: true, mascotSize: 'l', mascotMotion: 'still' });
+  assert.deepEqual(cleanMascotSettings({ mascot: 'yes', mascotPack: '../x', mascotRoam: 1, mascotSize: 'xl', mascotMotion: 3 }), { mascot: false, mascotPack: 'placeholder', mascotRoam: false, mascotSize: 'm', mascotMotion: 'full' });
 });

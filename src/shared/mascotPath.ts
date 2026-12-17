@@ -42,18 +42,23 @@ export function freeSpans(band: Span, blocks: Span[], size: number): Span[] {
 }
 
 /**
- * The roam floor over the chat: the band is the chat's width less 8 px a side, the mascot's height above `floorY` (the
- * composer's top, or the decision tray's). It walks only in the widest free gap; null when there is none.
+ * The roam floor over the chat: the band is the chat's width less 8 px a side, and the mascot's box (`size` tall, of
+ * which `below` is under its feet) ends 4 px above `composerTop` (the composer's top, or the decision tray's). It walks
+ * only in the widest gap the blocks leave in that box's rows; null when there is none.
  */
-export function roamFloor(chat: Span, floorY: number, blocks: { left: number; right: number; top: number; bottom: number }[], size: number): Floor | null {
+export function roamFloor(chat: Span, composerTop: number, blocks: { left: number; right: number; top: number; bottom: number }[], size: number, below = 0): Floor | null {
   const band = { left: chat.left + PAD, right: chat.right - PAD };
-  const top = floorY - size;
-  const hit = blocks.filter((b) => b.bottom > top && b.top < floorY);
+  const y = composerTop - 4 - below;
+  const top = composerTop - 4 - size, bottom = composerTop - 4;
+  const hit = blocks.filter((b) => b.bottom > top && b.top < bottom);
   const spans = freeSpans(band, hit, size);
   if (!spans.length) return null;
   const best = spans.reduce((a, b) => (width(b) > width(a) ? b : a));
-  return centres(best, size, floorY);
+  return centres(best, size, y);
 }
+
+/** Over the chat on a visit, or whenever it has no home in the sidebar (folded, too short), with roaming on. */
+export const wantsBand = (roam: boolean, visiting: boolean, hasHome: boolean) => roam && (visiting || !hasHome);
 
 /** `x` kept on the floor. */
 export const clampX = (f: Span, x: number) => Math.min(f.right, Math.max(f.left, x));

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clampX, freeSpans, homeFloor, roamFloor, roamVisit, walkMs, wander } from '../src/shared/mascotPath';
+import { clampX, freeSpans, homeFloor, roamFloor, roamVisit, walkMs, wander, wantsBand } from '../src/shared/mascotPath';
 
 test('mascotPath: free gaps skip blocks with 8 px to spare', () => {
   assert.deepEqual(freeSpans({ left: 0, right: 400 }, [{ left: 100, right: 150 }], 64), [{ left: 0, right: 92 }, { left: 158, right: 400 }]);
@@ -27,8 +27,23 @@ test('mascotPath: roaming takes the widest free gap above the floor and ignores 
     { left: 320, right: 600, top: 500, bottom: 560 },
     { left: 320, right: 880, top: 100, bottom: 300 },
   ];
-  assert.deepEqual(roamFloor(chat, 580, blocks, 64), { left: 640, right: 860, y: 580 });
+  assert.deepEqual(roamFloor(chat, 580, blocks, 64), { left: 640, right: 860, y: 576 });
   assert.equal(roamFloor(chat, 580, [{ left: 300, right: 900, top: 520, bottom: 600 }], 64), null);
+});
+
+test('mascotPath: the box under the feet stays clear of the composer and of what sits just above it', () => {
+  const chat = { left: 300, right: 900 };
+  // Feet 6 px above the box's bottom: the floor rises by those 6 px.
+  assert.equal(roamFloor(chat, 580, [], 64, 6)?.y, 570);
+  // A block in the last 4 px rows above the composer still counts.
+  assert.equal(roamFloor(chat, 580, [{ left: 300, right: 900, top: 572, bottom: 575 }], 64, 6), null);
+});
+
+test('mascotPath: the band is wanted on a visit or with no home, and only with roaming on', () => {
+  assert.equal(wantsBand(false, true, false), false);
+  assert.equal(wantsBand(true, false, true), false);
+  assert.equal(wantsBand(true, true, true), true);
+  assert.equal(wantsBand(true, false, false), true);
 });
 
 test('mascotPath: a stroll pauses 6–20 s and goes at least a third of the way', () => {

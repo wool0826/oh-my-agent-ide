@@ -386,10 +386,11 @@ export function mascotEvents(prev: Pick<AppState, 'tasks'> | null, next: Pick<Ap
 }
 
 /** The stored mascot settings, each one put back to its default when it is not a value it can take. */
-export function cleanMascotSettings(s: Partial<Record<'mascot' | 'mascotPack' | 'mascotSize' | 'mascotMotion', unknown>>) {
+export function cleanMascotSettings(s: Partial<Record<'mascot' | 'mascotPack' | 'mascotRoam' | 'mascotSize' | 'mascotMotion', unknown>>) {
   return {
     mascot: s.mascot === true,
     mascotPack: typeof s.mascotPack === 'string' && ID.test(s.mascotPack) ? s.mascotPack : BUILTIN_PACK,
+    mascotRoam: s.mascotRoam === true,
     mascotSize: (['s', 'm', 'l'] as const).find((x) => x === s.mascotSize) ?? 'm',
     mascotMotion: (['full', 'calm', 'still'] as const).find((x) => x === s.mascotMotion) ?? 'full',
   };
