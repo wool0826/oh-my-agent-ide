@@ -134,6 +134,18 @@ flow('the Monitor view shows the figures, the chart and the groups, opens a grou
   await app.until("document.querySelector('#mon-main [data-r=\"mon-cpu-s\"] .l').getAttribute('d') !== window.__d", 'the next reading drawn');
   assert.equal(await app.evaluate("return document.activeElement === window.__btn && window.__btn.isConnected && document.querySelectorAll('#mon-main tbody[data-id=\"W-01\"] tr.mk').length === 2;"), true);
 
+  // T-0414: room around the table's rows: the card, the header and a group's row, and its processes a nested, tighter row
+  // whose names start under the group's name; at both usual sizes nothing scrolls sideways.
+  for (const [w, h] of [[1280, 800], [1440, 900]]) {
+    await app.size(w, h);
+    await app.until(`document.getElementById('win').clientWidth === ${w}`, `the window at ${w}`);
+    assert.deepEqual(await app.evaluate(`const pad = (s) => { const c = getComputedStyle(document.querySelector('#mon-main ' + s)); return [c.paddingTop, c.paddingRight, c.paddingBottom, c.paddingLeft].join(' '); };
+      const x = (s) => Math.round(document.querySelector('#mon-main ' + s).getBoundingClientRect().left), t = document.querySelector('#mon-main .mtbl');
+      return [pad('.mtbl'), pad('.mtbl th:nth-child(2)'), pad('tr.mg td:nth-child(2)'), pad('tr.mk td:nth-child(2)'), x('tr.mk .kn') + parseFloat(getComputedStyle(document.querySelector('#mon-main tr.mk .kn')).paddingLeft) === x('tr.mg .rn'), t.scrollWidth > t.clientWidth, document.documentElement.scrollWidth > innerWidth];`),
+      ['8px 12px 8px 12px', '8px 10px 8px 10px', '8px 10px 8px 10px', '4px 10px 4px 10px', true, false, false], `the table's room at ${w}`);
+    assert.ok(await app.evaluate("return document.querySelector('#mon-main tr.mk').getBoundingClientRect().height <= 24;"), `a process row stays compact at ${w}`);
+  }
+
   // Range and metric: the memory chart's axis is in GB and the computer's line is gone.
   await app.click('#mon-main [data-action="res-range"][data-v="1h"]');
   await app.until("document.querySelector('#mon-main [data-action=\"res-range\"][data-v=\"1h\"]').getAttribute('aria-checked') === 'true'", 'the hour picked');

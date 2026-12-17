@@ -2865,10 +2865,11 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .lg i.c2 { background: var(--c2); } .stk .ly.c2 { fill: var(--c2); } .spk.c2 .l { stroke: var(--c2); } .spk.c2 .a { fill: var(--c2); }
 .lg i.c3 { background: var(--c3); } .stk .ly.c3 { fill: var(--c3); } .spk.c3 .l { stroke: var(--c3); } .spk.c3 .a { fill: var(--c3); }
 .lg i.c4 { background: var(--c4); } .stk .ly.c4 { fill: var(--c4); } .spk.c4 .l { stroke: var(--c4); } .spk.c4 .a { fill: var(--c4); }
-.mtbl { padding: var(--space-4) var(--space-8); overflow-x: auto; }
+/* Cell padding on two properties (T-0414): a group's own processes are a nested row, as tight as the sidebar's (.sub .row). */
+.mtbl { --cell-y: var(--space-8); --cell-x: var(--space-10); padding: var(--space-8) var(--space-12); overflow-x: auto; }
 .mtbl table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.mtbl th { text-align: left; font-size: var(--fs-caption2); font-weight: 500; color: var(--text-tertiary); padding: var(--space-6) var(--space-8); border-bottom: .5px solid var(--border-subtle); white-space: nowrap; }
-.mtbl td { padding: var(--space-6) var(--space-8); font-size: var(--fs-caption); vertical-align: middle; white-space: nowrap; }
+.mtbl th { text-align: left; font-size: var(--fs-caption2); font-weight: 500; color: var(--text-tertiary); padding: var(--cell-y) var(--cell-x); border-bottom: .5px solid var(--border-subtle); white-space: nowrap; }
+.mtbl td { padding: var(--cell-y) var(--cell-x); font-size: var(--fs-caption); vertical-align: middle; white-space: nowrap; }
 .mtbl tbody + tbody tr.mg td { border-top: .5px solid var(--border-subtle); }
 .mtbl .num { text-align: right; }
 .mtbl td:first-child, .mtbl th:first-child { width: 1px; padding-right: 0; }
@@ -2877,7 +2878,8 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .mtbl .rn b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mtbl .mtrend { width: 120px; }
 .mtbl td.mtrend .spk { width: 120px; height: var(--control-sm); }
-.mtbl tr.mk td { color: var(--text-secondary); font-size: var(--fs-caption2); padding-top: var(--space-2); padding-bottom: var(--space-2); }
+.mtbl tr.mk { --cell-y: var(--space-4); }
+.mtbl tr.mk td { color: var(--text-secondary); font-size: var(--fs-caption2); }
 .mtbl tr.mk .kn { padding-left: calc(var(--icon-md) + var(--space-8)); }
 .mexp .sym { transition: rotate var(--dur-fast) var(--ease-standard); }
 .mexp.on .sym { rotate: 90deg; }
