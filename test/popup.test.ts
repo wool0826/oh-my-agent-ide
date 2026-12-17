@@ -32,6 +32,8 @@ test('popup: a menu header is a quiet label over its value', () => {
 
 test('popup: a dialog header names its title and keeps the tools and the close button at the far end', () => {
   assert.equal(dlgHeadHtml({ id: 't', title: 'Remove "A"?', lead: '<i></i>' }), '<header class="pp-hd"><i></i><h2 id="t">Remove &quot;A&quot;?</h2></header>');
+  // A dialog with a header of its own look (the shot viewer, C19) adds a class and keeps the parts.
+  assert.equal(dlgHeadHtml({ id: 't', title: 'a.png', cls: 'shot-bar' }), '<header class="pp-hd shot-bar"><h2 id="t">a.png</h2></header>');
   assert.equal(dlgHeadHtml({ id: 't', title: 'shot.png', meta: '2 / 3', tools: '<a></a>', close: '<b></b>', mono: true }),
     '<header class="pp-hd"><h2 id="t" class="mono">shot.png</h2><small>2 / 3</small><span class="gap"></span><a></a><b></b></header>');
 });

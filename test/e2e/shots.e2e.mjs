@@ -56,7 +56,7 @@ flow('a report\'s screenshots show as before/after thumbnails that open at full 
   await app.evaluate(`document.querySelector('${AFTER}').focus()`);
   await app.click(AFTER);
   await app.until(`!!document.querySelector('${DLG}') && document.querySelector('${DLG} .shot-img img').complete`, 'the after shot opened');
-  const full = await app.evaluate(`const i = document.querySelector('${DLG} .shot-img img'); return { title: document.querySelector('#shot-t').textContent, w: i.naturalWidth, src: decodeURIComponent(i.src), pressed: [...document.querySelectorAll('${DLG} [aria-pressed="true"]')].map((b) => b.textContent || b.getAttribute('aria-label')) };`);
+  const full = await app.evaluate(`const i = document.querySelector('${DLG} .shot-img img'); return { title: document.querySelector('#shot-t').textContent, w: i.naturalWidth, src: decodeURIComponent(i.src), pressed: [...document.querySelectorAll('${DLG} :is([aria-pressed="true"], [aria-checked="true"])')].map((b) => b.textContent || b.getAttribute('aria-label')) };`);
   // The width a PNG file gives in its header.
   const width = fs.readFileSync(after).readUInt32BE(16);
   assert.equal(full.title, 'After · card');
@@ -124,7 +124,7 @@ flow('a result card shows one before/after pair of its screenshots, with switche
   // One pair, wide and light first; the other six behind the switches, counted.
   assert.deepEqual(await app.evaluate(shown(CARD)), ['before-inbox-wide-light.png', 'after-inbox-wide-light.png']);
   assert.deepEqual(await app.evaluate(`[...document.querySelectorAll('${CARD} .shot-h')].map((h) => h.innerText)`), ['Before', 'After']);
-  assert.deepEqual(await app.evaluate(`[...document.querySelectorAll('${CARD} .shot-row .seg')].map((g) => g.getAttribute('aria-label') + ':' + [...g.querySelectorAll('button')].map((b) => b.innerText + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')).join('|'))`), ['Width:Wide*|Narrow', 'Theme:Light*|Dark']);
+  assert.deepEqual(await app.evaluate(`[...document.querySelectorAll('${CARD} .shot-row .seg')].map((g) => g.getAttribute('aria-label') + ':' + [...g.querySelectorAll('button')].map((b) => b.innerText + (b.getAttribute('aria-checked') === 'true' ? '*' : '')).join('|'))`), ['Width:Wide*|Narrow', 'Theme:Light*|Dark']);
   assert.deepEqual(await app.evaluate(`const n = document.querySelector('${CARD} .shot-n'); return [n.innerText.trim(), n.dataset.tip];`), ['8', '8 images']);
   // The two thumbnails side by side, each half of the row.
   assert.equal(await app.evaluate(`const [a, b] = [...document.querySelectorAll('${CARD} .shot')].map((x) => x.getBoundingClientRect()); return Math.abs(a.top - b.top) < 1 && Math.abs(a.width - b.width) < 1 && a.width > 150;`), true);

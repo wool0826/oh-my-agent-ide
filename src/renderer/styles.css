@@ -1205,10 +1205,12 @@ body.swipe-drag, body.swipe-drag * { user-select: none; -webkit-user-select: non
 .lab { font-size: var(--fs-caption2); color: var(--text-secondary); }
 .fixed { font-size: var(--fs-caption); color: var(--success-text); font-weight: 600; }
 
-.allclear { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: var(--space-6); padding: var(--space-24) var(--space-12); color: var(--text-secondary); }
-.allclear svg.big { width: var(--icon-hero); height: var(--icon-hero); color: var(--text-tertiary); margin-bottom: var(--space-8); }
-.allclear b { font-size: var(--fs-headline); font-weight: 600; color: var(--text-primary); }
-.allclear > span { font-size: var(--fs-caption); line-height: var(--lh-body); max-width: 21em; }
+/* The large empty state, one component (C12): .allclear in a panel, .empty-view across a view. A small one is a
+   caption line in the tertiary colour (.cpop-none, .cmdk-none, .snav-none, .bempty, .bh-none, .tm-empty). */
+:is(.allclear, .empty-view) { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: var(--space-6); padding: var(--space-24) var(--space-12); color: var(--text-secondary); }
+:is(.allclear svg.big, .empty-view > svg) { width: var(--icon-hero); height: var(--icon-hero); color: var(--text-tertiary); margin-bottom: var(--space-8); }
+:is(.allclear, .empty-view) > b { font-size: var(--fs-headline); font-weight: 600; color: var(--text-primary); }
+:is(.allclear, .empty-view) > span { font-size: var(--fs-caption); line-height: var(--lh-body); max-width: 26em; }
 .allclear .goto { margin-top: var(--space-12); font-size: var(--fs-caption); color: var(--text-link); background: var(--surface-raised); box-shadow: var(--rim); border: 0; padding: var(--space-4) var(--space-12); border-radius: var(--radius-full); cursor: pointer; display: flex; align-items: center; gap: var(--space-6); }
 .allclear .goto:hover { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-raised); }
 .allclear .goto .ic { --c: var(--accent); width: 14px; height: 14px; }
@@ -1319,10 +1321,6 @@ body.swipe-drag, body.swipe-drag * { user-select: none; -webkit-user-select: non
 .mini span { color: var(--text-secondary); font-size: var(--fs-caption); overflow-wrap: anywhere; }
 .memtext { padding: var(--space-10) var(--space-12); font-size: var(--fs-body); line-height: var(--lh-body); user-select: text; overflow-wrap: anywhere; }
 .ins-act { display: flex; gap: var(--space-6); justify-content: flex-end; flex-wrap: wrap; }
-.empty-view { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: var(--space-6); color: var(--text-secondary); padding: var(--space-24); }
-.empty-view svg { width: var(--icon-hero); height: var(--icon-hero); color: var(--text-tertiary); margin-bottom: var(--space-8); }
-.empty-view b { font-size: var(--fs-headline); color: var(--text-primary); }
-.empty-view span { font-size: var(--fs-caption); max-width: 26em; line-height: var(--lh-body); }
 /* The first run before an account (A1): numbered steps, each with its one button; the open one carries the ring. */
 .empty-view.setup { gap: var(--space-12); }
 .setup-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-8); width: min(380px, 100%); }
@@ -2453,7 +2451,7 @@ main.view.entering > :not(.composer):not(.wk-session), .wk-session.entering > :n
 .cmdk-it small { font-size: var(--fs-caption2); color: var(--text-tertiary); overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
 .cmdk-it .gap { flex: 1; }
 .cmdk-it[aria-selected="true"] { box-shadow: inset 0 0 0 2px var(--focus-ring); }
-.cmdk-none { padding: var(--space-24) var(--space-12); text-align: center; font-size: var(--fs-caption); color: var(--text-secondary); }
+.cmdk-none { padding: var(--space-24) var(--space-12); text-align: center; font-size: var(--fs-caption); color: var(--text-tertiary); }
 #cmdk.opening .dlg-back { animation: fade-in var(--dur-base) var(--ease-out); }
 #cmdk.opening .cmdk { animation: dlg-in var(--dur-base) var(--ease-out); }
 
@@ -2585,7 +2583,7 @@ a[data-action]:focus-visible { outline: var(--focus-outline); outline-offset: 1p
 /* A row whose switch is off: it stays where it is, dimmed, and its controls do not answer. */
 .srow.off > .lbl { opacity: .45; }
 .srow.off button { cursor: default; }
-.snav-none { margin: var(--space-12) var(--space-10); font-size: var(--fs-caption); color: var(--text-secondary); }
+.snav-none { margin: var(--space-12) var(--space-10); font-size: var(--fs-caption); color: var(--text-tertiary); }
 .skel.pre i { width: 40%; }
 .btn.has-issue::after { content: ""; position: absolute; right: 5px; top: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 2px var(--bg-canvas); }
 
@@ -2817,7 +2815,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .bcard:has(.bacts > :nth-child(3)) { --bacts-n: 3; }
 .bcard:has(.bacts > :nth-child(4)) { --bacts-n: 4; }
 .bcard:has(.bacts > *) .bmain > b::before { content: ''; float: right; width: calc(var(--bacts-n, 0) * (var(--control-sm) + var(--space-2))); height: calc(var(--space-4) + var(--control-sm) - var(--space-8)); }
-.bempty { padding: var(--space-12) var(--space-4); text-align: center; color: var(--text-tertiary); font-size: var(--fs-caption2); }
+.bempty { padding: var(--space-12) var(--space-4); text-align: center; color: var(--text-tertiary); font-size: var(--fs-caption); }
 .board-tabs { display: none; }
 @media (max-width: 900px) {
   .board-tabs { display: grid; flex: none; }
@@ -2963,7 +2961,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .bh-rows .row { cursor: pointer; }
 .bh-rows .row .t b { font-size: var(--fs-caption); }
 .bh-clock { flex: none; width: var(--icon-md); height: var(--icon-md); color: var(--text-tertiary); }
-.bh-none { padding: var(--space-6) var(--space-4); color: var(--text-tertiary); font-size: var(--fs-caption2); }
+.bh-none { padding: var(--space-6) var(--space-4); color: var(--text-tertiary); font-size: var(--fs-caption); }
 /* Ask <bot> (T-0347): the side question's composer, kept at the foot of the home as it scrolls. */
 .bot-home .composer.bh-ask { position: sticky; left: auto; right: auto; bottom: 0; flex: none; margin-top: auto; }
 .bot-home .composer.bh-ask .send { width: var(--control-md); height: var(--control-md); }
