@@ -158,11 +158,12 @@ test('awayMode: a locked rule waits even when a setting for it was written by ha
   assert.equal(awayChoice({ 'ask.rmHome': 'allow' }, 'ask.rmHome'), 'wait');
 });
 
-test('awayMode: a PR merge goes ahead only with CI green', () => {
+test('awayMode: a PR merge goes ahead only with CI green or no checks', () => {
   assert.deepEqual(perm('gh pr merge 12 --squash', 'ask.merge', { pr: green, prUrl: PR }), { kind: 'auto', answer: ALLOW });
   assert.deepEqual(perm('gh pr merge 12 --squash', 'ask.merge', { pr: { ...green, ci: 'pending' }, prUrl: PR }), { kind: 'wait', why: 'ci' });
   assert.deepEqual(perm('gh pr merge 12 --squash', 'ask.merge', { pr: { ...green, conflicts: true }, prUrl: PR }), { kind: 'wait', why: 'ci' });
-  assert.deepEqual(perm('gh pr merge 12 --squash', 'ask.merge', { pr: { ...green, ci: 'none' }, prUrl: PR }), { kind: 'wait', why: 'ci' });
+  assert.deepEqual(perm('gh pr merge 12 --squash', 'ask.merge', { pr: { ...green, ci: 'none' }, prUrl: PR }), { kind: 'auto', answer: ALLOW });
+  assert.deepEqual(perm('gh pr merge 12 --squash', 'ask.merge', { pr: { ...green, ci: 'failing' }, prUrl: PR }), { kind: 'wait', why: 'ci' });
   assert.deepEqual(perm('gh pr merge 12 --squash', 'ask.merge', { prUrl: PR }), { kind: 'wait', why: 'ci' });
   assert.deepEqual(perm('gh pr merge 12 --squash', 'ask.merge', { pr: green }), { kind: 'wait', why: 'pr' });
 });

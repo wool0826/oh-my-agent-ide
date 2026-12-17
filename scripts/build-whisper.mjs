@@ -1,5 +1,5 @@
 // Builds whisper.cpp's server for voice input (T-0202) into vendor/whisper/, which the installer ships as
-// resources/whisper (package.json extraResources). Run by CI and the release workflow before electron-builder, and by
+// resources/whisper (package.json extraResources). Run by the release workflow before electron-builder, and by
 // `npm run dist*` with --if-missing (nothing to do when vendor/whisper has this tag already). Packaging fails without
 // it (scripts/after-pack.mjs, T-0213); `npm start` runs without it, and voice input then says its engine is missing (or
 // set OMA_WHISPER_BIN to a server you have).

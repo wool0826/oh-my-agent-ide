@@ -1,4 +1,4 @@
-// After electron-builder (CI check job, release build): the terminal's native parts are in the packaged app, outside
+// After electron-builder (release build, or `npm run dist` here): the terminal's native parts are in the packaged app, outside
 // the asar, where node-pty and the PTY host (main/ptyHost.ts) load them, the macOS helper can run, and a real shell
 // starts from that layout and prints what it ran (T-0210); voice input's engine (whisper.cpp's server and its DLLs) is
 // in resources/whisper and starts from there (T-0213). `node scripts/check-pack.mjs [release dir]`.
@@ -44,7 +44,7 @@ setTimeout(() => { console.log('no hello-3 within 20 s: ' + JSON.stringify(out.s
 
 let failed = 0;
 for (const { res, exe, arch } of apps) {
-  // Only an app this machine runs can start a shell here; CI and the release build only the runner's own.
+  // Only an app this machine runs can start a shell here; the release build only the runner's own.
   if (arch !== process.arch) { console.log(`${res}: skipped (${arch} app on a ${process.arch} machine)`); continue; }
   let bad = 0;
   const unpacked = path.join(res, 'app.asar.unpacked');

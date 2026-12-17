@@ -596,7 +596,7 @@ function ruleVerdict(rule: string, cmds: ShellCmd[], x: AwayInput): AwayVerdict 
   if ((AWAY_LOCKED_RULES as readonly string[]).includes(rule)) return { kind: 'wait', why: 'locked' };
   if (rule === 'ask.merge') {
     if (!cmds.length || !cmds.every((c) => mergesTaskPr(c, x.prUrl))) return { kind: 'wait', why: 'pr' };
-    return canMerge(x.pr) && x.pr?.ci === 'passing' ? { kind: 'auto', answer: ALLOW } : { kind: 'wait', why: 'ci' };
+    return canMerge(x.pr) && (x.pr?.ci === 'passing' || x.pr?.ci === 'none') ? { kind: 'auto', answer: ALLOW } : { kind: 'wait', why: 'ci' };
   }
   const c = awayChoice(x.rules, rule);
   return c === 'allow' ? { kind: 'auto', answer: ALLOW } : c === 'judge' ? { kind: 'judge' } : { kind: 'wait', why: 'rule' };
@@ -608,7 +608,7 @@ function ruleVerdict(rule: string, cmds: ShellCmd[], x: AwayInput): AwayVerdict 
  * Dispatcher's own cards take the option it recommends; a card about something risky waits. A permission is allowed
  * when it only touches the worktree in a way that can be put back, and judged when it only runs code there. An always-ask rule goes by its own setting for the
  * commands it is about, every other command of the line must pass on its own, and the strictest outcome wins; a
- * merge goes ahead only for the task's own PR with CI green. A locked kind of action, and anything else, waits. No
+ * merge goes ahead only for the task's own PR with CI green or no checks at all (T-0438). A locked kind of action, and anything else, waits. No
  * answer is ever taken as a yes.
  */
 export function awayVerdict(d: Pick<Decision, 'source' | 'kind'> & Partial<Pick<Decision, 'title' | 'options' | 'brief' | 'userOnly'>>, x: AwayInput): AwayVerdict {

@@ -12,7 +12,12 @@
      the Dispatcher's `set_merge_policy` reply now say a PR with no checks merges once the local tests and build pass.
    - Why: the app manages other repositories that may still run CI; the CI failure hand-back, main's baseline (T-0424)
      and waivers keep working there and stay quiet here (no runs to read).
-   - Rejected: removing the CI code paths from the app.
+   - Away mode now lets a Worker merge its own PR with no checks too (before: only with CI green), so a PR here does
+     not wait for the user's return.
+   - Kept: a PR the queue updated whose old head had checks waits 3 minutes for them, then leaves as timed out. Only a
+     PR whose checks ran before this change meets it, once; put back in the queue, it merges.
+   - Rejected: removing the CI code paths from the app; merging after those 3 minutes with no checks (a slow CI start
+     elsewhere would merge unchecked).
 
 3. **Local checks are the only gate.**
    - Chosen: CLAUDE.md says to run typecheck, lint, unit tests and e2e before committing, as before; the merge queue's
