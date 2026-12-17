@@ -94,8 +94,15 @@ flow('a card and a sidebar Worker row keep their size while the pointer comes an
   const card = '#board-main .bcol[data-col="done"] .bcard';
   await app.evaluate('document.activeElement?.blur(); return 1;');
   // Titles of every length: one whose line just fits would wrap if the buttons took their room only on hover.
-  const sizes = `const c = document.querySelector('${card}'); const b = c.querySelector('.bmain > b'); const out = [];
-    for (let n = 8; n <= 120; n += 2) { b.textContent = 'Write the release notes for the next version of the app'.repeat(3).slice(0, n); const r = c.getBoundingClientRect(); out.push(r.width + 'x' + r.height); }
+  // Each one is also checked to stay clear of the buttons while they show.
+  const sizes = `const c = document.querySelector('${card}'); const b = c.querySelector('.bmain > b'); const was = b.textContent; const out = [];
+    const acts = c.querySelector('.bacts'); const shown = getComputedStyle(acts).display !== 'none'; const a = acts.getBoundingClientRect();
+    for (let n = 8; n <= 120; n += 2) {
+      b.textContent = 'Write the release notes for the next version of the app'.repeat(3).slice(0, n);
+      const r = c.getBoundingClientRect(); out.push(r.width + 'x' + r.height);
+      if (shown) { const g = document.createRange(); g.selectNodeContents(b); for (const t of g.getClientRects()) if (t.right > a.left && t.left < a.right && t.bottom > a.top && t.top < a.bottom) out.push('title under the buttons at ' + n); }
+    }
+    b.textContent = was;
     return out;`;
   await app.hover('#board-main .bcol[data-col="ask"] .bcol-h');
   const out = await app.evaluate(sizes);
@@ -104,6 +111,9 @@ flow('a card and a sidebar Worker row keep their size while the pointer comes an
   assert.deepEqual(await app.evaluate(sizes), out, 'each title length keeps the card size on hover');
   await app.hover('#board-main .bcol[data-col="ask"] .bcol-h');
   assert.deepEqual(await app.evaluate(sizes), out, 'and after the pointer leaves');
+  // The keyboard shows the buttons too.
+  await app.evaluate(`document.querySelector('${card} .bmain').focus(); return 1;`);
+  assert.deepEqual(await app.evaluate(sizes), out, 'and while the card has the focus');
 });
 
 flow('a narrow window shows one column under its tabs, and the arrows on the tabs choose another', { settings: { maxWorkers: 1 } }, async (app) => {

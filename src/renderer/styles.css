@@ -2801,7 +2801,8 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .bacts { position: absolute; top: var(--space-4); right: var(--space-4); display: none; gap: var(--space-2); border-radius: var(--radius-md); background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-card); }
 .bcard:is(:hover, :focus-within) .bacts, .bacts:has([aria-expanded="true"]) { display: flex; }
 /* The title's first lines keep room for the buttons, shown or not, so they never run under them (T-0396, audit L8)
-   and the card keeps its height when the pointer comes and goes (T-0401). */
+   and the card keeps its height when the pointer comes and goes (T-0401). Its height is the buttons' bottom (.bacts top
+   + control-sm) less the title's top (.bmain padding-top): change it with either. */
 .bcard:has(.bacts > :nth-child(1)) { --bacts-n: 1; }
 .bcard:has(.bacts > :nth-child(2)) { --bacts-n: 2; }
 .bcard:has(.bacts > :nth-child(3)) { --bacts-n: 3; }
