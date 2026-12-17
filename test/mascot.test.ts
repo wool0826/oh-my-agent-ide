@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { checkManifest, checkPackFiles, mascotUrl, parseMascotUrl, fallback, mascotEvents, mascotMood, moodFacts, playFps, pngInfo, safePackPath, type MoodFacts, type MoodSource } from '../src/shared/mascot';
+import { checkManifest, cleanMascotSettings, checkPackFiles, mascotUrl, parseMascotUrl, fallback, mascotEvents, mascotMood, moodFacts, playFps, pngInfo, safePackPath, type MoodFacts, type MoodSource } from '../src/shared/mascot';
 import type { Task, Worker } from '../src/shared/types';
 
 const base = () => ({
@@ -204,4 +204,10 @@ test('mascot: pack URLs round-trip and never leave the pack', () => {
   assert.deepEqual(parseMascotUrl('oma-mascot://moss/%2E%2E/x.png'), { id: 'moss', file: 'x.png' }, 'the URL parser keeps dot segments inside');
   assert.equal(parseMascotUrl('oma-shot://moss/a.png'), null);
   assert.equal(parseMascotUrl('oma-mascot://Bad_Id/a.png'), null);
+});
+
+test('mascot: stored settings keep only values they can take', () => {
+  assert.deepEqual(cleanMascotSettings({}), { mascot: false, mascotPack: 'placeholder', mascotSize: 'm', mascotMotion: 'full' });
+  assert.deepEqual(cleanMascotSettings({ mascot: true, mascotPack: 'moss', mascotSize: 'l', mascotMotion: 'still' }), { mascot: true, mascotPack: 'moss', mascotSize: 'l', mascotMotion: 'still' });
+  assert.deepEqual(cleanMascotSettings({ mascot: 'yes', mascotPack: '../x', mascotSize: 'xl', mascotMotion: 3 }), { mascot: false, mascotPack: 'placeholder', mascotSize: 'm', mascotMotion: 'full' });
 });

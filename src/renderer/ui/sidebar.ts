@@ -257,12 +257,13 @@ function markRail() {
  * A rail button: opens the panel when it is put away, and scrolls it to the button's section. The button of the
  * section marked on an open panel puts the panel away again (T-0256).
  */
-export function jumpTo(sec: SideSec) {
+export function jumpTo(sec: SideSec, fold = true) {
   const box = $('#side');
   // A section not shown, so a dimmed button (T-0388): nothing to open or scroll to.
   const el = box.querySelector<HTMLElement>(`[data-sec="${sec}"]`);
   if (!el) return;
-  if (!ui.sideMin && sec === curSec) { togglePanel('side'); markRail(); return; }
+  // The rail's button of the section already marked folds the panel; the mascot (`fold` false) only scrolls to it.
+  if (fold && !ui.sideMin && sec === curSec) { togglePanel('side'); markRail(); return; }
   if (ui.sideMin) togglePanel('side');
   curSec = sec;
   markRail();

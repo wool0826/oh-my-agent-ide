@@ -54,6 +54,8 @@ import { addRepo, jira, loadJira, loadPreflight, refreshRepoSkills, renderRepos,
 import { copyStatus, toggleStatus } from './ui/status';
 import { drawVoicePane, voiceAction, voiceTermKey } from './ui/voiceSettings';
 import { bindThemeEdit } from './ui/themeEdit';
+import { bindMascot, syncMascot } from './ui/mascot';
+import { mascotAction, openMascotPicker } from './ui/mascotSettings';
 import { applyFont, applyTheme, closeSettings, closeSettingsAsk, drawUpdate, filterPanes, glideAll, glideSoon, hostOnly, loadModels, markQuiet, openModelPicker, openSettings, openThemeList, openWorkspacePicker, patchAccCards, pickSeg, previewFont, readSettingsForm, saveSettingsNow, saveSoon, showPane, syncAccRows, syncSlider, syncSoundRows, themeModeChanged } from './ui/settings';
 import { drawTelegram, telegramAction, telegramChange } from './ui/telegram';
 import { ollamaAction } from './ui/ollama';
@@ -450,6 +452,7 @@ export async function act(el: HTMLElement, e: Event) {
   if (a.startsWith('tg-') && await telegramAction(a, el, () => openSettings())) return;
   if (a.startsWith('voice-') && voiceAction(a, el)) return;
   if (a.startsWith('acc-ollama-') && await ollamaAction(a, el, () => openSettings())) return;
+  if (a.startsWith('msc-') && await mascotAction(a, el)) return;
   switch (a) {
     case 'view': go({ view: el.dataset.v as View }); break;
     case 'worker-filter': go({ view: 'worker', wOpen: false, wFilter: (el.dataset.v || null) as WorkerFilter | null }); break;
@@ -1647,7 +1650,7 @@ export function init() {
     const segBtn = tgt.closest<HTMLButtonElement>('[data-segc]');
     if (segBtn) { pickSeg(segBtn); return; }
     const dd = tgt.closest<HTMLElement>('[data-dd]');
-    if (dd) { if (dd.dataset.pick === 'theme') openThemeList(dd); else if (dd.dataset.pick) openWorkspacePicker(dd); else openModelPicker(dd); return; }
+    if (dd) { if (dd.dataset.pick === 'theme') openThemeList(dd); else if (dd.dataset.pick === 'mascot') openMascotPicker(dd); else if (dd.dataset.pick) openWorkspacePicker(dd); else openModelPicker(dd); return; }
     const combo = tgt.closest<HTMLElement>('[data-combo]');
     if (combo) {
       const inp = document.getElementById(combo.dataset.combo!) as HTMLInputElement;
@@ -2155,6 +2158,7 @@ export function init() {
     if (first) checkAway();
     awayHereToast(() => void switchAway(false));
     renderAll(false, parts);
+    if (has('tasks', 'workers', 'decisions', 'away', 'accounts', 'sleep', 'settings')) syncMascot(s);
     if (has('tasks', 'workers', 'repos')) mentionsChanged();
     if (ui.settingsShown && has('update', 'settings')) drawUpdate();
     if (ui.settingsShown && has('settings')) drawVoicePane();
@@ -2174,6 +2178,7 @@ export function init() {
     else if (ui.settingsShown && cardsChanged && !langChanged && !patchAccCards()) whenPopClosed(() => { if (ui.settingsShown) openSettings(); });
   };
   ide.onState(gotState);
+  bindMascot();
   bindSide();
   bindTerm();
   bindDock((tab) => { if (tab === 'sq') openSide(); else openTerm(); });
@@ -2237,6 +2242,7 @@ export function init() {
     if (got) setS(got.state);
     if (!S) return;
     renderAll(true);
+    syncMascot(S);
     await restoreSession();
     setInterval(keepSession, 1000);
     window.addEventListener('beforeunload', keepSession);

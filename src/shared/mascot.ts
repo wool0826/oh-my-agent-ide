@@ -385,6 +385,16 @@ export function mascotEvents(prev: Pick<AppState, 'tasks'> | null, next: Pick<Ap
   return [...out];
 }
 
+/** The stored mascot settings, each one put back to its default when it is not a value it can take. */
+export function cleanMascotSettings(s: Partial<Record<'mascot' | 'mascotPack' | 'mascotSize' | 'mascotMotion', unknown>>) {
+  return {
+    mascot: s.mascot === true,
+    mascotPack: typeof s.mascotPack === 'string' && ID.test(s.mascotPack) ? s.mascotPack : BUILTIN_PACK,
+    mascotSize: (['s', 'm', 'l'] as const).find((x) => x === s.mascotSize) ?? 'm',
+    mascotMotion: (['full', 'calm', 'still'] as const).find((x) => x === s.mascotMotion) ?? 'full',
+  };
+}
+
 /** The frame rate to play at: Calm halves loops, Still shows the first frame only (0). */
 export function playFps(a: Pick<MascotAnim, 'fps'>, motion: MascotMotion): number {
   return motion === 'still' ? 0 : motion === 'calm' ? a.fps / 2 : a.fps;
