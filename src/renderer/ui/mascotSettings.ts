@@ -19,7 +19,7 @@ type Seg = (id: string, value: string, opts: { value: string; label: string }[],
 const issueText = (i: MascotIssue) => t(`mascot.e.${i.code}` as Key, { file: i.file ?? '', ...i.vars });
 
 const btn = (action: string, icon: string, label: string, id = '') =>
-  iconButton(action, icon, label, { cls: 'btn btn-icon btn-sm', attrs: id ? ` data-id="${esc(id)}"` : '' });
+  iconButton(action, icon, label, { ghost: false, attrs: id ? ` data-id="${esc(id)}"` : '' });
 
 /** The Mascot group (on, pack, size, motion) and the Packs list. */
 export function mascotGroups(row: Row, grp: Grp, sw: (id: string, on: boolean) => string, seg: Seg, st: SettingsView) {

@@ -129,7 +129,7 @@ function mentionChipsHtml(box: Box): string {
   const chips = shown.map((m, i) => {
     const x = t('preset.remove', { name: m.label });
     const tip = m.kind === 'file' ? `${m.repo ? `${m.repo}: ` : ''}${m.id}` : m.title ? `${m.label} ${m.title}` : '';
-    return `<span class="fchip mchip${ui.mentionSel[box] === i ? ' on' : ''}"${tip ? ` data-tip="${esc(tip)}"` : ''}>${mentionChip(m, closeBtn('mention-x', x, ` data-box="${box}" data-i="${i}"`))}</span>`;
+    return `<span class="fchip mchip${ui.mentionSel[box] === i ? ' on' : ''}"${tip ? ` data-tip="${esc(tip)}"` : ''}>${mentionChip(m, closeBtn('mention-x', x, { place: 'field', attrs: ` data-box="${box}" data-i="${i}"` }))}</span>`;
   }).join('');
   const rest = list.slice(shown.length).map((m) => m.label).join(', ');
   return chips + (more ? `<button type="button" class="fchip more" data-action="mention-more" data-box="${box}" aria-label="${esc(rest)}" data-tip="${esc(rest)}">+${more}</button>` : '');

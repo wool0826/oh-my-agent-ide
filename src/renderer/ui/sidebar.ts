@@ -24,7 +24,7 @@ import { narrowLayout } from '../../shared/panelWidth';
 import { tabIcons } from '../../shared/viewTabs';
 import { ageHtml, tickDecisions } from './chat';
 import { quietUntil } from '../../shared/notifyRules';
-import { $, agoHtml, awaitsDispatcher, patchInto, esc, finishedToday, hhmm, ic, isMac, keepFocus, locale, lv, meterLevel, oneLine, pct, prNum, S, store, stored, sym, t, task, tryCall, ui, when, workerTask, errLine, iconButton } from './core';
+import { ddTrigger, $, agoHtml, awaitsDispatcher, patchInto, esc, finishedToday, hhmm, ic, isMac, keepFocus, locale, lv, meterLevel, oneLine, pct, prNum, S, store, stored, sym, t, task, tryCall, ui, when, workerTask, errLine, iconButton } from './core';
 import { addTipCards, hovIn, hovOut, setTip } from './tip';
 import { POP_GAP } from '../../shared/menu';
 import { dropPlace, tipLeave } from '../../shared/tip';
@@ -155,8 +155,8 @@ export function renderSidebar() {
     const cls = line.pos === null ? ' held' : line.pos === 1 ? ' next' : '';
     const text = [x.repo ?? t('general'), pinned ? t('side.qPinned') : '', line.text].filter(Boolean).join(' · ');
     // A held task (T-0400) carries its start button beside the menu.
-    const go = isHeld(x) ? startHeldButton(x, 'row-act') : '';
-    const more = `<span class="row-acts">${go}<button type="button" class="row-act" data-action="queue-menu" data-id="${esc(x.id)}" data-tip="${t('side.qMenu')}" aria-label="${esc(`${t('side.qMenu')}: ${x.title}`)}" aria-haspopup="menu">${sym('s-more')}</button></span>`;
+    const go = isHeld(x) ? startHeldButton(x, 'btn btn-icon btn-ghost row-act') : '';
+    const more = `<span class="row-acts">${go}<button type="button" class="btn btn-icon btn-ghost row-act" data-action="queue-menu" data-id="${esc(x.id)}" data-tip="${t('side.qMenu')}" aria-label="${esc(`${t('side.qMenu')}: ${x.title}`)}" aria-haspopup="menu">${sym('s-more')}</button></span>`;
     const tip = [x.workerId, why ? queueWhyText(why) : ''].filter(Boolean).join(' · ');
     // A task with no Worker yet (T-0146) opens its own waiting card.
     const open = x.workerId ? `data-action="open-worker" data-id="${esc(x.workerId)}"` : `data-action="open-queued" data-id="${esc(x.id)}"`;
@@ -189,7 +189,7 @@ export function renderSidebar() {
   // A filter's row is selected while the Worker list it filters is on screen. Each row only with something in it, and
   // the History heading only over one of them (T-0388).
   const filterCls = (f: WorkerFilter) => ui.view === 'worker' && !ui.wOpen && ui.wFilter === f ? ' sel' : '';
-  const doneRow = doneToday ? `<div class="row split${filterCls('today')}" id="side-sec-done" data-sec="done"><button type="button" class="row-main" data-action="worker-filter" data-v="today">${ic('done')}<span class="t"><b>${t('side.doneToday')}</b></span><span class="badge">${doneToday}</span></button><button class="disc" data-action="done-toggle" aria-expanded="${ui.doneOpen}" data-tip="${t(ui.doneOpen ? 'side.doneHide' : 'side.doneShow')}" aria-label="${t(ui.doneOpen ? 'side.doneHide' : 'side.doneShow')}"><svg aria-hidden="true"><use href="#s-chev"/></svg></button></div>${ui.doneOpen ? doneList(doneTasks) : ''}` : '';
+  const doneRow = doneToday ? `<div class="row split${filterCls('today')}" id="side-sec-done" data-sec="done"><button type="button" class="row-main" data-action="worker-filter" data-v="today">${ic('done')}<span class="t"><b>${t('side.doneToday')}</b></span><span class="badge">${doneToday}</span></button><button class="btn btn-icon btn-ghost disc" data-action="done-toggle" aria-expanded="${ui.doneOpen}" data-tip="${t(ui.doneOpen ? 'side.doneHide' : 'side.doneShow')}" aria-label="${t(ui.doneOpen ? 'side.doneHide' : 'side.doneShow')}"><svg aria-hidden="true"><use href="#s-chev"/></svg></button></div>${ui.doneOpen ? doneList(doneTasks) : ''}` : '';
   const archRow = archived ? `<div tabindex="0" role="button" class="row${filterCls('archived')}" id="side-sec-arch" data-sec="arch" data-action="worker-filter" data-v="archived">${ic('arch')}<span class="t"><b>${t('side.archived')}</b></span><span class="badge">${archived}</span></div>` : '';
   const misc = doneRow || archRow ? `<section class="side-sec" id="side-sec-history"><h4 aria-level="3">${t('side.history')}</h4>${doneRow}${archRow}</section>` : '';
   // The rail: a button a section, always all of them, one with nothing to jump to dimmed; Running carries the card of its first task, as its rows do.
@@ -545,7 +545,7 @@ function usageFootHtml() {
   const opts = USAGE_INTERVALS.map((n) => ({ value: String(n), label: n ? t('usage.mins', { n }) : t('usage.byHand') }));
   // Off while the server asked to wait, and while a round runs (its arrow turns).
   const off = f.kind === 'paused' || f.kind === 'running';
-  const btn = `<button type="button" class="ubtn${f.kind === 'running' ? ' spin' : ''}" data-action="usage-refresh" data-focus="usage-refresh" data-tip="${esc(t('usage.refresh'))}" aria-label="${esc(t('usage.refresh'))}"${off ? ' disabled' : ''}><svg aria-hidden="true"><use href="#${f.kind === 'running' ? 's-spin' : 's-refresh'}"/></svg></button>`;
+  const btn = `<button type="button" class="btn btn-icon btn-ghost ubtn${f.kind === 'running' ? ' spin' : ''}" data-action="usage-refresh" data-focus="usage-refresh" data-tip="${esc(t('usage.refresh'))}" aria-label="${esc(t('usage.refresh'))}"${off ? ' disabled' : ''}><svg aria-hidden="true"><use href="#${f.kind === 'running' ? 's-spin' : 's-refresh'}"/></svg></button>`;
   const bad = f.kind === 'failed' || (f.kind === 'ok' && !!f.failed);
   // Accounts that failed come first with their mark, then when the round was (T-0352): the line is never cut before them.
   const text = f.kind === 'ok' && f.failed
@@ -555,7 +555,7 @@ function usageFootHtml() {
   if (f.kind === 'sessions') return `<footer class="ufoot">${line}</footer>`;
   // How often is one chip with the interval; pressed, it drops the list of choices (pickUsageEvery).
   const now = opts.find((o) => o.value === every)?.label ?? every;
-  const chip = `<button type="button" class="uevery" data-action="usage-every" data-focus="usage-every" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(`${t('usage.every')}: ${now}`)}" data-tip="${esc(t('usage.every'))}"><span>${esc(now)}</span>${sym('s-updown')}</button>`;
+  const chip = ddTrigger(`<span>${esc(now)}</span>`, `${t('usage.every')}: ${now}`, { place: 'pop', cls: 'uevery', attrs: ` data-action="usage-every" data-focus="usage-every" data-tip="${esc(t('usage.every'))}"` });
   return `<footer class="ufoot">${line}${chip}${btn}</footer>`;
 }
 

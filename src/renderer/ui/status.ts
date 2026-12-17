@@ -16,7 +16,7 @@ export function onStatusRedraw(gid: string, draw: () => void) { redraws.set(gid,
 
 const isOpen = (key: string) => ui.statusOpen.has(key);
 
-const disc = (key: string, open: boolean, controls: string) => `<button type="button" class="disc" data-action="status-fold" data-v="${esc(key)}" aria-expanded="${open}" aria-controls="${esc(controls)}" aria-label="${t('pre.more')}" data-tip="${t('pre.more')}">${sym('s-chev')}</button>`;
+const disc = (key: string, open: boolean, controls: string) => `<button type="button" class="btn btn-icon btn-ghost disc" data-action="status-fold" data-v="${esc(key)}" aria-expanded="${open}" aria-controls="${esc(controls)}" aria-label="${t('pre.more')}" data-tip="${t('pre.more')}">${sym('s-chev')}</button>`;
 
 const copyBtn = (f: StatusField) => `<button type="button" class="st-copy" data-action="status-copy" data-v="${esc(f.value)}" aria-label="${esc(`${t('pre.copy')}: ${f.label}`)}" data-tip="${t('pre.copy')}">${sym('s-copy')}</button>`;
 

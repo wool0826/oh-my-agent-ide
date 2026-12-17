@@ -155,13 +155,12 @@ button { font: inherit; }
 .rg-h .n { flex: none; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 .rg .row { border-radius: var(--radius-sm); }
 /* "Done today" opens to the latest finished tasks */
-.disc { flex: none; width: var(--control-sm); height: var(--control-sm); margin: -3px calc(-1 * var(--space-4)) -3px 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-tertiary); display: grid; place-items: center; cursor: pointer; }
-.disc:hover { background: var(--surface-pressed); color: var(--text-primary); }
-.disc:focus-visible { outline: var(--focus-outline); outline-offset: 0; }
+/* A disclosure is a row's ghost icon button; in the row's line it takes --icon-lg, so the row is as tall as before. */
+.btn.disc { margin: calc((var(--icon-lg) - var(--ctl-row)) / 2) calc(-1 * var(--space-4)) calc((var(--icon-lg) - var(--ctl-row)) / 2) 0; color: var(--text-tertiary); }
 /* Chevrons (I13): one square size (--icon-chev; a `<use>` svg has no shape ratio of its own), turned with `rotate`; .chev-v points down, up when open. */
 svg.chev-v { width: var(--icon-chev); height: var(--icon-chev); rotate: 90deg; transition: rotate var(--dur-fast) var(--ease-standard); }
 svg.chev-v.up { rotate: -90deg; }
-.disc svg { width: var(--icon-chev); height: var(--icon-chev); transition: rotate var(--dur-fast) var(--ease-standard); }
+.btn.disc svg { width: var(--icon-chev); height: var(--icon-chev); transition: rotate var(--dur-fast) var(--ease-standard); }
 .disc[aria-expanded="true"] svg { rotate: 90deg; }
 .sub { margin: var(--space-2) 0 var(--space-4) 17px; padding-left: var(--space-8); border-left: 1px solid var(--border-subtle); display: flex; flex-direction: column; }
 .sub .row { padding: var(--space-4) var(--space-8); align-items: flex-start; }
@@ -353,18 +352,8 @@ circle.lv-g { stroke: var(--meter-ok); } circle.lv-y { stroke: var(--meter-cauti
 .uft > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .uft > :is(i, .at) { flex: none; font-style: normal; color: var(--text-tertiary); }
 .uft .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
-.uevery { flex: none; display: inline-flex; align-items: center; gap: var(--space-4); min-height: var(--control-sm); padding: 0 var(--space-6); border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-secondary); font: inherit; font-size: var(--fs-caption2); cursor: pointer; }
-.uevery:hover, .uevery[aria-expanded="true"] { background: var(--surface-hover); color: var(--text-primary); }
-.uevery:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
-.uevery .sym { width: var(--icon-sm); height: var(--icon-sm); }
 .uft.bad { color: var(--danger-text); }
-.ubtn { flex: none; width: var(--control-sm); height: var(--control-sm); padding: 0; border: 0; border-radius: calc(var(--radius-sm) - 2px); background: none; color: var(--text-secondary); display: grid; place-items: center; cursor: pointer; }
-.ubtn:hover:not(:disabled) { background: var(--surface-hover); color: var(--text-primary); }
-.ubtn:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
-.ubtn:disabled { cursor: default; opacity: .5; }
 .ubtn.spin { opacity: 1; }
-/* Close × in three sizes (I10): chip --icon-2xs, row --icon-xs, dialog and toolbar --icon-sm. */
-.ubtn svg { width: var(--icon-sm); height: var(--icon-sm); }
 .ubtn.spin svg { animation: spin var(--dur-spin) linear infinite; }
 .upop.opening .meter > i { transform-origin: 0 50%; animation: bar-in var(--dur-slow) var(--ease-standard) backwards; }
 @keyframes bar-in { from { scale: 0 1; } }
@@ -523,10 +512,7 @@ button.ctx .pill { margin-left: var(--space-2); }
 .rchip > .sym { grid-column: 1; grid-row: 1 / 3; font-size: var(--icon-sm); color: var(--accent-text); }
 .rchip b { grid-column: -3 / -2; grid-row: 1; min-width: 0; font-size: var(--fs-caption2); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rchip > span { grid-column: -3 / -2; grid-row: 2; min-width: 0; color: var(--text-secondary); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
-.rchip button { grid-column: -2; grid-row: 1 / 3; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: var(--surface-selected); color: var(--text-secondary); display: grid; place-items: center; cursor: pointer; }
-.rchip button:hover { background: var(--text-secondary); color: var(--bg-canvas); }
-.rchip button:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
-.rchip button svg { width: var(--icon-2xs); height: var(--icon-2xs); }
+.rchip > .btn { grid-column: -2; grid-row: 1 / 3; }
 .who { font-size: var(--fs-caption2); color: var(--text-secondary); margin: var(--space-4) 0 calc(-1 * var(--space-4)) var(--space-12); align-self: flex-start; }
 .who.right { align-self: flex-end; margin: var(--space-4) var(--space-12) calc(-1 * var(--space-4)) 0; }
 .typing { align-self: flex-start; display: flex; align-items: center; gap: var(--space-8); font-size: var(--fs-caption); color: var(--text-secondary); padding: var(--space-4); }
@@ -664,13 +650,9 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .sh-risk[hidden] { display: none; }
 .sh-risk .sym { font-size: var(--icon-sm); }
 .sh-mode .sym { font-size: var(--icon-sm); }
-:is(.sh-cwd, .sh-to) { min-width: 0; display: inline-flex; align-items: center; gap: var(--space-4); padding: 1px var(--space-8); border: 0; border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--rim); font: inherit; font-size: var(--fs-caption2); color: var(--text-secondary); cursor: pointer; white-space: nowrap; }
 /* "in <folder>" is one run of text, so no flex gap opens between the folder and the words around it. */
 .sh-cwd-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .sh-cwd b { color: var(--text-primary); font-weight: 600; }
-:is(.sh-cwd, .sh-to) .dd-ic { flex: none; width: var(--icon-xs); height: var(--icon-xs); color: var(--text-tertiary); }
-:is(.sh-cwd, .sh-to):hover { background: var(--surface-hover); }
-:is(.sh-cwd, .sh-to):focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 .sh-ask { flex: none; display: inline-flex; align-items: center; gap: var(--space-4); padding: 1px var(--space-8); border: 0; border-radius: var(--radius-full); background: transparent; box-shadow: var(--rim); font: inherit; font-size: var(--fs-caption2); color: var(--text-tertiary); cursor: pointer; white-space: nowrap; }
 .sh-ask[aria-pressed="true"] { background: var(--accent-soft); box-shadow: none; color: var(--accent-text); }
 .sh-ask .sym { flex: none; font-size: var(--icon-sm); }
@@ -764,7 +746,7 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .sh-dlv.off { color: var(--text-tertiary); font-weight: 500; }
 /* Where the result goes besides the Dispatcher (T-0314): the receiver chip while it runs, then the Worker it went to. */
 .sh-to { flex: 0 1 auto; }
-.sh-to > .sym { flex: none; font-size: var(--icon-sm); color: var(--text-tertiary); }
+.sh-to > .sym:not(:last-child) { color: var(--text-tertiary); }
 .sh-to-k { flex: none; }
 .sh-to-v { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .sh-to b { color: var(--text-primary); font-weight: 600; }
@@ -794,21 +776,16 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .group { background: var(--surface-card); border-radius: var(--radius-lg); box-shadow: var(--rim); overflow: hidden; }
 .sect { display: flex; flex-direction: column; gap: var(--space-10); }
 .clear-x { opacity: 0; transition: opacity var(--dur-fast) var(--ease-standard); }
-.btn.clear-x svg { width: var(--icon-xs); height: var(--icon-xs); }
 .sect:hover .clear-x, .row:hover .clear-x, .clear-x:focus-visible { opacity: 1; }
 /* Stop / Open on a sidebar Worker row: they take room only while the row is hovered, so titles keep their width. */
 .row-acts { display: none; gap: var(--space-2); flex: none; margin-right: calc(-1 * var(--space-4)); }
 .row:hover .row-acts, .row:focus-within .row-acts, .row.sel .row-acts, .row-acts.on { display: flex; }
 /* In the sidebar a selected row's buttons take room only while it is pointed at or focused, so its title is not cut for them (T-0352). */
 #side .row.sel:not(:hover, :focus-within) .row-acts:not(.on) { display: none; }
-/* Stop and Open on a Worker row: ghost icon buttons (design system: --control-sm target, --icon-sm glyph). */
-.row-act { position: relative; flex: none; width: var(--control-sm); height: var(--control-sm); padding: 0; border: 0; border-radius: var(--radius-full); background: transparent; color: var(--text-secondary); display: grid; place-items: center; cursor: pointer; transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard), scale var(--dur-instant) var(--ease-out); }
-.row-act svg { width: var(--icon-sm); height: var(--icon-sm); }
-.row-act:hover { background: var(--surface-pressed); color: var(--text-primary); }
-.row-act.stop:hover { background: var(--danger-soft); color: var(--danger-text); }
-.row-act:active { scale: .96; }
-.row-act:focus-visible { outline: var(--focus-outline); outline-offset: -1px; }
-.row-act:disabled, .row-act:disabled:hover { opacity: .45; background: transparent; color: var(--text-secondary); cursor: default; scale: none; }
+/* Stop and Open on a Worker row: ghost icon buttons at the row size; their box in the row's line stays --control-sm,
+   so a row is as tall with them as without (T-0401). */
+.btn.row-act { position: relative; margin-block: calc((var(--control-sm) - var(--ctl-row)) / 2); }
+.btn.row-act.stop:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger-text); }
 /* The steps a Worker planned, under its row: a three-line window on the plan (done last, current, next) that rolls up a
    line when a step is done. Colour is the state. "Just done" motions are from-only keyframes on a class the sidebar sets
    for one render, so the resting look is the base style. */
@@ -859,9 +836,9 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .linkbtn:focus-visible { outline: var(--focus-outline); outline-offset: 1px; border-radius: var(--radius-xs); }
 /* A link that stands in a row or a meta line is one text line high. It keeps its look, and what takes the click
    is 24px high and at least as wide. Links inside the sentences of a message keep the line's height. */
-:is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .tli a[role="link"], .sh-cwd, .sh-to, .sh-ask, .sq-pick, .o-more, .sh-fold,
+:is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .tli a[role="link"], .sh-ask, .o-more, .sh-fold,
   a[data-action="reveal"], a[data-action="open-settings"], a[data-action="open-chat"], a[data-action^="shell-"]) { position: relative; }
-:is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .tli a[role="link"], .sh-cwd, .sh-to, .sh-ask, .sq-pick, .o-more, .sh-fold,
+:is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .tli a[role="link"], .sh-ask, .o-more, .sh-fold,
   a[data-action="reveal"], a[data-action="open-settings"], a[data-action="open-chat"], a[data-action^="shell-"])::after { content: ''; position: absolute; left: 50%; top: 50%; width: 100%; min-width: 24px; height: 24px; translate: -50% -50%; }
 
 /* The chat's icon rail (T-0229, ui/rail.ts): one button an item, its groups between hairlines, the panel's button at
@@ -892,7 +869,7 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .memo .meta .sym { font-size: var(--fs-caption); color: var(--state-run); }
 .memo .acts { margin-left: auto; display: flex; gap: var(--space-4); opacity: 0; transition: opacity var(--dur-fast) var(--ease-standard); }
 .memo:hover .acts, .memo:focus-within .acts { opacity: 1; }
-.mact { height: var(--control-sm); min-width: var(--control-sm); padding: 0; border: 0; border-radius: var(--radius-full); background: var(--surface-selected); box-shadow: var(--rim); color: var(--text-primary); display: grid; place-items: center; cursor: pointer; font: inherit; font-size: var(--fs-caption2); font-weight: 600; transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard), scale var(--dur-instant) var(--ease-out); }
+.mact { height: var(--ctl-row); min-width: var(--ctl-row); padding: 0; border: 0; border-radius: var(--radius-full); background: var(--surface-selected); box-shadow: var(--rim); color: var(--text-primary); display: grid; place-items: center; cursor: pointer; font: inherit; font-size: var(--fs-caption2); font-weight: 600; transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard), scale var(--dur-instant) var(--ease-out); }
 .mact svg { width: var(--icon-sm); height: var(--icon-sm); }
 .mact:hover, .mact.on { background: var(--accent-solid); color: var(--text-on-accent); }
 .mact.sure { padding: 0 var(--space-8); background: var(--danger-solid); color: var(--text-on-solid); }
@@ -1132,11 +1109,16 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .btn:disabled { opacity: .45; cursor: default; }
 .btn:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 .btn svg { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
-.btn-sm { min-height: var(--control-sm); padding: var(--space-2) var(--space-10); }
-.btn-lg { min-height: var(--control-lg); padding: var(--space-4) var(--space-16); font-size: var(--fs-body); }
-.btn-icon { flex: none; width: var(--control-md); padding: 0; }
-.btn-icon.btn-sm { width: var(--control-sm); }
-.btn-icon.btn-lg { width: var(--control-lg); }
+.btn-sm { min-height: var(--ctl-row); padding: var(--space-2) var(--space-10); }
+.btn-lg { min-height: var(--ctl-bar); padding: var(--space-4) var(--space-16); font-size: var(--fs-body); }
+/* Icon-only buttons in two sizes by place (T-0433, shared/controlSize.ts): 28 in a row, card, list or popup; 32 in a
+   pane's head, Settings or a dialog foot. A ✕ or ↕ inside a field or chip is a 20 mark that is hit at 24. */
+.btn-icon { flex: none; width: var(--ctl-row); padding: 0; }
+.btn-icon.btn-sm { width: var(--ctl-row); }
+.btn-icon.btn-lg { width: var(--ctl-bar); }
+.btn-icon.btn-mark { position: relative; width: var(--ctl-mark); height: var(--ctl-mark); min-height: var(--ctl-mark); color: var(--text-tertiary); }
+.btn-icon.btn-mark::after { content: ""; position: absolute; inset: calc((var(--ctl-mark) - var(--control-sm)) / 2); border-radius: inherit; }
+.btn-icon.btn-mark svg { width: var(--icon-xs); height: var(--icon-xs); }
 .btn-primary { background: var(--accent-fill); box-shadow: var(--accent-rim); color: var(--text-on-accent); }
 .btn-primary:hover:not(:disabled) { background: var(--accent-fill); filter: brightness(.94); }
 .btn-danger { color: var(--danger-text); }
@@ -1191,14 +1173,13 @@ textarea.inp.grow { min-height: var(--control-md); overflow-y: auto; overflow-wr
    is on the row, while it or a button in it has the focus, and while it is selected. Under .res and .aa only: the
    sidebar's rows have a .row-acts of their own, in the row's line. */
 .res { position: relative; }
-.res .res-t { margin-right: calc(var(--control-sm) + var(--space-2)); }
+.res .res-t { margin-right: calc(var(--ctl-row) + var(--space-2)); }
 /* A task that can run again (4B) adds Run again and ⋯ before the ✕: they take the time's place while shown. */
-.res.can-run .res-t { margin-right: calc(2 * var(--control-sm) + var(--space-4)); }
+.res.can-run .res-t { margin-right: calc(2 * var(--ctl-row) + var(--space-4)); }
 .res.can-run:is(:hover, :focus-within, .sel) .res-t time { visibility: hidden; }
-.aa .q { padding-right: calc(2 * var(--control-sm) + var(--space-4)); }
+.aa .q { padding-right: calc(2 * var(--ctl-row) + var(--space-4)); }
 :is(.res, .aa) > .row-acts { position: absolute; top: var(--space-6); right: var(--space-6); display: flex; gap: var(--space-2); opacity: 0; transition: opacity var(--dur-fast) var(--ease-standard); }
 :is(.res, .aa):is(:hover, :focus-within, .sel) > .row-acts { opacity: 1; }
-.btn.row-x svg { width: var(--icon-xs); height: var(--icon-xs); }
 /* Swiping a Notifications row sideways (ui/swipe.ts): the row follows the pointer and the side it leaves shows red
    with an ✕, solid once letting go clears it. Rows that cannot be cleared only give a little. Vertical drags stay scrolls. */
 #chat-ins .ins-list :is(.res, .aa, .dec, .away-row)[data-nav] { touch-action: pan-y; }
@@ -1535,6 +1516,8 @@ body.swipe-drag, body.swipe-drag * { user-select: none; -webkit-user-select: non
 .pp-ft { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: var(--space-8); padding: var(--space-12) var(--space-16) var(--space-12) var(--pop-inset); box-shadow: inset 0 .5px 0 var(--border-subtle); }
 .pp-ft > small, .pp-ft > .pp-keys { margin-right: auto; font-size: var(--fs-caption2); color: var(--text-tertiary); }
 .pp-ft .btn { min-width: 72px; }
+/* A dialog's foot is a bar: its text buttons are the large size (T-0433). */
+.pp-ft .btn:not(.btn-icon) { min-height: var(--ctl-bar); padding: var(--space-4) var(--space-16); font-size: var(--fs-body); }
 .pp-keys { display: flex; align-items: center; gap: var(--space-6); }
 /* Key caps: one cap per key, wherever a shortcut is shown. */
 kbd.kc { flex: none; display: inline-flex; gap: var(--space-2); padding: 0; background: none; font: inherit; }
@@ -1636,13 +1619,19 @@ label.xck-w::after { content: ""; position: absolute; inset: calc(var(--space-2)
 /* font combobox */
 .combo { position: relative; flex: 1; min-width: 0; display: flex; }
 .combo .inp { padding-right: var(--space-32); }
-.combo-btn { position: absolute; right: var(--space-6); top: 50%; transform: translateY(-50%); width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-tertiary); display: grid; place-items: center; cursor: pointer; }
-.combo-btn svg { width: 10px; height: 14px; }
+.btn.combo-btn { position: absolute; right: var(--space-6); top: 50%; transform: translateY(-50%); }
+.btn.combo-btn svg { width: var(--icon-xs); height: var(--icon-chev); }
 .dd-btn { display: inline-flex; align-items: center; gap: var(--space-10); height: var(--control-lg); min-width: 180px; max-width: 280px; padding: 0 var(--space-10) 0 var(--space-12); border: 0; border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--rim); color: var(--text-primary); font: inherit; font-size: var(--fs-body); cursor: pointer; }
 .dd-btn:hover { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-raised); }
 .dd-btn:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 .dd-btn > span { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dd-btn svg { width: 10px; height: 14px; flex: none; color: var(--text-tertiary); }
+/* The compact trigger (ddTrigger place row or pop): 28 high and as wide as its value, in a row, a bar or a popup. */
+.dd-btn.dd-sm { flex: 0 1 auto; min-width: 0; max-width: 100%; height: var(--ctl-row); gap: var(--space-6); padding: 0 var(--space-8) 0 var(--space-10); font-size: var(--fs-caption); font-weight: 500; white-space: nowrap; }
+.dd-btn.dd-sm > span { flex: 0 1 auto; }
+.dd-btn.dd-sm > svg:not(:last-child) { width: var(--icon-sm); height: var(--icon-sm); }
+.dd-btn.dd-sm b { color: var(--text-primary); font-weight: 600; }
+.dd-btn[aria-expanded="true"] { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-raised); }
 /* theme swatch: a theme's canvas, text, accent and terminal as dots (ui/themes.ts) */
 .tsw { flex: none; display: inline-flex; gap: var(--space-2); }
 .dd-btn > .tsw { flex: none; }
@@ -1812,9 +1801,9 @@ label.xck-w::after { content: ""; position: absolute; inset: calc(var(--space-2)
 .nm > .nh { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .nm > .nt { flex: none; }
 .fchip .sym { font-size: var(--fs-body); color: var(--kind-doc); }
-.fchip button { width: 16px; height: 16px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-secondary); display: grid; place-items: center; cursor: pointer; flex: none; }
-.fchip button:hover { background: var(--surface-pressed); color: var(--text-primary); }
-.fchip button svg { width: var(--icon-2xs); height: var(--icon-2xs); }
+.fchip button:not(.btn) { width: 16px; height: 16px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-secondary); display: grid; place-items: center; cursor: pointer; flex: none; }
+.fchip button:not(.btn):hover { background: var(--surface-pressed); color: var(--text-primary); }
+.fchip button:not(.btn) svg { width: var(--icon-2xs); height: var(--icon-2xs); }
 /* A row of attachments that scrolls sideways instead of wrapping (T-0241): the composer's chips, a sent message's
    images and its files. An end with more past it fades, and its ‹ › button shows on hover (ui/strip). */
 .hs { position: relative; min-width: 0; }
@@ -1898,7 +1887,7 @@ kbd { font: inherit; font-size: var(--fs-caption2); font-weight: 600; padding: 0
 .shead .st { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .shead .ws-tabs { flex: none; }
 /* Open in the editor (item 3A): one pill, the default editor's badge and "Open", then the chevron for the menu. */
-.osplit { flex: none; display: inline-flex; align-items: center; height: var(--control-md); border-radius: var(--radius-full); background: var(--surface-track); box-shadow: var(--rim); }
+.osplit { flex: none; display: inline-flex; align-items: center; height: var(--ctl-bar); border-radius: var(--radius-full); background: var(--surface-track); box-shadow: var(--rim); }
 .osplit > button { display: inline-flex; align-items: center; gap: var(--space-6); height: 100%; border: 0; background: none; color: var(--text-primary); font: inherit; font-size: var(--fs-caption); font-weight: 500; cursor: pointer; }
 .osplit > .osplit-main { padding: 0 var(--space-10) 0 var(--space-6); border-radius: var(--radius-full) 0 0 var(--radius-full); }
 .osplit > .osplit-more { padding: 0 var(--space-8) 0 var(--space-6); border-left: 1px solid var(--border-subtle); border-radius: 0 var(--radius-full) var(--radius-full) 0; color: var(--text-secondary); }
@@ -2248,7 +2237,6 @@ main.view.entering > :not(.composer):not(.wk-session), .wk-session.entering > :n
 .mini .issue-f .btn { flex: none; color: var(--text-primary); }
 .mini span.err { color: var(--danger-text); }
 .clear-x.always { opacity: 1; }
-.btn.clear-x.always svg { width: var(--icon-xs); height: var(--icon-xs); }
 
 /* ---------- trigger chips (Bot Home, the bot dialog) ---------- */
 /* What sets it off: a pill, tinted for a GitHub event, plain for a schedule. */
@@ -2263,7 +2251,6 @@ main.view.entering > :not(.composer):not(.wk-session), .wk-session.entering > :n
 .script-form textarea.inp { min-height: 60px; }
 .script-f { display: flex; align-items: center; gap: var(--space-8); min-height: var(--control-md); }
 .script-f .gap { flex: 1; }
-.script-f .sh-cwd .sym { font-size: var(--fs-caption2); color: var(--text-tertiary); }
 .memo.script p { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .script-cmd { margin: 0; padding: var(--space-6) var(--space-8); border-radius: var(--radius-md); background: var(--surface-sunken); box-shadow: var(--well); font-family: var(--font-mono); font-size: var(--fs-code); line-height: var(--lh-code); color: var(--text-primary); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; user-select: text; }
 .memo.script:not(.open) .script-cmd { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -2435,11 +2422,8 @@ a[data-action]:focus-visible { outline: var(--focus-outline); outline-offset: 1p
 .mini .grants { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-6); margin-top: var(--space-4); }
 .mini .grants em { font-style: normal; font-size: var(--fs-caption2); color: var(--text-tertiary); }
 .mini .grants .pill { font-style: normal; display: inline-flex; align-items: center; gap: var(--space-2); padding-right: var(--space-2); max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
-.grant-x { position: relative; flex: none; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; display: grid; place-items: center; cursor: pointer; }
-.grant-x::after { content: ""; position: absolute; inset: -4px; }
-.grant-x svg { width: var(--icon-2xs); height: var(--icon-2xs); }
-.grant-x:hover { background: var(--danger-solid); color: var(--text-on-solid); }
-.grant-x:focus-visible { outline: var(--focus-outline); outline-offset: 1px; }
+.btn.grant-x { color: inherit; }
+.btn.grant-x:hover:not(:disabled) { background: var(--danger-solid); color: var(--text-on-solid); }
 
 /* ---------- status: what the app needs on this computer ---------- */
 .scap .clear-x { vertical-align: middle; margin-left: var(--space-8); }
@@ -2459,7 +2443,7 @@ a[data-action]:focus-visible { outline: var(--focus-outline); outline-offset: 1p
 .sic.ok { color: var(--success-text); }
 .sic.warn { color: var(--warning-text); }
 .sic.bad { color: var(--danger-text); }
-.disc-sp { flex: none; width: var(--control-sm); }
+.disc-sp { flex: none; width: var(--ctl-row); }
 /* A row's detail: each value whole, wrapping anywhere, with a copy button where it is something to paste. */
 .sdet { padding: var(--space-4) var(--space-16) var(--space-12); }
 .skv { display: grid; grid-template-columns: max-content minmax(0, 1fr) auto; align-items: start; gap: var(--space-4) var(--space-10); margin: 0; padding: var(--space-8) var(--space-10); border-radius: var(--radius-md); background: var(--surface-sunken); box-shadow: var(--well); font-size: var(--fs-caption2); }
@@ -2607,11 +2591,10 @@ mark.find.cur.arrive { animation: hit-pulse calc(var(--dur-slow) * 2) var(--ease
 /* Hangul words are not split; long paths and URLs still break where overflow-wrap says. */
 :lang(ko) { word-break: keep-all; }
 /* The memory search shows the keyboard's place, as the settings search does. */
-.combo-btn:focus-visible, .fchip button:focus-visible { outline: var(--focus-outline); outline-offset: 1px; }
+.fchip button:not(.btn):focus-visible { outline: var(--focus-outline); outline-offset: 1px; }
 /* Small round buttons keep their look and get a place to hit of 24px or more. */
-.fchip button, .rchip button { position: relative; }
-.fchip button::after { content: ""; position: absolute; inset: -4px; }
-.rchip button::after, .combo-btn::after { content: ""; position: absolute; inset: -2px; }
+.fchip button:not(.btn) { position: relative; }
+.fchip button:not(.btn)::after { content: ""; position: absolute; inset: -4px; }
 .switch::before { content: ""; position: absolute; inset: -1px 0; }
 .usage-empty a { display: inline-flex; align-items: center; min-height: var(--control-sm); }
 /* A green pill on a chosen row sits on the card's solid color, so its words keep 4.5:1 on the darker row. */
@@ -2698,12 +2681,12 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .bcard:is(:hover, :focus-within) .bacts, .bacts:has([aria-expanded="true"]) { display: flex; }
 /* The title's first lines keep room for the buttons, shown or not, so they never run under them (T-0396, audit L8)
    and the card keeps its height when the pointer comes and goes (T-0401). Its height is the buttons' bottom (.bacts top
-   + control-sm) less the title's top (.bmain padding-top): change it with either. */
+   + ctl-row) less the title's top (.bmain padding-top): change it with either. */
 .bcard:has(.bacts > :nth-child(1)) { --bacts-n: 1; }
 .bcard:has(.bacts > :nth-child(2)) { --bacts-n: 2; }
 .bcard:has(.bacts > :nth-child(3)) { --bacts-n: 3; }
 .bcard:has(.bacts > :nth-child(4)) { --bacts-n: 4; }
-.bcard:has(.bacts > *) .bmain > b::before { content: ''; float: right; width: calc(var(--bacts-n, 0) * (var(--control-sm) + var(--space-2))); height: calc(var(--space-4) + var(--control-sm) - var(--space-8)); }
+.bcard:has(.bacts > *) .bmain > b::before { content: ''; float: right; width: calc(var(--bacts-n, 0) * (var(--ctl-row) + var(--space-2))); height: calc(var(--space-4) + var(--ctl-row) - var(--space-8)); }
 .bempty { padding: var(--space-12) var(--space-4); text-align: center; color: var(--text-tertiary); font-size: var(--fs-caption); }
 .board-tabs { display: none; }
 @media (max-width: 900px) {
@@ -2802,7 +2785,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 /* Pause is a toggle: pressed (the bot is paused) it is tinted (T-0352). */
 :is(.row-act, .btn-icon)[data-action="bot-pause"][aria-pressed="true"], :is(.row-act, .btn-icon)[data-action="bot-pause"][aria-pressed="true"]:hover { color: var(--warning-text); background: var(--warning-soft); }
 .bot-hacts { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-2); margin-block: calc(var(--space-2) * -1); }
-.bot-hacts .disc { margin: 0; }
+.bot-hacts .btn.disc { margin: calc((var(--control-sm) - var(--ctl-row)) / 2) 0; }
 .bot-fdots { display: inline-flex; align-items: center; min-width: 0; overflow: hidden; }
 .bot-fdots .bdot { width: var(--space-6); height: var(--space-6); }
 /* A folded bot's dot (T-0408): a fixed box that opens the bot. Grey with its next run far or none, a blue tint within
@@ -2873,7 +2856,6 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .bh-none { padding: var(--space-6) var(--space-4); color: var(--text-tertiary); font-size: var(--fs-caption); }
 /* Ask <bot> (T-0347): the side question's composer, kept at the foot of the home as it scrolls. */
 .bot-home .composer.bh-ask { position: sticky; left: auto; right: auto; bottom: 0; flex: none; margin-top: auto; }
-.bot-home .composer.bh-ask .send { width: var(--control-md); height: var(--control-md); }
 .bh-foot { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8); padding-top: var(--space-10); box-shadow: inset 0 .5px 0 var(--border-subtle); font-size: var(--fs-caption2); color: var(--text-secondary); }
 .bh-n { font-variant-numeric: tabular-nums; }
 .bmark { flex: none; display: inline-flex; }
@@ -2961,7 +2943,6 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .bd-l { font-size: var(--fs-caption); color: var(--text-secondary); }
 .bd-form > :is(label.bd-l[for="bd-job"], #bd-tpl-l) { align-self: start; padding-top: var(--space-6); }
 .bd-v { display: flex; align-items: center; min-width: 0; }
-.bd-v .dd-btn { min-width: 0; height: var(--control-md); font-size: var(--fs-caption); }
 /* Run from (T-0347): the command line, cut at its start so the bot's name at its end shows, its copy button and Telegram. */
 .bd-from { gap: var(--space-8); }
 .bd-from > :not(.bd-cli) { flex: none; }
@@ -2976,11 +2957,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .bot-dlg textarea.inp { min-height: calc(4 * var(--control-sm)); resize: vertical; }
 .bd-trigs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6); }
 .bd-trig { padding-right: var(--space-2); }
-.achip-x { position: relative; display: grid; place-items: center; width: var(--icon-md); height: var(--icon-md); padding: 0; border: 0; border-radius: var(--radius-full); background: none; color: inherit; cursor: pointer; }
-.achip-x:hover { background: var(--surface-hover); }
-.achip-x:focus-visible { outline: var(--focus-outline); outline-offset: 0; }
-.achip-x .sym { width: var(--icon-2xs); height: var(--icon-2xs); }
-.achip-x::after { content: ""; position: absolute; inset: calc(var(--space-4) * -1); }
+.btn.achip-x { color: inherit; }
 .bd-err { align-items: center; }
 .bot-dlg .pp-ft .gap { flex: 1; }
 .bot-dlg .btn-danger.sure { background: var(--danger-solid); color: var(--text-on-solid); }
@@ -3056,10 +3033,10 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .cerr[hidden] { display: none; }
 .cerr > .sym { flex: none; font-size: var(--icon-sm); }
 .cerr > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.cerr button { flex: none; width: var(--control-sm); height: var(--control-sm); padding: 0; border: 0; border-radius: calc(var(--radius-sm) - 2px); background: none; color: var(--text-secondary); display: grid; place-items: center; cursor: pointer; }
-.cerr button:hover { background: var(--surface-hover); color: var(--text-primary); }
-.cerr button:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
-.cerr button svg { width: var(--icon-sm); height: var(--icon-sm); }
+.cerr button:not(.btn) { flex: none; width: var(--control-sm); height: var(--control-sm); padding: 0; border: 0; border-radius: calc(var(--radius-sm) - 2px); background: none; color: var(--text-secondary); display: grid; place-items: center; cursor: pointer; }
+.cerr button:not(.btn):hover { background: var(--surface-hover); color: var(--text-primary); }
+.cerr button:not(.btn):focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.cerr button:not(.btn) svg { width: var(--icon-sm); height: var(--icon-sm); }
 /* Every account switched off: a warning line, and a button to Accounts. */
 .cerr.warn { background: var(--warning-soft); color: var(--warning-text); font-weight: 600; box-shadow: none; }
 .cerr button.cbtn { width: auto; height: var(--control-sm); padding: 0 var(--space-8); gap: var(--space-4); display: inline-flex; align-items: center; border-radius: var(--radius-full); background: var(--surface-raised); color: var(--text-primary); font-size: var(--fs-caption2); font-weight: 600; }
@@ -3130,10 +3107,6 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .sq-t { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-12) var(--space-12) var(--space-6); -webkit-mask-image: linear-gradient(to bottom, transparent 0, var(--mask-solid) 10px); mask-image: linear-gradient(to bottom, transparent 0, var(--mask-solid) 10px); }
 .sq-t .bub { max-width: 92%; font-size: var(--fs-caption); }
 .sq-m { align-self: center; display: flex; align-items: center; gap: var(--space-4); font-size: var(--fs-caption2); color: var(--text-tertiary); white-space: nowrap; }
-.sq-pick { display: inline-flex; align-items: center; gap: var(--space-2); padding: 1px var(--space-6); border: 0; border-radius: var(--radius-full); background: none; color: var(--text-secondary); font: inherit; cursor: pointer; }
-.sq-pick:hover, .sq-pick[aria-expanded="true"] { background: var(--surface-hover); color: var(--text-primary); }
-.sq-pick:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
-.sq-pick .dd-ic { width: var(--icon-xs); height: var(--icon-xs); }
 .sq-busy { display: flex; align-items: center; gap: var(--space-6); font-size: var(--fs-caption2); color: var(--text-secondary); }
 .sq-a { display: flex; flex-wrap: wrap; gap: var(--space-6); }
 .sq .composer.sq-c { position: static; left: auto; right: auto; bottom: auto; flex: none; margin: var(--space-4) var(--space-8) var(--space-8); box-shadow: var(--rim); background: var(--surface-sunken); -webkit-backdrop-filter: none; backdrop-filter: none; }
@@ -3228,16 +3201,9 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .tm-tab { flex: 1 1 auto; min-width: 0; min-height: var(--control-sm); display: inline-flex; align-items: center; padding: 0 var(--space-2) 0 var(--space-8); border: 0; border-radius: var(--radius-full); background: none; color: inherit; font: inherit; font-family: var(--font-mono); font-size: var(--fs-caption2); font-weight: 600; cursor: pointer; }
 .tm-tab span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tm-tab:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
-.tm-close { flex: none; position: relative; width: 16px; height: 16px; margin-right: var(--space-2); padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-tertiary); display: grid; place-items: center; cursor: pointer; }
-.tm-close .sym { width: var(--icon-2xs); height: var(--icon-2xs); }
-.tm-close.tm-re .sym { width: 11px; height: 11px; }
-.tm-close:hover { background: var(--surface-hover); color: var(--text-primary); }
-.tm-close:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
-.tm-close::after { content: ""; position: absolute; inset: calc(var(--space-4) * -1); }
-.tm-ib { flex: none; position: relative; width: var(--control-sm); height: var(--control-sm); padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-secondary); display: grid; place-items: center; cursor: pointer; }
-.tm-ib .sym { font-size: var(--icon-sm); }
-.tm-ib:hover { background: var(--surface-hover); color: var(--text-primary); }
-.tm-ib:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.btn.tm-close { margin-right: var(--space-2); }
+.btn.tm-close.tm-re svg { width: var(--icon-chev); height: var(--icon-chev); }
+.btn.tm-ib { position: relative; }
 .tm-pick { width: var(--space-16); margin-left: calc(var(--space-4) * -1); }
 .tm-pick .sym { width: var(--icon-xs); height: var(--icon-xs); }
 .tm-pick::after { content: ""; position: absolute; inset: 0 calc(var(--space-4) * -1); }

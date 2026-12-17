@@ -14,7 +14,6 @@ const files = fs.readdirSync(DIR).filter((f) => f.endsWith('.css') && f !== 'tok
 
 /** Literals kept on purpose: optical offsets tied to one component's own geometry. */
 const ALLOW: { file: string; selector: string; property: string; literal: string; why: string }[] = [
-  { file: 'styles.css', selector: '.disc', property: 'margin', literal: '-3px', why: 'pulls the 24px disclosure button into the 18px text line' },
   { file: 'styles.css', selector: '.sub', property: 'margin', literal: '17px', why: 'puts the sub-list rail under the disclosure centre' },
   { file: 'styles.css', selector: '.br', property: 'margin', literal: '26px', why: 'reply branch elbow position, paired with --er and --bw' },
   { file: 'styles.css', selector: '.br', property: 'padding-left', literal: '22px', why: 'reply branch elbow length, paired with --er and --bw' },

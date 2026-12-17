@@ -56,6 +56,9 @@ export const scale = {
   radius: { xs: '4px', sm: '8px', md: '10px', lg: '14px', xl: '20px', '2xl': '24px', full: '999px' },
   size: {
     'control-sm': '24px', 'control-md': '28px', 'control-lg': '32px', 'row-min': '44px',
+    // Controls by place (T-0433, two sizes): in a row, card, list or popup; in a pane's head, the composer, a Settings or
+    // dialog foot; a ✕ or ↕ inside a field or a chip (its hit area reaches 24). src/shared/controlSize.ts names the place.
+    'ctl-row': 'var(--control-md)', 'ctl-bar': 'var(--control-lg)', 'ctl-mark': '20px',
     // Popups (T-0417): the room inside every floating surface, and its distance from what opened it (POP_GAP in src/shared/menu.ts).
     'pop-pad': 'var(--space-8)', 'pop-row-h': 'var(--control-lg)', 'pop-row-x': 'var(--space-10)', 'pop-inset': 'var(--space-20)', 'pop-gap': 'var(--space-8)', 'pop-min-w': '200px',
     'icon-2xs': '8px', 'icon-xs': '10px', 'icon-chev': '11px', 'icon-sm': '13px', 'icon-md': '16px', 'icon-lg': '18px', 'icon-hero': '44px',

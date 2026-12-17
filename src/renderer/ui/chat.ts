@@ -245,7 +245,7 @@ function replyLink(x: Task, text: string, card: string, icon = false) {
 }
 
 /** An icon-only button in a result's action row, named by its label for screen readers and on hover. */
-const iconBtn = (icon: string, label: string, data: string) => iconButton('', icon, label, { size: 'sm', ghost: true, attrs: ` ${data}` });
+const iconBtn = (icon: string, label: string, data: string) => iconButton('', icon, label, { attrs: ` ${data}` });
 
 /** The hand-out runs of the thread drawn last, by their first line (shared/handouts.ts). */
 let runs = new Map<string, ChatItem[]>();

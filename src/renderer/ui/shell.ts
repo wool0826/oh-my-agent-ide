@@ -4,7 +4,7 @@ import { outParts, SHELL_FOLDED, shellClock, shellRisky, shellTook, tailLines } 
 import { relayChoices, RELAY_DISPATCHER, RELAY_NONE, worktreePlace, type RelayWorker } from '../../shared/shellRelay';
 import { openTask } from '../../shared/currentTask';
 import type { ChatItem, ShellRun } from '../../shared/types';
-import { $, call, esc, S, spinner, sym, t, task, tryCall, ui, workerTask } from './core';
+import { ddTrigger, $, call, esc, S, spinner, sym, t, task, tryCall, ui, workerTask } from './core';
 import { openPop, pop, type Opt } from './controls';
 import { copyBtnHtml } from './copy';
 
@@ -57,7 +57,7 @@ export function renderShellBar() {
 
 /** The folder button of the shell bar and the terminal: "in <folder>" as one piece of text, then its chevron. */
 export function cwdButton(action: string, where: string, id = '') {
-  return `<button type="button" class="sh-cwd"${id ? ` id="${id}"` : ''} data-action="${action}" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(t('shell.folderAria', { where }))}"><span class="sh-cwd-t">${t('shell.in', { where: `<b>${esc(where)}</b>` })}</span><svg class="dd-ic" aria-hidden="true"><use href="#s-updown"/></svg></button>`;
+  return ddTrigger(`<span class="sh-cwd-t">${t('shell.in', { where: `<b>${esc(where)}</b>` })}</span>`, t('shell.folderAria', { where }), { place: 'row', cls: 'sh-cwd', attrs: `${id ? ` id="${id}"` : ''} data-action="${action}"` });
 }
 
 /** A line that deletes, overwrites or forces (shared/shell.ts shellRisky): the composer turns red and says so (G3). */
@@ -207,7 +207,7 @@ function toChip(id: string, r: ShellRun) {
   const plain = label.replace(/<[^>]+>/g, '');
   // Settings shellRelay "Failed runs only": the Worker gets it only if the run fails, until the user picks.
   const fail = !!r.onFail;
-  return `<button type="button" class="sh-to" data-action="shell-to" data-id="${esc(id)}" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(t(fail ? 'shell.toFailAria' : 'shell.toAria', { to: plain }))}"><span class="sh-to-k">${t(fail ? 'shell.toFail' : 'shell.to')}</span>${sym('s-arrow')}<span class="sh-to-v">${label}</span><svg class="dd-ic" aria-hidden="true"><use href="#s-updown"/></svg></button>`;
+  return ddTrigger(`<span class="sh-to-k">${t(fail ? 'shell.toFail' : 'shell.to')}</span>${sym('s-arrow')}<span class="sh-to-v">${label}</span>`, t(fail ? 'shell.toFailAria' : 'shell.toAria', { to: plain }), { place: 'row', cls: 'sh-to', attrs: ` data-action="shell-to" data-id="${esc(id)}"` });
 }
 
 /** After the run: the Worker it went to, with a button that opens that Worker, or that the Worker had ended. */

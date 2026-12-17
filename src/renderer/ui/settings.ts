@@ -400,7 +400,7 @@ export function settingsHtml() {
     ? `<div class="srow${cls ? ` ${cls}` : ''}" role="group" aria-labelledby="${forId}-l"><span class="lbl" id="${forId}-l">${label}</span>${named(forId, control)}</div>`
     : `<div class="srow${cls ? ` ${cls}` : ''}"><label class="lbl" for="${forId}">${label}</label>${control}</div>`;
   // A row's own action as an icon (T-0397); its label is the tooltip and the name.
-  const iconBtn = (action: string, glyph: string, label: string) => iconButton(action, glyph, label, { size: 'lg' });
+  const iconBtn = (action: string, glyph: string, label: string) => iconButton(action, glyph, label, { place: 'set' });
   const grp = (rows: string, cap = '', attrs = '') => `<div class="sgrp-wrap"${attrs}>${cap ? `<h3 class="scap">${cap}</h3>` : ''}<div class="sgrp">${rows}</div></div>`;
   const sw = (id: string, on: boolean) => switchHtml(on, ` id="${id}"`);
 
@@ -470,7 +470,7 @@ export function settingsHtml() {
 
   const display = `<div class="te-rest"${te.open ? ' hidden' : ''}>${grp(`
       ${themeRows(row, st)}
-      ${row(t('set.font'), 'set-font', `<span class="combo"><input class="inp" id="set-font" value="${esc(st.fontFamily)}" placeholder="${t('set.fontSystem')}" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false"><button type="button" class="combo-btn" data-combo="set-font" tabindex="-1" aria-label="${t('set.font')}">${sym('s-updown')}</button></span>`)}
+      ${row(t('set.font'), 'set-font', `<span class="combo"><input class="inp" id="set-font" value="${esc(st.fontFamily)}" placeholder="${t('set.fontSystem')}" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false">${iconButton('', 's-updown', t('set.font'), { place: 'field', cls: 'combo-btn', attrs: ' data-combo="set-font" tabindex="-1"' })}</span>`)}
       ${row(t('set.fontSize'), 'set-fsize', `${iconBtn('font-reset', 's-undo', t('set.fontReset'))}${stepper('set-fsize', st.fontSize, FONT_SIZE_MIN, FONT_SIZE_MAX, t('set.fontSize'))}`)}`)}
     <div class="fprev" aria-hidden="true"><span class="me">${t('set.preview1')}</span><span class="ai">${t('set.preview2')}</span></div>${customGroup(grp)}${mascotGroups(row, grp, sw, segc, st)}</div>${themeEditor()}`;
 
