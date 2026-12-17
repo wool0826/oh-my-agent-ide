@@ -51,7 +51,7 @@ import { closeFind, findOpen, stepFind } from './ui/find';
 import { closePalette, cmdk, findSeed, jumpToChat, openPalette, paletteKeys, renderPalette, runPalette } from './ui/palette';
 import { addRepo, jira, loadJira, loadPreflight, refreshRepoSkills, renderRepos, setJira, setRepoSkill, syncPorts } from './ui/repos';
 import { copyStatus, toggleStatus } from './ui/status';
-import { voiceAction, voiceTermKey } from './ui/voiceSettings';
+import { drawVoicePane, voiceAction, voiceTermKey } from './ui/voiceSettings';
 import { bindThemeEdit } from './ui/themeEdit';
 import { applyFont, applyTheme, closeSettings, closeSettingsAsk, drawUpdate, filterPanes, glideAll, glideSoon, hostOnly, loadModels, markQuiet, openModelPicker, openSettings, openThemeList, openWorkspacePicker, patchAccCards, pickSeg, previewFont, readSettingsForm, saveSettingsNow, saveSoon, showPane, syncAccRows, syncSlider, syncSoundRows, themeModeChanged } from './ui/settings';
 import { drawTelegram, telegramAction, telegramChange } from './ui/telegram';
@@ -2160,6 +2160,7 @@ export function init() {
     renderAll(false, parts);
     if (has('tasks', 'workers', 'repos')) mentionsChanged();
     if (ui.settingsShown && has('update', 'settings')) drawUpdate();
+    if (ui.settingsShown && has('settings')) drawVoicePane();
     if (ui.settingsShown && has('telegram')) drawTelegram();
     if (!has('accounts', 'setupNeeded', 'settings')) return;
     // The settings sheet only depends on accounts; re-render it only when they change. A usage reading changes only

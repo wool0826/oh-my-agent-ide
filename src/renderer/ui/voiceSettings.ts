@@ -103,7 +103,9 @@ export async function loadVoicePane() {
   drawVoicePane();
 }
 
-function drawVoicePane() {
+/** Draws the Voice pane's live parts from what is known now; also on each settings push, so a push that lands while a
+ *  word is being saved cannot leave the chips one list behind. */
+export function drawVoicePane() {
   if (!ui.settingsShown) return;
   const set = (id: string, html: string) => { const el = document.getElementById(id); if (el && el.innerHTML !== html) el.innerHTML = html; };
   set('set-vmodel', modelHtml());
