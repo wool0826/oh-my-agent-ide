@@ -101,11 +101,11 @@ export function prBadges(x: Task) {
   const wait = going ? null : mergeWait(c, !!x.prUrl && busyPrs(S?.tasks ?? []).has(x.prUrl.toLowerCase()), !!x.prUrl && queuedPrs(S?.mergeQueue ?? []).has(x.prUrl.toLowerCase()));
   if (going) {
     if (ui.mergeAsk === x.id) ui.mergeAsk = null;
-    b.push(`<button type="button" class="prmerge going" aria-disabled="true" data-tip="${esc(t('pr.waitQueued'))}">${spinner()}${t(`mq.${going}` as Key)}</button>`);
+    b.push(`<button type="button" class="btn btn-sm btn-ghost prmerge going" aria-disabled="true" data-tip="${esc(t('pr.waitQueued'))}">${spinner()}${t(`mq.${going}` as Key)}</button>`);
   } else if (wait) {
     // A "Merge it?" asked before the PR went back to waiting is not carried over to when it opens again.
     if (ui.mergeAsk === x.id) ui.mergeAsk = null;
-    b.push(`<button type="button" class="prmerge wait" aria-disabled="true" data-tip="${esc(t(MERGE_WAIT[wait]))}">${t('pr.merge')}</button>`);
+    b.push(`<button type="button" class="btn btn-sm btn-ghost prmerge wait" aria-disabled="true" data-tip="${esc(t(MERGE_WAIT[wait]))}">${t('pr.merge')}</button>`);
   } else {
     // Ready to merge: a button, asked once before it merges.
     const sure = ui.mergeAsk === x.id;

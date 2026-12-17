@@ -166,7 +166,7 @@ svg.chev-v.up { rotate: -90deg; }
 .sub .row { padding: var(--space-4) var(--space-8); align-items: flex-start; }
 .sub .row .t b { font-size: var(--fs-caption); }
 .sub .row time { flex: none; margin-top: 1px; font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
-.sub .done-all { align-self: flex-start; margin: var(--space-2) 0 0 var(--space-4); }
+.sub .done-all { align-self: flex-start; margin: calc(var(--space-2) - var(--space-6)) 0 calc(-1 * var(--space-6)) var(--space-4); }
 
 /* Status glyphs: colored line icons; running is a spinning ring */
 .ic { --c: var(--state-idle); width: var(--icon-lg); height: var(--icon-lg); flex: none; display: grid; place-items: center; color: var(--c); }
@@ -728,6 +728,7 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
    "+N lines". The same in a "!" run and in the terminal. */
 .o-seg { display: block; min-height: 1lh; }
 .o-err { color: var(--danger-text); }
+.btn.o-more { font-family: var(--font-ui); }
 .sh-fold { align-self: flex-start; margin: 0 var(--space-6) var(--space-4); padding: var(--space-2) var(--space-10); border: 0; border-radius: var(--radius-md); background: none; font: inherit; font-size: var(--fs-caption2); color: var(--text-link); cursor: pointer; }
 .sh-fold:hover { text-decoration: underline; }
 .sh-fold:focus-visible { outline: var(--focus-outline); outline-offset: -1px; }
@@ -1120,8 +1121,8 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .btn-ghost:hover:not(:disabled) { background: var(--surface-hover); color: var(--text-primary); }
 /* Armed by its first press (ui/sure.ts, shared/controlSize sureCls, UI audit C2): the same size, filled red to remove
    or green to merge, until a second press, Escape, a press elsewhere or the lapse. */
-.sure, .sure:hover:not(:disabled) { background: var(--danger-solid); box-shadow: none; color: var(--text-on-solid); text-decoration: none; }
-.sure.sure-go, .sure.sure-go:hover:not(:disabled) { background: var(--success-solid); }
+.btn.sure, .mact.sure, :is(.btn, .mact).sure:hover:not(:disabled) { background: var(--danger-solid); box-shadow: none; color: var(--text-on-solid); text-decoration: none; }
+.btn.sure.sure-go, .btn.sure.sure-go:hover:not(:disabled) { background: var(--success-solid); }
 /* Cards in narrow panels (decisions, "Remember this?", auto-answers): long text wraps inside the card, never past its edge. */
 .dec, .aa, .dec > *, .aa > *, .aa .fix > * { min-width: 0; max-width: 100%; }
 .dec .d, .aa .why { overflow-wrap: anywhere; }
@@ -2175,9 +2176,11 @@ main.view.entering > :not(.composer):not(.wk-session), .wk-session.entering > :n
 
 /* ---------- merge from the app ---------- */
 /* Among a ready PR's badges: a ghost text button in the badges' line; asked once, it says "Merge it?" in green. */
-.btn.prmerge { margin-block: calc((var(--control-sm) - var(--ctl-row)) / 2); color: var(--accent-text); font-weight: 600; }
+.btn.prmerge { margin-block: calc((var(--fs-caption2) * 1.5 - var(--ctl-row)) / 2); font-weight: 600; }
+.btn.prmerge:not(.sure) { color: var(--accent-text); }
 /* Confirmed and on its way: where the merge is, with a spinner, in the accent's soft colour (not dimmed like a wait). */
-.prmerge.going { display: inline-flex; align-items: center; gap: var(--space-4); background: var(--accent-soft); color: var(--accent-text); cursor: default; }
+.btn.prmerge.going, .btn.prmerge.going:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent-text); cursor: default; }
+.btn.prmerge.wait:hover:not(:disabled) { background: transparent; }
 .prmerge.going .spinner { width: .8em; height: .8em; }
 .prmerge:disabled, .prmerge.wait { opacity: .45; cursor: default; }
 
@@ -2382,7 +2385,7 @@ a[data-action]:focus-visible { outline: var(--focus-outline); outline-offset: 1p
 .mini.away-counts .pill { font-style: normal; }
 
 /* ---------- merge every ready PR ---------- */
-.side-sec h4 .h-act.go { color: var(--accent-text); font-weight: 600; }
+.side-sec h4 .h-act.go:not(.sure) { color: var(--accent-text); font-weight: 600; }
 
 /* ---------- Jira issues under the repository list ---------- */
 .jira-h { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-24) var(--space-12) var(--space-8); }

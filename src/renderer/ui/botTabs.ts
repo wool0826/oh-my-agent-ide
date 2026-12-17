@@ -20,6 +20,7 @@ import { clockText, fullClockText } from '../../shared/clockText';
 import type { Bot, BotRun } from '../../shared/types';
 import type { Key } from '../../shared/i18n';
 import { armSure, settleSure } from './sure';
+import { sureCls } from '../../shared/controlSize';
 import { $, errLine, iconButton, esc, locale, S, skel, sym, t, toast, tryCall, ui, switchHtml } from './core';
 import { diffHtml, trialHtml, type Trial } from './botCard';
 import { TRIG_ICON, triggerLabel } from './chat';
@@ -426,7 +427,7 @@ function versHtml(bot: Bot, v: Pick<ScriptView, 'version' | 'versions'>, s: TabS
     const tools = cur
       ? `<span class="pill" data-tone="accent">${esc(t('bot.inUse'))}</span>`
       : `${compare ? iconBtn('bot-compare', 's-code', t('bot.compare', { v: x.v }), ` data-id="${esc(bot.id)}" data-v="${x.v}" aria-pressed="${s.compare === x.v}"`) : ''}${s.sure === x.v
-        ? `<button type="button" class="btn btn-sm btn-danger sure" data-action="bot-rollback" data-id="${esc(bot.id)}" data-v="${x.v}">${esc(t('bot.rollbackSure'))}</button>`
+        ? `<button type="button" class="btn btn-sm btn-danger ${sureCls(true)}" data-action="bot-rollback" data-id="${esc(bot.id)}" data-v="${x.v}">${esc(t('bot.rollbackSure'))}</button>`
         : x.approved ? iconBtn('bot-rollback', 's-undo', t('bot.rollback', { v: x.v }), ` data-id="${esc(bot.id)}" data-v="${x.v}"`) : ''}`;
     return `<div class="bt-li${cur ? ' cur' : ''}"><b>v${x.v}</b>${when}<span class="gap"></span>${tools}</div>`;
   }).join('');
