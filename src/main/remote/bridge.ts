@@ -8,7 +8,7 @@ import { Burst, inQuietHours } from '../../shared/notifyRules';
 import { backoffMs } from '../../shared/remote';
 import { SendQueue, newsEvent, newsGroup, newsKey, newsMessage, newsRef, settledMessage, type Outgoing, type RemoteLevel, type RemoteNews, type RemotePrefs } from '../../shared/remoteNotice';
 import { SentRefs } from '../../shared/remoteChat';
-import { decisionButtons, type TgButton } from '../../shared/remoteDecision';
+import { decisionButtons, offersAnswers, type TgButton } from '../../shared/remoteDecision';
 import { TG_TEXT_MAX, clip, messageParts, plainOf } from '../../shared/tgMessage';
 import type { Say } from '../../shared/askWhy';
 import type { SendOpts } from './telegramApi';
@@ -102,8 +102,7 @@ export class Outbox {
     let news = n;
     let answers: TgButton[][] = [];
     if (n.type === 'decision') {
-      const offer = p.buttons && !!n.choices?.length && (n.source !== 'plan' || (p.level === 'summary' && !!n.plan));
-      if (offer) answers = decisionButtons(n.id, n.choices!);
+      if (offersAnswers(n, p)) answers = decisionButtons(n.id, n.choices!);
       else news = { ...n, plan: undefined };
     }
     const m = newsMessage(this.say, news, p.level, answers, { waiting: n.type === 'reply' ? this.waiting() : 0 });

@@ -1,27 +1,45 @@
-// Decisions answered from the phone (decision 251): which ones get buttons and what each button answers, and what a
+// Decisions answered from the phone (decision 251, T-0461): which ones get buttons and what each button answers, and what a
 // button carries back. Pure: the bridge sends the buttons, remote/inbound.ts reads the presses.
 import type { Say } from './askWhy';
-import { notifyActions } from './notifyActions';
 import type { RemoteLevel } from './remoteNotice';
-import { ALLOW, ALLOW_TASK, DENY, type Decision } from './types';
+import { clip } from './tgMessage';
+import { ALLOW, ALLOW_TASK, DENY, type Decision, type DecisionOption } from './types';
 
 /** One inline button: its label and what Telegram sends back when it is pressed (1 to 64 bytes), or a link it opens. */
 export type TgButton = { text: string; data: string; url?: undefined } | { text: string; url: string; data?: undefined };
 
 /** What a button answers: its label on the phone and the answer the inbox card's button would send. */
-export interface Choice { label: string; answer: string }
+export interface Choice { label: string; answer: string; recommended?: boolean }
+
+/** A question's options as buttons, up to this many; past it the card is read and answered on the computer or by a reply. */
+export const PHONE_CHOICES = 8;
+/** Telegram's limit on what a button carries back. */
+export const CALLBACK_MAX = 64;
 
 type Asked = Pick<Decision, 'source' | 'options'>;
 
 /**
  * The answers a decision offers on the phone. A permission offers none: what runs on the computer is allowed there
- * (the T-0148 report, 2.2). A plan offers Approve and Deny, sent after the plan itself. A question offers its
- * options when the OS notification would (few, short, nothing to read first); anything else is answered by a reply.
+ * (the T-0148 report, 2.2). A plan offers Approve and Deny, sent after the plan itself. A question offers each of its
+ * options (T-0461), the recommended one marked, as the inbox card's buttons answer; one with none, or too many, is
+ * answered by a reply.
  */
 export function remoteChoices(say: Say, d: Asked): Choice[] {
   if (d.source === 'permission' || d.source === 'bot') return [];
   if (d.source === 'plan') return [{ label: say('plan.approve'), answer: ALLOW }, { label: say('deny'), answer: DENY }];
-  return notifyActions(d).map((a) => ({ label: 'key' in a.label ? say(a.label.key) : a.label.text, answer: a.answer }));
+  if (d.options.length > PHONE_CHOICES) return [];
+  return d.options.map((o) => ({ label: o.label, answer: o.label, ...(o.recommended ? { recommended: true } : {}) }));
+}
+
+/**
+ * Does the decision's message carry its answers as buttons? Only while answering from the phone is on. A plan only
+ * with its own text (the summary level). A question at the title level only when no option has a description to
+ * read first (decision 251: never chosen blind), since only the summary level shows them.
+ */
+export function offersAnswers(n: { source: Decision['source']; choices?: Choice[]; plan?: string; options?: Partial<DecisionOption>[] }, p: { buttons: boolean; level: RemoteLevel }): boolean {
+  if (!p.buttons || !n.choices?.length) return false;
+  if (n.source === 'plan') return p.level === 'summary' && !!n.plan;
+  return p.level === 'summary' || !(n.options ?? []).some((o) => !!o.description?.trim());
 }
 
 /**
@@ -37,12 +55,25 @@ export function answersByReply(d: Pick<Decision, 'source'>, o: { level: RemoteLe
 export const HELD_RUN = 'h:run';
 export const HELD_DROP = 'h:drop';
 
-/** A decision's buttons, one row: `d:<id>:<n>`, n the choice's place. A uuid keeps it well under 64 bytes. */
+/** A button's label: room for a short sentence, then "…" (the card then lists the option whole). */
+export const BUTTON_LABEL_MAX = 60;
+/** A row holds up to this many short labels side by side; otherwise each option has a row of its own. */
+const ROW_MAX = 3;
+const ROW_LABEL = 20;
+
+/**
+ * A decision's buttons: `d:<id>:<n>`, n the choice's place, looked up again on the press. The decision's uuid keeps it
+ * at 41 bytes; an id that would pass Telegram's 64 gets no buttons rather than one that reads back wrong. A few short
+ * ones share a row, longer ones stack; the recommended one is starred.
+ */
 export function decisionButtons(id: string, choices: Choice[]): TgButton[][] {
-  if (!choices.length) return [];
+  if (!choices.length || choices.length > 99) return [];
+  if (new TextEncoder().encode(`d:${id}:${choices.length - 1}`).length > CALLBACK_MAX || !/^[\w-]{1,48}$/.test(id)) return [];
   // Approve and Deny carry their mark (a plan's buttons, 3A); a question's options are its own words.
-  const mark = (a: string) => (a === ALLOW ? '✅ ' : a === DENY ? '✖ ' : '');
-  return [choices.map((c, i) => ({ text: `${mark(c.answer)}${c.label}`, data: `d:${id}:${i}` }))];
+  const mark = (c: Choice) => (c.answer === ALLOW ? '✅ ' : c.answer === DENY ? '✖ ' : c.recommended ? '⭐ ' : '');
+  const buttons = choices.map((c, i) => ({ text: `${mark(c)}${clip(c.label, BUTTON_LABEL_MAX)}`, data: `d:${id}:${i}` }));
+  const oneRow = buttons.length <= ROW_MAX && choices.every((c) => c.label.length <= ROW_LABEL);
+  return oneRow ? [buttons] : buttons.map((b) => [b]);
 }
 
 /** A command a button runs as its slash command would; `refresh` redraws the /status card it is on. */

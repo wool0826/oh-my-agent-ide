@@ -9,11 +9,12 @@ import { htmlProblem } from '../src/shared/tgMessage';
 
 const say = ((k: string, v?: Record<string, string | number>) => `${k}${v ? JSON.stringify(v) : ''}`) as never;
 
-const question: RemoteNews = { type: 'decision', id: 'd1', source: 'question', who: 'W-03', title: 'Which name?', detail: 'Pick one:\n```ts\nconst secret = 1;\n```\nFoo or bar', options: ['foo', 'bar'], task: 'T-0201', repo: 'app' };
+const question: RemoteNews = { type: 'decision', id: 'd1', source: 'question', who: 'W-03', title: 'Which name?', detail: 'Pick one:\n```ts\nconst secret = 1;\n```\nFoo or bar', options: [{ label: 'foo' }, { label: 'bar' }], task: 'T-0201', repo: 'app' };
 const result: RemoteNews = { type: 'result', task: 'T-1', who: 'W-03', title: 'Add login', summary: 'Added the form.\n```\ncode\n```', ok: true, code: true, prUrl: 'https://github.com/o/r/pull/7', links: ['https://claude.ai/artifact/x'], repo: 'app' };
 const answers = decisionButtons('d1', [{ label: 'foo', answer: 'foo' }, { label: 'bar', answer: 'bar' }]);
 const prButton = { text: 'noti.pr{"n":"7"}', url: 'https://github.com/o/r/pull/7' };
 const artifactButton = { text: 'tg.l.artifact', url: 'https://claude.ai/artifact/x' };
+const artifactButton2 = { text: 'tg.l.artifact', url: 'https://claude.ai/artifact/abc' };
 /** 3A's second row. */
 const openQ = { text: '🖥 tg.b.open', data: 'o:T-0201' };
 const openT1 = { text: '🖥 tg.b.open', data: 'o:T-1' };
@@ -193,7 +194,41 @@ test('remoteNotice: every card is HTML Telegram parses, whatever the text holds'
 
 test('remoteNotice: a decision as news carries its task and repository', () => {
   const n = decisionNews({ id: 'd2', source: 'question', workerId: 'W-01', title: 't', detail: '', options: [{ label: 'a', description: 'secret' }], code: null, taskId: 'T-5' }, [], 'app');
-  assert.deepEqual(n, { type: 'decision', id: 'd2', source: 'question', who: 'W-01', title: 't', detail: '', options: ['a'], choices: [], plan: undefined, task: 'T-5', repo: 'app' });
+  assert.deepEqual(n, { type: 'decision', id: 'd2', source: 'question', who: 'W-01', title: 't', detail: '', options: [{ label: 'a', description: 'secret' }], choices: [], plan: undefined, task: 'T-5', repo: 'app' });
+});
+
+test('remoteNotice: a decision as news carries its one-line fields and the pages its refs name, never a file', () => {
+  const brief = { what: 'Pick a layout', why: 'Two mock-ups are ready', risk: 'None', out: 'One merged PR' };
+  const refs = [{ url: 'https://claude.ai/artifact/abc', name: 'A' }, { path: 'C:\\x\\a.png' }, { url: 'https://claude.ai/artifact/abc', option: 'A' }];
+  const n = decisionNews({ id: 'd3', source: 'dispatcher', workerId: null, title: 'Which layout?', detail: '', options: [{ label: 'A', recommended: true }], code: null, brief, refs });
+  assert.deepEqual(n.type === 'decision' && [n.brief, n.links, n.options], [brief, ['https://claude.ai/artifact/abc'], [{ label: 'A', recommended: true }]]);
+});
+
+test('remoteNotice: a Dispatcher card shows What, Why, Risk and Result, each option with its description, the recommended one marked, and its links', () => {
+  const n = decisionNews({
+    id: 'd4', source: 'dispatcher', workerId: null, title: 'Which layout?', detail: '', code: null,
+    brief: { what: 'Which layout?', why: 'Two mock-ups', risk: 'Low', out: 'A PR' },
+    options: [{ label: 'Cards', description: 'Easier to scan', recommended: true }, { label: 'Table' }],
+    refs: [{ url: 'https://claude.ai/artifact/abc' }],
+  }, [{ label: 'Cards', answer: 'Cards', recommended: true }, { label: 'Table', answer: 'Table' }]);
+  const buttons = decisionButtons('d4', [{ label: 'Cards', answer: 'Cards', recommended: true }, { label: 'Table', answer: 'Table' }]);
+  const m = newsMessage(say, n, 'summary', buttons);
+  assert.equal(m.text, '🟡 <b>Which layout?</b>\n<i>tg.k.decide · tg.st.dispatcher</i>\n'
+    + '<blockquote expandable>brief.why: Two mock-ups\nbrief.risk: Low\nbrief.out: A PR\n\n⭐ Cards (dec.recommended) — Easier to scan\n· Table</blockquote>');
+  assert.deepEqual(m.buttons, [[{ text: '⭐ Cards', data: 'd:d4:0' }, { text: 'Table', data: 'd:d4:1' }], [artifactButton2], [{ text: '💬 tg.b.reply', data: 'w:d:d4' }]]);
+  // Settled, the same card ends with the answer; the options and links are gone with the buttons.
+  assert.equal(settledMessage(say, n, 'summary', 'Cards'), '✅ <b>Which layout?</b>\n<i>tg.k.decided · tg.st.dispatcher</i>\n'
+    + '<blockquote>brief.why: Two mock-ups\nbrief.risk: Low\nbrief.out: A PR</blockquote>\n→ <b>Cards</b>');
+  // At the title level: no fields, options or links.
+  assert.equal(newsMessage(say, n, 'title', buttons).text, '🟡 <b>Which layout?</b>\n<i>tg.k.decide · tg.st.dispatcher</i>');
+});
+
+test('remoteNotice: an option too long for its button is listed whole in the card', () => {
+  const long = `Keep ${'the old layout '.repeat(5)}for now`;
+  const n = decisionNews({ id: 'd5', source: 'dispatcher', workerId: null, title: 'Which?', detail: '', code: null, options: [{ label: long }, { label: 'New' }] });
+  const buttons = decisionButtons('d5', [{ label: long, answer: long }, { label: 'New', answer: 'New' }]);
+  assert.match(newsMessage(say, n, 'summary', buttons).text, new RegExp(`· ${long}\\n· New`));
+  assert.doesNotMatch(newsMessage(say, { ...n, options: [{ label: 'Old' }, { label: 'New' }] } as RemoteNews, 'summary', buttons).text, /blockquote/);
 });
 
 test('remoteNotice: kinds, keys and burst groups', () => {

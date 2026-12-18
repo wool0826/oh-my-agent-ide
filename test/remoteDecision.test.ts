@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  HELD_DROP, HELD_RUN, answersByReply, decisionButtons, navButton, pressData, readPress, remoteChoices, shownAnswer,
+  HELD_DROP, HELD_RUN, PHONE_CHOICES, answersByReply, decisionButtons, navButton, offersAnswers, pressData, readPress, remoteChoices, shownAnswer,
 } from '../src/shared/remoteDecision';
 import { fromOwner } from '../src/shared/remote';
 import type { Say } from '../src/shared/askWhy';
@@ -24,10 +24,58 @@ test('remoteDecision: a plan is approved or denied', () => {
   assert.deepEqual(remoteChoices(say, { source: 'plan', options: opts('allow') }), [{ label: 'plan.approve', answer: 'allow' }, { label: 'deny', answer: 'deny' }]);
 });
 
-test('remoteDecision: a question offers its options as the OS notification would: few, short, nothing to read first', () => {
+test('remoteDecision: a question offers each of its options, the recommended one marked, as the card answers', () => {
   assert.deepEqual(remoteChoices(say, { source: 'question', options: opts('Left', 'Right') }), [{ label: 'Left', answer: 'Left' }, { label: 'Right', answer: 'Right' }]);
-  assert.deepEqual(remoteChoices(say, { source: 'dispatcher', options: opts('A', 'B', 'C', 'D') }), []);
-  assert.deepEqual(remoteChoices(say, { source: 'question', options: [{ label: 'A', description: 'why' }, { label: 'B' }] }), []);
+  assert.deepEqual(remoteChoices(say, { source: 'dispatcher', options: opts('A', 'B', 'C', 'D') }).map((c) => c.answer), ['A', 'B', 'C', 'D']);
+  assert.deepEqual(remoteChoices(say, { source: 'dispatcher', options: [{ label: 'A', description: 'why' }, { label: 'B', recommended: true }] }),
+    [{ label: 'A', answer: 'A' }, { label: 'B', answer: 'B', recommended: true }]);
+});
+
+test('remoteDecision: a question with none or too many options is answered by a reply', () => {
+  assert.deepEqual(remoteChoices(say, { source: 'dispatcher', options: [] }), []);
+  assert.deepEqual(remoteChoices(say, { source: 'question', options: opts(...Array.from({ length: PHONE_CHOICES + 1 }, (_, i) => `o${i}`)) }), []);
+  assert.equal(remoteChoices(say, { source: 'question', options: opts(...Array.from({ length: PHONE_CHOICES }, (_, i) => `o${i}`)) }).length, PHONE_CHOICES);
+});
+
+test('remoteDecision: answers go as buttons only while on; at the title level only for options with nothing to read first', () => {
+  const choices = [{ label: 'A', answer: 'A' }];
+  const q = { source: 'dispatcher' as const, choices };
+  assert.equal(offersAnswers(q, { buttons: true, level: 'summary' }), true);
+  assert.equal(offersAnswers({ ...q, options: [{ label: 'A', description: 'why' }] }, { buttons: true, level: 'summary' }), true);
+  assert.equal(offersAnswers({ ...q, options: [{ label: 'A', description: 'why' }] }, { buttons: true, level: 'title' }), false);
+  assert.equal(offersAnswers(q, { buttons: true, level: 'title' }), true);
+  assert.equal(offersAnswers(q, { buttons: false, level: 'summary' }), false);
+  assert.equal(offersAnswers({ source: 'question', choices: [] }, { buttons: true, level: 'summary' }), false);
+  const plan = { source: 'plan' as const, choices };
+  assert.equal(offersAnswers({ ...plan, plan: 'Steps' }, { buttons: true, level: 'summary' }), true);
+  assert.equal(offersAnswers({ ...plan, plan: 'Steps' }, { buttons: true, level: 'title' }), false);
+  assert.equal(offersAnswers(plan, { buttons: true, level: 'summary' }), false);
+});
+
+test('remoteDecision: short options share a row, longer or more stack one a row, and the recommended one is starred', () => {
+  const id = '6f1c2b0e-8d3a-4c1e-9f7a-0b1c2d3e4f5a';
+  const short = decisionButtons(id, [{ label: 'Yes', answer: 'Yes', recommended: true }, { label: 'No', answer: 'No' }]);
+  assert.deepEqual(short.map((r) => r.map((b) => b.text)), [['⭐ Yes', 'No']]);
+  const long = decisionButtons(id, [{ label: 'Keep the old layout for now', answer: 'Keep the old layout for now' }, { label: 'B', answer: 'B' }]);
+  assert.deepEqual(long.map((r) => r.length), [1, 1]);
+  const many = decisionButtons(id, ['A', 'B', 'C', 'D'].map((l) => ({ label: l, answer: l })));
+  assert.deepEqual(many.map((r) => r[0].data), [0, 1, 2, 3].map((i) => `d:${id}:${i}`));
+  const huge = decisionButtons(id, [{ label: 'x'.repeat(200), answer: 'x'.repeat(200) }]);
+  assert.equal(huge[0][0].text.length, 60);
+  for (const b of [...short, ...long, ...many, ...huge].flat()) assert.ok(Buffer.byteLength(b.data ?? '') <= 64);
+});
+
+test('remoteDecision: a long label is cut on the button without splitting an emoji', () => {
+  const label = `${'x'.repeat(58)}😀 tail`;
+  const text = decisionButtons('d1', [{ label, answer: label }])[0][0].text;
+  assert.ok(text.endsWith('…'));
+  assert.doesNotMatch(text, /[\ud800-\udbff](?![\udc00-\udfff])/);
+});
+
+test('remoteDecision: an id that would not fit in 64 bytes, or not read back, gets no buttons rather than wrong ones', () => {
+  assert.deepEqual(decisionButtons('x'.repeat(61), [{ label: 'A', answer: 'A' }]), []);
+  assert.deepEqual(decisionButtons('a:b', [{ label: 'A', answer: 'A' }]), []);
+  assert.equal(decisionButtons('x'.repeat(48), [{ label: 'A', answer: 'A' }]).length, 1);
 });
 
 test('remoteDecision: a button carries the decision and the choice in at most 64 bytes, and reads back', () => {
