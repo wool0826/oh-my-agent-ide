@@ -4,11 +4,13 @@
    - Chosen: `.reschip.cut` is `display: none` (was `visibility: hidden`). Hidden in place, the chip kept the room the
      strip had given it, a blank up to its whole width: the empty space reported on macOS.
    - How: whether it fits is checked with the cut taken off and put back in one go, so nothing in between is painted.
-     The check runs in the next frame after the strip or anything on it changes size, after the left sidebar's
-     transition, and on each reading. A cut chip has no size of its own to watch. In the frame before that check, a
-     chip the strip just made too narrow is hidden in place, so it is never painted clipped.
+     The check runs in the next frame after the strip, anything on it or the left sidebar changes size (folded into
+     its rail or resized, with or without its transition), and on each reading. A cut chip has no size of its own to
+     watch. In the frame before that check, a chip the strip just made too narrow is hidden in place, so it is never
+     painted clipped.
    - Kept: it still gives way first (T-0396) and shows only whole (T-0407).
-   - Rejected: keeping it at zero width (the strip's gap stays, and its room can no longer be read); a narrower chip.
+   - Rejected: the sidebar's `transitionend` (none comes when transitions are off: reduced motion, the screen
+     pictures); keeping it at zero width (the strip's gap stays, and its room can no longer be read); a narrower chip.
 
 2. **The chip's width is measured again whenever its font changes.**
    - Chosen: the chip keeps the font family, size and weight it was measured in, with the screen's scale (zoom, another

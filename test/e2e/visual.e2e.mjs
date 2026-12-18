@@ -63,8 +63,10 @@ const within = (p, ms, what) => {
 async function look(app, name, misses, clip = null) {
   // A scroll a moment ago (the thread kept at its end as the composer's tray grew) shows a bar that fades after a while.
   await app.until("!document.querySelector('.sb-on')", 'the scroll bars faded');
+  // Three frames: what the strip's observers put off to their next frame (the view tabs' fit, then the chip's) is drawn.
   const area = await app.evaluate(`await document.fonts.ready;
-    const r = ${clip ? `document.querySelector(${JSON.stringify(clip)}).getBoundingClientRect()` : 'null'};
+    for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r));
+    const r =${clip ? `document.querySelector(${JSON.stringify(clip)}).getBoundingClientRect()` : 'null'};
     return r && { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height), scale: 1 };`);
   const m = await within(app.cdp('Page.captureScreenshot', { format: 'png', ...(area ? { clip: area } : {}) }), 20_000, `the picture of ${name}`);
   const png = Buffer.from(m.result.data, 'base64');

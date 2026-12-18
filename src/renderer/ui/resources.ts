@@ -426,9 +426,10 @@ export function initResources() {
       if (inner && !chip.hidden && !chip.classList.contains('cut') && chipCut(chip.clientWidth, inner.scrollWidth)) chip.style.visibility = 'hidden';
       soon();
     });
-    for (const el of [bar, ...bar.children]) chipWatch.observe(el);
-    // The left sidebar opening or closing moves the tabs' end without changing any size on the strip.
-    document.getElementById('win')?.addEventListener('transitionend', (e) => { if (e.target === e.currentTarget) soon(); });
+    // And the left sidebar, whose column the view tabs start after: folding it into its rail or resizing it moves the
+    // tabs without changing any size on the strip (with or without its transition, which reduced motion turns off).
+    const side = document.querySelector('#win > .sidebar');
+    for (const el of [bar, ...bar.children, ...(side ? [side] : [])]) chipWatch.observe(el);
   }
   // A font that loads later changes how wide the values are.
   void document.fonts?.ready.then(() => fitChip(true));

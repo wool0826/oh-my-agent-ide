@@ -134,6 +134,15 @@ flow('on a Mac\'s strip the chip shows whole, leaves a short strip with no blank
   await app.size(Math.floor(1440 - free - 30), 900);
   await app.until(`${OUT_NO_BLANK} && document.getElementById('res-btn').classList.contains('cut')`, `the chip out of a strip 30px short at ${Math.floor(1440 - free - 30)}px, with no blank`);
   assert.equal(await app.evaluate("return document.getElementById('views').classList.contains('icons');"), false, 'the tabs keep their names');
+  // The left sidebar folded with no transition (reduced motion): the tabs move left, and the chip is back whole in a
+  // few frames, not at the next reading.
+  await app.evaluate("const s = document.createElement('style'); s.id = 'e2e-no-motion'; s.textContent = '*, *::before, *::after { transition: none !important; }'; document.head.append(s); return 1;");
+  await app.click('#side-toggle');
+  await app.until("document.getElementById('win').classList.contains('side-min')", 'the left sidebar folded');
+  assert.equal(await app.evaluate(`for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r)); return ${WHOLE_CHIP};`), true, 'the whole chip within 3 frames of the fold');
+  await app.click('#side-toggle');
+  await app.until(`${OUT_NO_BLANK} && !document.getElementById('win').classList.contains('side-min')`, 'the chip out again with the left sidebar open');
+  await app.evaluate("document.getElementById('e2e-no-motion').remove(); return 1;");
   // Room again: whole.
   await app.size(1440, 900);
   await app.until(`return ${WHOLE_CHIP}`, 'the whole chip with room again');
