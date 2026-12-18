@@ -19,6 +19,7 @@ import { fakeVoice } from '../voice/fake';
 import { runFromLaunch } from '../botCli';
 import { resources } from '../resources';
 import { waiveCi } from '../ciGate';
+import { fakeToday } from '../today';
 import type { MemInput } from '../../shared/sysMem';
 
 /** With fake agents (the end-to-end tests), what would have been opened on the computer, kept instead. */
@@ -44,6 +45,9 @@ export function registerE2eIpc(awake: { readonly held: boolean }) {
   handle('e2e:waive', (scope: string, taskId?: string) => waiveCi(scope === 'task' ? 'task' : 'today', taskId ? String(taskId) : undefined, 'dispatcher'));
   // The half-minute checks run as if `ms` had passed: a slot given up after a long wait, a daily automation's time.
   handle('e2e:autoPoll', () => pollAutomationEvents());
+  // The topics each fake Today summary pass was asked for, and the next passes made to fail (T-0444).
+  handle('e2e:todayAsked', () => fakeToday.asked);
+  handle('e2e:todayFail', (n: number) => { fakeToday.fail = Math.max(0, Number(n) || 0); });
   // A second launch's arguments, as main/index.ts's second-instance hands them on (T-0347).
   handle('e2e:launch', (argv: string[]) => runFromLaunch(Array.isArray(argv) ? argv.map(String) : []));
   handle('e2e:clock', (ms: number) => { const now = Date.now() + Number(ms); workers.sweepWaiting(now); automations.tick(new Date(now)); botWatch.tick(new Date(now)); });

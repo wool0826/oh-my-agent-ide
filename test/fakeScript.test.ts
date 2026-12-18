@@ -44,6 +44,12 @@ test('a task step may name the account it runs on, last of its options', () => {
   ]);
 });
 
+test('a fake task takes a topic label, "_" for its spaces', () => {
+  assert.deepEqual(parseFakeScript('@fake task demo topic=Today_view Build it'), [
+    { do: 'task', repo: 'demo', title: 'Build it', prompt: '', topic: 'Today view' },
+  ]);
+});
+
 test('what cannot be read is skipped, not guessed', () => {
   assert.deepEqual(parseFakeScript('@fake dance now\n@fake ask Only one option | A\n@fake permission\n@@fake result orphan\nplain text'), []);
   assert.equal(fakeReport([]), '');

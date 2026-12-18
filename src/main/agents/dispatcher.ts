@@ -9,6 +9,7 @@ import { codexClient } from '../codex/client';
 import { cachedModels } from '../models';
 import { plansFirst, providerOf } from '../../shared/models';
 import { applyPreset, comparePicks, presetNote } from '../../shared/preset';
+import { cleanTopic } from '../../shared/today';
 import { cleanScope, scopeLine, scopeNote, type OpenScreen, type TaskScope } from '../../shared/requestScope';
 import { workers, modelLabel } from './workers';
 import { accounts } from '../accounts';
@@ -119,7 +120,7 @@ function workerLine(id: string) {
   const status = statusWord(w, currentTask(w, (x) => store.task(x)));
   return `- ${w.id} [${status}] ${w.repo ?? 'general'}, ${modelLabel(w.model)}${w.accountId ? `, account ${accounts.labelOf(w.accountId)}` : ''}, context ${Math.round(w.contextTokens / 1000)}K` +
     `${idleDays ? `, last active ${idleDays} day(s) ago` : ''}${w.statusText ? `\n  Now: ${oneLine(w.statusText, 120)}` : ''}` +
-    `\n  Tasks: ${tasks.map((x) => `${x.id} ${x.title} (${statusLine(x)}${x.prUrl ? ` ${x.prUrl}` : ''}${x.prState === 'MERGED' ? ' merged' : ''})`).join('; ') || 'none'}` +
+    `\n  Tasks: ${tasks.map((x) => `${x.id} ${x.title}${x.topic ? ` [${x.topic}]` : ''} (${statusLine(x)}${x.prUrl ? ` ${x.prUrl}` : ''}${x.prState === 'MERGED' ? ' merged' : ''})`).join('; ') || 'none'}` +
     `${steps ? `\n  Steps: ${steps.done}/${steps.total} done${steps.allDone ? '' : `, now: ${steps.current}`}` : ''}` +
     `${last?.summary ? `\n  Latest result: ${oneLine(last.summary, 160)}` : ''}` +
     `${last?.links?.length ? `\n  Links: ${last.links.join(' ')}` : ''}` +
@@ -208,7 +209,7 @@ export function assignedEvent(task: Task, w: Worker | null, continuing: boolean)
 }
 
 /** Create a task and hand it to a Worker. Used by the Dispatcher tool and by UI buttons. */
-export async function createTask(a: { title: string; prompt: string; kind: 'code' | 'other'; repo?: string; worker_id?: string; new_worker?: boolean; model?: 'opus' | 'fable'; model_id?: string; account?: string; compare?: Task['compare']; after_task_id?: string; effort?: Effort; plan_first?: boolean; rerun_of?: string; skills?: string[]; picked_skills?: string[]; bot_id?: string | null; role?: 'bot-builder' | null; hold?: boolean; permission?: string; scope?: Partial<TaskScope> }, created?: (task: Task) => void) {
+export async function createTask(a: { title: string; prompt: string; kind: 'code' | 'other'; repo?: string; worker_id?: string; new_worker?: boolean; model?: 'opus' | 'fable'; model_id?: string; account?: string; compare?: Task['compare']; after_task_id?: string; effort?: Effort; plan_first?: boolean; rerun_of?: string; skills?: string[]; picked_skills?: string[]; bot_id?: string | null; role?: 'bot-builder' | null; hold?: boolean; permission?: string; scope?: Partial<TaskScope>; topic?: string }, created?: (task: Task) => void) {
   if (a.kind === 'code' && !a.repo) throw new Error('Code tasks need a repo. Check list_repos.');
   // A held task takes no Worker until the user starts it (T-0400): one is picked then, as for any task that waited.
   if (a.hold && (a.worker_id || a.new_worker)) throw new Error('hold cannot be combined with worker_id or new_worker: a held task gets its Worker when the user starts it. Leave them out (use after_task_id to follow a Worker\'s task).');
@@ -278,6 +279,8 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
     ? taskSkills({ picked: a.picked_skills, repoDefaults: cleanRepoSkills(store.repo(repoName ?? '')?.skills, own), dispatcher: a.skills }, skillKnown(listSkills()))
     : { skills: [], suggested: [] };
   const scope = cleanScope(a.scope);
+  // A rerun keeps the topic of the task it runs again unless the Dispatcher gives one (T-0444).
+  const topic = cleanTopic(a.topic) ?? (a.rerun_of ? cleanTopic(store.task(a.rerun_of)?.topic) : null);
   const task: Task = {
     // A report-only task makes no change, so it gets no branch and no PR.
     id: store.nextTaskId(), title: a.title, prompt: a.role === 'bot-builder' ? withBuilderRules(a.prompt) : a.prompt, kind: readOnly ? 'other' : a.kind,
@@ -299,6 +302,7 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
     ...(a.compare ? { compare: a.compare } : {}),
     // Kept apart from the prompt, which the queue, a rerun and routing show and read as the user's request (T-0423).
     ...(scope ? { scope } : {}),
+    ...(topic ? { topic } : {}),
     ...(a.rerun_of && !a.new_worker ? { rerunOf: a.rerun_of } : {}),
     ...(sk.skills.length ? { skills: sk.skills } : {}),
     ...(sk.suggested.length ? { skillsSuggested: sk.suggested } : {}),
@@ -401,6 +405,7 @@ export function boardTools(d: Dispatcher) {
         }).optional().describe('Pin it for every task made from a user request: the chat shows it as one line before the handout and the Worker reads it first. Go ahead without asking.'),
         kind: z.enum(['code', 'other']).describe('code: change a repository and open a PR. other: research, documents, reports, UI mock-ups. A code task that adds a screen or changes a screen\'s structure comes only after a mock-up task (other) and the user\'s pick in the decision inbox, with the chosen option\'s link in its prompt; small fixes (wording, spacing, colours, a bug) go straight to code.'),
         repo: z.string().optional().describe('Repository name for code tasks'),
+        topic: z.string().optional().describe('The feature or area it belongs to, in 1 to 3 words (e.g. "Today view", "CI removal"): the Today view groups the tasks of a day by it. Give one to every task. Reuse the exact label of earlier tasks on the same feature (list_workers shows it in brackets after their titles); a mock-up and the code task built from it share one. Follow-ups, reruns and tasks chained with after_task_id keep the label of their task when you leave it out.'),
         worker_id: z.string().optional(),
         new_worker: z.boolean().optional().describe('Always start a new Worker, even if an idle one knows the code. Only when the user asks for a fresh Worker.'),
         model: z.enum(['opus', 'fable']).optional().describe('Default opus. fable only for deep design work'),

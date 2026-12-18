@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { groupByRepo, recentlyFinished } from '../src/shared/sidebar';
+import { groupByRepo } from '../src/shared/sidebar';
 
 const w = (id: string, repo: string | null) => ({ id, repo });
 
@@ -16,16 +16,4 @@ test('work outside a repository is one group, listed last', () => {
 
 test('no items, no groups', () => {
   assert.deepEqual(groupByRepo([], () => 'x'), []);
-});
-
-test('the eight tasks finished last, newest first', () => {
-  const tasks = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({ id: `T-${n}`, finishedAt: `2026-11-22T0${n}:00:00Z` }));
-  assert.deepEqual(recentlyFinished(tasks).map((x) => x.id), ['T-9', 'T-8', 'T-7', 'T-6', 'T-5', 'T-4', 'T-3', 'T-2']);
-  assert.deepEqual(recentlyFinished(tasks, 2).map((x) => x.id), ['T-9', 'T-8']);
-});
-
-test('a task without a finish time is left out, and the input is not reordered', () => {
-  const tasks = [{ id: 'a', finishedAt: '2026-11-22T01:00:00Z' }, { id: 'b', finishedAt: null }, { id: 'c', finishedAt: '2026-11-22T02:00:00Z' }];
-  assert.deepEqual(recentlyFinished(tasks).map((x) => x.id), ['c', 'a']);
-  assert.deepEqual(tasks.map((x) => x.id), ['a', 'b', 'c']);
 });

@@ -85,6 +85,8 @@ export interface Data {
   session?: { window?: unknown; screen?: unknown; drafts?: unknown };
   /** Away mode (main/away.ts): the run going now, and the last one until the user marks its digest seen. */
   away?: { on: AwayRun | null; last: AwayRun | null };
+  /** The Today view's summaries by day and topic (main/today.ts), read with shared/today.ts cleanNotes. Unset before T-0444. */
+  today?: unknown;
 }
 
 type ChatPage = { items: ChatItem[]; more: boolean };

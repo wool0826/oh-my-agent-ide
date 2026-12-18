@@ -32,7 +32,7 @@ export interface FakeSessionConfig {
   canUseTool?: CanUseTool;
   permissionMode?: string;
   /** Dispatcher only: creates a task the way its create_task tool does, and says what happened. */
-  createTask?: (a: { title: string; prompt: string; kind: 'code' | 'other'; repo?: string; skills?: string[]; account?: string; hold?: boolean; permission?: string; scope?: { target: string; change: string; keep: string } }) => Promise<string>;
+  createTask?: (a: { title: string; prompt: string; kind: 'code' | 'other'; repo?: string; skills?: string[]; account?: string; hold?: boolean; permission?: string; scope?: { target: string; change: string; keep: string }; topic?: string }) => Promise<string>;
   /** Dispatcher only: an "ask" step posts a decision card the way its request_decision tool does. */
   decide?: (a: { question: string; options: string[]; recommended?: string; needs_user?: boolean; refs?: { link: string; option: string }[] }) => void;
   /** Worker only: its set_steps and step_done tools. */
@@ -271,7 +271,7 @@ export class FakeSession {
       }
       case 'task': {
         if (!this.cfg.createTask) return null;
-        const said = await this.cfg.createTask({ title: s.title, prompt: s.prompt || s.title, kind: s.repo ? 'code' : 'other', repo: s.repo ?? undefined, skills: s.skills, account: s.account, hold: s.hold, permission: s.permission, scope: s.scope });
+        const said = await this.cfg.createTask({ title: s.title, prompt: s.prompt || s.title, kind: s.repo ? 'code' : 'other', repo: s.repo ?? undefined, skills: s.skills, account: s.account, hold: s.hold, permission: s.permission, scope: s.scope, topic: s.topic });
         this.ev.onText?.(said);
         return null;
       }

@@ -265,8 +265,6 @@ export const ui = {
    *  rail. While so, sideMin and insMin are not kept: the stored choice comes back once the window is wide again. */
   drawer: false,
   rail: false,
-  /** "Done today" in the sidebar shows its latest tasks (kept across launches). */
-  doneOpen: stored('oma.doneOpen'),
   /** The sidebar's Bots section is folded to its heading and a dot a bot (T-0317, kept across launches). */
   botsFold: stored('oma.botsFold'),
   /** The chat view's right sidebar shows the inbox or the memos; the memo being edited, and the one asked about before deleting. */
@@ -625,9 +623,6 @@ export const workerTask = (w: Pick<Worker, 'taskIds'>) => currentTask(w, task);
 export const worker = (id: string | null | undefined) => (id ? S?.workers.find((w) => w.id === id) ?? null : null);
 
 export const taskStatus = (st: string) => t(`task.${st}` as Key);
-
-/** What the sidebar's "Done today" counts, and what its Worker list filter looks for. */
-export const finishedToday = (x: Task) => (x.status === 'done' || x.status === 'pr_open') && !!x.finishedAt && new Date(x.finishedAt).toDateString() === new Date().toDateString();
 
 /** What a queued task waits for: a free Worker slot ("Waiting for a slot 3/3") or a usage limit. */
 export const queuedLabel = (x: Task) => (x.held ? t('st.held') : waitsForSlot(x) ? t('st.slotWait', { n: slotsUsed(S!.tasks), max: S!.settings.maxWorkers }) : t('st.limitWait'));

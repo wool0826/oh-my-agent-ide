@@ -4,13 +4,14 @@
 import type { AppState } from '../../shared/types';
 import { BUILTIN_PACK, MASCOT_SIZES, animatedFiles, fallback, isAnimatedFile, isNight, mascotEvents, mascotMood, mascotUrl, moodFacts, playFps, playsOnce, walks, type MascotAnim, type MascotManifest, type MascotMotion, type MascotState, type PackView } from '../../shared/mascot';
 import { clampX, homeFloor, roamFloor, roamVisit, walkMs, wander, wantsBand, type Floor } from '../../shared/mascotPath';
-import type { SideSec } from '../../shared/sideRail';
+import { railOpensView, type SideSec } from '../../shared/sideRail';
 import { S, call, esc, t, ui } from './core';
 import { closePop, openPop, pop, type Opt } from './controls';
 import { openSettings } from './settings';
 import { still } from './motion';
 import { dropStrips, stripOf } from './mascotAnim';
 import { jumpTo, sideCounts } from './sidebar';
+import { go } from './history';
 
 /** How often the mood is looked at again with no state update (to fall asleep when nothing happens). */
 const TICK = 60_000;
@@ -463,13 +464,15 @@ function bubble() {
     { value: 'dec', label: t('side.decisions'), html: n('dec') },
     { value: 'run', label: t('side.running'), html: n('run') },
     { value: 'queue', label: t('side.queue'), html: n('queue') },
-    { value: 'done', label: t('side.doneToday'), html: n('done') },
+    { value: 'done', label: t('today.title'), html: n('done') },
     { value: 'hide', label: t('mascot.hide'), icon: 's-x', sep: true },
     { value: 'settings', label: t('mascot.settings'), icon: 's-gear' },
   ];
   openPop(el, items, '', (v) => {
     if (v === 'hide') void call('settings:save', { mascot: false });
     else if (v === 'settings') openSettings('display');
+    // Done today opens the Today view (T-0444); the others scroll the sidebar to their section.
+    else if (railOpensView(v as SideSec)) go({ view: 'today' });
     else jumpTo(v as SideSec, false);
   }, 200);
 }
