@@ -49,8 +49,13 @@ test('remoteChat: twenty messages a minute go through, then one is turned away u
   assert.equal(l.allow(61_001), true);
 });
 
+test('remoteChat: sleep_when_done runs in a turn from the phone, as at the computer', () => {
+  assert.equal(remoteRefusal('sleep_when_done', true), null);
+  assert.equal(remoteRefusal('sleep_when_done', false), null);
+});
+
 test('remoteChat: desktop-only tools refuse in a turn from the phone and run otherwise', () => {
-  for (const tool of ['register_repo', 'create_automation', 'remove_automation', 'sleep_when_done']) {
+  for (const tool of ['register_repo', 'create_automation', 'remove_automation']) {
     assert.match(remoteRefusal(tool, true) ?? '', /not available in a turn that came from Telegram/);
     assert.equal(remoteRefusal(tool, false), null);
   }

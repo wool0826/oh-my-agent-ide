@@ -423,3 +423,17 @@ test('remoteBridge: a decision asked for again goes even with its kind off, and 
   await box.idle();
   assert.equal(s.state.edits[1].message_id, s.state.sent[1].message_id);
 }));
+
+test('remoteBridge: a note sent now resolves once it went, whatever kinds are on, and false while unpaired', () => withOutbox(async (s, box, link) => {
+  link.setPrefs({ events: { results: false, replies: false, errors: false, prs: false, decisions: false } });
+  assert.equal(await box.sendNow('🌙 Going to sleep.'), true);
+  assert.equal(s.state.sent.at(-1)?.text, '🌙 Going to sleep.');
+  await link.disconnect();
+  assert.equal(await box.sendNow('again'), false);
+}));
+
+test('remoteBridge: a note sent now resolves false once Telegram gives it up', () => withOutbox(async (s, box) => {
+  s.failNext('sendMessage', 500, 'Internal Server Error', {}, 5);
+  assert.equal(await box.sendNow('🌙 Going to sleep.'), false);
+  assert.equal(s.state.sent.length, 0);
+}));

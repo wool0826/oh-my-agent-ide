@@ -63,7 +63,8 @@ import { WINDOW_MIN } from '../shared/windowState';
 import { StateSender } from '../shared/stateSync';
 import { snapshot } from './snapshot';
 import { telegram } from './remote/telegramLink';
-import { tellRemote } from './remote/bridge';
+import { outbox, tellRemote } from './remote/bridge';
+import { note } from '../shared/tgMessage';
 import { wireRemote } from './remote/wire';
 import { decisionNews } from '../shared/remoteNotice';
 import { remoteChoices } from '../shared/remoteDecision';
@@ -273,7 +274,10 @@ async function boot() {
   store.on('changed', syncAwake);
   syncAwake();
   // "Sleep when done": armed by the user only, never saved; it lets go of the keep-awake blocker before sleeping.
-  autoSleep.init({ dispatcherBusy: () => dispatcher.busy, dispatcherDue: () => dispatcher.wakePending, release: () => awake.release(), pushState });
+  autoSleep.init({
+    dispatcherBusy: () => dispatcher.busy, dispatcherDue: () => dispatcher.wakePending, release: () => awake.release(), pushState,
+    tellPhone: (lines) => outbox.sendNow(note(lines.join('\n'), '🌙')),
+  });
   store.on('changed', autoSleep.sync);
   repoEvents.on('progress', pushState);
   if (fakeMode()) registerE2eIpc(awake);

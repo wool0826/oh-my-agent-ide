@@ -66,10 +66,10 @@ export class InboundLimit {
 }
 
 /**
- * Dispatcher tools a turn from the phone may not use: what registers code to run, sets up work that starts by
- * itself, or puts the computer to sleep (the phone would lose the app until someone wakes it).
+ * Dispatcher tools a turn from the phone may not use: what registers code to run or sets up work that starts by
+ * itself. sleep_when_done is not one: the user asks for it from the phone too, and is told there before it sleeps (T-0455).
  */
-export const DESKTOP_ONLY_TOOLS = ['register_repo', 'create_automation', 'remove_automation', 'sleep_when_done'] as const;
+export const DESKTOP_ONLY_TOOLS = ['register_repo', 'create_automation', 'remove_automation'] as const;
 
 /** The tool's answer in a turn from the phone, or null when the tool may run. */
 export function remoteRefusal(tool: string, remote: boolean): string | null {
