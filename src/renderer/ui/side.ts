@@ -81,7 +81,7 @@ export function pickSideModel(owner: HTMLElement) {
 
 export function pickSideFolder(owner: HTMLElement) {
   if (started()) return;
-  const items = [{ value: '', label: t('sq.noFolder') }, ...(S?.repos ?? []).map((r) => ({ value: r.name, label: r.name, sub: r.path }))];
+  const items = [{ value: '', label: t('sq.noFolder') }, ...(S?.repos ?? []).map((r) => ({ value: r.name, label: r.name, sub: r.path, tip: r.path }))];
   openPop(owner, items, repo() ?? '', (v) => { sq.repo = v || null; renderSide(); });
 }
 
