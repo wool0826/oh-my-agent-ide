@@ -361,7 +361,7 @@ function shy(ms: number) {
   m.shyT = window.setTimeout(() => el.classList.remove('shy'), ms);
 }
 
-/** The next visit to the chat (roaming on): in 3–8 minutes, for 30–60 seconds. */
+/** The next visit to the chat (roaming on): in 2–5 minutes, for 45–90 seconds. */
 function planVisit() {
   clearTimeout(m.visitT);
   m.visitT = 0;
