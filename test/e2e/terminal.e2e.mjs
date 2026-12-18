@@ -123,6 +123,28 @@ flow('the side terminal runs lines apart from the chat in the dock under it, rec
   assert.equal(await app.evaluate("return document.querySelector('#chat-thread').parentElement.classList.contains('dock-open');"), false);
 });
 
+flow('the terminal\'s folder menu shows each repository by its whole name, its path after it cut from the start and in full on hover (T-0447)', { repos: ['oh-my-agent-ide', 'demo'], env: { OMA_PTY: '0' } }, async (app) => {
+  await app.key('Backquote', '`', 192, 2);
+  await app.until("!document.querySelector('#tm').hidden", 'the open terminal');
+  await app.click('#tm-cwd');
+  await app.until("!!document.querySelector('.pop .menu-item[data-v=\"oh-my-agent-ide\"]')", 'the folder menu');
+  const rows = await app.evaluate(`return [...document.querySelectorAll('.pop .menu-item[data-v]:not([data-v=""])')].map((b) => {
+    const name = b.querySelector('span'), sub = b.querySelector('small');
+    return { v: b.dataset.v, name: name.textContent, whole: name.scrollWidth <= name.clientWidth, path: sub.textContent, tip: b.dataset.tip, dir: getComputedStyle(sub).direction, inRow: sub.getBoundingClientRect().right <= b.getBoundingClientRect().right + 0.5 };
+  });`);
+  assert.equal(rows.length, 2, JSON.stringify(rows));
+  for (const r of rows) {
+    assert.equal(r.name, r.v, JSON.stringify(r));
+    assert.ok(r.whole, `the name is not cut: ${JSON.stringify(r)}`);
+    assert.ok(r.path.endsWith(path.join('repos', r.v)), JSON.stringify(r));
+    assert.equal(r.tip, r.path, JSON.stringify(r));
+    assert.equal(r.dir, 'rtl', `a long path loses its start: ${JSON.stringify(r)}`);
+    assert.ok(r.inRow, JSON.stringify(r));
+  }
+  await app.key('Escape', 'Escape', 27);
+  await app.until("!document.querySelector('.pop')", 'the menu closed');
+});
+
 flow('a side question is asked and answered in its own panel, and reaches the Dispatcher only when sent over', {}, async (app) => {
   const before = await app.state();
   // Ctrl+J from the chat opens the panel with its input focused.

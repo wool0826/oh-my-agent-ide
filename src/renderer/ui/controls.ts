@@ -10,7 +10,7 @@ import { previewFont } from './settings';
 
 /** One entry of a popover list. `icon` goes before its words (the tick then goes after them); `group` starts a headed
  * group where it changes. `html` (an editor's badge) goes between the tick and the words. */
-export type Opt = { value: string; label: string; font?: string; sub?: string; icon?: string; html?: string; group?: string; sep?: boolean };
+export type Opt = { value: string; label: string; font?: string; sub?: string; tip?: string; icon?: string; html?: string; group?: string; sep?: boolean };
 
 export const pop = { el: null as HTMLElement | null, owner: null as HTMLElement | null, hover: null as ((v: string | null) => void) | null };
 
@@ -64,7 +64,7 @@ export function openPop(owner: HTMLElement, items: Opt[], selected: string, onPi
   el.setAttribute('role', 'listbox');
   el.innerHTML = items.map((o, i) => {
     const head = o.group && o.group !== items[i - 1]?.group ? `${i ? MENU_SEP : ''}<span class="menu-h">${esc(o.group)}</span>` : o.sep && i ? MENU_SEP : '';
-    return head + mrow({ label: o.label, icon: o.icon, badge: o.html, role: 'option', checked: o.value === selected, sub: o.sub, attrs: ` data-v="${esc(o.value)}"${o.font ? ` style="font-family:&quot;${esc(o.font)}&quot;, var(--font)"` : ''}` });
+    return head + mrow({ label: o.label, icon: o.icon, badge: o.html, role: 'option', checked: o.value === selected, sub: o.sub, attrs: ` data-v="${esc(o.value)}"${o.tip ? ` data-tip="${esc(o.tip)}"` : ''}${o.font ? ` style="font-family:&quot;${esc(o.font)}&quot;, var(--font)"` : ''}` });
   }).join('');
   document.body.appendChild(el);
   placePop(el, owner, minWidth);

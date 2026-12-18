@@ -1534,7 +1534,11 @@ kbd.kc > b { box-sizing: border-box; min-width: 1.6em; padding: 0 var(--space-4)
 .menu-item .tick { flex: none; width: var(--icon-sm); height: var(--icon-sm); color: var(--accent-text); visibility: hidden; }
 .menu-item:is([aria-checked="true"], [aria-selected="true"]) .tick { visibility: visible; }
 .menu-item > span:last-of-type { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.menu-item small { flex: none; font-size: var(--fs-caption2); color: var(--text-tertiary); font-family: var(--font-mono); }
+/* A row with a quiet value (T-0447): its name stays whole, the value takes the room left and loses its start first
+   (a path keeps its folder name in view); the marks keep a path's slashes in order inside the right-to-left box. */
+.menu-item:has(> small) > span:last-of-type { flex: 0 1 auto; }
+.menu-item > small { flex: 1 1 0; min-width: 0; font-size: var(--fs-caption2); color: var(--text-tertiary); font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: right; }
+.menu-item > small::before, .menu-item > small::after { content: '\200E'; }
 .menu-item kbd.kc { margin-left: var(--space-8); }
 /* One row lit at a time: under the pointer, or (pointer off the rows) the keyboard's row, which gets a ring and no fill. The checked row has only its tick. */
 .menu-item:focus { outline: none; }
