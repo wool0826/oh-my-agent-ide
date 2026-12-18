@@ -5,13 +5,14 @@
      strip had given it, a blank up to its whole width: the empty space reported on macOS.
    - How: whether it fits is checked with the cut taken off and put back in one go, so nothing in between is painted.
      The check runs in the next frame after the strip or anything on it changes size, after the left sidebar's
-     transition, and on each reading. A cut chip has no size of its own to watch.
+     transition, and on each reading. A cut chip has no size of its own to watch. In the frame before that check, a
+     chip the strip just made too narrow is hidden in place, so it is never painted clipped.
    - Kept: it still gives way first (T-0396) and shows only whole (T-0407).
    - Rejected: keeping it at zero width (the strip's gap stays, and its room can no longer be read); a narrower chip.
 
 2. **The chip's width is measured again whenever its font changes.**
-   - Chosen: the chip keeps the font family, size and weight it was measured in (`chipFontKey`), and a change measures
-     it again.
+   - Chosen: the chip keeps the font family, size and weight it was measured in, with the screen's scale (zoom, another
+     display), as `chipFontKey`, and a change measures it again.
    - Why, in the app: measured once, a larger text size or a wider font left the figures wider than the chip. The
      next reading cut it, and it stayed cut until the app restarted, at any window width.
    - Why on macOS: the first reading (ps, vm_stat) is ready in milliseconds, so the window can draw the chip from
