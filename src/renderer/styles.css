@@ -251,11 +251,12 @@ body { --strip-start: var(--space-12); --strip-end: var(--space-12); --strip-shi
    when the strip is short (flex-shrink far above the view tabs'), so the tabs keep their names or their icons in
    sight (T-0396); its width never follows its content, and narrower than that it is not shown (.cut). Its padding is the
    Away button's and the warning chip's; a label sits on its value's baseline, and the two pairs stand apart (T-0411).
-   Each part is trimmed to its cap height and baseline, so the figures have equal room above and below (T-0436). */
+   Each part is trimmed to its cap height and baseline, so the figures have equal room above and below (T-0436).
+   Cut, it leaves the strip (T-0446): hidden in place, it left a blank as wide as the room it had. */
 .reschip { flex: 0 1000 calc(var(--space-12) * 2 + var(--space-4) * 4 + 14ch); min-width: 0; overflow: hidden; box-sizing: border-box; height: var(--control-lg); display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: var(--radius-full); background: var(--surface-panel); -webkit-backdrop-filter: var(--blur-panel); backdrop-filter: var(--blur-panel); box-shadow: var(--rim), var(--shadow-2); color: var(--text-primary); font: inherit; font-size: var(--fs-caption); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
 .reschip[hidden] { display: none; }
-/* Too narrow to show whole (ui/resources.ts fitChip): not shown at all, and its room stays with the tabs. */
-.reschip.cut { visibility: hidden; }
+/* Too narrow to show whole (ui/resources.ts fitChip): out of the strip, its room given back. */
+.reschip.cut { display: none; }
 .reschip:hover { filter: brightness(1.08); }
 .reschip:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 .reschip .rin { flex: none; display: inline-flex; align-items: baseline; gap: var(--space-4); padding: 0 var(--space-12); }
