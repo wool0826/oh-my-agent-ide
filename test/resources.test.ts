@@ -136,12 +136,15 @@ test('resources: the chip shows only whole, with half a pixel of rounding let th
   assert.equal(chipCut(0, 133), true);
 });
 
-test('resources: the chip is measured again when its font family, size or weight changes', () => {
-  const at = (fontSize: string, fontFamily = '-apple-system', fontWeight = '600') => chipFontKey({ fontFamily, fontSize, fontWeight });
+test('resources: the chip is measured again when its font family, size, weight or the screen scale changes', () => {
+  const at = (fontSize: string, fontFamily = '-apple-system', fontWeight = '600', scale = 2) => chipFontKey({ fontFamily, fontSize, fontWeight }, scale);
   assert.equal(at('12px'), at('12px'));
   assert.notEqual(at('12px'), at('13.8462px'));
   assert.notEqual(at('12px'), at('12px', 'Pretendard, -apple-system'));
   assert.notEqual(at('12px'), at('12px', '-apple-system', '700'));
+  // Zoomed in, or moved to a display with another scale.
+  assert.notEqual(at('12px'), at('12px', '-apple-system', '600', 2.2));
+  assert.equal(chipFontKey({ fontFamily: 'a', fontSize: '12px', fontWeight: '600' }), chipFontKey({ fontFamily: 'a', fontSize: '12px', fontWeight: '600' }, 1));
 });
 
 test('resources: the app total adds the groups, and memory axes round up to a whole GB', () => {

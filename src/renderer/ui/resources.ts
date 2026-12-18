@@ -224,8 +224,9 @@ function fitChip(again = false) {
   const chip = document.getElementById('res-btn');
   const inner = chip?.querySelector<HTMLElement>('.rin');
   if (!chip || !inner || chip.hidden) return;
+  if (chip.style.visibility) chip.style.visibility = '';
   if (chip.classList.contains('cut')) chip.classList.remove('cut');
-  const font = chipFontKey(getComputedStyle(chip));
+  const font = chipFontKey(getComputedStyle(chip), window.devicePixelRatio);
   if ((again || font !== R.chipFont || !chip.style.flexBasis) && sizeChip(chip, inner)) R.chipFont = font;
   const cut = chipCut(chip.clientWidth, inner.scrollWidth);
   if (cut) chip.classList.add('cut');
@@ -419,7 +420,12 @@ export function initResources() {
     // observer's call would resize what it watches again in the same round.
     let queued = false;
     const soon = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; fitChip(); }); };
-    chipWatch = new ResizeObserver(soon);
+    // Not painted clipped for that one frame: hidden in place (no size changes) until fitChip decides.
+    chipWatch = new ResizeObserver(() => {
+      const inner = chip.querySelector<HTMLElement>('.rin');
+      if (inner && !chip.hidden && !chip.classList.contains('cut') && chipCut(chip.clientWidth, inner.scrollWidth)) chip.style.visibility = 'hidden';
+      soon();
+    });
     for (const el of [bar, ...bar.children]) chipWatch.observe(el);
     // The left sidebar opening or closing moves the tabs' end without changing any size on the strip.
     document.getElementById('win')?.addEventListener('transitionend', (e) => { if (e.target === e.currentTarget) soon(); });

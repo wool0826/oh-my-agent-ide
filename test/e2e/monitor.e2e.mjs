@@ -113,7 +113,8 @@ const MAC_STRIP = "document.body.classList.remove('platform-win32', 'platform-li
 const WHOLE_CHIP = "(() => { const b = document.getElementById('res-btn'); return !b.hidden && !b.classList.contains('cut') && getComputedStyle(b).visibility === 'visible' && b.clientWidth + 0.5 >= b.querySelector('.rin').scrollWidth; })()";
 const OUT = "(() => { const b = document.getElementById('res-btn'); return !b.getClientRects().length; })()";
 // The room between the search button and the chip's next neighbour beyond one gap: 0 when they sit together.
-const BLANK = "const g = parseFloat(getComputedStyle(document.querySelector('.toolbar')).columnGap); return document.getElementById('usage').getBoundingClientRect().left - document.getElementById('cmdk-btn').getBoundingClientRect().right - g;";
+const BLANK = "(() => { const g = parseFloat(getComputedStyle(document.querySelector('.toolbar')).columnGap); return document.getElementById('usage').getBoundingClientRect().left - document.getElementById('cmdk-btn').getBoundingClientRect().right - g; })()";
+const OUT_NO_BLANK = `return ${OUT} && Math.abs(${BLANK}) < 0.5`;
 
 flow('on a Mac\'s strip the chip shows whole, leaves a short strip with no blank where it was, and follows the text size (T-0446)', {}, async (app) => {
   await app.size(1440, 900);
@@ -124,25 +125,28 @@ flow('on a Mac\'s strip the chip shows whole, leaves a short strip with no blank
 
   // No reading: no room taken (shown only from the first reading on).
   await app.evaluate("document.getElementById('res-btn').hidden = true; return 1;");
-  await app.until(`return ${OUT}`, 'no chip without a reading');
-  assert.ok(Math.abs(await app.evaluate(BLANK)) < 0.5, 'no blank where the chip with no reading is');
+  await app.until(OUT_NO_BLANK, 'no chip and no blank without a reading');
   await app.evaluate("document.getElementById('res-btn').hidden = false; return 1;");
   await app.until(`return ${WHOLE_CHIP}`, 'the whole chip again');
 
   // 30px short of the chip's room: out of the strip, and its neighbours close up (it was hidden in place, a blank).
   const free = await app.evaluate("const g = parseFloat(getComputedStyle(document.querySelector('.toolbar')).columnGap); return document.getElementById('cmdk-btn').getBoundingClientRect().left - document.getElementById('views').getBoundingClientRect().right - g;");
   await app.size(Math.floor(1440 - free - 30), 900);
-  await app.until(`return document.getElementById('res-btn').classList.contains('cut') && ${OUT}`, `the chip out of a strip 30px short at ${Math.floor(1440 - free - 30)}px`);
-  assert.ok(Math.abs(await app.evaluate(BLANK)) < 0.5, 'no blank where the cut chip was');
+  await app.until(`${OUT_NO_BLANK} && document.getElementById('res-btn').classList.contains('cut')`, `the chip out of a strip 30px short at ${Math.floor(1440 - free - 30)}px, with no blank`);
   assert.equal(await app.evaluate("return document.getElementById('views').classList.contains('icons');"), false, 'the tabs keep their names');
   // Room again: whole.
   await app.size(1440, 900);
   await app.until(`return ${WHOLE_CHIP}`, 'the whole chip with room again');
 
   // A larger text size after the chip was measured: measured again, so it stays whole (its first width cut it for good).
-  const before = await app.evaluate("return document.getElementById('res-btn').style.flexBasis;");
+  // First the text size alone, with no reading or state behind it; then through the setting.
+  const basis = "return document.getElementById('res-btn').style.flexBasis;";
+  const first = await app.evaluate(basis);
+  await app.evaluate("document.documentElement.style.setProperty('--ui-font-size', '18px'); return 1;");
+  await app.until(`return document.getElementById('res-btn').style.flexBasis !== ${JSON.stringify(first)} && ${WHOLE_CHIP}`, 'the whole chip in an 18px text size');
+  const larger = await app.evaluate(basis);
   await app.evaluate("await window.ide.call('settings:save', { fontSize: 16 }); return 1;");
-  await app.until(`return document.getElementById('res-btn').style.flexBasis !== ${JSON.stringify(before)} && ${WHOLE_CHIP}`, 'the whole chip in the larger text');
+  await app.until(`return document.getElementById('res-btn').style.flexBasis !== ${JSON.stringify(larger)} && ${WHOLE_CHIP}`, 'the whole chip in the 16px text size setting');
 });
 
 flow('the Monitor view shows the figures, the chart and the groups, opens a group and keeps up in place', { repos: ['web-app'], settings: { maxWorkers: 2 } }, async (app) => {
