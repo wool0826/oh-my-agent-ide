@@ -181,6 +181,45 @@ flow('a question reaches the phone with buttons and a press answers it; one answ
   assert.ok(!(await app.state()).decisions.some((d) => d.answer === 'Down'));
 });
 
+flow('a Dispatcher card reaches the phone with every option, the recommended one starred and its link; a press or a reply answers it as the inbox does', { env: { OMA_TELEGRAM_API: tg.url } }, async (app) => {
+  await pair(app);
+  const art = 'https://claude.ai/artifact/0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b';
+  const card = (from, re) => tg.state.sent.slice(from).find((m) => m.reply_markup && re.test(m.text ?? ''));
+  let from = tg.state.sent.length;
+  await app.say(`@fake ask Which layout? | Cards | *Table ## ${art} | List | Grid`);
+  await waitFor(() => card(from, /Which layout/), 'the card on the phone');
+  const layout = card(from, /Which layout/);
+  const rows = layout.reply_markup.inline_keyboard;
+  // Four options: one button each (more than the OS notification's three), the recommended one first and starred.
+  assert.deepEqual(rows.slice(0, 4).map((r) => r.map((b) => b.text)), [['⭐ Table'], ['Cards'], ['List'], ['Grid']]);
+  for (const b of rows.flat()) if (b.callback_data) assert.ok(Buffer.byteLength(b.callback_data) <= 64, b.callback_data);
+  assert.ok(rows.flat().some((b) => b.url === art), 'the mock-up as a link button');
+
+  // Someone else pressing Cards answers nothing; the owner's Table does.
+  tg.push(tg.press(77, layout.message_id, rows[1][0].callback_data));
+  tg.push(tg.press(42, layout.message_id, rows[0][0].callback_data));
+  await app.until("return (await window.ide.call('state')).decisions.some((d) => d.title === 'Which layout?' && d.answer === 'Table')", 'answered in the app');
+  await waitFor(() => tg.state.edits.some((e) => e.message_id === layout.message_id && /→ Table$/.test(e.text ?? '')), 'the answer on the phone, its buttons off');
+  // The Dispatcher hears it as an answer from the inbox.
+  await app.until("return (await window.ide.call('state')).chat.some((c) => /Which layout\\? → Table/.test(c.text))", 'the answer in the chat');
+
+  // Words in reply to the card answer it too.
+  from = tg.state.sent.length;
+  await app.say('@fake ask Ship it today? | Yes | No');
+  await waitFor(() => card(from, /Ship it today/), 'the second card');
+  const ship = card(from, /Ship it today/);
+  const words = tg.user(42, 'After the review');
+  words.message.reply_to_message = { message_id: ship.message_id };
+  tg.push(words);
+  await app.until("return (await window.ide.call('state')).decisions.some((d) => d.title === 'Ship it today?' && d.answer === 'After the review')", 'the reply as its answer');
+  await waitFor(() => tg.state.edits.some((e) => e.message_id === ship.message_id && /→ After the review$/.test(e.text ?? '')), 'the reply shown on the card');
+  // A stale press on it is told so and answers nothing.
+  const handled = tg.state.acks.filter((a) => a.text === 'Already handled.').length;
+  tg.push(tg.press(42, ship.message_id, ship.reply_markup.inline_keyboard[0][0].callback_data));
+  await waitFor(() => tg.state.acks.filter((a) => a.text === 'Already handled.').length > handled, 'already handled');
+  assert.equal((await app.state()).decisions.find((d) => d.title === 'Ship it today?').answer, 'After the review');
+});
+
 flow('a photo from the phone is saved in the app folder and reaches the Dispatcher with its caption; a program is refused', { env: { OMA_TELEGRAM_API: tg.url } }, async (app) => {
   await pair(app);
   const from = tg.state.sent.length;

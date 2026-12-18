@@ -2,7 +2,7 @@
 // errors; how much of each is sent; and the queue that holds them until they go. Pure: the bridge in
 // src/main/remote/bridge.ts sends what this decides.
 import type { Say } from './askWhy';
-import type { Decision } from './types';
+import type { Decision, DecisionBrief, DecisionOption } from './types';
 import { navButton, type Choice, type TgButton } from './remoteDecision';
 import { TG_TEXT_MAX, card, clip, esc, linkParts, prLabel, replyHtml, taskTag } from './tgMessage';
 
@@ -29,8 +29,11 @@ export function cleanPrefs(raw: unknown): RemotePrefs {
 
 /** Something worth a message to the phone, in plain fields so the rules need no store. */
 export type RemoteNews =
-  /** `choices`: what its buttons answer (remoteDecision.ts); `plan`: a plan's text, sent only with its buttons. */
-  | { type: 'decision'; id: string; source: Decision['source']; who: string | null; title: string; detail: string; options: string[]; choices?: Choice[]; plan?: string; task?: string | null; repo?: string | null }
+  /**
+   * `choices`: what its buttons answer (remoteDecision.ts); `plan`: a plan's text, sent only with its buttons;
+   * `brief`: the card's one-line fields; `links`: the pages its refs name.
+   */
+  | { type: 'decision'; id: string; source: Decision['source']; who: string | null; title: string; detail: string; options: DecisionOption[]; choices?: Choice[]; plan?: string; task?: string | null; repo?: string | null; brief?: DecisionBrief | null; links?: string[] }
   | { type: 'result'; task: string; who: string; title: string; summary: string; ok: boolean; label?: string; step?: ResultStep; code?: boolean; prUrl?: string | null; links?: string[]; repo?: string | null }
   | { type: 'pr'; task: string; title: string; merged: boolean; prUrl: string | null }
   | { type: 'error'; text: string; who?: string | null }
@@ -133,9 +136,11 @@ export function newsMessage(say: Say, n: RemoteNews, level: RemoteLevel, answers
       // Words in reply answer a decision only at the summary level (answersByReply), where its text was shown.
       const nav = n.source === 'plan' ? (answers.length ? [navButton.revise(say, n.id)] : [open])
         : !n.who && full ? [navButton.reply(say, n.id)] : [open];
+      // The pages to read before deciding (an artifact, a PR), named after their own address as a result's are.
+      const links = full && n.source !== 'plan' ? linkParts(say, n.links ?? []) : { buttons: [], rows: [] };
       return {
-        text: card({ icon: n.source === 'plan' ? '📝' : '🟡', title: decisionTitle(say, n), meta, quote: full ? decisionQuote(n, answers) : null, fold: n.source === 'plan' }),
-        buttons: [...answers, nav],
+        text: card({ icon: n.source === 'plan' ? '📝' : '🟡', title: decisionTitle(say, n), meta, quote: full ? decisionQuote(say, n, answers) : null, fold: n.source === 'plan', rows: links.rows }),
+        buttons: [...answers, ...links.buttons, nav],
         quiet: false,
       };
     }
@@ -207,15 +212,29 @@ function decisionTitle(say: Say, n: DecisionNews): string {
 }
 
 /**
- * What a decision's quote holds: a plan's text (sent only with its buttons), else the question's detail and, with no
- * buttons to press, its options.
+ * What a decision's quote holds: a plan's text (sent only with its buttons), else the card's What / Why / Risk / Result
+ * lines, the question's detail and its options, each with its description and the recommended one marked, unless the
+ * buttons already say all of it (T-0461). `settled`: the options are left out under the answer.
  */
-function decisionQuote(n: DecisionNews, answers: TgButton[][]): string {
+function decisionQuote(say: Say, n: DecisionNews, answers: TgButton[][], settled = false): string {
   if (n.source === 'plan') return n.plan ? plainText(n.plan, PLAN_MAX) : '';
   const parts: string[] = [];
+  const title = line(n.title);
+  const b = n.brief;
+  const fields = b ? ([['brief.what', b.what], ['brief.why', b.why], ['brief.risk', b.risk], ['brief.out', b.out]] as const) : [];
+  const brief = fields.map(([k, v]) => [k, line(v ?? '', 160)] as const).filter(([, v]) => v && v !== title).map(([k, v]) => `${say(k)}: ${v}`);
+  if (brief.length) parts.push(brief.join('\n'));
   const body = plainText(n.detail, 500);
-  if (body && body !== line(n.title)) parts.push(body);
-  if (!answers.length && n.options.length) parts.push(n.options.map((o) => `· ${line(o, 80)}`).join('\n'));
+  if (body && body !== title) parts.push(body);
+  const opts = n.options;
+  const told = answers.length > 0 && !opts.some((o) => o.description?.trim());
+  if (!settled && opts.length && !told) {
+    parts.push(opts.map((o) => {
+      const rec = o.recommended ? ` (${say('dec.recommended')})` : '';
+      const desc = o.description?.trim() ? ` — ${line(o.description, 160)}` : '';
+      return `${o.recommended ? '⭐' : '·'} ${line(o.label, 80)}${rec}${desc}`;
+    }).join('\n'));
+  }
   return parts.join('\n\n');
 }
 
@@ -230,7 +249,7 @@ export function settledMessage(say: Say, n: RemoteNews, level: RemoteLevel, show
   const end = shown === null ? null : `→ <b>${esc(clip(shown.replace(/\s+/g, ' ').trim(), 200))}</b>`;
   if (n.source === 'permission') return card({ icon, title: say('tg.k.perm'), meta, end });
   // The options were its buttons: they are not listed again under the answer.
-  return card({ icon, title: decisionTitle(say, n), meta, quote: level === 'summary' ? decisionQuote(n, [[]]) : null, fold: n.source === 'plan', end });
+  return card({ icon, title: decisionTitle(say, n), meta, quote: level === 'summary' ? decisionQuote(say, n, [], true) : null, fold: n.source === 'plan', end });
 }
 
 /** The bot's hello once paired (and on /start): what it is, the computer, and how many kinds of news are on. */
@@ -337,10 +356,16 @@ export class SendQueue {
   get size() { return this.items.length; }
 }
 
-/** A decision as news: the option labels only, never their descriptions. */
-export function decisionNews(d: Pick<Decision, 'id' | 'source' | 'workerId' | 'title' | 'detail' | 'options' | 'code'> & { taskId?: string | null }, choices: Choice[] = [], repo: string | null = null): RemoteNews {
+/**
+ * A decision as news: its options with their descriptions and the recommended mark, its one-line fields, and the
+ * pages its refs name (T-0461). A file on the computer is not linked: the phone cannot open it.
+ */
+export function decisionNews(d: Pick<Decision, 'id' | 'source' | 'workerId' | 'title' | 'detail' | 'options' | 'code'> & Partial<Pick<Decision, 'brief' | 'refs'>> & { taskId?: string | null }, choices: Choice[] = [], repo: string | null = null): RemoteNews {
+  const links = [...new Set((d.refs ?? []).map((r) => r.url).filter((u): u is string => !!u))];
   return {
-    type: 'decision', id: d.id, source: d.source, who: d.workerId, title: d.title, detail: d.detail, options: d.options.map((o) => o.label),
+    type: 'decision', id: d.id, source: d.source, who: d.workerId, title: d.title, detail: d.detail,
+    options: d.options.map((o) => ({ label: o.label, ...(o.description ? { description: o.description } : {}), ...(o.recommended ? { recommended: true } : {}) })),
     choices, plan: d.source === 'plan' ? d.code ?? undefined : undefined, task: d.taskId ?? null, repo,
+    ...(d.brief ? { brief: d.brief } : {}), ...(links.length ? { links } : {}),
   };
 }
