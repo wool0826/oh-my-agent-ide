@@ -35,6 +35,8 @@ export interface FakeSessionConfig {
   createTask?: (a: { title: string; prompt: string; kind: 'code' | 'other'; repo?: string; skills?: string[]; account?: string; hold?: boolean; permission?: string; scope?: { target: string; change: string; keep: string }; topic?: string }) => Promise<string>;
   /** Dispatcher only: an "ask" step posts a decision card the way its request_decision tool does. */
   decide?: (a: { question: string; options: string[]; recommended?: string; needs_user?: boolean; refs?: { link: string; option: string }[] }) => void;
+  /** Dispatcher only: the sleep_when_done tool; returns its answer. */
+  sleep?: (on: boolean) => string;
   /** Worker only: its set_steps and step_done tools. */
   steps?: StepsFn;
   /** Worker only: the task's record, given back after a compaction (the real session's SessionStart hook). */
@@ -285,6 +287,11 @@ export class FakeSession {
         this.ev.onTool?.(s.tool, s.tool);
         const r = ask ? await ask(s.tool, {}, opts) : null;
         this.ev.onText?.(!r || r.behavior === 'allow' ? `Called: ${s.tool}` : `Not allowed: ${s.tool}`);
+        return null;
+      }
+      case 'sleep': {
+        this.ev.onTool?.('sleep_when_done', `sleep_when_done ${s.on ? 'on' : 'off'}`);
+        this.ev.onText?.(this.cfg.sleep ? this.cfg.sleep(s.on) : 'No such tool.');
         return null;
       }
       case 'bot': {

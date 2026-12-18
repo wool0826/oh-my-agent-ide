@@ -66,6 +66,8 @@ export class Outbox {
   private fails = 0;
   private rates = 0;
   private timer: NodeJS.Timeout | null = null;
+  /** sendNow's notes not yet gone, by key: told true once one went, false when it was given up or dropped. */
+  private waits = new Map<string, (went: boolean) => void>();
   private readonly say: Say;
   private readonly quiet: () => boolean;
   private readonly gapMs: number;
@@ -80,6 +82,7 @@ export class Outbox {
     this.tries = o.tries ?? 5;
     this.backoff = o.backoff ?? ((n) => backoffMs(n));
     this.now = o.now ?? Date.now;
+    this.queue.dropped = (x) => this.settled(x.key, false);
   }
 
   /**
@@ -163,6 +166,27 @@ export class Outbox {
   }
 
   /**
+   * A short note of the app's own that must reach the phone before the line goes (the computer going to sleep): it
+   * goes before what waits, whatever kinds of news are switched on, without a sound in do-not-disturb hours. Resolves true once it went,
+   * false when the channel is not ready or it was given up or dropped.
+   */
+  sendNow(text: string): Promise<boolean> {
+    if (!this.ch.ready) return Promise.resolve(false);
+    const key = `answer:${++this.answers}`;
+    if (!this.queue.add({ key, group: key, text, silent: this.quiet(), urgent: true, first: true }, this.now())) return Promise.resolve(false);
+    const p = new Promise<boolean>((r) => this.waits.set(key, r));
+    this.kick();
+    return p;
+  }
+
+  private settled(key: string, went: boolean) {
+    const r = this.waits.get(key);
+    if (!r) return;
+    this.waits.delete(key);
+    r(went);
+  }
+
+  /**
    * A card with Telegram's reply box opened under it (a Follow up or Answer here press): the words written there reply
    * to it, and `ref` says where they go.
    */
@@ -199,7 +223,10 @@ export class Outbox {
   }
 
   /** Waiting messages are dropped (the channel was turned off or disconnected). */
-  clear() { this.queue.clear(); this.asked.clear(); this.told.clear(); this.firsts.clear(); this.fails = 0; this.rates = 0; }
+  clear() {
+    this.queue.clear(); this.asked.clear(); this.told.clear(); this.firsts.clear(); this.fails = 0; this.rates = 0;
+    for (const key of [...this.waits.keys()]) this.settled(key, false);
+  }
 
   /** Resolves when nothing waits and nothing is on its way (for tests). */
   async idle() { while (this.running || this.queue.size) await new Promise((r) => setTimeout(r, 5)); }
@@ -265,6 +292,7 @@ export class Outbox {
       const late = this.sending;
       this.sending = null;
       if (late && late.shown !== undefined) this.settle(late.id, late.shown);
+      this.settled(o.key, true);
       this.fails = 0;
       this.rates = 0;
       return null;
@@ -275,7 +303,7 @@ export class Outbox {
       const err = e instanceof TelegramError ? e : null;
       log.warn('telegram send', err ? `${err.kind} ${err.code}` : 'failed');
       const asking = late?.id;
-      const giveUp = () => { this.queue.forget(o); if (asking) this.told.delete(asking); this.fails = 0; this.rates = 0; return null; };
+      const giveUp = () => { this.queue.forget(o); if (asking) this.told.delete(asking); this.settled(o.key, false); this.fails = 0; this.rates = 0; return null; };
       if (err?.kind === 'auth') { this.clear(); return null; }
       // Settled while it failed: its buttons (on its last part, which did not go) no longer apply.
       if (late && late.shown !== undefined) return giveUp();

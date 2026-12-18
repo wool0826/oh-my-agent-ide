@@ -681,15 +681,17 @@ export function boardTools(d: Dispatcher) {
         if (no) return fail(no);
         return automations.remove(a.id) ? ok('Removed.') : fail('No such automation.');
       }),
-      tool('sleep_when_done', `Put the computer to sleep once all work is finished (on: true), or call that off (on: false). Use it only when the user asks for it in this conversation, never on your own. Once nothing is running, queued, blocked, waiting for the user or for CI, and your turn has ended, a ${SLEEP_SECONDS} s countdown shows in the window and can be cancelled there; it is then off again. It is not kept across restarts.`, { on: z.boolean() }, async (a) => {
-        const no = remoteRefusal('sleep_when_done', d.remoteTurn);
-        if (no) return fail(no);
-        const v = a.on ? autoSleep.arm('Dispatcher') : autoSleep.disarm('Dispatcher');
-        if (!v.armed) return ok('Off: the computer will not be put to sleep.');
-        const why = autoSleep.reason();
-        return ok(`On.${why ? ` Waiting for: ${why}.` : ' Nothing else is running, so the countdown starts once this turn ends.'}`);
-      }),
+      tool('sleep_when_done', `Put the computer to sleep once all work is finished (on: true), or call that off (on: false). Use it only when the user asks for it in this conversation (in the window or from Telegram), never on your own. Once nothing is running, queued, blocked, waiting for the user or for CI, and your turn has ended, a ${SLEEP_SECONDS} s countdown shows in the window and can be cancelled there, or by the user asking you (on: false); a short message then goes to the chat and to Telegram, and the computer sleeps. It is then off again, and it is not kept across restarts.`, { on: z.boolean() }, async (a) => ok(sleepWhenDone(a.on, d.remoteTurn))),
   ];
+}
+
+/** The sleep_when_done tool: arms or disarms "sleep when done" and says how it stands. `remote`: the turn came from the phone. */
+export function sleepWhenDone(on: boolean, remote: boolean): string {
+  const by = remote ? 'Dispatcher (from Telegram)' : 'Dispatcher';
+  const v = on ? autoSleep.arm(by) : autoSleep.disarm(by);
+  if (!v.armed) return 'Off: the computer will not be put to sleep.';
+  const why = autoSleep.reason();
+  return `On.${why ? ` Waiting for: ${why}.` : ' Nothing else is running, so the countdown starts once this turn ends.'}`;
 }
 
 /** codex: for a Codex Dispatcher, which has no claude.ai connectors or Artifact tool. */
@@ -954,6 +956,7 @@ class Dispatcher {
           return `${task.id} ${w ? `assigned to ${w.id}` : 'queued with no Worker yet'}.${overlapNote(task, task.overlaps ?? [], store.data.tasks)}`;
         },
         decide: (a) => { this.postDecision(a); },
+        sleep: (on) => sleepWhenDone(on, this.remoteTurn),
       }, this.sessionEvents());
       this.session = fake;
       store.changed();

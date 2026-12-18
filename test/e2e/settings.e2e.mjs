@@ -694,7 +694,7 @@ flow('sleep when done is armed from the toolbar, counts down once no work is lef
   await app.evaluate("return await window.ide.call('e2e:sleepTick', 61000);");
   await app.until("return await window.ide.call('e2e:slept') === 1;", 'the computer put to sleep');
   await app.until("!document.getElementById('sleep-toast') && document.getElementById('sleep-btn').getAttribute('aria-pressed') === 'false'", 'disarmed after sleeping');
-  await app.until("return (await window.ide.call('state')).chat.some((c) => c.kind === 'event' && c.text.includes('put to sleep'));", 'the chat line saying so');
+  await app.until("return (await window.ide.call('state')).chat.some((c) => c.kind === 'event' && c.text.endsWith(' · All work finished: going to sleep.'));", 'the chat line saying so');
 });
 
 {

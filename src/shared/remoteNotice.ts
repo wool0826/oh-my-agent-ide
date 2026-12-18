@@ -262,6 +262,8 @@ const PLAN_MAX = TG_TEXT_MAX;
  */
 export interface Outgoing {
   key: string; group: string; text: string; silent: boolean; urgent: boolean;
+  /** Goes before everything waiting and is never pushed out by a full queue (the note before the sleep). */
+  first?: boolean;
   ref?: string; replyTo?: number; buttons?: TgButton[][]; edit?: number;
   /** Sent as it is, not as HTML: the second try of a message Telegram would not parse. */
   plain?: boolean;
@@ -292,10 +294,13 @@ export const DEDUPE_MS = 10 * 60_000;
 /**
  * The messages waiting to go, oldest first, one per piece of news (3A: a burst is several cards, the first with a
  * sound). A repeat of something told within `dedupeMs` is dropped; past `max` the oldest that is not urgent goes.
+ * A `first` message goes in front of the rest, and is pushed out by none.
  */
 export class SendQueue {
   readonly items: Outgoing[] = [];
   private recent = new Map<string, number>();
+  /** Told of each message a full queue pushed out. */
+  dropped: ((o: Outgoing) => void) | null = null;
   constructor(private max = QUEUE_MAX, private dedupeMs = DEDUPE_MS) {}
 
   /** false when it was a repeat and dropped. */
@@ -303,10 +308,13 @@ export class SendQueue {
     for (const [k, at] of this.recent) if (now - at >= this.dedupeMs) this.recent.delete(k);
     if (this.recent.has(o.key)) return false;
     this.recent.set(o.key, now);
-    this.items.push({ ...o });
+    if (o.first) this.items.splice(this.items.filter((x) => x.first).length, 0, { ...o });
+    else this.items.push({ ...o });
     while (this.items.length > this.max) {
-      const i = this.items.findIndex((x) => !x.urgent);
-      this.forget(this.items.splice(i >= 0 ? i : 0, 1)[0]);
+      const i = this.items.findIndex((x) => !x.urgent && !x.first);
+      const gone = this.items.splice(i >= 0 ? i : Math.max(0, this.items.findIndex((x) => !x.first)), 1)[0];
+      this.forget(gone);
+      this.dropped?.(gone);
     }
     return true;
   }

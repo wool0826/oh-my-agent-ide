@@ -80,6 +80,10 @@ test('fakeScript: pspermission asks for its command as PowerShell', () => {
   assert.deepEqual(parseFakeScript('@fake pspermission Remove-Item -Recurse .\\dist'), [{ do: 'permission', command: 'Remove-Item -Recurse .\\dist', tool: 'PowerShell' }]);
 });
 
+test('fakeScript: sleep calls sleep_when_done on or off, and anything else is no step', () => {
+  assert.deepEqual(parseFakeScript('@fake sleep on\n@fake sleep off\n@fake sleep maybe'), [{ do: 'sleep', on: true }, { do: 'sleep', on: false }]);
+});
+
 test('fakeScript: servers says the session\'s MCP servers and mcp calls one tool through the permission path', () => {
   assert.deepEqual(parseFakeScript('@fake servers\n@fake mcp mcp__bot-demo__read_status'), [{ do: 'servers' }, { do: 'mcp', tool: 'mcp__bot-demo__read_status' }]);
 });

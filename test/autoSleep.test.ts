@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { busyReason, countdownText, sleepArm, sleepCommand, SLEEP_SECONDS, type SleepInput } from '../src/shared/autoSleep';
+import { busyReason, countdownText, finishedSince, sleepArm, sleepCommand, sleepNote, tellThenSleep, SLEEP_SECONDS, type SleepInput } from '../src/shared/autoSleep';
+import type { Say } from '../src/shared/askWhy';
+import { tr } from '../src/shared/i18n';
 import type { PrChecks, TaskStatus } from '../src/shared/types';
 
 const idle = (): SleepInput => ({ tasks: [], workers: [], decisions: [], mergeQueue: [], dispatcherBusy: false, shellAsking: 0 });
@@ -139,4 +141,54 @@ test('autoSleep: each platform has a sleep command, and Windows asks for sleep, 
   assert.deepEqual(sleepCommand('darwin'), { file: 'pmset', args: ['sleepnow'] });
   assert.deepEqual(sleepCommand('linux'), { file: 'systemctl', args: ['suspend'] });
   assert.equal(sleepCommand('aix'), null);
+});
+
+const fin = (id: string, status: TaskStatus, at: string | null, title = `Task ${id}`) => ({ id, title, status, finishedAt: at, updatedAt: at ?? '2026-12-19T12:00:00Z' });
+
+test('autoSleep: what finished since the arm, done and PR-open work apart from failed, oldest first', () => {
+  const since = Date.parse('2026-12-19T10:00:00Z');
+  const f = finishedSince([
+    fin('T-3', 'done', '2026-12-19T10:30:00Z'),
+    fin('T-1', 'done', '2026-12-19T09:59:59Z'),
+    fin('T-0', 'done', '2026-12-19T10:00:00Z'),
+    fin('T-2', 'pr_open', '2026-12-19T10:10:00Z'),
+    // A failure keeps the finishedAt of an earlier end, or none, and says when through updatedAt.
+    { ...fin('T-4', 'failed', '2026-12-19T09:00:00Z'), updatedAt: '2026-12-19T10:20:00Z' },
+    { ...fin('T-7', 'failed', null), updatedAt: '2026-12-19T10:25:00Z', stopped: true },
+    { ...fin('T-8', 'failed', null), updatedAt: '2026-12-19T09:00:00Z' },
+    fin('T-5', 'cancelled', '2026-12-19T10:20:00Z'),
+    fin('T-6', 'running', null),
+  ], since);
+  assert.deepEqual(f.done.map((x) => x.id), ['T-0', 'T-2', 'T-3']);
+  assert.deepEqual(f.failed.map((x) => x.id), ['T-4']);
+});
+
+test('autoSleep: the message before the sleep has the time, then what finished, a line each', () => {
+  const say: Say = (k, v) => tr('en', k, v);
+  assert.deepEqual(sleepNote(say, '14:32', { done: [], failed: [] }), ['14:32 · All work finished: going to sleep.']);
+  assert.deepEqual(sleepNote(say, '14:32', { done: [{ id: 'T-1', title: 'Fix   the\nchip' }], failed: [{ id: 'T-2', title: 'Port' }] }), [
+    '14:32 · All work finished: going to sleep.', 'Finished: T-1 Fix the chip', 'Failed: T-2 Port',
+  ]);
+  const many = Array.from({ length: 7 }, (_, i) => ({ id: `T-${i}`, title: 'x'.repeat(80) }));
+  const line = sleepNote(say, '9:05', { done: many, failed: [] })[1];
+  assert.match(line, / \+2$/);
+  assert.equal(line.split(', ').length, 5);
+  assert.ok(line.includes(`T-0 ${'x'.repeat(59)}…`));
+  assert.equal(sleepNote((k, v) => tr('ko', k, v), '14:32', { done: [{ id: 'T-1', title: 'A' }], failed: [] })[1], '끝난 작업: T-1 A');
+});
+
+test('autoSleep: the sleep waits for the message to go, then comes', async () => {
+  const order: string[] = [];
+  await tellThenSleep(async () => { await new Promise((r) => setTimeout(r, 20)); order.push('told'); }, () => order.push('slept'), 1000);
+  assert.deepEqual(order, ['told', 'slept']);
+});
+
+test('autoSleep: the sleep comes when the message fails or does not go in time', async () => {
+  let slept = 0;
+  await tellThenSleep(() => Promise.reject(new Error('offline')), () => slept++, 1000);
+  assert.equal(slept, 1);
+  const t0 = Date.now();
+  await tellThenSleep(() => new Promise(() => {}), () => slept++, 30);
+  assert.equal(slept, 2);
+  assert.ok(Date.now() - t0 < 1000);
 });

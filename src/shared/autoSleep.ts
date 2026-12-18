@@ -1,6 +1,7 @@
 // "Sleep when done": the user arms it once, and the computer sleeps after a short countdown once no work is left.
 // The arm lives in memory only (off on every start) and disarms itself on sleep or cancel. Main wires it to the
 // store, the Dispatcher and the OS call (src/main/sleep.ts).
+import type { Say } from './askWhy';
 import { WORKING } from './awake';
 import type { PrChecks, TaskStatus } from './types';
 
@@ -113,6 +114,63 @@ export function sleepArm(deps: SleepDeps) {
     sync,
     view(): SleepView { return { armed, until }; },
   };
+}
+
+/** How long the message before the sleep may take to reach the phone; the computer sleeps after it either way. */
+export const SLEEP_TELL_MS = 8_000;
+
+/** Tasks named in the message before the sleep, at most; the rest are counted. */
+const NOTE_TASKS = 5;
+
+type Finished = { id: string; title: string };
+
+/**
+ * Tasks that finished at or after `since` (ms), the arm: done or with a PR open as finished work (also one that
+ * finished before and again after it, a follow-up or a CI fix), and failed ones apart, by when they failed (a failure
+ * sets no `finishedAt`). A task the user or the Dispatcher stopped is left out. Oldest first.
+ */
+export function finishedSince(tasks: { id: string; title: string; status: TaskStatus; finishedAt: string | null; updatedAt: string; stopped?: boolean }[], since: number): { done: Finished[]; failed: Finished[] } {
+  const when = (t: (typeof tasks)[number]) => {
+    const at = t.status === 'failed' ? t.updatedAt : t.status === 'done' || t.status === 'pr_open' ? t.finishedAt : null;
+    return at ? Date.parse(at) : NaN;
+  };
+  const after = tasks
+    .filter((t) => !(t.status === 'failed' && t.stopped) && when(t) >= since)
+    .sort((a, b) => when(a) - when(b));
+  const pick = (ok: (s: TaskStatus) => boolean) => after.filter((t) => ok(t.status)).map(({ id, title }) => ({ id, title }));
+  return { done: pick((s) => s === 'done' || s === 'pr_open'), failed: pick((s) => s === 'failed') };
+}
+
+const shortTitle = (s: string) => {
+  const one = s.replace(/\s+/g, ' ').trim();
+  return one.length > 60 ? `${one.slice(0, 59).trimEnd()}…` : one;
+};
+
+function taskList(xs: Finished[]): string {
+  const named = xs.slice(0, NOTE_TASKS).map((x) => `${x.id} ${shortTitle(x.title)}`.trim()).join(', ');
+  return xs.length > NOTE_TASKS ? `${named} +${xs.length - NOTE_TASKS}` : named;
+}
+
+/** The message right before the sleep, for the chat and the phone: the time, that it sleeps, then what finished, a line each. */
+export function sleepNote(say: Say, time: string, f: { done: Finished[]; failed: Finished[] }): string[] {
+  const lines = [say('sleep.slept', { time })];
+  if (f.done.length) lines.push(say('sleep.finished', { list: taskList(f.done) }));
+  if (f.failed.length) lines.push(say('sleep.failed', { list: taskList(f.failed) }));
+  return lines;
+}
+
+/**
+ * Tells (the phone), then sleeps: the sleep waits for `tell` at most `ms`, and comes even when `tell` fails or
+ * never settles.
+ */
+export async function tellThenSleep(tell: () => Promise<unknown>, sleep: () => void, ms = SLEEP_TELL_MS): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([tell(), new Promise((r) => { timer = setTimeout(r, ms); })]);
+  } catch { /* the sleep comes anyway */ } finally {
+    clearTimeout(timer);
+  }
+  sleep();
 }
 
 /** What is left of a countdown as "m:ss", never below 0:00. */

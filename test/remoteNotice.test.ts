@@ -275,3 +275,15 @@ test('remoteNotice: every button of every kind fits Telegram\'s 64 bytes and rea
     }
   }
 });
+
+test('remoteNotice: a first message goes before what waits and is never pushed out; what is, is told', () => {
+  const q = new SendQueue(2, 1000);
+  const gone: string[] = [];
+  q.dropped = (o) => gone.push(o.key);
+  q.add(out('a', 'a', { urgent: true }), 0);
+  q.add(out('note', 'note', { urgent: true, first: true }), 0);
+  assert.deepEqual(q.items.map((x) => x.key), ['note', 'a']);
+  q.add(out('b', 'b', { urgent: true }), 0);
+  assert.deepEqual(q.items.map((x) => x.key), ['note', 'b']);
+  assert.deepEqual(gone, ['a']);
+});

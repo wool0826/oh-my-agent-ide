@@ -135,6 +135,28 @@ flow('from the paired phone, words reach the Dispatcher and its answer comes bac
   await app.until("return (await window.ide.call('state')).telegram.prefs.requests === false", 'requests off');
 });
 
+flow('from the phone, sleep when done is turned on and off, and the phone is told before the computer sleeps', { env: { OMA_TELEGRAM_API: tg.url } }, async (app) => {
+  await pair(app);
+  const from = tg.state.sent.length;
+  const mine = () => tg.state.sent.slice(from).map((m) => m.text);
+  const armed = (on) => app.until(`return (await window.ide.call('state')).sleep.armed === ${on} && !(await window.ide.call('state')).dispatcher.busy`, `sleep when done ${on ? 'on' : 'off'}`);
+  tg.push(tg.user(42, '@fake sleep on'));
+  await armed(true);
+  await waitFor(() => mine().some((m) => m.startsWith('On.')), 'the answer on the phone');
+  tg.push(tg.user(42, '@fake sleep off'));
+  await armed(false);
+  await waitFor(() => mine().some((m) => m.startsWith('Off:')), 'the answer to turning it off');
+  assert.equal(await app.evaluate("return await window.ide.call('e2e:slept');"), 0);
+
+  // On again: once its turn ends the countdown runs out, the phone is told, and only then the computer sleeps.
+  tg.push(tg.user(42, '@fake sleep on'));
+  await app.until("const s = await window.ide.call('state'); return !s.dispatcher.busy && s.sleep.until !== null;", 'the countdown after the turn');
+  await app.evaluate("return await window.ide.call('e2e:sleepTick', 61000);");
+  await app.until("return await window.ide.call('e2e:slept') === 1;", 'the computer put to sleep');
+  assert.ok(mine().some((m) => /^🌙 .+ · All work finished: going to sleep\.$/.test(m)), 'the phone was told before the sleep');
+  await app.until("return (await window.ide.call('state')).chat.some((c) => c.kind === 'event' && c.text.endsWith('going to sleep.'));", 'the chat line');
+});
+
 flow('a question reaches the phone with buttons and a press answers it; one answered on the desktop loses its buttons there', { env: { OMA_TELEGRAM_API: tg.url } }, async (app) => {
   await pair(app);
   const asked = (from, n = 1) => tg.state.sent.slice(from).filter((m) => m.reply_markup).slice(n - 1)[0];

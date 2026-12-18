@@ -1,10 +1,10 @@
 // "Sleep when done" (shared/autoSleep.ts) wired to the app: the work it waits for, the countdown's clock and the OS call.
 import { execFile } from 'node:child_process';
-import { SLEEP_SECONDS, busyReason, sleepArm, sleepCommand, type SleepInput, type SleepView } from '../shared/autoSleep';
+import { SLEEP_SECONDS, busyReason, finishedSince, sleepArm, sleepCommand, sleepNote, tellThenSleep, type SleepInput, type SleepView } from '../shared/autoSleep';
 import { store } from './store';
 import { shell } from './shell';
 import { log } from './log';
-import { t } from './i18n';
+import { t, whenText } from './i18n';
 import { notifyInfo } from './notify';
 import { fakeMode } from './fake';
 
@@ -14,6 +14,8 @@ interface Hooks {
   /** Lets go of the keep-awake blocker (shared/awake.ts). */
   release(): void;
   pushState(): void;
+  /** Sends the message before the sleep to the phone when Telegram is connected; settles once it went or was given up. */
+  tellPhone(lines: string[]): Promise<unknown>;
 }
 
 let hooks: Hooks | null = null;
@@ -22,6 +24,8 @@ let timer: NodeJS.Timeout | null = null;
 let fakeSleeps = 0;
 /** e2e: added to the clock, so a test ends a countdown without waiting for it. */
 let skew = 0;
+/** When it was armed (ms, the real clock), for what finished since. */
+let armedAt = 0;
 
 const now = () => Date.now() + skew;
 
@@ -37,9 +41,16 @@ function osSleep() {
 }
 
 const arm = sleepArm({
+  // The message goes to the chat and the phone first: the sleep waits for the phone a few seconds at most.
   sleep: () => {
-    store.chat('event', t('sleep.slept'));
-    osSleep();
+    const lines = sleepNote(t, whenText(Date.now()), finishedSince(store.data.tasks, armedAt));
+    store.chat('event', lines.join(' '));
+    void tellThenSleep(() => hooks?.tellPhone(lines) ?? Promise.resolve(), () => {
+      // Armed again while the note went (a word from the phone): this sleep answers it, so it is not left on.
+      if (arm.disarm('the sleep itself')) hooks?.pushState();
+      clock();
+      osSleep();
+    });
   },
   release: () => hooks?.release(),
   log: (m) => log.info(`autosleep: ${m}`),
@@ -76,7 +87,8 @@ export const autoSleep = {
   /** Called whenever the store changes. */
   sync,
   arm(by: string): SleepView {
-    if (arm.arm(by, input(), now())) hooks?.pushState();
+    const at = Date.now();
+    if (arm.arm(by, input(), now())) { armedAt = at; hooks?.pushState(); }
     clock();
     return arm.view();
   },

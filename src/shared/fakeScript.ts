@@ -51,6 +51,8 @@ export type FakeStep =
   | { do: 'servers' }
   /** Calls a tool by its full name (mcp__<server>__<tool>) through the real permission path. */
   | { do: 'mcp'; tool: string }
+  /** Dispatcher only: sleep_when_done with on (`@fake sleep on`) or off; the turn says its answer. */
+  | { do: 'sleep'; on: boolean }
   /** The turn ends in an error. */
   | { do: 'fail'; message: string };
 
@@ -144,6 +146,7 @@ export function parseFakeScript(text: string): FakeStep[] {
       case 'fail': out.push({ do: 'fail', message: arg || 'Failed.' }); break;
       case 'servers': out.push({ do: 'servers' }); break;
       case 'mcp': if (head) out.push({ do: 'mcp', tool: head }); break;
+      case 'sleep': if (arg === 'on' || arg === 'off') out.push({ do: 'sleep', on: arg === 'on' }); break;
       case 'bot': {
         // "@fake bot dry-run|propose {json}"
         if (head !== 'dry-run' && head !== 'propose') break;
