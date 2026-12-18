@@ -143,19 +143,23 @@ test('autoSleep: each platform has a sleep command, and Windows asks for sleep, 
   assert.equal(sleepCommand('aix'), null);
 });
 
-const fin = (id: string, status: TaskStatus, at: string | null, title = `Task ${id}`) => ({ id, title, status, finishedAt: at });
+const fin = (id: string, status: TaskStatus, at: string | null, title = `Task ${id}`) => ({ id, title, status, finishedAt: at, updatedAt: at ?? '2026-12-19T12:00:00Z' });
 
 test('autoSleep: what finished since the arm, done and PR-open work apart from failed, oldest first', () => {
   const since = Date.parse('2026-12-19T10:00:00Z');
   const f = finishedSince([
     fin('T-3', 'done', '2026-12-19T10:30:00Z'),
     fin('T-1', 'done', '2026-12-19T09:59:59Z'),
+    fin('T-0', 'done', '2026-12-19T10:00:00Z'),
     fin('T-2', 'pr_open', '2026-12-19T10:10:00Z'),
-    fin('T-4', 'failed', '2026-12-19T10:20:00Z'),
+    // A failure keeps the finishedAt of an earlier end, or none, and says when through updatedAt.
+    { ...fin('T-4', 'failed', '2026-12-19T09:00:00Z'), updatedAt: '2026-12-19T10:20:00Z' },
+    { ...fin('T-7', 'failed', null), updatedAt: '2026-12-19T10:25:00Z', stopped: true },
+    { ...fin('T-8', 'failed', null), updatedAt: '2026-12-19T09:00:00Z' },
     fin('T-5', 'cancelled', '2026-12-19T10:20:00Z'),
     fin('T-6', 'running', null),
   ], since);
-  assert.deepEqual(f.done.map((x) => x.id), ['T-2', 'T-3']);
+  assert.deepEqual(f.done.map((x) => x.id), ['T-0', 'T-2', 'T-3']);
   assert.deepEqual(f.failed.map((x) => x.id), ['T-4']);
 });
 

@@ -45,7 +45,12 @@ const arm = sleepArm({
   sleep: () => {
     const lines = sleepNote(t, whenText(Date.now()), finishedSince(store.data.tasks, armedAt));
     store.chat('event', lines.join(' '));
-    void tellThenSleep(() => hooks?.tellPhone(lines) ?? Promise.resolve(), osSleep);
+    void tellThenSleep(() => hooks?.tellPhone(lines) ?? Promise.resolve(), () => {
+      // Armed again while the note went (a word from the phone): this sleep answers it, so it is not left on.
+      if (arm.disarm('the sleep itself')) hooks?.pushState();
+      clock();
+      osSleep();
+    });
   },
   release: () => hooks?.release(),
   log: (m) => log.info(`autosleep: ${m}`),

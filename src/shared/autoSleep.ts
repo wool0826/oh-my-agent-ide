@@ -125,13 +125,18 @@ const NOTE_TASKS = 5;
 type Finished = { id: string; title: string };
 
 /**
- * Tasks that finished after `since` (ms), the arm: done or with a PR open as finished work, and failed ones apart.
- * Oldest first.
+ * Tasks that finished at or after `since` (ms), the arm: done or with a PR open as finished work (also one that
+ * finished before and again after it, a follow-up or a CI fix), and failed ones apart, by when they failed (a failure
+ * sets no `finishedAt`). A task the user or the Dispatcher stopped is left out. Oldest first.
  */
-export function finishedSince(tasks: { id: string; title: string; status: TaskStatus; finishedAt: string | null }[], since: number): { done: Finished[]; failed: Finished[] } {
+export function finishedSince(tasks: { id: string; title: string; status: TaskStatus; finishedAt: string | null; updatedAt: string; stopped?: boolean }[], since: number): { done: Finished[]; failed: Finished[] } {
+  const when = (t: (typeof tasks)[number]) => {
+    const at = t.status === 'failed' ? t.updatedAt : t.status === 'done' || t.status === 'pr_open' ? t.finishedAt : null;
+    return at ? Date.parse(at) : NaN;
+  };
   const after = tasks
-    .filter((t) => t.finishedAt && Date.parse(t.finishedAt) >= since)
-    .sort((a, b) => Date.parse(a.finishedAt!) - Date.parse(b.finishedAt!));
+    .filter((t) => !(t.status === 'failed' && t.stopped) && when(t) >= since)
+    .sort((a, b) => when(a) - when(b));
   const pick = (ok: (s: TaskStatus) => boolean) => after.filter((t) => ok(t.status)).map(({ id, title }) => ({ id, title }));
   return { done: pick((s) => s === 'done' || s === 'pr_open'), failed: pick((s) => s === 'failed') };
 }

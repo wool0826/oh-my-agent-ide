@@ -437,3 +437,18 @@ test('remoteBridge: a note sent now resolves false once Telegram gives it up', (
   assert.equal(await box.sendNow('🌙 Going to sleep.'), false);
   assert.equal(s.state.sent.length, 0);
 }));
+
+test('remoteBridge: a note sent now goes before the news still waiting', () => withOutbox(async (s, box) => {
+  box.tell(result(1));
+  box.tell(result(2));
+  assert.equal(await box.sendNow('🌙 Sleep'), true);
+  await box.idle();
+  assert.equal(s.state.sent.findIndex((m) => m.text.includes('Sleep')), 1);
+}));
+
+test('remoteBridge: a note sent now resolves false when Telegram is cut off while it waits', () => withOutbox(async (s, box, link) => {
+  const p = box.sendNow('🌙 Going to sleep.');
+  await link.disconnect();
+  box.clear();
+  assert.equal(await p, false);
+}));

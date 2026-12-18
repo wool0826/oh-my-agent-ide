@@ -82,6 +82,7 @@ export class Outbox {
     this.tries = o.tries ?? 5;
     this.backoff = o.backoff ?? ((n) => backoffMs(n));
     this.now = o.now ?? Date.now;
+    this.queue.dropped = (x) => this.settled(x.key, false);
   }
 
   /**
@@ -166,13 +167,13 @@ export class Outbox {
 
   /**
    * A short note of the app's own that must reach the phone before the line goes (the computer going to sleep): it
-   * goes whatever kinds of news are switched on, without a sound in do-not-disturb hours. Resolves true once it went,
+   * goes before what waits, whatever kinds of news are switched on, without a sound in do-not-disturb hours. Resolves true once it went,
    * false when the channel is not ready or it was given up or dropped.
    */
   sendNow(text: string): Promise<boolean> {
     if (!this.ch.ready) return Promise.resolve(false);
     const key = `answer:${++this.answers}`;
-    if (!this.queue.add({ key, group: key, text, silent: this.quiet(), urgent: true }, this.now())) return Promise.resolve(false);
+    if (!this.queue.add({ key, group: key, text, silent: this.quiet(), urgent: true, first: true }, this.now())) return Promise.resolve(false);
     const p = new Promise<boolean>((r) => this.waits.set(key, r));
     this.kick();
     return p;

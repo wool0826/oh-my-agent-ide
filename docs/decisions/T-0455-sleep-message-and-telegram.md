@@ -7,6 +7,12 @@
    - How: `tellThenSleep` waits for the outbox's `sendNow` (resolves once Telegram took it, or false when it is not
      connected or gave it up) for at most `SLEEP_TELL_MS` (8 s), then runs the sleep command; a failed or stuck send
      never stops the sleep. `sendNow` goes whatever kinds of news are switched on, silent in do-not-disturb hours.
+   - The note goes before any news still waiting and is never pushed out of a full queue; one dropped anyway, or cut
+     off by a disconnect, resolves false at once.
+   - What finished: tasks done at or after the arm, including one that finished before and again after it (a
+     follow-up or a CI fix); failed ones by when they failed (a failure sets no `finishedAt`); stopped tasks left out.
+   - Once the countdown has run out the sleep comes, even if work or a phone message starts in those seconds (the
+     message already said so). Armed again meanwhile, it is turned off: this sleep answers it.
    - A cancelled countdown sends nothing: the message is part of the sleep itself.
    - Rejected: telling the phone when the countdown starts (the user asked for the moment it sleeps; a cancel would
      then need a second message); sending through `tellRemote` news kinds (a user with results off would not hear).
