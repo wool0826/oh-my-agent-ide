@@ -46,20 +46,44 @@ test('mascotPath: the band is wanted on a visit or with no home, and only with r
   assert.equal(wantsBand(true, false, false), true);
 });
 
-test('mascotPath: a stroll pauses 6–20 s and goes at least a third of the way', () => {
+test('mascotPath: a stroll pauses 2.5–8 s and goes at least 45% of the way', () => {
   const f = { left: 0, right: 300 };
-  const r = wander(() => 0, f, 0);
-  assert.equal(r.pauseMs, 6000);
-  assert.ok(r.to >= 200, `went to ${r.to}`);
+  const seq = (...v: number[]) => () => v.shift() ?? 0;
+  const r = wander(seq(0.5, 0, 0.1), f, 0);
+  assert.equal(r.pauseMs, 2500);
+  assert.ok(r.to >= 135, `went to ${r.to}`);
   const r2 = wander(() => 0.999, f, 300);
-  assert.ok(r2.pauseMs <= 20000 && r2.to <= 100, JSON.stringify(r2));
+  assert.ok(r2.pauseMs <= 8000 && r2.to <= 165, JSON.stringify(r2));
   assert.equal(clampX(f, 400), 300);
 });
 
-test('mascotPath: chat visits every 3–8 minutes for 30–60 seconds', () => {
-  assert.deepEqual(roamVisit(() => 0), { inMs: 180_000, forMs: 30_000 });
+test('mascotPath: one stroll in three follows the last after a short 0.6–1.8 s pause', () => {
+  const f = { left: 0, right: 300 };
+  assert.equal(wander(() => 0, f, 0).pauseMs, 600);
+  const seq = (...v: number[]) => () => v.shift() ?? 0;
+  assert.ok(wander(seq(0.3, 0.999), f, 0).pauseMs < 1800);
+});
+
+test('mascotPath: a stroll from the middle goes either way', () => {
+  const f = { left: 0, right: 300 };
+  const seq = (...v: number[]) => () => v.shift() ?? 0;
+  assert.ok(wander(seq(0.5, 0, 0.05), f, 150).to < 50);
+  assert.ok(wander(seq(0.5, 0, 0.95), f, 150).to > 250);
+});
+
+test('mascotPath: a first pick too near is moved at least 45% away, never past the edge', () => {
+  const f = { left: 0, right: 300 };
+  const seq = (...v: number[]) => () => v.shift() ?? 0;
+  for (const [x, pick, then] of [[150, 0.5, 0], [150, 0.45, 0.999], [180, 0.6, 0.5], [100, 0.3, 0]]) {
+    const to = wander(seq(0.5, 0, pick, then), f, x).to;
+    assert.ok(Math.abs(to - x) >= 135 && to >= 0 && to <= 300, `${x} -> ${to}`);
+  }
+});
+
+test('mascotPath: chat visits every 2–5 minutes for 45–90 seconds', () => {
+  assert.deepEqual(roamVisit(() => 0), { inMs: 120_000, forMs: 45_000 });
   const hi = roamVisit(() => 0.9999);
-  assert.ok(hi.inMs < 480_000 && hi.forMs < 60_000);
+  assert.ok(hi.inMs < 300_000 && hi.forMs < 90_000);
 });
 
 test('mascotPath: walk time follows speed and scale', () => {

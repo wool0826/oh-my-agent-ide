@@ -63,19 +63,28 @@ export const wantsBand = (roam: boolean, visiting: boolean, hasHome: boolean) =>
 /** `x` kept on the floor. */
 export const clampX = (f: Span, x: number) => Math.min(f.right, Math.max(f.left, x));
 
-/** The next stroll: a pause of 6–20 s, then a walk to a random point at least a third of the floor away when it can. */
+/**
+ * The next stroll (T-0456): mostly a pause of 2.5–8 s, but one time in three only 0.6–1.8 s so walks chain into a
+ * longer trip; then a walk to a random point at least 45% of the floor away, so it crosses both ways.
+ */
 export function wander(rng: () => number, f: Span, x: number): { pauseMs: number; to: number } {
-  const pauseMs = 6000 + Math.floor(rng() * 14000);
+  const pauseMs = rng() < 1 / 3 ? 600 + Math.floor(rng() * 1200) : 2500 + Math.floor(rng() * 5500);
   const w = width(f);
   if (w <= 0) return { pauseMs, to: f.left };
   let to = f.left + rng() * w;
-  if (Math.abs(to - x) < w / 3) to = x - f.left > w / 2 ? f.left + rng() * (w / 3) : f.right - rng() * (w / 3);
+  const min = w * 0.45;
+  if (Math.abs(to - x) < min) {
+    // Too near: towards the side with more room, somewhere between `min` away and its edge.
+    const right = f.right - x >= x - f.left;
+    const room = right ? f.right - x : x - f.left;
+    to = x + (right ? 1 : -1) * (min + rng() * Math.max(0, room - min));
+  }
   return { pauseMs, to: clampX(f, to) };
 }
 
-/** When the next visit to the chat starts (3–8 min from now) and how long it lasts (30–60 s), in ms. */
+/** When the next visit to the chat starts (2–5 min from now) and how long it lasts (45–90 s), in ms. */
 export function roamVisit(rng: () => number): { inMs: number; forMs: number } {
-  return { inMs: 180_000 + Math.floor(rng() * 300_000), forMs: 30_000 + Math.floor(rng() * 30_000) };
+  return { inMs: 120_000 + Math.floor(rng() * 180_000), forMs: 45_000 + Math.floor(rng() * 45_000) };
 }
 
 /** Milliseconds a walk of `dx` px takes at `speed` (1x frame px per second) drawn at `scale`. */
