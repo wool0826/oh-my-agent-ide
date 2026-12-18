@@ -51,9 +51,9 @@ test('mascotPath: a stroll pauses 2.5–8 s and goes at least 45% of the way', (
   const seq = (...v: number[]) => () => v.shift() ?? 0;
   const r = wander(seq(0.5, 0, 0.1), f, 0);
   assert.equal(r.pauseMs, 2500);
-  assert.ok(r.to >= 210, `went to ${r.to}`);
+  assert.ok(r.to >= 135, `went to ${r.to}`);
   const r2 = wander(() => 0.999, f, 300);
-  assert.ok(r2.pauseMs <= 8000 && r2.to <= 90, JSON.stringify(r2));
+  assert.ok(r2.pauseMs <= 8000 && r2.to <= 165, JSON.stringify(r2));
   assert.equal(clampX(f, 400), 300);
 });
 
@@ -69,6 +69,15 @@ test('mascotPath: a stroll from the middle goes either way', () => {
   const seq = (...v: number[]) => () => v.shift() ?? 0;
   assert.ok(wander(seq(0.5, 0, 0.05), f, 150).to < 50);
   assert.ok(wander(seq(0.5, 0, 0.95), f, 150).to > 250);
+});
+
+test('mascotPath: a first pick too near is moved at least 45% away, never past the edge', () => {
+  const f = { left: 0, right: 300 };
+  const seq = (...v: number[]) => () => v.shift() ?? 0;
+  for (const [x, pick, then] of [[150, 0.5, 0], [150, 0.45, 0.999], [180, 0.6, 0.5], [100, 0.3, 0]]) {
+    const to = wander(seq(0.5, 0, pick, then), f, x).to;
+    assert.ok(Math.abs(to - x) >= 135 && to >= 0 && to <= 300, `${x} -> ${to}`);
+  }
 });
 
 test('mascotPath: chat visits every 2–5 minutes for 45–90 seconds', () => {
