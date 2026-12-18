@@ -134,7 +134,7 @@ export async function runScript(id: string, btn: HTMLButtonElement) {
 /** The folder picker of a form: the IDE home, then each registered repository. Changes only the form. */
 export function pickScriptFolder(owner: HTMLElement, redraw: () => void) {
   const key = owner.dataset.id ?? 'new';
-  const items = [{ value: '', label: t('shell.home') }, ...(S?.repos ?? []).map((r) => ({ value: r.name, label: r.name, sub: r.path }))];
+  const items = [{ value: '', label: t('shell.home') }, ...(S?.repos ?? []).map((r) => ({ value: r.name, label: r.name, sub: r.path, tip: r.path }))];
   openPop(owner, items, owner.dataset.v ?? '', (v) => {
     folders.set(key, v);
     redraw();

@@ -108,8 +108,8 @@ export function pickShellFolder(owner: HTMLElement) {
   const wts = (S?.workers ?? []).filter(worktreePlace).sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
   const items: Opt[] = [
     { value: '', label: t('shell.home') },
-    ...(S?.repos ?? []).map((r) => ({ value: r.name, label: r.name, sub: r.path })),
-    ...wts.map((w) => ({ value: `wt:${w.id}`, label: `${w.id} · ${workerTask(w)?.title ?? w.title}`, sub: w.cwd, group: t('shell.worktrees') })),
+    ...(S?.repos ?? []).map((r) => ({ value: r.name, label: r.name, sub: r.path, tip: r.path })),
+    ...wts.map((w) => ({ value: `wt:${w.id}`, label: `${w.id} · ${workerTask(w)?.title ?? w.title}`, sub: w.cwd, tip: w.cwd, group: t('shell.worktrees') })),
   ];
   const wt = wtNow();
   openPop(owner, items, wt ? `wt:${wt}` : repoNow(), (v) => {

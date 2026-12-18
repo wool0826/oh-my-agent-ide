@@ -81,7 +81,7 @@ export async function runTerm() {
 }
 
 export function pickTermFolder(owner: HTMLElement) {
-  const items = [{ value: '', label: t('shell.home') }, ...(S?.repos ?? []).map((r) => ({ value: r.name, label: r.name, sub: r.path }))];
+  const items = [{ value: '', label: t('shell.home') }, ...(S?.repos ?? []).map((r) => ({ value: r.name, label: r.name, sub: r.path, tip: r.path }))];
   openPop(owner, items, repoNow(), (v) => {
     localStorage.setItem(REPO_KEY, v);
     term.key = '';
