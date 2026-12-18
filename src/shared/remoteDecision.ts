@@ -2,7 +2,8 @@
 // button carries back. Pure: the bridge sends the buttons, remote/inbound.ts reads the presses.
 import type { Say } from './askWhy';
 import type { RemoteLevel } from './remoteNotice';
-import { ALLOW, ALLOW_TASK, DENY, type Decision } from './types';
+import { clip } from './tgMessage';
+import { ALLOW, ALLOW_TASK, DENY, type Decision, type DecisionOption } from './types';
 
 /** One inline button: its label and what Telegram sends back when it is pressed (1 to 64 bytes), or a link it opens. */
 export type TgButton = { text: string; data: string; url?: undefined } | { text: string; url: string; data?: undefined };
@@ -35,10 +36,10 @@ export function remoteChoices(say: Say, d: Asked): Choice[] {
  * with its own text (the summary level). A question at the title level only when no option has a description to
  * read first (decision 251: never chosen blind), since only the summary level shows them.
  */
-export function offersAnswers(n: { source: Decision['source']; choices?: Choice[]; plan?: string; described?: boolean }, p: { buttons: boolean; level: RemoteLevel }): boolean {
+export function offersAnswers(n: { source: Decision['source']; choices?: Choice[]; plan?: string; options?: Partial<DecisionOption>[] }, p: { buttons: boolean; level: RemoteLevel }): boolean {
   if (!p.buttons || !n.choices?.length) return false;
   if (n.source === 'plan') return p.level === 'summary' && !!n.plan;
-  return p.level === 'summary' || !n.described;
+  return p.level === 'summary' || !(n.options ?? []).some((o) => !!o.description?.trim());
 }
 
 /**
@@ -54,8 +55,8 @@ export function answersByReply(d: Pick<Decision, 'source'>, o: { level: RemoteLe
 export const HELD_RUN = 'h:run';
 export const HELD_DROP = 'h:drop';
 
-/** A button's label: room for a short sentence, then "…". */
-const LABEL_MAX = 60;
+/** A button's label: room for a short sentence, then "…" (the card then lists the option whole). */
+export const BUTTON_LABEL_MAX = 60;
 /** A row holds up to this many short labels side by side; otherwise each option has a row of its own. */
 const ROW_MAX = 3;
 const ROW_LABEL = 20;
@@ -70,8 +71,7 @@ export function decisionButtons(id: string, choices: Choice[]): TgButton[][] {
   if (new TextEncoder().encode(`d:${id}:${choices.length - 1}`).length > CALLBACK_MAX || !/^[\w-]{1,48}$/.test(id)) return [];
   // Approve and Deny carry their mark (a plan's buttons, 3A); a question's options are its own words.
   const mark = (c: Choice) => (c.answer === ALLOW ? '✅ ' : c.answer === DENY ? '✖ ' : c.recommended ? '⭐ ' : '');
-  const label = (s: string) => (s.length > LABEL_MAX ? `${s.slice(0, LABEL_MAX - 1).trimEnd()}…` : s);
-  const buttons = choices.map((c, i) => ({ text: `${mark(c)}${label(c.label)}`, data: `d:${id}:${i}` }));
+  const buttons = choices.map((c, i) => ({ text: `${mark(c)}${clip(c.label, BUTTON_LABEL_MAX)}`, data: `d:${id}:${i}` }));
   const oneRow = buttons.length <= ROW_MAX && choices.every((c) => c.label.length <= ROW_LABEL);
   return oneRow ? [buttons] : buttons.map((b) => [b]);
 }

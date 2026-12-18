@@ -102,8 +102,7 @@ export class Outbox {
     let news = n;
     let answers: TgButton[][] = [];
     if (n.type === 'decision') {
-      const described = n.options.some((x) => !!x.description?.trim());
-      if (offersAnswers({ ...n, described }, p)) answers = decisionButtons(n.id, n.choices!);
+      if (offersAnswers(n, p)) answers = decisionButtons(n.id, n.choices!);
       else news = { ...n, plan: undefined };
     }
     const m = newsMessage(this.say, news, p.level, answers, { waiting: n.type === 'reply' ? this.waiting() : 0 });

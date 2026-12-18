@@ -3,7 +3,7 @@
 // src/main/remote/bridge.ts sends what this decides.
 import type { Say } from './askWhy';
 import type { Decision, DecisionBrief, DecisionOption } from './types';
-import { navButton, type Choice, type TgButton } from './remoteDecision';
+import { BUTTON_LABEL_MAX, navButton, type Choice, type TgButton } from './remoteDecision';
 import { TG_TEXT_MAX, card, clip, esc, linkParts, prLabel, replyHtml, taskTag } from './tgMessage';
 
 export const REMOTE_EVENTS = ['decisions', 'results', 'prs', 'errors', 'replies'] as const;
@@ -227,12 +227,12 @@ function decisionQuote(say: Say, n: DecisionNews, answers: TgButton[][], settled
   const body = plainText(n.detail, 500);
   if (body && body !== title) parts.push(body);
   const opts = n.options;
-  const told = answers.length > 0 && !opts.some((o) => o.description?.trim());
+  const told = answers.length > 0 && !opts.some((o) => o.description?.trim() || o.label.length > BUTTON_LABEL_MAX);
   if (!settled && opts.length && !told) {
     parts.push(opts.map((o) => {
       const rec = o.recommended ? ` (${say('dec.recommended')})` : '';
       const desc = o.description?.trim() ? ` — ${line(o.description, 160)}` : '';
-      return `${o.recommended ? '⭐' : '·'} ${line(o.label, 80)}${rec}${desc}`;
+      return `${o.recommended ? '⭐' : '·'} ${line(o.label, 200)}${rec}${desc}`;
     }).join('\n'));
   }
   return parts.join('\n\n');

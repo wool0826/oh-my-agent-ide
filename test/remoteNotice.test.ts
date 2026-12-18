@@ -223,6 +223,14 @@ test('remoteNotice: a Dispatcher card shows What, Why, Risk and Result, each opt
   assert.equal(newsMessage(say, n, 'title', buttons).text, '🟡 <b>Which layout?</b>\n<i>tg.k.decide · tg.st.dispatcher</i>');
 });
 
+test('remoteNotice: an option too long for its button is listed whole in the card', () => {
+  const long = `Keep ${'the old layout '.repeat(5)}for now`;
+  const n = decisionNews({ id: 'd5', source: 'dispatcher', workerId: null, title: 'Which?', detail: '', code: null, options: [{ label: long }, { label: 'New' }] });
+  const buttons = decisionButtons('d5', [{ label: long, answer: long }, { label: 'New', answer: 'New' }]);
+  assert.match(newsMessage(say, n, 'summary', buttons).text, new RegExp(`· ${long}\\n· New`));
+  assert.doesNotMatch(newsMessage(say, { ...n, options: [{ label: 'Old' }, { label: 'New' }] } as RemoteNews, 'summary', buttons).text, /blockquote/);
+});
+
 test('remoteNotice: kinds, keys and burst groups', () => {
   assert.equal(newsEvent(question), 'decisions');
   assert.equal(newsEvent(result), 'results');

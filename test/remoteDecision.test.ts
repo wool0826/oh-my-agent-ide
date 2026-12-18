@@ -41,8 +41,8 @@ test('remoteDecision: answers go as buttons only while on; at the title level on
   const choices = [{ label: 'A', answer: 'A' }];
   const q = { source: 'dispatcher' as const, choices };
   assert.equal(offersAnswers(q, { buttons: true, level: 'summary' }), true);
-  assert.equal(offersAnswers({ ...q, described: true }, { buttons: true, level: 'summary' }), true);
-  assert.equal(offersAnswers({ ...q, described: true }, { buttons: true, level: 'title' }), false);
+  assert.equal(offersAnswers({ ...q, options: [{ label: 'A', description: 'why' }] }, { buttons: true, level: 'summary' }), true);
+  assert.equal(offersAnswers({ ...q, options: [{ label: 'A', description: 'why' }] }, { buttons: true, level: 'title' }), false);
   assert.equal(offersAnswers(q, { buttons: true, level: 'title' }), true);
   assert.equal(offersAnswers(q, { buttons: false, level: 'summary' }), false);
   assert.equal(offersAnswers({ source: 'question', choices: [] }, { buttons: true, level: 'summary' }), false);
@@ -63,6 +63,13 @@ test('remoteDecision: short options share a row, longer or more stack one a row,
   const huge = decisionButtons(id, [{ label: 'x'.repeat(200), answer: 'x'.repeat(200) }]);
   assert.equal(huge[0][0].text.length, 60);
   for (const b of [...short, ...long, ...many, ...huge].flat()) assert.ok(Buffer.byteLength(b.data ?? '') <= 64);
+});
+
+test('remoteDecision: a long label is cut on the button without splitting an emoji', () => {
+  const label = `${'x'.repeat(58)}😀 tail`;
+  const text = decisionButtons('d1', [{ label, answer: label }])[0][0].text;
+  assert.ok(text.endsWith('…'));
+  assert.doesNotMatch(text, /[\ud800-\udbff](?![\udc00-\udfff])/);
 });
 
 test('remoteDecision: an id that would not fit in 64 bytes, or not read back, gets no buttons rather than wrong ones', () => {
