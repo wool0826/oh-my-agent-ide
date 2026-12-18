@@ -108,6 +108,56 @@ flow('on a Mac the chip shows CPU and Memory Used, and the Monitor the cache and
   await app.until("!document.querySelector('#mon-main .mkv')", 'no cache or pressure line without them');
 });
 
+// The strip on a Mac (strip.e2e.mjs: the traffic lights' box at the start, 12 at the end), on any system.
+const MAC_STRIP = "document.body.classList.remove('platform-win32', 'platform-linux', 'fullscreen'); document.body.classList.add('platform-darwin'); document.body.style.setProperty('--win-box-x', '102px'); document.body.style.setProperty('--win-box-h', '56px'); return 1;";
+const WHOLE_CHIP = "(() => { const b = document.getElementById('res-btn'); return !b.hidden && !b.classList.contains('cut') && getComputedStyle(b).visibility === 'visible' && b.clientWidth + 0.5 >= b.querySelector('.rin').scrollWidth; })()";
+const OUT = "(() => { const b = document.getElementById('res-btn'); return !b.getClientRects().length; })()";
+// The room between the search button and the chip's next neighbour beyond one gap: 0 when they sit together.
+const BLANK = "(() => { const g = parseFloat(getComputedStyle(document.querySelector('.toolbar')).columnGap); return document.getElementById('usage').getBoundingClientRect().left - document.getElementById('cmdk-btn').getBoundingClientRect().right - g; })()";
+const OUT_NO_BLANK = `return ${OUT} && Math.abs(${BLANK}) < 0.5`;
+
+flow('on a Mac\'s strip the chip shows whole, leaves a short strip with no blank where it was, and follows the text size (T-0446)', {}, async (app) => {
+  await app.size(1440, 900);
+  await app.until("!document.getElementById('res-btn').hidden && /^\\d+%$/.test(document.querySelector('#res-btn b').textContent)", 'the chip with its CPU figure');
+  await app.evaluate(MAC_STRIP);
+  assert.equal(await app.evaluate(macMem()), true);
+  await app.until(`return /^rk:CPU :\\d+% rk:MEM :10\\.5G$/.test(${CHIP}) && ${WHOLE_CHIP}`, "the whole chip with the Mac's figures");
+
+  // No reading: no room taken (shown only from the first reading on).
+  await app.evaluate("document.getElementById('res-btn').hidden = true; return 1;");
+  await app.until(OUT_NO_BLANK, 'no chip and no blank without a reading');
+  await app.evaluate("document.getElementById('res-btn').hidden = false; return 1;");
+  await app.until(`return ${WHOLE_CHIP}`, 'the whole chip again');
+
+  // 30px short of the chip's room: out of the strip, and its neighbours close up (it was hidden in place, a blank).
+  const free = await app.evaluate("const g = parseFloat(getComputedStyle(document.querySelector('.toolbar')).columnGap); return document.getElementById('cmdk-btn').getBoundingClientRect().left - document.getElementById('views').getBoundingClientRect().right - g;");
+  await app.size(Math.floor(1440 - free - 30), 900);
+  await app.until(`${OUT_NO_BLANK} && document.getElementById('res-btn').classList.contains('cut')`, `the chip out of a strip 30px short at ${Math.floor(1440 - free - 30)}px, with no blank`);
+  assert.equal(await app.evaluate("return document.getElementById('views').classList.contains('icons');"), false, 'the tabs keep their names');
+  // The left sidebar folded with no transition (reduced motion): the tabs move left, and the chip is back whole in a
+  // few frames, not at the next reading.
+  await app.evaluate("const s = document.createElement('style'); s.id = 'e2e-no-motion'; s.textContent = '*, *::before, *::after { transition: none !important; }'; document.head.append(s); return 1;");
+  await app.click('#side-toggle');
+  await app.until("document.getElementById('win').classList.contains('side-min')", 'the left sidebar folded');
+  assert.equal(await app.evaluate(`for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r)); return ${WHOLE_CHIP};`), true, 'the whole chip within 3 frames of the fold');
+  await app.click('#side-toggle');
+  await app.until(`${OUT_NO_BLANK} && !document.getElementById('win').classList.contains('side-min')`, 'the chip out again with the left sidebar open');
+  await app.evaluate("document.getElementById('e2e-no-motion').remove(); return 1;");
+  // Room again: whole.
+  await app.size(1440, 900);
+  await app.until(`return ${WHOLE_CHIP}`, 'the whole chip with room again');
+
+  // A larger text size after the chip was measured: measured again, so it stays whole (its first width cut it for good).
+  // First the text size alone, with no reading or state behind it; then through the setting.
+  const basis = "return document.getElementById('res-btn').style.flexBasis;";
+  const first = await app.evaluate(basis);
+  await app.evaluate("document.documentElement.style.setProperty('--ui-font-size', '18px'); return 1;");
+  await app.until(`return document.getElementById('res-btn').style.flexBasis !== ${JSON.stringify(first)} && ${WHOLE_CHIP}`, 'the whole chip in an 18px text size');
+  const larger = await app.evaluate(basis);
+  await app.evaluate("await window.ide.call('settings:save', { fontSize: 16 }); return 1;");
+  await app.until(`return document.getElementById('res-btn').style.flexBasis !== ${JSON.stringify(larger)} && ${WHOLE_CHIP}`, 'the whole chip in the 16px text size setting');
+});
+
 flow('the Monitor view shows the figures, the chart and the groups, opens a group and keeps up in place', { repos: ['web-app'], settings: { maxWorkers: 2 } }, async (app) => {
   await app.say(TWO);
   await app.until("window.ide.call('state').then((s) => s.tasks.filter((x) => x.status === 'running').length === 2)", 'two tasks running');

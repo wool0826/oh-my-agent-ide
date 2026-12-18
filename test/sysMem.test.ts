@@ -41,6 +41,18 @@ test('sysMem: macOS used is App Memory + Wired + Compressed, as Activity Monitor
   assert.equal(m.total, 16 * GB);
 });
 
+test('sysMem: an Intel Mac\'s 4 KB pages count by their own size', () => {
+  const PG = 4096;
+  const text = `Mach Virtual Memory Statistics: (page size of ${PG} bytes)\nPages free: 50000.\nPages wired down: 300000.\nPages purgeable: 10000.\nFile-backed pages: 400000.\nAnonymous pages: 600000.\nPages occupied by compressor: 100000.\n`;
+  const m = sysMem({ platform: 'darwin', totalKb: 8 * GB / KB, freeKb: 0.2 * GB / KB, vmStat: text, pressure: '1' });
+  assert.deepEqual(m, { total: 8 * GB, used: (590000 + 300000 + 100000) * PG, cached: 410000 * PG, pressure: 'ok' });
+});
+
+test('sysMem: a vm_stat without the purgeable and file-backed lines counts them as 0', () => {
+  const text = 'Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages wired down: 100.\nAnonymous pages: 300.\nPages occupied by compressor: 50.\n';
+  assert.deepEqual(macMem(text, GB), { total: GB, used: 450 * 16384, cached: 0 });
+});
+
 test('sysMem: macOS no longer counts Cached Files as used', () => {
   // Electron's free on macOS is the free pages only: total − free was 15.5 of 16 GB here.
   const m = sysMem({ platform: 'darwin', totalKb: 16 * GB / KB, freeKb: 0.5 * GB / KB, vmStat: VM_STAT, pressure: '1\n' });

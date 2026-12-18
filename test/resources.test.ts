@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CODEX, DISPATCHER, IDE, appTotal, cpuAxisMax, areaPath, bytesShort, bytesText, cpuTimes, diskRoot, diskUsedPct, fakeSample, groupOrder, groupProcs,
+  CODEX, DISPATCHER, IDE, appTotal, cpuAxisMax, areaPath, bytesShort, bytesText, chipCut, chipFontKey, cpuTimes, diskRoot, diskUsedPct, fakeSample, groupOrder, groupProcs,
   groupSlot, groupsOf, inRange, linePath, machineCpu, memAxisMax, parsePsProcs, parseWinProcs, pctText, psTimeMs, pushRing,
   resHigh, spark, stackPaths, type ProcRow, type ResSample,
 } from '../src/shared/resources';
@@ -126,6 +126,25 @@ test('resources: on macOS the chip warns on memory pressure, not on the share in
   assert.equal(resHigh({ at: 0, cpu: 0, mem: 95, memTotal: 100, memPressure: 'ok', groups: [] }), false);
   assert.equal(resHigh({ at: 0, cpu: 0, mem: 50, memTotal: 100, memPressure: 'warn', groups: [] }), true);
   assert.equal(resHigh({ at: 0, cpu: 0, mem: 50, memTotal: 100, memPressure: 'critical', groups: [] }), true);
+});
+
+test('resources: the chip shows only whole, with half a pixel of rounding let through', () => {
+  assert.equal(chipCut(140, 133), false);
+  assert.equal(chipCut(133, 133.4), false);
+  assert.equal(chipCut(132, 133), true);
+  // Shrunk to nothing on a short strip, or not laid out yet.
+  assert.equal(chipCut(0, 133), true);
+});
+
+test('resources: the chip is measured again when its font family, size, weight or the screen scale changes', () => {
+  const at = (fontSize: string, fontFamily = '-apple-system', fontWeight = '600', scale = 2) => chipFontKey({ fontFamily, fontSize, fontWeight }, scale);
+  assert.equal(at('12px'), at('12px'));
+  assert.notEqual(at('12px'), at('13.8462px'));
+  assert.notEqual(at('12px'), at('12px', 'Pretendard, -apple-system'));
+  assert.notEqual(at('12px'), at('12px', '-apple-system', '700'));
+  // Zoomed in, or moved to a display with another scale.
+  assert.notEqual(at('12px'), at('12px', '-apple-system', '600', 2.2));
+  assert.equal(chipFontKey({ fontFamily: 'a', fontSize: '12px', fontWeight: '600' }), chipFontKey({ fontFamily: 'a', fontSize: '12px', fontWeight: '600' }, 1));
 });
 
 test('resources: the app total adds the groups, and memory axes round up to a whole GB', () => {

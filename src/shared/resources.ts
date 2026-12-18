@@ -304,6 +304,21 @@ export function appTotal(s: ResSample): { cpu: number; mem: number; n: number } 
 export const resHigh = (s: ResSample) => s.cpu >= 90
   || (s.memPressure ? s.memPressure !== 'ok' : s.memTotal > 0 && s.mem / s.memTotal >= 0.9);
 
+/**
+ * The chip shows only whole (T-0446): when the strip gives it less room than its figures take, it leaves the strip
+ * (no blank gap where it was). Half a pixel of rounding passes.
+ */
+export const chipCut = (room: number, need: number) => room + 0.5 < need;
+
+/**
+ * The font the chip's width was measured in, with the screen's scale (zoom, another display), which rounds the glyphs
+ * differently. The width is measured again when it changes (UI font, text size): on macOS the first reading is there
+ * before the window's first draw applies the user's text settings, and the chip measured in the default font stayed
+ * cut until the app restarted (T-0446).
+ */
+export const chipFontKey = (s: { fontFamily: string; fontSize: string; fontWeight: string }, scale = 1) =>
+  `${s.fontFamily}|${s.fontSize}|${s.fontWeight}|${scale}`;
+
 /** The used share of a drive, 0..100. */
 export const diskUsedPct = (d: ResDisk) => (d.total > 0 ? Math.round((1 - d.free / d.total) * 100) : 0);
 

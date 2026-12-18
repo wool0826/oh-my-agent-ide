@@ -10,7 +10,7 @@ import { ubtn, watchPop } from './popup';
 import { POP_GAP } from '../../shared/menu';
 import { dropPlace } from '../../shared/tip';
 import {
-  appTotal, bytesShort, bytesText, cpuAxisMax, diskUsedPct, groupSlot, inRange, memAxisMax, pctText, pushRing, resHigh, spark,
+  appTotal, bytesShort, bytesText, chipCut, chipFontKey, cpuAxisMax, diskUsedPct, groupSlot, inRange, memAxisMax, pctText, pushRing, resHigh, spark,
   stackPaths, type Metric, type ResGroup, type ResHistory, type ResPush, type ResRange, type ResSample,
 } from '../../shared/resources';
 
@@ -30,6 +30,8 @@ const R = {
   popKey: '',
   monKey: '',
   wantSent: null as boolean | null,
+  /** The font the chip's width was measured in (chipFontKey). */
+  chipFont: '',
 };
 
 // ---------- values: one set of keys for every place ----------
@@ -172,11 +174,17 @@ const groupsKey = (s: ResSample | undefined) => (s ? s.groups.map((g) => `${g.id
 
 // ---------- the chip ----------
 
+/** Checks the chip's room when the strip, anything on it or the chip's figures change size (initResources). */
+let chipWatch: ResizeObserver | null = null;
+
 function drawChip() {
   const chip = document.getElementById('res-btn');
   const p = R.last;
   if (!chip || !p) return;
-  if (!chip.firstElementChild) chip.innerHTML = `<span class="rin"><span class="rk">${esc(t('res.cpu'))}</span><b data-r="pc-cpu"></b><span class="rk">${esc(t('res.memShort'))}</span><b data-r="chip-mem"></b></span>`;
+  if (!chip.firstElementChild) {
+    chip.innerHTML = `<span class="rin"><span class="rk">${esc(t('res.cpu'))}</span><b data-r="pc-cpu"></b><span class="rk">${esc(t('res.memShort'))}</span><b data-r="chip-mem"></b></span>`;
+    chipWatch?.observe(chip.firstElementChild!);
+  }
   const v = values();
   fill(chip, v);
   // The memory in use with its total and share: in the label and the tooltip, as the chip has no room for them.
@@ -186,8 +194,7 @@ function drawChip() {
   const tone = resHigh(p.sample) ? 'warning' : '';
   if ((chip.dataset.tone ?? '') !== tone) { if (tone) chip.dataset.tone = tone; else delete chip.dataset.tone; }
   chip.hidden = false;
-  // Measured once it is laid out (a hidden chip measures 0).
-  if (!chip.style.flexBasis) sizeChip(); else fitChip();
+  fitChip();
   return v;
 }
 
@@ -197,25 +204,32 @@ const WIDEST: Vals[] = [{ 'pc-cpu': '100%', 'chip-mem': '999M' }, { 'pc-cpu': '1
 /**
  * Sets the chip's width to what it needs with its widest values, measured in the font in use (T-0407): a width in
  * `ch` guessed in styles.css fell short where a font's `%` is wider, and the chip was never shown (CI on Windows).
+ * False when the chip is not laid out (it measures 0).
  */
-function sizeChip() {
-  const chip = document.getElementById('res-btn');
-  const inner = chip?.querySelector<HTMLElement>('.rin');
-  if (!chip || !inner) return;
+function sizeChip(chip: HTMLElement, inner: HTMLElement): boolean {
   const was = [...inner.querySelectorAll<HTMLElement>('[data-r]')].map((el) => [el, el.textContent] as const);
   const w = Math.max(...WIDEST.map((x) => { fill(chip, x); return Math.ceil(inner.scrollWidth); }));
   for (const [el, text] of was) el.textContent = text;
-  if (w > 0 && chip.style.flexBasis !== `${w}px`) chip.style.flexBasis = `${w}px`;
-  fitChip();
+  if (w <= 0) return false;
+  if (chip.style.flexBasis !== `${w}px`) chip.style.flexBasis = `${w}px`;
+  return true;
 }
 
-/** The chip is not shown when the strip gives it less room than it needs whole (styles.css .reschip). */
-function fitChip() {
+/**
+ * The chip is in the strip only when the strip gives it the room it needs whole (shared chipCut); otherwise it is out
+ * of it (styles.css .reschip.cut), with no blank gap where it was (T-0446). It is laid out without the cut and checked in one go, so
+ * nothing in between is painted. Its width is measured again when its font changes (`again`: a font that loaded).
+ */
+function fitChip(again = false) {
   const chip = document.getElementById('res-btn');
   const inner = chip?.querySelector<HTMLElement>('.rin');
-  if (!chip || !inner) return;
-  const cut = chip.clientWidth + 0.5 < inner.scrollWidth;
-  if (chip.classList.contains('cut') !== cut) chip.classList.toggle('cut', cut);
+  if (!chip || !inner || chip.hidden) return;
+  if (chip.style.visibility) chip.style.visibility = '';
+  if (chip.classList.contains('cut')) chip.classList.remove('cut');
+  const font = chipFontKey(getComputedStyle(chip), window.devicePixelRatio);
+  if ((again || font !== R.chipFont || !chip.style.flexBasis) && sizeChip(chip, inner)) R.chipFont = font;
+  const cut = chipCut(chip.clientWidth, inner.scrollWidth);
+  if (cut) chip.classList.add('cut');
   if (cut && R.pop) hideResPop();
 }
 
@@ -397,12 +411,29 @@ function take(p: ResPush) {
 
 /** Starts listening, then takes what main kept so far. */
 export function initResources() {
-  // Its width follows the strip, not what it shows: its room is checked whenever that changes.
+  // Its width follows the strip, not what it shows: its room is checked whenever the strip or anything on it changes
+  // size (a cut chip has no size of its own to watch), and its figures' width when the text changes size.
   const chip = document.getElementById('res-btn');
-  if (chip && typeof ResizeObserver !== 'undefined') new ResizeObserver(() => fitChip()).observe(chip);
+  const bar = chip?.parentElement;
+  if (chip && bar && typeof ResizeObserver !== 'undefined') {
+    // In the next frame, as the view tabs' fit (sidebar.ts viewTips): taking the chip out of the strip inside the
+    // observer's call would resize what it watches again in the same round.
+    let queued = false;
+    const soon = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; fitChip(); }); };
+    // Not painted clipped for that one frame: hidden in place (no size changes) until fitChip decides.
+    chipWatch = new ResizeObserver(() => {
+      const inner = chip.querySelector<HTMLElement>('.rin');
+      if (inner && !chip.hidden && !chip.classList.contains('cut') && chipCut(chip.clientWidth, inner.scrollWidth)) chip.style.visibility = 'hidden';
+      soon();
+    });
+    // And the left sidebar, whose column the view tabs start after: folding it into its rail or resizing it moves the
+    // tabs without changing any size on the strip (with or without its transition, which reduced motion turns off).
+    const side = document.querySelector('#win > .sidebar');
+    for (const el of [bar, ...bar.children, ...(side ? [side] : [])]) chipWatch.observe(el);
+  }
   // A font that loads later changes how wide the values are.
-  void document.fonts?.ready.then(() => sizeChip());
-  document.fonts?.addEventListener?.('loadingdone', () => sizeChip());
+  void document.fonts?.ready.then(() => fitChip(true));
+  document.fonts?.addEventListener?.('loadingdone', () => fitChip(true));
   ide.onResSample((p) => take(p as ResPush));
   void ide.call<ResHistory>('res:history').then((h) => {
     if (!h?.last) return;
