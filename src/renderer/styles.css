@@ -320,7 +320,7 @@ circle.lv-g { stroke: var(--meter-ok); } circle.lv-y { stroke: var(--meter-cauti
 .ua header svg { flex: none; width: 20px; height: 20px; }
 .ua .who { flex: 1; min-width: 0; margin: 0; align-self: auto; display: flex; align-items: baseline; gap: var(--space-6); }
 .ua .who b { flex: 0 1 auto; min-width: 0; font-size: var(--fs-body); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ua .who small { flex: none; max-width: 60%; font-size: var(--fs-caption2); color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ua .who small { flex: 0 1000 auto; min-width: 4em; font-size: var(--fs-caption2); color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ua header time { flex: none; display: inline-flex; align-items: center; gap: var(--space-4); font-size: var(--fs-caption2); color: var(--text-tertiary); white-space: nowrap; }
 .ua header time .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
 .ua.bare { padding-block: var(--space-8); }
@@ -1351,7 +1351,7 @@ body.swipe-drag, body.swipe-drag * { user-select: none; -webkit-user-select: non
 .stopbar h1 > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .stopbar h1 > svg { flex: none; width: var(--icon-md); height: var(--icon-md); color: var(--text-tertiary); }
 .stopbar .sback kbd.kc { margin-left: var(--space-4); }
-.stopbar .sback { justify-self: start; padding-left: var(--space-6); }
+.stopbar .sback { justify-self: start; }
 .stopbar .sback svg { width: var(--icon-md); height: var(--icon-md); }
 .sbody { flex: 1; min-height: 0; display: flex; }
 .snav { flex: none; width: var(--settings-nav-w); margin: 0 0 var(--panel-inset) var(--panel-inset); padding: var(--space-12) var(--space-10); display: flex; flex-direction: column; overflow-y: auto; }
@@ -1887,12 +1887,12 @@ kbd { font: inherit; font-size: var(--fs-caption2); font-weight: 600; padding: 0
 /* Open in the editor (item 3A): one pill, the default editor's badge and "Open", then the chevron for the menu. */
 .osplit { flex: none; display: inline-flex; align-items: center; height: var(--ctl-bar); border-radius: var(--radius-full); background: var(--surface-track); box-shadow: var(--rim); }
 .osplit > button { display: inline-flex; align-items: center; gap: var(--space-6); height: 100%; border: 0; background: none; color: var(--text-primary); font: inherit; font-size: var(--fs-caption); font-weight: 500; cursor: pointer; }
-.osplit > .osplit-main { padding: 0 var(--space-10) 0 var(--space-6); border-radius: var(--radius-full) 0 0 var(--radius-full); }
+.osplit > .osplit-main { padding: 0 var(--space-10); border-radius: var(--radius-full) 0 0 var(--radius-full); }
 .osplit > .osplit-more { padding: 0 var(--space-8) 0 var(--space-6); border-left: 1px solid var(--border-subtle); border-radius: 0 var(--radius-full) var(--radius-full) 0; color: var(--text-secondary); }
 .osplit-more svg { width: var(--icon-chev); height: var(--icon-chev); rotate: 90deg; }
 .osplit > button:hover, .osplit-more[aria-expanded="true"] { background: var(--surface-hover); }
 .osplit > button:focus-visible { outline: var(--focus-outline); outline-offset: 0; }
-@media (max-width: 1000px) { .osplit-l { display: none; } .osplit > .osplit-main { padding-right: var(--space-6); } }
+@media (max-width: 1000px) { .osplit-l { display: none; } .osplit > .osplit-main { padding: 0 var(--space-8); } }
 /* An editor's two-letter badge: the menu, the split button, Settings. */
 .ebadge { flex: none; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: var(--radius-xs); background: var(--editor-vscode); color: var(--text-on-solid); font-size: var(--fs-micro); font-weight: 700; letter-spacing: -.02em; line-height: 1; }
 .ebadge.e-cursor { background: var(--editor-cursor); color: var(--editor-cursor-ink); box-shadow: var(--rim-strong); }
@@ -1916,7 +1916,7 @@ kbd { font: inherit; font-size: var(--fs-caption2); font-weight: 600; padding: 0
 .content.panes .shead .st b { font-size: var(--fs-caption); }
 .content.panes .ws-tabs > button { padding: 0 var(--space-8); font-size: var(--fs-caption2); }
 .content.panes .osplit-l { display: none; }
-.content.panes .osplit > .osplit-main { padding-right: var(--space-6); }
+.content.panes .osplit > .osplit-main { padding: 0 var(--space-8); }
 /* A pane too narrow for its whole header (about 330px, at the 1100px window that still shows two) puts its tabs on a
    second line, so ⋯ and close stay in sight (T-0396, audit L2). */
 .content.panes .shead { container-type: inline-size; flex-wrap: wrap; row-gap: var(--space-4); }
@@ -2578,8 +2578,8 @@ mark.find.cur.arrive { animation: hit-pulse calc(var(--dur-slow) * 2) var(--ease
 .pk:not(.sel) > .pk-c > .memo p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* ---------- design-system audit, 0.6 ---------- */
-/* Hangul words are not split; long paths and URLs still break where overflow-wrap says. */
-:lang(ko) { word-break: keep-all; }
+/* Hangul words are not split, whatever the UI's language (Korean titles show in the English UI too); long paths and URLs still break where overflow-wrap says. */
+:root { word-break: keep-all; }
 /* The memory search shows the keyboard's place, as the settings search does. */
 .fchip button:not(.btn):focus-visible { outline: var(--focus-outline); outline-offset: 1px; }
 /* Small round buttons keep their look and get a place to hit of 24px or more. */
@@ -2702,9 +2702,9 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .rch-h b { flex: none; font-size: var(--fs-title); font-weight: 600; line-height: var(--lh-title); }
 .rch-h small { margin-left: auto; min-width: 0; font-size: var(--fs-caption2); color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* The memory card's last line: the file cache and macOS's memory pressure, a dot in the meter's colours. */
-.mkv { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-4); font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.mkv { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-8); font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 .mkv b { font-weight: 600; color: var(--text-secondary); }
-.mkv b + span { margin-left: var(--space-8); }
+.mkv > span { display: inline-flex; align-items: baseline; gap: var(--space-4); white-space: nowrap; }
 .mpr::before { content: ''; display: inline-block; width: var(--space-6); height: var(--space-6); margin-right: var(--space-4); border-radius: var(--radius-full); background: var(--meter-ok); vertical-align: middle; }
 .mpr[data-level="warn"]::before { background: var(--meter-caution); } .mpr[data-level="critical"]::before { background: var(--meter-critical); }
 .mch-h { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8) var(--space-12); margin-bottom: var(--space-10); }
