@@ -2,23 +2,31 @@
 // Windows, installed: electron-updater finds a release, downloads its installer in the background and checks it against
 // the sha512 in the release's latest.yml. It installs when the app quits, or at once when the user asks and nothing is
 // working. Elsewhere (macOS until the app is signed, a build run from source) the app finds the release and links to it.
+// With the source set to main (T-0491), an installed Windows build compares its commit with main instead, builds main on
+// Update (main/selfBuild.ts) and installs that build the same way, from a feed on this computer.
 
 import { app } from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
 import { createRequire } from 'node:module';
 import type { AppUpdater } from 'electron-updater';
 import { loadSettings } from './settings';
 import { log } from './log';
 import { fakeMode } from './fake';
+import { buildMain, serveBuild, stopBuild } from './selfBuild';
 import {
-  RELEASE_API, feedOverride, mayApply, releaseUrl, updateFrom,
+  MAIN_API, RELEASE_API, RELEASE_REPO, cleanSource, compareApi, feedOverride, installedCommit, mainFrom, mayApply, releaseUrl, updateFrom,
   type ApplyBlockers, type UpdateInfo, type UpdateState, type UpdateView,
 } from '../shared/update';
+import { BUILD_STEPS } from '../shared/selfBuild';
 
 interface Hooks {
   /** Something the window shows changed. */
   changed: () => void;
   /** A newer version was found (`ready`: downloaded and checked) — said once per version and kind. */
   found: (version: string, ready: boolean) => void;
+  /** What an install now would wait for (an armed update installs once there is nothing). */
+  blockers?: () => ApplyBlockers;
 }
 
 let hooks: Hooks = { changed: () => {}, found: () => {} };
@@ -31,27 +39,55 @@ let told = '';
 let updater: AppUpdater | null = null;
 /** No install on this quit (the session is ending, or a restart happened while work was going on). */
 let held = false;
+/** Main's commits past this build (`behind`). */
+let commits: number | null = null;
+/** The main build's step (`building`, `buildFailed`). */
+let step = 0;
+/** Update was pressed: the ready update installs as soon as nothing is working. */
+let armed = false;
+/** The updater reads a main build from this computer, not the GitHub releases. */
+let localFeed = false;
+/** Fake mode's version installed by an update (for the e2e flows). */
+let appliedFake: string | null = null;
+
+/** A test of the main rows (OMA_FAKE_MAIN=<commits>[:fail], fake mode only): main is that far ahead; a build finishes or fails at once. */
+const fakeMain = () => {
+  const m = fakeMode() ? /^(\d+)(:fail)?$/.exec(process.env.OMA_FAKE_MAIN ?? '') : null;
+  return m ? { commits: Number(m[1]), fail: !!m[2] } : null;
+};
+
+/** This build can build main and install it: an installed Windows build (or fake mode's test of it). */
+const canBuild = () => !!fakeMain() || (!fakeMode() && app.isPackaged && process.platform === 'win32');
+const source = () => cleanSource(loadSettings().updateSource);
+const fromMain = () => canBuild() && source() === 'main';
 
 /** Downloads and installs in the app: an installed Windows build, or any packaged build pointed at a local test feed. */
 const inApp = () => !fakeMode() && app.isPackaged && (process.platform === 'win32' || !!feedOverride(process.env.OMA_UPDATE_FEED));
 
-function set(next: { state?: UpdateState; version?: string | null; url?: string | null; percent?: number }) {
+function set(next: { state?: UpdateState; version?: string | null; url?: string | null; percent?: number; commits?: number | null; step?: number }) {
   if (next.state !== undefined) state = next.state;
   if (next.version !== undefined) version = next.version;
   if (next.url !== undefined) url = next.url;
   if (next.percent !== undefined) percent = next.percent;
+  if (next.commits !== undefined) commits = next.commits;
+  if (next.step !== undefined) step = next.step;
+  if (state !== 'ready' && state !== 'downloading' && state !== 'building') armed = false;
   const key = `${version}:${state}`;
   if (version && (state === 'ready' || state === 'link') && told !== key) {
     told = key;
     hooks.found(version, state === 'ready');
   }
   hooks.changed();
+  if (state === 'ready') installIfArmed();
 }
 
 /** The update for the window, with what a restart would wait for while one is ready. Null with the setting off. */
 export function updateView(blockers: ApplyBlockers): UpdateView | null {
   if (!loadSettings().updateCheck) return null;
-  return { state, version, url, percent, blockers: state === 'ready' ? blockers : null };
+  return {
+    state, version, url, percent, blockers: state === 'ready' ? blockers : null,
+    source: canBuild() ? source() : null, commits, step, armed,
+  };
 }
 
 /** The version, if one is ready and checked. */
@@ -75,11 +111,13 @@ function getUpdater(): AppUpdater {
     u.setFeedURL({ provider: 'generic', url: feed });
   }
   u.on('checking-for-update', () => { if (state !== 'ready') set({ state: 'checking' }); });
-  u.on('update-available', (i) => set({ state: 'downloading', version: i.version, url: releaseUrl(i.version), percent: 0 }));
+  // A main build has no release page.
+  const page = (v: string) => (localFeed ? null : releaseUrl(v));
+  u.on('update-available', (i) => set({ state: 'downloading', version: i.version, url: page(i.version), percent: 0 }));
   u.on('update-not-available', () => set({ state: 'idle', version: null, url: null, percent: 0 }));
   u.on('download-progress', (p) => { if (Math.floor(p.percent) !== percent) set({ percent: Math.floor(p.percent) }); });
   // Fired only after the file's sha512 (and, for a signed build, its publisher) matched.
-  u.on('update-downloaded', (i) => set({ state: 'ready', version: i.version, url: releaseUrl(i.version), percent: 100 }));
+  u.on('update-downloaded', (i) => set({ state: 'ready', version: i.version, url: page(i.version), percent: 100 }));
   u.on('error', (e) => {
     log.warn('updater', (e as Error)?.message ?? String(e));
     // A download that broke off or did not match its sha512: nothing is installed. The next check starts it again.
@@ -89,24 +127,49 @@ function getUpdater(): AppUpdater {
   return u;
 }
 
-/** One anonymous GET of the public repository's latest release. Nothing about the user or the app's data is sent. */
-async function checkLink(): Promise<UpdateInfo | null> {
+/** One anonymous GET of the public repository's API. Nothing about the user or the app's data is sent. */
+async function getJson(url: string): Promise<unknown> {
   try {
-    const res = await fetch(RELEASE_API, { headers: { accept: 'application/vnd.github+json', 'user-agent': 'oh-my-agent-ide' }, signal: AbortSignal.timeout(15_000) });
-    if (!res.ok) return null; // 404 while there are no releases yet, 403 when rate-limited
-    return updateFrom(await res.json(), app.getVersion());
+    const res = await fetch(url, { headers: { accept: 'application/vnd.github+json', 'user-agent': 'oh-my-agent-ide' }, signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) return null; // 404 while there are no releases yet (or an unknown commit), 403 when rate-limited
+    return await res.json();
   } catch (e) {
     log.warn('update check', (e as Error).message);
     return null;
   }
 }
 
+/** The repository's latest release, when it is newer. */
+const checkLink = async (): Promise<UpdateInfo | null> => updateFrom(await getJson(RELEASE_API), app.getVersion());
+
+/** The commit this build was made from (a main build writes it into its package.json). */
+function thisCommit(): string | null {
+  try { return installedCommit(JSON.parse(fs.readFileSync(path.join(app.getAppPath(), 'package.json'), 'utf8'))); } catch { return null; }
+}
+
+/** How far main is past this build: a compare with the installed commit, or main's newest commit when that is not known. */
+async function checkMain() {
+  const fake = fakeMain();
+  if (fake) { set({ state: 'behind', version: 'abc1234', commits: fake.commits }); return; }
+  const base = thisCommit();
+  const m = mainFrom(await getJson(base ? compareApi(base) : MAIN_API), !!base);
+  if (!m) { if (state === 'checking') set({ state: 'idle' }); return; }
+  if (m.commits === 0) set({ state: 'idle', version: null, url: null, commits: null });
+  else set({ state: 'behind', version: m.sha.slice(0, 7) || null, url: null, commits: m.commits });
+}
+
 /** Looks for a newer version now. Does nothing in fake mode or with the setting off. */
 export async function checkUpdate() {
-  if (fakeMode() || !loadSettings().updateCheck) return;
-  if (state === 'ready' || state === 'downloading') return;
+  if ((fakeMode() && !fakeMain()) || !loadSettings().updateCheck) return;
+  if (state === 'ready' || state === 'downloading' || state === 'building') return;
+  if (fromMain()) {
+    // A failed build stays on the row until Update is pressed again.
+    if (state !== 'buildFailed') await checkMain();
+    return;
+  }
   if (inApp()) {
     try {
+      releaseFeed();
       const r = await getUpdater().checkForUpdates();
       // A failed download is reported through the 'error' event; its promise must not reject unhandled.
       r?.downloadPromise?.catch(() => {});
@@ -127,11 +190,81 @@ export function startUpdateCheck(h: Hooks) {
   // A test of the window's update rows (OMA_FAKE_UPDATE=<version>, fake mode only): that version is ready. No network.
   const fake = fakeMode() ? process.env.OMA_FAKE_UPDATE : undefined;
   if (fake) { set({ state: 'ready', version: fake, url: releaseUrl(fake), percent: 100 }); return; }
+  if (fakeMain()) void checkUpdate();
   if (timer || fakeMode()) return;
   setTimeout(() => void checkUpdate(), 20_000).unref();
   timer = setInterval(() => void checkUpdate(), 6 * 3600_000);
   timer.unref();
 }
+
+/** Back to the GitHub releases after a main build was read from this computer (or the test feed, when one is set). */
+function releaseFeed() {
+  if (!localFeed || !updater) return;
+  localFeed = false;
+  const feed = feedOverride(process.env.OMA_UPDATE_FEED);
+  updater.setFeedURL(feed ? { provider: 'generic', url: feed } : { provider: 'github', owner: RELEASE_REPO.split('/')[0], repo: RELEASE_REPO.split('/')[1] });
+}
+
+/**
+ * Update from main (the window's Update button): builds main here, then the updater downloads it from this computer
+ * (sha512 checked) and it installs as soon as nothing is working. False when there is nothing to build or a build runs.
+ */
+export function buildUpdate(): boolean {
+  if (!fromMain() || !['behind', 'buildFailed', 'failed'].includes(state)) return false;
+  set({ state: 'building', step: 1, percent: 0 });
+  armed = true;
+  void runBuild().catch((e) => { log.warn('main build', (e as Error).message); set({ state: 'buildFailed' }); });
+  return true;
+}
+
+async function runBuild() {
+  const fake = fakeMain();
+  if (fake) {
+    for (let i = 2; i <= BUILD_STEPS.length; i++) {
+      await new Promise((r) => setTimeout(r, 300));
+      if (fake.fail && i === 3) { set({ state: 'buildFailed', step: 3 }); return; }
+      set({ step: i });
+    }
+    set({ state: 'ready', version: '1.0.999', url: null, percent: 100, commits: null });
+    return;
+  }
+  const r = await buildMain(app.getVersion(), (n) => set({ step: n }));
+  if (!r.ok) { set({ state: 'buildFailed', step: r.step }); return; }
+  const feed = await serveBuild(r.dir, r.feed);
+  try {
+    const u = getUpdater();
+    localFeed = true;
+    u.setFeedURL({ provider: 'generic', url: feed.url });
+    set({ state: 'downloading', version: r.version, url: null, percent: 0, commits: null });
+    const res = await u.checkForUpdates();
+    await res?.downloadPromise;
+  } catch (e) {
+    log.warn('main build download', (e as Error).message);
+    if (state !== 'ready') set({ state: 'failed', percent: 0 });
+  } finally {
+    feed.close();
+  }
+}
+
+/** An update Update was pressed for installs once it is ready and nothing is working (called as the work changes). */
+export function installIfArmed() {
+  // Without the app's view of the work (a test), nothing installs by itself.
+  const b = hooks.blockers?.();
+  if (armed && b && mayApply(state, b)) applyUpdate(b);
+}
+
+/** The version fake mode installed (for the e2e flows). */
+export const fakeApplied = () => appliedFake;
+
+/** The update source changed: what the row shows is looked for again (a build, download or ready update stays). */
+export function followSource() {
+  if (state === 'building' || state === 'downloading' || state === 'ready') return;
+  set({ state: 'idle', version: null, url: null, commits: null, step: 0 });
+  void checkUpdate();
+}
+
+/** The app is quitting: a main build running now stops (the next Update starts it again). */
+export const stopUpdateBuild = () => stopBuild();
 
 /**
  * Restarts into the downloaded update when nothing is working (the window asks; the rule is checked here again).
@@ -139,7 +272,8 @@ export function startUpdateCheck(h: Hooks) {
  */
 export function applyUpdate(blockers: ApplyBlockers): boolean {
   if (!mayApply(state, blockers)) return false;
-  if (fakeMode()) { log.info('update apply (fake)', version); return true; }
+  armed = false;
+  if (fakeMode()) { log.info('update apply (fake)', version); appliedFake = version; hooks.changed(); return true; }
   log.info('update apply', version);
   // Silent install, then the new version starts.
   getUpdater().quitAndInstall(true, true);

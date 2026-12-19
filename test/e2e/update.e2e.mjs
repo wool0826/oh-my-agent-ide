@@ -1,10 +1,14 @@
 // End-to-end flows: the in-app update rows in Settings (decision 212). Fake mode never reaches the network:
 // OMA_FAKE_UPDATE makes a version count as downloaded and checked.
+// From main (T-0491): OMA_FAKE_MAIN=<commits>[:fail] makes main that far ahead, and a build finish (or fail) at once.
 import assert from 'node:assert/strict';
-import { flow } from './harness.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { flow, waitFor } from './harness.mjs';
 
 const task = (state, title) => state.tasks.find((x) => x.title === title);
 const DEC = '#chat-tray .dec';
+const answer = (val) => `${DEC} [data-action="answer"][data-val="${val}"]`;
 const fakeReady = { settings: { updateCheck: true, maxWorkers: 1 }, env: { OMA_FAKE_UPDATE: '9.9.9' } };
 
 flow('a downloaded update shows in Settings and its restart waits while Workers or queued tasks are working', fakeReady, async (app) => {
@@ -32,4 +36,52 @@ flow('a downloaded update shows in Settings and its restart waits while Workers 
   // With the setting off the rows go.
   await app.click('#set-upd');
   await app.until("!document.getElementById('upd-st')", 'no status row with the setting off');
+});
+
+const openUpdates = async (app) => {
+  await app.click('[data-action="open-settings"]');
+  await app.click('.snav-i[data-id="about"]');
+};
+
+flow('with main as the source, Update builds it and the install waits until the Worker is done', { settings: { updateCheck: true, maxWorkers: 1 }, env: { OMA_FAKE_MAIN: '12' } }, async (app) => {
+  // A Worker waits for an answer: the install has to wait for it.
+  await app.say('@fake task - First\n@@fake permission npm run one\n@@fake result One.');
+  await app.until(`!!document.querySelector('${DEC}')`, "the task's permission card");
+  await openUpdates(app);
+  await app.until("!!document.querySelector('[data-segc=\"set-usrc\"][data-v=\"release\"][aria-checked=\"true\"]')", 'the source row, on releases');
+  assert.equal(await app.evaluate("document.getElementById('upd-st').innerText"), 'Up to date');
+  await app.click('[data-segc="set-usrc"][data-v="main"]');
+  await app.until("document.getElementById('upd-st')?.innerText === 'main · 12 commits'", 'how far main is ahead');
+  await app.until("return (await window.ide.call('state')).settings.updateSource === 'main'", 'the source saved');
+  await app.click('#upd-build');
+  await app.until("document.getElementById('upd-st')?.innerText === '1.0.999 · installs after work'", 'the build ready and waiting');
+  assert.equal(await app.evaluate("document.getElementById('upd-wait').innerText"), 'Workers running 1');
+  assert.equal(await app.evaluate("return await window.ide.call('e2e:updateApplied');"), null);
+  // The Worker's turn ends: the update installs by itself.
+  await app.click('[data-action="close-settings"]').catch(() => {});
+  await app.click(answer('allow'));
+  await app.until("return (await window.ide.call('e2e:updateApplied')) === '1.0.999'", 'the update installed once the Worker was done');
+});
+
+flow('a main build that fails leaves the version as it is, with its log and Update to try again', { settings: { updateCheck: true, updateSource: 'main' }, env: { OMA_FAKE_MAIN: '3:fail' } }, async (app) => {
+  await openUpdates(app);
+  await app.until("document.getElementById('upd-st')?.innerText === 'main · 3 commits'", 'how far main is ahead');
+  await app.click('#upd-build');
+  await app.until("document.getElementById('upd-st')?.innerText === 'Build failed · Package'", 'the failed step');
+  await app.click('[data-action="update-log"]');
+  await app.until("return (await window.ide.call('e2e:opened')).some(([k]) => k === 'update:log')", 'the build log opened');
+  assert.equal(await app.evaluate("document.getElementById('upd-build').disabled"), false);
+  assert.equal(await app.evaluate("return await window.ide.call('e2e:updateApplied');"), null);
+});
+
+flow('a second launch from the installer makes the running app quit cleanly, so the next start finds no crash', {}, async (app) => {
+  await app.say('@fake say Before the update.');
+  await app.until("document.querySelector('#chat-thread')?.innerText.includes('Before the update.')", 'the reply');
+  const marker = path.join(app.home, 'data', 'running.json');
+  assert.equal(fs.existsSync(marker), true);
+  await app.once(['--quit-for-update'], { beside: true });
+  await waitFor(() => !fs.existsSync(marker), 'the running app quit and removed its marker');
+  await app.restart();
+  assert.equal(await app.evaluate("return await window.ide.call('crash:lastRun');"), null);
+  await app.until("document.querySelector('#chat-thread')?.innerText.includes('Before the update.')", 'the chat kept');
 });

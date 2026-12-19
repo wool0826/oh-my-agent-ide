@@ -12,6 +12,7 @@ import { cleanAskOff } from '../shared/grants';
 import { HOME_DIR } from '../shared/testHome';
 import { AWAY_HOURS_DEFAULT, cleanAwayHours, cleanAwayRules } from '../shared/awayMode';
 import { cleanSlot, cleanTheme } from '../shared/theme';
+import { cleanSource } from '../shared/update';
 import { cleanCustomThemes } from '../shared/customThemes';
 import { cleanTime, notifyDoneFrom } from '../shared/notifyRules';
 import { DONE_SOUND_DEFAULT, cleanDoneSound } from '../shared/sounds';
@@ -110,6 +111,7 @@ export const DEFAULTS: SettingsView = {
   awayRules: {},
   awayHours: AWAY_HOURS_DEFAULT,
   updateCheck: true,
+  updateSource: 'release',
   quickKey: QUICK_KEY_DEFAULT,
   // Off until the local engine is there to hear (T-0202).
   voiceOn: false,
@@ -211,6 +213,7 @@ function fix(s: SettingsView) {
   s.usageWarnAt = clampWarnAt(s.usageWarnAt);
   s.askOff = cleanAskOff(s.askOff);
   s.awayRules = cleanAwayRules(s.awayRules);
+  s.updateSource = cleanSource(s.updateSource);
   s.awayHours = cleanAwayHours(s.awayHours);
   s.customThemes = cleanCustomThemes(s.customThemes);
   Object.assign(s, cleanMascotSettings(s));

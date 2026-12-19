@@ -2,7 +2,7 @@
 // on the PR merged over its base, in a worktree of its own beside the app's data, before the queue merges it. One
 // run at a time; each head is checked once (kept in memory: after a restart it is checked again).
 
-import { spawn } from 'node:child_process';
+import { runLine } from './cmdLine';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -39,35 +39,6 @@ export function visualForget(url: string, head: string) {
 export function visualOutside(url: string, head: string): string[] {
   const r = results.get(keyOf(url, head));
   return r && r.state !== 'running' ? r.outside ?? [] : [];
-}
-
-/** Run a command line through the system's shell, its whole process tree stopped after `ms`. */
-function shell(line: string, cwd: string, ms: number): Promise<{ code: number | null; out: string }> {
-  return new Promise((resolve) => {
-    const win = process.platform === 'win32';
-    const env: NodeJS.ProcessEnv = { ...process.env, CI: '1' };
-    delete env.ELECTRON_RUN_AS_NODE;
-    const p = spawn(win ? 'cmd.exe' : '/bin/sh', win ? ['/d', '/s', '/c', line] : ['-c', line], { cwd, env, windowsHide: true, detached: !win });
-    let out = '';
-    const keep = (b: Buffer) => { out = (out + b.toString()).slice(-4000); };
-    p.stdout?.on('data', keep);
-    p.stderr?.on('data', keep);
-    const timer = setTimeout(() => {
-      if (win) spawn('taskkill', ['/pid', String(p.pid), '/T', '/F'], { windowsHide: true }).on('error', () => {});
-      else try { process.kill(-p.pid!, 'SIGKILL'); } catch { /* already gone */ }
-    }, ms);
-    // A process the kill did not reach (one that left the group) can keep the output open, so 'close' never comes:
-    // shortly after the exit, or after the kill, it is given up on.
-    let ended = false;
-    const end = (code: number | null) => { if (ended) return; ended = true; clearTimeout(timer); clearTimeout(grace); resolve({ code, out }); };
-    let grace: NodeJS.Timeout | undefined;
-    const giveUp = (code: number | null, after: number) => { clearTimeout(grace); grace = setTimeout(() => end(code), after); };
-    timer.unref?.();
-    p.on('error', (e) => { out = e.message; end(null); });
-    p.on('exit', (code) => giveUp(code, 10_000));
-    p.on('close', (code) => end(code));
-    setTimeout(() => giveUp(null, 10_000), ms).unref?.();
-  });
 }
 
 const GIT_USER = ['-c', 'user.name=Oh My Agent IDE', '-c', 'user.email=visual-check@localhost'];
@@ -139,7 +110,7 @@ export function startVisual(repo: Repo, a: { url: string; head: string; base: st
       if (fs.existsSync(modules) && !fs.existsSync(path.join(dir, 'node_modules'))) fs.symlinkSync(modules, path.join(dir, 'node_modules'), 'junction');
       const outDir = path.join(dir, VISUAL_OUT);
       const shots = () => fs.existsSync(outDir) ? fs.readdirSync(outDir) : [];
-      const r = await shell(`npm run ${VISUAL_SCRIPT}`, dir, VISUAL_MAX_MS);
+      const r = await runLine(`npm run ${VISUAL_SCRIPT}`, dir, VISUAL_MAX_MS);
       const actual = shots();
       let v = visualVerdict(r.code, actual, intentScreens(a.files));
       if (v.state === 'diff') {
@@ -147,7 +118,7 @@ export function startVisual(repo: Repo, a: { url: string; head: string; base: st
         fs.rmSync(outDir, { recursive: true, force: true });
         if ((await git(['reset', '-q', '--hard', `origin/${a.base}`], dir)).code === 0) {
           if (hasScript(dir)) {
-            const b = await shell(`npm run ${VISUAL_SCRIPT}`, dir, VISUAL_MAX_MS);
+            const b = await runLine(`npm run ${VISUAL_SCRIPT}`, dir, VISUAL_MAX_MS);
             v = visualVerdict(r.code, actual, intentScreens(a.files), b.code === 0 ? [] : shots());
           }
         }
