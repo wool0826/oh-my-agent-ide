@@ -16,6 +16,8 @@ interface View {
   /** null while it is read. */
   file: ViewFile | null;
   doc: { html: string; toc: OutlineItem[] } | null;
+  /** An HTML file's srcdoc, escaped once: each draw of the sidebar reuses it. */
+  page: string | null;
   /** The outline as a column beside the text (a wide sidebar). */
   toc: boolean;
   find: boolean;
@@ -34,17 +36,24 @@ export const viewing = () => view?.path ?? null;
 export async function openViewer(p: string, redraw: () => void) {
   draw = redraw;
   const keep = view?.path === p ? view : null;
-  view = { path: p, file: keep?.file ?? null, doc: keep?.doc ?? null, toc: keep?.toc ?? view?.toc ?? true, find: false, q: '', cur: 0, count: 0 };
+  // Another file's matches are not this one's.
+  if (!keep) clearMarks();
+  view = { path: p, file: keep?.file ?? null, doc: keep?.doc ?? null, page: keep?.page ?? null, toc: keep?.toc ?? view?.toc ?? true, find: false, q: '', cur: 0, count: 0 };
   draw();
   const f = await call<ViewFile>('files:view', p).catch((): ViewFile => ({ state: 'none', size: null }));
   if (view?.path !== p) return;
   view.file = f ?? { state: 'none', size: null };
   view.doc = view.file.state === 'ok' && view.file.kind === 'md' ? outlineHtml(md(view.file.text), headingLevels(view.file.text)) : null;
+  view.page = view.file.state === 'ok' && view.file.kind === 'html' ? esc(pageDoc(view.file.text)) : null;
   draw();
 }
 
 export function closeViewer() {
   view = null;
+  clearMarks();
+}
+
+function clearMarks() {
   highlights()?.delete('fv-find');
   highlights()?.delete('fv-find-cur');
 }
@@ -94,7 +103,7 @@ function bodyHtml(v: View) {
   const f = v.file;
   if (!f) return `<div class="fv-main fv-state">${sym('s-spin')}<span>${esc(t('files.loading'))}</span></div>`;
   if (f.state !== 'ok') return `<div class="fv-main fv-state">${errLine(esc(t(f.state === 'big' ? 'files.tooBig' : 'files.cantRead')), '', '', false)}</div>`;
-  if (f.kind === 'html') return `<div class="fv-main fv-pagebox"><iframe class="fv-page" sandbox="${PAGE_SANDBOX}" aria-label="${esc(fileName(v.path))}" srcdoc="${esc(pageDoc(f.text))}"></iframe></div>`;
+  if (f.kind === 'html') return `<div class="fv-main fv-pagebox"><iframe class="fv-page" sandbox="${PAGE_SANDBOX}" aria-label="${esc(fileName(v.path))}" srcdoc="${v.page ?? ''}"></iframe></div>`;
   const d = v.doc!;
   const toc = d.toc.length ? `<nav class="fv-toc" aria-label="${esc(t('files.outline'))}">${d.toc.map((h) => `<a tabindex="0" role="link" class="lv${h.lv}" data-action="fv" data-fv="go" data-id="${h.id}">${h.html}</a>`).join('')}</nav>` : '';
   return `<div class="fv-main${v.toc && toc ? ' toc' : ''}">${toc}<article class="plan-md fv-md">${d.html}</article></div>`;
@@ -185,5 +194,6 @@ document.addEventListener('input', (e) => {
 document.addEventListener('keydown', (e) => {
   if (!view || (e.target as HTMLElement | null)?.id !== 'fv-q') return;
   if (e.key === 'Enter') { e.preventDefault(); if (view.count) { view.cur = (view.cur + (e.shiftKey ? -1 : 1) + view.count) % view.count; markFind(true); } }
-  else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); view.find = false; view.q = ''; markFind(false); draw(); }
+  // Only the search closes: the app's own Escape (layers, the drawer) is a later listener on the document.
+  else if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); view.find = false; view.q = ''; markFind(false); draw(); }
 });

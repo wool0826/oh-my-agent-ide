@@ -1036,7 +1036,7 @@ export async function act(el: HTMLElement, e: Event) {
         const menu = $('#ctxmenu');
         if (!menu.hidden && menu.dataset.for === 'fv-toc') { menu.hidden = true; break; }
         menu.dataset.for = 'fv-toc';
-        menu.innerHTML = outline().map((h) => mrow({ label: h.html.replace(/<[^>]*>/g, ''), action: 'fv', attrs: ` data-fv="go" data-id="${esc(h.id)}"`, close: true })).join('');
+        menu.innerHTML = outline().map((h) => mrow({ label: h.text, action: 'fv', attrs: ` data-fv="go" data-id="${esc(h.id)}"`, close: true })).join('');
         const r = el.getBoundingClientRect();
         openCtxMenu((w) => r.right - w, r.bottom + POP_GAP, el);
         break;
@@ -1341,6 +1341,7 @@ function openResultMenu(id: string, x: MenuAt, y: MenuAt, back = document.active
 function openInViewer(p: string) {
   const other = ui.insTab !== 'files';
   ui.insTab = 'files';
+  if (other) recheckFiles();
   widenInsOnce();
   if (ui.insMin) togglePanel('ins');
   void openViewer(p, renderChatInspector);

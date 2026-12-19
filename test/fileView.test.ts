@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PAGE_CSP, PAGE_SANDBOX, headingLevels, outlineHtml, pageDoc, viewKind, viewSiblings, viewerWidth } from '../src/shared/fileView';
+import { PAGE_CSP, PAGE_SANDBOX, headingLevels, outlineHtml, pageDoc, plainText, viewKind, viewSiblings, viewText, viewerWidth } from '../src/shared/fileView';
 import { mdHtml } from '../src/shared/markdown';
 
 test('fileView: local Markdown and HTML files open in the viewer, nothing else does', () => {
@@ -34,6 +34,14 @@ test('fileView: headings become h1-h3 with ids for the outline, code and quotes 
   assert.match(html, /<h2 class="mh" id="fv-h-1"><b>Bold<\/b> part<\/h2>/);
   assert.doesNotMatch(html, /<b class="mh">/);
   assert.match(html, /<td>x<br>y<\/td>/);
+});
+
+test('fileView: a file with Windows line ends reads as one with plain ones, and a heading has its words for a menu', () => {
+  const src = viewText('# A &amp; B\r\n\r\n- x\r\n- y\r\n## C');
+  const { html, toc } = outlineHtml(mdHtml(src), headingLevels(src));
+  assert.deepEqual(toc.map((h) => [h.lv, h.text]), [[1, 'A &amp; B'], [2, 'C']]);
+  assert.match(html, /<ul><li>x<\/li><li>y<\/li><\/ul>/);
+  assert.equal(plainText('<b>R&amp;D</b> &lt;new&gt; &quot;x&quot; &#39;y&#39;'), `R&D <new> "x" 'y'`);
 });
 
 test('fileView: an HTML file is shown with no scripts and nothing fetched, its policy before anything it loads', () => {

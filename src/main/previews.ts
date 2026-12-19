@@ -8,7 +8,7 @@ import { paths } from './paths';
 import { PREVIEW, cacheKey, csvRows, imageSize, previewHow, pruneList, textLines, thumbName, thumbUrl, thumbable, tooBig, tooManyPixels, type Preview } from '../shared/filePreview';
 import { isLocalPath, shotUrl } from '../shared/shots';
 import { DIFF_LIMITS, isDiffPath, parseDiffText, type DiffRead } from '../shared/diffText';
-import { VIEW_MAX_BYTES, viewKind, type ViewFile } from '../shared/fileView';
+import { VIEW_MAX_BYTES, viewKind, viewText, type ViewFile } from '../shared/fileView';
 
 /**
  * The Files tab's previews (T-0300, shared/filePreview.ts says which file gets what). Asked for one file at a time,
@@ -232,10 +232,11 @@ export async function viewFile(p: unknown, known: (p: string) => boolean): Promi
     if (st.size > VIEW_MAX_BYTES) return { state: 'big', size: st.size };
     const fh = await fs.promises.open(p, 'r');
     try {
-      const buf = Buffer.allocUnsafe(VIEW_MAX_BYTES + 1);
+      // One byte past what it was, to tell a file that grew past the limit since.
+      const buf = Buffer.allocUnsafe(Math.min(st.size, VIEW_MAX_BYTES) + 1);
       const { bytesRead } = await fh.read(buf, 0, buf.length, 0);
       if (bytesRead > VIEW_MAX_BYTES) return { state: 'big', size: bytesRead };
-      return { state: 'ok', kind, text: buf.subarray(0, bytesRead).toString('utf8'), size: bytesRead, mtime: st.mtimeMs };
+      return { state: 'ok', kind, text: viewText(buf.subarray(0, bytesRead).toString('utf8')), size: bytesRead, mtime: st.mtimeMs };
     } finally { await fh.close(); }
   } catch {
     return { state: 'none', size: null };

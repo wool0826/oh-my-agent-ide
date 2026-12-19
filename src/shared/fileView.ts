@@ -36,7 +36,14 @@ export function viewSiblings(files: readonly string[], cur: string): { list: str
   return { list, at: list.indexOf(cur.trim()) };
 }
 
-export interface OutlineItem { lv: 1 | 2 | 3; id: string; html: string }
+/** A file's text as the viewer reads it: Windows line ends made plain, so md()'s line rules see every line. */
+export const viewText = (text: string) => String(text ?? '').replace(/\r\n?/g, '\n');
+
+const ENTITY: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" };
+/** Escaped HTML as its words: tags dropped, the entities escHtml makes turned back. */
+export const plainText = (html: string) => html.replace(/<[^>]*>/g, '').replace(/&(amp|lt|gt|quot|#39);/g, (_, e: string) => ENTITY[e]);
+
+export interface OutlineItem { lv: 1 | 2 | 3; id: string; html: string; /** Its words as plain text, for a menu row. */ text: string }
 
 /**
  * The heading levels of Markdown in the order md() draws its headings (shared/markdown.ts): `#` lines outside code
@@ -75,7 +82,7 @@ export function outlineHtml(html: string, levels: readonly number[], idPrefix = 
     const inner = html.slice(at + OPEN.length, m.index);
     const lv = Math.min(3, Math.max(1, levels[toc.length] ?? 2)) as 1 | 2 | 3;
     const id = `${idPrefix}-${toc.length}`;
-    toc.push({ lv, id, html: inner });
+    toc.push({ lv, id, html: inner, text: plainText(inner) });
     out += `${html.slice(i, at)}<h${lv} class="mh" id="${id}">${inner}</h${lv}>`;
     i = m.index + 4;
   }
