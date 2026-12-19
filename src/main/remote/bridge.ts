@@ -146,6 +146,22 @@ export class Outbox {
     if (this.queue.add({ key: `edit:${a.id}`, group: `edit:${a.id}`, text, silent: true, urgent: true, edit: a.id }, this.now())) this.kick();
   }
 
+  /**
+   * A decision's card changed (update_decision, T-0486): a message about it not gone yet is told again, and one that
+   * went with buttons is drawn again with the new text and answers.
+   */
+  revise(n: RemoteNews) {
+    if (n.type !== 'decision') return;
+    if (this.queue.drop(`d:${n.id}`)) { this.told.delete(n.id); this.tell(n); return; }
+    const a = this.asked.get(n.id);
+    if (!a || !this.ch.ready) return;
+    const answers = offersAnswers(n, this.ch.prefs()) ? decisionButtons(n.id, n.choices!) : [];
+    const news = answers.length ? n : { ...n, plan: undefined };
+    const m = newsMessage(this.say, news, a.level, answers);
+    this.asked.set(n.id, { id: a.id, news, level: a.level });
+    this.redraw(a.id, m.text, m.buttons);
+  }
+
   /** Takes the buttons off one of the bot's messages (a press on one that no longer applies). */
   clearButtons(messageId: number) {
     for (const [id, a] of this.asked) if (a.id === messageId) this.asked.delete(id);
@@ -334,4 +350,9 @@ export const ASKED_MAX = 200;
 /** Tells the phone, when Telegram is on and paired; never throws. */
 export function tellRemote(n: RemoteNews) {
   try { outbox.tell(n); } catch (e) { log.warn('telegram tell', (e as Error).message); }
+}
+
+/** notify_user (T-0486): a note the user must see goes to the phone whatever kinds of news are on; false when not paired. */
+export function notifyPhone(html: string): boolean {
+  try { return outbox.answer(html); } catch (e) { log.warn('telegram notify', (e as Error).message); return false; }
 }

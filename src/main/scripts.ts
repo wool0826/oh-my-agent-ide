@@ -4,7 +4,8 @@ import { t } from './i18n';
 import { loadSettings } from './settings';
 import { nowIso, uid } from './util';
 import { cleanScript, type ScriptInput } from '../shared/scripts';
-import type { ShellScript } from '../shared/types';
+import type { Decision, ShellScript } from '../shared/types';
+import { scriptAnswer } from '../shared/boardAsks';
 
 /** Saved shell scripts (shared/scripts.ts), kept with the rest of the state. */
 function clean(input: Partial<ScriptInput>) {
@@ -41,11 +42,24 @@ export function removeScript(id: string) {
  * Runs a saved script as it is stored, never a command the window sends with it: what runs is what the card shows.
  * Returns the chat item of the run.
  */
-export function runScript(id: string): string {
+export function runScript(id: string, ask = loadSettings().shellAsk): string {
   const s = store.data.scripts?.find((x) => x.id === id);
   if (!s) throw new Error(t('script.err.gone'));
-  const chatId = shell.run(s.cmd, s.repo || null, { script: s.name, ask: loadSettings().shellAsk });
+  const chatId = shell.run(s.cmd, s.repo || null, { script: s.name, ask });
   s.lastRunAt = nowIso();
   store.changed();
   return chatId;
+}
+
+/**
+ * The user answered a run_script card (T-0486): on its run option the script runs as the card showed it, and its
+ * output goes to the Dispatcher as a [Shell run]; a script changed or removed since does not run.
+ */
+export function answerScriptCard(d: Decision, answer: string): 'run' | 'declined' | 'changed' {
+  if (!d.script) return 'declined';
+  const now = store.data.scripts?.find((x) => x.id === d.script!.id);
+  const v = scriptAnswer(d.script, answer, d.options[0]?.label ?? '', now);
+  if (v !== 'run') return v;
+  try { runScript(now!.id, true); } catch { return 'changed'; }
+  return v;
 }

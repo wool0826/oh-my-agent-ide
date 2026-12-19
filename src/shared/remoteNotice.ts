@@ -371,10 +371,12 @@ export class SendQueue {
  * A decision as news: its options with their descriptions and the recommended mark, its one-line fields, and the
  * pages its refs name (T-0461). A file on the computer is not linked: the phone cannot open it.
  */
-export function decisionNews(d: Pick<Decision, 'id' | 'source' | 'workerId' | 'title' | 'detail' | 'options' | 'code'> & Partial<Pick<Decision, 'brief' | 'refs'>> & { taskId?: string | null }, choices: Choice[] = [], repo: string | null = null): RemoteNews {
+export function decisionNews(d: Pick<Decision, 'id' | 'source' | 'workerId' | 'title' | 'detail' | 'options' | 'code'> & Partial<Pick<Decision, 'brief' | 'refs' | 'script'>> & { taskId?: string | null }, choices: Choice[] = [], repo: string | null = null): RemoteNews {
   const links = [...new Set((d.refs ?? []).map((r) => r.url).filter((u): u is string => !!u))];
+  // A saved script to approve (run_script, T-0486): the phone shows the exact command that would run.
+  const detail = d.script && d.code ? [d.detail, d.code].filter(Boolean).join('\n\n') : d.detail;
   return {
-    type: 'decision', id: d.id, source: d.source, who: d.workerId, title: d.title, detail: d.detail,
+    type: 'decision', id: d.id, source: d.source, who: d.workerId, title: d.title, detail,
     options: d.options.map((o) => ({ label: o.label, ...(o.description ? { description: o.description } : {}), ...(o.recommended ? { recommended: true } : {}) })),
     choices, plan: d.source === 'plan' ? d.code ?? undefined : undefined, task: d.taskId ?? null, repo,
     ...(d.brief ? { brief: d.brief } : {}), ...(links.length ? { links } : {}),

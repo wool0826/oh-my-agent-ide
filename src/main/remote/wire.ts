@@ -11,7 +11,7 @@ import { connectedMessage, decisionNews, platformName } from '../../shared/remot
 import { Inbound } from './inbound';
 import { outbox } from './bridge';
 import { telegram } from './telegramLink';
-import { onDecisionSettled } from '../decisions';
+import { onDecisionEdited, onDecisionSettled } from '../decisions';
 import { userAnswer } from '../ipc/decisions';
 import { remoteChoices, shownAnswer } from '../../shared/remoteDecision';
 import { rerunTask } from '../ipc/workers';
@@ -107,6 +107,8 @@ export function wireRemote() {
   powerMonitor.on('resume', () => { void telegram.resume(); });
   // Answered or withdrawn anywhere: its message on the phone loses its buttons (decision 251).
   onDecisionSettled((d, answered) => outbox.settle(d.id, answered ? shownAnswer(t, d, d.answer ?? '') : null));
+  // A card the Dispatcher changed (update_decision): its message on the phone shows the new version.
+  onDecisionEdited((d) => outbox.revise(decisionNews(d, remoteChoices(t, d), d.taskId ? store.task(d.taskId)?.repo ?? null : null)));
   // Update ids count per bot: another bot, or none, starts them over.
   telegram.onForget = () => {
     const r = remote();

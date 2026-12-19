@@ -98,13 +98,31 @@ export function answer(id: string, ans: string, late = true) {
   return d;
 }
 
-export function withdraw(id: string) {
+/** Takes a pending decision away: it leaves the inbox, and an answer to it is no longer taken. Returns it, or null. */
+export function withdraw(id: string): Decision | null {
   const i = store.data.decisions.findIndex((x) => x.id === id && x.status === 'pending');
-  if (i >= 0) {
-    const [d] = store.data.decisions.splice(i, 1);
-    store.changed();
-    tellSettled(d, false);
+  if (i < 0) return null;
+  const [d] = store.data.decisions.splice(i, 1);
+  store.changed();
+  tellSettled(d!, false);
+  return d!;
+}
+
+const edited: ((d: Decision) => void)[] = [];
+/** A pending decision's card changed (update_decision, T-0486): its message on the phone is drawn again. */
+export function onDecisionEdited(fn: (d: Decision) => void) { edited.push(fn); }
+
+/** Changes a pending decision's question, background, options or refs in place. Returns it, or null when it is not pending. */
+export function editDecision(id: string, fields: Partial<Pick<Decision, 'title' | 'detail' | 'options' | 'refs'>>): Decision | null {
+  const d = store.data.decisions.find((x) => x.id === id && x.status === 'pending');
+  if (!d) return null;
+  Object.assign(d, fields);
+  if (fields.refs === null || (fields.refs && !fields.refs.length)) delete d.refs;
+  store.changed();
+  for (const fn of edited) {
+    try { fn(d); } catch { /* the phone not drawn again does not undo the change */ }
   }
+  return d;
 }
 
 /** Drop answered decisions after a day (the chat and memory keep the record). */
