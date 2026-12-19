@@ -28,6 +28,7 @@ test('tgAttach: no file whose name says it holds secrets goes, even inside a wor
   for (const n of ['.env', '.env.local', 'prod.env', 'id_rsa', 'id_ed25519.pub', 'server.pem', 'app.key', 'store.p12', '.npmrc', '.git-credentials', 'credentials.json', 'aws_credentials', 'client-secret.json', 'settings.local.json']) {
     assert.equal(isSecretName(`C:\\oma\\worktrees\\r\\${n}`), true, n);
   }
+  for (const n of ['server.pem.', '.env ', 'auth.json', '.git\\config', '.ssh\\known_hosts', '.claude\\settings.json']) assert.equal(isSecretName(`C:\\oma\\worktrees\\r\\${n}`), true, n);
   for (const n of ['report.md', 'home-after.png', 'tokens.css', 'keyboard.md', 'environment.md']) assert.equal(isSecretName(n), false, n);
   const plan = attachPlan([at('C:\\oma\\worktrees\\r\\.env'), at('C:\\oma\\worktrees\\r\\shot.png', 1000, 'C:\\oma\\worktrees\\r\\secrets.png')], ROOTS, true);
   assert.equal(plan.photos.length + plan.docs.length, 0);

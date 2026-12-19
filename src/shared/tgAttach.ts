@@ -25,17 +25,23 @@ const PHOTO = /\.(png|jpe?g|jfif)$/i;
 
 export const baseName = (p: string) => p.trim().split(/[\\/]/).pop() ?? '';
 
+const SECRET_DIRS = new Set(['.git', '.ssh', '.aws', '.gnupg', '.docker', '.kube', '.claude', '.codex', '.azure', '.config']);
+
 /**
  * A file whose name says it holds keys or passwords: env files, private keys, key stores, credential and secret files,
  * and the rc files that keep tokens. Never sent, whatever folder it is in.
  */
 export function isSecretName(p: string): boolean {
-  const n = baseName(p).toLowerCase();
+  // Folders that hold keys and tokens (a clone's .git/config can carry one in its remote's address).
+  if (p.toLowerCase().split(/[\\/]/).some((d) => SECRET_DIRS.has(d.replace(/[. ]+$/, '')))) return true;
+  // Windows drops a trailing dot or space when it opens a file: "server.pem." is server.pem.
+  const n = baseName(p).toLowerCase().replace(/[. ]+$/, '');
   if (/^\.env($|\.)/.test(n) || /\.env$/.test(n)) return true;
   if (/^id_(rsa|dsa|ecdsa|ed25519)/.test(n)) return true;
   if (/\.(pem|key|p12|pfx|jks|keystore|kdbx|ovpn|ppk|asc|gpg)$/.test(n)) return true;
   if (/^\.(npmrc|pypirc|netrc|pgpass|git-credentials|htpasswd)$/.test(n)) return true;
   if (/(^|[._-])(credentials?|secrets?|passwords?)([._-]|$)/.test(n)) return true;
+  if (/^(auth|tokens?|oauth[\w-]*)\.json$/.test(n)) return true;
   return n === 'settings.local.json';
 }
 

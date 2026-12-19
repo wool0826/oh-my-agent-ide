@@ -305,8 +305,10 @@ export interface Outgoing {
   thread?: string;
   /** Files that go after it, replying to it (T-0492). */
   files?: AttachFile[];
-  /** Its first part's message id, once it went. */
+  /** Its first part's message id, once it went: what its files reply to. */
   head?: number;
+  /** Only its `files`, sent after the message `head` (T-0492). */
+  upload?: boolean;
 }
 
 /**

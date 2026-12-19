@@ -8,7 +8,7 @@ import { fileUrlPath } from '../../shared/remoteFile';
 import { mediaGroup, type AttachKind } from '../../shared/tgAttach';
 
 /** A file to send, read and fitted to Telegram's limits (remote/attach.ts). */
-export interface UploadFile { name: string; kind: AttachKind; bytes: Uint8Array }
+export interface UploadFile { path: string; name: string; kind: AttachKind; bytes: Uint8Array }
 
 /** The API's address; tests point it at a stand-in server with OMA_TELEGRAM_API, as OMA_DATA_DIR moves the data. */
 export const telegramBase = () => (process.env.OMA_TELEGRAM_API || 'https://api.telegram.org').replace(/\/+$/, '');
@@ -87,7 +87,7 @@ export class TelegramApi {
     const form = new FormData();
     for (const [k, v] of Object.entries(fields)) if (v !== undefined) form.append(k, typeof v === 'string' ? v : JSON.stringify(v));
     for (const f of files) form.append(f.field, new Blob([Buffer.from(f.bytes)]), f.name);
-    return this.request(method, { body: form }, schema, { ...o, timeoutMs: o.timeoutMs ?? 120_000 });
+    return this.request(method, { body: form }, schema, { ...o, timeoutMs: o.timeoutMs ?? 60_000 });
   }
 
   private async request<T>(method: string, init: { headers?: Record<string, string>; body: string | FormData }, schema: z.ZodType<T>, o: CallOpts): Promise<T> {

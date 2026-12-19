@@ -235,30 +235,45 @@ export class Outbox {
   }
 
   /**
-   * A message's files, once its text went: read, then sent quietly as a reply to it. A failure costs only the files;
-   * the text is already there.
+   * A message's files, once its text went: queued as a message of their own (T-0492), so what must go first (the
+   * note before sleep) does not wait behind an upload.
    */
-  private async upload(o: Outgoing) {
+  private queueFiles(o: Outgoing) {
     const files = o.files;
     o.files = undefined;
-    if (!files?.length || !this.ch.sendFiles) return;
+    if (!files?.length || !this.ch.sendFiles || o.head === undefined) return;
+    const key = `files:${o.key}:${o.head}`;
+    this.queue.add({ key, group: key, text: '', silent: true, urgent: false, files, head: o.head, upload: true }, this.now());
+  }
+
+  /**
+   * The files, read, then sent quietly as replies to their message: the photos, then the documents. A group that went
+   * is not sent again when the next one has to wait out a 429; any other failure costs only the files, never the text.
+   */
+  private async sendFilesOf(o: Outgoing): Promise<number | null> {
     try {
-      const up = await this.load(files);
-      if (!up.length) return;
-      const send = () => this.ch.sendFiles!(up, { silent: true, replyTo: o.head });
-      await this.pause(this.lastSent + this.gapMs - this.now());
-      try { await send(); } catch (e) {
-        // Telegram asked to slow down: once more after its wait, if that is short.
-        if (!(e instanceof TelegramError && e.kind === 'rate' && (e.retryAfter ?? 99) <= 60)) throw e;
-        await this.pause((e.retryAfter ?? 1) * 1000);
-        if (!this.ch.ready) return;
-        await send();
+      const up = await this.load(o.files ?? []);
+      for (const kind of ['photo', 'doc'] as const) {
+        const group = up.filter((f) => f.kind === kind);
+        if (!group.length) continue;
+        await this.pause(this.lastSent + this.gapMs - this.now());
+        await this.ch.sendFiles!(group, { silent: true, replyTo: o.head });
+        this.lastSent = this.now();
+        const gone = new Set(group.map((f) => f.path));
+        o.files = (o.files ?? []).filter((f) => !gone.has(f.path));
       }
+      this.rates = 0;
     } catch (e) {
-      log.warn('telegram files', e instanceof TelegramError ? `${e.kind} ${e.code}` : 'failed');
-    } finally {
       this.lastSent = this.now();
+      const err = e instanceof TelegramError ? e : null;
+      if (err?.kind === 'auth') { this.clear(); return null; }
+      if (err?.kind === 'rate' && ++this.rates <= RATE_TRIES && o.files?.length) return (err.retryAfter ?? 1) * 1000;
+      // Anything else may have gone after all (a time-out): never sent twice.
+      log.warn('telegram files', err ? `${err.kind} ${err.code}` : 'failed');
+      this.rates = 0;
     }
+    this.queue.forget(o);
+    return null;
   }
 
   private settled(key: string, went: boolean) {
@@ -346,6 +361,7 @@ export class Outbox {
 
   /** null: sent or given up; a number: how long to wait before trying it again. */
   private async sendOne(o: Outgoing): Promise<number | null> {
+    if (o.upload) return this.sendFilesOf(o);
     try {
       if (o.edit !== undefined) {
         await this.ch.edit(o.edit, o.text || null, o.plain, o.buttons);
@@ -377,7 +393,7 @@ export class Outbox {
       if (late && late.shown !== undefined) this.settle(late.id, late.shown);
       // Changed while it was on its way (update_decision): drawn again now that its id is known.
       else if (late?.revised) this.revise(late.revised);
-      await this.upload(o);
+      this.queueFiles(o);
       this.settled(o.key, true);
       this.fails = 0;
       this.rates = 0;
