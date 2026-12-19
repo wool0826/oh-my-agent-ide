@@ -8,7 +8,8 @@ Dispatcher tools, follows T-0486 (update_decision) and T-0514 (local merges by p
    - Refused when `needs_user` is not false (left out counts as true, as for Away), on a run_script card, with no
      recommended option to fall back on, or with an option the card lacks. Checked before the card is posted, since
      Away may settle it the moment it is.
-   - A card with several questions settles with its recommendations only (a question with none stays "(no answer)").
+   - A card with several questions settles with its recommendations only, and only when every question has one (as Away);
+     answers the user already picked stay, and the Dispatcher is told the rest were not theirs.
    - `update_decision` with only `default_option` keeps the time; one whose new options drop the default is refused.
      If an option still goes missing, the deadline is dropped at settle time and the card waits for the user.
    - The Dispatcher hears `[Decision answer] … (auto: deadline …; it is not the user's own answer.)` in a turn of its
@@ -28,8 +29,9 @@ Dispatcher tools, follows T-0486 (update_decision) and T-0514 (local merges by p
      whole diff equal to one default-branch commit (patch-id, a squash merge, as T-0514 finds them). A squash-merged
      branch holds commits whose sha is not on main, but none of its changes are missing; local-only repositories are
      merged by squash, so a sha-only rule would keep every branch.
-   - Kept, with why: commits not on the default branch, checked out in the main checkout or any worktree, or its task
-     still open (queued, running, waiting, paused, blocked, PR open).
+   - Kept, with why: commits not on the default branch, checked out in the main checkout or any worktree, any task on
+     it still open (queued, running, waiting, paused, blocked, PR open), or git could not count its commits. A failed
+     read of the worktrees or branches deletes nothing; worktrees and tasks are read again just before deleting.
    - Dry run unless `apply: true`. Nothing is deleted while the main checkout has uncommitted changes. Each delete is
      `git update-ref -d refs/heads/<branch> <sha read>`, so a branch that moved since it was read stays.
    - Refused for a repository with a remote (its branches go with their PRs).

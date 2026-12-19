@@ -53,7 +53,7 @@ export function deadlineFrom(a: DeadlineAsk, card: Card, now: number): { keep: t
 }
 
 function defaultMissing(card: Card, option: string | null): string {
-  if (card.parts?.length) return option !== null ? 'A card with several questions settles with its recommendations only: leave default_option out.' : 'None of its questions has a recommended option to settle with.';
+  if (card.parts?.length) return option !== null ? 'A card with several questions settles with its recommendations only: leave default_option out.' : 'Every question needs a recommended option to settle with at the deadline.';
   return option === null ? 'The card has no recommended option: set recommended or name default_option.' : `default_option must be one of the options: ${card.options.map((o) => o.label).join(', ')}.`;
 }
 
@@ -67,7 +67,8 @@ export function defaultAnswer(d: Card): { answer: string; parts?: DecisionPart[]
   if (d.parts?.length) {
     if (dl.option !== null) return null;
     const parts = applyStep({ parts: d.parts, step: d.parts.length }, { act: 'rec' })?.parts;
-    return parts?.some((p) => p.answer) ? { answer: partsAnswer(parts), parts } : null;
+    // As Away does: only when every question not answered yet has a recommended option.
+    return parts?.every((p) => p.answer) ?{ answer: partsAnswer(parts), parts } : null;
   }
   const label = dl.option === null ? recommendedOf(d.options)?.label : d.options.find((o) => o.label === dl.option)?.label;
   return label ? { answer: label } : null;
@@ -113,6 +114,8 @@ export function deadlineOption(d: Card): string | null {
 /** What the Dispatcher hears when a card settled at its deadline. */
 export function deadlineNote(title: string, answer: string, several: boolean): string {
   const head = `[Decision answer] Question: ${title.replace(/\s+/g, ' ').trim()}`;
-  const tail = '(auto: deadline. No answer came by the card\'s deadline, so it was settled with its default option; it is not the user\'s own answer.)';
+  const tail = several
+    ? '(auto: deadline. No answer came by the card\'s deadline, so the questions the user had not answered took their recommended option; those are not the user\'s own answers.)'
+    : '(auto: deadline. No answer came by the card\'s deadline, so it was settled with its default option; it is not the user\'s own answer.)';
   return several ? `${head}\nAnswers:\n${answer}\n${tail}` : `${head}\nAnswer: ${answer} ${tail}`;
 }

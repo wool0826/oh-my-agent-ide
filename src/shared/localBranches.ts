@@ -7,16 +7,16 @@ import { branchTask } from './repoStatus';
 import type { Task, TaskStatus } from './types';
 
 /** What a branch is: deleted only when merged (every commit on the default branch) or squashed (its whole change is one commit there). */
-export type BranchState = 'merged' | 'squashed' | 'unmerged' | 'current' | 'worktree' | 'active';
+export type BranchState = 'merged' | 'squashed' | 'unmerged' | 'current' | 'worktree' | 'active' | 'unread';
 
-export interface BranchVerdict { name: string; task: string | null; state: BranchState; sha: string; ahead: number }
+export interface BranchVerdict { name: string; task: string | null; state: BranchState; sha: string; ahead: number | null }
 
 /** What git says of one branch. */
 export interface BranchFacts {
   name: string;
   sha: string;
-  /** Commits on it not on the default branch (`git rev-list --count <default>..<branch>`). */
-  ahead: number;
+  /** Commits on it not on the default branch (`git rev-list --count <default>..<branch>`); null when git could not say. */
+  ahead: number | null;
   /** `git cherry <default> <branch>`: every one of those commits has an equivalent on the default branch. */
   cherryIn: boolean;
   /** The branch's whole diff from the default branch has the patch-id of one default-branch commit (a squash merge). */
@@ -25,6 +25,9 @@ export interface BranchFacts {
 
 /** Tasks whose branch is still being worked on: never deleted under them. */
 const OPEN: ReadonlySet<TaskStatus> = new Set(['blocked', 'queued', 'running', 'waiting', 'paused', 'pr_open']);
+
+/** Whether any task on the branch is still open (several tasks may share one branch). */
+export const stillOpen = (branch: string, tasks: readonly Pick<Task, 'branch' | 'status'>[]) => tasks.some((x) => x.branch === branch && OPEN.has(x.status));
 
 /** The branches checked out in any worktree (`git worktree list --porcelain`), the main checkout's among them. */
 export function worktreeBranches(out: string): Set<string> {
@@ -53,11 +56,11 @@ export const cherryAllIn = (out: string) => !out.split(/\r?\n/).some((l) => l.st
  * change; squashed when its whole change landed as one commit; else unmerged.
  */
 export function branchVerdict(f: BranchFacts, o: { current: string | null; inWorktree: ReadonlySet<string>; tasks: readonly Pick<Task, 'id' | 'branch' | 'status'>[] }): BranchVerdict {
-  const own = o.tasks.find((x) => x.branch === f.name);
   const task = branchTask(f.name, o.tasks);
   const state: BranchState = f.name === o.current ? 'current'
     : o.inWorktree.has(f.name) ? 'worktree'
-    : own && OPEN.has(own.status) ? 'active'
+    : stillOpen(f.name, o.tasks) ? 'active'
+    : f.ahead === null ? 'unread'
     : f.ahead === 0 || f.cherryIn ? 'merged'
     : f.squashed ? 'squashed'
     : 'unmerged';
@@ -72,6 +75,7 @@ const KEPT: Record<Exclude<BranchState, 'merged' | 'squashed'>, (v: BranchVerdic
   current: () => 'checked out in the main checkout',
   worktree: () => 'checked out in a worktree',
   active: () => 'its task is still open',
+  unread: () => 'git could not count its commits',
 };
 
 /** The tool's answer: what was (or would be) deleted and what was kept, and why. */

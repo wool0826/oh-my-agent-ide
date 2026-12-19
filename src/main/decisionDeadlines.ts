@@ -23,7 +23,11 @@ export function checkDeadlines(now = Date.now()): void {
   busy = true;
   try {
     for (const d of dueDeadlines(store.data.decisions, now)) {
-      try { settleAtDeadline(d); } catch (e) { log.warn('deadline', d.id, (e as Error).message); }
+      try { settleAtDeadline(d); } catch (e) {
+        // Not tried again every second: the card waits for the user.
+        log.warn('deadline', d.id, (e as Error).message);
+        if (d.status === 'pending') { d.deadline = null; store.changed(); }
+      }
     }
   } finally { busy = false; }
   if (timer) clearTimeout(timer);

@@ -52,6 +52,9 @@ test('decision deadline: a card settles with its option, or a several-question c
   assert.deepEqual(r.parts!.map((p) => p.answer), ['A', 'M']);
   assert.match(r.answer, /^L1 Name\?: A\nL2 Size\?: M$/);
   assert.match(got(deadlineFrom({ deadline_minutes: 5, default_option: 'A' }, card({ options: [], parts }), NOW)) as string, /recommendations only/);
+  const unsure = [parts[0]!, { ...parts[1]!, answer: null }];
+  assert.equal(defaultAnswer(card({ options: [], parts: unsure, deadline: { at: '', option: null } })), null);
+  assert.match(got(deadlineFrom({ deadline_minutes: 5 }, card({ options: [], parts: unsure }), NOW)) as string, /Every question needs a recommended option/);
 });
 
 test('decision deadline: the due cards, the next one, and the Dispatcher\'s note', () => {

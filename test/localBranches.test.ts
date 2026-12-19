@@ -1,7 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { branchVerdict, cherryAllIn, cleanupText, deletable, localAgentBranches, worktreeBranches, type BranchFacts } from '../src/shared/localBranches';
-import type { Task } from '../src/shared/types';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { cleanLocalBranches } from '../src/main/localBranches';
+import type { Repo, Task } from '../src/shared/types';
 
 const SHA = 'a'.repeat(40);
 const facts = (name: string, o: Partial<BranchFacts> = {}): BranchFacts => ({ name, sha: SHA, ahead: 0, cherryIn: false, squashed: false, ...o });
@@ -50,4 +55,31 @@ test('merge_local_branches: the answer lists deleted, would-delete and kept bran
   const dirty = cleanupText({ repo: 'hfs', base: 'main', apply: true, dirty: true, verdicts: vs, deleted: [], failed: [] });
   assert.match(dirty, /^hfs: the main checkout has uncommitted changes, so nothing was deleted\..*\nNot deleted 2/);
   assert.equal(cleanupText({ repo: 'hfs', base: 'main', apply: false, dirty: false, verdicts: [], deleted: [], failed: [] }), 'hfs: no agent/* branches.');
+});
+
+test('merge_local_branches: an uncounted branch is kept, and so is a branch any of whose tasks is still open', () => {
+  assert.equal(branchVerdict(facts('agent/t-0008', { ahead: null }), ctx()).state, 'unread');
+  const shared = ctx({ tasks: [task('T-0010', 'agent/shared', 'done'), task('T-0011', 'agent/shared', 'running')] });
+  assert.equal(branchVerdict(facts('agent/shared'), shared).state, 'active');
+  assert.match(cleanupText({ repo: 'r', base: 'main', apply: false, dirty: false, verdicts: [branchVerdict(facts('agent/t-0008', { ahead: null }), ctx())], deleted: [], failed: [] }), /git could not count its commits/);
+});
+
+test('merge_local_branches: with git, merged and squash-merged branches go, others stay, and a dirty checkout deletes nothing', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-lbr-'));
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  const commit = (file: string, text: string) => { fs.writeFileSync(path.join(dir, file), text); git('add', '.'); git('commit', '-qm', `${file} ${text}`); };
+  git('init', '-q', '-b', 'main'); git('config', 'user.email', 't@t'); git('config', 'user.name', 't'); git('config', 'core.autocrlf', 'false');
+  commit('a.txt', 'a');
+  git('switch', '-qc', 'agent/t-0001'); commit('b.txt', 'b'); git('switch', '-q', 'main'); git('merge', '-q', '--ff-only', 'agent/t-0001');
+  git('switch', '-qc', 'agent/t-0002'); commit('c.txt', 'c'); commit('c.txt', 'c2'); git('switch', '-q', 'main'); git('merge', '-q', '--squash', 'agent/t-0002'); git('commit', '-qm', 'squash');
+  git('switch', '-qc', 'agent/t-0003'); commit('d.txt', 'd'); git('switch', '-q', 'main');
+  const repo = { name: 'lbr', path: dir, defaultBranch: 'main', local: true } as Repo;
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'changed');
+  assert.match(await cleanLocalBranches(repo, [], true), /^lbr: the main checkout has uncommitted changes/);
+  assert.match(git('branch', '--list', 'agent/*'), /t-0001[\s\S]*t-0002[\s\S]*t-0003/);
+  git('checkout', '-q', '--', 'a.txt');
+  const out = await cleanLocalBranches(repo, [], true);
+  assert.match(out, /^Deleted 2 .*\n- agent\/t-0001 \(T-0001\): merged, was [0-9a-f]{8}\n- agent\/t-0002 \(T-0002\): squash-merged, was [0-9a-f]{8}\nKept 1:\n- agent\/t-0003 \(T-0003\): 1 commit not on the default branch$/);
+  assert.equal(git('branch', '--list', 'agent/*').trim(), 'agent/t-0003');
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
 });

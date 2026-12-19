@@ -6,7 +6,8 @@
 import { gitEnv } from './repos';
 import { run } from './util';
 import { diffPatchId, parsePatchIds } from '../shared/localMerge';
-import { branchVerdict, cherryAllIn, cleanupText, deletable, localAgentBranches, worktreeBranches, type BranchVerdict } from '../shared/localBranches';
+import { branchVerdict, cherryAllIn, cleanupText, deletable, localAgentBranches, stillOpen, worktreeBranches, type BranchVerdict } from '../shared/localBranches';
+import { store } from './store';
 import { isLocalRepo } from '../shared/localRepo';
 import type { Repo, Task } from '../shared/types';
 
@@ -20,9 +21,16 @@ export async function cleanLocalBranches(repo: Repo, tasks: readonly Task[], app
   const status = await git(['status', '--porcelain']);
   if (status.code !== 0) return `git status failed in ${repo.path}: ${(status.stderr || status.stdout).trim().slice(0, 200)}`;
   const dirty = !!status.stdout.trim();
-  const current = (await git(['symbolic-ref', '-q', '--short', 'HEAD'])).stdout.trim() || null;
-  const inWorktree = worktreeBranches((await git(['worktree', 'list', '--porcelain'])).stdout);
-  const list = localAgentBranches((await git(['for-each-ref', '--format=%(refname:short) %(objectname)', 'refs/heads/agent/'])).stdout);
+  // What keeps a branch safe must be read, or nothing is deleted: `update-ref -d` does not refuse a checked-out branch.
+  const sym = await git(['symbolic-ref', '-q', '--short', 'HEAD']);
+  if (sym.code > 1) return refuse('symbolic-ref', sym);
+  const current = sym.stdout.trim() || null;
+  const worktrees = async () => { const w = await git(['worktree', 'list', '--porcelain']); return w.code === 0 ? worktreeBranches(w.stdout) : null; };
+  const inWorktree = await worktrees();
+  if (!inWorktree) return `git worktree list failed in ${repo.path}; nothing was deleted.`;
+  const refs = await git(['for-each-ref', '--format=%(refname:short) %(objectname)', 'refs/heads/agent/']);
+  if (refs.code !== 0) return refuse('for-each-ref', refs);
+  const list = localAgentBranches(refs.stdout);
   // The default branch's patch-ids, read once: a squash merge is made after the branch's last commit.
   const tipTimes = await Promise.all(list.map(async (b) => Date.parse((await git(['log', '-1', '--format=%cI', b.sha, '--'])).stdout.trim())));
   const oldest = Math.min(...tipTimes.filter(Number.isFinite));
@@ -30,10 +38,11 @@ export async function cleanLocalBranches(repo: Repo, tasks: readonly Task[], app
   let mainIds: Map<string, string> | null = null;
   const verdicts: BranchVerdict[] = [];
   for (const b of list) {
-    const ahead = Number((await git(['rev-list', '--count', `${def}..${b.sha}`, '--'])).stdout.trim()) || 0;
+    const count = await git(['rev-list', '--count', `${def}..${b.sha}`, '--']);
+    const ahead = count.code === 0 && /^\d+$/.test(count.stdout.trim()) ? Number(count.stdout.trim()) : null;
     let cherryIn = false;
     let squashed = false;
-    if (ahead > 0) {
+    if (ahead) {
       const cherry = await git(['cherry', def, b.sha]);
       cherryIn = cherry.code === 0 && cherryAllIn(cherry.stdout);
       if (!cherryIn) {
@@ -51,11 +60,18 @@ export async function cleanLocalBranches(repo: Repo, tasks: readonly Task[], app
   const deleted: string[] = [];
   const failed: { name: string; why: string }[] = [];
   if (apply && !dirty) {
+    // Read again just before deleting: a Worker may have checked a branch out or started its task meanwhile.
+    const now = await worktrees();
     for (const v of verdicts.filter(deletable)) {
+      if (!now || now.has(v.name) || stillOpen(v.name, store.data.tasks)) { failed.push({ name: v.name, why: 'checked out or its task started meanwhile; kept' }); continue; }
       const r = await git(['update-ref', '-d', `refs/heads/${v.name}`, v.sha]);
       if (r.code === 0) deleted.push(v.name);
       else failed.push({ name: v.name, why: (r.stderr || r.stdout).trim().split('\n')[0]?.slice(0, 200) || `git exited with ${r.code}` });
     }
   }
   return cleanupText({ repo: repo.name, base: repo.defaultBranch, apply, dirty, verdicts, deleted, failed });
+
+  function refuse(what: string, r: { code: number; stderr: string; stdout: string }) {
+    return `git ${what} failed in ${repo.path} (${(r.stderr || r.stdout).trim().split('\n')[0]?.slice(0, 200) || `exit ${r.code}`}); nothing was deleted.`;
+  }
 }
