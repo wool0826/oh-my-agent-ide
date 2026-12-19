@@ -58,7 +58,7 @@ import { nextZoomLevel, zoomKey } from '../shared/zoomKeys';
 import { closeKeyEffect } from '../shared/closeKey';
 import { SHOT_SCHEME } from '../shared/shots';
 import { serveShots } from './shots';
-import { VIEW_SCHEME, frameOpens, pagePath } from '../shared/fileView';
+import { VIEW_SCHEME, frameLoads, frameOpens } from '../shared/fileView';
 import { serveMascots } from './mascots';
 import { MASCOT_SCHEME } from '../shared/mascot';
 import { keepWindowPlace, windowPlace } from './windowPlace';
@@ -254,7 +254,7 @@ function createWindow() {
   let frameOpened = -Infinity;
   win.webContents.on('will-frame-navigate', (e) => {
     // Its own page loading (T-0503), and a link to a part of it (#…), are not leaving it.
-    if (e.isMainFrame || e.isSameDocument || pagePath(e.url) !== null || /^about:blank(?:#|$)/.test(e.url)) return;
+    if (e.isMainFrame || e.isSameDocument || frameLoads(e.url, e.frame?.url, !e.initiator || e.initiator.parent === null)) return;
     e.preventDefault();
     if (!frameOpens(e.url, Date.now(), frameOpened)) return;
     frameOpened = Date.now();

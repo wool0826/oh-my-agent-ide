@@ -1,7 +1,7 @@
 // The in-app viewer of a reported Markdown or HTML file, in the right sidebar's Files tab (T-0502, option B of
 // T-0499). Its head: back to the list, the name and size, the outline and find (Markdown), prev/next among its task's
 // files, then open in its app, show in folder and copy path (in a … menu when narrow). Markdown is the chat's md(); HTML
-// is a sandboxed frame with no scripts and nothing fetched. The rules are in shared/fileView.ts.
+// is a sandboxed frame that runs its own scripts and fetches nothing. The rules are in shared/fileView.ts.
 import { PAGE_SANDBOX, headingLevels, outlineHtml, pageUrl, viewSiblings, type OutlineItem, type ViewFile } from '../../shared/fileView';
 import { fileName } from '../../shared/fileList';
 import { sizeText } from '../../shared/diffView';

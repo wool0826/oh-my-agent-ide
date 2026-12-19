@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FRAME_OPEN_GAP, PAGE_CSP, frameOpens, PAGE_SANDBOX, headingLevels, outlineHtml, pageDoc, pagePath, pageUrl, plainText, viewKind, viewSiblings, viewText, viewerWidth } from '../src/shared/fileView';
+import { FRAME_OPEN_GAP, PAGE_CSP, frameLoads, frameOpens, PAGE_SANDBOX, headingLevels, outlineHtml, pageDoc, pagePath, pageUrl, plainText, viewKind, viewSiblings, viewText, viewerWidth } from '../src/shared/fileView';
 import { mdHtml } from '../src/shared/markdown';
 
 test('fileView: local Markdown and HTML files open in the viewer, nothing else does', () => {
@@ -75,4 +75,14 @@ test('fileView: a viewer page opens web links in the browser, at most one each f
   assert.equal(frameOpens('https://x.dev/b', 10_000 + FRAME_OPEN_GAP - 1, 10_000), false);
   assert.equal(frameOpens('http://x.dev/c', 10_000 + FRAME_OPEN_GAP, 10_000), true);
   for (const u of ['file:///C:/x', 'javascript:alert(1)', 'oma-view://page/x', 'mailto:a@b']) assert.equal(frameOpens(u, 10_000, -Infinity), false, u);
+});
+
+test('fileView: the viewer frame loads a page the window set, or its own page again, and nothing else', () => {
+  const a = pageUrl('C:\\r\\a.html', 1), b = pageUrl('C:\\r\\b.html', 1);
+  assert.equal(frameLoads(a, 'about:blank', true), true);
+  assert.equal(frameLoads(b, a, true), true);
+  assert.equal(frameLoads(`${a}#part`, a, false), true);
+  assert.equal(frameLoads(b, a, false), false);
+  assert.equal(frameLoads('about:blank', a, false), true);
+  for (const u of ['https://x.dev', 'about:srcdoc', 'data:text/html,x', 'file:///C:/r/a.html']) assert.equal(frameLoads(u, a, true), false, u);
 });

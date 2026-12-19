@@ -19,4 +19,7 @@
 
 4. **A viewer page opens at most one web link in the browser every 3 s.**
    - Electron does not say whether a click or a script moved the frame. Without a limit, a script could keep opening browser tabs.
-   - The frame still never navigates: it stays on its own page address, `about:blank`, or a `#` link inside the page.
+   - The frame may load only its own page again, `about:blank`, or a `#` link inside the page. Only the window sets a different page address. So a page script cannot swap in another report while the head still shows this file's name.
+
+5. **A viewer page gets no browser permissions.**
+   - The window's permission handler allows everything but media by default. An `oma-view:` page now runs scripts, so it is denied everything (`allowPermission`).

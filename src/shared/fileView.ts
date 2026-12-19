@@ -122,6 +122,16 @@ export function pagePath(url: string): string | null {
   try { return decodeURIComponent(m[1]); } catch { return null; }
 }
 
+/**
+ * Whether the viewer's frame may load this address (T-0503): a page address the window set, or the frame's own page
+ * again (a reload, a link to a part of it); a page's script never swaps in another report under the shown name.
+ */
+export function frameLoads(url: string, frameUrl: string | undefined, byWindow: boolean): boolean {
+  const to = pagePath(url);
+  if (to === null) return /^about:blank(?:#|$)/.test(String(url ?? ''));
+  return byWindow || to === pagePath(frameUrl ?? '');
+}
+
 /** The least time between two web links a viewer page opens in the browser. */
 export const FRAME_OPEN_GAP = 3000;
 
