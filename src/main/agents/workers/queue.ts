@@ -17,6 +17,7 @@ import { branchPrOwned } from '../../../shared/prOwner';
 import { afterDependency, branchPrDue, cancelWhy, describeCancel, heldToStart, isQueued, moveQueued, pickBranchPr, stillToTake, type QueueMove } from '../../../shared/queue';
 import { describePick, rerunWorker, startWorker } from '../../../shared/routing';
 import { busyElsewhere, canStart, queueOrder, slotsUsed, waitStep, waitsForLimit, waitsForSlot } from '../../../shared/slots';
+import { isPaused } from '../../../shared/pause';
 import { isStalled } from '../../../shared/stall';
 import { leftover, recoveredNote } from '../../../shared/crashRecovery';
 import { setStatus } from '../../../shared/taskStatus';
@@ -566,7 +567,7 @@ export function retryQueued(m: WorkerManager) {
     if (!w || w.status === 'archived') { m.held.delete(id); continue; }
     // Held for a task that waits for a slot: they go out when it starts.
     const cur = m.currentTask(w);
-    if (cur && waitsForSlot(cur)) continue;
+    if (cur && (waitsForSlot(cur) || isPaused(cur))) continue;
     const s = m.ensureSession(w);
     if (s) deliver(m, w, s, []);
   }
@@ -592,6 +593,8 @@ export function resumeAfterRestart(m: WorkerManager) {
     // The compaction went with its session.
     w.compactingSince = null;
     const task = m.currentTask(w);
+    // A paused task (T-0494) stays paused across a restart: only a resume goes on with it.
+    if (isPaused(task)) { if (w.status !== 'archived' && w.status !== 'error') w.status = 'idle'; continue; }
     const inProgress = task && (task.status === 'running' || task.status === 'waiting');
     // An older version archived Workers mid-task; nobody will finish that task, so it failed.
     if (w.status === 'archived') {

@@ -242,7 +242,7 @@ export function lastBuilder(tasks: readonly Pick<Task, 'role' | 'workerId' | 'cr
 }
 
 /** A builder task not ended yet: queued, at work, or waiting for the user or the Dispatcher. */
-const BUILDING = new Set<Task['status']>(['queued', 'blocked', 'running', 'waiting']);
+const BUILDING = new Set<Task['status']>(['queued', 'blocked', 'running', 'waiting', 'paused']);
 
 /**
  * A builder at work on the bot (T-0341): its newest builder task that has not ended, and the version it would make.

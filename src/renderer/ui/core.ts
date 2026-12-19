@@ -25,6 +25,7 @@ import { type Issue } from '../../shared/issues';
 import { parseReply, replyExcerpt, withReply, type Reply } from '../../shared/reply';
 import { SIDE_WHO } from '../../shared/side';
 import { slotsUsed, waitsForSlot } from '../../shared/slots';
+import { pauseAction } from '../../shared/pause';
 import { restoreScroll, saveScroll } from '../../shared/scroll';
 import { endsTopHold, firstPage, isUpKey } from '../../shared/paging';
 import { endTop, type View as ThreadView } from '../../shared/trayRoom';
@@ -307,6 +308,8 @@ export const ui = {
   decShown: null as { wid: string; id: string } | null,
   /** Workers whose Stop was sent and has not come back yet: their Stop button waits. */
   stopping: new Set<string>(),
+  // Tasks whose Pause or Resume is on its way (T-0494), so the button is not pressed twice.
+  pausing: new Set<string>(),
   /** Why the last send from a composer, or a new memo failed; shown until it is dismissed or sent again (L8). */
   sendErr: { chat: '', ws: '' } as Record<'chat' | 'ws', string>,
   formErr: { memo: '', script: '' } as Record<'memo' | 'script', string>,
@@ -627,6 +630,16 @@ export const workerTask = (w: Pick<Worker, 'taskIds'>) => currentTask(w, task);
 export const worker = (id: string | null | undefined) => (id ? S?.workers.find((w) => w.id === id) ?? null : null);
 
 export const taskStatus = (st: string) => t(`task.${st}` as Key);
+
+/** Pause or Resume for a Worker's open task (T-0494, shared/pause.ts) as an icon button, or ''. */
+export function pauseButton(w: Worker, o: IconBtnLook = {}) {
+  const x = workerTask(w);
+  const act = pauseAction(w, x);
+  if (!act || !x) return '';
+  const label = t(act === 'pause' ? 'wk.pauseWho' : 'wk.resumeWho', { id: w.id });
+  const busy = ui.pausing.has(x.id) ? ' disabled aria-busy="true"' : '';
+  return iconButton(`task-${act}`, act === 'pause' ? 'e-pause' : 's-play', label, { ...o, attrs: ` data-id="${esc(x.id)}"${busy}${o.attrs ?? ''}` });
+}
 
 /** What a queued task waits for: a free Worker slot ("Waiting for a slot 3/3") or a usage limit. */
 export const queuedLabel = (x: Task) => (x.held ? (x.startAt ? t('st.sched', { time: hhmm(x.startAt) }) : t('st.held')) : waitsForSlot(x) ? t('st.slotWait', { n: slotsUsed(S!.tasks), max: S!.settings.maxWorkers }) : t('st.limitWait'));

@@ -22,6 +22,7 @@ import { artifactCommentLine } from '../../shared/artifactComment';
 import type { Provider, ShellRelayLog, Task, Worker } from '../../shared/types';
 import type { MoveWhy } from './accountMove';
 import { currentTask, openTask } from '../../shared/currentTask';
+import { isPaused } from '../../shared/pause';
 import { FakeSession } from './fakeSession';
 import { fakeMode } from '../fake';
 import { hasSpend } from '../../shared/spend';
@@ -44,6 +45,7 @@ import * as cancel from './workers/cancel';
 import * as amend from './workers/amend';
 import * as messages from './workers/messages';
 import * as permissions from './workers/permissions';
+import * as pausing from './workers/pause';
 import * as plans from './workers/plans';
 import * as queue from './workers/queue';
 import * as questions from './workers/questions';
@@ -348,8 +350,8 @@ export class WorkerManager {
         store.changed();
       },
       onStatus: (st, text, held = []) => {
-        // The turn the user stopped ends in an error: the Worker is idle, not in error.
-        const stopped = st !== 'busy' && this.stopping.has(w.id);
+        // The turn the user stopped, or a pause cut (T-0494), ends in an error: the Worker is idle, not in error.
+        const stopped = st !== 'busy' && (this.stopping.has(w.id) || isPaused(this.currentTask(w)));
         // A turn starts or ends: what the Worker said before belongs to another turn.
         this.said.delete(w.id);
         // A compaction ends before the session goes idle; one cut short by an error or a closed session ends here.
@@ -368,7 +370,7 @@ export class WorkerManager {
             w.statusText = '';
             // A session that died after the stop never ended its turn: its task is stopped all the same.
             const task = this.currentTask(w);
-            if (st !== 'idle' && task && task.status !== 'queued') results.fail(this, w, task, text);
+            if (st !== 'idle' && task && task.status !== 'queued' && !isPaused(task)) results.fail(this, w, task, text);
             this.stopping.delete(w.id);
           }
         } else if (st === 'error' && recover.sessionEnded(this, w, text, held)) {
@@ -415,6 +417,8 @@ export class WorkerManager {
       // A task message that waited for a compaction goes out when the limit resets.
       onLimited: (held) => {
         if (held?.length) this.held.set(w.id, [...(this.held.get(w.id) ?? []), ...held]);
+        // A paused task stays paused; the limit is waited for when it is resumed.
+        if (isPaused(this.currentTask(w))) return;
         queue.pause(this, w, this.currentTask(w));
       },
       // Messages sent while a stopped turn was ending: its task is stopped now, so they go out as new messages do
@@ -511,6 +515,8 @@ export class WorkerManager {
   sendReview(task: Task, body: string, kind?: FeedbackKind, n?: number) { return messages.sendReview(this, task, body, kind, n); }
   relayShell(workerId: string, text: string, shell: ShellRelayLog) { return messages.relayShell(this, workerId, text, shell); }
   cancelTask(id: string, by: 'user' | 'dispatcher') { return cancel.cancelTask(this, id, by); }
+  pauseTask(id: string, by: 'user' | 'dispatcher') { return pausing.pauseTask(this, id, by); }
+  resumeTask(id: string, by: 'user' | 'dispatcher') { return pausing.resumeTask(this, id, by); }
   clearQueue(by: 'user' | 'dispatcher') { return cancel.clearQueue(this, by); }
   amendTask(id: string, a: AmendInput, by: 'user' | 'dispatcher') { return amend.amendTask(this, id, a, by); }
   moveInQueue(id: string, move: QueueMove) { return queue.moveInQueue(id, move); }

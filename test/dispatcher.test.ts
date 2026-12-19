@@ -744,6 +744,19 @@ test('stop_worker with a Worker id that does not exist says so, instead of repor
   assert.deepEqual(await callTool('stop_worker', { worker_id: 'W-404' }), { text: 'No such Worker: W-404', error: true });
 });
 
+test('pause_task and resume_task pause a running task and go on with it, and say why when they cannot (T-0494)', async () => {
+  const at = new Date().toISOString();
+  store.data.workers.push({ id: 'W-9', title: 'Worker', model: 'claude-opus-5-5', accountId: null, sessionId: null, cwd: tmp, repo: null, status: 'idle', statusText: '', contextTokens: 0, taskIds: ['T-9'], createdAt: at, lastActiveAt: at, knowledge: '' });
+  store.data.tasks.push({ id: 'T-9', title: 'Fix', prompt: 'Fix it.', kind: 'other', repo: null, workerId: 'W-9', status: 'running', branch: null, prUrl: null, prState: null, summary: null, files: [], createdAt: at, updatedAt: at, startedAt: at, finishedAt: null, reviewSyncedAt: null, seenCommentIds: [] });
+  assert.deepEqual(await callTool('pause_task', { task_id: 'T-404' }), { text: 'No such task: T-404', error: true });
+  assert.deepEqual(await callTool('resume_task', { task_id: 'T-9' }), { text: 'T-9 is not paused.', error: true });
+  assert.deepEqual(await callTool('pause_task', { task_id: 'T-9' }), { text: 'Paused T-9 on W-9. It stays paused until resume_task.', error: false });
+  assert.equal(store.task('T-9')!.status, 'paused');
+  assert.deepEqual(await callTool('pause_task', { task_id: 'T-9' }), { text: 'T-9 is already paused.', error: true });
+  assert.equal((await callTool('resume_task', { task_id: 'T-9' })).error, false);
+  assert.notEqual(store.task('T-9')!.status, 'paused');
+});
+
 test('in automatic turns a message that could not be sent does not count towards the limit of three (T-0322)', async () => {
   const at = new Date().toISOString();
   store.data.workers.push({ id: 'W-1', title: 'Worker', model: 'claude-opus-5-5', accountId: null, sessionId: null, cwd: tmp, repo: null, status: 'idle', statusText: '', contextTokens: 0, taskIds: [], createdAt: at, lastActiveAt: at, knowledge: '' });

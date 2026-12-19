@@ -30,7 +30,7 @@ import { openPop } from './controls';
 import { layerClose, layerOpen } from './layer';
 import { sentFiles, shotsOf } from './shotview';
 import { refLine, refsHtml } from './taskRef';
-import { $, spinner, acctLabel, agoHtml, patchInto, revealView, scrollQuietly, base, call, errText, esc, hhmm, holdTop, ic, ide, inline, k, keepInputs, keepScroll, lang, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, threadView, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask } from './core';
+import { $, spinner, acctLabel, agoHtml, patchInto, revealView, scrollQuietly, base, call, errText, esc, hhmm, holdTop, ic, ide, inline, k, keepInputs, keepScroll, lang, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, threadView, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask, pauseButton } from './core';
 import { closeTab } from './xterm';
 import { go } from './history';
 import { dlgHead, tile } from './popup';
@@ -693,6 +693,7 @@ export function renderWorkerInspector() {
     <div class="ins-h"><b role="heading" aria-level="2">${t('wk.tasks')}</b><small>${tasks.length}</small></div>
     <div class="group ins-tasks">${insTasksHtml(w, tasks)}</div>
     <div class="ins-act">
+      ${pauseButton(w, { cls: 'btn btn-icon', own: true })}
       ${canStop(w, cur) ? `<button class="btn btn-icon" data-action="worker-stop" data-id="${w.id}" aria-label="${esc(t('wk.stop'))}" data-tip="${esc(t('wk.stop'))}">${sym('s-stop16')}</button>` : ''}
       ${failed ? `<button class="btn" data-action="worker-continue" data-id="${w.id}">${t('wk.continue')}</button>` : ''}
       ${w.status === 'archived' ? `<button class="btn" data-action="worker-unarchive" data-id="${w.id}">${t('wk.restore')}</button>` : workerBusy(w, tasks) ? '' : `<button class="btn" data-action="worker-archive" data-id="${w.id}">${t('wk.archive')}</button>`}
@@ -703,7 +704,7 @@ export function renderWorkerInspector() {
 
 /** The Worker is at work (a turn, or a task running or waiting): it cannot be archived until it stops. */
 export function workerBusy(w: Worker, tasks: Task[]) {
-  return w.status === 'running' || w.status === 'waiting' || w.status === 'starting' || tasks.some((x) => x.status === 'running' || x.status === 'waiting');
+  return w.status === 'running' || w.status === 'waiting' || w.status === 'starting' || tasks.some((x) => x.status === 'running' || x.status === 'waiting' || x.status === 'paused');
 }
 
 /* ---------- asking before archiving a Worker or removing a repository ---------- */
@@ -725,7 +726,7 @@ export async function archiveWorker(id: string, asked = false) {
 /** Remove a repository: what is affected is listed first, and it is refused while its tasks are open. */
 export function askRepoRemove(name: string) {
   const tasks = S!.tasks.filter((x) => x.repo === name);
-  const open = tasks.filter((x) => x.status === 'running' || x.status === 'waiting' || isQueued(x));
+  const open = tasks.filter((x) => x.status === 'running' || x.status === 'waiting' || x.status === 'paused' || isQueued(x));
   const prs = tasks.filter((x) => x.status === 'pr_open');
   const ws = S!.workers.filter((w) => w.repo === name && w.status !== 'archived');
   const list = (xs: string[]) => `<ul class="dlg-list">${xs.slice(0, 5).map((x) => `<li>${esc(x)}</li>`).join('')}${xs.length > 5 ? `<li class="more">${t('cancel.more', { n: xs.length - 5 })}</li>` : ''}</ul>`;

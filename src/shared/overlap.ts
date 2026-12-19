@@ -40,7 +40,7 @@ export function pathMeets(named: string, file: string) {
 
 /** A task whose branch work counts: not finished, its PR (if any) still open, its changed files known. */
 export function inProgress(t: Pick<Task, 'status' | 'prState' | 'changedFiles'>) {
-  return (t.status === 'running' || t.status === 'waiting' || t.status === 'pr_open' || t.status === 'queued' || t.status === 'blocked')
+  return (t.status === 'running' || t.status === 'waiting' || t.status === 'paused' || t.status === 'pr_open' || t.status === 'queued' || t.status === 'blocked')
     && t.prState !== 'MERGED' && t.prState !== 'CLOSED' && !!t.changedFiles?.length;
 }
 

@@ -73,7 +73,7 @@ export function keywords(text: string): Set<string> {
 }
 
 /** Open work keeps a Worker from taking more: a task running, waiting for an answer, queued, or waiting for a merge. */
-const OPEN = new Set<Task['status']>(['running', 'waiting', 'queued', 'blocked']);
+const OPEN = new Set<Task['status']>(['running', 'waiting', 'paused', 'queued', 'blocked']);
 
 /** Whether the Worker is compacted before a new task starts: its context is summarized first. */
 const compactedFirst = (w: Pick<Worker, 'model' | 'contextTokens'>) => compactsBeforeTask(w.model) && w.contextTokens >= WORKER_TASK_COMPACT;

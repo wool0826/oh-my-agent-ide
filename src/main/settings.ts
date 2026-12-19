@@ -103,6 +103,7 @@ export const DEFAULTS: SettingsView = {
   selfReview: true,
   maxWorkers: MAX_WORKERS_DEFAULT,
   waitSlotMinutes: WAIT_SLOT_DEFAULT,
+  pauseFreesSlot: true,
   usageRefreshMins: USAGE_INTERVAL_DEFAULT,
   usageWarnAt: WARN_DEFAULT,
   usageForecast: true,
@@ -214,6 +215,7 @@ function fix(s: SettingsView) {
   s.fontSize = clampFontSize(s.fontSize);
   s.maxWorkers = clampMaxWorkers(s.maxWorkers);
   s.waitSlotMinutes = clampWaitSlot(s.waitSlotMinutes);
+  s.pauseFreesSlot = s.pauseFreesSlot !== false;
   s.usageRefreshMins = clampUsageMins(s.usageRefreshMins);
   s.usageWarnAt = clampWarnAt(s.usageWarnAt);
   s.taskBudgetUsd = clampBudget(s.taskBudgetUsd);
