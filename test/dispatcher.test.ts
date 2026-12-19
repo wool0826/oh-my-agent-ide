@@ -851,3 +851,15 @@ test('held with after_task_id: the merge leaves it held; the release then starts
   await settled();
   assert.deepEqual([a.status, b.status], ['running', 'running']);
 });
+
+test('read_result gives the whole report from the Worker log, which read_worker cuts (T-0483)', async () => {
+  const at = new Date().toISOString();
+  store.data.tasks.push({ id: 'T-483', title: 'Report', prompt: '', kind: 'other', repo: null, workerId: 'W-483', status: 'done', branch: null, prUrl: null, prState: null, summary: 'Done', files: [], createdAt: at, updatedAt: at, finishedAt: at, reviewSyncedAt: null, seenCommentIds: [] });
+  store.log('W-483', 'dispatcher', '[Task T-483] Report');
+  store.log('W-483', 'worker', `RESULT: Done\nLINK: https://claude.ai/artifact/abc\n${'y'.repeat(3000)}\nRecommendation: B`);
+  const r = await callTool('read_result', { task_id: 'T-483' });
+  assert.equal(r.error, false);
+  assert.match(r.text, /LINK: https:\/\/claude\.ai\/artifact\/abc/);
+  assert.match(r.text, /Recommendation: B$/);
+  assert.deepEqual(await callTool('read_result', { task_id: 'T-404' }), { text: 'No such task: T-404', error: true });
+});
