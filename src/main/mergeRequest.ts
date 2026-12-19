@@ -31,7 +31,7 @@ export async function requestMerge(w: Worker, task: Task | null): Promise<string
     if (headSha !== tip) return `Refused: your worktree is not on ${branch}. Check it out with your work committed, then call request_merge again.`;
     const ahead = (await git(['rev-list', '--count', `refs/heads/${repo!.defaultBranch}..${tip}`, '--'])).stdout.trim();
     if (ahead === '0') return `Refused: ${branch} has no commits that ${repo!.defaultBranch} does not have; there is nothing to merge.`;
-    const pos = queueRequest({ taskId: x.id, branch });
+    const pos = queueRequest({ taskId: x.id, branch, repo: repo!.name });
     return requestedText({ pos, of: queueLength(), local: true, base: repo!.defaultBranch });
   }
   const r = await run('gh', ['pr', 'view', x.branch!, '--json', 'url,state,headRefName,headRefOid,isCrossRepository'], { cwd: w.cwd, env: ghEnv(), timeoutMs: 60_000 });
@@ -41,8 +41,9 @@ export async function requestMerge(w: Worker, task: Task | null): Promise<string
   if (pr.state !== 'OPEN') return `Refused: ${pr.url} is ${pr.state.toLowerCase()}, not open.`;
   if (!branchPrOwned(pr, x, repo)) return `Refused: ${pr.url} is not this task's PR (another repository, branch or a fork).`;
   if (pr.headRefOid && headSha && pr.headRefOid !== headSha) return `Refused: ${pr.url} is at ${pr.headRefOid.slice(0, 8)} but your HEAD is ${headSha.slice(0, 8)}. Push your commits, then call request_merge again.`;
-  // Recorded now, as the report would at the end of the turn, so the queue and the PR's line see it.
-  if (!x.prUrl) {
+  // Recorded now, as the report would at the end of the turn, so the queue and the PR's line see it. A PR the task had
+  // before (merged or closed; a follow-up opened a new one) gives way to it: the queue reads the task's PR.
+  if (x.prUrl?.toLowerCase() !== pr.url.toLowerCase()) {
     x.prUrl = pr.url;
     x.prState = 'OPEN';
   }

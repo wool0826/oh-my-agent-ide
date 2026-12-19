@@ -15,7 +15,7 @@ import { ownsPr } from '../shared/prOwner';
 import { commentRef, sortComments, type PrComment } from '../shared/prComments';
 import { adoptSeen, isBot, keepAfterSettle, parsePages, prBusy, prsToWatch, type PrWatch } from '../shared/prs';
 import { branchTip, workSince } from './gitwork';
-import { MERGE_QUEUE, enqueue, headEntry, inPhase, leave, leftKey, leftNote, localConflictBody, localStep, merged, newlyLeft, nextStep, prune, removeEntry, requestEntry, testsBody, tickAfter, updateRefused, updating, type MergeRequest } from '../shared/mergeQueue';
+import { MERGE_QUEUE, enqueue, headEntry, releaseHeld, inPhase, leave, leftKey, leftNote, localConflictBody, localStep, merged, newlyLeft, nextStep, prune, removeEntry, requestEntry, testsBody, tickAfter, updateRefused, updating, type MergeRequest } from '../shared/mergeQueue';
 import { ciReason } from '../shared/askWhy';
 import { evAbout, prNumber } from '../shared/chatEvents';
 import { busyPrs, canMerge, conflictBody, mergeMethod, planConflictFix } from '../shared/prMerge';
@@ -320,7 +320,7 @@ export function queueMerge(taskIds: string[]) {
   // A local-only branch that left the queue, put back from its row (T-0522).
   const local = taskIds.map((id) => store.task(id)).filter((x): x is Task => !!x && !x.prUrl && !!x.branch && isLocalRepo(x.repo ? store.repo(x.repo) : null));
   if (local.length) {
-    for (const x of local) queueRequest({ taskId: x.id, branch: x.branch! });
+    for (const x of local) queueRequest({ taskId: x.id, branch: x.branch!, repo: x.repo! });
     taskIds = taskIds.filter((id) => !local.some((x) => x.id === id));
     if (!taskIds.length) return;
   }
@@ -493,7 +493,7 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
 
 /** Hand the queue's verdict back to the task's Worker as a follow-up (T-0522); the chat hears of it. */
 function handBack(task: Task, body: string) {
-  store.event(t('ev.conflictFixing', { id: task.workerId ?? '', title: task.title }), { k: 'conflict', ...evAbout(task) });
+  store.event(t('ev.queueFixing', { id: task.workerId ?? '', title: task.title }), { k: 'conflict', ...evAbout(task) });
   workers.sendReview(task, body, 'queue');
   store.changed();
 }
@@ -516,6 +516,16 @@ async function stepLocal(entry: MergeQueueEntry): Promise<number | null> {
   const ahead = count.code === 0 && /^\d+$/.test(count.stdout.trim()) ? Number(count.stdout.trim()) : null;
   const cur = queue().find((e) => e.taskId === entry.taskId && !e.left);
   if (!cur) return null;
+  // The app closed after the default branch moved and before the task heard: the tip is its squash commit.
+  if (cur.phase === 'merging' && !task.mergeCommit) {
+    const tip = (await git(['log', '-1', '--format=%B', baseSha])).stdout;
+    if (new RegExp(`^Task: ${task.id}$`, 'm').test(tip)) {
+      markLocalMerge(task, baseSha, nowIso(), nowIso());
+      setQueue(merged(queue(), task.id));
+      store.changed();
+      return null;
+    }
+  }
   const busy = store.data.tasks.some((x) => x.repo === task.repo && x.branch === branch && (x.id !== task.id || !cur.requested) && ['running', 'waiting', 'paused', 'queued', 'blocked'].includes(x.status));
   const key = localTestKey(repo.name, branch, sha, baseSha);
   const step = localStep({ merged: !!task.mergeCommit || ahead === 0, busy, tests: runFacts(key) });
@@ -580,6 +590,7 @@ export async function runMergeQueue(): Promise<void> {
   try {
     for (;;) {
       moveQueue(prune(queue(), store.data.tasks));
+      setQueue(releaseHeld(queue(), store.data.tasks, nowIso()));
       const head = headEntry(queue(), store.data.tasks);
       const ms = head ? await stepQueue(head) : MERGE_QUEUE.tick;
       if (ms !== null) { wait = ms; break; }

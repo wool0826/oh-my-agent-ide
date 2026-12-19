@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MERGE_QUEUE, MERGE_SENT_MS, checkCommands, enqueue, headEntry, heldInTurn, localConflictBody, localStep, mergeRefusal, outputTail, requestEntry, requestedText, testsBody, inPhase, knownQueue, leave, leftKey, leftNote, merged, mergeGoing, newlyLeft, nextStep, phaseKey, prune, queueRows, queuedPrs, readyToQueue, removeEntry, tickAfter, updateRefused, updating, type QueueFacts } from '../src/shared/mergeQueue';
+import { MERGE_QUEUE, MERGE_SENT_MS, checkCommands, enqueue, headEntry, heldInTurn, releaseHeld, localConflictBody, localStep, mergeRefusal, outputTail, requestEntry, requestedText, testsBody, inPhase, knownQueue, leave, leftKey, leftNote, merged, mergeGoing, newlyLeft, nextStep, phaseKey, prune, queueRows, queuedPrs, readyToQueue, removeEntry, tickAfter, updateRefused, updating, type QueueFacts } from '../src/shared/mergeQueue';
 import { tr } from '../src/shared/i18n';
 import type { MergeQueueEntry, PrChecks, Task } from '../src/shared/types';
 
@@ -284,18 +284,21 @@ function inPhaseAt(q: MergeQueueEntry[], taskId: string, phase: MergeQueueEntry[
 
 // ── request_merge (T-0522) ──
 
-const local = (n: number, more: Partial<MergeQueueEntry> = {}): MergeQueueEntry => ({ taskId: `T-${n}`, prUrl: '', branch: `agent/t-${n}`, requested: true, phase: 'waiting', since: NOW, ...more });
+const local = (n: number, more: Partial<MergeQueueEntry> = {}): MergeQueueEntry => ({ taskId: `T-${n}`, prUrl: '', branch: `agent/t-${n}`, repo: 'demo', requested: true, phase: 'waiting', since: NOW, ...more });
 
 test('mergeQueue: request_merge puts PRs and local branches in line in the order asked, each once', () => {
   let r = requestEntry([], { taskId: 'T-2', prUrl: pr(2) }, NOW);
   assert.equal(r.pos, 1);
   assert.deepEqual(r.queue[0], { taskId: 'T-2', prUrl: pr(2), requested: true, phase: 'waiting', since: NOW });
-  r = requestEntry(r.queue, { taskId: 'T-1', branch: 'agent/t-1' }, NOW);
+  r = requestEntry(r.queue, { taskId: 'T-1', branch: 'agent/t-1', repo: 'demo' }, NOW);
   assert.equal(r.pos, 2);
-  assert.deepEqual(r.queue[1], { taskId: 'T-1', prUrl: '', branch: 'agent/t-1', requested: true, phase: 'waiting', since: NOW });
+  assert.deepEqual(r.queue[1], { taskId: 'T-1', prUrl: '', branch: 'agent/t-1', repo: 'demo', requested: true, phase: 'waiting', since: NOW });
+  // The same branch name in another local repository is another entry.
+  r = requestEntry(r.queue, { taskId: 'T-3', branch: 'agent/t-1', repo: 'other' }, NOW);
+  assert.equal(r.pos, 3);
   // Asked again while in line: it keeps its place.
   r = requestEntry(r.queue, { taskId: 'T-2', prUrl: pr(2).toUpperCase() }, NOW);
-  assert.deepEqual(ids(r.queue), ['T-2', 'T-1']);
+  assert.deepEqual(ids(r.queue), ['T-2', 'T-1', 'T-3']);
   assert.equal(r.pos, 1);
 });
 
@@ -325,6 +328,20 @@ test('mergeQueue: an entry whose Worker is still in the turn that asked waits, a
   assert.equal(heldInTurn(entry({ requested: true, left: { why: 'tests', at: NOW } }), list), false);
   // Without tasks (the old call), nothing is held.
   assert.equal(headEntry(q)?.taskId, 'T-1');
+});
+
+test('mergeQueue: a held entry goes back to waiting, so its phase clock does not run on during the turn', () => {
+  const list = [task(1, { status: 'running' }), task(2)];
+  const q = [entry({ requested: true, phase: 'updating', updatedFrom: 'aaa', since: '2026-11-26T09:00:00.000Z' }), entry({ taskId: 'T-2', prUrl: pr(2), phase: 'checks' })];
+  const out = releaseHeld(q, list, NOW);
+  assert.deepEqual([out[0].phase, out[0].since, out[0].updatedFrom], ['waiting', NOW, null]);
+  assert.equal(out[1], q[1]);
+  assert.equal(releaseHeld(out, list, NOW), out);
+});
+
+test('mergeQueue: a merge asked for in a turn that failed or was stopped leaves the queue', () => {
+  const list = [task(1, { status: 'failed' }), task(2, { status: 'failed' })];
+  assert.deepEqual(ids(prune([entry({ requested: true }), entry({ taskId: 'T-2', prUrl: pr(2) })], list)), ['T-2']);
 });
 
 test('mergeQueue: a local branch stays in line until its task is merged or cancelled', () => {

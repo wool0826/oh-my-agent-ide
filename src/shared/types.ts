@@ -321,6 +321,8 @@ export interface MergeQueueEntry {
   prUrl: string;
   /** A local-only repository's task branch, squash-merged into its default branch (T-0522). */
   branch?: string;
+  /** That branch's repository. */
+  repo?: string;
   /** Its Worker asked for the merge (request_merge): it waits while that Worker's turn goes on, and others pass it. */
   requested?: boolean;
   phase: MergeQueuePhase;

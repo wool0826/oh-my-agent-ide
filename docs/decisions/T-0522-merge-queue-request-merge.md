@@ -10,11 +10,15 @@
    - The call comes in the middle of the turn, and the report ends it. The entry keeps its place (`requested`), is skipped by `headEntry` while its task is running, waiting, paused, queued or blocked, and has its turn again as soon as the turn ends.
    - Rejected: treating it as "its Worker is working on it" and taking it out (it would leave at once), or holding the whole queue behind it.
    - Asked again while in line it keeps its place; asked again after it left (fixed) it goes to the back.
+   - Held by a new turn (a review comment, a direct chat), it goes back to waiting, so the clock of the phase it was in does not run out meanwhile.
+   - A turn that fails or is stopped after the call takes its merge out of the queue: the work may not be what it asked to merge.
 
 3. **Before the merge the queue runs the repository's tests and build on what would merge.**
    - Chosen: the `typecheck`, `lint`, `test` and `build` npm scripts the checkout has, in that order, in a scratch worktree at the PR head the queue read (its base is in it once it is not behind), with the main checkout's `node_modules` linked. Each head is tested once; a new head (the base taken in, a fix pushed) is tested again. After the checks pass and before the screen check.
    - A repository whose main checkout has none of those scripts runs nothing (as with no CI, T-0438).
    - e2e is left out: it takes long, and the screen check covers the look.
+   - A failure on a head whose `package-lock.json` differs from the main checkout's counts as `testsError`, not as the branch's failure: the linked `node_modules` may not have its dependencies.
+   - Each app process has its own scratch folder, and a sweep removes only its own leftovers and those of processes that ended, so a test run inside a scratch worktree or a second app is not cut off.
    - A failure leaves the queue as `tests`, and its Worker gets the command and the last 40 lines of its output as a follow-up message, with "call request_merge again" at the end. A run that cannot start or finish in 20 minutes leaves as `testsError` and is not handed to the Worker (it is the app's environment, not the branch).
    - Rejected: testing only when the queue changed the branch. The Worker's own run cannot be checked, and the merge-policy line says the local tests are the only gate.
 
@@ -24,6 +28,7 @@
      - or by `update-ref` from the tested base when no checkout has it.
    - Then the task records the commit as its merge (`mergeCommit`, as T-0514's detection would).
    - If the default branch moved meanwhile, it is squashed and tested again, 3 times at most (`baseMoved`).
+   - The squash commit ends with a `Task: T-xxxx` line, so after a restart between the move and the record the queue finds it on the tip and records it.
    - The entry has no PR URL. Its branch names it in the queue rows, and it can be put back from its row like a PR.
 
 5. **The queue shows where PR state already shows; no new screen.**

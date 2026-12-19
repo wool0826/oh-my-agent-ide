@@ -30,7 +30,7 @@ const key = (url: string) => url.toLowerCase();
 const active = (e: MergeQueueEntry) => !e.left;
 
 /** What an entry merges: its PR, or a local-only repository's branch. */
-export const entryKey = (e: Pick<MergeQueueEntry, 'prUrl' | 'branch'>) => (e.prUrl ? key(e.prUrl) : `local:${e.branch ?? ''}`);
+export const entryKey = (e: Pick<MergeQueueEntry, 'prUrl' | 'branch' | 'repo'>) => (e.prUrl ? key(e.prUrl) : `local:${e.repo ?? ''}/${e.branch ?? ''}`);
 
 /** A task's statuses while its Worker is in a turn on it, or about to be. */
 const IN_TURN: ReadonlySet<string> = new Set(['running', 'waiting', 'paused', 'queued', 'blocked']);
@@ -45,6 +45,15 @@ export function heldInTurn(e: MergeQueueEntry, tasks: readonly Pick<Task, 'id' |
   return !!status && IN_TURN.has(status);
 }
 
+/**
+ * Entries held by a new turn of their Worker go back to waiting: a phase's clock (taking the base, the checks) must
+ * not run on while the turn holds them. The same array comes back when nothing changed.
+ */
+export function releaseHeld(queue: readonly MergeQueueEntry[], tasks: readonly Pick<Task, 'id' | 'status'>[], now: string): readonly MergeQueueEntry[] {
+  if (!queue.some((e) => e.phase !== 'waiting' && heldInTurn(e, tasks))) return queue;
+  return queue.map((e) => (e.phase !== 'waiting' && heldInTurn(e, tasks) ? { ...e, phase: 'waiting', since: now, updatedFrom: null } : e));
+}
+
 /** The entry whose turn it is: the first still in the queue that is not held by its Worker's turn. */
 export function headEntry(queue: readonly MergeQueueEntry[], tasks: readonly Pick<Task, 'id' | 'status'>[] = []): MergeQueueEntry | null {
   return queue.find((e) => active(e) && !heldInTurn(e, tasks)) ?? null;
@@ -56,14 +65,14 @@ export function queuedPrs(queue: readonly MergeQueueEntry[]): Set<string> {
 }
 
 /** What request_merge asks to merge: the task's open PR, or its branch in a local-only repository. */
-export type MergeRequest = { taskId: string; prUrl: string } | { taskId: string; branch: string };
+export type MergeRequest = { taskId: string; prUrl: string } | { taskId: string; branch: string; repo: string };
 
 /**
  * request_merge (T-0522): the task's PR or branch joins the back of the queue, asked for by its Worker. One already
  * in line keeps its place; one that left comes back at the back. `pos`: its place in line, from 1.
  */
 export function requestEntry(queue: readonly MergeQueueEntry[], req: MergeRequest, now: string): { queue: MergeQueueEntry[]; pos: number } {
-  const what = 'prUrl' in req ? { prUrl: req.prUrl } : { prUrl: '', branch: req.branch };
+  const what = 'prUrl' in req ? { prUrl: req.prUrl } : { prUrl: '', branch: req.branch, repo: req.repo };
   const k = entryKey(what);
   let out: MergeQueueEntry[];
   if (queue.some((e) => active(e) && entryKey(e) === k)) {
@@ -131,12 +140,14 @@ export function merged(queue: readonly MergeQueueEntry[], taskId: string): Merge
 
 /**
  * Drop what no longer belongs: a merged PR's entry, and one whose PR was closed or whose task is gone; a local-only
- * branch once its task is merged or cancelled. The same array comes back when nothing changed.
+ * branch once its task is merged or cancelled; a merge its Worker asked for in a turn that then failed or was stopped
+ * (the work may not be what it asked to merge). The same array comes back when nothing changed.
  */
 export function prune(queue: readonly MergeQueueEntry[], tasks: readonly QueueTask[]): readonly MergeQueueEntry[] {
   const out = queue.filter((e) => {
     const x = tasks.find((y) => y.id === e.taskId);
     if (!x) return false;
+    if (e.requested && !e.left && x.status === 'failed') return false;
     return e.branch ? !x.mergeCommit && x.status !== 'cancelled' : x.prState === 'OPEN';
   });
   return out.length === queue.length ? queue : out;

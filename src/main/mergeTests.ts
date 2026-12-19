@@ -24,7 +24,9 @@ type Result =
 const results = new Map<string, Result>();
 const MAX_KEPT = 100;
 let running: string | null = null;
-const ROOT = path.join(os.tmpdir(), 'oma-mergetest');
+/** Each process has its own folder, so a sweep never reaches a run of another app or test process. */
+const BASE = path.join(os.tmpdir(), 'oma-mergetest');
+const ROOT = path.join(BASE, String(process.pid));
 /** Longest one command may take. */
 const COMMAND_MS = 20 * 60_000;
 
@@ -76,15 +78,30 @@ function unlinked(dir: string): boolean {
   return false;
 }
 
-/** Folders an earlier run left (the app closed during it), then git's note of them. */
+const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === 'EPERM'; } };
+
+/**
+ * Folders an earlier run left (the app closed during it), then git's note of them: this process's own (one run at a
+ * time, so none is in use) and those of processes that ended. Another live process's folders are left alone.
+ */
 async function sweep(repo: Repo) {
-  let names: string[];
-  try { names = fs.readdirSync(ROOT); } catch { return; }
-  for (const n of names) {
-    const dir = path.join(ROOT, n);
-    if (unlinked(dir)) try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* in use */ }
+  let pids: string[];
+  try { pids = fs.readdirSync(BASE); } catch { return; }
+  for (const p of pids) {
+    if (p !== String(process.pid) && (!/^\d+$/.test(p) || alive(Number(p)))) continue;
+    let names: string[];
+    try { names = fs.readdirSync(path.join(BASE, p)); } catch { continue; }
+    for (const n of names) {
+      const dir = path.join(BASE, p, n);
+      if (unlinked(dir)) try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* in use */ }
+    }
   }
   await run('git', ['worktree', 'prune'], { cwd: repo.path, timeoutMs: 60_000 });
+}
+
+/** The checkout's package-lock.json, or null. */
+function lock(dir: string): string | null {
+  try { return fs.readFileSync(path.join(dir, 'package-lock.json'), 'utf8').replace(/\r\n/g, '\n'); } catch { return null; }
 }
 
 /** The checkout's tests and build, one command after another until one fails. */
@@ -96,7 +113,12 @@ async function runChecks(repo: Repo, dir: string): Promise<Result> {
   for (const cmd of cmds) {
     const r = await runLine(cmd, dir, COMMAND_MS);
     if (r.code === null) return { state: 'error', detail: `${cmd} did not finish in ${COMMAND_MS / 60_000} minutes` };
-    if (r.code !== 0) return { state: 'fail', cmd, tail: outputTail(r.out) };
+    if (r.code !== 0) {
+      // The linked node_modules is the main checkout's: with other dependencies the failure may be the link's, not
+      // the branch's, so it is not handed to the Worker.
+      if (lock(dir) !== lock(repo.path)) return { state: 'error', detail: `${cmd} failed, and its dependencies differ from the main checkout's node_modules` };
+      return { state: 'fail', cmd, tail: outputTail(r.out) };
+    }
   }
   return { state: 'pass' };
 }
