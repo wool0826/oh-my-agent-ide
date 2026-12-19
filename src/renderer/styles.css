@@ -554,6 +554,9 @@ button.ctx .pill { margin-left: var(--space-2); }
 /* How a result went (R1): how long, how much of the plan. */
 .rmeta { font-size: var(--fs-caption2); font-weight: 400; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 .res .body .rmeta { font-size: var(--fs-caption2); color: var(--text-tertiary); }
+/* A revert and the task it reverts (T-0493): result rows and done cards. */
+.rev-l { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
+.rev-l > svg { width: var(--icon-xs); height: var(--icon-xs); flex: none; }
 .res .body .linkbtn { font-size: var(--fs-caption2); }
 /* A result in zones (decision 319): head, body, files, links, foot, split by hairlines, the same on the chat card and a
    failed task's card. The foot is a sunken band: buttons at the start, the cost at the end. */

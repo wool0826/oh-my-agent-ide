@@ -12,7 +12,7 @@ import { PICK_MESSAGE, canPick } from '../../shared/compare';
 import { answerTarget } from '../../shared/inbox';
 import { PAGE } from '../../shared/paging';
 import { canRerun, parseQueueMove, parseRerunMode, rerunInput } from '../../shared/queue';
-import { assignedEvent, createTask } from '../agents/dispatcher';
+import { assignedEvent, createTask, linkRevert, revertTask } from '../agents/dispatcher';
 import { unwaiveCi } from '../ciGate';
 import { dayNotes, summarizeDay } from '../today';
 
@@ -28,7 +28,9 @@ export async function rerunTask(id: string, mode: unknown, text?: string | null,
   if (x.kind === 'code' && x.repo && !store.repo(x.repo)) throw new Error(t('err.noRepo', { name: x.repo }));
   const body = typeof text === 'string' && text.trim() ? text + attachmentBlock(registerAttachments(files ?? [])) : null;
   const model = x.model ?? (x.workerId ? store.worker(x.workerId)?.model : null) ?? null;
-  const { task, worker } = await createTask(rerunInput(x, how, model, body));
+  // A rerun of a revert (T-0493) is the revert now: before its Worker gets the task message, which reads the link.
+  const orig = x.revertOf ? store.task(x.revertOf) : null;
+  const { task, worker } = await createTask(rerunInput(x, how, model, body), (y) => { if (orig) linkRevert(y, orig); });
   store.handout(assignedEvent(task, worker, false), task.id);
   store.pushUpdate(`${from} ran ${x.id} again as ${task.id}${how === 'copy' ? ' on a new Worker' : ''}${body ? ', with an edited request' : ''}.`);
   return { id: task.id, worker: worker?.id ?? null, status: task.status };
@@ -66,6 +68,8 @@ export function registerWorkerIpc(ctx: IpcContext) {
   });
   // Running a finished task again (4B): to the back of the queue, on its Worker ("again") or a new one ("copy"). The
   // text the composer edited, and its files, replace the request; without them it is the same request.
+  // Reverting a merged task (T-0493): a revert task of its own, linked both ways; the Dispatcher hears of it.
+  handle('task:revert', async (id: string, reason?: unknown) => ({ id: (await revertTask(String(id ?? ''), typeof reason === 'string' ? reason.slice(0, 500) : '', 'user')).task.id }));
   handle('task:rerun', (id: string, mode: unknown, text?: string | null, files?: string[]) => rerunTask(id, mode, text, files));
   handle('worker:diff', (id: string) => workers.diff(id));
   // Exporting a Worker's work (item 12A): the window writes the Markdown from this, then copies, saves or publishes it.
