@@ -3,8 +3,8 @@
 // then open in its app, show in folder and copy path (in a … menu when narrow). Markdown is the chat's md(); HTML is a
 // sandboxed frame that runs its own scripts and fetches nothing; JSON, YAML and text are shared/codeView.ts's escaped
 // HTML, a diff the chat's diff rows. The rules are in shared/fileView.ts.
-import { PAGE_SANDBOX, ZOOM_WHEEL_GAP, headingLevels, jsonLines, stepViewZoom, viewKind, viewZoom, zoomIntent, outlineHtml, pageUrl, viewSiblings, type OutlineItem, type ViewFile } from '../../shared/fileView';
-import { jsonHtml, yamlHtml } from '../../shared/codeView';
+import { PAGE_SANDBOX, VIEW_CUT_BYTES, ZOOM_WHEEL_GAP, headingLevels, jsonLines, stepViewZoom, viewKind, viewZoom, zoomIntent, outlineHtml, pageUrl, viewSiblings, type OutlineItem, type ViewFile } from '../../shared/fileView';
+import { jsonFolds, jsonHtml, yamlHtml } from '../../shared/codeView';
 import { KIND_ICON, fileKind } from '../../shared/filePreview';
 import { fileName } from '../../shared/fileList';
 import { sizeText } from '../../shared/diffView';
@@ -21,6 +21,8 @@ interface View {
   file: ViewFile | null;
   /** Any file but HTML as drawn, with its notices (cut, not valid JSON) as HTML. */
   doc: { html: string; toc: OutlineItem[]; note: string } | null;
+  /** The JSON folds the user opened or closed, by their data-j (jsonFolds). */
+  folds: Map<string, boolean>;
   /** An HTML file's page address, escaped once: each draw of the sidebar reuses it. */
   page: string | null;
   /** The outline as a column beside the text (a wide sidebar). */
@@ -75,7 +77,7 @@ export async function openViewer(p: string, redraw: () => void) {
   const keep = view?.path === p ? view : null;
   // Another file's matches are not this one's.
   if (!keep) clearMarks();
-  view = { path: p, file: keep?.file ?? null, doc: keep?.doc ?? null, page: keep?.page ?? null, toc: keep?.toc ?? view?.toc ?? true, find: false, q: '', cur: 0, count: 0 };
+  view = { path: p, file: keep?.file ?? null, doc: keep?.doc ?? null, page: keep?.page ?? null, toc: keep?.toc ?? view?.toc ?? true, find: false, q: '', cur: 0, count: 0, folds: keep?.folds ?? new Map() };
   draw();
   const f = await call<ViewFile>('files:view', p).catch((): ViewFile => ({ state: 'none', size: null }));
   if (view?.path !== p) return;
@@ -88,7 +90,7 @@ export async function openViewer(p: string, redraw: () => void) {
 /** A file as the viewer draws it, all but an HTML page; a file that is not what its name says is drawn as text. */
 function docOf(p: string, f: Extract<ViewFile, { state: 'ok' }>): View['doc'] {
   const notes: string[] = [];
-  if (f.cut) notes.push(t('files.cut', { size: sizeText(new TextEncoder().encode(f.text).length) }));
+  if (f.cut) notes.push(t('files.cut', { size: sizeText(VIEW_CUT_BYTES) }));
   const doc = (html: string) => ({ html, toc: [], note: notes.map((n) => errLine(esc(n), 'fv-note', '', false)).join('') });
   switch (f.kind) {
     case 'html': return null;
@@ -96,10 +98,11 @@ function docOf(p: string, f: Extract<ViewFile, { state: 'ok' }>): View['doc'] {
     case 'yaml': return doc(yamlHtml(f.text));
     case 'diff': { const rows = diffRowsHtml(f.text); if (rows) return doc(rows); break; }
     case 'json': {
-      const j = jsonHtml(f.text, jsonLines(p));
+      const lines = jsonLines(p);
+      // A cut file stops in the middle: its values per line are drawn but the last one, and its end is no error of its own.
+      const j = jsonHtml(f.cut && lines ? f.text.slice(0, f.text.lastIndexOf('\n') + 1) : f.text, lines);
       if ('html' in j) return doc(j.html);
-      // A cut file stops in the middle: that is no error of its own.
-      if (!f.cut) notes.push(t('files.badJson', { ...j.error }));
+      if (!f.cut && j.error) notes.push(t('files.badJson', { ...j.error }));
       break;
     }
   }
@@ -165,7 +168,7 @@ function bodyHtml(v: View) {
   if (f.state !== 'ok') return `<div class="fv-main fv-state">${errLine(esc(t(f.state === 'big' ? 'files.tooBig' : 'files.cantRead')), '', '', false)}</div>`;
   if (f.kind === 'html') return `<div class="fv-main fv-pagebox"><iframe class="fv-page" sandbox="${PAGE_SANDBOX}" aria-label="${esc(fileName(v.path))}" src="${v.page ?? 'about:blank'}"></iframe></div>`;
   const d = v.doc!;
-  if (f.kind !== 'md') return `<div class="fv-main">${d.note}<article class="fv-doc fv-code fv-${f.kind}">${d.html}</article></div>`;
+  if (f.kind !== 'md') return `<div class="fv-main">${d.note}<article class="fv-doc fv-code fv-${f.kind}">${f.kind === 'json' ? jsonFolds(d.html, v.folds) : d.html}</article></div>`;
   const toc = d.toc.length ? `<nav class="fv-toc" aria-label="${esc(t('files.outline'))}">${d.toc.map((h) => `<a tabindex="0" role="link" class="lv${h.lv}" data-action="fv" data-fv="go" data-id="${h.id}">${h.html}</a>`).join('')}</nav>` : '';
   return `<div class="fv-main${v.toc && toc ? ' toc' : ''}">${toc}<article class="plan-md fv-md fv-doc">${d.html}</article></div>`;
 }
@@ -264,6 +267,12 @@ document.addEventListener('keydown', (e) => {
   // Only the search closes: the app's own Escape (layers, the drawer) is a later listener on the document.
   else if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); view.find = false; view.q = ''; markFind(false); draw(); }
 });
+
+// A JSON fold the user (or a found match) opened or closed stays so on the next draw.
+document.addEventListener('toggle', (e) => {
+  const d = e.target as HTMLElement | null;
+  if (view && d instanceof HTMLDetailsElement && d.dataset.j && d.closest('#chat-ins .fv-json')) view.folds.set(d.dataset.j, d.open);
+}, true);
 
 // Zoom keys (T-0506): the window catches Ctrl/Cmd with + - 0 before any frame (main/index.ts), so it is told while the
 // pointer or the focus is on the viewer and sends them here then. Ctrl/Cmd+wheel over the viewer zooms it, and a page

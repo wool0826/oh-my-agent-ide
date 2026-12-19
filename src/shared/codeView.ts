@@ -18,6 +18,9 @@ export interface JsonError { line: number; col: number }
 const JSON_DEPTH = 200;
 
 class Bad extends Error { constructor(readonly at: number) { super('json'); } }
+/** Nested past JSON_DEPTH: JSON, but not drawn as a tree. */
+class Deep extends Error { constructor() { super('deep'); } }
+const ESC = /\\(?:["\\/bfnrt]|u[\da-fA-F]{4})/y;
 
 const NUM = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
 
@@ -28,7 +31,12 @@ function parseJson(s: string): JNode {
     const a = i++;
     while (i < s.length) {
       const c = s[i];
-      if (c === '\\') { i += 2; continue; }
+      if (c === '\\') {
+        ESC.lastIndex = i;
+        if (!ESC.test(s)) throw new Bad(i + 1);
+        i = ESC.lastIndex;
+        continue;
+      }
       if (c === '"') return s.slice(a, ++i);
       if (c < ' ') throw new Bad(i);
       i++;
@@ -37,7 +45,7 @@ function parseJson(s: string): JNode {
   };
   const value = (depth: number): JNode => {
     ws();
-    if (depth > JSON_DEPTH) throw new Bad(i);
+    if (depth > JSON_DEPTH) throw new Deep();
     const c = s[i];
     if (c === '{' || c === '[') {
       const obj = c === '{';
@@ -80,15 +88,16 @@ function parseJson(s: string): JNode {
 export const JSON_OPEN_DEPTH = 3;
 export const JSON_OPEN_ITEMS = 100;
 
-function nodeHtml(n: JNode, key: string | undefined, tail: string, depth: number): string {
+function nodeHtml(n: JNode, key: string | undefined, tail: string, depth: number, ids: { n: number }): string {
   const k = key === undefined ? '' : `<span class="hl-fn">${escHtml(key)}</span>: `;
   if (n.t === 'v') return `<div class="j-r">${k}<span class="${n.cls}">${escHtml(n.raw)}</span>${tail}</div>`;
   const [o, c] = n.t === 'o' ? ['{', '}'] : ['[', ']'];
   if (!n.items.length) return `<div class="j-r">${k}${o}${c}${tail}</div>`;
   const open = depth === 0 || (depth < JSON_OPEN_DEPTH && n.items.length <= JSON_OPEN_ITEMS);
   const last = n.items.length - 1;
-  const kids = n.items.map((it, i) => nodeHtml(it.v, it.key, i < last ? ',' : '', depth + 1)).join('');
-  return `<details class="j-r"${open ? ' open' : ''}><summary>${k}${o}<span class="j-more">…${n.items.length}${c}${tail}</span></summary><div class="j-in">${kids}</div><div class="j-end">${c}${tail}</div></details>`;
+  const id = ids.n++;
+  const kids = n.items.map((it, i) => nodeHtml(it.v, it.key, i < last ? ',' : '', depth + 1, ids)).join('');
+  return `<details class="j-r" data-j="${id}"${open ? ' open' : ''}><summary>${k}${o}<span class="j-more">…${n.items.length}${c}${tail}</span></summary><div class="j-in">${kids}</div><div class="j-end">${c}${tail}</div></details>`;
 }
 
 function lineCol(s: string, at: number, line0 = 0): JsonError {
@@ -99,22 +108,41 @@ function lineCol(s: string, at: number, line0 = 0): JsonError {
 
 /**
  * A JSON file as a tree that folds: each value as written, keys, strings, numbers and true/false/null coloured.
- * `lines`: a .jsonl/.ndjson file, one value per line (blank lines skipped). Not JSON: where it stops being JSON.
+ * `lines`: a .jsonl/.ndjson file, one value per line (blank lines skipped). Each object or array is numbered (data-j)
+ * for jsonFolds. Not drawn: where it stops being JSON, or null for JSON nested too deep to draw.
  */
-export function jsonHtml(text: string, lines = false): { html: string } | { error: JsonError } {
-  const src = String(text ?? '');
+export function jsonHtml(text: string, lines = false): { html: string } | { error: JsonError | null } {
+  const src = String(text ?? '').replace(/^\uFEFF/, '');
+  const ids = { n: 0 };
+  const fail = (e: unknown, s: string, line0 = 0) => {
+    if (e instanceof Deep) return { error: null };
+    if (e instanceof Bad) return { error: lineCol(s, e.at, line0) };
+    throw e;
+  };
   if (!lines) {
-    try { return { html: nodeHtml(parseJson(src), undefined, '', 0) }; }
-    catch (e) { if (e instanceof Bad) return { error: lineCol(src, e.at) }; throw e; }
+    try { return { html: nodeHtml(parseJson(src), undefined, '', 0, ids) }; }
+    catch (e) { return fail(e, src); }
   }
   const out: string[] = [];
   const rows = src.split('\n');
   for (let r = 0; r < rows.length; r++) {
     if (!rows[r].trim()) continue;
-    try { out.push(`<div class="j-line">${nodeHtml(parseJson(rows[r]), undefined, '', 1)}</div>`); }
-    catch (e) { if (e instanceof Bad) return { error: lineCol(rows[r], e.at, r) }; throw e; }
+    try { out.push(`<div class="j-line">${nodeHtml(parseJson(rows[r]), undefined, '', 1, ids)}</div>`); }
+    catch (e) { return fail(e, rows[r], r); }
   }
   return { html: out.join('') };
+}
+
+/**
+ * jsonHtml's tree with the folds the user opened or closed, by data-j. Without it the drawn `open` would come back
+ * on the next draw after a click (ui/patch.ts puts a drawn attribute back then).
+ */
+export function jsonFolds(html: string, folds: ReadonlyMap<string, boolean>): string {
+  if (!folds.size) return html;
+  return html.replace(/<details class="j-r" data-j="(\d+)"( open)?>/g, (m, id: string) => {
+    const open = folds.get(id);
+    return open === undefined ? m : `<details class="j-r" data-j="${id}"${open ? ' open' : ''}>`;
+  });
 }
 
 /* ---------- YAML ---------- */
@@ -125,8 +153,9 @@ const Y_NUM = /^[-+]?(?:\d[\d_]*(?:\.\d*)?(?:[eE][-+]?\d+)?|\.\d+(?:[eE][-+]?\d+
 // A value's tokens: blanks, a comment (only at the start or after a blank: a plain word keeps an inner #), quoted
 // strings (also one left open on its line), an anchor or alias, a tag, flow punctuation, a plain word run.
 const Y_TOK = /(\s+)|(#.*)|("(?:\\.|[^"\\])*"?)|('(?:''|[^'])*'?)|([&*][^\s,[\]{}]+)|(![^\s,[\]{}]*)|([[\]{},])|([^\s,[\]{}#](?:[^\s,[\]{}]|[ \t]+(?=[^\s#,[\]{}]))*)/y;
-// A key: quoted, or a plain one up to the first ": " (or a colon at the end of the line).
-const Y_KEY = /^("(?:\\.|[^"\\])*"|'(?:''|[^'])*'|[^\s#'"[\]{},&*!|>%@`-][^#]*?|-[^\s#][^#]*?)([ \t]*):(?=\s|$)/;
+// A key: quoted, or a plain one up to the first ": " (or a colon at the end of the line). The blanks before its colon
+// are split off in code: a group of them here backtracks over a long blank run with no colon.
+const Y_KEY = /^("(?:\\.|[^"\\])*"|'(?:''|[^'])*'|[^\s#'"[\]{},&*!|>%@`-][^#]*?|-[^\s#][^#]*?):(?=\s|$)/;
 // A block scalar's start (| or >, with its chomping and indent), the lines below it being its text.
 const Y_BLOCK = /^[|>][-+0-9]*\s*(?:#.*)?$/;
 
@@ -170,7 +199,8 @@ export function yamlHtml(text: string): string {
     }
     const key = Y_KEY.exec(rest);
     if (key) {
-      out += `${span('hl-fn', key[1])}${escHtml(key[2])}:`;
+      const name = key[1].replace(/[ \t]+$/, '');
+      out += `${span('hl-fn', name)}${escHtml(key[1].slice(name.length))}:`;
       rest = rest.slice(key[0].length);
     }
     if (Y_BLOCK.test(rest.trim())) block = ind;

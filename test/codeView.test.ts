@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { jsonHtml, yamlHtml } from '../src/shared/codeView';
+import { jsonFolds, jsonHtml, yamlHtml } from '../src/shared/codeView';
 import { parseDiffText } from '../src/shared/diffText';
 import { numberedLines } from '../src/shared/diffView';
 import { escHtml } from '../src/shared/markdown';
@@ -25,7 +25,7 @@ test('codeView: JSON text is escaped, never markup', () => {
 });
 
 test('codeView: a JSON tree folds past three levels or a hundred items, the top never', () => {
-  const opens = (h: string) => [...h.matchAll(/<details class="j-r"( open)?>/g)].map((m) => !!m[1]);
+  const opens = (h: string) => [...h.matchAll(/<details class="j-r" data-j="\d+"( open)?>/g)].map((m) => !!m[1]);
   assert.deepEqual(opens(html(jsonHtml('{"a":{"b":{"c":{"d":1}}}}'))), [true, true, true, false]);
   const many = JSON.stringify({ big: Array.from({ length: 101 }, (_, i) => i) });
   assert.deepEqual(opens(html(jsonHtml(many))), [true, false]);
@@ -39,7 +39,21 @@ test('codeView: invalid JSON says the line and column where it stops', () => {
   assert.deepEqual(jsonHtml('{"a": [1, 2'), { error: { line: 1, col: 12 } });
   assert.deepEqual(jsonHtml(''), { error: { line: 1, col: 1 } });
   assert.ok('error' in jsonHtml('{"a": 01}'));
-  assert.ok('error' in jsonHtml('['.repeat(1000)));
+  // A bad escape is no JSON either.
+  assert.deepEqual(jsonHtml('{"a": "x\\q"}'), { error: { line: 1, col: 10 } });
+  assert.ok('error' in jsonHtml('"\\u12"'));
+  assert.ok('html' in jsonHtml('"\\u00e9 \\n \\" \\\\ \\/"'));
+  // Nesting too deep to draw is still JSON: no line and column.
+  assert.deepEqual(jsonHtml('['.repeat(300) + ']'.repeat(300)), { error: null });
+  // A byte order mark is not the file's text.
+  assert.ok('html' in jsonHtml('\uFEFF{"a": 1}'));
+});
+
+test('codeView: a JSON fold the user changed stays so when drawn again', () => {
+  const h = html(jsonHtml('{"a":{"b":1},"c":{"d":{"e":{"f":1}}}}'));
+  const folds = (m: Map<string, boolean>) => [...jsonFolds(h, m).matchAll(/data-j="(\d+)"( open)?/g)].map((x) => `${x[1]}${x[2] ? '+' : '-'}`);
+  assert.deepEqual(folds(new Map()), ['0+', '1+', '2+', '3+', '4-']);
+  assert.deepEqual(folds(new Map([['1', false], ['4', true]])), ['0+', '1-', '2+', '3+', '4+']);
 });
 
 test('codeView: JSON Lines is one value per line, blank lines skipped, a bad line named', () => {
@@ -68,6 +82,11 @@ test('codeView: a YAML block scalar is text, a list item keeps its key, a tag is
   assert.match(h, /<span class="hl-fn">next<\/span>: <span class="hl-kw">!!python\/object<\/span>/);
   assert.match(h, /- <span class="hl-fn">key<\/span>: <span class="hl-str">&#39;v&#39;<\/span>$/);
   assert.doesNotMatch(yamlHtml('a: <script>x</script>'), /<script/);
+  assert.match(yamlHtml('key  : v'), /<span class="hl-fn">key<\/span> {2}:/);
+  // A long blank run with no colon is drawn at once, not backtracked over.
+  const t0 = Date.now();
+  yamlHtml(`a${' '.repeat(200_000)}b`);
+  assert.ok(Date.now() - t0 < 1000);
 });
 
 test('codeView: a .diff file\'s lines are headers, hunks, added, removed and context', () => {

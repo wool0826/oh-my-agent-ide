@@ -5,11 +5,13 @@
      `12345678901234567890`), and it would drop a repeated key.
    - The parser also gives the exact line and column where a file stops being JSON. A file that is not JSON is shown as
      plain text, with that line and column in the notice.
-   - Native `<details>` folds with no script and no state of the viewer's own. The panel patch keeps a fold the user
-     opened, because the draw never changes the `open` attribute it set first (follows T-0395).
+   - Native `<details>` folds with no script.
+   - The panel patch puts a drawn `open` back on the next draw after a click (follows T-0395). So the viewer keeps each
+     fold the user changed, keyed by the node's `data-j` number, and draws it that way again.
+   - Bad escapes (`\x`, a short `\u`) are errors too. A byte order mark at the start is skipped.
    - The top value is always open. Values from the fourth level down, and any object or array of more than 100 items,
      start folded.
-   - Nesting deeper than 200 is shown as text, because the parser recurses.
+   - Nesting deeper than 200 is shown as text with no error notice, because the parser recurses.
    - A search that finds a match inside a folded value opens that value.
    - Rejected: pretty-printing the parsed value, which changes numbers, and a JSON library.
 2. **YAML is coloured line by line and never parsed.**
@@ -38,6 +40,7 @@
      its start.
    - A character that the cut splits in two is dropped.
    - A cut JSON file shows as text with only the size notice, because its end being missing is not an error in the file.
+   - A cut `.jsonl` file still draws its values, all but the last line, which the cut split.
 5. **The new kinds take the existing `hl-*` syntax classes and tokens.** No token was added.
    - Keys use the function colour.
    - `true`/`false`/`null`, anchors, aliases, tags and `---` use the keyword colour.
