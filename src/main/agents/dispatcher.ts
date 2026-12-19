@@ -1,6 +1,6 @@
-import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
+import { createSdkMcpServer } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { cleanPermit, OLLAMA_PERMITS, type OllamaPermit } from '../../shared/ollamaPermit';
+import { cleanPermit } from '../../shared/ollamaPermit';
 import { AgentSession, type SessionEvents } from './session';
 import { ARTIFACT_TOOLS, connectorAllowedTools, connectorPrompt } from './connectors';
 import { CodexSession } from './codexSession';
@@ -8,35 +8,24 @@ import { codexToolsFrom, type SdkToolDef } from './codexTools';
 import { codexClient } from '../codex/client';
 import { cachedModels } from '../models';
 import { plansFirst, providerOf } from '../../shared/models';
-import { applyPreset, comparePicks, presetNote } from '../../shared/preset';
-import { NOTES_KEPT_DAYS, cleanArea, cleanNotes, cleanTopic, dayDigest, dayKey, dayStep } from '../../shared/today';
-import { editNote, editSummary, editText } from '../../shared/summaryEdit';
-import { TOP_DEFAULT, TOP_MAX, USAGE_GROUPS, USAGE_PERIODS, usageReport } from '../../shared/usageReport';
-import { dayNotes } from '../today';
+import { applyPreset, presetNote } from '../../shared/preset';
+import { cleanArea, cleanTopic } from '../../shared/today';
 import { cleanScope, scopeLine, scopeNote, type OpenScreen, type TaskScope } from '../../shared/requestScope';
 import { workers, modelLabel } from './workers';
 import { accounts } from '../accounts';
 import { store } from '../store';
-import { automations } from '../automations';
 import { bots } from '../bots';
 import { botWatch } from '../botWatch';
-import { botNotifies, botRunHeld, botTaskModel, findBot, taskBot, type TaskBot } from '../../shared/bots';
+import { botNotifies, botRunHeld, botTaskModel, taskBot, type TaskBot } from '../../shared/bots';
 import { lastBuilder, withBuilderRules } from '../../shared/botBuild';
-import { autoLimits, awayCardNote, awayNote } from '../../shared/awayMode';
-import { pollAutomationEvents } from '../prmonitor';
-import { PER_DAY_DEFAULT, isEventKind } from '../../shared/automations';
+import { autoLimits, awayNote } from '../../shared/awayMode';
 import { autoSleep } from '../sleep';
-import { SLEEP_SECONDS } from '../../shared/autoSleep';
 import { busyWith, currentTask } from '../../shared/currentTask';
-import { COMPARE_NOTE, compareModels } from '../../shared/compare';
 import { answerInChat, createDecision, editDecision, withdraw } from '../decisions';
 import { answeredNote, cardForReply, chatWords, openCardsNote } from '../../shared/chatAnswer';
-import { forgetEntry, saveEntry, searchMemory, memoryDigest } from '../memory';
-import { forgotReply, memoryUpdatedNote, savedReply } from '../../shared/memoryEdit';
-import { HISTORY_TOOL, searchHistory } from '../history';
-import { HISTORY_MAX } from '../../shared/historySearch';
-import { memoryDirFor, searchClaudeMemory, userRulesSection } from '../claudeContext';
-import { registerRepo } from '../repos';
+import { memoryDigest } from '../memory';
+import { memoryUpdatedNote } from '../../shared/memoryEdit';
+import { userRulesSection } from '../claudeContext';
 import { revertFacts } from '../revert';
 import { revertPrompt, revertRefusal, revertTitle } from '../../shared/revert';
 import { paths } from '../paths';
@@ -45,34 +34,24 @@ import { attachmentBlock, registerAttachments } from '../attachments';
 import { notifyPhone, tellRemote } from '../remote/bridge';
 import { DEADLINE_MAX_MIN, DEADLINE_MIN_MIN, RECOMMENDED, deadlineClock, deadlineFrom, deadlineOption, defaultAnswer, type DeadlineAsk } from '../../shared/decisionDeadline';
 import { cardRefusal, closeRefusal, editedCard, findScript, keepNotes, noteKey, noteMessage, noteText, notifyVerdict, type CardEdit, type SentNote } from '../../shared/boardAsks';
-import { FORWARD_OPEN, remoteRefusal } from '../../shared/remoteChat';
+import { FORWARD_OPEN } from '../../shared/remoteChat';
 import { limitResetText, t, langName } from '../i18n';
-import { nowIso, oneLine, today, uid } from '../util';
-import { EFFORTS, type AutoTrigger, type BotWait, type Decision, type Effort, type MessagePreset, type Task, type Worker } from '../../shared/types';
+import { nowIso, oneLine, today } from '../util';
+import { type BotWait, type Decision, type Effort, type MessagePreset, type Task, type Worker } from '../../shared/types';
 import { artifactCommentLine } from '../../shared/artifactComment';
-import { hasSpend, spendUnsure } from '../../shared/spend';
+import { hasSpend } from '../../shared/spend';
 import { clampBudget } from '../../shared/budget';
 import { threadTarget, turnReplyTo } from '../../shared/thread';
 import { sharedMemoDigest } from '../../shared/memos';
-import { describeCancel, isQueued, startHeldRefusal } from '../../shared/queue';
-import { describeAmend } from '../../shared/amend';
+import { isQueued } from '../../shared/queue';
 import { firstMarks } from '../../shared/retro';
-import { queueOrder, slotsUsed, waitsForSlot } from '../../shared/slots';
-import { chainRefusal, chainStepArgs, chainText, lineText, MAX_CHAIN, outOfLine, reorderMove } from '../../shared/queueTools';
-import { localStamp, parseStartAt, scheduleRefusal } from '../../shared/schedule';
-import { scheduledText } from './workers/schedule';
+import { slotsUsed, waitsForSlot } from '../../shared/slots';
+import { localStamp } from '../../shared/schedule';
 import { findOverlaps, overlapNote, promptPaths } from '../../shared/overlap';
-import { buildStatusText } from '../../shared/buildStatus';
-import { appBuildStatus } from '../buildStatus';
 import { refreshSelfUpdate, selfUpdate } from '../update';
-import { updateAppAsk, updateHow } from '../../shared/updateApp';
+import { updateAppAsk } from '../../shared/updateApp';
 import { applyBlockers } from '../../shared/update';
-import { captureAppScreen } from '../appScreen';
-import { forecastOverlaps, forecastQuery, forecastText, repoRelative } from '../../shared/overlapForecast';
-import { BOARD_FILTERS, PAGE_MAX, PAGE_SIZE, SIMILAR_MAX, type Reached, broadcastTargets, broadcastText, deliveryOf, filterTasks, messageBlock, similarTasks, similarText, taskPage } from '../../shared/taskBoard';
 import { resultView, taskMark, taskReport } from '../../shared/taskReport';
-import { repoStatus } from '../repoStatus';
-import { cleanLocalBranches } from '../localBranches';
 import { FakeSession } from './fakeSession';
 import { withoutFakeScript } from '../../shared/fakeScript';
 import { fakeMode } from '../fake';
@@ -80,32 +59,39 @@ import { kTokens } from '../../shared/context';
 import { DISPATCHER_COMPACT } from '../../shared/compactInstructions';
 import { recapChat } from '../../shared/recap';
 import { dispatcherReason } from '../../shared/askWhy';
-import { BRIEF_MAX, dispatcherBrief } from '../../shared/brief';
-import { rankOptions, recommendedOf } from '../../shared/recommend';
+import { dispatcherBrief } from '../../shared/brief';
+import { rankOptions } from '../../shared/recommend';
 import { decisionRefs, toRef } from '../../shared/decisionRefs';
-import { KEY_MAX, makeParts, PARTS_MAX, type PartAsk } from '../../shared/decisionParts';
+import { makeParts, type PartAsk } from '../../shared/decisionParts';
 import { AutoRuns, afterTurn, botRunStarts, botWaitOf, nextBotRun, otherWaits, type AutoRun, type RunDone, type TurnState } from '../../shared/autoRuns';
 import { log } from '../log';
 import { describePick, lateBind, newWorkLine, pickWorker, rerunWorker } from '../../shared/routing';
-import { accountListText, knownModel, pinAccount } from '../../shared/accountPin';
+import { knownModel, pinAccount } from '../../shared/accountPin';
 import { stepView } from '../../shared/steps';
 import { statusWord } from '../../shared/workerState';
 import { isNoopReply } from '../../shared/noopReply';
-import { cleanRepoSkills, rememberPicks, repoSkillsLine, taskSkills, userPicks } from '../../shared/skills';
+import { cleanRepoSkills, rememberPicks, taskSkills, userPicks } from '../../shared/skills';
 import { listSkills, repoSkills, skillKnown } from '../skills';
-import { policies, waiveCi, unwaiveCi } from '../ciGate';
-import { runMergeQueue } from '../prmonitor';
+import { policies } from '../ciGate';
 import { dispatcherPolicyNote } from '../../shared/mergePolicy';
-import { buildFrom, mockupNote, mockupTaskOf } from '../../shared/mockupPick';
+import { mockupNote, mockupTaskOf } from '../../shared/mockupPick';
+import { reposTools } from './board/repos';
+import { workersTools } from './board/workers';
+import { tasksTools } from './board/tasks';
+import { queueTools } from './board/queue';
+import { decisionsTools } from './board/decisions';
+import { memoryTools } from './board/memory';
+import { appTools } from './board/app';
+import { BOARD_ORDER } from './board/order';
 
-const ok = (text: string) => ({ content: [{ type: 'text' as const, text }] });
-const fail = (text: string) => ({ content: [{ type: 'text' as const, text }], isError: true });
+export const ok = (text: string) => ({ content: [{ type: 'text' as const, text }] });
+export const fail = (text: string) => ({ content: [{ type: 'text' as const, text }], isError: true });
 
 /** Spend is shown and recorded only; nothing is held back because of it. */
-const SPEND_NOTE = 'API-equivalent estimate at list prices, summed over every turn including subagents. The accounts are subscriptions, so this is not what is billed. Use it to compare tasks, not to hold work back.';
-const UNSURE_NOTE = 'Counted before T-0495 fixed resumed sessions: it may hold the usage of the whole session, not only this task.';
+export const SPEND_NOTE = 'API-equivalent estimate at list prices, summed over every turn including subagents. The accounts are subscriptions, so this is not what is billed. Use it to compare tasks, not to hold work back.';
+export const UNSURE_NOTE = 'Counted before T-0495 fixed resumed sessions: it may hold the usage of the whole session, not only this task.';
 
-function repoLine(r: { name: string; description: string; defaultBranch: string; url: string; local?: boolean }) {
+export function repoLine(r: { name: string; description: string; defaultBranch: string; url: string; local?: boolean }) {
   // A local-only repository's tasks end on a branch, not in a PR.
   return `- ${r.name}: ${r.description || '(no description)'} [default branch ${r.defaultBranch}${r.local ? '; local only: no remote, so tasks end with a branch to merge, not a PR' : ''}] ${r.url}`;
 }
@@ -128,14 +114,14 @@ const SHELL_NOTE = '[Shell result] The user ran the command in the [Shell run] a
 const AUTO_NOTE = '[Automatic turn] No message from the user: the Worker updates above started this turn. Judge them, tell the user only what they should know, and act only where needed. If there is nothing to say or do, reply with exactly NOOP.';
 
 /** Local time of something a Worker said, for the Dispatcher: HH:MM, with the date when it was not today. */
-function clock(iso: string) {
+export function clock(iso: string) {
   const d = new Date(iso);
   const p = (n: number) => String(n).padStart(2, '0');
   const time = `${p(d.getHours())}:${p(d.getMinutes())}`;
   return d.toDateString() === new Date().toDateString() ? time : `${p(d.getMonth() + 1)}-${p(d.getDate())} ${time}`;
 }
 
-function workerLine(id: string) {
+export function workerLine(id: string) {
   const w = store.worker(id)!;
   const tasks = w.taskIds.map((x) => store.task(x)).filter(Boolean) as Task[];
   const last = tasks[tasks.length - 1];
@@ -213,7 +199,7 @@ export function accountsOffLines(list: { label: string; paused: boolean; pausedU
 }
 
 /** Tasks waiting to start with no Worker yet (T-0146), after the Workers in list_workers; empty when there are none. */
-function unassignedLines() {
+export function unassignedLines() {
   const xs = store.data.tasks.filter((x) => isQueued(x) && !x.workerId);
   if (!xs.length) return '';
   const off = accounts.allPaused();
@@ -222,7 +208,7 @@ function unassignedLines() {
 }
 
 /** Why a task pinned to an account (T-0334) waits, for the Dispatcher: that account, never another. */
-function pinWaitNote(task: Task) {
+export function pinWaitNote(task: Task) {
   const w = accounts.pinWait(task.account!, task.model ?? null);
   const name = accounts.labelOf(task.account!);
   if (!w || w.kind === 'gone') return '';
@@ -241,7 +227,7 @@ function tellRuns(done: RunDone[]) {
   for (const d of done) if (!d.ask && botNotifies(d.bot, bots.list())) tellRemote({ type: 'auto', ...d });
 }
 
-function heldNote(how: 'slot' | 'limit' | 'paused', w: Worker) {
+export function heldNote(how: 'slot' | 'limit' | 'paused', w: Worker) {
   const cur = workers.currentTask(w);
   if (how === 'paused') return `Held: ${cur?.id ?? 'its task'} is paused, and the message goes out when it is resumed (resume_task).`;
   return how === 'slot'
@@ -435,7 +421,7 @@ export async function revertTask(id: string, reason: string, from: 'dispatcher' 
 }
 
 /** Call off one attempt of a comparison whose other attempt could not start. Says what happened to it. */
-async function undoAttempt(task: Task): Promise<string> {
+export async function undoAttempt(task: Task): Promise<string> {
   if (isQueued(task)) {
     try { await workers.cancelTask(task.id, 'dispatcher'); return `${task.id} was cancelled.`; } catch { /* it started meanwhile */ }
   }
@@ -444,17 +430,17 @@ async function undoAttempt(task: Task): Promise<string> {
 }
 
 /** request_decision's and update_decision's deadline (T-0513, shared/decisionDeadline.ts). */
-const deadlineFields = {
+export const deadlineFields = {
   deadline_minutes: z.number().optional().describe(`Settle the card by itself after this many minutes (${DEADLINE_MIN_MIN} to ${DEADLINE_MAX_MIN}) when the user has not answered: it takes default_option and you get a "[Decision answer]" marked "auto: deadline". Only with needs_user false; never for what only the user may decide.`),
   deadline_at: z.string().optional().describe('The same as an ISO 8601 date and time instead of minutes (one of the two).'),
   default_option: z.string().optional().describe(`What it settles with at the deadline: "${RECOMMENDED}" (the default) or an option exactly as written. A card with several questions settles with its recommendations only.`),
 };
 
 /** A card that cannot be posted as asked; the tool says why. */
-class CardError extends Error {}
+export class CardError extends Error {}
 
 /** What request_decision and update_decision say of the card's deadline. */
-function deadlineSaid(d: Decision): string {
+export function deadlineSaid(d: Decision): string {
   if (!d.deadline || d.deadline.hit || d.status !== 'pending') return '';
   const opt = deadlineOption(d);
   return ` With no answer by ${deadlineClock(d.deadline.at, Date.now())} (${d.deadline.at}) it settles with ${opt ? `"${opt}"` : 'its recommendations'}.`;
@@ -472,751 +458,12 @@ function boardServer(d: Dispatcher) {
   });
 }
 
-/** The Dispatcher's tools, the same list whether it runs on Claude Code (an MCP server) or on Codex (dynamic tools). */
+/** The Dispatcher's tools, the same list whether it runs on Claude Code (an MCP server) or on Codex (dynamic tools).
+ * Each group is a module under ./board/; they are listed in BOARD_ORDER (T-0523). */
 export function boardTools(d: Dispatcher) {
-  /** create_task's fields; schedule_task takes them for a new task, create_chain most of them per task (T-0484). */
-  const taskFields = {
-    title: z.string().describe('Short task name'),
-    prompt: z.string().describe('Instructions for the Worker: background, desired result, definition of done. Include any attached file paths.'),
-    scope: z.object({
-      target: z.string().describe('What the request is about, as specific as you can: the screen element, feature or task (e.g. "the resource chip in the top bar")'),
-      change: z.string().optional().describe('What changes'),
-      keep: z.string().optional().describe('What stays as it is (e.g. "other screens; no element added or removed")'),
-    }).optional().describe('Pin it for every task made from a user request: the chat shows it as one line before the handout and the Worker reads it first. Go ahead without asking.'),
-    kind: z.enum(['code', 'other']).describe('code: change a repository and open a PR. other: research, documents, reports, UI mock-ups. A code task that adds a screen or changes a screen\'s structure comes only after a mock-up task (other) and the user\'s pick in the decision inbox, made with mockup_task_id, which adds the chosen option and its link to its prompt; small fixes (wording, spacing, colours, a bug) go straight to code.'),
-    repo: z.string().optional().describe('Repository name for code tasks'),
-    topic: z.string().optional().describe('The feature or area it belongs to, in 1 to 3 words (e.g. "Today view", "CI removal"): the Today view groups the tasks of a day by it. Give one to every task. Reuse the exact label of earlier tasks on the same feature (list_workers shows it in brackets after their titles); a mock-up and the code task built from it share one. Follow-ups, reruns and tasks chained with after_task_id keep the label of their task when you leave it out.'),
-    area: z.string().optional().describe('The part of the product it changes, in 1 to 3 words (a screen, panel or subsystem, e.g. "Today view", "Merge queue"), when you know it: the Today view tags the task with it. Reuse the exact name earlier tasks of the repository used. Left out, the Today summary names it.'),
-    worker_id: z.string().optional(),
-    new_worker: z.boolean().optional().describe('Always start a new Worker, even if an idle one knows the code. Only when the user asks for a fresh Worker.'),
-    model: z.enum(['opus', 'fable']).optional().describe('Default opus. fable only for deep design work'),
-    model_id: z.string().optional().describe('An exact model id from list_accounts (e.g. claude-opus-5-5, or an Ollama model such as qwen3-coder:30b), when the user names a model or version ("opus 5.5", "qwen on Ollama"). Wins over model.'),
-    account: z.string().optional().describe('Only when the user names an account: its label from list_accounts (case does not matter). The task then runs only on that account: an idle Worker is reused only if its session is on it, else a new Worker starts there; while that account is off or at its limit the task waits in the queue for it and never moves to another account. An unknown account or one whose provider cannot run the model fails the call.'),
-    permission: z.enum(OLLAMA_PERMITS as [OllamaPermit, ...OllamaPermit[]]).optional().describe('Only for a task on an Ollama model or account, when the user asks for it: what its Worker runs without a permission card. ask: every shell or other call Claude Code asks about raises a card. safe: reads, and shell lines that only read or run the project tests, lint or build, go ahead; the rest asks. all: everything goes ahead without asking (no safety net; only when the user says so). Omitted: the setting of the account (list_accounts). Ignored on Claude and ChatGPT accounts.'),
-    after_task_id: z.string().optional().describe('Start only after this task\'s PR is merged (e.g. a follow-up that needs the merged change)'),
-    mockup_task_id: z.string().optional().describe('For a code task built from a mock-up: the mock-up task\'s id. The app adds the mock-up and the option the user picked on its decision card (with that option\'s link) to the prompt, takes the mock-up\'s repo, topic, area and scope when you leave them out, and links the two tasks. Fails while that card is still open.'),
-    hold: z.boolean().optional().describe('Queue it held: it takes no Worker or slot and nothing starts it until the user starts it from the queue or tells you to (start_task). Only when the user says to queue it for later, on their go ("queue it, I\'ll say when", "don\'t start yet"). With after_task_id it starts once both happened: released and that PR merged. Not with worker_id or new_worker.'),
-    effort: z.enum(EFFORTS as [Effort, ...Effort[]]).optional().describe('Reasoning effort for this task. Omit for the default. medium for mechanical work (resolving conflicts, renames, small or CI fixes), low for trivial edits or lookups, xhigh or max for hard debugging, tricky concurrency, or design.'),
-    plan_first: z.boolean().optional().describe('The Worker investigates read-only and proposes a plan; the user approves it in the decision inbox before any change, and the same Worker then carries it out. Use when the user asks to see a plan first, or the change is large, risky, or ambiguous. Write the prompt for the whole job, not "plan only".'),
-    budget_usd: z.number().positive().optional().describe('Spend budget for this task in USD (API-equivalent estimate), only when the user names one; omit for the default from settings. Passing it marks the task and tells the user once; the task keeps going.'),
-    skills: z.array(z.string()).optional().describe('Skills the Worker must use, by name without "/". Always pass every skill the user picked ("[Skills the user picked: ...]"). You may add a skill list_repos names for that repository when it clearly fits the task; the user sees which ones you added. The repository\'s "always added" skills are added by the app.'),
-    bot: z.string().optional().describe('In a "[Bot: name]" turn, the bot\'s name; left out, the task is the turn\'s bot\'s. Ignored in other turns.'),
-    role: z.enum(['bot-builder']).optional().describe('bot-builder: the user wants a bot that checks or fetches something by itself on a timer (a script), or wants such a bot\'s script changed. Use kind other, the bot\'s repository as repo, and the user\'s request as the prompt; the Worker gets the builder\'s rules and tools and proposes the bot for the user\'s approval.'),
-  };
-  /** create_task's hand-out, shared by schedule_task and create_chain: the task, its Worker if it has one, and the text for the Dispatcher. Throws why it could not. */
-  const handOut = async (a: z.infer<z.ZodObject<typeof taskFields>> & { start_at?: string }) => {
-    const owner = d.taskBot(a.bot);
-    if ('error' in owner) throw new Error(owner.error);
-    // The skill chips the user sent the message with (shared/preset.ts) go to the task with the Dispatcher's;
-    // a skill the user picked earlier counts as theirs when the Dispatcher passes it on in a later turn.
-    const given = applyPreset(a, d.preset);
-    // A code task built from a mock-up (T-0520): the pick on its card goes into the prompt, and the two tasks link.
-    const mockId = a.mockup_task_id ? mockupTaskOf(a.mockup_task_id, [], store.data.tasks) : null;
-    if (a.mockup_task_id && !mockId) throw new Error(`No such task: ${a.mockup_task_id}`);
-    const mock = mockId ? store.task(mockId) ?? null : null;
-    const args = mock ? buildFrom(given, mock, store.data.decisions) : given;
-    if ('error' in args) throw new Error(args.error);
-    const { task, worker: w, reused } = await createTask({ ...args, picked_skills: userPicks(args.picked_skills, a.skills, d.userSkills), bot_id: owner.bot, ...(mock ? { mockup_of: mock.id } : {}) }, (x) => d.sayScope(x.scope ?? null));
-    d.acted();
-    store.handout(assignedEvent(task, w, !!a.worker_id || !!reused), task.id);
-    const wait = task.held && task.startAt ? ` ${scheduledText(task)}`
-      : task.held
-      ? ` It is held: nothing starts it until the user starts it from the queue or tells you to (start_task)${task.status === 'blocked' ? `, and ${task.afterTaskId}'s PR is merged` : ''}.`
-      : waitsForSlot(task)
-      ? ` All ${loadSettings().maxWorkers} Worker slots are in use; it waits in the queue and starts by itself when one frees up.`
-      : task.status === 'queued' && task.account ? pinWaitNote(task)
-      : task.status === 'queued' ? (accounts.wait(providerOf(task.model ?? loadSettings().workerModel, cachedModels().models))?.kind === 'off' || accounts.allPaused()
-        ? ' Every account is switched off in Settings; it waits in the queue and starts when the user switches one on.'
-        : ' Every account is held by a usage limit or switched off; it starts when the first one can take it.')
-      : task.status === 'blocked' ? ` It starts when ${task.afterTaskId}'s PR is merged.` : '';
-    const on = task.account ? ` It runs only on ${accounts.labelOf(task.account)}.` : '';
-    const perm = task.ollamaPermit ? ` On an Ollama account it runs with permission ${task.ollamaPermit}.` : '';
-    const dropped = a.effort && !task.effort ? ` Effort ${a.effort} was not applied: the user fixed effort in Settings (${loadSettings().workerEffort}).` : '';
-    const from = mock ? ` Built from mock-up ${mock.id}: the pick is in its prompt and the two tasks link to each other.` : '';
-    const notes = `${from}${on}${perm}${wait}${dropped}${overlapNote(task, task.overlaps ?? [], store.data.tasks)}`;
-    if (!w) return { task, worker: null, text: `${task.id} is queued with no Worker yet: one is picked when it can start${task.afterTaskId ? ` (the Worker of ${task.afterTaskId} if it is free then)` : ''}, and you are told which.${notes}` };
-    const how = reused ? ` Reused ${w.id}: ${reused}.` : a.worker_id ? '' : ` ${w.id} is a new Worker: no idle Worker${task.repo ? ` on ${task.repo}` : ''}${task.account ? ` and on ${accounts.labelOf(task.account)}` : ''} fit (busy, compacting, or none yet).`;
-    return { task, worker: w, text: `${task.id} assigned to ${w.id}.${how}${notes}` };
-  };
-  return [
-      tool('list_repos', 'List registered repositories and their descriptions.', {}, async () => {
-        const rs = store.data.repos;
-        // With each repository's skills, so a fitting one can go in create_task's skills (decision 357).
-        return ok(rs.length ? rs.map((r) => repoLine(r) + repoSkillsLine(repoSkills(r.name), r.skills)).join('\n') : 'No repositories are registered.');
-      }),
-      tool('register_repo', 'Clone and register a repository. url is a git URL, "org/name" (company GitHub), or an existing local folder (a git repository with at least one commit; one with no remote is registered as local only).', {
-        url: z.string(),
-        name: z.string().optional().describe('Short name. Derived from the URL if omitted.'),
-        description: z.string().optional().describe('What the repository is responsible for. Used to route tasks.'),
-      }, async (a) => {
-        const no = remoteRefusal('register_repo', d.remoteTurn);
-        if (no) return fail(no);
-        try {
-          store.event(t('ev.cloning', { name: a.name ?? a.url }), { k: 'cloning', title: a.name ?? a.url });
-          const r = await registerRepo(a);
-          store.event(t(r.local ? 'ev.registeredLocal' : 'ev.registered', { name: r.name, path: r.path }), { k: 'registered', title: r.name, alt: !!r.local });
-          return ok(`Registered: ${repoLine(r)}\nPath: ${r.path}`);
-        } catch (e) {
-          return fail(`Registration failed: ${(e as Error).message}`);
-        }
-      }),
-      tool('list_workers', 'List Workers, their status and past tasks. Check for a Worker with relevant context before assigning new work.', {
-        include_archived: z.boolean().optional(),
-      }, async (a) => {
-        const ws = store.data.workers.filter((w) => a.include_archived || w.status !== 'archived');
-        const list = ws.length ? ws.map((w) => workerLine(w.id)).join('\n') : 'No Workers.';
-        return ok(`${list}${unassignedLines()}${accountsOffLines(accounts.views())}`);
-      }),
-      tool('list_tasks', 'List tasks one line each (id, state, title, Worker, repository, topic, PR, when merged or finished), newest first, a page at a time. Filters combine; open is every task not done, failed or cancelled.', {
-        status: z.array(z.enum(BOARD_FILTERS)).optional().describe('Any of these states'),
-        repo: z.string().optional(),
-        topic: z.string().optional(),
-        worker_id: z.string().optional(),
-        date: z.enum(['created', 'finished']).optional().describe('Which date from and to bound. Default created'),
-        from: z.string().optional().describe('YYYY-MM-DD or an ISO time'),
-        to: z.string().optional().describe('YYYY-MM-DD (the whole day) or an ISO time'),
-        query: z.string().optional().describe('Words that must all be in the title'),
-        page: z.number().int().min(1).optional(),
-        page_size: z.number().int().min(1).max(PAGE_MAX).optional().describe(`Default ${PAGE_SIZE}`),
-      }, async (a) => {
-        try {
-          const xs = filterTasks(store.data.tasks, { status: a.status, repo: a.repo, topic: a.topic, worker: a.worker_id, date: a.date, from: a.from, to: a.to, query: a.query });
-          return ok(taskPage(xs, a.page ?? 1, a.page_size ?? PAGE_SIZE, clock));
-        } catch (e) {
-          return fail((e as Error).message);
-        }
-      }),
-      tool('usage_report', 'What tasks cost over a period, read only (an API-equivalent estimate): the total and tokens, grouped by topic, repo, worker, model or account, the costliest tasks, and the task and daily budgets passed. A task counts with its whole spend in each period it ran in; today also has the exact day meter. The Dispatcher\'s own spend is listed by month, apart.', {
-        period: z.enum(USAGE_PERIODS).optional().describe('today (default) or week (from Monday)'),
-        from: z.string().optional().describe('Instead of period: YYYY-MM-DD or an ISO time'),
-        to: z.string().optional().describe('YYYY-MM-DD (the whole day) or an ISO time. Default now'),
-        group: z.enum(USAGE_GROUPS).optional().describe('Default repo'),
-        top: z.number().int().min(1).max(TOP_MAX).optional().describe(`How many of the costliest tasks to list. Default ${TOP_DEFAULT}`),
-      }, async (a) => {
-        const s = loadSettings();
-        try {
-          return ok(usageReport(store.data.tasks, a, {
-            now: new Date(),
-            worker: (id) => store.worker(id) ?? undefined,
-            accountLabel: (id) => accounts.labelOf(id),
-            modelLabel,
-            taskBudgetUsd: s.taskBudgetUsd,
-            dayBudgetUsd: s.dayBudgetUsd,
-            spendDay: store.data.spendDay,
-            dispatcher: store.data.dispatcher.spend,
-          }));
-        } catch (e) {
-          return fail((e as Error).message);
-        }
-      }),
-      tool('list_accounts', 'List the accounts (label, provider, on or off, usage limit, usage, the Workers on each; for an Ollama server its models and its permission setting instead of usage) and the model ids, for create_task\'s account, model_id and permission.', {}, async () => {
-        const s = loadSettings();
-        return ok(accountListText({
-          accounts: accounts.views(), workers: store.data.workers, models: cachedModels().models,
-          defaults: { worker: s.workerModel, design: s.designModel }, time: (ms) => clock(new Date(ms).toISOString()),
-        }));
-      }),
-      tool('create_task', 'Create a task and hand it to a Worker. Without worker_id it goes to the idle Worker that best knows the code (same repository, related past tasks, then the smaller context, same model), and a new Worker is created only when none fits; the result says which. With worker_id that Worker continues with its context; a Worker that still has an open task (running, waiting for an answer, or queued) takes a new task only with after_task_id on that task (or on one already chained after it), otherwise the call fails. A task that cannot start yet (after_task_id, no free Worker slot, a usage limit) waits with no Worker unless worker_id is given; its Worker is picked when it starts (with after_task_id, the Worker of that task first if it is idle and fits), and you are told which. With after_task_id the task waits until that task\'s PR is merged, then starts automatically; if that task finishes without a PR it starts then, and if it fails or its PR is closed unmerged the waiting task is cancelled and you are told.', taskFields, async (a) => {
-        try {
-          return ok((await handOut(a)).text);
-        } catch (e) {
-          return fail(`Could not create the task: ${(e as Error).message}`);
-        }
-      }),
-      tool('send_to_worker', 'Send further instructions to a running or idle Worker. It is also how you answer what a Worker asked you for. To get an answer from a Worker, use ask_worker instead. Instructions to a Worker whose last code task is over (PR merged or closed, or done with no PR) do not reopen it: if they bring new commits, the app opens a follow-up task linked to it, titled `title`. A PR still open is fixed in place.', {
-        worker_id: z.string(),
-        message: z.string(),
-        title: z.string().optional().describe('Short title for the follow-up task new commits would open; default: the first line of message'),
-      }, async (a) => {
-        try {
-          const w = store.worker(a.worker_id);
-          const no = w && d.mayWrite(w.id);
-          if (no) return fail(no);
-          const how = await workers.send(a.worker_id, 'dispatcher', a.message, false, a.title ?? null);
-          d.wrote(a.worker_id);
-          return ok(how === 'sent' ? 'Sent.' : heldNote(how, w!));
-        } catch (e) {
-          return fail((e as Error).message);
-        }
-      }),
-      tool('broadcast_instruction', 'Give one instruction to many tasks in one call, each the way its state takes it: running or waiting, a message to its Worker (as send_to_worker); paused, a message that goes with the resume; queued, blocked or held, added to its prompt (as update_task append), so a task with no Worker yet gets it too. Default: every open task but those whose PR only waits to merge (pr_open: name it in status or task_ids). The result lists each task and how it was reached.', {
-        message: z.string().describe('The instruction, complete on its own'),
-        status: z.array(z.enum(BOARD_FILTERS)).optional().describe('Only tasks in these states'),
-        repo: z.string().optional(),
-        topic: z.string().optional(),
-        task_ids: z.array(z.string()).optional().describe('Only these tasks (any state, unless status is given too)'),
-      }, async (a) => {
-        const { targets, unknown, filtered } = broadcastTargets(store.data.tasks, { status: a.status, repo: a.repo, topic: a.topic, task_ids: a.task_ids });
-        const out: Reached[] = [];
-        // A message reaches a Worker once, for the task it is on.
-        const toWorker = async (task: Task): Promise<Reached> => {
-          const base = { id: task.id, title: task.title, worker: task.workerId };
-          const w = task.workerId ? store.worker(task.workerId) : null;
-          const block = messageBlock(task, w ? workers.currentTask(w)?.id : null, !!w?.request);
-          if (!w || block) return { ...base, how: 'failed', why: block ?? 'no Worker yet' };
-          const no = d.mayWrite(w.id);
-          if (no) return { ...base, how: 'failed', why: no };
-          const how = await workers.send(w.id, 'dispatcher', a.message, false, null);
-          d.wrote(w.id);
-          return how === 'sent' ? { ...base, how: 'message' } : how === 'paused' ? { ...base, how: 'onResume' } : { ...base, how: 'message', why: heldNote(how, w) };
-        };
-        for (const task of targets) {
-          const way = deliveryOf(task);
-          try {
-            if (way === 'finished') out.push({ id: task.id, title: task.title, how: 'finished' });
-            else if (way !== 'prompt') out.push(await toWorker(task));
-            else {
-              try {
-                const { changed } = workers.amendTask(task.id, { append: a.message }, 'dispatcher');
-                if (changed.length) d.acted();
-                out.push({ id: task.id, title: task.title, how: 'prompt' });
-              } catch (e) {
-                // Queued again after it started (a usage limit): its Worker holds the message until it goes on.
-                const r = task.workerId && /already started/.test((e as Error).message) ? await toWorker(task) : null;
-                out.push(r && r.how !== 'failed' ? r : { id: task.id, title: task.title, how: 'failed', why: [(e as Error).message, r?.why].filter(Boolean).join('; ') });
-              }
-            }
-          } catch (e) {
-            out.push({ id: task.id, title: task.title, how: 'failed', why: (e as Error).message });
-          }
-        }
-        return ok(broadcastText(out, unknown, filtered));
-      }),
-      tool('ask_worker', 'Ask a Worker a question: what it found, where it stands, why it chose something. It answers from its own context without stopping its work, and no task is opened or reopened for it. The answer is not in this tool\'s result: it arrives by itself in a "[Worker updates]" message, which starts a turn of yours. Check read_worker first; what the Worker already said needs no question.', {
-        worker_id: z.string(),
-        question: z.string().describe('Complete on its own: say what you need back and why.'),
-      }, async (a) => {
-        try {
-          const w = store.worker(a.worker_id);
-          const no = w && d.mayWrite(w.id);
-          if (no) return fail(no);
-          const how = await workers.ask(a.worker_id, a.question);
-          d.wrote(a.worker_id);
-          const later = 'The answer arrives by itself in a "[Worker updates]" message. Tell the user in one line that you asked, and end your turn; do not ask again or check for it.';
-          if (how !== 'sent') return ok(`${heldNote(how, w!)} ${later}`);
-          return ok(w!.status === 'waiting'
-            ? `Asked. ${w!.id} is waiting for the user to decide something, so it reads the question after that. ${later}`
-            : `Asked. ${later}`);
-        } catch (e) {
-          return fail((e as Error).message);
-        }
-      }),
-      tool('read_worker', "Read a Worker's side without disturbing it: its status, what it is doing now, what is unanswered between you, and the latest messages of its conversation (what it was told and what it said). Costs the Worker nothing, so look here before asking it.", {
-        worker_id: z.string(),
-        last: z.number().int().min(1).max(40).optional().describe('How many of the latest messages to show. Default 10.'),
-      }, async (a) => {
-        const view = await readWorker(a.worker_id, a.last);
-        return view ? ok(view) : fail(t('err.noWorker', { id: a.worker_id }));
-      }),
-      tool('stop_worker', 'Stop what a Worker is doing (the session stays, so it can continue later).', { worker_id: z.string() }, async (a) => {
-        if (!store.worker(a.worker_id)) return fail(t('err.noWorker', { id: a.worker_id }));
-        const how = await workers.stop(a.worker_id, 'dispatcher');
-        if (how === 'interrupted') return ok('Stopped.');
-        if (how === 'stopped') return ok(`Stopped: ${a.worker_id} was between turns, so its open task is stopped and its slot is free. A message to ${a.worker_id} continues it.`);
-        return ok(`Nothing was stopped: ${a.worker_id} has no turn under way and no open task.`);
-      }),
-      tool('pause_task', 'Pause a task its Worker is on (running, or waiting for an answer) so it can go on later: the Worker is stopped and keeps its session and branch, the task shows as paused, and it runs nothing, takes no PR feedback and is not merged until resume_task. Its Worker slot is given back unless the user turned that off in Settings. Messages sent to its Worker meanwhile wait for the resume. Use it when the user says to pause, hold or wait on work in progress; stop_worker ends the work instead.', {
-        task_id: z.string(),
-      }, async (a) => {
-        try {
-          const task = await workers.pauseTask(a.task_id, 'dispatcher');
-          return ok(`Paused ${task.id} on ${task.workerId}. It stays paused until resume_task.`);
-        } catch (e) {
-          return fail((e as Error).message);
-        }
-      }),
-      tool('resume_task', 'Resume a paused task: its Worker goes on in the same session from where it stopped, with the messages sent to it meanwhile. It needs a Worker slot like any task; with none free it waits in the queue for one.', {
-        task_id: z.string(),
-      }, async (a) => {
-        try {
-          const how = await workers.resumeTask(a.task_id, 'dispatcher');
-          return ok(how === 'running' ? `Resumed ${a.task_id}.` : how === 'slot' ? `Resumed ${a.task_id}: it waits in the queue for a free Worker slot.` : `Resumed ${a.task_id}: it waits until an account can take it (usage limit or accounts off).`);
-        } catch (e) {
-          return fail((e as Error).message);
-        }
-      }),
-      tool('cancel_task', 'Cancel a task that is waiting to start: queued (waiting for a free Worker slot, or paused until a usage limit resets) or blocked (waiting for another task\'s PR to merge). It will not start. Tasks waiting on it with after_task_id are cancelled too. Its branch is deleted (and its Worker archived if it has nothing else) unless the branch holds commits or uncommitted changes. If it has an open PR, only the queued review, CI or follow-up work is dropped and the PR stays. Running work is not affected; use stop_worker for that.', {
-        task_id: z.string(),
-      }, async (a) => {
-        try {
-          const rs = await workers.cancelTask(a.task_id, 'dispatcher');
-          return ok(rs.map(describeCancel).join('\n'));
-        } catch (e) {
-          return fail((e as Error).message);
-        }
-      }),
-      tool('update_task', 'Amend a task that has not started yet (queued, blocked on after_task_id, or held) in place, when the user adds to or changes its request: add to or replace its prompt, and change its title, scope, topic, effort, skills, model or plan_first. It keeps its id, place in the queue, Worker and account pin, hold and after_task_id, and the tasks chained after it; its Worker gets the amended task when it starts. Use it instead of cancel_task and create_task again. A task already started is refused: send the addition with send_to_worker.', {
-        task_id: z.string(),
-        append: z.string().optional().describe('Text added at the end of the prompt, under a heading that tells the Worker it was added later and wins where it differs. Most amendments are this.'),
-        replace_prompt: z.string().optional().describe('A whole new prompt in place of the old one, only when the request changed throughout. append still follows it.'),
-        title: z.string().optional(),
-        scope: z.object({ target: z.string(), change: z.string().optional(), keep: z.string().optional() }).optional().describe('The whole new scope, as create_task takes it'),
-        topic: z.string().optional(),
-        effort: z.enum(EFFORTS as [Effort, ...Effort[]]).optional(),
-        skills: z.array(z.string()).optional().describe('Skills to add (the ones it has stay). Pass every skill the user picked for the addition.'),
-        model: z.enum(['opus', 'fable']).optional().describe('Only while it has no Worker yet'),
-        model_id: z.string().optional().describe('An exact model id from list_accounts; wins over model. Only while it has no Worker yet'),
-        plan_first: z.boolean().optional(),
-      }, async (a) => {
-        try {
-          const s = loadSettings();
-          const models = cachedModels().models;
-          if (a.model_id && !knownModel(models, a.model_id)) return fail(`No model ${a.model_id}. Pass an id list_accounts lists: ${models.map((m) => m.id).join(', ')}.`);
-          const model = a.model_id ?? (a.model === 'fable' ? s.designModel : a.model === 'opus' ? s.workerModel : undefined);
-          const task = store.task(a.task_id);
-          // What it will run on: the model of the Worker it has (which the amendment cannot change), else the new one.
-          const has = task?.workerId ? store.worker(task.workerId)?.model : null;
-          const runs = has ?? model ?? task?.model ?? s.workerModel;
-          if (has && model && model !== has) return fail(`${a.task_id} already has ${task!.workerId}, which runs ${modelLabel(has)}. Leave out the model, or cancel_task it and create it again on that model.`);
-          if ((a.plan_first ?? task?.planFirst) && !plansFirst(runs, models)) return fail(`${modelLabel(runs)} is a Codex model, which has no read-only plan step, so the task cannot plan first. Pick a Claude model or leave out plan_first.`);
-          const pinned = model && !has && task?.account ? accounts.get(task.account) : null;
-          if (pinned && (pinned.provider ?? 'claude') !== providerOf(model!, models)) return fail(`${a.task_id} runs only on ${pinned.label}, a ${pinned.provider ?? 'claude'} account, which cannot run ${modelLabel(model!)}.`);
-          // The skill chips of the user's message count as theirs, as for create_task; names no skill folder has are left out.
-          const known = skillKnown(listSkills());
-          const picked = comparePicks(d.preset, a.skills, d.userSkills).filter(known);
-          const skills = [...picked, ...(a.skills ?? []).filter(known)];
-          const { task: x, changed } = workers.amendTask(a.task_id, {
-            append: a.append, replace: a.replace_prompt, title: a.title, scope: a.scope, topic: a.topic,
-            // The user's fixed effort in Settings wins, as for create_task.
-            effort: s.effortPerTask ? a.effort : undefined,
-            skills, pickedSkills: picked, model, planFirst: a.plan_first,
-          }, 'dispatcher');
-          if (changed.length) d.acted();
-          const dropped = a.effort && !s.effortPerTask ? ` Effort ${a.effort} was not applied: the user fixed effort in Settings (${s.workerEffort}).` : '';
-          const overlap = changed.includes('prompt') ? overlapNote(x, x.overlaps ?? [], store.data.tasks) : '';
-          return ok(`${describeAmend(x, changed)}${dropped}${overlap}`);
-        } catch (e) {
-          return fail(`Could not amend the task: ${(e as Error).message}`);
-        }
-      }),
-      tool('clear_queue', 'Cancel every queued or blocked task, as cancel_task does for each. Use it when the user asks to clear, reset or empty the queue. Running work is not affected.', {}, async () => {
-        const rs = await workers.clearQueue('dispatcher');
-        return ok(rs.length ? rs.map(describeCancel).join('\n') : 'The queue was already empty.');
-      }),
-      tool('start_task', 'Release held tasks (created with hold) when the user says to start them: each then waits for a free Worker slot as usual, or, with after_task_id still unmerged, for that merge. Only on the user\'s word: in a turn the user did not start (Worker news, with the user away or not) it is refused unless user_said quotes what the user told you earlier.', {
-        task_id: z.string().optional().describe('The held task to start'),
-        all: z.boolean().optional().describe('Start every held task, when the user says to start them all'),
-        user_said: z.string().optional().describe('Only in a turn the user did not start: the user\'s earlier words telling you to start it (e.g. "start T-0012 once T-0011 merges")'),
-      }, async (a) => {
-        if (!a.task_id && !a.all) return fail('Name a held task in task_id, or pass all: true.');
-        const no = startHeldRefusal(d.autoTurn(), a.user_said, !!store.data.away?.on, store.data.chat.filter((c) => c.kind === 'user').map((c) => c.text));
-        if (no) return fail(no);
-        const go = workers.startHeld(a.all ? 'all' : [a.task_id!], 'dispatcher');
-        if (!go.length) {
-          const x = a.task_id ? store.task(a.task_id) : null;
-          return fail(a.all ? 'No task is held.' : !x ? `No such task: ${a.task_id}` : `${x.id} is not held (${x.status}${isQueued(x) ? ', it starts by itself' : ''}).`);
-        }
-        d.acted();
-        return ok(go.map((x) => `${x.id} "${x.title}" ${x.status === 'blocked' ? `released; it still waits for ${x.afterTaskId}'s PR to merge` : x.status === 'running' ? `started on ${x.workerId}` : 'released; it starts as soon as a Worker slot and an account are free, and you are told on which Worker'}.`).join('\n'));
-      }),
-      tool('reorder_queue', 'Move a task waiting to start ahead of or behind others for the next free Worker slot, when the user wants it sooner or later ("do T-0012 first", "run it after T-0010"); left alone, the longest waiting starts first. Pass one of position (1: the next to start), before_task_id, or priority (urgent: first of the whole line, ahead of every task not urgent; normal: takes urgent off). A task out of that line (waiting for its after_task_id merge, held, or waiting for a usage limit or its account) only takes priority: urgent puts it first once it joins the line. Chains and account pins stay as they are: nothing starts before what it waits for, and a task pinned to an account still waits for that account. The queue in the window shows the new order; the result lists it.', {
-        task_id: z.string(),
-        position: z.number().int().min(1).optional().describe('Its new place in the line for a free Worker slot, 1 = the next to start'),
-        before_task_id: z.string().optional().describe('A task in that line to put it just before'),
-        priority: z.enum(['urgent', 'normal']).optional(),
-      }, async (a) => {
-        const task = store.task(a.task_id);
-        if (!task) return fail(`No such task: ${a.task_id}`);
-        if (!isQueued(task)) return fail(`${task.id} is ${task.status}, not waiting to start: only queued or blocked tasks have a place in the queue.`);
-        const line = queueOrder(store.data.tasks, 'slot');
-        const r = reorderMove(line, task, a);
-        if ('error' in r) return fail(r.error);
-        const moved = workers.moveInQueue(task.id, r.move);
-        // Next pins only when a pinned task was ahead; urgent is always pinned, so later tasks do not pass it.
-        const pinned = r.move === 'next' && !store.task(task.id)!.queuePinned && workers.moveInQueue(task.id, 'pin');
-        if (!moved && !pinned) return fail(`${task.id} is already there.\n${lineText(line)}`);
-        d.acted();
-        const now = store.task(task.id)!;
-        const out = line.some((x) => x.id === now.id) ? ''
-          : `${now.id} is ${now.queuePinned ? 'urgent' : 'back to normal'}: ${outOfLine(now)}; it ${now.queuePinned ? 'goes ahead of every task not urgent' : 'joins at the back'} once it joins the line.\n`;
-        const acct = now.account ? `\n${now.id} runs only on ${accounts.labelOf(now.account)}: if that account is at its limit when a slot frees, it waits for it and the next task takes the slot.` : '';
-        return ok(`${out}${lineText(queueOrder(store.data.tasks, 'slot'))}${acct}`);
-      }),
-      tool('schedule_task', 'Start a task once, at a local date and time the user names ("start it at 9 tomorrow", "run T-0012 tonight at 23:00"); for work that repeats, use create_automation. Pass task_id for a task waiting to start, or task (create_task\'s fields) for a new one. Until then it waits held, with no Worker or slot; at that time it queues for a Worker slot as usual (with after_task_id it also waits for that merge). The queue shows the start time, and the user can start it early there. Call again with a new start_at to reschedule, or cancel: true to take the time off (it then stays held for the user\'s go; cancel_task drops the task). Kept across restarts: a time passed while the app was closed starts it at launch. Only on the user\'s word: in a turn the user did not start it is refused unless user_said quotes them.', {
-        task_id: z.string().optional().describe('A task waiting to start (queued, blocked or held)'),
-        task: z.object(taskFields).omit({ worker_id: true, new_worker: true, hold: true }).optional().describe('A new task to create scheduled, as create_task takes it'),
-        start_at: z.string().optional().describe('Local time of this computer: "YYYY-MM-DD HH:MM", or "HH:MM" for the next such time (today, else tomorrow)'),
-        cancel: z.boolean().optional().describe('Take the start time off task_id'),
-        user_said: z.string().optional().describe('Only in a turn the user did not start: their earlier words naming the time'),
-      }, async (a) => {
-        const no = scheduleRefusal(startHeldRefusal(d.autoTurn(), a.user_said, !!store.data.away?.on, store.data.chat.filter((c) => c.kind === 'user').map((c) => c.text)));
-        if (no) return fail(no);
-        if (!!a.task_id === !!a.task) return fail('Pass task_id for a task waiting to start, or task for a new one (not both).');
-        if (a.cancel && (a.task || a.start_at)) return fail('cancel takes only task_id: it takes the start time off that task.');
-        let at: string | null = null;
-        if (!a.cancel) {
-          if (!a.start_at) return fail('Pass start_at (local "YYYY-MM-DD HH:MM", or "HH:MM"), or cancel: true.');
-          const when = parseStartAt(a.start_at, Date.now());
-          if ('error' in when) return fail(when.error);
-          at = when.at;
-        }
-        try {
-          if (a.task) {
-            const r = await handOut({ ...a.task, hold: true, start_at: at! });
-            workers.armSchedule();
-            return ok(r.text);
-          }
-          const x = workers.scheduleTask(a.task_id!, at);
-          d.acted();
-          return ok(scheduledText(x));
-        } catch (e) {
-          return fail(`Could not schedule it: ${(e as Error).message}`);
-        }
-      }),
-      tool('create_chain', `Create several tasks at once, each starting only after the one before it is merged (after_task_id), when the user lays out work in steps ("A, then B on top of it, then C"): one call instead of create_task per step. The first starts as create_task would (after after_task_id, when given); a step whose task finishes without a PR lets the next start then, and one that fails or is closed unmerged cancels the rest. With same_worker every task runs on the first one's Worker, keeping its context. repo, kind and topic given once apply to every task that leaves them out. At most ${MAX_CHAIN} tasks; if one cannot be made, the ones before it stay and you are told which.`, {
-        tasks: z.array(z.object({
-          title: taskFields.title, prompt: taskFields.prompt, kind: taskFields.kind.optional(), repo: taskFields.repo, topic: taskFields.topic, scope: taskFields.scope,
-          effort: taskFields.effort, model: taskFields.model, model_id: taskFields.model_id, plan_first: taskFields.plan_first, skills: taskFields.skills,
-        })).describe('In order: each starts after the one before it is merged'),
-        repo: z.string().optional().describe('The repository of every task that names none'),
-        kind: z.enum(['code', 'other']).optional().describe('The kind of every task that names none; default code with a repo, else other'),
-        topic: taskFields.topic,
-        after_task_id: z.string().optional().describe('The first task waits for this one\'s merge'),
-        same_worker: z.boolean().optional().describe('Every task on the Worker that takes the first one'),
-        worker_id: z.string().optional().describe('The Worker for the first task, as create_task takes it'),
-      }, async (a) => {
-        const no = chainRefusal(a, (name) => !!store.repo(name));
-        if (no) return fail(no);
-        const made: Task[] = [];
-        let first: string | null = null;
-        for (let i = 0; i < a.tasks.length; i++) {
-          try {
-            const r = await handOut(chainStepArgs(a, i, made.at(-1)?.id ?? null, first));
-            if (i === 0) first = r.worker?.id ?? null;
-            made.push(r.task);
-          } catch (e) {
-            if (!made.length) return fail(`Could not create the chain: ${(e as Error).message}`);
-            return ok(chainText(made, a.tasks.length, (e as Error).message));
-          }
-        }
-        const late = a.same_worker && !first ? `\n${made[0]!.id} has no Worker yet, so the rest are not tied to one: each goes to the Worker of the task before it when that one is free then.` : '';
-        return ok(`${chainText(made, a.tasks.length, null)}${late}`);
-      }),
-      tool('set_merge_policy', 'Waive CI for merges, or count it again, as the app\'s merge policy: for one task\'s PR (until it is merged) or for every PR until the end of today. Without a waiver a PR merges only when every failed check also fails on the default branch the same way; new failures hold it. Use it when the user says to ignore or stop ignoring failing CI, instead of writing CI rules into task prompts: Workers read the policy in their task messages, and you see it under each turn as "[Merge policy]". Only on the user\'s word: in a turn the user did not start it is refused unless user_said quotes them.', {
-        waive: z.boolean().describe('true: CI does not hold the merge; false: it counts again'),
-        scope: z.enum(['task', 'today']).describe('task: one task\'s PR; today: every PR until the end of today'),
-        task_id: z.string().optional().describe('With scope task: the task whose PR it is'),
-        user_said: z.string().optional().describe('Only in a turn the user did not start: the user\'s earlier words about CI'),
-      }, async (a) => {
-        if (a.scope === 'task' && !a.task_id) return fail('Name the task in task_id, or use scope today.');
-        const x = a.task_id ? store.task(a.task_id) : null;
-        if (a.scope === 'task' && !x) return fail(`No such task: ${a.task_id}`);
-        if (startHeldRefusal(d.autoTurn(), a.user_said, !!store.data.away?.on, store.data.chat.filter((c) => c.kind === 'user').map((c) => c.text))) {
-          return fail('Not set: the merge policy changes only on the user\'s word, and this turn was not started by the user. If they said so earlier, call set_merge_policy again with their exact words in user_said; otherwise leave the policy as it is.');
-        }
-        if (a.waive) waiveCi(a.scope, x?.id, 'dispatcher'); else unwaiveCi(a.scope, x?.id);
-        void runMergeQueue();
-        d.acted();
-        return ok(dispatcherPolicyNote(policies(), store.data.tasks) ?? 'CI counts for every PR: a PR merges only when its failed checks also fail on the default branch. A PR with no checks has nothing to wait for.');
-      }),
-      tool('request_decision', 'Put something the user must decide into the decision inbox. The answer arrives later as a "[Decision answer]" message.', {
-        question: z.string().describe(`The question as a short title in ${langName()}, at most ${BRIEF_MAX} characters.`),
-        options: z.array(z.string()).min(2).max(4).optional().describe('Short button labels, a few words each, with no "(recommended)" in them. Required unless questions is given.'),
-        recommended: z.string().optional().describe('The option you recommend, written exactly as in options. The card puts it first and marks it. Leave it out when you have no recommendation.'),
-        questions: z.array(z.object({
-          key: z.string().describe(`A short key the card shows, such as "L3", at most ${KEY_MAX} characters, unique on the card.`),
-          question: z.string().describe(`The question in ${langName()}, at most ${BRIEF_MAX} characters.`),
-          options: z.array(z.string()).min(2).max(4).describe('Its short button labels.'),
-          recommended: z.string().optional().describe('The option you recommend for it, exactly as in its options. Left out, it waits for the user even when the rest are taken as recommended.'),
-        })).min(2).max(PARTS_MAX).optional().describe('Several related questions on one card, answered one at a time and sent together; then leave options and recommended out, and question is the card\'s title. The answer lists each question with its answer, "(no answer)" for one left unanswered.'),
-        context: z.string().optional().describe('The full background; the card keeps it behind its details control.'),
-        what: z.string().optional().describe(`One line in ${langName()}, at most ${BRIEF_MAX} characters, a phrase not a sentence: what is decided.`),
-        why: z.string().optional().describe(`One line in ${langName()}, at most ${BRIEF_MAX} characters, a phrase not a sentence: why the user must decide this.`),
-        risk: z.string().optional().describe(`One line in ${langName()}, at most ${BRIEF_MAX} characters, a phrase not a sentence: what could go wrong or is hard to undo.`),
-        outcome: z.string().optional().describe(`One line in ${langName()}, at most ${BRIEF_MAX} characters, a phrase not a sentence: what happens once it is answered.`),
-        needs_user: z.boolean().optional().describe('true when only the user may decide this, even while they are away: risky or irreversible (force push, deleting data or branches with unmerged work), spending money, sending content outside the repository, security-sensitive, or reserved to the user by their rules or memory. Otherwise false. Left out, it counts as true.'),
-        refs: z.array(z.object({
-          link: z.string().describe('A URL (an artifact, a PR, a page) or an absolute file path.'),
-          name: z.string().optional().describe('A short name for it; the URL or the file name when left out.'),
-          option: z.string().optional().describe('The option it shows, written exactly as in options (a mock-up per option); left out, it is for the whole question.'),
-          question: z.string().optional().describe('With questions: the key of the question it belongs to.'),
-        })).max(12).optional().describe('What the user should look at before deciding: mock-ups, reports, documents. The card links them.'),
-        mockup_task_id: z.string().optional().describe('When the options are a mock-up task\'s options: its id. Left out, a per-option ref that its report named ties the card to it. The answer then names it with the chosen option\'s link, for create_task\'s mockup_task_id.'),
-        ...deadlineFields,
-      }, async (a) => {
-        if (!a.questions?.length && (a.options?.length ?? 0) < 2) return ok('Give options (2 to 4) or questions (2 to 6); nothing was posted.');
-        let card: Decision;
-        try { card = d.postDecision(a); } catch (e) { if (e instanceof CardError) return fail(`${e.message} Nothing was posted.`); throw e; }
-        const missed = a.recommended?.trim() && !a.questions?.length && !recommendedOf(card.options) ? ` "recommended" matched none of the options, so none is marked.` : '';
-        // Settled at once while away: the mock-up task and the pick (T-0520) come with it, as with an answer.
-        const mockup = card.status === 'answered' ? mockupNote(card, card.answer, store.data.tasks) : '';
-        return ok(`${awayCardNote(card, !!store.data.away?.on)}${missed}${deadlineSaid(card)}${mockup ? ` ${mockup}` : ''}`);
-      }),
-      tool('close_decision', 'Close one of your open decision cards (listed under "[Open decision cards]") that the user\'s message in this turn clearly answers, recording it as the card\'s answer. Not for a question back, a different topic, or when unsure which card is meant: then leave it open.', {
-        decision_id: z.string(),
-        answer: z.string().optional().describe('The option the user chose, or their answer in a few words; the user\'s message when omitted.'),
-      }, async (a) => {
-        const why = d.closeDecision(a.decision_id, a.answer);
-        if (why) return fail(why);
-        // A mock-up's card (T-0520): the mock-up task and the pick, as with any other answer.
-        const card = store.data.decisions.find((x) => x.id === a.decision_id);
-        const mockup = card ? mockupNote(card, card.answer, store.data.tasks) : '';
-        return ok(`Closed with the user's answer. Follow up on it in this turn.${mockup ? ` ${mockup}` : ''}`);
-      }),
-      tool('withdraw_decision', 'Take back one of your open decision cards that no longer needs an answer: the work was done another way, the question became moot. It leaves the inbox and its phone message says withdrawn, so no answer to it can be sent any more. To fix a card instead, use update_decision.', {
-        decision_id: z.string(),
-        reason: z.string().describe(`One line in ${langName()}: why it is withdrawn. The chat shows it.`),
-      }, async (a) => {
-        const why = d.withdrawCard(a.decision_id, a.reason);
-        return why ? fail(why) : ok('Withdrawn: it is out of the inbox and off the phone, and no answer to it will come.');
-      }),
-      tool('update_decision', 'Fix one of your open decision cards (a wrong question, a missing or outdated option, a new recommendation, more background, other refs). The inbox and its phone message show the new version. Fields left out stay as they are. Not for a run_script card: withdraw it and ask again.', {
-        decision_id: z.string(),
-        question: z.string().optional().describe(`The new question, a short title in ${langName()}, at most ${BRIEF_MAX} characters.`),
-        options: z.array(z.string()).min(2).max(4).optional().describe('All the options again, as short button labels; they replace the old ones.'),
-        recommended: z.string().optional().describe('The option you now recommend, written exactly as in the options.'),
-        context: z.string().optional().describe('The new full background, replacing the old.'),
-        refs: z.array(z.object({ link: z.string(), name: z.string().optional(), option: z.string().optional() })).max(12).optional().describe('The links to look at, replacing the old ones; [] removes them.'),
-        ...deadlineFields,
-      }, async (a) => {
-        const why = d.editCard(a);
-        const card = store.data.decisions.find((x) => x.id === a.decision_id);
-        return why ? fail(why) : ok(`Updated: the inbox and the phone show the new version. An answer comes as a "[Decision answer]" as before.${card ? deadlineSaid(card) : ''}`);
-      }),
-      tool('notify_user', 'Tell the user something they must see now that is neither a result card nor a decision card: an action only they can take outside the app ("reinstall the plugin and restart HFS"), or a problem that stops work while they are away. It goes to their phone (Telegram, when connected) whatever news they switched on, and into this chat. Never for routine progress, a task starting or ending (its card tells them), a question (request_decision) or what your reply already says. At most 3 an hour; the same words again within 6 hours are not sent.', {
-        text: z.string().describe(`In ${langName()}: the first line says it all; a few lines at most.`),
-        links: z.array(z.string()).max(5).optional().describe('URLs or absolute file paths to open.'),
-        files: z.array(z.string()).max(10).optional().describe('Absolute paths of screenshots (PNG/JPG) or reports (HTML/MD/PDF) to attach: the phone gets images as photos and the rest as documents. Only files in Worker worktrees, workspaces or scratchpads go; secrets never.'),
-      }, async (a) => {
-        const r = d.notifyUser(a.text, a.links ?? [], a.files ?? []);
-        return 'error' in r ? fail(r.error) : ok(r.phone ? 'Shown in the chat and sent to the phone.' : 'Shown in the chat; Telegram is not connected, so it did not go to the phone.');
-      }),
-      tool('run_script', 'Ask to run one of the user\'s saved scripts (the Scripts tab, the ones they run themselves as [Shell run]), such as "deploy" or "release". It never runs at once: a card in the inbox and on the phone shows the exact command, and only the user\'s own approval runs it, never an answer on their behalf, also while they are away. Once it has run, its output comes to you as a [Shell run]; a "[Decision answer]" means it was not run. Only a saved script by its name; no other command.', {
-        script_name: z.string().describe('The saved script\'s name.'),
-        repo: z.string().optional().describe('Where it runs: a repository name, or "" for the IDE home. Needed only when scripts in several places share the name.'),
-        why: z.string().optional().describe(`One line in ${langName()}, a phrase: why it should run now.`),
-      }, async (a) => {
-        const r = d.askScript(a);
-        return 'error' in r ? fail(r.error) : ok(r.again ? `A card already asks to run it (${r.id}); it is still waiting for the user.` : `Card ${r.id} asks the user to run it. Nothing runs until they approve it.`);
-      }),
-      tool('remember', "Save the user's lasting preferences, principles, repository traits, or important decisions to IDE memory. These become the basis for answering on the user's behalf. To change a saved entry, pass it in replaces; never add a second entry that repeats or contradicts one.", {
-        scope: z.enum(['preference', 'repo', 'decision', 'note', 'bot']),
-        text: z.string(),
-        repo: z.string().optional(),
-        bot: z.string().optional().describe('With scope bot: the bot\'s name. What the bot learned goes to its own memory file.'),
-        replaces: z.string().optional().describe('A saved entry this one replaces, quoted from the memory digest or recall (not for scope decision). It is taken out.'),
-      }, async (a) => {
-        const b = a.scope === 'bot' ? findBot(a.bot, bots.list()) : null;
-        if (a.scope === 'bot' && !b) return fail('No such bot.');
-        const r = savedReply(saveEntry(a.scope, a.text, b ? b.name : a.repo, { replaces: a.replaces }));
-        return r.ok ? ok(r.text) : fail(r.text);
-      }),
-      tool('forget', 'Take one saved entry out of IDE memory: a rule the user withdrew, an instruction whose time has passed, or a wrong or repeated entry. Do not save a note that it was withdrawn.', {
-        scope: z.enum(['preference', 'repo', 'note', 'bot']),
-        text: z.string().describe('The entry, quoted from the memory digest or recall.'),
-        repo: z.string().optional(),
-        bot: z.string().optional().describe('With scope bot: the bot\'s name.'),
-      }, async (a) => {
-        const b = a.scope === 'bot' ? findBot(a.bot, bots.list()) : null;
-        if (a.scope === 'bot' && !b) return fail('No such bot.');
-        const r = forgotReply(forgetEntry(a.scope, a.text, b ? b.name : a.repo));
-        return r.ok ? ok(r.text) : fail(r.text);
-      }),
-      tool('recall', 'Search IDE memory and the Claude Code memory kept for registered repositories.', { query: z.string() }, async (a) => {
-        const ide = searchMemory(a.query, 10).map((h) => `[ide] ${h.path}:${h.line} ${h.text}`);
-        const dirs = loadSettings().claudeMemory ? [memoryDirFor(paths().home), ...store.data.repos.map((r) => memoryDirFor(r.path))] : [];
-        const cc = searchClaudeMemory(a.query, dirs, 8).map((h) => `[claude] ${h.file}:${h.line} ${h.text}`);
-        const lines = [...ide, ...cc];
-        return ok(lines.length ? lines.join('\n') : 'Nothing relevant in memory.');
-      }),
-      tool('search_history', HISTORY_TOOL, { query: z.string(), limit: z.number().int().min(1).max(HISTORY_MAX).optional() },
-        async (a) => ok(await searchHistory(a.query, a.limit))),
-      tool('task_detail', 'Show one task\'s instructions, status, result and spend.', { task_id: z.string() }, async (a) => {
-        const task = store.task(a.task_id);
-        if (!task) return fail('No such task.');
-        const spend = task.spend ? { ...task.spend, note: spendUnsure(task) ? `${SPEND_NOTE} ${UNSURE_NOTE}` : SPEND_NOTE } : undefined;
-        // The approved plan as its parsed steps; its whole text stays in the Worker's log.
-        const plan = task.plan ? { ...task.plan, text: undefined } : undefined;
-        return ok(JSON.stringify({ ...task, seenCommentIds: undefined, ownCommentRefs: undefined, commentReads: undefined, spend, plan }, null, 2));
-      }),
-      tool('read_result', 'Read a task\'s whole final report as its Worker wrote it, with nothing cut (read_worker and task_detail cut long messages), and its FILE: and LINK: lines. A very long report comes in pages: pass the offset the result names to read on. Use it when a summary or a cut message leaves out what you need (a recommendation, a list of findings).', {
-        task_id: z.string(),
-        offset: z.number().int().min(0).optional().describe('Character offset to read on from, as the previous page named. Default 0.'),
-      }, async (a) => {
-        const v = await readResult(a.task_id, a.offset);
-        if (!v) return fail(`No such task: ${a.task_id}`);
-        return v.error ? fail(v.text) : ok(v.text);
-      }),
-      tool('edit_summary', 'Correct a summary that is wrong or stale (for example it still says a branch waits to merge after the merge): a finished task\'s result summary, or a topic\'s summary in the Today digest. Nothing else changes, the text before is kept, the edit is marked as yours, and undo puts the text before back. A corrected task summary has its Today topic written again from it.', {
-        task_id: z.string().optional().describe('A finished task: its result summary'),
-        topic: z.string().optional().describe('A topic of the Today digest, by its name (a task with no topic: its title or id): its summary that day'),
-        day: z.string().optional().describe('With topic: YYYY-MM-DD. Default today'),
-        text: z.string().optional().describe('The corrected text, one line. Not with undo'),
-        undo: z.boolean().optional().describe('Put back the text before the last edit'),
-      }, async (a) => {
-        if (!!a.task_id === !!a.topic) return fail('Give task_id or topic, one of them.');
-        if (a.undo && a.text !== undefined) return fail('Give text or undo, not both.');
-        let text: string | null = null;
-        if (!a.undo) {
-          const v = editText(a.text);
-          if ('error' in v) return fail(v.error);
-          text = v.text;
-        }
-        const now = new Date();
-        const at = now.toISOString();
-        const undo = a.undo ? '' : ' Undo with edit_summary undo.';
-        if (a.task_id) {
-          const task = store.task(a.task_id);
-          if (!task) return fail(`No such task: ${a.task_id}`);
-          const r = editSummary(task, text, at);
-          if ('error' in r) return fail(r.error);
-          task.summary = r.summary;
-          if (r.edits) task.summaryEdits = r.edits;
-          else delete task.summaryEdits;
-          store.changed();
-          d.acted();
-          return ok(`${task.id}'s summary now reads: ${r.summary ?? '(none)'}\nBefore: ${r.was ?? '(none)'}\nIts Today topic is written again from it.${undo}`);
-        }
-        const day = a.day?.trim() || dayKey(now);
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return fail('day takes YYYY-MM-DD.');
-        if (day < dayStep(dayKey(now), -NOTES_KEPT_DAYS) || day > dayKey(now)) return fail(`Today keeps the summaries of the last ${NOTES_KEPT_DAYS} days only.`);
-        const r = editNote(dayDigest(store.data.tasks, day, now), dayNotes(day), a.topic!, text, at);
-        if ('error' in r) return fail(r.error);
-        store.data.today = { ...cleanNotes(store.data.today, now), [day]: r.notes };
-        store.data.todayEdited = at;
-        store.changed();
-        d.acted();
-        return ok(`The Today summary of "${r.name}" on ${day} now reads: ${r.now ?? '(none: its tasks stand in)'}\nBefore: ${r.was ?? '(none)'}\nIt stays until its tasks change.${undo}`);
-      }),
-      tool('repo_status', 'Where a registered repository stands, read from git just now: its default branch head (hash, subject, date) and latest commits, the agent/* branches not merged into it with their tasks and commits ahead and behind, whether its main checkout is clean, and open PRs (GitHub). Works for local-only repositories too. Use it to confirm a merge landed, or before handing out work on a branch.', {
-        repo: z.string().describe('Repository name'),
-      }, async (a) => {
-        const r = store.repo(a.repo);
-        if (!r) return fail(`No registered repository named "${a.repo}". Registered: ${store.data.repos.map((x) => x.name).join(', ') || 'none'}.`);
-        try {
-          return ok(await repoStatus(r, store.data.tasks));
-        } catch (e) {
-          return fail(`Could not read ${r.name}: ${(e as Error).message}`);
-        }
-      }),
-      tool('merge_local_branches', 'Clean up a local-only repository (no remote): list its agent/* branches, and delete the ones whose work is all on the default branch (every commit there, or the whole change landed as one squash commit). A dry run unless apply is true. Never deletes a branch with any change not on the default branch, one checked out in a worktree or the main checkout, or one whose task is still open: those are listed as kept, with why. Does nothing while the main checkout has uncommitted changes.', {
-        repo: z.string().describe('Repository name'),
-        apply: z.boolean().optional().describe('true deletes the merged branches; left out, only lists what would be deleted and kept'),
-      }, async (a) => {
-        const r = store.repo(a.repo);
-        if (!r) return fail(`No registered repository named "${a.repo}". Registered: ${store.data.repos.map((x) => x.name).join(', ') || 'none'}.`);
-        try {
-          const text = await cleanLocalBranches(r, store.data.tasks, a.apply === true);
-          if (a.apply) d.acted();
-          return ok(text);
-        } catch (e) {
-          return fail(`Could not read ${r.name}: ${(e as Error).message}`);
-        }
-      }),
-      tool('predict_overlap', 'Before handing out work on a repository, see which of its running or waiting tasks touch, or are likely to touch, the same files or parts of the look: from their branches\' changes so far, the files their prompt and scope name, and the UI parts their branches change. Ends with a suggestion: run in parallel, or chain with after_task_id. Pass files, a task_id (a queued task to check), or a description of the work; any mix.', {
-        repo: z.string().describe('Repository name'),
-        files: z.array(z.string()).optional().describe('Repository paths or file names the work will change'),
-        task_id: z.string().optional().describe('A task to check against the others, such as one still queued'),
-        description: z.string().optional().describe('The work in words, with the files and areas it names'),
-      }, async (a) => {
-        if (!store.repo(a.repo)) return fail(`No registered repository named "${a.repo}". Registered: ${store.data.repos.map((x) => x.name).join(', ') || 'none'}.`);
-        const task = a.task_id ? store.task(a.task_id) : null;
-        if (a.task_id && !task) return fail(`No such task: ${a.task_id}`);
-        if (task && task.repo !== a.repo) return fail(`${task.id} is a task of ${task.repo ?? 'no repository'}, not ${a.repo}.`);
-        // Absolute paths in the repository or a Worker's worktree of it count as its paths.
-        const roots = [store.repo(a.repo)!.path, ...store.data.workers.filter((w) => w.repo === a.repo).map((w) => w.cwd)];
-        const files = a.files?.map((f) => repoRelative(f, roots));
-        const q = forecastQuery(a.repo, { files, description: a.description, task });
-        return ok(forecastText(q, forecastOverlaps(q, store.data.tasks), store.data.tasks));
-      }),
-      tool('find_similar_tasks', 'Before creating work, find the past and open tasks closest to it, to avoid a duplicate or to continue on the Worker that did it: each with why (shared words of its title, topic, scope or prompt, and files both name or its branch changed).', {
-        description: z.string().describe('The work in words, with the files it names'),
-        repo: z.string().optional(),
-        limit: z.number().int().min(1).max(SIMILAR_MAX).optional(),
-      }, async (a) => ok(similarText(similarTasks(a.description, store.data.tasks, { repo: a.repo, limit: a.limit }), clock))),
-      tool('app_build_status', 'Which main commit the running app was built from, main of the app\'s own repository now, the PRs and tasks merged between them, and whether a rebuild is needed: before telling the user a fix is in their app.', {}, async () => ok(buildStatusText(await appBuildStatus(), clock, updateHow(selfUpdate())))),
-      tool('update_app', 'Ask to update the app to the newest build of main, when app_build_status says a rebuild is needed. It never starts at once: a card asks the user, and only their own press starts it, never an answer on their behalf, also while they are away. With Workers running, the card offers to wait for them instead. On yes the app builds main, then installs and restarts by itself once nothing is working. Refused where the app cannot build itself or updates come from releases.', {
-        why: z.string().optional().describe(`One line in ${langName()}, a phrase: what the update brings.`),
-      }, async (a) => {
-        const r = await d.askUpdate(a);
-        return 'error' in r ? fail(r.error) : ok(r.again ? `A card already asks to update the app (${r.id}); it is still waiting for the user.` : `Card ${r.id} asks the user to update the app${r.wait ? '; Workers are running, so its yes waits for them' : ''}. Nothing starts until they approve it.`);
-      }),
-      tool('capture_app_screen', 'A picture of the app window as the user sees it now (a PNG path to Read) and its state as JSON: view, tabs, the open Worker and task, panel widths and stored sizes, window size, theme, open dialogs and menus. Read-only; only the app\'s own window.', {}, async () => ok(await captureAppScreen())),
-      tool('revert_task', 'Revert a merged task: a new tracked task whose Worker reverts the squash commit of that task on a branch, resolves conflicts where later commits changed the same lines (or stops and reports when it cannot cleanly), runs the tests and build, and merges it like any task (a PR squash-merged on GitHub; merged into the default branch in a local-only repository). Both tasks link to each other. Use it when the user asks to revert, undo or back out merged work, instead of writing a revert task by hand. Refused for a task that is not merged or is already reverted.', {
-        task_id: z.string().describe('The merged task to revert'),
-        reason: z.string().describe('Why, in the words of the user; it goes into the revert task and its PR'),
-      }, async (a) => {
-        try {
-          const { task, worker, commit, conflicts } = await revertTask(a.task_id, a.reason, 'dispatcher');
-          d.acted();
-          store.handout(assignedEvent(task, worker, false), task.id);
-          const trial = conflicts === null ? '' : conflicts.length ? ` A trial revert conflicts in ${conflicts.join(', ')}: its Worker resolves them or reports that it cannot.` : ' A trial revert is clean.';
-          return ok(`${task.id} reverts ${a.task_id}${commit ? ` (commit ${commit.slice(0, 8)})` : ''}${worker ? `, on ${worker.id}` : ', queued until a Worker can take it'}.${trial}`);
-        } catch (e) {
-          return fail(`Could not revert: ${(e as Error).message}`);
-        }
-      }),
-      tool('compare_task', 'Give one code task to two new Workers on different models, so the user can compare the two attempts and pick one. Each attempt commits on its own branch without pushing or opening a PR; the user picks in the inbox, and only the picked one opens a PR. It uses twice the usage, so use it only when the user asks to compare approaches or models, or for a design question with more than one reasonable answer.', {
-        title: z.string().describe('Short task name'),
-        prompt: z.string().describe('Instructions, the same for both attempts: background, desired result, definition of done.'),
-        repo: z.string().describe('Repository name'),
-        skills: z.array(z.string()).optional().describe('Skills both Workers must use, by name without "/". Always pass every skill the user picked ("[Skills the user picked: ...]"), as for create_task.'),
-      }, async (a) => {
-        try {
-          // A bot's turn makes the bot's tasks, which plan first when the bot does.
-          const owner = d.taskBot(undefined);
-          if ('error' in owner) return fail(`Could not start the comparison: ${owner.error}`);
-          // The user's skills reach both attempts as they reach create_task's task (shared/preset.ts comparePicks).
-          const picked_skills = comparePicks(d.preset, a.skills, d.userSkills);
-          const st = loadSettings();
-          const pair = compareModels(st.workerModel, st.designModel, cachedModels().models.map((m) => ({ id: m.id, provider: providerOf(m.id, cachedModels().models) })), [...new Set(accounts.list().map((x) => x.provider))]);
-          if (!pair) return fail('A comparison needs two different models, and only one is available.');
-          const compare = { group: uid() };
-          const made: Awaited<ReturnType<typeof createTask>>[] = [];
-          for (const model_id of pair) {
-            try {
-              made.push(await createTask({ title: `${a.title} (${modelLabel(model_id)})`, prompt: `${a.prompt}\n\n${COMPARE_NOTE}`, kind: 'code', repo: a.repo, new_worker: true, model_id, compare, skills: a.skills, picked_skills, bot_id: owner.bot }));
-            } catch (e) {
-              // One attempt alone compares nothing: the one that started is called off too.
-              const undone = await Promise.all(made.map((m) => undoAttempt(m.task)));
-              return fail(`Could not start the comparison: ${(e as Error).message}${undone.length ? ` ${undone.join(' ')}` : ''}`);
-            }
-          }
-          d.acted();
-          for (const m of made) store.handout(assignedEvent(m.task, m.worker, false), m.task.id);
-          return ok(`Two attempts started: ${made.map((m) => `${m.task.id} on ${m.worker?.id} (${m.worker ? modelLabel(m.worker.model) : ''})`).join(' and ')}. Neither opens a PR. The user picks one in the inbox once they finish; do not pick for them.`);
-        } catch (e) {
-          return fail(`Could not start the comparison: ${(e as Error).message}`);
-        }
-      }),
-      tool('create_automation', 'Set up work that starts by itself: on a schedule (daily, weekly, every N hours) or on a GitHub event (a PR merged or opened, CI failing, a review requested from the user, an issue with a label, a new comment on a PR, a PR in merge conflict, a security alert). When it fires you get its prompt as a message starting with "[Automation: title]", with what set it off, and handle it like any request. Use it when the user asks for something to happen regularly or when something happens on GitHub.', {
-        prompt: z.string().describe('What to do each time, written so it stands on its own.'),
-        title: z.string().optional().describe('Short name for the list.'),
-        trigger: z.enum(['daily', 'weekly', 'every', 'merged', 'ciFailed', 'prOpened', 'reviewRequested', 'issueLabel', 'prComment', 'mergeConflict', 'securityAlert']),
-        time: z.string().optional().describe('For daily and weekly: local time of day as HH:MM. Default 09:00.'),
-        weekdays_only: z.boolean().optional().describe('For daily: skip Saturday and Sunday.'),
-        day: z.number().int().min(0).max(6).optional().describe('For weekly: 0 Sunday to 6 Saturday. Default 1 (Monday).'),
-        hours: z.number().int().min(1).max(24).optional().describe('For every: the hours between runs.'),
-        repo: z.string().optional().describe('For events: the registered repository to watch. Omit for all of them.'),
-        branch: z.string().optional().describe('For merged, ciFailed, prOpened and mergeConflict: the branch (the PR base, or the branch CI ran on). Omit for any.'),
-        label: z.string().optional().describe('For issueLabel: the label.'),
-        max_per_day: z.number().int().min(1).max(24).optional().describe('At most this many runs a day. Default 3 for events, none for schedules.'),
-      }, async (a) => {
-        const no = remoteRefusal('create_automation', d.remoteTurn);
-        if (no) return fail(no);
-        try {
-          const k = a.trigger;
-          if (a.repo && !store.repo(a.repo)) return fail(`No registered repository named "${a.repo}". Registered: ${store.data.repos.map((r) => r.name).join(', ') || 'none'}.`);
-          const trigger: AutoTrigger = k === 'daily' ? { kind: 'daily', time: a.time ?? '09:00', weekdays: !!a.weekdays_only }
-            : k === 'weekly' ? { kind: 'weekly', time: a.time ?? '09:00', day: a.day ?? 1 }
-            : k === 'every' ? { kind: 'every', hours: a.hours ?? 6 }
-            : { kind: k, repo: a.repo, branch: a.branch, label: a.label };
-          const made = automations.add({ prompt: a.prompt, title: a.title, trigger, maxPerDay: a.max_per_day ?? (isEventKind(k) ? PER_DAY_DEFAULT : null) });
-          void pollAutomationEvents();
-          return ok(`Automation ${made.id} "${made.title}" created.${made.nextRunAt ? ` Next run: ${made.nextRunAt}.` : ''}`);
-        } catch (e) { return fail((e as Error).message); }
-      }),
-      tool('list_automations', 'List automations with their trigger, whether they are on, and their last and next run.', {}, async () => {
-        const list = automations.list();
-        return ok(list.length ? JSON.stringify(list, null, 2) : 'No automations.');
-      }),
-      tool('remove_automation', 'Delete an automation by its id (from list_automations).', { id: z.string() }, async (a) => {
-        const no = remoteRefusal('remove_automation', d.remoteTurn);
-        if (no) return fail(no);
-        return automations.remove(a.id) ? ok('Removed.') : fail('No such automation.');
-      }),
-      tool('sleep_when_done', `Put the computer to sleep once all work is finished (on: true), or call that off (on: false). Use it only when the user asks for it in this conversation (in the window or from Telegram), never on your own. Once nothing is running, queued, blocked, waiting for the user or for CI, and your turn has ended, a ${SLEEP_SECONDS} s countdown shows in the window and can be cancelled there, or by the user asking you (on: false); a short message then goes to the chat and to Telegram, and the computer sleeps. It is then off again, and it is not kept across restarts.`, { on: z.boolean() }, async (a) => ok(sleepWhenDone(a.on, d.remoteTurn))),
-  ];
+  const all = [...reposTools(d), ...workersTools(d), ...tasksTools(d), ...queueTools(d), ...decisionsTools(d), ...memoryTools(d), ...appTools(d)];
+  const at = (n: string) => { const i = BOARD_ORDER.indexOf(n); return i < 0 ? BOARD_ORDER.length : i; };
+  return all.sort((a, b) => at(a.name) - at(b.name));
 }
 
 /** The sleep_when_done tool: arms or disarms "sleep when done" and says how it stands. `remote`: the turn came from the phone. */
@@ -1282,7 +529,7 @@ export function systemPrompt(codex = false) {
   ].join('\n') + (loadSettings().claudeRules ? userRulesSection() : '');
 }
 
-class Dispatcher {
+export class Dispatcher {
   session: AgentSession | CodexSession | FakeSession | null = null;
   statusText = '';
   /** Messages that came while every account was held by a usage limit; sent when the first one resets. */

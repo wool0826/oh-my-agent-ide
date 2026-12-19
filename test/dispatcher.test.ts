@@ -752,6 +752,19 @@ test('list_accounts lists each account with its state and Workers, and the model
   }
 });
 
+test('dispatcher: the board lists the same tools in the same order after the split into board/ modules (T-0523)', () => {
+  assert.deepEqual((boardTools(dispatcher) as unknown as { name: string }[]).map((t) => t.name), [
+    'list_repos', 'register_repo', 'list_workers', 'list_tasks', 'usage_report', 'list_accounts', 'create_task',
+    'send_to_worker', 'broadcast_instruction', 'ask_worker', 'read_worker', 'stop_worker', 'pause_task',
+    'resume_task', 'cancel_task', 'update_task', 'clear_queue', 'start_task', 'reorder_queue', 'schedule_task',
+    'create_chain', 'set_merge_policy', 'request_decision', 'close_decision', 'withdraw_decision', 'update_decision',
+    'notify_user', 'run_script', 'remember', 'forget', 'recall', 'search_history', 'task_detail', 'read_result',
+    'edit_summary', 'repo_status', 'merge_local_branches', 'predict_overlap', 'find_similar_tasks',
+    'app_build_status', 'update_app', 'capture_app_screen', 'revert_task', 'compare_task', 'create_automation',
+    'list_automations', 'remove_automation', 'sleep_when_done',
+  ]);
+});
+
 /** Call one of the Dispatcher's tools as its session would. */
 async function callTool(name: string, args: Record<string, unknown>) {
   const t = (boardTools(dispatcher) as unknown as { name: string; handler(a: unknown, x: unknown): Promise<{ content: { text?: string }[]; isError?: boolean }> }[]).find((x) => x.name === name)!;
