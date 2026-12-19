@@ -898,5 +898,12 @@ test('create_chain makes each task wait for the one before; reorder_queue moves 
   const m = await callTool('reorder_queue', { task_id: q.id, position: 1 });
   assert.equal(m.error, false);
   assert.ok(m.text.includes(`1. ${q.id} "Q"\n2. ${p.id} "P"`), m.text);
+  // Urgent is pinned even with no pinned task ahead, so normal can take it off again.
+  assert.ok((await callTool('reorder_queue', { task_id: p.id, priority: 'urgent' })).text.includes(`1. ${p.id} "P" (urgent)`));
+  assert.equal((await callTool('reorder_queue', { task_id: p.id, priority: 'normal' })).error, false);
+  // A task already given to a Worker cannot wait held for a time.
+  p.workerId = 'W-77';
+  assert.match((await callTool('schedule_task', { task_id: p.id, start_at: '23:59' })).text, /already has W-77, so it cannot wait held/);
+  assert.equal(p.held, undefined);
   assert.match((await callTool('reorder_queue', { task_id: c!.id, position: 1 })).text, new RegExp(`waits for ${b!.id}'s PR to merge`));
 });

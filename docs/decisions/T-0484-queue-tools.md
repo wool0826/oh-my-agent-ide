@@ -2,7 +2,7 @@
 
 1. **reorder_queue makes the user's own queue moves (11B), not a new order of its own.**
    - position and before_task_id become a drop before a task, priority urgent the "next" move (first of all,
-     pinned), normal takes the pin off (shared/queueTools.ts → shared/queue.ts moveQueued). The queue in the window
+     always pinned, so later tasks do not pass it), normal takes the pin off (shared/queueTools.ts → shared/queue.ts moveQueued). The queue in the window
      already draws that order, so no screen element was added.
    - Only tasks in the line for a slot have a place. A blocked, held or limit-waiting task only takes urgent (the
      pin), so nothing starts before its after_task_id merge and an account-pinned task still waits for its account.
@@ -15,6 +15,8 @@
    - The main process looks again at the next start, at most every minute (a sleep or clock change is caught),
      and at launch, so a time missed while the app was closed starts the task then.
    - cancel takes the time off and leaves the task held, so nothing starts unexpectedly.
+   - A task already given to a Worker is refused: a held task has no Worker (T-0400), and a message to that Worker
+     would start it early.
    - Like hold and start_task, it is only on the user's word: in a turn the user did not start it needs user_said.
    - The queue rows and the waiting card show "starts {time}" in place of "manual start".
 

@@ -32,6 +32,8 @@ export function scheduleTask(m: WorkerManager, id: string, at: string | null): T
   if (!task) throw new Error(`No such task: ${id}`);
   if (!isQueued(task)) throw new Error(`${id} is ${task.status}: only a task waiting to start can be scheduled.`);
   if (hasStarted(m, task) || task.finishedAt || task.prUrl) throw new Error(`${id} has already started once (it waits for review or CI work now), so it cannot be scheduled.`);
+  // A held task has no Worker (T-0400): one already given the task would be tied up until then, and a message to it would start it.
+  if (task.workerId || m.binding.has(task.id)) throw new Error(`${id} already has ${task.workerId ?? 'a Worker being set up'}, so it cannot wait held. cancel_task it and schedule it again as a new task (task), or let it start as it is.`);
   if (at === null) {
     if (!task.startAt) throw new Error(`${id} has no start time.`);
     task.startAt = null;

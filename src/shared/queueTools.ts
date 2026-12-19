@@ -93,11 +93,17 @@ export interface ChainInput {
 }
 
 /** Why the chain cannot be made as asked, before any task is: too few or too many, a step with no prompt. */
-export function chainRefusal(a: ChainInput): string | null {
+export function chainRefusal(a: ChainInput, repoKnown: (name: string) => boolean = () => true): string | null {
   if (a.tasks.length < 2) return 'A chain needs at least two tasks; use create_task for one.';
   if (a.tasks.length > MAX_CHAIN) return `A chain takes at most ${MAX_CHAIN} tasks; chain the rest onto its last task with another call (after_task_id).`;
   const bad = a.tasks.findIndex((s) => !s.title.trim() || !s.prompt.trim());
   if (bad >= 0) return `Task ${bad + 1} of the chain has no ${a.tasks[bad]!.title.trim() ? 'prompt' : 'title'}.`;
+  // Checked before any task is made, so a wrong repository does not leave half a chain.
+  for (let i = 0; i < a.tasks.length; i++) {
+    const { kind, repo } = chainStepArgs(a, i, null, null);
+    if (kind === 'code' && !repo) return `Task ${i + 1} of the chain is a code task with no repo. Pass repo for the chain or the task.`;
+    if (repo && !repoKnown(repo)) return `Task ${i + 1} of the chain: repository is not registered: ${repo}`;
+  }
   return null;
 }
 

@@ -629,7 +629,10 @@ export function boardTools(d: Dispatcher) {
         const line = queueOrder(store.data.tasks, 'slot');
         const r = reorderMove(line, task, a);
         if ('error' in r) return fail(r.error);
-        if (!workers.moveInQueue(task.id, r.move)) return fail(`${task.id} is already there.\n${lineText(line)}`);
+        const moved = workers.moveInQueue(task.id, r.move);
+        // Next pins only when a pinned task was ahead; urgent is always pinned, so later tasks do not pass it.
+        const pinned = r.move === 'next' && !store.task(task.id)!.queuePinned && workers.moveInQueue(task.id, 'pin');
+        if (!moved && !pinned) return fail(`${task.id} is already there.\n${lineText(line)}`);
         d.acted();
         const now = store.task(task.id)!;
         const out = line.some((x) => x.id === now.id) ? ''
@@ -680,7 +683,7 @@ export function boardTools(d: Dispatcher) {
         same_worker: z.boolean().optional().describe('Every task on the Worker that takes the first one'),
         worker_id: z.string().optional().describe('The Worker for the first task, as create_task takes it'),
       }, async (a) => {
-        const no = chainRefusal(a);
+        const no = chainRefusal(a, (name) => !!store.repo(name));
         if (no) return fail(no);
         const made: Task[] = [];
         let first: string | null = null;

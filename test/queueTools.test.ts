@@ -38,6 +38,8 @@ test('create_chain: each step after the one before, on the first Worker with sam
   assert.deepEqual(chainStepArgs(a, 0, null, null), { title: 'A', prompt: 'a', kind: 'code', repo: 'r', topic: 'Queue', after_task_id: 'T-9' });
   assert.deepEqual(chainStepArgs(a, 1, 'T-10', 'W-3'), { title: 'B', prompt: 'b', kind: 'code', repo: 'r', topic: 'Own', worker_id: 'W-3', after_task_id: 'T-10' });
   assert.match(chainRefusal({ tasks: [{ title: 'A', prompt: 'a' }] })!, /at least two/);
+  assert.match(chainRefusal({ tasks: [{ title: 'A', prompt: 'a' }, { title: 'B', prompt: 'b', kind: 'code' }] })!, /Task 2 of the chain is a code task with no repo/);
+  assert.match(chainRefusal(a, (n) => n !== 'r')!, /Task 1 of the chain: repository is not registered: r/);
   assert.match(chainRefusal({ tasks: [{ title: 'A', prompt: 'a' }, { title: 'B', prompt: ' ' }] })!, /Task 2 of the chain has no prompt/);
   const text = chainText([{ id: 'T-10', title: 'A', workerId: null, afterTaskId: 'T-9' }], 2, 'Repository is not registered: x');
   assert.match(text, /^Made 1 of 2 tasks, then stopped: Repository is not registered: x\n1\. T-10 "A" after T-9 \(Worker picked when it starts\)\nThe ones made stay; cancel_task T-10/);
