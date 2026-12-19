@@ -52,7 +52,7 @@ test('revert: the prompt names the commit, the conflicts to resolve or stop on, 
   assert.match(p, /git revert --no-edit <commit>.*-m 1/);
   assert.match(p, /conflicts in: src\/a\.ts/);
   assert.match(p, /git revert --abort`, do not open a PR or merge/);
-  assert.match(p, /squash-merge it yourself/);
+  assert.match(p, /call request_merge once the tests and build pass/);
   assert.match(p, /rebase-merged .* revert each of its commits/);
   assert.match(p, /title "Revert T-1: Add the chip"/);
   assert.equal(revertTitle(task({})), 'Revert T-1: Add the chip');
@@ -63,12 +63,12 @@ test('revert: the prompt names the commit, the conflicts to resolve or stop on, 
   assert.match(revertPrompt({ task: task({}), repo: gh, commit: SHA, conflicts: [], reason: 'x' }), /trial revert against main was clean/);
 });
 
-test('revert: a local-only revert finds the commit by branch and merges its own branch fast-forward', () => {
+test('revert: a local-only revert finds the commit by branch and asks the merge queue to merge its own branch', () => {
   const p = revertPrompt({ task: task({ prUrl: null, prState: null }), repo: local, commit: null, conflicts: null, reason: 'x' });
   assert.match(p, /branch agent\/t-1.*git log master --grep T-1/);
   assert.match(p, /do not merge, and report/);
   assert.doesNotMatch(p, /squash-merge|open a PR/);
   const line = localRevertMergeLine({ defaultBranch: 'master', path: 'D:/zip' }, 'agent/t-9');
-  assert.match(line, /in the repository folder `D:\/zip` run `git merge --ff-only agent\/t-9`/);
+  assert.match(line, /call request_merge: the app squash-merges agent\/t-9 into master \(in `D:\/zip`\)\. Do not merge it yourself/);
   assert.match(line, /no PR line/);
 });

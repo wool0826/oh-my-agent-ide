@@ -34,6 +34,7 @@ import { needsPlan, taskStarted, workerPrompt } from './workerPrompt';
 import { SHELL_OUTPUT_CHARS, type TellKind, UNUSED_TOOLS, WORKER_ENV } from './workerText';
 import { workerCodexTools, workerMemoryDir, workerTools, type BotTools, type StepsOp } from './workerTools';
 import { dryRun as botDryRun, propose as proposeBot } from '../botBuild';
+import { requestMerge } from '../mergeRequest';
 import { botWatch } from '../botWatch';
 import { botServers } from '../botMcp';
 import { serverBot, type AllowedTools } from '../../shared/botMcp';
@@ -60,7 +61,8 @@ import * as uiOverlap from './workers/uiOverlap';
 
 /** A Worker's session: Claude Code, or Codex for a ChatGPT model. The owner uses what the two have in common. */
 export type WorkerSession = AgentSession | CodexSession | FakeSession;
-export type FeedbackKind = 'review' | 'ci' | 'conflict';
+/** queue: the merge queue hands a failed test run or a local-only conflict back; its body is the whole message (T-0522). */
+export type FeedbackKind = 'review' | 'ci' | 'conflict' | 'queue';
 
 export class WorkerManager {
   // What the area files keep between calls, per Worker or per task. Only they and this class change it.
@@ -248,7 +250,7 @@ export class WorkerManager {
       resume: w.sessionId,
       spent: w.sessionSpend,
       effort: loadSettings().workerEffort,
-      tools: workerCodexTools(loadSettings().claudeMemory ? memDir : null, (kind, text) => this.fromWorker(w, kind, text), (op) => this.steps(w, op), () => this.currentTask(w), (text, reason) => this.suggest(w, text, reason), this.botTools(w)),
+      tools: workerCodexTools(loadSettings().claudeMemory ? memDir : null, (kind, text) => this.fromWorker(w, kind, text), (op) => this.steps(w, op), () => this.currentTask(w), (text, reason) => this.suggest(w, text, reason), this.botTools(w), () => requestMerge(w, this.currentTask(w))),
       // Files in the worktree are the Worker's to change; anything past it (the network for a push, other folders) is asked.
       sandbox: 'workspace-write',
       writableRoots: outside,
@@ -263,7 +265,7 @@ export class WorkerManager {
       // One auto-memory per repository, shared with the user's own Claude Code sessions there (not one per worktree).
       // Off in Settings: no Claude Code auto-memory at all, rather than a separate one per worktree.
       settings: { ...(loadSettings().claudeMemory ? { autoMemoryDirectory: memDir } : { autoMemoryEnabled: false }), bashOutputMaxChars: SHELL_OUTPUT_CHARS },
-      mcpServers: { oma: workerTools(loadSettings().claudeMemory ? memDir : null, (kind, text) => this.fromWorker(w, kind, text), (op) => this.steps(w, op), () => this.currentTask(w), (text, reason) => this.suggest(w, text, reason), this.botTools(w)) },
+      mcpServers: { oma: workerTools(loadSettings().claudeMemory ? memDir : null, (kind, text) => this.fromWorker(w, kind, text), (op) => this.steps(w, op), () => this.currentTask(w), (text, reason) => this.suggest(w, text, reason), this.botTools(w), () => requestMerge(w, this.currentTask(w))) },
       disallowedTools: UNUSED_TOOLS,
       env: WORKER_ENV,
       connectors: loadSettings().claudeConnectors,

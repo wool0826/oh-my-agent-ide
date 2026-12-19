@@ -78,18 +78,18 @@ export function policyChip(p: MergePolicy, tasks: readonly Pick<Task, 'id' | 'pr
 }
 
 /** A repository without CI (T-0438): a PR with no checks has nothing to wait for. */
-const NO_CHECKS = ' A PR with no checks has nothing to wait for: merge once the local tests and build pass.';
+const NO_CHECKS = ' A PR with no checks has nothing to wait for: call request_merge once the local tests and build pass.';
 
 /**
- * The Worker's task-message line: what it may merge. With CI waived for the task (or today) it may merge with failing
- * checks once its own tests and build pass; otherwise only with every check passed, and a PR whose failures main has
- * too is left to the app's merge queue.
+ * The Worker's task-message line: how it gets its PR merged. It never merges itself: it calls request_merge, and the
+ * app's merge queue merges (T-0522). With CI waived for the task (or today) failing checks do not hold the PR there;
+ * otherwise only failures the default branch has too do not.
  */
 export function workerPolicyLine(ps: readonly MergePolicy[], taskId: string): string {
   const w = waiverFor(ps, taskId);
   const today = ps.find((p) => p.scope === 'today');
-  if (w) return `Merge policy (app state; it overrides any CI wording in this message): CI is waived for ${w === 'task' || !today ? 'this task\'s PR until it is merged' : `every PR until ${clock(today.until)} today`}. When this message says to merge, you may squash-merge with failing or pending checks once the local tests and build pass; list the failing checks in your report.${NO_CHECKS}`;
-  return 'Merge policy (app state; it overrides any CI wording in this message): CI is not waived. When this message says to merge, merge only with every check passed. With a check still failing, do not merge yourself: leave the PR open, list the failing checks in your report, and say which also fail on the default branch; the app\'s merge queue merges a PR whose only failures the default branch has too.' + NO_CHECKS;
+  if (w) return `Merge policy (app state; it overrides any CI wording in this message): CI is waived for ${w === 'task' || !today ? 'this task\'s PR until it is merged' : `every PR until ${clock(today.until)} today`}. When this message says to merge, do not merge yourself: call request_merge once the local tests and build pass, even with failing or pending checks, and list the failing checks in your report.${NO_CHECKS}`;
+  return 'Merge policy (app state; it overrides any CI wording in this message): CI is not waived. When this message says to merge, do not merge yourself: call request_merge once the local tests and build pass. The app\'s merge queue merges the PR only with every check passed, or failing only where the default branch fails too; list failing checks in your report and say which also fail on the default branch.' + NO_CHECKS;
 }
 
 /** The Dispatcher's line under each turn while a waiver is on; null when CI counts as usual. */

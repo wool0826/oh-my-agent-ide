@@ -34,6 +34,10 @@ const BOT_DRY_RUN = 'Bot builder tasks only. Run a bot package folder (bot.json,
 const PROPOSE_BOT = 'Bot builder tasks only. Propose a bot package folder for the user\'s approval: a new bot (name, repo, job) or the next version of a bot (bot: its name). Returns at once; the answer comes later as a "[Bot approval]" message.';
 const BOT_DIR = 'The package folder inside your working folder: relative to it, or absolute.';
 const BOT_NAME = 'An existing bot\'s name: compare with its last run (bot_dry_run), or propose its next version (propose_bot).';
+/** request_merge (T-0522, main/mergeRequest.ts). Returns the tool's reply. */
+export type MergeFn = () => Promise<string>;
+const noMerge: MergeFn = async () => 'Not available.';
+const REQUEST_MERGE = "Ask the app to merge your finished work, when your task message says to merge. First commit, push and open the PR (in a local-only repository: commit on your branch), and run the tests and build. Your PR (or local branch) joins the app's merge queue, which merges one at a time after this turn: it takes the default branch in, runs the repository's tests and build, and squash-merges. A conflict or a failing test comes back to you as a message. Use it instead of gh pr merge, git merge or pushing to the default branch.";
 const STEP_DONE = 'Mark a step of your current task done (its 1-based number from set_steps) as soon as you finish it. The Dispatcher is told without being interrupted.';
 
 /** Claude Code memory of the repository's main checkout; Workers without a repository share the IDE home's. */
@@ -48,7 +52,7 @@ export function workerMemoryDir(w: Worker) {
  * None changes files, so all work in plan mode too.
  */
 
-export function workerTools(memDir: string | null, tell: (kind: TellKind, text: string) => string, steps: StepsFn, current: CurrentFn = () => null, suggest: SuggestFn = noSuggest, bot: BotTools | null = null) {
+export function workerTools(memDir: string | null, tell: (kind: TellKind, text: string) => string, steps: StepsFn, current: CurrentFn = () => null, suggest: SuggestFn = noSuggest, bot: BotTools | null = null, merge: MergeFn = noMerge) {
   return createSdkMcpServer({
     name: 'oma',
     version: '0.6.2',
@@ -66,6 +70,7 @@ export function workerTools(memDir: string | null, tell: (kind: TellKind, text: 
       ),
       tool('set_steps', SET_STEPS, { steps: z.array(z.string()).describe('Short step labels, for example "Write tests"') },
         async (a) => ({ content: [{ type: 'text' as const, text: steps({ kind: 'set', steps: a.steps }) }] }), { annotations: { readOnlyHint: true } }),
+      tool('request_merge', REQUEST_MERGE, {}, async () => ({ content: [{ type: 'text' as const, text: await merge() }] })),
       tool('step_done', STEP_DONE, { step: z.number().int().describe('Step number, 1-based') },
         async (a) => ({ content: [{ type: 'text' as const, text: steps({ kind: 'done', step: a.step }) }] }), { annotations: { readOnlyHint: true } }),
       tool('recall', "Search the user's memory: preferences, repository notes, past decisions and finished tasks (IDE memory), and the Claude Code memory shared for this repository.", { query: z.string() }, async (a) => {
@@ -102,7 +107,7 @@ export function recallText(memDir: string | null, query: string) {
 }
 
 /** The same tools for a Worker that runs on Codex. */
-export function workerCodexTools(memDir: string | null, tell: (kind: TellKind, text: string) => string, steps: StepsFn, current: CurrentFn = () => null, suggest: SuggestFn = noSuggest, bot: BotTools | null = null): CodexTool[] {
+export function workerCodexTools(memDir: string | null, tell: (kind: TellKind, text: string) => string, steps: StepsFn, current: CurrentFn = () => null, suggest: SuggestFn = noSuggest, bot: BotTools | null = null, merge: MergeFn = noMerge): CodexTool[] {
   return [
     {
       name: 'tell_dispatcher',
@@ -128,6 +133,12 @@ export function workerCodexTools(memDir: string | null, tell: (kind: TellKind, t
       description: STEP_DONE,
       inputSchema: { type: 'object', additionalProperties: false, required: ['step'], properties: { step: { type: 'integer' } } },
       run: (a) => steps({ kind: 'done', step: a?.step }),
+    },
+    {
+      name: 'request_merge',
+      description: REQUEST_MERGE,
+      inputSchema: { type: 'object', additionalProperties: false, properties: {} },
+      run: () => merge(),
     },
     {
       name: 'recall',

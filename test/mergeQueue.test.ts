@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MERGE_QUEUE, MERGE_SENT_MS, enqueue, headEntry, inPhase, knownQueue, leave, leftKey, leftNote, merged, mergeGoing, newlyLeft, nextStep, phaseKey, prune, queueRows, queuedPrs, readyToQueue, removeEntry, tickAfter, updateRefused, updating, type QueueFacts } from '../src/shared/mergeQueue';
+import { MERGE_QUEUE, MERGE_SENT_MS, checkCommands, enqueue, headEntry, heldInTurn, releaseHeld, localConflictBody, localStep, mergeRefusal, outputTail, requestEntry, requestedText, testsBody, inPhase, knownQueue, leave, leftKey, leftNote, merged, mergeGoing, newlyLeft, nextStep, phaseKey, prune, queueRows, queuedPrs, readyToQueue, removeEntry, tickAfter, updateRefused, updating, type QueueFacts } from '../src/shared/mergeQueue';
 import { tr } from '../src/shared/i18n';
 import type { MergeQueueEntry, PrChecks, Task } from '../src/shared/types';
 
@@ -281,3 +281,141 @@ test('mergeQueue: the Dispatcher is told which PR left and why', () => {
 function inPhaseAt(q: MergeQueueEntry[], taskId: string, phase: MergeQueueEntry['phase']) {
   return q.map((e) => (e.taskId === taskId ? inPhase(e, phase, NOW) : e));
 }
+
+// ── request_merge (T-0522) ──
+
+const local = (n: number, more: Partial<MergeQueueEntry> = {}): MergeQueueEntry => ({ taskId: `T-${n}`, prUrl: '', branch: `agent/t-${n}`, repo: 'demo', requested: true, phase: 'waiting', since: NOW, ...more });
+
+test('mergeQueue: request_merge puts PRs and local branches in line in the order asked, each once', () => {
+  let r = requestEntry([], { taskId: 'T-2', prUrl: pr(2) }, NOW);
+  assert.equal(r.pos, 1);
+  assert.deepEqual(r.queue[0], { taskId: 'T-2', prUrl: pr(2), requested: true, phase: 'waiting', since: NOW });
+  r = requestEntry(r.queue, { taskId: 'T-1', branch: 'agent/t-1', repo: 'demo' }, NOW);
+  assert.equal(r.pos, 2);
+  assert.deepEqual(r.queue[1], { taskId: 'T-1', prUrl: '', branch: 'agent/t-1', repo: 'demo', requested: true, phase: 'waiting', since: NOW });
+  // The same branch name in another local repository is another entry.
+  r = requestEntry(r.queue, { taskId: 'T-3', branch: 'agent/t-1', repo: 'other' }, NOW);
+  assert.equal(r.pos, 3);
+  // Asked again while in line: it keeps its place.
+  r = requestEntry(r.queue, { taskId: 'T-2', prUrl: pr(2).toUpperCase() }, NOW);
+  assert.deepEqual(ids(r.queue), ['T-2', 'T-1', 'T-3']);
+  assert.equal(r.pos, 1);
+});
+
+test('mergeQueue: a merge asked for again after it left goes to the back', () => {
+  const q = leave([entry(), local(2)], 'T-1', 'tests', NOW);
+  const r = requestEntry(q, { taskId: 'T-1', prUrl: pr(1) }, NOW);
+  assert.deepEqual(ids(r.queue), ['T-2', 'T-1']);
+  assert.equal(r.queue[1].left, undefined);
+  assert.equal(r.pos, 2);
+});
+
+test('mergeQueue: a Merge clicked for a PR its Worker already asked for adds nothing', () => {
+  const r = requestEntry([], { taskId: 'T-1', prUrl: pr(1) }, NOW);
+  assert.deepEqual(ids(enqueue(r.queue, tasks, ['T-1'], NOW)), ['T-1']);
+  assert.deepEqual([...queuedPrs([...r.queue, local(2)])], [pr(1)]);
+});
+
+test('mergeQueue: an entry whose Worker is still in the turn that asked waits, and the ones behind it go first', () => {
+  const list = [task(1, { status: 'running' }), task(2), task(3, { status: 'pr_open' })];
+  const q = [entry({ requested: true }), entry({ taskId: 'T-2', prUrl: pr(2) }), local(3)];
+  assert.equal(heldInTurn(q[0], list), true);
+  assert.equal(headEntry(q, list)?.taskId, 'T-2');
+  // The turn ended: it is first again.
+  assert.equal(headEntry(q, [task(1), task(2)])?.taskId, 'T-1');
+  // One the user added is never held: a busy PR leaves as before.
+  assert.equal(headEntry([entry()], list)?.taskId, 'T-1');
+  assert.equal(heldInTurn(entry({ requested: true, left: { why: 'tests', at: NOW } }), list), false);
+  // Without tasks (the old call), nothing is held.
+  assert.equal(headEntry(q)?.taskId, 'T-1');
+});
+
+test('mergeQueue: a held entry goes back to waiting, so its phase clock does not run on during the turn', () => {
+  const list = [task(1, { status: 'running' }), task(2)];
+  const q = [entry({ requested: true, phase: 'updating', updatedFrom: 'aaa', since: '2026-11-26T09:00:00.000Z' }), entry({ taskId: 'T-2', prUrl: pr(2), phase: 'checks' })];
+  const out = releaseHeld(q, list, NOW);
+  assert.deepEqual([out[0].phase, out[0].since, out[0].updatedFrom], ['waiting', NOW, null]);
+  assert.equal(out[1], q[1]);
+  assert.equal(releaseHeld(out, list, NOW), out);
+});
+
+test('mergeQueue: a merge asked for in a turn that failed or was stopped leaves the queue', () => {
+  const list = [task(1, { status: 'failed' }), task(2, { status: 'failed' })];
+  assert.deepEqual(ids(prune([entry({ requested: true }), entry({ taskId: 'T-2', prUrl: pr(2) })], list)), ['T-2']);
+});
+
+test('mergeQueue: a local branch stays in line until its task is merged or cancelled', () => {
+  const list = [task(1, { prUrl: null, prState: null, status: 'done' }), task(2, { prUrl: null, prState: null, mergeCommit: 'abc' }), task(3, { prUrl: null, prState: null, status: 'cancelled' })];
+  assert.deepEqual(ids(prune([local(1), local(2), local(3), local(4)], list)), ['T-1']);
+});
+
+test('mergeQueue: the tests run on the head that would merge, after the checks and before the screens', () => {
+  assert.deepEqual(nextStep(entry(), facts({ tests: { state: 'todo' }, visual: { state: 'todo' } }), at(0)), { do: 'test' });
+  assert.deepEqual(nextStep(entry(), facts({ tests: { state: 'running' } }), at(0)), { do: 'wait', phase: 'testing' });
+  assert.deepEqual(nextStep(entry(), facts({ tests: { state: 'pass' }, visual: { state: 'todo' } }), at(0)), { do: 'visual' });
+  assert.deepEqual(nextStep(entry(), facts({ tests: { state: 'pass' } }), at(0)), { do: 'merge' });
+  assert.deepEqual(nextStep(entry(), facts({ tests: null }), at(0)), { do: 'merge' });
+  assert.deepEqual(nextStep(entry(), facts({ tests: { state: 'fail' } }), at(0)), { do: 'leave', why: 'tests' });
+  assert.deepEqual(nextStep(entry(), facts({ tests: { state: 'error' } }), at(0)), { do: 'leave', why: 'testsError' });
+  // Behind its base: the base is taken in first, and the new head is tested.
+  assert.deepEqual(nextStep(entry(), facts({ behind: 2, tests: { state: 'todo' } }), at(0)), { do: 'update' });
+  // Failing checks stop it before any test run.
+  assert.deepEqual(nextStep(entry(), facts({ checks: { ...ok, ci: 'failing', failed: ['x'] }, tests: { state: 'todo' } }), at(0)), { do: 'leave', why: 'ciFailed' });
+});
+
+test('mergeQueue: a local branch is squashed and tested, then merged; a conflict or failure leaves', () => {
+  const f = (state: Parameters<typeof localStep>[0]['tests']['state'], more = {}) => localStep({ merged: false, busy: false, tests: { state }, ...more });
+  assert.deepEqual(f('todo'), { do: 'test' });
+  assert.deepEqual(f('running'), { do: 'wait', phase: 'testing' });
+  assert.deepEqual(f('pass'), { do: 'merge' });
+  assert.deepEqual(f('conflict'), { do: 'leave', why: 'conflict' });
+  assert.deepEqual(f('fail'), { do: 'leave', why: 'tests' });
+  assert.deepEqual(f('error'), { do: 'leave', why: 'testsError' });
+  assert.deepEqual(f('pass', { merged: true }), { do: 'done' });
+  assert.deepEqual(f('todo', { busy: true }), { do: 'leave', why: 'worker' });
+});
+
+test('mergeQueue: a conflict or failing test goes back to the Worker with what to do next', () => {
+  const tests = testsBody({ cmd: 'npm test', tail: 'not ok 3 - x', base: 'main', local: false });
+  assert.match(tests, /`npm test` failed on your branch with main taken in/);
+  assert.match(tests, /not ok 3 - x/);
+  assert.match(tests, /origin\/main.*push, and call request_merge again/);
+  const localTests = testsBody({ cmd: 'npm run build', tail: 'x', base: 'master', local: true });
+  assert.match(localTests, /Merge master into your branch/);
+  assert.doesNotMatch(localTests, /push|origin/);
+  const conflict = localConflictBody('master');
+  assert.match(conflict, /conflicts with master/);
+  assert.match(conflict, /call request_merge again/);
+  assert.doesNotMatch(conflict, /push|origin/);
+});
+
+test('mergeQueue: a local branch shows by its branch in the queue, and can be put back once its Worker is done', () => {
+  const list = [task(1, { prUrl: null, prState: null, status: 'done' }), task(2, { prUrl: null, prState: null, status: 'running' })];
+  const rows = queueRows([local(1, { left: { why: 'conflict', at: NOW } }), local(2, { left: { why: 'tests', at: NOW } })], list);
+  assert.deepEqual(rows.map((r) => [r.num, r.branch, r.again]), [['', 'agent/t-1', true], ['', 'agent/t-2', false]]);
+  assert.match(leftNote({ ...list[0], branch: 'agent/t-1' }, 'tests'), /tests or build failed.*agent\/t-1$/);
+});
+
+test('mergeQueue: the tests and build come from the package.json scripts there are', () => {
+  assert.deepEqual(checkCommands({ build: 'node build.mjs', test: 'node --test', lint: 'eslint .', typecheck: 'tsc', e2e: 'x', start: 'y' }), ['npm run typecheck', 'npm run lint', 'npm test', 'npm run build']);
+  assert.deepEqual(checkCommands({ test: 'echo "Error: no test specified" && exit 1', build: 'tsc' }), ['npm run build']);
+  assert.deepEqual(checkCommands({ start: 'node .' }), []);
+  assert.deepEqual(checkCommands(null), []);
+  assert.equal(outputTail('\x1b[31ma\x1b[0m\nb\nc\n', 2), 'b\nc');
+});
+
+test('mergeQueue: request_merge takes only a code task on a branch of its own', () => {
+  const repo = { defaultBranch: 'main' };
+  assert.equal(mergeRefusal({ kind: 'code', branch: 'agent/t-1' }, repo), null);
+  assert.match(mergeRefusal(null, repo)!, /no task in progress/);
+  assert.match(mergeRefusal({ kind: 'other', branch: null }, repo)!, /only a code task/);
+  assert.match(mergeRefusal({ kind: 'code', branch: 'agent/t-1' }, null)!, /not registered/);
+  assert.match(mergeRefusal({ kind: 'code', branch: 'main' }, repo)!, /works on main itself/);
+  assert.match(requestedText({ pos: 2, of: 3, local: true, base: 'master' }), /^Queued for merge: 2 of 3 in line\..*squashes your branch onto master/);
+});
+
+test('mergeQueue: the test phase and the new reasons have their words', () => {
+  assert.equal(tr('en', phaseKey('testing')), 'Running tests');
+  assert.equal(tr('en', leftKey('tests')), 'tests failed, sent to its Worker');
+  assert.equal(tr('ko', leftKey('testsError')), '테스트를 실행하지 못함');
+});

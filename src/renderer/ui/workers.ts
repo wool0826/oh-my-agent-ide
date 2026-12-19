@@ -101,7 +101,8 @@ function mergeQueueHtml() {
   const row = (r: QueueRow) => {
     const left = r.state === 'left';
     const state = r.state === 'left' ? t('mq.left', { why: r.why ? t(leftKey(r.why)) : '' }) : t(phaseKey(r.state));
-    const name = `#${r.num} ${r.title}`;
+    // A local-only branch has no PR number: its branch names it (T-0522).
+    const name = `${r.num ? `#${r.num}` : r.branch ?? ''} ${r.title}`;
     const line = [r.repo ?? t('general'), state].join(' · ');
     const mark = left ? ic('err') : `<span class="q-pos" aria-hidden="true">${r.pos}</span>`;
     const act = (action: string, label: string, glyph: string) =>

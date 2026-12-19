@@ -2,7 +2,7 @@
 // The rules only; src/main/prmonitor.ts reads GitHub and carries out each step.
 
 import type { Key } from './i18n';
-import type { MergeQueueEntry, MergeQueueLeft, MergeQueuePhase, PrChecks, Task } from './types';
+import type { MergeQueueEntry, MergeQueueLeft, MergeQueuePhase, PrChecks, Repo, Task } from './types';
 import { busyPrs, canMerge, gateCi, readyToMerge } from './prMerge';
 
 export const MERGE_QUEUE = {
@@ -24,19 +24,64 @@ export const MERGE_QUEUE = {
   maxFails: 3,
 };
 
-type QueueTask = Pick<Task, 'id' | 'prUrl' | 'prState'>;
+type QueueTask = Pick<Task, 'id' | 'prUrl' | 'prState'> & Partial<Pick<Task, 'status' | 'mergeCommit'>>;
 
 const key = (url: string) => url.toLowerCase();
 const active = (e: MergeQueueEntry) => !e.left;
 
-/** The PR whose turn it is: the first still in the queue. */
-export function headEntry(queue: readonly MergeQueueEntry[]): MergeQueueEntry | null {
-  return queue.find(active) ?? null;
+/** What an entry merges: its PR, or a local-only repository's branch. */
+export const entryKey = (e: Pick<MergeQueueEntry, 'prUrl' | 'branch' | 'repo'>) => (e.prUrl ? key(e.prUrl) : `local:${e.repo ?? ''}/${e.branch ?? ''}`);
+
+/** A task's statuses while its Worker is in a turn on it, or about to be. */
+const IN_TURN: ReadonlySet<string> = new Set(['running', 'waiting', 'paused', 'queued', 'blocked']);
+
+/**
+ * An entry its Worker asked for (request_merge) while that Worker's turn on the task goes on: it keeps its place,
+ * and the entries behind it go first until the turn ends (T-0522).
+ */
+export function heldInTurn(e: MergeQueueEntry, tasks: readonly Pick<Task, 'id' | 'status'>[]): boolean {
+  if (!e.requested || e.left) return false;
+  const status = tasks.find((x) => x.id === e.taskId)?.status;
+  return !!status && IN_TURN.has(status);
+}
+
+/**
+ * Entries held by a new turn of their Worker go back to waiting: a phase's clock (taking the base, the checks) must
+ * not run on while the turn holds them. The same array comes back when nothing changed.
+ */
+export function releaseHeld(queue: readonly MergeQueueEntry[], tasks: readonly Pick<Task, 'id' | 'status'>[], now: string): readonly MergeQueueEntry[] {
+  if (!queue.some((e) => e.phase !== 'waiting' && heldInTurn(e, tasks))) return queue;
+  return queue.map((e) => (e.phase !== 'waiting' && heldInTurn(e, tasks) ? { ...e, phase: 'waiting', since: now, updatedFrom: null } : e));
+}
+
+/** The entry whose turn it is: the first still in the queue that is not held by its Worker's turn. */
+export function headEntry(queue: readonly MergeQueueEntry[], tasks: readonly Pick<Task, 'id' | 'status'>[] = []): MergeQueueEntry | null {
+  return queue.find((e) => active(e) && !heldInTurn(e, tasks)) ?? null;
 }
 
 /** The PRs (lower-cased URLs) in the queue now; ones that left do not count. */
 export function queuedPrs(queue: readonly MergeQueueEntry[]): Set<string> {
-  return new Set(queue.filter(active).map((e) => key(e.prUrl)));
+  return new Set(queue.filter((e) => active(e) && e.prUrl).map((e) => key(e.prUrl)));
+}
+
+/** What request_merge asks to merge: the task's open PR, or its branch in a local-only repository. */
+export type MergeRequest = { taskId: string; prUrl: string } | { taskId: string; branch: string; repo: string };
+
+/**
+ * request_merge (T-0522): the task's PR or branch joins the back of the queue, asked for by its Worker. One already
+ * in line keeps its place; one that left comes back at the back. `pos`: its place in line, from 1.
+ */
+export function requestEntry(queue: readonly MergeQueueEntry[], req: MergeRequest, now: string): { queue: MergeQueueEntry[]; pos: number } {
+  const what = 'prUrl' in req ? { prUrl: req.prUrl } : { prUrl: '', branch: req.branch, repo: req.repo };
+  const k = entryKey(what);
+  let out: MergeQueueEntry[];
+  if (queue.some((e) => active(e) && entryKey(e) === k)) {
+    out = queue.map((e) => (active(e) && entryKey(e) === k ? { ...e, requested: true } : e));
+  } else {
+    out = queue.filter((e) => e.taskId !== req.taskId && entryKey(e) !== k);
+    out.push({ taskId: req.taskId, ...what, requested: true, phase: 'waiting', since: now });
+  }
+  return { queue: out, pos: out.filter(active).findIndex((e) => entryKey(e) === k) + 1 };
 }
 
 /** How long a Merge just confirmed shows as in line while the queue it was sent to has not come back yet. */
@@ -69,8 +114,8 @@ export function enqueue(queue: readonly MergeQueueEntry[], tasks: readonly Queue
     const task = tasks.find((x) => x.id === id);
     if (!task?.prUrl || task.prState !== 'OPEN') continue;
     const k = key(task.prUrl);
-    if (out.some((e) => active(e) && key(e.prUrl) === k)) continue;
-    out = out.filter((e) => key(e.prUrl) !== k);
+    if (out.some((e) => active(e) && entryKey(e) === k)) continue;
+    out = out.filter((e) => entryKey(e) !== k);
     out.push({ taskId: task.id, prUrl: task.prUrl, phase: 'waiting', since: now });
   }
   return out;
@@ -94,11 +139,17 @@ export function merged(queue: readonly MergeQueueEntry[], taskId: string): Merge
 }
 
 /**
- * Drop what no longer belongs: a merged PR's entry, and one whose PR was closed or whose task is gone. The same
- * array comes back when nothing changed.
+ * Drop what no longer belongs: a merged PR's entry, and one whose PR was closed or whose task is gone; a local-only
+ * branch once its task is merged or cancelled; a merge its Worker asked for in a turn that then failed or was stopped
+ * (the work may not be what it asked to merge). The same array comes back when nothing changed.
  */
 export function prune(queue: readonly MergeQueueEntry[], tasks: readonly QueueTask[]): readonly MergeQueueEntry[] {
-  const out = queue.filter((e) => tasks.find((x) => x.id === e.taskId)?.prState === 'OPEN');
+  const out = queue.filter((e) => {
+    const x = tasks.find((y) => y.id === e.taskId);
+    if (!x) return false;
+    if (e.requested && !e.left && x.status === 'failed') return false;
+    return e.branch ? !x.mergeCommit && x.status !== 'cancelled' : x.prState === 'OPEN';
+  });
   return out.length === queue.length ? queue : out;
 }
 
@@ -129,7 +180,12 @@ export interface QueueFacts {
    * the PR is not checked (nothing in it moves the look, or the repository has no check).
    */
   visual?: { state: 'todo' | 'running' | 'pass' | 'diff' | 'error' } | null;
+  /** The repository's tests and build on this head (T-0522); absent when it has none to run. */
+  tests?: { state: TestState } | null;
 }
+
+/** The repository's tests and build on what would merge: to start, running, or what they found. */
+export type TestState = 'todo' | 'running' | 'pass' | 'fail' | 'error' | 'conflict';
 
 export type QueueStep =
   /** Merged already: the entry goes and the next PR has its turn. */
@@ -139,6 +195,8 @@ export type QueueStep =
   | { do: 'wait'; phase: MergeQueuePhase }
   /** Take the base into the branch. */
   | { do: 'update' }
+  /** Run the repository's tests and build on what would merge (T-0522). */
+  | { do: 'test' }
   /** Compare the screens of the head on its base before the merge (T-0427). */
   | { do: 'visual' }
   | { do: 'merge' }
@@ -176,12 +234,47 @@ export function nextStep(entry: MergeQueueEntry, f: QueueFacts, now: number): Qu
     const missing = (entry.expectNames ?? []).some((n) => !f.names.includes(n));
     if (missing && spent('checks') <= MERGE_QUEUE.checksAppear) return { do: 'wait', phase: 'checks' };
   }
-  // Last, on the head that would merge: only a screen the PR does not mean to change stops it (T-0427).
+  // On the head that would merge: the repository's own tests and build, as there is no CI to run them (T-0522).
+  const tested = testStep(f.tests?.state);
+  if (tested) return tested;
+  // Last: only a screen the PR does not mean to change stops it (T-0427).
   const v = f.visual?.state;
   if (v === 'todo') return { do: 'visual' };
   if (v === 'running') return { do: 'wait', phase: 'visual' };
   if (v === 'diff') return { do: 'leave', why: 'visual' };
   return { do: 'merge' };
+}
+
+/** The step a test run's state calls for, or null when it lets the merge go on (passed, or nothing to run). */
+function testStep(state: TestState | undefined): QueueStep | null {
+  switch (state) {
+    case 'todo': return { do: 'test' };
+    case 'running': return { do: 'wait', phase: 'testing' };
+    case 'conflict': return { do: 'leave', why: 'conflict' };
+    case 'fail': return { do: 'leave', why: 'tests' };
+    case 'error': return { do: 'leave', why: 'testsError' };
+    default: return null;
+  }
+}
+
+/** What git says about a local-only repository's branch at the front (T-0522). */
+export interface LocalFacts {
+  /** Its work is on the default branch already: its task has a merge commit, or the branch has nothing ahead of it. */
+  merged: boolean;
+  /** Another task of the branch is in a turn, so the branch is about to change. */
+  busy: boolean;
+  /** The branch squashed onto the default branch's tip, then its tests and build there. */
+  tests: { state: TestState };
+}
+
+/**
+ * The next step for a local-only branch at the front: squashed onto the default branch in a scratch worktree, tested
+ * there, then the default branch moves to that commit. The same steps and reasons to leave as a PR's.
+ */
+export function localStep(f: LocalFacts): QueueStep {
+  if (f.merged) return { do: 'done' };
+  if (f.busy) return { do: 'leave', why: 'worker' };
+  return testStep(f.tests.state) ?? { do: 'merge' };
 }
 
 /**
@@ -221,14 +314,16 @@ export function inPhase(entry: MergeQueueEntry, phase: MergeQueuePhase, now: str
   return entry.phase === phase ? entry : { ...entry, phase, since: now };
 }
 
-type RowTask = Pick<Task, 'id' | 'title' | 'repo' | 'workerId' | 'prUrl' | 'prState' | 'status'> & { prChecks?: PrChecks | null };
+type RowTask = Pick<Task, 'id' | 'title' | 'repo' | 'workerId' | 'prUrl' | 'prState' | 'status'> & { prChecks?: PrChecks | null; mergeCommit?: string | null };
 
 /** One line of the queue as the Workers view shows it. */
 export interface QueueRow {
   taskId: string;
   prUrl: string;
-  /** The PR's number, from its URL. */
+  /** The PR's number, from its URL; '' for a local-only branch. */
   num: string;
+  /** A local-only repository's branch, merged without a PR. */
+  branch: string | null;
   title: string;
   repo: string | null;
   workerId: string | null;
@@ -251,19 +346,21 @@ export function queueRows(queue: readonly MergeQueueEntry[], tasks: readonly Row
     if (!task) continue;
     const left = e.left ?? null;
     rows.push({
-      taskId: e.taskId, prUrl: e.prUrl, num: e.prUrl.match(/\/pull\/(\d+)/)?.[1] ?? '', title: task.title, repo: task.repo ?? null, workerId: task.workerId ?? null,
+      taskId: e.taskId, prUrl: e.prUrl, num: e.prUrl.match(/\/pull\/(\d+)/)?.[1] ?? '', branch: e.branch ?? null, title: task.title, repo: task.repo ?? null, workerId: task.workerId ?? null,
       pos: left ? null : ++pos, state: left ? 'left' : e.phase, why: left?.why ?? null, detail: left?.detail ?? null,
-      again: !!left && task.prState === 'OPEN' && canMerge(task.prChecks) && !busy.has(key(e.prUrl)),
+      again: !!left && (e.branch
+        ? !task.mergeCommit && !IN_TURN.has(task.status)
+        : task.prState === 'OPEN' && canMerge(task.prChecks) && !busy.has(key(e.prUrl))),
     });
   }
   return [...rows.filter((r) => r.pos !== null), ...rows.filter((r) => r.pos === null)];
 }
 
-const PHASE_KEY: Record<MergeQueuePhase, Key> = { waiting: 'mq.waiting', updating: 'mq.updating', checks: 'mq.checks', visual: 'mq.visual', merging: 'mq.merging' };
+const PHASE_KEY: Record<MergeQueuePhase, Key> = { waiting: 'mq.waiting', updating: 'mq.updating', checks: 'mq.checks', testing: 'mq.testing', visual: 'mq.visual', merging: 'mq.merging' };
 const LEFT_KEY: Record<MergeQueueLeft, Key> = {
   ciFailed: 'mq.left.ciFailed', conflict: 'mq.left.conflict', changes: 'mq.left.changes', review: 'mq.left.review', worker: 'mq.left.worker',
   timeout: 'mq.left.timeout', baseMoved: 'mq.left.baseMoved', updateFailed: 'mq.left.updateFailed', mergeFailed: 'mq.left.mergeFailed',
-  visual: 'mq.left.visual',
+  visual: 'mq.left.visual', tests: 'mq.left.tests', testsError: 'mq.left.testsError',
 };
 
 /** The text (its key) for where a PR is in the queue, and for why one left. */
@@ -281,9 +378,72 @@ const LEFT_NOTE: Record<MergeQueueLeft, string> = {
   updateFailed: 'the base could not be taken into its branch',
   mergeFailed: 'GitHub refused the merge',
   visual: 'on the new base, screens it does not change look different (local visual check)',
+  tests: 'the repository\'s tests or build failed on what would merge, and its Worker was told to fix them',
+  testsError: 'the repository\'s tests and build could not be run',
 };
 
 /** What the Dispatcher hears when a PR leaves the queue. */
-export function leftNote(task: Pick<Task, 'id' | 'title' | 'prUrl'>, why: MergeQueueLeft, detail?: string | null): string {
-  return `${task.id} "${task.title}" left the merge queue without being merged: ${LEFT_NOTE[why]}${detail ? ` (${detail})` : ''}. ${task.prUrl ?? ''}`.trim();
+export function leftNote(task: Pick<Task, 'id' | 'title' | 'prUrl'> & { branch?: string | null }, why: MergeQueueLeft, detail?: string | null): string {
+  return `${task.id} "${task.title}" left the merge queue without being merged: ${LEFT_NOTE[why]}${detail ? ` (${detail})` : ''}. ${task.prUrl ?? task.branch ?? ''}`.trim();
+}
+
+/** The npm scripts the queue runs, in this order, when the repository has them: its checks and its build. */
+const CHECK_SCRIPTS = ['typecheck', 'lint', 'test', 'build'] as const;
+
+/**
+ * The commands that test and build a checkout, from its package.json scripts (T-0522). The e2e run is left out: it
+ * takes long, and the screen check covers what it guards before a merge. None: nothing to run.
+ */
+export function checkCommands(scripts: Record<string, unknown> | null | undefined): string[] {
+  if (!scripts) return [];
+  return CHECK_SCRIPTS.filter((n) => {
+    const s = scripts[n];
+    // npm init's placeholder test fails by design: it is not a test.
+    return typeof s === 'string' && s.trim() && !/no test specified/i.test(s);
+  }).map((n) => (n === 'test' ? 'npm test' : `npm run ${n}`));
+}
+
+/** The last lines of a command's output, for the Worker to read. */
+export function outputTail(out: string, lines = 40): string {
+  return out.replace(/\x1b\[[0-9;]*m/g, '').trimEnd().split(/\r?\n/).slice(-lines).join('\n');
+}
+
+/** What the Worker is sent when its merge left the queue because the tests or build failed on what would merge. */
+export function testsBody(a: { cmd: string; tail: string; base: string; local: boolean }): string {
+  return [
+    `[Merge queue] \`${a.cmd}\` failed on your branch with ${a.base} taken in, so it was not merged. Last lines of its output:`,
+    '```', a.tail, '```',
+    a.local
+      ? `Merge ${a.base} into your branch, fix it, run the tests and the build, commit, and call request_merge again.`
+      : `Merge \`origin/${a.base}\` into your branch, fix it, run the tests and the build, push, and call request_merge again.`,
+  ].join('\n');
+}
+
+/** What the Worker is sent when its local-only branch does not squash cleanly onto the default branch. */
+export function localConflictBody(base: string): string {
+  return [
+    `[Merge queue] Your branch conflicts with ${base}, so it was not merged.`,
+    `Merge \`${base}\` into your branch (do not rebase), resolve each conflict so that both changes keep working, run the tests and the build, commit, and call request_merge again.`,
+    'If a conflict needs a decision about which behaviour wins, ask instead of guessing.',
+  ].join('\n');
+}
+
+/** Why request_merge cannot queue the task, or null: only a code task on a branch of its own in a registered repository. */
+export function mergeRefusal(task: Pick<Task, 'kind' | 'branch'> | null, repo: Pick<Repo, 'defaultBranch'> | null): string | null {
+  if (!task) return 'Refused: you have no task in progress.';
+  if (task.kind !== 'code' || !task.branch) return 'Refused: only a code task with a branch of its own is merged.';
+  if (!repo) return 'Refused: the task\'s repository is not registered.';
+  if (task.branch === repo.defaultBranch) return `Refused: the task works on ${repo.defaultBranch} itself; there is nothing to merge into it.`;
+  return null;
+}
+
+/** request_merge's answer once the merge is in line. */
+export function requestedText(a: { pos: number; of: number; local: boolean; base: string }): string {
+  return [
+    `Queued for merge: ${a.pos} of ${a.of} in line.`,
+    a.local
+      ? `After this turn, when its turn comes, the app squashes your branch onto ${a.base}, runs the repository's tests and build there and moves ${a.base} to that commit.`
+      : `After this turn, when its turn comes, the app takes ${a.base} into the PR if it is behind, runs the repository's tests and build on it and squash-merges it.`,
+    'A conflict or a failing test comes back to you as a message. Do not merge yourself; finish your report now.',
+  ].join(' ');
 }

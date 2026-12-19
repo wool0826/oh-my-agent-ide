@@ -76,12 +76,12 @@ export function revertPrompt(a: RevertInput): string {
     `4. Run the project's tests and build; they must pass.`,
     local
       ? `5. Merge it into ${def} as your task message says, and report with no PR line.`
-      : `5. Open the PR (title "${revertTitle(task)}", the body naming ${task.prUrl ?? task.id}, the reason, and each conflict you resolved) and squash-merge it yourself once the checks pass, as the merge policy line says.`,
+      : `5. Open the PR (title "${revertTitle(task)}", the body naming ${task.prUrl ?? task.id}, the reason, and each conflict you resolved) and call request_merge once the tests and build pass, as the merge policy line says.`,
   ];
   return out.join('\n');
 }
 
 /** A revert task in a local-only repository merges its own branch (the user's merge of the original made it). */
 export function localRevertMergeLine(repo: Pick<Repo, 'defaultBranch' | 'path'>, branch: string): string {
-  return `When done and the checks pass, merge your branch into ${repo.defaultBranch} yourself: rebase it on ${repo.defaultBranch} if that moved, then in the repository folder \`${repo.path}\` run \`git merge --ff-only ${branch}\`. If that folder is not on ${repo.defaultBranch} or has uncommitted changes, do not merge: say so in the report. Report with the RESULT line and no PR line.`;
+  return `When done and the tests and build pass, call request_merge: the app squash-merges ${branch} into ${repo.defaultBranch} (in \`${repo.path}\`). Do not merge it yourself. Report with the RESULT line and no PR line.`;
 }

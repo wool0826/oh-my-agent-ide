@@ -15,7 +15,7 @@ import { ownsPr } from '../shared/prOwner';
 import { commentRef, sortComments, type PrComment } from '../shared/prComments';
 import { adoptSeen, isBot, keepAfterSettle, parsePages, prBusy, prsToWatch, type PrWatch } from '../shared/prs';
 import { branchTip, workSince } from './gitwork';
-import { MERGE_QUEUE, enqueue, headEntry, inPhase, leave, leftKey, leftNote, merged, newlyLeft, nextStep, prune, removeEntry, tickAfter, updateRefused, updating } from '../shared/mergeQueue';
+import { MERGE_QUEUE, enqueue, headEntry, releaseHeld, inPhase, leave, leftKey, leftNote, localConflictBody, localStep, merged, newlyLeft, nextStep, prune, removeEntry, requestEntry, testsBody, tickAfter, updateRefused, updating, type MergeRequest } from '../shared/mergeQueue';
 import { ciReason } from '../shared/askWhy';
 import { evAbout, prNumber } from '../shared/chatEvents';
 import { busyPrs, canMerge, conflictBody, mergeMethod, planConflictFix } from '../shared/prMerge';
@@ -25,6 +25,9 @@ import { eventWatches, freshEvents, needsLogin, parseEvents, watchArgs, watchKey
 import { ghRepoRef } from '../shared/issues';
 import { applyWaivers, checkMainRed, withMainCompare } from './ciGate';
 import { startVisual, visualError, visualFacts, visualForget, visualOutside } from './visualCheck';
+import { localTestKey, moveDefault, prTestKey, runFacts, startLocalTests, startPrTests, testFacts, testForget, testResult } from './mergeTests';
+import { markLocalMerge } from '../shared/localMerge';
+import { isLocalRepo } from '../shared/localRepo';
 import type { Decision, MergeQueueEntry, MergeQueueLeft, Task } from '../shared/types';
 
 /**
@@ -261,15 +264,18 @@ async function checkOne(watch: PrWatch<Task>) {
 }
 
 /** Hand a conflict with the base to the Worker, once per pair of head and base commits. True when it was sent. */
-function sendConflict(task: Task, conflicts: boolean, headSha: string, baseSha: string, base: string): boolean {
+function sendConflict(task: Task, conflicts: boolean, headSha: string, baseSha: string, base: string, requeue = false): boolean {
   if (!planConflictFix(task, conflicts, headSha, baseSha)) return false;
   store.event(t('ev.conflictFixing', { id: task.workerId ?? '', title: task.title }), { k: 'conflict', ...evAbout(task) });
-  workers.sendReview(task, conflictBody(base || 'main'), 'conflict');
+  workers.sendReview(task, conflictBody(base || 'main') + (requeue ? `\n${REQUEUE}` : ''), 'conflict');
   store.changed();
   return true;
 }
 
 const firstLine = (text: string) => text.trim().split('\n')[0];
+
+/** The line a hand-back to a Worker that asked for its merge ends with: the merge waits for it to ask again. */
+const REQUEUE = 'The PR left the merge queue: once it is fixed and pushed, call request_merge again.';
 
 /**
  * Merge the PR the way its repository allows (squash first), and only at the commit that was checked. Null, or why
@@ -311,6 +317,13 @@ function putEntry(next: MergeQueueEntry) {
  */
 export function queueMerge(taskIds: string[]) {
   const tasks = store.data.tasks;
+  // A local-only branch that left the queue, put back from its row (T-0522).
+  const local = taskIds.map((id) => store.task(id)).filter((x): x is Task => !!x && !x.prUrl && !!x.branch && isLocalRepo(x.repo ? store.repo(x.repo) : null));
+  if (local.length) {
+    for (const x of local) queueRequest({ taskId: x.id, branch: x.branch!, repo: x.repo! });
+    taskIds = taskIds.filter((id) => !local.some((x) => x.id === id));
+    if (!taskIds.length) return;
+  }
   if (taskIds.every((id) => !tasks.find((x) => x.id === id)?.prUrl)) throw new Error(t('pr.err.noPr'));
   const busy = busyPrs(tasks);
   const ready = taskIds.filter((id) => {
@@ -325,6 +338,17 @@ export function queueMerge(taskIds: string[]) {
   void runMergeQueue();
 }
 
+/** request_merge (T-0522): the task's PR or local-only branch joins the queue. Its place in line, from 1. */
+export function queueRequest(req: MergeRequest): number {
+  const r = requestEntry(queue(), req, nowIso());
+  setQueue(r.queue);
+  void runMergeQueue();
+  return r.pos;
+}
+
+/** How many are in line now. */
+export const queueLength = () => queue().filter((e) => !e.left).length;
+
 /**
  * The queue's next state when PRs may have left in it: the chat and the Dispatcher hear of each one that did.
  */
@@ -335,7 +359,7 @@ function moveQueue(after: readonly MergeQueueEntry[]) {
     const x = store.task(e.taskId);
     if (!x) continue;
     store.event(t('ev.queueLeft', { title: x.title, why: t(leftKey(e.left!.why)) }), { k: 'queueLeft', ...evAbout(x), note: t(leftKey(e.left!.why)) });
-    store.pushUpdate(leftNote(x, e.left!.why, e.left!.detail));
+    store.pushUpdate(leftNote({ ...x, branch: e.branch ?? null }, e.left!.why, e.left!.detail));
   }
 }
 
@@ -358,6 +382,7 @@ function leaveQueue(task: Task, why: MergeQueueLeft, detail = '') {
  * so the next PR has its turn at once; otherwise how long this one waits before it is read again (ms).
  */
 async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
+  if (entry.branch) return stepLocal(entry);
   const task = store.task(entry.taskId);
   const p = task?.prUrl ? parsePr(task.prUrl) : null;
   if (!task || !p) { moveQueue(removeEntry(queue(), entry.taskId)); return null; }
@@ -391,11 +416,14 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
   const files = (j.files ?? []).map((f) => f.path);
   const repo = task.repo ? store.repo(task.repo) ?? null : null;
   const visual = j.state === 'OPEN' ? visualFacts(repo, url, head, files) : null;
-  const step = nextStep(cur, { state: j.state, headSha: head, behind, mergeable: j.mergeable ?? 'UNKNOWN', checks, names, busy, visual }, Date.now());
+  // The repository's tests and build on that head (T-0522).
+  const testKey = prTestKey(url, head);
+  const tests = j.state === 'OPEN' && head ? testFacts(repo, testKey) : null;
+  const step = nextStep(cur, { state: j.state, headSha: head, behind, mergeable: j.mergeable ?? 'UNKNOWN', checks, names, busy, visual, tests }, Date.now());
   // The task the PR watch hands a conflict to, so the same conflict is not sent a second time by it.
   const conflict = () => {
     const first = prsToWatch(ownPrTasks()).find((w) => w.url.toLowerCase() === url.toLowerCase())?.tasks[0] ?? task;
-    sendConflict(first, true, head, j.baseRefOid ?? '', base);
+    sendConflict(first, true, head, j.baseRefOid ?? '', base, !!cur.requested);
   };
   switch (step.do) {
     case 'done': setQueue(merged(queue(), task.id)); void checkPrs(); return null;
@@ -423,6 +451,11 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
       void checkPrs({ full: true });
       return null;
     }
+    case 'test': {
+      putEntry(inPhase(cur, 'testing', nowIso()));
+      startPrTests(repo!, { url, head, num: Number(p.num) }, () => void runMergeQueue());
+      return MERGE_QUEUE.tick;
+    }
     case 'visual': {
       putEntry(inPhase(cur, 'visual', nowIso()));
       startVisual(repo!, { url, head, base, num: Number(p.num), files }, () => void runMergeQueue());
@@ -441,15 +474,102 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
       return null;
     }
     case 'leave': {
-      leaveQueue(task, step.why, step.why === 'visual' ? visualOutside(url, head).join(', ') : '');
+      const tested = step.why === 'tests' || step.why === 'testsError' ? testResult(testKey) : null;
+      leaveQueue(task, step.why, step.why === 'visual' ? visualOutside(url, head).join(', ') : tested?.state === 'fail' ? tested.cmd : tested?.state === 'error' ? tested.detail : '');
       // Put back, it is compared again (on the base it has then).
       if (step.why === 'visual') visualForget(url, head);
       if (step.why === 'conflict') conflict();
+      if (tested) {
+        if (tested.state === 'fail') handBack(task, testsBody({ cmd: tested.cmd, tail: tested.tail, base, local: false }));
+        testForget(testKey);
+      }
       // The PR is read in full at once: the task shows what stopped it, and failed checks go to the Worker by the
       // usual way, with their logs.
       void checkPrs({ full: true });
       return null;
     }
+  }
+}
+
+/** Hand the queue's verdict back to the task's Worker as a follow-up (T-0522); the chat hears of it. */
+function handBack(task: Task, body: string) {
+  store.event(t('ev.queueFixing', { id: task.workerId ?? '', title: task.title }), { k: 'conflict', ...evAbout(task) });
+  workers.sendReview(task, body, 'queue');
+  store.changed();
+}
+
+/**
+ * One step for a local-only repository's branch at the front (T-0522): squashed onto the default branch and tested in
+ * a scratch worktree, then the default branch moves to that commit. Null when the queue moved on.
+ */
+async function stepLocal(entry: MergeQueueEntry): Promise<number | null> {
+  const task = store.task(entry.taskId);
+  const repo = task?.repo ? store.repo(task.repo) ?? null : null;
+  if (!task || !repo || !isLocalRepo(repo) || !entry.branch) { moveQueue(removeEntry(queue(), entry.taskId)); return null; }
+  const branch = entry.branch;
+  const base = repo.defaultBranch;
+  const git = (args: string[]) => run('git', args, { cwd: repo.path, timeoutMs: 120_000 });
+  const sha = (await git(['rev-parse', '--verify', '-q', `refs/heads/${branch}`])).stdout.trim();
+  const baseSha = (await git(['rev-parse', '--verify', '-q', `refs/heads/${base}`])).stdout.trim();
+  if (!sha || !baseSha) { leaveQueue(task, 'mergeFailed', !sha ? `${branch} not found` : `${base} not found`); return null; }
+  const count = await git(['rev-list', '--count', `${baseSha}..${sha}`, '--']);
+  const ahead = count.code === 0 && /^\d+$/.test(count.stdout.trim()) ? Number(count.stdout.trim()) : null;
+  const cur = queue().find((e) => e.taskId === entry.taskId && !e.left);
+  if (!cur) return null;
+  // The app closed after the default branch moved and before the task heard: the tip is its squash commit.
+  if (cur.phase === 'merging' && !task.mergeCommit) {
+    const tip = (await git(['log', '-1', '--format=%B', baseSha])).stdout;
+    if (new RegExp(`^Task: ${task.id}$`, 'm').test(tip)) {
+      markLocalMerge(task, baseSha, nowIso(), nowIso());
+      setQueue(merged(queue(), task.id));
+      store.changed();
+      return null;
+    }
+  }
+  const busy = store.data.tasks.some((x) => x.repo === task.repo && x.branch === branch && (x.id !== task.id || !cur.requested) && ['running', 'waiting', 'paused', 'queued', 'blocked'].includes(x.status));
+  const key = localTestKey(repo.name, branch, sha, baseSha);
+  const step = localStep({ merged: !!task.mergeCommit || ahead === 0, busy, tests: runFacts(key) });
+  switch (step.do) {
+    case 'done': setQueue(merged(queue(), task.id)); return null;
+    case 'test': {
+      putEntry(inPhase(cur, 'testing', nowIso()));
+      const subjects = (await git(['log', '--reverse', '--format=* %s', `${baseSha}..${sha}`, '--'])).stdout.trim();
+      const message = `${task.title}\n\n${subjects ? `${subjects}\n\n` : ''}Task: ${task.id}\n`;
+      startLocalTests(repo, { branch, sha, base, baseSha, message }, () => void runMergeQueue());
+      return MERGE_QUEUE.tick;
+    }
+    case 'wait': putEntry(inPhase(cur, step.phase, nowIso())); return MERGE_QUEUE.tick;
+    case 'merge': {
+      const r = testResult(key);
+      const commit = r?.state === 'pass' ? r.commit : undefined;
+      if (!commit) { leaveQueue(task, 'mergeFailed', 'no commit to merge'); return null; }
+      putEntry(inPhase(cur, 'merging', nowIso()));
+      const moved = await moveDefault(repo, { base, baseSha, commit });
+      testForget(key);
+      if (moved === 'moved') {
+        // The default branch moved meanwhile: squashed and tested again on its new tip, a few times at most.
+        const updates = (cur.updates ?? 0) + 1;
+        if (updates > MERGE_QUEUE.maxUpdates) { leaveQueue(task, 'baseMoved'); return null; }
+        putEntry({ ...cur, phase: 'waiting', since: nowIso(), updates });
+        return null;
+      }
+      if (moved) { leaveQueue(task, 'mergeFailed', moved); return null; }
+      markLocalMerge(task, commit, nowIso(), nowIso());
+      log.info('merged from the queue', repo.name, branch, commit);
+      store.pushUpdate(`${task.id} "${task.title}" was squash-merged into ${base} of ${repo.name} by the merge queue (${commit.slice(0, 8)}).`);
+      setQueue(merged(queue(), task.id));
+      store.changed();
+      return null;
+    }
+    case 'leave': {
+      const r = testResult(key);
+      leaveQueue(task, step.why, r?.state === 'fail' ? r.cmd : r?.state === 'error' ? r.detail : r?.state === 'conflict' ? r.files.join(', ').slice(0, 200) : '');
+      if (r?.state === 'fail') handBack(task, testsBody({ cmd: r.cmd, tail: r.tail, base, local: true }));
+      if (r?.state === 'conflict') handBack(task, localConflictBody(base));
+      testForget(key);
+      return null;
+    }
+    default: return null;
   }
 }
 
@@ -470,7 +590,8 @@ export async function runMergeQueue(): Promise<void> {
   try {
     for (;;) {
       moveQueue(prune(queue(), store.data.tasks));
-      const head = headEntry(queue());
+      setQueue(releaseHeld(queue(), store.data.tasks, nowIso()));
+      const head = headEntry(queue(), store.data.tasks);
       const ms = head ? await stepQueue(head) : MERGE_QUEUE.tick;
       if (ms !== null) { wait = ms; break; }
     }
