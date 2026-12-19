@@ -504,6 +504,8 @@ export function waitingCardHtml(x: Task, owner: string | null, ctx = queueCtx())
     const prompt = x.prompt.trim() === x.title.trim() ? '' : x.prompt.trim();
     const long = prompt.length > 240 || prompt.split('\n').length > 4;
     const open = ui.qOpen.has(x.id);
+    // Amended before it started (T-0482): the request below already holds the added text.
+    const am = x.amends?.at(-1);
     const links = [
       long ? `<button data-action="queue-prompt" data-id="${esc(x.id)}" aria-expanded="${open}">${t(open ? 'plan.hide' : 'plan.details')}<svg class="sym chev-v${open ? ' up' : ''}" aria-hidden="true"><use href="#s-chev"/></svg></button>` : '',
       dep?.workerId && dep.workerId !== owner ? `<button data-action="open-worker" data-id="${esc(dep.workerId)}">${t('q.openDep', { id: dep.id })}${sym('s-arrow')}</button>` : '',
@@ -514,7 +516,7 @@ export function waitingCardHtml(x: Task, owner: string | null, ctx = queueCtx())
     return `<div class="ins-h"><b role="heading" aria-level="2">${t('q.title')}</b><span class="pill" data-tone="warning">${x.status === 'blocked' && !x.held ? t('st.afterMerge') : queuedLabel(x)}</span></div>
     <div class="group qcard">
       <div class="mini"><b>${esc(x.id)} ${esc(x.title)}</b><span>${esc([x.repo ?? t('general'), x.planFirst && !x.planApproved ? t('plan.badge') : '', x.readOnly ? t('report.badge') : ''].filter(Boolean).join(' · '))} · ${agoHtml(since, 'since', 'time', ` datetime="${esc(since)}" data-tip="${esc(hhmm(since))}"`)}</span></div>
-      <dl class="plan-sum q-sum"><dt>${t('q.why')}</dt><dd>${esc(q.why)}</dd><dt>${t('q.starts')}</dt><dd${q.cancelled ? ' class="warn"' : ''}>${esc(q.starts)}</dd>${q.again ? `<dt></dt><dd>${esc(q.again)}</dd>` : ''}</dl>
+      <dl class="plan-sum q-sum"><dt>${t('q.why')}</dt><dd>${esc(q.why)}</dd><dt>${t('q.starts')}</dt><dd${q.cancelled ? ' class="warn"' : ''}>${esc(q.starts)}</dd>${q.again ? `<dt></dt><dd>${esc(q.again)}</dd>` : ''}${am ? `<dt>${t('q.amended')}</dt><dd>${esc(hhmm(am.at))}${x.amends!.length > 1 ? ` · ×${x.amends!.length}` : ''}</dd>` : ''}</dl>
       ${prompt ? `<div class="q-prompt${long && !open ? ' clip' : ''}" data-scroll="qp-${esc(x.id)}"><small>${t('q.prompt')}</small>${esc(prompt)}</div>` : ''}
       ${follow ? `<div class="q-follow"><small>${t('q.followers')}</small>${follow}</div>` : ''}
       <div class="plan-links q-links">${links}</div>

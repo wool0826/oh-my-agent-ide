@@ -47,6 +47,7 @@ import { hasSpend } from '../../shared/spend';
 import { threadTarget, turnReplyTo } from '../../shared/thread';
 import { sharedMemoDigest } from '../../shared/memos';
 import { describeCancel, isQueued, startHeldRefusal } from '../../shared/queue';
+import { describeAmend } from '../../shared/amend';
 import { firstMarks } from '../../shared/retro';
 import { slotsUsed, waitsForSlot } from '../../shared/slots';
 import { findOverlaps, overlapNote, promptPaths } from '../../shared/overlap';
@@ -162,7 +163,7 @@ function unassignedLines() {
   if (!xs.length) return '';
   const off = accounts.allPaused();
   const why = (x: Task) => x.held ? `held until the user starts it (start_task)${x.status === 'blocked' ? `, and after ${x.afterTaskId}` : ''}` : x.status === 'blocked' ? `starts after ${x.afterTaskId}` : waitsForSlot(x) ? 'waits for a free Worker slot' : x.account ? `waits for its account ${accounts.labelOf(x.account)}` : off ? 'waits for an account to be switched on' : 'waits for a usage limit to reset';
-  return `\n\nWaiting for a Worker (one is picked when each can start; cancel_task works on them):\n${xs.map((x) => `- ${x.id} ${x.title}${x.repo ? ` (${x.repo})` : ''}: ${why(x)}`).join('\n')}`;
+  return `\n\nWaiting for a Worker (one is picked when each can start; update_task and cancel_task work on them):\n${xs.map((x) => `- ${x.id} ${x.title}${x.repo ? ` (${x.repo})` : ''}: ${why(x)}`).join('\n')}`;
 }
 
 /** Why a task pinned to an account (T-0334) waits, for the Dispatcher: that account, never another. */
@@ -508,6 +509,50 @@ export function boardTools(d: Dispatcher) {
           return fail((e as Error).message);
         }
       }),
+      tool('update_task', 'Amend a task that has not started yet (queued, blocked on after_task_id, or held) in place, when the user adds to or changes its request: add to or replace its prompt, and change its title, scope, topic, effort, skills, model or plan_first. It keeps its id, place in the queue, Worker and account pin, hold and after_task_id, and the tasks chained after it; its Worker gets the amended task when it starts. Use it instead of cancel_task and create_task again. A task already started is refused: send the addition with send_to_worker.', {
+        task_id: z.string(),
+        append: z.string().optional().describe('Text added at the end of the prompt, under a heading that tells the Worker it was added later and wins where it differs. Most amendments are this.'),
+        replace_prompt: z.string().optional().describe('A whole new prompt in place of the old one, only when the request changed throughout. append still follows it.'),
+        title: z.string().optional(),
+        scope: z.object({ target: z.string(), change: z.string().optional(), keep: z.string().optional() }).optional().describe('The whole new scope, as create_task takes it'),
+        topic: z.string().optional(),
+        effort: z.enum(EFFORTS as [Effort, ...Effort[]]).optional(),
+        skills: z.array(z.string()).optional().describe('Skills to add (the ones it has stay). Pass every skill the user picked for the addition.'),
+        model: z.enum(['opus', 'fable']).optional().describe('Only while it has no Worker yet'),
+        model_id: z.string().optional().describe('An exact model id from list_accounts; wins over model. Only while it has no Worker yet'),
+        plan_first: z.boolean().optional(),
+      }, async (a) => {
+        try {
+          const s = loadSettings();
+          const models = cachedModels().models;
+          if (a.model_id && !knownModel(models, a.model_id)) return fail(`No model ${a.model_id}. Pass an id list_accounts lists: ${models.map((m) => m.id).join(', ')}.`);
+          const model = a.model_id ?? (a.model === 'fable' ? s.designModel : a.model === 'opus' ? s.workerModel : undefined);
+          const task = store.task(a.task_id);
+          // What it will run on: the model of the Worker it has (which the amendment cannot change), else the new one.
+          const has = task?.workerId ? store.worker(task.workerId)?.model : null;
+          const runs = has ?? model ?? task?.model ?? s.workerModel;
+          if (has && model && model !== has) return fail(`${a.task_id} already has ${task!.workerId}, which runs ${modelLabel(has)}. Leave out the model, or cancel_task it and create it again on that model.`);
+          if ((a.plan_first ?? task?.planFirst) && !plansFirst(runs, models)) return fail(`${modelLabel(runs)} is a Codex model, which has no read-only plan step, so the task cannot plan first. Pick a Claude model or leave out plan_first.`);
+          const pinned = model && !has && task?.account ? accounts.get(task.account) : null;
+          if (pinned && (pinned.provider ?? 'claude') !== providerOf(model!, models)) return fail(`${a.task_id} runs only on ${pinned.label}, a ${pinned.provider ?? 'claude'} account, which cannot run ${modelLabel(model!)}.`);
+          // The skill chips of the user's message count as theirs, as for create_task; names no skill folder has are left out.
+          const known = skillKnown(listSkills());
+          const picked = comparePicks(d.preset, a.skills, d.userSkills).filter(known);
+          const skills = [...picked, ...(a.skills ?? []).filter(known)];
+          const { task: x, changed } = workers.amendTask(a.task_id, {
+            append: a.append, replace: a.replace_prompt, title: a.title, scope: a.scope, topic: a.topic,
+            // The user's fixed effort in Settings wins, as for create_task.
+            effort: s.effortPerTask ? a.effort : undefined,
+            skills, pickedSkills: picked, model, planFirst: a.plan_first,
+          }, 'dispatcher');
+          if (changed.length) d.acted();
+          const dropped = a.effort && !s.effortPerTask ? ` Effort ${a.effort} was not applied: the user fixed effort in Settings (${s.workerEffort}).` : '';
+          const overlap = changed.includes('prompt') ? overlapNote(x, x.overlaps ?? [], store.data.tasks) : '';
+          return ok(`${describeAmend(x, changed)}${dropped}${overlap}`);
+        } catch (e) {
+          return fail(`Could not amend the task: ${(e as Error).message}`);
+        }
+      }),
       tool('clear_queue', 'Cancel every queued or blocked task, as cancel_task does for each. Use it when the user asks to clear, reset or empty the queue. Running work is not affected.', {}, async () => {
         const rs = await workers.clearQueue('dispatcher');
         return ok(rs.length ? rs.map(describeCancel).join('\n') : 'The queue was already empty.');
@@ -711,7 +756,7 @@ export function systemPrompt(codex = false) {
     '8. When work depends on a change that is still in an open PR, create it with after_task_id so it starts automatically after the merge. When the user says to queue work for later and start it on their go ("queue it, I will tell you when", "do not start yet"), create it with hold: it waits in the queue held and only start_task (on the word of the user) or the start button of the user releases it; never release held tasks by yourself, also not while the user is away, unless the user told you to. Use plan_first when the user wants to review the approach first (for example plan first or show me the plan) or a code change is large, risky or open to several designs; small, clear changes do not need it.',
     '9. If the message ends with "[Attached files]", pass those absolute paths to the Worker in the task prompt. You may Read them to decide routing. A "[Mentioned]" list names the repositories, files, PRs, tasks or Workers the user pointed at: use them to route and pass them on in the task prompt.',
     '10. Keep replies short: one or two sentences on what you gave to whom. Avoid lists and headings.',
-    '11. To cancel work that has not started or is paused (queued or blocked), use cancel_task; when the user asks to clear or reset the queue, use clear_queue. Held tasks are cancelled the same way. If a branch was kept because it holds work, tell the user where it is. Running work is stopped with stop_worker instead.',
+    '11. When the user adds to or changes a task that has not started (queued, blocked or held), amend it with update_task (append for an addition): it keeps its id, place, pins and the tasks chained after it. Never cancel_task and create_task again for that. A started task gets the addition with send_to_worker. To cancel work that has not started or is paused (queued or blocked), use cancel_task; when the user asks to clear or reset the queue, use clear_queue. Held tasks are cancelled the same way. If a branch was kept because it holds work, tell the user where it is. Running work is stopped with stop_worker instead.',
     '12. Only a set number of Workers run at once (Settings). A task queued for a free Worker slot starts by itself, the longest waiting first, when a running one finishes; do not cancel or re-create it for that. The user can switch an account off in Settings (list_workers lists them): nothing new starts on it, and work running on it moves to another account that is on and goes on there (with none on, it waits until one is switched on). A task pinned to an account (account on create_task) never moves: it waits for that account. With every account off, tasks wait in the queue until the user switches one on; do not promise capacity or a start time for accounts that are off.',
     '13. To learn something from a Worker, look with read_worker first (its status and what it said last). If the answer is not there, ask with ask_worker: the Worker answers from its own context without stopping its work, and no task is opened for it. The answer does not come in the same turn, so say in one line that you asked and end your turn. Do not ask again while a question is unanswered, and do not create a task just to get an answer.',
     '14. A Worker may ask you for something or report that it is blocked; you see it in "[Worker updates]". A task that stopped for you stays open and keeps its Worker slot until that Worker hears from you, so always finish with send_to_worker: the answer, or what you did about it (the task you created with create_task, what the user decided). If only the user can decide, ask with request_decision first and write to the Worker when the answer comes; do not write to it just to say it should wait.',

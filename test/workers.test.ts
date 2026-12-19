@@ -19,6 +19,7 @@ import type { CanUseTool } from '@anthropic-ai/claude-agent-sdk';
 import { ALLOW, ALLOW_TASK, DENY, type Task, type Worker } from '../src/shared/types';
 import { workerDecisions } from '../src/shared/inbox';
 import { holdsSlot, slotsUsed } from '../src/shared/slots';
+import { AMEND_HEAD } from '../src/shared/amend';
 
 // Settings and the IDE home live in a temp folder. Nothing here reads them until a test runs.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-workers-'));
@@ -508,6 +509,65 @@ test('cancelling a task waiting for a merge cancels the tasks waiting on it, and
   assert.deepEqual(rs.map((r) => [r.id, r.followerOf]), [[blocked.id, null], [next.id, blocked.id]]);
   assert.deepEqual([run.status, pr.status, blocked.status, next.status], ['running', 'pr_open', 'cancelled', 'cancelled']);
   assert.ok(store.data.chat.some((c) => c.text.startsWith('Also cancelled 1 task waiting for it')));
+});
+
+test('amending a queued task keeps its Worker and place, and its Worker gets the amended task when it starts', async () => {
+  const b = addWorker();
+  const y = addTask(b, { status: 'queued', queueReason: 'slot', startedAt: null, queueRank: 2 });
+  const { changed } = workers.amendTask(y.id, { append: 'Also check the light theme.', title: 'Task v2' }, 'dispatcher');
+  assert.deepEqual(changed, ['prompt', 'title']);
+  assert.deepEqual([y.id, y.status, y.workerId, y.queueRank], [y.id, 'queued', b.id, 2]);
+  assert.ok(store.data.chat.some((c) => c.ev?.k === 'amended' && c.ev.task === y.id && c.text === 'Amended "Task v2" before it started.'));
+  workers.retryQueued();
+  assert.equal(y.status, 'running');
+  await tick();
+  const msg = sent.get(b.id)![0];
+  assert.ok(msg.startsWith(`[Task ${y.id}] Task v2`), msg);
+  assert.ok(msg.endsWith(`Do it.\n\n${AMEND_HEAD}\nAlso check the light theme.`), msg);
+});
+
+test('amending a blocked task keeps its after_task_id and the tasks chained after it', () => {
+  const pr = addTask(addWorker(), { status: 'pr_open', prUrl: 'https://github.com/o/r/pull/1', prState: 'OPEN', finishedAt: now });
+  const blocked = addTask(null, { status: 'blocked', afterTaskId: pr.id, startedAt: null });
+  const next = addTask(null, { status: 'blocked', afterTaskId: blocked.id, startedAt: null });
+  workers.amendTask(blocked.id, { append: 'And B.', scope: { target: 'the board' }, topic: 'Board tools' }, 'dispatcher');
+  assert.deepEqual([blocked.status, blocked.afterTaskId, next.status, next.afterTaskId], ['blocked', pr.id, 'blocked', blocked.id]);
+  assert.deepEqual(blocked.amends?.map((m) => m.fields), [['prompt', 'scope', 'topic']]);
+  assert.equal(store.data.tasks.length, 3);
+});
+
+test('a prompt amended to name files another task in progress changes finds that overlap again', () => {
+  const run = addTask(addWorker(), { ...OWN, changedFiles: ['src/a.ts'] });
+  const x = addTask(null, { ...OWN, status: 'queued', startedAt: null });
+  workers.amendTask(x.id, { append: 'Also fix src/a.ts.' }, 'dispatcher');
+  assert.deepEqual(x.overlaps, [{ taskId: run.id, files: ['src/a.ts'] }]);
+});
+
+test('amending a held task keeps it held', () => {
+  const x = addTask(null, { status: 'queued', held: true, startedAt: null });
+  workers.amendTask(x.id, { replace: 'Do C instead.' }, 'dispatcher');
+  assert.deepEqual([x.status, x.held, x.prompt, x.amends?.[0].replaced], ['queued', true, 'Do C instead.', true]);
+});
+
+test('a running or paused task is not amended, and a model is not changed under a Worker it already has', () => {
+  const a = addWorker({ sessionId: 'sa' });
+  const run = addTask(a);
+  workers.ensureSession(a)!.send('Working.');
+  assert.throws(() => workers.amendTask(run.id, { append: 'More.' }, 'dispatcher'), (e: Error) => e.message.includes(`already started (running): send the addition to ${a.id} with send_to_worker`));
+  const { x } = pausedWorker();
+  assert.throws(() => workers.amendTask(x.id, { append: 'More.' }, 'dispatcher'), /already started \(queued\)/);
+  assert.equal(run.prompt, 'Do it.');
+  const y = addTask(addWorker(), { status: 'queued', startedAt: null, model: 'claude-opus-5-5' });
+  assert.throws(() => workers.amendTask(y.id, { model: 'claude-fable-5-2' }, 'dispatcher'), /runs its own model/);
+  assert.equal(y.model, 'claude-opus-5-5');
+  // The model its Worker already runs is no change, and the rest of the amendment goes through.
+  assert.deepEqual(workers.amendTask(y.id, { model: 'claude-opus-5-5', append: 'More.' }, 'dispatcher').changed, ['prompt']);
+  // A Worker being set up for it was made with the old model.
+  const z = addTask(null, { status: 'queued', startedAt: null });
+  workers.binding.add(z.id);
+  assert.throws(() => workers.amendTask(z.id, { model: 'claude-fable-5-2' }, 'dispatcher'), /is getting its Worker now/);
+  workers.binding.delete(z.id);
+  assert.deepEqual(workers.amendTask(z.id, { model: 'claude-fable-5-2' }, 'dispatcher').changed, ['model']);
 });
 
 test('clearing the queue keeps an open PR whose review work was queued, and leaves running work alone', async () => {

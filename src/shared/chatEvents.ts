@@ -6,7 +6,7 @@
 /** What an event line says happened. */
 export type EvKind =
   // a task
-  | 'started' | 'startFailed' | 'depClosed' | 'depEnded' | 'cancelled' | 'dropped' | 'followers' | 'queueCleared' | 'kept'
+  | 'started' | 'startFailed' | 'depClosed' | 'depEnded' | 'cancelled' | 'amended' | 'dropped' | 'followers' | 'queueCleared' | 'kept'
   | 'failed' | 'planMissing' | 'picked' | 'stalled' | 'direct' | 'uiOverlap'
   // its PR
   | 'merged' | 'closed' | 'review' | 'ci' | 'conflict' | 'queueLeft'
@@ -55,6 +55,7 @@ export const EV_KINDS: Record<EvKind, KindInfo> = {
   depClosed: { icon: 'cancel', tone: 'danger', attention: true },
   depEnded: { icon: 'cancel', tone: '' },
   cancelled: { icon: 'cancel', tone: '' },
+  amended: { icon: 'refresh', tone: '' },
   dropped: { icon: 'cancel', tone: '' },
   followers: { icon: 'cancel', tone: '' },
   queueCleared: { icon: 'cancel', tone: '' },

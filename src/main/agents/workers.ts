@@ -28,6 +28,7 @@ import { addSpend, hasSpend } from '../../shared/spend';
 import { WORKER_CONTEXT_WINDOW, kTokens } from '../../shared/context';
 import { WORKER_COMPACT } from '../../shared/compactInstructions';
 import type { QueueMove } from '../../shared/queue';
+import type { AmendInput } from '../../shared/amend';
 import { needsPlan, taskStarted, workerPrompt } from './workerPrompt';
 import { SHELL_OUTPUT_CHARS, type TellKind, UNUSED_TOOLS, WORKER_ENV } from './workerText';
 import { workerCodexTools, workerMemoryDir, workerTools, type BotTools, type StepsOp } from './workerTools';
@@ -39,6 +40,7 @@ import { suggestFromWorker } from './memorySuggest';
 import * as archive from './workers/archive';
 import * as carry from './workers/carry';
 import * as cancel from './workers/cancel';
+import * as amend from './workers/amend';
 import * as messages from './workers/messages';
 import * as permissions from './workers/permissions';
 import * as plans from './workers/plans';
@@ -490,6 +492,7 @@ export class WorkerManager {
   relayShell(workerId: string, text: string, shell: ShellRelayLog) { return messages.relayShell(this, workerId, text, shell); }
   cancelTask(id: string, by: 'user' | 'dispatcher') { return cancel.cancelTask(this, id, by); }
   clearQueue(by: 'user' | 'dispatcher') { return cancel.clearQueue(this, by); }
+  amendTask(id: string, a: AmendInput, by: 'user' | 'dispatcher') { return amend.amendTask(this, id, a, by); }
   moveInQueue(id: string, move: QueueMove) { return queue.moveInQueue(id, move); }
   inUse(workerId: string) { return archive.inUse(this, workerId); }
   archive(workerId: string): Promise<{ kept: 'task' | 'dirty' | null }> { return archive.archive(this, workerId); }
