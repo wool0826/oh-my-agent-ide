@@ -79,6 +79,9 @@ npx electron-builder --win --publish never -c.appId=dev.ohmyagent.ide.updtest -c
 
 With Settings → About → Updates → Source set to **main** (T-0491), an installed Windows build skips the releases and builds main itself.
 
+- **Source:** main by default where the app's own repository is registered in the app (T-0519), releases elsewhere. Picking a source in Settings keeps it from then on.
+- **From the Dispatcher:** `update_app` posts a card; only the user's own press on it starts the update below, never an answer on their behalf. With Workers running, the card offers to update after they finish. `app_build_status` names it when a rebuild is needed.
+
 - **Check:** 20 seconds after launch and every six hours, one anonymous GitHub compare of the installed commit with main gives "main · N commits". A build that was not made this way (no commit recorded, such as 1.0.0) shows main's commit instead of a count.
 - **Update:** builds in `<home>/self-build/src`, a clone of the app's own, never your checkout:
   1. fetch and reset to `origin/main`;

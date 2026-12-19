@@ -12,7 +12,8 @@ import { workers } from '../agents/workers';
 import { soundData, SOUND_EXTS } from '../notify';
 import { claudeHome, ruleFiles } from '../claudeContext';
 import { listModels } from '../models';
-import { checkUpdate, followSource, followUpdateSetting } from '../update';
+import { checkUpdate, followSource, followUpdateSetting, sourceInUse } from '../update';
+import { sourcePick } from '../../shared/update';
 import { syncQuickKey } from '../quick';
 import { runPreflight } from '../preflight';
 import { exportDiagnostics } from '../diagnostics';
@@ -46,7 +47,12 @@ export function registerSettingsIpc(ctx: IpcContext) {
     const moreWorkers = patch.maxWorkers !== undefined && patch.maxWorkers > before.maxWorkers;
     const remoteChanged = patch.memoryRemote !== undefined && patch.memoryRemote.trim() !== before.memoryRemote.trim();
     const checkOn = patch.updateCheck === true && !before.updateCheck;
-    const sourceChanged = patch.updateSource !== undefined && patch.updateSource !== before.updateSource;
+    // The window sends the source it shows with every save: only a different one is the user's pick (T-0519).
+    const picked = sourcePick(patch.updateSource, sourceInUse());
+    delete patch.updateSource;
+    delete patch.updateSourcePicked;
+    if (picked) Object.assign(patch, { updateSource: picked, updateSourcePicked: true });
+    const sourceChanged = picked !== null;
     const usageEvery = patch.usageRefreshMins !== undefined && patch.usageRefreshMins !== before.usageRefreshMins;
     updateSettings(patch);
     if (patch.updateCheck !== undefined) followUpdateSetting();

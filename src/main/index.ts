@@ -36,7 +36,7 @@ import { windowIconFile } from '../shared/appIcon';
 import { notifyText } from '../shared/askWhy';
 import { HIDDEN_ARG, closeAction, trayCounts } from '../shared/tray';
 import { hasTray, showWindow, updateTray } from './tray';
-import { startUpdateCheck, holdInstallOnQuit, installIfArmed, stopUpdateBuild } from './update';
+import { startUpdateCheck, holdInstallOnQuit, installIfArmed, stopUpdateBuild, followSourceMove } from './update';
 import { quitRequested } from '../shared/update';
 import { awakeHolder, shouldStayAwake } from '../shared/awake';
 import { autoSleep } from './sleep';
@@ -293,6 +293,9 @@ async function boot() {
   store.on('changed', syncAwake);
   // An update the user pressed Update for installs once the last Worker turn, queued task and Dispatcher turn are over.
   store.on('changed', installIfArmed);
+  // The default source follows the app's own repository being registered (T-0519).
+  store.on('changed', followSourceMove);
+  followSourceMove();
   syncAwake();
   // "Sleep when done": armed by the user only, never saved; it lets go of the keep-awake blocker before sleeping.
   autoSleep.init({
