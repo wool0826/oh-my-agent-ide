@@ -189,7 +189,8 @@ flow('a Dispatcher card with a deadline shows a clock with the time left, also i
   await app.until(`!!document.querySelector('${chip}')`, 'the deadline chip on the card');
   const look = await app.evaluate(`const c = document.querySelector('${chip}'); const r = c.getBoundingClientRect(); return { text: c.innerText.trim(), tip: c.dataset.tip, label: c.getAttribute('aria-label'), icon: !!c.querySelector('svg use[href="#e-clock"]'), w: Math.round(r.width), h: Math.round(r.height) };`);
   assert.match(look.text, /^4[45]m$/);
-  assert.match(look.tip, /^Deadline \d\d:\d\d · Alpha$/);
+  // Past midnight the clock time carries its date.
+  assert.match(look.tip, /^Deadline (\d+\/\d+ )?\d\d:\d\d · Alpha$/);
   assert.equal(look.label, look.tip);
   assert.ok(look.icon && look.w > 0 && look.h > 0, JSON.stringify(look));
   await app.size(900);
