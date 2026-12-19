@@ -190,6 +190,8 @@ export const PART_PANELS: Record<Part, readonly Panel[]> = {
   preflightFailed: ['frame', 'chat'],
   fake: ['frame'],
   preview: ['frame'],
+  // The Today view (drawn with the workers) reads its summaries again after the Dispatcher edited one (T-0512).
+  todayEdited: ['workers'],
   // The try button on board cards and result rows (T-0497), drawn where tasks are.
   tries: ['frame', 'chat', 'chatIns', 'workers', 'repos'],
   sleep: ['frame'],

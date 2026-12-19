@@ -157,6 +157,7 @@ export function unassigned(m: WorkerManager, task: Task, msg: string) {
   if (task.status !== 'queued' && task.status !== 'blocked') return;
   task.status = 'failed';
   task.summary = oneLine(msg, 200);
+  delete task.summaryEdits;
   task.updatedAt = task.finishedAt = nowIso();
   store.event(t('ev.assignFailed', { title: task.title, msg: task.summary }), { k: 'startFailed', task: task.id, title: task.title }, { kind: 'error', ref: task.id });
   store.changed();

@@ -16,6 +16,8 @@ import { openPop } from './controls';
 let shownDay: string | null = null;
 /** The summaries read from main, by day. */
 const notes = new Map<string, DayNotes>();
+/** The Dispatcher's last edit of a summary that the notes read include. */
+let edited: string | null = null;
 /** Days whose summaries are being read. */
 const reading = new Set<string>();
 /** The day a summary pass runs for. */
@@ -37,6 +39,11 @@ const dayLabel = (day: string) => dayDate(day).toLocaleDateString(locale(), { we
 export function renderToday() {
   const el = document.getElementById('today-main');
   if (!el || !S || ui.view !== 'today') return;
+  // The Dispatcher edited a summary (T-0512): the days are read again.
+  if ((S.todayEdited ?? null) !== edited) {
+    edited = S.todayEdited ?? null;
+    notes.clear();
+  }
   const now = new Date();
   const day = shownDay ?? dayKey(now);
   const days = digestDays(S.tasks, now);
@@ -136,7 +143,8 @@ function noteHtml(x: Topic, kept: DayNotes | undefined) {
     if ('pr' in p) return prLink(p.pr);
     return esc(p.text);
   }).join('');
-  return `<p class="tdy-note">${text}</p>`;
+  const mark = note.edits?.length ? `<span class="tdy-ed" role="img" data-tip="${esc(t('today.edited'))}" aria-label="${esc(t('today.edited'))}">${sym('s-edit')}</span>` : '';
+  return `<p class="tdy-note">${mark}${text}</p>`;
 }
 
 /** When the day's summaries were written, and Summarize again while one can be. */
@@ -156,7 +164,9 @@ function want(day: string, d: Digest) {
     if (reading.has(day)) return;
     reading.add(day);
     // A failure leaves the results standing in, with no toast: the view works without its summaries.
-    void tryCall<DayNotes>('today:notes', day).then((r) => { notes.set(day, r.ok ? r.v ?? {} : {}); }).finally(() => { reading.delete(day); renderToday(); });
+    // A read that began before the Dispatcher's edit is dropped: the next draw reads again.
+    const was = edited;
+    void tryCall<DayNotes>('today:notes', day).then((r) => { if (was === edited) notes.set(day, r.ok ? r.v ?? {} : {}); }).finally(() => { reading.delete(day); renderToday(); });
     return;
   }
   if (busy) return;

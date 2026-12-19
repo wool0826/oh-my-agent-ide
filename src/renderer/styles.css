@@ -2917,6 +2917,7 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .tdy-card h3 .ic { width: var(--icon-md); height: var(--icon-md); }
 .tdy-card h3 .ic svg { width: var(--icon-sm); height: var(--icon-sm); }
 .tdy-note { margin: 0 0 var(--space-6); color: var(--text-secondary); font-size: var(--fs-caption); line-height: var(--lh-body); user-select: text; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.tdy-note .tdy-ed { display: inline-flex; vertical-align: -0.125em; margin-right: var(--space-4); color: var(--text-tertiary); }
 .tdy-rows { display: flex; flex-direction: column; }
 /* A row a task: state, what, where (area, repository, files), task and PR or commit. */
 .tdy-task { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: var(--space-8); padding: var(--space-6) var(--space-4); }

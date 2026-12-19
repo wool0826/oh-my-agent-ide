@@ -139,6 +139,9 @@ export interface OpenNote {
 /** blocked: waiting for another task's PR to merge (afterTaskId). paused: stopped by the user or the Dispatcher until resumed (shared/pause.ts). */
 export type TaskStatus = 'blocked' | 'queued' | 'running' | 'waiting' | 'paused' | 'pr_open' | 'done' | 'failed' | 'cancelled';
 
+/** A correction of a summary by the Dispatcher (T-0512, shared/summaryEdit.ts): the text before it (null: none) and when. */
+export interface TextEdit { was: string | null; at: string }
+
 /** A task's change for the Today view: a short area tag, a noun phrase, and the result it was written from. */
 export interface TaskChange { area: string; what: string; sig: string }
 
@@ -159,6 +162,8 @@ export interface Task {
   /** Where the other PRs its report names stand, by lower-case URL, for those no task opened (shared/taskPrs.ts). */
   prStates?: Record<string, 'OPEN' | 'MERGED' | 'CLOSED'>;
   summary: string | null;
+  /** The Dispatcher corrected `summary` (T-0512, edit_summary): the text before each edit, the latest last. A new result drops them. */
+  summaryEdits?: TextEdit[];
   files: string[];
   /** URLs the final report named besides its PR (published artifacts, other PRs), as "url" or "[title](url)". Unset on tasks saved before this existed. */
   links?: string[];
@@ -1059,6 +1064,8 @@ export interface AppState {
   tries?: TryView[];
   /** This window is a preview of a task's branch (its task id), started by the app it came from (T-0497). */
   preview?: string | null;
+  /** When the Dispatcher last edited a Today summary (T-0512): the view reads its summaries again. */
+  todayEdited?: string | null;
   /** The IDE memory's sync with its remote repository. */
   memorySync: MemorySync;
   dispatcher: { busy: boolean; contextTokens: number; accountId: string | null; statusText: string; spend: Spend | null; busySince?: string | null };
