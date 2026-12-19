@@ -3,8 +3,9 @@
 1. **An HTML page is zoomed by scaling its frame from outside; the page is not asked to zoom itself.**
    - The frame is laid out at the box's size over the scale and scaled back up (`transform: scale`, origin top left),
      so the page reflows to the panel's width at every level. Its sandbox (`allow-scripts`) and policy are unchanged.
-   - Rejected: CSS `zoom` on the iframe (Chromium does not carry it into a cross-origin frame's page) and a style
-     injected into the page (its own styles and scripts could undo it).
+   - Rejected: a zoom style injected into the page (its own styles and scripts could undo it, and the window would
+     have to message into the sandbox) and CSS `zoom` on the iframe element (how it reaches a cross-origin frame's
+     page is less settled than a transform).
    - Markdown takes the same level as CSS `zoom` on its text: one line of CSS.
 
 2. **Ctrl/Cmd+wheel in a page reaches the window through a one-way bridge; the zoom keys through the main process.**

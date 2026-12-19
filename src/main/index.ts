@@ -196,8 +196,9 @@ function createWindow() {
   resources.start(win);
   keepWindowPlace(win, place);
   // A recording's engine session goes with the page that made it.
-  win.webContents.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) voice.cancelAll(); });
-  win.webContents.on('render-process-gone', () => voice.cancelAll());
+  // So does the file viewer's hold on the zoom keys (T-0506): a reloaded page has no viewer open.
+  win.webContents.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { voice.cancelAll(); viewerZoom.keys = false; } });
+  win.webContents.on('render-process-gone', () => { voice.cancelAll(); viewerZoom.keys = false; });
   win.on('closed', () => voice.cancelAll());
   watchWindow(win, () => quitting);
   win.on('session-end', holdInstallOnQuit);

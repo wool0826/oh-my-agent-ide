@@ -67,7 +67,7 @@ import { awayHereToast, awaySeen, closeAwayPop, popOpen as awayPopOpen, renderAw
 import type { AwayChoice } from '../shared/awayMode';
 import { copyValue, folderThere, loadEditors, openFolder, openMenuHtml, revealLabel, rowOpenItems } from './ui/openWith';
 import { recheckFiles } from './ui/files';
-import { openViewer, outline, tocAsColumn, viewerAct, viewerZoom } from './ui/fileView';
+import { openViewer, outline, tocAsColumn, viewerAct, viewerZoom, zoomViewer } from './ui/fileView';
 import { viewKind } from '../shared/fileView';
 import { bindMarks, loadMarks, openMark, removeMark, toggleMark } from './ui/marks';
 import { besideKey, bindPanes, closePaneOf, keepPanes, openBesideOf, paneKey, panesShown, renderPair, toggleBesideKey } from './ui/split';
@@ -1820,6 +1820,7 @@ export function init() {
   });
   ide.onNav((dir) => navStep(dir, 'os'));
   ide.onCloseKey(closeFocused);
+  ide.onViewerZoom(zoomViewer);
   // Liquid Glass pills follow every change of selection, however the control was updated.
   // Controls that follow their width (pills, compact tabs and button rows) are picked up as they appear.
   new MutationObserver(() => glideSoon(true)).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'aria-pressed', 'aria-checked', 'aria-selected', 'hidden'] });

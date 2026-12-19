@@ -7,7 +7,7 @@ import { fileName } from '../../shared/fileList';
 import { sizeText } from '../../shared/diffView';
 import { findCount, matchRanges } from '../../shared/findMarks';
 import { searchWords } from '../../shared/textSearch';
-import { call, errLine, esc, iconButton, ide, md, nameHtml, S, sym, t, when } from './core';
+import { call, errLine, esc, iconButton, md, nameHtml, S, sym, t, tryCall, when } from './core';
 import { copyBtnHtml } from './copy';
 import { revealLabel } from './openWith';
 
@@ -40,7 +40,7 @@ let wheelAt = 0;
 /** The viewer's zoom in percent. */
 export const viewerZoom = () => zoom;
 
-/** Steps the zoom in (1) or out (-1), or back to 100% (0). */
+/** Steps the zoom in (1) or out (-1), or back to 100% (0); also a zoom key the window sent here (app.ts). */
 export function zoomViewer(dir: number) {
   const next = stepViewZoom(zoom, dir);
   if (!view || next === zoom) return;
@@ -244,7 +244,7 @@ function syncKeys() {
   const on = !!view && !!fv && (hovered || fv.contains(document.activeElement));
   if (on === keysOn) return;
   keysOn = on;
-  void call('files:zoomKeys', on).catch(() => { keysOn = !on; });
+  void tryCall('files:zoomKeys', on).then((r) => { if (!r.ok && keysOn === on) keysOn = !on; });
 }
 document.addEventListener('mouseover', (e) => { hovered = !!(e.target as Element | null)?.closest?.('#chat-ins .fv'); syncKeys(); });
 document.addEventListener('mouseout', (e) => { if (!e.relatedTarget) { hovered = false; syncKeys(); } });
@@ -252,7 +252,9 @@ document.addEventListener('focusin', syncKeys);
 document.addEventListener('focusout', () => setTimeout(syncKeys));
 // Focus going into the page's frame blurs the window; the frame is then the active element.
 window.addEventListener('blur', () => setTimeout(syncKeys));
-window.addEventListener('focus', () => setTimeout(syncKeys));
+// Leaving the window from inside the page's frame gives the window no mouseout: back in the window, the pointer is
+// over the viewer again only once it moves there.
+window.addEventListener('focus', () => { hovered = false; setTimeout(syncKeys); });
 document.addEventListener('wheel', (e) => {
   if (!view || !(e.ctrlKey || e.metaKey) || !e.deltaY || !(e.target as Element | null)?.closest?.('#chat-ins .fv')) return;
   e.preventDefault();
@@ -264,4 +266,3 @@ window.addEventListener('message', (e) => {
   const d = zoomIntent(e.data);
   if (d) wheelZoom(d);
 });
-ide.onViewerZoom((d) => { if (view) zoomViewer(d); });
