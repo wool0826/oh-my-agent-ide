@@ -40,11 +40,14 @@ const openWorker = async (app, wid) => {
   await app.until(`!!document.querySelector('#ws-tab-chat')`, `the conversation of ${wid}`);
 };
 
-// 1.5: a result card's file opens from its link.
+// 1.5: a result card's file opens from its link: a Markdown report in the right sidebar's viewer (T-0502), and from
+// there in its app.
 flow('row 1.5: the file on a result card opens from its link', {}, async (app) => {
   await app.say('@fake task - Summarize into notes\n@@fake write notes.md The summary.\n@@fake file notes.md\n@@fake result Wrote the notes.');
   await app.until("!!document.querySelector('#chat-ins .res [data-action=\"open-file\"]')", 'the result card with its file');
   await app.click('#chat-ins .res [data-action="open-file"]');
+  await app.until("document.querySelector('#chat-ins .fv .fv-md')?.textContent === 'The summary.'", 'the notes in the viewer');
+  await app.click('#chat-ins .fv [data-action="open-file-app"]');
   const asked = await opened(app, 'the file asked to open');
   assert.equal(asked.length, 1);
   assert.equal(asked[0][0], 'open:path');

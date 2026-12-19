@@ -246,6 +246,13 @@ function createWindow() {
     e.preventDefault();
     if (/^https?:/.test(url)) void shell.openExternal(url);
   });
+  // A frame in the window (the file viewer's sandboxed page, T-0502) never navigates: a web link opens in the browser.
+  win.webContents.on('will-frame-navigate', (e) => {
+    // Its own document loading, and a link to a part of it (#…), are not leaving it.
+    if (e.isMainFrame || /^about:(?:srcdoc|blank)(?:#|$)/.test(e.url)) return;
+    e.preventDefault();
+    if (/^https?:/.test(e.url)) void shell.openExternal(e.url);
+  });
 }
 
 async function boot() {

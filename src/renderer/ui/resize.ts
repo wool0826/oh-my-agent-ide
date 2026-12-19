@@ -1,6 +1,7 @@
 // The handles on the inner edges of both sidebars: drag, double-click or arrow keys change the panel's width,
 // kept in this window's storage. The rules (limits, fitting to the window) are in shared/panelWidth.
 import { clampWidth, fitWidths, keyWidth, maxWidth, PANELS, parseWidth, type Layout, type Panel, type Widths } from '../../shared/panelWidth';
+import { viewerWidth } from '../../shared/fileView';
 import { $, placeToasts, t } from './core';
 import { glideAll } from './settings';
 import { applyNarrow, viewTips } from './sidebar';
@@ -8,6 +9,7 @@ import { applyNarrow, viewTips } from './sidebar';
 const KEY: Record<Panel, string> = { side: 'oma.sideW', ins: 'oma.insW' };
 const VAR: Record<Panel, string> = { side: '--sidebar-w', ins: '--inspector-w' };
 const PANEL_LIST: Panel[] = ['side', 'ins'];
+const VIEW_SEEN = 'oma.fileViewSeen';
 
 function read(p: Panel) {
   try { return parseWidth(p, localStorage.getItem(KEY[p])); } catch { return PANELS[p].def; }
@@ -45,6 +47,14 @@ export function applyWidths() {
 function setWidth(p: Panel, w: number) {
   want[p] = w;
   applyWidths();
+}
+
+/** The first time the file viewer opens (T-0502), the right sidebar widens to a page's width if it is narrower. */
+export function widenInsOnce() {
+  let first = false;
+  try { first = !localStorage.getItem(VIEW_SEEN); localStorage.setItem(VIEW_SEEN, '1'); } catch { /* not kept */ }
+  const w = viewerWidth(want.ins, first);
+  if (w !== want.ins) { setWidth('ins', w); save('ins'); }
 }
 
 /** Width changes that follow the pointer or the window are not animated. */

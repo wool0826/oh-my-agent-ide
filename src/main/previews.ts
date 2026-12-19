@@ -8,6 +8,7 @@ import { paths } from './paths';
 import { PREVIEW, cacheKey, csvRows, imageSize, previewHow, pruneList, textLines, thumbName, thumbUrl, thumbable, tooBig, tooManyPixels, type Preview } from '../shared/filePreview';
 import { isLocalPath, shotUrl } from '../shared/shots';
 import { DIFF_LIMITS, isDiffPath, parseDiffText, type DiffRead } from '../shared/diffText';
+import { VIEW_MAX_BYTES, viewKind, viewText, type ViewFile } from '../shared/fileView';
 
 /**
  * The Files tab's previews (T-0300, shared/filePreview.ts says which file gets what). Asked for one file at a time,
@@ -215,6 +216,30 @@ export async function diffFile(p: unknown, known: (p: string) => boolean): Promi
     } finally { await fh.close(); }
   } catch {
     return { state: 'none' };
+  }
+}
+
+/**
+ * A reported Markdown or HTML file for the in-app viewer (T-0502). The same checks as a preview: a path some task
+ * reported, a file and not a link; one over VIEW_MAX_BYTES is not read.
+ */
+export async function viewFile(p: unknown, known: (p: string) => boolean): Promise<ViewFile> {
+  const kind = typeof p === 'string' ? viewKind(p) : null;
+  if (typeof p !== 'string' || !kind || !path.isAbsolute(p) || !known(p)) return { state: 'none', size: null };
+  try {
+    const st = await fs.promises.lstat(p);
+    if (!st.isFile()) return { state: 'none', size: null };
+    if (st.size > VIEW_MAX_BYTES) return { state: 'big', size: st.size };
+    const fh = await fs.promises.open(p, 'r');
+    try {
+      // One byte past what it was, to tell a file that grew past the limit since.
+      const buf = Buffer.allocUnsafe(Math.min(st.size, VIEW_MAX_BYTES) + 1);
+      const { bytesRead } = await fh.read(buf, 0, buf.length, 0);
+      if (bytesRead > VIEW_MAX_BYTES) return { state: 'big', size: bytesRead };
+      return { state: 'ok', kind, text: viewText(buf.subarray(0, bytesRead).toString('utf8')), size: bytesRead, mtime: st.mtimeMs };
+    } finally { await fh.close(); }
+  } catch {
+    return { state: 'none', size: null };
   }
 }
 
