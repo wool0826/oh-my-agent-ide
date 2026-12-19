@@ -3,6 +3,7 @@
 
 import { fileKind } from './filePreview';
 import { isLocalPath } from './shots';
+import { PANELS, parseWidth } from './panelWidth';
 
 export type ViewKind = 'md' | 'html';
 
@@ -14,7 +15,7 @@ export type ViewFile =
 /** Files over this are not read: the viewer says so, and the file still opens in its app. */
 export const VIEW_MAX_BYTES = 4 * 1024 * 1024;
 
-/** The right sidebar's width the first time the viewer opens, when it is narrower: 344 is too narrow to read in. */
+/** The right sidebar's width while it shows the viewer, until the user drags it: 344 is too narrow to read in. */
 export const VIEW_INS_W = 560;
 
 /** How the viewer shows a path, or null when it opens elsewhere (an image in the image viewer, the rest in their app). */
@@ -25,9 +26,19 @@ export function viewKind(p: string): ViewKind | null {
   return k === 'md' || k === 'html' ? k : null;
 }
 
-/** The width to open the right sidebar at: VIEW_INS_W the first time the viewer opens, if it is narrower; else as it is. */
-export function viewerWidth(now: number, first: boolean): number {
-  return first ? Math.max(now, VIEW_INS_W) : now;
+/**
+ * The right sidebar's two widths (T-0504): `ins` for its panels in every view, `view` while it shows the viewer, so a
+ * width chosen to read a file does not leave a task's panel mostly empty. `ins` and `view` are the stored values
+ * (oma.insW, oma.viewW). Before oma.viewW there was one width, which the viewer widened the first time it opened
+ * (`seen`, T-0502): a stored width of a page's or more then goes to the viewer, and the panels get the default back.
+ * `moved` says the two must be stored.
+ */
+export function insWidths(ins: string | null, view: string | null, seen: boolean): { ins: number; view: number; moved: boolean } {
+  const panel = parseWidth('ins', ins);
+  if (view != null && view !== '') return { ins: panel, view: parseWidth('ins', view), moved: false };
+  if (!seen) return { ins: panel, view: VIEW_INS_W, moved: false };
+  const wide = panel >= VIEW_INS_W;
+  return { ins: wide ? PANELS.ins.def : panel, view: Math.max(panel, VIEW_INS_W), moved: true };
 }
 
 /** A task's files the viewer shows, in its order, and where `cur` is among them (-1 when it is not one). */

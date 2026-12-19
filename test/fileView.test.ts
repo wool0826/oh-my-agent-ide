@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FRAME_OPEN_GAP, PAGE_CSP, frameLoads, frameOpens, PAGE_SANDBOX, headingLevels, outlineHtml, pageDoc, pagePath, pageUrl, plainText, viewKind, viewSiblings, viewText, viewerWidth } from '../src/shared/fileView';
+import { FRAME_OPEN_GAP, PAGE_CSP, frameLoads, frameOpens, PAGE_SANDBOX, headingLevels, outlineHtml, pageDoc, pagePath, pageUrl, plainText, insWidths, viewKind, viewSiblings, viewText } from '../src/shared/fileView';
 import { mdHtml } from '../src/shared/markdown';
 
 test('fileView: local Markdown and HTML files open in the viewer, nothing else does', () => {
@@ -20,10 +20,16 @@ test('fileView: a task\'s viewer files step in order, without images or repeats'
   assert.equal(viewSiblings(files, 'C:\\w\\other.md').at, -1);
 });
 
-test('fileView: the sidebar opens at 560 the first time, and keeps a width the user chose after', () => {
-  assert.equal(viewerWidth(344, true), 560);
-  assert.equal(viewerWidth(700, true), 700);
-  assert.equal(viewerWidth(344, false), 344);
+test('fileView: the viewer keeps a width of its own, so the panels keep theirs (T-0504)', () => {
+  assert.deepEqual(insWidths(null, null, false), { ins: 344, view: 560, moved: false });
+  assert.deepEqual(insWidths('400', '900', true), { ins: 400, view: 900, moved: false });
+  assert.deepEqual(insWidths('700', null, false), { ins: 700, view: 560, moved: false });
+});
+
+test('fileView: a width the viewer once widened goes to the viewer, and the panels get the default back (T-0504)', () => {
+  assert.deepEqual(insWidths('960', null, true), { ins: 344, view: 960, moved: true });
+  assert.deepEqual(insWidths('560', null, true), { ins: 344, view: 560, moved: true });
+  assert.deepEqual(insWidths('400', null, true), { ins: 400, view: 560, moved: true });
 });
 
 test('fileView: headings become h1-h3 with ids for the outline, code and quotes counted as md() draws them', () => {

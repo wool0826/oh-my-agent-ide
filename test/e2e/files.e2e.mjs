@@ -72,6 +72,26 @@ flow('the Files tab lists the files Workers reported in a group a task, searches
   await app.until(`const th = document.querySelector('#chat-thread'), c = th.querySelector('.attach[data-task="${taskId}"]'); if (!c) return false; const a = c.getBoundingClientRect(), b = th.getBoundingClientRect(); return a.bottom > b.top && a.top < b.bottom;`, 'the task result in view in the chat');
 });
 
+flow('the viewer keeps a width of its own, so a task opened after it has the panel width (T-0504)', {}, async (app) => {
+  const plan = path.join(app.home, 'plan.md');
+  fs.writeFileSync(plan, '# plan');
+  await app.size(1920, 900);
+  await app.say(['@fake task - Write the plan', '@@fake result Wrote it.', `@@fake file ${plan}`].join('\n'));
+  await app.until("window.ide.call('state').then((s) => s.tasks.some((t) => t.status === 'done'))", 'the task done');
+  const insW = "parseFloat(document.querySelector('#win').style.getPropertyValue('--inspector-w'))";
+  await app.click('#ins-tab-files');
+  await app.until(`!!document.querySelector('${ROWS}[data-path$="plan.md"]')`, 'the report on its tile');
+  await app.click(`${ROWS}[data-path$="plan.md"]`);
+  await app.until(`!!document.querySelector('#chat-ins .fv .fv-md') && ${insW} === 560`, 'the viewer at its width');
+  await app.drag('#rz-ins', -400, { ready: `${insW} === 960` });
+  await app.click('#chat-ins .fv [data-fv="back"]');
+  await app.until(`!document.querySelector('#chat-ins .fv') && ${insW} === 344`, 'the list at the panel width');
+  await app.key('Digit6', '6', 54, process.platform === 'darwin' ? 4 : 2);
+  await app.click('#board-main [data-action="open-worker"]');
+  await app.until(`!document.querySelector('main[data-view="worker"]').hidden && ${insW} === 344`, 'the task with the panel width');
+  assert.equal(await app.evaluate("document.querySelector('#wk-ins').getBoundingClientRect().width"), 344 - 16);
+});
+
 flow('the Files tab fits a narrow sidebar without a sideways scroll', {}, async (app) => {
   const dir = path.join(app.home, 'out');
   fs.mkdirSync(dir);
