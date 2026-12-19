@@ -6,6 +6,7 @@ import { dayDate, dayDigest, dayKey, dayStep, digestDays, fallbackNote, noteFor,
 import { stepView } from '../../shared/steps';
 import { stepText } from '../../shared/workerState';
 import type { Task } from '../../shared/types';
+import { refChip, refsHtml } from './taskRef';
 import { ddTrigger, esc, ic, iconButton, locale, patchInto, S, spinner, sym, t, tryCall, ui, when } from './core';
 import { openPop } from './controls';
 
@@ -64,7 +65,7 @@ function runningHtml(d: Digest) {
   const row = (x: Task) => {
     const v = stepView(x);
     const small = [x.id, x.workerId, v ? stepText(t, v) : ''].filter(Boolean).join(' · ');
-    return `<div tabindex="0" role="button" class="row tdy-run" data-action="open-worker" data-id="${esc(x.workerId ?? '')}">${ic('run')}<span class="t"><b>${esc(x.title)}</b><small>${esc(small)}</small></span></div>`;
+    return `<div tabindex="0" role="button" class="row tdy-run" data-action="open-worker" data-id="${esc(x.workerId ?? '')}">${ic('run')}<span class="t"><b>${esc(x.title)}</b><small>${refsHtml(esc(small), { inert: true })}</small></span></div>`;
   };
   return `<section class="rg tdy-runs"><div class="rg-h">${ic('run')}<b>${esc(t('side.running'))}</b><span class="n">${d.running.length}</span></div>${d.running.map(row).join('')}</section>`;
 }
@@ -78,7 +79,7 @@ function sectionHtml(x: Topic, kept: DayNotes | undefined, d: Digest) {
   const text = noteParts(note?.text ?? fallbackNote(x), x).map((p) => {
     if ('task' in p) {
       const task = byId.get(p.task)!;
-      return task.workerId ? `<a class="tdy-ref" role="link" tabindex="0" data-action="open-worker" data-id="${esc(task.workerId)}" data-tip="${esc(task.title)}">${esc(p.text)}</a>` : esc(p.text);
+      return refChip(task.id) ?? esc(p.text);
     }
     if ('pr' in p) return `<a class="tdy-ref" role="link" tabindex="0" data-action="open-url" data-href="${esc(p.pr)}" data-tip="${esc(p.pr)}">${esc(p.text)}</a>`;
     return esc(p.text);

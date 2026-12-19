@@ -91,6 +91,7 @@ import { bindTerm, hideTerm, newTermTab, openTerm, pickTermFolder, renderTerm, s
 import { clearPty, closeTab, closeTermFind, openTermFind, pty, ptyOn, restartTab, selectTab, termFindStep } from './ui/xterm';
 import { bindSide, closeSide, minimiseSide, openSide, pickSideFolder, pickSideModel, renderSide, setSideView, sideToDispatcher, sideToMemo, sq, toggleSide } from './ui/side';
 import { listRootOf, navItem, navItems, noteNav, rove, waitingStop } from './ui/panes';
+import { refJump } from '../shared/taskRefs';
 import { addDiffNote, archiveWorker, askRepoRemove, confirmCancel, confirmOk, forgetWsTray, olderLog, openCheckpoints, renderCancelDialog, renderComposerDecision, renderConfirmDialog, renderDiff, renderSession, renderWorkerInspector, renderWorkerList } from './ui/workers';
 import { canStop } from '../shared/canStop';
 import { hideResPop, initResources, pickResMetric, pickResRange, redrawResources, resPopOpen, resStateChanged, syncResWant, toggleResGroup, toggleResPop } from './ui/resources';
@@ -303,6 +304,17 @@ export function gotoResult(taskId: string) {
   if (card) return flashCard(card);
   const w = S?.tasks.find((x) => x.id === taskId)?.workerId;
   if (w) openWorker(w);
+}
+
+/** A task id's chip was pressed (T-0487): its waiting card, its Worker's card or its result card, flashed once. */
+function jumpToTask(id: string) {
+  const x = S?.tasks.find((y) => y.id === id);
+  const j = x ? refJump(x) : null;
+  if (!j) return;
+  if (j.to === 'result') { gotoResult(id); return; }
+  if (j.to === 'queued') { ui.qSel = id; go({ view: 'worker', wSel: null, wOpen: false }); } else openWorker(j.id);
+  renderWorkerInspector();
+  flashCard(document.querySelector<HTMLElement>(`#wk-ins .qcard[data-task="${CSS.escape(id)}"]`) ?? document.querySelector<HTMLElement>('#wk-ins .group.kv'));
 }
 
 /**
@@ -672,6 +684,7 @@ export async function act(el: HTMLElement, e: Event) {
       break;
     }
     case 'open-worker': openWorker(id); break;
+    case 'task-ref': jumpToTask(id); break;
     // Bots (T-0317): the view, Bot Home's buttons and the new-bot dialog.
     case 'bot-open': if (id) openBot(id, el.dataset.v); break;
     case 'bots-view': go({ view: 'bots' }); break;

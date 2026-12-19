@@ -29,6 +29,7 @@ import { linkUrl, linkify, reportLinks, shortUrls } from '../../shared/linkify';
 import { openPop } from './controls';
 import { layerClose, layerOpen } from './layer';
 import { sentFiles, shotsOf } from './shotview';
+import { refLine, refsHtml } from './taskRef';
 import { $, spinner, acctLabel, agoHtml, patchInto, revealView, scrollQuietly, base, call, errText, esc, hhmm, holdTop, ic, ide, inline, k, keepInputs, keepScroll, lang, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, threadView, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask } from './core';
 import { closeTab } from './xterm';
 import { go } from './history';
@@ -145,7 +146,7 @@ export function renderWorkerList() {
     // The row's own button and Continue are side by side, not one inside the other (L14).
     const more = st === 'failed' ? `<button type="button" class="btn" data-action="worker-continue" data-id="${esc(w.id)}" aria-label="${esc(t('wk.continueWho', { id: w.id }))}">${t('wk.continue')}</button>` : '';
     return `<div class="li wrow${ui.wSel === w.id ? ' sel' : ''}${st === 'archived' ? ' dim' : ''}" data-key="${esc(w.id)}"><div tabindex="0" role="button" class="li-main" data-action="select-worker" data-id="${w.id}">${workerIcon(w)}
-      <span class="m"><b>${esc(w.id)} ${esc(x?.title ?? w.title)}</b><span class="l2${st === 'failed' ? ' err' : ''}">${line.steps ? pipsHtml(line.steps, st === 'failed' ? 'err' : st === 'run' ? '' : 'still') : ''}<span class="tx">${esc(oneLine(shortUrls(text, t('link.artifact')), 200))}</span></span></span>
+      <span class="m"><b>${esc(w.id)} ${esc(x?.title ?? w.title)}</b><span class="l2${st === 'failed' ? ' err' : ''}">${line.steps ? pipsHtml(line.steps, st === 'failed' ? 'err' : st === 'run' ? '' : 'still') : ''}<span class="tx">${refLine(oneLine(shortUrls(text, t('link.artifact')), 200), { inert: true })}</span></span></span>
       <span class="r">${ctx}${statusPill(w)}</span></div>${more}</div>`;
   };
   // The heading counts states, not Workers: how many need the user comes first.
@@ -228,7 +229,7 @@ export function logItemHtml(it: WorkerLogItem, wid: string, prev: WorkerLogItem 
     case 'worker': return `${prev?.from === 'worker' ? '' : `<span class="who">${esc(wid)}</span>`}${replyable(`<div class="bub wk"${id}>${workerReport(it.text, `rep:${wid}:${it.ts}`)}${logMark(it, wid)}</div>`, 'ws', wid, it.text, undefined, `log:${it.ts}`)}`;
     case 'user': return `${sentMentions(it.text)}<div class="bub me"${id} data-src="${esc(`log:${it.ts}`)}">${userText(it.text, (f) => sentFiles(f, `me:${wid}:${it.ts}`))}${it.fwd ? `<span class="bub-via" role="img" aria-label="${esc(t('wk.forwarded'))}" data-tip="${esc(t('wk.forwarded'))}">${sym('s-fwd')}</span>` : ''}${logMark(it, wid)}</div>`;
     case 'auto': return `<span class="event self"${id}>${sym('s-check', 'c-done')}<span>${esc(it.text)}</span></span>`;
-    default: return `<span class="event"${id}>${sym('s-cpu', 'c-run')}<span>${linkify(esc(it.text))}</span></span>`;
+    default: return `<span class="event"${id}>${sym('s-cpu', 'c-run')}<span>${refsHtml(linkify(esc(it.text)))}</span></span>`;
   }
 }
 
@@ -500,6 +501,8 @@ export function waitingCardHtml(x: Task, owner: string | null, ctx = queueCtx())
     const since = x.queuedSince ?? x.updatedAt;
     const dep = x.status === 'blocked' ? task(x.afterTaskId) : null;
     const followers = followersOf(ctx.tasks, x.id);
+    // The why line names the task it builds on with its title already (taskRef); the starts line gives it once.
+    const seen = new Set<string>();
     // A request that only repeats the title says nothing new.
     const prompt = x.prompt.trim() === x.title.trim() ? '' : x.prompt.trim();
     const long = prompt.length > 240 || prompt.split('\n').length > 4;
@@ -514,9 +517,9 @@ export function waitingCardHtml(x: Task, owner: string | null, ctx = queueCtx())
     ].join('');
     const follow = followers.map((f) => `<button type="button" class="linkbtn" ${f.workerId ? `data-action="open-worker" data-id="${esc(f.workerId)}"` : `data-action="open-queued" data-id="${esc(f.id)}"`}>${esc(f.id)} ${esc(oneLine(f.title, 60))}</button>`).join('<br>');
     return `<div class="ins-h"><b role="heading" aria-level="2">${t('q.title')}</b><span class="pill" data-tone="warning">${x.status === 'blocked' && !x.held ? t('st.afterMerge') : queuedLabel(x)}</span></div>
-    <div class="group qcard">
+    <div class="group qcard" data-task="${esc(x.id)}">
       <div class="mini"><b>${esc(x.id)} ${esc(x.title)}</b><span>${esc([x.repo ?? t('general'), x.planFirst && !x.planApproved ? t('plan.badge') : '', x.readOnly ? t('report.badge') : ''].filter(Boolean).join(' · '))} · ${agoHtml(since, 'since', 'time', ` datetime="${esc(since)}" data-tip="${esc(hhmm(since))}"`)}</span></div>
-      <dl class="plan-sum q-sum"><dt>${t('q.why')}</dt><dd>${esc(q.why)}</dd><dt>${t('q.starts')}</dt><dd${q.cancelled ? ' class="warn"' : ''}>${esc(q.starts)}</dd>${q.again ? `<dt></dt><dd>${esc(q.again)}</dd>` : ''}${am ? `<dt>${t('q.amended')}</dt><dd>${esc(hhmm(am.at))}${x.amends!.length > 1 ? ` · ×${x.amends!.length}` : ''}</dd>` : ''}</dl>
+      <dl class="plan-sum q-sum"><dt>${t('q.why')}</dt><dd>${refLine(q.why, { titled: !dep, seen })}</dd><dt>${t('q.starts')}</dt><dd${q.cancelled ? ' class="warn"' : ''}>${refLine(q.starts, { seen })}</dd>${q.again ? `<dt></dt><dd>${esc(q.again)}</dd>` : ''}${am ? `<dt>${t('q.amended')}</dt><dd>${esc(hhmm(am.at))}${x.amends!.length > 1 ? ` · ×${x.amends!.length}` : ''}</dd>` : ''}</dl>
       ${prompt ? `<div class="q-prompt${long && !open ? ' clip' : ''}" data-scroll="qp-${esc(x.id)}"><small>${t('q.prompt')}</small>${esc(prompt)}</div>` : ''}
       ${follow ? `<div class="q-follow"><small>${t('q.followers')}</small>${follow}</div>` : ''}
       <div class="plan-links q-links">${links}</div>
@@ -526,7 +529,7 @@ export function waitingCardHtml(x: Task, owner: string | null, ctx = queueCtx())
 /** Tasks in progress that change the same stylesheet groups or screens as this one (T-0427). */
 function uiOverlapRow(task: Task) {
   const o = uiOverlapLine(task, S!.tasks);
-  return o.line ? `<span>${t('kv.uiOverlap')}</span><span class="warn" data-tip="${esc(o.tip)}">${esc(o.line)}</span>` : '';
+  return o.line ? `<span>${t('kv.uiOverlap')}</span><span class="warn" data-tip="${esc(o.tip)}">${refLine(o.line)}</span>` : '';
 }
 
 /** The port this Worker's run gets (or got, when its own was taken), with a button to open it while the run is up (13A). */
@@ -674,8 +677,8 @@ export function renderWorkerInspector() {
       <span>${t('kv.task')}</span><span>${esc(cur?.title ?? w.title)}</span>
       <span>${t('kv.repo')}</span><span>${esc(w.repo ?? t('general'))}</span>
       ${cur?.branch ? `<span>${t('kv.branch')}</span><span>${esc(cur.branch)}</span>` : ''}
-      ${cur?.status === 'blocked' ? `<span>${t('kv.startsAfter')}</span><span>${esc(cur.afterTaskId ?? '')} ${t('pr.merged')}</span>` : ''}
-      ${cur && overlapLine(cur) ? `<span>${t('kv.overlap')}</span><span class="warn" data-tip="${esc(cur.overlaps!.map((o) => `${o.taskId}: ${o.files.join(', ')}`).join('\n'))}">${esc(overlapLine(cur))}</span>` : ''}
+      ${cur?.status === 'blocked' ? `<span>${t('kv.startsAfter')}</span><span>${refLine(cur.afterTaskId ?? '')} ${t('pr.merged')}</span>` : ''}
+      ${cur && overlapLine(cur) ? `<span>${t('kv.overlap')}</span><span class="warn" data-tip="${esc(cur.overlaps!.map((o) => `${o.taskId}: ${o.files.join(', ')}`).join('\n'))}">${refLine(overlapLine(cur))}</span>` : ''}
       ${cur ? uiOverlapRow(cur) : ''}
       <span>${t('kv.folder')}</span><span><a tabindex="0" role="link" data-action="reveal" data-path="${esc(w.cwd)}" data-tip="${esc(w.cwd)}">${esc(base(w.cwd))}</a></span>
       ${portRow(w)}

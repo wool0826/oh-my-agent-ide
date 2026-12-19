@@ -13,6 +13,7 @@ import { shownStalled } from '../../shared/stall';
 import { askLine, workerState } from '../../shared/workerState';
 import type { Decision, Task, Worker } from '../../shared/types';
 import { ciPill } from './chat';
+import { refLine } from './taskRef';
 import { $, agoHtml, esc, ic, oneLine, prNum, S, sym, t, workerTask } from './core';
 import { noteDrawn, patchElement, placeNodes } from './patch';
 import { afterQueueDrawn, startHeldButton } from './queue';
@@ -69,7 +70,7 @@ function waitCard(x: Task): Card {
   const line = queueLine(t, x, queueCtx());
   const pinned = !!x.queuePinned;
   const warn = line?.cancelled || waitsForLimit(x);
-  const text = `<span${warn ? ` class="${line?.cancelled ? 'bad' : 'warn'}"` : ''}>${esc(line?.text ?? '')}</span>`;
+  const text = `<span${warn ? ` class="${line?.cancelled ? 'bad' : 'warn'}"` : ''}>${refLine(line?.text ?? '', { inert: true })}</span>`;
   const meta = pinned ? `<span class="bpin">${sym('s-pin')}${esc(t('side.qPinned'))}</span>${DOT}${text}` : text;
   const menu = `<button type="button" class="btn btn-icon btn-sm btn-ghost" data-action="queue-menu" data-id="${esc(x.id)}" data-tip="${t('side.qMenu')}" aria-label="${esc(`${t('side.qMenu')}: ${x.title}`)}" aria-haspopup="menu">${sym('s-more')}</button>`;
   const moves = S ? inLine(S.tasks, x.id) : false;

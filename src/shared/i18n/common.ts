@@ -103,6 +103,7 @@ export const en = {
   'task.stoppedUser': 'Stopped by user',
   'task.stoppedDispatcher': 'Stopped by the Dispatcher',
   'task.cancelled': 'Cancelled',
+  'task.merged': 'Merged',
   'task.promote': 'Add IDE memory to {name} CLAUDE.md',
   'task.skill': 'Add lessons to {name} skill {skill}',
 
@@ -312,6 +313,7 @@ export const ko: Record<keyof typeof en, string> = {
   'task.stoppedUser': '사용자가 중지함',
   'task.stoppedDispatcher': 'Dispatcher가 중지함',
   'task.cancelled': '취소',
+  'task.merged': '머지됨',
   'task.promote': '{name} CLAUDE.md에 IDE 메모리 반영',
   'task.skill': '{name} 스킬 {skill}에 교훈 반영',
 
