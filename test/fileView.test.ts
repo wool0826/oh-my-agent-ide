@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PAGE_CSP, PAGE_SANDBOX, headingLevels, outlineHtml, pageDoc, plainText, viewKind, viewSiblings, viewText, viewerWidth } from '../src/shared/fileView';
+import { FRAME_OPEN_GAP, PAGE_CSP, frameOpens, PAGE_SANDBOX, headingLevels, outlineHtml, pageDoc, pagePath, pageUrl, plainText, viewKind, viewSiblings, viewText, viewerWidth } from '../src/shared/fileView';
 import { mdHtml } from '../src/shared/markdown';
 
 test('fileView: local Markdown and HTML files open in the viewer, nothing else does', () => {
@@ -44,10 +44,14 @@ test('fileView: a file with Windows line ends reads as one with plain ones, and 
   assert.equal(plainText('<b>R&amp;D</b> &lt;new&gt; &quot;x&quot; &#39;y&#39;'), `R&D <new> "x" 'y'`);
 });
 
-test('fileView: an HTML file is shown with no scripts and nothing fetched, its policy before anything it loads', () => {
-  assert.equal(PAGE_SANDBOX, '');
+test('fileView: an HTML file runs its inline scripts in an opaque origin with nothing fetched, its policy before anything it loads', () => {
+  // Scripts only: never same-origin, forms, popups or top navigation.
+  assert.deepEqual(PAGE_SANDBOX.split(/\s+/), ['allow-scripts']);
   assert.match(PAGE_CSP, /default-src 'none'/);
-  assert.doesNotMatch(PAGE_CSP, /script-src|connect-src|https?:/);
+  assert.match(PAGE_CSP, /script-src 'unsafe-inline';/);
+  assert.match(PAGE_CSP, /img-src data: blob:;/);
+  // Nothing from a host, no fetch or socket, no eval, no frames or workers of its own.
+  assert.doesNotMatch(PAGE_CSP, /connect-src|frame-src|worker-src|unsafe-eval|https?:|\*/);
   const meta = `<meta http-equiv="Content-Security-Policy" content="${PAGE_CSP}">`;
   // After its doctype, so the page keeps standards mode and the policy comes before its <head> links.
   assert.equal(pageDoc('<!DOCTYPE html><html><head><link rel="stylesheet" href="https://x.dev/a.css">'), `<!DOCTYPE html>${meta}<html><head><link rel="stylesheet" href="https://x.dev/a.css">`);
@@ -55,4 +59,20 @@ test('fileView: an HTML file is shown with no scripts and nothing fetched, its p
   assert.equal(pageDoc('\uFEFF<h1>Report</h1>'), `<!doctype html>${meta}<h1>Report</h1>`);
   // A comment before the doctype does not hide it.
   assert.ok(pageDoc('<!-- r --><!doctype html><p>x').startsWith(`<!-- r --><!doctype html>${meta}`));
+});
+
+test('fileView: a page address names its file and time, and no other address names a file', () => {
+  const p = 'C:\\work\\T-1\\a b#?.html';
+  const url = pageUrl(p, 1734.6);
+  assert.equal(url, `oma-view://page/${encodeURIComponent(p)}?v=1735`);
+  assert.equal(pagePath(url), p);
+  assert.equal(pagePath(`${url}#part`), p);
+  for (const u of ['https://page/x', 'about:srcdoc', 'oma-view://other/x', 'oma-view://page/a/b', 'oma-view://page/%E0%A4%A']) assert.equal(pagePath(u), null, u);
+});
+
+test('fileView: a viewer page opens web links in the browser, at most one each few seconds', () => {
+  assert.equal(frameOpens('https://x.dev/a', 10_000, -Infinity), true);
+  assert.equal(frameOpens('https://x.dev/b', 10_000 + FRAME_OPEN_GAP - 1, 10_000), false);
+  assert.equal(frameOpens('http://x.dev/c', 10_000 + FRAME_OPEN_GAP, 10_000), true);
+  for (const u of ['file:///C:/x', 'javascript:alert(1)', 'oma-view://page/x', 'mailto:a@b']) assert.equal(frameOpens(u, 10_000, -Infinity), false, u);
 });

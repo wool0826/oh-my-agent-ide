@@ -2,7 +2,7 @@
 // T-0499). Its head: back to the list, the name and size, the outline and find (Markdown), prev/next among its task's
 // files, then open in its app, show in folder and copy path (in a … menu when narrow). Markdown is the chat's md(); HTML
 // is a sandboxed frame with no scripts and nothing fetched. The rules are in shared/fileView.ts.
-import { PAGE_SANDBOX, headingLevels, outlineHtml, pageDoc, viewSiblings, type OutlineItem, type ViewFile } from '../../shared/fileView';
+import { PAGE_SANDBOX, headingLevels, outlineHtml, pageUrl, viewSiblings, type OutlineItem, type ViewFile } from '../../shared/fileView';
 import { fileName } from '../../shared/fileList';
 import { sizeText } from '../../shared/diffView';
 import { findCount, matchRanges } from '../../shared/findMarks';
@@ -16,7 +16,7 @@ interface View {
   /** null while it is read. */
   file: ViewFile | null;
   doc: { html: string; toc: OutlineItem[] } | null;
-  /** An HTML file's srcdoc, escaped once: each draw of the sidebar reuses it. */
+  /** An HTML file's page address, escaped once: each draw of the sidebar reuses it. */
   page: string | null;
   /** The outline as a column beside the text (a wide sidebar). */
   toc: boolean;
@@ -44,7 +44,7 @@ export async function openViewer(p: string, redraw: () => void) {
   if (view?.path !== p) return;
   view.file = f ?? { state: 'none', size: null };
   view.doc = view.file.state === 'ok' && view.file.kind === 'md' ? outlineHtml(md(view.file.text), headingLevels(view.file.text)) : null;
-  view.page = view.file.state === 'ok' && view.file.kind === 'html' ? esc(pageDoc(view.file.text)) : null;
+  view.page = view.file.state === 'ok' && view.file.kind === 'html' ? esc(pageUrl(p, view.file.mtime)) : null;
   draw();
 }
 
@@ -103,7 +103,7 @@ function bodyHtml(v: View) {
   const f = v.file;
   if (!f) return `<div class="fv-main fv-state">${sym('s-spin')}<span>${esc(t('files.loading'))}</span></div>`;
   if (f.state !== 'ok') return `<div class="fv-main fv-state">${errLine(esc(t(f.state === 'big' ? 'files.tooBig' : 'files.cantRead')), '', '', false)}</div>`;
-  if (f.kind === 'html') return `<div class="fv-main fv-pagebox"><iframe class="fv-page" sandbox="${PAGE_SANDBOX}" aria-label="${esc(fileName(v.path))}" srcdoc="${v.page ?? ''}"></iframe></div>`;
+  if (f.kind === 'html') return `<div class="fv-main fv-pagebox"><iframe class="fv-page" sandbox="${PAGE_SANDBOX}" aria-label="${esc(fileName(v.path))}" src="${v.page ?? 'about:blank'}"></iframe></div>`;
   const d = v.doc!;
   const toc = d.toc.length ? `<nav class="fv-toc" aria-label="${esc(t('files.outline'))}">${d.toc.map((h) => `<a tabindex="0" role="link" class="lv${h.lv}" data-action="fv" data-fv="go" data-id="${h.id}">${h.html}</a>`).join('')}</nav>` : '';
   return `<div class="fv-main${v.toc && toc ? ' toc' : ''}">${toc}<article class="plan-md fv-md">${d.html}</article></div>`;

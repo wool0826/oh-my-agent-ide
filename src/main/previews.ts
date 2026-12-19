@@ -2,13 +2,13 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BrowserWindow, nativeImage, session, type NativeImage, type Session } from 'electron';
+import { BrowserWindow, nativeImage, protocol, session, type NativeImage, type Session } from 'electron';
 import { log } from './log';
 import { paths } from './paths';
 import { PREVIEW, cacheKey, csvRows, imageSize, previewHow, pruneList, textLines, thumbName, thumbUrl, thumbable, tooBig, tooManyPixels, type Preview } from '../shared/filePreview';
 import { isLocalPath, shotUrl } from '../shared/shots';
 import { DIFF_LIMITS, isDiffPath, parseDiffText, type DiffRead } from '../shared/diffText';
-import { VIEW_MAX_BYTES, viewKind, viewText, type ViewFile } from '../shared/fileView';
+import { PAGE_CSP, VIEW_MAX_BYTES, VIEW_SCHEME, pageDoc, pagePath, viewKind, viewText, type ViewFile } from '../shared/fileView';
 
 /**
  * The Files tab's previews (T-0300, shared/filePreview.ts says which file gets what). Asked for one file at a time,
@@ -241,6 +241,19 @@ export async function viewFile(p: unknown, known: (p: string) => boolean): Promi
   } catch {
     return { state: 'none', size: null };
   }
+}
+
+/**
+ * The viewer frame's pages (T-0503): a reported HTML file read as viewFile reads it, under PAGE_CSP as a header and a
+ * meta, never cached. Anything else, a Markdown file included, is not found.
+ */
+export function servePages(known: (p: string) => boolean) {
+  protocol.handle(VIEW_SCHEME, async (req) => {
+    const p = pagePath(req.url);
+    const f = p ? await viewFile(p, known) : null;
+    if (!f || f.state !== 'ok' || f.kind !== 'html') return new Response(null, { status: 404 });
+    return new Response(pageDoc(f.text), { headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': PAGE_CSP, 'cache-control': 'no-store' } });
+  });
 }
 
 /** The kept picture a thumb address names, as a file path under data/previews; null for anything else. */

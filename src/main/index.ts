@@ -58,6 +58,7 @@ import { nextZoomLevel, zoomKey } from '../shared/zoomKeys';
 import { closeKeyEffect } from '../shared/closeKey';
 import { SHOT_SCHEME } from '../shared/shots';
 import { serveShots } from './shots';
+import { VIEW_SCHEME, frameOpens, pagePath } from '../shared/fileView';
 import { serveMascots } from './mascots';
 import { MASCOT_SCHEME } from '../shared/mascot';
 import { keepWindowPlace, windowPlace } from './windowPlace';
@@ -249,11 +250,15 @@ function createWindow() {
     if (/^https?:/.test(url)) void shell.openExternal(url);
   });
   // A frame in the window (the file viewer's sandboxed page, T-0502) never navigates: a web link opens in the browser.
+  // Its scripts (T-0503) cannot open windows or move the app: the sandbox has no popups or top navigation.
+  let frameOpened = -Infinity;
   win.webContents.on('will-frame-navigate', (e) => {
-    // Its own document loading, and a link to a part of it (#…), are not leaving it.
-    if (e.isMainFrame || /^about:(?:srcdoc|blank)(?:#|$)/.test(e.url)) return;
+    // Its own page loading (T-0503), and a link to a part of it (#…), are not leaving it.
+    if (e.isMainFrame || e.isSameDocument || pagePath(e.url) !== null || /^about:blank(?:#|$)/.test(e.url)) return;
     e.preventDefault();
-    if (/^https?:/.test(e.url)) void shell.openExternal(e.url);
+    if (!frameOpens(e.url, Date.now(), frameOpened)) return;
+    frameOpened = Date.now();
+    void shell.openExternal(e.url);
   });
 }
 
@@ -374,6 +379,7 @@ installCrashHandlers();
 protocol.registerSchemesAsPrivileged([
   { scheme: SHOT_SCHEME, privileges: { standard: true, secure: true } },
   { scheme: MASCOT_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
+  { scheme: VIEW_SCHEME, privileges: { standard: true, secure: true } },
 ]);
 const single = app.requestSingleInstanceLock();
 if (!single) app.quit();
