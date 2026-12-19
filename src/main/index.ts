@@ -355,7 +355,7 @@ async function boot() {
   wireRemote();
   void telegram.init();
   // A Worker that waits too long for an answer gives its slot to the queue (decision 118).
-  setInterval(() => { workers.sweepWaiting(); workers.sweepStalled(); installIfArmed(); }, 30_000);
+  setInterval(() => { workers.sweepWaiting(); workers.sweepStalled(); workers.compactIdle(); installIfArmed(); }, 30_000);
   startUpdateCheck(updateHooks);
   // What the app needs on this computer: checked once the window is up, so a missing tool shows before a task fails on it.
   setTimeout(() => void runPreflight().then(() => pushState()).catch((e) => log.warn('preflight', e)), 3_000);

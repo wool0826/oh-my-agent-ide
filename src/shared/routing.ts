@@ -55,6 +55,8 @@ export interface Candidate<X extends W = W> {
   related: string[];
   /** Its past tasks in the task's repository. */
   repoTasks: number;
+  /** Shares no words with the task and would be compacted before it (T-0521): ranked after every other candidate. */
+  heavy: boolean;
 }
 
 // Words that say nothing about the area of the code. Short ASCII words (under 3 letters) are dropped too.
@@ -104,6 +106,8 @@ export function newWorkLine(w: W, tasks: T[], now = Date.now()): string {
  * A code task needs the Worker's own repository (its worktree); another task with a repository needs a Worker that worked there;
  * a task with no repository needs one whose past tasks share a few words with it.
  * Score: shared words (the area), then past tasks in the repository, then recent activity, less contextCost.
+ * A Worker that shares no words with the task and would be compacted before it comes after every other one (T-0521):
+ * its context buys nothing for unrelated work, and a lighter Worker starts at once without a compaction.
  */
 export function rankWorkers<X extends W>(workers: X[], tasks: T[], nt: NewTask, model: string, now = Date.now()): Candidate<X>[] {
   const want = keywords(`${nt.title}\n${nt.prompt.slice(0, 4000)}`);
@@ -122,9 +126,9 @@ export function rankWorkers<X extends W>(workers: X[], tasks: T[], nt: NewTask, 
     const idleHours = (now - Date.parse(w.lastActiveAt)) / 3600_000;
     const recent = idleHours <= 24 ? 2 : idleHours <= 72 ? 1 : 0;
     const score = 2 * Math.min(related.length, 6) + Math.min(repoTasks, 4) + recent - contextCost(w);
-    out.push({ worker: w, score, related, repoTasks });
+    out.push({ worker: w, score, related, repoTasks, heavy: !related.length && compactedFirst(w) });
   }
-  return out.sort((a, b) => b.score - a.score || a.worker.contextTokens - b.worker.contextTokens || b.worker.lastActiveAt.localeCompare(a.worker.lastActiveAt));
+  return out.sort((a, b) => Number(a.heavy) - Number(b.heavy) || b.score - a.score || a.worker.contextTokens - b.worker.contextTokens || b.worker.lastActiveAt.localeCompare(a.worker.lastActiveAt));
 }
 
 /** The Worker to reuse, or null to create a new one. */
@@ -167,7 +171,7 @@ export function startWorker<X extends W>(workers: X[], tasks: T[], nt: NewTask, 
 export function rerunWorker<X extends W>(workers: X[], tasks: T[], nt: NewTask, model: string, ranOn: string | null, now = Date.now()): Candidate<X> | null {
   const w = ranOn ? workers.find((x) => x.id === ranOn) : undefined;
   const fits = !!w && w.model === model && !reuseBlock(w, tasks, now) && (nt.kind !== 'code' || (!!nt.repo && w.repo === nt.repo)) && (!nt.account || w.accountId === nt.account);
-  if (w && fits) return rankWorkers([w], tasks, nt, model, now)[0] ?? { worker: w, score: 0, related: [], repoTasks: 0 };
+  if (w && fits) return rankWorkers([w], tasks, nt, model, now)[0] ?? { worker: w, score: 0, related: [], repoTasks: 0, heavy: false };
   return pickWorker(workers, tasks, nt, model, now);
 }
 

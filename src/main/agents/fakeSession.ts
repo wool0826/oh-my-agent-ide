@@ -122,7 +122,7 @@ export class FakeSession {
   /** Like AgentSession.compactFirst: a short pretend compaction to a quarter, and what is sent meanwhile waits for it. */
   private compactingFirst = false;
   private floor = 0;
-  compactFirst(at: number, known = 0) {
+  compactFirst(at: number, known = 0, _why = '') {
     if (!this.contextTokens) this.contextTokens = known;
     if (this.closed || this.busy || this.compactingFirst || !shouldCompact(this.contextTokens, this.floor, at)) return false;
     const from = this.contextTokens;

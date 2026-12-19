@@ -502,6 +502,7 @@ export class WorkerManager {
   uiMerged(task: Task) { return uiOverlap.uiMerged(this, task); }
   sweepWaiting(now?: number) { return queue.sweepWaiting(this, now); }
   sweepStalled(now?: number) { return queue.sweepStalled(this, now); }
+  compactIdle(now?: number) { return queue.compactIdle(this, now); }
   fillSlots() { return queue.fillSlots(this); }
   retryQueued() { return queue.retryQueued(this); }
   resumeAfterRestart() {

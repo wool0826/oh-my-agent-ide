@@ -377,12 +377,13 @@ export class AgentSession {
    * Compact before what is sent next, when the idle session's context is at or above `at`. What is sent meanwhile
    * goes out once the compaction has ended, whether it worked or not. Returns whether it compacts.
    * `known`: the context size the owner saw last, for a session reopened since (it reads none before its first turn).
+   * `why`: for the log, 'before the next task' or 'while idle' (T-0521).
    */
-  compactFirst(at: number, known = 0) {
+  compactFirst(at: number, known = 0, why = 'before the next task') {
     if (!this.contextTokens) this.contextTokens = known;
     if (this.closed || this.busy || this.heldForCompact || !this.sessionId || !shouldCompact(this.contextTokens, this.compactFloor, at)) return false;
     if (!this.q) this.start();
-    log.info(`[${this.cfg.label}] context ${this.contextTokens} >= ${at}, compacting before the next task`);
+    log.info(`[${this.cfg.label}] context ${this.contextTokens} >= ${at}, compacting ${why}`);
     this.heldForCompact = [];
     this.requestCompact();
     return true;
