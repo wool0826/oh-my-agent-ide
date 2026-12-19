@@ -14,7 +14,9 @@ Var pid
 !macro customCheckAppRunning
   !insertmacro IS_POWERSHELL_AVAILABLE
   !insertmacro FIND_PROCESS "${APP_EXECUTABLE_FILENAME}" $R0
+  ; Installed to another folder than the running app's: there is no exe here to ask with, so the stock check goes on.
   ${if} $R0 == 0
+  ${andIf} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
     ${ifNot} ${isUpdated}
       MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$(appRunning)" /SD IDOK IDOK omaAskQuit
       Quit

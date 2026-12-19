@@ -114,7 +114,8 @@ function keepInstaller(feed: Feed) {
  */
 export function serveBuild(dir: string, feed: Feed): Promise<{ url: string; close: () => void }> {
   const server = http.createServer((req, res) => {
-    const name = decodeURIComponent((req.url ?? '/').split('?')[0].replace(/^\/+/, ''));
+    let name: string;
+    try { name = decodeURIComponent((req.url ?? '/').split('?')[0].replace(/^\/+/, '')); } catch { res.writeHead(400).end(); return; }
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405).end(); return; }
     if (!served(name, feed)) { res.writeHead(404).end(); return; }
     const file = path.join(dir, name);

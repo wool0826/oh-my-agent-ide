@@ -27,14 +27,16 @@ export function runLine(line: string, cwd: string, ms: number, o: LineOpts = {})
       else try { process.kill(-p.pid!, 'SIGKILL'); } catch { /* already gone */ }
     };
     const timer = setTimeout(stop, ms);
-    o.signal?.addEventListener('abort', stop, { once: true });
+    const abort = () => { stop(); giveUp(null, 10_000); };
+    if (o.signal?.aborted) queueMicrotask(abort);
+    else o.signal?.addEventListener('abort', abort, { once: true });
     // A process the kill did not reach (one that left the group) can keep the output open, so 'close' never comes:
     // shortly after the exit, or after the kill, it is given up on.
     let ended = false;
     const end = (code: number | null) => {
       if (ended) return;
       ended = true; clearTimeout(timer); clearTimeout(grace);
-      o.signal?.removeEventListener('abort', stop);
+      o.signal?.removeEventListener('abort', abort);
       resolve({ code, out });
     };
     let grace: NodeJS.Timeout | undefined;

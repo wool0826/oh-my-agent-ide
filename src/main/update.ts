@@ -110,7 +110,8 @@ function getUpdater(): AppUpdater {
     log.info('updater feed', feed);
     u.setFeedURL({ provider: 'generic', url: feed });
   }
-  u.on('checking-for-update', () => { if (state !== 'ready') set({ state: 'checking' }); });
+  // A main build is checked while the row already says downloading (and Update is armed): it stays so.
+  u.on('checking-for-update', () => { if (state !== 'ready' && state !== 'downloading') set({ state: 'checking' }); });
   // A main build has no release page.
   const page = (v: string) => (localFeed ? null : releaseUrl(v));
   u.on('update-available', (i) => set({ state: 'downloading', version: i.version, url: page(i.version), percent: 0 }));
