@@ -431,12 +431,13 @@ flow('the view tabs turn into icons whenever their names do not fit the strip, a
   await app.click('#side-toggle');
   await app.until('!__tabs().out.length && !__tabs().icons', 'the names back with the sidebar folded');
   await app.click('#side-toggle');
-  // Away on in a narrow window: the cup and its count, no word.
+  // Away on, with the strip's chips folded (its first step, T-0470): the cup and its count, no word. Folded here, in
+  // the same call, so the check does not hang on whether this window's fonts leave room.
   await app.size(1050, 800);
-  const away = JSON.parse(await app.evaluate(`const b = document.querySelector('#away-btn'); b.classList.add('on'); const n = b.querySelector('.n'); n.hidden = false; n.textContent = '3';
+  const away = JSON.parse(await app.evaluate(`const b = document.querySelector('#away-btn'); const bar = b.parentElement, had = bar.classList.contains('fold-chips'); bar.classList.add('fold-chips'); b.classList.add('on'); const n = b.querySelector('.n'); n.hidden = false; n.textContent = '3';
     const lg = parseFloat(getComputedStyle(b).getPropertyValue('--control-lg'));
     const out = { square: Math.abs(b.getBoundingClientRect().width - lg) < 0.5, label: getComputedStyle(b.querySelector('.al')).display, n: getComputedStyle(n).position };
-    b.classList.remove('on'); n.hidden = true; return JSON.stringify(out);`));
+    b.classList.remove('on'); n.hidden = true; bar.classList.toggle('fold-chips', had); return JSON.stringify(out);`));
   assert.deepEqual(away, { square: true, label: 'none', n: 'absolute' });
   // Two Worker panes at the narrowest window that shows two: ⋯ and close stay inside the header.
   await app.evaluate(FIXTURE(`<div class="content panes" style="grid-column: 1 / -1; width: 520px; height: 64px"><div class="wk-session"><div class="shead">
@@ -446,6 +447,53 @@ flow('the view tabs turn into icons whenever their names do not fit the strip, a
   const head = JSON.parse(await app.evaluate(`const h = document.querySelector('#fx .shead').getBoundingClientRect(), box = (q) => document.querySelector(q).getBoundingClientRect();
     return JSON.stringify({ more: box('#fx-more').right <= h.right + 0.5, close: box('#fx-close').right <= h.right + 0.5, tabsBelow: box('#fx .ws-tabs').top > box('#fx-close').bottom - 0.5 });`));
   assert.deepEqual(head, { more: true, close: true, tabsBelow: true });
+});
+
+// UI audit T-0468, H1 and M2 (T-0470): the strip folds in steps by the room it has, so nothing on it is clipped or runs
+// into what follows, at any width and on every frame of the sidebar folding.
+const at = (mins) => new Date(Date.now() + mins * 60_000).toISOString();
+const usageAcc = (id, used) => ({ id, label: `Team ${id}`, kind: 'token', plan: 'team', provider: 'claude', tokenEnc: '', planLabel: null, windowMins: null, usageSource: 'probe', limitedUntil: null, lastAssignedAt: null, lastError: null, usageBackoffUntil: null, usageUpdatedAt: at(-2), fiveHour: { utilization: used, resetsAt: at(70) }, sevenDay: { utilization: 41, resetsAt: at(4500) }, paused: false, pausedUntil: null });
+const STRIP = `window.__strip = () => {
+  const bar = document.querySelector('.toolbar'), end = bar.getBoundingClientRect().right - parseFloat(getComputedStyle(bar).paddingRight);
+  const kids = [...bar.children].filter((e) => e.getBoundingClientRect().width > 0 && getComputedStyle(e).visibility !== 'hidden');
+  const v = document.querySelector('#views'), u = document.querySelector('#usage');
+  const bad = [];
+  if ([...v.children].some((b) => b.getBoundingClientRect().right > v.getBoundingClientRect().right + 0.5)) bad.push('tabs clipped');
+  if (u.scrollWidth > u.clientWidth + 0.5) bad.push('rings clipped');
+  if (kids.some((e) => e.getBoundingClientRect().right > end + 0.5)) bad.push('past the end');
+  for (let i = 0; i + 1 < kids.length; i++) if (kids[i].getBoundingClientRect().right > kids[i + 1].getBoundingClientRect().left + 0.5) bad.push(kids[i].id + ' over ' + kids[i + 1].id);
+  const shown = (q) => [...u.querySelectorAll(q)].filter((e) => e.getClientRects().length).map((e) => e.textContent);
+  return { bad, steps: ['fold-chips', 'fold-rings', 'fold-start'].filter((c) => bar.classList.contains(c)).concat(v.classList.contains('icons') ? ['icons'] : []), rings: shown('.uacct').length, count: shown('.ucount').join() };
+}; return 1;`;
+
+flow('the top strip folds in steps by the room it has, with nothing clipped or overlapping, and unfolds when the room comes back (T-0470)', { settings: { language: 'ko', accounts: [usageAcc('a', 93), usageAcc('b', 30), usageAcc('c', 20), usageAcc('d', 10)] } }, async (app) => {
+  await app.until("document.querySelectorAll('#usage .uacct').length === 4 && !document.querySelector('#usage-warn').hidden", 'four rings and the warning chip');
+  await app.evaluate(STRIP);
+  const look = () => app.evaluate('return JSON.stringify(__strip());').then(JSON.parse);
+  for (const w of [960, 1000, 1110, 1150, 1240, 1440]) {
+    await app.size(w, 800);
+    await app.until('!__strip().bad.length', `nothing clipped or overlapping on the strip at ${w}px`);
+  }
+  // Wide, nothing folds.
+  assert.deepEqual((await look()).steps, [], 'nothing folded at 1440px');
+  // Narrow, the rings after the first two go into the count, and the tabs are icons that say their names.
+  await app.size(1000, 800);
+  await app.until("__strip().steps.includes('fold-rings') && !__strip().bad.length", 'the rings folded at 1000px');
+  const folded = await look();
+  assert.deepEqual([folded.rings, folded.count], [2, '+2']);
+  assert.ok(await app.evaluate("return [...document.querySelectorAll('#views > button')].every((b) => !document.querySelector('#views').classList.contains('icons') || !!b.dataset.tip);"), 'icon tabs say their names');
+  // And back.
+  await app.size(1440, 800);
+  await app.until("!__strip().steps.length && __strip().rings === 4", 'all unfolded at 1440px');
+  // Folding and opening the sidebar: no frame where the tabs on their way run into the palette button or a chip.
+  await app.size(1280, 800);
+  await app.until('!__strip().bad.length', 'the strip at 1280px');
+  for (const k of ['folding', 'opening']) {
+    const worst = await app.evaluate(`document.querySelector('#side-toggle').click(); const seen = new Set(); const t0 = performance.now();
+      while (performance.now() - t0 < 600) { await new Promise((r) => requestAnimationFrame(r)); for (const b of __strip().bad) seen.add(b); }
+      return [...seen].join(', ');`);
+    assert.equal(worst, '', `every frame of the sidebar ${k}`);
+  }
 });
 
 flow('small controls take a click 24px across, chips and badges hold large text, and menus and dialogs fit the window (T-0396)', { settings: { fontSize: 20 } }, async (app) => {

@@ -23,7 +23,7 @@ import { groupByRepo } from '../../shared/sidebar';
 import { type WorkerFilter } from '../../shared/history';
 import { applyWidths } from './resize';
 import { narrowLayout } from '../../shared/panelWidth';
-import { tabIcons } from '../../shared/viewTabs';
+import { ringFold, STRIP_STEPS, stripLevel } from '../../shared/stripFit';
 import { ageHtml, tickDecisions } from './chat';
 import { quietUntil } from '../../shared/notifyRules';
 import { ddTrigger, $, agoHtml, awaitsDispatcher, patchInto, esc, hhmm, ic, isMac, keepFocus, locale, lv, meterLevel, oneLine, pct, prNum, S, store, stored, sym, t, task, tryCall, ui, when, workerTask, errLine, iconButton } from './core';
@@ -723,7 +723,12 @@ export function renderUsage() {
   // It opens the popover (a dialog) on hover, focus and its key, so it is a button, not a picture (T-0352).
   el.setAttribute('role', 'button');
   el.setAttribute('aria-label', accs.map(usageTip).join('\n'));
-  el.innerHTML = activeOf(accs).map(toolbarAccount).join('') + (off ? `<span class="ucount">+${off}</span>` : '');
+  // A short strip folds the rings after the first two into the count (T-0470, styles.css .fold-rings): both counts are
+  // drawn, the strip's step shows one, so folding is a class and not a redraw.
+  const on = activeOf(accs);
+  const folded = ringFold(on.length, off, true);
+  el.innerHTML = on.map(toolbarAccount).join('') + (off ? `<span class="ucount">+${off}</span>` : '')
+    + (folded.count > off ? `<span class="ucount ufold">+${folded.count}</span>` : '');
   refreshUsagePop();
 }
 
@@ -811,7 +816,11 @@ export function applyPanels() {
     void getComputedStyle(win).gridTemplateColumns;
     win.classList.remove('view-swap');
   }
-  if (moved) slideFrom(views, from - views.getBoundingClientRect().left);
+  if (moved) {
+    const dx = from - views.getBoundingClientRect().left;
+    slideFrom(views, dx);
+    holdStrip(views, dx);
+  }
   const left = $('#side-toggle');
   const leftTip = t(ui.sideMin ? 'side.expand' : 'side.collapse');
   setTip(left, leftTip, isMac ? '⌘B' : 'Ctrl+B');
@@ -845,36 +854,82 @@ export function applyPanels() {
 
 let fitQueued = false;
 let fitWatched = false;
+let stripHold: number | undefined;
 /**
- * The view tabs are icons (`#views.icons`, styles.css) in a narrow window or when their names do not fit the strip
- * (shared/viewTabs); then each says its name and key on hover. Measured with the names shown, in one frame, so the
- * names never paint while they do not fit. Checked again whenever the strip or anything on it changes size.
+ * While the view tabs slide left to their new place (the sidebar folding), the rest of the strip keeps its place until
+ * they are there (T-0470, audit M2): room the tabs leave is held after them, so no chip, ring or step unfolds into the
+ * tabs on their way. Sliding right, the strip has already made its room. Checked again when they arrive.
+ */
+function holdStrip(views: HTMLElement, dx: number) {
+  const d = ms('--dur-slow');
+  clearTimeout(stripHold);
+  if (dx < 1 || !d || document.hidden) { views.style.marginRight = ''; return; }
+  views.style.marginRight = `${dx}px`;
+  stripHold = window.setTimeout(() => { views.style.marginRight = ''; viewTips(); }, d);
+}
+
+let stripStep = 0;
+/**
+ * The top strip folds in steps when its row is short (T-0470, shared/stripFit): the chips' words, the rings after the
+ * first two, the view tabs' names (`#views.icons`; then each tab says its name and key on hover), and last the tabs'
+ * place after the sidebar. Each step is
+ * measured with nothing shrunk and the resource chip left out (it gives way first, resources.ts), in one frame, so a
+ * step never paints clipped. Checked again whenever the strip, anything on it or the left sidebar changes size, every
+ * frame of the sidebar's fold too.
  */
 export function viewTips() {
   const views = document.getElementById('views');
-  if (!views) return;
+  const bar = views?.parentElement;
+  if (!views || !bar) return;
   if (!fitWatched && typeof ResizeObserver !== 'undefined') {
     fitWatched = true;
     const ro = new ResizeObserver(() => viewTips());
-    const bar = views.parentElement!;
     ro.observe(bar);
     for (const el of bar.children) ro.observe(el);
+    // The tabs start after the left sidebar's column: folding or resizing it moves them with no size on the strip
+    // changing.
+    const side = document.querySelector('#win > .sidebar');
+    if (side) ro.observe(side);
     views.addEventListener('transitionend', (e) => { if (e.target === views) viewTips(); });
   }
   if (fitQueued) return;
   fitQueued = true;
   requestAnimationFrame(() => {
     fitQueued = false;
-    views.classList.remove('icons');
-    const tabs = [...views.querySelectorAll<HTMLElement>(':scope > button')];
-    const boxes = tabs.map((b) => { const r = b.getBoundingClientRect(); return { top: r.top, right: r.right }; });
-    const icons = tabIcons(window.matchMedia('(max-width: 900px)').matches, views.getBoundingClientRect().right, boxes);
-    views.classList.toggle('icons', icons);
-    tabs.forEach((b, i) => {
+    stripStep = stripLevel(stripStep, stripOver(bar, views));
+    showStep(bar, views, stripStep);
+    const icons = views.classList.contains('icons') || window.matchMedia('(max-width: 900px)').matches;
+    [...views.querySelectorAll<HTMLElement>(':scope > button')].forEach((b, i) => {
       if (icons) setTip(b, b.getAttribute('aria-label') ?? '', isMac ? `⌘${i + 1}` : `Ctrl+${i + 1}`);
       else setTip(b, '');
     });
   });
+}
+
+function showStep(bar: HTMLElement, views: HTMLElement, step: number) {
+  bar.classList.toggle('fold-chips', step >= STRIP_STEPS.indexOf('chips') + 1);
+  bar.classList.toggle('fold-rings', step >= STRIP_STEPS.indexOf('rings') + 1);
+  views.classList.toggle('icons', step >= STRIP_STEPS.indexOf('tabs') + 1);
+  bar.classList.toggle('fold-start', step >= STRIP_STEPS.indexOf('start') + 1);
+}
+
+/** How far the strip's row runs past its end at each step (negative: room left), laid out with nothing shrunk. */
+function stripOver(bar: HTMLElement, views: HTMLElement): number[] {
+  bar.classList.add('fit-measure');
+  const over: number[] = [];
+  for (let step = 0; step <= STRIP_STEPS.length; step++) {
+    showStep(bar, views, step);
+    const box = bar.getBoundingClientRect();
+    const end = box.right - parseFloat(getComputedStyle(bar).paddingRight);
+    let right = box.left;
+    for (const el of bar.children) {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0) right = Math.max(right, r.right);
+    }
+    over.push(right - end);
+  }
+  bar.classList.remove('fit-measure');
+  return over;
 }
 
 let badgeKey = '';
