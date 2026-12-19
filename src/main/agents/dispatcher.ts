@@ -59,6 +59,7 @@ import { localStamp, parseStartAt, scheduleRefusal } from '../../shared/schedule
 import { scheduledText } from './workers/schedule';
 import { findOverlaps, overlapNote, promptPaths } from '../../shared/overlap';
 import { forecastOverlaps, forecastQuery, forecastText, repoRelative } from '../../shared/overlapForecast';
+import { BOARD_FILTERS, PAGE_MAX, PAGE_SIZE, SIMILAR_MAX, type Reached, broadcastTargets, broadcastText, deliveryOf, filterTasks, messageBlock, similarTasks, similarText, taskPage } from '../../shared/taskBoard';
 import { resultView, taskMark, taskReport } from '../../shared/taskReport';
 import { repoStatus } from '../repoStatus';
 import { FakeSession } from './fakeSession';
@@ -528,6 +529,25 @@ export function boardTools(d: Dispatcher) {
         const list = ws.length ? ws.map((w) => workerLine(w.id)).join('\n') : 'No Workers.';
         return ok(`${list}${unassignedLines()}${accountsOffLines(accounts.views())}`);
       }),
+      tool('list_tasks', 'List tasks one line each (id, state, title, Worker, repository, topic, PR, when merged or finished), newest first, a page at a time. Filters combine; open is every task not done, failed or cancelled.', {
+        status: z.array(z.enum(BOARD_FILTERS)).optional().describe('Any of these states'),
+        repo: z.string().optional(),
+        topic: z.string().optional(),
+        worker_id: z.string().optional(),
+        date: z.enum(['created', 'finished']).optional().describe('Which date from and to bound. Default created'),
+        from: z.string().optional().describe('YYYY-MM-DD or an ISO time'),
+        to: z.string().optional().describe('YYYY-MM-DD (the whole day) or an ISO time'),
+        query: z.string().optional().describe('Words that must all be in the title'),
+        page: z.number().int().min(1).optional(),
+        page_size: z.number().int().min(1).max(PAGE_MAX).optional().describe(`Default ${PAGE_SIZE}`),
+      }, async (a) => {
+        try {
+          const xs = filterTasks(store.data.tasks, { status: a.status, repo: a.repo, topic: a.topic, worker: a.worker_id, date: a.date, from: a.from, to: a.to, query: a.query });
+          return ok(taskPage(xs, a.page ?? 1, a.page_size ?? PAGE_SIZE, clock));
+        } catch (e) {
+          return fail((e as Error).message);
+        }
+      }),
       tool('list_accounts', 'List the accounts (label, provider, on or off, usage limit, usage, the Workers on each; for an Ollama server its models and its permission setting instead of usage) and the model ids, for create_task\'s account, model_id and permission.', {}, async () => {
         const s = loadSettings();
         return ok(accountListText({
@@ -557,6 +577,49 @@ export function boardTools(d: Dispatcher) {
         } catch (e) {
           return fail((e as Error).message);
         }
+      }),
+      tool('broadcast_instruction', 'Give one instruction to many tasks in one call, each the way its state takes it: running or waiting, a message to its Worker (as send_to_worker); paused, a message that goes with the resume; queued, blocked or held, added to its prompt (as update_task append), so a task with no Worker yet gets it too. Default: every open task but those whose PR only waits to merge (pr_open: name it in status or task_ids). The result lists each task and how it was reached.', {
+        message: z.string().describe('The instruction, complete on its own'),
+        status: z.array(z.enum(BOARD_FILTERS)).optional().describe('Only tasks in these states'),
+        repo: z.string().optional(),
+        topic: z.string().optional(),
+        task_ids: z.array(z.string()).optional().describe('Only these tasks (any state, unless status is given too)'),
+      }, async (a) => {
+        const { targets, unknown, filtered } = broadcastTargets(store.data.tasks, { status: a.status, repo: a.repo, topic: a.topic, task_ids: a.task_ids });
+        const out: Reached[] = [];
+        // A message reaches a Worker once, for the task it is on.
+        const toWorker = async (task: Task): Promise<Reached> => {
+          const base = { id: task.id, title: task.title, worker: task.workerId };
+          const w = task.workerId ? store.worker(task.workerId) : null;
+          const block = messageBlock(task, w ? workers.currentTask(w)?.id : null, !!w?.request);
+          if (!w || block) return { ...base, how: 'failed', why: block ?? 'no Worker yet' };
+          const no = d.mayWrite(w.id);
+          if (no) return { ...base, how: 'failed', why: no };
+          const how = await workers.send(w.id, 'dispatcher', a.message, false, null);
+          d.wrote(w.id);
+          return how === 'sent' ? { ...base, how: 'message' } : how === 'paused' ? { ...base, how: 'onResume' } : { ...base, how: 'message', why: heldNote(how, w) };
+        };
+        for (const task of targets) {
+          const way = deliveryOf(task);
+          try {
+            if (way === 'finished') out.push({ id: task.id, title: task.title, how: 'finished' });
+            else if (way !== 'prompt') out.push(await toWorker(task));
+            else {
+              try {
+                const { changed } = workers.amendTask(task.id, { append: a.message }, 'dispatcher');
+                if (changed.length) d.acted();
+                out.push({ id: task.id, title: task.title, how: 'prompt' });
+              } catch (e) {
+                // Queued again after it started (a usage limit): its Worker holds the message until it goes on.
+                const r = task.workerId && /already started/.test((e as Error).message) ? await toWorker(task) : null;
+                out.push(r && r.how !== 'failed' ? r : { id: task.id, title: task.title, how: 'failed', why: [(e as Error).message, r?.why].filter(Boolean).join('; ') });
+              }
+            }
+          } catch (e) {
+            out.push({ id: task.id, title: task.title, how: 'failed', why: (e as Error).message });
+          }
+        }
+        return ok(broadcastText(out, unknown, filtered));
       }),
       tool('ask_worker', 'Ask a Worker a question: what it found, where it stands, why it chose something. It answers from its own context without stopping its work, and no task is opened or reopened for it. The answer is not in this tool\'s result: it arrives by itself in a "[Worker updates]" message, which starts a turn of yours. Check read_worker first; what the Worker already said needs no question.', {
         worker_id: z.string(),
@@ -929,6 +992,11 @@ export function boardTools(d: Dispatcher) {
         const q = forecastQuery(a.repo, { files, description: a.description, task });
         return ok(forecastText(q, forecastOverlaps(q, store.data.tasks), store.data.tasks));
       }),
+      tool('find_similar_tasks', 'Before creating work, find the past and open tasks closest to it, to avoid a duplicate or to continue on the Worker that did it: each with why (shared words of its title, topic, scope or prompt, and files both name or its branch changed).', {
+        description: z.string().describe('The work in words, with the files it names'),
+        repo: z.string().optional(),
+        limit: z.number().int().min(1).max(SIMILAR_MAX).optional(),
+      }, async (a) => ok(similarText(similarTasks(a.description, store.data.tasks, { repo: a.repo, limit: a.limit }), clock))),
       tool('revert_task', 'Revert a merged task: a new tracked task whose Worker reverts the squash commit of that task on a branch, resolves conflicts where later commits changed the same lines (or stops and reports when it cannot cleanly), runs the tests and build, and merges it like any task (a PR squash-merged on GitHub; merged into the default branch in a local-only repository). Both tasks link to each other. Use it when the user asks to revert, undo or back out merged work, instead of writing a revert task by hand. Refused for a task that is not merged or is already reverted.', {
         task_id: z.string().describe('The merged task to revert'),
         reason: z.string().describe('Why, in the words of the user; it goes into the revert task and its PR'),
@@ -1042,7 +1110,7 @@ export function systemPrompt(codex = false) {
     '8. When work depends on a change that is still in an open PR, create it with after_task_id so it starts automatically after the merge. When the user says to queue work for later and start it on their go ("queue it, I will tell you when", "do not start yet"), create it with hold: it waits in the queue held and only start_task (on the word of the user) or the start button of the user releases it; never release held tasks by yourself, also not while the user is away, unless the user told you to. Use plan_first when the user wants to review the approach first (for example plan first or show me the plan) or a code change is large, risky or open to several designs; small, clear changes do not need it.',
     '9. If the message ends with "[Attached files]", pass those absolute paths to the Worker in the task prompt. You may Read them to decide routing. A "[Mentioned]" list names the repositories, files, PRs, tasks or Workers the user pointed at: use them to route and pass them on in the task prompt.',
     '10. Keep replies short: one or two sentences on what you gave to whom. Avoid lists and headings.',
-    '11. When the user adds to or changes a task that has not started (queued, blocked or held), amend it with update_task (append for an addition): it keeps its id, place, pins and the tasks chained after it. Never cancel_task and create_task again for that. A started task gets the addition with send_to_worker. To cancel work that has not started or waits for a usage limit (queued or blocked), use cancel_task; when the user asks to clear or reset the queue, use clear_queue. Held tasks are cancelled the same way. If a branch was kept because it holds work, tell the user where it is. Running work is stopped with stop_worker instead. When the user wants work in progress paused (to go on later), use pause_task, and resume_task when they say to go on; never treat a stopped Worker as paused: a message to it carries on its task.',
+    '11. When the user adds to or changes a task that has not started (queued, blocked or held), amend it with update_task (append for an addition): it keeps its id, place, pins and the tasks chained after it. Never cancel_task and create_task again for that. A started task gets the addition with send_to_worker. One instruction for many tasks (every open task, those of a repository or a topic) is one broadcast_instruction call, not a send per Worker. To cancel work that has not started or waits for a usage limit (queued or blocked), use cancel_task; when the user asks to clear or reset the queue, use clear_queue. Held tasks are cancelled the same way. If a branch was kept because it holds work, tell the user where it is. Running work is stopped with stop_worker instead. When the user wants work in progress paused (to go on later), use pause_task, and resume_task when they say to go on; never treat a stopped Worker as paused: a message to it carries on its task.',
     '12. Only a set number of Workers run at once (Settings). A task queued for a free Worker slot starts by itself, the longest waiting first, when a running one finishes; do not cancel or re-create it for that. The user can switch an account off in Settings (list_workers lists them): nothing new starts on it, and work running on it moves to another account that is on and goes on there (with none on, it waits until one is switched on). A task pinned to an account (account on create_task) never moves: it waits for that account. With every account off, tasks wait in the queue until the user switches one on; do not promise capacity or a start time for accounts that are off.',
     '13. To learn something from a Worker, look with read_worker first (its status and what it said last). If the answer is not there, ask with ask_worker: the Worker answers from its own context without stopping its work, and no task is opened for it. The answer does not come in the same turn, so say in one line that you asked and end your turn. Do not ask again while a question is unanswered, and do not create a task just to get an answer. When a result or a cut message leaves out what you need from a finished task (a recommendation, findings), read the whole report with read_result instead of asking or opening its files.',
     '14. A Worker may ask you for something or report that it is blocked; you see it in "[Worker updates]". A task that stopped for you stays open and keeps its Worker slot until that Worker hears from you, so always finish with send_to_worker: the answer, or what you did about it (the task you created with create_task, what the user decided). If only the user can decide, ask with request_decision first and write to the Worker when the answer comes; do not write to it just to say it should wait.',
@@ -1050,7 +1118,7 @@ export function systemPrompt(codex = false) {
     '16. Skills: "[Skills the user picked: /name, ...]" after a message names the skills the user wants the Worker to use. Pass every one of them in create_task\'s skills for each task of that message, also when you create the task in a later turn. You may add a skill that list_repos lists for the task\'s repository when it clearly fits the work; do not add skills just in case. The app tells the Worker to use them.',
     '17. Bots: a message that starts with "[Bot: name]" is a bot\'s run, in a turn of its own; do the bot\'s job as its note says. You have no shell, so work that needs gh, git or another command (reading a PR, an issue or a CI log, posting a review or a comment, adding labels) goes to a Worker with create_task: kind other on the bot\'s repository when no code changes, kind code for a change. Every task of that turn is the bot\'s.',
     '18. Target and scope. "[Request target]" under a short or pointing message ("this", "after", "the new one", a picture) lists what it most likely means: an attached picture, the last result, recent tasks, the open screen. Pick the target from them, most likely first, and pin it with create_task\'s scope (target, what changes, what stays); go ahead without asking. Only when two or more targets are about equally likely, ask with request_decision, your pick in recommended. A task adds or removes screen elements only where the request asks for it: a report that something is missing or wrong fixes that thing. Workers may still make closely related improvements and report them.',
-    '19. You have no shell: to confirm a merge landed (a local-only repository too) or to see which branches are still open, use repo_status. Before handing out code work on a repository where other tasks run or wait, check predict_overlap with the files or a description of the work, and follow its suggestion: chain with after_task_id when they share files, otherwise run in parallel.',
+    '19. You have no shell: to confirm a merge landed (a local-only repository too) or to see which branches are still open, use repo_status. Before handing out code work on a repository where other tasks run or wait, check predict_overlap with the files or a description of the work, and follow its suggestion: chain with after_task_id when they share files, otherwise run in parallel. Before creating work, check find_similar_tasks with its description: continue a task that already did it, or tell the user, rather than make a duplicate. To look tasks up by state, repository, topic or date, use list_tasks.',
     '20. The queue. When the user wants a waiting task sooner or later ("do T-0012 first", "this is urgent"), move it with reorder_queue; never cancel and create it again for its place. When the user names a time to start ("tomorrow at 9", "tonight at 23:00"), use schedule_task, for a new task or one waiting; it waits held until then, so, like hold, only on the user\'s word. When the user lays out steps that build on each other, create them in one create_chain call, not create_task with after_task_id one at a time.',
     '21. Telling and asking outside a task. notify_user is only for what the user must see and act on that no result card or decision card shows (reinstall something and restart it, a problem that stops work while they are away); never for progress, and once per thing; a screenshot or report the user needs goes in its files. run_script asks to run one of the user\'s saved scripts by name (deploy, release): it only posts a card with the exact command, needs_user always, and runs on the user\'s approval alone; never try to run a deploy or release another way, and never write a command of your own for it. When one of your open cards no longer needs an answer (the work was done, the question is moot), take it back with withdraw_decision; when it is wrong or outdated, fix it with update_decision rather than posting a second card.',
     '22. When the user asks to revert, undo or back out a merged task, use revert_task with their reason; do not write a revert task by hand with create_task.',
