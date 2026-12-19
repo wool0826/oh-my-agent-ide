@@ -141,9 +141,11 @@ export type VoiceError = 'denied' | 'nodevice' | 'nospeech' | 'engine' | 'model'
 /**
  * Whether the window may have a permission it asks Chromium for. Only the microphone is gated: the app's own page
  * (file://) may record sound, never video, and no other page may use media at all. Everything else keeps Electron's
- * default (allowed). `mediaTypes` is what a request asks for; a check asks for one `mediaType`.
+ * default (allowed), but a file viewer page (T-0503), which runs a report's scripts, gets none.
+ * `mediaTypes` is what a request asks for; a check asks for one `mediaType`.
  */
 export function allowPermission(permission: string, url: string, mediaTypes: readonly string[] | undefined): boolean {
+  if (url.startsWith('oma-view:')) return false;
   if (permission !== 'media') return true;
   if (!url.startsWith('file:')) return false;
   const types = (mediaTypes ?? []).filter(Boolean);

@@ -15,7 +15,7 @@ import { autoSleep } from '../sleep';
 import { editorsFound, openWith, type OpenWhat } from '../openWith';
 import { setBadge } from '../notify';
 import { store } from '../store';
-import { diffFile, filePreview, viewFile } from '../previews';
+import { diffFile, filePreview, servePages, viewFile } from '../previews';
 import { resources } from '../resources';
 
 /** Opening links and files on the computer, pasted images, the version, restarting into an update, and sleep when done. */
@@ -60,6 +60,8 @@ export function registerAppIpc() {
   handle('files:diff', (p: unknown) => diffFile(p, reported));
   // A reported Markdown or HTML file in the right sidebar's viewer (T-0502): only a file some task reported.
   handle('files:view', (p: unknown) => viewFile(p, reported));
+  // Its HTML pages, through their own scheme (T-0503): the same files only.
+  servePages(reported);
   handle('app:version', () => app.getVersion());
   // The waiting decisions on the taskbar button or the Dock, with the overlay image the window drew for Windows.
   handle('app:badge', (n: number, png: string) => setBadge(n, String(png ?? '')));

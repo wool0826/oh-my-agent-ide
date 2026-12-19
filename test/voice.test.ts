@@ -59,6 +59,7 @@ test('voice: spoken text replaces a selection, and nothing said changes nothing'
 
 test('voice: only the app page may use the microphone, never the camera; other permissions keep the default', () => {
   assert.equal(allowPermission('media', 'file:///app/index.html', ['audio']), true);
+  for (const p of ['clipboard-read', 'notifications', 'media']) assert.equal(allowPermission(p, 'oma-view://page/x?v=1', ['audio']), false, p);
   assert.equal(allowPermission('media', 'file:///app/index.html', ['audio', 'video']), false);
   assert.equal(allowPermission('media', 'file:///app/index.html', ['video']), false);
   assert.equal(allowPermission('media', 'file:///app/index.html', []), false);

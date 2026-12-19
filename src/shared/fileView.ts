@@ -92,16 +92,60 @@ export function outlineHtml(html: string, levels: readonly number[], idPrefix = 
 }
 
 /**
- * The policy an HTML file is shown under, on top of the sandbox (no scripts, forms, popups or navigation of the app):
- * nothing is fetched, so a page cannot call out or load what it names; inline styles and data: pictures still show.
+ * The policy an HTML file is shown under, on top of the sandbox: its own inline scripts and styles run (a mock-up
+ * that builds itself), but nothing is fetched, so a page cannot call out or load what it names; data:/blob: pictures
+ * still show (T-0503, follows T-0502).
  */
-export const PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; form-action 'none'; base-uri 'none'";
-
-/** The iframe sandbox: an empty list, so the page runs no script and gets an origin of its own. */
-export const PAGE_SANDBOX = '';
+export const PAGE_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'";
 
 /**
- * An HTML file as the document its sandboxed frame shows (srcdoc): the policy first, before anything it could load,
+ * The iframe sandbox: scripts only. No same-origin (the page keeps an opaque origin of its own and cannot reach the
+ * app, its preload or IPC), and no forms, popups or top navigation.
+ */
+export const PAGE_SANDBOX = 'allow-scripts';
+
+/**
+ * The scheme the viewer's frame loads an HTML file through (T-0503). Not srcdoc: a srcdoc (or blob:, data:) document
+ * takes the window's own policy too, and that runs no inline script; a page from this scheme has only PAGE_CSP.
+ */
+export const VIEW_SCHEME = 'oma-view';
+
+/** The address of a reported HTML file's page; its time in it, so the frame loads a changed file anew. */
+export function pageUrl(p: string, mtime: number): string {
+  return `${VIEW_SCHEME}://page/${encodeURIComponent(p)}?v=${Math.round(Number(mtime) || 0)}`;
+}
+
+/** The file a page address names, or null for any other address. */
+export function pagePath(url: string): string | null {
+  const m = String(url ?? '').match(/^oma-view:\/\/page\/([^?#/]+)(?:[?#]|$)/);
+  if (!m) return null;
+  try { return decodeURIComponent(m[1]); } catch { return null; }
+}
+
+/**
+ * Whether the viewer's frame may load this address (T-0503): a page address the window set, or the frame's own page
+ * again (a reload, a link to a part of it); a page's script never swaps in another report under the shown name.
+ */
+export function frameLoads(url: string, frameUrl: string | undefined, byWindow: boolean): boolean {
+  const to = pagePath(url);
+  if (to === null) return /^about:blank(?:#|$)/.test(String(url ?? ''));
+  return byWindow || to === pagePath(frameUrl ?? '');
+}
+
+/** The least time between two web links a viewer page opens in the browser. */
+export const FRAME_OPEN_GAP = 3000;
+
+/**
+ * Whether a viewer page leaving for this address opens it in the browser (T-0503): a web address only, and not within
+ * FRAME_OPEN_GAP of the last one. A page runs scripts now, and Electron does not say whether a click made the move,
+ * so a script that keeps moving its frame cannot flood the browser with tabs.
+ */
+export function frameOpens(url: string, now: number, last: number): boolean {
+  return /^https?:/i.test(String(url ?? '')) && now - last >= FRAME_OPEN_GAP;
+}
+
+/**
+ * An HTML file as the page its sandboxed frame shows: the policy first, before anything it could load,
  * and a doctype when it has none, so a bare fragment (an artifact-style report) lays out in standards mode.
  */
 export function pageDoc(html: string): string {

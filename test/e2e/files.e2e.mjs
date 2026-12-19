@@ -119,7 +119,7 @@ flow('the Files tab shows a preview a kind of file, made only for the tiles on s
   fs.writeFileSync(f('shot.png'), Buffer.from((await app.capture()).result.data, 'base64'));
   fs.writeFileSync(f('notes.md'), '# Notes\n\n- first\n- second\n');
   fs.writeFileSync(f('runs.csv'), 'flow,fail\n"decision, tray",7\npalette,3\n');
-  fs.writeFileSync(f('page.html'), '<!doctype html><title>t</title><body style="margin:0;background:#0a7"><h1 id="h">Hello</h1><script>document.getElementById("h").textContent = "Drawn"</script><img src="https://example.invalid/x.png">');
+  fs.writeFileSync(f('page.html'), '<!doctype html><title>t</title><body style="margin:0;background:#0a7"><h1 id="h">Hello</h1><script>document.getElementById("h").textContent = "Drawn"; parent.postMessage({ fv: document.getElementById("h").textContent, origin: String(origin) }, "*")</script><img src="https://example.invalid/x.png">');
   fs.writeFileSync(f('trace.zip'), Buffer.from([0x50, 0x4b, 3, 4, 0, 0]));
   fs.writeFileSync(f('data.bin.txt'), Buffer.from([0x50, 0x4b, 3, 4, 0, 0, 0, 0]));
   // Larger than a picture's limit: never opened.
@@ -167,8 +167,11 @@ flow('the Files tab shows a preview a kind of file, made only for the tiles on s
   await app.until(`document.activeElement?.dataset.path?.endsWith(${JSON.stringify(boxes[cols].name)})`, 'the tile below');
   assert.equal(await at(), boxes[cols].name);
 
-  // An HTML report opens in the viewer as a sandboxed page with no scripts, under a policy that fetches nothing (T-0502).
+  // An HTML report opens in the viewer as a sandboxed page that runs its own scripts in an opaque origin, under a
+  // policy that fetches nothing (T-0502, T-0503).
+  await app.evaluate("window.__fv = null; addEventListener('message', (e) => { if (e.data && e.data.fv) window.__fv = e.data; })");
   await app.click(tile('page.html'));
-  await app.until("document.querySelector('#chat-ins .fv iframe.fv-page')?.getAttribute('sandbox') === ''", 'the page in the viewer');
-  assert.match(await app.evaluate("document.querySelector('#chat-ins .fv-page').srcdoc"), /^<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none';[^"]*"><title>t<\/title>/);
+  await app.until("document.querySelector('#chat-ins .fv iframe.fv-page')?.getAttribute('sandbox') === 'allow-scripts'", 'the page in the viewer');
+  await app.until("window.__fv?.fv === 'Drawn' && window.__fv.origin === 'null'", 'the page script run in an opaque origin');
+  assert.match(await app.evaluate("document.querySelector('#chat-ins .fv-page').src"), /^oma-view:\/\/page\/[^?]*page\.html\?v=\d+$/);
 });
