@@ -10,7 +10,7 @@ import { paths } from './paths';
 import { claudeExecutable } from './runtime';
 import { store } from './store';
 import { hasSpend, spendOf } from '../shared/spend';
-import { NOTE_SCHEMA, TODAY_MODEL, applyNotes, changesOf, cleanNotes, dayDigest, notePrompt, noteSystem, recentAreas, staleTopics, topicSig, type DayNotes, type Topic } from '../shared/today';
+import { NOTE_SCHEMA, TODAY_MODEL, applyNotes, changesOf, needsChange, cleanNotes, dayDigest, notePrompt, noteSystem, recentAreas, staleTopics, topicSig, type DayNotes, type Topic } from '../shared/today';
 
 /** A pass takes at most this long; the results stand in after it. */
 const PASS_MS = 60_000;
@@ -59,8 +59,9 @@ async function pass(day: string, force: boolean): Promise<DayNotes> {
     const x = store.task(id);
     if (x) x.change = change;
   }
+  // A pass that left a task with a result without its change failed for that topic too: not asked again by itself.
   for (const t of stale) {
-    if (next[t.key]?.sig === topicSig(t)) failed.delete(`${day}|${t.key}`);
+    if (next[t.key]?.sig === topicSig(t) && !t.tasks.some((x) => !!x.summary?.trim() && needsChange(x))) failed.delete(`${day}|${t.key}`);
     else failed.set(`${day}|${t.key}`, topicSig(t));
   }
   // Saved with the other days still kept; days past NOTES_KEPT_DAYS go.

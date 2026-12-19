@@ -36,33 +36,49 @@ export function checkLocalMerges(force = false): Promise<void> {
   return running;
 }
 
+/** By repository: its default branch's head and its candidates' tips when last looked at, so nothing new is not read again. */
+const seen = new Map<string, string>();
+
 async function checkRepo(repo: Repo, tasks: Task[]): Promise<boolean> {
   const git = (args: string[], input?: string) => run('git', args, { cwd: repo.path, env: gitEnv(), timeoutMs: 120_000, input });
-  const def = repo.defaultBranch;
-  const since = logSince(tasks);
-  const range = [def, ...(since ? [`--since=${since}`] : [])];
-  const patches = await git(['log', '-p', '--no-merges', '--no-color', '--no-ext-diff', ...range]);
-  if (patches.code !== 0) return false;
-  const ids = parsePatchIds((await git(['patch-id', '--stable'], patches.stdout)).stdout);
-  const times = parseCommitTimes((await git(['log', '--format=%H %cI', ...range])).stdout);
-  let changed = false;
+  const fail = (what: string, r: { stderr: string; stdout: string }) => { log.warn('local merges', repo.name, what, (r.stderr || r.stdout).trim().slice(0, 300)); return false; };
+  const def = `refs/heads/${repo.defaultBranch}`;
+  const head = await git(['rev-parse', '--verify', '-q', def]);
+  if (head.code !== 0) return fail('no default branch', head);
+  // Each candidate's branch tip and its time; a branch deleted after its merge, or never made, has nothing to compare.
+  const tips = new Map<Task, [string, string]>();
   for (const task of tasks) {
-    const branch = task.branch!;
-    // The branch was deleted after its merge, or never made: nothing to compare.
-    const tip = await git(['log', '-1', '--format=%H %cI', `refs/heads/${branch}`]);
-    if (tip.code !== 0) continue;
+    const tip = await git(['log', '-1', '--format=%H %cI', `refs/heads/${task.branch}`, '--']);
     const [sha, at] = tip.stdout.trim().split(/\s+/);
+    if (tip.code === 0 && sha && at) tips.set(task, [sha, at]);
+  }
+  const key = [head.stdout.trim(), ...[...tips].map(([x, [sha]]) => `${x.id}:${sha}`)].join(',');
+  if (seen.get(repo.name) === key) return false;
+  const since = logSince(tasks);
+  const range = [def, ...(since ? [`--since=${since}`] : []), '--'];
+  const patches = await git(['log', '-p', '--no-merges', '--no-color', '--no-ext-diff', ...range]);
+  if (patches.code !== 0) return fail('log', patches);
+  const pid = await git(['patch-id', '--stable'], patches.stdout);
+  if (pid.code !== 0) return fail('patch-id', pid);
+  const ids = parsePatchIds(pid.stdout);
+  const log2 = await git(['log', '--format=%H %cI', ...range]);
+  if (log2.code !== 0) return fail('log times', log2);
+  const times = parseCommitTimes(log2.stdout);
+  let changed = false;
+  for (const [task, [sha, at]] of tips) {
     const onDefault = (await git(['merge-base', '--is-ancestor', sha, def])).code === 0;
-    const ff = fastForwardMerge(task, onDefault, sha ?? null, at ?? null);
+    const ff = fastForwardMerge(task, onDefault, sha, at);
     if (ff) {
-      changed = markLocalMerge(task, ff, times.get(ff) ?? at ?? null, nowIso()) || changed;
+      changed = markLocalMerge(task, ff, times.get(ff) ?? at, nowIso()) || changed;
       continue;
     }
     if (onDefault) continue;
-    const diff = await git(['diff', '--no-color', '--no-ext-diff', `${def}...${sha}`]);
-    if (diff.code !== 0 || !diff.stdout.trim()) continue;
+    const diff = await git(['diff', '--no-color', '--no-ext-diff', `${def}...${sha}`, '--']);
+    if (diff.code !== 0) { fail(`diff ${task.id}`, diff); continue; }
+    if (!diff.stdout.trim()) continue;
     const found = squashMerge(diffPatchId((await git(['patch-id', '--stable'], diff.stdout)).stdout), ids, times);
     if (found) changed = markLocalMerge(task, found.commit, found.at, nowIso()) || changed;
   }
+  seen.set(repo.name, key);
   return changed;
 }

@@ -49,12 +49,13 @@ export function logSince(tasks: readonly Pick<Task, 'createdAt'>[]): string | nu
 }
 
 /**
- * A fast-forward merge: the branch's tip is on the default branch and was made during the task (a branch with no
- * commit of its own also sits on the default branch, at the commit it started from).
+ * A fast-forward merge: the branch's tip is on the default branch and was made after the task started (a branch with
+ * no commit of its own also sits on the default branch, at the commit it started from, which may be newer than the
+ * task's creation when it waited in the queue).
  */
-export function fastForwardMerge(task: Pick<Task, 'createdAt'>, onDefault: boolean, tip: string | null, tipAt: string | null): string | null {
+export function fastForwardMerge(task: Pick<Task, 'createdAt' | 'startedAt'>, onDefault: boolean, tip: string | null, tipAt: string | null): string | null {
   if (!onDefault || !tip || !tipAt) return null;
-  return Date.parse(tipAt) >= Date.parse(task.createdAt) ? tip : null;
+  return Date.parse(tipAt) > Date.parse(task.startedAt ?? task.createdAt) ? tip : null;
 }
 
 /** The merge found: its commit and when it was made; null when the change is not on the default branch. */

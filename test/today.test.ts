@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  NOTE_MAX, applyNotes, cleanNote, cleanNotes, cleanTopic, dayDigest, dayKey, dayStep, digestDays, fallbackNote, noteFor,
+  NOTE_MAX, applyNotes, cleanNote, cleanNotes, cleanTopic, dayDigest, dayKey, dayStep, digestDays, noteFor,
   noteParts, notePrompt, staleTopics, stepDay, topicOf, topicSig,
   areaOf, changeSig, changesOf, countRows, dayGroups, dayRepos, mainFiles, recentAreas, rowState, rowsOf, whatOf,
 } from '../src/shared/today';
@@ -138,14 +138,6 @@ test('today: a topic with no result yet is not sent; force sends every one with 
   const notes = { [a.key]: { sig: topicSig(a), text: 'x', at: '' } };
   assert.deepEqual(staleTopics(d, notes).map((t) => t.name), []);
   assert.deepEqual(staleTopics(d, notes, true).map((t) => t.name), ['A']);
-});
-
-test('today: with no summary, each task\'s first result sentence stands in, oldest first, with its id and PR', () => {
-  const d = dayDigest([
-    task('T-1', { topic: 'A', summary: 'Removed the workflows. Then more.', prUrl: `${PR}462`, finishedAt: at(18, 2) }),
-    task('T-2', { topic: 'A', status: 'running', finishedAt: null, title: 'Repair e2e flows' }),
-  ], TODAY, NOW);
-  assert.equal(fallbackNote(d.topics[0]), 'Removed the workflows. T-1 #462 Repair e2e flows. T-2');
 });
 
 test('today: only the topic\'s own ids and PR numbers become links', () => {

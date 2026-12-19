@@ -225,26 +225,6 @@ export function noteFor(t: Topic, notes: DayNotes | undefined): TopicNote | null
   return n && n.sig === topicSig(t) ? n : null;
 }
 
-/** The first sentence of a result, as a line of the stand-in summary. */
-function firstSentence(s: string): string {
-  const one = s.replace(/\s+/g, ' ').trim();
-  const m = /^(.{12,}?[.!?。])(\s|$)/.exec(one);
-  const cut = (m ? m[1] : one).slice(0, 200);
-  return /[.!?。]$/.test(cut) ? cut : `${cut}.`;
-}
-
-/**
- * The stand-in for a topic with no summary yet: each task's first result sentence (its title while it has none),
- * followed by its id and PR, which the view turns into links.
- */
-export function fallbackNote(t: Topic): string {
-  return [...t.tasks].reverse().map((x) => {
-    const line = x.summary?.trim() ? firstSentence(x.summary) : firstSentence(x.title);
-    const pr = prNum(x.prUrl);
-    return `${line} ${x.id}${pr ? ` #${pr}` : ''}`;
-  }).join(' ');
-}
-
 const prNum = (url: string | null | undefined) => /\/pull\/(\d+)/.exec(url ?? '')?.[1] ?? null;
 
 /** A piece of a summary: words, a task's id (opens its Worker) or a PR's number (opens the PR). */

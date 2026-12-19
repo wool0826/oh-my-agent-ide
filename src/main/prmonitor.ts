@@ -603,7 +603,7 @@ export async function checkPrs(opts: { full?: boolean } = {}): Promise<void> {
     });
     if (full) await checkMainsRed(watches);
     // Local-only repositories have no PR: their merges are read from git (T-0514), at most once a minute.
-    await checkLocalMerges();
+    await checkLocalMerges().catch((e) => log.warn('local merges', (e as Error).message));
   } catch (e) {
     // Not thrown on: callers fire and forget, and the round still counts as failed for the backoff.
     roundFailed = true;

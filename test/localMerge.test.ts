@@ -43,6 +43,8 @@ test('localMerge: a fast-forward is the branch tip on the default branch, made d
   // A branch with no commit of its own sits on the commit it started from, made before the task.
   assert.equal(fastForwardMerge(x, true, sha('a'), '2026-12-17T10:30:00Z'), null);
   assert.equal(fastForwardMerge(x, false, sha('a'), '2026-12-18T10:30:00Z'), null);
+  // Queued, it started from a commit made after it was created, and ended with no commit of its own.
+  assert.equal(fastForwardMerge(task('T-2', { startedAt: '2026-12-18T10:40:00Z' }), true, sha('a'), '2026-12-18T10:30:00Z'), null);
 });
 
 test('localMerge: the log is read from a day before the oldest task; a merge is recorded once with its commit time', () => {
