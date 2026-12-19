@@ -79,7 +79,7 @@ import { scrollMotion } from './ui/motion';
 import { armSure, endSure, settleSure } from './ui/sure';
 import { bindRove, roveKey } from './ui/rove';
 import { applyPanels, bindSideRail, boardRail, pickUsageEvery, closeDrawer, jumpTo, pingDecisions, hideUsagePop, hideUsageSoon, hoverUsage, renderAccountsOff, renderSidebar, renderUsage, showUsagePop, togglePanel, toggleUsagePin, usageListOpen, usagePop } from './ui/sidebar';
-import { initResize, widenInsOnce } from './ui/resize';
+import { initResize, syncViewerWidth } from './ui/resize';
 import { floatTray, initTraySize } from './ui/tray';
 import { endTop } from '../shared/trayRoom';
 import { initSwipe } from './ui/swipe';
@@ -448,7 +448,7 @@ async function switchAway(on: boolean, behind = false) {
   if (on) return;
   ui.insTab = 'inbox';
   // Behind Settings or a dialog the screen stays as it is; the inbox leads with the digest when it shows.
-  if (behind) return;
+  if (behind) { syncViewerWidth(); return; }
   if (ui.insMin) togglePanel('ins');
   go({ view: 'chat' });
   renderChatInspector();
@@ -1391,12 +1391,11 @@ function openResultMenu(id: string, x: MenuAt, y: MenuAt, back = document.active
   menu.innerHTML = rerunMenuHtml(id);
   openCtxMenu(x, y, back);
 }
-/** A report file in the right sidebar's viewer (T-0502): its Files tab, opened, and wide enough to read the first time. */
+/** A report file in the right sidebar's viewer (T-0502): its Files tab, opened, at the viewer's own width (T-0504). */
 function openInViewer(p: string) {
   const other = ui.insTab !== 'files';
   ui.insTab = 'files';
   if (other) recheckFiles();
-  widenInsOnce();
   if (ui.insMin) togglePanel('ins');
   void openViewer(p, renderChatInspector);
   if (other) swapIn($('#chat-ins'));

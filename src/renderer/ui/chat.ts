@@ -64,6 +64,7 @@ import { rerunActs } from './rerun';
 import { tryActs } from './tryBranch';
 import { revertActs, revertLinks } from './revert';
 import { fit } from './fit';
+import { syncViewerWidth } from './resize';
 import { botCardHtml } from './botCard';
 
 export const CI_BADGE: Record<string, [string, Key]> = { passing: ['ok', 'pr.ciPassing'], failing: ['bad', 'pr.ciFailing'], pending: ['run', 'pr.ciPending'] };
@@ -1340,6 +1341,8 @@ export function awayHtml() {
 export function renderChatInspector() {
   // Not under a row being swiped: drawn once it is let go.
   if (!drawAfterSwipe(renderChatInspector)) return;
+  // The viewer has a width of its own (T-0504): the sidebar takes it as the viewer opens or closes.
+  syncViewerWidth();
   const s = S!;
   const root = $('#chat-ins');
   const was = document.activeElement as HTMLElement | null;

@@ -1,60 +1,72 @@
 // The handles on the inner edges of both sidebars: drag, double-click or arrow keys change the panel's width,
 // kept in this window's storage. The rules (limits, fitting to the window) are in shared/panelWidth.
 import { clampWidth, fitWidths, keyWidth, maxWidth, PANELS, parseWidth, type Layout, type Panel, type Widths } from '../../shared/panelWidth';
-import { viewerWidth } from '../../shared/fileView';
-import { $, placeToasts, t } from './core';
+import { insWidths, VIEW_INS_W } from '../../shared/fileView';
+import { $, placeToasts, t, ui } from './core';
+import { viewing } from './fileView';
 import { glideAll } from './settings';
 import { applyNarrow, viewTips } from './sidebar';
 
-const KEY: Record<Panel, string> = { side: 'oma.sideW', ins: 'oma.insW' };
+/** The right sidebar keeps a width of its own while it shows the file viewer (T-0504): the `view` slot. */
+type Slot = Panel | 'view';
+const KEY: Record<Slot, string> = { side: 'oma.sideW', ins: 'oma.insW', view: 'oma.viewW' };
 const VAR: Record<Panel, string> = { side: '--sidebar-w', ins: '--inspector-w' };
 const PANEL_LIST: Panel[] = ['side', 'ins'];
-const VIEW_SEEN = 'oma.fileViewSeen';
 
-function read(p: Panel) {
-  try { return parseWidth(p, localStorage.getItem(KEY[p])); } catch { return PANELS[p].def; }
-}
+const stored = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 
 function save(p: Panel) {
-  try { localStorage.setItem(KEY[p], String(want[p])); } catch { /* not kept */ }
+  const k = slot(p);
+  try { localStorage.setItem(KEY[k], String(want[k])); } catch { /* not kept */ }
 }
 
 /** The widths the user chose; the window may show them narrower (fitWidths). */
-const want: Widths = { side: read('side'), ins: read('ins') };
+const want: Record<Slot, number> = (() => {
+  const r = insWidths(stored(KEY.ins), stored(KEY.view), !!stored('oma.fileViewSeen'));
+  if (r.moved) try { localStorage.setItem(KEY.ins, String(r.ins)); localStorage.setItem(KEY.view, String(r.view)); } catch { /* not kept */ }
+  return { side: parseWidth('side', stored(KEY.side)), ins: r.ins, view: r.view };
+})();
+
+/** The chat's right sidebar shows a file in the viewer. */
+const viewerShown = () => ui.view === 'chat' && ui.insTab === 'files' && !!viewing();
+const slot = (p: Panel): Slot => (p === 'ins' && viewerShown() ? 'view' : p);
+/** The widths in use: the right sidebar's is the viewer's while it shows one. */
+const widths = (): Widths => ({ side: want.side, ins: want[slot('ins')] });
 
 function layout(): Layout {
   const win = $('#win');
   return { winW: win.clientWidth || window.innerWidth, sideMin: win.classList.contains('side-min'), insMin: win.classList.contains('ins-min') || win.classList.contains('ins-over'), insRail: win.classList.contains('rail-on') };
 }
 
-const shownWidth = (p: Panel) => fitWidths(want, layout())[p];
+const shownWidth = (p: Panel) => fitWidths(widths(), layout())[p];
+
+let shownSlot: Slot = 'ins';
 
 /** Sets both widths on the window and the handles' values. Called whenever a panel opens, closes or is resized. */
 export function applyWidths() {
   const win = $('#win');
   const l = layout();
-  const shown = fitWidths(want, l);
+  shownSlot = slot('ins');
+  const w = widths();
+  const shown = fitWidths(w, l);
   for (const p of PANEL_LIST) {
     win.style.setProperty(VAR[p], `${shown[p]}px`);
     const h = $(`#rz-${p}`);
     h.setAttribute('aria-valuenow', String(shown[p]));
     h.setAttribute('aria-valuemin', String(PANELS[p].min));
-    h.setAttribute('aria-valuemax', String(maxWidth(p, want, l)));
+    h.setAttribute('aria-valuemax', String(maxWidth(p, w, l)));
     h.setAttribute('aria-label', t(p === 'side' ? 'rz.side' : 'rz.ins'));
   }
 }
 
-function setWidth(p: Panel, w: number) {
-  want[p] = w;
-  applyWidths();
+/** The right sidebar's width again when the viewer opens or closes, or its tab changes: drawn with the sidebar. */
+export function syncViewerWidth() {
+  if (slot('ins') !== shownSlot) applyWidths();
 }
 
-/** The first time the file viewer opens (T-0502), the right sidebar widens to a page's width if it is narrower. */
-export function widenInsOnce() {
-  let first = false;
-  try { first = !localStorage.getItem(VIEW_SEEN); localStorage.setItem(VIEW_SEEN, '1'); } catch { /* not kept */ }
-  const w = viewerWidth(want.ins, first);
-  if (w !== want.ins) { setWidth('ins', w); save('ins'); }
+function setWidth(p: Panel, w: number) {
+  want[slot(p)] = w;
+  applyWidths();
 }
 
 /** Width changes that follow the pointer or the window are not animated. */
@@ -78,7 +90,7 @@ function startDrag(p: Panel, h: HTMLElement, e: PointerEvent) {
   h.classList.add('active');
   const move = (ev: PointerEvent) => {
     const dx = ev.clientX - x0;
-    setWidth(p, clampWidth(p, w0 + (p === 'side' ? dx : -dx), want, layout()));
+    setWidth(p, clampWidth(p, w0 + (p === 'side' ? dx : -dx), widths(), layout()));
   };
   const end = () => {
     h.removeEventListener('pointermove', move);
@@ -101,10 +113,10 @@ export function initResize() {
   for (const p of PANEL_LIST) {
     const h = $(`#rz-${p}`);
     h.addEventListener('pointerdown', (e) => startDrag(p, h, e));
-    h.addEventListener('dblclick', () => { setWidth(p, PANELS[p].def); save(p); glideAll(false); });
+    h.addEventListener('dblclick', () => { setWidth(p, slot(p) === 'view' ? VIEW_INS_W : PANELS[p].def); save(p); glideAll(false); });
     h.addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const w = keyWidth(p, e.key, e.shiftKey, shownWidth(p), want, layout());
+      const w = keyWidth(p, e.key, e.shiftKey, shownWidth(p), widths(), layout());
       if (w == null) return;
       e.preventDefault();
       e.stopPropagation();
