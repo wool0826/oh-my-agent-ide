@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { flow } from './harness.mjs';
+import { decode } from './png.mjs';
 
 const ROWS = '#chat-ins .ftile';
 const names = (app) => app.evaluate(`[...document.querySelectorAll('${ROWS} .tn b')].map((b) => b.textContent)`);
@@ -193,4 +194,68 @@ flow('the Files tab shows a preview a kind of file, made only for the tiles on s
   await app.until("document.querySelector('#chat-ins .fv iframe.fv-page')?.getAttribute('sandbox') === 'allow-scripts'", 'the page in the viewer');
   await app.until("window.__fv?.fv === 'Drawn' && window.__fv.origin === 'null'", 'the page script run in an opaque origin');
   assert.match(await app.evaluate("document.querySelector('#chat-ins .fv-page').src"), /^oma-view:\/\/page\/[^?]*page\.html\?v=\d+$/);
+});
+
+flow('a zoomed HTML page is drawn at its own resolution and laid out again, so its text is as sharp as at 100% (T-0516)', {}, async (app) => {
+  // Black text on white at a font size; the page tells its name, scale and width on every resize. ref-N is the text
+  // at N% of the size, to look at unzoomed.
+  const page = (name, px) => `<!doctype html><title>t</title><body style="margin:8px;background:#fff;color:#000;font:700 ${px}px/1.3 sans-serif">${'<p style="margin:0">Sharp text Wg 0123</p>'.repeat(6)}
+<script>const tell = () => parent.postMessage({ fvs: [${JSON.stringify(name)}, devicePixelRatio, innerWidth] }, "*"); addEventListener("resize", tell); tell();</script>`;
+  const levels = [50, 80, 150];
+  const files = [['sharp.html', 24], ...levels.map((z) => [`ref-${z}.html`, (24 * z) / 100])].map(([n, px]) => {
+    const f = path.join(app.home, n);
+    fs.writeFileSync(f, page(n, px));
+    return f;
+  });
+  await app.size(1600);
+  await app.say(['@fake task - Pages', '@@fake result Done.', ...files.map((f) => `@@fake file ${f}`)].join('\n'));
+  await app.until("window.ide.call('state').then((s) => s.tasks.some((t) => t.status === 'done'))", 'the task done');
+  await app.evaluate("window.__fvs = null; addEventListener('message', (e) => { if (e.data && e.data.fvs) window.__fvs = e.data.fvs; })");
+  // The window at the screen's own scale, as the frame's page is drawn (the test's page is set to 1).
+  await app.cdp('Emulation.clearDeviceMetricsOverride', {});
+  await app.click('#ins-tab-files');
+  await app.until(`document.querySelectorAll('${ROWS}').length === 4`, 'the pages on their tiles');
+  const out = process.env.OMA_FV_SHOTS;
+  const box = "document.querySelector('#chat-ins .fv-pagebox').clientWidth";
+  const pct = () => app.evaluate("return Number(document.querySelector('#chat-ins .fv-pct').textContent.replace('%', ''))");
+
+  // Ink pixels that are solid: a scaled bitmap smears its strokes into greys, a page drawn at its zoom keeps them.
+  const sharpness = async (shot) => {
+    await app.until('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))', 'a frame drawn');
+    const r = await app.evaluate("const r = document.querySelector('#chat-ins .fv-page').getBoundingClientRect(); return { x: r.left, y: r.top, width: Math.min(r.width, 320), height: 90 };");
+    const buf = Buffer.from((await app.capture({ clip: { ...r, scale: 1 } })).result.data, 'base64');
+    if (out) fs.writeFileSync(path.join(out, shot), buf);
+    const { px } = decode(buf);
+    let ink = 0, solid = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      const l = (px[i] + px[i + 1] + px[i + 2]) / 3;
+      if (l < 200) { ink++; if (l < 60) solid++; }
+    }
+    return solid / ink;
+  };
+  const open = async (name, zoom) => {
+    if (await app.evaluate("return !!document.querySelector('#chat-ins .fv')")) {
+      await app.click('#chat-ins .fv [data-fv="back"]');
+      await app.until(`document.querySelectorAll('${ROWS}').length === 4`, 'the list again');
+    }
+    await app.evaluate('window.__fvs = null; return 1;');
+    await app.click(`${ROWS}[data-path$="${name}"]`);
+    await app.until("!!document.querySelector('#chat-ins .fv .fv-page') && !!document.querySelector('#chat-ins .fv-pct')", `${name} in the viewer`);
+    for (let now = await pct(), i = 0; now !== zoom && i < 12; now = await pct(), i++) {
+      await app.click(`#chat-ins .fv [data-fv="zoom"][data-d="${zoom > now ? 1 : -1}"]`);
+      await app.until(`document.querySelector('#chat-ins .fv-pct').textContent !== '${now}%'`, `zoomed from ${now}%`);
+    }
+    // The page takes the zoom as its scale and lays itself out at the panel's width over it.
+    await app.until(`window.__fvs?.[0] === '${name}' && Math.abs(window.__fvs[2] - ${box} * 100 / ${zoom}) <= 2`, `${name} laid out at ${zoom}%`, 20_000, `JSON.stringify([window.__fvs, ${box}])`);
+    return app.evaluate('return window.__fvs[1]');
+  };
+
+  const scale = await open('ref-50.html', 100);
+  for (const z of levels) {
+    await open(`ref-${z}.html`, 100);
+    const ref = await sharpness(`ref-${z}.png`);
+    assert.ok(Math.abs((await open('sharp.html', z)) - (scale * z) / 100) < 0.01, `the page at ${z}% drawn at its scale`);
+    const s = await sharpness(`zoom-${z}.png`);
+    assert.ok(s >= ref * 0.9, `the text at ${z}% as sharp as its size at 100%: ${s.toFixed(3)} of ink solid against ${ref.toFixed(3)}`);
+  }
 });
