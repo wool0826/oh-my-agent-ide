@@ -56,12 +56,12 @@ const PROBE = `window.__strip = (want) => {
       // On the strip's middle line, the line the window's own buttons are centred on (T-0171, T-0217), at both ends.
       near(name + ' middle', (r.top + r.bottom) / 2, s.top + mid);
     });
-    // The view tabs start on the main column's line, or at the strip's start where that is further right;
-    // a short strip cuts their end, never moves their start.
+    // The view tabs start on the main column's line, or at the strip's start where that is further right; a strip too
+    // short for them there, all else folded, starts them at its start (T-0470, its last step), with nothing cut.
     // The usage rings' pill is as tall as the buttons beside it.
     const pill = document.querySelector('.toolbar > .usage');
     if (pill) near('usage pill height', box(pill).height, box(document.querySelector('#cmdk-btn')).height);
-    near('view tabs left', box(document.querySelector('#views')).left, Math.max(box(main).left + 12, from));
+    near('view tabs left', box(document.querySelector('#views')).left, bar.classList.contains('fold-start') ? from : Math.max(box(main).left + 12, from));
   }
   // Under the window's own buttons there is the strip and nothing in it.
   const plain = (e) => e === document.documentElement || e === document.body || e.id === 'win' || e.id === 'sheet' || e === bar || e.classList.contains('stopbar');

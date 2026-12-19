@@ -197,6 +197,13 @@ body { --strip-start: var(--space-12); --strip-end: var(--space-12); --strip-shi
 .platform-win32, .platform-linux { --strip-end: max(150px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + var(--space-12))); }
 .toolbar { grid-row: 1; grid-column: 1 / -1; display: flex; align-items: center; gap: var(--space-8); padding: max(0px, var(--strip-shift)) var(--strip-end) max(0px, calc(-1 * var(--strip-shift))) var(--strip-start); white-space: nowrap; min-width: 0; }
 .toolbar > * { flex: none; }
+/* Its steps (T-0470, sidebar.ts viewTips) are measured with nothing shrunk and without the resource chip, which gives way
+   first; the class is on only while the window measures, inside one frame. */
+.toolbar.fit-measure > :is(*, #views) { flex-shrink: 0; }
+.toolbar.fit-measure > .reschip { display: none; }
+/* Nor pushed to the end (the auto margins before the palette button or the rings), so what is measured past it is
+   the room left. */
+.toolbar.fit-measure > :is(#next-btn, #cmdk-btn, .usage, .usage-empty, .usage-off) { margin-left: 0; }
 /* The view tabs open the strip (the sidebar's button is in its foot, T-0235): on the main column's line, or at the
    strip's start where that is further right (a rail beside the traffic lights). They give way first when the row is
    short, so nothing runs under the window's buttons. */
@@ -245,7 +252,9 @@ body { --strip-start: var(--space-12); --strip-end: var(--space-12); --strip-shi
 .uchip .sym { flex: none; width: var(--icon-md); height: var(--icon-md); }
 .uchip:hover { filter: brightness(1.08); }
 .uchip:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
-@media (max-width: 1100px) { .uchip { width: var(--control-lg); padding: 0; } .uchip .ut { display: none; } }
+/* A short strip keeps its icon alone (T-0470, .fold-chips). */
+.toolbar.fold-chips .uchip { width: var(--control-lg); padding: 0; }
+.toolbar.fold-chips .uchip .ut { display: none; }
 /* The resource chip (T-0390, ui/resources.ts): the computer's CPU and memory in use now, side by side (T-0407), before
    the usage rings; a press opens its popover (.rpop). At 90% CPU or memory it takes the warning chip's tone. It gives way first
    when the strip is short (flex-shrink far above the view tabs'), so the tabs keep their names or their icons in
@@ -378,12 +387,11 @@ circle.lv-g { stroke: var(--meter-ok); } circle.lv-y { stroke: var(--meter-cauti
 .awaybtn.on.paused { opacity: .7; }
 .awaybtn .n { min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 var(--space-4); border-radius: var(--radius-full); background: var(--away); color: var(--text-on-accent); font-size: var(--fs-badge); line-height: 16px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
 .awaybtn .n[hidden] { display: none; }
-/* A narrow window keeps the cup alone, on or off; the count rides on its corner as on the other strip buttons (T-0396). */
-@media (max-width: 1100px) {
-  .awaybtn { width: var(--control-lg); padding: 0; justify-content: center; }
-  .awaybtn .al { display: none; }
-  .awaybtn .n { position: absolute; right: -4px; top: -4px; }
-}
+/* A short strip keeps the cup alone, on or off (T-0470, .fold-chips); the count rides on its corner as on the other
+   strip buttons (T-0396). */
+.toolbar.fold-chips .awaybtn { width: var(--control-lg); padding: 0; justify-content: center; }
+.toolbar.fold-chips .awaybtn .al { display: none; }
+.toolbar.fold-chips .awaybtn .n { position: absolute; right: -4px; top: -4px; }
 .meter { height: 6px; border-radius: var(--radius-full); background: var(--meter-track); overflow: hidden; }
 .meter > i { display: block; height: 100%; border-radius: inherit; background: var(--meter-ok); }
 .meter[data-level="caution"] > i { background: var(--meter-caution); } .meter[data-level="warn"] > i { background: var(--meter-warn); } .meter[data-level="critical"] > i { background: var(--meter-critical); }
@@ -394,6 +402,10 @@ circle.lv-g { stroke: var(--meter-ok); } circle.lv-y { stroke: var(--meter-cauti
 .uwarn .sym { font-size: var(--icon-sm); }
 .uwarn:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 /* The count ends on the pill's curve: text keeps the text chips' end (--space-12 with the strip's --space-4). */
+.ucount.ufold { display: none; }
+/* A short strip keeps the first two rings, and the count takes in the rest (T-0470, .fold-rings). */
+.toolbar.fold-rings .usage :is(.uacct:nth-child(n+3), .ucount:not(.ufold)) { display: none; }
+.toolbar.fold-rings .usage .ucount.ufold { display: inline; }
 .ucount { flex: none; padding-right: var(--space-8); font-size: var(--fs-caption2); color: var(--text-tertiary); font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* content */
@@ -2646,6 +2658,9 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 #win:is(.board-on, .bots-on, .mon-on, .today-on) { grid-template-columns: var(--side-col) minmax(0, 1fr) 0 0; }
 #win:is(.board-on, .bots-on, .mon-on, .today-on) #rz-ins { display: none; }
 #win.tabs-keep .toolbar > #views { margin-left: max(0px, calc(var(--rail-w) + var(--sidebar-w) + var(--space-12) - var(--strip-start))); }
+/* The strip's last fold (T-0470): the tabs start at the strip's start, over the sidebar's empty part of it; after the
+   board's place, which it overrides. */
+#win .toolbar.fold-start > #views { margin-left: 0; }
 #board-main { gap: var(--space-8); padding: 0 var(--space-12) var(--space-12); }
 .board { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-10); }
 .bcol { display: flex; flex-direction: column; gap: var(--space-6); min-width: 0; min-height: 0; padding: var(--space-8); border-radius: var(--radius-xl); background: color-mix(in srgb, var(--surface-panel) 70%, transparent); box-shadow: var(--rim); }
@@ -2982,9 +2997,10 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .btn.achip-x { color: inherit; }
 .bd-err { align-items: center; }
 .bot-dlg .pp-ft .gap { flex: 1; }
-/* The view tabs are words, and icons in a window narrower than 900 (their names in the tooltip, sidebar.ts viewTips). */
+/* The view tabs are words, and icons in a window narrower than 900 (their names in the tooltip, sidebar.ts viewTips),
+   or as the strip's last fold (T-0470). */
 #views .vic { display: none; width: var(--icon-md); height: var(--icon-md); }
-/* Icons when the names do not fit the strip (T-0396, shared/viewTabs), or in a narrow window before that is measured. */
+/* Icons when the names do not fit the strip (T-0396, T-0470 shared/stripFit), or in a narrow window. */
 #views.icons .vl { display: none; }
 #views.icons .vic { display: block; }
 #views.icons > button { display: inline-grid; place-items: center; padding: 0 var(--space-8); }
