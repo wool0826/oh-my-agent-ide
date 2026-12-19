@@ -95,6 +95,8 @@ export const en = {
   'spend.tip': 'Cache r {read} · w {write} · API price',
   'spend.memo': 'API-equivalent estimate {cost} (in {in}, out {out}, cache read {read}, cache write {write})',
   'spend.dispatcher': 'Dispatcher this month',
+  'spend.over': 'Over budget {budget}',
+  'spend.unsure': 'May include a whole session (counted before T-0495)',
 
   // notifications
   'noti.decision': 'A decision is needed',
@@ -206,6 +208,8 @@ export const ko: Record<keyof typeof en, string> = {
   'spend.tip': '캐시 읽기 {read} · 쓰기 {write} · API 정가',
   'spend.memo': 'API 환산 추정 {cost} (입력 {in}, 출력 {out}, 캐시 읽기 {read}, 캐시 쓰기 {write})',
   'spend.dispatcher': '이번 달 Dispatcher',
+  'spend.over': '예산 {budget} 초과',
+  'spend.unsure': '세션 전체가 섞였을 수 있음 (T-0495 이전 집계)',
 
   'noti.decision': '결정이 필요해요',
   'noti.workerWaits': '{id}에 결정이 필요해요',

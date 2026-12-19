@@ -547,6 +547,9 @@ button.ctx .pill { margin-left: var(--space-2); }
 .attach .tile { font-size: var(--fs-glyph); }
 .attach .sm { font-size: var(--fs-caption); color: var(--text-secondary); user-select: text; overflow-wrap: anywhere; }
 .attach .spend, .res .body .spend, .menu-hd .spend { font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+/* Over its budget (T-0495): the warning colour and its alert icon, text-sized. */
+.spend.over { color: var(--warning-text); display: inline-flex; align-items: center; gap: var(--space-4); }
+.spend.over svg { width: 1em; height: 1em; flex: none; }
 .tile { width: 22px; display: grid; place-items: start center; flex: none; }
 /* How a result went (R1): how long, how much of the plan. */
 .rmeta { font-size: var(--fs-caption2); font-weight: 400; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }

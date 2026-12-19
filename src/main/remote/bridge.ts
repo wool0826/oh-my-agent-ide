@@ -107,7 +107,7 @@ export class Outbox {
     }
     const m = newsMessage(this.say, news, p.level, answers, { waiting: n.type === 'reply' ? this.waiting() : 0 });
     const silent = o.again ? this.quiet() : !this.bursts.allow(group, at) || this.quiet() || m.quiet;
-    const thread = n.type === 'decision' ? n.task ?? undefined : n.type === 'result' || n.type === 'pr' ? n.task : undefined;
+    const thread = n.type === 'decision' ? n.task ?? undefined : n.type === 'result' || n.type === 'pr' ? n.task : n.type === 'budget' ? n.task ?? undefined : undefined;
     const replyTo = n.type === 'reply' ? this.replyHint : undefined;
     const old = o.again && n.type === 'decision' ? this.asked.get(n.id) : undefined;
     const added = this.queue.add({

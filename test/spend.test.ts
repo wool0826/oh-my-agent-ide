@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SpendMeter, addSpend, formatTokens, formatUsd, hasSpend, spendOf, spendSince, spendVars, type Spend } from '../src/shared/spend';
+import { SpendMeter, addSpend, formatTokens, formatUsd, hasSpend, priceTurn, spendOf, spendSince, spendUnsure, spendVars, turnTokensOf, type Spend } from '../src/shared/spend';
 import { tr } from '../src/shared/i18n';
 
 const sp = (costUsd: number, input: number, output: number, cacheRead = 0, cacheWrite = 0): Spend => ({ costUsd, input, output, cacheRead, cacheWrite });
@@ -67,10 +67,57 @@ test('meter: a zero result leaves the baseline alone', () => {
   assert.deepEqual(m.take(sp(4, 300, 40)), sp(1, 50, 10));
 });
 
-test('meter: a counter that started over counts in full and becomes the baseline', () => {
-  const m = new SpendMeter(true, sp(3, 250, 30));
+test('meter: within one process a counter that started over (/clear) counts in full and becomes the baseline', () => {
+  const m = new SpendMeter(false, null);
+  m.take(sp(3, 250, 30));
   assert.deepEqual(m.take(sp(0.5, 20, 5)), sp(0.5, 20, 5));
   assert.deepEqual(m.take(sp(1, 40, 10)), sp(0.5, 20, 5));
+});
+
+test('meter: a resume whose saved totals are older than what was counted charges only the turn, not the session (T-0495)', () => {
+  // T-0447: 400M counted for the session, the transcript saved less; the result carries that plus the turn.
+  const m = new SpendMeter(true, sp(300, 2e6, 3e6, 600e6, 15e6));
+  const turn = m.take(sp(199, 1.8e6, 2.7e6, 399e6, 11.9e6), sp(0, 10, 2000, 150_000, 4000));
+  assert.ok(turn);
+  assert.deepEqual({ ...turn, costUsd: 0 }, sp(0, 10, 2000, 150_000, 4000));
+  assert.ok(turn.costUsd > 0 && turn.costUsd < 1, `priced at the session average, got ${turn.costUsd}`);
+  assert.deepEqual(m.take(sp(200, 1.8e6, 2.71e6, 399.2e6, 11.9e6)), sp(1, 0, 0.01e6, 0.2e6, 0));
+});
+
+test('meter: a resumed difference smaller than the own tokens of the turn gives way to them', () => {
+  const m = new SpendMeter(true, sp(10, 1000, 100, 10_000));
+  const turn = m.take(sp(10.1, 1001, 101, 10_100), sp(0, 50, 50, 5000));
+  assert.deepEqual({ ...turn!, costUsd: 0 }, sp(0, 50, 50, 5000));
+});
+
+test('meter: without turn tokens (Codex) a resumed total that went down counts in full', () => {
+  const m = new SpendMeter(true, sp(3, 250, 30));
+  assert.deepEqual(m.take(sp(0.5, 20, 5)), sp(0.5, 20, 5));
+  assert.deepEqual(new SpendMeter(true, null).take(sp(40, 9000, 900)), sp(0, 0, 0));
+});
+
+test('meter: each restart of the process resumes the rule for its first result', () => {
+  const m = new SpendMeter(false, null);
+  m.take(sp(5, 500, 50));
+  m.resumed();
+  assert.deepEqual(m.take(sp(2, 100, 10), sp(0, 0, 0)), sp(0, 0, 0));
+});
+
+test('spend: the tokens of a turn are priced by their share of the weighted session tokens', () => {
+  const p = priceTurn(sp(0, 100, 0), sp(10, 1000, 0));
+  assert.ok(Math.abs(p.costUsd - 1) < 1e-9);
+  assert.equal(priceTurn(sp(0, 1, 1), sp(0, 0, 0)).costUsd, 0);
+});
+
+test('spend: the usage of a result is the own tokens of the turn', () => {
+  assert.deepEqual(turnTokensOf({ usage: { input_tokens: 3, output_tokens: 4, cache_read_input_tokens: 5, cache_creation_input_tokens: 6 } }), sp(0, 3, 4, 5, 6));
+  assert.deepEqual(turnTokensOf({}), sp(0, 0, 0));
+});
+
+test('spend: an old count with a whole session of cache reads is unsure; a new count never is', () => {
+  assert.equal(spendUnsure({ spend: sp(199, 1, 1, 399e6) }), true);
+  assert.equal(spendUnsure({ spend: sp(5, 1, 1, 6e6) }), false);
+  assert.equal(spendUnsure({ spend: sp(199, 1, 1, 399e6), spendV: 2 }), false);
 });
 
 test('spend: adding starts from nothing', () => {

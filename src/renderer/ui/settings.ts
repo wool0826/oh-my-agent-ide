@@ -20,6 +20,7 @@ import { closeColorPick } from './colorPick';
 import { layerClose, layerFocus, layerOpen } from './layer';
 import { DECISION_SOUNDS, DONE_SOUNDS } from '../../shared/sounds';
 import { MAX_WORKERS_MAX, MAX_WORKERS_MIN, WAIT_SLOT_MAX, clampMaxWorkers, clampWaitSlot } from '../../shared/slots';
+import { BUDGET_MAX, clampBudget } from '../../shared/budget';
 import { fitAll } from './fit';
 import { stripAll } from './strip';
 import { FONT_SIZE_MAX, FONT_SIZE_MIN, clampFontSize, fontStack, normalizeFontFamily } from '../../shared/font';
@@ -246,11 +247,11 @@ export function glide(c: HTMLElement, animate: boolean) {
  * A number with - and +. `unit` goes beside the number ("min", "days"), and 0 then reads "Never" (G1): the label
  * names the setting only.
  */
-export function stepper(id: string, value: number, min: number, max: number, label: string, unit?: Key) {
+export function stepper(id: string, value: number, min: number, max: number, label: string, unit?: Key, zero: Key = 'set.never') {
   const never = !!unit && value === 0;
-  const extra = unit ? ` data-never="${esc(t('set.never'))}" aria-describedby="${id}-u"` : '';
+  const extra = unit ? ` data-never="${esc(t(zero))}" aria-describedby="${id}-u"` : '';
   const u = unit ? `<span class="step-u" id="${id}-u"${never ? ' hidden' : ''}>${t(unit)}</span>` : '';
-  return `<span class="step${unit ? ' unit' : ''}" role="group" aria-label="${esc(label)}"><button type="button" data-step="-1" data-for="${id}" aria-label="${t('set.stepDown')}" data-tip="${t('set.stepDown')}">${sym('s-minus')}</button><input id="${id}" class="step-v${never ? ' never' : ''}" inputmode="numeric" value="${never ? esc(t('set.never')) : value}" data-min="${min}" data-max="${max}"${extra} aria-label="${esc(label)}">${u}<button type="button" data-step="1" data-for="${id}" aria-label="${t('set.stepUp')}" data-tip="${t('set.stepUp')}">${sym('s-plus')}</button></span>`;
+  return `<span class="step${unit ? ' unit' : ''}" role="group" aria-label="${esc(label)}"><button type="button" data-step="-1" data-for="${id}" aria-label="${t('set.stepDown')}" data-tip="${t('set.stepDown')}">${sym('s-minus')}</button><input id="${id}" class="step-v${never ? ' never' : ''}" inputmode="numeric" value="${never ? esc(t(zero)) : value}" data-min="${min}" data-max="${max}"${extra} aria-label="${esc(label)}">${u}<button type="button" data-step="1" data-for="${id}" aria-label="${t('set.stepUp')}" data-tip="${t('set.stepUp')}">${sym('s-plus')}</button></span>`;
 }
 
 export function slider(id: string, value: number, label: string) {
@@ -436,7 +437,10 @@ export function settingsHtml() {
       ${row(t('acc.forecast'), 'set-ufc', sw('set-ufc', st.usageForecast))}
       ${row(t('acc.usageNoti'), 'set-unoti', sw('set-unoti', st.usageNotify))}
       ${row(t('acc.usageSwitch'), 'set-uswitch', sw('set-uswitch', st.usageSwitch))}`, t('acc.usageWarn'));
-  const accounts = `${none}${grp(cards(signedIn) || `<div class="srow"><span class="lbl muted">${t('acc.none')}</span></div>`, `${t('acc.registered')} <small>${esc(count(signedIn))}</small>`)}${warn}
+  const budget = grp(`
+      ${row(t('acc.taskBudget'), 'set-tbudget', stepper('set-tbudget', st.taskBudgetUsd, 0, BUDGET_MAX, t('acc.taskBudget'), 'set.unitUsd', 'set.none'))}
+      ${row(t('acc.dayBudget'), 'set-dbudget', stepper('set-dbudget', st.dayBudgetUsd, 0, BUDGET_MAX, t('acc.dayBudget'), 'set.unitUsd', 'set.none'))}`, t('acc.budget'));
+  const accounts = `${none}${grp(cards(signedIn) || `<div class="srow"><span class="lbl muted">${t('acc.none')}</span></div>`, `${t('acc.registered')} <small>${esc(count(signedIn))}</small>`)}${warn}${budget}
     ${full ? '' : grp(`
       ${methods.length < 2 ? '' : row(t('acc.method'), 'acc-kind', segc('acc-kind', ui.accKind, methods, t('acc.method'), 'data-change="acc-kind"'))}
       ${row(t('acc.name'), 'acc-label', `<input class="inp w" id="acc-label" placeholder="${t('acc.namePh')}">`)}
@@ -932,6 +936,8 @@ export function readSettingsForm() {
     selfReview: ($('#set-srev') as HTMLInputElement).checked,
     maxWorkers: clampMaxWorkers(v('set-maxw')),
     waitSlotMinutes: clampWaitSlot(stepNum($<HTMLInputElement>('#set-wslot'))),
+    taskBudgetUsd: clampBudget(stepNum($<HTMLInputElement>('#set-tbudget'))),
+    dayBudgetUsd: clampBudget(stepNum($<HTMLInputElement>('#set-dbudget'))),
     fontFamily: normalizeFontFamily(v('set-font')),
     fontSize: clampFontSize(v('set-fsize')),
     theme: cleanTheme(v('set-theme'), S!.settings.customThemes.map((c) => c.id)),

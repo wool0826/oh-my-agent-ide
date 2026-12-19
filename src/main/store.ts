@@ -25,6 +25,7 @@ import { clearForeignPrs } from '../shared/prOwner';
 import { trimAutoAnswers } from '../shared/memorySuggest';
 import { knownQueue } from '../shared/mergeQueue';
 import type { AwayRun, Memo, Automation, Bot, MergeQueueEntry, MergePolicy, ShellScript } from '../shared/types';
+import type { DaySpend } from '../shared/budget';
 import type { ChatEv } from '../shared/chatEvents';
 import { replaceNote } from '../shared/directTurn';
 import type { AutoAnswer, ChatItem, ChatKind, Decision, LogPage, MemorySuggestion, Provider, Repo, ShellRelayLog, Task, TaskStatus, Worker, WorkerLogItem } from '../shared/types';
@@ -74,6 +75,8 @@ export interface Data {
   mergePolicy?: MergePolicy[];
   /** Main's red spells already offered for repair, by repository (main/ciGate.ts): the cause commit and its card. */
   mainRed?: Record<string, { sha: string; known?: boolean; card: string; at: string }>;
+  /** What tasks counted today, against the day's budget (shared/budget.ts, T-0495). */
+  spendDay?: DaySpend;
   /** The phone channel: Telegram update ids already taken (remote/inbound.ts), saved with the chat lines they made. */
   remote?: { telegramSeen?: number[]; telegramHeld?: { text: string; replyTo: string | null; files?: string[] }[] };
   /** Prompts sent from each composer, newest first, by shared/quickInput.ts historyKey(). Unset before they existed. */

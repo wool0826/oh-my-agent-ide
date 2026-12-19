@@ -7,14 +7,14 @@
 export type EvKind =
   // a task
   | 'started' | 'startFailed' | 'depClosed' | 'depEnded' | 'cancelled' | 'amended' | 'dropped' | 'followers' | 'queueCleared' | 'kept'
-  | 'failed' | 'planMissing' | 'picked' | 'stalled' | 'direct' | 'uiOverlap'
+  | 'failed' | 'planMissing' | 'picked' | 'stalled' | 'direct' | 'uiOverlap' | 'overBudget'
   // its PR
   | 'merged' | 'closed' | 'review' | 'ci' | 'conflict' | 'queueLeft'
   // messages
   | 'asked' | 'answered' | 'request' | 'blocked' | 'corrected' | 'correctFailed' | 'memory' | 'comment' | 'replied'
   // the Dispatcher
   | 'limitPaused' | 'limitHeld' | 'accountsOff' | 'resumed' | 'dStopped' | 'dError' | 'noAccount' | 'autoPaused' | 'newChat' | 'cleared'
-  | 'compacted' | 'compactFailed'
+  | 'compacted' | 'compactFailed' | 'dayBudget'
   // repositories and the saved state
   | 'cloning' | 'registered' | 'setupFailed' | 'state';
 
@@ -66,6 +66,7 @@ export const EV_KINDS: Record<EvKind, KindInfo> = {
   stalled: { icon: 'clock', tone: 'warning' },
   direct: { icon: 'check', tone: 'success' },
   uiOverlap: { icon: 'alert', tone: 'warning' },
+  overBudget: { icon: 'alert', tone: 'warning', attention: true },
   merged: { icon: 'merged', tone: 'review' },
   closed: { icon: 'closed', tone: '' },
   review: { icon: 'bubble', tone: 'review' },
@@ -93,6 +94,7 @@ export const EV_KINDS: Record<EvKind, KindInfo> = {
   cleared: { icon: 'refresh', tone: '' },
   compacted: { icon: 'compact', tone: '' },
   compactFailed: { icon: 'alert', tone: 'danger', attention: true },
+  dayBudget: { icon: 'alert', tone: 'warning', attention: true },
   cloning: { icon: 'repo', tone: '' },
   registered: { icon: 'repo', tone: 'success' },
   setupFailed: { icon: 'alert', tone: 'danger', attention: true },
@@ -119,6 +121,7 @@ export function evBadge(e: ChatEv): { key: string; vars: Record<string, string |
       case 'accountsOff': return e.note ? 'evb.until' : 'evb.accountsOff';
       case 'stalled': return 'evb.idle';
       case 'compacted': return e.note ? 'evb.note' : 'evb.compacted';
+      case 'overBudget': case 'dayBudget': return 'evb.note';
       default: return `evb.${e.k}`;
     }
   })();
@@ -130,7 +133,7 @@ export const EV_BADGE_KEYS = [
   'evb.mergedPr', 'evb.merged', 'evb.closedPr', 'evb.closed', 'evb.failedAt', 'evb.failed', 'evb.uncommitted', 'evb.commits', 'evb.kept',
   'evb.local', 'evb.registered', 'evb.noReply', 'evb.replied', 'evb.ci', 'evb.ciFix', 'evb.until', 'evb.limit', 'evb.idle',
   'evb.note', 'evb.compacted',
-  ...(Object.keys(EV_KINDS) as EvKind[]).filter((k) => !['merged', 'closed', 'failed', 'kept', 'registered', 'replied', 'ci', 'limitPaused', 'limitHeld', 'stalled', 'compacted'].includes(k)).map((k) => `evb.${k}`),
+  ...(Object.keys(EV_KINDS) as EvKind[]).filter((k) => !['merged', 'closed', 'failed', 'kept', 'registered', 'replied', 'ci', 'limitPaused', 'limitHeld', 'stalled', 'compacted', 'overBudget', 'dayBudget'].includes(k)).map((k) => `evb.${k}`),
 ];
 
 export interface EvItem { id: string; ts: string; kind: string; sub?: string; ev?: ChatEv }

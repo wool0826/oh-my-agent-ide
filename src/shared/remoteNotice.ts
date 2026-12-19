@@ -46,6 +46,8 @@ export type RemoteNews =
   | { type: 'usage'; id: string; account: string; win: string; pct: number; reset: string | null; out: string | null }
   /** Every account of a provider is at its limit (usageForecast.ts newLimits): back `until`, with `waiting` tasks held. `key`: the provider. */
   | { type: 'limit'; key: string; until: string | null; waiting: number }
+  /** Spend passed a budget (shared/budget.ts): a task's (`task`, its `title`) or the day's (`day`); costs as the app shows them. */
+  | { type: 'budget'; task: string | null; day: string; title: string; cost: string; budget: string }
   /** What an automation's turn said (`run`: its chat message), fired `at`; `id` the automation. */
   | { type: 'auto'; id: string; run: string; title: string; at: string; ok: boolean; text: string };
 
@@ -56,7 +58,7 @@ export function newsEvent(n: RemoteNews): RemoteEvent {
     case 'result': case 'auto': return 'results';
     case 'pr': return 'prs';
     case 'reply': return 'replies';
-    case 'error': case 'usage': case 'limit': return 'errors';
+    case 'error': case 'usage': case 'limit': case 'budget': return 'errors';
   }
 }
 
@@ -77,6 +79,7 @@ export function newsKey(n: RemoteNews): string {
     case 'reply': return `reply:${n.id}`;
     case 'usage': return `usage:${n.id}:${n.win}:${n.reset ?? ''}`;
     case 'limit': return `limit:${n.key}`;
+    case 'budget': return `budget:${n.task ?? n.day}`;
     case 'auto': return `auto:${n.run}`;
   }
 }
@@ -90,7 +93,7 @@ export function newsGroup(n: RemoteNews): string {
     case 'error': return 'error';
     case 'reply': return 'reply';
     // The limit right after a warning still rings: a group of its own.
-    case 'usage': case 'limit': return n.type;
+    case 'usage': case 'limit': case 'budget': return n.type;
     case 'auto': return `auto:${n.id}`;
   }
 }
@@ -187,6 +190,13 @@ export function newsMessage(say: Say, n: RemoteNews, level: RemoteLevel, answers
           n.reset ? say('tg.k.usageReset', { t: n.reset }) : null, n.out ? say('tg.k.usageOut', { t: n.out }) : null, n.account] }),
         buttons: [],
         quiet: false,
+      };
+    case 'budget':
+      // The work goes on: no sound.
+      return {
+        text: card({ icon: '💸', title: say('tg.k.budget'), meta: [n.task ? tag(n.task) : null, line(n.title), say('tg.k.budgetOf', { cost: n.cost, budget: n.budget })] }),
+        buttons: n.task ? [[navButton.open(say, n.task)]] : [],
+        quiet: true,
       };
     case 'limit':
       return {
@@ -302,6 +312,7 @@ export function newsRef(n: RemoteNews): string | undefined {
   switch (n.type) {
     case 'decision': return `d:${n.id}`;
     case 'result': case 'pr': return n.task;
+    case 'budget': return n.task ?? undefined;
     case 'reply': return n.id;
     case 'error': case 'usage': case 'limit': case 'auto': return undefined;
   }

@@ -24,7 +24,7 @@ import type { MoveWhy } from './accountMove';
 import { currentTask, openTask } from '../../shared/currentTask';
 import { FakeSession } from './fakeSession';
 import { fakeMode } from '../fake';
-import { addSpend, hasSpend } from '../../shared/spend';
+import { hasSpend } from '../../shared/spend';
 import { WORKER_CONTEXT_WINDOW, kTokens } from '../../shared/context';
 import { WORKER_COMPACT } from '../../shared/compactInstructions';
 import type { QueueMove } from '../../shared/queue';
@@ -38,6 +38,7 @@ import { botServers } from '../botMcp';
 import { serverBot, type AllowedTools } from '../../shared/botMcp';
 import { suggestFromWorker } from './memorySuggest';
 import * as archive from './workers/archive';
+import * as spending from './workers/spend';
 import * as carry from './workers/carry';
 import * as cancel from './workers/cancel';
 import * as amend from './workers/amend';
@@ -337,7 +338,7 @@ export class WorkerManager {
         w.sessionSpend = session;
         // A turn outside any open task (a message to an idle Worker) counts toward its latest task.
         const task = currentTask(w, (id) => store.task(id));
-        if (task && hasSpend(turn)) task.spend = addSpend(task.spend, turn);
+        if (hasSpend(turn)) spending.chargeTurn(this, w, task, turn);
         store.changed();
       },
       onStatus: (st, text) => {

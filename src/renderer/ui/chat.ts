@@ -13,7 +13,8 @@ import { skillTags } from './skills';
 import { handoutCounts, handoutFolded, handoutRuns, handoutSettled, handoutState, isHandout, runTasks, type HandoutState } from '../../shared/handouts';
 import { EV_KINDS, TONE_COLOR, evBadge, eventBlocks, type EvBlock, type EvIcon, type EvRow, type EvTone } from '../../shared/chatEvents';
 import { type Key } from '../../shared/i18n';
-import { hasSpend, spendVars, type Spend } from '../../shared/spend';
+import { formatUsd, hasSpend, spendUnsure, spendVars, type Spend } from '../../shared/spend';
+import { isOver, taskBudget } from '../../shared/budget';
 import { cardLinks, linkify, type ReportLink } from '../../shared/linkify';
 import { taskPrs, type PrSt, type TaskPr } from '../../shared/taskPrs';
 import { linkSource, resultZones, type ResultZone } from '../../shared/resultCard';
@@ -153,7 +154,7 @@ function resultParts(x: Task | null, own: readonly string[] | null | undefined, 
   const prs = x ? taskPrs(x, S?.tasks ?? [], own) : [];
   const rest2 = x ? urls.filter((l) => l.kind !== 'pr') : urls;
   const rows = rest2.map((l) => { const at = linkSource(l); return `<span class="lrow">${reportLinkHtml(l)}${at ? `<small>${esc(at)}</small>` : ''}</span>`; }).join('');
-  return { files: shots + fileChips(rest, key), nFiles: x?.files.length ?? 0, prs: prs.length ? `<div class="prs">${prs.map(prChip).join('')}</div>` : '', nPrs: prs.length, links: rows, nLinks: rest2.length, spend: spendHtml(x?.spend, true) };
+  return { files: shots + fileChips(rest, key), nFiles: x?.files.length ?? 0, prs: prs.length ? `<div class="prs">${prs.map(prChip).join('')}</div>` : '', nPrs: prs.length, links: rows, nLinks: rest2.length, spend: spendHtml(x?.spend, true, x ?? undefined) };
 }
 
 /** A result's foot: its buttons (and the room a bookmark button will take), then its cost at the far end. */
@@ -170,13 +171,20 @@ export function zonesHtml(z: Partial<Record<ResultZone, string>>, count?: { file
   }).join('');
 }
 
-/** A task's spend, labeled as an API-equivalent estimate. Short: the cost only, tokens on hover. */
-export function spendHtml(s: Spend | null | undefined, short = false) {
+/**
+ * A task's spend, labeled as an API-equivalent estimate. Short: the cost only, tokens on hover.
+ * `task`: marked when over its budget, and as unsure when it is an old count that may hold a whole session (T-0495).
+ */
+export function spendHtml(s: Spend | null | undefined, short = false, task?: Task) {
   if (!hasSpend(s)) return '';
   const v = spendVars(s);
-  const text = short ? t('spend.cost', v) : `${t('spend.cost', v)} · ${t('spend.tokens', v)}`;
-  const tip = short ? `${t('spend.tokens', v)}\n${t('spend.tip', v)}` : t('spend.tip', v);
-  return `<span class="spend" data-tip="${esc(tip)}">${esc(text)}</span>`;
+  const unsure = !!task && spendUnsure(task);
+  const over = !!task && isOver(task, S!.settings.taskBudgetUsd);
+  const cost = `${t('spend.cost', v)}${unsure ? '?' : ''}`;
+  const text = short ? cost : `${cost} · ${t('spend.tokens', v)}`;
+  const notes = [over ? t('spend.over', { budget: formatUsd(taskBudget(task!, S!.settings.taskBudgetUsd)) }) : '', unsure ? t('spend.unsure') : ''].filter(Boolean);
+  const tip = [...notes, ...(short ? [t('spend.tokens', v)] : []), t('spend.tip', v)].join('\n');
+  return `<span class="spend${over ? ' over' : ''}" data-tip="${esc(tip)}">${over ? sym('s-alert') : ''}${esc(text)}</span>`;
 }
 
 /** How a finished task went, beside its title: how long it took and how much of its plan it did. */
@@ -1354,7 +1362,7 @@ export function comparisonsHtml() {
     const w = worker(x.workerId);
     const tn = taskTone(x);
     return `<div class="cmp-side"><div class="cmp-h"><b>${esc(x.workerId ?? '')}</b><small>${esc(w ? modelLabel(w.model) : '')}</small><span class="pill"${pillTone(tn)}>${taskLabel(x)}</span></div>
-      ${x.summary ? `<p>${inline(oneLine(x.summary, 220))}</p>` : ''}${spendHtml(x.spend, true)}
+      ${x.summary ? `<p>${inline(oneLine(x.summary, 220))}</p>` : ''}${spendHtml(x.spend, true, x)}
       <div class="cmp-f">${x.workerId ? `<button type="button" class="btn btn-sm btn-ghost" data-action="cmp-changes" data-id="${esc(x.workerId)}">${t('cmp.changes')}</button>` : ''}<span class="gap"></span><button class="btn btn-primary" data-action="cmp-pick" data-id="${esc(x.id)}"${canPick(x) ? '' : ' disabled'}>${t('cmp.pick')}</button></div></div>`;
   }).join('')}</div>`).join('');
   const title = (g: (typeof groups)[number]) => esc(g.tasks[0].title.replace(/ \([^()]*\)$/, ''));
