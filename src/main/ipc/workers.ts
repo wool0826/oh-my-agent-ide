@@ -12,7 +12,7 @@ import { PICK_MESSAGE, canPick } from '../../shared/compare';
 import { answerTarget } from '../../shared/inbox';
 import { PAGE } from '../../shared/paging';
 import { canRerun, parseQueueMove, parseRerunMode, rerunInput } from '../../shared/queue';
-import { assignedEvent, createTask, revertTask } from '../agents/dispatcher';
+import { assignedEvent, createTask, linkRevert, revertTask } from '../agents/dispatcher';
 import { unwaiveCi } from '../ciGate';
 import { dayNotes, summarizeDay } from '../today';
 
@@ -28,7 +28,9 @@ export async function rerunTask(id: string, mode: unknown, text?: string | null,
   if (x.kind === 'code' && x.repo && !store.repo(x.repo)) throw new Error(t('err.noRepo', { name: x.repo }));
   const body = typeof text === 'string' && text.trim() ? text + attachmentBlock(registerAttachments(files ?? [])) : null;
   const model = x.model ?? (x.workerId ? store.worker(x.workerId)?.model : null) ?? null;
-  const { task, worker } = await createTask(rerunInput(x, how, model, body));
+  // A rerun of a revert (T-0493) is the revert now: before its Worker gets the task message, which reads the link.
+  const orig = x.revertOf ? store.task(x.revertOf) : null;
+  const { task, worker } = await createTask(rerunInput(x, how, model, body), (y) => { if (orig) linkRevert(y, orig); });
   store.handout(assignedEvent(task, worker, false), task.id);
   store.pushUpdate(`${from} ran ${x.id} again as ${task.id}${how === 'copy' ? ' on a new Worker' : ''}${body ? ', with an edited request' : ''}.`);
   return { id: task.id, worker: worker?.id ?? null, status: task.status };

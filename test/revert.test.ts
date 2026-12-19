@@ -53,6 +53,7 @@ test('revert: the prompt names the commit, the conflicts to resolve or stop on, 
   assert.match(p, /conflicts in: src\/a\.ts/);
   assert.match(p, /git revert --abort`, do not open a PR or merge/);
   assert.match(p, /squash-merge it yourself/);
+  assert.match(p, /rebase-merged .* revert each of its commits/);
   assert.match(p, /title "Revert T-1: Add the chip"/);
   assert.equal(revertTitle(task({})), 'Revert T-1: Add the chip');
   // Without a known commit the Worker finds it; a clean trial says so.

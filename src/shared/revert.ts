@@ -9,7 +9,7 @@ import type { Repo, Task } from './types';
 type RevertRepo = Pick<Repo, 'name' | 'defaultBranch' | 'local'>;
 
 /** A revert task still under way or done: a second revert of the same task is refused while it stands. */
-const standing = (x: Task) => x.status !== 'failed' && x.status !== 'cancelled' && x.prState !== 'CLOSED';
+export const standing = (x: Pick<Task, 'status' | 'prState'>) => x.status !== 'failed' && x.status !== 'cancelled' && x.prState !== 'CLOSED';
 
 /**
  * Why `task` cannot be reverted now, or null when it can: a code task of a registered repository whose PR is merged
@@ -71,7 +71,7 @@ export function revertPrompt(a: RevertInput): string {
     a.commit
       ? `1. The commit to revert is ${a.commit}, the commit that brought it into ${def}. Check that it is on ${def} (\`git merge-base --is-ancestor ${a.commit} ${local ? def : `origin/${def}`}\`).`
       : `1. Find the commit(s) that brought it into ${def}: ${task.prUrl ? `the squash commit of ${task.prUrl} (\`gh pr view ${task.prUrl} --json mergeCommit\`)` : `the merge or squash of branch ${task.branch ?? '?'}, or the commits naming ${task.id} (\`git log ${def} --grep ${task.id}\`)`}. If none is on ${def}, stop and report that there is nothing to revert.`,
-    `2. On your branch, \`git revert --no-edit <commit>\` (a merge commit, with two parents: \`git revert -m 1 --no-edit <commit>\`). Revert only that change: work merged after it stays.`,
+    `2. On your branch, \`git revert --no-edit <commit>\` (a merge commit, with two parents: \`git revert -m 1 --no-edit <commit>\`). Revert only that change: work merged after it stays.${task.prUrl ? ` If the PR was rebase-merged (its commits landed one by one, so that commit is only its last), revert each of its commits, newest first.` : ''}`,
     `3. ${a.conflicts?.length ? `A trial revert against ${def} conflicts in: ${a.conflicts.join(', ')}. ` : a.conflicts ? `A trial revert against ${def} was clean. ` : ''}Where later commits changed the same lines, resolve each conflict so that ${task.id}'s change is gone and the later work keeps working. If one cannot be resolved that way without guessing, run \`git revert --abort\`, do not ${local ? 'merge' : 'open a PR or merge'}, and report which files conflict and why.`,
     `4. Run the project's tests and build; they must pass.`,
     local

@@ -381,6 +381,12 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
   }
 }
 
+/** A revert task and the task it reverts point at each other (a rerun of a revert takes the link over). */
+export function linkRevert(revert: Task, orig: Task) {
+  revert.revertOf = orig.id;
+  orig.revertedBy = revert.id;
+}
+
 /**
  * Revert a merged task (T-0493, shared/revert.ts): a tracked task that reverts its commit on a branch and merges like any
  * task, linked to it both ways. `from` names who asked, for the Dispatcher's update (the button's route).
@@ -394,12 +400,16 @@ export async function revertTask(id: string, reason: string, from: 'dispatcher' 
   // Checked again: a second press or call may have made one meanwhile.
   const again = revertRefusal(orig, repo, store.data.tasks);
   if (again) throw new Error(again);
+  let made: string | null = null;
   const { task, worker } = await createTask({
     title: revertTitle(orig!), kind: 'code', repo: repo!.name,
     prompt: revertPrompt({ task: orig!, repo: repo!, commit, conflicts, reason }),
     topic: orig!.topic ?? undefined,
     scope: { target: `the merged work of ${orig!.id}`, change: `revert ${commit ? commit.slice(0, 8) : 'its commit'}`, keep: 'work merged after it' },
-  }, (x) => { x.revertOf = orig!.id; orig!.revertedBy = x.id; });
+  }, (x) => { made = x.id; linkRevert(x, orig!); }).catch((e: Error) => {
+    // Made but could not start: it failed, so the task can be reverted again.
+    throw new Error(made ? `${made} was made to revert it but could not start: ${e.message}` : e.message);
+  });
   store.changed();
   if (from === 'user') {
     store.handout(assignedEvent(task, worker, false), task.id);
