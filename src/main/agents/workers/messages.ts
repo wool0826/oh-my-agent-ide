@@ -33,6 +33,7 @@ import { hasSlot, hold, startTask, waitForSlot } from './queue';
 import { checkpoint } from './results';
 import { WORKER_MARK, noteCommentUse, type GhCommentUse } from '../../../shared/prComments';
 import { scopePrompt } from '../../../shared/requestScope';
+import { localRevertMergeLine } from '../../../shared/revert';
 
 /** A question from the Dispatcher, or a "!" result passed on: a note, not a follow-up, so it reopens no task. */
 const isNote = (msg: string) => msg.startsWith(QUESTION_TAG) || msg.startsWith(SHELL_RESULT_TAG);
@@ -42,7 +43,8 @@ export function taskMessage(m: WorkerManager, w: Worker, task: Task) {
   const head = [`[Task ${task.id}] ${task.title}`];
   if (task.kind === 'code' && repo) {
     head.push(`Repository: ${repo.name} (default branch ${repo.defaultBranch})`);
-    if (isLocalRepo(repo)) head.push(...localTaskLines(repo, task.branch!));
+    // A revert (T-0493) merges its own branch: the user merged the work it takes back.
+    if (isLocalRepo(repo)) head.push(...localTaskLines(repo, task.branch!).slice(0, task.revertOf ? -1 : undefined), ...(task.revertOf ? [localRevertMergeLine(repo, task.branch!)] : []));
     else head.push(`Branch: ${task.branch}. Start with \`git fetch origin\` then \`git switch -c ${task.branch} origin/${repo.defaultBranch}\`. If you are already on that branch, continue there.`);
     const review = selfReviewLine(loadSettings().selfReview, repo.defaultBranch, isLocalRepo(repo));
     if (review) head.push(review);

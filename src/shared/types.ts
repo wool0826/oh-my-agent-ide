@@ -264,6 +264,10 @@ export interface Task {
   rerunOf?: string | null;
   /** The finished code task this one follows up (T-0426, shared/followUp.ts): opened by the Worker's first new commit after it. */
   parentId?: string | null;
+  /** The merged task this one reverts (T-0493, shared/revert.ts). */
+  revertOf?: string | null;
+  /** The task made to revert this one, the latest when there were more. */
+  revertedBy?: string | null;
   /** It was judged for a lesson card once (shared/lessons.ts); never again. */
   lessonChecked?: boolean;
   /** The bot whose run created it (shared/bots.ts); its Bot Home lists it. */

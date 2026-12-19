@@ -34,6 +34,8 @@ import { HISTORY_TOOL, searchHistory } from '../history';
 import { HISTORY_MAX } from '../../shared/historySearch';
 import { memoryDirFor, searchClaudeMemory, userRulesSection } from '../claudeContext';
 import { registerRepo } from '../repos';
+import { revertFacts } from '../revert';
+import { revertPrompt, revertRefusal, revertTitle } from '../../shared/revert';
 import { paths } from '../paths';
 import { claudeHelperModel, loadSettings } from '../settings';
 import { attachmentBlock, registerAttachments } from '../attachments';
@@ -377,6 +379,33 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
     workers.unassigned(task, (e as Error).message);
     throw e;
   }
+}
+
+/**
+ * Revert a merged task (T-0493, shared/revert.ts): a tracked task that reverts its commit on a branch and merges like any
+ * task, linked to it both ways. `from` names who asked, for the Dispatcher's update (the button's route).
+ */
+export async function revertTask(id: string, reason: string, from: 'dispatcher' | 'user') {
+  const orig = store.task(String(id));
+  const repo = orig?.repo ? store.repo(orig.repo) ?? null : null;
+  const no = revertRefusal(orig, repo, store.data.tasks);
+  if (no) throw new Error(no);
+  const { commit, conflicts } = await revertFacts(orig!, repo!);
+  // Checked again: a second press or call may have made one meanwhile.
+  const again = revertRefusal(orig, repo, store.data.tasks);
+  if (again) throw new Error(again);
+  const { task, worker } = await createTask({
+    title: revertTitle(orig!), kind: 'code', repo: repo!.name,
+    prompt: revertPrompt({ task: orig!, repo: repo!, commit, conflicts, reason }),
+    topic: orig!.topic ?? undefined,
+    scope: { target: `the merged work of ${orig!.id}`, change: `revert ${commit ? commit.slice(0, 8) : 'its commit'}`, keep: 'work merged after it' },
+  }, (x) => { x.revertOf = orig!.id; orig!.revertedBy = x.id; });
+  store.changed();
+  if (from === 'user') {
+    store.handout(assignedEvent(task, worker, false), task.id);
+    store.pushUpdate(`The user asked to revert ${orig!.id} "${orig!.title}"${reason.trim() ? ` (${oneLine(reason, 200)})` : ''}: ${task.id} reverts it${worker ? ` on ${worker.id}` : ', queued'}.`);
+  }
+  return { task, worker, commit, conflicts };
 }
 
 /** Call off one attempt of a comparison whose other attempt could not start. Says what happened to it. */
@@ -878,6 +907,20 @@ export function boardTools(d: Dispatcher) {
         const q = forecastQuery(a.repo, { files, description: a.description, task });
         return ok(forecastText(q, forecastOverlaps(q, store.data.tasks), store.data.tasks));
       }),
+      tool('revert_task', 'Revert a merged task: a new tracked task whose Worker reverts the squash commit of that task on a branch, resolves conflicts where later commits changed the same lines (or stops and reports when it cannot cleanly), runs the tests and build, and merges it like any task (a PR squash-merged on GitHub; merged into the default branch in a local-only repository). Both tasks link to each other. Use it when the user asks to revert, undo or back out merged work, instead of writing a revert task by hand. Refused for a task that is not merged or is already reverted.', {
+        task_id: z.string().describe('The merged task to revert'),
+        reason: z.string().describe('Why, in the words of the user; it goes into the revert task and its PR'),
+      }, async (a) => {
+        try {
+          const { task, worker, commit, conflicts } = await revertTask(a.task_id, a.reason, 'dispatcher');
+          d.acted();
+          store.handout(assignedEvent(task, worker, false), task.id);
+          const trial = conflicts === null ? '' : conflicts.length ? ` A trial revert conflicts in ${conflicts.join(', ')}: its Worker resolves them or reports that it cannot.` : ' A trial revert is clean.';
+          return ok(`${task.id} reverts ${a.task_id}${commit ? ` (commit ${commit.slice(0, 8)})` : ''}${worker ? `, on ${worker.id}` : ', queued until a Worker can take it'}.${trial}`);
+        } catch (e) {
+          return fail(`Could not revert: ${(e as Error).message}`);
+        }
+      }),
       tool('compare_task', 'Give one code task to two new Workers on different models, so the user can compare the two attempts and pick one. Each attempt commits on its own branch without pushing or opening a PR; the user picks in the inbox, and only the picked one opens a PR. It uses twice the usage, so use it only when the user asks to compare approaches or models, or for a design question with more than one reasonable answer.', {
         title: z.string().describe('Short task name'),
         prompt: z.string().describe('Instructions, the same for both attempts: background, desired result, definition of done.'),
@@ -988,6 +1031,7 @@ export function systemPrompt(codex = false) {
     '19. You have no shell: to confirm a merge landed (a local-only repository too) or to see which branches are still open, use repo_status. Before handing out code work on a repository where other tasks run or wait, check predict_overlap with the files or a description of the work, and follow its suggestion: chain with after_task_id when they share files, otherwise run in parallel.',
     '20. The queue. When the user wants a waiting task sooner or later ("do T-0012 first", "this is urgent"), move it with reorder_queue; never cancel and create it again for its place. When the user names a time to start ("tomorrow at 9", "tonight at 23:00"), use schedule_task, for a new task or one waiting; it waits held until then, so, like hold, only on the user\'s word. When the user lays out steps that build on each other, create them in one create_chain call, not create_task with after_task_id one at a time.',
     '21. Telling and asking outside a task. notify_user is only for what the user must see and act on that no result card or decision card shows (reinstall something and restart it, a problem that stops work while they are away); never for progress, and once per thing. run_script asks to run one of the user\'s saved scripts by name (deploy, release): it only posts a card with the exact command, needs_user always, and runs on the user\'s approval alone; never try to run a deploy or release another way, and never write a command of your own for it. When one of your open cards no longer needs an answer (the work was done, the question is moot), take it back with withdraw_decision; when it is wrong or outdated, fix it with update_decision rather than posting a second card.',
+    '22. When the user asks to revert, undo or back out a merged task, use revert_task with their reason; do not write a revert task by hand with create_task.',
     '',
     'A message prefixed with "[Worker updates]" lists what happened to Workers since your last turn. With a message from the user, use what is relevant to the request; no need to report the rest. A line "The user worked with W-xx directly:" is work the user did with that Worker themselves: take it as context only, and do not report it, act on it or write to that Worker about it unless the user asks.',
     '"[Automatic turn]" means nobody wrote to you: Worker news started this turn. Judge it. If the user should know (an answer you asked for, a problem, a result that changes what happens next), tell them in one to three sentences what it means for them, not a copy of it; every finished task already shows a result card. Act where needed: answer the Worker, create the next task, or ask the user with request_decision. If there is nothing to say or do, reply with exactly NOOP and nothing else.',

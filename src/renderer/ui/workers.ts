@@ -42,6 +42,7 @@ import { markBtnHtml } from './marks';
 import { lineHash, userBookmarkText } from '../../shared/bookmarks';
 import { panesShown, renderPair } from './split';
 import { setTray } from './tray';
+import { revertReason, startRevert } from './revert';
 import { following } from '../../shared/trayRoom';
 import { workerTone } from '../../shared/taskTone';
 
@@ -768,9 +769,12 @@ export function renderConfirmDialog() {
 
 export async function confirmOk() {
   const ask = ui.confirmAsk;
+  // Read before the dialog goes.
+  const why = ask?.action === 'revert' ? revertReason() : '';
   ui.confirmAsk = null;
   renderConfirmDialog();
   if (!ask?.ok) return;
+  if (ask.action === 'revert') return startRevert(ask.id, why);
   if (ask.action === 'archive') return archiveWorker(ask.id, true);
   if (ask.action === 'ctx-clear') { await call('dispatcher:clear'); return; }
   // Ctrl/Cmd+W on a terminal tab that still runs (T-0313): its shell is stopped with it.
