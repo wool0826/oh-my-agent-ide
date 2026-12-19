@@ -164,7 +164,9 @@ export function readPress(data: string | undefined): Press {
 }
 
 /** An answer as the user would read it: the app's words for allow, allow for the task and deny, else as it is. */
-export function shownAnswer(say: Say, d: Pick<Decision, 'source'> & Partial<Pick<Decision, 'parts'>>, ans: string): string {
+export function shownAnswer(say: Say, d: Pick<Decision, 'source'> & Partial<Pick<Decision, 'parts' | 'deadline'>>, ans: string): string {
+  // Settled at its deadline (T-0513): marked so, not the user's own answer.
+  if (d.deadline?.hit) return `${shownAnswer(say, { ...d, deadline: null }, ans)} · ${say('dec.ddl.auto')}`;
   // A card with several questions sent one line per question: one line for all (T-0500).
   if (d.parts?.length && ans === partsAnswer(d.parts)) return partsShown(d.parts);
   if (ans === ALLOW) return say(d.source === 'plan' ? 'plan.approve' : d.source === 'bot' ? 'bot.approve' : 'allow');

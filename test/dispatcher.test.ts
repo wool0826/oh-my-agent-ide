@@ -8,6 +8,7 @@ import { workers } from '../src/main/agents/workers';
 import { bots } from '../src/main/bots';
 import { AgentSession } from '../src/main/agents/session';
 import { store } from '../src/main/store';
+import { checkDeadlines } from '../src/main/decisionDeadlines';
 import { loadSettings } from '../src/main/settings';
 import type { Task, Worker } from '../src/shared/types';
 import { outbox } from '../src/main/remote/bridge';
@@ -580,6 +581,22 @@ test('a card waits for the user unless the Dispatcher says needs_user false (T-0
   assert.equal(dispatcher.postDecision({ question: 'A?', options: ['X', 'Y'] }).userOnly, true);
   assert.equal(dispatcher.postDecision({ question: 'B?', options: ['X', 'Y'], needs_user: true }).userOnly, true);
   assert.equal(dispatcher.postDecision({ question: 'C?', options: ['X', 'Y'], needs_user: false }).userOnly, false);
+});
+
+test('a card with a deadline settles with its default when it passes, and the Dispatcher hears it (T-0513)', () => {
+  store.data.decisions = [];
+  store.data.pendingUpdates = [];
+  assert.throws(() => dispatcher.postDecision({ question: 'A?', options: ['X', 'Y'], recommended: 'X', deadline_minutes: 10 }), /needs_user false/);
+  assert.equal(store.data.decisions.length, 0, 'nothing posted');
+  const d = dispatcher.postDecision({ question: 'B?', options: ['X', 'Y'], recommended: 'X', needs_user: false, deadline_minutes: 10, default_option: 'Y' });
+  assert.equal(d.deadline?.option, 'Y');
+  checkDeadlines(Date.now());
+  assert.equal(d.status, 'pending');
+  checkDeadlines(Date.now() + 11 * 60_000);
+  assert.equal(d.status, 'answered');
+  assert.equal(d.answer, 'Y');
+  assert.equal(d.deadline?.hit, true);
+  assert.match(store.data.pendingUpdates.at(-1)!, /^\[Decision answer\] Question: B\?\nAnswer: Y \(auto: deadline/);
 });
 
 test('a reply to the message a card was posted with answers the card; the Dispatcher hears it with the reply, in one turn (T-0237)', async () => {
