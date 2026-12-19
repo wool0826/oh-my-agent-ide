@@ -1,5 +1,6 @@
 import { build, context } from 'esbuild';
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 
 const watch = process.argv.includes('--watch');
 fs.mkdirSync('dist/renderer', { recursive: true });
@@ -13,6 +14,14 @@ fs.copyFileSync('node_modules/lottie-web/build/player/lottie_light_canvas.min.js
 // The built-in mascot pack (T-0435), read by main/mascots.ts next to dist/main.mjs.
 fs.cpSync('assets/mascot', 'dist/mascot', { recursive: true });
 
+// The commit the app is built from, its subject and the build time, embedded in the main bundle (__OMA_BUILD__,
+// main/buildStatus.ts): `npm run build`, `dist:win` and the in-app build of main (T-0491) all come through here.
+const git = (args) => { try { return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; } };
+const commit = git(['rev-parse', 'HEAD']);
+const buildInfo = /^[0-9a-f]{40}$/.test(commit)
+  ? { commit, subject: git(['log', '-1', '--format=%s']), dirty: git(['status', '--porcelain', '--untracked-files=no']) !== '', builtAt: new Date().toISOString() }
+  : { commit: null, subject: null, dirty: false, builtAt: new Date().toISOString() };
+
 const common = { bundle: true, sourcemap: true, logLevel: 'info' };
 const configs = [
   {
@@ -23,6 +32,7 @@ const configs = [
     format: 'esm',
     target: 'node22',
     external: ['electron', '@anthropic-ai/claude-agent-sdk', '@modelcontextprotocol/sdk', 'zod', 'electron-updater'],
+    define: { __OMA_BUILD__: JSON.stringify(buildInfo) },
     banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
   },
   { ...common, entryPoints: ['src/preload/index.ts'], outfile: 'dist/preload.cjs', platform: 'node', format: 'cjs', external: ['electron'] },

@@ -18,6 +18,7 @@ import { voice, type MicAccess } from '../voice';
 import { fakeVoice } from '../voice/fake';
 import { runFromLaunch } from '../botCli';
 import { resources } from '../resources';
+import { captureAppScreen } from '../appScreen';
 import { waiveCi } from '../ciGate';
 import { fakeToday } from '../today';
 import { fakeApplied } from '../update';
@@ -37,6 +38,8 @@ export function registerE2eIpc(awake: { readonly held: boolean }) {
   // The resource monitor (T-0390): the next fake reading, and one real reading of this computer.
   handle('e2e:resNext', () => resources.fakeFill(true));
   handle('e2e:resReal', () => resources.read());
+  // capture_app_screen's answer, as the Dispatcher gets it.
+  handle('e2e:capture', () => captureAppScreen());
   handle('e2e:resMem', (input: MemInput) => resources.fakeMem(input));
   handle('e2e:window', (op: Parameters<typeof e2eWindow>[0]) => e2eWindow(op ?? {}));
   // The next `times` calls of a channel fail, so a flow sees what the window does with an error (T-0323).

@@ -58,6 +58,7 @@ import { copyStatus, toggleStatus } from './ui/status';
 import { drawVoicePane, voiceAction, voiceTermKey } from './ui/voiceSettings';
 import { bindThemeEdit } from './ui/themeEdit';
 import { bindMascot, syncMascot } from './ui/mascot';
+import { exposeSnapshot } from './ui/snapshot';
 import { mascotAction, openMascotPicker } from './ui/mascotSettings';
 import { applyFont, applyTheme, closeSettings, closeSettingsAsk, drawUpdate, filterPanes, glideAll, glideSoon, hostOnly, loadModels, markQuiet, openModelPicker, openSettings, openThemeList, openWorkspacePicker, patchAccCards, pickSeg, previewFont, readSettingsForm, saveSettingsNow, saveSoon, showPane, syncAccRows, syncSlider, syncSoundRows, themeModeChanged } from './ui/settings';
 import { drawTelegram, telegramAction, telegramChange } from './ui/telegram';
@@ -2264,6 +2265,7 @@ export function init() {
     else if (ui.settingsShown && cardsChanged && !langChanged && !patchAccCards()) whenPopClosed(() => { if (ui.settingsShown) openSettings(); });
   };
   ide.onState(gotState);
+  exposeSnapshot();
   bindMascot();
   bindSide();
   bindTerm();

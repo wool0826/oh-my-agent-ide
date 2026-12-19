@@ -9,6 +9,8 @@ import { tellRemote } from './remote/bridge';
 
 let win: BrowserWindow | null = null;
 export function setWindow(w: BrowserWindow) { win = w; if (last.n) setBadge(last.n, last.png); }
+/** The app's main window (capture_app_screen). */
+export const mainWindow = () => (win && !win.isDestroyed() ? win : null);
 
 /** Notifications with buttons or a click are kept from garbage collection until they close, or those do nothing. */
 const live = new Set<Notification>();

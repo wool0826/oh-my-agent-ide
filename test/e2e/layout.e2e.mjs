@@ -1,6 +1,7 @@
 // End-to-end flows: The sidebar, memos and redraws: what stays in place, keeps its text and fits the width.
 // Each flow starts the built app on its own empty profile with fake agents and a stand-in for gh. Run with `npm run e2e`.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { flow } from './harness.mjs';
 
 flow('the rail stays put while the panel beside it scrolls, and a redraw keeps the panel scrolled', {}, async (app) => {
@@ -641,4 +642,22 @@ flow('a sidebar heading\'s buttons stay whole at the top of the scroll area, and
   assert.deepEqual(m.cut, [], 'heading buttons above the scroll area\'s edge');
   assert.equal(m.head, 10, 'the first heading where it was');
   assert.ok(Math.abs(m.above - m.below) <= 0.5, `the chip's figures in its middle: ${m.above} above, ${m.below} below`);
+});
+
+flow('capture_app_screen: a picture of the window and what it shows, changing nothing (T-0511)', {}, async (app) => {
+  await app.size(1100, 700);
+  await app.evaluate("localStorage.setItem('oma.insW', '333'); localStorage.setItem('oma.quick.recent', '[\"typed\"]'); return 1;");
+  await app.evaluate("await window.ide.call('e2e:window', { show: true }); return 1;");
+  const text = await app.evaluate("return await window.ide.call('e2e:capture');");
+  const [head, ...json] = text.split('\n');
+  const state = JSON.parse(json.join('\n'));
+  assert.equal(state.ui.view, 'chat');
+  assert.equal(state.ui.theme, 'dark');
+  assert.equal(state.ui.page.w, 1100);
+  assert.equal(state.ui.stored['oma.insW'], 333);
+  assert.ok(!text.includes('typed'), 'only layout keys are reported');
+  for (const id of ['sidebar', 'side-rail', 'content:chat', 'chat-ins']) assert.ok(state.ui.regions.some((r) => r.id === id && r.w > 0), `${id} is measured`);
+  const file = /^Picture: (.+\.png) \(/.exec(head)?.[1];
+  assert.ok(file && fs.statSync(file).size > 1000, `a PNG was saved: ${head}`);
+  assert.equal(await app.evaluate("return document.querySelector('#views button[aria-selected=\"true\"]')?.dataset.v;"), 'chat');
 });
