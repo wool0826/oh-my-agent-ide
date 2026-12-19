@@ -66,3 +66,23 @@ test('summaryEdit: a topic with no summary yet gets one, undone to none; an unkn
   assert.deepEqual(u.notes, {});
   assert.match((editNote(d, {}, 'Mascot', 'x', at(13)) as { error: string }).error, /No topic "Mascot".*Viewer/);
 });
+
+test('summaryEdit: an edited Today summary is written again once its tasks change; badly formed edits are dropped when read', () => {
+  const tasks = [task({})];
+  const d = dayDigest(tasks, dayKey(now), now);
+  const t = d.topics[0];
+  const e = ok(editNote(d, {}, 'Viewer', 'Merged.', at(13)));
+  // T-1 got a new result: another signature, so the pass writes it again.
+  const changed = dayDigest([task({ summary: 'Merged as abc123' })], dayKey(now), now).topics[0];
+  assert.equal(applyNotes(e.notes, [changed], { topics: [{ key: t.key, text: 'New.' }] }, at(14))[t.key].text, 'New.');
+  const read = cleanNotes({ [d.day]: { [t.key]: { sig: 's', text: 'x', at: at(13), edits: [{ was: 'a', at: at(12) }, { was: 1, at: at(12) }, 'no'] } } }, now)[d.day][t.key];
+  assert.deepEqual(read.edits, [{ was: 'a', at: at(12) }]);
+  assert.equal(cleanNotes({ [d.day]: { [t.key]: { sig: 's', text: 'x', at: at(13), edits: [] } } }, now)[d.day][t.key].edits, undefined);
+});
+
+test('summaryEdit: a labelled topic wins over a task titled the same; a task with none is found by its id in any case', () => {
+  const d = dayDigest([task({ id: 'T-7', title: 'Viewer', topic: null }), task({ id: 'T-8', title: 'Other' })], dayKey(now), now);
+  assert.equal(ok(editNote(d, {}, 'viewer', 'x', at(13))).name, 'Viewer');
+  assert.ok(Object.keys(ok(editNote(d, {}, 'viewer', 'x', at(13))).notes)[0].startsWith('t:'));
+  assert.deepEqual(Object.keys(ok(editNote(d, {}, 't-7', 'x', at(13))).notes), ['x:T-7']);
+});

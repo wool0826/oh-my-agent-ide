@@ -44,7 +44,10 @@ export type NoteChange = { notes: DayNotes; was: string | null; now: string | nu
  */
 export function editNote(d: Digest, notes: DayNotes | undefined, topic: string, text: string | null, at: string): NoteChange | { error: string } {
   const want = topicKey(topic);
-  const t = d.topics.find((x) => topicKey(x.name) === want || x.key === topic.trim() || x.key === `x:${topic.trim()}`);
+  // A labelled topic first, then a task with none by its title, then by its id.
+  const t = d.topics.find((x) => x.labelled && topicKey(x.name) === want)
+    ?? d.topics.find((x) => topicKey(x.name) === want)
+    ?? d.topics.find((x) => x.key.toLowerCase() === `x:${want}`);
   if (!t) return { error: `No topic "${topic}" on ${d.day}${d.topics.length ? `; its topics: ${d.topics.map((x) => x.name).join(', ')}` : ''}.` };
   const cur = noteFor(t, notes);
   const next: DayNotes = { ...notes };

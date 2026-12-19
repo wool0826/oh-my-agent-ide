@@ -5,7 +5,8 @@
      next result would replace the edit.
    - A task's change line in Today (its area and "what") is not edited on its own. It is written from the result
      summary, so a corrected summary has its topic and its change written again by the next Today pass.
-   - A topic is named by its name, in any case. A task with no topic can be named by its title or its id. The day is
+   - A topic is named by its name, in any case. A task with no topic can be named by its title or its id. When a topic's name and such a title are the same, the
+     topic wins. The day is
      today by default and must be one that Today keeps (the last 60 days). A topic with no summary yet gets one.
    - The text is one line of at most 400 characters, the length of a Today summary.
    - Only the text changes. `updatedAt` stays as it was, so the day the task counts for in Today and in usage_report

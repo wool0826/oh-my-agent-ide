@@ -2,7 +2,7 @@
 // Worker, model or account, with the costliest tasks and the budgets passed (T-0495, shared/budget.ts). Read only.
 // A task keeps one running total (shared/spend.ts), not one a day, so a task counts with its whole spend in each
 // period it ran in; today's exact figure is the day meter (spendDay).
-import { isOver, taskBudget, type DaySpend } from './budget';
+import { clampBudget, isOver, taskBudget, type DaySpend } from './budget';
 import { addSpend, formatTokens, formatUsd, hasSpend, spendUnsure, type Spend } from './spend';
 import { dayBound } from './taskBoard';
 import { dayKey, topicOf } from './today';
@@ -110,7 +110,7 @@ export function usageReport(tasks: readonly Task[], q: UsageQuery, env: UsageEnv
   const today = dayKey(env.now);
   const day = env.spendDay?.day === today ? env.spendDay : null;
   const todayIn = dayBound(today, false) <= r.to && dayBound(today, true) >= r.from;
-  const dayBudget = env.dayBudgetUsd > 0 ? env.dayBudgetUsd : 0;
+  const dayBudget = clampBudget(env.dayBudgetUsd);
   if (todayIn) out.push(`Counted today, turn by turn: ${formatUsd(day?.costUsd ?? 0)}${dayBudget ? ` of the ${formatUsd(dayBudget)} daily budget` : ''}.`);
 
   if (xs.length) {

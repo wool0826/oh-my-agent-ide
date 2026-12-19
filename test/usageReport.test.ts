@@ -75,3 +75,9 @@ test('usageReport: an empty period, no budgets, and the Dispatcher\'s month kept
   assert.match(r, /Dispatcher, not in the totals \(by month\): 2026-12 \$4\.00\.$/);
   assert.doesNotMatch(r, /By repo|Top/);
 });
+
+test('usageReport: on a Sunday the week starts the Monday before, also in the month before', () => {
+  const sunday = new Date(2026, 10, 1, 12);
+  const from = new Date(usageRange({ period: 'week' }, sunday).from);
+  assert.deepEqual([from.getMonth(), from.getDate(), from.getHours()], [9, 26, 0]);
+});

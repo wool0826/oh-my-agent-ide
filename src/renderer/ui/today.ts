@@ -164,7 +164,9 @@ function want(day: string, d: Digest) {
     if (reading.has(day)) return;
     reading.add(day);
     // A failure leaves the results standing in, with no toast: the view works without its summaries.
-    void tryCall<DayNotes>('today:notes', day).then((r) => { notes.set(day, r.ok ? r.v ?? {} : {}); }).finally(() => { reading.delete(day); renderToday(); });
+    // A read that began before the Dispatcher's edit is dropped: the next draw reads again.
+    const was = edited;
+    void tryCall<DayNotes>('today:notes', day).then((r) => { if (was === edited) notes.set(day, r.ok ? r.v ?? {} : {}); }).finally(() => { reading.delete(day); renderToday(); });
     return;
   }
   if (busy) return;
