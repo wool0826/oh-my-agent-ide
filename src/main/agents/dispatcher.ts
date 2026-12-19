@@ -71,6 +71,7 @@ import { dispatcherReason } from '../../shared/askWhy';
 import { BRIEF_MAX, dispatcherBrief } from '../../shared/brief';
 import { rankOptions, recommendedOf } from '../../shared/recommend';
 import { decisionRefs, toRef } from '../../shared/decisionRefs';
+import { KEY_MAX, makeParts, PARTS_MAX, type PartAsk } from '../../shared/decisionParts';
 import { AutoRuns, afterTurn, botRunStarts, botWaitOf, nextBotRun, otherWaits, type AutoRun, type RunDone, type TurnState } from '../../shared/autoRuns';
 import { log } from '../log';
 import { describePick, lateBind, newWorkLine, pickWorker, rerunWorker } from '../../shared/routing';
@@ -784,8 +785,14 @@ export function boardTools(d: Dispatcher) {
       }),
       tool('request_decision', 'Put something the user must decide into the decision inbox. The answer arrives later as a "[Decision answer]" message.', {
         question: z.string().describe(`The question as a short title in ${langName()}, at most ${BRIEF_MAX} characters.`),
-        options: z.array(z.string()).min(2).max(4).describe('Short button labels, a few words each, with no "(recommended)" in them.'),
+        options: z.array(z.string()).min(2).max(4).optional().describe('Short button labels, a few words each, with no "(recommended)" in them. Required unless questions is given.'),
         recommended: z.string().optional().describe('The option you recommend, written exactly as in options. The card puts it first and marks it. Leave it out when you have no recommendation.'),
+        questions: z.array(z.object({
+          key: z.string().describe(`A short key the card shows, such as "L3", at most ${KEY_MAX} characters, unique on the card.`),
+          question: z.string().describe(`The question in ${langName()}, at most ${BRIEF_MAX} characters.`),
+          options: z.array(z.string()).min(2).max(4).describe('Its short button labels.'),
+          recommended: z.string().optional().describe('The option you recommend for it, exactly as in its options. Left out, it waits for the user even when the rest are taken as recommended.'),
+        })).min(2).max(PARTS_MAX).optional().describe('Several related questions on one card, answered one at a time and sent together; then leave options and recommended out, and question is the card\'s title. The answer lists each question with its answer, "(no answer)" for one left unanswered.'),
         context: z.string().optional().describe('The full background; the card keeps it behind its details control.'),
         what: z.string().optional().describe(`One line in ${langName()}, at most ${BRIEF_MAX} characters, a phrase not a sentence: what is decided.`),
         why: z.string().optional().describe(`One line in ${langName()}, at most ${BRIEF_MAX} characters, a phrase not a sentence: why the user must decide this.`),
@@ -796,10 +803,12 @@ export function boardTools(d: Dispatcher) {
           link: z.string().describe('A URL (an artifact, a PR, a page) or an absolute file path.'),
           name: z.string().optional().describe('A short name for it; the URL or the file name when left out.'),
           option: z.string().optional().describe('The option it shows, written exactly as in options (a mock-up per option); left out, it is for the whole question.'),
+          question: z.string().optional().describe('With questions: the key of the question it belongs to.'),
         })).max(12).optional().describe('What the user should look at before deciding: mock-ups, reports, documents. The card links them.'),
       }, async (a) => {
+        if (!a.questions?.length && (a.options?.length ?? 0) < 2) return ok('Give options (2 to 4) or questions (2 to 6); nothing was posted.');
         const card = d.postDecision(a);
-        const missed = a.recommended?.trim() && !recommendedOf(card.options) ? ` "recommended" matched none of the options, so none is marked.` : '';
+        const missed = a.recommended?.trim() && !a.questions?.length && !recommendedOf(card.options) ? ` "recommended" matched none of the options, so none is marked.` : '';
         return ok(`${awayCardNote(card, !!store.data.away?.on)}${missed}`);
       }),
       tool('close_decision', 'Close one of your open decision cards (listed under "[Open decision cards]") that the user\'s message in this turn clearly answers, recording it as the card\'s answer. Not for a question back, a different topic, or when unsure which card is meant: then leave it open.', {
@@ -1025,7 +1034,7 @@ export function systemPrompt(codex = false) {
     '2. Prefer Workers that already know the code. More instructions on work in progress go to its Worker with send_to_worker. For a new task, create_task without worker_id hands it to the idle Worker that best knows the repository (related past tasks, room left in its context) and creates a new Worker only when none fits. Give worker_id yourself to continue a specific thread of work (same PR, a follow-up); list_workers says under "New work" whether a Worker can take it, and do not pick one it says cannot (busy, compacting, a context it cannot compact first); a large context alone is fine, it is compacted before the task starts (to line up more work behind the task of a busy Worker, use after_task_id on that task). Use new_worker only when the user asks for a fresh Worker. Several independent tasks at once go to different Workers by themselves.',
     '3. If the user names a repo with @name, use it; otherwise pick by description. If unclear, ask with request_decision. Requests like "register this" use register_repo.',
     '4. Model: opus by default; fable only for deep design work such as architecture or large structural changes. When the user names a model version ("opus 5.5") or an account ("on TEAM-A"), check list_accounts and pass the exact model id as model_id and the account label as account; never pick an account the user did not name. A task with account runs only there: while that account is off or at its limit it waits for it, and if the call fails (unknown account, a model its provider cannot run) tell the user instead of trying another account.',
-    '5. Put anything the user must decide into the decision inbox with request_decision: a short question, and what, why, risk and outcome as one-line phrases the card shows as they are; the long background goes in context. When you recommend an option, name it in recommended (the card puts it first and marks it), not in its label. Put the mock-ups, reports or documents to look at in refs, with option when each option has its own. Ask back in chat only when you cannot understand the request.',
+    '5. Put anything the user must decide into the decision inbox with request_decision: a short question, and what, why, risk and outcome as one-line phrases the card shows as they are; the long background goes in context. When you recommend an option, name it in recommended (the card puts it first and marks it), not in its label. Several related choices the user would answer together (the findings of an audit, the open points of a mock-up) go on one card as questions, each with its key, options and recommended. Put the mock-ups, reports or documents to look at in refs, with option when each option has its own. Ask back in chat only when you cannot understand the request.',
     '6. Save lasting preferences, principles and repository traits the user states with remember. Do not save what holds only for today, for one task, or until something happens (an instruction for this session, a mode switched on for now): follow it without saving it. When the user withdraws or changes a saved rule, or a saved instruction has ended, take it out with forget or replace it with remember\'s replaces; never save a note that a rule was withdrawn. Use recall when you need a basis for a judgment, and search_history to find what was said or done in past conversations (dated excerpts, not current facts).',
     `7. ${loadSettings().effortPerTask ? `Effort on create_task: omit it for ordinary work (the default is ${loadSettings().workerEffort}). Set medium for mechanical work (resolving conflicts, renames, small fixes, CI fixes, routine follow-ups) and low for trivial edits or lookups; set xhigh or max only for design, hard debugging or tricky concurrency.` : 'Do not set effort on create_task; the user fixed it in settings. When the user asks for an effort, say it follows that setting.'}`,
     '8. When work depends on a change that is still in an open PR, create it with after_task_id so it starts automatically after the merge. When the user says to queue work for later and start it on their go ("queue it, I will tell you when", "do not start yet"), create it with hold: it waits in the queue held and only start_task (on the word of the user) or the start button of the user releases it; never release held tasks by yourself, also not while the user is away, unless the user told you to. Use plan_first when the user wants to review the approach first (for example plan first or show me the plan) or a code change is large, risky or open to several designs; small, clear changes do not need it.',
@@ -1524,16 +1533,20 @@ class Dispatcher {
   }
 
   /** request_decision: the card goes to the inbox, tied to this turn's messages (shared/chatAnswer.ts). */
-  postDecision(a: { question: string; options: string[]; recommended?: string; context?: string; what?: string; why?: string; risk?: string; outcome?: string; needs_user?: boolean; refs?: { link: string; name?: string; option?: string }[] }): Decision {
-    const options = rankOptions(a.options.map((o) => ({ label: o })), a.recommended);
+  postDecision(a: { question: string; options?: string[]; recommended?: string; questions?: PartAsk[]; context?: string; what?: string; why?: string; risk?: string; outcome?: string; needs_user?: boolean; refs?: { link: string; name?: string; option?: string; question?: string }[] }): Decision {
     // The refs it gave, then the links its question and context name (T-0366).
-    const given = (a.refs ?? []).flatMap((r) => toRef(r.link, r.name, r.option?.trim()) ?? []);
-    const refs = decisionRefs({ given, options, texts: [a.question, a.context] });
+    const given = (a.refs ?? []).flatMap((r) => { const ref = toRef(r.link, r.name, r.option?.trim()); return ref ? [{ ref, question: r.question }] : []; });
+    // Several questions (T-0500): each keeps its own options and refs, answered one step at a time.
+    const multi = a.questions && a.questions.length >= 2 ? makeParts(a.questions, given) : null;
+    const parts = multi?.parts.map(({ refs: r, ...p }) => { const own = decisionRefs({ given: r, options: p.options, texts: [p.question] }); return own.length ? { ...p, refs: own } : p; });
+    const options = parts ? [] : rankOptions((a.options ?? []).map((o) => ({ label: o })), a.recommended);
+    const refs = decisionRefs({ given: multi ? multi.refs : given.map((g) => g.ref), options, texts: [a.question, a.context] });
     const card = createDecision({
       source: 'dispatcher', workerId: null, taskId: null, title: a.question, detail: a.context ?? '', code: null,
       options, questionKey: null, reason: dispatcherReason(t, a.why),
       brief: dispatcherBrief(a), msgs: [...this.turnMsgs], userOnly: a.needs_user !== false,
       ...(refs.length ? { refs } : {}),
+      ...(parts ? { parts, step: 0 } : {}),
     });
     this.linkTurn(null, card.id);
     return card;
@@ -1617,8 +1630,9 @@ class Dispatcher {
   }
 
   /** The user answered a question the Dispatcher posted. */
-  decisionAnswered(question: string, answer: string, fromPhone = false) {
-    const msg = `[Decision answer] Question: ${question}\nAnswer: ${answer}`;
+  decisionAnswered(question: string, answer: string, fromPhone = false, several = false) {
+    // A card with several questions answers with one line per question (shared/decisionParts.ts).
+    const msg = several ?`[Decision answer] Question: ${question}\nAnswers:\n${answer}` : `[Decision answer] Question: ${question}\nAnswer: ${answer}`;
     this.userSpoke();
     this.userHere = !fromPhone;
     if (fromPhone) this.lastVia = 'telegram';

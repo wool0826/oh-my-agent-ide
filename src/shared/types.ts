@@ -378,6 +378,12 @@ export interface DecisionOption { label: string; description?: string; recommend
  */
 export interface DecisionRef { url?: string; path?: string; name?: string; option?: string }
 
+/**
+ * One question of a card that asks several (T-0500, shared/decisionParts.ts): its short key ("L3"), its text, its
+ * options (the recommended one first), its refs and the user's pick so far (null until picked).
+ */
+export interface DecisionPart { key: string; question: string; options: DecisionOption[]; answer: string | null; refs?: DecisionRef[] }
+
 export interface Decision {
   id: string;
   source: 'permission' | 'question' | 'dispatcher' | 'plan' | 'bot';
@@ -423,6 +429,10 @@ export interface Decision {
   refs?: DecisionRef[] | null;
   /** dispatcher: the saved script run_script asks to run (T-0486); it runs on the run answer only, as shown here. */
   script?: Pick<ShellScript, 'id' | 'name' | 'repo' | 'cmd'> | null;
+  /** dispatcher: the questions of a card that asks several, answered one at a time (T-0500); `options` is then empty. */
+  parts?: DecisionPart[];
+  /** parts: the step the card shows, 0…parts.length - 1 a question, parts.length the summary before sending. */
+  step?: number;
 }
 
 /** A bot package proposed for approval (T-0315, shared/botBuild.ts): what it would make or change, side by side. */

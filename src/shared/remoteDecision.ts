@@ -3,6 +3,8 @@
 import type { Say } from './askWhy';
 import type { RemoteLevel } from './remoteNotice';
 import { clip } from './tgMessage';
+import { onSummary, partsAnswer, partsShown, stepOf } from './decisionParts';
+import { recommendedOf } from './recommend';
 import { ALLOW, ALLOW_TASK, DENY, type Decision, type DecisionOption } from './types';
 
 /** One inline button: its label and what Telegram sends back when it is pressed (1 to 64 bytes), or a link it opens. */
@@ -78,12 +80,37 @@ export function decisionButtons(id: string, choices: Choice[]): TgButton[][] {
   return oneRow ? [buttons] : buttons.map((b) => [b]);
 }
 
+/** What a step button of a card with parts does (T-0500): pick option n of question q, or move, take the recommendations, send. */
+export type StepPress = { act: 'pick'; q: number; n: number } | { act: 'back' | 'next' | 'rec' | 'send' };
+const STEP_CODE = { back: 'b', next: 'n', rec: 'r', send: 's' } as const;
+
+/**
+ * A card with parts on the phone (T-0500): the one message is redrawn per step. A question step has its options
+ * (`q:<id>:<q>:<n>`, the recommended starred, the picked one ticked), then back, skip and "the rest as recommended";
+ * the summary has back and send. Every press is read against the card as it is kept, so an old message still works.
+ */
+export function stepButtons(say: Say, id: string, d: Pick<Decision, 'parts' | 'step'>): TgButton[][] {
+  const parts = d.parts ?? [];
+  if (!parts.length || !/^[\w-]{1,48}$/.test(id) || new TextEncoder().encode(`q:${id}:9:9`).length > CALLBACK_MAX) return [];
+  const at = stepOf(d);
+  const nav = (k: keyof typeof STEP_CODE, text: string): TgButton => ({ text, data: `q:${id}:${STEP_CODE[k]}` });
+  const back = at > 0 ? [nav('back', `◀ ${say('tg.b.back')}`)] : [];
+  if (onSummary(d)) return [[...back, nav('send', `📤 ${say('tg.b.send')}`)]];
+  const p = parts[at];
+  const opts = p.options.slice(0, PHONE_CHOICES).map((o, n) => ({ text: `${o.label === p.answer ? '✅ ' : o.recommended ? '⭐ ' : ''}${clip(o.label, BUTTON_LABEL_MAX)}`, data: `q:${id}:${at}:${n}` }));
+  const oneRow = opts.length <= ROW_MAX && p.options.every((o) => o.label.length <= ROW_LABEL);
+  const rec = parts.some((x) => !x.answer && recommendedOf(x.options)) ? [nav('rec', `⭐ ${say('tg.b.recRest')}`)] : [];
+  return [...(oneRow ? [opts] : opts.map((b) => [b])), [...back, nav('next', `▶ ${say('tg.b.next')}`), ...rec]];
+}
+
 /** A command a button runs as its slash command would; `refresh` redraws the /status card it is on. */
 export type PressCommand = 'status' | 'inbox' | 'help' | 'stop' | 'refresh';
 const COMMANDS: readonly PressCommand[] = ['status', 'inbox', 'help', 'stop', 'refresh'];
 
 export type Press =
   | { kind: 'decision'; id: string; n: number }
+  /** A step of a card with parts (stepButtons). */
+  | { kind: 'step'; id: string; press: StepPress }
   | { kind: 'held'; run: boolean }
   /** Show the window on the computer, at a task's result when `ref` is a task. */
   | { kind: 'open'; ref: string | null }
@@ -120,6 +147,11 @@ export function readPress(data: string | undefined): Press {
   const d = data ?? '';
   const m = /^d:([\w-]{1,48}):(\d{1,2})$/.exec(d);
   if (m) return { kind: 'decision', id: m[1], n: Number(m[2]) };
+  const q = /^q:([\w-]{1,48}):(?:(\d):(\d)|([bnrs]))$/.exec(d);
+  if (q) {
+    const act = (Object.keys(STEP_CODE) as (keyof typeof STEP_CODE)[]).find((k) => STEP_CODE[k] === q[4]);
+    return { kind: 'step', id: q[1], press: act ? { act } : { act: 'pick', q: Number(q[2]), n: Number(q[3]) } };
+  }
   const k = d.slice(0, 2);
   const v = d.slice(2);
   if (k === 'o:') return v === '-' ? { kind: 'open', ref: null } : REF.test(v) ? { kind: 'open', ref: v } : null;
@@ -132,7 +164,9 @@ export function readPress(data: string | undefined): Press {
 }
 
 /** An answer as the user would read it: the app's words for allow, allow for the task and deny, else as it is. */
-export function shownAnswer(say: Say, d: Pick<Decision, 'source'>, ans: string): string {
+export function shownAnswer(say: Say, d: Pick<Decision, 'source'> & Partial<Pick<Decision, 'parts'>>, ans: string): string {
+  // A card with several questions sent one line per question: one line for all (T-0500).
+  if (d.parts?.length && ans === partsAnswer(d.parts)) return partsShown(d.parts);
   if (ans === ALLOW) return say(d.source === 'plan' ? 'plan.approve' : d.source === 'bot' ? 'bot.approve' : 'allow');
   if (ans === ALLOW_TASK) return say('allowTask');
   if (ans === DENY) return say('deny');

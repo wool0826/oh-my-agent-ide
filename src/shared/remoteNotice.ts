@@ -2,7 +2,8 @@
 // errors; how much of each is sent; and the queue that holds them until they go. Pure: the bridge in
 // src/main/remote/bridge.ts sends what this decides.
 import type { Say } from './askWhy';
-import type { Decision, DecisionBrief, DecisionOption } from './types';
+import type { Decision, DecisionBrief, DecisionOption, DecisionPart } from './types';
+import { stepOf } from './decisionParts';
 import { BUTTON_LABEL_MAX, navButton, type Choice, type TgButton } from './remoteDecision';
 import { TG_TEXT_MAX, card, clip, esc, linkParts, prLabel, replyHtml, taskTag } from './tgMessage';
 import { refImages, type AttachFile } from './tgAttach';
@@ -34,7 +35,7 @@ export type RemoteNews =
    * `choices`: what its buttons answer (remoteDecision.ts); `plan`: a plan's text, sent only with its buttons;
    * `brief`: the card's one-line fields; `links`: the pages its refs name.
    */
-  | { type: 'decision'; id: string; source: Decision['source']; who: string | null; title: string; detail: string; options: DecisionOption[]; choices?: Choice[]; plan?: string; task?: string | null; repo?: string | null; brief?: DecisionBrief | null; links?: string[]; script?: boolean; files?: string[] }
+  | { type: 'decision'; id: string; source: Decision['source']; who: string | null; title: string; detail: string; options: DecisionOption[]; choices?: Choice[]; plan?: string; task?: string | null; repo?: string | null; brief?: DecisionBrief | null; links?: string[]; script?: boolean; files?: string[]; parts?: DecisionPart[]; step?: number }
   | { type: 'result'; task: string; who: string; title: string; summary: string; ok: boolean; label?: string; step?: ResultStep; code?: boolean; prUrl?: string | null; links?: string[]; repo?: string | null; files?: string[] }
   | { type: 'pr'; task: string; title: string; merged: boolean; prUrl: string | null }
   | { type: 'error'; text: string; who?: string | null }
@@ -143,7 +144,7 @@ export function newsMessage(say: Say, n: RemoteNews, level: RemoteLevel, answers
       // The pages to read before deciding (an artifact, a PR), named after their own address as a result's are.
       const links = full && n.source !== 'plan' ? linkParts(say, n.links ?? []) : { buttons: [], rows: [] };
       return {
-        text: card({ icon: n.source === 'plan' ? '📝' : '🟡', title: decisionTitle(say, n), meta, quote: full ? decisionQuote(say, n, answers) : null, fold: n.source === 'plan', rows: links.rows }),
+        text: card({ icon: n.source === 'plan' ? '📝' : '🟡', title: decisionTitle(say, n), meta, quote: full ? decisionQuote(say, n, answers) : null, fold: n.source === 'plan', rows: [...partRows(say, n), ...links.rows] }),
         buttons: [...answers, ...links.buttons, nav],
         quiet: false,
       };
@@ -220,6 +221,19 @@ type DecisionNews = Extract<RemoteNews, { type: 'decision' }>;
 
 function decisionTitle(say: Say, n: DecisionNews): string {
   return n.source === 'plan' ? say('tg.k.plan', { title: line(n.title) }) : line(n.title);
+}
+
+/**
+ * A card with several questions on the phone (T-0500), at every level since its buttons are only the step's: each
+ * question with its answer so far and the one asked now in bold, or on the summary step every answer.
+ */
+function partRows(say: Say, n: DecisionNews): string[] {
+  const parts = n.parts ?? [];
+  if (!parts.length) return [];
+  const at = stepOf(n);
+  const q = (p: DecisionPart) => `${esc(p.key)} ${esc(line(p.question, 120))}`;
+  if (at === parts.length) return ['', `📋 <b>${esc(say('tg.d.summary'))}</b>`, ...parts.map((p) => `${p.answer ? '✅' : '▫️'} ${q(p)}: <b>${esc(p.answer ?? '—')}</b>`)];
+  return ['', ...parts.map((p, i) => (i === at ? `👉 <b>${q(p)}</b>` : `${p.answer ? '✅' : '▫️'} ${q(p)}${p.answer ? `: ${esc(p.answer)}` : ''}`))];
 }
 
 /**
@@ -378,7 +392,7 @@ export class SendQueue {
  * A decision as news: its options with their descriptions and the recommended mark, its one-line fields, and the
  * pages its refs name (T-0461). A file on the computer is not linked: the phone cannot open it.
  */
-export function decisionNews(d: Pick<Decision, 'id' | 'source' | 'workerId' | 'title' | 'detail' | 'options' | 'code'> & Partial<Pick<Decision, 'brief' | 'refs' | 'script'>> & { taskId?: string | null }, choices: Choice[] = [], repo: string | null = null): RemoteNews {
+export function decisionNews(d: Pick<Decision, 'id' | 'source' | 'workerId' | 'title' | 'detail' | 'options' | 'code'> & Partial<Pick<Decision, 'brief' | 'refs' | 'script' | 'parts' | 'step'>> & { taskId?: string | null }, choices: Choice[] = [], repo: string | null = null): RemoteNews {
   const links = [...new Set((d.refs ?? []).map((r) => r.url).filter((u): u is string => !!u))];
   // Its images on this computer go after the card as photos (T-0492).
   const files = refImages(d.refs);
@@ -390,5 +404,6 @@ export function decisionNews(d: Pick<Decision, 'id' | 'source' | 'workerId' | 't
     choices, plan: d.source === 'plan' ? d.code ?? undefined : undefined, task: d.taskId ?? null, repo,
     ...(d.brief ? { brief: d.brief } : {}), ...(links.length ? { links } : {}), ...(d.script ? { script: true } : {}),
     ...(files.length ? { files } : {}),
+    ...(d.parts?.length ? { parts: d.parts, step: d.step ?? 0 } : {}),
   };
 }

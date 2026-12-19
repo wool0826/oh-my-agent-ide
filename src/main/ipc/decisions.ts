@@ -1,7 +1,8 @@
 import { handle } from './handle';
 import { store } from '../store';
 import { remember, revisePreference } from '../memory';
-import { answer as answerDecision, onChatAnswer } from '../decisions';
+import { answer as answerDecision, onChatAnswer, stepDecision } from '../decisions';
+import { partsAnswer, type StepAct } from '../../shared/decisionParts';
 import { dispatcher } from '../agents/dispatcher';
 import { workers } from '../agents/workers';
 import { dismissSuggestion, saveSuggestion, suggestFromCorrection, suggestFromDecision } from '../agents/memorySuggest';
@@ -27,7 +28,7 @@ export function userAnswer(id: string, ans: string, via?: 'telegram', inChat = f
   // run_script (T-0486): the run answer runs the script as shown; its [Shell run] result is the Dispatcher's next turn.
   const run = d.script ? answerScriptCard(d, ans) : null;
   const heard = run === 'changed' ? `${ans} (it did not run: the saved script was changed or removed after the card was posted; call run_script again to ask with the command as it is now)` : ans;
-  if (d.source === 'dispatcher' && !inChat && run !== 'run') dispatcher.decisionAnswered(d.title, heard, via === 'telegram');
+  if (d.source === 'dispatcher' && !inChat && run !== 'run') dispatcher.decisionAnswered(d.title, heard, via === 'telegram', !!d.parts?.length && ans === partsAnswer(d.parts));
   // Permissions, plans approved as they were and other bare yes-or-no answers stay out of memory (decisionMemory.ts).
   if (worthRemembering(d)) remember('decision', `${d.workerId ?? 'Dispatcher'}: ${oneLine(d.title, 160)} → ${shown}`);
   suggestFromDecision(d);
@@ -36,6 +37,13 @@ export function userAnswer(id: string, ans: string, via?: 'telegram', inChat = f
 /** Decisions, the Dispatcher's answers the user corrects, and memory suggestions. */
 export function registerDecisionIpc() {
   handle('decision:answer', (id: string, ans: string) => { away.userHere(); return userAnswer(id, ans); });
+  // A card with several questions (T-0500): each step is kept, and send answers with every question's line.
+  handle('decision:step', (id: string, act: StepAct) => { away.userHere(); stepDecision(id, act); });
+  handle('decision:send', (id: string) => {
+    away.userHere();
+    const d = store.data.decisions.find((x) => x.id === id);
+    if (d?.parts?.length) userAnswer(id, partsAnswer(d.parts));
+  });
   onChatAnswer((id, ans) => userAnswer(id, ans, undefined, true));
   handle('auto:correct', (id: string, newAnswer: string, scope: 'once' | 'preference') => {
     const a = store.data.autoAnswers.find((x) => x.id === id);

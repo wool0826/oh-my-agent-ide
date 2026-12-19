@@ -10,6 +10,7 @@ import { ALBUM_MAX, ALBUM_SETTLE_MS, pickFile, type PickedFile, type TgAttachmen
 import { HELD_DROP, HELD_RUN, answersByReply, readPress, remoteChoices, type TgButton } from '../../shared/remoteDecision';
 import { helloButtons, type RemoteLevel } from '../../shared/remoteNotice';
 import type { Decision } from '../../shared/types';
+import { partsAnswer, type StepAct } from '../../shared/decisionParts';
 import { note } from '../../shared/tgMessage';
 
 /** A message that waits for /run or /drop, with the files it brought (already on the computer). */
@@ -40,9 +41,13 @@ export interface InboundDeps {
   level(): RemoteLevel;
   /** The bot's answer, as a reply to the phone's message, with buttons under it. */
   answer(text: string, replyTo?: number, buttons?: TgButton[][]): void;
-  decision(id: string): Pick<Decision, 'id' | 'source' | 'options' | 'status' | 'title'> | null;
+  decision(id: string): Pick<Decision, 'id' | 'source' | 'options' | 'status' | 'title' | 'parts'> | null;
   /** Answers a decision as the user, from the phone. */
   answerDecision(id: string, answer: string): void;
+  /** A step on a card with several questions (T-0500): the card after it, or null when it means nothing now. */
+  stepDecision(id: string, act: StepAct): Decision | null;
+  /** That card's message drawn again at its step. */
+  redrawDecision(messageId: number, d: Decision): void;
   /** Ends a button press's spinner, with a short note. */
   ack(callbackId: string, text?: string): void;
   /** Takes the buttons off one of the bot's messages. */
@@ -156,6 +161,24 @@ export class Inbound {
       } else {
         this.d.answerDecision(d.id, choice.answer);
         note = choice.label;
+      }
+    } else if (p?.kind === 'step') {
+      // A card with several questions (T-0500): read against the card as it is kept, so an old message or one from
+      // before a restart still works, and a press on a settled card only loses its buttons.
+      const d = this.d.decision(p.id);
+      const s = p.press;
+      const label = s.act === 'pick' ? d?.parts?.[s.q]?.options[s.n]?.label : undefined;
+      if (!this.d.buttons()) note = say('tg.r.answersOff');
+      else if (!d || d.status !== 'pending' || !d.parts?.length || (s.act === 'pick' && !label)) {
+        note = say('tg.r.handled');
+        if (msg !== undefined) this.d.clearButtons(msg);
+      } else if (s.act === 'send') {
+        this.d.answerDecision(d.id, partsAnswer(d.parts));
+        note = say('tg.b.send');
+      } else {
+        const next = this.d.stepDecision(d.id, s.act === 'pick' ? { act: 'pick', q: s.q, label: label! } : { act: s.act });
+        if (next && msg !== undefined) this.d.redrawDecision(msg, next);
+        note = label ?? '';
       }
     } else if (p?.kind === 'open') {
       // Locked, the phone moves nothing on the computer.

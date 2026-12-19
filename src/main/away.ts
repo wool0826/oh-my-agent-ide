@@ -6,6 +6,7 @@ import { store } from './store';
 import { loadSettings, updateSettings } from './settings';
 import { accounts } from './accounts';
 import { answer, gateDecisions, releaseDecision } from './decisions';
+import { applyStep, partsShown } from '../shared/decisionParts';
 import { judgeDecision } from './agents/awayJudge';
 import { t } from './i18n';
 import { log } from './log';
@@ -110,6 +111,8 @@ const shown = (d: Decision, ans: string) => (d.source === 'permission' ? answerL
  */
 function settle(d: Decision, ans: string, by: 'rule' | 'dispatcher', reason: string | null, late: boolean) {
   d.away = { by, reason };
+  // A card with several questions keeps the recommendations it was settled with (T-0500).
+  if (d.parts?.length) d.parts = applyStep(d, { act: 'rec' })?.parts ?? d.parts;
   const run = kept().on;
   if (run) setRun(withEntry(run, { id: d.id, source: d.source, workerId: d.workerId, taskId: d.taskId, title: d.title, code: d.code, at: nowIso(), by, answer: ans, reason }));
   if (d.workerId) {
@@ -120,7 +123,7 @@ function settle(d: Decision, ans: string, by: 'rule' | 'dispatcher', reason: str
   }
   answer(d.id, ans, late);
   if (d.source === 'dispatcher') {
-    store.chat('decision', t('awm.decided', { q: oneLine(d.title, 80), a: ans }));
+    store.chat('decision', t('awm.decided', { q: oneLine(d.title, 80), a: d.parts?.length ? partsShown(d.parts) : ans }));
     if (late) store.pushUpdate(awayCardAnswered(d.title, ans, reason), true);
   }
 }
