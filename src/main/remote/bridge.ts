@@ -8,7 +8,7 @@ import { Burst, inQuietHours } from '../../shared/notifyRules';
 import { backoffMs } from '../../shared/remote';
 import { SendQueue, newsEvent, newsGroup, newsKey, newsMessage, newsRef, settledMessage, type Outgoing, type RemoteLevel, type RemoteNews, type RemotePrefs } from '../../shared/remoteNotice';
 import { SentRefs } from '../../shared/remoteChat';
-import { decisionButtons, offersAnswers, type TgButton } from '../../shared/remoteDecision';
+import { decisionButtons, offersAnswers, stepButtons, type TgButton } from '../../shared/remoteDecision';
 import { TG_TEXT_MAX, clip, messageParts, plainOf } from '../../shared/tgMessage';
 import type { Say } from '../../shared/askWhy';
 import type { SendOpts } from './telegramApi';
@@ -114,7 +114,9 @@ export class Outbox {
     let news = n;
     let answers: TgButton[][] = [];
     if (n.type === 'decision') {
-      if (offersAnswers(n, p)) answers = decisionButtons(n.id, n.choices!);
+      // A card with several questions has its step's buttons (T-0500).
+      if (n.parts?.length) answers = p.buttons ? stepButtons(this.say, n.id, n) : [];
+      else if (offersAnswers(n, p)) answers = decisionButtons(n.id, n.choices!);
       else news = { ...n, plan: undefined };
     }
     const m = newsMessage(this.say, news, p.level, answers, { waiting: n.type === 'reply' ? this.waiting() : 0 });
@@ -301,6 +303,18 @@ export class Outbox {
     const added = this.queue.add({ key: `redraw:${messageId}:${++this.answers}`, group: `edit:${messageId}`, text, silent: true, urgent: true, edit: messageId, buttons }, this.now());
     if (added) this.kick();
     return added;
+  }
+
+  /**
+   * A card with several questions after a step on the phone (T-0500): the message pressed is drawn at the new step,
+   * and it is the one the answer settles, also when the press came after a restart.
+   */
+  redrawDecision(messageId: number, n: RemoteNews): boolean {
+    if (n.type !== 'decision' || !this.ch.ready) return false;
+    const p = this.ch.prefs();
+    const m = newsMessage(this.say, n, p.level, p.buttons ? stepButtons(this.say, n.id, n) : [], { waiting: 0 });
+    this.remember(n.id, { id: messageId, news: n, level: p.level });
+    return this.redraw(messageId, m.text, m.buttons);
   }
 
   private remember(id: string, a: { id: number; news: RemoteNews; level: RemoteLevel }) {

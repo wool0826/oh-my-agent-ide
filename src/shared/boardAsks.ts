@@ -93,8 +93,13 @@ export interface CardEdit { question?: string; options?: string[]; recommended?:
  * The fields update_decision changes: the question, the options (the recommended one first, shared/recommend.ts
  * ranks them) and the background. Fields left out stay as they are; a recommendation alone re-marks the options.
  */
-export function editedCard(d: Pick<Decision, 'title' | 'detail' | 'options'>, e: CardEdit, rank: (o: DecisionOption[], rec?: string) => DecisionOption[]): { title: string; detail: string; options: DecisionOption[] } | { error: string } {
+export function editedCard(d: Pick<Decision, 'title' | 'detail' | 'options'> & Partial<Pick<Decision, 'parts'>>, e: CardEdit, rank: (o: DecisionOption[], rec?: string) => DecisionOption[]): { title: string; detail: string; options: DecisionOption[] } | { error: string } {
   const title = e.question?.trim() || d.title;
+  // A card with several questions (T-0500) keeps its questions: only its title and background change.
+  if (d.parts?.length) {
+    if (e.options || e.recommended?.trim()) return { error: 'This card asks several questions; options and recommended cannot change. Withdraw it and ask again.' };
+    return { title, detail: e.context ?? d.detail, options: [] };
+  }
   const labels = e.options ? e.options.map((o) => o.trim()).filter(Boolean) : d.options.map((o) => o.label);
   if (labels.length < 2 || labels.length > 4) return { error: 'A card has 2 to 4 options.' };
   const rec = e.recommended?.trim() ?? (e.options ? undefined : d.options.find((o) => o.recommended)?.label);

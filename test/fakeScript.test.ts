@@ -102,3 +102,10 @@ test('an ask option\'s text after " ## " is its description, the recommended mar
     { do: 'ask', question: 'Which?', options: ['A', 'B'], recommended: 'A', descriptions: ['https://x.dev/a', ''] },
   ]);
 });
+
+test('fake asks: a card with several questions, the starred option recommended, a question with one option dropped', () => {
+  assert.deepEqual(parseFakeScript('@fake asks Audit || L3 Gap | A | *B || L4 Text | A || L5 Empty | X | Y'), [{
+    do: 'asks', question: 'Audit',
+    questions: [{ key: 'L3', question: 'Gap', options: ['A', 'B'], recommended: 'B' }, { key: 'L5', question: 'Empty', options: ['X', 'Y'] }],
+  }]);
+});

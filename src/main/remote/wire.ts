@@ -11,7 +11,7 @@ import { connectedMessage, decisionNews, platformName } from '../../shared/remot
 import { Inbound } from './inbound';
 import { outbox } from './bridge';
 import { telegram } from './telegramLink';
-import { onDecisionEdited, onDecisionSettled } from '../decisions';
+import { onDecisionEdited, onDecisionSettled, stepDecision } from '../decisions';
 import { userAnswer } from '../ipc/decisions';
 import { remoteChoices, shownAnswer } from '../../shared/remoteDecision';
 import { rerunTask } from '../ipc/workers';
@@ -56,6 +56,11 @@ export function wireRemote() {
     answer: (text, to, buttons) => { outbox.answer(text, to, buttons); },
     decision: (id) => store.data.decisions.find((d) => d.id === id) ?? null,
     answerDecision: (id, ans) => userAnswer(id, ans, 'telegram'),
+    stepDecision: (id, act) => stepDecision(id, act),
+    redrawDecision: (msg, d) => {
+      const task = d.taskId ? store.data.tasks.find((x) => x.id === d.taskId) : undefined;
+      outbox.redrawDecision(msg, decisionNews(d, [], task?.repo ?? null));
+    },
     ack: (id, text) => { void telegram.ack(id, text); },
     clearButtons: (id) => outbox.clearButtons(id),
     refOf: (id) => outbox.sent.get(id),

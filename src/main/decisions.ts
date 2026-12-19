@@ -4,6 +4,7 @@ import { nowIso, uid } from './util';
 import type { Decision } from '../shared/types';
 import type { AwayAct } from '../shared/awayMode';
 import { withPermission } from '../shared/retro';
+import { applyStep, type StepAct } from '../shared/decisionParts';
 
 type Waiter = (answer: string) => void;
 const waiters = new Map<string, Waiter>();
@@ -46,6 +47,10 @@ export function createDecision(d: Omit<Decision, 'id' | 'status' | 'answer' | 'c
     dec.refs = dec.refs.filter((r) => !r.path || fs.existsSync(r.path));
     if (!dec.refs.length) delete dec.refs;
   }
+  for (const p of dec.parts ?? []) {
+    if (p.refs) p.refs = p.refs.filter((r) => !r.path || fs.existsSync(r.path));
+    if (p.refs && !p.refs.length) delete p.refs;
+  }
   store.data.decisions.push(dec);
   store.changed();
   if (!gate(dec, act)) onNew(dec);
@@ -75,6 +80,21 @@ export function waitFor(id: string, signal?: AbortSignal): Promise<string> {
     waiters.set(id, resolve);
     signal?.addEventListener('abort', gone, { once: true });
   });
+}
+
+/**
+ * A step on a card with several questions (T-0500): a pick or a move, kept on the decision so the inbox and the phone
+ * show the same step after a restart. The card, or null when it waits no more or the step means nothing on it.
+ */
+export function stepDecision(id: string, act: StepAct): Decision | null {
+  const d = store.data.decisions.find((x) => x.id === id);
+  if (!d || d.status !== 'pending') return null;
+  const next = applyStep(d, act);
+  if (!next) return null;
+  d.parts = next.parts;
+  d.step = next.step;
+  store.changed();
+  return d;
 }
 
 /** `late`: with no one waiting (the app restarted), the answer is handed on; Away's answer as a decision comes in is not. */

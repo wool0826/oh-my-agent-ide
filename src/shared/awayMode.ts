@@ -7,6 +7,7 @@ import { BOT_DRY_RUN_TOOL } from './botBuild';
 import { ASK_RULES, type AskRule } from './grants';
 import { canMerge } from './prMerge';
 import { recommendedOf } from './recommend';
+import { recommendedAnswer } from './decisionParts';
 import { readShell, shellOf, type ShellCmd } from './shellWords';
 import { ALLOW, type AwayEntry, type AwayRun, type Decision, type PrChecks } from './types';
 
@@ -572,9 +573,10 @@ export function awayRiskText(text: string): boolean {
 }
 
 /** The words of a card the risk check reads: its question, options and one-line fields. Not the long background. */
-function cardText(d: Partial<Pick<Decision, 'title' | 'options' | 'brief'>>): string {
+function cardText(d: Partial<Pick<Decision, 'title' | 'options' | 'brief' | 'parts'>>): string {
   const b = d.brief;
-  return [d.title ?? '', ...(d.options ?? []).map((o) => `${o.label} ${o.description ?? ''}`), b?.what ?? '', b?.why ?? '', b?.risk ?? '', b?.out ?? ''].join('\n');
+  const parts = (d.parts ?? []).map((p) => `${p.question} ${p.options.map((o) => o.label).join(' ')}`);
+  return [d.title ?? '', ...(d.options ?? []).map((o) => `${o.label} ${o.description ?? ''}`), ...parts, b?.what ?? '', b?.why ?? '', b?.risk ?? '', b?.out ?? ''].join('\n');
 }
 
 /**
@@ -611,7 +613,7 @@ function ruleVerdict(rule: string, cmds: ShellCmd[], x: AwayInput): AwayVerdict 
  * merge goes ahead only for the task's own PR with CI green or no checks at all (T-0438). A locked kind of action, and anything else, waits. No
  * answer is ever taken as a yes.
  */
-export function awayVerdict(d: Pick<Decision, 'source' | 'kind'> & Partial<Pick<Decision, 'title' | 'options' | 'brief' | 'userOnly'>>, x: AwayInput): AwayVerdict {
+export function awayVerdict(d: Pick<Decision, 'source' | 'kind'> & Partial<Pick<Decision, 'title' | 'options' | 'brief' | 'userOnly' | 'parts'>>, x: AwayInput): AwayVerdict {
   if (x.limited) return { kind: 'wait', why: 'limit' };
   if (d.kind === 'ci' || d.source === 'bot') return { kind: 'wait', why: 'kind' };
   if (d.source === 'plan') return x.botPlan ? { kind: 'wait', why: 'kind' } : { kind: 'auto', answer: ALLOW };
@@ -620,6 +622,11 @@ export function awayVerdict(d: Pick<Decision, 'source' | 'kind'> & Partial<Pick<
     // user may decide it (an older card, from before it could say, counts as that) or it names something risky.
     if (d.userOnly !== false) return { kind: 'wait', why: 'user' };
     if (awayRiskText(cardText(d))) return { kind: 'wait', why: 'risk' };
+    // Several questions (T-0500): every one with its recommendation, or the card waits (one without has no pick to take).
+    if (d.parts?.length) {
+      const all = recommendedAnswer(d.parts);
+      return all ? { kind: 'auto', answer: all, by: 'dispatcher', reason: 'recommended' } : { kind: 'wait', why: 'user' };
+    }
     const rec = recommendedOf(d.options ?? []);
     return rec ? { kind: 'auto', answer: rec.label, by: 'dispatcher', reason: 'recommended' } : { kind: 'judge' };
   }

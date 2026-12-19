@@ -19,6 +19,8 @@ export type FakeStep =
    * ref of that option (T-0366).
    */
   | { do: 'ask'; question: string; options: string[]; recommended?: string; needsUser?: boolean; descriptions?: string[] }
+  /** A card with several questions (T-0500): `asks Title || L3 Gap | *A | B || L4 Text | A | B`. */
+  | { do: 'asks'; question: string; questions: { key: string; question: string; options: string[]; recommended?: string }[] }
   /** Submits a plan for approval. */
   | { do: 'plan'; plan: string }
   /** Writes a file in the working folder. */
@@ -102,6 +104,17 @@ export function parseFakeScript(text: string): FakeStep[] {
             ...(descriptions.some(Boolean) ? { descriptions } : {}),
           });
         }
+        break;
+      }
+      case 'asks': {
+        const [title, ...qs] = arg.split('||').map((s) => s.trim());
+        const questions = qs.map((q) => {
+          const [kq, ...raw] = q.split('|').map((s) => s.trim()).filter(Boolean);
+          const [key, ...words] = (kq ?? '').split(' ');
+          const rec = raw.find((o) => o.startsWith('*'))?.replace(/^\*\s*/, '');
+          return { key, question: words.join(' '), options: raw.map((o) => o.replace(/^\*\s*/, '')), ...(rec ? { recommended: rec } : {}) };
+        }).filter((q) => q.question && q.options.length >= 2);
+        if (title && questions.length >= 2) out.push({ do: 'asks', question: title, questions });
         break;
       }
       case 'plan': if (arg) out.push({ do: 'plan', plan: arg.replace(/\\n/g, '\n') }); break;

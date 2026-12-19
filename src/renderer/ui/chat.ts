@@ -2,7 +2,7 @@
 import { refreshFind } from './find';
 import { sureCls } from '../../shared/controlSize';
 import type { Automation, Memo, PrChecks } from '../../shared/types';
-import type { AutoAnswer, ChatItem, Decision, DecisionRef, MemorySuggestion, PlanDoc, PlanSize, RiskTag, Task } from '../../shared/types';
+import type { AutoAnswer, ChatItem, Decision, DecisionPart, DecisionRef, MemorySuggestion, PlanDoc, PlanSize, RiskTag, Task } from '../../shared/types';
 import { entryShown } from '../../shared/memoryEdit';
 import { ALLOW, ALLOW_TASK, DENY } from '../../shared/types';
 import { stepView } from '../../shared/steps';
@@ -40,6 +40,8 @@ import { userBookmarkText } from '../../shared/bookmarks';
 import { decisionKeys, decisionKind, decisionLate, keepCard, slotClock, type DecisionKind } from '../../shared/decisionView';
 import { cardBrief, repeatsLine } from '../../shared/brief';
 import { optionView, questionRefs, refKind, refLabel, shortRefs } from '../../shared/decisionRefs';
+import { stepOf } from '../../shared/decisionParts';
+import { recommendedOf } from '../../shared/recommend';
 import { planItems, planSteps } from '../../shared/plan';
 import { shellBlockHtml, shellKey } from './shell';
 import { fileChips, placeAttached, sentFiles, shotsOf } from './shotview';
@@ -920,6 +922,52 @@ function optionViewBtn(d: Decision, label: string) {
   return `<button type="button" class="btn btn-icon oview" ${act} aria-label="${tip}" data-tip="${tip}">${sym(icon)}</button>`;
 }
 
+/** A question's option view on a card with several questions: its page or file (its picture opens as a file). */
+function partViewBtn(p: DecisionPart, label: string) {
+  const v = optionView(p.refs, label);
+  if (!v) return null;
+  const tip = esc(t('dec.view', { option: label }));
+  const act = 'url' in v ? `data-action="open-url" data-href="${esc(v.url)}"` : `data-action="open-file" data-path="${esc('image' in v ? v.image : v.path)}"`;
+  const icon = 'url' in v ? 's-globe' : 'image' in v ? 's-image' : 's-doc';
+  return `<button type="button" class="btn btn-icon oview" ${act} aria-label="${tip}" data-tip="${tip}">${sym(icon)}</button>`;
+}
+
+/**
+ * A card with several questions (T-0500, option C of T-0485): a tab per question and one for the summary, then the
+ * question shown with its options (number keys, the recommended starred) or the summary with send.
+ */
+function partsBody(d: Decision, inWorker: boolean, rec: string, reply: string) {
+  const parts = d.parts ?? [];
+  const at = stepOf(d);
+  const sum = at === parts.length;
+  const iconBtn = (v: string, icon: string, key: Key, off = false) => `<button type="button" class="btn btn-icon btn-sm" data-action="dec-part" data-id="${d.id}" data-v="${v}" aria-label="${esc(t(key))}" data-tip="${esc(t(key))}"${off ? ' disabled' : ''}>${sym(icon)}</button>`;
+  const tab = (i: number, inner: string, label: string) => `<button type="button" role="tab" data-action="dec-part" data-id="${d.id}" data-v="go:${i}" aria-selected="${i === at}" aria-label="${esc(label)}" data-tip="${esc(label)}">${inner}</button>`;
+  const tabs = `<span class="seg seg-s dq-steps" role="tablist" aria-label="${esc(t('dec.partsN', { n: parts.length }))}">${parts.map((p, i) => tab(i, `${p.answer && i !== at ? sym('s-tick-xs', 'ok') : ''}${esc(p.key)}`, `${p.key} ${p.question}`)).join('')}${tab(parts.length, sym('s-table'), t('dec.partSummary'))}</span>`;
+  const kbd = (k: string) => inWorker ? '' : `<kbd aria-hidden="true">${esc(k)}</kbd>`;
+  const back = iconBtn('back', 's-back', 'dec.partBack', at === 0);
+  if (sum) {
+    const rows = parts.map((p) => `<dt><span class="dq-k">${esc(p.key)}</span>${esc(p.question)}</dt><dd>${p.answer ? `${recommendedOf(p.options)?.label === p.answer ? rec : ''}${esc(p.answer)}` : '<span class="dq-none">—</span>'}</dd>`).join('');
+    const send = `<button type="button" class="btn btn-primary" data-action="dec-send" data-id="${d.id}">${sym('s-up')}${esc(t('dec.partSend'))}${kbd('↵')}</button>`;
+    return `${tabs}<dl class="kv dq-sum">${rows}</dl><div class="btns dq-foot"><span class="dq-nav">${back}</span>${reply}${send}</div>`;
+  }
+  const p = parts[at];
+  // The question's own refs, then a view button beside each option that has one.
+  const own = (p.refs ?? []).filter((r) => !r.option);
+  const chips = own.length ? `<span class="rfiles">${own.map((r) => refChip(r, false)).join('')}</span>` : '';
+  const views = p.options.map((o) => partViewBtn(p, o.label));
+  const viewed = views.some(Boolean);
+  const buttons = p.options.map((o, i) => {
+    const picked = p.answer === o.label;
+    const b = `<button class="btn${o.recommended ? ' btn-primary rec' : ''}${picked ? ' picked' : ''}" data-action="dec-pick" data-id="${d.id}" data-q="${at}" data-val="${esc(o.label)}" aria-pressed="${picked}">${i < 9 ? kbd(String(i + 1)) : ''}${o.recommended ? rec : ''}${esc(o.label)}</button>`;
+    return viewed ? `<div class="orow">${b}${views[i] ?? '<span class="oview" aria-hidden="true"></span>'}</div>` : b;
+  }).join('');
+  const left = parts.some((x) => !x.answer && recommendedOf(x.options));
+  const rest = left ? `<button type="button" class="btn btn-sm" data-action="dec-part" data-id="${d.id}" data-v="rec">${sym('g-star')}${esc(t('dec.partRec'))}</button>` : '';
+  return `${tabs}<div class="dq-sub"><span class="dq-k">${esc(p.key)}</span><span class="dq-t">${esc(p.question)}</span></div>${chips}
+    <div class="btns stack col">${buttons}</div>
+    <div class="btns dq-foot"><span class="dq-nav">${back}${iconBtn('next', 's-chev', 'dec.partNext')}</span>${rest}${reply}</div>`;
+}
+
 /**
  * inWorker: in its Worker's panel, where the Worker's composer is the text field (decision 93).
  * A permission reads action, reason, risk badges and scope above its folded command; any other decision reads what,
@@ -1019,6 +1067,21 @@ export function decisionHtml(d: Decision, inWorker = false) {
   }
   // The chevron opens the long text and every clamped line; with no long text it is there only when a line is clamped.
   const opened = foldOpen('more', d.id);
+  if (d.parts?.length) {
+    // The question list stands in for the "what" line (T-0485); the head says how far the answers are.
+    const n = d.parts.filter((p) => p.answer).length;
+    const prog = `<span class="pill dq-p" data-tone="accent" role="img" aria-label="${esc(`${n}/${d.parts.length}`)}">${n}/${d.parts.length}</span>`;
+    const briefRows = `${row('brief.why', b.why)}${row('brief.risk', b.risk, ' risk')}${row('brief.out', b.out)}${refsRow}`;
+    return `<div class="dec brief parts${sel ? ' sel' : ''}${full}${opened ? ' open' : ''}${long ? ' has-more' : ''}" id="${id}"${card} data-fit="clamp">
+    ${headOf(prog)}
+    <div class="qrow"><div class="q clamp">${esc(title)}</div>${foldBtn('more', d, t('dec.more'))}</div>
+    ${briefRows ? `<dl class="kv">${briefRows}</dl>` : ''}
+    ${long ? `<div class="more"${opened ? '' : ' hidden'}>${long}</div>` : ''}
+    ${hold}
+    ${partsBody(d, inWorker, rec, inWorker ? '' : foldBtn('reply', d, hint))}
+    ${custom}
+  </div>`;
+  }
   return `<div class="dec brief${sel ? ' sel' : ''}${full}${opened ? ' open' : ''}${long ? ' has-more' : ''}" id="${id}"${card} data-fit="clamp">
     ${head}
     <div class="qrow"><div class="q clamp">${esc(title)}</div>${foldBtn('more', d, t('dec.more'))}</div>

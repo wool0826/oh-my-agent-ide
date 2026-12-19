@@ -37,6 +37,7 @@ import { startTry, stopTry } from './ui/tryBranch';
 import { askRevert } from './ui/revert';
 import { closeShot, markBrokenShot, openOptionShots, openShot, pickAxis, shotOpen, shotZoomKey, showShot, stepShot, wireShotZoom, zoomShot } from './ui/shotview';
 import { cardKey, keyAnswer } from '../shared/decisionView';
+import { partKey } from '../shared/decisionParts';
 import { colorPickOpen, escColorPick } from './ui/colorPick';
 import { closePop, markFont, menuKeys, openFontPicker, pop, popKeys, stepValue, syncStep, whenPopClosed } from './ui/controls';
 import { MENU_SEP, menuHead, mrow, watchPop } from './ui/popup';
@@ -977,6 +978,26 @@ export async function act(el: HTMLElement, e: Event) {
         renderChatInspector();
         renderChatTray();
         renderComposerDecision();
+      }
+      break;
+    }
+    // A card with several questions (T-0500): a pick or a move is kept in main, and send answers every question.
+    case 'dec-pick': { const r = await tryCall('decision:step', id, { act: 'pick', q: Number(el.dataset.q), label: el.dataset.val ?? '' }); if (!r.ok) toast(r.error, true); break; }
+    case 'dec-part': {
+      const v = el.dataset.v ?? '';
+      const r = await tryCall('decision:step', id, v.startsWith('go:') ? { act: 'go', step: Number(v.slice(3)) } : { act: v });
+      if (!r.ok) toast(r.error, true);
+      break;
+    }
+    case 'dec-send': {
+      ui.decAnswered = { id, at: Date.now() };
+      el.closest('.dec')?.querySelectorAll('button').forEach((b) => ((b as HTMLButtonElement).disabled = true));
+      const r = await tryCall('decision:send', id);
+      if (!r.ok) {
+        toast(r.error, true);
+        ui.decAnswered = null;
+        forgetChatTray();
+        renderChatTray();
       }
       break;
     }
@@ -1977,7 +1998,10 @@ export function init() {
       if (k && e.repeat) { e.preventDefault(); return; }
       const d = k && !(k.act === 'enter' && el !== card) ? S?.decisions.find((x) => x.id === card.dataset.dec) : null;
       const val = d && k ? keyAnswer(d, k) : null;
-      const btn = val ? card.querySelector<HTMLButtonElement>(`button[data-action="answer"][data-val="${CSS.escape(val)}"]`) : null;
+      // A card with several questions: a number picks on the question shown, Enter sends from the summary (T-0500).
+      const part = d?.parts?.length && k ? partKey(d, k) : null;
+      const btn = val ? card.querySelector<HTMLButtonElement>(`button[data-action="answer"][data-val="${CSS.escape(val)}"]`)
+        : part ? card.querySelector<HTMLButtonElement>(part.action === 'dec-send' ? 'button[data-action="dec-send"]' : `button[data-action="dec-pick"][data-val="${CSS.escape(part.val)}"]`) : null;
       if (btn) { e.preventDefault(); if (!btn.disabled) void act(btn, e); return; }
     }
     // A row that acts on a click does the same on Enter or Space; a link does on Enter.

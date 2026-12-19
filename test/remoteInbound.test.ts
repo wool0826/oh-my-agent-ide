@@ -4,8 +4,9 @@ import { Inbound, type HeldMessage, type InboundDeps } from '../src/main/remote/
 import type { TgMessage, TgUpdate } from '../src/shared/remote';
 import { TG_FILE_MAX } from '../src/shared/remoteFile';
 import type { Decision } from '../src/shared/types';
+import { applyStep, makeParts } from '../src/shared/decisionParts';
 
-type Dec = Pick<Decision, 'id' | 'source' | 'options' | 'status' | 'title'>;
+type Dec = Pick<Decision, 'id' | 'source' | 'options' | 'status' | 'title' | 'parts' | 'step'>;
 
 const NOW = 1_800_000_000_000;
 
@@ -15,7 +16,7 @@ function setup(o: { level?: 'title' | 'summary'; requests?: boolean; buttons?: b
   const log = {
     sent: [] as { text: string; replyTo: string | null; files?: string[] }[], fetched: [] as string[], dropped: [] as string[], answers: [] as { text: string; replyTo?: number; buttons?: unknown }[], flushes: 0, locked: 0, stops: 0,
     decided: [] as [string, string][], acks: [] as [string, string | undefined][], cleared: [] as number[],
-    opened: [] as (string | null)[], retried: [] as string[], shown: [] as string[], prompts: [] as [string, string][], redrawn: [] as [number, string, unknown][],
+    opened: [] as (string | null)[], retried: [] as string[], shown: [] as string[], prompts: [] as [string, string][], redrawn: [] as [number, string, unknown][], steps: [] as [number, number | undefined][],
     asks: [] as (number | undefined)[], autosOff: [] as string[], bots: [] as string[],
   };
   let requests = o.requests ?? true;
@@ -45,6 +46,14 @@ function setup(o: { level?: 'title' | 'summary'; requests?: boolean; buttons?: b
     answer: (text, replyTo, b) => { log.answers.push({ text, replyTo, ...(b ? { buttons: b } : {}) }); },
     decision: (id) => o.decisions?.find((d) => d.id === id) ?? null,
     answerDecision: (id, ans) => { log.decided.push([id, ans]); },
+    stepDecision: (id, act) => {
+      const d = o.decisions?.find((x) => x.id === id);
+      const next = d ? applyStep(d, act) : null;
+      if (!d || !next) return null;
+      Object.assign(d, next);
+      return d as Decision;
+    },
+    redrawDecision: (m, d) => { log.steps.push([m, d.step]); },
     ack: (id, text) => { log.acks.push([id, text]); },
     clearButtons: (id) => { log.cleared.push(id); },
     refOf: (id) => (id === undefined ? null : o.refs?.[id] ?? null),
@@ -536,4 +545,28 @@ test('remoteInbound: a /bot sent a while ago (the computer was off) does not run
   await inbound.handle(msg('/bot release', { date: Math.floor(NOW / 1000) - 20 * 60 }));
   assert.deepEqual(log.bots, []);
   assert.match(log.answers[0].text, /tg\.r\.botStale/);
+});
+
+test('remote inbound: a step press on a card with several questions keeps the step and redraws that message', async () => {
+  const parts = makeParts([{ key: 'L3', question: 'Gap', options: ['A', 'B'], recommended: 'B' }, { key: 'L4', question: 'Text', options: ['A', 'B'] }]).parts;
+  const multi: Dec = { id: 'm1', source: 'dispatcher', status: 'pending', title: 'Audit', options: [], parts, step: 0 };
+  const { inbound, log } = setup({ decisions: [multi] });
+  // Option 1 of L3 is "A" (the recommended "B" is first).
+  await inbound.handle(press('q:m1:0:1', 700));
+  assert.equal(multi.parts![0].answer, 'A');
+  assert.deepEqual(log.steps, [[700, 1]]);
+  await inbound.handle(press('q:m1:r', 700));
+  assert.equal(multi.step, 2);
+  assert.equal(multi.parts![1].answer, null);
+  await inbound.handle(press('q:m1:s', 700));
+  assert.deepEqual(log.decided, [['m1', 'L3 Gap: A (recommended: B)\nL4 Text: (no answer)']]);
+});
+
+test('remote inbound: a step press on a settled card only loses its buttons', async () => {
+  const parts = makeParts([{ key: 'L3', question: 'Gap', options: ['A', 'B'] }, { key: 'L4', question: 'Text', options: ['A', 'B'] }]).parts;
+  const { inbound, log } = setup({ decisions: [{ id: 'm1', source: 'dispatcher', status: 'answered', title: 'Audit', options: [], parts, step: 0 }] });
+  await inbound.handle(press('q:m1:0:0', 701));
+  assert.deepEqual(log.cleared, [701]);
+  assert.equal(log.acks.at(-1)?.[1], 'tg.r.handled');
+  assert.deepEqual(log.steps, []);
 });
