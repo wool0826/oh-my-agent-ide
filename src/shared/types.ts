@@ -225,6 +225,8 @@ export interface Task {
   waitingOn?: 'dispatcher' | null;
   /** Each status the task went through, oldest first (shared/retro.ts). Unset on tasks made before this existed. */
   history?: TaskMark[];
+  /** Each amendment made before it started (T-0482, shared/amend.ts), oldest first: the prompt already holds the result. */
+  amends?: TaskAmend[];
   /** The permissions asked for during the task, and the actions an allow-for-this-task rule let through (shared/retro.ts). */
   permissions?: PermissionMark[];
   /** Kinds of action the user allowed for the length of this task (shared/grants.ts). */
@@ -300,6 +302,15 @@ export interface TaskMark {
   status: TaskStatus;
   at: string;
   on?: 'dispatcher';
+}
+
+/** One amendment of a task that had not started (shared/amend.ts): when, by whom, what changed and the text added. */
+export interface TaskAmend {
+  at: string;
+  by: 'dispatcher' | 'user';
+  fields: string[];
+  added?: string;
+  replaced?: boolean;
 }
 
 /** A permission asked for during a task: the action, when it was asked and answered, and the answer (ALLOW, ALLOW_TASK, DENY or the user's note), or GRANT_USED with no answer time for an action a rule let through. */
