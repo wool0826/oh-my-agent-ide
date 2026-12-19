@@ -57,7 +57,7 @@ export function textPage(text: string, offset: number, size = RESULT_PAGE): { te
   return { text: text.slice(from, end), next: end };
 }
 
-type ResultTask = Pick<Task, 'id' | 'title' | 'status' | 'prUrl' | 'prState' | 'summary' | 'files' | 'links' | 'workerId' | 'branch'>;
+type ResultTask = Pick<Task, 'id' | 'title' | 'status' | 'prUrl' | 'prState' | 'summary' | 'summaryEdits' | 'files' | 'links' | 'workerId' | 'branch'>;
 
 /**
  * What read_result returns: the task's line, its FILE:/LINK: lines (the report's and the ones the app kept), and the
@@ -74,7 +74,7 @@ export function resultView(task: ResultTask, report: { text: string; count: numb
     const where = !task.workerId ? 'it has no Worker yet'
       : searched === null ? `${task.workerId}'s log has no report for it`
       : `none in the last ${searched} lines of ${task.workerId}'s log`;
-    return { text: `${head}\nNo full report: ${where}.${task.summary ? `\nSummary: ${task.summary}` : ''}${refBlock}` };
+    return { text: `${head}\nNo full report: ${where}.${task.summary ? `\nSummary${task.summaryEdits?.length ? ' (edited by the Dispatcher)' : ''}: ${task.summary}` : ''}${refBlock}` };
   }
   const total = report.text.length;
   if (offset > 0 && offset >= total) return { text: `Offset ${offset} is past the end: the report has ${total} characters.`, error: true };

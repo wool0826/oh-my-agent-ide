@@ -53,7 +53,8 @@ async function pass(day: string, force: boolean): Promise<DayNotes> {
   } catch (e) {
     log.warn('today: summary', (e as Error).message);
   }
-  const next = applyNotes(notes, stale, answer, now.toISOString());
+  // Onto the summaries saved now: an edit made during the pass (edit_summary) stays.
+  const next = applyNotes(dayNotes(day), stale, answer, now.toISOString(), force);
   // Each task's change (T-0514), on the task itself: the view reads it from the state.
   for (const [id, change] of changesOf(stale, answer)) {
     const x = store.task(id);

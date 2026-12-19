@@ -9,7 +9,10 @@ import { codexClient } from '../codex/client';
 import { cachedModels } from '../models';
 import { plansFirst, providerOf } from '../../shared/models';
 import { applyPreset, comparePicks, presetNote } from '../../shared/preset';
-import { cleanArea, cleanTopic } from '../../shared/today';
+import { NOTES_KEPT_DAYS, cleanArea, cleanNotes, cleanTopic, dayDigest, dayKey, dayStep } from '../../shared/today';
+import { editNote, editSummary, editText } from '../../shared/summaryEdit';
+import { TOP_DEFAULT, TOP_MAX, USAGE_GROUPS, USAGE_PERIODS, usageReport } from '../../shared/usageReport';
+import { dayNotes } from '../today';
 import { cleanScope, scopeLine, scopeNote, type OpenScreen, type TaskScope } from '../../shared/requestScope';
 import { workers, modelLabel } from './workers';
 import { accounts } from '../accounts';
@@ -139,7 +142,7 @@ function workerLine(id: string) {
     `${idleDays ? `, last active ${idleDays} day(s) ago` : ''}${w.statusText ? `\n  Now: ${oneLine(w.statusText, 120)}` : ''}` +
     `\n  Tasks: ${tasks.map((x) => `${x.id} ${x.title}${x.topic ? ` [${x.topic}]` : ''} (${statusLine(x)}${x.prUrl ? ` ${x.prUrl}` : ''}${x.prState === 'MERGED' ? ' merged' : ''})`).join('; ') || 'none'}` +
     `${steps ? `\n  Steps: ${steps.done}/${steps.total} done${steps.allDone ? '' : `, now: ${steps.current}`}` : ''}` +
-    `${last?.summary ? `\n  Latest result: ${oneLine(last.summary, 160)}` : ''}` +
+    `${last?.summary ? `\n  Latest result${last.summaryEdits?.length ? ' (edited by you)' : ''}: ${oneLine(last.summary, 160)}` : ''}` +
     `${last?.links?.length ? `\n  Links: ${last.links.join(' ')}` : ''}` +
     `${w.ask ? `\n  Has not answered your question yet (asked ${clock(w.ask.at)}): ${oneLine(w.ask.text, 200)}` : ''}` +
     `${w.request ? `\n  Waits for your answer (since ${clock(w.request.at)}): ${oneLine(w.request.text, 300)}` : ''}` +
@@ -547,6 +550,29 @@ export function boardTools(d: Dispatcher) {
         try {
           const xs = filterTasks(store.data.tasks, { status: a.status, repo: a.repo, topic: a.topic, worker: a.worker_id, date: a.date, from: a.from, to: a.to, query: a.query });
           return ok(taskPage(xs, a.page ?? 1, a.page_size ?? PAGE_SIZE, clock));
+        } catch (e) {
+          return fail((e as Error).message);
+        }
+      }),
+      tool('usage_report', 'What tasks cost over a period, read only (an API-equivalent estimate): the total and tokens, grouped by topic, repo, worker, model or account, the costliest tasks, and the task and daily budgets passed. A task counts with its whole spend in each period it ran in; today also has the exact day meter. The Dispatcher\'s own spend is listed by month, apart.', {
+        period: z.enum(USAGE_PERIODS).optional().describe('today (default) or week (from Monday)'),
+        from: z.string().optional().describe('Instead of period: YYYY-MM-DD or an ISO time'),
+        to: z.string().optional().describe('YYYY-MM-DD (the whole day) or an ISO time. Default now'),
+        group: z.enum(USAGE_GROUPS).optional().describe('Default repo'),
+        top: z.number().int().min(1).max(TOP_MAX).optional().describe(`How many of the costliest tasks to list. Default ${TOP_DEFAULT}`),
+      }, async (a) => {
+        const s = loadSettings();
+        try {
+          return ok(usageReport(store.data.tasks, a, {
+            now: new Date(),
+            worker: (id) => store.worker(id) ?? undefined,
+            accountLabel: (id) => accounts.labelOf(id),
+            modelLabel,
+            taskBudgetUsd: s.taskBudgetUsd,
+            dayBudgetUsd: s.dayBudgetUsd,
+            spendDay: store.data.spendDay,
+            dispatcher: store.data.dispatcher.spend,
+          }));
         } catch (e) {
           return fail((e as Error).message);
         }
@@ -968,6 +994,47 @@ export function boardTools(d: Dispatcher) {
         if (!v) return fail(`No such task: ${a.task_id}`);
         return v.error ? fail(v.text) : ok(v.text);
       }),
+      tool('edit_summary', 'Correct a summary that is wrong or stale (for example it still says a branch waits to merge after the merge): a finished task\'s result summary, or a topic\'s summary in the Today digest. Nothing else changes, the text before is kept, the edit is marked as yours, and undo puts the text before back. A corrected task summary has its Today topic written again from it.', {
+        task_id: z.string().optional().describe('A finished task: its result summary'),
+        topic: z.string().optional().describe('A topic of the Today digest, by its name (a task with no topic: its title or id): its summary that day'),
+        day: z.string().optional().describe('With topic: YYYY-MM-DD. Default today'),
+        text: z.string().optional().describe('The corrected text, one line. Not with undo'),
+        undo: z.boolean().optional().describe('Put back the text before the last edit'),
+      }, async (a) => {
+        if (!!a.task_id === !!a.topic) return fail('Give task_id or topic, one of them.');
+        if (a.undo && a.text !== undefined) return fail('Give text or undo, not both.');
+        let text: string | null = null;
+        if (!a.undo) {
+          const v = editText(a.text);
+          if ('error' in v) return fail(v.error);
+          text = v.text;
+        }
+        const now = new Date();
+        const at = now.toISOString();
+        const undo = a.undo ? '' : ' Undo with edit_summary undo.';
+        if (a.task_id) {
+          const task = store.task(a.task_id);
+          if (!task) return fail(`No such task: ${a.task_id}`);
+          const r = editSummary(task, text, at);
+          if ('error' in r) return fail(r.error);
+          task.summary = r.summary;
+          if (r.edits) task.summaryEdits = r.edits;
+          else delete task.summaryEdits;
+          store.changed();
+          d.acted();
+          return ok(`${task.id}'s summary now reads: ${r.summary ?? '(none)'}\nBefore: ${r.was ?? '(none)'}\nIts Today topic is written again from it.${undo}`);
+        }
+        const day = a.day?.trim() || dayKey(now);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return fail('day takes YYYY-MM-DD.');
+        if (day < dayStep(dayKey(now), -NOTES_KEPT_DAYS) || day > dayKey(now)) return fail(`Today keeps the summaries of the last ${NOTES_KEPT_DAYS} days only.`);
+        const r = editNote(dayDigest(store.data.tasks, day, now), dayNotes(day), a.topic!, text, at);
+        if ('error' in r) return fail(r.error);
+        store.data.today = { ...cleanNotes(store.data.today, now), [day]: r.notes };
+        store.data.todayEdited = at;
+        store.changed();
+        d.acted();
+        return ok(`The Today summary of "${r.name}" on ${day} now reads: ${r.now ?? '(none: its tasks stand in)'}\nBefore: ${r.was ?? '(none)'}\nIt stays until its tasks change.${undo}`);
+      }),
       tool('repo_status', 'Where a registered repository stands, read from git just now: its default branch head (hash, subject, date) and latest commits, the agent/* branches not merged into it with their tasks and commits ahead and behind, whether its main checkout is clean, and open PRs (GitHub). Works for local-only repositories too. Use it to confirm a merge landed, or before handing out work on a branch.', {
         repo: z.string().describe('Repository name'),
       }, async (a) => {
@@ -1123,7 +1190,7 @@ export function systemPrompt(codex = false) {
     '16. Skills: "[Skills the user picked: /name, ...]" after a message names the skills the user wants the Worker to use. Pass every one of them in create_task\'s skills for each task of that message, also when you create the task in a later turn. You may add a skill that list_repos lists for the task\'s repository when it clearly fits the work; do not add skills just in case. The app tells the Worker to use them.',
     '17. Bots: a message that starts with "[Bot: name]" is a bot\'s run, in a turn of its own; do the bot\'s job as its note says. You have no shell, so work that needs gh, git or another command (reading a PR, an issue or a CI log, posting a review or a comment, adding labels) goes to a Worker with create_task: kind other on the bot\'s repository when no code changes, kind code for a change. Every task of that turn is the bot\'s.',
     '18. Target and scope. "[Request target]" under a short or pointing message ("this", "after", "the new one", a picture) lists what it most likely means: an attached picture, the last result, recent tasks, the open screen. Pick the target from them, most likely first, and pin it with create_task\'s scope (target, what changes, what stays); go ahead without asking. Only when two or more targets are about equally likely, ask with request_decision, your pick in recommended. A task adds or removes screen elements only where the request asks for it: a report that something is missing or wrong fixes that thing. Workers may still make closely related improvements and report them.',
-    '19. You have no shell: to confirm a merge landed (a local-only repository too) or to see which branches are still open, use repo_status. Before handing out code work on a repository where other tasks run or wait, check predict_overlap with the files or a description of the work, and follow its suggestion: chain with after_task_id when they share files, otherwise run in parallel. Before creating work, check find_similar_tasks with its description: continue a task that already did it, or tell the user, rather than make a duplicate. To look tasks up by state, repository, topic or date, use list_tasks. Before telling the user a fix is in their app, or that they must rebuild, check app_build_status. For a report about how the app looks or lays out (an empty space, a clipped panel) that came without a picture, use capture_app_screen and Read its picture.',
+    '19. You have no shell: to confirm a merge landed (a local-only repository too) or to see which branches are still open, use repo_status. Before handing out code work on a repository where other tasks run or wait, check predict_overlap with the files or a description of the work, and follow its suggestion: chain with after_task_id when they share files, otherwise run in parallel. Before creating work, check find_similar_tasks with its description: continue a task that already did it, or tell the user, rather than make a duplicate. To look tasks up by state, repository, topic or date, use list_tasks. Before telling the user a fix is in their app, or that they must rebuild, check app_build_status. For a report about how the app looks or lays out (an empty space, a clipped panel) that came without a picture, use capture_app_screen and Read its picture. When a finished task\'s summary or a topic\'s line in Today is wrong or stale (it still says a branch waits to merge after the merge), correct it with edit_summary. For what work cost (today, this week, a date range, by repository, Worker, model or account), use usage_report.',
     '20. The queue. When the user wants a waiting task sooner or later ("do T-0012 first", "this is urgent"), move it with reorder_queue; never cancel and create it again for its place. When the user names a time to start ("tomorrow at 9", "tonight at 23:00"), use schedule_task, for a new task or one waiting; it waits held until then, so, like hold, only on the user\'s word. When the user lays out steps that build on each other, create them in one create_chain call, not create_task with after_task_id one at a time.',
     '21. Telling and asking outside a task. notify_user is only for what the user must see and act on that no result card or decision card shows (reinstall something and restart it, a problem that stops work while they are away); never for progress, and once per thing; a screenshot or report the user needs goes in its files. run_script asks to run one of the user\'s saved scripts by name (deploy, release): it only posts a card with the exact command, needs_user always, and runs on the user\'s approval alone; never try to run a deploy or release another way, and never write a command of your own for it. When one of your open cards no longer needs an answer (the work was done, the question is moot), take it back with withdraw_decision; when it is wrong or outdated, fix it with update_decision rather than posting a second card.',
     '22. When the user asks to revert, undo or back out a merged task, use revert_task with their reason; do not write a revert task by hand with create_task.',

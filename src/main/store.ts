@@ -90,6 +90,8 @@ export interface Data {
   away?: { on: AwayRun | null; last: AwayRun | null };
   /** The Today view's summaries by day and topic (main/today.ts), read with shared/today.ts cleanNotes. Unset before T-0444. */
   today?: unknown;
+  /** When the Dispatcher last edited a Today summary (T-0512): the open view reads the day's summaries again. */
+  todayEdited?: string;
 }
 
 type ChatPage = { items: ChatItem[]; more: boolean };

@@ -114,6 +114,7 @@ export function finalize(m: WorkerManager, w: Worker, task: Task, text: string, 
   w.request = null;
   m.requestWakes.delete(task.id);
   task.summary = summary;
+  delete task.summaryEdits;
   task.prUrl = prUrl ?? task.prUrl;
   task.files = files.length ? files : task.files;
   // Links add up over the task's turns, once each and without its own PR ("[title](url)" is matched by its URL).
@@ -160,6 +161,7 @@ export function fail(m: WorkerManager, w: Worker, task: Task, text: string) {
   task.stopped = stopped;
   task.updatedAt = nowIso();
   task.summary = stopped ? t(by === 'user' ? 'task.stoppedUser' : 'task.stoppedDispatcher') : oneLine(text || t('err.stopped'), 200);
+  delete task.summaryEdits;
   w.request = null;
   m.requestWakes.delete(task.id);
   // What the turn was doing ends with it, as in finalize: a reopened task is not taken for a review or CI fix.

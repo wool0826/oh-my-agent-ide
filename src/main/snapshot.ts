@@ -61,6 +61,7 @@ export function snapshot(): AppState {
     fake: fakeMode(),
     tries: tries.views(),
     preview: process.env[PREVIEW_ENV] || null,
+    todayEdited: d.todayEdited ?? null,
     preflightFailed: failedCount(lastPreflight() ?? []),
     repoAdding: addingRepo(),
     sleep: autoSleep.view(),

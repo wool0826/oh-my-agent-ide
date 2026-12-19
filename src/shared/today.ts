@@ -4,7 +4,7 @@
 // whose tasks changed is written again. Until one exists, the tasks' own results stand in for it.
 // T-0514 (option A of T-0508): the same pass writes each task's change (a short area tag and a "what" noun phrase),
 // and the view draws topic cards of task rows, by topic or by area, with counts by repository.
-import type { Task, TaskChange } from './types';
+import type { Task, TaskChange, TextEdit } from './types';
 
 /** The model that writes the summaries: one short pass, for the topics that changed only. */
 export const TODAY_MODEL = 'claude-haiku-5-5';
@@ -186,8 +186,23 @@ export function stepDay(days: readonly string[], day: string, by: 1 | -1): strin
 
 // The summaries.
 
-/** A topic's summary, and the signature of the tasks it was written from. */
-export interface TopicNote { sig: string; text: string; at: string }
+/**
+ * A topic's summary, and the signature of the tasks it was written from. `edits`: the Dispatcher corrected it
+ * (T-0512, shared/summaryEdit.ts), the text before each edit, the latest last; such a summary is marked as edited.
+ */
+export interface TopicNote { sig: string; text: string; at: string; edits?: TextEdit[] }
+
+/** Edits kept for undo, the latest last. */
+export const EDITS_KEPT = 20;
+
+/** The edits a value holds (state file), the well-formed ones only; undefined for none. */
+export function cleanEdits(v: unknown): TextEdit[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out = v.filter((e): e is TextEdit => !!e && typeof e === 'object' && (e.was === null || typeof e.was === 'string') && typeof e.at === 'string')
+    .map((e) => ({ was: e.was, at: e.at }))
+    .slice(-EDITS_KEPT);
+  return out.length ? out : undefined;
+}
 export type DayNotes = Record<string, TopicNote>;
 export type Notes = Record<string, DayNotes>;
 
@@ -318,14 +333,18 @@ export function cleanNote(v: unknown): string | null {
   return s || null;
 }
 
-/** The model's answer put into a day's notes: only the topics asked for, each with the signature it was written from. */
-export function applyNotes(day: DayNotes | undefined, asked: readonly Topic[], answer: unknown, at: string): DayNotes {
+/**
+ * The model's answer put into a day's notes: only the topics asked for, each with the signature it was written from.
+ * A summary the Dispatcher edited stays while its tasks do, unless `force` (the user asked to summarize again).
+ */
+export function applyNotes(day: DayNotes | undefined, asked: readonly Topic[], answer: unknown, at: string, force = false): DayNotes {
   const out: DayNotes = { ...(day ?? {}) };
   const list = (answer as { topics?: unknown } | null)?.topics;
   if (!Array.isArray(list)) return out;
   for (const t of asked) {
     const hit = list.find((x) => (x as { key?: unknown })?.key === t.key) as { text?: unknown } | undefined;
     const text = cleanNote(hit?.text);
+    if (!force && out[t.key]?.edits && out[t.key].sig === topicSig(t)) continue;
     if (text) out[t.key] = { sig: topicSig(t), text, at };
   }
   return out;
@@ -341,7 +360,10 @@ export function cleanNotes(v: unknown, now: Date): Notes {
     const keep: DayNotes = {};
     for (const [k, n] of Object.entries(notes as Record<string, unknown>)) {
       const o = n as Partial<TopicNote> | null;
-      if (o && typeof o.sig === 'string' && typeof o.text === 'string' && typeof o.at === 'string') keep[k] = { sig: o.sig, text: o.text, at: o.at };
+      if (o && typeof o.sig === 'string' && typeof o.text === 'string' && typeof o.at === 'string') {
+        const edits = cleanEdits(o.edits);
+        keep[k] = edits ? { sig: o.sig, text: o.text, at: o.at, edits } : { sig: o.sig, text: o.text, at: o.at };
+      }
     }
     if (Object.keys(keep).length) out[day] = keep;
   }
