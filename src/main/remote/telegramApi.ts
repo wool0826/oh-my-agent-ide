@@ -5,6 +5,10 @@ import { z } from 'zod';
 import { maskToken, type TgUpdate, type TgUser } from '../../shared/remote';
 import type { TgButton } from '../../shared/remoteDecision';
 import { fileUrlPath } from '../../shared/remoteFile';
+import { mediaGroup, type AttachKind } from '../../shared/tgAttach';
+
+/** A file to send, read and fitted to Telegram's limits (remote/attach.ts). */
+export interface UploadFile { name: string; kind: AttachKind; bytes: Uint8Array }
 
 /** The API's address; tests point it at a stand-in server with OMA_TELEGRAM_API, as OMA_DATA_DIR moves the data. */
 export const telegramBase = () => (process.env.OMA_TELEGRAM_API || 'https://api.telegram.org').replace(/\/+$/, '');
@@ -74,19 +78,25 @@ export class TelegramApi {
   constructor(private readonly token: string, private readonly base = telegramBase()) {}
 
   /** One Bot API method with JSON parameters; its `result` checked against `schema`. */
-  async call<T>(method: string, params: Record<string, unknown>, schema: z.ZodType<T>, o: CallOpts = {}): Promise<T> {
+  call<T>(method: string, params: Record<string, unknown>, schema: z.ZodType<T>, o: CallOpts = {}): Promise<T> {
+    return this.request(method, { headers: { 'content-type': 'application/json' }, body: JSON.stringify(params) }, schema, o);
+  }
+
+  /** One Bot API method with files (multipart): each field as text (JSON for an object), each file under its field. */
+  upload<T>(method: string, fields: Record<string, unknown>, files: { field: string; name: string; bytes: Uint8Array }[], schema: z.ZodType<T>, o: CallOpts = {}): Promise<T> {
+    const form = new FormData();
+    for (const [k, v] of Object.entries(fields)) if (v !== undefined) form.append(k, typeof v === 'string' ? v : JSON.stringify(v));
+    for (const f of files) form.append(f.field, new Blob([Buffer.from(f.bytes)]), f.name);
+    return this.request(method, { body: form }, schema, { ...o, timeoutMs: o.timeoutMs ?? 120_000 });
+  }
+
+  private async request<T>(method: string, init: { headers?: Record<string, string>; body: string | FormData }, schema: z.ZodType<T>, o: CallOpts): Promise<T> {
     const timeout = AbortSignal.timeout(o.timeoutMs ?? 20_000);
     const signal = o.signal ? AbortSignal.any([o.signal, timeout]) : timeout;
     let res: Response;
     try {
       // redirect: 'error' keeps the token in the address from following a redirect to another host.
-      res = await fetch(`${this.base}/bot${this.token}/${method}`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(params),
-        redirect: 'error',
-        signal,
-      });
+      res = await fetch(`${this.base}/bot${this.token}/${method}`, { method: 'POST', ...init, redirect: 'error', signal });
     } catch (e) {
       // fetch's own message can quote the address; only its name is kept.
       throw new TelegramError(method, 'network', null, o.signal?.aborted ? 'aborted' : timeout.aborted ? 'timed out' : (e as Error).name || 'failed');
@@ -135,6 +145,29 @@ export class TelegramApi {
     if (s.buttons?.length) params.reply_markup = keyboard(s.buttons);
     else if (s.force) params.reply_markup = { force_reply: true };
     return this.call('sendMessage', params, message.pick({ message_id: true }), o);
+  }
+
+  /**
+   * Files after a message (T-0492), replying to it: photos as one album (one alone as a photo), captioned with their
+   * names, then the documents the same way. Returns the messages' ids.
+   */
+  async sendFiles(chatId: number, files: readonly UploadFile[], s: { silent?: boolean; replyTo?: number } = {}, o?: CallOpts): Promise<number[]> {
+    const ids: number[] = [];
+    const common = { chat_id: chatId, ...(s.silent ? { disable_notification: true } : {}), ...(s.replyTo ? { reply_parameters: { message_id: s.replyTo, allow_sending_without_reply: true } } : {}) };
+    for (const kind of ['photo', 'doc'] as const) {
+      const group = files.filter((f) => f.kind === kind);
+      if (!group.length) continue;
+      if (group.length === 1) {
+        const f = group[0]!;
+        const field = kind === 'photo' ? 'photo' : 'document';
+        const r = await this.upload(kind === 'photo' ? 'sendPhoto' : 'sendDocument', { ...common, ...(kind === 'photo' ? { caption: f.name } : {}) }, [{ field, name: f.name, bytes: f.bytes }], message.pick({ message_id: true }), o);
+        ids.push(r.message_id);
+        continue;
+      }
+      const r = await this.upload('sendMediaGroup', { ...common, media: mediaGroup(group) }, group.map((f, i) => ({ field: `f${i}`, name: f.name, bytes: f.bytes })), z.array(message.pick({ message_id: true })), o);
+      ids.push(...r.map((x) => x.message_id));
+    }
+    return ids;
   }
 
   /**
