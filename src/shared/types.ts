@@ -4,7 +4,7 @@ import type { SessionSpend, Spend } from './spend';
 import type { UsageClock } from './usage';
 import type { PaceSamples } from './usagePace';
 import type { TryView } from './tryBranch';
-import type { UpdateView } from './update';
+import type { UpdateSource, UpdateView } from './update';
 import type { VoiceBy, VoiceLang, VoiceMode } from './voice';
 import type { CustomTheme } from './customThemes';
 import type { ChatEv } from './chatEvents';
@@ -746,6 +746,8 @@ export interface SettingsView {
   awayHours: number;
   /** Look for a newer release on GitHub. */
   updateCheck: boolean;
+  /** Where updates come from: releases, or main built on this computer (T-0491; installed Windows builds). */
+  updateSource: UpdateSource;
   /** System-wide shortcut for the quick message box, in Electron's spelling; empty = off. */
   quickKey: string;
   /** Voice input: the mic by the send button and its key (Ctrl/Cmd+Shift+M), and how a press of them works. */

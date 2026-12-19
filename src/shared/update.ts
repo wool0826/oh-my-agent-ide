@@ -40,8 +40,12 @@ export function updateFrom(release: unknown, current: string): UpdateInfo | null
 // In-app updates (decision 212): Windows downloads a release with electron-updater and installs it when the app quits,
 // or at once when the user asks and nothing is working. macOS keeps the link until the app is signed.
 
-/** Where the in-app update is. `link`: this build only links to the release page (macOS, an unpackaged build). */
-export type UpdateState = 'idle' | 'checking' | 'downloading' | 'ready' | 'failed' | 'link';
+/**
+ * Where the in-app update is. `link`: this build only links to the release page (macOS, an unpackaged build).
+ * From main (T-0491): `behind` main is newer than this build, `building` it is being built here, `buildFailed` that build
+ * stopped (the installed version stays); a finished build then goes through `downloading` and `ready` like a release.
+ */
+export type UpdateState = 'idle' | 'checking' | 'downloading' | 'ready' | 'failed' | 'link' | 'behind' | 'building' | 'buildFailed';
 
 /** What keeps a restart from happening now. */
 export interface ApplyBlockers {
@@ -64,6 +68,14 @@ export interface UpdateView {
   percent: number;
   /** Set while an update is ready: what a restart would wait for. */
   blockers: ApplyBlockers | null;
+  /** Where updates come from; null where this build cannot build main (only releases). */
+  source?: UpdateSource | null;
+  /** Commits main is past this build (`behind`); null when not known. */
+  commits?: number | null;
+  /** The build's step, 1-based of BUILD_STEPS (`building`), or the one that failed (`buildFailed`). */
+  step?: number;
+  /** The update installs by itself as soon as nothing is working (the user asked for it with Update). */
+  armed?: boolean;
 }
 
 /** The release page of a version. */
@@ -98,4 +110,58 @@ export function feedOverride(raw: string | undefined): string | null {
   } catch {
     return null;
   }
+}
+
+// Updates from main (T-0491): an installed Windows build can build the latest main in a clone of its own and install it
+// through the same path as a release (decision 212). Rules for the version, the check and the files it serves are here.
+
+/** Where updates come from: published releases, or the latest main built on this computer. */
+export type UpdateSource = 'release' | 'main';
+
+export const cleanSource = (v: unknown): UpdateSource => (v === 'main' ? 'main' : 'release');
+
+/** The repository a main build is cloned from. */
+export const REPO_GIT = `https://github.com/${RELEASE_REPO}.git`;
+/** Main's newest commit, for a build whose commit is not known. */
+export const MAIN_API = `https://api.github.com/repos/${RELEASE_REPO}/commits/main`;
+/** How far main is past the installed commit. */
+export const compareApi = (base: string) => `https://api.github.com/repos/${RELEASE_REPO}/compare/${encodeURIComponent(base)}...main`;
+
+/** Asked by the installer (build/installer.nsh), through a second launch: quit as the user would, then the files are replaced. */
+export const QUIT_ARG = '--quit-for-update';
+export const quitRequested = (argv: readonly string[]) => argv.includes(QUIT_ARG);
+
+/**
+ * A main build's version: package.json's major and minor, with main's commit count as the patch (1.0.0 at commit 477 →
+ * 1.0.477). The count only grows along main, so each build is newer than the last, than the release it follows, and
+ * older than the next minor release. Null for a version that is not three plain numbers or a count below 1.
+ */
+export function mainVersion(pkg: string, count: number): string | null {
+  const v = parseVersion(pkg);
+  if (!v || !Number.isInteger(count) || count < 1) return null;
+  return `${v[0]}.${v[1]}.${Math.max(count, v[2])}`;
+}
+
+/** Main as the check found it: its newest commit and how many commits it is past the installed one (null: not known). */
+export interface MainInfo { sha: string; commits: number | null }
+
+const SHA = /^[0-9a-f]{40}$/;
+
+/**
+ * Main from GitHub's answer: a compare of the installed commit with main (`ahead_by`, the last of `commits`), or main's
+ * commit when the installed one is not known. Null for anything else (a rate limit, an unknown commit).
+ */
+export function mainFrom(answer: unknown, compared: boolean): MainInfo | null {
+  const a = (answer ?? {}) as { sha?: unknown; ahead_by?: unknown; commits?: unknown };
+  if (!compared) return typeof a.sha === 'string' && SHA.test(a.sha) ? { sha: a.sha, commits: null } : null;
+  if (typeof a.ahead_by !== 'number' || !Number.isInteger(a.ahead_by) || a.ahead_by < 0 || !Array.isArray(a.commits)) return null;
+  const last = a.commits.at(-1) as { sha?: unknown } | undefined;
+  const sha = typeof last?.sha === 'string' && SHA.test(last.sha) ? last.sha : '';
+  return { sha, commits: a.ahead_by };
+}
+
+/** The installed build's commit, as a main build writes it into package.json (`omaCommit`); null for any other build. */
+export function installedCommit(pkg: unknown): string | null {
+  const c = (pkg as { omaCommit?: unknown } | null)?.omaCommit;
+  return typeof c === 'string' && SHA.test(c) ? c : null;
 }

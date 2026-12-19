@@ -6,7 +6,8 @@ import { log } from '../log';
 import { paths } from '../paths';
 import { opensSafely } from '../../shared/openSafe';
 import { revealAttachment, savePastedImage, stageAttachments } from '../attachments';
-import { applyUpdate, restartIntoUpdate } from '../update';
+import { applyUpdate, buildUpdate, restartIntoUpdate } from '../update';
+import { buildLog } from '../selfBuild';
 import { updateBlockers } from '../snapshot';
 import { fakeMode } from '../fake';
 import { e2eOpened } from './e2e';
@@ -77,6 +78,14 @@ export function registerAppIpc() {
   handle('app:relaunch', () => { if (restartIntoUpdate(updateBlockers())) return; app.relaunch(); app.quit(); });
   // Restart into the downloaded update; refused (false) while a Worker, a queued task or the Dispatcher is working.
   handle('update:apply', () => applyUpdate(updateBlockers()));
+  // Update from main: build it here, then install once nothing is working (false: nothing to build, or a build runs).
+  handle('update:build', () => buildUpdate());
+  // The last main build's output, to see why it failed.
+  handle('update:log', async () => {
+    if (fakeMode()) { e2eOpened.push(['update:log', 'build.log']); return; }
+    const err = await shell.openPath(buildLog());
+    if (err) log.warn('build log', err);
+  });
   // "Sleep when done" from the toolbar: on, or off (which also cancels a countdown).
   handle('sleep:set', (on: boolean) => (on ? autoSleep.arm('toolbar') : autoSleep.disarm('toolbar')));
 }

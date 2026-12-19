@@ -75,6 +75,24 @@ npx electron-builder --win --publish never -c.appId=dev.ohmyagent.ide.updtest -c
 
 `OMA_UPDATE_FEED` is honoured only for an address on this computer.
 
+## Updates from main (Windows)
+
+With Settings → About → Updates → Source set to **main** (T-0491), an installed Windows build skips the releases and builds main itself.
+
+- **Check:** 20 seconds after launch and every six hours, one anonymous GitHub compare of the installed commit with main gives "main · N commits". A build that was not made this way (no commit recorded, such as 1.0.0) shows main's commit instead of a count.
+- **Update:** builds in `<home>/self-build/src`, a clone of the app's own, never your checkout:
+  1. fetch and reset to `origin/main`;
+  2. `npm ci`, only when `package-lock.json` changed;
+  3. `npm run dist:win` with `-c.extraMetadata.version=<major>.<minor>.<commit count>` and the commit;
+  4. a check of `latest.yml`.
+  
+  The output is in `<home>/self-build/build.log`. The updater then reads that build from 127.0.0.1 (sha512 checked). It installs silently and starts the new version as soon as no Worker, queued task or Dispatcher turn is under way.
+- **Needs:** git, Node and npm on PATH and the network (the first build downloads the packages and Electron). The C++ build tools are needed only if node-pty has to be rebuilt.
+- **Rollback:**
+  - A failed build or download leaves the installed version running; the row shows the failed step and opens the log.
+  - To go back from a bad build, run the previous installer kept in `<home>/self-build/installers/` (the newest two are kept). The updater never downgrades by itself.
+- **Installer run by hand:** after its "app is running" prompt, the installer starts `OhMyAgentIDE.exe --quit-for-update`. The running app quits as if you had quit it (Workers and sessions stopped, state written), and the installer waits up to a minute before it falls back to closing it (`build/installer.nsh`).
+
 ## Signing secrets
 
 Add each one under the repository's Settings → Secrets and variables → Actions → New repository secret, or with `gh`:

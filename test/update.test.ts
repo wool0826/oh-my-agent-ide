@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { applyBlockers, feedOverride, isNewer, mayApply, parseVersion, releaseUrl, updateFrom, type UpdateState } from '../src/shared/update';
+import {
+  QUIT_ARG, applyBlockers, cleanSource, compareApi, feedOverride, installedCommit, isNewer, mainFrom, mainVersion, mayApply, parseVersion, quitRequested,
+  releaseUrl, updateFrom, type UpdateState,
+} from '../src/shared/update';
 import * as main from '../src/main/update';
 
 test('versions compare by number, not by text', () => {
@@ -45,6 +48,9 @@ test('a restart into the update waits for every Worker turn, every queued task a
     ['failed', none, false],
     ['link', none, false],
     ['idle', none, false],
+    ['behind', none, false],
+    ['building', none, false],
+    ['buildFailed', none, false],
   ];
   for (const [state, b, ok] of rows) assert.equal(mayApply(state, b), ok, `${state} ${JSON.stringify(b)}`);
 });
@@ -91,7 +97,7 @@ test('fake mode never reaches the network, and a fake ready update restarts only
     main.startUpdateCheck({ changed: () => {}, found: (v, ready) => found.push(`${v}:${ready}`) });
     assert.deepEqual(found, ['9.9.9:true']);
     assert.equal(main.readyVersion(), '9.9.9');
-    assert.deepEqual(main.updateView({ ...none, workers: 2 }), { state: 'ready', version: '9.9.9', url: releaseUrl('9.9.9'), percent: 100, blockers: { ...none, workers: 2 } });
+    assert.deepEqual(main.updateView({ ...none, workers: 2 }), { state: 'ready', version: '9.9.9', url: releaseUrl('9.9.9'), percent: 100, blockers: { ...none, workers: 2 }, source: null, commits: null, step: 0, armed: false });
     assert.equal(main.applyUpdate({ ...none, workers: 2 }), false);
     assert.equal(main.applyUpdate(none), true);
     assert.equal(main.restartIntoUpdate(none), false);
@@ -103,4 +109,44 @@ test('fake mode never reaches the network, and a fake ready update restarts only
       if (v === undefined) delete process.env[k]; else process.env[k] = v;
     }
   }
+});
+
+test('update: a main build is versioned by main\'s commit count, so each one is newer than the last and the release before it', () => {
+  assert.equal(mainVersion('1.0.0', 477), '1.0.477');
+  assert.equal(isNewer(mainVersion('1.0.0', 478)!, mainVersion('1.0.0', 477)!), true);
+  assert.equal(isNewer(mainVersion('1.0.0', 477)!, '1.0.0'), true);
+  // The next minor release is newer than any main build before it; main after it builds on its number.
+  assert.equal(isNewer('1.1.0', mainVersion('1.0.0', 900)!), true);
+  assert.equal(mainVersion('1.0.3', 2), '1.0.3');
+  assert.equal(mainVersion('1.0.0-rc.1', 10), null);
+  assert.equal(mainVersion('1.0.0', 0), null);
+  assert.equal(mainVersion('1.0.0', 1.5), null);
+});
+
+test('update: main is read from a compare with the installed commit, or from main\'s commit when that is not known', () => {
+  const a = 'a'.repeat(40);
+  const b = 'b'.repeat(40);
+  assert.deepEqual(mainFrom({ status: 'ahead', ahead_by: 12, commits: [{ sha: b }, { sha: a }] }, true), { sha: a, commits: 12 });
+  assert.deepEqual(mainFrom({ status: 'identical', ahead_by: 0, commits: [] }, true), { sha: '', commits: 0 });
+  assert.equal(mainFrom({ message: 'Not Found' }, true), null);
+  assert.equal(mainFrom({ ahead_by: -1, commits: [] }, true), null);
+  assert.equal(mainFrom(null, true), null);
+  assert.deepEqual(mainFrom({ sha: a }, false), { sha: a, commits: null });
+  assert.equal(mainFrom({ sha: 'nope' }, false), null);
+  assert.equal(compareApi(a), `https://api.github.com/repos/wool0826/oh-my-agent-ide/compare/${a}...main`);
+});
+
+test('update: only a main build carries its commit, and the source is releases unless main is chosen', () => {
+  assert.equal(installedCommit({ version: '1.0.477', omaCommit: 'c'.repeat(40) }), 'c'.repeat(40));
+  assert.equal(installedCommit({ version: '1.0.0' }), null);
+  assert.equal(installedCommit({ omaCommit: 'HEAD' }), null);
+  assert.equal(installedCommit(null), null);
+  assert.equal(cleanSource('main'), 'main');
+  assert.equal(cleanSource('nightly'), 'release');
+  assert.equal(cleanSource(undefined), 'release');
+});
+
+test('update: the installer\'s second launch asks the app to quit', () => {
+  assert.equal(quitRequested(['app.exe', QUIT_ARG]), true);
+  assert.equal(quitRequested(['app.exe', '--hidden']), false);
 });

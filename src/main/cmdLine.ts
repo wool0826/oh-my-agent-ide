@@ -1,0 +1,50 @@
+// A command line run through the system's shell, with its whole process tree stopped after a time limit or on request
+// (the merge queue's screen check, a main build for an update).
+
+import { spawn } from 'node:child_process';
+
+export interface LineOpts {
+  /** Each piece of output as it comes (stdout and stderr). */
+  out?: (text: string) => void;
+  /** Stops the run (its whole process tree). */
+  signal?: AbortSignal;
+  env?: NodeJS.ProcessEnv;
+}
+
+/** Run a command line through the system's shell, its whole process tree stopped after `ms`. `out` is its last 4000 characters. */
+export function runLine(line: string, cwd: string, ms: number, o: LineOpts = {}): Promise<{ code: number | null; out: string }> {
+  return new Promise((resolve) => {
+    const win = process.platform === 'win32';
+    const env: NodeJS.ProcessEnv = { ...process.env, ...(o.env ?? { CI: '1' }) };
+    delete env.ELECTRON_RUN_AS_NODE;
+    const p = spawn(win ? 'cmd.exe' : '/bin/sh', win ? ['/d', '/s', '/c', line] : ['-c', line], { cwd, env, windowsHide: true, detached: !win });
+    let out = '';
+    const keep = (b: Buffer) => { const s = b.toString(); out = (out + s).slice(-4000); o.out?.(s); };
+    p.stdout?.on('data', keep);
+    p.stderr?.on('data', keep);
+    const stop = () => {
+      if (win) spawn('taskkill', ['/pid', String(p.pid), '/T', '/F'], { windowsHide: true }).on('error', () => {});
+      else try { process.kill(-p.pid!, 'SIGKILL'); } catch { /* already gone */ }
+    };
+    const timer = setTimeout(stop, ms);
+    const abort = () => { stop(); giveUp(null, 10_000); };
+    if (o.signal?.aborted) queueMicrotask(abort);
+    else o.signal?.addEventListener('abort', abort, { once: true });
+    // A process the kill did not reach (one that left the group) can keep the output open, so 'close' never comes:
+    // shortly after the exit, or after the kill, it is given up on.
+    let ended = false;
+    const end = (code: number | null) => {
+      if (ended) return;
+      ended = true; clearTimeout(timer); clearTimeout(grace);
+      o.signal?.removeEventListener('abort', abort);
+      resolve({ code, out });
+    };
+    let grace: NodeJS.Timeout | undefined;
+    const giveUp = (code: number | null, after: number) => { clearTimeout(grace); grace = setTimeout(() => end(code), after); };
+    timer.unref?.();
+    p.on('error', (e) => { out = e.message; end(null); });
+    p.on('exit', (code) => giveUp(code, 10_000));
+    p.on('close', (code) => end(code));
+    setTimeout(() => giveUp(null, 10_000), ms).unref?.();
+  });
+}

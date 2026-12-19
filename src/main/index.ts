@@ -35,7 +35,8 @@ import { windowIconFile } from '../shared/appIcon';
 import { notifyText } from '../shared/askWhy';
 import { HIDDEN_ARG, closeAction, trayCounts } from '../shared/tray';
 import { hasTray, showWindow, updateTray } from './tray';
-import { startUpdateCheck, holdInstallOnQuit } from './update';
+import { startUpdateCheck, holdInstallOnQuit, installIfArmed, stopUpdateBuild } from './update';
+import { quitRequested } from '../shared/update';
 import { awakeHolder, shouldStayAwake } from '../shared/awake';
 import { autoSleep } from './sleep';
 import { away } from './away';
@@ -62,7 +63,7 @@ import { MASCOT_SCHEME } from '../shared/mascot';
 import { keepWindowPlace, windowPlace } from './windowPlace';
 import { WINDOW_MIN } from '../shared/windowState';
 import { StateSender } from '../shared/stateSync';
-import { snapshot } from './snapshot';
+import { snapshot, updateBlockers } from './snapshot';
 import { telegram } from './remote/telegramLink';
 import { outbox, tellRemote } from './remote/bridge';
 import { note } from '../shared/tgMessage';
@@ -88,6 +89,7 @@ const syncAwake = () => awake.sync(!quitting && shouldStayAwake({ on: loadSettin
 const updateHooks = {
   changed: () => pushState(),
   found: (v: string, ready: boolean) => notifyInfo(t(ready ? 'upd.readyTitle' : 'upd.title', { v }), t(ready ? 'upd.readyBody' : 'upd.body')),
+  blockers: () => updateBlockers(),
 };
 
 /**
@@ -280,6 +282,8 @@ async function boot() {
   store.on('changed', pushState);
   store.on('changed', prWatchChanged);
   store.on('changed', syncAwake);
+  // An update the user pressed Update for installs once the last Worker turn, queued task and Dispatcher turn are over.
+  store.on('changed', installIfArmed);
   syncAwake();
   // "Sleep when done": armed by the user only, never saved; it lets go of the keep-awake blocker before sleeping.
   autoSleep.init({
@@ -340,7 +344,7 @@ async function boot() {
   wireRemote();
   void telegram.init();
   // A Worker that waits too long for an answer gives its slot to the queue (decision 118).
-  setInterval(() => { workers.sweepWaiting(); workers.sweepStalled(); }, 30_000);
+  setInterval(() => { workers.sweepWaiting(); workers.sweepStalled(); installIfArmed(); }, 30_000);
   startUpdateCheck(updateHooks);
   // What the app needs on this computer: checked once the window is up, so a missing tool shows before a task fails on it.
   setTimeout(() => void runPreflight().then(() => pushState()).catch((e) => log.warn('preflight', e)), 3_000);
@@ -373,11 +377,15 @@ protocol.registerSchemesAsPrivileged([
 ]);
 const single = app.requestSingleInstanceLock();
 if (!single) app.quit();
+// Started by the installer to close a running app (build/installer.nsh) with none running: nothing to do.
+else if (quitRequested(process.argv)) app.quit();
 else if (process.argv.includes(V1_ARG)) backToV1();
 else {
   // A second launch shows the window; with --quick it opens the quick message box instead (for a launcher or a pinned shortcut).
   // One with --state-v1 wrote nothing back, because this app would write over it: the chat here says so.
   app.on('second-instance', (_e, argv) => {
+    // The installer asks this app to quit before it replaces the files: the same clean quit as the user's.
+    if (quitRequested(argv)) { log.info('quit asked by the installer'); app.quit(); return; }
     if (argv.includes(QUICK_ARG)) return openQuick(here);
     if (argv.includes(V1_ARG) && store.loaded) store.chat('error', t('state.v1Running'));
     // A bot run from a terminal or a scheduler (T-0347) runs where the app is, without bringing its window up.
@@ -424,6 +432,7 @@ else {
     voice.stop();
     side.reset();
     automations.stop();
+    stopUpdateBuild();
     botWatch.stop();
     void telegram.halt();
     workers.closeAll();
