@@ -9,9 +9,12 @@
 
 2. **The task's own branch is its `agent/…` branch, never the default one.**
    - `gh pr merge <that branch>`, and `gh pr merge` with no PR named while that branch is checked out, count as merging its own PR. Any other branch or number does not.
-   - Main reads the branch checked out and its upstream at the moment of the call (two `git rev-parse`, only for lines that push or merge).
+   - Main reads the branch checked out at the moment of the call (one `git rev-parse`, only for lines that push or merge).
+   - The branch checked out counts only in a line of one command: in `git switch x && gh pr merge` the first command may change it.
+   - A line with a git option before the subcommand (`git -C ../other`, `--git-dir`) works on another checkout, so it has no own branch at all.
 
 3. **A `--force-with-lease` push of the own branch to origin goes ahead while away; every other force push still waits.**
-   - It is allowed with `-u`, `--force-if-includes`, `--force-with-lease=<own branch>[:sha]`, the branch named as `B`, `HEAD:B`, `B:B` or `refs/heads/B`, or no branch named when the own branch is checked out and its upstream is `origin/<B>`.
+   - It is allowed as `git push [-u] [--force-with-lease[=B[:sha]]] [--force-if-includes] origin <B | HEAD:B | B:B | refs/heads/B>`.
+   - The branch must be named. With none, the repository's push settings (`push.default`, push refspecs) decide which branches go.
    - A plain `--force` or `-f`, `+B`, another branch or remote, several branches, `--mirror`, a delete, `--no-verify` or any other option still waits. A lease cannot overwrite work that it has not fetched, and the branch is the Worker's own.
    - The force-push rule stays locked in Settings, and outside Away the card still comes as before. The bug was only that Away could not tell the branch was the task's own.

@@ -168,7 +168,7 @@ test('awayMode: a PR merge goes ahead only with CI green or no checks', () => {
   assert.deepEqual(perm('gh pr merge 12 --squash', 'ask.merge', { pr: green }), { kind: 'wait', why: 'pr' });
 });
 
-const OWN = { branch: 'agent/t-0518', current: 'agent/t-0518', upstream: 'origin/agent/t-0518' };
+const OWN = { branch: 'agent/t-0518', current: 'agent/t-0518' };
 /** A line with each always-ask rule about the commands named. */
 const line = (command: string, matches: { rule: string; cmds: number[] }[], x: Partial<AwayInput> = {}) =>
   awayVerdict({ source: 'permission' }, { ...base, ...x, act: { tool: 'Bash', input: { command }, cwd: POSIX, rule: matches[0]?.rule ?? null, matches } });
@@ -212,12 +212,16 @@ test('awayMode: a merge of another PR or branch, or with no branch of its own ch
   assert.deepEqual(perm('gh pr merge --squash', 'ask.merge', { ...x, own: null }), { kind: 'wait', why: 'pr' });
   assert.deepEqual(perm('gh pr merge 12 --squash -R other/r', 'ask.merge', x), { kind: 'wait', why: 'pr' });
   assert.deepEqual(perm('gh pr merge agent/t-0518 --admin', 'ask.merge', x), { kind: 'wait', why: 'pr' });
+  // A line that may switch the branch first: the branch checked out does not count.
+  const sw = 'git switch agent/t-0001 && gh pr merge --squash';
+  assert.deepEqual(line(sw, [{ rule: 'ask.merge', cmds: [1] }], x), { kind: 'wait', why: 'pr' });
+  assert.equal(awayMergeRef({ tool: 'Bash', input: { command: sw } }, OWN), null);
+  assert.equal(awayMergeRef({ tool: 'Bash', input: { command: 'gh pr merge --squash' } }, { ...OWN, current: 'main' }), null);
 });
 
 test('awayMode: a lease push of the own branch goes ahead', () => {
   for (const c of [
     'git push --force-with-lease origin agent/t-0518',
-    'git push --force-with-lease',
     'git push -u --force-with-lease --force-if-includes origin agent/t-0518',
     'git push --force-with-lease=agent/t-0518:abc123 origin HEAD:agent/t-0518',
     'git push --force-with-lease origin refs/heads/agent/t-0518:refs/heads/agent/t-0518',
@@ -246,9 +250,12 @@ test('awayMode: a plain force, another branch or remote, or the own branch not k
     'git push --mirror origin',
   ]) assert.deepEqual(perm(c, 'ask.forcePush', { own: OWN }), locked, c);
   assert.deepEqual(perm('git push --force-with-lease origin agent/t-0518', 'ask.forcePush'), locked);
-  // Naming no branch: the one checked out must be its own, pushed to its own upstream.
-  assert.deepEqual(perm('git push --force-with-lease', 'ask.forcePush', { own: { ...OWN, current: 'main' } }), locked);
-  assert.deepEqual(perm('git push --force-with-lease', 'ask.forcePush', { own: { ...OWN, upstream: 'origin/main' } }), locked);
+  // Naming no branch: the repository's push settings decide what goes, so it waits even on the own branch.
+  assert.deepEqual(perm('git push --force-with-lease', 'ask.forcePush', { own: OWN }), locked);
+  assert.deepEqual(perm('git push --force-with-lease origin', 'ask.forcePush', { own: OWN }), locked);
+  // Another checkout through git's own options.
+  assert.deepEqual(perm('git -C ../other push --force-with-lease origin agent/t-0518', 'ask.forcePush', { own: OWN }), locked);
+  assert.deepEqual(perm('git --git-dir=../o/.git push --force-with-lease origin agent/t-0518', 'ask.forcePush', { own: OWN }), locked);
   assert.deepEqual(perm('git push origin :agent/t-0518', null, { own: OWN }), { kind: 'wait', why: 'locked', lock: 'remoteDelete' });
   assert.deepEqual(perm('git push --delete origin agent/t-0518', null, { own: OWN }), { kind: 'wait', why: 'locked', lock: 'remoteDelete' });
 });

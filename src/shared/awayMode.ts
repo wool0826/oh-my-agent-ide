@@ -226,10 +226,20 @@ function gitPushParts(c: ShellCmd): { flags: string[]; refs: string[] } | null {
 // ---- the task's own branch and PR (T-0518) ----
 
 /**
- * The task's own branch as main reads it when a call comes in: the branch, the one checked out in the worktree now,
- * and that one's upstream (`origin/agent/t-0518`). A PR made or a branch pushed earlier in the same turn is known by it.
+ * The task's own branch as main reads it when a call comes in, and the branch checked out in the worktree now. A PR
+ * made or a branch pushed earlier in the same turn is known by it.
  */
-export interface AwayOwn { branch: string; current?: string | null; upstream?: string | null }
+export interface AwayOwn { branch: string; current?: string | null }
+
+/**
+ * The own branch as one line may use it. A git option before the subcommand (`git -C ../other push`, `--git-dir`)
+ * works on another checkout: none. In a line of several commands, one may switch the branch first (`git checkout
+ * main && gh pr merge`): the branch checked out does not count.
+ */
+function ownForLine(own: AwayOwn | null | undefined, text: string, cmds: number): AwayOwn | null {
+  if (!own?.branch || /\bgit(?:\.exe)?\s+-/i.test(text)) return null;
+  return cmds > 1 ? { branch: own.branch, current: null } : own;
+}
 
 /** The task's own branch while away: a code task's `agent/…` branch, never the repository's default; null for none. */
 export function awayOwnBranch(task: { kind?: string | null; branch: string | null }, defaultBranch?: string | null): string | null {
@@ -244,9 +254,9 @@ const headsName = (r: string) => r.replace(/^refs\/heads\//, '');
 
 /**
  * `git push` of the task's own branch to origin, plain or with `--force-with-lease` (refused when the remote moved
- * since it was fetched): `git push [-u] [--force-with-lease[=B[:sha]]] [origin [B | HEAD:B | B:B]]`. Naming no branch,
- * the one checked out must be the task's and push to its own upstream. A plain `--force`/`-f`, `+B`, another remote
- * or branch, several branches, `--all`/`--mirror`/`--tags`, a delete or any other option: no.
+ * since it was fetched): `git push [-u] [--force-with-lease[=B[:sha]]] origin B | HEAD:B | B:B`. Naming no branch: no,
+ * as the repository's push settings (`push.default`, push refspecs) decide what goes then. A plain `--force`/`-f`,
+ * `+B`, another remote or branch, several branches, `--all`/`--mirror`/`--tags`, a delete or any other option: no.
  */
 export function pushesOwnBranch(c: ShellCmd, own: AwayOwn | null | undefined): boolean {
   const p = gitPushParts(c);
@@ -257,9 +267,7 @@ export function pushesOwnBranch(c: ShellCmd, own: AwayOwn | null | undefined): b
     if (lease && headsName(lease[1]) !== own.branch) return false;
   }
   const words = c.args.slice(1).filter((a) => !isFlag(a));
-  if (words.length && words[0] !== 'origin') return false;
-  if (p.refs.length > 1) return false;
-  if (!p.refs.length) return own.current === own.branch && (!own.upstream || own.upstream === `origin/${own.branch}`);
+  if (words[0] !== 'origin' || p.refs.length !== 1) return false;
   const r = p.refs[0];
   const at = r.indexOf(':');
   const src = at < 0 ? r : r.slice(0, at);
@@ -291,12 +299,18 @@ function prMergeOf(c: ShellCmd): { repo: string | null; target: string } | null 
  */
 export function awayMergeRef(act: Pick<AwayAct, 'tool' | 'input'>, own: AwayOwn | null | undefined): string | null {
   const shell = shellOf(act.tool);
-  if (!shell || !own?.branch) return null;
+  if (!shell) return null;
+  const text = String(((act.input ?? {}) as Record<string, unknown>).command ?? '');
+  const cmds = readShell(text, shell).cmds;
+  const mine = ownForLine(own, text, cmds.length);
+  if (!mine) return null;
   const refs = new Set<string>();
-  for (const c of readShell(String(((act.input ?? {}) as Record<string, unknown>).command ?? ''), shell).cmds) {
+  for (const c of cmds) {
     if (c.prog !== 'gh') continue;
     const m = prMergeOf(c);
-    if (m) { refs.add(m.target.replace(/^#/, '') || own.branch); continue; }
+    // Naming none merges the branch checked out: looked up only when that is the own one.
+    if (m && !m.target && mine.current !== mine.branch) return null;
+    if (m) { refs.add(m.target.replace(/^#/, '') || mine.branch); continue; }
     const api = ghApi(c);
     const p = api?.method === 'PUT' ? /^repos\/([^/]+\/[^/]+)\/pulls\/(\d+)\/merge$/i.exec(api.path) : null;
     if (p) refs.add(`https://github.com/${p[1]}/pull/${p[2]}`);
@@ -715,19 +729,21 @@ export function awayVerdict(d: Pick<Decision, 'source' | 'kind'> & Partial<Pick<
   const act = x.act;
   // A bot builder's dry run runs code nobody approved yet, outside the worktree: only the user allows it.
   if (!act || act.tool === BOT_DRY_RUN_TOOL) return { kind: 'wait', why: 'kind' };
-  const lock = awayLock(act.tool, act.input, act.cwd, x.own);
+  const shell = shellOf(act.tool);
+  const text = String(((act.input ?? {}) as Record<string, unknown>).command ?? '');
+  const cmds = shell ? readShell(text, shell).cmds : [];
+  const own = shell ? ownForLine(x.own, text, cmds.length) : null;
+  const lock = awayLock(act.tool, act.input, act.cwd, own);
   if (lock) return { kind: 'wait', why: 'locked', lock };
   if (act.escapes) return { kind: 'wait', why: 'outside' };
   const matches: AwayMatch[] = act.matches?.length ? act.matches : act.rule ? [{ rule: act.rule, cmds: [] }] : [];
   if (!matches.length) {
-    const why = notReversible(act.tool, act.input, act.cwd, new Set(), x.own);
+    const why = notReversible(act.tool, act.input, act.cwd, new Set(), own);
     if (why === 'code') return codeVerdict(act);
     return why ? { kind: 'wait', why } : { kind: 'auto', answer: ALLOW };
   }
-  const shell = shellOf(act.tool);
-  const cmds = shell ? readShell(String(((act.input ?? {}) as Record<string, unknown>).command ?? ''), shell).cmds : [];
-  const verdicts = matches.map((m) => ruleVerdict(m.rule, m.cmds.map((i) => cmds[i]).filter(Boolean), x));
-  const why = notReversible(act.tool, act.input, act.cwd, new Set(matches.flatMap((m) => m.cmds)), x.own);
+  const verdicts = matches.map((m) => ruleVerdict(m.rule, m.cmds.map((i) => cmds[i]).filter(Boolean), { ...x, own }));
+  const why = notReversible(act.tool, act.input, act.cwd, new Set(matches.flatMap((m) => m.cmds)), own);
   return strictest(why === 'code' ? [...verdicts, codeVerdict(act)] : why ? [...verdicts, { kind: 'wait', why }] : verdicts);
 }
 
