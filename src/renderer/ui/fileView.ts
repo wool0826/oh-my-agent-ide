@@ -37,8 +37,8 @@ let view: View | null = null;
 let draw: () => void = () => {};
 
 /* ---------- zoom (T-0506) ---------- */
-// One level for every file, kept in this window. An HTML page is scaled from outside its frame (its sandbox and policy
-// stay as they are) and is laid out at the panel's width over the scale, so it still fits; Markdown takes CSS zoom.
+// One level for every file, kept in this window, as CSS zoom. On an HTML page's frame it reaches the page (its sandbox
+// and policy stay as they are), which is drawn at that scale and laid out at the panel's width over it (T-0516).
 
 const ZOOM_KEY = 'oma.fvZoom';
 let zoom = (() => { try { return viewZoom(localStorage.getItem(ZOOM_KEY)); } catch { return 100; } })();

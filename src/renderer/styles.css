@@ -1011,9 +1011,8 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .fv-md ol > li::marker { font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
 .fv-pagebox { height: 100%; overflow: hidden; align-items: stretch; }
 .fv-page { display: block; width: 100%; height: 100%; border: 0; background: var(--ref-gray-0); }
-/* Zoom (T-0506): the frame is laid out at the box over the scale and scaled back up, so its page reflows to fit. */
-.fv-page { width: calc(100% / var(--fvz, 1)); height: calc(100% / var(--fvz, 1)); transform: scale(var(--fvz, 1)); transform-origin: 0 0; }
-.fv-doc { zoom: var(--fvz, 1); }
+/* Zoom (T-0506, T-0516): CSS zoom reaches the frame's page, which is drawn at that scale and reflows to the box. */
+.fv-page, .fv-doc { zoom: var(--fvz, 1); }
 /* JSON, YAML, diff and text (T-0507): wrapped to the panel; a JSON object or array folds. */
 .fv-code { margin: 0; padding: var(--space-12) var(--space-16) var(--space-32); font-family: var(--font-mono); font-size: var(--fs-code); line-height: var(--lh-code); white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; user-select: text; }
 .fv-json .j-in { padding-left: 2ch; }
