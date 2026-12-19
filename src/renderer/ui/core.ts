@@ -391,18 +391,21 @@ export function md(src: string) {
 
 /**
  * The bar over a code block in a message: its language and a copy button (app.ts, code-copy), keyed by its code. A
- * patch's bar has its counts and, when it is long, a fold button (ui/chatDiff.ts).
+ * patch's bar has its counts and, when it is long, a fold button (ui/chatDiff.ts). A block with no language has no bar,
+ * only the copy button over its code (`.code.bare`, T-0472).
  */
 function codeHead(lang: string, code: string) {
+  const copy = copyBtnHtml('code-copy', `code:${textKey(code)}`, t('shell.copy'), 'code-copy');
+  if (!lang) return copy;
   const d = isDiffLang(lang) ? diffCodeHead(code, textKey(code)) : null;
-  return `<div class="code-h"><span>${d ? d.label : esc(lang)}</span>${d?.fold ?? ''}${copyBtnHtml('code-copy', `code:${textKey(code)}`, t('shell.copy'), 'code-copy')}</div>`;
+  return `<div class="code-h"><span>${d ? d.label : esc(lang)}</span>${d?.fold ?? ''}${copy}</div>`;
 }
 
 /** A patch's lines in place of its plain code (T-0367). */
 const codeBody = (lang: string, code: string) => (isDiffLang(lang) ? diffCodeBody(code) : null);
 const codeClass = (lang: string, code: string) => {
   const d = isDiffLang(lang) ? diffCodeHead(code, textKey(code)) : null;
-  return d ? `dcode${d.open ? '' : ' shut'}` : '';
+  return d ? `dcode${d.open ? '' : ' shut'}` : lang ? '' : 'bare';
 };
 
 /** A short key for a text (FNV-1a), the same each time it is drawn. */
