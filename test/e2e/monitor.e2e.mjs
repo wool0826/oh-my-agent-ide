@@ -166,7 +166,7 @@ flow('the Monitor view shows the figures, the chart and the groups, opens a grou
   assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#mon-main .mstat .rch-h > span')].map((s) => s.textContent);"), ['CPU', 'Memory', 'Disk C:', 'Processes']);
   assert.equal(await app.evaluate("return document.querySelector('#mon-main [data-r=\"app-workers\"]').textContent;"), '2 Workers');
   // The file cache on its own, not in the memory in use, and the pressure's level (the fake reading: macOS-like).
-  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#mon-main .mkv > span')].map((s) => s.textContent);"), ['Cached files', 'Pressure']);
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#mon-main .mkv > span > span')].map((s) => s.textContent);"), ['Cached files', 'Pressure']);
   assert.match(await app.evaluate("return document.querySelector('#mon-main [data-r=\"mem-cache\"]').textContent;"), /^6\.\d GB$/);
   assert.deepEqual(await app.evaluate("const p = document.querySelector('#mon-main .mpr'); return [p.textContent, p.dataset.level];"), ['Normal', 'ok']);
   await app.until("document.querySelector('#mon-main [data-r=\"g-W-02-sub\"]').textContent === 'Bump the date library'", 'a Worker row with its task');

@@ -297,8 +297,8 @@ export const resPopOpen = () => R.pop;
 /** The memory card's last line: the file cache (not in the memory in use) and macOS's pressure, where the system gives them. */
 function memFoot(s: ResSample): string {
   const kv = [
-    s.memCache !== undefined ? `<span>${esc(t('res.cached'))}</span><b data-r="mem-cache"></b>` : '',
-    s.memPressure ? `<span>${esc(t('res.pressure'))}</span><b class="mpr" data-r="mem-pr"></b>` : '',
+    s.memCache !== undefined ? `<span><span>${esc(t('res.cached'))}</span><b data-r="mem-cache"></b></span>` : '',
+    s.memPressure ? `<span><span>${esc(t('res.pressure'))}</span><b class="mpr" data-r="mem-pr"></b></span>` : '',
   ].join('');
   return kv ? `<div class="mkv">${kv}</div>` : '';
 }
