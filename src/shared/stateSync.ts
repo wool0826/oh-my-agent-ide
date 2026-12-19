@@ -189,6 +189,9 @@ export const PART_PANELS: Record<Part, readonly Panel[]> = {
   repoAdding: ['repos'],
   preflightFailed: ['frame', 'chat'],
   fake: ['frame'],
+  preview: ['frame'],
+  // The try button on board cards and result rows (T-0497), drawn where tasks are.
+  tries: ['frame', 'chat', 'chatIns', 'workers', 'repos'],
   sleep: ['frame'],
   away: ['frame', 'chat', 'chatIns'],
   update: ['frame'],

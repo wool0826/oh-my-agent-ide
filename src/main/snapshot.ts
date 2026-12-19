@@ -19,6 +19,8 @@ import { livePolicies } from '../shared/mergePolicy';
 import { autoSleep } from './sleep';
 import { away } from './away';
 import { telegram } from './remote/telegramLink';
+import { tries } from './tryBranch';
+import { PREVIEW_ENV } from '../shared/tryBranch';
 import type { AppState } from '../shared/types';
 
 /** What a restart into a downloaded update would wait for. */
@@ -57,6 +59,8 @@ export function snapshot(): AppState {
     memorySync: memorySync(),
     update: updateView(updateBlockers()),
     fake: fakeMode(),
+    tries: tries.views(),
+    preview: process.env[PREVIEW_ENV] || null,
     preflightFailed: failedCount(lastPreflight() ?? []),
     repoAdding: addingRepo(),
     sleep: autoSleep.view(),

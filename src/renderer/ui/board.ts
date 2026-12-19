@@ -18,6 +18,7 @@ import { noteDrawn, patchElement, placeNodes } from './patch';
 import { afterQueueDrawn, startHeldButton } from './queue';
 import { isHeld } from '../../shared/queue';
 import { rerunActs } from './rerun';
+import { tryActs } from './tryBranch';
 import { stepperHtml, stepState, stepsTip } from './sidebar';
 import { queueCtx } from './workers';
 
@@ -98,7 +99,7 @@ function runCard(w: Worker): Card {
 function prCard(x: Task): Card {
   const ci = x.prChecks ? ciPill(x.prChecks) : null;
   const meta = `<span>#${esc(prNum(x.prUrl))}</span>${ci ? `${DOT}<span class="${ci[0]}">${esc(t(ci[1]))}</span>` : ''}`;
-  return card('pr', x.id, openTask(x), x.title, meta, { tip: x.repo ?? '' });
+  return card('pr', x.id, openTask(x), x.title, meta, { tip: x.repo ?? '', acts: tryActs(x) });
 }
 
 function doneCard(x: Task): Card {
@@ -106,7 +107,7 @@ function doneCard(x: Task): Card {
   const end = endedAt(x);
   const time = end ? agoHtml(end, 'when') : '';
   const meta = failed ? `<span class="bad">${esc(t('task.failed'))}</span>${time ? `${DOT}${time}` : ''}` : time;
-  return card('done', x.id, openTask(x), x.title, meta, { acts: rerunActs(x), ctx: ` data-ctx="result" data-task="${esc(x.id)}"` });
+  return card('done', x.id, openTask(x), x.title, meta, { acts: tryActs(x) + rerunActs(x), ctx: ` data-ctx="result" data-task="${esc(x.id)}"` });
 }
 
 /** Every column's cards, in BOARD_COLS order. */

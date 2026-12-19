@@ -57,6 +57,7 @@ import { setTray, trayFoldHtml, trayGrabHtml } from './tray';
 import { chatTrayDecisions, trayPager } from '../../shared/decisionTray';
 import { following } from '../../shared/trayRoom';
 import { rerunActs } from './rerun';
+import { tryActs } from './tryBranch';
 import { fit } from './fit';
 import { botCardHtml } from './botCard';
 
@@ -1292,7 +1293,7 @@ export function renderChatInspector() {
       html += `<div class="sect"><div class="ins-h"><b role="heading" aria-level="2">${t('ins.results')}</b><span class="gap"></span>${clearAllHtml('result')}</div><div class="group">${results.items.map((c) => {
         const x = task(c.ref);
         const p = resultParts(x, c.links, `res:${c.id}`);
-        const run = rerunActs(x);
+        const run = tryActs(x) + rerunActs(x);
         // The narrow row keeps the card's order without its labels; its cost ends the links' line.
         const zones = zonesHtml({ files: p.files, prs: p.prs, links: p.links || p.spend ? resultFoot(p.links, p.spend) : '' });
         return `<div class="res${run ? ' can-run' : ''}" data-task="${esc(c.ref ?? '')}" data-nav="res:${esc(c.id)}" data-id="${esc(c.id)}"${run ? ' data-ctx="result"' : ''} tabindex="-1"><span class="tile">${resultGlyph(x, c.kind === 'error')}</span><span class="body"><span class="res-t"><b>${esc(x?.title ?? t('task'))}</b><time datetime="${esc(c.ts)}" data-tip="${esc(hhmm(c.ts))}">${when(c.ts)}</time></span>${resultMeta(x)}${resultSummary(c)}${zones}</span><span class="row-acts">${run}${rowXHtml('result', c.id)}</span></div>`;

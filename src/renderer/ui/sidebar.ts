@@ -41,6 +41,9 @@ import { afterQueueDrawn, startHeldButton } from './queue';
 import { skillTags } from './skills';
 import { botsRail, botsSideHtml } from './bots';
 import { SIDE_GLYPH, SIDE_RAIL, railBadge, railOpensView, sectionAt, secShown, type SideSec } from '../../shared/sideRail';
+import { previewTitle } from '../../shared/tryBranch';
+
+const APP_NAME = 'Oh My Agent IDE';
 
 export function workerIcon(w: Worker) {
   const x = workerTask(w);
@@ -828,7 +831,16 @@ export function applyPanels() {
   left.setAttribute('aria-label', leftTip);
   left.setAttribute('aria-expanded', String(!ui.sideMin));
   const n = S?.decisions.filter((d) => d.status === 'pending').length ?? 0;
-  $('#fake-badge').hidden = !S?.fake;
+  // A preview of a task's branch (T-0497) says so on its badge and title; its fake agents go without saying.
+  const preview = S?.preview ?? null;
+  $('#fake-badge').hidden = !S?.fake || !!preview;
+  const badge = $('#preview-badge');
+  badge.hidden = !preview;
+  const mark = preview ? t('try.badge', { id: preview }) : '';
+  if (badge.textContent !== mark) badge.textContent = mark;
+  const title = preview ? previewTitle(preview, APP_NAME) : APP_NAME;
+  const head = document.querySelector('head > title');
+  if (head && head.textContent !== title) head.textContent = title;
   // A failed check comes before a newer release: the gear's dot is red for it.
   document.querySelector('.side-foot [data-action="open-settings"]')?.classList.toggle('has-issue', !!S?.preflightFailed);
   // The gear carries a dot while a newer release waits.
