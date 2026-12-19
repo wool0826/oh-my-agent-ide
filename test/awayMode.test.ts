@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  AWAY_LOCKED_RULES, AWAY_RULES, autoLimits, awayCardAnswered, awayCardNote, awayChoice, awayExpired, awayLock, awayNote, awayReturn,
+  AWAY_LOCKED_RULES, AWAY_RULES, autoLimits, awayCardAnswered, awayCardNote, awayChoice, awayExpired, awayLock, awayMergeRef, awayNote, awayOwnBranch, awayReturn,
   awayReversible, awayRiskText, awayUntil, awayVerdict, cleanAwayHours, cleanAwayRules, endRun, insideDir, withEntry, withHeld, type AwayInput,
 } from '../src/shared/awayMode';
 import { ASK_RULES } from '../src/shared/grants';
@@ -166,6 +166,91 @@ test('awayMode: a PR merge goes ahead only with CI green or no checks', () => {
   assert.deepEqual(perm('gh pr merge 12 --squash', 'ask.merge', { pr: { ...green, ci: 'failing' }, prUrl: PR }), { kind: 'wait', why: 'ci' });
   assert.deepEqual(perm('gh pr merge 12 --squash', 'ask.merge', { prUrl: PR }), { kind: 'wait', why: 'ci' });
   assert.deepEqual(perm('gh pr merge 12 --squash', 'ask.merge', { pr: green }), { kind: 'wait', why: 'pr' });
+});
+
+const OWN = { branch: 'agent/t-0518', current: 'agent/t-0518', upstream: 'origin/agent/t-0518' };
+/** A line with each always-ask rule about the commands named. */
+const line = (command: string, matches: { rule: string; cmds: number[] }[], x: Partial<AwayInput> = {}) =>
+  awayVerdict({ source: 'permission' }, { ...base, ...x, act: { tool: 'Bash', input: { command }, cwd: POSIX, rule: matches[0]?.rule ?? null, matches } });
+
+test('awayMode: the own branch is a code task\'s agent branch, never the default one', () => {
+  assert.equal(awayOwnBranch({ kind: 'code', branch: 'agent/t-0518' }, 'main'), 'agent/t-0518');
+  assert.equal(awayOwnBranch({ kind: 'report', branch: 'agent/t-0518' }, 'main'), null);
+  assert.equal(awayOwnBranch({ kind: 'code', branch: 'main' }, 'main'), null);
+  assert.equal(awayOwnBranch({ kind: 'code', branch: 'feature/x' }, 'main'), null);
+  assert.equal(awayOwnBranch({ kind: 'code', branch: 'agent/../main' }, 'main'), null);
+  assert.equal(awayOwnBranch({ kind: 'code', branch: 'agent/x' }, 'agent/x'), null);
+  assert.equal(awayOwnBranch({ kind: 'code', branch: null }, 'main'), null);
+});
+
+test('awayMode: a PR made in the same turn is looked up by what the merge names, then merged on its checks', () => {
+  // Not on record yet: it waits for the lookup, which names the PR the line merges.
+  assert.deepEqual(perm('gh pr merge 12 --squash --delete-branch', 'ask.merge', { own: OWN }), { kind: 'wait', why: 'pr' });
+  const act = (command: string) => ({ tool: 'Bash', input: { command } });
+  assert.equal(awayMergeRef(act('gh pr merge 12 --squash --delete-branch'), OWN), '12');
+  assert.equal(awayMergeRef(act('gh pr merge "#12" --squash'), OWN), '12');
+  assert.equal(awayMergeRef(act(`gh pr merge ${PR} --squash`), OWN), PR);
+  assert.equal(awayMergeRef(act('gh pr merge --squash'), OWN), 'agent/t-0518');
+  assert.equal(awayMergeRef(act('gh pr merge agent/t-0518 --squash'), OWN), 'agent/t-0518');
+  assert.equal(awayMergeRef(act('gh api -X PUT repos/o/r/pulls/12/merge'), OWN), PR);
+  assert.equal(awayMergeRef(act('gh pr merge 12 && gh pr merge 13'), OWN), null);
+  assert.equal(awayMergeRef(act('gh pr merge 12'), null), null);
+  assert.equal(awayMergeRef(act('git status'), OWN), null);
+  // Found to be its own open PR: by number, by its branch, or by the branch checked out.
+  for (const c of ['gh pr merge 12 --squash --delete-branch', 'gh pr merge agent/t-0518 --squash', 'gh pr merge --squash']) {
+    assert.deepEqual(perm(c, 'ask.merge', { own: OWN, prUrl: PR, pr: { ...green, ci: 'none' } }), { kind: 'auto', answer: ALLOW }, c);
+  }
+  // Its checks still count.
+  assert.deepEqual(perm('gh pr merge 12 --squash', 'ask.merge', { own: OWN, prUrl: PR, pr: { ...green, ci: 'pending' } }), { kind: 'wait', why: 'ci' });
+});
+
+test('awayMode: a merge of another PR or branch, or with no branch of its own checked out, still asks', () => {
+  const x = { own: OWN, prUrl: PR, pr: green };
+  assert.deepEqual(perm('gh pr merge 13 --squash', 'ask.merge', x), { kind: 'wait', why: 'pr' });
+  assert.deepEqual(perm('gh pr merge agent/t-0001 --squash', 'ask.merge', x), { kind: 'wait', why: 'pr' });
+  assert.deepEqual(perm('gh pr merge --squash', 'ask.merge', { ...x, own: { ...OWN, current: 'main' } }), { kind: 'wait', why: 'pr' });
+  assert.deepEqual(perm('gh pr merge --squash', 'ask.merge', { ...x, own: null }), { kind: 'wait', why: 'pr' });
+  assert.deepEqual(perm('gh pr merge 12 --squash -R other/r', 'ask.merge', x), { kind: 'wait', why: 'pr' });
+  assert.deepEqual(perm('gh pr merge agent/t-0518 --admin', 'ask.merge', x), { kind: 'wait', why: 'pr' });
+});
+
+test('awayMode: a lease push of the own branch goes ahead', () => {
+  for (const c of [
+    'git push --force-with-lease origin agent/t-0518',
+    'git push --force-with-lease',
+    'git push -u --force-with-lease --force-if-includes origin agent/t-0518',
+    'git push --force-with-lease=agent/t-0518:abc123 origin HEAD:agent/t-0518',
+    'git push --force-with-lease origin refs/heads/agent/t-0518:refs/heads/agent/t-0518',
+  ]) {
+    assert.equal(awayLock('Bash', { command: c }, POSIX, OWN), null, c);
+    assert.deepEqual(perm(c, 'ask.forcePush', { own: OWN }), { kind: 'auto', answer: ALLOW }, c);
+  }
+  // With its merge in the same line.
+  assert.deepEqual(line('git push --force-with-lease origin agent/t-0518 && gh pr merge 12 --squash', [{ rule: 'ask.forcePush', cmds: [0] }, { rule: 'ask.merge', cmds: [1] }], { own: OWN, prUrl: PR, pr: green }), { kind: 'auto', answer: ALLOW });
+});
+
+test('awayMode: a plain force, another branch or remote, or the own branch not known still waits', () => {
+  const locked = { kind: 'wait', why: 'locked', lock: 'forcePush' };
+  for (const c of [
+    'git push --force origin agent/t-0518',
+    'git push -f origin agent/t-0518',
+    'git push --force-with-lease -f origin agent/t-0518',
+    'git push origin +agent/t-0518',
+    'git push --force-with-lease origin agent/t-0001',
+    'git push --force-with-lease origin main',
+    'git push --force-with-lease origin HEAD:main',
+    'git push --force-with-lease upstream agent/t-0518',
+    'git push --force-with-lease=main origin agent/t-0518',
+    'git push --force-with-lease origin agent/t-0518 agent/t-0001',
+    'git push --force-with-lease --no-verify origin agent/t-0518',
+    'git push --mirror origin',
+  ]) assert.deepEqual(perm(c, 'ask.forcePush', { own: OWN }), locked, c);
+  assert.deepEqual(perm('git push --force-with-lease origin agent/t-0518', 'ask.forcePush'), locked);
+  // Naming no branch: the one checked out must be its own, pushed to its own upstream.
+  assert.deepEqual(perm('git push --force-with-lease', 'ask.forcePush', { own: { ...OWN, current: 'main' } }), locked);
+  assert.deepEqual(perm('git push --force-with-lease', 'ask.forcePush', { own: { ...OWN, upstream: 'origin/main' } }), locked);
+  assert.deepEqual(perm('git push origin :agent/t-0518', null, { own: OWN }), { kind: 'wait', why: 'locked', lock: 'remoteDelete' });
+  assert.deepEqual(perm('git push --delete origin agent/t-0518', null, { own: OWN }), { kind: 'wait', why: 'locked', lock: 'remoteDelete' });
 });
 
 test('awayMode: the rules with a setting are the always-ask rules that are neither locked nor the merge', () => {
