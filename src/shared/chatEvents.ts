@@ -11,7 +11,7 @@ export type EvKind =
   // its PR
   | 'merged' | 'closed' | 'review' | 'ci' | 'conflict' | 'queueLeft'
   // messages
-  | 'asked' | 'answered' | 'request' | 'blocked' | 'corrected' | 'correctFailed' | 'memory' | 'comment' | 'replied'
+  | 'asked' | 'answered' | 'withdrawn' | 'request' | 'blocked' | 'corrected' | 'correctFailed' | 'memory' | 'comment' | 'replied'
   // the Dispatcher
   | 'limitPaused' | 'limitHeld' | 'accountsOff' | 'resumed' | 'dStopped' | 'dError' | 'noAccount' | 'autoPaused' | 'newChat' | 'cleared'
   | 'compacted' | 'compactFailed' | 'dayBudget'
@@ -75,6 +75,7 @@ export const EV_KINDS: Record<EvKind, KindInfo> = {
   queueLeft: { icon: 'queued', tone: '' },
   asked: { icon: 'question', tone: 'accent' },
   answered: { icon: 'bubble', tone: '' },
+  withdrawn: { icon: 'cancel', tone: '' },
   request: { icon: 'bubble', tone: 'accent' },
   blocked: { icon: 'alert', tone: 'warning' },
   corrected: { icon: 'refresh', tone: '' },

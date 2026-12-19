@@ -10,6 +10,7 @@ import { nowIso, oneLine } from '../util';
 import { worthRemembering } from '../../shared/decisionMemory';
 import { shownAnswer } from '../../shared/remoteDecision';
 import { away } from '../away';
+import { answerScriptCard } from '../scripts';
 import { AWAY_CHOICES, AWAY_RULES, type AwayChoice } from '../../shared/awayMode';
 
 /**
@@ -23,7 +24,10 @@ export function userAnswer(id: string, ans: string, via?: 'telegram', inChat = f
   const shown = shownAnswer(t, d, ans);
   const who = d.workerId ? `${d.workerId}: ` : '';
   store.chat('decision', `${who}${oneLine(d.title, 80)} → ${shown}`);
-  if (d.source === 'dispatcher' && !inChat) dispatcher.decisionAnswered(d.title, ans, via === 'telegram');
+  // run_script (T-0486): the run answer runs the script as shown; its [Shell run] result is the Dispatcher's next turn.
+  const run = d.script ? answerScriptCard(d, ans) : null;
+  const heard = run === 'changed' ? `${ans} (it did not run: the saved script was changed or removed after the card was posted; call run_script again to ask with the command as it is now)` : ans;
+  if (d.source === 'dispatcher' && !inChat && run !== 'run') dispatcher.decisionAnswered(d.title, heard, via === 'telegram');
   // Permissions, plans approved as they were and other bare yes-or-no answers stay out of memory (decisionMemory.ts).
   if (worthRemembering(d)) remember('decision', `${d.workerId ?? 'Dispatcher'}: ${oneLine(d.title, 160)} → ${shown}`);
   suggestFromDecision(d);

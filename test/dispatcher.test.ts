@@ -920,3 +920,34 @@ test('create_chain makes each task wait for the one before; reorder_queue moves 
   assert.equal(p.held, undefined);
   assert.match((await callTool('reorder_queue', { task_id: c!.id, position: 1 })).text, new RegExp(`waits for ${b!.id}'s PR to merge`));
 });
+
+test('run_script only posts a user-only card showing the saved command; any other name is refused (T-0486)', async () => {
+  store.data.scripts = [{ id: 's1', name: 'deploy', cmd: 'npm run deploy', repo: '', createdAt: '', updatedAt: '', lastRunAt: null }];
+  const before = store.data.chat.length;
+  const r = await callTool('run_script', { script_name: 'Deploy' });
+  assert.equal(r.error, false);
+  const card = store.data.decisions.find((x) => x.script?.id === 's1' && x.status === 'pending')!;
+  assert.equal(card.userOnly, true);
+  assert.equal(card.code, 'npm run deploy');
+  assert.equal(card.options.length, 2);
+  assert.equal(store.data.chat.slice(before).some((c) => c.kind === 'shell'), false);
+  assert.ok((await callTool('run_script', { script_name: 'deploy' })).text.includes(`already asks to run it (${card.id})`));
+  const bad = await callTool('run_script', { script_name: 'rm -rf /' });
+  assert.equal(bad.error, true);
+  assert.match(bad.text, /runs only the user's saved scripts: "deploy"/);
+  assert.match((await callTool('close_decision', { decision_id: card.id, answer: card.options[0]!.label })).text, /only the user's own Run press/);
+  assert.equal(card.status, 'pending');
+  await callTool('withdraw_decision', { decision_id: card.id, reason: 'test' });
+});
+
+test('withdraw_decision takes the card out of the inbox so no answer is taken; update_decision changes it in place (T-0486)', async () => {
+  const { answer } = await import('../src/main/decisions');
+  const card = dispatcher.postDecision({ question: 'Ship it?', options: ['Yes', 'No'] });
+  assert.equal((await callTool('update_decision', { decision_id: card.id, options: ['Yes', 'Later', 'No'], recommended: 'Later' })).error, false);
+  assert.deepEqual(card.options.map((o) => o.label), ['Later', 'Yes', 'No']);
+  assert.equal((await callTool('withdraw_decision', { decision_id: card.id, reason: 'already merged' })).error, false);
+  assert.equal(store.data.decisions.some((x) => x.id === card.id), false);
+  assert.equal(answer(card.id, 'Yes'), null);
+  assert.ok(events().some((e) => e.includes('already merged')));
+  assert.match((await callTool('withdraw_decision', { decision_id: card.id, reason: 'again' })).text, /No decision card of yours/);
+});

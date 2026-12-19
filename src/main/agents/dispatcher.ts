@@ -26,7 +26,7 @@ import { autoSleep } from '../sleep';
 import { SLEEP_SECONDS } from '../../shared/autoSleep';
 import { busyWith, currentTask } from '../../shared/currentTask';
 import { COMPARE_NOTE, compareModels } from '../../shared/compare';
-import { answerInChat, createDecision } from '../decisions';
+import { answerInChat, createDecision, editDecision, withdraw } from '../decisions';
 import { answeredNote, cardForReply, chatWords, openCardsNote } from '../../shared/chatAnswer';
 import { forgetEntry, saveEntry, searchMemory, memoryDigest } from '../memory';
 import { forgotReply, memoryUpdatedNote, savedReply } from '../../shared/memoryEdit';
@@ -37,7 +37,8 @@ import { registerRepo } from '../repos';
 import { paths } from '../paths';
 import { claudeHelperModel, loadSettings } from '../settings';
 import { attachmentBlock, registerAttachments } from '../attachments';
-import { tellRemote } from '../remote/bridge';
+import { notifyPhone, tellRemote } from '../remote/bridge';
+import { cardRefusal, closeRefusal, editedCard, findScript, keepNotes, noteKey, noteMessage, noteText, notifyVerdict, type CardEdit, type SentNote } from '../../shared/boardAsks';
 import { FORWARD_OPEN, remoteRefusal } from '../../shared/remoteChat';
 import { limitResetText, t, langName } from '../i18n';
 import { nowIso, oneLine, today, uid } from '../util';
@@ -769,6 +770,39 @@ export function boardTools(d: Dispatcher) {
         const why = d.closeDecision(a.decision_id, a.answer);
         return why ? fail(why) : ok('Closed with the user\'s answer. Follow up on it in this turn.');
       }),
+      tool('withdraw_decision', 'Take back one of your open decision cards that no longer needs an answer: the work was done another way, the question became moot. It leaves the inbox and its phone message says withdrawn, so no answer to it can be sent any more. To fix a card instead, use update_decision.', {
+        decision_id: z.string(),
+        reason: z.string().describe(`One line in ${langName()}: why it is withdrawn. The chat shows it.`),
+      }, async (a) => {
+        const why = d.withdrawCard(a.decision_id, a.reason);
+        return why ? fail(why) : ok('Withdrawn: it is out of the inbox and off the phone, and no answer to it will come.');
+      }),
+      tool('update_decision', 'Fix one of your open decision cards (a wrong question, a missing or outdated option, a new recommendation, more background, other refs). The inbox and its phone message show the new version. Fields left out stay as they are. Not for a run_script card: withdraw it and ask again.', {
+        decision_id: z.string(),
+        question: z.string().optional().describe(`The new question, a short title in ${langName()}, at most ${BRIEF_MAX} characters.`),
+        options: z.array(z.string()).min(2).max(4).optional().describe('All the options again, as short button labels; they replace the old ones.'),
+        recommended: z.string().optional().describe('The option you now recommend, written exactly as in the options.'),
+        context: z.string().optional().describe('The new full background, replacing the old.'),
+        refs: z.array(z.object({ link: z.string(), name: z.string().optional(), option: z.string().optional() })).max(12).optional().describe('The links to look at, replacing the old ones; [] removes them.'),
+      }, async (a) => {
+        const why = d.editCard(a);
+        return why ? fail(why) : ok('Updated: the inbox and the phone show the new version. An answer comes as a "[Decision answer]" as before.');
+      }),
+      tool('notify_user', 'Tell the user something they must see now that is neither a result card nor a decision card: an action only they can take outside the app ("reinstall the plugin and restart HFS"), or a problem that stops work while they are away. It goes to their phone (Telegram, when connected) whatever news they switched on, and into this chat. Never for routine progress, a task starting or ending (its card tells them), a question (request_decision) or what your reply already says. At most 3 an hour; the same words again within 6 hours are not sent.', {
+        text: z.string().describe(`In ${langName()}: the first line says it all; a few lines at most.`),
+        links: z.array(z.string()).max(5).optional().describe('URLs or absolute file paths to open.'),
+      }, async (a) => {
+        const r = d.notifyUser(a.text, a.links ?? []);
+        return 'error' in r ? fail(r.error) : ok(r.phone ? 'Shown in the chat and sent to the phone.' : 'Shown in the chat; Telegram is not connected, so it did not go to the phone.');
+      }),
+      tool('run_script', 'Ask to run one of the user\'s saved scripts (the Scripts tab, the ones they run themselves as [Shell run]), such as "deploy" or "release". It never runs at once: a card in the inbox and on the phone shows the exact command, and only the user\'s own approval runs it, never an answer on their behalf, also while they are away. Once it has run, its output comes to you as a [Shell run]; a "[Decision answer]" means it was not run. Only a saved script by its name; no other command.', {
+        script_name: z.string().describe('The saved script\'s name.'),
+        repo: z.string().optional().describe('Where it runs: a repository name, or "" for the IDE home. Needed only when scripts in several places share the name.'),
+        why: z.string().optional().describe(`One line in ${langName()}, a phrase: why it should run now.`),
+      }, async (a) => {
+        const r = d.askScript(a);
+        return 'error' in r ? fail(r.error) : ok(r.again ? `A card already asks to run it (${r.id}); it is still waiting for the user.` : `Card ${r.id} asks the user to run it. Nothing runs until they approve it.`);
+      }),
       tool('remember', "Save the user's lasting preferences, principles, repository traits, or important decisions to IDE memory. These become the basis for answering on the user's behalf. To change a saved entry, pass it in replaces; never add a second entry that repeats or contradicts one.", {
         scope: z.enum(['preference', 'repo', 'decision', 'note', 'bot']),
         text: z.string(),
@@ -953,6 +987,7 @@ export function systemPrompt(codex = false) {
     '18. Target and scope. "[Request target]" under a short or pointing message ("this", "after", "the new one", a picture) lists what it most likely means: an attached picture, the last result, recent tasks, the open screen. Pick the target from them, most likely first, and pin it with create_task\'s scope (target, what changes, what stays); go ahead without asking. Only when two or more targets are about equally likely, ask with request_decision, your pick in recommended. A task adds or removes screen elements only where the request asks for it: a report that something is missing or wrong fixes that thing. Workers may still make closely related improvements and report them.',
     '19. You have no shell: to confirm a merge landed (a local-only repository too) or to see which branches are still open, use repo_status. Before handing out code work on a repository where other tasks run or wait, check predict_overlap with the files or a description of the work, and follow its suggestion: chain with after_task_id when they share files, otherwise run in parallel.',
     '20. The queue. When the user wants a waiting task sooner or later ("do T-0012 first", "this is urgent"), move it with reorder_queue; never cancel and create it again for its place. When the user names a time to start ("tomorrow at 9", "tonight at 23:00"), use schedule_task, for a new task or one waiting; it waits held until then, so, like hold, only on the user\'s word. When the user lays out steps that build on each other, create them in one create_chain call, not create_task with after_task_id one at a time.',
+    '21. Telling and asking outside a task. notify_user is only for what the user must see and act on that no result card or decision card shows (reinstall something and restart it, a problem that stops work while they are away); never for progress, and once per thing. run_script asks to run one of the user\'s saved scripts by name (deploy, release): it only posts a card with the exact command, needs_user always, and runs on the user\'s approval alone; never try to run a deploy or release another way, and never write a command of your own for it. When one of your open cards no longer needs an answer (the work was done, the question is moot), take it back with withdraw_decision; when it is wrong or outdated, fix it with update_decision rather than posting a second card.',
     '',
     'A message prefixed with "[Worker updates]" lists what happened to Workers since your last turn. With a message from the user, use what is relevant to the request; no need to report the rest. A line "The user worked with W-xx directly:" is work the user did with that Worker themselves: take it as context only, and do not report it, act on it or write to that Worker about it unless the user asks.',
     '"[Automatic turn]" means nobody wrote to you: Worker news started this turn. Judge it. If the user should know (an answer you asked for, a problem, a result that changes what happens next), tell them in one to three sentences what it means for them, not a copy of it; every finished task already shows a result card. Act where needed: answer the Worker, create the next task, or ask the user with request_decision. If there is nothing to say or do, reply with exactly NOOP and nothing else.',
@@ -1449,6 +1484,61 @@ class Dispatcher {
     return card;
   }
 
+  /** withdraw_decision: one of its open cards no longer needs an answer. The reason it cannot, or null. */
+  withdrawCard(id: string, reason: string): string | null {
+    const d = store.data.decisions.find((x) => x.id === id);
+    const why = cardRefusal(d, id);
+    if (why) return why;
+    withdraw(id);
+    store.event(t('ev.decWithdrawn', { q: oneLine(d!.title, 80), why: oneLine(reason, 160) }), { k: 'withdrawn', title: oneLine(d!.title, 120) });
+    return null;
+  }
+
+  /** update_decision: one of its open cards is fixed in place. The reason it cannot, or null. */
+  editCard(a: CardEdit & { decision_id: string; refs?: { link: string; name?: string; option?: string }[] }): string | null {
+    const d = store.data.decisions.find((x) => x.id === a.decision_id);
+    const why = cardRefusal(d, a.decision_id, true);
+    if (why) return why;
+    const next = editedCard(d!, a, rankOptions);
+    if ('error' in next) return next.error;
+    const given = a.refs?.flatMap((r) => toRef(r.link, r.name, r.option?.trim()) ?? []);
+    const refs = given ? decisionRefs({ given, options: next.options, texts: [next.title, next.detail] }) : undefined;
+    editDecision(d!.id, { ...next, ...(refs ? { refs } : {}) });
+    return null;
+  }
+
+  /** Notes sent with notify_user, for its limit (shared/boardAsks.ts). */
+  private notes: SentNote[] = [];
+
+  /** notify_user: a note the user must see, in the chat and on the phone. */
+  notifyUser(text: string, links: string[]): { phone: boolean } | { error: string } {
+    const now = Date.now();
+    this.notes = keepNotes(this.notes, now);
+    const v = notifyVerdict(this.notes, text, now);
+    if (!v.ok) return { error: v.why };
+    this.notes.push({ at: now, key: noteKey(text) });
+    store.chat('dispatcher', `🔔 ${noteText(text, links)}`);
+    return { phone: notifyPhone(noteMessage(text, links)) };
+  }
+
+  /** run_script: a card asks the user to run a saved script; it runs on their approval only (main/scripts.ts). */
+  askScript(a: { script_name: string; repo?: string; why?: string }): { id: string; again?: boolean } | { error: string } {
+    const found = findScript(store.data.scripts ?? [], a.script_name, a.repo);
+    if ('error' in found) return found;
+    const s = found.script;
+    const open = store.data.decisions.find((x) => x.status === 'pending' && x.script?.id === s.id && x.script.cmd === s.cmd);
+    if (open) return { id: open.id, again: true };
+    const title = t('shell.askRun', { name: s.name, where: s.repo || t('shell.home') });
+    const card = createDecision({
+      source: 'dispatcher', workerId: null, taskId: null, title, detail: '', code: s.cmd,
+      options: [{ label: t('shell.askYes') }, { label: t('shell.askNo') }], questionKey: null, reason: dispatcherReason(t, a.why),
+      brief: dispatcherBrief({ why: a.why }), msgs: [...this.turnMsgs], userOnly: true,
+      script: { id: s.id, name: s.name, repo: s.repo, cmd: s.cmd },
+    });
+    this.linkTurn(null, card.id);
+    return { id: card.id };
+  }
+
   /** A message or a card of the turn in progress: each card of the turn keeps the ids of the turn's messages. */
   private linkTurn(msg: string | null, card: string | null) {
     if (msg) this.turnMsgs.push(msg);
@@ -1462,6 +1552,8 @@ class Dispatcher {
     const d = store.data.decisions.find((x) => x.id === id);
     if (!d || d.source !== 'dispatcher') return `No decision card of yours is ${id}.`;
     if (d.status !== 'pending') return `${id} is already answered.`;
+    const script = closeRefusal(d, id);
+    if (script) return script;
     if (this.auto || !this.turnWords) return 'Only a message from the user in this turn answers a card.';
     const ans = answer?.trim() || this.turnWords;
     answerInChat(d.id, ans);

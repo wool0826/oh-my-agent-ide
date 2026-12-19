@@ -53,7 +53,7 @@ export class Outbox {
   /** What each decision with buttons told, from its queueing until its message lands (then `asked` holds it). */
   private told = new Map<string, { news: RemoteNews; level: RemoteLevel }>();
   /** The decision whose message is on its way, and how it ended if it was settled meanwhile (undefined: not yet). */
-  private sending: { id: string; shown?: string | null } | null = null;
+  private sending: { id: string; shown?: string | null; revised?: RemoteNews } | null = null;
   /** Each task's first message on the phone: its later news replies to it, so a task reads as one thread. */
   private firsts = new Map<string, number>();
   /** The phone's message that started the Dispatcher's turn: its answers reply to it. */
@@ -146,6 +146,23 @@ export class Outbox {
     if (this.queue.add({ key: `edit:${a.id}`, group: `edit:${a.id}`, text, silent: true, urgent: true, edit: a.id }, this.now())) this.kick();
   }
 
+  /**
+   * A decision's card changed (update_decision, T-0486): a message about it not gone yet is told again, and one that
+   * went with buttons is drawn again with the new text and answers.
+   */
+  revise(n: RemoteNews) {
+    if (n.type !== 'decision') return;
+    if (this.queue.drop(`d:${n.id}`)) { this.told.delete(n.id); this.tell(n); return; }
+    if (this.sending?.id === n.id) { this.sending.revised = n; return; }
+    const a = this.asked.get(n.id);
+    if (!a || !this.ch.ready) return;
+    const answers = offersAnswers(n, this.ch.prefs()) ? decisionButtons(n.id, n.choices!) : [];
+    const news = answers.length ? n : { ...n, plan: undefined };
+    const m = newsMessage(this.say, news, a.level, answers);
+    this.asked.set(n.id, { id: a.id, news, level: a.level });
+    this.redraw(a.id, m.text, m.buttons);
+  }
+
   /** Takes the buttons off one of the bot's messages (a press on one that no longer applies). */
   clearButtons(messageId: number) {
     for (const [id, a] of this.asked) if (a.id === messageId) this.asked.delete(id);
@@ -160,6 +177,15 @@ export class Outbox {
     if (!this.ch.ready) return false;
     const key = `answer:${++this.answers}`;
     const added = this.queue.add({ key, group: key, text, silent: false, urgent: true, replyTo, buttons }, this.now());
+    if (added) this.kick();
+    return added;
+  }
+
+  /** A note the Dispatcher must get to the user (notify_user): whatever kinds of news are on, silent in do-not-disturb hours. */
+  note(text: string): boolean {
+    if (!this.ch.ready) return false;
+    const key = `answer:${++this.answers}`;
+    const added = this.queue.add({ key, group: key, text, silent: this.quiet(), urgent: true }, this.now());
     if (added) this.kick();
     return added;
   }
@@ -291,6 +317,8 @@ export class Outbox {
       const late = this.sending;
       this.sending = null;
       if (late && late.shown !== undefined) this.settle(late.id, late.shown);
+      // Changed while it was on its way (update_decision): drawn again now that its id is known.
+      else if (late?.revised) this.revise(late.revised);
       this.settled(o.key, true);
       this.fails = 0;
       this.rates = 0;
@@ -334,4 +362,9 @@ export const ASKED_MAX = 200;
 /** Tells the phone, when Telegram is on and paired; never throws. */
 export function tellRemote(n: RemoteNews) {
   try { outbox.tell(n); } catch (e) { log.warn('telegram tell', (e as Error).message); }
+}
+
+/** notify_user (T-0486): a note the user must see goes to the phone whatever kinds of news are on; false when not paired. */
+export function notifyPhone(html: string): boolean {
+  try { return outbox.note(html); } catch (e) { log.warn('telegram notify', (e as Error).message); return false; }
 }

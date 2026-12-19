@@ -417,6 +417,8 @@ export interface Decision {
   bot?: BotProposal | null;
   /** question, dispatcher: what to read before deciding (T-0366). Unset on older decisions and when there is none. */
   refs?: DecisionRef[] | null;
+  /** dispatcher: the saved script run_script asks to run (T-0486); it runs on the run answer only, as shown here. */
+  script?: Pick<ShellScript, 'id' | 'name' | 'repo' | 'cmd'> | null;
 }
 
 /** A bot package proposed for approval (T-0315, shared/botBuild.ts): what it would make or change, side by side. */
