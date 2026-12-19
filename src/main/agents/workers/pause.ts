@@ -13,8 +13,12 @@ import type { Task } from '../../../shared/types';
 import { restoreWorker } from './archive';
 import { deliver } from './messages';
 import { hasSlot, pause as waitForAccount, waitForSlot } from './queue';
+import { unanswered } from './questions';
 
 const refused = (why: PauseRefusal, id: string) => new Error(t(`err.pause.${why}`, { id }));
+
+/** Pauses still waiting for their turn to stop: a resume of the same task waits for it, or it would reopen the session being closed. */
+const pausing = new Map<string, Promise<unknown>>();
 
 /**
  * Stop the task's Worker and keep the task for later: its turn is interrupted and its session closed (background
@@ -31,10 +35,20 @@ export async function pauseTask(m: WorkerManager, id: string, by: 'user' | 'disp
   markPaused(task, loadSettings().pauseFreesSlot);
   const s = m.sessions.get(w.id);
   if (s) {
-    if (s.busy) await s.interrupt().catch(() => {});
+    if (s.busy) {
+      const cut = s.interrupt().catch(() => {});
+      pausing.set(task.id, cut);
+      await cut;
+      pausing.delete(task.id);
+    }
+    // What it was given but had not run waits for the resume with the rest.
+    const left = 'takeQueued' in s ? s.takeQueued() : [];
+    if (left.length) m.held.set(w.id, [...left, ...(m.held.get(w.id) ?? [])]);
     s.close();
     m.sessions.delete(w.id);
   }
+  // The Dispatcher's question went with the session: it is told so instead of waiting for an answer.
+  if (w.ask) unanswered(m, w, 'the task was paused', false);
   m.said.delete(w.id);
   m.stallNudged.delete(task.id);
   m.resultReminded.delete(task.id);
@@ -58,6 +72,7 @@ export async function pauseTask(m: WorkerManager, id: string, by: 'user' | 'disp
  * goes with the resume.
  */
 export async function resumeTask(m: WorkerManager, id: string, by: 'user' | 'dispatcher'): Promise<'running' | 'slot' | 'limit'> {
+  await pausing.get(id);
   const task = store.task(id);
   const why = resumeRefusal(task);
   const w = task?.workerId ? store.worker(task.workerId) : null;

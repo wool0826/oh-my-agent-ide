@@ -45,8 +45,10 @@ export function workerState(w: Pick<Worker, 'status' | 'request' | 'stalledAt'>,
  * A Worker's status as the Dispatcher's list names it: `idle` between two turns of its running task reads `running`,
  * as the window draws it, and `stalled` once flagged, so an idle-looking Worker is not taken for a free one (T-0348).
  */
-export function statusWord(w: Pick<Worker, 'status' | 'request' | 'stalledAt'>, cur: Pick<Task, 'status' | 'stopped'> | null | undefined): Worker['status'] | 'stalled' {
+export function statusWord(w: Pick<Worker, 'status' | 'request' | 'stalledAt'>, cur: Pick<Task, 'status' | 'stopped'> | null | undefined): Worker['status'] | 'stalled' | 'paused' {
   if (w.status !== 'idle') return w.status;
+  // Its task is paused (T-0494): not free for another task until it is resumed.
+  if (cur?.status === 'paused') return 'paused';
   const s = workerState(w, cur);
   return s === 'run' ? 'running' : s === 'stalled' ? 'stalled' : 'idle';
 }

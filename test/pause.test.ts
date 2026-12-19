@@ -4,6 +4,7 @@ import { canPause, clearPause, inProgressRow, isPaused, markPaused, pauseAction,
 import { busyElsewhere, canStart, slotsUsed, waitStep } from '../src/shared/slots';
 import { busyPrs, readyToMerge } from '../src/shared/prMerge';
 import { openTask } from '../src/shared/currentTask';
+import { statusWord } from '../src/shared/workerState';
 import type { Task } from '../src/shared/types';
 
 const task = (over: Partial<Task> = {}): Task => ({
@@ -86,4 +87,8 @@ test('pause: a Worker at work offers Pause, a paused one Resume and stays listed
   assert.equal(pauseAction({ status: 'running', request: null }, task({ status: 'queued' })), null);
   assert.equal(inProgressRow({ status: 'idle', request: null }, task({ status: 'paused' })), true);
   assert.equal(inProgressRow({ status: 'idle', request: null }, task({ status: 'done' })), false);
+});
+
+test('pause: the Dispatcher Worker list calls a Worker with a paused task paused, not idle', () => {
+  assert.equal(statusWord({ status: 'idle', request: null, stalledAt: null }, task({ status: 'paused' })), 'paused');
 });

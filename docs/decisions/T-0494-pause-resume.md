@@ -14,6 +14,8 @@
    - Rejected: waiting for the turn to end by itself (a Worker can run for an hour).
 4. **Nothing moves a paused task until it is resumed.**
    - Messages to its Worker (from the Dispatcher, a review sync, the user) are held and sent after the resume message; review feedback waits in the Worker's feedback list; `retryQueued` and the restart path skip it; its PR counts as busy, so the merge queue lets it leave as `worker` and `queueMerge` refuses it.
+   - Messages the session was given but had not run (sent after a Stop, held for a compaction) are taken out of it before it closes and wait with the rest; a question the Dispatcher asked the Worker is reported unanswered. A resume that comes while the pause still waits for the cut turn waits for it.
+   - Left as is: a turn that had already ended with RESULT lines when the pause cut in gives no result (the Worker reports again after the resume), and a task settled on GitHub while paused still gets the held messages on its next turn.
    - Held messages live in memory only, as every held message does today; the paused status, `pausedAt` and the session id are on disk, so a paused task stays paused after a restart.
 5. **`stop_worker` is unchanged; pausing is `pause_task` / `resume_task`.**
    - Chosen: two Dispatcher tools by task id, and one Pause/Resume icon button on the running row, Board card, Worker header and Worker menu (`task:pause` / `task:resume`). The Dispatcher's rules say a stopped Worker is not paused.

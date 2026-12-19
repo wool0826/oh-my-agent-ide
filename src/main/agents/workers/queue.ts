@@ -594,7 +594,11 @@ export function resumeAfterRestart(m: WorkerManager) {
     w.compactingSince = null;
     const task = m.currentTask(w);
     // A paused task (T-0494) stays paused across a restart: only a resume goes on with it.
-    if (isPaused(task)) { if (w.status !== 'archived' && w.status !== 'error') w.status = 'idle'; continue; }
+    if (isPaused(task)) {
+      if (w.status !== 'archived' && w.status !== 'error') w.status = 'idle';
+      if (w.ask) unanswered(m, w, 'the task was paused', false);
+      continue;
+    }
     const inProgress = task && (task.status === 'running' || task.status === 'waiting');
     // An older version archived Workers mid-task; nobody will finish that task, so it failed.
     if (w.status === 'archived') {
