@@ -1,5 +1,5 @@
 // What the window shows now, for capture_app_screen (T-0511): main calls window.omaUiSnapshot() and keeps only the
-// fields shared/appScreen.ts allows. It only reads: no state, no focus, no layout is changed, and no field's text is read.
+// fields shared/appScreen.ts allows. It only reads: no state, no focus, no layout is changed, and no text on the page is read.
 
 import { LAYOUT_KEYS } from '../../shared/appScreen';
 import { ui, worker, workerTask } from './core';
@@ -10,11 +10,6 @@ const REGIONS = '#win > *, #win > .sidebar > [id], #dock';
 const OVERLAYS = '#sheet, #ctxmenu, #away-pop, #res-pop, #usage-pop, #dlg, #cmdk, .pop, .menu';
 
 const shown = (el: Element) => el.getClientRects().length > 0 && !el.closest('[hidden]');
-
-function label(el: Element): string {
-  const head = el.querySelector('[id$="-t"], h1, h2, h3, .dlg-t');
-  return el.getAttribute('aria-label') ?? head?.textContent ?? '';
-}
 
 function uiSnapshot() {
   const w = worker(ui.wSel);
@@ -27,7 +22,6 @@ function uiSnapshot() {
   const open = [...new Set(document.querySelectorAll(OVERLAYS))].filter((el) => shown(el) && el.childElementCount > 0).map((el) => ({
     id: el.id || (el.className && typeof el.className === 'string' ? el.className.split(' ')[0] : el.tagName.toLowerCase()),
     kind: (el.id === 'dlg' ? el.firstElementChild?.className : el.className)?.toString() ?? '',
-    label: label(el),
   }));
   const stored: Record<string, string> = {};
   for (const k of LAYOUT_KEYS) {

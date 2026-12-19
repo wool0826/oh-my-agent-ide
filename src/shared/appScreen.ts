@@ -9,7 +9,7 @@ export const LAYOUT_KEYS = ['oma.sideW', 'oma.insW', 'oma.viewW', 'oma.dockH', '
 export const CAPTURE_KEEP = 10;
 
 export interface Region { id: string; x: number; y: number; w: number; h: number }
-export interface OpenPart { id: string; kind: string; label: string }
+export interface OpenPart { id: string; kind: string }
 
 export interface UiSnapshot {
   view: string | null;
@@ -34,11 +34,15 @@ export interface UiSnapshot {
 }
 
 const MAX_ITEMS = 24;
-const str = (v: unknown, max = 60): string | null => (typeof v === 'string' && v.trim() ? v.trim().replace(/\s+/g, ' ').slice(0, max) : null);
 /** An id, a view or a tab name: letters, digits, `-`, `_`, `.` and `:` only. */
 const name = (v: unknown): string | null => (typeof v === 'string' && /^[\w.:-]{1,80}$/.test(v) ? v : null);
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 100) / 100 : 0);
 const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.slice(0, MAX_ITEMS).filter((x) => x && typeof x === 'object') : []);
+
+/** A memory file as the Memory view names it: a path inside the memory folder (`repos/oma.md`), never one outside. */
+const memoryFile = (v: unknown): string | null => (typeof v === 'string' && /^[\w.-]+(\/[\w.-]+){0,3}$/.test(v) && !v.includes('..') ? v : null);
+/** A dialog's kind is its class names (`dlg pub`): its title can hold an account or a name the user typed. */
+const classes = (v: unknown): string => (typeof v === 'string' ? v.split(/\s+/).filter((c) => /^[\w-]{1,40}$/.test(c)).slice(0, 4).join(' ') : '');
 
 /** The page's report, kept to the fields above; null when the page sent none. */
 export function cleanSnapshot(raw: unknown): UiSnapshot | null {
@@ -56,11 +60,11 @@ export function cleanSnapshot(raw: unknown): UiSnapshot | null {
   return {
     view: name(r.view), worker: name(r.worker), workerOpen: r.workerOpen === true, workerTab: name(r.workerTab), task: name(r.task),
     pair: pair && name(pair.worker) ? { worker: name(pair.worker)!, tab: name(pair.tab) ?? '' } : null,
-    repo: name(r.repo), bot: name(r.bot), memory: str(r.memory, 120), decision: name(r.decision),
+    repo: name(r.repo), bot: name(r.bot), memory: memoryFile(r.memory), decision: name(r.decision),
     inspectorTab: name(r.inspectorTab), settings: name(r.settings), theme: name(r.theme),
     page: p ? { w: num(p.w), h: num(p.h), dpr: num(p.dpr), scrollW: num(p.scrollW) } : null,
     regions: list(r.regions).filter((x) => name(x.id)).map((x) => ({ id: name(x.id)!, x: num(x.x), y: num(x.y), w: num(x.w), h: num(x.h) })),
-    open: list(r.open).filter((x) => name(x.id)).map((x) => ({ id: name(x.id)!, kind: str(x.kind, 40) ?? '', label: str(x.label) ?? '' })),
+    open: list(r.open).filter((x) => name(x.id)).map((x) => ({ id: name(x.id)!, kind: classes(x.kind) })),
     stored,
   };
 }

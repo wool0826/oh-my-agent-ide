@@ -8,7 +8,8 @@ import { app } from 'electron';
 import { store } from './store';
 import { log } from './log';
 import { run } from './util';
-import { installedCommit } from '../shared/update';
+import { gitEnv } from './repos';
+import { MAIN_API, installedCommit } from '../shared/update';
 import { LOG_FORMAT, buildCompareApi, buildInfoFrom, compareCommits, isAppRepo, logCommits, tasksOf, type BuildInfo, type BuildStatus } from '../shared/buildStatus';
 
 /** Embedded by build.mjs; missing under the unit tests' bundle. */
@@ -20,7 +21,8 @@ export function thisBuild(): BuildInfo {
   return buildInfoFrom(typeof __OMA_BUILD__ === 'undefined' ? null : __OMA_BUILD__, packaged);
 }
 
-const git = (cwd: string, args: string[], timeoutMs = 20_000) => run('git', args, { cwd, timeoutMs });
+// No credential prompt or window: a clone that needs one fails its fetch and answers as of its last fetch.
+const git = (cwd: string, args: string[], timeoutMs = 20_000) => run('git', args, { cwd, timeoutMs, env: gitEnv() });
 
 /** Main of a local clone, after a fetch (as of the last fetch when it fails). Null when the build's commit is not in it. */
 async function fromClone(dir: string, commit: string, name: string): Promise<Omit<BuildStatus, 'build' | 'tasks'> | null> {
@@ -33,10 +35,14 @@ async function fromClone(dir: string, commit: string, name: string): Promise<Omi
   return { head, between, onMain: anc === 0 ? true : anc === 1 ? false : null, source: `clone of ${name}${fetched ? '' : ', as of its last fetch'}` };
 }
 
+const getJson = async (url: string) => fetch(url, { headers: { accept: 'application/vnd.github+json', 'user-agent': 'oh-my-agent-ide' }, signal: AbortSignal.timeout(15_000) });
+
 async function fromGitHub(commit: string): Promise<Omit<BuildStatus, 'build' | 'tasks'>> {
   try {
-    const res = await fetch(buildCompareApi(commit), { headers: { accept: 'application/vnd.github+json', 'user-agent': 'oh-my-agent-ide' }, signal: AbortSignal.timeout(15_000) });
+    const res = await getJson(buildCompareApi(commit));
     const c = res.ok ? compareCommits(await res.json()) : null;
+    // Over 250 commits behind, the compare does not reach main's head: it is read on its own.
+    if (c && !c.head) c.head = compareCommits({ status: 'ahead', commits: [await (await getJson(MAIN_API)).json()] })?.head ?? null;
     if (c) return { ...c, source: 'GitHub' };
     return { head: null, between: [], onMain: null, source: 'GitHub', problem: res.ok ? 'an answer it could not read' : `GitHub said ${res.status}` };
   } catch (e) {
@@ -50,5 +56,5 @@ export async function appBuildStatus(): Promise<BuildStatus> {
   const repo = store.data.repos.find((r) => !r.local && isAppRepo(r.url) && fs.existsSync(r.path)) ?? null;
   if (!build.commit) return { build, head: null, between: [], onMain: null, source: '', tasks: new Map() };
   const main = (repo && await fromClone(repo.path, build.commit, repo.name)) || await fromGitHub(build.commit);
-  return { build, ...main, tasks: tasksOf(main.between, store.data.tasks, repo?.name ?? null) };
+  return { build, ...main, tasks: tasksOf(main.between, store.data.tasks) };
 }

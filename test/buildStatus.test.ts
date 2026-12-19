@@ -7,7 +7,7 @@ const A = 'a'.repeat(40);
 const B = 'b'.repeat(40);
 const C = 'c'.repeat(40);
 const time = (iso: string) => iso.slice(5, 16).replace('T', ' ');
-const task = (id: string, prUrl: string | null, repo = 'oma') => ({ id, prUrl, repo } as Task);
+const task = (id: string, prUrl: string | null) => ({ id, prUrl } as Task);
 
 test('buildStatus: the embedded commit first, a main build\'s packaged commit when none was embedded', () => {
   assert.deepEqual(buildInfoFrom({ commit: A, subject: 'Add tools (#496)', dirty: true, builtAt: '2026-12-19T01:00:00.000Z' }, B),
@@ -24,11 +24,17 @@ test('buildStatus: reads git log lines, GitHub compares, PR numbers and the app 
   const raw = (sha: string, message: string) => ({ sha, commit: { message, committer: { date: '2026-12-19T00:00:00Z' } } });
   // GitHub lists oldest first; main's head is the newest.
   const ahead = compareCommits({ status: 'ahead', commits: [raw(B, 'One (#1)\n\nbody'), raw(C, 'Two (#2)')], merge_base_commit: raw(A, 'Built') });
-  assert.equal(ahead?.head.sha, C);
+  assert.equal(ahead?.head?.sha, C);
   assert.deepEqual(ahead?.between.map((c) => c.subject), ['Two (#2)', 'One (#1)']);
   assert.equal(ahead?.onMain, true);
-  assert.deepEqual(compareCommits({ status: 'identical', commits: [], merge_base_commit: raw(A, 'Built') }), { head: { sha: A, subject: 'Built', at: '2026-12-19T00:00:00Z' }, between: [], onMain: true });
+  assert.deepEqual(compareCommits({ status: 'identical', commits: [], merge_base_commit: raw(A, 'Built') }), { head: { sha: A, subject: 'Built', at: '2026-12-19T00:00:00Z' }, between: [], total: 0, onMain: true });
   assert.equal(compareCommits({ status: 'diverged', commits: [raw(B, 'One')] })?.onMain, false);
+  // A build ahead of main (from a branch): main is the merge base, and nothing on main is missing.
+  const behind = compareCommits({ status: 'behind', commits: [], merge_base_commit: raw(B, 'Main') });
+  assert.deepEqual([behind?.head?.sha, behind?.between.length, behind?.onMain], [B, 0, false]);
+  // Over GitHub's 250: the count is ahead_by, and main's head is not among the commits listed.
+  const long = compareCommits({ status: 'ahead', ahead_by: 300, commits: [raw(B, 'One'), raw(C, 'Two')] });
+  assert.deepEqual([long?.head, long?.total, long?.between.length], [null, 300, 2]);
   assert.equal(compareCommits({ message: 'Not Found' }), null);
   assert.equal(prOf('Add tools (#496)'), 496);
   assert.equal(prOf('Merge pull request #12 from a/b'), 12);
@@ -41,7 +47,8 @@ test('buildStatus: reads git log lines, GitHub compares, PR numbers and the app 
 test('buildStatus: says whether a rebuild is needed and lists what merged since, with its tasks', () => {
   const build = { commit: A, subject: 'Built here (#495)', dirty: false, builtAt: '2026-12-19T01:00:00.000Z' };
   const between = [{ sha: C, subject: 'Two (#497)', at: '2026-12-19T03:00:00.000Z' }, { sha: B, subject: 'One without a PR', at: null }];
-  const tasks = tasksOf(between, [task('T-1', 'https://github.com/o/r/pull/497'), task('T-2', 'https://github.com/o/r/pull/497', 'other'), task('T-3', null)], 'oma');
+  // Only a PR of the app's own repository: another repository's #497 is another PR.
+  const tasks = tasksOf(between, [task('T-2', 'https://github.com/someone/else/pull/497'), task('T-1', 'https://github.com/wool0826/oh-my-agent-ide/pull/497'), task('T-3', null)]);
   assert.deepEqual([...tasks].map(([n, t]) => `${n}:${t.id}`), ['497:T-1']);
   const s: BuildStatus = { build, head: between[0]!, between, onMain: true, source: 'clone of oma', tasks };
   assert.equal(buildStatusText(s, time), [
@@ -53,6 +60,7 @@ test('buildStatus: says whether a rebuild is needed and lists what merged since,
     '- bbbbbbbb One without a PR',
   ].join('\n'));
   assert.match(rebuildVerdict({ ...s, between: [] }), /^No/);
+  assert.match(buildStatusText({ ...s, head: null, total: 300 }, time), /Rebuild: Yes: 300 commit\(s\)[\s\S]*\n… and 298 more not listed\.$/);
   assert.match(rebuildVerdict({ ...s, build: { ...build, dirty: true }, between: [] }), /^No: .*changes not committed/);
   assert.match(rebuildVerdict({ ...s, onMain: false, between: [] }), /^Maybe: .*not on main/);
   assert.match(rebuildVerdict({ ...s, head: null, onMain: null, problem: 'GitHub said 403' }), /^Unknown: main could not be read \(GitHub said 403\)/);
