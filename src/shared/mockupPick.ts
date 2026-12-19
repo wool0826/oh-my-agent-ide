@@ -3,6 +3,7 @@
 // answer tells the Dispatcher the chosen option's links; create_task's mockup_task_id carries the pick, the topic, the
 // area, the repository and the scope into the new task, and the two tasks point at each other.
 import { linkKey, linkUrl } from './linkify';
+import { standing } from './revert';
 import type { TaskScope } from './requestScope';
 import type { Decision, DecisionRef, Task } from './types';
 
@@ -20,15 +21,16 @@ function taskKeys(x: Pick<Task, 'links' | 'files'>): Set<string> {
 }
 
 /**
- * The mock-up task a card is about: the id its asker gave when that task exists, else the newest task whose report
- * named one of the card's refs (its own or its questions'). Null when neither.
+ * The mock-up task a card is about: the id its asker gave when that task exists, else the newest task with no code
+ * (kind other) whose report named one of the card's per-option refs (its own or its questions'). Null when neither.
  */
 export function mockupTaskOf(given: string | null | undefined, refs: readonly DecisionRef[], tasks: readonly Task[]): string | null {
   const id = given?.trim();
   if (id) return tasks.find((x) => x.id.toLowerCase() === id.toLowerCase())?.id ?? null;
-  const keys = refs.map(refKey).filter(Boolean);
+  // Only an option's own ref: a link in the question or its context (a PR, a report) is not a mock-up.
+  const keys = refs.filter((r) => r.option).map(refKey).filter(Boolean);
   if (!keys.length) return null;
-  const hit = [...tasks].reverse().find((x) => { const own = taskKeys(x); return keys.some((k) => own.has(k)); });
+  const hit = [...tasks].reverse().find((x) => { if (x.kind !== 'other') return false; const own = taskKeys(x); return keys.some((k) => own.has(k)); });
   return hit?.id ?? null;
 }
 
@@ -51,11 +53,11 @@ export function pickOf(d: Card, answer?: string | null): MockupPick[] {
   if (d.parts?.length) {
     return d.parts.flatMap((p) => {
       const o = chosen(p.options.map((x) => x.label), p.answer);
-      return o ? [{ option: o, refs: (p.refs ?? []).filter((r) => r.option === o) }] : [];
+      return o ? [{ option: o, refs: (p.refs ?? []).filter((r) => same(r.option ?? '', o)) }] : [];
     });
   }
   const o = chosen(d.options.map((x) => x.label), answer ?? d.answer);
-  return o ? [{ option: o, refs: (d.refs ?? []).filter((r) => r.option === o) }] : [];
+  return o ? [{ option: o, refs: (d.refs ?? []).filter((r) => same(r.option ?? '', o)) }] : [];
 }
 
 const refText = (r: DecisionRef) => {
@@ -96,12 +98,15 @@ export function buildFrom<A extends BuildAsk>(a: A, m: Task, cards: readonly Car
   const picks = answered ? pickOf(answered) : [];
   const all = (m.links ?? []).map(linkUrl);
   const links = picks.length ? picks.flatMap((p) => p.refs.map((r) => r.url ?? r.path ?? '')).filter(Boolean) : all;
+  // An answer that matched no option (free words, two labels) goes as it was, so the Worker does not pick one itself.
+  const said = answered && !picks.length ? (answered.answer ?? '').replace(/\s+/g, ' ').trim() : '';
   const lines = [
     `Mock-up: ${m.id} "${m.title}"`,
-    ...(picks.length ? [`Chosen option: ${picks.map((p) => p.option).join(', ')}`] : []),
-    ...(links.length ? [`Build from: ${links.join(' ')}`] : []),
+    ...(picks.length ? [`Chosen option: ${picks.map((p) => p.option).join(', ')}`] : said ? [`The user's answer: ${said}`] : []),
+    ...(links.length ? [`${picks.length ? 'Build from' : 'Mock-up links'}: ${links.join(' ')}`] : []),
   ];
-  const known = a.prompt.includes(m.id) && links.every((l) => a.prompt.includes(l)) && picks.every((p) => a.prompt.includes(p.option));
+  const named = new RegExp(`(?<![\\w-])${m.id}(?![\\w-])`).test(a.prompt);
+  const known = named && !said && links.every((l) => a.prompt.includes(l)) && picks.every((p) => a.prompt.includes(p.option));
   const scope = a.scope ?? (m.scope ? { target: m.scope.target, ...(picks.length ? { change: picks.map((p) => p.option).join(', ') } : {}), ...(m.scope.keep ? { keep: m.scope.keep } : {}) } : undefined);
   return {
     ...a,
@@ -113,7 +118,7 @@ export function buildFrom<A extends BuildAsk>(a: A, m: Task, cards: readonly Car
   };
 }
 
-/** The task built from mock-up `id` that still stands (not failed or cancelled), the newest; null when none. */
+/** The task built from mock-up `id` that still stands (not failed, cancelled or closed unmerged), the newest; null when none. */
 export function builtFrom(id: string, tasks: readonly Task[]): Task | null {
-  return [...tasks].reverse().find((x) => x.mockupOf === id && x.status !== 'failed' && x.status !== 'cancelled') ?? null;
+  return [...tasks].reverse().find((x) => x.mockupOf === id && standing(x)) ?? null;
 }
