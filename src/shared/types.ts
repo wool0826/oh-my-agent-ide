@@ -214,6 +214,12 @@ export interface Task {
   skillsSuggested?: string[];
   /** What the task's turns cost (API-equivalent estimate) and their tokens, summed over every turn. */
   spend?: Spend;
+  /** 2: `spend` was counted by the fixed meter (T-0495). Unset: the old count, which can hold a whole session's. */
+  spendV?: number;
+  /** Its own budget in USD (API-equivalent), over the settings' default; unset: the default. */
+  budgetUsd?: number;
+  /** Its spend passed its budget (T-0495): marked on its card, told once. */
+  overBudget?: boolean;
   /** Merge readiness of the open PR, from the PR monitor. */
   prChecks?: PrChecks | null;
   /** CI runs (GitHub Actions run IDs, or external checks) whose failure was already handled. */
@@ -738,6 +744,10 @@ export interface SettingsView {
   usageNotify: boolean;
   /** An account past the threshold takes no new work while another is under it. */
   usageSwitch: boolean;
+  /** Default budget of a task in USD (API-equivalent; shared/budget.ts); 0 = none. */
+  taskBudgetUsd: number;
+  /** Budget of a day's tasks in USD; 0 = none. */
+  dayBudgetUsd: number;
   /** Always-ask rules the user switched off (keys of shared/grants.ts ASK_RULES). */
   askOff: string[];
   /** What each always-ask rule does while Away is on (shared/awayMode.ts); a rule left out waits. */

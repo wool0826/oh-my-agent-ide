@@ -10,7 +10,7 @@ import { familyInLimitText } from '../../shared/modelLimit';
 import { claudeExecutable, pluginPath } from '../runtime';
 import { log } from '../log';
 import { PushQueue } from '../util';
-import { SpendMeter, spendOf, type SessionSpend, type Spend } from '../../shared/spend';
+import { SpendMeter, spendOf, turnTokensOf, type SessionSpend, type Spend } from '../../shared/spend';
 import { COMPACT_AT, CONTEXT_WINDOW, shouldCompact } from '../../shared/context';
 import { compactCommand } from '../../shared/compactInstructions';
 import { artifactEnv, CONNECTOR_CHECK_MS, connectorChanges, connectorSettings, toReconnect } from './connectors';
@@ -307,6 +307,8 @@ export class AgentSession {
     const bot = this.cfg.servers?.() ?? null;
     this.serversKey = bot?.key ?? '';
     this.hidden = bot?.secrets ?? [];
+    // A resumed process starts from the totals its transcript saved, which need not be what was counted (T-0495).
+    if (this.sessionId) this.meter.resumed();
     this.q = query({ prompt: this.input, options: this.options(bot) });
     this.ev.onAccount?.(this.cfg.accountId);
     void this.consume(this.q);
@@ -721,7 +723,7 @@ export class AgentSession {
     // Claude Code prices an unknown model as a Claude one; an Ollama server charges nothing per token here.
     const spend = spendOf(m);
     if (this.onOllama) spend.costUsd = 0;
-    const turn = this.meter.take(spend);
+    const turn = this.meter.take(spend, turnTokensOf(m));
     if (!turn || !this.sessionId || !this.meter.total) return;
     this.ev.onSpend?.(turn, { sessionId: this.sessionId, total: this.meter.total });
   }

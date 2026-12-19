@@ -43,7 +43,8 @@ import { limitResetText, t, langName } from '../i18n';
 import { nowIso, oneLine, today, uid } from '../util';
 import { EFFORTS, type AutoTrigger, type BotWait, type Decision, type Effort, type MessagePreset, type Task, type Worker } from '../../shared/types';
 import { artifactCommentLine } from '../../shared/artifactComment';
-import { hasSpend } from '../../shared/spend';
+import { hasSpend, spendUnsure } from '../../shared/spend';
+import { clampBudget } from '../../shared/budget';
 import { threadTarget, turnReplyTo } from '../../shared/thread';
 import { sharedMemoDigest } from '../../shared/memos';
 import { describeCancel, isQueued, startHeldRefusal } from '../../shared/queue';
@@ -85,6 +86,7 @@ const fail = (text: string) => ({ content: [{ type: 'text' as const, text }], is
 
 /** Spend is shown and recorded only; nothing is held back because of it. */
 const SPEND_NOTE = 'API-equivalent estimate at list prices, summed over every turn including subagents. The accounts are subscriptions, so this is not what is billed. Use it to compare tasks, not to hold work back.';
+const UNSURE_NOTE = 'Counted before T-0495 fixed resumed sessions: it may hold the usage of the whole session, not only this task.';
 
 function repoLine(r: { name: string; description: string; defaultBranch: string; url: string; local?: boolean }) {
   // A local-only repository's tasks end on a branch, not in a PR.
@@ -246,7 +248,7 @@ export function assignedEvent(task: Task, w: Worker | null, continuing: boolean)
 }
 
 /** Create a task and hand it to a Worker. Used by the Dispatcher tool and by UI buttons. */
-export async function createTask(a: { title: string; prompt: string; kind: 'code' | 'other'; repo?: string; worker_id?: string; new_worker?: boolean; model?: 'opus' | 'fable'; model_id?: string; account?: string; compare?: Task['compare']; after_task_id?: string; effort?: Effort; plan_first?: boolean; rerun_of?: string; skills?: string[]; picked_skills?: string[]; bot_id?: string | null; role?: 'bot-builder' | null; hold?: boolean; start_at?: string; permission?: string; scope?: Partial<TaskScope>; topic?: string }, created?: (task: Task) => void) {
+export async function createTask(a: { title: string; prompt: string; kind: 'code' | 'other'; repo?: string; worker_id?: string; new_worker?: boolean; model?: 'opus' | 'fable'; model_id?: string; account?: string; compare?: Task['compare']; after_task_id?: string; effort?: Effort; plan_first?: boolean; rerun_of?: string; skills?: string[]; picked_skills?: string[]; bot_id?: string | null; role?: 'bot-builder' | null; hold?: boolean; start_at?: string; permission?: string; scope?: Partial<TaskScope>; topic?: string; budget_usd?: number }, created?: (task: Task) => void) {
   if (a.kind === 'code' && !a.repo) throw new Error('Code tasks need a repo. Check list_repos.');
   // A held task takes no Worker until the user starts it (T-0400): one is picked then, as for any task that waited.
   if (a.hold && (a.worker_id || a.new_worker)) throw new Error('hold cannot be combined with worker_id or new_worker: a held task gets its Worker when the user starts it. Leave them out (use after_task_id to follow a Worker\'s task).');
@@ -331,6 +333,7 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
     effort: s.effortPerTask && a.effort ? a.effort : null,
     // A report-only task has nothing to plan: it changes nothing.
     planFirst: planFirst && !readOnly,
+    ...(clampBudget(a.budget_usd) ? { budgetUsd: clampBudget(a.budget_usd) } : {}),
     ...(readOnly ? { readOnly: true as const } : {}),
     // Used only on an Ollama account (workers/permissions.ts ollamaPasses); a Claude or ChatGPT session ignores it.
     ...(cleanPermit(a.permission) ? { ollamaPermit: cleanPermit(a.permission)! } : {}),
@@ -419,6 +422,7 @@ export function boardTools(d: Dispatcher) {
     hold: z.boolean().optional().describe('Queue it held: it takes no Worker or slot and nothing starts it until the user starts it from the queue or tells you to (start_task). Only when the user says to queue it for later, on their go ("queue it, I\'ll say when", "don\'t start yet"). With after_task_id it starts once both happened: released and that PR merged. Not with worker_id or new_worker.'),
     effort: z.enum(EFFORTS as [Effort, ...Effort[]]).optional().describe('Reasoning effort for this task. Omit for the default. medium for mechanical work (resolving conflicts, renames, small or CI fixes), low for trivial edits or lookups, xhigh or max for hard debugging, tricky concurrency, or design.'),
     plan_first: z.boolean().optional().describe('The Worker investigates read-only and proposes a plan; the user approves it in the decision inbox before any change, and the same Worker then carries it out. Use when the user asks to see a plan first, or the change is large, risky, or ambiguous. Write the prompt for the whole job, not "plan only".'),
+    budget_usd: z.number().positive().optional().describe('Spend budget for this task in USD (API-equivalent estimate), only when the user names one; omit for the default from settings. Passing it marks the task and tells the user once; the task keeps going.'),
     skills: z.array(z.string()).optional().describe('Skills the Worker must use, by name without "/". Always pass every skill the user picked ("[Skills the user picked: ...]"). You may add a skill list_repos names for that repository when it clearly fits the task; the user sees which ones you added. The repository\'s "always added" skills are added by the app.'),
     bot: z.string().optional().describe('In a "[Bot: name]" turn, the bot\'s name; left out, the task is the turn\'s bot\'s. Ignored in other turns.'),
     role: z.enum(['bot-builder']).optional().describe('bot-builder: the user wants a bot that checks or fetches something by itself on a timer (a script), or wants such a bot\'s script changed. Use kind other, the bot\'s repository as repo, and the user\'s request as the prompt; the Worker gets the builder\'s rules and tools and proposes the bot for the user\'s approval.'),
@@ -779,7 +783,7 @@ export function boardTools(d: Dispatcher) {
       tool('task_detail', 'Show one task\'s instructions, status, result and spend.', { task_id: z.string() }, async (a) => {
         const task = store.task(a.task_id);
         if (!task) return fail('No such task.');
-        const spend = task.spend ? { ...task.spend, note: SPEND_NOTE } : undefined;
+        const spend = task.spend ? { ...task.spend, note: spendUnsure(task) ? `${SPEND_NOTE} ${UNSURE_NOTE}` : SPEND_NOTE } : undefined;
         // The approved plan as its parsed steps; its whole text stays in the Worker's log.
         const plan = task.plan ? { ...task.plan, text: undefined } : undefined;
         return ok(JSON.stringify({ ...task, seenCommentIds: undefined, ownCommentRefs: undefined, commentReads: undefined, spend, plan }, null, 2));

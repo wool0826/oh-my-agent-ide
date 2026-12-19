@@ -23,6 +23,7 @@ import { FONT_SIZE_DEFAULT, clampFontSize, normalizeFontFamily } from '../shared
 import { MAX_WORKERS_DEFAULT, WAIT_SLOT_DEFAULT, clampMaxWorkers, clampWaitSlot } from '../shared/slots';
 import { USAGE_INTERVAL_DEFAULT, clampUsageMins } from '../shared/usage';
 import { WARN_DEFAULT, clampWarnAt } from '../shared/usageForecast';
+import { clampBudget } from '../shared/budget';
 import { cleanPause } from '../shared/accountPause';
 import { cleanPace, type PaceSamples } from '../shared/usagePace';
 import { EDITOR_DEFAULT, cleanEditor, cleanEditorCmd, cleanTerminal, terminalsFor } from '../shared/openWith';
@@ -106,6 +107,8 @@ export const DEFAULTS: SettingsView = {
   usageForecast: true,
   usageNotify: true,
   usageSwitch: false,
+  taskBudgetUsd: 0,
+  dayBudgetUsd: 0,
   askOff: [],
   awayRules: {},
   awayHours: AWAY_HOURS_DEFAULT,
@@ -209,6 +212,8 @@ function fix(s: SettingsView) {
   s.waitSlotMinutes = clampWaitSlot(s.waitSlotMinutes);
   s.usageRefreshMins = clampUsageMins(s.usageRefreshMins);
   s.usageWarnAt = clampWarnAt(s.usageWarnAt);
+  s.taskBudgetUsd = clampBudget(s.taskBudgetUsd);
+  s.dayBudgetUsd = clampBudget(s.dayBudgetUsd);
   s.askOff = cleanAskOff(s.askOff);
   s.awayRules = cleanAwayRules(s.awayRules);
   s.awayHours = cleanAwayHours(s.awayHours);
