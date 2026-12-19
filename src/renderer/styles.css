@@ -177,7 +177,7 @@ svg.chev-v.up { rotate: -90deg; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 /* Motion reduced: nothing spins, pulses or flashes. The tokens already make every transition instant. */
-@media (prefers-reduced-motion: reduce) { .k-run svg, .side-sec.blink h4, .pulse, .dots i, .dec dd.wait .guess-mark, .dec.flash, .res.flash, .attach.flash, .bub.flash, .pips i.c { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .k-run svg, .side-sec.blink h4, .pulse, .dots i, .dec dd.wait .guess-mark, .dec.flash, .res.flash, .group.flash, .attach.flash, .bub.flash, .pips i.c { animation: none; } }
 
 /* toolbar */
 /* The window's own buttons lie over the top strip and nothing else (T-0159): the traffic lights at its start on
@@ -951,6 +951,7 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .dec { padding: var(--space-12); display: flex; flex-direction: column; gap: var(--space-8); }
 .dec + .dec { border-top: .5px solid var(--border-subtle); }
 .dec.flash, .res.flash { animation: flash var(--dur-attention) var(--ease-out); }
+.group.flash { animation: flash-card var(--dur-attention) var(--ease-out); }
 /* A report card has a fill of its own, which the flash ends on. */
 .attach.flash { animation: flash-card var(--dur-attention) var(--ease-out); }
 @keyframes flash-card { 0%, 40% { background: var(--accent-soft); } 100% { background: var(--surface-card); } }
@@ -3336,3 +3337,18 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .rc-chip > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rc-chip .sym { flex: none; width: 12px; height: 12px; color: var(--text-tertiary); }
 .rc-chip.pr .sym { color: var(--pr-open); }
+
+/* Task id chip (T-0487): a task named in text; its card (the run card's parts) says what it is, a press goes to it. */
+.tref { display: inline-flex; align-items: center; padding: 0 var(--space-4); border-radius: var(--radius-xs); background: var(--accent-soft); color: var(--accent-text); font-size: .92em; font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+.tref:hover { box-shadow: inset 0 0 0 1px var(--accent); }
+.bub.me .tref { background: transparent; color: inherit; box-shadow: inset 0 0 0 1px currentColor; }
+.tref:focus-visible { outline: var(--focus-outline); outline-offset: 1px; }
+.tref-w { display: inline-flex; align-items: baseline; gap: var(--space-4); max-width: min(100%, 28em); }
+.tref-w > .tref { flex: none; }
+.tref-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rc-dot[data-st="queued"], .rc-dot[data-st="blocked"], .rc-dot[data-st="held"] { background: var(--state-wait); }
+.rc-dot[data-st="review"], .rc-dot[data-st="merged"] { background: var(--state-review); }
+.rc-dot[data-st="done"] { background: var(--state-done); }
+.rc-dot[data-st="failed"] { background: var(--state-error); }
+.rc-dot[data-st="cancelled"] { background: var(--state-idle); }
+.tref-h + .rc-t { margin-top: 0; }

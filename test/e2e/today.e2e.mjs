@@ -43,8 +43,8 @@ flow('Today: the sidebar row opens the digest; results stand in until a summary 
   await app.until("document.getElementById('win').classList.contains('today-on') && !!document.querySelector('" + SEC + "')", 'the Today view with its topic');
   assert.equal(await app.evaluate("document.querySelector('#side-sec-done').getAttribute('aria-current')"), 'page');
   assert.equal(await app.evaluate(text(`${SEC} p.raw`)), 'Removed the workflows. T-0002 #462 Fixed the e2e flows. T-0003');
-  assert.deepEqual(await app.evaluate(`return [...document.querySelectorAll('${SEC} .tdy-ref')].map((a) => [a.textContent, a.dataset.action, a.dataset.id ?? a.dataset.href]);`),
-    [['T-0002', 'open-worker', 'W-01'], ['#462', 'open-url', PR], ['T-0003', 'open-worker', 'W-01']]);
+  assert.deepEqual(await app.evaluate(`return [...document.querySelectorAll('${SEC} :is(.tdy-ref, .tref)')].map((a) => [a.textContent, a.dataset.action, a.dataset.id ?? a.dataset.href]);`),
+    [['T-0002', 'task-ref', 'T-0002'], ['#462', 'open-url', PR], ['T-0003', 'task-ref', 'T-0003']]);
   assert.match(await app.evaluate(text(`${SEC} h3 small`)), /^2 tasks · 1 PR$/);
   assert.match(await app.evaluate(text('#today-main .tdy-foot small')), /^2 done · 1 PR merged$/);
   await app.until("window.ide.call('e2e:todayAsked').then((a) => a.length === 1 && !document.querySelector('#today-main .tdy-busy'))", 'the failed pass ended');
@@ -76,8 +76,8 @@ flow('Today: the sidebar row opens the digest; results stand in until a summary 
   await app.size(900);
   await app.until("const s = document.querySelector('#today-main .tdy-scroll'); return !!s && s.scrollWidth <= s.clientWidth && document.documentElement.scrollWidth <= document.documentElement.clientWidth;", 'no sideways scroll at 900px');
 
-  // A task id opens its Worker.
-  await app.click(`${SEC} .tdy-ref[data-action="open-worker"]`);
+  // A task id's chip goes to the task: with no result card in the chat, its Worker (T-0487).
+  await app.click(`${SEC} .tref[data-id="T-0003"]`);
   await app.until("!document.getElementById('win').classList.contains('today-on') && document.querySelector('main.view:not([hidden])')?.dataset.view === 'worker'", 'the Worker view');
 });
 

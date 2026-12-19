@@ -111,8 +111,8 @@ flow("a Worker's composer has its own mic, with the row inset the same", ON, asy
   await app.until("(document.querySelectorAll('#chat-ins .res').length >= 1)", 'the task done');
   const wid = (await app.state()).workers[0].id;
   await app.click('#side [data-action="open-today"]');
-  await app.until(`!!document.querySelector('#today-main [data-action="open-worker"][data-id="${wid}"]')`, 'the task in the Today view');
-  await app.click(`#today-main [data-action="open-worker"][data-id="${wid}"]`);
+  await app.until(`!!document.querySelector('#today-main .tref[data-worker="${wid}"]')`, 'the task in the Today view');
+  await app.click(`#today-main .tref[data-worker="${wid}"]`);
   await app.until("!!document.querySelector('#ws-form').offsetParent && !!document.querySelector('#ws-mic').offsetParent", "the Worker conversation with its mic");
   await app.evaluate("document.querySelector('#ws-input').focus(); return 1;");
   await keyDown(app);
