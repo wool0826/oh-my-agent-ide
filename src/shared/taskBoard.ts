@@ -30,8 +30,9 @@ const same = (a: string | null | undefined, b: string) => (a ?? '').trim().toLow
 export function dayBound(s: string, end: boolean): number {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s.trim());
   if (!m) return Date.parse(s);
-  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  return end ? d.getTime() + 86400_000 - 1 : d.getTime();
+  // The next midnight, not 24 hours on: a day that changes the clock is 23 or 25 hours long.
+  const at = (day: number) => new Date(Number(m[1]), Number(m[2]) - 1, day).getTime();
+  return end ? at(Number(m[3]) + 1) - 1 : at(Number(m[3]));
 }
 
 export interface TaskQuery {
@@ -111,8 +112,8 @@ export const BROADCAST_DEFAULT: BoardFilter[] = ['running', 'waiting', 'paused',
 
 export interface BroadcastQuery { status?: BoardFilter[]; repo?: string; topic?: string; task_ids?: string[] }
 
-/** The tasks a broadcast is for, oldest first, and the ids it was given that are no task. */
-export function broadcastTargets<T extends BoardTask>(tasks: readonly T[], q: BroadcastQuery): { targets: T[]; unknown: string[] } {
+/** The tasks a broadcast is for, oldest first; the ids it was given that are no task, and those the other filters left out. */
+export function broadcastTargets<T extends BoardTask>(tasks: readonly T[], q: BroadcastQuery): { targets: T[]; unknown: string[]; filtered: string[] } {
   const ids = q.task_ids?.map((x) => x.trim().toUpperCase()).filter(Boolean) ?? [];
   // Ids named alone pick those tasks whatever their state (a finished one is then reported, not reached).
   const status = q.status?.length ? q.status : ids.length ? null : BROADCAST_DEFAULT;
@@ -121,7 +122,18 @@ export function broadcastTargets<T extends BoardTask>(tasks: readonly T[], q: Br
     && (!q.repo || same(t.repo, q.repo)) && (!q.topic || same(t.topic, q.topic)))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
   const unknown = ids.filter((id) => !tasks.some((t) => t.id.toUpperCase() === id));
-  return { targets, unknown };
+  const filtered = ids.filter((id) => !unknown.includes(id) && !targets.some((t) => t.id.toUpperCase() === id));
+  return { targets, unknown, filtered };
+}
+
+/**
+ * Why a message for `task` does not go to its Worker now, or null: the Worker is on another task (a queued one chained
+ * after it gets the instruction in its prompt), or it asked the Dispatcher something, which any message would answer.
+ */
+export function messageBlock(task: Pick<Task, 'id' | 'workerId'>, current: string | null | undefined, asked: boolean): string | null {
+  if (!task.workerId) return 'no Worker yet';
+  if (current !== task.id) return `${task.workerId} is on ${current ?? 'no task'}`;
+  return asked ? `${task.workerId} asked you something: answer it with send_to_worker, then send this` : null;
 }
 
 export type Reached = { id: string; title: string; how: Delivery | 'failed'; worker?: string | null; why?: string };
@@ -130,12 +142,13 @@ const HOW: Record<Reached['how'], string> = {
   message: 'sent to', onResume: 'waits for the resume on', prompt: 'added to its prompt', finished: 'not reached: it is finished', failed: 'not reached',
 };
 
-export function broadcastText(rs: readonly Reached[], unknown: readonly string[]): string {
+export function broadcastText(rs: readonly Reached[], unknown: readonly string[], filtered: readonly string[] = []): string {
   const lines = rs.map((r) => {
     const on = (r.how === 'message' || r.how === 'onResume') && r.worker ? ` ${r.worker}` : '';
     return `- ${r.id} ${r.title}: ${HOW[r.how]}${on}${r.why ? ` (${r.why})` : ''}`;
   });
   if (unknown.length) lines.push(`No such task: ${unknown.join(', ')}`);
+  if (filtered.length) lines.push(`Not in the status, repo or topic given: ${filtered.join(', ')}`);
   const n = rs.filter((r) => r.how !== 'failed' && r.how !== 'finished').length;
   return rs.length ? `Reached ${n} of ${rs.length} task(s).\n${lines.join('\n')}` : ['No task matched.', ...lines].join('\n');
 }
@@ -185,9 +198,12 @@ export function similarTasks(description: string, tasks: readonly SimilarTask[],
     }
     const theirs = [...(t.changedFiles ?? []), ...promptPaths(`${t.prompt}\n${t.scope?.target ?? ''}`)];
     const files = paths.filter((p) => theirs.some((x) => pathMeets(p, x) || pathMeets(x, p)));
-    score += files.length * FILE_SCORE;
-    // One word in the prompt alone is chance; a word in the title or topic, two words, or a file is not.
-    if (!files.length && hit.length < 2 && !hit.some((h) => h.at >= WEIGHT.topic)) return;
+    // A path with a folder says which file; a bare name (index.ts) is shared by many.
+    const pathsMet = files.filter((p) => p.includes('/')).length;
+    score += pathsMet * FILE_SCORE + (files.length - pathsMet);
+    // One word alone is chance, unless it is in the title or topic and few tasks have it; two words or a path are not.
+    const rare = (h: { w: string; at: number }) => h.at >= WEIGHT.topic && (df.get(h.w) ?? 0) <= Math.max(2, pool.length / 10);
+    if (!pathsMet && hit.length < 2 && !hit.some(rare)) return;
     out.push({ task: t, score, words: hit.sort((a, b) => b.s - a.s).map((h) => h.w), files });
   });
   return out.sort((a, b) => b.score - a.score || b.task.createdAt.localeCompare(a.task.createdAt))

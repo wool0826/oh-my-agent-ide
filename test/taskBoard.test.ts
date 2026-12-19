@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { broadcastTargets, broadcastText, deliveryOf, filterTasks, similarTasks, similarText, taskPage, taskRow } from '../src/shared/taskBoard';
+import { broadcastTargets, broadcastText, deliveryOf, filterTasks, messageBlock, similarTasks, similarText, taskPage, taskRow } from '../src/shared/taskBoard';
 import type { Task } from '../src/shared/types';
 
 const task = (over: Partial<Task>): Task => ({
@@ -51,18 +51,25 @@ test('broadcast_instruction: each open task by its state; a PR waiting to merge 
   const named = broadcastTargets(board, { task_ids: ['t-5', 'T-1', 'T-99'] });
   assert.deepEqual(named.targets.map((t) => t.id), ['T-5', 'T-1']);
   assert.deepEqual(named.unknown, ['T-99']);
+  assert.deepEqual(broadcastTargets(board, { task_ids: ['T-5', 'T-3'], repo: 'docs' }).filtered, ['T-5']);
+  // A message goes only to the task its Worker is on, and never in place of the answer to its question.
+  assert.equal(messageBlock(board[6]!, 'T-7', false), null);
+  assert.equal(messageBlock(board[6]!, 'T-8', false), 'W-7 is on T-8');
+  assert.match(messageBlock(board[6]!, 'T-7', true)!, /asked you something/);
+  assert.equal(messageBlock(board[2]!, null, false), 'no Worker yet');
   assert.equal(broadcastText([
     { id: 'T-5', title: 'Fix PR comments', how: 'message', worker: 'W-5' },
     { id: 'T-2', title: 'Pause', how: 'onResume', worker: 'W-2' },
     { id: 'T-3', title: 'Held docs', how: 'prompt' },
     { id: 'T-1', title: 'Telegram', how: 'finished' },
-  ], ['T-99']), [
+  ], ['T-99'], ['T-5']), [
     'Reached 3 of 4 task(s).',
     '- T-5 Fix PR comments: sent to W-5',
     '- T-2 Pause: waits for the resume on W-2',
     '- T-3 Held docs: added to its prompt',
     '- T-1 Telegram: not reached: it is finished',
     'No such task: T-99',
+    'Not in the status, repo or topic given: T-5',
   ].join('\n'));
 });
 
@@ -80,4 +87,8 @@ test('find_similar_tasks: shared rare words and files rank first; a single commo
   assert.deepEqual(similarTasks('Attach images to Telegram; run tests', tasks, { repo: 'other' }).map((s) => s.task.id), ['T-12']);
   assert.match(similarText(found.slice(0, 1), time), /^- T-10 \[running\] Telegram result images .*\n {2}Why: words: images, telegram, tests; files: src\/main\/remote\/bridge\.ts$/);
   assert.equal(similarText([], time), 'No similar task.');
+  // A bare file name many tasks change, or one title word most tasks have, is not enough.
+  const common = [...tasks, task({ id: 'T-14', title: 'Images grid', changedFiles: ['src/renderer/index.ts'] }), task({ id: 'T-15', title: 'Images cache' }), task({ id: 'T-16', title: 'Images zoom' })];
+  assert.deepEqual(similarTasks('Fix index.ts', common).map((s) => s.task.id), []);
+  assert.deepEqual(similarTasks('Crop images', common).map((s) => s.task.id), []);
 });

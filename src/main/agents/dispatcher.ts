@@ -59,7 +59,7 @@ import { localStamp, parseStartAt, scheduleRefusal } from '../../shared/schedule
 import { scheduledText } from './workers/schedule';
 import { findOverlaps, overlapNote, promptPaths } from '../../shared/overlap';
 import { forecastOverlaps, forecastQuery, forecastText, repoRelative } from '../../shared/overlapForecast';
-import { BOARD_FILTERS, PAGE_MAX, PAGE_SIZE, SIMILAR_MAX, type Reached, broadcastTargets, broadcastText, deliveryOf, filterTasks, similarTasks, similarText, taskPage } from '../../shared/taskBoard';
+import { BOARD_FILTERS, PAGE_MAX, PAGE_SIZE, SIMILAR_MAX, type Reached, broadcastTargets, broadcastText, deliveryOf, filterTasks, messageBlock, similarTasks, similarText, taskPage } from '../../shared/taskBoard';
 import { resultView, taskMark, taskReport } from '../../shared/taskReport';
 import { repoStatus } from '../repoStatus';
 import { FakeSession } from './fakeSession';
@@ -585,15 +585,14 @@ export function boardTools(d: Dispatcher) {
         topic: z.string().optional(),
         task_ids: z.array(z.string()).optional().describe('Only these tasks (any state, unless status is given too)'),
       }, async (a) => {
-        const { targets, unknown } = broadcastTargets(store.data.tasks, { status: a.status, repo: a.repo, topic: a.topic, task_ids: a.task_ids });
+        const { targets, unknown, filtered } = broadcastTargets(store.data.tasks, { status: a.status, repo: a.repo, topic: a.topic, task_ids: a.task_ids });
         const out: Reached[] = [];
         // A message reaches a Worker once, for the task it is on.
         const toWorker = async (task: Task): Promise<Reached> => {
           const base = { id: task.id, title: task.title, worker: task.workerId };
           const w = task.workerId ? store.worker(task.workerId) : null;
-          if (!w) return { ...base, how: 'failed', why: 'no Worker yet' };
-          const cur = workers.currentTask(w);
-          if (cur?.id !== task.id) return { ...base, how: 'failed', why: `${w.id} is on ${cur?.id ?? 'no task'}` };
+          const block = messageBlock(task, w ? workers.currentTask(w)?.id : null, !!w?.request);
+          if (!w || block) return { ...base, how: 'failed', why: block ?? 'no Worker yet' };
           const no = d.mayWrite(w.id);
           if (no) return { ...base, how: 'failed', why: no };
           const how = await workers.send(w.id, 'dispatcher', a.message, false, null);
@@ -612,14 +611,15 @@ export function boardTools(d: Dispatcher) {
                 out.push({ id: task.id, title: task.title, how: 'prompt' });
               } catch (e) {
                 // Queued again after it started (a usage limit): its Worker holds the message until it goes on.
-                out.push(task.workerId ? await toWorker(task) : { id: task.id, title: task.title, how: 'failed', why: (e as Error).message });
+                const r = task.workerId && /already started/.test((e as Error).message) ? await toWorker(task) : null;
+                out.push(r && r.how !== 'failed' ? r : { id: task.id, title: task.title, how: 'failed', why: [(e as Error).message, r?.why].filter(Boolean).join('; ') });
               }
             }
           } catch (e) {
             out.push({ id: task.id, title: task.title, how: 'failed', why: (e as Error).message });
           }
         }
-        return ok(broadcastText(out, unknown));
+        return ok(broadcastText(out, unknown, filtered));
       }),
       tool('ask_worker', 'Ask a Worker a question: what it found, where it stands, why it chose something. It answers from its own context without stopping its work, and no task is opened or reopened for it. The answer is not in this tool\'s result: it arrives by itself in a "[Worker updates]" message, which starts a turn of yours. Check read_worker first; what the Worker already said needs no question.', {
         worker_id: z.string(),
