@@ -3,7 +3,7 @@
 // then open in its app, show in folder and copy path (in a … menu when narrow). Markdown is the chat's md(); HTML is a
 // sandboxed frame that runs its own scripts and fetches nothing; JSON, YAML and text are shared/codeView.ts's escaped
 // HTML, a diff the chat's diff rows. The rules are in shared/fileView.ts.
-import { PAGE_SANDBOX, VIEW_CUT_BYTES, ZOOM_WHEEL_GAP, headingLevels, jsonLines, stepViewZoom, viewKind, viewZoom, zoomIntent, outlineHtml, pageUrl, viewSiblings, type OutlineItem, type ViewFile } from '../../shared/fileView';
+import { PAGE_SANDBOX, VIEW_CUT_BYTES, ZOOM_WHEEL_GAP, headingLevels, jsonLines, stepViewZoom, viewKind, viewZoom, zoomIntent, navIntent, outlineHtml, pageUrl, viewSiblings, type OutlineItem, type ViewFile } from '../../shared/fileView';
 import { jsonFolds, jsonHtml, yamlHtml } from '../../shared/codeView';
 import { KIND_ICON, fileKind } from '../../shared/filePreview';
 import { fileName } from '../../shared/fileList';
@@ -11,9 +11,10 @@ import { sizeText } from '../../shared/diffView';
 import { diffRowsHtml } from './chatDiff';
 import { findCount, matchRanges } from '../../shared/findMarks';
 import { searchWords } from '../../shared/textSearch';
-import { call, errLine, esc, iconButton, md, nameHtml, S, sym, t, tryCall, when } from './core';
+import { call, errLine, esc, iconButton, md, nameHtml, S, sym, t, tryCall, ui, when } from './core';
 import { copyBtnHtml } from './copy';
 import { revealLabel } from './openWith';
+import { navStep } from './history';
 
 interface View {
   path: string;
@@ -107,6 +108,20 @@ function docOf(p: string, f: Extract<ViewFile, { state: 'ok' }>): View['doc'] {
     }
   }
   return doc(esc(f.text));
+}
+
+function viewerShown() {
+  const fv = fvEl();
+  // A closed drawer or a folded sidebar only hides the panel (visibility), so it is asked for by name.
+  return !!view && !!fv && !ui.insMin && fv.getClientRects().length > 0;
+}
+
+/** Back from a mouse side button, the OS or a shortcut (T-0517): closes the viewer when it is on screen, as its back button does. */
+export function viewerBack(): boolean {
+  if (!viewerShown()) return false;
+  closeViewer();
+  draw();
+  return true;
 }
 
 export function closeViewer() {
@@ -306,4 +321,6 @@ window.addEventListener('message', (e) => {
   if (!frame || e.source !== frame.contentWindow) return;
   const d = zoomIntent(e.data);
   if (d) wheelZoom(d);
+  // The page's own scripts can post this too: from a frame it only ever closes the viewer, never moves the app.
+  if (navIntent(e.data) === 'back' && viewerShown()) navStep('back', 'mouse');
 });

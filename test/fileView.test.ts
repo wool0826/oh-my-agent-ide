@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { VIEW_CUT_BYTES, VIEW_MAX_BYTES, jsonLines, viewCap, FRAME_OPEN_GAP, PAGE_CSP, PAGE_ZOOM_BRIDGE, VIEW_ZOOMS, stepViewZoom, viewZoom, zoomIntent, frameLoads, frameOpens, PAGE_SANDBOX, headingLevels, outlineHtml, pageDoc, pagePath, pageUrl, plainText, insWidths, viewKind, viewSiblings, viewText } from '../src/shared/fileView';
+import { VIEW_CUT_BYTES, VIEW_MAX_BYTES, jsonLines, viewCap, FRAME_OPEN_GAP, PAGE_CSP, PAGE_ZOOM_BRIDGE, VIEW_ZOOMS, stepViewZoom, viewZoom, zoomIntent, navIntent, frameLoads, frameOpens, PAGE_SANDBOX, headingLevels, outlineHtml, pageDoc, pagePath, pageUrl, plainText, insWidths, viewKind, viewSiblings, viewText } from '../src/shared/fileView';
 import { mdHtml } from '../src/shared/markdown';
 
 test('fileView: local Markdown and HTML files open in the viewer, nothing else does', () => {
@@ -135,6 +135,29 @@ test('fileView: the zoom bridge only posts a direction and reads nothing back', 
   assert.match(PAGE_ZOOM_BRIDGE, /^<script>[^<]*<\/script>$/);
   assert.match(PAGE_ZOOM_BRIDGE, /postMessage\(\{omaZoom:/);
   assert.doesNotMatch(PAGE_ZOOM_BRIDGE, /addEventListener\('message'|onmessage|eval|fetch/);
+});
+
+test('fileView: a page message is Back or Forward only as a plain { omaNav: back | forward }', () => {
+  assert.equal(navIntent({ omaNav: 'back' }), 'back');
+  assert.equal(navIntent({ omaNav: 'forward' }), 'forward');
+  for (const m of [null, 'omaNav', ['back'], { omaNav: 'up' }, { omaNav: 3 }, { omaNav: 'back', to: 'x' }, { nav: 'back' }]) assert.equal(navIntent(m), null);
+});
+
+test('fileView: the page bridge posts a mouse side button as Back or Forward and blocks its own history', () => {
+  const on: Record<string, ((e: unknown) => void)[]> = {};
+  const posted: unknown[] = [];
+  const run = new Function('addEventListener', 'parent', PAGE_ZOOM_BRIDGE.replace(/^<script>|<\/script>$/g, ''));
+  run((t: string, f: (e: unknown) => void) => { (on[t] ??= []).push(f); }, { postMessage: (m: unknown) => posted.push(m) });
+  const fire = (t: string, button: number) => {
+    let prevented = false;
+    for (const f of on[t] ?? []) f({ button, preventDefault: () => { prevented = true; } });
+    return prevented;
+  };
+  for (const t of ['mousedown', 'auxclick', 'mouseup']) assert.equal(fire(t, 3), true, t);
+  assert.equal(fire('mouseup', 4), true);
+  assert.equal(fire('mouseup', 0), false);
+  assert.equal(fire('mousedown', 1), false);
+  assert.deepEqual(posted, [{ omaNav: 'back' }, { omaNav: 'forward' }]);
 });
 
 test('fileView: a Markdown or HTML file too big is not shown; any other kind shows its first part (T-0507)', () => {

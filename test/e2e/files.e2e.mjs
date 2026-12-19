@@ -92,6 +92,74 @@ flow('the viewer keeps a width of its own, so a task opened after it has the pan
   await app.until(`!document.querySelector('main[data-view="worker"]').hidden && ${insW} === 344`, 'the task with the panel width');
 });
 
+flow('the mouse Back button closes the viewer to the list as its back button does, also over an HTML page (T-0517)', {}, async (app) => {
+  const files = Array.from({ length: 24 }, (_, i) => {
+    const f = path.join(app.home, `r${String(i).padStart(2, '0')}.${i === 0 ? 'html' : 'md'}`);
+    fs.writeFileSync(f, i === 0 ? '<!doctype html><body style="height:2000px"><p>page</p><script>parent.postMessage({ ready: 1 }, "*")</script>' : `# report ${i}`);
+    return f;
+  });
+  await app.say(['@fake task - Reports', '@@fake result Done.', ...files.map((f) => `@@fake file ${f}`)].join('\n'));
+  await app.until("window.ide.call('state').then((s) => s.tasks.some((t) => t.status === 'done'))", 'the task done');
+  // Another screen first, so a Back that stepped the screen history would show.
+  const view = "document.querySelector('main:not([hidden])')?.dataset.view";
+  const before = await app.evaluate(`return ${view}`);
+  await app.key('Digit6', '6', 54, process.platform === 'darwin' ? 4 : 2);
+  await app.until(`return ${view} !== '${before}'`, 'another screen');
+  const first = await app.evaluate(`return ${view}`);
+  await app.key('Digit1', '1', 49, process.platform === 'darwin' ? 4 : 2);
+  await app.until(`return ${view} === '${before}'`, 'the first screen again');
+  await app.click('#ins-tab-files');
+  await app.until(`document.querySelectorAll('${ROWS}').length === 24`, 'the reports on their tiles');
+  const scroller = `(() => { for (let e = document.querySelector('${ROWS}'); e; e = e.parentElement) if (e.scrollHeight > e.clientHeight + 4 && getComputedStyle(e).overflowY !== 'visible') return e; })()`;
+  const scrollTop = () => app.evaluate(`return ${scroller}.scrollTop`);
+  const open = async (name, ready) => {
+    await app.evaluate(`const s = ${scroller}; s.scrollTop = s.scrollHeight; return 1;`);
+    await app.until(`return ${scroller}.scrollTop > 0`, 'the list scrolled');
+    await app.evaluate('window.__ready = false; return 1;');
+    await app.click(`${ROWS}[data-path$="${name}"]`);
+    await app.until(ready, `${name} in the viewer`);
+  };
+  const back = async (sel) => {
+    const at = await app.evaluate(`const r = document.querySelector('${sel}').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + Math.min(r.height / 2, 60)) };`);
+    await app.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at });
+    await app.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', ...at, button: 'back', buttons: 8, clickCount: 1 });
+    await app.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', ...at, button: 'back', buttons: 0, clickCount: 1 });
+  };
+  const listAgain = async (what) => {
+    await app.until(`!document.querySelector('#chat-ins .fv') && document.querySelectorAll('${ROWS}').length === 24`, `the list again after Back ${what}`);
+    assert.equal(await app.evaluate(`return ${view}`), before, `Back ${what} stays on the screen`);
+  };
+  await app.evaluate("addEventListener('message', (e) => { if (e.data?.ready) window.__ready = true; }); return 1;");
+  const md = "document.querySelector('#chat-ins .fv .fv-md')?.textContent.includes('report 1')";
+  const html = "!!document.querySelector('#chat-ins .fv .fv-page') && window.__ready";
+
+  // The viewer's own back button, for the list it leaves.
+  await open('r01.md', md);
+  await app.click('#chat-ins .fv [data-fv="back"]');
+  await app.until(`!document.querySelector('#chat-ins .fv') && document.querySelectorAll('${ROWS}').length === 24`, 'the list after the back button');
+  const byButton = await scrollTop();
+
+  // Markdown: Back over the text.
+  await open('r01.md', md);
+  await back('#chat-ins .fv .fv-md');
+  await listAgain('over Markdown');
+  assert.equal(await scrollTop(), byButton, 'the list as the back button leaves it');
+
+  // HTML: Back over the page's own frame, which the window gets only from the page.
+  await open('r00.html', html);
+  await back('#chat-ins .fv .fv-page');
+  await listAgain('over an HTML page');
+  assert.equal(await scrollTop(), byButton, 'the list as the back button leaves it');
+
+  // A viewer in a closed sidebar is not on screen: Back steps the screen history as before, and the viewer stays.
+  await open('r01.md', md);
+  await app.click('#rail-toggle');
+  await app.until("document.querySelector('#win').classList.contains('ins-min')", 'the sidebar closed');
+  await back('main:not([hidden])');
+  await app.until(`return ${view} === '${first}'`, 'the screen before');
+  assert.equal(await app.evaluate("return !!document.querySelector('#chat-ins .fv .fv-md')"), true, 'the viewer kept');
+});
+
 flow('the Files tab fits a narrow sidebar without a sideways scroll', {}, async (app) => {
   const dir = path.join(app.home, 'out');
   fs.mkdirSync(dir);

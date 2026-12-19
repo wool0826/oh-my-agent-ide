@@ -8,6 +8,7 @@ import { renderMemory } from './memory';
 import { closeSettings } from './settings';
 import { closePublish, publishOpen } from './exportMd';
 import { botDlgOpen, closeBotDialog } from './bots';
+import { viewerBack } from './fileView';
 import { loadLog, renderCancelDialog, renderConfirmDialog } from './workers';
 
 export const nav = new History<Screen>(sameScreen);
@@ -99,6 +100,8 @@ export function navStep(dir: NavDir, src: NavSource) {
     if (ui.cancelAsk) { ui.cancelAsk = null; renderCancelDialog(); } else if (ui.confirmAsk) { ui.confirmAsk = null; renderConfirmDialog(); } else closeSettings();
     return;
   }
+  // The file viewer on screen: Back goes to its list first (T-0517), not a history entry either.
+  if (dir === 'back' && viewerBack()) return;
   const cur = screen();
   const to = dir === 'back' ? nav.goBack(cur, stillThere) : nav.goForward(cur, stillThere);
   if (to) show(to, cur);
