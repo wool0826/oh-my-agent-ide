@@ -12,6 +12,7 @@ import { onDecisionCreated, onLateAnswer, pruneDecisions, withdraw } from './dec
 import { createTask, dispatcher } from './agents/dispatcher';
 import { workers } from './agents/workers';
 import { runs } from './runs';
+import { tries } from './tryBranch';
 import { shell as shellRuns } from './shell';
 import { terminal } from './terminal';
 import { ptys } from './pty';
@@ -383,6 +384,8 @@ else {
     beginRun();
     try {
       await boot();
+      // What a preview of a task's branch left behind when this app ended without removing it (T-0497).
+      void tries.sweep().catch((e) => log.warn('try sweep', e));
     } catch (e) {
       log.error('boot failed', e);
       dialog.showErrorBox(t('err.bootTitle'), String((e as Error).message));
@@ -407,6 +410,7 @@ else {
     releaseQuickKey();
     destroyQuick();
     runs.stopAll();
+    tries.stopAll();
     shellRuns.stopAll();
     terminal.stopAll();
     ptys.stopAll();

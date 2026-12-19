@@ -33,6 +33,7 @@ import { openCardFiles, pickCardFile, trialFromCard } from './ui/botCard';
 import { applyTidy, rejectTidy, setNightly as setMemNightly, tidyMemory, checkClis, closeRun, cancelSecret, editSecret, refreshMcp, rerunTrigger, setMcpTool, openFolder as openBotFolder, pickFile, pickRun, pickTab, retryRead, rollback, saveSecret, secretKey, setSecretFrom, setRunFilter, showFailedRun, setRunView, toggleCompare, trialBot } from './ui/botTabs';
 import { addBotTrigger, askBot, askKey, botDlgOpen, botNameTyped, copyBotCli, closeBotDialog, dropBotTrigger, newBotMenu, openBot, openBotDialog, openBuilderFor, pickBotModel, pickBotRepo, pickBotTemplate, removeBot, renderBots, runBot, saveBot, syncBotSel, trigMenu } from './ui/bots';
 import { copyRequest, leaveRerun, rerun, rerunInComposer, rerunMenuHtml, rerunnable } from './ui/rerun';
+import { startTry, stopTry } from './ui/tryBranch';
 import { closeShot, markBrokenShot, openOptionShots, openShot, pickAxis, shotOpen, shotZoomKey, showShot, stepShot, wireShotZoom, zoomShot } from './ui/shotview';
 import { cardKey, keyAnswer } from '../shared/decisionView';
 import { colorPickOpen, escColorPick } from './ui/colorPick';
@@ -1115,6 +1116,8 @@ export async function act(el: HTMLElement, e: Event) {
       break;
     }
     case 'res-rerun': void rerun(id, 'again'); break;
+    case 'task-try': void startTry(id); break;
+    case 'task-try-stop': stopTry(id); break;
     // From the board (14A) the request goes to the Dispatcher's composer, on the chat.
     case 'res-rerun-edit': if (ui.view !== 'chat') go({ view: 'chat' }); rerunInComposer(id, 'again'); break;
     case 'res-duplicate': if (ui.view !== 'chat') go({ view: 'chat' }); rerunInComposer(id, 'copy'); break;

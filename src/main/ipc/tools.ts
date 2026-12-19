@@ -5,6 +5,7 @@ import { terminal } from '../terminal';
 import { ptys } from '../pty';
 import { shell as shellRuns } from '../shell';
 import { runs } from '../runs';
+import { tries } from '../tryBranch';
 import { addScript, removeScript, runScript, updateScript } from '../scripts';
 import type { ScriptInput } from '../../shared/scripts';
 
@@ -36,6 +37,8 @@ export function registerToolIpc() {
   handle('run:start', (id: string) => runs.start(id));
   handle('run:stop', (id: string) => runs.stop(id));
   handle('run:clear', (id: string) => runs.clear(id));
+  handle('task:try', (id: string) => tries.start(String(id ?? '')));
+  handle('task:tryStop', (id: string) => tries.stop(String(id ?? '')));
   handle('shell:run', (cmd: string, repo?: string | null, worktree?: string | null) => shellRuns.run(String(cmd ?? ''), typeof repo === 'string' && repo ? repo : null, { ask: loadSettings().shellAsk, worktree: typeof worktree === 'string' && worktree ? worktree : null }));
   handle('shell:stop', (id: string) => shellRuns.stop(id));
   handle('shell:to', (id: string, to: string) => shellRuns.setTo(String(id ?? ''), String(to ?? '')));

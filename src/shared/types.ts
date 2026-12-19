@@ -3,6 +3,7 @@
 import type { SessionSpend, Spend } from './spend';
 import type { UsageClock } from './usage';
 import type { PaceSamples } from './usagePace';
+import type { TryView } from './tryBranch';
 import type { UpdateView } from './update';
 import type { VoiceBy, VoiceLang, VoiceMode } from './voice';
 import type { CustomTheme } from './customThemes';
@@ -1009,6 +1010,10 @@ export interface AppState {
   scripts: ShellScript[];
   /** Run commands started in this session of the app. */
   runs: RunView[];
+  /** Task branches of this app being built or open as a preview (T-0497, shared/tryBranch.ts). */
+  tries?: TryView[];
+  /** This window is a preview of a task's branch (its task id), started by the app it came from (T-0497). */
+  preview?: string | null;
   /** The IDE memory's sync with its remote repository. */
   memorySync: MemorySync;
   dispatcher: { busy: boolean; contextTokens: number; accountId: string | null; statusText: string; spend: Spend | null; busySince?: string | null };
