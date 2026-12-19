@@ -43,14 +43,20 @@ export function previewSettings(real: Record<string, unknown>, home: string): Re
   return { ...out, home, updateCheck: false, quickKey: '', background: false, openAtLogin: false, notifications: false, sound: 'none', accounts: [] };
 }
 
-/** Variables that would point the preview at a test setup or at this app's data; the preview sets its own. */
-const DROP = /^(ELECTRON_RUN_AS_NODE|NODE_TEST_CONTEXT|NODE_OPTIONS|OMA_HOME|OMA_DATA_DIR|OMA_GH_STUB|OMA_TELEGRAM_API|OMA_E2E.*)$/;
+/**
+ * Variables the preview must not get: those that point it at a test setup or at this app's data (it sets its own),
+ * and the user's sign-ins (GitHub, Claude, OpenAI tokens and config folders), so nothing in it acts as the user.
+ */
+const DROP = /^(ELECTRON_RUN_AS_NODE|NODE_TEST_CONTEXT|NODE_OPTIONS|OMA_.*|GH_.*|GITHUB_.*|ANTHROPIC_.*|CLAUDE_.*|OPENAI_.*|CODEX_.*)$/i;
 
-/** The preview's environment: this app's without its data and test variables, with fake agents and its own data folder. */
-export function previewEnv(base: Record<string, string | undefined>, data: string, taskId: string): Record<string, string> {
+/** The preview's own folders: its data, and empty gh and Claude config folders in place of the user's. */
+export interface PreviewDirs { data: string; gh: string; claude: string }
+
+/** The preview's environment: this app's without data, test and sign-in variables, with fake agents and its own folders. */
+export function previewEnv(base: Record<string, string | undefined>, dirs: PreviewDirs, taskId: string): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(base)) if (v !== undefined && !DROP.test(k)) env[k] = v;
-  return { ...env, OMA_DATA_DIR: data, OMA_FAKE_AGENT: '1', [PREVIEW_ENV]: taskId };
+  return { ...env, OMA_DATA_DIR: dirs.data, OMA_FAKE_AGENT: '1', [PREVIEW_ENV]: taskId, GH_CONFIG_DIR: dirs.gh, CLAUDE_CONFIG_DIR: dirs.claude };
 }
 
 /** True when `dir` is `real`, inside it or holding it (absolute paths): a preview folder must never be the user's own data. */

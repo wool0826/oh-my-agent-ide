@@ -9,7 +9,9 @@
 2. **The preview is a detached worktree under `<worktrees>/<repo>/.try/<task>`, with its own data folder and home, and fake agents.**
    - The single-instance lock follows the data folder (`OMA_DATA_DIR`). The preview therefore never meets the user's running app, and never sends that app a second-instance event.
    - Only the look settings are copied: language, theme and font. No accounts, no Jira or Telegram tokens and no repositories are copied. Updates, tray, login item, quick key and sounds are off. `OMA_FAKE_AGENT=1` means no real Worker or account runs.
+   - The user's sign-ins are not passed on. The `GH_*`, `GITHUB_*`, `ANTHROPIC_*`, `CLAUDE_*`, `OPENAI_*` and `CODEX_*` variables are dropped. gh and Claude get empty config folders under the preview's home. This way a repository added inside the preview cannot push or merge as the user.
    - The start fails when a preview folder is, or holds, the real data folder (`overlaps`).
+   - Stopping ends the install and build process trees with `taskkill /T`. A new start of the same task waits for the old folder to be removed. When the package link cannot be removed, nothing behind it is deleted.
    - Packages are linked as a junction from a checkout with the same `package-lock.json`: the task's worktree, the clone, or another worktree. Without such a checkout they come from `npm ci`. The checkout's own Electron, run as Node, builds it, so a packaged app needs no `node` on PATH.
    - Rejected: a copy of the user's state, or running real accounts on request. A copied state would show the user's repositories, and a fake Worker started from it would make worktrees of their real clones.
 

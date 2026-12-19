@@ -33,8 +33,40 @@ function electronIn(dir: string): string | null {
   return exe && fs.existsSync(exe) ? exe : null;
 }
 
+/** Whether a process with this id still runs (a preview a crashed app left open). */
+function alive(pid: number) {
+  try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === 'EPERM'; }
+}
+
+/**
+ * Runs a step of the build (install, build) as a process of its own. Stopping or a timeout ends its whole tree:
+ * on Windows a signal would end only `cmd.exe` and leave npm writing into the folder being removed.
+ */
+function runTree(cmd: string, args: string[], o: { cwd: string; env?: NodeJS.ProcessEnv; signal: AbortSignal; timeoutMs: number }): Promise<{ code: number; out: string }> {
+  return new Promise((resolve) => {
+    if (o.signal.aborted) return resolve({ code: 1, out: '' });
+    let out = '';
+    const proc = spawn(cmd, args, { cwd: o.cwd, env: o.env ?? process.env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32' });
+    const add = (b: Buffer) => { out = (out + b.toString()).slice(-4000); };
+    proc.stdout?.on('data', add);
+    proc.stderr?.on('data', add);
+    const end = () => kill(proc);
+    const timer = setTimeout(end, o.timeoutMs);
+    o.signal.addEventListener('abort', end, { once: true });
+    const finish = (code: number) => { clearTimeout(timer); o.signal.removeEventListener('abort', end); resolve({ code, out }); };
+    proc.on('error', (e) => { out += String(e.message); finish(1); });
+    proc.on('close', (code) => finish(code ?? 1));
+  });
+}
+
+type Dirs = ReturnType<typeof dirsOf>;
+
 class Tries {
   private live = new Map<string, { view: TryView; proc: ChildProcess | null; abort: AbortController; repo: Repo }>();
+  /** A preview's folders being removed, by task: a new start of the same task waits for it (they share the folder). */
+  private cleaning = new Map<string, Promise<void>>();
+  /** The launch's sweep of what a crash left; starts wait for it. */
+  private swept: Promise<void> = Promise.resolve();
 
   views(): TryView[] {
     return [...this.live.values()].map((x) => x.view);
@@ -55,15 +87,18 @@ class Tries {
     this.live.set(taskId, { view: { taskId, phase: 'building' }, proc: null, abort, repo });
     this.push();
     try {
-      await this.remove(repo, d);
+      await this.swept;
+      await this.cleanup(taskId, repo, d);
+      if (fs.existsSync(d.root)) throw new Error(t('try.err.busy'));
       const sha = await this.commit(repo, ref, abort.signal);
+      if (abort.signal.aborted) throw new Error('stopped');
       await runOk('git', ['-C', repo.path, 'worktree', 'add', '--detach', d.app, sha]);
       await this.packages(repo, x.workerId, d.app, abort.signal);
       const electron = electronIn(d.app);
       if (!electron) throw new Error(t('try.err.noElectron'));
-      const built = await run(electron, ['build.mjs'], { cwd: d.app, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, signal: abort.signal, timeoutMs: 10 * 60_000 });
-      if (built.code !== 0) throw new Error(t('try.err.build', { msg: (built.stderr || built.stdout).trim().slice(-600) }));
+      const built = await runTree(electron, ['build.mjs'], { cwd: d.app, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, signal: abort.signal, timeoutMs: 10 * 60_000 });
       if (abort.signal.aborted) throw new Error('stopped');
+      if (built.code !== 0) throw new Error(t('try.err.build', { msg: built.out.trim().slice(-600) }));
       fs.mkdirSync(d.data, { recursive: true });
       fs.mkdirSync(path.join(d.home, 'data'), { recursive: true });
       fs.writeFileSync(path.join(d.data, 'settings.json'), JSON.stringify(previewSettings(loadSettings() as unknown as Record<string, unknown>, d.home), null, 2));
@@ -71,7 +106,7 @@ class Tries {
     } catch (e) {
       this.live.delete(taskId);
       this.push();
-      await this.remove(repo, d);
+      void this.cleanup(taskId, repo, d);
       if (abort.signal.aborted) return;
       log.warn('try failed', taskId, e);
       throw e;
@@ -102,8 +137,9 @@ class Tries {
   }
 
   /**
-   * The checkout's packages: linked from the task's worktree, the clone or another worktree of the repository whose
-   * lockfile is the same (a junction on Windows), else installed with `npm ci`.
+   * The checkout's packages: linked from the clone, the task's worktree or another worktree of the repository whose
+   * lockfile is the same (a junction on Windows), else installed with `npm ci`. The clone comes first: a Worker's
+   * worktree goes when it is archived.
    */
   private async packages(repo: Repo, workerId: string | null, app: string, signal: AbortSignal) {
     const lock = read(path.join(app, 'package-lock.json'));
@@ -111,29 +147,36 @@ class Tries {
     const base = path.join(paths().worktrees, repo.name);
     let others: string[] = [];
     try { others = fs.readdirSync(base).filter((n) => n !== '.try').map((n) => path.join(base, n)); } catch { /* none yet */ }
-    const from = [...(w?.cwd ? [w.cwd] : []), repo.path, ...others].find((dir) => electronIn(dir) && lock !== null && read(path.join(dir, 'package-lock.json')) === lock);
+    const from = [repo.path, ...(w?.cwd ? [w.cwd] : []), ...others].find((dir) => electronIn(dir) && lock !== null && read(path.join(dir, 'package-lock.json')) === lock);
     if (from) {
       fs.symlinkSync(path.join(from, 'node_modules'), path.join(app, 'node_modules'), 'junction');
       return;
     }
     const win = process.platform === 'win32';
-    const r = await run(win ? 'cmd.exe' : 'npm', win ? ['/d', '/s', '/c', 'npm ci --no-audit --no-fund'] : ['ci', '--no-audit', '--no-fund'], { cwd: app, signal, timeoutMs: 20 * 60_000 });
-    if (r.code !== 0) throw new Error(t('try.err.install', { msg: (r.stderr || r.stdout).trim().slice(-600) }));
+    const r = await runTree(win ? 'cmd.exe' : 'npm', win ? ['/d', '/s', '/c', 'npm ci --no-audit --no-fund'] : ['ci', '--no-audit', '--no-fund'], { cwd: app, signal, timeoutMs: 20 * 60_000 });
+    if (signal.aborted) throw new Error('stopped');
+    if (r.code !== 0) throw new Error(t('try.err.install', { msg: r.out.trim().slice(-600) }));
   }
 
-  private launch(taskId: string, electron: string, d: ReturnType<typeof dirsOf>) {
+  private launch(taskId: string, electron: string, d: Dirs) {
     const entry = this.live.get(taskId)!;
     const out = fs.openSync(path.join(d.root, 'app.log'), 'a');
-    const proc = spawn(electron, ['.'], { cwd: d.app, env: previewEnv(process.env, d.data, taskId), stdio: ['ignore', out, out], windowsHide: false });
+    // Its own gh and Claude settings folders: nothing it does signs in as the user (shared/tryBranch.ts previewEnv).
+    const own = { data: d.data, gh: path.join(d.home, 'gh'), claude: path.join(d.home, 'claude') };
+    fs.mkdirSync(own.gh, { recursive: true });
+    fs.mkdirSync(own.claude, { recursive: true });
+    const proc = spawn(electron, ['.'], { cwd: d.app, env: previewEnv(process.env, own, taskId), stdio: ['ignore', out, out], windowsHide: false });
     entry.proc = proc;
     entry.view = { taskId, phase: 'running' };
+    // A sweep after a crash of this app leaves the folder of a preview still open.
+    if (proc.pid) fs.writeFileSync(path.join(d.root, 'pid'), String(proc.pid));
     this.push();
     const done = () => {
       try { fs.closeSync(out); } catch { /* closed */ }
       if (this.live.get(taskId)?.proc !== proc) return;
       this.live.delete(taskId);
       this.push();
-      void this.remove(entry.repo, d);
+      void this.cleanup(taskId, entry.repo, d);
     };
     proc.on('exit', done);
     proc.on('error', (e) => { log.warn('try launch', taskId, e); done(); });
@@ -151,22 +194,45 @@ class Tries {
     for (const id of this.live.keys()) this.stop(id);
   }
 
-  /** Removes a preview's checkout and folders. The package link goes first, so nothing behind it is touched. */
-  private async remove(repo: Repo, d: ReturnType<typeof dirsOf>) {
+  /** Removes a task's preview folders, after any removal already under way for it. */
+  private cleanup(taskId: string, repo: Repo, d: Dirs): Promise<void> {
+    const next = (this.cleaning.get(taskId) ?? Promise.resolve()).then(() => this.remove(repo, d)).catch((e) => log.warn('try cleanup', d.root, e));
+    this.cleaning.set(taskId, next);
+    void next.then(() => { if (this.cleaning.get(taskId) === next) this.cleaning.delete(taskId); });
+    return next;
+  }
+
+  /**
+   * Removes a preview's checkout and folders. The package link goes first; when it cannot, nothing else is removed
+   * (a removal through it would reach the packages it points at), and the next launch tries again.
+   */
+  private async remove(repo: Repo, d: Dirs) {
     const link = path.join(d.app, 'node_modules');
-    try { if (fs.lstatSync(link).isSymbolicLink()) fs.unlinkSync(link); } catch { /* no link */ }
+    let isLink = false;
+    try { isLink = fs.lstatSync(link).isSymbolicLink(); } catch { /* no link */ }
+    if (isLink) {
+      try { fs.unlinkSync(link); } catch (e) { log.warn('try cleanup: package link kept', link, e); return; }
+    }
     if (fs.existsSync(d.app)) await run('git', ['-C', repo.path, 'worktree', 'remove', '--force', d.app]);
     try { fs.rmSync(d.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch (e) { log.warn('try cleanup', d.root, e); }
     await run('git', ['-C', repo.path, 'worktree', 'prune']);
   }
 
-  /** At launch: what previews left behind when this app did not get to remove them. */
-  async sweep() {
-    for (const repo of store.data.repos.filter(isAppRepo)) {
-      let ids: string[];
-      try { ids = fs.readdirSync(path.join(paths().worktrees, repo.name, '.try')); } catch { continue; }
-      for (const id of ids) if (!this.live.has(id)) await this.remove(repo, dirsOf(repo.name, id));
-    }
+  /** At launch: what previews left behind when this app did not get to remove them, except one still open. */
+  sweep(): Promise<void> {
+    this.swept = (async () => {
+      for (const repo of store.data.repos.filter(isAppRepo)) {
+        let ids: string[];
+        try { ids = fs.readdirSync(path.join(paths().worktrees, repo.name, '.try')); } catch { continue; }
+        for (const id of ids) {
+          const d = dirsOf(repo.name, id);
+          const pid = Number(read(path.join(d.root, 'pid')));
+          if (this.live.has(id) || (pid > 0 && alive(pid))) continue;
+          await this.cleanup(id, repo, d);
+        }
+      }
+    })().catch((e) => log.warn('try sweep', e));
+    return this.swept;
   }
 }
 

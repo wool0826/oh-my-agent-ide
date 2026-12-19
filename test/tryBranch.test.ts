@@ -37,9 +37,13 @@ test('tryBranch: the preview keeps the look and none of the accounts, tokens or 
   for (const k of ['telegramTokenEnc', 'jiraTokenEnc', 'telegram']) assert.equal(k in s, false, k);
 });
 
-test('tryBranch: the preview runs fake agents on its own data folder, without test or data variables', () => {
-  const env = previewEnv({ PATH: '/bin', OMA_DATA_DIR: '/real', OMA_HOME: '/h', ELECTRON_RUN_AS_NODE: '1', NODE_TEST_CONTEXT: 'child', OMA_E2E_GH: 'g' }, '/try/data', 'T-1');
-  assert.deepEqual(env, { PATH: '/bin', OMA_DATA_DIR: '/try/data', OMA_FAKE_AGENT: '1', OMA_PREVIEW: 'T-1' });
+test('tryBranch: the preview runs fake agents on its own folders, without test, data or sign-in variables', () => {
+  const base = {
+    PATH: '/bin', OMA_DATA_DIR: '/real', OMA_HOME: '/h', ELECTRON_RUN_AS_NODE: '1', NODE_TEST_CONTEXT: 'child', OMA_E2E_GH: 'g',
+    GH_TOKEN: 'a', GITHUB_TOKEN: 'b', ANTHROPIC_API_KEY: 'c', CLAUDE_CODE_OAUTH_TOKEN: 'd', OPENAI_API_KEY: 'e', CODEX_HOME: 'f', GH_CONFIG_DIR: '/real/gh',
+  };
+  const env = previewEnv(base, { data: '/try/data', gh: '/try/gh', claude: '/try/claude' }, 'T-1');
+  assert.deepEqual(env, { PATH: '/bin', OMA_DATA_DIR: '/try/data', OMA_FAKE_AGENT: '1', OMA_PREVIEW: 'T-1', GH_CONFIG_DIR: '/try/gh', CLAUDE_CONFIG_DIR: '/try/claude' });
 });
 
 test('tryBranch: a preview folder that is or holds the real data overlaps it', () => {
