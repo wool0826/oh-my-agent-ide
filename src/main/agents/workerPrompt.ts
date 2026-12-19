@@ -30,12 +30,12 @@ export function workerPrompt(w: Worker, codex = false) {
   const deliver = local
     ? [
       '- This repository is local only: it has no remote. Do not fetch, push or open a PR, and do not run `gh`.',
-      '- When done, commit your work on the task branch and report with the RESULT line and no PR line; the user merges the branch locally.',
+      '- When done, commit your work on the task branch and report with the RESULT line and no PR line. When your task message says to merge, call request_merge once the tests and build pass: the app squash-merges the branch into the default branch. Otherwise the user merges it locally.',
     ]
     : [
       `- When done, commit, push, and open a ready-for-review PR (not a draft) with \`gh pr create\`. Do not request reviewers.${s.githubHost ? ` GH_HOST is set to ${s.githubHost}.` : ''}`,
       `- Write the PR title and body in the language the repository's recent PRs use; if there is no clear convention, use ${langName()}. The body lists what changed and which tests you ran.`,
-      '- Do not comment on or merge PRs.',
+      '- Do not comment on PRs. Never merge yourself (no `gh pr merge`, no push to the default branch): when your task message says to merge, call request_merge once the PR is open and the tests and build pass, then finish your report. A conflict or a failing test comes back to you as a message.',
       '- On "[Review comments]" or "[CI failure]", fix them on the same branch and push.',
       `- Any comment or reply you do post on GitHub ends with the line \`${WORKER_MARK}\`, so the app never hands it back to you as a review comment.`,
     ];

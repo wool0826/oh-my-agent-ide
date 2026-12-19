@@ -305,16 +305,24 @@ export interface UiOverlap {
   parts: string[];
 }
 
-/** Where a PR is in the merge queue (shared/mergeQueue.ts): in line, taking the base, waiting for its checks, being merged. */
-export type MergeQueuePhase = 'waiting' | 'updating' | 'checks' | 'visual' | 'merging';
+/**
+ * Where a PR is in the merge queue (shared/mergeQueue.ts): in line, taking the base, waiting for its checks, running
+ * the repository's tests and build on what would merge (T-0522), being merged.
+ */
+export type MergeQueuePhase = 'waiting' | 'updating' | 'checks' | 'testing' | 'visual' | 'merging';
 
-/** Why a PR left the merge queue without being merged. */
-export type MergeQueueLeft = 'ciFailed' | 'conflict' | 'changes' | 'review' | 'worker' | 'timeout' | 'baseMoved' | 'updateFailed' | 'mergeFailed' | 'visual';
+/** Why a PR left the merge queue without being merged. tests: they failed on what would merge; testsError: they could not run. */
+export type MergeQueueLeft = 'ciFailed' | 'conflict' | 'changes' | 'review' | 'worker' | 'timeout' | 'baseMoved' | 'updateFailed' | 'mergeFailed' | 'visual' | 'tests' | 'testsError';
 
 /** One PR in the merge queue, or one that left it and still says why. */
 export interface MergeQueueEntry {
   taskId: string;
+  /** The PR; '' for a local-only repository's branch (`branch`). */
   prUrl: string;
+  /** A local-only repository's task branch, squash-merged into its default branch (T-0522). */
+  branch?: string;
+  /** Its Worker asked for the merge (request_merge): it waits while that Worker's turn goes on, and others pass it. */
+  requested?: boolean;
   phase: MergeQueuePhase;
   /** When the phase began, which its time limits count from. */
   since: string;

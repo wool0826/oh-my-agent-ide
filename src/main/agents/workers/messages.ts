@@ -239,19 +239,23 @@ export function sendReview(m: WorkerManager, task: Task, body: string, kind: Fee
   if (w.status === 'archived') {
     void restoreWorker(m, w).then((err) => {
       if (err === null) m.sendReview(task, body, kind, n);
-      else store.pushUpdate(`${w.id} could not get its worktree back, so the ${kind === 'ci' ? 'CI failure' : kind === 'conflict' ? 'merge conflict' : 'review comments'} on ${task.id} "${task.title}" (${task.prUrl}) did not reach it.`, true);
+      else store.pushUpdate(`${w.id} could not get its worktree back, so the ${kind === 'ci' ? 'CI failure' : kind === 'conflict' ? 'merge conflict' : kind === 'queue' ? 'merge queue hand-back' : 'review comments'} on ${task.id} "${task.title}" (${task.prUrl}) did not reach it.`, true);
     });
     return;
   }
   if (kind === 'ci') m.ciFixing.add(task.id);
+  else if (kind === 'queue') m.followups.add(task.id);
   else m.reviewing.set(task.id, (m.reviewing.get(task.id) ?? 0) + (kind === 'review' ? n : 0));
   // The app's own feedback: what the turn makes of it is the Dispatcher's to hear.
   m.direct.delete(w.id);
-  store.log(w.id, 'event', t(kind === 'ci' ? 'log.ciFix' : kind === 'conflict' ? 'log.conflictFix' : 'log.review'));
+  store.log(w.id, 'event', t(kind === 'ci' ? 'log.ciFix' : kind === 'conflict' ? 'log.conflictFix' : kind === 'queue' ? 'log.queueFix' : 'log.review'));
   const steps = followUpStepsLine(task);
   // A new round of work, also when it waits for a slot or a usage limit first (those do not go through setStatus).
   reopenSteps(task, 'running');
-  const msg = kind === 'conflict'
+  const msg = kind === 'queue'
+    ? `${body}
+${steps}`
+    : kind === 'conflict'
     ? `[Merge conflict] ${task.prUrl} conflicts with its base branch and cannot be merged. Resolve it on the same branch (${task.branch}) and report what you resolved.\n${steps}\n\n${body}`
     : kind === 'ci'
     ? `[CI failure] Checks failed on ${task.prUrl}. Fix them on the same branch (${task.branch}), push, and report what you changed. If a failure does not come from this branch (a flaky test, CI setup, a missing secret), do not change unrelated code; say so in the report.\n${steps}\n\n${body}`
