@@ -9,7 +9,10 @@ const pad = (n) => String(n).padStart(2, '0');
 const key = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const now = new Date();
 // Minutes ago, but never before midnight: the flow's "today" tasks stay on today.
-const today = (min) => new Date(Math.max(now.getTime() - min * 60_000, new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 1).getTime())).toISOString();
+// `min` minutes ago, squeezed into the part of today already gone when that is under an hour (just after midnight),
+// so every fixture time is today, in the past, distinct and in order at any hour.
+const span = Math.min(60 * 60_000, now.getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime());
+const today = (min) => new Date(now.getTime() - (min / 60) * span).toISOString();
 const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12);
 const PR = 'https://github.com/o/demo/pull/462';
 

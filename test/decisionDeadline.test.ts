@@ -86,7 +86,9 @@ test('decision deadline: the phone message shows it, and the answer it settled w
   const base = { id: 'd1', source: 'dispatcher' as const, workerId: null, title: 'Split?', detail: '', options: opts('Split'), code: null };
   const n = decisionNews({ ...base, deadline: { at, option: null } });
   assert.deepEqual(n.type === 'decision' && n.deadline, { at, option: 'Split' });
-  assert.match(newsMessage(say, n, 'summary').text, /tg\.d\.deadline\{&quot;time&quot;:&quot;(\d+\/\d+ )?\d\d:\d\d&quot;,&quot;opt&quot;:&quot;Split&quot;\}/);
+  // The message formats against the real clock, so expect what the same clock gives (HH:MM today, M/D HH:MM otherwise).
+  const time = deadlineClock(at, Date.now());
+  assert.ok(newsMessage(say, n, 'summary').text.includes(`tg.d.deadline{&quot;time&quot;:&quot;${time}&quot;,&quot;opt&quot;:&quot;Split&quot;}`));
   assert.equal((decisionNews({ ...base, deadline: { at, option: null, hit: true } }) as { deadline?: unknown }).deadline, undefined);
   assert.equal(shownAnswer(say, { source: 'dispatcher', deadline: { at, option: null, hit: true } }, 'Split'), 'Split · dec.ddl.auto');
   assert.equal(shownAnswer(say, { source: 'dispatcher' }, 'Split'), 'Split');
