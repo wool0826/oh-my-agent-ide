@@ -1812,6 +1812,85 @@ test('a session that dies after a stop without ending its turn still leaves its 
   assert.equal(store.data.chat.filter((c) => c.kind === 'error').length, 0);
 });
 
+test('pause: the turn a pause cuts settles nothing, and messages and PR feedback wait for the resume (T-0494)', async () => {
+  const w = addWorker({ sessionId: 'sid' });
+  const x = addTask(w, { ...OWN, branch: 'agent/t-1', prUrl: 'https://github.com/o/r/pull/1', prState: 'OPEN' });
+  const s = workers.ensureSession(w)!;
+  s.send('Working.');
+  await workers.pauseTask(x.id, 'user');
+  s.ev.onTurnEnd!({ text: 'RESULT: Done\nPR: https://github.com/o/r/pull/1', isError: false, internal: false });
+  s.ev.onStatus!('error', 'Interrupted');
+  assert.deepEqual([x.status, w.status, workers.sessions.has(w.id)], ['paused', 'idle', false]);
+  assert.equal(store.data.chat.filter((c) => c.kind === 'error').length, 0);
+  assert.ok(store.data.pendingUpdates.some((u) => u.startsWith(`The user paused ${x.id}`)));
+  assert.equal(await workers.send(w.id, 'dispatcher', 'Go on.'), 'paused');
+  workers.sendReview(x, 'Rename it.', 'review', 1);
+  workers.retryQueued();
+  workers.fillSlots();
+  assert.deepEqual([x.status, workers.sessions.has(w.id)], ['paused', false]);
+});
+
+test('pause: a paused task gives its slot to a queued one, and its resume waits for a slot in turn (T-0494)', async () => {
+  loadSettings().maxWorkers = 1;
+  const a = addWorker();
+  const b = addWorker();
+  const x1 = fresh();
+  const x2 = fresh();
+  await workers.assign(x1, a.id, a.model);
+  await workers.assign(x2, b.id, b.model);
+  assert.deepEqual([x1.status, x2.status], ['running', 'queued']);
+  await workers.pauseTask(x1.id, 'user');
+  assert.deepEqual([x1.status, x2.status], ['paused', 'running']);
+  assert.equal(await workers.resumeTask(x1.id, 'user'), 'slot');
+  assert.equal(x1.status, 'queued');
+  report(b);
+  assert.deepEqual([x1.status, x2.status], ['running', 'done']);
+  assert.ok(sent.get(a.id)!.at(-1)!.startsWith('[Resumed]'));
+});
+
+test('pause: with the setting off, a paused task keeps its slot (T-0494)', async () => {
+  loadSettings().maxWorkers = 1;
+  loadSettings().pauseFreesSlot = false;
+  try {
+    const a = addWorker();
+    const b = addWorker();
+    const x1 = fresh();
+    const x2 = fresh();
+    await workers.assign(x1, a.id, a.model);
+    await workers.assign(x2, b.id, b.model);
+    await workers.pauseTask(x1.id, 'dispatcher');
+    assert.deepEqual([x1.status, x2.status, slotsUsed(store.data.tasks)], ['paused', 'queued', 1]);
+    assert.equal(await workers.resumeTask(x1.id, 'dispatcher'), 'running');
+    assert.equal(x2.status, 'queued');
+  } finally {
+    loadSettings().pauseFreesSlot = true;
+  }
+});
+
+test('resume: the Worker goes on in the same session, with what was sent to it while paused (T-0494)', async () => {
+  const w = addWorker({ sessionId: 'sid' });
+  const x = addTask(w);
+  workers.ensureSession(w)!.send('Working.');
+  await workers.pauseTask(x.id, 'user');
+  await workers.send(w.id, 'user', 'Also update the docs.');
+  assert.equal(await workers.resumeTask(x.id, 'user'), 'running');
+  assert.deepEqual([x.status, x.pausedAt, w.sessionId], ['running', null, 'sid']);
+  const out = sent.get(w.id)!.slice(-2);
+  assert.ok(out[0].startsWith('[Resumed]'));
+  assert.equal(out[1], '[User message] Also update the docs.');
+});
+
+test('pause: a paused task stays paused when the app restarts, and only a running or waiting task can be paused (T-0494)', async () => {
+  const w = addWorker({ sessionId: 'sid', status: 'running' });
+  const x = addTask(w, { status: 'paused', pausedAt: now, slotReleased: true });
+  workers.resumeAfterRestart();
+  assert.deepEqual([x.status, w.status, workers.sessions.has(w.id)], ['paused', 'idle', false]);
+  const q = addTask(null, { status: 'blocked', afterTaskId: x.id, startedAt: null });
+  await assert.rejects(workers.pauseTask(x.id, 'user'), /already paused/);
+  await assert.rejects(workers.pauseTask(q.id, 'user'), /has not started/);
+  await assert.rejects(workers.resumeTask(q.id, 'user'), /is not paused/);
+});
+
 test('a stop by the Dispatcher is marked as its own, and an error after a stop that came too late is still an error', async () => {
   const w = addWorker({ sessionId: 'sid' });
   const x = addTask(w);

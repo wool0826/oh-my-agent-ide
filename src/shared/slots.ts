@@ -19,9 +19,10 @@ export function clampMaxWorkers(v: unknown): number {
  * A task running, or waiting for an answer, holds its Worker's slot: it runs again as soon as the answer comes.
  * A task that has waited longer than the setting allows gave its slot back (slotReleased), so the queue moves
  * while the user is away. It still runs at once when answered, which can put one more Worker at work than the limit.
+ * A paused task (T-0494) keeps its slot only when the setting says so (slotReleased is set when it is paused).
  */
 export function holdsSlot(t: Pick<Task, 'status' | 'slotReleased'>): boolean {
-  return t.status === 'running' || (t.status === 'waiting' && !t.slotReleased);
+  return t.status === 'running' || ((t.status === 'waiting' || t.status === 'paused') && !t.slotReleased);
 }
 
 export const WAIT_SLOT_DEFAULT = 10;
@@ -39,6 +40,8 @@ export function clampWaitSlot(v: unknown): number {
  * `minutes` (release), or forget both once it no longer waits (clear).
  */
 export function waitStep(t: Pick<Task, 'status' | 'waitingSince' | 'slotReleased'>, now: number, minutes: number): 'mark' | 'release' | 'clear' | null {
+  // A paused task's slot was settled when it was paused; nothing times it.
+  if (t.status === 'paused') return null;
   if (t.status !== 'waiting') return t.waitingSince || t.slotReleased ? 'clear' : null;
   if (!t.waitingSince) return 'mark';
   if (t.slotReleased || minutes <= 0) return null;
@@ -61,11 +64,11 @@ export function canStart(tasks: Pick<Task, 'status' | 'workerId' | 'id' | 'slotR
 }
 
 /**
- * Another task of the same Worker is open (running, or waiting on a decision): the Worker's slot is that task's, and
+ * Another task of the same Worker is open (running, waiting on a decision, or paused): the Worker's slot is that task's, and
  * starting this one now would take over its turn, steps and result. This one waits for the slot until that one ends.
  */
 export function busyElsewhere(tasks: Pick<Task, 'status' | 'workerId' | 'id'>[], workerId: string, taskId: string): boolean {
-  return tasks.some((t) => t.workerId === workerId && t.id !== taskId && (t.status === 'running' || t.status === 'waiting'));
+  return tasks.some((t) => t.workerId === workerId && t.id !== taskId && (t.status === 'running' || t.status === 'waiting' || t.status === 'paused'));
 }
 
 /** Queued because every slot was taken, not because of a usage limit. A held task (T-0400) waits for the user only. */

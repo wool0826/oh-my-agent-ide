@@ -20,6 +20,7 @@ import { directAfter } from '../../../shared/directTurn';
 import { isLocalRepo, localTaskLines } from '../../../shared/localRepo';
 import { SHELL_RESULT_TAG } from '../../../shared/shellRelay';
 import { waitsForSlot } from '../../../shared/slots';
+import { isPaused } from '../../../shared/pause';
 import { reopenNote, reopenSteps, stepView } from '../../../shared/steps';
 import { answerResumes, setStatus } from '../../../shared/taskStatus';
 import { followUpLine, followUpTask, followUpTitle, isCommit, isOver, lastWay } from '../../../shared/followUp';
@@ -79,6 +80,8 @@ export function deliver(m: WorkerManager, w: Worker, s: WorkerSession, msgs: str
   // Its session was ended from outside and not opened again yet: it goes on first, and this message follows (T-0496).
   if (m.crashed.has(w.id)) recoverOne(m, w);
   const out = [...(m.held.get(w.id) ?? []), ...msgs];
+  // A paused task (T-0494) runs nothing until it is resumed: what would go now waits for the resume.
+  if (isPaused(task)) return holdPaused(m, w, out);
   // Held messages that reopen the last task start work, as post() says: past the Worker limit they wait for a slot.
   if (!task && out.some((msg) => !isNote(msg)) && !hasSlot(m, w)) {
     const reopens = reopenLast(m, w);
@@ -176,10 +179,21 @@ export function relayShell(m: WorkerManager, workerId: string, text: string, she
   return how === 'sent' ? 'sent' : 'held';
 }
 
-/** Route a message to a Worker: now, or held until its task gets a slot or a usage limit resets. */
-export function post(m: WorkerManager, w: Worker, msg: string): 'sent' | 'slot' | 'limit' {
+/** Messages for a Worker whose task is paused: they go with its resume (workers/pause.ts). */
+function holdPaused(m: WorkerManager, w: Worker, msgs: string[]) {
+  m.held.set(w.id, msgs);
+  store.log(w.id, 'event', t('log.pausedHeld'));
+  store.changed();
+}
+
+/** Route a message to a Worker: now, or held until its task gets a slot, a usage limit resets or it is resumed. */
+export function post(m: WorkerManager, w: Worker, msg: string): 'sent' | 'slot' | 'limit' | 'paused' {
   // Its task waits for a slot: the message goes out when the task starts. Work in progress is never held for one.
   const cur = m.currentTask(w);
+  if (isPaused(cur)) {
+    holdPaused(m, w, [...(m.held.get(w.id) ?? []), msg]);
+    return 'paused';
+  }
   // A follow-up that reopens the last task starts work like a new task does, so it needs a free slot as well.
   const reopens = !cur && !isNote(msg) && !hasSlot(m, w) ? reopenLast(m, w) : null;
   if (reopens) {
@@ -211,8 +225,9 @@ export function sendReview(m: WorkerManager, task: Task, body: string, kind: Fee
   const w = task.workerId ? store.worker(task.workerId) : null;
   if (!w) return;
   // The Worker is on another task: the turn that handled this would settle that one. It waits until that is settled.
+  // Paused (T-0494), the task itself waits: the feedback goes once it is resumed and settled.
   const other = m.currentTask(w);
-  if (other && other.id !== task.id) {
+  if (other && (other.id !== task.id || isPaused(other))) {
     const list = m.feedback.get(w.id) ?? [];
     if (list.some((f) => f.taskId === task.id && f.kind === kind && f.body === body)) return;
     m.feedback.set(w.id, [...list, { taskId: task.id, body, kind, n }]);

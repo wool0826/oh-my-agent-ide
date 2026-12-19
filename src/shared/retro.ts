@@ -6,7 +6,7 @@ import { ALLOW, ALLOW_TASK, DENY, GRANT_USED, type PermissionMark, type Task, ty
 /** Marks kept per task; the oldest go first past this. */
 export const KEEP_MARKS = 200;
 
-const ACTIVE: ReadonlySet<TaskStatus> = new Set(['blocked', 'queued', 'running', 'waiting']);
+const ACTIVE: ReadonlySet<TaskStatus> = new Set(['blocked', 'queued', 'running', 'waiting', 'paused']);
 const ENDED: ReadonlySet<TaskStatus> = new Set(['pr_open', 'done', 'failed', 'cancelled']);
 
 const keep = <T>(list: T[]) => (list.length > KEEP_MARKS ? list.slice(list.length - KEEP_MARKS) : list);

@@ -4,7 +4,7 @@ import type { TaskStatus } from '../../shared/types';
 import { VOICE_PROMPT } from '../../shared/voiceModel';
 import { PROMPT_TOKENS, estTokens, voicePrompt, voiceTerms, type VoiceTermSources, type VoiceTermsView } from '../../shared/voiceTerms';
 
-const OPEN: ReadonlySet<TaskStatus> = new Set(['blocked', 'queued', 'running', 'waiting', 'pr_open']);
+const OPEN: ReadonlySet<TaskStatus> = new Set(['blocked', 'queued', 'running', 'waiting', 'paused', 'pr_open']);
 const CHAT_KINDS = new Set(['user', 'dispatcher', 'result']);
 
 /** The words of the work now: the user's, the repositories, open tasks and Workers, their files, the last messages. */

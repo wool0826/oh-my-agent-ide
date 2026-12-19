@@ -5,6 +5,7 @@ import { drawnMismatch } from '../../shared/currentTask';
 import { dayDigest, dayKey } from '../../shared/today';
 import { isHeld, isQueued } from '../../shared/queue';
 import { canStop } from '../../shared/canStop';
+import { inProgressRow, isPaused } from '../../shared/pause';
 import { doneMask, stepper, stepView } from '../../shared/steps';
 import { queueLine, queueWhy, queueWhyText } from '../../shared/queueWhy';
 import { slotsUsed } from '../../shared/slots';
@@ -27,7 +28,7 @@ import { ringFold, STRIP_STEPS, stripLevel } from '../../shared/stripFit';
 import { ageHtml, tickDecisions } from './chat';
 import { quietUntil } from '../../shared/notifyRules';
 import { refLine } from './taskRef';
-import { ddTrigger, $, agoHtml, awaitsDispatcher, patchInto, esc, hhmm, ic, isMac, keepFocus, locale, lv, meterLevel, oneLine, pct, prNum, S, store, stored, sym, t, task, tryCall, ui, when, workerTask, errLine, iconButton } from './core';
+import { ddTrigger, $, agoHtml, awaitsDispatcher, patchInto, esc, hhmm, ic, isMac, keepFocus, locale, lv, meterLevel, oneLine, pct, prNum, S, store, stored, sym, t, task, tryCall, ui, when, workerTask, errLine, iconButton, pauseButton, taskStatus } from './core';
 import { addTipCards, hovIn, hovOut, setTip } from './tip';
 import { POP_GAP } from '../../shared/menu';
 import { dropPlace, tipLeave } from '../../shared/tip';
@@ -92,8 +93,9 @@ export function renderSidebar() {
   renderDnd();
   warnDrawn(s);
   const pending = s.decisions.filter((d) => d.status === 'pending');
-  // A Worker that waits for the Dispatcher's answer is listed too: its task is open and holds a slot.
-  const running = s.workers.filter((w) => canStop(w, workerTask(w)));
+  // A Worker that waits for the Dispatcher's answer is listed too: its task is open and holds a slot. A paused task
+  // stays here until it is resumed (T-0494).
+  const running = s.workers.filter((w) => inProgressRow(w, workerTask(w)));
   // A Worker stopped by an error is not running; it waits for someone to tell it to continue. A failed turn leaves
   // its Worker idle with a failed task, which counts the same.
   const failed = s.workers.filter((w) => lastFailed(w, workerTask(w)));
@@ -131,7 +133,7 @@ export function renderSidebar() {
     const v = x && (OPEN.has(x.status) || failed) ? stepView(x) : null;
     // "W-id · repository · state" as on every screen; under a repository's heading the repository is left out.
     const where = grouped ? w.id : `${w.id} · ${w.repo ?? t('general')}`;
-    const state = w.status === 'waiting' ? esc(t('st.waitingMe')) : awaitsDispatcher(x) ? esc(t('st.awaitDispatcher')) : stalled ? esc(t('st.stalled'))
+    const state = isPaused(x) ? esc(taskStatus('paused')) : w.status === 'waiting' ? esc(t('st.waitingMe')) : awaitsDispatcher(x) ? esc(t('st.awaitDispatcher')) : stalled ? esc(t('st.stalled'))
       : v ? esc(stepText(t, v, failed)) : agoHtml(x?.updatedAt ?? w.lastActiveAt);
     const small = `${esc(where)} · ${state}`;
     const why = failed ? plainStatus(w.status === 'error' ? w.statusText || x?.summary : x?.summary) : '';
@@ -325,7 +327,7 @@ export function pingDecisions() {
   }, d);
 }
 
-const OPEN = new Set(['running', 'waiting', 'queued']);
+const OPEN = new Set(['running', 'waiting', 'paused', 'queued']);
 
 /** The steps the sidebar drew last time, by task, so a step done since then plays once (shared/steps.ts, stepper). */
 const seen = new Map<string, string>();
@@ -378,7 +380,7 @@ export function stepsTip(x: Task) {
   return `${head}\n${(x.steps ?? []).map((s, i) => `${s.doneAt ? '✓' : i === v.at ? '▸' : '·'} ${i + 1}. ${s.title}`).join('\n')}`;
 }
 
-/** Stop and Open on a sidebar Worker row, shown on hover, focus and on the selected row (its context menu has them too). */
+/** Pause or Resume, Stop and Open on a sidebar Worker row, shown on hover, focus and on the selected row (its context menu has them too). */
 export function workerActs(w: Worker) {
   const btn = (action: string, icon: string, label: string, cls: string, extra = '') =>
     iconButton(action, icon, label, { cls: `row-act ${cls}`, attrs: ` data-id="${esc(w.id)}"${extra}` });
@@ -386,7 +388,8 @@ export function workerActs(w: Worker) {
   // While its Stop is on its way, the button waits instead of sending it twice.
   const busy = ui.stopping.has(w.id);
   const stop = canStop(w, x) ? btn('worker-stop', 's-stop16', t('wk.stopWho', { id: w.id }), 'stop', busy ? ' disabled aria-busy="true"' : '') : '';
-  return `<span class="row-acts${busy ? ' on' : ''}">${stop}${btn('open-worker', 's-arrow', t('wk.openWho', { id: w.id }), 'open')}</span>`;
+  const pause = pauseButton(w, { cls: 'row-act pause' });
+  return `<span class="row-acts${busy ? ' on' : ''}">${pause}${stop}${btn('open-worker', 's-arrow', t('wk.openWho', { id: w.id }), 'open')}</span>`;
 }
 
 /** "5h", "7d", "30d": how long a usage window is. */

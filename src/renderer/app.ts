@@ -44,7 +44,7 @@ import { initVoice, syncVoice, voiceCancel, voiceSubmit } from './ui/voice';
 import { closeCpop, cpopKeys, cpopOpen, historyKeys, historyTyped, rememberSent } from './ui/cpop';
 import { $, ACTS, announce, fileTarget, isMac, applyStaticText, call, esc, hhmm, ide, lang, markBad, onScroll, Pane, playSound, readState, actedSinceWholeDraw, renderReply, revealView, tickAges, replyText, S, scrollQuietly, setS, setSendErr, shownOf, store, swapIn, t, task, toast, tryCall, ui, worker, workerTask, skipSameHtml, userActed } from './ui/core';
 import { midPath } from '../shared/pathText';
-import type { Mention } from '../shared/types';
+import type { Mention, Task, Worker as AgentWorker } from '../shared/types';
 import type { SideSec } from '../shared/sideRail';
 import { drawComposerChips, dropMentionChip, mentionKeys, mentionsChanged, mentionsSent, mentionTyped, openMentionChips, withMentions } from './ui/mentions';
 import { go, navKey, navStep, readMemFile, screen, show } from './ui/history';
@@ -97,6 +97,7 @@ import { listRootOf, navItem, navItems, noteNav, rove, waitingStop } from './ui/
 import { refJump } from '../shared/taskRefs';
 import { addDiffNote, archiveWorker, askRepoRemove, confirmCancel, confirmOk, forgetWsTray, olderLog, openCheckpoints, renderCancelDialog, renderComposerDecision, renderConfirmDialog, renderDiff, renderSession, renderWorkerInspector, renderWorkerList } from './ui/workers';
 import { canStop } from '../shared/canStop';
+import { pauseAction } from '../shared/pause';
 import { hideResPop, initResources, pickResMetric, pickResRange, redrawResources, resPopOpen, resStateChanged, syncResWant, toggleResGroup, toggleResPop } from './ui/resources';
 
 /** Closes the top layer, as Escape does: a popover or menu, the palette, a dialog, the Settings sheet, the find bar.
@@ -459,6 +460,13 @@ export function goWaiting(dir: 1 | -1) {
   row.dataset.action = 'goto-decision';
   row.dataset.id = id;
   void act(row, new Event('click'));
+}
+
+/** The Worker menu's Pause or Resume row for its open task (T-0494), or ''. */
+function pauseRow(w: AgentWorker, cur: Task | null) {
+  const p = pauseAction(w, cur);
+  if (!p || !cur) return '';
+  return MENU_SEP + mrow({ label: t(p === 'pause' ? 'wk.pause' : 'wk.resume'), icon: p === 'pause' ? 'e-pause' : 's-play', action: `task-${p}`, attrs: ` data-id="${esc(cur.id)}"`, close: true });
 }
 
 export async function act(el: HTMLElement, e: Event) {
@@ -1129,6 +1137,12 @@ export async function act(el: HTMLElement, e: Event) {
       if (ui.stopping.has(id)) break;
       ui.stopping.add(id); renderSidebar();
       try { await call('worker:stop', id); } finally { ui.stopping.delete(id); renderSidebar(); }
+      break;
+    case 'task-pause':
+    case 'task-resume':
+      if (ui.pausing.has(id)) break;
+      ui.pausing.add(id); renderSidebar();
+      try { await call(a === 'task-pause' ? 'task:pause' : 'task:resume', id); } finally { ui.pausing.delete(id); renderSidebar(); }
       break;
     case 'worker-continue': {
       // A message to a Worker whose last task failed reopens that task (workers.ts, reopenLast). Once it is sent the
@@ -2107,6 +2121,7 @@ export function init() {
       menu.innerHTML = (w ? rowOpenItems(w) : '')
         + mrow({ label: t('open.worker'), icon: 's-arrow', action: 'open-worker', attrs: wid, close: true })
         + mrow({ label: t('pane.beside'), icon: 's-side-r', action: 'open-beside', attrs: wid, key: besideKey(), close: true })
+        + (w ? pauseRow(w, cur) : '')
         + (w && canStop(w, cur) ? MENU_SEP + mrow({ label: t('wk.stop'), icon: 's-stop16', action: 'worker-stop', attrs: wid, danger: true, close: true }) : '');
       openCtxMenu(x, y, undefined, el);
       return;

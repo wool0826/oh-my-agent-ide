@@ -464,6 +464,14 @@ export class AgentSession {
     }
   }
 
+  /** The messages it holds but has not run (sent after a Stop, or held for a compaction), taken out of it (T-0494). */
+  takeQueued(): string[] {
+    const out = [...this.afterStop, ...(this.heldForCompact ?? [])];
+    this.afterStop = [];
+    if (this.heldForCompact) this.heldForCompact = [];
+    return out;
+  }
+
   close() {
     this.closed = true;
     if (this.heldForCompact?.length) log.warn(`[${this.cfg.label}] closed while compacting; ${this.heldForCompact.length} message(s) not sent`);

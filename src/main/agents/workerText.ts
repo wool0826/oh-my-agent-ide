@@ -8,6 +8,8 @@ export const RESUME_MSG = 'The app restarted and interrupted your work. First ch
 export const LIMIT_RESET_MSG = 'An account can take the work again (a usage limit reset, or an account was switched on). Continue the task where you left off.';
 
 export const SLOT_FREE_MSG = 'Continue the task where you left off.';
+/** A paused task resumed (T-0494): its session was stopped mid-turn, so a command or edit may have been cut short. */
+export const PAUSE_RESUME_MSG = '[Resumed] Your task was paused and is resumed now. The pause stopped your last turn, so a command, edit or push may have been cut short: check the state of your branch (git status, git log) before you go on. Continue the task where you left off.';
 
 /** A Worker that answered a question mid-task and stopped: the answer is no task result. */
 export const GO_ON_MSG ='[Dispatcher] Your answer was delivered. Go on with your task where you left off, and report it with the RESULT lines when it is done.';

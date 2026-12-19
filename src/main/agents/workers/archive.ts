@@ -20,7 +20,7 @@ export function inUse(m: WorkerManager, workerId: string) {
 /** The Worker is using its worktree: mid-turn, or one of its tasks is running. */
 export function working(m: WorkerManager, w: Worker) {
   return !!m.sessions.get(w.id)?.busy
-    || w.taskIds.some((id) => { const x = store.task(id); return x?.status === 'running' || x?.status === 'waiting'; });
+    || w.taskIds.some((id) => { const x = store.task(id); return x?.status === 'running' || x?.status === 'waiting' || x?.status === 'paused'; });
 }
 
 /**
@@ -67,7 +67,7 @@ export function checkArchive(m: WorkerManager, workerId: string) {
 
 /** Throws when the repository can't be removed yet: one of its tasks is open, or one of its Workers is mid-turn. */
 export function checkRetire(m: WorkerManager, name: string) {
-  const open = store.data.tasks.filter((x) => x.repo === name && (x.status === 'running' || x.status === 'waiting' || isQueued(x)));
+  const open = store.data.tasks.filter((x) => x.repo === name && (x.status === 'running' || x.status === 'waiting' || x.status === 'paused' || isQueued(x)));
   if (open.length) throw new Error(t('repo.err.busy', { ids: open.map((x) => x.id).join(', ') }));
   const busy = store.data.workers.find((w) => w.repo === name && working(m, w));
   if (busy) throw new Error(t('err.archiveBusy', { id: busy.id }));

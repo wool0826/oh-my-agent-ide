@@ -17,7 +17,7 @@ export function prKey(url: string): string {
 const settled = (t: PrTask) => t.prState === 'MERGED' || t.prState === 'CLOSED';
 
 /** Working on the PR, or about to: fixing review comments or CI, a follow-up, or that work paused by a limit. */
-const working = (t: PrTask) => t.status === 'running' || t.status === 'waiting' || t.status === 'queued' || t.status === 'blocked';
+const working = (t: PrTask) => t.status === 'running' || t.status === 'waiting' || t.status === 'paused' || t.status === 'queued' || t.status === 'blocked';
 
 /** Tasks grouped by PR, in the order given. In store order the first task of each group is the one that opened the PR. */
 export function byPr<T extends PrTask>(tasks: T[]): Map<string, T[]> {

@@ -69,9 +69,9 @@ export function mergeWait(c: PrChecks, busy = false, queued = false): MergeWait 
   return null;
 }
 
-/** The PRs (lower-cased URLs) a Worker is still at work on: queued, running, waiting or blocked. */
+/** The PRs (lower-cased URLs) a Worker is still at work on: queued, running, waiting or blocked, or paused (never merged until resumed). */
 export function busyPrs(tasks: readonly { prUrl: string | null; status: string }[]): Set<string> {
-  return new Set(tasks.filter((x) => x.prUrl && (x.status === 'running' || x.status === 'waiting' || x.status === 'queued' || x.status === 'blocked')).map((x) => x.prUrl!.toLowerCase()));
+  return new Set(tasks.filter((x) => x.prUrl && (x.status === 'running' || x.status === 'waiting' || x.status === 'paused' || x.status === 'queued' || x.status === 'blocked')).map((x) => x.prUrl!.toLowerCase()));
 }
 
 export type MergeMethod = 'squash' | 'merge' | 'rebase';

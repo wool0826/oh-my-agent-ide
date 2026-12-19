@@ -2,7 +2,7 @@
 // today; a card opens what it shows. The waiting column is the queue in its one order, with the queue row's menu and
 // drag (11B, ui/queue.ts); a done card runs its task again (4B, ui/rerun.ts). A narrow window shows one column.
 import { BOARD_COLS, boardDone, boardShown, boardStep, boardWaiting, boardWorking, endedAt, inLine, type BoardCol } from '../../shared/board';
-import { canStop } from '../../shared/canStop';
+import { inProgressRow, isPaused } from '../../shared/pause';
 import { decisionKind, type DecisionKind } from '../../shared/decisionView';
 import { type Key } from '../../shared/i18n';
 import { prsInReview } from '../../shared/prs';
@@ -14,7 +14,7 @@ import { askLine, workerState } from '../../shared/workerState';
 import type { Decision, Task, Worker } from '../../shared/types';
 import { ciPill } from './chat';
 import { refLine } from './taskRef';
-import { $, agoHtml, esc, ic, oneLine, prNum, S, sym, t, workerTask } from './core';
+import { $, agoHtml, esc, ic, oneLine, pauseButton, prNum, S, sym, t, taskStatus, workerTask } from './core';
 import { noteDrawn, patchElement, placeNodes } from './patch';
 import { afterQueueDrawn, startHeldButton } from './queue';
 import { isHeld } from '../../shared/queue';
@@ -86,7 +86,9 @@ function runCard(w: Worker): Card {
   const r = S!.runs.find((y) => y.workerId === w.id && y.running && y.port);
   const parts = [`<span>${esc(w.id)}</span>`];
   // What holds it, in words: a decision is blue as everywhere (its card is in Waiting on me), the Dispatcher's answer orange (T-0352).
-  if (w.status === 'waiting') parts.push(`<span class="ask">${esc(t('st.waitingMe'))}</span>`);
+  // A paused task (T-0494) says so first: nothing else moves it until it is resumed.
+  if (isPaused(x)) parts.push(`<span class="warn">${esc(taskStatus('paused'))}</span>`);
+  else if (w.status === 'waiting') parts.push(`<span class="ask">${esc(t('st.waitingMe'))}</span>`);
   else if (workerState(w, x) === 'asked') parts.push(`<span class="warn">${esc(t('st.awaitDispatcher'))}</span>`);
   else if (shownStalled(w)) parts.push(`<span class="warn">${esc(t('st.stalled'))}</span>`);
   if (v) parts.push(`<span>${v.allDone ? v.total : v.at + 1}/${v.total}</span>`);
@@ -94,7 +96,7 @@ function runCard(w: Worker): Card {
   // The steps as the sidebar's row draws them (T-0381): a window on the plan, coloured by the state.
   const state = x ? stepState(w, x) : null;
   const more = state ? `<span class="bsteps">${stepperHtml(x!, state, seenSteps)}</span>` : '';
-  return card('run', w.id, `data-action="open-worker" data-id="${esc(w.id)}"`, x?.title ?? w.title, parts.join(DOT), { tip: state ? stepsTip(x!) : '', more });
+  return card('run', w.id, `data-action="open-worker" data-id="${esc(w.id)}"`, x?.title ?? w.title, parts.join(DOT), { tip: state ? stepsTip(x!) : '', more, acts: pauseButton(w, { cls: 'btn btn-icon btn-sm btn-ghost', own: true }) });
 }
 
 function prCard(x: Task): Card {
@@ -119,7 +121,7 @@ function columns(): Card[][] {
   return [
     s.decisions.filter((d) => d.status === 'pending').map(askCard),
     boardWaiting(s.tasks).map(waitCard),
-    boardWorking(s.workers.filter((w) => canStop(w, workerTask(w))), s.decisions).map(runCard),
+    boardWorking(s.workers.filter((w) => inProgressRow(w, workerTask(w))), s.decisions).map(runCard),
     prs.map(prCard),
     boardDone(s.tasks, inPr).map(doneCard),
   ];

@@ -136,8 +136,8 @@ export interface OpenNote {
   at: string;
 }
 
-/** blocked: waiting for another task's PR to merge (afterTaskId). */
-export type TaskStatus = 'blocked' | 'queued' | 'running' | 'waiting' | 'pr_open' | 'done' | 'failed' | 'cancelled';
+/** blocked: waiting for another task's PR to merge (afterTaskId). paused: stopped by the user or the Dispatcher until resumed (shared/pause.ts). */
+export type TaskStatus = 'blocked' | 'queued' | 'running' | 'waiting' | 'paused' | 'pr_open' | 'done' | 'failed' | 'cancelled';
 
 export interface Task {
   id: string;
@@ -188,7 +188,9 @@ export interface Task {
   startAt?: string | null;
   /** The steps its Worker planned and which are done (shared/steps.ts). Unset or null: the Worker gave none. */
   steps?: TaskStep[] | null;
-  /** When the task began waiting for an answer, and whether it has since given its slot back (shared/slots.ts). */
+  /** When it was paused (T-0494, shared/pause.ts); cleared when it is resumed. */
+  pausedAt?: string | null;
+  /** When the task began waiting for an answer or was paused, and whether it has since given its slot back (shared/slots.ts). */
   waitingSince?: string | null;
   slotReleased?: boolean;
   /** Effort the Dispatcher chose for this task; null = the Worker default. */
@@ -736,6 +738,8 @@ export interface SettingsView {
   maxWorkers: number;
   /** Minutes a Worker waiting for an answer keeps its slot; 0 = for as long as it waits. */
   waitSlotMinutes: number;
+  /** A paused task gives its Worker slot back (T-0494); off, it keeps the slot until resumed. */
+  pauseFreesSlot: boolean;
   /** Minutes between rounds of reading usage (shared/usage USAGE_INTERVALS); 0 = only by hand. */
   usageRefreshMins: number;
   /** Usage past this share (80, 90 or 95%) shows the warning chip on the strip (shared/usageForecast.ts). */

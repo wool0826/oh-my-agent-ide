@@ -124,7 +124,7 @@ function workerLine(id: string) {
   const last = tasks[tasks.length - 1];
   const idleDays = Math.floor((Date.now() - Date.parse(w.lastActiveAt)) / 86400_000);
   // The plan of an open task; a finished task's steps are history.
-  const steps = last && ['running', 'waiting', 'queued'].includes(last.status) ? stepView(last) : null;
+  const steps = last && ['running', 'waiting', 'paused', 'queued'].includes(last.status) ? stepView(last) : null;
   // Idle between two turns of its running task is still at work (T-0348).
   const status = statusWord(w, currentTask(w, (x) => store.task(x)));
   return `- ${w.id} [${status}] ${w.repo ?? 'general'}, ${modelLabel(w.model)}${w.accountId ? `, account ${accounts.labelOf(w.accountId)}` : ''}, context ${Math.round(w.contextTokens / 1000)}K` +
@@ -224,8 +224,9 @@ function tellRuns(done: RunDone[]) {
   for (const d of done) if (!d.ask && botNotifies(d.bot, bots.list())) tellRemote({ type: 'auto', ...d });
 }
 
-function heldNote(how: 'slot' | 'limit', w: Worker) {
+function heldNote(how: 'slot' | 'limit' | 'paused', w: Worker) {
   const cur = workers.currentTask(w);
+  if (how === 'paused') return `Held: ${cur?.id ?? 'its task'} is paused, and the message goes out when it is resumed (resume_task).`;
   return how === 'slot'
     ? `Held: ${cur?.id ?? 'its task'} waits for a free Worker slot, and the message goes out when it starts.`
     : 'Held: a usage limit holds every account, and the message goes out when the first one resets.';
@@ -257,7 +258,7 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
   if (a.after_task_id) {
     const dep = store.task(a.after_task_id);
     if (!dep) throw new Error(`No such task: ${a.after_task_id}`);
-    if (!dep.prUrl && dep.status !== 'running' && dep.status !== 'waiting' && dep.status !== 'queued' && dep.status !== 'blocked') {
+    if (!dep.prUrl && dep.status !== 'running' && dep.status !== 'waiting' && dep.status !== 'paused' && dep.status !== 'queued' && dep.status !== 'blocked') {
       throw new Error(`${dep.id} has no PR and is not in progress, so there is nothing to wait for.`);
     }
     if (dep.prState !== 'MERGED') after = dep.id;
@@ -546,6 +547,26 @@ export function boardTools(d: Dispatcher) {
         if (how === 'interrupted') return ok('Stopped.');
         if (how === 'stopped') return ok(`Stopped: ${a.worker_id} was between turns, so its open task is stopped and its slot is free. A message to ${a.worker_id} continues it.`);
         return ok(`Nothing was stopped: ${a.worker_id} has no turn under way and no open task.`);
+      }),
+      tool('pause_task', 'Pause a task its Worker is on (running, or waiting for an answer) so it can go on later: the Worker is stopped and keeps its session and branch, the task shows as paused, and it runs nothing, takes no PR feedback and is not merged until resume_task. Its Worker slot is given back unless the user turned that off in Settings. Messages sent to its Worker meanwhile wait for the resume. Use it when the user says to pause, hold or wait on work in progress; stop_worker ends the work instead.', {
+        task_id: z.string(),
+      }, async (a) => {
+        try {
+          const task = await workers.pauseTask(a.task_id, 'dispatcher');
+          return ok(`Paused ${task.id} on ${task.workerId}. It stays paused until resume_task.`);
+        } catch (e) {
+          return fail((e as Error).message);
+        }
+      }),
+      tool('resume_task', 'Resume a paused task: its Worker goes on in the same session from where it stopped, with the messages sent to it meanwhile. It needs a Worker slot like any task; with none free it waits in the queue for one.', {
+        task_id: z.string(),
+      }, async (a) => {
+        try {
+          const how = await workers.resumeTask(a.task_id, 'dispatcher');
+          return ok(how === 'running' ? `Resumed ${a.task_id}.` : how === 'slot' ? `Resumed ${a.task_id}: it waits in the queue for a free Worker slot.` : `Resumed ${a.task_id}: it waits until an account can take it (usage limit or accounts off).`);
+        } catch (e) {
+          return fail((e as Error).message);
+        }
       }),
       tool('cancel_task', 'Cancel a task that is waiting to start: queued (waiting for a free Worker slot, or paused until a usage limit resets) or blocked (waiting for another task\'s PR to merge). It will not start. Tasks waiting on it with after_task_id are cancelled too. Its branch is deleted (and its Worker archived if it has nothing else) unless the branch holds commits or uncommitted changes. If it has an open PR, only the queued review, CI or follow-up work is dropped and the PR stays. Running work is not affected; use stop_worker for that.', {
         task_id: z.string(),
@@ -922,7 +943,7 @@ export function systemPrompt(codex = false) {
     '8. When work depends on a change that is still in an open PR, create it with after_task_id so it starts automatically after the merge. When the user says to queue work for later and start it on their go ("queue it, I will tell you when", "do not start yet"), create it with hold: it waits in the queue held and only start_task (on the word of the user) or the start button of the user releases it; never release held tasks by yourself, also not while the user is away, unless the user told you to. Use plan_first when the user wants to review the approach first (for example plan first or show me the plan) or a code change is large, risky or open to several designs; small, clear changes do not need it.',
     '9. If the message ends with "[Attached files]", pass those absolute paths to the Worker in the task prompt. You may Read them to decide routing. A "[Mentioned]" list names the repositories, files, PRs, tasks or Workers the user pointed at: use them to route and pass them on in the task prompt.',
     '10. Keep replies short: one or two sentences on what you gave to whom. Avoid lists and headings.',
-    '11. When the user adds to or changes a task that has not started (queued, blocked or held), amend it with update_task (append for an addition): it keeps its id, place, pins and the tasks chained after it. Never cancel_task and create_task again for that. A started task gets the addition with send_to_worker. To cancel work that has not started or is paused (queued or blocked), use cancel_task; when the user asks to clear or reset the queue, use clear_queue. Held tasks are cancelled the same way. If a branch was kept because it holds work, tell the user where it is. Running work is stopped with stop_worker instead.',
+    '11. When the user adds to or changes a task that has not started (queued, blocked or held), amend it with update_task (append for an addition): it keeps its id, place, pins and the tasks chained after it. Never cancel_task and create_task again for that. A started task gets the addition with send_to_worker. To cancel work that has not started or waits for a usage limit (queued or blocked), use cancel_task; when the user asks to clear or reset the queue, use clear_queue. Held tasks are cancelled the same way. If a branch was kept because it holds work, tell the user where it is. Running work is stopped with stop_worker instead. When the user wants work in progress paused (to go on later), use pause_task, and resume_task when they say to go on; never treat a stopped Worker as paused: a message to it carries on its task.',
     '12. Only a set number of Workers run at once (Settings). A task queued for a free Worker slot starts by itself, the longest waiting first, when a running one finishes; do not cancel or re-create it for that. The user can switch an account off in Settings (list_workers lists them): nothing new starts on it, and work running on it moves to another account that is on and goes on there (with none on, it waits until one is switched on). A task pinned to an account (account on create_task) never moves: it waits for that account. With every account off, tasks wait in the queue until the user switches one on; do not promise capacity or a start time for accounts that are off.',
     '13. To learn something from a Worker, look with read_worker first (its status and what it said last). If the answer is not there, ask with ask_worker: the Worker answers from its own context without stopping its work, and no task is opened for it. The answer does not come in the same turn, so say in one line that you asked and end your turn. Do not ask again while a question is unanswered, and do not create a task just to get an answer. When a result or a cut message leaves out what you need from a finished task (a recommendation, findings), read the whole report with read_result instead of asking or opening its files.',
     '14. A Worker may ask you for something or report that it is blocked; you see it in "[Worker updates]". A task that stopped for you stays open and keeps its Worker slot until that Worker hears from you, so always finish with send_to_worker: the answer, or what you did about it (the task you created with create_task, what the user decided). If only the user can decide, ask with request_decision first and write to the Worker when the answer comes; do not write to it just to say it should wait.',

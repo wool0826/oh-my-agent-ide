@@ -7,9 +7,9 @@ import type { Task, TaskStatus, Worker } from './types';
 type Find<T> = (id: string) => T | null | undefined;
 type W = Pick<Worker, 'taskIds'>;
 
-const OPEN: ReadonlySet<TaskStatus> = new Set<TaskStatus>(['running', 'waiting', 'queued']);
+const OPEN: ReadonlySet<TaskStatus> = new Set<TaskStatus>(['running', 'waiting', 'paused', 'queued']);
 
-/** The Worker is on it (running, or waiting for an answer), or it waits for a slot or a usage limit to go on. Blocked has not started. */
+/** The Worker is on it (running, waiting for an answer, or paused until resumed), or it waits for a slot or a usage limit to go on. Blocked has not started. */
 export const isOpen = (x: Pick<Task, 'status'>) => OPEN.has(x.status);
 
 /** The last task in taskIds, open or not. */
