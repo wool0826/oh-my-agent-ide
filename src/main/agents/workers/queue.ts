@@ -18,6 +18,7 @@ import { afterDependency, branchPrDue, cancelWhy, describeCancel, heldToStart, i
 import { describePick, rerunWorker, startWorker } from '../../../shared/routing';
 import { busyElsewhere, canStart, queueOrder, slotsUsed, waitStep, waitsForLimit, waitsForSlot } from '../../../shared/slots';
 import { isStalled } from '../../../shared/stall';
+import { leftover, recoveredNote } from '../../../shared/crashRecovery';
 import { setStatus } from '../../../shared/taskStatus';
 import type { Task, Worker } from '../../../shared/types';
 import { restoreWorker } from './archive';
@@ -26,6 +27,7 @@ import { cancelNow, tidyCancelled } from './cancel';
 import { deliver, sendFeedback, taskMessage, withNotes } from './messages';
 import { unanswered } from './questions';
 import { checkpoint, fail } from './results';
+import { interrupt } from './recover';
 
 /**
  * Assign a task now. With workerId, that Worker continues with its context. While its Worker is set up, the task holds
@@ -573,13 +575,17 @@ export function retryQueued(m: WorkerManager) {
 
 /**
  * On app start no session is left. A Worker that was busy continues its task. A Worker that ended in an error
- * gets its unfinished task failed, as a session error does now (state saved before that rule could disagree).
+ * gets its unfinished task failed, as a session error does now (state saved before that rule could disagree), unless
+ * its session was ended from outside (shared/crashRecovery.ts): then it is idle again and its task goes on, or is
+ * interrupted after a second end in a row. The Dispatcher hears what came back in one line.
  * Paused tasks start right away when their limit reset while the app was closed.
  * Interrupted work takes the free slots first, in Worker order; past the limit (lowered meanwhile) it waits for one.
  */
 export function resumeAfterRestart(m: WorkerManager) {
   const resume: { w: Worker; task: Task }[] = [];
   const failed: { w: Worker; task: Task }[] = [];
+  const interrupted: { w: Worker; task: Task }[] = [];
+  const idle: string[] = [];
   // Steps the saved state missed (the app stopped between a step_done and the next save) come back from the records.
   restoreCarries(store.data.workers, (id) => store.task(id) ?? null);
   for (const w of store.data.workers) {
@@ -595,7 +601,24 @@ export function resumeAfterRestart(m: WorkerManager) {
     // The turn that would have answered is gone with the session, and so is a question that was held.
     if (w.ask) unanswered(m, w, 'the app restarted', false);
     if (w.status === 'error') {
-      if (inProgress) failed.push({ w, task });
+      const what = leftover(w.statusText, !!inProgress, task?.crashes ?? 0);
+      if (what === 'error') {
+        if (inProgress) failed.push({ w, task });
+        continue;
+      }
+      // Left in error by a session ended from outside (an older version failed its task then): nothing of its own
+      // failed, so it keeps its session and its task (T-0496).
+      log.info(`[${w.id}] ended from outside before the start: ${what}`);
+      w.status = 'idle';
+      w.statusText = '';
+      if (what === 'idle') idle.push(w.id);
+      else if (what === 'interrupt') interrupted.push({ w, task: task! });
+      // Its turn had ended and the task waits for the Dispatcher's answer, as below.
+      else if (w.request && task!.status === 'waiting') continue;
+      else {
+        task!.crashes = (task!.crashes ?? 0) + 1;
+        resume.push({ w, task: task! });
+      }
       continue;
     }
     const busy = w.status === 'running' || w.status === 'waiting' || w.status === 'starting';
@@ -606,7 +629,7 @@ export function resumeAfterRestart(m: WorkerManager) {
     if (w.request && task.status === 'waiting' && !busy) continue;
     resume.push({ w, task });
   }
-  const settling = new Set([...resume, ...failed].map((r) => r.task));
+  const settling = new Set([...resume, ...failed, ...interrupted].map((r) => r.task));
   let free = loadSettings().maxWorkers - slotsUsed(store.data.tasks.filter((x) => !settling.has(x)));
   for (const { w, task } of resume) {
     if (free <= 0) { waitForSlot(m, w, task, taskStarted(w, task) ? RESUME_MSG : undefined); continue; }
@@ -621,6 +644,10 @@ export function resumeAfterRestart(m: WorkerManager) {
   }
   // After the resumes, so the slots these free go to tasks that waited for one, oldest first.
   for (const { w, task } of failed) fail(m, w, task, w.statusText);
+  for (const { w, task } of interrupted) interrupt(m, w, task);
+  // One line for the Dispatcher with all that came back.
+  const note = recoveredNote({ resumed: resume.map(({ w, task }) => `${w.id} ${task.id}`), idle, interrupted: interrupted.map(({ w, task }) => `${w.id} ${task.id}`) }, true);
+  if (note) store.pushUpdate(note);
   settleAllBlocked(m);
   store.changed();
   m.retryQueued();

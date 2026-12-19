@@ -3,7 +3,7 @@ import { langName } from '../i18n';
 import { BRIEF_MAX } from '../../shared/brief';
 import { type Task } from '../../shared/types';
 
-export const RESUME_MSG = 'The app restarted and interrupted your work. Continue the task where you left off.';
+export const RESUME_MSG = 'The app restarted and interrupted your work. First check what is already done (git status and log, a pushed branch, an open or merged PR), so nothing is done twice, then continue the task where you left off.';
 
 export const LIMIT_RESET_MSG = 'An account can take the work again (a usage limit reset, or an account was switched on). Continue the task where you left off.';
 

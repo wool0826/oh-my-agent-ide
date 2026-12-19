@@ -334,6 +334,78 @@ test('on restart, saved state that disagrees is settled: running on a queued tas
   assert.match(sent.get(c.id)![0], /account can take the work again/);
 });
 
+/** What a Worker session says when Windows ends it with its console (the abnormal exit on 12-18). */
+const OUT = 'Claude Code process exited with code 3221225786';
+
+test('T-0496: a session ended from outside mid-run keeps its task and resumes on its session; a second end in a row interrupts it', () => {
+  const w = addWorker({ status: 'running', sessionId: 'sa' });
+  const x = addTask(w, { status: 'running', branch: 'agent/t-c' });
+  const s = workers.ensureSession(w)!;
+  s.busy = false;
+  s.ev.onStatus!('error', OUT);
+  assert.deepEqual([w.status, x.status, x.crashes], ['running', 'running', 1]);
+  assert.equal(store.data.chat.filter((c) => c.kind === 'error').length, 0);
+  workers.recoverCrashed();
+  assert.equal(w.sessionId, 'sa');
+  assert.match(sent.get(w.id)![0], /^The app restarted .*so nothing is done twice/);
+  assert.match(store.data.pendingUpdates.at(-1)!, new RegExp(`${w.id} continues ${x.id}`));
+  s.busy = false;
+  s.ev.onStatus!('error', OUT);
+  assert.deepEqual([w.status, x.status, x.crashes, x.summary], ['idle', 'failed', 0, 'Interrupted: session ended from outside twice']);
+  assert.equal(sent.get(w.id)!.length, 1);
+});
+
+test('T-0496: a session ended from outside while compacting before its task starts that task again, with what else was held', async () => {
+  const w = addWorker({ status: 'running', sessionId: 'sa', compactingSince: now });
+  const x = addTask(w, { status: 'running' });
+  const s = workers.ensureSession(w)!;
+  s.busy = false;
+  s.ev.onStatus!('error', OUT, [`[Task ${x.id}] Task
+
+Do it.`, '[User message] And the README.']);
+  assert.deepEqual([w.compactingSince, x.startedAt], [null, null]);
+  workers.recoverCrashed();
+  await tick();
+  const got = sent.get(w.id)!;
+  assert.equal(got.length, 2);
+  assert.ok(got[0].includes(`[Task ${x.id}] `), got[0]);
+  assert.equal(got[1], '[User message] And the README.');
+  assert.notEqual(x.startedAt, null);
+});
+
+test('T-0496: a message sent before the timer opens the ended session first; the timer then does nothing more', async () => {
+  const w = addWorker({ status: 'running', sessionId: 'sa' });
+  addTask(w, { status: 'running' });
+  const s = workers.ensureSession(w)!;
+  s.busy = false;
+  s.ev.onStatus!('error', OUT);
+  await workers.send(w.id, 'user', 'Also fix the README.');
+  const got = sent.get(w.id)!;
+  assert.match(got[0], /^The app restarted/);
+  assert.match(got.at(-1)!, /Also fix the README/);
+  const n = got.length;
+  workers.recoverCrashed();
+  assert.equal(sent.get(w.id)!.length, n);
+});
+
+test('T-0496: at start, Workers left in error by an ended session are repaired, one mid-merge resumes, a real error still fails, and the Dispatcher hears it once', () => {
+  const a = addWorker({ status: 'error', statusText: OUT, sessionId: 'sa' });
+  addTask(a, { status: 'done' });
+  const b = addWorker({ status: 'error', statusText: OUT, sessionId: 'sb' });
+  const tb = addTask(b, { status: 'running', ...OWN, branch: 'agent/t-m', prUrl: 'https://github.com/o/r/pull/9' });
+  const c = addWorker({ status: 'error', statusText: 'API Error: 500', sessionId: 'sc' });
+  const tc = addTask(c, { status: 'running' });
+  workers.resumeAfterRestart();
+  assert.deepEqual([a.status, a.statusText, a.sessionId], ['idle', '', 'sa']);
+  assert.equal(sent.get(a.id), undefined);
+  assert.deepEqual([b.status, tb.status, tb.crashes, b.sessionId], ['running', 'running', 1, 'sb']);
+  assert.match(sent.get(b.id)![0], /an open or merged PR\), so nothing is done twice/);
+  assert.deepEqual([c.status, tc.status], ['error', 'failed']);
+  const notes = store.data.pendingUpdates.filter((u) => u.startsWith('After the app restart'));
+  assert.equal(notes.length, 1);
+  assert.match(notes[0], new RegExp(`${b.id} continues ${tb.id}; ${a.id} is idle again`));
+});
+
 test("T-0337: on restart the interrupted task is resumed with its record, and steps the saved state missed come back", () => {
   const w = addWorker({ status: 'running', sessionId: 'sa' });
   const x = addTask(w, { status: 'running', branch: 'agent/t-r', steps: [{ title: 'Read', doneAt: null }, { title: 'Fix', doneAt: null }] });

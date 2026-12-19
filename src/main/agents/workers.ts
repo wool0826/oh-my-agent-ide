@@ -47,6 +47,7 @@ import * as permissions from './workers/permissions';
 import * as plans from './workers/plans';
 import * as queue from './workers/queue';
 import * as questions from './workers/questions';
+import * as recover from './workers/recover';
 import * as results from './workers/results';
 import * as schedule from './workers/schedule';
 import * as uiOverlap from './workers/uiOverlap';
@@ -93,6 +94,11 @@ export class WorkerManager {
   questioned = new Set<string>();
   /** Requests that started a Dispatcher turn, per task (or Worker, with no task open). */
   requestWakes = new Map<string, number>();
+  /** Workers whose session was ended from outside, to open again once the app is known to stay up (workers/recover.ts). */
+  crashed = new Set<string>();
+  /** What their dead process held for a compaction, to send to the new one. */
+  crashHeld = new Map<string, string[]>();
+  crashTimer: NodeJS.Timeout | null = null;
   /** Workers the user stopped whose turn has not ended yet: that turn's error is the Stop, not a failure. */
   stopping = new Map<string, 'user' | 'dispatcher'>();
   /** Tasks whose stall reminder went out, so a second stall flags the Worker instead of reminding it again. */
@@ -341,7 +347,7 @@ export class WorkerManager {
         if (hasSpend(turn)) spending.chargeTurn(this, w, task, turn);
         store.changed();
       },
-      onStatus: (st, text) => {
+      onStatus: (st, text, held = []) => {
         // The turn the user stopped ends in an error: the Worker is idle, not in error.
         const stopped = st !== 'busy' && this.stopping.has(w.id);
         // A turn starts or ends: what the Worker said before belongs to another turn.
@@ -365,7 +371,10 @@ export class WorkerManager {
             if (st !== 'idle' && task && task.status !== 'queued') results.fail(this, w, task, text);
             this.stopping.delete(w.id);
           }
+        } else if (st === 'error' && recover.sessionEnded(this, w, text, held)) {
+          // Ended from outside (the app or the computer going down, a kill): no failure of its task (T-0496).
         } else {
+          if (held.length) log.warn(`[${w.id}] session error; ${held.length} held message(s) not sent`);
           w.status = 'error';
           w.statusText = text;
           store.log(w.id, 'event', t('log.error', { msg: text }));
@@ -380,6 +389,8 @@ export class WorkerManager {
       },
       onTurnEnd: (r) => {
         void results.recordChanged(this, w);
+        // The session works again: a later end from outside is the first in a row (shared/crashRecovery.ts).
+        if (!r.isError && !r.internal) { const x = this.currentTask(w); if (x?.crashes) x.crashes = 0; }
         // With more input queued, the turn that follows settles the task.
         if (r.internal || r.queued) return;
         results.turnEnded(this, w, r.text, r.isError, !!r.background);
@@ -494,6 +505,7 @@ export class WorkerManager {
     // Scheduled starts (T-0484) are kept in the state: the ones due while the app was closed are released now.
     schedule.armSchedule(this);
   }
+  recoverCrashed() { return recover.recoverCrashed(this); }
   effortFor(task: Task | null) { return queue.effortFor(this, task); }
   send(workerId: string, from: 'user' | 'dispatcher', text: string, forward = false, title: string | null = null) { return messages.send(this, workerId, from, text, forward, title); }
   sendReview(task: Task, body: string, kind?: FeedbackKind, n?: number) { return messages.sendReview(this, task, body, kind, n); }

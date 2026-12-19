@@ -244,6 +244,8 @@ export interface Task {
   compare?: { group: string; picked?: string | null };
   /** It failed because the user pressed Stop, not because of an error. Shown as stopped, not in red. */
   stopped?: boolean;
+  /** Times in a row its session was ended from outside and resumed, since a turn last ended well (shared/crashRecovery.ts). */
+  crashes?: number;
   /** Files its branch changes against the base, from git in its worktree, refreshed when its Worker's turn ends (code tasks). */
   changedFiles?: string[] | null;
   /** Tasks in progress that already changed files its prompt names, found when it was created (shared/overlap.ts). */
