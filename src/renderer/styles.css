@@ -1540,8 +1540,9 @@ body.swipe-drag, body.swipe-drag * { user-select: none; -webkit-user-select: non
 /* Mascot (T-0435, ui/mascot.ts). A layer that takes no clicks; only the mascot does. It moves by `translate` and its
    frames by the image's `translate`, so neither lays out nor paints. */
 #msc-layer { position: fixed; inset: 0; z-index: var(--z-mascot); pointer-events: none; overflow: hidden; contain: layout style; }
-.msc { position: absolute; left: 0; top: 0; padding: 0; border: 0; background: none; pointer-events: auto; cursor: pointer; transition: opacity var(--dur-base) var(--ease-standard); }
-/* On the band over the chat: see-through and click-through while the user types below it or reaches past it. */
+.msc { position: absolute; left: 0; top: 0; padding: 0; border: 0; background: none; pointer-events: auto; cursor: pointer; touch-action: none; transition: opacity var(--dur-base) var(--ease-standard); }
+.msc.held { cursor: grabbing; transition: none; }
+/* Out in the window: see-through and click-through while the user types next to it or reaches past it. */
 .msc.shy { opacity: .3; pointer-events: none; }
 .msc.out { opacity: 0; pointer-events: none; }
 .msc.dim .msc-view { opacity: .6; }

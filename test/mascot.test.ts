@@ -207,9 +207,9 @@ test('mascot: pack URLs round-trip and never leave the pack', () => {
 });
 
 test('mascot: stored settings keep only values they can take', () => {
-  assert.deepEqual(cleanMascotSettings({}), { mascot: false, mascotPack: 'placeholder', mascotRoam: false, mascotSize: 'm', mascotMotion: 'full' });
-  assert.deepEqual(cleanMascotSettings({ mascot: true, mascotPack: 'moss', mascotRoam: true, mascotSize: 'l', mascotMotion: 'still' }), { mascot: true, mascotPack: 'moss', mascotRoam: true, mascotSize: 'l', mascotMotion: 'still' });
-  assert.deepEqual(cleanMascotSettings({ mascot: 'yes', mascotPack: '../x', mascotRoam: 1, mascotSize: 'xl', mascotMotion: 3 }), { mascot: false, mascotPack: 'placeholder', mascotRoam: false, mascotSize: 'm', mascotMotion: 'full' });
+  assert.deepEqual(cleanMascotSettings({}), { mascot: false, mascotPack: 'placeholder', mascotWander: true, mascotSize: 'm', mascotMotion: 'full' });
+  assert.deepEqual(cleanMascotSettings({ mascot: true, mascotPack: 'moss', mascotWander: false, mascotSize: 'l', mascotMotion: 'still' }), { mascot: true, mascotPack: 'moss', mascotWander: false, mascotSize: 'l', mascotMotion: 'still' });
+  assert.deepEqual(cleanMascotSettings({ mascot: 'yes', mascotPack: '../x', mascotWander: 1, mascotSize: 'xl', mascotMotion: 3 }), { mascot: false, mascotPack: 'placeholder', mascotWander: true, mascotSize: 'm', mascotMotion: 'full' });
 });
 
 test('mascot: WebP, APNG and GIF state files are decoded; a PNG is a strip', () => {
