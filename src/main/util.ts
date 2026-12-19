@@ -18,8 +18,8 @@ export const month = () => today().slice(0, 7);
 /** `missing`: the program itself was not found (ENOENT), as opposed to running and failing. */
 export interface RunResult { code: number; stdout: string; stderr: string; missing?: boolean }
 
-/** Run a program without a shell. Never throws; reports failure through `code`. */
-export function run(cmd: string, args: string[], opts: { cwd?: string; env?: NodeJS.ProcessEnv; timeoutMs?: number; signal?: AbortSignal } = {}): Promise<RunResult> {
+/** Run a program without a shell. Never throws; reports failure through `code`. `input` is written to its stdin. */
+export function run(cmd: string, args: string[], opts: { cwd?: string; env?: NodeJS.ProcessEnv; timeoutMs?: number; signal?: AbortSignal; input?: string } = {}): Promise<RunResult> {
   let env = opts.env ?? process.env;
   // End-to-end tests put a script in gh's place (test/e2e/gh-stub.mjs), run by this same executable as Node.
   if (cmd === 'gh' && process.env.OMA_GH_STUB) {
@@ -46,7 +46,7 @@ export function run(cmd: string, args: string[], opts: { cwd?: string; env?: Nod
     });
     // Nothing is ever typed in: a command that asks for input reads the end at once instead of waiting.
     p.stdin?.on('error', () => {});
-    p.stdin?.end();
+    p.stdin?.end(opts.input);
   });
 }
 

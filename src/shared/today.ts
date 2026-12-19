@@ -2,7 +2,9 @@
 // and links to its tasks and PRs. Topics come from the label the Dispatcher gives a task (`topic`); the summary of a
 // topic is written by a quick model pass and kept with the signature of what it was written from, so only a topic
 // whose tasks changed is written again. Until one exists, the tasks' own results stand in for it.
-import type { Task } from './types';
+// T-0514 (option A of T-0508): the same pass writes each task's change (a short area tag and a "what" noun phrase),
+// and the view draws topic cards of task rows, by topic or by area, with counts by repository.
+import type { Task, TaskChange } from './types';
 
 /** The model that writes the summaries: one short pass, for the topics that changed only. */
 export const TODAY_MODEL = 'claude-haiku-5-5';
@@ -18,6 +20,8 @@ export const NOTES_KEPT_DAYS = 60;
 export const DAYS_SHOWN = 30;
 /** Tasks in progress, which the day's Running block lists. */
 const RUNNING = new Set<Task['status']>(['running', 'waiting']);
+/** Tasks not started yet, which today's topics list after their work. */
+const WAITING = new Set<Task['status']>(['queued', 'blocked']);
 
 /** A label as kept: one line, trimmed, at most TOPIC_MAX characters; null for nothing. */
 export function cleanTopic(v: unknown): string | null {
@@ -98,6 +102,8 @@ export interface Topic {
   labelled: boolean;
   /** Newest first. */
   tasks: Task[];
+  /** Today only: its tasks not started yet (queued or waiting on another), oldest first. Not part of its summary. */
+  waiting: Task[];
   /** The PRs of its tasks, newest first, each once. */
   prs: string[];
   /** The repositories its tasks are in, each once. */
@@ -130,14 +136,26 @@ export function dayDigest(tasks: readonly Task[], day: string, now: Date): Diges
     const name = label ?? x.title;
     const key = label ? `t:${topicKey(label)}` : `x:${x.id}`;
     let g = groups.get(key);
-    if (!g) groups.set(key, g = { key, name, labelled: !!label, tasks: [], prs: [], repos: [], running: false, at: at(x) });
+    if (!g) groups.set(key, g = { key, name, labelled: !!label, tasks: [], waiting: [], prs: [], repos: [], running: false, at: at(x) });
     g.tasks.push(x);
     if (x.prUrl && !g.prs.includes(x.prUrl)) g.prs.push(x.prUrl);
     if (x.repo && !g.repos.includes(x.repo)) g.repos.push(x.repo);
     if (RUNNING.has(x.status)) g.running = true;
   }
-  const topics = [...groups.values()].sort((a, b) => Number(b.running) - Number(a.running) || b.at.localeCompare(a.at));
-  const merged = new Set(tasks.filter((x) => x.prUrl && x.prState === 'MERGED' && dayOfIso(x.mergedAt) === day).map((x) => x.prUrl));
+  // Today, the tasks still to start join their topic (or make one); they are not part of its summary.
+  if (today) {
+    for (const x of tasks.filter((y) => WAITING.has(y.status)).sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
+      const label = topicOf(x, (id) => byId.get(id));
+      const key = label ? `t:${topicKey(label)}` : `x:${x.id}`;
+      let g = groups.get(key);
+      if (!g) groups.set(key, g = { key, name: label ?? x.title, labelled: !!label, tasks: [], waiting: [], prs: [], repos: [], running: false, at: x.createdAt });
+      g.waiting.push(x);
+      if (x.repo && !g.repos.includes(x.repo)) g.repos.push(x.repo);
+    }
+  }
+  const topics = [...groups.values()].sort((a, b) => Number(b.running) - Number(a.running) || Number(a.tasks.length === 0) - Number(b.tasks.length === 0) || b.at.localeCompare(a.at));
+  // PRs each once, and a local-only repository's merges by commit.
+  const merged = new Set(tasks.filter((x) => (x.prUrl ? x.prState === 'MERGED' : !!x.mergeCommit) && dayOfIso(x.mergedAt) === day).map((x) => x.prUrl ?? x.mergeCommit));
   return {
     day,
     topics,
@@ -186,16 +204,19 @@ function hash(s: string): string {
  */
 export function topicSig(t: Topic): string {
   const parts = [...t.tasks].sort((a, b) => a.id.localeCompare(b.id))
-    .map((x) => RUNNING.has(x.status) ? `${x.id}|run` : `${x.id}|${x.status}|${x.prState ?? ''}|${hash(x.summary ?? '')}`);
+    .map((x) => RUNNING.has(x.status) ? `${x.id}|run` : `${x.id}|${x.status}|${x.prState ?? (x.mergeCommit ? 'MERGED' : '')}|${hash(x.summary ?? '')}`);
   return hash(`${t.name}\n${parts.join('\n')}`);
 }
 
 /** A topic worth a model pass: one of its tasks reported a result. */
 export const worthNote = (t: Topic) => t.tasks.some((x) => !!x.summary?.trim());
 
-/** The topics whose summary is missing or was written from other tasks; every one worth it with `force`. */
+/**
+ * The topics whose summary is missing or was written from other tasks, or with a task whose change is not written
+ * for its result yet; every one worth it with `force`.
+ */
 export function staleTopics(d: Digest, notes: DayNotes | undefined, force = false): Topic[] {
-  return d.topics.filter((t) => worthNote(t) && (force || notes?.[t.key]?.sig !== topicSig(t)));
+  return d.topics.filter((t) => worthNote(t) && (force || notes?.[t.key]?.sig !== topicSig(t) || t.tasks.some((x) => !!x.summary?.trim() && needsChange(x))));
 }
 
 /** The summary a topic shows: its note when it was written from these tasks, else null (the results stand in). */
@@ -253,30 +274,55 @@ export function noteSystem(lang: string): string {
     'You write the Today view of a developer tool: a short digest of the work its agents did, one topic at a time.',
     'For each topic, write one or two plain sentences (at most 300 characters) on what was achieved or is under way, from the tasks\' titles and results.',
     'Put a task\'s id (T-0123) or its PR number (#45) right after what it did. Use only the ids and numbers given.',
+    'A task marked merged is merged: say so (with its commit when it has no PR), whatever its result says about a branch still to merge.',
     `No Markdown, lists, headings, quotes or praise. Write in ${lang}; keep ids, code names and product names as they are.`,
+    `Also, for every task, its change: "area", the part of the product it changes in 1 to 3 words (a screen, panel or subsystem, e.g. "Today view", "Merge queue"); reuse the exact name from "areas" of its repository when one fits, and keep a task's given "area". "what", what it changes as a noun phrase of at most 8 words, with no period (e.g. "Card grid with per-task rows"). Write both in ${lang}.`,
   ].join('\n');
 }
 
-/** The prompt for the topics to write: their tasks, with each result cut short. */
-export function notePrompt(topics: readonly Topic[]): string {
+/** A merged task's result without what it said about its branch waiting to be merged (a local-only repository's). */
+function resultOf(x: Task): string {
+  let s = x.summary ?? '';
+  if (x.mergeCommit && x.branch) s = s.split(/(?<=[.!?。])\s+/).filter((part) => !part.includes(x.branch!)).join(' ');
+  return s.replace(/\s+/g, ' ').trim().slice(0, RESULT_MAX);
+}
+
+/** The prompt for the topics to write: their tasks, with each result cut short, and each repository's areas in use. */
+export function notePrompt(topics: readonly Topic[], areas: Record<string, string[]> = {}): string {
   const data = topics.map((t) => ({
     key: t.key,
     topic: t.name,
     tasks: [...t.tasks].reverse().map((x) => ({
       id: x.id,
       title: x.title,
+      ...(x.repo ? { repo: x.repo } : {}),
       state: RUNNING.has(x.status) ? 'in progress' : x.status === 'failed' ? 'failed' : 'done',
-      ...(prNum(x.prUrl) ? { pr: `#${prNum(x.prUrl)}`, merged: x.prState === 'MERGED' } : {}),
-      ...(x.summary?.trim() ? { result: x.summary.replace(/\s+/g, ' ').trim().slice(0, RESULT_MAX) } : {}),
+      ...(prNum(x.prUrl) ? { pr: `#${prNum(x.prUrl)}`, merged: x.prState === 'MERGED' } : x.mergeCommit ? { merged: true, commit: x.mergeCommit.slice(0, 7) } : {}),
+      ...(cleanArea(x.area) ? { area: cleanArea(x.area) } : {}),
+      ...(x.scope?.target ? { target: x.scope.target.slice(0, 160) } : {}),
+      ...(mainFiles(x.changedFiles).files.length ? { files: mainFiles(x.changedFiles).files } : {}),
+      ...(resultOf(x) ? { result: resultOf(x) } : {}),
     })),
   }));
-  return `Write the summary of each topic. Answer with the same keys.\n\n${JSON.stringify(data)}`;
+  const used = Object.fromEntries(Object.entries(areas).filter(([, v]) => v.length));
+  return `Write the summary of each topic and the change of each of its tasks. Answer with the same keys and ids.\n\n${JSON.stringify(data)}${Object.keys(used).length ? `\n\nareas: ${JSON.stringify(used)}` : ''}`;
 }
 
 /** The answer's shape. */
 export const NOTE_SCHEMA = {
   type: 'object', additionalProperties: false, required: ['topics'],
-  properties: { topics: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['key', 'text'], properties: { key: { type: 'string' }, text: { type: 'string' } } } } },
+  properties: {
+    topics: {
+      type: 'array',
+      items: {
+        type: 'object', additionalProperties: false, required: ['key', 'text', 'tasks'],
+        properties: {
+          key: { type: 'string' }, text: { type: 'string' },
+          tasks: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['id', 'area', 'what'], properties: { id: { type: 'string' }, area: { type: 'string' }, what: { type: 'string' } } } },
+        },
+      },
+    },
+  },
 } as const;
 
 /** A summary as kept: one line, no Markdown marks, cut at a sentence end before NOTE_MAX; null for nothing. */
@@ -320,4 +366,131 @@ export function cleanNotes(v: unknown, now: Date): Notes {
     if (Object.keys(keep).length) out[day] = keep;
   }
   return out;
+}
+
+// Each task's change (T-0514).
+
+/** An area tag's and a "what" phrase's longest lengths. */
+export const AREA_MAX = 24;
+export const WHAT_MAX = 80;
+
+/** What a task's change is written from: its title and result, so a new result writes it again. */
+export const changeSig = (x: Pick<Task, 'title' | 'summary'>) => hash(`${x.title}\n${x.summary ?? ''}`);
+
+/** The change is missing or was written from another result. */
+export const needsChange = (x: Task) => !x.change || x.change.sig !== changeSig(x);
+
+/** One line, no quotes or end period, at most `max` characters; null for nothing. */
+function phrase(v: unknown, max: number): string | null {
+  if (typeof v !== 'string') return null;
+  const s = v.replace(/[`*"“”]+/g, '').replace(/\s+/g, ' ').trim().replace(/[.。]+$/, '');
+  if (!s) return null;
+  return s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s;
+}
+export const cleanArea = (v: unknown) => phrase(v, AREA_MAX);
+export const cleanWhat = (v: unknown) => phrase(v, WHAT_MAX);
+
+/** A task's area tag: the Dispatcher's, else the one the summary pass wrote; null when it has none. */
+export const areaOf = (x: Task) => cleanArea(x.area) ?? x.change?.area ?? null;
+/** What a task changes: the phrase the pass wrote, else its title. */
+export const whatOf = (x: Task) => x.change?.what || x.title;
+
+/** The changes in a model answer for the tasks of the topics asked, each with the result it was written from. */
+export function changesOf(asked: readonly Topic[], answer: unknown): Map<string, TaskChange> {
+  const out = new Map<string, TaskChange>();
+  const list = (answer as { topics?: unknown } | null)?.topics;
+  if (!Array.isArray(list)) return out;
+  const byId = new Map(asked.flatMap((t) => t.tasks.map((x) => [x.id, x] as const)));
+  for (const topic of list) {
+    const tasks = (topic as { tasks?: unknown } | null)?.tasks;
+    if (!Array.isArray(tasks)) continue;
+    for (const c of tasks as { id?: unknown; area?: unknown; what?: unknown }[]) {
+      const x = typeof c?.id === 'string' ? byId.get(c.id) : undefined;
+      const area = cleanArea(c?.area);
+      const what = cleanWhat(c?.what);
+      if (x && area && what) out.set(x.id, { area, what, sig: changeSig(x) });
+    }
+  }
+  return out;
+}
+
+/** How far back a repository's area names are offered to the pass, and how many. */
+const AREAS_DAYS = 30;
+const AREAS_MAX = 30;
+
+/** The area names each repository's tasks used lately, most used first, so a tag keeps its name from day to day. */
+export function recentAreas(tasks: readonly Task[], repos: readonly string[], now: Date): Record<string, string[]> {
+  const oldest = now.getTime() - AREAS_DAYS * 86_400_000;
+  const out: Record<string, string[]> = {};
+  for (const repo of repos) {
+    const n = new Map<string, number>();
+    for (const x of tasks) {
+      if (x.repo !== repo || Date.parse(x.updatedAt) < oldest) continue;
+      const a = areaOf(x);
+      if (a) n.set(a, (n.get(a) ?? 0) + 1);
+    }
+    out[repo] = [...n.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, AREAS_MAX).map(([a]) => a);
+  }
+  return out;
+}
+
+/** Files that say little about where a change is: tests, docs, translations, pictures, lockfiles. */
+const MINOR = /(^|\/)(test|tests|__tests__|e2e|docs?|i18n|locales?)\/|\.(test|spec|e2e)\.[cm]?[jt]sx?$|\.(md|png|jpe?g|gif|svg|snap)$|(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml)$/i;
+
+/** A task's main files: up to `n` of its changed files that are not tests, docs or translations (the last two path parts), and how many more. */
+export function mainFiles(files: readonly string[] | null | undefined, n = 3): { files: string[]; more: number } {
+  const main = (files ?? []).map((f) => f.replace(/\\/g, '/')).filter((f) => !MINOR.test(f));
+  return { files: main.slice(0, n).map((f) => f.split('/').slice(-2).join('/')), more: Math.max(0, main.length - n) };
+}
+
+/** What a row shows a task as. */
+export type RowState = 'merged' | 'running' | 'queued' | 'doc' | 'done' | 'failed';
+
+export function rowState(x: Task): RowState {
+  if (WAITING.has(x.status)) return 'queued';
+  if (RUNNING.has(x.status)) return 'running';
+  if (x.status === 'failed') return 'failed';
+  if (x.prState === 'MERGED' || x.mergeCommit) return 'merged';
+  if (x.kind !== 'code') return 'doc';
+  return 'done';
+}
+
+/** The counts a tile shows. */
+export const COUNTED = ['merged', 'running', 'queued', 'doc'] as const;
+export type Counts = Record<(typeof COUNTED)[number], number>;
+
+export function countRows(list: readonly Task[]): Counts {
+  const c: Counts = { merged: 0, running: 0, queued: 0, doc: 0 };
+  for (const x of list) {
+    const s = rowState(x);
+    if (s in c) c[s as keyof Counts]++;
+  }
+  return c;
+}
+
+/** A topic's rows: its work newest first, then what waits to start. */
+export const rowsOf = (t: Topic) => [...t.tasks, ...t.waiting];
+
+/** The repositories of a day's rows, in the order they first show. */
+export const dayRepos = (d: Digest) => [...new Set(d.topics.flatMap((t) => rowsOf(t).map((x) => x.repo).filter((r): r is string => !!r)))];
+
+/** A card: a topic, or an area of one repository (`area` null: tasks with no area yet). */
+export interface Group { key: string; name: string; topic: Topic | null; area: string | null; repo: string | null; rows: Task[] }
+
+/** The cards: by topic (each topic's rows) or by area (each repository's area, in topic order), only `repo`'s rows when given. */
+export function dayGroups(d: Digest, by: 'topic' | 'area', repo: string | null): Group[] {
+  const keep = (x: Task) => !repo || x.repo === repo;
+  if (by === 'topic') {
+    return d.topics.map((t) => ({ key: t.key, name: t.name, topic: t, area: null, repo: null, rows: rowsOf(t).filter(keep) })).filter((g) => g.rows.length);
+  }
+  const groups = new Map<string, Group>();
+  for (const x of d.topics.flatMap(rowsOf).filter(keep)) {
+    const area = areaOf(x);
+    const key = `a:${x.repo ?? ''}|${area?.toLowerCase() ?? ''}`;
+    let g = groups.get(key);
+    if (!g) groups.set(key, g = { key, name: area ?? '', topic: null, area, repo: x.repo, rows: [] });
+    g.rows.push(x);
+  }
+  // Tasks with no area yet come last.
+  return [...groups.values()].sort((a, b) => Number(!a.area) - Number(!b.area));
 }

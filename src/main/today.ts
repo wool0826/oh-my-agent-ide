@@ -10,7 +10,7 @@ import { paths } from './paths';
 import { claudeExecutable } from './runtime';
 import { store } from './store';
 import { hasSpend, spendOf } from '../shared/spend';
-import { NOTE_SCHEMA, TODAY_MODEL, applyNotes, cleanNotes, dayDigest, notePrompt, noteSystem, staleTopics, topicSig, type DayNotes, type Topic } from '../shared/today';
+import { NOTE_SCHEMA, TODAY_MODEL, applyNotes, changesOf, cleanNotes, dayDigest, notePrompt, noteSystem, recentAreas, staleTopics, topicSig, type DayNotes, type Topic } from '../shared/today';
 
 /** A pass takes at most this long; the results stand in after it. */
 const PASS_MS = 60_000;
@@ -54,6 +54,11 @@ async function pass(day: string, force: boolean): Promise<DayNotes> {
     log.warn('today: summary', (e as Error).message);
   }
   const next = applyNotes(notes, stale, answer, now.toISOString());
+  // Each task's change (T-0514), on the task itself: the view reads it from the state.
+  for (const [id, change] of changesOf(stale, answer)) {
+    const x = store.task(id);
+    if (x) x.change = change;
+  }
   for (const t of stale) {
     if (next[t.key]?.sig === topicSig(t)) failed.delete(`${day}|${t.key}`);
     else failed.set(`${day}|${t.key}`, topicSig(t));
@@ -71,7 +76,13 @@ function fakeAnswer(topics: Topic[]) {
     fakeToday.fail--;
     throw new Error('fake summary failed');
   }
-  return { topics: topics.map((t) => ({ key: t.key, text: `Summary of ${t.name}: ${[...t.tasks].reverse().map((x) => x.id).join(', ')}.` })) };
+  return {
+    topics: topics.map((t) => ({
+      key: t.key,
+      text: `Summary of ${t.name}: ${[...t.tasks].reverse().map((x) => x.id).join(', ')}.`,
+      tasks: t.tasks.map((x) => ({ id: x.id, area: x.area || t.name, what: `What ${x.id}` })),
+    })),
+  };
 }
 
 async function ask(topics: Topic[]): Promise<unknown> {
@@ -81,7 +92,8 @@ async function ask(topics: Topic[]): Promise<unknown> {
   const timer = setTimeout(() => ac.abort(), PASS_MS);
   try {
     const q = query({
-      prompt: notePrompt(topics),
+      // Each repository's area names in use, so a task's tag keeps the name its area had (T-0514).
+      prompt: notePrompt(topics, recentAreas(store.data.tasks, [...new Set(topics.flatMap((t) => t.repos))], new Date())),
       options: {
         model: TODAY_MODEL,
         // Its own instructions only: the tasks' results are data to sum up, not work to do.
