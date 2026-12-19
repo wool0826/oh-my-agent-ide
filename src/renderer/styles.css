@@ -1013,7 +1013,21 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .fv-page { display: block; width: 100%; height: 100%; border: 0; background: var(--ref-gray-0); }
 /* Zoom (T-0506): the frame is laid out at the box over the scale and scaled back up, so its page reflows to fit. */
 .fv-page { width: calc(100% / var(--fvz, 1)); height: calc(100% / var(--fvz, 1)); transform: scale(var(--fvz, 1)); transform-origin: 0 0; }
-.fv-md { zoom: var(--fvz, 1); }
+.fv-doc { zoom: var(--fvz, 1); }
+/* JSON, YAML, diff and text (T-0507): wrapped to the panel; a JSON object or array folds. */
+.fv-code { margin: 0; padding: var(--space-12) var(--space-16) var(--space-32); font-family: var(--font-mono); font-size: var(--fs-code); line-height: var(--lh-code); white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; user-select: text; }
+.fv-json .j-in { padding-left: 2ch; }
+.fv-json .j-r { padding-left: 1.4em; }
+.fv-json summary { margin-left: -1.4em; cursor: pointer; }
+.fv-json summary::marker { color: var(--text-tertiary); }
+.fv-json details[open] > summary .j-more { display: none; }
+.fv-json .j-more { color: var(--text-tertiary); }
+.fv-json .j-line + .j-line { border-top: .5px solid var(--border-subtle); }
+.fv-diff { padding: 0; }
+.fv-diff .df-b { max-height: none; overflow: visible; border-top: 0; background: none; }
+.fv-diff .dr { white-space: pre-wrap; min-width: 0; }
+.fv-diff .dc { min-width: 0; overflow-wrap: anywhere; }
+.fv-note { margin: var(--space-8) var(--space-16) 0; }
 .fv-state { display: flex; align-items: center; justify-content: center; gap: var(--space-6); padding: var(--space-32) var(--space-16); color: var(--text-tertiary); }
 .fv-state > .sym { width: var(--icon-md); height: var(--icon-md); animation: spin var(--dur-slow) linear infinite; }
 ::highlight(fv-find) { background-color: var(--warning-soft); }

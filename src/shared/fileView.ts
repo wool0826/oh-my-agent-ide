@@ -1,19 +1,33 @@
-// The in-app viewer of a reported Markdown or HTML file (T-0502, option B of T-0499): which files open in it, the
+// The in-app viewer of a reported Markdown, HTML, JSON, YAML, diff or text file (T-0502, option B of T-0499; T-0507): which files open in it, the
 // outline of a Markdown file, stepping through a task's files, and the closed-off document an HTML file is shown as.
 
-import { fileKind } from './filePreview';
+import { fileExt, fileKind } from './filePreview';
 import { isLocalPath } from './shots';
 import { PANELS, parseWidth } from './panelWidth';
 
-export type ViewKind = 'md' | 'html';
+export type ViewKind = 'md' | 'html' | 'json' | 'yaml' | 'diff' | 'text';
 
 /** A file read for the viewer: its text, or why it is not shown (gone, not a reported file, too big). */
 export type ViewFile =
-  | { state: 'ok'; kind: ViewKind; text: string; size: number; mtime: number }
+  | { state: 'ok'; kind: ViewKind; text: string; size: number; mtime: number; /** Only its first VIEW_CUT_BYTES were read. */ cut?: boolean }
   | { state: 'none' | 'big'; size: number | null };
 
 /** Files over this are not read: the viewer says so, and the file still opens in its app. */
 export const VIEW_MAX_BYTES = 4 * 1024 * 1024;
+
+/** A JSON, YAML, diff or text file over this shows only its first part, with a notice (T-0507). */
+export const VIEW_CUT_BYTES = 1024 * 1024;
+
+/** How much of a file of this kind is read, and whether one past it shows its first part (else it is not shown). */
+export const viewCap = (kind: ViewKind) => (kind === 'md' || kind === 'html' ? { bytes: VIEW_MAX_BYTES, cuts: false } : { bytes: VIEW_CUT_BYTES, cuts: true });
+
+/** The viewer's kind of each other extension it opens (T-0507). */
+const VIEW_EXTS: Record<string, ViewKind> = {
+  json: 'json', jsonl: 'json', ndjson: 'json', yaml: 'yaml', yml: 'yaml', diff: 'diff', patch: 'diff', txt: 'text', text: 'text', log: 'text',
+};
+
+/** A JSON file with one value per line. */
+export const jsonLines = (p: string) => /^(?:jsonl|ndjson)$/.test(fileExt(p));
 
 /** The right sidebar's width while it shows the viewer, until the user drags it: 344 is too narrow to read in. */
 export const VIEW_INS_W = 560;
@@ -23,7 +37,7 @@ export function viewKind(p: string): ViewKind | null {
   const path = String(p ?? '').trim();
   if (!isLocalPath(path)) return null;
   const k = fileKind(path);
-  return k === 'md' || k === 'html' ? k : null;
+  return k === 'md' || k === 'html' ? k : (Object.hasOwn(VIEW_EXTS, fileExt(path)) ? VIEW_EXTS[fileExt(path)] : null);
 }
 
 /**

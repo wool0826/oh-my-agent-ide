@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FRAME_OPEN_GAP, PAGE_CSP, PAGE_ZOOM_BRIDGE, VIEW_ZOOMS, stepViewZoom, viewZoom, zoomIntent, frameLoads, frameOpens, PAGE_SANDBOX, headingLevels, outlineHtml, pageDoc, pagePath, pageUrl, plainText, insWidths, viewKind, viewSiblings, viewText } from '../src/shared/fileView';
+import { VIEW_CUT_BYTES, VIEW_MAX_BYTES, jsonLines, viewCap, FRAME_OPEN_GAP, PAGE_CSP, PAGE_ZOOM_BRIDGE, VIEW_ZOOMS, stepViewZoom, viewZoom, zoomIntent, frameLoads, frameOpens, PAGE_SANDBOX, headingLevels, outlineHtml, pageDoc, pagePath, pageUrl, plainText, insWidths, viewKind, viewSiblings, viewText } from '../src/shared/fileView';
 import { mdHtml } from '../src/shared/markdown';
 
 test('fileView: local Markdown and HTML files open in the viewer, nothing else does', () => {
@@ -8,8 +8,20 @@ test('fileView: local Markdown and HTML files open in the viewer, nothing else d
   assert.equal(viewKind('/home/u/out/notes.MARKDOWN'), 'md');
   assert.equal(viewKind('C:/w/report.html'), 'html');
   assert.equal(viewKind('/w/page.htm'), 'html');
+  // JSON, YAML, diffs and text too (T-0507).
+  assert.equal(viewKind('C:\\w\\data.json'), 'json');
+  assert.equal(viewKind('/w/rows.JSONL'), 'json');
+  assert.equal(viewKind('/w/rows.ndjson'), 'json');
+  assert.equal(viewKind('/w/ci.yml'), 'yaml');
+  assert.equal(viewKind('/w/ci.yaml'), 'yaml');
+  assert.equal(viewKind('/w/fix.diff'), 'diff');
+  assert.equal(viewKind('/w/fix.patch'), 'diff');
+  assert.equal(viewKind('/w/a.txt'), 'text');
+  assert.equal(viewKind('/w/run.log'), 'text');
+  assert.equal(jsonLines('/w/rows.ndjson'), true);
+  assert.equal(jsonLines('/w/data.json'), false);
   // Images keep the image viewer; other kinds open in their app.
-  for (const p of ['C:\\w\\shot.png', '/w/data.csv', '/w/a.pdf', '/w/a.txt']) assert.equal(viewKind(p), null, p);
+  for (const p of ['C:\\w\\shot.png', '/w/data.csv', '/w/a.pdf', '/w/a.ts', '/w/a.constructor', '/w/a.__proto__']) assert.equal(viewKind(p), null, p);
   // Not a path on this computer from its root: a relative path, a share, a ".." step, a URL.
   for (const p of ['README.md', '\\\\host\\share\\a.md', '//host/a.html', 'C:\\w\\..\\a.md', 'https://x.dev/a.html']) assert.equal(viewKind(p), null, p);
 });
@@ -123,4 +135,10 @@ test('fileView: the zoom bridge only posts a direction and reads nothing back', 
   assert.match(PAGE_ZOOM_BRIDGE, /^<script>[^<]*<\/script>$/);
   assert.match(PAGE_ZOOM_BRIDGE, /postMessage\(\{omaZoom:/);
   assert.doesNotMatch(PAGE_ZOOM_BRIDGE, /addEventListener\('message'|onmessage|eval|fetch/);
+});
+
+test('fileView: a Markdown or HTML file too big is not shown; any other kind shows its first part (T-0507)', () => {
+  assert.deepEqual(viewCap('md'), { bytes: VIEW_MAX_BYTES, cuts: false });
+  assert.deepEqual(viewCap('html'), { bytes: VIEW_MAX_BYTES, cuts: false });
+  for (const k of ['json', 'yaml', 'diff', 'text'] as const) assert.deepEqual(viewCap(k), { bytes: VIEW_CUT_BYTES, cuts: true }, k);
 });
