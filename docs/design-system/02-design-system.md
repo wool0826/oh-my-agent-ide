@@ -19,7 +19,7 @@ Files:
 3. **One component per job.** One segmented control, one button with sizes, one menu, one pill with tones, one meter.
 4. **Named steps only.** Every size, space, radius, shadow, blur, duration and easing is a token. A value that is not a token is a bug.
 5. **Both languages are first class.** Korean sentences carry English product terms; type, line height and breaking are tuned for mixed lines.
-6. **Selection is a ring, never a fill**, for rows and cards: a 2px `--accent` ring, no tint under the text. Navigation and segments are the exception: the settings nav's current item and a `.seg`'s selected item are a fill (`--surface-selected` / `--surface-thumb`), since a ring there would read as keyboard focus (T-0472, audit L4).
+6. **Selection is a ring, never a fill**, for rows and cards: a 2px `--accent` ring, no tint under the text. Navigation and segments are the exception: the settings nav's current item and a `.seg`'s selected item (except `.seg-ring`) are a fill (`--surface-selected` / `--surface-thumb`), since a ring there would read as keyboard focus (T-0472, audit L4).
 
 ## 2.2 Token architecture
 
@@ -370,7 +370,7 @@ All states below are shown in `design-system.html` (forced with `.is-hover` / `.
 - `.step`: 28 capsule, buttons 28, value 42 wide tabular; focus ring on the group.
 - `.slider`: 4px track (`--accent` fill / `--meter-track`), knob 18; focus ring around the knob.
 - `.dd-btn`: 28 capsule, min 180, up/down glyph; open state = pressed fill.
-- Font combo (`.srow .combo .inp`): the same capsule as `.dd-btn` (`--surface-raised` + rim, 13px), still a typed field with its list (T-0472, audit L3).
+- Font combo (`.srow .combo .inp`): the same capsule as `.dd-btn` (`--surface-raised` + rim, `--fs-body`), still a typed field with its list (T-0472, audit L3).
 
 ### Settings
 - Window: the same 44 strip as the main window (title 15/600, centered over the panes, not the window; Back at the strip's start, after the traffic lights on macOS), nav panel 240 (glass), pane max 680 centered with a stable scrollbar gutter, pane title 24/700, group caption 12/600.
