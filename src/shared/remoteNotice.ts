@@ -1,6 +1,7 @@
 // What the phone gets (decision 246): one-way notices for decisions, task results, PRs that merged or closed, and
 // errors; how much of each is sent; and the queue that holds them until they go. Pure: the bridge in
 // src/main/remote/bridge.ts sends what this decides.
+import { deadlineClock, deadlineOption } from './decisionDeadline';
 import type { Say } from './askWhy';
 import type { Decision, DecisionBrief, DecisionOption, DecisionPart } from './types';
 import { stepOf } from './decisionParts';
@@ -35,7 +36,7 @@ export type RemoteNews =
    * `choices`: what its buttons answer (remoteDecision.ts); `plan`: a plan's text, sent only with its buttons;
    * `brief`: the card's one-line fields; `links`: the pages its refs name.
    */
-  | { type: 'decision'; id: string; source: Decision['source']; who: string | null; title: string; detail: string; options: DecisionOption[]; choices?: Choice[]; plan?: string; task?: string | null; repo?: string | null; brief?: DecisionBrief | null; links?: string[]; script?: boolean; files?: string[]; parts?: DecisionPart[]; step?: number }
+  | { type: 'decision'; id: string; source: Decision['source']; who: string | null; title: string; detail: string; options: DecisionOption[]; choices?: Choice[]; plan?: string; task?: string | null; repo?: string | null; brief?: DecisionBrief | null; links?: string[]; script?: boolean; files?: string[]; parts?: DecisionPart[]; step?: number; deadline?: { at: string; option: string | null } }
   | { type: 'result'; task: string; who: string; title: string; summary: string; ok: boolean; label?: string; step?: ResultStep; code?: boolean; prUrl?: string | null; links?: string[]; repo?: string | null; files?: string[] }
   | { type: 'pr'; task: string; title: string; merged: boolean; prUrl: string | null }
   | { type: 'error'; text: string; who?: string | null }
@@ -134,7 +135,9 @@ export function newsMessage(say: Say, n: RemoteNews, level: RemoteLevel, answers
   const tag = (id: string | null | undefined) => (id ? taskTag(id) : null);
   switch (n.type) {
     case 'decision': {
-      const meta = [say(n.source === 'plan' ? 'tg.k.approve' : 'tg.k.decide'), n.who ?? say('tg.st.dispatcher'), tag(n.task), n.repo];
+      // A card's deadline (T-0513): the clock time it settles at and with what, as a message stays as it was sent.
+      const due = n.deadline ? say('tg.d.deadline', { time: deadlineClock(n.deadline.at, Date.now()), opt: n.deadline.option ?? say('dec.recommended') }) : null;
+      const meta = [say(n.source === 'plan' ? 'tg.k.approve' : 'tg.k.decide'), n.who ?? say('tg.st.dispatcher'), tag(n.task), n.repo, due];
       const open = navButton.open(say, n.task ?? `d:${n.id}`);
       // A permission asks to run something: the command and its files stay on the desktop.
       if (n.source === 'permission') return { text: card({ icon: '🔐', title: say('tg.k.perm'), meta }), buttons: [[open]], quiet: false };
@@ -392,7 +395,7 @@ export class SendQueue {
  * A decision as news: its options with their descriptions and the recommended mark, its one-line fields, and the
  * pages its refs name (T-0461). A file on the computer is not linked: the phone cannot open it.
  */
-export function decisionNews(d: Pick<Decision, 'id' | 'source' | 'workerId' | 'title' | 'detail' | 'options' | 'code'> & Partial<Pick<Decision, 'brief' | 'refs' | 'script' | 'parts' | 'step'>> & { taskId?: string | null }, choices: Choice[] = [], repo: string | null = null): RemoteNews {
+export function decisionNews(d: Pick<Decision, 'id' | 'source' | 'workerId' | 'title' | 'detail' | 'options' | 'code'> & Partial<Pick<Decision, 'brief' | 'refs' | 'script' | 'parts' | 'step' | 'deadline'>> & { taskId?: string | null }, choices: Choice[] = [], repo: string | null = null): RemoteNews {
   const links = [...new Set((d.refs ?? []).map((r) => r.url).filter((u): u is string => !!u))];
   // Its images on this computer go after the card as photos (T-0492).
   const files = refImages(d.refs);
@@ -405,5 +408,6 @@ export function decisionNews(d: Pick<Decision, 'id' | 'source' | 'workerId' | 't
     ...(d.brief ? { brief: d.brief } : {}), ...(links.length ? { links } : {}), ...(d.script ? { script: true } : {}),
     ...(files.length ? { files } : {}),
     ...(d.parts?.length ? { parts: d.parts, step: d.step ?? 0 } : {}),
+    ...(d.deadline && !d.deadline.hit ? { deadline: { at: d.deadline.at, option: deadlineOption(d) } } : {}),
   };
 }

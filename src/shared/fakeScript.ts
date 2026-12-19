@@ -18,7 +18,7 @@ export type FakeStep =
    * an option makes it the recommended one. Text after " ## " in an option is its description; for the Dispatcher, a
    * ref of that option (T-0366).
    */
-  | { do: 'ask'; question: string; options: string[]; recommended?: string; needsUser?: boolean; descriptions?: string[] }
+  | { do: 'ask'; question: string; options: string[]; recommended?: string; needsUser?: boolean; descriptions?: string[]; deadline?: number }
   /** A card with several questions (T-0500): `asks Title || L3 Gap | *A | B || L4 Text | A | B`. */
   | { do: 'asks'; question: string; questions: { key: string; question: string; options: string[]; recommended?: string }[] }
   /** Submits a plan for approval. */
@@ -93,7 +93,9 @@ export function parseFakeScript(text: string): FakeStep[] {
       case 'pspermission': if (arg) out.push({ ...permission(arg), tool: 'PowerShell' }); break;
       case 'ask': {
         const [head, ...raw] = arg.split('|').map((s) => s.trim()).filter(Boolean);
-        const question = head?.replace(/^!\s*/, '');
+        // "~30 " before the question: a deadline in minutes (T-0513).
+        const due = /^!?\s*~(\d+)\s+/.exec(head ?? '');
+        const question = head?.replace(/^!\s*/, '').replace(/^~\d+\s+/, '');
         const parts = raw.map((o) => o.replace(/^\*\s*/, '').split(' ## '));
         const options = parts.map(([label]) => label.trim());
         const descriptions = parts.map(([, d]) => (d ?? '').trim());
@@ -101,7 +103,7 @@ export function parseFakeScript(text: string): FakeStep[] {
         if (question && options.length >= 2) {
           out.push({
             do: 'ask', question, options, ...(rec ? { recommended: options[raw.indexOf(rec)] } : {}), ...(head.startsWith('!') ? { needsUser: true } : {}),
-            ...(descriptions.some(Boolean) ? { descriptions } : {}),
+            ...(descriptions.some(Boolean) ? { descriptions } : {}), ...(due ? { deadline: Number(due[1]) } : {}),
           });
         }
         break;

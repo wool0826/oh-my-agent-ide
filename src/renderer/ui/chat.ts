@@ -38,6 +38,7 @@ import { branchLayout, canRoot, isReport, threadIndex } from '../../shared/threa
 import { parseReply, replyExcerpt } from '../../shared/reply';
 import { userBookmarkText } from '../../shared/bookmarks';
 import { decisionKeys, decisionKind, decisionLate, keepCard, slotClock, type DecisionKind } from '../../shared/decisionView';
+import { deadlineClock, deadlineLeft, deadlineOption } from '../../shared/decisionDeadline';
 import { cardBrief, repeatsLine } from '../../shared/brief';
 import { optionView, questionRefs, refKind, refLabel, shortRefs } from '../../shared/decisionRefs';
 import { stepOf } from '../../shared/decisionParts';
@@ -877,6 +878,11 @@ export function tickDecisions(root: ParentNode = document) {
     if (el.textContent !== text) el.textContent = text;
     el.classList.toggle('late', decisionLate(at, slotClock(task(el.dataset.task || null), now, minutes), now));
   });
+  root.querySelectorAll<HTMLElement>('.ddl').forEach((el) => {
+    const span = el.querySelector('span');
+    const text = deadlineText(el.dataset.at ?? '', now);
+    if (span && span.textContent !== text) span.textContent = text;
+  });
   root.querySelectorAll<HTMLElement>('.dhold').forEach((el) => {
     const clock = slotClock(task(el.dataset.task || null), now, minutes);
     if (el.hidden !== !clock) el.hidden = !clock;
@@ -892,6 +898,15 @@ export function tickDecisions(root: ParentNode = document) {
     if (bar) bar.style.transform = `scaleX(${clock.state === 'released' ? 0 : clock.frac.toFixed(3)})`;
   });
 }
+
+/** A card's deadline (T-0513): a clock and the time left; the tooltip has the time and the option it settles with. */
+function deadlineHtml(d: Decision) {
+  if (d.status !== 'pending' || !d.deadline || d.deadline.hit) return '';
+  const tip = t('dec.ddl.tip', { time: deadlineClock(d.deadline.at, Date.now()), opt: deadlineOption(d) ?? t('dec.recommended') });
+  return `<span class="ddl" data-at="${esc(d.deadline.at)}" role="img" aria-label="${esc(tip)}" data-tip="${esc(tip)}">${sym('e-clock')}<span>${esc(deadlineText(d.deadline.at, Date.now()))}</span></span>`;
+}
+
+const deadlineText = (at: string, now: number) => { const l = deadlineLeft(at, now); return t(l.key, { n: l.n, m: l.m ?? 0 }); };
 
 /** The risk badge of each class: its tone and icon; the label is its i18n key, or the always-ask rule's own name. */
 const TAG_LOOK: Record<RiskTag, [string, string]> = {
@@ -997,7 +1012,7 @@ export function decisionHtml(d: Decision, inWorker = false) {
   // A folded card says how many refs it has (T-0366); the open one lists them.
   const nRefs = d.refs?.length ?? 0;
   const refsN = nRefs && !inWorker ? `<span class="shot-n drefs-n" role="img" aria-label="${esc(t('dec.refsN', { n: nRefs }))}" data-tip="${esc(t('dec.refsN', { n: nRefs }))}">${sym('s-doc')}${nRefs}</span>` : '';
-  const headOf = (extra = '') => `<div class="src">${kindChip(d)}<span class="who">${whoHtml}</span>${judging}${refsN}${ageHtml(d)}${extra}${openBtn}</div>`;
+  const headOf = (extra = '') => `<div class="src">${kindChip(d)}<span class="who">${whoHtml}</span>${judging}${refsN}${deadlineHtml(d)}${ageHtml(d)}${extra}${openBtn}</div>`;
   const head = headOf();
   const hold = d.taskId ? `<div class="dhold" data-task="${esc(d.taskId)}" hidden><i><b></b></i><span></span></div>` : '';
   const btn = (val: string, text: string, cls = '') => `<button class="btn${cls}" data-action="answer" data-id="${d.id}" data-val="${esc(val)}">${text}${kbd(val)}</button>`;

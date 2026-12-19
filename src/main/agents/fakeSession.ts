@@ -34,7 +34,7 @@ export interface FakeSessionConfig {
   /** Dispatcher only: creates a task the way its create_task tool does, and says what happened. */
   createTask?: (a: { title: string; prompt: string; kind: 'code' | 'other'; repo?: string; skills?: string[]; account?: string; hold?: boolean; permission?: string; scope?: { target: string; change: string; keep: string }; topic?: string }) => Promise<string>;
   /** Dispatcher only: an "ask" step posts a decision card the way its request_decision tool does. */
-  decide?: (a: { question: string; options?: string[]; recommended?: string; needs_user?: boolean; refs?: { link: string; option: string }[]; questions?: { key: string; question: string; options: string[]; recommended?: string }[] }) => void;
+  decide?: (a: { question: string; options?: string[]; recommended?: string; needs_user?: boolean; refs?: { link: string; option: string }[]; questions?: { key: string; question: string; options: string[]; recommended?: string }[]; deadline_minutes?: number }) => void;
   /** Dispatcher only: the sleep_when_done tool; returns its answer. */
   sleep?: (on: boolean) => string;
   /** Worker only: its set_steps and step_done tools. */
@@ -244,7 +244,7 @@ export class FakeSession {
       case 'ask': {
         if (this.cfg.decide) {
           const refs = s.options.flatMap((option, i) => (s.descriptions?.[i] ? [{ link: s.descriptions[i], option }] : []));
-          this.cfg.decide({ question: s.question, options: s.options, recommended: s.recommended, needs_user: !!s.needsUser, ...(refs.length ? { refs } : {}) });
+          this.cfg.decide({ question: s.question, options: s.options, recommended: s.recommended, needs_user: !!s.needsUser, ...(refs.length ? { refs } : {}), ...(s.deadline ? { deadline_minutes: s.deadline } : {}) });
           return null;
         }
         if (!ask) return null;

@@ -447,7 +447,12 @@ export interface Decision {
   parts?: DecisionPart[];
   /** parts: the step the card shows, 0…parts.length - 1 a question, parts.length the summary before sending. */
   step?: number;
+  /** dispatcher: settled with its default option when no answer came by then (T-0513, shared/decisionDeadline.ts). */
+  deadline?: DecisionDeadline | null;
 }
+
+/** When a card settles by itself and with what: `option` a label, null the recommended one; `hit` once it did. */
+export interface DecisionDeadline { at: string; option: string | null; hit?: boolean }
 
 /** A bot package proposed for approval (T-0315, shared/botBuild.ts): what it would make or change, side by side. */
 export interface BotProposal {

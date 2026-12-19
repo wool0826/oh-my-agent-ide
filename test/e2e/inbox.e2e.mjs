@@ -179,3 +179,19 @@ flow('a two-finger touchpad swipe over a Notifications row clears it like the dr
   await app.click('.toast .toast-act');
   await rest(2);
 });
+
+flow('a Dispatcher card with a deadline shows a clock with the time left, also in a narrow window (T-0513)', {}, async (app) => {
+  await app.say('@fake ask ~45 Pick a name | *Alpha | Beta');
+  await app.until("window.ide.call('state').then((s) => s.decisions.some((d) => d.title === 'Pick a name' && d.deadline))", 'the card posted with its deadline');
+  const d = (await app.state()).decisions.find((x) => x.title === 'Pick a name');
+  assert.deepEqual([d.status, d.deadline.option, Math.round((Date.parse(d.deadline.at) - Date.parse(d.createdAt)) / 60_000)], ['pending', null, 45]);
+  const chip = '#chat-tray .dec .src .ddl';
+  await app.until(`!!document.querySelector('${chip}')`, 'the deadline chip on the card');
+  const look = await app.evaluate(`const c = document.querySelector('${chip}'); const r = c.getBoundingClientRect(); return { text: c.innerText.trim(), tip: c.dataset.tip, label: c.getAttribute('aria-label'), icon: !!c.querySelector('svg use[href="#e-clock"]'), w: Math.round(r.width), h: Math.round(r.height) };`);
+  assert.match(look.text, /^4[45]m$/);
+  assert.match(look.tip, /^Deadline \d\d:\d\d · Alpha$/);
+  assert.equal(look.label, look.tip);
+  assert.ok(look.icon && look.w > 0 && look.h > 0, JSON.stringify(look));
+  await app.size(900);
+  await app.until(`const s = document.querySelector('#chat-tray .dec .src'); return !!s && s.scrollWidth <= s.clientWidth + 1 && document.documentElement.scrollWidth <= document.documentElement.clientWidth;`, 'nothing overflows at 900px');
+});

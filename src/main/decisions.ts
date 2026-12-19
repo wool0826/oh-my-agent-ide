@@ -133,7 +133,7 @@ const edited: ((d: Decision) => void)[] = [];
 export function onDecisionEdited(fn: (d: Decision) => void) { edited.push(fn); }
 
 /** Changes a pending decision's question, background, options or refs in place. Returns it, or null when it is not pending. */
-export function editDecision(id: string, fields: Partial<Pick<Decision, 'title' | 'detail' | 'options' | 'refs'>>): Decision | null {
+export function editDecision(id: string, fields: Partial<Pick<Decision, 'title' | 'detail' | 'options' | 'refs' | 'deadline'>>): Decision | null {
   const d = store.data.decisions.find((x) => x.id === id && x.status === 'pending');
   if (!d) return null;
   Object.assign(d, fields);

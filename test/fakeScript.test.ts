@@ -95,6 +95,7 @@ test('fakeScript: a task message without its script keeps only its own words', (
 test('an ask line marks needs_user with "!" and the recommended option with "*"', () => {
   assert.deepEqual(parseFakeScript('@fake ask !Force push? | Yes | *No'), [{ do: 'ask', question: 'Force push?', options: ['Yes', 'No'], recommended: 'No', needsUser: true }]);
   assert.deepEqual(parseFakeScript('@fake ask Pick | A | B'), [{ do: 'ask', question: 'Pick', options: ['A', 'B'] }]);
+  assert.deepEqual(parseFakeScript('@fake ask ~45 Pick | *A | B'), [{ do: 'ask', question: 'Pick', options: ['A', 'B'], recommended: 'A', deadline: 45 }]);
 });
 
 test('an ask option\'s text after " ## " is its description, the recommended mark kept on its label', () => {

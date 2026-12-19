@@ -9,6 +9,7 @@ import { initMemory, memoryEvents } from './memory';
 import { repoEvents } from './repos';
 import { installPlugin } from './runtime';
 import { onDecisionCreated, onLateAnswer, pruneDecisions, withdraw } from './decisions';
+import { startDeadlines } from './decisionDeadlines';
 import { createTask, dispatcher } from './agents/dispatcher';
 import { workers } from './agents/workers';
 import { runs } from './runs';
@@ -344,6 +345,8 @@ async function boot() {
   void listModels(6 * 3600_000);
   workers.resumeAfterRestart();
   startPrMonitor();
+  // A Dispatcher card's deadline (T-0513): one that passed while the app was closed settles now.
+  startDeadlines();
   // The phone channel (decision 241): off unless the user turned it on.
   telegram.on('changed', pushState);
   telegram.on('invalid', () => store.chat('error', t('tg.err.revoked')));

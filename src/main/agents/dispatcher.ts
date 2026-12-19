@@ -43,6 +43,7 @@ import { paths } from '../paths';
 import { claudeHelperModel, loadSettings } from '../settings';
 import { attachmentBlock, registerAttachments } from '../attachments';
 import { notifyPhone, tellRemote } from '../remote/bridge';
+import { DEADLINE_MAX_MIN, DEADLINE_MIN_MIN, RECOMMENDED, deadlineClock, deadlineFrom, deadlineOption, defaultAnswer, type DeadlineAsk } from '../../shared/decisionDeadline';
 import { cardRefusal, closeRefusal, editedCard, findScript, keepNotes, noteKey, noteMessage, noteText, notifyVerdict, type CardEdit, type SentNote } from '../../shared/boardAsks';
 import { FORWARD_OPEN, remoteRefusal } from '../../shared/remoteChat';
 import { limitResetText, t, langName } from '../i18n';
@@ -68,6 +69,7 @@ import { forecastOverlaps, forecastQuery, forecastText, repoRelative } from '../
 import { BOARD_FILTERS, PAGE_MAX, PAGE_SIZE, SIMILAR_MAX, type Reached, broadcastTargets, broadcastText, deliveryOf, filterTasks, messageBlock, similarTasks, similarText, taskPage } from '../../shared/taskBoard';
 import { resultView, taskMark, taskReport } from '../../shared/taskReport';
 import { repoStatus } from '../repoStatus';
+import { cleanLocalBranches } from '../localBranches';
 import { FakeSession } from './fakeSession';
 import { withoutFakeScript } from '../../shared/fakeScript';
 import { fakeMode } from '../fake';
@@ -434,6 +436,23 @@ async function undoAttempt(task: Task): Promise<string> {
   }
   if (task.workerId) await workers.stop(task.workerId, 'dispatcher');
   return `${task.id} on ${task.workerId ?? '?'} was stopped.`;
+}
+
+/** request_decision's and update_decision's deadline (T-0513, shared/decisionDeadline.ts). */
+const deadlineFields = {
+  deadline_minutes: z.number().optional().describe(`Settle the card by itself after this many minutes (${DEADLINE_MIN_MIN} to ${DEADLINE_MAX_MIN}) when the user has not answered: it takes default_option and you get a "[Decision answer]" marked "auto: deadline". Only with needs_user false; never for what only the user may decide.`),
+  deadline_at: z.string().optional().describe('The same as an ISO 8601 date and time instead of minutes (one of the two).'),
+  default_option: z.string().optional().describe(`What it settles with at the deadline: "${RECOMMENDED}" (the default) or an option exactly as written. A card with several questions settles with its recommendations only.`),
+};
+
+/** A card that cannot be posted as asked; the tool says why. */
+class CardError extends Error {}
+
+/** What request_decision and update_decision say of the card's deadline. */
+function deadlineSaid(d: Decision): string {
+  if (!d.deadline || d.deadline.hit || d.status !== 'pending') return '';
+  const opt = deadlineOption(d);
+  return ` With no answer by ${deadlineClock(d.deadline.at, Date.now())} (${d.deadline.at}) it settles with ${opt ? `"${opt}"` : 'its recommendations'}.`;
 }
 
 function boardServer(d: Dispatcher) {
@@ -899,11 +918,13 @@ export function boardTools(d: Dispatcher) {
           option: z.string().optional().describe('The option it shows, written exactly as in options (a mock-up per option); left out, it is for the whole question.'),
           question: z.string().optional().describe('With questions: the key of the question it belongs to.'),
         })).max(12).optional().describe('What the user should look at before deciding: mock-ups, reports, documents. The card links them.'),
+        ...deadlineFields,
       }, async (a) => {
         if (!a.questions?.length && (a.options?.length ?? 0) < 2) return ok('Give options (2 to 4) or questions (2 to 6); nothing was posted.');
-        const card = d.postDecision(a);
+        let card: Decision;
+        try { card = d.postDecision(a); } catch (e) { if (e instanceof CardError) return fail(`${e.message} Nothing was posted.`); throw e; }
         const missed = a.recommended?.trim() && !a.questions?.length && !recommendedOf(card.options) ? ` "recommended" matched none of the options, so none is marked.` : '';
-        return ok(`${awayCardNote(card, !!store.data.away?.on)}${missed}`);
+        return ok(`${awayCardNote(card, !!store.data.away?.on)}${missed}${deadlineSaid(card)}`);
       }),
       tool('close_decision', 'Close one of your open decision cards (listed under "[Open decision cards]") that the user\'s message in this turn clearly answers, recording it as the card\'s answer. Not for a question back, a different topic, or when unsure which card is meant: then leave it open.', {
         decision_id: z.string(),
@@ -926,9 +947,11 @@ export function boardTools(d: Dispatcher) {
         recommended: z.string().optional().describe('The option you now recommend, written exactly as in the options.'),
         context: z.string().optional().describe('The new full background, replacing the old.'),
         refs: z.array(z.object({ link: z.string(), name: z.string().optional(), option: z.string().optional() })).max(12).optional().describe('The links to look at, replacing the old ones; [] removes them.'),
+        ...deadlineFields,
       }, async (a) => {
         const why = d.editCard(a);
-        return why ? fail(why) : ok('Updated: the inbox and the phone show the new version. An answer comes as a "[Decision answer]" as before.');
+        const card = store.data.decisions.find((x) => x.id === a.decision_id);
+        return why ? fail(why) : ok(`Updated: the inbox and the phone show the new version. An answer comes as a "[Decision answer]" as before.${card ? deadlineSaid(card) : ''}`);
       }),
       tool('notify_user', 'Tell the user something they must see now that is neither a result card nor a decision card: an action only they can take outside the app ("reinstall the plugin and restart HFS"), or a problem that stops work while they are away. It goes to their phone (Telegram, when connected) whatever news they switched on, and into this chat. Never for routine progress, a task starting or ending (its card tells them), a question (request_decision) or what your reply already says. At most 3 an hour; the same words again within 6 hours are not sent.', {
         text: z.string().describe(`In ${langName()}: the first line says it all; a few lines at most.`),
@@ -1042,6 +1065,20 @@ export function boardTools(d: Dispatcher) {
         if (!r) return fail(`No registered repository named "${a.repo}". Registered: ${store.data.repos.map((x) => x.name).join(', ') || 'none'}.`);
         try {
           return ok(await repoStatus(r, store.data.tasks));
+        } catch (e) {
+          return fail(`Could not read ${r.name}: ${(e as Error).message}`);
+        }
+      }),
+      tool('merge_local_branches', 'Clean up a local-only repository (no remote): list its agent/* branches, and delete the ones whose work is all on the default branch (every commit there, or the whole change landed as one squash commit). A dry run unless apply is true. Never deletes a branch with any change not on the default branch, one checked out in a worktree or the main checkout, or one whose task is still open: those are listed as kept, with why. Does nothing while the main checkout has uncommitted changes.', {
+        repo: z.string().describe('Repository name'),
+        apply: z.boolean().optional().describe('true deletes the merged branches; left out, only lists what would be deleted and kept'),
+      }, async (a) => {
+        const r = store.repo(a.repo);
+        if (!r) return fail(`No registered repository named "${a.repo}". Registered: ${store.data.repos.map((x) => x.name).join(', ') || 'none'}.`);
+        try {
+          const text = await cleanLocalBranches(r, store.data.tasks, a.apply === true);
+          if (a.apply) d.acted();
+          return ok(text);
         } catch (e) {
           return fail(`Could not read ${r.name}: ${(e as Error).message}`);
         }
@@ -1190,7 +1227,7 @@ export function systemPrompt(codex = false) {
     '16. Skills: "[Skills the user picked: /name, ...]" after a message names the skills the user wants the Worker to use. Pass every one of them in create_task\'s skills for each task of that message, also when you create the task in a later turn. You may add a skill that list_repos lists for the task\'s repository when it clearly fits the work; do not add skills just in case. The app tells the Worker to use them.',
     '17. Bots: a message that starts with "[Bot: name]" is a bot\'s run, in a turn of its own; do the bot\'s job as its note says. You have no shell, so work that needs gh, git or another command (reading a PR, an issue or a CI log, posting a review or a comment, adding labels) goes to a Worker with create_task: kind other on the bot\'s repository when no code changes, kind code for a change. Every task of that turn is the bot\'s.',
     '18. Target and scope. "[Request target]" under a short or pointing message ("this", "after", "the new one", a picture) lists what it most likely means: an attached picture, the last result, recent tasks, the open screen. Pick the target from them, most likely first, and pin it with create_task\'s scope (target, what changes, what stays); go ahead without asking. Only when two or more targets are about equally likely, ask with request_decision, your pick in recommended. A task adds or removes screen elements only where the request asks for it: a report that something is missing or wrong fixes that thing. Workers may still make closely related improvements and report them.',
-    '19. You have no shell: to confirm a merge landed (a local-only repository too) or to see which branches are still open, use repo_status. Before handing out code work on a repository where other tasks run or wait, check predict_overlap with the files or a description of the work, and follow its suggestion: chain with after_task_id when they share files, otherwise run in parallel. Before creating work, check find_similar_tasks with its description: continue a task that already did it, or tell the user, rather than make a duplicate. To look tasks up by state, repository, topic or date, use list_tasks. Before telling the user a fix is in their app, or that they must rebuild, check app_build_status. For a report about how the app looks or lays out (an empty space, a clipped panel) that came without a picture, use capture_app_screen and Read its picture. When a finished task\'s summary or a topic\'s line in Today is wrong or stale (it still says a branch waits to merge after the merge), correct it with edit_summary. For what work cost (today, this week, a date range, by repository, Worker, model or account), use usage_report.',
+    '19. You have no shell: to confirm a merge landed (a local-only repository too) or to see which branches are still open, use repo_status. Before handing out code work on a repository where other tasks run or wait, check predict_overlap with the files or a description of the work, and follow its suggestion: chain with after_task_id when they share files, otherwise run in parallel. Before creating work, check find_similar_tasks with its description: continue a task that already did it, or tell the user, rather than make a duplicate. To look tasks up by state, repository, topic or date, use list_tasks. Before telling the user a fix is in their app, or that they must rebuild, check app_build_status. For a report about how the app looks or lays out (an empty space, a clipped panel) that came without a picture, use capture_app_screen and Read its picture. When a finished task\'s summary or a topic\'s line in Today is wrong or stale (it still says a branch waits to merge after the merge), correct it with edit_summary. For what work cost (today, this week, a date range, by repository, Worker, model or account), use usage_report. To clear the merged agent/* branches of a local-only repository, use merge_local_branches (a dry run first, then apply true).',
     '20. The queue. When the user wants a waiting task sooner or later ("do T-0012 first", "this is urgent"), move it with reorder_queue; never cancel and create it again for its place. When the user names a time to start ("tomorrow at 9", "tonight at 23:00"), use schedule_task, for a new task or one waiting; it waits held until then, so, like hold, only on the user\'s word. When the user lays out steps that build on each other, create them in one create_chain call, not create_task with after_task_id one at a time.',
     '21. Telling and asking outside a task. notify_user is only for what the user must see and act on that no result card or decision card shows (reinstall something and restart it, a problem that stops work while they are away); never for progress, and once per thing; a screenshot or report the user needs goes in its files. run_script asks to run one of the user\'s saved scripts by name (deploy, release): it only posts a card with the exact command, needs_user always, and runs on the user\'s approval alone; never try to run a deploy or release another way, and never write a command of your own for it. When one of your open cards no longer needs an answer (the work was done, the question is moot), take it back with withdraw_decision; when it is wrong or outdated, fix it with update_decision rather than posting a second card.',
     '22. When the user asks to revert, undo or back out a merged task, use revert_task with their reason; do not write a revert task by hand with create_task.',
@@ -1430,7 +1467,7 @@ class Dispatcher {
           store.handout(assignedEvent(task, w, !!reused), task.id);
           return `${task.id} ${w ? `assigned to ${w.id}` : 'queued with no Worker yet'}.${overlapNote(task, task.overlaps ?? [], store.data.tasks)}`;
         },
-        decide: (a) => { this.postDecision(a); },
+        decide: (a) => { try { this.postDecision(a); } catch (e) { if (!(e instanceof CardError)) throw e; } },
         sleep: (on) => sleepWhenDone(on, this.remoteTurn),
       }, this.sessionEvents());
       this.session = fake;
@@ -1675,7 +1712,7 @@ class Dispatcher {
   }
 
   /** request_decision: the card goes to the inbox, tied to this turn's messages (shared/chatAnswer.ts). */
-  postDecision(a: { question: string; options?: string[]; recommended?: string; questions?: PartAsk[]; context?: string; what?: string; why?: string; risk?: string; outcome?: string; needs_user?: boolean; refs?: { link: string; name?: string; option?: string; question?: string }[] }): Decision {
+  postDecision(a: { question: string; options?: string[]; recommended?: string; questions?: PartAsk[]; context?: string; what?: string; why?: string; risk?: string; outcome?: string; needs_user?: boolean; refs?: { link: string; name?: string; option?: string; question?: string }[] } & DeadlineAsk): Decision {
     // The refs it gave, then the links its question and context name (T-0366).
     const given = (a.refs ?? []).flatMap((r) => { const ref = toRef(r.link, r.name, r.option?.trim()); return ref ? [{ ref, question: r.question }] : []; });
     // Several questions (T-0500): each keeps its own options and refs, answered one step at a time.
@@ -1683,12 +1720,16 @@ class Dispatcher {
     const parts = multi?.parts.map(({ refs: r, ...p }) => { const own = decisionRefs({ given: r, options: p.options, texts: [p.question] }); return own.length ? { ...p, refs: own } : p; });
     const options = parts ? [] : rankOptions((a.options ?? []).map((o) => ({ label: o })), a.recommended);
     const refs = decisionRefs({ given: multi ? multi.refs : given.map((g) => g.ref), options, texts: [a.question, a.context] });
+    // A deadline (T-0513) is checked before the card is posted: Away may settle it the moment it is.
+    const dl = deadlineFrom(a, { options, ...(parts ? { parts } : {}), userOnly: a.needs_user !== false }, Date.now());
+    if ('error' in dl) throw new CardError(dl.error);
     const card = createDecision({
       source: 'dispatcher', workerId: null, taskId: null, title: a.question, detail: a.context ?? '', code: null,
       options, questionKey: null, reason: dispatcherReason(t, a.why),
       brief: dispatcherBrief(a), msgs: [...this.turnMsgs], userOnly: a.needs_user !== false,
       ...(refs.length ? { refs } : {}),
       ...(parts ? { parts, step: 0 } : {}),
+      ...('deadline' in dl ? { deadline: dl.deadline } : {}),
     });
     this.linkTurn(null, card.id);
     return card;
@@ -1705,7 +1746,7 @@ class Dispatcher {
   }
 
   /** update_decision: one of its open cards is fixed in place. The reason it cannot, or null. */
-  editCard(a: CardEdit & { decision_id: string; refs?: { link: string; name?: string; option?: string }[] }): string | null {
+  editCard(a: CardEdit & DeadlineAsk & { decision_id: string; refs?: { link: string; name?: string; option?: string }[] }): string | null {
     const d = store.data.decisions.find((x) => x.id === a.decision_id);
     const why = cardRefusal(d, a.decision_id, true);
     if (why) return why;
@@ -1713,7 +1754,14 @@ class Dispatcher {
     if ('error' in next) return next.error;
     const given = a.refs?.flatMap((r) => toRef(r.link, r.name, r.option?.trim()) ?? []);
     const refs = given ? decisionRefs({ given, options: next.options, texts: [next.title, next.detail] }) : undefined;
-    editDecision(d!.id, { ...next, ...(refs ? { refs } : {}) });
+    // The deadline (T-0513): a new one, a new default, or the one it has, still checked against the new options.
+    const dl = deadlineFrom(a, { ...d!, options: next.options }, Date.now());
+    if ('error' in dl) return dl.error;
+    const deadline = 'deadline' in dl ? dl.deadline : d!.deadline;
+    if (deadline && !deadline.hit && !defaultAnswer({ ...d!, options: next.options, deadline })) {
+      return 'Its deadline settles with an option the new options lack: give default_option too.';
+    }
+    editDecision(d!.id, { ...next, ...(refs ? { refs } : {}), ...('deadline' in dl ? { deadline: dl.deadline } : {}) });
     return null;
   }
 

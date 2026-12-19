@@ -2639,6 +2639,9 @@ mark.find.cur.arrive { animation: hit-pulse calc(var(--dur-slow) * 2) var(--ease
 .dec .src .dkind .sym { font-size: var(--icon-sm); color: var(--text-secondary); }
 .dage { flex: none; margin-left: auto; font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dage.late { color: var(--warning-text); }
+.ddl { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-4); font-size: var(--fs-caption2); color: var(--warning-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ddl .sym { width: var(--icon-sm); height: var(--icon-sm); }
+.ddl + .dage { margin-left: var(--space-8); }
 .dhold { display: flex; align-items: center; gap: var(--space-8); font-size: var(--fs-caption2); line-height: var(--lh-ui); color: var(--text-secondary); }
 .dhold[hidden] { display: none; }
 .dhold i { flex: none; width: 48px; height: 3px; border-radius: var(--radius-full); background: var(--neutral-soft); overflow: hidden; }
