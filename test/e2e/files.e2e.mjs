@@ -40,9 +40,12 @@ flow('the Files tab lists the files Workers reported in a group a task, searches
   assert.equal(await app.evaluate(`document.querySelector('${ROWS}.gone .pill').textContent`), 'Missing');
   assert.equal(await app.evaluate(`document.querySelector('${ROWS}.gone').hasAttribute('data-action')`), false);
 
-  // A file opens in its app; an image opens in the viewer.
+  // A Markdown report opens in the sidebar's viewer (T-0502), its back button goes to the list; an image opens in the
+  // image viewer.
   await app.click(`${ROWS}[data-path$="plan.md"]`);
-  await app.until("return (async () => (await window.ide.call('e2e:opened')).some(([c, p]) => c === 'open:path' && p.endsWith('plan.md')))();", 'the plan opened');
+  await app.until("document.querySelector('#chat-ins .fv .fv-md')?.textContent === 'plan'", 'the plan in the viewer');
+  await app.click('#chat-ins .fv [data-fv="back"]');
+  await app.until(`document.querySelectorAll('${ROWS}').length === 4`, 'the list again');
   await app.click(`${ROWS}[data-path$="tab-after.png"]`);
   await app.until("!!document.querySelector('#dlg:not([hidden]) .shot-view')", 'the image in the viewer');
   await app.key('Escape', 'Escape', 27);
@@ -163,4 +166,9 @@ flow('the Files tab shows a preview a kind of file, made only for the tiles on s
   await app.key('ArrowDown', 'ArrowDown', 40);
   await app.until(`document.activeElement?.dataset.path?.endsWith(${JSON.stringify(boxes[cols].name)})`, 'the tile below');
   assert.equal(await at(), boxes[cols].name);
+
+  // An HTML report opens in the viewer as a sandboxed page with no scripts, under a policy that fetches nothing (T-0502).
+  await app.click(tile('page.html'));
+  await app.until("document.querySelector('#chat-ins .fv iframe.fv-page')?.getAttribute('sandbox') === ''", 'the page in the viewer');
+  assert.match(await app.evaluate("document.querySelector('#chat-ins .fv-page').srcdoc"), /^<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none';[^"]*"><title>t<\/title>/);
 });

@@ -1,0 +1,189 @@
+// The in-app viewer of a reported Markdown or HTML file, in the right sidebar's Files tab (T-0502, option B of
+// T-0499). Its head: back to the list, the name and size, the outline and find (Markdown), prev/next among its task's
+// files, then open in its app, show in folder and copy path (in a … menu when narrow). Markdown is the chat's md(); HTML
+// is a sandboxed frame with no scripts and nothing fetched. The rules are in shared/fileView.ts.
+import { PAGE_SANDBOX, headingLevels, outlineHtml, pageDoc, viewSiblings, type OutlineItem, type ViewFile } from '../../shared/fileView';
+import { fileName } from '../../shared/fileList';
+import { sizeText } from '../../shared/diffView';
+import { findCount, matchRanges } from '../../shared/findMarks';
+import { searchWords } from '../../shared/textSearch';
+import { call, errLine, esc, iconButton, md, nameHtml, S, sym, t, when } from './core';
+import { copyBtnHtml } from './copy';
+import { revealLabel } from './openWith';
+
+interface View {
+  path: string;
+  /** null while it is read. */
+  file: ViewFile | null;
+  doc: { html: string; toc: OutlineItem[] } | null;
+  /** The outline as a column beside the text (a wide sidebar). */
+  toc: boolean;
+  find: boolean;
+  q: string;
+  cur: number;
+  count: number;
+}
+
+let view: View | null = null;
+let draw: () => void = () => {};
+
+/** The file the viewer shows, or null while the Files tab shows its list. */
+export const viewing = () => view?.path ?? null;
+
+/** Shows `p` in the viewer and reads it; `redraw` draws the right sidebar again. */
+export async function openViewer(p: string, redraw: () => void) {
+  draw = redraw;
+  const keep = view?.path === p ? view : null;
+  view = { path: p, file: keep?.file ?? null, doc: keep?.doc ?? null, toc: keep?.toc ?? view?.toc ?? true, find: false, q: '', cur: 0, count: 0 };
+  draw();
+  const f = await call<ViewFile>('files:view', p).catch((): ViewFile => ({ state: 'none', size: null }));
+  if (view?.path !== p) return;
+  view.file = f ?? { state: 'none', size: null };
+  view.doc = view.file.state === 'ok' && view.file.kind === 'md' ? outlineHtml(md(view.file.text), headingLevels(view.file.text)) : null;
+  draw();
+}
+
+export function closeViewer() {
+  view = null;
+  highlights()?.delete('fv-find');
+  highlights()?.delete('fv-find-cur');
+}
+
+/** The other viewer files of the task that reported this one, and where it is among them. */
+function siblings(p: string) {
+  const task = (S?.tasks ?? []).find((x) => (x.files ?? []).some((f) => f.trim() === p));
+  return viewSiblings(task?.files ?? [p], p);
+}
+
+/** The file `dir` steps away among its task's viewer files, or null at an end. */
+export function stepPath(dir: 1 | -1): string | null {
+  if (!view) return null;
+  const { list, at } = siblings(view.path);
+  return at >= 0 ? list[at + dir] ?? null : null;
+}
+
+const ub = (fv: string, icon: string, label: string, cls = '', attrs = '') =>
+  iconButton('fv', icon, label, { ghost: true, cls: `ubtn${cls ? ` ${cls}` : ''}`, attrs: ` data-fv="${fv}"${attrs}` });
+
+function headHtml(v: View) {
+  const p = esc(v.path);
+  const kind = v.file?.state === 'ok' ? v.file.kind : /\.html?$/i.test(v.path) ? 'html' : 'md';
+  const meta = v.file?.state === 'ok' ? `${sizeText(v.file.size)} · ${when(new Date(v.file.mtime).toISOString())}` : '';
+  const title = `<span class="fv-t" data-tip="${p}">${sym(kind === 'md' ? 's-doc' : 's-globe')}<b class="nm">${nameHtml(fileName(v.path))}</b></span>${meta ? `<small class="fv-meta">${esc(meta)}</small>` : ''}`;
+  const pressed = (on: boolean) => ` aria-pressed="${on}"`;
+  const tools = v.doc
+    ? (v.doc.toc.length ? ub('toc', 's-toc', t('files.outline'), v.toc ? 'on' : '', pressed(v.toc)) : '') + ub('find', 's-search', t('files.find'), v.find ? 'on' : '', pressed(v.find))
+    : kind === 'html' && v.file?.state === 'ok' ? `<span class="fv-lock" role="img" aria-label="${esc(t('files.sandboxed'))}" data-tip="${esc(t('files.sandboxed'))}">${sym('s-lock')}</span>` : '';
+  const { list, at } = siblings(v.path);
+  const nav = list.length > 1 && at >= 0
+    ? `<span class="fv-nav" role="group">${ub('step', 's-chev', t('files.prev'), 'fv-prev', ` data-dir="-1"${at > 0 ? '' : ' disabled'}`)}<output class="fv-at">${at + 1}/${list.length}</output>${ub('step', 's-chev', t('files.next'), '', ` data-dir="1"${at < list.length - 1 ? '' : ' disabled'}`)}</span>`
+    : '';
+  const ext = iconButton('open-file-app', 's-external', t('files.openApp'), { ghost: true, cls: 'ubtn fv-x', attrs: ` data-path="${p}"` })
+    + iconButton('reveal', 's-folder', revealLabel(), { ghost: true, cls: 'ubtn fv-x', attrs: ` data-path="${p}"` })
+    + copyBtnHtml('file-copy', `file:${v.path}`, t('open.copyPath'), 'btn btn-icon btn-ghost ubtn fv-x', ` data-path="${p}"`)
+    + iconButton('fv-more', 's-more', t('files.more'), { ghost: true, cls: 'ubtn fv-more', attrs: ` data-path="${p}" aria-haspopup="menu"` });
+  return `<header class="fv-hd">${ub('back', 's-back', t('files.back'), 'fv-back')}${title}<span class="gap"></span>${tools}${nav}${ext}</header>`;
+}
+
+function findHtml(v: View) {
+  if (!v.find || !v.doc) return '';
+  return `<div class="findbar fv-find" role="search" aria-label="${esc(t('files.find'))}"><label class="find-q">${sym('s-search')}<input id="fv-q" type="text" spellcheck="false" data-keep="fv-q" aria-label="${esc(t('files.find'))}" value="${esc(v.q)}"></label><span class="cnt" aria-live="polite">${findCount(v.cur, v.count)}</span><i class="vr"></i>${ub('find-step', 's-up', t('find.prev'), '', ' data-dir="-1"')}${ub('find-step', 's-up', t('find.next'), 'flip', ' data-dir="1"')}${ub('find', 's-x', t('find.close'))}</div>`;
+}
+
+function bodyHtml(v: View) {
+  const f = v.file;
+  if (!f) return `<div class="fv-main fv-state">${sym('s-spin')}<span>${esc(t('files.loading'))}</span></div>`;
+  if (f.state !== 'ok') return `<div class="fv-main fv-state">${errLine(esc(t(f.state === 'big' ? 'files.tooBig' : 'files.cantRead')), '', '', false)}</div>`;
+  if (f.kind === 'html') return `<div class="fv-main fv-pagebox"><iframe class="fv-page" sandbox="${PAGE_SANDBOX}" aria-label="${esc(fileName(v.path))}" srcdoc="${esc(pageDoc(f.text))}"></iframe></div>`;
+  const d = v.doc!;
+  const toc = d.toc.length ? `<nav class="fv-toc" aria-label="${esc(t('files.outline'))}">${d.toc.map((h) => `<a tabindex="0" role="link" class="lv${h.lv}" data-action="fv" data-fv="go" data-id="${h.id}">${h.html}</a>`).join('')}</nav>` : '';
+  return `<div class="fv-main${v.toc && toc ? ' toc' : ''}">${toc}<article class="plan-md fv-md">${d.html}</article></div>`;
+}
+
+/** The viewer in place of the Files tab's list. */
+export function viewerHtml(): string {
+  const v = view!;
+  if (v.find) requestAnimationFrame(() => markFind(false));
+  return `<section class="fv" aria-label="${esc(fileName(v.path))}">${headHtml(v)}${findHtml(v)}${bodyHtml(v)}</section>`;
+}
+
+/* ---------- the outline ---------- */
+
+/** The outline's items, for the … menu it is in while the sidebar is too narrow for its column. */
+export const outline = (): OutlineItem[] => view?.doc?.toc ?? [];
+
+/** The outline is a column only in a wide viewer; a narrow one shows it as a menu (app.ts). */
+export const tocAsColumn = () => (document.querySelector<HTMLElement>('#chat-ins .fv')?.clientWidth ?? 0) >= 760;
+
+export function goHeading(id: string) {
+  document.querySelector(`#chat-ins .fv-md [id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'start' });
+}
+
+/* ---------- find in the file ---------- */
+// Marked with the CSS Custom Highlight API, so the text the panel patch keeps (ui/patch.ts) is never changed by hand.
+
+const highlights = () => (globalThis.CSS && 'highlights' in CSS ? CSS.highlights : null);
+
+/** Marks what the search finds in the text; `scroll` brings the current match into view. */
+function markFind(scroll: boolean) {
+  const reg = highlights();
+  const art = document.querySelector<HTMLElement>('#chat-ins .fv-md');
+  if (!reg || !view) return;
+  reg.delete('fv-find');
+  reg.delete('fv-find-cur');
+  const words = view.find ? searchWords(view.q) : [];
+  const ranges: Range[] = [];
+  if (art && words.length) {
+    const walk = document.createTreeWalker(art, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode() as Text | null; n; n = walk.nextNode() as Text | null) {
+      for (const [a, b] of matchRanges(n.data, words)) {
+        const r = new Range();
+        r.setStart(n, a);
+        r.setEnd(n, b);
+        ranges.push(r);
+      }
+    }
+  }
+  view.count = ranges.length;
+  view.cur = ranges.length ? Math.min(Math.max(view.cur, 0), ranges.length - 1) : 0;
+  const cnt = document.querySelector('#chat-ins .fv-find .cnt');
+  if (cnt) cnt.textContent = findCount(view.cur, view.count);
+  if (!ranges.length) return;
+  reg.set('fv-find', new Highlight(...ranges));
+  reg.set('fv-find-cur', new Highlight(ranges[view.cur]));
+  if (scroll) ranges[view.cur].startContainer.parentElement?.scrollIntoView({ block: 'center' });
+}
+
+/** A viewer button: back, outline, find, stepping files or matches, an outline item. */
+export function viewerAct(el: HTMLElement) {
+  if (!view) return;
+  const dir = Number(el.dataset.dir) === -1 ? -1 : 1;
+  switch (el.dataset.fv) {
+    case 'back': closeViewer(); draw(); return;
+    case 'toc': view.toc = !view.toc; draw(); return;
+    case 'go': goHeading(el.dataset.id ?? ''); return;
+    case 'step': { const p = stepPath(dir); if (p) void openViewer(p, draw); return; }
+    case 'find':
+      view.find = !view.find;
+      if (!view.find) { view.q = ''; view.cur = 0; markFind(false); }
+      draw();
+      if (view.find) requestAnimationFrame(() => document.querySelector<HTMLInputElement>('#fv-q')?.focus());
+      return;
+    case 'find-step':
+      if (view.count) { view.cur = (view.cur + dir + view.count) % view.count; markFind(true); }
+      return;
+  }
+}
+
+// Typing in the find field marks as it goes; Enter steps through the matches, Escape closes it.
+document.addEventListener('input', (e) => {
+  if (!view || (e.target as HTMLElement | null)?.id !== 'fv-q') return;
+  view.q = (e.target as HTMLInputElement).value;
+  view.cur = 0;
+  markFind(true);
+});
+document.addEventListener('keydown', (e) => {
+  if (!view || (e.target as HTMLElement | null)?.id !== 'fv-q') return;
+  if (e.key === 'Enter') { e.preventDefault(); if (view.count) { view.cur = (view.cur + (e.shiftKey ? -1 : 1) + view.count) % view.count; markFind(true); } }
+  else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); view.find = false; view.q = ''; markFind(false); draw(); }
+});

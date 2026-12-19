@@ -1,6 +1,6 @@
 // The right sidebar's Files tab (item 8 of T-0215, decision 321): every file the Workers reported (Task.files),
 // newest first, in a group a task, with a search. Each file is a tile with a preview (T-0300, shared/filePreview.ts):
-// it opens its file (an image in the app's viewer); its buttons show it in its folder or copy its path. A file that
+// it opens its file (an image in the app's viewer, a Markdown or HTML report in the sidebar's, ui/fileView.ts); its buttons show it in its folder or copy its path. A file that
 // is gone is dimmed and does not open.
 import { fileEntries, fileName, filterFiles, groupFiles, type FileEntry } from '../../shared/fileList';
 import { KIND_ICON, PreviewStore, fileExt, fileKind, fileMeta, previewHow, thumbName, type Preview } from '../../shared/filePreview';
@@ -8,6 +8,7 @@ import { sizeText } from '../../shared/diffView';
 import { isImagePath, isLocalPath } from '../../shared/shots';
 import { call, esc, nameHtml, paged, S, sym, t, ui, when } from './core';
 import { copyBtnHtml } from './copy';
+import { viewerHtml, viewing } from './fileView';
 import { revealLabel } from './openWith';
 import { placeAttached } from './shotview';
 import { addTipCards } from './tip';
@@ -85,7 +86,7 @@ addTipCards((key) => (key.startsWith('file:') ? cardHtml(key.slice(5)) : ''));
 function tileHtml(f: FileEntry, task: string[]) {
   const gone = missing.has(f.path);
   const img = isImagePath(f.path) && isLocalPath(f.path);
-  // An image opens in the viewer with its task's other images a step away; the rest open in their app.
+  // An image opens in the viewer with its task's other images a step away; a report in the sidebar (app.ts open-file).
   const open = gone ? '' : img ? ` data-action="shot-open" data-key="files:${esc(f.taskId)}"` : ' data-action="open-file"';
   if (img && !gone) placeAttached(task, `files:${f.taskId}`);
   const acts = `<span class="facts">${gone ? `<i class="pill">${t('files.gone')}</i>` : `<button type="button" class="btn btn-icon btn-sm f-act" data-action="reveal" data-path="${esc(f.path)}" data-tip="${esc(revealLabel())}" aria-label="${esc(revealLabel())}">${sym('s-folder')}</button>`}${copyBtnHtml('file-copy', `file:${f.path}`, t('open.copyPath'), 'btn btn-icon btn-sm f-act', ` data-path="${esc(f.path)}"`)}</span>`;
@@ -157,6 +158,8 @@ document.addEventListener('error', (e) => {
 }, true);
 
 export function filesHtml(redraw: () => void) {
+  // A report opened in the viewer (T-0502) shows in place of the list, until its back button.
+  if (viewing()) return viewerHtml();
   const s = S!;
   const all = fileEntries(s.tasks);
   const list = filterFiles(all, ui.filesQ);

@@ -101,7 +101,8 @@ export const ICONS: Record<string, Icon> = {
   's-pdf': { body: '<path d="M6 5a2 2 0 0 1 2-2h6l4.5 4.5V19a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z"/><path d="M14 3v4.5h4.5"/><path d="M9 17.5v-5h1.5a1.5 1.5 0 0 1 0 3H9"/><path d="M15 12.5v5"/>' },
   's-eyeoff': { body: '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>' },  // Lucide eye-off
   's-spin': { body: '<path d="M12 3a9 9 0 1 1-9 9"/>' },
-  's-search': { body: '<circle cx="11" cy="11" r="6.5"/><path d="M15.7 15.7l4.8 4.8"/>' },
+  's-toc': { body: '<path d="M4 6h16"/><path d="M8 12h12"/><path d="M8 18h12"/><path d="M4 12h.01"/><path d="M4 18h.01"/>' },
+  's-search': { body:'<circle cx="11" cy="11" r="6.5"/><path d="M15.7 15.7l4.8 4.8"/>' },
   // One meaning an icon (T-0398, shared/iconRoles.ts): the Board view, Memory, sleep after the work, a page outside the
   // app, a schedule and a drag grip got shapes of their own.
   's-board': { body: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M8 7v7"/><path d="M12 7v4"/><path d="M16 7v9"/>' },  // Lucide square-kanban

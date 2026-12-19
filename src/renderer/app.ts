@@ -64,6 +64,8 @@ import { awayHereToast, awaySeen, closeAwayPop, popOpen as awayPopOpen, renderAw
 import type { AwayChoice } from '../shared/awayMode';
 import { copyValue, folderThere, loadEditors, openFolder, openMenuHtml, revealLabel, rowOpenItems } from './ui/openWith';
 import { recheckFiles } from './ui/files';
+import { openViewer, outline, tocAsColumn, viewerAct } from './ui/fileView';
+import { viewKind } from '../shared/fileView';
 import { bindMarks, loadMarks, openMark, removeMark, toggleMark } from './ui/marks';
 import { besideKey, bindPanes, closePaneOf, keepPanes, openBesideOf, paneKey, panesShown, renderPair, toggleBesideKey } from './ui/split';
 import { bindDiffKeys, foldAll, goTo, setLayout, setSeen, showFocused, startFileComment, toggleFold, watchDiffWidth } from './ui/diffView';
@@ -74,7 +76,7 @@ import { scrollMotion } from './ui/motion';
 import { armSure, endSure, settleSure } from './ui/sure';
 import { bindRove, roveKey } from './ui/rove';
 import { applyPanels, bindSideRail, boardRail, pickUsageEvery, closeDrawer, jumpTo, pingDecisions, hideUsagePop, hideUsageSoon, hoverUsage, renderAccountsOff, renderSidebar, renderUsage, showUsagePop, togglePanel, toggleUsagePin, usageListOpen, usagePop } from './ui/sidebar';
-import { initResize } from './ui/resize';
+import { initResize, widenInsOnce } from './ui/resize';
 import { floatTray, initTraySize } from './ui/tray';
 import { endTop } from '../shared/trayRoom';
 import { initSwipe } from './ui/swipe';
@@ -1023,7 +1025,35 @@ export async function act(el: HTMLElement, e: Event) {
       getSelection()?.removeAllRanges();
       await call('open:external', el.dataset.href); break;
     case 'copy-url': await navigator.clipboard.writeText(el.dataset.href ?? '').then(() => toast(t('sel.copied')), () => toast(t('copy.failed'), true)); break;
-    case 'open-file': e.preventDefault(); await call('open:path', el.dataset.path); break;
+    // A Markdown or HTML report opens in the right sidebar's viewer (T-0502); the rest, and any file off the chat, in its app.
+    case 'open-file': e.preventDefault();
+      if (ui.view === 'chat' && viewKind(el.dataset.path ?? '')) { openInViewer(el.dataset.path!.trim()); break; }
+      await call('open:path', el.dataset.path); break;
+    case 'open-file-app': e.preventDefault(); await call('open:path', el.dataset.path); break;
+    // The viewer's buttons; the outline is a menu while the viewer is too narrow for its column.
+    case 'fv':
+      if (el.dataset.fv === 'toc' && !tocAsColumn()) {
+        const menu = $('#ctxmenu');
+        if (!menu.hidden && menu.dataset.for === 'fv-toc') { menu.hidden = true; break; }
+        menu.dataset.for = 'fv-toc';
+        menu.innerHTML = outline().map((h) => mrow({ label: h.html.replace(/<[^>]*>/g, ''), action: 'fv', attrs: ` data-fv="go" data-id="${esc(h.id)}"`, close: true })).join('');
+        const r = el.getBoundingClientRect();
+        openCtxMenu((w) => r.right - w, r.bottom + POP_GAP, el);
+        break;
+      }
+      viewerAct(el); break;
+    case 'fv-more': {
+      const menu = $('#ctxmenu');
+      if (!menu.hidden && menu.dataset.for === 'fv-more') { menu.hidden = true; break; }
+      const p = esc(el.dataset.path ?? '');
+      menu.dataset.for = 'fv-more';
+      menu.innerHTML = mrow({ label: t('files.openApp'), icon: 's-external', action: 'open-file-app', attrs: ` data-path="${p}"`, close: true })
+        + mrow({ label: revealLabel(), icon: 's-folder', action: 'reveal', attrs: ` data-path="${p}"`, close: true })
+        + mrow({ label: t('open.copyPath'), icon: 's-copy', action: 'copy-url', attrs: ` data-href="${p}"`, close: true });
+      const r = el.getBoundingClientRect();
+      openCtxMenu((w) => r.right - w, r.bottom + POP_GAP, el);
+      break;
+    }
     case 'reveal': e.preventDefault(); await call('reveal:path', el.dataset.path); break;
     case 'att-reveal': e.preventDefault(); await call('attach:reveal', el.dataset.path); break;
     case 'unattach': {
@@ -1307,13 +1337,22 @@ function openResultMenu(id: string, x: MenuAt, y: MenuAt, back = document.active
   menu.innerHTML = rerunMenuHtml(id);
   openCtxMenu(x, y, back);
 }
+/** A report file in the right sidebar's viewer (T-0502): its Files tab, opened, and wide enough to read the first time. */
+function openInViewer(p: string) {
+  const other = ui.insTab !== 'files';
+  ui.insTab = 'files';
+  widenInsOnce();
+  if (ui.insMin) togglePanel('ins');
+  void openViewer(p, renderChatInspector);
+  if (other) swapIn($('#chat-ins'));
+}
 /** A Files tab row's menu: open, show in its folder, copy its path, and go to the task's result. */
 function openFileMenu(row: HTMLElement, x: MenuAt, y: MenuAt) {
   const menu = $('#ctxmenu');
   const p = esc(row.dataset.path ?? ''), gone = row.classList.contains('gone');
   const item = (action: string, icon: string, label: string, attrs = '') => mrow({ label, icon, action, attrs, close: true });
   menu.dataset.for = 'file';
-  menu.innerHTML = (gone ? '' : item('open-file', 's-external', t('files.open'), ` data-path="${p}"`) + item('reveal', 's-folder', revealLabel(), ` data-path="${p}"`))
+  menu.innerHTML = (gone ? '' : item('open-file-app', 's-external', t('files.open'), ` data-path="${p}"`) + item('reveal', 's-folder', revealLabel(), ` data-path="${p}"`))
     + item('copy-url', 's-copy', t('open.copyPath'), ` data-href="${p}"`)
     + item('file-result', 's-chat', t('files.toResult'), ` data-id="${esc(row.dataset.task ?? '')}" data-worker="${esc(row.dataset.worker ?? '')}"`);
   openCtxMenu(x, y, undefined, row);
