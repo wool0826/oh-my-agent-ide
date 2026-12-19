@@ -377,18 +377,22 @@ export class AgentSession {
    * Compact before what is sent next, when the idle session's context is at or above `at`. What is sent meanwhile
    * goes out once the compaction has ended, whether it worked or not. Returns whether it compacts.
    * `known`: the context size the owner saw last, for a session reopened since (it reads none before its first turn).
+   * `why`: for the log, 'before the next task' or 'while idle' (T-0521).
    */
-  compactFirst(at: number, known = 0) {
+  compactFirst(at: number, known = 0, why = 'before the next task') {
     if (!this.contextTokens) this.contextTokens = known;
     if (this.closed || this.busy || this.heldForCompact || !this.sessionId || !shouldCompact(this.contextTokens, this.compactFloor, at)) return false;
     if (!this.q) this.start();
-    log.info(`[${this.cfg.label}] context ${this.contextTokens} >= ${at}, compacting before the next task`);
+    log.info(`[${this.cfg.label}] context ${this.contextTokens} >= ${at}, compacting ${why}`);
     this.heldForCompact = [];
+    this.idleOnly = why === 'while idle';
     this.requestCompact();
     return true;
   }
 
   private heldForCompact: string[] | null = null;
+  /** The compaction compactFirst asked for is an idle Worker's (T-0521): a limit there gives it up, never moves it. */
+  private idleOnly = false;
 
   /** The compaction under way was asked for by compactFirst, before a new task: the next message is that task's. */
   get compactingForTask() { return this.heldForCompact !== null; }
@@ -397,6 +401,7 @@ export class AgentSession {
   private takeHeld() {
     const h = this.heldForCompact ?? [];
     this.heldForCompact = null;
+    this.idleOnly = false;
     return h;
   }
 
@@ -802,8 +807,11 @@ export class AgentSession {
       const old = this.cfg.accountId;
       const pinned = !!this.cfg.pin?.();
       // Another account with room for this model; else, when only the model's own limit holds it, another model.
-      let next = pinned ? null : accounts.pick(old, this.provider, this.cfg.model);
-      if (!next && !pinned) {
+      // An idle Worker's compaction with nothing waiting for it is given up: on another account it would read its whole
+      // context without the cache, for a task that may never come (T-0521).
+      const giveUp = this.idleOnly && !this.heldForCompact?.length;
+      let next = pinned || giveUp ? null : accounts.pick(old, this.provider, this.cfg.model);
+      if (!next && !pinned && !giveUp) {
         this.followModel();
         if (this.cfg.model !== this.wanted) next = accounts.pick(undefined, this.provider, this.cfg.model);
       }

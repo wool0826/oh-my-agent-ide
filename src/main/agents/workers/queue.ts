@@ -11,6 +11,8 @@ import { needsPlan, taskStarted } from '../workerPrompt';
 import { RESUME_MSG, stallMsg } from '../workerText';
 import type { WorkerManager, WorkerSession } from '../workers';
 import { WORKER_TASK_COMPACT } from '../../../shared/context';
+import { idleCompactSkip } from '../../../shared/idleCompact';
+import { nearLimit } from '../../../shared/usageForecast';
 import { providerOf } from '../../../shared/models';
 import { isLocalRepo } from '../../../shared/localRepo';
 import { branchPrOwned } from '../../../shared/prOwner';
@@ -465,6 +467,26 @@ export function sweepStalled(m: WorkerManager, now = Date.now()) {
     store.event(t('log.stalled', { min }), { k: 'stalled', task: task.id, worker: w.id, title: task.title, n: min }, { ref: task.id });
     store.pushUpdate(`${w.id} (${task.id} "${task.title}") looks stalled: its task is open, but its session has been idle for ${min} min with ${s?.shells ? `only ${s.shells} background command(s) left running (a server or a hung run?)` : 'nothing running'}${m.stallNudged.has(task.id) ? ', even after a reminder to go on' : ''}. send_to_worker to tell it how to go on, or stop it.`, true);
     store.changed();
+  }
+}
+
+/**
+ * Idle Workers with a large context are compacted in the background while their prompt cache is still warm (T-0521,
+ * shared/idleCompact.ts), so their next task starts at once from a small context. A message sent meanwhile (a
+ * follow-up, a new task) waits for the compaction, as one sent during the compaction before a task does.
+ */
+const idleTried = new Map<string, { task: string | null; tokens: number }>();
+
+export function compactIdle(m: WorkerManager, now = Date.now()) {
+  const warnAt = loadSettings().usageWarnAt;
+  for (const w of store.data.workers) {
+    const s = m.sessions.get(w.id);
+    if (!s || !('compactFirst' in s)) continue;
+    const a = accounts.get(w.accountId);
+    const live = !('closed' in s && s.closed);
+    const ctx = { live, accountFree: accounts.isFree(w.accountId, w.model), nearLimit: !!a && nearLimit(a, warnAt, now), tried: idleTried.get(w.id) };
+    if (idleCompactSkip(w, store.data.tasks, ctx, now)) continue;
+    if (s.compactFirst(WORKER_TASK_COMPACT, w.contextTokens, 'while idle')) idleTried.set(w.id, { task: w.taskIds.at(-1) ?? null, tokens: w.contextTokens });
   }
 }
 

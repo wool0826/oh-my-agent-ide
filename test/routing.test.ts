@@ -144,6 +144,20 @@ test('routing: with nothing related, more history in the repository and less con
   assert.equal(pickWorker([worker('W-01', { contextTokens: 60_000 }), ws[1]], more, nt({ title: 'Unrelated thing' }), MODEL, NOW)?.worker.id, 'W-01');
 });
 
+test('routing: for unrelated work, a Worker that would be compacted first comes after every lighter one (T-0521)', () => {
+  // W-01 knows the repository better and was active more recently, but 200K must be compacted before the task.
+  const heavy = worker('W-01', { contextTokens: 200_000, lastActiveAt: hoursAgo(1) });
+  const light = worker('W-02', { contextTokens: 90_000, lastActiveAt: hoursAgo(50) });
+  const tasks = [task('T-1', { workerId: 'W-01' }), task('T-2', { workerId: 'W-01' }), task('T-3', { workerId: 'W-01' }), task('T-4', { workerId: 'W-01' }), otherWork('W-02')];
+  const ranked = rankWorkers([heavy, light], tasks, nt({ title: 'Unrelated thing' }), MODEL, NOW);
+  assert.deepEqual(ranked.map((c) => [c.worker.id, c.heavy]), [['W-02', false], ['W-01', true]]);
+  // Alone, the heavy one still takes it: no new Worker only for its size.
+  assert.equal(pickWorker([heavy], tasks, nt({ title: 'Unrelated thing' }), MODEL, NOW)?.worker.id, 'W-01');
+  // Related work is not held back by size: W-01 shares words with the task and wins.
+  const related = [relatedWork('W-01'), otherWork('W-02')];
+  assert.deepEqual(rankWorkers([heavy, light], related, nt(), MODEL, NOW).map((c) => [c.worker.id, c.heavy]), [['W-01', false], ['W-02', false]]);
+});
+
 test('routing: a non-code task with a repository goes to a Worker that worked there', () => {
   const ws = [worker('W-01', { repo: null }), worker('W-02', { repo: null })];
   const tasks = [task('T-1', { workerId: 'W-01', kind: 'other', repo: 'demo' }), task('T-2', { workerId: 'W-02', kind: 'other', repo: 'docs' })];
