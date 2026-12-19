@@ -515,15 +515,18 @@ export function moveInQueue(id: string, move: QueueMove): boolean {
  * The user's go for held tasks (T-0400), the named ones or all: each joins the line for a slot at the back, as a task
  * queued now, or, with after_task_id still unmerged, waits for that merge as any blocked task. Returns the released ones.
  */
-export function startHeld(m: WorkerManager, ids: string[] | 'all', by: 'user' | 'dispatcher'): Task[] {
+export function startHeld(m: WorkerManager, ids: string[] | 'all', by: 'user' | 'dispatcher' | 'schedule'): Task[] {
   const go = heldToStart(store.data.tasks, ids);
   if (!go.length) return go;
   for (const task of go) {
     task.held = false;
+    // Started by hand before its time, or by its time (T-0484): the start time is spent either way.
+    task.startAt = null;
     task.updatedAt = nowIso();
     if (task.status === 'queued') task.queueReason = 'slot';
   }
   store.changed();
+  if (by === 'schedule') store.pushUpdate(`Scheduled task(s) reached their start time and were released: ${go.map((x) => `${x.id} "${x.title}"${x.status === 'blocked' ? ` (still waits for ${x.afterTaskId})` : ''}`).join('; ')}.`);
   if (by === 'user') store.pushUpdate(`The user started held task(s): ${go.map((x) => `${x.id} "${x.title}"${x.status === 'blocked' ? ` (still waits for ${x.afterTaskId})` : ''}`).join('; ')}.`);
   // Blocked ones whose dependency already ended start or are cancelled now; the rest take free slots in queue order.
   settleAllBlocked(m);

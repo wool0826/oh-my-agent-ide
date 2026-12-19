@@ -628,7 +628,7 @@ export const worker = (id: string | null | undefined) => (id ? S?.workers.find((
 export const taskStatus = (st: string) => t(`task.${st}` as Key);
 
 /** What a queued task waits for: a free Worker slot ("Waiting for a slot 3/3") or a usage limit. */
-export const queuedLabel = (x: Task) => (x.held ? t('st.held') : waitsForSlot(x) ? t('st.slotWait', { n: slotsUsed(S!.tasks), max: S!.settings.maxWorkers }) : t('st.limitWait'));
+export const queuedLabel = (x: Task) => (x.held ? (x.startAt ? t('st.sched', { time: hhmm(x.startAt) }) : t('st.held')) : waitsForSlot(x) ? t('st.slotWait', { n: slotsUsed(S!.tasks), max: S!.settings.maxWorkers }) : t('st.limitWait'));
 /**
  * The task is open because its Worker needs the Dispatcher, not the user (decision 87): the turn ended, so the Worker
  * is idle, and the task keeps its slot.
