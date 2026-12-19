@@ -63,7 +63,7 @@ flow('with main as the source, Update builds it and the install waits until the 
   await app.until("return (await window.ide.call('e2e:updateApplied')) === '1.0.999'", 'the update installed once the Worker was done');
 });
 
-flow('a main build that fails leaves the version as it is, with its log and Update to try again', { settings: { updateCheck: true, updateSource: 'main' }, env: { OMA_FAKE_MAIN: '3:fail' } }, async (app) => {
+flow('a main build that fails leaves the version as it is, with its log and Update to try again', { settings: { updateCheck: true, updateSource: 'main', updateSourcePicked: true }, env: { OMA_FAKE_MAIN: '3:fail' } }, async (app) => {
   await openUpdates(app);
   await app.until("document.getElementById('upd-st')?.innerText === 'main · 3 commits'", 'how far main is ahead');
   await app.click('#upd-build');

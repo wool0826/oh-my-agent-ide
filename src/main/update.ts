@@ -14,11 +14,14 @@ import { loadSettings } from './settings';
 import { log } from './log';
 import { fakeMode } from './fake';
 import { buildMain, serveBuild, stopBuild } from './selfBuild';
+import { store } from './store';
+import { isAppRepo } from '../shared/buildStatus';
 import {
-  MAIN_API, RELEASE_API, RELEASE_REPO, cleanSource, compareApi, feedOverride, installedCommit, mainFrom, mayApply, releaseUrl, updateFrom,
+  MAIN_API, RELEASE_API, RELEASE_REPO, compareApi, sourceOf, feedOverride, installedCommit, mainFrom, mayApply, releaseUrl, updateFrom,
   type ApplyBlockers, type UpdateInfo, type UpdateState, type UpdateView,
 } from '../shared/update';
 import { BUILD_STEPS } from '../shared/selfBuild';
+import type { SelfUpdate } from '../shared/updateApp';
 
 interface Hooks {
   /** Something the window shows changed. */
@@ -58,7 +61,11 @@ const fakeMain = () => {
 
 /** This build can build main and install it: an installed Windows build (or fake mode's test of it). */
 const canBuild = () => !!fakeMain() || (!fakeMode() && app.isPackaged && process.platform === 'win32');
-const source = () => cleanSource(loadSettings().updateSource);
+/** The app's own repository is registered here (with a remote): its developer's app, which follows main by default. */
+const ownRepo = () => store.data.repos.some((r) => !r.local && isAppRepo(r.url));
+const source = () => sourceOf(loadSettings(), ownRepo());
+/** Where updates come from now: the user's pick, or the default (shared/update.ts sourceOf, T-0519). */
+export const sourceInUse = source;
 const fromMain = () => canBuild() && source() === 'main';
 
 /** Downloads and installs in the app: an installed Windows build, or any packaged build pointed at a local test feed. */
@@ -262,6 +269,29 @@ export function followSource() {
   if (state === 'building' || state === 'downloading' || state === 'ready') return;
   set({ state: 'idle', version: null, url: null, commits: null, step: 0 });
   void checkUpdate();
+}
+
+/** The update as update_app reads it (T-0519, shared/updateApp.ts). */
+export const selfUpdate = (): SelfUpdate => ({ canBuild: canBuild(), source: source(), state, commits, version });
+
+/** update_app asks: with nothing known yet (before the first check, or after a source change), look now. */
+export async function refreshSelfUpdate() {
+  if (fromMain() && (state === 'idle' || state === 'checking')) await checkUpdate();
+}
+
+/**
+ * The user approved update_app's card: main is built (or the build already ready is taken) and installs, restarting
+ * through the usual quit, as soon as nothing is working (installIfArmed). False when there is nothing to update to.
+ */
+export function startSelfUpdate(): boolean {
+  if (!fromMain()) return false;
+  if (state === 'ready' || state === 'building' || state === 'downloading') {
+    armed = true;
+    hooks.changed();
+    installIfArmed();
+    return true;
+  }
+  return buildUpdate();
 }
 
 /** The app is quitting: a main build running now stops (the next Update starts it again). */

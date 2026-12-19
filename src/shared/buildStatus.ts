@@ -115,13 +115,16 @@ export function rebuildVerdict(s: BuildStatus): string {
 
 const MAX_LINES = 40;
 
-export function buildStatusText(s: BuildStatus, time: (iso: string) => string): string {
+/** `how`: how this app is updated (shared/updateApp.ts updateHow), said unless the build is current. */
+export function buildStatusText(s: BuildStatus, time: (iso: string) => string, how?: string): string {
   const b = s.build;
   const out = [b.commit
     ? `Built from ${b.commit.slice(0, 8)}${b.subject ? ` "${b.subject}"` : ''}${b.builtAt ? `, built ${time(b.builtAt)}` : ''}${b.dirty ? ' (with uncommitted changes)' : ''}.`
     : `Built ${b.builtAt ? time(b.builtAt) : 'at an unknown time'}; commit unknown.`];
   if (s.head) out.push(`origin/main: ${s.head.sha.slice(0, 8)}${s.head.subject ? ` "${s.head.subject}"` : ''}${s.head.at ? `, ${time(s.head.at)}` : ''} (${s.source}).`);
-  out.push(`Rebuild: ${rebuildVerdict(s)}`);
+  const verdict = rebuildVerdict(s);
+  out.push(`Rebuild: ${verdict}`);
+  if (how && !verdict.startsWith('No')) out.push(`To update: ${how}`);
   if (s.between.length) {
     out.push('Merged since:');
     for (const c of s.between.slice(0, MAX_LINES)) {

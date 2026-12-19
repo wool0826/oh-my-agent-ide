@@ -959,6 +959,37 @@ test('run_script only posts a user-only card showing the saved command; any othe
   await callTool('withdraw_decision', { decision_id: card.id, reason: 'test' });
 });
 
+test('update_app posts a user-only card where the app builds main, and only its yes starts the build (T-0519)', async () => {
+  const { answerUpdateCard } = await import('../src/main/updateApp');
+  const { selfUpdate, sourceInUse } = await import('../src/main/update');
+  // A run from a checkout cannot build itself.
+  assert.match((await callTool('update_app', {})).text, /cannot build itself/);
+  // The app's own repository is registered and nothing was picked: main is the source, with no setting written.
+  if (!store.repo('oma')) store.data.repos.push({ name: 'oma', url: 'https://github.com/wool0826/oh-my-agent-ide.git', path: tmp, description: '', defaultBranch: 'main', addedAt: '' } as never);
+  assert.equal(sourceInUse(), 'main');
+  const env = { agent: process.env.OMA_FAKE_AGENT, main: process.env.OMA_FAKE_MAIN };
+  process.env.OMA_FAKE_AGENT = '1';
+  process.env.OMA_FAKE_MAIN = '4';
+  try {
+    const r = await callTool('update_app', { why: 'deadline fix' });
+    assert.equal(r.error, false);
+    const card = store.data.decisions.find((x) => x.status === 'pending' && x.appUpdate)!;
+    assert.deepEqual([card.userOnly, card.title, card.options.map((o) => o.label)], [true, 'Update the app to main (4 commits)?', ['Update', 'Not now']]);
+    assert.match((await callTool('update_app', {})).text, new RegExp(`already asks to update the app \\(${card.id}\\)`));
+    assert.match((await callTool('close_decision', { decision_id: card.id, answer: 'Update' })).text, /only the user's own press/);
+    assert.match((await callTool('update_decision', { decision_id: card.id, question: 'x' })).text, /call update_app again/);
+    assert.equal(answerUpdateCard(card, 'Not now'), 'Not now');
+    assert.equal(selfUpdate().state, 'behind');
+    assert.match(answerUpdateCard(card, 'Update'), /^Update \(the app builds main now/);
+    assert.equal(selfUpdate().state, 'building');
+    await callTool('withdraw_decision', { decision_id: card.id, reason: 'test' });
+  } finally {
+    process.env.OMA_FAKE_AGENT = env.agent ?? '';
+    process.env.OMA_FAKE_MAIN = env.main ?? '';
+    store.data.repos = store.data.repos.filter((x) => x.name !== 'oma');
+  }
+});
+
 test('withdraw_decision takes the card out of the inbox so no answer is taken; update_decision changes it in place (T-0486)', async () => {
   const { answer } = await import('../src/main/decisions');
   const card = dispatcher.postDecision({ question: 'Ship it?', options: ['Yes', 'No'] });

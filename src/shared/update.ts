@@ -120,6 +120,26 @@ export type UpdateSource = 'release' | 'main';
 
 export const cleanSource = (v: unknown): UpdateSource => (v === 'main' ? 'main' : 'release');
 
+/**
+ * The source in use (T-0519): the one the user picked in Settings, else main where the app's own repository is
+ * registered (its developer, who merges there), else releases. A settings.json from before T-0519 holds the old
+ * default 'release' with no pick, so it follows this rule too.
+ */
+export function sourceOf(s: { updateSource?: unknown; updateSourcePicked?: unknown }, ownRepo: boolean): UpdateSource {
+  if (s.updateSourcePicked === true) return cleanSource(s.updateSource);
+  return ownRepo ? 'main' : 'release';
+}
+
+/**
+ * The source a settings save picks, or null: the window sends the source it shows with every save, so only one that
+ * differs from the source in use is the user's choice.
+ */
+export function sourcePick(sent: unknown, inUse: UpdateSource): UpdateSource | null {
+  if (sent === undefined) return null;
+  const v = cleanSource(sent);
+  return v === inUse ? null : v;
+}
+
 /** The repository a main build is cloned from. */
 export const REPO_GIT = `https://github.com/${RELEASE_REPO}.git`;
 /** Main's newest commit, for a build whose commit is not known. */

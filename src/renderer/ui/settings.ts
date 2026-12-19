@@ -912,7 +912,7 @@ export function readSettingsForm() {
     shellRelay: cleanRelayWhen(v('set-shrelay')),
     updateCheck: ($('#set-upd') as HTMLInputElement).checked,
     // Shown only where this build can build main; elsewhere it stays as saved.
-    updateSource: document.getElementById('set-usrc') ? cleanSource(v('set-usrc')) : S!.settings.updateSource,
+    ...(document.getElementById('set-usrc') ? { updateSource: cleanSource(v('set-usrc')) } : {}),
     // An unreadable shortcut keeps the one in use; the field shows it is not taken.
     quickKey: normalizeQuickKey(($('#set-qkey') as HTMLInputElement).value) ?? S!.settings.quickKey,
     jiraUrl: v('set-jurl'),

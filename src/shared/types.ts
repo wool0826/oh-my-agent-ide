@@ -5,6 +5,7 @@ import type { UsageClock } from './usage';
 import type { PaceSamples } from './usagePace';
 import type { TryView } from './tryBranch';
 import type { UpdateSource, UpdateView } from './update';
+import type { UpdateAsk } from './updateApp';
 import type { VoiceBy, VoiceLang, VoiceMode } from './voice';
 import type { CustomTheme } from './customThemes';
 import type { ChatEv } from './chatEvents';
@@ -445,6 +446,8 @@ export interface Decision {
   refs?: DecisionRef[] | null;
   /** dispatcher: the saved script run_script asks to run (T-0486); it runs on the run answer only, as shown here. */
   script?: Pick<ShellScript, 'id' | 'name' | 'repo' | 'cmd'> | null;
+  /** dispatcher: update_app asks to update the app to main (T-0519); it starts on the user's own yes only. */
+  appUpdate?: UpdateAsk | null;
   /** dispatcher: the questions of a card that asks several, answered one at a time (T-0500); `options` is then empty. */
   parts?: DecisionPart[];
   /** parts: the step the card shows, 0…parts.length - 1 a question, parts.length the summary before sending. */
@@ -803,6 +806,8 @@ export interface SettingsView {
   updateCheck: boolean;
   /** Where updates come from: releases, or main built on this computer (T-0491; installed Windows builds). */
   updateSource: UpdateSource;
+  /** The user picked updateSource in Settings (T-0519); until then the source follows shared/update.ts sourceOf. */
+  updateSourcePicked?: boolean;
   /** System-wide shortcut for the quick message box, in Electron's spelling; empty = off. */
   quickKey: string;
   /** Voice input: the mic by the send button and its key (Ctrl/Cmd+Shift+M), and how a press of them works. */
