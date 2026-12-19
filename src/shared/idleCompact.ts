@@ -1,7 +1,7 @@
 // When an idle Worker with a large context is compacted in the background (T-0521), so its next task starts at once
 // from a small context instead of waiting for a compaction first. Shared so the rule can be tested without the app.
 
-import { WORKER_TASK_COMPACT } from './context';
+import { COMPACT_MIN_GROWTH, WORKER_TASK_COMPACT } from './context';
 import { compactsBeforeTask, reuseBlock } from './routing';
 
 /**
@@ -23,6 +23,11 @@ export interface IdleCompactCtx {
   accountFree: boolean;
   /** Its account is past the usage warning threshold (Settings), so the compaction is left to when work comes. */
   nearLimit: boolean;
+  /**
+   * The last idle compaction asked for this Worker: its latest task then and its context. A compaction that failed
+   * leaves the context as it was, so it is not asked again until a new task or COMPACT_MIN_GROWTH more of context.
+   */
+  tried?: { task: string | null; tokens: number } | null;
 }
 
 type W = Parameters<typeof reuseBlock>[0];
@@ -45,5 +50,7 @@ export function idleCompactSkip(w: W, tasks: readonly T[], ctx: IdleCompactCtx, 
   if (!ctx.live) return 'no open session';
   if (!ctx.accountFree) return 'account held';
   if (ctx.nearLimit) return 'near the usage limit';
+  const t = ctx.tried;
+  if (t && t.task === (w.taskIds.at(-1) ?? null) && Math.abs(w.contextTokens - t.tokens) < COMPACT_MIN_GROWTH) return 'tried already';
   return null;
 }

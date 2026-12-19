@@ -57,3 +57,10 @@ test('idleCompact: no open session, an account held by a limit or past the usage
   assert.equal(idleCompactSkip(worker(), [done], { ...OK, accountFree: false }, NOW), 'account held');
   assert.equal(idleCompactSkip(worker(), [done], { ...OK, nearLimit: true }, NOW), 'near the usage limit');
 });
+
+test('idleCompact: one that failed is not asked again until a new task or 20K more context', () => {
+  const tried = { task: 'T-1', tokens: 190_000 };
+  assert.equal(idleCompactSkip(worker(), [done], { ...OK, tried }, NOW), 'tried already', 'a failed compaction left 190K');
+  assert.equal(idleCompactSkip(worker({ contextTokens: 210_000 }), [done], { ...OK, tried }, NOW), null, 'a follow-up added 20K');
+  assert.equal(idleCompactSkip(worker({ taskIds: ['T-1', 'T-2'] }), [done], { ...OK, tried }, NOW), null, 'a new task since');
+});

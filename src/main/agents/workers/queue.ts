@@ -475,15 +475,18 @@ export function sweepStalled(m: WorkerManager, now = Date.now()) {
  * shared/idleCompact.ts), so their next task starts at once from a small context. A message sent meanwhile (a
  * follow-up, a new task) waits for the compaction, as one sent during the compaction before a task does.
  */
+const idleTried = new Map<string, { task: string | null; tokens: number }>();
+
 export function compactIdle(m: WorkerManager, now = Date.now()) {
   const warnAt = loadSettings().usageWarnAt;
   for (const w of store.data.workers) {
     const s = m.sessions.get(w.id);
     if (!s || !('compactFirst' in s)) continue;
     const a = accounts.get(w.accountId);
-    const ctx = { live: true, accountFree: accounts.isFree(w.accountId, w.model), nearLimit: !!a && nearLimit(a, warnAt, now) };
+    const live = !('closed' in s && s.closed);
+    const ctx = { live, accountFree: accounts.isFree(w.accountId, w.model), nearLimit: !!a && nearLimit(a, warnAt, now), tried: idleTried.get(w.id) };
     if (idleCompactSkip(w, store.data.tasks, ctx, now)) continue;
-    s.compactFirst(WORKER_TASK_COMPACT, w.contextTokens, 'while idle');
+    if (s.compactFirst(WORKER_TASK_COMPACT, w.contextTokens, 'while idle')) idleTried.set(w.id, { task: w.taskIds.at(-1) ?? null, tokens: w.contextTokens });
   }
 }
 
