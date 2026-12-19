@@ -948,7 +948,7 @@ export function boardTools(d: Dispatcher) {
         // A mock-up's card (T-0520): the mock-up task and the pick, as with any other answer.
         const card = store.data.decisions.find((x) => x.id === a.decision_id);
         const mockup = card ? mockupNote(card, card.answer, store.data.tasks) : '';
-        return ok(`Closed with the user\'s answer. Follow up on it in this turn.${mockup ? ` ${mockup}` : ''}`);
+        return ok(`Closed with the user's answer. Follow up on it in this turn.${mockup ? ` ${mockup}` : ''}`);
       }),
       tool('withdraw_decision', 'Take back one of your open decision cards that no longer needs an answer: the work was done another way, the question became moot. It leaves the inbox and its phone message says withdrawn, so no answer to it can be sent any more. To fix a card instead, use update_decision.', {
         decision_id: z.string(),
