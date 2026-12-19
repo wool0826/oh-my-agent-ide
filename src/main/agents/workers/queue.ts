@@ -613,6 +613,8 @@ export function resumeAfterRestart(m: WorkerManager) {
       w.statusText = '';
       if (what === 'idle') idle.push(w.id);
       else if (what === 'interrupt') interrupted.push({ w, task: task! });
+      // Its turn had ended and the task waits for the Dispatcher's answer, as below.
+      else if (w.request && task!.status === 'waiting') continue;
       else {
         task!.crashes = (task!.crashes ?? 0) + 1;
         resume.push({ w, task: task! });

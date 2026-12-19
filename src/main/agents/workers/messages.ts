@@ -13,6 +13,7 @@ import { STEPS_TASK_LINE, followUpStepsLine } from '../stepsReminder';
 import { needsPlan, taskStarted } from '../workerPrompt';
 import { LIMIT_RESET_MSG, QUESTION_TAG, RESUME_MSG, SLOT_FREE_MSG, planFormatRule, planSummaryRule } from '../workerText';
 import { resumeText } from './carry';
+import { recoverOne } from './recover';
 import type { FeedbackKind, WorkerManager, WorkerSession } from '../workers';
 import { lastTask } from '../../../shared/currentTask';
 import { directAfter } from '../../../shared/directTurn';
@@ -75,6 +76,8 @@ export function taskMessage(m: WorkerManager, w: Worker, task: Task) {
  * a question from the Dispatcher is no follow-up and reopens nothing.
  */
 export function deliver(m: WorkerManager, w: Worker, s: WorkerSession, msgs: string[], task = m.currentTask(w)) {
+  // Its session was ended from outside and not opened again yet: it goes on first, and this message follows (T-0496).
+  if (m.crashed.has(w.id)) recoverOne(m, w);
   const out = [...(m.held.get(w.id) ?? []), ...msgs];
   // Held messages that reopen the last task start work, as post() says: past the Worker limit they wait for a slot.
   if (!task && out.some((msg) => !isNote(msg)) && !hasSlot(m, w)) {

@@ -346,6 +346,7 @@ test('T-0496: a session ended from outside mid-run keeps its task and resumes on
   assert.deepEqual([w.status, x.status, x.crashes], ['running', 'running', 1]);
   assert.equal(store.data.chat.filter((c) => c.kind === 'error').length, 0);
   workers.recoverCrashed();
+  assert.equal(w.sessionId, 'sa');
   assert.match(sent.get(w.id)![0], /^The app restarted .*so nothing is done twice/);
   assert.match(store.data.pendingUpdates.at(-1)!, new RegExp(`${w.id} continues ${x.id}`));
   s.busy = false;
@@ -354,15 +355,37 @@ test('T-0496: a session ended from outside mid-run keeps its task and resumes on
   assert.equal(sent.get(w.id)!.length, 1);
 });
 
-test('T-0496: a session ended from outside while compacting before its task gives the new process that task message, not a resume', () => {
+test('T-0496: a session ended from outside while compacting before its task starts that task again, with what else was held', async () => {
   const w = addWorker({ status: 'running', sessionId: 'sa', compactingSince: now });
+  const x = addTask(w, { status: 'running' });
+  const s = workers.ensureSession(w)!;
+  s.busy = false;
+  s.ev.onStatus!('error', OUT, [`[Task ${x.id}] Task
+
+Do it.`, '[User message] And the README.']);
+  assert.deepEqual([w.compactingSince, x.startedAt], [null, null]);
+  workers.recoverCrashed();
+  await tick();
+  const got = sent.get(w.id)!;
+  assert.equal(got.length, 2);
+  assert.ok(got[0].includes(`[Task ${x.id}] `), got[0]);
+  assert.equal(got[1], '[User message] And the README.');
+  assert.notEqual(x.startedAt, null);
+});
+
+test('T-0496: a message sent before the timer opens the ended session first; the timer then does nothing more', async () => {
+  const w = addWorker({ status: 'running', sessionId: 'sa' });
   addTask(w, { status: 'running' });
   const s = workers.ensureSession(w)!;
   s.busy = false;
-  s.ev.onStatus!('error', OUT, ['[Task T-x] Do it.']);
-  assert.equal(w.compactingSince, null);
+  s.ev.onStatus!('error', OUT);
+  await workers.send(w.id, 'user', 'Also fix the README.');
+  const got = sent.get(w.id)!;
+  assert.match(got[0], /^The app restarted/);
+  assert.match(got.at(-1)!, /Also fix the README/);
+  const n = got.length;
   workers.recoverCrashed();
-  assert.deepEqual(sent.get(w.id), ['[Task T-x] Do it.']);
+  assert.equal(sent.get(w.id)!.length, n);
 });
 
 test('T-0496: at start, Workers left in error by an ended session are repaired, one mid-merge resumes, a real error still fails, and the Dispatcher hears it once', () => {
