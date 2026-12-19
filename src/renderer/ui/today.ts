@@ -1,8 +1,10 @@
-// The Today view (T-0444, option B of T-0443): a day's work as a digest in the main area. A day picker in the head;
-// the tasks in progress first, then one section a topic with its summary, whose task ids and PR numbers are links;
-// the day's counts and the refresh at the foot. What a topic is and when its summary is stale is in shared/today.ts;
-// main/today.ts writes the summaries.
-import { dayDate, dayDigest, dayKey, dayStep, digestDays, fallbackNote, noteFor, noteParts, staleTopics, stepDay, topicSig, worthNote, type DayNotes, type Digest, type Topic } from '../../shared/today';
+// The Today view (T-0444; option A of T-0508 since T-0514): a day's work in the main area. A day picker in the head;
+// the counts by repository (each a filter) and the grouping (topic or area) at the top; then cards that fill the
+// width, one a topic (or an area), each with its summary cut to two lines and a row a task: its state, what it
+// changes, where (area, files), its task chip and PR or commit. The tasks in progress sit in a column on the right
+// when the view is wide, above the cards otherwise. What a topic is and when its summary is stale is in
+// shared/today.ts; main/today.ts writes the summaries and each task's change.
+import { COUNTED, areaOf, countRows, dayDate, dayDigest, dayGroups, dayKey, dayRepos, dayStep, digestDays, mainFiles, noteFor, noteParts, rowState, rowsOf, staleTopics, stepDay, topicSig, whatOf, worthNote, type Counts, type DayNotes, type Digest, type Group, type RowState, type Topic } from '../../shared/today';
 import { stepView } from '../../shared/steps';
 import { stepText } from '../../shared/workerState';
 import type { Task } from '../../shared/types';
@@ -25,6 +27,10 @@ const SETTLE_MS = 1500;
 let settle = 0;
 /** The day and topics the waiting pass is for. */
 let pending = '';
+/** The repository the cards are filtered to (a tile pressed); null: all. */
+let shownRepo: string | null = null;
+/** The cards: one a topic, or one an area of a repository. */
+let groupBy: 'topic' | 'area' = 'topic';
 
 const dayLabel = (day: string) => dayDate(day).toLocaleDateString(locale(), { weekday: 'short', month: 'short', day: 'numeric' });
 
@@ -36,8 +42,12 @@ export function renderToday() {
   const days = digestDays(S.tasks, now);
   const d = dayDigest(S.tasks, day, now);
   const kept = notes.get(day);
+  const repos = dayRepos(d);
+  // A filter on a repository with nothing that day (another day shown) is let go.
+  if (shownRepo && !repos.includes(shownRepo)) shownRepo = null;
+  const groups = dayGroups(d, groupBy, shownRepo);
   const body = d.topics.length
-    ? `${runningHtml(d)}${d.topics.map((x) => sectionHtml(x, kept, d)).join('')}${footHtml(d, kept)}`
+    ? `${topHtml(d, repos)}<div class="tdy-body"><div class="tdy-cards">${groups.map((g) => cardHtml(g, kept, repos.length > 1 && !shownRepo)).join('')}</div><aside class="tdy-side">${runningHtml(d)}</aside></div>${footHtml(d, kept)}`
     : `<div class="empty-view">${sym('s-tick')}<b>${esc(t('today.none'))}</b></div>`;
   midnight(now);
   patchInto(el, `${headHtml(day, days)}<div class="tdy-scroll scroll"><article class="tdy-doc" data-day="${day}">${body}</article></div>`);
@@ -61,43 +71,83 @@ function headHtml(day: string, days: string[]) {
 
 /** The tasks in progress, as the sidebar's running rows are: each opens its Worker. */
 function runningHtml(d: Digest) {
-  if (!d.running.length) return '';
+  const list = d.running.filter((x) => !shownRepo || x.repo === shownRepo);
+  if (!list.length) return '';
   const row = (x: Task) => {
     const v = stepView(x);
     const small = [x.id, x.workerId, v ? stepText(t, v) : ''].filter(Boolean).join(' · ');
     return `<div tabindex="0" role="button" class="row tdy-run" data-action="open-worker" data-id="${esc(x.workerId ?? '')}">${ic('run')}<span class="t"><b>${esc(x.title)}</b><small>${refsHtml(esc(small), { inert: true })}</small></span></div>`;
   };
-  return `<section class="rg tdy-runs"><div class="rg-h">${ic('run')}<b>${esc(t('side.running'))}</b><span class="n">${d.running.length}</span></div>${d.running.map(row).join('')}</section>`;
+  return `<section class="rg tdy-runs"><div class="rg-h">${ic('run')}<b>${esc(t('side.running'))}</b><span class="n">${list.length}</span></div>${list.map(row).join('')}</section>`;
 }
 
-/** A topic: its name and counts, then its summary, or its tasks' results until one is written. */
-function sectionHtml(x: Topic, kept: DayNotes | undefined, d: Digest) {
+const STATE_ICON: Record<RowState, string> = { merged: 'e-merged', running: 'g-run', queued: 'e-queued', doc: 's-doc', done: 'g-done', failed: 'e-failed' };
+const stateLabel = (s: RowState) => t(`today.st.${s}`);
+
+/** A count with its state's icon; the label is the tooltip. */
+const countHtml = (c: Counts) => COUNTED.filter((s) => c[s]).map((s) => `<span class="tdy-c" data-st="${s}" role="img" aria-label="${esc(`${stateLabel(s)} ${c[s]}`)}" data-tip="${esc(stateLabel(s))}"><svg aria-hidden="true"><use href="#${STATE_ICON[s]}"/></svg>${c[s]}</span>`).join('');
+
+/** The counts of the day and of each repository, each tile a filter; then the grouping. */
+function topHtml(d: Digest, repos: string[]) {
+  const rows = d.topics.flatMap(rowsOf);
+  const tile = (repo: string | null, name: string) => `<button type="button" class="tdy-tile" data-action="today-repo" data-v="${esc(repo ?? '')}" aria-pressed="${shownRepo === repo}"><b>${esc(name)}</b><span class="tdy-cs">${countHtml(countRows(repo ? rows.filter((x) => x.repo === repo) : rows))}</span></button>`;
+  const tiles = `${tile(null, t('today.all'))}${repos.length > 1 ? repos.map((r) => tile(r, r)).join('') : ''}`;
+  const seg = (['topic', 'area'] as const).map((v) => `<button type="button" role="radio" aria-checked="${groupBy === v}" data-action="today-group" data-v="${v}">${esc(t(`today.by.${v}`))}</button>`).join('');
+  return `<div class="tdy-top"><div class="tdy-tiles" role="group" aria-label="${esc(t('today.repos'))}">${tiles}</div><span class="seg seg-s" role="radiogroup" aria-label="${esc(t('today.group'))}">${seg}</span></div>`;
+}
+
+/** A task's state as an icon, named in its tooltip. */
+function stateHtml(s: RowState) {
+  const kind = s === 'running' ? ' k-run' : '';
+  return `<span class="ic tdy-st${kind}" data-st="${s}" role="img" aria-label="${esc(stateLabel(s))}" data-tip="${esc(stateLabel(s))}"><svg><use href="#${STATE_ICON[s]}"/></svg></span>`;
+}
+
+const prLink = (url: string) => `<a class="tdy-ref" role="link" tabindex="0" data-action="open-url" data-href="${esc(url)}" data-tip="${esc(url)}">#${esc(/\/pull\/(\d+)/.exec(url)?.[1] ?? '')}</a>`;
+
+/** One task: its state, what it changes, where (area, repository when the card mixes them, main files), its chip and PR or commit. */
+function rowHtml(x: Task, g: Group, mixed: boolean) {
+  const area = g.topic ? areaOf(x) : null;
+  const fl = mainFiles(x.changedFiles);
+  const files = fl.files.length ? `<span class="tdy-files" data-tip="${esc((x.changedFiles ?? []).join('\n'))}">${esc(fl.files.join(' · '))}${fl.more ? ` · +${fl.more}` : ''}</span>` : '';
+  const where = `${area ? `<span class="pill tdy-area">${esc(area)}</span>` : ''}${mixed && x.repo ? `<span class="tdy-repo">${esc(x.repo)}</span>` : ''}${files}`;
+  const repo = x.repo ? S?.repos.find((r) => r.name === x.repo) : null;
+  const commit = !x.prUrl && x.mergeCommit ? `<span class="tdy-ref tdy-sha" data-tip="${esc(`${x.repo ?? ''} ${repo?.defaultBranch ?? ''} ${x.mergeCommit}`.trim())}">${esc(x.mergeCommit.slice(0, 7))}</span>` : '';
+  const s = rowState(x);
+  return `<div class="tdy-task" data-st="${s}" data-id="${esc(x.id)}">${stateHtml(s)}<span class="tdy-what"><b>${esc(whatOf(x))}</b>${where ? `<small>${where}</small>` : ''}</span><span class="tdy-links">${refChip(x.id) ?? esc(x.id)}${x.prUrl ? prLink(x.prUrl) : commit}</span></div>`;
+}
+
+/** A card: a topic with its summary (two lines), or an area; its counts, then a row a task. */
+function cardHtml(g: Group, kept: DayNotes | undefined, many: boolean) {
+  const repos = g.topic ? [...new Set(g.rows.map((x) => x.repo).filter(Boolean))] : [g.repo];
+  const mixed = repos.length > 1;
+  const name = g.topic ? g.name : g.area ?? t('today.noArea');
+  const meta = `<small><span class="tdy-cs">${countHtml(countRows(g.rows))}</span>${many && !mixed && repos[0] ? `<span class="tdy-repo">${esc(repos[0])}</span>` : ''}</small>`;
+  const note = g.topic ? noteHtml(g.topic, kept) : '';
+  const run = g.rows.some((x) => rowState(x) === 'running') ? ic('run') : '';
+  return `<section class="tdy-card" data-topic="${esc(g.key)}"><h3><span class="tdy-name">${esc(name)}</span>${meta}${run}</h3>${note}<div class="tdy-rows">${g.rows.map((x) => rowHtml(x, g, mixed)).join('')}</div></section>`;
+}
+
+/** A topic's summary, its task ids as chips and PR numbers as links; none until one is written (the rows stand in). */
+function noteHtml(x: Topic, kept: DayNotes | undefined) {
   const note = noteFor(x, kept);
-  const many = new Set(d.topics.flatMap((y) => y.repos)).size > 1;
-  const meta = [t('today.nTasks', { n: x.tasks.length }), x.prs.length ? t('today.nPrs', { n: x.prs.length }) : '', many ? x.repos.join(', ') : ''].filter(Boolean).join(' · ');
-  const byId = new Map(x.tasks.map((y) => [y.id, y]));
-  const text = noteParts(note?.text ?? fallbackNote(x), x).map((p) => {
-    if ('task' in p) {
-      const task = byId.get(p.task)!;
-      return refChip(task.id) ?? esc(p.text);
-    }
-    if ('pr' in p) return `<a class="tdy-ref" role="link" tabindex="0" data-action="open-url" data-href="${esc(p.pr)}" data-tip="${esc(p.pr)}">${esc(p.text)}</a>`;
+  if (!note) return '';
+  const text = noteParts(note.text, x).map((p) => {
+    if ('task' in p) return refChip(p.task) ?? esc(p.text);
+    if ('pr' in p) return prLink(p.pr);
     return esc(p.text);
   }).join('');
-  return `<section class="tdy-sec" data-topic="${esc(x.key)}"><h3>${esc(x.name)}<small>${esc(meta)}</small>${x.running ? ic('run') : ''}</h3><p${note ? '' : ' class="raw"'}>${text}</p></section>`;
+  return `<p class="tdy-note">${text}</p>`;
 }
 
-/** The day's counts, when its summaries were written, and Summarize again while one can be. */
+/** When the day's summaries were written, and Summarize again while one can be. */
 function footHtml(d: Digest, kept: DayNotes | undefined) {
-  const today = d.day === dayKey(new Date());
-  const counts = [t('today.done', { n: d.done }), today && d.running.length ? t('today.running', { n: d.running.length }) : '', t('today.merged', { n: d.merged })].filter(Boolean).join(' · ');
   const at = d.topics.map((x) => noteFor(x, kept)?.at ?? '').sort().pop();
   const can = d.topics.some(worthNote);
   // While another day's pass runs, the button waits for it.
   const btn = busy === d.day
     ? `<span class="tdy-busy" role="status" aria-label="${esc(t('today.summarizing'))}" data-tip="${esc(t('today.summarizing'))}">${spinner()}</span>`
     : can ? iconButton('today-refresh', 's-refresh', t('today.refresh'), { place: 'row', ghost: true, attrs: busy ? ' disabled' : '' }) : '';
-  return `<div class="tdy-foot"><small>${esc(counts)}</small><span class="gap"></span>${at ? `<time class="tdy-at">${esc(when(at))}</time>` : ''}${btn}</div>`;
+  return `<div class="tdy-foot"><span class="gap"></span>${at ? `<time class="tdy-at">${esc(when(at))}</time>` : ''}${btn}</div>`;
 }
 
 /** Reads the day's summaries once, then has the topics that changed written again once the tasks are still. */
@@ -157,4 +207,16 @@ export function todayRefresh() {
   clearTimeout(settle);
   pending = '';
   summarize(day, staleTopics(dayDigest(S.tasks, day, new Date()), notes.get(day), true).map(topicSig).join(','), true);
+}
+
+/** A tile: the cards of that repository only; the one pressed again (or All) shows every repository. */
+export function todayRepo(repo: string) {
+  shownRepo = !repo || shownRepo === repo ? null : repo;
+  renderToday();
+}
+
+/** The grouping: by topic or by area. */
+export function todayGroup(by: string) {
+  groupBy = by === 'area' ? 'area' : 'topic';
+  renderToday();
 }

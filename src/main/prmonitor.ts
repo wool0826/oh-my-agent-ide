@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { checkLocalMerges } from './localMerges';
 import { store } from './store';
 import { workers } from './agents/workers';
 import { cleanupBranch, ghEnv } from './repos';
@@ -601,6 +602,8 @@ export async function checkPrs(opts: { full?: boolean } = {}): Promise<void> {
       try { await checkOne(watch); } catch (e) { log.warn('pr check', watch.url, (e as Error).message); }
     });
     if (full) await checkMainsRed(watches);
+    // Local-only repositories have no PR: their merges are read from git (T-0514), at most once a minute.
+    await checkLocalMerges().catch((e) => log.warn('local merges', (e as Error).message));
   } catch (e) {
     // Not thrown on: callers fire and forget, and the round still counts as failed for the backoff.
     roundFailed = true;

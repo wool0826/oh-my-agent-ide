@@ -139,6 +139,9 @@ export interface OpenNote {
 /** blocked: waiting for another task's PR to merge (afterTaskId). paused: stopped by the user or the Dispatcher until resumed (shared/pause.ts). */
 export type TaskStatus = 'blocked' | 'queued' | 'running' | 'waiting' | 'paused' | 'pr_open' | 'done' | 'failed' | 'cancelled';
 
+/** A task's change for the Today view: a short area tag, a noun phrase, and the result it was written from. */
+export interface TaskChange { area: string; what: string; sig: string }
+
 export interface Task {
   id: string;
   title: string;
@@ -201,6 +204,8 @@ export interface Task {
    */
   account?: string | null;
   mergedAt?: string | null;
+  /** A local-only repository's task: the commit on the default branch its branch was merged as (T-0514, shared/localMerge.ts). */
+  mergeCommit?: string | null;
   /** The Worker plans in read-only mode first; the user approves the plan in the decision inbox. */
   planFirst?: boolean;
   planApproved?: boolean;
@@ -260,6 +265,10 @@ export interface Task {
   scope?: { target: string; change: string; keep: string } | null;
   /** The feature or area it belongs to, as the Dispatcher labelled it (T-0444): the Today view groups by it (shared/today.ts). Unset before then. */
   topic?: string | null;
+  /** The part of the product it changes, as the Dispatcher named it (T-0514): wins over the area of `change`. */
+  area?: string | null;
+  /** What it changes and where, in a few words, as the Today summary pass wrote it (T-0514, shared/today.ts). */
+  change?: TaskChange | null;
   /** The task this one runs again (4B, shared/queue.ts rerunInput); waiting unassigned, it prefers that task's Worker. Not set for a duplicate on a new Worker. */
   rerunOf?: string | null;
   /** The finished code task this one follows up (T-0426, shared/followUp.ts): opened by the Worker's first new commit after it. */

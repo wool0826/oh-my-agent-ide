@@ -1,4 +1,6 @@
 import { handle, type IpcContext } from './handle';
+import { log } from '../log';
+import { checkLocalMerges } from '../localMerges';
 import { cancelPublish, exportSource, publishExport, saveExport } from '../exportMd';
 import { exportShots, publishTitle } from '../../shared/exportMd';
 import { userAnswer } from './decisions';
@@ -39,7 +41,11 @@ export async function rerunTask(id: string, mode: unknown, text?: string | null,
 /** A Worker's conversation, its tasks, checkpoints and archive, and the merge queue. */
 export function registerWorkerIpc(ctx: IpcContext) {
   // The Today view (T-0444): a day's saved summaries, and a pass for the topics that changed (all of them with `force`).
-  handle('today:notes', (day: string) => dayNotes(String(day)));
+  handle('today:notes', (day: string) => {
+    // The view opened on a day: local-only merges since the last look show (and rewrite their summaries) once read.
+    checkLocalMerges().catch((e) => log.warn('local merges', (e as Error).message));
+    return dayNotes(String(day));
+  });
   handle('today:summarize', (day: string, force?: boolean) => summarizeDay(String(day), force === true));
   // A page of a Worker's conversation: the latest, or the one before line `before` (decision 85).
   handle('worker:log', (id: string, opts?: { before?: number; limit?: number }) => store.readLog(id, opts?.before, Math.min(opts?.limit ?? PAGE.log, 1000)));
