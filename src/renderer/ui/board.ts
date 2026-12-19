@@ -21,6 +21,7 @@ import { isHeld } from '../../shared/queue';
 import { rerunActs } from './rerun';
 import { tryActs } from './tryBranch';
 import { revertActs, revertLinks } from './revert';
+import { mockupLinks } from './mockupLink';
 import { stepperHtml, stepState, stepsTip } from './sidebar';
 import { queueCtx } from './workers';
 
@@ -111,8 +112,8 @@ function doneCard(x: Task): Card {
   const end = endedAt(x);
   const time = end ? agoHtml(end, 'when') : '';
   const meta = failed ? `<span class="bad">${esc(t('task.failed'))}</span>${time ? `${DOT}${time}` : ''}` : time;
-  // A revert and the task it reverts point at each other (T-0493).
-  const links = revertLinks(x, true);
+  // A revert and the task it reverts point at each other (T-0493), as do a mock-up and the task built from it (T-0520).
+  const links = [revertLinks(x, true), mockupLinks(x, true)].filter(Boolean).join(' ');
   return card('done', x.id, openTask(x), x.title, links ? `${meta}${meta ? DOT : ''}${links}` : meta, { acts: tryActs(x) + revertActs(x) + rerunActs(x), ctx: ` data-ctx="result" data-task="${esc(x.id)}"` });
 }
 

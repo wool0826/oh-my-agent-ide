@@ -64,6 +64,7 @@ import { following } from '../../shared/trayRoom';
 import { rerunActs } from './rerun';
 import { tryActs } from './tryBranch';
 import { revertActs, revertLinks } from './revert';
+import { mockupLinks } from './mockupLink';
 import { fit } from './fit';
 import { syncViewerWidth } from './resize';
 import { botCardHtml } from './botCard';
@@ -198,8 +199,8 @@ function resultMeta(x: Task | null) {
   const mins = taskMinutes(x);
   const v = stepView(x);
   const parts = [mins !== null ? tookText(mins) : '', v ? t('sum.steps', { done: v.done, total: v.total }) : ''].filter(Boolean);
-  // A revert and the task it reverts point at each other (T-0493).
-  const links = revertLinks(x);
+  // A revert and the task it reverts point at each other (T-0493), as do a mock-up and the task built from it (T-0520).
+  const links = [revertLinks(x), mockupLinks(x)].filter(Boolean).join(' ');
   return parts.length || links ? `<span class="rmeta">${esc(parts.join(' · '))}${parts.length && links ? ' · ' : ''}${links}</span>` : '';
 }
 
