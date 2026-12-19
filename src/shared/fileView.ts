@@ -233,7 +233,7 @@ export function navIntent(data: unknown): 'back' | 'forward' | null {
 /**
  * Put in each page before its own scripts: Ctrl/Cmd+wheel inside the frame never reaches the window, so the page
  * posts only the direction to it and does not zoom itself. The frame is scaled from outside; the page gets nothing back.
- * A mouse side button inside the frame does not reach the window either (T-0517): the page posts Back or Forward
- * and its own history does not move.
+ * A mouse side button inside the frame does not reach the window either (T-0517): the page's own history does not
+ * move, and it posts the direction; the window takes only Back from a page, to close the viewer.
  */
 export const PAGE_ZOOM_BRIDGE = `<script>addEventListener('wheel',function(e){if((e.ctrlKey||e.metaKey)&&e.deltaY){e.preventDefault();parent.postMessage({${ZOOM_MSG}:e.deltaY>0?-1:1},'*')}},{passive:false,capture:true});['mousedown','auxclick','mouseup'].forEach(function(t){addEventListener(t,function(e){if(e.button===3||e.button===4){e.preventDefault();if(t==='mouseup')parent.postMessage({${NAV_MSG}:e.button===3?'back':'forward'},'*')}},true)})</script>`;

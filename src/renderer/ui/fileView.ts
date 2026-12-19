@@ -11,7 +11,7 @@ import { sizeText } from '../../shared/diffView';
 import { diffRowsHtml } from './chatDiff';
 import { findCount, matchRanges } from '../../shared/findMarks';
 import { searchWords } from '../../shared/textSearch';
-import { call, errLine, esc, iconButton, md, nameHtml, S, sym, t, tryCall, when } from './core';
+import { call, errLine, esc, iconButton, md, nameHtml, S, sym, t, tryCall, ui, when } from './core';
 import { copyBtnHtml } from './copy';
 import { revealLabel } from './openWith';
 import { navStep } from './history';
@@ -110,10 +110,15 @@ function docOf(p: string, f: Extract<ViewFile, { state: 'ok' }>): View['doc'] {
   return doc(esc(f.text));
 }
 
+function viewerShown() {
+  const fv = fvEl();
+  // A closed drawer or a folded sidebar only hides the panel (visibility), so it is asked for by name.
+  return !!view && !!fv && !ui.insMin && fv.getClientRects().length > 0;
+}
+
 /** Back from a mouse side button, the OS or a shortcut (T-0517): closes the viewer when it is on screen, as its back button does. */
 export function viewerBack(): boolean {
-  const fv = fvEl();
-  if (!view || !fv || !fv.getClientRects().length) return false;
+  if (!viewerShown()) return false;
   closeViewer();
   draw();
   return true;
@@ -316,6 +321,6 @@ window.addEventListener('message', (e) => {
   if (!frame || e.source !== frame.contentWindow) return;
   const d = zoomIntent(e.data);
   if (d) wheelZoom(d);
-  const n = navIntent(e.data);
-  if (n) navStep(n, 'mouse');
+  // The page's own scripts can post this too: from a frame it only ever closes the viewer, never moves the app.
+  if (navIntent(e.data) === 'back' && viewerShown()) navStep('back', 'mouse');
 });

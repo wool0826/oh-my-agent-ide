@@ -151,9 +151,13 @@ flow('the mouse Back button closes the viewer to the list as its back button doe
   await listAgain('over an HTML page');
   assert.equal(await scrollTop(), byButton, 'the list as the back button leaves it');
 
-  // With no viewer open, Back steps the screen history as before.
-  await back(`${ROWS}[data-path$="r01.md"]`);
+  // A viewer in a closed sidebar is not on screen: Back steps the screen history as before, and the viewer stays.
+  await open('r01.md', md);
+  await app.click('#rail-toggle');
+  await app.until("document.querySelector('#win').classList.contains('ins-min')", 'the sidebar closed');
+  await back('main:not([hidden])');
   await app.until(`return ${view} === '${first}'`, 'the screen before');
+  assert.equal(await app.evaluate("return !!document.querySelector('#chat-ins .fv .fv-md')"), true, 'the viewer kept');
 });
 
 flow('the Files tab fits a narrow sidebar without a sideways scroll', {}, async (app) => {
