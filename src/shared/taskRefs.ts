@@ -26,18 +26,22 @@ export function taskIds(text: string): string[] {
  */
 export function linkTaskIds(html: string, chip: (id: string) => string | null): string {
   if (!html.includes('T-')) return html;
-  const stack: boolean[] = [];
+  // The open elements by name, each with whether its text is skipped. An end tag closes up to its own element, so an
+  // element left open (an `li` with no end) does not shift what is skipped.
+  const stack: { name: string; skip: boolean }[] = [];
   let skip = 0;
   return html.replace(/(<[^>]*>)|([^<]+)/g, (all, tag: string | undefined, text: string | undefined) => {
     if (tag) {
       const m = /^<(\/?)([a-zA-Z][\w-]*)/.exec(tag);
       if (!m) return all;
       const name = m[2].toLowerCase();
+      if (VOID.has(name)) return all;
       if (m[1]) {
-        if (!VOID.has(name) && stack.length && stack.pop()) skip--;
-      } else if (!VOID.has(name) && !tag.endsWith('/>')) {
+        const at = stack.map((x) => x.name).lastIndexOf(name);
+        if (at >= 0) for (const x of stack.splice(at)) if (x.skip) skip--;
+      } else if (!tag.endsWith('/>')) {
         const s = SKIP.has(name) || /\sdata-tref[\s=>]/.test(tag);
-        stack.push(s);
+        stack.push({ name, skip: s });
         if (s) skip++;
       }
       return all;
@@ -73,14 +77,14 @@ export const REF_TONE: Record<RefState, string> = {
 };
 
 /**
- * Where a press on the chip goes: a task that waits with no Worker yet has its own waiting card (T-0146); a finished
- * one its result card (which falls back to its Worker); one in progress its Worker.
+ * Where a press on the chip goes: a task with a Worker to that Worker (its conversation and report, finished or not,
+ * as Today's task links did); one that waits with no Worker yet to its own waiting card (T-0146).
  */
-export type RefJump = { to: 'queued'; id: string } | { to: 'result'; id: string } | { to: 'worker'; id: string } | null;
+export type RefJump = { to: 'queued'; id: string } | { to: 'worker'; id: string } | null;
 
 export function refJump(x: RefTask & Pick<Task, 'id' | 'workerId'>): RefJump {
+  if (x.workerId) return { to: 'worker', id: x.workerId };
   const st = refState(x);
-  if (!x.workerId) return st === 'queued' || st === 'blocked' || st === 'held' ? { to: 'queued', id: x.id } : { to: 'result', id: x.id };
-  if (st === 'running' || st === 'queued' || st === 'blocked' || st === 'held') return { to: 'worker', id: x.workerId };
-  return { to: 'result', id: x.id };
+  // Ended before a Worker took it (cancelled while waiting): nothing to go to; its card says it all.
+  return st === 'queued' || st === 'blocked' || st === 'held' ? { to: 'queued', id: x.id } : null;
 }

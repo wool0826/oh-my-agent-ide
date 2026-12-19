@@ -15,13 +15,15 @@
    - The chip is accent-tinted, so it reads apart from a code span. Rejected: the neutral code look (an id and a
      `path` looked the same).
 2. **A press goes to the task and flashes it.**
-   - Waiting with no Worker: its own waiting card (T-0146). Running or waiting on a Worker: that Worker, with its
-     waiting card or its task card flashed. Finished: its result card in the inbox, or its Worker when the card is gone
-     (`gotoResult`).
-   - Today's task links went to the Worker before; a finished task now goes to its result first, the same as every
-     other chip.
+   - A task with a Worker: that Worker (its conversation and report), with the task's waiting card or task card
+     flashed, finished or not, as Today's task links did. Waiting with no Worker: its own waiting card (T-0146).
+     Cancelled before a Worker took it: no press target; the card says it.
+   - Rejected: a finished task's result card in the inbox (`gotoResult`): it is gone once the inbox is cleared, and
+     Today's links, now chips, opened the Worker.
 3. **A status line gives the title after the id, once per line, cut with an ellipsis.**
    - Chip and title are one piece (`.tref-w`) that wraps as one and cuts the title to the room it has; resting on the
      cut title shows it in full (the app's tooltip).
    - On the waiting card the why line already names the task with its title (`taskRef`), so the starts line gives
      only the chip.
+   - Overlap rows and the Worker list line keep the chip alone: a title there runs into the file names after the id,
+     and the list row has the title in its heading. The card gives it.

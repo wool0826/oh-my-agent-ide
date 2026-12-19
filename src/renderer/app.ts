@@ -306,12 +306,11 @@ export function gotoResult(taskId: string) {
   if (w) openWorker(w);
 }
 
-/** A task id's chip was pressed (T-0487): its waiting card, its Worker's card or its result card, flashed once. */
+/** A task id's chip was pressed (T-0487): its Worker or its own waiting card, with the task's card flashed once. */
 function jumpToTask(id: string) {
   const x = S?.tasks.find((y) => y.id === id);
   const j = x ? refJump(x) : null;
   if (!j) return;
-  if (j.to === 'result') { gotoResult(id); return; }
   if (j.to === 'queued') { ui.qSel = id; go({ view: 'worker', wSel: null, wOpen: false }); } else openWorker(j.id);
   renderWorkerInspector();
   flashCard(document.querySelector<HTMLElement>(`#wk-ins .qcard[data-task="${CSS.escape(id)}"]`) ?? document.querySelector<HTMLElement>('#wk-ins .group.kv'));

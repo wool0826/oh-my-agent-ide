@@ -11,7 +11,13 @@ const STATE_KEY: Record<RefState, Key> = {
   done: 'task.done', merged: 'task.merged', failed: 'task.failed', cancelled: 'task.cancelled',
 };
 
-const known = (id: string): Task | null => S?.tasks.find((x) => x.id === id) ?? null;
+/** The tasks by id, made again only when the state's task list is a new one (every message of a thread asks). */
+let byId: { of: Task[]; map: Map<string, Task> } | null = null;
+const known = (id: string): Task | null => {
+  if (!S) return null;
+  if (byId?.of !== S.tasks) byId = { of: S.tasks, map: new Map(S.tasks.map((x) => [x.id, x])) };
+  return byId.map.get(id) ?? null;
+};
 
 export interface ChipOpts {
   /** The title after the chip, on one line cut with an ellipsis (a status line). */
@@ -28,11 +34,12 @@ export function refChip(id: string, o: ChipOpts = {}): string | null {
   if (!x) return null;
   const st = refState(x);
   const keys = o.inert ? '' : ` role="button" tabindex="0" aria-label="${esc(`${x.id} ${x.title}`)}"`;
-  const chip = `<span class="tref" data-tref data-st="${st}" data-action="task-ref" data-id="${esc(x.id)}" data-tip-card="tref:${esc(x.id)}"${keys}>${esc(x.id)}</span>`;
+  const chip = `<span class="tref" data-tref data-st="${st}" data-action="task-ref" data-id="${esc(x.id)}" data-tip-card="tref:${esc(x.id)}"${x.workerId ? ` data-worker="${esc(x.workerId)}"` : ''}${keys}>${esc(x.id)}</span>`;
   const titled = o.titled && !o.seen?.has(x.id);
   o.seen?.add(x.id);
-  // Chip and title are one piece: it wraps as one and its title is cut to the line's room.
-  return titled ? `<span class="tref-w" data-tref>${chip}<span class="tref-t">${esc(x.title)}</span></span>` : chip;
+  // Chip and title are one piece: it wraps as one and its title is cut to the line's room. The space between them is
+  // for the text read out and copied (the flex gap draws it).
+  return titled ? `<span class="tref-w" data-tref>${chip} <span class="tref-t">${esc(x.title)}</span></span>` : chip;
 }
 
 /** Escaped text or HTML with each known task id in it as a chip. */

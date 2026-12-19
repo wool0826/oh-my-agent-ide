@@ -146,7 +146,7 @@ export function renderWorkerList() {
     // The row's own button and Continue are side by side, not one inside the other (L14).
     const more = st === 'failed' ? `<button type="button" class="btn" data-action="worker-continue" data-id="${esc(w.id)}" aria-label="${esc(t('wk.continueWho', { id: w.id }))}">${t('wk.continue')}</button>` : '';
     return `<div class="li wrow${ui.wSel === w.id ? ' sel' : ''}${st === 'archived' ? ' dim' : ''}" data-key="${esc(w.id)}"><div tabindex="0" role="button" class="li-main" data-action="select-worker" data-id="${w.id}">${workerIcon(w)}
-      <span class="m"><b>${esc(w.id)} ${esc(x?.title ?? w.title)}</b><span class="l2${st === 'failed' ? ' err' : ''}">${line.steps ? pipsHtml(line.steps, st === 'failed' ? 'err' : st === 'run' ? '' : 'still') : ''}<span class="tx">${refLine(oneLine(shortUrls(text, t('link.artifact')), 200), { inert: true })}</span></span></span>
+      <span class="m"><b>${esc(w.id)} ${esc(x?.title ?? w.title)}</b><span class="l2${st === 'failed' ? ' err' : ''}">${line.steps ? pipsHtml(line.steps, st === 'failed' ? 'err' : st === 'run' ? '' : 'still') : ''}<span class="tx">${refsHtml(esc(oneLine(shortUrls(text, t('link.artifact')), 200)), { inert: true })}</span></span></span>
       <span class="r">${ctx}${statusPill(w)}</span></div>${more}</div>`;
   };
   // The heading counts states, not Workers: how many need the user comes first.
@@ -529,7 +529,7 @@ export function waitingCardHtml(x: Task, owner: string | null, ctx = queueCtx())
 /** Tasks in progress that change the same stylesheet groups or screens as this one (T-0427). */
 function uiOverlapRow(task: Task) {
   const o = uiOverlapLine(task, S!.tasks);
-  return o.line ? `<span>${t('kv.uiOverlap')}</span><span class="warn" data-tip="${esc(o.tip)}">${refLine(o.line)}</span>` : '';
+  return o.line ? `<span>${t('kv.uiOverlap')}</span><span class="warn" data-tip="${esc(o.tip)}">${refsHtml(esc(o.line))}</span>` : '';
 }
 
 /** The port this Worker's run gets (or got, when its own was taken), with a button to open it while the run is up (13A). */
@@ -678,7 +678,7 @@ export function renderWorkerInspector() {
       <span>${t('kv.repo')}</span><span>${esc(w.repo ?? t('general'))}</span>
       ${cur?.branch ? `<span>${t('kv.branch')}</span><span>${esc(cur.branch)}</span>` : ''}
       ${cur?.status === 'blocked' ? `<span>${t('kv.startsAfter')}</span><span>${refLine(cur.afterTaskId ?? '')} ${t('pr.merged')}</span>` : ''}
-      ${cur && overlapLine(cur) ? `<span>${t('kv.overlap')}</span><span class="warn" data-tip="${esc(cur.overlaps!.map((o) => `${o.taskId}: ${o.files.join(', ')}`).join('\n'))}">${refLine(overlapLine(cur))}</span>` : ''}
+      ${cur && overlapLine(cur) ? `<span>${t('kv.overlap')}</span><span class="warn" data-tip="${esc(cur.overlaps!.map((o) => `${o.taskId}: ${o.files.join(', ')}`).join('\n'))}">${refsHtml(esc(overlapLine(cur)))}</span>` : ''}
       ${cur ? uiOverlapRow(cur) : ''}
       <span>${t('kv.folder')}</span><span><a tabindex="0" role="link" data-action="reveal" data-path="${esc(w.cwd)}" data-tip="${esc(w.cwd)}">${esc(base(w.cwd))}</a></span>
       ${portRow(w)}

@@ -60,10 +60,15 @@ test('taskRefs: the state reads held, merged and review apart from the task stat
   assert.equal(refState({ status: 'cancelled', prState: null }), 'cancelled');
 });
 
-test('taskRefs: a press goes to the waiting card, the Worker or the result', () => {
+test('taskRefs: a press goes to the Worker, or to the waiting card of a task with none', () => {
   assert.deepEqual(refJump({ id: 'T-1', status: 'queued', prState: null, workerId: null }), { to: 'queued', id: 'T-1' });
   assert.deepEqual(refJump({ id: 'T-1', status: 'blocked', prState: null, workerId: 'W-2' }), { to: 'worker', id: 'W-2' });
   assert.deepEqual(refJump({ id: 'T-1', status: 'running', prState: null, workerId: 'W-2' }), { to: 'worker', id: 'W-2' });
-  assert.deepEqual(refJump({ id: 'T-1', status: 'done', prState: null, workerId: 'W-2' }), { to: 'result', id: 'T-1' });
-  assert.deepEqual(refJump({ id: 'T-1', status: 'cancelled', prState: null, workerId: null }), { to: 'result', id: 'T-1' });
+  assert.deepEqual(refJump({ id: 'T-1', status: 'done', prState: null, workerId: 'W-2' }), { to: 'worker', id: 'W-2' });
+  assert.equal(refJump({ id: 'T-1', status: 'cancelled', prState: null, workerId: null }), null);
+});
+
+test('taskRefs: an element left open does not end a code span early or keep skipping after it', () => {
+  assert.equal(linkTaskIds('<ul><li>a<code>T-0482</li></code> T-0100</ul>', chip), '<ul><li>a<code>T-0482</li></code> <span class="tref" data-tref>T-0100</span></ul>');
+  assert.equal(linkTaskIds('<p><li>x</p><code>T-0482</code></p>', chip), '<p><li>x</p><code>T-0482</code></p>');
 });
