@@ -130,13 +130,13 @@ flow('README: the main window, the Workers side by side, the board and the palet
 
   // Two Workers side by side.
   await app.click('#side [data-action="open-today"]');
-  await app.until("document.querySelectorAll('#today-main [data-action=\"open-worker\"]').length >= 2", 'the tasks in the Today view');
+  await app.until("document.querySelectorAll('#today-main .tref[data-worker]').length >= 2", 'the tasks in the Today view');
   const [a, b] = (await app.state()).workers.map((w) => w.id);
-  await app.click(`#today-main [data-action="open-worker"][data-id="${b}"]`);
+  await app.click(`#today-main .tref[data-worker="${b}"]`);
   await app.until(`document.querySelector('#ws-title').textContent.startsWith('${b} ')`, 'one Worker');
   await app.click('#side [data-action="open-today"]');
-  await app.until(`!!document.querySelector('#today-main [data-action="open-worker"][data-id="${a}"]')?.offsetParent`, 'the other task in the Today view');
-  await app.click(`#today-main [data-action="open-worker"][data-id="${a}"]`);
+  await app.until(`!!document.querySelector('#today-main .tref[data-worker="${a}"]')?.offsetParent`, 'the other task in the Today view');
+  await app.click(`#today-main .tref[data-worker="${a}"]`);
   await app.until(`document.querySelector('#ws-title').textContent.startsWith('${a} ')`, 'the other Worker');
   await app.key('Backslash', '\\', 220, MOD);
   await app.until("!document.querySelector('#wk-pair').hidden", 'the second pane');

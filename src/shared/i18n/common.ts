@@ -103,6 +103,7 @@ export const en = {
   'task.stoppedUser': 'Stopped by user',
   'task.stoppedDispatcher': 'Stopped by the Dispatcher',
   'task.cancelled': 'Cancelled',
+  'task.merged': 'Merged',
   'task.promote': 'Add IDE memory to {name} CLAUDE.md',
   'task.skill': 'Add lessons to {name} skill {skill}',
 
@@ -116,6 +117,7 @@ export const en = {
   'st.afterMerge': 'After merge',
   'st.limitWait': 'Waiting for limit',
   'st.held': 'Manual start',
+  'st.sched': 'Starts {time}',
   'st.slotWait': 'Waiting for a slot {n}/{max}',
   'st.prOpen': 'PR open',
   'st.failed': 'Failed',
@@ -312,6 +314,7 @@ export const ko: Record<keyof typeof en, string> = {
   'task.stoppedUser': '사용자가 중지함',
   'task.stoppedDispatcher': 'Dispatcher가 중지함',
   'task.cancelled': '취소',
+  'task.merged': '머지됨',
   'task.promote': '{name} CLAUDE.md에 IDE 메모리 반영',
   'task.skill': '{name} 스킬 {skill}에 교훈 반영',
 
@@ -324,6 +327,7 @@ export const ko: Record<keyof typeof en, string> = {
   'st.afterMerge': '머지 후 시작',
   'st.limitWait': '한도 대기',
   'st.held': '수동 시작',
+  'st.sched': '{time} 시작',
   'st.slotWait': '자리 대기 {n}/{max}',
   'st.prOpen': 'PR 열림',
   'st.failed': '실패',

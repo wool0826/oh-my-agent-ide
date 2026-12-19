@@ -44,6 +44,7 @@ import { shellBlockHtml, shellKey } from './shell';
 import { fileChips, placeAttached, sentFiles, shotsOf } from './shotview';
 import { strip, syncStrip } from './strip';
 import { planPaste } from '../../shared/paste';
+import { refsHtml } from './taskRef';
 import { $, iconButton, spinner, ago, announce, base, call, esc, hhmm, ic, ide, inline, k, keepInputs, lang, locale, markLoading, md, modelLabel, nameHtml, NEW_FROM, markReplyTarget, olderBtn, oneLine, paged, pillTone, prNum, replyable, ring, S, sentMentions, setThread, threadView, stoppedTask, sym, t, task, taskLabel, taskStatus, toast, tryCall, ui, unmarkLoading, userText, watchTop, when, worker, workerTask } from './core';
 import { jumpAfterDraw, jumpHasFocus } from './jump';
 import { setTip } from './tip';
@@ -57,6 +58,7 @@ import { setTray, trayFoldHtml, trayGrabHtml } from './tray';
 import { chatTrayDecisions, trayPager } from '../../shared/decisionTray';
 import { following } from '../../shared/trayRoom';
 import { rerunActs } from './rerun';
+import { tryActs } from './tryBranch';
 import { fit } from './fit';
 import { botCardHtml } from './botCard';
 
@@ -121,7 +123,7 @@ export function reportLinkHtml(l: ReportLink) {
 }
 
 /** A report's text with its URLs as links, in the same color as the card's link row. */
-export const reportText = (s: string) => mdInline(s);
+export const reportText = (s: string) => refsHtml(mdInline(s));
 
 const PR_LOOK: Record<PrSt, [string, Key, string, string]> = {
   OPEN: ['pr-open', 'res.prOpen', 's-pr', 'c-pr-open'], MERGED: ['review', 'res.prMerged', 's-merge', 'c-pr-merged'], CLOSED: ['', 'res.prClosed', 's-pr', 'c-pr-closed'],
@@ -275,7 +277,7 @@ function handoutKey() {
 function handoutHtml(c: ChatItem) {
   const run = runs.get(c.id) ?? [c];
   const rows = handoutRows(run);
-  if (!rows.length) return run.map((e) => `<span class="event">${sym('s-cpu', 'c-run')}<span>${linkify(esc(e.text))}</span></span>`).join('');
+  if (!rows.length) return run.map((e) => `<span class="event">${sym('s-cpu', 'c-run')}<span>${refsHtml(linkify(esc(e.text)))}</span></span>`).join('');
   const states = rows.map((r) => r.st);
   // Folding is kept by the run's first task, which stays the same when older pages load and the run starts earlier.
   const key = runTasks(run)[0] ?? c.id;
@@ -322,7 +324,7 @@ function evRowHtml(c: ChatItem, then = false) {
     // An error about a Worker's task saved before rows: its card, as it was.
     if (c.kind === 'error' && failureHtml(c)) return `<div class="evrow wide" role="listitem">${failureHtml(c)}</div>`;
     const icon = c.kind === 'error' ? sym('s-alert', 'c-error') : sym('s-cpu', 'c-run');
-    return `<div class="evrow${c.kind === 'error' ? ' err' : ''}" role="listitem">${pre}<span class="evi">${icon}</span><span class="evt" data-tip="${esc(c.text)}">${linkify(esc(c.text))}${times}</span>${time}</div>`;
+    return `<div class="evrow${c.kind === 'error' ? ' err' : ''}" role="listitem">${pre}<span class="evi">${icon}</span><span class="evt" data-tip="${esc(c.text)}">${refsHtml(linkify(esc(c.text)))}${times}</span>${time}</div>`;
   }
   const info = EV_KINDS[e.k];
   const x = task(e.task);
@@ -385,7 +387,7 @@ export function chatItemHtml(c: ChatItem) {
   switch (c.kind) {
     case 'user': return userBub(c, c.text);
     case 'dispatcher': return replyable(`<div class="bub ai">${md(c.text)}${markBtnHtml({ box: 'chat', chatId: c.id, who: 'dispatcher', ts: c.ts, text: c.text }, 'corner')}</div>`, 'chat', 'Dispatcher', c.text, c.id, c.id);
-    case 'event': return isHandout(c) ? handoutHtml(c) : `<span class="event">${sym('s-cpu', 'c-run')}<span>${linkify(esc(c.text))}</span></span>`;
+    case 'event': return isHandout(c) ? handoutHtml(c) : `<span class="event">${sym('s-cpu', 'c-run')}<span>${refsHtml(linkify(esc(c.text)))}</span></span>`;
     case 'decision': return `<span class="event mine">${sym('s-check', 'c-done')}<span><b>${t('chat.decided')}</b> ${esc(c.text)}</span></span>`;
     case 'error': return failureHtml(c) ?? `<span class="event err">${sym('s-alert', 'c-error')}<span>${esc(c.text)}</span></span>`;
     case 'auto': {
@@ -1292,7 +1294,7 @@ export function renderChatInspector() {
       html += `<div class="sect"><div class="ins-h"><b role="heading" aria-level="2">${t('ins.results')}</b><span class="gap"></span>${clearAllHtml('result')}</div><div class="group">${results.items.map((c) => {
         const x = task(c.ref);
         const p = resultParts(x, c.links, `res:${c.id}`);
-        const run = rerunActs(x);
+        const run = tryActs(x) + rerunActs(x);
         // The narrow row keeps the card's order without its labels; its cost ends the links' line.
         const zones = zonesHtml({ files: p.files, prs: p.prs, links: p.links || p.spend ? resultFoot(p.links, p.spend) : '' });
         return `<div class="res${run ? ' can-run' : ''}" data-task="${esc(c.ref ?? '')}" data-nav="res:${esc(c.id)}" data-id="${esc(c.id)}"${run ? ' data-ctx="result"' : ''} tabindex="-1"><span class="tile">${resultGlyph(x, c.kind === 'error')}</span><span class="body"><span class="res-t"><b>${esc(x?.title ?? t('task'))}</b><time datetime="${esc(c.ts)}" data-tip="${esc(hhmm(c.ts))}">${when(c.ts)}</time></span>${resultMeta(x)}${resultSummary(c)}${zones}</span><span class="row-acts">${run}${rowXHtml('result', c.id)}</span></div>`;

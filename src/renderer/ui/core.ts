@@ -30,6 +30,7 @@ import { endsTopHold, firstPage, isUpKey } from '../../shared/paging';
 import { endTop, type View as ThreadView } from '../../shared/trayRoom';
 import { type NavDir, type View, type WorkerFilter } from '../../shared/history';
 import { ms } from './sidebar';
+import { refsHtml } from './taskRef';
 import { keepThreadFocus } from './thread';
 import { countsAsAct, receive, type Held, type Part, type StateMsg } from '../../shared/stateSync';
 import { INS_TABS, type InsTab } from '../../shared/insRail';
@@ -386,7 +387,7 @@ export function setSendErr(box: 'chat' | 'ws', msg: string) {
 
 /** Agent markdown: code blocks, headings, lists, tables, bold, italics, links, line breaks (shared/markdown.ts). */
 export function md(src: string) {
-  return mdHtml(src, codeHead, codeBody, codeClass);
+  return refsHtml(mdHtml(src, codeHead, codeBody, codeClass));
 }
 
 /**
@@ -443,9 +444,9 @@ export function userText(text: string, files?: (paths: string[]) => string): str
   // The "[Mentioned]" block is drawn as chips over the bubble (sentMentions).
   text = splitMentions(text).text;
   const i = text.indexOf('\n\n[Attached files]\n');
-  if (i < 0) return linkify(esc(text));
+  if (i < 0) return refsHtml(linkify(esc(text)));
   const paths = text.slice(i).split('\n').filter((l) => l.startsWith('- ')).map((l) => l.slice(2));
-  return `${linkify(esc(text.slice(0, i)))}${files ? files(paths) : `<span class="sent-files">${paths.map(sentChip).join('')}</span>`}`;
+  return `${refsHtml(linkify(esc(text.slice(0, i))))}${files ? files(paths) : `<span class="sent-files">${paths.map(sentChip).join('')}</span>`}`;
 }
 
 /** The symbol of each kind of "@" chip. */
@@ -628,7 +629,7 @@ export const worker = (id: string | null | undefined) => (id ? S?.workers.find((
 export const taskStatus = (st: string) => t(`task.${st}` as Key);
 
 /** What a queued task waits for: a free Worker slot ("Waiting for a slot 3/3") or a usage limit. */
-export const queuedLabel = (x: Task) => (x.held ? t('st.held') : waitsForSlot(x) ? t('st.slotWait', { n: slotsUsed(S!.tasks), max: S!.settings.maxWorkers }) : t('st.limitWait'));
+export const queuedLabel = (x: Task) => (x.held ? (x.startAt ? t('st.sched', { time: hhmm(x.startAt) }) : t('st.held')) : waitsForSlot(x) ? t('st.slotWait', { n: slotsUsed(S!.tasks), max: S!.settings.maxWorkers }) : t('st.limitWait'));
 /**
  * The task is open because its Worker needs the Dispatcher, not the user (decision 87): the turn ended, so the Worker
  * is idle, and the task keeps its slot.

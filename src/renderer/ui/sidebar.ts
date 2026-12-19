@@ -26,6 +26,7 @@ import { narrowLayout } from '../../shared/panelWidth';
 import { ringFold, STRIP_STEPS, stripLevel } from '../../shared/stripFit';
 import { ageHtml, tickDecisions } from './chat';
 import { quietUntil } from '../../shared/notifyRules';
+import { refLine } from './taskRef';
 import { ddTrigger, $, agoHtml, awaitsDispatcher, patchInto, esc, hhmm, ic, isMac, keepFocus, locale, lv, meterLevel, oneLine, pct, prNum, S, store, stored, sym, t, task, tryCall, ui, when, workerTask, errLine, iconButton } from './core';
 import { addTipCards, hovIn, hovOut, setTip } from './tip';
 import { POP_GAP } from '../../shared/menu';
@@ -41,6 +42,9 @@ import { afterQueueDrawn, startHeldButton } from './queue';
 import { skillTags } from './skills';
 import { botsRail, botsSideHtml } from './bots';
 import { SIDE_GLYPH, SIDE_RAIL, railBadge, railOpensView, sectionAt, secShown, type SideSec } from '../../shared/sideRail';
+import { previewTitle } from '../../shared/tryBranch';
+
+const APP_NAME = 'Oh My Agent IDE';
 
 export function workerIcon(w: Worker) {
   const x = workerTask(w);
@@ -163,7 +167,7 @@ export function renderSidebar() {
     // A task with no Worker yet (T-0146) opens its own waiting card.
     const open = x.workerId ? `data-action="open-worker" data-id="${esc(x.workerId)}"` : `data-action="open-queued" data-id="${esc(x.id)}"`;
     const sel = x.workerId ? selCls(x.workerId) : ui.view === 'worker' && !ui.wSel && ui.qSel === x.id ? ' sel' : '';
-    return { pos: line.pos, html: `<div class="row split q-row${cls}${pinned ? ' pinned' : ''}${sel}" data-ctx="queue" data-id="${esc(x.id)}" data-tip="${esc(tip)}"><button type="button" class="row-main" ${open}>${grip}${mark}<span class="t"><b>${esc(x.title)}</b><small${line.cancelled ? ' class="warn"' : ''}>${esc(text)}</small></span></button>${more}</div>` };
+    return { pos: line.pos, html: `<div class="row split q-row${cls}${pinned ? ' pinned' : ''}${sel}" data-ctx="queue" data-id="${esc(x.id)}" data-tip="${esc(tip)}"><button type="button" class="row-main" ${open}>${grip}${mark}<span class="t"><b>${esc(x.title)}</b><small${line.cancelled ? ' class="warn"' : ''}>${refLine(text, { inert: true })}</small></span></button>${more}</div>` };
   };
   const qAll = queued.map(qRow);
   const inLine = qAll.filter((r) => r.pos !== null).sort((a, b) => a.pos! - b.pos!).map((r) => r.html).join('');
@@ -828,7 +832,16 @@ export function applyPanels() {
   left.setAttribute('aria-label', leftTip);
   left.setAttribute('aria-expanded', String(!ui.sideMin));
   const n = S?.decisions.filter((d) => d.status === 'pending').length ?? 0;
-  $('#fake-badge').hidden = !S?.fake;
+  // A preview of a task's branch (T-0497) says so on its badge and title; its fake agents go without saying.
+  const preview = S?.preview ?? null;
+  $('#fake-badge').hidden = !S?.fake || !!preview;
+  const badge = $('#preview-badge');
+  badge.hidden = !preview;
+  const mark = preview ? t('try.badge', { id: preview }) : '';
+  if (badge.textContent !== mark) badge.textContent = mark;
+  const title = preview ? previewTitle(preview, APP_NAME) : APP_NAME;
+  const head = document.querySelector('head > title');
+  if (head && head.textContent !== title) head.textContent = title;
   // A failed check comes before a newer release: the gear's dot is red for it.
   document.querySelector('.side-foot [data-action="open-settings"]')?.classList.toggle('has-issue', !!S?.preflightFailed);
   // The gear carries a dot while a newer release waits.

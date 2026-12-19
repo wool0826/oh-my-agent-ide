@@ -472,6 +472,7 @@ Everything that opens on hover is one of four containers, and they share their r
 - **Shared:** 6 from the control (`TIP_GAP`), 8 inside the window (`TIP_EDGE`); `.on` fades it in with a 2 px shift over `--dur-fast`; a border in forced colours. `tipLeave(true)` gives a popup with controls in it 200 ms for the pointer to reach it.
 - **Not shared:** the delay. A tooltip waits 500 ms; the usage popover and the voice fix open at once, because they are the only place their content is shown.
 - **Run card:** 288 wide, padding 12. A state dot with the task id, the Worker and the age; the whole title; one pip per step with the count; the steps as a timeline (done dimmed, the open one raised on `--surface-hover` with what it runs now in mono under it); the branch and the PR under a hairline. The pointer passes through it.
+- **Task id chip `.tref` (T-0487):** a known `T-xxxx` in text, on `--accent-soft` with `--accent-text` (an outline on the user's bubble), never inside code, a link or a control. Its card is the run card's parts: a dot in the state's colour, the id and the Worker; the title; the state as a pill and the repository under a hairline. A press or Enter goes to the task. A status line gives the title after it once, cut to the line (`.tref-w`).
 - **Voice fix:** `--control-md` tall, the heard word, the fixed word and an icon-only undo. It closes on Escape, a resize and window blur as well.
 
 ## 2.10 Accessibility summary

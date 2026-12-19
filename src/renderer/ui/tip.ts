@@ -137,7 +137,7 @@ function show(hit: Hit, focus = false) {
     delete el.dataset.kind;
     if (!again) hovIn(el);
     // The card describes the row's own button (the rail button is its own owner), which takes the focus.
-    const own = hit.at.matches('button, .ftile') ? hit.at : hit.at.querySelector<HTMLElement>('button');
+    const own = hit.at.matches('button, .ftile, .tref[tabindex]') ? hit.at : hit.at.querySelector<HTMLElement>('button');
     if (own && !own.hasAttribute('aria-describedby')) { own.setAttribute('aria-describedby', 'tip'); described = own; }
     const key = hit.card;
     watch = window.setInterval(() => follow(key), 250);

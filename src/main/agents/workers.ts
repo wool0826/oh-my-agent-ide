@@ -47,6 +47,7 @@ import * as plans from './workers/plans';
 import * as queue from './workers/queue';
 import * as questions from './workers/questions';
 import * as results from './workers/results';
+import * as schedule from './workers/schedule';
 import * as uiOverlap from './workers/uiOverlap';
 
 // The Workers: their state, their sessions and the methods the rest of the app calls. What happens on each kind of
@@ -476,6 +477,8 @@ export class WorkerManager {
   assign(task: Task, workerId: string | null, model: string): Promise<Worker> { return queue.assign(this, task, workerId, model); }
   enqueue(task: Task, how: 'blocked' | 'slot' | 'limit' | 'held') { return queue.enqueue(this, task, how); }
   startHeld(ids: string[] | 'all', by: 'user' | 'dispatcher') { return queue.startHeld(this, ids, by); }
+  scheduleTask(id: string, at: string | null) { return schedule.scheduleTask(this, id, at); }
+  armSchedule() { schedule.armSchedule(this); }
   unassigned(task: Task, msg: string) { return queue.unassigned(this, task, msg); }
   slotFree() { return queue.slotFree(this); }
   accountFree(model: string, account?: string | null) { return queue.accountFree(model, account); }
@@ -485,7 +488,11 @@ export class WorkerManager {
   sweepStalled(now?: number) { return queue.sweepStalled(this, now); }
   fillSlots() { return queue.fillSlots(this); }
   retryQueued() { return queue.retryQueued(this); }
-  resumeAfterRestart() { return queue.resumeAfterRestart(this); }
+  resumeAfterRestart() {
+    queue.resumeAfterRestart(this);
+    // Scheduled starts (T-0484) are kept in the state: the ones due while the app was closed are released now.
+    schedule.armSchedule(this);
+  }
   effortFor(task: Task | null) { return queue.effortFor(this, task); }
   send(workerId: string, from: 'user' | 'dispatcher', text: string, forward = false, title: string | null = null) { return messages.send(this, workerId, from, text, forward, title); }
   sendReview(task: Task, body: string, kind?: FeedbackKind, n?: number) { return messages.sendReview(this, task, body, kind, n); }

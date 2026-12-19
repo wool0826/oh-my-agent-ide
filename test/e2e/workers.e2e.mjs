@@ -329,13 +329,13 @@ flow('what is typed for one Worker waits for that Worker while another one is op
   await app.say('@fake task - First\n@@fake result Done.\n@fake task - Second\n@@fake result Done.');
   await app.until("document.querySelectorAll('#chat-ins .res').length >= 2", 'both tasks done');
   await app.click('#side [data-action="open-today"]');
-  await app.until("document.querySelectorAll('#today-main [data-action=\"open-worker\"]').length >= 2", 'both tasks in the Today view');
+  await app.until("document.querySelectorAll('#today-main .tref[data-worker]').length >= 2", 'both tasks in the Today view');
   const [a, b] = (await app.state()).workers.map((w) => w.id);
   // A finished Worker opens from its task's link in the Today view (T-0444).
   const open = async (id) => {
     await app.click('#side [data-action="open-today"]');
-    await app.until(`!!document.querySelector('#today-main [data-action="open-worker"][data-id="${id}"]')?.offsetParent`, `${id} in the Today view`);
-    await app.click(`#today-main [data-action="open-worker"][data-id="${id}"]`);
+    await app.until(`!!document.querySelector('#today-main .tref[data-worker="${id}"]')?.offsetParent`, `${id} in the Today view`);
+    await app.click(`#today-main .tref[data-worker="${id}"]`);
     await app.until(`!!document.querySelector('#ws-form').offsetParent && document.querySelector('#ws-title').textContent.startsWith('${id} ')`, `the conversation of ${id}`);
   };
   const typed = () => app.evaluate("document.querySelector('#ws-input').value");
@@ -372,11 +372,11 @@ flow('two Workers side by side: Ctrl+\\ opens one beside, F6 and a click switch,
   await app.say('@fake task demo Left\n@@fake write src/left.ts export const L = 1;\n@@fake result Done.\n@fake task - Right\n@@fake result Done.');
   await app.until("document.querySelectorAll('#chat-ins .res').length >= 2", 'both tasks done');
   await app.click('#side [data-action="open-today"]');
-  await app.until("document.querySelectorAll('#today-main [data-action=\"open-worker\"]').length >= 2", 'both tasks in the Today view');
+  await app.until("document.querySelectorAll('#today-main .tref[data-worker]').length >= 2", 'both tasks in the Today view');
   const [a, b] = (await app.state()).workers.map((w) => w.id);
   const selected = (id) => `document.querySelector('#ws-title').textContent.startsWith('${id} ')`;
   const beside = (id) => `!document.querySelector('#wk-pair').hidden && document.querySelector('#wp-head .st b')?.textContent.startsWith('${id} ')`;
-  await app.click(`#today-main [data-action="open-worker"][data-id="${b}"]`);
+  await app.click(`#today-main .tref[data-worker="${b}"]`);
   await app.until(selected(b), `the conversation of ${b}`);
   await app.evaluate("const i = document.querySelector('#ws-input'); i.focus(); i.value = 'Kept for the right one'; i.dispatchEvent(new Event('input', { bubbles: true })); i.blur(); return 1;");
   // Ctrl+\ opens the last other Worker beside and selects it; the first one keeps its side and its draft.
@@ -426,10 +426,10 @@ flow('Ctrl+W in a Worker split closes the other pane and keeps the one in use, p
   await app.say('@fake task - Left\n@@fake result Done.\n@fake task - Right\n@@fake result Done.');
   await app.until("document.querySelectorAll('#chat-ins .res').length >= 2", 'both tasks done');
   await app.click('#side [data-action="open-today"]');
-  await app.until("document.querySelectorAll('#today-main [data-action=\"open-worker\"]').length >= 2", 'both tasks in the Today view');
+  await app.until("document.querySelectorAll('#today-main .tref[data-worker]').length >= 2", 'both tasks in the Today view');
   const [a, b] = (await app.state()).workers.map((w) => w.id);
   const selected = (id) => `document.querySelector('#ws-title').textContent.startsWith('${id} ')`;
-  await app.click(`#today-main [data-action="open-worker"][data-id="${b}"]`);
+  await app.click(`#today-main .tref[data-worker="${b}"]`);
   await app.until(selected(b), `the conversation of ${b}`);
   await app.key('Backslash', '\\', 220, mod);
   await app.until(`${selected(a)} && !document.querySelector('#wk-pair').hidden`, 'two panes');
@@ -526,8 +526,8 @@ flow('a Worker folder opens in the editor, the terminal and the file manager, an
   await app.until("document.querySelectorAll('#chat-ins .res').length >= 1", 'the task done');
   const w = (await app.state()).workers[0];
   await app.click('#side [data-action="open-today"]');
-  await app.until(`!!document.querySelector('#today-main [data-action="open-worker"][data-id="${w.id}"]')`, 'the task in the Today view');
-  await app.click(`#today-main [data-action="open-worker"][data-id="${w.id}"]`);
+  await app.until(`!!document.querySelector('#today-main .tref[data-worker="${w.id}"]')`, 'the task in the Today view');
+  await app.click(`#today-main .tref[data-worker="${w.id}"]`);
   await app.until("!!document.querySelector('#ws-open [data-action=\"open-editor\"]')", 'the open button in the Worker header');
   assert.equal(await app.evaluate("return document.querySelector('#ws-open .osplit-main').getAttribute('aria-label');"), 'Open in VS Code');
 
@@ -579,8 +579,8 @@ flow("a Worker's work is copied and saved as Markdown and published from its hea
   const w = (await app.state()).workers[0];
   const x = (await app.state()).tasks[0];
   await app.click('#side [data-action="open-today"]');
-  await app.until(`!!document.querySelector('#today-main [data-action="open-worker"][data-id="${w.id}"]')`, 'the task in the Today view');
-  await app.click(`#today-main [data-action="open-worker"][data-id="${w.id}"]`);
+  await app.until(`!!document.querySelector('#today-main .tref[data-worker="${w.id}"]')`, 'the task in the Today view');
+  await app.click(`#today-main .tref[data-worker="${w.id}"]`);
   await app.until("!!document.querySelector('#ws-more')?.offsetParent", 'the export button in the Worker header');
   assert.equal(await app.evaluate("return document.querySelector('#ws-more').getAttribute('aria-label');"), 'Export');
 
@@ -659,7 +659,7 @@ flow('the Changes tab marks files as seen, folds them, steps through them by key
   const w = (await app.state()).workers[0];
   await app.size(1800);
   // The finished Worker opens from its task's link in the Today view.
-  const row = `#today-main [data-action="open-worker"][data-id="${w.id}"]`;
+  const row = `#today-main .tref[data-worker="${w.id}"]`;
   await app.click('#side [data-action="open-today"]');
   await app.until(`!!document.querySelector('${row}')`, 'the task in the Today view');
   await app.click(row);

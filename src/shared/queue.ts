@@ -22,7 +22,7 @@ export function stillToTake(t: Pick<Task, 'status' | 'workerId'>): boolean {
  * Keep the time each task entered the queue (L13). Called on every state change: a task seen queued for the first
  * time takes its updatedAt, which every queueing sets; one that left the queue loses it. Says whether anything changed.
  */
-export function stampQueued(tasks: (Pick<Task, 'status' | 'updatedAt' | 'queuedSince'> & Partial<Pick<Task, 'queueRank' | 'queuePinned' | 'held'>>)[]): boolean {
+export function stampQueued(tasks: (Pick<Task, 'status' | 'updatedAt' | 'queuedSince'> & Partial<Pick<Task, 'queueRank' | 'queuePinned' | 'held' | 'startAt'>>)[]): boolean {
   let changed = false;
   for (const t of tasks) {
     const q = isQueued(t);
@@ -31,7 +31,7 @@ export function stampQueued(tasks: (Pick<Task, 'status' | 'updatedAt' | 'queuedS
     // A place or pin the user gave is for this wait only: queued again, the task joins at the back.
     if (!q && (t.queueRank != null || t.queuePinned)) { t.queueRank = null; t.queuePinned = false; changed = true; }
     // So is a hold (T-0400): a task queued again later (review fixes) is not held by an old one.
-    if (!q && t.held) { t.held = false; changed = true; }
+    if (!q && (t.held || t.startAt)) { t.held = false; t.startAt = null; changed = true; }
   }
   return changed;
 }

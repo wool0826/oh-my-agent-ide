@@ -12,6 +12,7 @@ import { loadSettings } from '../src/main/settings';
 import type { Task, Worker } from '../src/shared/types';
 import { outbox } from '../src/main/remote/bridge';
 import { withReply } from '../src/shared/reply';
+import { localStamp } from '../src/shared/schedule';
 
 // Settings and the IDE home live in a temp folder. Nothing here reads them until a test runs.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-dispatcher-'));
@@ -850,4 +851,59 @@ test('held with after_task_id: the merge leaves it held; the release then starts
   workers.onPrSettled(store.task('T-92')!, true);
   await settled();
   assert.deepEqual([a.status, b.status], ['running', 'running']);
+});
+
+test('read_result gives the whole report from the Worker log, which read_worker cuts (T-0483)', async () => {
+  const at = new Date().toISOString();
+  store.data.tasks.push({ id: 'T-483', title: 'Report', prompt: '', kind: 'other', repo: null, workerId: 'W-483', status: 'done', branch: null, prUrl: null, prState: null, summary: 'Done', files: [], createdAt: at, updatedAt: at, finishedAt: at, reviewSyncedAt: null, seenCommentIds: [] });
+  store.log('W-483', 'dispatcher', '[Task T-483] Report');
+  store.log('W-483', 'worker', `RESULT: Done\nLINK: https://claude.ai/artifact/abc\n${'y'.repeat(3000)}\nRecommendation: B`);
+  const r = await callTool('read_result', { task_id: 'T-483' });
+  assert.equal(r.error, false);
+  assert.match(r.text, /LINK: https:\/\/claude\.ai\/artifact\/abc/);
+  assert.match(r.text, /Recommendation: B$/);
+  assert.deepEqual(await callTool('read_result', { task_id: 'T-404' }), { text: 'No such task: T-404', error: true });
+});
+
+test('schedule_task: a new task waits held until its time, which releases it; cancel takes the time off (T-0484)', async () => {
+  loadSettings().maxWorkers = 3;
+  const later = localStamp(new Date(Date.now() + 2 * 3_600_000).toISOString());
+  const r = await callTool('schedule_task', { task: { title: 'Tonight', prompt: 'Do it.', kind: 'other' }, start_at: later });
+  assert.equal(r.error, false);
+  assert.ok(r.text.includes(`starts at ${later} (local time)`), r.text);
+  const x = store.data.tasks.at(-1)!;
+  assert.deepEqual([x.status, x.held, x.workerId, localStamp(x.startAt!)], ['queued', true, null, later]);
+  assert.match((await callTool('schedule_task', { task_id: x.id, start_at: '2020-01-01 09:00' })).text, /in the past/);
+  assert.match((await callTool('schedule_task', { task_id: x.id, cancel: true })).text, /no start time now; it stays held/);
+  assert.deepEqual([x.held, x.startAt], [true, null]);
+  await callTool('schedule_task', { task_id: x.id, start_at: later });
+  // Its time comes: the scheduler releases it as the user's go would.
+  x.startAt = new Date(Date.now() - 1000).toISOString();
+  workers.armSchedule();
+  await settled();
+  assert.deepEqual([x.held, x.startAt, x.status], [false, null, 'running']);
+});
+
+test('create_chain makes each task wait for the one before; reorder_queue moves a task in the line for a slot (T-0484)', async () => {
+  loadSettings().maxWorkers = 1;
+  const r = await callTool('create_chain', { topic: 'Queue tools', tasks: [{ title: 'One', prompt: 'a' }, { title: 'Two', prompt: 'b' }, { title: 'Three', prompt: 'c' }] });
+  assert.equal(r.error, false);
+  const [a, b, c] = store.data.tasks.slice(-3);
+  assert.deepEqual([b!.afterTaskId, c!.afterTaskId, c!.topic], [a!.id, b!.id, 'Queue tools']);
+  assert.match(r.text, /^Made a chain of 3 tasks/);
+  // Two more wait for the one slot; the later one goes first.
+  const { task: p } = await createTask({ title: 'P', prompt: 'p', kind: 'other' });
+  const { task: q } = await createTask({ title: 'Q', prompt: 'q', kind: 'other' });
+  await settled();
+  const m = await callTool('reorder_queue', { task_id: q.id, position: 1 });
+  assert.equal(m.error, false);
+  assert.ok(m.text.includes(`1. ${q.id} "Q"\n2. ${p.id} "P"`), m.text);
+  // Urgent is pinned even with no pinned task ahead, so normal can take it off again.
+  assert.ok((await callTool('reorder_queue', { task_id: p.id, priority: 'urgent' })).text.includes(`1. ${p.id} "P" (urgent)`));
+  assert.equal((await callTool('reorder_queue', { task_id: p.id, priority: 'normal' })).error, false);
+  // A task already given to a Worker cannot wait held for a time.
+  p.workerId = 'W-77';
+  assert.match((await callTool('schedule_task', { task_id: p.id, start_at: '23:59' })).text, /already has W-77, so it cannot wait held/);
+  assert.equal(p.held, undefined);
+  assert.match((await callTool('reorder_queue', { task_id: c!.id, position: 1 })).text, new RegExp(`waits for ${b!.id}'s PR to merge`));
 });
