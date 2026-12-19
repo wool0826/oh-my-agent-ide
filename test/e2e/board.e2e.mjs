@@ -98,11 +98,13 @@ flow('a card and a sidebar Worker row keep their size while the pointer comes an
   // Titles of every length: one whose line just fits would wrap if the buttons took their room only on hover.
   // Each one is also checked to stay clear of the buttons while they show.
   const sizes = `const c = document.querySelector('${card}'); const b = c.querySelector('.bmain > b'); const was = b.textContent; const out = [];
-    const acts = c.querySelector('.bacts'); const shown = getComputedStyle(acts).display !== 'none'; const a = acts.getBoundingClientRect();
+    const acts = c.querySelector('.bacts'); const shown = getComputedStyle(acts).display !== 'none';
     for (let n = 8; n <= 120; n += 2) {
       b.textContent = 'Write the release notes for the next version of the app'.repeat(3).slice(0, n);
       const r = c.getBoundingClientRect(); out.push(r.width + 'x' + r.height);
-      if (shown) { const g = document.createRange(); g.selectNodeContents(b); for (const t of g.getClientRects()) if (t.right > a.left && t.left < a.right && t.bottom > a.top && t.top < a.bottom) out.push('title under the buttons at ' + n); }
+      // The buttons sit in the meta row (T-0472): neither the title nor the meta text runs under them.
+      const a = acts.getBoundingClientRect();
+      if (shown) for (const el of [b, c.querySelector('.bm')]) { const g = document.createRange(); g.selectNodeContents(el); for (const t of g.getClientRects()) if (t.right > a.left && t.left < a.right && t.bottom > a.top && t.top < a.bottom) out.push((el.className || 'title') + ' under the buttons at ' + n); }
     }
     b.textContent = was;
     return out;`;

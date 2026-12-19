@@ -19,6 +19,7 @@ Files:
 3. **One component per job.** One segmented control, one button with sizes, one menu, one pill with tones, one meter.
 4. **Named steps only.** Every size, space, radius, shadow, blur, duration and easing is a token. A value that is not a token is a bug.
 5. **Both languages are first class.** Korean sentences carry English product terms; type, line height and breaking are tuned for mixed lines.
+6. **Selection is a ring, never a fill**, for rows and cards: a 2px `--accent` ring, no tint under the text. Navigation and segments are the exception: the settings nav's current item and a `.seg`'s selected item (except `.seg-ring`) are a fill (`--surface-selected` / `--surface-thumb`), since a ring there would read as keyboard focus (T-0472, audit L4).
 
 ## 2.2 Token architecture
 
@@ -369,11 +370,12 @@ All states below are shown in `design-system.html` (forced with `.is-hover` / `.
 - `.step`: 28 capsule, buttons 28, value 42 wide tabular; focus ring on the group.
 - `.slider`: 4px track (`--accent` fill / `--meter-track`), knob 18; focus ring around the knob.
 - `.dd-btn`: 28 capsule, min 180, up/down glyph; open state = pressed fill.
+- Font combo (`.srow .combo .inp`): the same capsule as `.dd-btn` (`--surface-raised` + rim, `--fs-body`), still a typed field with its list (T-0472, audit L3).
 
 ### Settings
 - Window: the same 44 strip as the main window (title 15/600, centered over the panes, not the window; Back at the strip's start, after the traffic lights on macOS), nav panel 240 (glass), pane max 680 centered with a stable scrollbar gutter, pane title 24/700, group caption 12/600.
 - Status group: one row with every check's name and a success pill while all pass; the rows (failed first, with the fixing command) only when one fails. Folder paths are shortened in the middle (`C:\Users\…\oma\home`), full path in the tooltip.
-- Nav item 32, radius 10, icon 16 (`--icon-md`); hover `--surface-hover`; current `--surface-selected` + rim + 600 + `--accent` icon; setup-needed dot `--danger`.
+- Nav item 32, radius 10, icon 16 (`--icon-md`); hover `--surface-hover`; current `--surface-selected` fill (no rim) + 600 + `--accent` icon; setup-needed dot `--danger`.
 - Group `.sgroup` radius 14 (same as inspector groups), rows min 44, padding 8/16, 0.5px separators.
 
 ### Popups — levels and parts
@@ -402,6 +404,7 @@ Everything that opens on a click or a key is drawn on one of two surfaces, decla
 - z-index: raised 1 (resize edges and grips), composer 2, resize 3 (the panel resize handles), menu-catch 30, menu 31, settings 40, scrim 50, dialog 51, toast 60, popover 80, context menu 90, tooltip 100 (resolves the 50/50 clash).
 
 ### Chat blocks — `.hand`, `.sh-run`
+- **Code block `.code`**: a bar (`.code-h`) with the language and a copy button shown on hover and focus. A block with no language has no bar (`.code.bare`): the copy button sits over the code's top right (T-0472, audit L5).
 - **Hand-out fold `.hand`**: the tasks the Dispatcher handed out in one turn are one card (min(560, 92%), `--surface-card` + rim, radius 20, padding 6). The heading is a button: CPU glyph, "N tasks handed out", the counts by state, a chevron that turns 90° when open. Each task is a row (`.hrow`, radius 10, padding 4/8): status glyph, title 12/500 over "Worker · repository · detail" 11, and a pill: `ask` "Needs your decision", `accent` "Running", `danger` "Failed", `warning` "Queued" or "After merge", `success` "Done", `pr-open` "PR open", neutral "Stopped". A row with a Worker opens it. The card is open while anything is unsettled and folds to its heading when all is.
 - **Shell run `.sh-run`** (T-0054, #121): a card across the thread (`--surface-card` + rim, radius 20). Header: a 20 "!" tile, the script's name if it has one, the first line of the command in mono 12/600 ("+n lines" when there are more), "in <folder>", then at the right a pill, the elapsed time 11 tabular and, while it runs, a small Stop button. Pill: `accent` with an 8px spinner while running, neutral when stopped, `success` "Exit 0", `danger` for another exit code. Output: mono 11 on `--surface-code`, radius 10, at most 50vh, the last 12 lines when folded, a blinking block cursor while it runs. stderr lines (`ShellRun.err`) are `--danger-text`; each stretch of them shows its first line and a "+N lines" link button (`.o-more`, `--text-link`, 11) that opens the rest and then reads "Show less" (T-0081, G2). The side terminal draws its output the same way. Footer: what happens to the output (sent = `--success-text` with a tick, waiting for the Dispatcher's turn = a pulsing `--state-run` dot, not sent = `--text-tertiary`), then Copy and Run again as links once it has ended.
 

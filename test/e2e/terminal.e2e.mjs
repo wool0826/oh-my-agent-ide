@@ -68,6 +68,13 @@ flow('copy buttons write a saved script, a run with its output and a code block,
   // Refused by the clipboard: the code is selected instead.
   await app.evaluate("navigator.clipboard.writeText = () => Promise.reject(new Error('denied')); document.execCommand = () => false; document.querySelector('#chat-thread .code [data-action=\"code-copy\"]').click(); return 1;");
   await app.until("String(getSelection()).trim() === 'gh pr checks 212 --watch'", 'the code selected');
+  // A block with no language has no bar, only its copy button over the code (T-0472, audit L5).
+  await app.say('@fake say Plain: ``` echo bare```');
+  const bare = "document.querySelector('#chat-thread .code.bare')";
+  await app.until(`!!${bare}`, 'the block with no language');
+  assert.deepEqual(await app.evaluate(`return [!!${bare}.querySelector('.code-h'), getComputedStyle(${bare}.querySelector('.code-copy')).position];`), [false, 'absolute']);
+  await app.evaluate(`${bare}.querySelector('[data-action="code-copy"]').click(); return 1;`);
+  await app.until("String(getSelection()).trim() === 'echo bare'", 'the bare code selected');
 });
 
 // The line mode: the real terminal turned off (as when node-pty does not load).

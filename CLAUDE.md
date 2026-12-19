@@ -34,7 +34,7 @@ The spec, tokens and component gallery are in `docs/design-system/` (start with 
   `src/renderer/tokens.css`. `test/cssTokens.test.ts` fails on literals; it allows 0, 1px hairlines, em/%, numbers
   inside `var()` fallbacks and `calc()`/`min()`/`max()`/`clamp()`, and a short explicit allow-list. Add a token to `tokens.css` only when none fits, for both themes.
 - **Dark is the default theme**; light must work too. Check both.
-- **Selection is a ring, never a fill**: a selected row or card gets a 2px accent ring, no tint under its text.
+- **Selection is a ring, never a fill**: a selected row or card gets a 2px accent ring, no tint under its text. Navigation and segments (settings nav, `.seg` but `.seg-ring`) keep their fill.
 - **No explanatory help sentences in the UI.** Labels, titles and tooltips are enough. No native `select`,
   `datalist` or `range` looks: use the custom controls already in the app.
 - **Check narrow windows.** Before you call a UI change done, look at it at a narrow width (about 900px) and make
