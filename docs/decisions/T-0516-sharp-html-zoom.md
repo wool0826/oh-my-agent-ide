@@ -8,8 +8,8 @@
      also have rerun the page's scripts and could be overridden by the page's own styles.
 2. **The e2e check compares each level with the same text drawn unzoomed at that size, with the window at the
    screen's own scale.**
-   - The flow checks the page's scale and width at 50%, 80% and 150%, and that the share of solid ink pixels is at
-     least 90% of a page whose font is that size at 100%.
-   - The test window's emulated scale of 1 is cleared for it: the frame's page is drawn at the screen's scale either
+   - The flow checks the page's scale, width and height at 50%, 80% and 150%, and that the share of solid ink pixels
+     is at least 90% of a page whose font is that size at 100%.
+   - The test page's emulated scale of 1 is set back to the screen's (size kept): the frame's page is drawn at the screen's scale either
      way. A screenshot of a scaled frame looked as sharp in this build, so the page's own scale is what fails on the
      old CSS; a share of solid pixels against 100% alone was rejected, as smaller text has fewer solid pixels.

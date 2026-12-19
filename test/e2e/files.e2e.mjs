@@ -197,10 +197,10 @@ flow('the Files tab shows a preview a kind of file, made only for the tiles on s
 });
 
 flow('a zoomed HTML page is drawn at its own resolution and laid out again, so its text is as sharp as at 100% (T-0516)', {}, async (app) => {
-  // Black text on white at a font size; the page tells its name, scale and width on every resize. ref-N is the text
+  // Black text on white at a font size; the page tells its name, scale and size on every resize. ref-N is the text
   // at N% of the size, to look at unzoomed.
   const page = (name, px) => `<!doctype html><title>t</title><body style="margin:8px;background:#fff;color:#000;font:700 ${px}px/1.3 sans-serif">${'<p style="margin:0">Sharp text Wg 0123</p>'.repeat(6)}
-<script>const tell = () => parent.postMessage({ fvs: [${JSON.stringify(name)}, devicePixelRatio, innerWidth] }, "*"); addEventListener("resize", tell); tell();</script>`;
+<script>const tell = () => parent.postMessage({ fvs: [${JSON.stringify(name)}, devicePixelRatio, innerWidth, innerHeight] }, "*"); addEventListener("resize", tell); tell();</script>`;
   const levels = [50, 80, 150];
   const files = [['sharp.html', 24], ...levels.map((z) => [`ref-${z}.html`, (24 * z) / 100])].map(([n, px]) => {
     const f = path.join(app.home, n);
@@ -211,12 +211,13 @@ flow('a zoomed HTML page is drawn at its own resolution and laid out again, so i
   await app.say(['@fake task - Pages', '@@fake result Done.', ...files.map((f) => `@@fake file ${f}`)].join('\n'));
   await app.until("window.ide.call('state').then((s) => s.tasks.some((t) => t.status === 'done'))", 'the task done');
   await app.evaluate("window.__fvs = null; addEventListener('message', (e) => { if (e.data && e.data.fvs) window.__fvs = e.data.fvs; })");
-  // The window at the screen's own scale, as the frame's page is drawn (the test's page is set to 1).
-  await app.cdp('Emulation.clearDeviceMetricsOverride', {});
+  // The page at the screen's own scale (0), as the frame's page is drawn; the test's page is otherwise set to 1.
+  await app.cdp('Emulation.setDeviceMetricsOverride', { width: 1600, height: 900, deviceScaleFactor: 0, mobile: false });
+  await app.until('window.innerWidth === 1600', 'the page at 1600 wide');
   await app.click('#ins-tab-files');
   await app.until(`document.querySelectorAll('${ROWS}').length === 4`, 'the pages on their tiles');
-  const out = process.env.OMA_FV_SHOTS;
-  const box = "document.querySelector('#chat-ins .fv-pagebox').clientWidth";
+  const out = process.env.OMA_E2E_SHOTS;
+  const box = "document.querySelector('#chat-ins .fv-pagebox').clientWidth", boxH = "document.querySelector('#chat-ins .fv-pagebox').clientHeight";
   const pct = () => app.evaluate("return Number(document.querySelector('#chat-ins .fv-pct').textContent.replace('%', ''))");
 
   // Ink pixels that are solid: a scaled bitmap smears its strokes into greys, a page drawn at its zoom keeps them.
@@ -245,8 +246,8 @@ flow('a zoomed HTML page is drawn at its own resolution and laid out again, so i
       await app.click(`#chat-ins .fv [data-fv="zoom"][data-d="${zoom > now ? 1 : -1}"]`);
       await app.until(`document.querySelector('#chat-ins .fv-pct').textContent !== '${now}%'`, `zoomed from ${now}%`);
     }
-    // The page takes the zoom as its scale and lays itself out at the panel's width over it.
-    await app.until(`window.__fvs?.[0] === '${name}' && Math.abs(window.__fvs[2] - ${box} * 100 / ${zoom}) <= 2`, `${name} laid out at ${zoom}%`, 20_000, `JSON.stringify([window.__fvs, ${box}])`);
+    // The page takes the zoom as its scale and lays itself out at the panel's size over it.
+    await app.until(`window.__fvs?.[0] === '${name}' && Math.abs(window.__fvs[2] - ${box} * 100 / ${zoom}) <= 2 && Math.abs(window.__fvs[3] - ${boxH} * 100 / ${zoom}) <= 2`, `${name} laid out at ${zoom}%`, 20_000, `JSON.stringify([window.__fvs, ${box}, ${boxH}])`);
     return app.evaluate('return window.__fvs[1]');
   };
 
