@@ -51,12 +51,10 @@ export function spendSince(now: Spend, before: Spend | null): Spend | null {
   return { costUsd: now.costUsd - before.costUsd, input: now.input - before.input, output: now.output - before.output, cacheRead: now.cacheRead - before.cacheRead, cacheWrite: now.cacheWrite - before.cacheWrite };
 }
 
-/** This turn's own tokens from a result's `usage` (the main loop only, no subagents): no running total in it. */
-export function turnTokensOf(r: { usage?: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number } | null }): Spend | null {
-  const u = r.usage;
-  if (!u) return null;
-  const s: Spend = { costUsd: 0, input: num(u.input_tokens), output: num(u.output_tokens), cacheRead: num(u.cache_read_input_tokens), cacheWrite: num(u.cache_creation_input_tokens) };
-  return hasSpend(s) ? s : null;
+/** This turn's own tokens from a result's `usage` (the main loop only, no subagents): no running total in it. Zero without it. */
+export function turnTokensOf(r: { usage?: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number } | null }): Spend {
+  const u = r.usage ?? {};
+  return { costUsd: 0, input: num(u.input_tokens), output: num(u.output_tokens), cacheRead: num(u.cache_read_input_tokens), cacheWrite: num(u.cache_creation_input_tokens) };
 }
 
 /** Relative list prices of the four kinds of token, the same for every Claude model: input 1, output 5, cache read 0.1, cache write 1.25. */
@@ -95,7 +93,11 @@ export class SpendMeter {
   /** A new process picked the session up again: its first totals continue from what its transcript saved. */
   resumed() { this.fresh = true; }
 
-  /** What this result added; null when it must be ignored. `turn`: the turn's own tokens, for a resumed process's first result. */
+  /**
+   * What this result added; null when it must be ignored. `turn`: the turn's own tokens, for a resumed process's first
+   * result (Claude Code). Without them (Codex, whose resumed thread counts from what it saved each turn), a total that
+   * went down started over and counts in full, and a resume with nothing counted only sets the baseline.
+   */
   take(now: Spend, turn: Spend | null = null): Spend | null {
     if (!hasSpend(now)) return null;
     const before = this.last;
@@ -109,7 +111,8 @@ export class SpendMeter {
       const d = spendSince(now, before)!;
       if (!own || weight(d) >= weight(own)) return d;
     }
-    return own ?? { ...ZERO };
+    if (own) return own;
+    return before ? { ...now } : { ...ZERO };
   }
 }
 

@@ -14,7 +14,7 @@ import { handoutCounts, handoutFolded, handoutRuns, handoutSettled, handoutState
 import { EV_KINDS, TONE_COLOR, evBadge, eventBlocks, type EvBlock, type EvIcon, type EvRow, type EvTone } from '../../shared/chatEvents';
 import { type Key } from '../../shared/i18n';
 import { formatUsd, hasSpend, spendUnsure, spendVars, type Spend } from '../../shared/spend';
-import { taskBudget } from '../../shared/budget';
+import { isOver, taskBudget } from '../../shared/budget';
 import { cardLinks, linkify, type ReportLink } from '../../shared/linkify';
 import { taskPrs, type PrSt, type TaskPr } from '../../shared/taskPrs';
 import { linkSource, resultZones, type ResultZone } from '../../shared/resultCard';
@@ -179,10 +179,10 @@ export function spendHtml(s: Spend | null | undefined, short = false, task?: Tas
   if (!hasSpend(s)) return '';
   const v = spendVars(s);
   const unsure = !!task && spendUnsure(task);
-  const over = !!task?.overBudget;
+  const over = !!task && isOver(task, S!.settings.taskBudgetUsd);
   const cost = `${t('spend.cost', v)}${unsure ? '?' : ''}`;
   const text = short ? cost : `${cost} · ${t('spend.tokens', v)}`;
-  const notes = [over && task ? t('spend.over', { budget: formatUsd(taskBudget(task, S!.settings.taskBudgetUsd)) }) : '', unsure ? t('spend.unsure') : ''].filter(Boolean);
+  const notes = [over ? t('spend.over', { budget: formatUsd(taskBudget(task!, S!.settings.taskBudgetUsd)) }) : '', unsure ? t('spend.unsure') : ''].filter(Boolean);
   const tip = [...notes, ...(short ? [t('spend.tokens', v)] : []), t('spend.tip', v)].join('\n');
   return `<span class="spend${over ? ' over' : ''}" data-tip="${esc(tip)}">${over ? sym('s-alert') : ''}${esc(text)}</span>`;
 }

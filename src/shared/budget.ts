@@ -5,12 +5,18 @@ import type { Spend } from './spend';
 /** What every task counted today: `day` the local date it is for. */
 export interface DaySpend { day: string; costUsd: number; warned?: boolean }
 
-/** Budgets the settings take, in whole dollars; 0 is no budget. */
+/** Budgets in dollars, to the cent; 0 is no budget. */
 export const BUDGET_MAX = 10_000;
 
 export function clampBudget(v: unknown): number {
-  const n = Math.round(Number(v));
+  const n = Math.round(Number(v) * 100) / 100;
   return Number.isFinite(n) && n > 0 ? Math.min(n, BUDGET_MAX) : 0;
+}
+
+/** The task is over the budget it is held to now (the card's mark): a budget raised or removed since clears it. */
+export function isOver(task: { spend?: Spend; budgetUsd?: number }, dflt: number): boolean {
+  const b = taskBudget(task, dflt);
+  return b > 0 && (task.spend?.costUsd ?? 0) > b;
 }
 
 /** The budget a task is held to: its own when set, else the default; 0 when none. */
@@ -32,8 +38,7 @@ export function addDay(d: DaySpend | null | undefined, day: string, turn: Spend)
 
 /** The task just passed its budget and was not told yet. */
 export function taskOver(task: { spend?: Spend; budgetUsd?: number; overBudget?: boolean }, dflt: number): boolean {
-  const b = taskBudget(task, dflt);
-  return b > 0 && !task.overBudget && (task.spend?.costUsd ?? 0) > b;
+  return !task.overBudget && isOver(task, dflt);
 }
 
 /** The day just passed its budget and was not told yet. */

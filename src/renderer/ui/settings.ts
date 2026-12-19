@@ -246,11 +246,11 @@ export function glide(c: HTMLElement, animate: boolean) {
  * A number with - and +. `unit` goes beside the number ("min", "days"), and 0 then reads "Never" (G1): the label
  * names the setting only.
  */
-export function stepper(id: string, value: number, min: number, max: number, label: string, unit?: Key) {
+export function stepper(id: string, value: number, min: number, max: number, label: string, unit?: Key, zero: Key = 'set.never') {
   const never = !!unit && value === 0;
-  const extra = unit ? ` data-never="${esc(t('set.never'))}" aria-describedby="${id}-u"` : '';
+  const extra = unit ? ` data-never="${esc(t(zero))}" aria-describedby="${id}-u"` : '';
   const u = unit ? `<span class="step-u" id="${id}-u"${never ? ' hidden' : ''}>${t(unit)}</span>` : '';
-  return `<span class="step${unit ? ' unit' : ''}" role="group" aria-label="${esc(label)}"><button type="button" data-step="-1" data-for="${id}" aria-label="${t('set.stepDown')}" data-tip="${t('set.stepDown')}">${sym('s-minus')}</button><input id="${id}" class="step-v${never ? ' never' : ''}" inputmode="numeric" value="${never ? esc(t('set.never')) : value}" data-min="${min}" data-max="${max}"${extra} aria-label="${esc(label)}">${u}<button type="button" data-step="1" data-for="${id}" aria-label="${t('set.stepUp')}" data-tip="${t('set.stepUp')}">${sym('s-plus')}</button></span>`;
+  return `<span class="step${unit ? ' unit' : ''}" role="group" aria-label="${esc(label)}"><button type="button" data-step="-1" data-for="${id}" aria-label="${t('set.stepDown')}" data-tip="${t('set.stepDown')}">${sym('s-minus')}</button><input id="${id}" class="step-v${never ? ' never' : ''}" inputmode="numeric" value="${never ? esc(t(zero)) : value}" data-min="${min}" data-max="${max}"${extra} aria-label="${esc(label)}">${u}<button type="button" data-step="1" data-for="${id}" aria-label="${t('set.stepUp')}" data-tip="${t('set.stepUp')}">${sym('s-plus')}</button></span>`;
 }
 
 export function slider(id: string, value: number, label: string) {
@@ -424,8 +424,8 @@ export function settingsHtml() {
       ${row(t('acc.usageNoti'), 'set-unoti', sw('set-unoti', st.usageNotify))}
       ${row(t('acc.usageSwitch'), 'set-uswitch', sw('set-uswitch', st.usageSwitch))}`, t('acc.usageWarn'));
   const budget = grp(`
-      ${row(t('acc.taskBudget'), 'set-tbudget', stepper('set-tbudget', st.taskBudgetUsd, 0, BUDGET_MAX, t('acc.taskBudget'), 'set.unitUsd'))}
-      ${row(t('acc.dayBudget'), 'set-dbudget', stepper('set-dbudget', st.dayBudgetUsd, 0, BUDGET_MAX, t('acc.dayBudget'), 'set.unitUsd'))}`, t('acc.budget'));
+      ${row(t('acc.taskBudget'), 'set-tbudget', stepper('set-tbudget', st.taskBudgetUsd, 0, BUDGET_MAX, t('acc.taskBudget'), 'set.unitUsd', 'set.none'))}
+      ${row(t('acc.dayBudget'), 'set-dbudget', stepper('set-dbudget', st.dayBudgetUsd, 0, BUDGET_MAX, t('acc.dayBudget'), 'set.unitUsd', 'set.none'))}`, t('acc.budget'));
   const accounts = `${none}${grp(cards(signedIn) || `<div class="srow"><span class="lbl muted">${t('acc.none')}</span></div>`, `${t('acc.registered')} <small>${esc(count(signedIn))}</small>`)}${warn}${budget}
     ${full ? '' : grp(`
       ${methods.length < 2 ? '' : row(t('acc.method'), 'acc-kind', segc('acc-kind', ui.accKind, methods, t('acc.method'), 'data-change="acc-kind"'))}

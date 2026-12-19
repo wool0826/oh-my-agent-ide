@@ -11,6 +11,8 @@ test('budget: a task is held to its own budget, else the default; 0 is none', ()
   assert.equal(taskBudget({}, 0), 0);
   assert.equal(clampBudget('abc'), 0);
   assert.equal(clampBudget(-3), 0);
+  assert.equal(clampBudget(0.4), 0.4);
+  assert.equal(clampBudget(2.555), 2.56);
 });
 
 test('budget: a task over its budget is told once', () => {
