@@ -1,5 +1,6 @@
 // Away mode (T-0316): while it is on, new decisions go through the policy in shared/awayMode.ts. What it allows is
 // answered at once, what the Dispatcher judges is answered once it has, and the rest waits for the user as usual.
+import { execFileSync } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { store } from './store';
@@ -10,14 +11,17 @@ import { applyStep, partsShown } from '../shared/decisionParts';
 import { judgeDecision } from './agents/awayJudge';
 import { t } from './i18n';
 import { log } from './log';
-import { nowIso, oneLine } from './util';
+import { ghEnv } from './repos';
+import { parseChecks, readiness, type RollupItem } from './prchecks';
+import { nowIso, oneLine, run } from './util';
 import {
-  type AwayAct, type AwayChoice, AwayFlights, awayCardAnswered, awayExpired, awayPathWords, awayUntil, awayVerdict, cleanAwayHours, endRun, insideDir, lateJudgment,
-  withEntry, withHeld,
+  type AwayAct, type AwayChoice, type AwayInput, type AwayOwn, AwayFlights, awayCardAnswered, awayExpired, awayMergeRef, awayOwnBranch, awayPathWords, awayUntil,
+  awayVerdict, cleanAwayHours, endRun, insideDir, lateJudgment, withEntry, withHeld,
 } from '../shared/awayMode';
 import { answerLabel } from '../shared/grants';
 import { mockupNote } from '../shared/mockupPick';
-import type { AwayRun, AwayView, Decision } from '../shared/types';
+import { branchPrOwned, type ListedPr } from '../shared/prOwner';
+import type { AwayRun, AwayView, Decision, PrChecks, Task } from '../shared/types';
 
 const kept = () => (store.data.away ??= { on: null, last: null });
 let timer: NodeJS.Timeout | null = null;
@@ -183,21 +187,88 @@ function cardWhy(d: Decision): string {
   return why && why !== t('why.dispatcherDefault') ? why : t('awm.v.recommended');
 }
 
+/** The branch checked out in the worktree, read at once (a few ms), or null. */
+function branchNow(cwd: string): string | null {
+  try {
+    const out = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd, encoding: 'utf8', timeout: 2000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return out && out !== 'HEAD' ? out : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The task's own branch for a push or a merge (T-0518), read when the call comes in: a PR it made or a branch it
+ * pushed earlier in the same turn is on record only when the turn ends, so the branch checked out now tells.
+ */
+function ownOf(task: Task | null, act: AwayAct | null): AwayOwn | null {
+  if (!task || !act?.cwd) return null;
+  const branch = awayOwnBranch(task, task.repo ? store.repo(task.repo)?.defaultBranch : null);
+  if (!branch || !/\b(push|merge)\b/.test(String((act.input as { command?: unknown } | null)?.command ?? ''))) return null;
+  return { branch, current: branchNow(act.cwd) };
+}
+
+/** The open PR `ref` names when it is the task's own (its repository, its branch, not a fork's), with its checks now. */
+async function ownOpenPr(task: Task, cwd: string, ref: string): Promise<{ url: string; checks: PrChecks } | null> {
+  const r = await run('gh', ['pr', 'view', ref, '--json', 'url,state,headRefName,isCrossRepository,mergeable,reviewDecision,statusCheckRollup'], { cwd, env: ghEnv(), timeoutMs: 60_000 });
+  if (r.code !== 0) return null;
+  let j: ListedPr & { mergeable?: string; reviewDecision?: string; statusCheckRollup?: RollupItem[] };
+  try { j = JSON.parse(r.stdout); } catch { return null; }
+  if (j.state !== 'OPEN' || !branchPrOwned(j, task, task.repo ? store.repo(task.repo) : null)) return null;
+  return { url: j.url, checks: readiness(parseChecks(j.statusCheckRollup), j.mergeable, j.reviewDecision) };
+}
+
+/**
+ * A merge that waits because its PR is not on record yet, or its checks are not (T-0518): the PR is looked up by what
+ * the line names, and when it is the task's own open PR the merge goes by its checks now. Anything else goes to the user.
+ */
+async function lookUpMerge(d: Decision, x: AwayInput, task: Task, ref: string, token: number) {
+  const since = kept().on?.since;
+  d.away = { by: 'rule', judging: true };
+  store.changed();
+  const pr = await ownOpenPr(task, x.act!.cwd!, ref).catch((e) => { log.warn('away merge lookup', (e as Error).message); return null; });
+  const mine = flights.finish(d.id, token);
+  const cur = store.data.decisions.find((y) => y.id === d.id);
+  // Read again: an account may have hit its limit, or the branch changed, while gh answered.
+  const v = pr ? awayVerdict(d, { ...x, limited: paused(), own: ownOf(task, x.act ?? null), prUrl: pr.url, pr: pr.checks }) : null;
+  const next = lateJudgment({ mine, pending: cur?.status === 'pending', since, runSince: kept().on?.since, ok: v?.kind === 'auto' });
+  if (!cur || next === 'drop') return;
+  if (next === 'release' || v?.kind !== 'auto') {
+    if (cur.away?.judging) {
+      cur.away = null;
+      hold(cur);
+      releaseDecision(cur);
+      store.changed();
+    }
+    return;
+  }
+  log.info(`away: ${task.id} merges its own PR ${pr!.url} on ${x.own?.branch}`);
+  settle(cur, v.answer, 'rule', null, true);
+}
+
 /** A decision as it comes in: true when Away takes it (answered now, or judged and answered later). */
 function take(d: Decision, act: AwayAct | null, late: boolean): boolean {
   if (!kept().on) return false;
   if (awayExpired(kept().on, Date.now())) { end(); return false; }
-  const task = d.taskId ? store.task(d.taskId) : null;
+  const task = d.taskId ? store.task(d.taskId) ?? null : null;
   const real = act ? { ...act, escapes: escapes(act) } : null;
   const limited = paused();
   if (limited) { wasPaused = true; armLift(); }
-  const v = awayVerdict(d, { limited, rules: loadSettings().awayRules, act: real, pr: task?.prChecks ?? null, prUrl: task?.prUrl ?? null,
-    botPlan: !!task?.botId && store.data.bots?.find((b) => b.id === task.botId)?.permission === 'plan' });
+  const own = d.source === 'permission' ? ownOf(task, real) : null;
+  const x: AwayInput = { limited, rules: loadSettings().awayRules, act: real, pr: task?.prChecks ?? null, prUrl: task?.prUrl ?? null, own,
+    botPlan: !!task?.botId && store.data.bots?.find((b) => b.id === task.botId)?.permission === 'plan' };
+  const v = awayVerdict(d, x);
   if (v.kind === 'auto') { settle(d, v.answer, v.by ?? 'rule', v.reason === 'recommended' ? cardWhy(d) : null, late); return true; }
   if (v.kind === 'judge') {
     // A judge from before Away was turned off and on is still out for it: no second one; it waits for the user.
     const token = flights.start(d.id);
     if (token !== null) { void judge(d, real, token); return true; }
+  }
+  // A merge of a PR not on record yet, or whose checks are not: looked up before it goes to the user (T-0518).
+  const ref = v.kind === 'wait' && (v.why === 'pr' || v.why === 'ci') && task && real ? awayMergeRef(real, own) : null;
+  if (ref) {
+    const token = flights.start(d.id);
+    if (token !== null) { void lookUpMerge(d, x, task!, ref, token); return true; }
   }
   hold(d);
   return false;

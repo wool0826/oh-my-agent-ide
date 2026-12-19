@@ -223,6 +223,101 @@ function gitPushParts(c: ShellCmd): { flags: string[]; refs: string[] } | null {
   return { flags, refs: words.slice(1) };
 }
 
+// ---- the task's own branch and PR (T-0518) ----
+
+/**
+ * The task's own branch as main reads it when a call comes in, and the branch checked out in the worktree now. A PR
+ * made or a branch pushed earlier in the same turn is known by it.
+ */
+export interface AwayOwn { branch: string; current?: string | null }
+
+/**
+ * The own branch as one line may use it. A git option before the subcommand (`git -C ../other push`, `--git-dir`)
+ * works on another checkout: none. In a line of several commands, one may switch the branch first (`git checkout
+ * main && gh pr merge`): the branch checked out does not count.
+ */
+function ownForLine(own: AwayOwn | null | undefined, text: string, cmds: number): AwayOwn | null {
+  if (!own?.branch || /\bgit(?:\.exe)?\s+-/i.test(text)) return null;
+  return cmds > 1 ? { branch: own.branch, current: null } : own;
+}
+
+/** The task's own branch while away: a code task's `agent/…` branch, never the repository's default; null for none. */
+export function awayOwnBranch(task: { kind?: string | null; branch: string | null }, defaultBranch?: string | null): string | null {
+  const b = (task.branch ?? '').trim();
+  if (task.kind !== 'code' || !/^agent\/[\w./-]+$/i.test(b) || b.includes('..') || b.endsWith('/')) return null;
+  return b.toLowerCase() === (defaultBranch ?? '').toLowerCase() ? null : b;
+}
+
+/** A push's options that change nothing but the output and the upstream, and the lease that makes a force safe. */
+const OWN_PUSH_FLAG = /^(-u|--set-upstream|-q|--quiet|-v|--verbose|--progress|--no-progress|--porcelain|--force-if-includes|--force-with-lease(=.*)?)$/;
+const headsName = (r: string) => r.replace(/^refs\/heads\//, '');
+
+/**
+ * `git push` of the task's own branch to origin, plain or with `--force-with-lease` (refused when the remote moved
+ * since it was fetched): `git push [-u] [--force-with-lease[=B[:sha]]] origin B | HEAD:B | B:B`. Naming no branch: no,
+ * as the repository's push settings (`push.default`, push refspecs) decide what goes then. A plain `--force`/`-f`,
+ * `+B`, another remote or branch, several branches, `--all`/`--mirror`/`--tags`, a delete or any other option: no.
+ */
+export function pushesOwnBranch(c: ShellCmd, own: AwayOwn | null | undefined): boolean {
+  const p = gitPushParts(c);
+  if (!p || !own?.branch) return false;
+  if (!p.flags.every((f) => OWN_PUSH_FLAG.test(f))) return false;
+  for (const f of p.flags) {
+    const lease = /^--force-with-lease=([^:]*)/.exec(f);
+    if (lease && headsName(lease[1]) !== own.branch) return false;
+  }
+  const words = c.args.slice(1).filter((a) => !isFlag(a));
+  if (words[0] !== 'origin' || p.refs.length !== 1) return false;
+  const r = p.refs[0];
+  const at = r.indexOf(':');
+  const src = at < 0 ? r : r.slice(0, at);
+  const dst = at < 0 ? r : r.slice(at + 1);
+  return headsName(dst) === own.branch && (src === 'HEAD' || headsName(src) === own.branch);
+}
+
+/** A `gh pr merge`'s repository option (null when none) and the PR it names: a number, a URL, a branch, or '' for none. */
+function prMergeOf(c: ShellCmd): { repo: string | null; target: string } | null {
+  const w = ghWords(c);
+  if (c.prog !== 'gh' || w[0] !== 'pr' || w[1] !== 'merge') return null;
+  let repo: string | null = null, target = '';
+  for (let i = 0; i < c.args.length; i++) {
+    const a = c.args[i];
+    if (a === '-R' || a === '--repo') repo = c.args[i + 1] ?? '';
+    else if (a.startsWith('--repo=')) repo = a.slice(7);
+  }
+  const after = c.args.slice(c.args.findIndex((a) => a.toLowerCase() === 'merge') + 1);
+  for (let i = 0; i < after.length; i++) {
+    if (PR_MERGE_VALUE.test(after[i])) { i++; continue; }
+    if (!after[i].startsWith('-')) { target = after[i]; break; }
+  }
+  return { repo, target };
+}
+
+/**
+ * The PR a line's merge names, to look it up by (T-0518): its number or URL, the branch it names, or the task's own
+ * branch when it names none. Null when the line merges no PR, or more than one.
+ */
+export function awayMergeRef(act: Pick<AwayAct, 'tool' | 'input'>, own: AwayOwn | null | undefined): string | null {
+  const shell = shellOf(act.tool);
+  if (!shell) return null;
+  const text = String(((act.input ?? {}) as Record<string, unknown>).command ?? '');
+  const cmds = readShell(text, shell).cmds;
+  const mine = ownForLine(own, text, cmds.length);
+  if (!mine) return null;
+  const refs = new Set<string>();
+  for (const c of cmds) {
+    if (c.prog !== 'gh') continue;
+    const m = prMergeOf(c);
+    // Naming none merges the branch checked out: looked up only when that is the own one.
+    if (m && !m.target && mine.current !== mine.branch) return null;
+    if (m) { refs.add(m.target.replace(/^#/, '') || mine.branch); continue; }
+    const api = ghApi(c);
+    const p = api?.method === 'PUT' ? /^repos\/([^/]+\/[^/]+)\/pulls\/(\d+)\/merge$/i.exec(api.path) : null;
+    if (p) refs.add(`https://github.com/${p[1]}/pull/${p[2]}`);
+  }
+  return refs.size === 1 ? [...refs][0] : null;
+}
+
 function ghWords(c: ShellCmd): string[] {
   const out: string[] = [];
   for (let i = 0; i < c.args.length && out.length < 2; i++) {
@@ -278,11 +373,12 @@ function runnerTool(c: ShellCmd): { tool: string; sub: string } | null {
 }
 
 /** What a command does that may never go ahead while away, or null. */
-function cmdLock(c: ShellCmd, cwd: string | null): AwayLock | null {
+function cmdLock(c: ShellCmd, cwd: string | null, own?: AwayOwn | null): AwayLock | null {
   // The subcommand: the first word that is not an option, or the second after a toolchain or a value (`cargo +nightly publish`, `npm --registry URL publish`).
   const words = c.args.filter((a) => !isFlag(a)).map((a) => a.toLowerCase());
   const push = gitPushParts(c);
-  if (push) {
+  // The task's own branch with a lease is no force push to lock (T-0518): it overwrites only its own work.
+  if (push && !pushesOwnBranch(c, own)) {
     if (push.flags.some((f) => f === '--force' || f === '--mirror' || f.startsWith('--force-with-lease') || f.startsWith('--force-if-includes') || /^-[a-z]*f[a-z]*$/i.test(f) && !f.startsWith('--')) || push.refs.some((r) => r.startsWith('+'))) return 'forcePush';
     if (push.flags.some((f) => f === '--delete' || f === '-d' || f === '--prune') || push.refs.some((r) => r.startsWith(':'))) return 'remoteDelete';
   }
@@ -378,14 +474,14 @@ export function withoutDocs(text: string): string {
 const PRINTS_ENV = /(?:^|[;&|(\n]\s*)(?:env|printenv|set|export(?:\s+-p)?|declare\s+-[px]+)\s*(?:$|[;&|)\n])/m;
 
 /** The locked kind of action a tool call is, or null. These always wait for the user while away. */
-export function awayLock(tool: string, input: unknown, cwd: string | null): AwayLock | null {
+export function awayLock(tool: string, input: unknown, cwd: string | null, own?: AwayOwn | null): AwayLock | null {
   const v = (input ?? {}) as Record<string, unknown>;
   const shell = shellOf(tool);
   if (shell) {
     const text = String(v.command ?? '');
     const line = readShell(text, shell);
     for (const c of line.cmds) {
-      const lock = cmdLock(c, cwd);
+      const lock = cmdLock(c, cwd, own);
       if (lock) return lock;
     }
     if (line.unread) return PRINTS_ENV.test(text) || secretText(text) ? 'secret' : null;
@@ -417,8 +513,10 @@ function gitSetup(c: ShellCmd): boolean {
 const CD = new Set(['cd', 'set-location', 'sl', 'pushd', 'chdir']);
 
 /** Why one command of a line is not a change that can be put back inside the worktree, or null when it is one. */
-function cmdNotReversible(c: ShellCmd, cwd: string): AwayWait | null {
+function cmdNotReversible(c: ShellCmd, cwd: string, own?: AwayOwn | null): AwayWait | null {
   if (runsCode(c)) return 'code';
+  // Pushing the task's own branch is part of its work, as a merge of its own PR is (T-0518).
+  if (pushesOwnBranch(c, own)) return null;
   // `bash -c "…"`, `pwsh -Command "…"`: the text it runs is read as commands of the line, each checked on its own.
   // Words after the text are its $0, $1…: what they stand for in it is not read, so such a call is not passed.
   const text = c.args.findIndex((a) => SHELL_TEXT.test(a));
@@ -438,7 +536,7 @@ function cmdNotReversible(c: ShellCmd, cwd: string): AwayWait | null {
  * names commands of the line an always-ask rule is about: they go by the rule's setting instead, but a command that
  * runs code is never passed over.
  */
-function notReversible(tool: string, input: unknown, cwd: string | null, skip: ReadonlySet<number> = new Set()): AwayWait | null {
+function notReversible(tool: string, input: unknown, cwd: string | null, skip: ReadonlySet<number> = new Set(), own?: AwayOwn | null): AwayWait | null {
   if (!cwd) return 'outside';
   const v = (input ?? {}) as Record<string, unknown>;
   if (FILE_TOOLS.has(tool)) {
@@ -459,7 +557,7 @@ function notReversible(tool: string, input: unknown, cwd: string | null, skip: R
   for (let i = 0; i < line.cmds.length; i++) {
     const c = line.cmds[i];
     if (skip.has(i)) { if (runsCode(c)) code = true; continue; }
-    const why = cmdNotReversible(c, cwd);
+    const why = cmdNotReversible(c, cwd, own);
     if (why === 'code') code = true;
     else if (why) return why;
   }
@@ -501,6 +599,8 @@ export interface AwayInput {
   pr?: PrChecks | null;
   /** permission under the merge rule: the task's PR, the only one that may be merged while away. */
   prUrl?: string | null;
+  /** permission: the task's own branch (T-0518), which it may push, with a lease too, and whose PR it may merge. */
+  own?: AwayOwn | null;
   /** plan: the task is a bot's whose permission is "plan" (its plans wait for the user, T-0321). */
   botPlan?: boolean;
 }
@@ -515,30 +615,23 @@ const PR_MERGE_VALUE = /^(-R|--repo|-t|--subject|-b|--body|-F|--body-file|-A|--a
 
 /**
  * The merge command merges the task's own PR and nothing else, with no way round branch protection: `gh pr merge N`
- * (or its URL) for that number, or `gh api -X PUT repos/o/r/pulls/N/merge`. No number (the branch's PR), `--admin`,
- * another repository, a GraphQL merge or a merge of branches: no.
+ * (or its URL) for that number, or `gh api -X PUT repos/o/r/pulls/N/merge`. With the task's own branch known
+ * (T-0518), also `gh pr merge <its branch>`, or no PR named while its branch is checked out. Another branch's PR,
+ * `--admin`, another repository, a GraphQL merge or a merge of branches: no.
  */
-export function mergesTaskPr(c: ShellCmd, prUrl: string | null | undefined): boolean {
+export function mergesTaskPr(c: ShellCmd, prUrl: string | null | undefined, ownBranch?: AwayOwn | null): boolean {
   const own = prRef(prUrl ?? '');
   if (!own || c.prog !== 'gh') return false;
   if (c.args.some((a) => /^--(admin|bypass|force)/i.test(a))) return false;
-  const w = ghWords(c);
-  if (w[0] === 'pr' && w[1] === 'merge') {
-    let repo: string | null = null, target = '';
-    const after = c.args.slice(c.args.findIndex((a) => a.toLowerCase() === 'merge') + 1);
-    for (let i = 0; i < c.args.length; i++) {
-      const a = c.args[i];
-      if (a === '-R' || a === '--repo') repo = c.args[i + 1] ?? '';
-      else if (a.startsWith('--repo=')) repo = a.slice(7);
-    }
-    for (let i = 0; i < after.length; i++) {
-      if (PR_MERGE_VALUE.test(after[i])) { i++; continue; }
-      if (!after[i].startsWith('-')) { target = after[i]; break; }
-    }
+  const merge = prMergeOf(c);
+  if (merge) {
+    const { repo, target } = merge;
     if (repo !== null && repo.replace(/^https?:\/\/github\.com\//i, '').replace(/\/+$/, '').toLowerCase() !== own.repo) return false;
     const url = prRef(target);
     if (url) return url.repo === own.repo && url.n === own.n;
-    return /^#?\d+$/.test(target) && Number(target.replace('#', '')) === own.n;
+    if (/^#?\d+$/.test(target)) return Number(target.replace('#', '')) === own.n;
+    if (!ownBranch?.branch) return false;
+    return target ? target === ownBranch.branch : ownBranch.current === ownBranch.branch;
   }
   const api = ghApi(c);
   const m = api ? /^repos\/([^/]+\/[^/]+)\/pulls\/(\d+)\/merge$/i.exec(api.path) : null;
@@ -595,9 +688,11 @@ function strictest(vs: AwayVerdict[]): AwayVerdict {
 
 /** What one always-ask rule's setting says for the commands it is about. */
 function ruleVerdict(rule: string, cmds: ShellCmd[], x: AwayInput): AwayVerdict {
+  // A lease push of the task's own branch is the one force push that goes ahead (T-0518).
+  if (rule === 'ask.forcePush' && cmds.length && cmds.every((c) => pushesOwnBranch(c, x.own))) return { kind: 'auto', answer: ALLOW };
   if ((AWAY_LOCKED_RULES as readonly string[]).includes(rule)) return { kind: 'wait', why: 'locked' };
   if (rule === 'ask.merge') {
-    if (!cmds.length || !cmds.every((c) => mergesTaskPr(c, x.prUrl))) return { kind: 'wait', why: 'pr' };
+    if (!cmds.length || !cmds.every((c) => mergesTaskPr(c, x.prUrl, x.own))) return { kind: 'wait', why: 'pr' };
     return canMerge(x.pr) && (x.pr?.ci === 'passing' || x.pr?.ci === 'none') ? { kind: 'auto', answer: ALLOW } : { kind: 'wait', why: 'ci' };
   }
   const c = awayChoice(x.rules, rule);
@@ -634,19 +729,21 @@ export function awayVerdict(d: Pick<Decision, 'source' | 'kind'> & Partial<Pick<
   const act = x.act;
   // A bot builder's dry run runs code nobody approved yet, outside the worktree: only the user allows it.
   if (!act || act.tool === BOT_DRY_RUN_TOOL) return { kind: 'wait', why: 'kind' };
-  const lock = awayLock(act.tool, act.input, act.cwd);
+  const shell = shellOf(act.tool);
+  const text = String(((act.input ?? {}) as Record<string, unknown>).command ?? '');
+  const cmds = shell ? readShell(text, shell).cmds : [];
+  const own = shell ? ownForLine(x.own, text, cmds.length) : null;
+  const lock = awayLock(act.tool, act.input, act.cwd, own);
   if (lock) return { kind: 'wait', why: 'locked', lock };
   if (act.escapes) return { kind: 'wait', why: 'outside' };
   const matches: AwayMatch[] = act.matches?.length ? act.matches : act.rule ? [{ rule: act.rule, cmds: [] }] : [];
   if (!matches.length) {
-    const why = notReversible(act.tool, act.input, act.cwd);
+    const why = notReversible(act.tool, act.input, act.cwd, new Set(), own);
     if (why === 'code') return codeVerdict(act);
     return why ? { kind: 'wait', why } : { kind: 'auto', answer: ALLOW };
   }
-  const shell = shellOf(act.tool);
-  const cmds = shell ? readShell(String(((act.input ?? {}) as Record<string, unknown>).command ?? ''), shell).cmds : [];
-  const verdicts = matches.map((m) => ruleVerdict(m.rule, m.cmds.map((i) => cmds[i]).filter(Boolean), x));
-  const why = notReversible(act.tool, act.input, act.cwd, new Set(matches.flatMap((m) => m.cmds)));
+  const verdicts = matches.map((m) => ruleVerdict(m.rule, m.cmds.map((i) => cmds[i]).filter(Boolean), { ...x, own }));
+  const why = notReversible(act.tool, act.input, act.cwd, new Set(matches.flatMap((m) => m.cmds)), own);
   return strictest(why === 'code' ? [...verdicts, codeVerdict(act)] : why ? [...verdicts, { kind: 'wait', why }] : verdicts);
 }
 
