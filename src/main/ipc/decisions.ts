@@ -10,6 +10,7 @@ import { t } from '../i18n';
 import { nowIso, oneLine } from '../util';
 import { worthRemembering } from '../../shared/decisionMemory';
 import { shownAnswer } from '../../shared/remoteDecision';
+import { mockupNote } from '../../shared/mockupPick';
 import { away } from '../away';
 import { answerScriptCard } from '../scripts';
 import { AWAY_CHOICES, AWAY_RULES, type AwayChoice } from '../../shared/awayMode';
@@ -28,7 +29,8 @@ export function userAnswer(id: string, ans: string, via?: 'telegram', inChat = f
   // run_script (T-0486): the run answer runs the script as shown; its [Shell run] result is the Dispatcher's next turn.
   const run = d.script ? answerScriptCard(d, ans) : null;
   const heard = run === 'changed' ? `${ans} (it did not run: the saved script was changed or removed after the card was posted; call run_script again to ask with the command as it is now)` : ans;
-  if (d.source === 'dispatcher' && !inChat && run !== 'run') dispatcher.decisionAnswered(d.title, heard, via === 'telegram', !!d.parts?.length && ans === partsAnswer(d.parts));
+  // A mock-up's card (T-0520) tells the Dispatcher the mock-up task and the chosen option's link too.
+  if (d.source === 'dispatcher' && !inChat && run !== 'run') dispatcher.decisionAnswered(d.title, heard, via === 'telegram', !!d.parts?.length && ans === partsAnswer(d.parts), mockupNote(d, ans, store.data.tasks));
   // Permissions, plans approved as they were and other bare yes-or-no answers stay out of memory (decisionMemory.ts).
   if (worthRemembering(d)) remember('decision', `${d.workerId ?? 'Dispatcher'}: ${oneLine(d.title, 160)} → ${shown}`);
   suggestFromDecision(d);

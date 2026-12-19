@@ -463,7 +463,9 @@ test('dispatcher: a new screen or a change to its structure goes through a mock-
   for (const p of [systemPrompt(), systemPrompt(true)]) {
     assert.match(p, /first create a mock-up task: kind other/);
     assert.match(p, /put the choice in the decision inbox/);
-    assert.match(p, /Only after the answer create the code task, with the chosen option's link/);
+    assert.match(p, /with the mock-up task as mockup_task_id/);
+    // T-0520: the app carries the pick into the code task.
+    assert.match(p, /Only after the answer create the code task with mockup_task_id: the app adds the chosen option's name and link/);
     assert.match(p, /Skip the mock-up for small fixes/);
   }
 });

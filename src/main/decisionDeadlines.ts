@@ -8,6 +8,7 @@ import { store } from './store';
 import { t } from './i18n';
 import { oneLine } from './util';
 import { deadlineNote, defaultAnswer, dueDeadlines, nextDeadline } from '../shared/decisionDeadline';
+import { mockupNote } from '../shared/mockupPick';
 import type { Decision } from '../shared/types';
 
 let timer: NodeJS.Timeout | null = null;
@@ -56,5 +57,6 @@ function settleAtDeadline(d: Decision): void {
   if (got.parts) { d.parts = got.parts; d.step = got.parts.length; }
   if (!answer(d.id, got.answer, false)) return;
   store.chat('decision', t('dec.ddl.settled', { q: oneLine(d.title, 80), a: oneLine(got.answer, 200) }));
-  store.pushUpdate(deadlineNote(d.title, got.answer, !!got.parts), true);
+  const mockup = mockupNote(d, got.answer, store.data.tasks);
+  store.pushUpdate(deadlineNote(d.title, got.answer, !!got.parts) + (mockup ? `\n${mockup}` : ''), true);
 }

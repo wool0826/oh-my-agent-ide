@@ -282,6 +282,8 @@ export interface Task {
   revertOf?: string | null;
   /** The task made to revert this one, the latest when there were more. */
   revertedBy?: string | null;
+  /** The mock-up task it is built from, with the option the user picked there (T-0520, shared/mockupPick.ts). */
+  mockupOf?: string | null;
   /** It was judged for a lesson card once (shared/lessons.ts); never again. */
   lessonChecked?: boolean;
   /** The bot whose run created it (shared/bots.ts); its Bot Home lists it. */
@@ -449,6 +451,8 @@ export interface Decision {
   step?: number;
   /** dispatcher: settled with its default option when no answer came by then (T-0513, shared/decisionDeadline.ts). */
   deadline?: DecisionDeadline | null;
+  /** dispatcher: the mock-up task whose options it shows (T-0520, shared/mockupPick.ts): its answer goes to the code task built from it. */
+  mockupTask?: string | null;
 }
 
 /** When a card settles by itself and with what: `option` a label, null the recommended one; `hit` once it did. */

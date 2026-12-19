@@ -114,6 +114,8 @@ export const en = {
   'rev.asking': 'Revert · {id}',
   'rev.started': 'Reverting {of} · {id}',
   'rev.failed': 'Revert failed: {msg}',
+  'mock.of': 'Mock-up',
+  'mock.by': 'Built in',
   'task.promote': 'Add IDE memory to {name} CLAUDE.md',
   'task.skill': 'Add lessons to {name} skill {skill}',
 
@@ -343,6 +345,8 @@ export const ko: Record<keyof typeof en, string> = {
   'rev.asking': '되돌리기 · {id}',
   'rev.started': '{of} 되돌리는 중 · {id}',
   'rev.failed': '되돌리기 실패: {msg}',
+  'mock.of': '시안',
+  'mock.by': '구현 작업',
   'task.promote': '{name} CLAUDE.md에 IDE 메모리 반영',
   'task.skill': '{name} 스킬 {skill}에 교훈 반영',
 
