@@ -96,7 +96,8 @@ export interface SessionEvents {
   onAccount?(accountId: string | null): void;
   /** The session moved to another account (T-0334): it resumes there. */
   onMove?(from: string | null, to: string, why: MoveWhy): void;
-  onStatus?(status: 'busy' | 'idle' | 'error', text: string): void;
+  /** `held`: with an error, what waited for a compaction the dead process took with it, still to send (T-0496). */
+  onStatus?(status: 'busy' | 'idle' | 'error', text: string, held?: string[]): void;
   /** The number of background subagents/workflows (n) or shells/monitors (shells) still running changed (between turns too). */
   onBackground?(n: number, shells: number): void;
   /** Every account is held by a limit. `held`: messages that waited for a compaction and were not sent. */
@@ -495,7 +496,9 @@ export class AgentSession {
         this.markLimit(msg);
         return void this.failover();
       }
-      this.ev.onStatus?.('error', msg.slice(0, 300));
+      // The compaction went with the process: what waited for it would wait for ever, so it goes back to the owner.
+      this.compacting = null;
+      this.ev.onStatus?.('error', msg.slice(0, 300), this.takeHeld());
     }
   }
 
