@@ -1,13 +1,13 @@
 // The in-app viewer of a reported Markdown or HTML file, in the right sidebar's Files tab (T-0502, option B of
 // T-0499). Its head: back to the list, the name and size, the outline and find (Markdown), prev/next among its task's
-// files, then open in its app, show in folder and copy path (in a … menu when narrow). Markdown is the chat's md(); HTML
+// files, zoom, then open in its app, show in folder and copy path (in a … menu when narrow). Markdown is the chat's md(); HTML
 // is a sandboxed frame that runs its own scripts and fetches nothing. The rules are in shared/fileView.ts.
-import { PAGE_SANDBOX, headingLevels, outlineHtml, pageUrl, viewSiblings, type OutlineItem, type ViewFile } from '../../shared/fileView';
+import { PAGE_SANDBOX, ZOOM_WHEEL_GAP, headingLevels, stepViewZoom, viewZoom, zoomIntent, outlineHtml, pageUrl, viewSiblings, type OutlineItem, type ViewFile } from '../../shared/fileView';
 import { fileName } from '../../shared/fileList';
 import { sizeText } from '../../shared/diffView';
 import { findCount, matchRanges } from '../../shared/findMarks';
 import { searchWords } from '../../shared/textSearch';
-import { call, errLine, esc, iconButton, md, nameHtml, S, sym, t, when } from './core';
+import { call, errLine, esc, iconButton, ide, md, nameHtml, S, sym, t, when } from './core';
 import { copyBtnHtml } from './copy';
 import { revealLabel } from './openWith';
 
@@ -28,6 +28,38 @@ interface View {
 
 let view: View | null = null;
 let draw: () => void = () => {};
+
+/* ---------- zoom (T-0506) ---------- */
+// One level for every file, kept in this window. An HTML page is scaled from outside its frame (its sandbox and policy
+// stay as they are) and is laid out at the panel's width over the scale, so it still fits; Markdown takes CSS zoom.
+
+const ZOOM_KEY = 'oma.fvZoom';
+let zoom = (() => { try { return viewZoom(localStorage.getItem(ZOOM_KEY)); } catch { return 100; } })();
+let wheelAt = 0;
+
+/** The viewer's zoom in percent. */
+export const viewerZoom = () => zoom;
+
+/** Steps the zoom in (1) or out (-1), or back to 100% (0). */
+export function zoomViewer(dir: number) {
+  const next = stepViewZoom(zoom, dir);
+  if (!view || next === zoom) return;
+  zoom = next;
+  try { localStorage.setItem(ZOOM_KEY, String(zoom)); } catch { /* not kept */ }
+  draw();
+}
+
+function wheelZoom(dir: number) {
+  const now = Date.now();
+  if (now - wheelAt < ZOOM_WHEEL_GAP) return;
+  wheelAt = now;
+  zoomViewer(dir);
+}
+
+function zoomHtml() {
+  const pct = `${zoom}%`;
+  return `<span class="fv-zoom fv-x" role="group" aria-label="${esc(t('files.zoom'))}">${ub('zoom', 's-minus', t('files.zoomOut'), '', ` data-d="-1"${zoom <= 50 ? ' disabled' : ''}`)}<button type="button" class="btn btn-ghost ubtn fv-pct" data-action="fv" data-fv="zoom" data-d="0" aria-label="${esc(t('files.zoomReset'))} ${pct}" data-tip="${esc(t('files.zoomReset'))}">${pct}</button>${ub('zoom', 's-plus', t('files.zoomIn'), '', ` data-d="1"${zoom >= 200 ? ' disabled' : ''}`)}</span>`;
+}
 
 /** The file the viewer shows, or null while the Files tab shows its list. */
 export const viewing = () => view?.path ?? null;
@@ -51,6 +83,7 @@ export async function openViewer(p: string, redraw: () => void) {
 export function closeViewer() {
   view = null;
   clearMarks();
+  setTimeout(syncKeys);
 }
 
 function clearMarks() {
@@ -91,7 +124,8 @@ function headHtml(v: View) {
     + iconButton('reveal', 's-folder', revealLabel(), { ghost: true, cls: 'ubtn fv-x', attrs: ` data-path="${p}"` })
     + copyBtnHtml('file-copy', `file:${v.path}`, t('open.copyPath'), 'btn btn-icon btn-ghost ubtn fv-x', ` data-path="${p}"`)
     + iconButton('fv-more', 's-more', t('files.more'), { ghost: true, cls: 'ubtn fv-more', attrs: ` data-path="${p}" aria-haspopup="menu"` });
-  return `<header class="fv-hd">${ub('back', 's-back', t('files.back'), 'fv-back')}${title}<span class="gap"></span>${tools}${nav}${ext}</header>`;
+  const zm = v.file?.state === 'ok' ? zoomHtml() : '';
+  return `<header class="fv-hd">${ub('back', 's-back', t('files.back'), 'fv-back')}${title}<span class="gap"></span>${tools}${nav}${zm}${ext}</header>`;
 }
 
 function findHtml(v: View) {
@@ -113,7 +147,7 @@ function bodyHtml(v: View) {
 export function viewerHtml(): string {
   const v = view!;
   if (v.find) requestAnimationFrame(() => markFind(false));
-  return `<section class="fv" aria-label="${esc(fileName(v.path))}">${headHtml(v)}${findHtml(v)}${bodyHtml(v)}</section>`;
+  return `<section class="fv" aria-label="${esc(fileName(v.path))}" style="--fvz: ${zoom / 100}">${headHtml(v)}${findHtml(v)}${bodyHtml(v)}</section>`;
 }
 
 /* ---------- the outline ---------- */
@@ -171,6 +205,7 @@ export function viewerAct(el: HTMLElement) {
     case 'back': closeViewer(); draw(); return;
     case 'toc': view.toc = !view.toc; draw(); return;
     case 'go': goHeading(el.dataset.id ?? ''); return;
+    case 'zoom': zoomViewer(Number(el.dataset.d) || 0); return;
     case 'step': { const p = stepPath(dir); if (p) void openViewer(p, draw); return; }
     case 'find':
       view.find = !view.find;
@@ -197,3 +232,36 @@ document.addEventListener('keydown', (e) => {
   // Only the search closes: the app's own Escape (layers, the drawer) is a later listener on the document.
   else if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); view.find = false; view.q = ''; markFind(false); draw(); }
 });
+
+// Zoom keys (T-0506): the window catches Ctrl/Cmd with + - 0 before any frame (main/index.ts), so it is told while the
+// pointer or the focus is on the viewer and sends them here then. Ctrl/Cmd+wheel over the viewer zooms it, and a page
+// in its frame posts the turn (PAGE_ZOOM_BRIDGE): read only from that frame and only as a direction.
+let hovered = false;
+let keysOn = false;
+const fvEl = () => document.querySelector<HTMLElement>('#chat-ins .fv');
+function syncKeys() {
+  const fv = fvEl();
+  const on = !!view && !!fv && (hovered || fv.contains(document.activeElement));
+  if (on === keysOn) return;
+  keysOn = on;
+  void call('files:zoomKeys', on).catch(() => { keysOn = !on; });
+}
+document.addEventListener('mouseover', (e) => { hovered = !!(e.target as Element | null)?.closest?.('#chat-ins .fv'); syncKeys(); });
+document.addEventListener('mouseout', (e) => { if (!e.relatedTarget) { hovered = false; syncKeys(); } });
+document.addEventListener('focusin', syncKeys);
+document.addEventListener('focusout', () => setTimeout(syncKeys));
+// Focus going into the page's frame blurs the window; the frame is then the active element.
+window.addEventListener('blur', () => setTimeout(syncKeys));
+window.addEventListener('focus', () => setTimeout(syncKeys));
+document.addEventListener('wheel', (e) => {
+  if (!view || !(e.ctrlKey || e.metaKey) || !e.deltaY || !(e.target as Element | null)?.closest?.('#chat-ins .fv')) return;
+  e.preventDefault();
+  wheelZoom(e.deltaY > 0 ? -1 : 1);
+}, { passive: false });
+window.addEventListener('message', (e) => {
+  const frame = fvEl()?.querySelector<HTMLIFrameElement>('iframe.fv-page');
+  if (!frame || e.source !== frame.contentWindow) return;
+  const d = zoomIntent(e.data);
+  if (d) wheelZoom(d);
+});
+ide.onViewerZoom((d) => { if (view) zoomViewer(d); });

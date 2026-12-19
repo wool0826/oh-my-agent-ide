@@ -973,6 +973,8 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .fv-at { min-width: 3ch; text-align: center; font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 .fv-lock { flex: none; display: inline-grid; place-items: center; width: var(--control-md); height: var(--control-md); color: var(--success-text); }
 .fv-lock .sym { width: var(--icon-md); height: var(--icon-md); }
+.fv-zoom { flex: none; display: inline-flex; align-items: center; }
+.fv-hd .ubtn.fv-pct { width: auto; min-width: 5ch; padding-inline: var(--space-4); font-size: var(--fs-caption2); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .fv-more { display: none; }
 @container (max-width: 520px) { .fv-hd .fv-x, .fv-meta { display: none; } .fv-hd .fv-more { display: inline-flex; } }
 @container (max-width: 360px) { .fv-at { display: none; } }
@@ -997,6 +999,9 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .fv-md .md-table table { min-width: 100%; }
 .fv-pagebox { height: 100%; overflow: hidden; align-items: stretch; }
 .fv-page { display: block; width: 100%; height: 100%; border: 0; background: var(--ref-gray-0); }
+/* Zoom (T-0506): the frame is laid out at the box over the scale and scaled back up, so its page reflows to fit. */
+.fv-page { width: calc(100% / var(--fvz, 1)); height: calc(100% / var(--fvz, 1)); transform: scale(var(--fvz, 1)); transform-origin: 0 0; }
+.fv-md { zoom: var(--fvz, 1); }
 .fv-state { display: flex; align-items: center; justify-content: center; gap: var(--space-6); padding: var(--space-32) var(--space-16); color: var(--text-tertiary); }
 .fv-state > .sym { width: var(--icon-md); height: var(--icon-md); animation: spin var(--dur-slow) linear infinite; }
 ::highlight(fv-find) { background-color: var(--warning-soft); }

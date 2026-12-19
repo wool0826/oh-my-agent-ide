@@ -65,6 +65,8 @@ declare global {
       onNav(fn: (dir: NavDir) => void): void;
       /** Ctrl/Cmd+W, caught by the window before the page (shared/closeKey.ts). */
       onCloseKey(fn: () => void): void;
+      /** A zoom key while the file viewer has the pointer or the focus (T-0506): 1 in, -1 out, 0 back to 100%. */
+      onViewerZoom(fn: (d: number) => void): void;
       /** The window entered or left full screen (macOS hides the traffic lights then). */
       onFullScreen(fn: (on: boolean) => void): void;
       voicePcm(id: string, pcm: ArrayBuffer): void;

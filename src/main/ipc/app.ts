@@ -18,6 +18,9 @@ import { store } from '../store';
 import { diffFile, filePreview, servePages, viewFile } from '../previews';
 import { resources } from '../resources';
 
+/** Whether the zoom keys go to the file viewer (T-0506): the window catches them before any frame (index.ts). */
+export const viewerZoom = { keys: false };
+
 /** Opening links and files on the computer, pasted images, the version, restarting into an update, and sleep when done. */
 export function registerAppIpc() {
   // The resource monitor (T-0390): the readings kept so far, and whether the window shows them in full now.
@@ -60,6 +63,8 @@ export function registerAppIpc() {
   handle('files:diff', (p: unknown) => diffFile(p, reported));
   // A reported Markdown or HTML file in the right sidebar's viewer (T-0502): only a file some task reported.
   handle('files:view', (p: unknown) => viewFile(p, reported));
+  // The pointer or the focus is on the viewer (T-0506): the zoom keys zoom the file there, not the window.
+  handle('files:zoomKeys', (on: unknown) => { viewerZoom.keys = on === true; });
   // Its HTML pages, through their own scheme (T-0503): the same files only.
   servePages(reported);
   handle('app:version', () => app.getVersion());
