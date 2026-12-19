@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FRAME_OPEN_GAP, PAGE_CSP, frameLoads, frameOpens, PAGE_SANDBOX, headingLevels, outlineHtml, pageDoc, pagePath, pageUrl, plainText, insWidths, viewKind, viewSiblings, viewText } from '../src/shared/fileView';
+import { FRAME_OPEN_GAP, PAGE_CSP, PAGE_ZOOM_BRIDGE, VIEW_ZOOMS, stepViewZoom, viewZoom, zoomIntent, frameLoads, frameOpens, PAGE_SANDBOX, headingLevels, outlineHtml, pageDoc, pagePath, pageUrl, plainText, insWidths, viewKind, viewSiblings, viewText } from '../src/shared/fileView';
 import { mdHtml } from '../src/shared/markdown';
 
 test('fileView: local Markdown and HTML files open in the viewer, nothing else does', () => {
@@ -59,7 +59,7 @@ test('fileView: an HTML file runs its inline scripts in an opaque origin with no
   assert.match(PAGE_CSP, /img-src data: blob:;/);
   // Nothing from a host, no fetch or socket, no eval, no frames or workers of its own.
   assert.doesNotMatch(PAGE_CSP, /connect-src|frame-src|worker-src|unsafe-eval|https?:|\*/);
-  const meta = `<meta http-equiv="Content-Security-Policy" content="${PAGE_CSP}">`;
+  const meta = `<meta http-equiv="Content-Security-Policy" content="${PAGE_CSP}">${PAGE_ZOOM_BRIDGE}`;
   // After its doctype, so the page keeps standards mode and the policy comes before its <head> links.
   assert.equal(pageDoc('<!DOCTYPE html><html><head><link rel="stylesheet" href="https://x.dev/a.css">'), `<!DOCTYPE html>${meta}<html><head><link rel="stylesheet" href="https://x.dev/a.css">`);
   // A bare fragment gets a doctype; a BOM goes.
@@ -92,4 +92,35 @@ test('fileView: the viewer frame loads a page the window set, or its own page ag
   assert.equal(frameLoads(b, a, false), false);
   assert.equal(frameLoads('about:blank', a, false), true);
   for (const u of ['https://x.dev', 'about:srcdoc', 'data:text/html,x', 'file:///C:/r/a.html']) assert.equal(frameLoads(u, a, true), false, u);
+});
+
+test('fileView: zoom steps between 50% and 200% and stops at the ends; 0 resets', () => {
+  assert.equal(VIEW_ZOOMS[0], 50);
+  assert.equal(VIEW_ZOOMS.at(-1), 200);
+  assert.equal(stepViewZoom(100, 1), 110);
+  assert.equal(stepViewZoom(100, -1), 90);
+  assert.equal(stepViewZoom(200, 1), 200);
+  assert.equal(stepViewZoom(50, -1), 50);
+  assert.equal(stepViewZoom(175, 0), 100);
+});
+
+test('fileView: a stored zoom is held to the nearest level, and junk is 100%', () => {
+  assert.equal(viewZoom('125'), 125);
+  assert.equal(viewZoom(130), 125);
+  assert.equal(viewZoom(999), 200);
+  assert.equal(viewZoom(-5), 50);
+  for (const v of [null, undefined, '', 'big', NaN, {}]) assert.equal(viewZoom(v), 100);
+  assert.equal(stepViewZoom(130, 1), 150);
+});
+
+test('fileView: a page message is a zoom step only as a plain { omaZoom: 1 | -1 }', () => {
+  assert.equal(zoomIntent({ omaZoom: 1 }), 1);
+  assert.equal(zoomIntent({ omaZoom: -1 }), -1);
+  for (const m of [null, 'omaZoom', [1], { omaZoom: 2 }, { omaZoom: '1' }, { omaZoom: 0 }, { omaZoom: 1, set: 500 }, { zoom: 1 }]) assert.equal(zoomIntent(m), null);
+});
+
+test('fileView: the zoom bridge only posts a direction and reads nothing back', () => {
+  assert.match(PAGE_ZOOM_BRIDGE, /^<script>[^<]*<\/script>$/);
+  assert.match(PAGE_ZOOM_BRIDGE, /postMessage\(\{omaZoom:/);
+  assert.doesNotMatch(PAGE_ZOOM_BRIDGE, /addEventListener\('message'|onmessage|eval|fetch/);
 });

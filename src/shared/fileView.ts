@@ -157,14 +157,56 @@ export function frameOpens(url: string, now: number, last: number): boolean {
 
 /**
  * An HTML file as the page its sandboxed frame shows: the policy first, before anything it could load,
- * and a doctype when it has none, so a bare fragment (an artifact-style report) lays out in standards mode.
+ * then the zoom bridge (PAGE_ZOOM_BRIDGE), and a doctype when it has none, so a bare fragment (an artifact-style report) lays out in standards mode.
  */
 export function pageDoc(html: string): string {
   const raw = String(html ?? '');
   const src = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
-  const meta = `<meta http-equiv="Content-Security-Policy" content="${PAGE_CSP}">`;
+  const meta = `<meta http-equiv="Content-Security-Policy" content="${PAGE_CSP}">${PAGE_ZOOM_BRIDGE}`;
   // Before the html and head tags a meta still goes into the head the parser makes, and the policy holds from there.
   const lead = src.match(/^\s*(?:<!--[\s\S]*?-->\s*)*<!doctype[^>]*>/i);
   if (lead) return `${lead[0]}${meta}${src.slice(lead[0].length)}`;
   return `<!doctype html>${meta}${src}`;
 }
+
+/* ---------- zoom (T-0506) ---------- */
+
+/** The viewer's zoom levels in percent, as a browser steps them; 100 is the file's own size. */
+export const VIEW_ZOOMS = [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200] as const;
+
+/** A stored or asked-for level as one of VIEW_ZOOMS: the nearest, and 100 for anything that is not a number. */
+export function viewZoom(v: unknown): number {
+  const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : typeof v === 'number' ? v : NaN;
+  if (!Number.isFinite(n)) return 100;
+  return VIEW_ZOOMS.reduce((a, b) => (Math.abs(b - n) < Math.abs(a - n) ? b : a), VIEW_ZOOMS[0]);
+}
+
+/** The level one step in (1) or out (-1) from `cur`, held at the ends; 0 goes back to 100. */
+export function stepViewZoom(cur: number, dir: number): number {
+  if (dir === 0) return 100;
+  const at = VIEW_ZOOMS.indexOf(viewZoom(cur) as (typeof VIEW_ZOOMS)[number]);
+  return VIEW_ZOOMS[Math.min(VIEW_ZOOMS.length - 1, Math.max(0, at + (dir > 0 ? 1 : -1)))];
+}
+
+/** The least time between two zoom steps from the wheel: a trackpad pinch sends many small turns at once. */
+export const ZOOM_WHEEL_GAP = 120;
+
+/** The message a viewer page sends its window for a Ctrl/Cmd+wheel turn: `{ omaZoom: 1 }` in, `-1` out. */
+export const ZOOM_MSG = 'omaZoom';
+
+/**
+ * The zoom step a message from a viewer page asks for, or null. Only a plain `{ omaZoom: 1 | -1 }`: the page runs
+ * its own scripts, so anything else it posts is not read (the window also checks that the frame sent it).
+ */
+export function zoomIntent(data: unknown): 1 | -1 | null {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+  const keys = Object.keys(data);
+  const d = (data as Record<string, unknown>)[ZOOM_MSG];
+  return keys.length === 1 && (d === 1 || d === -1) ? d : null;
+}
+
+/**
+ * Put in each page before its own scripts: Ctrl/Cmd+wheel inside the frame never reaches the window, so the page
+ * posts only the direction to it and does not zoom itself. The frame is scaled from outside; the page gets nothing back.
+ */
+export const PAGE_ZOOM_BRIDGE = `<script>addEventListener('wheel',function(e){if((e.ctrlKey||e.metaKey)&&e.deltaY){e.preventDefault();parent.postMessage({${ZOOM_MSG}:e.deltaY>0?-1:1},'*')}},{passive:false,capture:true})</script>`;

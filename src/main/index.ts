@@ -73,6 +73,7 @@ import { decisionNews } from '../shared/remoteNotice';
 import { remoteChoices } from '../shared/remoteDecision';
 import type { ChatItem } from '../shared/types';
 import { registerIpc, registerE2eIpc, userAnswer } from './ipc';
+import { viewerZoom } from './ipc/app';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 let win: BrowserWindow | null = null;
@@ -195,8 +196,9 @@ function createWindow() {
   resources.start(win);
   keepWindowPlace(win, place);
   // A recording's engine session goes with the page that made it.
-  win.webContents.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) voice.cancelAll(); });
-  win.webContents.on('render-process-gone', () => voice.cancelAll());
+  // So does the file viewer's hold on the zoom keys (T-0506): a reloaded page has no viewer open.
+  win.webContents.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { voice.cancelAll(); viewerZoom.keys = false; } });
+  win.webContents.on('render-process-gone', () => { voice.cancelAll(); viewerZoom.keys = false; });
   win.on('closed', () => voice.cancelAll());
   watchWindow(win, () => quitting);
   win.on('session-end', holdInstallOnQuit);
@@ -238,6 +240,7 @@ function createWindow() {
     const k = zoomKey(input, process.platform);
     if (!k || !win) return;
     e.preventDefault();
+    if (viewerZoom.keys) { win.webContents.send('fv-zoom', k === 'reset' ? 0 : k === 'in' ? 1 : -1); return; }
     win.webContents.setZoomLevel(nextZoomLevel(win.webContents.getZoomLevel(), k));
   });
   win.webContents.setWindowOpenHandler(({ url }) => {

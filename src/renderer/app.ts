@@ -67,7 +67,7 @@ import { awayHereToast, awaySeen, closeAwayPop, popOpen as awayPopOpen, renderAw
 import type { AwayChoice } from '../shared/awayMode';
 import { copyValue, folderThere, loadEditors, openFolder, openMenuHtml, revealLabel, rowOpenItems } from './ui/openWith';
 import { recheckFiles } from './ui/files';
-import { openViewer, outline, tocAsColumn, viewerAct } from './ui/fileView';
+import { openViewer, outline, tocAsColumn, viewerAct, viewerZoom, zoomViewer } from './ui/fileView';
 import { viewKind } from '../shared/fileView';
 import { bindMarks, loadMarks, openMark, removeMark, toggleMark } from './ui/marks';
 import { besideKey, bindPanes, closePaneOf, keepPanes, openBesideOf, paneKey, panesShown, renderPair, toggleBesideKey } from './ui/split';
@@ -1090,7 +1090,9 @@ export async function act(el: HTMLElement, e: Event) {
       if (!menu.hidden && menu.dataset.for === 'fv-more') { menu.hidden = true; break; }
       const p = esc(el.dataset.path ?? '');
       menu.dataset.for = 'fv-more';
-      menu.innerHTML = mrow({ label: t('files.openApp'), icon: 's-external', action: 'open-file-app', attrs: ` data-path="${p}"`, close: true })
+      const zr = (d: number, icon: string, label: string) => mrow({ label, icon, action: 'fv', attrs: ` data-fv="zoom" data-d="${d}"`, close: true });
+      menu.innerHTML = zr(1, 's-plus', t('files.zoomIn')) + zr(-1, 's-minus', t('files.zoomOut')) + zr(0, 's-fit', `${t('files.zoomReset')} · ${viewerZoom()}%`)
+        + mrow({ label: t('files.openApp'), icon: 's-external', action: 'open-file-app', attrs: ` data-path="${p}"`, close: true })
         + mrow({ label: revealLabel(), icon: 's-folder', action: 'reveal', attrs: ` data-path="${p}"`, close: true })
         + mrow({ label: t('open.copyPath'), icon: 's-copy', action: 'copy-url', attrs: ` data-href="${p}"`, close: true });
       const r = el.getBoundingClientRect();
@@ -1818,6 +1820,7 @@ export function init() {
   });
   ide.onNav((dir) => navStep(dir, 'os'));
   ide.onCloseKey(closeFocused);
+  ide.onViewerZoom(zoomViewer);
   // Liquid Glass pills follow every change of selection, however the control was updated.
   // Controls that follow their width (pills, compact tabs and button rows) are picked up as they appear.
   new MutationObserver(() => glideSoon(true)).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'aria-pressed', 'aria-checked', 'aria-selected', 'hidden'] });
