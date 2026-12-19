@@ -536,6 +536,13 @@ test('amending a blocked task keeps its after_task_id and the tasks chained afte
   assert.equal(store.data.tasks.length, 3);
 });
 
+test('a prompt amended to name files another task in progress changes finds that overlap again', () => {
+  const run = addTask(addWorker(), { ...OWN, changedFiles: ['src/a.ts'] });
+  const x = addTask(null, { ...OWN, status: 'queued', startedAt: null });
+  workers.amendTask(x.id, { append: 'Also fix src/a.ts.' }, 'dispatcher');
+  assert.deepEqual(x.overlaps, [{ taskId: run.id, files: ['src/a.ts'] }]);
+});
+
 test('amending a held task keeps it held', () => {
   const x = addTask(null, { status: 'queued', held: true, startedAt: null });
   workers.amendTask(x.id, { replace: 'Do C instead.' }, 'dispatcher');
@@ -553,6 +560,14 @@ test('a running or paused task is not amended, and a model is not changed under 
   const y = addTask(addWorker(), { status: 'queued', startedAt: null, model: 'claude-opus-5-5' });
   assert.throws(() => workers.amendTask(y.id, { model: 'claude-fable-5-2' }, 'dispatcher'), /runs its own model/);
   assert.equal(y.model, 'claude-opus-5-5');
+  // The model its Worker already runs is no change, and the rest of the amendment goes through.
+  assert.deepEqual(workers.amendTask(y.id, { model: 'claude-opus-5-5', append: 'More.' }, 'dispatcher').changed, ['prompt']);
+  // A Worker being set up for it was made with the old model.
+  const z = addTask(null, { status: 'queued', startedAt: null });
+  workers.binding.add(z.id);
+  assert.throws(() => workers.amendTask(z.id, { model: 'claude-fable-5-2' }, 'dispatcher'), /is getting its Worker now/);
+  workers.binding.delete(z.id);
+  assert.deepEqual(workers.amendTask(z.id, { model: 'claude-fable-5-2' }, 'dispatcher').changed, ['model']);
 });
 
 test('clearing the queue keeps an open PR whose review work was queued, and leaves running work alone', async () => {

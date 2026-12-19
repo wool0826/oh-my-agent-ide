@@ -528,9 +528,12 @@ export function boardTools(d: Dispatcher) {
           if (a.model_id && !knownModel(models, a.model_id)) return fail(`No model ${a.model_id}. Pass an id list_accounts lists: ${models.map((m) => m.id).join(', ')}.`);
           const model = a.model_id ?? (a.model === 'fable' ? s.designModel : a.model === 'opus' ? s.workerModel : undefined);
           const task = store.task(a.task_id);
-          const runs = model ?? (task?.workerId ? store.worker(task.workerId)?.model : null) ?? task?.model ?? s.workerModel;
+          // What it will run on: the model of the Worker it has (which the amendment cannot change), else the new one.
+          const has = task?.workerId ? store.worker(task.workerId)?.model : null;
+          const runs = has ?? model ?? task?.model ?? s.workerModel;
+          if (has && model && model !== has) return fail(`${a.task_id} already has ${task!.workerId}, which runs ${modelLabel(has)}. Leave out the model, or cancel_task it and create it again on that model.`);
           if ((a.plan_first ?? task?.planFirst) && !plansFirst(runs, models)) return fail(`${modelLabel(runs)} is a Codex model, which has no read-only plan step, so the task cannot plan first. Pick a Claude model or leave out plan_first.`);
-          const pinned = model && task?.account ? accounts.get(task.account) : null;
+          const pinned = model && !has && task?.account ? accounts.get(task.account) : null;
           if (pinned && (pinned.provider ?? 'claude') !== providerOf(model!, models)) return fail(`${a.task_id} runs only on ${pinned.label}, a ${pinned.provider ?? 'claude'} account, which cannot run ${modelLabel(model!)}.`);
           // The skill chips of the user's message count as theirs, as for create_task; names no skill folder has are left out.
           const known = skillKnown(listSkills());
@@ -544,7 +547,8 @@ export function boardTools(d: Dispatcher) {
           }, 'dispatcher');
           if (changed.length) d.acted();
           const dropped = a.effort && !s.effortPerTask ? ` Effort ${a.effort} was not applied: the user fixed effort in Settings (${s.workerEffort}).` : '';
-          return ok(`${describeAmend(x, changed)}${dropped}`);
+          const overlap = changed.includes('prompt') ? overlapNote(x, x.overlaps ?? [], store.data.tasks) : '';
+          return ok(`${describeAmend(x, changed)}${dropped}${overlap}`);
         } catch (e) {
           return fail(`Could not amend the task: ${(e as Error).message}`);
         }
