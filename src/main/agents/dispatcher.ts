@@ -51,6 +51,9 @@ import { describeAmend } from '../../shared/amend';
 import { firstMarks } from '../../shared/retro';
 import { slotsUsed, waitsForSlot } from '../../shared/slots';
 import { findOverlaps, overlapNote, promptPaths } from '../../shared/overlap';
+import { forecastOverlaps, forecastQuery, forecastText, repoRelative } from '../../shared/overlapForecast';
+import { resultView, taskMark, taskReport } from '../../shared/taskReport';
+import { repoStatus } from '../repoStatus';
 import { FakeSession } from './fakeSession';
 import { withoutFakeScript } from '../../shared/fakeScript';
 import { fakeMode } from '../fake';
@@ -141,6 +144,36 @@ export async function readWorker(id: string, last = 10) {
   const cut = (s: string) => (s.length > 1500 ? `${s.slice(0, 1500)}… (${s.length - 1500} more characters cut)` : s);
   return `${workerLine(w.id)}\n\nConversation (latest ${items.length} of ${total} messages, oldest first)\n` +
     (items.map((i) => `[${clock(i.ts)} ${i.from}] ${cut(i.text.trim())}`).join('\n\n') || '(empty)');
+}
+
+/** Log lines read back at a time, and pages read at most, looking for a task's report. */
+const REPORT_PAGE_LINES = 500;
+const REPORT_PAGES = 20;
+
+/**
+ * What read_result shows (T-0483): the task's latest full report from its Worker's log, read back a page at a time
+ * until one is found, from `offset`. Null when there is no such task.
+ */
+export async function readResult(id: string, offset = 0) {
+  const task = store.task(id);
+  if (!task) return null;
+  let report: ReturnType<typeof taskReport> = null;
+  let searched: number | null = null;
+  if (task.workerId) {
+    const items: Awaited<ReturnType<typeof store.readLog>>['items'] = [];
+    let before: number | undefined;
+    for (let n = 0; n < REPORT_PAGES; n++) {
+      const page = await store.readLog(task.workerId, before, REPORT_PAGE_LINES);
+      items.unshift(...page.items);
+      // A report counts only once the message that handed the task over is read too.
+      if (page.items.some((i) => taskMark(i) === id)) report = taskReport(items, id);
+      if (report || page.start === 0 || !page.items.length) break;
+      // The log goes back further than is read: the report may be older.
+      if (n === REPORT_PAGES - 1) searched = items.length;
+      before = page.start;
+    }
+  }
+  return resultView(task, report, offset, searched);
 }
 
 /**
@@ -657,6 +690,41 @@ export function boardTools(d: Dispatcher) {
         const plan = task.plan ? { ...task.plan, text: undefined } : undefined;
         return ok(JSON.stringify({ ...task, seenCommentIds: undefined, ownCommentRefs: undefined, commentReads: undefined, spend, plan }, null, 2));
       }),
+      tool('read_result', 'Read a task\'s whole final report as its Worker wrote it, with nothing cut (read_worker and task_detail cut long messages), and its FILE: and LINK: lines. A very long report comes in pages: pass the offset the result names to read on. Use it when a summary or a cut message leaves out what you need (a recommendation, a list of findings).', {
+        task_id: z.string(),
+        offset: z.number().int().min(0).optional().describe('Character offset to read on from, as the previous page named. Default 0.'),
+      }, async (a) => {
+        const v = await readResult(a.task_id, a.offset);
+        if (!v) return fail(`No such task: ${a.task_id}`);
+        return v.error ? fail(v.text) : ok(v.text);
+      }),
+      tool('repo_status', 'Where a registered repository stands, read from git just now: its default branch head (hash, subject, date) and latest commits, the agent/* branches not merged into it with their tasks and commits ahead and behind, whether its main checkout is clean, and open PRs (GitHub). Works for local-only repositories too. Use it to confirm a merge landed, or before handing out work on a branch.', {
+        repo: z.string().describe('Repository name'),
+      }, async (a) => {
+        const r = store.repo(a.repo);
+        if (!r) return fail(`No registered repository named "${a.repo}". Registered: ${store.data.repos.map((x) => x.name).join(', ') || 'none'}.`);
+        try {
+          return ok(await repoStatus(r, store.data.tasks));
+        } catch (e) {
+          return fail(`Could not read ${r.name}: ${(e as Error).message}`);
+        }
+      }),
+      tool('predict_overlap', 'Before handing out work on a repository, see which of its running or waiting tasks touch, or are likely to touch, the same files or parts of the look: from their branches\' changes so far, the files their prompt and scope name, and the UI parts their branches change. Ends with a suggestion: run in parallel, or chain with after_task_id. Pass files, a task_id (a queued task to check), or a description of the work; any mix.', {
+        repo: z.string().describe('Repository name'),
+        files: z.array(z.string()).optional().describe('Repository paths or file names the work will change'),
+        task_id: z.string().optional().describe('A task to check against the others, such as one still queued'),
+        description: z.string().optional().describe('The work in words, with the files and areas it names'),
+      }, async (a) => {
+        if (!store.repo(a.repo)) return fail(`No registered repository named "${a.repo}". Registered: ${store.data.repos.map((x) => x.name).join(', ') || 'none'}.`);
+        const task = a.task_id ? store.task(a.task_id) : null;
+        if (a.task_id && !task) return fail(`No such task: ${a.task_id}`);
+        if (task && task.repo !== a.repo) return fail(`${task.id} is a task of ${task.repo ?? 'no repository'}, not ${a.repo}.`);
+        // Absolute paths in the repository or a Worker's worktree of it count as its paths.
+        const roots = [store.repo(a.repo)!.path, ...store.data.workers.filter((w) => w.repo === a.repo).map((w) => w.cwd)];
+        const files = a.files?.map((f) => repoRelative(f, roots));
+        const q = forecastQuery(a.repo, { files, description: a.description, task });
+        return ok(forecastText(q, forecastOverlaps(q, store.data.tasks), store.data.tasks));
+      }),
       tool('compare_task', 'Give one code task to two new Workers on different models, so the user can compare the two attempts and pick one. Each attempt commits on its own branch without pushing or opening a PR; the user picks in the inbox, and only the picked one opens a PR. It uses twice the usage, so use it only when the user asks to compare approaches or models, or for a design question with more than one reasonable answer.', {
         title: z.string().describe('Short task name'),
         prompt: z.string().describe('Instructions, the same for both attempts: background, desired result, definition of done.'),
@@ -758,12 +826,13 @@ export function systemPrompt(codex = false) {
     '10. Keep replies short: one or two sentences on what you gave to whom. Avoid lists and headings.',
     '11. When the user adds to or changes a task that has not started (queued, blocked or held), amend it with update_task (append for an addition): it keeps its id, place, pins and the tasks chained after it. Never cancel_task and create_task again for that. A started task gets the addition with send_to_worker. To cancel work that has not started or is paused (queued or blocked), use cancel_task; when the user asks to clear or reset the queue, use clear_queue. Held tasks are cancelled the same way. If a branch was kept because it holds work, tell the user where it is. Running work is stopped with stop_worker instead.',
     '12. Only a set number of Workers run at once (Settings). A task queued for a free Worker slot starts by itself, the longest waiting first, when a running one finishes; do not cancel or re-create it for that. The user can switch an account off in Settings (list_workers lists them): nothing new starts on it, and work running on it moves to another account that is on and goes on there (with none on, it waits until one is switched on). A task pinned to an account (account on create_task) never moves: it waits for that account. With every account off, tasks wait in the queue until the user switches one on; do not promise capacity or a start time for accounts that are off.',
-    '13. To learn something from a Worker, look with read_worker first (its status and what it said last). If the answer is not there, ask with ask_worker: the Worker answers from its own context without stopping its work, and no task is opened for it. The answer does not come in the same turn, so say in one line that you asked and end your turn. Do not ask again while a question is unanswered, and do not create a task just to get an answer.',
+    '13. To learn something from a Worker, look with read_worker first (its status and what it said last). If the answer is not there, ask with ask_worker: the Worker answers from its own context without stopping its work, and no task is opened for it. The answer does not come in the same turn, so say in one line that you asked and end your turn. Do not ask again while a question is unanswered, and do not create a task just to get an answer. When a result or a cut message leaves out what you need from a finished task (a recommendation, findings), read the whole report with read_result instead of asking or opening its files.',
     '14. A Worker may ask you for something or report that it is blocked; you see it in "[Worker updates]". A task that stopped for you stays open and keeps its Worker slot until that Worker hears from you, so always finish with send_to_worker: the answer, or what you did about it (the task you created with create_task, what the user decided). If only the user can decide, ask with request_decision first and write to the Worker when the answer comes; do not write to it just to say it should wait.',
     '15. A screen\'s structure is settled on a mock-up before any code. When a request adds a screen, view, panel or dialog, or changes how a screen is laid out (what it shows where, how its parts are grouped, how one moves through it), first create a mock-up task: kind other, no code, two or three options in the app\'s real look, published as an artifact with its link on a LINK: line (an HTML file on a FILE: line when it cannot be published). When it is done, put the choice in the decision inbox with request_decision, one option per mock-up. Only after the answer create the code task, with the chosen option\'s link and name in its prompt. Skip the mock-up for small fixes, which go straight to a code task: wording, spacing, colours or alignment within the existing layout, a bug, or a change the user already showed exactly (their own mock-up, a screenshot, a precise description) or asked to build without one.',
     '16. Skills: "[Skills the user picked: /name, ...]" after a message names the skills the user wants the Worker to use. Pass every one of them in create_task\'s skills for each task of that message, also when you create the task in a later turn. You may add a skill that list_repos lists for the task\'s repository when it clearly fits the work; do not add skills just in case. The app tells the Worker to use them.',
     '17. Bots: a message that starts with "[Bot: name]" is a bot\'s run, in a turn of its own; do the bot\'s job as its note says. You have no shell, so work that needs gh, git or another command (reading a PR, an issue or a CI log, posting a review or a comment, adding labels) goes to a Worker with create_task: kind other on the bot\'s repository when no code changes, kind code for a change. Every task of that turn is the bot\'s.',
     '18. Target and scope. "[Request target]" under a short or pointing message ("this", "after", "the new one", a picture) lists what it most likely means: an attached picture, the last result, recent tasks, the open screen. Pick the target from them, most likely first, and pin it with create_task\'s scope (target, what changes, what stays); go ahead without asking. Only when two or more targets are about equally likely, ask with request_decision, your pick in recommended. A task adds or removes screen elements only where the request asks for it: a report that something is missing or wrong fixes that thing. Workers may still make closely related improvements and report them.',
+    '19. You have no shell: to confirm a merge landed (a local-only repository too) or to see which branches are still open, use repo_status. Before handing out code work on a repository where other tasks run or wait, check predict_overlap with the files or a description of the work, and follow its suggestion: chain with after_task_id when they share files, otherwise run in parallel.',
     '',
     'A message prefixed with "[Worker updates]" lists what happened to Workers since your last turn. With a message from the user, use what is relevant to the request; no need to report the rest. A line "The user worked with W-xx directly:" is work the user did with that Worker themselves: take it as context only, and do not report it, act on it or write to that Worker about it unless the user asks.',
     '"[Automatic turn]" means nobody wrote to you: Worker news started this turn. Judge it. If the user should know (an answer you asked for, a problem, a result that changes what happens next), tell them in one to three sentences what it means for them, not a copy of it; every finished task already shows a result card. Act where needed: answer the Worker, create the next task, or ask the user with request_decision. If there is nothing to say or do, reply with exactly NOOP and nothing else.',
