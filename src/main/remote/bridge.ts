@@ -14,6 +14,9 @@ import type { Say } from '../../shared/askWhy';
 import type { SendOpts } from './telegramApi';
 import { TelegramError } from './telegramApi';
 import { telegram } from './telegramLink';
+import type { UploadFile } from './telegramApi';
+import { loadAttachments, planAttachments } from './attach';
+import type { AttachFile } from '../../shared/tgAttach';
 
 /** What the outbox needs of the link; TelegramLink in the app, a stand-in in tests. */
 export interface Channel {
@@ -25,6 +28,8 @@ export interface Channel {
    * changes its text too.
    */
   edit(messageId: number, text: string | null, plain?: boolean, buttons?: TgButton[][]): Promise<void>;
+  /** Files after a message, replying to it (T-0492). */
+  sendFiles?(files: readonly UploadFile[], o: { silent?: boolean; replyTo?: number }): Promise<number[]>;
 }
 
 export interface OutboxOpts {
@@ -37,6 +42,9 @@ export interface OutboxOpts {
   tries?: number;
   backoff?: (n: number) => number;
   now?: () => number;
+  /** Which of a message's files go (remote/attach.ts), and the files read for sending. */
+  attach?: (files: readonly string[]) => AttachFile[];
+  load?: (files: readonly AttachFile[]) => Promise<UploadFile[]>;
 }
 
 /** 429s in a row for one message before it is dropped. */
@@ -74,6 +82,8 @@ export class Outbox {
   private readonly tries: number;
   private readonly backoff: (n: number) => number;
   private readonly now: () => number;
+  private readonly attach: (files: readonly string[]) => AttachFile[];
+  private readonly load: (files: readonly AttachFile[]) => Promise<UploadFile[]>;
 
   constructor(private readonly ch: Channel, o: OutboxOpts = {}) {
     this.say = o.say ?? t;
@@ -82,6 +92,8 @@ export class Outbox {
     this.tries = o.tries ?? 5;
     this.backoff = o.backoff ?? ((n) => backoffMs(n));
     this.now = o.now ?? Date.now;
+    this.attach = o.attach ?? planAttachments;
+    this.load = o.load ?? loadAttachments;
     this.queue.dropped = (x) => this.settled(x.key, false);
   }
 
@@ -110,9 +122,11 @@ export class Outbox {
     const thread = n.type === 'decision' ? n.task ?? undefined : n.type === 'result' || n.type === 'pr' ? n.task : n.type === 'budget' ? n.task ?? undefined : undefined;
     const replyTo = n.type === 'reply' ? this.replyHint : undefined;
     const old = o.again && n.type === 'decision' ? this.asked.get(n.id) : undefined;
+    // Its images and reports go after it (T-0492), at the summary level only, and not again with a card asked for again.
+    const files = !o.again && p.level === 'summary' ? this.files(n) : [];
     const added = this.queue.add({
       key: o.again ? `${newsKey(n)}:again:${++this.answers}` : newsKey(n), group, text: m.text, silent, urgent: n.type === 'decision', ref: newsRef(n),
-      buttons: m.buttons.length ? m.buttons : undefined, replyTo, thread,
+      buttons: m.buttons.length ? m.buttons : undefined, replyTo, thread, ...(files.length ? { files } : {}),
     }, at);
     // Sent again: the card before loses its buttons, so one card answers it.
     if (added && old) this.clearButtons(old.id);
@@ -181,11 +195,15 @@ export class Outbox {
     return added;
   }
 
-  /** A note the Dispatcher must get to the user (notify_user): whatever kinds of news are on, silent in do-not-disturb hours. */
-  note(text: string): boolean {
+  /**
+   * A note the Dispatcher must get to the user (notify_user): whatever kinds of news are on, silent in do-not-disturb
+   * hours, with the files it names after it (T-0492).
+   */
+  note(text: string, paths: readonly string[] = []): boolean {
     if (!this.ch.ready) return false;
     const key = `answer:${++this.answers}`;
-    const added = this.queue.add({ key, group: key, text, silent: this.quiet(), urgent: true }, this.now());
+    const files = this.pick(paths);
+    const added = this.queue.add({ key, group: key, text, silent: this.quiet(), urgent: true, ...(files.length ? { files } : {}) }, this.now());
     if (added) this.kick();
     return added;
   }
@@ -202,6 +220,60 @@ export class Outbox {
     const p = new Promise<boolean>((r) => this.waits.set(key, r));
     this.kick();
     return p;
+  }
+
+  /** A result's reported files or a decision card's image refs (a permission's stay on the desktop). */
+  private files(n: RemoteNews): AttachFile[] {
+    if (n.type === 'result' && n.ok) return this.pick(n.files ?? []);
+    if (n.type === 'decision' && n.source !== 'permission') return this.pick(n.files ?? []);
+    return [];
+  }
+
+  private pick(paths: readonly string[]): AttachFile[] {
+    if (!paths.length || !this.ch.sendFiles) return [];
+    try { return this.attach(paths); } catch (e) { log.warn('telegram files', (e as Error).message); return []; }
+  }
+
+  /**
+   * A message's files, once its text went: queued as a message of their own (T-0492), so what must go first (the
+   * note before sleep) does not wait behind an upload.
+   */
+  private queueFiles(o: Outgoing) {
+    const files = o.files;
+    o.files = undefined;
+    if (!files?.length || !this.ch.sendFiles || o.head === undefined) return;
+    const key = `files:${o.key}:${o.head}`;
+    this.queue.add({ key, group: key, text: '', silent: true, urgent: false, files, head: o.head, upload: true }, this.now());
+  }
+
+  /**
+   * The files, read, then sent quietly as replies to their message: the photos, then the documents. A group that went
+   * is not sent again when the next one has to wait out a 429; any other failure costs only the files, never the text.
+   */
+  private async sendFilesOf(o: Outgoing): Promise<number | null> {
+    try {
+      const up = await this.load(o.files ?? []);
+      for (const kind of ['photo', 'doc'] as const) {
+        const group = up.filter((f) => f.kind === kind);
+        if (!group.length) continue;
+        await this.pause(this.lastSent + this.gapMs - this.now());
+        await this.ch.sendFiles!(group, { silent: true, replyTo: o.head });
+        this.lastSent = this.now();
+        const gone = new Set(group.map((f) => f.path));
+        o.files = (o.files ?? []).filter((f) => !gone.has(f.path));
+      }
+      this.rates = 0;
+    } catch (e) {
+      this.lastSent = this.now();
+      const err = e instanceof TelegramError ? e : null;
+      if (err?.kind === 'auth') { this.clear(); return null; }
+      if (err?.kind === 'rate' && ++this.rates <= RATE_TRIES && o.files?.length) return (err.retryAfter ?? 1) * 1000;
+      // Anything else may have gone after all (a time-out): never sent twice.
+      log.warn('telegram files', err ? `${err.kind} ${err.code}` : 'failed');
+      this.rates = 0;
+    }
+    this.queue.forget(o);
+    return null;
   }
 
   private settled(key: string, went: boolean) {
@@ -289,6 +361,7 @@ export class Outbox {
 
   /** null: sent or given up; a number: how long to wait before trying it again. */
   private async sendOne(o: Outgoing): Promise<number | null> {
+    if (o.upload) return this.sendFilesOf(o);
     try {
       if (o.edit !== undefined) {
         await this.ch.edit(o.edit, o.text || null, o.plain, o.buttons);
@@ -308,6 +381,7 @@ export class Outbox {
         const id = await this.ch.send(part, { silent: o.silent || i > 0, replyTo: i === 0 ? o.replyTo ?? (o.thread ? this.firsts.get(o.thread) : undefined) : undefined, buttons: last ? o.buttons : undefined, plain: o.plain, force: last && o.force });
         this.lastSent = this.now();
         if (o.ref) this.sent.add(id, o.ref);
+        if (i === 0) o.head = id;
         // The thread's first message is known only once it lands, so a reply to it is found when each goes.
         if (o.thread && !this.firsts.has(o.thread)) this.first(o.thread, id);
         const told = asking ? this.told.get(asking) : undefined;
@@ -319,6 +393,7 @@ export class Outbox {
       if (late && late.shown !== undefined) this.settle(late.id, late.shown);
       // Changed while it was on its way (update_decision): drawn again now that its id is known.
       else if (late?.revised) this.revise(late.revised);
+      this.queueFiles(o);
       this.settled(o.key, true);
       this.fails = 0;
       this.rates = 0;
@@ -365,6 +440,6 @@ export function tellRemote(n: RemoteNews) {
 }
 
 /** notify_user (T-0486): a note the user must see goes to the phone whatever kinds of news are on; false when not paired. */
-export function notifyPhone(html: string): boolean {
-  try { return outbox.note(html); } catch (e) { log.warn('telegram notify', (e as Error).message); return false; }
+export function notifyPhone(html: string, files: readonly string[] = []): boolean {
+  try { return outbox.note(html, files); } catch (e) { log.warn('telegram notify', (e as Error).message); return false; }
 }

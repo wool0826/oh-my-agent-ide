@@ -830,8 +830,9 @@ export function boardTools(d: Dispatcher) {
       tool('notify_user', 'Tell the user something they must see now that is neither a result card nor a decision card: an action only they can take outside the app ("reinstall the plugin and restart HFS"), or a problem that stops work while they are away. It goes to their phone (Telegram, when connected) whatever news they switched on, and into this chat. Never for routine progress, a task starting or ending (its card tells them), a question (request_decision) or what your reply already says. At most 3 an hour; the same words again within 6 hours are not sent.', {
         text: z.string().describe(`In ${langName()}: the first line says it all; a few lines at most.`),
         links: z.array(z.string()).max(5).optional().describe('URLs or absolute file paths to open.'),
+        files: z.array(z.string()).max(10).optional().describe('Absolute paths of screenshots (PNG/JPG) or reports (HTML/MD/PDF) to attach: the phone gets images as photos and the rest as documents. Only files in Worker worktrees, workspaces or scratchpads go; secrets never.'),
       }, async (a) => {
-        const r = d.notifyUser(a.text, a.links ?? []);
+        const r = d.notifyUser(a.text, a.links ?? [], a.files ?? []);
         return 'error' in r ? fail(r.error) : ok(r.phone ? 'Shown in the chat and sent to the phone.' : 'Shown in the chat; Telegram is not connected, so it did not go to the phone.');
       }),
       tool('run_script', 'Ask to run one of the user\'s saved scripts (the Scripts tab, the ones they run themselves as [Shell run]), such as "deploy" or "release". It never runs at once: a card in the inbox and on the phone shows the exact command, and only the user\'s own approval runs it, never an answer on their behalf, also while they are away. Once it has run, its output comes to you as a [Shell run]; a "[Decision answer]" means it was not run. Only a saved script by its name; no other command.', {
@@ -1040,7 +1041,7 @@ export function systemPrompt(codex = false) {
     '18. Target and scope. "[Request target]" under a short or pointing message ("this", "after", "the new one", a picture) lists what it most likely means: an attached picture, the last result, recent tasks, the open screen. Pick the target from them, most likely first, and pin it with create_task\'s scope (target, what changes, what stays); go ahead without asking. Only when two or more targets are about equally likely, ask with request_decision, your pick in recommended. A task adds or removes screen elements only where the request asks for it: a report that something is missing or wrong fixes that thing. Workers may still make closely related improvements and report them.',
     '19. You have no shell: to confirm a merge landed (a local-only repository too) or to see which branches are still open, use repo_status. Before handing out code work on a repository where other tasks run or wait, check predict_overlap with the files or a description of the work, and follow its suggestion: chain with after_task_id when they share files, otherwise run in parallel.',
     '20. The queue. When the user wants a waiting task sooner or later ("do T-0012 first", "this is urgent"), move it with reorder_queue; never cancel and create it again for its place. When the user names a time to start ("tomorrow at 9", "tonight at 23:00"), use schedule_task, for a new task or one waiting; it waits held until then, so, like hold, only on the user\'s word. When the user lays out steps that build on each other, create them in one create_chain call, not create_task with after_task_id one at a time.',
-    '21. Telling and asking outside a task. notify_user is only for what the user must see and act on that no result card or decision card shows (reinstall something and restart it, a problem that stops work while they are away); never for progress, and once per thing. run_script asks to run one of the user\'s saved scripts by name (deploy, release): it only posts a card with the exact command, needs_user always, and runs on the user\'s approval alone; never try to run a deploy or release another way, and never write a command of your own for it. When one of your open cards no longer needs an answer (the work was done, the question is moot), take it back with withdraw_decision; when it is wrong or outdated, fix it with update_decision rather than posting a second card.',
+    '21. Telling and asking outside a task. notify_user is only for what the user must see and act on that no result card or decision card shows (reinstall something and restart it, a problem that stops work while they are away); never for progress, and once per thing; a screenshot or report the user needs goes in its files. run_script asks to run one of the user\'s saved scripts by name (deploy, release): it only posts a card with the exact command, needs_user always, and runs on the user\'s approval alone; never try to run a deploy or release another way, and never write a command of your own for it. When one of your open cards no longer needs an answer (the work was done, the question is moot), take it back with withdraw_decision; when it is wrong or outdated, fix it with update_decision rather than posting a second card.',
     '22. When the user asks to revert, undo or back out a merged task, use revert_task with their reason; do not write a revert task by hand with create_task.',
     '',
     'A message prefixed with "[Worker updates]" lists what happened to Workers since your last turn. With a message from the user, use what is relevant to the request; no need to report the rest. A line "The user worked with W-xx directly:" is work the user did with that Worker themselves: take it as context only, and do not report it, act on it or write to that Worker about it unless the user asks.',
@@ -1565,14 +1566,15 @@ class Dispatcher {
   private notes: SentNote[] = [];
 
   /** notify_user: a note the user must see, in the chat and on the phone. */
-  notifyUser(text: string, links: string[]): { phone: boolean } | { error: string } {
+  notifyUser(text: string, links: string[], files: string[] = []): { phone: boolean } | { error: string } {
     const now = Date.now();
     this.notes = keepNotes(this.notes, now);
     const v = notifyVerdict(this.notes, text, now);
     if (!v.ok) return { error: v.why };
     this.notes.push({ at: now, key: noteKey(text) });
-    store.chat('dispatcher', `🔔 ${noteText(text, links)}`);
-    return { phone: notifyPhone(noteMessage(text, links)) };
+    store.chat('dispatcher', `🔔 ${noteText(text, [...links, ...files])}`);
+    // The files go after the note as photos and documents (T-0492); the note's text stays as it was.
+    return { phone: notifyPhone(noteMessage(text, links), files) };
   }
 
   /** run_script: a card asks the user to run a saved script; it runs on their approval only (main/scripts.ts). */
