@@ -1,10 +1,14 @@
-// The in-app viewer of a reported Markdown or HTML file, in the right sidebar's Files tab (T-0502, option B of
-// T-0499). Its head: back to the list, the name and size, the outline and find (Markdown), prev/next among its task's
-// files, zoom, then open in its app, show in folder and copy path (in a … menu when narrow). Markdown is the chat's md(); HTML
-// is a sandboxed frame that runs its own scripts and fetches nothing. The rules are in shared/fileView.ts.
-import { PAGE_SANDBOX, ZOOM_WHEEL_GAP, headingLevels, stepViewZoom, viewZoom, zoomIntent, outlineHtml, pageUrl, viewSiblings, type OutlineItem, type ViewFile } from '../../shared/fileView';
+// The in-app viewer of a reported file, in the right sidebar's Files tab (T-0502, option B of T-0499; T-0507). Its
+// head: back to the list, the name and size, the outline (Markdown) and find, prev/next among its task's files, zoom,
+// then open in its app, show in folder and copy path (in a … menu when narrow). Markdown is the chat's md(); HTML is a
+// sandboxed frame that runs its own scripts and fetches nothing; JSON, YAML and text are shared/codeView.ts's escaped
+// HTML, a diff the chat's diff rows. The rules are in shared/fileView.ts.
+import { PAGE_SANDBOX, ZOOM_WHEEL_GAP, headingLevels, jsonLines, stepViewZoom, viewKind, viewZoom, zoomIntent, outlineHtml, pageUrl, viewSiblings, type OutlineItem, type ViewFile } from '../../shared/fileView';
+import { jsonHtml, yamlHtml } from '../../shared/codeView';
+import { KIND_ICON, fileKind } from '../../shared/filePreview';
 import { fileName } from '../../shared/fileList';
 import { sizeText } from '../../shared/diffView';
+import { diffRowsHtml } from './chatDiff';
 import { findCount, matchRanges } from '../../shared/findMarks';
 import { searchWords } from '../../shared/textSearch';
 import { call, errLine, esc, iconButton, md, nameHtml, S, sym, t, tryCall, when } from './core';
@@ -15,7 +19,8 @@ interface View {
   path: string;
   /** null while it is read. */
   file: ViewFile | null;
-  doc: { html: string; toc: OutlineItem[] } | null;
+  /** Any file but HTML as drawn, with its notices (cut, not valid JSON) as HTML. */
+  doc: { html: string; toc: OutlineItem[]; note: string } | null;
   /** An HTML file's page address, escaped once: each draw of the sidebar reuses it. */
   page: string | null;
   /** The outline as a column beside the text (a wide sidebar). */
@@ -75,9 +80,30 @@ export async function openViewer(p: string, redraw: () => void) {
   const f = await call<ViewFile>('files:view', p).catch((): ViewFile => ({ state: 'none', size: null }));
   if (view?.path !== p) return;
   view.file = f ?? { state: 'none', size: null };
-  view.doc = view.file.state === 'ok' && view.file.kind === 'md' ? outlineHtml(md(view.file.text), headingLevels(view.file.text)) : null;
+  view.doc = view.file.state === 'ok' ? docOf(p, view.file) : null;
   view.page = view.file.state === 'ok' && view.file.kind === 'html' ? esc(pageUrl(p, view.file.mtime)) : null;
   draw();
+}
+
+/** A file as the viewer draws it, all but an HTML page; a file that is not what its name says is drawn as text. */
+function docOf(p: string, f: Extract<ViewFile, { state: 'ok' }>): View['doc'] {
+  const notes: string[] = [];
+  if (f.cut) notes.push(t('files.cut', { size: sizeText(new TextEncoder().encode(f.text).length) }));
+  const doc = (html: string) => ({ html, toc: [], note: notes.map((n) => errLine(esc(n), 'fv-note', '', false)).join('') });
+  switch (f.kind) {
+    case 'html': return null;
+    case 'md': return { ...outlineHtml(md(f.text), headingLevels(f.text)), note: doc('').note };
+    case 'yaml': return doc(yamlHtml(f.text));
+    case 'diff': { const rows = diffRowsHtml(f.text); if (rows) return doc(rows); break; }
+    case 'json': {
+      const j = jsonHtml(f.text, jsonLines(p));
+      if ('html' in j) return doc(j.html);
+      // A cut file stops in the middle: that is no error of its own.
+      if (!f.cut) notes.push(t('files.badJson', { ...j.error }));
+      break;
+    }
+  }
+  return doc(esc(f.text));
 }
 
 export function closeViewer() {
@@ -109,9 +135,9 @@ const ub = (fv: string, icon: string, label: string, cls = '', attrs = '') =>
 
 function headHtml(v: View) {
   const p = esc(v.path);
-  const kind = v.file?.state === 'ok' ? v.file.kind : /\.html?$/i.test(v.path) ? 'html' : 'md';
+  const kind = v.file?.state === 'ok' ? v.file.kind : viewKind(v.path) ?? 'md';
   const meta = v.file?.state === 'ok' ? `${sizeText(v.file.size)} · ${when(new Date(v.file.mtime).toISOString())}` : '';
-  const title = `<span class="fv-t" data-tip="${p}">${sym(kind === 'md' ? 's-doc' : 's-globe')}<b class="nm">${nameHtml(fileName(v.path))}</b></span>${meta ? `<small class="fv-meta">${esc(meta)}</small>` : ''}`;
+  const title = `<span class="fv-t" data-tip="${p}">${sym(KIND_ICON[fileKind(v.path)])}<b class="nm">${nameHtml(fileName(v.path))}</b></span>${meta ? `<small class="fv-meta">${esc(meta)}</small>` : ''}`;
   const pressed = (on: boolean) => ` aria-pressed="${on}"`;
   const tools = v.doc
     ? (v.doc.toc.length ? ub('toc', 's-toc', t('files.outline'), v.toc ? 'on' : '', pressed(v.toc)) : '') + ub('find', 's-search', t('files.find'), v.find ? 'on' : '', pressed(v.find))
@@ -139,8 +165,9 @@ function bodyHtml(v: View) {
   if (f.state !== 'ok') return `<div class="fv-main fv-state">${errLine(esc(t(f.state === 'big' ? 'files.tooBig' : 'files.cantRead')), '', '', false)}</div>`;
   if (f.kind === 'html') return `<div class="fv-main fv-pagebox"><iframe class="fv-page" sandbox="${PAGE_SANDBOX}" aria-label="${esc(fileName(v.path))}" src="${v.page ?? 'about:blank'}"></iframe></div>`;
   const d = v.doc!;
+  if (f.kind !== 'md') return `<div class="fv-main">${d.note}<article class="fv-doc fv-code fv-${f.kind}">${d.html}</article></div>`;
   const toc = d.toc.length ? `<nav class="fv-toc" aria-label="${esc(t('files.outline'))}">${d.toc.map((h) => `<a tabindex="0" role="link" class="lv${h.lv}" data-action="fv" data-fv="go" data-id="${h.id}">${h.html}</a>`).join('')}</nav>` : '';
-  return `<div class="fv-main${v.toc && toc ? ' toc' : ''}">${toc}<article class="plan-md fv-md">${d.html}</article></div>`;
+  return `<div class="fv-main${v.toc && toc ? ' toc' : ''}">${toc}<article class="plan-md fv-md fv-doc">${d.html}</article></div>`;
 }
 
 /** The viewer in place of the Files tab's list. */
@@ -170,7 +197,7 @@ const highlights = () => (globalThis.CSS && 'highlights' in CSS ? CSS.highlights
 /** Marks what the search finds in the text; `scroll` brings the current match into view. */
 function markFind(scroll: boolean) {
   const reg = highlights();
-  const art = document.querySelector<HTMLElement>('#chat-ins .fv-md');
+  const art = document.querySelector<HTMLElement>('#chat-ins .fv-doc');
   if (!reg || !view) return;
   reg.delete('fv-find');
   reg.delete('fv-find-cur');
@@ -179,6 +206,8 @@ function markFind(scroll: boolean) {
   if (art && words.length) {
     const walk = document.createTreeWalker(art, NodeFilter.SHOW_TEXT);
     for (let n = walk.nextNode() as Text | null; n; n = walk.nextNode() as Text | null) {
+      // Not a folded value's count or a diff's line numbers.
+      if (n.parentElement?.closest('.j-more, .ln')) continue;
       for (const [a, b] of matchRanges(n.data, words)) {
         const r = new Range();
         r.setStart(n, a);
@@ -194,7 +223,10 @@ function markFind(scroll: boolean) {
   if (!ranges.length) return;
   reg.set('fv-find', new Highlight(...ranges));
   reg.set('fv-find-cur', new Highlight(ranges[view.cur]));
-  if (scroll) ranges[view.cur].startContainer.parentElement?.scrollIntoView({ block: 'center' });
+  const at = ranges[view.cur].startContainer.parentElement;
+  // A match in a folded JSON value opens it, so it can be seen.
+  if (scroll) for (let d = at?.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true;
+  if (scroll) at?.scrollIntoView({ block: 'center' });
 }
 
 /** A viewer button: back, outline, find, stepping files or matches, an outline item. */

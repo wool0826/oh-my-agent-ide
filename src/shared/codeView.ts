@@ -1,0 +1,179 @@
+// How the file viewer draws a JSON, YAML or plain text file (T-0507): escaped HTML with the app's syntax colours
+// (the hl-* classes of the diff and code blocks), nothing run. JSON is read by a small parser of its own that keeps
+// each value as written (a long number keeps its digits) and draws a tree that folds; YAML is coloured line by line,
+// never parsed, so no tag of its runs. A diff is drawn with the chat's diff rows (ui/chatDiff.ts).
+
+import { escHtml } from './markdown';
+
+/* ---------- JSON ---------- */
+
+type JNode =
+  | { t: 'v'; cls: string; raw: string }
+  | { t: 'o' | 'a'; items: { key?: string; v: JNode }[] };
+
+/** Where a JSON text stops being JSON: 1-based line and column. */
+export interface JsonError { line: number; col: number }
+
+/** Nesting past this is not read (the parser recurses); such a file shows as text. */
+const JSON_DEPTH = 200;
+
+class Bad extends Error { constructor(readonly at: number) { super('json'); } }
+
+const NUM = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
+
+function parseJson(s: string): JNode {
+  let i = 0;
+  const ws = () => { while (i < s.length && (s[i] === ' ' || s[i] === '\t' || s[i] === '\n' || s[i] === '\r')) i++; };
+  const str = (): string => {
+    const a = i++;
+    while (i < s.length) {
+      const c = s[i];
+      if (c === '\\') { i += 2; continue; }
+      if (c === '"') return s.slice(a, ++i);
+      if (c < ' ') throw new Bad(i);
+      i++;
+    }
+    throw new Bad(s.length);
+  };
+  const value = (depth: number): JNode => {
+    ws();
+    if (depth > JSON_DEPTH) throw new Bad(i);
+    const c = s[i];
+    if (c === '{' || c === '[') {
+      const obj = c === '{';
+      const close = obj ? '}' : ']';
+      const items: { key?: string; v: JNode }[] = [];
+      i++;
+      ws();
+      if (s[i] === close) { i++; return { t: obj ? 'o' : 'a', items }; }
+      for (;;) {
+        let key: string | undefined;
+        if (obj) {
+          ws();
+          if (s[i] !== '"') throw new Bad(i);
+          key = str();
+          ws();
+          if (s[i] !== ':') throw new Bad(i);
+          i++;
+        }
+        items.push({ key, v: value(depth + 1) });
+        ws();
+        if (s[i] === ',') { i++; continue; }
+        if (s[i] === close) { i++; return { t: obj ? 'o' : 'a', items }; }
+        throw new Bad(i);
+      }
+    }
+    if (c === '"') return { t: 'v', cls: 'hl-str', raw: str() };
+    for (const w of ['true', 'false', 'null']) if (s.startsWith(w, i)) { i += w.length; return { t: 'v', cls: 'hl-kw', raw: w }; }
+    NUM.lastIndex = i;
+    const m = NUM.exec(s);
+    if (m) { i += m[0].length; return { t: 'v', cls: 'hl-num', raw: m[0] }; }
+    throw new Bad(i);
+  };
+  const v = value(0);
+  ws();
+  if (i < s.length) throw new Bad(i);
+  return v;
+}
+
+/** A container this deep or deeper, or with more items than JSON_OPEN_ITEMS, starts folded; the top one never does. */
+export const JSON_OPEN_DEPTH = 3;
+export const JSON_OPEN_ITEMS = 100;
+
+function nodeHtml(n: JNode, key: string | undefined, tail: string, depth: number): string {
+  const k = key === undefined ? '' : `<span class="hl-fn">${escHtml(key)}</span>: `;
+  if (n.t === 'v') return `<div class="j-r">${k}<span class="${n.cls}">${escHtml(n.raw)}</span>${tail}</div>`;
+  const [o, c] = n.t === 'o' ? ['{', '}'] : ['[', ']'];
+  if (!n.items.length) return `<div class="j-r">${k}${o}${c}${tail}</div>`;
+  const open = depth === 0 || (depth < JSON_OPEN_DEPTH && n.items.length <= JSON_OPEN_ITEMS);
+  const last = n.items.length - 1;
+  const kids = n.items.map((it, i) => nodeHtml(it.v, it.key, i < last ? ',' : '', depth + 1)).join('');
+  return `<details class="j-r"${open ? ' open' : ''}><summary>${k}${o}<span class="j-more">…${n.items.length}${c}${tail}</span></summary><div class="j-in">${kids}</div><div class="j-end">${c}${tail}</div></details>`;
+}
+
+function lineCol(s: string, at: number, line0 = 0): JsonError {
+  const before = s.slice(0, at);
+  const nl = before.lastIndexOf('\n');
+  return { line: line0 + before.split('\n').length, col: at - nl };
+}
+
+/**
+ * A JSON file as a tree that folds: each value as written, keys, strings, numbers and true/false/null coloured.
+ * `lines`: a .jsonl/.ndjson file, one value per line (blank lines skipped). Not JSON: where it stops being JSON.
+ */
+export function jsonHtml(text: string, lines = false): { html: string } | { error: JsonError } {
+  const src = String(text ?? '');
+  if (!lines) {
+    try { return { html: nodeHtml(parseJson(src), undefined, '', 0) }; }
+    catch (e) { if (e instanceof Bad) return { error: lineCol(src, e.at) }; throw e; }
+  }
+  const out: string[] = [];
+  const rows = src.split('\n');
+  for (let r = 0; r < rows.length; r++) {
+    if (!rows[r].trim()) continue;
+    try { out.push(`<div class="j-line">${nodeHtml(parseJson(rows[r]), undefined, '', 1)}</div>`); }
+    catch (e) { if (e instanceof Bad) return { error: lineCol(rows[r], e.at, r) }; throw e; }
+  }
+  return { html: out.join('') };
+}
+
+/* ---------- YAML ---------- */
+
+const span = (cls: string, s: string) => (s ? `<span class="${cls}">${escHtml(s)}</span>` : '');
+const Y_WORD = /^(?:true|false|null|~)$/i;
+const Y_NUM = /^[-+]?(?:\d[\d_]*(?:\.\d*)?(?:[eE][-+]?\d+)?|\.\d+(?:[eE][-+]?\d+)?|0x[\da-fA-F_]+|0o[0-7_]+|\.inf|\.nan)$/i;
+// A value's tokens: blanks, a comment (only at the start or after a blank: a plain word keeps an inner #), quoted
+// strings (also one left open on its line), an anchor or alias, a tag, flow punctuation, a plain word run.
+const Y_TOK = /(\s+)|(#.*)|("(?:\\.|[^"\\])*"?)|('(?:''|[^'])*'?)|([&*][^\s,[\]{}]+)|(![^\s,[\]{}]*)|([[\]{},])|([^\s,[\]{}#](?:[^\s,[\]{}]|[ \t]+(?=[^\s#,[\]{}]))*)/y;
+// A key: quoted, or a plain one up to the first ": " (or a colon at the end of the line).
+const Y_KEY = /^("(?:\\.|[^"\\])*"|'(?:''|[^'])*'|[^\s#'"[\]{},&*!|>%@`-][^#]*?|-[^\s#][^#]*?)([ \t]*):(?=\s|$)/;
+// A block scalar's start (| or >, with its chomping and indent), the lines below it being its text.
+const Y_BLOCK = /^[|>][-+0-9]*\s*(?:#.*)?$/;
+
+function yamlValue(s: string): string {
+  let out = '';
+  Y_TOK.lastIndex = 0;
+  while (Y_TOK.lastIndex < s.length) {
+    const at = Y_TOK.lastIndex;
+    const m = Y_TOK.exec(s);
+    if (!m) { out += escHtml(s.slice(at)); break; }
+    const [t, blank, com, dq, sq, ref, tag, , word] = m;
+    if (blank || m[7]) out += escHtml(t);
+    else if (com) out += span('hl-com', com);
+    else if (dq || sq) out += span('hl-str', t);
+    else if (ref || tag) out += span('hl-kw', t);
+    else if (word) out += span(Y_WORD.test(word) ? 'hl-kw' : Y_NUM.test(word) ? 'hl-num' : 'hl-str', word);
+  }
+  return out;
+}
+
+/**
+ * A YAML file coloured line by line: keys, strings, numbers, true/false/null, comments, anchors, aliases and tags,
+ * and the document markers (--- and ...). Nothing is parsed or run; text that is not YAML is still drawn as it reads.
+ */
+export function yamlHtml(text: string): string {
+  let block = -1;
+  return String(text ?? '').split('\n').map((line) => {
+    const ind = /^ */.exec(line)![0].length;
+    if (block >= 0) {
+      if (!line.trim() || ind > block) return span('hl-str', line);
+      block = -1;
+    }
+    const doc = /^(?:---|\.\.\.)(?=\s|$)/.exec(line);
+    if (doc) return span('hl-kw y-doc', doc[0]) + yamlValue(line.slice(3));
+    if (line.startsWith('%')) return span('hl-com', line);
+    let out = escHtml(line.slice(0, ind));
+    let rest = line.slice(ind);
+    for (let d = /^-(?:[ \t]+|$)/.exec(rest); d; d = /^-(?:[ \t]+|$)/.exec(rest)) {
+      out += escHtml(d[0]);
+      rest = rest.slice(d[0].length);
+    }
+    const key = Y_KEY.exec(rest);
+    if (key) {
+      out += `${span('hl-fn', key[1])}${escHtml(key[2])}:`;
+      rest = rest.slice(key[0].length);
+    }
+    if (Y_BLOCK.test(rest.trim())) block = ind;
+    return out + yamlValue(rest);
+  }).join('\n');
+}

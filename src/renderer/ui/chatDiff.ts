@@ -142,13 +142,19 @@ export function diffCodeHead(code: string, id: string) {
  * none). Text that holds no patch is left as plain code. The code itself stays in a hidden `pre` for the copy button.
  */
 export function diffCodeBody(code: string): string | null {
+  const rows = diffRowsHtml(code);
+  return rows === null ? null : `${rows}<pre hidden>${esc(code)}</pre>`;
+}
+
+/** A patch's lines as a diff block draws them, also the file viewer's (T-0507); null when the text holds no patch. */
+export function diffRowsHtml(code: string): string | null {
   const files = parseDiffText(code);
   if (!files.length) return null;
   const rows = files.map((f) => {
     const head = f.path ? `<div class="dr h"><span class="ln"></span><span class="ln"></span><span class="dc">${esc(f.path)}</span></div>` : '';
     return head + (f.patch ? rowsHtml(f) : '');
   }).join('');
-  return `<div class="df-b u">${rows}</div><pre hidden>${esc(code)}</pre>`;
+  return `<div class="df-b u">${rows}</div>`;
 }
 
 /** Folds or opens a long diff block: its class and its button, kept for the next time it is drawn. */
