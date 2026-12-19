@@ -15,7 +15,7 @@ import {
 import { esc } from '../../shared/tgMessage';
 import type { TgButton } from '../../shared/remoteDecision';
 import { cleanPrefs, connectedMessage, helloButtons, platformName, type RemoteEvent, type RemoteLevel, type RemotePrefs } from '../../shared/remoteNotice';
-import { TelegramApi, TelegramError, type SendOpts } from './telegramApi';
+import { TelegramApi, TelegramError, type SendOpts, type UploadFile } from './telegramApi';
 import { TelegramPoller, type PollState } from './telegram';
 
 /** Where the token and the bot's record live; settings.json by default, a stand-in in tests. */
@@ -294,6 +294,14 @@ export class TelegramLink extends EventEmitter {
       this.noteFailure(e);
       throw e instanceof TelegramError ? e : userError(e);
     }
+  }
+
+  /** Files to the owner after a message (T-0492), replying to it. */
+  async sendFiles(files: readonly UploadFile[], o: { silent?: boolean; replyTo?: number } = {}): Promise<number[]> {
+    const c = this.cfg;
+    const api = this.client();
+    if (!api || !c.enabled || c.ownerId === null) throw new Error(t('tg.err.notReady'));
+    try { return await api.sendFiles(c.ownerId, files, o); } catch (e) { this.noteFailure(e); throw e; }
   }
 
   /** Takes the buttons off one of the bot's messages to the owner (or puts `buttons` there), and with `text` changes its text. */

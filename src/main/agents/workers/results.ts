@@ -143,7 +143,7 @@ export function finalize(m: WorkerManager, w: Worker, task: Task, text: string, 
   if (firstFinish) remember('task', `${task.id} ${task.title} (${w.id}${w.repo ? `, ${w.repo}` : ''}) ${summary}${task.prUrl ? ` ${task.prUrl}` : ''}${task.links?.length ? ` ${task.links.join(' ')}` : ''}${hasSpend(task.spend) ? ` · ${t('spend.memo', spendVars(task.spend))}` : ''}`);
   const n = doneNotice(t, { who: w.id, title: task.title, summary, ok: true, label, code: task.kind === 'code', prUrl: task.prUrl });
   notifyTaskEnd(n.title, n.body, w.id, task.id);
-  tellRemote({ type: 'result', task: task.id, who: w.id, title: task.title, summary, ok: true, label, code: task.kind === 'code', prUrl: task.prUrl, links: task.links, step: wasReview ? 'review' : wasCi ? 'ci' : wasFollowup ? 'followup' : 'done', repo: task.repo });
+  tellRemote({ type: 'result', task: task.id, who: w.id, title: task.title, summary, ok: true, label, code: task.kind === 'code', prUrl: task.prUrl, links: task.links, step: wasReview ? 'review' : wasCi ? 'ci' : wasFollowup ? 'followup' : 'done', repo: task.repo, files });
   followUp(m, task);
   store.changed();
   // After the change, so the history holds this end too.

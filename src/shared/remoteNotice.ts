@@ -5,6 +5,7 @@ import type { Say } from './askWhy';
 import type { Decision, DecisionBrief, DecisionOption } from './types';
 import { BUTTON_LABEL_MAX, navButton, type Choice, type TgButton } from './remoteDecision';
 import { TG_TEXT_MAX, card, clip, esc, linkParts, prLabel, replyHtml, taskTag } from './tgMessage';
+import { refImages, type AttachFile } from './tgAttach';
 
 export const REMOTE_EVENTS = ['decisions', 'results', 'prs', 'errors', 'replies'] as const;
 export type RemoteEvent = (typeof REMOTE_EVENTS)[number];
@@ -33,8 +34,8 @@ export type RemoteNews =
    * `choices`: what its buttons answer (remoteDecision.ts); `plan`: a plan's text, sent only with its buttons;
    * `brief`: the card's one-line fields; `links`: the pages its refs name.
    */
-  | { type: 'decision'; id: string; source: Decision['source']; who: string | null; title: string; detail: string; options: DecisionOption[]; choices?: Choice[]; plan?: string; task?: string | null; repo?: string | null; brief?: DecisionBrief | null; links?: string[]; script?: boolean }
-  | { type: 'result'; task: string; who: string; title: string; summary: string; ok: boolean; label?: string; step?: ResultStep; code?: boolean; prUrl?: string | null; links?: string[]; repo?: string | null }
+  | { type: 'decision'; id: string; source: Decision['source']; who: string | null; title: string; detail: string; options: DecisionOption[]; choices?: Choice[]; plan?: string; task?: string | null; repo?: string | null; brief?: DecisionBrief | null; links?: string[]; script?: boolean; files?: string[] }
+  | { type: 'result'; task: string; who: string; title: string; summary: string; ok: boolean; label?: string; step?: ResultStep; code?: boolean; prUrl?: string | null; links?: string[]; repo?: string | null; files?: string[] }
   | { type: 'pr'; task: string; title: string; merged: boolean; prUrl: string | null }
   | { type: 'error'; text: string; who?: string | null }
   /** What the Dispatcher said in a turn the phone started (chat item `id`). */
@@ -302,6 +303,12 @@ export interface Outgoing {
   force?: boolean;
   /** The task it is news of: the first message of a task, the rest reply to it (one thread a task on the phone). */
   thread?: string;
+  /** Files that go after it, replying to it (T-0492). */
+  files?: AttachFile[];
+  /** Its first part's message id, once it went: what its files reply to. */
+  head?: number;
+  /** Only its `files`, sent after the message `head` (T-0492). */
+  upload?: boolean;
 }
 
 /**
@@ -373,6 +380,8 @@ export class SendQueue {
  */
 export function decisionNews(d: Pick<Decision, 'id' | 'source' | 'workerId' | 'title' | 'detail' | 'options' | 'code'> & Partial<Pick<Decision, 'brief' | 'refs' | 'script'>> & { taskId?: string | null }, choices: Choice[] = [], repo: string | null = null): RemoteNews {
   const links = [...new Set((d.refs ?? []).map((r) => r.url).filter((u): u is string => !!u))];
+  // Its images on this computer go after the card as photos (T-0492).
+  const files = refImages(d.refs);
   // A saved script to approve (run_script, T-0486): the phone shows the exact command that would run.
   const detail = d.script && d.code ? [d.detail, d.code].filter(Boolean).join('\n\n') : d.detail;
   return {
@@ -380,5 +389,6 @@ export function decisionNews(d: Pick<Decision, 'id' | 'source' | 'workerId' | 't
     options: d.options.map((o) => ({ label: o.label, ...(o.description ? { description: o.description } : {}), ...(o.recommended ? { recommended: true } : {}) })),
     choices, plan: d.source === 'plan' ? d.code ?? undefined : undefined, task: d.taskId ?? null, repo,
     ...(d.brief ? { brief: d.brief } : {}), ...(links.length ? { links } : {}), ...(d.script ? { script: true } : {}),
+    ...(files.length ? { files } : {}),
   };
 }
