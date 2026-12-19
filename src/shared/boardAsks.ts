@@ -74,13 +74,15 @@ export function scriptAnswer(ask: ScriptAsk, answer: string, runLabel: string, n
   return 'run';
 }
 
-type Card = Pick<Decision, 'id' | 'source' | 'status'> & { script?: ScriptAsk | null };
+type Card = Pick<Decision, 'id' | 'source' | 'status'> & Partial<Pick<Decision, 'away'>> & { script?: ScriptAsk | null };
 
 /** Why the Dispatcher cannot withdraw or change this card, or null: only its own open cards. */
 export function cardRefusal(d: Card | undefined, id: string, edit = false): string | null {
   if (!d || d.source !== 'dispatcher') return `No decision card of yours is ${id}.`;
   if (d.status !== 'pending') return `${id} is already answered; it cannot be ${edit ? 'changed' : 'withdrawn'}.`;
   // The approval is for the command the card shows: a new command is a new card.
+  // Away is judging it now (T-0316): its answer would be for the options it read.
+  if (edit && d.away?.judging) return `${id} is being decided for the away user right now; wait for that answer, then post a new card if needed.`;
   if (edit && d.script) return `${id} asks to run a saved script; withdraw it and call run_script again instead.`;
   return null;
 }
@@ -101,3 +103,7 @@ export function editedCard(d: Pick<Decision, 'title' | 'detail' | 'options'>, e:
   const options = rank(labels.map((label) => ({ label, ...(kept.get(label) ? { description: kept.get(label) } : {}) })), rec);
   return { title, detail: e.context ?? d.detail, options };
 }
+
+/** close_decision refuses a run_script card: only the user's own Run press runs a script, never words passed on. */
+export const closeRefusal = (d: Card, id: string): string | null =>
+  d.script ? `${id} asks to run a saved script; only the user's own Run press on the card answers it. Leave it open.` : null;

@@ -38,7 +38,7 @@ import { paths } from '../paths';
 import { claudeHelperModel, loadSettings } from '../settings';
 import { attachmentBlock, registerAttachments } from '../attachments';
 import { notifyPhone, tellRemote } from '../remote/bridge';
-import { cardRefusal, editedCard, findScript, keepNotes, noteKey, noteMessage, noteText, notifyVerdict, type CardEdit, type SentNote } from '../../shared/boardAsks';
+import { cardRefusal, closeRefusal, editedCard, findScript, keepNotes, noteKey, noteMessage, noteText, notifyVerdict, type CardEdit, type SentNote } from '../../shared/boardAsks';
 import { FORWARD_OPEN, remoteRefusal } from '../../shared/remoteChat';
 import { limitResetText, t, langName } from '../i18n';
 import { nowIso, oneLine, today, uid } from '../util';
@@ -1531,6 +1531,8 @@ class Dispatcher {
     const d = store.data.decisions.find((x) => x.id === id);
     if (!d || d.source !== 'dispatcher') return `No decision card of yours is ${id}.`;
     if (d.status !== 'pending') return `${id} is already answered.`;
+    const script = closeRefusal(d, id);
+    if (script) return script;
     if (this.auto || !this.turnWords) return 'Only a message from the user in this turn answers a card.';
     const ans = answer?.trim() || this.turnWords;
     answerInChat(d.id, ans);

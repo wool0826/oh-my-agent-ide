@@ -33,7 +33,7 @@ export type RemoteNews =
    * `choices`: what its buttons answer (remoteDecision.ts); `plan`: a plan's text, sent only with its buttons;
    * `brief`: the card's one-line fields; `links`: the pages its refs name.
    */
-  | { type: 'decision'; id: string; source: Decision['source']; who: string | null; title: string; detail: string; options: DecisionOption[]; choices?: Choice[]; plan?: string; task?: string | null; repo?: string | null; brief?: DecisionBrief | null; links?: string[] }
+  | { type: 'decision'; id: string; source: Decision['source']; who: string | null; title: string; detail: string; options: DecisionOption[]; choices?: Choice[]; plan?: string; task?: string | null; repo?: string | null; brief?: DecisionBrief | null; links?: string[]; script?: boolean }
   | { type: 'result'; task: string; who: string; title: string; summary: string; ok: boolean; label?: string; step?: ResultStep; code?: boolean; prUrl?: string | null; links?: string[]; repo?: string | null }
   | { type: 'pr'; task: string; title: string; merged: boolean; prUrl: string | null }
   | { type: 'error'; text: string; who?: string | null }
@@ -379,6 +379,6 @@ export function decisionNews(d: Pick<Decision, 'id' | 'source' | 'workerId' | 't
     type: 'decision', id: d.id, source: d.source, who: d.workerId, title: d.title, detail,
     options: d.options.map((o) => ({ label: o.label, ...(o.description ? { description: o.description } : {}), ...(o.recommended ? { recommended: true } : {}) })),
     choices, plan: d.source === 'plan' ? d.code ?? undefined : undefined, task: d.taskId ?? null, repo,
-    ...(d.brief ? { brief: d.brief } : {}), ...(links.length ? { links } : {}),
+    ...(d.brief ? { brief: d.brief } : {}), ...(links.length ? { links } : {}), ...(d.script ? { script: true } : {}),
   };
 }

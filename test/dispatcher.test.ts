@@ -922,6 +922,8 @@ test('run_script only posts a user-only card showing the saved command; any othe
   const bad = await callTool('run_script', { script_name: 'rm -rf /' });
   assert.equal(bad.error, true);
   assert.match(bad.text, /runs only the user's saved scripts: "deploy"/);
+  assert.match((await callTool('close_decision', { decision_id: card.id, answer: card.options[0]!.label })).text, /only the user's own Run press/);
+  assert.equal(card.status, 'pending');
   await callTool('withdraw_decision', { decision_id: card.id, reason: 'test' });
 });
 

@@ -36,9 +36,11 @@ export function remoteChoices(say: Say, d: Asked): Choice[] {
  * with its own text (the summary level). A question at the title level only when no option has a description to
  * read first (decision 251: never chosen blind), since only the summary level shows them.
  */
-export function offersAnswers(n: { source: Decision['source']; choices?: Choice[]; plan?: string; options?: Partial<DecisionOption>[] }, p: { buttons: boolean; level: RemoteLevel }): boolean {
+export function offersAnswers(n: { source: Decision['source']; choices?: Choice[]; plan?: string; options?: Partial<DecisionOption>[]; script?: boolean }, p: { buttons: boolean; level: RemoteLevel }): boolean {
   if (!p.buttons || !n.choices?.length) return false;
   if (n.source === 'plan') return p.level === 'summary' && !!n.plan;
+  // A saved script to run (T-0486): its Run button only under the command it runs, which the summary level shows.
+  if (n.script) return p.level === 'summary';
   return p.level === 'summary' || !(n.options ?? []).some((o) => !!o.description?.trim());
 }
 
