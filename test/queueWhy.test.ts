@@ -244,3 +244,14 @@ test('queueWhy: a held task whose dependency can never come shows it as cancelle
   assert.equal(queueLine(en, after, ctx([after, dep]))!.cancelled, true);
   assert.equal(queueWhy(en, after, ctx([after, dep]))!.cancelled, true);
 });
+
+test('queueWhy: a scheduled task shows its start time, also when it waits for a merge too', () => {
+  const at = '2026-11-23T00:00:00Z';
+  const q = T('T-1', { status: 'queued', held: true, startAt: at });
+  const dep = T('T-0', { status: 'running' });
+  const b = T('T-2', { status: 'blocked', held: true, startAt: at, afterTaskId: 'T-0' });
+  const c = ctx([q, dep, b]);
+  assert.equal(queueLine(en, q, c)!.text, 'starts 00:00');
+  assert.equal(queueLine(ko, b, c)!.text, '00:00 시작 · T-0 이후');
+  assert.equal(queueWhy(en, q, c)!.starts, '00:00 · or Start');
+});

@@ -51,6 +51,9 @@ export function queueWhy(say: Say, task: Task, ctx: QueueCtx): QueueWhy | null {
   if (isHeld(task)) {
     const depId = task.status === 'blocked' ? task.afterTaskId ?? '' : '';
     const next = depId ? afterDependency(ctx.tasks.find((x) => x.id === depId)) : 'start';
+    // Scheduled (T-0484): held until its start time, which it shows.
+    const time = task.startAt ? ctx.time(Date.parse(task.startAt)) : null;
+    if (next !== 'cancel' && time) return { why: say('q.schedWhy', { time }), starts: next === 'wait' ? say('q.schedAfter', { time, id: depId }) : say('q.schedStarts', { time }), cancelled: false, again };
     if (next !== 'cancel') return { why: say('q.heldWhy'), starts: next === 'wait' ? say('q.heldAfter', { id: depId }) : say('q.heldStarts'), cancelled: false, again };
   }
 
@@ -148,8 +151,9 @@ export function queueLine(say: Say, task: Task, ctx: QueueCtx): QueueLine | null
   if (isHeld(task)) {
     const depId = task.status === 'blocked' ? task.afterTaskId ?? '' : '';
     const next = depId ? afterDependency(ctx.tasks.find((x) => x.id === depId)) : 'start';
-    if (next === 'wait') return { pos: null, text: say('ql.heldAfter', { id: depId }), cancelled: false };
-    if (next === 'start') return { pos: null, text: say('ql.held'), cancelled: false };
+    const time = task.startAt ? ctx.time(Date.parse(task.startAt)) : null;
+    if (next === 'wait') return { pos: null, text: time ? say('ql.schedAfter', { time, id: depId }) : say('ql.heldAfter', { id: depId }), cancelled: false };
+    if (next === 'start') return { pos: null, text: time ? say('ql.sched', { time }) : say('ql.held'), cancelled: false };
   }
 
   if (task.status === 'blocked') {

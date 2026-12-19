@@ -184,6 +184,8 @@ export interface Task {
    * Dispatcher on their word) releases it. With afterTaskId it also waits for that merge. Cleared when it leaves the queue.
    */
   held?: boolean;
+  /** Scheduled to start then (T-0484, shared/schedule.ts): held until that time, then released as by the user's go. Cleared with held. */
+  startAt?: string | null;
   /** The steps its Worker planned and which are done (shared/steps.ts). Unset or null: the Worker gave none. */
   steps?: TaskStep[] | null;
   /** When the task began waiting for an answer, and whether it has since given its slot back (shared/slots.ts). */
