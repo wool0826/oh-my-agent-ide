@@ -978,9 +978,14 @@ test('update_app posts a user-only card where the app builds main, and only its 
     assert.match((await callTool('update_app', {})).text, new RegExp(`already asks to update the app \\(${card.id}\\)`));
     assert.match((await callTool('close_decision', { decision_id: card.id, answer: 'Update' })).text, /only the user's own press/);
     assert.match((await callTool('update_decision', { decision_id: card.id, question: 'x' })).text, /call update_app again/);
-    assert.equal(answerUpdateCard(card, 'Not now'), 'Not now');
+    const no = answerUpdateCard(card, 'Not now');
+    no.start();
+    assert.equal(no.heard, 'Not now');
     assert.equal(selfUpdate().state, 'behind');
-    assert.match(answerUpdateCard(card, 'Update'), /^Update \(the app builds main now/);
+    const yes = answerUpdateCard(card, 'Update');
+    assert.match(yes.heard, /^Update \(the app builds main now/);
+    assert.equal(selfUpdate().state, 'behind');
+    yes.start();
     assert.equal(selfUpdate().state, 'building');
     await callTool('withdraw_decision', { decision_id: card.id, reason: 'test' });
   } finally {

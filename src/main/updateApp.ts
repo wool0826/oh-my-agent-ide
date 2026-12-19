@@ -7,12 +7,15 @@ import { applyBlockers } from '../shared/update';
 import { updateAppAnswer, updateAppHeard } from '../shared/updateApp';
 import type { Decision } from '../shared/types';
 
-/** Starts the update on the card's yes; returns the answer as the Dispatcher hears it. */
-export function answerUpdateCard(d: Decision, answer: string): string {
-  if (!d.appUpdate) return answer;
-  const workers = applyBlockers({ workers: store.data.workers, tasks: [], dispatcherBusy: false });
-  let v = updateAppAnswer(d.appUpdate, answer, d.options[0]?.label ?? '', selfUpdate(), workers);
-  if (v === 'start' && !startSelfUpdate()) v = 'gone';
+/**
+ * The answer to the card as the Dispatcher hears it, and `start`, called after the Dispatcher was told (its turn about
+ * the answer then holds the install back until it is over).
+ */
+export function answerUpdateCard(d: Decision, answer: string): { heard: string; start: () => void } {
+  const v = d.appUpdate ? updateAppAnswer(d.appUpdate, answer, d.options[0]?.label ?? '', selfUpdate(), applyBlockers({ workers: store.data.workers, tasks: [], dispatcherBusy: false })) : 'declined';
   log.info('update_app', `${d.id}: ${v}`);
-  return updateAppHeard(answer, v);
+  return {
+    heard: updateAppHeard(answer, v),
+    start: () => { if (v === 'start' && !startSelfUpdate()) log.warn('update_app', `${d.id}: nothing to start`); },
+  };
 }

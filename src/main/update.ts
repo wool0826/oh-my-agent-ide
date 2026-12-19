@@ -18,7 +18,7 @@ import { store } from './store';
 import { isAppRepo } from '../shared/buildStatus';
 import {
   MAIN_API, RELEASE_API, RELEASE_REPO, compareApi, sourceOf, feedOverride, installedCommit, mainFrom, mayApply, releaseUrl, updateFrom,
-  type ApplyBlockers, type UpdateInfo, type UpdateState, type UpdateView,
+  type ApplyBlockers, type UpdateInfo, type UpdateSource, type UpdateState, type UpdateView,
 } from '../shared/update';
 import { BUILD_STEPS } from '../shared/selfBuild';
 import type { SelfUpdate } from '../shared/updateApp';
@@ -272,7 +272,7 @@ export function followSource() {
 }
 
 /** The update as update_app reads it (T-0519, shared/updateApp.ts). */
-export const selfUpdate = (): SelfUpdate => ({ canBuild: canBuild(), source: source(), state, commits, version });
+export const selfUpdate = (): SelfUpdate => ({ canBuild: canBuild(), checks: loadSettings().updateCheck, source: source(), state, commits, version });
 
 /** update_app asks: with nothing known yet (before the first check, or after a source change), look now. */
 export async function refreshSelfUpdate() {
@@ -286,12 +286,20 @@ export async function refreshSelfUpdate() {
 export function startSelfUpdate(): boolean {
   if (!fromMain()) return false;
   if (state === 'ready' || state === 'building' || state === 'downloading') {
+    // Armed only: the store's next change or the 30 s sweep installs it, after the Dispatcher's turn about the answer.
     armed = true;
     hooks.changed();
-    installIfArmed();
     return true;
   }
   return buildUpdate();
+}
+
+let seenSource: UpdateSource | null = null;
+/** The source in use moved with the repositories (the app's own registered or removed): look again for that source. */
+export function followSourceMove() {
+  const now = source();
+  if (seenSource !== null && now !== seenSource) followSource();
+  seenSource = now;
 }
 
 /** The app is quitting: a main build running now stops (the next Update starts it again). */

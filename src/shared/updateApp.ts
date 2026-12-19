@@ -8,6 +8,8 @@ import type { ApplyBlockers, UpdateSource, UpdateState } from './update';
 export interface SelfUpdate {
   /** This build can build main and install it (an installed Windows build). */
   canBuild: boolean;
+  /** Settings > Updates > Check for updates is on. */
+  checks: boolean;
   source: UpdateSource;
   state: UpdateState;
   /** Main's commits past this build, when known. */
@@ -25,6 +27,7 @@ const STARTS = new Set<UpdateState>(['behind', 'buildFailed', 'failed', 'buildin
 /** Why update_app cannot ask now, or the card it posts. */
 export function updateAppAsk(u: SelfUpdate, b: Pick<ApplyBlockers, 'workers'>): { ask: UpdateAsk } | { error: string } {
   if (!u.canBuild) return { error: 'This app cannot build itself: it is not an installed Windows build (it runs from a checkout, or on macOS). The user rebuilds it by hand.' };
+  if (!u.checks) return { error: 'Update checks are off (Settings > Updates); tell the user, who can turn them on.' };
   if (u.source !== 'main') return { error: 'Updates come from releases (the user\'s choice in Settings > Updates > Source). update_app builds main only with the source set to main; tell the user if they want that.' };
   if (u.state === 'checking') return { error: 'The app is checking main right now; call update_app again in a moment.' };
   if (!STARTS.has(u.state)) return { error: 'No newer main was found: the app has main\'s newest commit, or GitHub could not be reached. app_build_status says which.' };
@@ -38,7 +41,7 @@ export function updateAppAsk(u: SelfUpdate, b: Pick<ApplyBlockers, 'workers'>): 
 export function updateAppAnswer(ask: UpdateAsk, answer: string, yes: string, u: SelfUpdate, b: Pick<ApplyBlockers, 'workers'>): 'start' | 'declined' | 'busy' | 'gone' {
   if (answer !== yes) return 'declined';
   if (!ask.wait && b.workers > 0) return 'busy';
-  if (!u.canBuild || u.source !== 'main' || !STARTS.has(u.state)) return 'gone';
+  if (!u.canBuild || !u.checks || u.source !== 'main' || !STARTS.has(u.state)) return 'gone';
   return 'start';
 }
 
@@ -46,13 +49,14 @@ export function updateAppAnswer(ask: UpdateAsk, answer: string, yes: string, u: 
 export function updateAppHeard(answer: string, v: ReturnType<typeof updateAppAnswer>): string {
   if (v === 'start') return `${answer} (the app builds main now; once nothing is working (no Worker running, no task queued, your turn over) it installs and restarts. The user sees the progress in Settings > Updates.)`;
   if (v === 'busy') return `${answer} (not updated: Workers started running after the card was posted; call update_app again, and its card offers to wait for them)`;
-  if (v === 'gone') return `${answer} (not updated: there is no newer main build to install any more; check app_build_status)`;
+  if (v === 'gone') return `${answer} (not updated: the app has no newer main build to install right now, for example just after a restart before its first check; check app_build_status and call update_app again if a rebuild is still needed)`;
   return answer;
 }
 
 /** How app_build_status says to update this app, given what the updater knows. */
-export function updateHow(u: Pick<SelfUpdate, 'canBuild' | 'source'>): string {
+export function updateHow(u: Pick<SelfUpdate, 'canBuild' | 'checks' | 'source'>): string {
   if (!u.canBuild) return 'by hand: this app is not an installed Windows build, so it cannot build itself.';
+  if (!u.checks) return 'update checks are off (Settings > Updates); the user turns them on, then update_app works.';
   if (u.source !== 'main') return 'from releases only (the user\'s choice in Settings > Updates > Source); update_app needs the source set to main.';
   return 'update_app (the user approves a card; the app builds main, then installs and restarts once nothing is working).';
 }

@@ -6,7 +6,7 @@ import { cardRefusal, closeRefusal } from '../src/shared/boardAsks';
 import { deadlineFrom } from '../src/shared/decisionDeadline';
 import { buildStatusText, type BuildStatus } from '../src/shared/buildStatus';
 
-const u = (o: Partial<SelfUpdate> = {}): SelfUpdate => ({ canBuild: true, source: 'main', state: 'behind', commits: 12, version: 'abc1234', ...o });
+const u = (o: Partial<SelfUpdate> = {}): SelfUpdate => ({ canBuild: true, checks: true, source: 'main', state: 'behind', commits: 12, version: 'abc1234', ...o });
 const none = { workers: 0 }, two = { workers: 2 };
 
 test('update source: main by default where the app\'s own repository is registered, the user\'s pick otherwise', () => {
@@ -29,6 +29,7 @@ test('update source: a save picks it only when the window sends one other than t
 test('update_app: asks only where the app builds main, and offers to wait while Workers run', () => {
   assert.match((updateAppAsk(u({ canBuild: false }), none) as { error: string }).error, /cannot build itself/);
   assert.match((updateAppAsk(u({ source: 'release' }), none) as { error: string }).error, /come from releases/);
+  assert.match((updateAppAsk(u({ checks: false }), none) as { error: string }).error, /Update checks are off/);
   assert.match((updateAppAsk(u({ state: 'idle' }), none) as { error: string }).error, /No newer main/);
   assert.match((updateAppAsk(u({ state: 'checking' }), none) as { error: string }).error, /again in a moment/);
   assert.deepEqual(updateAppAsk(u(), none), { ask: { wait: false, commits: 12 } });
@@ -44,6 +45,7 @@ test('update_app: only the yes starts it, and not on a card that did not offer t
   assert.equal(updateAppAnswer(wait, 'Update after Workers finish', 'Update after Workers finish', u(), two), 'start');
   assert.equal(updateAppAnswer(now, 'Update', 'Update', u({ state: 'idle' }), none), 'gone');
   assert.equal(updateAppAnswer(now, 'Update', 'Update', u({ source: 'release' }), none), 'gone');
+  assert.equal(updateAppAnswer(now, 'Update', 'Update', u({ checks: false }), none), 'gone');
   assert.match(updateAppHeard('Update', 'start'), /^Update \(the app builds main now; .*installs and restarts/);
   assert.match(updateAppHeard('Update', 'busy'), /not updated: Workers started/);
   assert.equal(updateAppHeard('Not now', 'declined'), 'Not now');
@@ -61,9 +63,10 @@ test('update_app: its card is answered only by the user\'s press, never edited, 
 test('app_build_status: says how to update while a rebuild is needed, and nothing when the build is current', () => {
   const sha = 'a'.repeat(40), head = { sha: 'b'.repeat(40), subject: 'Fix (#9)', at: null };
   const s: BuildStatus = { build: { commit: sha, subject: null, dirty: false, builtAt: null }, head, between: [head], onMain: true, source: 'GitHub', tasks: new Map() };
-  const how = updateHow({ canBuild: true, source: 'main' });
+  const how = updateHow({ canBuild: true, checks: true, source: 'main' });
   assert.match(buildStatusText(s, (x) => x, how), /\nRebuild: Yes: 1 commit\(s\) merged since the build\.\nTo update: update_app \(/);
   assert.doesNotMatch(buildStatusText({ ...s, between: [] }, (x) => x, how), /To update/);
-  assert.match(updateHow({ canBuild: true, source: 'release' }), /^from releases only/);
-  assert.match(updateHow({ canBuild: false, source: 'main' }), /^by hand/);
+  assert.match(updateHow({ canBuild: true, checks: true, source: 'release' }), /^from releases only/);
+  assert.match(updateHow({ canBuild: true, checks: false, source: 'main' }), /^update checks are off/);
+  assert.match(updateHow({ canBuild: false, checks: true, source: 'main' }), /^by hand/);
 });
