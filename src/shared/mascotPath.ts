@@ -90,7 +90,7 @@ export const reach = (speed: number, scale: number) => Math.max(1, speed * scale
 
 /**
  * The next spot to walk to in `area`: of up to `tries` random points (in the ring from `near` to `reach` around it when
- * a reach is given) whose box covers none of `keepOut`, the one with
+ * a reach is given and that falls in the area) whose box covers none of `keepOut`, the one with
  * the least `busy` (0–1, how much of what is under the box is text or controls), counted twice, plus a cost for
  * being nearer than `near` (45% of the area's longer side, at most 320 px and half of `reach`) or farther than `reach`.
  * Null when no point is free.
@@ -102,12 +102,15 @@ export function pickSpot(rng: () => number, o: { area: Box; from: Pt; body: Body
   const near = Math.min(0.45 * Math.max(w, h), 320, far / 2);
   let best: Pt | null = null, cost = Infinity;
   for (let i = 0; i < (o.tries ?? 16); i++) {
-    // With a reach, a point in the ring between near and far around it (kept in the area), else anywhere.
-    let p: Pt;
+    // With a reach, a point in the ring between near and far around it; one outside the area (or no reach) is taken
+    // anywhere in it instead, so the walls and corners get no extra share.
+    let p: Pt | null = null;
     if (Number.isFinite(far)) {
       const a = rng() * 2 * Math.PI, r = near + rng() * (far - near);
-      p = clampPt(area, { x: from.x + Math.cos(a) * r, y: from.y + Math.sin(a) * r });
-    } else p = { x: area.left + rng() * w, y: area.top + rng() * h };
+      p = { x: from.x + Math.cos(a) * r, y: from.y + Math.sin(a) * r };
+      if (p.x < area.left || p.x > area.right || p.y < area.top || p.y > area.bottom) p = null;
+    }
+    p ??= { x: area.left + rng() * w, y: area.top + rng() * h };
     if (covers(p, body, keepOut)) continue;
     const d = dist(from, p);
     const c = (o.busy?.(bodyBox(p, body)) ?? 0) * 2 + (near > 0 && d < near ? 1 + (near - d) / near : 0) + (d > far ? 1 + (d - far) / far : 0);

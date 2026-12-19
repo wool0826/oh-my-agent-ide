@@ -216,6 +216,9 @@ flow('with roaming off, a dropped mascot rests where it is, then walks back home
   // Its rest cut short for the test: it walks home.
   await app.evaluate("dispatchEvent(new Event('oma-mascot-walk')); return 1;");
   await app.until(`if (!(${shown}) || document.getAnimations().some((a) => a.effect?.target?.classList?.contains('msc'))) return false; ${inPanel}`, 'the mascot home again');
+  // Home for good: it leaves with the folded sidebar again.
+  await app.click('[data-action="side-toggle"]');
+  await app.until(`!${shown}`, 'the mascot out with the sidebar folded');
 });
 
 /** A 1×1 GIF of `delays` frames (1/100 s each), black and white in turn, looping. */

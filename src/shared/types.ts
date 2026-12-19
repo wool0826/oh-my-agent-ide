@@ -775,7 +775,7 @@ export interface SettingsView {
   themeDark: string;
   /** Themes imported from VS Code theme files or started from a built-in (shared/customThemes.ts). */
   customThemes: CustomTheme[];
-  /** The mascot (shared/mascot.ts): shown, its pack's id, visits to the chat, its size and how much it moves. */
+  /** The mascot (shared/mascot.ts): shown, its pack's id, roaming the window (else it keeps to its home), its size and how much it moves. */
   mascot: boolean;
   mascotPack: string;
   mascotWander: boolean;

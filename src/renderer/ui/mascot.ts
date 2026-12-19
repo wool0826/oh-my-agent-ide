@@ -56,6 +56,8 @@ const m = {
   /** Dragged now; just dropped (the click that ends a drag is not a poke); no walk before this time. */
   drag: false,
   dragged: false,
+  /** Lets go of a press in progress (its listeners and pointer capture), when there is one. */
+  ungrab: null as (() => void) | null,
   restUntil: 0,
   prev: null as AppState | null,
   lastInput: Date.now(),
@@ -198,6 +200,7 @@ function stopMotion() {
   m.shown = '';
   clearTimeout(m.shyT);
   m.el?.classList.remove('shy');
+  m.ungrab?.();
   if (m.drag) { m.drag = false; m.el?.classList.remove('held'); }
 }
 
@@ -387,9 +390,35 @@ function place() {
   if (m.at === 'room' && roam && Date.now() >= m.restUntil) {
     const ko = keepOut();
     const end = m.walking ? m.path.at(-1) ?? m.seg?.to : m.p;
-    if (end && covers(end, g, ko)) { halt(); if (m.walking) play(); schedule(150); return; }
+    if (end && covers(end, g, ko)) {
+      const walked = m.walking;
+      halt();
+      if (walked) play();
+      // It cannot walk now (not idle, not at Full, the window in the background): it goes out and comes in elsewhere.
+      if (canWalk(p.manifest)) schedule(150); else hop(g, ko);
+      return;
+    }
   }
   if (!m.wanderT && !m.walk) schedule();
+}
+
+/** Whether a stroll would walk now: idle, nothing playing once, at Full, in a focused window, with a walk state. */
+const canWalk = (man: MascotManifest) => m.mood === 'idle' && !m.once && !m.drag && walks(motion()) && document.hasFocus() && playable(man, 'walk');
+
+/** Out, and back in at a free spot (no walking): off what it must not cover when it cannot walk there. */
+function hop(g: Body, ko: Box[]) {
+  const area = m.area;
+  const to = area && pickSpot(Math.random, { area, from: m.p, body: g, keepOut: ko, busy, tries: 24 });
+  if (!to || !m.el) return;
+  fade(true);
+  m.folding = true;
+  clearTimeout(m.hideT);
+  m.hideT = window.setTimeout(() => {
+    m.folding = false;
+    m.p = to;
+    if (m.el) m.el.style.translate = at(to);
+    soon();
+  }, FADE);
 }
 
 /** See-through and click-through for a while (typing next to it, the pointer coming at something under it). */
@@ -431,7 +460,7 @@ function stroll(nap = true) {
   if (pop.owner === el) { schedule(); return; }
   const free = m.mood === 'idle' && !m.once && !m.walking;
   if (nap && free && isNight(new Date()) && Math.random() < 0.3) playOnce('yawn');
-  else if (free && walks(motion()) && document.hasFocus() && playable(p.manifest, 'walk')) {
+  else if (free && canWalk(p.manifest)) {
     const way = nextWay(geometry(p.manifest));
     if (way?.length) { walk(way); return; }
   }
@@ -491,7 +520,7 @@ function arrived() {
   m.path = [];
   play();
   // Home again after a drop: back on the strip.
-  if (m.placed && m.home && Math.abs(m.p.y - m.home.y) < 1) { m.placed = false; m.area = null; place(); return; }
+  if (m.placed && m.home && Math.abs(m.p.y - m.home.y) < 1) { m.placed = false; m.area = null; m.at = 'home'; place(); return; }
   schedule();
 }
 
@@ -502,31 +531,38 @@ function grab(e: PointerEvent) {
   const el = m.el;
   const p = pack();
   if (!el || !p || e.button !== 0 || !Number.isFinite(m.p.x)) return;
-  const id = e.pointerId, start = { x: e.clientX, y: e.clientY }, off = { x: m.p.x - e.clientX, y: m.p.y - e.clientY };
-  let on = false;
+  m.ungrab?.();
+  const id = e.pointerId, start = { x: e.clientX, y: e.clientY };
+  let on = false, off = { x: 0, y: 0 };
   try { el.setPointerCapture(id); } catch { /* the pointer is already gone */ }
   const move = (ev: PointerEvent) => {
     if (ev.pointerId !== id) return;
     if (!on) {
       if (!isDrag(ev.clientX - start.x, ev.clientY - start.y)) return;
       on = true;
+      // Stopped first, so a walking mascot is held where it is now, not where its leg began.
       lift();
+      off = { x: m.p.x - start.x, y: m.p.y - start.y };
     }
     const room = feetArea(roomBox(), geometry(p.manifest));
     if (!room) return;
     m.p = dragTo(room, { x: ev.clientX, y: ev.clientY }, off);
     el.style.translate = at(m.p);
   };
+  const off_ = () => {
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) el.removeEventListener(t, end);
+    el.removeEventListener('pointermove', move);
+    try { el.releasePointerCapture(id); } catch { /* already released */ }
+    if (m.ungrab === off_) m.ungrab = null;
+  };
   const end = (ev: PointerEvent) => {
     if (ev.pointerId !== id) return;
-    el.removeEventListener('pointermove', move);
-    el.removeEventListener('pointerup', end);
-    el.removeEventListener('pointercancel', end);
-    if (on) dropped();
+    off_();
+    if (on && m.drag) dropped();
   };
+  m.ungrab = off_;
   el.addEventListener('pointermove', move);
-  el.addEventListener('pointerup', end);
-  el.addEventListener('pointercancel', end);
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) el.addEventListener(t, end);
 }
 
 function lift() {
