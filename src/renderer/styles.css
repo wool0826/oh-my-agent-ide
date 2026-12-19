@@ -203,7 +203,7 @@ body { --strip-start: var(--space-12); --strip-end: var(--space-12); --strip-shi
 .toolbar.fit-measure > .reschip { display: none; }
 /* Nor pushed to the end (the auto margins before the palette button or the rings), so what is measured past it is
    the room left. */
-.toolbar.fit-measure > :not(#views) { margin-left: 0; }
+.toolbar.fit-measure > :is(#next-btn, #cmdk-btn, .usage, .usage-empty, .usage-off) { margin-left: 0; }
 /* The view tabs open the strip (the sidebar's button is in its foot, T-0235): on the main column's line, or at the
    strip's start where that is further right (a rail beside the traffic lights). They give way first when the row is
    short, so nothing runs under the window's buttons. */
@@ -2646,9 +2646,10 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
    or focus; the selected one has the ring. Narrower than 900 one column shows at a time, picked on the tabs above. */
 #win:is(.board-on, .bots-on, .mon-on, .today-on) { grid-template-columns: var(--side-col) minmax(0, 1fr) 0 0; }
 #win:is(.board-on, .bots-on, .mon-on, .today-on) #rz-ins { display: none; }
-/* The strip's last fold (T-0470): the tabs start at the strip's start, over the sidebar's empty part of it. */
-#win .toolbar.fold-start > #views { margin-left: 0; }
 #win.tabs-keep .toolbar > #views { margin-left: max(0px, calc(var(--rail-w) + var(--sidebar-w) + var(--space-12) - var(--strip-start))); }
+/* The strip's last fold (T-0470): the tabs start at the strip's start, over the sidebar's empty part of it; after the
+   board's place, which it overrides. */
+#win .toolbar.fold-start > #views { margin-left: 0; }
 #board-main { gap: var(--space-8); padding: 0 var(--space-12) var(--space-12); }
 .board { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-10); }
 .bcol { display: flex; flex-direction: column; gap: var(--space-6); min-width: 0; min-height: 0; padding: var(--space-8); border-radius: var(--radius-xl); background: color-mix(in srgb, var(--surface-panel) 70%, transparent); box-shadow: var(--rim); }

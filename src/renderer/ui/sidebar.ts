@@ -716,7 +716,9 @@ export function renderUsage() {
   }
   // One ring per account that is on, in the order of Settings; those switched off are a count after them. The names
   // and the numbers are in the popover (#usage-pop).
-  const off = accs.filter((a) => a.paused).length;
+  const on = activeOf(accs);
+  // Off: every account without a ring, a timed pause too, so the rings and the count always add up.
+  const off = accs.length - on.length;
   el.className = 'usage nodrag';
   el.tabIndex = 0;
   // A picture of the numbers; the popover it describes has them as text (L14).
@@ -725,10 +727,9 @@ export function renderUsage() {
   el.setAttribute('aria-label', accs.map(usageTip).join('\n'));
   // A short strip folds the rings after the first two into the count (T-0470, styles.css .fold-rings): both counts are
   // drawn, the strip's step shows one, so folding is a class and not a redraw.
-  const on = activeOf(accs);
   const folded = ringFold(on.length, off, true);
   el.innerHTML = on.map(toolbarAccount).join('') + (off ? `<span class="ucount">+${off}</span>` : '')
-    + (folded.count > off ? `<span class="ucount ufold">+${folded.count}</span>` : '');
+    + (folded.count ? `<span class="ucount ufold">+${folded.count}</span>` : '');
   refreshUsagePop();
 }
 

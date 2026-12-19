@@ -13,8 +13,13 @@
      it is measured).
    - The fourth step was added because with the warning chip's word at 960–1020px (the sidebar still open) the first
      three did not fit. Rejected: fewer rings than two (the task keeps two).
+   - That step changes 9A's rule (#222) that a short strip cuts the tabs' end and never moves their start: the task
+     asks for nothing clipped, so at the last step they start at the strip's start (strip.e2e checks either place).
+     It overrides the board's kept place (T-0352) too.
    - Both counts are drawn (`.ucount`, `.ucount.ufold`) and the step shows one, so folding is a class, not a redraw of
      the rings.
+   - The count after the rings is every account without a ring (`activeOf`), a timed pause too; before, only those
+     switched off counted, so a timed pause was in neither.
 2. **While the tabs slide left with the sidebar folding, the rest of the strip keeps its place (audit M2).**
    - The tabs slide on the compositor from where they were (T-0402), while the chips and rings after them moved at
      once into the room they left, under the sliding tabs. The room is now held after the tabs (`margin-right`, the

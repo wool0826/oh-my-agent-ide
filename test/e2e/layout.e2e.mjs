@@ -490,9 +490,23 @@ flow('the top strip folds in steps by the room it has, with nothing clipped or o
   await app.until('!__strip().bad.length', 'the strip at 1280px');
   for (const k of ['folding', 'opening']) {
     const worst = await app.evaluate(`document.querySelector('#side-toggle').click(); const seen = new Set(); const t0 = performance.now();
-      while (performance.now() - t0 < 600) { await new Promise((r) => requestAnimationFrame(r)); for (const b of __strip().bad) seen.add(b); }
+      const slow = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dur-slow')) || 0;
+      while (performance.now() - t0 < slow * 2 + 200) { await new Promise((r) => requestAnimationFrame(r)); for (const b of __strip().bad) seen.add(b); }
       return [...seen].join(', ');`);
     assert.equal(worst, '', `every frame of the sidebar ${k}`);
+  }
+  // The board keeps the tabs where the open sidebar had them; the last step still takes them to the strip's start.
+  await app.click('#views [data-v="board"]');
+  await app.size(1000, 800);
+  await app.until('!__strip().bad.length', 'nothing clipped on the board at 1000px');
+});
+
+flow('with two accounts on and one off, the folded rings keep the count of the one off (T-0470)', { settings: { language: 'ko', accounts: [usageAcc('a', 93), usageAcc('b', 30), { ...usageAcc('c', 10), paused: true }] } }, async (app) => {
+  await app.until("document.querySelectorAll('#usage .uacct').length === 2", 'two rings');
+  await app.evaluate(STRIP);
+  for (const w of [1000, 1440]) {
+    await app.size(w, 800);
+    await app.until("!__strip().bad.length && __strip().rings === 2 && __strip().count === '+1'", `two rings and +1 at ${w}px`);
   }
 });
 
