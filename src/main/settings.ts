@@ -129,7 +129,7 @@ export const DEFAULTS: SettingsView = {
   customThemes: [],
   mascot: false,
   mascotPack: BUILTIN_PACK,
-  mascotRoam: false,
+  mascotWander: true,
   mascotSize: 'm',
   mascotMotion: 'full',
   claudeRules: true,
@@ -197,6 +197,8 @@ export function loadSettings(): Settings {
   // Task-end notifications got a switch of their own; the old one they shared with decisions is dropped.
   cache.notifyDone = notifyDoneFrom(raw);
   delete (cache as { notifyResults?: boolean }).notifyResults;
+  // T-0481: Roam over chat became Roam the window (mascotWander, on by default); the old switch is dropped.
+  delete (cache as { mascotRoam?: boolean }).mascotRoam;
   fix(cache);
   return cache;
 }

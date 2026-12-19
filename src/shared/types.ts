@@ -778,7 +778,7 @@ export interface SettingsView {
   /** The mascot (shared/mascot.ts): shown, its pack's id, visits to the chat, its size and how much it moves. */
   mascot: boolean;
   mascotPack: string;
-  mascotRoam: boolean;
+  mascotWander: boolean;
   mascotSize: 's' | 'm' | 'l';
   mascotMotion: 'full' | 'calm' | 'still';
   /** Give agents the user's Claude Code rules (~/.claude/CLAUDE.md, rules/*.md). */

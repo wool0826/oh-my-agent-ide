@@ -1,9 +1,10 @@
 // The mascot (T-0435, plan T-0432 §3–§5): one element in a layer over the window, at home under the sidebar's last
-// section. It reads rects only (nothing goes into the sidebar's DOM, so no row changes size), plays its pack's sheet
-// with WAAPI `steps()` on `translate` (compositor only), and takes its mood from the app state (shared/mascot.ts).
+// section, or with roaming on walking the window in 2D around what it must keep off (T-0481); it can be dragged and
+// dropped anywhere. It reads rects only (nothing goes into the sidebar's DOM, so no row changes size), plays its pack's
+// sheet with WAAPI `steps()` on `translate` (compositor only), and takes its mood from the app state (shared/mascot.ts).
 import type { AppState } from '../../shared/types';
 import { BUILTIN_PACK, MASCOT_SIZES, animatedFiles, fallback, isAnimatedFile, isNight, mascotEvents, mascotMood, mascotUrl, moodFacts, playFps, playsOnce, walks, type MascotAnim, type MascotManifest, type MascotMotion, type MascotState, type PackView } from '../../shared/mascot';
-import { clampX, homeFloor, roamFloor, roamVisit, walkMs, wander, wantsBand, type Floor } from '../../shared/mascotPath';
+import { clampPt, clampX, covers, dragTo, dropRestMs, feetArea, fromFrac, homeFloor, isDrag, pauseMs, pickSpot, reach, readFrac, route, toFrac, walkMs, wander, type Body, type Box, type Floor, type Pt } from '../../shared/mascotPath';
 import { railOpensView, type SideSec } from '../../shared/sideRail';
 import { S, call, esc, t, ui } from './core';
 import { closePop, openPop, pop, type Opt } from './controls';
@@ -17,6 +18,14 @@ import { go } from './history';
 const TICK = 60_000;
 /** The fade when it leaves or comes back (matches --dur-base). */
 const FADE = 200;
+/** Where it was last dropped with roaming on, as fractions of the window (kept across restarts). */
+const SPOT = 'oma.mascot.spot';
+/** What it keeps its box off while it roams: the composer, the decision tray and inbox, dialogs and menus. */
+const KEEP = '#chat-form, .dtray, #side [data-sec="dec"], [role="dialog"], [role="menu"], [role="listbox"], #dlg > *';
+/** A text field the user may be typing in. */
+const FIELD = 'input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), textarea, [contenteditable="true"], [contenteditable=""]';
+/** What counts as busy under it: controls and pictures (text is told by its own text nodes). */
+const ACTIVE = 'a, button, input, textarea, select, img, svg, canvas, video, [data-action], [role="button"], [tabindex]:not([tabindex="-1"])';
 
 const m = {
   packs: null as PackView[] | null,
@@ -34,10 +43,20 @@ const m = {
   walking: false,
   frames: null as Animation | null,
   walk: null as Animation | null,
-  floor: null as Floor | null,
-  x: Number.NaN,
-  from: 0,
-  to: 0,
+  /** Where its feet may be now (the home strip is one with no height), and where they are. */
+  area: null as Box | null,
+  p: { x: Number.NaN, y: Number.NaN } as Pt,
+  /** The home strip in the sidebar, when there is room for one. */
+  home: null as Floor | null,
+  /** The leg it walks now and the points after it. */
+  seg: null as { from: Pt; to: Pt } | null,
+  path: [] as Pt[],
+  /** Dropped away from home with roaming off: it walks back after its rest. */
+  placed: false,
+  /** Dragged now; just dropped (the click that ends a drag is not a poke); no walk before this time. */
+  drag: false,
+  dragged: false,
+  restUntil: 0,
   prev: null as AppState | null,
   lastInput: Date.now(),
   seenAt: 0,
@@ -52,13 +71,9 @@ const m = {
   asked: 0,
   /** A place() waiting for the next frame. */
   placeF: 0,
-  /** Where it stands: its home in the sidebar or the band above the composer. */
-  at: null as 'home' | 'band' | null,
-  /** On one of its visits to the chat (roaming on), and the timer of the next start or end. */
-  visiting: false,
-  visitT: 0,
+  /** Where it moves: along its home in the sidebar, or the window. */
+  at: null as 'home' | 'room' | null,
   shyT: 0,
-  scrollT: 0,
 };
 
 /* ---------- Packs ---------- */
@@ -116,7 +131,7 @@ function animated(file: string) {
 const replay = (p: PackView) => () => { if (pack() === p && m.el) play(); };
 
 /** Display px per frame px, the box and its feet. */
-function geometry(man: MascotManifest) {
+function geometry(man: MascotManifest): Body & { k: number } {
   const h = MASCOT_SIZES[S?.settings.mascotSize ?? 'm'];
   const k = h / man.frame.h;
   return { k, w: Math.round(man.frame.w * k), h, ax: man.anchor.x * k, ay: man.anchor.y * k };
@@ -130,7 +145,6 @@ function build(p: PackView & { manifest: MascotManifest }) {
   const key = `${p.id}|${p.rev}|${S?.settings.mascotSize}`;
   if (m.el && m.built === key) return true;
   stopMotion();
-  m.floor = null;
   const g = geometry(p.manifest);
   layer.innerHTML = '<button type="button" class="msc out" tabindex="-1"><span class="msc-view"><img alt="" draggable="false"></span><span class="n ask" hidden></span></button>';
   m.el = layer.querySelector('.msc');
@@ -144,12 +158,12 @@ function build(p: PackView & { manifest: MascotManifest }) {
   el.style.height = `${g.h}px`;
   el.classList.toggle('px', p.manifest.pixelArt);
   el.addEventListener('click', poked);
+  el.addEventListener('pointerdown', grab);
   // Every animated state is decoded ahead, so a one-shot does not miss its first turn.
   for (const f of animatedFiles(p.manifest)) stripOf(p, f, replay(p));
   m.built = key;
   m.shown = '';
-  m.at = null;
-  m.x = Number.NaN;
+  forget();
   return true;
 }
 
@@ -161,16 +175,19 @@ function remove() {
   if (layer) layer.innerHTML = '';
   m.el = m.view = m.img = m.badge = null;
   m.built = m.shown = '';
-  m.floor = null;
+  forget();
+}
+
+/** A new element starts with no place. */
+function forget() {
+  m.area = m.home = null;
   m.at = null;
-  m.x = Number.NaN;
+  m.p = { x: Number.NaN, y: Number.NaN };
+  m.placed = false;
 }
 
 /** Timers and animations off: hidden window, hidden mascot or a new element. */
 function stopMotion() {
-  clearTimeout(m.visitT);
-  m.visitT = 0;
-  m.visiting = false;
   clearTimeout(m.wanderT);
   clearTimeout(m.onceT);
   m.wanderT = 0;
@@ -180,34 +197,37 @@ function stopMotion() {
   m.once = m.next = null;
   m.shown = '';
   clearTimeout(m.shyT);
-  clearTimeout(m.scrollT);
   m.el?.classList.remove('shy');
+  if (m.drag) { m.drag = false; m.el?.classList.remove('held'); }
 }
 
 /** Stops a walk where it is now. */
 function halt() {
-  const run = m.walk;
-  if (!run) return;
+  m.path = [];
+  const run = m.walk, s = m.seg;
+  if (!run || !s) return;
   const f = Number(run.effect?.getComputedTiming().progress ?? 1);
-  m.x = m.from + (m.to - m.from) * (Number.isFinite(f) ? f : 1);
+  const k = Number.isFinite(f) ? f : 1;
+  m.p = { x: s.from.x + (s.to.x - s.from.x) * k, y: s.from.y + (s.to.y - s.from.y) * k };
   run.cancel();
   m.walk = null;
+  m.seg = null;
   m.walking = false;
-  if (m.el && m.floor) m.el.style.translate = at(m.x);
+  if (m.el) m.el.style.translate = at(m.p);
 }
 
-/** Where the element's corner goes for its feet to stand at `x` on the floor. */
-function at(x: number) {
-  const p = pack();
-  if (!p || !m.floor) return '0 0';
-  const g = geometry(p.manifest);
-  return `${Math.round(x - g.ax)}px ${Math.round(m.floor.y - g.ay)}px`;
+/** Where the element's corner goes for its feet to stand at `p`. */
+function at(p: Pt) {
+  const pk = pack();
+  if (!pk || !Number.isFinite(p.x)) return '0 0';
+  const g = geometry(pk.manifest);
+  return `${Math.round(p.x - g.ax)}px ${Math.round(p.y - g.ay)}px`;
 }
 
 /* ---------- Playing ---------- */
 
-/** What it shows now: a one-shot, else walking, else its mood. */
-const current = (): MascotState => m.once ?? (m.walking ? 'walk' : m.mood);
+/** What it shows now: a one-shot, else idle while held, else walking, else its mood. */
+const current = (): MascotState => m.once ?? (m.drag ? 'idle' : m.walking ? 'walk' : m.mood);
 
 function play() {
   const p = pack();
@@ -273,105 +293,112 @@ function onceDone() {
   play();
 }
 
-/* ---------- Home and walking ---------- */
+/* ---------- Home, the window and walking ---------- */
 
-/** The floor under the sidebar's last section, read again on a resize, a state update or the sidebar changing. */
-function place() {
-  const p = pack();
-  const el = m.el;
-  if (!p || !el || m.folding) return;
+/** The window under the top strip, where it may roam and be dropped. */
+function roomBox(): Box {
+  const tb = document.querySelector('.toolbar')?.getBoundingClientRect();
+  return { left: 0, top: tb && tb.height ? tb.bottom : 0, right: innerWidth, bottom: innerHeight };
+}
+
+/** The home strip under the sidebar's last section; null with the sidebar folded or no room under its sections. */
+function homeNow(g: Body): Floor | null {
   const win = document.querySelector('.win');
-  const panel = document.querySelector<HTMLElement>('.side-panel');
-  const side = document.getElementById('side');
-  const g = geometry(p.manifest);
-  const size = Math.max(g.w, g.h);
-  const r = panel?.getBoundingClientRect();
-  const last = side?.lastElementChild?.getBoundingClientRect();
-  const home = r && r.width > 0 && !win?.classList.contains('side-min') ? homeFloor(r, last ? last.bottom : r.top, size) : null;
-  // The chat on a visit, or when there is no home (the sidebar folded, a short window) and roaming is on.
-  const band = wantsBand(!!S?.settings.mascotRoam, m.visiting, !!home) ? bandFloor(size, g.h - g.ay) : null;
-  const f = band ?? home;
-  const where = band ? 'band' : home ? 'home' : null;
-  // From one place to the other it does not walk across the window: out, then in at the new place.
-  if (m.at && where && m.at !== where && !el.classList.contains('out')) {
-    halt();
-    fade(true);
-    m.folding = true;
-    clearTimeout(m.hideT);
-    m.hideT = window.setTimeout(() => { m.folding = false; m.at = null; soon(); }, FADE);
-    return;
+  const r = document.querySelector<HTMLElement>('.side-panel')?.getBoundingClientRect();
+  const last = document.getElementById('side')?.lastElementChild?.getBoundingClientRect();
+  return r && r.width > 0 && !win?.classList.contains('side-min') ? homeFloor(r, last ? last.bottom : r.top, Math.max(g.w, g.h)) : null;
+}
+
+const strip = (f: Floor): Box => ({ left: f.left, right: f.right, top: f.y, bottom: f.y });
+const sameBox = (a: Box, b: Box) => a.left === b.left && a.right === b.right && a.top === b.top && a.bottom === b.bottom;
+
+/** What its box keeps off now: KEEP, the open popover and a focused text field. */
+function keepOut(): Box[] {
+  const out: Box[] = [];
+  const add = (e: Element | null) => {
+    if (!e || e.closest('#msc-layer')) return;
+    const r = e.getBoundingClientRect();
+    if (r.width && r.height) out.push(r);
+  };
+  for (const e of document.querySelectorAll(KEEP)) add(e);
+  add(pop.el);
+  const f = document.activeElement;
+  if (f?.matches(FIELD)) add(f);
+  return out;
+}
+
+/** How much of what is under `b` is text or controls, 0–1, from five points (its middle and near its corners). */
+function busy(b: Box) {
+  let n = 0;
+  const probes = [[0.5, 0.5], [0.15, 0.15], [0.85, 0.15], [0.15, 0.85], [0.85, 0.85]];
+  for (const [fx, fy] of probes) {
+    const e = document.elementsFromPoint(b.left + fx * (b.right - b.left), b.top + fy * (b.bottom - b.top)).find((x) => !x.closest('#msc-layer'));
+    if (e && (e.closest(ACTIVE) || [...e.childNodes].some((c) => c.nodeType === Node.TEXT_NODE && !!c.textContent?.trim()))) n++;
   }
-  m.at = where;
-  el.classList.toggle('on-band', where === 'band');
-  const same = f && m.floor && f.y === m.floor.y && f.left === m.floor.left && f.right === m.floor.right;
-  if (same) {
-    fade(false);
-    if (!m.wanderT && !m.walk) schedule();
-    return;
-  }
-  const walked = m.walking;
-  halt();
-  m.floor = f;
-  if (walked) play();
-  if (!f) { fade(true); return; }
-  m.x = Number.isFinite(m.x) ? clampX(f, m.x) : (f.left + f.right) / 2;
-  el.style.translate = at(m.x);
-  fade(false);
-  schedule();
+  return n / probes.length;
+}
+
+/** Its last drop spot with roaming on, if one is kept. */
+function kept(): Pt | null {
+  try { return readFrac(JSON.parse(localStorage.getItem(SPOT) ?? 'null')); } catch { return null; }
+}
+
+function keep(area: Box, p: Pt) {
+  try { localStorage.setItem(SPOT, JSON.stringify(toFrac(area, p))); } catch { /* not kept: it starts at home next time */ }
 }
 
 /**
- * The floor above the composer (its top, so the decision tray's when it is open), in the widest gap the thread's
- * messages and the jump button leave in the band; null when there is none or the chat is not shown.
+ * Where it may move, read again on a resize, a state update, the sidebar changing or something opening: the window
+ * with roaming on (or when dropped away from home), else its home strip. A new area keeps it where it is, inside it.
  */
-function bandFloor(size: number, below: number): Floor | null {
-  const thread = document.getElementById('chat-thread');
-  const form = document.getElementById('chat-form');
-  if (ui.view !== 'chat' || !thread || !form) return null;
-  const t = thread.getBoundingClientRect();
-  const f = form.getBoundingClientRect();
-  if (!t.width || !f.width) return null;
-  const top = f.top - 4 - size;
-  const blocks: DOMRect[] = [];
-  // From the newest message up, until one ends above the band.
-  for (let c = thread.lastElementChild; c; c = c.previousElementSibling) {
-    if (c.classList.contains('jump')) {
-      const b = c.querySelector('.jump-btn');
-      if (b && !(c as HTMLElement).hidden) blocks.push(b.getBoundingClientRect());
-      continue;
+function place() {
+  const p = pack();
+  const el = m.el;
+  if (!p || !el || m.folding || m.drag) return;
+  const g = geometry(p.manifest);
+  const roam = !!S?.settings.mascotWander;
+  // Roaming turned off while out in the window: it walks home from there.
+  if (roam) m.placed = false;
+  else if (m.at === 'room' && Number.isFinite(m.p.x)) m.placed = true;
+  const room = feetArea(roomBox(), g);
+  m.home = homeNow(g);
+  const out = roam || m.placed;
+  const area = out ? room : m.home && strip(m.home);
+  if (!area) { halt(); m.area = null; m.at = null; fade(true); return; }
+  m.at = out ? 'room' : 'home';
+  if (!m.area || !sameBox(m.area, area)) {
+    const walked = m.walking;
+    halt();
+    m.area = area;
+    if (walked) play();
+    if (!Number.isFinite(m.p.x)) {
+      const k = roam ? kept() : null;
+      m.p = k ? fromFrac(area, k) : m.home ? { x: (m.home.left + m.home.right) / 2, y: m.home.y } : { x: (area.left + area.right) / 2, y: area.bottom };
     }
-    // The empty chat's box fills the thread; what it shows (icon, title, starts) is what must stay clear.
-    if (c.classList.contains('empty-view')) {
-      for (const x of c.children) blocks.push(x.getBoundingClientRect());
-      continue;
-    }
-    const cr = c.getBoundingClientRect();
-    if (cr.bottom < top) break;
-    blocks.push(cr);
+    m.p = clampPt(area, m.p);
+    el.style.translate = at(m.p);
+    fade(false);
+    schedule();
+    return;
   }
-  return roamFloor({ left: t.left, right: t.right }, f.top, blocks, size, below);
+  fade(false);
+  // Something it keeps off came over it or over where it is going (a field focused, a menu opened): it moves on now,
+  // unless it was just dropped there.
+  if (m.at === 'room' && roam && Date.now() >= m.restUntil) {
+    const ko = keepOut();
+    const end = m.walking ? m.path.at(-1) ?? m.seg?.to : m.p;
+    if (end && covers(end, g, ko)) { halt(); if (m.walking) play(); schedule(150); return; }
+  }
+  if (!m.wanderT && !m.walk) schedule();
 }
 
-/** See-through and click-through for a while (typing below it, the pointer coming at something under it). */
+/** See-through and click-through for a while (typing next to it, the pointer coming at something under it). */
 function shy(ms: number) {
   const el = m.el;
-  if (!el || m.at !== 'band') return;
+  if (!el || m.at !== 'room' || m.drag) return;
   el.classList.add('shy');
   clearTimeout(m.shyT);
   m.shyT = window.setTimeout(() => el.classList.remove('shy'), ms);
-}
-
-/** The next visit to the chat (roaming on): in 2–5 minutes, for 45–90 seconds. */
-function planVisit() {
-  clearTimeout(m.visitT);
-  m.visitT = 0;
-  if (!S?.settings.mascotRoam || document.hidden) { m.visiting = false; return; }
-  const v = roamVisit(Math.random);
-  m.visitT = window.setTimeout(() => {
-    m.visiting = true;
-    soon();
-    m.visitT = window.setTimeout(() => { m.visiting = false; soon(); planVisit(); }, v.forMs);
-  }, v.inMs);
 }
 
 /** Out (opacity 0, no clicks) or back in. */
@@ -386,45 +413,153 @@ function fade(out: boolean) {
   if (pop.owner === el) closePop();
 }
 
-function schedule() {
+/** The next stroll after `ms`, or a pause (and no sooner than its rest after a drop). */
+function schedule(ms?: number) {
   clearTimeout(m.wanderT);
-  if (!m.floor || document.hidden) return;
-  const w = wander(Math.random, m.floor, m.x);
-  m.wanderT = window.setTimeout(() => { m.wanderT = 0; stroll(w.to); }, w.pauseMs);
+  m.wanderT = 0;
+  if (!m.area || document.hidden || m.drag) return;
+  const wait = ms ?? Math.max(pauseMs(Math.random), m.restUntil - Date.now());
+  m.wanderT = window.setTimeout(() => { m.wanderT = 0; stroll(); }, wait);
 }
 
-/** After a pause: a walk to `to` when idle at Full in a focused window, or now and then a yawn at night. */
-function stroll(to: number) {
+/** After a pause: a walk when idle at Full in a focused window, or now and then (`nap`) a yawn at night. */
+function stroll(nap = true) {
   const p = pack();
   const el = m.el;
-  if (!p || !el || !m.floor) return;
+  if (!p || !el || !m.area || m.drag) return;
   // The bubble stays put while it is open.
   if (pop.owner === el) { schedule(); return; }
   const free = m.mood === 'idle' && !m.once && !m.walking;
-  if (free && isNight(new Date()) && Math.random() < 0.3) playOnce('yawn');
-  else if (free && walks(motion()) && document.hasFocus() && playable(p.manifest, 'walk') && Math.abs(to - m.x) >= 1) {
-    const from = m.x;
-    const g = geometry(p.manifest);
-    const left = to < from;
-    m.view!.style.scale = left !== (p.manifest.facing === 'left') ? '-1 1' : '';
-    m.walking = true;
-    m.from = from;
-    m.to = to;
-    play();
-    const run = el.animate([{ translate: at(from) }, { translate: at(to) }], { duration: walkMs(to - from, p.manifest.states.walk!.speed ?? 28, g.k), easing: 'linear', fill: 'forwards' });
-    m.walk = run;
-    run.onfinish = () => {
-      if (m.walk !== run) return;
-      m.x = to;
-      el.style.translate = at(to);
-      run.cancel();
-      m.walk = null;
-      m.walking = false;
-      play();
-      schedule();
-    };
-    return;
+  if (nap && free && isNight(new Date()) && Math.random() < 0.3) playOnce('yawn');
+  else if (free && walks(motion()) && document.hasFocus() && playable(p.manifest, 'walk')) {
+    const way = nextWay(geometry(p.manifest));
+    if (way?.length) { walk(way); return; }
   }
+  schedule();
+}
+
+/** Where to walk now: along home, back home after a drop with roaming off, or to a free spot in the window. */
+function nextWay(g: Body & { k: number }): Pt[] | null {
+  const area = m.area!;
+  if (m.at === 'home') {
+    const to = wander(Math.random, area, m.p.x).to;
+    return Math.abs(to - m.p.x) >= 1 ? [{ x: to, y: area.top }] : null;
+  }
+  const ko = keepOut();
+  if (m.placed) {
+    if (!m.home) return null;
+    const to = { x: clampX(m.home, m.p.x), y: m.home.y };
+    return Math.hypot(to.x - m.p.x, to.y - m.p.y) < 1 ? [to] : route(m.p, to, ko, g, area) ?? [to];
+  }
+  const to = pickSpot(Math.random, { area, from: m.p, body: g, keepOut: ko, busy, reach: reach(pack()!.manifest.states.walk?.speed ?? 28, g.k) });
+  return to && route(m.p, to, ko, g, area);
+}
+
+/** Walks `way` leg by leg, facing each leg's way across. */
+function walk(way: Pt[]) {
+  m.path = way;
+  m.walking = true;
+  play();
+  leg();
+}
+
+function leg() {
+  const p = pack();
+  const el = m.el;
+  const to = m.path.shift();
+  if (!p || !el || !to) { arrived(); return; }
+  const from = m.p;
+  const g = geometry(p.manifest);
+  if (Math.abs(to.x - from.x) >= 1) m.view!.style.scale = (to.x < from.x) !== (p.manifest.facing === 'left') ? '-1 1' : '';
+  m.seg = { from, to };
+  const run = el.animate([{ translate: at(from) }, { translate: at(to) }], { duration: walkMs(Math.hypot(to.x - from.x, to.y - from.y), p.manifest.states.walk!.speed ?? 28, g.k), easing: 'linear', fill: 'forwards' });
+  m.walk = run;
+  run.onfinish = () => {
+    if (m.walk !== run) return;
+    m.p = to;
+    el.style.translate = at(to);
+    run.cancel();
+    m.walk = null;
+    m.seg = null;
+    leg();
+  };
+}
+
+function arrived() {
+  m.walking = false;
+  m.seg = null;
+  m.path = [];
+  play();
+  // Home again after a drop: back on the strip.
+  if (m.placed && m.home && Math.abs(m.p.y - m.home.y) < 1) { m.placed = false; m.area = null; place(); return; }
+  schedule();
+}
+
+/* ---------- Dragging ---------- */
+
+/** Pressed on it: past a few pixels it is a drag (it follows the pointer, kept in the window), else a click. */
+function grab(e: PointerEvent) {
+  const el = m.el;
+  const p = pack();
+  if (!el || !p || e.button !== 0 || !Number.isFinite(m.p.x)) return;
+  const id = e.pointerId, start = { x: e.clientX, y: e.clientY }, off = { x: m.p.x - e.clientX, y: m.p.y - e.clientY };
+  let on = false;
+  try { el.setPointerCapture(id); } catch { /* the pointer is already gone */ }
+  const move = (ev: PointerEvent) => {
+    if (ev.pointerId !== id) return;
+    if (!on) {
+      if (!isDrag(ev.clientX - start.x, ev.clientY - start.y)) return;
+      on = true;
+      lift();
+    }
+    const room = feetArea(roomBox(), geometry(p.manifest));
+    if (!room) return;
+    m.p = dragTo(room, { x: ev.clientX, y: ev.clientY }, off);
+    el.style.translate = at(m.p);
+  };
+  const end = (ev: PointerEvent) => {
+    if (ev.pointerId !== id) return;
+    el.removeEventListener('pointermove', move);
+    el.removeEventListener('pointerup', end);
+    el.removeEventListener('pointercancel', end);
+    if (on) dropped();
+  };
+  el.addEventListener('pointermove', move);
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+}
+
+function lift() {
+  const el = m.el!;
+  halt();
+  clearTimeout(m.wanderT);
+  m.wanderT = 0;
+  m.drag = true;
+  el.classList.add('held');
+  el.classList.remove('shy');
+  if (pop.owner === el) closePop();
+  play();
+}
+
+/** Let go: a small bounce, then it stays a while before it walks on from there (or home, with roaming off). */
+function dropped() {
+  const el = m.el;
+  const p = pack();
+  m.drag = false;
+  m.dragged = true;
+  window.setTimeout(() => { m.dragged = false; }, 0);
+  if (!el || !p) return;
+  el.classList.remove('held');
+  const room = feetArea(roomBox(), geometry(p.manifest));
+  if (room) {
+    m.area = room;
+    m.at = 'room';
+    if (S?.settings.mascotWander) keep(room, m.p);
+    else m.placed = true;
+  }
+  m.restUntil = Date.now() + dropRestMs(Math.random);
+  if (!still() && motion() !== 'still') m.view?.animate([{ translate: '0 -6px' }, { translate: '0 0' }], { duration: 240, easing: 'cubic-bezier(.3, 1.6, .6, 1)' });
+  play();
   schedule();
 }
 
@@ -447,6 +582,7 @@ function moodNow() {
 
 /** Alert opens the decisions; otherwise a poke, and a failure it was worried about counts as seen. */
 function poked() {
+  if (m.dragged) return;
   if (m.mood === 'alert') { jumpTo('dec', false); return; }
   m.seenAt = Date.now();
   playOnce('poke');
@@ -492,7 +628,6 @@ export function syncMascot(next?: AppState) {
   const p = pack();
   if (!p || !build(p)) return;
   if (!wanted()) { stopMotion(); fade(true); return; }
-  if (!S.settings.mascotRoam) { clearTimeout(m.visitT); m.visitT = 0; m.visiting = false; } else if (!m.visitT && !m.visiting) planVisit();
   moodNow();
   play();
   place();
@@ -517,29 +652,29 @@ export function bindMascot() {
   // The system's reduced motion turned on or off: the state plays again at the new motion level.
   matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => syncMascot());
   addEventListener('resize', soon);
-  // For the e2e flows (test/e2e/mascot.e2e.mjs): a visit starts and ends now instead of minutes away.
-  addEventListener('oma-mascot-visit', (e) => { m.visiting = !!(e as CustomEvent<boolean>).detail; soon(); });
-  // On the band: see-through while the user types below it or the pointer comes at something clickable under it;
-  // out while the thread scrolls, placed again when it stops (the gaps moved).
-  addEventListener('keydown', (e) => { if ((e.target as Element | null)?.closest?.('#chat-form')) shy(2000); }, { capture: true, passive: true });
+  // For the e2e flows (test/e2e/mascot.e2e.mjs): the next stroll now instead of after its pause.
+  addEventListener('oma-mascot-walk', () => { clearTimeout(m.wanderT); m.wanderT = 0; m.restUntil = 0; stroll(false); });
+  // Out in the window: see-through while the user types next to it or the pointer comes at something clickable under it.
+  addEventListener('keydown', (e) => {
+    const f = (e.target as Element | null)?.closest?.(FIELD);
+    if (f && m.el && near(f.getBoundingClientRect(), 48)) shy(2000);
+  }, { capture: true, passive: true });
   addEventListener('pointermove', (e) => {
-    if (m.at !== 'band' || !m.el || m.el.classList.contains('out')) return;
-    const b = m.el.getBoundingClientRect();
-    const dx = Math.max(b.left - e.clientX, 0, e.clientX - b.right), dy = Math.max(b.top - e.clientY, 0, e.clientY - b.bottom);
-    if (Math.hypot(dx, dy) > 32) return;
+    if (m.at !== 'room' || !m.el || m.drag || m.el.classList.contains('out')) return;
+    // Over it, the pointer is going for the mascot (a click or a drag); only reaching past it makes it see-through.
+    const pt = { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY };
+    if (!near(pt, 32) || near(pt, 0)) return;
     const under = document.elementsFromPoint(e.clientX, e.clientY).find((x) => !x.closest('#msc-layer'));
     if (under?.closest('a, button, input, textarea, select, [data-action], [role="button"], [tabindex]:not([tabindex="-1"])')) shy(800);
   }, { passive: true });
-  const thread = document.getElementById('chat-thread');
-  if (thread) {
-    thread.addEventListener('scroll', () => {
-      if (m.at !== 'band' || !m.el) return;
-      fade(true);
-      clearTimeout(m.scrollT);
-      m.scrollT = window.setTimeout(() => { m.floor = null; soon(); }, 600);
-    }, { passive: true });
-    // A message added or the tray opening changes the gaps without a state update the mascot listens to.
-    new MutationObserver(() => { if (m.at === 'band') soon(); }).observe(thread, { childList: true });
+  // A field focused or left, a menu, dialog or popover opening or closing: what it keeps off changed.
+  addEventListener('focusin', soon);
+  addEventListener('focusout', soon);
+  const opens = new MutationObserver(soon);
+  opens.observe(document.body, { childList: true });
+  for (const id of ['sheet', 'ctxmenu', 'away-pop', 'res-pop', 'usage-pop', 'dlg']) {
+    const x = document.getElementById(id);
+    if (x) opens.observe(x, { attributes: true, attributeFilter: ['hidden'], childList: true });
   }
 
   const win = document.querySelector('.win');
@@ -550,7 +685,8 @@ export function bindMascot() {
       const now = win.classList.contains('side-min');
       if (now === min) return;
       min = now;
-      if (!m.el) return;
+      // Out in the window it stays where it is; only its home moved.
+      if (!m.el || m.at !== 'home') { soon(); return; }
       fade(true);
       m.folding = true;
       clearTimeout(m.hideT);
@@ -562,8 +698,10 @@ export function bindMascot() {
   const sizes = new ResizeObserver(soon);
   const panel = document.querySelector('.side-panel');
   if (panel) sizes.observe(panel);
-  const form = document.getElementById('chat-form');
-  if (form) sizes.observe(form);
+  for (const id of ['chat-form', 'chat-tray']) {
+    const x = document.getElementById(id);
+    if (x) sizes.observe(x);
+  }
   const side = document.getElementById('side');
   if (side) {
     const watch = () => { for (const c of side.children) sizes.observe(c); };
@@ -571,6 +709,12 @@ export function bindMascot() {
     new MutationObserver(() => { watch(); soon(); }).observe(side, { childList: true });
   }
   start();
+}
+
+/** Whether its box comes within `px` of `r`. */
+function near(r: { left: number; right: number; top: number; bottom: number }, px: number) {
+  const b = m.el!.getBoundingClientRect();
+  return Math.max(b.left - r.right, r.left - b.right, 0) ** 2 + Math.max(b.top - r.bottom, r.top - b.bottom, 0) ** 2 <= px * px;
 }
 
 /** place() at the next frame, once however many asked; only while the mascot shows. */
