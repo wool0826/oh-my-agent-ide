@@ -79,7 +79,7 @@ import { scrollMotion } from './ui/motion';
 import { armSure, endSure, settleSure } from './ui/sure';
 import { bindRove, roveKey } from './ui/rove';
 import { applyPanels, bindSideRail, boardRail, pickUsageEvery, closeDrawer, jumpTo, pingDecisions, hideUsagePop, hideUsageSoon, hoverUsage, renderAccountsOff, renderSidebar, renderUsage, showUsagePop, togglePanel, toggleUsagePin, usageListOpen, usagePop } from './ui/sidebar';
-import { initResize } from './ui/resize';
+import { initResize, syncViewerWidth } from './ui/resize';
 import { floatTray, initTraySize } from './ui/tray';
 import { endTop } from '../shared/trayRoom';
 import { initSwipe } from './ui/swipe';
@@ -448,7 +448,7 @@ async function switchAway(on: boolean, behind = false) {
   if (on) return;
   ui.insTab = 'inbox';
   // Behind Settings or a dialog the screen stays as it is; the inbox leads with the digest when it shows.
-  if (behind) return;
+  if (behind) { syncViewerWidth(); return; }
   if (ui.insMin) togglePanel('ins');
   go({ view: 'chat' });
   renderChatInspector();

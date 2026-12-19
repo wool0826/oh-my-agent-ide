@@ -35,7 +35,7 @@ export function viewKind(p: string): ViewKind | null {
  */
 export function insWidths(ins: string | null, view: string | null, seen: boolean): { ins: number; view: number; moved: boolean } {
   const panel = parseWidth('ins', ins);
-  if (view != null && view !== '') return { ins: panel, view: parseWidth('ins', view), moved: false };
+  if (view != null && view !== '') return { ins: panel, view: Number.isFinite(Number(view)) ? parseWidth('ins', view) : VIEW_INS_W, moved: false };
   if (!seen) return { ins: panel, view: VIEW_INS_W, moved: false };
   const wide = panel >= VIEW_INS_W;
   return { ins: wide ? PANELS.ins.def : panel, view: Math.max(panel, VIEW_INS_W), moved: true };

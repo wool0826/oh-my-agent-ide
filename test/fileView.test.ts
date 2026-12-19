@@ -24,6 +24,7 @@ test('fileView: the viewer keeps a width of its own, so the panels keep theirs (
   assert.deepEqual(insWidths(null, null, false), { ins: 344, view: 560, moved: false });
   assert.deepEqual(insWidths('400', '900', true), { ins: 400, view: 900, moved: false });
   assert.deepEqual(insWidths('700', null, false), { ins: 700, view: 560, moved: false });
+  assert.deepEqual(insWidths('400', 'wide', true), { ins: 400, view: 560, moved: false });
 });
 
 test('fileView: a width the viewer once widened goes to the viewer, and the panels get the default back (T-0504)', () => {

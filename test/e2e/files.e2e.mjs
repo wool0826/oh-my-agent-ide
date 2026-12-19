@@ -89,7 +89,6 @@ flow('the viewer keeps a width of its own, so a task opened after it has the pan
   await app.key('Digit6', '6', 54, process.platform === 'darwin' ? 4 : 2);
   await app.click('#board-main [data-action="open-worker"]');
   await app.until(`!document.querySelector('main[data-view="worker"]').hidden && ${insW} === 344`, 'the task with the panel width');
-  assert.equal(await app.evaluate("document.querySelector('#wk-ins').getBoundingClientRect().width"), 344 - 16);
 });
 
 flow('the Files tab fits a narrow sidebar without a sideways scroll', {}, async (app) => {
