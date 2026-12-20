@@ -12,6 +12,8 @@ export const READ_MAX_CONTEXT = 10;
 const PATTERN_CHARS = 300;
 /** A pattern is matched against this much of each line. */
 export const MATCH_CHARS = 2000;
+/** How long one item's pattern search may run (off the main thread) before it is stopped: a runaway pattern. */
+export const PATTERN_TIMEOUT_MS = 5000;
 const NOTE_CHARS = 80;
 
 export interface ReadAsk {
@@ -83,8 +85,46 @@ export function linesOf(text: string) {
   return lines;
 }
 
-/** One item's answer for a file's text: a header line, then the numbered lines and what was left out. */
-export function readSection(name: string, text: string, ask: ReadAsk): string {
+/** The lines (0-based, end excluded) a pattern search of a file with `total` lines looks at. */
+const searchSpan = (total: number, ask: ReadAsk) => {
+  const start = ask.offset ?? 1;
+  return { from: start - 1, to: ask.limit ? Math.min(total, start + ask.limit - 1) : total };
+};
+
+/**
+ * What a pattern item searches: the start of each line in its range, or null when it searches nothing (no pattern,
+ * an empty file, an offset past the end). The search runs apart from the app (main/agents/patternSearch.ts).
+ */
+export function searchLines(text: string, ask: ReadAsk): string[] | null {
+  if (!ask.pattern || text === '') return null;
+  const lines = linesOf(text);
+  const { from, to } = searchSpan(lines.length, ask);
+  if (from >= lines.length) return null;
+  // Only a line's start is searched: a minified line costs no more than that.
+  return lines.slice(from, to).map((l) => l.slice(0, MATCH_CHARS));
+}
+
+/**
+ * The indexes of the lines the pattern matches. Self-contained (no outer names), as its source is what the search
+ * thread runs.
+ */
+export function matchHits(lines: string[], pattern: string, ignoreCase: boolean): number[] {
+  const re = new RegExp(pattern, ignoreCase ? 'i' : '');
+  const hits: number[] = [];
+  for (let i = 0; i < lines.length; i++) if (re.test(lines[i])) hits.push(i);
+  return hits;
+}
+
+/** A pattern item whose search ran past PATTERN_TIMEOUT_MS and was stopped. */
+export function patternTimedOut(name: string, ask: ReadAsk, ms = PATTERN_TIMEOUT_MS): string {
+  return `==> ${name}: the search for /${ask.pattern}/ was stopped after ${ms / 1000} s; use a simpler pattern (nested repeats such as (a+)+ backtrack without end)`;
+}
+
+/**
+ * One item's answer for a file's text: a header line, then the numbered lines and what was left out. A pattern item
+ * takes its `hits` from searchLines' lines as matchHits gives them; without them it searches here, on this thread.
+ */
+export function readSection(name: string, text: string, ask: ReadAsk, hits?: number[]): string {
   const lines = linesOf(text);
   const total = text === '' ? 0 : lines.length;
   const start = ask.offset ?? 1;
@@ -97,19 +137,16 @@ export function readSection(name: string, text: string, ask: ReadAsk): string {
     const left = !ask.limit && end < total ? [`… ${total - end} more lines; read on with offset ${end + 1}`] : [];
     return [`==> ${name} (lines ${start}-${end} of ${total})`, ...body, ...left].join('\n');
   }
-  const end = ask.limit ? Math.min(total, start + ask.limit - 1) : total;
-  const re = new RegExp(ask.pattern, ask.ignoreCase ? 'i' : '');
-  const hits: number[] = [];
-  // Only a line's start is searched: a minified line or a runaway pattern costs no more than that.
-  for (let i = start - 1; i < end; i++) if (re.test(lines[i].slice(0, MATCH_CHARS))) hits.push(i);
+  const end = searchSpan(total, ask).to;
+  const found = (hits ?? matchHits(searchLines(text, ask) ?? [], ask.pattern, !!ask.ignoreCase)).map((h) => h + start - 1);
   const where = start > 1 || end < total ? ` in lines ${start}-${end}` : '';
-  if (!hits.length) return `==> ${name}: no match for /${ask.pattern}/${where} (${total} lines)`;
+  if (!found.length) return `==> ${name}: no match for /${ask.pattern}/${where} (${total} lines)`;
   const c = ask.context ?? 2;
   const out: string[] = [];
   let shown = 0;
   let last = -2;
   let cutOff = false;
-  for (const h of hits) {
+  for (const h of found) {
     const a = Math.max(start - 1, h - c, last + 1);
     const b = Math.min(end - 1, h + c);
     // A match already shown as context only adds the context after it.
@@ -120,10 +157,10 @@ export function readSection(name: string, text: string, ask: ReadAsk): string {
     shown += b - a + 1;
     last = b;
   }
-  const more = cutOff ? hits.filter((h) => h > last).length : 0;
+  const more = cutOff ? found.filter((h) => h > last).length : 0;
   // Only a search with no limit is cut here (a limit is at most READ_MAX_LINES lines), so going on needs no limit.
   const tail = more ? [`… ${more} more ${more === 1 ? 'match' : 'matches'} after line ${last + 1}; read on with offset ${last + 2}`] : [];
-  return [`==> ${name}: ${hits.length} ${hits.length === 1 ? 'match' : 'matches'} for /${ask.pattern}/${where} (${total} lines)`, ...out, ...tail].join('\n');
+  return [`==> ${name}: ${found.length} ${found.length === 1 ? 'match' : 'matches'} for /${ask.pattern}/${where} (${total} lines)`, ...out, ...tail].join('\n');
 }
 
 /** The items' answers joined, cut at the total budget; items past it are named as left out. */
