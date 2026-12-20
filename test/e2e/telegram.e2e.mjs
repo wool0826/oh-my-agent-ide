@@ -74,7 +74,7 @@ flow('Telegram is turned on after a warning, paired by code and confirmed, teste
   assert.deepEqual(filesHolding(app.dir, tg.token), []);
 });
 
-flow('once paired, a permission reaches the phone without its command, and the result with its summary', { env: { OMA_TELEGRAM_API: tg.url } }, async (app) => {
+flow('once paired, a permission reaches the phone with its command and Allow / Deny, a press allows it, and the result comes with its summary', { env: { OMA_TELEGRAM_API: tg.url } }, async (app) => {
   const from = tg.state.sent.length;
   const news = () => tg.state.sent.slice(from + 1).map((m) => m.text);
   await app.evaluate("await window.ide.call('telegram:enable', true); return 1;");
@@ -88,14 +88,31 @@ flow('once paired, a permission reaches the phone without its command, and the r
   await app.say(['Write a note', '@fake task - Write a note', '@@fake permission npm install left-pad', '@@fake result Wrote the note.'].join('\n'));
   await app.until("!!document.querySelector('#chat-tray .dec')", 'the permission card');
   await waitFor(() => news().length >= 1, 'the decision on the phone');
-  assert.match(news()[0], /^🔐 Permission request\ndecision needed · W-\d+ · #T\d+$/);
-  assert.equal(tg.state.sent[from + 1].parse_mode, 'HTML');
-  await app.click('#chat-tray .dec [data-action="answer"][data-val="allow-task"]');
+  const asked = tg.state.sent[from + 1];
+  assert.match(asked.text, /^🔐 Permission request\ndecision needed · W-\d+ · #T\d+\n/);
+  assert.match(asked.text, /npm install left-pad/, 'what it would run, above its buttons');
+  assert.equal(asked.parse_mode, 'HTML');
+  const [allow, deny] = asked.reply_markup.inline_keyboard[0];
+  assert.deepEqual([allow.text, deny.text], ['✅ Allow', '✖ Deny']);
+  tg.push(tg.press(42, asked.message_id, allow.callback_data));
+  await app.until("return (await window.ide.call('state')).decisions.some((d) => d.source === 'permission' && d.answer === 'allow')", 'allowed from the phone');
+  await waitFor(() => tg.state.edits.some((e) => e.message_id === asked.message_id && /→ Allow$/.test(e.text ?? '')), 'its buttons off on the phone');
+  await app.until("return !document.querySelector('#chat-tray .dec')", 'the card gone from the desktop');
   await waitFor(() => news().some((t) => /^✅ /.test(t)), 'the result on the phone');
   const res = news().find((t) => /^✅ /.test(t));
   assert.match(res, /^✅ Write a note\ndone · W-\d+ · #T\d+/);
   assert.match(res, /Wrote the note\./);
-  assert.ok(news().every((t) => !t.includes('left-pad')), 'no command body leaves');
+});
+
+flow('at the title level a permission reaches the phone without its command or buttons', { env: { OMA_TELEGRAM_API: tg.url } }, async (app) => {
+  await pair(app);
+  await app.evaluate("await window.ide.call('telegram:prefs', { level: 'title' }); return 1;");
+  const from = tg.state.sent.length;
+  await app.say(['Write a note', '@fake task - Write a note', '@@fake permission npm install left-pad', '@@fake result Wrote the note.'].join('\n'));
+  await waitFor(() => tg.state.sent.slice(from).some((m) => m.text.startsWith('🔐 ')), 'the decision on the phone');
+  const asked = tg.state.sent.slice(from).find((m) => m.text.startsWith('🔐 '));
+  assert.match(asked.text, /^🔐 Permission request\ndecision needed · W-\d+ · #T\d+$/);
+  assert.deepEqual(asked.reply_markup.inline_keyboard.flat().map((b) => b.text), ['🖥 Open on PC']);
 });
 
 /** Turns Telegram on with the stand-in's token and pairs the owner (id 42) through the IPC, as Settings does. */

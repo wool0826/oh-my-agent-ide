@@ -9,8 +9,10 @@ import type { Say } from '../src/shared/askWhy';
 const say: Say = (k) => k;
 const opts = (...l: string[]) => l.map((label) => ({ label }));
 
-test('remoteDecision: a permission has no buttons and is not answered by a reply', () => {
-  assert.deepEqual(remoteChoices(say, { source: 'permission', options: [] }), []);
+test('remoteDecision: a permission is allowed or denied from the phone, never by a reply (T-0548)', () => {
+  assert.deepEqual(remoteChoices(say, { source: 'permission', options: [{ label: 'allow' }, { label: 'deny' }, { label: 'allow-task', description: 'npm' }] }),
+    [{ label: 'allow', answer: 'allow' }, { label: 'deny', answer: 'deny' }]);
+  assert.deepEqual(remoteChoices(say, { source: 'bot', options: [] }), []);
   assert.equal(answersByReply({ source: 'permission' }, { level: 'summary', stale: false }), false);
   assert.equal(answersByReply({ source: 'question' }, { level: 'summary', stale: false }), true);
 });
@@ -50,6 +52,13 @@ test('remoteDecision: answers go as buttons only while on; at the title level on
   assert.equal(offersAnswers({ ...plan, plan: 'Steps' }, { buttons: true, level: 'summary' }), true);
   assert.equal(offersAnswers({ ...plan, plan: 'Steps' }, { buttons: true, level: 'title' }), false);
   assert.equal(offersAnswers(plan, { buttons: true, level: 'summary' }), false);
+  // A permission only where the phone shows what it would run.
+  const perm = { source: 'permission' as const, choices, command: 'npm test' };
+  assert.equal(offersAnswers(perm, { buttons: true, level: 'summary' }), true);
+  assert.equal(offersAnswers(perm, { buttons: true, level: 'title' }), false);
+  assert.equal(offersAnswers(perm, { buttons: false, level: 'summary' }), false);
+  // No command to show whole (too long): answered on the computer.
+  assert.equal(offersAnswers({ ...perm, command: undefined }, { buttons: true, level: 'summary' }), false);
 });
 
 test('remoteDecision: short options share a row, longer or more stack one a row, and the recommended one is starred', () => {

@@ -56,6 +56,7 @@ declare global {
       onDecisionAlert(fn: (loud: boolean) => void): void;
       /** A task-end notification was clicked: show that task's result card. */
       onOpenResult(fn: (taskId: string) => void): void;
+      onOpenDecision(fn: (id: string) => void): void;
       onUsageOpen(fn: () => void): void;
       /** A resource reading (main/resources.ts, T-0390). */
       onResSample(fn: (p: unknown) => void): void;

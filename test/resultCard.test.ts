@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { RESULT_ZONES, linkSource, resultZones } from '../src/shared/resultCard';
+import { RESULT_ZONES, cardDiff, linkSource, resultZones } from '../src/shared/resultCard';
 
 test('resultCard: the zones go head, body, files, PRs, links, foot', () => {
   assert.deepEqual([...RESULT_ZONES], ['head', 'body', 'files', 'prs', 'links', 'foot']);
@@ -28,4 +28,19 @@ test('resultCard: no host for a link named by its host, a PR, or an address that
   assert.equal(linkSource({ kind: 'link', url: 'https://example.com/notes', name: 'example.com' }), '');
   assert.equal(linkSource({ kind: 'pr', url: 'https://github.com/o/r/pull/7', name: '7' }), '');
   assert.equal(linkSource({ kind: 'link', url: 'not a url', name: 'x' }), '');
+});
+
+test("resultCard: the Changes button opens its Worker's tab with the files its branch changed", () => {
+  const w = { id: 'W-01', repo: 'demo', taskIds: ['T-0001', 'T-0002'] };
+  assert.deepEqual(cardDiff({ id: 'T-0002', workerId: 'W-01', changedFiles: ['a.ts', 'b.ts'] }, [w]), { worker: 'W-01', n: 2 });
+});
+
+test('resultCard: no Changes button once the Worker moved on, without a repository, or with nothing changed', () => {
+  const w = { id: 'W-01', repo: 'demo', taskIds: ['T-0001', 'T-0002'] };
+  assert.equal(cardDiff({ id: 'T-0001', workerId: 'W-01', changedFiles: ['a.ts'] }, [w]), null);
+  assert.equal(cardDiff({ id: 'T-0002', workerId: 'W-01', changedFiles: ['a.ts'] }, [{ ...w, repo: null }]), null);
+  assert.equal(cardDiff({ id: 'T-0002', workerId: 'W-01', changedFiles: [] }, [w]), null);
+  assert.equal(cardDiff({ id: 'T-0002', workerId: 'W-01', changedFiles: null }, [w]), null);
+  assert.equal(cardDiff({ id: 'T-0002', workerId: null, changedFiles: ['a.ts'] }, [w]), null);
+  assert.equal(cardDiff({ id: 'T-0002', workerId: 'W-09', changedFiles: ['a.ts'] }, [w]), null);
 });
