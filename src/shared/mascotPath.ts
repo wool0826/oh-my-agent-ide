@@ -1,6 +1,7 @@
-// Where the mascot may stand and walk (T-0435, plan T-0432 §4; T-0481): its home under the sidebar's last section,
-// the window it roams in 2D, the spots it walks to and the path around what it must not cover, and dragging it. The
-// window measures rects and passes them in; randomness comes in as `rng` so tests can fix it.
+// Where the mascot may stand and walk (T-0435, plan T-0432 §4; T-0481, T-0534): its home under the sidebar's last
+// section, the floor along the window's bottom that it walks with roaming on (up over the composer), dragging it, its
+// swing while held and its fall when let go. The window measures rects and passes them in; randomness comes in as
+// `rng` so tests can fix it.
 
 export interface Span { left: number; right: number }
 /** A strip it walks on: `y` is the floor (where the feet stand), x within left–right is where its centre may be. */
@@ -51,7 +52,7 @@ export function wander(rng: () => number, f: Span, x: number): { pauseMs: number
   return { pauseMs: ms, to: clampX(f, to) };
 }
 
-/* ---------- The window in 2D (T-0481) ---------- */
+/* ---------- The window and its floor (T-0481, T-0534) ---------- */
 
 /** Where its feet may be so the whole box stays 8 px inside `room`; null when it does not fit. */
 export function feetArea(room: Box, b: Body): Box | null {
@@ -61,99 +62,106 @@ export function feetArea(room: Box, b: Body): Box | null {
 
 export const clampPt = (a: Box, p: Pt): Pt => ({ x: Math.min(a.right, Math.max(a.left, p.x)), y: Math.min(a.bottom, Math.max(a.top, p.y)) });
 
-/** The box it takes with its feet at `p`. */
-export const bodyBox = (p: Pt, b: Body): Box => ({ left: p.x - b.ax, top: p.y - b.ay, right: p.x - b.ax + b.w, bottom: p.y - b.ay + b.h });
+/** How wide the slope is where the floor steps up onto a composer and down again. */
+export const RAMP = 32;
 
-/** `k` as the feet positions that would put its box (plus 8 px) over `k`. */
-const grow = (k: Box, b: Body): Box => ({ left: k.left - (b.w - b.ax) - PAD, right: k.right + b.ax + PAD, top: k.top - (b.h - b.ay) - PAD, bottom: k.bottom + b.ay + PAD });
-const inside = (p: Pt, o: Box) => p.x > o.left && p.x < o.right && p.y > o.top && p.y < o.bottom;
-const dist = (a: Pt, b: Pt) => Math.hypot(b.x - a.x, b.y - a.y);
-
-/** Whether the segment a→b passes through the inside of `o` (Liang–Barsky). */
-function crosses(a: Pt, b: Pt, o: Box): boolean {
-  const dx = b.x - a.x, dy = b.y - a.y;
-  let t0 = 0, t1 = 1;
-  for (const [p, q] of [[-dx, a.x - o.left], [dx, o.right - a.x], [-dy, a.y - o.top], [dy, o.bottom - a.y]] as const) {
-    if (p === 0) { if (q <= 0) return false; continue; }
-    const r = q / p;
-    if (p < 0) { if (r > t0) t0 = r; } else if (r < t1) t1 = r;
-    if (t0 >= t1) return false;
+/**
+ * What the floor steps up onto: each composer at the window's bottom, less the part an overlaid panel covers (a
+ * narrow window lays the sidebars over the chat).
+ */
+export function stepsOf(composers: Box[], over: Span[]): Box[] {
+  let out = composers.filter((c) => c.right > c.left);
+  for (const o of over) {
+    out = out.flatMap((c) => {
+      if (o.right <= c.left || o.left >= c.right) return [c];
+      return [...(o.left > c.left ? [{ ...c, right: o.left }] : []), ...(o.right < c.right ? [{ ...c, left: o.right }] : [])];
+    });
   }
-  return true;
+  return out;
 }
 
-/** Whether its box at `p` covers any of `keepOut`. */
-export const covers = (p: Pt, b: Body, keepOut: Box[]) => keepOut.some((k) => inside(p, grow(k, b)));
+/**
+ * The floor its feet walk on, left to right across `span` (where its feet may be): `base` (the panels' bottom), up a
+ * RAMP-wide slope onto each step's top and down again after it. Only the points where it bends; straight between.
+ */
+export function floorLine(span: Span, base: number, steps: Box[]): Pt[] {
+  const ups = steps.map((s) => ({ l: Math.max(span.left, s.left), r: Math.min(span.right, s.right), y: Math.min(base, s.top) })).filter((s) => s.r > s.l && s.y < base);
+  const at = (x: number) => ups.reduce((v, s) => {
+    const k = x < s.l ? (s.l - x) / RAMP : x > s.r ? (x - s.r) / RAMP : 0;
+    return k < 1 ? Math.min(v, s.y + (base - s.y) * k) : v;
+  }, base);
+  const xs = [...new Set([span.left, span.right, ...ups.flatMap((s) => [s.l - RAMP, s.l, s.r, s.r + RAMP])])].filter((x) => x >= span.left && x <= span.right).sort((a, b) => a - b);
+  const pts = xs.map((x) => ({ x, y: at(x) }));
+  return pts.filter((p, i) => i === 0 || i === pts.length - 1 || !(pts[i - 1].y === p.y && pts[i + 1].y === p.y));
+}
+
+/** The floor's ends. */
+export const lineSpan = (line: Pt[]): Span => ({ left: line[0].x, right: line[line.length - 1].x });
+
+/** The floor's height at `x` (kept on it). */
+export function floorAt(line: Pt[], x: number): number {
+  const c = clampX(lineSpan(line), x);
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1], b = line[i];
+    if (c <= b.x) return b.x === a.x ? b.y : a.y + ((b.y - a.y) * (c - a.x)) / (b.x - a.x);
+  }
+  return line[line.length - 1].y;
+}
+
+/** The way along the floor from `from` to `to` (x): the bends on the way, then `to` on the floor. */
+export function floorWay(line: Pt[], from: number, to: number): Pt[] {
+  const end = clampX(lineSpan(line), to);
+  const bends = line.filter((p) => (end > from ? p.x > from && p.x < end : p.x < from && p.x > end));
+  if (end < from) bends.reverse();
+  return [...bends, { x: end, y: floorAt(line, end) }];
+}
 
 /** How far a walk of about 12 s gets at `speed` (1x frame px per second) drawn at `scale`: slow packs take short trips. */
 export const reach = (speed: number, scale: number) => Math.max(1, speed * scale) * 12;
 
 /**
- * The next spot to walk to in `area`: of up to `tries` random points (in the ring from `near` to `reach` around it when
- * a reach is given and that falls in the area) whose box covers none of `keepOut`, the one with
- * the least `busy` (0–1, how much of what is under the box is text or controls), counted twice, plus a cost for
- * being nearer than `near` (45% of the area's longer side, at most 320 px and half of `reach`) or farther than `reach`.
- * Null when no point is free.
+ * The next stroll along the floor: at most `reach` away and at least half of that (or 45% of the floor when it is
+ * shorter), either way, towards the side with room when one side has too little.
  */
-export function pickSpot(rng: () => number, o: { area: Box; from: Pt; body: Body; keepOut: Box[]; busy?: (b: Box) => number; reach?: number; tries?: number }): Pt | null {
-  const { area, from, body, keepOut } = o;
-  const w = area.right - area.left, h = area.bottom - area.top;
-  const far = o.reach ?? Infinity;
-  const near = Math.min(0.45 * Math.max(w, h), 320, far / 2);
-  let best: Pt | null = null, cost = Infinity;
-  for (let i = 0; i < (o.tries ?? 16); i++) {
-    // With a reach, a point in the ring between near and far around it; one outside the area (or no reach) is taken
-    // anywhere in it instead, so the walls and corners get no extra share.
-    let p: Pt | null = null;
-    if (Number.isFinite(far)) {
-      const a = rng() * 2 * Math.PI, r = near + rng() * (far - near);
-      p = { x: from.x + Math.cos(a) * r, y: from.y + Math.sin(a) * r };
-      if (p.x < area.left || p.x > area.right || p.y < area.top || p.y > area.bottom) p = null;
-    }
-    p ??= { x: area.left + rng() * w, y: area.top + rng() * h };
-    if (covers(p, body, keepOut)) continue;
-    const d = dist(from, p);
-    const c = (o.busy?.(bodyBox(p, body)) ?? 0) * 2 + (near > 0 && d < near ? 1 + (near - d) / near : 0) + (d > far ? 1 + (d - far) / far : 0);
-    if (c < cost) { best = p; cost = c; }
-  }
-  return best;
+export function floorTo(rng: () => number, f: Span, x: number, far: number): number {
+  const w = width(f);
+  if (w <= 0) return f.left;
+  const max = Math.min(far, w), min = Math.min(0.45 * w, max / 2);
+  const room = (d: number) => (d < 0 ? x - f.left : f.right - x);
+  let dir = rng() < 0.5 ? -1 : 1;
+  if (room(dir) < min && room(-dir) > room(dir)) dir = -dir;
+  return clampX(f, x + dir * Math.min(room(dir), min + rng() * (max - min)));
 }
 
+/* ---------- Falling and swinging (T-0534) ---------- */
+
+/** Gravity, px/s². */
+const G = 2600;
+
+/** How long a drop of `h` px down to the floor takes; dropped under the floor it hops up in 160 ms; on it, none. */
+export const fallMs = (h: number) => (h >= 1 ? Math.round(Math.sqrt((2 * h) / G) * 1000) : h <= -1 ? 160 : 0);
+
+/** The swing while dragged: its angle (deg, clockwise) and how fast it turns (deg/s). */
+export interface Swing { a: number; w: number }
+const LEAN = 0.03, MAX_LEAN = 40, STIFF = 70, DAMP = 5;
+
 /**
- * The way from `from` to `to` (the points after `from`): straight when that covers none of `keepOut`, else the
- * shortest way through the corners around them that stays in `area`. What it already stands on does not count, so it
- * can walk off it. Null when `to` is covered or no such way exists.
+ * `dt` s of the swing: it leans away from the way the pointer moves (`vx` px/s), like a pendulum under the grab point
+ * (`hang` 1; held from below, -1), and swings back and settles once the pointer stops.
  */
-export function route(from: Pt, to: Pt, keepOut: Box[], body: Body, area: Box): Pt[] | null {
-  const obs = keepOut.map((k) => grow(k, body)).filter((o) => !inside(from, o));
-  if (obs.some((o) => inside(to, o))) return null;
-  const clear = (a: Pt, b: Pt) => obs.every((o) => !crosses(a, b, o));
-  if (clear(from, to)) return [to];
-  // The corners just outside each kept-off box, then the shortest way over the ones that see each other (Dijkstra).
-  const nodes: Pt[] = [from, to];
-  for (const o of obs) {
-    for (const c of [{ x: o.left - 1, y: o.top - 1 }, { x: o.right + 1, y: o.top - 1 }, { x: o.left - 1, y: o.bottom + 1 }, { x: o.right + 1, y: o.bottom + 1 }]) {
-      if (c.x >= area.left && c.x <= area.right && c.y >= area.top && c.y <= area.bottom && !obs.some((q) => inside(c, q))) nodes.push(c);
-    }
+export function swing(s: Swing, vx: number, dt: number, hang: 1 | -1): Swing {
+  const goal = Math.max(-MAX_LEAN, Math.min(MAX_LEAN, hang * vx * LEAN));
+  let { a, w } = s;
+  for (let left = Math.min(dt, 2); left > 0; left -= 0.008) {
+    const h = Math.min(0.008, left);
+    w += (-STIFF * (a - goal) - DAMP * w) * h;
+    a += w * h;
   }
-  const n = nodes.length, d = Array<number>(n).fill(Infinity), prev = Array<number>(n).fill(-1), done = Array<boolean>(n).fill(false);
-  d[0] = 0;
-  for (;;) {
-    let u = -1;
-    for (let i = 0; i < n; i++) if (!done[i] && d[i] < Infinity && (u < 0 || d[i] < d[u])) u = i;
-    if (u < 0 || u === 1) break;
-    done[u] = true;
-    for (let v = 1; v < n; v++) {
-      if (done[v]) continue;
-      const l = d[u] + dist(nodes[u], nodes[v]);
-      if (l < d[v] && clear(nodes[u], nodes[v])) { d[v] = l; prev[v] = u; }
-    }
-  }
-  if (d[1] === Infinity) return null;
-  const way: Pt[] = [];
-  for (let v = 1; v > 0; v = prev[v]) way.unshift(nodes[v]);
-  return way;
+  return { a: Math.max(-60, Math.min(60, a)), w };
 }
+
+/** The swing has come to rest. */
+export const settled = (s: Swing) => Math.abs(s.a) < 0.3 && Math.abs(s.w) < 2;
 
 /** Milliseconds a walk of `d` px takes at `speed` (1x frame px per second) drawn at `scale`. */
 export const walkMs = (d: number, speed: number, scale: number) => Math.round((Math.abs(d) / Math.max(1, speed * scale)) * 1000);
@@ -167,8 +175,8 @@ export const isDrag = (dx: number, dy: number) => Math.hypot(dx, dy) >= DRAG_PX;
 /** Where its feet go while dragged: under the pointer by the offset it was grabbed at, kept in `area`. */
 export const dragTo = (area: Box, pointer: Pt, grab: Pt): Pt => clampPt(area, { x: pointer.x + grab.x, y: pointer.y + grab.y });
 
-/** How long it stays where it was dropped before it walks again: 15–30 s. */
-export const dropRestMs = (rng: () => number) => 15_000 + Math.floor(rng() * 15_000);
+/** How long it stays where it landed before it walks on: 1.5–3 s. */
+export const dropRestMs = (rng: () => number) => 1500 + Math.floor(rng() * 1500);
 
 /** A spot as fractions of `area`, to keep across restarts and window sizes, and back. */
 export const toFrac = (a: Box, p: Pt): Pt => ({ x: frac(p.x, a.left, a.right), y: frac(p.y, a.top, a.bottom) });
