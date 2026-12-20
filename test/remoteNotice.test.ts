@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   REMOTE_PREFS_DEFAULT, SendQueue, cleanPrefs, connectedMessage, decisionNews, newsEvent, newsGroup, newsKey, newsMessage, newsRef, plainText,
-  helloButtons, platformName, settledMessage, type Outgoing, type RemoteNews,
+  PHONE_COMMAND_MAX, helloButtons, platformName, settledMessage, type Outgoing, type RemoteNews,
 } from '../src/shared/remoteNotice';
 import { decisionButtons, readPress } from '../src/shared/remoteDecision';
 import { htmlProblem } from '../src/shared/tgMessage';
@@ -77,6 +77,17 @@ test('remoteNotice: a permission with Allow and Deny shows what it would run abo
   assert.equal(htmlProblem(m.text), null);
   // Settled, it is the answer only.
   assert.ok(!settledMessage(say, n, 'summary', 'allow').includes('left-pad'));
+});
+
+test('remoteNotice: a permission\'s command goes whole, indented lines kept; one too long to show whole has none (T-0548)', () => {
+  const base = { id: 'd1', source: 'permission' as const, workerId: 'W-03', title: 'Run a command', detail: '', options: [], taskId: 'T-0201' };
+  const script = "cat > x.sh <<'EOF'\n    rm -rf build\n\tnpm ci\nEOF";
+  const n = decisionNews({ ...base, code: script });
+  assert.equal(n.type === 'decision' && n.command, script);
+  const m = newsMessage(say, n, 'summary', decisionButtons('d1', [{ label: 'allow', answer: 'allow' }]));
+  assert.ok(m.text.includes('    rm -rf build\n\tnpm ci'), 'every line, as it would run');
+  const long = decisionNews({ ...base, code: `echo ${'x'.repeat(PHONE_COMMAND_MAX)}` });
+  assert.equal(long.type === 'decision' && long.command, undefined);
 });
 
 test('remoteNotice: a Dispatcher question offers Answer here at the summary level, and Open on PC otherwise', () => {

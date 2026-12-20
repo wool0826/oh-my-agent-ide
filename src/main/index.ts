@@ -8,7 +8,7 @@ import { accounts } from './accounts';
 import { initMemory, memoryEvents } from './memory';
 import { repoEvents } from './repos';
 import { installPlugin } from './runtime';
-import { onDecisionCreated, onDecisionSettled, onLateAnswer, pruneDecisions, withdraw } from './decisions';
+import { onDecisionCreated, onDecisionEdited, onDecisionSettled, onLateAnswer, pruneDecisions, withdraw } from './decisions';
 import { startDeadlines } from './decisionDeadlines';
 import { createTask, dispatcher } from './agents/dispatcher';
 import { workers } from './agents/workers';
@@ -343,6 +343,8 @@ async function boot() {
   });
   // Answered anywhere or withdrawn: its OS notification goes, so no old toast answers it again.
   onDecisionSettled((d) => settleDecisionNotice(d.id));
+  // Edited (update_decision), its old buttons could answer with a replaced option: the notification goes too.
+  onDecisionEdited((d) => settleDecisionNotice(d.id));
   onLateAnswer((d) => {
     // A bot proposal's answer goes to its builder from main/botBuild.ts.
     if (d.workerId && d.source !== 'bot') {

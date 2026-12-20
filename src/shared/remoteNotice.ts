@@ -36,7 +36,7 @@ export type RemoteNews =
    * `choices`: what its buttons answer (remoteDecision.ts); `plan`: a plan's text, sent only with its buttons;
    * `brief`: the card's one-line fields; `links`: the pages its refs name.
    */
-  | { type: 'decision'; id: string; source: Decision['source']; who: string | null; title: string; detail: string; options: DecisionOption[]; choices?: Choice[]; plan?: string; task?: string | null; repo?: string | null; brief?: DecisionBrief | null; links?: string[]; script?: boolean; files?: string[]; parts?: DecisionPart[]; step?: number; deadline?: { at: string; option: string | null } }
+  | { type: 'decision'; id: string; source: Decision['source']; who: string | null; title: string; detail: string; options: DecisionOption[]; choices?: Choice[]; plan?: string; task?: string | null; repo?: string | null; brief?: DecisionBrief | null; links?: string[]; script?: boolean; files?: string[]; parts?: DecisionPart[]; step?: number; deadline?: { at: string; option: string | null }; command?: string }
   | { type: 'result'; task: string; who: string; title: string; summary: string; ok: boolean; label?: string; step?: ResultStep; code?: boolean; prUrl?: string | null; links?: string[]; repo?: string | null; files?: string[] }
   | { type: 'pr'; task: string; title: string; merged: boolean; prUrl: string | null }
   | { type: 'error'; text: string; who?: string | null }
@@ -278,9 +278,15 @@ function briefLines(say: Say, n: DecisionNews, title: string): string[] {
 /** A permission's quote, sent only with its buttons (T-0548): what it asks, its card's lines, and the command or files. */
 function permissionQuote(say: Say, n: DecisionNews): string {
   const title = line(n.title);
-  const what = plainText(n.detail, 500);
-  return [title, briefLines(say, n, title).join('\n'), what].filter(Boolean).join('\n\n');
+  // The command as it is, every line kept: the user allows exactly what they read.
+  return [title, briefLines(say, n, title).join('\n'), n.command ?? ''].filter(Boolean).join('\n\n');
 }
+
+/**
+ * The longest command a permission shows on the phone (T-0548). The card keeps up to 1200 characters, cut past that,
+ * so a longer one may not be whole: it is answered on the computer.
+ */
+export const PHONE_COMMAND_MAX = 1000;
 
 /**
  * A decision's message once it is settled (edited in place, 3A): marked decided with the answer under it, or
@@ -415,9 +421,10 @@ export function decisionNews(d: Pick<Decision, 'id' | 'source' | 'workerId' | 't
   const links = [...new Set((d.refs ?? []).map((r) => r.url).filter((u): u is string => !!u))];
   // Its images on this computer go after the card as photos (T-0492).
   const files = refImages(d.refs);
-  // A saved script to approve (run_script, T-0486) or a permission (T-0548): the phone shows the exact command that
-  // would run; a permission's only beside its buttons (newsMessage).
-  const detail = (d.script || d.source === 'permission') && d.code ? [d.detail, d.code].filter(Boolean).join('\n\n') : d.detail;
+  // A saved script to approve (run_script, T-0486): the phone shows the exact command that would run.
+  const detail = d.script && d.code ? [d.detail, d.code].filter(Boolean).join('\n\n') : d.detail;
+  // A permission's command (T-0548), whole, only beside its buttons (newsMessage); one too long has no buttons.
+  const command = d.source === 'permission' && d.code?.trim() && d.code.length <= PHONE_COMMAND_MAX ? d.code : null;
   return {
     type: 'decision', id: d.id, source: d.source, who: d.workerId, title: d.title, detail,
     options: d.options.map((o) => ({ label: o.label, ...(o.description ? { description: o.description } : {}), ...(o.recommended ? { recommended: true } : {}) })),
@@ -426,5 +433,6 @@ export function decisionNews(d: Pick<Decision, 'id' | 'source' | 'workerId' | 't
     ...(files.length ? { files } : {}),
     ...(d.parts?.length ? { parts: d.parts, step: d.step ?? 0 } : {}),
     ...(d.deadline && !d.deadline.hit ? { deadline: { at: d.deadline.at, option: deadlineOption(d) } } : {}),
+    ...(command ? { command } : {}),
   };
 }

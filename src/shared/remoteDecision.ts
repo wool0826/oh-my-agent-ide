@@ -38,13 +38,14 @@ export function remoteChoices(say: Say, d: Asked): Choice[] {
  * Does the decision's message carry its answers as buttons? Only while answering from the phone is on. A plan only
  * with its own text (the summary level). A question at the title level only when no option has a description to
  * read first (decision 251: never chosen blind), since only the summary level shows them. A permission only at the
- * summary level too, under what it would run (T-0548).
+ * summary level too, under what it would run (T-0548), and only when that is whole (decisionNews' `command`).
  */
-export function offersAnswers(n: { source: Decision['source']; choices?: Choice[]; plan?: string; options?: Partial<DecisionOption>[]; script?: boolean }, p: { buttons: boolean; level: RemoteLevel }): boolean {
+export function offersAnswers(n: { source: Decision['source']; choices?: Choice[]; plan?: string; options?: Partial<DecisionOption>[]; script?: boolean; command?: string }, p: { buttons: boolean; level: RemoteLevel }): boolean {
   if (!p.buttons || !n.choices?.length) return false;
   if (n.source === 'plan') return p.level === 'summary' && !!n.plan;
   // A saved script to run (T-0486): its Run button only under the command it runs, which the summary level shows.
-  if (n.script || n.source === 'permission') return p.level === 'summary';
+  if (n.source === 'permission') return p.level === 'summary' && !!n.command;
+  if (n.script) return p.level === 'summary';
   return p.level === 'summary' || !(n.options ?? []).some((o) => !!o.description?.trim());
 }
 

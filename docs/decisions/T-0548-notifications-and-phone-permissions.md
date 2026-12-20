@@ -6,7 +6,10 @@
      selected and focused. Settings, a sheet over the window, closes first.
    - A decision's notification is kept until the decision is settled, and is then closed. A Windows toast that timed
      out still waits in the Action Center, so its click and buttons must keep working there, and an answered card's
-     toast must not stay to be answered again.
+     toast must not stay to be answered again. An edited decision closes its notification too, so an old button
+     never answers with a replaced option.
+   - The "keep it after a timeout" check stays in `src/main/notify.ts` with no unit test: it is one comparison on
+     Electron's close reason, wired to the notification object, with nothing to share.
    - Rejected: `Notification.handleActivation` for clicks after a restart. On Windows a click on a toast starts the
      app, which opens its window anyway, and the decision may be gone by then.
 
@@ -27,6 +30,8 @@
    - "Allow for this task" stays on the computer: it grants more than the one call shown.
    - A reply in words still never answers a permission (`answersByReply`). The settled message shows only the
      answer, not the command.
+   - The command is shown whole, never cut: a cut command could allow more than the phone shows. Past 1000
+     characters (`PHONE_COMMAND_MAX`) the message has no command and no Allow / Deny, only "Open on PC".
    - What this changes: the command text now goes to Telegram by default (summary level, answers on). The user can
      turn it off with "Answer from the phone" or "Title only" in Settings.
    - Unchanged: run_script cards and `needs_user` cards. A phone press is the user's own answer, as before.

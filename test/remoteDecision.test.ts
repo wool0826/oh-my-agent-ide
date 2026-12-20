@@ -53,10 +53,12 @@ test('remoteDecision: answers go as buttons only while on; at the title level on
   assert.equal(offersAnswers({ ...plan, plan: 'Steps' }, { buttons: true, level: 'title' }), false);
   assert.equal(offersAnswers(plan, { buttons: true, level: 'summary' }), false);
   // A permission only where the phone shows what it would run.
-  const perm = { source: 'permission' as const, choices };
+  const perm = { source: 'permission' as const, choices, command: 'npm test' };
   assert.equal(offersAnswers(perm, { buttons: true, level: 'summary' }), true);
   assert.equal(offersAnswers(perm, { buttons: true, level: 'title' }), false);
   assert.equal(offersAnswers(perm, { buttons: false, level: 'summary' }), false);
+  // No command to show whole (too long): answered on the computer.
+  assert.equal(offersAnswers({ ...perm, command: undefined }, { buttons: true, level: 'summary' }), false);
 });
 
 test('remoteDecision: short options share a row, longer or more stack one a row, and the recommended one is starred', () => {

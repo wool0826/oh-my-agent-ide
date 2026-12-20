@@ -42,7 +42,7 @@ export function notifyDecision(id: string, title: string, body: string, actions:
     if (loud && process.platform === 'darwin') app.dock?.bounce('informational');
   }
   if (!loud || !loadSettings().notifications || !Notification.isSupported()) return;
-  // The buttons show on macOS and on Windows (the toast's action buttons, Electron 39 and later).
+  // The buttons show on macOS and on Windows (the toast's action buttons in Electron 45).
   const n = new Notification({ title, body, silent: true, actions: actions.map((a) => ({ type: 'button' as const, text: a.text })) });
   // A click opens the window at the decision's card (T-0548).
   n.on('click', () => openDecision(id));
@@ -64,11 +64,13 @@ export function settleDecisionNotice(id: string) {
 
 /** Shows the window at a decision's card (its OS notification was clicked). */
 export function openDecision(id: string) {
-  if (!win) return;
-  if (win.isMinimized()) win.restore();
-  win.show();
-  win.focus();
-  win.webContents.send('open-decision', id);
+  // A notification can outlive the window (macOS, closed without the tray).
+  const w = mainWindow();
+  if (!w) return;
+  if (w.isMinimized()) w.restore();
+  w.show();
+  w.focus();
+  w.webContents.send('open-decision', id);
 }
 
 /**
