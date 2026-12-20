@@ -1,0 +1,93 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { joinSections, READ_LINE_CHARS, READ_MAX_ITEMS, READ_MAX_LINES, readAsks, readSection } from '../src/shared/multiRead';
+import { readFilesIn } from '../src/main/agents/readFiles';
+import { workerCodexTools } from '../src/main/agents/workerTools';
+
+const text = Array.from({ length: 1000 }, (_, i) => `line ${i + 1}${i % 100 === 41 ? ' TODO fix' : ''}`).join('\n') + '\n';
+
+test('multiRead: the input is checked, and a limit past the cap is held to it', () => {
+  assert.match((readAsks({}) as { error: string }).error, /needs reads/);
+  assert.match((readAsks({ reads: Array(READ_MAX_ITEMS + 1).fill({ path: 'a' }) }) as { error: string }).error, /at most 12/);
+  assert.match((readAsks({ reads: [{ path: ' ' }] }) as { error: string }).error, /reads\[0\] needs a path/);
+  assert.match((readAsks({ reads: [{ path: 'a', offset: 0 }] }) as { error: string }).error, /offset/);
+  assert.match((readAsks({ reads: [{ path: 'a', pattern: '(' }] }) as { error: string }).error, /not a valid regular expression/);
+  assert.deepEqual(readAsks({ reads: [{ path: ' a.ts ', limit: 5000 }, { path: 'b', pattern: 'x', context: 99, ignore_case: true }] }), {
+    asks: [{ path: 'a.ts', limit: READ_MAX_LINES }, { path: 'b', pattern: 'x', context: 10, ignoreCase: true }],
+  });
+});
+
+test('multiRead: a range comes numbered, and a read with no limit stops at the cap and says where to go on', () => {
+  assert.equal(readSection('a.ts', text, { path: 'a.ts', offset: 10, limit: 2 }), '==> a.ts (lines 10-11 of 1000)\n10\tline 10\n11\tline 11');
+  const all = readSection('a.ts', text, { path: 'a.ts' }).split('\n');
+  assert.equal(all[0], `==> a.ts (lines 1-${READ_MAX_LINES} of 1000)`);
+  assert.equal(all.length, READ_MAX_LINES + 2);
+  assert.equal(all.at(-1), `… ${1000 - READ_MAX_LINES} more lines; read on with offset ${READ_MAX_LINES + 1}`);
+  assert.equal(readSection('a.ts', text, { path: 'a.ts', offset: 2000 }), '==> a.ts: has 1000 lines, none from 2000');
+  assert.equal(readSection('e.ts', '', { path: 'e.ts' }), '==> e.ts: empty file');
+  // CRLF files read the same; a very long line is cut.
+  const long = readSection('m.js', `a\r\n${'x'.repeat(READ_LINE_CHARS + 50)}\r\n`, { path: 'm.js' });
+  assert.equal(long, `==> m.js (lines 1-2 of 2)\n1\ta\n2\t${'x'.repeat(READ_LINE_CHARS)} … (${READ_LINE_CHARS + 50} chars)`);
+});
+
+test('multiRead: a pattern shows the matching lines with their context, joined where they meet', () => {
+  assert.equal(readSection('a.ts', text, { path: 'a.ts', pattern: 'todo', ignoreCase: true, context: 1, offset: 1, limit: 250 }), [
+    '==> a.ts: 3 matches for /todo/ in lines 1-250 (1000 lines)',
+    '41\tline 41', '42\tline 42 TODO fix', '43\tline 43', '--', '141\tline 141', '142\tline 142 TODO fix', '143\tline 143', '--', '241\tline 241', '242\tline 242 TODO fix', '243\tline 243',
+  ].join('\n'));
+  assert.equal(readSection('a.ts', 'a\nb x\nc x\nd', { path: 'a.ts', pattern: 'x', context: 1 }), '==> a.ts: 2 matches for /x/ (4 lines)\n1\ta\n2\tb x\n3\tc x\n4\td');
+  assert.equal(readSection('a.ts', text, { path: 'a.ts', pattern: 'nothing' }), '==> a.ts: no match for /nothing/ (1000 lines)');
+  // Too many matches: the shown lines stay within the cap, and the rest is named.
+  const many = readSection('a.ts', text, { path: 'a.ts', pattern: 'line', context: 0 }).split('\n');
+  assert.equal(many.length, READ_MAX_LINES + 2);
+  assert.equal(many.at(-1), `… ${1000 - READ_MAX_LINES} more matches after line ${READ_MAX_LINES}; read on with offset ${READ_MAX_LINES + 1}`);
+});
+
+test('multiRead: the answer stays within its budget; a cut item says where to read on, later ones are named', () => {
+  const s = (name: string, n: number) => ({ name, text: [`==> ${name}`, ...Array.from({ length: n }, (_, i) => `${i + 1}\t${'y'.repeat(20)}`)].join('\n') });
+  assert.equal(joinSections([s('a', 1), s('b', 1)], 1000), `==> a\n1\t${'y'.repeat(20)}\n\n==> b\n1\t${'y'.repeat(20)}`);
+  const cut = joinSections([s('a', 2), s('b', 100), s('c', 1)], 200);
+  const parts = cut.split('\n\n');
+  assert.equal(parts.length, 3);
+  assert.match(parts[1], /^==> b\n1\t/);
+  assert.match(parts[1], /\n… cut at 200 characters; read on with offset 7$/);
+  assert.equal(parts[2], '==> c: left out (the answer reached 200 characters); read it in another call');
+  assert.ok(parts[0].length + parts[1].length < 260);
+});
+
+test('multiRead: read_files reads inside the Worker\'s folders only, each item answering for itself', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-read-'));
+  const work = path.join(root, 'work');
+  const out = path.join(root, 'out');
+  fs.mkdirSync(path.join(work, 'src'), { recursive: true });
+  fs.mkdirSync(out);
+  fs.writeFileSync(path.join(work, 'src', 'a.ts'), 'one\ntwo\nthree\n');
+  fs.writeFileSync(path.join(out, 'r.md'), '# Report\n');
+  fs.writeFileSync(path.join(root, 'secret.txt'), 'no');
+  fs.writeFileSync(path.join(work, 'b.bin'), Buffer.from([1, 0, 2]));
+  const read = readFilesIn([work, out]);
+  const answer = await read({ reads: [
+    { path: 'src/a.ts', offset: 2, limit: 1 },
+    { path: path.join(out, 'r.md') },
+    { path: '../secret.txt' },
+    { path: 'missing.ts' },
+    { path: 'src' },
+    { path: 'b.bin' },
+  ] });
+  assert.equal(answer, [
+    '==> src/a.ts (lines 2-2 of 3)\n2\ttwo',
+    `==> ${path.join(out, 'r.md')} (lines 1-1 of 1)\n1\t# Report`,
+    '==> ../secret.txt: outside your working folder and output folder; use Read for it',
+    '==> missing.ts: no such file',
+    '==> src: a folder, not a file',
+    '==> b.bin: a binary file',
+  ].join('\n\n'));
+  assert.match(await read({ reads: [] }), /needs reads/);
+  // A Codex Worker has the same tool.
+  const tools = workerCodexTools(null, () => '', () => 'ok', () => null, undefined, null, undefined, read);
+  assert.equal(await tools.find((t) => t.name === 'read_files')!.run({ reads: [{ path: 'src/a.ts', pattern: 'thr', context: 1 }] } as never), '==> src/a.ts: 1 match for /thr/ (3 lines)\n2\ttwo\n3\tthree');
+  fs.rmSync(root, { recursive: true, force: true });
+});

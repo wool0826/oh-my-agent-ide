@@ -10,6 +10,8 @@ import { HISTORY_MAX, type OwnTask } from '../../shared/historySearch';
 import { HISTORY_TOOL, searchHistory } from '../history';
 import { type Worker } from '../../shared/types';
 import { TellKind } from './workerText';
+import { noRead, type ReadFn } from './readFiles';
+import { READ_FILES_TOOL, READ_ITEM_DESC, READ_MAX_CONTEXT, READ_MAX_ITEMS, READ_MAX_LINES } from '../../shared/multiRead';
 
 /** A change to the task's planned steps: declare or revise them, or mark one done. Returns the tool's reply. */
 export type StepsOp = { kind: 'set'; steps: unknown } | { kind: 'done'; step: unknown };
@@ -38,6 +40,25 @@ const BOT_NAME = 'An existing bot\'s name: compare with its last run (bot_dry_ru
 export type MergeFn = () => Promise<string>;
 const noMerge: MergeFn = async () => 'Not available.';
 const REQUEST_MERGE = "Ask the app to merge your finished work, when your task message says to merge. First commit, push and open the PR (in a local-only repository: commit on your branch), and run the tests and build. Your PR (or local branch) joins the app's merge queue, which merges one at a time after this turn: it takes the default branch in, runs the repository's tests and build, and squash-merges. A conflict or a failing test comes back to you as a message. Use it instead of gh pr merge, git merge or pushing to the default branch.";
+const READ_ITEM_JSON = {
+  type: 'object', additionalProperties: false, required: ['path'],
+  properties: {
+    path: { type: 'string', description: READ_ITEM_DESC.path },
+    offset: { type: 'integer', minimum: 1, description: READ_ITEM_DESC.offset },
+    limit: { type: 'integer', minimum: 1, maximum: READ_MAX_LINES, description: READ_ITEM_DESC.limit },
+    pattern: { type: 'string', description: READ_ITEM_DESC.pattern },
+    context: { type: 'integer', minimum: 0, maximum: READ_MAX_CONTEXT, description: READ_ITEM_DESC.context },
+    ignore_case: { type: 'boolean', description: READ_ITEM_DESC.ignore_case },
+  },
+};
+const READ_ITEM = z.object({
+  path: z.string().describe(READ_ITEM_DESC.path),
+  offset: z.number().int().min(1).optional().describe(READ_ITEM_DESC.offset),
+  limit: z.number().int().min(1).max(READ_MAX_LINES).optional().describe(READ_ITEM_DESC.limit),
+  pattern: z.string().optional().describe(READ_ITEM_DESC.pattern),
+  context: z.number().int().min(0).max(READ_MAX_CONTEXT).optional().describe(READ_ITEM_DESC.context),
+  ignore_case: z.boolean().optional().describe(READ_ITEM_DESC.ignore_case),
+});
 const STEP_DONE = 'Mark a step of your current task done (its 1-based number from set_steps) as soon as you finish it. The Dispatcher is told without being interrupted.';
 
 /** Claude Code memory of the repository's main checkout; Workers without a repository share the IDE home's. */
@@ -52,7 +73,7 @@ export function workerMemoryDir(w: Worker) {
  * None changes files, so all work in plan mode too.
  */
 
-export function workerTools(memDir: string | null, tell: (kind: TellKind, text: string) => string, steps: StepsFn, current: CurrentFn = () => null, suggest: SuggestFn = noSuggest, bot: BotTools | null = null, merge: MergeFn = noMerge) {
+export function workerTools(memDir: string | null, tell: (kind: TellKind, text: string) => string, steps: StepsFn, current: CurrentFn = () => null, suggest: SuggestFn = noSuggest, bot: BotTools | null = null, merge: MergeFn = noMerge, read: ReadFn = noRead) {
   return createSdkMcpServer({
     name: 'oma',
     version: '0.6.2',
@@ -83,6 +104,8 @@ export function workerTools(memDir: string | null, tell: (kind: TellKind, text: 
         async (a) => ({ content: [{ type: 'text' as const, text: suggest(a.text, a.reason) }] }), { annotations: { readOnlyHint: true } }),
       tool('search_history', HISTORY_TOOL, { query: z.string(), limit: z.number().int().min(1).max(HISTORY_MAX).optional() },
         async (a) => ({ content: [{ type: 'text' as const, text: await searchHistory(a.query, a.limit, current()) }] }), { annotations: { readOnlyHint: true } }),
+      tool('read_files', READ_FILES_TOOL, { reads: z.array(READ_ITEM).min(1).max(READ_MAX_ITEMS) },
+        async (a) => ({ content: [{ type: 'text' as const, text: await read(a) }] }), { annotations: { readOnlyHint: true } }),
       ...(bot ? [
         tool('bot_dry_run', BOT_DRY_RUN, { dir: z.string().describe(BOT_DIR), bot: z.string().optional().describe(BOT_NAME) },
           async (a) => ({ content: [{ type: 'text' as const, text: await bot.dryRun(a) }] })),
@@ -107,7 +130,7 @@ export function recallText(memDir: string | null, query: string) {
 }
 
 /** The same tools for a Worker that runs on Codex. */
-export function workerCodexTools(memDir: string | null, tell: (kind: TellKind, text: string) => string, steps: StepsFn, current: CurrentFn = () => null, suggest: SuggestFn = noSuggest, bot: BotTools | null = null, merge: MergeFn = noMerge): CodexTool[] {
+export function workerCodexTools(memDir: string | null, tell: (kind: TellKind, text: string) => string, steps: StepsFn, current: CurrentFn = () => null, suggest: SuggestFn = noSuggest, bot: BotTools | null = null, merge: MergeFn = noMerge, read: ReadFn = noRead): CodexTool[] {
   return [
     {
       name: 'tell_dispatcher',
@@ -166,6 +189,15 @@ export function workerCodexTools(memDir: string | null, tell: (kind: TellKind, t
         properties: { query: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: HISTORY_MAX } },
       },
       run: (a) => searchHistory(String(a?.query ?? ''), a?.limit, current()),
+    },
+    {
+      name: 'read_files',
+      description: READ_FILES_TOOL,
+      inputSchema: {
+        type: 'object', additionalProperties: false, required: ['reads'],
+        properties: { reads: { type: 'array', minItems: 1, maxItems: READ_MAX_ITEMS, items: READ_ITEM_JSON } },
+      },
+      run: (a) => read(a),
     },
     ...(bot ? [
       {

@@ -2177,6 +2177,14 @@ test('progress steps are required: the Worker prompt and every task message ask 
   assert.match(msg, /Progress: declare your expected steps with set_steps within your first few actions, even for a small task/);
 });
 
+test('worker prompt: reads are batched, several files or ranges in one read_files call (T-0529)', async () => {
+  const { workerPrompt } = await import('../src/main/agents/workerPrompt');
+  const w = addWorker({});
+  for (const p of [workerPrompt(w), workerPrompt(w, true)]) assert.match(p, /one read_files call with all of them, not one read per call/);
+  assert.match(workerPrompt(w), /Do not read files with shell commands \(cat, sed, head, Get-Content\)/);
+  assert.match(workerPrompt(w), /several Grep, Glob or Read calls go in one message/);
+});
+
 test('worker prompt: holds the preferences and its repository note, and no other repository (T-0197)', async () => {
   const { workerPrompt } = await import('../src/main/agents/workerPrompt');
   const mem = paths().memory;
