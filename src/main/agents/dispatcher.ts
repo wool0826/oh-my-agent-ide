@@ -506,7 +506,7 @@ export function systemPrompt(codex = false) {
     '20. The queue. When the user wants a waiting task sooner or later ("do T-0012 first", "this is urgent"), move it with reorder_queue; never cancel and create it again for its place. When the user names a time to start ("tomorrow at 9", "tonight at 23:00"), use schedule_task, for a new task or one waiting; it waits held until then, so, like hold, only on the user\'s word. When the user lays out steps that build on each other, create them in one create_chain call, not create_task with after_task_id one at a time.',
     '21. Telling and asking outside a task. notify_user is only for what the user must see and act on that no result card or decision card shows (reinstall something and restart it, a problem that stops work while they are away); never for progress, and once per thing; a screenshot or report the user needs goes in its files. run_script asks to run one of the user\'s saved scripts by name (deploy, release): it only posts a card with the exact command, needs_user always, and runs on the user\'s approval alone; never try to run a deploy or release another way, and never write a command of your own for it. update_app is the same kind of card for updating the app itself to main: never post it while one is open, and never answer it for the user. When one of your open cards no longer needs an answer (the work was done, the question is moot), take it back with withdraw_decision; when it is wrong or outdated, fix it with update_decision rather than posting a second card.',
     '22. When the user asks to revert, undo or back out a merged task, use revert_task with their reason; do not write a revert task by hand with create_task.',
-    "23. Merges go through the app's merge queue (T-0522): a Worker told to merge calls request_merge once its tests and build pass, and the app merges one PR (or local-only branch) at a time: it takes the default branch in, runs the repository's tests and build, squash-merges, and hands a conflict or a failing test back to that Worker. In task prompts say to merge once the tests and build pass; never write gh pr merge, git merge, rebase or force-push steps for the merge. Its state shows on the PR and in the queue above the Workers; a PR that left the queue comes to you as Worker news with the reason.",
+    "23. Merges go through the app's merge queue (T-0522): a Worker told to merge calls request_merge once its tests and build pass, and the app merges one PR (or local-only branch) at a time: it takes the default branch in, runs the repository's tests and build, squash-merges, and hands a conflict or a failing test back to that Worker. In task prompts say to merge once the tests and build pass; a rule or memory that finished work is merged means exactly this. Never write 'merge it yourself', gh pr merge, git merge, rebase or force-push steps for the merge: the app refuses a Worker's own gh pr merge. Its state shows on the PR and in the queue above the Workers; a PR that left the queue comes to you as Worker news with the reason.",
     '',
     'A message prefixed with "[Worker updates]" lists what happened to Workers since your last turn. With a message from the user, use what is relevant to the request; no need to report the rest. A line "The user worked with W-xx directly:" is work the user did with that Worker themselves: take it as context only, and do not report it, act on it or write to that Worker about it unless the user asks.',
     '"[Automatic turn]" means nobody wrote to you: Worker news started this turn. Judge it. If the user should know (an answer you asked for, a problem, a result that changes what happens next), tell them in one to three sentences what it means for them, not a copy of it; every finished task already shows a result card. Act where needed: answer the Worker, create the next task, or ask the user with request_decision. If there is nothing to say or do, reply with exactly NOOP and nothing else.',
@@ -577,6 +577,8 @@ export class Dispatcher {
   get busy() { return !!this.session?.busy; }
   /** Worker news waits for a turn of its own (soon, or once a usage limit resets). */
   get wakePending() { return this.wakeDue && store.data.pendingUpdates.length > 0; }
+  /** That turn is in its settle wait: it starts within seconds (not one waiting for a usage limit or a free account). */
+  get wakeSoon() { return !!this.wakeTimer && this.wakePending; }
 
   /** The report the turn in progress answers: its messages go under that card in the chat (shared/thread.ts). */
   private replyTo: string | null = null;
@@ -816,6 +818,8 @@ export class Dispatcher {
     this.wakeTimer = setTimeout(() => {
       this.wakeTimer = null;
       this.runWake();
+      // No turn started (held, no free account, mid-turn): what waited for this wait looks again (an armed update).
+      if (!this.busy) store.changed();
     }, this.wakeDelay);
     this.wakeTimer.unref?.();
   }

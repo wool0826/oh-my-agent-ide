@@ -53,7 +53,7 @@ export interface ApplyBlockers {
   workers: number;
   /** Tasks queued to start, including those waiting for a usage limit. */
   queued: number;
-  /** The Dispatcher is in the middle of a turn. */
+  /** The Dispatcher is in the middle of a turn, or about to start one for Worker news (its short settle wait). */
   dispatcher: boolean;
 }
 
@@ -83,11 +83,15 @@ export const releaseUrl = (version: string) => `https://github.com/${RELEASE_REP
 
 const BUSY_WORKER = new Set(['starting', 'running', 'waiting']);
 
-export function applyBlockers(s: { workers: { status: string }[]; tasks: { status: string }[]; dispatcherBusy: boolean }): ApplyBlockers {
+/**
+ * `dispatcherDue`: the Dispatcher waits the few seconds before its turn for Worker news (T-0538), so a restart then
+ * would come before it handles the last result. News held by a usage limit does not count: it stays for later.
+ */
+export function applyBlockers(s: { workers: { status: string }[]; tasks: { status: string }[]; dispatcherBusy: boolean; dispatcherDue?: boolean }): ApplyBlockers {
   return {
     workers: s.workers.filter((w) => BUSY_WORKER.has(w.status)).length,
     queued: s.tasks.filter((t) => t.status === 'queued').length,
-    dispatcher: s.dispatcherBusy,
+    dispatcher: s.dispatcherBusy || s.dispatcherDue === true,
   };
 }
 

@@ -24,7 +24,7 @@ import { PREVIEW_ENV } from '../shared/tryBranch';
 import type { AppState } from '../shared/types';
 
 /** What a restart into a downloaded update would wait for. */
-export const updateBlockers = () => applyBlockers({ workers: store.data.workers, tasks: store.data.tasks, dispatcherBusy: dispatcher.busy });
+export const updateBlockers = () => applyBlockers({ workers: store.data.workers, tasks: store.data.tasks, dispatcherBusy: dispatcher.busy, dispatcherDue: dispatcher.wakeSoon });
 
 /** The state the window shows. */
 export function snapshot(): AppState {

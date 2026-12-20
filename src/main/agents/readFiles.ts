@@ -1,7 +1,8 @@
 // read_files (T-0529, shared/multiRead.ts): reads the files a Worker asks for, inside its own folders only.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { joinSections, readAsks, readSection, type ReadAsk } from '../../shared/multiRead';
+import { joinSections, PATTERN_TIMEOUT_MS, patternTimedOut, readAsks, readSection, searchLines, type ReadAsk } from '../../shared/multiRead';
+import { searchApart } from './patternSearch';
 
 /** read_files' answer for the tool's input. */
 export type ReadFn = (input: unknown) => Promise<string>;
@@ -19,9 +20,10 @@ const real = (p: string) => fs.realpath(p).catch(() => path.resolve(p));
 /**
  * read_files for a Worker whose working folder is roots[0]: a relative path is read from there, and only files inside
  * the roots are read. The app answers this tool without a permission prompt, so it reads no further than the Worker
- * writes; anything else goes through Read and its prompt.
+ * writes; anything else goes through Read and its prompt. A pattern is searched off the main thread and stopped after
+ * `patternMs`.
  */
-export function readFilesIn(roots: string[]): ReadFn {
+export function readFilesIn(roots: string[], patternMs = PATTERN_TIMEOUT_MS): ReadFn {
   const realRoots = Promise.all(roots.map(real));
   const outside = (a: ReadAsk) => `==> ${a.path}: outside your working folder and output folder; use Read for it`;
   const one = async (a: ReadAsk) => {
@@ -39,7 +41,11 @@ export function readFilesIn(roots: string[]): ReadFn {
         if (st.size > MAX_BYTES) return `==> ${a.path}: ${(st.size / 1024 / 1024).toFixed(1)} MB, too large; search it instead`;
         const buf = await h.readFile();
         if (buf.subarray(0, 8000).includes(0)) return `==> ${a.path}: a binary file`;
-        return readSection(a.path, buf.toString('utf8'), a);
+        const text = buf.toString('utf8');
+        const lines = searchLines(text, a);
+        if (!lines) return readSection(a.path, text, a);
+        const hits = await searchApart(lines, a.pattern!, !!a.ignoreCase, patternMs);
+        return hits ? readSection(a.path, text, a, hits) : patternTimedOut(a.path, a, patternMs);
       } finally { await h.close(); }
     } catch (e) {
       const code = (e as NodeJS.ErrnoException).code;
