@@ -12,7 +12,7 @@ type ThemeSettings = Pick<SettingsView, 'theme' | 'themeLight' | 'themeDark'>;
 /** The list item that opens the import instead of picking a theme. */
 const IMPORT = '__import';
 
-const systemDark = matchMedia('(prefers-color-scheme: dark)');
+export const systemDark = matchMedia('(prefers-color-scheme: dark)');
 /** The theme a list shows while the pointer or the focus is on it; null when none is. */
 let preview: string | null = null;
 const resolved = new Map<string, Resolved>();

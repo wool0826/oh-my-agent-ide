@@ -82,7 +82,7 @@ function fakeAnswer(topics: Topic[]) {
     topics: topics.map((t) => ({
       key: t.key,
       text: `Summary of ${t.name}: ${[...t.tasks].reverse().map((x) => x.id).join(', ')}.`,
-      tasks: t.tasks.map((x) => ({ id: x.id, area: x.area || t.name, what: `What ${x.id}` })),
+      tasks: t.tasks.map((x) => ({ id: x.id, area: x.area || t.name, what: `Update ${(x.area || t.name).toLowerCase()}` })),
     })),
   };
 }

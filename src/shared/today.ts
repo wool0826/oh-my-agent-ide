@@ -394,8 +394,15 @@ export const cleanWhat = (v: unknown) => phrase(v, WHAT_MAX);
 
 /** A task's area tag: the Dispatcher's, else the one the summary pass wrote; null when it has none. */
 export const areaOf = (x: Task) => cleanArea(x.area) ?? x.change?.area ?? null;
-/** What a task changes: the phrase the pass wrote, else its title. */
-export const whatOf = (x: Task) => x.change?.what || x.title;
+/** A phrase that names a task by its id is the pass's working label, not words for a row. */
+const NAMES_TASK = /\bT-\d{4,}\b/;
+/** What a task changes: the phrase the pass wrote, else (none, or one naming a task id) its title. */
+export const whatOf = (x: Task) => (x.change?.what && !NAMES_TASK.test(x.change.what) ? x.change.what : x.title);
+/** A row's area tag, unless it only repeats the card's name. */
+export const areaTag = (x: Task, card: string) => {
+  const a = areaOf(x);
+  return a && a.toLowerCase() !== card.trim().toLowerCase() ? a : null;
+};
 
 /** The changes in a model answer for the tasks of the topics asked, each with the result it was written from. */
 export function changesOf(asked: readonly Topic[], answer: unknown): Map<string, TaskChange> {
@@ -476,23 +483,35 @@ export const rowsOf = (t: Topic) => [...t.tasks, ...t.waiting];
 /** The repositories of a day's rows, in the order they first show. */
 export const dayRepos = (d: Digest) => [...new Set(d.topics.flatMap((t) => rowsOf(t).map((x) => x.repo).filter((r): r is string => !!r)))];
 
-/** A card: a topic, or an area of one repository (`area` null: tasks with no area yet). */
-export interface Group { key: string; name: string; topic: Topic | null; area: string | null; repo: string | null; rows: Task[] }
+/**
+ * A card: a topic, or an area of one repository (`area` null: tasks with no area yet). `running`: one of its tasks is
+ * in progress; that task is a row of the Running list only, not of the card.
+ */
+export interface Group { key: string; name: string; topic: Topic | null; area: string | null; repo: string | null; rows: Task[]; running: boolean }
 
-/** The cards: by topic (each topic's rows) or by area (each repository's area, in topic order), only `repo`'s rows when given. */
+/**
+ * The cards: by topic (each topic's rows) or by area (each repository's area, in topic order), only `repo`'s rows when
+ * given. A task in progress is left out (the Running list shows it), and a card left with no rows is not drawn.
+ */
 export function dayGroups(d: Digest, by: 'topic' | 'area', repo: string | null): Group[] {
   const keep = (x: Task) => !repo || x.repo === repo;
+  const live = (x: Task) => RUNNING.has(x.status);
   if (by === 'topic') {
-    return d.topics.map((t) => ({ key: t.key, name: t.name, topic: t, area: null, repo: null, rows: rowsOf(t).filter(keep) })).filter((g) => g.rows.length);
+    return d.topics.map((t) => {
+      const all = rowsOf(t).filter(keep);
+      return { key: t.key, name: t.name, topic: t, area: null, repo: null, rows: all.filter((x) => !live(x)), running: all.some(live) };
+    }).filter((g) => g.rows.length);
   }
   const groups = new Map<string, Group>();
   for (const x of d.topics.flatMap(rowsOf).filter(keep)) {
     const area = areaOf(x);
     const key = `a:${x.repo ?? ''}|${area?.toLowerCase() ?? ''}`;
     let g = groups.get(key);
-    if (!g) groups.set(key, g = { key, name: area ?? '', topic: null, area, repo: x.repo, rows: [] });
-    g.rows.push(x);
+    if (!g) groups.set(key, g = { key, name: area ?? '', topic: null, area, repo: x.repo, rows: [], running: false });
+    if (live(x)) g.running = true;
+    else g.rows.push(x);
   }
+  for (const [k, g] of groups) if (!g.rows.length) groups.delete(k);
   // Tasks with no area yet come last.
   return [...groups.values()].sort((a, b) => Number(!a.area) - Number(!b.area));
 }

@@ -4,8 +4,12 @@ import { matchItems, stepIndex, type PaletteItem } from '../../shared/palette';
 import { SEARCH_MIN, type TextHit } from '../../shared/textSearch';
 import { PAGE } from '../../shared/paging';
 import { type View } from '../../shared/history';
+import { readyToQueue } from '../../shared/mergeQueue';
+import { canStop } from '../../shared/canStop';
+import { otherLook } from '../../shared/themes';
+import { customs, systemDark } from './themes';
 import { VIEW_ICON } from '../../shared/iconRoles';
-import { act, goWaiting, openWorker } from '../app';
+import { act, goWaiting, openWorker, switchAway } from '../app';
 import { toggleBesideKey } from './split';
 import { chatAll, renderChat, renderChatInspector } from './chat';
 import { closePop } from './controls';
@@ -51,12 +55,16 @@ export function paletteItems(): Cmd[] {
     out.push({ id: 'export:save', group: g, title: t('export.save'), hint: open.id, icon: sym('s-doc'), run: () => void saveExport(open.id) });
     out.push({ id: 'export:publish', group: g, title: t('export.publish'), hint: open.id, keys: isMac ? '⇧⌘E' : 'Ctrl+Shift+E', icon: sym('s-external'), run: () => void openPublish(open.id) });
   }
+  // Stop: the Dispatcher at work, and the open Worker when its Stop button would show.
+  if (s.dispatcher.busy) out.push({ id: 'stop:disp', group: t('cmdk.cmds'), title: t('chat.stop'), icon: sym('s-stop'), run: () => void call('chat:stop') });
+  if (open && canStop(open, workerTask(open))) out.push({ id: `stop:${open.id}`, group: t('cmdk.cmds'), title: t('wk.stopWho', { id: open.id }), icon: sym('s-stop'), run: () => { const b = document.createElement('i'); b.dataset.action = 'worker-stop'; b.dataset.id = open.id; void act(b, new Event('click')); } });
   // Run again (4B): the open Worker's task, else the newest result in the inbox, once it has ended.
   const again = rerunnable(open ? workerTask(open)?.id : s.results.at(-1)?.ref);
   if (again) out.push({ id: `rerun:${again.id}`, group: t('cmdk.cmds'), title: t('res.rerunCmd'), hint: again.id, icon: sym('s-refresh'), run: () => void rerun(again.id, 'again') });
   // A second Worker beside the open one, or the second pane closed (item 15A): what Ctrl/Cmd+\ does there.
   if (open && s.workers.length > 1) out.push({ id: 'beside', group: 'Worker', title: t(ui.pair ? 'pane.close' : 'pane.beside'), keys: `${mod}\\`, icon: sym('s-side-r'), run: () => toggleBesideKey() });
   const views: [View, string, string][] = [['chat', t('nav.chat'), VIEW_ICON.chat], ['worker', 'Worker', VIEW_ICON.worker], ['bots', t('nav.bots'), VIEW_ICON.bots], ['repo', t('nav.repo'), VIEW_ICON.repo], ['memory', t('nav.memory'), VIEW_ICON.memory], ['board', t('nav.board'), VIEW_ICON.board], ['monitor', t('nav.monitor'), VIEW_ICON.monitor]];
+  views.push(['today', t('today.title'), VIEW_ICON.today]);
   views.forEach(([v, title, icon], i) => out.push({ id: `view:${v}`, group: t('cmdk.go'), title, keys: `${mod}${i + 1}`, icon: sym(icon), run: () => go({ view: v }) }));
   for (const v of INS_TABS) {
     out.push({ id: `tab:${v}`, group: t('cmdk.go'), title: t(RAIL_LABEL[v]), hint: t('nav.chat'), icon: sym(RAIL_ICON[v]),
@@ -78,6 +86,13 @@ export function paletteItems(): Cmd[] {
   }
   for (const r of s.repos) out.push({ id: `repo:${r.name}`, group: t('nav.repo'), title: r.name, hint: r.description || undefined, icon: sym(VIEW_ICON.repo), run: () => go({ view: 'repo', repoSel: r.name }) });
   PANES.forEach((p, i) => out.push({ id: `set:${p.id}`, group: t('set.title'), title: t(p.key), hint: t('set.title'), keys: i ? undefined : `${mod},`, icon: sym(p.glyph), run: () => openSettings(p.id) }));
+  // Merge N, as the sidebar's button: picking it arms that button's two-step ask, and the focus goes to it to confirm.
+  if (readyToQueue(s.tasks, s.mergeQueue).length > 1 && document.querySelector('[data-action="pr-merge-all"]')) {
+    out.push({ id: 'merge-all', group: t('side.prs'), title: t('pr.mergeAll', { n: readyToQueue(s.tasks, s.mergeQueue).length }), icon: sym('s-merge'), run: () => {
+      const b = document.createElement('i'); b.dataset.action = 'pr-merge-all';
+      void act(b, new Event('click')).then(() => requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-action="pr-merge-all"]')?.focus()));
+    } });
+  }
   // A merge on GitHub shows within seconds anyway; this is for when it should show now.
   if (s.tasks.some((x) => x.prUrl && x.prState !== 'MERGED' && x.prState !== 'CLOSED'))
     out.push({ id: 'pr-refresh', group: t('side.prs'), title: t('pr.refresh'), icon: sym('s-pr'), run: () => void call('pr:refresh').then((ok) => { if (ok) toast(t('pr.refreshed')); }) });
@@ -85,6 +100,9 @@ export function paletteItems(): Cmd[] {
   out.push({ id: 'sq', group: t('cmdk.window'), title: t('sq.title'), keys: `${mod}J`, icon: sym('s-side-q'), run: () => { go({ view: 'chat' }); openSide(); } });
   out.push({ id: 'side', group: t('cmdk.window'), title: t('cmdk.side'), keys: `${mod}B`, icon: sym('s-side-l'), run: () => togglePanel('side') });
   out.push({ id: 'ins', group: t('cmdk.window'), title: t('cmdk.ins'), keys: isMac ? '⌥⌘B' : 'Ctrl+Alt+B', icon: sym('s-side-r'), run: () => togglePanel('ins') });
+  out.push({ id: 'away', group: t('cmdk.window'), title: t(s.away?.on ? 'cmdk.awayOff' : 'cmdk.awayOn'), keys: isMac ? '⇧⌘A' : 'Ctrl+Shift+A', icon: sym('s-coffee'), run: () => void switchAway(!s.away?.on) });
+  const theme = otherLook(s.settings, systemDark.matches, customs());
+  out.push({ id: 'theme', group: t('cmdk.window'), title: t('cmdk.theme', { look: t(`theme.${theme.look}`) }), icon: sym(theme.look === 'dark' ? 's-moon' : 's-sun'), run: () => void call('settings:save', { theme: theme.theme }) });
   out.push({ id: 'keys', group: t('cmdk.window'), title: t('keys.title'), keys: `${mod}/`, icon: sym('s-key'), run: () => openShortcuts() });
   return out;
 }

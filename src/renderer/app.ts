@@ -22,7 +22,7 @@ import { PAGE, pagesFor, slideOlder } from '../shared/paging';
 import { FONT_SIZE_DEFAULT } from '../shared/font';
 import { DISPATCHER_DRAFT, Drafts, parseDraft } from '../shared/drafts';
 import { readReply } from '../shared/reply';
-import { restoreScreen, type Screen, type View, type WorkerFilter } from '../shared/history';
+import { VIEWS, restoreScreen, type Screen, type View, type WorkerFilter } from '../shared/history';
 import { menuPlace, POP_GAP } from '../shared/menu';
 import { chatAll, addFiles, addMemo, pasteFiles, askMemoDel, Box, checkAway, markSeen, olderChat, removeMemo, bindBranches, renderChat, renderChatInspector, renderChatTray, rootEl, renderChips, renderDispatcherStatus, tickDispatcher, saveSug, setAway, spendHtml, updateSendButton, visibleAutos, markDecision, decisionCard, tickDecisions, forgetChatTray } from './ui/chat';
 import { closeShortcuts, openShortcuts, shortcutsOpen } from './ui/shortcuts';
@@ -444,7 +444,7 @@ async function clearOne(kind: 'result' | 'auto', id: string) {
  * drawer opens when the window is narrow) or in the asking Worker's own panel. With nothing waiting, a toast says so.
  */
 /** Away mode on or off by the user (T-0316). Turned off, the digest of what happened leads the inbox, which is shown. */
-async function switchAway(on: boolean, behind = false) {
+export async function switchAway(on: boolean, behind = false) {
   await setAwayOn(on);
   if (on) return;
   ui.insTab = 'inbox';
@@ -2082,8 +2082,9 @@ export function init() {
     }
     // F6 and Shift+F6: the other pane.
     if (e.key === 'F6' && !mod && !e.altKey && !covered && paneKey()) { e.preventDefault(); return; }
-    if (mod && /^[1-7]$/.test(e.key) && covered) e.preventDefault();
-    else if (mod && /^[1-7]$/.test(e.key)) { e.preventDefault(); go({ view: (['chat', 'worker', 'bots', 'repo', 'memory', 'board', 'monitor'] as const)[Number(e.key) - 1] }); }
+    // Ctrl/Cmd+1…8: the views in VIEWS order, Today last (Ctrl/Cmd+0 is the zoom's reset).
+    if (mod && /^[1-8]$/.test(e.key) && covered) e.preventDefault();
+    else if (mod && /^[1-8]$/.test(e.key)) { e.preventDefault(); go({ view: VIEWS[Number(e.key) - 1] }); }
     const dir = navKey(e);
     if (dir) { e.preventDefault(); navStep(dir, 'key'); }
   });

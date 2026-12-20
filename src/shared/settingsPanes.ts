@@ -45,3 +45,9 @@ export function navGroups(): { id: PaneGroup; key: Key | null; panes: readonly (
 export function groupsShown(hits: readonly Pane[]): PaneGroup[] {
   return PANE_GROUPS.map((g) => g.id).filter((g) => PANES.some((p) => p.group === g && hits.includes(p.id)));
 }
+
+/** The settings search: every word of the query shows in the text, in any order and case. An empty query matches all. */
+export function searchHit(q: string, text: string): boolean {
+  const t = text.toLowerCase();
+  return q.trim().toLowerCase().split(/\s+/).filter(Boolean).every((w) => t.includes(w));
+}

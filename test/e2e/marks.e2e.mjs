@@ -105,6 +105,11 @@ flow("bookmarks: a bubble carries its badge on a top corner, hidden until hovere
   await app.until(`${shown(AI, true)} && getComputedStyle(${DISP}.querySelector('.rbtn')).opacity === '1'`, 'the badge and Reply on hover');
   await app.hover('#views');
   await app.until(shown(AI, false), 'the badge gone with the pointer');
+  // The focus inside the message shows both too (T-0549), and leaving takes them away again.
+  await app.evaluate(`${DISP}.querySelector('.rbtn').focus(); return 1;`);
+  await app.until(`${shown(AI, true)} && getComputedStyle(${DISP}.querySelector('.rbtn')).opacity === '1'`, 'the badge and Reply with the focus in the message');
+  await app.evaluate("document.getElementById('chat-input').focus(); return 1;");
+  await app.until(shown(AI, false), 'the badge gone with the focus');
 
   // Bookmarked: the badge stays without the pointer, filled; Reply still waits for the pointer.
   await app.evaluate(`${badge(AI)}.click(); return 1;`);
