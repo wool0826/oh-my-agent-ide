@@ -1,6 +1,8 @@
 // What agent work cost: Claude Code's estimate at API list prices, plus tokens.
 // Subscription accounts are not billed this amount, so the UI calls it an API-equivalent estimate.
 
+import type { SpendFix } from './types';
+
 export interface Spend {
   costUsd: number;
   input: number;
@@ -58,7 +60,7 @@ export function turnTokensOf(r: { usage?: { input_tokens?: number; output_tokens
 }
 
 /** Relative list prices of the four kinds of token, the same for every Claude model: input 1, output 5, cache read 0.1, cache write 1.25. */
-const weight = (s: Spend) => s.input + 5 * s.output + 0.1 * s.cacheRead + 1.25 * s.cacheWrite;
+export const spendWeight = (s: Spend) => s.input + 5 * s.output + 0.1 * s.cacheRead + 1.25 * s.cacheWrite;
 
 const ZERO: Spend = { costUsd: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 
@@ -67,8 +69,8 @@ const ZERO: Spend = { costUsd: 0, input: 0, output: 0, cacheRead: 0, cacheWrite:
  * tokens (turnTokensOf), which carry no cost.
  */
 export function priceTurn(turn: Spend, total: Spend): Spend {
-  const w = weight(total);
-  return { ...turn, costUsd: w > 0 ? total.costUsd * Math.min(1, weight(turn) / w) : 0 };
+  const w = spendWeight(total);
+  return { ...turn, costUsd: w > 0 ? total.costUsd * Math.min(1, spendWeight(turn) / w) : 0 };
 }
 
 /**
@@ -109,7 +111,7 @@ export class SpendMeter {
     // The saved totals were what was counted: the difference is this turn, subagents included.
     if (before && !keys.some((k) => now[k] < before[k])) {
       const d = spendSince(now, before)!;
-      if (!own || weight(d) >= weight(own)) return d;
+      if (!own || spendWeight(d) >= spendWeight(own)) return d;
     }
     if (own) return own;
     return before ? { ...now } : { ...ZERO };
@@ -121,9 +123,10 @@ export const UNSURE_CACHE_READ = 100_000_000;
 
 /**
  * The task's spend may hold a whole session's (T-0495): counted by the old meter (no `spendV`), with an unlikely
- * number of cache reads. The stored values stay; they are shown as unsure.
+ * number of cache reads, and not recounted from transcripts (T-0532: `fixed` or `kept` are sure).
  */
-export function spendUnsure(task: { spend?: Spend | null; spendV?: number }): boolean {
+export function spendUnsure(task: { spend?: Spend | null; spendV?: number; spendFix?: SpendFix }): boolean {
+  if (task.spendFix && task.spendFix.how !== 'none') return false;
   return !!task.spend && !task.spendV && task.spend.cacheRead >= UNSURE_CACHE_READ;
 }
 

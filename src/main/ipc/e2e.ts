@@ -22,6 +22,7 @@ import { captureAppScreen } from '../appScreen';
 import { waiveCi } from '../ciGate';
 import { fakeToday } from '../today';
 import { fakeApplied } from '../update';
+import { fixOldSpend } from '../spendFix';
 import type { MemInput } from '../../shared/sysMem';
 
 /** With fake agents (the end-to-end tests), what would have been opened on the computer, kept instead. */
@@ -55,6 +56,8 @@ export function registerE2eIpc(awake: { readonly held: boolean }) {
   // A second launch's arguments, as main/index.ts's second-instance hands them on (T-0347).
   // The version an update installed, where the real app would have quit into the installer (T-0491).
   handle('e2e:updateApplied', () => fakeApplied());
+  // The one recount of old spend (T-0532), from a projects folder the flow wrote, where the real app waits a minute.
+  handle('e2e:spendFix', (projects: string) => fixOldSpend(String(projects)));
   handle('e2e:launch', (argv: string[]) => runFromLaunch(Array.isArray(argv) ? argv.map(String) : []));
   handle('e2e:clock', (ms: number) => { const now = Date.now() + Number(ms); workers.sweepWaiting(now); automations.tick(new Date(now)); botWatch.tick(new Date(now)); });
   // A bot's script package approved as its next version, as a builder's approved card will do (T-0312).
