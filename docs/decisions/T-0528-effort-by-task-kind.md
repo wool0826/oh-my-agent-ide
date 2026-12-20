@@ -8,7 +8,11 @@
      for medium tasks); the Dispatcher's rule 7 only advised medium. A default does what the advice did not.
    - The kind comes from the title (and kind, plan_first, the design model, bot builder, built from a mock-up), since
      create_task's schema stays as it is. Design, debugging, investigation, races and concurrency, security, audits,
-     migrations, refactors and performance keep the default even when the title also looks mechanical.
+     migrations, refactors, performance, causes, crashes, leaks, hangs, risks and comparisons keep the default even
+     when the title also looks mechanical. A title that starts by making something ("Add…", "Show…", "Let…") is feature
+     work, also when it names a mechanical word ("Add a rebase button").
+   - Only create_task (and revert_task) get the default; bot analyses, memory tasks, compare runs and reruns keep what
+     they had (a rerun keeps its task's effort).
    - A default equal to the Worker default is stored as null, so a later Settings change still applies to it.
    - Rejected: a new `nature` field on create_task (schema change); raising design to xhigh by itself (costs 2.5–3×
      per decision 90; the Dispatcher still asks for it).

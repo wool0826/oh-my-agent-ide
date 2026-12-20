@@ -253,7 +253,7 @@ export function assignedEvent(task: Task, w: Worker | null, continuing: boolean)
 }
 
 /** Create a task and hand it to a Worker. Used by the Dispatcher tool and by UI buttons. */
-export async function createTask(a: { title: string; prompt: string; kind: 'code' | 'other'; repo?: string; worker_id?: string; new_worker?: boolean; model?: 'opus' | 'fable'; model_id?: string; account?: string; compare?: Task['compare']; after_task_id?: string; effort?: Effort; plan_first?: boolean; rerun_of?: string; skills?: string[]; picked_skills?: string[]; bot_id?: string | null; role?: 'bot-builder' | null; hold?: boolean; start_at?: string; permission?: string; scope?: Partial<TaskScope>; topic?: string; area?: string; budget_usd?: number; mockup_of?: string }, created?: (task: Task) => void) {
+export async function createTask(a: { title: string; prompt: string; kind: 'code' | 'other'; repo?: string; worker_id?: string; new_worker?: boolean; model?: 'opus' | 'fable'; model_id?: string; account?: string; compare?: Task['compare']; after_task_id?: string; effort?: Effort; by_kind?: boolean; plan_first?: boolean; rerun_of?: string; skills?: string[]; picked_skills?: string[]; bot_id?: string | null; role?: 'bot-builder' | null; hold?: boolean; start_at?: string; permission?: string; scope?: Partial<TaskScope>; topic?: string; area?: string; budget_usd?: number; mockup_of?: string }, created?: (task: Task) => void) {
   if (a.kind === 'code' && !a.repo) throw new Error('Code tasks need a repo. Check list_repos.');
   // A held task takes no Worker until the user starts it (T-0400): one is picked then, as for any task that waited.
   if (a.hold && (a.worker_id || a.new_worker)) throw new Error('hold cannot be combined with worker_id or new_worker: a held task gets its Worker when the user starts it. Leave them out (use after_task_id to follow a Worker\'s task).');
@@ -336,8 +336,8 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
     // A scheduled task (T-0484) is held until its start time.
     ...(a.hold ? { held: true, ...(a.start_at ? { startAt: a.start_at } : {}) } : {}),
     history: firstMarks('queued', nowIso()),
-    // Named, else by the kind of task (T-0528, shared/taskEffort.ts); null = the Worker default.
-    effort: taskEffort(a.effort, { kind: a.kind, title: a.title, role: a.role, planFirst, design: a.model === 'fable', fromMockup: !!a.mockup_of }, s).effort,
+    // Named, else (create_task and revert_task) by the kind of task (T-0528, shared/taskEffort.ts); null = the Worker default.
+    effort: a.by_kind ? taskEffort(a.effort, { kind: a.kind, title: a.title, role: a.role, planFirst, design: a.model === 'fable', fromMockup: !!a.mockup_of }, s).effort : s.effortPerTask && a.effort ? a.effort : null,
     // A report-only task has nothing to plan: it changes nothing.
     planFirst: planFirst && !readOnly,
     ...(clampBudget(a.budget_usd) ? { budgetUsd: clampBudget(a.budget_usd) } : {}),
@@ -406,7 +406,7 @@ export async function revertTask(id: string, reason: string, from: 'dispatcher' 
   if (again) throw new Error(again);
   let made: string | null = null;
   const { task, worker } = await createTask({
-    title: revertTitle(orig!), kind: 'code', repo: repo!.name,
+    title: revertTitle(orig!), kind: 'code', repo: repo!.name, by_kind: true,
     prompt: revertPrompt({ task: orig!, repo: repo!, commit, conflicts, reason }),
     topic: orig!.topic ?? undefined,
     scope: { target: `the merged work of ${orig!.id}`, change: `revert ${commit ? commit.slice(0, 8) : 'its commit'}`, keep: 'work merged after it' },
@@ -738,7 +738,7 @@ export class Dispatcher {
           const args = applyPreset(a, this.preset);
           const owner = this.taskBot(undefined);
           if ('error' in owner) throw new Error(owner.error);
-          const { task, worker: w, reused } = await createTask({ ...args, picked_skills: userPicks(args.picked_skills, a.skills, this.userSkills), bot_id: owner.bot }, (x) => this.sayScope(x.scope ?? null));
+          const { task, worker: w, reused } = await createTask({ ...args, by_kind: true, picked_skills: userPicks(args.picked_skills, a.skills, this.userSkills), bot_id: owner.bot }, (x) => this.sayScope(x.scope ?? null));
           this.acted();
           store.handout(assignedEvent(task, w, !!reused), task.id);
           return `${task.id} ${w ? `assigned to ${w.id}` : 'queued with no Worker yet'}.${overlapNote(task, task.overlaps ?? [], store.data.tasks)}`;

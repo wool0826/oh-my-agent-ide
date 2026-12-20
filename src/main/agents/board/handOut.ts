@@ -59,7 +59,7 @@ export const handOut = async (d: Dispatcher, a: z.infer<z.ZodObject<typeof taskF
   const mock = mockId ? store.task(mockId) ?? null : null;
   const args = mock ? buildFrom(given, mock, store.data.decisions) : given;
   if ('error' in args) throw new Error(args.error);
-  const { task, worker: w, reused } = await createTask({ ...args, picked_skills: userPicks(args.picked_skills, a.skills, d.userSkills), bot_id: owner.bot, ...(mock ? { mockup_of: mock.id } : {}) }, (x) => d.sayScope(x.scope ?? null));
+  const { task, worker: w, reused } = await createTask({ ...args, by_kind: true, picked_skills: userPicks(args.picked_skills, a.skills, d.userSkills), bot_id: owner.bot, ...(mock ? { mockup_of: mock.id } : {}) }, (x) => d.sayScope(x.scope ?? null));
   d.acted();
   store.handout(assignedEvent(task, w, !!a.worker_id || !!reused), task.id);
   const wait = task.held && task.startAt ? ` ${scheduledText(task)}`
@@ -75,8 +75,8 @@ export const handOut = async (d: Dispatcher, a: z.infer<z.ZodObject<typeof taskF
   const on = task.account ? ` It runs only on ${accounts.labelOf(task.account)}.` : '';
   const perm = task.ollamaPermit ? ` On an Ollama account it runs with permission ${task.ollamaPermit}.` : '';
   const dropped = a.effort && !task.effort ? ` Effort ${a.effort} was not applied: the user fixed effort in Settings (${loadSettings().workerEffort}).` : '';
-  // The effort the app set by the kind of task (T-0528), so the Dispatcher can amend it before the task starts.
-  const byKind = !a.effort && task.effort ? ` Effort ${task.effort}: the default for this kind of task; amend it with update_task if it needs more.` : '';
+  // The effort the app set by the kind of task (T-0528), so the Dispatcher can amend it while the task waits.
+  const byKind = !a.effort && task.effort ? ` Effort ${task.effort}: the default for this kind of task${w ? '' : '; amend it with update_task if it needs more'}.` : '';
   const from = mock ? ` Built from mock-up ${mock.id}: the pick is in its prompt and the two tasks link to each other.` : '';
   const notes = `${from}${on}${perm}${wait}${dropped}${byKind}${overlapNote(task, task.overlaps ?? [], store.data.tasks)}`;
   if (!w) return { task, worker: null, text: `${task.id} is queued with no Worker yet: one is picked when it can start${task.afterTaskId ? ` (the Worker of ${task.afterTaskId} if it is free then)` : ''}, and you are told which.${notes}` };

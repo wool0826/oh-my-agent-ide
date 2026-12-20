@@ -9,7 +9,7 @@ const on = { effortPerTask: true, workerEffort: 'high' as const };
 test('taskEffort: mechanical code work is named mechanical', () => {
   for (const t of ['Resolve merge conflicts on #412', 'Rebase agent/t-0101 on main', 'Fix CI failure on main', 'Fix date-dependent tests on main',
     'Fix the flaky e2e test', 'Rename taskFields to createFields', 'Fix a typo in the README', 'Address review comments on #500',
-    'Follow-up: drop the old flag', 'Revert T-0012: Add the Today view', 'Bump electron to 40', '설정 화면 문구 다듬기']) {
+    'Follow-up: drop the old flag', 'Revert T-0012: Add the Today view', '설정 화면 문구 다듬기']) {
     assert.equal(code(t), 'mechanical', t);
   }
 });
@@ -26,6 +26,20 @@ test('taskEffort: design, debugging and concurrency words are never lowered, als
   for (const t of ['Debug the flaky e2e race', 'Fix the CI failure root cause in the queue', 'Design the merge queue', 'Investigate failing tests', 'Refactor the session lifecycle']) {
     assert.equal(code(t), 'design', t);
     assert.equal(natureEffort(code(t), 'high'), 'high', t);
+  }
+});
+
+test('taskEffort: feature work and real bugs that name a mechanical word are not lowered', () => {
+  for (const t of ['Let users rename tasks from the board', 'Show merge conflicts in the merge queue', 'Add a rebase button to the PR panel',
+    'Show PR comments in the inspector', 'Add a lint rule that bans fixed sleeps', 'Fix memory leak in test runner', 'Fix data loss on build',
+    'Fix crash after build', 'Follow up on the sidebar redesign']) {
+    assert.notEqual(code(t), 'mechanical', t);
+  }
+});
+
+test('taskEffort: research that starts with check, find or list is not trivial', () => {
+  for (const t of ['Check why the e2e shard hangs on Windows', 'Find the cause of the memory leak', 'List the risks of moving to Tauri', 'Check new issues']) {
+    assert.notEqual(other(t), 'trivial', t);
   }
 });
 

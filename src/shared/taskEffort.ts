@@ -12,18 +12,20 @@ export const NATURE_EFFORT: Record<Nature, Effort | null> = {
 };
 
 // Words that keep a task at the default even when it also looks mechanical ("fix the flaky race in CI").
-const KEEP = /\b(design\w*|architect\w*|debug\w*|investigat\w*|races?|concurren\w*|deadlocks?|security|audit\w*|migrat\w*|refactor\w*|perf\w*|root cause)\b|설계|디버그|조사|보안|원인/i;
+const KEEP = /\b((re)?design\w*|architect\w*|debug\w*|investigat\w*|races?|concurren\w*|deadlocks?|security|audit\w*|migrat\w*|refactor\w*|perf\w*|root cause|causes?|why|leaks?|crash\w*|hangs?|data loss|corrupt\w*|risks?|compar\w*|evaluat\w*)\b|설계|디버그|조사|보안|원인|비교/i;
 const MOCKUP = /\bmock[- ]?ups?\b|\bprototypes?\b|\bwireframes?\b|시안|목업/i;
 const MECHANICAL = new RegExp([
   /^revert\b/, /\b(merge )?conflicts?\b/, /\brebase\b/,
   /\bCI (fix\w*|fail\w*|red|errors?)\b/, /\bfix\w* (the )?CI\b/,
   /\b(failing|flaky|broken|red) (unit |e2e )?(tests?|checks?|builds?|e2e|lint|typecheck)\b/,
-  /\bfix\w* (\S+ ){0,3}(unit |e2e )?(tests?|build|lint|typecheck)\b/,
-  /\brenam\w*\b/, /\btypos?\b/, /\bwording\b/, /\bbump\w*\b/, /\bfollow-?ups?\b/, /\blint\b/,
+  /\bfix\w* (\S+ )?(unit |e2e )?(tests?|build|lint|typecheck)\b/,
+  /\brenam\w*\b/, /\btypos?\b/, /\bwording\b/, /\bfollow-?ups?\b/, /\blint\b/,
   /\b(review|PR) comments?\b/, /충돌/, /오타/, /문구/, /이름 (변경|바꾸)/,
 ].map((r) => r.source).join('|'), 'i');
+// A title that starts by making something is feature work, also when it names a mechanical word ("Add a rebase button").
+const FEATURE = /^(add|support|show|let|allow|implement|build|create|make|introduce|display|new)\b/i;
 // Only for tasks that change no repository (kind other): a lookup or a tiny file.
-const TRIVIAL = /^(look ?up|check|find|count|list|show|tell)\b|\blook ?up\b|\b(very simple|simple|trivial|tiny|sample)\b|조회|간단/i;
+const TRIVIAL = /^(look ?up|count)\b|\blook ?up\b|\b(very simple|trivial|tiny|sample)\b|조회|간단/i;
 
 export interface NatureInput {
   kind: 'code' | 'other';
@@ -43,7 +45,7 @@ export function natureOf(t: NatureInput): Nature {
   if (KEEP.test(title)) return 'design';
   if (t.role || t.fromMockup) return 'code';
   if (t.kind === 'other' && MOCKUP.test(title)) return 'mockup';
-  if (MECHANICAL.test(title)) return 'mechanical';
+  if (!FEATURE.test(title) && MECHANICAL.test(title)) return 'mechanical';
   if (t.kind === 'other' && TRIVIAL.test(title)) return 'trivial';
   return t.kind === 'other' ? 'research' : 'code';
 }
