@@ -237,8 +237,18 @@ export interface AwayOwn { branch: string; current?: string | null }
  * main && gh pr merge`): the branch checked out does not count.
  */
 function ownForLine(own: AwayOwn | null | undefined, text: string, cmds: number): AwayOwn | null {
-  if (!own?.branch || /\bgit(?:\.exe)?\s+-/i.test(text)) return null;
+  if (!own?.branch || /\bgit(?:\.exe)?\s+-/i.test(text) || otherRepoVar(text)) return null;
   return cmds > 1 ? { branch: own.branch, current: null } : own;
+}
+
+/**
+ * The line names a variable that points git or gh at another repository or host (T-0539): `GH_REPO=o/r gh pr merge 5`,
+ * `export GH_HOST=…`, `$env:GH_REPO = …`, `GIT_DIR=../x/.git git push`, git config by `GIT_CONFIG_KEY_0=remote.origin.pushurl`.
+ * Any `GH_*` or `GIT_*` name but a few that only change prompts and output, read from the text with quotes, `\` and
+ * backticks taken out (`GH_RE""PO`), wherever it stands: what the command then works on is not known to be the task's own.
+ */
+export function otherRepoVar(text: string): boolean {
+  return /\b(?!(?:GIT_TERMINAL_PROMPT|GH_PROMPT_DISABLED|GH_NO_UPDATE_NOTIFIER|GH_PAGER|GH_SPINNER_DISABLED)\b)(?:GH|GIT)_[A-Z0-9]\w*/i.test(String(text).replace(/["'`\\]/g, ''));
 }
 
 /** The task's own branch while away: a code task's `agent/…` branch, never the repository's default; null for none. */
@@ -275,22 +285,63 @@ export function pushesOwnBranch(c: ShellCmd, own: AwayOwn | null | undefined): b
   return headsName(dst) === own.branch && (src === 'HEAD' || headsName(src) === own.branch);
 }
 
-/** A `gh pr merge`'s repository option (null when none) and the PR it names: a number, a URL, a branch, or '' for none. */
-function prMergeOf(c: ShellCmd): { repo: string | null; target: string } | null {
+/** `gh pr merge`'s one-letter options that take a value; the others (`-d`, `-s`, `-m`, `-r`) take none. */
+const PR_MERGE_SHORT_VALUE = new Set(['R', 't', 'b', 'F', 'A']);
+
+/**
+ * Every repository a `gh` command's options name (T-0539): `-R o/r`, `-Ro/r`, `-R=o/r`, `--repo o/r`, `--repo=o/r`,
+ * and `-R` in a group of one-letter options (`-dR o/r`, `-dRo/r`), as gh reads them. A value left out is ''.
+ */
+export function ghRepoOptions(args: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--') break;
+    if (a === '--repo') out.push(args[++i] ?? '');
+    else if (a.startsWith('--repo=')) out.push(a.slice(7));
+    else if (/^-[^-]/.test(a)) {
+      for (let k = 1; k < a.length; k++) {
+        if (!PR_MERGE_SHORT_VALUE.has(a[k])) continue;
+        const rest = a.slice(k + 1).replace(/^=/, '');
+        const value = rest || (args[++i] ?? '');
+        if (a[k] === 'R') out.push(value);
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * The value option a group of one-letter options ends in, so the next word is its value (`-R`, `-dR`), or null. The
+ * first value letter takes the rest of the group (`-tR` is a subject "R"; `-R=x`, `-Rx` carry their value).
+ */
+function shortTakesNext(a: string): string | null {
+  if (!/^-[^-]/.test(a)) return null;
+  for (let k = 1; k < a.length; k++) if (PR_MERGE_SHORT_VALUE.has(a[k])) return k === a.length - 1 ? a[k] : null;
+  return null;
+}
+
+/** owner/repo (lower case) of a repository option, `[https://][github.com/]OWNER/REPO[.git]`; null for another host or form. */
+function repoOf(v: string): string | null {
+  const p = v.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '').replace(/\.git$/i, '').split('/');
+  if (p.length === 3 && p[0].toLowerCase() === 'github.com') p.shift();
+  return p.length === 2 && p.every((x) => /^[\w.-]+$/.test(x)) ? p.join('/').toLowerCase() : null;
+}
+
+/** A `gh pr merge`'s repository options ([] for none) and the PR it names: a number, a URL, a branch, or '' for none. */
+function prMergeOf(c: ShellCmd): { repos: string[]; target: string } | null {
   const w = ghWords(c);
   if (c.prog !== 'gh' || w[0] !== 'pr' || w[1] !== 'merge') return null;
-  let repo: string | null = null, target = '';
-  for (let i = 0; i < c.args.length; i++) {
-    const a = c.args[i];
-    if (a === '-R' || a === '--repo') repo = c.args[i + 1] ?? '';
-    else if (a.startsWith('--repo=')) repo = a.slice(7);
-  }
+  const repos = ghRepoOptions(c.args);
+  let target = '';
   const after = c.args.slice(c.args.findIndex((a) => a.toLowerCase() === 'merge') + 1);
   for (let i = 0; i < after.length; i++) {
-    if (PR_MERGE_VALUE.test(after[i])) { i++; continue; }
+    // `-t x`, or a group ending in an option that takes a value (`-dR o/r`): the next word is its value.
+    if (PR_MERGE_VALUE.test(after[i]) || shortTakesNext(after[i])) { i++; continue; }
     if (!after[i].startsWith('-')) { target = after[i]; break; }
   }
-  return { repo, target };
+  return { repos, target };
 }
 
 /**
@@ -322,7 +373,7 @@ function ghWords(c: ShellCmd): string[] {
   const out: string[] = [];
   for (let i = 0; i < c.args.length && out.length < 2; i++) {
     const a = c.args[i];
-    if (a === '-R' || a === '--repo' || a === '--hostname') i++;
+    if (a === '-R' || a === '--repo' || a === '--hostname' || shortTakesNext(a) === 'R') i++;
     else if (!a.startsWith('-')) out.push(a.toLowerCase());
   }
   return out;
@@ -622,11 +673,12 @@ const PR_MERGE_VALUE = /^(-R|--repo|-t|--subject|-b|--body|-F|--body-file|-A|--a
 export function mergesTaskPr(c: ShellCmd, prUrl: string | null | undefined, ownBranch?: AwayOwn | null): boolean {
   const own = prRef(prUrl ?? '');
   if (!own || c.prog !== 'gh') return false;
-  if (c.args.some((a) => /^--(admin|bypass|force)/i.test(a))) return false;
+  if (c.args.some((a) => /^--(admin|bypass|force|hostname)/i.test(a))) return false;
   const merge = prMergeOf(c);
   if (merge) {
-    const { repo, target } = merge;
-    if (repo !== null && repo.replace(/^https?:\/\/github\.com\//i, '').replace(/\/+$/, '').toLowerCase() !== own.repo) return false;
+    const { repos, target } = merge;
+    // Every repository option must be the task's own (T-0539): one that cannot be read is not.
+    if (repos.some((r) => repoOf(r) !== own.repo)) return false;
     const url = prRef(target);
     if (url) return url.repo === own.repo && url.n === own.n;
     if (/^#?\d+$/.test(target)) return Number(target.replace('#', '')) === own.n;
@@ -742,7 +794,9 @@ export function awayVerdict(d: Pick<Decision, 'source' | 'kind'> & Partial<Pick<
     if (why === 'code') return codeVerdict(act);
     return why ? { kind: 'wait', why } : { kind: 'auto', answer: ALLOW };
   }
-  const verdicts = matches.map((m) => ruleVerdict(m.rule, m.cmds.map((i) => cmds[i]).filter(Boolean), { ...x, own }));
+  // A line that points gh at another repository or host by a variable merges no PR of the task's (T-0539).
+  const prUrl = shell && otherRepoVar(text) ? null : x.prUrl;
+  const verdicts = matches.map((m) => ruleVerdict(m.rule, m.cmds.map((i) => cmds[i]).filter(Boolean), { ...x, own, prUrl }));
   const why = notReversible(act.tool, act.input, act.cwd, new Set(matches.flatMap((m) => m.cmds)), own);
   return strictest(why === 'code' ? [...verdicts, codeVerdict(act)] : why ? [...verdicts, { kind: 'wait', why }] : verdicts);
 }
