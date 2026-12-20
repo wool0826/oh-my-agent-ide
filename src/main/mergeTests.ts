@@ -112,7 +112,7 @@ async function runChecks(repo: Repo, dir: string): Promise<Result> {
   if (fs.existsSync(modules) && !fs.existsSync(path.join(dir, 'node_modules'))) fs.symlinkSync(modules, path.join(dir, 'node_modules'), 'junction');
   for (const cmd of cmds) {
     const r = await runLine(cmd, dir, COMMAND_MS);
-    if (r.code === null) return { state: 'error', detail: `${cmd} did not finish in ${COMMAND_MS / 60_000} minutes` };
+    if (r.timedOut || r.code === null) return { state: 'error', detail: `${cmd} did not finish in ${COMMAND_MS / 60_000} minutes` };
     if (r.code !== 0) {
       // The linked node_modules is the main checkout's: with other dependencies the failure may be the link's, not
       // the branch's, so it is not handed to the Worker.

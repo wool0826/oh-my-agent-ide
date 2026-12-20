@@ -113,6 +113,8 @@ export class WorkerManager {
   stallNudged = new Set<string>();
   /** Tasks whose Worker was told once that a turn ended without RESULT; another such turn may finish them. */
   resultReminded = new Set<string>();
+  /** Tasks that used the spare reminder of a turn a failed compaction cut short (shared/turnOutcome.ts reminderFor). */
+  compactReminded = new Set<string>();
   /** Tasks finished without a PR whose branch GitHub was already asked about (queue.ts followUp). */
   branchChecked = new Set<string>();
   /** Tasks cancelled while this Worker's session had them, per Worker; it hears it with its next message. */
@@ -418,7 +420,7 @@ export class WorkerManager {
         if (!r.isError && !r.internal) { const x = this.currentTask(w); if (x?.crashes) x.crashes = 0; }
         // With more input queued, the turn that follows settles the task.
         if (r.internal || r.queued) return;
-        results.turnEnded(this, w, r.text, r.isError, !!r.background);
+        results.turnEnded(this, w, r.text, r.isError, !!r.background, !!r.compactFailed);
       },
       // Between turns: the background work it waited on changed, before a turn of its own started.
       onBackground: () => {
