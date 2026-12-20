@@ -15,6 +15,7 @@ const span = Math.min(60 * 60_000, now.getTime() - new Date(now.getFullYear(), n
 const today = (min) => new Date(now.getTime() - (min / 60) * span).toISOString();
 const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12);
 const PR = 'https://github.com/o/demo/pull/462';
+const MOD = process.platform === 'darwin' ? 4 : 2;
 
 const task = (id, more) => ({ id, title: `${id} title`, prompt: `Do ${id}.`, kind: 'code', repo: 'demo', workerId: 'W-01', status: 'done', branch: null, prUrl: null, prState: null, summary: null, files: [], createdAt: today(30), updatedAt: today(20), finishedAt: today(20), reviewSyncedAt: null, seenCommentIds: [], afterTaskId: null, ...more });
 const STATE = () => JSON.stringify({
@@ -66,8 +67,9 @@ flow('Today: the sidebar row opens the digest; results stand in until a summary 
   await app.until(`${text(`${SEC} .tdy-note`)} === 'Summary of CI removal: T-0002, T-0003.'`, 'the written summary');
   assert.deepEqual(JSON.parse(await app.evaluate(asked())), [['CI removal'], ['CI removal']]);
   // The same pass wrote each task's change: its area tag and what.
-  await app.until(`${text(`${SEC} .tdy-task[data-id="T-0003"] .tdy-what b`)} === 'What T-0003'`, 'the change written');
-  assert.equal(await app.evaluate(text(`${SEC} .tdy-task[data-id="T-0003"] .tdy-area`)), 'CI removal');
+  await app.until(`${text(`${SEC} .tdy-task[data-id="T-0003"] .tdy-what b`)} === 'Update ci removal'`, 'the change written');
+  // Its area is the card's name: no tag that only repeats it.
+  assert.equal(await app.evaluate(`return document.querySelectorAll('${SEC} .tdy-area').length;`), 0);
 
   // A tile shows that repository's cards only; pressed again, all of them.
   await app.click('#today-main .tdy-tile[data-v="other"]');
@@ -80,6 +82,12 @@ flow('Today: the sidebar row opens the digest; results stand in until a summary 
   await app.click('#today-main [data-action="today-group"][data-v="topic"]');
   await app.until(`!!document.querySelector('${SEC}')`, 'the cards by topic again');
   assert.match(await app.evaluate(text('#today-main .tdy-at')), /^\d{1,2}:\d\d [AP]M$/);
+
+  // From another view, Ctrl/Cmd+8 comes back to Today.
+  await app.key('Digit1', '1', 49, MOD);
+  await app.until("!document.getElementById('win').classList.contains('today-on')", 'the chat view');
+  await app.key('Digit8', '8', 56, MOD);
+  await app.until("document.getElementById('win').classList.contains('today-on')", 'Today from Ctrl/Cmd+8');
 
   // A new task on the topic: once it is done, that topic alone is asked again, with no click.
   await app.say('@fake task - topic=CI_removal Tidy up\n@@fake result Tidied.');

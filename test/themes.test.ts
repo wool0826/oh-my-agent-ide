@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { BASE, BUILTIN_THEMES, DERIVED_FROM, THEME_TOKENS, VS_KEYS, contrastIssues, findTheme, fixContrast, paletteCss, paletteVars, pickThemeId, resolveTheme, tokenValue, type ThemeDef } from '../src/shared/themes';
+import { BASE, BUILTIN_THEMES, DERIVED_FROM, THEME_TOKENS, VS_KEYS, contrastIssues, findTheme, fixContrast, paletteCss, otherLook, paletteVars, pickThemeId, resolveTheme, tokenValue, type ThemeDef } from '../src/shared/themes';
 import { contrast } from '../src/shared/contrast';
 
 const css = fs.readFileSync(path.join(process.cwd(), 'src', 'renderer', 'tokens.css'), 'utf8').replace(/\r/g, '');
@@ -137,4 +137,16 @@ test('themes: system follows the OS with a theme for each', () => {
 test('themes: a theme that is gone falls back to Dark', () => {
   assert.equal(findTheme('nope').id, 'dark');
   assert.equal(findTheme('c-1', [{ id: 'c-1', name: 'Mine', type: 'light', colors: {} }]).name, 'Mine');
+});
+
+test('themes: the palette switch goes to the other look, the theme its slot holds, else the built-in one', () => {
+  const st = { theme: 'dark', themeLight: 'light', themeDark: 'dark' };
+  assert.deepEqual(otherLook(st, true), { theme: 'light', look: 'light' });
+  assert.deepEqual(otherLook({ ...st, theme: 'light' }, true), { theme: 'dark', look: 'dark' });
+  // Matching the OS: from the look in effect now.
+  assert.deepEqual(otherLook({ ...st, theme: 'system' }, false), { theme: 'dark', look: 'dark' });
+  // A custom light theme in the slot is the one chosen; a slot whose theme is gone or of the wrong look gives the built-in.
+  const mine = { id: 'c-mine', name: 'Mine', type: 'light' as const, colors: {} };
+  assert.deepEqual(otherLook({ ...st, themeLight: 'c-mine' }, true, [mine]), { theme: 'c-mine', look: 'light' });
+  assert.deepEqual(otherLook({ ...st, themeLight: 'c-gone' }, true, [mine]), { theme: 'light', look: 'light' });
 });

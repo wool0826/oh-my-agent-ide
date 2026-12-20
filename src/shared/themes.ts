@@ -414,6 +414,16 @@ export function pickThemeId(s: { theme: string; themeLight: string; themeDark: s
   return s.theme === 'system' ? (systemDark ? s.themeDark : s.themeLight) : s.theme;
 }
 
+/**
+ * The palette's theme switch: the theme of the other look than the one in effect, the one its slot (Light or Dark of
+ * "match the OS") holds, else the built-in one; fixed from then on.
+ */
+export function otherLook(s: { theme: string; themeLight: string; themeDark: string }, systemDark: boolean, custom: readonly (ThemeDef & Adjust)[] = []): { theme: string; look: Look } {
+  const look: Look = lookOf(findTheme(pickThemeId(s, systemDark), custom).type) === 'dark' ? 'light' : 'dark';
+  const slot = findTheme(look === 'light' ? s.themeLight : s.themeDark, custom);
+  return { theme: lookOf(slot.type) === look ? slot.id : look, look };
+}
+
 /** The theme in effect for these settings and the OS's look. */
 export function activeTheme(s: { theme: string; themeLight: string; themeDark: string }, systemDark: boolean, custom: readonly (ThemeDef & Adjust)[] = []): Resolved {
   const d = findTheme(pickThemeId(s, systemDark), custom);

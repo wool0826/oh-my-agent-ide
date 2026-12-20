@@ -4,10 +4,10 @@
 // changes, where (area, files), its task chip and PR or commit. The tasks in progress sit in a column on the right
 // when the view is wide, above the cards otherwise. What a topic is and when its summary is stale is in
 // shared/today.ts; main/today.ts writes the summaries and each task's change.
-import { COUNTED, areaOf, countRows, dayDate, dayDigest, dayGroups, dayKey, dayRepos, dayStep, digestDays, mainFiles, noteFor, noteParts, rowState, rowsOf, staleTopics, stepDay, topicSig, whatOf, worthNote, type Counts, type DayNotes, type Digest, type Group, type RowState, type Topic } from '../../shared/today';
+import { COUNTED, areaTag, countRows, dayDate, dayDigest, dayGroups, dayKey, dayRepos, dayStep, digestDays, mainFiles, noteFor, noteParts, rowState, rowsOf, staleTopics, stepDay, topicSig, whatOf, worthNote, type Counts, type DayNotes, type Digest, type Group, type RowState, type Topic } from '../../shared/today';
 import { stepView } from '../../shared/steps';
 import { stepText } from '../../shared/workerState';
-import { inProgress, phaseGlyph, taskPhase } from '../../shared/taskPhase';
+import { phaseGlyph, taskPhase } from '../../shared/taskPhase';
 import type { Task } from '../../shared/types';
 import { refChip, refsHtml } from './taskRef';
 import { ddTrigger, esc, ic, iconButton, locale, patchInto, S, spinner, sym, t, taskStatus, tryCall, ui, when } from './core';
@@ -117,7 +117,7 @@ const prLink = (url: string) => `<a class="tdy-ref" role="link" tabindex="0" dat
 
 /** One task: its state, what it changes, where (area, repository when the card mixes them, main files), its chip and PR or commit. */
 function rowHtml(x: Task, g: Group, mixed: boolean) {
-  const area = g.topic ? areaOf(x) : null;
+  const area = g.topic ? areaTag(x, g.name) : null;
   const fl = mainFiles(x.changedFiles);
   const files = fl.files.length ? `<span class="tdy-files" data-tip="${esc((x.changedFiles ?? []).join('\n'))}">${esc(fl.files.join(' · '))}${fl.more ? ` · +${fl.more}` : ''}</span>` : '';
   const where = `${area ? `<span class="pill tdy-area">${esc(area)}</span>` : ''}${mixed && x.repo ? `<span class="tdy-repo">${esc(x.repo)}</span>` : ''}${files}`;
@@ -134,7 +134,7 @@ function cardHtml(g: Group, kept: DayNotes | undefined, many: boolean) {
   const name = g.topic ? g.name : g.area ?? t('today.noArea');
   const meta = `<small><span class="tdy-cs">${countHtml(countRows(g.rows))}</span>${many && !mixed && repos[0] ? `<span class="tdy-repo">${esc(repos[0])}</span>` : ''}</small>`;
   const note = g.topic ? noteHtml(g.topic, kept) : '';
-  const run = g.rows.some((x) => inProgress(taskPhase(x))) ? ic('run') : '';
+  const run = g.running ? ic('run') : '';
   return `<section class="tdy-card" data-topic="${esc(g.key)}"><h3><span class="tdy-name">${esc(name)}</span>${meta}${run}</h3>${note}<div class="tdy-rows">${g.rows.map((x) => rowHtml(x, g, mixed)).join('')}</div></section>`;
 }
 

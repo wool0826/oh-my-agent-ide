@@ -38,7 +38,7 @@ import { cleanVoiceBy, cleanVoiceLang, cleanVoiceMode } from '../../shared/voice
 import { RELAY_WHEN, cleanRelayWhen } from '../../shared/shellRelay';
 import { loadVoicePane, voicePane } from './voiceSettings';
 import { ollamaKind, ollamaMeta, ollamaPane, ollamaPermitRows } from './ollama';
-import { PANES, cleanPane, groupsShown, navGroups } from '../../shared/settingsPanes';
+import { PANES, cleanPane, groupsShown, navGroups, searchHit } from '../../shared/settingsPanes';
 
 /** Apply the UI font and text size as CSS variables. Also used for the live preview in Settings. */
 export { applyTheme } from './themes';
@@ -792,19 +792,31 @@ export async function refreshEditors() {
   if (ui.settingsShown && JSON.stringify(editorsFound) !== before) openSettings();
 }
 
-/** Search box: keep only the sections whose labels match, and show the first match. */
+/** A settings row's search words: its label and the names of its controls, not the values they hold. */
+const rowWords = (r: Element) => [...r.querySelectorAll('.lbl, .scap')].map((x) => x.textContent ?? '').concat([...r.querySelectorAll('[aria-label], [title]')].map((x) => `${x.getAttribute('aria-label') ?? ''} ${x.getAttribute('title') ?? ''}`)).join(' ');
+
+/** The first matching row of the pane on screen comes into view. */
+function revealHit() {
+  document.querySelector<HTMLElement>('.pane:not([hidden]) .srow.srow-hit')?.scrollIntoView({ block: 'nearest' });
+}
+
+/** Search box: keep only the sections with a match, ring the matching rows, and show the first one. */
 export function filterPanes() {
-  const q = ui.setQ.trim().toLowerCase();
+  const q = ui.setQ.trim();
   const hits: Pane[] = [];
   document.querySelectorAll<HTMLButtonElement>('.snav-i').forEach((b) => {
     const id = b.dataset.id as Pane;
     const sec = document.querySelector(`.pane[data-pane="${id}"]`);
+    let rowHit = false;
+    sec?.querySelectorAll('.srow:not([hidden])').forEach((r) => { const on = !!q && searchHit(q, rowWords(r)); r.classList.toggle('srow-hit', on); rowHit ||= on; });
+    // Beyond the rows: the pane's own name and headings, as one phrase.
     const words = [b.textContent ?? '', ...[...(sec?.querySelectorAll('.lbl, .scap, h2') ?? [])].map((x) => x.textContent ?? '')].join(' ').toLowerCase();
-    const hit = !q || words.includes(q);
+    const hit = !q || rowHit || words.includes(q.toLowerCase());
     b.hidden = !hit;
     if (hit) hits.push(id);
   });
   if (q && hits.length && !hits.includes(ui.pane)) showPane(hits[0]);
+  else if (q) revealHit();
   // A heading stays only over a pane that is still listed.
   const groups = groupsShown(hits) as string[];
   document.querySelectorAll<HTMLElement>('.snav-g').forEach((g) => { g.hidden = !groups.includes(g.dataset.g ?? ''); });
@@ -826,6 +838,7 @@ export function showPane(id: Pane) {
   });
   const sp = document.querySelector('.spanes');
   if (sp instanceof HTMLElement) scrollQuietly(sp, 0);
+  if (ui.setQ.trim()) revealHit();
   loadPane(id);
 }
 

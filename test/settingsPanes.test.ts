@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PANES, PANE_GROUPS, cleanPane, groupsShown, isPane, navGroups } from '../src/shared/settingsPanes';
+import { PANES, PANE_GROUPS, cleanPane, groupsShown, isPane, navGroups, searchHit } from '../src/shared/settingsPanes';
 import { en, ko } from '../src/shared/i18n/settings';
 
 test('settings panes: thirteen panes, each named once and under a known group', () => {
@@ -54,4 +54,10 @@ test('settings panes: a search keeps only the groups with a pane still listed', 
   assert.deepEqual(groupsShown(['about', 'accounts']), ['ai', 'info']);
   assert.deepEqual(groupsShown([]), []);
   assert.deepEqual(groupsShown(PANES.map((p) => p.id)), PANE_GROUPS.map((g) => g.id));
+});
+
+test('settings panes: a search matches every word of the query, in any order and case', () => {
+  assert.equal(searchHit('', 'Anything'), true);
+  assert.equal(searchHit('  review SELF ', 'Self-review before the PR'), true);
+  assert.equal(searchHit('review jira', 'Self-review before the PR'), false);
 });

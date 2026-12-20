@@ -32,6 +32,30 @@ flow('the palette finds a finished task, and coming back shows what happened', {
   assert.deepEqual(await app.evaluate(still), [false, 0]);
 });
 
+flow('the palette goes to Today, and switches the theme and Away mode', {}, async (app) => {
+  const pick = async (words) => {
+    await app.click('#cmdk-btn');
+    await app.evaluate(`const q = document.querySelector('#cmdk-q'); q.value = ${JSON.stringify(words)}; q.dispatchEvent(new Event('input', { bubbles: true })); return 1;`);
+    const rows = await app.evaluate("[...document.querySelectorAll('.cmdk-it')].map((el) => el.innerText.replace(/\\s+/g, ' ').trim())");
+    const at = rows.findIndex((text) => text.startsWith(words));
+    assert.notEqual(at, -1, `no ${words} row in: ${rows.join(' | ')}`);
+    await app.click(`#cmdk-${at}`);
+    await app.until("document.getElementById('cmdk').hidden", 'the palette closed');
+  };
+  await pick('Today');
+  await app.until("document.getElementById('win').classList.contains('today-on')", 'the Today view');
+  assert.equal(await app.evaluate('document.documentElement.dataset.theme'), 'dark');
+  await pick('Theme: Light');
+  await app.until("document.documentElement.dataset.theme === 'light'", 'the light theme');
+  await pick('Theme: Dark');
+  await app.until("document.documentElement.dataset.theme === 'dark'", 'the dark theme again');
+  await pick('Turn on Away mode');
+  // The window's own state, which the palette reads, not only the main process's.
+  await app.until("document.getElementById('away-btn').classList.contains('on')", 'Away mode on');
+  await pick('Turn off Away mode');
+  await app.until("!document.getElementById('away-btn').classList.contains('on')", 'Away mode off');
+});
+
 flow('the palette finds something said and shows the chat from that message', {}, async (app) => {
   await app.say('Please remember the pineapple rule\n@fake say Noted: no pineapple on Fridays.');
   // The user's own bubble holds the words of the answer too (its @fake line): the wait is for the Dispatcher's message.

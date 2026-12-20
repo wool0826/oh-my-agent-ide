@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   NOTE_MAX, applyNotes, cleanNote, cleanNotes, cleanTopic, dayDigest, dayKey, dayStep, digestDays, noteFor,
   noteParts, notePrompt, staleTopics, stepDay, topicOf, topicSig,
-  areaOf, changeSig, changesOf, countRows, dayGroups, dayRepos, mainFiles, recentAreas, rowState, rowsOf, whatOf,
+  areaOf, areaTag, changeSig, changesOf, countRows, dayGroups, dayRepos, mainFiles, recentAreas, rowState, rowsOf, whatOf,
 } from '../src/shared/today';
 import type { Task } from '../src/shared/types';
 
@@ -227,6 +227,18 @@ test('today: a topic is stale while a task with a result has no change for it; t
   assert.equal(whatOf(task('T-2')), 'title T-2');
 });
 
+test('today: a change phrase that names a task id gives way to the title; an area tag that repeats the card name is dropped', () => {
+  const x = task('T-1', { change: { area: 'CI removal', what: 'What T-0003', sig: '' } });
+  assert.equal(whatOf(x), 'title T-1');
+  x.change = { area: 'CI removal', what: 'Drop the T-shirt sizes', sig: '' };
+  assert.equal(whatOf(x), 'Drop the T-shirt sizes');
+  x.change = { area: 'CI removal', what: 'Bump the T-800 parser', sig: '' };
+  assert.equal(whatOf(x), 'Bump the T-800 parser');
+  assert.equal(areaTag(x, 'CI Removal '), null);
+  assert.equal(areaTag(x, 'Mascot'), 'CI removal');
+  assert.equal(areaTag(task('T-2'), 'Mascot'), null);
+});
+
 test('today: a repository\'s recent areas are offered most used first', () => {
   const ch = (area: string) => ({ change: { area, what: 'w', sig: '' } });
   const tasks = [task('T-1', ch('Today view')), task('T-2', ch('Sidebar')), task('T-3', ch('Today view')), task('T-4', { ...ch('Old'), updatedAt: '2026-10-01T00:00:00Z' }), task('T-5', { ...ch('Other'), repo: 'x' })];
@@ -247,9 +259,10 @@ test('today: the cards group by topic or by repository and area, filtered to one
     task('T-3', { topic: 'B', repo: 'other', status: 'running', finishedAt: null }),
     task('T-4', { topic: 'A', status: 'queued', finishedAt: null }),
   ], TODAY, NOW);
-  assert.deepEqual(dayGroups(d, 'topic', null).map((g) => [g.name, g.rows.map((x) => x.id)]), [['B', ['T-3', 'T-2']], ['A', ['T-1', 'T-4']]]);
-  assert.deepEqual(dayGroups(d, 'topic', 'other').map((g) => [g.name, g.rows.map((x) => x.id)]), [['B', ['T-3']]]);
-  assert.deepEqual(dayGroups(d, 'area', null).map((g) => [g.repo, g.area, g.rows.map((x) => x.id)]), [['demo', 'View', ['T-2', 'T-1']], ['other', null, ['T-3']], ['demo', null, ['T-4']]]);
+  // T-3 is in progress: a row of the Running list only; its card still says something runs.
+  assert.deepEqual(dayGroups(d, 'topic', null).map((g) => [g.name, g.rows.map((x) => x.id), g.running]), [['B', ['T-2'], true], ['A', ['T-1', 'T-4'], false]]);
+  assert.deepEqual(dayGroups(d, 'topic', 'other'), []);
+  assert.deepEqual(dayGroups(d, 'area', null).map((g) => [g.repo, g.area, g.rows.map((x) => x.id)]), [['demo', 'View', ['T-2', 'T-1']], ['demo', null, ['T-4']]]);
   assert.deepEqual(countRows(d.topics.flatMap(rowsOf)), { merged: 1, running: 1, ask: 0, paused: 0, queued: 1, doc: 1 });
   assert.deepEqual(dayRepos(d), ['other', 'demo']);
 });

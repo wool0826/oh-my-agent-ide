@@ -791,7 +791,13 @@ flow('Settings lists thirteen panes under four headings, every setting sits in o
   assert.equal(await app.evaluate("document.querySelector('.snav-i.on').dataset.id"), 'integrations');
   await search('diagnostics');
   assert.deepEqual(await app.evaluate(nav), [['', ['About']]]);
+  // A search finds a row by its words in any order, opens its pane and rings the row.
+  await search('pr self-review');
+  assert.equal(await app.evaluate("document.querySelector('.snav-i.on').dataset.id"), 'workers');
+  assert.deepEqual(await app.evaluate("[...document.querySelectorAll('.pane:not([hidden]) .srow.srow-hit')].map((r) => r.querySelector('input, button')?.id)"), ['set-srev']);
+  assert.notEqual(await app.evaluate("getComputedStyle(document.querySelector('.srow.srow-hit')).boxShadow"), 'none');
   await search('');
+  assert.equal(await app.evaluate("document.querySelectorAll('.srow.srow-hit').length"), 0);
   assert.equal(await app.evaluate("[...document.querySelectorAll('#sheet .snav-i')].filter((b) => !b.hidden).length"), 13);
   assert.equal(await app.evaluate("[...document.querySelectorAll('#sheet .snav-g')].filter((g) => !g.hidden).length"), 5);
   // The palette goes to every pane by its name.
