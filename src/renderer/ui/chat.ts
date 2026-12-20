@@ -17,10 +17,10 @@ import { formatUsd, hasSpend, spendUnsure, spendVars, type Spend } from '../../s
 import { isOver, taskBudget } from '../../shared/budget';
 import { cardLinks, linkify, type ReportLink } from '../../shared/linkify';
 import { taskPrs, type PrSt, type TaskPr } from '../../shared/taskPrs';
-import { linkSource, resultZones, type ResultZone } from '../../shared/resultCard';
+import { cardDiff, linkSource, resultZones, type ResultZone } from '../../shared/resultCard';
 import { mdInline } from '../../shared/markdown';
 import { busyPrs, gateCi, mergeWait, newFailures, type MergeWait } from '../../shared/prMerge';
-import { mergeGoing, queuedPrs } from '../../shared/mergeQueue';
+import { mergeGoing, queuedPrs, queuePlace } from '../../shared/mergeQueue';
 import { choiceOf, isEventKind, takesBranch, type TriggerChoice } from '../../shared/automations';
 import { canPick, openComparisons } from '../../shared/compare';
 import { awayDigest, awayRows, type AwayDigest } from '../../shared/away';
@@ -61,7 +61,7 @@ import { colsHtml, markPick, navItems, rove, slotHtml } from './panes';
 import { setTray, trayFoldHtml, trayGrabHtml } from './tray';
 import { chatTrayDecisions, trayPager } from '../../shared/decisionTray';
 import { following } from '../../shared/trayRoom';
-import { rerunActs } from './rerun';
+import { rerunActs, rerunBtn } from './rerun';
 import { tryActs } from './tryBranch';
 import { revertActs, revertLinks } from './revert';
 import { mockupLinks } from './mockupLink';
@@ -111,10 +111,14 @@ export function prBadges(x: Task) {
   if (going) {
     if (ui.mergeAsk === x.id) ui.mergeAsk = null;
     b.push(`<button type="button" class="btn btn-sm btn-ghost prmerge going" aria-disabled="true" data-tip="${esc(t('pr.waitQueued'))}">${spinner()}${t(`mq.${going}` as Key)}</button>`);
+    // In line behind others: its place, beside the button (T-0546).
+    const n = going === 'waiting' && x.prUrl ? queuePlace(S?.mergeQueue ?? [], x.prUrl, S?.tasks ?? []) : null;
+    if (n) b.push(`<i class="mwait">${t('pr.queuePlace', { n })}</i>`);
   } else if (wait) {
     // A "Merge it?" asked before the PR went back to waiting is not carried over to when it opens again.
     if (ui.mergeAsk === x.id) ui.mergeAsk = null;
-    b.push(`<button type="button" class="btn btn-sm btn-ghost prmerge wait" aria-disabled="true" data-tip="${esc(t(MERGE_WAIT[wait]))}">${t('pr.merge')}</button>`);
+    // What it waits for is a pill beside it, not only its tip (T-0546).
+    b.push(`<button type="button" class="btn btn-sm btn-ghost prmerge wait" aria-disabled="true" data-tip="${esc(t(MERGE_WAIT[wait]))}">${t('pr.merge')}</button><i class="mwait">${t(MERGE_WAIT[wait])}</i>`);
   } else {
     // Ready to merge: a button, asked once before it merges.
     const sure = ui.mergeAsk === x.id;
@@ -165,6 +169,14 @@ function resultParts(x: Task | null, own: readonly string[] | null | undefined, 
 
 /** A result's foot: its buttons (and the room a bookmark button will take), then its cost at the far end. */
 export const resultFoot = (acts: string, spend = '') => (acts || spend ? `${acts}<span class="gap"></span>${spend}` : '');
+
+/** The Changes button of a result card (T-0546): its Worker's Changes tab in one click, with how many files changed. */
+function diffBtn(x: Task | null): string {
+  const d = x ? cardDiff(x, S?.workers ?? []) : null;
+  if (!d) return '';
+  const label = t('res.diff', { n: d.n });
+  return `<button type="button" class="btn btn-sm btn-ghost rdiff" data-action="cmp-changes" data-id="${esc(d.worker)}" aria-label="${esc(label)}" data-tip="${esc(label)}">${sym('s-code')}<span>${d.n}</span></button>`;
+}
 
 /**
  * A result's zones (decision 319): `head`, `body`, `files`, `links`, `foot`, each drawn only when it has something.
@@ -421,7 +433,7 @@ export function chatItemHtml(c: ChatItem) {
         files: p.files,
         prs: p.prs,
         links: p.links,
-        foot: resultFoot(conv + (x ? replyLink(x, c.text, c.id, true) + cardMark(x, c.text, c) : ''), p.spend),
+        foot: resultFoot(conv + diffBtn(x) + rerunBtn(x) + (x ? replyLink(x, c.text, c.id, true) + cardMark(x, c.text, c) : ''), p.spend),
       }, { files: p.nFiles, prs: p.nPrs, links: p.nLinks })}</div>`;
     }
   }

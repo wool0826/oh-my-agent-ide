@@ -21,6 +21,11 @@ export function rerunActs(x: Task | null): string {
   return btn('res-rerun', 's-refresh', t('res.rerun')) + btn('res-menu', 's-more', t('res.menu'), ' aria-haspopup="menu" aria-expanded="false"');
 }
 
+/** Run again now on the chat's result card, in its row of buttons (T-0546). */
+export function rerunBtn(x: Task | null): string {
+  return x && canRerun(x) ? iconButton('res-rerun', 's-refresh', t('res.rerun'), { attrs: ` data-id="${esc(x.id)}"` }) : '';
+}
+
 /** The result row's menu: the run actions only (the Worker header's ⋯ is for exporting). */
 export function rerunMenuHtml(id: string): string {
   const item = (action: string, icon: string, label: string) => mrow({ label, icon, action, attrs: ` data-id="${esc(id)}"`, close: true });
