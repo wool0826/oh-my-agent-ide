@@ -27,3 +27,16 @@ export function linkSource(l: ReportLink): string {
   if (id) return `${host} · ${id}`;
   return l.name === host ? '' : host;
 }
+
+/**
+ * The Changes tab a result card opens in one step (T-0546): its Worker's, while that Worker's worktree still holds the
+ * task (its latest task) and the branch changed files; `n` is how many. Null for any other card.
+ */
+export function cardDiff(
+  x: { id: string; workerId: string | null; changedFiles?: readonly string[] | null },
+  workers: readonly { id: string; repo: string | null; taskIds: readonly string[] }[],
+): { worker: string; n: number } | null {
+  const n = x.changedFiles?.length ?? 0;
+  const w = n && x.workerId ? workers.find((v) => v.id === x.workerId) : null;
+  return w?.repo && w.taskIds[w.taskIds.length - 1] === x.id ? { worker: w.id, n } : null;
+}

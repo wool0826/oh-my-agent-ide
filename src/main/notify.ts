@@ -14,6 +14,11 @@ export const mainWindow = () => (win && !win.isDestroyed() ? win : null);
 
 /** Notifications with buttons or a click are kept from garbage collection until they close, or those do nothing. */
 const live = new Set<Notification>();
+/**
+ * A decision's notification, kept until the decision is settled (T-0548): on Windows a toast that times out goes on
+ * waiting in the Action Center, where its click and buttons must still work. Settled, it is taken back from there.
+ */
+const asking = new Map<string, Notification>();
 
 /**
  * A decision is needed: the renderer plays the chosen sound and blinks the sidebar,
@@ -28,7 +33,7 @@ const quiet = () => { const s = loadSettings(); return inQuietHours(s.quietFrom,
  * `source` is who asks (a Worker's id, or the Dispatcher). Several decisions from one source within a few seconds
  * are one burst: the first sounds and notifies, the rest only show in the inbox.
  */
-export function notifyDecision(title: string, body: string, actions: { text: string; run: () => void }[] = [], source = 'dispatcher') {
+export function notifyDecision(id: string, title: string, body: string, actions: { text: string; run: () => void }[] = [], source = 'dispatcher') {
   const loud = !quiet() && bursts.allow(`decision:${source}`, Date.now());
   // The sidebar blinks either way; the sound plays only when this one may be loud.
   win?.webContents.send('decision-alert', loud);
@@ -37,13 +42,35 @@ export function notifyDecision(title: string, body: string, actions: { text: str
     if (loud && process.platform === 'darwin') app.dock?.bounce('informational');
   }
   if (!loud || !loadSettings().notifications || !Notification.isSupported()) return;
+  // The buttons show on macOS and on Windows (the toast's action buttons in Electron 45).
   const n = new Notification({ title, body, silent: true, actions: actions.map((a) => ({ type: 'button' as const, text: a.text })) });
-  n.on('click', () => { win?.show(); win?.focus(); });
+  // A click opens the window at the decision's card (T-0548).
+  n.on('click', () => openDecision(id));
   // A button answers the decision where it is; the window stays as it was.
-  n.on('action', (_e, i) => { const index = typeof i === 'number' ? i : (i as { actionIndex: number }).actionIndex; actions[index]?.run(); });
-  live.add(n);
-  n.on('close', () => live.delete(n));
+  n.on('action', (e) => actions[e.actionIndex]?.run());
+  asking.get(id)?.close();
+  asking.set(id, n);
+  // Dismissed, it is gone; timed out (Windows), it waits in the Action Center until the decision is settled.
+  n.on('close', (e) => { if (e.reason !== 'timedOut' && asking.get(id) === n) asking.delete(id); });
   n.show();
+}
+
+/** The decision was answered or withdrawn: its notification leaves the screen and the Action Center. */
+export function settleDecisionNotice(id: string) {
+  const n = asking.get(id);
+  asking.delete(id);
+  n?.close();
+}
+
+/** Shows the window at a decision's card (its OS notification was clicked). */
+export function openDecision(id: string) {
+  // A notification can outlive the window (macOS, closed without the tray).
+  const w = mainWindow();
+  if (!w) return;
+  if (w.isMinimized()) w.restore();
+  w.show();
+  w.focus();
+  w.webContents.send('open-decision', id);
 }
 
 /**

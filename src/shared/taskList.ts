@@ -1,5 +1,6 @@
 // A Worker's tasks as a list (T-0287): the group each one is under, its glyph, and how long one took.
 
+import { phaseGlyph, taskPhase, type PhaseTask } from './taskPhase';
 import type { Task } from './types';
 
 /** Still going, ended without a result (failed, stopped or cancelled), or finished. */
@@ -15,17 +16,9 @@ export function taskGroup(x: Pick<Task, 'status'>): TaskGroup {
 
 export type TaskGlyph = 'run' | 'ask' | 'wait' | 'pr' | 'done' | 'err' | 'idle';
 
-/** The state icon in front of a task's title; one the user stopped is not drawn as an error. */
-export function taskGlyph(x: Pick<Task, 'status' | 'stopped'>): TaskGlyph {
-  switch (x.status) {
-    case 'running': return 'run';
-    case 'waiting': return 'ask';
-    case 'queued': case 'blocked': return 'wait';
-    case 'pr_open': return 'pr';
-    case 'done': return 'done';
-    case 'failed': return x.stopped ? 'idle' : 'err';
-    default: return 'idle';
-  }
+/** The state icon in front of a task's title, by its phase (shared/taskPhase.ts); one the user stopped is not drawn as an error. */
+export function taskGlyph(x: PhaseTask): TaskGlyph {
+  return phaseGlyph(taskPhase(x));
 }
 
 /** The tasks, given oldest first, under their groups, newest first in each; a group with none is left out. */

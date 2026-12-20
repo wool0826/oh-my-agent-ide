@@ -26,8 +26,8 @@ export function decisionsTools(d: Dispatcher) {
       })).min(2).max(PARTS_MAX).optional().describe('Several related questions on one card, answered one at a time and sent together; then leave options and recommended out, and question is the card\'s title. The answer lists each question with its answer, "(no answer)" for one left unanswered.'),
       context: z.string().optional().describe('The full background; the card keeps it behind its details control.'),
       what: z.string().optional().describe(`One line in ${langName()}, at most ${BRIEF_MAX} characters, a phrase not a sentence: what is decided.`),
-      why: z.string().optional().describe(`One line in ${langName()}, at most ${BRIEF_MAX} characters, a phrase not a sentence: why the user must decide this.`),
-      risk: z.string().optional().describe(`One line in ${langName()}, at most ${BRIEF_MAX} characters, a phrase not a sentence: what could go wrong or is hard to undo.`),
+      why: z.string().optional().describe(`One line in ${langName()}, at most ${BRIEF_MAX} characters, a phrase not a sentence: why the user must decide this, naming what is at stake (the file, branch, PR, task, data or cost) and what the answers change. Never a general phrase such as "needs your input".`),
+      risk: z.string().optional().describe(`One line in ${langName()}, at most ${BRIEF_MAX} characters, a phrase not a sentence: what could go wrong or is hard to undo, naming what it touches. Leave it out when nothing is; never "none".`),
       outcome: z.string().optional().describe(`One line in ${langName()}, at most ${BRIEF_MAX} characters, a phrase not a sentence: what happens once it is answered.`),
       needs_user: z.boolean().optional().describe('true when only the user may decide this, even while they are away: risky or irreversible (force push, deleting data or branches with unmerged work), spending money, sending content outside the repository, security-sensitive, or reserved to the user by their rules or memory. Otherwise false. Left out, it counts as true.'),
       refs: z.array(z.object({

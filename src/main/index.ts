@@ -8,7 +8,7 @@ import { accounts } from './accounts';
 import { initMemory, memoryEvents } from './memory';
 import { repoEvents } from './repos';
 import { installPlugin } from './runtime';
-import { onDecisionCreated, onLateAnswer, pruneDecisions, withdraw } from './decisions';
+import { onDecisionCreated, onDecisionEdited, onDecisionSettled, onLateAnswer, pruneDecisions, withdraw } from './decisions';
 import { startDeadlines } from './decisionDeadlines';
 import { createTask, dispatcher } from './agents/dispatcher';
 import { workers } from './agents/workers';
@@ -25,7 +25,7 @@ import { botWatch } from './botWatch';
 import { startBotBuild } from './botBuild';
 import { startNightlyTidy } from './memoryTidy';
 import { startPrMonitor, checkPrsSoon, prWatchChanged, resumeCiQuestion } from './prmonitor';
-import { notifyDecision, notifyInfo, notifyUsage, setWindow } from './notify';
+import { notifyDecision, notifyInfo, notifyUsage, setWindow, settleDecisionNotice } from './notify';
 import { resources } from './resources';
 import { notifyActions } from '../shared/notifyActions';
 import { withdrawnAtStart } from '../shared/inbox';
@@ -337,10 +337,14 @@ async function boot() {
   onDecisionCreated((d) => {
     // Simple decisions carry their answers as buttons on the notification.
     const actions = notifyActions(d).map((a) => ({ text: 'key' in a.label ? t(a.label.key) : a.label.text, run: () => userAnswer(d.id, a.answer) }));
-    notifyDecision(d.workerId ? t('noti.workerWaits', { id: d.workerId }) : t('noti.decision'), notifyText(d), actions, d.workerId ?? 'dispatcher');
+    notifyDecision(d.id, d.workerId ? t('noti.workerWaits', { id: d.workerId }) : t('noti.decision'), notifyText(d), actions, d.workerId ?? 'dispatcher');
     const task = d.taskId ? store.data.tasks.find((x) => x.id === d.taskId) : undefined;
     tellRemote(decisionNews(d, remoteChoices(t, d), task?.repo ?? null));
   });
+  // Answered anywhere or withdrawn: its OS notification goes, so no old toast answers it again.
+  onDecisionSettled((d) => settleDecisionNotice(d.id));
+  // Edited (update_decision), its old buttons could answer with a replaced option: the notification goes too.
+  onDecisionEdited((d) => settleDecisionNotice(d.id));
   onLateAnswer((d) => {
     // A bot proposal's answer goes to its builder from main/botBuild.ts.
     if (d.workerId && d.source !== 'bot') {

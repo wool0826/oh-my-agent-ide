@@ -4,6 +4,7 @@
 // whose tasks changed is written again. Until one exists, the tasks' own results stand in for it.
 // T-0514 (option A of T-0508): the same pass writes each task's change (a short area tag and a "what" noun phrase),
 // and the view draws topic cards of task rows, by topic or by area, with counts by repository.
+import { inProgress, taskPhase } from './taskPhase';
 import type { Task, TaskChange, TextEdit } from './types';
 
 /** The model that writes the summaries: one short pass, for the topics that changed only. */
@@ -18,10 +19,10 @@ const RESULT_MAX = 300;
 export const NOTES_KEPT_DAYS = 60;
 /** How far back the day picker goes, in days. */
 export const DAYS_SHOWN = 30;
-/** Tasks in progress, which the day's Running block lists. */
-const RUNNING = new Set<Task['status']>(['running', 'waiting']);
+/** Tasks in progress (shared/taskPhase.ts), which the day's Running block lists: at work, waiting for an answer or paused. */
+const running = (x: Task) => inProgress(taskPhase(x));
 /** Tasks not started yet, which today's topics list after their work. */
-const WAITING = new Set<Task['status']>(['queued', 'blocked']);
+const waiting = (x: Task) => taskPhase(x) === 'queued';
 
 /** A label as kept: one line, trimmed, at most TOPIC_MAX characters; null for nothing. */
 export function cleanTopic(v: unknown): string | null {
@@ -83,7 +84,7 @@ function lastAt(x: Task): string {
 
 /** A task of the day: it finished, failed (not stopped by the user) or had its PR merged that day; on today, one in progress too. */
 function ofDay(x: Task, day: string, today: boolean): boolean {
-  if (today && RUNNING.has(x.status)) return true;
+  if (today && running(x)) return true;
   if (x.status === 'cancelled' || x.stopped) return false;
   if (dayOfIso(x.mergedAt) === day) return true;
   if (x.status === 'done' || x.status === 'pr_open') return dayOfIso(x.finishedAt) === day;
@@ -129,7 +130,7 @@ export function dayDigest(tasks: readonly Task[], day: string, now: Date): Diges
   const today = day === dayKey(now);
   const byId = new Map(tasks.map((x) => [x.id, x]));
   const mine = tasks.filter((x) => ofDay(x, day, today));
-  const at = (x: Task) => RUNNING.has(x.status) ? now.toISOString() : lastAt(x);
+  const at = (x: Task) => running(x) ? now.toISOString() : lastAt(x);
   const groups = new Map<string, Topic>();
   for (const x of [...mine].sort((a, b) => at(b).localeCompare(at(a)))) {
     const label = topicOf(x, (id) => byId.get(id));
@@ -140,11 +141,11 @@ export function dayDigest(tasks: readonly Task[], day: string, now: Date): Diges
     g.tasks.push(x);
     if (x.prUrl && !g.prs.includes(x.prUrl)) g.prs.push(x.prUrl);
     if (x.repo && !g.repos.includes(x.repo)) g.repos.push(x.repo);
-    if (RUNNING.has(x.status)) g.running = true;
+    if (running(x)) g.running = true;
   }
   // Today, the tasks still to start join their topic (or make one); they are not part of its summary.
   if (today) {
-    for (const x of tasks.filter((y) => WAITING.has(y.status)).sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
+    for (const x of tasks.filter((y) => waiting(y)).sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
       const label = topicOf(x, (id) => byId.get(id));
       const key = label ? `t:${topicKey(label)}` : `x:${x.id}`;
       let g = groups.get(key);
@@ -159,7 +160,7 @@ export function dayDigest(tasks: readonly Task[], day: string, now: Date): Diges
   return {
     day,
     topics,
-    running: mine.filter((x) => RUNNING.has(x.status)).sort((a, b) => (b.startedAt ?? b.createdAt).localeCompare(a.startedAt ?? a.createdAt)),
+    running: mine.filter((x) => running(x)).sort((a, b) => (b.startedAt ?? b.createdAt).localeCompare(a.startedAt ?? a.createdAt)),
     done: mine.filter((x) => (x.status === 'done' || x.status === 'pr_open') && dayOfIso(x.finishedAt) === day).length,
     merged: merged.size,
   };
@@ -219,7 +220,7 @@ function hash(s: string): string {
  */
 export function topicSig(t: Topic): string {
   const parts = [...t.tasks].sort((a, b) => a.id.localeCompare(b.id))
-    .map((x) => RUNNING.has(x.status) ? `${x.id}|run` : `${x.id}|${x.status}|${x.prState ?? (x.mergeCommit ? 'MERGED' : '')}|${hash(x.summary ?? '')}`);
+    .map((x) => running(x) ? `${x.id}|run` : `${x.id}|${x.status}|${x.prState ?? (x.mergeCommit ? 'MERGED' : '')}|${hash(x.summary ?? '')}`);
   return hash(`${t.name}\n${parts.join('\n')}`);
 }
 
@@ -291,7 +292,7 @@ export function notePrompt(topics: readonly Topic[], areas: Record<string, strin
       id: x.id,
       title: x.title,
       ...(x.repo ? { repo: x.repo } : {}),
-      state: RUNNING.has(x.status) ? 'in progress' : x.status === 'failed' ? 'failed' : 'done',
+      state: running(x) ? 'in progress' : x.status === 'failed' ? 'failed' : 'done',
       ...(prNum(x.prUrl) ? { pr: `#${prNum(x.prUrl)}`, merged: x.prState === 'MERGED' } : x.mergeCommit ? { merged: true, commit: x.mergeCommit.slice(0, 7) } : {}),
       ...(cleanArea(x.area) ? { area: cleanArea(x.area) } : {}),
       ...(x.scope?.target ? { target: x.scope.target.slice(0, 160) } : {}),
@@ -453,23 +454,26 @@ export function mainFiles(files: readonly string[] | null | undefined, n = 3): {
 }
 
 /** What a row shows a task as. */
-export type RowState = 'merged' | 'running' | 'queued' | 'doc' | 'done' | 'failed';
+export type RowState = 'merged' | 'running' | 'ask' | 'paused' | 'queued' | 'doc' | 'done' | 'failed';
 
+/** By the task's phase (shared/taskPhase.ts): one waiting for the user's decision is not drawn as running. */
 export function rowState(x: Task): RowState {
-  if (WAITING.has(x.status)) return 'queued';
-  if (RUNNING.has(x.status)) return 'running';
+  const p = taskPhase(x);
+  if (p === 'queued') return 'queued';
+  if (p === 'ask' || p === 'paused') return p;
+  if (p === 'run' || p === 'asked') return 'running';
   if (x.status === 'failed') return 'failed';
-  if (x.prState === 'MERGED' || x.mergeCommit) return 'merged';
+  if (p === 'merged') return 'merged';
   if (x.kind !== 'code') return 'doc';
   return 'done';
 }
 
 /** The counts a tile shows. */
-export const COUNTED = ['merged', 'running', 'queued', 'doc'] as const;
+export const COUNTED = ['merged', 'running', 'ask', 'paused', 'queued', 'doc'] as const;
 export type Counts = Record<(typeof COUNTED)[number], number>;
 
 export function countRows(list: readonly Task[]): Counts {
-  const c: Counts = { merged: 0, running: 0, queued: 0, doc: 0 };
+  const c: Counts = { merged: 0, running: 0, ask: 0, paused: 0, queued: 0, doc: 0 };
   for (const x of list) {
     const s = rowState(x);
     if (s in c) c[s as keyof Counts]++;
@@ -495,7 +499,7 @@ export interface Group { key: string; name: string; topic: Topic | null; area: s
  */
 export function dayGroups(d: Digest, by: 'topic' | 'area', repo: string | null): Group[] {
   const keep = (x: Task) => !repo || x.repo === repo;
-  const live = (x: Task) => RUNNING.has(x.status);
+  const live = running;
   if (by === 'topic') {
     return d.topics.map((t) => {
       const all = rowsOf(t).filter(keep);

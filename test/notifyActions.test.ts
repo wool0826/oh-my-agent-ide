@@ -20,6 +20,12 @@ test('a plan has no buttons: it has to be read', () => {
   assert.deepEqual(notifyActions({ source: 'plan', options: [] }), []);
 });
 
+test('notifyActions: a saved script to run has no buttons: it runs only as its card shows it (T-0548)', () => {
+  const script = { id: 's1', name: 'deploy', repo: 'app', cmd: 'npm run deploy' };
+  assert.deepEqual(notifyActions({ source: 'dispatcher', options: [{ label: 'Run' }, { label: 'Do not run' }], script }), []);
+  assert.equal(notifyActions({ source: 'dispatcher', options: [{ label: 'Run' }, { label: 'Do not run' }], script: null }).length, 2);
+});
+
 test('a waiting task is timed, then gives its slot back, and starts over when it runs again', () => {
   const at = Date.parse('2026-11-22T10:00:00Z');
   const iso = (min: number) => new Date(at + min * 60_000).toISOString();

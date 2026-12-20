@@ -2293,6 +2293,12 @@ export function init() {
     if (ui.view === 'worker' && ui.pair?.id === id) renderPair();
   });
   ide.onOpenResult(gotoResult);
+  // A decision's OS notification was clicked (T-0548): its card, as its row in the sidebar opens it.
+  // Settings, a sheet over the window, closes first so the card is in view.
+  ide.onOpenDecision((id) => {
+    if (ui.settingsShown) closeSettings();
+    const row = document.createElement('i'); row.dataset.action = 'goto-decision'; row.dataset.id = id; void act(row, new Event('click'));
+  });
   ide.onUsageOpen(() => { if (!usagePop.pinned) toggleUsagePin(false); });
   initResources();
   // A task ended: its own sound, not the decision's, so the two are told apart by ear.

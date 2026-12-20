@@ -15,11 +15,12 @@ const MAX_LABEL = 28;
 
 /**
  * A permission gets Allow and Deny. A question gets its options when they are few, short and need no
- * description to choose between. A plan gets none: it has to be read first.
+ * description to choose between. A plan gets none: it has to be read first. Nor does a saved script to run
+ * (run_script, T-0486): it runs only as its card shows it, and the notification does not show the command (T-0548).
  */
-export function notifyActions(d: Pick<Decision, 'source' | 'options'>): NotifyAction[] {
+export function notifyActions(d: Pick<Decision, 'source' | 'options'> & Partial<Pick<Decision, 'script'>>): NotifyAction[] {
   if (d.source === 'permission') return [{ label: { key: 'allow' }, answer: ALLOW }, { label: { key: 'deny' }, answer: DENY }];
-  if (d.source === 'plan' || d.source === 'bot') return [];
+  if (d.source === 'plan' || d.source === 'bot' || d.script) return [];
   const o = d.options;
   if (o.length < 2 || o.length > MAX_BUTTONS) return [];
   if (o.some((x) => x.description || x.label.length > MAX_LABEL)) return [];

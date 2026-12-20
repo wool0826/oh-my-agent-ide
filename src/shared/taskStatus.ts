@@ -1,6 +1,6 @@
 // How a Worker's task moves between statuses, and when a follow-up message reopens a finished one.
 
-import { reopenSteps } from './steps';
+import { finishSteps, reopenSteps } from './steps';
 import type { Task, TaskStatus } from './types';
 
 /** How long after a task finished (or failed) a follow-up reopens it instead of being a message on its own. */
@@ -13,6 +13,7 @@ export const REOPEN_MS = 3 * 86400_000;
  */
 export function setStatus(task: Task, status: TaskStatus, on: Task['waitingOn'] = null, now = new Date().toISOString()) {
   reopenSteps(task, status);
+  finishSteps(task, status, now);
   if ((status === 'waiting') !== (task.status === 'waiting')) {
     task.waitingSince = status === 'waiting' ? now : null;
     task.slotReleased = false;
