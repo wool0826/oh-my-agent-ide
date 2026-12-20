@@ -12,7 +12,10 @@ const answer = (val) => `${DEC} [data-action="answer"][data-val="${val}"]`;
 const fakeReady = { settings: { updateCheck: true, maxWorkers: 1 }, env: { OMA_FAKE_UPDATE: '9.9.9' } };
 
 flow('a downloaded update shows in Settings and its restart waits while Workers or queued tasks are working', fakeReady, async (app) => {
-  await app.until("document.querySelector('.side-foot [data-action=\"open-settings\"]').classList.contains('has-update')", 'the dot on the gear');
+  // The chip in the strip names it and restarts into it while nothing works; the gear's dot is for a failed check only.
+  const CHIP = "document.getElementById('upd-btn')";
+  await app.until(`!${CHIP}.hidden && ${CHIP}.innerText === 'v9.9.9' && ${CHIP}.dataset.action === 'update-apply'`, 'the update chip, ready to restart');
+  assert.equal(await app.evaluate("document.querySelector('.side-foot [data-action=\"open-settings\"]').classList.contains('has-update')"), false);
   await app.click('[data-action="open-settings"]');
   await app.click('.snav-i[data-id="about"]');
   await app.until("document.getElementById('upd-st')?.innerText === '9.9.9 ready'", 'the ready row');
@@ -30,12 +33,14 @@ flow('a downloaded update shows in Settings and its restart waits while Workers 
   // Settings stayed open: the row follows the work as it changes.
   await app.until("document.getElementById('upd-wait')?.innerText === 'Workers running 1 · Tasks queued 1'", 'what the restart waits for');
   assert.equal(await app.evaluate("document.getElementById('upd-apply').disabled"), true);
+  // The chip leads to these rows instead.
+  assert.equal(await app.evaluate(`${CHIP}.dataset.action + ' ' + ${CHIP}.dataset.v`), 'open-settings about');
   // The main process refuses it too.
   assert.equal(await app.evaluate("return await window.ide.call('update:apply');"), false);
 
   // With the setting off the rows go.
   await app.click('#set-upd');
-  await app.until("!document.getElementById('upd-st')", 'no status row with the setting off');
+  await app.until(`!document.getElementById('upd-st') && ${CHIP}.hidden`, 'no status row and no chip with the setting off');
 });
 
 const openUpdates = async (app) => {
@@ -64,10 +69,13 @@ flow('with main as the source, Update builds it and the install waits until the 
 });
 
 flow('a main build that fails leaves the version as it is, with its log and Update to try again', { settings: { updateCheck: true, updateSource: 'main', updateSourcePicked: true }, env: { OMA_FAKE_MAIN: '3:fail' } }, async (app) => {
-  await openUpdates(app);
+  // The strip's chip says how far main is and opens the update's rows.
+  await app.until("document.getElementById('upd-btn')?.innerText === 'main +3'", 'the update chip');
+  await app.click('#upd-btn');
   await app.until("document.getElementById('upd-st')?.innerText === 'main · 3 commits'", 'how far main is ahead');
   await app.click('#upd-build');
   await app.until("document.getElementById('upd-st')?.innerText === 'Build failed · Package'", 'the failed step');
+  assert.equal(await app.evaluate("document.getElementById('upd-btn').dataset.tone"), 'danger');
   await app.click('[data-action="update-log"]');
   await app.until("return (await window.ide.call('e2e:opened')).some(([k]) => k === 'update:log')", 'the build log opened');
   assert.equal(await app.evaluate("document.getElementById('upd-build').disabled"), false);

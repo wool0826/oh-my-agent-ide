@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addMention, chipFold, dropMention, mentionAt, mentionBlock, mentionRows, prNumber, repoWhere, splitMentions, type MentionSources } from '../src/shared/mentions';
+import { addMention, chipFold, dropMention, mentionAt, mentionBlock, mentionRows, namesOtherWorker, prNumber, repoWhere, splitMentions, type MentionSources } from '../src/shared/mentions';
 import type { Mention } from '../src/shared/types';
 
 const words = { done: '완료', merged: '머지', closed: '닫힘' };
@@ -144,4 +144,10 @@ test('mentions: a long file list gives the first matches by name, then by path',
   assert.equal(r.length, 6);
   assert.ok(r.every((x) => x.mention.label.startsWith('x1')));
   assert.ok(Date.now() - t0 < 500);
+});
+
+test('mentions: a Worker composer message naming another Worker is one the Dispatcher should hear', () => {
+  assert.equal(namesOtherWorker([{ kind: 'worker', id: 'W-2' }], 'W-1'), true);
+  assert.equal(namesOtherWorker([{ kind: 'worker', id: 'W-1' }, { kind: 'file', id: 'a.ts' }], 'W-1'), false);
+  assert.equal(namesOtherWorker([], 'W-1'), false);
 });

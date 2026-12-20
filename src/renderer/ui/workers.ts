@@ -1,5 +1,5 @@
 // The Worker view: the list, a conversation with its Changes tab, the inspector, and cancelling queued tasks.
-import type { AccountView, DiffView, LogPage, Task, Worker, WorkerLogItem } from '../../shared/types';
+import type { AccountView, Decision, DiffView, LogPage, Task, Worker, WorkerLogItem } from '../../shared/types';
 import { type Key } from '../../shared/i18n';
 import { cancelSet, followersOf, holdsWorktree, isHeld, isQueued, statusAfterCancel, type CancelReport } from '../../shared/queue';
 import { overlapLine } from '../../shared/overlap';
@@ -30,7 +30,7 @@ import { openPop } from './controls';
 import { layerClose, layerOpen } from './layer';
 import { sentFiles, shotsOf } from './shotview';
 import { refLine, refsHtml } from './taskRef';
-import { $, spinner, acctLabel, agoHtml, patchInto, revealView, scrollQuietly, base, call, errText, esc, hhmm, holdTop, ic, ide, inline, k, keepInputs, keepScroll, lang, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, threadView, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask, pauseButton } from './core';
+import { $, closeBtn, spinner, acctLabel, agoHtml, patchInto, revealView, scrollQuietly, base, call, errText, esc, hhmm, holdTop, ic, ide, inline, k, keepInputs, keepScroll, lang, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, threadView, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask, pauseButton } from './core';
 import { closeTab } from './xterm';
 import { go } from './history';
 import { dlgHead, tile } from './popup';
@@ -569,8 +569,8 @@ export const forgetWsTray = () => { wsTrayDrawn = ''; };
 
 /**
  * The tray over the Worker composer (T-0254, option C): the Worker's open decisions, whole, grown up from the
- * composer. The text typed answers the oldest question or plan (M7); the head's link sends it as a normal message
- * instead, or back. A permission is answered on its card only.
+ * composer. The text typed answers the oldest question or plan (M7), which a chip inside the composer names (T-0550);
+ * its × sends the text as a normal message instead, and the head's link back. A permission is answered on its card only.
  */
 export function renderComposerDecision() {
   const el = $('#ws-tray');
@@ -590,7 +590,7 @@ export function renderComposerDecision() {
   ui.decShown = w && target ? { wid: w.id, id: target.id } : null;
   const skipped = target ? null : open.find((d) => d.source !== 'permission') ?? null;
   const link = (action: string, id: string, key: Key) => `<button type="button" class="linkbtn" data-action="${action}" data-id="${esc(id)}">${t(key)}</button>`;
-  const end = target ? link('dec-as-message', target.id, 'dec.asMessage') : skipped ? link('dec-answer-it', skipped.id, 'dec.answerIt') : '';
+  const end = !target && skipped ? link('dec-answer-it', skipped.id, 'dec.answerIt') : '';
   setTray(el, open.length > 0, (box) => {
     const cards = open.map((d) => decisionHtml(d, true)).join('');
     const html = `${trayHeadHtml(open.length, end)}<div class="dtray-box" data-scroll="wtray"><div class="group">${cards}</div></div>`;
@@ -603,7 +603,16 @@ export function renderComposerDecision() {
   // The hint says how the text answers; with a normal message there is none.
   const ph = target ? decisionHint(target) : '';
   if (inp.placeholder !== ph) inp.placeholder = ph;
+  drawAnswerChip(target);
   updateSendButton();
+}
+
+/** The chip inside the Worker composer naming the decision its text answers, with its × to send a normal message. */
+function drawAnswerChip(d: Decision | null) {
+  const el = $('#ws-answer');
+  const html = d ? `${sym(d.source === 'plan' ? 's-doc' : 's-chat')}<b>${esc(t('dec.answering'))}</b><span>${esc(oneLine(d.title, 160))}</span>${closeBtn('dec-as-message', t('dec.asMessage'), { place: 'field', attrs: ` data-id="${esc(d.id)}"` })}` : '';
+  if (el.innerHTML !== html) el.innerHTML = html;
+  el.hidden = !d;
 }
 
 /**
@@ -699,7 +708,6 @@ export function renderWorkerInspector() {
       ${canStop(w, cur) ? `<button class="btn btn-icon" data-action="worker-stop" data-id="${w.id}" aria-label="${esc(t('wk.stop'))}" data-tip="${esc(t('wk.stop'))}">${sym('s-stop16')}</button>` : ''}
       ${failed ? `<button class="btn" data-action="worker-continue" data-id="${w.id}">${t('wk.continue')}</button>` : ''}
       ${w.status === 'archived' ? `<button class="btn" data-action="worker-unarchive" data-id="${w.id}">${t('wk.restore')}</button>` : workerBusy(w, tasks) ? '' : `<button class="btn" data-action="worker-archive" data-id="${w.id}">${t('wk.archive')}</button>`}
-      <button class="btn btn-primary" data-action="worker-msg" data-id="${w.id}">${t('wk.message')}</button>
     </div>`; });
   tickDecisions(root);
 }

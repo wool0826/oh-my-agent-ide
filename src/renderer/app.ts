@@ -48,6 +48,7 @@ import { $, ACTS, announce, fileTarget, isMac, applyStaticText, call, esc, hhmm,
 import { midPath } from '../shared/pathText';
 import type { Mention, Task, Worker as AgentWorker } from '../shared/types';
 import type { SideSec } from '../shared/sideRail';
+import { namesOtherWorker } from '../shared/mentions';
 import { drawComposerChips, dropMentionChip, mentionKeys, mentionsChanged, mentionsSent, mentionTyped, openMentionChips, withMentions } from './ui/mentions';
 import { go, navKey, navStep, readMemFile, screen, show } from './ui/history';
 import { loadMemory, renderMemory, renderMemSync, searchMem, tidyMemFile, undoTidy } from './ui/memory';
@@ -69,7 +70,7 @@ import type { AwayChoice } from '../shared/awayMode';
 import { copyValue, folderThere, loadEditors, openFolder, openMenuHtml, revealLabel, rowOpenItems } from './ui/openWith';
 import { recheckFiles } from './ui/files';
 import { openViewer, outline, tocAsColumn, viewerAct, viewerZoom, zoomViewer } from './ui/fileView';
-import { viewKind } from '../shared/fileView';
+import { fileOpens } from '../shared/fileView';
 import { bindMarks, loadMarks, openMark, removeMark, toggleMark } from './ui/marks';
 import { besideKey, bindPanes, closePaneOf, keepPanes, openBesideOf, paneKey, panesShown, renderPair, toggleBesideKey } from './ui/split';
 import { bindDiffKeys, foldAll, goTo, setLayout, setSeen, showFocused, startFileComment, toggleFold, watchDiffWidth } from './ui/diffView';
@@ -90,7 +91,7 @@ import { copyText } from './ui/copy';
 import { lastPress, selectionMark, watchPresses } from './ui/press';
 import { copiesSelection, opensLink } from '../shared/linkClick';
 import { cancelScriptEdit, editScript, pickScriptFolder, runScript, saveScript } from './ui/scripts';
-import { chatPreset, dropPreset, setPreset, slashTyped } from './ui/slash';
+import { chatPreset, dropPreset, setPreset, slashTyped, wsPreset, wsPresetSent } from './ui/slash';
 import { openSkills } from './ui/skills';
 import { bindDock, dock } from './ui/dock';
 import { bindTerm, hideTerm, newTermTab, openTerm, pickTermFolder, renderTerm, setTermView, term, toggleTerm } from './ui/terminal';
@@ -572,14 +573,14 @@ export async function act(el: HTMLElement, e: Event) {
     // The open item's button again puts the sidebar away; another item's switches to it, open (T-0256).
     case 'ins-tab': if (!ui.insMin && ui.insTab === insTabOf(el.dataset.v)) { togglePanel('ins'); break; }
       ui.insTab = insTabOf(el.dataset.v); if (ui.insTab === 'files') recheckFiles(); ui.memoEdit = null; cancelScriptEdit(); ui.memoDel = null; if (ui.insMin) togglePanel('ins'); renderChatInspector(); swapIn($('#chat-ins')); break;
-    case 'preset-x': dropPreset(el.dataset.v ?? ''); break;
+    case 'preset-x': dropPreset(el.dataset.v ?? '', el.dataset.box === 'ws' ? 'ws' : 'chat'); break;
     case 'skills-open': openSkills(); break;
     case 'mention-x': dropMentionChip(el.dataset.box as Box, Number(el.dataset.i)); break;
     case 'mention-more': openMentionChips(el.dataset.box as Box); break;
     case 'send-err-x': { const box = el.dataset.box === 'ws' ? 'ws' : 'chat'; setSendErr(box, ''); $(box === 'chat' ? '#chat-input' : '#ws-input').focus(); break; }
     case 'form-err-x': if (id === 'memo' || id === 'script') { ui.formErr[id] = ''; renderChatInspector(); } break;
     // The Worker composer: send a normal message past the open decision, or answer it after all (M7).
-    case 'ws-fwd': setFwd(!ui.wFwd); $('#ws-input').focus(); break;
+    case 'ws-fwd': if (ui.wSel) setFwd(ui.wSel, !ui.wFwd.has(ui.wSel)); $('#ws-input').focus(); break;
     case 'dec-as-message': if (id) { ui.decAsMessage.add(id); renderComposerDecision(); $('#ws-input').focus(); } break;
     case 'dec-answer-it': if (id) { ui.decAsMessage.delete(id); renderComposerDecision(); $('#ws-input').focus(); } break;
     case 'memo-add': await addMemo(); break;
@@ -1071,9 +1072,13 @@ export async function act(el: HTMLElement, e: Event) {
       getSelection()?.removeAllRanges();
       await call('open:external', el.dataset.href); break;
     case 'copy-url': await navigator.clipboard.writeText(el.dataset.href ?? '').then(() => toast(t('sel.copied')), () => toast(t('copy.failed'), true)); break;
-    // A Markdown or HTML report opens in the right sidebar's viewer (T-0502); the rest, and any file off the chat, in its app.
+    // A report the viewer shows opens in the right sidebar's viewer (T-0502), from any screen (T-0550); the rest, and
+    // a Ctrl/Cmd+click, in its app.
     case 'open-file': e.preventDefault();
-      if (ui.view === 'chat' && viewKind(el.dataset.path ?? '')) { openInViewer(el.dataset.path!.trim()); break; }
+      if (fileOpens(el.dataset.path ?? '', e instanceof MouseEvent && (e.ctrlKey || e.metaKey)) === 'viewer') {
+        if (ui.view !== 'chat') go({ view: 'chat' });
+        openInViewer(el.dataset.path!.trim()); break;
+      }
       await call('open:path', el.dataset.path); break;
     case 'open-file-app': e.preventDefault(); await call('open:path', el.dataset.path); break;
     // The viewer's buttons; the outline is a menu while the viewer is too narrow for its column.
@@ -1224,7 +1229,6 @@ export async function act(el: HTMLElement, e: Event) {
     case 'shot-zoom': zoomShot(Number(el.dataset.d)); break;
     case 'confirm-ok': await confirmOk(); break;
     case 'worker-unarchive': await call('worker:unarchive', id); break;
-    case 'worker-msg': openWorker(id); setTimeout(() => $('#ws-input').focus(), 30); break;
     case 'repo-select': if (!ui.repoAdding) ui.repoAdd = false; go({ repoSel: id }); renderRepos(); break;
     case 'repo-add-open': ui.repoAdd = true; ui.repoAddError = ''; renderRepos(); $('#repo-add-url').focus(); break;
     // The first-run step: the Repositories view with its add form open, in a right sidebar that shows.
@@ -1489,7 +1493,7 @@ export function swapDraft(from: string | null, to: string | null) {
   ui.mentions.ws = d.mentions ?? [];
   ui.mentionSel.ws = -1;
   ui.mentionOpen.ws = false;
-  setFwd(false);
+  drawFwd();
   drawComposerChips('ws');
   // A failed send is said where it failed; what was not sent is in that Worker's draft.
   setSendErr('ws', '');
@@ -1497,9 +1501,15 @@ export function swapDraft(from: string | null, to: string | null) {
   renderChips('ws');
 }
 
-/** The Worker composer's "forward to the Dispatcher" toggle: on for the next message only (T-0219). */
-function setFwd(on: boolean) {
-  ui.wFwd = on;
+/** The Worker composer's "forward to the Dispatcher" toggle (T-0219): per Worker, on until turned off (T-0550). */
+function setFwd(wid: string, on: boolean) {
+  if (on) ui.wFwd.add(wid); else ui.wFwd.delete(wid);
+  drawFwd();
+}
+
+/** The toggle as the selected Worker has it. */
+function drawFwd() {
+  const on = !!ui.wSel && ui.wFwd.has(ui.wSel);
   const b = $('#ws-fwd');
   b.setAttribute('aria-pressed', String(on));
   b.classList.toggle('on', on);
@@ -2201,9 +2211,16 @@ export function init() {
     if (!ui.wSel) return null;
     // The decision the strip above the text names, if any; otherwise a normal message (M7). Main answers it only
     // while it is still open.
-    const answers = ui.decShown?.wid === ui.wSel ? ui.decShown.id : null;
-    const r = await tryCall('worker:send', ui.wSel, withMentions(replyText('ws', text), mentions), files, answers, ui.wFwd);
-    if (r.ok) setFwd(false);
+    const wid = ui.wSel;
+    // A message naming another Worker goes to the Dispatcher too, which can pass it on (shared/mentions.ts): it is a
+    // message then, not the answer to the decision the chip names, which goes to the Worker alone.
+    const other = namesOtherWorker(mentions, wid);
+    const answers = !other && ui.decShown?.wid === wid ? ui.decShown.id : null;
+    const forward = ui.wFwd.has(wid) || other;
+    // Skill chips go with a message, not into an answer; they stay for the next message.
+    const preset = answers ? null : wsPreset(wid);
+    const r = await tryCall('worker:send', wid, withMentions(replyText('ws', text), mentions), files, answers, forward, preset);
+    if (r.ok && preset) wsPresetSent(wid);
     return r.ok ? null : r.error;
   });
   // The same button as the chat's: with nothing typed, it stops the Worker (L3).

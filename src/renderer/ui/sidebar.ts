@@ -30,6 +30,7 @@ import { quietUntil } from '../../shared/notifyRules';
 import { refLine } from './taskRef';
 import { ddTrigger, $, agoHtml, awaitsDispatcher, patchInto, esc, hhmm, ic, isMac, keepFocus, locale, lv, meterLevel, oneLine, pct, prNum, S, store, stored, sym, t, task, tryCall, ui, when, workerTask, errLine, iconButton, pauseButton, taskStatus } from './core';
 import { addTipCards, hovIn, hovOut, setTip } from './tip';
+import { drawUpdateChip } from './updateChip';
 import { POP_GAP } from '../../shared/menu';
 import { dropPlace, tipLeave } from '../../shared/tip';
 import { runCard } from '../../shared/runCard';
@@ -845,10 +846,9 @@ export function applyPanels() {
   const title = preview ? previewTitle(preview, APP_NAME) : APP_NAME;
   const head = document.querySelector('head > title');
   if (head && head.textContent !== title) head.textContent = title;
-  // A failed check comes before a newer release: the gear's dot is red for it.
+  // The gear's dot is for a failed check only; an update has its chip in the strip (T-0550).
   document.querySelector('.side-foot [data-action="open-settings"]')?.classList.toggle('has-issue', !!S?.preflightFailed);
-  // The gear carries a dot while a newer release waits.
-  document.querySelector('.side-foot [data-action="open-settings"]')?.classList.toggle('has-update', !!S?.update?.version);
+  drawUpdateChip();
   const find = $('#cmdk-btn');
   setTip(find, t('cmdk.tip'), isMac ? '⌘K' : 'Ctrl+K');
   find.setAttribute('aria-label', t('cmdk.tip'));

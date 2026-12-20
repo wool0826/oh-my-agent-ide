@@ -47,7 +47,7 @@ export function updateAppAnswer(ask: UpdateAsk, answer: string, yes: string, u: 
 
 /** The answer as the Dispatcher hears it. */
 export function updateAppHeard(answer: string, v: ReturnType<typeof updateAppAnswer>): string {
-  if (v === 'start') return `${answer} (the app builds main now; once nothing is working (no Worker running, no task queued, your turn over) it installs and restarts. The user sees the progress in Settings > Updates.)`;
+  if (v === 'start') return `${answer} (the app builds main now; once nothing is working (no Worker running, no task queued, your turn over) it installs and restarts. The user sees the progress on the update chip at the top of the window and in Settings > Updates.)`;
   if (v === 'busy') return `${answer} (not updated: Workers started running after the card was posted; call update_app again, and its card offers to wait for them)`;
   if (v === 'gone') return `${answer} (not updated: the app has no newer main build to install right now, for example just after a restart before its first check; check app_build_status and call update_app again if a rebuild is still needed)`;
   return answer;
