@@ -343,6 +343,22 @@ flow('a question is answered with one of its options', {}, async (app) => {
   assert.match(remembered(app), /Split the PR in two\? → Split/, 'a real question and its answer are remembered');
 });
 
+flow('a card of several questions stars the recommended option and rings only the one picked (T-0547)', {}, async (app) => {
+  await app.say('@fake asks Audit || L3 Gap | A | *B || L4 Text | X | Y');
+  const opt = (v) => `${DEC} [data-action="dec-pick"][data-val="${v}"]`;
+  await app.until(`!!document.querySelector('${opt('B')}')`, 'the first question and its options');
+  // [filled, starred, ringed]
+  const look = (v) => app.evaluate(`const b = document.querySelector('${opt(v)}'); const s = getComputedStyle(b); return [b.classList.contains('btn-primary'), !!b.querySelector('.rec-mark'), s.boxShadow !== 'none' && /inset/.test(s.boxShadow)];`);
+  assert.deepEqual(await look('B'), [false, true, false], 'recommended: a star, no fill and no ring');
+  assert.deepEqual(await look('A'), [false, false, false]);
+  await app.click(opt('A'));
+  await app.until(`!!document.querySelector('${opt('X')}')`, 'the next question once A is picked');
+  await app.click(`${DEC} [data-action="dec-part"][data-v="go:0"]`);
+  await app.until(`document.querySelector('${opt('A')}')?.getAttribute('aria-pressed') === 'true'`, 'A picked');
+  assert.deepEqual(await look('A'), [false, false, true], 'picked: the ring');
+  assert.deepEqual(await look('B'), [false, true, false]);
+});
+
 flow('a question links what to read: its Refs chips fold past three, an option with a picture opens it in the viewer that answers, a folded card counts them (T-0366)', {}, async (app) => {
   // Two pictures and two notes where a Worker would leave them; the words before the question name the notes and two pages.
   const dir = path.join(app.home, 'refs');

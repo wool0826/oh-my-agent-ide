@@ -134,6 +134,8 @@ test('brief: a card waits for a guess only while it has no why, and keeps a gues
 test('brief: the Dispatcher\'s fields are plain text, and what falls back to its context', () => {
   const b = dispatcherBrief({ why: 'Hard to undo', risk: 'Unsigned installers', outcome: 'A draft release', context: 'Tag 169b42b. The workflow builds two installers.' });
   assert.deepEqual(b, { what: 'Tag 169b42b', why: 'Hard to undo', risk: 'Unsigned installers', out: 'A draft release' });
+  // A risk of "none" is no risk row (T-0547).
+  assert.equal(dispatcherBrief({ what: 'Rename', risk: '없음' }).risk, '');
 });
 
 test('brief: an older plan card reads its summary lines, with a fixed why', () => {

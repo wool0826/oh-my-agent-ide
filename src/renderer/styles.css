@@ -1244,7 +1244,7 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .dec .dq-sub { display: flex; align-items: baseline; gap: var(--space-8); min-width: 0; font-size: var(--fs-body); font-weight: 600; }
 .dec .dq-t { min-width: 0; overflow-wrap: anywhere; }
 .dec .btns .btn.picked { box-shadow: inset 0 0 0 2px var(--accent); }
-.dec .btns .btn-primary.picked { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dec .btns .btn.rec:not(.btn-primary) .rec-mark { color: var(--accent-text); }
 .dec .dq-foot { align-items: center; justify-content: flex-end; }
 .dec .dq-nav { display: inline-flex; gap: var(--space-4); margin-right: auto; }
 .dec .dq-sum dt { display: flex; align-items: baseline; gap: var(--space-6); }

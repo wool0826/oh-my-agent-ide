@@ -7,6 +7,7 @@
 import { firstSentence, ruleRisk, toolAction, type Say } from './askWhy';
 import type { Key } from './i18n';
 import { readShell, shellOf, type ShellCmd } from './shellWords';
+import { saysNone } from './plan';
 import type { Decision, DecisionBrief, RiskTag } from './types';
 
 /** How long the instructions ask a summary field to be: a phrase, not a paragraph. Nothing is cut there. */
@@ -41,7 +42,9 @@ export function briefLine(text: string | null | undefined, max = BRIEF_KEEP): st
 
 /** A brief as plain text, whoever wrote it: each field whole (up to BRIEF_KEEP), empty ones dropped. */
 export function tidyBrief(b: DecisionBrief): DecisionBrief {
-  const out: DecisionBrief = { what: briefText(b.what), why: briefText(b.why), risk: briefText(b.risk) };
+  // A risk of "none" is no risk: no row for it (T-0547).
+  const risk = briefText(b.risk);
+  const out: DecisionBrief = { what: briefText(b.what), why: briefText(b.why), risk: saysNone(risk) ? '' : risk };
   for (const k of ['out', 'asked', 'step'] as const) {
     const v = briefText(b[k]);
     if (v) out[k] = v;
