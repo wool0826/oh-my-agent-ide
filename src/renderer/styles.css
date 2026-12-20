@@ -2899,6 +2899,8 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .tdy-c svg { width: var(--icon-xs); height: var(--icon-xs); color: var(--c); }
 :is(.tdy-c, .tdy-st)[data-st="merged"] { --c: var(--pr-merged); }
 :is(.tdy-c, .tdy-st)[data-st="running"] { --c: var(--state-run); }
+:is(.tdy-c, .tdy-st)[data-st="ask"] { --c: var(--state-ask); }
+:is(.tdy-c, .tdy-st)[data-st="paused"] { --c: var(--state-idle); }
 :is(.tdy-c, .tdy-st)[data-st="queued"] { --c: var(--state-wait); }
 :is(.tdy-c, .tdy-st)[data-st="doc"] { --c: var(--state-idle); }
 :is(.tdy-c, .tdy-st)[data-st="done"] { --c: var(--state-done); }

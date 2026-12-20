@@ -8,6 +8,7 @@ import { tellRemote } from './remote/bridge';
 import { t } from './i18n';
 import { run, nowIso } from './util';
 import { log } from './log';
+import { setStatus } from '../shared/taskStatus';
 import { automations } from './automations';
 import { ask, waitFor } from './decisions';
 import { MAX_CI_FIXES, ciFixBody, failedLogTail, parseChecks, planCiFix, readiness, runsOf, type Check, type RollupItem } from './prchecks';
@@ -84,7 +85,7 @@ export async function settle(watch: PrWatch<Task>, state: 'MERGED' | 'CLOSED', h
     task.prState = state;
     task.updatedAt = nowIso();
     if (merged) task.mergedAt = nowIso();
-    if (tasks.includes(task)) task.status = 'done';
+    if (tasks.includes(task)) setStatus(task, 'done'); // its plan reads done too (T-0545)
   }
   if (!watch.announced) {
     const text = merged ? t('ev.prMerged', { title: first.title }) : t('ev.prClosed', { title: first.title });

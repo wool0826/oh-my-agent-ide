@@ -7,9 +7,10 @@
 import { COUNTED, areaOf, countRows, dayDate, dayDigest, dayGroups, dayKey, dayRepos, dayStep, digestDays, mainFiles, noteFor, noteParts, rowState, rowsOf, staleTopics, stepDay, topicSig, whatOf, worthNote, type Counts, type DayNotes, type Digest, type Group, type RowState, type Topic } from '../../shared/today';
 import { stepView } from '../../shared/steps';
 import { stepText } from '../../shared/workerState';
+import { inProgress, phaseGlyph, taskPhase } from '../../shared/taskPhase';
 import type { Task } from '../../shared/types';
 import { refChip, refsHtml } from './taskRef';
-import { ddTrigger, esc, ic, iconButton, locale, patchInto, S, spinner, sym, t, tryCall, ui, when } from './core';
+import { ddTrigger, esc, ic, iconButton, locale, patchInto, S, spinner, sym, t, taskStatus, tryCall, ui, when } from './core';
 import { openPop } from './controls';
 
 /** The day shown; null follows today, past midnight too. */
@@ -80,15 +81,18 @@ function headHtml(day: string, days: string[]) {
 function runningHtml(d: Digest) {
   const list = d.running.filter((x) => !shownRepo || x.repo === shownRepo);
   if (!list.length) return '';
+  // Its icon and state as the sidebar's rows have them (shared/taskPhase.ts): one waiting for a decision is not running.
   const row = (x: Task) => {
+    const p = taskPhase(x);
     const v = stepView(x);
-    const small = [x.id, x.workerId, v ? stepText(t, v) : ''].filter(Boolean).join(' · ');
-    return `<div tabindex="0" role="button" class="row tdy-run" data-action="open-worker" data-id="${esc(x.workerId ?? '')}">${ic('run')}<span class="t"><b>${esc(x.title)}</b><small>${refsHtml(esc(small), { inert: true })}</small></span></div>`;
+    const state = p === 'ask' ? t('st.waitingMe') : p === 'asked' ? t('st.awaitDispatcher') : p === 'paused' ? taskStatus('paused') : v ? stepText(t, v) : '';
+    const small = [x.id, x.workerId, state].filter(Boolean).join(' · ');
+    return `<div tabindex="0" role="button" class="row tdy-run" data-action="open-worker" data-id="${esc(x.workerId ?? '')}">${ic(phaseGlyph(p))}<span class="t"><b>${esc(x.title)}</b><small>${refsHtml(esc(small), { inert: true })}</small></span></div>`;
   };
   return `<section class="rg tdy-runs"><div class="rg-h">${ic('run')}<b>${esc(t('side.running'))}</b><span class="n">${list.length}</span></div>${list.map(row).join('')}</section>`;
 }
 
-const STATE_ICON: Record<RowState, string> = { merged: 'e-merged', running: 'g-run', queued: 'e-queued', doc: 's-doc', done: 'g-done', failed: 'e-failed' };
+const STATE_ICON: Record<RowState, string> = { merged: 'e-merged', running: 'g-run', ask: 'g-ask', paused: 'e-pause', queued: 'e-queued', doc: 's-doc', done: 'g-done', failed: 'e-failed' };
 const stateLabel = (s: RowState) => t(`today.st.${s}`);
 
 /** A count with its state's icon; the label is the tooltip. */
@@ -130,7 +134,7 @@ function cardHtml(g: Group, kept: DayNotes | undefined, many: boolean) {
   const name = g.topic ? g.name : g.area ?? t('today.noArea');
   const meta = `<small><span class="tdy-cs">${countHtml(countRows(g.rows))}</span>${many && !mixed && repos[0] ? `<span class="tdy-repo">${esc(repos[0])}</span>` : ''}</small>`;
   const note = g.topic ? noteHtml(g.topic, kept) : '';
-  const run = g.rows.some((x) => rowState(x) === 'running') ? ic('run') : '';
+  const run = g.rows.some((x) => inProgress(taskPhase(x))) ? ic('run') : '';
   return `<section class="tdy-card" data-topic="${esc(g.key)}"><h3><span class="tdy-name">${esc(name)}</span>${meta}${run}</h3>${note}<div class="tdy-rows">${g.rows.map((x) => rowHtml(x, g, mixed)).join('')}</div></section>`;
 }
 

@@ -2,7 +2,7 @@
 // lists the tasks and where each stands now (T-0043 C1). Main tags those lines (ChatItem.sub 'handout', the task id in
 // ref); lines saved before the tag stay single lines.
 
-import type { Task } from './types';
+import { taskPhase, type PhaseTask } from './taskPhase';
 
 export interface HandoutItem { id: string; kind: string; sub?: string; ref?: string }
 
@@ -38,14 +38,19 @@ export function runTasks(run: HandoutItem[]): string[] {
   return [...new Set(run.map((c) => c.ref).filter((r): r is string => !!r))];
 }
 
-/** `asking`: a decision of the task waits for the user. A task the user stopped is not a failure. */
-export function handoutState(x: Pick<Task, 'status' | 'stopped'>, asking: boolean): HandoutState {
-  if (x.status === 'failed') return x.stopped ? 'stopped' : 'failed';
-  if (x.status === 'cancelled') return 'stopped';
-  if (asking) return 'ask';
-  if (x.status === 'queued' || x.status === 'blocked') return 'queued';
-  if (x.status === 'done' || x.status === 'pr_open') return 'done';
-  return 'run';
+/**
+ * By the task's phase (shared/taskPhase.ts). `asking`: a decision of the task waits for the user. A task the user
+ * stopped is not a failure; one waiting for the Dispatcher's answer or paused is still at work here.
+ */
+export function handoutState(x: PhaseTask, asking: boolean): HandoutState {
+  switch (taskPhase(x, asking)) {
+    case 'failed': return 'failed';
+    case 'stopped': return 'stopped';
+    case 'ask': return 'ask';
+    case 'queued': return 'queued';
+    case 'review': case 'merged': case 'done': return 'done';
+    default: return 'run';
+  }
 }
 
 /** The order the heading names the states in: what needs the user first. */

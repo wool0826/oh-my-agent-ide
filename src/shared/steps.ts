@@ -87,6 +87,16 @@ export function reopenSteps(task: Task, to: Task['status']) {
   if (to === 'running' && (task.status === 'pr_open' || task.status === 'done')) task.steps = null;
 }
 
+/**
+ * A task that finished (its result came, with a PR or without) has done its plan: the steps its Worker left unmarked
+ * are marked done then, so no screen shows "1/4" beside an open PR (T-0545). A plan cut short by a failure or a stop
+ * keeps where it was.
+ */
+export function finishSteps(task: Task, to: Task['status'], now: string) {
+  if (to !== 'pr_open' && to !== 'done') return;
+  for (const s of task.steps ?? []) s.doneAt ??= now;
+}
+
 /** The plan of a reopened task, for the app log: kept, cleared or none, with how far it was. */
 export function reopenNote(was: StepView | null, now: StepView | null): string {
   if (!was) return 'no plan';
