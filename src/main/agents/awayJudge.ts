@@ -4,7 +4,7 @@ import { query } from '@anthropic-ai/claude-agent-sdk';
 import { fakeMode } from '../fake';
 import { accounts } from '../accounts';
 import { loadSettings } from '../settings';
-import { claudeHelperModel } from '../models';
+import { helperPick } from '../helperPick';
 import { memoryDigest } from '../memory';
 import { userRules } from '../claudeContext';
 import { store } from '../store';
@@ -32,7 +32,7 @@ function fakeJudgment(d: Decision): AwayJudgment {
  */
 export async function judgeDecision(d: Decision, act: AwayAct | null): Promise<AwayJudgment | null> {
   if (fakeMode()) return fakeJudgment(d);
-  const acc = accounts.pick();
+  const { acc, model: helperModel } = helperPick();
   if (!acc) return null;
   const task = d.taskId ? store.task(d.taskId) : null;
   const perm = d.source === 'permission';
@@ -70,7 +70,7 @@ export async function judgeDecision(d: Decision, act: AwayAct | null): Promise<A
     const q = query({
       prompt,
       options: {
-        model: claudeHelperModel(), cwd: paths().home, env: accounts.env(acc.id), tools: [], settingSources: [], maxTurns: 2,
+        model: helperModel, cwd: paths().home, env: accounts.env(acc.id), tools: [], settingSources: [], maxTurns: 2,
         persistSession: false, effort: 'low', pathToClaudeCodeExecutable: claudeExecutable(), outputFormat: { type: 'json_schema', schema },
       },
     });

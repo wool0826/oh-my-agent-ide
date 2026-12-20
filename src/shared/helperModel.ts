@@ -13,11 +13,12 @@ const FAMILY: Record<HelperJob, RegExp> = { light: /sonnet/i, trivial: /haiku/i 
 
 /**
  * The helper's model: HELPER_MODELS[job] when the accounts list it (or no list is known yet), else the newest model of
- * the same family they list, else `fallback` (a Claude model from the settings, which the accounts run).
+ * the same family they list (for a trivial job, then the light pick), else `fallback` (a Claude model from the settings, which the accounts run).
  */
 export function pickHelperModel(job: HelperJob, models: readonly ModelInfo[], fallback: string): string {
   const claude = models.filter((m) => providerOf(m.id, models) === 'claude');
   if (!claude.length || claude.some((m) => m.id === HELPER_MODELS[job])) return HELPER_MODELS[job];
-  const newest = [...claude].filter((m) => FAMILY[job].test(m.id)).sort((a, b) => b.created.localeCompare(a.created))[0]?.id;
-  return newest ?? fallback;
+  const newest = (re: RegExp) => [...claude].filter((m) => re.test(m.id)).sort((a, b) => b.created.localeCompare(a.created))[0]?.id;
+  // A trivial job with no Haiku listed takes a light one before the heavier settings model.
+  return newest(FAMILY[job]) ?? (job === 'trivial' ? pickHelperModel('light', models, fallback) : fallback);
 }

@@ -20,6 +20,7 @@ test('helperModel: with no model list read yet, the lighter model is used as it 
 test('helperModel: accounts without that id get the newest of its family, else the Claude model from the settings', () => {
   const older = [m('claude-opus-5-5'), m('claude-sonnet-4-5', '2025-09-01'), m('claude-sonnet-4-20250514', '2025-05-14')];
   assert.equal(pickHelperModel('light', older, 'claude-opus-5-5'), 'claude-sonnet-4-5');
-  assert.equal(pickHelperModel('trivial', older, 'claude-opus-5-5'), 'claude-opus-5-5', 'no Haiku listed');
+  assert.equal(pickHelperModel('trivial', older, 'claude-opus-5-5'), 'claude-sonnet-4-5', 'no Haiku listed: Sonnet');
+  assert.equal(pickHelperModel('trivial', [m('claude-opus-5-5')], 'claude-opus-5-5'), 'claude-opus-5-5');
   assert.equal(pickHelperModel('light', [m('claude-opus-5-5')], 'claude-opus-5-5'), 'claude-opus-5-5');
 });
