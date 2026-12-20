@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
-import { Recount, folderWorker, taskAt, taskMarks, transcriptUsage, type TaskMark } from '../shared/spendFix';
+import { Recount, folderWorker, taskMarks, transcriptTask, transcriptUsage, type TaskMark } from '../shared/spendFix';
 
 export interface RecountDirs {
   /** Claude Code's projects folder (<config>/projects). */
@@ -44,25 +44,31 @@ function transcripts(folder: string): string[] {
   return out;
 }
 
-/** The tokens by task of the given Workers, from every transcript of theirs under the app's home. */
+/**
+ * The messages and marks of the given Workers, from every transcript of theirs under the app's home and their logs.
+ * `files`: the transcripts read; none means there was nothing to recount from (or the folder could not be read).
+ */
 export async function recountTokens(workers: ReadonlySet<string>, dirs: RecountDirs): Promise<{ recount: Recount; files: number }> {
   const recount = new Recount();
-  const marks = new Map<string, TaskMark[]>();
   let folders: string[];
   try { folders = fs.readdirSync(dirs.projects); } catch { return { recount, files: 0 }; }
+  const seen = new Set<string>();
   let files = 0;
   for (const folder of folders) {
     const w = folderWorker(folder, dirs.homeSlug);
     if (!w || !workers.has(w)) continue;
-    if (!marks.has(w)) marks.set(w, await marksOf(dirs.workerLogs, w));
-    const m = marks.get(w)!;
-    if (!m.length) continue;
+    if (!seen.has(w)) {
+      seen.add(w);
+      for (const m of await marksOf(dirs.workerLogs, w)) recount.mark(w, m);
+    }
     for (const file of transcripts(path.join(dirs.projects, folder))) {
       files++;
       try {
         await eachLine(file, (line) => {
           const u = transcriptUsage(line);
-          if (u) recount.add(taskAt(m, u.at), u);
+          if (u) { recount.add(w, u); return; }
+          const t = transcriptTask(line);
+          if (t) recount.mark(w, t);
         });
       } catch { /* a transcript that cannot be read gives nothing */ }
     }

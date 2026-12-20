@@ -25,8 +25,15 @@
    - Checked against the 30 tasks of the fixed meter: tasks that had finished came out at 0.93–1.17 times their stored
      weight.
 
-3. **Messages go to the task the Worker was on then: the last `[Task T-…]` it was sent, or the last line of its log
-   that names a task.**
+3. **Messages go to the task the Worker was on then: the last mark before them.**
+   - A mark is one of:
+     - the `[Task T-…]` prompt in the transcript, which is when the Worker got it;
+     - a line of its log that names the task (steps, result);
+     - the `[Task T-…]` the log got at hand-over, but only when the prompt follows within 10 minutes.
+   - The hand-over line comes before the compaction that makes room for the task. That compaction is charged to the new
+     task, as the fixed meter does.
+   - A task that waits for another (`after_task_id`) is handed over long before it starts. Its hand-over does not
+     count, so the review fixes in between stay with the earlier task (self-review finding).
    - Only project folders under the app's current home that end in a Worker id are read.
    - Rejected: task time windows (`startedAt` to `finishedAt`). Review rounds come after `finishedAt`.
    - Known limit: review comments that arrive after the Worker took the next task count for the next one.
@@ -40,6 +47,12 @@
        and is still shown as unsure.
    - This makes the run idempotent: the next launch has nothing to look at, and no copy is made again.
    - `spendV: 2` records, from the fixed meter, are never read or changed.
-   - A turn charged to the task while the transcripts were read is added on top of the recount.
-   - Before any change, `state.json` and `tasks-done.jsonl` are copied to `data/spend-before-T-0532-<time>/`. With no
-     copy, nothing changes.
+   - Some tasks are left for a later launch:
+     - A task at work (running, waiting, paused) is left unmarked.
+     - When no transcript could be read at all, nothing is marked.
+   - Only messages up to the start of the run are counted. A turn charged during the run is added on top of the
+     recount.
+   - A message written over several lines counts once, with its largest figures.
+   - A task marked over its budget only because of the old count loses that mark, so a real pass is told again.
+   - The changes are worked out in full, then `state.json` and `tasks-done.jsonl` are copied to
+     `data/spend-before-T-0532-<time>/`, and then the changes are applied together. With no copy, nothing changes.

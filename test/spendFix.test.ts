@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FIX_RATIO, Recount, fixSummary, fixedSpend, folderWorker, grownSince, needsFix, taskAt, taskMarks, transcriptUsage } from '../src/shared/spendFix';
+import { FIX_RATIO, HANDED_MS, Recount, startMarks, fixSummary, fixedSpend, folderWorker, grownSince, needsFix, taskAt, taskMarks, transcriptTask, transcriptUsage } from '../src/shared/spendFix';
 import { spendUnsure, type Spend } from '../src/shared/spend';
 import { recountTokens } from '../src/main/spendRecount';
 
 const sp = (costUsd: number, cacheRead: number, o: Partial<Spend> = {}): Spend => ({ costUsd, input: 10, output: 1000, cacheRead, cacheWrite: 50_000, ...o });
 const AT = '2026-12-20T01:00:00.000Z';
 const msg = (id: string, ts: string, usage: Record<string, number>) => JSON.stringify({ type: 'assistant', timestamp: ts, message: { id, usage } });
+const prompt = (ts: string, content: unknown) => JSON.stringify({ type: 'user', timestamp: ts, message: { role: 'user', content } });
 
 test('spend fix: only old spend not looked at yet, never the fixed meter\'s', () => {
   assert.equal(needsFix({ spend: sp(200, 4e8) }), true);
@@ -27,14 +28,20 @@ test('spend fix: a transcript line gives one request\'s tokens, a compaction the
   assert.equal(transcriptUsage('{"type":"assistant","usage" cut short'), null);
 });
 
-test('spend fix: the task a Worker was on is the last one it was sent or named before the message', () => {
-  const marks = taskMarks([
+test('spend fix: the task a Worker was on is the last one it was prompted with or named before the message', () => {
+  // A "[Task …]" handed over counts only when its prompt follows soon: T-0455 waited for T-0446 and started later.
+  const logged = taskMarks([
     { ts: '2026-12-18T12:00:00Z', from: 'dispatcher', text: '[Task T-0446] Fix the chip' },
+    { ts: '2026-12-18T12:01:00Z', from: 'dispatcher', text: '[Task T-0455] Waits for T-0446' },
     { ts: '2026-12-18T12:05:00Z', from: 'event', text: 'Step 1 done', task: 'T-0446' },
-    { ts: '2026-12-18T13:00:00Z', from: 'dispatcher', text: '[Review comments] fix it' },
-    { ts: '2026-12-18T14:00:00Z', from: 'dispatcher', text: '[Task T-0455] Next' },
   ]);
-  assert.deepEqual(marks.map((m) => m.task), ['T-0446', 'T-0446', 'T-0455']);
+  assert.deepEqual(logged.map((m) => [m.task, !!m.handed]), [['T-0446', true], ['T-0455', true], ['T-0446', false]]);
+  const marks = startMarks([...logged, { at: Date.parse('2026-12-18T12:00:30Z'), task: 'T-0446' }, { at: Date.parse('2026-12-18T14:00:00Z'), task: 'T-0455' }]);
+  assert.deepEqual(marks.map((m) => m.task), ['T-0446', 'T-0446', 'T-0446', 'T-0455']);
+  assert.equal(startMarks([{ at: 0, task: 'T-1', handed: true }, { at: HANDED_MS + 1, task: 'T-1' }]).length, 1);
+  assert.deepEqual(transcriptTask(prompt('2026-12-18T12:00:00Z', '[Task T-0446] Fix the chip')), { at: Date.parse('2026-12-18T12:00:00Z'), task: 'T-0446' });
+  assert.equal(transcriptTask(prompt('2026-12-18T12:00:00Z', [{ type: 'text', text: '[Task T-0447] B' }]))?.task, 'T-0447');
+  assert.equal(transcriptTask(prompt('2026-12-18T12:00:00Z', 'The summary: [Task T-0446] was about…')), null);
   assert.equal(taskAt(marks, Date.parse('2026-12-18T11:59:00Z')), null);
   assert.equal(taskAt(marks, Date.parse('2026-12-18T13:30:00Z')), 'T-0446');
   assert.equal(taskAt(marks, Date.parse('2026-12-18T14:00:00Z')), 'T-0455');
@@ -43,12 +50,15 @@ test('spend fix: the task a Worker was on is the last one it was sent or named b
   assert.equal(folderWorker('C--Users-u-oh-my-agent-ide-worktrees-repo-W-22-sub', 'C--Users-u-oh-my-agent-ide'), null);
 });
 
-test('spend fix: a message written once per content block counts once', () => {
+test('spend fix: a message written once per content block counts once, with its largest figures, and only up to the start', () => {
   const r = new Recount();
-  const m = { id: 'm1', tokens: sp(0, 100) };
-  r.add('T-1', m); r.add('T-1', m); r.add(null, { id: 'm2', tokens: sp(0, 5) });
-  assert.equal(r.byTask.get('T-1')!.cacheRead, 100);
-  assert.equal(r.byTask.size, 1);
+  r.mark('W-1', { at: 100, task: 'T-1' });
+  r.add('W-1', { id: 'm1', at: 110, tokens: sp(0, 100, { output: 3 }) });
+  r.add('W-1', { id: 'm1', at: 111, tokens: sp(0, 100, { output: 900 }) });
+  r.add('W-1', { id: 'm0', at: 50, tokens: sp(0, 7) });
+  r.add('W-1', { id: 'm2', at: 500, tokens: sp(0, 5) });
+  assert.deepEqual([r.byTask(400).get('T-1')!.cacheRead, r.byTask(400).get('T-1')!.output, r.byTask(400).size], [100, 900, 1]);
+  assert.equal(r.byTask().get('T-1')!.cacheRead, 105);
 });
 
 test('spend fix: a count well over the recount is replaced, priced at what the record paid per token', () => {
@@ -85,16 +95,20 @@ test('spend fix: recounts the Workers\' transcripts and their subagents under th
     fs.mkdirSync(logs);
     fs.writeFileSync(path.join(logs, 'W-22.jsonl'), [
       JSON.stringify({ ts: '2026-12-18T12:00:00Z', from: 'dispatcher', text: '[Task T-0446] A' }),
-      JSON.stringify({ ts: '2026-12-18T14:00:00Z', from: 'dispatcher', text: '[Task T-0455] B' }),
+      JSON.stringify({ ts: '2026-12-18T12:01:00Z', from: 'dispatcher', text: '[Task T-0455] B, after T-0446' }),
+      JSON.stringify({ ts: '2026-12-18T12:15:00Z', from: 'event', text: 'Step 1 done', task: 'T-0446' }),
     ].join('\n'));
     const u = { input_tokens: 1, output_tokens: 10, cache_read_input_tokens: 1000, cache_creation_input_tokens: 0 };
-    fs.writeFileSync(path.join(dir, 's1.jsonl'), [msg('a', '2026-12-18T12:10:00Z', u), msg('a', '2026-12-18T12:10:01Z', u), msg('b', '2026-12-18T14:10:00Z', u), msg('z', '2026-12-18T11:00:00Z', u)].join('\n'));
+    fs.writeFileSync(path.join(dir, 's1.jsonl'), [prompt('2026-12-18T12:00:01Z', '[Task T-0446] A'), prompt('2026-12-18T14:00:00Z', '[Task T-0455] B'), msg('a', '2026-12-18T12:10:00Z', u), msg('a', '2026-12-18T12:10:01Z', u), msg('b', '2026-12-18T14:10:00Z', u), msg('z', '2026-12-18T11:00:00Z', u)].join('\n'));
     fs.writeFileSync(path.join(dir, 's1', 'subagents', 'agent-1.jsonl'), msg('c', '2026-12-18T12:20:00Z', u));
     fs.writeFileSync(path.join(projects, 'C--other-W-22', 'x.jsonl'), msg('d', '2026-12-18T12:30:00Z', u));
     const { recount, files } = await recountTokens(new Set(['W-22']), { projects, homeSlug: home, workerLogs: logs });
     assert.equal(files, 2);
-    assert.equal(recount.byTask.get('T-0446')!.cacheRead, 2000);
-    assert.equal(recount.byTask.get('T-0455')!.cacheRead, 1000);
+    // T-0455 was handed over at 12:01 but started at 14:00: what came between is T-0446's.
+    const got = recount.byTask();
+    assert.equal(got.get('T-0446')!.cacheRead, 2000);
+    assert.equal(got.get('T-0455')!.cacheRead, 1000);
+    assert.deepEqual(await recountTokens(new Set(['W-22']), { projects: path.join(root, 'none'), homeSlug: home, workerLogs: logs }).then((x) => x.files), 0);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

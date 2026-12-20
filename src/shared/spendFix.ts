@@ -40,20 +40,48 @@ export function transcriptUsage(line: string): { id: string; at: number; tokens:
   return { id, at, tokens };
 }
 
-/** When a Worker turned to a task: a "[Task T-…]" it was sent, or a line of its log that names the task. */
-export interface TaskMark { at: number; task: string }
+/**
+ * When a Worker turned to a task: the "[Task T-…]" prompt in its transcript, or a line of its log that names the task
+ * (its steps, its result). `handed`: the "[Task T-…]" the log got when the task was handed over, which counts only when
+ * its prompt follows soon (HANDED_MS): a task that waits for another is handed over long before it starts. The
+ * compaction that makes room for a task comes between the two.
+ */
+export interface TaskMark { at: number; task: string; handed?: true }
 
-/** The marks in a Worker's log (data/workers/W-xx.jsonl lines), oldest first. */
+/** How soon after a hand-over its prompt must come for the hand-over to mark the task's start. */
+export const HANDED_MS = 10 * 60_000;
+
+/** The marks in a Worker's log (data/workers/W-xx.jsonl lines): its hand-overs and the lines that name their task. */
 export function taskMarks(lines: readonly { ts?: unknown; from?: unknown; text?: unknown; task?: unknown }[]): TaskMark[] {
   const out: TaskMark[] = [];
   for (const l of lines) {
     const at = typeof l.ts === 'string' ? Date.parse(l.ts) : NaN;
     if (!Number.isFinite(at)) continue;
-    const sent = l.from === 'dispatcher' && typeof l.text === 'string' ? /^\[Task (T-\d+)\]/.exec(l.text)?.[1] : undefined;
-    const task = sent ?? (typeof l.task === 'string' && /^T-\d+$/.test(l.task) ? l.task : undefined);
-    if (task) out.push({ at, task });
+    const handed = l.from === 'dispatcher' && typeof l.text === 'string' ? /^\[Task (T-\d+)\]/.exec(l.text)?.[1] : undefined;
+    if (handed) out.push({ at, task: handed, handed: true });
+    else if (typeof l.task === 'string' && /^T-\d+$/.test(l.task)) out.push({ at, task: l.task });
   }
-  return out.sort((a, b) => a.at - b.at);
+  return out;
+}
+
+/** The marks that count, oldest first: a hand-over only when the task's prompt follows within HANDED_MS. */
+export function startMarks(marks: readonly TaskMark[]): TaskMark[] {
+  const prompts = new Map<string, number[]>();
+  for (const m of marks) if (!m.handed) prompts.set(m.task, [...(prompts.get(m.task) ?? []), m.at]);
+  return marks.filter((m) => !m.handed || (prompts.get(m.task) ?? []).some((p) => p >= m.at && p - m.at <= HANDED_MS)).sort((a, b) => a.at - b.at);
+}
+
+/** A task's prompt in a transcript line: a user message that starts with "[Task T-…]"; null for any other line. */
+export function transcriptTask(line: string): TaskMark | null {
+  if (!line.includes('"[Task T-')) return null;
+  let j: { type?: unknown; timestamp?: unknown; message?: { content?: unknown } };
+  try { j = JSON.parse(line); } catch { return null; }
+  if (j?.type !== 'user') return null;
+  const c = j.message?.content;
+  const text = typeof c === 'string' ? c : Array.isArray(c) ? (c.find((x) => x && typeof x === 'object' && (x as { type?: unknown }).type === 'text') as { text?: unknown } | undefined)?.text : undefined;
+  const task = typeof text === 'string' ? /^\[Task (T-\d+)\]/.exec(text)?.[1] : undefined;
+  const at = typeof j.timestamp === 'string' ? Date.parse(j.timestamp) : NaN;
+  return task && Number.isFinite(at) ? { at, task } : null;
 }
 
 /** The task the Worker was on at `at`: the last mark at or before it; null before the first. */
@@ -72,17 +100,44 @@ export function folderWorker(folder: string, homeSlug: string): string | null {
   return /-(W-\d+)$/.exec(folder)?.[1] ?? null;
 }
 
-/** Tokens summed by task, each message counted once (Claude Code writes one line per content block). */
-export class Recount {
-  readonly byTask = new Map<string, Spend>();
-  private seen = new Set<string>();
+const ZERO: Spend = { costUsd: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 
-  add(task: string | null, m: { id: string; tokens: Spend }) {
-    if (!task || this.seen.has(m.id)) return;
-    this.seen.add(m.id);
-    const s = this.byTask.get(task) ?? { costUsd: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-    s.input += m.tokens.input; s.output += m.tokens.output; s.cacheRead += m.tokens.cacheRead; s.cacheWrite += m.tokens.cacheWrite;
-    this.byTask.set(task, s);
+/**
+ * The messages and marks read, by Worker, then summed by task. A message is counted once by its id (Claude Code writes
+ * one line per content block), with the largest figure any of its lines gave.
+ */
+export class Recount {
+  private msgs = new Map<string, { worker: string; at: number; tokens: Spend }>();
+  private marks = new Map<string, TaskMark[]>();
+
+  mark(worker: string, m: TaskMark) {
+    const list = this.marks.get(worker) ?? [];
+    list.push(m);
+    this.marks.set(worker, list);
+  }
+
+  add(worker: string, m: { id: string; at: number; tokens: Spend }) {
+    const had = this.msgs.get(m.id);
+    if (!had) { this.msgs.set(m.id, { worker, at: m.at, tokens: { ...m.tokens } }); return; }
+    const t = had.tokens;
+    t.input = Math.max(t.input, m.tokens.input); t.output = Math.max(t.output, m.tokens.output);
+    t.cacheRead = Math.max(t.cacheRead, m.tokens.cacheRead); t.cacheWrite = Math.max(t.cacheWrite, m.tokens.cacheWrite);
+    had.at = Math.min(had.at, m.at);
+  }
+
+  /** The tokens by task, from messages up to `until` (later ones are the fixed meter's to count). */
+  byTask(until = Infinity): Map<string, Spend> {
+    const sorted = new Map([...this.marks].map(([w, list]) => [w, startMarks(list)]));
+    const out = new Map<string, Spend>();
+    for (const m of this.msgs.values()) {
+      if (m.at > until) continue;
+      const task = taskAt(sorted.get(m.worker) ?? [], m.at);
+      if (!task) continue;
+      const s = out.get(task) ?? { ...ZERO };
+      s.input += m.tokens.input; s.output += m.tokens.output; s.cacheRead += m.tokens.cacheRead; s.cacheWrite += m.tokens.cacheWrite;
+      out.set(task, s);
+    }
+    return out;
   }
 }
 

@@ -156,7 +156,8 @@ flow('old spend is recounted from the transcripts once: a session\'s totals are 
   const projects = path.join(app.dir, 'claude', 'projects');
   const folder = path.join(projects, `${path.resolve(app.home).replace(/[^a-zA-Z0-9]/g, '-')}-worktrees-demo-W-01`);
   fs.mkdirSync(folder, { recursive: true });
-  fs.writeFileSync(path.join(folder, 's1.jsonl'), [used('m1', '2026-12-10T10:05:00Z', U1), used('m1', '2026-12-10T10:05:01Z', U1), used('m2', '2026-12-10T10:30:00Z', U1), used('m3', '2026-12-11T10:05:00Z', U2), used('m4', '2026-12-12T10:05:00Z', U2)].join('\n'));
+  const asked = (ts, text) => JSON.stringify({ type: 'user', timestamp: ts, message: { role: 'user', content: text } });
+  fs.writeFileSync(path.join(folder, 's1.jsonl'), [asked('2026-12-10T10:00:00Z', '[Task T-0001] A'), asked('2026-12-11T10:00:00Z', '[Task T-0002] B'), asked('2026-12-12T10:00:00Z', '[Task T-0003] C'), used('m1', '2026-12-10T10:05:00Z', U1), used('m1', '2026-12-10T10:05:01Z', U1), used('m2', '2026-12-10T10:30:00Z', U1), used('m3', '2026-12-11T10:05:00Z', U2), used('m4', '2026-12-12T10:05:00Z', U2)].join('\n'));
   await app.evaluate(`await window.ide.call('e2e:spendFix', ${JSON.stringify(projects)}); return 1;`);
   const byId = Object.fromEntries((await app.state()).tasks.map((t) => [t.id, t]));
   assert.deepEqual([byId['T-0001'].spendFix?.how, byId['T-0002'].spendFix?.how, byId['T-0003'].spendFix], ['fixed', 'kept', undefined]);
