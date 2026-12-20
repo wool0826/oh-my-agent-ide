@@ -37,9 +37,9 @@ The app draws a frame at 42⅔ px (S), 85⅓ px (M, default) or 128 px (L) on sc
 ### Pixel art (optional)
 
 - Set `"pixelArt": true`.
-- Draw in cells of **3 × 3 px** in the 128 px frame: columns start at x = 0 and rows at y = 2, so the baseline y = 116 is a cell edge.
-- A cell is then a whole 1, 2 or 3 px on screen at S, M and L. The app never smooths a pixel-art pack.
-- In `sheet@2x.png` a cell is 6 × 6 px, rows starting at y = 4.
+- Draw in cells of **3 × 3 px** in the 128 px frame: in each frame, columns start at x = 0 and rows at y = 2 (sheet x = 128·n, y = 128·row + 2), so the baseline y = 116 is a cell edge.
+- A cell is then a whole 1, 2 or 3 CSS px at S, M and L (whole device px at 100 % and 200 % display scale). The app never smooths a pixel-art pack.
+- In `sheet@2x.png` a cell is 6 × 6 px, rows starting at y = 4 of each frame.
 - Use 1-cell outlines.
 
 ## 2. Colour: it must read on dark and light
@@ -189,11 +189,11 @@ Fill the state's values from this table:
 Replace the layout line of 6.2 with:
 
 ```
-each frame exactly 32x32 px, 1 px outline, limited palette of at most 16 colors, no anti-aliasing,
-ground point at x=16, y=29
+each frame exactly 128x128 px, drawn in 3x3 px cells (columns from x=0, rows from y=2), 1-cell outline,
+limited palette of at most 16 colors, no anti-aliasing, ground point at x=64, y=116
 ```
 
-Then set `"pixelArt": true` with frame 32 and anchor (16, 29).
+Then set `"pixelArt": true` with frame 128 and anchor (64, 116).
 
 ### 6.4 Video or animation tools
 
@@ -224,7 +224,7 @@ The app checks these items on import and names the item when one fails (A = auto
 10. **A:** Animated WebP, APNG and GIF decode, with a total length of 10 s or less. Lottie JSON has no expressions (`x` fields) and no external assets.
 11. **A:** Sounds are ogg, mp3 or wav, each 2 s or less and 200 KB or less. The app does not play them yet.
 12. **M:** The character is the same size, colour and outline in every state.
-13. **M:** The character reads on `#1E1E21`, `#131316`, `#F7F7F9` and `#ECECF0` at 64 px.
+13. **M:** The character reads on `#1E1E21`, `#131316`, `#F7F7F9` and `#ECECF0` at 85⅓ px (M).
 14. **M:** The walk feet don't skate at the given `speed`, and loops don't jump at the seam.
 15. **M:** No text or logos, and the character is not someone else's.
 16. **M:** You may use every file under the licence named in `LICENSE.txt`.

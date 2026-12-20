@@ -19,7 +19,7 @@ export const BUILTIN_PACK = 'placeholder';
 export const PACK_LIMITS = { bytes: 20 * 1024 * 1024, files: 200, packs: 20 } as const;
 /**
  * Settings' sizes: the frame's box on screen, in px. A third, two thirds and all of a 128 px frame, so a pixel-art cell of
- * 3 frame px is a whole 1, 2 or 3 px on screen (T-0554).
+ * 3 frame px is a whole 1, 2 or 3 CSS px on screen (T-0554).
  */
 export const MASCOT_SIZES = { s: 128 / 3, m: 256 / 3, l: 128 } as const;
 export type MascotSize = keyof typeof MASCOT_SIZES;
