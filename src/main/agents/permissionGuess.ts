@@ -36,7 +36,7 @@ export function guessWhy(decisionId: string, input: GuessInput) {
 
 async function ask(input: GuessInput): Promise<Guess | null> {
   if (fakeMode()) return fake(input);
-  const { acc, model: helperModel } = helperPick('trivial');
+  const { acc, model: helperModel } = helperPick();
   if (!acc) return null;
   const prompt = [
     'A coding agent stopped to ask the user for approval of one tool call, without saying why. From what it was doing, guess:',
