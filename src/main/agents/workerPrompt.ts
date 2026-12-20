@@ -60,9 +60,12 @@ export function workerPrompt(w: Worker, codex = false) {
     'Keep your context small; every step reads all of it again:',
     codex
       ? '- Search for the place first (rg, git grep), then read only the lines around it. Do not print whole files, and do not read again what you already read or just edited.'
-      : '- Find the place with Grep or Glob, then Read only that range (offset and limit). Do not print whole files with cat, sed or Get-Content, and do not read again what you already read or just edited.',
+      : '- Find the place with Grep or Glob, then read only that range (offset and limit). Do not read files with shell commands (cat, sed, head, Get-Content) or print whole files, and do not read again what you already read or just edited.',
+    '- Reading more than one file, range or pattern match: one read_files call with all of them, not one read per call.',
     '- Keep command output short: pipe long output through tail or head, and look at `git diff --stat` before the diff of one file.',
-    '- Make independent tool calls in the same step, not one at a time.',
+    codex
+      ? '- Make independent tool calls in the same step, not one at a time.'
+      : '- Make independent tool calls in the same step, not one at a time: several Grep, Glob or Read calls go in one message.',
     ...(codex ? [] : [SHELL_DESC_RULE]),
     '',
     'Code tasks:',

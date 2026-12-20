@@ -33,6 +33,7 @@ import type { AmendInput } from '../../shared/amend';
 import { needsPlan, taskStarted, workerPrompt } from './workerPrompt';
 import { SHELL_OUTPUT_CHARS, type TellKind, UNUSED_TOOLS, WORKER_ENV } from './workerText';
 import { workerCodexTools, workerMemoryDir, workerTools, type BotTools, type StepsOp } from './workerTools';
+import { readFilesIn } from './readFiles';
 import { dryRun as botDryRun, propose as proposeBot } from '../botBuild';
 import { requestMerge } from '../mergeRequest';
 import { botWatch } from '../botWatch';
@@ -228,6 +229,7 @@ export class WorkerManager {
     const out = outputRoot(w.id);
     ensureDir(out);
     const outside = path.resolve(out) === path.resolve(w.cwd) ? [] : [out];
+    const readFiles = readFilesIn([w.cwd, ...outside]);
     const events = this.sessionEvents(w);
     // Codex has no tool hooks: the steps reminder is added to the turn in progress instead (Claude: stepsReminderHook).
     const codexEvents: SessionEvents = {
@@ -250,7 +252,7 @@ export class WorkerManager {
       resume: w.sessionId,
       spent: w.sessionSpend,
       effort: loadSettings().workerEffort,
-      tools: workerCodexTools(loadSettings().claudeMemory ? memDir : null, (kind, text) => this.fromWorker(w, kind, text), (op) => this.steps(w, op), () => this.currentTask(w), (text, reason) => this.suggest(w, text, reason), this.botTools(w), () => requestMerge(w, this.currentTask(w))),
+      tools: workerCodexTools(loadSettings().claudeMemory ? memDir : null, (kind, text) => this.fromWorker(w, kind, text), (op) => this.steps(w, op), () => this.currentTask(w), (text, reason) => this.suggest(w, text, reason), this.botTools(w), () => requestMerge(w, this.currentTask(w)), readFiles),
       // Files in the worktree are the Worker's to change; anything past it (the network for a push, other folders) is asked.
       sandbox: 'workspace-write',
       writableRoots: outside,
@@ -265,7 +267,7 @@ export class WorkerManager {
       // One auto-memory per repository, shared with the user's own Claude Code sessions there (not one per worktree).
       // Off in Settings: no Claude Code auto-memory at all, rather than a separate one per worktree.
       settings: { ...(loadSettings().claudeMemory ? { autoMemoryDirectory: memDir } : { autoMemoryEnabled: false }), bashOutputMaxChars: SHELL_OUTPUT_CHARS },
-      mcpServers: { oma: workerTools(loadSettings().claudeMemory ? memDir : null, (kind, text) => this.fromWorker(w, kind, text), (op) => this.steps(w, op), () => this.currentTask(w), (text, reason) => this.suggest(w, text, reason), this.botTools(w), () => requestMerge(w, this.currentTask(w))) },
+      mcpServers: { oma: workerTools(loadSettings().claudeMemory ? memDir : null, (kind, text) => this.fromWorker(w, kind, text), (op) => this.steps(w, op), () => this.currentTask(w), (text, reason) => this.suggest(w, text, reason), this.botTools(w), () => requestMerge(w, this.currentTask(w)), readFiles) },
       disallowedTools: UNUSED_TOOLS,
       env: WORKER_ENV,
       connectors: loadSettings().claudeConnectors,
