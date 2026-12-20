@@ -29,7 +29,7 @@ import { userRulesSection } from '../claudeContext';
 import { revertFacts } from '../revert';
 import { revertPrompt, revertRefusal, revertTitle } from '../../shared/revert';
 import { paths } from '../paths';
-import { claudeHelperModel, loadSettings } from '../settings';
+import { claudeTaskModel, loadSettings } from '../settings';
 import { attachmentBlock, registerAttachments } from '../attachments';
 import { notifyPhone, tellRemote } from '../remote/bridge';
 import { DEADLINE_MAX_MIN, DEADLINE_MIN_MIN, RECOMMENDED, deadlineClock, deadlineFrom, deadlineOption, defaultAnswer, type DeadlineAsk } from '../../shared/decisionDeadline';
@@ -291,13 +291,13 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
   const botPlans = a.role !== 'bot-builder' && a.bot_id ? bots.get(a.bot_id)?.permission === 'plan' : false;
   const planFirst = !!a.plan_first || botPlans;
   // The bot's plan step is the user's setting, not this call's: its task runs on a Claude model rather than fail or skip it.
-  if (botPlans && !a.plan_first && !named && !plansFirst(model, cachedModels().models)) model = claudeHelperModel();
+  if (botPlans && !a.plan_first && !named && !plansFirst(model, cachedModels().models)) model = claudeTaskModel();
   // A bot with MCP servers (T-0344): its tasks run on Claude, the only agent its servers and their approvals are given to.
   const botMcp = a.role !== 'bot-builder' && a.bot_id ? botWatch.hasServers(a.bot_id) : false;
-  if (botMcp && !named && providerOf(model, models) === 'chatgpt') model = claudeHelperModel();
+  if (botMcp && !named && providerOf(model, models) === 'chatgpt') model = claudeTaskModel();
   // A bot set to Report only (T-0345): its task may only read, which only a Claude session's hooks enforce.
   const readOnly = a.role !== 'bot-builder' && a.bot_id ? bots.get(a.bot_id)?.permission === 'report' : false;
-  if (readOnly && !named && providerOf(model, models) === 'chatgpt') model = claudeHelperModel();
+  if (readOnly && !named && providerOf(model, models) === 'chatgpt') model = claudeTaskModel();
   const runs = named?.model ?? model;
   if (readOnly && providerOf(runs, models) === 'chatgpt') {
     throw new Error(`${named!.id} runs ${modelLabel(runs)}, a Codex model, which cannot be held to reading only. The bot is report only: leave out worker_id or pick a Worker on a Claude model.`);

@@ -250,11 +250,11 @@ async function hook(s: AgentSession, event: 'PreCompact' | 'SessionStart', input
   return m.hooks[0]({ hook_event_name: event, session_id: 'sid', transcript_path: '', cwd: tmp, ...input } as never, undefined, { signal: new AbortController().signal }) as Promise<Record<string, any>>;
 }
 
-test('T-0392: a Worker is never compacted between turns of its task; Claude Code compacts it in one past 250K', () => {
+test('T-0392: a Worker is never compacted between turns of its task; Claude Code compacts it in one past 175K', () => {
   workers.closeAll();
   const { w, x } = worker();
   const s = workers.ensureSession(w) as AgentSession;
-  assert.equal(WORKER_COMPACT_AT, 250_000);
+  assert.equal(WORKER_COMPACT_AT, 175_000);
   assert.equal(WORKER_CONTEXT_WINDOW - CLAUDE_COMPACT_RESERVE, WORKER_COMPACT_AT);
   assert.equal(WORKER_TASK_COMPACT, 100_000);
   assert.equal(s.cfg.contextWindow, WORKER_CONTEXT_WINDOW);

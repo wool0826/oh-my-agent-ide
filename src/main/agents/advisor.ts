@@ -2,7 +2,8 @@
 import { fakeMode } from '../fake';
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { accounts } from '../accounts';
-import { loadSettings, claudeHelperModel } from '../settings';
+import { loadSettings } from '../settings';
+import { helperPick } from '../helperPick';
 import { memoryDigest, searchMemory } from '../memory';
 import { memoryDirFor, searchClaudeMemory, userRules } from '../claudeContext';
 import { store } from '../store';
@@ -21,7 +22,7 @@ export interface AdvisorVerdict { canAnswer: boolean; answer: string; basis: str
  */
 export async function adviseOnQuestion(input: { workerId: string; taskTitle: string; question: string; options: string[] }): Promise<AdvisorVerdict | null> {
   if (fakeMode()) return null; // no model to ask: the question goes to the user
-  const acc = accounts.pick();
+  const { acc, model: helperModel } = helperPick();
   if (!acc) return null;
   const hits = searchMemory(`${input.question} ${input.options.join(' ')} ${input.taskTitle}`, 10)
     .map((h) => `- (${h.path}:${h.line}) ${h.text}`).join('\n');
@@ -53,7 +54,7 @@ export async function adviseOnQuestion(input: { workerId: string; taskTitle: str
     const q = query({
       prompt,
       options: {
-        model: claudeHelperModel(),
+        model: helperModel,
         cwd: paths().home,
         env: accounts.env(acc.id),
         tools: [],

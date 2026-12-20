@@ -3,7 +3,8 @@ import { fakeMode } from '../fake';
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { safeJson } from './advisor';
 import { accounts } from '../accounts';
-import { loadSettings, claudeHelperModel } from '../settings';
+import { loadSettings } from '../settings';
+import { helperPick } from '../helperPick';
 import { memoryDigest, nearSaved, saveEntry, searchMemory } from '../memory';
 import { memoryDirFor, searchClaudeMemory } from '../claudeContext';
 import { store } from '../store';
@@ -153,7 +154,7 @@ function recall(q: string, repo: string | null) {
 }
 
 async function judge(src: Source, repo: string | null): Promise<Picked | null> {
-  const acc = accounts.pick();
+  const { acc, model: helperModel } = helperPick();
   if (!acc) return null;
   const exchange = src.lines.filter(Boolean).join('\n');
   const related = recall(exchange, repo).map((h) => `- (${h.where}) ${h.text}`).join('\n');
@@ -181,7 +182,7 @@ async function judge(src: Source, repo: string | null): Promise<Picked | null> {
     const q = query({
       prompt,
       options: {
-        model: claudeHelperModel(),
+        model: helperModel,
         cwd: paths().home,
         env: accounts.env(acc.id),
         tools: [],

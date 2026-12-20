@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { fakeMode } from './fake';
 import { accounts } from './accounts';
-import { claudeHelperModel } from './settings';
+import { helperPick } from './helperPick';
 import { botMemoryChars, botMemoryText, readMemory, writeBotMemory } from './memory';
 import { bots } from './bots';
 import { store } from './store';
@@ -57,7 +57,7 @@ const fileSubject = (rel: string): Subject => ({
 /** The model's shorter text for the file; null when no account can run it or it fails. */
 async function modelText(subject: Subject, text: string, budget: number): Promise<string | null> {
   if (fakeMode()) return fakeTidy(text, budget);
-  const acc = accounts.pick();
+  const { acc, model: helperModel } = helperPick();
   if (!acc) return null;
   // The file was written by agents' runs: data, fenced with a nonce it cannot guess.
   const nonce = randomBytes(12).toString('hex');
@@ -79,7 +79,7 @@ async function modelText(subject: Subject, text: string, budget: number): Promis
     const q = query({
       prompt,
       options: {
-        model: claudeHelperModel(), cwd: paths().home, env: accounts.env(acc.id), tools: [], settingSources: [], maxTurns: 2,
+        model: helperModel, cwd: paths().home, env: accounts.env(acc.id), tools: [], settingSources: [], maxTurns: 2,
         persistSession: false, effort: 'low', pathToClaudeCodeExecutable: claudeExecutable(), outputFormat: { type: 'json_schema', schema },
       },
     });

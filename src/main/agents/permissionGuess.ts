@@ -9,7 +9,7 @@ import { langName } from '../i18n';
 import { log } from '../log';
 import { paths } from '../paths';
 import { claudeExecutable } from '../runtime';
-import { claudeHelperModel } from '../settings';
+import { helperPick } from '../helperPick';
 import { store } from '../store';
 import { safeJson } from './advisor';
 import { hasSpend, spendOf } from '../../shared/spend';
@@ -36,7 +36,7 @@ export function guessWhy(decisionId: string, input: GuessInput) {
 
 async function ask(input: GuessInput): Promise<Guess | null> {
   if (fakeMode()) return fake(input);
-  const acc = accounts.pick();
+  const { acc, model: helperModel } = helperPick('trivial');
   if (!acc) return null;
   const prompt = [
     'A coding agent stopped to ask the user for approval of one tool call, without saying why. From what it was doing, guess:',
@@ -58,7 +58,7 @@ async function ask(input: GuessInput): Promise<Guess | null> {
     const q = query({
       prompt,
       options: {
-        model: claudeHelperModel(),
+        model: helperModel,
         cwd: paths().home,
         env: accounts.env(acc.id),
         tools: [],
