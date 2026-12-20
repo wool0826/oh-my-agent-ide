@@ -17,20 +17,22 @@ const MOCKUP = /\bmock[- ]?ups?\b|\bprototypes?\b|\bwireframes?\b|시안|목업/
 // Only what is clearly mechanical, named by how the title starts (T-0540): resolving conflicts, a rebase, a revert of
 // a task or PR, a rename, typos, wording, lint errors, review comments. A bug, a CI or test failure, a flaky test or a
 // follow-up can be real work, so it keeps the default; in doubt the default wins.
+// A revert of a task or PR (revert_task's `Revert T-…: <its title>`), whatever the title it reverts names.
+const REVERT = /^revert (T-\d+|#\d+|PR\b|commits?\b|the (PR|commit|merge)\b)/i;
 const MECHANICAL = new RegExp([
-  /^revert (T-\d+|#\d+|PR\b|commits?\b|the (PR|commit|merge)\b)/,
-  /^(resolve|fix) (the |a |all )?(merge |rebase )?conflicts?\b/, /^rebase\b/, /^rename\b/,
+  /^(resolve|fix) (the |a |all )?(merge |rebase )?conflicts?( on\b| in\b|:|$)/, /^rebase\b/, /^rename\b/,
   /^(fix|correct) (an? |the |some )?typos?( in\b|:|$)/,
   /^(fix|update|change|reword|polish|tweak) (the )?(\S+ ){0,3}wording\b/, /^reword\b/,
   /^fix (the )?lint( errors?| warnings?)?( in\b|:|$)/,
   /^(address|apply|fix|handle|resolve) (the )?(review|PR) comments?\b/,
-  /충돌 (해결|해소)/, /오타/, /문구 (수정|다듬|변경|바꾸)/, /이름 (변경|바꾸)/, /리베이스/, /리뷰 (코멘트|댓글) (반영|처리)/,
+  // A Korean title names its verb last: the mechanical work must end it ("머지 큐 충돌 해결 로직 개선" is not).
+  /(충돌 (해결|해소)|오타 수정|문구 (수정|다듬기|변경|바꾸기)|이름 (변경|바꾸기)|리베이스|리뷰 (코멘트|댓글) (반영|처리))( 포함)?\)?$/,
 ].map((r) => r.source).join('|'), 'i');
-// A Korean title names its verb last, so one that also makes something is feature work ("충돌 감지 기능 추가").
+// A Korean title that also makes something is feature work ("충돌 감지 기능 추가").
 const FEATURE = /기능|추가|지원|구현|만들|만드|표시|도입|감지|보여|룰|규칙/;
 // Only for tasks that change no repository (kind other): a lookup, a count or a simple file. An adjective alone
 // ("간단한 보고서") is not enough.
-const TRIVIAL = /^(look ?up|count)\b|^(make|write|create) (a |an )?(very )?(simple|tiny|sample|trivial) (\S+ ){0,2}file\b|조회(하기)?$|간단한 (\S+ ){0,2}파일/i;
+const TRIVIAL = /^(look ?up|count)\b|^(make|write|create) (a |an )?(very )?(simple|tiny|sample|trivial) (\S+ ){0,2}file\b|^(?!.*(전체|모든)).*조회(하기)?$|간단한 (\S+ ){0,2}파일/i;
 
 export interface NatureInput {
   kind: 'code' | 'other';
@@ -50,7 +52,7 @@ export function natureOf(t: NatureInput): Nature {
   if (KEEP.test(title)) return 'design';
   if (t.role || t.fromMockup) return 'code';
   if (t.kind === 'other' && MOCKUP.test(title)) return 'mockup';
-  if (!FEATURE.test(title) && MECHANICAL.test(title)) return 'mechanical';
+  if (REVERT.test(title) || (!FEATURE.test(title) && MECHANICAL.test(title))) return 'mechanical';
   if (t.kind === 'other' && TRIVIAL.test(title)) return 'trivial';
   return t.kind === 'other' ? 'research' : 'code';
 }

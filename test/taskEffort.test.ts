@@ -9,7 +9,7 @@ const on = { effortPerTask: true, workerEffort: 'high' as const };
 test('taskEffort: mechanical code work is named mechanical', () => {
   for (const t of ['Resolve merge conflicts on #412', 'Rebase agent/t-0101 on main', 'Rename taskFields to createFields', 'Fix a typo in the README',
     'Address review comments on #500', 'Revert T-0012: Add the Today view', 'Fix lint errors in board.ts', 'Reword the settings labels',
-    '설정 화면 문구 다듬기', 'PR #92, #93 머지 (충돌 해결 포함)', '오타 수정']) {
+    '설정 화면 문구 다듬기', 'PR #92, #93 머지 (충돌 해결 포함)', '오타 수정', 'Revert T-0012: 충돌 감지 기능 추가', 'Revert T-0013: 설정 화면에 사용량 표시']) {
     assert.equal(code(t), 'mechanical', t);
   }
 });
@@ -42,10 +42,11 @@ test('taskEffort: real feature and bug work the first rules lowered keeps the de
   for (const t of ['Fix the build failing on macOS', 'Detect merge conflicts before the merge queue starts', '충돌 감지 기능 추가',
     'Revert a merged task (tool + button)', 'Enhancement 3: prevent parallel UI work conflicts', 'Enhancement 4: follow-up instructions become tracked tasks',
     'Stabilize flaky e2e flows and CI timeouts', 'Fix date-dependent tests on main', 'Fix CI failure on main', 'Fix the flaky e2e test',
-    'Follow-up: drop the old flag', 'Fix the typo check in the editor', '이름 변경 기능 추가']) {
+    'Follow-up: drop the old flag', 'Fix the typo check in the editor', '이름 변경 기능 추가', 'Fix conflict markers left by the merge queue',
+    '이름 변경 후 데이터 유실 버그 수정', '자동 리베이스 실패 시 재시도', '머지 큐 충돌 해결 로직 개선', '오타 검사 개선']) {
     assert.equal(code(t), 'code', t);
   }
-  for (const t of ['유저레벨 CLAUDE.md에 UI 문구 최소화 룰 추가', '간단한 사용량 보고서', 'A simple comparison of two plans', 'Tiny research on Tauri']) {
+  for (const t of ['유저레벨 CLAUDE.md에 UI 문구 최소화 룰 추가', '간단한 사용량 보고서', 'GitHub 이슈 전체 조회','A simple comparison of two plans', 'Tiny research on Tauri']) {
     assert.notEqual(other(t), 'trivial', t);
     assert.notEqual(other(t), 'mechanical', t);
   }

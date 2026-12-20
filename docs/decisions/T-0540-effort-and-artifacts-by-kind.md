@@ -4,9 +4,11 @@
    - Mechanical (medium) is now named by how the title starts:
      - resolving conflicts, a rebase, a rename;
      - fixing typos or lint errors, rewording, addressing review comments;
-     - a revert of a task or PR (`Revert T-…`, the title `revert_task` writes).
-   - Korean titles name their verb last. They count as mechanical for 충돌 해결, 오타, 문구 수정 or 이름 변경, unless
-     the title also makes something (기능, 추가, 지원, 구현, 감지, 규칙, …).
+     - a revert of a task or PR (`Revert T-…`, the title `revert_task` writes), whatever the reverted title names.
+   - Korean titles name their verb last. They count as mechanical only when they end with 충돌 해결, 오타 수정,
+     문구 수정 or 이름 변경, and only when the title does not also make something (기능, 추가, 지원, 구현, 감지,
+     규칙, …). So "머지 큐 충돌 해결 로직 개선" keeps the default.
+   - "전체" or "모든" lookups are not trivial.
    - Trivial (low, kind other) is a lookup, a count, or a simple file ("Make a very simple YAML file"). An adjective
      alone ("간단한 보고서") is not enough.
    - Why: the T-0535 audit found real work lowered by a word anywhere in the title. Of the 542 board tasks, the old
