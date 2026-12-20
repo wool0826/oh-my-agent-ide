@@ -10,6 +10,9 @@ export const READ_LINE_CHARS = 400;
 export const READ_TOTAL_CHARS = 40_000;
 export const READ_MAX_CONTEXT = 10;
 const PATTERN_CHARS = 300;
+/** A pattern is matched against this much of each line. */
+export const MATCH_CHARS = 2000;
+const NOTE_CHARS = 80;
 
 export interface ReadAsk {
   path: string;
@@ -97,26 +100,29 @@ export function readSection(name: string, text: string, ask: ReadAsk): string {
   const end = ask.limit ? Math.min(total, start + ask.limit - 1) : total;
   const re = new RegExp(ask.pattern, ask.ignoreCase ? 'i' : '');
   const hits: number[] = [];
-  for (let i = start - 1; i < end; i++) if (re.test(lines[i])) hits.push(i);
+  // Only a line's start is searched: a minified line or a runaway pattern costs no more than that.
+  for (let i = start - 1; i < end; i++) if (re.test(lines[i].slice(0, MATCH_CHARS))) hits.push(i);
   const where = start > 1 || end < total ? ` in lines ${start}-${end}` : '';
   if (!hits.length) return `==> ${name}: no match for /${ask.pattern}/${where} (${total} lines)`;
   const c = ask.context ?? 2;
   const out: string[] = [];
   let shown = 0;
   let last = -2;
-  let used = 0;
+  let cutOff = false;
   for (const h of hits) {
     const a = Math.max(start - 1, h - c, last + 1);
     const b = Math.min(end - 1, h + c);
-    if (shown + (b - a + 1) > READ_MAX_LINES) break;
+    // A match already shown as context only adds the context after it.
+    if (b < a) continue;
+    if (shown + (b - a + 1) > READ_MAX_LINES) { cutOff = true; break; }
     if (out.length && a > last + 1) out.push('--');
     out.push(...numbered(lines.slice(a, b + 1), a + 1));
     shown += b - a + 1;
     last = b;
-    used++;
   }
-  const more = hits.length - used;
-  const tail = more ? [`… ${more} more matches after line ${last + 1}; read on with offset ${last + 2}`] : [];
+  const more = cutOff ? hits.filter((h) => h > last).length : 0;
+  // Only a search with no limit is cut here (a limit is at most READ_MAX_LINES lines), so going on needs no limit.
+  const tail = more ? [`… ${more} more ${more === 1 ? 'match' : 'matches'} after line ${last + 1}; read on with offset ${last + 2}`] : [];
   return [`==> ${name}: ${hits.length} ${hits.length === 1 ? 'match' : 'matches'} for /${ask.pattern}/${where} (${total} lines)`, ...out, ...tail].join('\n');
 }
 
@@ -124,19 +130,23 @@ export function readSection(name: string, text: string, ask: ReadAsk): string {
 export function joinSections(sections: { name: string; text: string }[], budget = READ_TOTAL_CHARS): string {
   const out: string[] = [];
   let left = budget;
+  const leftOut = (name: string) => `==> ${name}: left out (the answer reached ${budget.toLocaleString('en-US')} characters); read it in another call`;
   for (const s of sections) {
-    if (left <= 0) {
-      out.push(`==> ${s.name}: left out (the answer reached ${budget.toLocaleString('en-US')} characters); read it in another call`);
-      continue;
-    }
-    if (s.text.length <= left) {
+    const room = left - (out.length ? 2 : 0);
+    if (s.text.length <= room) {
       out.push(s.text);
-      left -= s.text.length + 2;
+      left = room - s.text.length;
       continue;
     }
-    const kept = s.text.slice(0, left);
-    const lastLine = kept.lastIndexOf('\n');
-    const body = lastLine > 0 ? kept.slice(0, lastLine) : kept;
+    // Room is kept for the note that says where to read on.
+    const lastLine = room > NOTE_CHARS ? s.text.slice(0, room - NOTE_CHARS).lastIndexOf('\n') : -1;
+    // Not even the header line fits: the item is named, not cut.
+    if (lastLine <= 0) {
+      out.push(leftOut(s.name));
+      left = 0;
+      continue;
+    }
+    const body = s.text.slice(0, lastLine);
     const lastNo = /(?:^|\n)(\d+)\t[^\n]*$/.exec(body)?.[1];
     out.push(`${body}\n… cut at ${budget.toLocaleString('en-US')} characters${lastNo ? `; read on with offset ${Number(lastNo) + 1}` : ''}`);
     left = 0;

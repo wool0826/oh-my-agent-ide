@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { joinSections, READ_LINE_CHARS, READ_MAX_ITEMS, READ_MAX_LINES, readAsks, readSection } from '../src/shared/multiRead';
-import { readFilesIn } from '../src/main/agents/readFiles';
+import { inside, readFilesIn } from '../src/main/agents/readFiles';
 import { workerCodexTools } from '../src/main/agents/workerTools';
 
 const text = Array.from({ length: 1000 }, (_, i) => `line ${i + 1}${i % 100 === 41 ? ' TODO fix' : ''}`).join('\n') + '\n';
@@ -53,9 +53,11 @@ test('multiRead: the answer stays within its budget; a cut item says where to re
   const parts = cut.split('\n\n');
   assert.equal(parts.length, 3);
   assert.match(parts[1], /^==> b\n1\t/);
-  assert.match(parts[1], /\n… cut at 200 characters; read on with offset 7$/);
+  assert.match(parts[1], /^==> b\n1\t\w+\n2\t\w+\n… cut at 200 characters; read on with offset 3$/);
   assert.equal(parts[2], '==> c: left out (the answer reached 200 characters); read it in another call');
-  assert.ok(parts[0].length + parts[1].length < 260);
+  assert.ok(cut.length - parts[2].length <= 200);
+  // Where not even the header fits, the item is named rather than cut into a piece of its name.
+  assert.equal(joinSections([s('a', 1), s('bbbb', 5)], 60).split('\n\n')[1], '==> bbbb: left out (the answer reached 60 characters); read it in another call');
 });
 
 test('multiRead: read_files reads inside the Worker\'s folders only, each item answering for itself', async () => {
@@ -86,8 +88,19 @@ test('multiRead: read_files reads inside the Worker\'s folders only, each item a
     '==> b.bin: a binary file',
   ].join('\n\n'));
   assert.match(await read({ reads: [] }), /needs reads/);
+  // A sibling folder that starts the same, and a junction inside the worktree that points out of it, are outside.
+  fs.mkdirSync(path.join(root, 'work-x'));
+  fs.writeFileSync(path.join(root, 'work-x', 'n.txt'), 'no');
+  fs.symlinkSync(root, path.join(work, 'up'), 'junction');
+  assert.equal(await read({ reads: [{ path: path.join(root, 'work-x', 'n.txt') }, { path: 'up/secret.txt' }] }), [
+    `==> ${path.join(root, 'work-x', 'n.txt')}: outside your working folder and output folder; use Read for it`,
+    '==> up/secret.txt: outside your working folder and output folder; use Read for it',
+  ].join('\n\n'));
+  assert.ok(inside(path.join(work, 'src', 'a.ts'), work) && inside(work, work));
+  assert.ok(!inside(`${work}-x`, work) && !inside(path.join(work, '..', 'secret.txt'), work));
   // A Codex Worker has the same tool.
   const tools = workerCodexTools(null, () => '', () => 'ok', () => null, undefined, null, undefined, read);
   assert.equal(await tools.find((t) => t.name === 'read_files')!.run({ reads: [{ path: 'src/a.ts', pattern: 'thr', context: 1 }] } as never), '==> src/a.ts: 1 match for /thr/ (3 lines)\n2\ttwo\n3\tthree');
+  fs.unlinkSync(path.join(work, 'up'));
   fs.rmSync(root, { recursive: true, force: true });
 });

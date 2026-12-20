@@ -10,7 +10,8 @@
    - Why: a batched read must not cost more context than the single reads it replaces; 40,000 characters is about 10K tokens, below the 12,000-character shell output per item times a few calls.
 
 3. **It reads only inside the Worker's worktree and its output folder.**
-   - The app answers `mcp__oma__*` tools without a permission prompt, so this one reads no further than the Worker may write; anything else (an attached file, another checkout) goes through Read and its prompt. Folders, binary files and files over 8 MB are refused per item.
+   - The app answers `mcp__oma__*` tools without a permission prompt, so this one reads no further than the Worker may write; anything else (an attached file, another checkout) goes through Read and its prompt. The check runs on the real path too, so a link or junction in the worktree that points out of it is outside.
+   - Folders, other non-regular files, binary files and files over 2 MB are refused per item. A pattern is matched against the first 2,000 characters of each line, so a minified file or a runaway pattern cannot hold the main process long.
    - Report-only tasks may use it: it changes nothing (`readOnly.ts` allows the app's tools other than the bot builder's).
 
 4. **The Worker instructions ask for batching.**
