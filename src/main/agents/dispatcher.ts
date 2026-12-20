@@ -818,6 +818,8 @@ export class Dispatcher {
     this.wakeTimer = setTimeout(() => {
       this.wakeTimer = null;
       this.runWake();
+      // No turn started (held, no free account, mid-turn): what waited for this wait looks again (an armed update).
+      if (!this.busy) store.changed();
     }, this.wakeDelay);
     this.wakeTimer.unref?.();
   }

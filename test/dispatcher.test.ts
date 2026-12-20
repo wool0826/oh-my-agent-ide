@@ -102,6 +102,24 @@ test('news that comes while the Dispatcher is in a turn gets its own turn when t
   assert.equal(sent[1], `[Worker updates]\n- W-1 T-1 "Task" failed: It broke.\n\n${AUTO}`);
 });
 
+test('an update waiting to install sees the turn for Worker news coming, but not news held by a usage limit', async () => {
+  let seen: boolean | null = null;
+  const look = () => { seen ??= dispatcher.wakeSoon; };
+  store.on('changed', look);
+  news('W-1 T-1 "Task" done: Done');
+  store.off('changed', look);
+  assert.equal(seen, true, 'already due when the news is told as a change');
+  await settled();
+  assert.deepEqual([dispatcher.wakeSoon, dispatcher.busy], [false, true]);
+  turn('T-1 is done.');
+
+  limit(true);
+  news('W-2 T-2 "Task" failed: It broke.');
+  assert.equal(dispatcher.wakeSoon, true);
+  await settled();
+  assert.deepEqual([dispatcher.wakeSoon, dispatcher.wakePending, dispatcher.busy], [false, true, false]);
+});
+
 test("a message from the user takes the waiting news along, so no turn starts for it afterwards", async () => {
   news('W-1 T-1 "Task" done: Done');
   dispatcher.send('What is going on?');

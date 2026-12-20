@@ -582,8 +582,9 @@ class Store extends EventEmitter {
     this.data.pendingUpdates.push(text);
     if (wake && report) this.reports.push(report);
     if (this.data.pendingUpdates.length > 50) this.data.pendingUpdates.splice(0, this.data.pendingUpdates.length - 50);
-    this.changed();
+    // The wake first: what listens for changes (an update waiting to install) then sees the Dispatcher's turn coming.
     if (wake) this.emit('wake');
+    this.changed();
   }
 
   /** Worker news that replaces the earlier line starting with `prefix` and wakes nothing (shared/directTurn.ts). */
