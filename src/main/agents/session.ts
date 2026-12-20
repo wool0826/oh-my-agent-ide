@@ -305,12 +305,14 @@ export class AgentSession {
 
   /** The Artifact setting of a process that starts now (start). */
   private pickArtifacts(keepTools: boolean) {
-    this.artifactOn = keepTools && this.artifactOn !== null ? this.artifactOn : this.artifactWanted();
+    const kept = keepTools && this.artifactOn !== null && !!this.cfg.connectors && !this.onOllama;
+    this.artifactOn = kept ? this.artifactOn : this.artifactWanted();
   }
 
   /** A live process between turns whose Artifact tools are no longer what the task wants, at a point it may change (T-0531). */
   private artifactDue(between = !this.busy): boolean {
-    if (!this.q || !between || this.artifactOn === null || !this.cfg.artifacts) return false;
+    // Background work belongs to the process: a run the Worker waits for is not ended for it.
+    if (!this.q || !between || this.artifactOn === null || !this.cfg.artifacts || this.background + this.shells > 0) return false;
     return artifactSwitch({ running: this.artifactOn, wanted: this.artifactWanted(), compacted: this.justCompacted });
   }
 
@@ -390,7 +392,7 @@ export class AgentSession {
     // Held until the compaction compactFirst asked for has ended (a limit there resumes on another account).
     if (this.heldForCompact) { this.heldForCompact.push(text); return; }
     if (this.artifactDue()) this.endProcess(`Artifact tools ${this.artifactOn ? 'off' : 'on'} for the task`);
-    this.justCompacted = false;
+    if (!this.busy) this.justCompacted = false;
     if (!this.q) this.start();
     // A Stop that came after its turn had ended stops nothing later.
     if (!this.busy) this.interrupted = false;
@@ -578,7 +580,8 @@ export class AgentSession {
           if (meta?.trigger === 'manual') this.compactSignal(true);
           this.compacting = null;
           this.floorPending = true;
-          this.justCompacted = true;
+          // Only the app's: Claude Code's own compaction comes in the middle of a turn that goes on growing.
+          this.justCompacted = meta?.trigger === 'manual';
           this.contextTokens = meta?.post_tokens ?? Math.round(this.contextTokens / 4);
           this.ev.onContext?.(this.contextTokens);
           this.ev.onCompact?.({ phase: 'done', from, to: this.contextTokens });

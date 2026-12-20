@@ -417,6 +417,28 @@ test('T-0531: the Artifact tools follow the task: on as soon as one wants them, 
   s.close();
 });
 
+test('T-0531: a session that does not choose by task (the Dispatcher) keeps the Artifact tools with the connectors, compacting too', () => {
+  const s = new AgentSession({ label: 'S', model: 'claude-opus-5-5', cwd: tmp, systemAppend: '', accountId: 'a1', resume: 'sid', connectors: true }, {});
+  s.compact();
+  assert.equal(!!s.options().env?.CLAUDE_CODE_ARTIFACT, true);
+  assert.equal((s.options().settings as { enableArtifact?: boolean }).enableArtifact, true);
+  s.close();
+});
+
+test('T-0531: the Artifact tools are not switched while background work runs', async () => {
+  let want = false;
+  const s = new AgentSession({ label: 'S', model: 'claude-opus-5-5', cwd: tmp, systemAppend: '', accountId: 'a1', resume: 'sid', connectors: true, artifacts: () => want }, {});
+  s.send('[Task T-1] Code');
+  feed(s, assistant(30_000));
+  feed(s, result());
+  await tick();
+  (s as unknown as { shells: number }).shells = 1;
+  want = true;
+  s.send('[Dispatcher] Also publish it as an artifact');
+  assert.equal(starts.length, 1);
+  s.close();
+});
+
 test('T-0531: a process started only to compact keeps the last Artifact setting', async () => {
   let want = true;
   const s = new AgentSession({ label: 'S', model: 'claude-opus-5-5', cwd: tmp, systemAppend: '', accountId: 'a1', resume: 'sid', connectors: true, artifacts: () => want }, {});

@@ -35,16 +35,18 @@ export default async function* compact(source) {
   let fails = 0;
   for await (const ev of source) {
     const d = ev.data ?? {};
+    // Output events name the file as given on the command line, failures by its absolute path.
+    const file = d.file ? path.resolve(d.file) : '';
     if (ev.type === 'test:stdout' || ev.type === 'test:stderr') {
-      const lines = output.get(d.file) ?? [];
+      const lines = output.get(file) ?? [];
       lines.push(...String(d.message).replace(/\n$/, '').split('\n'));
-      output.set(d.file, lines.slice(-OUTPUT_LINES));
+      output.set(file, lines.slice(-OUTPUT_LINES));
     } else if (ev.type === 'test:fail') {
-      // A suite or file fails with its tests; only the test that failed is told (a file failing by itself still is).
+      // A suite or file that failed only because its tests did is not told again; a hook or body that threw is.
       const err = d.details?.error;
-      if (d.details?.type === 'suite' || err?.failureType === 'subtestsFailed') continue;
+      if (err?.failureType === 'subtestsFailed') continue;
       fails += 1;
-      failed.add(d.file);
+      failed.add(file);
       const where = d.file ? ` (${rel(d.file)}${d.line ? `:${d.line}` : ''})` : '';
       yield `✖ ${d.name}${where}\n${indent(errorText(err))}\n`;
     } else if (ev.type === 'test:diagnostic' && d.nesting === 0) {
@@ -60,5 +62,5 @@ export default async function* compact(source) {
   const n = (k) => summary[k] ?? '0';
   const extra = ['cancelled', 'skipped', 'todo'].filter((k) => n(k) !== '0').map((k) => `${n(k)} ${k}`);
   const secs = summary.duration_ms ? ` in ${(Number(summary.duration_ms) / 1000).toFixed(1)}s` : '';
-  yield `${fails || n('fail') !== '0' ? '✖' : '✔'} ${n('pass')}/${n('tests')} passed, ${n('fail')} failed${extra.length ? `, ${extra.join(', ')}` : ''}${secs}\n`;
+  yield `${fails || n('fail') !== '0' || n('cancelled') !== '0' ? '✖' : '✔'} ${n('pass')}/${n('tests')} passed, ${Math.max(fails, Number(n('fail')))} failed${extra.length ? `, ${extra.join(', ')}` : ''}${secs}\n`;
 }

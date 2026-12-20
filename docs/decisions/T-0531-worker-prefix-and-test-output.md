@@ -8,6 +8,8 @@ From the T-0527 token report (candidates 4 and 5, approved by the user).
    - The set changes only where the prompt cache is mostly rewritten anyway (`artifactSwitch`): on as soon as a task needs them (the process ends between turns and the task message resumes it), off only at the first message after a compaction. Dropping 6K from a large cached context would cost more than the tool does over the rest of a task.
    - A process started only to compact keeps the setting of the last one, so the compaction reads the large context from the cache.
    - Between tasks (a question, a note) the latest task decides; with none, the process keeps what it has.
+   - Not switched while the process runs background work (a test run the Worker waits for), nor after Claude Code's own compaction in the middle of a turn: only after the app's.
+   - Trade-off: once a later task compacts and drops the tools, comments on an artifact the Worker published earlier cannot be answered with `ArtifactComments` by it. The compaction has already reduced that task to a summary, and the Dispatcher still has the tools.
    - Rejected: off for every new process regardless of the cache, and a Worker prompt per task kind. Both would change the cached prefix in the middle of a session.
 2. **On Windows with Git Bash, a Worker has no PowerShell tool** (`workerDisallowedTools`, follows decision 88).
    - Its definition is about 7K characters (about 1.7K tokens). In the T-0527 data Workers called Bash 4,307 times and PowerShell 181 times; Bash runs npm, git, gh and node, and can still call `powershell -c`.
