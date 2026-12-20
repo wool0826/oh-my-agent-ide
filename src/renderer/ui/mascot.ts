@@ -152,7 +152,8 @@ const replay = (p: PackView) => () => { if (pack() === p && m.el) play(); };
 function geometry(man: MascotManifest): Body & { k: number } {
   const h = MASCOT_SIZES[S?.settings.mascotSize ?? 'm'];
   const k = h / man.frame.h;
-  return { k, w: Math.round(man.frame.w * k), h, ax: man.anchor.x * k, ay: man.anchor.y * k };
+  // Not rounded: a frame's step in the sheet must stay exactly the frame's width on screen.
+  return { k, w: man.frame.w * k, h, ax: man.anchor.x * k, ay: man.anchor.y * k };
 }
 
 /* ---------- The element ---------- */

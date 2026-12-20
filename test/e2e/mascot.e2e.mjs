@@ -59,7 +59,7 @@ flow('the mascot is off at first; on, it stands under the sidebar\'s last sectio
   const r = await app.evaluate(`const m = document.querySelector('${MSC}').getBoundingClientRect(), p = document.querySelector('.side-panel').getBoundingClientRect(), last = document.getElementById('side').lastElementChild?.getBoundingClientRect();
     const hit = document.elementFromPoint(m.left + m.width / 2, m.top + m.height / 2);
     return { inPanel: m.left >= p.left && m.right <= p.right && m.bottom <= p.bottom, belowLast: !last || m.top >= last.bottom, hit: !!hit?.closest('.msc'), h: Math.round(m.height) };`);
-  assert.deepEqual(r, { inPanel: true, belowLast: true, hit: true, h: 64 });
+  assert.deepEqual(r, { inPanel: true, belowLast: true, hit: true, h: 85 });
   // The layer itself takes no clicks: the composer's send button is still what is under its centre.
   assert.equal(await app.evaluate("const b = document.querySelector('#chat-form button[type=submit], #chat-form .send') ?? document.querySelector('#chat-input'); const r = b.getBoundingClientRect(); return !document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('#msc-layer');"), true);
   // Nothing went into the sidebar.
@@ -71,7 +71,7 @@ flow('the mascot is off at first; on, it stands under the sidebar\'s last sectio
   await app.until(shown, 'the mascot back');
   // Size L, and off again.
   await app.evaluate("await window.ide.call('settings:save', { mascotSize: 'l' }); return 1;");
-  await app.until(`document.querySelector('${MSC}')?.getBoundingClientRect().height === 96`, 'the mascot at 96 px');
+  await app.until(`document.querySelector('${MSC}')?.getBoundingClientRect().height === 128`, 'the mascot at 128 px');
   await app.evaluate("await window.ide.call('settings:save', { mascot: false }); return 1;");
   await app.until("document.querySelector('#msc-layer').children.length === 0", 'the mascot gone');
 });
@@ -110,7 +110,7 @@ flow('the mascot plays its frames, and none with reduced motion or at Still', { 
   await app.until(`(${anims}) > 0`, 'the frames again at Full');
   await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await app.evaluate("await window.ide.call('settings:save', { mascotSize: 's' }); return 1;");
-  await app.until(`(${anims}) === 0 && document.querySelector('${MSC}')?.getBoundingClientRect().height === 48`, 'no animation with reduced motion');
+  await app.until(`(${anims}) === 0 && Math.round(document.querySelector('${MSC}')?.getBoundingClientRect().height) === 43`, 'no animation with reduced motion');
 });
 
 flow('Settings import a pack, say why one is refused, switch to it and remove it', { settings: { mascot: true } }, async (app) => {

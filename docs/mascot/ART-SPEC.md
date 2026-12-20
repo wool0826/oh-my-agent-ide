@@ -14,7 +14,7 @@ Files next to this spec:
 | `mascot-strip-reference-magenta.png` | The strip layout on flat #FF00FF, as a layout reference for image AIs that cannot output transparency. |
 | `mascot.example.json` | A filled manifest for a pack built from these templates. |
 | `mascot.schema.json` | The JSON Schema the app validates `mascot.json` against. |
-| `../../assets/mascot/placeholder/` | A valid pack (box placeholder) to compare against. |
+| `../../assets/mascot/placeholder/` | The built-in pack (pixel art, 3 px cells) to compare against. |
 
 ## 1. Canvas and grid
 
@@ -32,15 +32,15 @@ Files next to this spec:
 | Facing | **Right**. The app mirrors the art for walking left, so don't draw text, logos or numbers on the character. |
 | Light | From the top left, in every state. |
 
-The app draws a frame at 48 px (S), 64 px (M, default) or 96 px (L) on screen. It uses `sheet@2x.png` on high-DPI screens when there is one.
+The app draws a frame at 42⅔ px (S), 85⅓ px (M, default) or 128 px (L) on screen: a third, two thirds or all of the frame. It uses `sheet@2x.png` on high-DPI screens when there is one.
 
 ### Pixel art (optional)
 
 - Set `"pixelArt": true`.
-- Draw each frame at **32 × 32**. The anchor is (16, 29) and the safe box is 2–30.
-- The sheet is 256 × 288.
-- The app scales by whole numbers only (×1, ×2, ×3) and never smooths.
-- Use 1 px outlines.
+- Draw in cells of **3 × 3 px** in the 128 px frame: columns start at x = 0 and rows at y = 2, so the baseline y = 116 is a cell edge.
+- A cell is then a whole 1, 2 or 3 px on screen at S, M and L. The app never smooths a pixel-art pack.
+- In `sheet@2x.png` a cell is 6 × 6 px, rows starting at y = 4.
+- Use 1-cell outlines.
 
 ## 2. Colour: it must read on dark and light
 
@@ -56,7 +56,7 @@ The mascot sits on these backgrounds:
 - A light rim of 1 px on the top or lit edge helps on dark panels.
 - Saturated accents are fine on small parts (eyes, a scarf).
 - Don't use the app's alert colours (red `#FF453A`, orange `#FF9F0A`) as the main body colour. The app uses them for badges next to the mascot.
-- Check every state on all four backgrounds above at 64 px.
+- Check every state on all four backgrounds above at 85⅓ px (M).
 
 ## 3. States
 

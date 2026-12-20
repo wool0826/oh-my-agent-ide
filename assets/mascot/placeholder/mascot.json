@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "placeholder",
-  "name": "Placeholder",
+  "name": "Twin-tail",
   "author": "Oh My Agent IDE",
   "license": "MIT",
   "source": "built-in",
@@ -14,7 +14,7 @@
     "y": 116
   },
   "facing": "right",
-  "pixelArt": false,
+  "pixelArt": true,
   "sheet": "sheet.png",
   "sheet2x": "sheet@2x.png",
   "states": {
