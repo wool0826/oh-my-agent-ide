@@ -52,6 +52,7 @@ export async function pauseTask(m: WorkerManager, id: string, by: 'user' | 'disp
   m.said.delete(w.id);
   m.stallNudged.delete(task.id);
   m.resultReminded.delete(task.id);
+  m.compactReminded.delete(task.id);
   m.requestWakes.delete(task.id);
   // What it waited for from the Dispatcher is moot now; an answer that still comes waits for the resume.
   w.request = null;

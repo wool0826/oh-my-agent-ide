@@ -11,8 +11,19 @@ export interface LineOpts {
   env?: NodeJS.ProcessEnv;
 }
 
-/** Run a command line through the system's shell, its whole process tree stopped after `ms`. `out` is its last 4000 characters. */
-export function runLine(line: string, cwd: string, ms: number, o: LineOpts = {}): Promise<{ code: number | null; out: string }> {
+export interface LineResult {
+  code: number | null;
+  /** Its last 4000 characters of output. */
+  out: string;
+  /**
+   * Stopped at the time limit. Read this, not the code: on Windows the stopped tree (taskkill /T /F) exits with code 1
+   * like a failure, where POSIX gives null for the signal (T-0541).
+   */
+  timedOut: boolean;
+}
+
+/** Run a command line through the system's shell, its whole process tree stopped after `ms`. */
+export function runLine(line: string, cwd: string, ms: number, o: LineOpts = {}): Promise<LineResult> {
   return new Promise((resolve) => {
     const win = process.platform === 'win32';
     const env: NodeJS.ProcessEnv = { ...process.env, ...(o.env ?? { CI: '1' }) };
@@ -26,7 +37,10 @@ export function runLine(line: string, cwd: string, ms: number, o: LineOpts = {})
       if (win) spawn('taskkill', ['/pid', String(p.pid), '/T', '/F'], { windowsHide: true }).on('error', () => {});
       else try { process.kill(-p.pid!, 'SIGKILL'); } catch { /* already gone */ }
     };
-    const timer = setTimeout(stop, ms);
+    // A run that exited in time but whose output stays open (an orphaned child) did not time out.
+    let timedOut = false;
+    let exited = false;
+    const timer = setTimeout(() => { if (!exited) timedOut = true; stop(); }, ms);
     const abort = () => { stop(); giveUp(null, 10_000); };
     if (o.signal?.aborted) queueMicrotask(abort);
     else o.signal?.addEventListener('abort', abort, { once: true });
@@ -37,14 +51,14 @@ export function runLine(line: string, cwd: string, ms: number, o: LineOpts = {})
       if (ended) return;
       ended = true; clearTimeout(timer); clearTimeout(grace);
       o.signal?.removeEventListener('abort', abort);
-      resolve({ code, out });
+      resolve({ code, out, timedOut });
     };
     let grace: NodeJS.Timeout | undefined;
     const giveUp = (code: number | null, after: number) => { clearTimeout(grace); grace = setTimeout(() => end(code), after); };
     timer.unref?.();
     p.on('error', (e) => { out = e.message; end(null); });
-    p.on('exit', (code) => giveUp(code, 10_000));
+    p.on('exit', (code) => { exited = true; giveUp(code, 10_000); });
     p.on('close', (code) => end(code));
-    setTimeout(() => giveUp(null, 10_000), ms).unref?.();
+    setTimeout(() => { if (exited) return; timedOut = true; giveUp(null, 10_000); }, ms).unref?.();
   });
 }

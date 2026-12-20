@@ -41,6 +41,17 @@ export function turnOutcome(t: TurnEnd): TurnOutcome {
 }
 
 /**
+ * The reminder a turn without RESULT may still use: the task's own one, or, for a turn a failed compaction cut short,
+ * one spare per task (T-0541). Such a turn may not be the task's at all (the task message was still held for the
+ * compaction, and Claude Code answered a notice first), so it must not use up the reminder the task's real end needs.
+ * Only one spare, so a compaction that fails on every turn cannot remind forever. null: none is left.
+ */
+export function reminderFor(t: { compactFailed: boolean; reminded: boolean; spareUsed: boolean }): 'spare' | 'result' | null {
+  if (t.compactFailed && !t.spareUsed) return 'spare';
+  return t.reminded ? null : 'result';
+}
+
+/**
  * A task with a planned step not done yet. An open PR is not counted: a task that finishes with one is pr_open, so
  * what waits on it still waits, and a review or CI fix turn on it must not keep it running until the merge.
  */
