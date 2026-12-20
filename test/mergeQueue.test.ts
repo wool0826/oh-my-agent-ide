@@ -428,4 +428,8 @@ test('mergeQueue: scripts that install packages are named, so the test checkout 
   assert.equal(installsPackages({ build: 'yarn && tsc' }), true);
   assert.equal(installsPackages({ build: 'node build.mjs', test: 'node --test', postinstall: 'node scripts/pty-helper.mjs' }), false);
   assert.equal(installsPackages(null), false);
+  // Only what the checks run counts: their own scripts, pre/post scripts and the scripts they npm run.
+  assert.equal(installsPackages({ setup: 'npm ci', reinstall: 'npm install', test: 'node --test' }), false);
+  assert.equal(installsPackages({ build: 'npm run deps && tsc', deps: 'yarn --frozen-lockfile' }), true);
+  for (const s of ['pnpm ci', 'pnpm add x', 'yarn add x', 'npm ic', 'yarn --immutable']) assert.equal(installsPackages({ test: s }), true, s);
 });

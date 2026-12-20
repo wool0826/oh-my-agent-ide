@@ -403,12 +403,27 @@ export function checkCommands(scripts: Record<string, unknown> | null | undefine
   }).map((n) => (n === 'test' ? 'npm test' : `npm run ${n}`));
 }
 
+const INSTALLS = /\b(?:npm\s+(?:ci|i|install|add|ic|install-clean)|yarn\s+(?:install|add)|yarn(?=\s*(?:$|&&|;|\||-))|pnpm\s+(?:i|install|ci|add)|bun\s+(?:i|install|add))\b/;
+
 /**
- * Whether a script installs packages (npm ci, npm install, yarn, pnpm install): run in a checkout whose node_modules
- * is a link to the main checkout's, npm ci empties the main checkout's own folder through the link (T-0542).
+ * Whether the checks checkCommands runs install packages (npm ci, npm install, yarn, pnpm install), with their pre
+ * and post scripts and the scripts they `npm run`: run in a checkout whose node_modules is a link to the main
+ * checkout's, npm ci empties the main checkout's own folder through the link (T-0542). Other scripts do not count.
  */
 export function installsPackages(scripts: Record<string, unknown> | null | undefined): boolean {
-  return Object.values(scripts ?? {}).some((s) => typeof s === 'string' && /\b(?:npm\s+(?:ci|i|install|add)|yarn\s+install|yarn(?=\s*(?:$|&&|;|\|))|pnpm\s+(?:i|install)|bun\s+install)\b/.test(s));
+  if (!scripts) return false;
+  const seen = new Set<string>();
+  const todo = checkCommands(scripts).map((c) => (c === 'npm test' ? 'test' : c.slice('npm run '.length)));
+  while (todo.length) {
+    const n = todo.pop()!;
+    if (seen.has(n)) continue;
+    seen.add(n);
+    const s = scripts[n];
+    if (typeof s !== 'string') continue;
+    if (INSTALLS.test(s)) return true;
+    todo.push(`pre${n}`, `post${n}`, ...[...s.matchAll(/\b(?:npm|pnpm|yarn)\s+run\s+([\w:.-]+)/g)].map((x) => x[1]));
+  }
+  return false;
 }
 
 /** The last lines of a command's output, for the Worker to read. */

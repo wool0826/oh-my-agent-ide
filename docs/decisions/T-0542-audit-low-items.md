@@ -9,8 +9,9 @@
    - Why: a message to the idle Worker about its last task was charged to the follow-up that had not started.
    - Rejected: changing `currentTask`, which every screen and the steps tools use.
 3. **The merge queue's test checkout gets no linked `node_modules` when a script installs packages.**
-   - What: `installsPackages` looks for `npm ci`, `npm install`, `pnpm install`, `yarn install` or a bare `yarn` in
-     the scripts; the checks then run without the link.
+   - What: `installsPackages` looks for an install command (`npm ci`, `npm install`, `pnpm i`, a bare `yarn`, …) in
+     the scripts the checks run, their pre/post scripts and the scripts they `npm run`; the checks then run without
+     the link. A script the checks never run (`setup`) does not count, or every PR of that repository would fail.
    - Why: checked by hand, `npm ci` in a folder whose `node_modules` is a junction empties the target folder, that is
      the main checkout's own packages.
    - Rejected: a copy of `node_modules` (slow, large).
