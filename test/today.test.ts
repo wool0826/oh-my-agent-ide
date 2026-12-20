@@ -250,6 +250,6 @@ test('today: the cards group by topic or by repository and area, filtered to one
   assert.deepEqual(dayGroups(d, 'topic', null).map((g) => [g.name, g.rows.map((x) => x.id)]), [['B', ['T-3', 'T-2']], ['A', ['T-1', 'T-4']]]);
   assert.deepEqual(dayGroups(d, 'topic', 'other').map((g) => [g.name, g.rows.map((x) => x.id)]), [['B', ['T-3']]]);
   assert.deepEqual(dayGroups(d, 'area', null).map((g) => [g.repo, g.area, g.rows.map((x) => x.id)]), [['demo', 'View', ['T-2', 'T-1']], ['other', null, ['T-3']], ['demo', null, ['T-4']]]);
-  assert.deepEqual(countRows(d.topics.flatMap(rowsOf)), { merged: 1, running: 1, queued: 1, doc: 1 });
+  assert.deepEqual(countRows(d.topics.flatMap(rowsOf)), { merged: 1, running: 1, ask: 0, queued: 1, doc: 1 });
   assert.deepEqual(dayRepos(d), ['other', 'demo']);
 });
