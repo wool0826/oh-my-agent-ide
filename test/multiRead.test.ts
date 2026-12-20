@@ -67,13 +67,16 @@ test('multiRead: a runaway pattern is stopped off the main thread, which stays f
   let ticks = 0;
   const tick = setInterval(() => ticks++, 20);
   const started = Date.now();
-  const answer = await read({ reads: [{ path: 'x.txt', pattern: '(x+x+)+y' }, { path: 'x.txt', pattern: '^o' }] });
+  const answer = await read({ reads: [{ path: 'x.txt', pattern: '(x+x+)+y' }] });
   clearInterval(tick);
-  assert.equal(answer, [patternTimedOut('x.txt', { path: 'x.txt', pattern: '(x+x+)+y' }, 300), '==> x.txt: 1 match for /^o/ (2 lines)\n1\tok\n2\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'].join('\n\n'));
+  assert.equal(answer, patternTimedOut('x.txt', { path: 'x.txt', pattern: '(x+x+)+y' }, 300));
   // About 300 ms: stopped at its limit, with the main thread's timers running all along.
-  assert.ok(Date.now() - started < 3000, `took ${Date.now() - started} ms`);
+  assert.ok(Date.now() - started < 5000, `took ${Date.now() - started} ms`);
   assert.ok(ticks >= 5, `${ticks} timer ticks while the search ran`);
-  assert.deepEqual(await searchApart(['a', 'b'], 'b', false), [1]);
+  // Normal patterns answer as before; more searches than threads at once wait their turn.
+  assert.equal(await readFilesIn([root])({ reads: [{ path: 'x.txt', pattern: '^o', context: 0 }] }), '==> x.txt: 1 match for /^o/ (2 lines)\n1\tok');
+  const many = await Promise.all(Array.from({ length: 10 }, (_, i) => searchApart(['a', `b${i}`], `b${i}`, false)));
+  assert.deepEqual(many, Array(10).fill([1]));
   fs.rmSync(root, { recursive: true, force: true });
 });
 

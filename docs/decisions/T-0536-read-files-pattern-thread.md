@@ -17,8 +17,13 @@
      thread alike.
    - Why: there is no extra build entry or packaged file to find at run time, and only one copy of the search exists.
    - Rejected: a separate bundled worker file, which needs a new `build.mjs` entry and a path that holds in the asar.
-3. **One short-lived thread per pattern item.**
-   - What: a thread starts for each pattern item and ends with it.
-   - Why: starting one costs about 20 ms, which is small next to a Worker turn, and nothing stays to clean up after a
-     stopped search.
+3. **One short-lived thread per pattern item, at most 4 at once across all Workers; the 5 s count from the thread's
+   start.**
+   - What: a thread starts for each pattern item and ends with it. Searches past the fourth wait in line. The
+     thread says when it is up, and only then does its time limit start.
+   - Why:
+     - Starting a thread costs about 20 ms, which is small next to a Worker turn, and nothing stays to clean up after
+       a stopped search.
+     - The cap means 12 runaway items from several Workers cannot take every core.
+     - A busy app that is slow to start the thread does not blame a sound pattern.
    - Rejected: a pooled thread, which must be restarted after each timeout anyway.
