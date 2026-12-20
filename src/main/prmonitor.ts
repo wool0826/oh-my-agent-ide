@@ -15,7 +15,7 @@ import { ownsPr } from '../shared/prOwner';
 import { commentRef, sortComments, type PrComment } from '../shared/prComments';
 import { adoptSeen, isBot, keepAfterSettle, parsePages, prBusy, prsToWatch, type PrWatch } from '../shared/prs';
 import { branchTip, workSince } from './gitwork';
-import { MERGE_QUEUE, enqueue, headEntry, releaseHeld, inPhase, leave, leftKey, leftNote, localConflictBody, localStep, merged, newlyLeft, nextStep, prune, removeEntry, requestEntry, testsBody, tickAfter, updateRefused, updating, type MergeRequest } from '../shared/mergeQueue';
+import { MERGE_QUEUE, enqueue, headEntry, releaseHeld, inPhase, leave, leftKey, leftNote, localConflictBody, localStep, merged, newlyLeft, nextStep, prune, removeEntry, requestEntry, testsBody, tickAfter, turnOn, updateRefused, updating, type MergeRequest } from '../shared/mergeQueue';
 import { ciReason } from '../shared/askWhy';
 import { evAbout, prNumber } from '../shared/chatEvents';
 import { busyPrs, canMerge, conflictBody, mergeMethod, planConflictFix } from '../shared/prMerge';
@@ -411,7 +411,10 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
   // Taken out while gh ran: nothing is done to it.
   const cur = queue().find((e) => e.taskId === entry.taskId && !e.left);
   if (!cur) return null;
-  const busy = busyPrs(store.data.tasks).has(url.toLowerCase());
+  // Its Worker's next turn began while gh ran: it keeps its place and the next one goes first (T-0537).
+  const turn = turnOn(cur, store.data.tasks);
+  if (turn === 'held') return null;
+  const busy = turn === 'busy';
   // Its screens on the base, before it merges (T-0427).
   const files = (j.files ?? []).map((f) => f.path);
   const repo = task.repo ? store.repo(task.repo) ?? null : null;
@@ -526,7 +529,9 @@ async function stepLocal(entry: MergeQueueEntry): Promise<number | null> {
       return null;
     }
   }
-  const busy = store.data.tasks.some((x) => x.repo === task.repo && x.branch === branch && (x.id !== task.id || !cur.requested) && ['running', 'waiting', 'paused', 'queued', 'blocked'].includes(x.status));
+  const turn = turnOn(cur, store.data.tasks);
+  if (turn === 'held') return null;
+  const busy = turn === 'busy';
   const key = localTestKey(repo.name, branch, sha, baseSha);
   const step = localStep({ merged: !!task.mergeCommit || ahead === 0, busy, tests: runFacts(key) });
   switch (step.do) {

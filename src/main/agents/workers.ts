@@ -4,7 +4,8 @@ import { connectorAllowedTools } from './connectors';
 import { CodexSession } from './codexSession';
 import { codexClient } from '../codex/client';
 import { providerOf } from '../../shared/models';
-import { alwaysAskHook, botToolHook, readOnlyHook } from './permissions';
+import { alwaysAskHook, botToolHook, readOnlyHook, selfMergeHook, type SelfMerge } from './permissions';
+import { selfMergeRefusal } from '../../shared/mergeQueue';
 import { REMIND_AFTER, stepsReminder, stepsReminderHook } from './stepsReminder';
 import { REVIEWER, reviewerAgent } from './selfReview';
 import { accounts } from '../accounts';
@@ -16,7 +17,7 @@ import { cachedModels, claudeHelperModel } from '../models';
 import { modelLabel as labelFor } from '../../shared/models';
 import { ensureWorktree, ghEnv } from '../repos';
 import { t } from '../i18n';
-import { ensureDir, nowIso, oneLine } from '../util';
+import { ensureDir, nowIso, oneLine, run } from '../util';
 import { log } from '../log';
 import { artifactCommentLine } from '../../shared/artifactComment';
 import type { Provider, ShellRelayLog, Task, Worker } from '../../shared/types';
@@ -166,6 +167,20 @@ export class WorkerManager {
     return { readOnly: !!task?.readOnly, botRead: task?.readOnly ? botWatch.allowedTools(serverBot(task), true) : null };
   }
 
+  /** Why the Worker may not merge its own PR itself (T-0537): its task goes through request_merge and the merge queue. */
+  selfMergeOf(w: Worker): SelfMerge | null {
+    const task = this.currentTask(w);
+    const why = selfMergeRefusal(task, task?.repo ? store.repo(task.repo) ?? null : null);
+    if (!why || !task?.branch) return null;
+    const branch = task.branch;
+    const prUrl = async () => {
+      if (task.prUrl) return task.prUrl;
+      const r = await run('gh', ['pr', 'view', branch, '--json', 'url', '-q', '.url'], { cwd: w.cwd, env: ghEnv(), timeoutMs: 30_000 }).catch(() => null);
+      return r?.code === 0 ? r.stdout.trim() || null : null;
+    };
+    return { why, branch, prUrl };
+  }
+
   /** The bot builder's tools (main/botBuild.ts), working only while the Worker's task is a builder's. */
   private botTools(w: Worker): BotTools {
     return { dryRun: (a) => botDryRun(w, this.currentTask(w), a), propose: (a) => proposeBot(w, this.currentTask(w), a) };
@@ -290,7 +305,7 @@ export class WorkerManager {
       effort: loadSettings().workerEffort,
       permissionMode: needsPlan(this.currentTask(w)) ? 'plan' : 'auto',
       canUseTool: permissions.permissionHandler(this, w),
-      hooks: { PreToolUse: [readOnlyHook(() => this.readOnlyOf(w)), botToolHook(() => botWatch.allowedTools(serverBot(this.currentTask(w)))), alwaysAskHook(() => (store.data.away?.on ? { cwd: w.cwd } : null))], PostToolUse: [stepsReminderHook((tool) => stepsReminder(this.stepless, this.currentTask(w), tool))], ...carry.carryHooks(this, w) },
+      hooks: { PreToolUse: [readOnlyHook(() => this.readOnlyOf(w)), selfMergeHook(() => this.selfMergeOf(w)), botToolHook(() => botWatch.allowedTools(serverBot(this.currentTask(w)))), alwaysAskHook(() => (store.data.away?.on ? { cwd: w.cwd } : null))], PostToolUse: [stepsReminderHook((tool) => stepsReminder(this.stepless, this.currentTask(w), tool))], ...carry.carryHooks(this, w) },
       // Registered even with self-review off, so turning it on reaches sessions that are already open.
       // Its model is read when the session starts, like the Worker's own.
       agents: { [REVIEWER]: reviewerAgent(claudeHelperModel()) },
