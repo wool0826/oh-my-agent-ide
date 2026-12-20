@@ -336,11 +336,29 @@ flow('with the dock open and a tray up, a reader a little above the end stays th
 flow('a question is answered with one of its options', {}, async (app) => {
   await app.say('@fake task - Split or not\n@@fake ask Split the PR in two? | Split | Keep as one\n@@fake result Went with the answer.');
   await app.until(`!!document.querySelector('${answer('Split')}')`, 'the question card with its options');
+  // No advisor with fake agents: the reason says memory was not checked, not that it had no answer (T-0547).
+  await app.until(`document.querySelector('${DEC}')?.innerText.includes('Memory not checked')`, 'the reason for a question no advisor looked at');
   await app.click(answer('Split'));
   await app.until("!!document.querySelector('#chat-ins .res')", 'the result card');
   const t = task(await app.state(), 'Split or not');
   assert.match(await app.workerLog(t.workerId), /Answer: Split/);
   assert.match(remembered(app), /Split the PR in two\? → Split/, 'a real question and its answer are remembered');
+});
+
+flow('a card of several questions stars the recommended option and rings only the one picked (T-0547)', {}, async (app) => {
+  await app.say('@fake asks Audit || L3 Gap | A | *B || L4 Text | X | Y');
+  const opt = (v) => `${DEC} [data-action="dec-pick"][data-val="${v}"]`;
+  await app.until(`!!document.querySelector('${opt('B')}')`, 'the first question and its options');
+  // [filled, starred, ringed]: the ring is the 2px inset spread (every .btn has a 1px inset rim).
+  const look = (v) => app.evaluate(`const b = document.querySelector('${opt(v)}'); const s = getComputedStyle(b); return [b.classList.contains('btn-primary'), !!b.querySelector('.rec-mark'), /0px 0px 0px 2px inset|inset 0px 0px 0px 2px/.test(s.boxShadow)];`);
+  assert.deepEqual(await look('B'), [false, true, false], 'recommended: a star, no fill and no ring');
+  assert.deepEqual(await look('A'), [false, false, false]);
+  await app.click(opt('A'));
+  await app.until(`!!document.querySelector('${opt('X')}')`, 'the next question once A is picked');
+  await app.click(`${DEC} [data-action="dec-part"][data-v="go:0"]`);
+  await app.until(`document.querySelector('${opt('A')}')?.getAttribute('aria-pressed') === 'true'`, 'A picked');
+  assert.deepEqual(await look('A'), [false, false, true], 'picked: the ring');
+  assert.deepEqual(await look('B'), [false, true, false]);
 });
 
 flow('a question links what to read: its Refs chips fold past three, an option with a picture opens it in the viewer that answers, a folded card counts them (T-0366)', {}, async (app) => {

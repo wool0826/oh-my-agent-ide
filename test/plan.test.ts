@@ -205,4 +205,7 @@ test('planItems: splits a RISK or OUTPUT line, never inside brackets, code or a 
   assert.deepEqual(planItems('마이크 버튼，설정、교정'), ['마이크 버튼', '설정', '교정']);
   assert.deepEqual(planItems(undefined), []);
   assert.deepEqual(planItems(' ; '), []);
+  // "RISK: none" is no risk, not one risk called "none" (T-0547).
+  for (const none of ['none', 'None.', '없음', '-', 'n/a', 'No risks']) assert.deepEqual(planItems(none, false), [], none);
+  assert.deepEqual(planItems('none; data loss on retry', false), ['data loss on retry']);
 });

@@ -137,11 +137,14 @@ export function planReason(say: Say, a: { who: string; task: TaskRef | null }): 
   return { what, why };
 }
 
-/** A Worker's question the advisor did not answer; its reason, when it gave one, says why. */
-export function questionReason(say: Say, a: { who: string; task: TaskRef | null; advisor?: string | null }): DecisionReason {
+/**
+ * A Worker's question the advisor did not answer; its reason, when it gave one, says why. `checked` false: the advisor
+ * never looked (no free account, it failed), so nothing is said about memory (T-0547).
+ */
+export function questionReason(say: Say, a: { who: string; task: TaskRef | null; advisor?: string | null; checked?: boolean }): DecisionReason {
   const what = a.task ? say('why.questionWhat', { who: a.who, task: taskRef(a.task) }) : say('why.questionWhatNoTask', { who: a.who });
   const basis = a.advisor?.trim();
-  return { what, why: basis ? say('why.questionAdvisor', { basis: clip(basis, 200) }) : say('why.questionNoMemory') };
+  return { what, why: basis ? say('why.questionAdvisor', { basis: clip(basis, 200) }) : say(a.checked === false ? 'why.questionUnchecked' : 'why.questionNoMemory') };
 }
 
 /** A question the Dispatcher put in the inbox, with the reason it gave. */

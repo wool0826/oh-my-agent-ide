@@ -229,8 +229,9 @@ const STEP_FIELD: [keyof Omit<PlanStepDoc, 'title' | 'size'> | 'size', RegExp][]
   ['test', /^(tests?|테스트)$/i],
   ['size', /^(size|규모)$/i],
 ];
-/** A list item that says there is nothing. */
-const NONE = /^(none|n\/a|nothing|-|—|없음|없다|없습니다)\.?$/i;
+/** A list item that says there is nothing ("RISK: none" is no risk, T-0547). */
+const NONE = /^(none|none known|n\/a|nothing|no risks?|-|—|없음|없다|없습니다|위험 없음|해당 없음)\.?$/i;
+export const saysNone = (s: string) => NONE.test(s.trim());
 /** "4. Open questions (if any):" → "Open questions", for matching DOC_HEAD. */
 const docHead = (title: string) => title.replace(/^\d+\s*[.)]\s*/, '').replace(/[:：]$/, '').replace(/\s*\([^)]*\)$/, '').trim();
 const FIELD_MAX = 400;
@@ -339,5 +340,6 @@ export function planItems(line: string | undefined, commas = true): string[] {
     cur += ch;
   }
   out.push(cur);
-  return out.map((s) => s.trim()).filter(Boolean);
+  // "none" lists nothing.
+  return out.map((s) => s.trim()).filter((s) => s && !NONE.test(s));
 }

@@ -123,6 +123,8 @@ test('askWhy: a question shows the advisor reason when it gave one', () => {
   assert.equal(questionReason(en, { who: 'W-03', task, advisor: 'It picks the public API name, which memory says the user decides.' }).why,
     'Left to you: It picks the public API name, which memory says the user decides.');
   assert.equal(questionReason(en, { who: 'W-03', task, advisor: ' ' }).why, 'No clear answer in memory');
+  // The advisor never looked (no free account, it failed): nothing is claimed about memory.
+  assert.equal(questionReason(en, { who: 'W-03', task, checked: false }).why, 'Memory not checked');
   assert.equal(questionReason(en, { who: 'W-03', task: null }).what, 'Question · W-03');
 });
 

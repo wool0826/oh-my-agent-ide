@@ -975,7 +975,8 @@ function partsBody(d: Decision, inWorker: boolean, rec: string, reply: string) {
   const viewed = views.some(Boolean);
   const buttons = p.options.map((o, i) => {
     const picked = p.answer === o.label;
-    const b = `<button class="btn${o.recommended ? ' btn-primary rec' : ''}${picked ? ' picked' : ''}" data-action="dec-pick" data-id="${d.id}" data-q="${at}" data-val="${esc(o.label)}" aria-pressed="${picked}">${i < 9 ? kbd(String(i + 1)) : ''}${o.recommended ? rec : ''}${esc(o.label)}</button>`;
+    // The recommended option is starred, not filled: only the answer picked has a look of its own, its ring (T-0547).
+    const b = `<button class="btn${o.recommended ? ' rec' : ''}${picked ? ' picked' : ''}" data-action="dec-pick" data-id="${d.id}" data-q="${at}" data-val="${esc(o.label)}" aria-pressed="${picked}">${i < 9 ? kbd(String(i + 1)) : ''}${o.recommended ? rec : ''}${esc(o.label)}</button>`;
     return viewed ? `<div class="orow">${b}${views[i] ?? '<span class="oview" aria-hidden="true"></span>'}</div>` : b;
   }).join('');
   const left = parts.some((x) => !x.answer && recommendedOf(x.options));
