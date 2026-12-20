@@ -45,7 +45,7 @@ export async function answerQuestions(m: WorkerManager, w: Worker, input: Record
         title: q.question, detail: task ? task.title : w.title, code: null,
         options,
         questionKey: q.question,
-        reason: questionReason(t, { who: w.id, task, advisor: verdict?.basis }),
+        reason: questionReason(t, { who: w.id, task, advisor: verdict?.basis, checked: !!verdict }),
         ...(refs.length ? { refs } : {}),
       });
       const ans = await waitFor(dec.id, signal);

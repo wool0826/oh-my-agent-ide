@@ -47,7 +47,7 @@ export async function adviseOnQuestion(input: { workerId: string; taskTitle: str
     'Set canAnswer=true only if memory or the user\'s rules clearly support an answer (a preference, rule or past decision on the same topic).',
     `If it needs guessing, or it is risky or hard to undo (${RISKY_ACTIONS}), set canAnswer=false, whatever memory says: a past answer on such a question is no basis.`,
     `If there are options, answer with an option's exact wording. basis is one sentence, in ${langName()}, quoting the memory it relies on.`,
-    `When canAnswer is false, basis is one short sentence, in ${langName()}, on why the user must decide (memory has nothing on it, or what it risks). The user sees it on the question card.`,
+    `When canAnswer is false, basis is one short sentence, in ${langName()}, on why the user must decide, naming the choice itself (which file, name, behaviour or cost): what memory lacks on it, or what it risks. Never a general phrase such as "needs the user's input". The user sees it on the question card.`,
   ].filter(Boolean).join('\n');
 
   try {
