@@ -175,15 +175,17 @@ flow('roaming, it walks the floor along the window\'s bottom and up over the com
   await app.drag(MSC, -300, { steps: 4 });
   await app.until(`return ${landed}`, 'landed at the left');
   const spots = [];
+  // Every walk to the right, as far as a trip goes, also one it starts by itself between the waits.
+  await app.evaluate('window.__random = Math.random; Math.random = () => 0.95; return 1;');
   for (let i = 0; i < 6; i++) {
-    // Each walk to the right, as far as a trip goes (the stroll picks its way at once, so Math.random is put back at once).
-    await app.evaluate("const r = Math.random; Math.random = () => 0.95; try { dispatchEvent(new Event('oma-mascot-walk')); } finally { Math.random = r; } return 1;");
+    await app.evaluate("dispatchEvent(new Event('oma-mascot-walk')); return 1;");
     await app.until(`return ${walked}`, `walk ${i + 1} done`);
     const r = await app.evaluate(FLOOR);
     spots.push(r);
     assert.ok(onFloor(r), `walk ${i + 1} ended off the floor: ${JSON.stringify(r)}`);
   }
   assert.ok(spots.some((r) => r.top) && spots.some((r) => r.base && !r.ramp), `on the composer and beside it: ${JSON.stringify(spots)}`);
+  await app.evaluate('Math.random = window.__random; return 1;');
   assert.ok(spots.at(-1).x - spots[0].x > 300, `it went across: ${JSON.stringify(spots)}`);
   // A click: the status bubble with the sidebar's counts; Hide turns it off.
   await app.evaluate(`document.querySelector('${MSC}').click(); return 1;`);

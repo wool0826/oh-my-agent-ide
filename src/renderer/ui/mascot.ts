@@ -9,7 +9,7 @@ import { railOpensView, type SideSec } from '../../shared/sideRail';
 import { S, call, esc, t, ui } from './core';
 import { closePop, openPop, pop, type Opt } from './controls';
 import { openSettings } from './settings';
-import { still } from './motion';
+import { ms, still } from './motion';
 import { dropStrips, stripOf } from './mascotAnim';
 import { jumpTo, sideCounts } from './sidebar';
 import { go } from './history';
@@ -22,6 +22,8 @@ const FADE = 200;
 const SPOT = 'oma.mascot.spot';
 /** The panels down the window's sides: the floor's base is their bottom, and one laid over a composer hides that part. */
 const PANELS = '.side-rail, .side-panel, .inspector:not([hidden]), .ins-rail';
+/** The composers it may step up onto (the chat's and the Worker's), when their bottom is near the floor's base. */
+const COMPOSERS = '#chat-form, #ws-form, #wp-form';
 /** How near the floor's base a composer's bottom must be to count as one it steps up onto. */
 const LOW = 48;
 /** A text field the user may be typing in. */
@@ -57,6 +59,8 @@ const m = {
   hang: 1 as 1 | -1,
   swingF: 0,
   swingT: 0,
+  /** Upright again after the swing: the landing squash waits for it, since both turn round the element's origin. */
+  unrot: null as Animation | null,
   p: { x: Number.NaN, y: Number.NaN } as Pt,
   /** The home strip in the sidebar, when there is room for one. */
   home: null as Floor | null,
@@ -342,7 +346,7 @@ function floorNow(g: Body): Pt[] | null {
   const panels = [...document.querySelectorAll(PANELS)].filter((e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true })).map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
   const base = Math.min(room.bottom, panels.length ? Math.max(...panels.map((r) => r.bottom)) : room.bottom);
   const composers: Box[] = [];
-  for (const c of document.querySelectorAll<HTMLElement>('.composer')) {
+  for (const c of document.querySelectorAll<HTMLElement>(COMPOSERS)) {
     const r = c.getBoundingClientRect();
     if (!r.width || !r.height || r.bottom < base - LOW || c.closest('#msc-layer')) continue;
     const tray = c.querySelector('.dtray.open')?.getBoundingClientRect();
@@ -619,7 +623,7 @@ function unswing() {
   m.vx = 0;
   if (!el) return;
   el.style.rotate = '';
-  if (Math.abs(a) >= 1 && moving()) el.animate([{ rotate: `${a}deg` }, { rotate: '0deg' }], { duration: 180, easing: 'ease-out' });
+  if (Math.abs(a) >= 1 && moving()) m.unrot = el.animate([{ rotate: `${a}deg` }, { rotate: '0deg' }], { duration: 180, easing: 'ease-out' });
 }
 
 /** Let go: it falls to the floor under it (or is put there), lands, and walks on from there a moment later. */
@@ -669,11 +673,18 @@ function land(squash: boolean, held = false) {
   if (held) return;
   const g = pack() && geometry(pack()!.manifest);
   if (squash && g) {
-    el.style.transformOrigin = `${g.ax}px ${g.ay}px`;
-    el.animate([{ scale: '1 1' }, { scale: '1.14 .84', offset: 0.3 }, { scale: '.96 1.05', offset: 0.65 }, { scale: '1 1' }], { duration: 320, easing: 'ease-out' });
+    const go = () => {
+      if (m.el !== el || m.drag) return;
+      el.style.transformOrigin = `${g.ax}px ${g.ay}px`;
+      el.animate([{ scale: '1 1' }, { scale: '1.14 .84', offset: 0.3 }, { scale: '.96 1.05', offset: 0.65 }, { scale: '1 1' }], { duration: 320, easing: 'ease-out' });
+    };
+    const up = m.unrot;
+    if (up && up.playState === 'running') up.finished.then(go, () => {}); else go();
   }
   play();
-  schedule();
+  // Its rest only (not a pause on top), and the floor read again: it may have changed while it fell.
+  schedule(Math.max(0, m.restUntil - Date.now()));
+  soon();
 }
 
 /* ---------- Mood ---------- */
@@ -784,13 +795,16 @@ export function bindMascot() {
   const win = document.querySelector('.win');
   if (win) {
     // The sidebar folding: out at once, placed again when the panel's transition ends (it never moves with it).
-    let min = win.classList.contains('side-min');
+    let min = win.classList.contains('side-min'), ins = win.classList.contains('ins-min');
     new MutationObserver(() => {
-      const now = win.classList.contains('side-min');
-      if (now === min) return;
+      const now = win.classList.contains('side-min'), insNow = win.classList.contains('ins-min');
+      if (now === min && insNow === ins) return;
+      const side = now !== min;
       min = now;
-      // Out on the floor it stays where it is; only its home moved.
-      if (!m.el || m.at !== 'home') { soon(); return; }
+      ins = insNow;
+      // Out on the floor it stays where it is; the floor is read again once the panel has faded in or out (a folded
+      // panel over the composer stops counting only when it is hidden).
+      if (!m.el || m.at !== 'home' || !side) { soon(); window.setTimeout(soon, ms('--dur-slow') + 50); return; }
       fade(true);
       m.folding = true;
       clearTimeout(m.hideT);
