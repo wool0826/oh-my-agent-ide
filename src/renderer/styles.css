@@ -377,6 +377,12 @@ circle.lv-g { stroke: var(--meter-ok); } circle.lv-y { stroke: var(--meter-cauti
 .tbtn.wide[hidden] { display: none; }
 .tbtn.wide .ic { width: var(--icon-md); height: var(--icon-md); }
 .tbtn.wide .n { position: static; }
+/* The update chip (T-0550): accent while one waits, red when it failed; its text folds away with the other chips. */
+.tbtn.upd[data-tone="accent"] { color: var(--accent-text); }
+.tbtn.upd[data-tone="danger"] { color: var(--danger-text); }
+.tbtn.upd .ut { font-variant-numeric: tabular-nums; }
+.toolbar.fold-chips .tbtn.upd { width: var(--control-lg); padding: 0; justify-content: center; }
+.toolbar.fold-chips .tbtn.upd .ut { display: none; }
 .tbtn .n { position: absolute; right: -4px; top: -4px; min-width: 16px; height: 16px; padding: 0 var(--space-4); border-radius: var(--radius-full); background: var(--state-ask); color: var(--text-on-ask); font-size: var(--fs-badge); line-height: 16px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
 /* Away mode (T-0316): the cup and its word; on, an indigo pill with the count of what it settled. */
 .awaybtn { position: relative; flex: none; box-sizing: border-box; height: var(--control-lg); display: inline-flex; align-items: center; gap: var(--space-6); padding: 0 var(--space-12); border: 0; border-radius: var(--radius-full); background: var(--surface-panel); -webkit-backdrop-filter: var(--blur-panel); backdrop-filter: var(--blur-panel); box-shadow: var(--rim), var(--shadow-2); color: var(--text-secondary); font: inherit; font-size: var(--fs-caption); font-weight: 500; white-space: nowrap; cursor: pointer; }
@@ -2487,8 +2493,7 @@ a[data-action]:focus-visible { outline: var(--focus-outline); outline-offset: 1p
 /* ---------- a newer release ---------- */
 .snav .ver .upd { margin-left: var(--space-8); color: var(--text-link); cursor: pointer; font-weight: 600; }
 .snav .ver .upd:hover { text-decoration: underline; }
-.btn:is(.has-update, .has-issue) { position: relative; }
-.btn.has-update::after { content: ""; position: absolute; right: 5px; top: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg-canvas); }
+.btn.has-issue { position: relative; }
 
 /* ---------- while you were away ---------- */
 .mini.away-row { cursor: pointer; gap: var(--space-2); }

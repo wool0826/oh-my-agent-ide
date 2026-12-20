@@ -15,7 +15,7 @@ import { typedTime } from '../../shared/notifyRules';
 import { focusSelector } from '../../shared/focusKey';
 import { midPath } from '../../shared/pathText';
 import { cleanSource, mayApply, type ApplyBlockers } from '../../shared/update';
-import { BUILD_STEPS } from '../../shared/selfBuild';
+import { updateStatus } from './updateChip';
 import { closeColorPick } from './colorPick';
 import { layerClose, layerFocus, layerOpen } from './layer';
 import { DECISION_SOUNDS, DONE_SOUNDS } from '../../shared/sounds';
@@ -361,25 +361,14 @@ const buildBtn = () => `<button class="btn btn-lg btn-primary" id="upd-build" da
 function updateRows(): string {
   const u = S?.update;
   if (!u) return '';
-  const v = u.version ?? '';
-  let text = t('upd.idle');
-  let tip = '';
+  const { text, tip } = updateStatus(u);
   let ctl = '';
-  const stepName = (n?: number) => (n && BUILD_STEPS[n - 1] ? t(`upd.step.${BUILD_STEPS[n - 1]}` as Key) : '');
   const src = u.source ? `<div class="srow"><span class="lbl">${t('upd.source')}</span>${segc('set-usrc', u.source, [{ value: 'release', label: t('upd.srcRelease') }, { value: 'main', label: 'main' }], t('upd.source'))}</div>` : '';
-  if (u.state === 'checking') text = t('upd.checking');
-  else if (u.state === 'behind') { text = u.commits != null ? t('upd.behind', { n: u.commits }) : t('upd.behindSha', { v }); ctl = buildBtn(); }
-  else if (u.state === 'building') { text = t('upd.building', { s: u.step ?? 1, n: BUILD_STEPS.length }); tip = stepName(u.step); }
-  else if (u.state === 'buildFailed') {
-    text = t('upd.buildFailed', { s: stepName(u.step) });
-    ctl = `${iconButton('update-log', 's-doc', t('upd.log'), { place: 'set' })}${buildBtn()}`;
-  }
-  else if (u.state === 'failed' && u.source === 'main' && !u.url) { text = t('upd.failed', { v }); ctl = buildBtn(); }
-  else if (u.state === 'downloading') text = t('upd.downloading', { v, p: u.percent });
-  else if (u.state === 'link') { text = t('upd.available', { v }); ctl = updateLink('upd-get'); }
-  else if (u.state === 'failed' && v) { text = t('upd.failed', { v }); ctl = updateLink('upd-get'); }
+  if (u.state === 'behind') ctl = buildBtn();
+  else if (u.state === 'buildFailed') ctl = `${iconButton('update-log', 's-doc', t('upd.log'), { place: 'set' })}${buildBtn()}`;
+  else if (u.state === 'failed' && u.source === 'main' && !u.url) ctl = buildBtn();
+  else if (u.state === 'link' || (u.state === 'failed' && u.version)) ctl = updateLink('upd-get');
   else if (u.state === 'ready') {
-    text = t(u.armed ? 'upd.armed' : 'upd.ready', { v });
     const b = u.blockers ?? { workers: 0, queued: 0, dispatcher: false };
     const wait = waitingText(b);
     ctl = `${wait ? `<span class="sval muted" id="upd-wait">${esc(wait)}</span>` : ''}<button class="btn btn-lg btn-primary" id="upd-apply" data-action="update-apply"${mayApply(u.state, b) ? '' : ' disabled'}>${t('upd.apply')}</button>`;

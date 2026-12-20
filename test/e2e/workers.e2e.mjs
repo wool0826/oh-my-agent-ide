@@ -146,7 +146,7 @@ flow('a Worker whose turn failed is listed as stopped with an error, says where 
   await app.until("!document.querySelector('#side [data-sec=\"err\"] .row') && !document.querySelector('#wk-list [data-action=\"worker-continue\"]')", 'the failure mark gone');
 });
 
-flow('a message to a Worker stays with it: its end is a row in the chat and a result in the inbox; forward sends one message on to the Dispatcher', {}, async (app) => {
+flow('a message to a Worker stays with it: its end is a row in the chat and a result in the inbox; forward sends messages on to the Dispatcher until turned off', {}, async (app) => {
   await app.say('@fake task - Polish\n@@fake result First pass.');
   const s = await app.until("return (await window.ide.call('state')).tasks.some((x) => x.status === 'done') && (await window.ide.call('state'));", 'the task done');
   const wid = task(s, 'Polish').workerId;
@@ -159,17 +159,34 @@ flow('a message to a Worker stays with it: its end is a row in the chat and a re
   await app.until(`!!document.querySelector('#chat-thread .evrow[data-ev="direct"]')`, 'the result as a row in the chat');
   assert.equal(await app.evaluate("document.querySelectorAll('#chat-thread .attach').length"), 1);
   await app.until("document.querySelectorAll('#chat-ins .res').length === 2", 'both results in the inbox');
-  // Forward on: one message goes to the Dispatcher too, and its end wakes it.
+  // Forward on: the message goes to the Dispatcher too, its end wakes it, and Forward stays on (T-0550).
   await app.click('button[data-v="worker"]');
   await app.click('#wk-list .wrow [data-action="select-worker"]');
   await app.until("document.querySelector('#ws-input')?.offsetParent !== null", "the Worker's composer");
   await app.click('#ws-fwd');
   assert.equal(await app.evaluate("document.querySelector('#ws-fwd').getAttribute('aria-pressed')"), 'true');
   await app.evaluate("const el = document.querySelector('#ws-input'); el.value = 'Last one.\\n@fake result Third pass.'; el.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#ws-form').requestSubmit(); return 1;");
-  await app.until("document.querySelector('#ws-fwd').getAttribute('aria-pressed') === 'false'", 'forward off after one message');
   await app.until("!!document.querySelector('#ws-thread .bub.me .bub-via')", 'the forwarded message marked');
+  assert.equal(await app.evaluate("document.querySelector('#ws-fwd').getAttribute('aria-pressed')"), 'true');
   await app.until(`return (await window.ide.call('state')).chat.some((c) => c.kind === 'result' && !c.ev && c.text.includes('Third pass'))`, 'a result card for the forwarded turn');
   await app.until(`return ${updates}.length === 0`, 'the Dispatcher woke and took the news');
+});
+
+flow('the Worker composer names the question its text answers, and its × sends the text as a message instead', {}, async (app) => {
+  await app.say('@fake task - Pick a side\n@@fake ask Which side? | Left | Right\n@@fake result Picked.');
+  await app.until("return (await window.ide.call('state')).decisions.some((d) => d.status === 'pending')", 'the question');
+  await app.click('button[data-v="worker"]');
+  await app.until("!!document.querySelector('#wk-list .wrow [data-action=\"select-worker\"]')", 'the Worker row');
+  await app.click('#wk-list .wrow [data-action="select-worker"]');
+  const CHIP = "document.getElementById('ws-answer')";
+  await app.until(`!${CHIP}.hidden && ${CHIP}.querySelector('span').innerText === 'Which side?'`, 'the answer chip naming the question');
+  await app.click('#ws-answer [data-action="dec-as-message"]');
+  await app.until(`${CHIP}.hidden && !!document.querySelector('#ws-tray [data-action="dec-answer-it"]')`, 'no chip, and Answer it in the tray head');
+  await app.evaluate("const el = document.querySelector('#ws-input'); el.value = 'Not yet.'; el.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#ws-form').requestSubmit(); return 1;");
+  await app.until("!!document.querySelector('#ws-thread .bub.me')", 'the text sent as a message');
+  assert.equal((await app.state()).decisions.filter((d) => d.status === 'pending').length, 1);
+  await app.click('#ws-tray [data-action="dec-answer-it"]');
+  await app.until(`!${CHIP}.hidden`, 'the chip back');
 });
 
 flow('with one slot, the second task waits and starts when the first ends', { settings: { maxWorkers: 1 } }, async (app) => {

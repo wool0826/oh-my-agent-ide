@@ -140,14 +140,15 @@ export function skillsNote(skills: readonly string[]): string {
 }
 
 /**
- * The task message's line that tells the Worker which skills to use. `where`: the skill's SKILL.md, read when the
+ * The task message's line that tells the Worker which skills to use; `message` for the skill chips of a message the user
+ * wrote to the Worker (T-0550). `where`: the skill's SKILL.md, read when the
  * Worker does not have it by name (a Worker loads only its repository's committed skills); null when none was found.
  */
-export function skillsTaskLine(skills: readonly { name: string; where: string | null }[]): string {
+export function skillsTaskLine(skills: readonly { name: string; where: string | null }[], what: 'task' | 'message' = 'task'): string {
   if (!skills.length) return '';
   const names = skills.map((s) => `/${s.name}`).join(', ');
   const files = skills.filter((s) => s.where).map((s) => `${s.name}: ${s.where}`);
-  return `Use these skills for this task: ${names}. Load each with the Skill tool by its name and follow it.` +
+  return `Use these skills for this ${what}: ${names}. Load each with the Skill tool by its name and follow it.` +
     (files.length ? ` If one is not available by name, read its SKILL.md and follow it (${files.join('; ')}).` : '');
 }
 
