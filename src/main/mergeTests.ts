@@ -10,7 +10,7 @@ import path from 'node:path';
 import { runLine } from './cmdLine';
 import { log } from './log';
 import { run } from './util';
-import { checkCommands, outputTail, type TestState } from '../shared/mergeQueue';
+import { checkCommands, installsPackages, outputTail, type TestState } from '../shared/mergeQueue';
 import type { Repo } from '../shared/types';
 
 type Result =
@@ -106,10 +106,12 @@ function lock(dir: string): string | null {
 
 /** The checkout's tests and build, one command after another until one fails. */
 async function runChecks(repo: Repo, dir: string): Promise<Result> {
-  const cmds = checkCommands(scriptsIn(dir));
+  const scripts = scriptsIn(dir);
+  const cmds = checkCommands(scripts);
   if (!cmds.length) return { state: 'skip' };
   const modules = path.join(repo.path, 'node_modules');
-  if (fs.existsSync(modules) && !fs.existsSync(path.join(dir, 'node_modules'))) fs.symlinkSync(modules, path.join(dir, 'node_modules'), 'junction');
+  // Scripts that install packages get no link: they would install into the main checkout's node_modules.
+  if (!installsPackages(scripts) && fs.existsSync(modules) && !fs.existsSync(path.join(dir, 'node_modules'))) fs.symlinkSync(modules, path.join(dir, 'node_modules'), 'junction');
   for (const cmd of cmds) {
     const r = await runLine(cmd, dir, COMMAND_MS);
     if (r.code === null) return { state: 'error', detail: `${cmd} did not finish in ${COMMAND_MS / 60_000} minutes` };

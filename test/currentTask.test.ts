@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { busyWith, currentTask, drawnMismatch, lastTask, openTask, openTaskIds } from '../src/shared/currentTask';
+import { busyWith, currentTask, drawnMismatch, lastTask, openTask, openTaskIds, spendTask } from '../src/shared/currentTask';
 import { canStart } from '../src/shared/slots';
 import { markDone, setSteps, stepView } from '../src/shared/steps';
 import type { Task } from '../src/shared/types';
@@ -14,6 +14,17 @@ function task(id: string, status: Task['status'], patch: Partial<Task> = {}): Ta
   };
 }
 const finder = (tasks: Task[]) => (id: string) => tasks.find((x) => x.id === id);
+
+test('currentTask: a turn is charged to the open task, otherwise the latest started one, not a blocked follow-up', () => {
+  const tasks = [task('T-1', 'pr_open'), task('T-2', 'blocked', { afterTaskId: 'T-1' })];
+  const find = finder(tasks);
+  assert.equal(spendTask({ taskIds: ['T-1', 'T-2'] }, find)?.id, 'T-1');
+  assert.equal(spendTask({ taskIds: ['T-2'] }, find), null);
+  tasks[0].status = 'running';
+  assert.equal(spendTask({ taskIds: ['T-1', 'T-2'] }, find)?.id, 'T-1');
+  tasks[1].status = 'running';
+  assert.equal(spendTask({ taskIds: ['T-1', 'T-2'] }, find)?.id, 'T-2');
+});
 
 test('currentTask: the last open task, otherwise the last task, otherwise none', () => {
   const tasks = [task('T-1', 'done'), task('T-2', 'pr_open'), task('T-3', 'failed')];

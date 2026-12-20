@@ -59,6 +59,9 @@ export async function buildMain(running: string, onStep: (step: number) => void)
       fs.rmSync(srcDir(), { recursive: true, force: true });
       if ((await git(['clone', '--filter=blob:none', '--no-tags', REPO_GIT, srcDir()], buildRoot())).code !== 0) return fail('git clone failed');
     }
+    // A build stopped mid-git (the app quitting kills it) leaves the index locked, and every later reset would fail.
+    // Only this clone's one build uses it, so a lock here is a stale one.
+    fs.rmSync(path.join(srcDir(), '.git', 'index.lock'), { force: true });
     if ((await git(['fetch', '-q', 'origin', 'main'])).code !== 0) return fail('git fetch failed');
     if ((await git(['reset', '-q', '--hard', 'origin/main'])).code !== 0) return fail('git reset failed');
     // Last build's output goes; the packages and the voice engine stay (they take the longest to get).

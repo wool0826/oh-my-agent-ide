@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MERGE_QUEUE, MERGE_SENT_MS, checkCommands, enqueue, headEntry, heldInTurn, releaseHeld, localConflictBody, localStep, mergeRefusal, outputTail, requestEntry, requestedText, testsBody, inPhase, knownQueue, leave, leftKey, leftNote, merged, mergeGoing, newlyLeft, nextStep, phaseKey, prune, queueRows, queuedPrs, readyToQueue, removeEntry, tickAfter, updateRefused, updating, type QueueFacts } from '../src/shared/mergeQueue';
+import { MERGE_QUEUE, MERGE_SENT_MS, checkCommands, enqueue, installsPackages, headEntry, heldInTurn, releaseHeld, localConflictBody, localStep, mergeRefusal, outputTail, requestEntry, requestedText, testsBody, inPhase, knownQueue, leave, leftKey, leftNote, merged, mergeGoing, newlyLeft, nextStep, phaseKey, prune, queueRows, queuedPrs, readyToQueue, removeEntry, tickAfter, updateRefused, updating, type QueueFacts } from '../src/shared/mergeQueue';
 import { tr } from '../src/shared/i18n';
 import type { MergeQueueEntry, PrChecks, Task } from '../src/shared/types';
 
@@ -418,4 +418,14 @@ test('mergeQueue: the test phase and the new reasons have their words', () => {
   assert.equal(tr('en', phaseKey('testing')), 'Running tests');
   assert.equal(tr('en', leftKey('tests')), 'tests failed, sent to its Worker');
   assert.equal(tr('ko', leftKey('testsError')), '테스트를 실행하지 못함');
+});
+
+test('mergeQueue: scripts that install packages are named, so the test checkout gets no linked node_modules', () => {
+  assert.equal(installsPackages({ build: 'npm ci && node build.mjs' }), true);
+  assert.equal(installsPackages({ pretest: 'npm install', test: 'node --test' }), true);
+  assert.equal(installsPackages({ build: 'pnpm i' }), true);
+  assert.equal(installsPackages({ build: 'yarn build' }), false);
+  assert.equal(installsPackages({ build: 'yarn && tsc' }), true);
+  assert.equal(installsPackages({ build: 'node build.mjs', test: 'node --test', postinstall: 'node scripts/pty-helper.mjs' }), false);
+  assert.equal(installsPackages(null), false);
 });

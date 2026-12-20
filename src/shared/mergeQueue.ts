@@ -403,6 +403,14 @@ export function checkCommands(scripts: Record<string, unknown> | null | undefine
   }).map((n) => (n === 'test' ? 'npm test' : `npm run ${n}`));
 }
 
+/**
+ * Whether a script installs packages (npm ci, npm install, yarn, pnpm install): run in a checkout whose node_modules
+ * is a link to the main checkout's, npm ci empties the main checkout's own folder through the link (T-0542).
+ */
+export function installsPackages(scripts: Record<string, unknown> | null | undefined): boolean {
+  return Object.values(scripts ?? {}).some((s) => typeof s === 'string' && /\b(?:npm\s+(?:ci|i|install|add)|yarn\s+install|yarn(?=\s*(?:$|&&|;|\|))|pnpm\s+(?:i|install)|bun\s+install)\b/.test(s));
+}
+
 /** The last lines of a command's output, for the Worker to read. */
 export function outputTail(out: string, lines = 40): string {
   return out.replace(/\x1b\[[0-9;]*m/g, '').trimEnd().split(/\r?\n/).slice(-lines).join('\n');

@@ -217,7 +217,8 @@ function stopMotion() {
   clearTimeout(m.shyT);
   m.el?.classList.remove('shy');
   m.ungrab?.();
-  if (m.drag) { m.drag = false; m.el?.classList.remove('held'); }
+  // Held when the window hid: let go there, and placed again it stands on the floor under that spot (T-0542).
+  if (m.drag) { m.drag = false; m.el?.classList.remove('held'); m.at = 'floor'; m.area = null; }
   unswing();
   if (m.fall) {
     m.fall.cancel();

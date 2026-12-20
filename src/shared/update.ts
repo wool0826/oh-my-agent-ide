@@ -51,7 +51,7 @@ export type UpdateState = 'idle' | 'checking' | 'downloading' | 'ready' | 'faile
 export interface ApplyBlockers {
   /** Workers whose turn is not over (starting, running, or waiting for an answer). */
   workers: number;
-  /** Tasks queued to start, including those waiting for a usage limit. */
+  /** Tasks queued to start, including those waiting for a usage limit; not held or scheduled ones (T-0542). */
   queued: number;
   /** The Dispatcher is in the middle of a turn, or about to start one for Worker news (its short settle wait). */
   dispatcher: boolean;
@@ -87,10 +87,11 @@ const BUSY_WORKER = new Set(['starting', 'running', 'waiting']);
  * `dispatcherDue`: the Dispatcher waits the few seconds before its turn for Worker news (T-0538), so a restart then
  * would come before it handles the last result. News held by a usage limit does not count: it stays for later.
  */
-export function applyBlockers(s: { workers: { status: string }[]; tasks: { status: string }[]; dispatcherBusy: boolean; dispatcherDue?: boolean }): ApplyBlockers {
+export function applyBlockers(s: { workers: { status: string }[]; tasks: { status: string; held?: boolean }[]; dispatcherBusy: boolean; dispatcherDue?: boolean }): ApplyBlockers {
   return {
     workers: s.workers.filter((w) => BUSY_WORKER.has(w.status)).length,
-    queued: s.tasks.filter((t) => t.status === 'queued').length,
+    // A held or scheduled task may wait for days, and its time is kept across a restart.
+    queued: s.tasks.filter((t) => t.status === 'queued' && !t.held).length,
     dispatcher: s.dispatcherBusy || s.dispatcherDue === true,
   };
 }

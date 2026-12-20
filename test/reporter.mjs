@@ -16,7 +16,8 @@ function errorText(err) {
   if (!e) return '';
   if (typeof e !== 'object') return String(e);
   // The whole message (an assertion's diff), then the test's own frames: Node's internals tell nothing.
-  const message = `${e.name ?? 'Error'}${e.code ? ` [${e.code}]` : ''}: ${String(e.message ?? '')}`.split('\n').slice(0, MESSAGE_LINES);
+  const all = `${e.name ?? 'Error'}${e.code ? ` [${e.code}]` : ''}: ${String(e.message ?? '')}`.split('\n');
+  const message = all.length > MESSAGE_LINES ? [...all.slice(0, MESSAGE_LINES), `… ${all.length - MESSAGE_LINES} more lines`] : all;
   const frames = (typeof e.stack === 'string' ? e.stack.split('\n') : [])
     .filter((l) => /^\s+at /.test(l) && !/\(node:|at node:|<anonymous>\)$|node_modules/.test(l)).slice(0, STACK_LINES);
   const head = [...message, ...frames].join('\n');

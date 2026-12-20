@@ -32,6 +32,20 @@ export function currentTask<T extends Pick<Task, 'status'>>(w: W, find: Find<T>)
 }
 
 /**
+ * The task a turn's spend is charged to: its open task, otherwise the latest one that has started. A task chained
+ * after the last one waits blocked; a turn about the last one (a message to the idle Worker) is not its spend (T-0542).
+ */
+export function spendTask<T extends Pick<Task, 'status'>>(w: W, find: Find<T>): T | null {
+  const open = openTask(w, find);
+  if (open) return open;
+  for (let i = w.taskIds.length - 1; i >= 0; i--) {
+    const x = find(w.taskIds[i]);
+    if (x && x.status !== 'blocked') return x;
+  }
+  return null;
+}
+
+/**
  * The open task that keeps a Worker from taking a new task now, or null. A second open task later in taskIds would
  * take over the first one's steps and result while the Worker is still on it. A new task may wait for it instead:
  * `after` (its after_task_id) is the open task, or a task already chained after it.

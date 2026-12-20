@@ -22,6 +22,8 @@ export interface ReadAsk {
   offset?: number;
   /** Lines from offset. */
   limit?: number;
+  /** The limit asked for was past READ_MAX_LINES and cut to it: a range says where to read on. */
+  limitCut?: boolean;
   /** A regular expression: only matching lines, with `context` lines around each (default 2). */
   pattern?: string;
   context?: number;
@@ -60,6 +62,7 @@ export function readAsks(input: unknown): { asks: ReadAsk[] } | { error: string 
       const n = int(o.limit);
       if (n == null || n < 1) return { error: `${at}.limit is a number of lines from 1.` };
       ask.limit = Math.min(n, READ_MAX_LINES);
+      if (n > READ_MAX_LINES) ask.limitCut = true;
     }
     if (o.pattern != null && o.pattern !== '') {
       if (typeof o.pattern !== 'string' || o.pattern.length > PATTERN_CHARS) return { error: `${at}.pattern is a regular expression of at most ${PATTERN_CHARS} characters.` };
@@ -77,6 +80,18 @@ export function readAsks(input: unknown): { asks: ReadAsk[] } | { error: string 
 
 const cut = (line: string) => (line.length > READ_LINE_CHARS ? `${line.slice(0, READ_LINE_CHARS)} … (${line.length} chars)` : line);
 const numbered = (lines: string[], from: number) => lines.map((l, i) => `${from + i}\t${cut(l)}`);
+
+/**
+ * A file's bytes as text, or null for a binary file. A byte-order mark picks UTF-16 (whose text has zero bytes) or is
+ * dropped from UTF-8; with none, a zero byte near the start means binary.
+ */
+export function textOf(bytes: Uint8Array): string | null {
+  const [a, b, c] = bytes;
+  if (a === 0xff && b === 0xfe) return new TextDecoder('utf-16le').decode(bytes.subarray(2));
+  if (a === 0xfe && b === 0xff) return new TextDecoder('utf-16be').decode(bytes.subarray(2));
+  if (bytes.subarray(0, 8000).includes(0)) return null;
+  return new TextDecoder('utf-8').decode(a === 0xef && b === 0xbb && c === 0xbf ? bytes.subarray(3) : bytes);
+}
 
 /** A file's text as lines; a last newline adds no empty line. */
 export function linesOf(text: string) {
@@ -134,7 +149,7 @@ export function readSection(name: string, text: string, ask: ReadAsk, hits?: num
     const n = ask.limit ?? READ_MAX_LINES;
     const end = Math.min(total, start + n - 1);
     const body = numbered(lines.slice(start - 1, end), start);
-    const left = !ask.limit && end < total ? [`… ${total - end} more lines; read on with offset ${end + 1}`] : [];
+    const left = (!ask.limit || ask.limitCut) && end < total ? [`… ${total - end} more lines; read on with offset ${end + 1}`] : [];
     return [`==> ${name} (lines ${start}-${end} of ${total})`, ...body, ...left].join('\n');
   }
   const end = searchSpan(total, ask).to;
