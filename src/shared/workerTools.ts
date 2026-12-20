@@ -18,11 +18,14 @@ export function workerDisallowedTools(platform: string, gitBash: boolean): strin
 const ARTIFACT_WORDS = /\bartifacts?\b|claude\.ai\/(?:code\/)?artifact|아티팩트|\bpublish|게시|ArtifactComments|ArtifactData/i;
 
 /**
- * Whether a task wants the Artifact tools (about 6K tokens of definition). Only tasks that say so: a code task never
- * publishes unasked (the Worker prompt). The claude.ai connectors (deferred, only their names are sent) stay either way.
+ * Whether a task wants the Artifact tools (about 6K tokens of definition). Every kind-other task may publish: mock-ups
+ * (the Dispatcher asks for them as artifacts), reports and research (T-0540). A code task gets them when it says so or
+ * is built from a mock-up, whose options it may read; else a code task never publishes unasked (the Worker prompt). The
+ * claude.ai connectors (deferred, only their names are sent) stay either way.
  */
-export function needsArtifacts(task: { title: string; prompt: string } | null): boolean {
-  return !!task && ARTIFACT_WORDS.test(`${task.title}\n${task.prompt}`);
+export function needsArtifacts(task: { title: string; prompt: string; kind?: 'code' | 'other'; mockupOf?: string | null } | null): boolean {
+  if (!task) return false;
+  return task.kind === 'other' || !!task.mockupOf || ARTIFACT_WORDS.test(`${task.title}\n${task.prompt}`);
 }
 
 /**
