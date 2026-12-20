@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { checkLocalMerges } from './localMerges';
-import { store } from './store';
+import { flushNow, store } from './store';
 import { workers } from './agents/workers';
 import { cleanupBranch, ghEnv } from './repos';
 import { notifyInfo } from './notify';
@@ -25,7 +25,8 @@ import { eventWatches, freshEvents, needsLogin, parseEvents, watchArgs, watchKey
 import { ghRepoRef } from '../shared/issues';
 import { applyWaivers, checkMainRed, withMainCompare } from './ciGate';
 import { startVisual, visualError, visualFacts, visualForget, visualOutside } from './visualCheck';
-import { localTestKey, moveDefault, prTestKey, runFacts, startLocalTests, startPrTests, testFacts, testForget, testResult } from './mergeTests';
+import { localTestKey, moveDefault, prTestKey, runFacts, startLocalTests, startPrTests, startedMs, testFacts, testForget, testResult, undoMove } from './mergeTests';
+import { RECOVER_FORMAT, RECOVER_LOG, movingEntry, queueCommitOf, recoverStep, recovered } from '../shared/queueRecovery';
 import { markLocalMerge } from '../shared/localMerge';
 import { isLocalRepo } from '../shared/localRepo';
 import type { Decision, MergeQueueEntry, MergeQueueLeft, Task } from '../shared/types';
@@ -320,7 +321,7 @@ export function queueMerge(taskIds: string[]) {
   // A local-only branch that left the queue, put back from its row (T-0522).
   const local = taskIds.map((id) => store.task(id)).filter((x): x is Task => !!x && !x.prUrl && !!x.branch && isLocalRepo(x.repo ? store.repo(x.repo) : null));
   if (local.length) {
-    for (const x of local) queueRequest({ taskId: x.id, branch: x.branch!, repo: x.repo! });
+    for (const x of local) queueRequest({ taskId: x.id, branch: x.branch!, repo: x.repo! }, 'user');
     taskIds = taskIds.filter((id) => !local.some((x) => x.id === id));
     if (!taskIds.length) return;
   }
@@ -339,8 +340,8 @@ export function queueMerge(taskIds: string[]) {
 }
 
 /** request_merge (T-0522): the task's PR or local-only branch joins the queue. Its place in line, from 1. */
-export function queueRequest(req: MergeRequest): number {
-  const r = requestEntry(queue(), req, nowIso());
+export function queueRequest(req: MergeRequest, by: 'worker' | 'user' = 'worker'): number {
+  const r = requestEntry(queue(), req, nowIso(), by);
   setQueue(r.queue);
   void runMergeQueue();
   return r.pos;
@@ -514,21 +515,36 @@ async function stepLocal(entry: MergeQueueEntry): Promise<number | null> {
   const git = (args: string[]) => run('git', args, { cwd: repo.path, timeoutMs: 120_000 });
   const sha = (await git(['rev-parse', '--verify', '-q', `refs/heads/${branch}`])).stdout.trim();
   const baseSha = (await git(['rev-parse', '--verify', '-q', `refs/heads/${base}`])).stdout.trim();
+  const found = queue().find((e) => e.taskId === entry.taskId && !e.left);
+  if (!found) return null;
+  // The app stopped while it moved the default branch, or before it recorded the move (T-0543): the squash commit is
+  // on the default branch (recorded), or what the stopped git left is put back and the branch is tested again.
+  if (!task.mergeCommit && baseSha && (found.moving || found.phase === 'merging')) {
+    const r = recoverStep(found, startedMs(), Date.now());
+    if (r === 'wait') return MERGE_QUEUE.tick;
+    const latest = await git(['log', '--first-parent', `--max-count=${RECOVER_LOG}`, `--format=${RECOVER_FORMAT}`, `refs/heads/${base}`, '--']);
+    const done = queueCommitOf(latest.stdout, task.id, task.createdAt);
+    if (done) {
+      markLocalMerge(task, done, nowIso(), nowIso());
+      log.info('merge queue: merge found after a restart', repo.name, branch, done);
+      setQueue(merged(queue(), task.id));
+      store.changed();
+      return null;
+    }
+    if (r === 'recover' && found.moving) {
+      const undo = await undoMove(repo, { base, moving: found.moving });
+      log.info('merge queue: cut local merge looked into', repo.name, branch, ...undo.done, undo.failed ?? '');
+      putEntry(recovered(found, nowIso()));
+      // The checkout is left half-merged: the user hears of it now, not after the tests ran again.
+      if (undo.failed) leaveQueue(task, 'mergeFailed', undo.failed);
+      return null;
+    }
+  }
   if (!sha || !baseSha) { leaveQueue(task, 'mergeFailed', !sha ? `${branch} not found` : `${base} not found`); return null; }
   const count = await git(['rev-list', '--count', `${baseSha}..${sha}`, '--']);
   const ahead = count.code === 0 && /^\d+$/.test(count.stdout.trim()) ? Number(count.stdout.trim()) : null;
   const cur = queue().find((e) => e.taskId === entry.taskId && !e.left);
   if (!cur) return null;
-  // The app closed after the default branch moved and before the task heard: the tip is its squash commit.
-  if (cur.phase === 'merging' && !task.mergeCommit) {
-    const tip = (await git(['log', '-1', '--format=%B', baseSha])).stdout;
-    if (new RegExp(`^Task: ${task.id}$`, 'm').test(tip)) {
-      markLocalMerge(task, baseSha, nowIso(), nowIso());
-      setQueue(merged(queue(), task.id));
-      store.changed();
-      return null;
-    }
-  }
   const turn = turnOn(cur, store.data.tasks);
   if (turn === 'held') return null;
   const busy = turn === 'busy';
@@ -548,8 +564,12 @@ async function stepLocal(entry: MergeQueueEntry): Promise<number | null> {
       const r = testResult(key);
       const commit = r?.state === 'pass' ? r.commit : undefined;
       if (!commit) { leaveQueue(task, 'mergeFailed', 'no commit to merge'); return null; }
-      putEntry(inPhase(cur, 'merging', nowIso()));
+      const going = movingEntry(cur, commit, nowIso());
+      putEntry(going);
+      // On disk before git moves anything, so an app stopped in the middle knows what it was doing (T-0543).
+      if (!flushNow() && !store.readOnly) return MERGE_QUEUE.tick;
       const moved = await moveDefault(repo, { base, baseSha, commit });
+      putEntry({ ...going, moving: null });
       testForget(key);
       if (moved === 'moved') {
         // The default branch moved meanwhile: squashed and tested again on its new tip, a few times at most.

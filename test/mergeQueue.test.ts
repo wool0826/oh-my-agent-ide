@@ -358,6 +358,19 @@ test('mergeQueue: a merge asked for in a turn that failed or was stopped leaves 
   assert.deepEqual(ids(prune([entry({ requested: true }), entry({ taskId: 'T-2', prUrl: pr(2) })], list)), ['T-2']);
 });
 
+test('mergeQueue: a failed task\'s local branch put back from its row stays in line (T-0543)', () => {
+  const list = [task(1, { prUrl: null, prState: null, status: 'failed' }), task(2)];
+  const q = leave([local(1), local(2)], 'T-1', 'tests', NOW);
+  const r = requestEntry(q, { taskId: 'T-1', branch: 'agent/t-1', repo: 'demo' }, NOW, 'user');
+  assert.deepEqual(ids(r.queue), ['T-2', 'T-1']);
+  assert.equal(r.queue[1].requested, undefined);
+  assert.deepEqual(ids(prune(r.queue, list)), ['T-2', 'T-1']);
+  // Put back while in line, it is left as it is: still asked for by its Worker.
+  assert.equal(requestEntry([local(1)], { taskId: 'T-1', branch: 'agent/t-1', repo: 'demo' }, NOW, 'user').queue[0].requested, true);
+  // Asked for by its Worker, the failed turn still takes it out.
+  assert.deepEqual(ids(prune(requestEntry(q, { taskId: 'T-1', branch: 'agent/t-1', repo: 'demo' }, NOW).queue, list)), ['T-2']);
+});
+
 test('mergeQueue: a local branch stays in line until its task is merged or cancelled', () => {
   const list = [task(1, { prUrl: null, prState: null, status: 'done' }), task(2, { prUrl: null, prState: null, mergeCommit: 'abc' }), task(3, { prUrl: null, prState: null, status: 'cancelled' })];
   assert.deepEqual(ids(prune([local(1), local(2), local(3), local(4)], list)), ['T-1']);
