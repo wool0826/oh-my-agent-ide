@@ -84,16 +84,18 @@ export type MergeRequest = { taskId: string; prUrl: string } | { taskId: string;
 /**
  * request_merge (T-0522): the task's PR or branch joins the back of the queue, asked for by its Worker. One already
  * in line keeps its place; one that left comes back at the back. `pos`: its place in line, from 1.
+ * `by: 'user'`: a local branch put back from its row (T-0543). Like a PR the user adds, it is not marked as asked for,
+ * so the failed turn of its task that it was put back after does not prune it.
  */
-export function requestEntry(queue: readonly MergeQueueEntry[], req: MergeRequest, now: string): { queue: MergeQueueEntry[]; pos: number } {
+export function requestEntry(queue: readonly MergeQueueEntry[], req: MergeRequest, now: string, by: 'worker' | 'user' = 'worker'): { queue: MergeQueueEntry[]; pos: number } {
   const what = 'prUrl' in req ? { prUrl: req.prUrl } : { prUrl: '', branch: req.branch, repo: req.repo };
   const k = entryKey(what);
   let out: MergeQueueEntry[];
   if (queue.some((e) => active(e) && entryKey(e) === k)) {
-    out = queue.map((e) => (active(e) && entryKey(e) === k ? { ...e, requested: true } : e));
+    out = by === 'user' ? queue.slice() : queue.map((e) => (active(e) && entryKey(e) === k ? { ...e, requested: true } : e));
   } else {
     out = queue.filter((e) => e.taskId !== req.taskId && entryKey(e) !== k);
-    out.push({ taskId: req.taskId, ...what, requested: true, phase: 'waiting', since: now });
+    out.push({ taskId: req.taskId, ...what, ...(by === 'worker' ? { requested: true } : {}), phase: 'waiting', since: now });
   }
   return { queue: out, pos: out.filter(active).findIndex((e) => entryKey(e) === k) + 1 };
 }

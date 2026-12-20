@@ -343,6 +343,8 @@ export interface MergeQueueEntry {
   expectNames?: string[];
   /** Times in a row GitHub refused to take the base in for a reason other than a conflict. */
   fails?: number;
+  /** A local-only branch: the commit its default branch is being moved to, and since when (shared/queueRecovery.ts). */
+  moving?: { commit: string; at: string } | null;
   left?: { why: MergeQueueLeft; at: string; detail?: string } | null;
 }
 

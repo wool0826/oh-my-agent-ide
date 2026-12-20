@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { localTestKey, moveDefault, runFacts, startLocalTests, testResult } from '../src/main/mergeTests';
+import { localTestKey, moveDefault, runFacts, startLocalTests, startedMs, testResult, undoMove } from '../src/main/mergeTests';
 import type { Repo } from '../src/shared/types';
 
 // The merge queue's local-only merge (T-0522) on a real repository: squashed onto main in a scratch worktree, tested
@@ -99,4 +99,57 @@ test('mergeTests: main is not moved when it moved meanwhile, or its checkout has
   assert.ok(r2?.state === 'pass' && r2.commit);
   assert.equal(await moveDefault(repo2, { base: 'main', baseSha: s2.baseSha, commit: r2.commit }), null);
   assert.equal(git(dir2, 'rev-parse', 'main'), r2.commit);
+});
+
+// ── an app stopped in the middle of the move (T-0543) ──
+
+/** main squashed with a branch that changes a.txt and adds b.txt; nothing moved yet. */
+async function readyToMove(name: string) {
+  const { repo, dir } = makeRepo({});
+  const wt = `${dir}-wt`;
+  git(dir, 'worktree', 'add', '-q', '-b', name, wt, 'main');
+  fs.writeFileSync(path.join(wt, 'a.txt'), 'merged\n');
+  fs.writeFileSync(path.join(wt, 'b.txt'), 'two\n');
+  git(wt, 'add', '-A');
+  git(wt, 'commit', '-q', '-m', 'Change a and b');
+  git(dir, 'worktree', 'remove', '--force', wt);
+  const s = await squash(repo, name, git(dir, 'rev-parse', name));
+  const r = testResult(s.key);
+  assert.ok(r?.state === 'pass' && r.commit);
+  // The move began a minute before this process started; its git left its locks half a minute later.
+  const moving = { commit: r.commit, at: new Date(startedMs() - 60_000).toISOString() };
+  const lock = (file: string, at = startedMs() - 30_000) => { fs.writeFileSync(file, ''); fs.utimesSync(file, at / 1000, at / 1000); };
+  return { repo, dir, baseSha: s.baseSha, moving, lock };
+}
+
+test('mergeTests: a fast-forward cut halfway is put back, its locks go, and main then moves', async () => {
+  const { repo, dir, baseSha, moving, lock } = await readyToMove('agent/t-6');
+  // Its files written, part of them in the index already, the index and the ref still locked.
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'merged\n');
+  fs.writeFileSync(path.join(dir, 'b.txt'), 'two\n');
+  git(dir, 'add', 'b.txt');
+  lock(path.join(dir, '.git', 'index.lock'));
+  lock(path.join(dir, '.git', 'refs', 'heads', 'main.lock'));
+  // An untracked file of the user's is not the merge's and stays.
+  fs.writeFileSync(path.join(dir, 'notes.txt'), 'mine\n');
+  const done = await undoMove(repo, { base: 'main', moving });
+  assert.equal(done.length, 3, done.join('; '));
+  assert.equal(fs.existsSync(path.join(dir, '.git', 'index.lock')), false);
+  assert.equal(fs.existsSync(path.join(dir, '.git', 'refs', 'heads', 'main.lock')), false);
+  assert.equal(git(dir, 'status', '--porcelain', '--untracked-files=all'), '?? notes.txt');
+  assert.equal(fs.readFileSync(path.join(dir, 'a.txt'), 'utf8').replace(/\r\n/g, '\n'), 'one\n');
+  assert.equal(await moveDefault(repo, { base: 'main', baseSha, commit: moving.commit }), null);
+  assert.equal(git(dir, 'rev-parse', 'main'), moving.commit);
+});
+
+test('mergeTests: a change that is not the cut merge\'s, or a lock made since this app started, is left alone', async () => {
+  const { repo, dir, moving, lock } = await readyToMove('agent/t-7');
+  fs.writeFileSync(path.join(dir, 'b.txt'), 'two\n');
+  fs.writeFileSync(path.join(dir, 'package.json'), '{}');
+  lock(path.join(dir, '.git', 'refs', 'heads', 'main.lock'), Date.now());
+  const done = await undoMove(repo, { base: 'main', moving });
+  assert.equal(done.length, 1);
+  assert.match(done[0], /not the merge's/);
+  assert.ok(fs.existsSync(path.join(dir, '.git', 'refs', 'heads', 'main.lock')));
+  assert.ok(fs.existsSync(path.join(dir, 'b.txt')));
 });

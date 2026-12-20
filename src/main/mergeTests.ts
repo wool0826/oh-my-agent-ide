@@ -11,6 +11,7 @@ import { runLine } from './cmdLine';
 import { log } from './log';
 import { run } from './util';
 import { checkCommands, installsPackages, outputTail, type TestState } from '../shared/mergeQueue';
+import { cutMerge, nameStatus, staleLock, statusPaths } from '../shared/queueRecovery';
 import type { Repo } from '../shared/types';
 
 type Result =
@@ -190,6 +191,79 @@ export function startLocalTests(repo: Repo, a: { branch: string; sha: string; ba
   }, done);
 }
 
+/** The checkout that has `ref` checked out, null when none has, false when git could not say. */
+async function checkoutOf(repo: Repo, ref: string): Promise<string | null | false> {
+  const list = await run('git', ['worktree', 'list', '--porcelain'], { cwd: repo.path, timeoutMs: 120_000 });
+  if (list.code !== 0) return false;
+  let where: string | null = null;
+  let dir: string | null = null;
+  for (const line of list.stdout.split(/\r?\n/)) {
+    if (line.startsWith('worktree ')) dir = line.slice(9).trim();
+    else if (line.trim() === `branch ${ref}`) where = dir;
+  }
+  return where;
+}
+
+/** When this app process started: a lock file older than that is not held by one of its own git commands. */
+const STARTED_MS = Date.now() - process.uptime() * 1000;
+export const startedMs = () => STARTED_MS;
+
+/**
+ * After an app that stopped while it moved the default branch to `moving.commit` (T-0543), with the default branch
+ * not moved: the lock files its git left (the branch's ref, the checkout's index) go, and a fast-forward cut halfway
+ * through the checkout's files is put back to HEAD. Nothing is put back when a change there is not the merge's.
+ * What was done, for the log.
+ */
+export async function undoMove(repo: Repo, a: { base: string; moving: { commit: string; at: string } }): Promise<string[]> {
+  const done: string[] = [];
+  const git = (args: string[], cwd = repo.path, input?: string) => run('git', args, { cwd, timeoutMs: 120_000, input });
+  const dropLock = (file: string) => {
+    let mtime: number;
+    try { mtime = fs.statSync(file).mtimeMs; } catch { return; }
+    if (!staleLock(mtime, a.moving.at, STARTED_MS)) return;
+    try { fs.rmSync(file, { force: true }); done.push(`removed ${file}`); } catch (e) { done.push(`${file} not removed: ${(e as Error).message}`); }
+  };
+  const ref = `refs/heads/${a.base}`;
+  const common = (await git(['rev-parse', '--git-common-dir'])).stdout.trim();
+  if (common) dropLock(path.join(path.resolve(repo.path, common), ...ref.split('/')) + '.lock');
+  const where = await checkoutOf(repo, ref);
+  if (!where) return done;
+  const gitDir = (await git(['rev-parse', '--git-dir'], where)).stdout.trim();
+  if (gitDir) dropLock(path.join(path.resolve(where, gitDir), 'index.lock'));
+  const status = await git(['status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all'], where);
+  if (status.code !== 0) return [...done, `git status failed in ${where}`];
+  const dirty = statusPaths(status.stdout);
+  if (!dirty.length) return done;
+  const diff = await git(['diff', '--name-status', '-z', '--no-renames', 'HEAD', a.moving.commit, '--'], where);
+  const tree = await git(['ls-tree', '-r', '-z', a.moving.commit], where);
+  if (diff.code !== 0 || tree.code !== 0) return [...done, `${a.moving.commit} not read`];
+  const changes = nameStatus(diff.stdout);
+  const target = new Map<string, string>();
+  for (const rec of tree.stdout.split('\0')) {
+    const m = /^\S+ \S+ ([0-9a-f]{40,64})\t(.+)$/s.exec(rec);
+    if (m) target.set(m[2], m[1]);
+  }
+  const mine = dirty.filter((p) => changes.has(p.path));
+  const present = mine.filter((p) => fs.existsSync(path.join(where, p.path)));
+  const hashed = present.length ? await git(['hash-object', '--stdin-paths'], where, present.map((p) => p.path).join('\n') + '\n') : null;
+  if (hashed && hashed.code !== 0) return [...done, `hash-object failed in ${where}`];
+  const have = new Map(present.map((p, i) => [p.path, hashed!.stdout.split(/\r?\n/)[i]?.trim() ?? '']));
+  const plan = cutMerge(dirty.map((p) => ({ ...p, change: changes.get(p.path) ?? null, asTarget: (have.get(p.path) ?? '') === (target.get(p.path) ?? '') })));
+  if (!plan) return [...done, `${where} has changes that are not the merge's; left as they are`];
+  const paths = [...plan.restore, ...plan.remove];
+  if (!paths.length) return done;
+  // The index back to HEAD for these paths (the cut merge may have written it), then their files.
+  const spec = (list: string[]) => list.join('\0') + '\0';
+  const reset = await git(['--literal-pathspecs', 'reset', '-q', '--pathspec-from-file=-', '--pathspec-file-nul'], where, spec(paths));
+  if (reset.code > 1) return [...done, `git reset failed in ${where}`];
+  if (plan.restore.length) {
+    const co = await git(['--literal-pathspecs', 'checkout', '-q', '--pathspec-from-file=-', '--pathspec-file-nul'], where, spec(plan.restore));
+    if (co.code !== 0) return [...done, `git checkout failed in ${where}: ${(co.stderr || co.stdout).trim().slice(0, 200)}`];
+  }
+  for (const p of plan.remove) try { fs.rmSync(path.join(where, p), { force: true }); } catch { /* left */ }
+  return [...done, `put back ${paths.length} file(s) of a cut fast-forward in ${where}`];
+}
+
 /**
  * Move a local-only repository's default branch from `baseSha` to the tested `commit`: in the checkout that has it
  * checked out (clean only, and by fast-forward), or as a ref when none has. 'moved': the default branch is not at
@@ -199,14 +273,8 @@ export async function moveDefault(repo: Repo, a: { base: string; baseSha: string
   const git = (args: string[], cwd = repo.path) => run('git', args, { cwd, timeoutMs: 120_000 });
   const ref = `refs/heads/${a.base}`;
   if ((await git(['rev-parse', '--verify', '-q', ref])).stdout.trim() !== a.baseSha) return 'moved';
-  const list = await git(['worktree', 'list', '--porcelain']);
-  if (list.code !== 0) return 'git worktree list failed';
-  let where: string | null = null;
-  let dir: string | null = null;
-  for (const line of list.stdout.split(/\r?\n/)) {
-    if (line.startsWith('worktree ')) dir = line.slice(9).trim();
-    else if (line.trim() === `branch ${ref}`) where = dir;
-  }
+  const where = await checkoutOf(repo, ref);
+  if (where === false) return 'git worktree list failed';
   if (!where) {
     const r = await git(['update-ref', '-m', 'merge queue', ref, a.commit, a.baseSha]);
     return r.code === 0 ? null : (r.stderr || r.stdout).trim().split('\n')[0]?.slice(0, 200) || 'update-ref failed';
