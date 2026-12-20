@@ -38,6 +38,7 @@ import { FORWARD_OPEN } from '../../shared/remoteChat';
 import { limitResetText, t, langName } from '../i18n';
 import { nowIso, oneLine, today } from '../util';
 import { type BotWait, type Decision, type Effort, type MessagePreset, type Task, type Worker } from '../../shared/types';
+import { effortRule, taskEffort } from '../../shared/taskEffort';
 import { artifactCommentLine } from '../../shared/artifactComment';
 import { hasSpend } from '../../shared/spend';
 import { clampBudget } from '../../shared/budget';
@@ -252,7 +253,7 @@ export function assignedEvent(task: Task, w: Worker | null, continuing: boolean)
 }
 
 /** Create a task and hand it to a Worker. Used by the Dispatcher tool and by UI buttons. */
-export async function createTask(a: { title: string; prompt: string; kind: 'code' | 'other'; repo?: string; worker_id?: string; new_worker?: boolean; model?: 'opus' | 'fable'; model_id?: string; account?: string; compare?: Task['compare']; after_task_id?: string; effort?: Effort; plan_first?: boolean; rerun_of?: string; skills?: string[]; picked_skills?: string[]; bot_id?: string | null; role?: 'bot-builder' | null; hold?: boolean; start_at?: string; permission?: string; scope?: Partial<TaskScope>; topic?: string; area?: string; budget_usd?: number; mockup_of?: string }, created?: (task: Task) => void) {
+export async function createTask(a: { title: string; prompt: string; kind: 'code' | 'other'; repo?: string; worker_id?: string; new_worker?: boolean; model?: 'opus' | 'fable'; model_id?: string; account?: string; compare?: Task['compare']; after_task_id?: string; effort?: Effort; by_kind?: boolean; plan_first?: boolean; rerun_of?: string; skills?: string[]; picked_skills?: string[]; bot_id?: string | null; role?: 'bot-builder' | null; hold?: boolean; start_at?: string; permission?: string; scope?: Partial<TaskScope>; topic?: string; area?: string; budget_usd?: number; mockup_of?: string }, created?: (task: Task) => void) {
   if (a.kind === 'code' && !a.repo) throw new Error('Code tasks need a repo. Check list_repos.');
   // A held task takes no Worker until the user starts it (T-0400): one is picked then, as for any task that waited.
   if (a.hold && (a.worker_id || a.new_worker)) throw new Error('hold cannot be combined with worker_id or new_worker: a held task gets its Worker when the user starts it. Leave them out (use after_task_id to follow a Worker\'s task).');
@@ -335,7 +336,8 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
     // A scheduled task (T-0484) is held until its start time.
     ...(a.hold ? { held: true, ...(a.start_at ? { startAt: a.start_at } : {}) } : {}),
     history: firstMarks('queued', nowIso()),
-    effort: s.effortPerTask && a.effort ? a.effort : null,
+    // Named, else (create_task and revert_task) by the kind of task (T-0528, shared/taskEffort.ts); null = the Worker default.
+    effort: a.by_kind ? taskEffort(a.effort, { kind: a.kind, title: a.title, role: a.role, planFirst, design: a.model === 'fable', fromMockup: !!a.mockup_of }, s).effort : s.effortPerTask && a.effort ? a.effort : null,
     // A report-only task has nothing to plan: it changes nothing.
     planFirst: planFirst && !readOnly,
     ...(clampBudget(a.budget_usd) ? { budgetUsd: clampBudget(a.budget_usd) } : {}),
@@ -404,7 +406,7 @@ export async function revertTask(id: string, reason: string, from: 'dispatcher' 
   if (again) throw new Error(again);
   let made: string | null = null;
   const { task, worker } = await createTask({
-    title: revertTitle(orig!), kind: 'code', repo: repo!.name,
+    title: revertTitle(orig!), kind: 'code', repo: repo!.name, by_kind: true,
     prompt: revertPrompt({ task: orig!, repo: repo!, commit, conflicts, reason }),
     topic: orig!.topic ?? undefined,
     scope: { target: `the merged work of ${orig!.id}`, change: `revert ${commit ? commit.slice(0, 8) : 'its commit'}`, keep: 'work merged after it' },
@@ -488,7 +490,7 @@ export function systemPrompt(codex = false) {
     '4. Model: opus by default; fable only for deep design work such as architecture or large structural changes. When the user names a model version ("opus 5.5") or an account ("on TEAM-A"), check list_accounts and pass the exact model id as model_id and the account label as account; never pick an account the user did not name. A task with account runs only there: while that account is off or at its limit it waits for it, and if the call fails (unknown account, a model its provider cannot run) tell the user instead of trying another account.',
     '5. Put anything the user must decide into the decision inbox with request_decision: a short question, and what, why, risk and outcome as one-line phrases the card shows as they are; the long background goes in context. When you recommend an option, name it in recommended (the card puts it first and marks it), not in its label. Several related choices the user would answer together (the findings of an audit, the open points of a mock-up) go on one card as questions, each with its key, options and recommended. Put the mock-ups, reports or documents to look at in refs, with option when each option has its own. Ask back in chat only when you cannot understand the request.',
     '6. Save lasting preferences, principles and repository traits the user states with remember. Do not save what holds only for today, for one task, or until something happens (an instruction for this session, a mode switched on for now): follow it without saving it. When the user withdraws or changes a saved rule, or a saved instruction has ended, take it out with forget or replace it with remember\'s replaces; never save a note that a rule was withdrawn. Use recall when you need a basis for a judgment, and search_history to find what was said or done in past conversations (dated excerpts, not current facts).',
-    `7. ${loadSettings().effortPerTask ? `Effort on create_task: omit it for ordinary work (the default is ${loadSettings().workerEffort}). Set medium for mechanical work (resolving conflicts, renames, small fixes, CI fixes, routine follow-ups) and low for trivial edits or lookups; set xhigh or max only for design, hard debugging or tricky concurrency.` : 'Do not set effort on create_task; the user fixed it in settings. When the user asks for an effort, say it follows that setting.'}`,
+    `7. ${loadSettings().effortPerTask ? effortRule(loadSettings().workerEffort) : 'Do not set effort on create_task; the user fixed it in settings. When the user asks for an effort, say it follows that setting.'}`,
     '8. When work depends on a change that is still in an open PR, create it with after_task_id so it starts automatically after the merge. When the user says to queue work for later and start it on their go ("queue it, I will tell you when", "do not start yet"), create it with hold: it waits in the queue held and only start_task (on the word of the user) or the start button of the user releases it; never release held tasks by yourself, also not while the user is away, unless the user told you to. Use plan_first when the user wants to review the approach first (for example plan first or show me the plan) or a code change is large, risky or open to several designs; small, clear changes do not need it.',
     '9. If the message ends with "[Attached files]", pass those absolute paths to the Worker in the task prompt. You may Read them to decide routing. A "[Mentioned]" list names the repositories, files, PRs, tasks or Workers the user pointed at: use them to route and pass them on in the task prompt.',
     '10. Keep replies short: one or two sentences on what you gave to whom. Avoid lists and headings.',
@@ -736,7 +738,7 @@ export class Dispatcher {
           const args = applyPreset(a, this.preset);
           const owner = this.taskBot(undefined);
           if ('error' in owner) throw new Error(owner.error);
-          const { task, worker: w, reused } = await createTask({ ...args, picked_skills: userPicks(args.picked_skills, a.skills, this.userSkills), bot_id: owner.bot }, (x) => this.sayScope(x.scope ?? null));
+          const { task, worker: w, reused } = await createTask({ ...args, by_kind: true, picked_skills: userPicks(args.picked_skills, a.skills, this.userSkills), bot_id: owner.bot }, (x) => this.sayScope(x.scope ?? null));
           this.acted();
           store.handout(assignedEvent(task, w, !!reused), task.id);
           return `${task.id} ${w ? `assigned to ${w.id}` : 'queued with no Worker yet'}.${overlapNote(task, task.overlaps ?? [], store.data.tasks)}`;

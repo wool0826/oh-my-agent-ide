@@ -738,6 +738,24 @@ test('create_task says when the effort it was given was not applied because the 
   }
 });
 
+test('create_task with no effort sets it by the kind of task and says so; a named effort wins (T-0528)', async () => {
+  const s = loadSettings();
+  const was = [s.effortPerTask, s.workerEffort] as const;
+  s.effortPerTask = true; s.workerEffort = 'high';
+  try {
+    const r = await callTool('create_task', { title: 'Look up the Node version', prompt: 'Find it.', kind: 'other' });
+    assert.equal(store.data.tasks.at(-1)!.effort, 'low');
+    assert.match(r.text, /Effort low: the default for this kind of task/);
+    const plain = await callTool('create_task', { title: 'Token usage report', prompt: 'Write it.', kind: 'other' });
+    assert.equal(store.data.tasks.at(-1)!.effort, null);
+    assert.doesNotMatch(plain.text, /default for this kind/);
+    await callTool('create_task', { title: 'Look up the Node version', prompt: 'Find it.', kind: 'other', effort: 'xhigh' });
+    assert.equal(store.data.tasks.at(-1)!.effort, 'xhigh');
+  } finally {
+    [s.effortPerTask, s.workerEffort] = was;
+  }
+});
+
 test('list_accounts lists each account with its state and Workers, and the model ids create_task takes (T-0334)', async () => {
   const drop = teamB({ paused: true, pausedUntil: null });
   try {
