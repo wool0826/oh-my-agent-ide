@@ -60,9 +60,23 @@ test('remoteNotice: at the title level a question is its title and facts only; a
   assert.equal(newsMessage(say, { ...question, who: null, task: null, repo: null } as RemoteNews, 'title').text, '🟡 <b>Which name?</b>\n<i>tg.k.decide · tg.st.dispatcher</i>');
 });
 
-test('remoteNotice: a permission names who asks and never what it would run', () => {
-  const m = newsMessage(say, { ...question, source: 'permission', title: 'Bash: rm -rf /' } as RemoteNews, 'summary', answers);
+test('remoteNotice: a permission without its buttons names who asks and never what it would run', () => {
+  const m = newsMessage(say, { ...question, source: 'permission', title: 'Bash: rm -rf /' } as RemoteNews, 'title');
   assert.deepEqual(m, { text: '🔐 <b>tg.k.perm</b>\n<i>tg.k.decide · W-03 · #T0201 · app</i>', buttons: [[openQ]], quiet: false });
+});
+
+test('remoteNotice: a permission with Allow and Deny shows what it would run above them (T-0548)', () => {
+  const n = decisionNews({ id: 'd1', source: 'permission', workerId: 'W-03', title: 'Run a command', detail: '', code: 'npm install left-pad',
+    options: [{ label: 'allow' }, { label: 'deny' }, { label: 'allow-task', description: 'npm' }], taskId: 'T-0201', brief: { what: 'Install a package', why: 'Not on the allow list', risk: '' } }, [], 'app');
+  const yes = decisionButtons('d1', [{ label: 'allow', answer: 'allow' }, { label: 'deny', answer: 'deny' }]);
+  const m = newsMessage(say, n, 'summary', yes);
+  assert.match(m.text, /^🔐 <b>tg\.k\.perm<\/b>\n<i>tg\.k\.decide · W-03 · #T0201 · app<\/i>/);
+  assert.match(m.text, /Run a command[\s\S]*brief\.what: Install a package\nbrief\.why: Not on the allow list[\s\S]*npm install left-pad/);
+  assert.ok(!m.text.includes('allow-task'), 'the options are its buttons, not listed');
+  assert.deepEqual(m.buttons, [...yes, [openQ]]);
+  assert.equal(htmlProblem(m.text), null);
+  // Settled, it is the answer only.
+  assert.ok(!settledMessage(say, n, 'summary', 'allow').includes('left-pad'));
 });
 
 test('remoteNotice: a Dispatcher question offers Answer here at the summary level, and Open on PC otherwise', () => {

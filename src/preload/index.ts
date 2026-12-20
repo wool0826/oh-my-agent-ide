@@ -23,6 +23,8 @@ contextBridge.exposeInMainWorld('ide', {
   ptySend: (what: 'write' | 'resize' | 'drawn', ...args: unknown[]) => { if (what === 'write' || what === 'resize' || what === 'drawn') ipcRenderer.send(`pty:${what}`, ...args); },
   onDoneAlert: (fn: () => void) => ipcRenderer.on('done-alert', () => fn()),
   onOpenResult: (fn: (taskId: string) => void) => ipcRenderer.on('open-result', (_e, id) => fn(String(id))),
+  /** A decision's OS notification was clicked: its card opens. */
+  onOpenDecision: (fn: (id: string) => void) => ipcRenderer.on('open-decision', (_e, id) => fn(String(id))),
   /** A usage warning's OS notification was clicked: the usage popover opens. */
   /** A resource reading (main/resources.ts). */
   onResSample: (fn: (p: unknown) => void) => ipcRenderer.on('res-sample', (_e, p) => fn(p)),

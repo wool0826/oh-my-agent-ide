@@ -139,8 +139,12 @@ export function newsMessage(say: Say, n: RemoteNews, level: RemoteLevel, answers
       const due = n.deadline ? say('tg.d.deadline', { time: deadlineClock(n.deadline.at, Date.now()), opt: n.deadline.option ?? say('dec.recommended') }) : null;
       const meta = [say(n.source === 'plan' ? 'tg.k.approve' : 'tg.k.decide'), n.who ?? say('tg.st.dispatcher'), tag(n.task), n.repo, due];
       const open = navButton.open(say, n.task ?? `d:${n.id}`);
-      // A permission asks to run something: the command and its files stay on the desktop.
-      if (n.source === 'permission') return { text: card({ icon: '🔐', title: say('tg.k.perm'), meta }), buttons: [[open]], quiet: false };
+      // A permission asks to run something (T-0548): with its Allow and Deny buttons, what it would run is shown
+      // above them; without them, the command and its files stay on the desktop.
+      if (n.source === 'permission') {
+        const quote = answers.length ? permissionQuote(say, n) : null;
+        return { text: card({ icon: '🔐', title: say('tg.k.perm'), meta, quote }), buttons: [...(quote ? answers : []), [open]], quiet: false };
+      }
       // Words in reply answer a decision only at the summary level (answersByReply), where its text was shown.
       const nav = n.source === 'plan' ? (answers.length ? [navButton.revise(say, n.id)] : [open])
         : !n.who && full ? [navButton.reply(say, n.id)] : [open];
@@ -248,9 +252,7 @@ function decisionQuote(say: Say, n: DecisionNews, answers: TgButton[][], settled
   if (n.source === 'plan') return n.plan ? plainText(n.plan, PLAN_MAX) : '';
   const parts: string[] = [];
   const title = line(n.title);
-  const b = n.brief;
-  const fields = b ? ([['brief.what', b.what], ['brief.why', b.why], ['brief.risk', b.risk], ['brief.out', b.out]] as const) : [];
-  const brief = fields.map(([k, v]) => [k, line(v ?? '', 160)] as const).filter(([, v]) => v && v !== title).map(([k, v]) => `${say(k)}: ${v}`);
+  const brief = briefLines(say, n, title);
   if (brief.length) parts.push(brief.join('\n'));
   const body = plainText(n.detail, 500);
   if (body && body !== title) parts.push(body);
@@ -264,6 +266,20 @@ function decisionQuote(say: Say, n: DecisionNews, answers: TgButton[][], settled
     }).join('\n'));
   }
   return parts.join('\n\n');
+}
+
+/** The card's What / Why / Risk / Result lines, each but one that only repeats the title. */
+function briefLines(say: Say, n: DecisionNews, title: string): string[] {
+  const b = n.brief;
+  const fields = b ? ([['brief.what', b.what], ['brief.why', b.why], ['brief.risk', b.risk], ['brief.out', b.out]] as const) : [];
+  return fields.map(([k, v]) => [k, line(v ?? '', 160)] as const).filter(([, v]) => v && v !== title).map(([k, v]) => `${say(k)}: ${v}`);
+}
+
+/** A permission's quote, sent only with its buttons (T-0548): what it asks, its card's lines, and the command or files. */
+function permissionQuote(say: Say, n: DecisionNews): string {
+  const title = line(n.title);
+  const what = plainText(n.detail, 500);
+  return [title, briefLines(say, n, title).join('\n'), what].filter(Boolean).join('\n\n');
 }
 
 /**
@@ -399,8 +415,9 @@ export function decisionNews(d: Pick<Decision, 'id' | 'source' | 'workerId' | 't
   const links = [...new Set((d.refs ?? []).map((r) => r.url).filter((u): u is string => !!u))];
   // Its images on this computer go after the card as photos (T-0492).
   const files = refImages(d.refs);
-  // A saved script to approve (run_script, T-0486): the phone shows the exact command that would run.
-  const detail = d.script && d.code ? [d.detail, d.code].filter(Boolean).join('\n\n') : d.detail;
+  // A saved script to approve (run_script, T-0486) or a permission (T-0548): the phone shows the exact command that
+  // would run; a permission's only beside its buttons (newsMessage).
+  const detail = (d.script || d.source === 'permission') && d.code ? [d.detail, d.code].filter(Boolean).join('\n\n') : d.detail;
   return {
     type: 'decision', id: d.id, source: d.source, who: d.workerId, title: d.title, detail,
     options: d.options.map((o) => ({ label: o.label, ...(o.description ? { description: o.description } : {}), ...(o.recommended ? { recommended: true } : {}) })),
