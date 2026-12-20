@@ -20,7 +20,9 @@
      checkout's files and index go back to HEAD. The entry goes back to waiting, then is tested and merged again.
    - The look waits 2 minutes from the move (`MOVE_MAX_MS`), because a git the old app left may still be finishing.
    - A change in the checkout that the cut merge does not explain is the user's work, so nothing is put back. A
-     tracked file the merge does not touch, or one it touches with other content, counts. The move is then refused
-     as before ("uncommitted changes"). Untracked files the merge does not add are left.
+     tracked file the merge does not touch, or one it touches with other content, counts. The entry then leaves as
+     `mergeFailed` with that reason at once, rather than after a new test run. Untracked files the merge does not add
+     are left, and so is an untracked file it adds that was not written since the move began.
+   - The move does not start when the note could not be written (`flushNow` failed); the next step tries again.
    - Rejected: always resetting the checkout (it could drop the user's work); keeping the tested commit across the
      restart to skip the new test run (results are kept by head in memory, decision T-0522 #3).

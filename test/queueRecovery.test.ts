@@ -53,7 +53,9 @@ test('queueRecovery: git status and diff lists are read with their paths', () =>
 test('queueRecovery: a fast-forward cut halfway is put back; the user\'s own changes stop it', () => {
   const ours = [
     { path: 'a.txt', tracked: true, change: 'M', asTarget: true },
-    { path: 'b.txt', tracked: false, change: 'A', asTarget: true },
+    { path: 'b.txt', tracked: false, change: 'A', asTarget: true, fresh: true },
+    // The same content, there before the move: the user's, left in place.
+    { path: 'c.txt', tracked: false, change: 'A', asTarget: true, fresh: false },
     { path: 'old.txt', tracked: true, change: 'D', asTarget: true },
     { path: 'notes.txt', tracked: false, change: null, asTarget: false },
   ];

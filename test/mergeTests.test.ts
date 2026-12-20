@@ -133,7 +133,8 @@ test('mergeTests: a fast-forward cut halfway is put back, its locks go, and main
   // An untracked file of the user's is not the merge's and stays.
   fs.writeFileSync(path.join(dir, 'notes.txt'), 'mine\n');
   const done = await undoMove(repo, { base: 'main', moving });
-  assert.equal(done.length, 3, done.join('; '));
+  assert.equal(done.failed, null);
+  assert.equal(done.done.length, 3, done.done.join('; '));
   assert.equal(fs.existsSync(path.join(dir, '.git', 'index.lock')), false);
   assert.equal(fs.existsSync(path.join(dir, '.git', 'refs', 'heads', 'main.lock')), false);
   assert.equal(git(dir, 'status', '--porcelain', '--untracked-files=all'), '?? notes.txt');
@@ -148,8 +149,8 @@ test('mergeTests: a change that is not the cut merge\'s, or a lock made since th
   fs.writeFileSync(path.join(dir, 'package.json'), '{}');
   lock(path.join(dir, '.git', 'refs', 'heads', 'main.lock'), Date.now());
   const done = await undoMove(repo, { base: 'main', moving });
-  assert.equal(done.length, 1);
-  assert.match(done[0], /not the merge's/);
+  assert.deepEqual(done.done, []);
+  assert.match(String(done.failed), /not the merge's/);
   assert.ok(fs.existsSync(path.join(dir, '.git', 'refs', 'heads', 'main.lock')));
   assert.ok(fs.existsSync(path.join(dir, 'b.txt')));
 });

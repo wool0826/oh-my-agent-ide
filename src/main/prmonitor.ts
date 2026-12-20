@@ -532,8 +532,11 @@ async function stepLocal(entry: MergeQueueEntry): Promise<number | null> {
       return null;
     }
     if (r === 'recover' && found.moving) {
-      log.info('merge queue: cut local merge put back', repo.name, branch, ...(await undoMove(repo, { base, moving: found.moving })));
+      const undo = await undoMove(repo, { base, moving: found.moving });
+      log.info('merge queue: cut local merge looked into', repo.name, branch, ...undo.done, undo.failed ?? '');
       putEntry(recovered(found, nowIso()));
+      // The checkout is left half-merged: the user hears of it now, not after the tests ran again.
+      if (undo.failed) leaveQueue(task, 'mergeFailed', undo.failed);
       return null;
     }
   }
@@ -564,7 +567,7 @@ async function stepLocal(entry: MergeQueueEntry): Promise<number | null> {
       const going = movingEntry(cur, commit, nowIso());
       putEntry(going);
       // On disk before git moves anything, so an app stopped in the middle knows what it was doing (T-0543).
-      flushNow();
+      if (!flushNow() && !store.readOnly) return MERGE_QUEUE.tick;
       const moved = await moveDefault(repo, { base, baseSha, commit });
       putEntry({ ...going, moving: null });
       testForget(key);

@@ -82,12 +82,15 @@ export interface DirtyPath {
   change: string | null;
   /** Its content now is the one the merge's commit has (or both have no file there). */
   asTarget: boolean;
+  /** Its file was written since the move began. */
+  fresh?: boolean;
 }
 
 /**
  * A fast-forward cut halfway: the paths to put back as HEAD has them (`restore`) and the files the merge added to
  * delete (`remove`). Null when one change is not the merge's (a tracked file it does not touch, or one it touches with
- * other content): that is the user's work, and nothing is put back. Untracked files the merge does not add are left.
+ * other content): that is the user's work, and nothing is put back. Untracked files the merge does not add are left,
+ * and so is an untracked one it adds that was there before the move (the fast-forward refuses to write over it).
  */
 export function cutMerge(paths: readonly DirtyPath[]): { restore: string[]; remove: string[] } | null {
   const restore: string[] = [];
@@ -98,6 +101,7 @@ export function cutMerge(paths: readonly DirtyPath[]): { restore: string[]; remo
       continue;
     }
     if (!p.asTarget) return null;
+    if (p.change === 'A' && !p.tracked && !p.fresh) continue;
     (p.change === 'A' ? remove : restore).push(p.path);
   }
   return { restore, remove };
