@@ -96,7 +96,7 @@ export interface SessionEvents {
    * background: subagents, workflows or background shells the session started are still running; each one starts a turn
    * by itself when it settles.
    */
-  onTurnEnd?(r: { text: string; isError: boolean; internal: boolean; queued?: boolean; background?: boolean }): void;
+  onTurnEnd?(r: { text: string; isError: boolean; internal: boolean; queued?: boolean; background?: boolean; compactFailed?: boolean }): void;
   /** What a turn cost (hidden turns and turns a usage limit cut off included; zero when it only set the baseline), before onTurnEnd. Keep `session` for `spent`. */
   onSpend?(turn: Spend, session: SessionSpend): void;
   onContext?(tokens: number): void;
@@ -202,6 +202,11 @@ export class AgentSession {
   private floorPending = false;
   /** Why a compaction failed during the current turn, until its result. */
   private compactFailure: string | null = null;
+  /**
+   * A compaction failed since the last turn the owner judged: in this turn, or in the /compact turn before it whose end
+   * let the held task message go. That turn end may not be the task's (T-0541).
+   */
+  private compactFailedSince = false;
   /** Kept across restarts of the query (failover, a dead process): the resumed session continues its totals. */
   private meter: SpendMeter;
   /** The key of the bot servers the running process started with ('' for none), and the values its logs hide. */
@@ -472,6 +477,9 @@ export class AgentSession {
   private failCompact(error: string) {
     this.compacting = null;
     this.compactFailure = error;
+    // Only where a judged turn may follow it: before a task (the held message goes next), or Claude Code's own in the
+    // middle of a turn. Not the app's /compact after a task, nor an idle Worker's: the next turn is a new task's own.
+    if ((this.heldForCompact !== null && !this.idleOnly) || this.pendingInternal === 0) this.compactFailedSince = true;
     const limited = LIMIT_RE.test(error);
     if (limited) this.markLimit(error);
     // The SDK may give no reason, and the fallback reason is these same words.
@@ -580,6 +588,8 @@ export class AgentSession {
           const from = meta?.pre_tokens || this.compacting?.from || this.contextTokens;
           if (meta?.trigger === 'manual') this.compactSignal(true);
           this.compacting = null;
+          // It worked after all (again, on another account after a limit).
+          this.compactFailedSince = false;
           this.floorPending = true;
           // Only the app's: Claude Code's own compaction comes in the middle of a turn that goes on growing.
           this.justCompacted = meta?.trigger === 'manual';
@@ -704,6 +714,8 @@ export class AgentSession {
         // A turn the user stopped ended for that reason, whatever it said; one a limit cut off says so in its error
         // (with is_error, a success result's text is the error), never in what the assistant wrote.
         const userStop = this.interrupted;
+        // A /compact the user stopped did not fail: what follows is judged as usual.
+        if (userStop && internal) this.compactFailedSince = false;
         const stopped = userStop || ABORTED.has((m as any).terminal_reason);
         const limitHit = this.limitHit;
         const relocating = this.relocating;
@@ -733,6 +745,7 @@ export class AgentSession {
             this.pendingInternal = 0;
             this.failCompact('Stopped');
             this.compactFailure = null;
+            this.compactFailedSince = false;
             compactDropped = true;
           }
         }
@@ -754,7 +767,10 @@ export class AgentSession {
           }
         }
         this.busy = queued;
-        this.ev.onTurnEnd?.({ text: finalText || text, isError, internal, queued, background: this.background + this.shells > 0 });
+        // Carried past an internal or queued turn to the one the owner judges.
+        const compactFailed = this.compactFailedSince;
+        if (!internal && !queued) this.compactFailedSince = false;
+        this.ev.onTurnEnd?.({ text: finalText || text, isError, internal, queued, background: this.background + this.shells > 0, compactFailed });
         // What was sent once Stop was pressed is new work, not part of the stopped turn: it goes out after the
         // stopped turn has settled.
         if (resend.length && !this.q) {

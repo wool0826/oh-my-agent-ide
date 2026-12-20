@@ -2,9 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   AWAY_LOCKED_RULES, AWAY_RULES, autoLimits, awayCardAnswered, awayCardNote, awayChoice, awayExpired, awayLock, awayMergeRef, awayNote, awayOwnBranch, awayReturn,
-  awayReversible, awayRiskText, awayUntil, awayVerdict, cleanAwayHours, cleanAwayRules, endRun, insideDir, withEntry, withHeld, type AwayInput,
+  awayReversible, awayRiskText, awayUntil, awayVerdict, cleanAwayHours, cleanAwayRules, endRun, ghRepoOptions, insideDir, otherRepoVar, withEntry, withHeld, type AwayInput,
 } from '../src/shared/awayMode';
 import { ASK_RULES } from '../src/shared/grants';
+import { readShell } from '../src/shared/shellWords';
 import { BOT_DRY_RUN_TOOL } from '../src/shared/botBuild';
 import { ALLOW, type AwayEntry, type AwayRun, type PrChecks } from '../src/shared/types';
 
@@ -217,6 +218,73 @@ test('awayMode: a merge of another PR or branch, or with no branch of its own ch
   assert.deepEqual(line(sw, [{ rule: 'ask.merge', cmds: [1] }], x), { kind: 'wait', why: 'pr' });
   assert.equal(awayMergeRef({ tool: 'Bash', input: { command: sw } }, OWN), null);
   assert.equal(awayMergeRef({ tool: 'Bash', input: { command: 'gh pr merge --squash' } }, { ...OWN, current: 'main' }), null);
+});
+
+test('awayMode: a merge that names or implies another repository asks, in every way gh reads it (T-0539)', () => {
+  const x = { own: OWN, prUrl: PR, pr: green };
+  const ask = { kind: 'wait', why: 'pr' };
+  for (const c of [
+    'gh pr merge 12 --squash -Rother/r',
+    'gh pr merge 12 --squash -R=other/r',
+    'gh pr merge 12 --squash --repo=other/r',
+    'gh pr merge 12 --squash --repo other/r',
+    'gh pr merge 12 --squash "-Rother/r"',
+    "gh pr merge 12 --squash --repo='other/r'",
+    'gh pr merge 12 -dRother/r',
+    'gh pr merge 12 -dR other/r',
+    'gh -R other/r pr merge 12 --squash',
+    'gh pr merge 12 --squash -R o/r -R other/r',
+    'gh pr merge 12 --squash -R',
+    'gh pr merge 12 --squash -R ghe.example.com/o/r',
+    'gh pr merge 12 --squash -R not-a-repo',
+    'GH_REPO=other/r gh pr merge 12 --squash',
+    'env GH_REPO=other/r gh pr merge 12 --squash',
+    'export GH_REPO=other/r && gh pr merge 12 --squash',
+    'GH_HOST=ghe.example.com gh pr merge 12 --squash',
+    'GH_HOST=ghe.example.com gh api -X PUT repos/o/r/pulls/12/merge',
+    'gh api --hostname ghe.example.com -X PUT repos/o/r/pulls/12/merge',
+    'GH_RE""PO=other/r gh pr merge 12 --squash',
+    // The first value letter of a group takes the rest: `-tR` is a subject, so 13 is the PR merged.
+    'gh pr merge -tR 13 --squash',
+    'gh pr merge -t=R 13 --squash',
+    'gh pr merge -bA 13 --squash',
+  ]) {
+    const cmds = readShell(c, 'bash').cmds;
+    const merges = cmds.map((m, i) => (m.prog === 'gh' ? i : -1)).filter((i) => i >= 0);
+    assert.deepEqual(line(c, [{ rule: 'ask.merge', cmds: merges }], x), ask, c);
+  }
+  assert.equal(awayMergeRef({ tool: 'Bash', input: { command: 'gh pr merge -tR 13 --squash' } }, OWN), '13');
+  // `$env:` in Bash is also read as a variable that may hold a secret: a card either way.
+  assert.equal(line('$env:GH_REPO = "other/r"; gh pr merge 12 --squash', [{ rule: 'ask.merge', cmds: [0] }], x).kind, 'wait');
+  // Chained: every merge of the line must be the task's own.
+  assert.deepEqual(line('gh pr merge 12 --squash && gh pr merge 12 -Rother/r', [{ rule: 'ask.merge', cmds: [0, 1] }], x), ask);
+  // A variable names another repository: the own branch is not known for the line, so neither its merge nor its push goes ahead.
+  assert.equal(awayMergeRef({ tool: 'Bash', input: { command: 'GH_REPO=other/r gh pr merge --squash' } }, OWN), null);
+  assert.deepEqual(perm('GIT_DIR=../o/.git git push --force-with-lease origin agent/t-0518', 'ask.forcePush', { own: OWN }), { kind: 'wait', why: 'locked', lock: 'forcePush' });
+  assert.notEqual(perm('GIT_DIR=../o/.git git push origin agent/t-0518', null, { own: OWN }).kind, 'auto');
+  // git config through the environment can send the push elsewhere.
+  const cfg = 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=remote.origin.pushurl GIT_CONFIG_VALUE_0=https://github.com/x/y.git git push origin agent/t-0518';
+  assert.notEqual(perm(cfg, null, { own: OWN }).kind, 'auto');
+  // Variables that change only prompts and output leave the own push alone.
+  assert.equal(otherRepoVar('GIT_TERMINAL_PROMPT=0 git push origin agent/t-0518'), false);
+  assert.equal(otherRepoVar('GH_PROMPT_DISABLED=1 gh pr merge 12'), false);
+});
+
+test('awayMode: the own repository in any form gh reads still merges without a card (T-0539)', () => {
+  const x = { own: OWN, prUrl: PR, pr: green };
+  for (const c of [
+    'gh pr merge 12 --squash -Ro/r',
+    'gh pr merge 12 --squash -R=O/R',
+    'gh pr merge 12 --squash --repo=o/r',
+    'gh pr merge 12 --squash --repo https://github.com/o/r',
+    'gh pr merge 12 --squash -R github.com/o/r',
+    'gh pr merge 12 --squash -R https://github.com/o/r.git',
+    'gh pr merge 12 -dR o/r --squash',
+    'gh pr merge -dR o/r --squash',
+  ]) assert.deepEqual(perm(c, 'ask.merge', x), { kind: 'auto', answer: ALLOW }, c);
+  assert.deepEqual(ghRepoOptions(['pr', 'merge', '-t', 'R', '-sRo/r', '--', '-Rx/y']), ['o/r']);
+  assert.equal(otherRepoVar('gh pr merge 12'), false);
+  assert.equal(otherRepoVar('$env:gh_repo="x"; gh pr merge 12'), true);
 });
 
 test('awayMode: a lease push of the own branch goes ahead', () => {

@@ -111,6 +111,8 @@ export function startVisual(repo: Repo, a: { url: string; head: string; base: st
       const outDir = path.join(dir, VISUAL_OUT);
       const shots = () => fs.existsSync(outDir) ? fs.readdirSync(outDir) : [];
       const r = await runLine(`npm run ${VISUAL_SCRIPT}`, dir, VISUAL_MAX_MS);
+      // A run stopped at the limit left only some pictures: not a verdict on the PR (on Windows its code is 1, T-0541).
+      if (r.timedOut) return { state: 'error', screens: [], outside: [], detail: 'did not finish' };
       const actual = shots();
       let v = visualVerdict(r.code, actual, intentScreens(a.files));
       if (v.state === 'diff') {
@@ -119,6 +121,7 @@ export function startVisual(repo: Repo, a: { url: string; head: string; base: st
         if ((await git(['reset', '-q', '--hard', `origin/${a.base}`], dir)).code === 0) {
           if (hasScript(dir)) {
             const b = await runLine(`npm run ${VISUAL_SCRIPT}`, dir, VISUAL_MAX_MS);
+            if (b.timedOut) return { state: 'error', screens: [], outside: [], detail: 'did not finish' };
             v = visualVerdict(r.code, actual, intentScreens(a.files), b.code === 0 ? [] : shots());
           }
         }

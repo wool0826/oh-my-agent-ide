@@ -641,6 +641,47 @@ test("the app's /compact asks to keep what matters for the session's role; witho
   dispatcher.close();
 });
 
+test('T-0541: a turn that ends after a compaction failed says so, also when the failed /compact was a turn of its own', () => {
+  const ends: { internal: boolean; queued?: boolean; compactFailed?: boolean }[] = [];
+  const s = new AgentSession({ label: 'S', model: 'claude-opus-5-5', cwd: tmp, systemAppend: '', accountId: 'a1', resume: 'sid' }, {
+    onTurnEnd: (r) => ends.push({ internal: r.internal, queued: r.queued, compactFailed: r.compactFailed }),
+  });
+  assert.equal(s.compactFirst(WORKER_TASK_COMPACT, WORKER_TASK_COMPACT + 30_000), true);
+  s.send('[Task T-2] Next');
+  // The /compact fails (12-18, T-0451: "Request was aborted"), and its turn ends as the compaction's.
+  feed(s, status({ status: 'compacting' }));
+  feed(s, status({ compact_result: 'failed', compact_error: 'API Error: Request was aborted.' }));
+  feed(s, result({ result: 'API Error: Request was aborted.' }));
+  assert.equal(ends.at(-1)?.internal, true);
+  // The turn after it, the first the Worker manager judges, may only be Claude Code answering a notice.
+  feed(s, assistant(WORKER_TASK_COMPACT + 31_000, 'Nothing more to do.'));
+  feed(s, result({ result: 'Nothing more to do.' }));
+  assert.deepEqual(ends.at(-1), { internal: false, queued: false, compactFailed: true });
+  // Only that one: the turn after it is judged as usual.
+  s.send('Go on');
+  feed(s, assistant(WORKER_TASK_COMPACT + 32_000, 'Working.'));
+  feed(s, result({ result: 'Working.' }));
+  assert.equal(ends.at(-1)?.compactFailed, false);
+  s.close();
+});
+
+test("T-0541: an idle Worker's failed compaction does not mark the next task's turn", () => {
+  const ends: { internal: boolean; compactFailed?: boolean }[] = [];
+  const s = new AgentSession({ label: 'S', model: 'claude-opus-5-5', cwd: tmp, systemAppend: '', accountId: 'a1', resume: 'sid' }, {
+    onTurnEnd: (r) => ends.push({ internal: r.internal, compactFailed: r.compactFailed }),
+  });
+  assert.equal(s.compactFirst(WORKER_TASK_COMPACT, WORKER_TASK_COMPACT + 30_000, 'while idle'), true);
+  feed(s, status({ status: 'compacting' }));
+  feed(s, status({ compact_result: 'failed', compact_error: 'API Error: Request was aborted.' }));
+  feed(s, result({ result: 'API Error: Request was aborted.' }));
+  assert.equal(ends.at(-1)?.internal, true);
+  s.send('[Task T-3] Later');
+  feed(s, assistant(WORKER_TASK_COMPACT + 31_000, 'Working.'));
+  feed(s, result({ result: 'Working.' }));
+  assert.deepEqual(ends.at(-1), { internal: false, compactFailed: false });
+  s.close();
+});
+
 /** A session that also keeps every turn end it reports. */
 function openWithTurns() {
   const events: CompactEvent[] = [];

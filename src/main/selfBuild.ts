@@ -83,7 +83,8 @@ export async function buildMain(running: string, onStep: (step: number) => void)
     }
 
     enter('package');
-    if ((await line(`npm run dist:win -- ${builderArgs(version, sha).join(' ')}`)).code !== 0) return fail(signal.aborted ? 'stopped' : 'npm run dist:win failed');
+    const pack = await line(`npm run dist:win -- ${builderArgs(version, sha).join(' ')}`);
+    if (pack.code !== 0 || pack.timedOut) return fail(signal.aborted ? 'stopped' : pack.timedOut ? 'npm run dist:win timed out' : 'npm run dist:win failed');
 
     enter('check');
     let feed: Feed | null = null;

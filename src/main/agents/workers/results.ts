@@ -26,7 +26,7 @@ import { isLocalRepo } from '../../../shared/localRepo';
 import { doneNotice } from '../../../shared/notifyRules';
 import { hasSpend, spendVars } from '../../../shared/spend';
 import { setStatus } from '../../../shared/taskStatus';
-import { openWork, turnOutcome } from '../../../shared/turnOutcome';
+import { openWork, reminderFor, turnOutcome } from '../../../shared/turnOutcome';
 import type { Task, Worker } from '../../../shared/types';
 import { awaitPlan } from './plans';
 import { checkUiOverlap } from './uiOverlap';
@@ -39,7 +39,7 @@ import { followUp } from './queue';
  * is finished only when the turn says so: not while subagents still run, and not while the Worker waits for the
  * Dispatcher.
  */
-export function turnEnded(m: WorkerManager, w: Worker, text: string, isError: boolean, background: boolean) {
+export function turnEnded(m: WorkerManager, w: Worker, text: string, isError: boolean, background: boolean, compactFailed = false) {
   const task = m.currentTask(w);
   const owed = m.replyOwed.delete(w.id);
   const questioned = m.questioned.delete(w.id);
@@ -60,9 +60,10 @@ export function turnEnded(m: WorkerManager, w: Worker, text: string, isError: bo
     const { reported, blocked } = parseResult(text, w.cwd);
     const s = m.sessions.get(w.id);
     const live = !!s && !s.closed;
+    const reminder = live ? reminderFor({ compactFailed, reminded: m.resultReminded.has(task.id), spareUsed: m.compactReminded.has(task.id) }) : null;
     const how = turnOutcome({
       reported, blocked: !!blocked || !!w.request, background, said, questioned,
-      reminded: m.resultReminded.has(task.id) || !live, openWork: openWork(task),
+      reminded: !reminder, openWork: openWork(task),
     });
     // Subagents the turn started are still running, or the turn said nothing (one Claude Code ends for a notice,
     // such as a background shell the last session left behind): the task stays open, and sweepStalled reminds the
@@ -72,13 +73,13 @@ export function turnEnded(m: WorkerManager, w: Worker, text: string, isError: bo
     // It stopped after a question (answered with the tool or in plain text), so the turn may have said nothing
     // about the task: it is told to go on, once. That message asks for the RESULT lines too, so it is the one reminder.
     if (how === 'goOn' && live) {
-      m.resultReminded.add(task.id);
+      (reminder === 'spare' ? m.compactReminded : m.resultReminded).add(task.id);
       s!.send(GO_ON_MSG);
       return m.touch(w);
     }
     if (how === 'remind') {
-      m.resultReminded.add(task.id);
-      log.info(`[${w.id}] ${task.id}: turn ended without RESULT; reminded`);
+      (reminder === 'spare' ? m.compactReminded : m.resultReminded).add(task.id);
+      log.info(`[${w.id}] ${task.id}: turn ended without RESULT; reminded${reminder === 'spare' ? ' (after a failed compaction)' : ''}`);
       s!.send(noResultMsg(task.id));
       return m.touch(w);
     }
@@ -109,6 +110,7 @@ export function finalize(m: WorkerManager, w: Worker, task: Task, text: string, 
   const direct = m.direct.delete(w.id);
   const firstFinish = !task.finishedAt;
   m.resultReminded.delete(task.id);
+  m.compactReminded.delete(task.id);
   m.branchChecked.delete(task.id);
   // Finished anyway: what it asked the Dispatcher for holds nothing up any more.
   w.request = null;
@@ -169,6 +171,7 @@ export function fail(m: WorkerManager, w: Worker, task: Task, text: string) {
   m.ciFixing.delete(task.id);
   m.followups.delete(task.id);
   m.resultReminded.delete(task.id);
+  m.compactReminded.delete(task.id);
   m.branchChecked.delete(task.id);
   if (stopped) {
     // A result, not an error: the user meant it. The Dispatcher hears it without a turn of its own.

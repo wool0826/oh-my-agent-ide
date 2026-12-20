@@ -5,7 +5,8 @@ import type { Key } from '../../shared/i18n';
 import { loadSettings } from '../settings';
 import type { AskRule } from '../../shared/grants';
 import { readShell, shellOf, type ShellCmd } from '../../shared/shellWords';
-import { type AwayAct, type AwayMatch, awayLock } from '../../shared/awayMode';
+import { type AwayAct, type AwayMatch, awayLock, prMergeTargets } from '../../shared/awayMode';
+import { ownMergeTarget } from '../../shared/mergeQueue';
 import { botToolGate, type AllowedTools } from '../../shared/botMcp';
 import { readOnlyGate } from '../../shared/readOnly';
 
@@ -271,6 +272,44 @@ export function readOnlyHook(task: () => { readOnly: boolean; botRead: AllowedTo
       const t = task();
       if (!t.readOnly) return {};
       const gate = readOnlyGate(input.tool_name, input.tool_input as Record<string, unknown>, t.botRead);
+      if (!gate) return {};
+      return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: gate.deny } };
+    }],
+  };
+}
+
+/** A Worker's task the merge queue can take (T-0537): why it may not merge its PR itself, its branch and its PR. */
+export interface SelfMerge {
+  why: string;
+  branch: string;
+  /** The task's PR: recorded, or looked up by its branch (a turn records it only at its end). */
+  prUrl: () => Promise<string | null>;
+}
+
+/**
+ * A merge of its own PR from a Worker whose task the merge queue can take (T-0537, shared/mergeQueue.ts
+ * selfMergeRefusal): refused with the reason, so the merge goes through request_merge and the queue's tests and screen
+ * check, whatever the merge rule's switch, grants or Away say. Another PR, named by a number or URL that is not the
+ * task's, goes by the merge rule as before.
+ */
+export async function selfMergeGate(tool: string, input: any, self: () => SelfMerge | null): Promise<{ deny: string } | null> {
+  if (!alwaysAskMatches(tool, input).some((m) => m.rule === 'ask.merge')) return null;
+  const s = self();
+  if (!s) return null;
+  const targets = prMergeTargets(tool, input);
+  if (targets.some((x) => ownMergeTarget(x, s.branch, null))) return { deny: s.why };
+  // A merge that names no PR the gate can place (GraphQL node ids, a branch merge): refused too.
+  if (!targets.length) return { deny: s.why };
+  const url = await s.prUrl();
+  return targets.some((x) => ownMergeTarget(x, s.branch, url)) ? { deny: s.why } : null;
+}
+
+/** selfMergeGate before the permission mode is applied, so no mode lets the merge through. */
+export function selfMergeHook(self: () => SelfMerge | null): HookCallbackMatcher {
+  return {
+    hooks: [async (input) => {
+      if (input.hook_event_name !== 'PreToolUse') return {};
+      const gate = await selfMergeGate(input.tool_name, input.tool_input, self);
       if (!gate) return {};
       return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: gate.deny } };
     }],
