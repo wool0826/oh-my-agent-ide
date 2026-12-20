@@ -37,6 +37,7 @@ import { notifyText } from '../shared/askWhy';
 import { HIDDEN_ARG, closeAction, trayCounts } from '../shared/tray';
 import { hasTray, showWindow, updateTray } from './tray';
 import { startUpdateCheck, holdInstallOnQuit, installIfArmed, stopUpdateBuild, followSourceMove } from './update';
+import { scheduleSpendFix } from './spendFix';
 import { quitRequested } from '../shared/update';
 import { awakeHolder, shouldStayAwake } from '../shared/awake';
 import { autoSleep } from './sleep';
@@ -296,6 +297,8 @@ async function boot() {
   // The default source follows the app's own repository being registered (T-0519).
   store.on('changed', followSourceMove);
   followSourceMove();
+  // Spend counted before T-0495 is recounted from the transcripts once (T-0532).
+  scheduleSpendFix();
   syncAwake();
   // "Sleep when done": armed by the user only, never saved; it lets go of the keep-awake blocker before sleeping.
   autoSleep.init({

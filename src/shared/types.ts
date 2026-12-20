@@ -146,6 +146,9 @@ export interface TextEdit { was: string | null; at: string }
 /** A task's change for the Today view: a short area tag, a noun phrase, and the result it was written from. */
 export interface TaskChange { area: string; what: string; sig: string }
 
+/** How T-0532 recounted an old task's spend: `fixed` (replaced, `was` the old count), `kept` (it was right), `none` (nothing to recount from). */
+export interface SpendFix { how: 'fixed' | 'kept' | 'none'; at: string; was?: Spend }
+
 export interface Task {
   id: string;
   title: string;
@@ -229,6 +232,8 @@ export interface Task {
   spend?: Spend;
   /** 2: `spend` was counted by the fixed meter (T-0495). Unset: the old count, which can hold a whole session's. */
   spendV?: number;
+  /** The one recount of an old spend from transcripts (T-0532, shared/spendFix.ts); `was` keeps the count it replaced. */
+  spendFix?: SpendFix;
   /** Its own budget in USD (API-equivalent), over the settings' default; unset: the default. */
   budgetUsd?: number;
   /** Its spend passed its budget (T-0495): marked on its card, told once. */

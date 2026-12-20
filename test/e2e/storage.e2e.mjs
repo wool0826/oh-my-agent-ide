@@ -136,6 +136,45 @@ flow('a file beside state.json that lost records gets them back from a backup, a
 });
 
 // 5A: what the next start opens is what this one was left as: the window, the screen and the drafts not sent.
+// T-0532: spend the old meter counted (no spendV) is recounted once from the Worker's transcripts. T-0001 held a
+// session's totals, T-0002 was right, T-0003 is the fixed meter's and is never touched.
+const sp = (costUsd, input, output, cacheRead, cacheWrite) => ({ costUsd, input, output, cacheRead, cacheWrite });
+const spent = (n, day, spend, more = {}) => ({ ...task(n), workerId: 'W-01', createdAt: `2026-12-${day}T09:00:00.000Z`, updatedAt: `2026-12-${day}T11:00:00.000Z`, finishedAt: `2026-12-${day}T11:00:00.000Z`, spend, ...more });
+const OLD_SPEND = [spent(1, 10, sp(200, 10, 1000, 4e8, 50_000)), spent(2, 11, sp(3.15, 2, 2000, 5e6, 1e5)), spent(3, 12, sp(5, 1, 100, 1e6, 1e4), { spendV: 2 })];
+const workerLine = (ts, text, from = 'dispatcher') => JSON.stringify({ ts, from, text });
+const used = (id, ts, u) => JSON.stringify({ type: 'assistant', timestamp: ts, message: { id, usage: u } });
+const U1 = { input_tokens: 1, output_tokens: 1000, cache_read_input_tokens: 5e6, cache_creation_input_tokens: 1e5 };
+const U2 = { input_tokens: 2, output_tokens: 2000, cache_read_input_tokens: 5e6, cache_creation_input_tokens: 1e5 };
+
+flow('old spend is recounted from the transcripts once: a session\'s totals are replaced, the rest kept, and the files are copied first (T-0532)', {
+  files: {
+    'data/state.json': JSON.stringify({ version: 2, counters: { worker: 1, task: 3 }, tasks: [], chat: [], sealed: { chat: 0, tasks: 3 } }),
+    'data/tasks-done.jsonl': OLD_SPEND.map(row).join(''),
+    'data/workers/W-01.jsonl': [workerLine('2026-12-10T10:00:00Z', '[Task T-0001] A'), workerLine('2026-12-11T10:00:00Z', '[Task T-0002] B'), workerLine('2026-12-12T10:00:00Z', '[Task T-0003] C')].join('\n'),
+  },
+}, async (app) => {
+  const projects = path.join(app.dir, 'claude', 'projects');
+  const folder = path.join(projects, `${path.resolve(app.home).replace(/[^a-zA-Z0-9]/g, '-')}-worktrees-demo-W-01`);
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, 's1.jsonl'), [used('m1', '2026-12-10T10:05:00Z', U1), used('m1', '2026-12-10T10:05:01Z', U1), used('m2', '2026-12-10T10:30:00Z', U1), used('m3', '2026-12-11T10:05:00Z', U2), used('m4', '2026-12-12T10:05:00Z', U2)].join('\n'));
+  await app.evaluate(`await window.ide.call('e2e:spendFix', ${JSON.stringify(projects)}); return 1;`);
+  const byId = Object.fromEntries((await app.state()).tasks.map((t) => [t.id, t]));
+  assert.deepEqual([byId['T-0001'].spendFix?.how, byId['T-0002'].spendFix?.how, byId['T-0003'].spendFix], ['fixed', 'kept', undefined]);
+  assert.equal(byId['T-0001'].spend.cacheRead, 1e7);
+  assert.ok(byId['T-0001'].spend.costUsd > 6 && byId['T-0001'].spend.costUsd < 6.6, String(byId['T-0001'].spend.costUsd));
+  assert.equal(byId['T-0001'].spendFix.was.costUsd, 200);
+  assert.deepEqual([byId['T-0002'].spend.costUsd, byId['T-0003'].spend.costUsd], [3.15, 5]);
+  // The files as they were are kept beside the state, and the new counts reach tasks-done.jsonl.
+  const copies = named(app, 'spend-before-T-0532-');
+  assert.equal(copies.length, 1);
+  const kept = fs.readFileSync(path.join(app.home, 'data', copies[0], 'tasks-done.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(kept.find((t) => t.id === 'T-0001').spend.costUsd, 200);
+  await waitFor(() => lines(app, 'tasks-done.jsonl').filter((t) => t.id === 'T-0001').at(-1)?.spendFix?.how === 'fixed', 'The recount never reached tasks-done.jsonl');
+  // Once: a second run finds nothing to look at, and copies nothing.
+  await app.evaluate(`await window.ide.call('e2e:spendFix', ${JSON.stringify(projects)}); return 1;`);
+  assert.equal(named(app, 'spend-before-T-0532-').length, 1);
+});
+
 flow('the next start opens the window where it was, maximized, on the last screen, with the drafts not sent', {}, async (app) => {
   await app.say('@fake task - Keep a draft\n@@fake result Kept.');
   const s = await app.until("const s = await window.ide.call('state'); return s.tasks.some((x) => x.title === 'Keep a draft' && x.status === 'done') && s;", 'the task done');
