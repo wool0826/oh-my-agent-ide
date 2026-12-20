@@ -73,7 +73,7 @@ export function turnEnded(m: WorkerManager, w: Worker, text: string, isError: bo
     // It stopped after a question (answered with the tool or in plain text), so the turn may have said nothing
     // about the task: it is told to go on, once. That message asks for the RESULT lines too, so it is the one reminder.
     if (how === 'goOn' && live) {
-      m.resultReminded.add(task.id);
+      (reminder === 'spare' ? m.compactReminded : m.resultReminded).add(task.id);
       s!.send(GO_ON_MSG);
       return m.touch(w);
     }

@@ -665,6 +665,23 @@ test('T-0541: a turn that ends after a compaction failed says so, also when the 
   s.close();
 });
 
+test("T-0541: an idle Worker's failed compaction does not mark the next task's turn", () => {
+  const ends: { internal: boolean; compactFailed?: boolean }[] = [];
+  const s = new AgentSession({ label: 'S', model: 'claude-opus-5-5', cwd: tmp, systemAppend: '', accountId: 'a1', resume: 'sid' }, {
+    onTurnEnd: (r) => ends.push({ internal: r.internal, compactFailed: r.compactFailed }),
+  });
+  assert.equal(s.compactFirst(WORKER_TASK_COMPACT, WORKER_TASK_COMPACT + 30_000, 'while idle'), true);
+  feed(s, status({ status: 'compacting' }));
+  feed(s, status({ compact_result: 'failed', compact_error: 'API Error: Request was aborted.' }));
+  feed(s, result({ result: 'API Error: Request was aborted.' }));
+  assert.equal(ends.at(-1)?.internal, true);
+  s.send('[Task T-3] Later');
+  feed(s, assistant(WORKER_TASK_COMPACT + 31_000, 'Working.'));
+  feed(s, result({ result: 'Working.' }));
+  assert.deepEqual(ends.at(-1), { internal: false, compactFailed: false });
+  s.close();
+});
+
 /** A session that also keeps every turn end it reports. */
 function openWithTurns() {
   const events: CompactEvent[] = [];

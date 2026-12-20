@@ -121,6 +121,7 @@ export function startVisual(repo: Repo, a: { url: string; head: string; base: st
         if ((await git(['reset', '-q', '--hard', `origin/${a.base}`], dir)).code === 0) {
           if (hasScript(dir)) {
             const b = await runLine(`npm run ${VISUAL_SCRIPT}`, dir, VISUAL_MAX_MS);
+            if (b.timedOut) return { state: 'error', screens: [], outside: [], detail: 'did not finish' };
             v = visualVerdict(r.code, actual, intentScreens(a.files), b.code === 0 ? [] : shots());
           }
         }

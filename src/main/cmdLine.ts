@@ -37,8 +37,10 @@ export function runLine(line: string, cwd: string, ms: number, o: LineOpts = {})
       if (win) spawn('taskkill', ['/pid', String(p.pid), '/T', '/F'], { windowsHide: true }).on('error', () => {});
       else try { process.kill(-p.pid!, 'SIGKILL'); } catch { /* already gone */ }
     };
+    // A run that exited in time but whose output stays open (an orphaned child) did not time out.
     let timedOut = false;
-    const timer = setTimeout(() => { timedOut = true; stop(); }, ms);
+    let exited = false;
+    const timer = setTimeout(() => { if (!exited) timedOut = true; stop(); }, ms);
     const abort = () => { stop(); giveUp(null, 10_000); };
     if (o.signal?.aborted) queueMicrotask(abort);
     else o.signal?.addEventListener('abort', abort, { once: true });
@@ -55,8 +57,8 @@ export function runLine(line: string, cwd: string, ms: number, o: LineOpts = {})
     const giveUp = (code: number | null, after: number) => { clearTimeout(grace); grace = setTimeout(() => end(code), after); };
     timer.unref?.();
     p.on('error', (e) => { out = e.message; end(null); });
-    p.on('exit', (code) => giveUp(code, 10_000));
+    p.on('exit', (code) => { exited = true; giveUp(code, 10_000); });
     p.on('close', (code) => end(code));
-    setTimeout(() => { timedOut = true; giveUp(null, 10_000); }, ms).unref?.();
+    setTimeout(() => { if (exited) return; timedOut = true; giveUp(null, 10_000); }, ms).unref?.();
   });
 }

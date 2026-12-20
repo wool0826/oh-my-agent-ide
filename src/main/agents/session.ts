@@ -477,7 +477,9 @@ export class AgentSession {
   private failCompact(error: string) {
     this.compacting = null;
     this.compactFailure = error;
-    this.compactFailedSince = true;
+    // Only where a judged turn may follow it: before a task (the held message goes next), or Claude Code's own in the
+    // middle of a turn. Not the app's /compact after a task, nor an idle Worker's: the next turn is a new task's own.
+    if ((this.heldForCompact !== null && !this.idleOnly) || this.pendingInternal === 0) this.compactFailedSince = true;
     const limited = LIMIT_RE.test(error);
     if (limited) this.markLimit(error);
     log.warn(`[${this.cfg.label}] compaction failed`, error.slice(0, 300));
@@ -585,6 +587,8 @@ export class AgentSession {
           const from = meta?.pre_tokens || this.compacting?.from || this.contextTokens;
           if (meta?.trigger === 'manual') this.compactSignal(true);
           this.compacting = null;
+          // It worked after all (again, on another account after a limit).
+          this.compactFailedSince = false;
           this.floorPending = true;
           // Only the app's: Claude Code's own compaction comes in the middle of a turn that goes on growing.
           this.justCompacted = meta?.trigger === 'manual';
@@ -709,6 +713,8 @@ export class AgentSession {
         // A turn the user stopped ended for that reason, whatever it said; one a limit cut off says so in its error
         // (with is_error, a success result's text is the error), never in what the assistant wrote.
         const userStop = this.interrupted;
+        // A /compact the user stopped did not fail: what follows is judged as usual.
+        if (userStop && internal) this.compactFailedSince = false;
         const stopped = userStop || ABORTED.has((m as any).terminal_reason);
         const limitHit = this.limitHit;
         const relocating = this.relocating;
