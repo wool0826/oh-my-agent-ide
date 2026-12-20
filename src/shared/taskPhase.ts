@@ -15,18 +15,21 @@ export type TaskPhase = 'run' | 'ask' | 'asked' | 'paused' | 'queued' | 'review'
 export type PhaseTask = Pick<Task, 'status'> & Partial<Pick<Task, 'stopped' | 'waitingOn' | 'prUrl' | 'prState' | 'mergeCommit'>>;
 
 /**
- * `asking`: a decision of the task (or its Worker) is pending. It wins over running, as the decision is what holds the
- * task up; a failure still reads as a failure. Without the decisions at hand, a `waiting` task not waiting on the
- * Dispatcher waits for the user.
+ * `asking`: a decision of the task (or its Worker) is pending. It wins over every state but an end by an error or the
+ * user, as the decision is what holds the task up (a CI question on an open PR too). Without the decisions at hand, a
+ * `waiting` task not waiting on the Dispatcher waits for the user.
  */
 export function taskPhase(x: PhaseTask, asking = false): TaskPhase {
   switch (x.status) {
     case 'failed': return x.stopped ? 'stopped' : 'failed';
     case 'cancelled': return 'stopped';
+  }
+  if (asking) return 'ask';
+  switch (x.status) {
     case 'queued': case 'blocked': return 'queued';
     case 'paused': return 'paused';
-    case 'waiting': return x.waitingOn === 'dispatcher' && !asking ? 'asked' : 'ask';
-    case 'running': return asking ? 'ask' : 'run';
+    case 'waiting': return x.waitingOn === 'dispatcher' ? 'asked' : 'ask';
+    case 'running': return 'run';
     case 'pr_open': return x.prState === 'MERGED' || x.mergeCommit ? 'merged' : x.prState === 'CLOSED' ? 'done' : 'review';
     case 'done': return x.prState === 'MERGED' || x.mergeCommit ? 'merged' : 'done';
   }

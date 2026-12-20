@@ -462,11 +462,11 @@ export function rowState(x: Task): RowState {
 }
 
 /** The counts a tile shows. */
-export const COUNTED = ['merged', 'running', 'ask', 'queued', 'doc'] as const;
+export const COUNTED = ['merged', 'running', 'ask', 'paused', 'queued', 'doc'] as const;
 export type Counts = Record<(typeof COUNTED)[number], number>;
 
 export function countRows(list: readonly Task[]): Counts {
-  const c: Counts = { merged: 0, running: 0, ask: 0, queued: 0, doc: 0 };
+  const c: Counts = { merged: 0, running: 0, ask: 0, paused: 0, queued: 0, doc: 0 };
   for (const x of list) {
     const s = rowState(x);
     if (s in c) c[s as keyof Counts]++;

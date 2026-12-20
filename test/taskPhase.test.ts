@@ -17,10 +17,14 @@ const task = (over: Partial<Task> = {}): Task => ({
 const PR = 'https://github.com/o/r/pull/1';
 
 // The state table: each kind of task, the phase every screen shows it in, and what the Today row, the hand-out row and
-// the task icon make of it. A change to one of them that the others do not follow fails here.
-const TABLE: [string, PhaseTask, boolean, TaskPhase, ReturnType<typeof rowState>, ReturnType<typeof handoutState>, ReturnType<typeof taskGlyph>][] = [
+// the task icon make of it. A change to one of them that the others do not follow fails here. Today and the icon read
+// the task alone, with no decisions at hand: null in their columns for the rows with a decision pending.
+type Row = [string, PhaseTask, boolean, TaskPhase, ReturnType<typeof rowState> | null, ReturnType<typeof handoutState>, ReturnType<typeof taskGlyph> | null];
+const TABLE: Row[] = [
   ['at work', { status: 'running' }, false, 'run', 'running', 'run', 'run'],
-  ['running, a decision pending', { status: 'running' }, true, 'ask', 'ask', 'ask', 'ask'],
+  ['running, a decision pending', { status: 'running' }, true, 'ask', null, 'ask', null],
+  ['PR open, a CI question pending', { status: 'pr_open', prUrl: 'https://github.com/o/r/pull/1', prState: 'OPEN' }, true, 'ask', null, 'ask', null],
+  ['queued, a decision pending', { status: 'queued' }, true, 'ask', null, 'ask', null],
   ['waiting for the user', { status: 'waiting' }, false, 'ask', 'ask', 'ask', 'ask'],
   ['waiting for the Dispatcher', { status: 'waiting', waitingOn: 'dispatcher' }, false, 'asked', 'running', 'run', 'wait'],
   ['paused', { status: 'paused' }, false, 'paused', 'paused', 'run', 'idle'],
@@ -32,7 +36,7 @@ const TABLE: [string, PhaseTask, boolean, TaskPhase, ReturnType<typeof rowState>
   ['PR closed', { status: 'done', prUrl: PR, prState: 'CLOSED' }, false, 'done', 'done', 'done', 'done'],
   ['done without a PR', { status: 'done' }, false, 'done', 'done', 'done', 'done'],
   ['failed', { status: 'failed' }, false, 'failed', 'failed', 'failed', 'err'],
-  ['failed, a decision pending', { status: 'failed' }, true, 'failed', 'failed', 'failed', 'err'],
+  ['failed, a decision pending', { status: 'failed' }, true, 'failed', null, 'failed', null],
   ['stopped by the user', { status: 'failed', stopped: true }, false, 'stopped', 'failed', 'stopped', 'idle'],
   ['cancelled', { status: 'cancelled' }, false, 'stopped', 'done', 'stopped', 'idle'],
 ];
@@ -40,10 +44,11 @@ const TABLE: [string, PhaseTask, boolean, TaskPhase, ReturnType<typeof rowState>
 test('taskPhase: every screen reads a task in the same state (the state table)', () => {
   for (const [name, x, asking, phase, row, hand, glyph] of TABLE) {
     assert.equal(taskPhase(x, asking), phase, `${name}: phase`);
-    if (!asking) assert.equal(rowState(task(x)), row, `${name}: Today row`);
     assert.equal(handoutState(x, asking), hand, `${name}: hand-out row`);
-    if (!asking) assert.equal(taskGlyph(x), glyph, `${name}: icon`);
-    if (!asking) assert.equal(phaseGlyph(phase), glyph, `${name}: phase icon`);
+    if (asking) continue;
+    assert.equal(rowState(task(x)), row, `${name}: Today row`);
+    assert.equal(taskGlyph(x), glyph, `${name}: icon`);
+    assert.equal(phaseGlyph(phase), glyph, `${name}: phase icon`);
   }
 });
 
