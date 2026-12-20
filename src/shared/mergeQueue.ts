@@ -78,9 +78,13 @@ export function queuedPrs(queue: readonly MergeQueueEntry[]): Set<string> {
   return new Set(queue.filter((e) => active(e) && e.prUrl).map((e) => key(e.prUrl)));
 }
 
-/** A PR's place in the queue, from 1, counting only the entries still in it; null when it is not in line (T-0546). */
-export function queuePlace(queue: readonly MergeQueueEntry[], prUrl: string): number | null {
-  const i = queue.filter(active).findIndex((e) => !!e.prUrl && key(e.prUrl) === key(prUrl));
+/**
+ * A PR's place in the queue, from 1; null when it is not in line (T-0546). Only the entries still in it count, and
+ * not one held by its Worker's turn ahead of it, which the queue passes over (headEntry).
+ */
+export function queuePlace(queue: readonly MergeQueueEntry[], prUrl: string, tasks: readonly Pick<Task, 'id' | 'status'>[] = []): number | null {
+  const mine = (e: MergeQueueEntry) => !!e.prUrl && key(e.prUrl) === key(prUrl);
+  const i = queue.filter((e) => active(e) && (mine(e) || !heldInTurn(e, tasks))).findIndex(mine);
   return i < 0 ? null : i + 1;
 }
 

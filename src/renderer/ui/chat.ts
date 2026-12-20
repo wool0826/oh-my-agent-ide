@@ -112,7 +112,7 @@ export function prBadges(x: Task) {
     if (ui.mergeAsk === x.id) ui.mergeAsk = null;
     b.push(`<button type="button" class="btn btn-sm btn-ghost prmerge going" aria-disabled="true" data-tip="${esc(t('pr.waitQueued'))}">${spinner()}${t(`mq.${going}` as Key)}</button>`);
     // In line behind others: its place, beside the button (T-0546).
-    const n = going === 'waiting' && x.prUrl ? queuePlace(S?.mergeQueue ?? [], x.prUrl) : null;
+    const n = going === 'waiting' && x.prUrl ? queuePlace(S?.mergeQueue ?? [], x.prUrl, S?.tasks ?? []) : null;
     if (n) b.push(`<i class="mwait">${t('pr.queuePlace', { n })}</i>`);
   } else if (wait) {
     // A "Merge it?" asked before the PR went back to waiting is not carried over to when it opens again.

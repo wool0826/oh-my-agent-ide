@@ -11,7 +11,8 @@
    - Kept beside the CI and review badges, though "Waiting: CI" can repeat "CI running". The pill belongs to the
      Merge button and also says what the badges do not, such as a Worker still at work.
    - In the queue, when the button says "In line", the pill gives the PR's place (`queuePlace`). It counts only the
-     entries still in line.
+     entries still in line. An entry ahead of it is not counted while its Worker's turn holds it, because the queue
+     passes over that entry (`headEntry`).
 3. **Only the chat card gets the run-again button, and only that button.**
    - The inbox row already has run again and its menu on hover. The chat card gets the single icon button
      (`rerunBtn`), after Changes and before Reply.

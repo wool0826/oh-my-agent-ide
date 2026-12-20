@@ -492,3 +492,10 @@ test("mergeQueue: a PR's place in line counts only the entries still in it", () 
   assert.equal(queuePlace(q, pr(2)), null);
   assert.equal(queuePlace(q, pr(9)), null);
 });
+
+test('mergeQueue: an entry held by its Worker\'s turn ahead does not count toward a place in line', () => {
+  const q = [entry({ requested: true }), entry({ taskId: 'T-2', prUrl: pr(2) })];
+  assert.equal(queuePlace(q, pr(2), [{ id: 'T-1', status: 'running' }]), 1);
+  assert.equal(queuePlace(q, pr(2), [{ id: 'T-1', status: 'pr_open' }]), 2);
+  assert.equal(queuePlace(q, pr(1), [{ id: 'T-1', status: 'running' }]), 1);
+});

@@ -13,7 +13,7 @@ export const en = {
   // A result row's run actions (4B)
   'res.rerun': 'Run again now',
   'res.menu': 'More',
-  'res.diff': 'Changes: {n} files',
+  'res.diff': 'Changed files: {n}',
   'res.rerunEdit': 'Edit and run again',
   'res.duplicate': 'Duplicate · new Worker',
   'res.copyRequest': 'Copy request',

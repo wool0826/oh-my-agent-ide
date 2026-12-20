@@ -22,6 +22,7 @@ flow('a code task opens a PR, which is merged from the app', { repos: ['demo'] }
   await app.ghPr(url, { reviewDecision: 'APPROVED' });
   await app.evaluate("await window.ide.call('pr:check'); return 1;");
   await app.until("!!document.querySelector('#chat-ins .prmerge:not(.wait)')", 'the Merge button');
+  assert.equal(await app.evaluate("!!document.querySelector('#chat-ins .mwait')"), false, 'no reason once it can merge');
   await app.click('#chat-ins .prmerge');
   await app.until("!!document.querySelector('#chat-ins .prmerge.sure')", 'the question before merging');
   await app.click('#chat-ins .prmerge.sure');
@@ -199,7 +200,7 @@ flow('the result card opens its changes in one click and runs its task again (T-
   const x = task(await app.state(), 'Add a line');
   // Its Worker's, with how many files the branch changed; then run again, before reply and bookmark.
   const n = x.changedFiles.length;
-  assert.deepEqual(await app.evaluate(`const b = document.querySelector('${card} .rdiff'); return [b.dataset.id, b.getAttribute('aria-label'), b.dataset.tip, b.innerText.trim()];`), [x.workerId, `Changes: ${n} files`, `Changes: ${n} files`, String(n)]);
+  assert.deepEqual(await app.evaluate(`const b = document.querySelector('${card} .rdiff'); return [b.dataset.id, b.getAttribute('aria-label'), b.dataset.tip, b.innerText.trim()];`), [x.workerId, `Changed files: ${n}`, `Changed files: ${n}`, String(n)]);
   assert.deepEqual(await app.evaluate(`[...document.querySelectorAll('${card} .rsec-foot button')].map((b) => b.dataset.action).slice(0, 3)`), ['open-worker', 'cmp-changes', 'res-rerun']);
   // One click: the Worker's Changes tab.
   await app.click(`${card} .rdiff`);
