@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const m = /^(\d+)\/(\d+)$/.exec(process.argv[2] ?? '');
@@ -30,7 +30,9 @@ if (process.argv.includes('--list')) {
   process.exit(0);
 }
 const mine = shards[index - 1];
-console.log(`Shard ${index}/${total}: ${mine.flows} flows in ${mine.files.join(', ')}`);
+console.log(`Shard ${index}/${total}: ${mine.flows} flows in ${mine.files.length} files`);
 if (!mine.files.length) process.exit(0);
-const run = spawnSync(process.execPath, ['--test', '--test-concurrency=1', ...mine.files.map((f) => path.join(here, f))], { stdio: 'inherit' });
+// Failures and a summary only (test/reporter.mjs, T-0531); a failed flow also keeps its logs under test-results/e2e/.
+const reporter = pathToFileURL(path.join(here, '..', 'reporter.mjs')).href;
+const run = spawnSync(process.execPath, ['--test', '--test-concurrency=1', `--test-reporter=${reporter}`, ...mine.files.map((f) => path.join(here, f))], { stdio: 'inherit' });
 process.exit(run.status ?? 1);

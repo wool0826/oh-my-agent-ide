@@ -20,8 +20,6 @@ export const noResultMsg = (taskId: string) => `[Dispatcher] Your turn ended wit
 /** The one reminder a Worker gets when its task sits open with nothing running it (sweepStalled). */
 export const stallMsg = (taskId: string, min: number, shells = false) => `[Dispatcher] Your task ${taskId} is still open, but your session has been idle for ${min} min with ${shells ? 'only background commands running. If one is a server or hung, stop it and go on; if a run is still useful, say so with tell_dispatcher' : 'nothing running'}. Go on with it where you left off. If you are waiting for something, say what with tell_dispatcher; when the task is done, report it with the RESULT lines.`;
 
-/** Built-in tools a Worker never needs. Left out, their definitions are not re-read on every step. */
-export const UNUSED_TOOLS = ['Workflow', 'ScheduleWakeup', 'ReportFindings', 'ListAgents'];
 /**
  * Environment for a Worker's Claude Code process (its subagents inherit it).
  * - A 1-hour prompt cache for the main conversation, on every kind of account (T-0392, reverses decision 90's 5-minute
@@ -56,6 +54,11 @@ export const clip = (text: string, max: number) => {
  * descParts, decision 318). Claude Code's shell tools only: Codex gives its own reason with an approval request.
  */
 export const SHELL_DESC_RULE = '- In every shell tool call, write `description` in two parts, "<why you need this now> -> <what it changes when it runs>". Example: "e2e needs the Chromium build that is not installed -> downloads about 300 MB to the Playwright cache; no file in the repository changes". When the call needs approval, the user reads it on the approval card.';
+/**
+ * How a long check is waited for (T-0531): each look at a running suite's output, or a sleep between looks, is one
+ * more step that reads the whole context again. Claude Code's shell tools only.
+ */
+export const WAIT_ONCE_RULE = '- Start a long run (a full test suite, e2e, a build) in the background and wait for the notice that it ended: do not read its output, poll or sleep before then. After a failure, rerun only what failed.';
 export const QUESTION_TAG = '[Dispatcher question]';
 
 export const question = (text: string) =>

@@ -20,6 +20,7 @@ import { ghCommentUse, toolResultText, type GhCommentUse } from '../../shared/pr
 import { needsRestart } from '../../shared/botMcp';
 import { scrubSecrets } from '../../shared/botWatch';
 import { spawnTracked } from './spawnTracked';
+import { artifactSwitch } from '../../shared/workerTools';
 
 /** Compaction as the owner sees it: Claude Code's own (mid-turn) and the app's /compact alike. */
 export type CompactEvent =
@@ -67,6 +68,12 @@ export interface SessionConfig {
    * failed; false keeps them out. Unset leaves Claude Code's defaults.
    */
   connectors?: boolean;
+  /**
+   * With the connectors on, whether the current task wants the Artifact tools (T-0531, shared/workerTools.ts); null:
+   * no task to say, keep what the process has. Unset: always on. Read when a process starts and when a message goes
+   * out: a change ends the process between turns (artifactSwitch), and the next message resumes it with the other set.
+   */
+  artifacts?: () => boolean | null;
   /** The account the session's current task is pinned to (T-0334), read when it takes work or hits a limit: it never moves off it. */
   pin?: () => string | null;
   /**
@@ -137,9 +144,9 @@ const assistantText = (content: unknown) => (content as any[]).map((b) => (b?.ty
 
 /** The session's flag settings plus the app's context window, so Claude Code compacts by itself before reaching it. */
 /** A settings file path (a string) is passed as is: neither the context window nor the connector switch is added. */
-export function sessionSettings(settings: Options['settings'], connectors?: boolean, window = CONTEXT_WINDOW): Options['settings'] {
+export function sessionSettings(settings: Options['settings'], connectors?: boolean, window = CONTEXT_WINDOW, artifact?: boolean): Options['settings'] {
   if (typeof settings === 'string') return settings;
-  return { ...(connectors === undefined ? {} : connectorSettings(connectors)), ...settings, autoCompactWindow: window };
+  return { ...(connectors === undefined ? {} : connectorSettings(connectors, artifact ?? connectors)), ...settings, autoCompactWindow: window };
 }
 
 /**
@@ -200,6 +207,9 @@ export class AgentSession {
   /** The key of the bot servers the running process started with ('' for none), and the values its logs hide. */
   private serversKey = '';
   private hidden: string[] = [];
+  /** Whether the last process started with the Artifact tools (null before the first), and whether the conversation was compacted since its last message. */
+  private artifactOn: boolean | null = null;
+  private justCompacted = false;
 
   constructor(cfg: SessionConfig, ev: SessionEvents) {
     this.cfg = cfg;
@@ -274,11 +284,36 @@ export class AgentSession {
     if (!this.cfg.servers) return;
     const wanted = this.cfg.servers()?.key ?? '';
     if (!needsRestart({ live: !!this.q, busy: this.busy, running: this.serversKey, wanted })) return;
-    log.info(`[${this.cfg.label}] bot MCP servers changed; restarting between turns`);
+    this.endProcess('bot MCP servers changed');
+  }
+
+  /** Between turns: the process ends, and the next message resumes the same conversation in a new one. */
+  private endProcess(why: string) {
+    log.info(`[${this.cfg.label}] ${why}; restarting between turns`);
     this.input?.close();
     try { this.q?.close(); } catch { /* ignore */ }
     this.q = null;
     this.input = null;
+  }
+
+  /** Whether a new process gets the Artifact tools: with the connectors on (not on Ollama), as the task wants. */
+  private artifactWanted(): boolean {
+    const on = !!this.cfg.connectors && !this.onOllama;
+    if (!on || !this.cfg.artifacts) return on;
+    return this.cfg.artifacts() ?? this.artifactOn ?? true;
+  }
+
+  /** The Artifact setting of a process that starts now (start). */
+  private pickArtifacts(keepTools: boolean) {
+    const kept = keepTools && this.artifactOn !== null && !!this.cfg.connectors && !this.onOllama;
+    this.artifactOn = kept ? this.artifactOn : this.artifactWanted();
+  }
+
+  /** A live process between turns whose Artifact tools are no longer what the task wants, at a point it may change (T-0531). */
+  private artifactDue(between = !this.busy): boolean {
+    // Background work belongs to the process: a run the Worker waits for is not ended for it.
+    if (!this.q || !between || this.artifactOn === null || !this.cfg.artifacts || this.background + this.shells > 0) return false;
+    return artifactSwitch({ running: this.artifactOn, wanted: this.artifactWanted(), compacted: this.justCompacted });
   }
 
   /**
@@ -294,7 +329,12 @@ export class AgentSession {
     void this.q.interrupt().catch(() => { this.relocating = false; });
   }
 
-  start() {
+  /**
+   * `keepTools`: a process started only to compact keeps the Artifact setting of the last one, so the compaction reads
+   * the large context from the cache; the task's own setting follows right after it (artifactDue).
+   */
+  start(keepTools = false) {
+    this.pickArtifacts(keepTools);
     this.input = new PushQueue<SDKUserMessage>();
     // Background work belongs to the process; a new one starts with none.
     this.background = 0;
@@ -321,7 +361,7 @@ export class AgentSession {
       model: this.cfg.model,
       cwd: this.cfg.cwd,
       // claude.ai connectors and artifacts need a claude.ai sign-in: none on an Ollama server.
-      env: artifactEnv({ ...accounts.env(this.cfg.accountId, this.cfg.model), ...this.cfg.env }, this.cfg.connectors && !this.onOllama),
+      env: artifactEnv({ ...accounts.env(this.cfg.accountId, this.cfg.model), ...this.cfg.env }, this.artifactOn ?? (this.cfg.connectors && !this.onOllama)),
       systemPrompt: { type: 'preset', preset: 'claude_code', append: this.cfg.systemAppend },
       // Auto mode's safety check is Anthropic's: on an Ollama server auto mode is off and `auto` runs as `acceptEdits`.
       permissionMode: sessionMode(this.cfg.permissionMode ?? 'auto', this.onOllama),
@@ -338,7 +378,7 @@ export class AgentSession {
       additionalDirectories: this.cfg.additionalDirectories,
       hooks: this.cfg.hooks,
       tools: this.cfg.tools,
-      settings: withoutAutoMode(sessionSettings(this.cfg.settings, this.cfg.connectors, this.onOllama ? compactWindow(this.cfg.contextWindow ?? CONTEXT_WINDOW, ctxOf(accounts.get(this.cfg.accountId)?.ollama, this.cfg.model)) : this.cfg.contextWindow), this.onOllama),
+      settings: withoutAutoMode(sessionSettings(this.cfg.settings, this.cfg.connectors, this.onOllama ? compactWindow(this.cfg.contextWindow ?? CONTEXT_WINDOW, ctxOf(accounts.get(this.cfg.accountId)?.ollama, this.cfg.model)) : this.cfg.contextWindow, this.cfg.artifacts ? this.artifactOn ?? undefined : undefined), this.onOllama),
       agents: this.cfg.agents,
       resume: this.sessionId ?? undefined,
       pathToClaudeCodeExecutable: claudeExecutable(),
@@ -351,6 +391,8 @@ export class AgentSession {
     if (this.closed) throw new Error(t('err.sessionClosed'));
     // Held until the compaction compactFirst asked for has ended (a limit there resumes on another account).
     if (this.heldForCompact) { this.heldForCompact.push(text); return; }
+    if (this.artifactDue()) this.endProcess(`Artifact tools ${this.artifactOn ? 'off' : 'on'} for the task`);
+    if (!this.busy) this.justCompacted = false;
     if (!this.q) this.start();
     // A Stop that came after its turn had ended stops nothing later.
     if (!this.busy) this.interrupted = false;
@@ -369,7 +411,7 @@ export class AgentSession {
   /** Summarize the conversation so far (/compact). The turn is hidden from the chat. */
   compact() {
     if (this.closed) return;
-    if (!this.q) this.start();
+    if (!this.q) this.start(true);
     this.requestCompact();
   }
 
@@ -382,7 +424,7 @@ export class AgentSession {
   compactFirst(at: number, known = 0, why = 'before the next task') {
     if (!this.contextTokens) this.contextTokens = known;
     if (this.closed || this.busy || this.heldForCompact || !this.sessionId || !shouldCompact(this.contextTokens, this.compactFloor, at)) return false;
-    if (!this.q) this.start();
+    if (!this.q) this.start(true);
     log.info(`[${this.cfg.label}] context ${this.contextTokens} >= ${at}, compacting ${why}`);
     this.heldForCompact = [];
     this.idleOnly = why === 'while idle';
@@ -538,6 +580,8 @@ export class AgentSession {
           if (meta?.trigger === 'manual') this.compactSignal(true);
           this.compacting = null;
           this.floorPending = true;
+          // Only the app's: Claude Code's own compaction comes in the middle of a turn that goes on growing.
+          this.justCompacted = meta?.trigger === 'manual';
           this.contextTokens = meta?.post_tokens ?? Math.round(this.contextTokens / 4);
           this.ev.onContext?.(this.contextTokens);
           this.ev.onCompact?.({ phase: 'done', from, to: this.contextTokens });
@@ -695,6 +739,12 @@ export class AgentSession {
         // compaction; the task it waited for has not started yet.
         if ((internal || compactDropped) && this.heldForCompact) {
           const held = this.takeHeld();
+          // The task's Artifact setting takes over now, while the context is small (T-0531).
+          if (held.length && this.artifactDue(true)) {
+            this.endProcess(`Artifact tools ${this.artifactOn ? 'off' : 'on'} for the task`);
+            this.start();
+          }
+          if (held.length) this.justCompacted = false;
           if (held.length && this.q) {
             held.forEach((x) => this.input!.push(userMsg(x)));
             queued = true;

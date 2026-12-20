@@ -39,9 +39,13 @@ export interface ServerStatus {
   config?: { type?: string };
 }
 
-/** Flag settings for a session: the connectors and the Artifact tool, on or off. */
-export function connectorSettings(on: boolean): NonNullable<Exclude<Options['settings'], string>> {
-  return on ? { enableArtifact: true } : { enableArtifact: false, disableClaudeAiConnectors: true };
+/**
+ * Flag settings for a session: the connectors and the Artifact tool, on or off. `artifact` false with them on keeps
+ * only the connectors (a Worker task that publishes nothing, T-0531).
+ */
+export function connectorSettings(on: boolean, artifact = on): NonNullable<Exclude<Options['settings'], string>> {
+  if (!on) return { enableArtifact: false, disableClaudeAiConnectors: true };
+  return { enableArtifact: artifact };
 }
 
 /**

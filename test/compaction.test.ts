@@ -25,7 +25,8 @@ fs.writeFileSync(path.join(tmp, 'settings.json'), JSON.stringify({
 
 /** Every start of a session, with what it was sent. No Claude Code process is started. */
 let starts: { account: string | null; sent: string[] }[] = [];
-AgentSession.prototype.start = function () {
+AgentSession.prototype.start = function (keepTools = false) {
+  (this as unknown as { pickArtifacts(keep: boolean): void }).pickArtifacts(keepTools);
   const run = { account: this.cfg.accountId, sent: [] as string[] };
   starts.push(run);
   Object.assign(this, { input: { push: (m: any) => run.sent.push(m.message.content), close() {} }, q: { close() {} } });
@@ -376,6 +377,80 @@ test('a Stop during the compaction before a task stops only the compaction: the 
   await tick();
   assert.deepEqual(sent(), [compactCommand(undefined), '[Task T-2] Next']);
   assert.equal(s.busy, true);
+  s.close();
+});
+
+test('T-0531: the Artifact tools follow the task: on as soon as one wants them, off only after the compaction before a task', async () => {
+  let want: boolean | null = false;
+  const s = new AgentSession({ label: 'S', model: 'claude-opus-5-5', cwd: tmp, systemAppend: '', accountId: 'a1', resume: 'sid', connectors: true, artifacts: () => want }, {});
+  const on = () => !!s.options().env?.CLAUDE_CODE_ARTIFACT;
+  const turn = async (tokens: number) => { feed(s, assistant(tokens)); feed(s, result()); await tick(); };
+  s.send('[Task T-1] Code');
+  assert.equal(on(), false);
+  // The claude.ai connectors stay on without the Artifact tools.
+  assert.deepEqual(s.options().settings && { ...(s.options().settings as object), autoCompactWindow: 0 }, { enableArtifact: false, autoCompactWindow: 0 });
+  await turn(30_000);
+  want = true;
+  s.send('[Task T-2] Publish a report as an artifact');
+  assert.equal(starts.length, 2, 'a task that wants them restarts the process with them');
+  assert.equal(on(), true);
+  await turn(150_000);
+  want = false;
+  s.send('[Task T-3] Code');
+  assert.equal(starts.length, 2, 'not dropped from a large cached context');
+  await turn(150_000);
+  // The compaction runs on the process with the tools it has; the task after it goes out on one without them.
+  assert.equal(s.compactFirst(WORKER_TASK_COMPACT, 150_000), true);
+  s.send('[Task T-4] Code');
+  feed(s, boundary(150_000, 20_000));
+  feed(s, result());
+  await tick();
+  assert.equal(starts.length, 3);
+  assert.deepEqual(sent(), ['[Task T-4] Code']);
+  assert.equal(on(), false);
+  assert.equal(s.busy, true);
+  // No task to go by (null): the process keeps what it has.
+  await turn(25_000);
+  want = null;
+  s.send('A question');
+  assert.equal(starts.length, 3);
+  s.close();
+});
+
+test('T-0531: a session that does not choose by task (the Dispatcher) keeps the Artifact tools with the connectors, compacting too', () => {
+  const s = new AgentSession({ label: 'S', model: 'claude-opus-5-5', cwd: tmp, systemAppend: '', accountId: 'a1', resume: 'sid', connectors: true }, {});
+  s.compact();
+  assert.equal(!!s.options().env?.CLAUDE_CODE_ARTIFACT, true);
+  assert.equal((s.options().settings as { enableArtifact?: boolean }).enableArtifact, true);
+  s.close();
+});
+
+test('T-0531: the Artifact tools are not switched while background work runs', async () => {
+  let want = false;
+  const s = new AgentSession({ label: 'S', model: 'claude-opus-5-5', cwd: tmp, systemAppend: '', accountId: 'a1', resume: 'sid', connectors: true, artifacts: () => want }, {});
+  s.send('[Task T-1] Code');
+  feed(s, assistant(30_000));
+  feed(s, result());
+  await tick();
+  (s as unknown as { shells: number }).shells = 1;
+  want = true;
+  s.send('[Dispatcher] Also publish it as an artifact');
+  assert.equal(starts.length, 1);
+  s.close();
+});
+
+test('T-0531: a process started only to compact keeps the last Artifact setting', async () => {
+  let want = true;
+  const s = new AgentSession({ label: 'S', model: 'claude-opus-5-5', cwd: tmp, systemAppend: '', accountId: 'a1', resume: 'sid', connectors: true, artifacts: () => want }, {});
+  s.send('[Task T-1] Publish');
+  feed(s, assistant(150_000));
+  feed(s, result());
+  await tick();
+  // The process went away between tasks (a stop with background work, a dead process).
+  (s as unknown as { q: unknown }).q = null;
+  want = false;
+  assert.equal(s.compactFirst(WORKER_TASK_COMPACT, 150_000), true);
+  assert.equal(!!s.options().env?.CLAUDE_CODE_ARTIFACT, true);
   s.close();
 });
 

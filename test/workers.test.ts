@@ -20,6 +20,8 @@ import { ALLOW, ALLOW_TASK, DENY, type Task, type Worker } from '../src/shared/t
 import { workerDecisions } from '../src/shared/inbox';
 import { holdsSlot, slotsUsed } from '../src/shared/slots';
 import { AMEND_HEAD } from '../src/shared/amend';
+import { workerDisallowedTools } from '../src/shared/workerTools';
+import { gitBashFound } from '../src/main/agents/gitBash';
 
 // Settings and the IDE home live in a temp folder. Nothing here reads them until a test runs.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-workers-'));
@@ -1671,7 +1673,8 @@ test('on restart a task that waits for the Dispatcher is not told to continue, a
 
 test('a Worker session leaves out the tools it never needs, caps command output, and has its own tools allowed in any mode', async () => {
   const { s } = talking();
-  assert.deepEqual(s.cfg.disallowedTools, ['Workflow', 'ScheduleWakeup', 'ReportFindings', 'ListAgents']);
+  assert.deepEqual(s.cfg.disallowedTools, workerDisallowedTools(process.platform, gitBashFound()));
+  assert.deepEqual(s.cfg.disallowedTools?.slice(0, 4), ['Workflow', 'ScheduleWakeup', 'ReportFindings', 'ListAgents']);
   assert.equal((s.cfg.settings as { bashOutputMaxChars: number }).bashOutputMaxChars, 12_000);
   const opts = { signal: new AbortController().signal, suggestions: [], toolUseID: 'tu' } as unknown as Parameters<CanUseTool>[2];
   const input = { kind: 'note', text: 'Hi' };
