@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DRAG_PX, bodyBox, clampX, covers, dragTo, dropRestMs, feetArea, fromFrac, homeFloor, isDrag, pauseMs, pickSpot, reach, readFrac, route, toFrac, walkMs, wander } from '../src/shared/mascotPath';
+import { DRAG_PX, RAMP, clampX, dragTo, dropRestMs, fallMs, feetArea, floorAt, floorLine, floorTo, floorWay, fromFrac, homeFloor, isDrag, pauseMs, reach, readFrac, settled, stepsOf, swing, toFrac, walkMs, wander, type Swing } from '../src/shared/mascotPath';
 
 test('mascotPath: home sits under the last section when there is room', () => {
   const panel = { left: 80, right: 300, bottom: 800 };
@@ -46,7 +46,7 @@ test('mascotPath: walk time follows speed and scale', () => {
   assert.equal(walkMs(-140, 28, 0.5), 10000);
 });
 
-/* ---------- T-0481: the window in 2D, and dragging ---------- */
+/* ---------- T-0481, T-0534: the window, its floor, and dragging ---------- */
 
 const BODY = { w: 64, h: 64, ax: 32, ay: 60 };
 const ROOM = { left: 0, top: 56, right: 1000, bottom: 800 };
@@ -55,90 +55,77 @@ const seqOf = (...v: number[]) => () => v.shift() ?? 0;
 test('mascotPath: the feet area keeps the whole box 8 px inside the room', () => {
   const a = feetArea(ROOM, BODY)!;
   assert.deepEqual(a, { left: 40, right: 960, top: 124, bottom: 788 });
-  assert.deepEqual(bodyBox({ x: a.left, y: a.top }, BODY), { left: 8, top: 64, right: 72, bottom: 128 });
   assert.equal(feetArea({ left: 0, top: 0, right: 70, bottom: 500 }, BODY), null);
 });
 
-test('mascotPath: a spot never puts the box over what it must keep off', () => {
-  const area = feetArea(ROOM, BODY)!;
-  const composer = { left: 300, top: 700, right: 900, bottom: 790 };
-  for (let i = 0; i < 200; i++) {
-    const p = pickSpot(Math.random, { area, from: { x: 500, y: 400 }, body: BODY, keepOut: [composer] });
-    assert.ok(p && !covers(p, BODY, [composer]), JSON.stringify(p));
-    const b = bodyBox(p, BODY);
-    assert.ok(b.right <= composer.left - 8 || b.left >= composer.right + 8 || b.bottom <= composer.top - 8 || b.top >= composer.bottom + 8, JSON.stringify(b));
-  }
+const SPAN = { left: 40, right: 960 };
+const COMPOSER = { left: 300, top: 700, right: 700, bottom: 790 };
+
+test("mascotPath: the floor is the panels' bottom, stepping up onto the composer and down after it", () => {
+  const line = floorLine(SPAN, 788, [COMPOSER]);
+  assert.deepEqual(line, [{ x: 40, y: 788 }, { x: 300 - RAMP, y: 788 }, { x: 300, y: 700 }, { x: 700, y: 700 }, { x: 700 + RAMP, y: 788 }, { x: 960, y: 788 }]);
+  assert.equal(floorAt(line, 100), 788);
+  assert.equal(floorAt(line, 500), 700);
+  assert.equal(floorAt(line, 300 - RAMP / 2), 744, 'half way up the slope');
+  assert.equal(floorAt(line, -50), 788, 'kept on the floor');
+  assert.deepEqual(floorLine(SPAN, 788, []), [{ x: 40, y: 788 }, { x: 960, y: 788 }]);
 });
 
-test('mascotPath: a spot goes up and down as well as across, and prefers far over near', () => {
-  const area = feetArea(ROOM, BODY)!;
-  const from = { x: 500, y: 400 };
-  let up = 0, down = 0, far = 0;
-  for (let i = 0; i < 300; i++) {
-    const p = pickSpot(Math.random, { area, from, body: BODY, keepOut: [] })!;
-    if (p.y < from.y - 100) up++;
-    if (p.y > from.y + 100) down++;
-    if (Math.hypot(p.x - from.x, p.y - from.y) >= 299) far++;
-  }
-  assert.ok(up > 50 && down > 50, `up ${up}, down ${down}`);
-  assert.ok(far > 270, `far ${far}`);
+test("mascotPath: a composer at the window's edge has no slope past it, and one below the base is no step", () => {
+  assert.deepEqual(floorLine(SPAN, 788, [{ left: 0, top: 700, right: 400, bottom: 790 }]), [{ x: 40, y: 700 }, { x: 400, y: 700 }, { x: 400 + RAMP, y: 788 }, { x: 960, y: 788 }]);
+  assert.deepEqual(floorLine(SPAN, 788, [{ left: 300, top: 795, right: 700, bottom: 800 }]), [{ x: 40, y: 788 }, { x: 960, y: 788 }]);
 });
 
-test('mascotPath: a slow pack takes shorter trips, within about 12 s of walking', () => {
-  const area = feetArea(ROOM, BODY)!;
-  const from = { x: 500, y: 400 };
+test('mascotPath: a panel laid over the composer (a narrow window) leaves only the part beside it to step onto', () => {
+  assert.deepEqual(stepsOf([COMPOSER], [{ left: 0, right: 40 }, { left: 600, right: 900 }]), [{ ...COMPOSER, right: 600 }]);
+  assert.deepEqual(stepsOf([COMPOSER], [{ left: 400, right: 500 }]), [{ ...COMPOSER, right: 400 }, { ...COMPOSER, left: 500 }]);
+  assert.deepEqual(stepsOf([COMPOSER], [{ left: 200, right: 800 }]), []);
+});
+
+test('mascotPath: a walk along the floor goes through its bends, either way', () => {
+  const line = floorLine(SPAN, 788, [COMPOSER]);
+  assert.deepEqual(floorWay(line, 100, 500), [{ x: 300 - RAMP, y: 788 }, { x: 300, y: 700 }, { x: 500, y: 700 }]);
+  assert.deepEqual(floorWay(line, 900, 500), [{ x: 700 + RAMP, y: 788 }, { x: 700, y: 700 }, { x: 500, y: 700 }]);
+  assert.deepEqual(floorWay(line, 400, 600), [{ x: 600, y: 700 }]);
+  assert.deepEqual(floorWay(line, 900, 2000), [{ x: 960, y: 788 }], 'kept on the floor');
+});
+
+test('mascotPath: a stroll along the floor stays within about 12 s of walking and at least half of that', () => {
   const r = reach(14, 1);
   assert.equal(r, 168);
-  let within = 0;
   for (let i = 0; i < 300; i++) {
-    const p = pickSpot(Math.random, { area, from, body: BODY, keepOut: [], reach: r })!;
-    const d = Math.hypot(p.x - from.x, p.y - from.y);
-    if (d >= r / 2 - 1 && d <= r + 1) within++;
-  }
-  assert.ok(within > 250, `within ${within}`);
-});
-
-test('mascotPath: a spot over an empty place wins over a busy one', () => {
-  const area = feetArea(ROOM, BODY)!;
-  // Two candidates, both far: (0.1, 0.1) is busy, (0.9, 0.9) is empty.
-  const busy = (b: { left: number }) => (b.left < 300 ? 1 : 0);
-  const p = pickSpot(seqOf(0.1, 0.1, 0.9, 0.9), { area, from: { x: 500, y: 400 }, body: BODY, keepOut: [], busy, tries: 2 })!;
-  assert.ok(p.x > 800 && p.y > 600, JSON.stringify(p));
-});
-
-test('mascotPath: no spot when everything is kept off', () => {
-  const area = feetArea(ROOM, BODY)!;
-  assert.equal(pickSpot(Math.random, { area, from: { x: 500, y: 400 }, body: BODY, keepOut: [ROOM] }), null);
-});
-
-test('mascotPath: the way is straight when clear and goes round the corners when not', () => {
-  const area = feetArea(ROOM, BODY)!;
-  assert.deepEqual(route({ x: 100, y: 300 }, { x: 900, y: 300 }, [], BODY, area), [{ x: 900, y: 300 }]);
-  const box = { left: 400, top: 200, right: 600, bottom: 500 };
-  const r = route({ x: 100, y: 350 }, { x: 900, y: 350 }, [box], BODY, area)!;
-  assert.ok(r.length >= 2, JSON.stringify(r));
-  assert.deepEqual(r.at(-1), { x: 900, y: 350 });
-  // Neither leg crosses the box: sample both.
-  const pts = [{ x: 100, y: 350 }, ...r];
-  for (let i = 1; i < pts.length; i++) {
-    for (let t = 0; t <= 1; t += 0.02) {
-      const p = { x: pts[i - 1].x + (pts[i].x - pts[i - 1].x) * t, y: pts[i - 1].y + (pts[i].y - pts[i - 1].y) * t };
-      assert.ok(!covers(p, BODY, [box]), `leg ${i} at ${t}: ${JSON.stringify(p)}`);
-    }
+    const x = 40 + Math.random() * 920;
+    const to = floorTo(Math.random, SPAN, x, r);
+    const d = Math.abs(to - x);
+    assert.ok(to >= 40 && to <= 960 && d <= r + 1e-9, `${x} -> ${to}`);
+    if (x - 40 >= r && 960 - x >= r) assert.ok(d >= r / 2 - 1e-9, `${x} -> ${to}`);
   }
 });
 
-test('mascotPath: no way when a wall of kept-off boxes closes the room', () => {
-  const area = feetArea(ROOM, BODY)!;
-  const wall = { left: 450, top: 0, right: 550, bottom: 900 };
-  assert.equal(route({ x: 100, y: 350 }, { x: 900, y: 350 }, [wall], BODY, area), null);
+test('mascotPath: a stroll from near an edge turns to the side with room, and goes either way from the middle', () => {
+  assert.ok(floorTo(seqOf(0, 0), SPAN, 50, 300) >= 50 + 150, 'away from the left edge');
+  assert.ok(floorTo(seqOf(0.9, 0), SPAN, 950, 300) <= 950 - 150, 'away from the right edge');
+  assert.ok(floorTo(seqOf(0, 0), SPAN, 500, 300) < 500 && floorTo(seqOf(0.9, 0), SPAN, 500, 300) > 500);
 });
 
-test('mascotPath: it may walk off what it stands on, but never to a covered spot', () => {
-  const area = feetArea(ROOM, BODY)!;
-  const composer = { left: 300, top: 700, right: 900, bottom: 790 };
-  assert.deepEqual(route({ x: 600, y: 760 }, { x: 600, y: 300 }, [composer], BODY, area), [{ x: 600, y: 300 }]);
-  assert.equal(route({ x: 600, y: 300 }, { x: 600, y: 760 }, [composer], BODY, area), null);
+test('mascotPath: a drop falls under gravity; dropped under the floor it hops up; on it, nothing', () => {
+  assert.equal(fallMs(0), 0);
+  assert.equal(fallMs(-30), 160);
+  assert.ok(fallMs(400) > fallMs(100) && fallMs(400) <= 2 * fallMs(100) + 1, 'four times as far takes twice as long');
+  assert.ok(fallMs(600) >= 600 && fallMs(600) <= 750, String(fallMs(600)));
+});
+
+test('mascotPath: dragged right it leans the other way and swings back; still, it settles', () => {
+  let s: Swing = { a: 0, w: 0 };
+  for (let i = 0; i < 20; i++) s = swing(s, 800, 1 / 60, 1);
+  assert.ok(s.a > 5, `leans: ${s.a}`);
+  const held = swing({ a: 0, w: 0 }, 800, 1 / 60, -1);
+  assert.ok(held.w < 0, 'held from below it leans the other way');
+  let max = 0, min = 0, n = 0;
+  while (!settled(s) && n < 600) { s = swing(s, 0, 1 / 60, 1); max = Math.max(max, s.a); min = Math.min(min, s.a); n++; }
+  assert.ok(min < -1, `swings past upright: ${min}`);
+  assert.ok(n < 240, `settles within 4 s: ${n} frames`);
+  assert.ok(Math.abs(swing({ a: 0, w: 0 }, 1e6, 1, 1).a) <= 60, 'never past 60 deg');
 });
 
 test('mascotPath: walk time follows the length of the way', () => {
@@ -157,9 +144,9 @@ test('mascotPath: while dragged it keeps its grab offset and stays in the window
   assert.deepEqual(dragTo(area, { x: -200, y: 5000 }, { x: 4, y: 30 }), { x: 40, y: 788 });
 });
 
-test('mascotPath: after a drop it rests 15–30 s', () => {
-  assert.equal(dropRestMs(() => 0), 15000);
-  assert.ok(dropRestMs(() => 0.9999) < 30000);
+test('mascotPath: after it lands it rests 1.5–3 s', () => {
+  assert.equal(dropRestMs(() => 0), 1500);
+  assert.ok(dropRestMs(() => 0.9999) < 3000);
 });
 
 test('mascotPath: a kept spot comes back at the same place in a window of another size', () => {

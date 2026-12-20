@@ -1,5 +1,5 @@
 // End-to-end flows: the mascot (T-0435): its home under the sidebar, its mood from the app state, Settings and packs;
-// roaming the window in 2D and dragging it (T-0481).
+// dragging it (T-0481); walking the floor along the window's bottom, swinging while held and falling when let go (T-0534).
 // Each flow starts the built app on its own empty profile with fake agents. Run with `npm run e2e`.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -12,8 +12,25 @@ const MSC = '#msc-layer .msc';
 const shown = `[document.querySelector('${MSC}')].every((m) => !!m && !m.hidden && !m.classList.contains('out') && !m.inert)`;
 /** The mascot's box, read in the page. */
 const box = `document.querySelector('${MSC}').getBoundingClientRect()`;
-/** Whether the mascot's box comes within 8 px of `sel`'s. */
-const overlaps = (sel) => `((m, e) => !!e && e.width > 0 && m.left < e.right + 8 && m.right > e.left - 8 && m.top < e.bottom + 8 && m.bottom > e.top - 8)(${box}, document.querySelector(${JSON.stringify(sel)})?.getBoundingClientRect())`;
+/** Where the mascot's feet stand (the built-in pack's are 12 of its 128 px above its bottom): on the side panels' bottom
+ * (`base`), on the composer's top (`top`), or on a slope between them (`ramp`, within 34 px of an edge over the composer). */
+const FLOOR = `const m = ${box}, x = (m.left + m.right) / 2, feet = m.bottom - (m.height * 12) / 128;
+  const panels = [...document.querySelectorAll('.side-rail, .side-panel, .inspector:not([hidden]), .ins-rail')].filter((e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true })).map((e) => e.getBoundingClientRect()).filter((r) => r.width);
+  const f = document.querySelector('#chat-form').getBoundingClientRect();
+  const base = Math.max(...panels.map((r) => r.bottom));
+  const edges = [f.left, f.right, ...panels.flatMap((r) => [r.left, r.right]).filter((e) => e > f.left && e < f.right)];
+  return { x: Math.round(x), feet: Math.round(feet), base: Math.abs(m.bottom - base) <= 2, top: Math.abs(feet - f.top) <= 2 && x >= f.left && x <= f.right, ramp: edges.some((e) => Math.abs(x - e) <= 34) };`;
+const onFloor = (r) => r.base || r.top || r.ramp;
+/** Its corner as placed (its box turns while it swings, its translate does not). */
+const corner = `const [x, y] = getComputedStyle(document.querySelector('${MSC}')).translate.split(' ').map(parseFloat); return { x, y: y || 0 };`;
+/** No animation on the mascot's element itself: no walk, fall or landing playing. */
+const resting = `!document.getAnimations().some((a) => a.effect?.target?.classList?.contains('msc'))`;
+/** Let go and landed: the fall and the landing played to their end at once. */
+const landed = `(() => { document.getAnimations().filter((a) => a.effect?.target?.classList?.contains('msc')).forEach((a) => a.finish()); return !document.querySelector('${MSC}').classList.contains('held') && ${resting}; })()`;
+/** The largest lean written while held (a style change, so a window that draws few frames still shows it). */
+const leans = `window.__rot = 0; const el = document.querySelector('${MSC}'); new MutationObserver(() => { window.__rot = Math.max(window.__rot, Math.abs(parseFloat(el.style.rotate) || 0)); }).observe(el, { attributes: true, attributeFilter: ['style'] }); return 1;`;
+/** A walk played to its end at once, leg by leg as it is waited for (a 12 s trip, slopes and all, would outlast a wait). */
+const walked = `(() => { document.getAnimations().filter((a) => a.effect?.target?.classList?.contains('msc')).forEach((a) => a.finish()); return ${shown} && ${resting}; })()`;
 
 /** A pending question from the Dispatcher, so the mascot has something to alert about. */
 const ASKING = JSON.stringify({
@@ -126,7 +143,7 @@ flow('Settings import a pack, say why one is refused, switch to it and remove it
   assert.equal((await app.state()).settings.mascotPack, 'placeholder');
 });
 
-flow('at 900 px the mascot keeps to the sidebar or leaves with roaming off, stays in the window with it on, and nothing scrolls sideways', { settings: { mascot: true, mascotWander: false } }, async (app) => {
+flow('at 900 px the mascot keeps to the sidebar or leaves with roaming off, walks the floor with it on, and nothing scrolls sideways', { settings: { mascot: true, mascotWander: false } }, async (app) => {
   await app.until(shown, 'the mascot shown');
   await app.size(900, 700);
   await app.until(`const m = document.querySelector('${MSC}'); if (!m) return false; if (m.classList.contains('out')) return true; const r = m.getBoundingClientRect(), p = document.querySelector('.side-panel').getBoundingClientRect(); return r.right <= p.right && r.left >= p.left;`, 'the mascot in the sidebar or out');
@@ -135,32 +152,39 @@ flow('at 900 px the mascot keeps to the sidebar or leaves with roaming off, stay
   await app.cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
   for (let i = 0; i < 3; i++) {
     await app.evaluate("dispatchEvent(new Event('oma-mascot-walk')); return 1;");
-    await app.until(`${shown} && !document.getAnimations().some((a) => a.effect?.target?.classList?.contains('msc'))`, 'a walk done');
-    assert.equal(await app.evaluate(`const m = ${box}, t = document.querySelector('.toolbar').getBoundingClientRect(); return m.left >= 0 && m.right <= innerWidth && m.top >= t.bottom && m.bottom <= innerHeight;`), true);
+    await app.until(`return ${walked}`, 'a walk done');
+    assert.equal(await app.evaluate(`const m = ${box}; return m.left >= 0 && m.right <= innerWidth && m.bottom <= innerHeight;`), true);
+    const r = await app.evaluate(FLOOR);
+    assert.ok(onFloor(r), `on the floor: ${JSON.stringify(r)}`);
   }
+  // The sidebars are folded at this width: dropped over the composer's left end, it lands on the composer's top.
+  const dx = await app.evaluate(`const m = ${box}, f = document.querySelector('#chat-form').getBoundingClientRect(); return Math.round(f.left + 80 - (m.left + m.width / 2));`);
+  await app.drag(MSC, dx, { dy: -150, steps: 4 });
+  await app.until(`return ${landed}`, 'landed on the composer');
+  const on = await app.evaluate(FLOOR);
+  assert.ok(on.top, `on the composer: ${JSON.stringify(on)}`);
   assert.equal(await app.evaluate('document.documentElement.scrollWidth <= innerWidth && document.querySelector("#win").scrollWidth <= document.querySelector("#win").clientWidth'), true);
 });
 
-flow('roaming, it walks the window up and down as well as across, keeps off the composer and a focused field, and a click still opens the bubble', { settings: { mascot: true } }, async (app) => {
+flow('roaming, it walks the floor along the window\'s bottom and up over the composer, and a click still opens the bubble', { settings: { mascot: true } }, async (app) => {
   await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   await app.cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
   await app.size(1280, 800);
   await app.until(shown, 'the mascot shown');
-  const walking = "document.getAnimations().some((a) => a.effect?.target?.classList?.contains('msc'))";
+  // Put at the window's left first, so walks to the right cross the composer.
+  await app.drag(MSC, -300, { steps: 4 });
+  await app.until(`return ${landed}`, 'landed at the left');
   const spots = [];
   for (let i = 0; i < 6; i++) {
-    await app.evaluate("dispatchEvent(new Event('oma-mascot-walk')); return 1;");
-    await app.until(`${shown} && !(${walking})`, `walk ${i + 1} done`);
-    const r = await app.evaluate(`const m = ${box}; return { x: Math.round(m.left + m.width / 2), y: Math.round(m.bottom) };`);
+    // Each walk to the right, as far as a trip goes (the stroll picks its way at once, so Math.random is put back at once).
+    await app.evaluate("const r = Math.random; Math.random = () => 0.95; try { dispatchEvent(new Event('oma-mascot-walk')); } finally { Math.random = r; } return 1;");
+    await app.until(`return ${walked}`, `walk ${i + 1} done`);
+    const r = await app.evaluate(FLOOR);
     spots.push(r);
-    assert.equal(await app.evaluate(overlaps('#chat-form')), false, `walk ${i + 1} ended on the composer: ${JSON.stringify(r)}`);
+    assert.ok(onFloor(r), `walk ${i + 1} ended off the floor: ${JSON.stringify(r)}`);
   }
-  const legs = spots.slice(1).map((p, i) => ({ dx: Math.abs(p.x - spots[i].x), dy: Math.abs(p.y - spots[i].y) }));
-  assert.ok(legs.some((l) => l.dy > 20) && legs.some((l) => l.dx > 20) && legs.reduce((n, l) => n + Math.hypot(l.dx, l.dy), 0) > 200, `it went across and up/down: ${JSON.stringify(spots)}`);
-  // A field focused under it: it walks off it.
-  await app.evaluate(`const m = ${box}; const f = document.createElement('textarea'); f.id = 'e2e-field'; f.style.cssText = 'position:fixed;z-index:1;left:' + (m.left - 20) + 'px;top:' + (m.top - 20) + 'px;width:' + (m.width + 40) + 'px;height:' + (m.height + 40) + 'px'; document.body.append(f); f.focus(); return 1;`);
-  await app.until(`${shown} && !(${walking}) && !${overlaps('#e2e-field')}`, 'the mascot off the focused field');
-  await app.evaluate("document.getElementById('e2e-field').remove(); return 1;");
+  assert.ok(spots.some((r) => r.top) && spots.some((r) => r.base && !r.ramp), `on the composer and beside it: ${JSON.stringify(spots)}`);
+  assert.ok(spots.at(-1).x - spots[0].x > 300, `it went across: ${JSON.stringify(spots)}`);
   // A click: the status bubble with the sidebar's counts; Hide turns it off.
   await app.evaluate(`document.querySelector('${MSC}').click(); return 1;`);
   await app.until("document.querySelectorAll('.menu.pop [role=option]').length === 6", 'the status bubble');
@@ -181,22 +205,45 @@ flow('Settings turn roaming off and on', { settings: { mascot: true } }, async (
   await app.until("return (await window.ide.call('state')).settings.mascotWander === false;", 'roaming off saved');
 });
 
-flow('dragged, it follows the pointer and stays in the window; a press without moving is still a click; the drop spot is kept', { settings: { mascot: true } }, async (app) => {
+flow('dragged, it hangs from the pointer and swings, then settles; let go, it falls to the floor; the drop spot is kept', { settings: { mascot: true } }, async (app) => {
+  await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   await app.size(1280, 800);
   await app.until(shown, 'the mascot shown');
-  const before = await app.evaluate(`const m = ${box}; return { x: m.left, y: m.top };`);
-  await app.drag(MSC, 400, { dy: -250, steps: 8 });
-  await app.until(`!document.querySelector('${MSC}').classList.contains('held')`, 'dropped');
-  const after = await app.evaluate(`const m = ${box}; return { x: m.left, y: m.top };`);
-  assert.ok(Math.abs(after.x - before.x - 400) <= 2 && Math.abs(after.y - before.y + 250) <= 2, `moved by the drag: ${JSON.stringify({ before, after })}`);
+  await app.evaluate(leans);
+  const before = await app.evaluate(corner);
+  const at = await app.drag(MSC, 400, { dy: -250, steps: 8, hold: true });
+  const held = await app.evaluate(corner);
+  assert.ok(Math.abs(held.x - before.x - 400) <= 2 && Math.abs(held.y - before.y + 250) <= 2, `under the pointer: ${JSON.stringify({ before, held })}`);
+  await app.release(at);
+  await app.until(`return ${landed}`, 'landed');
+  const down = await app.evaluate(corner);
+  assert.ok(down.y > held.y + 100 && Math.abs(down.x - held.x) <= 2, `fell straight down: ${JSON.stringify({ held, down })}`);
+  const r = await app.evaluate(FLOOR);
+  assert.ok(onFloor(r), `on the floor: ${JSON.stringify(r)}`);
   // The drag was not a click: no bubble, and no poke.
   assert.equal(await app.evaluate("!!document.querySelector('.menu.pop')"), false);
   const kept = await app.evaluate("JSON.parse(localStorage.getItem('oma.mascot.spot'))");
-  assert.ok(kept && kept.x > 0 && kept.x < 1 && kept.y > 0 && kept.y <= 1, JSON.stringify(kept));
-  // Far past the window's corner: kept inside it.
+  assert.ok(kept && kept.x > 0 && kept.x < 1, JSON.stringify(kept));
+  // A quick drag across (in the page: this window gets real moves only about once a second, too slow to swing it): it
+  // leans and swings, then settles with the pointer still; let go, it lands on the floor.
+  await app.evaluate(leans);
+  const swung = await app.evaluate(`const el = document.querySelector('${MSC}'), r = el.getBoundingClientRect();
+    let x = r.left + r.width / 2; const y = r.top + r.height / 2 - 200;
+    const send = (t) => el.dispatchEvent(new PointerEvent(t, { pointerId: 7, pointerType: 'mouse', isPrimary: true, button: 0, buttons: t === 'pointerup' ? 0 : 1, clientX: x, clientY: y, bubbles: true }));
+    send('pointerdown');
+    for (let i = 0; i < 12; i++) { await new Promise((ok) => setTimeout(ok, 16)); x -= 30; send('pointermove'); }
+    window.__send = send;
+    return { held: el.classList.contains('held'), lean: window.__rot };`);
+  assert.ok(swung.held && swung.lean > 5, `it swung: ${JSON.stringify(swung)}`);
+  await app.until(`document.querySelector('${MSC}').style.rotate === ''`, 'the swing settled with the pointer still');
+  await app.evaluate("window.__send('pointerup'); return 1;");
+  await app.until(`return ${landed}`, 'landed after the quick drag');
+  assert.ok(onFloor(await app.evaluate(FLOOR)));
+  // Far past the window's corner: kept inside it, on the floor at its right end.
   await app.drag(MSC, 3000, { dy: 3000, steps: 6 });
-  await app.until(`!document.querySelector('${MSC}').classList.contains('held')`, 'dropped at the corner');
+  await app.until(`return ${landed}`, 'dropped at the corner');
   assert.equal(await app.evaluate(`const m = ${box}; return m.right <= innerWidth && m.bottom <= innerHeight && m.right > innerWidth - 40 && m.bottom > innerHeight - 40;`), true);
+  assert.ok((await app.evaluate(FLOOR)).base);
   // A press and release in place: the bubble, as a click.
   await app.drag(MSC, 2, { steps: 1 });
   await app.until("!!document.querySelector('.menu.pop')", 'the bubble from a short press');
@@ -204,18 +251,34 @@ flow('dragged, it follows the pointer and stays in the window; a press without m
   assert.equal(await app.evaluate(`const m = ${box}; return !document.elementFromPoint(m.left - 4, m.top - 4)?.closest('#msc-layer');`), true);
 });
 
-flow('with roaming off, a dropped mascot rests where it is, then walks back home', { settings: { mascot: true, mascotWander: false, mascotSize: 'l' } }, async (app) => {
+flow('with reduced motion it does not swing while held, and a drop puts it straight on the floor', { settings: { mascot: true } }, async (app) => {
+  await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await app.size(1280, 800);
+  await app.until(shown, 'the mascot shown');
+  await app.evaluate(leans);
+  const at = await app.drag(MSC, 400, { dy: -250, steps: 8, hold: true });
+  await app.release(at);
+  await app.until(`!document.querySelector('${MSC}').classList.contains('held')`, 'let go');
+  assert.equal(await app.evaluate(resting), true, 'no fall or landing playing');
+  assert.equal(await app.evaluate('window.__rot'), 0);
+  const r = await app.evaluate(FLOOR);
+  assert.ok(onFloor(r), `on the floor: ${JSON.stringify(r)}`);
+});
+
+flow('with roaming off, a dropped mascot falls to the floor, rests, then walks back home', { settings: { mascot: true, mascotWander: false, mascotSize: 'l' } }, async (app) => {
   await app.cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
   await app.size(1280, 800);
   await app.until(shown, 'the mascot shown');
   await app.drag(MSC, 260, { dy: -100, steps: 6 });
-  await app.until(`!document.querySelector('${MSC}').classList.contains('held')`, 'dropped');
+  await app.until(`return ${landed}`, 'dropped');
+  const r = await app.evaluate(FLOOR);
+  assert.ok(onFloor(r), `on the floor: ${JSON.stringify(r)}`);
   const inPanel = `const m = ${box}, p = document.querySelector('.side-panel').getBoundingClientRect(); return m.left >= p.left && m.right <= p.right;`;
   assert.equal(await app.evaluate(inPanel), false);
   assert.equal(await app.evaluate("localStorage.getItem('oma.mascot.spot')"), null);
   // Its rest cut short for the test: it walks home.
   await app.evaluate("dispatchEvent(new Event('oma-mascot-walk')); return 1;");
-  await app.until(`if (!(${shown}) || document.getAnimations().some((a) => a.effect?.target?.classList?.contains('msc'))) return false; ${inPanel}`, 'the mascot home again');
+  await app.until(`if (!(${walked})) return false; ${inPanel}`, 'the mascot home again');
   // Home for good: it leaves with the folded sidebar again.
   await app.click('[data-action="side-toggle"]');
   await app.until(`!${shown}`, 'the mascot out with the sidebar folded');

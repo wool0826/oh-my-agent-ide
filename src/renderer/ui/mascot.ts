@@ -1,10 +1,10 @@
 // The mascot (T-0435, plan T-0432 §3–§5): one element in a layer over the window, at home under the sidebar's last
-// section, or with roaming on walking the window in 2D around what it must keep off (T-0481); it can be dragged and
-// dropped anywhere. It reads rects only (nothing goes into the sidebar's DOM, so no row changes size), plays its pack's
+// section, or with roaming on walking the floor along the window's bottom, up over the composer (T-0534); it can be
+// dragged (it swings from where it is held) and dropped anywhere, and falls to the floor from there. It reads rects only (nothing goes into the sidebar's DOM, so no row changes size), plays its pack's
 // sheet with WAAPI `steps()` on `translate` (compositor only), and takes its mood from the app state (shared/mascot.ts).
 import type { AppState } from '../../shared/types';
 import { BUILTIN_PACK, MASCOT_SIZES, animatedFiles, fallback, isAnimatedFile, isNight, mascotEvents, mascotMood, mascotUrl, moodFacts, playFps, playsOnce, walks, type MascotAnim, type MascotManifest, type MascotMotion, type MascotState, type PackView } from '../../shared/mascot';
-import { clampPt, clampX, covers, dragTo, dropRestMs, feetArea, fromFrac, homeFloor, isDrag, pauseMs, pickSpot, reach, readFrac, route, toFrac, walkMs, wander, type Body, type Box, type Floor, type Pt } from '../../shared/mascotPath';
+import { clampPt, clampX, dragTo, dropRestMs, fallMs, feetArea, floorAt, floorLine, floorTo, floorWay, homeFloor, isDrag, lineSpan, pauseMs, reach, readFrac, settled, stepsOf, swing, toFrac, walkMs, wander, type Body, type Box, type Floor, type Pt, type Swing } from '../../shared/mascotPath';
 import { railOpensView, type SideSec } from '../../shared/sideRail';
 import { S, call, esc, t, ui } from './core';
 import { closePop, openPop, pop, type Opt } from './controls';
@@ -18,14 +18,14 @@ import { go } from './history';
 const TICK = 60_000;
 /** The fade when it leaves or comes back (matches --dur-base). */
 const FADE = 200;
-/** Where it was last dropped with roaming on, as fractions of the window (kept across restarts). */
+/** Where it was last dropped with roaming on, as a fraction of the floor's width (kept across restarts). */
 const SPOT = 'oma.mascot.spot';
-/** What it keeps its box off while it roams: the composer, the decision tray and inbox, dialogs and menus. */
-const KEEP = '#chat-form, .dtray, #side [data-sec="dec"], [role="dialog"], [role="menu"], [role="listbox"], #dlg > *';
+/** The panels down the window's sides: the floor's base is their bottom, and one laid over a composer hides that part. */
+const PANELS = '.side-rail, .side-panel, .inspector:not([hidden]), .ins-rail';
+/** How near the floor's base a composer's bottom must be to count as one it steps up onto. */
+const LOW = 48;
 /** A text field the user may be typing in. */
 const FIELD = 'input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), textarea, [contenteditable="true"], [contenteditable=""]';
-/** What counts as busy under it: controls and pictures (text is told by its own text nodes). */
-const ACTIVE = 'a, button, input, textarea, select, img, svg, canvas, video, [data-action], [role="button"], [tabindex]:not([tabindex="-1"])';
 
 const m = {
   packs: null as PackView[] | null,
@@ -43,8 +43,20 @@ const m = {
   walking: false,
   frames: null as Animation | null,
   walk: null as Animation | null,
-  /** Where its feet may be now (the home strip is one with no height), and where they are. */
+  /** Where its feet may be now (the home strip is one with no height; the floor's span), and where they are. */
   area: null as Box | null,
+  /** The floor it walks on with roaming on or after a drop (shared/mascotPath.ts floorLine). */
+  line: null as Pt[] | null,
+  /** Falling to the floor after a drop, and where it lands. */
+  fall: null as Animation | null,
+  fallTo: null as Pt | null,
+  /** The swing while held: its state, the pointer's speed across (px/s) and when it last moved, which way it hangs. */
+  sw: { a: 0, w: 0 } as Swing,
+  vx: 0,
+  vxAt: 0,
+  hang: 1 as 1 | -1,
+  swingF: 0,
+  swingT: 0,
   p: { x: Number.NaN, y: Number.NaN } as Pt,
   /** The home strip in the sidebar, when there is room for one. */
   home: null as Floor | null,
@@ -73,8 +85,8 @@ const m = {
   asked: 0,
   /** A place() waiting for the next frame. */
   placeF: 0,
-  /** Where it moves: along its home in the sidebar, or the window. */
-  at: null as 'home' | 'room' | null,
+  /** Where it moves: along its home in the sidebar, or the floor. */
+  at: null as 'home' | 'floor' | null,
   shyT: 0,
 };
 
@@ -182,7 +194,7 @@ function remove() {
 
 /** A new element starts with no place. */
 function forget() {
-  m.area = m.home = null;
+  m.area = m.home = m.line = null;
   m.at = null;
   m.p = { x: Number.NaN, y: Number.NaN };
   m.placed = false;
@@ -202,6 +214,13 @@ function stopMotion() {
   m.el?.classList.remove('shy');
   m.ungrab?.();
   if (m.drag) { m.drag = false; m.el?.classList.remove('held'); }
+  unswing();
+  if (m.fall) {
+    m.fall.cancel();
+    m.fall = null;
+    if (m.fallTo) { m.p = m.fallTo; if (m.el) m.el.style.translate = at(m.p); }
+    m.fallTo = null;
+  }
 }
 
 /** Stops a walk where it is now. */
@@ -230,7 +249,7 @@ function at(p: Pt) {
 /* ---------- Playing ---------- */
 
 /** What it shows now: a one-shot, else idle while held, else walking, else its mood. */
-const current = (): MascotState => m.once ?? (m.drag ? 'idle' : m.walking ? 'walk' : m.mood);
+const current = (): MascotState => m.once ?? (m.drag || m.fall ? 'idle' : m.walking ? 'walk' : m.mood);
 
 function play() {
   const p = pack();
@@ -298,7 +317,7 @@ function onceDone() {
 
 /* ---------- Home, the window and walking ---------- */
 
-/** The window under the top strip, where it may roam and be dropped. */
+/** The window under the top strip, where it may be dragged. */
 function roomBox(): Box {
   const tb = document.querySelector('.toolbar')?.getBoundingClientRect();
   return { left: 0, top: tb && tb.height ? tb.bottom : 0, right: innerWidth, bottom: innerHeight };
@@ -312,119 +331,89 @@ function homeNow(g: Body): Floor | null {
   return r && r.width > 0 && !win?.classList.contains('side-min') ? homeFloor(r, last ? last.bottom : r.top, Math.max(g.w, g.h)) : null;
 }
 
-const strip = (f: Floor): Box => ({ left: f.left, right: f.right, top: f.y, bottom: f.y });
-const sameBox = (a: Box, b: Box) => a.left === b.left && a.right === b.right && a.top === b.top && a.bottom === b.bottom;
-
-/** What its box keeps off now: KEEP, the open popover and a focused text field. */
-function keepOut(): Box[] {
-  const out: Box[] = [];
-  const add = (e: Element | null) => {
-    if (!e || e.closest('#msc-layer')) return;
-    const r = e.getBoundingClientRect();
-    if (r.width && r.height) out.push(r);
-  };
-  for (const e of document.querySelectorAll(KEEP)) add(e);
-  add(pop.el);
-  const f = document.activeElement;
-  if (f?.matches(FIELD)) add(f);
-  return out;
-}
-
-/** How much of what is under `b` is text or controls, 0–1, from five points (its middle and near its corners). */
-function busy(b: Box) {
-  let n = 0;
-  const probes = [[0.5, 0.5], [0.15, 0.15], [0.85, 0.15], [0.15, 0.85], [0.85, 0.85]];
-  for (const [fx, fy] of probes) {
-    const e = document.elementsFromPoint(b.left + fx * (b.right - b.left), b.top + fy * (b.bottom - b.top)).find((x) => !x.closest('#msc-layer'));
-    if (e && (e.closest(ACTIVE) || [...e.childNodes].some((c) => c.nodeType === Node.TEXT_NODE && !!c.textContent?.trim()))) n++;
+/**
+ * The floor now: the side panels' bottom across the window, up onto each composer at the bottom (and its open decision
+ * tray) where no overlaid panel covers it; its box kept inside the window. Null when the window is too small for it.
+ */
+function floorNow(g: Body): Pt[] | null {
+  const room = feetArea(roomBox(), g);
+  if (!room) return null;
+  // A folded panel keeps its box but is not seen (visibility hidden, opacity 0): it covers nothing.
+  const panels = [...document.querySelectorAll(PANELS)].filter((e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true })).map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+  const base = Math.min(room.bottom, panels.length ? Math.max(...panels.map((r) => r.bottom)) : room.bottom);
+  const composers: Box[] = [];
+  for (const c of document.querySelectorAll<HTMLElement>('.composer')) {
+    const r = c.getBoundingClientRect();
+    if (!r.width || !r.height || r.bottom < base - LOW || c.closest('#msc-layer')) continue;
+    const tray = c.querySelector('.dtray.open')?.getBoundingClientRect();
+    composers.push({ left: r.left, right: r.right, bottom: r.bottom, top: Math.max(room.top, tray && tray.height ? Math.min(r.top, tray.top) : r.top) });
   }
-  return n / probes.length;
+  return floorLine(room, base, stepsOf(composers, panels));
 }
 
-/** Its last drop spot with roaming on, if one is kept. */
-function kept(): Pt | null {
-  try { return readFrac(JSON.parse(localStorage.getItem(SPOT) ?? 'null')); } catch { return null; }
+const strip = (f: Floor): Box => ({ left: f.left, right: f.right, top: f.y, bottom: f.y });
+const lineBox = (l: Pt[]): Box => ({ ...lineSpan(l), top: Math.min(...l.map((p) => p.y)), bottom: Math.max(...l.map((p) => p.y)) });
+const sameBox = (a: Box, b: Box) => a.left === b.left && a.right === b.right && a.top === b.top && a.bottom === b.bottom;
+const sameLine = (a: Pt[] | null, b: Pt[] | null) => !!a && !!b && a.length === b.length && a.every((p, i) => p.x === b[i].x && p.y === b[i].y);
+/** Its feet on the floor at `x`. */
+const onFloor = (l: Pt[], x: number): Pt => ({ x: clampX(lineSpan(l), x), y: floorAt(l, x) });
+
+/** Its last drop spot with roaming on (a fraction of the floor's width), if one is kept. */
+function kept(): number | null {
+  try { return readFrac(JSON.parse(localStorage.getItem(SPOT) ?? 'null'))?.x ?? null; } catch { return null; }
 }
 
-function keep(area: Box, p: Pt) {
-  try { localStorage.setItem(SPOT, JSON.stringify(toFrac(area, p))); } catch { /* not kept: it starts at home next time */ }
+function keep(l: Pt[], x: number) {
+  try { localStorage.setItem(SPOT, JSON.stringify(toFrac({ ...lineSpan(l), top: 0, bottom: 1 }, { x, y: 1 }))); } catch { /* not kept: it starts at home next time */ }
 }
 
 /**
- * Where it may move, read again on a resize, a state update, the sidebar changing or something opening: the window
- * with roaming on (or when dropped away from home), else its home strip. A new area keeps it where it is, inside it.
+ * Where it may move, read again on a resize, a state update, the sidebar changing or a composer growing: the floor with
+ * roaming on (or when dropped away from home), else its home strip. A new floor keeps it where it is across, on it.
  */
 function place() {
   const p = pack();
   const el = m.el;
-  if (!p || !el || m.folding || m.drag) return;
+  if (!p || !el || m.folding || m.drag || m.fall) return;
   const g = geometry(p.manifest);
   const roam = !!S?.settings.mascotWander;
-  // Roaming turned off while out in the window: it walks home from there.
+  // Roaming turned off while out on the floor: it walks home from there.
   if (roam) m.placed = false;
-  else if (m.at === 'room' && Number.isFinite(m.p.x)) m.placed = true;
-  const room = feetArea(roomBox(), g);
+  else if (m.at === 'floor' && Number.isFinite(m.p.x)) m.placed = true;
   m.home = homeNow(g);
   const out = roam || m.placed;
-  const area = out ? room : m.home && strip(m.home);
-  if (!area) { halt(); m.area = null; m.at = null; fade(true); return; }
-  m.at = out ? 'room' : 'home';
-  if (!m.area || !sameBox(m.area, area)) {
+  const line = out ? floorNow(g) : null;
+  const area = out ? line && lineBox(line) : m.home && strip(m.home);
+  if (!area) { halt(); m.area = m.line = null; m.at = null; fade(true); return; }
+  m.at = out ? 'floor' : 'home';
+  if (!m.area || !sameBox(m.area, area) || (line && !sameLine(m.line, line))) {
     const walked = m.walking;
     halt();
     m.area = area;
+    m.line = line;
     if (walked) play();
     if (!Number.isFinite(m.p.x)) {
-      const k = roam ? kept() : null;
-      m.p = k ? fromFrac(area, k) : m.home ? { x: (m.home.left + m.home.right) / 2, y: m.home.y } : { x: (area.left + area.right) / 2, y: area.bottom };
+      const k = roam && line ? kept() : null;
+      const w = area.right - area.left;
+      m.p = { x: k !== null ? area.left + k * w : m.home ? (m.home.left + m.home.right) / 2 : area.left + w / 2, y: m.home ? m.home.y : area.bottom };
     }
-    m.p = clampPt(area, m.p);
+    m.p = line ? onFloor(line, m.p.x) : clampPt(area, m.p);
     el.style.translate = at(m.p);
     fade(false);
     schedule();
     return;
   }
   fade(false);
-  // Something it keeps off came over it or over where it is going (a field focused, a menu opened): it moves on now,
-  // unless it was just dropped there.
-  if (m.at === 'room' && roam && Date.now() >= m.restUntil) {
-    const ko = keepOut();
-    const end = m.walking ? m.path.at(-1) ?? m.seg?.to : m.p;
-    if (end && covers(end, g, ko)) {
-      const walked = m.walking;
-      halt();
-      if (walked) play();
-      // It cannot walk now (not idle, not at Full, the window in the background): it goes out and comes in elsewhere.
-      if (canWalk(p.manifest)) schedule(150); else hop(g, ko);
-      return;
-    }
-  }
   if (!m.wanderT && !m.walk) schedule();
 }
 
 /** Whether a stroll would walk now: idle, nothing playing once, at Full, in a focused window, with a walk state. */
-const canWalk = (man: MascotManifest) => m.mood === 'idle' && !m.once && !m.drag && walks(motion()) && document.hasFocus() && playable(man, 'walk');
-
-/** Out, and back in at a free spot (no walking): off what it must not cover when it cannot walk there. */
-function hop(g: Body, ko: Box[]) {
-  const area = m.area;
-  const to = area && pickSpot(Math.random, { area, from: m.p, body: g, keepOut: ko, busy, tries: 24 });
-  if (!to || !m.el) return;
-  fade(true);
-  m.folding = true;
-  clearTimeout(m.hideT);
-  m.hideT = window.setTimeout(() => {
-    m.folding = false;
-    m.p = to;
-    if (m.el) m.el.style.translate = at(to);
-    soon();
-  }, FADE);
-}
+const canWalk = (man: MascotManifest) => m.mood === 'idle' && !m.once && !m.drag && !m.fall && walks(motion()) && document.hasFocus() && playable(man, 'walk');
 
 /** See-through and click-through for a while (typing next to it, the pointer coming at something under it). */
 function shy(ms: number) {
   const el = m.el;
-  if (!el || m.at !== 'room' || m.drag) return;
+  if (!el || m.at !== 'floor' || m.drag) return;
   el.classList.add('shy');
   clearTimeout(m.shyT);
   m.shyT = window.setTimeout(() => el.classList.remove('shy'), ms);
@@ -446,7 +435,7 @@ function fade(out: boolean) {
 function schedule(ms?: number) {
   clearTimeout(m.wanderT);
   m.wanderT = 0;
-  if (!m.area || document.hidden || m.drag) return;
+  if (!m.area || document.hidden || m.drag || m.fall) return;
   const wait = ms ?? Math.max(pauseMs(Math.random), m.restUntil - Date.now());
   m.wanderT = window.setTimeout(() => { m.wanderT = 0; stroll(); }, wait);
 }
@@ -455,7 +444,7 @@ function schedule(ms?: number) {
 function stroll(nap = true) {
   const p = pack();
   const el = m.el;
-  if (!p || !el || !m.area || m.drag) return;
+  if (!p || !el || !m.area || m.drag || m.fall) return;
   // The bubble stays put while it is open.
   if (pop.owner === el) { schedule(); return; }
   const free = m.mood === 'idle' && !m.once && !m.walking;
@@ -467,21 +456,20 @@ function stroll(nap = true) {
   schedule();
 }
 
-/** Where to walk now: along home, back home after a drop with roaming off, or to a free spot in the window. */
+/** Where to walk now: along home, back home along the floor after a drop with roaming off, or along the floor. */
 function nextWay(g: Body & { k: number }): Pt[] | null {
   const area = m.area!;
-  if (m.at === 'home') {
+  if (m.at === 'home' || !m.line) {
     const to = wander(Math.random, area, m.p.x).to;
     return Math.abs(to - m.p.x) >= 1 ? [{ x: to, y: area.top }] : null;
   }
-  const ko = keepOut();
   if (m.placed) {
     if (!m.home) return null;
-    const to = { x: clampX(m.home, m.p.x), y: m.home.y };
-    return Math.hypot(to.x - m.p.x, to.y - m.p.y) < 1 ? [to] : route(m.p, to, ko, g, area) ?? [to];
+    const x = clampX(m.home, m.p.x);
+    return [...floorWay(m.line, m.p.x, x), { x, y: m.home.y }];
   }
-  const to = pickSpot(Math.random, { area, from: m.p, body: g, keepOut: ko, busy, reach: reach(pack()!.manifest.states.walk?.speed ?? 28, g.k) });
-  return to && route(m.p, to, ko, g, area);
+  const to = floorTo(Math.random, lineSpan(m.line), m.p.x, reach(pack()!.manifest.states.walk?.speed ?? 28, g.k));
+  return Math.abs(to - m.p.x) >= 1 ? floorWay(m.line, m.p.x, to) : null;
 }
 
 /** Walks `way` leg by leg, facing each leg's way across. */
@@ -503,7 +491,8 @@ function leg() {
   m.seg = { from, to };
   const run = el.animate([{ translate: at(from) }, { translate: at(to) }], { duration: walkMs(Math.hypot(to.x - from.x, to.y - from.y), p.manifest.states.walk!.speed ?? 28, g.k), easing: 'linear', fill: 'forwards' });
   m.walk = run;
-  run.onfinish = () => {
+  // `finished` rather than onfinish: it settles at once when the animation is finished early (the e2e flows do).
+  run.finished.then(() => {
     if (m.walk !== run) return;
     m.p = to;
     el.style.translate = at(to);
@@ -511,7 +500,7 @@ function leg() {
     m.walk = null;
     m.seg = null;
     leg();
-  };
+  }, () => { /* cancelled: halted or dragged */ });
 }
 
 function arrived() {
@@ -520,11 +509,14 @@ function arrived() {
   m.path = [];
   play();
   // Home again after a drop: back on the strip.
-  if (m.placed && m.home && Math.abs(m.p.y - m.home.y) < 1) { m.placed = false; m.area = null; m.at = 'home'; place(); return; }
+  if (m.placed && m.home && Math.abs(m.p.y - m.home.y) < 1) { m.placed = false; m.area = m.line = null; m.at = 'home'; place(); return; }
   schedule();
 }
 
-/* ---------- Dragging ---------- */
+/* ---------- Dragging, swinging and falling ---------- */
+
+/** Whether it swings and falls (else it is just put on the floor): not at Still, not with reduced motion. */
+const moving = () => !still() && motion() !== 'still';
 
 /** Pressed on it: past a few pixels it is a drag (it follows the pointer, kept in the window), else a click. */
 function grab(e: PointerEvent) {
@@ -533,17 +525,28 @@ function grab(e: PointerEvent) {
   if (!el || !p || e.button !== 0 || !Number.isFinite(m.p.x)) return;
   m.ungrab?.();
   const id = e.pointerId, start = { x: e.clientX, y: e.clientY };
-  let on = false, off = { x: 0, y: 0 };
+  let on = false, off = { x: 0, y: 0 }, lastX = e.clientX, lastT = e.timeStamp;
   try { el.setPointerCapture(id); } catch { /* the pointer is already gone */ }
   const move = (ev: PointerEvent) => {
     if (ev.pointerId !== id) return;
     if (!on) {
       if (!isDrag(ev.clientX - start.x, ev.clientY - start.y)) return;
       on = true;
-      // Stopped first, so a walking mascot is held where it is now, not where its leg began.
+      // Stopped first, so a walking or falling mascot is held where it is now, not where its leg began.
       lift();
       off = { x: m.p.x - start.x, y: m.p.y - start.y };
+      hold(geometry(p.manifest), off);
     }
+    // The swing runs on to this move at the speed so far, then takes the new speed (by the events' own times, so moves
+    // that reach the page together still swing it).
+    const now = ev.timeStamp, dt = (now - lastT) / 1000;
+    if (moving()) {
+      advance(now, m.vx);
+      if (dt > 0) m.vx = m.vx * 0.5 + ((ev.clientX - lastX) / dt) * 0.5;
+      if (!m.swingF) m.swingF = requestAnimationFrame(swung);
+    }
+    lastX = ev.clientX;
+    lastT = m.vxAt = now;
     const room = feetArea(roomBox(), geometry(p.manifest));
     if (!room) return;
     m.p = dragTo(room, { x: ev.clientX, y: ev.clientY }, off);
@@ -568,6 +571,7 @@ function grab(e: PointerEvent) {
 function lift() {
   const el = m.el!;
   halt();
+  if (m.fall) land(false, true);
   clearTimeout(m.wanderT);
   m.wanderT = 0;
   m.drag = true;
@@ -577,24 +581,97 @@ function lift() {
   play();
 }
 
-/** Let go: a small bounce, then it stays a while before it walks on from there (or home, with roaming off). */
+/** It hangs from the point it was grabbed at (`off`: its feet from the pointer): it swings round that point. */
+function hold(g: Body, off: Pt) {
+  const el = m.el!;
+  const px = g.ax - off.x, py = g.ay - off.y;
+  el.style.transformOrigin = `${px}px ${py}px`;
+  m.hang = py <= g.h / 2 ? 1 : -1;
+  m.sw = { a: 0, w: 0 };
+  m.vx = 0;
+  m.swingT = performance.now();
+}
+
+/** The swing run on to `now` (ms, the page's clock) with the pointer at `vx`, and drawn. */
+function advance(now: number, vx: number) {
+  if (m.swingT && now > m.swingT) m.sw = swing(m.sw, vx, (now - m.swingT) / 1000, m.hang);
+  m.swingT = Math.max(m.swingT, now);
+  if (m.el) m.el.style.rotate = settled(m.sw) ? '' : `${m.sw.a.toFixed(2)}deg`;
+}
+
+/** A frame of the swing while held; the pointer still for 80 ms counts as stopped, and it ends once it has settled. */
+function swung() {
+  m.swingF = 0;
+  if (!m.el || !m.drag || !moving()) { unswing(); return; }
+  const now = performance.now();
+  if (now - m.vxAt > 80) m.vx = 0;
+  advance(now, m.vx);
+  if (!m.vx && settled(m.sw)) { m.sw = { a: 0, w: 0 }; return; }
+  m.swingF = requestAnimationFrame(swung);
+}
+
+/** The swing ends: upright again (eased back when it was leaning and may move). */
+function unswing() {
+  cancelAnimationFrame(m.swingF);
+  m.swingF = m.swingT = 0;
+  const el = m.el, a = m.sw.a;
+  m.sw = { a: 0, w: 0 };
+  m.vx = 0;
+  if (!el) return;
+  el.style.rotate = '';
+  if (Math.abs(a) >= 1 && moving()) el.animate([{ rotate: `${a}deg` }, { rotate: '0deg' }], { duration: 180, easing: 'ease-out' });
+}
+
+/** Let go: it falls to the floor under it (or is put there), lands, and walks on from there a moment later. */
 function dropped() {
   const el = m.el;
   const p = pack();
   m.drag = false;
   m.dragged = true;
   window.setTimeout(() => { m.dragged = false; }, 0);
+  unswing();
   if (!el || !p) return;
   el.classList.remove('held');
-  const room = feetArea(roomBox(), geometry(p.manifest));
-  if (room) {
-    m.area = room;
-    m.at = 'room';
-    if (S?.settings.mascotWander) keep(room, m.p);
-    else m.placed = true;
-  }
   m.restUntil = Date.now() + dropRestMs(Math.random);
-  if (!still() && motion() !== 'still') m.view?.animate([{ translate: '0 -6px' }, { translate: '0 0' }], { duration: 240, easing: 'cubic-bezier(.3, 1.6, .6, 1)' });
+  const line = floorNow(geometry(p.manifest));
+  if (!line) { play(); schedule(); return; }
+  m.line = line;
+  m.area = lineBox(line);
+  m.at = 'floor';
+  if (!S?.settings.mascotWander) m.placed = true;
+  const to = onFloor(line, m.p.x);
+  if (S?.settings.mascotWander) keep(line, to.x);
+  m.fallTo = to;
+  const ms = moving() ? fallMs(to.y - m.p.y) : 0;
+  play();
+  if (!ms) { land(moving()); return; }
+  const run = el.animate([{ translate: at(m.p) }, { translate: at(to) }], { duration: ms, easing: to.y > m.p.y ? 'cubic-bezier(.55, .085, .68, .53)' : 'ease-out', fill: 'forwards' });
+  m.fall = run;
+  run.finished.then(() => { if (m.fall === run) land(true); }, () => { /* cancelled: grabbed again or hidden */ });
+}
+
+/**
+ * On the floor: where it fell to, with a squash on landing (`squash`); or, grabbed again on the way (`held`), where
+ * it is now.
+ */
+function land(squash: boolean, held = false) {
+  const el = m.el, run = m.fall, to = m.fallTo;
+  m.fall = null;
+  m.fallTo = null;
+  if (held && el && run) {
+    const [x, y] = getComputedStyle(el).translate.split(' ').map((v) => parseFloat(v));
+    const g = pack() && geometry(pack()!.manifest);
+    if (g && Number.isFinite(x) && Number.isFinite(y)) m.p = { x: x + g.ax, y: y + g.ay };
+  } else if (to) m.p = to;
+  run?.cancel();
+  if (!el) return;
+  el.style.translate = at(m.p);
+  if (held) return;
+  const g = pack() && geometry(pack()!.manifest);
+  if (squash && g) {
+    el.style.transformOrigin = `${g.ax}px ${g.ay}px`;
+    el.animate([{ scale: '1 1' }, { scale: '1.14 .84', offset: 0.3 }, { scale: '.96 1.05', offset: 0.65 }, { scale: '1 1' }], { duration: 320, easing: 'ease-out' });
+  }
   play();
   schedule();
 }
@@ -690,28 +767,19 @@ export function bindMascot() {
   addEventListener('resize', soon);
   // For the e2e flows (test/e2e/mascot.e2e.mjs): the next stroll now instead of after its pause.
   addEventListener('oma-mascot-walk', () => { clearTimeout(m.wanderT); m.wanderT = 0; m.restUntil = 0; stroll(false); });
-  // Out in the window: see-through while the user types next to it or the pointer comes at something clickable under it.
+  // Out on the floor: see-through while the user types next to it or the pointer comes at something clickable under it.
   addEventListener('keydown', (e) => {
     const f = (e.target as Element | null)?.closest?.(FIELD);
     if (f && m.el && near(f.getBoundingClientRect(), 48)) shy(2000);
   }, { capture: true, passive: true });
   addEventListener('pointermove', (e) => {
-    if (m.at !== 'room' || !m.el || m.drag || m.el.classList.contains('out')) return;
+    if (m.at !== 'floor' || !m.el || m.drag || m.el.classList.contains('out')) return;
     // Over it, the pointer is going for the mascot (a click or a drag); only reaching past it makes it see-through.
     const pt = { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY };
     if (!near(pt, 32) || near(pt, 0)) return;
     const under = document.elementsFromPoint(e.clientX, e.clientY).find((x) => !x.closest('#msc-layer'));
     if (under?.closest('a, button, input, textarea, select, [data-action], [role="button"], [tabindex]:not([tabindex="-1"])')) shy(800);
   }, { passive: true });
-  // A field focused or left, a menu, dialog or popover opening or closing: what it keeps off changed.
-  addEventListener('focusin', soon);
-  addEventListener('focusout', soon);
-  const opens = new MutationObserver(soon);
-  opens.observe(document.body, { childList: true });
-  for (const id of ['sheet', 'ctxmenu', 'away-pop', 'res-pop', 'usage-pop', 'dlg']) {
-    const x = document.getElementById(id);
-    if (x) opens.observe(x, { attributes: true, attributeFilter: ['hidden'], childList: true });
-  }
 
   const win = document.querySelector('.win');
   if (win) {
@@ -721,7 +789,7 @@ export function bindMascot() {
       const now = win.classList.contains('side-min');
       if (now === min) return;
       min = now;
-      // Out in the window it stays where it is; only its home moved.
+      // Out on the floor it stays where it is; only its home moved.
       if (!m.el || m.at !== 'home') { soon(); return; }
       fade(true);
       m.folding = true;
@@ -729,12 +797,12 @@ export function bindMascot() {
       m.hideT = window.setTimeout(() => { m.folding = false; soon(); }, FADE + 200);
     }).observe(win, { attributes: true, attributeFilter: ['class'] });
   }
-  // The panel's size, and the sidebar's sections: a row added or a section folded moves the last one's bottom without
-  // any state update (Done today, the bots fold). The sections are watched again whenever the sidebar is redrawn.
+  // The panels' and composers' sizes (the floor: a composer growing as the user types, a panel opening over it), and
+  // the sidebar's sections: a row added or a section folded moves the last one's bottom without any state update (Done
+  // today, the bots fold). The sections are watched again whenever the sidebar is redrawn.
   const sizes = new ResizeObserver(soon);
-  const panel = document.querySelector('.side-panel');
-  if (panel) sizes.observe(panel);
-  for (const id of ['chat-form', 'chat-tray']) {
+  for (const x of document.querySelectorAll('.side-rail, .side-panel, .inspector, .ins-rail')) sizes.observe(x);
+  for (const id of ['chat-form', 'chat-tray', 'ws-form', 'wp-form']) {
     const x = document.getElementById(id);
     if (x) sizes.observe(x);
   }
