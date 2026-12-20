@@ -2212,11 +2212,15 @@ export function init() {
     // The decision the strip above the text names, if any; otherwise a normal message (M7). Main answers it only
     // while it is still open.
     const wid = ui.wSel;
-    const answers = ui.decShown?.wid === wid ? ui.decShown.id : null;
-    // A message naming another Worker goes to the Dispatcher too, which can pass it on (shared/mentions.ts).
-    const forward = ui.wFwd.has(wid) || namesOtherWorker(mentions, wid);
-    const r = await tryCall('worker:send', wid, withMentions(replyText('ws', text), mentions), files, answers, forward, wsPreset(wid));
-    if (r.ok) wsPresetSent(wid);
+    // A message naming another Worker goes to the Dispatcher too, which can pass it on (shared/mentions.ts): it is a
+    // message then, not the answer to the decision the chip names, which goes to the Worker alone.
+    const other = namesOtherWorker(mentions, wid);
+    const answers = !other && ui.decShown?.wid === wid ? ui.decShown.id : null;
+    const forward = ui.wFwd.has(wid) || other;
+    // Skill chips go with a message, not into an answer; they stay for the next message.
+    const preset = answers ? null : wsPreset(wid);
+    const r = await tryCall('worker:send', wid, withMentions(replyText('ws', text), mentions), files, answers, forward, preset);
+    if (r.ok && preset) wsPresetSent(wid);
     return r.ok ? null : r.error;
   });
   // The same button as the chat's: with nothing typed, it stops the Worker (L3).

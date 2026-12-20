@@ -31,5 +31,7 @@ test('updateChip: a ready update restarts from the chip only while nothing works
 
 test('updateChip: a failed download or build is red', () => {
   assert.equal(updateChip(view({ state: 'failed', version: '1.2.0' }))?.tone, 'danger');
+  assert.equal(updateChip(view({ state: 'failed', source: 'main' }))?.tone, 'danger');
+  assert.equal(updateChip(view({ state: 'failed', source: 'release' })), null);
   assert.deepEqual(updateChip(view({ state: 'buildFailed', step: 3 })), { icon: 's-alert', label: '', tone: 'danger', apply: false });
 });

@@ -21,6 +21,7 @@ Items 9, 10 and 11 of the UX audit T-0544 (and the answer-target part of item 1)
    - The chip (`#ws-answer`, the reply chip's look) shows the question or plan's title; the tray head's "Send as message" link moved onto it, and "Answer it" stays in the head.
    - Why: the placeholder alone, gone once typing starts, let text answer a decision without the user noticing (item 1 of T-0544).
    - Rejected: never answering from the composer (the tray's cards stay the place for options; the text still answers on purpose).
+   - A text that @-mentions another Worker is a message (rule 3), not the answer; skill chips are not sent into an answer and stay for the next message.
 
 5. **The inspector's "Send message" button is gone.**
    - Why: it only focused the composer just below it (audit item 9).

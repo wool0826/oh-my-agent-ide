@@ -23,7 +23,9 @@ export function updateChip(u: UpdateView | null | undefined): UpdateChip | null 
     case 'downloading': return { icon: 's-import', label: `${Math.round(Math.min(Math.max(u.percent, 0), 100))}%`, tone: 'neutral', apply: false };
     case 'ready': return { icon: 's-refresh', label: v, tone: 'accent', apply: mayApply(u.state, u.blockers ?? { workers: 0, queued: 0, dispatcher: false }) };
     case 'link': return v ? { icon: 's-import', label: v, tone: 'accent', apply: false } : null;
-    case 'failed': case 'buildFailed': return { icon: 's-alert', label: v, tone: 'danger', apply: false };
+    // A failed download names its version; a failed check of main has none (as Settings > About says it).
+    case 'failed': return v || (u.source === 'main' && !u.url) ? { icon: 's-alert', label: v, tone: 'danger', apply: false } : null;
+    case 'buildFailed': return { icon: 's-alert', label: v, tone: 'danger', apply: false };
     default: return null;
   }
 }
