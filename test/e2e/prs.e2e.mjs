@@ -14,6 +14,8 @@ flow('a code task opens a PR, which is merged from the app', { repos: ['demo'] }
   await app.evaluate("await window.ide.call('pr:check'); return 1;");
   await app.until("!!document.querySelector('#chat-ins .prmerge.wait')", 'the Merge button, not ready yet');
   assert.deepEqual(await app.evaluate("const b = document.querySelector('#chat-ins .prmerge.wait'); return [b.getAttribute('aria-disabled'), b.dataset.tip, getComputedStyle(b).opacity];"), ['true', 'Waiting: approval', '0.45']);
+  // What it waits for is also a pill beside it, without hovering (T-0546).
+  assert.equal(await app.evaluate("document.querySelector('#chat-ins .prmerge.wait + .mwait')?.innerText"), 'Waiting: approval');
   await app.click('#chat-ins .prmerge.wait');
   assert.equal(await app.evaluate("!!document.querySelector('#chat-ins .prmerge.sure')"), false);
   // Approved: the same button opens.
@@ -187,4 +189,25 @@ flow('an issue of a repository is handed to the Dispatcher', {
   assert.match(await app.evaluate("document.querySelector('.mini.issue').innerText"), /#12 Tax is rounded twice[\s\S]*bug/);
   await app.click('[data-action="issue-assign"]');
   await app.until("document.querySelector('#chat-thread').innerText.includes('Work on issue #12: Tax is rounded twice')", 'the message in the chat');
+});
+
+flow('the result card opens its changes in one click and runs its task again (T-0546)', { repos: ['demo'] }, async (app) => {
+  const url = 'https://github.com/o/demo/pull/1';
+  await app.say(`@fake task demo Add a line\n@@fake write README.md # Demo\\nA line.\n@@fake commit Add a line\n@@fake pr ${url}\n@@fake result Added the line.`);
+  const card = '#chat-thread .attach[data-src^="card:"]';
+  await app.until(`!!document.querySelector('${card} .rsec-foot .rdiff')`, 'the Changes button on the card');
+  const x = task(await app.state(), 'Add a line');
+  // Its Worker's, with how many files the branch changed; then run again, before reply and bookmark.
+  const n = x.changedFiles.length;
+  assert.deepEqual(await app.evaluate(`const b = document.querySelector('${card} .rdiff'); return [b.dataset.id, b.getAttribute('aria-label'), b.dataset.tip, b.innerText.trim()];`), [x.workerId, `Changes: ${n} files`, `Changes: ${n} files`, String(n)]);
+  assert.deepEqual(await app.evaluate(`[...document.querySelectorAll('${card} .rsec-foot button')].map((b) => b.dataset.action).slice(0, 3)`), ['open-worker', 'cmp-changes', 'res-rerun']);
+  // One click: the Worker's Changes tab.
+  await app.click(`${card} .rdiff`);
+  await app.until("document.querySelector('#ws-tab-changes')?.getAttribute('aria-selected') === 'true' && !document.querySelector('#ws-diff').hidden", "the Worker's Changes tab");
+  // Back in the chat, Run again now makes the same request a new task.
+  await app.click('#views [data-v="chat"]');
+  await app.until(`!!document.querySelector('${card} [data-action="res-rerun"]')?.offsetParent`, 'the card again');
+  await app.click(`${card} [data-action="res-rerun"]`);
+  const again = await app.until(`return (await window.ide.call('state')).tasks.find((t) => t.rerunOf === '${x.id}');`, 'the rerun');
+  assert.equal(again.prompt, x.prompt);
 });

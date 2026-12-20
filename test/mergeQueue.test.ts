@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MERGE_QUEUE, MERGE_SENT_MS, checkCommands, enqueue, installsPackages, headEntry, heldInTurn, releaseHeld, localConflictBody, localStep, mergeRefusal, ownMergeTarget, selfMergeRefusal, turnOn, outputTail, requestEntry, requestedText, testsBody, inPhase, knownQueue, leave, leftKey, leftNote, merged, mergeGoing, newlyLeft, nextStep, phaseKey, prune, queueRows, queuedPrs, readyToQueue, removeEntry, tickAfter, updateRefused, updating, type QueueFacts } from '../src/shared/mergeQueue';
+import { MERGE_QUEUE, MERGE_SENT_MS, checkCommands, enqueue, installsPackages, headEntry, heldInTurn, releaseHeld, localConflictBody, localStep, mergeRefusal, ownMergeTarget, selfMergeRefusal, turnOn, outputTail, requestEntry, requestedText, testsBody, inPhase, knownQueue, leave, leftKey, leftNote, merged, mergeGoing, newlyLeft, nextStep, phaseKey, prune, queueRows, queuedPrs, queuePlace, readyToQueue, removeEntry, tickAfter, updateRefused, updating, type QueueFacts } from '../src/shared/mergeQueue';
 import { tr } from '../src/shared/i18n';
 import type { MergeQueueEntry, PrChecks, Task } from '../src/shared/types';
 
@@ -478,4 +478,17 @@ test('mergeQueue: scripts that install packages are named, so the test checkout 
   assert.equal(installsPackages({ setup: 'npm ci', reinstall: 'npm install', test: 'node --test' }), false);
   assert.equal(installsPackages({ build: 'npm run deps && tsc', deps: 'yarn --frozen-lockfile' }), true);
   for (const s of ['pnpm ci', 'pnpm add x', 'yarn add x', 'npm ic', 'yarn --immutable']) assert.equal(installsPackages({ test: s }), true, s);
+});
+
+test("mergeQueue: a PR's place in line counts only the entries still in it", () => {
+  const q = [
+    entry({ phase: 'checks' }),
+    entry({ taskId: 'T-2', prUrl: pr(2), left: { why: 'ciFailed', at: NOW } }),
+    entry({ taskId: 'T-4', prUrl: '', branch: 'agent/t-4', repo: 'local' }),
+    entry({ taskId: 'T-3', prUrl: pr(3) }),
+  ];
+  assert.equal(queuePlace(q, pr(1)), 1);
+  assert.equal(queuePlace(q, pr(3).toUpperCase()), 3);
+  assert.equal(queuePlace(q, pr(2)), null);
+  assert.equal(queuePlace(q, pr(9)), null);
 });
