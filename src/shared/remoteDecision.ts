@@ -21,13 +21,14 @@ export const CALLBACK_MAX = 64;
 type Asked = Pick<Decision, 'source' | 'options'>;
 
 /**
- * The answers a decision offers on the phone. A permission offers none: what runs on the computer is allowed there
- * (the T-0148 report, 2.2). A plan offers Approve and Deny, sent after the plan itself. A question offers each of its
- * options (T-0461), the recommended one marked, as the inbox card's buttons answer; one with none, or too many, is
- * answered by a reply.
+ * The answers a decision offers on the phone. A permission offers Allow and Deny (T-0548), as its OS notification
+ * does; allowing for the whole task stays on the computer. A bot proposal offers none. A plan offers Approve and Deny,
+ * sent after the plan itself. A question offers each of its options (T-0461), the recommended one marked, as the inbox
+ * card's buttons answer; one with none, or too many, is answered by a reply.
  */
 export function remoteChoices(say: Say, d: Asked): Choice[] {
-  if (d.source === 'permission' || d.source === 'bot') return [];
+  if (d.source === 'permission') return [{ label: say('allow'), answer: ALLOW }, { label: say('deny'), answer: DENY }];
+  if (d.source === 'bot') return [];
   if (d.source === 'plan') return [{ label: say('plan.approve'), answer: ALLOW }, { label: say('deny'), answer: DENY }];
   if (d.options.length > PHONE_CHOICES) return [];
   return d.options.map((o) => ({ label: o.label, answer: o.label, ...(o.recommended ? { recommended: true } : {}) }));
@@ -36,12 +37,14 @@ export function remoteChoices(say: Say, d: Asked): Choice[] {
 /**
  * Does the decision's message carry its answers as buttons? Only while answering from the phone is on. A plan only
  * with its own text (the summary level). A question at the title level only when no option has a description to
- * read first (decision 251: never chosen blind), since only the summary level shows them.
+ * read first (decision 251: never chosen blind), since only the summary level shows them. A permission only at the
+ * summary level too, under what it would run (T-0548), and only when that is whole (decisionNews' `command`).
  */
-export function offersAnswers(n: { source: Decision['source']; choices?: Choice[]; plan?: string; options?: Partial<DecisionOption>[]; script?: boolean }, p: { buttons: boolean; level: RemoteLevel }): boolean {
+export function offersAnswers(n: { source: Decision['source']; choices?: Choice[]; plan?: string; options?: Partial<DecisionOption>[]; script?: boolean; command?: string }, p: { buttons: boolean; level: RemoteLevel }): boolean {
   if (!p.buttons || !n.choices?.length) return false;
   if (n.source === 'plan') return p.level === 'summary' && !!n.plan;
   // A saved script to run (T-0486): its Run button only under the command it runs, which the summary level shows.
+  if (n.source === 'permission') return p.level === 'summary' && !!n.command;
   if (n.script) return p.level === 'summary';
   return p.level === 'summary' || !(n.options ?? []).some((o) => !!o.description?.trim());
 }

@@ -36,7 +36,7 @@ export type RemoteNews =
    * `choices`: what its buttons answer (remoteDecision.ts); `plan`: a plan's text, sent only with its buttons;
    * `brief`: the card's one-line fields; `links`: the pages its refs name.
    */
-  | { type: 'decision'; id: string; source: Decision['source']; who: string | null; title: string; detail: string; options: DecisionOption[]; choices?: Choice[]; plan?: string; task?: string | null; repo?: string | null; brief?: DecisionBrief | null; links?: string[]; script?: boolean; files?: string[]; parts?: DecisionPart[]; step?: number; deadline?: { at: string; option: string | null } }
+  | { type: 'decision'; id: string; source: Decision['source']; who: string | null; title: string; detail: string; options: DecisionOption[]; choices?: Choice[]; plan?: string; task?: string | null; repo?: string | null; brief?: DecisionBrief | null; links?: string[]; script?: boolean; files?: string[]; parts?: DecisionPart[]; step?: number; deadline?: { at: string; option: string | null }; command?: string }
   | { type: 'result'; task: string; who: string; title: string; summary: string; ok: boolean; label?: string; step?: ResultStep; code?: boolean; prUrl?: string | null; links?: string[]; repo?: string | null; files?: string[] }
   | { type: 'pr'; task: string; title: string; merged: boolean; prUrl: string | null }
   | { type: 'error'; text: string; who?: string | null }
@@ -139,8 +139,12 @@ export function newsMessage(say: Say, n: RemoteNews, level: RemoteLevel, answers
       const due = n.deadline ? say('tg.d.deadline', { time: deadlineClock(n.deadline.at, Date.now()), opt: n.deadline.option ?? say('dec.recommended') }) : null;
       const meta = [say(n.source === 'plan' ? 'tg.k.approve' : 'tg.k.decide'), n.who ?? say('tg.st.dispatcher'), tag(n.task), n.repo, due];
       const open = navButton.open(say, n.task ?? `d:${n.id}`);
-      // A permission asks to run something: the command and its files stay on the desktop.
-      if (n.source === 'permission') return { text: card({ icon: '🔐', title: say('tg.k.perm'), meta }), buttons: [[open]], quiet: false };
+      // A permission asks to run something (T-0548): with its Allow and Deny buttons, what it would run is shown
+      // above them; without them, the command and its files stay on the desktop.
+      if (n.source === 'permission') {
+        const quote = answers.length ? permissionQuote(say, n) : null;
+        return { text: card({ icon: '🔐', title: say('tg.k.perm'), meta, quote }), buttons: [...(quote ? answers : []), [open]], quiet: false };
+      }
       // Words in reply answer a decision only at the summary level (answersByReply), where its text was shown.
       const nav = n.source === 'plan' ? (answers.length ? [navButton.revise(say, n.id)] : [open])
         : !n.who && full ? [navButton.reply(say, n.id)] : [open];
@@ -248,9 +252,7 @@ function decisionQuote(say: Say, n: DecisionNews, answers: TgButton[][], settled
   if (n.source === 'plan') return n.plan ? plainText(n.plan, PLAN_MAX) : '';
   const parts: string[] = [];
   const title = line(n.title);
-  const b = n.brief;
-  const fields = b ? ([['brief.what', b.what], ['brief.why', b.why], ['brief.risk', b.risk], ['brief.out', b.out]] as const) : [];
-  const brief = fields.map(([k, v]) => [k, line(v ?? '', 160)] as const).filter(([, v]) => v && v !== title).map(([k, v]) => `${say(k)}: ${v}`);
+  const brief = briefLines(say, n, title);
   if (brief.length) parts.push(brief.join('\n'));
   const body = plainText(n.detail, 500);
   if (body && body !== title) parts.push(body);
@@ -265,6 +267,26 @@ function decisionQuote(say: Say, n: DecisionNews, answers: TgButton[][], settled
   }
   return parts.join('\n\n');
 }
+
+/** The card's What / Why / Risk / Result lines, each but one that only repeats the title. */
+function briefLines(say: Say, n: DecisionNews, title: string): string[] {
+  const b = n.brief;
+  const fields = b ? ([['brief.what', b.what], ['brief.why', b.why], ['brief.risk', b.risk], ['brief.out', b.out]] as const) : [];
+  return fields.map(([k, v]) => [k, line(v ?? '', 160)] as const).filter(([, v]) => v && v !== title).map(([k, v]) => `${say(k)}: ${v}`);
+}
+
+/** A permission's quote, sent only with its buttons (T-0548): what it asks, its card's lines, and the command or files. */
+function permissionQuote(say: Say, n: DecisionNews): string {
+  const title = line(n.title);
+  // The command as it is, every line kept: the user allows exactly what they read.
+  return [title, briefLines(say, n, title).join('\n'), n.command ?? ''].filter(Boolean).join('\n\n');
+}
+
+/**
+ * The longest command a permission shows on the phone (T-0548). The card keeps up to 1200 characters, cut past that,
+ * so a longer one may not be whole: it is answered on the computer.
+ */
+export const PHONE_COMMAND_MAX = 1000;
 
 /**
  * A decision's message once it is settled (edited in place, 3A): marked decided with the answer under it, or
@@ -401,6 +423,8 @@ export function decisionNews(d: Pick<Decision, 'id' | 'source' | 'workerId' | 't
   const files = refImages(d.refs);
   // A saved script to approve (run_script, T-0486): the phone shows the exact command that would run.
   const detail = d.script && d.code ? [d.detail, d.code].filter(Boolean).join('\n\n') : d.detail;
+  // A permission's command (T-0548), whole, only beside its buttons (newsMessage); one too long has no buttons.
+  const command = d.source === 'permission' && d.code?.trim() && d.code.length <= PHONE_COMMAND_MAX ? d.code : null;
   return {
     type: 'decision', id: d.id, source: d.source, who: d.workerId, title: d.title, detail,
     options: d.options.map((o) => ({ label: o.label, ...(o.description ? { description: o.description } : {}), ...(o.recommended ? { recommended: true } : {}) })),
@@ -409,5 +433,6 @@ export function decisionNews(d: Pick<Decision, 'id' | 'source' | 'workerId' | 't
     ...(files.length ? { files } : {}),
     ...(d.parts?.length ? { parts: d.parts, step: d.step ?? 0 } : {}),
     ...(d.deadline && !d.deadline.hit ? { deadline: { at: d.deadline.at, option: deadlineOption(d) } } : {}),
+    ...(command ? { command } : {}),
   };
 }

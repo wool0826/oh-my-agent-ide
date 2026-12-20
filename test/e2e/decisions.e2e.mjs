@@ -361,6 +361,17 @@ flow('a card of several questions stars the recommended option and rings only th
   assert.deepEqual(await look('B'), [false, true, false]);
 });
 
+flow('a click on a decision\'s OS notification opens the window at its card, from any view (T-0548)', {}, async (app) => {
+  await app.say('@fake task - Split or not\n@@fake ask Split the PR in two? | Split | Keep as one\n@@fake result Went with the answer.');
+  await app.until(`!!document.querySelector('${answer('Split')}')`, 'the question card');
+  const id = (await app.state()).decisions.find((d) => d.status === 'pending').id;
+  await app.click('[data-action="open-settings"]');
+  await app.until("!!document.querySelector('.pane[data-pane]')", 'Settings open');
+  await app.evaluate(`await window.ide.call('e2e:notifyClick', ${JSON.stringify(id)}); return 1;`);
+  await app.until(`return document.activeElement?.id === ${JSON.stringify(`dec-${id}`)}`, 'the card selected with the focus');
+  await app.until("return document.getElementById('sheet').hidden && !document.body.classList.contains('modal')", 'Settings closed for the card');
+});
+
 flow('a question links what to read: its Refs chips fold past three, an option with a picture opens it in the viewer that answers, a folded card counts them (T-0366)', {}, async (app) => {
   // Two pictures and two notes where a Worker would leave them; the words before the question name the notes and two pages.
   const dir = path.join(app.home, 'refs');

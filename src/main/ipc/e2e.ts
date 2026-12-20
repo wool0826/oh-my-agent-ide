@@ -11,7 +11,7 @@ import { checkPrs, pollAutomationEvents, runMergeQueue } from '../prmonitor';
 import { diagnostics } from '../diagnostics';
 import { autoSleep } from '../sleep';
 import { away } from '../away';
-import { badge, usageNotes } from '../notify';
+import { badge, openDecision, usageNotes } from '../notify';
 import { accounts } from '../accounts';
 import { e2eWindow } from '../windowPlace';
 import { voice, type MicAccess } from '../voice';
@@ -80,6 +80,8 @@ export function registerE2eIpc(awake: { readonly held: boolean }) {
   // The Worker news waiting for the Dispatcher's next turn.
   handle('e2e:updates', () => [...store.data.pendingUpdates]);
   handle('e2e:badge', () => badge);
+  // A click on a decision's OS notification (T-0548), which a test run cannot press.
+  handle('e2e:notifyClick', (id: string) => openDecision(String(id)));
   handle('e2e:publish', (why: 'login' | 'failed' | null, delay?: number) => { e2ePublish.why = why === 'login' || why === 'failed' ? why : null; e2ePublish.delay = Math.min(Number(delay) || 0, 10_000); });
   // A session reports an account's 5h usage; the usage warnings told so far (T-0180).
   handle('e2e:usage', (id: string, pct: number, resetsAt: string) => accounts.applyUsage(id, { five_hour: { utilization: pct, resets_at: resetsAt } }));
