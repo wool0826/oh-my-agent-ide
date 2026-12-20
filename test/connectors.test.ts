@@ -10,6 +10,9 @@ const own: ServerStatus = { name: 'oma', status: 'failed', scope: 'sdk' };
 test('connectors on: the Artifact tool is enabled; off: it and the claude.ai connectors are kept out', () => {
   assert.deepEqual(connectorSettings(true), { enableArtifact: true });
   assert.deepEqual(connectorSettings(false), { enableArtifact: false, disableClaudeAiConnectors: true });
+  // A Worker task that publishes nothing (T-0531): the connectors without the Artifact tools.
+  assert.deepEqual(connectorSettings(true, false), { enableArtifact: false });
+  assert.deepEqual(connectorSettings(false, true), { enableArtifact: false, disableClaudeAiConnectors: true });
   // The session's own flag settings win; unset leaves Claude Code's defaults.
   assert.deepEqual(sessionSettings({ bashOutputMaxChars: 10 }, false), { enableArtifact: false, disableClaudeAiConnectors: true, bashOutputMaxChars: 10, autoCompactWindow: (sessionSettings({}) as { autoCompactWindow: number }).autoCompactWindow });
   assert.equal('enableArtifact' in (sessionSettings({}) as object), false);

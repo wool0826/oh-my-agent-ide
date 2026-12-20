@@ -8,7 +8,7 @@ import { store } from '../store';
 import { workerMemoryDigest } from '../memory';
 import { type Task, type Worker } from '../../shared/types';
 import { connectorPrompt } from './connectors';
-import { SHELL_DESC_RULE } from './workerText';
+import { SHELL_DESC_RULE, WAIT_ONCE_RULE } from './workerText';
 import { resultLinkList } from '../../shared/linkify';
 import { prCandidates } from '../../shared/prOwner';
 import { WORKER_MARK } from '../../shared/prComments';
@@ -66,7 +66,7 @@ export function workerPrompt(w: Worker, codex = false) {
     codex
       ? '- Make independent tool calls in the same step, not one at a time.'
       : '- Make independent tool calls in the same step, not one at a time: several Grep, Glob or Read calls go in one message.',
-    ...(codex ? [] : [SHELL_DESC_RULE]),
+    ...(codex ? [] : [WAIT_ONCE_RULE, SHELL_DESC_RULE]),
     '',
     'Code tasks:',
     '- The current folder is a git worktree of the repository. Create the branch named in the task message from the default branch and work there.',

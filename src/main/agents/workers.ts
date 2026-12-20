@@ -31,7 +31,9 @@ import { WORKER_COMPACT } from '../../shared/compactInstructions';
 import type { QueueMove } from '../../shared/queue';
 import type { AmendInput } from '../../shared/amend';
 import { needsPlan, taskStarted, workerPrompt } from './workerPrompt';
-import { SHELL_OUTPUT_CHARS, type TellKind, UNUSED_TOOLS, WORKER_ENV } from './workerText';
+import { SHELL_OUTPUT_CHARS, type TellKind, WORKER_ENV } from './workerText';
+import { needsArtifacts, workerDisallowedTools } from '../../shared/workerTools';
+import { gitBashFound } from './gitBash';
 import { workerCodexTools, workerMemoryDir, workerTools, type BotTools, type StepsOp } from './workerTools';
 import { readFilesIn } from './readFiles';
 import { dryRun as botDryRun, propose as proposeBot } from '../botBuild';
@@ -268,9 +270,11 @@ export class WorkerManager {
       // Off in Settings: no Claude Code auto-memory at all, rather than a separate one per worktree.
       settings: { ...(loadSettings().claudeMemory ? { autoMemoryDirectory: memDir } : { autoMemoryEnabled: false }), bashOutputMaxChars: SHELL_OUTPUT_CHARS },
       mcpServers: { oma: workerTools(loadSettings().claudeMemory ? memDir : null, (kind, text) => this.fromWorker(w, kind, text), (op) => this.steps(w, op), () => this.currentTask(w), (text, reason) => this.suggest(w, text, reason), this.botTools(w), () => requestMerge(w, this.currentTask(w)), readFiles) },
-      disallowedTools: UNUSED_TOOLS,
+      disallowedTools: workerDisallowedTools(process.platform, gitBashFound()),
       env: WORKER_ENV,
       connectors: loadSettings().claudeConnectors,
+      // The Artifact tools only for a task that asks for them; a question between tasks goes by the latest one (T-0531).
+      artifacts: () => { const task = currentTask(w, (id) => store.task(id)); return task ? needsArtifacts(task) : null; },
       allowedTools: connectorAllowedTools(loadSettings().claudeConnectors, loadSettings().artifactAutoReply),
       // Never between turns: a Worker is compacted before its next task (startTask, WORKER_TASK_COMPACT). In the middle
       // of one only Claude Code compacts it, by itself past WORKER_COMPACT_AT (the Worker window less its reserve).
