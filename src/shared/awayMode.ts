@@ -318,6 +318,26 @@ export function awayMergeRef(act: Pick<AwayAct, 'tool' | 'input'>, own: AwayOwn 
   return refs.size === 1 ? [...refs][0] : null;
 }
 
+/**
+ * What each PR merge of a line names (T-0537): a number, a URL, a branch, or '' for the branch checked out. A GraphQL
+ * merge names a PR only by its node id: left out.
+ */
+export function prMergeTargets(tool: string, input: unknown): string[] {
+  const shell = shellOf(tool);
+  if (!shell) return [];
+  const text = String(((input ?? {}) as Record<string, unknown>).command ?? '');
+  const out: string[] = [];
+  for (const c of readShell(text, shell).cmds) {
+    if (c.prog !== 'gh') continue;
+    const m = prMergeOf(c);
+    if (m) { out.push(m.target.replace(/^#/, '')); continue; }
+    const api = ghApi(c);
+    const p = api && api.method !== 'GET' ? /^repos\/([^/]+\/[^/]+)\/pulls\/(\d+)\/merge$/i.exec(api.path) : null;
+    if (p) out.push(`https://github.com/${p[1]}/pull/${p[2]}`);
+  }
+  return out;
+}
+
 function ghWords(c: ShellCmd): string[] {
   const out: string[] = [];
   for (let i = 0; i < c.args.length && out.length < 2; i++) {

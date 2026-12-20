@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MERGE_QUEUE, MERGE_SENT_MS, checkCommands, enqueue, headEntry, heldInTurn, releaseHeld, localConflictBody, localStep, mergeRefusal, selfMergeRefusal, turnOn, outputTail, requestEntry, requestedText, testsBody, inPhase, knownQueue, leave, leftKey, leftNote, merged, mergeGoing, newlyLeft, nextStep, phaseKey, prune, queueRows, queuedPrs, readyToQueue, removeEntry, tickAfter, updateRefused, updating, type QueueFacts } from '../src/shared/mergeQueue';
+import { MERGE_QUEUE, MERGE_SENT_MS, checkCommands, enqueue, headEntry, heldInTurn, releaseHeld, localConflictBody, localStep, mergeRefusal, ownMergeTarget, selfMergeRefusal, turnOn, outputTail, requestEntry, requestedText, testsBody, inPhase, knownQueue, leave, leftKey, leftNote, merged, mergeGoing, newlyLeft, nextStep, phaseKey, prune, queueRows, queuedPrs, readyToQueue, removeEntry, tickAfter, updateRefused, updating, type QueueFacts } from '../src/shared/mergeQueue';
 import { tr } from '../src/shared/i18n';
 import type { MergeQueueEntry, PrChecks, Task } from '../src/shared/types';
 
@@ -434,6 +434,17 @@ test('mergeQueue: a task the queue can take may not merge its PR itself; others 
   assert.equal(selfMergeRefusal(null, repo), null);
   assert.equal(selfMergeRefusal({ kind: 'other', branch: null }, repo), null);
   assert.equal(selfMergeRefusal({ kind: 'code', branch: 'agent/t-1' }, null), null);
+});
+
+test('mergeQueue: a merge names the task\'s own PR by its branch, number or URL (T-0537)', () => {
+  const url = 'https://github.com/o/r/pull/12';
+  assert.equal(ownMergeTarget('', 'agent/t-1', null), true);
+  assert.equal(ownMergeTarget('agent/t-1', 'agent/t-1', null), true);
+  assert.equal(ownMergeTarget('12', 'agent/t-1', null), false);
+  assert.equal(ownMergeTarget('12', 'agent/t-1', url), true);
+  assert.equal(ownMergeTarget('https://GitHub.com/o/r/pull/12/', 'agent/t-1', url), true);
+  assert.equal(ownMergeTarget('99', 'agent/t-1', url), false);
+  assert.equal(ownMergeTarget('https://github.com/o/r/pull/99', 'agent/t-1', url), false);
 });
 
 test('mergeQueue: the test phase and the new reasons have their words', () => {

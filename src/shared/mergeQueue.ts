@@ -461,6 +461,17 @@ export function selfMergeRefusal(task: Pick<Task, 'kind' | 'branch'> | null, rep
   return 'Refused: merges go through the app\'s merge queue, which runs the tests, the build and the screen check before it squash-merges. Do not run gh pr merge or the merge API: once the PR is open and the tests and build pass, call request_merge, then finish your report.';
 }
 
+/**
+ * Whether a merge's target (awayMode.ts prMergeTargets) is the task's own PR: the branch checked out ('') or its
+ * branch by name, or its PR's number or URL. Without the PR's URL a number or URL is not known to be its own.
+ */
+export function ownMergeTarget(target: string, branch: string, prUrl: string | null): boolean {
+  if (target === '' || target === branch) return true;
+  if (!prUrl) return false;
+  const n = /\/pull\/(\d+)/.exec(prUrl)?.[1];
+  return /^\d+$/.test(target) ? target === n : key(target.replace(/\/+$/, '')) === key(prUrl.replace(/\/+$/, ''));
+}
+
 /** request_merge's answer once the merge is in line. */
 export function requestedText(a: { pos: number; of: number; local: boolean; base: string }): string {
   return [

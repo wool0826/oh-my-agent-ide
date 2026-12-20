@@ -42,17 +42,24 @@ test('awayHook: the merge it asks about goes by the merge rule: the task\'s own 
 
 test('awayHook: a Worker\'s own PR merge is refused for request_merge, whatever the merge rule\'s switch (T-0537)', async () => {
   const why = 'Refused: merges go through the app\'s merge queue';
-  const hook = selfMergeHook(() => why).hooks[0];
-  const run = async (command: string, refusal: string | null = why) => {
-    const h = refusal === why ? hook : selfMergeHook(() => refusal).hooks[0];
-    const out = await h({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } } as never, undefined, { signal: new AbortController().signal });
+  let looked = 0;
+  const own = { why, branch: 'agent/t-1', prUrl: async () => { looked++; return 'https://github.com/o/r/pull/12'; } };
+  const run = async (command: string, self: typeof own | null = own) => {
+    const out = await selfMergeHook(() => self).hooks[0]({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } } as never, undefined, { signal: new AbortController().signal });
     return (out as { hookSpecificOutput?: { permissionDecision?: string; permissionDecisionReason?: string } }).hookSpecificOutput ?? null;
   };
-  assert.deepEqual(await run('gh pr merge 12 --squash'), { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: why });
+  assert.deepEqual(await run('gh pr merge --squash'), { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: why });
+  assert.equal((await run('gh pr merge agent/t-1 --squash'))?.permissionDecision, 'deny');
+  assert.equal(looked, 0);
+  assert.equal((await run('gh pr merge 12 --squash'))?.permissionDecision, 'deny');
   assert.equal((await run('git push && gh api -X PUT repos/o/r/pulls/12/merge'))?.permissionDecision, 'deny');
+  assert.equal((await run('gh api graphql -f query=\'mutation { mergePullRequest(input: {pullRequestId: "X"}) { clientMutationId } }\''))?.permissionDecision, 'deny');
+  // Another PR (a dependency bump the task was asked to merge): the merge rule decides as before.
+  assert.equal(await run('gh pr merge 99 --squash'), null);
+  assert.equal(await run('gh pr merge https://github.com/o/r/pull/99'), null);
   assert.equal(await run('gh pr view 12 --json state'), null);
-  // A task the queue cannot take (no branch of its own, no registered repository): the merge rule decides as before.
-  assert.equal(await run('gh pr merge 12 --squash', null), null);
-  assert.equal(selfMergeGate('PowerShell', { command: 'gh pr merge 12' }, () => why)?.deny, why);
-  assert.equal(selfMergeGate('Read', { file_path: 'gh pr merge' }, () => why), null);
+  // A task the queue cannot take (no branch of its own, no registered repository).
+  assert.equal(await run('gh pr merge --squash', null), null);
+  assert.equal((await selfMergeGate('PowerShell', { command: 'gh pr merge 12' }, () => own))?.deny, why);
+  assert.equal(await selfMergeGate('Read', { file_path: 'gh pr merge' }, () => own), null);
 });

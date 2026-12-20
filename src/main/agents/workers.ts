@@ -4,7 +4,7 @@ import { connectorAllowedTools } from './connectors';
 import { CodexSession } from './codexSession';
 import { codexClient } from '../codex/client';
 import { providerOf } from '../../shared/models';
-import { alwaysAskHook, botToolHook, readOnlyHook, selfMergeHook } from './permissions';
+import { alwaysAskHook, botToolHook, readOnlyHook, selfMergeHook, type SelfMerge } from './permissions';
 import { selfMergeRefusal } from '../../shared/mergeQueue';
 import { REMIND_AFTER, stepsReminder, stepsReminderHook } from './stepsReminder';
 import { REVIEWER, reviewerAgent } from './selfReview';
@@ -17,7 +17,7 @@ import { cachedModels, claudeHelperModel } from '../models';
 import { modelLabel as labelFor } from '../../shared/models';
 import { ensureWorktree, ghEnv } from '../repos';
 import { t } from '../i18n';
-import { ensureDir, nowIso, oneLine } from '../util';
+import { ensureDir, nowIso, oneLine, run } from '../util';
 import { log } from '../log';
 import { artifactCommentLine } from '../../shared/artifactComment';
 import type { Provider, ShellRelayLog, Task, Worker } from '../../shared/types';
@@ -167,10 +167,18 @@ export class WorkerManager {
     return { readOnly: !!task?.readOnly, botRead: task?.readOnly ? botWatch.allowedTools(serverBot(task), true) : null };
   }
 
-  /** Why the Worker may not merge its PR itself (T-0537): its task goes through request_merge and the merge queue. */
-  selfMergeOf(w: Worker): string | null {
+  /** Why the Worker may not merge its own PR itself (T-0537): its task goes through request_merge and the merge queue. */
+  selfMergeOf(w: Worker): SelfMerge | null {
     const task = this.currentTask(w);
-    return selfMergeRefusal(task, task?.repo ? store.repo(task.repo) ?? null : null);
+    const why = selfMergeRefusal(task, task?.repo ? store.repo(task.repo) ?? null : null);
+    if (!why || !task?.branch) return null;
+    const branch = task.branch;
+    const prUrl = async () => {
+      if (task.prUrl) return task.prUrl;
+      const r = await run('gh', ['pr', 'view', branch, '--json', 'url', '-q', '.url'], { cwd: w.cwd, env: ghEnv(), timeoutMs: 30_000 }).catch(() => null);
+      return r?.code === 0 ? r.stdout.trim() || null : null;
+    };
+    return { why, branch, prUrl };
   }
 
   /** The bot builder's tools (main/botBuild.ts), working only while the Worker's task is a builder's. */

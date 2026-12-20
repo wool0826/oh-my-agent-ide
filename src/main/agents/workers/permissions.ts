@@ -66,8 +66,8 @@ export function codexApproval(m: WorkerManager, w: Worker) {
     const tool = req.kind === 'command' ? (req.shell === 'powershell' ? 'PowerShell' : 'Bash') : 'Edit';
     const input = req.kind === 'command' ? { command: req.command } : { file_path: req.files.join(', ') };
     // Its own PR merged by hand (T-0537): declined without a card; request_merge is the way.
-    const self = selfMergeGate(tool, input, () => m.selfMergeOf(w));
-    if (self) { store.log(w.id, 'event', self.deny); return 'decline'; }
+    const self = await selfMergeGate(tool, input, () => m.selfMergeOf(w));
+    if (self) { store.log(w.id, 'event', t('log.selfMergeRefused')); return 'decline'; }
     const prev = awaitDecision(m, w, task);
     const code = (req.kind === 'command' ? `$ ${req.command}` : req.files.join('\n')).slice(0, 1200);
     // One file names a folder; several files are asked about each time.
@@ -152,7 +152,7 @@ export function permissionHandler(m: WorkerManager, w: Worker): CanUseTool {
     const ro = rule.readOnly ? readOnlyGate(toolName, input, rule.botRead) : null;
     if (ro) return { behavior: 'deny', message: ro.deny };
     // Its own PR merged by hand (T-0537): refused, as selfMergeHook does first.
-    const self = selfMergeGate(toolName, input, () => m.selfMergeOf(w));
+    const self = await selfMergeGate(toolName, input, () => m.selfMergeOf(w));
     if (self) return { behavior: 'deny', message: self.deny };
     if (toolName === 'AskUserQuestion') return answerQuestions(m, w, input, opts.signal);
     if (toolName === 'ExitPlanMode') return reviewPlan(m, w, input, opts.signal);
