@@ -8,6 +8,7 @@ import { accounts } from '../../accounts';
 import { store } from '../../store';
 import { loadSettings } from '../../settings';
 import { EFFORTS, type Effort } from '../../../shared/types';
+import { EFFORT_FIELD } from '../../../shared/taskEffort';
 import { waitsForSlot } from '../../../shared/slots';
 import { scheduledText } from '../workers/schedule';
 import { overlapNote } from '../../../shared/overlap';
@@ -38,7 +39,7 @@ export const taskFields = {
   after_task_id: z.string().optional().describe('Start only after this task\'s PR is merged (e.g. a follow-up that needs the merged change)'),
   mockup_task_id: z.string().optional().describe('For a code task built from a mock-up: the mock-up task\'s id. The app adds the mock-up and the option the user picked on its decision card (with that option\'s link) to the prompt, takes the mock-up\'s repo, topic, area and scope when you leave them out, and links the two tasks. Fails while that card is still open.'),
   hold: z.boolean().optional().describe('Queue it held: it takes no Worker or slot and nothing starts it until the user starts it from the queue or tells you to (start_task). Only when the user says to queue it for later, on their go ("queue it, I\'ll say when", "don\'t start yet"). With after_task_id it starts once both happened: released and that PR merged. Not with worker_id or new_worker.'),
-  effort: z.enum(EFFORTS as [Effort, ...Effort[]]).optional().describe('Reasoning effort for this task. Omit for the default. medium for mechanical work (resolving conflicts, renames, small or CI fixes), low for trivial edits or lookups, xhigh or max for hard debugging, tricky concurrency, or design.'),
+  effort: z.enum(EFFORTS as [Effort, ...Effort[]]).optional().describe(EFFORT_FIELD),
   plan_first: z.boolean().optional().describe('The Worker investigates read-only and proposes a plan; the user approves it in the decision inbox before any change, and the same Worker then carries it out. Use when the user asks to see a plan first, or the change is large, risky, or ambiguous. Write the prompt for the whole job, not "plan only".'),
   budget_usd: z.number().positive().optional().describe('Spend budget for this task in USD (API-equivalent estimate), only when the user names one; omit for the default from settings. Passing it marks the task and tells the user once; the task keeps going.'),
   skills: z.array(z.string()).optional().describe('Skills the Worker must use, by name without "/". Always pass every skill the user picked ("[Skills the user picked: ...]"). You may add a skill list_repos names for that repository when it clearly fits the task; the user sees which ones you added. The repository\'s "always added" skills are added by the app.'),
@@ -74,8 +75,10 @@ export const handOut = async (d: Dispatcher, a: z.infer<z.ZodObject<typeof taskF
   const on = task.account ? ` It runs only on ${accounts.labelOf(task.account)}.` : '';
   const perm = task.ollamaPermit ? ` On an Ollama account it runs with permission ${task.ollamaPermit}.` : '';
   const dropped = a.effort && !task.effort ? ` Effort ${a.effort} was not applied: the user fixed effort in Settings (${loadSettings().workerEffort}).` : '';
+  // The effort the app set by the kind of task (T-0528), so the Dispatcher can amend it before the task starts.
+  const byKind = !a.effort && task.effort ? ` Effort ${task.effort}: the default for this kind of task; amend it with update_task if it needs more.` : '';
   const from = mock ? ` Built from mock-up ${mock.id}: the pick is in its prompt and the two tasks link to each other.` : '';
-  const notes = `${from}${on}${perm}${wait}${dropped}${overlapNote(task, task.overlaps ?? [], store.data.tasks)}`;
+  const notes = `${from}${on}${perm}${wait}${dropped}${byKind}${overlapNote(task, task.overlaps ?? [], store.data.tasks)}`;
   if (!w) return { task, worker: null, text: `${task.id} is queued with no Worker yet: one is picked when it can start${task.afterTaskId ? ` (the Worker of ${task.afterTaskId} if it is free then)` : ''}, and you are told which.${notes}` };
   const how = reused ? ` Reused ${w.id}: ${reused}.` : a.worker_id ? '' : ` ${w.id} is a new Worker: no idle Worker${task.repo ? ` on ${task.repo}` : ''}${task.account ? ` and on ${accounts.labelOf(task.account)}` : ''} fit (busy, compacting, or none yet).`;
   return { task, worker: w, text: `${task.id} assigned to ${w.id}.${how}${notes}` };
