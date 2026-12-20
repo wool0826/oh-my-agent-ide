@@ -54,6 +54,20 @@ export function releaseHeld(queue: readonly MergeQueueEntry[], tasks: readonly P
   return queue.map((e) => (e.phase !== 'waiting' && heldInTurn(e, tasks) ? { ...e, phase: 'waiting', since: now, updatedFrom: null } : e));
 }
 
+type TurnTask = Pick<Task, 'id' | 'status' | 'prUrl'> & { repo?: string | null; branch?: string | null };
+
+/**
+ * Who is at work on the entry now, read again after a step's awaits (T-0537): 'held' when its own Worker asked for the
+ * merge and is in a turn on the task again (it keeps its place, the next one goes first), 'busy' when another turn is
+ * at work on its PR or branch (it leaves), null when no one is. A merge its Worker asked for is never taken out of
+ * the queue by that Worker's own next turn.
+ */
+export function turnOn(e: MergeQueueEntry, tasks: readonly TurnTask[]): 'held' | 'busy' | null {
+  if (heldInTurn(e, tasks)) return 'held';
+  const same = (x: TurnTask) => (e.branch ? x.repo === e.repo && x.branch === e.branch : !!x.prUrl && key(x.prUrl) === key(e.prUrl));
+  return tasks.some((x) => IN_TURN.has(x.status) && same(x)) ? 'busy' : null;
+}
+
 /** The entry whose turn it is: the first still in the queue that is not held by its Worker's turn. */
 export function headEntry(queue: readonly MergeQueueEntry[], tasks: readonly Pick<Task, 'id' | 'status'>[] = []): MergeQueueEntry | null {
   return queue.find((e) => active(e) && !heldInTurn(e, tasks)) ?? null;
@@ -435,6 +449,16 @@ export function mergeRefusal(task: Pick<Task, 'kind' | 'branch'> | null, repo: P
   if (!repo) return 'Refused: the task\'s repository is not registered.';
   if (task.branch === repo.defaultBranch) return `Refused: the task works on ${repo.defaultBranch} itself; there is nothing to merge into it.`;
   return null;
+}
+
+/**
+ * Why a Worker's own PR merge command (gh pr merge, the merge API) is refused (T-0537): a task request_merge can queue
+ * merges only through the queue, which runs the tests, the build and the screen check first. Null: not such a task, so
+ * the command goes by the always-ask merge rule as before.
+ */
+export function selfMergeRefusal(task: Pick<Task, 'kind' | 'branch'> | null, repo: Pick<Repo, 'defaultBranch'> | null): string | null {
+  if (mergeRefusal(task, repo)) return null;
+  return 'Refused: merges go through the app\'s merge queue, which runs the tests, the build and the screen check before it squash-merges. Do not run gh pr merge or the merge API: once the PR is open and the tests and build pass, call request_merge, then finish your report.';
 }
 
 /** request_merge's answer once the merge is in line. */

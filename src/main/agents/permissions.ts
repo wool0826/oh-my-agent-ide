@@ -277,6 +277,29 @@ export function readOnlyHook(task: () => { readOnly: boolean; botRead: AllowedTo
   };
 }
 
+/**
+ * A PR merge command from a Worker whose task the merge queue can take (T-0537, shared/mergeQueue.ts
+ * selfMergeRefusal): refused with the reason, so the merge goes through request_merge and the queue's tests and screen
+ * check. Whatever the merge rule's switch, grants or Away say. Null: not a merge, or not such a task.
+ */
+export function selfMergeGate(tool: string, input: any, refusal: () => string | null): { deny: string } | null {
+  if (!alwaysAskMatches(tool, input).some((m) => m.rule === 'ask.merge')) return null;
+  const why = refusal();
+  return why ? { deny: why } : null;
+}
+
+/** selfMergeGate before the permission mode is applied, so no mode lets the merge through. */
+export function selfMergeHook(refusal: () => string | null): HookCallbackMatcher {
+  return {
+    hooks: [async (input) => {
+      if (input.hook_event_name !== 'PreToolUse') return {};
+      const gate = selfMergeGate(input.tool_name, input.tool_input, refusal);
+      if (!gate) return {};
+      return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: gate.deny } };
+    }],
+  };
+}
+
 export function alwaysAskHook(away: () => { cwd: string | null } | null = () => null): HookCallbackMatcher {
   return {
     hooks: [async (input) => {

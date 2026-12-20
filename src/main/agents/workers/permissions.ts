@@ -8,7 +8,7 @@ import { store } from '../../store';
 import { nowIso, oneLine } from '../../util';
 import type { CodexApproval, CodexDecision } from '../codexSession';
 import { connectorToolLabel } from '../connectors';
-import { ALWAYS_ASK_PREFIX, alwaysAskRule, awayAct } from '../permissions';
+import { ALWAYS_ASK_PREFIX, alwaysAskRule, awayAct, selfMergeGate } from '../permissions';
 import { effectivePermit, permitPasses } from '../../../shared/ollamaPermit';
 import { summarizeTool } from '../session';
 import type { WorkerManager } from '../workers';
@@ -62,10 +62,13 @@ export function taskScope(m: WorkerManager, task: Task | null, tool: string, inp
 export function codexApproval(m: WorkerManager, w: Worker) {
   return async (req: CodexApproval, signal?: AbortSignal): Promise<CodexDecision> => {
     const task = m.currentTask(w);
-    const prev = awaitDecision(m, w, task);
     // Codex names the shell it starts; a PowerShell line is read as PowerShell reads it.
     const tool = req.kind === 'command' ? (req.shell === 'powershell' ? 'PowerShell' : 'Bash') : 'Edit';
     const input = req.kind === 'command' ? { command: req.command } : { file_path: req.files.join(', ') };
+    // Its own PR merged by hand (T-0537): declined without a card; request_merge is the way.
+    const self = selfMergeGate(tool, input, () => m.selfMergeOf(w));
+    if (self) { store.log(w.id, 'event', self.deny); return 'decline'; }
+    const prev = awaitDecision(m, w, task);
     const code = (req.kind === 'command' ? `$ ${req.command}` : req.files.join('\n')).slice(0, 1200);
     // One file names a folder; several files are asked about each time.
     const scope = taskScope(m, task, tool, req.kind === 'command' ? input : req.files.length === 1 ? { file_path: req.files[0] } : {});
@@ -148,6 +151,9 @@ export function permissionHandler(m: WorkerManager, w: Worker): CanUseTool {
     const rule = m.readOnlyOf(w);
     const ro = rule.readOnly ? readOnlyGate(toolName, input, rule.botRead) : null;
     if (ro) return { behavior: 'deny', message: ro.deny };
+    // Its own PR merged by hand (T-0537): refused, as selfMergeHook does first.
+    const self = selfMergeGate(toolName, input, () => m.selfMergeOf(w));
+    if (self) return { behavior: 'deny', message: self.deny };
     if (toolName === 'AskUserQuestion') return answerQuestions(m, w, input, opts.signal);
     if (toolName === 'ExitPlanMode') return reviewPlan(m, w, input, opts.signal);
     // The app's own tools (recall, tell_dispatcher) change nothing in the worktree; in plan mode too. bot_dry_run runs

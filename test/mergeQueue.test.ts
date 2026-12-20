@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MERGE_QUEUE, MERGE_SENT_MS, checkCommands, enqueue, headEntry, heldInTurn, releaseHeld, localConflictBody, localStep, mergeRefusal, outputTail, requestEntry, requestedText, testsBody, inPhase, knownQueue, leave, leftKey, leftNote, merged, mergeGoing, newlyLeft, nextStep, phaseKey, prune, queueRows, queuedPrs, readyToQueue, removeEntry, tickAfter, updateRefused, updating, type QueueFacts } from '../src/shared/mergeQueue';
+import { MERGE_QUEUE, MERGE_SENT_MS, checkCommands, enqueue, headEntry, heldInTurn, releaseHeld, localConflictBody, localStep, mergeRefusal, selfMergeRefusal, turnOn, outputTail, requestEntry, requestedText, testsBody, inPhase, knownQueue, leave, leftKey, leftNote, merged, mergeGoing, newlyLeft, nextStep, phaseKey, prune, queueRows, queuedPrs, readyToQueue, removeEntry, tickAfter, updateRefused, updating, type QueueFacts } from '../src/shared/mergeQueue';
 import { tr } from '../src/shared/i18n';
 import type { MergeQueueEntry, PrChecks, Task } from '../src/shared/types';
 
@@ -330,6 +330,20 @@ test('mergeQueue: an entry whose Worker is still in the turn that asked waits, a
   assert.equal(headEntry(q)?.taskId, 'T-1');
 });
 
+test('mergeQueue: a merge its Worker asked for is held, not dropped, when that Worker\'s next turn starts (T-0537)', () => {
+  const asked = entry({ requested: true });
+  // The turn began while the step read GitHub: it waits in place.
+  assert.equal(turnOn(asked, [task(1, { status: 'running' })]), 'held');
+  assert.equal(turnOn(asked, [task(1)]), null);
+  // Another task at work on the same PR still takes it out, and so does its own turn for one the user added.
+  assert.equal(turnOn(asked, [task(1), task(9, { prUrl: pr(1).toUpperCase(), status: 'queued' })]), 'busy');
+  assert.equal(turnOn(entry(), [task(1, { status: 'running' })]), 'busy');
+  // A local-only branch reads the same, by repository and branch.
+  assert.equal(turnOn(local(2), [task(2, { prUrl: null, branch: 'agent/t-2', status: 'waiting' })]), 'held');
+  assert.equal(turnOn(local(2), [task(2, { prUrl: null, branch: 'agent/t-2' }), task(5, { prUrl: null, branch: 'agent/t-2', status: 'running' })]), 'busy');
+  assert.equal(turnOn(local(2), [task(2, { prUrl: null, branch: 'agent/t-2' }), task(5, { prUrl: null, repo: 'other', branch: 'agent/t-2', status: 'running' })]), null);
+});
+
 test('mergeQueue: a held entry goes back to waiting, so its phase clock does not run on during the turn', () => {
   const list = [task(1, { status: 'running' }), task(2)];
   const q = [entry({ requested: true, phase: 'updating', updatedFrom: 'aaa', since: '2026-11-26T09:00:00.000Z' }), entry({ taskId: 'T-2', prUrl: pr(2), phase: 'checks' })];
@@ -412,6 +426,14 @@ test('mergeQueue: request_merge takes only a code task on a branch of its own', 
   assert.match(mergeRefusal({ kind: 'code', branch: 'agent/t-1' }, null)!, /not registered/);
   assert.match(mergeRefusal({ kind: 'code', branch: 'main' }, repo)!, /works on main itself/);
   assert.match(requestedText({ pos: 2, of: 3, local: true, base: 'master' }), /^Queued for merge: 2 of 3 in line\..*squashes your branch onto master/);
+});
+
+test('mergeQueue: a task the queue can take may not merge its PR itself; others go by the merge rule (T-0537)', () => {
+  const repo = { defaultBranch: 'main' };
+  assert.match(selfMergeRefusal({ kind: 'code', branch: 'agent/t-1' }, repo)!, /^Refused: merges go through the app's merge queue.*call request_merge/);
+  assert.equal(selfMergeRefusal(null, repo), null);
+  assert.equal(selfMergeRefusal({ kind: 'other', branch: null }, repo), null);
+  assert.equal(selfMergeRefusal({ kind: 'code', branch: 'agent/t-1' }, null), null);
 });
 
 test('mergeQueue: the test phase and the new reasons have their words', () => {
