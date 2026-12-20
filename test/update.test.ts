@@ -37,6 +37,9 @@ test('a restart into the update waits for every Worker turn, every queued task a
     applyBlockers({ workers: ['starting', 'running', 'waiting', 'idle', 'error', 'archived'].map(w), tasks: ['queued', 'queued', 'blocked', 'running', 'pr_open', 'done'].map(w), dispatcherBusy: true }),
     { workers: 3, queued: 2, dispatcher: true },
   );
+  // The Dispatcher about to wake for Worker news holds the restart too, so it handles the last result first.
+  assert.deepEqual(applyBlockers({ workers: [], tasks: [], dispatcherBusy: false, dispatcherDue: true }), { ...none, dispatcher: true });
+  assert.deepEqual(applyBlockers({ workers: [], tasks: [], dispatcherBusy: false, dispatcherDue: false }), none);
   // [state, blockers, may apply]
   const rows: [UpdateState, typeof none, boolean][] = [
     ['ready', none, true],

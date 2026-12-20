@@ -577,6 +577,8 @@ export class Dispatcher {
   get busy() { return !!this.session?.busy; }
   /** Worker news waits for a turn of its own (soon, or once a usage limit resets). */
   get wakePending() { return this.wakeDue && store.data.pendingUpdates.length > 0; }
+  /** That turn is in its settle wait: it starts within seconds (not one waiting for a usage limit or a free account). */
+  get wakeSoon() { return !!this.wakeTimer && this.wakePending; }
 
   /** The report the turn in progress answers: its messages go under that card in the chat (shared/thread.ts). */
   private replyTo: string | null = null;
@@ -816,6 +818,8 @@ export class Dispatcher {
     this.wakeTimer = setTimeout(() => {
       this.wakeTimer = null;
       this.runWake();
+      // No turn started (held, no free account, mid-turn): what waited for this wait looks again (an armed update).
+      if (!this.busy) store.changed();
     }, this.wakeDelay);
     this.wakeTimer.unref?.();
   }
