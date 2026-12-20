@@ -132,6 +132,14 @@ function mentionLine(m: Mention): string {
   return `- ${WORD[m.kind]} ${clean(head)}${extra.length ? `${SEP}${extra.join('; ')}` : ''}`;
 }
 
+/**
+ * A message from a Worker's composer that names another Worker (T-0550): only the Dispatcher can pass it on, so it hears
+ * the message too, as with the composer's Forward.
+ */
+export function namesOtherWorker(list: readonly Pick<Mention, 'kind' | 'id'>[], workerId: string): boolean {
+  return list.some((m) => m.kind === 'worker' && m.id !== workerId);
+}
+
 /** The block a message with mentions ends with. */
 export function mentionBlock(list: readonly Mention[]): string {
   return list.length ? MARK + list.map(mentionLine).join('\n') : '';

@@ -41,6 +41,12 @@ export function viewKind(p: string): ViewKind | null {
 }
 
 /**
+ * Where a file chip opens (T-0550), the same on every screen: in the viewer when it shows the file, else in its app;
+ * Ctrl/Cmd+click (`toApp`) always in its app, as the viewer's own button does.
+ */
+export const fileOpens = (p: string, toApp: boolean): 'viewer' | 'app' => (!toApp && viewKind(p) ? 'viewer' : 'app');
+
+/**
  * The right sidebar's two widths (T-0504): `ins` for its panels in every view, `view` while it shows the viewer, so a
  * width chosen to read a file does not leave a task's panel mostly empty. `ins` and `view` are the stored values
  * (oma.insW, oma.viewW). Before oma.viewW there was one width, which the viewer widened the first time it opened

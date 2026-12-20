@@ -92,6 +92,7 @@ test('skills: the agents read the picks, the task line and the repository line',
   assert.equal(skillsTaskLine([]), '');
   assert.equal(skillsTaskLine([{ name: 'a', where: null }]), 'Use these skills for this task: /a. Load each with the Skill tool by its name and follow it.');
   assert.match(skillsTaskLine([{ name: 'a', where: null }, { name: 'b', where: '/home/b/SKILL.md' }]), /\/a, \/b\..*\(b: \/home\/b\/SKILL\.md\)\.$/);
+  assert.match(skillsTaskLine([{ name: 'a', where: null }], 'message'), /^Use these skills for this message: \/a\./);
   assert.equal(repoSkillsLine([]), '');
   assert.equal(repoSkillsLine([{ name: 'a' }, { name: 'b' }], ['b']), ' Skills: a, b (always added).');
 });

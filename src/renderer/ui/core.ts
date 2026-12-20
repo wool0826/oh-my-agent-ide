@@ -289,6 +289,8 @@ export const ui = {
   scriptEdit: null as string | null,
   /** The preset chips over the chat composer, sent with its next message (shared/preset.ts). */
   presetChat: null as MessagePreset | null,
+  /** The same over the Worker composer, per Worker (T-0550): its skills go with the next message to that Worker. */
+  presetWs: new Map<string, MessagePreset>(),
   /** The "@" chips over each composer (decision 7C), the one Backspace chose (-1: none), and whether "+N" is open. */
   mentions: { chat: [] as Mention[], ws: [] as Mention[] },
   mentionSel: { chat: -1, ws: -1 },
@@ -304,8 +306,8 @@ export const ui = {
   confirmAsk: null as { title: string; body: string; ok: string | null; action: 'archive' | 'repo-remove' | 'ctx-clear' | 'pty-close' | 'revert'; id: string } | null,
   /** Open decisions the user chose to send a normal message past, and the ones the Worker composer has shown (M7). */
   decAsMessage: new Set<string>(),
-  /** The Worker composer's next message also goes to the Dispatcher (T-0219): one message, then off. */
-  wFwd: false,
+  /** Workers whose composer passes each message on to the Dispatcher too (T-0219), until it is turned off (T-0550). */
+  wFwd: new Set<string>(),
   decSeen: new Set<string>(),
   /** The decision the Worker composer's strip names right now, which a send answers. */
   decShown: null as { wid: string; id: string } | null,

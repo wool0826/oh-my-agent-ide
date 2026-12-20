@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { VIEW_CUT_BYTES, VIEW_MAX_BYTES, jsonLines, viewCap, FRAME_OPEN_GAP, PAGE_CSP, PAGE_ZOOM_BRIDGE, VIEW_ZOOMS, stepViewZoom, viewZoom, zoomIntent, navIntent, frameLoads, frameOpens, PAGE_SANDBOX, headingLevels, outlineHtml, pageDoc, pagePath, pageUrl, plainText, insWidths, viewKind, viewSiblings, viewText } from '../src/shared/fileView';
+import { VIEW_CUT_BYTES, VIEW_MAX_BYTES, jsonLines, viewCap, FRAME_OPEN_GAP, PAGE_CSP, PAGE_ZOOM_BRIDGE, VIEW_ZOOMS, stepViewZoom, viewZoom, zoomIntent, navIntent, frameLoads, frameOpens, PAGE_SANDBOX, headingLevels, outlineHtml, pageDoc, pagePath, pageUrl, plainText, insWidths, fileOpens, viewKind, viewSiblings, viewText } from '../src/shared/fileView';
 import { mdHtml } from '../src/shared/markdown';
 
 test('fileView: local Markdown and HTML files open in the viewer, nothing else does', () => {
@@ -164,4 +164,11 @@ test('fileView: a Markdown or HTML file too big is not shown; any other kind sho
   assert.deepEqual(viewCap('md'), { bytes: VIEW_MAX_BYTES, cuts: false });
   assert.deepEqual(viewCap('html'), { bytes: VIEW_MAX_BYTES, cuts: false });
   for (const k of ['json', 'yaml', 'diff', 'text'] as const) assert.deepEqual(viewCap(k), { bytes: VIEW_CUT_BYTES, cuts: true }, k);
+});
+
+test('fileView: a file chip opens in the viewer when it shows the file, else and on Ctrl/Cmd+click in its app', () => {
+  assert.equal(fileOpens('/w/report.md', false), 'viewer');
+  assert.equal(fileOpens('/w/report.md', true), 'app');
+  assert.equal(fileOpens('/w/shot.png', false), 'app');
+  assert.equal(fileOpens('/w/app.exe', false), 'app');
 });

@@ -12,9 +12,9 @@ import type { Key } from '../../shared/i18n';
 interface Index { state: 'ready' | 'indexing' | 'error'; count: number; version: number; repos: { name: string; where: string; files: string[] }[] }
 type Sent = Omit<Index, 'repos'> & { repos: { name: string; where: string; files?: string[] }[] };
 
-/** The preset's chips that come first in the chat's row (ui/slash.ts sets it, so neither module imports the other). */
-let presetHtml = () => '';
-export function chipsBefore(fn: () => string) { presetHtml = fn; }
+/** The preset's chips that come first in a composer's row (ui/slash.ts sets it, so neither module imports the other). */
+let presetHtml = (_box: Box) => '';
+export function chipsBefore(fn: (box: Box) => string) { presetHtml = fn; }
 
 /** The last file index main sent; the list draws from it while a newer one is read. */
 let index: Index | null = null;
@@ -135,10 +135,10 @@ function mentionChipsHtml(box: Box): string {
   return chips + (more ? `<button type="button" class="fchip more" data-action="mention-more" data-box="${box}" aria-label="${esc(rest)}" data-tip="${esc(rest)}">+${more}</button>` : '');
 }
 
-/** One row over the composer's text: the preset's chips (chat), a divider, then the "@" ones. */
+/** One row over the composer's text: the preset's chips, a divider, then the "@" ones. */
 export function drawComposerChips(box: Box) {
   const el = $(box === 'chat' ? '#chat-preset' : '#ws-preset');
-  const pre = box === 'chat' ? presetHtml() : '';
+  const pre = presetHtml(box);
   const men = mentionChipsHtml(box);
   el.innerHTML = pre + (pre && men ? '<span class="chip-sep" aria-hidden="true"></span>' : '') + men;
   el.hidden = !pre && !men;

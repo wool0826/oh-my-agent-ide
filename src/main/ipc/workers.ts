@@ -12,6 +12,9 @@ import { checkPrsNow, queueMerge, unqueueMerge, runMergeQueue } from '../prmonit
 import { t } from '../i18n';
 import { PICK_MESSAGE, canPick } from '../../shared/compare';
 import { answerTarget } from '../../shared/inbox';
+import { cleanPreset } from '../../shared/preset';
+import { skillsTaskLine } from '../../shared/skills';
+import { listSkills, skillKnown, skillsWhere } from '../skills';
 import { PAGE } from '../../shared/paging';
 import { canRerun, parseQueueMove, parseRerunMode, rerunInput } from '../../shared/queue';
 import { assignedEvent, createTask, linkRevert, revertTask } from '../agents/dispatcher';
@@ -53,8 +56,12 @@ export function registerWorkerIpc(ctx: IpcContext) {
   handle('worker:findLine', (id: string, line?: { ts?: unknown; hash?: unknown }) =>
     (typeof id === 'string' && /^[\w-]+$/.test(id) && typeof line?.ts === 'string' && typeof line.hash === 'string' ? store.findLogLine(id, { ts: line.ts, hash: line.hash }) : -1));
   // `forward`: the user asked for the Dispatcher to hear this message and the turn's end too (T-0219).
-  handle('worker:send', (id: string, text: string, files?: string[], answerId?: string | null, forward?: boolean) => {
-    const body = text + attachmentBlock(registerAttachments(files ?? []));
+  handle('worker:send', (id: string, text: string, files?: string[], answerId?: string | null, forward?: boolean, preset?: unknown) => {
+    // Skill chips (T-0550): those some folder has now, as a line after the text, read where the Worker has no such skill.
+    const skills = (preset as { skills?: unknown } | null)?.skills;
+    const picked = Array.isArray(skills) && skills.length ? cleanPreset(preset, skillKnown(listSkills()))?.skills ?? [] : [];
+    const line = picked.length ? `\n\n${skillsTaskLine(skillsWhere(picked, store.worker(String(id))?.repo ?? null), 'message')}` : '';
+    const body = text + line + attachmentBlock(registerAttachments(files ?? []));
     // It answers a decision only when the composer said so above the text (decision 93, M7); a permission never.
     const open = answerTarget(store.data.decisions, id, answerId);
     if (!open) return workers.send(id, 'user', body, forward === true);

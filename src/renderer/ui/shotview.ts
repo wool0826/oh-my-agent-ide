@@ -248,7 +248,7 @@ function renderShot() {
       id: 'shot-t', cls: 'shot-bar', title: opt ? opt.option : label(x), mono: !opt, meta: items.length > 1 ? `${at + 1} / ${items.length}` : '', close: 'shot-close',
       tools: `<span class="shot-zoom" role="group" aria-label="${esc(t('shot.zoom'))}">${ubtn('shot-zoom', 's-minus', t('shot.zoomOut'), ' data-d="-1"')}<output class="shot-pct"></output>${ubtn('shot-zoom', 's-plus', t('shot.zoomIn'), ' data-d="1"')}${ubtn('shot-zoom', 's-fit', t('shot.zoomFit'), ' data-d="0"')}</span>`
         + (opt?.url ? ubtn('open-url', 's-globe', t('dec.openPage'), ` data-href="${esc(opt.url)}" data-tip="${esc(opt.url)}"`) : '')
-        + ubtn('open-file', 's-external', t('shot.openFile'), ` data-path="${esc(x.path)}" data-tip="${esc(x.path)}"`),
+        + ubtn('open-file-app', 's-external', t('shot.openFile'), ` data-path="${esc(x.path)}" data-tip="${esc(x.path)}"`),
     })}
     ${segs ? `<div class="shot-segs">${segs}</div>` : ''}
     <div class="shot-img"><img src="${esc(shotUrl(x.path))}" alt="${esc(base(x.path))}" draggable="false"></div>
