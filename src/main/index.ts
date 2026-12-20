@@ -293,7 +293,8 @@ async function boot() {
   store.on('changed', prWatchChanged);
   store.on('changed', syncAwake);
   // An update the user pressed Update for installs once the last Worker turn, queued task and Dispatcher turn are over.
-  store.on('changed', installIfArmed);
+  // After the change's own tick: Worker news pushed right after a change in the same step (a result) is seen first.
+  store.on('changed', () => setImmediate(installIfArmed));
   // The default source follows the app's own repository being registered (T-0519).
   store.on('changed', followSourceMove);
   followSourceMove();
