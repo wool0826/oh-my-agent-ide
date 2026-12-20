@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { joinSections, READ_LINE_CHARS, READ_MAX_ITEMS, READ_MAX_LINES, readAsks, readSection } from '../src/shared/multiRead';
+import { joinSections, MATCH_CHARS, matchHits, patternTimedOut, READ_LINE_CHARS, READ_MAX_ITEMS, READ_MAX_LINES, readAsks, readSection, searchLines } from '../src/shared/multiRead';
 import { inside, readFilesIn } from '../src/main/agents/readFiles';
+import { searchApart } from '../src/main/agents/patternSearch';
 import { workerCodexTools } from '../src/main/agents/workerTools';
 
 const text = Array.from({ length: 1000 }, (_, i) => `line ${i + 1}${i % 100 === 41 ? ' TODO fix' : ''}`).join('\n') + '\n';
@@ -44,6 +45,36 @@ test('multiRead: a pattern shows the matching lines with their context, joined w
   const many = readSection('a.ts', text, { path: 'a.ts', pattern: 'line', context: 0 }).split('\n');
   assert.equal(many.length, READ_MAX_LINES + 2);
   assert.equal(many.at(-1), `… ${1000 - READ_MAX_LINES} more matches after line ${READ_MAX_LINES}; read on with offset ${READ_MAX_LINES + 1}`);
+});
+
+test('multiRead: a pattern item searches the start of each line in its range, and takes hits found elsewhere', () => {
+  const ask = { path: 'a.ts', pattern: 'x', offset: 2, limit: 2 };
+  assert.deepEqual(searchLines('a\nbx\ncx\ndx\n', ask), ['bx', 'cx']);
+  assert.equal(searchLines(`${'y'.repeat(MATCH_CHARS)}x\n`, { path: 'm.js', pattern: 'x' })![0].length, MATCH_CHARS);
+  assert.equal(searchLines('a\n', { path: 'a.ts' }), null);
+  assert.equal(searchLines('', { path: 'a.ts', pattern: 'x' }), null);
+  assert.equal(searchLines('a\n', { path: 'a.ts', pattern: 'x', offset: 5 }), null);
+  assert.deepEqual(matchHits(['a', 'bX', 'cx'], 'x', true), [1, 2]);
+  // Hits count from the range's first line, as matchHits gives them for searchLines' lines.
+  assert.equal(readSection('a.ts', 'a\nbx\ncx\ndx\n', ask, [1]), '==> a.ts: 1 match for /x/ in lines 2-3 (4 lines)\n2\tbx\n3\tcx');
+  assert.equal(patternTimedOut('a.ts', { path: 'a.ts', pattern: '(x+x+)+y' }, 300), '==> a.ts: the search for /(x+x+)+y/ was stopped after 0.3 s; use a simpler pattern (nested repeats such as (a+)+ backtrack without end)');
+});
+
+test('multiRead: a runaway pattern is stopped off the main thread, which stays free meanwhile', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-read-'));
+  fs.writeFileSync(path.join(root, 'x.txt'), `ok\n${'x'.repeat(40)}\n`);
+  const read = readFilesIn([root], 300);
+  let ticks = 0;
+  const tick = setInterval(() => ticks++, 20);
+  const started = Date.now();
+  const answer = await read({ reads: [{ path: 'x.txt', pattern: '(x+x+)+y' }, { path: 'x.txt', pattern: '^o' }] });
+  clearInterval(tick);
+  assert.equal(answer, [patternTimedOut('x.txt', { path: 'x.txt', pattern: '(x+x+)+y' }, 300), '==> x.txt: 1 match for /^o/ (2 lines)\n1\tok\n2\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'].join('\n\n'));
+  // About 300 ms: stopped at its limit, with the main thread's timers running all along.
+  assert.ok(Date.now() - started < 3000, `took ${Date.now() - started} ms`);
+  assert.ok(ticks >= 5, `${ticks} timer ticks while the search ran`);
+  assert.deepEqual(await searchApart(['a', 'b'], 'b', false), [1]);
+  fs.rmSync(root, { recursive: true, force: true });
 });
 
 test('multiRead: the answer stays within its budget; a cut item says where to read on, later ones are named', () => {
