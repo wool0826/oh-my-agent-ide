@@ -22,7 +22,7 @@ import { log } from '../log';
 import { artifactCommentLine } from '../../shared/artifactComment';
 import type { Provider, ShellRelayLog, Task, Worker } from '../../shared/types';
 import type { MoveWhy } from './accountMove';
-import { currentTask, openTask } from '../../shared/currentTask';
+import { currentTask, openTask, spendTask } from '../../shared/currentTask';
 import { isPaused } from '../../shared/pause';
 import { FakeSession } from './fakeSession';
 import { fakeMode } from '../fake';
@@ -369,8 +369,8 @@ export class WorkerManager {
       onContext: (n) => { w.contextTokens = n; },
       onSpend: (turn, session) => {
         w.sessionSpend = session;
-        // A turn outside any open task (a message to an idle Worker) counts toward its latest task.
-        const task = currentTask(w, (id) => store.task(id));
+        // A turn outside any open task (a message to an idle Worker) counts toward its latest started task.
+        const task = spendTask(w, (id) => store.task(id));
         if (hasSpend(turn)) spending.chargeTurn(this, w, task, turn);
         store.changed();
       },

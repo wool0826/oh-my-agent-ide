@@ -47,6 +47,18 @@ export function busyReason(s: SleepInput): string | null {
   return null;
 }
 
+/** How long the sleep command may run (ms) before it is stopped. */
+export const SLEEP_COMMAND_MS = 30_000;
+
+/**
+ * What the sleep command's end says. The computer asleep stops the clock the timeout counts on, so on waking the
+ * command is often stopped for running too long: an end well past the timeout is the sleep that worked (T-0542).
+ */
+export function sleepOutcome(failed: boolean, killed: boolean, elapsedMs: number): 'returned' | 'woke' | 'failed' {
+  if (!failed) return 'returned';
+  return killed && elapsedMs > SLEEP_COMMAND_MS * 2 ? 'woke' : 'failed';
+}
+
 export interface SleepView {
   armed: boolean;
   /** When the countdown ends (ms since the epoch), or null while work holds it or it is not armed. */

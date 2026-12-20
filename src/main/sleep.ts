@@ -1,6 +1,6 @@
 // "Sleep when done" (shared/autoSleep.ts) wired to the app: the work it waits for, the countdown's clock and the OS call.
 import { execFile } from 'node:child_process';
-import { SLEEP_SECONDS, busyReason, finishedSince, sleepArm, sleepCommand, sleepNote, tellThenSleep, type SleepInput, type SleepView } from '../shared/autoSleep';
+import { SLEEP_COMMAND_MS, SLEEP_SECONDS, busyReason, finishedSince, sleepArm, sleepCommand, sleepNote, sleepOutcome, tellThenSleep, type SleepInput, type SleepView } from '../shared/autoSleep';
 import { store } from './store';
 import { shell } from './shell';
 import { log } from './log';
@@ -34,9 +34,12 @@ function osSleep() {
   const cmd = sleepCommand(process.platform);
   if (!cmd) return log.warn('autosleep: no sleep command on', process.platform);
   log.info('autosleep: running', cmd.file, cmd.args[0]);
-  execFile(cmd.file, cmd.args, { timeout: 30_000, windowsHide: true }, (e, _out, err) => {
-    if (e) log.warn('autosleep: sleep command failed', e.message, String(err).trim());
-    else log.info('autosleep: sleep command returned');
+  const started = Date.now();
+  execFile(cmd.file, cmd.args, { timeout: SLEEP_COMMAND_MS, windowsHide: true }, (e, _out, err) => {
+    const ms = Date.now() - started;
+    const how = sleepOutcome(!!e, !!e?.killed, ms);
+    if (how === 'failed') log.warn('autosleep: sleep command failed', e!.message, String(err).trim());
+    else log.info(`autosleep: sleep command ${how === 'woke' ? 'stopped on waking' : 'returned'} after ${Math.round(ms / 1000)} s`);
   });
 }
 

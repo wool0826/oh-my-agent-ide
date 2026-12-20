@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { joinSections, MATCH_CHARS, matchHits, patternTimedOut, READ_LINE_CHARS, READ_MAX_ITEMS, READ_MAX_LINES, readAsks, readSection, searchLines } from '../src/shared/multiRead';
+import { joinSections, MATCH_CHARS, matchHits, patternTimedOut, READ_LINE_CHARS, READ_MAX_ITEMS, READ_MAX_LINES, readAsks, readSection, searchLines, textOf, type ReadAsk } from '../src/shared/multiRead';
 import { inside, readFilesIn } from '../src/main/agents/readFiles';
 import { searchApart } from '../src/main/agents/patternSearch';
 import { workerCodexTools } from '../src/main/agents/workerTools';
@@ -17,7 +17,7 @@ test('multiRead: the input is checked, and a limit past the cap is held to it', 
   assert.match((readAsks({ reads: [{ path: 'a', offset: 0 }] }) as { error: string }).error, /offset/);
   assert.match((readAsks({ reads: [{ path: 'a', pattern: '(' }] }) as { error: string }).error, /not a valid regular expression/);
   assert.deepEqual(readAsks({ reads: [{ path: ' a.ts ', limit: 5000 }, { path: 'b', pattern: 'x', context: 99, ignore_case: true }] }), {
-    asks: [{ path: 'a.ts', limit: READ_MAX_LINES }, { path: 'b', pattern: 'x', context: 10, ignoreCase: true }],
+    asks: [{ path: 'a.ts', limit: READ_MAX_LINES, limitCut: true },{ path: 'b', pattern: 'x', context: 10, ignoreCase: true }],
   });
 });
 
@@ -27,6 +27,10 @@ test('multiRead: a range comes numbered, and a read with no limit stops at the c
   assert.equal(all[0], `==> a.ts (lines 1-${READ_MAX_LINES} of 1000)`);
   assert.equal(all.length, READ_MAX_LINES + 2);
   assert.equal(all.at(-1), `… ${1000 - READ_MAX_LINES} more lines; read on with offset ${READ_MAX_LINES + 1}`);
+  // A limit cut to the cap says where to read on too; one within it does not.
+  const capped = readSection('a.ts', text, { ...(readAsks({ reads: [{ path: 'a.ts', limit: 5000 }] }) as { asks: ReadAsk[] }).asks[0] }).split('\n');
+  assert.equal(capped.at(-1), `… ${1000 - READ_MAX_LINES} more lines; read on with offset ${READ_MAX_LINES + 1}`);
+  assert.equal(readSection('a.ts', text, { path: 'a.ts', limit: 3 }).split('\n').length, 4);
   assert.equal(readSection('a.ts', text, { path: 'a.ts', offset: 2000 }), '==> a.ts: has 1000 lines, none from 2000');
   assert.equal(readSection('e.ts', '', { path: 'e.ts' }), '==> e.ts: empty file');
   // CRLF files read the same; a very long line is cut.
@@ -45,6 +49,15 @@ test('multiRead: a pattern shows the matching lines with their context, joined w
   const many = readSection('a.ts', text, { path: 'a.ts', pattern: 'line', context: 0 }).split('\n');
   assert.equal(many.length, READ_MAX_LINES + 2);
   assert.equal(many.at(-1), `… ${1000 - READ_MAX_LINES} more matches after line ${READ_MAX_LINES}; read on with offset ${READ_MAX_LINES + 1}`);
+});
+
+test('multiRead: UTF-16 files read as text by their byte-order mark, a UTF-8 one loses its mark, zero bytes mean binary', () => {
+  const le = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('한 a\r\nb\r\n', 'utf16le')]);
+  assert.equal(textOf(le), '한 a\r\nb\r\n');
+  assert.equal(textOf(Buffer.from([0xfe, 0xff, 0x00, 0x78])), 'x');
+  assert.equal(textOf(Buffer.from([0xef, 0xbb, 0xbf, 0x61])), 'a');
+  assert.equal(textOf(Buffer.from([1, 0, 2])), null);
+  assert.equal(textOf(Buffer.from('plain')), 'plain');
 });
 
 test('multiRead: a pattern item searches the start of each line in its range, and takes hits found elsewhere', () => {

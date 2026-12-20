@@ -482,7 +482,8 @@ export class AgentSession {
     if ((this.heldForCompact !== null && !this.idleOnly) || this.pendingInternal === 0) this.compactFailedSince = true;
     const limited = LIMIT_RE.test(error);
     if (limited) this.markLimit(error);
-    log.warn(`[${this.cfg.label}] compaction failed`, error.slice(0, 300));
+    // The SDK may give no reason, and the fallback reason is these same words.
+    log.warn(`[${this.cfg.label}] compaction failed`, error === 'compaction failed' ? '(no reason given)' : error.slice(0, 300));
     this.ev.onCompact?.({ phase: 'failed', error, limited });
   }
 

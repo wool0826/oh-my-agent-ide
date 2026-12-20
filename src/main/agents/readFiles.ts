@@ -1,7 +1,7 @@
 // read_files (T-0529, shared/multiRead.ts): reads the files a Worker asks for, inside its own folders only.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { joinSections, PATTERN_TIMEOUT_MS, patternTimedOut, readAsks, readSection, searchLines, type ReadAsk } from '../../shared/multiRead';
+import { joinSections, PATTERN_TIMEOUT_MS, patternTimedOut, readAsks, readSection, searchLines, textOf, type ReadAsk } from '../../shared/multiRead';
 import { searchApart } from './patternSearch';
 
 /** read_files' answer for the tool's input. */
@@ -40,8 +40,8 @@ export function readFilesIn(roots: string[], patternMs = PATTERN_TIMEOUT_MS): Re
         if (!st.isFile()) return `==> ${a.path}: not a regular file`;
         if (st.size > MAX_BYTES) return `==> ${a.path}: ${(st.size / 1024 / 1024).toFixed(1)} MB, too large; search it instead`;
         const buf = await h.readFile();
-        if (buf.subarray(0, 8000).includes(0)) return `==> ${a.path}: a binary file`;
-        const text = buf.toString('utf8');
+        const text = textOf(buf);
+        if (text === null) return `==> ${a.path}: a binary file`;
         const lines = searchLines(text, a);
         if (!lines) return readSection(a.path, text, a);
         const hits = await searchApart(lines, a.pattern!, !!a.ignoreCase, patternMs);

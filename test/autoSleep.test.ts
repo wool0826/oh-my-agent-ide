@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { busyReason, countdownText, finishedSince, sleepArm, sleepCommand, sleepNote, tellThenSleep, SLEEP_SECONDS, type SleepInput } from '../src/shared/autoSleep';
+import { busyReason, countdownText, finishedSince, sleepArm, sleepCommand, sleepNote, sleepOutcome, tellThenSleep, SLEEP_COMMAND_MS, SLEEP_SECONDS, type SleepInput } from '../src/shared/autoSleep';
 import type { Say } from '../src/shared/askWhy';
 import { tr } from '../src/shared/i18n';
 import type { PrChecks, TaskStatus } from '../src/shared/types';
@@ -191,4 +191,11 @@ test('autoSleep: the sleep comes when the message fails or does not go in time',
   await tellThenSleep(() => new Promise(() => {}), () => slept++, 30);
   assert.equal(slept, 2);
   assert.ok(Date.now() - t0 < 1000);
+});
+
+test('autoSleep: the sleep command stopped long past its timeout is the computer waking, not a failure', () => {
+  assert.equal(sleepOutcome(false, false, 500), 'returned');
+  assert.equal(sleepOutcome(true, true, 8 * 3600_000), 'woke');
+  assert.equal(sleepOutcome(true, true, SLEEP_COMMAND_MS + 50), 'failed');
+  assert.equal(sleepOutcome(true, false, 8 * 3600_000), 'failed');
 });
