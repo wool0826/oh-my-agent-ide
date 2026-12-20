@@ -157,7 +157,7 @@ export const DEFAULTS: SettingsView = {
 /**
  * A Claude model from the settings, for work that must run on Claude Code (a bot's task that plans first, has MCP
  * servers or only reads) and for the small helpers: the Dispatcher's model, unless that is a ChatGPT model,
- * which Claude Code cannot run, then the Workers'. (models.claudeHelperModel).
+ * which Claude Code cannot run, then the Workers' (see models.claudeHelperModel).
  */
 export function claudeTaskModel(): string {
   const s = loadSettings();
