@@ -2,7 +2,8 @@
 import { fakeMode } from './fake';
 import fs from 'node:fs';
 import path from 'node:path';
-import { loadSettings, decryptToken, dataDir } from './settings';
+import { loadSettings, decryptToken, dataDir, claudeTaskModel } from './settings';
+import { pickHelperModel, type HelperJob } from '../shared/helperModel';
 import { claudeHome } from './claudeContext';
 import { readJson, writeJsonAtomic } from './util';
 import { log } from './log';
@@ -84,6 +85,11 @@ function merged(c: ModelList): ModelList {
 
 export function cachedModels(): ModelList {
   return merged(claudeCache());
+}
+
+/** The model of a small Claude Code helper (T-0530): Sonnet, or Haiku for a trivial job, as the accounts have it. */
+export function claudeHelperModel(job: HelperJob = 'light'): string {
+  return pickHelperModel(job, cachedModels().models, claudeTaskModel());
 }
 
 /** This PC's Claude Code login token. Claude Code refreshes it while it runs, so it can be expired. */

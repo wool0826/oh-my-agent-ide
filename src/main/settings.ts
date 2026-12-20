@@ -155,10 +155,11 @@ export const DEFAULTS: SettingsView = {
 };
 
 /**
- * The model for the small Claude Code helpers (the answer-for-you check, the memory suggestion, the reviewer
- * subagent): the Dispatcher's model, unless that is a ChatGPT model, which Claude Code cannot run.
+ * A Claude model from the settings, for work that must run on Claude Code (a bot's task that plans first, has MCP
+ * servers or only reads) and as the helpers' last fallback: the Dispatcher's model, unless that is a ChatGPT model,
+ * which Claude Code cannot run, then the Workers'. The helpers themselves run on a lighter one (models.claudeHelperModel).
  */
-export function claudeHelperModel(): string {
+export function claudeTaskModel(): string {
   const s = loadSettings();
   const isClaude = (m: string) => /^claude/i.test(m);
   return [s.dispatcherModel, s.workerModel].find(isClaude) ?? DEFAULTS.dispatcherModel;

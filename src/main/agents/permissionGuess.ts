@@ -9,7 +9,7 @@ import { langName } from '../i18n';
 import { log } from '../log';
 import { paths } from '../paths';
 import { claudeExecutable } from '../runtime';
-import { claudeHelperModel } from '../settings';
+import { claudeHelperModel } from '../models';
 import { store } from '../store';
 import { safeJson } from './advisor';
 import { hasSpend, spendOf } from '../../shared/spend';
@@ -58,7 +58,7 @@ async function ask(input: GuessInput): Promise<Guess | null> {
     const q = query({
       prompt,
       options: {
-        model: claudeHelperModel(),
+        model: claudeHelperModel('trivial'),
         cwd: paths().home,
         env: accounts.env(acc.id),
         tools: [],

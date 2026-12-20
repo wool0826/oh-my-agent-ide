@@ -12,12 +12,12 @@ export const CONTEXT_WINDOW = 250_000;
 export const CLAUDE_COMPACT_RESERVE = 33_000;
 
 /**
- * A Worker is compacted in the middle of its task once its context passes this (T-0392, follows T-0337). The app never
+ * A Worker is compacted in the middle of its task once its context passes this (175K since T-0530; T-0392, follows T-0337). The app never
  * compacts a Worker between the turns of a task; Claude Code does it by itself at this size, and the task's record is
  * given back after it (shared/taskCarry.ts). Past it every step pays for the whole context again, and a pause longer
  * than the prompt cache lives (CI, e2e) writes all of it again.
  */
-export const WORKER_COMPACT_AT = 250_000;
+export const WORKER_COMPACT_AT = 175_000;
 
 /** The window a Worker's session runs in (`autoCompactWindow`), so Claude Code compacts it at WORKER_COMPACT_AT. */
 export const WORKER_CONTEXT_WINDOW = WORKER_COMPACT_AT + CLAUDE_COMPACT_RESERVE;

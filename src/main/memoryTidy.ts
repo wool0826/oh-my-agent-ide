@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { fakeMode } from './fake';
 import { accounts } from './accounts';
-import { claudeHelperModel } from './settings';
+import { claudeHelperModel } from './models';
 import { botMemoryChars, botMemoryText, readMemory, writeBotMemory } from './memory';
 import { bots } from './bots';
 import { store } from './store';

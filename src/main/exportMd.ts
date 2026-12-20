@@ -10,7 +10,7 @@ import { store } from './store';
 import { workers } from './agents/workers';
 import { accounts } from './accounts';
 import { artifactEnv, connectorSettings } from './agents/connectors';
-import { claudeHelperModel } from './settings';
+import { claudeHelperModel } from './models';
 import { claudeExecutable } from './runtime';
 import { fakeMode } from './fake';
 import { e2eOpened, e2ePublish } from './ipc/e2e';

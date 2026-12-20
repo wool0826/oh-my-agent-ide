@@ -2,7 +2,8 @@
 import { fakeMode } from '../fake';
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { accounts } from '../accounts';
-import { loadSettings, claudeHelperModel } from '../settings';
+import { loadSettings } from '../settings';
+import { claudeHelperModel } from '../models';
 import { memoryDigest, searchMemory } from '../memory';
 import { memoryDirFor, searchClaudeMemory, userRules } from '../claudeContext';
 import { store } from '../store';
