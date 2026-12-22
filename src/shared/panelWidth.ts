@@ -45,6 +45,15 @@ const railOf = (l: Layout) => l.insRail ? INS_RAIL_W : 0;
 
 const within = (p: Panel, w: number) => Math.round(Math.min(PANELS[p].max, Math.max(PANELS[p].min, w)));
 
+/**
+ * Whether a jump may scroll to a card in the right sidebar and flash it (T-0560). A closed sidebar keeps its full
+ * width just past the window's right edge, so scrolling to a card in it slides the whole window sideways; a drawer
+ * is fixed over the main area and is safe either way.
+ */
+export function revealInPanel(l: { insMin: boolean; drawer: boolean }): boolean {
+  return !l.insMin || l.drawer;
+}
+
 /** A stored width, or the default when there is none or it is not a number. */
 export function parseWidth(p: Panel, raw: string | null | undefined): number {
   const n = raw == null || raw === '' ? NaN : Number(raw);

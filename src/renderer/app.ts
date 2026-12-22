@@ -24,6 +24,7 @@ import { DISPATCHER_DRAFT, Drafts, parseDraft } from '../shared/drafts';
 import { readReply } from '../shared/reply';
 import { VIEWS, restoreScreen, type Screen, type View, type WorkerFilter } from '../shared/history';
 import { menuPlace, POP_GAP } from '../shared/menu';
+import { revealInPanel } from '../shared/panelWidth';
 import { chatAll, addFiles, addMemo, pasteFiles, askMemoDel, Box, checkAway, markSeen, olderChat, removeMemo, bindBranches, renderChat, renderChatInspector, renderChatTray, rootEl, renderChips, renderDispatcherStatus, tickDispatcher, saveSug, setAway, spendHtml, updateSendButton, visibleAutos, markDecision, decisionCard, tickDecisions, forgetChatTray } from './ui/chat';
 import { closeShortcuts, openShortcuts, shortcutsOpen } from './ui/shortcuts';
 import { bindQueueDrag, moveTask, queueKeys, queueMenuHtml, startHeld } from './ui/queue';
@@ -321,6 +322,8 @@ function jumpToTask(id: string) {
   if (!j) return;
   if (j.to === 'queued') { ui.qSel = id; go({ view: 'worker', wSel: null, wOpen: false }); } else openWorker(j.id);
   renderWorkerInspector();
+  // A closed right sidebar sits just past the window's edge: scrolling to its card would slide the window (T-0560).
+  if (!revealInPanel(ui)) return;
   flashCard(document.querySelector<HTMLElement>(`#wk-ins .qcard[data-task="${CSS.escape(id)}"]`) ?? document.querySelector<HTMLElement>('#wk-ins .group.kv'));
 }
 
@@ -1146,7 +1149,7 @@ export async function act(el: HTMLElement, e: Event) {
       const at = visibleAutos().findIndex((x) => x.id === id);
       if (at >= 0) ui.pages.set('autos', pagesFor(at, shownOf('autos', PAGE.autos), PAGE.autos));
       renderChatInspector();
-      document.getElementById(`aa-${id}`)?.scrollIntoView({ block: 'nearest', behavior: scrollMotion() });
+      if (revealInPanel(ui)) document.getElementById(`aa-${id}`)?.scrollIntoView({ block: 'nearest', behavior: scrollMotion() });
       break;
     }
     case 'aa-edit': ui.aaEdit = id; ui.aaSel = id; renderChatInspector(); (document.querySelector(`[data-keep="aa-${id}"]`) as HTMLTextAreaElement | null)?.focus(); break;
