@@ -54,7 +54,7 @@ test('merge_local_branches: the answer lists deleted, would-delete and kept bran
   assert.doesNotMatch(done, /dry run/);
   const dirty = cleanupText({ repo: 'hfs', base: 'main', apply: true, dirty: true, verdicts: vs, deleted: [], failed: [] });
   assert.match(dirty, /^hfs: the main checkout has uncommitted changes, so nothing was deleted\..*\nNot deleted 2/);
-  assert.equal(cleanupText({ repo: 'hfs', base: 'main', apply: false, dirty: false, verdicts: [], deleted: [], failed: [] }), 'hfs: no agent/* branches.');
+  assert.equal(cleanupText({ repo: 'hfs', base: 'main', apply: false, dirty: false, verdicts: [], deleted: [], failed: [] }), 'hfs: no task branches (agent/* or recorded for a task).');
 });
 
 test('merge_local_branches: an uncounted branch is kept, and so is a branch any of whose tasks is still open', () => {
@@ -82,4 +82,27 @@ test('merge_local_branches: with git, merged and squash-merged branches go, othe
   assert.match(out, /^Deleted 2 .*\n- agent\/t-0001 \(T-0001\): merged, was [0-9a-f]{8}\n- agent\/t-0002 \(T-0002\): squash-merged, was [0-9a-f]{8}\nKept 1:\n- agent\/t-0003 \(T-0003\): 1 commit not on the default branch$/);
   assert.equal(git('branch', '--list', 'agent/*').trim(), 'agent/t-0003');
   fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+});
+
+test('merge_local_branches: a merged branch recorded for a task goes, a merged branch of the user\'s own stays (T-0557)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-lbr-'));
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  const commit = (file: string, text: string) => { fs.writeFileSync(path.join(dir, file), text); git('add', '.'); git('commit', '-qm', `${file} ${text}`); };
+  git('init', '-q', '-b', 'main'); git('config', 'user.email', 't@t'); git('config', 'user.name', 't'); git('config', 'core.autocrlf', 'false');
+  commit('a.txt', 'a');
+  git('switch', '-qc', 'feature/login'); commit('b.txt', 'b'); git('switch', '-q', 'main'); git('merge', '-q', '--ff-only', 'feature/login');
+  git('switch', '-qc', 'feature/mine'); commit('c.txt', 'c'); git('switch', '-q', 'main'); git('merge', '-q', '--ff-only', 'feature/mine');
+  const repo = { name: 'lbr', path: dir, defaultBranch: 'main', local: true } as Repo;
+  const tasks = [{ id: 'T-0020', kind: 'code', repo: 'lbr', branch: 'feature/login', status: 'done' } as Task];
+  const out = await cleanLocalBranches(repo, tasks, true);
+  assert.match(out, /^Deleted 1 .*\n- feature\/login \(T-0020\): merged/);
+  assert.doesNotMatch(out, /feature\/mine/);
+  assert.equal(git('branch', '--list', 'feature/*').trim(), 'feature/mine');
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+});
+
+test('merge_local_branches: recorded task branches are read besides agent/*, never the user\'s own (T-0557)', () => {
+  const out = `agent/t-0001 ${SHA}\nfeature/x ${SHA}\nfeature/mine ${SHA}\nmain ${SHA}\n`;
+  assert.deepEqual(localAgentBranches(out, new Set(['feature/x'])).map((b) => b.name), ['agent/t-0001', 'feature/x']);
+  assert.deepEqual(localAgentBranches(out).map((b) => b.name), ['agent/t-0001']);
 });

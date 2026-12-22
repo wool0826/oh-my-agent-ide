@@ -1,4 +1,4 @@
-// merge_local_branches (T-0513, rules in shared/localBranches.ts): reads a local-only repository's agent/* branches
+// merge_local_branches (T-0513, rules in shared/localBranches.ts): reads a local-only repository's task branches (agent/* and recorded ones)
 // with git, and with `apply` deletes the ones whose work is all on the default branch. Each delete names the sha it
 // read (`git update-ref -d <ref> <sha>`), so a branch that moved meanwhile is not deleted. Nothing else changes: no
 // checkout, no worktree, and nothing at all while the main checkout has uncommitted changes.
@@ -8,10 +8,11 @@ import { run } from './util';
 import { diffPatchId, parsePatchIds } from '../shared/localMerge';
 import { branchVerdict, cherryAllIn, cleanupText, deletable, localAgentBranches, stillOpen, worktreeBranches, type BranchVerdict } from '../shared/localBranches';
 import { store } from './store';
+import { recordedBranches } from '../shared/taskBranch';
 import { isLocalRepo } from '../shared/localRepo';
 import type { Repo, Task } from '../shared/types';
 
-/** Lists the repository's agent/* branches and deletes the merged ones when `apply`. The tool's answer, or why it cannot. */
+/** Lists the repository's task branches and deletes the merged ones when `apply`. The tool's answer, or why it cannot. */
 export async function cleanLocalBranches(repo: Repo, tasks: readonly Task[], apply: boolean): Promise<string> {
   if (!isLocalRepo(repo)) return `${repo.name} has a remote: its task branches go with their PRs. merge_local_branches is for local-only repositories.`;
   const git = (args: string[], input?: string) => run('git', args, { cwd: repo.path, env: gitEnv(), timeoutMs: 120_000, input });
@@ -28,9 +29,10 @@ export async function cleanLocalBranches(repo: Repo, tasks: readonly Task[], app
   const worktrees = async () => { const w = await git(['worktree', 'list', '--porcelain']); return w.code === 0 ? worktreeBranches(w.stdout) : null; };
   const inWorktree = await worktrees();
   if (!inWorktree) return `git worktree list failed in ${repo.path}; nothing was deleted.`;
-  const refs = await git(['for-each-ref', '--format=%(refname:short) %(objectname)', 'refs/heads/agent/']);
+  // agent/* and the branches recorded for a task (T-0557): a branch of the user's own is never listed, so never deleted.
+  const refs = await git(['for-each-ref', '--format=%(refname:short) %(objectname)', 'refs/heads/']);
   if (refs.code !== 0) return refuse('for-each-ref', refs);
-  const list = localAgentBranches(refs.stdout);
+  const list = localAgentBranches(refs.stdout, recordedBranches(repo.name, tasks, repo.defaultBranch)).filter((b) => b.name !== repo.defaultBranch);
   // The default branch's patch-ids, read once: a squash merge is made after the branch's last commit.
   const tipTimes = await Promise.all(list.map(async (b) => Date.parse((await git(['log', '-1', '--format=%cI', b.sha, '--'])).stdout.trim())));
   const oldest = Math.min(...tipTimes.filter(Number.isFinite));

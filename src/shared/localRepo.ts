@@ -12,10 +12,10 @@ export function baseRef(repo: Pick<Repo, 'local' | 'defaultBranch'>) {
 /**
  * The default branch of a repository without a remote: the branch checked out, else init.defaultBranch, else main
  * or master, else the first branch there is. Only branches that exist (have a commit) count, and a Worker's task
- * branch (agent/…) checked out at the time is not taken for it. Null when there is none.
+ * branch (agent/…, or one recorded for a task, T-0557) checked out at the time is not taken for it. Null when there is none.
  */
-export function pickLocalDefault(current: string, initDefault: string, branches: string[]): string | null {
-  const ok = (b: string) => !!b && branches.includes(b) && !b.startsWith('agent/');
+export function pickLocalDefault(current: string, initDefault: string, branches: string[], taskBranches: ReadonlySet<string> = new Set()): string | null {
+  const ok = (b: string) => !!b && branches.includes(b) && !b.startsWith('agent/') && !taskBranches.has(b);
   for (const b of [current, initDefault, 'main', 'master']) if (ok(b)) return b;
   return branches.find(ok) ?? branches[0] ?? null;
 }

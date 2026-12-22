@@ -106,6 +106,9 @@ test('the default branch of a local repository: checked out, then init.defaultBr
   assert.equal(pickLocalDefault('main', 'main', []), null);
   // A Worker's task branch checked out when the folder is added is not taken for the default.
   assert.equal(pickLocalDefault('agent/t-1', '', ['agent/t-1', 'main']), 'main');
+  // A branch a task recorded under another name is not taken for the default either (T-0557).
+  assert.equal(pickLocalDefault('feature/x', '', ['feature/x', 'main'], new Set(['feature/x'])), 'main');
+  assert.equal(pickLocalDefault('feature/x', '', ['feature/x', 'main']), 'feature/x');
 });
 
 test('a Worker worktree of a local-only repository starts from its local branch; one with origin from origin (T-0027)', async () => {

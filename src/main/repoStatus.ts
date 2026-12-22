@@ -2,9 +2,10 @@ import { run } from './util';
 import { ghEnv } from './repos';
 import { isLocalRepo } from '../shared/localRepo';
 import { agentBranches, branchTask, COMMITS_SHOWN, LOG_FORMAT, mergedByPr, parseCommits, parseCounts, repoStatusText, type BranchState, type OpenPr, type RepoStatusView } from '../shared/repoStatus';
+import { recordedBranches } from '../shared/taskBranch';
 import type { Repo, Task } from '../shared/types';
 
-/** agent/* branches counted with git at most; the rest are named only by count. */
+/** Task branches counted with git at most; the rest are named only by count. */
 const MAX_COUNTED = 60;
 
 const firstLine = (s: string) => s.trim().split('\n')[0]?.slice(0, 200) ?? '';
@@ -28,12 +29,13 @@ export async function repoStatus(repo: Repo, tasks: readonly Task[]): Promise<st
   const log = await git(['log', `-n${COMMITS_SHOWN}`, `--format=${LOG_FORMAT}`, baseRef]);
   const commits = log.code === 0 ? parseCommits(log.stdout) : [];
   const localDefault = local ? null : parseCounts((await git(['rev-list', '--left-right', '--count', `${baseRef}...refs/heads/${def}`])).stdout);
-  const refs = await git(['for-each-ref', '--format=%(refname)', 'refs/heads/agent/', 'refs/remotes/origin/agent/']);
+  // agent/* and the names Workers gave their tasks' branches (T-0557); a branch no task recorded is not listed.
+  const refs = await git(['for-each-ref', '--format=%(refname)', 'refs/heads/', 'refs/remotes/origin/']);
   const branches: BranchState[] = [];
   let mergedBranches = 0;
   let counted = 0;
   let uncounted = 0;
-  for (const b of agentBranches(refs.stdout)) {
+  for (const b of agentBranches(refs.stdout, recordedBranches(repo.name, tasks, def))) {
     if (mergedByPr(b.name, tasks)) { mergedBranches++; continue; }
     if (counted++ >= MAX_COUNTED) { uncounted++; continue; }
     const ref = b.local ? `refs/heads/${b.name}` : `refs/remotes/origin/${b.name}`;

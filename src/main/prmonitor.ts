@@ -7,6 +7,7 @@ import { notifyInfo } from './notify';
 import { tellRemote } from './remote/bridge';
 import { t } from './i18n';
 import { run, nowIso } from './util';
+import { adoptBranch } from './taskBranch';
 import { log } from './log';
 import { setStatus } from '../shared/taskStatus';
 import { automations } from './automations';
@@ -73,7 +74,7 @@ async function fetchComments(task: Task): Promise<PrComment[] | null> {
  * The PR was merged or closed: finish the tasks in review or being fixed, clean up each branch once, and announce it once.
  * Every other task that recorded the PR (failed or cancelled later work, for one) gets the PR's state too.
  */
-export async function settle(watch: PrWatch<Task>, state: 'MERGED' | 'CLOSED', headRef: string) {
+export async function settle(watch: PrWatch<Task>, state: 'MERGED' | 'CLOSED', _headRef: string) {
   const merged = state === 'MERGED';
   const { tasks } = watch;
   const first = tasks[0];
@@ -103,11 +104,12 @@ export async function settle(watch: PrWatch<Task>, state: 'MERGED' | 'CLOSED', h
   // Tasks changing the same UI rebase on it now (T-0427).
   if (merged) for (const task of settling) workers.uiMerged(task);
   store.changed();
-  // The PR's branch, plus a follow-up's own branch if it made one before pushing to the PR's.
+  // The PR's branch, plus a follow-up's own branch if it made one before pushing to the PR's. Only a branch recorded
+  // for the task (T-0557): the PR's head name alone may be a fork's, or a branch of the user's own.
   const cleaned = new Set<string>();
   for (const task of tasks) {
     const repo = task.repo ? store.repo(task.repo) : null;
-    const branch = task.branch ?? headRef;
+    const branch = task.branch;
     if (!repo || !branch || cleaned.has(branch)) continue;
     cleaned.add(branch);
     const w = task.workerId ? store.worker(task.workerId) : null;
@@ -230,7 +232,7 @@ async function checkOne(watch: PrWatch<Task>) {
   const p = parsePr(task.prUrl!);
   if (!p) return;
   const env = { ...ghEnv(), GH_HOST: p.host };
-  const r = await run('gh', ['pr', 'view', task.prUrl!, '--json', 'state,headRefName,headRefOid,baseRefName,baseRefOid,mergeable,reviewDecision,statusCheckRollup'], { env, timeoutMs: 60_000 });
+  const r = await run('gh', ['pr', 'view', task.prUrl!, '--json', 'state,headRefName,headRefOid,baseRefName,baseRefOid,mergeable,reviewDecision,statusCheckRollup,isCrossRepository'], { env, timeoutMs: 60_000 });
   if (r.code !== 0) {
     if (isRateLimited(r.stderr)) roundFailed = true;
     log.warn('pr view failed', task.prUrl, r.stderr.trim().slice(0, 200));
@@ -238,8 +240,12 @@ async function checkOne(watch: PrWatch<Task>) {
   }
   const j = JSON.parse(r.stdout) as {
     state: 'OPEN' | 'MERGED' | 'CLOSED'; headRefName: string; headRefOid?: string; baseRefName?: string; baseRefOid?: string;
-    mergeable?: string; reviewDecision?: string; statusCheckRollup?: RollupItem[];
+    mergeable?: string; reviewDecision?: string; statusCheckRollup?: RollupItem[]; isCrossRepository?: boolean;
   };
+  // The PR it opened names its branch (T-0557): a report read before the app saw the Worker's own name for it, or a
+  // restart, leaves the start name on record. Not a fork's branch, and only one the task made (its reflog in the
+  // repository says so): a PR a report merely cited cannot hand the task a user's branch to clean up.
+  if (task.kind === 'code' && j.headRefName && j.isCrossRepository !== true) adoptBranch(task, j.headRefName, 'its PR');
   if (j.state !== 'OPEN') return settleInTurn(watch, j.state, j.headRefName);
   const checks = parseChecks(j.statusCheckRollup);
   // Failed checks main fails the same way, and the merge policy's waiver (T-0424).

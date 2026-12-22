@@ -10,6 +10,7 @@ import { suggestLesson } from '../memorySuggest';
 import { notifyTaskEnd } from '../../notify';
 import { tellRemote } from '../../remote/bridge';
 import { store } from '../../store';
+import { adoptBranch, branchNow } from '../../taskBranch';
 import { nowIso, oneLine } from '../../util';
 import { needsPlan, parseResult } from '../workerPrompt';
 import { plansFirst } from '../../../shared/models';
@@ -90,6 +91,9 @@ export function turnEnded(m: WorkerManager, w: Worker, text: string, isError: bo
 export function finalize(m: WorkerManager, w: Worker, task: Task, text: string, isError: boolean) {
   if (isError) return fail(m, w, task, text);
   const repo = task.repo ? store.repo(task.repo) : null;
+  // The branch it ends on is its own when it may take it (T-0557): a Worker that named its branch feature/… is read
+  // here even when no shell call showed it.
+  if (task.kind === 'code') adoptBranch(task, branchNow(w.cwd), 'report', w.cwd);
   // Only a PR of the task's own repository is its PR; other URLs in the report are links (T-0150).
   const parsed = parseResult(text, w.cwd, (urls) => {
     const pr = pickTaskPr(urls, task, repo);

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { run } from './util';
 import { cssGroups, diffHunks, touchedGroups } from '../shared/uiOverlap';
+import { protectedBranchWhy } from '../shared/taskBranch';
 
 /** What a task branch holds, read from local refs only (a Worker's push updates origin/<branch> here too). */
 export interface BranchWork {
@@ -139,6 +140,8 @@ export function holdsWork(b: BranchWork) {
  */
 export async function dropBranch(repoPath: string, worktree: string | null, defaultBranch: string, branch: string, b: BranchWork, env?: NodeJS.ProcessEnv, local = false) {
   if (holdsWork(b)) throw new Error(`${branch} holds work; not deleting it.`);
+  const kept = protectedBranchWhy(branch, defaultBranch);
+  if (kept) throw new Error(`${kept}; not deleting it.`);
   if (b.checkedOut && worktree) await run('git', ['switch', '-q', '--detach', local ? defaultBranch : `origin/${defaultBranch}`], { cwd: worktree });
   if (b.local) await run('git', ['branch', '-D', branch], { cwd: repoPath });
   if (b.remote && !local) await run('git', ['push', '-q', 'origin', '--delete', branch], { cwd: repoPath, env, timeoutMs: 120_000 });

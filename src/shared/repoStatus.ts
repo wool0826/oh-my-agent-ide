@@ -1,4 +1,5 @@
 import type { Task } from './types';
+import { isTaskBranch } from './taskBranch';
 
 /**
  * repo_status (T-0483): where a registered repository stands, for the Dispatcher, which has no shell: its default
@@ -30,14 +31,15 @@ export function parseCounts(out: string): { behind: number; ahead: number } | nu
 }
 
 /**
- * The agent/* branch names among `git for-each-ref --format=%(refname)` lines, each once, with where it is: a local
- * branch, a pushed one (origin/agent/...), or both.
+ * The task branch names among `git for-each-ref --format=%(refname)` lines, each once, with where it is: a local
+ * branch, a pushed one (origin/...), or both. Task branches are the agent/* ones and those recorded for a task
+ * (taskBranch.ts recordedBranches, T-0557): a Worker may name its branch feature/… .
  */
-export function agentBranches(out: string): { name: string; local: boolean; pushed: boolean }[] {
+export function agentBranches(out: string, recorded: ReadonlySet<string> = new Set()): { name: string; local: boolean; pushed: boolean }[] {
   const by = new Map<string, { name: string; local: boolean; pushed: boolean }>();
   for (const line of out.split('\n').map((l) => l.trim())) {
-    const m = /^refs\/(heads|remotes\/origin)\/(agent\/.+)$/.exec(line);
-    if (!m) continue;
+    const m = /^refs\/(heads|remotes\/origin)\/(.+)$/.exec(line);
+    if (!m || m[2] === 'HEAD' || !isTaskBranch(m[2], recorded)) continue;
     const b = by.get(m[2]) ?? { name: m[2], local: false, pushed: false };
     if (m[1] === 'heads') b.local = true; else b.pushed = true;
     by.set(m[2], b);
@@ -85,7 +87,7 @@ export interface RepoStatusView {
   commits: Commit[];
   /** The local default branch against origin's, when they differ. */
   localDefault?: { ahead: number; behind: number } | null;
-  /** Unmerged agent/* branches: commits the base does not have. */
+  /** Unmerged task branches: commits the base does not have. */
   branches: BranchState[];
   /** agent/* branches left out because their task's PR is merged. */
   mergedBranches: number;
@@ -120,9 +122,9 @@ export function repoStatusText(v: RepoStatusView): string {
   const ld = v.localDefault;
   if (ld && (ld.ahead || ld.behind)) out.push(`Local ${v.defaultBranch} is ${[ld.ahead && `${ld.ahead} ahead of`, ld.behind && `${ld.behind} behind`].filter(Boolean).join(' and ')} ${v.base}.`);
   const bs = [...v.branches].sort(byTask);
-  if (!bs.length) out.push(`Unmerged agent/* branches: none.`);
+  if (!bs.length) out.push(`Unmerged task branches: none.`);
   else {
-    out.push(`Unmerged agent/* branches (${bs.length}; commits ahead of / behind ${v.base}):`);
+    out.push(`Unmerged task branches (${bs.length}; commits ahead of / behind ${v.base}):`);
     for (const b of bs.slice(0, BRANCHES_SHOWN)) {
       const task = b.taskId ? ` ${b.taskId}${b.taskStatus ? ` ${b.taskStatus}` : ' (no such task in the app)'}` : '';
       const where = v.local ? '' : b.pushed ? (b.local ? ', pushed' : ', on origin only') : ', not pushed';
@@ -130,8 +132,8 @@ export function repoStatusText(v: RepoStatusView): string {
     }
     if (bs.length > BRANCHES_SHOWN) out.push(`- +${bs.length - BRANCHES_SHOWN} more`);
   }
-  if (v.mergedBranches) out.push(`(${v.mergedBranches} agent/* branch(es) of merged PRs left out.)`);
-  if (v.uncounted) out.push(`(${v.uncounted} more agent/* branch(es) not counted.)`);
+  if (v.mergedBranches) out.push(`(${v.mergedBranches} task branch(es) of merged PRs left out.)`);
+  if (v.uncounted) out.push(`(${v.uncounted} more task branch(es) not counted.)`);
   if (!v.tree) out.push('Main checkout: git could not read it.');
   else {
     const on = v.tree.branch ? `on ${v.tree.branch}` : 'detached HEAD';
