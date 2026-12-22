@@ -32,15 +32,15 @@ Files next to this spec:
 | Facing | **Right**. The app mirrors the art for walking left, so don't draw text, logos or numbers on the character. |
 | Light | From the top left, in every state. |
 
-The app draws a frame at 48 px (S), 64 px (M, default) or 96 px (L) on screen. It uses `sheet@2x.png` on high-DPI screens when there is one.
+The app draws a frame at 42⅔ px (S), 85⅓ px (M, default) or 128 px (L) on screen: a third, two thirds or all of the frame. It uses `sheet@2x.png` on high-DPI screens when there is one.
 
 ### Pixel art (optional)
 
 - Set `"pixelArt": true`.
-- Draw each frame at **32 × 32**. The anchor is (16, 29) and the safe box is 2–30.
-- The sheet is 256 × 288.
-- The app scales by whole numbers only (×1, ×2, ×3) and never smooths.
-- Use 1 px outlines.
+- Draw in cells of **3 × 3 px** in the 128 px frame: in each frame, columns start at x = 0 and rows at y = 2 (sheet x = 128·n, y = 128·row + 2), so the baseline y = 116 is a cell edge.
+- A cell is then a whole 1, 2 or 3 CSS px at S, M and L (whole device px at 100 % and 200 % display scale). The app never smooths a pixel-art pack.
+- In `sheet@2x.png` a cell is 6 × 6 px, rows starting at y = 4 of each frame.
+- Use 1-cell outlines.
 
 ## 2. Colour: it must read on dark and light
 
@@ -56,7 +56,7 @@ The mascot sits on these backgrounds:
 - A light rim of 1 px on the top or lit edge helps on dark panels.
 - Saturated accents are fine on small parts (eyes, a scarf).
 - Don't use the app's alert colours (red `#FF453A`, orange `#FF9F0A`) as the main body colour. The app uses them for badges next to the mascot.
-- Check every state on all four backgrounds above at 64 px.
+- Check every state on all four backgrounds above at 85⅓ px (M).
 
 ## 3. States
 
@@ -71,6 +71,10 @@ The mascot sits on these backgrounds:
 | 6 | `sleep` | recommended | 6 | 4 | loop | Sitting or lying asleep, slow breathing. "Z" shapes are fine. |
 | 7 | `poke` | optional | 6 | 12 | once → idle | Reaction to a click: a surprised squash, then a wobble. |
 | 8 | `yawn` | optional | 6 | 8 | once → idle | Stretch and yawn (late evening). |
+| 9 | `dangle` | optional | 6 | 8 | loop | Held up by the scruff: legs and hair swing. The app swings the whole sprite too and plays it up to 2.5× faster while the pointer moves fast. |
+| 10 | `jump` | optional | 8 | 12 | once → cheer | Side view: crouch, take off, in the air, land. Plays at the start of a cheer. Add `arc` to lift it further in code. |
+| 11 | `fall` | optional | 6 | 10 | loop | Falling after a drop. The only state that may leave the ground in every frame. |
+| 12 | `land` | optional | 6 | 12 | once → idle | Landing: squash, then back up to the idle pose. |
 
 Rules for all states:
 
@@ -78,15 +82,28 @@ Rules for all states:
 - **One-shots end close to `idle` frame 1**, so the switch back is invisible.
 - **The ground point stays at (64, 116)** unless the character is jumping.
 - **No text in any frame.**
-- **A missing optional state is fine.** The app falls back. For example, `poke` falls back to `cheer`, then to `idle`.
+- **A missing optional state is fine.** The app falls back:
+
+  | State | Without it |
+  |---|---|
+  | `poke` | `cheer`, then nothing |
+  | `cheer` | `poke`, then nothing |
+  | `dangle` | `idle`, swung as a whole |
+  | `fall` | `dangle`, then `idle`, moved by gravity |
+  | `land` | a squash in code |
+  | `jump` | the cheer starts at once |
+  | others | `idle` |
+
+- **A state the app does not know is skipped with a warning.** The rest of the pack still loads, so a pack made for a
+  newer app works in an older one.
 
 ## 4. Files and names
 
 ```
 <id>/                     folder name = id (lower case, digits, "-"); or <id>.zip with these files at its root
   mascot.json             required
-  sheet.png               1024×1152, all states (or per-state files below)
-  sheet@2x.png            optional, 2048×2304
+  sheet.png               1024 × 128·rows, all states (1024×1152 for rows 0–8; or per-state files below)
+  sheet@2x.png            optional, exactly double
   idle.png  walk.png …    per-state strip instead of a sheet row: 128·frames × 128, frames left to right
   alert.webp              an animated WebP / APNG / GIF for one state also works
   cheer.json              a Lottie animation for one state also works (no expressions)
@@ -120,7 +137,9 @@ Rules for all states:
     "worried": { "row": 5, "frames": 6, "fps": 8,  "loop": true },
     "sleep":   { "row": 6, "frames": 6, "fps": 4,  "loop": true },
     "poke":    { "row": 7, "frames": 6, "fps": 12, "loop": false, "then": "idle" },
-    "yawn":    { "row": 8, "frames": 6, "fps": 8,  "loop": false, "then": "idle" }
+    "yawn":    { "row": 8, "frames": 6, "fps": 8,  "loop": false, "then": "idle" },
+    "dangle":  { "row": 9, "frames": 6, "fps": 8,  "loop": true },
+    "jump":    { "row": 10, "frames": 8, "fps": 12, "loop": false, "arc": { "from": 2, "to": 6, "height": 24 } }
   },
   "sounds": {}
 }
@@ -142,6 +161,9 @@ A pack may mix these sources.
 Other fields:
 
 - `speed` (walk only) is the ground speed in 1x frame pixels per second. Match it to the stride so the feet don't skate.
+- `arc` (jump only) lifts the whole sprite on a curve while it plays:
+  `{ "from": 2, "to": 6, "height": 24 }` rises from frame 2, peaks halfway and is back down at frame 6, at most
+  `height` 1x frame pixels up (0–128). `to` is at most `frames`.
 
 ## 6. Prompt templates (copy, fill the `{…}` parts)
 
@@ -183,17 +205,21 @@ Fill the state's values from this table:
 | sleep | 6 | asleep sitting down, slow breathing, small "Z" shapes rising | Seamless loop: frame 6 leads into frame 1. |
 | poke | 6 | reaction to being poked: surprised squash, then a wobble back to standing | One-shot: frame 6 is close to the idle pose. |
 | yawn | 6 | stretches both arms and yawns | One-shot: frame 6 is close to the idle pose. |
+| dangle | 6 | held up from above by the back of the collar, legs and hair swinging | Seamless loop: frame 6 leads into frame 1. |
+| jump | 8 | side view facing right: crouch, take off, high in the air, land, stand | One-shot: frames 1 and 8 on the ground. |
+| fall | 6 | falling, arms and hair blown up | Seamless loop: frame 6 leads into frame 1. |
+| land | 6 | lands with a squash, then stands back up | One-shot: frame 6 is close to the idle pose. |
 
 ### 6.3 Pixel-art variant
 
 Replace the layout line of 6.2 with:
 
 ```
-each frame exactly 32x32 px, 1 px outline, limited palette of at most 16 colors, no anti-aliasing,
-ground point at x=16, y=29
+each frame exactly 128x128 px, drawn in 3x3 px cells (columns from x=0, rows from y=2), 1-cell outline,
+limited palette of at most 16 colors, no anti-aliasing, ground point at x=64, y=116
 ```
 
-Then set `"pixelArt": true` with frame 32 and anchor (16, 29).
+Then set `"pixelArt": true` with frame 128 and anchor (64, 116).
 
 ### 6.4 Video or animation tools
 
@@ -218,13 +244,13 @@ The app checks these items on import and names the item when one fails (A = auto
 4. **A:** The sheet is a whole number of cells: `frame.w × 8` wide (at least `frame.w × frames` of its longest row) and `frame.h × rows` high. A strip is one cell high and `frame.w × frames` wide (at most 32 frames). An @2x file is exactly double.
 5. **A:** The images are PNG-32 with an alpha channel. Each image is at most 4096 px per side.
 6. **A:** No frame of a used row is fully empty. Cells after `frames` in a row are fully transparent (a warning).
-7. **A:** In each state, the lowest painted row of its frames is within 2 px of `anchor.y` (jump frames may float). A warning is given, not an error.
+7. **A:** In each state, the lowest painted row of its frames is within 2 px of `anchor.y` (jump frames may float; `fall` may float in all of them). A warning is given, not an error.
 8. **A:** Nothing touches the cell edge: the outer 2 px of every cell are transparent (a warning).
-9. **A:** `fps` is 1–30, `frames` is 1–32, `then` names a looping state (a missing one falls back to `idle`), and `speed` is used only on `walk`.
+9. **A:** `fps` is 1–30, `frames` is 1–32, `then` names a looping state (a missing one falls back to `idle`), `speed` is used only on `walk` and `arc` only on `jump`. An unknown state is a warning.
 10. **A:** Animated WebP, APNG and GIF decode, with a total length of 10 s or less. Lottie JSON has no expressions (`x` fields) and no external assets.
 11. **A:** Sounds are ogg, mp3 or wav, each 2 s or less and 200 KB or less. The app does not play them yet.
 12. **M:** The character is the same size, colour and outline in every state.
-13. **M:** The character reads on `#1E1E21`, `#131316`, `#F7F7F9` and `#ECECF0` at 64 px.
+13. **M:** The character reads on `#1E1E21`, `#131316`, `#F7F7F9` and `#ECECF0` at 85⅓ px (M).
 14. **M:** The walk feet don't skate at the given `speed`, and loops don't jump at the seam.
 15. **M:** No text or logos, and the character is not someone else's.
 16. **M:** You may use every file under the licence named in `LICENSE.txt`.

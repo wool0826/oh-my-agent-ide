@@ -7,18 +7,58 @@ import type { AppState, Task } from './types';
 import { canStop } from './canStop';
 import { lastFailed } from './workerState';
 
-export const MASCOT_STATES = ['idle', 'walk', 'work', 'alert', 'cheer', 'worried', 'sleep', 'poke', 'yawn'] as const;
-export type MascotState = (typeof MASCOT_STATES)[number];
-/** States played once, then `then`. */
-export const ONCE_STATES: readonly MascotState[] = ['cheer', 'poke', 'yawn'];
+/** What the app does with a state; a pack may leave out any state but idle (T-0561). */
+export interface StateInfo {
+  /** Played once, then the mood again. */
+  once?: true;
+  /** The pack's other states to play when it lacks this one, in order; past them, idle. */
+  alt?: readonly string[];
+  /** Played once first when the pack has it (a cheer starts with a jump). */
+  lead?: string;
+  /** Shown as a faded idle when the pack has neither it nor an alt. */
+  dim?: true;
+  /** All its frames may be off the ground: no baseline warning. */
+  air?: true;
+  /** It may take `arc`, a lift drawn in code over some of its frames. */
+  arc?: true;
+}
+
+/**
+ * Every state the app plays, one row each. dangle (held), fall (let go) and land were code transforms of idle only
+ * (T-0534); the window still swings, drops and squashes, and a pack's sprite for the state plays inside that motion.
+ */
+const INFO = {
+  idle: {},
+  walk: {},
+  work: {},
+  alert: {},
+  cheer: { once: true, alt: ['poke'], lead: 'jump' },
+  worried: {},
+  sleep: { dim: true },
+  poke: { once: true, alt: ['cheer'] },
+  yawn: { once: true },
+  dangle: {},
+  fall: { alt: ['dangle'], air: true },
+  land: { once: true },
+  jump: { once: true, arc: true },
+} satisfies Record<string, StateInfo>;
+export type MascotState = keyof typeof INFO;
+export const STATE_INFO: Readonly<Record<MascotState, StateInfo>> = INFO;
+export const MASCOT_STATES = Object.keys(INFO) as MascotState[];
+const isState = (s: unknown): s is MascotState => typeof s === 'string' && Object.hasOwn(INFO, s);
+/** States played once, then the mood again. */
+export const ONCE_STATES: readonly MascotState[] = MASCOT_STATES.filter((s) => STATE_INFO[s].once);
 export const SOUND_STATES = ['alert', 'cheer', 'worried', 'poke'] as const;
 export type SoundState = (typeof SOUND_STATES)[number];
 
 /** The pack every install has; it cannot be removed. */
 export const BUILTIN_PACK = 'placeholder';
 export const PACK_LIMITS = { bytes: 20 * 1024 * 1024, files: 200, packs: 20 } as const;
-/** Settings' sizes: the frame's box on screen, in px. */
-export const MASCOT_SIZES = { s: 48, m: 64, l: 96 } as const;
+/**
+ * Settings' sizes: the frame's box on screen, in px. A third, two thirds and all of a 128 px frame, so a pixel-art cell of
+ * 3 frame px is a whole 1, 2 or 3 CSS px on screen (T-0554).
+ */
+export const MASCOT_SIZES = { s: 128 / 3, m: 256 / 3, l: 128 } as const;
 export type MascotSize = keyof typeof MASCOT_SIZES;
 export type MascotMotion = 'full' | 'calm' | 'still';
 
@@ -35,7 +75,10 @@ export interface MascotAnim {
   then: MascotState;
   /** walk only: ground speed in 1x frame px per second. */
   speed?: number;
+  /** A state with `arc` in STATE_INFO (jump): lifted `height` 1x frame px at most, along a parabola from frame `from` to frame `to` (0-based, `to` not included). */
+  arc?: MascotArc;
 }
+export interface MascotArc { from: number; to: number; height: number }
 
 export interface MascotManifest {
   schema: 1;
@@ -138,9 +181,10 @@ export function checkManifest(raw: unknown): { manifest: MascotManifest | null; 
       if (!('idle' in raw.states)) issues.push({ code: 'field', file: F, vars: { field: 'states.idle' } });
       for (const [k, v] of Object.entries(raw.states)) {
         const field = `states.${k}`;
-        if (!(MASCOT_STATES as readonly string[]).includes(k)) { bad(field); continue; }
-        const a = checkAnim(k as MascotState, v, field, !!sheet, issues);
-        if (a) states[k as MascotState] = a;
+        // A state of a newer app: skipped with a warning, so the pack still loads here.
+        if (!isState(k)) { issues.push({ code: 'value', file: F, vars: { field }, warn: true }); continue; }
+        const a = checkAnim(k, v, field, !!sheet, issues);
+        if (a) states[k] = a;
       }
     }
   }
@@ -167,7 +211,7 @@ function checkAnim(id: MascotState, v: unknown, field: string, hasSheet: boolean
   const F = 'mascot.json';
   const bad = (f: string) => { issues.push({ code: 'value', file: F, vars: { field: `${field}.${f}` } }); return null; };
   if (!isObj(v)) return bad('');
-  for (const k of Object.keys(v)) if (!['row', 'file', 'lottie', 'frames', 'fps', 'loop', 'then', 'speed'].includes(k)) return bad(k);
+  for (const k of Object.keys(v)) if (!['row', 'file', 'lottie', 'frames', 'fps', 'loop', 'then', 'speed', 'arc'].includes(k)) return bad(k);
   const kinds = ['row', 'file', 'lottie'].filter((k) => v[k] !== undefined);
   if (kinds.length !== 1) return bad(kinds.length ? kinds.join('+') : 'row');
   const once = ONCE_STATES.includes(id);
@@ -190,10 +234,17 @@ function checkAnim(id: MascotState, v: unknown, field: string, hasSheet: boolean
   if (v.fps !== undefined) { if (!num(v.fps, 1, 30)) return bad('fps'); a.fps = v.fps as number; }
   if (v.loop !== undefined) { if (typeof v.loop !== 'boolean') return bad('loop'); a.loop = v.loop; }
   if (v.then !== undefined) {
-    if (typeof v.then !== 'string' || !(MASCOT_STATES as readonly string[]).includes(v.then) || ONCE_STATES.includes(v.then as MascotState)) return bad('then');
-    a.then = v.then as MascotState;
+    if (!isState(v.then) || ONCE_STATES.includes(v.then)) return bad('then');
+    a.then = v.then;
   }
   if (v.speed !== undefined) { if (id !== 'walk' || !num(v.speed, 4, 120)) return bad('speed'); a.speed = v.speed as number; }
+  if (v.arc !== undefined) {
+    const r = v.arc;
+    if (!STATE_INFO[id].arc || !isObj(r) || Object.keys(r).some((k) => !['from', 'to', 'height'].includes(k))) return bad('arc');
+    if (!num(r.from, 0, 31, true) || !num(r.to, 1, 32, true) || (r.from as number) >= (r.to as number) || !num(r.height, 0, 128)) return bad('arc');
+    if (a.frames !== undefined && (r.to as number) > a.frames) return bad('arc');
+    a.arc = { from: r.from as number, to: r.to as number, height: r.height as number };
+  }
   if (id === 'walk' && a.speed === undefined) a.speed = 28;
   return a;
 }
@@ -264,7 +315,12 @@ export function checkPackFiles(m: MascotManifest, files: PackFile[]): MascotIssu
         else {
           const n = a.frames ?? f.png.w / w;
           if (f.png.h !== h || f.png.w % w || n * w > f.png.w || n < 1 || n > 32) issues.push({ code: 'stripSize', file: a.file, vars: { got: `${f.png.w}×${f.png.h}`, want: `${(a.frames ?? Math.max(1, Math.round(f.png.w / w))) * w}×${h}` } });
-          else a.frames = n;
+          else {
+            a.frames = n;
+            // A strip's frame count is known only now: its arc must end within it.
+            const st = Object.entries(m.states).find(([, x]) => x === a)?.[0];
+            if (a.arc && a.arc.to > n) issues.push({ code: 'value', file: 'mascot.json', vars: { field: `states.${st}.arc` } });
+          }
           if (!f.png.alpha) issues.push({ code: 'noAlpha', file: a.file });
         }
       }
@@ -300,22 +356,50 @@ export function checkFrames(rgba: Uint8Array, stride: number, y0: number, m: Pic
     if (c < frames && edge) edged.push(c + 1);
   }
   if (edged.length) out.push({ code: 'edge', file, vars: { state, n: edged.join(', ') }, warn: true });
-  if (bottom >= 0 && Math.abs(bottom - m.anchor.y) > 2) out.push({ code: 'baseline', file, vars: { state, got: bottom, want: m.anchor.y }, warn: true });
+  if (!(isState(state) && STATE_INFO[state].air) && bottom >= 0 && Math.abs(bottom - m.anchor.y) > 2) out.push({ code: 'baseline', file, vars: { state, got: bottom, want: m.anchor.y }, warn: true });
   return out;
 }
 
 /**
- * The state to play when the pack lacks `want`, and whether to dim it (sleep shown as a faded idle). idle is always
- * there (checkManifest requires it).
+ * The state to play when the pack lacks `want` (its `alt` in order, then idle), and whether to dim it (sleep shown as a
+ * faded idle). idle is always there (checkManifest requires it).
  */
 export function fallback(want: MascotState, has: (s: MascotState) => boolean): { state: MascotState; dim: boolean } {
-  const chain: Record<MascotState, MascotState[]> = {
-    idle: [], walk: [], work: [], alert: [], worried: [], sleep: [], yawn: [],
-    cheer: ['poke'], poke: ['cheer'],
-  };
   if (has(want)) return { state: want, dim: false };
-  for (const s of chain[want]) if (has(s)) return { state: s, dim: false };
-  return { state: 'idle', dim: want === 'sleep' };
+  const info = STATE_INFO[want];
+  for (const s of info.alt ?? []) if (isState(s) && has(s)) return { state: s, dim: false };
+  return { state: 'idle', dim: !!info.dim };
+}
+
+/**
+ * The one-shots to play for `want`, in order: its `lead` first when the pack has it (cheer → jump, cheer), then it or
+ * its alt. None when the pack has neither (an idle in its place would look like nothing happened).
+ */
+export function onceRun(want: MascotState, has: (s: MascotState) => boolean): MascotState[] {
+  const f = fallback(want, has);
+  if (f.state === 'idle' && want !== 'idle') return [];
+  const lead = f.state === want ? STATE_INFO[want].lead : undefined;
+  return isState(lead) && has(lead) ? [lead, f.state] : [f.state];
+}
+
+/** How fast the dangle loop plays while held: faster as the pointer moves faster across (px/s), up to 2.5×. */
+export const dangleRate = (vx: number) => 1 + Math.min(1.5, Math.abs(vx) / 400);
+
+/**
+ * The keyframes of a one-shot's code arc over its whole run (`frames` frames): the lift up in 1x frame px at each offset,
+ * a parabola from the start of frame `from` to the start of frame `to`, on the ground before and after.
+ */
+export function arcKeys(arc: MascotArc, frames: number, steps = 8): { offset: number; lift: number }[] {
+  const a = arc.from / frames, b = Math.min(arc.to, frames) / frames;
+  const out = [{ offset: 0, lift: 0 }];
+  if (a > 0) out.push({ offset: a, lift: 0 });
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    out.push({ offset: a + (b - a) * t, lift: 4 * arc.height * t * (1 - t) });
+  }
+  out.push({ offset: b, lift: 0 });
+  if (b < 1) out.push({ offset: 1, lift: 0 });
+  return out;
 }
 
 /* ---------- Mood ---------- */

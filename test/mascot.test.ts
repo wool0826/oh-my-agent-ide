@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { LOTTIE_MAX_FR, ANIM_MAX_SIDE, animPrecheck, animatedFiles, checkLottie, checkManifest, cleanMascotSettings, isAnimatedFile, stripFrames, stripTiming, checkPackFiles, mascotUrl, parseMascotUrl, fallback, mascotEvents, mascotMood, moodFacts, playFps, pngInfo, safePackPath, type MoodFacts, type MoodSource } from '../src/shared/mascot';
+import { LOTTIE_MAX_FR, ANIM_MAX_SIDE, animPrecheck, animatedFiles, checkLottie, checkManifest, cleanMascotSettings, isAnimatedFile, stripFrames, stripTiming, checkPackFiles, mascotUrl, parseMascotUrl, fallback, onceRun, dangleRate, arcKeys, MASCOT_STATES, ONCE_STATES, STATE_INFO, mascotEvents, mascotMood, moodFacts, playFps, pngInfo, safePackPath, type MoodFacts, type MoodSource } from '../src/shared/mascot';
 import type { Task, Worker } from '../src/shared/types';
 
 const base = () => ({
@@ -45,11 +45,47 @@ test('mascot: out-of-range values and bad state shapes are refused', () => {
   assert.deepEqual(codes({ ...base(), states: { idle: { row: 0, frames: 8, fps: 60 } } }), ['value:states.idle.fps']);
   assert.deepEqual(codes({ ...base(), states: { idle: { row: 0, file: 'a.png', frames: 2 } } }), ['value:states.idle.row+file']);
   assert.deepEqual(codes({ ...base(), states: { idle: { row: 0 } } }), ['field:states.idle.frames']);
-  assert.deepEqual(codes({ ...base(), states: { idle: { file: 'a.png' }, dance: { file: 'b.png' } } }), ['value:states.dance']);
   assert.deepEqual(codes({ ...base(), states: { idle: { file: 'a.png', then: 'cheer' } } }), ['value:states.idle.then']);
   assert.deepEqual(codes({ ...base(), id: 'Has Space' }), ['value:id']);
   assert.deepEqual(codes({ ...base(), anchor: { x: 200, y: 116 } }), ['value:anchor']);
   assert.deepEqual(codes({ ...base(), sheet: undefined, states: { idle: { row: 0, frames: 2 } } }), ['value:states.idle.row']);
+});
+
+test('mascot: an unknown state is a warning and skipped, so a newer pack still loads', () => {
+  const r = checkManifest({ ...base(), states: { ...base().states, dance: { row: 9, frames: 4 } } });
+  assert.ok(r.manifest);
+  assert.deepEqual(r.issues, [{ code: 'value', file: 'mascot.json', vars: { field: 'states.dance' }, warn: true }]);
+  assert.deepEqual(Object.keys(r.manifest.states), ['idle', 'walk', 'cheer']);
+});
+
+test('mascot: dangle, fall, land and jump are states a pack may add', () => {
+  const m = ok({ ...base(), states: { ...base().states, dangle: { row: 9, frames: 6 }, fall: { row: 11, frames: 2 }, land: { row: 12, frames: 4 }, jump: { row: 10, frames: 8, fps: 12, arc: { from: 2, to: 6, height: 24 } } } });
+  assert.equal(m.states.dangle!.loop, true);
+  assert.equal(m.states.fall!.loop, true);
+  assert.equal(m.states.land!.loop, false);
+  assert.equal(m.states.jump!.loop, false);
+  assert.deepEqual(m.states.jump!.arc, { from: 2, to: 6, height: 24 });
+});
+
+test('mascot: an arc is only on jump, inside its frames, going forward and at most 128 px high', () => {
+  const st = (s: Record<string, unknown>) => codes({ ...base(), states: { ...base().states, ...s } });
+  assert.deepEqual(st({ dangle: { row: 9, frames: 6, arc: { from: 0, to: 2, height: 8 } } }), ['value:states.dangle.arc']);
+  for (const arc of [{ from: 2, to: 9, height: 8 }, { from: 4, to: 4, height: 8 }, { from: 0, to: 2, height: 200 }, { from: 0, to: 2 }, { from: 0, to: 2, height: 8, x: 1 }, 'up']) {
+    assert.deepEqual(st({ jump: { row: 10, frames: 8, arc } }), ['value:states.jump.arc'], JSON.stringify(arc));
+  }
+  // A strip's frame count comes from its width, so its arc is checked against it then.
+  const m = ok({ ...base(), states: { ...base().states, jump: { file: 'jump.png', arc: { from: 1, to: 6, height: 8 } } } });
+  const files = (w: number) => [{ name: 'LICENSE.txt', bytes: 1 }, { name: 'sheet.png', bytes: 1, png: { w: 1024, h: 640, alpha: true } }, { name: 'jump.png', bytes: 1, png: { w, h: 128, alpha: true } }];
+  assert.deepEqual(checkPackFiles(structuredClone(m), files(768)), []);
+  assert.deepEqual(checkPackFiles(structuredClone(m), files(512)).map((i) => `${i.code}:${i.vars?.field}`), ['value:states.jump.arc']);
+});
+
+test('mascot: the state table names only its own states, and one-shots never follow on', () => {
+  for (const s of MASCOT_STATES) {
+    for (const x of [...(STATE_INFO[s].alt ?? []), ...(STATE_INFO[s].lead ? [STATE_INFO[s].lead] : [])]) assert.ok((MASCOT_STATES as string[]).includes(x), `${s} → ${x}`);
+  }
+  assert.deepEqual([...ONCE_STATES], ['cheer', 'poke', 'yawn', 'land', 'jump']);
+  assert.deepEqual(codes({ ...base(), states: { idle: { file: 'a.png', then: 'jump' } } }), ['value:states.idle.then']);
 });
 
 test('mascot: an unknown top-level field is only a warning', () => {
@@ -106,6 +142,41 @@ test('mascot: a missing state falls back along its chain', () => {
   assert.deepEqual(fallback('cheer', has(['idle', 'poke'])), { state: 'poke', dim: false });
   assert.deepEqual(fallback('poke', has(['idle', 'cheer'])), { state: 'cheer', dim: false });
   assert.deepEqual(fallback('walk', has(['idle', 'walk'])), { state: 'walk', dim: false });
+});
+
+test('mascot: held and falling use the pack\'s dangle, else idle as before', () => {
+  const has = (list: string[]) => (s: string) => list.includes(s);
+  assert.deepEqual(fallback('dangle', has(['idle', 'dangle'])), { state: 'dangle', dim: false });
+  assert.deepEqual(fallback('dangle', has(['idle'])), { state: 'idle', dim: false });
+  assert.deepEqual(fallback('fall', has(['idle', 'dangle'])), { state: 'dangle', dim: false });
+  assert.deepEqual(fallback('fall', has(['idle', 'fall', 'dangle'])), { state: 'fall', dim: false });
+  assert.deepEqual(fallback('fall', has(['idle'])), { state: 'idle', dim: false });
+  assert.deepEqual(fallback('land', has(['idle'])), { state: 'idle', dim: false });
+});
+
+test('mascot: a cheer starts with the pack\'s jump; one-shots the pack lacks do not play', () => {
+  const has = (list: string[]) => (s: string) => list.includes(s);
+  assert.deepEqual(onceRun('cheer', has(['idle', 'cheer', 'jump'])), ['jump', 'cheer']);
+  assert.deepEqual(onceRun('cheer', has(['idle', 'cheer'])), ['cheer']);
+  // A poke shown as the pack's cheer does not jump.
+  assert.deepEqual(onceRun('poke', has(['idle', 'cheer', 'jump'])), ['cheer']);
+  assert.deepEqual(onceRun('cheer', has(['idle', 'jump'])), []);
+  assert.deepEqual(onceRun('land', has(['idle'])), []);
+  assert.deepEqual(onceRun('yawn', has(['idle', 'yawn'])), ['yawn']);
+});
+
+test('mascot: the dangle loop speeds up with the pointer, up to 2.5×', () => {
+  assert.equal(dangleRate(0), 1);
+  assert.equal(dangleRate(-200), 1.5);
+  assert.equal(dangleRate(600), 2.5);
+  assert.equal(dangleRate(5000), 2.5);
+});
+
+test('mascot: the jump arc is a parabola over its frames, on the ground outside them', () => {
+  const k = arcKeys({ from: 2, to: 6, height: 24 }, 8, 4);
+  assert.deepEqual(k.map((f) => f.offset), [0, 0.25, 0.375, 0.5, 0.625, 0.75, 1]);
+  assert.deepEqual(k.map((f) => f.lift), [0, 0, 18, 24, 18, 0, 0]);
+  assert.deepEqual(arcKeys({ from: 0, to: 4, height: 8 }, 4, 2), [{ offset: 0, lift: 0 }, { offset: 0.5, lift: 8 }, { offset: 1, lift: 0 }]);
 });
 
 const facts = (f: Partial<MoodFacts>): MoodFacts => ({ away: false, limited: false, sleepArmed: false, idleMs: 0, night: false, running: 0, pending: 0, failing: false, ...f });
