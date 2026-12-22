@@ -2,6 +2,7 @@
 // Each flow starts the built app on its own empty profile with fake agents and a stand-in for gh. Run with `npm run e2e`.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import { flow } from './harness.mjs';
 
 flow('the rail stays put while the panel beside it scrolls, and a redraw keeps the panel scrolled', {}, async (app) => {
@@ -400,6 +401,56 @@ flow('a repository, a memory file, the add form or a waiting task picked in a li
   await app.click('#mem-list [data-action="mem-select"]');
   // A drawer is fixed, so it has no offsetParent: it shows when it is visible and has a width.
   await app.until(`!(${folded}) && getComputedStyle(document.querySelector('#mem-ins')).visibility === 'visible' && document.querySelector('#mem-ins').getBoundingClientRect().width > 0`, 'the drawer open on the memory file');
+});
+
+// A folded right sidebar keeps its width just past the window's right edge: a jump that scrolled to a card in it slid
+// the whole window sideways and left an empty strip on the right (T-0560).
+const ago = (min) => new Date(Date.now() - min * 60_000).toISOString();
+const seedTask = (id, more) => ({ id, title: `${id} title`, prompt: `Do ${id}.`, kind: 'code', repo: 'demo', workerId: 'W-01', status: 'done', branch: null, prUrl: null, prState: null, summary: 'Did it.', files: [], createdAt: ago(30), updatedAt: ago(20), finishedAt: ago(20), reviewSyncedAt: null, seenCommentIds: [], afterTaskId: null, ...more });
+const CHIPS_STATE = JSON.stringify({
+  version: 1, counters: { task: 3, worker: 1 },
+  workers: [{ id: 'W-01', title: 'T-0001 title', model: 'opus', accountId: null, sessionId: null, cwd: os.tmpdir(), repo: 'demo', status: 'idle', statusText: '', contextTokens: 0, taskIds: ['T-0001', 'T-0003'], createdAt: ago(60), lastActiveAt: ago(5), knowledge: '' }],
+  tasks: [
+    // Paused, so the task after it waits on it by id: its queue line has the chip, in the sidebar and on the board.
+    seedTask('T-0001', { status: 'paused', finishedAt: null }),
+    seedTask('T-0002', { workerId: null, status: 'blocked', afterTaskId: 'T-0001', finishedAt: null, summary: null }),
+    seedTask('T-0003'),
+  ],
+  autoAnswers: [{ id: 'AA-1', workerId: 'W-01', question: 'Run the tests?', answer: 'Yes', basis: 'rule', createdAt: ago(10), corrected: null, cleared: false }],
+  chat: [
+    { id: 'c1', ts: ago(12), kind: 'event', text: 'T-0003 finished' },
+    { id: 'c2', ts: ago(10), kind: 'auto', text: 'Run the tests? Yes', ref: 'AA-1' },
+  ],
+});
+
+flow('a task chip or an auto-approval row pressed with the right sidebar folded leaves the window where it is (T-0560)', { repos: ['demo'], files: { 'data/state.json': CHIPS_STATE } }, async (app) => {
+  // Instant scrolls, so a slide would show at once.
+  await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await app.size(1440, 900);
+  await app.until("!!document.querySelector('#chat-thread [data-action=\"task-ref\"]')", 'the chip in the chat');
+  await app.click('#ins-toggle');
+  await app.until("document.querySelector('#win').classList.contains('ins-min') && !document.querySelector('#win').classList.contains('ins-over')", 'the right sidebar folded beside the main area');
+  const still = async (where) => assert.deepEqual(await app.evaluate("return [document.body.scrollLeft, document.documentElement.scrollLeft, Math.round(document.querySelector('#win').getBoundingClientRect().left)];"), [0, 0, 0], where);
+  const toWorker = "document.querySelector('#views [aria-selected=true]')?.dataset.v === 'worker'";
+  const press = async (where, sel, done) => {
+    await app.until(`[...document.querySelectorAll('${sel}')].some((e) => e.getClientRects().length)`, `the chip ${where}`);
+    await app.evaluate(`document.querySelector('[data-probe]')?.removeAttribute('data-probe'); [...document.querySelectorAll('${sel}')].filter((e) => e.getClientRects().length).at(-1).setAttribute('data-probe', ''); return 1;`);
+    await app.click('[data-probe]');
+    await app.until(done, `the jump from ${where}`);
+    await still(where);
+  };
+
+  await press('in the chat', '#chat-thread [data-action="task-ref"]', toWorker);
+  await app.click('#views button[data-v="chat"]');
+  await press('on an auto-approval row', '#chat-thread [data-action="aa-select"]', "document.getElementById('aa-AA-1')?.classList.contains('sel')");
+  await app.click('#side-sec-done');
+  await press('in Today', '#today-main [data-action="task-ref"]', toWorker);
+  await app.click('#views button[data-v="board"]');
+  await press('on the board', '#board-main [data-action="task-ref"]', toWorker);
+  await app.click('#views button[data-v="chat"]');
+  await press('in the sidebar\'s queue line', '#side .q-row [data-action="task-ref"]', toWorker);
+  // Still folded: the jumps did not open it.
+  assert.equal(await app.evaluate("document.querySelector('#win').classList.contains('ins-min')"), true);
 });
 
 // UI audit T-0384, items L1-L12 and H1-H20 (T-0396). Sample controls are put on the page with the app's own classes,

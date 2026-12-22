@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clampWidth, DRAWER_BELOW, fitWidths, INS_RAIL_W, keyWidth, MAIN_MIN, maxWidth, narrowLayout, PANELS, parseWidth, RAIL_BELOW, RAIL_W } from '../src/shared/panelWidth';
+import { clampWidth, DRAWER_BELOW, fitWidths, INS_RAIL_W, keyWidth, MAIN_MIN, maxWidth, narrowLayout, PANELS, parseWidth, RAIL_BELOW, RAIL_W, revealInPanel } from '../src/shared/panelWidth';
 
 const wide = { winW: 1600, sideMin: false, insMin: false };
 const def = { side: PANELS.side.def, ins: PANELS.ins.def };
@@ -99,4 +99,17 @@ test('narrowLayout: the right sidebar is a drawer below 1100, the left one a rai
   }
   // The window's minimum width (main/index.ts) still leaves the chat its minimum beside the rail.
   assert.ok(760 - RAIL_W >= MAIN_MIN);
+});
+
+test('revealInPanel: an open right sidebar shows the card a jump scrolls to and flashes', () => {
+  assert.equal(revealInPanel({ insMin: false, drawer: false }), true);
+});
+
+test('revealInPanel: a closed right sidebar beside the main area is not scrolled to, so the window does not slide', () => {
+  assert.equal(revealInPanel({ insMin: true, drawer: false }), false);
+});
+
+test('revealInPanel: a drawer, open or closed, keeps the highlight as before', () => {
+  assert.equal(revealInPanel({ insMin: false, drawer: true }), true);
+  assert.equal(revealInPanel({ insMin: true, drawer: true }), true);
 });
