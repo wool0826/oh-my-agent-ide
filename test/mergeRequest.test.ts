@@ -15,6 +15,8 @@ function setup(local: boolean) {
   const repoDir = path.join(dir, 'repo');
   fs.mkdirSync(repoDir);
   const git = (...args: string[]) => execFileSync('git', args, { cwd: repoDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  // Made long before any task: the reflog takes its time from the committer date.
+  const gitOld = (...args: string[]) => execFileSync('git', args, { cwd: repoDir, stdio: 'ignore', env: { ...process.env, GIT_COMMITTER_DATE: '2020-01-01T00:00:00Z' } });
   const commit = (file: string) => { fs.writeFileSync(path.join(repoDir, file), file); git('add', '.'); git('commit', '-qm', file); };
   git('init', '-q', '-b', 'main'); git('config', 'user.email', 't@t'); git('config', 'user.name', 't'); git('config', 'core.autocrlf', 'false');
   commit('a.txt');
@@ -31,7 +33,7 @@ function setup(local: boolean) {
   store.data.repos.push(repo);
   const task = (id: string, o: Partial<Task> = {}) => {
     const t = { id, title: id, prompt: '', kind: 'code', repo: name, workerId: 'W-1', status: 'running', branch: `agent/${id.toLowerCase()}`, prUrl: null, prState: null,
-      summary: null, files: [], createdAt: '', updatedAt: '', finishedAt: null, reviewSyncedAt: null, seenCommentIds: [], mergeCommit: null, parentId: null, ...o } as Task;
+      summary: null, files: [], createdAt: new Date(Date.now() - 60_000).toISOString(), updatedAt: '', finishedAt: null, reviewSyncedAt: null, seenCommentIds: [], mergeCommit: null, parentId: null, ...o } as Task;
     store.data.tasks.push(t);
     return t;
   };
@@ -45,7 +47,7 @@ function setup(local: boolean) {
     store.data.tasks = store.data.tasks.filter((t) => t.repo !== name);
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
   };
-  return { git, commit, task, pr, w, done, prFile };
+  return { git, gitOld, commit, task, pr, w, done, prFile };
 }
 
 test('request_merge: a PR from feature/… on GitHub is queued and the branch becomes the task\'s', async () => {
@@ -117,5 +119,25 @@ test('request_merge: a PR that is not the task\'s own is refused, naming what wa
     fs.rmSync(s.prFile);
     assert.match(await mergeTarget(s.w, t) as string, /^Refused: no PR was found for this task's branch feature\/mine/);
     assert.equal(t.prUrl, null);
+  } finally { s.done(); }
+});
+
+test('request_merge: a branch the task did not make is refused: the user\'s own, or one fetched from origin', async () => {
+  const s = setup(false);
+  try {
+    const t = s.task('T-0907');
+    s.gitOld('branch', 'feature/users');
+    s.git('switch', '-q', 'feature/users'); s.commit('u.txt');
+    s.pr({ headRefName: 'feature/users' });
+    assert.match(await mergeTarget(s.w, t) as string, /^Refused: your worktree is on feature\/users, .*feature\/users was there before this task/);
+    s.git('switch', '-qc', 'feature/fetched'); s.commit('f.txt');
+    s.git('update-ref', '-m', 'fetch: storing head', 'refs/remotes/origin/feature/fetched', 'HEAD');
+    assert.match(await mergeTarget(s.w, t) as string, /origin\/feature\/fetched was not first pushed by this task/);
+    assert.equal(t.branch, 'agent/t-0907');
+    s.git('switch', '-qc', 'feature/pushed'); s.commit('p.txt');
+    s.git('update-ref', '-m', 'update by push', 'refs/remotes/origin/feature/pushed', 'HEAD');
+    s.pr({ headRefName: 'feature/pushed' });
+    assert.equal(typeof await mergeTarget(s.w, t), 'object');
+    assert.equal(t.branch, 'feature/pushed');
   } finally { s.done(); }
 });

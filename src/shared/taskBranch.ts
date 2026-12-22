@@ -36,7 +36,8 @@ type BranchTask = Pick<Task, 'id' | 'kind' | 'branch' | 'repo' | 'status' | 'prS
  * and not over with its branch let go (cancelled, its PR merged or closed, or squashed into the default branch).
  */
 export function branchHolder(b: string, task: Pick<BranchTask, 'id' | 'repo' | 'parentId'>, tasks: readonly BranchTask[]): BranchTask | null {
-  return tasks.find((x) => x.id !== task.id && x.kind === 'code' && x.branch === b && (x.repo ?? null) === (task.repo ?? null)
+  // Case-blind: on Windows and macOS `git switch Agent/T-2` opens agent/t-2's ref and HEAD reads back as typed.
+  return tasks.find((x) => x.id !== task.id && x.kind === 'code' && x.branch?.toLowerCase() === b.toLowerCase() && (x.repo ?? '').toLowerCase() === (task.repo ?? '').toLowerCase()
     && x.id !== task.parentId && x.parentId !== task.id
     && x.status !== 'cancelled' && x.prState !== 'MERGED' && x.prState !== 'CLOSED' && !x.mergeCommit) ?? null;
 }
@@ -58,6 +59,49 @@ export function adoptedBranch(task: BranchTask, seen: string | null | undefined,
   const b = (seen ?? '').trim();
   if (!b || b === 'HEAD' || b === task.branch) return null;
   return branchRefusal(b, task, repo, tasks) ? null : b;
+}
+
+/** One reflog entry of a ref: when (unix seconds) and its message. */
+export interface RefLogEntry { at: number; msg: string }
+
+/** The reflog of a ref, oldest first, from `git reflog show --date=unix --format=%gd%x09%gs <ref>` (newest first). */
+export function parseRefLog(out: string): RefLogEntry[] {
+  const all: RefLogEntry[] = [];
+  for (const line of out.split('\n')) {
+    const m = line.match(/@\{(\d+)\}\t(.*)$/);
+    if (m) all.push({ at: Number(m[1]), msg: m[2].trim() });
+  }
+  return all.reverse();
+}
+
+/**
+ * What git tells of a branch's making: the reflog of `refs/heads/<b>` and of `refs/remotes/origin/<b>`, oldest first;
+ * null when the ref does not exist.
+ */
+export interface BranchBirth { local: RefLogEntry[] | null; remote: RefLogEntry[] | null }
+
+/**
+ * Why the branch is not one the task made, or null when it is (T-0557): the name alone is no proof, or a Worker that
+ * checks out a branch the user had would make it the task's, open to Away mode's push and to cleanup. The task made it
+ * when its local reflog starts at or after the task was created, or records a rename from the task's own branch then;
+ * and its origin copy, if any, was first made by a push since. A follow-up may take its parent's branch. No reflog (an
+ * old ref, reflogs off) is no proof. A follow-up counts from its parent's start: its Worker may have made the branch
+ * before the commit that opened it.
+ */
+export function notMadeByTask(b: string, task: Pick<Task, 'branch' | 'createdAt'>, birth: BranchBirth, parent?: Pick<Task, 'branch' | 'createdAt'> | null): string | null {
+  if (parent?.branch && parent.branch.toLowerCase() === b.toLowerCase()) return null;
+  const since = Math.floor(Date.parse(parent?.createdAt ?? task.createdAt) / 1000);
+  if (!Number.isFinite(since)) return `${b}: the task has no start time to compare with`;
+  if (!birth.local) return `${b} is not a local branch`;
+  if (!birth.local.length) return `${b} has no reflog that shows this task made it`;
+  const renamed = task.branch ? `branch: renamed refs/heads/${task.branch} to refs/heads/${b}`.toLowerCase() : null;
+  const made = birth.local[0].at >= since || birth.local.some((e) => e.at >= since && e.msg.toLowerCase() === renamed);
+  if (!made) return `${b} was there before this task (made ${new Date(birth.local[0].at * 1000).toISOString().slice(0, 16)}Z)`;
+  if (birth.remote) {
+    const first = birth.remote[0];
+    if (!first || first.at < since || !/^update by push/i.test(first.msg)) return `origin/${b} was not first pushed by this task`;
+  }
+  return null;
 }
 
 /**

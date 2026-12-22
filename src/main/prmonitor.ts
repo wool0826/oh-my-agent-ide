@@ -243,7 +243,8 @@ async function checkOne(watch: PrWatch<Task>) {
     mergeable?: string; reviewDecision?: string; statusCheckRollup?: RollupItem[]; isCrossRepository?: boolean;
   };
   // The PR it opened names its branch (T-0557): a report read before the app saw the Worker's own name for it, or a
-  // restart, leaves the start name on record. Not a fork's branch; the shared rule decides the rest.
+  // restart, leaves the start name on record. Not a fork's branch, and only one the task made (its reflog in the
+  // repository says so): a PR a report merely cited cannot hand the task a user's branch to clean up.
   if (task.kind === 'code' && j.headRefName && j.isCrossRepository !== true) adoptBranch(task, j.headRefName, 'its PR');
   if (j.state !== 'OPEN') return settleInTurn(watch, j.state, j.headRefName);
   const checks = parseChecks(j.statusCheckRollup);

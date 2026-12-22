@@ -7,7 +7,6 @@ import { ghEnv } from './repos';
 import { store } from './store';
 import { queueLength, queueRequest } from './prmonitor';
 import { prMismatch, type ListedPr } from '../shared/prOwner';
-import { branchRefusal } from '../shared/taskBranch';
 import { adoptBranch, branchRead } from './taskBranch';
 import { isLocalRepo } from '../shared/localRepo';
 import { mergeRefusal, requestedText, type MergeRequest } from '../shared/mergeQueue';
@@ -39,10 +38,12 @@ export async function mergeTarget(w: Worker, task: Task | null): Promise<string 
   if (dirty.stdout.trim()) return 'Refused: your worktree has uncommitted changes. Commit them (and push), then call request_merge again.';
   const headSha = (await git(['rev-parse', 'HEAD'])).stdout.trim();
   // The branch it is on now is the task's when it may take it (T-0557): a Worker may name its branch feature/… or
-  // rename it. One it may not take (the default branch, a protected name, another task's) is refused with why.
+  // rename it. One it may not take (the default branch, a protected name, another task's, one it did not make) is
+  // refused with why.
   const on = await branchRead(w.cwd);
-  if (on && on !== x.branch && !adoptBranch(x, on, 'request_merge')) {
-    return `Refused: your worktree is on ${on}, but this task's branch is ${x.branch} (${branchRefusal(on, x, repo, store.data.tasks) ?? 'not taken'}). Switch to ${x.branch}, or to a branch of this task's own, then call request_merge again.`;
+  const notTaken = on && on !== x.branch ? adoptBranch(x, on, 'request_merge', w.cwd) : null;
+  if (notTaken) {
+    return `Refused: your worktree is on ${on}, but this task's branch is ${x.branch} (${notTaken}). Switch to ${x.branch}, or to a branch this task made, then call request_merge again.`;
   }
   const again = mergeRefusal(x, repo);
   if (again) return again;

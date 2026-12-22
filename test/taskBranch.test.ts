@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { adoptedBranch, branchHolder, branchRefusal, defaultTaskBranch, isTaskBranch, protectedBranchWhy, recordedBranches, validBranchName } from '../src/shared/taskBranch';
+import { adoptedBranch, branchHolder, branchRefusal, defaultTaskBranch, isTaskBranch, notMadeByTask, parseRefLog, protectedBranchWhy, recordedBranches, validBranchName } from '../src/shared/taskBranch';
 import type { Task } from '../src/shared/types';
 
 const REPO = { defaultBranch: 'main' };
@@ -36,6 +36,8 @@ test('taskBranch: another open task\'s branch is held; a parent, a follow-up or 
   assert.equal(branchHolder('feature/x', me, [task('T-1', { branch: 'feature/x', repo: 'other' })]), null);
   assert.equal(branchHolder('feature/x', task('T-2', { parentId: 'T-1' }), [task('T-1', { branch: 'feature/x' })]), null);
   assert.equal(branchHolder('feature/x', me, [task('T-3', { branch: 'feature/x', parentId: 'T-2' })]), null);
+  // Case-blind, as refs are on Windows and macOS.
+  assert.equal(branchHolder('Agent/T-0001', task('T-2', { repo: 'R' }), [task('T-0001')])?.id, 'T-0001');
 });
 
 test('taskBranch: a refusal says why the branch is not the task\'s', () => {
@@ -66,4 +68,31 @@ test('taskBranch: only agent/* and recorded branches count as task branches', ()
   assert.equal(isTaskBranch('feature/x', rec), true);
   assert.equal(isTaskBranch('feature/mine', rec), false);
   assert.equal(isTaskBranch('main', rec), false);
+});
+
+test('taskBranch: a reflog is read oldest first', () => {
+  assert.deepEqual(parseRefLog('feature/x@{200}\tBranch: renamed refs/heads/agent/t-1 to refs/heads/feature/x\nfeature/x@{100}\tbranch: Created from HEAD\n'), [
+    { at: 100, msg: 'branch: Created from HEAD' }, { at: 200, msg: 'Branch: renamed refs/heads/agent/t-1 to refs/heads/feature/x' },
+  ]);
+});
+
+test('taskBranch: only a branch the task made is its own; the name alone is no proof', () => {
+  const at = Date.parse('2026-12-22T10:00:00Z') / 1000;
+  const me = { branch: 'agent/t-1', createdAt: '2026-12-22T10:00:00Z' };
+  const e = (dt: number, msg: string) => ({ at: at + dt, msg });
+  assert.equal(notMadeByTask('feature/x', me, { local: [e(5, 'branch: Created from HEAD')], remote: null }), null);
+  assert.equal(notMadeByTask('feature/x', me, { local: [e(-900, 'branch: Created from origin/main'), e(5, 'Branch: renamed refs/heads/agent/t-1 to refs/heads/feature/x')], remote: null }), null, 'a stale agent/ branch renamed');
+  assert.equal(notMadeByTask('feature/x', me, { local: [e(5, 'branch: Created from HEAD')], remote: [e(9, 'update by push')] }), null);
+  assert.match(notMadeByTask('feature/mine', me, { local: [e(-900, 'branch: Created from HEAD'), e(5, 'commit: x')], remote: null })!, /was there before this task/);
+  assert.match(notMadeByTask('feature/mine', me, { local: [e(-900, 'x'), e(5, 'Branch: renamed refs/heads/other to refs/heads/feature/mine')], remote: null })!, /was there before/);
+  assert.match(notMadeByTask('feature/x', me, { local: [], remote: null })!, /no reflog/);
+  assert.match(notMadeByTask('feature/x', me, { local: null, remote: [e(5, 'update by push')] })!, /not a local branch/);
+  assert.match(notMadeByTask('feature/x', me, { local: [e(5, 'x')], remote: [e(6, 'fetch: storing head')] })!, /origin\/feature\/x was not first pushed/);
+  assert.match(notMadeByTask('feature/x', me, { local: [e(5, 'x')], remote: [e(-5, 'update by push')] })!, /not first pushed/);
+  assert.match(notMadeByTask('feature/x', me, { local: [e(5, 'x')], remote: [] })!, /not first pushed/);
+  assert.match(notMadeByTask('feature/x', { branch: null, createdAt: '' }, { local: [e(5, 'x')], remote: null })!, /no start time/);
+  // A follow-up takes its parent's branch, and counts from its parent's start.
+  const parent = { branch: 'feature/p', createdAt: '2026-12-22T09:00:00Z' };
+  assert.equal(notMadeByTask('feature/p', me, { local: [e(-99_999, 'x')], remote: [e(-99_999, 'fetch')] }, parent), null);
+  assert.equal(notMadeByTask('feature/q', me, { local: [e(-60, 'branch: Created from HEAD')], remote: null }, parent), null);
 });

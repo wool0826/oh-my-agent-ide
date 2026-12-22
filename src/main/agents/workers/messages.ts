@@ -389,11 +389,11 @@ export function commitSeen(m: WorkerManager, w: Worker, tool: string, summary: s
   // (a fake Worker, mid-rebase) or a name it may not take: the name a task's branch gets (queue.ts take), never the
   // parent's merged one.
   task.branch = defaultTaskBranch(task.id);
-  adoptBranch(task, branchNow(w.cwd), 'follow-up');
+  adoptBranch(task, branchNow(w.cwd), 'follow-up', w.cwd);
   readBranch(w, task);
 }
 
 /** The branch checked out in the Worker's worktree becomes the task's, when the task may take it (shared/taskBranch.ts). */
 function readBranch(w: Worker, task: Task) {
-  void branchRead(w.cwd).then((b) => { if (store.task(task.id) === task) adoptBranch(task, b, 'worktree'); }, () => undefined);
+  void branchRead(w.cwd).then((b) => { if (store.task(task.id) === task) adoptBranch(task, b, 'worktree', w.cwd); }, () => undefined);
 }
