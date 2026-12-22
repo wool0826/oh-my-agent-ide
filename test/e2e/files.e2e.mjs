@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { flow } from './harness.mjs';
 import { decode } from './png.mjs';
 
@@ -262,6 +263,57 @@ flow('the Files tab shows a preview a kind of file, made only for the tiles on s
   await app.until("document.querySelector('#chat-ins .fv iframe.fv-page')?.getAttribute('sandbox') === 'allow-scripts'", 'the page in the viewer');
   await app.until("window.__fv?.fv === 'Drawn' && window.__fv.origin === 'null'", 'the page script run in an opaque origin');
   assert.match(await app.evaluate("document.querySelector('#chat-ins .fv-page').src"), /^oma-view:\/\/page\/[^?]*page\.html\?v=\d+$/);
+});
+
+flow('an HTML page shows the image files it names beside it, by any path, and no image from outside its folders (T-0564)', {}, async (app) => {
+  // Report/T-1/page.html with its pictures in T-1/img, Report/shots and one in the IDE home, outside Report.
+  const top = path.join(app.home, 'Report'), dir = path.join(top, 'T-1'), img = path.join(dir, 'img'), shots = path.join(top, 'shots');
+  for (const d of [img, shots]) fs.mkdirSync(d, { recursive: true });
+  const kinds = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' };
+  const made = await app.evaluate(`const out = {}; for (const [k, t] of Object.entries(${JSON.stringify(kinds)})) { const c = document.createElement('canvas'); c.width = 160; c.height = 90; const g = c.getContext('2d'); g.fillStyle = { png: '#3b82f6', jpg: '#f59e0b', webp: '#10b981' }[k]; g.fillRect(0, 0, 160, 90); out[k] = c.toDataURL(t).split(',')[1]; } return out;`);
+  const put = (f, kind) => fs.writeFileSync(f, Buffer.from(made[kind], 'base64'));
+  put(path.join(img, 'a.png'), 'png');
+  put(path.join(img, 'b.jpg'), 'jpg');
+  put(path.join(shots, 'c.webp'), 'webp');
+  put(path.join(img, '화면 1.png'), 'png');
+  put(path.join(img, 'a#1%.png'), 'jpg');
+  put(path.join(img, 'abs.png'), 'webp');
+  put(path.join(img, 'url.png'), 'png');
+  put(path.join(img, 'bg.png'), 'jpg');
+  put(path.join(img, 'x1.png'), 'png');
+  put(path.join(app.home, 'outside.png'), 'png');
+  fs.writeFileSync(path.join(img, 'g.gif'), Buffer.from('R0lGODlhAQABAIAAAAB/f////yH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==', 'base64'));
+  fs.writeFileSync(path.join(img, 'v.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><rect width="160" height="90" fill="#8b5cf6"/></svg>');
+  fs.writeFileSync(path.join(img, 'notes.txt'), 'not a picture');
+  const fileUrl = pathToFileURL(path.join(img, 'url.png')).href;
+  const shown = {
+    rel: 'img/a.png', dot: './img/b.jpg', up: '../shots/c.webp', korean: 'img/화면 1.png', escaped: 'img/a%231%25.png',
+    abs: path.join(img, 'abs.png'), file: fileUrl, gif: 'img/g.gif', svg: 'img/v.svg',
+  };
+  const refused = { outside: '../../outside.png', text: 'img/notes.txt' };
+  const fig = (k, src) => `<figure><img id="${k}" src="${src.replace(/"/g, '&quot;')}" width="160" height="90" alt=""><figcaption>${k}</figcaption></figure>`;
+  const page = `<!doctype html><style>body{margin:12px;font:12px sans-serif;display:flex;flex-wrap:wrap;gap:8px}figure{margin:0}img,.bg{display:block;width:160px;height:90px;background:#eee}.bg{background:url('img/bg.png') center/cover}</style>
+${Object.entries(shown).map(([k, s]) => fig(k, s)).join('')}<figure><img id="srcset" srcset="img/x1.png 1x, img/x1.png 2x" width="160" height="90" alt=""><figcaption>srcset</figcaption></figure>
+<figure><picture><source srcset="img/b.jpg" type="image/jpeg"><img id="picture" src="img/none.png" width="160" height="90" alt=""></picture><figcaption>picture</figcaption></figure>
+<figure><div class="bg"></div><figcaption>background</figcaption></figure>${Object.entries(refused).map(([k, s]) => fig(k, s)).join('')}
+<script>addEventListener('load', () => { const s = {}; for (const i of document.images) s[i.id] = i.complete && i.naturalWidth > 0; const c = document.createElement('canvas'); const g = c.getContext('2d'); let read = true; try { g.drawImage(document.getElementById('rel'), 0, 0); g.getImageData(0, 0, 1, 1); } catch { read = false; } parent.postMessage({ imgs: s, read }, '*'); });</script>`;
+  const file = path.join(dir, 'page.html');
+  fs.writeFileSync(file, page);
+  await app.size(1600);
+  await app.say(['@fake task - Pictures', '@@fake result Done.', `@@fake file ${file}`].join('\n'));
+  await app.until("window.ide.call('state').then((s) => s.tasks.some((t) => t.status === 'done'))", 'the task done');
+  await app.evaluate("window.__imgs = null; addEventListener('message', (e) => { if (e.data && e.data.imgs) window.__imgs = e.data; }); return 1;");
+  await app.click('#ins-tab-files');
+  await app.until(`document.querySelectorAll('${ROWS}').length === 1`, 'the page on its tile');
+  await app.click(`${ROWS}[data-path$="page.html"]`);
+  await app.until('!!window.__imgs', 'the page told which pictures loaded');
+  const out = process.env.OMA_E2E_SHOTS;
+  if (out) fs.writeFileSync(path.join(out, 'viewer-images.png'), Buffer.from((await app.capture()).result.data, 'base64'));
+  const { imgs, read } = await app.evaluate('return window.__imgs');
+  for (const k of [...Object.keys(shown), 'srcset', 'picture']) assert.equal(imgs[k], true, `${k} shows`);
+  for (const k of Object.keys(refused)) assert.equal(imgs[k], false, `${k} is refused`);
+  // The page's script cannot read a picture's pixels: it is another origin's.
+  assert.equal(read, false);
 });
 
 flow('a zoomed HTML page is drawn at its own resolution and laid out again, so its text is as sharp as at 100% (T-0516)', {}, async (app) => {

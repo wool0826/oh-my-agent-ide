@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { VIEW_CUT_BYTES, VIEW_MAX_BYTES, jsonLines, viewCap, FRAME_OPEN_GAP, PAGE_CSP, PAGE_ZOOM_BRIDGE, VIEW_ZOOMS, stepViewZoom, viewZoom, zoomIntent, navIntent, frameLoads, frameOpens, PAGE_SANDBOX, headingLevels, outlineHtml, pageDoc, pagePath, pageUrl, plainText, insWidths, fileOpens, viewKind, viewSiblings, viewText } from '../src/shared/fileView';
+import { VIEW_CUT_BYTES, VIEW_MAX_BYTES, jsonLines, viewCap, FRAME_OPEN_GAP, PAGE_CSP, PAGE_ZOOM_BRIDGE, VIEW_ZOOMS, stepViewZoom, viewZoom, zoomIntent, navIntent, frameLoads, frameOpens, PAGE_SANDBOX, headingLevels, outlineHtml, pageDoc, pagePath, pageUrl, IMAGE_CSP, imageRoot, localRefs, pathIn, viewImageType, plainText, insWidths, fileOpens, viewKind, viewSiblings, viewText } from '../src/shared/fileView';
 import { mdHtml } from '../src/shared/markdown';
 
 test('fileView: local Markdown and HTML files open in the viewer, nothing else does', () => {
@@ -68,7 +68,8 @@ test('fileView: an HTML file runs its inline scripts in an opaque origin with no
   assert.deepEqual(PAGE_SANDBOX.split(/\s+/), ['allow-scripts']);
   assert.match(PAGE_CSP, /default-src 'none'/);
   assert.match(PAGE_CSP, /script-src 'unsafe-inline';/);
-  assert.match(PAGE_CSP, /img-src data: blob:;/);
+  // Pictures from data, blobs and the page's own scheme (T-0564), which serves only allowed image files.
+  assert.match(PAGE_CSP, /img-src data: blob: oma-view:;/);
   // Nothing from a host, no fetch or socket, no eval, no frames or workers of its own.
   assert.doesNotMatch(PAGE_CSP, /connect-src|frame-src|worker-src|unsafe-eval|https?:|\*/);
   const meta = `<meta http-equiv="Content-Security-Policy" content="${PAGE_CSP}">${PAGE_ZOOM_BRIDGE}`;
@@ -83,10 +84,54 @@ test('fileView: an HTML file runs its inline scripts in an opaque origin with no
 test('fileView: a page address names its file and time, and no other address names a file', () => {
   const p = 'C:\\work\\T-1\\a b#?.html';
   const url = pageUrl(p, 1734.6);
-  assert.equal(url, `oma-view://page/${encodeURIComponent(p)}?v=1735`);
+  // Its folders are the address's own (T-0564), so a relative picture resolves beside it.
+  assert.equal(url, 'oma-view://page/C%3A/work/T-1/a%20b%23%3F.html?v=1735');
   assert.equal(pagePath(url), p);
   assert.equal(pagePath(`${url}#part`), p);
-  for (const u of ['https://page/x', 'about:srcdoc', 'oma-view://other/x', 'oma-view://page/a/b', 'oma-view://page/%E0%A4%A']) assert.equal(pagePath(u), null, u);
+  assert.equal(pagePath(new URL('img/화면 1.png', url).href), 'C:\\work\\T-1\\img\\화면 1.png');
+  assert.equal(pagePath(new URL('../shots/a%2523.png', url).href), 'C:\\work\\shots\\a%23.png');
+  const mac = pageUrl('/Users/me/r.html', 1);
+  assert.equal(mac, 'oma-view://page/Users/me/r.html?v=1');
+  assert.equal(pagePath(mac), '/Users/me/r.html');
+  assert.equal(pagePath('oma-view://page/C:/r/100%.png'), 'C:\\r\\100%.png');
+  // The old one-part address still names its file.
+  assert.equal(pagePath(`oma-view://page/${encodeURIComponent(p)}`), p);
+  // Mixed or doubled slashes come back as one kind; a file at the top or a Mac name with \ keeps the one-part form.
+  assert.equal(pagePath(pageUrl('C:\\work/T-1//page.html', 1)), 'C:\\work\\T-1\\page.html');
+  for (const q of ['/r.html', '/a\\b/c.html']) assert.equal(pagePath(pageUrl(q, 1)), q, q);
+  for (const u of ['https://page/x', 'about:srcdoc', 'oma-view://other/x', 'oma-view://page/%E0%A4%A', 'oma-view://page/C:/a/%2E%2E/b.png', 'oma-view://page/C:/a/x%2F..%2Fb.png', 'oma-view://page/C:/a//b.png', 'oma-view://page/C:/a%00.png']) assert.equal(pagePath(u), null, u);
+});
+
+test('fileView: a page shows image files by type only, from the folder above its own, never a drive top or the home', () => {
+  for (const [f, t] of [['a.PNG', 'image/png'], ['b.jpeg', 'image/jpeg'], ['c.jpg', 'image/jpeg'], ['d.gif', 'image/gif'], ['e.webp', 'image/webp'], ['f.svg', 'image/svg+xml'], ['g.avif', 'image/avif']]) assert.equal(viewImageType(`C:\\r\\${f}`), t, f);
+  for (const f of ['a.html', 'a.txt', 'a.png.exe', 'a', 'a.ico']) assert.equal(viewImageType(`/r/${f}`), null, f);
+  const home = 'C:\\Users\\me';
+  assert.equal(imageRoot('C:\\Users\\me\\ws\\T-1', 'C:\\Users\\me\\ws', home), 'C:\\Users\\me\\ws');
+  // Its parent is the home or a drive's top: the page's folder only.
+  assert.equal(imageRoot('C:\\Users\\me\\ws', home, home), 'C:\\Users\\me\\ws');
+  assert.equal(imageRoot('D:\\r', 'D:\\', home), 'D:\\r');
+  // The page in the home, a drive's top or above the home: nothing.
+  for (const [d, u] of [[home, 'C:\\Users'], ['C:\\', 'C:\\'], ['C:\\Users', 'C:\\'], ['/', '/']]) assert.equal(imageRoot(d, u, home), null, d);
+  assert.equal(imageRoot('/Users/me/ws/T-1', '/Users/me/ws', '/Users/me'), '/Users/me/ws');
+  assert.equal(pathIn('C:\\Users\\Me\\ws', 'c:/users/me/ws/img/a.png'), true);
+  assert.equal(pathIn('C:\\ws', 'C:\\ws2\\a.png'), false);
+  assert.equal(pathIn('/a/b', '/a/b'), true);
+  assert.equal(pathIn('/a/b', '/a/bc/x.png'), false);
+  assert.match(IMAGE_CSP, /default-src 'none'.*sandbox/);
+});
+
+test('fileView: a page names local files by file: URLs and Windows paths as page addresses; web addresses stay', () => {
+  assert.equal(localRefs('<img src="file:///C:/a%20b/x.png">'), '<img src="/C:/a%20b/x.png">');
+  assert.equal(localRefs("<img src='C:\\r\\a#1%.png'>"), "<img src='/C:/r/a%231%25.png'>");
+  assert.equal(localRefs('<img srcset="file:///Users/me/a.png 1x, C:\\b.png 2x">'), '<img srcset="/Users/me/a.png 1x, /C:/b.png 2x">');
+  assert.equal(localRefs(`<div style="background:url('file:///C:/bg.png')">`), `<div style="background:url('/C:/bg.png')">`);
+  for (const h of ['<img src="https://x.dev/a.png">', '<img src="img/a.png">', '<img src="data:image/png;base64,AA==">', '<a href="#top">', '<p>C:\\not\\a\\link</p>']) assert.equal(localRefs(h), h);
+});
+
+test('fileView: rewriting local links leaves scripts and script-like words alone', () => {
+  for (const h of ['<p>URL.createObjectURL(b) new URL(x) c.toDataURL()</p>', '<script>el.src = "C:\\\\r\\\\a.png"; new URL(u); c.toDataURL()</script>', "<div style=\"background:URL('img/a.png')\">"]) assert.equal(localRefs(h), h, h);
+  assert.equal(localRefs(`<img alt='say "hi"' src="file:///C:/a'b.png">`), `<img alt='say "hi"' src="/C:/a'b.png">`);
+  assert.equal(localRefs('<script>x()</script><img src="file:///C:/a.png">'), '<script>x()</script><img src="/C:/a.png">');
 });
 
 test('fileView: a viewer page opens web links in the browser, at most one each few seconds', () => {

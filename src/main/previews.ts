@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { BrowserWindow, nativeImage, protocol, session, type NativeImage, type Session } from 'electron';
 import { log } from './log';
@@ -8,7 +10,7 @@ import { paths } from './paths';
 import { PREVIEW, cacheKey, csvRows, imageSize, previewHow, pruneList, textLines, thumbName, thumbUrl, thumbable, tooBig, tooManyPixels, type Preview } from '../shared/filePreview';
 import { isLocalPath, shotUrl } from '../shared/shots';
 import { DIFF_LIMITS, isDiffPath, parseDiffText, type DiffRead } from '../shared/diffText';
-import { PAGE_CSP, VIEW_SCHEME, viewCap, pageDoc, pagePath, viewKind, viewText, type ViewFile } from '../shared/fileView';
+import { IMAGE_CSP, PAGE_CSP, VIEW_IMAGE_MAX_BYTES, VIEW_SCHEME, imageRoot, viewCap, pageDoc, pagePath, pathIn, viewImageType, viewKind, viewText, type ViewFile } from '../shared/fileView';
 
 /**
  * The Files tab's previews (T-0300, shared/filePreview.ts says which file gets what). Asked for one file at a time,
@@ -247,14 +249,59 @@ export async function viewFile(p: unknown, known: (p: string) => boolean): Promi
   }
 }
 
+/** Each reported HTML file's real folder, kept: a page's pictures ask for it once each. */
+const pageDirs = new Map<string, string>();
+async function pageDir(page: string): Promise<string | null> {
+  const kept = pageDirs.get(page);
+  if (kept) return kept;
+  const dir = await fs.promises.realpath(path.dirname(page)).catch(() => null);
+  if (pageDirs.size > 5000) pageDirs.clear();
+  if (dir) pageDirs.set(page, dir);
+  return dir;
+}
+
+/**
+ * An image file a viewer page may show (T-0564), or null: an image by its extension (its real one too), a file and
+ * not too big, whose real path (links and .. resolved) lies in the image folder (imageRoot) of some reported HTML file.
+ * `pages` are the reported HTML files, `home` the user's home.
+ */
+export async function viewImage(p: string, pages: string[], home = os.homedir()): Promise<{ file: string; type: string; size: number } | null> {
+  if (!viewImageType(p) || !path.isAbsolute(p) || !isLocalPath(p)) return null;
+  try {
+    const file = await fs.promises.realpath(p);
+    const type = viewImageType(file);
+    if (!type) return null;
+    const st = await fs.promises.stat(file);
+    if (!st.isFile() || st.size > VIEW_IMAGE_MAX_BYTES) return null;
+    const me = await fs.promises.realpath(home).catch(() => home);
+    // Only a local, absolute page grants a folder: a relative one would be read against the app's own folder.
+    for (const page of pages.filter((h) => path.isAbsolute(h) && isLocalPath(h))) {
+      const dir = await pageDir(page);
+      const root = dir && imageRoot(dir, path.dirname(dir), me);
+      if (root && pathIn(root, file)) return { file, type, size: st.size };
+    }
+  } catch { /* gone or unreadable */ }
+  return null;
+}
+
 /**
  * The viewer frame's pages (T-0503): a reported HTML file read as viewFile reads it, under PAGE_CSP as a header and a
- * meta, never cached. Anything else, a Markdown file included, is not found.
+ * meta, never cached; and the image files they show (T-0564, viewImage), read only, under IMAGE_CSP, with no CORS
+ * header, so a page's script cannot read their pixels. Anything else, a Markdown file included, is not found.
  */
-export function servePages(known: (p: string) => boolean) {
+export function servePages(known: (p: string) => boolean, pages: () => string[]) {
+  // The reported path as it was written: the address has its slashes as one kind, and repeats as one.
+  const same = (a: string) => (/^[A-Za-z]:/.test(a) ? a.replace(/[\\/]+/g, '\\') : a.replace(/\/+/g, '/'));
+  const entry = (p: string) => (known(p) ? p : pages().find((h) => viewKind(h) === 'html' && same(h) === same(p)) ?? p);
   protocol.handle(VIEW_SCHEME, async (req) => {
     const p = pagePath(req.url);
-    const f = p ? await viewFile(p, known) : null;
+    if (p && viewImageType(p)) {
+      const img = await viewImage(p, pages().filter((h) => viewKind(h) === 'html'));
+      if (!img) return new Response(null, { status: 404 });
+      const body = Readable.toWeb(fs.createReadStream(img.file)) as unknown as ReadableStream;
+      return new Response(body, { headers: { 'content-type': img.type, 'content-length': String(img.size), 'content-security-policy': IMAGE_CSP, 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' } });
+    }
+    const f = p ? await viewFile(entry(p), known) : null;
     if (!f || f.state !== 'ok' || f.kind !== 'html') return new Response(null, { status: 404 });
     return new Response(pageDoc(f.text), { headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': PAGE_CSP, 'cache-control': 'no-store' } });
   });

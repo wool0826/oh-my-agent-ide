@@ -25,3 +25,5 @@ export const nativeImage = {
 };
 
 export const protocol = { handle() {}, registerSchemesAsPrivileged() {} };
+
+export const session = { fromPartition: () => ({ setPermissionRequestHandler() {}, setPermissionCheckHandler() {}, on() {} }) };

@@ -125,9 +125,77 @@ export function outlineHtml(html: string, levels: readonly number[], idPrefix = 
 /**
  * The policy an HTML file is shown under, on top of the sandbox: its own inline scripts and styles run (a mock-up
  * that builds itself), but nothing is fetched, so a page cannot call out or load what it names; data:/blob: pictures
- * still show (T-0503, follows T-0502).
+ * still show (T-0503, follows T-0502), and image files beside it through the page's own scheme (T-0564, viewImageType).
  */
-export const PAGE_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'";
+export const PAGE_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob: oma-view:; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'";
+
+/** The policy an image file is served under (T-0564): an SVG opened as a document runs nothing and loads nothing. */
+export const IMAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+
+/** The image files a viewer page may show, by extension, with the type each is served as (T-0564). */
+const VIEW_IMAGES: Record<string, string> = {
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', avif: 'image/avif',
+};
+
+/** Image files over this are not served to a page: it shows its broken-image mark. */
+export const VIEW_IMAGE_MAX_BYTES = 40 * 1024 * 1024;
+
+/** The type an image file a page names is served as, or null for any other file. */
+export function viewImageType(p: string): string | null {
+  const ext = fileExt(String(p ?? ''));
+  return Object.hasOwn(VIEW_IMAGES, ext) ? VIEW_IMAGES[ext] : null;
+}
+
+const winPath = (p: string) => /^[A-Za-z]:/.test(p);
+
+/** Whether `p` is `dir` or inside it; both absolute and resolved. A Windows path in any case or slash. */
+export function pathIn(dir: string, p: string): boolean {
+  const norm = (s: string) => (winPath(s) ? s.replace(/\//g, '\\').toLowerCase() : s).replace(/[\\/]+$/, '');
+  const d = norm(dir), f = norm(p), sep = winPath(dir) ? '\\' : '/';
+  return !!d && (f === d || f.startsWith(d + sep));
+}
+
+/** A drive's or the file system's top folder. */
+const isTop = (p: string) => /^(?:[A-Za-z]:)?[\\/]*$/.test(p);
+
+/**
+ * The folder whose image files a reported HTML page may show (T-0564): the parent of the page's folder, so a report
+ * in T-1/ can show T-1/img/a.png and ../shots/a.png; only the page's folder when that parent is a drive's top or the
+ * user's home or above it; none when the page itself lies there. `dir` and `up` are the page's resolved folder and
+ * its parent, `home` the user's resolved home.
+ */
+export function imageRoot(dir: string, up: string, home: string): string | null {
+  if (isTop(dir) || pathIn(dir, home)) return null;
+  return up && up !== dir && !isTop(up) && !pathIn(up, home) ? up : dir;
+}
+
+/**
+ * The page's links to files on this computer as page addresses (T-0564): a `file:` URL or a Windows path in a src,
+ * srcset, href or CSS url() would otherwise be no address the frame can load. A Mac path already is one. Script
+ * blocks are left as they are, and so is every value with no such link.
+ */
+export function localRefs(html: string): string {
+  const fix = (v: string) => {
+    const f = /^file:\/\/(?:localhost)?(\/.*)$/i.exec(v);
+    if (f) return f[1];
+    return /^[A-Za-z]:[\\/]/.test(v) ? `/${v.replace(/[\\/]+/g, '/').replace(/[%#?]/g, encodeURIComponent)}` : v;
+  };
+  const list = (v: string) => v.replace(/(^|,)(\s*)([^\s,]+)/g, (_, c: string, s: string, u: string) => c + s + fix(u));
+  // A quoted value up to its own quote: a name may hold the other quote or a bracket.
+  const attr = (name: string, how: (v: string) => string) => (h: string) =>
+    h.replace(new RegExp(`(\\s(?:${name})\\s*=\\s*)(?:"([^"]*)"|'([^']*)')`, 'gi'), (m, a: string, d?: string, s?: string) => {
+      const v = d ?? s ?? '', t = how(v.trim());
+      return t === v.trim() ? m : `${a}${d !== undefined ? `"${t}"` : `'${t}'`}`;
+    });
+  const src = attr('src|href|xlink:href|poster', fix), srcset = attr('srcset', list);
+  const css = (h: string) => h.replace(/(?<![\w$.-])(url)\(\s*(?:"([^"]*)"|'([^']*)'|([^"'()\s]*))\s*\)/gi, (m, u: string, d?: string, s?: string, b?: string) => {
+    const v = d ?? s ?? b ?? '', t = fix(v);
+    if (t === v) return m;
+    const q = d !== undefined ? '"' : s !== undefined ? "'" : '';
+    return `${u}(${q}${t}${q})`;
+  });
+  return html.split(/(<script\b[^>]*>[\s\S]*?<\/script\s*>)/i).map((part, i) => (i % 2 ? part : css(srcset(src(part))))).join('');
+}
 
 /**
  * The iframe sandbox: scripts only. No same-origin (the page keeps an opaque origin of its own and cannot reach the
@@ -141,16 +209,33 @@ export const PAGE_SANDBOX = 'allow-scripts';
  */
 export const VIEW_SCHEME = 'oma-view';
 
-/** The address of a reported HTML file's page; its time in it, so the frame loads a changed file anew. */
+/**
+ * The address of a reported HTML file's page; its time in it, so the frame loads a changed file anew. Its folders are
+ * the address's own (T-0564), so a picture the page names by a relative path resolves beside the file.
+ */
 export function pageUrl(p: string, mtime: number): string {
-  return `${VIEW_SCHEME}://page/${encodeURIComponent(p)}?v=${Math.round(Number(mtime) || 0)}`;
+  const s = String(p ?? '');
+  // A drive path by either slash, a Mac path by / only (\ is a letter of a name there); repeated slashes are one.
+  const drive = /^[A-Za-z]:[\\/]/.test(s), posix = /^\/(?!\/)/.test(s);
+  const parts = drive ? s.split(/[\\/]+/).filter(Boolean) : posix ? s.split(/\/+/).filter(Boolean) : [];
+  const path = (drive && parts.length > 1) || (posix && parts.length > 1 && !parts.some((x) => x.includes('\\'))) ? parts : null;
+  return `${VIEW_SCHEME}://page/${path ? path.map(encodeURIComponent).join('/') : encodeURIComponent(p)}?v=${Math.round(Number(mtime) || 0)}`;
 }
 
-/** The file a page address names, or null for any other address. */
+/**
+ * The file a page or picture address names, or null for any other address: `C:/a/b` is `C:\a\b`, `Users/a` is
+ * `/Users/a`, and one part alone is the whole path. A part that is empty, `.` or `..`, or holds a slash, names nothing.
+ */
 export function pagePath(url: string): string | null {
-  const m = String(url ?? '').match(/^oma-view:\/\/page\/([^?#/]+)(?:[?#]|$)/);
+  const m = String(url ?? '').match(/^oma-view:\/\/page\/([^?#]+)(?:[?#]|$)/);
   if (!m) return null;
-  try { return decodeURIComponent(m[1]); } catch { return null; }
+  let parts: string[];
+  // A lone % (a name like 100%.png, written as it is) stays a %.
+  try { parts = m[1].split('/').map((s) => decodeURIComponent(s.replace(/%(?![0-9a-f]{2})/gi, '%25'))); } catch { return null; }
+  if (parts.some((s) => s.includes('\0'))) return null;
+  if (parts.length === 1) return parts[0] || null;
+  if (parts.some((s) => s === '' || s === '.' || s === '..' || /[\\/]/.test(s))) return null;
+  return /^[A-Za-z]:$/.test(parts[0]) ? parts.join('\\') : `/${parts.join('/')}`;
 }
 
 /**
@@ -176,12 +261,12 @@ export function frameOpens(url: string, now: number, last: number): boolean {
 }
 
 /**
- * An HTML file as the page its sandboxed frame shows: the policy first, before anything it could load,
+ * An HTML file as the page its sandboxed frame shows, its local links as page addresses (localRefs): the policy first, before anything it could load,
  * then the zoom bridge (PAGE_ZOOM_BRIDGE), and a doctype when it has none, so a bare fragment (an artifact-style report) lays out in standards mode.
  */
 export function pageDoc(html: string): string {
   const raw = String(html ?? '');
-  const src = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
+  const src = localRefs(raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw);
   const meta = `<meta http-equiv="Content-Security-Policy" content="${PAGE_CSP}">${PAGE_ZOOM_BRIDGE}`;
   // Before the html and head tags a meta still goes into the head the parser makes, and the policy holds from there.
   const lead = src.match(/^\s*(?:<!--[\s\S]*?-->\s*)*<!doctype[^>]*>/i);
