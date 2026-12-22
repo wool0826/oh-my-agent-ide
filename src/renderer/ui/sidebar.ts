@@ -51,7 +51,7 @@ const APP_NAME = 'Oh My Agent IDE';
 export function workerIcon(w: Worker) {
   const x = workerTask(w);
   // A Worker whose last task failed is drawn as failed, not idle (shared/workerState.ts).
-  const glyph = { run: 'run', ask: 'ask', stalled: 'ask', failed: 'err', archived: 'arch', asked: 'wait', queued: 'wait', pr: 'pr', done: 'done', stopped: 'idle', idle: 'idle' } as const;
+  const glyph = { run: 'run', ask: 'ask', stalled: 'ask', failed: 'err', archived: 'arch', asked: 'wait', queued: 'wait', paused: 'pause', pr: 'pr', done: 'done', stopped: 'idle', idle: 'idle' } as const;
   return ic(glyph[workerState(w, x)]);
 }
 

@@ -7,7 +7,7 @@ import { taskPhase, type PhaseTask } from './taskPhase';
 export interface HandoutItem { id: string; kind: string; sub?: string; ref?: string }
 
 /** Where a handed-out task stands, in the words the block counts. */
-export type HandoutState = 'ask' | 'run' | 'failed' | 'queued' | 'done' | 'stopped';
+export type HandoutState = 'ask' | 'run' | 'failed' | 'paused' | 'queued' | 'done' | 'stopped';
 
 export const isHandout = (c: HandoutItem | null | undefined): boolean => c?.kind === 'event' && c.sub === 'handout';
 
@@ -40,13 +40,14 @@ export function runTasks(run: HandoutItem[]): string[] {
 
 /**
  * By the task's phase (shared/taskPhase.ts). `asking`: a decision of the task waits for the user. A task the user
- * stopped is not a failure; one waiting for the Dispatcher's answer or paused is still at work here.
+ * stopped is not a failure; one waiting for the Dispatcher's answer is still at work here.
  */
 export function handoutState(x: PhaseTask, asking: boolean): HandoutState {
   switch (taskPhase(x, asking)) {
     case 'failed': return 'failed';
     case 'stopped': return 'stopped';
     case 'ask': return 'ask';
+    case 'paused': return 'paused';
     case 'queued': return 'queued';
     case 'review': case 'merged': case 'done': return 'done';
     default: return 'run';
@@ -54,7 +55,7 @@ export function handoutState(x: PhaseTask, asking: boolean): HandoutState {
 }
 
 /** The order the heading names the states in: what needs the user first. */
-export const HANDOUT_ORDER: HandoutState[] = ['ask', 'failed', 'run', 'queued', 'done', 'stopped'];
+export const HANDOUT_ORDER: HandoutState[] = ['ask', 'failed', 'run', 'paused', 'queued', 'done', 'stopped'];
 
 export function handoutCounts(states: HandoutState[]): [HandoutState, number][] {
   return HANDOUT_ORDER.map((s): [HandoutState, number] => [s, states.filter((x) => x === s).length]).filter(([, n]) => n > 0);

@@ -1,12 +1,13 @@
 // The right sidebar's Files tab (item 8 of T-0215, decision 321): every file the Workers reported (Task.files),
-// newest first, in a group a task, with a search. Each file is a tile with a preview (T-0300, shared/filePreview.ts):
+// newest first by when each was made, a day a heading that folds and in it a group a task (T-0563), with a search. Each file is a tile with a preview (T-0300, shared/filePreview.ts):
 // it opens its file (an image in the app's viewer, a Markdown or HTML report in the sidebar's, ui/fileView.ts); its buttons show it in its folder or copy its path. A file that
 // is gone is dimmed and does not open.
-import { fileEntries, fileName, filterFiles, groupFiles, type FileEntry } from '../../shared/fileList';
+import { datedFiles, fileDays, fileEntries, fileName, filterFiles, type FileDay, type FileEntry, type FileGroup } from '../../shared/fileList';
 import { KIND_ICON, PreviewStore, fileExt, fileKind, fileMeta, previewHow, thumbName, type Preview } from '../../shared/filePreview';
 import { sizeText } from '../../shared/diffView';
 import { isImagePath, isLocalPath } from '../../shared/shots';
-import { call, esc, nameHtml, paged, S, sym, t, ui, when } from './core';
+import { dayDate, dayKey, dayStep, toMidnight } from '../../shared/today';
+import { call, esc, locale, moreBtn, nameHtml, S, shownOf, sym, t, ui, when } from './core';
 import { copyBtnHtml } from './copy';
 import { viewerHtml, viewing } from './fileView';
 import { revealLabel } from './openWith';
@@ -14,6 +15,8 @@ import { placeAttached } from './shotview';
 import { addTipCards } from './tip';
 
 const PAGE_FILES = 60;
+/** The page of a day, or of the whole list with a search (null), as "Show more" keeps it (ui.pages). */
+const pageKey = (day: string | null) => (day === null ? 'files' : `files:${day}`);
 
 /** Paths found gone, and the ones asked about (gone or not), so each is asked once a launch. */
 const missing = new Set<string>();
@@ -37,6 +40,26 @@ function checkMissing(list: FileEntry[], redraw: () => void) {
     again = false;
     if (ui.insTab === 'files' && (gone?.length || more)) redraw();
   });
+}
+
+/** How many creation times are asked for in one call. */
+const BORN_BATCH = 200;
+/** When each file was made, by path, asked once a launch; null when it is not known. */
+const born = new Map<string, string | null>();
+let reading = false;
+
+/** Reads the creation times the list still lacks, a batch at a time, then draws the tab again with all of them. */
+async function readBorn(list: FileEntry[], redraw: () => void) {
+  const ask = reading ? [] : list.map((f) => f.path).filter((p) => !born.has(p));
+  if (!ask.length) return;
+  reading = true;
+  for (let i = 0; i < ask.length; i += BORN_BATCH) {
+    const part = ask.slice(i, i + BORN_BATCH);
+    const got = await call<(string | null)[]>('files:born', part).catch(() => null);
+    part.forEach((p, j) => born.set(p, got?.[j] ?? null));
+  }
+  reading = false;
+  if (ui.insTab === 'files') redraw();
 }
 
 const previews = new PreviewStore();
@@ -157,29 +180,67 @@ document.addEventListener('error', (e) => {
   ask(p);
 }, true);
 
+/** The Today and Yesterday headings turn at midnight, with or without a change of state. */
+let turn = 0;
+function midnight(now: Date, redraw: () => void) {
+  clearTimeout(turn);
+  turn = window.setTimeout(() => { if (ui.insTab === 'files') redraw(); }, toMidnight(now) + 1000);
+}
+
+/** A day's name and, beside it, the rest of its date: Today with its date, an earlier day with its weekday. */
+function dayNames(key: string, now: Date): [string, string] {
+  const d = dayDate(key);
+  const write = (o: Intl.DateTimeFormatOptions) => d.toLocaleDateString(locale(), o);
+  const today = dayKey(now);
+  if (key === today || key === dayStep(today, -1)) return [t(key === today ? 'files.today' : 'files.yesterday'), write({ weekday: 'short', month: 'short', day: 'numeric' })];
+  return [write({ month: 'short', day: 'numeric', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) }), write({ weekday: 'short' })];
+}
+
+/** Opens or folds a day from its heading, which keeps the focus and stays in view: folded from far down in it, its place is above. */
+export function pickFileDay(el: HTMLElement, redraw: () => void) {
+  const day = el.dataset.v ?? '', open = el.getAttribute('aria-expanded') !== 'true';
+  if (!ui.filesQ.trim()) ui.fileDays.set(day, open);
+  else if (open) ui.fileFolds.delete(day);
+  else ui.fileFolds.add(day);
+  redraw();
+  const b = document.querySelector<HTMLElement>(`#chat-ins .fday-b[data-v="${day}"]`);
+  b?.focus({ preventScroll: true });
+  if (!open) b?.closest('.fdays')?.scrollIntoView({ block: 'nearest' });
+}
+
 export function filesHtml(redraw: () => void) {
   // A report opened in the viewer (T-0502) shows in place of the list, until its back button.
   if (viewing()) return viewerHtml();
   const s = S!;
-  const all = fileEntries(s.tasks);
+  const all = datedFiles(fileEntries(s.tasks), born);
+  void readBorn(all, redraw);
   const list = filterFiles(all, ui.filesQ);
   const search = `<label class="search ssearch fsearch">${sym('s-search')}<input id="files-q" type="search" data-keep="files-q" placeholder="${t('set.search')}" aria-label="${t('files.search')}" value="${esc(ui.filesQ)}"></label>`;
   const head = `<div class="files-h">${search}<div class="ins-h"><span class="gap"></span><small id="files-count">${list.length}</small></div></div>`;
   if (!all.length) return `${head}<div class="allclear"><svg class="big" aria-hidden="true"><use href="#s-doc"/></svg><b>${t('files.empty')}</b></div>`;
   if (!list.length) return `${head}<div class="allclear"><b>${t('search.none')}</b></div>`;
-  const shown = paged('files', list, PAGE_FILES);
-  checkMissing(shown.items, redraw);
+  const now = new Date();
+  midnight(now, redraw);
+  const { days, left } = fileDays(list, { now, picked: ui.fileDays, folded: ui.filesQ.trim() ? ui.fileFolds : null, shown: (day) => shownOf(pageKey(day), PAGE_FILES) });
+  checkMissing(days.flatMap((d) => d.groups.flatMap((g) => g.items)), redraw);
   const byTask = new Map<string, string[]>();
   for (const x of s.tasks) byTask.set(x.id, x.files);
-  const groups = groupFiles(shown.items);
   watchTiles();
-  return head + groups.map((g) => `<div class="sect"><div class="ins-h"><b role="heading" aria-level="2"><span class="fg-id">${esc(g.key)}</span> ${esc(g.title)}</b><span class="gap"></span><small>${g.items.length}</small></div><div class="fgrid">${g.items.map((f) => tileHtml(f, byTask.get(f.taskId) ?? [])).join('')}</div></div>`).join('') + shown.more;
+  const sect = (g: FileGroup) => `<div class="sect" data-key="${esc(g.key)}"><div class="ins-h"><b role="heading" aria-level="3"><span class="fg-id">${esc(g.key)}</span> ${esc(g.title)}</b><span class="gap"></span><small>${g.items.length}</small></div><div class="fgrid">${g.items.map((f) => tileHtml(f, byTask.get(f.taskId) ?? [])).join('')}</div></div>`;
+  const dayHtml = (d: FileDay) => {
+    const [name, date] = dayNames(d.key, now);
+    const h = `<div class="fday" role="heading" aria-level="2"><button type="button" class="fday-b" data-action="files-day" data-v="${d.key}" data-focus="fday-${d.key}" aria-expanded="${d.open}">${sym('s-chev')}<b>${esc(name)}</b><span class="fday-d">${esc(date)}</span><span class="gap"></span><small>${d.n}</small></button></div>`;
+    return `<div class="fdays" data-key="${d.key}">${h}${d.open ? `<div class="fday-in">${d.groups.map(sect).join('')}${moreBtn(pageKey(d.key), d.left, PAGE_FILES)}</div>` : ''}</div>`;
+  };
+  return `${head}<div class="fdl">${days.map(dayHtml).join('')}</div>${moreBtn(pageKey(null), left, PAGE_FILES)}`;
 }
 
 /** The tab was opened: files may have gone since they were asked about. */
 export function recheckFiles() {
   asked.clear();
   missing.clear();
+  // A file with no creation time may be back.
+  for (const [p, at] of born) if (at === null) born.delete(p);
   // What is held still shows; each tile asks again once, and is drawn again only if its file changed.
   previews.stale();
 }

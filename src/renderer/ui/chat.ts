@@ -281,8 +281,8 @@ const iconBtn = (icon: string, label: string, data: string) => iconButton('', ic
 /** The hand-out runs of the thread drawn last, by their first line (shared/handouts.ts). */
 let runs = new Map<string, ChatItem[]>();
 
-const HAND_PILL: Record<HandoutState, [string, Key]> = { ask: ['ask', 'st.waitingMe'], run: ['accent', 'st.running'], failed: ['danger', 'st.failed'], queued: ['warning', 'st.queued'], done: ['success', 'task.done'], stopped: ['', 'task.stopped'] };
-const HAND_ICON: Record<HandoutState, [string, string]> = { ask: ['ask', 'ask'], run: ['run', 'run'], failed: ['err', 'err'], queued: ['wait', 'wait'], done: ['done', 'done'], stopped: ['idle', 'idle'] };
+const HAND_PILL: Record<HandoutState, [string, Key]> = { ask: ['ask', 'st.waitingMe'], run: ['accent', 'st.running'], paused: ['', 'task.paused'], failed: ['danger', 'st.failed'], queued: ['warning', 'st.queued'], done: ['success', 'task.done'], stopped: ['', 'task.stopped'] };
+const HAND_ICON: Record<HandoutState, [string, string]> = { ask: ['ask', 'ask'], run: ['run', 'run'], paused: ['pause', 'pause'], failed: ['err', 'err'], queued: ['wait', 'wait'], done: ['done', 'done'], stopped: ['idle', 'idle'] };
 
 /** Each task of a run with where it stands now; tasks no longer in the state are left out. */
 function handoutRows(run: ChatItem[]) {
@@ -315,7 +315,7 @@ function handoutHtml(c: ChatItem) {
     const w = worker(x.workerId);
     const v = stepView(x);
     const detail = st === 'ask' && d ? oneLine(askLine(d), 100)
-      : st === 'run' && v && !v.allDone ? stepText(t, v)
+      : (st === 'run' || st === 'paused') && v && !v.allDone ? stepText(t, v)
       : st === 'failed' && v && !v.allDone ? stepText(t, v, true)
       : st === 'queued' ? taskLabel(x)
       : st === 'done' && x.prUrl ? `PR #${prNum(x.prUrl)}` : '';

@@ -47,6 +47,7 @@ export function phaseGlyph(p: TaskPhase): TaskGlyph {
     case 'review': return 'pr';
     case 'merged': case 'done': return 'done';
     case 'failed': return 'err';
+    case 'paused': return 'pause';
     default: return 'idle';
   }
 }

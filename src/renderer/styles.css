@@ -172,7 +172,7 @@ svg.chev-v.up { rotate: -90deg; }
 .ic { --c: var(--state-idle); width: var(--icon-lg); height: var(--icon-lg); flex: none; display: grid; place-items: center; color: var(--c); }
 .ic svg { width: var(--icon-md); height: var(--icon-md); }
 .k-ask { --c: var(--state-ask); } .k-run { --c: var(--state-run); } .k-pr { --c: var(--pr-open); } .k-wait { --c: var(--state-wait); }
-.k-done { --c: var(--state-done); } .k-arch { --c: var(--state-idle); } .k-repo { --c: var(--kind-repo); } .k-pref { --c: var(--kind-pref); } .k-doc { --c: var(--kind-doc); } .k-err { --c: var(--state-error); } .k-idle { --c: var(--state-idle); }
+.k-done { --c: var(--state-done); } .k-arch { --c: var(--state-idle); } .k-repo { --c: var(--kind-repo); } .k-pref { --c: var(--kind-pref); } .k-doc { --c: var(--kind-doc); } .k-err { --c: var(--state-error); } .k-idle, .k-pause { --c: var(--state-idle); }
 .k-run svg { animation: spin var(--dur-spin) linear infinite; transform-origin: 50% 50%; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
@@ -916,6 +916,27 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 /* The Bookmarks tab (decision 322): the files' rows, with two lines of the message. */
 .li.mrow .m b { font-weight: 400; white-space: normal; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 .mrow.gone .m b { text-decoration: none; }
+/* The Files list by day (T-0563): a day a large heading, which stays at the top of the panel while its files scroll under
+   it and folds them; the task groups in it. */
+.fdl { display: flex; flex-direction: column; gap: var(--space-16); }
+.fdays { display: flex; flex-direction: column; gap: var(--space-10); }
+/* Folded days are a close list of headings. */
+.fdays:not(:has(> .fday-in)) + .fdays { margin-top: calc(-1 * var(--space-10)); }
+.fday-in { display: flex; flex-direction: column; gap: var(--space-16); }
+.fday { position: sticky; top: calc(-1 * var(--space-2)); z-index: 3; container-type: scroll-state; margin-inline: calc(-1 * var(--space-10)); padding: var(--space-6) calc(var(--space-16) - var(--space-2)); }
+/* On the panel's own glass in the list; a surface of its own, close to the glass there, only while files are under it. */
+.fday::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--surface-sheen), linear-gradient(var(--surface-sheen-color), var(--surface-sheen-color)), var(--surface-panel-solid); box-shadow: 0 1px 0 var(--border-subtle); opacity: 0; }
+@container scroll-state(stuck: top) { .fday::before { opacity: 1; } }
+.fday-b { display: flex; align-items: baseline; gap: var(--space-8); width: 100%; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; border-radius: var(--radius-sm); }
+.fday-b:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.fday-b > .sym { align-self: center; flex: none; width: var(--icon-sm); height: var(--icon-sm); color: var(--text-secondary); transition: rotate var(--dur-fast) var(--ease-standard); }
+.fday-b[aria-expanded="true"] > .sym { rotate: 90deg; }
+.fday-b > b { font-size: var(--fs-display); font-weight: var(--fw-bold); line-height: var(--lh-title); letter-spacing: var(--tracking-tight); white-space: nowrap; }
+.fday-d { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-body); color: var(--text-secondary); white-space: nowrap; }
+.fday-b > .gap { flex: 1; }
+.fday-b > small { font-size: var(--fs-caption2); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+/* A tile reached by the keyboard stops under the heading, not behind it. */
+.fday-in .ftile { scroll-margin-top: calc(var(--fs-display) * var(--lh-title) + 2 * var(--space-6)); }
 .fg-id { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 /* Files tab tiles (T-0300): a grid a task, as many columns as fit; a tile is its preview over its name, its buttons
    on the preview's corner while it is pointed at or focused. The hover card (.tip.card) shows the preview larger. */

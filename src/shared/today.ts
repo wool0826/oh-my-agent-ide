@@ -60,6 +60,11 @@ export function dayDate(day: string): Date {
   return new Date(y, m - 1, d, 12);
 }
 
+/** Milliseconds to the next local midnight, when Today and Yesterday name other days. */
+export function toMidnight(now: Date): number {
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - now.getTime();
+}
+
 /**
  * The label a task is grouped by: its own, else the one of the task it follows (its follow-up parent, the task it
  * runs again, the task it waited for), else none.

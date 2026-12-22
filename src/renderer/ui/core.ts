@@ -278,6 +278,9 @@ export const ui = {
   insTab: 'inbox' as InsTab,
   /** The Files tab: what is typed in its search (ui/files.ts). */
   filesQ: '',
+  /** Its days (YYYY-MM-DD) the user opened or folded, while the app runs; with a search, the ones folded since it was typed. */
+  fileDays: new Map<string, boolean>(),
+  fileFolds: new Set<string>(),
   /** Bookmarks (ui/marks.ts): the list from main, what is typed in the tab's search, and the message opened from it (ringed). */
   marks: [] as Bookmark[],
   marksQ: '',

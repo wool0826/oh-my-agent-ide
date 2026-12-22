@@ -69,7 +69,7 @@ import { renderSleep, setSleep } from './ui/sleep';
 import { awayHereToast, awaySeen, closeAwayPop, popOpen as awayPopOpen, renderAway, setAwayHours, setAwayOn, setAwayRule, toggleAwayPop } from './ui/away';
 import type { AwayChoice } from '../shared/awayMode';
 import { copyValue, folderThere, loadEditors, openFolder, openMenuHtml, revealLabel, rowOpenItems } from './ui/openWith';
-import { recheckFiles } from './ui/files';
+import { pickFileDay, recheckFiles } from './ui/files';
 import { openViewer, outline, tocAsColumn, viewerAct, viewerZoom, zoomViewer } from './ui/fileView';
 import { fileOpens } from '../shared/fileView';
 import { bindMarks, loadMarks, openMark, removeMark, toggleMark } from './ui/marks';
@@ -843,6 +843,7 @@ export async function act(el: HTMLElement, e: Event) {
       document.querySelector<HTMLElement>(`.hand-h[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
       break;
     }
+    case 'files-day': pickFileDay(el, renderChatInspector); break;
     case 'res-more': {
       if (!ui.resOpen.delete(id)) ui.resOpen.add(id);
       renderChatInspector();
@@ -1814,7 +1815,7 @@ export function init() {
     if (el.id === 'bd-name') botNameTyped(el.value);
     if (el.id === 'set-font') { markFont(el); previewFont(); void openFontPicker(el, false); }
     if (el.id === 'set-q') { ui.setQ = el.value; filterPanes(); return; }
-    if (el.id === 'files-q') { ui.filesQ = el.value; ui.pages.delete('files'); renderChatInspector(); return; }
+    if (el.id === 'files-q') { ui.filesQ = el.value; ui.pages.delete('files'); ui.fileFolds.clear(); renderChatInspector(); return; }
     if (el.id === 'marks-q') { ui.marksQ = el.value; ui.pages.delete('marks'); renderChatInspector(); return; }
     if (el.closest('#sheet') && el.id !== 'set-home') saveSoon(el.matches('.step-v, .slider') ? 300 : 600);
   });
