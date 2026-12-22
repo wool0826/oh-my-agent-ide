@@ -4,6 +4,7 @@
 import type { Key } from './i18n';
 import type { MergeQueueEntry, MergeQueueLeft, MergeQueuePhase, PrChecks, Repo, Task } from './types';
 import { busyPrs, canMerge, gateCi, readyToMerge } from './prMerge';
+import { protectedBranchWhy } from './taskBranch';
 
 export const MERGE_QUEUE = {
   /** How often the PR at the front is read while it waits. */
@@ -483,7 +484,8 @@ export function mergeRefusal(task: Pick<Task, 'kind' | 'branch'> | null, repo: P
   if (task.kind !== 'code' || !task.branch) return 'Refused: only a code task with a branch of its own is merged.';
   if (!repo) return 'Refused: the task\'s repository is not registered.';
   if (task.branch === repo.defaultBranch) return `Refused: the task works on ${repo.defaultBranch} itself; there is nothing to merge into it.`;
-  return null;
+  const why = protectedBranchWhy(task.branch, repo.defaultBranch);
+  return why ? `Refused: expected a task branch of its own, found ${why}.` : null;
 }
 
 /**

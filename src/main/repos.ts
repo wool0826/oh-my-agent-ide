@@ -13,6 +13,7 @@ import { log } from './log';
 import type { Repo } from '../shared/types';
 import { ghRepoRef, parseIssues, type Issue } from '../shared/issues';
 import { baseRef, pickLocalDefault } from '../shared/localRepo';
+import { protectedBranchWhy } from '../shared/taskBranch';
 
 /** Point gh at the company GitHub host via GH_HOST. */
 export function ghEnv(): NodeJS.ProcessEnv {
@@ -35,7 +36,9 @@ export async function localDefaultBranch(dir: string) {
   const current = (await addGit(['symbolic-ref', '--short', '-q', 'HEAD'], dir)).stdout.trim();
   const init = (await addGit(['config', '--get', 'init.defaultBranch'], dir)).stdout.trim();
   const list = await addGit(['for-each-ref', '--format=%(refname:short)', 'refs/heads'], dir);
-  return pickLocalDefault(current, init, list.stdout.split(/\r?\n/).map((l) => l.trim()).filter(Boolean));
+  // A branch a task recorded (agent/… or the name its Worker gave it, T-0557) is not taken for the default.
+  const tasks = new Set(store.data.tasks.flatMap((x) => (x.kind === 'code' && x.branch && !protectedBranchWhy(x.branch, null) ? [x.branch] : [])));
+  return pickLocalDefault(current, init, list.stdout.split(/\r?\n/).map((l) => l.trim()).filter(Boolean), tasks);
 }
 
 /** Says when the repository being added makes progress (the window shows it). */
@@ -363,7 +366,8 @@ export async function removeWorktree(repo: Repo, dir: string) {
  * A local-only repository has no PR, so this never runs for one; if it did, its branch is kept (it is the only copy).
  */
 export async function cleanupBranch(repo: Repo, worktree: string | null, branch: string) {
-  if (repo.local) return;
+  // Never the default branch or a long-lived one, whatever a task recorded (T-0557).
+  if (repo.local || protectedBranchWhy(branch, repo.defaultBranch)) return;
   if (worktree && fs.existsSync(worktree)) {
     // Short: the PR round waits for this cleanup, and a stale origin/<default> only moves the worktree less far.
     await run('git', ['fetch', '-q', 'origin'], { cwd: worktree, env: gitEnv(), timeoutMs: 60_000 });

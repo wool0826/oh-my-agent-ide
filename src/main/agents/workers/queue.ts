@@ -16,6 +16,7 @@ import { nearLimit } from '../../../shared/usageForecast';
 import { providerOf } from '../../../shared/models';
 import { isLocalRepo } from '../../../shared/localRepo';
 import { branchPrOwned } from '../../../shared/prOwner';
+import { defaultTaskBranch } from '../../../shared/taskBranch';
 import { afterDependency, branchPrDue, cancelWhy, describeCancel, heldToStart, isQueued, moveQueued, pickBranchPr, stillToTake, type QueueMove } from '../../../shared/queue';
 import { describePick, rerunWorker, startWorker } from '../../../shared/routing';
 import { busyElsewhere, canStart, queueOrder, slotsUsed, waitStep, waitsForLimit, waitsForSlot } from '../../../shared/slots';
@@ -62,7 +63,8 @@ function take(m: WorkerManager, w: Worker, task: Task, late: boolean) {
   task.workerId = w.id;
   // A new task is no follow-up of the last one's: instructions that waited for a commit are dropped (T-0426).
   m.followUpAsk.delete(w.id);
-  if (task.kind === 'code') task.branch = `agent/${task.id.toLowerCase()}`;
+  // The name it starts with; the Worker may give its branch another (messages.ts readBranch, T-0557).
+  if (task.kind === 'code') task.branch = defaultTaskBranch(task.id);
   w.taskIds.push(task.id);
   task.updatedAt = nowIso();
   store.log(w.id, 'dispatcher', `[Task ${task.id}] ${task.title}\n\n${task.prompt}`);

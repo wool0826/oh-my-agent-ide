@@ -36,7 +36,7 @@ export function reposTools(d: Dispatcher) {
         return fail(`Registration failed: ${(e as Error).message}`);
       }
     }),
-    tool('repo_status', 'Where a registered repository stands, read from git just now: its default branch head (hash, subject, date) and latest commits, the agent/* branches not merged into it with their tasks and commits ahead and behind, whether its main checkout is clean, and open PRs (GitHub). Works for local-only repositories too. Use it to confirm a merge landed, or before handing out work on a branch.', {
+    tool('repo_status', 'Where a registered repository stands, read from git just now: its default branch head (hash, subject, date) and latest commits, the task branches (agent/* and the names Workers gave them) not merged into it with their tasks and commits ahead and behind, whether its main checkout is clean, and open PRs (GitHub). Works for local-only repositories too. Use it to confirm a merge landed, or before handing out work on a branch.', {
       repo: z.string().describe('Repository name'),
     }, async (a) => {
       const r = store.repo(a.repo);
@@ -47,7 +47,7 @@ export function reposTools(d: Dispatcher) {
         return fail(`Could not read ${r.name}: ${(e as Error).message}`);
       }
     }),
-    tool('merge_local_branches', 'Clean up a local-only repository (no remote): list its agent/* branches, and delete the ones whose work is all on the default branch (every commit there, or the whole change landed as one squash commit). A dry run unless apply is true. Never deletes a branch with any change not on the default branch, one checked out in a worktree or the main checkout, or one whose task is still open: those are listed as kept, with why. Does nothing while the main checkout has uncommitted changes.', {
+    tool('merge_local_branches', 'Clean up a local-only repository (no remote): list its task branches (agent/* and those recorded for a task, never a branch the user made), and delete the ones whose work is all on the default branch (every commit there, or the whole change landed as one squash commit). A dry run unless apply is true. Never deletes a branch with any change not on the default branch, one checked out in a worktree or the main checkout, or one whose task is still open: those are listed as kept, with why. Does nothing while the main checkout has uncommitted changes.', {
       repo: z.string().describe('Repository name'),
       apply: z.boolean().optional().describe('true deletes the merged branches; left out, only lists what would be deleted and kept'),
     }, async (a) => {

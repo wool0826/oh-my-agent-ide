@@ -438,6 +438,10 @@ test('mergeQueue: request_merge takes only a code task on a branch of its own', 
   assert.match(mergeRefusal({ kind: 'other', branch: null }, repo)!, /only a code task/);
   assert.match(mergeRefusal({ kind: 'code', branch: 'agent/t-1' }, null)!, /not registered/);
   assert.match(mergeRefusal({ kind: 'code', branch: 'main' }, repo)!, /works on main itself/);
+  // A branch the Worker named is merged; a protected or invalid one is not (T-0557).
+  assert.equal(mergeRefusal({ kind: 'code', branch: 'feature/login' }, repo), null);
+  assert.match(mergeRefusal({ kind: 'code', branch: 'master' }, repo)!, /expected a task branch of its own, found master is a protected branch name/);
+  assert.match(mergeRefusal({ kind: 'code', branch: 'a..b' }, repo)!, /not a valid branch name/);
   assert.match(requestedText({ pos: 2, of: 3, local: true, base: 'master' }), /^Queued for merge: 2 of 3 in line\..*squashes your branch onto master/);
 });
 

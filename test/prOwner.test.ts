@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { branchPrOwned, canHavePr, clearForeignPr, clearForeignPrs, ownsPr, pickTaskPr, prCandidates, prInRepo, prVerdict, remoteRepo } from '../src/shared/prOwner';
+import { branchPrOwned, canHavePr, prMismatch, clearForeignPr, clearForeignPrs, ownsPr, pickTaskPr, prCandidates, prInRepo, prVerdict, remoteRepo } from '../src/shared/prOwner';
 import { pickBranchPr } from '../src/shared/queue';
 import { prsToWatch } from '../src/shared/prs';
 import type { Repo, Task } from '../src/shared/types';
@@ -133,4 +133,20 @@ test('prOwner: a foreign PR on a task that failed keeps the failed status', () =
   assert.equal(clearForeignPr(t, REPO), true);
   assert.equal(t.status, 'failed');
   assert.equal(t.prUrl, null);
+});
+
+test('prOwner: a PR from a feature branch the task recorded is its own (T-0557)', () => {
+  const t = task('T-1091', { branch: 'feature/login' });
+  assert.equal(branchPrOwned({ url: OWN, state: 'OPEN', headRefName: 'feature/login', isCrossRepository: false }, t, REPO), true);
+  assert.equal(prMismatch({ url: OWN, state: 'OPEN', headRefName: 'feature/login' }, t, REPO), null);
+});
+
+test('prOwner: a PR that is not the task\'s says what was expected and what was found (T-0557)', () => {
+  const t = task('T-1091', { branch: 'feature/login' });
+  assert.equal(prMismatch({ url: OWN, state: 'OPEN', headRefName: 'agent/t-0001' }, t, REPO), 'expected head branch feature/login, found agent/t-0001');
+  assert.equal(prMismatch({ url: FOREIGN, state: 'OPEN', headRefName: 'feature/login' }, t, REPO), 'expected a PR in wool0826/oh-my-agent-ide, found one in electron/electron');
+  assert.equal(prMismatch({ url: OWN, state: 'OPEN', headRefName: 'feature/login', isCrossRepository: true }, t, REPO), 'expected a head branch in wool0826/oh-my-agent-ide, found feature/login from a fork');
+  assert.match(prMismatch({ url: OWN, state: 'OPEN', headRefName: 'main' }, task('T-1', { branch: 'main' }), REPO)!, /expected a task branch as the head, found main is the repository's default branch/);
+  assert.match(prMismatch({ url: OWN, state: 'OPEN', headRefName: 'develop' }, task('T-1', { branch: 'develop' }), REPO)!, /develop is a protected branch name/);
+  assert.match(prMismatch({ url: OWN, state: 'OPEN', headRefName: 'feature/login' }, task('T-1', { kind: 'other' }), REPO)!, /cannot have a PR/);
 });

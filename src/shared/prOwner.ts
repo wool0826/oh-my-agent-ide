@@ -3,6 +3,7 @@
 // Used when a report is read, when a branch's PR is looked up, by the PR monitor, and on load to clear old records.
 
 import { setStatus } from './taskStatus';
+import { protectedBranchWhy } from './taskBranch';
 import type { Repo, Task } from './types';
 
 export interface RepoRef { host: string; owner: string; repo: string }
@@ -63,7 +64,30 @@ export interface ListedPr { url: string; state: string; headRefName?: string; is
 
 /** A listed PR is the task's: in its repository, from its branch, not from a fork's branch of the same name. */
 export function branchPrOwned(pr: ListedPr, task: OwnerTask, repo: OwnerRepo): boolean {
-  return canHavePr(task, repo) && (unreadable(repo) || prInRepo(pr.url, repo!.url)) && pr.headRefName === task.branch && pr.isCrossRepository !== true;
+  return !prMismatch(pr, task, repo);
+}
+
+const slug = (url: string | null | undefined) => {
+  const r = remoteRepo(url);
+  return r ? `${r.owner}/${r.repo}` : 'another repository';
+};
+const prSlug = (url: string) => {
+  const m = url.match(/^https?:\/\/[^/]+\/([^/]+)\/([^/]+)\/pull\/\d+/i);
+  return m ? `${m[1]}/${m[2]}` : url;
+};
+
+/**
+ * Why a PR is not the task's own, naming what was expected and what was found, or null when it is (T-0557): in the
+ * task's repository, its head the task's recorded branch, not a fork's branch of the same name, and not the default
+ * branch or a protected one.
+ */
+export function prMismatch(pr: ListedPr, task: OwnerTask, repo: (Pick<Repo, 'url' | 'local'> & { defaultBranch?: string }) | null | undefined): string | null {
+  if (!canHavePr(task, repo)) return 'this task cannot have a PR (not a code task with a branch in a repository with a remote)';
+  if (!unreadable(repo) && !prInRepo(pr.url, repo!.url)) return `expected a PR in ${slug(repo!.url)}, found one in ${prSlug(pr.url)}`;
+  if (pr.isCrossRepository === true) return `expected a head branch in ${slug(repo!.url)}, found ${pr.headRefName ?? '?'} from a fork`;
+  if (pr.headRefName !== task.branch) return `expected head branch ${task.branch}, found ${pr.headRefName ?? '(none)'}`;
+  const why = protectedBranchWhy(task.branch!, repo!.defaultBranch);
+  return why ? `expected a task branch as the head, found ${why}` : null;
 }
 
 /**

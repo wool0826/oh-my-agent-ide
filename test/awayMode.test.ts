@@ -174,14 +174,35 @@ const OWN = { branch: 'agent/t-0518', current: 'agent/t-0518' };
 const line = (command: string, matches: { rule: string; cmds: number[] }[], x: Partial<AwayInput> = {}) =>
   awayVerdict({ source: 'permission' }, { ...base, ...x, act: { tool: 'Bash', input: { command }, cwd: POSIX, rule: matches[0]?.rule ?? null, matches } });
 
-test('awayMode: the own branch is a code task\'s agent branch, never the default one', () => {
+test('awayMode: the own branch is a code task\'s recorded branch, never the default one', () => {
   assert.equal(awayOwnBranch({ kind: 'code', branch: 'agent/t-0518' }, 'main'), 'agent/t-0518');
   assert.equal(awayOwnBranch({ kind: 'report', branch: 'agent/t-0518' }, 'main'), null);
   assert.equal(awayOwnBranch({ kind: 'code', branch: 'main' }, 'main'), null);
-  assert.equal(awayOwnBranch({ kind: 'code', branch: 'feature/x' }, 'main'), null);
+  // A name the Worker gave its branch, once recorded (T-0557).
+  assert.equal(awayOwnBranch({ kind: 'code', branch: 'feature/x' }, 'main'), 'feature/x');
+  assert.equal(awayOwnBranch({ kind: 'code', branch: 'fix/login' }, 'main'), 'fix/login');
   assert.equal(awayOwnBranch({ kind: 'code', branch: 'agent/../main' }, 'main'), null);
   assert.equal(awayOwnBranch({ kind: 'code', branch: 'agent/x' }, 'agent/x'), null);
   assert.equal(awayOwnBranch({ kind: 'code', branch: null }, 'main'), null);
+});
+
+test('awayMode: a recorded name that is protected, invalid or unknown against a default branch is never the own branch (T-0557)', () => {
+  for (const b of ['master', 'develop', 'trunk', 'release/1.2', 'gh-pages', 'MAIN', 'trunk', '-x', 'refs/heads/feature/x', 'origin/feature/x', 'feature x', 'feature/x.lock', 'HEAD', 'feature/', '@{-1}']) {
+    assert.equal(awayOwnBranch({ kind: 'code', branch: b }, 'main'), null, b);
+  }
+  // Without the repository's default branch there is nothing to tell it from.
+  assert.equal(awayOwnBranch({ kind: 'code', branch: 'feature/x' }, null), null);
+});
+
+test('awayMode: a push of a recorded feature branch goes ahead; the default branch, another branch or a force still waits (T-0557)', () => {
+  const own = { branch: 'feature/x', current: 'feature/x' };
+  for (const c of ['git push --force-with-lease origin feature/x', 'git push --force-with-lease origin HEAD:feature/x']) {
+    assert.deepEqual(perm(c, 'ask.forcePush', { own }), { kind: 'auto', answer: ALLOW }, c);
+  }
+  for (const c of ['git push --force origin feature/x', 'git push --force-with-lease origin main', 'git push --force-with-lease origin feature/y', 'git push --force-with-lease origin HEAD:main', 'git push --force-with-lease upstream feature/x']) {
+    assert.notEqual(perm(c, 'ask.forcePush', { own }).kind, 'auto', c);
+  }
+  assert.notEqual(perm('git push --force-with-lease origin feature/x', 'ask.forcePush', { own: null }).kind, 'auto');
 });
 
 test('awayMode: a PR made in the same turn is looked up by what the merge names, then merged on its checks', () => {

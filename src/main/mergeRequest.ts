@@ -6,15 +6,29 @@ import { run } from './util';
 import { ghEnv } from './repos';
 import { store } from './store';
 import { queueLength, queueRequest } from './prmonitor';
-import { branchPrOwned, type ListedPr } from '../shared/prOwner';
+import { prMismatch, type ListedPr } from '../shared/prOwner';
+import { branchRefusal } from '../shared/taskBranch';
+import { adoptBranch, branchRead } from './taskBranch';
 import { isLocalRepo } from '../shared/localRepo';
-import { mergeRefusal, requestedText } from '../shared/mergeQueue';
+import { mergeRefusal, requestedText, type MergeRequest } from '../shared/mergeQueue';
 import type { Task, Worker } from '../shared/types';
 
 const firstLine = (r: { stderr: string; stdout: string }) => (r.stderr || r.stdout).trim().split('\n')[0]?.slice(0, 200) ?? '';
 
 /** The tool's answer: where the merge is in line, or why it was refused. */
 export async function requestMerge(w: Worker, task: Task | null): Promise<string> {
+  const target = await mergeTarget(w, task);
+  if (typeof target === 'string') return target;
+  const pos = queueRequest(target.req);
+  return requestedText({ pos, of: queueLength(), local: 'branch' in target.req, base: target.base });
+}
+
+/**
+ * What request_merge would put in line for the task, read from git and gh, or why it is refused (a "Refused: …" text
+ * naming what was expected and what was found). The branch checked out, when the task may take it, becomes the
+ * task's (T-0557); an open PR found for it is recorded.
+ */
+export async function mergeTarget(w: Worker, task: Task | null): Promise<string | { req: MergeRequest; base: string }> {
   const repo = task?.repo ? store.repo(task.repo) ?? null : null;
   const refused = mergeRefusal(task, repo);
   if (refused) return refused;
@@ -24,6 +38,14 @@ export async function requestMerge(w: Worker, task: Task | null): Promise<string
   if (dirty.code !== 0) return `Refused: git status failed in your worktree (${firstLine(dirty)}).`;
   if (dirty.stdout.trim()) return 'Refused: your worktree has uncommitted changes. Commit them (and push), then call request_merge again.';
   const headSha = (await git(['rev-parse', 'HEAD'])).stdout.trim();
+  // The branch it is on now is the task's when it may take it (T-0557): a Worker may name its branch feature/… or
+  // rename it. One it may not take (the default branch, a protected name, another task's) is refused with why.
+  const on = await branchRead(w.cwd);
+  if (on && on !== x.branch && !adoptBranch(x, on, 'request_merge')) {
+    return `Refused: your worktree is on ${on}, but this task's branch is ${x.branch} (${branchRefusal(on, x, repo, store.data.tasks) ?? 'not taken'}). Switch to ${x.branch}, or to a branch of this task's own, then call request_merge again.`;
+  }
+  const again = mergeRefusal(x, repo);
+  if (again) return again;
   if (isLocalRepo(repo)) {
     const branch = x.branch!;
     const tip = (await git(['rev-parse', '--verify', '-q', `refs/heads/${branch}`])).stdout.trim();
@@ -31,15 +53,15 @@ export async function requestMerge(w: Worker, task: Task | null): Promise<string
     if (headSha !== tip) return `Refused: your worktree is not on ${branch}. Check it out with your work committed, then call request_merge again.`;
     const ahead = (await git(['rev-list', '--count', `refs/heads/${repo!.defaultBranch}..${tip}`, '--'])).stdout.trim();
     if (ahead === '0') return `Refused: ${branch} has no commits that ${repo!.defaultBranch} does not have; there is nothing to merge.`;
-    const pos = queueRequest({ taskId: x.id, branch, repo: repo!.name });
-    return requestedText({ pos, of: queueLength(), local: true, base: repo!.defaultBranch });
+    return { req: { taskId: x.id, branch, repo: repo!.name }, base: repo!.defaultBranch };
   }
   const r = await run('gh', ['pr', 'view', x.branch!, '--json', 'url,state,headRefName,headRefOid,isCrossRepository'], { cwd: w.cwd, env: ghEnv(), timeoutMs: 60_000 });
-  if (r.code !== 0) return `Refused: no PR was found for ${x.branch} (${firstLine(r)}). Push the branch and open the PR first.`;
+  if (r.code !== 0) return `Refused: no PR was found for this task's branch ${x.branch} (${firstLine(r)}). Push the branch and open the PR from it first.`;
   let pr: ListedPr & { headRefOid?: string };
   try { pr = JSON.parse(r.stdout); } catch { return 'Refused: gh pr view gave no readable answer.'; }
   if (pr.state !== 'OPEN') return `Refused: ${pr.url} is ${pr.state.toLowerCase()}, not open.`;
-  if (!branchPrOwned(pr, x, repo)) return `Refused: ${pr.url} is not this task's PR (another repository, branch or a fork).`;
+  const mismatch = prMismatch(pr, x, repo);
+  if (mismatch) return `Refused: ${pr.url} is not this task's PR: ${mismatch}.`;
   if (pr.headRefOid && headSha && pr.headRefOid !== headSha) return `Refused: ${pr.url} is at ${pr.headRefOid.slice(0, 8)} but your HEAD is ${headSha.slice(0, 8)}. Push your commits, then call request_merge again.`;
   // Recorded now, as the report would at the end of the turn, so the queue and the PR's line see it. A PR the task had
   // before (merged or closed; a follow-up opened a new one) gives way to it: the queue reads the task's PR.
@@ -47,6 +69,5 @@ export async function requestMerge(w: Worker, task: Task | null): Promise<string
     x.prUrl = pr.url;
     x.prState = 'OPEN';
   }
-  const pos = queueRequest({ taskId: x.id, prUrl: pr.url });
-  return requestedText({ pos, of: queueLength(), local: false, base: repo!.defaultBranch });
+  return { req: { taskId: x.id, prUrl: pr.url }, base: repo!.defaultBranch };
 }

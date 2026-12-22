@@ -4,6 +4,7 @@
 // Main runs git (main/localBranches.ts); the rules are here.
 
 import { branchTask } from './repoStatus';
+import { isTaskBranch } from './taskBranch';
 import type { Task, TaskStatus } from './types';
 
 /** What a branch is: deleted only when merged (every commit on the default branch) or squashed (its whole change is one commit there). */
@@ -39,11 +40,14 @@ export function worktreeBranches(out: string): Set<string> {
   return by;
 }
 
-/** `git for-each-ref --format="%(refname:short) %(objectname)" refs/heads/agent/` lines. */
-export function localAgentBranches(out: string): { name: string; sha: string }[] {
+/**
+ * `git for-each-ref --format="%(refname:short) %(objectname)" refs/heads/` lines: the task branches among them, agent/*
+ * and those recorded for a task (T-0557). A branch the app never recorded (the user's own feature/…) is left out.
+ */
+export function localAgentBranches(out: string, recorded: ReadonlySet<string> = new Set()): { name: string; sha: string }[] {
   return out.split(/\r?\n/).flatMap((line) => {
-    const m = /^(agent\/\S+)\s+([0-9a-f]{40,64})$/.exec(line.trim());
-    return m ? [{ name: m[1]!, sha: m[2]! }] : [];
+    const m = /^(\S+)\s+([0-9a-f]{40,64})$/.exec(line.trim());
+    return m && isTaskBranch(m[1]!, recorded) ? [{ name: m[1]!, sha: m[2]! }] : [];
   });
 }
 
@@ -86,7 +90,7 @@ export function cleanupText(r: { repo: string; base: string; apply: boolean; dir
   const kept = r.verdicts.filter((v) => !deletable(v));
   const how = (v: BranchVerdict) => (v.state === 'squashed' ? 'squash-merged' : 'merged');
   const lines: string[] = [];
-  if (!r.verdicts.length) return `${r.repo}: no agent/* branches.`;
+  if (!r.verdicts.length) return `${r.repo}: no task branches (agent/* or recorded for a task).`;
   if (r.dirty) lines.push(`${r.repo}: the main checkout has uncommitted changes, so nothing was deleted. Ask the user to commit or stash them first.`);
   if (gone.length) lines.push(`Deleted ${gone.length} (all their work is on ${r.base}):`, ...gone.map((v) => `- ${name(v)}: ${how(v)}, was ${v.sha.slice(0, 8)}`));
   if (would.length) lines.push(`${r.apply ? 'Not deleted' : 'Would delete'} ${would.length} (all their work is on ${r.base}):`, ...would.map((v) => `- ${name(v)}: ${how(v)}`));

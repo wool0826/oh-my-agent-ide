@@ -9,6 +9,7 @@ import { canMerge } from './prMerge';
 import { recommendedOf } from './recommend';
 import { recommendedAnswer } from './decisionParts';
 import { readShell, shellOf, type ShellCmd } from './shellWords';
+import { protectedBranchWhy } from './taskBranch';
 import { ALLOW, type AwayEntry, type AwayRun, type Decision, type PrChecks } from './types';
 
 /** What an always-ask rule does while the user is away. */
@@ -251,11 +252,15 @@ export function otherRepoVar(text: string): boolean {
   return /\b(?!(?:GIT_TERMINAL_PROMPT|GH_PROMPT_DISABLED|GH_NO_UPDATE_NOTIFIER|GH_PAGER|GH_SPINNER_DISABLED)\b)(?:GH|GIT)_[A-Z0-9]\w*/i.test(String(text).replace(/["'`\\]/g, ''));
 }
 
-/** The task's own branch while away: a code task's `agent/…` branch, never the repository's default; null for none. */
+/**
+ * The task's own branch while away: the branch a code task has on record (agent/… or the name its Worker gave it,
+ * taskBranch.ts T-0557), never the repository's default, a protected name or an invalid one; null for none. Only the
+ * recorded name counts: a branch merely checked out is not allowed by this.
+ */
 export function awayOwnBranch(task: { kind?: string | null; branch: string | null }, defaultBranch?: string | null): string | null {
   const b = (task.branch ?? '').trim();
-  if (task.kind !== 'code' || !/^agent\/[\w./-]+$/i.test(b) || b.includes('..') || b.endsWith('/')) return null;
-  return b.toLowerCase() === (defaultBranch ?? '').toLowerCase() ? null : b;
+  if (task.kind !== 'code' || !b || !defaultBranch) return null;
+  return protectedBranchWhy(b, defaultBranch) ? null : b;
 }
 
 /** A push's options that change nothing but the output and the upstream, and the lease that makes a force safe. */

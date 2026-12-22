@@ -47,6 +47,8 @@ test('repo_status: git output is read, merged PR branches are left out, and the 
   assert.deepEqual(agentBranches('refs/heads/agent/t-0001\nrefs/remotes/origin/agent/t-0001\nrefs/remotes/origin/agent/t-0002\nrefs/heads/main'), [
     { name: 'agent/t-0001', local: true, pushed: true }, { name: 'agent/t-0002', local: false, pushed: true },
   ]);
+  // Branches a task recorded under the name its Worker gave them are listed too; the user's own are not (T-0557).
+  assert.deepEqual(agentBranches('refs/heads/feature/x\nrefs/remotes/origin/feature/x\nrefs/heads/feature/mine\nrefs/remotes/origin/HEAD', new Set(['feature/x'])), [{ name: 'feature/x', local: true, pushed: true }]);
   assert.equal(mergedByPr('agent/t-0002', [task({ id: 'T-0002', prState: 'MERGED' })]), true);
   const text = repoStatusText({
     repo: 'r', path: '/r', local: true, defaultBranch: 'main', base: 'main', commits: parseCommits('abc1234def\x1fMerge T-0001\x1f2026-12-19T10:20:00+09:00'),
