@@ -192,7 +192,7 @@ for (const theme of ['dark', 'light']) {
     // Today (T-0581): the day's cards beside the tasks in progress, the one that waits with its answer button; then
     // its card unfolded under the row.
     await app.click('#side-sec-done');
-    await app.until("document.getElementById('win').classList.contains('today-on') && !!document.querySelector('#today-main .tdy-note') && !document.querySelector('#today-main .tdy-busy') && !!document.querySelector('#today-main [data-action=\"today-unfold\"]')", 'the Today view, its summary written');
+    await app.until("document.getElementById('win').classList.contains('today-on') && !!document.querySelector('#today-main .tdy-note') && !document.querySelector('#today-main .tdy-busy') && !!document.querySelector('#today-main [data-action=\"today-unfold\"]') && (document.querySelector('#today-main .tdy-task .tdy-what b')?.textContent ?? '').startsWith('Update ')", 'the Today view, its summary and the change of its task written');
     await app.hover({ x: 3, y: 3 });
     await shot('today', '#today-main');
     await app.click('#today-main [data-action="today-unfold"]');
