@@ -66,6 +66,23 @@ export function toMidnight(now: Date): number {
 }
 
 /**
+ * The longest a view that follows today waits before it looks at the date again. A timer stands still while the
+ * computer sleeps and nothing tells the window it woke, so it never waits for midnight in one go.
+ */
+export const DAY_LOOK_MS = 60_000;
+
+/**
+ * Milliseconds until a view that follows today looks at the date again (T-0572): just past the next local midnight,
+ * or DAY_LOOK_MS when that is further away. The midnight is the calendar's, so a day of 23 or 25 hours turns on time.
+ */
+export function dayLook(now: Date): number {
+  return Math.min(Math.max(toMidnight(now), 0) + 50, DAY_LOOK_MS);
+}
+
+/** The day drawn is no longer today: midnight passed, awake or asleep, or the clock was set. */
+export const dayTurned = (drawn: string, now: Date) => drawn !== dayKey(now);
+
+/**
  * The label a task is grouped by: its own, else the one of the task it follows (its follow-up parent, the task it
  * runs again, the task it waited for), else none.
  */

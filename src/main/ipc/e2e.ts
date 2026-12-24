@@ -64,6 +64,7 @@ export function registerE2eIpc(awake: { readonly held: boolean }) {
   // The topics each fake Today summary pass was asked for, and the next passes made to fail (T-0444).
   handle('e2e:todayAsked', () => fakeToday.asked);
   handle('e2e:todayFail', (n: number) => { fakeToday.fail = Math.max(0, Number(n) || 0); });
+  handle('e2e:todayFailRead', (n: number) => { fakeToday.failRead = Math.max(0, Number(n) || 0); });
   // A second launch's arguments, as main/index.ts's second-instance hands them on (T-0347).
   // The version an update installed, where the real app would have quit into the installer (T-0491).
   handle('e2e:updateApplied', () => fakeApplied());

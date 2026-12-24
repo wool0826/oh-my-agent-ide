@@ -18,6 +18,8 @@ export interface ExportSource {
   tasks: ExportTask[];
   log: WorkerLogItem[];
   diff: DiffFile[];
+  /** Why the changes could not be read (`missing`: the worktree is gone); `diff` is empty then, and not "no changes". */
+  diffError?: string | null;
   /** The user's home folder; its last part is hidden wherever a path names it. */
   home: string;
 }
@@ -35,6 +37,8 @@ export interface ExportWords {
   time: (iso: string) => string;
   /** The line after a patch cut short: `n` lines left out. */
   more: (n: number) => string;
+  /** The line under Changes when they could not be read, with why. */
+  diffFailed: (why: string) => string;
 }
 
 export interface ExportResult { md: string; hidden: { total: number; tokens: number; paths: number } }
@@ -136,7 +140,10 @@ export function exportMarkdown(src: ExportSource, parts: readonly ExportPart[], 
       for (const m of items) out.push(`**${w.who[m.from as keyof ExportWords['who']]}** · ${w.time(m.ts)}\n\n${m.text.trim()}`);
     }
   }
-  if (on.has('diff') && src.diff.length) {
+  if (on.has('diff') && src.diffError) {
+    out.push(`### ${w.changes}`);
+    out.push(w.diffFailed(src.diffError));
+  } else if (on.has('diff') && src.diff.length) {
     out.push(`### ${w.changes}`);
     for (const d of src.diff) out.push(patchBlock(d, w));
   }
