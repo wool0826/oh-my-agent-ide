@@ -8,6 +8,7 @@
  */
 export const AREAS = {
   access: /(^|\/)(tip|roving|rove|focusKey|layer|press|controls|popup)\.ts$|aria|\.(css|html)$/i,
+  afterMerge: /afterMerge|userPress|i18n\/repos\.ts$/i,
   away: /away/i,
   board: /(^|\/)(board|taskBoard)\.ts$|agents\/board\//i,
   bots: /bot/i,
