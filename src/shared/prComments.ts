@@ -148,6 +148,17 @@ export function sortComments(list: PrComment[], memo: CommentMemo, pr: string | 
   return { fresh, quiet };
 }
 
+/**
+ * The comments handed to the Worker, one a line. When the inline ones could not be read (`inlineFailed`: why), the
+ * message says so and how to read them (`api`: the gh api path), so "none listed" is not taken as "none" (T-0572).
+ */
+export function reviewBody(fresh: PrComment[], inlineFailed: string | null = null, api = ''): string {
+  const lines = fresh.map((c) => `- @${c.author} (${c.where}): ${c.body.trim()}`).join('\n');
+  if (!inlineFailed) return lines;
+  const how = api ? ` Read them yourself with \`gh api ${api} --paginate\` before you treat the review as handled.` : '';
+  return `${lines}\n\nInline comments on the code could not be read (${inlineFailed}), so the list above has only the general ones. This does not mean there are none.${how}`;
+}
+
 /** What every task on one PR knows of its comments, for the task that takes the next round (with shared/prs.ts adoptSeen). */
 export function adoptCommentMemo(owner: CommentMemo, all: CommentMemo[]) {
   const refs = [...new Set([...(owner.ownCommentRefs ?? []), ...all.flatMap((t) => t.ownCommentRefs ?? [])])];

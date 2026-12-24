@@ -6,7 +6,7 @@ import { log } from '../log';
 import { paths } from '../paths';
 import { opensSafely } from '../../shared/openSafe';
 import { revealAttachment, savePastedImage, stageAttachments } from '../attachments';
-import { applyUpdate, buildUpdate, restartIntoUpdate } from '../update';
+import { applyUpdate, buildUpdate, recheckUpdate, restartIntoUpdate } from '../update';
 import { buildLog } from '../selfBuild';
 import { updateBlockers } from '../snapshot';
 import { fakeMode } from '../fake';
@@ -17,6 +17,7 @@ import { setBadge } from '../notify';
 import { store } from '../store';
 import { diffFile, filePreview, servePages, viewFile } from '../previews';
 import { resources } from '../resources';
+import { readUsageTab } from '../usageRead';
 
 /** Whether the zoom keys go to the file viewer (T-0506): the window catches them before any frame (index.ts). */
 export const viewerZoom = { keys: false };
@@ -26,6 +27,8 @@ export function registerAppIpc() {
   // The resource monitor (T-0390): the readings kept so far, and whether the window shows them in full now.
   handle('res:history', () => resources.history());
   handle('res:want', (full: boolean) => resources.want(full === true));
+  // The Monitor's usage tab (T-0578): what the tasks of a period cost, from the same reading as usage_report.
+  handle('usage:report', (period: string) => readUsageTab(period));
   handle('open:external', (url: string) => {
     if (fakeMode()) { e2eOpened.push(['open:external', url]); return; }
     if (/^https?:\/\//.test(url)) return shell.openExternal(url);
@@ -92,6 +95,8 @@ export function registerAppIpc() {
   handle('app:relaunch', () => { if (restartIntoUpdate(updateBlockers())) return; app.relaunch(); app.quit(); });
   // Restart into the downloaded update; refused (false) while a Worker, a queued task or the Dispatcher is working.
   handle('update:apply', () => applyUpdate(updateBlockers()));
+  // Check again after a check that failed (T-0571); false when the row holds a version, a build or a download.
+  handle('update:check', () => recheckUpdate());
   // Update from main: build it here, then install once nothing is working (false: nothing to build, or a build runs).
   handle('update:build', () => buildUpdate());
   // The last main build's output, to see why it failed.

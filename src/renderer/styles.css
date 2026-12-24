@@ -1391,6 +1391,7 @@ body.swipe-drag, body.swipe-drag * { user-select: none; -webkit-user-select: non
 .repo-rows { flex: none; display: grid; column-gap: var(--space-8); grid-template-columns: 22px minmax(0, 1.3fr) minmax(0, .6fr) minmax(0, 1fr) auto; }
 .li.repo, .li-cols.repo { grid-column: 1 / -1; grid-template-columns: subgrid; }
 .li.repo .r { justify-content: flex-end; }
+.li.repo .r .pill .sym, .sh-run header .pill .sym { flex: none; width: var(--icon-xs); height: var(--icon-xs); }
 .li .r .mbud.over { color: var(--warning-text); }
 .li-cols { display: grid; gap: var(--space-8); padding: var(--space-8) var(--space-10) var(--space-4); font-size: var(--fs-caption2); font-weight: 600; color: var(--text-tertiary); }
 .li-cols > span, .li .c-br, .li .c-path { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1465,6 +1466,15 @@ body.swipe-drag, body.swipe-drag * { user-select: none; -webkit-user-select: non
 .mini span { color: var(--text-secondary); font-size: var(--fs-caption); overflow-wrap: anywhere; }
 .memtext { padding: var(--space-10) var(--space-12); font-size: var(--fs-body); line-height: var(--lh-body); user-select: text; overflow-wrap: anywhere; }
 .ins-act { display: flex; gap: var(--space-6); justify-content: flex-end; flex-wrap: wrap; }
+/* The repository's after-merge script (ui/afterMerge.ts): the script picker, all of its command, and the rows under it. */
+.am-pick { display: flex; align-items: center; gap: var(--space-8); flex-wrap: wrap; margin: 0 0 var(--space-8); }
+.am-kv { margin-top: var(--space-8); }
+.am-l { display: flex; align-items: center; gap: var(--space-6); flex-wrap: wrap; }
+.am-l code { font-family: var(--font-mono); font-size: var(--fs-caption2); }
+.am-del, .am-add { display: block; }
+.am-del { background: var(--diff-del-bg); color: var(--diff-del-text); }
+.am-add { background: var(--diff-add-bg); color: var(--diff-add-text); }
+.am-acts { margin-top: var(--space-8); align-items: center; }
 /* The first run before an account (A1): numbered steps, each with its one button; the open one carries the ring. */
 .empty-view.setup { gap: var(--space-12); }
 .setup-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-8); width: min(380px, 100%); }
@@ -2911,6 +2921,22 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .mexp .sym { transition: rotate var(--dur-fast) var(--ease-standard); }
 .mexp.on .sym { rotate: 90deg; }
 .mtbl td.macts { width: 1px; }
+/* The usage tab's tables (T-0578): no expander column, so the name is the first one; a share bar and an account's windows as cells. */
+.mon-tabs { margin-right: auto; align-self: center; }
+.mtbl.utbl td:first-child, .mtbl.utbl th:first-child { width: 100%; max-width: 0; padding-right: var(--cell-x); }
+.mtbl.utbl td:nth-child(2) { max-width: none; width: auto; }
+.mtbl.utbl .mch-h { padding: var(--space-4) var(--cell-x) 0; margin-bottom: var(--space-4); }
+.mtbl.utbl tbody tr + tr td { border-top: .5px solid var(--border-subtle); }
+.mtbl.utbl .umore td { color: var(--text-tertiary); }
+.mtbl.utbl .ushare .meter { display: block; width: calc(var(--space-24) * 5); }
+.ucell { display: flex; align-items: center; gap: var(--space-6); white-space: nowrap; }
+.ucell .meter { flex: none; width: calc(var(--space-12) * 5); }
+.ucell b { font-weight: 600; }
+.ucell small { color: var(--text-tertiary); font-size: var(--fs-caption2); }
+.ufail { display: flex; flex-direction: column; gap: var(--space-4); }
+.ufail > small { color: var(--text-tertiary); font-size: var(--fs-caption2); overflow-wrap: anywhere; }
+.ufail .err-line { align-items: center; }
+.ufail .err-line > span { flex: 1; }
 @media (max-width: 1000px) { .mtbl .mtrend { display: none; } }
 /* Today (T-0444, ui/today.ts, option B of T-0443): the day's digest in one reading column. The head picks the day; the
    tasks in progress come first as the sidebar's running rows, then a section a topic with its summary, whose task ids
@@ -2977,6 +3003,8 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .tdy-ref { font-size: var(--fs-caption); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
 .tdy-foot { display: flex; align-items: center; gap: var(--space-8); padding-top: var(--space-12); border-top: 1px solid var(--border-subtle); color: var(--text-tertiary); }
 .tdy-foot .gap { flex: 1; }
+.tdy-err { display: inline-flex; align-items: center; gap: var(--space-6); min-width: 0; color: var(--text-primary); font-size: var(--fs-caption); font-weight: 600; }
+.tdy-err > svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; color: var(--state-error); }
 .tdy-at { font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
 .tdy-busy { display: inline-flex; align-items: center; justify-content: center; width: var(--control-md); height: var(--control-md); }
 .tdy-busy .sym { width: var(--icon-sm); height: var(--icon-sm); }

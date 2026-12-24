@@ -14,7 +14,7 @@ import { syncMascot } from './mascot';
 import { typedTime } from '../../shared/notifyRules';
 import { focusSelector } from '../../shared/focusKey';
 import { midPath } from '../../shared/pathText';
-import { cleanSource, mayApply, type ApplyBlockers } from '../../shared/update';
+import { checkFailed, cleanSource, mayApply, type ApplyBlockers } from '../../shared/update';
 import { updateStatus } from './updateChip';
 import { closeColorPick } from './colorPick';
 import { layerClose, layerFocus, layerOpen } from './layer';
@@ -368,6 +368,7 @@ function updateRows(): string {
   else if (u.state === 'buildFailed') ctl = `${iconButton('update-log', 's-doc', t('upd.log'), { place: 'set' })}${buildBtn()}`;
   else if (u.state === 'failed' && u.source === 'main' && !u.url) ctl = buildBtn();
   else if (u.state === 'link' || (u.state === 'failed' && u.version)) ctl = updateLink('upd-get');
+  else if (checkFailed(u)) ctl = iconButton('update-check', 's-refresh', t('upd.recheck'), { place: 'set', attrs: ' id="upd-check"' });
   else if (u.state === 'ready') {
     const b = u.blockers ?? { workers: 0, queued: 0, dispatcher: false };
     const wait = waitingText(b);

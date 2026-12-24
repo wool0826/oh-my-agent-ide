@@ -14,10 +14,12 @@ import { fakeMode } from './fake';
 import { buildMain, serveBuild, stopBuild } from './selfBuild';
 import { store } from './store';
 import { isAppRepo, updateCheckOf } from '../shared/buildStatus';
+import { askGitHub } from './githubApi';
+import { failed, retryMinutes, type Check, type CheckFailed } from '../shared/checkResult';
 import { readMain, thisBuild } from './buildStatus';
 import {
-  RELEASE_API, RELEASE_REPO, sourceOf, feedOverride, mayApply, releaseUrl, updateFrom,
-  type ApplyBlockers, type UpdateInfo, type UpdateSource, type UpdateState, type UpdateView,
+  RELEASE_API, RELEASE_REPO, sourceOf, feedOverride, mayApply, problemOf, releaseCheck, releaseUrl,
+  type ApplyBlockers, type UpdateInfo, type UpdateProblem, type UpdateSource, type UpdateState, type UpdateView,
 } from '../shared/update';
 import { BUILD_STEPS } from '../shared/selfBuild';
 import type { SelfUpdate } from '../shared/updateApp';
@@ -43,8 +45,13 @@ let updater: AppUpdater | null = null;
 let held = false;
 /** Main's commits past this build (`behind`). */
 let commits: number | null = null;
-/** Why the last check of main failed (null: it answered, or none ran yet). */
-let problem: string | null = null;
+/** Why the last check failed (null: it answered, or none ran yet). The window shows it (T-0571). */
+let problem: UpdateProblem | null = null;
+/** Checks that failed in a row, and the sooner look they set (shared/checkResult.ts retryMinutes). */
+let failures = 0;
+let retry: NodeJS.Timeout | null = null;
+/** Fake mode's checks so far (OMA_FAKE_CHECK_FAILS). */
+let fakeChecks = 0;
 /** The main build's step (`building`, `buildFailed`). */
 let step = 0;
 /** Update was pressed: the ready update installs as soon as nothing is working. */
@@ -58,6 +65,12 @@ let appliedFake: string | null = null;
 const fakeMain = () => {
   const m = fakeMode() ? /^(\d+)(:fail)?$/.exec(process.env.OMA_FAKE_MAIN ?? '') : null;
   return m ? { commits: Number(m[1]), fail: !!m[2] } : null;
+};
+
+/** A test of a failed check (OMA_FAKE_CHECK_FAILS=<n>, fake mode only): the first n checks fail, the next find nothing newer. */
+const fakeFails = () => {
+  const m = fakeMode() ? /^(\d+)$/.exec(process.env.OMA_FAKE_CHECK_FAILS ?? '') : null;
+  return m ? Number(m[1]) : null;
 };
 
 /** This build can build main and install it: an installed Windows build (or fake mode's test of it). */
@@ -94,7 +107,7 @@ export function updateView(blockers: ApplyBlockers): UpdateView | null {
   if (!loadSettings().updateCheck) return null;
   return {
     state, version, url, percent, blockers: state === 'ready' ? blockers : null,
-    source: canBuild() ? source() : null, commits, step, armed,
+    source: canBuild() ? source() : null, commits, step, armed, problem,
   };
 }
 
@@ -136,20 +149,37 @@ function getUpdater(): AppUpdater {
   return u;
 }
 
-/** One anonymous GET of the public repository's API. Nothing about the user or the app's data is sent. */
-async function getJson(url: string): Promise<unknown> {
-  try {
-    const res = await fetch(url, { headers: { accept: 'application/vnd.github+json', 'user-agent': 'oh-my-agent-ide' }, signal: AbortSignal.timeout(15_000) });
-    if (!res.ok) return null; // 404 while there are no releases yet (or an unknown commit), 403 when rate-limited
-    return await res.json();
-  } catch (e) {
-    log.warn('update check', (e as Error).message);
-    return null;
-  }
+/**
+ * The repository's latest release: newer, none, or the check failed (T-0571). Asked without an account, then through
+ * gh where GitHub refuses that (main/githubApi.ts): a private repository answers 404 to anyone not signed in.
+ */
+const checkLink = async (): Promise<Check<UpdateInfo>> =>
+  releaseCheck(await askGitHub(RELEASE_API, 'the repository is private, or it has no release'), app.getVersion());
+
+/** A check failed: its reason goes to the window, and the next look comes sooner than the timer's. */
+function checkFailed(f: CheckFailed) {
+  problem = problemOf(f);
+  log.warn('update check', f.reason);
+  failures++;
+  const mins = fakeMode() ? null : retryMinutes(failures);
+  if (retry) clearTimeout(retry);
+  retry = mins === null ? null : setTimeout(() => { retry = null; void checkUpdate(); }, mins * 60_000);
+  retry?.unref();
 }
 
-/** The repository's latest release, when it is newer. */
-const checkLink = async (): Promise<UpdateInfo | null> => updateFrom(await getJson(RELEASE_API), app.getVersion());
+/** A check answered: nothing of an earlier failure stays. */
+function checkAnswered() {
+  problem = null;
+  failures = 0;
+  if (retry) clearTimeout(retry);
+  retry = null;
+}
+
+/** The row's state now: read after an await, where the compiler still assumes the value from before it. */
+const stateNow = (): UpdateState => state;
+
+/** The check ended with nothing for the row: "checking" goes, and what changed (a failure, or one cleared) is drawn. */
+const settle = () => set(state === 'checking' ? { state: 'idle' } : {});
 
 /**
  * How far main is past this build, from the reading app_build_status shows (main/buildStatus.ts readMain, T-0566).
@@ -163,41 +193,90 @@ async function checkMain() {
   // While main was read (the fetch takes a moment) a build started, or the source moved to releases: that row stays.
   if (!fromMain() || state === 'building' || state === 'downloading' || state === 'ready' || state === 'buildFailed') return;
   if (c.kind === 'failed') {
-    problem = c.problem;
-    log.warn('update check', c.problem);
-    if (state === 'checking') set({ state: 'idle' });
+    checkFailed(c);
+    settle();
     return;
   }
-  problem = null;
-  if (c.kind === 'current') set({ state: 'idle', version: null, url: null, commits: null });
-  else set({ state: 'behind', version: c.sha.slice(0, 7) || null, url: null, commits: c.commits });
+  checkAnswered();
+  if (c.kind === 'none') set({ state: 'idle', version: null, url: null, commits: null });
+  else set({ state: 'behind', version: c.value.sha.slice(0, 7) || null, url: null, commits: c.value.commits });
 }
 
+/** The check under way, and the source it asks: the timer, a retry and Check again share it and never overlap. */
+let running: { source: UpdateSource; done: Promise<void> } | null = null;
+
 /** Looks for a newer version now. Does nothing in fake mode or with the setting off. */
-export async function checkUpdate() {
-  if ((fakeMode() && !fakeMain()) || !loadSettings().updateCheck) return;
+export function checkUpdate(): Promise<void> {
+  // A check of the other source (it changed meanwhile) is not this one: its answer is dropped where it lands.
+  const src = source();
+  if (running?.source === src) return running.done;
+  const mine = { source: src, done: runCheck().finally(() => { if (running === mine) running = null; }) };
+  running = mine;
+  return mine.done;
+}
+
+async function runCheck() {
+  if ((fakeMode() && !fakeMain() && fakeFails() === null) || !loadSettings().updateCheck) return;
   if (state === 'ready' || state === 'downloading' || state === 'building') return;
+  // Fake mode never asks GitHub: its releases have nothing newer, or the check fails as the test says.
+  if (fakeMode() && !fromMain()) {
+    if (fakeChecks++ < (fakeFails() ?? 0)) checkFailed(failed('GitHub said 404 (the repository is private, or it has no release)', 'http', 404));
+    else checkAnswered();
+    settle();
+    return;
+  }
   if (fromMain()) {
     // A failed build stays on the row until Update is pressed again.
     if (state !== 'buildFailed') await checkMain();
     return;
   }
+  // A release found earlier that could not be downloaded here (or only links): the updater's "checking" takes its
+  // place on the row, and a check that fails now puts it back.
+  const known = state === 'failed' || state === 'link' ? { state, version, url } : null;
   if (inApp()) {
     try {
       releaseFeed();
       const r = await getUpdater().checkForUpdates();
       // A failed download is reported through the 'error' event; its promise must not reject unhandled.
       r?.downloadPromise?.catch(() => {});
+      // The source moved to main while the feed was read: main's own check and its failure stay.
+      if (fromMain()) return;
+      checkAnswered();
+      settle();
       return;
     } catch (e) {
       // A release without latest.yml (those before 0.7.0), or the feed is down: link to the release instead.
       log.warn('update download', (e as Error).message);
-      if (state === 'checking') set({ state: 'idle' });
     }
   }
   const next = await checkLink();
+  // While GitHub was asked a build started, or the source moved to main: that row stays.
+  if (fromMain() || ['building', 'downloading', 'ready'].includes(stateNow())) return;
+  if (next.kind === 'failed') {
+    checkFailed(next);
+    // What was known stays on the row (decision T-0571, item 2); the failure shows once it is gone.
+    if (known && stateNow() === 'checking') set(known); else settle();
+    return;
+  }
+  checkAnswered();
   // Known but not downloadable here: the link stays, as "failed" where downloading was expected.
-  if (next) set({ state: inApp() ? 'failed' : 'link', version: next.version, url: next.url });
+  if (next.kind === 'found') set({ state: inApp() ? 'failed' : 'link', version: next.value.version, url: next.value.url });
+  else set({ state: 'idle', version: null, url: null });
+}
+
+/**
+ * Check again (the window's button beside a failed check): the row says checking, then what the check answers.
+ * False when a version, a build or a download is on the row, which a check would not change.
+ */
+export async function recheckUpdate(): Promise<boolean> {
+  if (state !== 'idle' || !loadSettings().updateCheck) return false;
+  // The user's press starts the sooner looks afresh: presses while offline do not use them up.
+  failures = 0;
+  set({ state: 'checking' });
+  await checkUpdate();
+  // A check that did nothing (fake mode) or left through an early return: never stuck on "checking".
+  if (stateNow() === 'checking') set({ state: 'idle' });
+  return true;
 }
 
 export function startUpdateCheck(h: Hooks) {
@@ -205,7 +284,7 @@ export function startUpdateCheck(h: Hooks) {
   // A test of the window's update rows (OMA_FAKE_UPDATE=<version>, fake mode only): that version is ready. No network.
   const fake = fakeMode() ? process.env.OMA_FAKE_UPDATE : undefined;
   if (fake) { set({ state: 'ready', version: fake, url: releaseUrl(fake), percent: 100 }); return; }
-  if (fakeMain()) void checkUpdate();
+  if (fakeMain() || fakeFails() !== null) void checkUpdate();
   if (timer || fakeMode()) return;
   setTimeout(() => void checkUpdate(), 20_000).unref();
   timer = setInterval(() => void checkUpdate(), 6 * 3600_000);
@@ -268,19 +347,22 @@ export function installIfArmed() {
   if (armed && b && mayApply(state, b)) applyUpdate(b);
 }
 
+/** The checks fake mode ran (for the e2e flows). */
+export const fakeChecked = () => fakeChecks;
+
 /** The version fake mode installed (for the e2e flows). */
 export const fakeApplied = () => appliedFake;
 
 /** The update source changed: what the row shows is looked for again (a build, download or ready update stays). */
 export function followSource() {
   if (state === 'building' || state === 'downloading' || state === 'ready') return;
-  problem = null;
+  checkAnswered();
   set({ state: 'idle', version: null, url: null, commits: null, step: 0 });
   void checkUpdate();
 }
 
 /** The update as update_app reads it (T-0519, shared/updateApp.ts). */
-export const selfUpdate = (): SelfUpdate => ({ canBuild: canBuild(), checks: loadSettings().updateCheck, source: source(), state, commits, version, problem });
+export const selfUpdate = (): SelfUpdate => ({ canBuild: canBuild(), checks: loadSettings().updateCheck, source: source(), state, commits, version, problem: problem?.reason ?? null });
 
 /** update_app asks: main is looked at now, unless a build, a download or a failed one is on the row. */
 export async function refreshSelfUpdate() {

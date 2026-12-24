@@ -6,7 +6,8 @@ import { providerOf } from '../../../shared/models';
 import { comparePicks } from '../../../shared/preset';
 import { NOTES_KEPT_DAYS, cleanNotes, dayDigest, dayKey, dayStep } from '../../../shared/today';
 import { editNote, editSummary, editText } from '../../../shared/summaryEdit';
-import { TOP_DEFAULT, TOP_MAX, USAGE_GROUPS, USAGE_PERIODS, usageReport } from '../../../shared/usageReport';
+import { TOP_DEFAULT, TOP_MAX, USAGE_GROUPS, USAGE_PERIODS, usageText } from '../../../shared/usageReport';
+import { readUsage } from '../../usageRead';
 import { dayNotes } from '../../today';
 import { modelLabel } from '../workers';
 import { accounts } from '../../accounts';
@@ -42,24 +43,14 @@ export function tasksTools(d: Dispatcher) {
       }
     }),
     tool('usage_report', 'What tasks cost over a period, read only (an API-equivalent estimate): the total and tokens, grouped by topic, repo, worker, model or account, the costliest tasks, and the task and daily budgets passed. A task counts with its whole spend in each period it ran in; today also has the exact day meter. The Dispatcher\'s own spend is listed by month, apart.', {
-      period: z.enum(USAGE_PERIODS).optional().describe('today (default) or week (from Monday)'),
+      period: z.enum(USAGE_PERIODS).optional().describe('today (default), week (from Monday), 7d or 30d (the last 7 or 30 days, today included)'),
       from: z.string().optional().describe('Instead of period: YYYY-MM-DD or an ISO time'),
       to: z.string().optional().describe('YYYY-MM-DD (the whole day) or an ISO time. Default now'),
       group: z.enum(USAGE_GROUPS).optional().describe('Default repo'),
       top: z.number().int().min(1).max(TOP_MAX).optional().describe(`How many of the costliest tasks to list. Default ${TOP_DEFAULT}`),
     }, async (a) => {
-      const s = loadSettings();
       try {
-        return ok(usageReport(store.data.tasks, a, {
-          now: new Date(),
-          worker: (id) => store.worker(id) ?? undefined,
-          accountLabel: (id) => accounts.labelOf(id),
-          modelLabel,
-          taskBudgetUsd: s.taskBudgetUsd,
-          dayBudgetUsd: s.dayBudgetUsd,
-          spendDay: store.data.spendDay,
-          dispatcher: store.data.dispatcher.spend,
-        }));
+        return ok(usageText(readUsage(a), a.group, a.top));
       } catch (e) {
         return fail((e as Error).message);
       }

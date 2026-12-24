@@ -1,6 +1,8 @@
 // Is there a newer release than the one running? (decision 120)
 // The app only finds out and links to the release page; downloading and installing stay with the user.
 
+import { failed, mapCheck, type Check, type CheckFailed, type FailCause } from './checkResult';
+
 /** The GitHub repository whose releases hold the installers. */
 export const RELEASE_REPO = 'wool0826/oh-my-agent-ide';
 export const RELEASE_API = `https://api.github.com/repos/${RELEASE_REPO}/releases/latest`;
@@ -36,6 +38,36 @@ export function updateFrom(release: unknown, current: string): UpdateInfo | null
   if (!/^https:\/\/github\.com\//.test(r.html_url) || !isNewer(r.tag_name, current)) return null;
   return { version: r.tag_name.trim().replace(/^v/, ''), url: r.html_url };
 }
+
+/**
+ * The release check's answer (T-0571): a newer release, none, or failed with why. GitHub's answer that failed (404
+ * for a private repository asked without an account, 403 when rate-limited, no connection) stays failed; so does an
+ * answer that is no release at all.
+ */
+export function releaseCheck(answer: Check<unknown>, current: string): Check<UpdateInfo> {
+  if (answer.kind === 'found' && typeof (answer.value as { tag_name?: unknown } | null)?.tag_name !== 'string') return failed('GitHub gave an answer that is not a release');
+  return mapCheck(answer, (release) => updateFrom(release, current));
+}
+
+/** A GitHub API path asked without an account that is worth asking again signed in (gh): not found (a private repository), not allowed, rate-limited. */
+export const signedInHelps = (status: number | undefined) => status === 401 || status === 403 || status === 404 || status === 429;
+
+/** The HTTP status in gh's error line ("gh: Not Found (HTTP 404)"), or null. */
+export function ghStatus(stderr: string): number | null {
+  const m = /\(HTTP (\d{3})\)/.exec(stderr);
+  return m ? Number(m[1]) : null;
+}
+
+/** Why the last check failed, as the window shows it: the kind for its short label and the reason for its tooltip. */
+export interface UpdateProblem { reason: string; cause: FailCause; status?: number }
+
+export const problemOf = (f: CheckFailed): UpdateProblem => ({ reason: f.reason, cause: f.cause, ...(f.status === undefined ? {} : { status: f.status }) });
+
+/**
+ * The check failed and nothing else is on the row (T-0571): shown as failed, never as up to date. A version already
+ * found, a build or a download stays on the row; the failure shows again once that is gone.
+ */
+export const checkFailed = (u: Pick<UpdateView, 'state' | 'problem'>): boolean => u.state === 'idle' && !!u.problem;
 
 // In-app updates (decision 212): Windows downloads a release with electron-updater and installs it when the app quits,
 // or at once when the user asks and nothing is working. macOS keeps the link until the app is signed.
@@ -76,6 +108,8 @@ export interface UpdateView {
   step?: number;
   /** The update installs by itself as soon as nothing is working (the user asked for it with Update). */
   armed?: boolean;
+  /** Why the last check failed; null once a check answers (T-0571). */
+  problem?: UpdateProblem | null;
 }
 
 /** The release page of a version. */

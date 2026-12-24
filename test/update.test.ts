@@ -102,7 +102,7 @@ test('fake mode never reaches the network, and a fake ready update restarts only
     main.startUpdateCheck({ changed: () => {}, found: (v, ready) => found.push(`${v}:${ready}`) });
     assert.deepEqual(found, ['9.9.9:true']);
     assert.equal(main.readyVersion(), '9.9.9');
-    assert.deepEqual(main.updateView({ ...none, workers: 2 }), { state: 'ready', version: '9.9.9', url: releaseUrl('9.9.9'), percent: 100, blockers: { ...none, workers: 2 }, source: null, commits: null, step: 0, armed: false });
+    assert.deepEqual(main.updateView({ ...none, workers: 2 }), { state: 'ready', version: '9.9.9', url: releaseUrl('9.9.9'), percent: 100, blockers: { ...none, workers: 2 }, source: null, commits: null, step: 0, armed: false, problem: null });
     assert.equal(main.applyUpdate({ ...none, workers: 2 }), false);
     assert.equal(main.applyUpdate(none), true);
     assert.equal(main.restartIntoUpdate(none), false);

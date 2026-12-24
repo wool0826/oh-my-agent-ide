@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import { checkLocalMerges } from './localMerges';
 import { flushNow, store } from './store';
+import { afterMerge } from './afterMerge';
+import { mergeKey } from '../shared/afterMerge';
 import { workers } from './agents/workers';
 import { cleanupBranch, ghEnv } from './repos';
 import { notifyInfo } from './notify';
@@ -14,7 +16,8 @@ import { automations } from './automations';
 import { ask, createDecision, waitFor, withdraw } from './decisions';
 import { MAX_CI_FIXES, ciFixBody, failedLogTail, parseChecks, planCiFix, readiness, runsOf, type Check, type RollupItem } from './prchecks';
 import { ownsPr } from '../shared/prOwner';
-import { commentRef, sortComments, type PrComment } from '../shared/prComments';
+import { commentRef, reviewBody, sortComments, type PrComment } from '../shared/prComments';
+import { ranCheck } from '../shared/checkResult';
 import { adoptSeen, isBot, keepAfterSettle, parsePages, prBusy, prsToWatch, type PrWatch } from '../shared/prs';
 import { branchTip, workSince } from './gitwork';
 import { MERGE_QUEUE, enqueue, headEntry, releaseHeld, inPhase, leave, leftKey, leftNote, localConflictBody, localStep, merged, newlyLeft, nextStep, prune, removeEntry, requestEntry, testsBody, tickAfter, turnOn, updateRefused, updating, type MergeRequest } from '../shared/mergeQueue';
@@ -50,9 +53,14 @@ const parsePr = parsePrUrl;
 /** Tasks whose PR is theirs: a PR of another repository, or one a task without a branch cited, is never read (T-0150). */
 const ownPrTasks = () => store.data.tasks.filter((x) => ownsPr(x, x.repo ? store.repo(x.repo) : null));
 
-async function fetchComments(task: Task): Promise<PrComment[] | null> {
+/**
+ * A PR's comments. `inline`: why the comments on the code could not be read, and the path they are read from; the
+ * general ones are still handed over, with that said (T-0572). Null: nothing could be read, try again next round.
+ */
+async function fetchComments(task: Task): Promise<{ list: PrComment[]; inline: { reason: string; api: string } | null } | null> {
   const p = parsePr(task.prUrl!);
   if (!p) return null;
+  const api = `repos/${p.owner}/${p.repo}/pulls/${p.num}/comments`;
   const env = { ...ghEnv(), GH_HOST: p.host };
   const out: PrComment[] = [];
   const view = await run('gh', ['pr', 'view', task.prUrl!, '--json', 'comments,reviews'], { env, timeoutMs: 60_000 });
@@ -60,8 +68,12 @@ async function fetchComments(task: Task): Promise<PrComment[] | null> {
   const j = JSON.parse(view.stdout);
   for (const c of j.comments ?? []) if (!isBot(c.author?.login ?? '')) out.push({ id: `c:${c.id}`, author: c.author?.login ?? '?', body: c.body ?? '', where: 'conversation', at: c.createdAt ?? null, ref: commentRef(c.url) });
   for (const r of j.reviews ?? []) if (r.body?.trim() && !isBot(r.author?.login ?? '')) out.push({ id: `r:${r.id}`, author: r.author?.login ?? '?', body: r.body, where: `review (${r.state})`, at: r.submittedAt ?? null, ref: null });
-  const inline = await run('gh', ['api', `repos/${p.owner}/${p.repo}/pulls/${p.num}/comments`, '--paginate'], { env, timeoutMs: 60_000 });
-  if (inline.code !== 0) return out;
+  const inline = await run('gh', ['api', api, '--paginate'], { env, timeoutMs: 60_000 });
+  const read = ranCheck('gh api', inline, 'http');
+  if (read.kind === 'failed') {
+    log.warn('pr inline comments unreadable', task.prUrl, read.reason);
+    return { list: out, inline: { reason: read.reason, api: p.host === 'github.com' ? api : `--hostname ${p.host} ${api}` } };
+  }
   // With more than one page, gh prints one array per page. A page that does not parse: try again next round.
   const pages = parsePages<{ id: number; user?: { login?: string; type?: string }; body?: string; path?: string; line?: number | null; original_line?: number | null; created_at?: string; html_url?: string }>(inline.stdout);
   if (!pages) {
@@ -69,7 +81,7 @@ async function fetchComments(task: Task): Promise<PrComment[] | null> {
     return null;
   }
   for (const c of pages) if (!isBot(c.user?.login ?? '', c.user?.type)) out.push({ id: `i:${c.id}`, author: c.user?.login ?? '?', body: c.body ?? '', where: `${c.path}:${c.line ?? c.original_line ?? ''}`, at: c.created_at ?? null, ref: commentRef(c.html_url) });
-  return out;
+  return { list: out, inline: null };
 }
 
 /**
@@ -143,8 +155,9 @@ function settleInTurn(watch: PrWatch<Task>, state: 'MERGED' | 'CLOSED', headRef:
 async function sendComments(task: Task) {
   // With no Worker to hand them to, they are not marked seen: they go to a Worker that takes the PR later.
   if (!task.workerId || !store.worker(task.workerId)) return false;
-  const comments = await fetchComments(task);
-  if (!comments) return false;
+  const got = await fetchComments(task);
+  if (!got) return false;
+  const comments = got.list;
   const num = parsePr(task.prUrl!)?.num;
   const { fresh, quiet } = sortComments(comments, task, num != null ? String(num) : null);
   if (quiet.length) {
@@ -155,8 +168,7 @@ async function sendComments(task: Task) {
   if (!fresh.length) return false;
   task.seenCommentIds.push(...fresh.map((c) => c.id));
   task.reviewSyncedAt = nowIso();
-  const body = fresh.map((c) => `- @${c.author} (${c.where}): ${c.body.trim()}`).join('\n');
-  workers.sendReview(task, body, 'review', fresh.length);
+  workers.sendReview(task, reviewBody(fresh, got.inline?.reason ?? null, got.inline?.api), 'review', fresh.length);
   return true;
 }
 
@@ -301,6 +313,12 @@ export async function mergeNow(url: string, env: NodeJS.ProcessEnv, p: NonNullab
   if (r.code !== 0) return firstLine(r.stderr) || t('pr.err.merge');
   log.info('merged from the app', url, method);
   return null;
+}
+
+/** The PR is merged, as GitHub says now. */
+async function prIsMerged(url: string, env: NodeJS.ProcessEnv): Promise<boolean> {
+  const r = await run('gh', ['pr', 'view', url, '--json', 'state'], { env, timeoutMs: 60_000 });
+  try { return r.code === 0 && JSON.parse(r.stdout).state === 'MERGED'; } catch { return false; }
 }
 
 // ── The merge queue: the rules are in shared/mergeQueue.ts, and nothing about it is kept outside the saved state. ──
@@ -517,6 +535,9 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
       if (err === false) return null;
       if (err) { leaveQueue(task, 'mergeFailed', err.slice(0, 200)); return null; }
       setQueue(merged(queue(), task.id));
+      // The repository's after-merge script (T-0580): only for a merge the queue made itself, into the default branch.
+      // Merged for certain: where the branch has GitHub's own merge queue, gh says yes when the PR only joined it.
+      if (repo && base === repo.defaultBranch && await prIsMerged(url, env)) afterMerge.onMerge({ repo: repo.name, task: task.id, pr: url, key: mergeKey({ pr: url, task: task.id }) });
       // Said only of a merge that succeeded (T-0569): it was not compared, or it has screens with no baseline yet.
       const note = mergedNote(task, { noVisual: !!cur.noVisual, noE2e: !!cur.noE2e, fresh: cur.noVisual ? [] : visualFresh(url, head) });
       if (note) store.pushUpdate(note);
@@ -636,6 +657,8 @@ async function stepLocal(entry: MergeQueueEntry): Promise<number | null> {
       store.pushUpdate(`${task.id} "${task.title}" was squash-merged into ${base} of ${repo.name} by the merge queue (${commit.slice(0, 8)}).`);
       setQueue(merged(queue(), task.id));
       store.changed();
+      // The after-merge script (T-0580): for the merge made here, not for one found after a restart (above).
+      if (base === repo.defaultBranch) afterMerge.onMerge({ repo: repo.name, task: task.id, key: mergeKey({ task: task.id, commit }) });
       return null;
     }
     case 'leave': {

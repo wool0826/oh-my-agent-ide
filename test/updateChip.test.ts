@@ -29,6 +29,15 @@ test('updateChip: a ready update restarts from the chip only while nothing works
   assert.equal(updateChip(view({ state: 'behind' }))?.apply, false);
 });
 
+test('updateChip: a check that failed shows, and goes once a check answers', () => {
+  const problem = { reason: 'GitHub said 404', cause: 'http' as const, status: 404 };
+  assert.deepEqual(updateChip(view({ state: 'idle', problem })), { icon: 's-alert', label: '', tone: 'danger', apply: false });
+  assert.equal(updateChip(view({ state: 'idle', problem: null })), null);
+  // While it checks again the chip is away; main known to be ahead keeps its own chip.
+  assert.equal(updateChip(view({ state: 'checking', problem })), null);
+  assert.equal(updateChip(view({ state: 'behind', commits: 2, problem }))?.label, 'main +2');
+});
+
 test('updateChip: a failed download or build is red', () => {
   assert.equal(updateChip(view({ state: 'failed', version: '1.2.0' }))?.tone, 'danger');
   assert.equal(updateChip(view({ state: 'failed', source: 'main' }))?.tone, 'danger');

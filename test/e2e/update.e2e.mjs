@@ -43,6 +43,23 @@ flow('a downloaded update shows in Settings and its restart waits while Workers 
   await app.until(`!document.getElementById('upd-st') && ${CHIP}.hidden`, 'no status row and no chip with the setting off');
 });
 
+flow('a check that failed shows as failed with its reason, and Check again clears it once the check answers', { settings: { updateCheck: true }, env: { OMA_FAKE_CHECK_FAILS: '2' } }, async (app) => {
+  const CHIP = "document.getElementById('upd-btn')";
+  await app.until(`!${CHIP}.hidden && ${CHIP}.dataset.tone === 'danger' && ${CHIP}.getAttribute('aria-label') === 'Check failed · GitHub 404'`, 'the chip says the check failed');
+  await app.click('#upd-btn');
+  await app.until("document.getElementById('upd-st')?.innerText === 'Check failed · GitHub 404'", 'the failed row');
+  assert.match(await app.evaluate("document.getElementById('upd-st').dataset.tip"), /^GitHub said 404 \(/);
+  assert.equal(await app.evaluate("document.getElementById('upd-check').getAttribute('aria-label')"), 'Check again');
+  // The second check fails too: the row stays failed.
+  await app.click('#upd-check');
+  await app.until("return (await window.ide.call('e2e:updateChecks')) === 2", 'the second check');
+  await app.until("document.getElementById('upd-st')?.innerText === 'Check failed · GitHub 404'", 'still failed after a second failed check');
+  // The third answers: nothing of the failure stays.
+  await app.click('#upd-check');
+  await app.until("document.getElementById('upd-st')?.innerText === 'Up to date'", 'up to date once the check answered');
+  await app.until(`${CHIP}.hidden && !document.getElementById('upd-check')`, 'no chip and no Check again');
+});
+
 const openUpdates = async (app) => {
   await app.click('[data-action="open-settings"]');
   await app.click('.snav-i[data-id="about"]');
