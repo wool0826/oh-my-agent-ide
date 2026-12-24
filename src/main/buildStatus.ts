@@ -6,10 +6,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { app } from 'electron';
 import { store } from './store';
-import { log } from './log';
 import { run } from './util';
 import { gitEnv } from './repos';
 import { MAIN_API, installedCommit } from '../shared/update';
+import { askGitHub } from './githubApi';
 import { LOG_FORMAT, buildCompareApi, buildInfoFrom, compareCommits, isAppRepo, logCommits, tasksOf, type BuildInfo, type BuildStatus, type MainRead } from '../shared/buildStatus';
 
 /** Embedded by build.mjs; missing under the unit tests' bundle. */
@@ -33,7 +33,7 @@ async function fromClone(dir: string, commit: string | null, name: string): Prom
   const source = `clone of ${name}${fetched ? '' : ', as of its last fetch'}`;
   if (!commit) return { head, between: [], onMain: null, source, stale: !fetched };
   // A git that failed or timed out is a failed reading: its empty output is not "nothing new".
-  const failed = (problem: string): MainRead => ({ head, between: [], onMain: null, source, stale: !fetched, problem });
+  const failed = (problem: string): MainRead => ({ head, between: [], onMain: null, source, stale: !fetched, problem, cause: 'git' });
   const past = await git(dir, ['log', LOG_FORMAT, `${commit}..origin/main`]);
   if (past.code !== 0) return failed('git log failed in the clone');
   const base = await git(dir, ['merge-base', commit, 'origin/main']);
@@ -42,30 +42,22 @@ async function fromClone(dir: string, commit: string | null, name: string): Prom
   return { head, between: logCommits(past.stdout), onMain: at === commit, source, stale: !fetched };
 }
 
-const getJson = async (url: string) => fetch(url, { headers: { accept: 'application/vnd.github+json', 'user-agent': 'oh-my-agent-ide' }, signal: AbortSignal.timeout(15_000) });
-
 /** Main's newest commit from GitHub's public API. */
 const headOf = (answer: unknown) => compareCommits({ status: 'ahead', commits: [answer] })?.head ?? null;
 
 async function fromGitHub(commit: string | null): Promise<MainRead> {
-  const failed = (problem: string): MainRead => ({ head: null, between: [], onMain: null, source: 'GitHub', problem });
-  // 404 is also GitHub's answer for a private repository asked without an account.
-  const said = (status: number) => `GitHub said ${status}${status === 404 ? ' (the repository is private, or the commit is not on GitHub)' : ''}`;
-  try {
-    const res = await getJson(commit ? buildCompareApi(commit) : MAIN_API);
-    if (!res.ok) return failed(said(res.status));
-    if (!commit) {
-      const head = headOf(await res.json());
-      return head ? { head, between: [], onMain: null, source: 'GitHub' } : failed('an answer it could not read');
-    }
-    const c = compareCommits(await res.json());
-    // Over 250 commits behind, the compare does not reach main's head: it is read on its own.
-    if (c && !c.head) c.head = await getJson(MAIN_API).then(async (r) => (r.ok ? headOf(await r.json()) : null)).catch(() => null);
-    return c ? { ...c, source: 'GitHub' } : failed('an answer it could not read');
-  } catch (e) {
-    log.warn('build status', (e as Error).message);
-    return failed('GitHub could not be reached');
+  const failed = (problem: string, cause: MainRead['cause'] = 'other', status?: number): MainRead => ({ head: null, between: [], onMain: null, source: 'GitHub', problem, cause, status });
+  // 404 is also GitHub's answer for a private repository asked without an account: it is asked again through gh (T-0571).
+  const res = await askGitHub(commit ? buildCompareApi(commit) : MAIN_API, 'the repository is private, or the commit is not on GitHub');
+  if (res.kind !== 'found') return res.kind === 'failed' ? failed(res.reason, res.cause, res.status) : failed('an answer it could not read');
+  if (!commit) {
+    const head = headOf(res.value);
+    return head ? { head, between: [], onMain: null, source: 'GitHub' } : failed('an answer it could not read');
   }
+  const c = compareCommits(res.value);
+  // Over 250 commits behind, the compare does not reach main's head: it is read on its own.
+  if (c && !c.head) c.head = await askGitHub(MAIN_API).then((r) => (r.kind === 'found' ? headOf(r.value) : null));
+  return c ? { ...c, source: 'GitHub' } : failed('an answer it could not read');
 }
 
 /**

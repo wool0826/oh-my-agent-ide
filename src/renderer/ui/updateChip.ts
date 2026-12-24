@@ -2,12 +2,19 @@
 
 import { type Key } from '../../shared/i18n';
 import { BUILD_STEPS } from '../../shared/selfBuild';
-import type { UpdateView } from '../../shared/update';
+import { checkFailed, type UpdateProblem, type UpdateView } from '../../shared/update';
 import { updateChip } from '../../shared/updateChip';
 import { esc, S, sym, t } from './core';
 import { setTip } from './tip';
 
 const stepName = (n?: number) => (n && BUILD_STEPS[n - 1] ? t(`upd.step.${BUILD_STEPS[n - 1]}` as Key) : '');
+
+/** Why a check failed, in a word or two: "GitHub 404", "No connection", "git fetch"; none for any other reason. */
+function whyText(p: UpdateProblem): string {
+  if (p.cause === 'http' && p.status) return t('upd.why.http', { n: p.status });
+  if (p.cause === 'offline') return t('upd.why.offline');
+  return p.cause === 'git' ? t('upd.why.git') : '';
+}
 
 /** The update's status as its row in Settings says it, and the build step's name; also the top strip's chip (T-0550). */
 export function updateStatus(u: UpdateView): { text: string; tip: string } {
@@ -20,6 +27,11 @@ export function updateStatus(u: UpdateView): { text: string; tip: string } {
   if (u.state === 'link') return { text: t('upd.available', { v }), tip: '' };
   if (u.state === 'failed' && (v || (u.source === 'main' && !u.url))) return { text: t('upd.failed', { v }), tip: '' };
   if (u.state === 'ready') return { text: t(u.armed ? 'upd.armed' : 'upd.ready', { v }), tip: '' };
+  // A check that failed is said, with why in short; the whole reason is the tooltip (T-0571).
+  if (checkFailed(u) && u.problem) {
+    const why = whyText(u.problem);
+    return { text: why ? t('upd.checkFailedWhy', { why }) : t('upd.checkFailed'), tip: u.problem.reason };
+  }
   return { text: t('upd.idle'), tip: '' };
 }
 
