@@ -103,7 +103,8 @@ import { refJump } from '../shared/taskRefs';
 import { addDiffNote, archiveWorker, askRepoRemove, confirmCancel, confirmOk, forgetWsTray, olderLog, openCheckpoints, renderCancelDialog, renderComposerDecision, renderConfirmDialog, renderDiff, renderSession, renderWorkerInspector, renderWorkerList } from './ui/workers';
 import { canStop } from '../shared/canStop';
 import { pauseAction } from '../shared/pause';
-import { hideResPop, initResources, pickResMetric, pickResRange, redrawResources, resPopOpen, resStateChanged, syncResWant, toggleResGroup, toggleResPop } from './ui/resources';
+import { loadUsage, pickUsageGroup, pickUsagePeriod } from './ui/usageTab';
+import { hideResPop, initResources, pickMonTab, pickResMetric, pickResRange, redrawResources, resPopOpen, resStateChanged, syncResWant, toggleResGroup, toggleResPop } from './ui/resources';
 
 /** Closes the top layer, as Escape does: a popover or menu, the palette, a dialog, the Settings sheet, the find bar.
  *  `byClose` is Ctrl/Cmd+W: the colour picker is part of what it closes, not a layer of its own (T-0323). */
@@ -685,6 +686,10 @@ export async function act(el: HTMLElement, e: Event) {
     case 'res-pop': toggleResPop(e instanceof MouseEvent && e.detail === 0); break;
     case 'res-monitor': hideResPop(); go({ view: 'monitor' }); break;
     case 'res-range': pickResRange(el.dataset.v); break;
+    case 'mon-tab': pickMonTab(el.dataset.v); break;
+    case 'usage-period': pickUsagePeriod(el.dataset.v); break;
+    case 'usage-group': pickUsageGroup(el.dataset.v); break;
+    case 'usage-retry': loadUsage(); break;
     case 'res-metric': pickResMetric(el.dataset.v); break;
     case 'res-expand': toggleResGroup(id); break;
     case 'goto-decision': {

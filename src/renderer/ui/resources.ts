@@ -8,6 +8,7 @@ import { workerIcon } from './sidebar';
 import { workerState } from '../../shared/workerState';
 import { ubtn, watchPop } from './popup';
 import { POP_GAP } from '../../shared/menu';
+import { loadUsage, onUsageDraw, usageBody, usagePeriodSeg, usageStale } from './usageTab';
 import { dropPlace } from '../../shared/tip';
 import {
   appTotal, bytesShort, bytesText, chipCut, chipFontKey, cpuAxisMax, diskUsedPct, groupSlot, inRange, memAxisMax, pctText, pushRing, resHigh, spark,
@@ -15,6 +16,8 @@ import {
 } from '../../shared/resources';
 
 const R = {
+  /** The Monitor view's tab: the PC's resources, or what the tasks cost (ui/usageTab.ts). */
+  tab: 'res' as 'res' | 'usage',
   ring: [] as ResSample[],
   /** The last reading's values, worked out once for every place (values()). */
   vals: null as Vals | null,
@@ -158,6 +161,9 @@ const sparkSvg = (key: string, cls = '') => `<svg class="spk ${cls}" data-r="${k
 const meter = (key: string, label: string) => `<span class="meter" role="meter" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="100" data-r="${key}"><i></i></span>`;
 const rangeSeg = () => `<span class="seg seg-s" role="radiogroup" aria-label="${esc(t('res.range'))}">${(['5m', '1h'] as const).map((r) =>
   `<button type="button" role="radio" data-action="res-range" data-v="${r}" aria-checked="${R.range === r}" tabindex="${R.range === r ? 0 : -1}">${esc(t(r === '5m' ? 'res.5m' : 'res.1h'))}</button>`).join('')}</span>`;
+/** The view's header: its title, the resources / usage switch, and on the right what the open tab sets. */
+const monHead = (right = '') => `<div class="vhead"><b role="heading" aria-level="1">${esc(t('nav.monitor'))}</b><span class="seg seg-s mon-tabs" role="radiogroup" aria-label="${esc(t('nav.monitor'))}">${(['res', 'usage'] as const).map((v) =>
+  `<button type="button" role="radio" data-action="mon-tab" data-v="${v}" aria-checked="${R.tab === v}" tabindex="${R.tab === v ? 0 : -1}">${esc(t(v === 'res' ? 'res.title' : 'usg.title'))}</button>`).join('')}</span>${right && `<span class="vhead-r">${right}</span>`}</div>`;
 const metricSeg = () => `<span class="seg seg-s" role="radiogroup" aria-label="${esc(t('res.metric'))}">${(['cpu', 'mem'] as const).map((m) =>
   `<button type="button" role="radio" data-action="res-metric" data-v="${m}" aria-checked="${R.metric === m}" tabindex="${R.metric === m ? 0 : -1}">${esc(t(m === 'cpu' ? 'res.cpu' : 'res.mem'))}</button>`).join('')}</span>`;
 
@@ -322,7 +328,7 @@ function monHtml(s: ResSample): string {
     + (R.metric === 'cpu' ? `<span class="lg"><i class="tl"></i>${esc(t('res.pc'))}</span>` : '');
   const grid = [0.25, 0.5, 0.75, 1].map((k) => { const y = (CH - k * (CH - 2) - 1).toFixed(1); return `<line class="g" x1="0" x2="${CW}" y1="${y}" y2="${y}"/>`; }).join('');
   const layers = s.groups.map((g, i) => `<path class="ly ${slots[i]}" data-r="stk-${esc(g.id)}"/>`).join('');
-  return `<div class="vhead"><b role="heading" aria-level="1">${esc(t('nav.monitor'))}</b><span class="vhead-r">${rangeSeg()}</span></div>
+  return `${monHead(rangeSeg())}
   <div class="mon scroll">
     <div class="mon-stats">
       ${statCard(t('res.cpu'), 'pc-cpu', 'app-cpu', sparkSvg('mon-cpu-s'))}
@@ -355,9 +361,15 @@ function fillKids(root: HTMLElement) {
 export function renderMonitor(force = false) {
   if (ui.view !== 'monitor') return;
   const root = $('#mon-main');
+  if (R.tab === 'usage') {
+    // Drawn whole each time (it holds no live figures); patched, so the switches keep their focus.
+    patchInto(root, `${monHead(usagePeriodSeg())}${usageBody()}`);
+    R.monKey = '';
+    return;
+  }
   const s = R.last?.sample;
   if (!s) {
-    if (!root.querySelector('.mon-wait')) patchInto(root, `<div class="vhead"><b role="heading" aria-level="1">${esc(t('nav.monitor'))}</b></div><div class="mon-wait empty" role="status">${esc(t('res.wait'))}</div>`);
+    if (force || !root.querySelector('.mon-wait')) patchInto(root, `${monHead()}<div class="mon-wait empty" role="status">${esc(t('res.wait'))}</div>`);
     R.monKey = '';
     return;
   }
@@ -366,6 +378,13 @@ export function renderMonitor(force = false) {
   if (force || key !== R.monKey) { patchInto(root, monHtml(s)); R.monKey = key; }
   fill(root, values());
   fillKids(root);
+}
+
+export function pickMonTab(v: string | undefined) {
+  if ((v !== 'res' && v !== 'usage') || v === R.tab) return;
+  R.tab = v;
+  renderMonitor(true);
+  if (v === 'usage') loadUsage();
 }
 
 export function pickResRange(v: string | undefined) {
@@ -411,6 +430,7 @@ function take(p: ResPush) {
 
 /** Starts listening, then takes what main kept so far. */
 export function initResources() {
+  onUsageDraw(() => renderMonitor(true));
   // Its width follows the strip, not what it shows: its room is checked whenever the strip or anything on it changes
   // size (a cut chip has no size of its own to watch), and its figures' width when the text changes size.
   const chip = document.getElementById('res-btn');
@@ -453,6 +473,7 @@ export function initResources() {
 /** The app's state changed (a Worker's task): the open places write their labels again. */
 export function resStateChanged() {
   if (R.pop) drawPop();
+  if (ui.view === 'monitor' && R.tab === 'usage') usageStale();
   renderMonitor();
 }
 

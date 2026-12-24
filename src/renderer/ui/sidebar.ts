@@ -458,7 +458,7 @@ export function untilText(iso: string) {
 export const fullClock = (at: string | number) => fullClockText(at, { locale: locale() });
 
 /** The time left until `iso`, "2h 10m"; undefined when unknown or past. */
-const leftText = (iso: string | null) => untilReset(iso)?.map((p) => t(p.unit === 'd' ? 'time.day' : p.unit === 'h' ? 'time.hour' : 'time.min', { n: p.n })).join(' ');
+export const leftText = (iso: string | null) => untilReset(iso)?.map((p) => t(p.unit === 'd' ? 'time.day' : p.unit === 'h' ? 'time.hour' : 'time.min', { n: p.n })).join(' ');
 
 /** A clock time, "2:14 PM", with the weekday or date when not today. */
 const clock = (at: string | number) => clockText(at, { locale: locale() });

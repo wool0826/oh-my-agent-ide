@@ -2911,6 +2911,22 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .mexp .sym { transition: rotate var(--dur-fast) var(--ease-standard); }
 .mexp.on .sym { rotate: 90deg; }
 .mtbl td.macts { width: 1px; }
+/* The usage tab's tables (T-0578): no expander column, so the name is the first one; a share bar and an account's windows as cells. */
+.mon-tabs { margin-right: auto; align-self: center; }
+.mtbl.utbl td:first-child, .mtbl.utbl th:first-child { width: 100%; max-width: 0; padding-right: var(--cell-x); }
+.mtbl.utbl td:nth-child(2) { max-width: none; width: auto; }
+.mtbl.utbl .mch-h { padding: var(--space-4) var(--cell-x) 0; margin-bottom: var(--space-4); }
+.mtbl.utbl tbody tr + tr td { border-top: .5px solid var(--border-subtle); }
+.mtbl.utbl .umore td { color: var(--text-tertiary); }
+.mtbl.utbl .ushare .meter { display: block; width: calc(var(--space-24) * 5); }
+.ucell { display: flex; align-items: center; gap: var(--space-6); white-space: nowrap; }
+.ucell .meter { flex: none; width: calc(var(--space-12) * 5); }
+.ucell b { font-weight: 600; }
+.ucell small { color: var(--text-tertiary); font-size: var(--fs-caption2); }
+.ufail { display: flex; flex-direction: column; gap: var(--space-4); }
+.ufail > small { color: var(--text-tertiary); font-size: var(--fs-caption2); overflow-wrap: anywhere; }
+.ufail .err-line { align-items: center; }
+.ufail .err-line > span { flex: 1; }
 @media (max-width: 1000px) { .mtbl .mtrend { display: none; } }
 /* Today (T-0444, ui/today.ts, option B of T-0443): the day's digest in one reading column. The head picks the day; the
    tasks in progress come first as the sidebar's running rows, then a section a topic with its summary, whose task ids
