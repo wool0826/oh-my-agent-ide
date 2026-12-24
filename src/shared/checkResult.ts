@@ -29,6 +29,20 @@ export const refused = (who: string, status: number, note = ''): CheckFailed => 
 /** No answer at all: no connection, a timeout, a name that did not resolve. */
 export const unreachable = (who: string): CheckFailed => failed(`${who} could not be reached`, 'offline');
 
+/** What a program that ran left behind (main/util.ts run). */
+export interface Ran { code: number; stdout: string; stderr: string; missing?: boolean }
+
+/**
+ * What a command printed, or why it failed: "git merge-base failed: fatal: ...". An exit code other than 0 is a
+ * failure, never an empty answer. `cause` is `git` unless the command asked a server (gh).
+ */
+export function ranCheck(what: string, r: Ran, cause: FailCause = 'git'): Check<string> {
+  if (r.code === 0) return found(r.stdout);
+  if (r.missing) return failed(`${what} failed: the program is not installed`, cause);
+  const why = (r.stderr || r.stdout).trim().split('\n')[0]?.trim().slice(0, 200);
+  return failed(`${what} failed: ${why || `exit code ${r.code}`}`, cause);
+}
+
 /** A found value turned into another (or into none, when `fn` returns null); none and failed pass through. */
 export function mapCheck<T, U>(c: Check<T>, fn: (value: T) => U | null): Check<U> {
   if (c.kind !== 'found') return c;

@@ -122,3 +122,24 @@ flow('Today: an empty day says so, with no refresh button', { repos: ['demo'] },
   await app.until(`${text('#today-main .empty-view')} === 'No work on this day'`, 'the empty day');
   assert.equal(await app.evaluate("document.querySelectorAll('#today-main [data-action=\"today-refresh\"]').length"), 0);
 });
+
+flow('Today: summaries that could not be read say so at the foot, and Try again reads them', { repos: ['demo'], files: { get 'data/state.json'() { return STATE(); } } }, async (app) => {
+  await app.until("document.querySelector('#side-sec-done .badge')?.textContent === '3'", 'the Today row');
+  await app.evaluate("await window.ide.call('e2e:todayFailRead', 1); return 1;");
+  await app.click('#side-sec-done');
+  // The read failed: the rows stand in, nothing is summarized, and the foot says so with why on its tooltip.
+  await app.until("!!document.querySelector('#today-main .tdy-foot .tdy-err')", 'the failure at the foot');
+  assert.equal(await app.evaluate(text('#today-main .tdy-foot .tdy-err')), 'Summaries not read');
+  assert.match(await app.evaluate("document.querySelector('#today-main .tdy-err').dataset.tip"), /could not be read/);
+  assert.equal(await app.evaluate(`return document.querySelectorAll('${SEC} .tdy-task').length;`), 2);
+  assert.deepEqual(JSON.parse(await app.evaluate(asked())), []);
+  const btn = await app.evaluate("const b = document.querySelector('#today-main .tdy-foot [data-action=\"today-retry\"]'); return [b.getAttribute('aria-label'), b.dataset.tip, document.querySelectorAll('#today-main [data-action=\"today-refresh\"]').length];");
+  assert.deepEqual(btn, ['Try again', 'Try again', 0]);
+  // Narrow: the line and its button fit.
+  await app.size(900);
+  await app.until("const s = document.querySelector('#today-main .tdy-scroll'); return !!s && s.scrollWidth <= s.clientWidth && document.documentElement.scrollWidth <= document.documentElement.clientWidth;", 'no sideways scroll at 900px');
+  // Try again: the read answers, the failure goes, and the stale topic is summarized.
+  await app.click('#today-main [data-action="today-retry"]');
+  await app.until(`${text(`${SEC} .tdy-note`)} === 'Summary of CI removal: T-0002, T-0003.'`, 'the written summary');
+  assert.equal(await app.evaluate("document.querySelectorAll('#today-main .tdy-err, #today-main [data-action=\"today-retry\"]').length"), 0);
+});

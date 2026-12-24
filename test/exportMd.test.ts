@@ -14,6 +14,7 @@ const W: ExportWords = {
   mask: '[hidden]',
   time: (iso) => iso.slice(11, 16),
   more: (n) => `… ${n} more lines`,
+  diffFailed: (why) => `Could not read the diff: ${why}`,
 };
 
 const src = (over: Partial<ExportSource> = {}): ExportSource => ({
