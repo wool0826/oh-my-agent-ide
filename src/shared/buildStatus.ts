@@ -4,6 +4,7 @@
 
 import type { Task } from './types';
 import { RELEASE_REPO } from './update';
+import { failed, found, none, type Check, type FailCause } from './checkResult';
 
 const SHA = /^[0-9a-f]{40}$/;
 
@@ -107,27 +108,30 @@ export interface BuildStatus {
 export interface MainRead extends Omit<BuildStatus, 'build' | 'tasks'> {
   /** Read from a clone whose fetch failed: main as of its last fetch. */
   stale?: boolean;
+  /** What kind of failure `problem` is, and GitHub's status when it refused (shared/checkResult.ts). */
+  cause?: FailCause;
+  status?: number;
 }
 
-/** What the update check makes of a reading of main: main is ahead, the build is current, or the check failed. */
-export type UpdateCheck = { kind: 'behind'; sha: string; commits: number | null } | { kind: 'current' } | { kind: 'failed'; problem: string };
+/** Main ahead of the build: its head (short of GitHub's 250 listed commits) and how many commits, when the build's is known. */
+export interface MainAhead { sha: string; commits: number | null }
 
 /**
  * The update check's answer from the reading app_build_status shows (T-0566): both tell the same facts. `known`: the
  * build's commit is known, so main was compared with it; otherwise main's head alone means a newer build may exist.
  * A reading that failed, or one from a clone that could not fetch and shows nothing new, is a failed check, never
- * "current".
+ * "current": found (main is ahead), none (the build is current) or failed (shared/checkResult.ts, T-0571).
  */
-export function updateCheckOf(m: MainRead, known: boolean): UpdateCheck {
+export function updateCheckOf(m: MainRead, known: boolean): Check<MainAhead> {
   const n = m.total ?? m.between.length;
   // Main's head, or none: past GitHub's 250 listed commits the newest listed one is not it.
   const sha = m.head?.sha ?? (n === m.between.length ? m.between[0]?.sha : undefined) ?? '';
-  if (m.problem || (!m.head && !n)) return { kind: 'failed', problem: m.problem ?? 'main could not be read' };
-  if (!known) return { kind: 'behind', sha, commits: null };
-  if (n > 0) return { kind: 'behind', sha, commits: n };
-  if (m.stale) return { kind: 'failed', problem: `git fetch failed (${m.source})` };
-  if (m.onMain === null) return { kind: 'failed', problem: `the build's commit could not be compared with main (${m.source})` };
-  return { kind: 'current' };
+  if (m.problem || (!m.head && !n)) return failed(m.problem ?? 'main could not be read', m.cause, m.status);
+  if (!known) return found({ sha, commits: null });
+  if (n > 0) return found({ sha, commits: n });
+  if (m.stale) return failed(`git fetch failed (${m.source})`, 'git');
+  if (m.onMain === null) return failed(`the build's commit could not be compared with main (${m.source})`);
+  return none;
 }
 
 /** Is a rebuild needed? Yes, no, or unknown, with why. */

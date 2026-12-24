@@ -1342,6 +1342,7 @@ export async function act(el: HTMLElement, e: Event) {
     case 'restart-now': await call('app:relaunch'); break;
     case 'update-apply': await call('update:apply'); break;
     case 'update-build': await call('update:build'); break;
+    case 'update-check': await call('update:check'); break;
     case 'update-log': await call('update:log'); break;
     case 'models-refresh': void loadModels('now'); break;
     case 'font-reset': {

@@ -2,7 +2,7 @@
 // the settings-problem dot. The chip says there is one and how far it is, and leads to the restart.
 
 import { BUILD_STEPS } from './selfBuild';
-import { mayApply, type UpdateView } from './update';
+import { checkFailed, mayApply, type UpdateView } from './update';
 
 export interface UpdateChip {
   icon: 's-import' | 's-refresh' | 's-alert';
@@ -13,7 +13,7 @@ export interface UpdateChip {
   apply: boolean;
 }
 
-/** The chip for the update as the window shows it, or null when there is nothing to say (none found, checking). */
+/** The chip for the update as the window shows it, or null when there is nothing to say (none found, checking). A check that failed is said (T-0571). */
 export function updateChip(u: UpdateView | null | undefined): UpdateChip | null {
   if (!u) return null;
   const v = u.version ? `v${u.version}` : '';
@@ -26,6 +26,6 @@ export function updateChip(u: UpdateView | null | undefined): UpdateChip | null 
     // A failed download names its version; a failed check of main has none (as Settings > About says it).
     case 'failed': return v || (u.source === 'main' && !u.url) ? { icon: 's-alert', label: v, tone: 'danger', apply: false } : null;
     case 'buildFailed': return { icon: 's-alert', label: v, tone: 'danger', apply: false };
-    default: return null;
+    default: return checkFailed(u) ? { icon: 's-alert', label: '', tone: 'danger', apply: false } : null;
   }
 }

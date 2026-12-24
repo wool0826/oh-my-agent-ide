@@ -21,7 +21,7 @@ import { resources } from '../resources';
 import { captureAppScreen } from '../appScreen';
 import { waiveCi } from '../ciGate';
 import { fakeToday } from '../today';
-import { fakeApplied } from '../update';
+import { fakeApplied, fakeChecked } from '../update';
 import { fixOldSpend } from '../spendFix';
 import type { MemInput } from '../../shared/sysMem';
 
@@ -56,6 +56,8 @@ export function registerE2eIpc(awake: { readonly held: boolean }) {
   // A second launch's arguments, as main/index.ts's second-instance hands them on (T-0347).
   // The version an update installed, where the real app would have quit into the installer (T-0491).
   handle('e2e:updateApplied', () => fakeApplied());
+  // How many update checks fake mode ran (OMA_FAKE_CHECK_FAILS, T-0571).
+  handle('e2e:updateChecks', () => fakeChecked());
   // The one recount of old spend (T-0532), from a projects folder the flow wrote, where the real app waits a minute.
   handle('e2e:spendFix', (projects: string) => fixOldSpend(String(projects)));
   handle('e2e:launch', (argv: string[]) => runFromLaunch(Array.isArray(argv) ? argv.map(String) : []));
