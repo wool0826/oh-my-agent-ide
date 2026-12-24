@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accountWarning, clampWarnAt, exhaustAt, forecastLines, limitedProviders, nearLimit, newLimits, newWarnings, leaveEarly, stripWarning, winName, type WarnAccount } from '../src/shared/usageForecast';
+import { EARLY, accountOutlook, chipWarning, earlyWarning, accountWarning, clampWarnAt, exhaustAt, forecastLines, limitedProviders, nearLimit, newLimits, newWarnings, leaveEarly, stripWarning, winName, type WarnAccount } from '../src/shared/usageForecast';
 
 const NOW = Date.parse('2026-11-28T12:50:00Z');
 const at = (min: number) => new Date(NOW + min * 60_000).toISOString();
@@ -142,4 +142,89 @@ test('usageForecast: a limit is told once while it lasts, and again when it come
   // Over (an account is free again), then at the limit again: told again.
   assert.deepEqual(newLimits([acc('a', 50, 90)], seen, NOW), []);
   assert.equal(newLimits([lim], seen, NOW).length, 1);
+});
+
+// T-0579: the outlook and the chip ahead of the threshold. A 5h window that resets in 90 min began 210 min ago.
+const M = 60_000;
+
+test('usageForecast: an account\'s outlook is the window that runs out first, that it lasts, or none', () => {
+  // 80% in 210 min: the last 20% in 52.5 min more.
+  const o = accountOutlook(acc('a', 80, 90), NOW);
+  assert.deepEqual(o, { kind: 'out', at: NOW + 52.5 * M, win: 0, reset: NOW + 90 * M, basis: 'window' });
+  assert.deepEqual(accountOutlook(acc('a', 30, 90), NOW), { kind: 'ok' });
+  // The 7d window runs out first.
+  const week = accountOutlook(acc('a', 30, 90, { sevenDay: { utilization: 99, resetsAt: at(3000) } }), NOW);
+  assert.equal(week.kind === 'out' && week.win, 1);
+});
+
+test('usageForecast: no outlook with too little data, no figure or the account switched off', () => {
+  assert.deepEqual(accountOutlook(acc('a', 20, 280), NOW), { kind: 'none' });
+  assert.deepEqual(accountOutlook(acc('a', null, 90), NOW), { kind: 'none' });
+  assert.deepEqual(accountOutlook(acc('a', 80, 90, { paused: true }), NOW), { kind: 'none' });
+});
+
+test('usageForecast: an account used up is out now', () => {
+  const o = accountOutlook(acc('a', 100, 30), NOW);
+  assert.equal(o.kind === 'out' && o.at, NOW);
+  assert.equal(o.kind === 'out' && o.reset, NOW + 30 * M);
+});
+
+test('usageForecast: the chip shows under the threshold for an account that runs out before its reset', () => {
+  const { warn, state } = chipWarning([acc('a', 80, 90)], 90, true, null, NOW);
+  assert.deepEqual(warn, { kind: 'warn', id: 'a', win: 0, pct: 80, reset: at(90), exhaust: NOW + 52.5 * M, basis: 'window', early: true });
+  assert.equal(state?.id, 'a');
+});
+
+test('usageForecast: no chip when every account lasts, has no forecast, or the forecast setting is off', () => {
+  assert.equal(chipWarning([acc('a', 30, 90), acc('b', 20, 280)], 90, true, null, NOW).warn, null);
+  assert.equal(chipWarning([acc('a', 80, 90)], 90, false, null, NOW).warn, null);
+});
+
+test('usageForecast: at the threshold the chip is the warning as before, not the early one', () => {
+  const { warn, state } = chipWarning([acc('a', 91, 90)], 90, true, null, NOW);
+  assert.deepEqual(warn, stripWarning([acc('a', 91, 90)], 90, NOW));
+  assert.equal(warn?.kind === 'warn' && warn.early, undefined);
+  assert.equal(state, null);
+});
+
+test('usageForecast: the early chip is the account that runs out soonest', () => {
+  // b: 85% in 180 min, the rest in about 32 min.
+  const { warn } = earlyWarning([acc('a', 80, 90), acc('b', 85, 120)], null, NOW);
+  assert.equal(warn?.id, 'b');
+});
+
+test('usageForecast: a run-out at the edge of the reset does not bring the chip up, but keeps one that is up', () => {
+  // 72% in 210 min runs out about 8 min before the reset: under the 15 min (5% of the window) it takes to appear.
+  const edge = [acc('a', 72, 90)];
+  assert.equal(earlyWarning(edge, null, NOW).warn, null);
+  const shown = earlyWarning([acc('a', 80, 90)], null, NOW).state;
+  const kept = earlyWarning(edge, shown, NOW);
+  assert.equal(kept.warn?.pct, 72);
+  assert.equal(kept.state?.clearSince, null);
+  assert.equal(Math.round((kept.warn!.exhaust! - NOW) / M), 82);
+});
+
+test('usageForecast: a chip that is up stays ten minutes after its forecast cleared', () => {
+  const shown = earlyWarning([acc('a', 80, 90)], null, NOW).state;
+  // A quiet hour: the account lasts now.
+  const calm = [acc('a', 60, 90, { pace: [[{ t: NOW - 30 * M, u: 60, r: NOW + 90 * M }, { t: NOW, u: 60, r: NOW + 90 * M }], []] })];
+  const first = earlyWarning(calm, shown, NOW);
+  assert.equal(first.warn?.early, true);
+  assert.equal(first.state?.clearSince, NOW);
+  const later = earlyWarning(calm, first.state, NOW + (EARLY.keepMins - 1) * M);
+  assert.equal(later.warn?.id, 'a');
+  assert.deepEqual(earlyWarning(calm, later.state, NOW + EARLY.keepMins * M), { warn: null, state: null });
+  // Running out again inside those minutes starts the count over.
+  assert.equal(earlyWarning([acc('a', 82, 90)], later.state, NOW + 9 * M).state?.clearSince, null);
+});
+
+test('usageForecast: the early chip goes at once at the reset, at its run-out time, and with its account off or gone', () => {
+  const shown = earlyWarning([acc('a', 80, 90)], null, NOW).state!;
+  // The window reset: a new one with nothing to go by.
+  assert.equal(earlyWarning([acc('a', 2, 390)], shown, NOW + 91 * M).warn, null);
+  assert.equal(earlyWarning([acc('a', 20, 280)], { ...shown, at: NOW - M }, NOW).warn, null);
+  assert.equal(earlyWarning([acc('a', 80, 90, { paused: true })], shown, NOW).warn, null);
+  assert.equal(earlyWarning([], shown, NOW).warn, null);
+  // Without a forecast left (too little data) but neither reset nor run-out yet: it keeps its ten minutes.
+  assert.equal(earlyWarning([acc('a', 20, 280)], shown, NOW).warn?.id, 'a');
 });

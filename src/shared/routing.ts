@@ -142,15 +142,19 @@ export function pickWorker<X extends W>(workers: X[], tasks: T[], nt: NewTask, m
  * picked when it can start (startWorker). A task pinned to a Worker (worker_id, or new_worker) is handed out now and
  * waits on that Worker as before.
  */
-export type Handout = 'now' | 'blocked' | 'slot' | 'limit' | 'held';
+export type Handout = 'now' | 'blocked' | 'slot' | 'limit' | 'held' | 'near';
 
-/** held (T-0400): it waits for the user's go, unassigned too; with after_task_id it waits for the merge as well (blocked). */
-export function lateBind(a: { pinned: boolean; after: boolean; slotFree: boolean; accountFree: boolean; held?: boolean }): Handout {
+/**
+ * held (T-0400): it waits for the user's go, unassigned too; with after_task_id it waits for the merge as well (blocked).
+ * near (T-0579): a slot and an account are free, but the hold near the usage limit keeps it (shared/usageHold.ts).
+ */
+export function lateBind(a: { pinned: boolean; after: boolean; slotFree: boolean; accountFree: boolean; held?: boolean; near?: boolean }): Handout {
   if (a.pinned) return 'now';
   if (a.after) return 'blocked';
   if (a.held) return 'held';
   if (!a.slotFree) return 'slot';
   if (!a.accountFree) return 'limit';
+  if (a.near) return 'near';
   return 'now';
 }
 

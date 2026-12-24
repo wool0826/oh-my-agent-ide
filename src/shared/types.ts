@@ -192,6 +192,13 @@ export interface Task {
   /** Pinned by the user: it starts before every task not pinned (shared/queue.ts). Cleared when it leaves the queue. */
   queuePinned?: boolean;
   /**
+   * Held near the usage limit (T-0579, shared/usageHold.ts): queued with reason limit until every account's forecast
+   * clears; the time (ISO) it is expected to start, the earliest reset. Unset or null: not held for this.
+   */
+  usageHold?: string | null;
+  /** The user started it by hand from a row held near the limit: that hold does not take it again. */
+  noUsageHold?: boolean;
+  /**
    * Held for the user's go (T-0400): it waits in the queue, takes no slot and nothing starts it until the user (or the
    * Dispatcher on their word) releases it. With afterTaskId it also waits for that merge. Cleared when it leaves the queue.
    */
@@ -819,6 +826,10 @@ export interface SettingsView {
   usageNotify: boolean;
   /** An account past the threshold takes no new work while another is under it. */
   usageSwitch: boolean;
+  /** New tasks wait while every account runs out before its reset (shared/usageHold.ts); off at first. */
+  usageHold: boolean;
+  /** …from this many minutes before the forecast run-out (30, 60 or 120). */
+  usageHoldAt: number;
   /** Default budget of a task in USD (API-equivalent; shared/budget.ts); 0 = none. */
   taskBudgetUsd: number;
   /** Budget of a day's tasks in USD; 0 = none. */

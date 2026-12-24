@@ -24,6 +24,7 @@ import { FONT_SIZE_DEFAULT, clampFontSize, normalizeFontFamily } from '../shared
 import { MAX_WORKERS_DEFAULT, WAIT_SLOT_DEFAULT, clampMaxWorkers, clampWaitSlot } from '../shared/slots';
 import { USAGE_INTERVAL_DEFAULT, clampUsageMins } from '../shared/usage';
 import { WARN_DEFAULT, clampWarnAt } from '../shared/usageForecast';
+import { HOLD_DEFAULT, clampHoldAt } from '../shared/usageHold';
 import { clampBudget } from '../shared/budget';
 import { cleanPause } from '../shared/accountPause';
 import { cleanPace, type PaceSamples } from '../shared/usagePace';
@@ -109,6 +110,8 @@ export const DEFAULTS: SettingsView = {
   usageForecast: true,
   usageNotify: true,
   usageSwitch: false,
+  usageHold: false,
+  usageHoldAt: HOLD_DEFAULT,
   taskBudgetUsd: 0,
   dayBudgetUsd: 0,
   askOff: [],
@@ -219,6 +222,8 @@ function fix(s: SettingsView) {
   s.pauseFreesSlot = s.pauseFreesSlot !== false;
   s.usageRefreshMins = clampUsageMins(s.usageRefreshMins);
   s.usageWarnAt = clampWarnAt(s.usageWarnAt);
+  s.usageHold = s.usageHold === true;
+  s.usageHoldAt = clampHoldAt(s.usageHoldAt);
   s.taskBudgetUsd = clampBudget(s.taskBudgetUsd);
   s.dayBudgetUsd = clampBudget(s.dayBudgetUsd);
   s.askOff = cleanAskOff(s.askOff);

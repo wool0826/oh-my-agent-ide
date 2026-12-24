@@ -9,6 +9,7 @@ import type { AccountView, Task } from './types';
 import { freeAt } from './usage';
 import { allPaused, isPaused, pauseEnd } from './accountPause';
 import { pinWait } from './accountPin';
+import { isUsageHeld } from './usageHold';
 
 export interface QueueCtx {
   tasks: Task[];
@@ -76,6 +77,9 @@ export function queueWhy(say: Say, task: Task, ctx: QueueCtx): QueueWhy | null {
     const place = queuePlace(ctx.tasks, task.id) ?? { pos: 1, total: 1 };
     return { why: say('q.slotWhy', { n, max: ctx.maxWorkers }), starts: say('q.slotStarts', place), cancelled: false, again };
   }
+
+  // Held near the usage limit (T-0579): the earliest reset starts it, or the forecast clearing.
+  if (isUsageHeld(task)) return { why: say('q.nearWhy'), starts: say('q.nearStarts', { time: ctx.time(Date.parse(task.usageHold!)) }), cancelled: false, again };
 
   // Pinned to one account (T-0334): only that account starts it.
   const pin = pinnedOn(task, ctx, now);
@@ -172,6 +176,8 @@ export function queueLine(say: Say, task: Task, ctx: QueueCtx): QueueLine | null
     if (canStart(ctx.tasks, task.workerId ?? task.id, ctx.maxWorkers)) return soon(pos);
     return { pos, text: pos === null || pos === 1 ? say('ql.next') : say('ql.place', { pos, ord: ordinal(pos) }), cancelled: false };
   }
+
+  if (isUsageHeld(task)) return { pos: null, text: say('ql.near', { time: ctx.time(Date.parse(task.usageHold!)) }), cancelled: false };
 
   const pin = pinnedOn(task, ctx, now);
   if (pin) {

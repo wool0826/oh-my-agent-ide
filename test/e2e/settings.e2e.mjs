@@ -542,13 +542,16 @@ flow('do-not-disturb hours are set in Settings and kept as times', {}, async (ap
 
   flow('past the warning threshold a chip says the window, its use and when it runs out; it opens the popover, notifies once and follows the settings', { settings: { accounts: [accounts[0], accounts[2]] } }, async (app) => {
     await app.until("document.querySelectorAll('#usage .uacct').length === 2", 'the rings');
-    // 86% is under the 90% threshold: no chip.
-    assert.equal(await app.evaluate("document.querySelector('#usage-warn').hidden"), true);
+    // 86% is under the 90% threshold, but at this pace the window runs out before its reset: the chip ahead of the
+    // threshold (T-0579), named as a forecast, with no OS notification.
+    await app.until("!document.querySelector('#usage-warn').hidden", 'the chip ahead of the threshold');
+    assert.deepEqual(await app.evaluate("const c = document.querySelector('#usage-warn'); return [c.hasAttribute('data-early'), c.dataset.tone, /^5h 86% · /.test(c.textContent), c.getAttribute('aria-label').startsWith('Usage forecast · Team A · 5h 86% · Runs out ')];"), [true, 'warning', true, true]);
+    assert.deepEqual(await app.evaluate("return window.ide.call('e2e:usageNotes');"), []);
     const reset = JSON.stringify(accounts[0].fiveHour.resetsAt);
     // A session reports 91%: the chip, in orange, with the forecast (the 5h window began 230 min ago, so 9% more lasts about 23 min).
     await app.evaluate(`await window.ide.call('e2e:usage', 'a', 91, ${reset}); return 1;`);
-    await app.until("!document.querySelector('#usage-warn').hidden", 'the warning chip');
-    assert.equal(await app.evaluate("document.querySelector('#usage-warn').dataset.tone"), 'warning');
+    await app.until("!document.querySelector('#usage-warn').hidden && !document.querySelector('#usage-warn').hasAttribute('data-early') && document.querySelector('#usage-warn').textContent.startsWith('5h 91%')", 'the warning chip');
+    assert.deepEqual(await app.evaluate("const c = document.querySelector('#usage-warn'); return [c.dataset.tone, c.getAttribute('aria-label').startsWith('Usage warning · Team A')];"), ['warning', true]);
     const chip = await app.evaluate("document.querySelector('#usage-warn').textContent");
     // A forecast past midnight names its day ("Fri 12:14 AM"), so the flow passes at any hour.
     assert.match(chip, /^5h 91% · (?:[A-Z][a-z]{2} )?\d{1,2}:\d\d [AP]M$/);
@@ -595,6 +598,47 @@ flow('do-not-disturb hours are set in Settings and kept as times', {}, async (ap
     await app.until("document.querySelector('#usage-warn').textContent === '5h 93%'", 'the chip without the forecast');
     await app.click('[data-segc="set-uwarn"][data-v="95"]');
     await app.until("return (await window.ide.call('state')).settings.usageWarnAt === 95 && document.querySelector('#usage-warn').hidden;", 'no chip under 95%');
+  });
+
+  // T-0579: under the threshold the chip is there only for an account that runs out before its reset.
+  const calm = [
+    acc('a', 'Team A', { fiveHour: win(30, at(70)), sevenDay: win(41, at(4500)), paused: false, pausedUntil: null }),
+    acc('b', 'Team B', { fiveHour: win(20, at(290)), sevenDay: win(null, null), paused: false, pausedUntil: null }),
+  ];
+  flow('under the threshold the chip shows only for an account forecast to run out before its reset, and goes with the forecast setting or the account switched off (T-0579)', { settings: { accounts: calm } }, async (app) => {
+    await app.until("document.querySelectorAll('#usage .uacct').length === 2", 'the rings');
+    // Team A lasts at its pace; Team B's window is ten minutes old, too little for a forecast: no chip.
+    assert.equal(await app.evaluate("document.querySelector('#usage-warn').hidden"), true);
+    const use = (id, pct, mins) => app.evaluate(`await window.ide.call('e2e:usage', '${id}', ${pct}, ${JSON.stringify(at(mins))}); return 1;`);
+    // 60% ten minutes into a window would run out soon, but that is too little to go by: still none.
+    await use('b', 60, 290);
+    await app.until("return (await window.ide.call('state')).accounts.find((a) => a.id === 'b').fiveHour.utilization === 60;", "Team B's reading");
+    assert.equal(await app.evaluate("document.querySelector('#usage-warn').hidden"), true);
+    // Team A at 86% with 70 min to its reset: the last 14% go in well under an hour.
+    await use('a', 86, 70);
+    await app.until("!document.querySelector('#usage-warn').hidden", 'the chip ahead of the threshold');
+    assert.deepEqual(await app.evaluate("const c = document.querySelector('#usage-warn'); return [c.hasAttribute('data-early'), /^5h 86% · (?:[A-Z][a-z]{2} )?\\d{1,2}:\\d\\d [AP]M$/.test(c.textContent), c.querySelector('use')?.getAttribute('href')];"), [true, true, '#s-alert']);
+    // Without the run-out forecast there is nothing to show under the threshold; with it again, the chip is back.
+    await app.evaluate("await window.ide.call('settings:save', { usageForecast: false }); return 1;");
+    await app.until("document.querySelector('#usage-warn').hidden", 'no chip without the forecast');
+    await app.evaluate("await window.ide.call('settings:save', { usageForecast: true }); return 1;");
+    await app.until("!document.querySelector('#usage-warn').hidden", 'the chip again');
+    // The account switched off: gone at once.
+    await app.evaluate("await window.ide.call('account:assign', 'a', 'off'); return 1;");
+    await app.until("document.querySelector('#usage-warn').hidden", 'no chip for an account that is off');
+    // Settings > Accounts: the hold is off at first, an hour before the run-out; both are saved.
+    await app.click('[data-action="open-settings"]');
+    await app.click('[data-action="pane"][data-id="accounts"]');
+    await app.until("!!document.querySelector('#set-uhold')", 'the hold switch');
+    assert.deepEqual(await app.evaluate("[document.querySelector('#set-uhold').checked, [...document.querySelectorAll('[data-segc=\"set-uholdat\"]')].map((b) => b.dataset.v + ':' + b.textContent.trim() + ':' + b.getAttribute('aria-checked'))]"),
+      [false, ['30:30 min before:false', '60:1 h before:true', '120:2 h before:false']]);
+    await app.click('#set-uhold');
+    await app.click('[data-segc="set-uholdat"][data-v="120"]');
+    await app.until("return (({ usageHold, usageHoldAt }) => usageHold === true && usageHoldAt === 120)((await window.ide.call('state')).settings);", 'the hold saved');
+    // Narrow: the new rows stay inside the sheet.
+    await app.size(900, 700);
+    await app.until("window.innerWidth === 900", 'the narrow window');
+    assert.deepEqual(await app.evaluate("const p = document.querySelector('#set-uhold').closest('.pane'); return [p.scrollWidth > p.clientWidth, document.documentElement.scrollWidth > innerWidth];"), [false, false]);
   });
 
   const two = [
@@ -754,7 +798,7 @@ flow('Settings lists thirteen panes under four headings, every setting sits in o
   // Where each setting is now.
   const paneOf = (ids) => app.evaluate(`${JSON.stringify(ids)}.map((id) => document.getElementById(id)?.closest('.pane')?.dataset.pane ?? 'none')`);
   const where = {
-    accounts: ['acc-label', 'set-uwarn', 'set-unoti'],
+    accounts: ['acc-label', 'set-uwarn', 'set-unoti', 'set-uhold', 'set-uholdat'],
     ollama: ['acc-ollama-label', 'acc-ollama-url', 'acc-ollama-key'],
     models: ['set-mlist', 'set-dm', 'set-de', 'set-wm', 'set-fm', 'set-we', 'set-ept'],
     workers: ['set-maxw', 'set-wslot', 'set-awake', 'set-srev'],

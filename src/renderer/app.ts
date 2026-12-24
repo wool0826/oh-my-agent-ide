@@ -27,7 +27,7 @@ import { menuPlace, POP_GAP } from '../shared/menu';
 import { revealInPanel } from '../shared/panelWidth';
 import { chatAll, addFiles, addMemo, pasteFiles, askMemoDel, Box, checkAway, markSeen, olderChat, removeMemo, bindBranches, renderChat, renderChatInspector, renderChatTray, rootEl, renderChips, renderDispatcherStatus, tickDispatcher, saveSug, setAway, spendHtml, updateSendButton, visibleAutos, markDecision, decisionCard, tickDecisions, forgetChatTray } from './ui/chat';
 import { closeShortcuts, openShortcuts, shortcutsOpen } from './ui/shortcuts';
-import { bindQueueDrag, moveTask, queueKeys, queueMenuHtml, startHeld } from './ui/queue';
+import { bindQueueDrag, moveTask, queueKeys, queueMenuHtml, startHeld, startNow } from './ui/queue';
 import { bindBoard, boardKeys, pickBoardCol, renderBoard } from './ui/board';
 import { renderToday, todayGroup, todayPick, todayRefresh, todayRepo, todayStep } from './ui/today';
 import { openCardFiles, pickCardFile, trialFromCard } from './ui/botCard';
@@ -1223,6 +1223,7 @@ export async function act(el: HTMLElement, e: Event) {
     case 'res-copy-request': copyRequest(id); break;
     case 'queue-move': { const v = el.dataset.v; if (v === 'next' || v === 'top' || v === 'pin') void moveTask(id, v); break; }
     case 'queue-start': void startHeld(id); break;
+    case 'queue-start-now': void startNow(id); break;
     case 'queue-clear': ui.cancelAsk = { ids: [], all: true }; renderCancelDialog(); break;
     case 'cancel-dismiss': ui.cancelAsk = null; renderCancelDialog(); break;
     case 'cancel-ok': await confirmCancel(); break;
@@ -2355,6 +2356,8 @@ export function init() {
     if (!S || document.hidden) return;
     tickAges();
     renderSidebar();
+    // The usage chip comes and goes with the time too (a forecast kept ten minutes, a reset: T-0579).
+    renderUsage();
     if (ui.view === 'worker') renderWorkerList();
     // A new day moves the done cards out of the board's Done column.
     if (ui.view === 'board') renderBoard();

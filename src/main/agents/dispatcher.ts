@@ -48,6 +48,7 @@ import { sharedMemoDigest } from '../../shared/memos';
 import { isQueued } from '../../shared/queue';
 import { firstMarks } from '../../shared/retro';
 import { slotsUsed, waitsForSlot } from '../../shared/slots';
+import { isUsageHeld } from '../../shared/usageHold';
 import { localStamp } from '../../shared/schedule';
 import { findOverlaps, overlapNote, promptPaths } from '../../shared/overlap';
 import { refreshSelfUpdate, selfUpdate } from '../update';
@@ -205,7 +206,7 @@ export function unassignedLines() {
   const xs = store.data.tasks.filter((x) => isQueued(x) && !x.workerId);
   if (!xs.length) return '';
   const off = accounts.allPaused();
-  const why = (x: Task) => x.held && x.startAt ? `scheduled for ${localStamp(x.startAt)}${x.status === 'blocked' ? `, and after ${x.afterTaskId}` : ''}` : x.held ? `held until the user starts it (start_task)${x.status === 'blocked' ? `, and after ${x.afterTaskId}` : ''}` : x.status === 'blocked' ? `starts after ${x.afterTaskId}` : waitsForSlot(x) ? 'waits for a free Worker slot' : x.account ? `waits for its account ${accounts.labelOf(x.account)}` : off ? 'waits for an account to be switched on' : 'waits for a usage limit to reset';
+  const why = (x: Task) => x.held && x.startAt ? `scheduled for ${localStamp(x.startAt)}${x.status === 'blocked' ? `, and after ${x.afterTaskId}` : ''}` : x.held ? `held until the user starts it (start_task)${x.status === 'blocked' ? `, and after ${x.afterTaskId}` : ''}` : isUsageHeld(x) ? `held near the usage limit until about ${clock(x.usageHold!)} (the user can start it now from the queue)` : x.status === 'blocked' ? `starts after ${x.afterTaskId}` : waitsForSlot(x) ? 'waits for a free Worker slot' : x.account ? `waits for its account ${accounts.labelOf(x.account)}` : off ? 'waits for an account to be switched on' : 'waits for a usage limit to reset';
   return `\n\nWaiting for a Worker (one is picked when each can start; update_task and cancel_task work on them):\n${xs.map((x) => `- ${x.id} ${x.title}${x.repo ? ` (${x.repo})` : ''}: ${why(x)}`).join('\n')}`;
 }
 
@@ -218,6 +219,11 @@ export function pinWaitNote(task: Task) {
     : w.kind === 'pause' ? `is switched off until ${clock(new Date(w.at!).toISOString())}`
     : `is at its usage limit${w.at ? ` until ${clock(new Date(w.at).toISOString())}` : ''}`;
   return ` ${name} ${why}; the task waits in the queue and starts on ${name} when it can take it. It does not move to another account.`;
+}
+
+/** Why a new task is held near the usage limit (T-0579, shared/usageHold.ts) and until when, for the Dispatcher. */
+export function usageHoldNote(task: Task) {
+  return ` It is held near the usage limit: ${task.account ? `${accounts.labelOf(task.account)} is` : 'every account that is on is'} forecast to run out before its reset (Settings > Accounts > Usage warning). It starts by itself at about ${clock(task.usageHold!)}, when the first limit resets, or sooner if the forecast clears. Running tasks go on. The user can start it now from its queue row; reorder_queue with priority urgent starts it too.`;
 }
 
 /** What the Dispatcher is told when a message or question could not go to the Worker right away. */
@@ -245,10 +251,12 @@ export function assignedEvent(task: Task, w: Worker | null, continuing: boolean)
   if (!w) {
     if (task.held) return task.status === 'blocked' ? t('ev.queuedHeldAfter', { title: task.title, dep: task.afterTaskId ?? '' }) : t('ev.queuedHeld', { title: task.title });
     if (task.status === 'blocked') return t('ev.queuedAfter', { title: task.title, dep: task.afterTaskId ?? '' });
+    if (isUsageHeld(task)) return t('ev.queuedNear', { title: task.title, time: clock(task.usageHold!) });
     if (waitsForSlot(task)) return t('ev.queuedSlot', { title: task.title, n: slotsUsed(store.data.tasks), max: loadSettings().maxWorkers });
     return t('ev.queuedLimit', { title: task.title });
   }
   if (task.status === 'blocked') return t('ev.assignedAfter', { id: w.id, title: task.title, dep: task.afterTaskId ?? '' });
+  if (isUsageHeld(task)) return t('ev.assignedNear', { id: w.id, title: task.title, time: clock(task.usageHold!) });
   if (waitsForSlot(task)) return t('ev.assignedSlot', { id: w.id, title: task.title, n: slotsUsed(store.data.tasks), max: loadSettings().maxWorkers });
   return t(continuing ? 'ev.assignedCont' : 'ev.assigned', { id: w.id, title: task.title });
 }
@@ -366,7 +374,7 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
   created?.(task);
   // Not pinned and not able to start yet: it waits without a Worker, so none is held idle for it (T-0146).
   const pinned = !!a.worker_id || !!a.new_worker;
-  const how = lateBind({ pinned, after: !!after, slotFree: workers.slotFree(), accountFree: workers.accountFree(model, task.account), held: !!a.hold });
+  const how = lateBind({ pinned, after: !!after, slotFree: workers.slotFree(), accountFree: workers.accountFree(model, task.account), held: !!a.hold, near: workers.usageHoldFor(task, model) !== null });
   if (how !== 'now') {
     task.model = model;
     workers.enqueue(task, how);

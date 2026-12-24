@@ -1,12 +1,13 @@
 import { isHeld, type QueueMove } from './queue';
 import type { Task } from './types';
+import { isUsageHeld } from './usageHold';
 
 /**
  * reorder_queue and create_chain (T-0484): the Dispatcher's moves in the queue, as the user's (shared/queue.ts
  * moveQueued), and a run of tasks each after the one before (after_task_id).
  */
 
-type Queued = Pick<Task, 'id' | 'title' | 'status' | 'afterTaskId' | 'account'> & Partial<Pick<Task, 'queuePinned' | 'held' | 'startAt' | 'queueReason'>>;
+type Queued = Pick<Task, 'id' | 'title' | 'status' | 'afterTaskId' | 'account'> & Partial<Pick<Task, 'queuePinned' | 'held' | 'startAt' | 'queueReason' | 'usageHold'>>;
 
 /** urgent: first of the whole line, pinned ahead of tasks not pinned. normal: the pin taken off. */
 export type QueuePriority = 'urgent' | 'normal';
@@ -22,6 +23,7 @@ export interface ReorderInput {
 export function outOfLine(t: Queued): string {
   if (isHeld(t)) return t.startAt ? 'it is scheduled to start later (held until then)' : 'it is held for the user\'s go';
   if (t.status === 'blocked') return `it waits for ${t.afterTaskId ?? 'another task'}'s PR to merge`;
+  if (isUsageHeld(t)) return 'it is held near the usage limit until the first reset or until the forecast clears (priority urgent starts it now)';
   return t.account ? 'it waits for its account (a usage limit, or switched off)' : 'it waits for a usage limit to reset';
 }
 

@@ -1,6 +1,7 @@
 // The Settings window.
 import { MENU_SEP, caps, dlgHead, mrow, tile, watchPop } from './popup';
 import { WARN_LEVELS, clampWarnAt } from '../../shared/usageForecast';
+import { HOLD_LEVELS, clampHoldAt } from '../../shared/usageHold';
 import type { ClaudeInfo, ModelList, AccountView, SoundName, Lang, SettingsView } from '../../shared/types';
 import { EFFORTS, MAX_ACCOUNTS, type Effort } from '../../shared/types';
 import { ASK_RULES } from '../../shared/grants';
@@ -426,7 +427,9 @@ export function settingsHtml() {
       ${row(t('acc.warnAt'), 'set-uwarn', segc('set-uwarn', String(st.usageWarnAt), WARN_LEVELS.map((n) => ({ value: String(n), label: `${n}%` })), t('acc.warnAt')))}
       ${row(t('acc.forecast'), 'set-ufc', sw('set-ufc', st.usageForecast))}
       ${row(t('acc.usageNoti'), 'set-unoti', sw('set-unoti', st.usageNotify))}
-      ${row(t('acc.usageSwitch'), 'set-uswitch', sw('set-uswitch', st.usageSwitch))}`, t('acc.usageWarn'));
+      ${row(t('acc.usageSwitch'), 'set-uswitch', sw('set-uswitch', st.usageSwitch))}
+      ${row(t('acc.usageHold'), 'set-uhold', sw('set-uhold', st.usageHold))}
+      ${row(t('acc.holdAt'), 'set-uholdat', segc('set-uholdat', String(st.usageHoldAt), HOLD_LEVELS.map((n) => ({ value: String(n), label: t(`acc.holdAt.${n}`) })), t('acc.holdAt')))}`, t('acc.usageWarn'));
   const budget = grp(`
       ${row(t('acc.taskBudget'), 'set-tbudget', stepper('set-tbudget', st.taskBudgetUsd, 0, BUDGET_MAX, t('acc.taskBudget'), 'set.unitUsd', 'set.none'))}
       ${row(t('acc.dayBudget'), 'set-dbudget', stepper('set-dbudget', st.dayBudgetUsd, 0, BUDGET_MAX, t('acc.dayBudget'), 'set.unitUsd', 'set.none'))}`, t('acc.budget'));
@@ -905,6 +908,8 @@ export function readSettingsForm() {
     usageForecast: ($('#set-ufc') as HTMLInputElement).checked,
     usageNotify: ($('#set-unoti') as HTMLInputElement).checked,
     usageSwitch: ($('#set-uswitch') as HTMLInputElement).checked,
+    usageHold: ($('#set-uhold') as HTMLInputElement).checked,
+    usageHoldAt: clampHoldAt(v('set-uholdat')),
     quietFrom: typedTime(v('set-qfrom'), S!.settings.quietFrom),
     quietTo: typedTime(v('set-qto'), S!.settings.quietTo),
     background: ($('#set-bg') as HTMLInputElement).checked,

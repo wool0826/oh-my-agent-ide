@@ -3,7 +3,7 @@
 import type { UsageWindow } from './types';
 import { isPaused, type Pausable } from './accountPause';
 import { isExhausted, usedUp } from './usage';
-import { paceForecast, type PaceBasis, type PaceSamples } from './usagePace';
+import { firmForecast, paceForecast, type PaceBasis, type PaceSamples } from './usagePace';
 
 /** The thresholds Settings offers, in percent. */
 export const WARN_LEVELS = [80, 90, 95] as const;
@@ -47,8 +47,11 @@ export interface WarnAccount extends Pausable {
 export type UsageWarning =
   /** Used up: back at `at` (null when unknown). */
   | { kind: 'limit'; id: string; at: string | null }
-  /** Past the threshold: the fuller window, its use, its reset and when it runs out (null: not before the reset). */
-  | { kind: 'warn'; id: string; win: 0 | 1; pct: number; reset: string | null; exhaust: number | null; basis: PaceBasis };
+  /**
+   * Past the threshold: the fuller window, its use, its reset and when it runs out (null: not before the reset).
+   * `early` (T-0579): under the threshold, shown because it runs out before its reset.
+   */
+  | { kind: 'warn'; id: string; win: 0 | 1; pct: number; reset: string | null; exhaust: number | null; basis: PaceBasis; early?: boolean };
 
 /** One account's warning, or null when it is under the threshold or switched off. Win 0 is the 5h window, 1 the 7d. */
 export function accountWarning(a: WarnAccount, warnAt: number, now = Date.now()): UsageWarning | null {
@@ -172,4 +175,85 @@ export function leaveEarly(list: readonly (Pick<WarnAccount, 'id' | 'fiveHour' |
   const a = list.find((x) => x.id === id);
   if (!a || !nearLimit(a, warnAt, now)) return false;
   return list.some((o) => o.id !== id && (o.provider ?? 'claude') === provider && !isExhausted(o, now) && !isPaused(o, now) && !nearLimit(o, warnAt, now));
+}
+
+// The forecast ahead of the threshold (T-0579): the chip shows before the threshold too once an account runs out
+// before its reset, the usage tab has it per account, and new tasks can wait for it (shared/usageHold.ts).
+
+/**
+ * How an account stands until its resets. none: no forecast (switched off, no figure, too little data, usagePace.ts
+ * firmForecast). ok: it lasts. out: it runs out at `at` in window `win`, which resets at `reset` (null: unknown);
+ * an account already used up is out now.
+ */
+export type Outlook =
+  | { kind: 'none' }
+  | { kind: 'ok' }
+  | { kind: 'out'; at: number; win: 0 | 1; reset: number | null; basis: PaceBasis };
+
+/** The account's outlook: the window that runs out first, else that it lasts when a window says so. */
+export function accountOutlook(a: WarnAccount, now = Date.now()): Outlook {
+  if (isPaused(a, now)) return { kind: 'none' };
+  const used = usedUp(a, now);
+  if (used) return { kind: 'out', at: now, win: (a.fiveHour.utilization ?? 0) >= 100 ? 0 : 1, reset: used.at ? Date.parse(used.at) : null, basis: 'window' };
+  let out: Extract<Outlook, { kind: 'out' }> | null = null;
+  let known = false;
+  for (const i of [0, 1] as const) {
+    const w = i ? a.sevenDay : a.fiveHour;
+    const f = firmForecast(w, a.windowMins?.[i] ?? SPANS[i], a.pace?.[i], now);
+    if (!f) continue;
+    known = true;
+    if (f.at !== null && (!out || f.at < out.at)) out = { kind: 'out', at: f.at, win: i, reset: Date.parse(w.resetsAt!), basis: f.basis };
+  }
+  return out ?? { kind: known ? 'ok' : 'none' };
+}
+
+export const EARLY = {
+  /** The chip appears only for a run-out this share of the window before its reset: one at the edge comes and goes. */
+  marginShare: 0.05,
+  /** A chip that appeared stays until the forecast has been clear for this long. */
+  keepMins: 10,
+} as const;
+
+/** The chip shown ahead of the threshold, kept between looks: whose, its forecast, and since when that is clear. */
+export interface EarlyState { id: string; win: 0 | 1; at: number; reset: number | null; basis: PaceBasis; clearSince: number | null }
+
+type Early = Extract<UsageWarning, { kind: 'warn' }>;
+
+/**
+ * The chip ahead of the threshold: the account that runs out soonest before its reset, with EARLY.marginShare to
+ * spare. Once shown it stays while its account still runs out before the reset (any margin), and for EARLY.keepMins
+ * after the forecast cleared; it goes at once when the window reset, the run-out time passed or the account is off
+ * or gone. An account used up is the limit chip's, never this one's.
+ */
+export function earlyWarning(list: readonly WarnAccount[], prev: EarlyState | null, now = Date.now()): { warn: Early | null; state: EarlyState | null } {
+  const looks = list.map((a) => ({ a, o: usedUp(a, now) ? ({ kind: 'none' } as Outlook) : accountOutlook(a, now) }));
+  const show = (a: WarnAccount, st: EarlyState) => {
+    const w = st.win ? a.sevenDay : a.fiveHour;
+    return { warn: { kind: 'warn' as const, id: a.id, win: st.win, pct: w.utilization ?? 0, reset: w.resetsAt, exhaust: st.at, basis: st.basis, early: true }, state: st };
+  };
+  let best: { a: WarnAccount; o: Extract<Outlook, { kind: 'out' }> } | null = null;
+  for (const { a, o } of looks) {
+    if (o.kind !== 'out' || o.reset === null) continue;
+    const span = (a.windowMins?.[o.win] ?? SPANS[o.win]) * 60_000;
+    if (o.reset - o.at < span * EARLY.marginShare) continue;
+    if (!best || o.at < best.o.at) best = { a, o };
+  }
+  if (best) return show(best.a, { id: best.a.id, win: best.o.win, at: best.o.at, reset: best.o.reset, basis: best.o.basis, clearSince: null });
+  const had = prev && looks.find((x) => x.a.id === prev.id);
+  if (!prev || !had || isPaused(had.a, now) || usedUp(had.a, now)) return { warn: null, state: null };
+  // Still running out, inside the margin: it stays, with the newer time.
+  if (had.o.kind === 'out' && had.o.win === prev.win) return show(had.a, { ...prev, at: had.o.at, reset: had.o.reset, basis: had.o.basis, clearSince: null });
+  const since = prev.clearSince ?? now;
+  if ((prev.reset !== null && prev.reset <= now) || prev.at <= now || now - since >= EARLY.keepMins * 60_000) return { warn: null, state: null };
+  return show(had.a, { ...prev, clearSince: since });
+}
+
+/**
+ * The strip's chip: the warning at the threshold or the limit as before (stripWarning); else, with the forecast on,
+ * the one ahead of the threshold. `state` goes back in at the next look.
+ */
+export function chipWarning(list: readonly WarnAccount[], warnAt: number, forecast: boolean, prev: EarlyState | null, now = Date.now()): { warn: UsageWarning | null; state: EarlyState | null } {
+  const w = stripWarning(list, warnAt, now);
+  if (w) return { warn: w, state: null };
+  return forecast ? earlyWarning(list, prev, now) : { warn: null, state: null };
 }

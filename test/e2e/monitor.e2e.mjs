@@ -232,7 +232,7 @@ flow('the usage tab shows what a period\'s tasks cost by task, Worker, repositor
   assert.equal(await app.evaluate("return document.querySelector('#mon-main [data-u=\"groups\"] .mon-wait').textContent;"), 'No tasks in this period');
   assert.equal(await app.evaluate("return document.querySelectorAll('#mon-main [data-u=\"groups\"] table').length;"), 0);
   // Each account with no figure yet says so, never 0%.
-  assert.deepEqual(await app.evaluate(CELLS('[data-u="accounts"] tbody tr')), ['Team AClaude Team · tokenNo figureNo figure$0', 'Team BClaude Team · tokenNo figureNo figure$0']);
+  assert.deepEqual(await app.evaluate(CELLS('[data-u="accounts"] tbody tr')), ['Team AClaude Team · tokenNo figureNo figureNo forecast$0', 'Team BClaude Team · tokenNo figureNo figureNo forecast$0']);
 
   // Two tasks' cost: the tab reads again by itself, the costlier task first, the one over its budget marked.
   const ids = await app.evaluate("return (await window.ide.call('state')).tasks.map((x) => x.id);");
@@ -265,8 +265,20 @@ flow('the usage tab shows what a period\'s tasks cost by task, Worker, repositor
   // An account's window with a figure shows it and its reset; the cost is the tasks' on that account.
   await app.evaluate(`await window.ide.call('e2e:usage', 'a', 42, ${JSON.stringify(new Date(Date.now() + 2 * 3600_000).toISOString())}); return 1;`);
   await app.until("/42%/.test(document.querySelector('#mon-main [data-u=\"accounts\"] tr[data-id=\"a\"]')?.textContent ?? '')", "Team A's 5-hour figure");
-  assert.match(await app.evaluate("return document.querySelector('#mon-main [data-u=\"accounts\"] tr[data-id=\"a\"]').textContent;"), /^Team AClaude Team · token42%Resets in .+No figure\$\d/);
+  assert.match(await app.evaluate("return document.querySelector('#mon-main [data-u=\"accounts\"] tr[data-id=\"a\"]').textContent;"), /^Team AClaude Team · token42%Resets in .+No figureLasts until reset\$\d/);
+  assert.deepEqual(await app.evaluate(CELLS('[data-u="accounts"] thead th')), ['Account', '5h', '7d', 'Forecast', 'Cost']);
+  // The forecast column (T-0579): it lasts at 42% three hours in; an account with no figure has no forecast; at 80%
+  // it runs out before the reset, with the time; the column goes with the run-out forecast setting.
+  const FC = (id) => `return ((c) => c && c.dataset.fc + ':' + c.textContent)(document.querySelector('#mon-main [data-u="accounts"] tr[data-id="${id}"] .ufc'));`;
+  assert.deepEqual([await app.evaluate(FC('a')), await app.evaluate(FC('b'))], ['ok:Lasts until reset', 'none:No forecast']);
+  await app.evaluate(`await window.ide.call('e2e:usage', 'a', 80, ${JSON.stringify(new Date(Date.now() + 2 * 3600_000).toISOString())}); return 1;`);
+  await app.until(`return ((c) => c?.dataset.fc === 'out')(document.querySelector('#mon-main [data-u="accounts"] tr[data-id="a"] .ufc'));`, "Team A's run-out");
+  assert.match(await app.evaluate(FC('a')), /^out:Runs out (?:[A-Z][a-z]{2} )?\d{1,2}:\d\d [AP]M$/);
+  await app.evaluate("await window.ide.call('settings:save', { usageForecast: false }); return 1;");
+  await app.until("!document.querySelector('#mon-main [data-u=\"accounts\"] .ufc')", 'no forecast column without the setting');
   assert.deepEqual(await app.evaluate(CELLS('[data-u="accounts"] thead th')), ['Account', '5h', '7d', 'Cost']);
+  await app.evaluate("await window.ide.call('settings:save', { usageForecast: true }); return 1;");
+  await app.until("!!document.querySelector('#mon-main [data-u=\"accounts\"] .ufc')", 'the forecast column again');
   assert.equal(await app.evaluate("return [...document.querySelectorAll('#mon-main [data-u=\"accounts\"] td.num')].reduce((s, c) => s + Number(c.textContent.slice(1)), 0);"), 5.5);
 
   // Narrow: nothing goes past the window, the view or a table.

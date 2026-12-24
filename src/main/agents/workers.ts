@@ -516,7 +516,7 @@ export class WorkerManager {
   restore(workerId: string, ref: string) { return results.restore(this, workerId, ref); }
   diff(workerId: string) { return results.diff(this, workerId); }
   assign(task: Task, workerId: string | null, model: string): Promise<Worker> { return queue.assign(this, task, workerId, model); }
-  enqueue(task: Task, how: 'blocked' | 'slot' | 'limit' | 'held') { return queue.enqueue(this, task, how); }
+  enqueue(task: Task, how: 'blocked' | 'slot' | 'limit' | 'held' | 'near') { return queue.enqueue(this, task, how); }
   startHeld(ids: string[] | 'all', by: 'user' | 'dispatcher') { return queue.startHeld(this, ids, by); }
   scheduleTask(id: string, at: string | null) { return schedule.scheduleTask(this, id, at); }
   armSchedule() { schedule.armSchedule(this); }
@@ -526,6 +526,10 @@ export class WorkerManager {
   onPrSettled(doneTask: Task, merged: boolean) { return queue.onPrSettled(this, doneTask, merged); }
   uiMerged(task: Task) { return uiOverlap.uiMerged(this, task); }
   sweepWaiting(now?: number) { return queue.sweepWaiting(this, now); }
+  /** Tasks held near the usage limit start when their hold is over (T-0579). */
+  sweepNear(now?: number) { return queue.sweepNear(this, now); }
+  startNow(id: string) { return queue.startNow(this, id); }
+  usageHoldFor(task: Task, model: string) { return queue.usageHoldFor(task, model); }
   sweepStalled(now?: number) { return queue.sweepStalled(this, now); }
   compactIdle(now?: number) { return queue.compactIdle(this, now); }
   fillSlots() { return queue.fillSlots(this); }
@@ -545,7 +549,12 @@ export class WorkerManager {
   resumeTask(id: string, by: 'user' | 'dispatcher') { return pausing.resumeTask(this, id, by); }
   clearQueue(by: 'user' | 'dispatcher') { return cancel.clearQueue(this, by); }
   amendTask(id: string, a: AmendInput, by: 'user' | 'dispatcher') { return amend.amendTask(this, id, a, by); }
-  moveInQueue(id: string, move: QueueMove) { return queue.moveInQueue(id, move); }
+  moveInQueue(id: string, move: QueueMove) {
+    const moved = queue.moveInQueue(id, move);
+    // A task made urgent is no longer held near the usage limit.
+    if (moved) queue.sweepNear(this);
+    return moved;
+  }
   inUse(workerId: string) { return archive.inUse(this, workerId); }
   archive(workerId: string): Promise<{ kept: 'task' | 'dirty' | null }> { return archive.archive(this, workerId); }
   checkArchive(workerId: string) { return archive.checkArchive(this, workerId); }

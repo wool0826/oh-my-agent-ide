@@ -13,6 +13,7 @@ import type { WorkerManager, WorkerSession } from '../workers';
 import { WORKER_TASK_COMPACT } from '../../../shared/context';
 import { idleCompactSkip } from '../../../shared/idleCompact';
 import { nearLimit } from '../../../shared/usageForecast';
+import { canHold, holdUntil, isUsageHeld } from '../../../shared/usageHold';
 import { providerOf } from '../../../shared/models';
 import { isLocalRepo } from '../../../shared/localRepo';
 import { branchPrOwned } from '../../../shared/prOwner';
@@ -79,6 +80,8 @@ function take(m: WorkerManager, w: Worker, task: Task, late: boolean) {
     return;
   }
   if (!hasSlot(m, w)) return waitForSlot(m, w, task);
+  const near = usageHoldFor(task, w.model, taskStarted(w, task));
+  if (near !== null) return waitNear(task, near, w);
   w.title = task.title;
   task.status = 'running';
   store.changed();
@@ -89,9 +92,11 @@ function take(m: WorkerManager, w: Worker, task: Task, late: boolean) {
  * A new task that cannot start yet waits without a Worker (shared/routing.ts lateBind): for its dependency (blocked),
  * a free slot or a free account. startLate gives it one when it can start.
  */
-export function enqueue(m: WorkerManager, task: Task, how: 'blocked' | 'slot' | 'limit' | 'held') {
+export function enqueue(m: WorkerManager, task: Task, how: 'blocked' | 'slot' | 'limit' | 'held' | 'near') {
   task.status = how === 'blocked' ? 'blocked' : 'queued';
-  task.queueReason = how === 'blocked' || how === 'held' ? null : how;
+  task.queueReason = how === 'blocked' || how === 'held' ? null : how === 'near' ? 'limit' : how;
+  // Held near the usage limit (T-0579): until the earliest reset; a forecast that cleared meanwhile starts it at the next sweep.
+  task.usageHold = how === 'near' ? holdStamp(usageHoldFor(task, task.model ?? loadSettings().workerModel) ?? Date.now()) : null;
   task.updatedAt = nowIso();
   store.changed();
   // It may have ended meanwhile.
@@ -113,6 +118,9 @@ export function startLate(m: WorkerManager, task: Task, dep: Task | null = null)
   if (pinGone(task)) return unassigned(m, task, pinGoneText(task));
   if (!slotFree(m)) return waitUnassigned(task, 'slot');
   if (!accountFree(model, task.account)) return waitUnassigned(task, 'limit');
+  const near = usageHoldFor(task, model);
+  if (near !== null) return waitNear(task, near);
+  task.usageHold = null;
   // A rerun (4B) that waits for nothing else goes back to the Worker that ran it the first time.
   const ranOn = !dep && task.rerunOf ? store.task(task.rerunOf)?.workerId ?? null : null;
   const pick = ranOn ? rerunWorker(store.data.workers, store.data.tasks, task, model, ranOn) : startWorker(store.data.workers, store.data.tasks, task, model, dep?.workerId ?? null);
@@ -145,7 +153,9 @@ function begin(m: WorkerManager, w: Worker, task: Task, dep: Task | null, how: s
 
 /** A task left without a Worker waits for a slot or a usage limit; a task already queued keeps its place. */
 function waitUnassigned(task: Task, reason: 'slot' | 'limit') {
-  if (task.status === 'queued' && task.queueReason === reason) return;
+  const near = isUsageHeld(task);
+  task.usageHold = null;
+  if (task.status === 'queued' && task.queueReason === reason && !near) return;
   if (task.status !== 'queued') task.updatedAt = nowIso();
   task.status = 'queued';
   task.queueReason = reason;
@@ -351,12 +361,72 @@ function accountWaitText(w: Worker, held: boolean, task: Task | null = null) {
  */
 export function pause(m: WorkerManager, w: Worker, task: Task | null) {
   if (task && pinGone(task)) return fail(m, w, task, pinGoneText(task));
-  if (task) { task.status = 'queued'; task.queueReason = 'limit'; task.updatedAt = nowIso(); }
+  if (task) { task.status = 'queued'; task.queueReason = 'limit'; task.usageHold = null; task.updatedAt = nowIso(); }
   const say = accountWaitText(w, false, task);
   w.status = 'idle';
   w.statusText = say.status;
   store.log(w.id, 'event', say.log);
   store.changed();
+}
+
+/**
+ * Until when the hold near the usage limit keeps this task (ms), or null when it does not (T-0579,
+ * shared/usageHold.ts): the setting is off, the task is not new work, or an account it can run on lasts.
+ */
+export function usageHoldFor(task: Task, model: string, started = false, now = Date.now()): number | null {
+  const s = loadSettings();
+  if (!s.usageHold || !canHold(task, started)) return null;
+  return holdUntil(accounts.views(), { provider: providerOf(model, cachedModels().models), account: task.account ?? null, leadMins: s.usageHoldAt }, now);
+}
+
+/** The hold's end as the task keeps it: to the minute, so a reset read a few seconds apart is the same time. */
+const holdStamp = (until: number) => new Date(Math.round(until / 60_000) * 60_000).toISOString();
+
+/** New work waits near the usage limit, on its Worker when it has one. One already waiting only takes a new time. */
+function waitNear(task: Task, until: number, w: Worker | null = null) {
+  const stamp = holdStamp(until);
+  const was = isUsageHeld(task);
+  if (was && task.usageHold === stamp) return;
+  if (task.status !== 'queued') task.updatedAt = nowIso();
+  task.status = 'queued';
+  task.queueReason = 'limit';
+  task.usageHold = stamp;
+  if (w && !was) {
+    const time = limitResetText(until);
+    if (!busyElsewhere(store.data.tasks, w.id, task.id)) w.statusText = t('st.nearUntil', { time });
+    store.log(w.id, 'event', t('log.nearWait', { time }));
+  }
+  store.changed();
+}
+
+/**
+ * Run every half minute, and when the accounts, the settings or a task's priority change: a task held near the usage
+ * limit starts once its hold is over (a reset came, the forecast cleared, the setting went off, it became urgent or
+ * the user started it), by the same way as after a limit, so it still needs a slot.
+ */
+export function sweepNear(m: WorkerManager, now = Date.now()) {
+  let freed = false;
+  for (const task of store.data.tasks) {
+    if (!isUsageHeld(task)) continue;
+    const w = task.workerId ? store.worker(task.workerId) ?? null : null;
+    const until = usageHoldFor(task, w?.model ?? task.model ?? loadSettings().workerModel, !!w && taskStarted(w, task), now);
+    if (until !== null) { waitNear(task, until, w); continue; }
+    task.usageHold = null;
+    freed = true;
+  }
+  if (!freed) return;
+  store.changed();
+  m.retryQueued();
+}
+
+/** The user's "start now" on a row held near the usage limit: that hold does not take the task again. */
+export function startNow(m: WorkerManager, id: string): boolean {
+  const task = store.task(id);
+  if (!task || !isUsageHeld(task)) return false;
+  task.noUsageHold = true;
+  store.pushUpdate(`The user started ${task.id} "${task.title}" now; it no longer waits for the usage forecast.`);
+  sweepNear(m);
+  return true;
 }
 
 /** Its Worker already holds a slot, or one is free (Settings > Workers > Workers at once). Tasks given a Worker right now hold one. */
@@ -395,6 +465,7 @@ export function waitForSlot(m: WorkerManager, w: Worker, task: Task, msg?: strin
   if (task.status !== 'queued') task.updatedAt = nowIso();
   task.status = 'queued';
   task.queueReason = 'slot';
+  task.usageHold = null;
   if (msg) m.held.set(w.id, [...(m.held.get(w.id) ?? []), msg]);
   // A Worker still on another task keeps saying what it does there.
   if (!busyElsewhere(store.data.tasks, w.id, task.id)) w.statusText = t('st.slotUntil');
@@ -406,7 +477,7 @@ export function hold(m: WorkerManager, w: Worker, msg: string) {
   m.held.set(w.id, [...(m.held.get(w.id) ?? []), msg]);
   // Its task cannot go on before the limit resets either (the session is gone), so it waits in the queue.
   const task = m.currentTask(w);
-  if (task?.status === 'running') { task.status = 'queued'; task.queueReason = 'limit'; task.updatedAt = nowIso(); }
+  if (task?.status === 'running') { task.status = 'queued'; task.queueReason = 'limit'; task.usageHold = null; task.updatedAt = nowIso(); }
   const say = accountWaitText(w, true, task);
   w.statusText = say.status;
   store.log(w.id, 'event', say.log);
@@ -513,6 +584,8 @@ export function fillSlots(m: WorkerManager) {
       });
       continue;
     }
+    const near = usageHoldFor(task, w.model, taskStarted(w, task));
+    if (near !== null) { waitNear(task, near, w); continue; }
     const s = m.ensureSession(w);
     // A usage limit holds every account now: it waits for that instead.
     if (!s) { pause(m, w, task); continue; }
@@ -581,6 +654,10 @@ export function retryQueued(m: WorkerManager) {
       continue;
     }
     if (w && pinGone(task)) { fail(m, w, task, pinGoneText(task)); continue; }
+    // New work held near the usage limit stays held (T-0579); sweepNear lets it go.
+    const near = w ? usageHoldFor(task, w.model, taskStarted(w, task)) : null;
+    if (w && near !== null) { waitNear(task, near, w); continue; }
+    task.usageHold = null;
     const s = w && m.ensureSession(w);
     if (!w || !s) continue;
     if (hasSlot(m, w)) deliver(m, w, s, [], task);

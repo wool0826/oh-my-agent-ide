@@ -10,11 +10,12 @@ import { loadSettings } from '../../settings';
 import { EFFORTS, type Effort } from '../../../shared/types';
 import { EFFORT_FIELD } from '../../../shared/taskEffort';
 import { waitsForSlot } from '../../../shared/slots';
+import { isUsageHeld } from '../../../shared/usageHold';
 import { scheduledText } from '../workers/schedule';
 import { overlapNote } from '../../../shared/overlap';
 import { userPicks } from '../../../shared/skills';
 import { buildFrom, mockupTaskOf } from '../../../shared/mockupPick';
-import { pinWaitNote, assignedEvent, createTask } from '../dispatcher';
+import { pinWaitNote, assignedEvent, createTask, usageHoldNote } from '../dispatcher';
 import type { Dispatcher } from '../dispatcher';
 
 /** create_task's fields; schedule_task takes them for a new task, create_chain most of them per task (T-0484). */
@@ -65,6 +66,7 @@ export const handOut = async (d: Dispatcher, a: z.infer<z.ZodObject<typeof taskF
   const wait = task.held && task.startAt ? ` ${scheduledText(task)}`
     : task.held
     ? ` It is held: nothing starts it until the user starts it from the queue or tells you to (start_task)${task.status === 'blocked' ? `, and ${task.afterTaskId}'s PR is merged` : ''}.`
+    : isUsageHeld(task) ? usageHoldNote(task)
     : waitsForSlot(task)
     ? ` All ${loadSettings().maxWorkers} Worker slots are in use; it waits in the queue and starts by itself when one frees up.`
     : task.status === 'queued' && task.account ? pinWaitNote(task)
