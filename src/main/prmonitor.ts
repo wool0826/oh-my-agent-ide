@@ -14,7 +14,8 @@ import { automations } from './automations';
 import { ask, createDecision, waitFor, withdraw } from './decisions';
 import { MAX_CI_FIXES, ciFixBody, failedLogTail, parseChecks, planCiFix, readiness, runsOf, type Check, type RollupItem } from './prchecks';
 import { ownsPr } from '../shared/prOwner';
-import { commentRef, sortComments, type PrComment } from '../shared/prComments';
+import { commentRef, reviewBody, sortComments, type PrComment } from '../shared/prComments';
+import { ranCheck } from '../shared/checkResult';
 import { adoptSeen, isBot, keepAfterSettle, parsePages, prBusy, prsToWatch, type PrWatch } from '../shared/prs';
 import { branchTip, workSince } from './gitwork';
 import { MERGE_QUEUE, enqueue, headEntry, releaseHeld, inPhase, leave, leftKey, leftNote, localConflictBody, localStep, merged, newlyLeft, nextStep, prune, removeEntry, requestEntry, testsBody, tickAfter, turnOn, updateRefused, updating, type MergeRequest } from '../shared/mergeQueue';
@@ -50,9 +51,14 @@ const parsePr = parsePrUrl;
 /** Tasks whose PR is theirs: a PR of another repository, or one a task without a branch cited, is never read (T-0150). */
 const ownPrTasks = () => store.data.tasks.filter((x) => ownsPr(x, x.repo ? store.repo(x.repo) : null));
 
-async function fetchComments(task: Task): Promise<PrComment[] | null> {
+/**
+ * A PR's comments. `inline`: why the comments on the code could not be read, and the path they are read from; the
+ * general ones are still handed over, with that said (T-0572). Null: nothing could be read, try again next round.
+ */
+async function fetchComments(task: Task): Promise<{ list: PrComment[]; inline: { reason: string; api: string } | null } | null> {
   const p = parsePr(task.prUrl!);
   if (!p) return null;
+  const api = `repos/${p.owner}/${p.repo}/pulls/${p.num}/comments`;
   const env = { ...ghEnv(), GH_HOST: p.host };
   const out: PrComment[] = [];
   const view = await run('gh', ['pr', 'view', task.prUrl!, '--json', 'comments,reviews'], { env, timeoutMs: 60_000 });
@@ -60,8 +66,12 @@ async function fetchComments(task: Task): Promise<PrComment[] | null> {
   const j = JSON.parse(view.stdout);
   for (const c of j.comments ?? []) if (!isBot(c.author?.login ?? '')) out.push({ id: `c:${c.id}`, author: c.author?.login ?? '?', body: c.body ?? '', where: 'conversation', at: c.createdAt ?? null, ref: commentRef(c.url) });
   for (const r of j.reviews ?? []) if (r.body?.trim() && !isBot(r.author?.login ?? '')) out.push({ id: `r:${r.id}`, author: r.author?.login ?? '?', body: r.body, where: `review (${r.state})`, at: r.submittedAt ?? null, ref: null });
-  const inline = await run('gh', ['api', `repos/${p.owner}/${p.repo}/pulls/${p.num}/comments`, '--paginate'], { env, timeoutMs: 60_000 });
-  if (inline.code !== 0) return out;
+  const inline = await run('gh', ['api', api, '--paginate'], { env, timeoutMs: 60_000 });
+  const read = ranCheck('gh api', inline, 'http');
+  if (read.kind === 'failed') {
+    log.warn('pr inline comments unreadable', task.prUrl, read.reason);
+    return { list: out, inline: { reason: read.reason, api } };
+  }
   // With more than one page, gh prints one array per page. A page that does not parse: try again next round.
   const pages = parsePages<{ id: number; user?: { login?: string; type?: string }; body?: string; path?: string; line?: number | null; original_line?: number | null; created_at?: string; html_url?: string }>(inline.stdout);
   if (!pages) {
@@ -69,7 +79,7 @@ async function fetchComments(task: Task): Promise<PrComment[] | null> {
     return null;
   }
   for (const c of pages) if (!isBot(c.user?.login ?? '', c.user?.type)) out.push({ id: `i:${c.id}`, author: c.user?.login ?? '?', body: c.body ?? '', where: `${c.path}:${c.line ?? c.original_line ?? ''}`, at: c.created_at ?? null, ref: commentRef(c.html_url) });
-  return out;
+  return { list: out, inline: null };
 }
 
 /**
@@ -143,8 +153,9 @@ function settleInTurn(watch: PrWatch<Task>, state: 'MERGED' | 'CLOSED', headRef:
 async function sendComments(task: Task) {
   // With no Worker to hand them to, they are not marked seen: they go to a Worker that takes the PR later.
   if (!task.workerId || !store.worker(task.workerId)) return false;
-  const comments = await fetchComments(task);
-  if (!comments) return false;
+  const got = await fetchComments(task);
+  if (!got) return false;
+  const comments = got.list;
   const num = parsePr(task.prUrl!)?.num;
   const { fresh, quiet } = sortComments(comments, task, num != null ? String(num) : null);
   if (quiet.length) {
@@ -155,8 +166,7 @@ async function sendComments(task: Task) {
   if (!fresh.length) return false;
   task.seenCommentIds.push(...fresh.map((c) => c.id));
   task.reviewSyncedAt = nowIso();
-  const body = fresh.map((c) => `- @${c.author} (${c.where}): ${c.body.trim()}`).join('\n');
-  workers.sendReview(task, body, 'review', fresh.length);
+  workers.sendReview(task, reviewBody(fresh, got.inline?.reason ?? null, got.inline?.api), 'review', fresh.length);
   return true;
 }
 

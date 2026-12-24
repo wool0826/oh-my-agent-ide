@@ -1,6 +1,7 @@
 import { run } from './util';
 import { ghEnv } from './repos';
 import { isLocalRepo } from '../shared/localRepo';
+import { ranCheck } from '../shared/checkResult';
 import { agentBranches, branchTask, COMMITS_SHOWN, LOG_FORMAT, mergedByPr, parseCommits, parseCounts, repoStatusText, type BranchState, type OpenPr, type RepoStatusView } from '../shared/repoStatus';
 import { recordedBranches } from '../shared/taskBranch';
 import type { Repo, Task } from '../shared/types';
@@ -26,21 +27,34 @@ export async function repoStatus(repo: Repo, tasks: readonly Task[]): Promise<st
   }
   const baseRef = local ? `refs/heads/${def}` : `refs/remotes/origin/${def}`;
   const base = local ? def : `origin/${def}`;
+  // What git could not read is named with its reason (T-0572), never answered as "none".
+  const why = (what: string, r: Awaited<ReturnType<typeof git>>) => { const c = ranCheck(what, r); return c.kind === 'failed' ? c.reason : null; };
+  const counts = async (ref: string) => {
+    const r = await git(['rev-list', '--left-right', '--count', `${baseRef}...${ref}`]);
+    const n = r.code === 0 ? parseCounts(r.stdout) : null;
+    return n ?? { error: why('git rev-list', r) ?? 'git rev-list gave no counts' };
+  };
   const log = await git(['log', `-n${COMMITS_SHOWN}`, `--format=${LOG_FORMAT}`, baseRef]);
-  const commits = log.code === 0 ? parseCommits(log.stdout) : [];
-  const localDefault = local ? null : parseCounts((await git(['rev-list', '--left-right', '--count', `${baseRef}...refs/heads/${def}`])).stdout);
+  const commitsError = why('git log', log);
+  const commits = commitsError ? [] : parseCommits(log.stdout);
+  const ld = local ? null : await counts(`refs/heads/${def}`);
+  const localDefault = ld && !('error' in ld) ? ld : null;
+  const localDefaultError = ld && 'error' in ld ? ld.error : null;
   // agent/* and the names Workers gave their tasks' branches (T-0557); a branch no task recorded is not listed.
   const refs = await git(['for-each-ref', '--format=%(refname)', 'refs/heads/', 'refs/remotes/origin/']);
+  const branchesError = why('git for-each-ref', refs);
   const branches: BranchState[] = [];
+  const unread: { name: string; reason: string }[] = [];
   let mergedBranches = 0;
   let counted = 0;
   let uncounted = 0;
-  for (const b of agentBranches(refs.stdout, recordedBranches(repo.name, tasks, def))) {
+  for (const b of agentBranches(branchesError ? '' : refs.stdout, recordedBranches(repo.name, tasks, def))) {
     if (mergedByPr(b.name, tasks)) { mergedBranches++; continue; }
     if (counted++ >= MAX_COUNTED) { uncounted++; continue; }
     const ref = b.local ? `refs/heads/${b.name}` : `refs/remotes/origin/${b.name}`;
-    const n = parseCounts((await git(['rev-list', '--left-right', '--count', `${baseRef}...${ref}`])).stdout);
-    if (!n || !n.ahead) continue;
+    const n = await counts(ref);
+    if ('error' in n) { unread.push({ name: b.name, reason: n.error }); continue; }
+    if (!n.ahead) continue;
     const taskId = branchTask(b.name, tasks);
     const status = taskId ? tasks.find((x) => x.id === taskId)?.status ?? null : null;
     branches.push({ name: b.name, taskId, taskStatus: status, ahead: n.ahead, behind: n.behind, local: b.local, pushed: b.pushed });
@@ -57,6 +71,6 @@ export async function repoStatus(repo: Repo, tasks: readonly Task[]): Promise<st
       try { prs = JSON.parse(r.stdout) as OpenPr[]; } catch { prError = 'gh gave no JSON'; }
     } else prError = firstLine(r.stderr || r.stdout) || `gh exited with ${r.code}`;
   }
-  const view: RepoStatusView = { repo: repo.name, path: cwd, local, defaultBranch: def, base, fetchError, commits, localDefault, branches, mergedBranches, uncounted, tree, prs, prError };
+  const view: RepoStatusView = { repo: repo.name, path: cwd, local, defaultBranch: def, base, fetchError, commits, commitsError, localDefault, localDefaultError, branches, branchesError, unread, mergedBranches, uncounted, tree, prs, prError };
   return repoStatusText(view);
 }

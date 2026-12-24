@@ -4,7 +4,8 @@
 // changes, where (area, files), its task chip and PR or commit. The tasks in progress sit in a column on the right
 // when the view is wide, above the cards otherwise. What a topic is and when its summary is stale is in
 // shared/today.ts; main/today.ts writes the summaries and each task's change.
-import { COUNTED, areaTag, countRows, dayDate, dayDigest, dayGroups, dayKey, dayRepos, dayStep, digestDays, mainFiles, noteFor, noteParts, rowState, rowsOf, staleTopics, stepDay, topicSig, whatOf, worthNote, type Counts, type DayNotes, type Digest, type Group, type RowState, type Topic } from '../../shared/today';
+import { failed, type CheckFailed } from '../../shared/checkResult';
+import { COUNTED, areaTag, countRows, dayDate, dayDigest, dayGroups, dayKey, dayLook, dayRepos, dayTurned, digestDays, mainFiles, noteFor, noteParts, rowState, rowsOf, staleTopics, stepDay, topicSig, whatOf, worthNote, type Counts, type DayNotes, type Digest, type Group, type RowState, type Topic } from '../../shared/today';
 import { stepView } from '../../shared/steps';
 import { stepText } from '../../shared/workerState';
 import { phaseGlyph, taskPhase } from '../../shared/taskPhase';
@@ -19,6 +20,8 @@ let shownDay: string | null = null;
 const notes = new Map<string, DayNotes>();
 /** The Dispatcher's last edit of a summary that the notes read include. */
 let edited: string | null = null;
+/** Days whose summaries could not be read or written, with why (T-0572): said at the foot until a try works. */
+const unread = new Map<string, CheckFailed>();
 /** Days whose summaries are being read. */
 const reading = new Set<string>();
 /** The day a summary pass runs for. */
@@ -44,6 +47,7 @@ export function renderToday() {
   if ((S.todayEdited ?? null) !== edited) {
     edited = S.todayEdited ?? null;
     notes.clear();
+    unread.clear();
   }
   const now = new Date();
   const day = shownDay ?? dayKey(now);
@@ -62,13 +66,24 @@ export function renderToday() {
   want(day, d);
 }
 
-/** Following today, the view turns to the new day at midnight, with or without a change of state. */
+/**
+ * Following today, the view turns to the new day at midnight, with or without a change of state (0206, T-0512). It
+ * looks at the date again at midnight and at least every DAY_LOOK_MS, and when the window gets the focus, so a
+ * computer that slept through midnight shows the new day once it is awake (shared/today.ts dayLook).
+ */
 let turn = 0;
+let drawnOn = '';
 function midnight(now: Date) {
   clearTimeout(turn);
+  drawnOn = shownDay ? '' : dayKey(now);
   if (shownDay) return;
-  turn = window.setTimeout(renderToday, dayDate(dayStep(dayKey(now), 1)).getTime() - now.getTime() + 1000);
+  const look = () => {
+    if (dayTurned(drawnOn, new Date())) renderToday();
+    else turn = window.setTimeout(look, dayLook(new Date()));
+  };
+  turn = window.setTimeout(look, dayLook(now));
 }
+window.addEventListener('focus', () => { if (drawnOn && dayTurned(drawnOn, new Date())) renderToday(); });
 
 function headHtml(day: string, days: string[]) {
   const prev = iconButton('today-day', 's-chev', t('today.prev'), { place: 'head', cls: 'tdy-prev', attrs: ` data-v="prev"${stepDay(days, day, -1) ? '' : ' disabled'}` });
@@ -156,21 +171,29 @@ function footHtml(d: Digest, kept: DayNotes | undefined) {
   const at = d.topics.map((x) => noteFor(x, kept)?.at ?? '').sort().pop();
   const can = d.topics.some(worthNote);
   // While another day's pass runs, the button waits for it.
+  // The summaries could not be read or written: said here with why on its tooltip, and the button tries again.
+  const bad = busy === d.day || reading.has(d.day) ? undefined : unread.get(d.day);
+  const err = bad ? `<span class="tdy-err" role="alert" data-tip="${esc(bad.reason)}" data-tip-kind="warn">${sym('s-alert')}<span>${esc(t('today.readFailed'))}</span></span>` : '';
   const btn = busy === d.day
     ? `<span class="tdy-busy" role="status" aria-label="${esc(t('today.summarizing'))}" data-tip="${esc(t('today.summarizing'))}">${spinner()}</span>`
+    : bad ? iconButton('today-retry', 's-refresh', t('retry'), { place: 'row', ghost: true, attrs: busy ? ' disabled' : '' })
     : can ? iconButton('today-refresh', 's-refresh', t('today.refresh'), { place: 'row', ghost: true, attrs: busy ? ' disabled' : '' }) : '';
-  return `<div class="tdy-foot"><span class="gap"></span>${at ? `<time class="tdy-at">${esc(when(at))}</time>` : ''}${btn}</div>`;
+  return `<div class="tdy-foot">${err}<span class="gap"></span>${at ? `<time class="tdy-at">${esc(when(at))}</time>` : ''}${btn}</div>`;
 }
 
 /** Reads the day's summaries once, then has the topics that changed written again once the tasks are still. */
 function want(day: string, d: Digest) {
   if (!notes.has(day)) {
-    if (reading.has(day)) return;
+    // A read that failed is not asked again by itself: the foot says so and its button tries again.
+    if (reading.has(day) || unread.has(day)) return;
     reading.add(day);
-    // A failure leaves the results standing in, with no toast: the view works without its summaries.
+    // A failure leaves the results standing in, with no toast, and is never kept as "no summaries" (T-0572).
     // A read that began before the Dispatcher's edit is dropped: the next draw reads again.
     const was = edited;
-    void tryCall<DayNotes>('today:notes', day).then((r) => { if (was === edited) notes.set(day, r.ok ? r.v ?? {} : {}); }).finally(() => { reading.delete(day); renderToday(); });
+    void tryCall<DayNotes>('today:notes', day).then((r) => {
+      if (was !== edited) return;
+      if (r.ok) notes.set(day, r.v ?? {}); else unread.set(day, failed(r.error));
+    }).finally(() => { reading.delete(day); renderToday(); });
     return;
   }
   if (busy) return;
@@ -189,7 +212,18 @@ function summarize(day: string, key: string, force: boolean) {
   busy = day;
   sent.set(day, key);
   renderToday();
-  void tryCall<DayNotes>('today:summarize', day, force).then((r) => { if (r.ok && r.v) notes.set(day, r.v); }).finally(() => { busy = null; renderToday(); });
+  void tryCall<DayNotes>('today:summarize', day, force).then((r) => {
+    if (!r.ok) unread.set(day, failed(r.error));
+    else if (r.v) { notes.set(day, r.v); unread.delete(day); }
+  }).finally(() => { busy = null; renderToday(); });
+}
+
+/** Try again: the day's summaries are read (or written) once more. */
+export function todayRetry() {
+  const day = shownDay ?? dayKey(new Date());
+  unread.delete(day);
+  sent.delete(day);
+  renderToday();
 }
 
 /** ‹ and ›: the day with work before or after the one shown. */

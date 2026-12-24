@@ -27,13 +27,15 @@ export async function exportSource(workerId: string): Promise<ExportSource | nul
   const tasks = store.data.tasks.filter((x) => x.workerId === w.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const [page, diff] = await Promise.all([
     store.readLog(w.id, undefined, LOG_LINES),
-    w.repo ? workers.diff(w.id).catch(() => null) : Promise.resolve(null),
+    // A diff that could not be read is said so in the export, not left out as if nothing changed (T-0572).
+    w.repo ? workers.diff(w.id).catch((e) => ({ files: [], error: (e as Error).message || 'the diff could not be read' })) : Promise.resolve(null),
   ]);
   return {
     worker: { id: w.id, title: w.title, repo: w.repo },
     tasks: tasks.map((x) => ({ id: x.id, title: x.title, branch: x.branch, prUrl: x.prUrl, prState: x.prState, prChecks: x.prChecks ?? null, summary: x.summary, files: x.files, links: x.links })),
     log: page.items,
-    diff: diff?.files ?? [],
+    diff: diff?.error ? [] : diff?.files ?? [],
+    diffError: diff?.error ?? null,
     home: os.homedir(),
   };
 }
