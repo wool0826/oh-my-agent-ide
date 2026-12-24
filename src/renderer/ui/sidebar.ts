@@ -51,7 +51,7 @@ const APP_NAME = 'Oh My Agent IDE';
 export function workerIcon(w: Worker) {
   const x = workerTask(w);
   // A Worker whose last task failed is drawn as failed, not idle (shared/workerState.ts).
-  const glyph = { run: 'run', ask: 'ask', stalled: 'ask', failed: 'err', archived: 'arch', asked: 'wait', queued: 'wait', pr: 'pr', done: 'done', stopped: 'idle', idle: 'idle' } as const;
+  const glyph = { run: 'run', ask: 'ask', stalled: 'ask', failed: 'err', archived: 'arch', asked: 'wait', queued: 'wait', paused: 'pause', pr: 'pr', done: 'done', stopped: 'idle', idle: 'idle' } as const;
   return ic(glyph[workerState(w, x)]);
 }
 
@@ -333,8 +333,8 @@ const OPEN = new Set(['running', 'waiting', 'paused', 'queued']);
 /** The steps the sidebar drew last time, by task, so a step done since then plays once (shared/steps.ts, stepper). */
 const seen = new Map<string, string>();
 
-/** The Stepper's colour: running, waiting (for the user or the Dispatcher), all done, or stopped by an error. */
-export type StepState = 'run' | 'wait' | 'all' | 'err';
+/** The Stepper's colour: running, waiting (for the user or the Dispatcher), all done, stopped by an error, or paused. */
+export type StepState = 'run' | 'wait' | 'all' | 'err' | 'paused';
 
 /** The Stepper's colour for a Worker's task, or null when it has no steps to show: a sidebar row and a board card (T-0381). */
 export function stepState(w: Worker, x: Task | null | undefined): StepState | null {
@@ -342,7 +342,7 @@ export function stepState(w: Worker, x: Task | null | undefined): StepState | nu
   const v = x && (OPEN.has(x.status) || failed) ? stepView(x) : null;
   if (!v) return null;
   const waits = w.status === 'waiting' || awaitsDispatcher(x) || shownStalled(w);
-  return failed ? 'err' : waits ? 'wait' : v.allDone ? 'all' : 'run';
+  return failed ? 'err' : waits ? 'wait' : v.allDone ? 'all' : x!.status === 'paused' ? 'paused' : 'run';
 }
 
 const TICK = '<svg aria-hidden="true"><use href="#s-tick-xs"/></svg>';
@@ -350,7 +350,7 @@ const CROSS = '<svg aria-hidden="true"><use href="#s-x-xs"/></svg>';
 
 /**
  * The Stepper under a Worker's row: the whole plan when it is short, else a window on the current step with the hidden
- * steps counted above and below, rolling up a line when a step is done. Colour is the state: running, waiting (for the user or the Dispatcher), all done, or stopped by an error.
+ * steps counted above and below, rolling up a line when a step is done. Colour is the state (StepState).
  * The row's small line and tooltip carry the same in words, so it is hidden from screen readers. `drawn` is the record
  * of the steps last drawn there: the board keeps its own, so each list plays a step done once.
  */

@@ -56,6 +56,12 @@ export function registerAppIpc() {
     const gone = await Promise.all(ps.map((p) => (path.isAbsolute(p) ? fs.promises.access(p).then(() => false, () => true) : false)));
     return ps.filter((_, i) => gone[i]);
   });
+  // When each of the list's files was made (T-0563), in the order asked; null for one that is gone or whose disk keeps no such time.
+  handle('files:born', (list: unknown) => Promise.all((Array.isArray(list) ? list.slice(0, 500) : []).map(async (p: unknown) => {
+    if (typeof p !== 'string' || !path.isAbsolute(p)) return null;
+    const ms = await fs.promises.stat(p).then((s) => s.birthtimeMs, () => 0);
+    return ms > 0 ? new Date(ms).toISOString() : null;
+  })));
   // A Files tab tile's preview (T-0300), for a tile on screen: only of a file some task reported.
   const reported = (f: string) => store.loaded && store.data.tasks.some((x) => (x.files ?? []).some((y) => y.trim() === f));
   handle('files:preview', (p: unknown) => filePreview(p, reported));

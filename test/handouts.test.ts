@@ -33,7 +33,7 @@ test('handoutState: what needs the user wins over running; a stop is not a failu
   // Waiting for the user reads as waiting even before its decision is found; waiting for the Dispatcher is at work.
   assert.equal(handoutState(x('waiting'), false), 'ask');
   assert.equal(handoutState({ status: 'waiting', waitingOn: 'dispatcher' }, false), 'run');
-  assert.equal(handoutState(x('paused'), false), 'run');
+  assert.equal(handoutState(x('paused'), false), 'paused');
   assert.equal(handoutState(x('waiting'), true), 'ask');
   assert.equal(handoutState(x('running'), true), 'ask');
   assert.equal(handoutState(x('queued'), false), 'queued');
@@ -48,7 +48,7 @@ test('handoutState: what needs the user wins over running; a stop is not a failu
 });
 
 test('handoutCounts: the states present, what needs the user first', () => {
-  assert.deepEqual(handoutCounts(['run', 'ask', 'failed', 'ask', 'done']), [['ask', 2], ['failed', 1], ['run', 1], ['done', 1]]);
+  assert.deepEqual(handoutCounts(['paused', 'run', 'ask', 'failed', 'ask', 'done']), [['ask', 2], ['failed', 1], ['run', 1], ['paused', 1], ['done', 1]]);
   assert.deepEqual(handoutCounts([]), []);
 });
 
@@ -56,5 +56,6 @@ test('handoutSettled: folds only when every task is done or stopped', () => {
   assert.equal(handoutSettled(['done', 'stopped', 'done']), true);
   assert.equal(handoutSettled(['done', 'failed']), false);
   assert.equal(handoutSettled(['done', 'run']), false);
+  assert.equal(handoutSettled(['done', 'paused']), false);
   assert.equal(handoutSettled([]), false);
 });

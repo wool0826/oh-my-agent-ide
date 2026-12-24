@@ -27,7 +27,7 @@ const TABLE: Row[] = [
   ['queued, a decision pending', { status: 'queued' }, true, 'ask', null, 'ask', null],
   ['waiting for the user', { status: 'waiting' }, false, 'ask', 'ask', 'ask', 'ask'],
   ['waiting for the Dispatcher', { status: 'waiting', waitingOn: 'dispatcher' }, false, 'asked', 'running', 'run', 'wait'],
-  ['paused', { status: 'paused' }, false, 'paused', 'paused', 'run', 'idle'],
+  ['paused', { status: 'paused' }, false, 'paused', 'paused', 'paused', 'pause'],
   ['queued', { status: 'queued' }, false, 'queued', 'queued', 'queued', 'wait'],
   ['after a merge', { status: 'blocked' }, false, 'queued', 'queued', 'queued', 'wait'],
   ['PR open', { status: 'pr_open', prUrl: PR, prState: 'OPEN' }, false, 'review', 'done', 'done', 'pr'],

@@ -31,6 +31,7 @@ function taskIcon(status: string | undefined): string {
   if (s === 'failed') return 'e-failed';
   if (s === 'cancelled') return 'e-cancel';
   if (s === 'queued' || s === 'blocked') return 'e-queued';
+  if (s === 'paused') return 'e-pause';
   return MENTION_ICON.task;
 }
 

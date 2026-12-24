@@ -8,13 +8,13 @@ export interface PanelLimits { def: number; min: number; max: number }
 /** Defaults match --sidebar-w and --inspector-w in tokens.css. The left one is its panel, beside its rail (RAIL_W). */
 export const PANELS: Record<Panel, PanelLimits> = {
   side: { def: 236, min: 200, max: 480 },
-  // Below 320 the right sidebar's tabs wrap to two lines. Up to 640: its lists are one column (shared/insPanes.ts),
-  // and wider lines get hard to read; on a small window fitWidths caps it.
-  ins: { def: 344, min: 320, max: 960 },
+  // Below 320 the right sidebar's tabs wrap to two lines. No maximum of its own (T-0563): it and the viewer in it go as
+  // wide as the window lets them beside MAIN_MIN.
+  ins: { def: 344, min: 320, max: Infinity },
 };
 
 /** The main area never gets narrower than this while a panel can still give way. */
-export const MAIN_MIN = 520;
+export const MAIN_MIN = 480;
 /** Below this window width the right sidebar is a drawer over the main area, opened from its toolbar button. */
 export const DRAWER_BELOW = 1100;
 /** Below this window width the left sidebar is folded to its rail (it can still be opened for a while). */
@@ -73,7 +73,7 @@ export function fitWidths(w: Widths, l: Layout): Widths {
   return { side, ins };
 }
 
-/** The widest panel `p` may be now: its maximum, or what leaves MAIN_MIN beside the other panel as shown. */
+/** The widest panel `p` may be now: its maximum if it has one, or what leaves MAIN_MIN beside the other panel as shown. */
 export function maxWidth(p: Panel, w: Widths, l: Layout): number {
   const shown = fitWidths(w, l);
   const other = p === 'side' ? (l.insMin ? 0 : shown.ins) : (l.sideMin ? 0 : shown.side);

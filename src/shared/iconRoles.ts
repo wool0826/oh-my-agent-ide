@@ -33,6 +33,7 @@ export const ICON_ALIAS: Record<string, string> = {
   'g-arch': 's-arch',
   'g-box': 's-box',
   'g-wait': 'e-queued',
+  'g-pause': 'e-pause',
   'e-alert': 's-alert',
   'e-refresh': 's-refresh',
   'e-memory': 's-brain',

@@ -4,6 +4,7 @@ import {
   NOTE_MAX, applyNotes, cleanNote, cleanNotes, cleanTopic, dayDigest, dayKey, dayStep, digestDays, noteFor,
   noteParts, notePrompt, staleTopics, stepDay, topicOf, topicSig,
   areaOf, areaTag, changeSig, changesOf, countRows, dayGroups, dayRepos, mainFiles, recentAreas, rowState, rowsOf, whatOf,
+  toMidnight,
 } from '../src/shared/today';
 import type { Task } from '../src/shared/types';
 
@@ -117,6 +118,15 @@ test('today: day keys are local and step across a month', () => {
   assert.equal(dayKey(NOW), TODAY);
   assert.equal(dayStep('2026-12-01', -1), '2026-11-30');
   assert.equal(dayStep('2026-12-31', 1), '2027-01-01');
+});
+
+test('today: the time to midnight ends at the next local day', () => {
+  assert.equal(toMidnight(new Date(2026, 11, 22, 23, 59, 30)), 30_000);
+  for (const now of [new Date(2026, 11, 22), new Date(2026, 11, 31, 13, 5), new Date(2026, 2, 29, 1)]) {
+    const next = new Date(now.getTime() + toMidnight(now));
+    assert.equal(dayKey(next), dayStep(dayKey(now), 1));
+    assert.equal(next.getHours(), 0);
+  }
 });
 
 test('today: a topic is stale when its tasks changed since its summary; steps of a task in progress change nothing', () => {

@@ -9,9 +9,9 @@ import type { Decision, Task, Worker } from './types';
 /**
  * ask: waits for the user. asked: waits for the Dispatcher's answer. failed: stopped by an error.
  * stopped: the user or the Dispatcher pressed Stop. queued: its task waits for a slot, a limit or a merge.
- * stalled: its task is open but nothing runs it (shared/stall.ts).
+ * stalled: its task is open but nothing runs it (shared/stall.ts). paused: its task is paused until resumed.
  */
-export type WorkerState = 'ask' | 'run' | 'stalled' | 'failed' | 'asked' | 'queued' | 'pr' | 'done' | 'stopped' | 'idle' | 'archived';
+export type WorkerState = 'ask' | 'run' | 'stalled' | 'failed' | 'asked' | 'queued' | 'paused' | 'pr' | 'done' | 'stopped' | 'idle' | 'archived';
 
 type W = Pick<Worker, 'status' | 'statusText' | 'request' | 'stalledAt'>;
 type T = Pick<Task, 'status' | 'stopped' | 'summary' | 'steps'>;
@@ -29,6 +29,8 @@ export function workerState(w: Pick<Worker, 'status' | 'request' | 'stalledAt'>,
   if (w.status === 'archived') return 'archived';
   if (w.status === 'running' || w.status === 'starting') return 'run';
   if (w.status === 'waiting') return 'ask';
+  // Its session idle on a paused task (T-0494, T-0563): held on purpose, so not stalled.
+  if (w.status === 'idle' && last?.status === 'paused') return 'paused';
   if (shownStalled(w)) return 'stalled';
   if (lastFailed(w, last)) return 'failed';
   if (last?.status === 'waiting' && w.request) return 'asked';
@@ -47,10 +49,9 @@ export function workerState(w: Pick<Worker, 'status' | 'request' | 'stalledAt'>,
  */
 export function statusWord(w: Pick<Worker, 'status' | 'request' | 'stalledAt'>, cur: Pick<Task, 'status' | 'stopped'> | null | undefined): Worker['status'] | 'stalled' | 'paused' {
   if (w.status !== 'idle') return w.status;
-  // Its task is paused (T-0494): not free for another task until it is resumed.
-  if (cur?.status === 'paused') return 'paused';
   const s = workerState(w, cur);
-  return s === 'run' ? 'running' : s === 'stalled' ? 'stalled' : 'idle';
+  // Paused (T-0494): not free for another task until it is resumed.
+  return s === 'run' ? 'running' : s === 'stalled' || s === 'paused' ? s : 'idle';
 }
 
 /**
