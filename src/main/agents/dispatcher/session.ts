@@ -1,0 +1,232 @@
+// The Dispatcher's session: which agent runs it, when a new one starts (a new day, the other agent's model, a new
+// system prompt) and what it reports back (split from dispatcher.ts, T-0588).
+
+import { AgentSession, type SessionEvents } from '../session';
+import { ARTIFACT_TOOLS, connectorAllowedTools } from '../connectors';
+import { CodexSession } from '../codexSession';
+import { codexToolsFrom, type SdkToolDef } from '../codexTools';
+import { codexClient } from '../../codex/client';
+import { applyPreset } from '../../../shared/preset';
+import { accounts } from '../../accounts';
+import { store } from '../../store';
+import { bots } from '../../bots';
+import { botNotifies } from '../../../shared/bots';
+import { paths } from '../../paths';
+import { loadSettings } from '../../settings';
+import { tellRemote } from '../../remote/bridge';
+import { limitResetText, t } from '../../i18n';
+import { nowIso, oneLine, today } from '../../util';
+import { artifactCommentLine } from '../../../shared/artifactComment';
+import { hasSpend } from '../../../shared/spend';
+import { overlapNote } from '../../../shared/overlap';
+import { FakeSession } from '../fakeSession';
+import { fakeMode } from '../../fake';
+import { kTokens } from '../../../shared/context';
+import { DISPATCHER_COMPACT } from '../../../shared/compactInstructions';
+import { recapChat } from '../../../shared/recap';
+import { type RunDone } from '../../../shared/autoRuns';
+import { isNoopReply } from '../../../shared/noopReply';
+import { userPicks } from '../../../shared/skills';
+import { boardServer, boardTools } from '../board/list';
+import { sleepWhenDone } from '../board/app';
+import { CardError } from './cards';
+import { systemPrompt } from './prompt';
+import { assignedEvent, createTask } from './tasks';
+import type { Dispatcher } from '../dispatcher';
+
+/** Automations whose turn ended: each one's result card to the phone. */
+function tellRuns(done: RunDone[]) {
+  // A bot keeps its triggers' runs (T-0339).
+  for (const d of done) if (d.bot) bots.recordRun(d.bot, d);
+  // A bot's run goes to the phone only when the bot is set to (T-0317); a question asked at the computer stays there (T-0347).
+  for (const d of done) if (!d.ask && botNotifies(d.bot, bots.list())) tellRemote({ type: 'auto', ...d });
+}
+
+/** What the Dispatcher's session reports, whichever agent runs it. */
+export function sessionEvents(disp: Dispatcher): SessionEvents {
+  const d = store.data.dispatcher;
+  return {
+    onInit: (sid) => { d.sessionId = sid; store.changed(); },
+    onAccount: (id) => { d.accountId = id; store.changed(); },
+    // A turn with nothing to say answers NOOP, which is not shown (also when the user spoke mid-turn).
+    onText: (text) => {
+      // An automation's run still records it as its result, as before.
+      if (isNoopReply(text)) { if (!disp.auto) disp.runs.text(text); return; }
+      const item = store.chat('dispatcher', text, undefined, disp.replyTo);
+      disp.linkTurn(item.id, null);
+      disp.runs.text(text);
+      // An automation's turn goes to the phone as its result card, not as an answer.
+      if (disp.remoteTurn && !disp.runs.active) tellRemote({ type: 'reply', id: item.id, text });
+    },
+    onTurnEnd: (r) => {
+      disp.turnCards = [];
+      disp.turnMsgs = [];
+      disp.turnWords = r.queued ? disp.queuedWords ?? '' : '';
+      disp.queuedWords = undefined;
+      // With more input queued, another turn follows: it answers what was queued.
+      if (r.queued) {
+        tellRuns(disp.runs.end(true, true));
+        if (disp.queuedReply !== undefined) { disp.replyTo = disp.queuedReply; disp.queuedReply = undefined; }
+        if (disp.queuedRemote !== undefined) { disp.remoteTurn = disp.queuedRemote; disp.queuedRemote = undefined; }
+        return;
+      }
+      disp.replyTo = null;
+      disp.queuedReply = undefined;
+      disp.remoteTurn = false;
+      disp.queuedRemote = undefined;
+      tellRuns(disp.runs.end(true, false));
+      if (!r.internal) {
+        if (disp.auto && disp.autoActed) disp.autoTurns += 1;
+        disp.auto = false;
+        disp.autoActed = false;
+      }
+      // News that came during the turn gets its own.
+      if (disp.wakeDue) disp.wake();
+    },
+    onTool: (_n, summary) => { disp.statusText = summary; store.changed(); },
+    onArtifactComment: (e) => store.event(artifactCommentLine(t, e), e.phase === 'end' ? { k: 'replied', alt: !e.replied } : { k: 'comment', title: e.comment.excerpt || undefined }),
+    onContext: (n) => { d.contextTokens = n; store.changed(); },
+    onSpend: (turn, session) => {
+      d.sessionSpend = session;
+      if (hasSpend(turn)) store.dispatcherSpent(turn);
+      else store.changed();
+    },
+    // By hand, after a turn at 80% of the window, or by Claude Code mid-turn: all shown in the chat.
+    onCompact: (e) => {
+      if (e.phase === 'start') disp.statusText = t('st.compacting');
+      else {
+        disp.statusText = '';
+        if (e.phase === 'done') store.event(t('ev.compacted', { a: kTokens(e.from), b: kTokens(e.to) }), { k: 'compacted', note: `${kTokens(e.from)} → ${kTokens(e.to)}` });
+        else store.event(t('ev.compactFailed', { msg: oneLine(e.error, 200) }), { k: 'compactFailed', title: oneLine(e.error, 200) }, { kind: 'error' });
+      }
+      store.changed();
+    },
+    onStatus: (st, text) => {
+      // The turn the user stopped ends here, in an error or not: shown as stopped, as a Worker's is.
+      const stopped = st !== 'busy' && disp.stopping;
+      if (stopped) {
+        disp.stopping = false;
+        store.event(t('ev.dispatcherStopped'), { k: 'dStopped' });
+        tellRuns(disp.runs.end(false, false));
+        disp.queuedReply = undefined;
+        disp.queuedRemote = undefined;
+        disp.auto = false;
+        disp.autoActed = false;
+      } else if (st === 'error') {
+        store.event(t('err.dispatcher', { msg: text }), { k: 'dError', title: oneLine(text, 200) }, { kind: 'error' });
+        // Cut off by a usage limit, the turn goes on after the reset and answers its automations then.
+        if (disp.cutOff) disp.runs.park();
+        else tellRuns(disp.runs.end(false, false));
+        disp.queuedReply = undefined;
+        disp.queuedRemote = undefined;
+        // A session that died mid-turn ends no turn, so an automatic one is over here.
+        disp.auto = false;
+        disp.autoActed = false;
+      }
+      if (st !== 'busy') disp.statusText = '';
+      // The preset goes with the turns of the message it came with, not with a later turn (a report, a wake).
+      if (st !== 'busy') disp.preset = null;
+      // What waited for this turn to end (input behind a bot's turn, the next bot run) goes once it has settled.
+      if (st !== 'busy') setImmediate(() => disp.nextTurn());
+      // Queued turns follow each other without an idle between them: the clock runs from the first.
+      disp.busyAt = st === 'busy' ? disp.busyAt ?? nowIso() : null;
+      store.changed();
+    },
+    onLimited: () => {
+      disp.cutOff = true;
+      store.event(t('ev.limitPaused', { time: limitResetText(accounts.nextFreeAt(disp.provider)) }), { k: 'limitPaused', note: limitResetText(accounts.nextFreeAt(disp.provider)) });
+    },
+  };
+}
+
+export function open(disp: Dispatcher): AgentSession | CodexSession | FakeSession | null {
+  const d = store.data.dispatcher;
+  const provider = disp.provider;
+  // A conversation cannot move between Claude Code and Codex: after the model changed sides, a new one starts.
+  const switched = (d.provider ?? 'claude') !== provider;
+  const freshDay = d.date !== today() || switched;
+  // A turn under way is never cut: the new session starts with the first message after it (a new day, a new
+  // system prompt or the other agent's model).
+  const keep = !freshDay && !disp.stale;
+  // Between turns on an account switched off in Settings it moves to another; with none on, the message waits.
+  if (disp.session && !disp.session.closed && (keep || disp.session.busy)) return disp.session.ready(false) ? disp.session : null;
+  if (disp.session) disp.session.close();
+  disp.stale = false;
+  // The new session's digest already holds them.
+  disp.memNotes = [];
+  // Fake agent mode: the Dispatcher follows the script in the user's message; "@fake task" makes a task as create_task does.
+  if (fakeMode()) {
+    // Accounts a test gave it hold it at their limit as they hold a real session (T-0339).
+    if (accounts.list().length && accounts.wait(provider)) return null;
+    const fake = new FakeSession({
+      label: 'Dispatcher', model: loadSettings().dispatcherModel, cwd: paths().home, accountId: null, resume: d.sessionId,
+      createTask: async (a) => {
+        const args = applyPreset(a, disp.preset);
+        const owner = disp.taskBot(undefined);
+        if ('error' in owner) throw new Error(owner.error);
+        const { task, worker: w, reused } = await createTask({ ...args, by_kind: true, picked_skills: userPicks(args.picked_skills, a.skills, disp.userSkills), bot_id: owner.bot }, (x) => disp.sayScope(x.scope ?? null));
+        disp.acted();
+        store.handout(assignedEvent(task, w, !!reused), task.id);
+        return `${task.id} ${w ? `assigned to ${w.id}` : 'queued with no Worker yet'}.${overlapNote(task, task.overlaps ?? [], store.data.tasks)}`;
+      },
+      decide: (a) => { try { disp.postDecision(a); } catch (e) { if (!(e instanceof CardError)) throw e; } },
+      sleep: (on) => sleepWhenDone(on, disp.remoteTurn),
+    }, disp.sessionEvents());
+    disp.session = fake;
+    store.changed();
+    return fake;
+  }
+  const own = accounts.get(d.accountId);
+  const model = accounts.modelFor(loadSettings().dispatcherModel);
+  const acc = own && own.provider === provider && accounts.isFree(own.id, model) ? own : accounts.pick(undefined, provider, model);
+  if (!acc) return null;
+  d.provider = provider;
+  if (freshDay) {
+    // Said in the chat, and the new session hears how the earlier conversation ended.
+    if (d.sessionId) {
+      const recap = recapChat(store.data.chat);
+      disp.carry = recap ? `[Earlier conversation] ${switched ? 'The Dispatcher model changed' : 'A new day started'}, so this is a new session. The end of the earlier conversation, for context (tasks and Workers are as the board tools show them now):\n${recap}` : null;
+      store.event(t(switched ? 'ev.dispatcherNewModel' : 'ev.dispatcherNewDay'), { k: 'newChat' });
+    }
+    d.sessionId = null;
+    d.sessionSpend = null;
+    d.date = today();
+    d.contextTokens = 0;
+  }
+  const events = disp.sessionEvents();
+  const s = provider === 'chatgpt' ? new CodexSession({
+    label: 'Dispatcher',
+    model: loadSettings().dispatcherModel,
+    cwd: paths().home,
+    instructions: systemPrompt(true),
+    accountId: acc.id,
+    resume: d.sessionId,
+    spent: d.sessionSpend,
+    effort: loadSettings().dispatcherEffort,
+    tools: codexToolsFrom(boardTools(disp) as unknown as SdkToolDef[]),
+    // The Dispatcher reads and hands out work; it changes nothing itself, and has nobody to ask.
+    sandbox: 'read-only',
+    approvalPolicy: 'never',
+  }, events, codexClient()) : new AgentSession({
+    label: 'Dispatcher',
+    model: loadSettings().dispatcherModel,
+    cwd: paths().home,
+    systemAppend: systemPrompt(),
+    accountId: acc.id,
+    resume: d.sessionId,
+    spent: d.sessionSpend,
+    mcpServers: { board: boardServer(disp) },
+    // Artifact appears only once the account has it; claude.ai connectors are MCP servers, not in this list.
+    tools: ['Read', 'Glob', 'Grep', 'WebSearch', 'WebFetch', ...(loadSettings().claudeConnectors ? ARTIFACT_TOOLS : [])],
+    connectors: loadSettings().claudeConnectors,
+    allowedTools: connectorAllowedTools(loadSettings().claudeConnectors, loadSettings().artifactAutoReply),
+    additionalDirectories: [paths().repos],
+    effort: loadSettings().dispatcherEffort,
+    compactInstructions: DISPATCHER_COMPACT,
+    // The Dispatcher only has read-only tools, including for attached files.
+    canUseTool: async (_name, input) => ({ behavior: 'allow', updatedInput: input }),
+  }, events);
+  disp.session = s;
+  store.changed();
+  return s;
+}

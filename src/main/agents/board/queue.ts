@@ -21,7 +21,7 @@ import { listSkills, skillKnown } from '../../skills';
 import { policies, waiveCi, unwaiveCi } from '../../ciGate';
 import { runMergeQueue } from '../../prmonitor';
 import { dispatcherPolicyNote } from '../../../shared/mergePolicy';
-import { ok, fail } from '../dispatcher';
+import { ok, fail } from './reply';
 import type { Dispatcher } from '../dispatcher';
 import { handOut, taskFields } from './handOut';
 

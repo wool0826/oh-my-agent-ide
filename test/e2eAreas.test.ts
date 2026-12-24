@@ -23,6 +23,17 @@ test('e2e areas: app code runs the files of its area and the smoke files', () =>
   assert.ok(files(['src/shared/i18n/repos.ts']).includes('prs') && files(['src/shared/i18n/repos.ts']).includes('mergeQueue'));
 });
 
+test('e2e areas: a role file of the Dispatcher runs what dispatcher.ts runs, and its own area', () => {
+  const dir = path.join(process.cwd(), 'src', 'main', 'agents', 'dispatcher');
+  const roles = fs.readdirSync(dir).filter((f) => f.endsWith('.ts'));
+  assert.ok(roles.length >= 7, 'the role files are read');
+  const whole = files(['src/main/agents/dispatcher.ts']);
+  for (const f of roles) for (const name of whole) assert.ok(files([`src/main/agents/dispatcher/${f}`]).includes(name), `${f}: ${name}`);
+  assert.ok(files(['src/main/agents/dispatcher/cards.ts']).includes('decisions'));
+  assert.ok(files(['src/main/agents/dispatcher/tasks.ts']).includes('workers'));
+  assert.ok(files(['src/main/agents/board/list.ts']).includes('board'));
+});
+
 test('e2e areas: app code no area names still runs the smoke files', () => {
   assert.deepEqual(files(['src/shared/types.ts']), ['crash', 'realuse', 'storage']);
   assert.deepEqual(files(['src/shared/linkify.ts', 'docs/x.md']), ['crash', 'realuse', 'storage']);

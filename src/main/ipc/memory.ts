@@ -1,7 +1,8 @@
 import { handle } from './handle';
 import { store } from '../store';
 import { listMemory, readMemory, writeMemory, searchMemoryPage, syncMemory } from '../memory';
-import { dispatcher, createTask, assignedEvent } from '../agents/dispatcher';
+import { dispatcher } from '../agents/dispatcher';
+import { createTask, assignedEvent } from '../agents/dispatcher/tasks';
 import { t } from '../i18n';
 import { nowIso, uid } from '../util';
 import { cleanMemo } from '../../shared/memos';

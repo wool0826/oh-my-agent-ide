@@ -10,7 +10,8 @@ import { t } from '../../i18n';
 import { type Task } from '../../../shared/types';
 import { BOARD_FILTERS, type Reached, broadcastTargets, broadcastText, deliveryOf, messageBlock } from '../../../shared/taskBoard';
 import { accountListText } from '../../../shared/accountPin';
-import { ok, fail, clock, workerLine, readWorker, accountsOffLines, unassignedLines, heldNote } from '../dispatcher';
+import { ok, fail } from './reply';
+import { clock, workerLine, readWorker, accountsOffLines, unassignedLines, heldNote } from '../dispatcher/lines';
 import type { Dispatcher } from '../dispatcher';
 
 export function workersTools(d: Dispatcher) {

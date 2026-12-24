@@ -10,7 +10,8 @@ import { BRIEF_MAX } from '../../../shared/brief';
 import { recommendedOf } from '../../../shared/recommend';
 import { KEY_MAX, PARTS_MAX } from '../../../shared/decisionParts';
 import { mockupNote } from '../../../shared/mockupPick';
-import { ok, fail, deadlineFields, CardError, deadlineSaid } from '../dispatcher';
+import { ok, fail } from './reply';
+import { deadlineFields, CardError, deadlineSaid } from '../dispatcher/cards';
 import type { Dispatcher } from '../dispatcher';
 
 export function decisionsTools(d: Dispatcher) {

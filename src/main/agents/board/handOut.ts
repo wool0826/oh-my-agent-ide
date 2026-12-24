@@ -15,7 +15,8 @@ import { scheduledText } from '../workers/schedule';
 import { overlapNote } from '../../../shared/overlap';
 import { userPicks } from '../../../shared/skills';
 import { buildFrom, mockupTaskOf } from '../../../shared/mockupPick';
-import { pinWaitNote, assignedEvent, createTask, usageHoldNote } from '../dispatcher';
+import { pinWaitNote, usageHoldNote } from '../dispatcher/lines';
+import { assignedEvent, createTask } from '../dispatcher/tasks';
 import type { Dispatcher } from '../dispatcher';
 
 /** create_task's fields; schedule_task takes them for a new task, create_chain most of them per task (T-0484). */

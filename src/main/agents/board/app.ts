@@ -14,8 +14,19 @@ import { appBuildStatus } from '../../buildStatus';
 import { selfUpdate } from '../../update';
 import { updateHow } from '../../../shared/updateApp';
 import { captureAppScreen } from '../../appScreen';
-import { ok, fail, clock, sleepWhenDone } from '../dispatcher';
+import { autoSleep } from '../../sleep';
+import { ok, fail } from './reply';
+import { clock } from '../dispatcher/lines';
 import type { Dispatcher } from '../dispatcher';
+
+/** The sleep_when_done tool: arms or disarms "sleep when done" and says how it stands. `remote`: the turn came from the phone. */
+export function sleepWhenDone(on: boolean, remote: boolean): string {
+  const by = remote ? 'Dispatcher (from Telegram)' : 'Dispatcher';
+  const v = on ? autoSleep.arm(by) : autoSleep.disarm(by);
+  if (!v.armed) return 'Off: the computer will not be put to sleep.';
+  const why = autoSleep.reason();
+  return `On.${why ? ` Waiting for: ${why}.` : ' Nothing else is running, so the countdown starts once this turn ends.'}`;
+}
 
 export function appTools(d: Dispatcher) {
   return [
