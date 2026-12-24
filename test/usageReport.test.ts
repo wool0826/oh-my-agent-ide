@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { tasksIn, usageRange, usageReport, type UsageEnv } from '../src/shared/usageReport';
+import { TAB_ROWS, isTabGroup, isTabPeriod, kindOf, tasksIn, usageData, usageRange, usageReport, usageTab, usageText, type UsageEnv } from '../src/shared/usageReport';
 import type { Spend } from '../src/shared/spend';
 import type { Task } from '../src/shared/types';
 
@@ -80,4 +80,65 @@ test('usageReport: on a Sunday the week starts the Monday before, also in the mo
   const sunday = new Date(2026, 10, 1, 12);
   const from = new Date(usageRange({ period: 'week' }, sunday).from);
   assert.deepEqual([from.getMonth(), from.getDate(), from.getHours()], [9, 26, 0]);
+});
+
+test('usageReport: the last 7 and 30 days start at midnight, today included', () => {
+  const from = (period: '7d' | '30d') => { const d = new Date(usageRange({ period }, now).from); return [d.getMonth(), d.getDate(), d.getHours()]; };
+  assert.deepEqual(from('7d'), [11, 13, 0]);
+  assert.deepEqual(from('30d'), [10, 20, 0]);
+  assert.match(usageRange({ period: '7d' }, now).label, /^the last 7 days \(2026-12-13 to 2026-12-19\)$/);
+  assert.equal(usageRange({ period: '30d' }, now).to, now.getTime());
+  // Last week's task is in both, with its whole cost.
+  assert.equal(usageData(tasks, { period: '7d' }, env()).total?.costUsd, 16);
+  assert.equal(usageData(tasks, { period: '30d' }, env()).total?.costUsd, 66);
+});
+
+test('usageReport: the tab and the text of the tool are made from one reading and agree', () => {
+  const d = usageData(tasks, { period: '30d' }, env({ spendDay: { day: '2026-12-19', costUsd: 25 } }));
+  const v = usageTab(d, '30d');
+  const text = usageText(d, 'repo', 2);
+  assert.equal(text, usageReport(tasks, { period: '30d', group: 'repo', top: 2 }, env({ spendDay: { day: '2026-12-19', costUsd: 25 } })));
+  assert.match(text, /\$66\.00 over 4 tasks/);
+  assert.deepEqual([v.tasks, v.spend.costUsd, v.spend.input, v.over, v.taskBudgetUsd], [4, 66, 4000, 2, 10]);
+  assert.deepEqual(v.today, { costUsd: 25, budgetUsd: 20 });
+  // The repository table has the text's groups, with the same sums.
+  assert.deepEqual(v.groups.repo.rows.map((r) => [r.name, r.cost, r.n]), [['app', 63, 3], ['site', 3, 1]]);
+  assert.match(text, /- app: \$63\.00, 3 tasks \(95%\)/);
+  assert.equal(Math.round(v.groups.repo.rows[0].share * 100), 95);
+});
+
+test('usageReport: the tab lists the tasks by cost, and sums them by Worker, kind and account', () => {
+  const v = usageTab(usageData(tasks, {}, env()), 'today');
+  assert.deepEqual(v.groups.task.rows.map((r) => [r.name, r.cost, r.task?.id, r.task?.over]), [['Viewer', 12, 'T-1', true], ['Today cards', 3, 'T-2', false], ['Running now', 1, 'T-3', false]]);
+  assert.deepEqual(v.groups.task.rows[0].task, { id: 'T-1', repo: 'app', worker: 'W-1', over: true });
+  assert.deepEqual(v.groups.worker.rows.map((r) => [r.name, r.cost, r.n]), [['W-1', 13, 2], ['W-2', 3, 1]]);
+  assert.deepEqual(v.groups.kind.rows.map((r) => [r.name, r.n]), [['code', 3]]);
+  assert.deepEqual(v.accounts, { a1: 13, a2: 3 });
+  assert.equal(v.groups.task.rows.reduce((s, r) => s + r.share, 0), 1);
+});
+
+test('usageReport: the kind of a task is read from what it keeps, of an old task from its kind and title', () => {
+  assert.equal(kindOf(task({})), 'code');
+  assert.equal(kindOf(task({ kind: 'other', title: 'Look into the slow start' })), 'research');
+  assert.equal(kindOf(task({ mockupOf: 'T-9' })), kindOf(task({ mockupOf: 'T-9', role: undefined, planFirst: undefined, model: undefined })));
+  const kinds = usageTab(usageData([task({ id: 'T-1', spend: usd(2) }), task({ id: 'T-2', kind: 'other', title: 'Look into the slow start', spend: usd(5) })], {}, env()), 'today').groups.kind.rows;
+  assert.deepEqual(kinds.map((r) => [r.name, r.cost]), [['research', 5], ['code', 2]]);
+});
+
+test('usageReport: an empty period is zeros and no rows, and a long one lists its costliest tasks and sums the rest', () => {
+  const none = usageTab(usageData([], {}, env()), 'today');
+  assert.deepEqual([none.tasks, none.spend.costUsd, none.over, none.groups.task.rows.length, none.groups.task.more], [0, 0, 0, 0, null]);
+  assert.deepEqual(none.accounts, {});
+  const many = Array.from({ length: 2000 }, (_, i) => task({ id: `T-${i}`, title: `Task ${i}`, spend: usd(i + 1), repo: `r${i % 70}` }));
+  const v = usageTab(usageData(many, {}, env({ taskBudgetUsd: 0 })), 'today');
+  assert.equal(v.groups.task.rows.length, TAB_ROWS);
+  assert.equal(v.groups.task.rows[0].name, 'Task 1999');
+  assert.deepEqual(v.groups.task.more, { n: 1950, cost: (1950 * 1951) / 2 });
+  assert.deepEqual([v.groups.repo.rows.length, v.groups.repo.more?.n], [TAB_ROWS, 20]);
+  assert.equal(v.tasks, 2000);
+});
+
+test('usageReport: the tab takes its own periods and groups only', () => {
+  assert.deepEqual(['today', '7d', '30d', 'week', '', undefined].map(isTabPeriod), [true, true, true, false, false, false]);
+  assert.deepEqual(['task', 'worker', 'repo', 'kind', 'model'].map(isTabGroup), [true, true, true, true, false]);
 });

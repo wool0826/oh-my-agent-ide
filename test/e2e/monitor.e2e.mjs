@@ -215,6 +215,82 @@ flow('the Monitor view shows the figures, the chart and the groups, opens a grou
 });
 
 // T-0405: a Worker's ring spins only while it works; its group stays listed after its task, with a still glyph (idle or done, as its state goes).
+// The usage tab (T-0578). Fake agents cost nothing: `e2e:spend` charges a turn as a session reports it.
+const CELLS = (sel) => `return [...document.querySelectorAll('#mon-main ${sel}')].map((e) => e.textContent.trim());`;
+flow('the usage tab shows what a period\'s tasks cost by task, Worker, repository and kind, each account against its limits, and a failed read as failed', { repos: ['web-app'], settings: { maxWorkers: 2, taskBudgetUsd: 3, dayBudgetUsd: 10, accounts: [acct('a', 'Team A'), acct('b', 'Team B')] } }, async (app) => {
+  await app.say(TWO);
+  await app.until("window.ide.call('state').then((s) => s.tasks.filter((x) => x.status === 'running').length === 2)", 'two tasks running');
+  await app.key('Digit7', '7', 55, MOD);
+  await app.until("!document.getElementById('mon-main').hidden && !!document.querySelector('#mon-main .mon-tabs')", 'the Monitor with its tabs');
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#mon-main .mon-tabs button')].map((b) => b.textContent + ':' + b.getAttribute('aria-checked'));"), ['Resources:true', 'Usage:false']);
+
+  // No spend yet: zeros and an empty table, with the period switch where the range was.
+  await app.click('#mon-main [data-action="mon-tab"][data-v="usage"]');
+  await app.until("!!document.querySelector('#mon-main .mon[data-u=\"today\"]')", 'the usage tab, today');
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#mon-main .vhead-r button')].map((b) => b.dataset.action + ':' + b.textContent + ':' + b.getAttribute('aria-checked'));"), ['usage-period:Today:true', 'usage-period:7 days:false', 'usage-period:30 days:false']);
+  assert.deepEqual(await app.evaluate(CELLS('.mstat .rch-h > span')), ['Whole-task cost', 'Tokens', "Today's budget", 'Over budget']);
+  assert.deepEqual(await app.evaluate(CELLS('.mstat .rch-h > b')), ['$0', '0', '$0', '0']);
+  assert.equal(await app.evaluate("return document.querySelector('#mon-main [data-u=\"groups\"] .mon-wait').textContent;"), 'No tasks in this period');
+  assert.equal(await app.evaluate("return document.querySelectorAll('#mon-main [data-u=\"groups\"] table').length;"), 0);
+  // Each account with no figure yet says so, never 0%.
+  assert.deepEqual(await app.evaluate(CELLS('[data-u="accounts"] tbody tr')), ['Team AClaude Team · tokenNo figureNo figure$0', 'Team BClaude Team · tokenNo figureNo figure$0']);
+
+  // Two tasks' cost: the tab reads again by itself, the costlier task first, the one over its budget marked.
+  const ids = await app.evaluate("return (await window.ide.call('state')).tasks.map((x) => x.id);");
+  await app.evaluate(`await window.ide.call('e2e:spend', ${JSON.stringify(ids[0])}, 4); await window.ide.call('e2e:spend', ${JSON.stringify(ids[1])}, 1.5); return 1;`);
+  await app.until("document.querySelectorAll('#mon-main [data-u=\"groups\"] tbody tr').length === 2", 'the two tasks listed', 20_000);
+  assert.deepEqual(await app.evaluate(CELLS('.mstat .rch-h > b')), ['$5.50', '11M', '$5.50', '1']);
+  assert.deepEqual(await app.evaluate(CELLS('.mstat .rch-h > small')), ['2 tasks', 'in 116K · out 66K', '/ $10.00', 'per task $3.00']);
+  assert.deepEqual(await app.evaluate(CELLS('[data-u="groups"] tbody tr')), [`Fix the settings search${ids[0]} · web-app · W-01$4.00Over budget`, `Bump the date library${ids[1]} · web-app · W-02$1.50`]);
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#mon-main [data-u=\"groups\"] .ushare .meter')].map((m) => m.getAttribute('aria-valuenow'));"), ['73', '27']);
+  assert.equal(await app.evaluate("return document.querySelector('#mon-main [data-u=\"groups\"] .pill').dataset.tone;"), 'warning');
+
+  // The other groupings sum the same tasks.
+  const group = async (v) => {
+    await app.click(`#mon-main [data-action="usage-group"][data-v="${v}"]`);
+    await app.until(`document.querySelector('#mon-main [data-action="usage-group"][data-v="${v}"]').getAttribute('aria-checked') === 'true'`, `grouped by ${v}`);
+    return app.evaluate(CELLS('[data-u="groups"] tbody tr'));
+  };
+  assert.deepEqual(await group('worker'), ['W-011 task$4.001', 'W-021 task$1.501']);
+  assert.deepEqual(await group('repo'), ['web-app2 tasks$5.502']);
+  const kinds = await group('kind');
+  assert.ok(kinds.length >= 1 && kinds.every((k) => /^(Simple|Mechanical|Code|Research|Mock-up|Design)\d+ tasks?\$/.test(k)), `kinds by name: ${kinds.join(' | ')}`);
+  assert.deepEqual(await app.evaluate(CELLS('[data-u="groups"] thead th')), ['Kind', 'Cost', 'Share', 'Tasks']);
+  await group('task');
+
+  // A longer period holds the same tasks; the choice is kept in the header.
+  await app.click('#mon-main [data-action="usage-period"][data-v="7d"]');
+  await app.until("!!document.querySelector('#mon-main .mon[data-u=\"7d\"]')", 'the last 7 days');
+  assert.equal(await app.evaluate("return document.querySelector('#mon-main .mstat .rch-h > b').textContent;"), '$5.50');
+
+  // An account's window with a figure shows it and its reset; the cost is the tasks' on that account.
+  await app.evaluate(`await window.ide.call('e2e:usage', 'a', 42, ${JSON.stringify(new Date(Date.now() + 2 * 3600_000).toISOString())}); return 1;`);
+  await app.until("/42%/.test(document.querySelector('#mon-main [data-u=\"accounts\"] tr[data-id=\"a\"]')?.textContent ?? '')", "Team A's 5-hour figure");
+  assert.match(await app.evaluate("return document.querySelector('#mon-main [data-u=\"accounts\"] tr[data-id=\"a\"]').textContent;"), /^Team AClaude Team · token42%Resets in .+No figure\$\d/);
+  assert.deepEqual(await app.evaluate(CELLS('[data-u="accounts"] thead th')), ['Account', '5h', '7d', 'Cost']);
+  assert.equal(await app.evaluate("return [...document.querySelectorAll('#mon-main [data-u=\"accounts\"] td.num')].reduce((s, c) => s + Number(c.textContent.slice(1)), 0);"), 5.5);
+
+  // Narrow: nothing goes past the window, the view or a table.
+  await app.size(900, 800);
+  await app.until("document.getElementById('win').clientWidth === 900", 'the narrow window');
+  assert.deepEqual(await app.evaluate("const m = document.querySelector('#mon-main .mon'); return [document.documentElement.scrollWidth > innerWidth, m.scrollWidth > m.clientWidth, ...[...document.querySelectorAll('#mon-main .mtbl')].map((t) => t.scrollWidth > t.clientWidth), document.querySelector('#mon-main .vhead').scrollWidth > document.querySelector('#mon-main .vhead').clientWidth];"), [false, false, false, false, false], 'nothing overflows at 900px');
+  await app.size(1280, 800);
+
+  // A read that fails is shown as failed, not as an empty period; the button reads again.
+  await app.evaluate("await window.ide.call('e2e:failNext', 'usage:report', 1); return 1;");
+  await app.click('#mon-main [data-action="usage-period"][data-v="30d"]');
+  await app.until("!!document.querySelector('#mon-main [data-u=\"failed\"]')", 'the failed read');
+  assert.equal(await app.evaluate("return document.querySelector('#mon-main .ufail .err-line > span').textContent;"), 'Usage could not be read');
+  assert.equal(await app.evaluate("return document.querySelectorAll('#mon-main .mon-stats, #mon-main .mon-wait').length;"), 0, 'no figures and no empty state');
+  assert.equal(await app.evaluate("const b = document.querySelector('#mon-main [data-action=\"usage-retry\"]'); return b.getAttribute('aria-label') + '|' + b.dataset.tip;"), 'Try again|Try again');
+  await app.click('#mon-main [data-action="usage-retry"]');
+  await app.until("!!document.querySelector('#mon-main .mon[data-u=\"30d\"]') && document.querySelectorAll('#mon-main [data-u=\"groups\"] tbody tr').length === 2", 'the last 30 days after a retry');
+
+  // The resources tab is as it was.
+  await app.click('#mon-main [data-action="mon-tab"][data-v="res"]');
+  await app.until("!!document.querySelector('#mon-main .mchart') && !!document.querySelector('#mon-main [data-action=\"res-range\"]')", 'the resources tab again');
+});
+
 const SPIN = (where, id) => `return [...document.querySelectorAll('${where} [data-id="${id}"] .ic')].map((i) => [i.classList.contains('k-run'), i.querySelector('svg').getAnimations().length > 0]);`;
 flow('a Worker\'s ring in the popover and the Monitor spins only while it works', { repos: ['web-app'], settings: { maxWorkers: 2 } }, async (app) => {
   // Motion on, whatever the computer's setting (a CI runner asks for reduced motion): the spin is what is checked.
