@@ -26,6 +26,11 @@ npm run e2e         # builds, then drives the real window with fake agents (no a
 with the e2e runs of other Workers on the same PC. One file or area: `node test/e2e/run.mjs chat mergeQueue` (after
 `node build.mjs`). One at a time, as before: `npm run e2e -- --jobs 1`.
 
+The app's merge queue runs `npm run e2e:affected` on what would merge, after the tests and the build: the e2e files
+of what the PR changed, by the rules in `test/e2e/areas.mjs` (`npm run e2e:affected -- --list` names them). A failing
+flow comes back to you like a failing test. It does not replace the full run before the PR. A new e2e file gets its
+line in `areas.mjs` (`npm test` fails until it has one).
+
 Run the one unit test you changed first:
 `npx esbuild test/<name>.test.ts --bundle --platform=node --format=esm --outfile=dist/test/<name>.test.mjs && node --test --import ./test/setup.mjs dist/test/<name>.test.mjs`
 (add `--alias:electron=./test/stubs/electron.ts` when the code imports `electron`).

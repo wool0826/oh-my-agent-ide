@@ -211,8 +211,11 @@ export interface QueueFacts {
   tests?: { state: TestState } | null;
 }
 
-/** The repository's tests and build on what would merge: to start, running, or what they found. */
-export type TestState = 'todo' | 'running' | 'pass' | 'fail' | 'error' | 'conflict';
+/**
+ * The repository's tests and build on what would merge: to start, running, or what they found. e2eError: they passed,
+ * and the e2e files of what the branch changes could not be run (T-0570).
+ */
+export type TestState = 'todo' | 'running' | 'pass' | 'fail' | 'error' | 'e2eError' | 'conflict';
 
 export type QueueStep =
   /** Merged already: the entry goes and the next PR has its turn. */
@@ -282,6 +285,7 @@ function testStep(state: TestState | undefined): QueueStep | null {
     case 'conflict': return { do: 'leave', why: 'conflict' };
     case 'fail': return { do: 'leave', why: 'tests' };
     case 'error': return { do: 'leave', why: 'testsError' };
+    case 'e2eError': return { do: 'leave', why: 'e2eError' };
     default: return null;
   }
 }
@@ -389,7 +393,7 @@ const PHASE_KEY: Record<MergeQueuePhase, Key> = { waiting: 'mq.waiting', updatin
 const LEFT_KEY: Record<MergeQueueLeft, Key> = {
   ciFailed: 'mq.left.ciFailed', conflict: 'mq.left.conflict', changes: 'mq.left.changes', review: 'mq.left.review', worker: 'mq.left.worker',
   timeout: 'mq.left.timeout', baseMoved: 'mq.left.baseMoved', updateFailed: 'mq.left.updateFailed', mergeFailed: 'mq.left.mergeFailed',
-  visual: 'mq.left.visual', visualError: 'mq.left.visualError', tests: 'mq.left.tests', testsError: 'mq.left.testsError',
+  visual: 'mq.left.visual', visualError: 'mq.left.visualError', tests: 'mq.left.tests', testsError: 'mq.left.testsError', e2eError: 'mq.left.e2eError',
 };
 
 /** The text (its key) for where a PR is in the queue, and for why one left. */
@@ -410,6 +414,7 @@ const LEFT_NOTE: Record<MergeQueueLeft, string> = {
   visualError: 'its screens could not be compared (local visual check), and a card asks the user whether to merge it anyway; it stays held until they answer',
   tests: 'the repository\'s tests or build failed on what would merge, and its Worker was told to fix them',
   testsError: 'the repository\'s tests and build could not be run',
+  e2eError: 'the e2e files of what it changes could not be run on what would merge, and a card asks the user whether to merge it anyway; it stays held until they answer',
 };
 
 /** What the Dispatcher hears when a PR leaves the queue. */
@@ -421,16 +426,37 @@ export function leftNote(task: Pick<Task, 'id' | 'title' | 'prUrl'> & { branch?:
 const CHECK_SCRIPTS = ['typecheck', 'lint', 'test', 'build'] as const;
 
 /**
- * The commands that test and build a checkout, from its package.json scripts (T-0522). The e2e run is left out: it
- * takes long, and the screen check covers what it guards before a merge. None: nothing to run.
+ * The script that runs the e2e files of what a checkout changes (T-0570), and its command. A repository that has it
+ * says by its exit code what happened: 0 they passed (or the change calls for none), 1 a flow failed, anything else it
+ * could not run them.
  */
-export function checkCommands(scripts: Record<string, unknown> | null | undefined): string[] {
+export const E2E_SCRIPT = 'e2e:affected';
+export const E2E_COMMAND = `npm run ${E2E_SCRIPT}`;
+/** The longest the e2e files of one change may take: a full run is about 6 minutes, and other runs may hold the PC's slots. */
+export const E2E_MS = 15 * 60_000;
+
+/**
+ * The commands that test and build a checkout, from its package.json scripts (T-0522). The full e2e run is left out:
+ * it takes long. Last, after the build, the e2e files of what the checkout changes when the repository has a script
+ * for them (T-0570), unless `e2e` is false (the user said to merge without them). None: nothing to run.
+ */
+export function checkCommands(scripts: Record<string, unknown> | null | undefined, e2e = true): string[] {
   if (!scripts) return [];
-  return CHECK_SCRIPTS.filter((n) => {
+  const has = (n: string) => {
     const s = scripts[n];
     // npm init's placeholder test fails by design: it is not a test.
-    return typeof s === 'string' && s.trim() && !/no test specified/i.test(s);
-  }).map((n) => (n === 'test' ? 'npm test' : `npm run ${n}`));
+    return typeof s === 'string' && !!s.trim() && !/no test specified/i.test(s);
+  };
+  return [...CHECK_SCRIPTS.filter(has).map((n) => (n === 'test' ? 'npm test' : `npm run ${n}`)), ...(e2e && has(E2E_SCRIPT) ? [E2E_COMMAND] : [])];
+}
+
+/**
+ * What the end of the e2e command means: `pass`, `fail` (a flow failed: to the Worker, like a failing test), or
+ * `error` (it did not finish in time, or ended in a way that says it could not run them).
+ */
+export function e2eEnd(r: { code: number | null; timedOut: boolean }): 'pass' | 'fail' | 'error' {
+  if (r.timedOut || r.code === null) return 'error';
+  return r.code === 0 ? 'pass' : r.code === 1 ? 'fail' : 'error';
 }
 
 const INSTALLS = /\b(?:npm\s+(?:ci|i|install|add|ic|install-clean)|yarn\s+(?:install|add)|yarn(?=\s*(?:$|&&|;|\||-))|pnpm\s+(?:i|install|ci|add)|bun\s+(?:i|install|add))\b/;
