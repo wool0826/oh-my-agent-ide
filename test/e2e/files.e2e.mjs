@@ -2,6 +2,7 @@
 // on FILE: lines, by the day each was made (T-0563) and in a group a task, newest first, as tiles with a preview (T-0300),
 // with a search, opening, and a dimmed tile for a file that is gone. Run with `npm run e2e`.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -600,4 +601,33 @@ flow('Left and Right open the previous and next file of the list it was opened f
   const last = order[3].split('.').pop();
   await app.until(last === 'html' ? "!!document.querySelector('#chat-ins .fv-page')" : `!!document.querySelector('#chat-ins .fv-doc.fv-${last}, #chat-ins .fv-doc.fv-md')?.textContent`, 'the last file read');
   assert.equal(await app.evaluate(`return ${shown}`), order[3], 'still the last file');
+});
+
+/** Dates a file's creation `days` back: Windows keeps it apart (PowerShell); macOS moves it back with an older mtime. */
+function madeDaysAgo(f, days) {
+  const at = new Date(Date.now() - days * 86_400_000);
+  if (process.platform === 'win32') execFileSync('powershell', ['-NoProfile', '-Command', `(Get-Item -LiteralPath '${f}').CreationTime = [datetime]::Parse('${at.toISOString()}')`]);
+  else fs.utimesSync(f, at, at);
+}
+
+flow('Left and Right go on from an open day of the Files tab into a folded one and back (T-0558, T-0563)', {}, async (app) => {
+  const now = path.join(app.home, 'today.md'), old = path.join(app.home, 'older.md');
+  fs.writeFileSync(now, '# today');
+  fs.writeFileSync(old, '# older');
+  madeDaysAgo(old, 5);
+  await app.say(`@fake task - Two days\n@@fake result Done.\n@@fake file ${now}\n@@fake file ${old}`);
+  await app.until("window.ide.call('state').then((s) => s.tasks.some((t) => t.status === 'done'))", 'the task done');
+  await app.click('#ins-tab-files');
+  // The older file's day starts folded: its tile is not drawn.
+  await app.until(`[...document.querySelectorAll('#chat-ins .fday-b')].map((b) => b.getAttribute('aria-expanded')).join() === 'true,false' && document.querySelectorAll('${ROWS}').length === 1`, 'today open, the older day folded');
+  const shown = "document.querySelector('#chat-ins .fv')?.getAttribute('aria-label')";
+  const press = (key) => app.key(key, key, key === 'ArrowLeft' ? 37 : 39);
+  await app.click(`${ROWS}[data-path$="today.md"]`);
+  await app.until(`${shown} === 'today.md'`, 'today.md in the viewer');
+  await press('ArrowRight');
+  await app.until(`${shown} === 'older.md' && !!document.querySelector('#chat-ins .fv-doc')?.textContent`, 'older.md, of the folded day, in the viewer');
+  // The end of the list: Right stays, Left goes back.
+  await press('ArrowRight');
+  await press('ArrowLeft');
+  await app.until(`${shown} === 'today.md'`, 'today.md again after Right at the end, then Left');
 });

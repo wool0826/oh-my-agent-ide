@@ -195,13 +195,17 @@ function stepTo(dir: 1 | -1) {
 const LIST_ENDS = '[data-msg], [data-dec], section, article, li, dialog, #chat-ins';
 
 /**
- * The viewer files of the list a link opening `p` is in, in the order shown (T-0558): in the Files tab every file of
- * it, else the open-file links around it up to the first group that holds another one. Null when it is alone.
+ * The viewer files of the list a link opening `p` is in, in the order shown (T-0558): from a Files tile, every file of
+ * the tab (`files`, folded days too); else the open-file links around it up to the first group that holds another one.
+ * Null when it is alone.
  */
-export function shownList(el: HTMLElement, p: string): string[] | null {
+export function shownList(el: HTMLElement, p: string, files: () => string[]): string[] | null {
+  if (el.closest('#chat-ins .ftile')) {
+    const { list, at } = viewSiblings(files(), p);
+    return at >= 0 && list.length > 1 ? list : null;
+  }
   const paths = (box: Element) => [...box.querySelectorAll<HTMLElement>('[data-action="open-file"][data-path]')].map((a) => a.dataset.path ?? '');
-  const tiles = el.closest('.ftile') ? el.closest('#chat-ins') : null;
-  for (let box: Element | null = tiles ?? el.parentElement; box; box = box.parentElement) {
+  for (let box: Element | null = el.parentElement; box; box = box.parentElement) {
     const { list, at } = viewSiblings(paths(box), p);
     if (at >= 0 && list.length > 1) return list;
     if (box.matches(LIST_ENDS)) break;

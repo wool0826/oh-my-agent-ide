@@ -69,7 +69,7 @@ import { renderSleep, setSleep } from './ui/sleep';
 import { awayHereToast, awaySeen, closeAwayPop, popOpen as awayPopOpen, renderAway, setAwayHours, setAwayOn, setAwayRule, toggleAwayPop } from './ui/away';
 import type { AwayChoice } from '../shared/awayMode';
 import { copyValue, folderThere, loadEditors, openFolder, openMenuHtml, revealLabel, rowOpenItems } from './ui/openWith';
-import { pickFileDay, recheckFiles } from './ui/files';
+import { filesInOrder, pickFileDay, recheckFiles } from './ui/files';
 import { focusViewer, openViewer, outline, shownList, tocAsColumn, viewerAct, viewerZoom, zoomViewer } from './ui/fileView';
 import { fileOpens } from '../shared/fileView';
 import { bindMarks, loadMarks, openMark, removeMark, toggleMark } from './ui/marks';
@@ -1407,7 +1407,7 @@ function openResultMenu(id: string, x: MenuAt, y: MenuAt, back = document.active
 /** A report file in the right sidebar's viewer (T-0502): its Files tab, opened, at the viewer's own width (T-0504). */
 function openInViewer(p: string, from?: HTMLElement) {
   // Taken before the Files tab gives way to the viewer: Left and Right follow the list as it is shown (T-0558).
-  const list = from ? shownList(from, p) : null;
+  const list = from ? shownList(from, p, filesInOrder) : null;
   const other = ui.insTab !== 'files';
   ui.insTab = 'files';
   if (other) recheckFiles();

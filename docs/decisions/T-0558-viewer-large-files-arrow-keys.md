@@ -48,10 +48,12 @@
      `Highlight` one by one, because spreading 100k of them overflows the stack.
    - A plain chunk where a selection starts or ends is not painted until the selection lets go of it.
 
-8. **Left and Right follow the list the file was opened from, as it was shown.**
-   - The open-file links are read when one is clicked: in the Files tab every tile in screen order (so a grouping by
-     date later keeps working), elsewhere the links around it up to its message, decision or card. Without such a list,
-     the task's files as before. The prev/next buttons and the counter use the same list.
+8. **Left and Right follow the list the file was opened from, in its order.**
+   - From the Files tab, every file of the tab with its search, in its date order with every day open and loaded
+     (`filesOrder`, over `fileDays` of T-0563). The keys therefore go on into a folded day or past a "Show more"; the
+     user asked for this. The drawn tiles were rejected because a folded day has none.
+   - Elsewhere, the open-file links around the clicked one, up to its message, decision or card, read when it is
+     clicked. Without such a list, the task's files as before. The prev/next buttons and the counter use the same list.
    - Stops at both ends; a quick run of steps shows the last file asked for (an earlier read that comes back late is
      dropped).
    - Not taken with a modifier (Shift selects text), while composing, in a field or an element whose keys include the
