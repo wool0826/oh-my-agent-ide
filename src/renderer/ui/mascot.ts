@@ -848,6 +848,12 @@ export function bindMascot() {
       clearTimeout(m.hideT);
       m.hideT = window.setTimeout(() => { m.folding = false; soon(); }, FADE + 200);
     }).observe(win, { attributes: true, attributeFilter: ['class'] });
+    // The timers above assume the panel's transition began with the fold. In a window that draws a frame a second it
+    // begins a frame later, so the floor was read with the folded panel still counted and never again (T-0570): the
+    // moment the panel is hidden, or seen again, is the one that counts.
+    win.addEventListener('transitionend', (e) => {
+      if ((e as TransitionEvent).propertyName === 'visibility' && (e.target as Element | null)?.matches?.('.side-panel, .inspector')) soon();
+    });
   }
   // The panels' and composers' sizes (the floor: a composer growing as the user types, a panel opening over it), and
   // the sidebar's sections: a row added or a section folded moves the last one's bottom without any state update (Done
