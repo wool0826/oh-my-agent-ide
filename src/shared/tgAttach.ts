@@ -1,7 +1,9 @@
 // Files that go to the phone with a message (T-0492): a result's FILE: lines, a decision card's local image refs and
 // the Dispatcher's notify_user attachments. Images go as photos (one album), the rest as documents, within Telegram's
 // limits and the app's caps; only files in the Workers' own folders, and never one whose name says it holds secrets.
+import type { Say } from './askWhy';
 import { isLocalPath } from './shots';
+import { clip, esc } from './tgMessage';
 
 /** Photos in one message: one album, Telegram's own most. */
 export const ATTACH_PHOTOS_MAX = 10;
@@ -56,8 +58,15 @@ export function insideRoot(p: string, root: string, win: boolean): boolean {
 export interface AttachCandidate { path: string; real: string; size: number }
 export type AttachKind = 'photo' | 'doc';
 export interface AttachFile { path: string; name: string; kind: AttachKind; size: number }
-export type SkipWhy = 'remote' | 'outside' | 'secret' | 'empty' | 'tooBig' | 'tooMany';
-export interface AttachPlan { photos: AttachFile[]; docs: AttachFile[]; skipped: { path: string; why: SkipWhy }[] }
+/**
+ * Why a file does not go. `missing` (not there, or not a file) is found on disk before the plan, and `failed` (not
+ * read, or an upload Telegram did not take) only when the files go (main/remote).
+ */
+export type SkipWhy = 'remote' | 'outside' | 'secret' | 'empty' | 'tooBig' | 'tooMany' | 'missing' | 'failed';
+export interface Skipped { path: string; why: SkipWhy }
+export interface AttachPlan { photos: AttachFile[]; docs: AttachFile[]; skipped: Skipped[] }
+/** What a message's files come to: those that go, and those left out with the reason. */
+export interface AttachPick { files: AttachFile[]; skipped: Skipped[] }
 
 /**
  * Which of a message's files go, as what, in report order. A path that is not on this computer's disks, or that
@@ -88,6 +97,58 @@ export function attachPlan(cands: readonly AttachCandidate[], roots: readonly st
     list.push({ path: c.real, name: baseName(c.path) || baseName(c.real), kind, size: c.size });
   }
   return plan;
+}
+
+/** Files named in the line of what was not sent; the rest are counted. */
+export const NOT_SENT_NAMES = 5;
+const NOT_SENT_NAME_MAX = 40;
+
+/**
+ * The files left out, each once: those that may be named, and how many are not. A file whose name says it holds
+ * secrets is never named, whatever it was left out for (one outside the Workers' folders is turned away for that
+ * first), as a name such as `prod-db-password.txt` already tells something.
+ */
+function leftOut(skipped: readonly Skipped[]): { named: Skipped[]; secret: number } {
+  const seen = new Set<string>();
+  const named: Skipped[] = [];
+  let secret = 0;
+  for (const s of skipped) {
+    if (seen.has(s.path)) continue;
+    seen.add(s.path);
+    if (s.why === 'secret' || isSecretName(s.path)) secret++;
+    else named.push(s);
+  }
+  return { named, secret };
+}
+
+/**
+ * The line under a message that says which of its files did not go, as Telegram HTML: each by its file name (never
+ * its folder) with a short reason, the first NOT_SENT_NAMES of them and a count of the rest, so it stays one short
+ * line however many there are. Files that may hold secrets are only counted. Empty when nothing was left out.
+ */
+export function notSentLine(say: Say, skipped: readonly Skipped[]): string {
+  const { named, secret } = leftOut(skipped);
+  const items = named.slice(0, NOT_SENT_NAMES).map((s) => `${clip(baseName(s.path), NOT_SENT_NAME_MAX)} (${say(`tg.nf.${s.why}`)})`);
+  if (secret) items.push(`${say('tg.nf.count', { n: secret })} (${say('tg.nf.secret')})`);
+  if (named.length > NOT_SENT_NAMES) items.push(say('tg.nf.more', { n: named.length - NOT_SENT_NAMES }));
+  return items.length ? `📎 <i>${esc(say('tg.nf.line', { list: items.join(', ') }))}</i>` : '';
+}
+
+const WHY_EN: Record<SkipWhy, string> = {
+  remote: 'not on this computer', outside: 'outside the Worker folders', secret: 'may hold secrets', empty: 'empty file',
+  tooBig: 'over the 50 MB limit', tooMany: 'too many files for one message', missing: 'no such file', failed: 'upload failed or timed out',
+};
+
+/**
+ * The same for the Dispatcher, in English with full paths, so it can point the user to the file on the computer.
+ * `about`: what the files were of (a task id). Files that may hold secrets are counted here too: what the
+ * Dispatcher reads it may repeat to the phone. Empty when nothing was left out.
+ */
+export function notSentNote(skipped: readonly Skipped[], about?: string): string {
+  const { named, secret } = leftOut(skipped);
+  const items = named.map((s) => `${s.path} (${WHY_EN[s.why]})`);
+  if (secret) items.push(`${secret} file(s) held back because the name says it may hold secrets (not named here)`);
+  return items.length ? `Telegram: file(s) not sent to the phone${about ? ` with ${about}` : ''}, still on this computer: ${items.join('; ')}` : '';
 }
 
 /**

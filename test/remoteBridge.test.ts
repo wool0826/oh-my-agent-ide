@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { ASKED_MAX, Outbox } from '../src/main/remote/bridge';
-import { TelegramError } from '../src/main/remote/telegramApi';
+import { TelegramError, type UploadFile } from '../src/main/remote/telegramApi';
+import type { AttachFile, AttachPick, Skipped } from '../src/shared/tgAttach';
 import { TelegramLink, type LinkCrypt, type LinkStore } from '../src/main/remote/telegramLink';
 import { cleanTelegram, type TelegramStored } from '../src/shared/remote';
 import { decisionNews, type RemoteNews } from '../src/shared/remoteNotice';
@@ -452,3 +453,78 @@ test('remoteBridge: a note sent now resolves false when Telegram is cut off whil
   box.clear();
   assert.equal(await p, false);
 }));
+
+/** A channel that takes files: `upload` decides what each sendFiles does, `files` keeps the names that went. */
+function fileChannel(upload: () => Error | null = () => null) {
+  const ch = { ...fakeChannel(), files: [] as string[], replies: [] as (number | undefined)[],
+    async send(text: string, o?: { replyTo?: number }) { ch.sent.push(text); ch.replies.push(o?.replyTo); return ch.sent.length; },
+    async sendFiles(files: readonly UploadFile[]) { const e = upload(); if (e) throw e; ch.files.push(...files.map((f) => f.name)); return files.map((_, i) => 100 + i); } };
+  return ch;
+}
+const doc = (name: string): AttachFile => ({ path: `/w/${name}`, name, kind: 'doc', size: 10 });
+const load = async (files: readonly AttachFile[]): Promise<UploadFile[]> => files.filter((f) => !f.name.startsWith('unread')).map((f) => ({ path: f.path, name: f.name, kind: f.kind, bytes: new Uint8Array(1) }));
+const told = (box: Outbox) => { const l: { skipped: Skipped[]; about?: string }[] = []; box.onUnsent = (skipped, about) => { l.push({ skipped: [...skipped], about }); }; return l; };
+
+test('remoteBridge: a result names the files that do not go under its text, and the Dispatcher is told', async () => {
+  const ch = fileChannel();
+  const pick: AttachPick = { files: [doc('report.md')], skipped: [{ path: '/w/Setup.exe', why: 'tooBig' }, { path: '/w/.env', why: 'secret' }] };
+  const box = new Outbox(ch, { quiet: () => false, gapMs: 0, attach: () => pick, load });
+  const notes = told(box);
+  box.tell(result(1, { files: ['/w/report.md', '/w/Setup.exe', '/w/.env'] }));
+  await box.idle();
+  assert.equal(ch.sent.length, 1);
+  assert.equal(ch.sent[0].split('\n').pop(), '📎 <i>Not sent: Setup.exe (over 50 MB), 1 file(s) (may hold secrets)</i>');
+  assert.deepEqual(ch.files, ['report.md']);
+  assert.deepEqual(notes, [{ skipped: pick.skipped, about: 'T-1' }]);
+});
+
+test('remoteBridge: a result whose files all go says nothing more, and nothing at the title level', async () => {
+  const ch = fileChannel();
+  const box = new Outbox(ch, { quiet: () => false, gapMs: 0, attach: () => ({ files: [doc('report.md')], skipped: [] }), load });
+  const notes = told(box);
+  box.tell(result(1, { files: ['/w/report.md'] }));
+  await box.idle();
+  assert.doesNotMatch(ch.sent.join('\n'), /Not sent/);
+  const title = fileChannel();
+  title.prefs = () => ({ ...cleanTelegram(null).prefs, level: 'title' as const });
+  const box2 = new Outbox(title, { quiet: () => false, gapMs: 0, attach: () => ({ files: [], skipped: [{ path: '/w/Setup.exe', why: 'tooBig' }] }), load });
+  const notes2 = told(box2);
+  box2.tell(result(2, { files: ['/w/Setup.exe'] }));
+  await box2.idle();
+  assert.doesNotMatch(title.sent.join('\n'), /Not sent/);
+  assert.deepEqual([notes, notes2], [[], []]);
+});
+
+test('remoteBridge: a file that cannot be read or whose upload fails is named in a reply to its message', async () => {
+  const ch = fileChannel(() => new TelegramError('sendDocument', 'bad', 400, 'Bad Request', 0));
+  const box = new Outbox(ch, { quiet: () => false, gapMs: 0, attach: () => ({ files: [doc('report.md'), doc('unread.pdf')], skipped: [] }), load });
+  const notes = told(box);
+  box.tell(result(1, { files: ['/w/report.md', '/w/unread.pdf'] }));
+  await box.idle();
+  assert.deepEqual(ch.files, []);
+  assert.equal(ch.sent.length, 2);
+  assert.doesNotMatch(ch.sent[0], /Not sent/);
+  assert.equal(ch.sent[1], '📎 <i>Not sent: report.md (upload failed), unread.pdf (upload failed)</i>');
+  assert.equal(ch.replies[1], 1);
+  assert.deepEqual(notes, [{ skipped: [{ path: '/w/report.md', why: 'failed' }, { path: '/w/unread.pdf', why: 'failed' }], about: 'T-1' }]);
+});
+
+test('remoteBridge: only the file that could not be read is named when the others went', async () => {
+  const ch = fileChannel();
+  const box = new Outbox(ch, { quiet: () => false, gapMs: 0, attach: () => ({ files: [doc('report.md'), doc('unread.pdf')], skipped: [] }), load });
+  box.tell(result(1, { files: ['/w/report.md', '/w/unread.pdf'] }));
+  await box.idle();
+  assert.deepEqual(ch.files, ['report.md']);
+  assert.equal(ch.sent[1], '📎 <i>Not sent: unread.pdf (upload failed)</i>');
+});
+
+test('remoteBridge: a note answers with the files that do not go, and says so under its text', async () => {
+  const ch = fileChannel();
+  const skipped: Skipped[] = [{ path: '/w/gone.png', why: 'missing' }];
+  const box = new Outbox(ch, { quiet: () => false, gapMs: 0, attach: () => ({ files: [], skipped }), load });
+  const notes = told(box);
+  assert.deepEqual(box.note('Look at this', ['/w/gone.png']), { phone: true, skipped });
+  await box.idle();
+  assert.equal(ch.sent[0], 'Look at this\n📎 <i>Not sent: gone.png (no such file)</i>');
+  assert.deepEqual(notes, [], 'its answer tells the Dispatcher: no second line');
+});

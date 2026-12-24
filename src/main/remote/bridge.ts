@@ -16,7 +16,7 @@ import { TelegramError } from './telegramApi';
 import { telegram } from './telegramLink';
 import type { UploadFile } from './telegramApi';
 import { loadAttachments, planAttachments } from './attach';
-import type { AttachFile } from '../../shared/tgAttach';
+import { notSentLine, type AttachFile, type AttachPick, type Skipped } from '../../shared/tgAttach';
 
 /** What the outbox needs of the link; TelegramLink in the app, a stand-in in tests. */
 export interface Channel {
@@ -43,7 +43,7 @@ export interface OutboxOpts {
   backoff?: (n: number) => number;
   now?: () => number;
   /** Which of a message's files go (remote/attach.ts), and the files read for sending. */
-  attach?: (files: readonly string[]) => AttachFile[];
+  attach?: (files: readonly string[]) => AttachPick;
   load?: (files: readonly AttachFile[]) => Promise<UploadFile[]>;
 }
 
@@ -68,6 +68,11 @@ export class Outbox {
   replyHint: number | undefined;
   /** How many decisions wait: a button under a Dispatcher answer (set by remote/wire.ts). */
   waiting: () => number = () => 0;
+  /**
+   * Files of a message that did not go to the phone (T-0573), and what they were of: told to the Dispatcher without
+   * a turn of its own (set by remote/wire.ts). A note's files left out before it goes are in note()'s answer instead.
+   */
+  onUnsent: (skipped: readonly Skipped[], about?: string) => void = () => {};
   private bursts = new Burst();
   private running = false;
   private lastSent = 0;
@@ -82,7 +87,7 @@ export class Outbox {
   private readonly tries: number;
   private readonly backoff: (n: number) => number;
   private readonly now: () => number;
-  private readonly attach: (files: readonly string[]) => AttachFile[];
+  private readonly attach: (files: readonly string[]) => AttachPick;
   private readonly load: (files: readonly AttachFile[]) => Promise<UploadFile[]>;
 
   constructor(private readonly ch: Channel, o: OutboxOpts = {}) {
@@ -125,11 +130,13 @@ export class Outbox {
     const replyTo = n.type === 'reply' ? this.replyHint : undefined;
     const old = o.again && n.type === 'decision' ? this.asked.get(n.id) : undefined;
     // Its images and reports go after it (T-0492), at the summary level only, and not again with a card asked for again.
-    const files = !o.again && p.level === 'summary' ? this.files(n) : [];
+    const { files, skipped } = !o.again && p.level === 'summary' ? this.files(n) : NO_FILES;
+    const about = n.type === 'result' ? n.task : n.type === 'decision' ? n.task ?? `the decision "${n.title}"` : undefined;
     const added = this.queue.add({
-      key: o.again ? `${newsKey(n)}:again:${++this.answers}` : newsKey(n), group, text: m.text, silent, urgent: n.type === 'decision', ref: newsRef(n),
-      buttons: m.buttons.length ? m.buttons : undefined, replyTo, thread, ...(files.length ? { files } : {}),
+      key: o.again ? `${newsKey(n)}:again:${++this.answers}` : newsKey(n), group, text: withNotSent(m.text, notSentLine(this.say, skipped)), silent, urgent: n.type === 'decision', ref: newsRef(n),
+      buttons: m.buttons.length ? m.buttons : undefined, replyTo, thread, ...(files.length ? { files, about } : {}),
     }, at);
+    if (added && skipped.length) this.unsent(skipped, about);
     // Sent again: the card before loses its buttons, so one card answers it.
     if (added && old) this.clearButtons(old.id);
     if (added && n.type === 'decision' && answers.length) {
@@ -199,15 +206,15 @@ export class Outbox {
 
   /**
    * A note the Dispatcher must get to the user (notify_user): whatever kinds of news are on, silent in do-not-disturb
-   * hours, with the files it names after it (T-0492).
+   * hours, with the files it names after it (T-0492). `skipped`: those of them that do not go, said under the note too.
    */
-  note(text: string, paths: readonly string[] = []): boolean {
-    if (!this.ch.ready) return false;
+  note(text: string, paths: readonly string[] = []): { phone: boolean; skipped: Skipped[] } {
+    if (!this.ch.ready) return { phone: false, skipped: [] };
     const key = `answer:${++this.answers}`;
-    const files = this.pick(paths);
-    const added = this.queue.add({ key, group: key, text, silent: this.quiet(), urgent: true, ...(files.length ? { files } : {}) }, this.now());
+    const { files, skipped } = this.pick(paths);
+    const added = this.queue.add({ key, group: key, text: withNotSent(text, notSentLine(this.say, skipped)), silent: this.quiet(), urgent: true, ...(files.length ? { files, about: 'a notify_user note' } : {}) }, this.now());
     if (added) this.kick();
-    return added;
+    return { phone: added, skipped: added ? skipped : [] };
   }
 
   /**
@@ -225,15 +232,19 @@ export class Outbox {
   }
 
   /** A result's reported files or a decision card's image refs (a permission's stay on the desktop). */
-  private files(n: RemoteNews): AttachFile[] {
+  private files(n: RemoteNews): AttachPick {
     if (n.type === 'result' && n.ok) return this.pick(n.files ?? []);
     if (n.type === 'decision' && n.source !== 'permission') return this.pick(n.files ?? []);
-    return [];
+    return NO_FILES;
   }
 
-  private pick(paths: readonly string[]): AttachFile[] {
-    if (!paths.length || !this.ch.sendFiles) return [];
-    try { return this.attach(paths); } catch (e) { log.warn('telegram files', (e as Error).message); return []; }
+  private pick(paths: readonly string[]): AttachPick {
+    if (!paths.length || !this.ch.sendFiles) return NO_FILES;
+    try { return this.attach(paths); } catch (e) { log.warn('telegram files', (e as Error).message); return NO_FILES; }
+  }
+
+  private unsent(skipped: readonly Skipped[], about?: string) {
+    try { this.onUnsent(skipped, about); } catch (e) { log.warn('telegram files', (e as Error).message); }
   }
 
   /**
@@ -245,12 +256,14 @@ export class Outbox {
     o.files = undefined;
     if (!files?.length || !this.ch.sendFiles || o.head === undefined) return;
     const key = `files:${o.key}:${o.head}`;
-    this.queue.add({ key, group: key, text: '', silent: true, urgent: false, files, head: o.head, upload: true }, this.now());
+    this.queue.add({ key, group: key, text: '', silent: true, urgent: false, files, head: o.head, upload: true, about: o.about }, this.now());
   }
 
   /**
    * The files, read, then sent quietly as replies to their message: the photos, then the documents. A group that went
    * is not sent again when the next one has to wait out a 429; any other failure costs only the files, never the text.
+   * Those that did not go in the end (not read, or an upload that failed) are named in a line under the message and
+   * told to the Dispatcher (T-0573).
    */
   private async sendFilesOf(o: Outgoing): Promise<number | null> {
     try {
@@ -275,6 +288,12 @@ export class Outbox {
       this.rates = 0;
     }
     this.queue.forget(o);
+    const left: Skipped[] = (o.files ?? []).map((f) => ({ path: f.path, why: 'failed' }));
+    if (left.length) {
+      const key = `unsent:${o.key}`;
+      this.queue.add({ key, group: key, text: notSentLine(this.say, left), silent: true, urgent: false, replyTo: o.head }, this.now());
+      this.unsent(left, o.about);
+    }
     return null;
   }
 
@@ -443,6 +462,11 @@ export class Outbox {
   }
 }
 
+const NO_FILES: AttachPick = { files: [], skipped: [] };
+
+/** A message with the line of its files that did not go under it (shared/tgAttach.ts notSentLine). */
+const withNotSent = (text: string, line: string) => (line ? `${text}\n${line}` : text);
+
 export const outbox = new Outbox(telegram);
 
 /** How many decisions' buttons are kept track of; the oldest beyond it (a decision removed unanswered) is let go. */
@@ -454,6 +478,6 @@ export function tellRemote(n: RemoteNews) {
 }
 
 /** notify_user (T-0486): a note the user must see goes to the phone whatever kinds of news are on; false when not paired. */
-export function notifyPhone(html: string, files: readonly string[] = []): boolean {
-  try { return outbox.note(html, files); } catch (e) { log.warn('telegram notify', (e as Error).message); return false; }
+export function notifyPhone(html: string, files: readonly string[] = []): { phone: boolean; skipped: Skipped[] } {
+  try { return outbox.note(html, files); } catch (e) { log.warn('telegram notify', (e as Error).message); return { phone: false, skipped: [] }; }
 }

@@ -32,6 +32,7 @@ import { paths } from '../paths';
 import { claudeTaskModel, loadSettings } from '../settings';
 import { attachmentBlock, registerAttachments } from '../attachments';
 import { notifyPhone, tellRemote } from '../remote/bridge';
+import type { Skipped } from '../../shared/tgAttach';
 import { DEADLINE_MAX_MIN, DEADLINE_MIN_MIN, RECOMMENDED, deadlineClock, deadlineFrom, deadlineOption, defaultAnswer, type DeadlineAsk } from '../../shared/decisionDeadline';
 import { cardRefusal, closeRefusal, editedCard, findScript, keepNotes, noteKey, noteMessage, noteText, notifyVerdict, type CardEdit, type SentNote } from '../../shared/boardAsks';
 import { FORWARD_OPEN } from '../../shared/remoteChat';
@@ -1054,7 +1055,7 @@ export class Dispatcher {
   private notes: SentNote[] = [];
 
   /** notify_user: a note the user must see, in the chat and on the phone. */
-  notifyUser(text: string, links: string[], files: string[] = []): { phone: boolean } | { error: string } {
+  notifyUser(text: string, links: string[], files: string[] = []): { phone: boolean; skipped: Skipped[] } | { error: string } {
     const now = Date.now();
     this.notes = keepNotes(this.notes, now);
     const v = notifyVerdict(this.notes, text, now);
@@ -1062,7 +1063,7 @@ export class Dispatcher {
     this.notes.push({ at: now, key: noteKey(text) });
     store.chat('dispatcher', `🔔 ${noteText(text, [...links, ...files])}`);
     // The files go after the note as photos and documents (T-0492); the note's text stays as it was.
-    return { phone: notifyPhone(noteMessage(text, links), files) };
+    return notifyPhone(noteMessage(text, links), files);
   }
 
   /** run_script: a card asks the user to run a saved script; it runs on their approval only (main/scripts.ts). */

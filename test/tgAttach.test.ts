@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ATTACH_PHOTOS_MAX, DOC_BYTES_MAX, PHOTO_BYTES_MAX, attachPlan, isSecretName, mediaGroup, photoFit, refImages, type AttachCandidate } from '../src/shared/tgAttach';
+import { tr } from '../src/shared/i18n';
+import { ATTACH_PHOTOS_MAX, DOC_BYTES_MAX, PHOTO_BYTES_MAX, attachPlan, isSecretName, mediaGroup, notSentLine, notSentNote, photoFit, refImages, type AttachCandidate, type Skipped } from '../src/shared/tgAttach';
 
 const ROOTS = ['C:\\oma\\worktrees', 'C:\\Users\\u\\AppData\\Local\\Temp\\claude'];
 const at = (p: string, size = 1000, real = p): AttachCandidate => ({ path: p, real, size });
@@ -58,4 +59,52 @@ test('tgAttach: a photo over Telegram\'s limits is made smaller, a long strip go
   assert.deepEqual(mediaGroup([{ name: 'a.png', kind: 'photo' }, { name: 'b.md', kind: 'doc' }]),
     [{ type: 'photo', media: 'attach://f0', caption: 'a.png' }, { type: 'document', media: 'attach://f1' }]);
   assert.deepEqual(refImages([{ url: 'https://x/y.png' }, { path: 'C:\\r\\mock.png' }, { path: 'C:\\r\\notes.md' }, { path: 'C:\\r\\mock.png' }]), ['C:\\r\\mock.png']);
+});
+
+const en = ((k: never, v?: Record<string, string | number>) => tr('en', k, v)) as never;
+const ko = ((k: never, v?: Record<string, string | number>) => tr('ko', k, v)) as never;
+
+test('tgAttach: the line under a message names each file left out with its reason, in the user\'s language', () => {
+  const skipped: Skipped[] = [
+    { path: 'C:\\oma\\workspaces\\W-1\\OhMyAgentIDE-Setup-1.0.539.exe', why: 'tooBig' },
+    { path: 'C:\\oma\\workspaces\\W-1\\gone.png', why: 'missing' },
+    { path: 'C:\\oma\\workspaces\\W-1\\report.html', why: 'failed' },
+  ];
+  assert.equal(notSentLine(en, skipped), '📎 <i>Not sent: OhMyAgentIDE-Setup-1.0.539.exe (over 50 MB), gone.png (no such file), report.html (upload failed)</i>');
+  assert.equal(notSentLine(ko, skipped), '📎 <i>보내지 못함: OhMyAgentIDE-Setup-1.0.539.exe (50 MB 초과), gone.png (파일 없음), report.html (전송 실패)</i>');
+  assert.equal(notSentLine(en, []), '');
+});
+
+test('tgAttach: every reason a file is left out has its words in both languages', () => {
+  for (const why of ['remote', 'outside', 'secret', 'empty', 'tooBig', 'tooMany', 'missing', 'failed'] as const) {
+    for (const say of [en, ko]) assert.doesNotMatch(notSentLine(say, [{ path: '/w/a.bin', why }]), /tg\.nf\./, why);
+  }
+});
+
+test('tgAttach: a file that may hold secrets is counted, never named, whatever it was left out for', () => {
+  const skipped: Skipped[] = [
+    { path: 'C:\\oma\\worktrees\\r\\.env.production', why: 'secret' },
+    { path: 'C:\\Users\\u\\prod-db-password.txt', why: 'outside' },
+    { path: 'C:\\Users\\u\\notes.md', why: 'outside' },
+  ];
+  const line = notSentLine(en, skipped);
+  assert.equal(line, '📎 <i>Not sent: notes.md (outside Worker folders), 2 file(s) (may hold secrets)</i>');
+  const note = notSentNote(skipped, 'T-9');
+  assert.doesNotMatch(note, /\.env|password/);
+  assert.match(note, /with T-9.*C:\\Users\\u\\notes\.md \(outside the Worker folders\); 2 file\(s\) held back/);
+});
+
+test('tgAttach: many files left out stay one short line, and a name cannot break the HTML', () => {
+  const many: Skipped[] = Array.from({ length: 30 }, (_, i) => ({ path: `/w/${'x'.repeat(200)}-${i}.zip`, why: 'tooMany' as const }));
+  const line = notSentLine(en, many);
+  assert.ok(line.length < 500, String(line.length));
+  assert.match(line, /, \+25 more<\/i>$/);
+  assert.doesNotMatch(line, /\n/);
+  assert.equal(notSentLine(en, [{ path: '/w/a<b>&.txt', why: 'empty' }, { path: '/w/a<b>&.txt', why: 'empty' }]), '📎 <i>Not sent: a&lt;b&gt;&amp;.txt (empty)</i>');
+});
+
+test('tgAttach: the Dispatcher\'s line gives the full path and the reason of each file', () => {
+  assert.equal(notSentNote([{ path: 'C:\\oma\\workspaces\\W-1\\Setup.exe', why: 'tooBig' }], 'T-0567'),
+    'Telegram: file(s) not sent to the phone with T-0567, still on this computer: C:\\oma\\workspaces\\W-1\\Setup.exe (over the 50 MB limit)');
+  assert.equal(notSentNote([]), '');
 });
