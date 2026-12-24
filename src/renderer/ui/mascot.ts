@@ -315,7 +315,7 @@ function animate(img: HTMLImageElement, a: MascotAnim, g: ReturnType<typeof geom
   if (fps > 0 && n > 1 && !document.hidden) {
     m.frames = img.animate([{ translate: `0 ${y}px` }, { translate: `${-n * g.w}px ${y}px` }], { duration: (n / fps) * 1000, iterations: once || !a.loop ? 1 : Infinity, easing: `steps(${n})` });
   }
-  if (once && a.arc && fps > 0 && n > 1 && !document.hidden && m.view) {
+  if (once && a.arc && fps > 0 && !document.hidden && m.view) {
     m.arc = m.view.animate(arcKeys(a.arc, n).map((f) => ({ offset: f.offset, translate: `0 ${(-f.lift * g.k).toFixed(2)}px` })), { duration: (n / fps) * 1000, easing: 'linear' });
   }
   if (once) m.onceT = window.setTimeout(onceDone, fps > 0 ? (n / fps) * 1000 : 0);
@@ -331,7 +331,7 @@ function playOnce(st: MascotState) {
   const run = onceRun(st, (s) => playable(p.manifest, s));
   const last = run.at(-1);
   if (!last) return;
-  if (m.once) { if (m.once !== last && !m.next.includes(last)) m.next.push(last); return; }
+  if (m.once) { if (m.once !== last && !m.next.includes(last)) m.next.push(...run); return; }
   m.once = run[0]!;
   m.next = run.slice(1);
   play();

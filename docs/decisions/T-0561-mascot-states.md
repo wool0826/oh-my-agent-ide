@@ -10,7 +10,8 @@
 3. **A cheer starts with the pack's `jump` when it has one, then plays its cheer.**
    - User decision: the jump on a cheer, not while wandering. `cheer.lead = 'jump'`; the jump is skipped when the
      cheer itself falls back to `poke`, so a pack without a cheer does not jump into a poke.
-   - A cheer asked for during a one-shot waits once in a queue; a second ask while it waits is dropped.
+   - A cheer asked for during another one-shot waits in a queue, its jump first; a second ask while it waits is
+     dropped.
    - The jump is drawn side view and there are no turn frames, so the switch from the front view and back is a cut,
      the same as idle into walk. It faces the way the mascot faces now. A front-view jump is left to a later task.
 4. **`arc` (jump only) lifts the sprite in code on top of its frames.**

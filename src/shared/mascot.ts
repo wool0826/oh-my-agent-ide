@@ -390,6 +390,8 @@ export const dangleRate = (vx: number) => 1 + Math.min(1.5, Math.abs(vx) / 400);
  * a parabola from the start of frame `from` to the start of frame `to`, on the ground before and after.
  */
 export function arcKeys(arc: MascotArc, frames: number, steps = 8): { offset: number; lift: number }[] {
+  // An animated image may decode to fewer frames than the arc names: then no lift (offsets past 1 would throw).
+  if (arc.from >= frames) return [{ offset: 0, lift: 0 }, { offset: 1, lift: 0 }];
   const a = arc.from / frames, b = Math.min(arc.to, frames) / frames;
   const out = [{ offset: 0, lift: 0 }];
   if (a > 0) out.push({ offset: a, lift: 0 });

@@ -72,7 +72,7 @@ The mascot sits on these backgrounds:
 | 7 | `poke` | optional | 6 | 12 | once → idle | Reaction to a click: a surprised squash, then a wobble. |
 | 8 | `yawn` | optional | 6 | 8 | once → idle | Stretch and yawn (late evening). |
 | 9 | `dangle` | optional | 6 | 8 | loop | Held up by the scruff: legs and hair swing. The app swings the whole sprite too and plays it up to 2.5× faster while the pointer moves fast. |
-| 10 | `jump` | optional | 8 | 12 | once → cheer | Side view: crouch, take off, in the air, land. Plays at the start of a cheer. Add `arc` to lift it further in code. |
+| 10 | `jump` | optional | 8 | 12 | once → idle | Side view: crouch, take off, in the air, land. The app plays it at the start of a cheer, then the cheer. Add `arc` to lift it further in code. |
 | 11 | `fall` | optional | 6 | 10 | loop | Falling after a drop. The only state that may leave the ground in every frame. |
 | 12 | `land` | optional | 6 | 12 | once → idle | Landing: squash, then back up to the idle pose. |
 

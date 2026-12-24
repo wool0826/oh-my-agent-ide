@@ -179,6 +179,11 @@ test('mascot: the jump arc is a parabola over its frames, on the ground outside 
   assert.deepEqual(arcKeys({ from: 0, to: 4, height: 8 }, 4, 2), [{ offset: 0, lift: 0 }, { offset: 0.5, lift: 8 }, { offset: 1, lift: 0 }]);
 });
 
+test('mascot: an arc past the frames an animated image decodes to lifts nothing and stays within the run', () => {
+  assert.deepEqual(arcKeys({ from: 12, to: 20, height: 24 }, 10), [{ offset: 0, lift: 0 }, { offset: 1, lift: 0 }]);
+  assert.ok(arcKeys({ from: 4, to: 20, height: 24 }, 10).every((f) => f.offset >= 0 && f.offset <= 1));
+});
+
 const facts = (f: Partial<MoodFacts>): MoodFacts => ({ away: false, limited: false, sleepArmed: false, idleMs: 0, night: false, running: 0, pending: 0, failing: false, ...f });
 
 test('mascot: mood priority is sleep, alert, worried, work, idle', () => {
