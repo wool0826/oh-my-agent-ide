@@ -410,6 +410,24 @@ export async function launch({ settings = {}, repos = [], gh = {}, files = {}, e
       await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', code, key, windowsVirtualKeyCode: vk, modifiers });
       await send('Input.dispatchKeyEvent', { type: 'keyUp', code, key, windowsVirtualKeyCode: vk, modifiers });
     },
+    /**
+     * Presses a key in a page with a frame process of its own (an HTML file in the viewer, `urlPart` of its address):
+     * the window's key events never reach it, so the key goes to the frame's own DevTools target.
+     */
+    async frameKey(urlPart, code, key, vk, modifiers = 0) {
+      const t = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((p) => p.type === 'iframe' && p.url.includes(urlPart));
+      if (!t) throw new Error(`No frame at ${urlPart}`);
+      const fws = new WebSocket(t.webSocketDebuggerUrl);
+      await new Promise((r, j) => { fws.addEventListener('open', r); fws.addEventListener('error', j); });
+      let n = 0;
+      const call = (params) => new Promise((r) => {
+        const i = ++n;
+        const on = (e) => { if (JSON.parse(e.data).id === i) { fws.removeEventListener('message', on); r(); } };
+        fws.addEventListener('message', on);
+        fws.send(JSON.stringify({ id: i, method: 'Input.dispatchKeyEvent', params: { code, key, windowsVirtualKeyCode: vk, modifiers, ...params } }));
+      });
+      try { await call({ type: 'rawKeyDown' }); await call({ type: 'keyUp' }); } finally { fws.close(); }
+    },
     /** Rests the pointer on an element, or on a point of the window, as the mouse does (trusted events, :hover included). */
     async hover(selector) {
       const p = typeof selector !== 'string' ? selector : await evaluate(`const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw new Error('No element: ' + ${JSON.stringify(selector)}); const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 };`);

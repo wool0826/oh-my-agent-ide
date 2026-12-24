@@ -125,6 +125,8 @@ function patchNode(live: ChildNode, want: ChildNode, acted: boolean) {
     if (!live.hasAttribute('data-keep') && live.value !== (want as HTMLTextAreaElement).value) live.value = (want as HTMLTextAreaElement).value;
     return;
   }
+  // An element drawn empty that the app fills itself (data-fill, T-0558: a file in the viewer) keeps its content.
+  if (live.hasAttribute('data-fill')) return;
   const kids = patchNodes([...live.childNodes], [...want.childNodes], acted);
   const keep = new Set<Node>(kids);
   for (const n of [...live.childNodes]) if (!keep.has(n)) n.remove();

@@ -45,13 +45,19 @@ export function matchChildren(shown: readonly NodeSig[], want: readonly NodeSig[
     });
   };
   const keyed = new Map<string, number>();
-  const free = new Map<string, number[]>();
+  // Each tag's unkeyed nodes in order, and how many were taken: a queue read by its index, as shift() is linear and
+  // a long text's thousands of spans made the match quadratic (T-0558).
+  const free = new Map<string, { at: number[]; next: number }>();
   firstKeys(shown).forEach((k, i) => {
     if (k !== null) { keyed.set(k, i); return; }
     const q = free.get(shown[i].tag);
-    if (q) q.push(i); else free.set(shown[i].tag, [i]);
+    if (q) q.at.push(i); else free.set(shown[i].tag, { at: [i], next: 0 });
   });
-  return firstKeys(want).map((k, i) => (k !== null ? keyed.get(k) ?? -1 : free.get(want[i].tag)?.shift() ?? -1));
+  const take = (tag: string) => {
+    const q = free.get(tag);
+    return q && q.next < q.at.length ? q.at[q.next++] : -1;
+  };
+  return firstKeys(want).map((k, i) => (k !== null ? keyed.get(k) ?? -1 : take(want[i].tag)));
 }
 
 /**

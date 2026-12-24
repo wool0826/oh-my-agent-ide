@@ -7,6 +7,17 @@
  * whose lower case is longer (İ) does not shift the pairs: they always point into `text` itself.
  */
 export function matchRanges(text: string, words: readonly string[]): [number, number][] {
+  const all: [number, number][] = [];
+  // Without İ (the one character whose lower case is longer) or Σ (lower-cased by its place in a word), the whole
+  // text lower-cased at once is the same, offset for offset: a file of megabytes (T-0558) takes no per-character pass.
+  if (!/[İΣ]/.test(text)) {
+    const low = text.toLowerCase();
+    for (const w of words) {
+      if (!w) continue;
+      for (let i = low.indexOf(w); i >= 0; i = low.indexOf(w, i + w.length)) all.push([i, i + w.length]);
+    }
+    return pickRanges(all);
+  }
   let low = '';
   // For each code unit of `low`, where its character starts in `text`; one more entry for the end.
   const from: number[] = [];
@@ -18,7 +29,6 @@ export function matchRanges(text: string, words: readonly string[]): [number, nu
     i += ch.length;
   }
   from.push(text.length);
-  const all: [number, number][] = [];
   for (const w of words) {
     if (!w) continue;
     for (let i = low.indexOf(w); i >= 0; i = low.indexOf(w, i + w.length)) {
@@ -28,6 +38,11 @@ export function matchRanges(text: string, words: readonly string[]): [number, nu
       all.push([from[i], from[end]]);
     }
   }
+  return pickRanges(all);
+}
+
+/** The ranges in order, none overlapping: a longer one wins where two start at the same place. */
+function pickRanges(all: [number, number][]): [number, number][] {
   all.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
   const out: [number, number][] = [];
   for (const r of all) if (!out.length || r[0] >= out[out.length - 1][1]) out.push(r);

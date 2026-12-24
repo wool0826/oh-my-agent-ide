@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { VIEW_CUT_BYTES, VIEW_MAX_BYTES, jsonLines, viewCap, FRAME_OPEN_GAP, PAGE_CSP, PAGE_ZOOM_BRIDGE, VIEW_ZOOMS, stepViewZoom, viewZoom, zoomIntent, navIntent, frameLoads, frameOpens, PAGE_SANDBOX, headingLevels, outlineHtml, pageDoc, pagePath, pageUrl, IMAGE_CSP, imageRoot, localRefs, pathIn, viewImageType, plainText, insWidths, fileOpens, viewKind, viewSiblings, viewText } from '../src/shared/fileView';
+import { VIEW_CUT_BYTES, VIEW_MAX_BYTES, jsonLines, viewCap, FRAME_OPEN_GAP, PAGE_CSP, PAGE_ZOOM_BRIDGE, VIEW_ZOOMS, stepViewZoom, viewZoom, zoomIntent, navIntent, stepIntent, fileStepKey, stepFile, STEP_MSG, frameLoads, frameOpens, PAGE_SANDBOX, headingLevels, outlineHtml, pageDoc, pagePath, pageUrl, IMAGE_CSP, imageRoot, localRefs, pathIn, viewImageType, plainText, insWidths, fileOpens, viewKind, viewSiblings, viewText } from '../src/shared/fileView';
 import { mdHtml } from '../src/shared/markdown';
 
 test('fileView: local Markdown and HTML files open in the viewer, nothing else does', () => {
@@ -216,4 +216,35 @@ test('fileView: a file chip opens in the viewer when it shows the file, else and
   assert.equal(fileOpens('/w/report.md', true), 'app');
   assert.equal(fileOpens('/w/shot.png', false), 'app');
   assert.equal(fileOpens('/w/app.exe', false), 'app');
+});
+
+test('fileView: a page asks for a file step only as a plain { omaStep: 1 | -1 }', () => {
+  assert.equal(stepIntent({ [STEP_MSG]: 1 }), 1);
+  assert.equal(stepIntent({ omaStep: -1 }), -1);
+  for (const m of [null, 'omaStep', [1], { omaStep: 2 }, { omaStep: '1' }, { omaStep: 1, to: 'x' }]) assert.equal(stepIntent(m), null);
+  assert.ok(PAGE_ZOOM_BRIDGE.includes(STEP_MSG));
+});
+
+const key = (k: string, more: Partial<Parameters<typeof fileStepKey>[0]> = {}) => fileStepKey({ key: k, alt: false, ctrl: false, meta: false, shift: false, composing: false, prevented: false, owned: false, sideways: false, ...more });
+
+test('fileView: Left and Right step to the previous and next file', () => {
+  assert.equal(key('ArrowLeft'), -1);
+  assert.equal(key('ArrowRight'), 1);
+  assert.equal(key('ArrowUp'), null);
+  assert.equal(key('j'), null);
+});
+
+test('fileView: an arrow with a modifier, while selecting, composing, taken, in a field or sideways scroller is left alone', () => {
+  for (const more of [{ alt: true }, { ctrl: true }, { meta: true }, { shift: true }, { composing: true }, { prevented: true }, { owned: true }, { sideways: true }]) {
+    assert.equal(key('ArrowRight', more), null, JSON.stringify(more));
+  }
+});
+
+test('fileView: a step stops at either end of the list and needs the file in it', () => {
+  const list = ['a.md', 'b.yaml', 'c.json'];
+  assert.equal(stepFile(list, 'b.yaml', 1), 'c.json');
+  assert.equal(stepFile(list, 'b.yaml', -1), 'a.md');
+  assert.equal(stepFile(list, 'c.json', 1), null);
+  assert.equal(stepFile(list, 'a.md', -1), null);
+  assert.equal(stepFile(list, 'x.md', 1), null);
 });

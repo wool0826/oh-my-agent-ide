@@ -2,7 +2,7 @@
 // newest first by when each was made, a day a heading that folds and in it a group a task (T-0563), with a search. Each file is a tile with a preview (T-0300, shared/filePreview.ts):
 // it opens its file (an image in the app's viewer, a Markdown or HTML report in the sidebar's, ui/fileView.ts); its buttons show it in its folder or copy its path. A file that
 // is gone is dimmed and does not open.
-import { datedFiles, fileDays, fileEntries, fileName, filterFiles, type FileDay, type FileEntry, type FileGroup } from '../../shared/fileList';
+import { datedFiles, fileDays, fileEntries, fileName, filesOrder, filterFiles, type FileDay, type FileEntry, type FileGroup } from '../../shared/fileList';
 import { KIND_ICON, PreviewStore, fileExt, fileKind, fileMeta, previewHow, thumbName, type Preview } from '../../shared/filePreview';
 import { sizeText } from '../../shared/diffView';
 import { isImagePath, isLocalPath } from '../../shared/shots';
@@ -238,6 +238,9 @@ export function filesHtml(redraw: () => void) {
   };
   return `${head}<div class="fdl">${days.map(dayHtml).join('')}</div>${moreBtn(pageKey(null), left, PAGE_FILES)}`;
 }
+
+/** The tab's files with its search, in its order with every day open (T-0558): the viewer's Left and Right follow it. */
+export const filesInOrder = (): string[] => (S ? filesOrder(filterFiles(datedFiles(fileEntries(S.tasks), born), ui.filesQ), new Date()) : []);
 
 /** The tab was opened: files may have gone since they were asked about. */
 export function recheckFiles() {

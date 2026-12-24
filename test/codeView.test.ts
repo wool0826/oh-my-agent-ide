@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { jsonFolds, jsonHtml, yamlHtml } from '../src/shared/codeView';
+import { jsonFolds, jsonHtml, jsonLinesHtml, yamlBlockAfter, yamlHtml, yamlLinesHtml } from '../src/shared/codeView';
 import { parseDiffText } from '../src/shared/diffText';
 import { numberedLines } from '../src/shared/diffView';
 import { escHtml } from '../src/shared/markdown';
@@ -98,4 +98,25 @@ test('codeView: a .diff file\'s lines are headers, hunks, added, removed and con
 
 test('codeView: plain text is escaped as it is', () => {
   assert.equal(escHtml('a < b && "c" \'d\''), 'a &lt; b &amp;&amp; &quot;c&quot; &#39;d&#39;');
+});
+
+test('codeView: YAML coloured in chunks, each from the block scalar the one before ends in, is the whole coloured at once', () => {
+  const text = 'a: 1\nrun: |\n  echo x\n  # not a comment\nb: "s" # c\nlist:\n  - x: >\n      folded\n      text\nc: 2';
+  const lines = text.split('\n');
+  const whole = yamlHtml(text);
+  for (const cut of [1, 2, 3, 4, 7, 8]) {
+    const block = yamlBlockAfter(lines, 0, cut);
+    const head = yamlLinesHtml(lines, 0, cut);
+    assert.equal(head.block, block);
+    assert.equal(`${head.html}\n${yamlLinesHtml(lines, cut, lines.length, block).html}`, whole, `cut at ${cut}`);
+  }
+});
+
+test('codeView: large JSON lines are coloured as the tree colours them, keys apart from strings, text kept', () => {
+  const lines = ['{', '  "na\\"me": "a: \\"b\\"",', '  "n": -1.5e3, "ok": true, "v": null,', '  "list": ["x", 2]', '}', '<b>'];
+  const h = jsonLinesHtml(lines, 1, lines.length);
+  assert.ok(h.includes(String.raw`<span class="hl-fn">&quot;na\&quot;me&quot;</span>: <span class="hl-str">&quot;a: \&quot;b\&quot;&quot;</span>`));
+  assert.ok(h.includes('<span class="hl-num">-1.5e3</span>') && h.includes('<span class="hl-kw">true</span>') && h.includes('<span class="hl-kw">null</span>'));
+  assert.ok(h.includes('&lt;b&gt;') && !h.includes('<b>'));
+  assert.equal(h.replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'), lines.slice(1).join('\n'));
 });

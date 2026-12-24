@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { datedFiles, fileDays, fileEntries, filterFiles, groupFiles, type FileDaysView } from '../src/shared/fileList';
+import { datedFiles, fileDays, fileEntries, filesOrder, filterFiles, groupFiles, type FileDaysView } from '../src/shared/fileList';
 
 const task = (id: string, files: string[], at: string, workerId: string | null = 'W-01', title = `Task ${id}`) =>
   ({ id, title, workerId, files, finishedAt: at, updatedAt: at });
@@ -119,4 +119,11 @@ test('fileList: a search loads one page over all its matches, and the rest waits
   assert.deepEqual([one.days.map((d) => [d.n, d.groups[0].items.length, d.left]), one.left], [[[40, 40, 0], [40, 20, 0]], 60]);
   const two = fileDays(list, view({ folded: new Set(['2026-12-22']), shown: shown(60) }));
   assert.deepEqual([two.days.map((d) => d.groups.flatMap((g) => g.items).length), two.left], [[0, 40, 20], 20]);
+});
+
+test('fileList: the viewer\'s order holds every file as drawn, folded days and files past a page too', () => {
+  const list = datedFiles(fileEntries([task('T-1', ['/a/1.md', '/a/2.md'], at(22, 14)), task('T-2', ['/b/3.md'], at(22, 13)), task('T-0', ['/c/4.md'], at(18))]),
+    new Map([['/a/1.md', at(22, 9)], ['/a/2.md', at(20, 10)], ['/b/3.md', at(22, 12)]]));
+  assert.deepEqual(fileDays(list, view({ shown: () => 1 })).days.map((d) => d.open), [true, false, false]);
+  assert.deepEqual(filesOrder(list, NOW), ['/b/3.md', '/a/1.md', '/a/2.md', '/c/4.md']);
 });

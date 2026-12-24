@@ -129,3 +129,10 @@ export function fileDays(list: FileEntry[], v: FileDaysView): { days: FileDay[];
   }
   return { days, left };
 }
+
+/**
+ * Every file of the list in the order the Files tab draws it, as if every day were open and fully loaded: the order
+ * Left and Right step through in the viewer (T-0558), so they go on into a folded day or past a "Show more".
+ */
+export const filesOrder = (list: FileEntry[], now: Date): string[] =>
+  fileDays(list, { now, picked: new Map(), folded: new Set(), shown: () => Infinity }).days.flatMap((d) => d.groups.flatMap((g) => g.items.map((f) => f.path)));

@@ -1037,12 +1037,20 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .fv-md li { margin-block: var(--space-2); }
 .fv-md li::marker { color: var(--accent); }
 .fv-md ol > li::marker { font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
+/* A long Markdown file (T-0558): its blocks in groups, each styled and laid out only near the screen. */
+.fv-mdc { content-visibility: auto; contain-intrinsic-block-size: auto calc(var(--n, 1) * 2.5em); }
+.fv-mdc:first-child > :first-child { margin-top: 0; }
+.fv-mdc:last-child > :last-child { margin-bottom: 0; }
 .fv-pagebox { height: 100%; overflow: hidden; align-items: stretch; }
 .fv-page { display: block; width: 100%; height: 100%; border: 0; background: var(--ref-gray-0); }
 /* Zoom (T-0506, T-0516): CSS zoom reaches the frame's page, which is drawn at that scale and reflows to the box. */
 .fv-page, .fv-doc { zoom: var(--fvz, 1); }
 /* JSON, YAML, diff and text (T-0507): wrapped to the panel; a JSON object or array folds. */
 .fv-code { margin: 0; padding: var(--space-12) var(--space-16) var(--space-32); font-family: var(--font-mono); font-size: var(--fs-code); line-height: var(--lh-code); white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; user-select: text; }
+/* A long file's chunks (T-0558): laid out only near the screen; off it, each keeps its last height (its lines at first). */
+.fv-chg, .fv-ch { content-visibility: auto; contain-intrinsic-block-size: auto calc(var(--n, 1) * 1lh); }
+/* A chunk that ends in an empty line draws it (pre-wrap draws no line after a last line end), not copied or found. */
+.fv-code:not(.fv-diff) .fv-ch::after { content: '\200b'; }
 .fv-json .j-in { padding-left: 2ch; }
 .fv-json .j-r { padding-left: 1.4em; }
 .fv-json summary { margin-left: -1.4em; cursor: pointer; }
