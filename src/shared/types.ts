@@ -316,8 +316,14 @@ export interface UiOverlap {
  */
 export type MergeQueuePhase = 'waiting' | 'updating' | 'checks' | 'testing' | 'visual' | 'merging';
 
-/** Why a PR left the merge queue without being merged. tests: they failed on what would merge; testsError: they could not run. */
-export type MergeQueueLeft = 'ciFailed' | 'conflict' | 'changes' | 'review' | 'worker' | 'timeout' | 'baseMoved' | 'updateFailed' | 'mergeFailed' | 'visual' | 'tests' | 'testsError';
+/**
+ * Why a PR left the merge queue without being merged. tests: they failed on what would merge; testsError: they could
+ * not run; visualError: its screens could not be compared, and the user is asked (T-0569).
+ */
+export type MergeQueueLeft = 'ciFailed' | 'conflict' | 'changes' | 'review' | 'worker' | 'timeout' | 'baseMoved' | 'updateFailed' | 'mergeFailed' | 'visual' | 'visualError' | 'tests' | 'testsError';
+
+/** A card that asks whether to merge a PR held because its screens could not be compared (T-0569, shared/mergeHold.ts). */
+export interface MergeHold { taskId: string; prUrl: string }
 
 /** One PR in the merge queue, or one that left it and still says why. */
 export interface MergeQueueEntry {
@@ -345,6 +351,8 @@ export interface MergeQueueEntry {
   fails?: number;
   /** A local-only branch: the commit its default branch is being moved to, and since when (shared/queueRecovery.ts). */
   moving?: { commit: string; at: string } | null;
+  /** The user said to merge it though its screens could not be compared (T-0569): no screen check for this entry. */
+  noVisual?: boolean;
   left?: { why: MergeQueueLeft; at: string; detail?: string } | null;
 }
 
@@ -465,6 +473,8 @@ export interface Decision {
   script?: Pick<ShellScript, 'id' | 'name' | 'repo' | 'cmd'> | null;
   /** dispatcher: update_app asks to update the app to main (T-0519); it starts on the user's own yes only. */
   appUpdate?: UpdateAsk | null;
+  /** dispatcher: the merge queue asks whether to merge a PR whose screens could not be compared (T-0569); the user's own answer only. */
+  mergeHold?: MergeHold | null;
   /** dispatcher: the questions of a card that asks several, answered one at a time (T-0500); `options` is then empty. */
   parts?: DecisionPart[];
   /** parts: the step the card shows, 0…parts.length - 1 a question, parts.length the summary before sending. */

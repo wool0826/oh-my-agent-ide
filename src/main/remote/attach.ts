@@ -7,7 +7,7 @@ import { nativeImage } from 'electron';
 import { paths } from '../paths';
 import { log } from '../log';
 import { isLocalPath } from '../../shared/shots';
-import { ATTACH_BYTES_MAX, DOC_BYTES_MAX, PHOTO_BYTES_MAX, attachPlan, photoFit, type AttachCandidate, type AttachFile } from '../../shared/tgAttach';
+import { ATTACH_BYTES_MAX, DOC_BYTES_MAX, PHOTO_BYTES_MAX, attachPlan, photoFit, type AttachCandidate, type AttachFile, type AttachPick, type Skipped } from '../../shared/tgAttach';
 import type { UploadFile } from './telegramApi';
 
 /**
@@ -22,10 +22,14 @@ export function attachRoots(): string[] {
   return [...new Set([...roots, ...real])];
 }
 
-/** Which of `files` go with a message, as what; the rest are left out with a line in the log. */
-export function planAttachments(files: readonly string[]): AttachFile[] {
-  if (!files.length) return [];
+/**
+ * Which of `files` go with a message, as what; the rest are left out, each with its reason (the message says so,
+ * T-0573) and a line in the log.
+ */
+export function planAttachments(files: readonly string[]): AttachPick {
+  if (!files.length) return { files: [], skipped: [] };
   const cands: AttachCandidate[] = [];
+  const missing: Skipped[] = [];
   for (const raw of files) {
     const f = raw.trim();
     // Not on this computer's disks: not even looked at, so no network share is opened.
@@ -36,11 +40,13 @@ export function planAttachments(files: readonly string[]): AttachFile[] {
       const real = fs.realpathSync.native(f);
       const st = fs.statSync(real);
       if (st.isFile()) cands.push({ path: f, real, size: st.size });
-    } catch { /* gone: nothing to send */ }
+      else missing.push({ path: f, why: 'missing' });
+    } catch { missing.push({ path: f, why: 'missing' }); }
   }
   const plan = attachPlan(cands, attachRoots(), process.platform === 'win32');
-  if (plan.skipped.length) log.info('telegram files left out', plan.skipped.map((s) => `${path.basename(s.path)} (${s.why})`).join(', '));
-  return [...plan.photos, ...plan.docs];
+  const skipped = [...plan.skipped, ...missing];
+  if (skipped.length) log.info('telegram files left out', skipped.map((s) => `${path.basename(s.path)} (${s.why})`).join(', '));
+  return { files: [...plan.photos, ...plan.docs], skipped };
 }
 
 /**

@@ -348,6 +348,8 @@ export interface Outgoing {
   head?: number;
   /** Only its `files`, sent after the message `head` (T-0492). */
   upload?: boolean;
+  /** What its files are of (a task id), for the Dispatcher's line when one does not go (T-0573). */
+  about?: string;
 }
 
 /**

@@ -159,8 +159,15 @@ test('mergeQueue: a PR that moves the look has its screens compared last, and on
   assert.deepEqual(nextStep(entry({ phase: 'visual' }), v('running'), at(1000)), { do: 'wait', phase: 'visual' });
   assert.deepEqual(nextStep(entry({ phase: 'visual' }), v('diff'), at(1000)), { do: 'leave', why: 'visual' });
   assert.deepEqual(nextStep(entry({ phase: 'visual' }), v('pass'), at(1000)), { do: 'merge' });
-  // The check could not compare: it says nothing of the look, so it does not hold the merge.
-  assert.deepEqual(nextStep(entry({ phase: 'visual' }), v('error'), at(1000)), { do: 'merge' });
+  // The check could not compare: the PR is held like one whose tests could not run (T-0569), and the user is asked.
+  assert.deepEqual(nextStep(entry({ phase: 'visual' }), v('error'), at(1000)), { do: 'leave', why: 'visualError' });
+  assert.deepEqual(nextStep(entry(), facts({ tests: { state: 'error' } }), at(0)), { do: 'leave', why: 'testsError' });
+  // The user said to merge it anyway: this entry has no screen check, whatever the check would say.
+  for (const state of ['todo', 'running', 'diff', 'error'] as const) assert.deepEqual(nextStep(entry({ noVisual: true }), v(state), at(0)), { do: 'merge' });
+  // Its other checks still count.
+  assert.deepEqual(nextStep(entry({ noVisual: true }), facts({ tests: { state: 'fail' }, visual: { state: 'error' } }), at(0)), { do: 'leave', why: 'tests' });
+  assert.equal(tr('en', leftKey('visualError')), 'screens not compared');
+  assert.match(leftNote(task(1), 'visualError', 'failed before comparing'), /could not be compared .*asks the user.*\(failed before comparing\)/);
   // Not before the branch is on its base and its checks passed.
   assert.deepEqual(nextStep(entry(), facts({ behind: 1, visual: { state: 'todo' } }), at(0)), { do: 'update' });
   assert.deepEqual(nextStep(entry({ phase: 'checks' }), facts({ checks: { ...ok, ci: 'pending' }, visual: { state: 'todo' } }), at(0)), { do: 'wait', phase: 'checks' });

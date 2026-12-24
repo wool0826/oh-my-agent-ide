@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { flow, waitFor } from './harness.mjs';
 
@@ -235,4 +236,79 @@ flow('a PR is compared on its base before it merges, and stops when a screen it 
   // Each check ran in a worktree of its own, removed after it.
   const left = execFileSync('git', ['worktree', 'list'], { cwd: path.join(app.dir, 'repos', 'demo') }).toString();
   assert.doesNotMatch(left, /oma-visual/);
+});
+
+flow('a PR whose screens could not be compared is checked twice, then held for the user\'s own answer, and the others merge', {
+  repos: ['demo'],
+  gh: {
+    prs: {
+      // Its screen check fails before it compares anything.
+      [pr(1)]: open({ head: 'hold-1', files: ['src/app.css'] }),
+      // Its package.json cannot be read: not "no screen check".
+      [pr(2)]: open({ head: 'hold-2', files: ['src/app.css'] }),
+      // A screen with no baseline yet, and nothing else.
+      [pr(3)]: open({ head: 'hold-3', files: ['src/app.css'] }),
+      [pr(4)]: open({ files: ['src/main/x.ts'] }),
+    },
+  },
+}, async (app) => {
+  const runs = path.join(app.dir, 'visual-runs.txt');
+  const fails = `require('fs').appendFileSync(${JSON.stringify(runs)}, 'x'); process.exit(1);\n`;
+  const fresh = "const fs = require('fs'); fs.mkdirSync('test-results/visual', { recursive: true }); fs.writeFileSync('test-results/visual/menu-dark-new.png', 'x'); process.exit(1);\n";
+  await app.ghPr(pr(1), { headOid: visualBranch(app, 'hold-1', { 'src/app.css': 'a { }\n', 'visual.js': fails }) });
+  await app.ghPr(pr(2), { headOid: visualBranch(app, 'hold-2', { 'src/app.css': 'b { }\n', 'package.json': '{ "scripts": ' }) });
+  await app.ghPr(pr(3), { headOid: visualBranch(app, 'hold-3', { 'src/app.css': 'c { }\n', 'visual.js': fresh }) });
+  // The check folder of another app that is still running (this test's own process) is not this app's to clear: PR #536.
+  const other = path.join(os.tmpdir(), 'oma-visual', String(process.pid), 'demo-9-1');
+  fs.mkdirSync(other, { recursive: true });
+  fs.writeFileSync(path.join(other, 'f.txt'), 'x');
+  try {
+    // Away: nobody answers for the user.
+    await app.click('#away-btn');
+    await app.until("!document.querySelector('#away-pop').hidden && !!document.querySelector('#away-on')", 'the Away popover');
+    await app.click('#away-on');
+    await app.until("window.ide.call('state').then((s) => !!s.away?.on)", 'Away on');
+    await queueAll(app, 4);
+    await app.until(mergedCount(2), 'the third and fourth PRs merged');
+    assert.equal(fs.readFileSync(runs, 'utf8'), 'xx', 'the check ran twice');
+    assert.ok(fs.existsSync(path.join(other, 'f.txt')), 'the other app\'s folder is still there');
+    let s = await app.state();
+    const left = (n) => s.mergeQueue.find((e) => e.prUrl === pr(n))?.left;
+    assert.equal(left(1)?.why, 'visualError');
+    assert.equal(left(1)?.detail, 'failed before comparing');
+    assert.equal(left(2)?.why, 'visualError');
+    assert.equal(left(2)?.detail, 'package.json could not be read');
+    assert.deepEqual(asked(app).filter((x) => x.startsWith('merge')), ['merge 3', 'merge 4']);
+    await app.until(`${ROWS}.some((r) => /#1 Change 1 demo · Left: screens not compared/.test(r))`, 'the reason on its row');
+    // One card each, the user's own to answer; Away leaves them open.
+    const cards = () => s.decisions.filter((d) => d.status === 'pending' && d.mergeHold);
+    assert.deepEqual(cards().map((d) => d.title).sort(), ['Screens of #1 "Change 1" could not be compared. Merge anyway?', 'Screens of #2 "Change 2" could not be compared. Merge anyway?']);
+    assert.deepEqual(cards()[0].options.map((o) => o.label), ['Merge anyway', 'Keep held']);
+    assert.ok(cards().every((d) => d.userOnly));
+    const updates = async () => await app.evaluate("return await window.ide.call('e2e:updates')");
+    let told = await updates();
+    assert.ok(told.some((u) => /Change 3" was merged; new screens with no baseline picture: menu-dark/.test(u)), told.join('\n'));
+    // Nothing says the held PRs merged.
+    assert.ok(!told.some((u) => /Change [12]" was merged/.test(u)), told.join('\n'));
+    await app.evaluate(`${RUN} ${RUN} return 1;`);
+    s = await app.state();
+    assert.equal(cards().length, 2);
+    assert.equal(app.gh().prs[pr(1)].state, 'OPEN');
+    assert.equal(app.gh().prs[pr(2)].state, 'OPEN');
+    // "Keep held": the second stays out. "Merge anyway": the first merges without the screen check, on the base as it is now.
+    const card = (n) => cards().find((d) => d.mergeHold.prUrl === pr(n)).id;
+    await app.evaluate(`await window.ide.call('decision:answer', ${JSON.stringify(card(2))}, 'Keep held'); return 1;`);
+    await app.evaluate(`await window.ide.call('decision:answer', ${JSON.stringify(card(1))}, 'Merge anyway'); return 1;`);
+    await app.until(mergedCount(3), 'the first PR merged on the user\'s word');
+    assert.equal(fs.readFileSync(runs, 'utf8'), 'xx', 'not checked again');
+    assert.deepEqual(asked(app).filter((x) => x.startsWith('merge')), ['merge 3', 'merge 4', 'merge 1']);
+    told = await updates();
+    assert.ok(told.some((u) => /Change 1" was merged; its screens were not compared \(the user said to merge it anyway\)/.test(u)), told.join('\n'));
+    s = await app.state();
+    assert.equal(cards().length, 0);
+    assert.equal(left(2)?.why, 'visualError');
+    assert.equal(app.gh().prs[pr(2)].state, 'OPEN');
+  } finally {
+    fs.rmSync(path.dirname(other), { recursive: true, force: true });
+  }
 });
