@@ -6,8 +6,6 @@
 // Update (main/selfBuild.ts) and installs that build the same way, from a feed on this computer.
 
 import { app } from 'electron';
-import fs from 'node:fs';
-import path from 'node:path';
 import { createRequire } from 'node:module';
 import type { AppUpdater } from 'electron-updater';
 import { loadSettings } from './settings';
@@ -15,9 +13,10 @@ import { log } from './log';
 import { fakeMode } from './fake';
 import { buildMain, serveBuild, stopBuild } from './selfBuild';
 import { store } from './store';
-import { isAppRepo } from '../shared/buildStatus';
+import { isAppRepo, updateCheckOf } from '../shared/buildStatus';
+import { readMain, thisBuild } from './buildStatus';
 import {
-  MAIN_API, RELEASE_API, RELEASE_REPO, compareApi, sourceOf, feedOverride, installedCommit, mainFrom, mayApply, releaseUrl, updateFrom,
+  RELEASE_API, RELEASE_REPO, sourceOf, feedOverride, mayApply, releaseUrl, updateFrom,
   type ApplyBlockers, type UpdateInfo, type UpdateSource, type UpdateState, type UpdateView,
 } from '../shared/update';
 import { BUILD_STEPS } from '../shared/selfBuild';
@@ -44,6 +43,8 @@ let updater: AppUpdater | null = null;
 let held = false;
 /** Main's commits past this build (`behind`). */
 let commits: number | null = null;
+/** Why the last check of main failed (null: it answered, or none ran yet). */
+let problem: string | null = null;
 /** The main build's step (`building`, `buildFailed`). */
 let step = 0;
 /** Update was pressed: the ready update installs as soon as nothing is working. */
@@ -150,20 +151,26 @@ async function getJson(url: string): Promise<unknown> {
 /** The repository's latest release, when it is newer. */
 const checkLink = async (): Promise<UpdateInfo | null> => updateFrom(await getJson(RELEASE_API), app.getVersion());
 
-/** The commit this build was made from (a main build writes it into its package.json). */
-function thisCommit(): string | null {
-  try { return installedCommit(JSON.parse(fs.readFileSync(path.join(app.getAppPath(), 'package.json'), 'utf8'))); } catch { return null; }
-}
-
-/** How far main is past this build: a compare with the installed commit, or main's newest commit when that is not known. */
+/**
+ * How far main is past this build, from the reading app_build_status shows (main/buildStatus.ts readMain, T-0566).
+ * A check that failed keeps what was known and its reason (`problem`): it is never taken for "nothing newer".
+ */
 async function checkMain() {
   const fake = fakeMain();
   if (fake) { set({ state: 'behind', version: 'abc1234', commits: fake.commits }); return; }
-  const base = thisCommit();
-  const m = mainFrom(await getJson(base ? compareApi(base) : MAIN_API), !!base);
-  if (!m) { if (state === 'checking') set({ state: 'idle' }); return; }
-  if (m.commits === 0) set({ state: 'idle', version: null, url: null, commits: null });
-  else set({ state: 'behind', version: m.sha.slice(0, 7) || null, url: null, commits: m.commits });
+  const commit = thisBuild().commit;
+  const c = updateCheckOf(await readMain(commit), !!commit);
+  // A build started while main was read (the fetch takes a moment): its row stays.
+  if (state === 'building' || state === 'downloading' || state === 'ready' || state === 'buildFailed') return;
+  if (c.kind === 'failed') {
+    problem = c.problem;
+    log.warn('update check', c.problem);
+    if (state === 'checking') set({ state: 'idle' });
+    return;
+  }
+  problem = null;
+  if (c.kind === 'current') set({ state: 'idle', version: null, url: null, commits: null });
+  else set({ state: 'behind', version: c.sha.slice(0, 7) || null, url: null, commits: c.commits });
 }
 
 /** Looks for a newer version now. Does nothing in fake mode or with the setting off. */
@@ -267,16 +274,17 @@ export const fakeApplied = () => appliedFake;
 /** The update source changed: what the row shows is looked for again (a build, download or ready update stays). */
 export function followSource() {
   if (state === 'building' || state === 'downloading' || state === 'ready') return;
+  problem = null;
   set({ state: 'idle', version: null, url: null, commits: null, step: 0 });
   void checkUpdate();
 }
 
 /** The update as update_app reads it (T-0519, shared/updateApp.ts). */
-export const selfUpdate = (): SelfUpdate => ({ canBuild: canBuild(), checks: loadSettings().updateCheck, source: source(), state, commits, version });
+export const selfUpdate = (): SelfUpdate => ({ canBuild: canBuild(), checks: loadSettings().updateCheck, source: source(), state, commits, version, problem });
 
-/** update_app asks: with nothing known yet (before the first check, or after a source change), look now. */
+/** update_app asks: main is looked at now, unless a build, a download or a failed one is on the row. */
 export async function refreshSelfUpdate() {
-  if (fromMain() && (state === 'idle' || state === 'checking')) await checkUpdate();
+  if (fromMain() && (state === 'idle' || state === 'checking' || state === 'behind')) await checkUpdate();
 }
 
 /**

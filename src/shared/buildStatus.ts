@@ -103,6 +103,32 @@ export interface BuildStatus {
   problem?: string;
 }
 
+/** Main as it was read for a build's commit (main/buildStatus.ts readMain). */
+export interface MainRead extends Omit<BuildStatus, 'build' | 'tasks'> {
+  /** Read from a clone whose fetch failed: main as of its last fetch. */
+  stale?: boolean;
+}
+
+/** What the update check makes of a reading of main: main is ahead, the build is current, or the check failed. */
+export type UpdateCheck = { kind: 'behind'; sha: string; commits: number | null } | { kind: 'current' } | { kind: 'failed'; problem: string };
+
+/**
+ * The update check's answer from the reading app_build_status shows (T-0566): both tell the same facts. `known`: the
+ * build's commit is known, so main was compared with it; otherwise main's head alone means a newer build may exist.
+ * A reading that failed, or one from a clone that could not fetch and shows nothing new, is a failed check, never
+ * "current".
+ */
+export function updateCheckOf(m: MainRead, known: boolean): UpdateCheck {
+  const n = m.total ?? m.between.length;
+  const sha = m.head?.sha ?? m.between[0]?.sha ?? '';
+  if (m.problem || (!m.head && !n)) return { kind: 'failed', problem: m.problem ?? 'main could not be read' };
+  if (!known) return { kind: 'behind', sha, commits: null };
+  if (n > 0) return { kind: 'behind', sha, commits: n };
+  if (m.stale) return { kind: 'failed', problem: `git fetch failed (${m.source})` };
+  if (m.onMain === null) return { kind: 'failed', problem: `the build's commit could not be compared with main (${m.source})` };
+  return { kind: 'current' };
+}
+
 /** Is a rebuild needed? Yes, no, or unknown, with why. */
 export function rebuildVerdict(s: BuildStatus): string {
   if (!s.build.commit) return 'Unknown: this build has no commit recorded (built before T-0511, or without git).';

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildInfoFrom, buildStatusText, compareCommits, isAppRepo, logCommits, prOf, rebuildVerdict, tasksOf, type BuildStatus } from '../src/shared/buildStatus';
+import { buildInfoFrom, buildStatusText, compareCommits, isAppRepo, logCommits, prOf, rebuildVerdict, tasksOf, updateCheckOf, type BuildStatus, type MainRead } from '../src/shared/buildStatus';
 import type { Task } from '../src/shared/types';
 
 const A = 'a'.repeat(40);
@@ -65,4 +65,35 @@ test('buildStatus: says whether a rebuild is needed and lists what merged since,
   assert.match(rebuildVerdict({ ...s, onMain: false, between: [] }), /^Maybe: .*not on main/);
   assert.match(rebuildVerdict({ ...s, head: null, onMain: null, problem: 'GitHub said 403' }), /^Unknown: main could not be read \(GitHub said 403\)/);
   assert.match(rebuildVerdict({ ...s, build: { ...build, commit: null } }), /^Unknown: this build has no commit/);
+});
+
+const head = { sha: C, subject: 'Add states (#535)', at: '2026-12-24T07:55:00Z' };
+const read = (o: Partial<MainRead> = {}): MainRead => ({ head, between: [], onMain: true, source: 'clone of app', ...o });
+
+test('buildStatus: the update check finds newer commits on main from the reading app_build_status shows (T-0566)', () => {
+  const m = read({ between: [head, { sha: B, subject: 'Fix (#534)', at: null }] });
+  assert.deepEqual(updateCheckOf(m, true), { kind: 'behind', sha: C, commits: 2 });
+  assert.match(rebuildVerdict({ ...m, build: { commit: A, subject: null, dirty: false, builtAt: null }, tasks: new Map() }), /^Yes: 2 commit/);
+  // Over 250 behind GitHub lists a part only: the count is the total. As of a clone's last fetch, newer is still newer.
+  assert.deepEqual(updateCheckOf(read({ between: [head], total: 300, source: 'GitHub' }), true), { kind: 'behind', sha: C, commits: 300 });
+  assert.deepEqual(updateCheckOf(read({ between: [head], stale: true }), true), { kind: 'behind', sha: C, commits: 1 });
+  // A build with no commit recorded: main's head alone, the distance unknown.
+  assert.deepEqual(updateCheckOf(read({ onMain: null }), false), { kind: 'behind', sha: C, commits: null });
+});
+
+test('buildStatus: the update check says current only when main was read and has nothing past the build', () => {
+  assert.deepEqual(updateCheckOf(read(), true), { kind: 'current' });
+  // Built from a branch with nothing new on main.
+  assert.deepEqual(updateCheckOf(read({ onMain: false }), true), { kind: 'current' });
+});
+
+test('buildStatus: an update check that could not read main fails with the reason, never current', () => {
+  // The cause of T-0566: GitHub answers 404 for a private repository asked without an account.
+  const gone: MainRead = { head: null, between: [], onMain: null, source: 'GitHub', problem: 'GitHub said 404' };
+  assert.deepEqual(updateCheckOf(gone, true), { kind: 'failed', problem: 'GitHub said 404' });
+  assert.deepEqual(updateCheckOf(gone, false), { kind: 'failed', problem: 'GitHub said 404' });
+  assert.deepEqual(updateCheckOf({ ...gone, problem: undefined }, true), { kind: 'failed', problem: 'main could not be read' });
+  // A clone that could not fetch and shows nothing new proves nothing.
+  assert.deepEqual(updateCheckOf(read({ stale: true, source: 'clone of app, as of its last fetch' }), true), { kind: 'failed', problem: 'git fetch failed (clone of app, as of its last fetch)' });
+  assert.equal(updateCheckOf(read({ onMain: null }), true).kind, 'failed');
 });
