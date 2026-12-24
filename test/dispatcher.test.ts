@@ -1055,3 +1055,49 @@ test('withdraw_decision takes the card out of the inbox so no answer is taken; u
   assert.ok(events().some((e) => e.includes('already merged')));
   assert.match((await callTool('withdraw_decision', { decision_id: card.id, reason: 'again' })).text, /No decision card of yours/);
 });
+
+/* ---------- The hold near the usage limit (T-0579, T-0585) ---------- */
+
+/**
+ * The hold is on and the only account is forecast to run out within the hour, before its reset in 90 min (90% used
+ * 210 min into the 5h window: the rest goes in about 23 min); or the setting is off and the figures are gone again.
+ */
+function nearLimit(on: boolean) {
+  const none = { utilization: null, resetsAt: null };
+  Object.assign(loadSettings(), { usageHold: on, usageHoldAt: 60 });
+  Object.assign(loadSettings().accounts[0], { fiveHour: on ? { utilization: 90, resetsAt: new Date(Date.now() + 90 * 60_000).toISOString() } : none, sevenDay: none, pace: null });
+}
+beforeEach(() => nearLimit(false));
+
+test('create_task: a task held near the usage limit says so, until about when and how to start it, and the chat line gives the time (T-0585)', async () => {
+  nearLimit(true);
+  const r = await callTool('create_task', { title: 'Held job', prompt: 'Do it.', kind: 'other' });
+  assert.equal(r.error, false, r.text);
+  const task = store.data.tasks.at(-1)!;
+  assert.deepEqual([task.status, task.queueReason, task.workerId], ['queued', 'limit', null]);
+  assert.ok(Math.abs(Date.parse(task.usageHold!) - (Date.now() + 90 * 60_000)) <= 60_000, 'held until the reset');
+  assert.match(r.text, /queued with no Worker yet/);
+  assert.match(r.text, /It is held near the usage limit: every account that is on is forecast to run out before its reset/);
+  assert.match(r.text, /It starts by itself at about (?:\d\d-\d\d )?\d\d:\d\d, when the first limit resets, or sooner if the forecast clears\./);
+  assert.match(r.text, /reorder_queue/);
+  assert.doesNotMatch(r.text, /held by a usage limit or switched off/);
+  assert.match(events().at(-1)!, /^Queued "Held job"; near the usage limit, it starts about (?:\d\d-\d\d )?\d\d:\d\d$/);
+});
+
+test('create_task: two tasks made in a row near the usage limit are both held with the same note (T-0585)', async () => {
+  nearLimit(true);
+  const a = await callTool('create_task', { title: 'First', prompt: 'Do it.', kind: 'other' });
+  const b = await callTool('create_task', { title: 'Second', prompt: 'Do it.', kind: 'other' });
+  for (const r of [a, b]) assert.match(r.text, /It is held near the usage limit/);
+  assert.deepEqual(store.data.tasks.map((x) => [x.status, !!x.usageHold]), [['queued', true], ['queued', true]]);
+  assert.deepEqual(events().slice(-2).map((e) => /near the usage limit, it starts about/.test(e)), [true, true]);
+});
+
+test('create_task: with the hold off the same forecast holds nothing and the result has no hold note (T-0585)', async () => {
+  nearLimit(true);
+  loadSettings().usageHold = false;
+  const r = await callTool('create_task', { title: 'Free job', prompt: 'Do it.', kind: 'other' });
+  assert.equal(r.error, false, r.text);
+  assert.doesNotMatch(r.text, /held near the usage limit/);
+  assert.equal(store.data.tasks.at(-1)!.status, 'running');
+});
