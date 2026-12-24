@@ -219,6 +219,25 @@ for (const theme of ['dark', 'light']) {
     await app.hover({ x: 3, y: 3 });
     await shot('bots-fold', '#side-sec-bots');
 
+    // The Monitor's usage tab (T-0578), last, as it adds an account: two tasks' cost, one over its budget, an account
+    // with its figures and one with none; then the same in a narrow window.
+    await app.evaluate(`await window.ide.call('settings:save', { taskBudgetUsd: 3, dayBudgetUsd: 10 });
+      await window.ide.call('account:add', 'Team A', 'token', 'sk-ant-visual', 'team'); await window.ide.call('account:add', 'Team B', 'token', 'sk-ant-visual-2', 'team');
+      const s = await window.ide.call('state');
+      const ids = s.tasks.filter((x) => x.workerId).map((x) => x.id);
+      await window.ide.call('e2e:spend', ids[0], 4.2); if (ids[1]) await window.ide.call('e2e:spend', ids[1], 1.5);
+      await window.ide.call('e2e:usage', s.accounts[0].id, 62, new Date(Date.now() + 2.5 * 3600_000).toISOString(), 31, new Date(Date.now() + 80.5 * 3600_000).toISOString());
+      return 1;`);
+    await app.key('Digit7', '7', 55, process.platform === 'darwin' ? 4 : 2);
+    await app.until("!document.getElementById('mon-main').hidden && !!document.querySelector('#mon-main .mon-tabs')", 'the Monitor again');
+    await app.click('#mon-main [data-action="mon-tab"][data-v="usage"]');
+    await app.until("!!document.querySelector('#mon-main [data-u=\"groups\"] tbody tr') && /62%/.test(document.querySelector('#mon-main [data-u=\"accounts\"]')?.textContent ?? '')", 'the usage tab with its figures');
+    await app.hover({ x: 3, y: 3 });
+    await shot('usage', '#mon-main');
+    await app.cdp('Emulation.setDeviceMetricsOverride', { width: 900, height: H, deviceScaleFactor: 1, mobile: false });
+    await app.until("window.innerWidth === 900 && document.getElementById('win').clientWidth === 900", 'the narrow window');
+    await shot('usage-narrow', '#mon-main');
+
     if (!UPDATE) { fs.mkdirSync(OUT_DIR, { recursive: true }); fs.writeFileSync(mark('compared'), ''); }
     assert.deepEqual(misses, [], `Screens that look different; their pictures are in ${OUT_DIR}`);
   });

@@ -17,6 +17,7 @@ import { setBadge } from '../notify';
 import { store } from '../store';
 import { diffFile, filePreview, servePages, viewFile } from '../previews';
 import { resources } from '../resources';
+import { readUsageTab } from '../usageRead';
 
 /** Whether the zoom keys go to the file viewer (T-0506): the window catches them before any frame (index.ts). */
 export const viewerZoom = { keys: false };
@@ -26,6 +27,8 @@ export function registerAppIpc() {
   // The resource monitor (T-0390): the readings kept so far, and whether the window shows them in full now.
   handle('res:history', () => resources.history());
   handle('res:want', (full: boolean) => resources.want(full === true));
+  // The Monitor's usage tab (T-0578): what the tasks of a period cost, from the same reading as usage_report.
+  handle('usage:report', (period: string) => readUsageTab(period));
   handle('open:external', (url: string) => {
     if (fakeMode()) { e2eOpened.push(['open:external', url]); return; }
     if (/^https?:\/\//.test(url)) return shell.openExternal(url);
