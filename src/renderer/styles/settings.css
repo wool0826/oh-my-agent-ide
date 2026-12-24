@@ -1,0 +1,139 @@
+/* Settings: the window, panes and rows, search fields, voice rows, account cards.
+   Loaded in the order of index.css (T-0586). */
+/* settings: a full window — top bar, section list on the left, the chosen section centered on the right */
+.settings-win { position: fixed; inset: 0; z-index: var(--z-settings); background: var(--bg-backdrop); display: flex; flex-direction: column; }
+/* The title sits over the panes, on the axis of what they show, cut before it would reach the caption buttons; Back
+   keeps the column of the nav (H1) and starts where the strip does. */
+.stopbar { flex: none; height: var(--toolbar-h); display: grid; grid-template-columns: calc(var(--panel-inset) + var(--settings-nav-w)) minmax(0, 1fr); align-items: center; padding: max(0px, var(--strip-shift)) 0 max(0px, calc(-1 * var(--strip-shift))); }
+.stopbar > .sback { margin-left: var(--strip-start); }
+.stopbar h1 { margin: 0; justify-self: center; min-width: 0; max-width: calc(100% - 2 * var(--strip-end)); display: flex; align-items: center; gap: var(--space-8); font-size: var(--fs-headline); font-weight: 600; white-space: nowrap; }
+.stopbar h1 > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.stopbar h1 > svg { flex: none; width: var(--icon-md); height: var(--icon-md); color: var(--text-tertiary); }
+.stopbar .sback kbd.kc { margin-left: var(--space-4); }
+.stopbar .sback { justify-self: start; }
+.stopbar .sback svg { width: var(--icon-md); height: var(--icon-md); }
+.sbody { flex: 1; min-height: 0; display: flex; }
+.snav { flex: none; width: var(--settings-nav-w); margin: 0 0 var(--panel-inset) var(--panel-inset); padding: var(--space-12) var(--space-10); display: flex; flex-direction: column; overflow-y: auto; }
+/* A search field: one capsule wherever it is (UI audit C15); .searchbar and .ssearch only place it. */
+.search { display: flex; align-items: center; gap: var(--space-6); height: var(--control-lg); padding: 0 var(--space-12); border-radius: var(--radius-full); background: var(--surface-sunken); box-shadow: var(--well); color: var(--text-tertiary); flex: none; }
+.search > svg { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
+.search input { flex: 1; min-width: 0; border: 0; background: none; color: var(--text-primary); font: inherit; font-size: var(--fs-body); outline: none; user-select: text; }
+.search:focus-within { outline: var(--focus-outline); outline-offset: 0; }
+.ssearch { margin-bottom: var(--space-12); }
+.snav-i { display: flex; align-items: center; gap: var(--space-8); height: var(--control-md); padding: 0 var(--space-8); border-radius: calc(var(--radius-sm) - 2px); border: 0; background: none; color: var(--text-secondary); font-size: var(--fs-caption); text-align: left; cursor: pointer; position: relative; flex: none; }
+.snav-i svg { width: var(--icon-md); height: var(--icon-md); color: var(--text-tertiary); }
+.snav-i:hover { background: var(--surface-hover); color: var(--text-primary); }
+.snav-i.on { background: var(--surface-selected); color: var(--text-primary); font-weight: 600; }
+.snav-i.on svg { color: var(--accent); }
+.snav-i:focus-visible { outline: var(--focus-outline); outline-offset: 0; }
+.snav-g { display: flex; flex-direction: column; flex: none; }
+/* The thirteen panes and their headings fit the smallest window (640 high) without a scroll. */
+.snav-g + .snav-g { margin-top: var(--space-8); }
+.snav-h { margin: 0 var(--space-8) var(--space-4); font-size: var(--fs-caption2); font-weight: 600; color: var(--text-tertiary); }
+.snav-i .dot { position: absolute; right: var(--space-8); width: 7px; height: 7px; border-radius: 50%; background: var(--danger); }
+.snav .ver { margin: auto var(--space-8) 0; padding-top: var(--space-12); font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.spanes { flex: 1; min-width: 0; overflow-y: auto; scrollbar-gutter: stable both-edges; padding: var(--space-32) var(--space-32) var(--space-48); }
+.sinner { max-width: var(--settings-max); margin: 0 auto; }
+.pane { display: flex; flex-direction: column; gap: var(--space-24); }
+.pane h2 { margin: 0; font-size: var(--fs-display); font-weight: 700; line-height: var(--lh-title); }
+.scap { margin: 0 var(--space-4) var(--space-6); font-size: var(--fs-caption); font-weight: 600; color: var(--text-secondary); display: flex; gap: var(--space-8); align-items: baseline; }
+.scap small { font-size: var(--fs-caption2); font-weight: 500; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.sgrp { background: var(--surface-card); border-radius: var(--radius-lg); box-shadow: var(--rim); display: flex; flex-direction: column; }
+.sgrp > * + * { border-top: .5px solid var(--border-subtle); }
+.srow { display: flex; align-items: center; gap: var(--space-8); min-height: calc(var(--control-lg) + 2 * var(--space-8)); padding: var(--space-8) var(--space-16); }
+.srow[hidden] { display: none; }
+.srow.srow-hit { box-shadow: inset 0 0 0 2px var(--accent); border-radius: var(--radius-sm); }
+.srow.wrap { flex-wrap: wrap; }
+.srow.end { justify-content: flex-end; }
+/* A row that belongs to the one above it (the editor's command), set in under it. */
+.srow.ecmd > .lbl { padding-left: var(--space-16); }
+.srow .ewarn { display: inline-flex; align-items: center; gap: var(--space-4); font-size: var(--fs-caption); color: var(--warning-text); white-space: nowrap; }
+.srow .ewarn svg, .dd-btn > .ebadge { flex: none; }
+.srow .ewarn svg { width: 14px; height: 14px; }
+.srow > .lbl { flex: 1 0 auto; min-width: 120px; font-size: var(--fs-body); color: var(--text-primary); }
+.srow > .lbl.muted { color: var(--text-secondary); }
+.srow.note > .lbl { flex: 1 1 auto; }
+.srow .inp { height: var(--control-lg); border-radius: var(--radius-md); }
+.srow .inp.w { width: 280px; max-width: 100%; flex: 0 1 280px; }
+.srow .combo { flex: 0 1 280px; }
+/* The font field is a pill like the row's dropdowns (.dd-btn), and still takes typing (T-0472, audit L3). */
+.srow .combo .inp { padding-left: var(--space-12); border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--rim); font-size: var(--fs-body); }
+.srow .combo .inp::placeholder { color: var(--text-primary); }
+.srow .combo .inp:hover { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-raised); }
+.srow .combo .combo-btn { right: var(--space-4); }
+.srow .combo .inp[aria-invalid="true"] { box-shadow: var(--rim), 0 0 0 1px var(--danger); }
+.srow .combo .inp.is-warning { box-shadow: var(--rim), 0 0 0 1px var(--warning); }
+.srow .sval { min-width: 0; max-width: 320px; font-size: var(--fs-caption); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.srow .sval.muted { color: var(--text-tertiary); }
+.srow .sval.bad { color: var(--warning-text); }
+.srow .sval.err { color: var(--danger-text); white-space: normal; }
+/* Settings › Voice: the model with its state or download, and the words as chips (the work's own ones greyed). */
+.srow .vmodel { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-8); flex: 0 1 280px; min-width: 0; }
+.vmodel > .vbar { flex: 1 1 60px; }
+.vmodel > .sval { font-variant-numeric: tabular-nums; }
+.vok-tag { display: inline-flex; align-items: center; gap: var(--space-4); flex: none; font-size: var(--fs-caption); color: var(--success-text); }
+.vok-tag .sym { width: 12px; height: 12px; }
+.srow.vterms { flex-wrap: wrap; }
+.srow.vterms > .lbl { flex: 1 0 auto; }
+.vchips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-6); flex: 1 1 100%; order: 3; min-width: 0; }
+.vchips:empty { display: none; }
+.fchip.vterm { font-family: var(--font-mono); font-size: var(--fs-caption); }
+.fchip.vterm.auto { color: var(--text-tertiary); }
+.fchip.vterm .sym { color: inherit; }
+.srow .tg-code { font-family: var(--font-mono); font-size: var(--fs-body); font-weight: 600; letter-spacing: 0.08em; color: var(--text-primary); }
+#tg-left { font-variant-numeric: tabular-nums; }
+#tg-news { margin-top: var(--space-12); }
+.srow .sval.path { font-family: var(--font-mono); }
+.srow.vol > .lbl { flex: 0 0 auto; margin-right: var(--space-16); }
+.srow.vol .slider-wrap { flex: 1; }
+/* A window too narrow for the nav and a row's label and control side by side (a small window zoomed in): the nav and
+   the panes' margins give room, and a control goes under its label before it would leave its card. */
+@media (max-width: 700px) {
+  .settings-win { --settings-nav-w: 168px; }
+  .stopbar h1 { justify-self: start; margin-left: var(--space-12); max-width: calc(100% - var(--space-12) - var(--strip-end)); }
+  .spanes { padding: var(--space-16) var(--space-4) var(--space-32); }
+  .srow { flex-wrap: wrap; }
+  .srow > .lbl { flex: 1 1 auto; min-width: 0; }
+  .srow > :where(:not(.lbl)) { max-width: 100%; }
+}
+/* An invalid field is red wherever it is (C16): `markBad` sets aria-invalid; a field that only warns takes .is-warning. */
+.inp[aria-invalid="true"], .cp-hex[aria-invalid="true"] { box-shadow: var(--well), 0 0 0 1px var(--danger); }
+.inp.is-warning { box-shadow: var(--well), 0 0 0 1px var(--warning); }
+
+/* account cards */
+.acc-card { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); padding: var(--space-12) var(--space-16); }
+.avatar { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-size: var(--fs-caption); font-weight: 700; color: var(--text-on-solid); }
+.avatar.big { width: var(--icon-hero); height: var(--icon-hero); font-size: var(--fs-headline); margin-bottom: var(--space-6); }
+.acc-main { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.acc-name { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
+.acc-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-badge { flex: none; font-size: var(--fs-caption2); font-weight: 600; padding: 1px var(--space-8); border-radius: var(--radius-full); background: var(--accent-soft); color: var(--accent-text); }
+.plan-badge.chatgpt { background: var(--success-soft); color: var(--success-text); text-transform: capitalize; }
+.plan-badge.enterprise { background: var(--review-soft); color: var(--review-text); }
+.plan-badge.ollama { background: var(--neutral-soft); color: var(--text-secondary); }
+.acc-kind { font-size: var(--fs-caption); color: var(--text-secondary); }
+.acc-main .warn { font-size: var(--fs-caption); color: var(--warning-text); overflow-wrap: anywhere; }
+.acc-state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); margin-top: var(--space-2); }
+.acc-state .pill[tabindex]:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+/* Switched off: faded, its figures kept; at its limit: the bars on a red track. */
+.acc-card.off .avatar { filter: grayscale(1); opacity: .5; }
+.acc-card.off .acc-name b, .acc-card.off .acc-kind { color: var(--text-tertiary); }
+.acc-card.off .acc-meters { opacity: .45; }
+.acc-card.lim .meter { background: var(--danger-soft); }
+.acc-banner { display: flex; align-items: center; gap: var(--space-8); margin-bottom: var(--space-12); padding: var(--space-8) var(--space-8) var(--space-8) var(--space-12); border-radius: var(--radius-lg); background: var(--warning-soft); color: var(--warning-text); font-size: var(--fs-caption); font-weight: 600; }
+.acc-banner > .sym { flex: none; font-size: var(--icon-md); }
+.acc-banner > span { flex: 1; min-width: 0; }
+.acc-banner .btn { flex: none; }
+.acc-edit { display: flex; align-items: center; gap: var(--space-6); }
+.acc-card.editing .acc-main { flex-basis: 340px; }
+.acc-edit .inp { width: 180px; height: var(--control-md); }
+.acc-meters { flex: 1 1 220px; display: grid; grid-template-columns: 22px minmax(0, 1fr) 36px; align-items: center; column-gap: var(--space-8); row-gap: var(--space-6); font-size: var(--fs-caption2); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.acc-meters .meter { height: 5px; }
+.acc-meters .acc-ollama-n { grid-column: 1 / -1; }
+/* A model's name can be long (a registry path and a tag): it wraps inside its row and never pushes the context out. */
+.oll-model > .lbl { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-family: var(--font-mono); font-size: var(--fs-caption); user-select: text; }
+.oll-model > .sval { flex: none; }
+.mv { text-align: right; }
+.mv.hot { color: var(--danger-text); font-weight: 600; }
+.acc-ctl { flex: none; display: flex; align-items: center; gap: var(--space-12); margin-left: auto; }
+.acc-more { position: relative; flex: none; }

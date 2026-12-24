@@ -1,0 +1,49 @@
+/* Base: the old names as aliases of the tokens, the page, the icon default, the layers and PR colours.
+   Loaded in the order of index.css (T-0586). */
+/* Apple HIG, Liquid Glass (macOS Tahoe): floating glass panels and capsule controls over a backdrop, dark by default.
+   Every color, size, space, radius, shadow, blur, duration and z-index comes from tokens.css ("Graphite Glass",
+   docs/design-system), which loads first. New rules use the token names directly. */
+
+/* The names used before the tokens, kept as aliases so older markup (inline styles in app.ts) and rules
+   written against them keep working. Don't use them in new CSS. */
+:root {
+  --canvas: var(--bg-canvas); --win: var(--bg-canvas); --win-line: var(--border-default);
+  --accents: var(--bg-wash); --backdrop: var(--bg-backdrop); --page: var(--surface-sunken);
+  --glass: var(--surface-panel); --glass-2: var(--surface-raised); --glass-3: var(--surface-selected); --glass-hi: var(--surface-thumb);
+  --glass-menu: var(--surface-overlay); --group: var(--surface-card); --bubble-ai: var(--surface-raised); --seg-on: var(--surface-thumb);
+  --fill: var(--neutral-soft); --fill-2: var(--surface-hover);
+  --label: var(--text-primary); --label-2: var(--text-secondary); --label-3: var(--text-tertiary); --sep: var(--border-subtle);
+  --blue: var(--accent); --red: var(--danger); --orange: var(--warning); --green: var(--success); --yellow: var(--meter-caution);
+  --purple: var(--review); --indigo: var(--kind-repo); --teal: var(--kind-doc); --gray: var(--state-idle); --pink: var(--kind-pref);
+  --blur: var(--blur-panel); --rim-hi: var(--rim-strong); --rim-panel: var(--rim); --sheen: var(--surface-sheen); --lift: var(--shadow-3);
+  --r-panel: var(--radius-xl); --r-card: var(--radius-lg);
+  --mono: var(--font-mono); --focus: var(--focus-outline);
+  /* The UI font setting: app.ts writes --font (and --ui-font-size) on <html>. --font defaults to the token stack,
+     and body hands the chosen font back as --font-sans, so rules can use either name. */
+  --font: var(--font-sans);
+}
+body { --font-sans: var(--font); }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: clip; }
+body { background: var(--bg-backdrop); color: var(--text-primary); font-family: var(--font); font-size: var(--fs-body); line-height: var(--lh-ui); -webkit-font-smoothing: antialiased; user-select: none; }
+p { margin: 0; }
+code { font-family: var(--font-mono); font-size: max(.9em, var(--fs-caption2)); background: var(--surface-code-inline); padding: 1px var(--space-4); border-radius: var(--radius-xs); }
+pre { font-family: var(--font-mono); font-size: var(--fs-code); line-height: var(--lh-code); background: var(--surface-code); padding: var(--space-8) var(--space-10); border-radius: var(--radius-sm); overflow-x: auto; white-space: pre-wrap; word-break: break-word; margin: var(--space-4) 0; user-select: text; }
+svg.sym { width: 1em; height: 1em; flex: none; }
+/* A sprite icon with no size rule of its own is text-sized, not the 300×150 an svg of only a `<use>` gets (T-0418).
+   No specificity, so any rule that sizes it wins. */
+:where(svg:not([width], [height], [viewBox]):has(> use)) { width: 1em; height: 1em; }
+a { color: var(--text-link); text-decoration: none; cursor: pointer; }
+a:hover { text-decoration: underline; }
+button { font: inherit; }
+.drag { -webkit-app-region: drag; }
+.nodrag, .drag button, .drag input { -webkit-app-region: no-drag; }
+/* Layers over the window: Electron hit-tests drag regions before the page, so the toolbar under a scrim would still
+   drag (or maximize) the window. Each layer cancels them where it lies; a .drag inside one adds its own back. */
+#dlg, #cmdk, .settings-win, .dlg-back, .dlg, .cmdk, .pop, .ctxmenu, .upop, .click-catch { -webkit-app-region: no-drag; }
+[hidden] { display: none !important; }
+.c-error { color: var(--state-error); } .c-run { color: var(--state-run); } .c-done { color: var(--state-done); } .c-wait { color: var(--state-wait); } .c-idle { color: var(--state-idle); } .c-review { color: var(--state-review); } .c-repo { color: var(--kind-repo); } .c-pref { color: var(--kind-pref); } .c-doc { color: var(--kind-doc); }
+/* PR state, as on GitHub: open green, merged purple, closed gray (the --pr-* tokens at the end of tokens.css) */
+.c-pr-open { color: var(--pr-open); } .c-pr-merged { color: var(--pr-merged); } .c-pr-closed { color: var(--pr-closed); }
+.selectable { user-select: text; }

@@ -1,0 +1,55 @@
+/* Terminal: the dock's edge while it is in use, the side terminal and the real one (ui/xterm.ts).
+   Loaded in the order of index.css (T-0586). */
+/* The terminal in use: a grey edge round the dock, no accent line (T-0169). */
+.dock:has(.tm:focus-within) { box-shadow: var(--rim-strong), 0 0 0 1px var(--border-strong), var(--shadow-2); }
+@media (forced-colors: active) { .dock { border: 1px solid CanvasText; } .dock:has(.tm:focus-within) { border-color: Highlight; } .dock-tab[aria-selected="true"] { outline: 2px solid Highlight; } .sqb.on { outline: 2px solid Highlight; } }
+
+/* Side terminal (ui/terminal.ts): a tab of the dock. Its lines are mono on the code surface; nothing in it is a chat
+   message. */
+.tm-tb { flex: none; min-height: var(--control-sm); padding: 0 var(--space-8); border: 0; border-radius: var(--radius-full); background: none; color: var(--text-secondary); font: inherit; font-size: var(--fs-caption2); font-weight: 600; cursor: pointer; }
+.tm-tb:hover { background: var(--surface-hover); color: var(--text-primary); }
+.tm-tb:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+/* The real terminal (ui/xterm.ts): a chip per shell in the header, as the dock's own tabs but smaller and in mono;
+   one that ended goes grey. Each tab's xterm.js view fills the panel on the terminal's own colours (--term-*). */
+.tm-tabs { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--space-2); overflow-x: auto; scrollbar-width: none; }
+.tm-chip { flex: 0 1 auto; min-width: 64px; max-width: 200px; display: inline-flex; align-items: center; border-radius: var(--radius-full); color: var(--text-secondary); }
+.tm-chip:hover { background: var(--surface-hover); color: var(--text-primary); }
+.tm-chip:has(> .tm-tab[aria-selected="true"]) { background: var(--surface-selected); color: var(--text-primary); box-shadow: var(--rim); }
+.tm-chip.ended { color: var(--text-tertiary); }
+.tm-tab { flex: 1 1 auto; min-width: 0; min-height: var(--control-sm); display: inline-flex; align-items: center; padding: 0 var(--space-2) 0 var(--space-8); border: 0; border-radius: var(--radius-full); background: none; color: inherit; font: inherit; font-family: var(--font-mono); font-size: var(--fs-caption2); font-weight: 600; cursor: pointer; }
+.tm-tab span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tm-tab:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.btn.tm-close { margin-right: var(--space-2); }
+.btn.tm-close.tm-re svg { width: var(--icon-chev); height: var(--icon-chev); }
+.btn.tm-ib { position: relative; }
+.tm-pick { width: var(--space-16); margin-left: calc(var(--space-4) * -1); }
+.tm-pick .sym { width: var(--icon-xs); height: var(--icon-xs); }
+.tm-pick::after { content: ""; position: absolute; inset: 0 calc(var(--space-4) * -1); }
+.tm-off { flex: none; display: grid; place-items: center; color: var(--warning-text); font-size: var(--icon-sm); border-radius: 50%; }
+.tm-off:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.tm-x { flex: 1 1 auto; min-height: 0; position: relative; background: var(--term-bg); font-size: var(--fs-code); }
+.tm-v { position: absolute; inset: 0; }
+/* Room round the text; xterm's fit takes the padding off. */
+.tm-v .xterm { height: 100%; padding: var(--space-8) 0 var(--space-4) var(--space-12); }
+/* Over xterm.css's black: the padding round the text, and the Korean being composed (IME). */
+.tm-v .xterm .xterm-viewport { background-color: var(--term-bg); }
+.tm-v .xterm .composition-view { background: var(--term-bg); color: var(--term-fg); }
+.tm-find input { width: 14em; min-width: 0; padding: 0 var(--space-4); border: 0; background: none; color: var(--text-primary); font: inherit; outline: none; }
+.tm-find:focus-within { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+/* Room under the header, and lines scrolled up fade out under it rather than being cut (G1). */
+.tm-t { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-10); padding: var(--space-12) var(--space-12) var(--space-10); background: var(--surface-code); -webkit-mask-image: linear-gradient(to bottom, transparent 0, var(--mask-solid) 10px); mask-image: linear-gradient(to bottom, transparent 0, var(--mask-solid) 10px); }
+.tm-empty { margin: auto 0; font-size: var(--fs-caption); color: var(--text-tertiary); text-align: center; }
+.tm-run { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.tm-cmd { display: flex; align-items: center; gap: var(--space-8); min-width: 0; min-height: var(--control-sm); }
+.tm-ps { flex: none; font-family: var(--font-mono); font-size: var(--fs-code); font-weight: 700; color: var(--text-tertiary); }
+.tm-cmd code { flex: 0 1 auto; min-width: 0; background: none; padding: 0; font-size: var(--fs-code); font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tm-in { flex: 0 1 auto; min-width: 0; font-size: var(--fs-caption2); color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tm-cmd .pill { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-4); }
+.tm-cmd time { flex: none; font-size: var(--fs-caption2); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.tm-stop { flex: none; }
+.tm-out { margin: 0; padding: 0 0 0 var(--space-16); background: none; font-size: var(--fs-caption2); color: var(--text-secondary); }
+.tm-c { flex: none; display: flex; align-items: flex-start; gap: var(--space-8); padding: var(--space-8) var(--space-12); box-shadow: inset 0 .5px 0 var(--border-subtle); }
+.tm-c .tm-ps { line-height: 20px; }
+.tm-input { flex: 1; min-width: 0; height: 20px; max-height: 120px; padding: 0; border: 0; background: none; color: var(--text-primary); font-family: var(--font-mono); font-size: var(--fs-code); line-height: 20px; resize: none; outline: none; }
+.tm-input::placeholder { color: var(--text-tertiary); }
+@media (forced-colors: active) { .tm-input { outline: 1px solid CanvasText; } }

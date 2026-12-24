@@ -4,20 +4,22 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 // Every value in the renderer's CSS comes from src/renderer/tokens.css. This check fails on colours,
-// font sizes, radii and spacing written as literals anywhere else.
+// font sizes, radii and spacing written as literals anywhere else: any other sheet beside it, and the
+// area files of src/renderer/styles/ (T-0586), named here as `styles/<area>.css`.
 //
 // Not flagged: 0 and 1px (hairlines, below the smallest space token), em and % (relative to the
 // element), and numbers inside calc()/min()/max()/clamp() (geometry arithmetic around a token).
 
 const DIR = path.join(process.cwd(), 'src', 'renderer');
-const files = fs.readdirSync(DIR).filter((f) => f.endsWith('.css') && f !== 'tokens.css');
+const sheets = (dir: string) => fs.readdirSync(path.join(DIR, dir)).filter((f) => f.endsWith('.css')).map((f) => (dir ? `${dir}/${f}` : f));
+const files = [...sheets('').filter((f) => f !== 'tokens.css'), ...sheets('styles').filter((f) => f !== 'styles/index.css')];
 
 /** Literals kept on purpose: optical offsets tied to one component's own geometry. */
 const ALLOW: { file: string; selector: string; property: string; literal: string; why: string }[] = [
-  { file: 'styles.css', selector: '.sub', property: 'margin', literal: '17px', why: 'puts the sub-list rail under the disclosure centre' },
-  { file: 'styles.css', selector: '.br', property: 'margin', literal: '26px', why: 'reply branch elbow position, paired with --er and --bw' },
-  { file: 'styles.css', selector: '.br', property: 'padding-left', literal: '22px', why: 'reply branch elbow length, paired with --er and --bw' },
-  { file: 'styles.css', selector: '.slider::-webkit-slider-thumb', property: 'margin-top', literal: '-7px', why: 'centres the 18px thumb on the 4px track' },
+  { file: 'styles/sidebar.css', selector: '.sub', property: 'margin', literal: '17px', why: 'puts the sub-list rail under the disclosure centre' },
+  { file: 'styles/chat.css', selector: '.br', property: 'margin', literal: '26px', why: 'reply branch elbow position, paired with --er and --bw' },
+  { file: 'styles/chat.css', selector: '.br', property: 'padding-left', literal: '22px', why: 'reply branch elbow length, paired with --er and --bw' },
+  { file: 'styles/controls.css', selector: '.slider::-webkit-slider-thumb', property: 'margin-top', literal: '-7px', why: 'centres the 18px thumb on the 4px track' },
 ];
 
 const NAMED = ['white', 'black', 'red', 'green', 'blue', 'gray', 'grey', 'yellow', 'orange', 'purple', 'pink', 'silver', 'navy', 'teal', 'maroon'];
@@ -88,7 +90,7 @@ const sizeProblems = [
 ];
 
 test('css tokens: the renderer has stylesheets to check', () => {
-  assert.ok(files.includes('styles.css'));
+  assert.ok(files.includes('styles/base.css') && files.length > 20);
   assert.ok(decls.length > 500);
 });
 

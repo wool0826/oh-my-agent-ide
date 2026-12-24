@@ -1,0 +1,55 @@
+/* A running task's card (ui/runCard.ts).
+   Kept here in the cascade, at the end: the task id chip in text (T-0487), which belongs to chat.css.
+   Loaded in the order of index.css (T-0586). */
+/* A running task's card (ui/runCard.ts) beside the left sidebar: a status line, the title, the progress, the steps as
+   a timeline with the open one raised and what runs now under it, the branch and PR last. It never takes the pointer:
+   the row under it stays clickable. */
+.tip.card { flex-direction: column; align-items: stretch; gap: var(--space-10); width: 288px; min-height: 0; max-width: calc(100vw - 2 * var(--space-8)); padding: var(--space-12); border-radius: var(--radius-lg); background: var(--surface-overlay-solid); box-shadow: 0 0 0 .5px var(--border-default), var(--shadow-4); font-weight: var(--fw-regular); color: var(--text-primary); pointer-events: none; }
+.tip.card[data-side="right"] { translate: -2px 0; } .tip.card[data-side="left"] { translate: 2px 0; } .tip.card.on { translate: 0 0; }
+.rc-h { display: flex; align-items: center; gap: var(--space-6); font-size: var(--fs-caption2); color: var(--text-secondary); }
+.rc-h b { font-weight: var(--fw-semibold); color: var(--text-primary); }
+.rc-dot { flex: none; width: 7px; height: 7px; border-radius: var(--radius-full); background: var(--state-run); }
+.rc-h.err .rc-dot { background: var(--state-error); }
+.rc-h time { margin-left: auto; color: var(--text-tertiary); }
+.rc-t { margin-top: calc(-1 * var(--space-4)); font-weight: var(--fw-semibold); font-size: var(--fs-body); line-height: var(--lh-ui); overflow-wrap: anywhere; }
+.rc-p { display: flex; align-items: center; gap: var(--space-8); }
+.rc-p > span:last-child { font-size: var(--fs-caption2); color: var(--text-secondary); }
+.rc-pips { flex: 1; display: flex; gap: var(--space-2); }
+.rc-pips i { flex: 1; height: 3px; border-radius: var(--radius-full); background: var(--meter-track); }
+.rc-pips i.d { background: var(--state-run); opacity: .55; }
+.rc-pips i.c { background: var(--state-run); }
+.rc-pips.err i.d, .rc-pips.err i.c { background: var(--state-error); }
+.rc-steps { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.rc-steps li { position: relative; padding: var(--space-2) 0 var(--space-2) var(--space-20); font-size: var(--fs-caption); color: var(--text-tertiary); }
+.rc-steps li > span { overflow-wrap: anywhere; }
+.rc-steps li::before { content: ''; position: absolute; left: 4px; top: 8px; width: 5px; height: 5px; border-radius: var(--radius-full); box-shadow: inset 0 0 0 1px var(--border-strong); }
+.rc-steps li::after { content: ''; position: absolute; left: 6px; top: 15px; bottom: -7px; width: 1px; background: var(--border-subtle); }
+.rc-steps li:last-child::after, .rc-steps li.cur::after { display: none; }
+.rc-steps li.done { color: var(--text-secondary); }
+.rc-steps li.done::before { background: var(--state-run); box-shadow: none; opacity: .55; }
+.rc-steps li.cur { margin: var(--space-2) 0; padding: var(--space-6) var(--space-8) var(--space-8) var(--space-20); border-radius: var(--radius-sm); background: var(--surface-hover); color: var(--text-primary); font-weight: var(--fw-semibold); }
+.rc-steps li.cur::before { left: 3px; top: 12px; width: 7px; height: 7px; background: var(--state-run); box-shadow: 0 0 0 3px var(--meter-track); }
+.rc-steps.err li.done::before, .rc-steps.err li.cur::before { background: var(--state-error); }
+.rc-now { display: block; min-width: 0; padding: 0; border-radius: 0; background: none; font-family: var(--font-mono); font-size: var(--fs-caption2); font-weight: var(--fw-regular); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rc-steps .rc-now { margin-top: var(--space-2); }
+.rc-now.err { color: var(--danger-text); }
+.rc-f { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-12); padding-top: var(--space-10); border-top: .5px solid var(--border-subtle); font-size: var(--fs-caption2); color: var(--text-secondary); }
+.rc-chip { display: inline-flex; align-items: center; gap: var(--space-4); min-width: 0; max-width: 100%; }
+.rc-chip > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rc-chip .sym { flex: none; width: 12px; height: 12px; color: var(--text-tertiary); }
+.rc-chip.pr .sym { color: var(--pr-open); }
+
+/* Task id chip (T-0487): a task named in text; its card (the run card's parts) says what it is, a press goes to it. */
+.tref { display: inline-flex; align-items: center; padding: 0 var(--space-4); border-radius: var(--radius-xs); background: var(--accent-soft); color: var(--accent-text); font-size: .92em; font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+.tref:hover { box-shadow: inset 0 0 0 1px var(--accent); }
+.bub.me .tref { background: transparent; color: inherit; box-shadow: inset 0 0 0 1px currentColor; }
+.tref:focus-visible { outline: var(--focus-outline); outline-offset: 1px; }
+.tref-w { display: inline-flex; align-items: baseline; gap: var(--space-4); max-width: min(100%, 28em); }
+.tref-w > .tref { flex: none; }
+.tref-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rc-dot[data-st="queued"], .rc-dot[data-st="blocked"], .rc-dot[data-st="held"] { background: var(--state-wait); }
+.rc-dot[data-st="review"], .rc-dot[data-st="merged"] { background: var(--state-review); }
+.rc-dot[data-st="done"] { background: var(--state-done); }
+.rc-dot[data-st="failed"] { background: var(--state-error); }
+.rc-dot[data-st="cancelled"] { background: var(--state-idle); }
+.tref-h + .rc-t { margin-top: 0; }

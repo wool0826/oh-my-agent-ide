@@ -1,0 +1,146 @@
+/* List views: Workers, repositories and memory lists, the merge queue heading, PR badges, the after-merge script, the first run.
+   Loaded in the order of index.css (T-0586). */
+/* list views */
+.vhead { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-12); padding: var(--space-16) var(--space-20) var(--space-10); flex: none; }
+.vhead b { font-size: var(--fs-title); font-weight: 700; letter-spacing: var(--tracking-tight); line-height: var(--lh-title); }
+.vhead small { font-size: var(--fs-caption); color: var(--text-secondary); white-space: nowrap; }
+.vhead-r { display: flex; align-items: center; gap: var(--space-10); align-self: center; }
+.empty-view .btn { margin-top: var(--space-10); }
+.repo-add-row { display: flex; gap: var(--space-6); align-items: center; }
+.repo-add-row .inp { flex: 1; min-width: 0; }
+.repo-add-progress { margin-top: var(--space-6); font-size: var(--fs-caption); color: var(--text-secondary); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.repo-add-error { margin-top: var(--space-6); }
+.lst { padding: 0 var(--space-12) var(--space-12); display: flex; flex-direction: column; min-height: 0; overflow-y: auto; flex: 1; }
+.li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: var(--space-10); align-items: center; padding: var(--space-10) var(--space-12); border-radius: var(--radius-lg); box-shadow: inset 0 .5px 0 var(--border-subtle); cursor: default; }
+.li:first-child, .li.sel, .li.sel + .li { box-shadow: none; }
+.li:hover { background: var(--surface-hover); }
+.li.sel { box-shadow: inset 0 0 0 2px var(--accent); }
+.li.dim .m b { color: var(--text-secondary); font-weight: 500; }
+.li .m { min-width: 0; display: flex; flex-direction: column; }
+.li .m b { font-size: var(--fs-body); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.li .m span { font-size: var(--fs-caption); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.li .r { display: flex; align-items: center; gap: var(--space-8); font-size: var(--fs-caption); color: var(--text-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lst-h { font-size: var(--fs-caption2); font-weight: 600; color: var(--text-tertiary); padding: var(--space-12) var(--space-10) var(--space-4); }
+/* The merge queue above the Worker list: the sidebar's queue rows (.q-row), set off from the Workers by a hairline. */
+.mq { flex: none; margin-bottom: var(--space-8); padding-bottom: var(--space-8); border-bottom: 1px solid var(--border-subtle); }
+.mq .lst-h { padding-top: var(--space-4); }
+.mq-row .btn-icon + .btn-icon { margin-left: var(--space-2); }
+/* A CI waiver of the merge policy on the queue's heading (T-0424). */
+.mq .lst-h { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-6); }
+.mq-pol { padding-right: var(--space-2); }
+/* The repository list as columns (B2): name, default branch, path, then the pills; the narrow list drops path, then branch.
+   The columns are .repo-rows' and the header and each row take them as a subgrid, so they line up whatever a row's
+   pills measure. */
+#repo-main .lst { container-type: inline-size; }
+.repo-rows { flex: none; display: grid; column-gap: var(--space-8); grid-template-columns: 22px minmax(0, 1.3fr) minmax(0, .6fr) minmax(0, 1fr) auto; }
+.li.repo, .li-cols.repo { grid-column: 1 / -1; grid-template-columns: subgrid; }
+.li.repo .r { justify-content: flex-end; }
+.li.repo .r .pill .sym, .sh-run header .pill .sym { flex: none; width: var(--icon-xs); height: var(--icon-xs); }
+.li .r .mbud.over { color: var(--warning-text); }
+.li-cols { display: grid; gap: var(--space-8); padding: var(--space-8) var(--space-10) var(--space-4); font-size: var(--fs-caption2); font-weight: 600; color: var(--text-tertiary); }
+.li-cols > span, .li .c-br, .li .c-path { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.li .c-br, .li .c-path { font-family: var(--font-mono); font-size: var(--fs-caption); color: var(--text-secondary); }
+.li-cols + .li:not(.sel) { box-shadow: none; }
+@container (max-width: 560px) {
+  .repo-rows { grid-template-columns: 22px minmax(0, 1fr) minmax(0, .5fr) auto; }
+  .li.repo .c-path, .li-cols.repo .c-path { display: none; }
+}
+@container (max-width: 400px) {
+  .repo-rows { grid-template-columns: 22px minmax(0, 1fr) auto; }
+  .li.repo .c-br, .li-cols.repo .c-br { display: none; }
+}
+.pill { font-size: var(--fs-caption2); font-weight: 600; display: inline-flex; align-items: center; gap: var(--space-4); min-height: 18px; padding: 0 var(--space-8); border-radius: var(--radius-full); background: var(--neutral-soft); color: var(--text-secondary); white-space: nowrap; flex-shrink: 0; }
+.pstat { display: inline-flex; align-items: center; gap: var(--space-6); flex-shrink: 0; }
+.pstat .age { font-size: var(--fs-caption2); color: var(--text-tertiary); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pill[data-tone="accent"] { background: var(--accent-soft); color: var(--accent-text); }
+.pill[data-tone="danger"] { background: var(--danger-soft); color: var(--danger-text); }
+.pill[data-tone="review"] { background: var(--review-soft); color: var(--review-text); }
+.pill[data-tone="success"] { background: var(--success-soft); color: var(--success-text); }
+.pill[data-tone="warning"] { background: var(--warning-soft); color: var(--warning-text); }
+.pill[data-tone="pr-open"] { background: var(--pr-open-soft); color: var(--pr-open-text); }
+.pill[data-tone="ask"] { background: var(--state-ask); color: var(--text-on-ask); }
+/* A Worker's row: its own button and Continue side by side, not one inside the other (L14). */
+.li.wrow { display: flex; align-items: center; gap: var(--space-8); padding: 0; }
+.li.wrow > .li-main { flex: 1; min-width: 0; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: var(--space-10); align-items: center; padding: var(--space-10) var(--space-12); border-radius: inherit; }
+.li.wrow > .li-main:has(+ .btn) { padding-right: 0; }
+.li.wrow > .btn { flex: none; margin-right: var(--space-12); }
+.li-main:focus-visible { outline: var(--focus-outline); outline-offset: -2px; }
+.li .m .l2 { display: flex; align-items: center; gap: var(--space-6); }
+.li .m .l2 .tx { min-width: 0; }
+.li .m .l2.err .tx { color: var(--danger-text); }
+/* The plan as pips before the sentence: done, current, to do. */
+.li .m .pips, .pips { flex: none; display: inline-flex; gap: var(--space-2); overflow: visible; }
+.pips i { width: 9px; height: 3px; border-radius: var(--radius-full); background: var(--neutral-soft); }
+.pips i.d { background: color-mix(in srgb, var(--state-run) 55%, transparent); }
+.pips i.c { background: var(--state-run); animation: pulse var(--dur-attention) var(--ease-in-out) infinite; }
+.pips.still i.c { animation: none; }
+.pips.err i.d { background: var(--text-disabled); } .pips.err i.c { background: var(--state-error); animation: none; }
+/* The context, shown from half the window; orange from where the session is compacted. */
+.ctxm { display: inline-flex; align-items: center; gap: var(--space-4); }
+.ctxm.warn { color: var(--warning-text); } .ctxm.warn .ring .val { stroke: var(--state-wait); }
+/* The whole plan in the Worker panel: a mark and a label per step. */
+.plan-steps { margin: 0; padding: var(--space-10) var(--space-12); list-style: none; display: flex; flex-direction: column; gap: var(--space-6); }
+.plan-steps li { display: flex; align-items: flex-start; gap: var(--space-8); font-size: var(--fs-caption); color: var(--text-secondary); }
+.plan-steps li > span:not(.sr-only) { min-width: 0; overflow-wrap: anywhere; }
+.plan-steps i { flex: none; width: 14px; height: 14px; margin-top: 1px; border-radius: 50%; display: grid; place-items: center; box-shadow: inset 0 0 0 1.5px var(--border-default); }
+.plan-steps i svg { width: var(--icon-xs); height: var(--icon-xs); }
+.plan-steps .done i { box-shadow: none; background: var(--accent-soft); color: var(--accent-text); }
+.plan-steps .cur { color: var(--text-primary); font-weight: 600; }
+.plan-steps .cur i { box-shadow: inset 0 0 0 1.5px var(--state-run); }
+.plan-steps .cur i::after { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--state-run); }
+.plan-steps .err { color: var(--danger-text); font-weight: 600; }
+.plan-steps .err i { box-shadow: none; background: var(--danger-soft); color: var(--danger-text); }
+/* PR readiness badges (CI, conflicts, review). <i>, so the span rules of cards don't recolor them. */
+.prst { display: inline-flex; flex-wrap: wrap; gap: var(--space-4); vertical-align: 1px; }
+.prst i { font-style: normal; font-size: var(--fs-caption2); font-weight: 600; line-height: 1.5; padding: 0 var(--space-8); border-radius: var(--radius-full); background: var(--neutral-soft); color: var(--text-secondary); white-space: nowrap; }
+.prst i.ok { background: var(--success-soft); color: var(--success-text); }
+.prst i.bad { background: var(--danger-soft); color: var(--danger-text); }
+.prst i.run { background: var(--accent-soft); color: var(--accent-text); }
+.prst i.warn { background: var(--warning-soft); color: var(--warning-text); }
+.kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); font-size: var(--fs-caption); }
+.kv > span:nth-child(odd) { min-width: 84px; max-width: 140px; overflow-wrap: normal; }
+.kv > span { padding: var(--space-6) var(--space-12); min-width: 0; overflow-wrap: anywhere; user-select: text; }
+.kv > span:nth-child(odd) { color: var(--text-secondary); padding-right: 0; user-select: none; }
+.kv > span:nth-child(n+3) { border-top: .5px solid var(--border-subtle); }
+.kv > span.err { color: var(--danger-text); }
+.kv > span.warn { color: var(--warning-text); }
+.mini { padding: var(--space-8) var(--space-12); display: flex; flex-direction: column; gap: 1px; }
+.mini + .mini { border-top: .5px solid var(--border-subtle); }
+.mini b { font-weight: 600; font-size: var(--fs-body); overflow-wrap: anywhere; }
+.mini span { color: var(--text-secondary); font-size: var(--fs-caption); overflow-wrap: anywhere; }
+.memtext { padding: var(--space-10) var(--space-12); font-size: var(--fs-body); line-height: var(--lh-body); user-select: text; overflow-wrap: anywhere; }
+.ins-act { display: flex; gap: var(--space-6); justify-content: flex-end; flex-wrap: wrap; }
+/* The repository's after-merge script (ui/afterMerge.ts): the script picker, all of its command, and the rows under it. */
+.am-pick { display: flex; align-items: center; gap: var(--space-8); flex-wrap: wrap; margin: 0 0 var(--space-8); }
+.am-kv { margin-top: var(--space-8); }
+.am-l { display: flex; align-items: center; gap: var(--space-6); flex-wrap: wrap; }
+.am-l code { font-family: var(--font-mono); font-size: var(--fs-caption2); }
+.am-del, .am-add { display: block; }
+.am-del { background: var(--diff-del-bg); color: var(--diff-del-text); }
+.am-add { background: var(--diff-add-bg); color: var(--diff-add-text); }
+.am-acts { margin-top: var(--space-8); align-items: center; }
+/* The first run before an account (A1): numbered steps, each with its one button; the open one carries the ring. */
+.empty-view.setup { gap: var(--space-12); }
+.setup-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-8); width: min(380px, 100%); }
+.setup-step { display: flex; align-items: center; gap: var(--space-10); min-height: calc(var(--control-lg) + 2 * var(--space-8)); padding: var(--space-8) var(--space-8) var(--space-8) var(--space-12); border-radius: var(--radius-lg); background: var(--surface-card); box-shadow: var(--rim); text-align: left; }
+.setup-step.cur { box-shadow: 0 0 0 2px var(--accent); }
+.setup-step .num { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: var(--fs-caption); font-weight: 600; font-variant-numeric: tabular-nums; background: var(--surface-raised); color: var(--text-secondary); max-width: none; }
+.setup-step.done .num { background: var(--success-solid); color: var(--text-on-solid); }
+.setup-step .num svg { width: var(--icon-xs); height: var(--icon-xs); margin: 0; color: inherit; }
+.setup-step .lbl { flex: 1; min-width: 0; max-width: none; font-size: var(--fs-body); color: var(--text-primary); }
+.setup-step.done .lbl { color: var(--text-secondary); }
+.setup-step .ok { flex: none; padding-right: var(--space-8); color: var(--text-tertiary); }
+.empty-view .setup-step .btn { margin-top: 0; flex: none; }
+.searchbar { margin: 0 var(--space-20) var(--space-10); }
+.hit { padding: var(--space-8) var(--space-12); border-radius: var(--radius-lg); display: flex; flex-direction: column; gap: var(--space-2); cursor: default; }
+.hit:hover { background: var(--surface-hover); }
+.hit small { color: var(--text-secondary); font-size: var(--fs-caption2); }
+.hit span { font-size: var(--fs-body); overflow-wrap: anywhere; }
+.msync { display: flex; align-items: center; gap: var(--space-8); flex: 1; min-width: 0; font-size: var(--fs-caption); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.msync .sym { font-size: var(--icon-md); }
+.msync .ic { width: var(--icon-md); height: var(--icon-md); }
+.msync b { font-weight: 600; color: var(--text-primary); white-space: nowrap; }
+.msync > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msync.bad b { color: var(--warning-text); }
+.msync-err { font-family: var(--font-mono); font-size: var(--fs-caption2); line-height: var(--lh-code); color: var(--text-secondary); padding: var(--space-8) var(--space-16); border-top: .5px solid var(--border-subtle); overflow-wrap: anywhere; user-select: text; }
+.memedit { flex: 1; min-height: 300px; max-height: none; field-sizing: fixed; font-family: var(--font-mono); font-size: var(--fs-code); }

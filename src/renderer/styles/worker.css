@@ -1,0 +1,258 @@
+/* Worker view: the session header, split panes, Changes, plan and report cards, images, paging.
+   Loaded in the order of index.css (T-0586). */
+/* Worker session header */
+.wk-list, .wk-session { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+.shead { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-6) var(--space-16) var(--space-8); flex: none; }
+.shead .st { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.shead .ws-tabs { flex: none; }
+/* Open in the editor (item 3A): one pill, the default editor's badge and "Open", then the chevron for the menu. */
+.osplit { flex: none; display: inline-flex; align-items: center; height: var(--ctl-bar); border-radius: var(--radius-full); background: var(--surface-track); box-shadow: var(--rim); }
+.osplit > button { display: inline-flex; align-items: center; gap: var(--space-6); height: 100%; border: 0; background: none; color: var(--text-primary); font: inherit; font-size: var(--fs-caption); font-weight: 500; cursor: pointer; }
+.osplit > .osplit-main { padding: 0 var(--space-10); border-radius: var(--radius-full) 0 0 var(--radius-full); }
+.osplit > .osplit-more { padding: 0 var(--space-8) 0 var(--space-6); border-left: 1px solid var(--border-subtle); border-radius: 0 var(--radius-full) var(--radius-full) 0; color: var(--text-secondary); }
+.osplit-more svg { width: var(--icon-chev); height: var(--icon-chev); rotate: 90deg; }
+.osplit > button:hover, .osplit-more[aria-expanded="true"] { background: var(--surface-hover); }
+.osplit > button:focus-visible { outline: var(--focus-outline); outline-offset: 0; }
+@media (max-width: 1000px) { .osplit-l { display: none; } .osplit > .osplit-main { padding: 0 var(--space-8); } }
+/* An editor's two-letter badge: the menu, the split button, Settings. */
+.ebadge { flex: none; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: var(--radius-xs); background: var(--editor-vscode); color: var(--text-on-solid); font-size: var(--fs-micro); font-weight: 700; letter-spacing: -.02em; line-height: 1; }
+.ebadge.e-cursor { background: var(--editor-cursor); color: var(--editor-cursor-ink); box-shadow: var(--rim-strong); }
+.ebadge.e-idea { background: var(--editor-idea); }
+.ebadge.e-custom { background: var(--surface-thumb); color: var(--text-primary); box-shadow: var(--rim); }
+.shead .ws-tabs[hidden] { display: none; }
+/* Two Workers side by side (item 15A): two panes, the selected one ringed, the other lit under the pointer (a click
+   selects it). Each header is compact: title, tabs, the open button as an icon, ⋯, close. */
+.content.panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-8); padding: 0 var(--space-8) var(--space-8) 0; }
+.content.panes > .wk-session { min-width: 0; border-radius: var(--radius-xl); background: color-mix(in srgb, var(--surface-panel) 60%, transparent); box-shadow: var(--rim); overflow: hidden; }
+.content.panes > #wk-session { box-shadow: var(--rim), inset 0 0 0 2px var(--accent); }
+.content.panes.pair-left > .wk-pair { order: -1; }
+.content.panes > .wk-pair:hover { background: linear-gradient(var(--surface-hover), var(--surface-hover)), color-mix(in srgb, var(--surface-panel) 60%, transparent); }
+.content.panes .shead { gap: var(--space-6); padding: var(--space-6) var(--space-6) var(--space-6) var(--space-12); }
+.content.panes .shead > [data-action="close-session"] { display: none; }
+.content.panes .shead > .st { order: 1; }
+.content.panes .shead > .ws-tabs { order: 2; }
+.content.panes .shead > .osplit { order: 3; }
+.content.panes .shead > .btn-icon { order: 4; }
+.content.panes .shead > .pclose { order: 5; }
+.content.panes .shead .st b { font-size: var(--fs-caption); }
+.content.panes .ws-tabs > button { padding: 0 var(--space-8); font-size: var(--fs-caption2); }
+.content.panes .osplit-l { display: none; }
+.content.panes .osplit > .osplit-main { padding: 0 var(--space-8); }
+/* A pane too narrow for its whole header (about 330px, at the 1100px window that still shows two) puts its tabs on a
+   second line, so ⋯ and close stay in sight (T-0396, audit L2). */
+.content.panes .shead { container-type: inline-size; flex-wrap: wrap; row-gap: var(--space-4); }
+@container (max-width: 330px) {
+  .content.panes .shead > .ws-tabs { order: 7; }
+  .content.panes .shead::after { content: ''; order: 6; flex-basis: 100%; }
+}
+.content.panes :is(.thread, .diffv) { padding-left: var(--space-12); padding-right: var(--space-12); }
+.content.panes .composer { left: var(--space-8); right: var(--space-8); bottom: var(--space-8); }
+.wk-pair .composer { cursor: text; }
+.wk-pair .send { opacity: .4; }
+.wp-input { flex: 1; min-width: 0; align-self: center; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.wp-input:empty::before { content: attr(data-ph); color: var(--text-tertiary); }
+
+/* worker changes */
+.diffv { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-10) var(--space-20) calc(var(--composer-h, 46px) + var(--tray-at, 0px) + 30px); display: flex; flex-direction: column; gap: var(--space-10); }
+.diffv[hidden] { display: none; }
+.diff-h { display: flex; align-items: center; gap: var(--space-10); font-size: var(--fs-caption); }
+.diff-h .br { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.diff-h .br small { font-size: var(--fs-caption2); font-weight: 400; color: var(--text-secondary); }
+.diff-h .seen-n { color: var(--text-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.diff-h .seg { flex: none; }
+.diff-note { font-size: var(--fs-caption); color: var(--warning-text); }
+b.plus { color: var(--diff-add-text); font-weight: 600; }
+b.minus { color: var(--diff-del-text); font-weight: 600; }
+/* the Changes tab's states, file list and file cards (item 10A) */
+.diff-state { display: flex; align-items: center; justify-content: center; gap: var(--space-8); padding: var(--space-24) 0; color: var(--text-secondary); font-size: var(--fs-body); }
+.diff-err { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-6) var(--space-6) var(--space-6) var(--space-12); border-radius: var(--radius-lg); background: var(--danger-soft); color: var(--text-primary); font-size: var(--fs-body); font-weight: 600; }
+.diff-err > svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; color: var(--state-error); }
+.diff-err > span { flex: 1; min-width: 0; }
+.dlist { display: flex; flex-direction: column; padding: var(--space-4) 0; border-radius: var(--radius-lg); background: var(--surface-card); box-shadow: var(--rim); }
+.dli { display: flex; align-items: center; gap: var(--space-10); padding: 0 var(--space-12); }
+.dli:hover { background: var(--surface-hover); }
+.dli-p { flex: 1; min-width: 0; padding: var(--space-6) 0; border: 0; background: none; color: var(--text-primary); font-family: var(--font-mono); font-size: var(--fs-code); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; cursor: pointer; }
+.dli-p:focus-visible { outline: var(--focus-outline); outline-offset: -2px; }
+.dli .n, .df-h .n { flex: none; font-family: var(--font-mono); font-size: var(--fs-code); font-variant-numeric: tabular-nums; }
+.dfs { display: flex; flex-direction: column; gap: var(--space-10); }
+.df { border-radius: var(--radius-lg); background: var(--surface-card); box-shadow: var(--rim); overflow: hidden; }
+.df.focus { box-shadow: 0 0 0 2px var(--accent); }
+.df-h { display: flex; align-items: center; gap: var(--space-8); min-height: var(--control-h, 34px); padding: 0 var(--space-8) 0 var(--space-12); font-size: var(--fs-caption); }
+.df-t { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: var(--space-8); padding: 0; border: 0; background: none; color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; }
+.df-t:focus-visible { outline: var(--focus-outline); outline-offset: -2px; }
+.df-h .chev { flex: none; width: var(--icon-chev); height: var(--icon-chev); color: var(--text-tertiary); transition: rotate var(--dur-fast) var(--ease-standard); }
+.df.open .df-h .chev { rotate: 90deg; }
+.df-h .st { flex: none; width: 16px; height: 16px; border-radius: var(--radius-xs); display: grid; place-items: center; font-size: var(--fs-badge); font-weight: 600; color: var(--text-secondary); background: var(--neutral-soft); }
+.df-h .st-A { background: var(--success-soft); color: var(--success-text); }
+.df-h .st-D { background: var(--danger-soft); color: var(--danger-text); }
+.df-h .st-M { background: var(--warning-soft); color: var(--warning-text); }
+.df-h .st-R { background: var(--review-soft); color: var(--review-text); }
+.df-h .p { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: var(--fs-code); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
+.df-h small { flex: none; color: var(--text-tertiary); }
+.df-seen { flex: none; display: flex; align-items: center; gap: var(--space-6); color: var(--text-secondary); white-space: nowrap; cursor: pointer; }
+.df-b { margin: 0; max-height: 520px; overflow: auto; background: var(--surface-sunken); font-family: var(--font-mono); font-size: var(--fs-code); line-height: var(--lh-code); user-select: text; border-top: .5px solid var(--border-subtle); }
+.dr { position: relative; display: flex; white-space: pre; min-width: max-content; }
+.dr .ln { flex: none; width: 3.6em; padding: 0 var(--space-8); text-align: right; color: var(--text-tertiary); font-variant-numeric: tabular-nums; user-select: none; }
+.dr .dc { flex: 1; padding: 0 var(--space-12) 0 var(--space-4); }
+.dr.add { background: var(--diff-add-bg); }
+.dr.del { background: var(--diff-del-bg); }
+.dr.h { color: var(--text-tertiary); background: var(--diff-hunk-bg); }
+.dr.nil { background: repeating-linear-gradient(135deg, transparent 0 .4em, var(--border-subtle) .4em .5em); }
+.dr.can { cursor: pointer; }
+.dr.can:hover { background-image: linear-gradient(var(--surface-hover), var(--surface-hover)); }
+.dr.can:hover > .ln:first-child { color: var(--accent-text); }
+.dr.can:hover > .ln:first-child::before { content: '+'; float: left; font-weight: 700; }
+.dr.can:focus-visible { outline: var(--focus-outline); outline-offset: -2px; }
+.df-b.s { overflow-x: hidden; }
+.df-b.s .sr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.df-b.s .dr { min-width: 0; }
+.df-b.s .dr + .dr { border-left: .5px solid var(--border-subtle); }
+.df-b.s .dc { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.df-big { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-6) var(--space-8) var(--space-6) var(--space-12); color: var(--text-secondary); font-family: var(--font); font-size: var(--fs-caption); }
+.df-big > svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
+.df-big > span { flex: 1; min-width: 0; }
+.dnotes { position: sticky; left: 0; padding-left: 7.2em; }
+.df-b.s .dnotes { padding-left: 3.6em; }
+.hl-kw { color: var(--syn-kw); }
+.hl-fn { color: var(--syn-fn); }
+.hl-str { color: var(--syn-str); }
+.hl-num { color: var(--syn-num); }
+.hl-com { color: var(--syn-com); font-style: italic; }
+
+/* plan card */
+.plan-md { max-height: 320px; overflow-y: auto; padding: var(--space-8) var(--space-12); border-radius: var(--radius-lg); background: var(--surface-sunken); box-shadow: var(--well); font-size: var(--fs-caption); line-height: var(--lh-body); user-select: text; overflow-wrap: anywhere; }
+.plan-md > :first-child { margin-top: 0; }
+.plan-md > :last-child { margin-bottom: 0; }
+.plan-md p { margin: 0 0 var(--space-8); }
+.dec .plan-md code { display: inline; padding: 1px var(--space-4); word-break: normal; font-size: .95em; }
+.plan-md pre { margin: var(--space-4) 0 var(--space-8); padding: var(--space-6) var(--space-8); border-radius: var(--radius-sm); overflow-x: auto; font-size: .95em; }
+.mh { display: block; margin-bottom: var(--space-2); }
+.inp.mono { font-family: var(--font-mono); font-size: var(--fs-code); }
+.shead .st b { font-size: var(--fs-body); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shead .st small { font-size: var(--fs-caption2); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+[data-action="close-session"] svg { width: var(--icon-chev); height: var(--icon-chev); }
+
+/* worker list filter */
+.wf { display: flex; align-items: center; gap: var(--space-8); }
+.wf-chip { display: inline-flex; align-items: center; gap: var(--space-4); padding: var(--space-2) var(--space-8) var(--space-2) var(--space-4); border-radius: var(--radius-full); background: var(--surface-selected); box-shadow: var(--rim); color: var(--text-primary); font-size: var(--fs-caption); font-weight: 600; white-space: nowrap; }
+.wf-chip .ic { width: 14px; height: 14px; }
+.wf-chip .ic svg { width: 12px; height: 12px; }
+.wf-chip small { font-weight: 600; font-variant-numeric: tabular-nums; }
+.wf-all { font-size: var(--fs-caption); }
+
+/* worker report header */
+.rep-h { display: flex; flex-direction: column; gap: var(--space-6); padding-bottom: var(--space-8); margin-bottom: var(--space-8); border-bottom: .5px solid var(--border-subtle); }
+.rep-h:last-child { padding-bottom: 0; margin-bottom: 0; border-bottom: 0; }
+.rep-h b { font-weight: 600; }
+.rep-l { display: flex; flex-wrap: wrap; gap: var(--space-6); }
+.rep-l a { display: inline-flex; align-items: center; gap: var(--space-4); min-height: var(--control-sm); padding: 0 var(--space-10); border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--rim); color: var(--text-link); font-size: var(--fs-caption); cursor: pointer; text-decoration: none; max-width: 100%; }
+.rep-l a:hover { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-raised); }
+.rep-l a .sym { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
+/* A report's screenshots (decision 232): a screen's before next to its after, its other parts (wide/narrow,
+   dark/light) as switches above them, each opening at full size over the window. */
+.shots { display: flex; flex-direction: column; gap: var(--space-10); max-width: 560px; margin-top: var(--space-6); }
+.shot-set { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.shot-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); min-width: 0; }
+.shot-row > b, .attach .shot-row > b { font-size: var(--fs-caption); font-weight: 600; color: var(--text-secondary); }
+.shot-row .gap { flex: 1; }
+.shot-n, .res .body .shot-n { display: inline-flex; align-items: center; gap: var(--space-4); font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.shot-n .sym { width: var(--icon-sm); height: var(--icon-sm); }
+/* Two equal columns on every row, whatever the card's width: a pair side by side, other shots two to a row (T-0187). */
+.shot-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: var(--space-8); }
+/* The images a user sent, in their own bubble: as wide as they need, on its accent fill. */
+.bub.me .shot-set .shot-grid { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 200px); }
+/* A sent message's images, side by side in its scrolling row (T-0241). */
+.hs-track.shots { flex-direction: row; gap: var(--space-6); max-width: none; margin: calc(-1 * var(--space-2)); }
+.bub.me .hs-track .shot-grid { grid-auto-columns: 132px; }
+.bub.me .shot { background: var(--surface-on-accent); box-shadow: none; color: var(--text-on-accent); }
+.bub.me .shot-row > b, .bub.me .shot-h { color: var(--text-on-accent); }
+.shot-col { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.shot-h, .res .body .shot-h { padding-left: var(--space-2); font-size: var(--fs-caption2); font-weight: 600; color: var(--text-tertiary); }
+.shot { display: flex; flex-direction: column; gap: var(--space-4); width: 100%; min-width: 0; padding: var(--space-4); border: 0; border-radius: var(--radius-md); background: var(--surface-raised); box-shadow: var(--rim); color: var(--text-secondary); font: inherit; text-align: left; cursor: zoom-in; }
+.shot:hover { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-raised); color: var(--text-primary); }
+.shot:focus-visible { outline: var(--focus-outline); outline-offset: 1px; }
+.shot img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: contain; border-radius: var(--radius-sm); background: var(--surface-track); }
+.shot.broken, .shot.none { cursor: default; }
+.shot.broken img { visibility: hidden; }
+.shot.none { aspect-ratio: 16 / 10; background: var(--surface-track); box-shadow: none; }
+.shot-l, .res .body .shot-l { padding: 0 var(--space-2); font-size: var(--fs-caption); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#dlg .dlg.shot-view { inset: var(--toolbar-h) var(--space-12) var(--space-12); width: auto; max-width: none; max-height: none; transform: none; padding: 0 var(--space-12) var(--space-12); gap: var(--space-10); }
+.pp-hd.shot-bar { padding-inline: var(--space-4) 0; }
+.shot-segs { display: flex; flex-wrap: wrap; gap: var(--space-8); }
+.shot-img { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: auto; border-radius: var(--radius-md); background: var(--surface-track); }
+.shot-img img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
+/* Zoom (T-0201): once loaded the image is placed by its view; wheel and touch stay in the box. */
+.shot-img { overscroll-behavior: contain; touch-action: none; }
+.shot-img.z { position: relative; display: block; overflow: hidden; }
+.shot-img.z img { position: absolute; left: 0; top: 0; max-width: none; max-height: none; transform-origin: 0 0; }
+.shot-img.pan { cursor: grab; }
+.shot-img.grabbing { cursor: grabbing; }
+.shot-zoom { display: inline-flex; align-items: center; gap: var(--space-2); }
+.shot-pct { min-width: 4.5em; text-align: center; font-size: var(--fs-caption); font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.shot-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: var(--space-6); flex: none; max-height: 30%; overflow: auto; }
+.shot-strip button { display: block; min-width: 0; padding: var(--space-2); border: 0; border-radius: var(--radius-sm); background: none; opacity: .7; cursor: pointer; }
+.shot-strip button:is(:hover, :focus-visible) { opacity: 1; }
+.shot-strip button[aria-pressed="true"] { opacity: 1; box-shadow: 0 0 0 2px var(--accent); }
+.shot-strip button:focus-visible { outline: var(--focus-outline); outline-offset: 1px; }
+/* A decision's option pictures (T-0366): the button that answers with the one shown. */
+.shot-foot { display: flex; justify-content: flex-end; flex: none; }
+.shot-strip img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top left; border-radius: var(--radius-xs); background: var(--surface-track); }
+/* What a result carries, the same on its card, its inbox row and the summary: files as chips, its PR as a chip. */
+.rfiles { display: flex; flex-wrap: wrap; gap: var(--space-6); margin-top: var(--space-6); }
+/* A patch's chip in a result card (T-0367): its counts and the button that opens it, then its files under the chips. */
+.fdiff { display: inline-flex; align-items: center; gap: var(--space-6); min-width: 0; max-width: 100%; }
+.dsum { display: inline-flex; align-items: center; gap: var(--space-4); font-size: var(--fs-caption); white-space: nowrap; }
+.dsum:empty, .cdiff:empty { display: none; }
+.dsum .n, .code-h .n { font-family: var(--font-mono); font-size: var(--fs-code); font-variant-numeric: tabular-nums; }
+.dfold .sym { rotate: 90deg; transition: rotate var(--dur-fast) var(--ease-standard); }
+.dfold.on .sym { rotate: -90deg; }
+.cdiff .dfs { gap: var(--space-6); margin-top: var(--space-6); }
+.cdiff .df { background: var(--surface-raised); }
+.cdiff .df-b { max-height: 320px; }
+.cdiff .dmore .df-big { min-height: var(--control-h, 34px); }
+#chat-ins .rfiles .fchip { max-width: 100%; }
+.prchip, .res .body .prchip { display: inline-flex; align-items: center; gap: var(--space-6); min-height: var(--control-sm); padding: 0 var(--space-4) 0 var(--space-8); margin-right: var(--space-4); border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--rim); color: var(--text-primary); font-size: var(--fs-caption); font-weight: 500; text-decoration: none; cursor: pointer; white-space: nowrap; }
+.prchip:hover { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-raised); }
+.prchip .sym { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
+/* Every PR of a task (item 2A of T-0261): chips that wrap, open first; an open one with its CI and Merge beside it. */
+.prs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6) var(--space-8); min-width: 0; }
+.prs .prchip { margin-right: 0; }
+.pru { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); min-width: 0; }
+
+/* Reduce transparency (macOS accessibility, Windows transparency effects off): tokens.css swaps every surface for
+   its solid twin, drops the sheen and the wash, and sets the blur tokens to none, so nothing is needed here. */
+
+/* plan summary card */
+.plan-sum { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-4) var(--space-10); padding: var(--space-8) var(--space-12); border-radius: var(--radius-lg); background: var(--surface-sunken); box-shadow: var(--well); font-size: var(--fs-caption); line-height: var(--lh-body); }
+.plan-sum dt { color: var(--text-secondary); font-weight: 500; }
+.plan-sum dd { margin: 0; color: var(--text-primary); user-select: text; overflow-wrap: anywhere; }
+.plan-sum code { display: inline; padding: 1px var(--space-4); word-break: normal; font-size: .95em; }
+.plan-links { display: flex; gap: var(--space-12); flex-wrap: wrap; }
+.plan-links button { display: inline-flex; align-items: center; gap: var(--space-4); padding: 0; border: 0; background: none; color: var(--text-link); font: inherit; font-size: var(--fs-caption); cursor: pointer; }
+.plan-links button:hover { text-decoration: underline; }
+.plan-links button:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); border-radius: var(--space-4); }
+.plan-links button:disabled { opacity: .45; cursor: default; text-decoration: none; }
+.plan-links button.danger { color: var(--danger-text); }
+
+/* a queued task's card in the Worker view: why it waits, what starts it, its request, the tasks waiting on it */
+.qcard { padding-bottom: var(--space-10); }
+.qcard .q-sum { margin: 0 var(--space-12) var(--space-8); }
+.qcard .q-sum dd { word-break: keep-all; }
+.q-sum dd.warn { color: var(--danger-text); }
+.q-prompt, .q-follow { margin: 0 var(--space-12) var(--space-8); font-size: var(--fs-caption); line-height: var(--lh-body); overflow-wrap: anywhere; }
+.q-prompt { white-space: pre-wrap; word-break: keep-all; user-select: text; max-height: 320px; overflow: auto; }
+.q-prompt.clip { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
+.q-prompt small, .q-follow small { display: block; color: var(--text-secondary); font-size: var(--fs-caption2); }
+.q-follow .linkbtn { text-align: left; font-size: var(--fs-caption); }
+.q-follow .linkbtn:disabled { color: var(--text-secondary); cursor: default; text-decoration: none; }
+.q-links { padding: 0 var(--space-12); }
+
+/* paging (decision 85): "Show more" ends a long list, and a thread with earlier messages starts with .pg-top,
+   which loads them as it comes within reach (or on a click) */
+.more-btn { display: block; width: 100%; flex-shrink: 0; padding: var(--space-8) var(--space-12); border: 0; border-radius: var(--radius-lg); background: none; color: var(--text-link); font: inherit; font-size: var(--fs-caption); font-weight: 500; text-align: center; cursor: pointer; }
+.more-btn:hover { background: var(--surface-hover); }
+.more-btn:focus-visible { outline: var(--focus-outline); outline-offset: -2px; }
+.group > .more-btn { border-radius: 0; border-top: .5px solid var(--border-subtle); }
+.pg-top { align-self: center; padding: var(--space-4) var(--space-12); border: 0; border-radius: var(--radius-full); background: none; color: var(--text-secondary); font: inherit; font-size: var(--fs-caption2); font-weight: 500; cursor: pointer; }
+.pg-top:hover { color: var(--text-link); }
+.pg-top:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }

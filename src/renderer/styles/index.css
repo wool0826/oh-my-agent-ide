@@ -1,0 +1,32 @@
+/* The app's stylesheet, one file per screen area (T-0586). The build joins them in this order into
+   dist/renderer/styles.css (scripts/stylesheet.mjs), so the order here is the cascade: a later file wins over an
+   earlier one at equal specificity. Add a file where it must sit in that order, not at the end by habit. */
+@import "base.css";
+@import "layout.css";
+@import "sidebar.css";
+@import "toolbar.css";
+@import "chat.css";
+@import "inspector.css";
+@import "files.css";
+@import "cards.css";
+@import "lists.css";
+@import "settings.css";
+@import "mascot.css";
+@import "popups.css";
+@import "themes.css";
+@import "controls.css";
+@import "worker.css";
+@import "motion.css";
+@import "features.css";
+@import "decisions.css";
+@import "refinements.css";
+@import "board.css";
+@import "monitor.css";
+@import "today.css";
+@import "bots.css";
+@import "tray.css";
+@import "dock.css";
+@import "voice.css";
+@import "terminal.css";
+@import "tip.css";
+@import "runcard.css";

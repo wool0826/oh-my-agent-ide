@@ -1,0 +1,84 @@
+/* Today (ui/today.ts): the day's digest.
+   Loaded in the order of index.css (T-0586). */
+/* Today (T-0444, ui/today.ts, option B of T-0443): the day's digest in one reading column. The head picks the day; the
+   tasks in progress come first as the sidebar's running rows, then a section a topic with its summary, whose task ids
+   and PR numbers are small links; the counts and Summarize again close it. No right sidebar, as on the Monitor. */
+#today-main { padding: 0 var(--space-12) var(--space-12); }
+#today-main .vhead { padding-inline: var(--space-8); flex-wrap: wrap; row-gap: var(--space-8); }
+.tdy-day { display: inline-flex; align-items: center; gap: var(--space-4); }
+.tdy-prev .sym { rotate: 180deg; }
+.tdy-dd { min-width: 0; }
+.tdy-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.tdy-doc { container-type: inline-size; padding: var(--space-4) var(--space-16) var(--space-32); display: flex; flex-direction: column; gap: var(--space-16); }
+/* The counts by repository, each tile a filter (selection is a ring), and the grouping (T-0514). */
+.tdy-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8) var(--space-16); }
+.tdy-tiles { display: flex; flex-wrap: wrap; gap: var(--space-8); min-width: 0; }
+.tdy-tile { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); min-width: 140px; padding: var(--space-8) var(--space-12); border: 0; border-radius: var(--radius-md); background: var(--surface-card); box-shadow: var(--rim); color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; }
+.tdy-tile b { font-size: var(--fs-caption); font-weight: var(--fw-semibold); }
+.tdy-tile[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
+.tdy-tile:focus-visible { outline: var(--focus-outline); outline-offset: 1px; }
+.tdy-cs { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-10); min-height: var(--icon-xs); }
+.tdy-c { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--fs-caption); font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.tdy-c svg { width: var(--icon-xs); height: var(--icon-xs); color: var(--c); }
+:is(.tdy-c, .tdy-st)[data-st="merged"] { --c: var(--pr-merged); }
+:is(.tdy-c, .tdy-st)[data-st="running"] { --c: var(--state-run); }
+:is(.tdy-c, .tdy-st)[data-st="ask"] { --c: var(--state-ask); }
+:is(.tdy-c, .tdy-st)[data-st="paused"] { --c: var(--state-idle); }
+:is(.tdy-c, .tdy-st)[data-st="queued"] { --c: var(--state-wait); }
+:is(.tdy-c, .tdy-st)[data-st="doc"] { --c: var(--state-idle); }
+:is(.tdy-c, .tdy-st)[data-st="done"] { --c: var(--state-done); }
+:is(.tdy-c, .tdy-st)[data-st="failed"] { --c: var(--state-error); }
+/* The cards beside the tasks in progress: a column of their own when the view is wide, above the cards otherwise. */
+.tdy-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-16); align-items: start; }
+.tdy-side { order: -1; min-width: 0; }
+.tdy-side:empty { display: none; }
+@container (min-width: 1500px) {
+  .tdy-body:has(> .tdy-side:not(:empty)) { grid-template-columns: minmax(0, 1fr) 360px; }
+  .tdy-side { order: 2; position: sticky; top: 0; }
+}
+/* Topic (or area) cards in as many columns as fit. */
+.tdy-cards { min-width: 0; columns: 450px auto; column-gap: var(--space-16); }
+.tdy-card { break-inside: avoid; margin-bottom: var(--space-16); padding: var(--space-12) var(--space-12) var(--space-6); border-radius: var(--radius-md); background: var(--surface-card); box-shadow: var(--rim); }
+.tdy-card h3 { margin: 0 0 var(--space-4); display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-4) var(--space-10); font-size: var(--fs-headline); font-weight: var(--fw-semibold); }
+.tdy-name { min-width: 0; overflow-wrap: anywhere; }
+.tdy-card h3 small { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-10); font-weight: var(--fw-regular); }
+.tdy-card h3 .ic { width: var(--icon-md); height: var(--icon-md); }
+.tdy-card h3 .ic svg { width: var(--icon-sm); height: var(--icon-sm); }
+.tdy-note { margin: 0 0 var(--space-6); color: var(--text-secondary); font-size: var(--fs-caption); line-height: var(--lh-body); user-select: text; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.tdy-note .tdy-ed { display: inline-flex; vertical-align: -0.125em; margin-right: var(--space-4); color: var(--text-tertiary); }
+.tdy-rows { display: flex; flex-direction: column; }
+/* A row a task: state, what, where (area, repository, files), task and PR or commit. */
+.tdy-task { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: var(--space-8); padding: var(--space-6) var(--space-4); }
+.tdy-task + .tdy-task { border-top: 1px solid var(--border-subtle); }
+.tdy-task .ic { width: var(--icon-md); height: var(--icon-md); }
+.tdy-task .ic svg { width: var(--icon-sm); height: var(--icon-sm); }
+.tdy-what { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.tdy-what b { font-weight: var(--fw-medium); overflow-wrap: anywhere; }
+.tdy-task[data-st="queued"] .tdy-what b { color: var(--text-secondary); }
+.tdy-what small { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-8); color: var(--text-tertiary); font-size: var(--fs-caption2); }
+.tdy-repo { color: var(--text-tertiary); font-size: var(--fs-caption2); font-weight: var(--fw-regular); }
+.tdy-files { font-family: var(--font-mono); overflow-wrap: anywhere; }
+.tdy-links { display: inline-flex; align-items: center; gap: var(--space-6); white-space: nowrap; }
+.tdy-sha { font-family: var(--font-mono); color: var(--text-secondary); cursor: default; }
+.tdy-runs .row { border-radius: var(--radius-sm); align-items: flex-start; }
+.tdy-runs .row .t b { font-size: var(--fs-caption); }
+.tdy-ref { font-size: var(--fs-caption); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+.tdy-foot { display: flex; align-items: center; gap: var(--space-8); padding-top: var(--space-12); border-top: 1px solid var(--border-subtle); color: var(--text-tertiary); }
+.tdy-foot .gap { flex: 1; }
+/* A row's decisions (T-0581): its answer button, the inbox's cards under it, and the answer it keeps as a chip. */
+.tdy-unf svg { transition: transform var(--dur-fast) var(--ease-out); }
+.tdy-unf[aria-expanded="true"] svg { rotate: 90deg; }
+.tdy-card-in { grid-column: 1 / -1; min-width: 0; max-width: calc(var(--inspector-w) * 2); border-radius: var(--radius-md); background: var(--surface-sunken); box-shadow: var(--well); }
+.tdy-runh { display: flex; align-items: flex-start; gap: var(--space-4); }
+.tdy-runh > .row { flex: 1; min-width: 0; }
+.tdy-runh > .btn { flex: none; margin-top: var(--space-4); }
+.tdy-runw > .tdy-card-in { margin: var(--space-4) 0 var(--space-6); }
+.tdy-ans { gap: var(--space-2); max-width: 100%; }
+.tdy-ans > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tdy-ans .sym { flex: none; width: var(--icon-xs); height: var(--icon-xs); color: var(--state-done); }
+.tdy-run .tdy-ans { align-self: flex-start; margin-top: var(--space-2); }
+.tdy-err { display: inline-flex; align-items: center; gap: var(--space-6); min-width: 0; color: var(--text-primary); font-size: var(--fs-caption); font-weight: 600; }
+.tdy-err > svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; color: var(--state-error); }
+.tdy-at { font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
+.tdy-busy { display: inline-flex; align-items: center; justify-content: center; width: var(--control-md); height: var(--control-md); }
+.tdy-busy .sym { width: var(--icon-sm); height: var(--icon-sm); }

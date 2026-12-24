@@ -1,0 +1,326 @@
+/* Feature sections of several areas, in the order they were added. Each stays here, after the area files above,
+   because its place in the cascade is later than its area's file: review comments on a diff, merge from the app, run
+   command and scripts (Worker view); run port, default skills, issues, Jira, merge all (repositories); trigger chips
+   (bots); copy and code blocks, search matches (chat); checkpoints, the Tasks list, attempts, what was allowed
+   (right sidebar); the command palette, links by keyboard, placeholder rows, the release note, the away digest,
+   the status list, do-not-disturb hours and the right sidebar's toggle.
+   New rules go into their area's file, not here.
+   Loaded in the order of index.css (T-0586). */
+/* ---------- review comments on a diff ---------- */
+/* A line takes a click to comment on it. Comments sit under their line, in the UI font, and are sent together. */
+.dnote { width: min(100%, 640px); margin: var(--space-4) var(--space-12); padding: var(--space-6) var(--space-8) var(--space-6) var(--space-10); border-radius: var(--radius-md); background: var(--surface-raised); box-shadow: var(--rim); display: flex; align-items: flex-start; gap: var(--space-8); font-family: var(--font); font-size: var(--fs-caption); line-height: var(--lh-body); white-space: normal; animation: rise-in var(--dur-base) var(--ease-out); }
+.dnote p { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dnote .clear-x { opacity: 1; margin-top: var(--space-2); }
+.dnote.edit { flex-direction: column; align-items: stretch; box-shadow: var(--rim); }
+.dnote.edit textarea.inp { min-height: 60px; }
+
+/* ---------- merge from the app ---------- */
+/* Among a ready PR's badges: a ghost text button in the badges' line; asked once, it says "Merge it?" in green. */
+.btn.prmerge { margin-block: calc((var(--fs-caption2) * 1.5 - var(--ctl-row)) / 2); font-weight: 600; }
+.btn.prmerge:not(.sure) { color: var(--accent-text); }
+/* Confirmed and on its way: where the merge is, with a spinner, in the accent's soft colour (not dimmed like a wait). */
+.btn.prmerge.going, .btn.prmerge.going:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent-text); cursor: default; }
+.btn.prmerge.wait:hover:not(:disabled) { background: transparent; }
+.prmerge.going .spinner { width: .8em; height: .8em; }
+.prmerge:disabled, .prmerge.wait { opacity: .45; cursor: default; }
+
+/* ---------- run command in a Worker's worktree ---------- */
+.group.run { padding: var(--space-10) var(--space-12); display: flex; flex-direction: column; gap: var(--space-8); }
+.run-cmd { align-self: flex-start; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-code); }
+.run-url { font-size: var(--fs-caption); color: var(--text-link); cursor: pointer; overflow-wrap: anywhere; }
+.run-url:hover { text-decoration: underline; }
+.run-pills { display: inline-flex; align-items: center; gap: var(--space-6); min-width: 0; }
+.run-port svg, .run-warn svg { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
+.run-port { font-variant-numeric: tabular-nums; }
+.run-warn { display: flex; align-items: center; gap: var(--space-6); font-size: var(--fs-caption); color: var(--warning-text); }
+.run-warn > span { min-width: 0; overflow-wrap: anywhere; }
+.kv > .kv-port { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
+.kv-port b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.kv-port .btn { margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-6)) calc(-1 * var(--space-4)) 0; }
+/* A repository's run port: base port and Worker step, then the variables one Worker's run gets (13A). */
+.group.run-set { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-8) var(--space-12); padding: var(--space-10) var(--space-12); font-size: var(--fs-caption); }
+.rs-port { width: 6em; text-align: center; font-variant-numeric: tabular-nums; }
+.rs-err { grid-column: 1 / -1; justify-self: end; align-items: center; gap: var(--space-4); margin-top: calc(-1 * var(--space-4)); font-size: var(--fs-caption2); }
+.rs-err[hidden] { display: none; }
+.envt { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: var(--fs-caption); }
+.envt th { padding: var(--space-6) var(--space-12); text-align: left; font-weight: var(--fw-medium); color: var(--text-tertiary); }
+.envt th:first-child { width: 42%; }
+.envt td { padding: var(--space-6) var(--space-12); border-top: .5px solid var(--border-subtle); font-family: var(--font-mono); font-size: var(--fs-code); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: text; }
+.envt td:first-child { font-weight: 600; }
+/* The repository's default skills: a switch a skill. */
+.sk-row { flex-direction: row; align-items: center; justify-content: space-between; gap: var(--space-12); cursor: pointer; }
+.sk-n { display: flex; align-items: center; gap: var(--space-6); min-width: 0; }
+.sk-n .sym { flex: none; color: var(--accent-text); }
+.sk-n b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: var(--fs-code); font-weight: var(--fw-medium); }
+.run-out { margin: 0; padding: var(--space-8) var(--space-10); max-height: 190px; overflow: auto; border-radius: var(--radius-md); background: var(--surface-sunken); box-shadow: var(--well); font-family: var(--font-mono); font-size: var(--fs-code); line-height: var(--lh-code); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; color: var(--text-secondary); }
+
+/* ---------- a repository's open issues ---------- */
+.mini.issue { gap: var(--space-6); }
+.mini.issue b a { color: var(--text-link); cursor: pointer; font-variant-numeric: tabular-nums; }
+.mini.issue b a:hover { text-decoration: underline; }
+.mini .issue-f { display: flex; align-items: center; gap: var(--space-8); }
+.mini .issue-f .pill { font-style: normal; flex: none; }
+.mini .issue-f .lbls { flex: 1; min-width: 0; display: flex; gap: var(--space-4); overflow: hidden; }
+.mini .issue-f .btn { flex: none; color: var(--text-primary); }
+.mini span.err { color: var(--danger-text); }
+.clear-x.always { opacity: 1; }
+
+/* ---------- trigger chips (Bot Home, the bot dialog) ---------- */
+/* What sets it off: a pill, tinted for a GitHub event, plain for a schedule. */
+.achip { display: inline-flex; align-items: center; gap: var(--space-4); min-width: 0; max-width: 100%; min-height: calc(var(--control-sm) - var(--space-2)); padding: 0 var(--space-8) 0 var(--space-6); border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--rim); color: var(--text-secondary); font-size: var(--fs-caption2); font-weight: 500; white-space: nowrap; }
+.achip > span { overflow: hidden; text-overflow: ellipsis; }
+.memo .meta .achip .sym { flex: none; width: 11px; height: 11px; font-size: inherit; color: currentColor; }
+.achip.ev { background: var(--accent-soft); box-shadow: none; color: var(--accent-text); }
+
+/* ---------- saved scripts (ui/scripts.ts) ---------- */
+/* The command is always shown as it will run: mono, in a well, all of it once the card is selected. */
+.script-form { display: flex; flex-direction: column; gap: var(--space-8); }
+.script-form textarea.inp { min-height: 60px; }
+.script-f { display: flex; align-items: center; gap: var(--space-8); min-height: var(--control-md); }
+.script-f .gap { flex: 1; }
+.memo.script p { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.script-cmd { margin: 0; padding: var(--space-6) var(--space-8); border-radius: var(--radius-md); background: var(--surface-sunken); box-shadow: var(--well); font-family: var(--font-mono); font-size: var(--fs-code); line-height: var(--lh-code); color: var(--text-primary); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; user-select: text; }
+.memo.script:not(.open) .script-cmd { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.script-more, .sh-more { margin-left: var(--space-6); font-family: var(--font-sans); font-size: var(--fs-caption2); font-weight: 400; color: var(--text-tertiary); }
+.memo.script .meta { min-height: var(--control-md); }
+.memo.script .acts { opacity: 1; align-items: center; }
+.script-where { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.script-run { display: inline-flex; align-items: center; gap: var(--space-4); min-height: var(--control-sm); padding: 0 var(--space-10) 0 var(--space-8); }
+.memo .meta .script-run .sym { font-size: var(--fs-caption2); color: currentColor; }
+.script-run:disabled { opacity: .45; cursor: default; }
+.memo.script .facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-4) var(--space-12); margin: var(--space-4) 0 0; font-size: var(--fs-caption); line-height: var(--lh-ui); }
+.memo.script .facts dt { color: var(--text-secondary); }
+.memo.script .facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+/* Copy (ui/copy.ts): in the action row, a tick for a moment once copied. A closed card shows it on hover and focus. */
+.mact.copied, .mact.copied:hover { background: var(--success-soft); color: var(--success-text); box-shadow: none; }
+.memo.script:not(.open) .script-copy { opacity: 0; transition: opacity var(--dur-fast) var(--ease-standard); }
+.memo.script:not(.open):hover .script-copy, .memo.script:not(.open):focus-within .script-copy, .memo.script .script-copy.copied { opacity: 1; }
+/* A code block in a message: a bar with its language and a copy button that shows on hover and focus. A block with no
+   language has no bar: its copy button sits over the code's top right (T-0472, audit L5). */
+.code { margin: var(--space-4) 0; min-width: 0; }
+.code > pre { margin: 0; border-radius: 0 0 var(--radius-sm) var(--radius-sm); }
+.code.bare { position: relative; }
+.code.bare > pre { border-radius: var(--radius-sm); padding-right: calc(var(--control-sm) + var(--space-12)); }
+.code.bare > .code-copy { position: absolute; top: var(--space-4); right: var(--space-4); }
+.code > .df-b { max-height: 360px; border-top: 0; border-radius: 0 0 var(--radius-sm) var(--radius-sm); }
+.code.shut > .df-b { display: none; }
+.code.shut > .code-h { border-radius: var(--radius-sm); }
+.code-h .dfold { opacity: 1; }
+.code-h { display: flex; align-items: center; gap: var(--space-6); min-height: var(--control-md); padding: 0 var(--space-2) 0 var(--space-10); border-radius: var(--radius-sm) var(--radius-sm) 0 0; background: var(--surface-sunken); box-shadow: var(--well); font-family: var(--font-mono); font-size: var(--fs-caption2); color: var(--text-tertiary); }
+.code-h > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code-copy { flex: none; width: var(--control-sm); height: var(--control-sm); padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-secondary); display: grid; place-items: center; cursor: pointer; opacity: 0; transition: opacity var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard), background var(--dur-fast) var(--ease-standard); }
+.code-copy svg { width: var(--icon-sm); height: var(--icon-sm); }
+.code:is(:hover, :focus-within) .code-copy, .code-copy:focus-visible, .code-copy.copied { opacity: 1; }
+.code-copy:hover { color: var(--text-primary); background: var(--surface-hover); }
+.code-copy:focus-visible { outline: var(--focus-outline); outline-offset: 0; }
+.code-copy.copied { color: var(--success-text); background: var(--success-soft); }
+.sh-run > header .sh-name { flex: 0 1 auto; max-width: 40%; font-size: var(--fs-caption); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- checkpoints ---------- */
+/* Picking a checkpoint asks here, under the Changes tab's header, before the files are put back. */
+.ckpt-ask { display: flex; flex-direction: column; overflow: hidden; animation: rise-in var(--dur-base) var(--ease-out); }
+.ckpt-ask .pp-hd { min-height: 40px; padding: var(--space-6) var(--space-12); }
+.ckpt-ask .pp-ico { width: var(--control-sm); height: var(--control-sm); border-radius: calc(var(--radius-sm) - 2px); }
+.ckpt-ask .pp-ico svg { width: var(--icon-sm); height: var(--icon-sm); }
+.ckpt-ask .pp-hd small { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ckpt-ask .pp-ft { padding: var(--space-8) var(--space-8) var(--space-8) var(--space-12); }
+.ckpt-ask b { flex: none; font-size: var(--fs-caption); font-weight: var(--fw-semibold); }
+
+/* ---------- the inspector's Tasks list ---------- */
+.ins-tasks .lst-h { display: flex; justify-content: space-between; padding: var(--space-8) var(--space-10) var(--space-4); font-variant-numeric: tabular-nums; }
+/* A task as a row: its state icon, its title, one line under it. */
+.tli { display: grid; grid-template-columns: var(--icon-lg) minmax(0, 1fr) auto; gap: 1px var(--space-8); align-items: center; width: calc(100% - var(--space-8)); margin: 0 var(--space-4) var(--space-4); padding: var(--space-6); border: 0; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; text-align: left; cursor: default; }
+.tli > b { grid-column: 2; font-size: var(--fs-body); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tli > .btn { grid-column: 3; grid-row: 1; }
+.tli > small { grid-column: 2 / -1; font-size: var(--fs-caption2); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.tli a[role="link"] { color: var(--text-link); cursor: pointer; }
+.tst { flex: none; display: grid; place-items: center; }
+
+/* ---------- two attempts at one task, in the inbox ---------- */
+.cmp + .cmp { border-top: .5px solid var(--border-default); }
+.cmp-side { padding: var(--space-10) var(--space-12); display: flex; flex-direction: column; gap: var(--space-6); }
+.cmp-side + .cmp-side { border-top: .5px solid var(--border-subtle); }
+.cmp-h { display: flex; align-items: baseline; gap: var(--space-6); }
+.cmp-h b { font-size: var(--fs-body); font-weight: 600; }
+.cmp-h small { flex: 1; min-width: 0; font-size: var(--fs-caption2); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmp-side p { font-size: var(--fs-caption); line-height: var(--lh-body); color: var(--text-secondary); user-select: text; overflow-wrap: anywhere; }
+.cmp-f { display: flex; align-items: center; gap: var(--space-8); font-size: var(--fs-caption); }
+.cmp-f .gap { flex: 1; }
+.cmp-side > .spend { font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.cmp-f .btn { flex: none; }
+
+/* ---------- command palette ---------- */
+/* Floating glass over a scrim, a third of the way down: a field, then the list. The highlighted row is the menu's. */
+.toolbar > #cmdk-btn { margin-left: auto; }
+/* The Next button, when shown, starts the strip's right group ahead of Find (T-0180). */
+.toolbar > #next-btn { margin-left: auto; }
+.toolbar > #next-btn:not([hidden]) + #cmdk-btn { margin-left: 0; }
+.toolbar > #cmdk-btn ~ :is(.usage, .usage-empty, .usage-off) { margin-left: 0; }
+.cmdk { position: fixed; z-index: var(--z-dialog); left: 0; right: 0; top: 16vh; margin-inline: auto; width: 560px; max-width: calc(100% - 32px); max-height: min(440px, 68vh); display: flex; flex-direction: column; overflow: hidden; }
+.cmdk-in { flex: none; display: flex; align-items: center; gap: var(--space-10); min-height: var(--row-min); padding: 0 var(--pop-inset); border-bottom: .5px solid var(--border-subtle); color: var(--text-secondary); }
+.cmdk-in .sym { width: var(--icon-md); height: var(--icon-md); flex: none; }
+.cmdk-in input { flex: 1; min-width: 0; border: 0; background: none; outline: none; color: var(--text-primary); font: inherit; font-size: var(--fs-headline); user-select: text; }
+.cmdk-in input::placeholder { color: var(--text-tertiary); }
+/* The search field draws no outline of its own: its row's bottom line turns to the focus colour (X2). */
+.cmdk-in:focus-within { border-bottom-color: var(--focus-ring); box-shadow: inset 0 -1px 0 var(--focus-ring); }
+.cmdk-in kbd { flex: none; }
+/* On the field's surface the secondary colour is under 4.5:1 at this size (T-0352). */
+.cmdk-in kbd.kc > b { color: var(--text-primary); }
+.cmdk-list { flex: 1; min-height: 0; overflow-y: auto; }
+.cmdk-g { font-size: var(--fs-caption2); color: var(--text-tertiary); }
+.cmdk-it { display: flex; align-items: center; gap: var(--space-8); border-radius: calc(var(--radius-sm) - 2px); cursor: default; white-space: nowrap; }
+.cmdk-it:hover { background: var(--surface-hover); }
+.cmdk-it > .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); color: var(--text-tertiary); }
+.cmdk-it b { font-size: var(--fs-caption); font-weight: 500; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
+.cmdk-it small { font-size: var(--fs-caption2); color: var(--text-tertiary); overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
+.cmdk-it .gap { flex: 1; }
+.cmdk-it[aria-selected="true"] { box-shadow: inset 0 0 0 2px var(--focus-ring); }
+.cmdk-none { padding: var(--space-24) var(--space-12); text-align: center; font-size: var(--fs-caption); color: var(--text-tertiary); }
+#cmdk.opening .dlg-back { animation: fade-in var(--dur-base) var(--ease-out); }
+#cmdk.opening .cmdk { animation: dlg-in var(--dur-base) var(--ease-out); }
+
+/* ---------- links by keyboard ---------- */
+a[data-action]:focus-visible { outline: var(--focus-outline); outline-offset: 1px; border-radius: var(--radius-xs); }
+
+/* ---------- placeholder rows while a list is read ---------- */
+.skel i { display: block; height: 10px; border-radius: var(--radius-full); background: var(--surface-track); animation: pulse var(--dur-attention) var(--ease-in-out) infinite; }
+.mini.skel { gap: var(--space-8); padding-block: var(--space-12); }
+.mini.skel i:first-child { width: 72%; }
+.mini.skel i:last-child { width: 38%; }
+.skel-list { display: flex; flex-direction: column; gap: var(--space-8); }
+.skel.file { display: flex; align-items: center; height: 34px; padding: 0 var(--space-12); border-radius: var(--radius-lg); background: var(--surface-card); box-shadow: var(--rim); }
+.skel.file i { width: 32%; }
+.skel.file:nth-child(2) i { width: 44%; }
+.skel.file:nth-child(3) i { width: 26%; }
+@media (prefers-reduced-motion: reduce) { .skel i { animation: none; } }
+
+/* ---------- a newer release ---------- */
+.snav .ver .upd { margin-left: var(--space-8); color: var(--text-link); cursor: pointer; font-weight: 600; }
+.snav .ver .upd:hover { text-decoration: underline; }
+.btn.has-issue { position: relative; }
+
+/* ---------- while you were away ---------- */
+.mini.away-row { cursor: pointer; gap: var(--space-2); }
+.mini.away-row:hover { background: var(--surface-hover); }
+.mini.away-row:focus-visible { outline: var(--focus-outline); outline-offset: -2px; }
+.mini .away-m { display: flex; align-items: center; gap: var(--space-8); }
+.mini .away-m > span { flex: 1; min-width: 0; }
+.mini .away-m .pill { font-style: normal; flex: none; }
+/* The entrance plays on the digest's first draw only (.arrive); a redraw of the inbox leaves it still. */
+#sec-away.arrive { animation: rise-in var(--dur-base) var(--ease-out); }
+/* Away mode's return digest (T-0316): what waits, then what was settled, each with who settled it. */
+#sec-awm .ins-h small { font-variant-numeric: tabular-nums; }
+/* A group's head: one height with or without its button, in line with the rows' 12px edge; a hairline between groups,
+   and its first row close under it (T-0314). */
+.awm-gh { display: flex; align-items: center; gap: var(--space-6); min-height: calc(var(--ctl-row) + var(--space-12)); padding: var(--space-6) var(--space-12); font-size: var(--fs-caption); color: var(--text-secondary); }
+.awm-gh:not(:first-child) { border-top: .5px solid var(--border-subtle); }
+.awm-gh > .sym, .awm-gh > svg { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
+.awm-gh .gap { flex: 1; }
+.mini.awm-row { gap: var(--space-2); }
+.awm-gh + .mini.awm-row { padding-top: var(--space-2); }
+.awm-row .awm-t { display: flex; align-items: center; gap: var(--space-6); min-width: 0; }
+.awm-row .awm-t b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: var(--fs-caption); font-weight: 500; }
+.awm-row .awm-t .pill { font-style: normal; }
+.awm-row .awm-m { display: flex; gap: var(--space-8); font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.awm-row .awm-m > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.awm-row .awm-why { font-size: var(--fs-caption2); color: var(--text-secondary); overflow-wrap: anywhere; }
+.mini.away-counts { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
+.mini.away-counts .pill { font-style: normal; }
+
+/* ---------- merge every ready PR ---------- */
+.side-sec h4 .h-act.go:not(.sure) { color: var(--accent-text); font-weight: 600; }
+
+/* ---------- Jira issues under the repository list ---------- */
+.jira-h { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-24) var(--space-12) var(--space-8); }
+.jira-h b { font-size: var(--fs-headline); font-weight: 600; }
+.jira-h small { font-size: var(--fs-caption); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.jira-h .gap { flex: 1; }
+.jira-list { display: flex; flex-direction: column; }
+.jira-list .skel.file { margin-bottom: var(--space-8); }
+.li.jira { cursor: default; }
+.li.jira .m b a { color: var(--text-link); cursor: pointer; font-variant-numeric: tabular-nums; }
+.li.jira .m b a:hover { text-decoration: underline; }
+.li.jira .r { gap: var(--space-8); }
+.jira-msg { padding: var(--space-8) var(--space-12); font-size: var(--fs-caption); color: var(--text-secondary); }
+.jira-msg.err { color: var(--danger-text); }
+
+/* ---------- what was allowed for a task ---------- */
+.mini .grants { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-6); margin-top: var(--space-4); }
+.mini .grants em { font-style: normal; font-size: var(--fs-caption2); color: var(--text-tertiary); }
+.mini .grants .pill { font-style: normal; display: inline-flex; align-items: center; gap: var(--space-2); padding-right: var(--space-2); max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
+.btn.grant-x { color: inherit; }
+.btn.grant-x:hover:not(:disabled) { background: var(--danger-solid); color: var(--text-on-solid); }
+
+/* ---------- status: what the app needs on this computer ---------- */
+.scap .clear-x { vertical-align: middle; margin-left: var(--space-8); }
+#pre-rows > * + * { border-top: .5px solid var(--border-subtle); }
+.srows > * + * { border-top: .5px solid var(--border-subtle); }
+/* The summary line: its name, a pill per row that needs something, how many are fine, the disclosure (decision 247). */
+.ssum { display: flex; align-items: center; gap: var(--space-8); min-height: calc(var(--control-lg) + 2 * var(--space-8)); padding: var(--space-8) var(--space-16); box-sizing: border-box; }
+.ssum > .lbl { flex: 1 0 auto; font-size: var(--fs-body); color: var(--text-primary); }
+.ssum .pills { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-4) var(--space-6); min-width: 0; }
+.ssum .pill { font-style: normal; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+/* A row: its state icon, name and short value; the value gives way first at a narrow width. */
+.srow.sitem { gap: var(--space-10); }
+.srow.sitem > .lbl { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.srow.sitem > .v { flex: 1 1 0; min-width: 0; text-align: right; font-size: var(--fs-caption); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sic { flex: none; width: var(--icon-lg); height: var(--icon-lg); display: grid; place-items: center; }
+.sic svg { width: var(--icon-md); height: var(--icon-md); }
+.sic.ok { color: var(--success-text); }
+.sic.warn { color: var(--warning-text); }
+.sic.bad { color: var(--danger-text); }
+.disc-sp { flex: none; width: var(--ctl-row); }
+/* A row's detail: each value whole, wrapping anywhere, with a copy button where it is something to paste. */
+.sdet { padding: var(--space-4) var(--space-16) var(--space-12); }
+.skv { display: grid; grid-template-columns: max-content minmax(0, 1fr) auto; align-items: start; gap: var(--space-4) var(--space-10); margin: 0; padding: var(--space-8) var(--space-10); border-radius: var(--radius-md); background: var(--surface-sunken); box-shadow: var(--well); font-size: var(--fs-caption2); }
+.skv dt { color: var(--text-tertiary); line-height: var(--control-sm); }
+.skv dd { margin: 0; min-width: 0; font-family: var(--font-mono); color: var(--text-primary); line-height: var(--control-sm); overflow-wrap: anywhere; user-select: text; }
+.st-copy { flex: none; width: var(--control-sm); height: var(--control-sm); padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-secondary); display: grid; place-items: center; cursor: pointer; }
+.st-copy svg { width: var(--icon-sm); height: var(--icon-sm); }
+.st-copy:hover { background: var(--surface-pressed); color: var(--text-primary); }
+.st-copy:focus-visible { outline: var(--focus-outline); outline-offset: 0; }
+.st-copy.ok { background: var(--success-soft); color: var(--success-text); }
+.upd-r { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-10); min-width: 0; }
+.upd-r .btn, .upd-r > .sval:first-child { flex: none; }
+.upd-get { color: var(--text-link); cursor: pointer; font-weight: 600; font-size: var(--fs-caption); white-space: nowrap; }
+.upd-get:hover { text-decoration: underline; }
+.skel.pre { flex: 1; }
+.skel.mlist { display: inline-block; width: 96px; vertical-align: middle; }
+/* A row whose switch is off: it stays where it is, dimmed, and its controls do not answer. */
+.srow.off > .lbl { opacity: .45; }
+.srow.off button { cursor: default; }
+.snav-none { margin: var(--space-12) var(--space-10); font-size: var(--fs-caption); color: var(--text-tertiary); }
+.skel.pre i { width: 40%; }
+.btn.has-issue::after { content: ""; position: absolute; right: 5px; top: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 2px var(--bg-canvas); }
+
+/* ---------- what a search found ---------- */
+/* Every match is washed; the current one is ringed and pulses three times when it is reached (find.ts). On the
+   user's blue bubbles the wash and the ring are white, so they show on the accent. */
+mark.find { background: var(--warning-soft); color: inherit; border-radius: var(--radius-xs); padding: 0 1px; }
+mark.find.cur { box-shadow: 0 0 0 2px var(--state-wait); }
+.bub.me mark.find { background: var(--surface-on-accent); }
+.bub.me mark.find.cur { box-shadow: 0 0 0 2px var(--text-on-accent); }
+mark.find.cur.arrive { animation: hit-pulse calc(var(--dur-slow) * 2) var(--ease-in-out) 3; }
+@keyframes hit-pulse { 40%, 60% { box-shadow: 0 0 0 2px var(--warning), 0 0 0 6px var(--warning-soft); } }
+.bub.me mark.find.cur.arrive { animation-name: hit-pulse-me; }
+@keyframes hit-pulse-me { 40%, 60% { box-shadow: 0 0 0 2px var(--text-on-accent), 0 0 0 6px var(--surface-on-accent); } }
+@media (prefers-reduced-motion: reduce) { mark.find.cur.arrive { animation: none; } }
+.findbar { position: absolute; top: var(--space-8); right: var(--space-20); z-index: var(--z-composer); box-sizing: border-box; display: flex; align-items: center; gap: var(--space-2); height: 36px; padding: 0 var(--space-6); font-size: var(--fs-caption); max-width: calc(100% - var(--space-48)); }
+.find-q { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--space-6); height: var(--control-sm); padding: 0 var(--space-8); border-radius: calc(var(--radius-sm) - 2px); background: var(--surface-sunken); box-shadow: var(--well); }
+.findbar .vr { flex: none; width: .5px; height: var(--icon-md); margin: 0 var(--space-4); background: var(--border-subtle); }
+.findbar .sym { flex: none; font-size: var(--icon-sm); color: var(--text-tertiary); }
+.findbar b { font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.findbar .cnt { flex: none; margin: 0 var(--space-6); color: var(--text-tertiary); font-size: var(--fs-caption2); font-variant-numeric: tabular-nums; text-align: center; white-space: nowrap; }
+.findbar .flip svg { transform: rotate(180deg); }
+.find-ticks { position: absolute; right: var(--space-2); width: var(--space-4); pointer-events: none; z-index: var(--z-raised); }
+.find-ticks i { position: absolute; left: 0; width: var(--space-4); height: 3px; border-radius: var(--radius-xs); background: var(--state-wait); opacity: .55; }
+.find-ticks i.on { opacity: 1; height: 5px; }
+
+/* ---------- do-not-disturb hours ---------- */
+.srow .inp.time { width: 64px; flex: none; text-align: center; font-variant-numeric: tabular-nums; }
+.srow .dash { color: var(--text-tertiary); }
+
+/* ---------- the right sidebar's toggle ---------- */
+/* The right sidebar's button sits in the toolbar after the usage rings (N1), in the same place whether the sidebar is
+   open or put away, so it never covers a card or the composer. */
+.composer { transition: box-shadow var(--dur-base) var(--ease-standard), background var(--dur-base) var(--ease-standard); }

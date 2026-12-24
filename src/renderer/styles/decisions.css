@@ -1,0 +1,64 @@
+/* Decision cards (D1, K1) in the tray, the inbox and the sidebar, and the keyboard shortcut list.
+   Loaded in the order of index.css (T-0586). */
+/* ---------- decision cards (D1, K1) ---------- */
+/* The kind is a grey chip with an icon; colour is left to the age (orange when late) and the slot clock. */
+.dec .src .who { flex: 1; min-width: 0; margin: 0; align-self: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
+/* In a narrow card the kind and the age leave the title a few letters: it takes a line of its own under them. */
+@container (max-width: 30em) { .dec .src .who { order: 1; flex-basis: 100%; } }
+/* In the Dispatcher's tray only the selected card is whole; the others are their head with what they ask (T-0352). */
+.dec .src :is(.ws, .dopen) { display: none; }
+.dec .src > .tog { flex: none; }
+:is(#sec-dec:has(.dec.sel) .dec:not(.sel), #sec-dec:not(:has(.dec.sel)) .pk:not(:first-child) .dec) > :not(.src) { display: none; }
+:is(#sec-dec:has(.dec.sel) .dec:not(.sel), #sec-dec:not(:has(.dec.sel)) .pk:not(:first-child) .dec) .src { flex-wrap: nowrap; cursor: pointer; }
+:is(#sec-dec:has(.dec.sel) .dec:not(.sel), #sec-dec:not(:has(.dec.sel)) .pk:not(:first-child) .dec) .src .who { order: 0; flex-basis: auto; color: var(--text-primary); user-select: none; }
+:is(#sec-dec:has(.dec.sel) .dec:not(.sel), #sec-dec:not(:has(.dec.sel)) .pk:not(:first-child) .dec) .src .wt { display: none; }
+:is(#sec-dec:has(.dec.sel) .dec:not(.sel), #sec-dec:not(:has(.dec.sel)) .pk:not(:first-child) .dec) .src .ws { display: inline; }
+:is(#sec-dec:has(.dec.sel) .dec:not(.sel), #sec-dec:not(:has(.dec.sel)) .pk:not(:first-child) .dec) .src > .dopen { display: inline-flex; flex: none; }
+.dec .src > .dopen { margin-block: calc((var(--control-sm) - var(--ctl-row)) / 2); }
+:is(#sec-dec:has(.dec.sel) .dec:not(.sel), #sec-dec:not(:has(.dec.sel)) .pk:not(:first-child) .dec) .src > .drefs-n { display: inline-flex; }
+:is(#sec-dec:has(.dec.sel) .dec:not(.sel), #sec-dec:not(:has(.dec.sel)) .pk:not(:first-child) .dec) .src > .tog { display: none; }
+/* The lines the small model guessed show with the card's details. */
+/* Stronger than the open card's unclamped rows (display: block). */
+.dec.perm:not(.open) .kv :is(dt.g, dd.guess) { display: none !important; }
+.dkind { flex: none; display: inline-flex; align-items: center; gap: var(--space-4); padding: 0 var(--space-8); border-radius: var(--radius-full); background: var(--neutral-soft); color: var(--text-primary); font-size: var(--fs-caption2); font-weight: 600; }
+.dec .src .dkind .sym { font-size: var(--icon-sm); color: var(--text-secondary); }
+.dage { flex: none; margin-left: auto; font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dage.late { color: var(--warning-text); }
+.ddl { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-4); font-size: var(--fs-caption2); color: var(--warning-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ddl .sym { width: var(--icon-sm); height: var(--icon-sm); }
+.ddl + .dage { margin-left: var(--space-8); }
+.dhold { display: flex; align-items: center; gap: var(--space-8); font-size: var(--fs-caption2); line-height: var(--lh-ui); color: var(--text-secondary); }
+.dhold[hidden] { display: none; }
+.dhold i { flex: none; width: 48px; height: 3px; border-radius: var(--radius-full); background: var(--neutral-soft); overflow: hidden; }
+.dhold b { display: block; height: 100%; border-radius: var(--radius-full); background: var(--state-wait); transform-origin: 0 50%; transition: transform var(--dur-slow) linear; }
+.dhold.gone { color: var(--warning-text); }
+/* Selection is a ring on all four sides, with no fill under the text and never a coloured edge: one rule for decisions,
+   auto-answers and results, and the same ring on the sidebars' rows (.row, .li, .pk). The transparent outline draws
+   the ring in forced-colours mode. The keyboard focus ring stays its own. */
+@media (forced-colors: active) { .row.sel, .li.sel { outline: 2px solid Highlight; outline-offset: -2px; } }
+:is(.dec, .aa, .res).sel { box-shadow: inset 0 0 0 2px var(--accent); outline: 2px solid transparent; border-radius: var(--radius-lg); }
+:is(.dec, .aa, .res).sel, :is(.dec, .aa, .res).sel + :is(.dec, .aa, .res) { border-top-color: transparent; }
+/* Focus alone is not a selection (Enter selects, it does not answer): a dashed outline 3px off the card. The inbox's
+   group lets it show past its edges. */
+.dec[data-dec]:not(.sel):focus-visible { outline: 2px dashed var(--focus-ring); outline-offset: 3px; }
+.dec[data-dec].sel:focus-visible { outline: var(--focus-outline); outline-offset: 1px; }
+#sec-dec > .group { overflow: visible; }
+/* Key hints only on the selected card, so colour is not the only sign of which card the keys answer. They keep their
+   room on every card and only fade in, so selecting a card never moves or reorders its buttons. */
+.dec .btn kbd { background: color-mix(in srgb, currentColor 16%, transparent); transition: opacity var(--dur-fast) var(--ease-out); }
+.dec .btns.col .btn kbd { margin-right: var(--space-4); }
+.dec:not(.sel) .btn kbd { opacity: 0; }
+/* Sidebar decision rows name the command or question, on up to two lines, with their age. */
+.row.drow { align-items: flex-start; }
+.row.drow .t b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.row.drow > .ic { margin-top: 1px; }
+.row.drow .dage { margin-top: var(--space-2); }
+
+/* The keyboard shortcut list (Ctrl/Cmd+/). */
+#dlg .dlg.keys { width: 380px; }
+.dlg.keys .pp-bd { gap: var(--space-12); overflow-y: auto; }
+.keys-g { display: flex; flex-direction: column; gap: var(--space-4); }
+.keys-g h3 { margin: 0 0 var(--space-2); font-size: var(--fs-caption); font-weight: 600; color: var(--text-secondary); }
+.keys-r { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); font-size: var(--fs-body); }
+.keys-k { flex: none; display: flex; gap: var(--space-2); }
+.keys-k kbd, .cmdk kbd, .pp-keys kbd { box-sizing: border-box; min-width: 1.6em; background: var(--surface-selected); color: var(--text-secondary); line-height: 1.6; text-align: center; }

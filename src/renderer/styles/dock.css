@@ -1,0 +1,74 @@
+/* The dock (ui/dock.ts) and the side question (ui/side.ts): its motion, header and resizing, the attach button.
+   Loaded in the order of index.css (T-0586). */
+/* Side question (ui/side.ts): its own floating surface over the chat, with its own thread and meter. */
+/* The dock (ui/dock.ts, G1 of the T-0079 audit): the terminal and the side question as two tabs of one panel between
+   the chat and its composer. It takes its height from the chat, which gets shorter, so no card is covered. A decision
+   tray over the composer takes its height from the dock's foot, so the chat above keeps its height (T-0312). */
+.dock { flex: none; position: relative; height: calc(var(--dock-h, 300px) - var(--tray-at, 0px)); max-height: calc(100% - var(--composer-h, 46px) - var(--tray-at, 0px) - 160px); min-height: 120px; margin: 0 var(--space-16) calc(var(--composer-h, 46px) + var(--tray-at, 0px) + var(--space-16) + var(--space-8)); display: flex; flex-direction: column; border-radius: var(--radius-xl); background: var(--surface-overlay-solid, var(--surface-overlay)); box-shadow: var(--rim-strong), var(--shadow-2); overflow: hidden; transform-origin: 50% 100%; }
+.dock[hidden] { display: none; }
+/* Its motion (T-0310, ui/dock.ts): it comes up out of the composer as it opens, a tab's panel rises in as the right
+   sidebar's tabs do, and it sinks back as Settings closes, out of reach meanwhile. By its id: the view's own fade
+   (main.view > *, motion below) is the stronger rule otherwise, and the dock never came up. */
+@keyframes dock-in { from { opacity: 0; scale: .98; translate: 0 12px; } }
+#dock { animation: dock-in var(--dur-slow) var(--ease-out); }
+.dock > :is(.sq, .tm).swap { animation: rise-in var(--dur-base) var(--ease-out); }
+#dock.closing { opacity: 0; scale: .98; translate: 0 8px; animation: none; transition: opacity var(--dur-fast) var(--ease-standard), scale var(--dur-fast) var(--ease-standard), translate var(--dur-fast) var(--ease-standard); }
+.dock.sizing { user-select: none; }
+/* With the dock, the chat ends above it: no room kept for the composer under the last message. */
+.content.dock-open > .thread { padding-bottom: var(--space-12); }
+.content.dock-open > .thread > .jump { bottom: 0; }
+.dock-h { flex: none; display: flex; align-items: center; gap: var(--space-8); min-width: 0; min-height: calc(var(--ctl-row) + var(--space-12)); padding: var(--space-6) var(--space-8); box-shadow: inset 0 -.5px 0 var(--border-subtle); }
+/* A short header (a zoomed window beside the right sidebar's rail) cuts the tabs' words before the tools. */
+.dock-tabs { flex: 0 1 auto; min-width: 0; display: flex; gap: var(--space-2); }
+.dock-tab > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dock-tab { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: var(--space-6); min-height: var(--control-sm); padding: 0 var(--space-10); border: 0; border-radius: var(--radius-full); background: none; color: var(--text-secondary); font: inherit; font-size: var(--fs-caption); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.dock-tab .sym { flex: none; font-size: var(--icon-sm); }
+.dock-tab:hover { background: var(--surface-hover); color: var(--text-primary); }
+.dock-tab[aria-selected="true"] { background: var(--surface-selected); color: var(--text-primary); box-shadow: var(--rim); }
+.dock-tab:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.dock-tools { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--space-8); }
+.dock-tools[hidden] { display: none; }
+.dock-tools .gap { flex: 1; }
+.dock-tools .sh-cwd { flex: 0 1 auto; }
+#tm-cwd-slot { display: contents; }
+#dock-hide svg { rotate: 90deg; width: var(--icon-chev); height: var(--icon-chev); }
+.dock > .sq, .dock > .tm { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.dock > :is(.sq, .tm)[hidden] { display: none; }
+/* Resizing: the capsule on the dock's top edge, the same as the sidebars' .rz. Hidden until the pointer is over the
+   dock, stronger on the edge, accent and longer while dragged or focused; inset so the focus ring is not cut. */
+.edge-rz { position: absolute; z-index: var(--z-resize); touch-action: none; outline: none; }
+.edge-rz.h { top: 0; left: 14px; right: 14px; height: 8px; cursor: ns-resize; }
+.edge-rz.h::before { content: ''; position: absolute; inset: calc(var(--space-2) * -1) 0; }
+.edge-rz.h::after { content: ''; position: absolute; top: 4px; left: 50%; width: 36px; height: 4px; translate: -50% 0; border-radius: var(--radius-full); background: transparent; transition: background var(--dur-fast) var(--ease-standard), width var(--dur-fast) var(--ease-out); }
+.dock:hover .edge-rz::after { background: var(--border-default); }
+.edge-rz:hover::after { background: var(--border-strong); }
+/* Over the dock-hover rule above: a dragged or focused capsule stays accent with the pointer on the dock. */
+.dock .edge-rz:is(.active, :focus-visible)::after { background: var(--accent); width: 56px; }
+.edge-rz:focus-visible::after { outline: var(--focus-outline); outline-offset: 2px; }
+.sq-wall { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: var(--space-4); padding: 1px var(--space-8) 1px var(--space-6); border-radius: var(--radius-full); background: var(--neutral-soft); color: var(--text-secondary); font-size: var(--fs-caption2); font-weight: 600; white-space: nowrap; }
+.sq-wall .sym { flex: none; font-size: var(--icon-sm); }
+/* A short header (a narrow or zoomed window) cuts the chip's words, so Close stays whole beside the hide button. */
+.sq-wall > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dock-ib { flex: none; width: var(--control-sm); height: var(--control-sm); padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-secondary); display: grid; place-items: center; cursor: pointer; }
+.dock-ib svg { width: var(--icon-xs); height: var(--icon-xs); }
+.dock-ib:hover { background: var(--surface-hover); color: var(--text-primary); }
+.dock-ib:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.sq-t { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-12) var(--space-12) var(--space-6); -webkit-mask-image: linear-gradient(to bottom, transparent 0, var(--mask-solid) 10px); mask-image: linear-gradient(to bottom, transparent 0, var(--mask-solid) 10px); }
+.sq-t .bub { max-width: 92%; font-size: var(--fs-caption); }
+.sq-m { align-self: center; display: flex; align-items: center; gap: var(--space-4); font-size: var(--fs-caption2); color: var(--text-tertiary); white-space: nowrap; }
+.sq-busy { display: flex; align-items: center; gap: var(--space-6); font-size: var(--fs-caption2); color: var(--text-secondary); }
+.sq-a { display: flex; flex-wrap: wrap; gap: var(--space-6); }
+.sq .composer.sq-c { position: static; left: auto; right: auto; bottom: auto; flex: none; margin: var(--space-4) var(--space-8) var(--space-8); box-shadow: var(--rim); background: var(--surface-sunken); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.sq .composer.sq-c .send { width: var(--control-md); height: var(--control-md); }
+.sq .composer.sq-c .ctx { align-self: center; }
+.sqb { position: relative; flex: none; align-self: flex-end; width: var(--control-lg); height: var(--control-lg); padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-secondary); display: grid; place-items: center; cursor: pointer; }
+.sqb .sym { font-size: var(--icon-md); }
+.sqb:hover { color: var(--text-primary); background: var(--surface-hover); }
+.sqb.on { background: var(--surface-selected); color: var(--text-primary); box-shadow: var(--rim); }
+/* The count on a button that does not grow with the text: never under the 11px floor, and no larger than the
+   button's corner can hold. */
+.sqb i { --fs: clamp(11px, var(--fs-caption2), 13px); position: absolute; right: -3px; top: -3px; min-width: calc(var(--fs) + 4px); height: calc(var(--fs) + 4px); padding: 0 var(--space-4); border-radius: var(--radius-full); background: var(--neutral-soft); box-shadow: var(--rim); color: var(--text-primary); font-style: normal; font-size: var(--fs); font-weight: 700; line-height: calc(var(--fs) + 4px); text-align: center; }
+.sqb:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+/* The attach + (item 1A): the composer's first control, a ghost circle as far left as the send button sits right. */
+.composer > .att { margin-left: calc(var(--space-6) - var(--space-16)); }
+.composer.shell > .att { display: none; }

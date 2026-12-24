@@ -1,0 +1,61 @@
+/* Voice input (T-0202): the mic, the meter, the correction pass and the model rows.
+   Loaded in the order of index.css (T-0586). */
+/* Voice input (T-0202, 2A): the mic left of send, red while it records. Every row of the composer has the inset of the
+   + and send buttons on both sides (--space-6); the recording row's dot sits over the +, its ✓ over send. */
+.sqb.mic[hidden], .composer.shell > .mic { display: none; }
+.sqb.mic.rec { background: var(--danger-fill); box-shadow: var(--danger-rim); color: var(--text-on-solid); }
+.sqb.mic.hold { background: var(--danger-fill); box-shadow: var(--danger-rim), 0 0 0 4px var(--danger-soft); color: var(--text-on-solid); scale: .92; }
+.sqb.mic.off { color: var(--text-tertiary); }
+.sqb.mic.off::after { content: ""; position: absolute; right: 5px; top: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--state-wait); box-shadow: 0 0 0 2px var(--surface-composer-solid); }
+.composer.vrec, .composer.vrec:focus-within { box-shadow: var(--rim-strong), 0 0 0 2px var(--danger), var(--shadow-3); }
+.composer.vrec > textarea.field.input { color: transparent; caret-color: transparent; }
+.composer.vrec > textarea.field.input::selection { background: transparent; }
+.field.input.vmirror { position: absolute; z-index: 0; pointer-events: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: break-word; }
+.field.input.vmirror[hidden] { display: none; }
+.vmirror .pend { color: var(--text-tertiary); }
+.vrow { flex: 1 1 100%; display: flex; align-items: center; gap: var(--space-8); min-width: 0; height: var(--control-lg); margin: 0 0 0 calc(var(--space-6) - var(--space-16)); font-size: var(--fs-caption2); }
+.vrow[hidden] { display: none; }
+.vrow > .vdot { flex: none; width: var(--control-lg); height: var(--control-lg); display: grid; place-items: center; }
+.vrow > .vdot::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 3px var(--danger-soft); animation: vpulse var(--dur-attention) var(--ease-in-out) infinite alternate; }
+@keyframes vpulse { to { opacity: .45; } }
+.vrow > .vwave { flex: 1 1 0%; min-width: 0; height: 18px; color: var(--danger); }
+.vrow > .vtime { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+.vrow > .vmode { flex: none; display: inline-flex; align-items: center; gap: var(--space-4); padding: 1px var(--space-8) 1px var(--space-6); border-radius: var(--radius-full); background: var(--neutral-soft); color: var(--text-secondary); font-weight: 600; white-space: nowrap; }
+.vrow > .vmode.held { background: var(--danger-soft); color: var(--danger-text); }
+.vrow > .vmode[hidden], .vrow > .sqb[hidden] { display: none; }
+.vrow > .vmode .sym { font-size: var(--icon-sm); }
+.vrow > .vx .sym { font-size: var(--icon-sm); }
+.vrow > .vok { background: var(--accent-soft); color: var(--accent-text); }
+.vrow > .vok:hover { background: var(--accent-soft); color: var(--accent-text); box-shadow: var(--rim); }
+.vrow > .vok:disabled { cursor: default; }
+.vrow > .vok.spin .sym { animation: spin var(--dur-spin) linear infinite; }
+.vrow.busy > .vdot::before { background: var(--text-tertiary); box-shadow: none; animation: none; }
+.vrow.busy > .vwave { color: var(--text-tertiary); }
+@media (prefers-reduced-motion: reduce) { .vrow > .vdot::before, .vrow > .vok.spin .sym, .vrow > .vspark.spin .sym, .vmirror .shim { animation: none; } }
+/* The correction pass (voice part 4): its row while it runs and after, the heard text shimmering while it runs, the
+   fixed words underlined in the mirror, and the card of one under the pointer. */
+.composer.vfixing > textarea.field.input { color: transparent; }
+.vrow > .vspark { flex: none; width: var(--control-lg); height: var(--control-lg); display: grid; place-items: center; color: var(--accent-text); }
+.vrow > .vspark .sym { font-size: var(--icon-md); }
+.vrow > .vspark.spin .sym { animation: vpulse var(--dur-attention) var(--ease-in-out) infinite alternate; }
+.vrow > .vmode.acc { background: var(--accent-soft); color: var(--accent-text); }
+.vrow > .vfill { flex: 1 1 0%; min-width: 0; }
+.vrow.vfix > .sqb .sym { font-size: var(--icon-sm); }
+.vmirror .shim { background: linear-gradient(90deg, var(--text-tertiary) 0 30%, var(--text-primary) 45% 55%, var(--text-tertiary) 70%); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: vshim calc(1.5 * var(--dur-attention)) linear infinite; }
+@keyframes vshim { from { background-position: 100% 0; } to { background-position: 0 0; } }
+.field.input.vmirror.vmarks { color: transparent; }
+.vmirror .fx { text-decoration: underline dotted var(--accent); text-decoration-thickness: 1.5px; text-underline-offset: 0.25em; }
+.vpop { position: fixed; z-index: var(--z-popover); left: 0; top: 0; display: flex; align-items: center; gap: var(--space-8); box-sizing: border-box; height: var(--control-md); width: max-content; max-width: calc(100vw - 2 * var(--space-8)); padding: 0 var(--space-2) 0 var(--space-10); border-radius: var(--radius-sm); background: var(--surface-overlay-solid); box-shadow: 0 0 0 .5px var(--border-default), var(--shadow-4); font-size: var(--fs-caption); font-variant-numeric: tabular-nums; white-space: nowrap; opacity: 0; translate: 0 2px; transition: opacity var(--dur-fast) var(--ease-standard), translate var(--dur-fast) var(--ease-standard); }
+.vpop[data-side="below"] { translate: 0 -2px; }
+.vpop.on { opacity: 1; translate: 0 0; }
+@media (forced-colors: active) { .vpop { border: 1px solid CanvasText; } }
+.vpop > s { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-tertiary); }
+.vpop > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-mono); font-weight: 600; color: var(--accent-text); }
+.vpop > .ar { width: 0.5em; color: var(--text-tertiary); }
+.vpop > .sqb { flex: none; width: var(--control-sm); height: var(--control-sm); }
+.vpop > .sqb .sym { font-size: var(--icon-sm); }
+/* The no-model row while the model downloads: a bar, how far it is, and ✗. */
+.cerr > .vbar, .vmodel > .vbar { flex: 1 1 0%; min-width: 0; height: 4px; border-radius: var(--radius-full); background: var(--neutral-soft); overflow: hidden; }
+.cerr > .vbar > b, .vmodel > .vbar > b { display: block; height: 100%; width: 100%; scale: var(--p, 0%) 100%; transform-origin: 0 50%; border-radius: inherit; background: var(--accent); transition: scale var(--dur-base) var(--ease-out); }
+.cerr > span.vdl { flex: none; font-variant-numeric: tabular-nums; color: var(--text-secondary); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { #dock, .dock > .swap { animation: none; } #dock.closing { transition: none; } }

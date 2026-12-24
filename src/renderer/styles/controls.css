@@ -1,0 +1,125 @@
+/* Controls: stepper, slider, switch, attachment chips, menu warnings, toasts, kbd and scrollbars.
+   Loaded in the order of index.css (T-0586). */
+/* stepper */
+.step { flex: none; display: inline-flex; align-items: stretch; height: var(--control-md); border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--rim); overflow: hidden; }
+.step button { width: var(--control-md); padding: 0; border: 0; background: none; color: var(--text-secondary); display: grid; place-items: center; cursor: pointer; }
+.step button svg { width: var(--icon-sm); height: var(--icon-sm); }
+.step button:hover { background: var(--surface-hover); color: var(--text-primary); }
+.step button:active { background: var(--surface-pressed); }
+.step-v { width: 42px; border: 0; border-left: .5px solid var(--border-subtle); border-right: .5px solid var(--border-subtle); background: none; color: var(--text-primary); font: inherit; font-size: var(--fs-caption); text-align: center; font-variant-numeric: tabular-nums; outline: none; user-select: text; }
+.step:focus-within { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+/* A stepper with a unit (G1): the unit sits beside the number; at 0 the field reads "Never" and the unit goes. */
+.step.unit .step-v { width: 34px; padding-right: var(--space-4); text-align: right; border-right: 0; }
+.step.unit .step-v:has(+ .step-u[hidden]) { width: 72px; padding-right: 0; text-align: center; border-right: .5px solid var(--border-subtle); }
+.step-u { display: flex; align-items: center; padding-right: var(--space-10); font-size: var(--fs-caption); color: var(--text-secondary); border-right: .5px solid var(--border-subtle); white-space: nowrap; }
+.step-u[hidden] { display: none; }
+
+/* slider */
+.slider-wrap { flex: 1; display: flex; align-items: center; gap: var(--space-12); min-width: 0; }
+.slider-ic { width: 14px !important; height: 14px !important; color: var(--text-tertiary); }
+.slider { -webkit-appearance: none; appearance: none; flex: 1; height: 22px; margin: 0; background: transparent; cursor: pointer; }
+.slider::-webkit-slider-runnable-track { height: 4px; border-radius: var(--radius-full); background: linear-gradient(to right, var(--accent) 0 var(--val), var(--switch-off) var(--val) 100%); }
+.slider::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -7px; border-radius: 50%; background: var(--switch-knob); box-shadow: var(--knob-edge), var(--shadow-1); transition: transform var(--dur-instant) var(--ease-out); }
+.slider:active::-webkit-slider-thumb { transform: scale(1.08); }
+.slider:focus-visible { outline: none; }
+.slider:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--bg-canvas), 0 0 0 4px var(--focus-ring); }
+.slider-out { width: 26px; text-align: right; font-size: var(--fs-caption); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+
+.switch { appearance: none; width: 36px; height: 22px; border-radius: var(--radius-full); background: var(--switch-off); box-shadow: inset 0 0 0 1px var(--border-strong); position: relative; cursor: pointer; transition: background var(--dur-base) var(--ease-standard), box-shadow var(--dur-base) var(--ease-standard); flex: none; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--switch-knob); transition: transform var(--dur-base) var(--ease-spring); box-shadow: var(--shadow-1), var(--knob-edge); }
+.switch:checked { background: var(--switch-on); box-shadow: none; }
+.switch:checked::after { transform: translateX(14px); }
+.switch:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+
+/* attached files */
+.composer.drop { box-shadow: var(--rim-strong), 0 0 0 2px var(--accent), var(--shadow-3); background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--surface-composer); }
+.fchips { flex-basis: 100%; min-width: 0; padding: var(--space-4) 0 0; }
+/* One line at one height: the name is cut in its middle (shared/middleName) and, past the chip's width, at its end.
+   Nothing is inherited from the bubble around it (pre-wrap, wrapping anywhere). */
+.fchip { display: inline-flex; align-items: center; gap: var(--space-4); max-width: 240px; min-height: var(--control-sm); box-sizing: border-box; padding: var(--space-2) var(--space-10); border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--rim); color: var(--text-primary); font-size: var(--fs-caption); white-space: nowrap; overflow-wrap: normal; }
+/* Only a chip that ends in its remove button sits closer to its right edge; a name never does. */
+.fchip:has(> button) { padding-right: var(--space-4); }
+.fchip > .fn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A file name cut in its middle by the room it has (T-0238): its start shrinks to an ellipsis, its end and extension stay. */
+.nm { display: flex; min-width: 0; overflow: hidden; }
+.nm > span:is(.nh, .nt) { white-space: pre; font: inherit; color: inherit; }
+.nm > .nh { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.nm > .nt { flex: none; }
+.fchip .sym { font-size: var(--fs-body); color: var(--kind-doc); }
+.fchip button:not(.btn) { width: 16px; height: 16px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-secondary); display: grid; place-items: center; cursor: pointer; flex: none; }
+.fchip button:not(.btn):hover { background: var(--surface-pressed); color: var(--text-primary); }
+.fchip button:not(.btn) svg { width: var(--icon-2xs); height: var(--icon-2xs); }
+/* A row of attachments that scrolls sideways instead of wrapping (T-0241): the composer's chips, a sent message's
+   images and its files. An end with more past it fades, and its ‹ › button shows on hover (ui/strip). */
+.hs { position: relative; min-width: 0; }
+.hs-track { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: var(--space-6); margin: calc(-1 * var(--space-2)); padding: var(--space-2); overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; white-space: normal; }
+.hs-track::-webkit-scrollbar { display: none; }
+.hs-track > * { flex: none; }
+.hs[data-r] > .hs-track { mask-image: linear-gradient(to right, var(--mask-solid) calc(100% - var(--space-32)), transparent); }
+.hs[data-l] > .hs-track { mask-image: linear-gradient(to right, transparent, var(--mask-solid) var(--space-32)); }
+.hs[data-l][data-r] > .hs-track { mask-image: linear-gradient(to right, transparent, var(--mask-solid) var(--space-32), var(--mask-solid) calc(100% - var(--space-32)), transparent); }
+.hs-b { position: absolute; top: 50%; translate: 0 -50%; z-index: 1; width: var(--control-sm); height: var(--control-sm); padding: 0; border: 0; border-radius: var(--radius-full); background: var(--surface-overlay-solid); box-shadow: var(--rim-strong), var(--shadow-1); color: var(--text-primary); display: none; place-items: center; cursor: pointer; }
+.hs-b:hover { background: var(--surface-panel-solid); }
+.hs-b .sym { width: var(--icon-sm); height: var(--icon-sm); }
+.hs-b[data-dir="-1"] { left: calc(-1 * var(--space-4)); }
+.hs-b[data-dir="-1"] .sym { scale: -1 1; }
+.hs-b[data-dir="1"] { right: calc(-1 * var(--space-4)); }
+.hs[data-l]:is(:hover, :focus-within) > .hs-b[data-dir="-1"], .hs[data-r]:is(:hover, :focus-within) > .hs-b[data-dir="1"] { display: grid; }
+.bub .hs { margin-top: var(--space-6); }
+.bub .hs-track { gap: var(--space-4); }
+.bub.me .fchip { background: var(--surface-on-accent); color: var(--text-on-accent); padding: var(--space-2) var(--space-8); text-decoration: none; }
+/* An attached image: its preview in place of the file icon, opening the same view as a report's shots. */
+.fchip button.fthumb { width: var(--control-sm); height: var(--icon-lg); border-radius: var(--radius-xs); background: var(--surface-track); cursor: zoom-in; }
+.skchip .sym { color: var(--accent-text); }
+/* "@" chips (decision 7C): after the preset's, past a hairline; the one Backspace chose has a ring, never a fill. */
+.mchip > .fn { font-weight: var(--fw-semibold); }
+.mchip .sym { color: var(--text-secondary); }
+.fchip.mchip.on { box-shadow: 0 0 0 2px var(--accent); }
+.chip-sep { flex: none; width: 1px; align-self: stretch; margin: var(--space-4) var(--space-2); background: var(--border-default); }
+.fchip:is(.more, .refs-more) { border: 0; font: inherit; font-size: var(--fs-caption); color: var(--text-secondary); cursor: pointer; }
+.fchip:is(.more, .refs-more):hover { color: var(--text-primary); }
+/* A sent message's chips, in a row over its bubble. */
+.sent-chips { align-self: flex-end; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-4); max-width: 78%; margin-bottom: calc(var(--space-4) - var(--space-8)); }
+.br-r:has(> .sent-chips) { flex-wrap: wrap; }
+.br-r > .sent-chips { flex-basis: 100%; max-width: none; justify-content: flex-start; margin-bottom: var(--space-4); }
+/* The picture is rounded, not the button clipped: the button's click reaches 3px past it (T-0396, audit H16). */
+.fchip button.fthumb img { display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; object-position: top left; }
+.fchip button.fthumb::after { inset: -3px 0; }
+
+/* The context menu has no ticked items, so its labels start nearer the edge. */
+.ctxmenu { position: fixed; z-index: var(--z-ctxmenu); transform-origin: 0 0; }
+.menu-item:disabled > .ebadge { opacity: .5; }
+.menu-item .mtag { flex: none; font-size: var(--fs-caption2); color: var(--text-tertiary); font-family: var(--font); }
+/* Above a menu whose items can't be used now (the Worker's folder is gone): why, once. */
+.menu-warn { display: flex; align-items: center; gap: var(--space-8); margin-bottom: var(--space-4); padding: var(--space-6) var(--pop-row-x); border-radius: calc(var(--radius-sm) - 2px); background: var(--warning-soft); color: var(--warning-text); font-size: var(--fs-caption); font-weight: 600; overflow-wrap: break-word; }
+.menu-warn svg { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
+/* Toasts (T1): up to three, newest at the bottom, each with its own timer. An error stays until it is dismissed. */
+.toasts { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: var(--z-toast); display: flex; flex-direction: column; align-items: center; gap: var(--space-6); max-width: 70vw; pointer-events: none; }
+.toast { pointer-events: auto; position: relative; overflow: hidden; box-sizing: border-box; display: inline-flex; align-items: center; gap: var(--space-8); max-width: 100%; min-height: 36px; padding: var(--space-6) var(--space-8) var(--space-6) var(--space-16); color: var(--text-primary); font-size: var(--fs-caption); }
+.toast:not(:has(button)) { padding-right: var(--space-12); }
+/* The time a toast has left, along its bottom edge. */
+.toast > .life { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--accent); transform-origin: 0 50%; animation: toast-life linear forwards; }
+@keyframes toast-life { to { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .toast > .life { display: none; } }
+.toast > span { min-width: 0; overflow-wrap: anywhere; }
+.toast > .ic { --c: var(--state-done); flex: none; width: var(--icon-md); height: var(--icon-md); }
+.toast > .ic.k-err { --c: var(--state-wait); }
+.toast.err { color: var(--danger-text); }
+.toast .toast-act { flex: none; color: var(--accent-text); font-weight: var(--fw-semibold); }
+/* The "sleep when done" countdown: stays while it runs, with its moon and the cancel ✕. */
+#sleep-toast { font-variant-numeric: tabular-nums; }
+kbd { font: inherit; font-size: var(--fs-caption2); font-weight: 600; padding: 0 var(--space-4); border-radius: var(--radius-xs); background: var(--surface-code-inline); }
+
+/* scrollbars: shown only while their element scrolls, vertical and horizontal alike. app.ts (showBar) marks the
+   scrolling element .sb-on, and 1.2 s after its last scroll event swaps that for .sb-off, which fades the thumb out.
+   Chromium's overlay scrollbars don't take effect in Electron on Windows, so the bar keeps a thin gutter, the same
+   whether it shows or not, and nothing shifts. The thumb also shows under the pointer, so it can be grabbed.
+   --sb-thumb is reset on every element so a nested list doesn't show its bar while its parent scrolls. */
+@property --sb-thumb { syntax: '<color>'; inherits: true; initial-value: transparent; }
+* { --sb-thumb: transparent; }
+.sb-on { --sb-thumb: var(--scrollbar-thumb); }
+.sb-off { transition: --sb-thumb var(--dur-slow) var(--ease-out); }
+::-webkit-scrollbar { width: var(--space-8); height: var(--space-8); }
+::-webkit-scrollbar-thumb { background: var(--sb-thumb); border-radius: var(--radius-full); border: var(--space-2) solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background-color: var(--scrollbar-thumb); border-width: 1px; }
+::-webkit-scrollbar-corner { background: transparent; }
