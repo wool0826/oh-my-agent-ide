@@ -189,6 +189,19 @@ for (const theme of ['dark', 'light']) {
     await app.key('Escape', 'Escape', 27);
     await app.until("document.activeElement?.id !== 'cmdk-q'", 'the palette closed');
 
+    // Today (T-0581): the day's cards beside the tasks in progress, the one that waits with its answer button; then
+    // its card unfolded under the row.
+    await app.click('#side-sec-done');
+    await app.until("document.getElementById('win').classList.contains('today-on') && !!document.querySelector('#today-main .tdy-note') && !document.querySelector('#today-main .tdy-busy') && !!document.querySelector('#today-main [data-action=\"today-unfold\"]')", 'the Today view, its summary written');
+    await app.hover({ x: 3, y: 3 });
+    await shot('today', '#today-main');
+    await app.click('#today-main [data-action="today-unfold"]');
+    await app.until("!!document.querySelector('#today-main .tdy-card-in .dec .kv dd.guess:not(.wait)')", 'the card under its row');
+    await app.hover({ x: 3, y: 3 });
+    await shot('today-unfold', '#today-main');
+    await app.click('button[data-v="chat"]');
+    await app.until("!document.getElementById('win').classList.contains('today-on')", 'the chat again');
+
     // A repository's after-merge script (T-0580): a script picked and waiting for the approval, then approved.
     const sid = await app.evaluate("return await window.ide.call('script:add', { name: 'Deploy preview', cmd: 'npm run build\\nnode scripts/deploy.mjs --preview', repo: 'demo' });");
     await app.click('#views button[data-v="repo"]');

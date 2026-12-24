@@ -103,6 +103,32 @@ export interface FileDaysView {
 /** A day opens by itself while it is today or yesterday (or, by a clock put back, later). */
 export const dayStartsOpen = (day: string, now: Date) => day >= dayStep(dayKey(now), -1);
 
+/** Where the days the user folded or opened are kept across restarts (T-0581), beside the window's layout keys. */
+export const FILE_DAYS_KEY = 'oma.fileDays';
+
+/**
+ * The kept days as read back: a JSON object of day (YYYY-MM-DD) to open or folded. A value that is missing, broken or
+ * of another shape gives none, and an entry that is not a day and a yes/no is left out, so the rule stands in.
+ */
+export function storedFileDays(raw: string | null | undefined): Map<string, boolean> {
+  const out = new Map<string, boolean>();
+  if (!raw) return out;
+  let v: unknown;
+  try { v = JSON.parse(raw); } catch { return out; }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
+  for (const [day, open] of Object.entries(v)) if (/^\d{4}-\d{2}-\d{2}$/.test(day) && typeof open === 'boolean') out.set(day, open);
+  return out;
+}
+
+/**
+ * What is kept: only the days the user pressed (`picked`; a day open by the rule is not one, so it folds once it is
+ * older), and of those only the days the list (`list`, without a search) still has.
+ */
+export function fileDaysToStore(picked: ReadonlyMap<string, boolean>, list: readonly FileEntry[]): string {
+  const days = new Set(list.map((f) => dayOfIso(f.at) ?? ''));
+  return JSON.stringify(Object.fromEntries([...picked].filter(([day]) => days.has(day)).sort(([a], [b]) => a.localeCompare(b))));
+}
+
 /**
  * The list (newest first) as days. Each open day loads its files in pages of its own, so a folded day uses none of what
  * is loaded and a day opened far down shows its files at once. A search has one page over every match, as it opens all

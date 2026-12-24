@@ -2,7 +2,7 @@
 // newest first by when each was made, a day a heading that folds and in it a group a task (T-0563), with a search. Each file is a tile with a preview (T-0300, shared/filePreview.ts):
 // it opens its file (an image in the app's viewer, a Markdown or HTML report in the sidebar's, ui/fileView.ts); its buttons show it in its folder or copy its path. A file that
 // is gone is dimmed and does not open.
-import { datedFiles, fileDays, fileEntries, fileName, filesOrder, filterFiles, type FileDay, type FileEntry, type FileGroup } from '../../shared/fileList';
+import { FILE_DAYS_KEY, datedFiles, fileDays, fileDaysToStore, fileEntries, fileName, filesOrder, filterFiles, storedFileDays, type FileDay, type FileEntry, type FileGroup } from '../../shared/fileList';
 import { KIND_ICON, PreviewStore, fileExt, fileKind, fileMeta, previewHow, thumbName, type Preview } from '../../shared/filePreview';
 import { sizeText } from '../../shared/diffView';
 import { isImagePath, isLocalPath } from '../../shared/shots';
@@ -200,10 +200,19 @@ function dayNames(key: string, now: Date): [string, string] {
   return [write({ month: 'short', day: 'numeric', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) }), write({ weekday: 'short' })];
 }
 
+/** Keeps the days the user pressed, without those the list no longer has (shared/fileList.ts fileDaysToStore). */
+function keepFileDays() {
+  if (!S) return;
+  const kept = fileDaysToStore(ui.fileDays, datedFiles(fileEntries(S.tasks), born));
+  ui.fileDays = storedFileDays(kept);
+  try { localStorage.setItem(FILE_DAYS_KEY, kept); } catch { /* not kept */ }
+}
+
 /** Opens or folds a day from its heading, which keeps the focus and stays in view: folded from far down in it, its place is above. */
 export function pickFileDay(el: HTMLElement, redraw: () => void) {
   const day = el.dataset.v ?? '', open = el.getAttribute('aria-expanded') !== 'true';
-  if (!ui.filesQ.trim()) ui.fileDays.set(day, open);
+  // Without a search the press is kept across restarts; a fold during a search lasts as long as the search.
+  if (!ui.filesQ.trim()) { ui.fileDays.set(day, open); keepFileDays(); }
   else if (open) ui.fileFolds.delete(day);
   else ui.fileFolds.add(day);
   redraw();

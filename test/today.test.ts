@@ -4,9 +4,9 @@ import {
   NOTE_MAX, applyNotes, cleanNote, cleanNotes, cleanTopic, dayDigest, dayKey, dayStep, digestDays, noteFor,
   noteParts, notePrompt, staleTopics, stepDay, topicOf, topicSig,
   areaOf, areaTag, changeSig, changesOf, countRows, dayGroups, dayRepos, mainFiles, recentAreas, rowState, rowsOf, whatOf,
-  toMidnight,
+  toMidnight, ANSWER_MAX, askingTasks, keepUnfolded, rowAnswer, rowCards,
 } from '../src/shared/today';
-import type { Task } from '../src/shared/types';
+import { ALLOW, ALLOW_TASK, DENY, type Decision, type Task } from '../src/shared/types';
 
 /** A task whose change was written for its result (T-0514), so only its summary can be stale. */
 const changed1 = (x: Task): Task => ({ ...x, change: { area: 'a', what: 'w', sig: changeSig(x) } });
@@ -275,4 +275,67 @@ test('today: the cards group by topic or by repository and area, filtered to one
   assert.deepEqual(dayGroups(d, 'area', null).map((g) => [g.repo, g.area, g.rows.map((x) => x.id)]), [['demo', 'View', ['T-2', 'T-1']], ['demo', null, ['T-4']]]);
   assert.deepEqual(countRows(d.topics.flatMap(rowsOf)), { merged: 1, running: 1, ask: 0, paused: 0, queued: 1, doc: 1 });
   assert.deepEqual(dayRepos(d), ['other', 'demo']);
+});
+
+// The cards on a row and the answer it keeps (T-0581).
+const card = (id: string, patch: Partial<Decision> = {}): Decision => ({
+  id, source: 'question', workerId: 'W-01', taskId: 'T-1', title: 'Q', detail: '', code: null, options: [{ label: 'Yes' }, { label: 'No' }],
+  questionKey: 'Q', status: 'pending', answer: null, createdAt: at(18, 3), answeredAt: null, ...patch,
+});
+const answered = (id: string, answer: string, patch: Partial<Decision> = {}) => card(id, { status: 'answered', answer, answeredAt: at(18, 4), ...patch });
+const running = (id: string, patch: Partial<Task> = {}) => task(id, { status: 'running', finishedAt: null, ...patch });
+
+test('today: a row has the cards that wait on its task, and a mock-up\'s row the card that picks from it', () => {
+  const list = [card('D-1'), answered('D-2', 'Yes'), card('D-3', { taskId: 'T-2' }), card('D-4', { source: 'dispatcher', workerId: null, taskId: null, mockupTask: 'T-9' }), card('D-5', { source: 'dispatcher', workerId: null, taskId: null })];
+  assert.deepEqual(rowCards(task('T-1'), list).map((d) => d.id), ['D-1']);
+  assert.deepEqual(rowCards(task('T-9'), list).map((d) => d.id), ['D-4']);
+  assert.deepEqual(rowCards(task('T-5'), list), []);
+  assert.deepEqual([...askingTasks(list)].sort(), ['T-1', 'T-2', 'T-9']);
+});
+
+test('today: a row whose card waits is in the ask state and counted so, whatever its task is doing', () => {
+  const pr = task('T-1', { prUrl: `${PR}1`, prState: 'OPEN' });
+  assert.equal(rowState(pr), 'done');
+  assert.equal(rowState(pr, true), 'ask');
+  assert.equal(rowState(task('T-2', { kind: 'other' }), true), 'ask');
+  assert.equal(rowState(task('T-3', { prUrl: `${PR}3`, prState: 'MERGED', mergedAt: at(18, 2) }), true), 'ask', 'a card waits on a merged task too');
+  assert.deepEqual(countRows([pr, task('T-2', { kind: 'other' })], (x) => x.id === 'T-1'), { merged: 0, running: 0, ask: 1, paused: 0, queued: 0, doc: 1 });
+});
+
+test('today: an unfolded row stays unfolded while its task has a card, and folds once it has none', () => {
+  assert.deepEqual([...keepUnfolded(new Set(['T-1', 'T-2']), new Set(['T-2', 'T-3']))], ['T-2']);
+  assert.deepEqual([...keepUnfolded(new Set(), new Set(['T-2']))], []);
+});
+
+test('today: the answer chip is the row\'s last answer of the day, by a button\'s name or its own words', () => {
+  const x = running('T-1');
+  assert.deepEqual(rowAnswer(x, [answered('D-1', 'Yes')], TODAY), { id: 'D-1', key: null, text: 'Yes', full: 'Yes' });
+  assert.equal(rowAnswer(x, [answered('D-1', 'Yes'), answered('D-2', 'No', { answeredAt: at(18, 5) })], TODAY)?.text, 'No');
+  assert.equal(rowAnswer(x, [answered('D-1', ALLOW, { source: 'permission' })], TODAY)?.key, 'allowOnce');
+  assert.equal(rowAnswer(x, [answered('D-1', ALLOW_TASK, { source: 'permission' })], TODAY)?.key, 'allowTask');
+  assert.equal(rowAnswer(x, [answered('D-1', DENY, { source: 'permission' })], TODAY)?.key, 'deny');
+  assert.equal(rowAnswer(x, [answered('D-1', ALLOW, { source: 'plan' })], TODAY)?.key, 'plan.approve');
+  assert.deepEqual(rowAnswer(x, [answered('D-1', 'Change step 2', { source: 'plan' })], TODAY), { id: 'D-1', key: null, text: 'Change step 2', full: 'Change step 2' });
+});
+
+test('today: a long answer is cut on the chip and whole in its tooltip; several questions show each answer', () => {
+  const long = `One  two\nthree ${'x'.repeat(60)}`;
+  const a = rowAnswer(running('T-1'), [answered('D-1', long)], TODAY)!;
+  assert.equal(a.text.length, ANSWER_MAX);
+  assert.ok(a.text.endsWith('…') && a.text.startsWith('One two three'));
+  assert.equal(a.full, long.replace(/\s+/g, ' '));
+  const parts = [{ key: 'L3', question: 'Gap', options: [], answer: 'A' }, { key: 'L4', question: 'Text', options: [], answer: 'X' }];
+  assert.equal(rowAnswer(running('T-1'), [answered('D-1', 'L3: A\nL4: X', { parts })], TODAY)?.text, 'A · X');
+});
+
+test('today: no chip while a card waits, on another day, or once the task has ended; a mock-up\'s pick stays on its done row', () => {
+  const x = running('T-1');
+  assert.equal(rowAnswer(x, [], TODAY), null);
+  assert.equal(rowAnswer(x, [answered('D-1', 'Yes'), card('D-2')], TODAY), null);
+  assert.equal(rowAnswer(x, [answered('D-1', 'Yes', { answeredAt: at(17, 4) })], TODAY), null);
+  assert.equal(rowAnswer(x, [answered('D-1', 'Yes')], '2026-12-19'), null);
+  assert.equal(rowAnswer(task('T-1'), [answered('D-1', 'Yes')], TODAY), null, 'a done task shows its result');
+  assert.equal(rowAnswer(task('T-1', { prUrl: `${PR}1`, prState: 'MERGED', mergedAt: at(18, 5) }), [answered('D-1', 'Yes')], TODAY), null);
+  const pick = answered('D-1', 'B', { source: 'dispatcher', workerId: null, taskId: null, mockupTask: 'T-9' });
+  assert.equal(rowAnswer(task('T-9', { kind: 'other' }), [pick], TODAY)?.text, 'B');
 });

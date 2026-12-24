@@ -999,38 +999,42 @@ function partsBody(d: Decision, inWorker: boolean, rec: string, reply: string) {
 }
 
 /**
- * inWorker: in its Worker's panel, where the Worker's composer is the text field (decision 93).
+ * `where` true: in its Worker's panel, where the Worker's composer is the text field (decision 93). 'today': under
+ * its task's row in the Today view (T-0581), whole and with its own text field, but not one of the inbox's selectable cards.
  * A permission reads action, reason, risk badges and scope above its folded command; any other decision reads what,
  * why, risk and result in one line each, its long text behind the details button (decision 226).
  */
-export function decisionHtml(d: Decision, inWorker = false) {
+export function decisionHtml(d: Decision, where: boolean | 'today' = false) {
+  const inWorker = where === true;
+  const inRow = where === 'today';
   const x = task(d.taskId);
   const who = d.workerId ?? 'Dispatcher';
   const src = [who, x?.title].filter(Boolean).join(' · ');
   // The inbox has one selected card: it shows its key hints and is the one stop for Tab (roving tabindex).
-  const sel = !inWorker && ui.decSel === d.id;
+  const sel = where === false && ui.decSel === d.id;
   const keys = decisionKeys(d);
-  const kbd = (val: string) => !inWorker && keys.has(val) ? `<kbd aria-hidden="true">${esc(keys.get(val)!)}</kbd>` : '';
+  const kbd = (val: string) => where === false && keys.has(val) ? `<kbd aria-hidden="true">${esc(keys.get(val)!)}</kbd>` : '';
   const b = cardBrief(t, d);
   // A card in its Worker's panel is shown whole; in the inbox, the selected card or the only one.
-  const full = inWorker ? ' full' : '';
+  const full = where ? ' full' : '';
   const label = t('dec.card', { kind: t(`dec.kind.${decisionKind(d)}` as Key), who });
   // A click on the card (not on one of its controls) selects it.
-  const card = inWorker ? '' : ` data-dec="${d.id}" data-nav="inbox:${esc(d.id)}" data-action="pick" data-tab="inbox" data-id="${d.id}" role="group" aria-label="${esc(label)}" tabindex="${sel ? 0 : -1}"${sel ? ' aria-current="true"' : ''}`;
+  const card = inWorker ? '' : inRow ? ` role="group" aria-label="${esc(label)}"` : ` data-dec="${d.id}" data-nav="inbox:${esc(d.id)}" data-action="pick" data-tab="inbox" data-id="${d.id}" role="group" aria-label="${esc(label)}" tabindex="${sel ? 0 : -1}"${sel ? ' aria-current="true"' : ''}`;
   // While away the Dispatcher may be deciding it now (T-0316); an answer here still goes first.
   const judging = d.away?.judging ? `<span class="pill" data-tone="accent">${sym('s-coffee')}${t('awm.judging')}</span>` : '';
   // In the Dispatcher's tray a card that is not the selected one is its head only (T-0352): who asks and what, in one line.
   const sum = d.source === 'permission' ? (d.code?.trim().split('\n')[0] || b.what) : d.title;
-  const whoHtml = inWorker ? esc(src) : `${esc(who)}${x?.title ? `<span class="wt"> · ${esc(x.title)}</span>` : ''}${sum ? `<span class="ws"> · ${esc(sum)}</span>` : ''}`;
-  const openBtn = inWorker ? '' : `<button type="button" class="btn btn-icon btn-sm btn-ghost dopen" data-action="dec-open" data-id="${d.id}" tabindex="-1" aria-label="${esc(t('dec.open'))}" data-tip="${esc(t('dec.open'))}">${sym('s-chev')}</button>`;
+  const whoHtml = inWorker ? esc(src) : `${esc(who)}${x?.title ? `<span class="wt"> · ${esc(x.title)}</span>` : ''}${sum && !inRow ? `<span class="ws"> · ${esc(sum)}</span>` : ''}`;
+  const openBtn = where ? '' : `<button type="button" class="btn btn-icon btn-sm btn-ghost dopen" data-action="dec-open" data-id="${d.id}" tabindex="-1" aria-label="${esc(t('dec.open'))}" data-tip="${esc(t('dec.open'))}">${sym('s-chev')}</button>`;
   // A folded card says how many refs it has (T-0366); the open one lists them.
   const nRefs = d.refs?.length ?? 0;
-  const refsN = nRefs && !inWorker ? `<span class="shot-n drefs-n" role="img" aria-label="${esc(t('dec.refsN', { n: nRefs }))}" data-tip="${esc(t('dec.refsN', { n: nRefs }))}">${sym('s-doc')}${nRefs}</span>` : '';
+  const refsN = nRefs && !where ? `<span class="shot-n drefs-n" role="img" aria-label="${esc(t('dec.refsN', { n: nRefs }))}" data-tip="${esc(t('dec.refsN', { n: nRefs }))}">${sym('s-doc')}${nRefs}</span>` : '';
   const headOf = (extra = '') => `<div class="src">${kindChip(d)}<span class="who">${whoHtml}</span>${judging}${refsN}${deadlineHtml(d)}${ageHtml(d)}${extra}${openBtn}</div>`;
   const head = headOf();
   const hold = d.taskId ? `<div class="dhold" data-task="${esc(d.taskId)}" hidden><i><b></b></i><span></span></div>` : '';
   const btn = (val: string, text: string, cls = '') => `<button class="btn${cls}" data-action="answer" data-id="${d.id}" data-val="${esc(val)}">${text}${kbd(val)}</button>`;
-  const id = `${inWorker ? 'wdec' : 'dec'}-${d.id}`;
+  // Its id says where it is drawn, so the same card in two places is two elements (T-0323).
+  const id = `${inWorker ? 'wdec' : inRow ? 'tdec' : 'dec'}-${d.id}`;
   if (d.source === 'permission') {
     // "Allow for this task" is there when the action's kind can be named and it is neither a delete nor an always-ask
     // rule; the scope row says what that yes covers.
@@ -1088,12 +1092,12 @@ export function decisionHtml(d: Decision, inWorker = false) {
   const hint = decisionHint(d);
   // It grows with its text in place (field-sizing, so a redraw keeps the height) and sends on Enter or its button.
   const send = t('send');
-  const custom = inWorker ? '' : `<div class="reply"${foldOpen('reply', d.id) ? '' : ' hidden'}><textarea class="inp grow" rows="1" data-keep="dec-${d.id}" data-enter="answer-custom" data-id="${d.id}" placeholder="${esc(hint)}" aria-label="${esc(hint)}"></textarea><button type="button" class="btn btn-icon btn-primary" data-action="answer-custom" data-id="${d.id}" aria-label="${esc(send)}" data-tip="${esc(send)}">${sym('s-up')}</button></div>`;
+  const custom = inWorker ? '' : `<div class="reply"${foldOpen('reply', d.id) ? '' : ' hidden'}><textarea class="inp grow" rows="1" data-keep="${id}" data-enter="answer-custom" data-id="${d.id}" placeholder="${esc(hint)}" aria-label="${esc(hint)}"></textarea><button type="button" class="btn btn-icon btn-primary" data-action="answer-custom" data-id="${d.id}" aria-label="${esc(send)}" data-tip="${esc(send)}">${sym('s-up')}</button></div>`;
   if (d.source === 'bot' && d.bot) {
     return botCardHtml(d, { cls: `${sel ? ' sel' : ''}${full}`, id, card, head, hold, approve: btn(ALLOW, t('bot.approve'), ' btn-primary'), reject: btn(DENY, t('bot.reject')), reply: inWorker ? '' : foldBtn('reply', d, hint), custom });
   }
   if (d.source === 'plan') {
-    return planCardHtml(d, inWorker, { cls: `${sel ? ' sel' : ''}${full}`, open: sel || inWorker, id, card, head, hold, approve: btn(ALLOW, t('plan.approve'), ' btn-primary'), reply: inWorker ? '' : foldBtn('reply', d, hint), custom });
+    return planCardHtml(d, inWorker, { cls: `${sel ? ' sel' : ''}${full}`, open: sel || !!where, id, card, head, hold, approve: btn(ALLOW, t('plan.approve'), ' btn-primary'), reply: inWorker ? '' : foldBtn('reply', d, hint), custom });
   }
   // The chevron opens the long text and every clamped line; with no long text it is there only when a line is clamped.
   const opened = foldOpen('more', d.id);
@@ -1108,7 +1112,7 @@ export function decisionHtml(d: Decision, inWorker = false) {
     ${briefRows ? `<dl class="kv">${briefRows}</dl>` : ''}
     ${long ? `<div class="more"${opened ? '' : ' hidden'}>${long}</div>` : ''}
     ${hold}
-    ${partsBody(d, inWorker, rec, inWorker ? '' : foldBtn('reply', d, hint))}
+    ${partsBody(d, !!where, rec, inWorker ? '' : foldBtn('reply', d, hint))}
     ${custom}
   </div>`;
   }

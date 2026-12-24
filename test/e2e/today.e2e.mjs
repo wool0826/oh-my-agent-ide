@@ -143,3 +143,99 @@ flow('Today: summaries that could not be read say so at the foot, and Try again 
   await app.until(`${text(`${SEC} .tdy-note`)} === 'Summary of CI removal: T-0002, T-0003.'`, 'the written summary');
   assert.equal(await app.evaluate("document.querySelectorAll('#today-main .tdy-err, #today-main [data-action=\"today-retry\"]').length"), 0);
 });
+
+// The rows with a card waiting (T-0581): a merged task, a mock-up whose pick card (two questions) waits, and three
+// tasks the flow starts, each stopped at a card.
+const ROWS = () => JSON.stringify({
+  version: 1, counters: { task: 3, worker: 1 },
+  workers: [{ id: 'W-01', title: 'T-0003 title', model: 'opus', accountId: null, sessionId: null, cwd: os.tmpdir(), repo: 'demo', status: 'idle', statusText: '', contextTokens: 0, taskIds: ['T-0002', 'T-0003'], createdAt: yesterday.toISOString(), lastActiveAt: today(5), knowledge: '' }],
+  tasks: [
+    task('T-0002', { topic: 'CI removal', summary: 'Removed the workflows.', prUrl: PR, prState: 'MERGED', mergedAt: today(15) }),
+    task('T-0003', { topic: 'Mock-up', kind: 'other', summary: 'Drew two options.', finishedAt: today(10), updatedAt: today(10) }),
+  ],
+  decisions: [{
+    id: 'D-1', source: 'dispatcher', workerId: null, taskId: null, mockupTask: 'T-0003', title: 'Audit', detail: '', code: null, options: [], questionKey: null,
+    status: 'pending', answer: null, createdAt: today(3), answeredAt: null, userOnly: true, step: 0,
+    parts: [{ key: 'L3', question: 'Gap', options: [{ label: 'A' }, { label: 'B' }], answer: null }, { key: 'L4', question: 'Text', options: [{ label: 'X' }, { label: 'Y' }], answer: null }],
+  }],
+});
+const UNF = (id) => `#today-main [data-action="today-unfold"][data-id="${id}"]`;
+const IN = (id) => `#tdy-in-${id}`;
+const ROW = (id) => `#today-main :is(.tdy-run[data-task="${id}"], .tdy-task[data-id="${id}"])`;
+
+flow('Today: a row with a card waiting has an answer button that unfolds the card under it; answered there or elsewhere, the card folds and the answer stays as a chip (T-0581)', { repos: ['demo'], files: { get 'data/state.json'() { return ROWS(); } } }, async (app) => {
+  await app.say(['@fake task - Split or not', '@@fake ask Split the PR in two? | Split | Keep as one', '@@fake wait 60000',
+    '@fake task - Clean the build', '@@fake pspermission Remove-Item -Recurse -Force build', '@@fake wait 60000',
+    '@fake task - Install the deps', '@@fake permission npm install x', '@@fake wait 60000'].join('\n'));
+  await app.click('#side-sec-done');
+  await app.until(`document.querySelectorAll('#today-main [data-action="today-unfold"]').length === 4`, 'an answer button on each of the four rows');
+  const state = await app.state();
+  const idOf = (title) => state.tasks.find((x) => x.title === title).id;
+  const [split, clean, deps] = [idOf('Split or not'), idOf('Clean the build'), idOf('Install the deps')];
+  const cardOf = async (taskId) => (await app.state()).decisions.find((d) => d.taskId === taskId);
+  const open = (id) => `document.querySelector('${UNF(id)}')?.getAttribute('aria-expanded') === 'true' && !!document.querySelector('${IN(id)} .dec')`;
+  const chip = (id) => `(document.querySelector('${ROW(id)} .tdy-ans')?.getAttribute('aria-label') ?? '')`;
+
+  // Folded: an icon-only button with its name, the row in the state of one that waits, no card.
+  assert.deepEqual(await app.evaluate(`const b = document.querySelector('${UNF(split)}'); return [b.getAttribute('aria-label'), b.dataset.tip, b.getAttribute('aria-expanded'), b.textContent.trim(), document.querySelectorAll('#today-main .tdy-card-in').length];`), ['Answer', 'Answer', 'false', '', 0]);
+  assert.match(await app.evaluate(text(ROW(split))), /Needs your decision/);
+  assert.equal(await app.evaluate(`document.querySelector('${ROW('T-0003')} .tdy-st')?.dataset.st`), 'ask', 'the mock-up waits for its pick');
+
+  // By the keyboard: Enter on the button unfolds the inbox's card, the focus stays, and Tab goes into the card.
+  await app.evaluate(`document.querySelector('${UNF(split)}').focus(); return 1;`);
+  for (const type of ['keyDown', 'keyUp']) await app.cdp('Input.dispatchKeyEvent', { type, code: 'Enter', key: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) });
+  await app.until(open(split), 'the card under the row');
+  const q = await cardOf(split);
+  assert.deepEqual(await app.evaluate(`const b = document.querySelector('${UNF(split)}'); return [b.getAttribute('aria-controls'), document.activeElement === b, !!document.querySelector('${IN(split)} #tdec-${q.id}[role="group"]')];`), [`tdy-in-${split}`, true, true]);
+  await app.key('Tab', 'Tab', 9);
+  await app.until(`!!document.activeElement?.closest('${IN(split)}')`, 'the focus in the card');
+
+  // A half-made answer: typed text and the focus are kept while the board changes, and the card stays open.
+  await app.click(`${IN(split)} [data-action="dec-fold"][data-fold="reply"]`);
+  await app.until(`!!document.querySelector('${IN(split)} .reply:not([hidden]) textarea')`, 'the reply field');
+  await app.evaluate(`const a = document.querySelector('${IN(split)} .reply textarea'); a.focus(); a.value = 'Half an answer'; a.dispatchEvent(new Event('input', { bubbles: true })); return 1;`);
+  await app.say('@fake task - One more\n@@fake wait 60000');
+  // Every slot is taken, so it waits in the queue: a change of the board all the same.
+  await app.until(`document.getElementById('side').innerText.includes('One more')`, 'the board changed: one more task');
+  assert.deepEqual(await app.evaluate(`const a = document.querySelector('${IN(split)} .reply textarea'); return [a.value, document.activeElement === a, ${open(split)}];`), ['Half an answer', true, true]);
+
+  // Narrow, with cards open under a running row and a card's row: nothing scrolls sideways.
+  await app.click(UNF('T-0003'));
+  await app.until(open('T-0003'), 'the pick card under the mock-up row');
+  await app.size(900);
+  await app.until("const s = document.querySelector('#today-main .tdy-scroll'); return !!s && s.scrollWidth <= s.clientWidth && document.documentElement.scrollWidth <= document.documentElement.clientWidth;", 'no sideways scroll at 900px');
+  await app.size(1440);
+
+  // Two options: one press answers, the card folds, the row goes on and keeps the answer; the focus is on the row.
+  await app.click(`${IN(split)} [data-action="answer"][data-val="Split"]`);
+  await app.until(`!document.querySelector('${IN(split)}') && !document.querySelector('${UNF(split)}') && ${chip(split)} === 'Answered: Split'`, 'the card gone, the answer on the row');
+  assert.doesNotMatch(await app.evaluate(text(ROW(split))), /Needs your decision/);
+  assert.equal(await app.evaluate(`document.activeElement === document.querySelector('${ROW(split)}')`), true, 'the focus on the row the card was under');
+  assert.match(await app.workerLog(state.tasks.find((x) => x.id === split).workerId), /Answer: Split/);
+
+  // Several questions: each is picked in the card, then sent; the row shows every answer.
+  const pick = (v) => `${IN('T-0003')} [data-action="dec-pick"][data-val="${v}"]`;
+  await app.click(pick('A'));
+  await app.until(`!!document.querySelector('${pick('X')}')`, 'the second question');
+  assert.equal(await app.evaluate(open('T-0003')), true);
+  await app.click(pick('X'));
+  await app.until(`!!document.querySelector('${IN('T-0003')} [data-action="dec-send"]')`, 'the summary with its send button');
+  await app.click(`${IN('T-0003')} [data-action="dec-send"]`);
+  await app.until(`!document.querySelector('${UNF('T-0003')}') && ${chip('T-0003')} === 'Answered: A · X'`, 'both answers on the mock-up row');
+  assert.equal(await app.evaluate(`document.querySelector('${ROW('T-0003')} .tdy-st')?.dataset.st`), 'doc');
+
+  // A permission: the risk and the red allow button as in the inbox; allowed from the row.
+  await app.click(UNF(clean));
+  await app.until(open(clean), 'the command card under its row');
+  assert.deepEqual(await app.evaluate(`const c = document.querySelector('${IN(clean)}'); return [c.querySelector('.risks .pill')?.dataset.tone, c.querySelector('.risks .pill')?.textContent.trim(), c.querySelector('[data-action="answer"][data-val="allow"]').classList.contains('btn-danger'), c.querySelector('.cmd code').textContent.trim()];`), ['danger', 'Deletes', true, '$ Remove-Item -Recurse -Force build']);
+  await app.click(`${IN(clean)} [data-action="answer"][data-val="allow"]`);
+  await app.until(`!document.querySelector('${UNF(clean)}') && ${chip(clean)} === 'Answered: Allow once'`, 'the command allowed, on its row');
+
+  // Answered elsewhere (the inbox, the phone) while its card is open here: the card folds and the row follows.
+  await app.click(UNF(deps));
+  await app.until(open(deps), 'the last card');
+  const p = await cardOf(deps);
+  await app.evaluate(`await window.ide.call('decision:answer', ${JSON.stringify(p.id)}, 'deny'); return 1;`);
+  await app.until(`!document.querySelector('${IN(deps)}') && !document.querySelector('${UNF(deps)}') && ${chip(deps)} === 'Answered: Deny'`, 'the answer given elsewhere, on the row');
+  assert.equal(await app.evaluate("document.querySelectorAll('#today-main .tdy-card-in, #today-main [data-action=\"today-unfold\"]').length"), 0);
+});
