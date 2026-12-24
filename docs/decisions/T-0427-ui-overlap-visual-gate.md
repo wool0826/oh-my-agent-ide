@@ -33,8 +33,9 @@
      the base with the PR merged in runs `npm run e2e:visual` (node_modules linked, 20 minutes at most). Screens whose
      baselines the PR changed are its intent; a diff on any other screen leaves the queue (`visual`).
    - Follows T-0424 (merge gate): the queue holds only on what this PR newly breaks.
-   - A run that compared nothing (fails to start, times out, no merge) does not block; the Dispatcher is told it merged
-     on its checks alone.
+   - A run that compared nothing (fails to start, times out, no merge) is run once more; if it still compared nothing,
+     the PR is held and a card asks the user whether to merge it anyway (changed by T-0569 with the user's approval;
+     before, it merged and the Dispatcher was told it merged on its checks alone).
    - When screens outside the intent differ, the base alone is run once more and screens that differ there too are
      left out (this machine's fonts, a baseline main left behind), so a PR stops only on what it newly changes.
    - The check runs the exact head the queue read (`headRefOid`); a head it cannot get is an error, never another

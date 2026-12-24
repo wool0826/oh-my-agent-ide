@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { NOTIFY_PER_HOUR, cardRefusal, findScript, notifyVerdict, scriptAnswer } from '../src/shared/boardAsks';
+import { NOTIFY_PER_HOUR, cardRefusal, closeRefusal, findScript, notifyVerdict, scriptAnswer } from '../src/shared/boardAsks';
 import type { ShellScript } from '../src/shared/types';
 
 const s = (id: string, name: string, repo: string, cmd = `run ${id}`): ShellScript => ({ id, name, repo, cmd, createdAt: '', updatedAt: '', lastRunAt: null });
@@ -24,4 +24,11 @@ test('notify_user: the same words go once, and a few notes an hour at most', () 
   const full = Array.from({ length: NOTIFY_PER_HOUR }, (_, i) => ({ at: now - (i + 1) * 60_000, key: `n${i}` }));
   assert.match((notifyVerdict(full, 'new', now) as { why: string }).why, /in the last hour/);
   assert.deepEqual(notifyVerdict(full.map((x) => ({ ...x, at: x.at - 3600_000 })), 'new', now), { ok: true });
+});
+
+test('merge hold: the Dispatcher cannot withdraw, change or close the card of a held PR', () => {
+  const d = { id: 'd', source: 'dispatcher' as const, status: 'pending' as const, mergeHold: { taskId: 'T-1', prUrl: 'https://github.com/o/demo/pull/1' } };
+  assert.match(cardRefusal(d, 'd')!, /only the user's own answer/);
+  assert.match(cardRefusal(d, 'd', true)!, /only the user's own answer/);
+  assert.match(closeRefusal(d, 'd')!, /only the user's own press/);
 });

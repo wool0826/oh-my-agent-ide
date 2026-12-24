@@ -14,6 +14,7 @@ import { mockupNote } from '../../shared/mockupPick';
 import { away } from '../away';
 import { answerScriptCard } from '../scripts';
 import { answerUpdateCard } from '../updateApp';
+import { answerHoldCard } from '../prmonitor';
 import { AWAY_CHOICES, AWAY_RULES, type AwayChoice } from '../../shared/awayMode';
 
 /**
@@ -31,7 +32,9 @@ export function userAnswer(id: string, ans: string, via?: 'telegram', inChat = f
   const run = d.script ? answerScriptCard(d, ans) : null;
   // update_app (T-0519): the yes starts the update; the Dispatcher hears whether it did.
   const update = d.appUpdate ? answerUpdateCard(d, ans) : null;
-  const heard = update ? update.heard : run === 'changed' ? `${ans} (it did not run: the saved script was changed or removed after the card was posted; call run_script again to ask with the command as it is now)` : ans;
+  // A PR held because its screens could not be compared (T-0569): the first option puts it back to merge without them.
+  const hold = d.mergeHold ? answerHoldCard(d, ans) : null;
+  const heard = update ? update.heard : hold ? hold.heard : run === 'changed' ? `${ans} (it did not run: the saved script was changed or removed after the card was posted; call run_script again to ask with the command as it is now)` : ans;
   // A mock-up's card (T-0520) tells the Dispatcher the mock-up task and the chosen option's link too.
   if (d.source === 'dispatcher' && !inChat && run !== 'run') dispatcher.decisionAnswered(d.title, heard, via === 'telegram', !!d.parts?.length && ans === partsAnswer(d.parts), mockupNote(d, ans, store.data.tasks));
   update?.start();

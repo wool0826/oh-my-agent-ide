@@ -74,7 +74,7 @@ export function scriptAnswer(ask: ScriptAsk, answer: string, runLabel: string, n
   return 'run';
 }
 
-type Card = Pick<Decision, 'id' | 'source' | 'status'> & Partial<Pick<Decision, 'away' | 'appUpdate'>> & { script?: ScriptAsk | null };
+type Card = Pick<Decision, 'id' | 'source' | 'status'> & Partial<Pick<Decision, 'away' | 'appUpdate' | 'mergeHold'>> & { script?: ScriptAsk | null };
 
 /** Why the Dispatcher cannot withdraw or change this card, or null: only its own open cards. */
 export function cardRefusal(d: Card | undefined, id: string, edit = false): string | null {
@@ -85,6 +85,7 @@ export function cardRefusal(d: Card | undefined, id: string, edit = false): stri
   if (edit && d.away?.judging) return `${id} is being decided for the away user right now; wait for that answer, then post a new card if needed.`;
   if (edit && d.script) return `${id} asks to run a saved script; withdraw it and call run_script again instead.`;
   if (edit && d.appUpdate) return `${id} asks to update the app; withdraw it and call update_app again instead.`;
+  if (d.mergeHold) return `${id} is the merge queue's card about a held PR; only the user's own answer on it settles it. Leave it open.`;
   return null;
 }
 
@@ -113,4 +114,5 @@ export function editedCard(d: Pick<Decision, 'title' | 'detail' | 'options'> & P
 /** close_decision refuses a run_script or update_app card: only the user's own press on it answers, never words passed on. */
 export const closeRefusal = (d: Card, id: string): string | null =>
   d.script ? `${id} asks to run a saved script; only the user's own Run press on the card answers it. Leave it open.`
-  : d.appUpdate ? `${id} asks to update the app; only the user's own press on the card answers it. Leave it open.` : null;
+  : d.appUpdate ? `${id} asks to update the app; only the user's own press on the card answers it. Leave it open.`
+  : d.mergeHold ? `${id} asks whether to merge a PR whose screens could not be compared; only the user's own press on the card answers it. Leave it open.` : null;
