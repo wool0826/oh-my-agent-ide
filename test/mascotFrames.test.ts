@@ -50,3 +50,12 @@ test('mascotFrames: a row further down the sheet is read at its offset', () => {
   for (let y = 20; y <= 29; y++) for (let x = 4; x <= 11; x++) b[(y * 64 + x) * 4 + 3] = 255;
   assert.deepEqual(checkFrames(b, 64, 16, m, 1, 'sheet.png', 'walk'), []);
 });
+
+test('mascotFrames: a fall row may be all in the air; dangle and jump touch the ground somewhere in their row', () => {
+  const b = row();
+  paint(b, 0, 4, 2, 11, 9);
+  assert.deepEqual(checkFrames(b, 64, 0, m, 1, 'sheet.png', 'fall'), []);
+  assert.deepEqual(checkFrames(b, 64, 0, m, 1, 'sheet.png', 'jump').map((i) => i.code), ['baseline']);
+  paint(b, 1, 4, 4, 11, 13);
+  assert.deepEqual(checkFrames(b, 64, 0, m, 2, 'sheet.png', 'jump'), []);
+});

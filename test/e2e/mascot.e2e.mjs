@@ -59,7 +59,7 @@ flow('the mascot is off at first; on, it stands under the sidebar\'s last sectio
   const r = await app.evaluate(`const m = document.querySelector('${MSC}').getBoundingClientRect(), p = document.querySelector('.side-panel').getBoundingClientRect(), last = document.getElementById('side').lastElementChild?.getBoundingClientRect();
     const hit = document.elementFromPoint(m.left + m.width / 2, m.top + m.height / 2);
     return { inPanel: m.left >= p.left && m.right <= p.right && m.bottom <= p.bottom, belowLast: !last || m.top >= last.bottom, hit: !!hit?.closest('.msc'), h: Math.round(m.height) };`);
-  assert.deepEqual(r, { inPanel: true, belowLast: true, hit: true, h: 64 });
+  assert.deepEqual(r, { inPanel: true, belowLast: true, hit: true, h: 85 });
   // The layer itself takes no clicks: the composer's send button is still what is under its centre.
   assert.equal(await app.evaluate("const b = document.querySelector('#chat-form button[type=submit], #chat-form .send') ?? document.querySelector('#chat-input'); const r = b.getBoundingClientRect(); return !document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('#msc-layer');"), true);
   // Nothing went into the sidebar.
@@ -71,7 +71,7 @@ flow('the mascot is off at first; on, it stands under the sidebar\'s last sectio
   await app.until(shown, 'the mascot back');
   // Size L, and off again.
   await app.evaluate("await window.ide.call('settings:save', { mascotSize: 'l' }); return 1;");
-  await app.until(`document.querySelector('${MSC}')?.getBoundingClientRect().height === 96`, 'the mascot at 96 px');
+  await app.until(`document.querySelector('${MSC}')?.getBoundingClientRect().height === 128`, 'the mascot at 128 px');
   await app.evaluate("await window.ide.call('settings:save', { mascot: false }); return 1;");
   await app.until("document.querySelector('#msc-layer').children.length === 0", 'the mascot gone');
 });
@@ -110,7 +110,7 @@ flow('the mascot plays its frames, and none with reduced motion or at Still', { 
   await app.until(`(${anims}) > 0`, 'the frames again at Full');
   await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await app.evaluate("await window.ide.call('settings:save', { mascotSize: 's' }); return 1;");
-  await app.until(`(${anims}) === 0 && document.querySelector('${MSC}')?.getBoundingClientRect().height === 48`, 'no animation with reduced motion');
+  await app.until(`(${anims}) === 0 && Math.round(document.querySelector('${MSC}')?.getBoundingClientRect().height) === 43`, 'no animation with reduced motion');
 });
 
 flow('Settings import a pack, say why one is refused, switch to it and remove it', { settings: { mascot: true } }, async (app) => {
@@ -391,4 +391,122 @@ flow('a Lottie state with an embedded image plays from frames cut once by the li
   // From frame `ip` on: the square on the left in the first frame, on the right in the last; the image in both.
   const alpha = await app.evaluate(`const i = document.querySelector('${MSC} img'); const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; const x = c.getContext('2d'); x.drawImage(i, 0, 0); const a = (px, py) => x.getImageData(px, py, 1, 1).data[3]; return [a(32, 64), a(96, 64), a(8, 8), a(7 * 128 + 96, 64), a(7 * 128 + 32, 64), a(7 * 128 + 8, 8)];`);
   assert.deepEqual(alpha, [255, 0, 255, 255, 0, 255]);
+});
+
+/* ---------- Optional states: dangle, jump (T-0561) ---------- */
+
+/** A strip of `frames` 128 px frames, each a plain box `w`×`h` standing on the ground line (y 116) and lifted `up` px. */
+function boxStrip(frames, shape) {
+  const W = 128 * frames, px = Buffer.alloc(W * 128 * 4);
+  for (let i = 0; i < frames; i++) {
+    const { w, h, up = 0 } = shape(i), x0 = i * 128 + 64 - w / 2, y1 = 116 - up;
+    for (let y = y1 - h; y < y1; y++) for (let x = x0; x < x0 + w; x++) px.set([90, 150, 220, 255], (y * W + x) * 4);
+  }
+  return encode({ w: W, h: 128, px });
+}
+/** The built-in pack with `files` added and `states` set over its own. */
+const boxPack = (id, states, files = {}) => packDir(id, (dir) => {
+  for (const [n, b] of Object.entries(files)) fs.writeFileSync(path.join(dir, n), b);
+  const f = path.join(dir, 'mascot.json');
+  const m = JSON.parse(fs.readFileSync(f, 'utf8'));
+  fs.writeFileSync(f, JSON.stringify({ ...m, states: { ...m.states, ...states } }));
+});
+const DANGLE = { 'dangle.png': boxStrip(6, (i) => ({ w: 40, h: 64 + (i % 3) * 4 })) };
+const JUMP = { 'jump.png': boxStrip(8, (i) => ({ w: 48, h: [40, 36, 52, 56, 56, 52, 36, 44][i], up: [0, 0, 4, 10, 12, 10, 0, 0][i] })) };
+
+/** Imports the pack at `file` in Settings, checks it is the one picked and closes Settings. */
+async function usePack(app, file, id) {
+  await app.click('.side-foot [data-action="open-settings"]');
+  await app.until("!!document.getElementById('set-lang')", 'Settings open');
+  await app.evaluate("const b = document.createElement('button'); b.dataset.action = 'open-settings'; b.dataset.v = 'display'; document.body.append(b); b.click(); b.remove(); return 1;");
+  await app.until("!!document.querySelector('#msc-group [data-action=\"msc-import\"]')", 'the Packs list');
+  await app.evaluate(`await window.ide.call('e2e:mascotPick', ${JSON.stringify(file)}); document.querySelector('#msc-group [data-action="msc-import"]').click(); return 1;`);
+  await app.until(`document.querySelector('#msc-group .tc-row.on')?.dataset.id === ${JSON.stringify(id)} && !document.querySelector('#msc-group .msc-err')`, `the ${id} pack picked`);
+  await app.click('[data-action="close-settings"]');
+}
+
+/** The state on screen (after its fallback) and its frames' playback rate (1 with no frames playing). */
+const playing = `const el = document.querySelector('${MSC}'), a = el.querySelector('img').getAnimations()[0]; return { state: el.dataset.state, rate: a ? a.playbackRate : 1, frames: !!a };`;
+/** Pointer events sent in the page (this window gets real moves only about once a second, too slow to swing it). */
+const grabber = `const el = document.querySelector('${MSC}'), r = el.getBoundingClientRect();
+  let x = r.left + r.width / 2; const y = r.top + r.height / 2 - 200;
+  let y2 = y;
+  window.__send = (t, dx = 0, dy = 0) => { x += dx; y2 += dy; el.dispatchEvent(new PointerEvent(t, { pointerId: 7, pointerType: 'mouse', isPrimary: true, button: 0, buttons: t === 'pointerup' ? 0 : 1, clientX: x, clientY: y2, bubbles: true })); };
+  window.__shake = async (n, dx) => { for (let i = 0; i < n; i++) { await new Promise((ok) => setTimeout(ok, 16)); window.__send('pointermove', i % 6 < 3 ? dx : -dx); } };
+  return 1;`;
+/** Every state shown from now on, in order. */
+const states = `window.__states = []; const el = document.querySelector('${MSC}'); new MutationObserver(() => { if (window.__states.at(-1) !== el.dataset.state) window.__states.push(el.dataset.state); }).observe(el, { attributes: true, attributeFilter: ['data-state'] }); return 1;`;
+
+flow('held, a pack\'s dangle plays inside the swing and faster with a quick pointer; let go, it falls with it and lands', { settings: { mascot: true } }, async (app) => {
+  await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  await app.size(1280, 800);
+  await usePack(app, boxPack('swingy', { dangle: { file: 'dangle.png', fps: 8 } }, DANGLE), 'swingy');
+  await app.until(`${shown} && document.querySelector('${MSC}').dataset.state === 'idle'`, 'the mascot shown, idle');
+  await app.evaluate(leans);
+  await app.evaluate(grabber);
+  // Grabbed and moved fast left and right: the dangle loop, at up to 2.5× its pace, inside the swing.
+  // Lifted 250 px first, so letting go drops it.
+  const fast = await app.evaluate(`window.__send('pointerdown'); window.__send('pointermove', 0, -250); await window.__shake(12, 30); return { ...(() => { ${playing} })(), lean: window.__rot, held: document.querySelector('${MSC}').classList.contains('held') };`);
+  assert.ok(fast.held && fast.state === 'dangle' && fast.frames && fast.lean > 5, JSON.stringify(fast));
+  assert.ok(fast.rate > 2 && fast.rate <= 2.5, `faster with the pointer: ${JSON.stringify(fast)}`);
+  // The pointer still: back to its own pace, still dangling.
+  await app.until(`const p = (() => { ${playing} })(); return p.state === 'dangle' && p.rate === 1;`, 'the dangle at its own pace with the pointer still');
+  // Let go: it falls showing the dangle (the pack has no fall), at its own pace, then lands back in idle.
+  const drop = await app.evaluate(`window.__send('pointerup'); ${playing}`);
+  assert.deepEqual(drop, { state: 'dangle', rate: 1, frames: true });
+  await app.until(`return ${landed}`, 'landed');
+  await app.until(`document.querySelector('${MSC}').dataset.state === 'idle'`, 'idle on the floor');
+  assert.ok(onFloor(await app.evaluate(FLOOR)));
+
+  // Reduced motion: held, it shows the dangle's first frame, not playing and not swinging.
+  await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await app.until(`!document.querySelector('${MSC} img').getAnimations().length`, 'no frames playing with reduced motion');
+  await app.evaluate(leans);
+  await app.evaluate(grabber);
+  const calm = await app.evaluate(`window.__send('pointerdown'); await window.__shake(12, 30); return { ...(() => { ${playing} })(), lean: window.__rot };`);
+  assert.deepEqual(calm, { state: 'dangle', rate: 1, frames: false, lean: 0 });
+  await app.evaluate("window.__send('pointerup'); return 1;");
+  await app.until(`document.querySelector('${MSC}').dataset.state === 'idle'`, 'idle again, put on the floor');
+});
+
+flow('a cheer starts with the pack\'s jump, lifted along its arc, then plays the cheer; not with reduced motion', { settings: { mascot: true, mascotWander: false } }, async (app) => {
+  await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  await usePack(app, boxPack('hoppy', { jump: { file: 'jump.png', fps: 12, loop: false, arc: { from: 2, to: 6, height: 24 } } }, JUMP), 'hoppy');
+  await app.until(`${shown} && document.querySelector('${MSC}').dataset.state === 'idle'`, 'the mascot shown, idle');
+  await app.evaluate(states);
+  const jump = await app.evaluate(`dispatchEvent(new Event('oma-mascot-cheer'));
+    const v = document.querySelector('${MSC} .msc-view'), a = v.getAnimations()[0];
+    const lift = a ? Math.min(...a.effect.getKeyframes().map((k) => parseFloat(String(k.translate).split(' ')[1]) || 0)) : 0;
+    return { state: document.querySelector('${MSC}').dataset.state, lift: Math.round(lift * 100) / 100, ms: a ? a.effect.getTiming().duration : 0 };`);
+  // 24 frame px at M (85⅓ of 128 px), over the jump's 8 frames at 12 fps.
+  assert.deepEqual(jump, { state: 'jump', lift: -16, ms: (8 / 12) * 1000 });
+  await app.until("window.__states.includes('cheer') && ['idle', 'walk'].includes(window.__states.at(-1))", 'the cheer after the jump, then idle');
+  assert.deepEqual((await app.evaluate('window.__states')).slice(0, 2), ['jump', 'cheer']);
+  assert.equal(await app.evaluate(`document.querySelector('${MSC} .msc-view').getAnimations().length`), 0, 'the arc ended with the jump');
+
+  // Reduced motion: no one-shots, so no jump.
+  await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await app.until(`!document.querySelector('${MSC} img').getAnimations().length`, 'no frames playing with reduced motion');
+  assert.equal(await app.evaluate(`dispatchEvent(new Event('oma-mascot-cheer')); return document.querySelector('${MSC}').dataset.state;`), 'idle');
+});
+
+flow('a pack without the new states dangles and cheers as before; one with a state the app does not know loads with a warning', { settings: { mascot: true } }, async (app) => {
+  await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  await app.size(1280, 800);
+  await app.until(`${shown} && document.querySelector('${MSC}').dataset.state === 'idle'`, 'the built-in mascot shown, idle');
+  // The built-in pack has no dangle or jump: held, idle at its own pace inside the swing; a cheer is just the cheer.
+  await app.evaluate(leans);
+  await app.evaluate(grabber);
+  const held = await app.evaluate(`window.__send('pointerdown'); await window.__shake(12, 30); return { ...(() => { ${playing} })(), lean: window.__rot > 5 };`);
+  assert.deepEqual(held, { state: 'idle', rate: 1, frames: true, lean: true });
+  await app.evaluate("window.__send('pointerup'); return 1;");
+  await app.until(`return ${landed}`, 'landed');
+  await app.evaluate(states);
+  assert.equal(await app.evaluate(`dispatchEvent(new Event('oma-mascot-cheer')); return document.querySelector('${MSC}').dataset.state;`), 'cheer');
+
+  // A newer pack's state is skipped with a warning; the pack loads and plays.
+  await usePack(app, boxPack('newer', { dance: { row: 4, frames: 8, fps: 12 } }), 'newer');
+  const issues = await app.evaluate("const l = await window.ide.call('mascot:list'); return l.find((p) => p.id === 'newer').issues.filter((i) => i.file === 'mascot.json');");
+  assert.deepEqual(issues, [{ code: 'value', file: 'mascot.json', vars: { field: 'states.dance' }, warn: true }]);
+  await app.until(`${shown} && document.querySelector('${MSC}').dataset.state === 'idle'`, 'the newer pack shown');
 });

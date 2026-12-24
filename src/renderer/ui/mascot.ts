@@ -3,7 +3,7 @@
 // dragged (it swings from where it is held) and dropped anywhere, and falls to the floor from there. It reads rects only (nothing goes into the sidebar's DOM, so no row changes size), plays its pack's
 // sheet with WAAPI `steps()` on `translate` (compositor only), and takes its mood from the app state (shared/mascot.ts).
 import type { AppState } from '../../shared/types';
-import { BUILTIN_PACK, MASCOT_SIZES, animatedFiles, fallback, isAnimatedFile, isNight, mascotEvents, mascotMood, mascotUrl, moodFacts, playFps, playsOnce, walks, type MascotAnim, type MascotManifest, type MascotMotion, type MascotState, type PackView } from '../../shared/mascot';
+import { BUILTIN_PACK, MASCOT_SIZES, animatedFiles, arcKeys, dangleRate, fallback, isAnimatedFile, isNight, mascotEvents, mascotMood, mascotUrl, moodFacts, onceRun, playFps, playsOnce, walks, type MascotAnim, type MascotManifest, type MascotMotion, type MascotState, type PackView } from '../../shared/mascot';
 import { clampPt, clampX, dragTo, dropRestMs, fallMs, feetArea, floorAt, floorLine, floorTo, floorWay, homeFloor, isDrag, lineSpan, pauseMs, reach, readFrac, settled, stepsOf, swing, toFrac, walkMs, wander, type Body, type Box, type Floor, type Pt, type Swing } from '../../shared/mascotPath';
 import { railOpensView, type SideSec } from '../../shared/sideRail';
 import { S, call, esc, t, ui } from './core';
@@ -41,9 +41,14 @@ const m = {
   shown: '',
   mood: 'idle' as MascotState,
   once: null as MascotState | null,
-  next: null as MascotState | null,
+  /** One-shots waiting behind the one playing (a cheer's own after its jump), each once. */
+  next: [] as MascotState[],
+  /** The pack's state on screen now (after its fallback). */
+  state: null as MascotState | null,
   walking: false,
   frames: null as Animation | null,
+  /** A one-shot's lift in code (jump `arc`), on the view. */
+  arc: null as Animation | null,
   walk: null as Animation | null,
   /** Where its feet may be now (the home strip is one with no height; the floor's span), and where they are. */
   area: null as Box | null,
@@ -152,7 +157,8 @@ const replay = (p: PackView) => () => { if (pack() === p && m.el) play(); };
 function geometry(man: MascotManifest): Body & { k: number } {
   const h = MASCOT_SIZES[S?.settings.mascotSize ?? 'm'];
   const k = h / man.frame.h;
-  return { k, w: Math.round(man.frame.w * k), h, ax: man.anchor.x * k, ay: man.anchor.y * k };
+  // Not rounded: a frame's step in the sheet must stay exactly the frame's width on screen.
+  return { k, w: man.frame.w * k, h, ax: man.anchor.x * k, ay: man.anchor.y * k };
 }
 
 /* ---------- The element ---------- */
@@ -212,7 +218,10 @@ function stopMotion() {
   halt();
   m.frames?.cancel();
   m.frames = null;
-  m.once = m.next = null;
+  m.arc?.cancel();
+  m.arc = null;
+  m.once = m.state = null;
+  m.next = [];
   m.shown = '';
   clearTimeout(m.shyT);
   m.el?.classList.remove('shy');
@@ -253,16 +262,22 @@ function at(p: Pt) {
 
 /* ---------- Playing ---------- */
 
-/** What it shows now: a one-shot, else idle while held, else walking, else its mood. */
-const current = (): MascotState => m.once ?? (m.drag || m.fall ? 'idle' : m.walking ? 'walk' : m.mood);
+/**
+ * What it shows now: dangle while held, fall on the way down (each played inside the swing or the drop, and idle in a
+ * pack without them), else a one-shot, else walking, else its mood.
+ */
+const current = (): MascotState => (m.drag ? 'dangle' : m.fall ? 'fall' : m.once ?? (m.walking ? 'walk' : m.mood));
 
 function play() {
   const p = pack();
   const { el, img } = m;
   if (!p || !el || !img) return;
   const man = p.manifest;
-  const { state, dim } = fallback(current(), (s) => playable(man, s));
+  const want = current();
+  const { state, dim } = fallback(want, (s) => playable(man, s));
   el.classList.toggle('dim', dim);
+  m.state = state;
+  el.dataset.state = state;
   const a = man.states[state];
   if (!a || !playable(man, state)) { el.hidden = true; return; }
   el.hidden = false;
@@ -282,41 +297,49 @@ function play() {
     img.onload = () => { img.style.width = `${img.naturalWidth * scale}px`; };
     img.src = src;
   }
-  animate(img, strip ? { ...a, frames: strip.frames, fps: strip.fps } : a, g, mo);
+  animate(img, strip ? { ...a, frames: strip.frames, fps: strip.fps } : a, g, mo, !!m.once && want === m.once);
 }
 
 /**
- * Frames by `steps(n)` on the image's `translate`. A one-shot plays once and ends; a state that does not loop holds its
- * last frame (the image's own place once the animation is over).
+ * Frames by `steps(n)` on the image's `translate`. A one-shot plays once and ends, lifted along its `arc` when it has
+ * one; a state that does not loop holds its last frame (the image's own place once the animation is over).
  */
-function animate(img: HTMLImageElement, a: MascotAnim, g: ReturnType<typeof geometry>, mo: MascotMotion) {
+function animate(img: HTMLImageElement, a: MascotAnim, g: ReturnType<typeof geometry>, mo: MascotMotion, once: boolean) {
   const n = a.frames ?? 1;
   const y = -(a.row ?? 0) * g.h;
-  const once = !!m.once;
   const fps = playFps(a, mo);
   clearTimeout(m.onceT);
+  m.arc?.cancel();
+  m.arc = null;
   img.style.translate = `${once || a.loop || fps === 0 ? 0 : -(n - 1) * g.w}px ${y}px`;
   if (fps > 0 && n > 1 && !document.hidden) {
     m.frames = img.animate([{ translate: `0 ${y}px` }, { translate: `${-n * g.w}px ${y}px` }], { duration: (n / fps) * 1000, iterations: once || !a.loop ? 1 : Infinity, easing: `steps(${n})` });
   }
+  if (once && a.arc && fps > 0 && !document.hidden && m.view) {
+    m.arc = m.view.animate(arcKeys(a.arc, n).map((f) => ({ offset: f.offset, translate: `0 ${(-f.lift * g.k).toFixed(2)}px` })), { duration: (n / fps) * 1000, easing: 'linear' });
+  }
   if (once) m.onceT = window.setTimeout(onceDone, fps > 0 ? (n / fps) * 1000 : 0);
 }
 
-/** A one-shot (cheer, poke, yawn): only at Full; one waits behind the one playing, a second of the same is dropped. */
+/**
+ * A one-shot (cheer, poke, yawn, land): only at Full and not while held or falling; a cheer starts with the pack's
+ * jump. One asked while another plays waits behind it, and one already playing or waiting is dropped.
+ */
 function playOnce(st: MascotState) {
   const p = pack();
-  if (!p || !m.el || !playsOnce(motion())) return;
-  const f = fallback(st, (s) => playable(p.manifest, s));
-  if (f.state !== st && f.state === 'idle') return;
-  if (m.once) { if (m.once !== f.state) m.next = f.state; return; }
-  m.once = f.state;
+  if (!p || !m.el || !playsOnce(motion()) || m.drag || m.fall) return;
+  const run = onceRun(st, (s) => playable(p.manifest, s));
+  const last = run.at(-1);
+  if (!last) return;
+  if (m.once) { if (m.once !== last && !m.next.includes(last)) m.next.push(...run); return; }
+  m.once = run[0]!;
+  m.next = run.slice(1);
   play();
 }
 
-/** The one-shot ended: the one waiting, or back to the mood (which the app state sets, so `then` has no say here). */
+/** The one-shot ended: the next one waiting, or back to the mood (which the app state sets, so `then` has no say here). */
 function onceDone() {
-  m.once = m.next;
-  m.next = null;
+  m.once = m.next.shift() ?? null;
   play();
 }
 
@@ -579,6 +602,10 @@ function lift() {
   if (m.fall) land(false, true);
   clearTimeout(m.wanderT);
   m.wanderT = 0;
+  // Held: a one-shot playing or waiting is dropped, and it dangles.
+  clearTimeout(m.onceT);
+  m.once = null;
+  m.next = [];
   m.drag = true;
   el.classList.add('held');
   el.classList.remove('shy');
@@ -602,6 +629,8 @@ function advance(now: number, vx: number) {
   if (m.swingT && now > m.swingT) m.sw = swing(m.sw, vx, (now - m.swingT) / 1000, m.hang);
   m.swingT = Math.max(m.swingT, now);
   if (m.el) m.el.style.rotate = settled(m.sw) ? '' : `${m.sw.a.toFixed(2)}deg`;
+  // The pack's dangle loop plays faster as the pointer moves faster (an idle in its place keeps its pace).
+  if (m.frames && m.drag && m.state === 'dangle') m.frames.playbackRate = dangleRate(vx);
 }
 
 /** A frame of the swing while held; the pointer still for 80 ms counts as stopped, and it ends once it has settled. */
@@ -635,6 +664,8 @@ function dropped() {
   m.dragged = true;
   window.setTimeout(() => { m.dragged = false; }, 0);
   unswing();
+  // A fall shown with the dangle loop plays it at its own pace.
+  if (m.frames) m.frames.playbackRate = 1;
   if (!el || !p) return;
   el.classList.remove('held');
   m.restUntil = Date.now() + dropRestMs(Math.random);
@@ -648,10 +679,11 @@ function dropped() {
   if (S?.settings.mascotWander) keep(line, to.x);
   m.fallTo = to;
   const ms = moving() ? fallMs(to.y - m.p.y) : 0;
-  play();
   if (!ms) { land(moving()); return; }
   const run = el.animate([{ translate: at(m.p) }, { translate: at(to) }], { duration: ms, easing: to.y > m.p.y ? 'cubic-bezier(.55, .085, .68, .53)' : 'ease-out', fill: 'forwards' });
   m.fall = run;
+  // Its fall state (or the dangle standing in) from the first frame of the fall.
+  play();
   run.finished.then(() => { if (m.fall === run) land(true); }, () => { /* cancelled: grabbed again or hidden */ });
 }
 
@@ -672,8 +704,11 @@ function land(squash: boolean, held = false) {
   if (!el) return;
   el.style.translate = at(m.p);
   if (held) return;
-  const g = pack() && geometry(pack()!.manifest);
-  if (squash && g) {
+  const p = pack();
+  const g = p && geometry(p.manifest);
+  // The pack's land one-shot when it has one (at Full), else the squash in code.
+  if (squash && p && playable(p.manifest, 'land') && playsOnce(motion())) playOnce('land');
+  else if (squash && g) {
     const go = () => {
       if (m.el !== el || m.drag) return;
       el.style.transformOrigin = `${g.ax}px ${g.ay}px`;
@@ -779,6 +814,8 @@ export function bindMascot() {
   addEventListener('resize', soon);
   // For the e2e flows (test/e2e/mascot.e2e.mjs): the next stroll now instead of after its pause.
   addEventListener('oma-mascot-walk', () => { clearTimeout(m.wanderT); m.wanderT = 0; m.restUntil = 0; stroll(false); });
+  // And a cheer now, as a done task would start.
+  addEventListener('oma-mascot-cheer', () => playOnce('cheer'));
   // Out on the floor: see-through while the user types next to it or the pointer comes at something clickable under it.
   addEventListener('keydown', (e) => {
     const f = (e.target as Element | null)?.closest?.(FIELD);

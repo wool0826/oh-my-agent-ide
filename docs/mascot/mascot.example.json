@@ -75,6 +75,23 @@
       "fps": 8,
       "loop": false,
       "then": "idle"
+    },
+    "dangle": {
+      "row": 9,
+      "frames": 6,
+      "fps": 8,
+      "loop": true
+    },
+    "jump": {
+      "row": 10,
+      "frames": 8,
+      "fps": 12,
+      "loop": false,
+      "arc": {
+        "from": 2,
+        "to": 6,
+        "height": 24
+      }
     }
   },
   "sounds": {}

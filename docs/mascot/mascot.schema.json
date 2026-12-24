@@ -29,7 +29,7 @@
     "states": {
       "type": "object",
       "required": ["idle"],
-      "propertyNames": { "enum": ["idle", "walk", "work", "alert", "cheer", "worried", "sleep", "poke", "yawn"] },
+      "propertyNames": { "enum": ["idle", "walk", "work", "alert", "cheer", "worried", "sleep", "poke", "yawn", "dangle", "fall", "land", "jump"], "description": "The app skips a state it does not know, with a warning." },
       "additionalProperties": { "$ref": "#/$defs/state" }
     },
     "sounds": {
@@ -48,9 +48,18 @@
         "lottie": { "type": "string", "pattern": "^(?![./])(?!.*/\\.)[^\\\\:]+\\.json$" },
         "frames": { "type": "integer", "minimum": 1, "maximum": 32 },
         "fps": { "type": "number", "minimum": 1, "maximum": 30 },
-        "loop": { "type": "boolean", "description": "Default: true, false for cheer, poke and yawn." },
-        "then": { "enum": ["idle", "walk", "work", "alert", "cheer", "worried", "sleep"], "description": "State after a one-shot ends." },
-        "speed": { "type": "number", "minimum": 4, "maximum": 120, "description": "walk only: ground speed in 1x frame px per second." }
+        "loop": { "type": "boolean", "description": "Default: true, false for cheer, poke, yawn, land and jump." },
+        "then": { "enum": ["idle", "walk", "work", "alert", "worried", "sleep", "dangle", "fall"], "description": "State after a one-shot ends." },
+        "speed": { "type": "number", "minimum": 4, "maximum": 120, "description": "walk only: ground speed in 1x frame px per second." },
+        "arc": {
+          "type": "object", "required": ["from", "to", "height"], "additionalProperties": false,
+          "description": "jump only: the app lifts the sprite along a parabola from frame `from` to frame `to` (0-based, `to` not included, at most `frames`).",
+          "properties": {
+            "from": { "type": "integer", "minimum": 0, "maximum": 31 },
+            "to": { "type": "integer", "minimum": 1, "maximum": 32 },
+            "height": { "type": "number", "minimum": 0, "maximum": 128, "description": "Highest lift in 1x frame px." }
+          }
+        }
       },
       "oneOf": [
         { "required": ["row", "frames"] },
