@@ -6,7 +6,7 @@ import { missingClis } from './botRunner';
 import { bots } from './bots';
 import { createDecision, onDecisionSettled, withdraw } from './decisions';
 import { workers } from './agents/workers';
-import { assignedEvent, createTask } from './agents/dispatcher';
+import { assignedEvent, createTask } from './agents/dispatcher/tasks';
 import { t } from './i18n';
 import { log } from './log';
 import { uid } from './util';

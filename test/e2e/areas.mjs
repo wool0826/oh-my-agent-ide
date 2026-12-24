@@ -12,9 +12,9 @@ export const AREAS = {
   away: /away/i,
   board: /(^|\/)(board|taskBoard)\.ts$|agents\/board\//i,
   bots: /bot/i,
-  chat: /(^|\/)(chat|thread|reply|chatAnswer|chatEvents|drafts|directTurn|noopReply|followUp|paste|mentions|dispatcher)\.ts$|ipc\/chat\.ts$|i18n\/chat\.ts$/i,
+  chat: /(^|\/)(chat|thread|reply|chatAnswer|chatEvents|drafts|directTurn|noopReply|followUp|paste|mentions|dispatcher)\.ts$|agents\/dispatcher\/|ipc\/chat\.ts$|i18n\/chat\.ts$/i,
   crash: /crash/i,
-  decisions: /decision|permission|boardAsks|askWhy|(^|\/)(brief|grants|plan|plans|questions|sure)\.ts$|i18n\/chat\.ts$/i,
+  decisions: /decision|permission|boardAsks|askWhy|agents\/dispatcher\/cards\.ts$|(^|\/)(brief|grants|plan|plans|questions|sure)\.ts$|i18n\/chat\.ts$/i,
   events: /(^|\/)(chatEvents|thread)\.ts$/i,
   files: /(^|\/)(files|fileList|fileView|filePreview|docChunks|codeView|highlight|openWith|previews|attachments|attachPaths)\.ts$|i18n\/inspector\.ts$/i,
   inbox: /(^|\/)(inbox|notify|notifyRules|notifyActions|swipe|tray|trayRoom|decisionTray)\.ts$|i18n\/inspector\.ts$/i,
@@ -40,7 +40,7 @@ export const AREAS = {
   today: /today|recap|retro/i,
   update: /update|selfBuild|buildStatus/i,
   voice: /voice/i,
-  workers: /(^|\/)(workers|workerState|workerTools|workerText|workerPrompt|session|codexSession|handouts|slots|routing|taskCarry|taskEffort|taskStatus|taskPhase|steps|stepsReminder|compactInstructions|idleCompact|stall|pause|canStop|amend|queue)\.ts$|agents\/workers\/|i18n\/workers\.ts$/i,
+  workers: /(^|\/)(workers|workerState|workerTools|workerText|workerPrompt|session|codexSession|handouts|slots|routing|taskCarry|taskEffort|taskStatus|taskPhase|steps|stepsReminder|compactInstructions|idleCompact|stall|pause|canStop|amend|queue)\.ts$|agents\/workers\/|agents\/dispatcher\/tasks\.ts$|i18n\/workers\.ts$/i,
 };
 
 /**

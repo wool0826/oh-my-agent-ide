@@ -1,6 +1,7 @@
 // Which Dispatcher turn answers an automation's message, so its result can go to the phone as one card (3A). Kept
 // as the Dispatcher keeps where a turn's words go (dispatcher.ts remoteTurn): for the turn in progress, for the input
-// queued behind it, and for what a usage limit held back. Pure: dispatcher.ts feeds it and tells what it gives back.
+// queued behind it, and for what a usage limit held back. Pure: the Dispatcher (agents/dispatcher/) feeds it and
+// tells what it gives back.
 import type { BotWait } from './types';
 import type { AccountWait } from './usage';
 

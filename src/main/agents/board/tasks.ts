@@ -17,9 +17,15 @@ import { loadSettings } from '../../settings';
 import { uid } from '../../util';
 import { spendUnsure } from '../../../shared/spend';
 import { BOARD_FILTERS, PAGE_MAX, PAGE_SIZE, SIMILAR_MAX, filterTasks, similarTasks, similarText, taskPage } from '../../../shared/taskBoard';
-import { ok, fail, SPEND_NOTE, UNSURE_NOTE, clock, readResult, assignedEvent, createTask, revertTask, undoAttempt } from '../dispatcher';
+import { ok, fail } from './reply';
+import { clock, readResult } from '../dispatcher/lines';
+import { assignedEvent, createTask, revertTask, undoAttempt } from '../dispatcher/tasks';
 import type { Dispatcher } from '../dispatcher';
 import { handOut, taskFields } from './handOut';
+
+/** Spend is shown and recorded only; nothing is held back because of it. */
+const SPEND_NOTE = 'API-equivalent estimate at list prices, summed over every turn including subagents. The accounts are subscriptions, so this is not what is billed. Use it to compare tasks, not to hold work back.';
+const UNSURE_NOTE = 'Counted before T-0495 fixed resumed sessions: it may hold the usage of the whole session, not only this task.';
 
 export function tasksTools(d: Dispatcher) {
   return [

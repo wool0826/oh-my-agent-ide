@@ -17,7 +17,7 @@ import { skillsTaskLine } from '../../shared/skills';
 import { listSkills, skillKnown, skillsWhere } from '../skills';
 import { PAGE } from '../../shared/paging';
 import { canRerun, parseQueueMove, parseRerunMode, rerunInput } from '../../shared/queue';
-import { assignedEvent, createTask, linkRevert, revertTask } from '../agents/dispatcher';
+import { assignedEvent, createTask, linkRevert, revertTask } from '../agents/dispatcher/tasks';
 import { unwaiveCi } from '../ciGate';
 import { readNotes, summarizeDay } from '../today';
 

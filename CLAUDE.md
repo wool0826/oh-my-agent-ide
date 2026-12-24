@@ -83,6 +83,11 @@ The spec, tokens and component gallery are in `docs/design-system/` (start with 
 - **Workers.** `src/main/agents/workers.ts` holds the Workers' state, their sessions and the public methods; what they
   do goes into its area file under `src/main/agents/workers/` (permissions, questions, plans, results, queue, messages,
   cancel, archive) as a function that takes the manager first and calls public methods back through it.
+- **Dispatcher.** `src/main/agents/dispatcher.ts` holds the Dispatcher's state and its public methods; what it does
+  goes into its role file under `src/main/agents/dispatcher/` (prompt, session, turns, news, cards, tasks, lines;
+  T-0588) as a function that takes the Dispatcher first and calls back through its methods, never by importing
+  `dispatcher.ts` for more than its type (`npm test` checks). Its tools are in `src/main/agents/board/` by group, listed
+  by `board/list.ts` in the order of `board/order.ts`.
 - **Window.** `src/renderer/app.ts` is start-up and wiring only (T-0587); nothing imports it. What a control does
   (`data-action`) is a `case` in its view's file under `src/renderer/actions/` (frame, chat, dock, inspector, files,
   decisions, workers, bots, repos, memory, settings, today, monitor): one owner per action, and the handler's

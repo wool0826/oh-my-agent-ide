@@ -11,7 +11,7 @@ import { HISTORY_MAX } from '../../../shared/historySearch';
 import { memoryDirFor, searchClaudeMemory } from '../../claudeContext';
 import { paths } from '../../paths';
 import { loadSettings } from '../../settings';
-import { ok, fail } from '../dispatcher';
+import { ok, fail } from './reply';
 import type { Dispatcher } from '../dispatcher';
 
 export function memoryTools(_d: Dispatcher) {

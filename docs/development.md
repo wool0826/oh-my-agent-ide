@@ -35,7 +35,9 @@ Build output goes to `dist/`, installers to `release/`.
 | `src/main/index.ts` | Start-up, the window, the state push and the wiring |
 | `src/main/ipc/` | The channels the window calls, one file per area, each with one register function |
 | `src/main/agents/session.ts` | One Claude Code session: account failover, compaction (the Dispatcher at 80% of a 250K window; a Worker before its next task from 100K, and mid-task only by Claude Code past 175K, with the task's record given back), usage reading |
-| `src/main/agents/dispatcher.ts` | The Dispatcher session, its task-board MCP tools, and the turns Worker news starts |
+| `src/main/agents/dispatcher.ts` | The Dispatcher's state and the methods the rest of the app calls: a message, a card answer, stop, compact, clear |
+| `src/main/agents/dispatcher/` | What the Dispatcher does, one file per role: `prompt` (its system prompt), `session` (which agent runs it, when a new one starts, what it reports), `turns` (what goes into a turn, what a usage limit or a bot's turn holds back), `news` (turns Worker news starts and their limits), `cards` (decision cards and notes to the user), `tasks` (`createTask`, revert), `lines` (what the board tools say of Workers and tasks) |
+| `src/main/agents/board/` | The Dispatcher's task-board tools, one file per group; `list.ts` gathers them in the order of `order.ts` |
 | `src/main/agents/workers.ts` | The Workers' state and sessions, and the methods the rest of the app calls |
 | `src/main/agents/workers/` | What Workers do, one file per area: permissions, questions to and from the Dispatcher, plans and steps, results, the queue and slots, messages, cancelling, archiving |
 | `src/main/agents/workerText.ts`, `workerPrompt.ts`, `workerTools.ts` | What Workers are told in fixed words, their standing instructions and report format, and the app's own tools they can call |

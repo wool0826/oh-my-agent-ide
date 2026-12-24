@@ -10,7 +10,8 @@ import { repoStatus } from '../../repoStatus';
 import { cleanLocalBranches } from '../../localBranches';
 import { repoSkillsLine } from '../../../shared/skills';
 import { repoSkills } from '../../skills';
-import { ok, fail, repoLine } from '../dispatcher';
+import { ok, fail } from './reply';
+import { repoLine } from '../dispatcher/prompt';
 import type { Dispatcher } from '../dispatcher';
 
 export function reposTools(d: Dispatcher) {
