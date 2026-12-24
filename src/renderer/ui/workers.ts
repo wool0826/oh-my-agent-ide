@@ -63,6 +63,7 @@ export function statusPill(w: Worker) {
     case 'failed': return pill(tn, t('st.failed'), agoHtml(x?.updatedAt ?? w.lastActiveAt, 'text'));
     case 'asked': return pill(tn, t('st.awaitDispatcher'), w.request ? agoHtml(w.request.at) : '');
     case 'queued': return pill(tn, t(x?.status === 'blocked' ? 'st.afterMerge' : 'st.queued'));
+    case 'paused': return pill(tn, t('task.paused'), agoHtml(x?.updatedAt ?? w.lastActiveAt, 'text'));
     case 'pr': return pill(tn, t('st.prOpen'), x?.finishedAt ? agoHtml(x.finishedAt, 'text') : '');
     case 'done': return pill(tn, t('task.done'), agoHtml(x?.finishedAt ?? w.lastActiveAt, 'text'));
     case 'stopped': return pill(tn, t('task.stopped'), agoHtml(x?.updatedAt ?? w.lastActiveAt, 'text'));
@@ -121,7 +122,7 @@ export function renderWorkerList() {
   const arch = shown.filter((w) => w.status === 'archived');
   const stateOf = (w: Worker) => workerState(w, workerTask(w));
   // Who needs the user comes first, then what stopped, then what runs.
-  const rank: Record<WorkerState, number> = { ask: 0, stalled: 1, failed: 1, run: 2, asked: 3, queued: 3, pr: 4, done: 4, stopped: 4, idle: 4, archived: 5 };
+  const rank: Record<WorkerState, number> = { ask: 0, stalled: 1, failed: 1, run: 2, asked: 3, queued: 3, paused: 4, pr: 4, done: 4, stopped: 4, idle: 4, archived: 5 };
   const order = (w: Worker) => rank[stateOf(w)];
   const qctx = queueCtx();
   // Queued Workers are in the order they will start; ones held by something else come after them.

@@ -40,12 +40,17 @@ test('each state of a Worker has its own name', () => {
   assert.equal(workerState(w('idle'), x('blocked')), 'queued');
   assert.equal(workerState(w('idle'), x('pr_open')), 'pr');
   assert.equal(workerState(w('idle'), x('cancelled')), 'idle');
+  // Paused is a state of its own, not idle or stalled (T-0563); a turn still ending on it is at work.
+  assert.equal(workerState(w('idle'), x('paused')), 'paused');
+  assert.equal(workerState(w('idle', { stalledAt: '2026-12-12T03:50:00Z' }), x('paused')), 'paused');
+  assert.equal(workerState(w('running'), x('paused')), 'run');
   assert.equal(workerState(w('idle'), null), 'idle');
 });
 
 test('statusWord: idle on a running task reads running, a stalled one stalled, anything else as it is (T-0348)', () => {
   assert.equal(statusWord(w('idle'), x('running')), 'running');
   assert.equal(statusWord(w('idle', { stalledAt: '2026-12-12T03:50:00Z' }), x('running')), 'stalled');
+  assert.equal(statusWord(w('idle'), x('paused')), 'paused');
   assert.equal(statusWord(w('idle'), x('done')), 'idle');
   assert.equal(statusWord(w('idle'), x('waiting')), 'idle');
   assert.equal(statusWord(w('idle'), null), 'idle');

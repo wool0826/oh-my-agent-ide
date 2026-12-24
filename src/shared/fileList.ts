@@ -1,5 +1,8 @@
 // The files Workers made (item 8 of T-0215, decision 321): every task's reported files (Task.files, from FILE: lines)
-// as one list, newest first, in a group a task, for the right sidebar's Files tab. Nothing new is stored: the list is made from the tasks.
+// as one list, newest first, for the right sidebar's Files tab: a day a heading, and in it a group a task (T-0563).
+// Nothing new is stored: the list is made from the tasks, and from when each file was made as the disk says.
+import { firstPage } from './paging';
+import { dayKey, dayOfIso, dayStep } from './today';
 import type { Task } from './types';
 
 export interface FileEntry {
@@ -9,7 +12,7 @@ export interface FileEntry {
   taskId: string;
   taskTitle: string;
   workerId: string | null;
-  /** When its task finished (or last changed, while it has not). */
+  /** When it was made (datedFiles), or, while that is not known, when its task finished (or last changed, while it has not). */
   at: string;
 }
 
@@ -40,7 +43,17 @@ export function fileEntries(tasks: Pick<Task, 'id' | 'title' | 'workerId' | 'fil
       out.set(key, { path: p, name: fileName(p), taskId: x.id, taskTitle: x.title, workerId: x.workerId, at });
     }
   }
-  return [...out.values()].sort((a, b) => b.at.localeCompare(a.at) || a.name.localeCompare(b.name));
+  return newestFirst([...out.values()]);
+}
+
+const newestFirst = (list: FileEntry[]) => list.sort((a, b) => b.at.localeCompare(a.at) || a.name.localeCompare(b.name));
+
+/**
+ * The list by when each file was made, newest first. `born`: each path's creation time as main read it; one with none
+ * (the file is gone, or its disk keeps no such time) stays at its task's time.
+ */
+export function datedFiles(list: FileEntry[], born: ReadonlyMap<string, string | null>): FileEntry[] {
+  return newestFirst(list.map((f) => { const at = born.get(f.path); return at ? { ...f, at } : f; }));
 }
 
 /** The files whose name, folder, task id or title, or Worker holds every word typed (any case). */
@@ -62,4 +75,57 @@ export function groupFiles(list: FileEntry[]): FileGroup[] {
     g.items.push(f);
   }
   return [...groups.values()];
+}
+
+/** A day of the list: its files in groups a task. A task whose files were made on two days is in both, with that day's files. */
+export interface FileDay {
+  /** The local day, YYYY-MM-DD. */
+  key: string;
+  /** All its files, loaded or not. */
+  n: number;
+  open: boolean;
+  /** The files on screen; none while the day is folded. */
+  groups: FileGroup[];
+  /** Files of an open day that wait behind the day's own "Show more". */
+  left: number;
+}
+
+export interface FileDaysView {
+  now: Date;
+  /** The days the user opened or folded; the others follow the rule: today and yesterday are open. */
+  picked: ReadonlyMap<string, boolean>;
+  /** With a search: the days folded since it was typed. Every other day with a match is open. Null without one. */
+  folded: ReadonlySet<string> | null;
+  /** How many files are loaded: of a day, or of the whole list with a search (`null`). */
+  shown: (day: string | null) => number;
+}
+
+/** A day opens by itself while it is today or yesterday (or, by a clock put back, later). */
+export const dayStartsOpen = (day: string, now: Date) => day >= dayStep(dayKey(now), -1);
+
+/**
+ * The list (newest first) as days. Each open day loads its files in pages of its own, so a folded day uses none of what
+ * is loaded and a day opened far down shows its files at once. A search has one page over every match, as it opens all
+ * the days: the days past it wait behind the list's "Show more" (`left`).
+ */
+export function fileDays(list: FileEntry[], v: FileDaysView): { days: FileDay[]; left: number } {
+  const byDay = new Map<string, FileEntry[]>();
+  for (const f of list) {
+    const key = dayOfIso(f.at) ?? '';
+    const had = byDay.get(key);
+    if (had) had.push(f); else byDay.set(key, [f]);
+  }
+  const days: FileDay[] = [];
+  let room = v.folded ? v.shown(null) : 0;
+  let left = 0;
+  for (const [key, files] of byDay) {
+    const open = v.folded ? !v.folded.has(key) : v.picked.get(key) ?? dayStartsOpen(key, v.now);
+    if (!open) { if (!left) days.push({ key, n: files.length, open, groups: [], left: 0 }); continue; }
+    if (v.folded && !room) { left += files.length; continue; }
+    // In the order they are drawn (a task's files together), so the next page goes on below this one.
+    const page = firstPage(groupFiles(files).flatMap((g) => g.items), v.folded ? room : v.shown(key));
+    if (v.folded) { room -= page.items.length; left += page.left; }
+    days.push({ key, n: files.length, open, groups: groupFiles(page.items), left: v.folded ? 0 : page.left });
+  }
+  return { days, left };
 }

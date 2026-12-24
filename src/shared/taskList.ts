@@ -14,7 +14,7 @@ export function taskGroup(x: Pick<Task, 'status'>): TaskGroup {
   return x.status === 'failed' || x.status === 'cancelled' ? 'stopped' : 'open';
 }
 
-export type TaskGlyph = 'run' | 'ask' | 'wait' | 'pr' | 'done' | 'err' | 'idle';
+export type TaskGlyph = 'run' | 'ask' | 'wait' | 'pr' | 'done' | 'err' | 'pause' | 'idle';
 
 /** The state icon in front of a task's title, by its phase (shared/taskPhase.ts); one the user stopped is not drawn as an error. */
 export function taskGlyph(x: PhaseTask): TaskGlyph {

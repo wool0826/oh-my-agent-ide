@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fileEntries, filterFiles, groupFiles } from '../src/shared/fileList';
+import { datedFiles, fileDays, fileEntries, filterFiles, groupFiles, type FileDaysView } from '../src/shared/fileList';
 
 const task = (id: string, files: string[], at: string, workerId: string | null = 'W-01', title = `Task ${id}`) =>
   ({ id, title, workerId, files, finishedAt: at, updatedAt: at });
@@ -49,4 +49,74 @@ test('fileList: a group a task, newest first, with its title', () => {
   ]);
   assert.deepEqual(groupFiles(list).map((g) => [g.key, g.title, g.items.map((f) => f.name)]), [['T-3', 'Today', ['t1.md', 't2.md']], ['T-2', 'Yesterday', ['y.md']], ['T-1', 'Old', ['old.md']]]);
   assert.deepEqual(groupFiles([]), []);
+});
+
+/** A local time of December 2026, as the ISO text a task or the disk gives. */
+const at = (day: number, h = 12, m = 0) => new Date(2026, 11, day, h, m).toISOString();
+const NOW = new Date(2026, 11, 22, 15);
+const view = (over: Partial<FileDaysView> = {}): FileDaysView => ({ now: NOW, picked: new Map(), folded: null, shown: () => 60, ...over });
+const many = (n: number, day: number, id: string) => Array.from({ length: n }, (_, i) => ({ path: `/${id}/${String(i).padStart(3, '0')}.md`, name: `${String(i).padStart(3, '0')}.md`, taskId: id, taskTitle: id, workerId: null, at: at(day) }));
+const outline = (v: ReturnType<typeof fileDays>) => v.days.map((d) => [d.key, d.n, d.open, d.groups.map((g) => [g.key, g.items.map((f) => f.name)])]);
+
+test('fileList: files are dated by when they were made; one with no such time stays at its task\'s finish', () => {
+  const list = fileEntries([task('T-1', ['/a/old.md', '/a/gone.md', '/a/unread.md'], at(21))]);
+  const dated = datedFiles(list, new Map([['/a/old.md', at(19)], ['/a/gone.md', null]]));
+  assert.deepEqual(dated.map((f) => [f.name, f.at]), [['gone.md', at(21)], ['unread.md', at(21)], ['old.md', at(19)]]);
+});
+
+test('fileList: a task whose files were made on two days is under both, each with that day\'s files, newest first', () => {
+  const list = datedFiles(fileEntries([task('T-1', ['/a/1.md', '/a/2.md', '/a/3.md'], at(22, 14)), task('T-2', ['/b/4.md'], at(22, 13))]),
+    new Map([['/a/1.md', at(21, 9)], ['/a/2.md', at(22, 10)], ['/a/3.md', at(22, 14)], ['/b/4.md', at(22, 12)]]));
+  assert.deepEqual(outline(fileDays(list, view())), [
+    ['2026-12-22', 3, true, [['T-1', ['3.md', '2.md']], ['T-2', ['4.md']]]],
+    ['2026-12-21', 1, true, [['T-1', ['1.md']]]],
+  ]);
+});
+
+test('fileList: days are local, from midnight to midnight', () => {
+  const list = datedFiles(fileEntries([task('T-1', ['/a/late.md', '/a/early.md'], at(22))]), new Map([['/a/late.md', at(21, 23, 59)], ['/a/early.md', at(22, 0, 0)]]));
+  assert.deepEqual(fileDays(list, view()).days.map((d) => [d.key, d.n]), [['2026-12-22', 1], ['2026-12-21', 1]]);
+});
+
+test('fileList: today and yesterday start open, older days folded, and that moves on at midnight', () => {
+  const list = [...many(1, 22, 'T-3'), ...many(1, 21, 'T-2'), ...many(1, 20, 'T-1')];
+  assert.deepEqual(fileDays(list, view()).days.map((d) => d.open), [true, true, false]);
+  assert.deepEqual(fileDays(list, view({ now: new Date(2026, 11, 22, 23, 59) })).days.map((d) => d.open), [true, true, false]);
+  assert.deepEqual(fileDays(list, view({ now: new Date(2026, 11, 23, 0, 0) })).days.map((d) => d.open), [true, false, false]);
+});
+
+test('fileList: a day the user opened or folded stays so', () => {
+  const list = [...many(1, 22, 'T-3'), ...many(1, 20, 'T-1')];
+  const picked = new Map([['2026-12-22', false], ['2026-12-20', true]]);
+  assert.deepEqual(outline(fileDays(list, view({ picked }))), [['2026-12-22', 1, false, []], ['2026-12-20', 1, true, [['T-1', ['000.md']]]]]);
+});
+
+test('fileList: a folded day has its full count and takes nothing from the other days\' pages', () => {
+  const list = [...many(5, 22, 'T-4'), ...many(140, 20, 'T-3'), ...many(70, 19, 'T-2'), ...many(3, 18, 'T-1')];
+  const picked = new Map([['2026-12-19', true], ['2026-12-18', true]]);
+  const { days, left } = fileDays(list, view({ picked }));
+  assert.deepEqual(days.map((d) => [d.n, d.groups.flatMap((g) => g.items).length, d.left]), [[5, 5, 0], [140, 0, 0], [70, 60, 10], [3, 3, 0]]);
+  assert.equal(left, 0);
+});
+
+test('fileList: "Show more" of a day loads more of that day only', () => {
+  const list = [...many(100, 22, 'T-2'), ...many(100, 21, 'T-1')];
+  const { days } = fileDays(list, view({ shown: (d) => (d === '2026-12-21' ? 120 : 60) }));
+  assert.deepEqual(days.map((d) => [d.groups[0].items.length, d.left]), [[60, 40], [100, 0]]);
+});
+
+test('fileList: a search opens every day with a match, but for the days folded since', () => {
+  const list = [...many(2, 22, 'T-2'), ...many(2, 10, 'T-1')];
+  const picked = new Map([['2026-12-22', false]]);
+  assert.deepEqual(fileDays(list, view({ picked, folded: new Set() })).days.map((d) => d.open), [true, true]);
+  assert.deepEqual(fileDays(list, view({ picked, folded: new Set(['2026-12-10']) })).days.map((d) => d.open), [true, false]);
+});
+
+test('fileList: a search loads one page over all its matches, and the rest waits behind the list\'s own button', () => {
+  const list = [...many(40, 22, 'T-3'), ...many(40, 12, 'T-2'), ...many(40, 10, 'T-1')];
+  const shown = (n: number) => (d: string | null) => { assert.equal(d, null); return n; };
+  const one = fileDays(list, view({ folded: new Set(), shown: shown(60) }));
+  assert.deepEqual([one.days.map((d) => [d.n, d.groups[0].items.length, d.left]), one.left], [[[40, 40, 0], [40, 20, 0]], 60]);
+  const two = fileDays(list, view({ folded: new Set(['2026-12-22']), shown: shown(60) }));
+  assert.deepEqual([two.days.map((d) => d.groups.flatMap((g) => g.items).length), two.left], [[0, 40, 20], 20]);
 });

@@ -1,14 +1,18 @@
 // End-to-end flow for the right sidebar's Files tab (item 8 of T-0215, decision 321): every file the Workers reported
-// on FILE: lines, newest first in a group a task, as tiles with a preview (T-0300), with a search, opening, and a dimmed
-// tile for a file that is gone. Run with `npm run e2e`.
+// on FILE: lines, by the day each was made (T-0563) and in a group a task, newest first, as tiles with a preview (T-0300),
+// with a search, opening, and a dimmed tile for a file that is gone. Run with `npm run e2e`.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { flow } from './harness.mjs';
 import { decode } from './png.mjs';
 
 const ROWS = '#chat-ins .ftile';
+/** Each day's heading: its name, its count, and whether it is open. */
+const days = (app) => app.evaluate(`return ${DAYS};`);
+const DAYS = "[...document.querySelectorAll('#chat-ins .fday-b')].map((b) => [b.querySelector('b').textContent, b.querySelector('small').textContent, b.getAttribute('aria-expanded') === 'true' ? 'open' : 'folded'].join(' '))";
 const names = (app) => app.evaluate(`[...document.querySelectorAll('${ROWS} .tn b')].map((b) => b.textContent)`);
 
 flow('the Files tab lists the files Workers reported in a group a task, searches them, and opens one', {}, async (app) => {
@@ -31,9 +35,12 @@ flow('the Files tab lists the files Workers reported in a group a task, searches
 
   await app.click('#ins-tab-files');
   await app.until(`document.querySelectorAll('${ROWS}').length === 4`, 'four files in the tab');
-  // Newest task first, a heading a task with no switch of groupings (T-0285); the count is of every file.
-  assert.deepEqual(await names(app), ['notes.md', 'tab-after.png', 'old-report.md', 'plan.md']);
-  assert.deepEqual(await app.evaluate("[...document.querySelectorAll('#chat-ins .sect .ins-h b')].map((b) => b.textContent.replace(/^T-[0-9]+ /, ''))"), ['Polish the tab', 'Write the plan']);
+  // Newest file first, by when each was made (T-0563), a heading a task with no switch of groupings (T-0285). The gone
+  // file has no such time: it counts from its task's finish, after every file here was made. The count is of every file.
+  const order = ['old-report.md', 'plan.md', 'tab-after.png', 'notes.md'];
+  await app.until(`[...document.querySelectorAll('${ROWS} .tn b')].map((b) => b.textContent).join() === '${order.join()}'`, 'the files by their creation times');
+  assert.deepEqual(await app.evaluate("[...document.querySelectorAll('#chat-ins .sect .ins-h b')].map((b) => b.textContent.replace(/^T-[0-9]+ /, ''))"), ['Write the plan', 'Polish the tab']);
+  assert.deepEqual(await days(app), ['Today 4 open']);
   assert.equal(await app.evaluate("document.querySelector('#chat-ins .seg')"), null);
   assert.equal(await app.evaluate("document.querySelector('#files-count').textContent"), '4');
   assert.match(await app.evaluate(`document.querySelector('${ROWS} .tn > span').textContent`), /^W-\d+ · \S/);
@@ -68,10 +75,90 @@ flow('the Files tab lists the files Workers reported in a group a task, searches
   await app.until(`document.querySelectorAll('${ROWS}').length === 4`, 'every file again');
   await app.evaluate(`const r = document.querySelector('${ROWS}[data-path$="notes.md"]').getBoundingClientRect(); document.querySelector('${ROWS}[data-path$="notes.md"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 10 }))`);
   await app.until("!document.querySelector('#ctxmenu').hidden", 'the row\'s menu');
-  assert.deepEqual(await app.evaluate("[...document.querySelectorAll('#ctxmenu .menu-item span')].map((s) => s.textContent)"), ['Open', await app.evaluate("document.querySelector('#chat-ins .ftile .f-act').getAttribute('aria-label')"), 'Copy path', 'Go to the result']);
+  assert.deepEqual(await app.evaluate("[...document.querySelectorAll('#ctxmenu .menu-item span')].map((s) => s.textContent)"), ['Open', await app.evaluate("document.querySelector('#chat-ins .ftile .f-act[data-action=reveal]').getAttribute('aria-label')"), 'Copy path', 'Go to the result']);
   const taskId = await app.evaluate(`document.querySelector('${ROWS}[data-path$="notes.md"]').dataset.task`);
   await app.click('#ctxmenu [data-action="file-result"]');
   await app.until(`const th = document.querySelector('#chat-thread'), c = th.querySelector('.attach[data-task="${taskId}"]'); if (!c) return false; const a = c.getBoundingClientRect(), b = th.getBoundingClientRect(); return a.bottom > b.top && a.top < b.bottom;`, 'the task result in view in the chat');
+});
+
+// The days of the list (T-0563). Made at launch (a getter), not at load. The files of the older tasks are not on disk, so
+// they count from their task's finish; the one that is was made now, by a task that finished three days ago.
+const noon = (back) => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() - back, 12).toISOString(); };
+const made = path.join(os.tmpdir(), `oma-e2e-made-now-${process.pid}.md`);
+const gonePaths = (id, n) => Array.from({ length: n }, (_, i) => path.join(os.tmpdir(), 'oma-e2e-gone', id, `${id}-${String(i).padStart(2, '0')}.md`));
+const daysState = () => {
+  fs.writeFileSync(made, '# made now');
+  const done = (id, title, back, files) => ({ id, title, prompt: `Do ${id}.`, kind: 'code', repo: 'demo', workerId: 'W-01', status: 'done', branch: null, prUrl: null, prState: null, summary: 'Did it.', files, createdAt: noon(back + 1), updatedAt: noon(back), finishedAt: noon(back), reviewSyncedAt: null, seenCommentIds: [], afterTaskId: null });
+  return JSON.stringify({
+    version: 1, counters: { task: 3, worker: 1 },
+    workers: [{ id: 'W-01', title: 'Many files', model: 'opus', accountId: null, sessionId: null, cwd: os.tmpdir(), repo: 'demo', status: 'idle', statusText: '', contextTokens: 0, taskIds: ['T-0001', 'T-0002', 'T-0003'], createdAt: noon(9), lastActiveAt: noon(1), knowledge: '' }],
+    tasks: [done('T-0001', 'Many files', 5, gonePaths('many', 70)), done('T-0002', 'Two days', 3, [...gonePaths('older', 2), made]), done('T-0003', 'Last night', 1, gonePaths('late', 1))],
+    chat: [],
+  });
+};
+
+flow('the Files tab has a heading a day, older days folded: each opens with its own page, by the keyboard too, and stays so; a search shows the matches in all (T-0563)', { repos: ['demo'], files: { get 'data/state.json'() { return daysState(); } } }, async (app) => {
+  const date = (back) => app.evaluate(`const d = new Date(${JSON.stringify(noon(back))}); return d.toLocaleDateString('en', { month: 'short', day: 'numeric', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });`);
+  const [d3, d5] = [await date(3), await date(5)];
+  const daysAre = (list, what) => app.until(`${DAYS}.join('|') === '${list.join('|')}'`, what, undefined, DAYS);
+  const tiles = (n, what) => app.until(`document.querySelectorAll('${ROWS}').length === ${n}`, what);
+  await app.size(1440, 900);
+  await app.click('#ins-tab-files');
+  // The counts are of the whole day, though nothing of a folded one is loaded, and the open days are not cut short by it.
+  await daysAre(['Today 1 open', 'Yesterday 1 open', `${d3} 2 folded`, `${d5} 70 folded`], 'four days, two of them folded');
+  await tiles(2, 'the files of the open days');
+  assert.equal(await app.evaluate("document.querySelector('#files-count').textContent"), '74');
+  assert.equal(await app.evaluate("!!document.querySelector('#chat-ins .fdl ~ [data-action=\"page-more\"], #chat-ins .fday-in [data-action=\"page-more\"]')"), false);
+
+  // A task with files of two days is under both, with that day's files.
+  const day = (i) => `#chat-ins .fdays:nth-child(${i})`;
+  await app.click(`${day(3)} .fday-b`);
+  await daysAre(['Today 1 open', 'Yesterday 1 open', `${d3} 2 open`, `${d5} 70 folded`], 'the third day open');
+  assert.deepEqual(await app.evaluate(`return ['${day(1)}', '${day(3)}'].map((d) => [document.querySelector(d + ' .fg-id').textContent, document.querySelectorAll(d + ' .ftile').length]);`), [['T-0002', 1], ['T-0002', 2]]);
+
+  // By the keyboard: the heading keeps the focus, and the day has a page of its own.
+  await app.evaluate(`document.querySelector('${day(4)} .fday-b').focus(); return 1;`);
+  await app.key('Space', ' ', 32);
+  await daysAre(['Today 1 open', 'Yesterday 1 open', `${d3} 2 open`, `${d5} 70 open`], 'the last day open');
+  await app.until(`document.querySelectorAll('${day(4)} .ftile').length === 60 && document.activeElement === document.querySelector('${day(4)} .fday-b')`, 'its first page, the focus on its heading');
+  await app.click(`${day(4)} [data-action="page-more"]`);
+  await app.until(`document.querySelectorAll('${day(4)} .ftile').length === 70 && !document.querySelector('${day(4)} [data-action="page-more"]')`, 'the rest of the day');
+
+  // Its heading stays at the top of the list while its files scroll, and is what a press there meets.
+  const top = `(() => { const box = document.querySelector('#chat-ins > .ins-body'), b = document.querySelector('${day(4)} .fday-b').getBoundingClientRect(); return b.top - box.getBoundingClientRect().top; })()`;
+  await app.evaluate("const box = document.querySelector('#chat-ins > .ins-body'); box.scrollTop = box.scrollHeight; return 1;");
+  await app.until(`const at = ${top}; return at >= 0 && at < 20;`, 'the heading at the top', undefined, `return ${top}`);
+  assert.equal(await app.evaluate(`const r = document.querySelector('${day(4)} .fday-b').getBoundingClientRect(); return !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2).closest('${day(4)} .fday-b');`), true);
+
+  // Another panel and a change of state later, the days are as they were left.
+  await app.click('#ins-tab-memo');
+  await app.until("!!document.querySelector('#memo-new')", 'the memos');
+  await app.evaluate("return window.ide.call('memo:add', 'A redraw').then(() => 1);");
+  await app.click('#ins-tab-files');
+  await daysAre(['Today 1 open', 'Yesterday 1 open', `${d3} 2 open`, `${d5} 70 open`], 'the days as they were left');
+  // Folded from far down in it, the heading is on screen.
+  await app.evaluate("const box = document.querySelector('#chat-ins > .ins-body'); box.scrollTop = box.scrollHeight; return 1;");
+  await app.evaluate(`document.querySelector('${day(4)} .fday-b').focus({ preventScroll: true }); return 1;`);
+  // Enter presses a button by the text it types.
+  for (const type of ['keyDown', 'keyUp']) await app.cdp('Input.dispatchKeyEvent', { type, code: 'Enter', key: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) });
+  await daysAre(['Today 1 open', 'Yesterday 1 open', `${d3} 2 open`, `${d5} 70 folded`], 'the last day folded again');
+  assert.ok(await app.evaluate(`const r = document.querySelector('${day(4)} .fday-b').getBoundingClientRect(), box = document.querySelector('#chat-ins > .ins-body').getBoundingClientRect(); return r.top >= box.top && r.bottom <= box.bottom && document.activeElement === document.querySelector('${day(4)} .fday-b');`));
+
+  // A match in a folded day shows, with its day's count of matches; the days are as they were once the search is empty.
+  const search = (text) => app.evaluate(`const q = document.querySelector('#files-q'); q.value = ${JSON.stringify(text)}; q.dispatchEvent(new Event('input', { bubbles: true })); return 1;`);
+  await search('many-07');
+  await daysAre([`${d5} 1 open`], 'the day of the match');
+  assert.deepEqual(await names(app), ['many-07.md']);
+  await search('oma-e2e');
+  await daysAre(['Today 1 open', 'Yesterday 1 open', `${d3} 2 open`, `${d5} 70 open`], 'every day with a match');
+  await tiles(60, 'one page over all the matches');
+  await app.click(`${day(1)} .fday-b`);
+  await daysAre(['Today 1 folded', 'Yesterday 1 open', `${d3} 2 open`, `${d5} 70 open`], 'a day folded in the search');
+  await tiles(60, 'the page filled from the other days');
+  await app.click('#chat-ins .fdl ~ [data-action="page-more"]');
+  await tiles(73, 'all the matches');
+  await search('');
+  await daysAre(['Today 1 open', 'Yesterday 1 open', `${d3} 2 open`, `${d5} 70 folded`], 'the days as before the search');
 });
 
 flow('the viewer keeps a width of its own, so a task opened after it has the panel width (T-0504)', {}, async (app) => {
@@ -85,7 +172,9 @@ flow('the viewer keeps a width of its own, so a task opened after it has the pan
   await app.until(`!!document.querySelector('${ROWS}[data-path$="plan.md"]')`, 'the report on its tile');
   await app.click(`${ROWS}[data-path$="plan.md"]`);
   await app.until(`!!document.querySelector('#chat-ins .fv .fv-md') && ${insW} === 560`, 'the viewer at its width');
-  await app.drag('#rz-ins', -400, { ready: `${insW} === 960` });
+  // No maximum of its own (T-0563): it goes as wide as the window lets it beside a 480 px main area.
+  await app.drag('#rz-ins', -900, { ready: `${insW} === 1100` });
+  await app.until("document.querySelector('main[data-view=\"chat\"]').getBoundingClientRect().width === 480", 'the main area at its narrowest');
   await app.click('#chat-ins .fv [data-fv="back"]');
   await app.until(`!document.querySelector('#chat-ins .fv') && ${insW} === 344`, 'the list at the panel width');
   await app.key('Digit6', '6', 54, process.platform === 'darwin' ? 4 : 2);
