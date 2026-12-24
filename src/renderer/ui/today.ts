@@ -22,6 +22,8 @@ const notes = new Map<string, DayNotes>();
 let edited: string | null = null;
 /** Days whose summaries could not be read or written, with why (T-0572): said at the foot until a try works. */
 const unread = new Map<string, CheckFailed>();
+/** The summary pass whose call failed, by day: Try again sends it again. */
+const redo = new Map<string, { key: string; force: boolean }>();
 /** Days whose summaries are being read. */
 const reading = new Set<string>();
 /** The day a summary pass runs for. */
@@ -213,8 +215,8 @@ function summarize(day: string, key: string, force: boolean) {
   sent.set(day, key);
   renderToday();
   void tryCall<DayNotes>('today:summarize', day, force).then((r) => {
-    if (!r.ok) unread.set(day, failed(r.error));
-    else if (r.v) { notes.set(day, r.v); unread.delete(day); }
+    if (!r.ok) { unread.set(day, failed(r.error)); redo.set(day, { key, force }); }
+    else if (r.v) { notes.set(day, r.v); unread.delete(day); redo.delete(day); }
   }).finally(() => { busy = null; renderToday(); });
 }
 
@@ -223,7 +225,11 @@ export function todayRetry() {
   const day = shownDay ?? dayKey(new Date());
   unread.delete(day);
   sent.delete(day);
-  renderToday();
+  // The pass whose call failed is sent again as it was; a failed read is read again by the draw.
+  const again = redo.get(day);
+  redo.delete(day);
+  if (again && notes.has(day) && !busy) summarize(day, again.key, again.force);
+  else renderToday();
 }
 
 /** ‹ and ›: the day with work before or after the one shown. */

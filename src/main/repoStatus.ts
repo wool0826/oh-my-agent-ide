@@ -37,7 +37,9 @@ export async function repoStatus(repo: Repo, tasks: readonly Task[]): Promise<st
   const log = await git(['log', `-n${COMMITS_SHOWN}`, `--format=${LOG_FORMAT}`, baseRef]);
   const commitsError = why('git log', log);
   const commits = commitsError ? [] : parseCommits(log.stdout);
-  const ld = local ? null : await counts(`refs/heads/${def}`);
+  // A clone with no local default branch is nothing to compare, not a failure.
+  const hasLocal = !local && (await git(['show-ref', '--verify', '--quiet', `refs/heads/${def}`])).code === 0;
+  const ld = hasLocal ? await counts(`refs/heads/${def}`) : null;
   const localDefault = ld && !('error' in ld) ? ld : null;
   const localDefaultError = ld && 'error' in ld ? ld.error : null;
   // agent/* and the names Workers gave their tasks' branches (T-0557); a branch no task recorded is not listed.

@@ -7,6 +7,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { worktreeDiff } from '../src/main/gitdiff';
+import { repoStatus } from '../src/main/repoStatus';
+import type { Repo } from '../src/shared/types';
 import { ranCheck } from '../src/shared/checkResult';
 import { exportMarkdown, type ExportSource, type ExportWords } from '../src/shared/exportMd';
 import { repoStatusText, type RepoStatusView } from '../src/shared/repoStatus';
@@ -51,6 +53,43 @@ test('diff: a base that cannot be found is an error, not the committed changes d
     const same = await worktreeDiff('main', root, true);
     assert.equal(same.error, undefined);
     assert.deepEqual(same.files, []);
+    // A history that shares no commit with the base says so.
+    git(root, 'switch', '-q', '--orphan', 'agent/t-2');
+    fs.writeFileSync(path.join(root, 'b.js'), 'b\n');
+    git(root, 'add', '.');
+    git(root, 'commit', '-q', '-m', 'apart');
+    assert.equal((await worktreeDiff('main', root, true)).error, 'git merge-base HEAD main failed: no common commit');
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('repo_status: a clone with no local default branch has nothing to compare, and a broken repository is named', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-status-'));
+  try {
+    const origin = path.join(root, 'origin.git');
+    const seed = path.join(root, 'seed');
+    git(root, 'init', '-q', '--bare', '-b', 'main', origin);
+    git(root, 'init', '-q', '-b', 'main', seed);
+    fs.writeFileSync(path.join(seed, 'a.js'), 'one\n');
+    git(seed, 'add', '.');
+    git(seed, 'commit', '-q', '-m', 'init');
+    git(seed, 'remote', 'add', 'origin', origin);
+    git(seed, 'push', '-q', 'origin', 'main');
+    const wt = path.join(root, 'wt');
+    git(root, 'clone', '-q', origin, wt);
+    git(wt, 'switch', '-q', '-c', 'work');
+    git(wt, 'branch', '-q', '-D', 'main');
+    const repo = { name: 'r', path: wt, url: origin, defaultBranch: 'main' } as Repo;
+    const ok = await repoStatus(repo, []);
+    assert.match(ok, /Head of origin\/main: \w{7} init/);
+    assert.match(ok, /Unmerged task branches: none\./);
+    assert.doesNotMatch(ok, /could not be/);
+    // Not a repository at all: nothing reads, and nothing is answered as "none".
+    const empty = path.join(root, 'empty');
+    fs.mkdirSync(empty);
+    const bad = await repoStatus({ ...repo, path: empty }, []);
+    assert.match(bad, /Head of origin\/main: could not be read: git log failed: /);
+    assert.match(bad, /Unmerged task branches: could not be read \(this is not "none"\): git for-each-ref failed: /);
+    assert.doesNotMatch(bad, /Unmerged task branches: none/);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 

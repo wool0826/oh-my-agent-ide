@@ -35,7 +35,8 @@ export async function exportSource(workerId: string): Promise<ExportSource | nul
     tasks: tasks.map((x) => ({ id: x.id, title: x.title, branch: x.branch, prUrl: x.prUrl, prState: x.prState, prChecks: x.prChecks ?? null, summary: x.summary, files: x.files, links: x.links })),
     log: page.items,
     diff: diff?.error ? [] : diff?.files ?? [],
-    diffError: diff?.error ?? null,
+    // An archived Worker's worktree is gone: there is no Changes part, and nothing failed.
+    diffError: diff?.error && diff.error !== 'missing' ? diff.error : null,
     home: os.homedir(),
   };
 }

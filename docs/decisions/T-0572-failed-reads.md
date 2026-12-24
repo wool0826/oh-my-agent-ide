@@ -33,6 +33,8 @@
    - `shared/prComments.ts reviewBody`: the message ends with why they could not be read, that this does not mean
      there are none, and the `gh api` path to read them.
    - Unread inline comments are not marked seen, so they are sent in a later round once they can be read.
+   - With no new general comment nothing is sent and the failure is only logged: a note with no comment to act on
+     would start a review round about nothing. A lasting failure therefore stays unseen until a general comment comes.
    - Rejected: holding back the general comments until the inline ones read. A lasting failure would stop every review.
 
 7. **Today looks at the date at midnight and at least once a minute (follows 0206, T-0512).**

@@ -70,7 +70,7 @@ async function fetchComments(task: Task): Promise<{ list: PrComment[]; inline: {
   const read = ranCheck('gh api', inline, 'http');
   if (read.kind === 'failed') {
     log.warn('pr inline comments unreadable', task.prUrl, read.reason);
-    return { list: out, inline: { reason: read.reason, api } };
+    return { list: out, inline: { reason: read.reason, api: p.host === 'github.com' ? api : `--hostname ${p.host} ${api}` } };
   }
   // With more than one page, gh prints one array per page. A page that does not parse: try again next round.
   const pages = parsePages<{ id: number; user?: { login?: string; type?: string }; body?: string; path?: string; line?: number | null; original_line?: number | null; created_at?: string; html_url?: string }>(inline.stdout);

@@ -12,10 +12,12 @@ export async function worktreeDiff(defaultBranch: string, dir: string, local = f
   // A read that failed is the panel's error line (T-0572): with HEAD as the base every committed change dropped out,
   // and a diff that failed read as "no changes".
   const base = local ? defaultBranch : `origin/${defaultBranch}`;
-  const mb = ranCheck(`git merge-base HEAD ${base}`, await run('git', ['merge-base', 'HEAD', base], { cwd: dir }));
-  if (mb.kind === 'failed') return { ...view, error: mb.reason };
+  const mbRun = await run('git', ['merge-base', 'HEAD', base], { cwd: dir });
+  const mb = ranCheck(`git merge-base HEAD ${base}`, mbRun);
   const baseRef = mb.kind === 'found' ? mb.value.trim() : '';
-  if (!baseRef) return { ...view, error: `git merge-base HEAD ${base} failed: no common commit` };
+  // Exit code 1 with nothing printed: the two histories share no commit.
+  if (!baseRef && (mb.kind !== 'failed' || mbRun.code === 1)) return { ...view, error: `git merge-base HEAD ${base} failed: no common commit` };
+  if (mb.kind === 'failed') return { ...view, error: mb.reason };
   const num = await run('git', ['diff', '--numstat', '-z', '-M', baseRef], { cwd: dir });
   const status = await run('git', ['diff', '--name-status', '-z', '-M', baseRef], { cwd: dir });
   for (const r of [num, status]) {
@@ -55,7 +57,9 @@ export async function worktreeDiff(defaultBranch: string, dir: string, local = f
     if (budget <= 0) { view.truncated = true; continue; }
     const r = await run('git', ['diff', '--no-color', '--no-ext-diff', '-M', '-U3', baseRef, '--', f.path], { cwd: dir });
     const read = ranCheck(`git diff of ${f.path}`, r);
-    if (read.kind === 'failed') return { ...view, files: [], error: read.reason };
+    // A patch past what run() keeps comes back cut, with an error: it is shown cut, as the budget cuts it.
+    if (read.kind === 'failed' && !r.stdout.includes('\n@@')) return { ...view, files: [], error: read.reason };
+    if (read.kind === 'failed') view.truncated = true;
     const body = r.stdout.slice(r.stdout.indexOf('\n@@') + 1);
     f.patch = r.stdout.includes('\n@@') ? body.slice(0, budget) : '';
     budget -= body.length;
