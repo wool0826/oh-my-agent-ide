@@ -297,7 +297,7 @@ function handoutRows(run: ChatItem[]) {
 
 /** What a run's block depends on, so the thread is drawn again when one of its tasks moves. */
 function handoutKey() {
-  return [...runs.values()].map((run) => handoutRows(run).map(({ x, d, st }) => `${x.id}${st}${d?.id ?? ''}${stepView(x)?.done ?? ''}`).join()).join('|');
+  return [...runs.values()].map((run) => handoutRows(run).map(({ x, d, st }) => `${x.id}${st}${d?.id ?? ''}${stepView(x)?.done ?? ''}${st === 'queued' ? `${x.queueReason ?? ''}${x.usageHold ?? ''}` : ''}`).join()).join('|');
 }
 
 /**

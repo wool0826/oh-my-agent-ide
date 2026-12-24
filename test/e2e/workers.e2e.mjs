@@ -854,6 +854,13 @@ flow('the Changes tab marks files as seen, folds them, steps through them by key
     const card = `#chat-thread .hrow`;
     await app.until(`[...document.querySelectorAll('${card}')].some((r) => /Held job/.test(r.textContent) && /limit · /.test(r.querySelector('small').textContent))`, 'the reason and time on the hand-out card');
     assert.match(await app.evaluate(`return [...document.querySelectorAll('${card}')].find((r) => /Held job/.test(r.textContent)).querySelector('small').textContent;`), /^general · limit · (?:[A-Z][a-z]{2} )?\d{1,2}:\d\d [AP]M$/);
+    // A later reset moves the time on the card with the one on the row.
+    const cardTime = `return [...document.querySelectorAll('${card}')].find((r) => /Held job/.test(r.textContent)).querySelector('small').textContent;`;
+    const before = await app.evaluate(cardTime);
+    await app.evaluate(`await window.ide.call('e2e:usage', 'a', 85, '${at(185)}'); return 1;`);
+    await app.until(`const now = (() => { ${cardTime} })(); return now !== ${JSON.stringify(before)};`, 'the card with the new time');
+    assert.equal((await app.evaluate(cardTime)).replace('general · ', ''), (await app.evaluate(`return document.querySelector('${row(t1.id)}').innerText;`)).split('· ').slice(-2).join('· '));
+    await app.evaluate(`await window.ide.call('e2e:usage', 'a', 85, '${at(120)}'); return 1;`);
     // The chat line for the new task says so, with the time.
     assert.ok((await app.state()).chat.some((c) => c.kind === 'event' && c.ref === t1.id && /^Queued "Held job"; near the usage limit, it starts about /.test(c.text)), 'the chat event');
     await app.click(`${row(t1.id)} [data-action="queue-start-now"]`);
