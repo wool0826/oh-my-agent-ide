@@ -22,6 +22,10 @@ npm test            # unit tests in test/*.test.ts, including test/cssTokens.tes
 npm run e2e         # builds, then drives the real window with fake agents (no account or network)
 ```
 
+`npm run e2e` runs several files at the same time (four on a 16-thread PC, about 6 minutes) and shares that number
+with the e2e runs of other Workers on the same PC. One file or area: `node test/e2e/run.mjs chat mergeQueue` (after
+`node build.mjs`). One at a time, as before: `npm run e2e -- --jobs 1`.
+
 Run the one unit test you changed first:
 `npx esbuild test/<name>.test.ts --bundle --platform=node --format=esm --outfile=dist/test/<name>.test.mjs && node --test --import ./test/setup.mjs dist/test/<name>.test.mjs`
 (add `--alias:electron=./test/stubs/electron.ts` when the code imports `electron`).
@@ -48,7 +52,9 @@ The spec, tokens and component gallery are in `docs/design-system/` (start with 
   `waitFor(check, what)`. `npm run lint` fails on a fixed sleep in an e2e flow outside the harness.
 - **E2e flows live in one file per area**, `test/e2e/<area>.e2e.mjs`: add a flow to its area's file, or start a new
   file for a new area. Write each with `flow(name, opts, fn)` from the harness; a failed one keeps a screenshot, the
-  page and the logs under `test-results/e2e/`. `npm run e2e` (`test/e2e/shard.mjs`) finds files by pattern.
+  page and the logs under `test-results/e2e/`. `npm run e2e` (`test/e2e/run.mjs`) finds files by pattern.
+  Each file must stand alone: files run side by side, each flow in its own app, profile and port, so a flow never
+  relies on another file's leftovers or on a fixed port or temp path.
 - Unit tests use `node:test` and `node:assert/strict`, one behaviour per `test(...)`, named `'<area>: what it does'`.
 - **Before pictures.** For the default branch's look, add a worktree of `origin/main` outside the repository, build it
   there (`node build.mjs`, with `node_modules` linked or installed) and only then run a flow from it. The harness

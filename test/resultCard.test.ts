@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { RESULT_ZONES, cardDiff, linkSource, resultZones } from '../src/shared/resultCard';
+import { RESULT_ZONES, cardDiff, diffKey, linkSource, resultZones } from '../src/shared/resultCard';
 
 test('resultCard: the zones go head, body, files, PRs, links, foot', () => {
   assert.deepEqual([...RESULT_ZONES], ['head', 'body', 'files', 'prs', 'links', 'foot']);
@@ -43,4 +43,13 @@ test('resultCard: no Changes button once the Worker moved on, without a reposito
   assert.equal(cardDiff({ id: 'T-0002', workerId: 'W-01', changedFiles: null }, [w]), null);
   assert.equal(cardDiff({ id: 'T-0002', workerId: null, changedFiles: ['a.ts'] }, [w]), null);
   assert.equal(cardDiff({ id: 'T-0002', workerId: 'W-09', changedFiles: ['a.ts'] }, [w]), null);
+});
+
+test('resultCard: the key of the Changes buttons moves when the files arrive, change in number or the Worker goes on', () => {
+  const w = [{ id: 'W-01', repo: 'demo', taskIds: ['T-0001'] }];
+  const x = { id: 'T-0001', workerId: 'W-01', changedFiles: null as string[] | null };
+  assert.equal(diffKey([x], w), '');
+  assert.equal(diffKey([{ ...x, changedFiles: ['a'] }], w), 'T-0001=W-01/1');
+  assert.notEqual(diffKey([{ ...x, changedFiles: ['a', 'b'] }], w), diffKey([{ ...x, changedFiles: ['a'] }], w));
+  assert.equal(diffKey([{ ...x, changedFiles: ['a'] }], [{ ...w[0], taskIds: ['T-0001', 'T-0002'] }]), '');
 });

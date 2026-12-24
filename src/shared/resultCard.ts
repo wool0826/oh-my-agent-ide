@@ -40,3 +40,14 @@ export function cardDiff(
   const w = n && x.workerId ? workers.find((v) => v.id === x.workerId) : null;
   return w?.repo && w.taskIds[w.taskIds.length - 1] === x.id ? { worker: w.id, n } : null;
 }
+
+/**
+ * What the Changes buttons of the chat's cards are drawn from, as one string: the chat draws its cards again when it
+ * differs. The files are read from git after the card is there (T-0570), and a Worker's next task takes the button away.
+ */
+export function diffKey(
+  tasks: readonly { id: string; workerId: string | null; changedFiles?: readonly string[] | null }[],
+  workers: readonly { id: string; repo: string | null; taskIds: readonly string[] }[],
+): string {
+  return tasks.flatMap((x) => { const d = cardDiff(x, workers); return d ? [`${x.id}=${d.worker}/${d.n}`] : []; }).join();
+}

@@ -268,7 +268,9 @@ flow('a plan reaches the phone with its text and Approve, and a press lets the W
   assert.deepEqual([approve.text, deny.text], ['✅ Approve plan', '✖ Deny']);
   tg.push(tg.press(42, plan.message_id, approve.callback_data));
   await waitFor(() => tg.state.sent.slice(from).some((m) => /^✅ Plan the change\ndone · W-\d+/.test(m.text)), 'the result on the phone');
-  assert.ok(tg.state.edits.some((e) => e.message_id === plan.message_id && /→ Approve plan$/.test(e.text ?? '')), 'its buttons off');
+  // Not promised to come before the result: a press that lands while the plan's own send is still being answered
+  // settles it only after that, behind the result the Worker had queued meanwhile (bridge.ts, `sending`).
+  await waitFor(() => tg.state.edits.some((e) => e.message_id === plan.message_id && /→ Approve plan$/.test(e.text ?? '')), 'its buttons off');
 });
 
 flow('a message sent while the app was off waits, and Send passes it to the Dispatcher', { env: { OMA_TELEGRAM_API: tg.url } }, async (app) => {
